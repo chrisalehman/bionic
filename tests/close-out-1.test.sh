@@ -11,9 +11,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder (cross-gate S17; wave-30 T23)
 . "$(dirname "$0")/close-out.prelude.sh"
 
-# ============================================================
 section "0 — the script exists, parses, and refuses an unusable call"
-# ============================================================
 
 expect_eq "0a: close-out.sh is on disk" "yes" "$([ -r "$SCRIPT" ] && echo yes || echo no)"
 expect_eq "0b: close-out.sh parses" "yes" \
@@ -73,9 +71,7 @@ P0S="$(mk_census_fixture p0s "topic/not-a-wave-branch" "$ROWS_WT_SHAPED")"; adva
 run_close "$P0S" check
 expect_eq "0s1: a registered table with the same branch shape is never refused for it" "0" "$CO_RC"
 
-# ============================================================
 section "ANY-BRANCH — T11 (AC-9.2): a column-less TASK-scale plan closes on any working-branch"
-# ============================================================
 # A task-scale plan owns no wave, so no tree to census and no wave number to refuse for lacking.
 mk_task_scale_fixture() {
   local name="$1" working="$2" p
@@ -127,9 +123,7 @@ run_close "$PPR" run
 expect_eq "PR7: once main holds fix/x the same run closes, its merge line the readback, its continuation written" "0|yes|yes" \
   "$CO_RC|$(contains "$CO_OUT" "merge: fix/x @ ")|$([ -f "$PPR/$CONT_REL" ] && echo yes || echo no)"
 
-# ============================================================
 section "1 — AC-4.1: run performs the tail and the gate allows the commit"
-# ============================================================
 
 P1="$(mk_fixture p1)"; advance_to "$P1" 8
 expect_eq "1.0: the fixture starts with three entries under .bionic/tmp/" "3" "$(tmp_entries "$P1")"
@@ -228,9 +222,7 @@ CA_ARCH='run/v1|ev=step|n=9|delivered=x|archived=bionic: archived|at=2026-10-04T
 expect_eq "1as: the archive's step passes alone, after a line of another family carrying ev=step, and with its fields in another order; another step written after it refuses" "0|0|0|2" \
   "$(ca_run "$CA_ARCH")|$(ca_run "$CA_ARCH"$'\n''note|ev=step|n=7|x=1')|$(ca_run 'run/v1|n=9|delivered=x|archived=bionic: archived|at=2026-10-04T12:05:00Z|ev=step')|$(ca_run "$CA_ARCH"$'\n''run/v1|ev=step|n=8|cleanup=done|at=2026-10-04T12:06:00Z')"
 
-# ============================================================
 section "2 — AC-4.3: an unreached wt/* branch refuses by name and nothing else happens"
-# ============================================================
 
 P2="$(mk_fixture p2)"; advance_to "$P2" 8
 add_unreached_branch "$P2"
@@ -272,9 +264,7 @@ expect_eq "2n: …wt/07-z survives — a foreign wave's tree is not this run's t
 expect_eq "2o: …while this wave's own wt/01-x is still deleted as before" "no" \
   "$(branch_exists "$P2F" "wt/01-x")"
 
-# ============================================================
 section "4 — check is a diagnosis: it reports and changes nothing"
-# ============================================================
 
 P4="$(mk_fixture p4)"; advance_to "$P4" 8
 PLAN4_SHA="$(sha_of "$P4/$PLAN_REL")"
@@ -292,9 +282,7 @@ expect_eq "4h: no continuation was written" "no" \
 expect_eq "4i: .bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$P4")"
 expect_eq "4j: wt/01-x still exists" "yes" "$(branch_exists "$P4" "wt/01-x")"
 
-# ============================================================
 section "4c — critic3 P-1 (T17): run asks the gate first; check and run agree"
-# ============================================================
 # Both verbs ask the real gate first, the close's facts pending, so a refusal leaves no half-closed run.
 P18="$(mk_fixture p18)"; advance_to "$P18" 8
 rm -f "$P18/.bionic/docs/record/generic-evidence.md"
@@ -320,9 +308,7 @@ run_close "$P19" run
 expect_eq "4af: …and run on it exits 0" "0" "$CO_RC"
 expect_eq "4ah: …and the attestation after step 8's event, as before" "yes" "$(contains "$CO_OUT" "gate: ok")"
 
-# ============================================================
 section "4d — critic3 P-3 (T17): run refuses unless the plan reads current: 8"
-# ============================================================
 # A plan below Step 8 is refused by name, before anything is touched.
 for _co_cur in 7 4; do
   P20="$(mk_fixture "p20-$_co_cur")"
@@ -339,9 +325,7 @@ for _co_cur in 7 4; do
     "$(sha_of "$P20/$PLAN_REL")"
 done
 
-# ============================================================
 section "VER — wave-27 T4 (AC-7.2, D14, B3): the released version is the run's, never the tool's"
-# ============================================================
 # The tool's version attests; the release written is the plan's `release:`, and none when it names none.
 TOOLV="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/payload/.claude-plugin/plugin.json" | head -1)"
 RELV="7.7.7-fixture"
@@ -377,9 +361,7 @@ expect_eq "VER15: the epic row is there, with no version in its cell" "—" "$(e
 expect_eq "VER16: the continuation header names the wave" "yes" "$(contains "$(head -1 "$PV2/$CONT_REL")" "wave-01-fixture")"
 expect_eq "VER17: …with no version in it" "no" "$(contains "$(head -1 "$PV2/$CONT_REL")" "$TOOLV")"
 
-# ============================================================
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
-# ============================================================
 # No hand edit: the real `current 8`, admitted on the facts `plant_facts` holds, then `close-out.sh run` delivers.
 PE="$(mk_fixture e2e)"
 E2E_SID="closeout-e2e-1"
@@ -436,9 +418,7 @@ seal_fixture "$PR/$PLAN_REL" "$PR/$LOG_REL"
 run_close "$PR" run
 expect_eq "E2E18: …and the close that delivers releases it" "0|closed" "$CO_RC|$(co_hold_state "$PR")"
 
-# ============================================================
 section "BRANCH-AGREE — wave-39 T16 (D18; AC-12.1): one reader of the integration branch; close-out's check and closed-form name one branch"
-# ============================================================
 # One reader, lib/plan.sh `plan_integration_branch`: the plan's header, asked of close-out's check and closed-form, the
 # Step-0 card and the gate on one plan (handoff-file.test.sh asks the verb's).
 # FIXTURE FIDELITY: mk_fixture's page at 15 at Step 7, as a run that has not closed holds it (check reads it as a
@@ -507,9 +487,7 @@ expect_eq "BA5 the grep finds the planted reader and lib/plan.sh's, nothing else
   "$( (cd "$BAT" && /usr/bin/grep -rn 'integration-branch' hooks payload) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#|(die|usage|_co_refuse|log_finding)( [a-z-]+)? "' \
      | cut -d: -f1 | uniq -c | awk '{ print $2 ":" $1 }' | LC_ALL=C sort | paste -sd' ' -)"
 
-# ============================================================
 section "DEPLOY — a run that names a deploy target is delivered only with what was deployed, verified and monitored"
-# ============================================================
 dp_fixture() {  # <name> <deploy target> -> a fixture at step 8 whose plan names that target
   local p; p="$(mk_fixture "$1")"; advance_to "$p" 8
   sed "s|^deploy_target: n/a\$|deploy_target: $2|" "$p/$PLAN_REL" > "$p/$PLAN_REL.d" && mv "$p/$PLAN_REL.d" "$p/$PLAN_REL"
@@ -557,9 +535,7 @@ expect_eq "DP8: …given none, check owes none and run closes as before, no depl
 expect_eq "DP9: the deploy writes no new event type: both closes leave the same set" "$(dp_events "$PDO")" "$(dp_events "$PDN")"
 expect_nonempty "DP9b: …and the set is read" "$(dp_events "$PDN")"
 
-# ============================================================
 section "SEAL — close-out lifts the run's seal after the delivery is logged and before the archive moves the plan"
-# ============================================================
 # The seal vouches for a plan and a log; the archive moves the plan, so a seal left standing would read the honest
 # move as a plan gone. The ORDER is read from a copy of the scripts with two spies: the library's `seal_remove` notes
 # whether the delivery is in the run's log when it is called, and `archive_run` notes whether a seal still stands when

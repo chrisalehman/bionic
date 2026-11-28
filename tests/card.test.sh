@@ -349,7 +349,7 @@ whole_card() {  # <verb> [artifact] — sets WC_OUT, WC_RC, WC_ERR
   WC_ERR="$(cat "${CARD_SANDBOX}/.err" 2>/dev/null)"
 }
 
-# ── the fixtures ─────────────────────────────────────────────────────────────
+# ── the fixtures
 REQ_FIX="${CARD_SANDBOX}/wave-99-fixture.requirements.md"
 cat > "$REQ_FIX" <<'FIXEOF'
 ---
@@ -1298,9 +1298,7 @@ expect_eq "WIDTH-5b …and holds no 92" "" "$(/usr/bin/grep -nw '92' "$CARD_SH")
 
 card_intree_cleanup
 
-# ============================================================
 section "§CONTENT: the Step-2 card's shape follows what the spec holds, never the scale (wave-43 D11; REQ-13 AC-13.2)"
-# ============================================================
 # Wave 42 and wave 43 both wrote a wave-shaped spec at task scale, and the renderer drew the
 # paragraph card for it, since one line keyed the shape on `scale:`. The decisions and the test
 # counts the user was approving never reached the card, and wave 42 drew them by hand (A-orch.8).
@@ -1355,9 +1353,7 @@ whole_card step2 "$PARA_SPEC" ownership
 expect_eq "CONTENT-7d …and refuses the sub-view, as before" "2" "$WC_RC"
 
 
-# ============================================================
 section "§TITLES: a Tasks cell opens on a title of at most 30 characters, and the Step-3 card prints the title alone"
-# ============================================================
 # fails-when: the card prints the detail after the title, the serves column is not its own, consecutive ids in depends
 # print one by one, `task <n>` prints less than the whole cell, or a 31-character title is drawn or cut.
 # The names below are invented; a fixture never carries a real project, client or person.
@@ -1451,9 +1447,7 @@ expect_absent "TITLES-10e …and no title cut or ellipsised" "…" "$TB_ERR"
 whole_card step3 "$TITLES_BAD" task 1
 expect_eq "TITLES-10f the sub-view is refused with the card" "1|" "$WC_RC|$WC_OUT"
 
-# ============================================================
 section "§REQ-TITLES: a requirement heading carries a title of at most 30 characters, and the Step-1 card prints id, title and count"
-# ============================================================
 # fails-when: the card prints a provenance or a criterion, the count is wrong, `explain <requirement>` lacks the
 # provenance, or a 31-character title is drawn.
 RT_REQ="${CARD_SANDBOX}/wave-04-flock.requirements.md"
@@ -1527,9 +1521,7 @@ expect_contains "REQ-TITLES-5b …naming the requirement, the length, the cap an
 whole_card step1 "$RT_BAD" explain REQ-1
 expect_eq "REQ-TITLES-5c …and the sub-view is refused with it" "1|" "$WC_RC|$WC_OUT"
 
-# ============================================================
 section "§NOT-DOING-TITLES: a Not Doing item opens on a title and a colon, and the card prints the titles"
-# ============================================================
 # fails-when: the card prints a reason, `explain not-doing` prints less than the items, a 31-character title is drawn,
 # or the Step-1 text lacks the rule.
 ND_REQ="${CARD_SANDBOX}/wave-06-flock.requirements.md"
@@ -1572,9 +1564,7 @@ expect_contains "NOT-DOING-TITLES-5c an item with no colon is all title, and ref
 expect_eq "NOT-DOING-TITLES-6 the Step-1 text states the colon rule" "1|1" \
   "$(/usr/bin/grep -c '<title>: <reason>' "${REPO}/skills/canonical-sdlc/steps/1.md")|$(/usr/bin/grep -c '<title>: <reason>' "${REPO}/agents-src/templates/skills/canonical-sdlc/steps/1.md.tmpl")"
 
-# ============================================================
 section "§SENTENCE: a requirement opens on its sentence, and the Step-1 card prints it under the row"
-# ============================================================
 # fails-when: a requirement with no opening paragraph renders, one whose paragraph carries a backtick renders, the
 # refusal does not name the requirement, the sentence is missing from under its row, cut, or folded inside the title
 # column, or the row's own line changes.
@@ -1683,9 +1673,7 @@ whole_card step1 "$SN_BOTH"
 expect_eq "SENTENCE-9 a missing sentence and a long title are named in the one refusal" "1|2" \
   "$WC_RC|$(printf '%s\n' "$WC_ERR" | /usr/bin/grep -c '^REFUSED — requirement ')"
 
-# ============================================================
 section "§DESIGN-TITLES: a decision carries a title of at most 30 characters, and the Risks section is drawn whole"
-# ============================================================
 # THE FIXTURE IS A REAL SPEC'S SHAPE: the `(D<n>; REQ-…)` group follows the title and the detail follows the group, as
 # the specs of the waves write it, so `explain` is read over text that comes after the group.
 # fails-when: the card prints a decision's detail, `explain` drops the detail written after the group, a 31-character
@@ -1777,9 +1765,7 @@ whole_card step2 "$DT_BAD" ownership
 expect_eq "DESIGN-TITLES-7c …and the sub-views are refused with it" "1|" "$WC_RC|$WC_OUT"
 
 
-# ============================================================
 section "§DSENTENCE: a decision opens on its sentence, and the Step-2 card prints it under the row"
-# ============================================================
 # fails-when: a decision with nothing between its title and its group renders, one whose first sentence carries a
 # backtick renders, the refusal does not name the decision, the sentence is missing from under its row, cut, or
 # folded inside the title column, the row's own line changes, or `explain` loses the detail after the sentence.
@@ -1884,9 +1870,7 @@ expect_contains "DSENTENCE-7b …naming the decision and the sentence whole" \
 expect_eq "DSENTENCE-7c …and a backtick in the detail after the sentence refuses nothing (D1 carries one)" "1|0" \
   "$(/usr/bin/grep -c '`lib/sync.sh`' "$DS_TICK" | tr -d ' ')|$(printf '%s\n' "$WC_ERR" | /usr/bin/grep -c 'decision D1')"
 
-# ============================================================
 section "§APPROACH: the Test design's Approach cell is one plain line of at most 60 columns per requirement"
-# ============================================================
 # fails-when: an Approach cell over 60 columns, one carrying a backtick, or a second approach on one requirement
 # renders, the refusal does not name the row, a 60-column cell is refused, or the Test design line stops printing it.
 AP60="two phones meet — each keeps the other's edits, none is lost"
@@ -1929,9 +1913,7 @@ expect_contains "APPROACH-4b …naming the row and both approaches" \
 whole_card step2 "$AP_TWO" tests REQ-1
 expect_eq "APPROACH-4c …and the sub-views are refused with it" "64|" "$WC_RC|$WC_OUT"
 
-# ============================================================
 section "§TSENTENCE: a Tasks cell opens on its title and then its sentence, and the Step-3 card prints the sentence under the row"
-# ============================================================
 # fails-when: a cell with nothing after its title renders, one whose second sentence carries a backtick renders, the
 # refusal does not name the row, the sentence is missing from under its row, cut, or folded inside the title column,
 # the row's own line changes, the detail or the tag after the sentence reaches the card, `show task` loses any of the
@@ -2046,9 +2028,7 @@ expect_eq "TSENTENCE-8d …and names every refused cell of several, a born tag b
   "1|REFUSED — task T4: no sentence after its title|REFUSED — task T6: no sentence after its title" \
   "$TS_CELL_RC|$(paste -sd'|' - < "${CARD_SANDBOX}/.tc-err")"
 
-# ============================================================
 section "§SETTLED: a card render opens no ask for an approval the plan already records"
-# ============================================================
 # A card leaves the person a decision, so its render opens the step's approval on the run's register. That is only true
 # while the approval is still owed: a step below the run's step, Step 3 once its approval is in the run's log, and a
 # dispatched writer's own check (the tree's git directory holds bionic-agent) put "Blocked on you" on the sitrep an hour
@@ -2120,9 +2100,7 @@ expect_eq "SETTLED-5c the same render from the writer's tree (bionic-agent in it
 ST_RC=0; ( cd "$ST_F" && CLAUDE_CODE_SESSION_ID="$ST_SID" bash "$CARD_SH" step3 "$(st_plan "$ST_F")" >/dev/null 2>&1 0<&- ) || ST_RC=$?
 expect_eq "SETTLED-5d …and the orchestrator's own render of the same plan opens it after all" "0|approve:step3" "$ST_RC|$(st_open "$ST_F")"
 
-# ============================================================
 section "§BATCHES: the Step-3 card counts each batch as the fill counts it once the batches before it have landed"
-# ============================================================
 # The card asks the fill of a projection of the run: approved, at the batch's step, the earlier batches landed. fails-when:
 # a later batch is counted as though nothing before it landed (BATCHES-1), the depends column shows a row at 15's deps
 # cell as typed rather than what it waits on (BATCHES-3), or a card writes beside the plan or into its record
@@ -2150,9 +2128,7 @@ expect_contains "BATCHES-3b the regression's depends names the builds it waits o
 expect_contains "BATCHES-2 precondition: the listing reads the run's log by its sum" "record/wave-01-fixture/run.log " "$BA_BEFORE"
 expect_eq "BATCHES-2b two cards leave the plan's folder and its record as they were" "$BA_BEFORE" "$(ba_list)"
 
-# ============================================================
 section "§UNPROVED: the release card prints the full pass's state at this head, green only where the whole suite ran green here"
-# ============================================================
 # fails-when: the card prints green, or covered, over a whole run behind the head whose reds later landings greened;
 # the landings since the run go uncounted; or a whole run green at the head reads anything but green at it.
 # FIXTURE FIDELITY: the run is tests/proof-at-head.test.sh's (`pah_world`, from tests/lib/proof-at-head-world.sh, with
@@ -2217,9 +2193,7 @@ expect_eq "UP-4 …and asks no merge without a pass" "" "$(up_ask "$PAH_OUT")"
 pah_poke "$PAH_P" card-up-session current 8 --check
 expect_eq "UP-4b …and current 8 --check passes with no word from the person (exit 0)" "0:advance" "$(ck_said "$PAH_RC" "$PAH_OUT")"
 
-# ============================================================
 section "§UNRUN: at 15 a criterion owed now and never run is the release card's decision, and the gate still refuses it"
-# ============================================================
 # fails-when: at 15 the acting release approval card hears the step check's refusal of a pending criterion owed now as
 # early, so no page is written and the person is never asked; or the card settles it by a loosened gate, so the advance
 # to 6 passes over the unrun criterion; or the waiver a reply gives is not the waiver event in the person's words; or
@@ -2331,9 +2305,7 @@ expect_eq "UNRUN-6c …so the run stays where it is: current 6 --check still ref
 expect_eq "UNRUN-6d …and the run's step is still 8" "n=8" "$(bash "$REPO/payload/scripts/reader.sh" "$UR_R/$PLAN_REL" step 2>/dev/null | head -1)"
 
 
-# ============================================================
 section "§OWNCHECK: at 15 a proved criterion the person confirms, not yet confirmed, is the person's own check on the release card"
-# ============================================================
 # fails-when: the card reads the criterion's auditor cell, which at 15 is the run's evidence review, for the person's
 # confirmation, so it puts a standing auditor's finding to waive or run and counts it the auditor's; the reply that
 # confirms writes no approval naming the criterion in the person's words, or one the advance to 8 does not take; the

@@ -16,7 +16,6 @@ set -uo pipefail
 
 ll_carrier_env; printf '0\n' > "$CLAUDE_CONFIG_DIR/bionic/reserve"   # part 1's carrier environment (tests/landing-line.prelude.sh); the rows read the share's room whole
 
-# ---------------------------------------------------------------------------
 section "§INPUTS: the poll and --within read as numbers (read-structure-p12 #7, read-adversarial-p12 #4)"
 expect_eq "(i1) BIONIC_LINE_POLL that is no number falls back to 1 s; a decimal one is kept" "1 0.2" \
   "$(BIONIC_LINE_POLL=abc bash -c '. "$1" && printf %s "$LINE_POLL"' _ "$LINE") $(BIONIC_LINE_POLL=0.2 bash -c '. "$1" && printf %s "$LINE_POLL"' _ "$LINE")"
@@ -66,7 +65,6 @@ ll_k6_tree() {  # <dir> -> a directory holding probe.sh, the K6 body
   mkdir -p "$1" && printf '#!/bin/bash\n%s\n' "$LL_K6_BODY" > "$1/probe.sh" && (cd "$1" && pwd -P)
 }
 
-# ---------------------------------------------------------------------------
 section "§SIGNALS: a suite at a landing keeps its signal traps, and the whole run's store and admission (AC-7.1)"
 # fails-when: slots K6.1, K6.3 or K6.5 is red under ready at a head where the suite is green through the door.
 expect_true "(sig0) perl, which pins each fixture's own starting dispositions, is on PATH" command -v perl
@@ -177,7 +175,6 @@ expect_eq "(sig10) a tree without the plugin library runs the suite by the runne
   "3|cwd=$O3 store=unset admit=9 held=unset" "$(ll_one "$O3")"
 expect_false "(sig10) …and no spy log exists there" test -e "$O3/spy.log"
 
-# ---------------------------------------------------------------------------
 section "§CAUSE: a standing red names its cause and the run that disagrees; the floor judge does not count an environment red (AC-7.2)"
 # fails-when: a landing records a standing red with no cause, or the floor judge counts an environment red as the suite's state.
 #
@@ -246,7 +243,6 @@ sed 's/|cause=environment|against=[^|]*|/|/' "$(ll_log "$RC3")" > "$(ll_log "$RC
 expect_eq "(cause7) a standing event with no cause is counted: the red stays in the records the floor judge weighs, the door run's green beside it" \
   "1 1" "$(ll_runs "$RC3" a.test.sh "$KC3" "$TC3")"
 
-# ---------------------------------------------------------------------------
 section "§KEY: a standing red and the floor judge key a suite by its file name (wave-35 T6; REQ-5 AC-5.2; D14)"
 # A stamp names a suite by its file name (the wall's --suites); since wave-34 T27 a landing files its verdict
 # under the declared path. `Lands-on: tests/a.test.sh` and a door run's green of `a.test.sh` on the same tree
@@ -265,7 +261,6 @@ expect_contains "(key2) …and ready reports it as one" "STANDING T2 tests/a.tes
 expect_eq "(key3) the records the floor judge weighs key the suite by file name: the declared path's red is left out, the door run's green kept" \
   "0 1" "$(ll_runs "$RK" a.test.sh "$KK" "$TK")"
 
-# ---------------------------------------------------------------------------
 section "§CAUSE-TREE: a standing red's cause reads only runs the shim could place (wave-35 T6; REQ-5 AC-5.1; D14, Δ7)"
 # 1.17.0: a door run in a writer's DIRTY tree, typed from the main checkout behind a `cd` the wall could not
 # read, was stamped where the shim stood, as a clean run at the main head; that "green" made a code red
@@ -328,7 +323,6 @@ expect_eq "(ct6) AC-5.1 …and so does a literal cd behind 'true &&'" "$CT_T2" \
 expect_eq "(ct7) a cd the reader cannot be sure of asks from where the shim stands" "$CT_MAIN" \
   "$(ct_tree "$RT" 'cd "$T" || exit 1; bash tests/a.test.sh')"
 
-# ---------------------------------------------------------------------------
 section "§PATH: a landing runs a Lands-on suite where it lives, not only under tests/ (wave-34 T7; D23, AC-14.4)"
 # A suite under `scripts/deploy/__tests__/` reached `ready` as `x.test.sh` and was started as
 # `bash tests/x.test.sh`: no such file, no verdict, STALLED. The launch line below is written by the real
@@ -429,7 +423,6 @@ expect_eq "(fk1) refused, rc 1: none · rc 1 without it: red · refused, rc 0: g
 FK="$(ll_world)"; ll_launch "$FK" T1 x; ll_commit_suite "$FK" T1 x "echo run >> \"\$LL_SIG/fk.runs\"; echo '$FKR' >&2; echo 'x.test.sh: 0/1 passed, 1 failed  sections=1 setup=0'; exit 1"
 ll_verb "$FK" T1; KFK="$(ll_last_cand "$FK" T1)"; LFK="$FK/.bionic/docs/record/wave-x/line/T1-x-${KFK:0:12}"
 expect_eq "(fk2) refused on every run: run twice, none and none, then STALLED naming both logs (exit 70), never RED" "70 2 none none STALLED T1 $LFK.log,$LFK-2.log — neither log holds the end line ready reads: \"x.test.sh: <p>/<t> passed, <f> failed\"" "$LL_RC $(ll_lines "$LL_SIG/fk.runs") $(ll_results "$FK" T1 "$KFK") $(printf '%s\n' "$LL_OUT" | grep '^STALLED ')"
-# ---------------------------------------------------------------------------
 section "§DRAIN: a landing drains its suites at most J at once, J the gate's answer; one tree per candidate, the red judge in another (wave-37 T1; D3, REQ-1 AC-1.1; wave-38 T6, D21)"
 #
 # The planted machine: share 80 on 5 cores is room 4.0; at load 0.5 the gate answers 2 (0.5 + PROMISE,
@@ -514,7 +507,6 @@ expect_true "(dr6m) MUTANT the candidate's tree re-pointed mid-drain: a sibling 
   test "$(cat "$LL_SIG"/dm-[bcd].runs 2>/dev/null | awk -v h="$HDM" '$2 == h { n++ } END { print n + 0 }')" -ge 1
 world_machine 8 8192 40 0.5
 
-# ---------------------------------------------------------------------------
 section "§GRAMMAR: a verdict's admitted= and width= go after log=, and every reader reads them by key (wave-37 T1; D3, AC-3.2; wave-38 T6, AC-6.4; ownership row 'the landing record grammar')"
 #
 # `line/v1|ev=verdict|row=<row>|commit=<candidate>|suite=<suite>|result=<result>|log=<log>|admitted=<epoch|->|width=<J>|promised=<s|->|actual=<s|->|at=<UTC>`.
@@ -610,7 +602,6 @@ ll_admitted() {  # <root> <commit> -> `suite:admitted` of each verdict on <commi
 }
 LL_GATE_WAS="$BIONIC_GATE_DIR"
 
-# ---------------------------------------------------------------------------
 section "§ASK: the drain asks the gate before each pass and starts exactly its answer, asking again as each run ends (wave-38 T6; D21, REQ-6 AC-6.1; ADR-060)"
 #
 # The planted machine of T5's worked table (record/wave-38-one-stop/T5-gate.md): 8 cores at share 92, room
@@ -684,7 +675,6 @@ expect_true "(k6m) MUTANT the drain sizes itself: more asks filed than the gate'
 touch "$LL_SIG"/km-m1.go "$LL_SIG"/km-m2.go "$LL_SIG"/km-m3.go "$LL_SIG"/km-m4.go "$LL_SIG"/km-m5.go "$LL_SIG"/km-m6.go
 ll_wait_file "$WORLD_ROOT/km.out.rc" 600 || ll_kill_bg "$KM_BG"
 
-# ---------------------------------------------------------------------------
 section "§ADMITTED: every verdict line carries admitted=<epoch> after log=, the gate's admission instant for its run (wave-38 T6; REQ-6 AC-6.4)"
 #
 # From §ASK's landing: p1 to p3 were admitted at one instant, the clock then moved 30 s, and p1's verdict
@@ -702,7 +692,6 @@ export BIONIC_GATE_DIR="$LL_GATE_WAS"
 printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
 world_machine 8 8192 40 0.5
 
-# ---------------------------------------------------------------------------
 section "§STALL: a bounded ready keeps its none count across ev=ready, so the stall fires (wave-38 T6; REQ-6 AC-6.3)"
 #
 # A suite that ends with no verdict once per call: its recorded 600 s fits a 900 s bound once, and each run
@@ -752,7 +741,6 @@ expect_eq "(st2m) MUTANT the count reset at every ready: three bounded readies, 
   "$STM|$(ll_ev "$RSM" stalled)"
 export BIONIC_GATE_DIR="$LL_GATE_WAS"
 
-# ---------------------------------------------------------------------------
 section "§GAP: the oldest landing keeps the gate across its run gaps and its re-entries; ready opens, keeps and closes its lease (wave-38 T30; D22; A-T6-10)"
 #
 # An older landing is planted as a lease whose carrier lives and which holds no request: the gap
@@ -800,7 +788,6 @@ expect_eq "(g5) …and its lease is closed with it" "no" "$(if [ -e "$(ll_lease 
 export BIONIC_GATE_DIR="$LL_GATE_WAS"
 touch "$LL_SIG/g-T1.go"
 
-# ---------------------------------------------------------------------------
 section "§ORDER: the line's order is the gate's: a ready opens its lease and records its entry in one act, and both landings land (wave-38 T30; A-orch-49)"
 #
 # A landing waits to publish behind the entries ahead of it in the line, and the gate holds every
@@ -855,7 +842,6 @@ ll_wait_file "$WORLD_ROOT/o2-T2.out.rc" 450 || ll_kill_bg "$O2B"; ll_wait_file "
 expect_eq "(o2) both land, T2 then T1" "0 0 T2 T1" \
   "$(cat "$WORLD_ROOT/o2-T2.out.rc" 2>/dev/null) $(cat "$WORLD_ROOT/o2-T1.out.rc" 2>/dev/null) $(ll_ev "$RO2" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
 
-# ---------------------------------------------------------------------------
 section "§LINT: a comment that cites the run is refused at its line; a tracked docs path, a test's fixture row ids and a .bionic/tmp path are accepted; the project's static checks return a row at its own landing for a line it wrote"
 #
 # The landing line reads the comments a candidate adds to a shell file under payload/ or tests/ and refuses one that
@@ -909,7 +895,7 @@ LL_OUT="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$SPAWN" land "$
 expect_eq "(ln5) the same row landed by hand is refused with the same LINT line, and the branch does not move" \
   "2|LINT T1 EXIT hooks/x.sh:2|$LN_H" "$LL_RC|$(printf '%s\n' "$LL_OUT" | /usr/bin/grep '^LINT ' | cut -d' ' -f1-4)|$(ll_head "$LR")"
 
-# ============================================================================ the landing's settlement
+# the landing's settlement
 #
 # A landing settles everything it proves in one act (lib/line.sh `line_settle`, called by the landing's plan write):
 # the findings its row was born for, the findings any registered review names at the same site, the findings carried to
@@ -1167,5 +1153,4 @@ expect_eq "(gn1) AC-24.3 the row lands on its first ready, a,c in its set and c 
 expect_contains "(gn1) …LANDED" "LANDED T1 " "$LL_OUT"
 expect_eq "(gn2) AC-24.3 the landing says c left the set, and a did not" "GONE T1 c.test.sh" "$(printf '%s\n' "$LL_OUT" | /usr/bin/grep '^GONE ' | cut -d' ' -f1-3)"
 
-# ---------------------------------------------------------------------------
 finish

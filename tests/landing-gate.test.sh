@@ -60,7 +60,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ── THE SHIPPED LAYOUT AROUND EVERY MUTANT: hooks/ beside scripts/lib/ ────────
+# ── THE SHIPPED LAYOUT AROUND EVERY MUTANT: hooks/ beside scripts/lib/
 #
 # Two sections below run a MUTATED COPY of the gate out of `$SANDBOX/<name>/`, so the
 # loader's first candidate is `$SANDBOX/<name>/../scripts/lib` — this directory. Without
@@ -122,7 +122,7 @@ expect_eq "every library the gate declares travels with its mutant copies" "" \
 # every existing `section "..."` call site binds unchanged, now WITH the
 # section-floor enforcement it never had before.
 
-# ---------- fixtures ----------
+# fixtures
 #
 # FIXTURE FIDELITY (declared per rule
 # .claude/rules/test-harness.md, "Fixture fidelity").
@@ -343,7 +343,7 @@ export GIT_CONFIG_SYSTEM=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_TERMINAL_PROMPT=0
 
-# ---------- running the gate ----------
+# running the gate
 #
 # Sets OUT_STDOUT / OUT_STDERR / RC. Bounded: a gate that hangs inside a Stop hook is a
 # defect, and a suite that hangs on it would wedge `bash tests/run.sh`.
@@ -401,7 +401,7 @@ lg_verdict() {
   esac
 }
 
-# ================================================================= Section 1
+# Section 1
 section "Section 1: a LANDED row with an unmet contract refuses the turn's end"
 
 R1="$(make_wave_repo r1)"
@@ -434,7 +434,7 @@ run_gate "$GATE" "$(stop_payload "$R1B" "$SID" true)"
 expect_eq "1c: stop_hook_active true passes the same unmet contract" "pass" "$(lg_verdict)"
 expect_empty "1c: …silently" "$OUT_STDERR"
 
-# ================================================================= Section 2
+# Section 2
 section "Section 2: a landed row that DID deliver is closed, silently"
 
 R2="$(make_wave_repo r2)"
@@ -447,7 +447,7 @@ expect_eq "2a: a landed MET contract passes" "pass" "$(lg_verdict)"
 expect_empty "2a: …silently — a met contract is not news" "$OUT_STDERR"
 expect_contains "2a: …recording the state the verb computed" "state=MET" "$(swept_lines "$R2")"
 
-# ================================================================= Section 3
+# Section 3
 section "Section 3: STILL-LIVE by the payload — a running agent is skipped, not judged"
 
 R3="$(make_wave_repo r3)"
@@ -473,7 +473,7 @@ add_row "$R3C" name=flying-one agent_id="$AID_B" deliverable=.bionic/docs/record
 run_gate "$GATE" "$(stop_payload "$R3C" "$SID" false "$AID_B")"
 expect_eq "3c: one landed and one live — the landed one refuses" "duty" "$(lg_verdict)"
 
-# ================================================================= Section 4
+# Section 4
 section "Section 4: relevance and ambiguity — every way out is silent"
 
 R4="$(make_wave_repo r4)"
@@ -572,7 +572,7 @@ add_row "$R4I_MUT" name=w4-t2mono status=identified agent_id="$AID_A" \
 run_gate "$MONODIR/hooks/stop.sh" "$(stop_payload "$R4I_MUT" "$SID" false)"
 expect_eq "4i-mut: with the guard inverted, the SAME genuinely-UNMET contract passes silently" "pass" "$(lg_verdict)"
 
-# ================================================================= Section 6
+# Section 6
 section "Section 6: fail-open — every way the verdict can fail to answer"
 
 # The gate resolves the sweeper as its own sibling. The cases below run a COPY of the gate
@@ -610,7 +610,7 @@ ln -s "$REAL_ROSTER" "$(roster_of "$R6B")"
 run_gate "$GATE" "$(stop_payload "$R6B" "$SID" false)"
 expect_eq "6d: a symlinked roster — the gate passes, never blocks" "pass" "$(lg_verdict)"
 
-# ================================================================= Section 7
+# Section 7
 section "Section 7: the join is by agent id — an UNNAMED dispatch is judged like any other"
 
 # `name` is optional at dispatch, so the roster's `name=` can be empty; the sweeper folds
@@ -632,7 +632,7 @@ add_row "$R7B" name= agent_id="$AID_A" deliverable=.bionic/docs/record/never.md 
 run_gate "$GATE" "$(stop_payload "$R7B" "$SID" false "$AID_A")"
 expect_eq "7b: …and is skipped while its id is still in background_tasks" "pass" "$(lg_verdict)"
 
-# ================================================================= Section 8
+# Section 8
 section "Section 8: the states the sweep must never refuse"
 
 R8="$(make_wave_repo r8)"
@@ -668,7 +668,7 @@ run_gate "$GATE" "$(stop_payload "$R8C" "$SID" false)"
 expect_eq "8c: an ambiguous name refuses nobody" "pass" "$(lg_verdict)"
 expect_empty "8c: …silently, naming no artifact that may not be its job" "$OUT_STDERR"
 
-# ================================================================= Section 9
+# Section 9
 section "Section 9: an ACKED row is closed for every reader (epic-16 w2 S3, R2)"
 
 SWEEPER_BIN="$(cd "$(dirname "$GATE")" && pwd)/session-sweeper.sh"
@@ -691,7 +691,7 @@ run_gate "$GATE" "$(stop_payload "$R9B" "$SID" false)"
 expect_eq "9b: once acked, the same sweep passes" "pass" "$(lg_verdict)"
 expect_empty "9c: …silently — the orchestrator already accounted for it" "$OUT_STDERR"
 
-# ================================================================= Section 11
+# Section 11
 section "Section 11: the payload session key is shape-checked before it becomes a path"
 
 # `roster-${SID}.state` interpolates the payload's session id straight into a path the sweep
@@ -709,6 +709,6 @@ run_gate "$GATE" "$(stop_payload "$R11" "$SID_TRAVERSAL" false)"
 expect_eq "11b: a session key carrying path separators is not a session key — pass" "pass" "$(lg_verdict)"
 expect_absent "11d: …and no marker is written into it" "landing-swept" "$(cat "$PLANTED")"
 
-# ================================================================= Section 12
+# Section 12
 finish
 

@@ -81,9 +81,7 @@ expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
   '^[0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$WP_QUIET $WP_REST $WP_MAX $WP_IV_DEF $WP_IV_MAX"
 
-# ============================================================
 section "§QUIET: three passes over an unchanged run exit quiet, and each moves the digest (AC-9.1, the hermetic half)"
-# ============================================================
 plant_answer "$WP_TR" fresh "busy:running"
 RQ="$(wp_quiet_world wp-quiet)"
 for n in 1 2 3; do
@@ -102,9 +100,7 @@ wp_pass "$RQ"
 expect_eq "Q5 the same world with a request denied: the pass wakes" "$WP_WAKE" "$WP_RC"
 expect_nonempty "Q5.a …and stdout carries its line" "$WP_OUT"
 
-# ============================================================
 section "§WAKE: a ready row with room, an agent that reported and an agent quiet past its cadence each wake (AC-9.2)"
-# ============================================================
 # A READY ROW WITH ROOM. T1 landed, T3 ready on it, writers=8 and an empty roster: the tick fills T3.
 RF="$(make_repo wp-fill)"; new_roster "$RF"; bound_ago "$RF"
 sp_plan_at_step "$RF" 4 \
@@ -203,9 +199,7 @@ expect_contains "W5.b …its line names the key" "watch-interval" "$WK_IV"
 expect_contains "W5.c …and the ceiling to set it under" "20m" "$WK_IV"
 rm -f "$RI/.bionic/config.yaml"
 
-# ============================================================
 section "§PROMPT: the wake text over each wake fixture is one line of at most 120 characters (AC-9.3)"
-# ============================================================
 for wk in FILL SD NT IV; do
   eval "wk_text=\"\$WK_$wk\""
   expect_nonempty "P-$wk precondition: the $wk fixture woke with text" "$wk_text"
@@ -257,9 +251,7 @@ expect_regex "P5 a stand-down for load wakes with LOAD, the writer's name and th
 expect_contains "P5.a …and the act it offers" "TaskStop" "$WP_LOAD"
 expect_absent "P5.b …which is never the hold verb" "hold" "$WP_LOAD"
 
-# ============================================================
 section "§GATE: a denied reserved request wakes the pass with the gate act, and its ask is open on the register (AC-12.3)"
-# ============================================================
 plant_answer "$WP_TR" fresh "busy:running"
 RG="$(wp_quiet_world wp-gate)"
 wp_pass "$RG"; wp_pass "$RG"
@@ -302,9 +294,7 @@ wp_why() {
 WP_SH="$(printf 'b%.0s' $(seq 40))"
 wp_pr_line() { printf 'run/v1|ev=published|part=pr|url=https://host.invalid/o/r/pull/7|branch=wave/01-fixture|commit=%s|base=main|at=2026-11-18T00:00:00Z\n' "$WP_SH"; }
 
-# ============================================================
 section "§ONLY-PERSON: with no row, nothing ready, no run, no pull request and every open ask the person's, the pass returns the rest code (AC-10.1, the hermetic half)"
-# ============================================================
 wp_person_world wp-person
 RP="$WP_R"; PP="$WP_PLAN"
 wp_pass "$RP"
@@ -353,9 +343,7 @@ expect_eq "OP7 the next pass over the same unreadable plan neither wakes again n
 expect_eq "OP7.a …the tick's facts name the plan" "plan-unreadable" "$(wp_why "$RU")"
 chmod 644 "$PU"
 
-# ============================================================
 section "§STAYS: an active row with nothing changing, and no row but a detached run, never rest (AC-10.4, the pass's half)"
-# ============================================================
 # ONE ACTIVE ROW: the person's resting world with one agent at work inside its duration and cadence.
 wp_person_world wp-stays-row
 RA="$WP_R"
@@ -396,12 +384,10 @@ printf '0\n' > "$WP_RUNLOG.rc"
 wp_pass "$RD"
 expect_eq "ST3 …and once the run has ended the same world rests" "$WP_REST" "$WP_RC"
 
-# ============================================================
 # THE HOOK: hooks/watch.sh, the shipped file, run as the platform runs it: the event's JSON on stdin, the session's id
 # in that JSON alone (CLAUDE_CODE_SESSION_ID is removed from its environment), the project as its cwd. Each world sets
 # `watch-interval: 1s`, so a pass comes as fast as a tick runs. A pass is seen by the digest it moves: the suite plants
 # a year-2000 digest and waits for the next pass to rewrite it.
-# ============================================================
 WH_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
 WP_LIFE="$(wp_const WATCH_LIFE_MAX)"
 WH_BOUND=60
@@ -796,5 +782,4 @@ expect_false "CL5.b …and the world was removed during its pass" test -e "$RT"
 expect_false "CL6 …and the tick made no project directory in the folder that held it" test -e "$TMPROOT/cl-hold/.bionic"
 expect_false "CL4 …nor does the temp folder the suite ran under (${TMPROOT%/*})" test -e "${TMPROOT%/*}/.bionic"
 
-# ============================================================
 finish

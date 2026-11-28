@@ -336,9 +336,7 @@ remove_run "$SB_ST3" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_same_bytes "the standalone door strips a stale block to the same bytes" \
   "$TMP/stale-after-remove.zshrc" "$SB_ST3/.zshrc"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T40: a cut-short write, an unwritable TMPDIR, the blank line above"
-# ---------------------------------------------------------------------------
 #
 # New rows only; every row above is unchanged. Each sandbox here is pointed at
 # by CLAUDE_CONFIG_DIR as well as HOME, so nothing can resolve a real home.
@@ -375,9 +373,7 @@ remove_run "$SB_T40BS" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_same_bytes "T40: the payload door keeps a blank line the user had above the block" "$TMP/t40b-planted.zshrc" "$SB_T40B/.zshrc"
 expect_same_bytes "T40: …and so does the standalone door" "$TMP/t40b-planted.zshrc" "$SB_T40BS/.zshrc"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T46: a malformed rc block is read by markers_check, and called malformed"
-# ---------------------------------------------------------------------------
 #
 # Review pass 14 F2: the detector read `stale` from a substring of the start
 # marker, so doctor sent a malformed rc to a setup that refuses it. Each shape is
@@ -435,9 +431,7 @@ T46D_ROW="$(report_row "$(doctor_run "$SB_T46D")" "$DOCTOR_ROW_LABEL")"
 expect_contains "T46: doctor's row says the rc is not a file" "not a file" "$T46D_ROW"
 expect_absent "T46: …and does not offer setup" "/bionic:setup" "$T46D_ROW"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T46: the retired rc blocks read the same state, and say their refusal"
-# ---------------------------------------------------------------------------
 #
 # Review pass 14 F3: a retired block with unpaired markers was refused with the
 # generic "could not rewrite" line, and its pending test was a substring, so a
@@ -482,9 +476,7 @@ for RETIRED in legacy-alias environment; do
   expect_eq "T46 ${RETIRED}: …and goes" "0" "$(count_lines_equal "$SB_RW/.zshrc" "$R_START")"
 done
 
-# ---------------------------------------------------------------------------
 section "wave-27 T51: setup's retired alias step reads markers_check and strips with markers_strip"
-# ---------------------------------------------------------------------------
 #
 # Review pass 21 F1 (blocker): setup's own awk walk started skipping at the
 # retired start marker and stopped only at an end marker, so an rc holding a
@@ -728,9 +720,7 @@ SB_T51DT="$(new_sandbox)"; t51_page_item "$SB_T51DT"
 T51DT_ITEM="$(t51_item_lines "$(printf 'y\n' | t51_env "$SB_T51DT" bash "$REMOVE_SH" --all 2>&1)" "legacy shell alias block:")"
 expect_contains "T51 rc a regular file, remove --all: the retired-alias item is already clean (the twin)" "already clean" "$T51DT_ITEM"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T55: the unmarked step removes only a line bionic wrote, whole"
-# ---------------------------------------------------------------------------
 #
 # Review pass 32 F1 (blocker, in 1.11.0): setup's and remove's unmarked retired-alias
 # step deleted every line `alias claude=.*dangerously-skip-permissions` matched —

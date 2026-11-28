@@ -87,9 +87,7 @@ trap cleanup EXIT
 # with the argument order corrected — this also removes the pipe's SIGPIPE-141
 # exposure, since expect_regex matches via herestring (S7, AC-12).
 
-# ------------------------------------------------------------
 # Fixture builders. Every transcript is a jsonl file assembled from real entry shapes.
-# ------------------------------------------------------------
 
 # The peer-session block the harness prints under every answer, captured verbatim.
 PEERS='Peer sessions (15):
@@ -583,9 +581,7 @@ call_live_agents_status() {  # <transcript> <name> -> SOUT, SST, SERR
 DEFS_S="$(bash -c 'set -u; . "$1"; type -t live_agents_status' _ "$LIB" 2>/dev/null)"
 expect_eq "defines live_agents_status as a function" "function" "$DEFS_S"
 
-# ------------------------------------------------------------
 # §P.1 — the real idle-beside-running answer.
-# ------------------------------------------------------------
 T_IDLE="$SANDBOX/idle-beside-running.jsonl"
 {
   entry_prompt      "2026-09-05T03:07:30.000Z" "land S6"
@@ -625,10 +621,8 @@ expect_eq "live_agents_status: an empty name is exit 1" "1" "$SST"
 expect_regex "live_agents_status writes the one contract line and nothing else" \
   '^live-agents: fresh age=[0-9]+$' "$SERR"
 
-# ------------------------------------------------------------
 # §P.2 — the exit codes track live_agents_has exactly, so the budget and the guard can
 #         never disagree about WHO is listed, only about what the status means.
-# ------------------------------------------------------------
 call_live_agents_status "$T_DUP" "research-code-map"
 expect_eq "live_agents_status: a name listed twice is exit 2, unresolvable" "2" "$SST"
 expect_empty "…and prints no status, because there are two" "$SOUT"
@@ -653,11 +647,9 @@ for _n in s6-stop-resolution s5-dispatch-budget s1-run-library; do
 done
 expect_empty "has and status return the same exit code for every name on one answer" "$AGREE"
 
-# ------------------------------------------------------------
 # §P.3 — a doctored parser that drops the status column takes the status reader with it.
 #         Without this, §P's rows would pass against a `status` helper that answered from
 #         somewhere other than the one parse the guard reads.
-# ------------------------------------------------------------
 DOCTORED_LIB="$SANDBOX/agents-nostatus.sh"
 sed 's/print name "|" type "|" status/print name "|" type "|" "running"/' "$LIB" > "$DOCTORED_LIB"
 expect_regex "the doctored copy differs from the library in exactly one line" \
@@ -669,11 +661,9 @@ call_live_agents_status "$T_IDLE" "s6-stop-resolution"
 expect_eq "…while the honest library still reads idle, so the mutation discriminates" \
   "idle" "$SOUT"
 
-# ------------------------------------------------------------
 # §P.4 — AC-6, the whole departure, on three consecutive REAL answers.
 #         running (02:52:27.857Z) -> idle (03:07:41.801Z) -> absent (03:09:13.259Z),
 #         with the real TaskStop recorded at 03:07:46.215Z between the last two.
-# ------------------------------------------------------------
 mk_chain() {  # <n answers> -> a transcript carrying the first n of the three real answers
   local n="$1" f="$SANDBOX/ac6-chain-$1.jsonl"
   {
@@ -719,9 +709,7 @@ call_live_agents_status "$CHAIN3" "s5-dispatch-budget"
 expect_eq "…while its sibling is still listed on the newest answer, now idle itself" \
   "idle" "$SOUT"
 
-# ------------------------------------------------------------
 # §P.5 — errexit, for the same reason §N exists.
-# ------------------------------------------------------------
 status_errexit_probe() {  # <transcript> <name> -> SERC
   bash -c '
     set -euo pipefail
@@ -741,7 +729,6 @@ expect_eq "set -e caller: live_agents_status STALE -> 3" "3" "$SERC"
 status_errexit_probe "$T_GARBAGE" "research-code-map"
 expect_eq "set -e caller: live_agents_status unparseable -> 4" "4" "$SERC"
 
-# ------------------------------------------------------------
 # §P.6 — `live_row_open`: THE ONE ROW-OPENNESS PREDICATE, and it FAILS CLOSED (S19).
 #
 # THE DEFECT THIS SECTION IS WRITTEN AGAINST (Step-5 auditor, F-13). S16 put the openness
@@ -764,7 +751,6 @@ expect_eq "set -e caller: live_agents_status unparseable -> 4" "4" "$SERC"
 #       exit 3  STALE    — propagated verbatim, so callers refuse the same way
 #       exit 4  NONE     — propagated verbatim
 #       stderr  live_agents' one contract line, passed through unchanged
-# ------------------------------------------------------------
 
 call_live_row_open() {  # <transcript> <name> -> ROUT, RST, RERR
   ROUT="$(bash -c 'set -u; . "$1"; live_row_open "$2" "$3"' _ "$LIB" "$1" "$2" 2>"$SANDBOX/.rerr")"
@@ -785,7 +771,7 @@ expect_empty "…and the predicate says so by exit code alone, printing nothing"
 # ANTI-VACUITY. Both rows above come off ONE answer and answer DIFFERENTLY, so a predicate
 # that hard-coded either direction fails one of them.
 
-# --- THE FAIL-CLOSED ARM: a third status word keeps the slot ------------------
+# --- THE FAIL-CLOSED ARM: a third status word keeps the slot
 #
 # `starting` is not a word this harness has been observed to print. That is the point: the
 # rule must not depend on the corpus staying two-valued. A renamed or added status reads as
@@ -817,7 +803,7 @@ expect_eq "live_row_open: an UNKNOWN third status word keeps the slot — fail-c
 call_live_row_open "$T_THIRD" "s5-dispatch-budget"
 expect_eq "…while the idle row on that SAME answer is still not open" "1" "$RST"
 
-# --- absence, ambiguity, and the two unreadable states ------------------------
+# --- absence, ambiguity, and the two unreadable states
 call_live_row_open "$T_IDLE" "s1-run-library"
 expect_eq "live_row_open: a name the answer does not carry is NOT open" "1" "$RST"
 
@@ -839,7 +825,7 @@ expect_eq "live_row_open: an unparseable body propagates 4" "4" "$RST"
 expect_regex "live_row_open passes the one contract line through unchanged" \
   '^live-agents: none age=none$' "$RERR"
 
-# --- the predicate is a VIEW of the same parse, not a second reading ----------
+# --- the predicate is a VIEW of the same parse, not a second reading
 #
 # For every name on one fresh answer, `live_row_open` agrees with `live_agents_status`
 # about the unreadable/absent codes and differs ONLY where the status word decides.
@@ -855,7 +841,7 @@ for _n in s6-stop-resolution s5-dispatch-budget s1-run-library; do
 done
 expect_empty "live_row_open is derivable from live_agents_status for every name" "$ROPEN_DISAGREE"
 
-# --- §P.6e — errexit, for the same reason §N and §P.5 exist -------------------
+# --- §P.6e — errexit, for the same reason §N and §P.5 exist
 row_open_errexit_probe() {  # <transcript> <name> -> RERC
   bash -c '
     set -euo pipefail

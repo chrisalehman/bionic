@@ -23,9 +23,7 @@ cat "$PARTY_PK" "$CG2_PARTS"/*.sh > "$CG2_POKER_TEXT"
 expect_eq "CG2 precondition: the core script's text holds the dispatcher and its seven parts" "8" \
   "$( { printf '%s\n' "$PARTY_PK"; ls "$CG2_PARTS"/*.sh; } | /usr/bin/grep -c '\.sh$' | tr -d ' ')"
 
-# ============================================================
 section "CG — the current: GRAMMAR: sched_plan_current agrees with run.sh's run_open step-read (epic-21 T6)"
-# ============================================================
 #
 # TWO READERS OF ONE FIELD, deliberately duplicated rather than shared (hooks/session-poker.sh
 # names the reason at sched_plan_current's definition: folding the FILL gate's read into
@@ -111,9 +109,7 @@ expect_eq "CG.4 …while the shipped file still reads it as step 3 — CG.1 disc
   "3" "$(cg_sched_current "$CG_PLAN_3B")"
 
 
-# ============================================================
 section "S15 — landing-swept/v1: one writer, pinned to a captured marker"
-# ============================================================
 #
 # THE OWNERSHIP-TABLE ROW (spec AC-26; research-code-map §2.c): hooks/landing-gate.sh's
 # originator, `swept_marker_write`, is pinned here against tests/fixtures/landing-swept.captured
@@ -172,7 +168,7 @@ expect_eq "S15 …the mutant's output is NOT the captured shape (the pin discrim
 expect_contains "S15 …the real state value nowhere survives the mutant — it is truly overwritten" \
   "state=MUTATED" "$(cat "$S15_MUT_OUT" 2>/dev/null)"
 
-# ---- §S15b — the constant the two hooks share, pinned to agree ----
+# §S15b — the constant the two hooks share, pinned to agree
 #
 # hooks/session-poker.sh's `adopt_copy_marker` never calls the writer above; it shares only
 # the schema NAME, each hook carrying its own `SWEPT_SCHEMA=` assignment line. A rename on
@@ -185,9 +181,7 @@ expect_eq "S15b payload/scripts/lib/stop.sh declares the constant" \
 expect_eq "S15b …and hooks/session-poker.sh's copy agrees, byte for byte" \
   "$S15_LG_SCHEMA_LINE" "$S15_PK_SCHEMA_LINE"
 
-# ============================================================
 section "S13 — the suite budget: the brief's own set, one row writer, one alphabet"
-# ============================================================
 #
 # (wave-01 verification-cannot-lie, S13; spec AC-20/AC-21; design ledger D2. The derivation
 # side is gone: wave-31 T2, REQ-4 AC-4.2 deleted the file-to-suite map, and the budget is the
@@ -329,7 +323,6 @@ expect_eq "S13.4 mutation: …and red on the printf copy too (R4)" "1" \
 expect_eq "S13.5 the guard reads the key the wall writes" "0" \
   "$(grep -qF 'suites_allowed=' "$S13_BG" && echo 0 || echo 1)"
 
-# ============================================================
 # --- S18 — landing-gate.sh reconciles the diff against Files:, once (spec AC-22) ---
 #
 # ONE reader of a row's `files=` for reconciliation, ONE place that computes the diff, ONE
@@ -453,9 +446,7 @@ expect_nonempty "S18.2 hooks/stop.sh declares a BIONIC_LIB_WANT line at all" "$S
 # either spelling (quoted or bare), proved on a read that stays — the landing's release-check —
 # before it is asked for the deleted key's reads. proof.sh's floor read is T25's (D3) and is
 # not counted here.
-# ============================================================
 section "S13b — one run normaliser on both sides of the row (wave-20 T4; REQ-7, D7)"
-# ============================================================
 #
 # THE SAME SEAM AS S13, FOR THE OTHER BUDGET FIELD. `re_executes=` is WRITTEN by the
 # contract's one reader (`brief_contract`, through `cmdnorm_run`) and COMPARED by the budget arm to
@@ -492,9 +483,7 @@ expect_ne "S13b …and a narrower run redirected the same way is NOT the stored 
 expect_eq "S13b the walls-side normaliser leaves a lifted field byte-identical" "$S13B_STORED" \
   "$(bash -c '. "$1" || exit 1; cmd_runs_norm "$2"' _ "$S13_CMDCLASS" "$S13B_STORED" 2>&1)"
 
-# ============================================================
 section "S19 — THE MUTATION ANCHOR: one call, every doctoring site (AC-29/AC-30/AC-31)"
-# ============================================================
 #
 # WHAT THIS SECTION OWNS. A suite that proves an assertion discriminates builds a
 # mutant by stripping or rewriting one line of a shipped source with `grep -v` or
@@ -623,5 +612,4 @@ S19_CG_NONE="$(s19_block_sites "$S19_SB/cg-nosite.test.sh" "$S19_CG_SITE")"
 expect_eq "S19.4 …and on it the cross-gate pattern finds no site, so its at-least-one row goes RED" "0" \
   "${S19_CG_NONE%% *}"
 
-# ============================================================
 finish

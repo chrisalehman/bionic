@@ -117,9 +117,7 @@ CALLS="$TMP/calls.log"
 TMPDIR_FIX="$TMP/tmpdir"
 mkdir -p "$BIN" "$SHIMSRC" "$STATE" "$TMPDIR_FIX"
 
-# ---------------------------------------------------------------------------
 # The bin dir: real tools the payload legitimately needs, then the fakes.
-# ---------------------------------------------------------------------------
 #
 # PATH is REPLACED by this directory for every run below, so this list is the
 # complete set of programs the payload can reach. `sleep` earns its place because
@@ -131,7 +129,7 @@ for real in bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls t
   p="$(command -v "$real" 2>/dev/null)" && ln -sf "$p" "${BIN}/${real}" 2>/dev/null
 done
 
-# ─── The package→binary map, read from the dependency table ──────────────────
+# ─── The package→binary map, read from the dependency table
 #
 # One `<install-target> <probe-name>` line per installable row. `brew:ripgrep`
 # installs the binary doctor probes as `rg`; `uv:notebooklm-py` installs the one
@@ -156,7 +154,7 @@ dep_query() {
     bash -c '. "$1"; shift; "$@"' _ "${LIB_DIR}/deps.sh" "$@" 2>/dev/null
 }
 
-# ─── The fake-binary factory ─────────────────────────────────────────────────
+# ─── The fake-binary factory
 #
 # `_mkfake <install-target>` materialises the binary that target installs, and
 # `_rmfake <install-target>` takes it away. Both are on the fixture PATH because
@@ -196,7 +194,7 @@ exit 0
 RMFAKE
 chmod +x "${BIN}/_rmfake"
 
-# ─── uv, and why it is hand-written ──────────────────────────────────────────
+# ─── uv, and why it is hand-written
 #
 # `uv` is installed by brew (a `basic` row) AND is the mechanism the notebooklm
 # extra installs through, so the binary brew materialises has to know `tool
@@ -254,7 +252,7 @@ chmod +x "${SHIMSRC}/uv"
 # suite reds on a row of either kind, add its arm here the same way `sync` was added
 # above — that is the one place this suite is extended by hand (see the file header).
 
-# ─── notebooklm, and the one thing it does that matters here ─────────────────
+# ─── notebooklm, and the one thing it does that matters here
 #
 # THE SECOND HALF OF THE INSTALL. `uv tool install notebooklm-py` puts a CLI on
 # PATH; the old bootstrap then ran `notebooklm skill install`, which is what wrote
@@ -288,7 +286,7 @@ exit 0
 NBSHIM
 chmod +x "${SHIMSRC}/notebooklm"
 
-# ─── brew ────────────────────────────────────────────────────────────────────
+# ─── brew
 cat > "${BIN}/brew" <<'BREWSHIM'
 #!/bin/bash
 echo "brew $*" >> "$BIONIC_TEST_CALLS"
@@ -305,7 +303,7 @@ exit 0
 BREWSHIM
 chmod +x "${BIN}/brew"
 
-# ─── npm ─────────────────────────────────────────────────────────────────────
+# ─── npm
 #
 # Stateful, because `_dep_check_npm_global` reads `npm list -g`'s EXIT CODE as
 # the presence answer: a recorder that exited 0 with no output would report every
@@ -350,7 +348,7 @@ exit 0
 NPMSHIM
 chmod +x "${BIN}/npm"
 
-# ─── pnpm: a plain recorder ──────────────────────────────────────────────────
+# ─── pnpm: a plain recorder
 #
 # CORRECTED 2026-08-22 (Step-6 critic F1). What this note used to say — that
 # `_dep_check_pnpm_store` answers `unknown` by construction because a
@@ -370,7 +368,7 @@ chmod +x "${BIN}/npm"
 } > "${BIN}/pnpm"
 chmod +x "${BIN}/pnpm"
 
-# ─── npx, which has one machine effect the report reads back ─────────────────
+# ─── npx, which has one machine effect the report reads back
 #
 # `npx --yes playwright@latest install chromium` is the `playwright-chromium`
 # row's install, and its probe is a filesystem marker under the browser cache —
@@ -391,7 +389,7 @@ exit 0
 NPXSHIM
 chmod +x "${BIN}/npx"
 
-# ─── claude ──────────────────────────────────────────────────────────────────
+# ─── claude
 #
 # The stateful CLI fake. Three pieces of state, all outside the fixture HOME
 # except the one the CLI genuinely owns there:
@@ -555,9 +553,7 @@ exit 0
 CLAUDESHIM
 chmod +x "${BIN}/claude"
 
-# ---------------------------------------------------------------------------
 # The fixture, and the one way anything is run against it.
-# ---------------------------------------------------------------------------
 #
 # `fresh_home` is the whole premise: a directory with NOTHING in it. No
 # `.claude`, no `.config`, no rc file, no CLAUDE.md. Every path the payload
@@ -607,7 +603,7 @@ YES="$(for _ in $(seq 1 80); do printf 'y\n'; done)"
 
 RC_FILE_FIX="${HOME_FIX}/.zshrc"
 
-# --- The verdict glyphs, read from doctor.sh rather than restated -----------
+# --- The verdict glyphs, read from doctor.sh rather than restated
 #
 # A single-quoted shell constant's contents, in pure bash. These values are
 # box-drawing and check glyphs, and neither awk nor sed may be asked to compare
@@ -627,7 +623,7 @@ const_from() {  # <file> <name>
 DOCTOR_OK_GLYPH="$(const_from "$DOCTOR_SH" DOCTOR_OK)"   || DOCTOR_OK_GLYPH=""
 DOCTOR_NIL_GLYPH="$(const_from "$DOCTOR_SH" DOCTOR_NIL)" || DOCTOR_NIL_GLYPH=""
 
-# --- The rc item's extractors ------------------------------------------------
+# --- The rc item's extractors
 #
 # REUSED FROM tests/rc-item.test.sh, deliberately and without variation. That
 # suite owns the rc item's BEHAVIOUR under a driven $HOME; this one owns whether
@@ -694,9 +690,7 @@ alias ll='ls -la'
 RC
 }
 
-# ---------------------------------------------------------------------------
 # Group 1 — the suite's own preconditions.
-# ---------------------------------------------------------------------------
 
 section "Group 1: preconditions"
 
@@ -764,9 +758,7 @@ expect_ne "zsh -n calls a deliberately broken rc broken" "ok" \
 RC_BLOCK_BEFORE="$(rc_block_lines "$RC_FILE_FIX")"
 RC_STARTS_BEFORE="$(count_lines_equal "$RC_FILE_FIX" "$RC_START_LIT")"
 
-# ---------------------------------------------------------------------------
 # Group 2 — setup --all against an empty $HOME.
-# ---------------------------------------------------------------------------
 
 section "Group 2: setup --all on a pristine machine"
 
@@ -782,7 +774,6 @@ expect_match "the plugin install reached the CLI" \
   '*plugin install bionic@bionic*' "$(cat "$CALLS")"
 expect_match "the substrate install reached brew" '*brew install*' "$(cat "$CALLS")"
 
-# ---------------------------------------------------------------------------
 # Group 3 — THE MANIFEST (AC-10b, AC-7).
 #
 # THE TWO ROWS THIS SUITE WAS WRITTEN FOR still carry their incident tags in
@@ -798,6 +789,5 @@ expect_match "the substrate install reached brew" '*brew install*' "$(cat "$CALL
 # already owned, which makes it two claims rather than one: bionic's block holds
 # what env.sh says it holds, AND every byte that was not bionic's is still where
 # the user left it.
-# ---------------------------------------------------------------------------
 
 finish

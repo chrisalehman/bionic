@@ -64,7 +64,6 @@ R_COMMIT="$(mk_repo commit)";   block_plan "$R_COMMIT"
 R_BG="$(mk_repo background)"
 ok "five repos built under $SANDBOX"
 
-# ---------------------------------------------------------------------------
 section "2 — the anti-vacuity control: each of the five still speaks through the one process"
 #
 # One payload per wall, chosen so that only that wall answers. If any row here goes quiet
@@ -103,7 +102,6 @@ arm_roster "$R_BG"
 run_hook "$(mk_payload "$R_BG" 'bash tests/run.sh' "$ACTOR" true Bash test-runner)"
 expect_status "2j: background-suite-guard still refuses a backgrounded suite" 2 "$ST"
 
-# ---------------------------------------------------------------------------
 section "3 — two walls, one payload: both reasons print, in manifest order"
 #
 # THE CASE ADR-004 EXISTS FOR. `git push origin main` refused by protect-main and
@@ -129,7 +127,6 @@ expect_eq "3e: exactly one user line per blocker — no more, no fewer" "2" \
 expect_eq "3f2: …with the second wall's sentence on it exactly once, not twice" "1" \
   "$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'sql refused')"
 
-# ---------------------------------------------------------------------------
 section "4 — a block and a model-facing nudge on one payload (R7)"
 #
 # A push to main that ALSO draws a farm-out nudge (a `git clone` head). protect-main refuses on stderr at
@@ -140,7 +137,6 @@ run_hook "$(mk_payload "$R_PUSH" 'git clone u d && git push origin main')"
 expect_status "4a: the refusal decides the status" 2 "$ST"
 expect_eq "4c: stdout carries exactly one JSON document" "1" "$(json_docs)"
 
-# ---------------------------------------------------------------------------
 section "9 — no library: fail-closed direction and reach, unchanged (R4)"
 #
 # THE CLASSES DISAGREE, AND THE COMPOUND ASKS FOR ONLY WHAT THE CLOSED ONES NEED.
@@ -193,7 +189,6 @@ drive_broken "bash $BROKEN_REAL/scripts/doctor.sh; git push origin main" "$NOBIO
 expect_status "9g: a repair with a command chained after it is not a repair" 2 "$DRV_ST"
 
 
-# ---------------------------------------------------------------------------
 section "10 — fail-closed is PER WALL, not per compound (A-56.1)"
 #
 # THE DEFECT THIS SECTION EXISTS FOR, MEASURED. Folding five hooks into one made
@@ -264,7 +259,6 @@ R_ARMED="$(mk_repo noclassifier-control)"
 arm_roster "$R_ARMED"
 run_hook "$(mk_payload "$R_ARMED" 'bash tests/run.sh' "$ACTOR" true)"
 
-# ---------------------------------------------------------------------------
 section "§STAGE — a refusal keeps its words whatever the temp directory holds (wave-27 T71; diagnosis EG6l)"
 #
 # WHAT THIS OWNS. Until T71 the gate staged its refusal in `$TMPDIR/bionic-gate-$$`, a name
@@ -462,7 +456,6 @@ ST_X=-x st_drive quietpos ':' "$ST_REFUSING"
 expect_true "STAGE-q4: control — the same counter sees the refusing gate's forks" \
   test "$(printf '%s\n' "$ST_ERR" | grep -cE "$ST_EXT" || true)" -ge 1
 
-# ---------------------------------------------------------------------------
 section "13 — §cwd-split: the push wall judges the payload's cwd, not the hook process's own (D2, REQ-5)"
 #
 # walls.sh:265 used to ask `git symbolic-ref --short HEAD` with no `-C`, which answers
@@ -541,7 +534,6 @@ run_hook_in "$CWD_FALLBACK" "$(mk_payload "" 'git push origin HEAD')"
 expect_status "13e: no usable payload cwd — falls back to the hook's own directory, refused" 2 "$ST"
 expect_contains "13f: …in the existing words" "the current branch is protected" "$ERR"
 
-# ---------------------------------------------------------------------------
 section "§VERDICT / §RULED — the matrix asks for a verdict from step 6 and for a ruling from step 8"
 # From step 6 every row needs a verdict; from
 # step 8 every row needs a ruling, and the advance to 8 is the judge's, so the judge asks the wall's own predicate
@@ -667,7 +659,6 @@ expect_contains "RULED-ONE-d: …the search reads walls.sh's own parser of the k
 expect_eq "RULED-ONE-c: …and nothing names user-confirmed outside walls.sh and the reader's files, no writer of it either" "" \
   "$(printf '%s\n' "$RU_UC" | /usr/bin/grep -v 'walls.sh' | /usr/bin/grep -vE 'lib/reader\.sh:')"
 
-# ---------------------------------------------------------------------------
 section "§AWAITS — at 15 a criterion the person confirms, proved and not yet confirmed, owes the confirmation at 8 and nothing before"
 # The person's confirmation of a criterion is an approval naming it. A run at 15 holding a proved criterion of the kind a
 # person confirms, with no approval yet, was refused at the review step for the missing confirmation, so the run could
@@ -749,7 +740,6 @@ expect_eq "AW-5e: the approval given after the proof, the advance to 8 would be 
   "$AW_RC|$(printf '%s\n' "$AW_OUT" | /usr/bin/grep -c -- 'current 8 --check: would advance')"
 [ "$AW_RC" = 0 ] || printf '      the judge said: %s\n' "$AW_OUT" | head -3
 
-# ---------------------------------------------------------------------------
 section "§REFUSED-VERB — a dispatched agent's approve of a criterion is refused by the wall; the orchestrator's own is not"
 # `approve <AC>` records the user's confirmation of a T4 row, so it is the user's act and never an agent's. The
 # dispatch wall refuses every verb on its contract list from a payload carrying an agent id in an armed session;
@@ -780,7 +770,6 @@ run_hook "$(mk_payload "$R_RV" "$RV_CF")"
 expect_status "RV-5: the orchestrator's own check-from passes the wall" 0 "$ST"
 expect_absent "RV-5b: …and that arm's line is absent on the same stream RV-4b read" "$RV_ARM" "$ERR"
 
-# ---------------------------------------------------------------------------
 section "§PART — reviews-part is the main thread's and the integrate row's own writer's; any other writer is refused with the row named"
 # `reviews-part <row>` renders the release entry's reviews and commits them on the working branch, so a writer that could
 # run it for another row would publish what that row's own writer never saw. The wall admits the main thread, and the
@@ -825,7 +814,6 @@ expect_contains "PART-5b: …naming the row it asked for and its own" '`reviews-
 run_hook "$(mk_payload "$R_PT" "$(PT_CMD T9); $(PT_CMD T3)" "$PT_ACTOR_I" "" Bash implementor)"
 expect_status "PART-6: its own row chained with another in one call is refused" 2 "$ST"
 
-# ---------------------------------------------------------------------------
 section "§CARRY — a budgeted agent's plain call is left as typed in every mode"
 # The booking wrap rewrites a suite call into the shim and nothing else: the CLI checks its
 # permission rules against a hook's rewrite, so a plain command rewritten to name its agent is a
@@ -853,5 +841,4 @@ run_hook "$(ca_payload default 'ls -la')"
 expect_status "CARRY-c: in default mode the budgeted agent's ls -la passes" 0 "$ST"
 expect_eq "CARRY-c2: …left as typed: no rewrite staged" "no" "$(has_updated_input)"
 
-# ---------------------------------------------------------------------------
 finish

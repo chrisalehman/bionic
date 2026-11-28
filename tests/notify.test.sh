@@ -57,7 +57,7 @@ CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
-# ---------- the stub, the scratch home, the channel ----------
+# the stub, the scratch home, the channel
 
 NT_HOME="$TMPROOT/home"
 mkdir -p "$NT_HOME"
@@ -126,7 +126,7 @@ nt_card() {
   NT_RC=$?
 }
 
-# ---------- the run fixture: a bound plan below Step 3, its requirements and its spec ----------
+# the run fixture: a bound plan below Step 3, its requirements and its spec
 #
 # The three artifacts share the stem `wave-01-fixture`, the way a run's requirements, spec and
 # plan do, so the Step cards render the session's own run. The plan carries no approved-by: line
@@ -248,9 +248,7 @@ nt_card_at() {  # <repo> <step> <verb> <artifact> -> nt_card at that step, the p
 }
 nt_spec() { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md' "$1"; }
 
-# ============================================================
 section "§ONCE: a turn that ends blocked sends one notification, and only one per block (AC-2.2)"
-# ============================================================
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 channel_on "$CLAUDE_CONFIG_DIR"
 RO="$(nt_run nt-once)"
@@ -335,9 +333,7 @@ nt_card_at "$RO2" 1 step1 "$(nt_req "$RO2")"
 expect_eq "N9a …and opens nothing: the only item is this run's own card's" "approve:step1" \
   "$(nt_owed "$RO2" owed_list | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
-# ============================================================
 section "§SOURCES: a tick deciding GATE sends one notification per request (AC-2.3, the tick half)"
-# ============================================================
 NS_CFG="$(fake_config_dir nt-gate)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 mkdir -p "$NS_CFG/bionic"; printf '80\n' > "$NS_CFG/bionic/share"
@@ -369,7 +365,7 @@ poke "$RS" tick
 expect_eq "S4 a new request raises again and sends one, only its own" "2" "$(nt_calls)"
 expect_contains "S4a …the new request's line" "body=poker: GATE lead — credentials: cat ~/.ssh/id_ed25519" "$(nt_last)"
 
-# ---- T12: THE GATE ITEM'S CLOSER. A gate item is closed when the gate is no longer raised: its key
+# T12: THE GATE ITEM'S CLOSER. A gate item is closed when the gate is no longer raised: its key
 # is gone from `gate_raised=` (the request left the gate file). Two requests are raised, one is
 # cleared, then the other. The positive (two items open, two sent) is read through the same
 # `nt_owed` reader before any item is read as closed.
@@ -450,7 +446,7 @@ expect_contains "D6a …and the delivered line is printed" "step9: delivered:" "
 expect_eq "D6b …the send was attempted (the failing stub was reached)" "1" "$(nt_calls)"
 export NT_CURL_RC=0
 
-# ---- T12: THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER. `owed` is a session-state class, so
+# T12: THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER. `owed` is a session-state class, so
 # close-out's tmp wipe keeps a still-running neighbour's open items and removes a dead one's.
 channel_off "$SB_HOME/.claude"
 CO_SIDB="nt-closeout-session-b2b2b2b2"; CO_SIDD="nt-closeout-session-d4d4d4d4"
@@ -477,9 +473,7 @@ expect_eq "W3a …and a dead session's store is removed" "no" \
   "$([ -f "$PW/.bionic/tmp/owed-$CO_SIDD.state" ] && echo yes || echo no)"
 kill -9 "$NT_LIVE_PID" 2>/dev/null
 
-# ============================================================
 section "§ASKS: a named approval a row waits on opens one item, at the tick and at the dispatch wall (T35; AC-2.2)"
-# ============================================================
 #
 # The tick prints `WAIT <id> — approval:<name>` for a row whose only unmet read is an approval the
 # user gives, and the dispatch wall refuses a dispatch of that row naming the approve verb. Both
@@ -706,9 +700,7 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
 
-# ============================================================
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
-# ============================================================
 RQ="$(nt_world nt-quiet)"
 # An unsent card item sits on the ledger: the tick is not a turn end, and must not send it.
 nt_owed "$RQ" owed_open approve:step1 "approval: Step 1" 'Do you approve these requirements?' >/dev/null
@@ -741,5 +733,4 @@ expect_eq "Q5 beside them, in the same world, an item opened is sent by the next
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
-# ============================================================
 finish

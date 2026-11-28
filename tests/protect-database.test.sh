@@ -38,7 +38,7 @@ mkdir -p "$ENGAGED_REPO/.bionic/tmp" "$PLAIN_REPO/.bionic/tmp"
 export HOME="$SANDBOX/home"
 mkdir -p "$HOME"
 
-# ---------- helpers ----------
+# helpers
 
 # THE ENVIRONMENT AGREES WITH THE PAYLOAD. lib/session.sh takes the env value as primary
 # and the payload as a witness, so a driver that left the RUNNER's own session id in the
@@ -74,9 +74,7 @@ expect_allow() {
   fi
 }
 
-# ============================================================
 # SECTION 1: DROP operations (must be BLOCKED)
-# ============================================================
 
 section "Section 1: DROP operations (must be BLOCKED)"
 
@@ -95,9 +93,7 @@ expect_block "sqlite3 DROP TABLE"           "sqlite3 test.db 'DROP TABLE users'"
 expect_block "lowercase drop table"         "psql -c 'drop table users'"
 expect_block "mixed case Drop Table"        "psql -c 'Drop Table users'"
 
-# ============================================================
 # SECTION 2: TRUNCATE operations (must be BLOCKED)
-# ============================================================
 
 section "Section 2: TRUNCATE operations (must be BLOCKED)"
 
@@ -106,9 +102,7 @@ expect_block "psql TRUNCATE TABLE"          "psql -c 'TRUNCATE TABLE users'"
 expect_block "mysql TRUNCATE"               "mysql -e 'TRUNCATE TABLE orders'"
 expect_block "lowercase truncate"           "psql -c 'truncate users'"
 
-# ============================================================
 # SECTION 3: DELETE without WHERE (must be BLOCKED)
-# ============================================================
 
 section "Section 3: DELETE without WHERE (must be BLOCKED)"
 
@@ -116,18 +110,14 @@ expect_block "DELETE FROM no WHERE"         "psql -c 'DELETE FROM users'"
 expect_block "DELETE FROM lowercase"        "psql -c 'delete from users'"
 expect_block "multi-stmt DELETE bypass"     "psql -c 'DELETE FROM users WHERE id=1; DELETE FROM logs'"
 
-# ============================================================
 # SECTION 4: ALTER TABLE DROP (must be BLOCKED)
-# ============================================================
 
 section "Section 4: ALTER TABLE DROP (must be BLOCKED)"
 
 expect_block "ALTER TABLE DROP COLUMN"      "psql -c 'ALTER TABLE users DROP COLUMN email'"
 expect_block "ALTER TABLE DROP CONSTRAINT"  "psql -c 'ALTER TABLE orders DROP CONSTRAINT fk_user'"
 
-# ============================================================
 # SECTION 5: MongoDB destructive ops (must be BLOCKED)
-# ============================================================
 
 section "Section 5: MongoDB destructive operations (must be BLOCKED)"
 
@@ -135,18 +125,14 @@ expect_block "mongosh dropDatabase"         "mongosh --eval 'db.dropDatabase()'"
 expect_block "mongosh collection drop"      "mongosh --eval 'db.users.drop()'"
 expect_block "mongosh deleteMany empty"     "mongosh --eval 'db.users.deleteMany({})'"
 
-# ============================================================
 # SECTION 6: Piped SQL (must be BLOCKED)
-# ============================================================
 
 section "Section 6: Piped SQL (must be BLOCKED)"
 
 expect_block "echo DROP piped to psql"      "echo 'DROP TABLE users' | psql"
 expect_block "echo TRUNCATE piped to mysql"  "echo 'TRUNCATE users' | mysql"
 
-# ============================================================
 # SECTION 7: Safe operations (must be ALLOWED)
-# ============================================================
 
 section "Section 7: Safe operations (must be ALLOWED)"
 
@@ -162,9 +148,7 @@ expect_allow "echo with DROP in string"     "echo 'The table was dropped yesterd
 expect_allow "git command"                  "git status"
 expect_allow "npm install"                  "npm install express"
 
-# ============================================================
 # SECTION 8: the unengaged session — the wall is not there at all (AC-20)
-# ============================================================
 #
 # THE PAIR, on the same fixture and the same commands sections 1-6 refuse. Chris,
 # 2026-09-03: "all guardrails imposed by bionic should only apply when exercising
@@ -208,9 +192,7 @@ rm -f "$PLAIN_REPO/.bionic/tmp/engaged-$SID.state"
 : > "$PLAIN_REPO/.bionic/tmp/engaged-11111111-2222-3333-4444-555555555555.state"
 unengaged "AC-20 ...another session's marker is not engagement" "psql -c 'DROP TABLE users'"
 
-# ============================================================
 section "AC-E1.3/E1.5: every refusal is one line, in the criterion's shape"
-# ============================================================
 #
 # fails-when: a refusal reaches the user as more than one VERDICT line, or in any
 # shape but `bionic: <verb> refused — <fact> (<fix ≤ 40 cols>)`. All six of this

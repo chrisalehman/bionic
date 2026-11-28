@@ -45,7 +45,6 @@ AGENTS_DIR="${BIONIC_SCRIPTS_DIR}/agents"
 DP5_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 
 section "§AGREE — every dispatch a step file promises before approval is one the wall admits (REQ-13 AC-13.1)"
-# ============================================================================
 #
 # THE WALL'S SIDE IS DATA. `dispatch-preflight.sh --admitted-before-approval` prints the set it
 # admits before `approved-by:`, one token a line: each read-only role as `role_is_readonly`
@@ -173,7 +172,6 @@ expect_eq "AGREE.4f …while a promise in the next clause of the same sentence i
   "bionic:senior-implementor" "$(ap_outside "$(ap_promised "$AP_SCRATCH/2e.md")" "$AP_ADMITTED")"
 
 section "§PROTOTYPE — a confined prototype is admitted before approval and owns no row (REQ-13 AC-13.2)"
-# ============================================================================
 #
 # THE CONFINEMENT RULE. A brief whose `Kind:` line is `prototype` is admitted before `approved-by:`
 # when every `Files:` path sits under the docs root's record/ or under the tree its
@@ -354,10 +352,8 @@ pt_eg_run "$PT_EG2"
 expect_status "PT.10c control: the same AC pointed at the build row is admitted" "0" "$PT_EG_RC"
 expect_absent "PT.10d …with no word of the prototype" "kind: prototype" "$PT_EG_ERR"
 
-# ============================================================================
 
 section "§LANDS-CMD — Lands-on: may name a backticked command its Re-executes: declares (wave-39 T20; D20, REQ-14 AC-14.3)"
-# ============================================================================
 #
 # A row whose tests are not shell suites (jest, Playwright) declares its runs under `Re-executes:`, and its
 # `Lands-on:` names one of them in backticks. The lift writes the command as ONE lands_on= entry: backticks around
@@ -419,7 +415,6 @@ expect_contains "WN.2b …the sweeper judges the row" "w99-wn" "$WN_VERDICT"
 expect_absent "WN.2c AC-20.4 …and reports no conflict" "waiver disregarded" "$WN_VERDICT"
 
 section "§LANDS-NONE — Lands-on: none is admitted only for Files the prose list holds (AC-2.3)"
-# ============================================================================
 #
 # A row that lands on no suite is proved by the whole run at its commit alone, which only a path no suite reads can wait
 # for. The wall asks the prose list (lib/prose.sh, the one the judge reads) of every path the brief's Files: names, once per
@@ -466,7 +461,6 @@ ln_gate ln6 notes-home/records/x.md 'docs-root: notes-home'
 expect_eq "LN.6 a Files path under a docs-root: set off the default: admitted" "allow" "$GATE_VERDICT"
 
 section "§DEBT-ONCE — an admitted launch asks the debt verb once for every concept its Files touch"
-# ============================================================================
 #
 # A brief whose Files: cover a site of a debt the run holds unburned carries one advisory line per item,
 # `debt: <concept> <kind> touches <n> — burn it in this row or say why not`, and each item's touches go up by one
@@ -534,7 +528,6 @@ expect_eq "DO.6b …the run holds each touched twice, in one call that reads the
   "$(do_want 2)|1|1" "$(do_touches)|$DO_CALLS|$DO_READS"
 
 section "§DEBT-ADMITTED — a touch is written only for a launch the wall admits"
-# ============================================================================
 #
 # The touch is written past the wall's last refusal, so a launch refused after the debt arm's read leaves every count
 # as it was: here by the roster's own two refusals, a roster that is a link and one that cannot be appended to. A launch
@@ -563,7 +556,6 @@ expect_eq "DA.3b …its items touched once, in one call" "$(do_want 1)|1" "$(do_
 expect_eq "DA.3c …and advised at their new counts" "$DO_LINES" "$DO_SAID"
 
 section "§START — the call start prints is admitted by the wall as printed, and names the role, the tree, the branch and the brief (REQ-14 AC-14.2)"
-# ============================================================================
 # FIXTURE: pf_repo's bound, approved run at Step 4 on its working branch, which its header names; one complex build
 # row, the orchestrator's edit, sealed again. The call is the JSON start prints, put whole as an Agent payload's
 # tool_input; the control takes the brief's line out of the same call.

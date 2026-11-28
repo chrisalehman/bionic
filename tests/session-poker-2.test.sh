@@ -29,9 +29,7 @@ set -uo pipefail
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
-# ============================================================
 section "Section 36: no timed prompt — its verbs answer unknown, and no product line asks for a timed job"
-# ============================================================
 #
 # THE WATCHER IS THE CLOCK (hooks/watch.sh). The verbs that printed a timed job's prompt and
 # stamped or unstamped it are gone, and nothing the hooks or scripts print asks anyone to create,
@@ -50,9 +48,7 @@ expect_eq "36d …and no product line names a timed job or its verbs" "" \
   "$(/usr/bin/grep -rnE "$S36_PAT" "${S36_DIRS[@]}")"
 
 
-# ============================================================
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
-# ============================================================
 #
 # A RELEASE ROW WAITS ON WHAT ITS DEPS AND ITS KIND NAME, and on no step: the person approves the
 # release at the merge, which waits on that approval.
@@ -98,9 +94,7 @@ expect_eq "37k a landed row, a row in flight and a row the plan lacks are refuse
 POKE_BOUND="$S37_BOUND_WAS"
 
 
-# ============================================================
 section "Section 38: the tick names an ext:-held row — poker: HELD <id> ext:<slug> (wave-21 T4; REQ-3, AC-3.3; D3, ADR-037 decision 2)"
-# ============================================================
 #
 # A ROW WAITING ON THE WORLD IS DECLARED ONCE, IN ITS DEPS CELL, as `ext:<slug>`. The ready
 # set already leaves it out (an ext: token never equals `landed`); what the tick adds is the
@@ -144,9 +138,7 @@ poke_pressure "$R38H" 8192 1.0 tick
 expect_contains "38h with the token removed the row is filled again" "poker: FILL T2 T3" "$OUT"
 expect_absent "38i …and no HELD line is printed" "poker: HELD" "$OUT"
 
-# ============================================================
 section "Section 39: the tick lints the ledger — poker: LEDGER <id> <finding> (wave-21 T5; REQ-4, AC-4.2; D4, ADR-037 decision 3)"
-# ============================================================
 #
 # THE SAME READER THE GATE ASKS. `units_findings` names every ledger defect — a status off
 # the enum, a landed row the reader does not answer landed, an active row whose agent cell names no row
@@ -193,9 +185,7 @@ poke_pressure "$R39K" 8192 1.0 tick
 expect_contains "39k an empty roster: the agent-named active row ticks a launch line" \
   "poker: LEDGER T1 launch w-T1" "$OUT"
 
-# ============================================================
 section "Section 40: HELD and LEDGER print in EVERY tick state — no roster, no room, over the share, no budget (wave-21 T13; REQ-3 AC-3.3, REQ-4 AC-4.1/AC-4.2; wave-28 T13)"
-# ============================================================
 #
 # THREE REACHABLE STATES NEVER REACH THE FILL BRANCH: the first tick of a run (no roster file yet:
 # rung, QUIET, exit), HOLD or EMERGENCY under machine pressure, and a plan with no `parallel-budget`.
@@ -308,9 +298,7 @@ expect_true "40e5 …after the gate line and before the DISARM line (gate=$S40_R
   test "$S40_RUNG" -gt 0 -a "$S40_HELD" -gt "$S40_RUNG" -a "$S40_LEDGER" -gt "$S40_HELD" -a "$S40_DISARM" -gt "$S40_LEDGER"
 expect_contains "40f the section read its own share, never the machine's (the gate line names 80)" "poker: gate share=80" "$OUT"
 unset CLAUDE_CONFIG_DIR
-# ============================================================
 section "SHARE — the verb prints the reserve and sets it (REQ-6, AC-6.2)"
-# ============================================================
 # One config dir on a planted 8-core world; the verb reads and writes the files the gate reads.
 SS_CFG="$(fake_config_dir sshare)"
 ss_verb() { ( cd "$TMPROOT" && CLAUDE_CONFIG_DIR="$SS_CFG" bash "$POKER" share "$@" 2>&1 ); }
@@ -325,9 +313,7 @@ expect_eq "SS.3 reserve=9 on 8 cores exits 2 and leaves the file as it was" \
 ss_res() { printf '%s\n' "$1" > "$SS_CFG/bionic/reserve"; ss_verb reserve="$1" >/dev/null; echo "$?|$(ss_verb | sed -n 's/.* reserve=\([^ ]*\) .*/\1/p')"; }
 expect_eq "SS.4 the verb and gate_reserve (its print) judge a reserve alike: ten characters refused by both (2, read 1), 2.5 taken by both" \
   "2|1 0|2.5" "$(ss_res 0000000002) $(ss_res 2.5)"
-# ============================================================
 section "Section 41: the quiet Patrol, tick side — band, hold, digest (wave-24 T7; REQ-4 AC-4.2–4.6, 4.9; D1, D4; ADR-041)"
-# ============================================================
 #
 # THE DEFECT (research-R1). The prompt asked for a `fill-declined:` line on every tick, so all 29
 # declines of the 1.8.10 run answered nothing the wall asked; the band ignored STANDDOWN, so
@@ -581,9 +567,7 @@ expect_contains "41h2 the second tick over the same facts still prints in full" 
 expect_absent "41h3 …never as unchanged" "unchanged since" "$OUT"
 unset CLAUDE_CONFIG_DIR
 
-# ============================================================
 section "§NAMES-ACT: the tick's no-FILL lines name what the page or the log holds and the verb that writes it"
-# ============================================================
 # A run at 15 holds its approval in its log and its plan under the docs root, never in a state section, which the write
 # hook refuses. A page whose log holds no approval, and a root that holds no plan, each name the verb that clears them.
 # fails-when: a line names a state section, or names no verb.
@@ -598,5 +582,4 @@ NA_NONE="$(printf '%s\n' "$OUT" | /usr/bin/grep -E '^poker: (note: no FILL|QUIET
 expect_contains "NA-2 a root with no run's plan: the FILL line and the QUIET line each name the bind verb" "2" "$(printf '%s\n' "$NA_NONE" | /usr/bin/grep -c 'bind <plan>')"
 expect_absent "NA-2b …and no state section" "SDLC State" "$NA_NONE"
 
-# ============================================================
 finish

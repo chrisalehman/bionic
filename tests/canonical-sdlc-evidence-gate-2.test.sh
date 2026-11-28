@@ -24,9 +24,7 @@ set -euo pipefail
 # unchanged and tests/bash-walls.test.sh owns the composition the process adds.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
-# ============================================================
 # Section 29: Step 9's delivery, and the trio a named target owes
-# ============================================================
 #
 # Every run's Step 9 owes its delivery; a run whose frontmatter names a live deploy_target owes deployed, verified and
 # monitored too, each given to its step by close-out. At 15 they are fields of the run's step-9 event.
@@ -47,9 +45,7 @@ expect_block "29b Step 9 without its delivery → block naming it" "$S29_H" 'git
 s29_home local-harness
 expect_block "29d Step 9, deploy_target named, the trio missing → block naming it" "$S29_H" 'git commit -m "x"' "deployed"
 
-# ============================================================
 # Section 31: a refusal on a call that also writes the plan (B-6)
-# ============================================================
 #
 # The gate reads the plan off disk when the CALL starts. So a single Bash call
 # that edits the plan and then commits is judged against the PRE-EDIT plan: the
@@ -101,9 +97,7 @@ printf 'run/v1|ev=proof|ac=AC-2|evidence=record/generic-evidence.md|at=2026-10-0
 seal_fixture "$p31d"
 expect_allow "31d naming the plan in an otherwise-clean commit → allow, silent" "$h31d" "python3 -c \"open('$p31d','a')\" && git commit -m \"x\""
 
-# ============================================================
 # Section 32b: the auditor and the confirmation, read from the run
-# ============================================================
 #
 # A criterion's auditor cell is the evidence review standing at the working branch's head, CONFIRMED on a pass and
 # REFUTED on a fail, empty with none; its confirmation is the approval naming it. At double rigor the auditor owes
@@ -159,9 +153,7 @@ expect_block "m32-ph a criterion whose proof names a placeholder for its evidenc
 m32_home 8 double human fail "$m32_ap"
 expect_block "m32-t4r a T4 row its approval confirms is refused while the auditor's REFUTED stands" "$M32_H" 'git commit -m "x"' "finding on AC-1.1 stands"
 
-# ============================================================
 # Section 34: the session never invoked the skill (AC-6)
-# ============================================================
 #
 # THE PAIRED WORLD for every section above. Chris, 2026-09-03: "all guardrails imposed
 # by bionic should only apply when exercising bionic. Nothing should apply until bionic
@@ -275,9 +267,7 @@ run_hook_full "$h34d" 'git commit -m "x"'
 expect_silent "34d a DIRECTORY at the marker path is not engagement"
 rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
-# ============================================================
 # Section 35: THE SESSION'S OWN RUN (wave-session-bound-run, AC-1/AC-3/AC-6)
-# ============================================================
 #
 # Until 2026-09-04 this gate answered "which run am I in" by scanning the project root
 # for the newest plan carrying `## SDLC State`. Two engaged sessions in one repository
@@ -296,9 +286,7 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 # rule agrees there. 35b swaps which plan carries the evidence, so the bound session
 # blocks on the OLDER plan while the newest one is clean, which the old rule cannot do.
 
-# ============================================================
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
-# ============================================================
 # FIXTURE FIDELITY: one real repository; tests/run.sh is a fixture runner printing the real runner's verdict lines (a suite
 # is green unless tests/red names it); the plan is bound to this session and hooks/session-poker.sh runs as it. The proofs
 # and landing lines are written in their writers' shapes; the judge reads text whatever wrote it. fails-when: a regression
@@ -438,9 +426,7 @@ expect_true "HL-3 a hand landing whose ready says none, with no verdict recorded
 printf 'line/v1|ev=verdict|row=T8|commit=%s|suite=b.test.sh|result=green|log=/fixture/T8.log|at=2026-10-12T12:32:00Z\n' "$OD_R2" >> "$(od_lrec)"
 expect_eq "HL-4 …and covered once the verdicts the row recorded name a green suite at the row head" "covered" "$(od_state)"
 
-# ============================================================
 section "§POINT-PROOF — a point's run is a proof of its own kind: run beside a later open row, it never proves the head"
-# ============================================================
 # The point T3 follows T1; T7, a later build, is open. The whole run is refused for T7; the point's run is not, and its log
 # and proof are its own kind's. A landing past it, green on its own suites, leaves the integrate row's regression wait
 # unmet and the judge owing a whole run; the same run recorded as a regression proof would meet both (the control).
@@ -484,7 +470,6 @@ expect_eq "PP-4 control: the same run recorded as a regression proof is the head
   "|covered" "$(od_regw)|$(od_state)"
 
 section "§HL — a ready line's none is no suite at every landing kind, so a hand and a queue landing of one row read alike"
-# ============================================================
 # A queue ready writes `suites=none` for a row that lands on no suite, and so does a hand ready. The landing-record fold maps
 # that none to no suite once, for both kinds; read as a suite name for the queue kind alone, it printed `none has no run
 # recorded at it` for a commit the verdicts could prove. FIXTURES: the repository above; the lines are written in the
@@ -588,9 +573,7 @@ expect_eq "PA-2 …and one commit later that no landing proves: refused (exit 1)
   "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "commit ${OD_D:0:12} .*is not proved" && echo yes || echo no)"
 expect_absent "PA-2b …and the same refusal offers no second whole run (the positive above reads this output)" "run the whole" "$OD_OUT"
 
-# ============================================================
 section "§STRAY-BYTE — a run's log holding a byte that is no character is still read whole by the floor's readers, in a UTF-8 locale"
-# ============================================================
 # A failing suite can print a byte that is no character in any encoding, and the runner captures it into the whole run's log. In a
 # UTF-8 locale awk stops reading at such a byte and the readers hide its error, so a red run's log named no failed suites and no
 # counts, and proof-add refused it as a run that failed none. FIXTURE FIDELITY: the log is the runner's own shape (the header, a

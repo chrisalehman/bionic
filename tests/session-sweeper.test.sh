@@ -63,7 +63,7 @@ trap cleanup EXIT
 SID="4b2f7a10-1c33-4e05-9f21-7d0c5a8e6b44"
 SID_FOREIGN="0e91c355-77aa-42d6-b0e8-3c1f2a94d7e0"
 
-# ---------- assertion helpers ----------
+# assertion helpers
 #
 # expect_eq, expect_contains, expect_absent, expect_true, expect_false are the
 # framework's (tests/lib/assert.sh) — S9b removed the private shadows here (AC-12).
@@ -73,7 +73,7 @@ SID_FOREIGN="0e91c355-77aa-42d6-b0e8-3c1f2a94d7e0"
 # `printf | grep -qE` pipeline that was exposed to the SIGPIPE-141 false-fail on
 # a large value (assert.sh docblock, "the value is matched with a herestring").
 
-# ---------- sandbox + fixture builders ----------
+# sandbox + fixture builders
 
 make_repo() {  # <label> -> repo path
   local r="$TMPROOT/$1"
@@ -142,7 +142,7 @@ add_row() {  # <repo> <key=value>...
   mkrow "$@" >> "$(roster_of "$repo")"
 }
 
-# ---------- running the sweeper ----------
+# running the sweeper
 #
 # Both runners set GLOBALS rather than printing: a `$(...)` wrapper would put the exit
 # code and the background pid in a subshell, where `wait` cannot reach the job and the
@@ -193,9 +193,7 @@ sweep_streams() {  # <repo> <args...> -> sets OUT, ERR, RC
   OUT="$(cat "$TMPROOT/sweep.out")"; ERR="$(cat "$TMPROOT/sweep.err")"
 }
 
-# ============================================================
 section "Section 1: surface — the two verbs, and the refusals"
-# ============================================================
 
 R1="$(make_repo s1)"; new_roster "$R1"
 
@@ -223,9 +221,7 @@ expect_eq "the deleted --tick flag has no verb left to take it (exit 2)" "2" "$R
 # names inside a test file is itself a reference the inventory would then have to explain
 # away. Behavior is what this suite owns; the inventory owns the corpus.
 
-# ============================================================
 section "Section 2: the prose-lifted threshold parser (migrated from the deleted loop)"
-# ============================================================
 #
 # `cadence=` arrives as prose the dispatch gate lifted out of a brief. The parser is
 # deterministic: units it knows, a range read at its generous end, and no guess for anything
@@ -321,9 +317,7 @@ sweep "$R2" verdict never-written-late
 expect_contains "…and past it the same row is UNMET" \
   "name=never-written-late|state=UNMET" "$OUT"
 
-# ============================================================
 section "Section 3: path safety"
-# ============================================================
 #
 # Hostile-repo posture (design §8): a repo controls its own .bionic/ contents, so every path
 # this script writes is checked for symlink redirection first. These cases used to be driven
@@ -376,9 +370,7 @@ ln -s "$TMPROOT/no-such-roster-s3d.state" "$(roster_of "$R3D")"
 sweep "$R3D" verdict
 expect_eq "verdict over a DANGLING roster symlink refuses the same way (exit 2)" "2" "$RC"
 
-# ============================================================
 section "Section 4: ack — the orchestrator's completion event"
-# ============================================================
 #
 # A roster row has no completion event of its own. An agent that finished but declared no
 # machine-visible deliverable leaves nothing on disk to read, and the orchestrator verifies
@@ -535,9 +527,7 @@ for n in one two; do
 done
 sweep "$R8B" ack row-one row-two --by patrol --reason moot-and-gone
 
-# ============================================================
 section "Section 5: verdict — the landing readback (epic-16 w1 AC-3, AC-4)"
-# ============================================================
 #
 # The LANDING question: did this contract land? The STRICT predicate answers it — exists
 # AND non-empty AND mtime after the row's own `launched_at`. Since epic-16 wave-02 it is the
@@ -827,9 +817,7 @@ ln -s "$RVY/real-roster.state" "$(roster_of "$RVY")"
 sweep "$RVY" verdict
 expect_eq "a symlinked roster refuses (exit 2), it does not report a clean session" "2" "$RC"
 
-# ============================================================
 section "Section 6: ack — the UNMET warning (epic-16 w1 task 3)"
-# ============================================================
 #
 # Ack does NOT reach the verdict: an acked row is re-stat'd like any
 # other. What changes here is only the WARNING — acking a row that has not landed still
