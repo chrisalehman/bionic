@@ -41,11 +41,11 @@
 #       has just admitted, to bytes whose `cksum` is <cksum>: a check between the tool's write and the after-arm's
 #       seal reads those bytes as owed, and no others. 0 left; 1 not; 2 no home; 64 out of shape.
 #
-# THE TAG. Every line the appender writes to a sealed run carries `seal=<nonce>.<crc>` before its `at=`: <crc> is the
-# `cksum` of the home's key and the line with the field as `seal=<nonce>`, made before the write and written in the
-# line's own write, so no act comes after the line to account for it. A line past the vouched length is the tool's
-# when its tag holds and no earlier line carries the same tag; the nonce makes every tool line unique, so a tool line
-# copied by hand is caught. The key is `<home>/key`, made with the first seal, readable by its owner alone. Whoever
+# THE TAG. Every line the appender writes to a sealed run carries `seal=<nonce>.<crc>` before its `at=`, the nonce
+# lib/root.sh's `bionic_id`: <crc> is the `cksum` of the home's key and the line with the field as `seal=<nonce>`,
+# made before the write and written in the line's own write, so no act comes after the line to account for it. A line
+# past the vouched length is the tool's when its tag holds and no earlier line carries the same tag; the nonce makes
+# every tool line unique, so a tool line copied by hand is caught. The key is `<home>/key`, made with the first seal, readable by its owner alone. Whoever
 # reads it and runs this code can forge a tag: the seal is a trail, not a lock.
 #
 # A NOTE is `<seal file>.owed.<id>`, one line `plan|<cksum>`, made whole by one mv; the after-arm's seal pays it, a
@@ -148,8 +148,8 @@ seal_tag() {  # <line> -> SEAL_TAGGED; the home of the last seal placed in this 
   local head n crc
   SEAL_TAGGED=""
   case "${1:-}" in *'|at='*) ;; *) return 1 ;; esac
-  _seal_key || return 1
-  head="${1%|at=*}"; n="${BASHPID:-$$}.$RANDOM$RANDOM"
+  _seal_key && bionic_id || return 1
+  head="${1%|at=*}"; n="$BIONIC_ID"
   crc="$(printf '%s\n%s|seal=%s|at=%s\n' "$_SEAL_KEY" "$head" "$n" "${1##*|at=}" | cksum)"
   SEAL_TAGGED="$head|seal=$n.${crc%% *}|at=${1##*|at=}"
 }
@@ -174,11 +174,11 @@ _seal_tail() {
   done < <(LC_ALL=C awk -v from="$_S_LOG_LEN" -v to="$to" '
     { s = off; off += length($0) + 1 }
     s >= to { exit }
-    { t = ""; if (match($0, /\|seal=[0-9]+\.[0-9]+\.[0-9]+\|/)) t = substr($0, RSTART + 6, RLENGTH - 7)
+    { t = ""; if (match($0, /\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/)) t = substr($0, RSTART + 6, RLENGTH - 7)
       if (index($0, "|ev=ask|key=seal:changed|")) { if (index($0, "|reply=")) a = 0; else if (index($0, "|title=")) a = 1 } }
     s < from { if (s + length($0) > from) print "B"; if (t != "") seen[t] = 1; next }
     t == "" || (t in seen) || off > to { print "B"; if (t != "") seen[t] = 1; next }
-    { seen[t] = 1; n = t; sub(/\.[0-9]+$/, "", n); b = $0; sub(/\|seal=[0-9]+\.[0-9]+\.[0-9]+\|/, "|seal=" n "|", b)
+    { seen[t] = 1; n = t; sub(/\.[0-9]+$/, "", n); b = $0; sub(/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/, "|seal=" n "|", b)
       print "T " n " " substr(t, length(n) + 2); print b }
     END { if (a) print "A" }' "$_S_LOG" 2>/dev/null)
   got=""; [ "$#" -eq 0 ] || got="$(cksum "$@" 2>/dev/null)"

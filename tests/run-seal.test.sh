@@ -153,7 +153,7 @@ expect_eq "and the run verifies clean" clean "$(seal_verify "$P")"
 base; put "an honest line"; rc=$?
 expect_status "an honest append to a sealed run exits 0" 0 "$rc"
 expect_eq "so the run verifies clean" clean "$(seal_verify "$P")"
-expect_regex "and the line carries its tag before its instant" '^run/v1\|ev=hand\|what=note\|why=an honest line\|seal=[0-9]+\.[0-9]+\.[0-9]+\|at=' \
+expect_regex "and the line carries its tag before its instant" '^run/v1\|ev=hand\|what=note\|why=an honest line\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|at=' \
   "$(tail -n 1 "$L")"
 expect_eq "the check moved the vouched length over it" "log_len=$(wc -c < "$L" | tr -d ' ')" "$(grep -h '^log_len=' "$HOME_DIR"/w.plan.md.*.seal)"
 printf 'seal/v1\nplan=%s\nplan_sum=%s\nlog=%s\nlog_len=0\nlog_sum=%s\nstate=clean\nwhat=\nhow=\n' "$P" "$(cksum < "$P")" "$L" "$_SEAL_EMPTY" \
