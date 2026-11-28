@@ -173,4 +173,27 @@ wv_home() {  # [requirements: yes|no] -> a wave at 15, current 3, rigor double, 
 expect_allow "27c a wave at 15, rigor double, its requirements file standing, commits" "$(wv_home yes)" 'git commit -m "x"'
 expect_block "27d …and with that file gone is refused for it, named as before" "$(wv_home no)" 'git commit -m "x"' "owed at 15: Step 1's requirements: specs/epic-99-fixture/wave-01-fixture.requirements.md"
 
+# Section 28: a criterion's cells are read in the shell, each arm as it was
+# The matrix arm reads each criterion's tier and evidence once a commit, in the shell. FIXTURE FIDELITY: eg_page's run at
+# 15, Step 6, rigor double, its criterion's evidence review passing at the head, so the auditor arm is satisfied and the
+# cell under test is what refuses; the newest proof naming AC-1.1 is the evidence the arm reads.
+# fails-when: the cell read admits an unknown tier (28b), a value of blanks (28c), an `n/a` in either case on a live tier
+# (28d), or a path with a `..` component (28e); or refuses a well-formed cell (28a).
+
+section "Section 28: a criterion's cells are read in the shell"
+
+mc_home() {  # <test type> <evidence> -> a sandbox whose one criterion has that type and, newest, that evidence
+  local h p q; h=$(make_home); eg_head_repo "$h"; git -C "$h" branch wave/01-fixture 2>/dev/null
+  p=$(eg_page "$h" 6 "run/v1|ev=proof|kind=regression|head=$EG_HEAD|evidence=record/floor.log|at=2026-10-04T01:00:00Z" \
+    $(for q in adversarial structure evidence; do printf 'run/v1|ev=proof|kind=review|head=%s|question=%s|result=pass|scope=piece|reader=w-read|evidence=record/generic-evidence.md|at=2026-10-04T01:00:01Z\n' "$EG_HEAD" "$q"; done) \
+    "run/v1|ev=proof|ac=AC-1.1|evidence=$2|at=2026-10-04T01:00:09Z")
+  awk -v t="$1" '/^rigor: /{ $0 = "rigor: double" } { sub(/\| AC-1\.1 \| hermetic \|/, "| AC-1.1 | " t " |"); print }' "$p" > "$p.t" && mv "$p.t" "$p"
+  seal_fixture "$p"; printf '%s' "$h"
+}
+expect_allow "28a a hermetic criterion whose evidence is a file under record/ is admitted (the reader proved)" "$(mc_home hermetic record/generic-evidence.md)" 'git commit -m "x"'
+expect_block "28b …one whose test type names no tier is refused for its tier" "$(mc_home bogus record/generic-evidence.md)" 'git commit -m "x"' "AC-1.1's tier is unknown"
+expect_block "28c …one whose evidence is blanks alone is refused as blank" "$(mc_home hermetic '  ')" 'git commit -m "x"' "evidence evidence is blank"
+expect_block "28d …a live one whose evidence is N/A is refused as a live tier's n/a" "$(mc_home live N/A)" 'git commit -m "x"' "calls its evidence evidence n/a"
+expect_block "28e …one whose evidence path climbs out of record/ is refused for it" "$(mc_home hermetic record/../generic-evidence.md)" 'git commit -m "x"' "climbs out of record/"
+
 finish
