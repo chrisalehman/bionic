@@ -2533,7 +2533,8 @@ fi
 # [INSTRUMENT]
 audit_root() {
   local r
-  r=$(project_root "$(dirname "$PLAN")")
+  case "$PLAN" in */*) r="${PLAN%/*}"; r="${r:-/}" ;; *) r=. ;; esac
+  r=$(project_root "$r")
   # project_root ALWAYS answers: with no `.bionic` ancestor it falls back to the git
   # toplevel, then to the path itself. Those fallbacks name a directory, not a
   # project, so the finding would land keyed on a tree that owns nothing. When the
@@ -2937,7 +2938,10 @@ validate_net_zero() {
   # tree a row owns (`_EG_RID`) with a merge in progress, the base is MERGE_HEAD, the other parent, and the row is
   # charged what it adds to it. A tree no row owns keeps HEAD: the parent that is not a row's there is HEAD itself.
   if [ -n "${_EG_RID:-}" ] && git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then base=MERGE_HEAD; fi
-  while IFS= read -r line; do dirs+=("$line"); done < <(loaded_set | sed 's|/[^/]*$||' | sort -u)
+  # Each pattern's folder once; a pathspec's order is no matter, so no `sort` is started.
+  while IFS= read -r line; do
+    line="${line%/*}"; case " ${dirs[*]-} " in *" $line "*) ;; *) dirs+=("$line") ;; esac
+  done < <(loaded_set)
   acts="$(git_commit_stage "$COMMAND")"
   if [ -n "$acts" ] && idx="$(mktemp "${TMPDIR:-/tmp}/bionic-index.XXXXXX")"; then
     src="$(git -C "$dir" rev-parse --path-format=absolute --git-path index 2>/dev/null)"
@@ -2951,7 +2955,7 @@ validate_net_zero() {
   # rc 0: nothing staged under the set; rc 1: something is; anything else (no HEAD, no repository)
   # leaves nothing to compare against, and the arm is silent.
   git -C "$dir" diff --cached --quiet "$base" -- "${dirs[@]}" >/dev/null 2>&1; rc=$?
-  [ "$rc" -eq 1 ] || { rm -f "$idx"; return 0; }
+  [ "$rc" -eq 1 ] || { [ -z "$idx" ] || rm -f "$idx"; return 0; }
   # The doctrine is bionic's (D13): only bionic's own source tree, named by the manifest HEAD holds, is
   # held to net zero; a user project's agents/*.md and skills/ files are its own (wave-31 T42).
   [ "$(git -C "$dir" show HEAD:payload/.claude-plugin/plugin.json 2>/dev/null \
@@ -3032,7 +3036,8 @@ _eg_arms() {
 # The step is the run's newest step event: an integer, or 8b, the adversarial critic's step.
 _EG_MATRIX_RC=""
 _eg_step="$(_run_place "$PLAN")" || _eg_v15_unreadable
-CURRENT="$(sed -n 's/^n=//p' <<< "$_eg_step")"
+# The reader's answer opens with its `n=` line when a step stands (run.sh run_open reads it the same way).
+CURRENT=""; case "$_eg_step" in n=*) CURRENT="${_eg_step%%$'\n'*}"; CURRENT="${CURRENT#n=}" ;; esac
 [ -n "$CURRENT" ] || refuse exit2 commit "the run's log holds no step" "record the run's step" \
 "canonical-sdlc plan at version 15: the run's log holds no step event, so the step this commit is judged at is not known.
 Plan: $PLAN
@@ -3044,7 +3049,8 @@ Fix: record the run's step in its log before committing."
 # refusal (`_eg_refuse_readings`) names the run's own word, which no per-commit subject moves.
 _EG_DECLARED_CURRENT="$CURRENT"
 
-if [ -z "$CURRENT" ] || ! grep -qE '^[0-9]+[ab]?$' <<< "$CURRENT"; then
+_eg_n="${CURRENT%[ab]}"
+if case "$_eg_n" in ''|*[!0-9]*) true ;; *) false ;; esac; then
   # A step is a number at every scale, and the current verb writes no other. A step event that holds anything else was
   # written by hand; it is named and refused, never judged by a second set of arms.
   _eg_detail="canonical-sdlc plan at version 15: the run's newest step event reads '${CURRENT}', which is not a step number.
@@ -3688,7 +3694,7 @@ _eg_matrix_once() {
 }
 
 validate_matrix() {
-  local rows ac tier status ev aud block_txt key val val_lc deferred row_is_waived ev_abs ucv owed live_exit
+  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed live_exit
 
   if ! _eg_matrix_once; then
     block_matrix "the run's facts could not be read" "run the commit again" \
@@ -3706,14 +3712,14 @@ validate_matrix() {
     [ -n "$ac" ] || continue
     aud="$(placeholder_cell "$aud")"
     # tier enum: the Test design's test type through the scale profile
-    if ! grep -qE '^T[0-4]$' <<< "$tier"; then
+    # The loop runs once a criterion on every commit, so it reads its cells in the shell and starts no program.
+    case "$tier" in T[0-4]) ;; *)
       block_matrix "${ac}'s tier is unknown" "use T0 through T4" \
         "criterion '${ac}' has an invalid tier '${tier}' (want T0..T4: a test type of static, unit, hermetic, live or human)." \
-        "set the criterion's test type to one of static, unit, hermetic, live, human."
-    fi
+        "set the criterion's test type to one of static, unit, hermetic, live, human." ;;
+    esac
     # A CRITERION HAS NO BLOCK: its evidence is the discharging proof's and its confirmation the approval naming it, so
-    # the per-tier keys below are asked of those two facts, written as the keys they stand for.
-    block_txt="$( [ -z "$ev" ] || printf '  evidence: %s\n' "$ev"; [ -z "$ucv" ] || printf '  user-confirmed: %s\n' "$ucv")"
+    # the per-tier keys below are asked of those two facts, `evidence` of the one and `user-confirmed` of the other.
     # A CRITERION IS OWED AT THE STEP WHOSE TASK PROVES IT (`matrix_owing_step`,
     # `matrix_row_deferred`, at file scope above). Before that step a pending or blocked row
     # owes nothing: not the per-tier keys below, and not the auditor's verdict or ruling
@@ -3759,13 +3765,14 @@ validate_matrix() {
             "criterion '${ac}' (${tier}) is proved and no approval names it, at step ${CURRENT}: from the merge it waits on its person's confirmation, which no agent gives." \
             "needs: the user — their confirmation at the release card: reply <n> confirm, <n> being the decision the card gives ${ac}."
         fi
-        if ! grep -qE "^[[:space:]]*${key}[[:space:]]*:" <<< "$block_txt"; then
+        case "$key" in evidence) val="$ev" ;; user-confirmed) val="$ucv" ;; *) val="" ;; esac
+        if [ -z "$val" ]; then
           block_matrix "row ${ac} has no ${key} evidence" "record it, or waive the row" \
             "matrix row '${ac}' (${tier}) is missing evidence key '${key}' in its AC block." \
             "${live_exit:-add '${key}: <evidence>' to the '${ac}:' block, or waive the row via the Waiver Protocol.}"
         fi
-        val=$(echo "$block_txt" | grep -E "^[[:space:]]*${key}[[:space:]]*:" | head -1 \
-              | sed -E "s/^[[:space:]]*${key}[[:space:]]*:[[:space:]]*//" | sed -E 's/[[:space:]]+$//')
+        # A value of blanks alone is present and blank: trimmed after the presence test, before the blank one.
+        val="${val#"${val%%[![:space:]]*}"}"; val="${val%"${val##*[![:space:]]}"}"
         if [ -z "$val" ]; then
           block_matrix "${ac}'s ${key} evidence is blank" "record it, or waive the row" \
             "matrix row '${ac}' (${tier}) evidence key '${key}' is empty." \
@@ -3779,14 +3786,13 @@ validate_matrix() {
         # live-tier (T3/T4) fields cannot be self-written n/a — that is a
         # downgrade, which is a user decision via the Waiver Protocol.
         # Case-insensitive: 'N/A' is the same downgrade as 'n/a' (matches
-        # matrix_is_placeholder's lowercasing). The tier CELL is not checked
-        # here: retyping T3 to T2 is a downgrade this hook does not see.
+        # matrix_is_placeholder's lowercasing), matched by bracket so bash 3.2 needs no `tr`.
+        # The tier CELL is not checked here: retyping T3 to T2 is a downgrade this hook does not see.
         # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-        val_lc=$(echo "$val" | tr '[:upper:]' '[:lower:]')
         case "$tier" in
           T3|T4)
-            case "$val_lc" in
-              n/a|n/a:*)
+            case "$val" in
+              [nN]/[aA]|[nN]/[aA]:*)
                 _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — ${ac} calls its ${key} evidence n/a, a live tier; waive the row with: session-poker.sh waive ${ac} '<your words>' '<why>'"
                 block_matrix "${ac} calls its ${key} evidence n/a" "record it, or waive the row" \
                   "matrix row '${ac}' (${tier}) key '${key}' is a self-written 'n/a' on a live tier." \
@@ -3828,11 +3834,11 @@ validate_matrix() {
                 "matrix row '${ac}' evidence '${val}' names more than one path (the value carries a ';')." \
                 "the '${ac}:' block's evidence key takes exactly ONE path under record/. Cite the one file that proves this criterion; a second artifact belongs inside that file, or in its own AC row." ;;
           esac
-          if grep -qE '(^|/)\.\.(/|$)' <<< "$val"; then
+          case "/$val/" in */../*)
             block_matrix "${ac}'s evidence path climbs out of record/" "name it under record/" \
               "matrix row '${ac}' evidence '${val}' climbs out of the record directory and so does not resolve under ${DOCS_ROOT}/record/." \
-              "point '${ac}:' evidence at a path under record/, e.g. 'evidence: record/<wave>/evidence/${ac}.md'."
-          fi
+              "point '${ac}:' evidence at a path under record/, e.g. 'evidence: record/<wave>/evidence/${ac}.md'." ;;
+          esac
           ev_abs=$(resolve_walk_path "$val")
           case "$ev_abs" in
             "$DOCS_ROOT"/record/*) : ;;
@@ -4031,7 +4037,7 @@ log_finding_quiet() {  # $1=check-id  $2=detail
   local f
   if f=$(audit_path "$(audit_root)"); then
     local line="- $(iso_now) evidence-gate $1: $2 ($PLAN)"
-    mkdir -p "$(dirname "$f")" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
+    mkdir -p "${f%/*}" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
   fi
   return 0
 }
@@ -4350,8 +4356,12 @@ local MODE FLAT SAFE_FLAT TARGET CLASS ROLE CHAIN_SEGS CHAIN_COUNT CHAIN_ROLE
 local _cfg _seg
 MODE="block"
 if [ -f "$BIONIC_ROOT/.bionic/config.yaml" ]; then
-  _cfg=$(grep -E '^farm-out-mode:' "$BIONIC_ROOT/.bionic/config.yaml" 2>/dev/null | head -1 \
-    | sed 's/^farm-out-mode:[[:space:]]*//' | tr -d '\r' | sed 's/[[:space:]]*$//')
+  # The key's first line, read in the shell: this runs on every Bash call.
+  _cfg=""
+  while IFS= read -r _seg || [ -n "$_seg" ]; do
+    case "$_seg" in farm-out-mode:*) _cfg="${_seg#farm-out-mode:}"; break ;; esac
+  done 2>/dev/null < "$BIONIC_ROOT/.bionic/config.yaml"
+  _cfg="${_cfg//$'\r'/}"; _cfg="${_cfg#"${_cfg%%[![:space:]]*}"}"; _cfg="${_cfg%"${_cfg##*[![:space:]]}"}"
   case "$_cfg" in block|advisory|off) MODE="$_cfg" ;; esac
 fi
 [ "$MODE" = "off" ] && return 0
@@ -4374,7 +4384,7 @@ log_event() {  # $1=event $2=class
   local f
   if f=$(audit_path "$BIONIC_ROOT"); then
     local line="- $(iso_now) farm-out $1: class=$2 mode=$MODE"
-    mkdir -p "$(dirname "$f")" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
+    mkdir -p "${f%/*}" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
   fi
   echo "farm-out [$1] class=$2" >&2
   return 0
@@ -4562,8 +4572,10 @@ classify_tier2() {  # $1=flat cmd → sets CLASS ROLE, rc 0 on match
     git*|docker*) : ;;
     *) return 1 ;;
   esac
-  if grep -qE '^git +clone([;&| ]|$)' <<< "$c"; then CLASS="clone"; ROLE="implementor"; return 0; fi
-  if grep -qE '^docker +(run|pull)([;&| ]|$)' <<< "$c"; then CLASS="docker-run"; ROLE="implementor"; return 0; fi
+  local re='^git +clone([;&| ]|$)'
+  if [[ $c =~ $re ]]; then CLASS="clone"; ROLE="implementor"; return 0; fi
+  re='^docker +(run|pull)([;&| ]|$)'
+  if [[ $c =~ $re ]]; then CLASS="docker-run"; ROLE="implementor"; return 0; fi
   return 1
 }
 

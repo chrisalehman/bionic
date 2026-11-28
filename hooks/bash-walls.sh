@@ -85,8 +85,9 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-BIONIC_INPUT=$(cat) || exit 0
-[ -n "$BIONIC_INPUT" ] || exit 0
+# Read in the shell, on every Bash call; a JSON reader is blind to the line end left on it.
+IFS= read -r -d '' BIONIC_INPUT || :
+[ -n "${BIONIC_INPUT%$'\n'}" ] || exit 0
 # `// empty` IS THE SPELLING FOUR OF THE FIVE USED. protect-main's own read had no
 # fallback and turned an absent field into the literal `null`; neither value is one of
 # the four repair commands and neither parses as a push, so the arm it feeds answers
