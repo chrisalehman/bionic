@@ -273,7 +273,10 @@ proof_step_event() {  # <plan|its run's log> <step> [<field>=<value>…] -> one 
 # proof_waiver_event's, and 2 for a key that is not one name.
 proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval event in the plan's run log
   local log k="${2:-}"
-  case "$k" in ''|*[!A-Za-z0-9._-]*) return 2 ;; esac
+  case "$k" in
+    copy:????????????) case "${k#copy:}" in *[!0-9a-f]*) return 2 ;; esac ;;
+    ''|*[!A-Za-z0-9._-]*) return 2 ;;
+  esac
   _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
   shift 2
   RUN_LOG="$log" log_append approval "key=$k" "$@"

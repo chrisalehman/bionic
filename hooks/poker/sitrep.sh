@@ -47,7 +47,7 @@ bionic_need english.sh english_list
 # liveness question (`roster_session_live`): a session's transcript is `<sid>.jsonl` under
 # some project directory of CLAUDE_CONFIG_DIR/projects. Not resolvable means SILENT — a
 # detector that cannot read cannot report. lib/said.sh no longer mirrors this scan, on purpose
-# (wave-37 T5; D9, A-T5-7): the words reader decides trust and opens only this project's own
+#: the words reader decides trust and opens only this project's own
 # directory names, while this one finds an address and decides nothing.
 
 # Occurrences, never lines: a parallel fan-out puts several `Agent` tool_uses in ONE
@@ -1202,23 +1202,36 @@ sitrep_suites() {
     END { for (st in last) { n++; if (last[st] == "green") g++; else rd++ }; printf "%d\t%d\t%d\n", n, g, rd }'
 }
 
-# sitrep_test_ratio <plan> <root> -> `<head> <reading>`: the head the plan's newest release check ran at and the reading
-# it printed, `<tests>/<code> chars · limit <n> · room <n>`; nothing when no check has run or its log holds no count.
-# The check prints the line on a pass and after `release-check: ` on a refusal, whose tail is not the reading; a log
-# from before the cap counted characters holds `<tests>/<code>` alone, the reading read then. So the release card
-# quotes the check and never counts a tree again. The evidence is a path under the docs root and never leaves it.
-sitrep_test_ratio() {
-  local line ev h log r
+# sitrep_check_log <plan> <root> -> SCL_HEAD and SCL_LOG: the head the plan's newest release check ran at, and its log, a
+# path under the docs root that never leaves it; exit 1, SCL_LOG empty, when no check has run or its log is not there.
+# So the release card and the sheet quote the check and never count a tree again.
+sitrep_check_log() {
+  local line ev
+  SCL_HEAD=""; SCL_LOG=""
   line="$(proof_last_line "$1" check 2>/dev/null)"
-  [ -n "$line" ] || return 0
-  ev="${line#* evidence=}"; [ "$ev" != "$line" ] || return 0; ev="${ev%% *}"
-  h="${line#* head=}"; h="${h%% *}"
-  case "$ev" in ''|/*|*..*) return 0 ;; esac
-  log="$(docs_root "$2")/$ev"
-  [ -f "$log" ] && [ ! -L "$log" ] || return 0
-  r="$(awk 'match($0, /^(release-check: )?test-ratio:? [0-9]+\/[0-9]+( chars [^ ]+ limit [0-9]+ [^ ]+ room -?[0-9]+)?/) {
-    s = substr($0, RSTART, RLENGTH); sub(/^(release-check: )?test-ratio:? /, "", s); print s; exit }' "$log" 2>/dev/null)"
-  [ -z "$r" ] || printf '%s %s\n' "${h:--}" "$r"
+  ev="${line#* evidence=}"; [ -n "$line" ] && [ "$ev" != "$line" ] || return 1; ev="${ev%% *}"
+  SCL_HEAD="${line#* head=}"; SCL_HEAD="${SCL_HEAD%% *}"
+  case "$ev" in ''|/*|*..*) return 1 ;; esac
+  SCL_LOG="$(docs_root "$2")/$ev"
+  [ -f "$SCL_LOG" ] && [ ! -L "$SCL_LOG" ] || { SCL_LOG=""; return 1; }
+}
+# sitrep_check_quote <name> -> the reading of the first line of SCL_LOG the check printed under <name>, alone or after
+# `release-check: `; nothing when none. test-ratio's reading is `<tests>/<code> chars · limit <n> · room <n>`, its
+# refusal's tail cut, and `<tests>/<code>` alone in a log from before the cap counted characters; any other name's
+# reading is the rest of its line.
+sitrep_check_quote() {
+  local re='.+'
+  [ "$1" != test-ratio ] || re='[0-9]+/[0-9]+( chars [^ ]+ limit [0-9]+ [^ ]+ room -?[0-9]+)?'
+  [ -n "${SCL_LOG:-}" ] || return 0
+  awk -v p="^(release-check: )?$1:? " -v re="$re" 'match($0, p re) {
+    s = substr($0, RSTART, RLENGTH); sub(p, "", s); print s; exit }' "$SCL_LOG" 2>/dev/null
+}
+# sitrep_test_ratio <plan> <root> -> `<head> <reading>` of the newest check's test-ratio line; nothing when none.
+sitrep_test_ratio() {
+  local r
+  sitrep_check_log "$1" "$2" || return 0
+  r="$(sitrep_check_quote test-ratio)"
+  [ -z "$r" ] || printf '%s %s\n' "${SCL_HEAD:--}" "$r"
 }
 
 # sitrep_forecast_end <plan> <units_rows output> -> `<epoch><TAB><words>`: the Step-3 approval (`approved-by:`) plus the
@@ -2272,7 +2285,7 @@ sitrep_tick_line() {
     fi
     LR_ROOT="$(cd "$(project_root "${LR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$LR_ROOT" ] || LR_ROOT="$REPO_REAL"
-    # THE SCORECARD (wave-38 T15; D26): its reasoning is beside `scorecard_report`. It renders the sitrep's indicators,
+    # THE SCORECARD: its reasoning is beside `scorecard_report`. It renders the sitrep's indicators,
     # which read the proof record, loaded as the sitrep verb loads it.
     if [ "$LR_SC" = yes ]; then
       if ! bionic_need proof.sh proof_plan_slug; then
@@ -2286,7 +2299,7 @@ sitrep_tick_line() {
       landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS"
       exit 0
     fi
-    # THE HAND-HOLDS LINE sits under the landings line, above the rows (D17).
+    # THE HAND-HOLDS LINE sits under the landings line, above the rows.
     LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")"
     printf '%s\n' "${LR_TEXT%%$'\n'*}"
     # The counts over the window, then its two ends (line.sh `hand_holds_verb`): --since and --until when named, else
@@ -2477,7 +2490,7 @@ sitrep_tick_line() {
     exit 0
   }
 
-  # THE ONE DOOR (wave-38 T13; D4, D24, D13; AC-3.3). /bionic:canonical-sdlc <handoff.md> runs this first and does
+  # THE ONE DOOR. /bionic:canonical-sdlc <handoff.md> runs this first and does
   # what it prints. A /clear leaves a new session the skill's invocation has engaged and nothing else: no binding,
   # no roster, no task list, no memory of the run. This does every step of the resume ritual a script
   # can do, in the ritual's order, each through its one implementation — `bind`, `adopt` and `tick` are this

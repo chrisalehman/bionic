@@ -4,7 +4,7 @@ set +x +v
 # D1, REQ-3 AC-3.5). The release gate runs it from the repository being published, from the last
 # release to the working head, and refuses the release on a non-zero exit.
 #
-# SIX CHECKS, each always run, and the exit is 0 only when all pass:
+# SEVEN CHECKS, each always run, and the exit is 0 only when all pass:
 #
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same working directory, same
 #      environment: BIONIC_CHECK_BASE and BIONIC_CHECK_HEAD are the scan's own). Its output is
@@ -61,6 +61,9 @@ set +x +v
 #      plan, a copied loader, whatever its REFUSING list names. A pass prints its counts on one `one-reader:` line. A
 #      head holding no hooks/ and payload/scripts/ has no copy to count, and passes with one `one-reader:` line saying
 #      so; a head that cannot be written out, or a judge with no copy check, is ONE line and exit 2.
+#   7. the copies of text: tests/lib/copies.sh beside this file, from BIONIC_CHECK_BASE (else BIONIC_CHECK_RELEASE) to
+#      the head. A copy the range added that the person has not approved is ONE line after `release-check: ` and exit 1;
+#      a pass prints its `copies:` line, which the release approval page quotes.
 #
 # On a mismatch it prints ONE line naming both versions and exits 1. A missing list path, a list
 # that is not a file, and a pair that cannot be read (no release heading, no `.version`, a path
@@ -388,6 +391,17 @@ copies_check() {
   return "$rc"
 }
 ( set +u; copies_check ); fold_rc $?
+
+# text_copies_check -> tests/lib/copies.sh beside this file, from BIONIC_CHECK_BASE (else the release) to the head: its
+# `copies:` line on a pass, else each of its lines after `release-check: `, with its exit. No range, no copy counted.
+text_copies_check() {
+  local from="${BIONIC_CHECK_BASE:-${BIONIC_CHECK_RELEASE:-}}" out rc
+  [ -n "$from" ] || { echo "copies: no base named, so no copy is counted"; return 0; }
+  out="$(bash "$HERE/copies.sh" "$from" "$head")"; rc=$?
+  if [ "$rc" -eq 0 ]; then printf '%s\n' "$out"; else printf '%s\n' "$out" | sed 's/^/release-check: /'; fi
+  return "$rc"
+}
+text_copies_check; fold_rc $?
 
 # ---- the name scan ---------------------------------------------------------------------------
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
