@@ -819,6 +819,17 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_OWN_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID")" || ADOPT_OWN_PLAN=""
     ADOPT_OWN_KEY=""
     [ -n "$ADOPT_OWN_PLAN" ] && ADOPT_OWN_KEY="$(adopt_plan_key "$ADOPT_OWN_PLAN")"
+    # THE RUN'S LINEAGE, READ FROM THE RUN'S OWN RECORD (REQ-2, AC-2.1). A bound run adopts the rows
+    # its PREDECESSORS left, and it learns who they are from the run's bind events, not by reading every
+    # roster on the project to find out. `run_bind_lineage` (lib/binding.sh) is that one reader; the walk
+    # below skips a roster whose session is not in it before folding or closing a single row of it — the
+    # reads that grew with every closed run the project accumulated. An UNBOUND caller has no run to scope
+    # to, so the lineage stays empty and the filter never fires.
+    ADOPT_LINEAGE=""
+    if [ -n "$ADOPT_OWN_KEY" ]; then
+      ADOPT_OWN_ABS="$(adopt_abs "$ADOPT_OWN_PLAN" "$REPO_REAL")"
+      ADOPT_LINEAGE="$(run_bind_lineage "$ADOPT_OWN_ABS" "$SESSION_ID")"
+    fi
     ADOPT_ADOPTED=0
     ADOPT_LISTED=0
     ADOPT_CLOSED=0
@@ -889,6 +900,18 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     # tick never offers. Read on fd 3: nothing in the body may eat the walk.
     while IFS=$'\t' read -r OSID ADOPT_RF ADOPT_LEDGER <&3; do
       [ -n "$OSID" ] || continue
+      # ANOTHER RUN'S ROSTER IS SKIPPED BEFORE IT IS READ (REQ-2, AC-2.1). For a bound caller the
+      # lineage is the run's own bind events; a roster whose session is not among them belongs to
+      # another run in this root and is read no further — the fold and the per-row closure below
+      # are what grew with every closed run the project had accumulated. Newline-delimited
+      # containment so a session id that is a prefix of another is not mistaken for it.
+      if [ -n "$ADOPT_OWN_KEY" ]; then
+        case "
+$ADOPT_LINEAGE
+" in *"
+$OSID
+"*) ;; *) continue ;; esac
+      fi
       ADOPT_OUT="$(adopt_fold "$ADOPT_RF" "$ADOPT_LEDGER")"
       if [ -n "$ADOPT_ACTIVE" ]; then
         # THE SAME FOLD WITH NO ACKS, kept to the active readers of this run the open fold left out.

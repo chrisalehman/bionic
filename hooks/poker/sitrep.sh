@@ -920,9 +920,23 @@ sitrep_added() {
 # rosters launched, its first launch. The roster is the dispatch wall's record of every launch, the one record of when a
 # task started and of the cadence its brief declared. A row relaunched (a second writer, a re-run) keeps its first
 # launch, and that launch's cadence: its own time runs from when it was first sent.
+# sitrep_in_lineage <pipe-delimited lineage> <session id> -> 0 when the id is in the lineage. A function, not an
+# inline `case`, because the only caller is the roster read inside a command substitution, where bash 3.2 does
+# not parse a multi-line compound.
+sitrep_in_lineage() { case "$1" in *"|$2|"*) return 0 ;; *) return 1 ;; esac; }
+
 sitrep_launches() {
-  local key="" p r a c cs seen="" pk=""
+  local key="" p r a c cs seen="" pk="" sl_self sl_lineage="" sl_scope=no sl_s
   declare -F adopt_plan_key >/dev/null 2>&1 && key="$(adopt_plan_key "$1")"
+  # THE ROSTERS READ ARE THE RUN'S OWN (REQ-2, AC-2.1). A launch of this plan is on the roster of a session
+  # that bound it, so the launches are read off the run's lineage (lib/binding.sh `run_bind_lineage`, the one
+  # reader `adopt` uses), not off every roster on the project — the read that grew with the project's history.
+  # With no session key or no plan file to resolve the lineage from, the scope is dropped and every roster is
+  # read as before, since a forecast that silently dropped a launch would be worse than one that reads wide.
+  sl_self="$(session_id 2>/dev/null)" || sl_self=""
+  # Pipe-delimited and on one line (`|a|b|self|`), so the containment test in the command substitution below
+  # carries no embedded newline — bash 3.2 does not parse a newline inside a `case` word there.
+  if [ -n "$sl_self" ] && [ -f "$1" ]; then sl_lineage="|$(run_bind_lineage "$1" "$sl_self" | tr '\n' '|')"; sl_scope=yes; fi
   bionic_need line.sh line_lines
   while IFS='	' read -r p r a c; do
     [ -n "$r" ] || continue
@@ -931,7 +945,7 @@ sitrep_launches() {
     cs=""; [ -z "$c" ] || cs="$(parse_seconds "$c" 2>/dev/null)" || cs=""
     printf '%s\t%s\t%s\n' "$r" "$a" "$cs"
   done <<SITREP_LAUNCHES
-$(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] && cat "$f"; done 2>/dev/null | awk -F'|' "$_PATROL_ISO_AWK$_LINE_FIELDS_AWK"'
+$(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] || continue; sl_s="${f##*/}"; sl_s="${sl_s#roster-}"; sl_s="${sl_s%.state}"; [ "$sl_scope" = no ] || sitrep_in_lineage "$sl_lineage" "$sl_s" || continue; cat "$f"; done 2>/dev/null | awk -F'|' "$_PATROL_ISO_AWK$_LINE_FIELDS_AWK"'
     index($0, "roster-state/") != 1 { next }
     { p = line_kv("plan"); r = line_kv("row"); e = iso2epoch(line_kv("launched_at")); c = line_kv("cadence") }
     p == "" || p == "none" || r == "" || e < 0 { next }
