@@ -722,10 +722,11 @@ expect_eq "R19g a directory with no roster prints nothing" "" "$(lib roster_sess
 section "R20 — a roster row whose session has no bind event on the plan is not that run's to a bound caller (REQ-2, AC-2.1; T10)"
 #
 # The bound adoption reads the run's own sessions — the ones that bound the plan, `lib/binding.sh run_bind_lineage`
-# over the plan's `ev=bind` events — and scopes its roster walk to them, so it reads no other run's rosters
-# (§HISTORY). The invariant that keeps it from losing agents: every session that dispatched a row under the plan
-# bound it first, so it is among those events (proof: record/wave-54-fast-unstalled/T10-binding-writers.md). This
-# arm pins the other side: a session that left ONLY a roster row, with no bind event on the plan, is not in the
+# over the plan's `ev=bind` events — and scopes its roster walk to them, so it reads no other run's rosters.
+# The invariant that keeps it from losing agents: every session that dispatched a row under the plan bound it
+# first (the dispatch wall only writes a row for an engaged, bound session, which appends its bind event), so it
+# is among those events. This arm pins the other side: a session that left ONLY a roster row, with no bind event
+# on the plan, is not in the
 # lineage, so a BOUND caller does not adopt it — while an UNBOUND caller (no plan) scopes to nothing and still
 # reads every roster. fails-when: the lineage counts a roster-only session, drops one that bound the plan, or an
 # unbound call scopes at all. FIXTURE: a page at 15 and its log holding one bind event (BOUND-sid); UNROSTERED-sid

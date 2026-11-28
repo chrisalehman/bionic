@@ -200,7 +200,7 @@ bind_plan() {
   if [ "$plan" != "none" ]; then
     local want found=0
     want=$(_bind_resolve "$plan") || { BIND_REFUSAL="unresolvable"; return 1; }
-    # MEMBERSHIP IS ASKED OF THE ONE PLAN, NOT THE WHOLE TREE (REQ-2, AC-2.1). `run_open_member`
+    # MEMBERSHIP IS ASKED OF THE ONE PLAN, NOT THE WHOLE TREE. `run_open_member`
     # answers exactly what the old `open_runs` walk answered — is `want` an open run candidate of
     # this root — without reading and folding every other plan the root holds. The delivered arm
     # (`bind` only) still walks `_run_candidates`, since a delivered run is NOT in the open set and
@@ -346,7 +346,7 @@ bind_record_session() {  # <plan> <sid> <act>
 # bound <plan> (`bind_sessions`, the run's own bind events), with <self sid> added, since a session may not
 # have recorded its own bind event yet. An empty or unreadable plan is just <self sid>. This is the one
 # reader of a run's session set; a BOUND command scopes its roster reads to it, so it walks its own run's
-# rosters and no other run's (REQ-2, AC-2.1) — `adopt` (hooks/poker/roster.sh) and the launches read the
+# rosters and no other run's — `adopt` (hooks/poker/roster.sh) and the launches read the
 # sitrep forecast folds (hooks/poker/sitrep.sh) both ask it, rather than each walking every roster to find out.
 _RUN_LINEAGE_KEY=""; _RUN_LINEAGE=""
 run_bind_lineage() {

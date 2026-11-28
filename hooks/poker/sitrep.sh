@@ -928,7 +928,7 @@ sitrep_in_lineage() { case "$1" in *"|$2|"*) return 0 ;; *) return 1 ;; esac; }
 sitrep_launches() {
   local key="" p r a c cs seen="" pk="" sl_self sl_lineage="" sl_scope=no sl_s
   declare -F adopt_plan_key >/dev/null 2>&1 && key="$(adopt_plan_key "$1")"
-  # THE ROSTERS READ ARE THE RUN'S OWN (REQ-2, AC-2.1). A launch of this plan is on the roster of a session
+  # THE ROSTERS READ ARE THE RUN'S OWN. A launch of this plan is on the roster of a session
   # that bound it, so the launches are read off the run's lineage (lib/binding.sh `run_bind_lineage`, the one
   # reader `adopt` uses), not off every roster on the project — the read that grew with the project's history.
   # With no session key or no plan file to resolve the lineage from, the scope is dropped and every roster is

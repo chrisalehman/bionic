@@ -496,7 +496,7 @@ run_open() {
 # tree's own `pwd -P`, as `find` would have reached it; a plan under a symlinked folder is no more a
 # member here than it is to the walk, which does not descend one either.
 #
-# WHY THIS AND NOT THE WALK (REQ-2, AC-2.1). `bind_plan` asked `open_runs`, which reads and folds every
+# WHY THIS AND NOT THE WALK. `bind_plan` asked `open_runs`, which reads and folds every
 # plan file the root holds, to learn whether the ONE plan it was handed is open. With a root carrying a
 # wave's worth of closed runs, binding and engaging folded all of them each time. The membership
 # question is a predicate over the one plan, so it is asked as one.

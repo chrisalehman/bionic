@@ -819,7 +819,7 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_OWN_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID")" || ADOPT_OWN_PLAN=""
     ADOPT_OWN_KEY=""
     [ -n "$ADOPT_OWN_PLAN" ] && ADOPT_OWN_KEY="$(adopt_plan_key "$ADOPT_OWN_PLAN")"
-    # THE RUN'S LINEAGE, READ FROM THE RUN'S OWN RECORD (REQ-2, AC-2.1). A bound run adopts the rows
+    # THE RUN'S LINEAGE, READ FROM THE RUN'S OWN RECORD. A bound run adopts the rows
     # its PREDECESSORS left, and it learns who they are from the run's bind events, not by reading every
     # roster on the project to find out. `run_bind_lineage` (lib/binding.sh) is that one reader; the walk
     # below skips a roster whose session is not in it before folding or closing a single row of it — the
@@ -900,7 +900,7 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     # tick never offers. Read on fd 3: nothing in the body may eat the walk.
     while IFS=$'\t' read -r OSID ADOPT_RF ADOPT_LEDGER <&3; do
       [ -n "$OSID" ] || continue
-      # ANOTHER RUN'S ROSTER IS SKIPPED BEFORE IT IS READ (REQ-2, AC-2.1). For a bound caller the
+      # ANOTHER RUN'S ROSTER IS SKIPPED BEFORE IT IS READ. For a bound caller the
       # lineage is the run's own bind events; a roster whose session is not among them belongs to
       # another run in this root and is read no further — the fold and the per-row closure below
       # are what grew with every closed run the project had accumulated. Newline-delimited
