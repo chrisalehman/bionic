@@ -24,7 +24,7 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$DP_HERE/lib/seal-fixture.sh"
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/seal-fixture.sh" >&2; exit 1; }
 [ -r "$DP_HERE/lib/maker-stop.sh" ] && . "$DP_HERE/lib/maker-stop.sh" \
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/maker-stop.sh" >&2; exit 1; }
-. "$DP_HERE/lib/bound-marker.sh" && . "$DP_HERE/lib/roster-row.sh" && . "$DP_HERE/lib/live-answer.sh" \
+. "$DP_HERE/lib/plan-fixture.sh" && . "$DP_HERE/lib/bound-marker.sh" && . "$DP_HERE/lib/roster-row.sh" && . "$DP_HERE/lib/live-answer.sh" \
   && . "$DP_HERE/lib/swept-marker.sh" || { echo "dispatch-preflight.prelude.sh: cannot load a shared library under $DP_HERE/lib" >&2; exit 1; }
 GATE="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 PROBE_SRC="${BIONIC_HOOKS_DIR}/preflight-probe.sh"
@@ -717,7 +717,7 @@ pf_plan_path() { printf '%s/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md
 # cells a page at 15 holds.
 pf_tasks() {
   local p; p="$(pf_plan_path "$1")"; shift
-  { printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  { plan_fixture_head 1
     printf '%s\n' "$@"; } >> "$p"
 }
 # pf_row <id> <step> <status> <Files> [<kind> [<deps>]] -> one `## Tasks` data row (a build row
@@ -735,7 +735,7 @@ pf_plan() {
   printf 'run/v1|ev=step|n=5|at=2026-09-07T19:06:00Z\n' >> "$l"
   [ -z "$head" ] || printf 'run/v1|ev=proof|kind=floor|head=%s|evidence=record/w99-floor.txt|at=2026-10-04T00:00:00Z\n' "$head" >> "$l"
   if [ "$#" -gt 0 ]; then
-    { printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    { plan_fixture_head 1
       printf '%s\n' "$@" | awk -F' *[|] *' -v lf="$l" '{ print "| " $2 " | " $3 " | " $4 " | " $5 " | " $7 " | " $8 " | " $9 " | " $10 " | — |"
         if ($12 == "active") print "run/v1|ev=dispatch|row=" $2 "|name=" $6 "|at=2026-09-07T19:07:00Z" >> lf }'; } >> "$(pf_plan_path "$repo")" || return
   fi

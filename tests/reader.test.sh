@@ -57,6 +57,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 D="$(mktemp -d)/docs"; H="$(printf 'a%.0s' {1..40})"; G="$(printf 'b%.0s' {1..40})"
 plan() {  # <wave> -> a plan whose run log is fed from stdin
@@ -228,7 +229,7 @@ run/v1|ev=tree|row=T2|path=|branch=wt/T2|base=|why=removed|at=${t}:45Z
 run/v1|ev=tree|row=T2|path=/t2|branch=wt/T2|base=c2|at=${t}:46Z
 run/v1|ev=tree|row=T3|path=/t3u|branch=wt/T3|base=c0
 EOF
-printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' >> "$D/plans/epic-x/rest.plan.md"
+plan_fixture_head 1 >> "$D/plans/epic-x/rest.plan.md"
 for r in T1 T2 T3 T4; do printf '| %s | 4 | build | t | — | 30 | R | f | out/%s.md |\n' $r $r >> "$D/plans/epic-x/rest.plan.md"; done
 REST=("holds|holds|rc=0 step 4,T9" "reviews|question|rc=0 adversarial,structure,evidence" "reviews $H|question|rc=0 adversarial,evidence"
   "ledger|verb|rc=0 put,ruled,put" "ledger D1|verb|rc=0 put,ruled" "findings|to|rc=0 carried,fix" "findings fix|ref|rc=0 F1"
@@ -288,7 +289,7 @@ run/v1|ev=finding|ref=F1|to=fix|row=X1|at=${t}:22Z
 run/v1|ev=dispatch|row=T13|at=${t}:23Z
 run/v1|ev=dispatch|row=T14|name=|suites=a.test.sh|at=${t}:24Z
 EOF
-printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' >> "$D/plans/epic-x/sts.plan.md"
+plan_fixture_head 1 >> "$D/plans/epic-x/sts.plan.md"
 STS_ROWS="T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14"
 for r in $STS_ROWS; do printf '| %s | 4 | build | t | — | 30 | R | f | out/%s.md |\n' "$r" "$r" >> "$D/plans/epic-x/sts.plan.md"; done
 # sts_block <answer> <row> -> that row's lines of the one answer, its `row=` line dropped; `state=pending` for a row the
@@ -500,7 +501,7 @@ section "IN-PLACE"
 inplace_plan() {  # <wave> <spec header value> [<own table rows>] -> a plan at 15 whose Tasks serve criteria
   mkdir -p "$D/plans/epic-x" "$D/record/$1"; : > "$D/record/$1/run.log"
   { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nspec: %s\n---\n\n## Goal\n\nRead in place.\n\n' "$2"
-    printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    plan_fixture_head
     printf '| T1 | 4 | build | one | — | 30 | REQ-1, AC-1.2 | a.sh | — |\n| T2 | 4 | build | two | — | 30 | AC-1.1, AC-1.2 | b.sh | — |\n'
     [ -z "${3:-}" ] || printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when | Task |\n|---|---|---|---|---|---|---|\n%s\n' "$3"
   } > "$D/plans/epic-x/$1.plan.md"

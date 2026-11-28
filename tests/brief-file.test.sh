@@ -51,7 +51,7 @@ O="$(cm old)"; A="$(cm a)"; B="$(cm b)"; C="$(cm c)"; HD="$(cm head)"
 REC="$BR/.bionic/docs/record/wave-01-fixture"; BD="$REC/briefs"; mkdir -p "$BD"
 BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${BP%/*}"
 { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\nbase-sha: %s\n---\n\n# fixture\n\n' "${O:0:9}"
-  printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  plan_fixture_head
   printf '| T1 | 4 | build | the build with a section | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
   printf '| T2 | 4 | build | the build with none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
@@ -195,7 +195,7 @@ LR="$(make_repo lands-one)"; git -C "$LR" config user.name "Dana Fixture"; git -
 LREC="$LR/.bionic/docs/record/wave-01-fixture"; LBD="$LREC/briefs"; mkdir -p "$LBD"
 LP="$LR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${LP%/*}"
 { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'
-  printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  plan_fixture_head
   printf '| T1 | 4 | build | the first build | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n\n'
   printf '## T11 — a fix whose section names suites\n\nsuites: x.test.sh, y.test.sh\nlands-on: x.test.sh, y.test.sh\n\n'
   printf '## T14 — a fix whose section names a suite the gate promises long\n\nsuites: x.test.sh, y.test.sh\n\n'

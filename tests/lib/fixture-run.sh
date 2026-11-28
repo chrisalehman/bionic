@@ -35,6 +35,7 @@
 # bash 3.2.
 
 FX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)/payload/scripts/lib"
+. "${BASH_SOURCE[0]%/*}/plan-fixture.sh"
 FX_EPIC=epic-01-fx; FX_NAME=wave-01-fx; FX_BRANCH=wave/01-fx
 FX_SID=f1x7c0de-0000-4000-8000-00000000a001
 FX_PROSE="The writer of this row changes the one made file the row names and the test beside it, and nothing else in the tree. Its brief names the suites it may run and the record it writes; the made rulings above bind it, and a judgment it makes beyond them is logged in the run's assumptions before its last commit. When the approach is blocked it stops and says so, and when a check it runs expects no match it ends that check so that none found is a pass. Its record names what it built, the two sizes of the code, its red and green logs, each site it reused, and anything it left for another row."
@@ -120,7 +121,7 @@ _fx_plan() {
         printf '| %s | a fixture of row %s | AC-%s.%s | hermetic | `tests/run.sh --only fx-%s.test.sh` §ROW-%s → row %s holds | row %s is wrong | T%s |\n' \
           "$FX_REQ" "$i" "${FX_REQ#REQ-}" $((i % 5)) "$i" "$i" "$i" "$i" "$i"; fi
       i=$((i + 1)); done
-    printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    plan_fixture_head 1
     i=1; while [ "$i" -le "$rows" ]; do _fx_kind "$i" "$rows"; _fx_req "$i" "$rows"; deps="—"
       [ "$i" -le 3 ] || [ "$FX_KIND" != build ] || deps="T$((i - 3))"
       [ "$FX_KIND" = build ] || deps="T$((i - 1))"

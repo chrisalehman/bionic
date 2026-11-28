@@ -51,6 +51,7 @@ POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 WIDTH_SH="${REPO}/payload/scripts/lib/width.sh"
 # shellcheck source=/dev/null
 . "$WIDTH_SH"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 
 TMPROOT="$(mktemp -d)"
 cleanup() { chmod -R u+rwX "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"; }
@@ -1046,7 +1047,7 @@ or_plan() {  # <discharged|pending: the second theme's one criterion> -> the pag
   {
     printf -- '---\ncanonical_sdlc_version: 15\nwave: wave-02-fx\nrelease: 9.9.0\nscale: wave\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n---\n'
     printf '# fixture plan\n\n## Goal\n\nThe fixture ships.\n'
-    printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    plan_fixture_head 1
     printf '| T1 | 4 | build | The release row: 1.27.0. It names the release it cuts · complexity: standard | — | 30 | REQ-1 | lib/t1.sh | — |\n'
     printf '| T2 | 4 | build | Fix vs. the old path. It does the second thing · complexity: standard | — | 30 | REQ-2 | lib/t2.sh | — |\n'
     printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'

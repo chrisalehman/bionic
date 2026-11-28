@@ -26,6 +26,9 @@
 # HOOK-VALID. The frontmatter is the whole set hooks/canonical-sdlc-governing-skill.sh demands of a
 # plan (the version, intent, rigor, scale, the opt-in and discriminator flags, model_plan), so a
 # fixture that writes this through the Write hook is admitted, and a test may say so.
+# plan_fixture_head [lead] -> the `## Tasks` heading and its table header, a blank line before them when an argument is given.
+plan_fixture_head() { [ -z "${1:-}" ] || echo; printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; }
+
 plan_fixture() {  # [--current <step>] <path> <task|wave> [<row>...]
   local cur=4 path scale docs rel stem epic
   if [ "${1:-}" = "--current" ]; then cur="${2:-}"; shift 2; fi
@@ -58,7 +61,7 @@ plan_fixture() {  # [--current <step>] <path> <task|wave> [<row>...]
       printf '## Requirements\n\n### REQ-1 — the fixture\n\n- AC-1.1 the fixture holds.\n\n'
       printf '## Design\n\nThe fixture design paragraph: a task-scale run writes its design here, not in a spec.\n\n'
     fi
-    printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    plan_fixture_head
     _plan_fixture_rows "$(plan_fixture_log "$path")" "$cur" "$@" || return 1
     printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
     printf '| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |\n'
