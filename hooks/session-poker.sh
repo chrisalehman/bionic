@@ -284,7 +284,7 @@ trap 'run_last $?' EXIT
 # to learn per verb. Reverted at S8 with the `USAGE_EXIT` indirection deleted with it —
 # tests/session-poker.test.sh 16g asserts the 2.
 # THE RELEASE APPROVAL CARD'S ONE LINE OF USAGE, said by `usage` and by `release-approval --help`, so the two cannot disagree.
-RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval card of the bound run: Bottom line, Goals, Tests, Reviews, Findings and Decisions; --against names a decision or finding the orchestrator recommends against its default; --preview renders it whatever the facts and records nothing"
+RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval card of the bound run: Bottom line, Goals, Tests, Reviews, Findings and Decisions; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
 usage() {  # [message]
   [ $# -gt 0 ] && die "$1"
   die "Usage:"
@@ -493,7 +493,7 @@ case "$VERB" in
   # ONE OPERAND, THE ROW'S ID: the row is the edit's, written into the plan before the verb runs, and the verb reads it
   # back. `--born` comes last and names what the row was born of, the one fact no cell holds: `review S<n> <on|off>`,
   # the rating the reader wrote; `<record>#<n>[,<record>#<n>…]`, the findings it answers, their rating read from the
-  # record; or `regression:<suite>`, the suite whose regression red it fixes, by its file name. A missing or malformed
+  # record; `own`, the orchestrator's own call; or `regression:<suite>`, the suite whose regression red it fixes. A missing or malformed
   # value is the usage error; whether the birth is admitted (fix-policy:, fix-cap:, the fourth fix on a component, a
   # red the machine recorded behind a regression) is the verb's refusal (1).
   task-add)
@@ -506,13 +506,13 @@ case "$VERB" in
       case "$TA_DROP" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --drop takes the person's words, not empty and holding no | or line break." ;; esac
       set -- "${@:1:$(($# - 2))}"
     fi
-    case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, or regression:<suite>, the suite whose regression red the row fixes." ;; esac
+    case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, own, the orchestrator's own call, or regression:<suite>, the suite whose regression red the row fixes." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--born" ]; then
       TA_BORN="${*: -1}"
       # THE OPERAND'S OLD SPELLING IS REFUSED (wave-39 T18; REQ-13 AC-13.1): the row is not written.
       case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged."; exit 1; fi ;; esac
       case "$TA_BORN" in
-        'review S'[1-4]' on'|'review S'[1-4]' off') : ;;
+        'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
         regression:*)
           TA_BORN_SUITE="${TA_BORN#regression:}"; TA_BORN=""
           case "$TA_BORN_SUITE" in
@@ -537,7 +537,7 @@ case "$VERB" in
       set -- "${@:1:$(($# - 2))}"
     fi
     if [ $# -ne 1 ]; then
-      usage "task-add takes the id of a row an edit of the plan has written, then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>' or --born regression:<suite>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
+      usage "task-add takes the id of a row an edit of the plan has written, then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>', --born own or --born regression:<suite>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
     fi
     TA_ID="$1"
     ;;
@@ -658,7 +658,7 @@ case "$VERB" in
         --against)
           case "${2:-}" in
             approve:?*|waive:?*|row:?*|finding:?*) RR_AGAINST="${RR_AGAINST}$2"$'\n'; shift ;;
-            *) usage "release-approval --against takes one key: approve:<name>, waive:<question>, row:<AC> or finding:<record>#<n>." ;;
+            *) usage "release-approval --against takes one key: approve:<name>, waive:<question>, row:<AC or row id> or finding:<record>#<n>." ;;
           esac ;;
         -*) usage "release-approval takes --preview, --against <key> and at most one plan." ;;
         *) [ -z "$RR_ARG" ] || usage "release-approval takes at most one plan."; RR_ARG="$1" ;;

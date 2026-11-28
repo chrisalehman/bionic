@@ -42,6 +42,9 @@
 # meant-to-fail word as an assignment leading the suite segment (§EXIT-PAGES). The dispatch page and each of the six
 # role files hold the rule that a check expecting no match ends with `|| true` (§NONE-EXITS-0).
 #
+# ONE TEST. The decision skill names the orchestrator's own fix, and the Step 6 page points to it and states no test of
+# its own (§ONE-TEST).
+#
 # FIXTURE FIDELITY (see .claude/rules/test-harness.md, "Fixture fidelity"). §TEXTS reads the
 # shipped files in place. §PLANT and §SENSE are SYNTHESIZED: each copies a shipped surface into
 # scratch and appends one line, so the lint reads the real file plus the plant; each copy proves
@@ -415,6 +418,31 @@ expect_eq "PG5b …and it names no push or pull request" "0" "$(printf '%s\n' "$
 PG_OPEN="$(/usr/bin/grep -F -- 'card.sh opening' "$PG_DIR/SKILL.md" | head -1)"
 expect_nonempty "PG6 the opening line is read from SKILL.md" "$PG_OPEN"
 expect_eq "PG6b …and it spells the rigor as optional, never as required" "1|0" "$(printf '%s\n' "$PG_OPEN" | /usr/bin/grep -c -F 'card.sh opening [<rigor>' || true)|$(printf '%s\n' "$PG_OPEN" | /usr/bin/grep -c -F 'card.sh opening <rigor>' || true)"
+
+section "§ONE-TEST: the decision skill names the orchestrator's own fix; the Step 6 page points to it and states no test of its own"
+
+# The case is one line of the skill's "Whose call it is" section naming the release approval, the working branch, the
+# plan's files, the cap and the verb. The Step 6 page's line on who makes a row names the skill and both marks, and the
+# page holds no sentence granting a row of its own. fails-when: the skill does not name the case, or the Step 6 page
+# states its own rule (a row "you may make alone") or names no pointer.
+OT_SKILL="$REPO/skills/decision/SKILL.md"; OT_S6="$REPO/skills/canonical-sdlc/steps/6.md"
+ot_case() {  # <skill file> -> the line of its "Whose call it is" section that names the orchestrator's own fix
+  awk '$0 == "## Whose call it is" { f = 1; next } f && /^## / { exit } f' "$1" | /usr/bin/grep -F -- '--born own' \
+    | /usr/bin/grep -F 'before the release approval' | /usr/bin/grep -F 'working branch' | /usr/bin/grep -F "plan's rows name" \
+    | /usr/bin/grep -F 'fix-cap:' || true
+}
+ot_points() {  # <step 6 page> -> yes when its row line points to the decision skill with both marks and no own rule stands
+  local l; l="$(/usr/bin/grep -F 'born: own' "$1" | /usr/bin/grep -F 'the `decision` skill' | /usr/bin/grep -F 'born: review S<n> <reach>' || true)"
+  [ -n "$l" ] && [ "$(/usr/bin/grep -c -E 'you may make alone|the one row you may' "$1" || true)" = 0 ] && echo yes
+}
+expect_nonempty "OT1 the decision skill names the case: a fix before the release approval, on the working branch, inside the plan's files and under fix-cap:" "$(ot_case "$OT_SKILL")"
+sed '/--born own/d' "$OT_SKILL" > "$TMP/ot-skill.md"
+expect_eq "OT1b …a copy with that line cut names no case, and the cut landed" "|differs" "$(ot_case "$TMP/ot-skill.md")|$(cmp -s "$OT_SKILL" "$TMP/ot-skill.md" || echo differs)"
+expect_eq "OT2 the Step 6 page points to the decision skill, names both marks, and states no rule of its own" "yes" "$(ot_points "$OT_S6")"
+{ cat "$OT_S6"; echo 'The one row you may make alone is an in-diff finding inside `fix-policy:` and under `fix-cap:`.'; } > "$TMP/ot-own.md"
+expect_eq "OT2b …a copy that states its own rule fails" "" "$(ot_points "$TMP/ot-own.md")"
+sed 's/the `decision` skill/another page/g' "$OT_S6" > "$TMP/ot-nopoint.md"
+expect_eq "OT2c …a copy with no pointer fails, and the plant landed" "|yes" "$(ot_points "$TMP/ot-nopoint.md")|$(/usr/bin/grep -q "another page" "$TMP/ot-nopoint.md" && echo yes)"
 
 # ── §TEST-WORD ───────────────────────────────────────────────────────────────
 section "§TEST-WORD: the cards, their views and refusals, and every line the hooks and scripts print call a check a test"

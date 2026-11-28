@@ -46,8 +46,8 @@ bionic_need english.sh english_list
 # The transcript is resolved EXACTLY as hooks/dispatch-preflight.sh resolves it for its own
 # liveness question (`roster_session_live`): a session's transcript is `<sid>.jsonl` under
 # some project directory of CLAUDE_CONFIG_DIR/projects. Not resolvable means SILENT — a
-# detector that cannot read cannot report. lib/said.sh no longer mirrors this scan, on purpose
-# (wave-37 T5; D9, A-T5-7): the words reader decides trust and opens only this project's own
+# detector that cannot read cannot report. lib/said.sh no longer mirrors this scan, on purpose:
+# the words reader decides trust and opens only this project's own
 # directory names, while this one finds an address and decides nothing.
 
 # Occurrences, never lines: a parallel fan-out puts several `Agent` tool_uses in ONE
@@ -741,7 +741,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 #   pace.time-used · pace.work-landed · close.chain · close.predicted · close.unscaled · close.waits-on-you
 #   tests.suites-run · tests.suites-total · tests.whole-run · tests.cap · reviews · findings.open
 #   waste.dropped · waste.runs-discarded · waste.ready-unstarted · waste.failed-commands · waste.waiting-on-you
-#   run.so-far: <n> acts taken by hand · <m> open asks      the release card's line too (`sitrep_so_far`)
+#   run.so-far: <n> acts taken by hand · <m> open asks[ · <k> rows made on the orchestrator's own call: <ids>]      the release card's line too (`sitrep_so_far`)
 #   goal: name=<goal> status=<met|on course|not measured|not met|unreadable> measure=<what measures it — what it read, or -> for=<the theme's opening sentence>
 #   mapped by id: <n> criteria name no requirement in the Requirement cell, read by their dotted id ·
 #   read as the first: <n> rows serve several requirements ·
@@ -1757,13 +1757,17 @@ SITREP_SHEET_ASKS
 }
 
 # sitrep_so_far <plan> -> `run.so-far: <n> acts taken by hand · <m> open asks`, each the number of lines the reader's
-# hands and asks answer over the run's log as it stands. The sheet and the release card print this one line, so at
-# one log they cannot count either number two ways; the card's hand-holds line counts a window, never the run.
+# hands and asks answer over the run's log as it stands, then the rows born on the orchestrator's own call when there
+# are any. The sheet and the release card print this one line, so at one log they cannot count any of it two ways; the
+# card's hand-holds line counts a window, never the run.
 sitrep_so_far() {
-  local h a
+  local h a o
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && a="$(_sitrep_ask "$1" reader_q_asks "$1")" || return 2
+  o="$(sitrep_facts "$1" born | awk -F'|' "$_READER_AWK"'line_kv("reason") == "own" && !s[line_kv("row")]++ {
+    l = l (n++ ? ", " : "") line_kv("row") } END { if (n) printf "%d\t%s", n, l }')"
   h="$(printf '%s' "$h" | grep -c .)"; a="$(printf '%s' "$a" | grep -c .)"
-  printf 'run.so-far: %s %s taken by hand · %s open %s\n' "$h" "$(english_noun "$h" act acts)" "$a" "$(english_noun "$a" ask asks)"
+  [ -z "$o" ] || o=" · ${o%%	*} $(english_noun "${o%%	*}" row rows) made on the orchestrator's own call: ${o#*	}"
+  printf 'run.so-far: %s %s taken by hand · %s open %s%s\n' "$h" "$(english_noun "$h" act acts)" "$a" "$(english_noun "$a" ask asks)" "$o"
 }
 
 # sitrep_m <key> <value> <what it measures> <unit> <source: … or basis: …> -> one measured line of the sheet
@@ -2272,7 +2276,7 @@ sitrep_tick_line() {
     fi
     LR_ROOT="$(cd "$(project_root "${LR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$LR_ROOT" ] || LR_ROOT="$REPO_REAL"
-    # THE SCORECARD (wave-38 T15; D26): its reasoning is beside `scorecard_report`. It renders the sitrep's indicators,
+    # THE SCORECARD: its reasoning is beside `scorecard_report`. It renders the sitrep's indicators,
     # which read the proof record, loaded as the sitrep verb loads it.
     if [ "$LR_SC" = yes ]; then
       if ! bionic_need proof.sh proof_plan_slug; then
@@ -2286,7 +2290,7 @@ sitrep_tick_line() {
       landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS"
       exit 0
     fi
-    # THE HAND-HOLDS LINE sits under the landings line, above the rows (D17).
+    # THE HAND-HOLDS LINE sits under the landings line, above the rows.
     LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")"
     printf '%s\n' "${LR_TEXT%%$'\n'*}"
     # The counts over the window, then its two ends (line.sh `hand_holds_verb`): --since and --until when named, else
@@ -2477,7 +2481,7 @@ sitrep_tick_line() {
     exit 0
   }
 
-  # THE ONE DOOR (wave-38 T13; D4, D24, D13; AC-3.3). /bionic:canonical-sdlc <handoff.md> runs this first and does
+  # THE ONE DOOR. /bionic:canonical-sdlc <handoff.md> runs this first and does
   # what it prints. A /clear leaves a new session the skill's invocation has engaged and nothing else: no binding,
   # no roster, no task list, no memory of the run. This does every step of the resume ritual a script
   # can do, in the ritual's order, each through its one implementation — `bind`, `adopt` and `tick` are this
@@ -2510,7 +2514,7 @@ sitrep_tick_line() {
         printf '%s\n' "$RS_L2"
         for RS_K in plan branch "working branch" continuation; do handoff_line "$RS_FILE" "$RS_K"; done
         exit 0 ;;
-      # A PARKED RUN IS CLOSED, AND ITS WORK IS LEFT (wave-38 T37; T15's note to T13). close-out performed its tail
+      # A PARKED RUN IS CLOSED, AND ITS WORK IS LEFT. close-out performed its tail
       # without the merge, so nothing is bound; the recap says where the work waits.
       'resume point: PARKED on '*)
         say "resume — '$RS_SHOWN' is the closed form, and the run is parked: its work is kept on its branch, not merged; the plan's Wake Note says what it waits on. Nothing was bound or adopted."
