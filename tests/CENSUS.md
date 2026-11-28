@@ -542,6 +542,7 @@ doctor-walls.test.sh | §Section 5 | duplicate | payload/scripts/doctor.sh: the 
 doctor-walls.test.sh | §Section 6 | keep | payload/scripts/lib/checks.sh bionic_check_wall_state: the missing arm folded into unloadable, so a deleted hook file reads unloadable instead of missing (14.10, 14.11) | none (searched 'bionic_check_wall_state' and 'not in this payload' in tests/)
 doctor-walls.test.sh | §Section 7 | keep | payload/scripts/doctor.sh: the source-guard over its libraries deleted, so a payload without lib/checks.sh prints interpreter traces and no reinstall route (17.5, 17.7) | none (searched 'payload looks incomplete' in tests/)
 doctor-walls.test.sh | §Section 8 | keep | payload/scripts/setup.sh: lib/checks.sh dropped from the payload guard's list, so --list on a copy without it exits 0 with an empty roster (18.4, 18.8) | none (searched 'payload looks incomplete' and 'setup.sh" --list' in tests/)
+doctor-walls.test.sh | §START-COST | keep | payload/scripts/doctor.sh and lib/checks.sh: the page printing no cost, naming a wall whose starts fit or omitting one whose starts overrun (SC-1 to SC-8), reading its limit anywhere but hooks/hooks.json (SC-9) or its starts anywhere but lib/ceilings.sh (SC-10), or measuring nothing when the cost is not planted (SC-11) | none (searched 'would overrun' and 'SC_HOOK_FILE' in tests/)
 
 ## doctor.test.sh
 
@@ -1844,7 +1845,7 @@ spawn-worktree.test.sh | §ONEHOME | keep | tests/lib/lint.sh lint_onehome: the 
 ## speed-ceiling.test.sh
 
 speed-ceiling.test.sh | §FRESH-CLONE | keep | tests/lib/fixture-run.sh and tests/lib/speed.sh: the generator or the protocol reading a real run's record under .bionic/docs/record, a file of the source checkout or of ~/.claude, so `speed.sh build` in a clone of the head made from a bundle stops under the sandbox that refuses those reads (FC-1, FC-2, FC-4; red with a read of the source's wave record planted in fixture_run); the sandbox not refusing such a read, or its refusal not told (FC-0); a built log line off the appender's shape (FC-3) | none (searched 'sandbox-exec' and 'fresh clone' in tests/)
-speed-ceiling.test.sh | §CEILING | keep | a program start added to the path of one of the commands (resume, the card, the tick, both watcher passes, the checked advance, the close's check, ready, sitrep) or of a hook with a registered limit, so its count on the clone's fixture passes its line in SC_CEILING (CEIL-1; red with a `$(cat …)` planted in hooks/poker/tick.sh); tests/lib/speed.sh sp_traced missing a start in a command substitution or a pipeline (CEIL-0) | speed-counts.test.sh §LOG and §READ-ONCE hold reads, not starts (searched 'starts=' and 'sp_count' in tests/)
+speed-ceiling.test.sh | §CEILING | keep | a program start added to the path of one of the commands (resume, the card, the tick, both watcher passes, the checked advance, the close's check, ready, sitrep) or of a hook with a registered limit, so its count on the clone's fixture passes its line in SC_CEILING, which payload/scripts/lib/ceilings.sh holds (CEIL-0, CEIL-1; red with a `$(cat …)` planted in hooks/poker/tick.sh); tests/lib/speed.sh sp_traced missing a start in a command substitution or a pipeline (CEIL-0) | speed-counts.test.sh §LOG and §READ-ONCE hold reads, not starts (searched 'starts=' and 'sp_count' in tests/)
 
 ## speed-counts.test.sh
 
