@@ -43,7 +43,7 @@
 # Three runs end in a `median` line. The print is kept in <copy>/out/<label>.out and .err.
 #
 # NOTHING OUTSIDE THE CHECKOUT IS READ: the run is generated, not copied, so a fresh clone builds it
-# (tests/speed-counts.test.sh §FRESH-CLONE).
+# (tests/speed-ceiling.test.sh §FRESH-CLONE).
 #
 # EXITS. 0 done; 1 a step failed (named on stderr); 64 a usage fault.
 
@@ -275,7 +275,11 @@ sp_traced() {
   # A pipeline's two sides trace at once, and a line longer than one write is cut by the other side's line. Each
   # record opens with a mark no traced word holds, so a record is found wherever it starts, and a cut line's rest,
   # before any mark, is no record.
-  ( exec 9> "$tr"; sp_env "$c" env PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
+  # A count reads no machine state: no installed plugin, and the resource probes answer as a quiet machine.
+  mkdir -p "$c/plugins"
+  ( exec 9> "$tr"; sp_env "$c" env BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+      BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
+      BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
       "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
   LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" '
     BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1 }
