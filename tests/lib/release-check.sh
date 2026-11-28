@@ -61,9 +61,8 @@ set +x +v
 #      plan, a copied loader, whatever its REFUSING list names. A pass prints its counts on one `one-reader:` line. A
 #      head holding no hooks/ and payload/scripts/ has no copy to count, and passes with one `one-reader:` line saying
 #      so; a head that cannot be written out, or a judge with no copy check, is ONE line and exit 2.
-#   7. the copies of text: tests/lib/copies.sh beside this file, from BIONIC_CHECK_BASE (else BIONIC_CHECK_RELEASE) to
-#      the head. A copy the range added that the person has not approved is ONE line after `release-check: ` and exit 1;
-#      a pass prints its `copies:` line, which the release approval page quotes.
+#   7. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; an
+#      unapproved copy is ONE line after `release-check: ` and exit 1, a pass its `copies:` line.
 #
 # On a mismatch it prints ONE line naming both versions and exits 1. A missing list path, a list
 # that is not a file, and a pair that cannot be read (no release heading, no `.version`, a path
@@ -392,8 +391,7 @@ copies_check() {
 }
 ( set +u; copies_check ); fold_rc $?
 
-# text_copies_check -> tests/lib/copies.sh beside this file, from BIONIC_CHECK_BASE (else the release) to the head: its
-# `copies:` line on a pass, else each of its lines after `release-check: `, with its exit. No range, no copy counted.
+# text_copies_check -> check 7; with no range no copy is counted.
 text_copies_check() {
   local from="${BIONIC_CHECK_BASE:-${BIONIC_CHECK_RELEASE:-}}" out rc
   [ -n "$from" ] || { echo "copies: no base named, so no copy is counted"; return 0; }

@@ -1,32 +1,12 @@
 #!/bin/bash
 set +x +v
-# tests/lib/copies.sh <base> <tip> — the one home of "a copy of text" in this repository: what a range adds that
-# already stands, in the code or in the tests, and whether the person approved it.
-#
-# THE RULE COUNTS SITES, never a diff's added lines. Every tracked `.sh` file of both trees is read, links aside. A
-# line is read with its indent and trailing blanks stripped; blank lines and lines that open with `#` are set aside.
-#   a run      every window of six such lines in a file, unless five of them are a closer or under six characters
-#   a message  the first quoted operand of a printer (echo, printf, die, say, refuse, _wt_refuse, warn), 60 or more
-#              characters once blanks are gone
-# A window or a message whose sites rose from <base> to <tip> and stand at two or more at <tip> is a copy the range
-# added: a copy that stood at the base rose by nothing, and a block moved from one file to another raises nothing.
-# Risen windows next to each other at a site are one run, and a run is a copy only at two sites or more, so one text
-# repeated in a single block is no copy. A message whose every site lies inside a run found as a copy is that run's. A copy is named `copy:<12-hex>`, the first twelve of `git hash-object` over its text (a run's lines, newline
-# after each; a message and a newline), so its name survives a line shift, a rebase and a move, and a change to its
-# text is a new copy. Sites are `<path>:<line>` at <tip>, sorted.
-#
-# A COPY IS ADMITTED ONLY BY THE PERSON: an approval `copy:<id>` in the log of an open run of the project
-# (BIONIC_CHECK_PROJECT, else this checkout's top), written by `session-poker.sh approve copy:<id> '<their words>'`,
-# which holds the words to what they typed. The libraries are loaded only when a copy is found.
-#
-# PRINTS one line per copy not approved, `copy: <n> lines at <site> also stand at <site>[, <site>…] (copy:<id>); …` or
-# `copy: the message at <site> is also printed at <site>[, …] (copy:<id>); …`, each saying how it is admitted, and
-# exits 1. With none it prints `copies: none added since <base8>`, or `copies: <n> added since <base8>, each approved:
-# copy:<id> at <site> = <site>[; …]`, and exits 0. A revision that is no commit, a tree that cannot be read, or an
-# approval that cannot be read is one `copies: refused — …` line and exit 2.
-#
-# Both trees ride one `git cat-file --batch`, each object once, its sites counted by how many paths hold it.
-# bash 3.2 (ADR-001). Not part of the shipped plugin.
+# tests/lib/copies.sh <base> <tip> — what the range adds that already stands, in the code or the tests.
+# Sites are counted in both trees' tracked `.sh` files, never in a diff. Lines are trimmed; blank and `#` lines skipped.
+# A run is six lines (not five of them closers or short); a message is a printer's first quoted operand of 60
+# characters. One whose sites rose and stand at two or more is a copy; adjacent windows are one run, which needs two
+# sites; a message inside a copied run is that run's. Its name is `copy:` and twelve hex of `git hash-object` of its
+# text. An open run's `copy:<id>` approval, the person's typed word, admits it. Exit 1 prints one `copy:` line per
+# copy not approved; 0 prints one `copies:` line; 2 one `copies: refused` line. bash 3.2; not shipped.
 unset BASH_ENV ENV
 set -o pipefail
 
@@ -48,7 +28,7 @@ cp_list() {
 }
 { cp_list "$base" B && cp_list "$tip" C; } > "$T/list" || cp_refuse "the trees at ${base:0:8} and ${tip:0:8} cannot be listed"
 
-# The finding lines, `<run|msg> <lines> <text file> <site> <site>…`, the sites sorted, one per copy.
+# One line per copy: `<run|msg> <lines> <text file> <site>…`.
 LC_ALL=C awk '!seen[$1]++ { print $1 }' "$T/list" | git cat-file --batch='%(objectname) %(objectsize)' 2>/dev/null \
   | LC_ALL=C awk -v LST="$T/list" -v OUT="$T" '
   BEGIN {
@@ -140,7 +120,7 @@ LC_ALL=C awk '!seen[$1]++ { print $1 }' "$T/list" | git cat-file --batch='%(obje
 if [ ! -s "$T/found" ]; then echo "copies: none added since ${base:0:8}"; exit 0; fi
 cut -d' ' -f3 "$T/found" | git hash-object --stdin-paths > "$T/ids" 2>/dev/null || cp_refuse "the copies found cannot be named"
 
-# The open runs whose log may hold the person's approval of a copy, read through the libraries beside this checkout.
+# The approvals, from the open runs, through the libraries beside this checkout.
 lib="$HERE/../../payload/scripts/lib"
 for f in run.sh proof.sh; do
   # shellcheck source=/dev/null

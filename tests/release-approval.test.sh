@@ -999,19 +999,18 @@ expect_eq "RATIO-5 with no check proof the page prints no number (it still rende
   "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: ')"
 rm -f "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
-section "§COPIES: the card lists the copies the person approved, quoting the release check's copies: line"
-# The line is read from the newest check proof's log as test-ratio's is, so the page counts nothing. fails-when: an
-# approved copy the check named is missing from the page, or the page prints a copies line the check did not.
+section "§COPIES: the card quotes the check's copies: line"
+# fails-when: an approved copy the check named is missing from the page, or the page prints one it did not.
 CPY_LINE="copies: 1 added since ${FC_B:0:8}, each approved: copy:0123456789ab at lib/x.sh:1 = lib/y.sh:1"
 rt_log "$FC_R" "test-ratio: 7/9
 $CPY_LINE"
 rt_plan "$FC_R"
 fc_page
-expect_eq "COPIES-1 the page prints the check's copies: line once, after its test-ratio line" "0|test-ratio: 7/9|$CPY_LINE||1" \
+expect_eq "COPIES-1 the page prints the copies: line once, after test-ratio" "0|test-ratio: 7/9|$CPY_LINE||1" \
   "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -A1 '^test-ratio: ' | tr '\n' '|')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^copies: ')"
 rt_log "$FC_R" "test-ratio: 7/9"
 fc_page
-expect_eq "COPIES-2 a check log with no copies: line puts none on the page, which still quotes test-ratio" "0|1|0" \
+expect_eq "COPIES-2 no copies: line in the log, none on the page" "0|1|0" \
   "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: 7/9$')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^copies: ')"
 rm -f "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
