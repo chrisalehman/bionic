@@ -584,10 +584,10 @@ pv_header_cells() {
   # (`row_copy_args`, the copy `extend` takes), with each addition merged in: a union, old
   # members first, never a narrowing. `launched_at=` and `tool_use_id=` are the copy's; the
   # identity — `status=`, `agent_id=`, `teammate_id=` — is the agent's latest identified
-  # self (`identity_args`, wave-22 T1, D1), because the budget wall keys on the id, NOT the
+  # self (`identity_args`), because the budget wall keys on the id, NOT the
   # name, and a teammate's latest row can carry none. The one rule is
   # payload/scripts/lib/roster.sh's, above `roster_row_for_id`; the success line asks that
-  # function whether the wall will read the row just written (D3) before it says so.
+  # function whether the wall will read the row just written before it says so.
   # `amended=<iso> <reason>` records when and why; `session=` who.
   #
   # THE ADDITIONS ARE READ AS A BRIEF'S LINES ARE. Each is judged by `poker_additions_judged`, and the
@@ -788,9 +788,7 @@ EOF
     # The roster row is the walls' contract; the hand event is the act, in the run's log. A grant a ruling makes has
     # the ruling's own event for its act (AMEND_RULED), so it writes none: one call, one event.
     [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
-    # THE SUCCESS LINE CHECKS ITSELF. It used to print
-    # unconditionally, and the wall it promised went on reading the pre-amend row (wave-22
-    # seed). Now the verb asks `roster_row_for_id` — the budget wall's own pick, one function
+    # THE SUCCESS LINE CHECKS ITSELF: the verb asks `roster_row_for_id` — the budget wall's own pick, one function
     # in payload/scripts/lib/roster.sh — whether the row it just wrote is the row the wall
     # reads for this agent's id. No id yet: no wall keys on this agent before it is
     # identified (the budget arm's actor is the transcript id), and the recorder's
@@ -921,10 +919,10 @@ EOF
     ta_cell() { printf '%s\n' "$TA_ROW" | sed -n "s/^$1=//p" | head -1; }
     TA_STEP="$(ta_cell step)"; TA_KIND="$(ta_cell kind)"; TA_CELL="$(ta_cell task)"; TA_AGENT="$(ta_cell agent)"
     TA_FILES="$(ta_cell files)"; TA_READ_FILES="$TA_FILES"
-    # THE TASK CELL CARRIES TWO TAGS THE VERB WROTE AND AN EDIT NOW WRITES: ` · born: review|regression` and
+    # THE TASK CELL CARRIES TWO TAGS THE VERB WROTE AND AN EDIT NOW WRITES: ` · born: review|own|regression` and
     # ` · questions: <q>[,<q>]`. Each is lifted off wherever it stands; the cell the verb accepts ends on them in that order.
     TA_TASK="$TA_CELL"; TA_QUESTIONS=""; TA_TAG=""
-    for TA_T in " · born: review" " · born: regression"; do
+    for TA_T in " · born: review" " · born: own" " · born: regression"; do
       case "$TA_TASK" in *"$TA_T"|*"$TA_T · "*) TA_TAG="${TA_T# · }"; TA_TASK="${TA_TASK/"$TA_T"/}" ;; esac
     done
     case "$TA_TASK" in
@@ -934,7 +932,7 @@ EOF
     esac
     case "$TA_TAG:${TA_BORN}${TA_BORN_IDS}:$TA_BORN_SUITE" in
       'born: '*'::')
-        die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>' or regression:<suite>), or take the tag out of the cell. Nothing is born."
+        die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<suite>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
     if [ -n "$TA_QUESTIONS" ]; then
@@ -1051,10 +1049,32 @@ EOF
       TA_RATING="${TA_BORN#review }"
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || TA_BORN_MARK="$TA_BORN_MARK promoted"
     fi
-    TA_CELL_TASK="$TA_TASK"
+    TA_CELL_TASK="$TA_TASK"; TA_BY=""
     if [ -n "$TA_BORN" ]; then
       TA_RATING="${TA_BORN#review }"
-      if [ -z "$TA_BORN_IDS" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
+      # A ROW ON THE ORCHESTRATOR'S OWN CALL stays before the release approval and inside the files the plan's other rows
+      # name; past either the fix changes what the person approved or widens the release, so it is theirs.
+      TA_THEIRS="so the fix is the person's to rule; $TA_ID stands in the plan unborn, the person's to remove"
+      if [ "$TA_BORN" = own ]; then
+        TA_BY=orchestrator
+        if proof_approved "$TA_PLAN" release; then
+          die "task-add refused — born: own comes after the release approval, $TA_THEIRS; needs: the person — their ruling."
+          exit 1
+        fi
+        TA_IN=$'\n'"$(_units_files_tokens "$(units_rows "$TA_PLAN" 2>/dev/null | awk -F'\t' -v r="$TA_ID" '$1 != r { printf "%s, ", $9 }')")"$'\n'
+        TA_OUT=""
+        while IFS= read -r TA_PATH; do
+          case "$TA_PATH" in ''|.bionic/*|record/*) continue ;; esac
+          case " $REGISTRY_FILES " in *" $TA_PATH "*) continue ;; esac
+          case "$TA_IN" in *$'\n'"$TA_PATH"$'\n'*) ;; *) TA_OUT="${TA_OUT:+$TA_OUT, }$TA_PATH" ;; esac
+        done <<EOF
+$(_units_files_tokens "$TA_FILES")
+EOF
+        if [ -n "$TA_OUT" ]; then
+          die "task-add refused — born: own names files outside the plan's: $TA_OUT, $TA_THEIRS; needs: the person — their ruling."
+          exit 1
+        fi
+      elif [ -z "$TA_BORN_IDS" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
         die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3)."
         exit 1
       fi
@@ -1072,6 +1092,7 @@ EOF
           exit 1
         fi
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
+          [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
           die "task-add refused — review-born rows: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
           exit 1
         fi
@@ -1093,7 +1114,7 @@ EOF
       done <<EOF
 $(_units_files_tokens "$TA_FILES")
 EOF
-      TA_CELL_TASK="$TA_CELL_TASK · born: review"
+      TA_CELL_TASK="$TA_CELL_TASK · born: ${TA_BORN%% *}"
     fi
     # A FLOOR-BORN MARKER NAMES ITS RED: the marker is admitted only with a red the machine recorded behind it
     # (`born_floor_backing`), and it records which, ` of=regression`, ` of=point@<12-hex>`, ` of=standing@<12-hex>` or
@@ -1137,14 +1158,15 @@ EOF
     # its findings, or the regression and its record).
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression $TA_BORN_SUITE}" \
-         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}"; then
+         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
-    [ -z "$TA_BORN" ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition · $TA_COUNT_SAID"
+    [ "$TA_BORN" != own ] || say "task-add — $TA_ID is born on the orchestrator's own call · $TA_COUNT_SAID; the release card lists it."
+    [ -z "$TA_BORN" ] || [ "$TA_BORN" = own ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition · $TA_COUNT_SAID"
     [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF${BFB_POINT:+, a red of the run of point $BFB_POINT, after ${BFB_ROWS//,/, }}: its landing holds every review's cover (D9), and it counts against no fix-cap."
     # A ROW NOW ANSWERS EACH FINDING IT NAMES, so the person owes no ruling on it: its owed item closes.
     for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
@@ -1556,8 +1578,8 @@ BRF_EOF
   # check); and a finding only when the orchestrator recommends against the policy's default,
   # `--against finding:<record>#<n>`. Every other finding follows the policy by severity and is a line under
   # Findings; one that names a criterion put as a decision waits on that decision. A decision has two choices, its
-  # default and the other one; the recommendation is the default unless `--against <key>` names it. The regression
-  # is never a decision: a head without a green whole run is early.
+  # default and the other one; the recommendation is the default unless `--against <key>` names it, or names a row or
+  # criterion to fix first. The regression is never a decision: a head without a green whole run is early.
   #
   # THE ACTING RENDER. On the session's bound run, when `card.sh early` holds, the page is printed, each approval and
   # waiver it puts is opened on the person's ledger, and the page is written beside the run's records as
@@ -1572,7 +1594,7 @@ BRF_EOF
   # nothing. `--preview` renders the page whatever the facts, the reason first when it is early, and records no page
   # and opens no item. REFUSED (1),
   # nothing written: a plan that is not the bound run, a branch naming no commit, an `--against` naming nothing the
-  # page holds. A page written under the card's old name (`$RR_OLD_VERB`, set in session-poker.sh) is read all the same, by
+  # page or the run holds. A page written under the card's old name (`$RR_OLD_VERB`, set in session-poker.sh) is read all the same, by
   # `reply` and the situation report, and is never written again: only the new stem and tag are written.
   rr_field() {  # <disposition line> <name> -> the value of name="…" or of name=<word>
     local l="$1" n="$2" v
@@ -2078,16 +2100,28 @@ RR_DISP_EOF
 $(owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null)
 RR_USER_ASKS
 
-    # AN --against THAT NAMES NOTHING ON THE PAGE is refused before anything is written.
+    # AN --against THAT NAMES NOTHING ON THE PAGE OR IN THE RUN is refused before anything is written; one naming a row or
+    # criterion and no decision is a fix first (RR_FIX).
+    RR_FIX=""
     while IFS= read -r key; do
       [ -n "$key" ] || continue
       rr_dec_of "$key" >/dev/null && continue
       printf '%s' "$RR_FIDS" | /usr/bin/grep -qxF -- "$key" && continue
-      die "REFUSED — --against $(clean "$key") names nothing the release approval card holds; nothing is written."
+      case "$key" in row:?*)
+        { case $'\n'"$RR_ROWS" in *$'\n'"${key#row:}"$'\037'*) ;; *) plan_read_row "$PV_PLAN" Tasks id "${key#row:}" >/dev/null 2>&1 ;; esac; } \
+          && { RR_FIX="${RR_FIX:+$RR_FIX }${key#row:}"; continue; } ;;
+      esac
+      die "REFUSED — --against $(clean "$key") names nothing the release approval card or the run holds; nothing is written."
       exit 1
     done <<RR_AGAINST_EOF
 $RR_AGAINST
 RR_AGAINST_EOF
+    # Every approval the page puts is then recommended withheld, the first naming the fixes.
+    [ -z "$RR_FIX" ] || for ((num = 0; num < RR_N; num++)); do
+      [ "${RR_KIND[$num]}" = approve ] || continue
+      # shellcheck disable=SC2086  # the fixes, one word each
+      RR_PICK[num]=other; [ -z "$RR_FIX" ] || RR_OPH[num]="withhold the ${RR_KEY[$num]#approve:} and fix $(english_list 6 $RR_FIX) first"; RR_FIX=""
+    done
 
     # GOALS: each goal the plan declares, read by lib/plan.sh `plan_goals_read`, the reader the sitrep reads too.
     RR_GOALS="$(plan_goals_read "$PV_PLAN" "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" \
