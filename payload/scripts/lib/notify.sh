@@ -24,7 +24,7 @@
 # Bounded at five seconds, so a dead network costs a Stop (ten seconds) at most one attempt.
 #
 # NEVER FATAL, NEVER LOUD. `notify_send` returns 0 whatever happens and prints nothing on stdout
-# or stderr, so a send can neither change a verb's exit code nor its output (AC-2.5). The outcome
+# or stderr, so a send can neither change a verb's exit code nor its output. The outcome
 # is in `NOTIFY_RC`: 0 sent, 1 no channel declared (a no-op), 2 failed. A failure is one line in
 # the project's audit stream (lib/root.sh's `audit_path`), `notify-failed`, naming why and the
 # ledger key the caller set in `NOTIFY_KEY`.
@@ -51,9 +51,8 @@ _notify_home() {
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(_notify_home)"; }
 
-# notify_declared -> rc 0 when the channel file is there to read. BIONIC_NOTIFY=off answers no whatever the file says: the
-# one switch every send passes through, set by a run that must reach no one (a nested walk). It moves no path, so the
-# claude home and its transcripts are read as before.
+# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no whatever it says, and moves no
+# path, so the claude home and its transcripts are read as before.
 notify_declared() {
   [ "${BIONIC_NOTIFY:-}" = off ] && return 1
   local f; f="$(notify_file)"
