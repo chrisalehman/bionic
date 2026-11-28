@@ -35,7 +35,7 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$SP_HERE/lib/seal-fixture.sh"
 TMPROOT="$(sp_t="${TMPDIR:-/tmp}"; mktemp -d "${sp_t%/}/sp.XXXXXX")" && [ -n "$TMPROOT" ] && [ -d "$TMPROOT" ] \
   || { echo "session-poker.prelude.sh: no temporary folder under ${TMPDIR:-/tmp}" >&2; exit 1; }
 
-# THE LOADER'S REGISTRY LANE, POINTED AT NOTHING (bionic 1.4.0). The poker now finds its
+# THE LOADER'S REGISTRY LANE, POINTED AT NOTHING. The poker finds its
 # library through the shared loader idiom, whose candidates (2) and (3) read the CLI's
 # plugin registry under `$BIONIC_PLUGINS_DIR` (default `$HOME/.claude/plugins`). Every
 # invocation in this suite runs the shipped file, whose sibling `scripts/lib` answers at
@@ -45,13 +45,12 @@ TMPROOT="$(sp_t="${TMPDIR:-/tmp}"; mktemp -d "${sp_t%/}/sp.XXXXXX")" && [ -n "$T
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
 mkdir -p "$BIONIC_PLUGINS_DIR"
 
-# THE MACHINE IS FIXTURE DATA HERE, WITHOUT EXCEPTION (S8). The tick now samples the
-# pressure ring and takes its fill width from `pressure_level`, so two readings that used
-# to reach only the advisory HOLD line now decide how many tasks a FILL names. Left
+# THE MACHINE IS FIXTURE DATA HERE, WITHOUT EXCEPTION. The tick samples the pressure ring and
+# takes its fill width from `pressure_level`, so the machine decides how many tasks a FILL names. Left
 # unpinned, this suite would read THIS machine — and a suite that happens to run while the
 # fleet is busy would see a critical band, a quartered rung and a FILL of one where the case
 # asked for two. Every one of these is a seam lib/resources.sh already owns
-# (`BIONIC_PROBE_*`, resources.sh:154 and :242/:279) plus the ring path S7 added; pinning
+# (`BIONIC_PROBE_*`, resources.sh:154 and :242/:279) plus the ring path; pinning
 # them here is the same discipline §11's preamble already declares for free_mb and load.
 #
 # THE RING GOES UNDER $TMPROOT, so nothing in this file can read or write the machine-scoped
@@ -106,8 +105,7 @@ make_repo() {  # <label> -> repo path, in a session that has ENGAGED bionic
 
 # engagement
 #
-# Since 2026-09-03 `tick` and `adopt` decide nothing in a session that never invoked the
-# canonical-sdlc skill (Chris: "Nothing should apply until bionic is triggered"). The
+# `tick` and `adopt` decide nothing in a session that never invoked the canonical-sdlc skill. The
 # record of the invocation is `.bionic/tmp/engaged-<sid>.state` under the repo root, and
 # every fixture in this file carries one because every assertion in it is about what the
 # Patrol does inside a run somebody started. Section 11 is the unengaged world.
@@ -145,12 +143,10 @@ mkrow() {  # <key=value>...
   local deliverable="" duration="" progress="" claims="" cadence="" waiver=""
   local subagent_type=implementor
   local tool_use_id=toolu_x source=declared kv
-  # THE ATTRIBUTION FIELD IS OPT-IN HERE, and that is the point (wave-session-bound-run,
-  # A2). hooks/dispatch-preflight.sh appends `plan=` to every row it writes from this wave
-  # on, but every roster written BEFORE it carries none — and `adopt`'s partition has to
-  # answer for those too. A fixture that always emitted the field could not describe a
-  # pre-wave roster, so `plan=` is written only when a case asks for it, and every existing
-  # row in this file stays exactly the shape it was.
+  # THE ATTRIBUTION FIELD IS OPT-IN HERE, and that is the point. hooks/dispatch-preflight.sh
+  # appends `plan=` to every row it writes, but a roster written before it did carries none,
+  # and `adopt`'s partition has to answer for those too. A fixture that always emitted the
+  # field could not describe such a roster, so `plan=` is written only when a case asks for it.
   local plan="" plan_set=no
   # THE THREE INSTRUMENT FIELDS ARE OPT-IN for the same reason `plan=` is:
   # every roster written before the suite-allowance wall carries none of them, and
@@ -192,8 +188,8 @@ mkrow() {  # <key=value>...
   # THE ROW ITSELF COMES FROM `roster_row`, through tests/lib/roster-row.sh.
   # What stays here is this file's own house defaults — `model=opus`, `tool_use_id=toolu_x`,
   # a launch time sixty seconds ago — and the `plan=` opt-in above, which is the one thing
-  # the production writer cannot express: no writer emits a row without that field any more,
-  # and a pre-wave roster is exactly what these cases are about.
+  # the production writer cannot express: no writer emits a row without that field, and a
+  # roster without it is exactly what these cases are about.
   local emit=roster_row_fixture
   [ "$plan_set" = yes ] || emit=roster_row_no_plan
   local -a instrument
@@ -240,11 +236,10 @@ ack_rows() {  # <repo> <name>...
 
 # plan fixtures: the run-state read the tick takes
 #
-# WHY EVERY DISARM FIXTURE BELOW GREW A PLAN. `open == 0` used to be the whole DISARM
-# predicate, and it is also what a live wave looks like between two batches — so the tick
-# ended the Patrol of runs with days of work left (epic-20 W1 dogfood, idea §B-4). DISARM
-# now needs the RUN to say it is delivered: its step 9 event carrying `delivered=`, read from
-# the run's log. A fixture that writes no plan is therefore a fixture that cannot DISARM.
+# WHY EVERY DISARM FIXTURE BELOW HAS A PLAN. `open == 0` is also what a live wave looks like
+# between two batches, so DISARM needs the RUN to say it is delivered: its step 9 event
+# carrying `delivered=`, read from the run's log. A fixture that writes no plan is therefore
+# a fixture that cannot DISARM.
 #
 # The shorthand every DISARM fixture uses: a run at 15 that reached Step 9 and recorded a
 # delivery in its log.
@@ -381,7 +376,7 @@ fake_config_dir() {  # <label> -> a CLAUDE_CONFIG_DIR with a projects/ tree
 # TWO budgeted plans in one root — one bound, one not — which a fixed filename cannot
 # describe.
 # THE ONE `## Tasks` HEADER EVERY FIXTURE PLAN IN THIS SUITE CARRIES. The tick
-# reads the table through payload/scripts/lib/units.sh now, which keys every column off
+# reads the table through payload/scripts/lib/units.sh, which keys every column off
 # this header row by NAME — so a fixture that named fewer columns would be testing a
 # schema no plan ships. The `step` cell is the one that matters to FILL: `units_ready`
 # answers for ONE step, and these fixtures sit at `current: 4`.
@@ -417,9 +412,8 @@ wave_plan_at() {  # <repo> <path under <docs-root>/plans> <budget or "-"> <table
 # the live answer, planted where `session_transcript` looks for it
 #
 # Any project directory of CLAUDE_CONFIG_DIR, file `<session-id>.jsonl`. Section 19 owns the
-# NARRATIVE (it is the section that made the tick read one) and used to own the code too;
-# Section 12's stand-down cases need the same primitive, and a second copy of it there would
-# be two ideas of what a ListAgents answer looks like. The BODY is always composed by
+# NARRATIVE; Section 12's stand-down cases need the same primitive, and a second copy of it
+# there would be two ideas of what a ListAgents answer looks like. The BODY is always composed by
 # tests/lib/live-answer.sh out of the committed corpus, never hand-typed, so separators and
 # ref suffixes are the harness's rather than this suite's guess about them.
 plant_answer() {  # <transcript file> <state: fresh|stale|none> <name[:status]>...
@@ -452,7 +446,7 @@ poke_pressure() {  # <repo> <free_mb> <load_1m> <args...>
 
 # sp_fact <plan> <line> -> a proof or waiver line in the shape lib/proof.sh's proof_line and proof_waiver_line print
 #   appended to the run's log as the event the verbs write for it (`proof` with the line's fields, `waiver` with by= and
-#   said=), its instant the line's own. A log's order is its age, as the state section's place was.
+#   said=), its instant the line's own. A log's order is its age.
 sp_fact() {
   local l="$2" log; log="$(plan_fixture_log "$1")"; mkdir -p "${log%/*}" || return 1
   case "$l" in

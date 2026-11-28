@@ -28,7 +28,7 @@
 #   send    lib/proof.sh _proof_facts, proof_held_facts · lib/units.sh _units_facts_of · lib/reader.sh reader_main
 #                                       the whole facts handed on as a string inside a held command (a reader that is
 #                                       /dev/null is handed nothing)
-#   sum     lib/proof.sh _proof_facts, proof_step_held  a checksum of the run's log taken for a key
+#   sum     lib/proof.sh _proof_facts, proof_step_held, _proof_own  a checksum of the run's log taken for a key
 #   append  lib/log.sh _log_put         a line the command appended to a run's log
 #   judge   lib/proof.sh _proof_facts   a judgment's entry: a decider's first ask under its own `_PROOF_FRESH=1`
 #   derive  lib/proof.sh _proof_derive  an answer derived from the facts computed, not served: its line is
@@ -321,9 +321,9 @@ for SC_SIZE in n 2n; do
   done
 done
 
-section "§SUM: the log is summed for a key once at the start, after each append and at each judgment's entry"
+section "§SUM: the log is summed for a key once at the start, before and after each append and at each judgment's entry"
 # fails-when: an ask sums the log again (each ask re-proves its key), so a command sums more often than it starts,
-# appends and enters a judgment; or the sums grow with the rows; or a line the command appended is not in its next
+# appends (twice each: lib/proof.sh `_proof_own_pre` and `_proof_own_post`) and enters a judgment; or the sums grow with the rows; or a line the command appended is not in its next
 # ask's facts; or a judgment's entry does not fold a line written from outside the command.
 # The probe, on a copy of the n snapshot, in one held shell: an ask, a second ask, an append through the log's one
 # writer, an ask; a line written to the log from outside the command, an ask, then a judgment's ask. It prints whether
@@ -339,18 +339,20 @@ SM_SEEN="$( cd "$SM_DIR/proj" && env TMPDIR="$SM_DIR/tmp" HOME="$SM_DIR/home" BI
     b="$(_proof_facts "$2" | grep -c "|path=probe-out|")"
     c="$(_PROOF_FRESH=1; _proof_facts "$2" >/dev/null; _proof_facts "$2" | grep -c "|path=probe-out|")"
     proof_hold_end; echo "$a $b $c"' _ "$SC_LIB" "$SM_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
-sm_probe() { awk -v k="$1" '$1 == k { n++ } END { print n + 0 }' "$SM_DIR/count"; }   # <kind> -> the probe's count of it
+sm_probe() { awk -v k="$1" -v f="${2:-}" '$1 == k && (f == "" || $2 == f) { n++ } END { print n + 0 }' "$SM_DIR/count"; }   # <kind> [<function>] -> the probe's count of it
 expect_eq "SUM-0 the probe's asks read the command's own append, not an outside line before a judgment, and that line at one" \
   "1 0 1" "$SM_SEEN"
 # The copy's run has no seal standing where it now lies, so the append seals it and writes the seal's own line too.
 expect_eq "SUM-0 …it appended (its line and the seal's) and entered one judgment (the counters proved)" "yes 1" \
   "$([ "$(sm_probe append)" -ge 1 ] && echo yes) $(sm_probe judge)"
-expect_eq "SUM-0 …and summed the log three times: at its start, after its appends, at the judgment's entry" 3 "$(sm_probe sum)"
+expect_eq "SUM-0 …and its asks summed the log three times: at its start, after its appends, at the judgment's entry" 3 "$(sm_probe sum _proof_facts)"
+# The seal's line is written inside the probe's append, so the outer append's fold is not carried and the ask folds.
+expect_eq "SUM-0 …and each of its two appends summed it before and after its write" 4 "$(sm_probe sum _proof_own)"
 for SC_SIZE in n 2n; do
   for SC_C in $SC_CMDS; do
     SM_S="$(sc_count "$SC_SIZE" "$SC_C" sum)"; SM_A="$(sc_count "$SC_SIZE" "$SC_C" append)"; SM_J="$(sc_count "$SC_SIZE" "$SC_C" judge)"
-    expect_eq "SUM-1 ($SC_SIZE) $SC_C sums the log at least once and at most once, plus its $SM_A appends, plus its $SM_J judgments' entries ($SM_S)" 1 \
-      "$([ "$SM_S" -ge 1 ] && [ "$SM_S" -le $((1 + SM_A + SM_J)) ] && echo 1 || echo 0)"
+    expect_eq "SUM-1 ($SC_SIZE) $SC_C sums the log at least once and at most once, plus two for each of its $SM_A appends, plus its $SM_J judgments' entries ($SM_S)" 1 \
+      "$([ "$SM_S" -ge 1 ] && [ "$SM_S" -le $((1 + 2 * SM_A + SM_J)) ] && echo 1 || echo 0)"
   done
 done
 for SC_C in $SC_CMDS; do
@@ -358,6 +360,41 @@ for SC_C in $SC_CMDS; do
     expect_eq "SUM-2 $SC_C counts the same $SC_K at n rows and 2n" "$(sc_count n "$SC_C" "$SC_K")" "$(sc_count 2n "$SC_C" "$SC_K")"
   done
 done
+
+section "§RESUME: a held fold is carried across the command's own appends, and made again on any other write"
+# fails-when: an ask after the command's own append folds the whole log again (RS-1, RS-2); a resumed fold differs by a
+# byte from a whole fold of the log (RS-1, RS-2); a write the command did not make, between the fold and the append
+# (same length, other length) or between the append's sum and its write, is carried over and not folded (RS-3..RS-5).
+# The probe, on a sealed copy of the n snapshot, in one held shell: a fold, then <case>, then an ask. It prints whether
+# the ask's held fold is byte for byte the reader's whole fold of the log, then the folds and overlays after the first.
+RS_DIR="$TMPROOT/n/resume"; rm -rf "$RS_DIR" && cp -Rp "$TMPROOT/n/snap" "$RS_DIR"
+RS_P="$RS_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
+seal_fixture "$RS_P" "$RS_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"
+rs_probe() {  # <case: own1|own3|same|other|between> -> `<same|differs> <folds> <overlays>`
+  ( cd "$RS_DIR/proj" && env TMPDIR="$RS_DIR/tmp" HOME="$RS_DIR/home" BIONIC_COUNT="$RS_DIR/$1.count" bash -c '
+    . "$1/proof.sh" && . "$1/log.sh" && _proof_reader_load || exit 2; proof_hold_begin || exit 2
+    l="$(reader_log "$2")" && export RUN_LOG="$l" || exit 2
+    own() { LOG_AT=2026-10-06T12:3$1:00Z log_append handoff "path=probe-$1" >/dev/null 2>&1 || exit 3; }
+    _proof_facts "$2" >/dev/null || exit 4; : > "$BIONIC_COUNT"
+    case "$3" in
+      own1) own 1 ;;
+      own3) own 1; own 2; own 3 ;;
+      same) LC_ALL=C sed "s/|path=/|patx=/" "$l" > "$l.x" && cat "$l.x" > "$l" && own 1 ;;
+      other) printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$l" && own 1 ;;
+      between) eval "rs_put_$(declare -f _log_put_line)"
+        _log_put_line() { printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$1"; rs_put__log_put_line "$@"; }
+        own 1 ;;
+    esac
+    _proof_facts "$2" >/dev/null || exit 5
+    if BIONIC_COUNT= reader_facts "$2" | cmp -s - "$_PROOF_HELD_FOLD"; then s=same; else s=differs; fi
+    proof_hold_end
+    echo "$s $(grep -c "^fold " "$BIONIC_COUNT") $(grep -c "^overlay " "$BIONIC_COUNT")"' _ "$SC_LIB" "$RS_P" "$1" 2>&1 ) || echo "probe-exit $?"
+}
+expect_eq "RS-1 after one own append the held fold is the whole fold, made with no fold of the log" "same 0 1" "$(rs_probe own1)"
+expect_eq "RS-2 after three own appends the held fold is the whole fold, made with no fold of the log" "same 0 3" "$(rs_probe own3)"
+expect_eq "RS-3 a rewrite of the same length between the fold and the append is folded again" "same 1 0" "$(rs_probe same)"
+expect_eq "RS-4 an outside line between the fold and the append is folded again" "same 1 0" "$(rs_probe other)"
+expect_eq "RS-5 an outside line between the append's sum and its write is folded again" "same 1 0" "$(rs_probe between)"
 
 section "§APPEND: an append to a sealed run starts no more programs than when the seal was written after each line"
 # fails-when: one append starts more programs than SA_CEILING, the count when the seal was rewritten after each line.

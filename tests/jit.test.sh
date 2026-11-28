@@ -1,5 +1,5 @@
 #!/bin/bash
-# JIT / DEGRADATION — epic-17 wave-03 task S10 (spec AC-5).
+# JIT / DEGRADATION.
 #
 # WHAT THIS SUITE OWNS. payload/scripts/lib/jit.sh: the route-facing
 # degradation contract — jit_check (presence + named fix) and jit_offer
@@ -15,8 +15,7 @@
 # path lands in the override, jit_offer contains no private copy of the
 # install logic.
 #
-# HERMETIC, same regime tests/plugin-lib.test.sh used to run (deleted at
-# 8582861, epic-18 wave-03): no network, no live
+# HERMETIC: no network, no live
 # ~/.claude, PATH replaced outright with a controlled bin dir (real coreutils
 # symlinked in, everything else a recorder stub).
 #
@@ -144,25 +143,22 @@ expect_match "jit_check @playwright/cli absent: names a fix (npm install -g)" \
   "*npm install -g @playwright/cli*" "$PW_ABSENT_OUT"
 
 #
-# S2's dispatch-paragraph precedent: name the contract, let the script bind —
-# no restated mechanics. One sentence each, at the point an environment-class
+# Name the contract, let the script bind, no restated mechanics. One sentence each, at the
+# point an environment-class
 # dependency is assumed.
 
 
 section "Group 9b: the native when-needed row — ONE question, ONE installer (AC-11)"
 #
-# THE RULING THIS PINS. `impeccable` is `when-needed` AND
-# `native`: the moment to install it is the moment the design route asks, and
-# `install_dep` refuses every native row by design. S4 resolved that by printing
-# a command and asking nothing, which narrowed AC-11's "one question at the
-# moment of need" for exactly one row. The ruling put the fix at the layer it
-# lives instead — ONE native-plugin installer in deps.sh, called by BOTH setup's
-# first step and this offer — so AC-11 holds literally and jit.sh is still not a
-# second installer. This group asserts all three halves: the question is asked,
+# THE RULING THIS PINS. `impeccable` is `when-needed` AND `native`: the moment to install it
+# is the moment the design route asks, and `install_dep` refuses every native row by design.
+# So ONE native-plugin installer lives in deps.sh, called by BOTH setup's first step and this
+# offer: the offer asks one question at the moment of need, and jit.sh is still not a second
+# installer. This group asserts all three halves: the question is asked,
 # the CLI is what installs, and the function reached is deps.sh's by NAME.
 #
-# The offer still returns NON-ZERO on a successful install, and that is not a
-# leftover: a plugin the CLI installed mid-session is not loaded into the
+# The offer returns NON-ZERO on a successful install: a plugin the CLI installed mid-session
+# is not loaded into the
 # session that asked for it until the plugins are re-read. Telling the route
 # "you have it now" would be the one lie this contract exists to prevent.
 
@@ -203,26 +199,18 @@ expect_match "jit_offer reaches the function literally named install_plugin_nati
   "*install_plugin_native-override impeccable*" "$(cat "$NATIVE_TRACE")"
 
 # deps.sh keeps its refusal: the shared installer is a SIBLING of install_dep,
-# not a way in through it. If this ever passed, the kludge D1 rejected would be
-# back and the refusal would be decoration.
+# not a way in through it; a way in would make the refusal decoration.
 
 section "Group 12: Step-0 model_plan derivation is mechanical, not invented (epic-19 F1)"
 #
-# AC-F1: the orchestrator reads agents/*.md frontmatter for the six dispatched-role
-# tiers; the confirmation display cites each line's source. Before this fix the whole
-# derivation rule was "model_plan from multi_agent and the detected session model" —
-# no route to the role files existed anywhere in the skill (grounding:
-# .bionic/docs/record/epic-19/step1-fixes-grounding.md §1). wave-11-lean-spine 1b moved
-# Step 0's prose, this sentence included, into steps/0.md — this group now reads that file
-# rather than a whole-skill path; it remains the one place in the roster already set up to
-# pin literal prose spans of the Step-0 card.
+# The orchestrator reads agents/*.md frontmatter for the six dispatched-role tiers; the
+# confirmation display cites each line's source. Step 0's prose lives in steps/0.md, so this
+# group reads that file; it is the one place in the roster already set up to pin literal
+# prose spans of the Step-0 card.
 
-# RE-POINTED: was a count of six role lines, which a seventh role turned red
-# for no defect. A relation now, naming no count (.claude/rules/test-harness.md): every role
-# render.sh renders has its rendered file and its line in the card's Models section.
-#
-# RE-POINTED: the Step-0 card is its own stop again, rendered by `card.sh
-# step0` from the plan's frontmatter (wave 38 had folded it into the Step 1 card), so the Models block is
+# A relation, naming no count (.claude/rules/test-harness.md): every role render.sh renders
+# has its rendered file and its line in the card's Models section. The Step-0 card is its
+# own stop, rendered by `card.sh step0` from the plan's frontmatter, so the Models block is
 # read from that rendering, over a plan whose model_plan names the orchestrator alone: each role then has
 # its line from its role file, and a role render.sh renders without a line is named.
 # models_missing <roles> <card> -> each role with no line of its own in the Step-0 card's Models block.
@@ -253,9 +241,8 @@ expect_eq "card.sh step0: a planted role with no Models line is named (the relat
 
 section "Group 13: README roster table agrees with agents/*.md frontmatter (epic-19 F9)"
 #
-# AC-F9: README.md's roster table (step1-model-surfaces.md §6) is the one copy render.sh's
-# AGENT-ROSTER directive does not reach — it is hand-written and had already drifted
-# (researcher/test-runner both wrong). This pin reads the model value FROM each role file's
+# README.md's roster table is the one copy render.sh's AGENT-ROSTER directive does not
+# reach: it is hand-written. This pin reads the model value FROM each role file's
 # own frontmatter and checks README's row for the SAME role names it — never a restated
 # literal here — so a future role-file change and a stale README both go red without
 # touching this test.
