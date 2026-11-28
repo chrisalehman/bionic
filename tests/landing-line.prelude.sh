@@ -124,7 +124,7 @@ if [ "$LL_LOADED" != 1 ]; then
   no "line.sh is present and sources ($LINE)" "it is missing or fails to source"
 fi
 
-# ---------------------------------------------------------------------------- hoisted from part 1 (wave-39 T35)
+# ---------------------------------------------------------------------------- hoisted from part 1
 # §BUSY: the stand-in runner
 LL_RUNNER="$WORLD_ROOT/runner"; mkdir -p "$LL_RUNNER/tests"
 printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$LL_RUNNER/tests/run.sh"
@@ -234,7 +234,7 @@ ll_open_landing() {  # -> the landing= key of the first open landing request, ad
 }
 
 # §WITHIN: the gate's request reader
-# THE VERDICT CARRIES ITS PROMISE AND ITS ACTUAL (wave-39 T8; D11, AC-4.2): promised= is the seconds the gate
+# THE VERDICT CARRIES ITS PROMISE AND ITS ACTUAL: promised= is the seconds the gate
 # promised the run at its admission (its request's promise=), actual= the gate's own measure, ended less admitted.
 ll_req_last() {  # <suite> <field> -> that field on the newest landing request for the suite, `ended-admitted` for `actual`
   local f="" i
@@ -248,7 +248,7 @@ ll_req_last() {  # <suite> <field> -> that field on the newest landing request f
   esac
 }
 
-# §NOVERDICT/§STALLED (wave-28 T5): the verdict reader and the background killer
+# §NOVERDICT/§STALLED: the verdict reader and the background killer
 ll_results() {  # <root> <row> <commit> -> the results of the verdicts on <commit>, in record order
   ll_ev "$1" verdict | awk -F'|' -v r="row=$2" -v c="commit=$3" '$3 == r && $4 == c' \
     | sed 's/.*|result=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//'

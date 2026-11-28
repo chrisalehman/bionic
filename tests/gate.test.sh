@@ -18,14 +18,14 @@
 #                      unmoved reading; a dead holder's lock is taken over
 #   §NUMBER    AC-2.6  an ask whose time runs out exits 75 before --within, having run nothing;
 #                      its next ask resumes its number and is served before a later one
-#   §RESUME-KIND D8, AC-2.1 (wave-36 T11) a request is resumed only by its who, key and kind once
+#   §RESUME-KIND D8, AC-2.1 a request is resumed only by its who, key and kind once
 #                      its holder cleared it; a dead holder's is ended (rc=gone) and the ask takes a
 #                      fresh number; gate_end on a never-admitted id is accepted only with --by
-#   §WIDTH-ASK AC-6.1  (wave-38 T5; D21, D22) gate_width_ask <landing> on 8 cores at share 92:
+#   §WIDTH-ASK AC-6.1  gate_width_ask <landing> on 8 cores at share 92:
 #                      load 2.0, nothing admitted, 3; load 6.0, 0 (the limit holds for it too);
 #                      a younger landing 0 until the older finishes. The promise is resources.sh's
 #                      suite cost, lifted. Mutation: resources.sh's cost set to 1.00 answers 5
-#   §LEASE     D22     (wave-38 T30; A-T6-10) a landing whose carrier holds a lease stays the oldest
+#   §LEASE     D22     a landing whose carrier holds a lease stays the oldest
 #                      across its run gaps: a younger landing is answered 0 while the older has
 #                      nothing open; closed, the younger is answered by the count; a dead carrier's
 #                      lease is pruned; one left WAITING orders no one, keeps its age for the next
@@ -34,7 +34,7 @@
 #                      fresh one, an age given is set exactly, seq never repeats (A-orch-49).
 #                      Mutation: the lease unread answers 4 in the gap
 #   §REAPED            a killed landing run is ended rc=137 and written to its run's log as ev=run
-#   §TERM      AC-6.2  (wave-38 T5) a waiter killed with TERM hands its request back; the row's
+#   §TERM      AC-6.2  a waiter killed with TERM hands its request back; the row's
 #                      next ask resumes its number and asked=. Mutation: the trap removed ends it
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
 #   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs
@@ -57,8 +57,8 @@
 # same request (its file exists, its asked line is read). Three mutation arms run on a copy
 # of payload/scripts/lib under the world's directory, each anchored first and each proved
 # to run (its own positive row) before its claim is read; §COST adds one more, and §REAPED,
-# §OWN and §CLEARED one each (T47). §OPEN adds four (T71); §SHARE-ROOM two (wave-33 T1);
-# §BUDGET-AT-ASK one (wave-33 T3); §RESUME-KIND one (wave-36 T11), and §OWN's arm reads its
+# §OWN and §CLEARED one each (T47). §OPEN adds four (T71); §SHARE-ROOM two;
+# §BUDGET-AT-ASK one; §RESUME-KIND one, and §OWN's arm reads its
 # mutant's new harm: blind to liveness, it ends the live waiter's request (rc=gone).
 #
 # FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
@@ -105,7 +105,7 @@ export CLAUDE_CODE_SESSION_ID="$WORLD_SID"
 export BIONIC_GATE_POLL=0.05
 export GATE_LIB="$GATE"
 
-# THE PROMISE, LIFTED (wave-38 T5; D21, AC-6.1; ADR-060). The cores the gate promises one work or
+# THE PROMISE, LIFTED. The cores the gate promises one work or
 # landing run is resources.sh's measured suite cost, read through its reader here and never
 # written as a literal in this suite: a remeasured cost moves every row below with it. `pr <n>`
 # prints n promises as the gate prints a sum of them (awk %g).
@@ -219,7 +219,7 @@ state() {  # gate_state in a child, so the suite's shell holds nothing
   ( . "$GATE_LIB" 2>/dev/null; gate_state 2>&1 )
 }
 glist() { ( . "$GATE_LIB" 2>/dev/null; gate_list 2>&1 ); }
-# The cost file a run asked from <dir> (default: here) writes for <key> (wave-33 T1; D4, AC-8.6):
+# The cost file a run asked from <dir> (default: here) writes for <key>:
 # cost/<project key>%<key>, the project key the gate's own (`_gate_project`), a `/` written `%`.
 pk_here() {  # [<dir>] — the gate's project key for <dir> (default: here)
   ( . "$GATE_LIB" 2>/dev/null; _gate_project "${1:-$(pwd -P)}" 2>/dev/null )
@@ -309,7 +309,7 @@ expect_eq "S.17 with BIONIC_CLAUDE_HOME set the verb's write and gate_share's re
 expect_eq "S.18 …and the other home's own share file was not written (33)" "33" "$(sed -n 1p "$BCH/bionic/share")"
 
 # ── §WIDTH ───────────────────────────────────────────────────────────────────
-# THE WIDTH THE SHARE ALLOWS (wave-32 T2; D1, AC-1.1). gate_width is the share's room as a
+# THE WIDTH THE SHARE ALLOWS. gate_width is the share's room as a
 # whole number of workers: floor(share × cores ÷ 100), at least 1. It is the one formula the
 # runner sizes a whole run's JOBS from, so the gate owns it beside gate_share. Driven over
 # planted share files on a planted 8-core probe (BIONIC_PROBE_CORES, the knob world_machine
@@ -341,7 +341,7 @@ expect_eq "GC.3 on 0 planted cores the share's room is 1, the floor" "1" \
   "$(printf '0\n' > "$CLAUDE_CONFIG_DIR/bionic/reserve"; printf '100\n' > "$CLAUDE_CONFIG_DIR/bionic/share"; env BIONIC_PROBE_CORES=0 bash -c '. "$1" 2>/dev/null; _gate_share_cores' _ "$GATE_LIB")"
 
 # ── §WIDTH-ASK ───────────────────────────────────────────────────────────────
-# THE GATE ANSWERS A LANDING'S WIDTH (wave-38 T5; D21, D22; AC-6.1; ADR-060). `gate_width_ask
+# THE GATE ANSWERS A LANDING'S WIDTH. `gate_width_ask
 # <landing>` prints how many runners that landing may start now, one integer: the gate's own
 # admission rule applied in sequence from the machine as it stands. b = load_1m plus the fading
 # promises of admitted runs and those of waiting landing requests; a run counts while b + PROMISE ≤
@@ -411,7 +411,7 @@ expect_eq "WA.18 share 100 on 8192 cores at load 0: answered the room, 8192 core
 
 
 # ── §LEASE ───────────────────────────────────────────────────────────────────
-# THE OLDEST LANDING KEEPS ITS PLACE ACROSS ITS RUN GAPS (wave-38 T30; D22; A-T6-10, A-orch-29).
+# THE OLDEST LANDING KEEPS ITS PLACE ACROSS ITS RUN GAPS.
 # A landing whose carrier opened a lease (`gate_landing_open <landing> <carrier> [<span>]`) is active
 # from that open until its carrier closes it (`gate_landing_close`), whether or not a request of its
 # own is open: between its runs, at a pass restart, while its red judge waits, a younger landing is
@@ -505,7 +505,7 @@ reap
 fresh lease-usage
 expect_eq "LE.24 open with no carrier, open of a key that is not a landing key, close with no key: rc 2 each" "2 2 2" \
   "$(lopen LA) $(lopen 'a b' "$LME") $(lclose)"
-# THE AGE (wave-38 T30, A-orch-49): the line hands the gate the age of its entry, so the gate's order
+# THE AGE: the line hands the gate the age of its entry, so the gate's order
 # is the line's. `gate_landing_open` prints the age it gave, `<first>:<seq>`; `new` takes a fresh one
 # however a lease of the landing is kept; an age given is set exactly; seq comes from a counter that
 # never gives a number twice.
@@ -574,7 +574,7 @@ expect_eq "H.9 memory unreadable while one is admitted: rc 75" "75" "$(ask_fg m2
 release m1
 export BIONIC_PROBE_USED_PCT=30
 # Mutation arm: the share's ceiling lifted to 100. The same H.1 ask must then be admitted. The
-# gate promises no memory (wave-33 T1; Δ10), so the mutant's own refusal is shown on the
+# gate promises no memory, so the mutant's own refusal is shown on the
 # processor: 4.0 busy cores, one run held, a second ask (4.0 and two promises > 6.4).
 MG="$(mutant ceiling)"
 anchor file payload/scripts/lib/gate.sh 'if (r >= 0 && !fits(u, share)) exit 1'
@@ -618,7 +618,7 @@ reap
 # admissions <cores> <total_mb> — four asks on one machine, every reading a share of the
 # machine; sets ADM to the four rcs. (Rows that start background askers never run inside
 # `$( )`: a poller started in a subshell would outlive the row unreaped.) Each command is
-# promised the suite cost and no memory (wave-33 T1; Δ10), so the readings decide: w2 asks while the
+# promised the suite cost and no memory, so the readings decide: w2 asks while the
 # memory reads 85%, over the share of 80; w4 while the processor reads the share's whole room.
 # Expected: 0 75 0 75 (the second over memory, the fourth over the processor while two are
 # admitted) on any machine whose share holds a quarter of its cores busy and two promises (6 cores
@@ -664,7 +664,7 @@ expect_eq "C.4 and alike on the large one" "75 75" "$hlarge"
 # ── §TWO ─────────────────────────────────────────────────────────────────────
 section "§TWO — several commands never start on one reading (AC-2.4)"
 fresh two
-# THE ROOM FOR ONE (wave-33 T1; Δ10): every command is promised the suite cost and no memory, so the
+# THE ROOM FOR ONE: every command is promised the suite cost and no memory, so the
 # room is the live processor reading's: 4.0 busy cores of the 6.4 the share of 80 allows on 8.
 # The first ask (4.0 and one suite cost) is admitted; a second (4.0 and two > 6.4) waits.
 world_machine 8 8192 60 4.0
@@ -867,7 +867,7 @@ expect_eq "N.12r the mutant (no kind test on resume) still files the whole ask's
 expect_eq "N.12s the mutant hands the work ask the cleared whole request — the kind test is the rule" "2" "$CK_N1"
 
 # ── §TERM ────────────────────────────────────────────────────────────────────
-# A WAITER KILLED WITH TERM KEEPS ITS NUMBER (wave-38 T5; AC-6.2; ADR-060). The drain stops a
+# A WAITER KILLED WITH TERM KEEPS ITS NUMBER. The drain stops a
 # runner with TERM to it and to every descendant, the tree read first (line.sh `_line_kill_tree`).
 # A runner still in gate_ask's wait used to die with its holder line naming its dead pid, so its
 # who's next ask ended it rc=gone and took a fresh number, the youngest. gate_ask now traps TERM

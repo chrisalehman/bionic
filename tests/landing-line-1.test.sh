@@ -206,7 +206,7 @@ export LL_MUTANT='/_line_lock_take /d'
 ll_p4 "$RP5" "$WORLD_ROOT/pause-p5" "$WORLD_ROOT/p5"
 unset LL_MUTANT
 # Both mutant publishers are released by the one `T1.go` at the same instant, so their fast-forwards
-# race on the checkout's index lock and either may be refused (wave-28 T4 met `2 0` under load). What
+# race on the checkout's index lock and either may be refused. What
 # the lock decides is whether the second is told to rebuild; that is what the mutant row reads.
 expect_ne "(p5m) MUTANT lock skipped: the second publisher of the row is not told to rebuild (the row can fail)" "3" \
   "$(cat "$WORLD_ROOT/p5-b.out.rc" 2>/dev/null)"
@@ -340,7 +340,7 @@ ll_pub "$RD2" T1
 unset LL_MUTANT
 expect_eq "(d2m) MUTANT guard call removed: the link is published (the row can fail)" "0:$KD2" "$LL_RC:$(ll_head "$RD2")"
 
-# ============================================================================ the carrier (wave-28 T4)
+# ============================================================================ the carrier
 #
 # `spawn-worktree.sh ready` from a row's own tree. Each row below builds its own world, plants the
 # row's launch line on the roster (`lands_on=`, the suites it lands on; T7 lifts it from the brief),
@@ -389,7 +389,7 @@ ll_verb "$RR3" T1
 expect_eq "(r6) a launch line naming no lands_on is refused (exit 2)" "2" "$LL_RC"
 expect_contains "(r6) …saying so" "REFUSED reason=no-lands-on row=T1 name=wx-T1" "$LL_OUT"
 expect_eq "(r6) …and nothing is appended: the log holds the world's nine events and no act" "9|" "$(grep -c . "$(ll_log "$RR3")")|$(ll_acts "$RR3")"
-# A RUN OPEN AT UPGRADE (wave-28 T21; D26, AC-7.2): a launch row 1.12.0 wrote carries `suites_allowed=` and no
+# A RUN OPEN AT UPGRADE: a launch row 1.12.0 wrote carries `suites_allowed=` and no
 # `row=` or `lands_on=`; ready reads its suites from there. A row naming none is refused, with the hand landing.
 RR4="$(ll_world)"
 printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR4")" \
@@ -424,7 +424,7 @@ ll_verb "$RR6b" T1
 expect_eq "(r6d3) …while the same tree, lands_on=none <why> (a declared waiver) publishes with no run (the one parser, the key's meaning)" "0 none 0" \
   "$LL_RC $(ll_field "$(ll_ev "$RR6b" ready)" suites) $(ll_ev "$RR6b" verdict | awk 'END { print NR }')"
 
-# THE ROW THE WALL READS (wave-28 T64; D26, REQ-7 AC-7.2, REQ-2 AC-2.11). `ready` takes a row's suites from the
+# THE ROW THE WALL READS. `ready` takes a row's suites from the
 # roster row the walls read for its agent (`roster_row_for_id`: the latest row carrying the agent's id, the
 # successors `amend`, `hold`, `extend`, the landed mark and `adopt` write included), never from the launch row alone.
 # Rows are the 1.12.0 shape (no `row=`, no `lands_on=`): the plan row's agent cell, `wx-T1`, finds them.
@@ -481,7 +481,7 @@ expect_nonempty "(r6g2-pre) the adopted row's landing was published" "$K3B"
 expect_contains "(r6g2) the adopted-only row's landing is marked on its roster row (the mark reads the row the wall reads)" "|landed=${K3B}|" \
   "$(grep '|name=wx-T1|' "$(ll_roster "$RM3b")" | tail -1)"
 expect_contains "(r6g2) …and the owed line is printed, naming the agent" "owed: stop wx-T1" "$LL_OUT"
-# THE MARK GOES TO THE WRITER `ready` HELD THE LANDING TO (wave-35 T7; burns debt row-writer-lookup). The
+# THE MARK GOES TO THE WRITER `ready` HELD THE LANDING TO. The
 # launch line is wx-T1; the agent's latest row carries the same id under another name, wx-T1b, so
 # `line_row_writer` answers wx-T1b. `_line_roster_mark` asks it too, and marks wx-T1b's row, never the
 # launch line's name.
@@ -551,7 +551,7 @@ expect_eq "(r6j) …while the same tree, its row naming a path and a bare name, 
 RM7="$(ll_world)"; HM7="$(ll_head "$RM7")"
 ll_wide "$RM7" 'a.test.sh b.test.sh'
 ll_redsuite "$RM7" T1 b
-# The anchor (wave-35 T3, D16) is the mutant's precondition and its sed: `anchors check` names this line
+# The anchor is the mutant's precondition and its sed: `anchors check` names this line
 # at any landing that moves the call out of line_row_writer (b86a4b6d did, and nothing said so).
 anchor fn payload/scripts/lib/line.sh '_line_current_row ' line_row_writer 'false '
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=line_row_writer ll_drive "$RM7" T1 "$WORLD_ROOT/m7-T1.out"
@@ -773,7 +773,7 @@ expect_eq "(a4) T1 publishes its second candidate: exit 0" "0 $(sed -n 2p "$LL_S
 # MUTANT: the discard removed. T1's first run is never stopped when its base is replaced: no second
 # run starts while the first waits, and no `discarded` verdict is appended.
 RA2="$(ll_rworld)"; ll_commit_suite "$RA2" T1 a "$(ll_block_body m-T1 a green)"
-# The watch over every live runner is the drain's (wave-37 T1; D3): `_line_drain_next` starts and watches them.
+# The watch over every live runner is the drain's: `_line_drain_next` starts and watches them.
 LL_MUTANT='s/_line_replaced "\$2" "\$1" "\$3" "\$5"/false/' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
 expect_true "(a4m-pre) the mutant ran: T1's first run started" ll_wait_lines "$LL_SIG/m-T1.runs" 1
 ll_move_head "$RA2" m
@@ -913,7 +913,7 @@ expect_eq "(an1) …the entry is returned, why=anchor-moved" "anchor-moved" \
 expect_eq "(an1) …before any suite ran on the candidate" "" "$(ll_ev "$RAM" verdict)"
 expect_nonempty "(an1) …over a candidate that was built" "$(ll_ev "$RAM" candidate)"
 
-# ============================================================================ what a red means (wave-28 T5)
+# ============================================================================ what a red means
 #
 # REQ-9, D8: a run with no verdict (a signal, a failed start, no end line) keeps the entry's place
 # and the suite is asked again; a second sets the entry `stalled` (exit 70). A red is the row's only

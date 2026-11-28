@@ -2,7 +2,7 @@
 # tests/landing-line-2.test.sh — the landing line, part 2 of 2: §INPUTS through §LAND-RC-HAND, then the landing's
 # settlement: §SAMESITE, §CARRIED, §CELL; the hand-holds count's §STARTER.
 #
-# THE SUITE IS TWO PARTS (wave-39 T35; D1, D13, REQ-3 AC-3.3). One landing-line.test.sh promised more than the suite
+# THE SUITE IS TWO PARTS. One landing-line.test.sh promised more than the suite
 # bar, ten minutes of the gate's promise, so it runs as two suites cut at a section boundary. Its governing header, its
 # model world and the helpers both parts share are in tests/landing-line.prelude.sh, sourced below after the framework.
 #
@@ -23,7 +23,7 @@ RI="$(ll_rworld)"
 ll_verb "$RI" T1 --within 08
 expect_eq "(i2) --within 08 is eight seconds, not an octal error: the 5 s suite runs and lands" "0" "$LL_RC"
 
-# ============================================================================ the landing's environment (wave-33 T2)
+# ============================================================================ the landing's environment
 #
 # REQ-7, D3: a suite proved at a landing starts as the whole run starts it, through the plugin's one
 # suite primitive (lib/suite.sh): INT and QUIT at their defaults (job control on around each of the
@@ -185,7 +185,7 @@ section "§CAUSE: a standing red names its cause and the run that disagrees; the
 # `a` is red at the accepted head while $LL_SIG/<tag>.env exists (a fact outside the tree, as the share
 # is) and green otherwise. T2 merges the head first, so the candidate's tree is T2's own, where a door
 # run (its stamp, as booked.sh writes one) can be green: that run disagrees with the landing's red.
-# a.test.sh DECLARES T2's code file (wave-35 T38; A-T38-1): since T9 the floor judge proves a commit's code
+# a.test.sh DECLARES T2's code file: since T9 the floor judge proves a commit's code
 # only through the suites the anchor index names for it (lib/anchors.sh `anchors_extract`), and T2 commits
 # T2.txt (world_repo's `T2 work`), so the suite carries the shaped call the index reads. This a.test.sh is
 # RUN by the landing and sources no assert.sh, so `anchor` is a no-op here; the extractor reads the call.
@@ -304,7 +304,7 @@ ct_run "$RT"
 expect_eq "(ct4) [positive] the same run, stamped where the shim stands, is a green record at the main head" "1" \
   "$(ct_green_at "$RT" "$HT4")"
 expect_absent "(ct4b) …and says nothing of not counting" "not counted" "$CT_OUT"
-# THE GATE'S TREE IS THE PLACEMENT READER'S (wave-36 T25; D11, AC-5.1). The shim asks the gate from the
+# THE GATE'S TREE IS THE PLACEMENT READER'S. The shim asks the gate from the
 # tree the run is in: its --stamp-dir, else `cmd_place <command> <cwd> suite` (lib/placement.sh), the
 # question the wall asks for the stamp. Before T25 it read only a plain-word `cd` opening the text, so a
 # pinned variable or a cd behind `true &&` asked from the main checkout while the run went to the tree.
@@ -331,7 +331,7 @@ section "§PATH: a landing runs a Lands-on suite where it lives, not only under 
 # A suite under `scripts/deploy/__tests__/` reached `ready` as `x.test.sh` and was started as
 # `bash tests/x.test.sh`: no such file, no verdict, STALLED. The launch line below is written by the real
 # lift and the real row writer. fails-when: a suite under a directory other than tests/ stalls at `ready`
-# with "No such file". THE DECLARED PATH IS THE ONE RUN (wave-34 T27; critic S2): the lift keeps a
+# with "No such file". THE DECLARED PATH IS THE ONE RUN: the lift keeps a
 # path-qualified entry as declared, so a same-named tests/<name> never stands in for it (pa4, pa5).
 PA_ON="$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/brief.sh" 2>/dev/null
   brief_field "$(brief_contract 'Lands-on: scripts/deploy/__tests__/x.test.sh')" lands_on)"
@@ -515,7 +515,7 @@ section "§GRAMMAR: a verdict's admitted= and width= go after log=, and every re
 #
 # `line/v1|ev=verdict|row=<row>|commit=<candidate>|suite=<suite>|result=<result>|log=<log>|admitted=<epoch|->|width=<J>|promised=<s|->|actual=<s|->|at=<UTC>`.
 # admitted= is the gate's admission instant for the run the verdict judges, `-` when no admission is on
-# record for it (wave-38 T6; AC-6.4).
+# record for it.
 # Every reader (`_line_proved`, `_line_red_log`, `_line_none_logs`, `_line_head_verdict`, `_line_declared`,
 # `_line_fold` and the landing report) reads a field by its key, so a field's place is the writer's own.
 # One writer, `_line_verdict_put`, writes every verdict line a landing writes.
@@ -556,7 +556,7 @@ expect_eq "(g4m) …and every reader answers as it did: they read by key, not by
   "proved|/logs/b.log|/logs/c.log|red /logs/b.log|b.test.sh" "$GM_READ"
 
 
-# ============================================================================ the drain asks the gate (wave-38 T6)
+# ============================================================================ the drain asks the gate
 #
 # D21 (design-ledger Δ15, ADR-060): before each pass the drain asks the gate how many runners it may start
 # now (gate.sh `gate_width_ask <landing key>`) and starts exactly that many, asking again as each one ends;

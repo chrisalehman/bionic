@@ -46,7 +46,7 @@ RCK="$(make_repo check)"
 git -C "$RCK" config user.email t@example.com; git -C "$RCK" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RCK/.gitignore"
 mkdir -p "$RCK/tests" "$RCK/lib" "$RCK/.bionic/docs/plans" "$RCK/.bionic/docs/record/w35"
-# a.test.sh READS lib/x.sh (wave-39 T24; D5, AC-18.1): a commit past the floor owes the suites that read what it changed,
+# a.test.sh READS lib/x.sh: a commit past the floor owes the suites that read what it changed,
 # so C, a change to lib/x.sh, is unproved until a.test.sh runs at it; a file no suite reads would owe nothing.
 printf '#!/bin/bash\n[ -s "$(dirname "$0")/../lib/x.sh" ]\n' > "$RCK/tests/a.test.sh"; printf '#!/bin/bash\nexit 0\n' > "$RCK/tests/b.test.sh"
 printf 'one\n' > "$RCK/lib/x.sh"
