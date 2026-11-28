@@ -1,5 +1,5 @@
 #!/bin/bash
-# payload/scripts/lib/said.sh — what the user typed (epic-23 wave-28 T42; REQ-8 AC-8.9, D34).
+# payload/scripts/lib/said.sh — what the user typed.
 #
 # WHAT IT OWNS. One question: do these words stand in a prompt the user typed in this run?
 #
@@ -58,7 +58,7 @@
 #     SAID_MIN_WORDS     the fewest words a quote may be unless it is a whole prompt (three): the one
 #                        constant this rule and the verb's refusal text both read
 #
-# WHOLE WORDS (wave-28 T66, T74; D34). A WORD CHARACTER is a letter or digit of any script, `_`, `-`, the
+# WHOLE WORDS. A WORD CHARACTER is a letter or digit of any script, `_`, `-`, the
 # apostrophe `'` or the typographic apostrophe U+2019 (`wc` in the jq program, spelled once: the
 # boundary test and the word count are made with it). The folded quote stands in a folded prompt only
 # where the character before it and the one after it are not word characters (a prompt's start and end

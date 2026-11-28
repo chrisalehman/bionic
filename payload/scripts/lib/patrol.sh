@@ -87,18 +87,18 @@ patrol_live_sessions() {  # -> session=<sid>|pid=<pid>|cwd=<path>, one per line
 #   patrol       (none now)                    the old timed job's stamp and its `.armed` sibling: no hook
 #                                              writes them, and the class stays so the sweep and close-out's
 #                                              wipe still clear the copies an older build left
-#   stop-orders  hooks/stop-orders.sh          the per-session order queue (AC-6.2, wave-13)
+#   stop-orders  hooks/stop-orders.sh          the per-session order queue
 #   tick-digest  hooks/session-poker.sh        the tick's digest and duty — kept off the `patrol-` prefix,
 #                                              whose class glob would read it as a session named `digest-<sid>`
 #   workspaces   scripts/lib/worktree.sh       the run's workspace record, one line per tree
-#                                              `spawn-worktree.sh create` made (wave-25 T15)
+#                                              `spawn-worktree.sh create` made
 #   gate         hooks/permission-answer.sh    the reserved requests the tick escalates
-#                                              (wave-25 T15)
+#                                             
 #   start-clock  hooks/execution-recorder.sh   one clock reading per agent start, a file per
 #                                              start: `start-clock-<sid>.<agent id>.state`
-#                                              (wave-27 T68)
+#                                             
 #   owed         scripts/lib/owed.sh           what the person owes the run, one line per item;
-#                                              close-out's wipe spares a live session's (wave-33 T12)
+#                                              close-out's wipe spares a live session's
 #   tick-run     hooks/poker/tick.sh           the running tick's process, while it runs (`tick_running`
 #                                              below); not `tick-<sid>`, whose class glob would read every
 #                                              `tick-digest-` file as a session named `digest-<sid>`
@@ -157,7 +157,7 @@ patrol_state_session_ids() {  # <root> -> one session id per line
   printf '%s' "$ids" | sort -u
 }
 
-# EVERY PER-START FILE HERE, ONE GLOB PER CLASS (T83): `<class>|<path>` per line, class by
+# EVERY PER-START FILE HERE, ONE GLOB PER CLASS: `<class>|<path>` per line, class by
 # class in PATROL_STATE_CLASSES order and each class's glob in its own order, regular files
 # only. A caller that asks `patrol_session_state_files` about many sessions passes this as
 # its third argument, so the directory is read once per class and not once per class per
@@ -177,7 +177,7 @@ patrol_per_start_files() {  # <root> -> one <class>|<path> line per per-start fi
 # ONE SESSION'S FILES, BY EXACT PATH. The ids come off the filenames above, so
 # building each candidate path back by concatenation means a strange id can only
 # ever address the file it was read from — there is no pattern here for it to
-# widen. The one glob is a per-start file's (T68), taken only for an id of a
+# widen. The one glob is a per-start file's, taken only for an id of a
 # session id's own shape, so it widens to nothing but that session's names.
 # With a third argument (patrol_per_start_files' list) the per-start files are picked
 # from it instead: the same files, in the same order, with no read of the directory.
@@ -190,7 +190,7 @@ patrol_session_state_files() {  # <root> <session id> [<per-start list>] -> one 
       printf '%s\n' "$f"
     done
   done
-  # THE PER-START FILES (T68): `<class>-<sid>.<key>.state`, the one glob here, so the id must be
+  # THE PER-START FILES: `<class>-<sid>.<key>.state`, the one glob here, so the id must be
   # a session id's shape before it joins a pattern; regular files only, never a link.
   case "$sid" in *[!A-Za-z0-9_-]*) return 0 ;; esac
   if [ $# -ge 3 ]; then
@@ -546,7 +546,7 @@ $(patrol_live_sessions)
 EOF
 }
 
-# ─── THE TICK'S DIGEST FILE: ITS PATH AND ITS READER (wave-24 T7, T27; D4, D5) ──────────────
+# ─── THE TICK'S DIGEST FILE: ITS PATH AND ITS READER ──────────────
 #
 # TWO PROCESSES, ONE FILE. `session-poker.sh tick` writes the digest under its root (its
 # `tick_digest_file` passes the root it resolved), and the stop library's collector reads its

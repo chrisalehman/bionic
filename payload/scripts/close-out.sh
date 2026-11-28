@@ -102,7 +102,7 @@ for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh handoff.sh archive.sh p
     exit 2
   fi
 done
-# card.sh is executed, not sourced: it holds the one reading of the deferrals a run inherited (T43).
+# card.sh is executed, not sourced: it holds the one reading of the deferrals a run inherited.
 if [ ! -f "${CO_SCRIPTS}/card.sh" ]; then
   echo "close-out.sh: cannot find ${CO_SCRIPTS}/card.sh — the payload looks incomplete." >&2
   echo "              reinstall with: claude plugin install bionic@bionic" >&2
@@ -134,15 +134,15 @@ bionic_need time.sh _time_epoch
 . "${CO_LIB}/units.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/proof.sh"
-# THE SCALE PROFILE (wave-38 T16; D25): the branch-shape refusal reads the scale's branch cell and the
+# THE SCALE PROFILE: the branch-shape refusal reads the scale's branch cell and the
 # merge act its integrate cell.
 # shellcheck source=/dev/null
 . "${CO_LIB}/scale.sh"
-# THE ONE DEBT-LINE GRAMMAR (wave-36 T13; D13, AC-7.8): the carry is rendered and checked by lib/debt.sh,
+# THE ONE DEBT-LINE GRAMMAR: the carry is rendered and checked by lib/debt.sh,
 # which `debt add` and card.sh read too (co_debts, co_debt_refusal).
 # shellcheck source=/dev/null
 . "${CO_LIB}/debt.sh"
-# THE PERSON'S LEDGER AND ITS ONE SENDER (wave-33 T12; REQ-2 AC-2.3, D2), for the delivery notice at
+# THE PERSON'S LEDGER AND ITS ONE SENDER, for the delivery notice at
 # the end of `run`. NOT in the list above and sourced only when readable: a payload without it
 # closes a run exactly as 1.15.0 did, and nothing here can make a close refuse.
 if [ -r "${CO_LIB}/owed.sh" ]; then
@@ -339,7 +339,7 @@ co_plugin_version() {
 VERSION="$(co_version)"
 
 # RELEASE -> the version this run released: the plan's own `release:` frontmatter field, or
-# nothing (wave-27 T4, D14). NEVER `VERSION`. The installed tool attests the tail; it is not
+# nothing. NEVER `VERSION`. The installed tool attests the tail; it is not
 # what shipped, and in a consumer project it is not even the same product (wave-26 had its
 # delivered line and epic row corrected by hand to the release). With no field, the delivered
 # line, the epic row and the continuation header name no version at all.
@@ -393,7 +393,7 @@ CO_STATE="$(printf '%s\n' "$CO_STEP" | sed -n 's/^state=//p')"
 STEP_REFUSAL="the run is at Step ${CURRENT:-<none>} — advance it to Step 8 first"
 [ "$CURRENT" != 8 ] || [ "$VERB" = closed-form ] || CO_HOLD=yes
 
-# A PARKED WAVE IS CLOSED WITHOUT THE MERGE ACT (wave-38 T15; D17, REQ-4 AC-4.3). Parking requires an explicit
+# A PARKED WAVE IS CLOSED WITHOUT THE MERGE ACT. Parking requires an explicit
 # `## Wake Note` (steps/8.md): a plan carrying a flush-left `## Wake Note` whose body is not empty and not the
 # template's `(none)` is parked. `run` then performs the tail
 # without the merge: no merge readback, no rows landed by a merge, no branch census and no tree or branch deleted (the
@@ -404,7 +404,7 @@ PARKED_WHY=""
 PARKED=no
 if PARKED_WHY="$(plan_parked_why "$PLAN")"; then PARKED=yes; fi
 
-# THE SCALE (wave-38 T16; D25, AC-5.1): the plan's `scale:`, read at the wave row when it names none or one the profile
+# THE SCALE: the plan's `scale:`, read at the wave row when it names none or one the profile
 # does not hold. Its branch cell shapes the worktree census below; its integrate cell names a branch still waiting on its pull request.
 CO_SCALE="$(plan_frontmatter_get "$PLAN" scale)"
 scale_cell "$CO_SCALE" branch >/dev/null 2>&1 || CO_SCALE=wave
@@ -445,10 +445,10 @@ co_branch_line() {
   else printf 'branch: %s %s into %s.' "$WORKING" "$(co_into)" "$INTEGRATION"; fi
 }
 
-# `closed-form [<instant>]` (wave-38 T37): the two lines, one each, for a plan close-out closed or one it would close;
+# `closed-form [<instant>]`: the two lines, one each, for a plan close-out closed or one it would close;
 # read-only, and asked before the closed run's `already closed`. The instant is the argument, else the instant of the
 # run's delivery, the reader's step 9 (close-out writes its NOW on that line), else `?`. The integration
-# branch is `plan_integration_branch`'s, as every verb here reads it (wave-39 T16).
+# branch is `plan_integration_branch`'s, as every verb here reads it.
 if [ "$VERB" = closed-form ]; then
   INTEGRATION="${INTEGRATION:-(none named)}"; WORKING="${WORKING:-(none named)}"
   NOW="$CO_AT"
@@ -480,14 +480,14 @@ command -v jq  >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry
 # the table's `worktree` cells directly instead of reconstructing a `wt/NN-*` glob
 # from `working-branch:`'s shape. That shape guess used to pick up every branch this
 # repository ever spawned under a wave number — foreign writers carrying commits this
-# wave's working branch never took (A-orch-45) — and refused act 2 outright on any
+# wave's working branch never took — and refused act 2 outright on any
 # plan whose `working-branch:` was not `wave/<digits>-<slug>` shaped (R6 finding 1: a
 # consumer's `w51/04-fixit` could never reach act 1 at all). The register has neither
 # failure mode: a row is either in this plan's table or it is not, so a plan naming no
 # trees gets an EMPTY census — the conservative failure, never a refusal — and a plan
 # naming exactly N trees gets exactly those N, however `working-branch:` is spelled.
 
-# THE BINDING, ASKED BEFORE THE FIRST ACT (AC-4.2, D6). `archive_run` carries this check
+# THE BINDING, ASKED BEFORE THE FIRST ACT. `archive_run` carries this check
 # too — that is where it belongs, so every caller inherits it — but by the time the move
 # is asked for, eight acts have already happened. A destination that drifted since Step 0
 # is a fault in the whole call, and the honest place to say so is before anything is done.
@@ -577,7 +577,7 @@ co_tag_merge() {
   return 0
 }
 
-# ─── Act 1b: the rows the merge lands (wave-36 T14; D13, AC-7.7; C70) ─────────
+# ─── Act 1b: the rows the merge lands ─────────
 #
 # THE PLAN CLOSE-OUT DELIVERS READS THE ROWS ITS MERGE LANDED AS LANDED. wave-35 closed with its integrate and close
 # rows still `pending dispatch`, and the act that wiped the engaged marker had also taken the only way to write them.
@@ -1074,7 +1074,7 @@ ${s##*/}
   [ "$CO_SCRATCH_KEPT" -gt 0 ]
 }
 
-# THIS SESSION'S ENGAGED MARKER IS KEPT, AND REMOVED AS THE LAST ACT (wave-36 T14; D13, C70). It is also the
+# THIS SESSION'S ENGAGED MARKER IS KEPT, AND REMOVED AS THE LAST ACT. It is also the
 # session's binding, and every plan verb asks it first: wiped here, a close-out refused later in the tail left the
 # person with no verb to repair the plan by (NOT-ENGAGED). `act_disengage` removes it after everything else.
 act_tmp() {
@@ -1146,7 +1146,7 @@ $entry
 }
 
 # act_disengage -> close-out's LAST act: this session's engaged marker (its binding) removed, after the continuation,
-# the epic row, the blocks, the archive and the notice, so any refusal before it left the session engaged (wave-36 T14).
+# the epic row, the blocks, the archive and the notice, so any refusal before it left the session engaged.
 # The session's binding RECORD beside the seal outvotes the marker (lib/run.sh `session_plan`), so it goes with the
 # marker on every road that has a session key, the marker found or not: left standing, the closed-out session would read
 # as bound to the plan it closed. A record that survives its removal is a refusal, as the marker's is.
@@ -1182,7 +1182,7 @@ TASKS_LINE="mark every 4/*, 5–9 entry completed (TaskUpdate)"
 
 # ─── Act 5: the continuation ─────────────────────────────────────────────────
 #
-# THE CONTINUATION IS WRITTEN WHOLE (wave-33 T8; D8, AC-3.3). Every field this script can derive it
+# THE CONTINUATION IS WRITTEN WHOLE. Every field this script can derive it
 # writes: the commit it closed at, the task count (the plan's build rows), the regression result (the
 # floor's proof line), the reviews (the review proof lines) and the ADRs (the spec's or the plan's `adrs:`).
 # A close once completed
@@ -1196,7 +1196,7 @@ TASKS_LINE="mark every 4/*, 5–9 entry completed (TaskUpdate)"
 # destroyed.
 CONT_LINE=""
 
-# THE DEFERRALS THE CONTINUATION CARRIES (wave-28 T17; D21, AC-8.7). One line per open deferral, in
+# THE DEFERRALS THE CONTINUATION CARRIES. One line per open deferral, in
 # the order the plan wrote them, in the one form the next wave's Step 1 card reads:
 #
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
@@ -1270,7 +1270,7 @@ co_debt_card() {
     END { printf "debt: touched %d · burned %d\n", t, b }'
 }
 
-# THE DEFERRALS THIS RUN INHERITED AND DID NOT SETTLE (wave-28 T43; D21, AC-8.10). The run's
+# THE DEFERRALS THIS RUN INHERITED AND DID NOT SETTLE. The run's
 # requirements file disposes of what the newest continuation before it left open, under `## Inherited
 # deferrals`: `adopted: <id> as REQ-<n>`, `again: <id>`, `closed: <id> <reason>`. Every line deferred
 # again, and every one not disposed of, is carried after this run's own, AS THE OLD CONTINUATION WROTE
@@ -1298,8 +1298,8 @@ co_carried() {  # -> every inherited deferred: line deferred again or left undis
   printf '%s\n' "$out" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
   co_carried_debts
 }
-# AN INHERITED DEBT NOBODY ADOPTED IS CARRIED AGAIN (wave-30 T23; A-orch-44). `debt adopt` writes a
-# continuation's `debt:` lines into the run's ledger (wave-30 T32), and co_debts carries the ledger's
+# AN INHERITED DEBT NOBODY ADOPTED IS CARRIED AGAIN. `debt adopt` writes a
+# continuation's `debt:` lines into the run's ledger, and co_debts carries the ledger's
 # unburned items; an item adopted and burned is paid. A line nobody adopted is in no ledger, so it is
 # carried as the old continuation wrote it, its `from=` kept, unless the ledger holds its concept and
 # kind, whose own line (or burn) is the answer. Before this it was dropped at the next close-out.
@@ -1340,7 +1340,7 @@ co_cont_missing() {  # -> the lines owed that are not under the heading yet, in 
   CO_UNFENCED=1 co_cont_missing_under "## Deferrals" "" "$CO_DEFER${CO_CARRIED:+
 $CO_CARRIED}"
 }
-# A SECTION THAT IS ONE FENCED LIST TAKES THE LINES INSIDE ITS FENCE (wave-36 T14; D13, C38). The lines went after the
+# A SECTION THAT IS ONE FENCED LIST TAKES THE LINES INSIDE ITS FENCE. The lines went after the
 # section's last non-blank line, and a closing fence is one, so a line owed to close-out's own fenced sections
 # (## Hand-holds, ## Governed by, ## Inherited debt) landed under the fence, outside its list. When the section's first
 # and last non-blank lines are the two fence lines of its one fenced block, the lines go before the closing fence; any
@@ -1444,7 +1444,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
       fi
     fi
   fi
-  # THE GOVERNED-BY LINES (wave-36 T2): the hand-holds' road. The section goes in after ## Hand-holds (so before an
+  # THE GOVERNED-BY LINES: the hand-holds' road. The section goes in after ## Hand-holds (so before an
   # ## Inherited debt inserted above), and it counts as there when it holds ANY `governed-by: ` line: a second close
   # reads no record (the first one's wipe took them), and its installed line must not contradict the first reading.
   [ -n "$CO_GOV_LINES" ] || co_governed
@@ -1473,7 +1473,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
       fi
     fi
   fi
-  # THE SCORECARD (wave-38 T15; D26): the hand-holds' road, after ## Governed by (so last, as the template puts it). It
+  # THE SCORECARD: the hand-holds' road, after ## Governed by (so last, as the template puts it). It
   # counts as there when the file holds the heading at all: a
   # second close reads no roster (the first one's wipe took it), and its line must not contradict the first reading.
   [ -n "$CO_SC_LINES" ] || co_scorecard
@@ -1484,7 +1484,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
   CO_SEC_MSG="$phr"
 }
 
-# THE RUN'S NUMBERS (wave-28 T14; D18, AC-4.5). A continuation written from the template carries the
+# THE RUN'S NUMBERS. A continuation written from the template carries the
 # report's line and one line per landed row, as `session-poker.sh landing-report --rows <plan>` prints
 # them, fenced. The plan is NAMED: act 3 has wiped the session's binding by the time act 5 writes this
 # (ruling A-orch-145). The report runs in a child, so lib/gate.sh's `gate_ask` never meets this file's.
@@ -1590,7 +1590,7 @@ continuation_template() {
     fi
   fi
   reviews="$(co_reviews_text)"
-  # A PARKED RUN SAYS SO IN ITS HEADER (wave-38 T15; AC-4.3): parked, where the work is, and why; nothing was merged.
+  # A PARKED RUN SAYS SO IN ITS HEADER: parked, where the work is, and why; nothing was merged.
   if [ "$PARKED" = yes ]; then
     ws="$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null)"
     head="Parked $NOW on \`$WORKING\` @ ${ws:-?}; the merge into \`$INTEGRATION\` ($INTEGRATION at $sha) was not made: $PARKED_WHY
@@ -1799,7 +1799,7 @@ epic_row_missing() {
   return 0
 }
 # co_epic_branch -> the branch the epic row names: the integration branch the merge reached, or on a parked plan the
-# working branch the work is kept on (wave-38 T15; AC-4.3)
+# working branch the work is kept on
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
 
 epic_row() {
@@ -1807,7 +1807,7 @@ epic_row() {
   spec="$(plan_frontmatter_get "$PLAN" "spec")"
   spec="${spec##*/}"
   [ -n "$spec" ] || spec="$WAVE_SLUG.spec.md"
-  # THE ROW IS WRITTEN WHOLE (wave-33 T8; D8). The SHA is the integration head, a fact this script holds
+  # THE ROW IS WRITTEN WHOLE. The SHA is the integration head, a fact this script holds
   # (act 1 proved the working branch reachable from it). The ADR cell is the spec's `adrs:` line, else the
   # plan's, and `—` when that line says none. A source that says nothing refuses the row, naming the
   # field, before any act (`presence_missing` asks first); there is no placeholder to complete by hand.
@@ -1816,7 +1816,7 @@ epic_row() {
   [ -z "$missing" ] || _co_refuse "$missing"
   sha="$(git -C "$ROOT" rev-parse --short "$(co_epic_branch)" 2>/dev/null)"
   adrs="$(epic_adrs_cell)"
-  # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>` (wave-38 T15; AC-4.3).
+  # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>`.
   printf '| %s | %s | `%s` | `%s`, `.requirements.md` | %s | %s%s, %s @ %s |\n' \
     "$WAVE_NUM" "${RELEASE:-—}" "${PLAN##*/}" "$spec" "$adrs" "$([ "$PARKED" = yes ] && printf 'parked ')" "$TODAY" "$(co_epic_branch)" "$sha"
 }
@@ -2137,7 +2137,7 @@ co_parked_wt_line() {
 # 6 appends to a `| wave |` table it never finds and then refuses because no row landed.
 # That is known before the first act, so it is asked here, by presence alone.
 presence_missing() {
-  # A RELEASE THAT WOULD SPLIT A CELL (wave-27 T14; A-orch-28). The epic row carries `release:` in
+  # A RELEASE THAT WOULD SPLIT A CELL. The epic row carries `release:` in
   # its version cell, and a `|` in it gives the row a cell more than its header, so it is refused
   # here, before any act, as the plan verbs refuse a pipe in a cell.
   case "$RELEASE" in
@@ -2152,7 +2152,7 @@ presence_missing() {
 
 # ─── The facts the run owes ──────────────────────────────────────────────────
 #
-# THE RUN IS CLOSED ON THE JUDGE (wave-27 T14; D3, AC-7.1). `session-poker.sh current 8` admits
+# THE RUN IS CLOSED ON THE JUDGE. `session-poker.sh current 8` admits
 # Step 8 only when lib/proof.sh `facts_state` says every fact the run owes holds at the working
 # head; `run` and `check` ask the same function of the same head, the working branch's, and refuse
 # the same way, so a fix landed after `current 8` is read before the tail runs. FACTS_RC is the
@@ -2167,7 +2167,7 @@ facts_judge() {
     FACTS_WHY="the proof record (lib/proof.sh) cannot be loaded from $CO_LIB, so the facts the run owes cannot be judged"
     return 0
   fi
-  # THE HEAD IS THE WORKING BRANCH'S REF (wave-35 T10; AC-1.7): lib/proof.sh `proof_branch_head`, `refs/heads/<branch>`,
+  # THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, `refs/heads/<branch>`,
   # the judge's one reading of it, which `current 7` and `current 8` ask too; never a checkout's head, and never
   # whatever else git resolves the bare name to (a tag of the same name is not the branch).
   FACTS_HEAD="$(proof_branch_head "$PLAN" "$ROOT" 2>/dev/null)" || FACTS_HEAD=""
@@ -2347,7 +2347,7 @@ do_check() {
     say "rows-landed: run would land $(co_lands_said "$ck_land" "$ck_open" "$CO_MERGE_REF @ ${is:-?}")"
   fi
 
-  # THE CENSUS NAMES ITS SOURCE, NOT JUST ITS RESULT (D5). `wt_branches` reads the
+  # THE CENSUS NAMES ITS SOURCE, NOT JUST ITS RESULT. `wt_branches` reads the
   # register now — no scoped glob to report — so the line instead says how many
   # `## Tasks` rows it found trees for, a number a reader can check against the plan
   # by eye. Zero registered trees is the conservative failure and says so BY NAME
@@ -2473,11 +2473,11 @@ do_run() {
   [ -z "$CO_DEPLOY_WHY" ] || _co_held "$CO_DEPLOY_SAYS" "$CO_DEPLOY_WHY — nothing was done"
   MISSING="$(presence_missing)"
   [ -z "$MISSING" ] || _co_held "the epic plan's row cannot be written" "$MISSING — nothing was done"
-  # A DEBT LINE THAT WOULD NOT PARSE IS REFUSED HERE, NAMED (wave-36 T13; AC-7.8), never carried.
+  # A DEBT LINE THAT WOULD NOT PARSE IS REFUSED HERE, NAMED, never carried.
   CO_DEBT_BAD="$(co_debt_refusal)" || _co_refuse "$CO_UNREAD"
   [ -z "$CO_DEBT_BAD" ] || _co_held "a carried debt line does not parse" "$CO_DEBT_BAD — nothing was done"
-  # THE ROWS THE MERGE LANDS NEED THIS SESSION BOUND TO THIS PLAN (wave-36 T14; AC-7.7), asked before any act.
-  # A PARKED PLAN IS CLOSED WITHOUT THE MERGE ACT (wave-38 T15; AC-4.3): no rows a merge lands, no merge readback, and
+  # THE ROWS THE MERGE LANDS NEED THIS SESSION BOUND TO THIS PLAN, asked before any act.
+  # A PARKED PLAN IS CLOSED WITHOUT THE MERGE ACT: no rows a merge lands, no merge readback, and
   # no branch census, because nothing is deleted.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then
@@ -2544,7 +2544,7 @@ do_run() {
   co_matrix_settle; [ -z "$CO_MX_LINES" ] || say "$CO_MX_LINES"
   co_hold_release
   if [ "$PARKED" = yes ]; then
-    # A PARKED RUN IS NOT ARCHIVED AND SENDS NO DELIVERY NOTICE: its plan is where the resume reads it (wave-38 T15).
+    # A PARKED RUN IS NOT ARCHIVED AND SENDS NO DELIVERY NOTICE: its plan is where the resume reads it.
                     say "handoff: the closed form ($(co_resume_point)) written to $CO_HO_REL; the run's log names it"
                     say "step9: delivered: parked on $WORKING @ $(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null) — $PARKED_WHY"
                     say "archived: not asked — the run is parked, not delivered; its plan stays where it is"
@@ -2561,7 +2561,7 @@ do_run() {
   act_disengage
 }
 
-# THE DELIVERY CALLS THE PERSON (wave-33 T12; REQ-2 AC-2.3, D2). A run that reached `delivered:` and
+# THE DELIVERY CALLS THE PERSON. A run that reached `delivered:` and
 # was archived opens one item on this session's ledger, `delivered:<run>`, sends it at least once through the
 # one sender and closes it: it is news, not a need, so nothing stays owed. Only when a channel is
 # declared, so a machine without one writes no ledger and prints what 1.15.0 printed; silent either
