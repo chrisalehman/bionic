@@ -770,7 +770,7 @@ sr_run "$SR_PLAN"
 SR_GONE_RC0="$RC"
 sr_run "$(printf '%s' 'gra' 'de')" A x "$SR_PLAN"
 expect_eq "GO2 the sheet prints (0); the grade verb is refused as an unknown word (2), and nothing is written" "0|2|1|no" \
-  "$SR_GONE_RC0|$RC|$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'unknown')|$([ -e "$SR_DIR/$(printf '%s' 'sitrep.l' 'og')" ] && echo yes || echo no)"
+  "$SR_GONE_RC0|$RC|$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'unknown word')|$([ -e "$SR_DIR/$(printf '%s' 'sitrep.l' 'og')" ] && echo yes || echo no)"
 sr_run "$(printf '%s' '--ba' 'sis')" "$SR_PLAN"
 expect_eq "GO3 the close's arithmetic is on the sheet; its own flag is the usage error (2)" "2" "$RC"
 
@@ -1131,7 +1131,7 @@ sr_run "$SR_REPO/no/such.plan.md"
 expect_eq "A2 a named plan that is no file is refused (2), naming it" \
   "2|1" "$RC|$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'no plan file at')"
 sr_run bottom-line 'schedule holds (line 3)' "$SR_PLAN"
-expect_eq "A3 a word the verb does not know is the usage error (2), said as unknown" "2|1" "$RC|$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'unknown')"
+expect_eq "A3 a word the verb does not know is the usage error (2), said as unknown" "2|1" "$RC|$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'unknown word')"
 
 section "§SURFACES: the tick prints \`poker: sitrep <the --line output>\` on every tick that decides, byte for byte"
 # sr_tick_world <label> <mins> -> a world the tick will decide on: engaged, a commit, bound, armed.

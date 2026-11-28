@@ -677,7 +677,7 @@ WATCH_LIFE_MARGIN=600
 #
 # THE WOKEN KINDS ARE THE LINES THAT ASK FOR AN ACT, OF THE MODEL OR OF THE PERSON, AND NO OTHERS. In the order the
 # line leads with them, the person's first: GATE (a denied reserved request, put to the person), restart, GOAL,
-# DUPLICATE-SESSION and DUPLICATE-START, GONE? and GONE, NOTIFY, STANDDOWN, LOAD, NOT-LANDED, FILL (IDLE rides it), and
+# DUPLICATE-SESSION and DUPLICATE-START, GONE? and GONE, NOTIFY, STANDDOWN, LOAD, RETURNED, NOT-LANDED, FILL (IDLE rides it), and
 # RECONCILE. A STANDDOWN for the load is LOAD: its row is pending and live, which hold refuses, so its act says the
 # load and offers no hold; the tick's band line alone does not make it a met stand-down. Advice (HELD, LEDGER,
 # FINDING, SPLIT, RANGE), what the tick did itself (LANDED, regression-run, RUNNING),
@@ -737,7 +737,7 @@ watch_wake_line() {  # <tick print file> [<told file>]
     }
     $2 == "GOAL" { add("GOAL", $3); next }
     $2 == "GONE?" || $2 == "GONE" { if (cause($2 ":" $3)) add($2, $3); next }
-    $2 == "DUPLICATE-SESSION" || $2 == "DUPLICATE-START" || $2 == "NOT-LANDED" { add($2, $3); next }
+    $2 == "DUPLICATE-SESSION" || $2 == "DUPLICATE-START" || $2 == "NOT-LANDED" || $2 == "RETURNED" { add($2, $3); next }
     $2 == "NOTIFY" && $4 == "quieter" {
       s = $0
       while (match(s, /[^ ;]+: no line for [0-9]+s against cadence [0-9]+s [(]/)) {
@@ -785,9 +785,10 @@ watch_wake_line() {  # <tick print file> [<told file>]
       act["LOAD"] = "load " ld "; its row is pending again: TaskStop it"
       if ("LOAD" in seen && !("STANDDOWN" in subj)) delete seen["STANDDOWN"]
       act["NOT-LANDED"] = "its landing waits: read the refusal the tick prints and repair it"
+      act["RETURNED"] = "SendMessage its writer the reason and the log; it fixes and says ready again"
       act["FILL"] = "ready with room: dispatch each row now"
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD NOT-LANDED FILL RECONCILE", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED FILL RECONCILE", order, " ")
       lead = ""; tail = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue

@@ -124,7 +124,7 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 
 # ---------------------------------------------------------------- the scheduler
 #
-# FILL, sized at the gate (spec AC-17, AC-29, AC-31; design-ledger D3; wave-28 T13, D14).
+# FILL, sized at the gate.
 #
 # THE PROBLEM. A wave's width was a number in a brief, and a ceiling nobody reaches is a
 # wave running one writer at a time by accident: this repo's own 1.4.0 wave dispatched six
@@ -286,12 +286,11 @@ sched_owed() {
 
 # ---------------------------------------------------------------- the plan report
 #
-# THE HOLDS AND THE LEDGER, ON EVERY TICK THAT DECIDES (wave-21 T13; REQ-3 AC-3.3, REQ-4
-# AC-4.1/AC-4.2; the audit's refutation at 3b45d05). Through T5 both reports lived inside the
-# FILL branch, and three reachable states never reached it: the first tick of a run (no roster
+# THE HOLDS AND THE LEDGER, ON EVERY TICK THAT DECIDES. Inside the FILL branch alone, three
+# reachable states would never reach them: the first tick of a run (no roster
 # yet: rung, QUIET, exit), HOLD or EMERGENCY under machine pressure, and a plan with no
 # `parallel-budget`. The commit gate reads the ledger in every state, so a plan the gate
-# refused ticked clean — AC-4.1's fails-when, word for word. Neither report has anything to do
+# refused would tick clean. Neither report has anything to do
 # with the machine or the budget, so neither waits on them: every arm that decides calls this
 # once, after its gate line and before its own sentence, and no arm prints them a second time.
 #
@@ -306,8 +305,8 @@ sched_owed() {
 #     on — a row the log holds landed that the reader does not answer landed, an `active` row
 #     whose name no row on the run's rosters carries —
 #     and each finding prints as `poker: LEDGER <id> <kind> [<value>]`. The rosters are
-#     `units_run_rosters`' list, this tick's own first, the list the gate reads (wave-36 T29;
-#     D10); with none to read (the first tick) it is the reader's no-roster rule, the gate's too.
+#     `units_run_rosters`' list, this tick's own first, the list the gate reads;
+#     with none to read (the first tick) it is the reader's no-roster rule, the gate's too.
 #
 # AN UNREADABLE BOUND PLAN, OR NO PLAN, REPORTS NOTHING: there is no table to read, and the
 # arms that decide say why themselves. A `current:` that will not parse still lints the
@@ -1035,14 +1034,14 @@ tick_watch_facts() {  # <file>
       [ -n "$TICK_BUF" ] || { [ -z "$TICK_RUN_ROOT" ] || tick_run_release "$TICK_RUN_ROOT" "$SESSION_ID" "$$"; exit "$rc"; }
       exec 1>&3 3>&-
       [ -z "${TICK_RESTART:-}" ] || say "$TICK_RESTART"
-      [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK (wave-38 T11; D13)
+      [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       # The watcher's pass asks whether the run waits only on the person, after the asks the line above counted.
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # EVERY STANDING HOLD RIDES THE UNCHANGED TICK. The backstop runs
+        # EVERY STANDING HOLD, AND A LANDING SAID ONCE, RIDES THE UNCHANGED TICK. The backstop runs
         # on every tick and says its NOT-LANDED lines into the buffer; an equal digest means the world
         # did not move, not that the duty is paid, so the holds it re-found print above the one line.
-        /usr/bin/grep '^poker: NOT-LANDED ' "$TICK_BUF" 2>/dev/null
+        /usr/bin/grep -E '^poker: (NOT-)?LANDED ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # THE RUN'S LANDING LINE PRINTS IN THE RE-ARM SLOT, ABOVE THE BUFFER:
@@ -1132,7 +1131,7 @@ tick_watch_facts() {  # <file>
       say "RECONCILE — the ## Tasks table grew since the last tick: add the task-list $([ "$k" -gt 1 ] && echo entries || echo entry) $e at the end of the list"
     }
     tick_conclude() {  # <decision before the gate>
-      local cur="" prev=""
+      local cur="" prev="" rows
       TICK_DECIDED="$1"
       if [ -n "$TICK_GATE_NEW" ] && [ "$1" != DISARM ]; then
         TICK_DECIDED=NOTIFY
@@ -1142,10 +1141,12 @@ tick_watch_facts() {  # <file>
       fi
       TICK_CHANGE="none"
       if [ -n "${SCHED_PLAN:-}" ] && [ -f "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-        TICK_CHANGE="$(tick_plan_memoised tick_change_rows | cksum | awk '{ print $1 "-" $2 }')"
+        # The rows and the ready set are worked out once, and the fingerprint, the count and the ids read from them.
+        rows="$(tick_plan_memoised tick_change_rows; printf x)"; rows="${rows%x}"
+        TICK_CHANGE="$(printf '%s' "$rows" | cksum | awk '{ print $1 "-" $2 }')"
         TICK_PLAN_CUR="$(sched_plan_current "$SCHED_PLAN")"
-        TICK_PLAN_ROWS="$(tick_plan_memoised tick_change_rows | grep -vc '^ready=')"
-        TICK_PLAN_IDS="$(tick_plan_memoised tick_change_rows | grep -v '^ready=' | cut -d'|' -f1 | paste -sd, -)"
+        TICK_PLAN_ROWS="$(printf '%s' "$rows" | grep -vc '^ready=')"
+        TICK_PLAN_IDS="$(printf '%s' "$rows" | grep -v '^ready=' | cut -d'|' -f1 | paste -sd, -)"
       fi
       if [ -n "$TICK_BUF" ]; then
         TICK_DIGEST="$( {
@@ -1169,6 +1170,7 @@ tick_watch_facts() {  # <file>
             $2 == "note:" { print $3, $4, $5; next }
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT)$/ { print $2, $3, $4 }
+            $2 == "RETURNED" { print $2, $3, $4, $5 }
             # A whole run the tick started, or one it is waiting to start, is news: its head is in the line.
             $2 == "regression-run" { print $2, $3, $4 }
             # An open check is told once: a new one, or one settled, moves the hash.
@@ -1176,8 +1178,8 @@ tick_watch_facts() {  # <file>
           ' "$TICK_BUF" | LC_ALL=C sort
         } | cksum | awk '{ print $1 "-" $2 }' )"
       fi
-      # THE STORED FINGERPRINT IS THE LAST ONE A DUTY WAS JUDGED AGAINST (wave-26 T32; review-6
-      # F1). A QUIET tick owes nothing, so it writes back the value it read: a status move it saw
+      # THE STORED FINGERPRINT IS THE LAST ONE A DUTY WAS JUDGED AGAINST.
+      # A QUIET tick owes nothing, so it writes back the value it read: a status move it saw
       # first is still owed by the next tick that can owe it. Through T15 every tick wrote its own,
       # and a move first seen while the run WAITED was used up. The whole-decision hash above still
       # takes this tick's own fingerprint, so a QUIET tick over a move prints in full. With no
@@ -1334,20 +1336,30 @@ tick_watch_facts() {  # <file>
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || bionic_need line.sh line_lines
-    # One read of the record serves the notes and the landing line below: its standing, stalled and published events.
-    LT_EVS=""
+    # One read of the record serves the notes and the landing line below: its standing, stalled and published events,
+    # and each return its row has not been ready again since, which is owed until it is; those told already are left
+    # out, and a last line `landed` says the record holds a landing.
+    LT_EVS=""; LT_SEED=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
-      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'{ e = line_ev() } e == "standing" || e == "stalled" || e == "published"' 2>/dev/null)"
+      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' -v tf="$LT_TF" "${_LINE_FIELDS_AWK:-}"'
+        BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
+        { e = line_ev() } e == "published" { p = 1 }
+        (e == "standing" || e == "stalled" || e == "published") && !($0 in t)
+        e == "ready" || e == "published" || e == "returned" { o[line_kv("row")] = (e == "returned" ? $0 : "") }
+        END { for (r in o) if (o[r] != "" && !(o[r] in t)) print o[r]; if (p) print "landed" }' 2>/dev/null)"
+      # A session's first read of the line tells no landing that stood before it.
+      [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || : >> "$LT_TOLD"; }
     fi
-    if [ -n "$LT_EVS" ] && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_value >/dev/null 2>&1; then
-      lt_f() { line_value "$LT_EV" "$1"; }   # <key> -> its value in the event
+    if [ -n "$LT_EVS" ] && [ -n "$LT_TF" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_field >/dev/null 2>&1; then
+      lt_f() { line_field "$LT_EV" "$1"; }   # <key> -> its value in the event
       while IFS= read -r LT_EV; do
-        case "$LT_EV" in ''|*'|ev=published|'*|*'|ev=published') continue ;; esac
-        [ -f "$LT_TOLD" ] && /usr/bin/grep -qxF -- "$LT_EV" "$LT_TOLD" && continue
-        case "$(lt_f ev)" in
+        line_field_v LT_E "$LT_EV" ev || continue
+        case "$LT_E" in
           standing) LT_H="$(lt_f head)"
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
-          *) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
+          stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
+          returned) say "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" ;;
+          *) line_field_v LT_E "$LT_EV" kind; [ "$LT_E" != queue ] || [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;;
         esac
         printf '%s\n' "$LT_EV" >> "$LT_TOLD"
       done <<EOF
@@ -1356,7 +1368,7 @@ EOF
     fi
     # THE RUN'S LANDING LINE: the report's first line, once the record holds a landing.
     # It is printed by the exit trap above the buffer, in the re-arm slot, so the decision stays the last line, and it enters no hash.
-    if [ -n "$LT_REC" ] && { case "$LT_EVS" in *'|ev=published|'*|*'|ev=published'|*'|ev=published'$'\n'*) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
+    if [ -n "$LT_REC" ] && { case "$LT_EVS" in landed|*$'\n'landed) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
       TICK_LANDINGS="$(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null | head -1)"
     fi
     [ -z "$LT_REC" ] || tick_owed_goals "$POKER_RUN_PLAN" "$LT_REC"
@@ -1659,8 +1671,8 @@ EOF
           [ -n "$BS_ID" ] || continue
           case "$BS_WT" in *[A-Za-z0-9]*) tick_unlanded_tree "$BS_ID" "$BS_AGENT" "$BS_FILES" "$BS_WT"; continue ;; esac
           ! units_writes_head "$BS_FILES" || continue
-          # AN UNREAD RULING HOLDS THE ROW AND PAGES THE PERSON (wave-34 T4; REQ-3 AC-3.1, AC-3.2; D13, D4
-          # option 1). The writer has ended, so a ruling it never read is read by nobody here: the backstop
+          # AN UNREAD RULING HOLDS THE ROW AND PAGES THE PERSON.
+          # The writer has ended, so a ruling it never read is read by nobody here: the backstop
           # reads the rulings of the row's writer (`row_writer`, `ready`'s answer) without stamping them
           # (lib/roster.sh `ruling_unread`), lands nothing, and opens `ruling:<id>` on the person's ledger,
           # which an open item keeps as it is, so one item and one send per ruling however many ticks hold
@@ -2705,8 +2717,8 @@ EOF
         # no second parse and no fallback: a `current:` that would not parse took the
         # withhold arm and never reached here.
         #
-        # AND THE SET IS THE LIBRARY'S, TRIM INCLUDED (wave-18 REQ-3, D2; ADR-033
-        # decision 2). `fill_ready_set` is what `payload/scripts/lib/stop.sh`'s fill
+        # AND THE SET IS THE LIBRARY'S, TRIM INCLUDED.
+        # `fill_ready_set` is what `payload/scripts/lib/stop.sh`'s fill
         # duty computes at the end of every turn, so the rows this tick ORDERS and the
         # rows that turn's end REFUSES to leave undispatched are one answer rather than
         # two. It takes the width and the occupancy this arm measured: the gate's width, and
@@ -2748,8 +2760,8 @@ EOF
           # the row reads has its whole reading, a `MOVED` line names each plan row whose landing
           # lies inside the range, with the matrix criteria it serves. A landing is a merge the
           # run's landing record (its log, lib/proof.sh `proof_debt_record`, written by land) gives a row.
-          # THE LIST IS PRINTED ONLY WHEN IT IS THE WHOLE RANGE (wave-27 T34; review pass 30
-          # should-fix 1 and 2, A-orch-86): this tick lists the range's first-parent commits with
+          # THE LIST IS PRINTED ONLY WHEN IT IS THE WHOLE RANGE:
+          # this tick lists the range's first-parent commits with
           # ONE `git rev-list` per offered row and hands them to the library, which runs no git.
           # When every one is the merge of a header naming a row (`units_unrecorded` prints
           # none), the rows are named (`units_rows_in_range`); otherwise one `MOVED unknown` line

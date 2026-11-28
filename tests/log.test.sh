@@ -8,8 +8,8 @@
 #            value and a caller's own `at=` are refused; LOG_AT stamps the line when in the shape, is refused
 #            when not, and only the files its list names set it, each for its reason.
 #   §LOAD    a shell already holding the field reader and the tree library still gets the landing library from log.sh.
-#   §TYPES   a hyphenated type no list holds and a retired word are refused; each of the 30 listed types is accepted,
-#            and the list holds those thirty and no more.
+#   §TYPES   a hyphenated type no list holds and a retired word are refused; each of the 32 listed types is accepted,
+#            and the list holds those thirty-two and no more.
 #   §SEAL    a tagged append leaves a sealed run clean; a hand change reads changed and appends clear nothing; an open
 #            run with no seal, or an earlier-shape one, is sealed as found once, with one `what=seal` line; a closed run
 #            and a dry call are not; an epic's log and a tree's link find their plan; a held lock costs nothing.
@@ -63,13 +63,13 @@ refused "a retired type" settled row=T1
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
   approval proof finding waiver decision order bind handoff dispatch tree born ask stop debt \
-  abandon cancel hand drop ruling; do
+  abandon cancel hand drop ruling batch; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
-expect_eq "thirty-one types were driven" 31 "$n"
+expect_eq "thirty-two types were driven" 32 "$n"
 # shellcheck disable=SC2086
 set -- $LOG_TYPES
-expect_eq "the list is closed at thirty-one: the sealing adds no type" 31 "$#"
+expect_eq "the list is closed at thirty-two: the sealing adds no type" 32 "$#"
 
 section "SEAL"
 # A real repository: the plan in plans/e/, its log in record/w/, the seal in the repository's .git.
