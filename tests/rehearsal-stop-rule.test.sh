@@ -1,27 +1,9 @@
 #!/bin/bash
 # Tests for the stop-rule run state the sitrep card is read in, reached by playing a small run forward through the
-# real commands (tests/lib/rehearsal.sh `rehearse`), never by writing the state's files. Each rehearsal state has
-# its own suite (rehearsal.test.sh holds the clean one), so no suite runs longer than one rehearsal and its reads.
+# real commands, as tests/rehearsal.test.sh's header says; its shape, fixture and floor hold here unchanged.
 #
 #   §STOP-RULE        a stop-rule decision put with a row reading its approval: the sheet owes the decision
-#   §TRUE             the person accepting the release reads a pace taken in minutes, a close that is not
-#                     weeks out, a held task naming what it waits on, and a card head with no invented wave
-#   §FACTS            three goals declared, met, not met and not measured; a close at 1× under three landings;
-#                     the suites and the whole run named
-#
-# ONE SHAPE. The sandbox's own `hooks/session-poker.sh sitrep <plan>` prints the sheet, whose `ask:` lines are
-# exactly the state's asks; a judgment written from the sheet, answering every open ask, renders through
-# `sitrep card` (rc 0, every line at most 100 columns); a judgment that drops one is refused (rc 1, stdout empty).
-#
-# FIXTURE FIDELITY: the sandbox is tests/lib/door.sh's, a real repository carrying the plugin's hooks and scripts and
-# the release check's closure, with no plan: its run starts at the configuration card. Every state is a command's: the poker's verbs,
-# the door's landing, the sweeper's ack, close-out. What `rehearse` writes by hand is what a run's people and agents
-# write by hand: the plan's prose, a review's record, a row's code, a criterion's evidence. Each command it runs is
-# logged beside the sandbox (`rehearsal.log`), and each section reads the commands its state turns on from that log.
-#
-# ANTI-VACUITY: a state that cannot be reached stops its section before the sheet is read, asserting the failure.
-# Every empty read (no ask, no wide line, an empty stdout) stands beside a non-empty read through the same reader in
-# the same section.
+#   §TRUE, §FACTS     rehearsal.test.sh's two sections, read over this state's sheet
 #
 # Usage: bash tests/rehearsal-stop-rule.test.sh
 
@@ -55,10 +37,7 @@ fi
 # ============================================================
 section "§TRUE: the sheet of the stop-rule state reads true to the person who accepts the release on it"
 # ============================================================
-# FIXTURE FIDELITY: the sandbox of the section above, read again with its own poker. The rehearsal's plan is
-# approved when the rehearsal starts, as a person approves it at Step 3 just before the build.
-# fails-when: the plan carries an approval from weeks before the run, so the pace reads hundreds of hours and the
-# close lands weeks out; a task held on a decision says it is building; the head names a wave the plan lacks.
+# The sandbox, its approval and what fails it are rehearsal.test.sh §TRUE's.
 rt_true_state stop-rule
 RT_ROOT="$WORLD_ROOT/stop-rule/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
 if [ -f "$RT_PLAN" ]; then
@@ -70,11 +49,7 @@ fi
 # ============================================================
 section "§FACTS: the sheet's facts read true: every line a measurement naming what it measures, its unit and its source; every goal the plan declares, a close not scaled by fewer than three landed tasks, the suites and the whole run named"
 # ============================================================
-# FIXTURE FIDELITY: the sandbox of the first section, read again with its own poker. The rehearsal's plan declares
-# three goals measured by records: one it writes passing, one failing, one it never writes.
-# fails-when: a measured line is missing or names no measure, unit and source; a metric. line prints; a sheet draws no
-# goal, or a goal reads another status; the close is scaled by one or two landed tasks; a review that passed and then
-# failed counts as both; a note counts the reads it leaves out.
+# The sandbox, its goals and what fails it are rehearsal.test.sh §FACTS'.
 rt_facts_state stop-rule
 
 finish
