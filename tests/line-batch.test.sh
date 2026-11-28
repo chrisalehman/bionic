@@ -92,11 +92,11 @@ DR="$(ll_world)"; ll_launch "$DR" T1 a.test.sh; DT="$DR/.worktrees/T1"
 for f in tests/run.sh tests/lib payload; do ln -s "$REPO/$f" "$DT/$f"; done
 for s in a b; do printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nexpect_eq "%s runs" 1 1\nfinish\n' "$s" > "$DT/tests/$s.test.sh"; done
 git -C "$DT" add -A && git -C "$DT" commit -qm "T1: the door"
-( cd "$DT" && bash "$SPAWN" ready >/dev/null 2>&1 )
+lb_asks() { cat "$BIONIC_GATE_DIR"/requests/* "$CLAUDE_CONFIG_DIR"/bionic/gate/requests/* 2>/dev/null | grep -c '^key=a.test.sh$'; }
+DR_N="$(lb_asks)"; ( cd "$DT" && bash "$SPAWN" ready >/dev/null 2>&1 )
 expect_true "(dr0-pre) the row lands" wait_ticks 900 0.1 lb_published "$DR" T1
 expect_contains "(dr1) the suite's log is the door's: its tally" "Gating: 1 passed, 0 failed" \
   "$(cat "$(ll_field "$(ll_ev "$DR" verdict)" log)" 2>/dev/null)"
-expect_eq "(dr2) the gate holds one request for the suite, the runner's, in either store" "1" \
-  "$(cat "$BIONIC_GATE_DIR"/requests/* "$CLAUDE_CONFIG_DIR"/bionic/gate/requests/* 2>/dev/null | grep -c '^key=a.test.sh$')"
+expect_eq "(dr2) the gate holds one more request for the suite, the runner's, in either store" "$((DR_N + 1))" "$(lb_asks)"
 
 finish

@@ -1139,9 +1139,9 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   IFS=$'\t' read -r _ name com present base cand out sui car cbase cat br tr <<EOF
 $(printf '%s\n' "$ent" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')
 EOF
-  rows="$row"; [ -z "${_LINE_BATCH:-}" ] || rows="$(printf '%s\n' "$_LINE_BATCH" | cut -f1)"
+  rows="$row"; [ -z "${_LINE_BATCH:-}" ] || rows="$(printf '%s\n' "$_LINE_BATCH" | cut -f1 | tr '\n' ' ')"
   # 1. FIRST IN LINE, ON THE ACCEPTED HEAD (else rc 3: rebuild).
-  _line_first_in_line "$first" "${rows%%$'\n'*}" "$lk" || return $?
+  _line_first_in_line "$first" "${rows%% *}" "$lk" || return $?
   # shellcheck disable=SC2086
   _line_on_head "$ent" "$head" "$lk" $rows || return $?
   # 2. THE .bionic GUARD on the accepted head and the candidate (D31): the writer's tree and branch
@@ -1207,7 +1207,7 @@ EOF
   fi
   # Steps 8 to 10 are each row's, in line order, under the session its ready named.
   while IFS=$'\t' read -r -u 3 r _ com _ _ _ _ _ _ _ _ br _; do
-    case $'\n'"$rows"$'\n' in *$'\n'"$r"$'\n'*) ;; *) continue ;; esac
+    case " $rows " in *" $r "*) ;; *) continue ;; esac
     [ -z "${_LINE_BATCH:-}" ] || LINE_SID="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$r" '$1 == r && $7 != "-" { print $7 }')"
     line_published_event "$plan" "row=${r}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" "why=${LINE_WHY}" \
       ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} >/dev/null
@@ -1304,7 +1304,9 @@ _line_bound_to() {  # <root> <sid> <plan>
 
 # The run's log refused a landing's write: one refusal, with what to do next when <again> names it.
 _line_unwritable() {  # <record> <branch> [<again>]
-  _wt_refuse "record-unwritable why=proofs-unwritable path=${1} branch=${2}${3:+ — the run's log cannot be written, so nothing is published; make it writable, $3}"
+  local t=""
+  [ -z "${3:-}" ] || t=" — the run's log cannot be written, so nothing is published; make it writable, $3"
+  _wt_refuse "record-unwritable why=proofs-unwritable path=${1} branch=${2}${t}"
 }
 
 # ---------------------------------------------------------------------------- the hand landing
