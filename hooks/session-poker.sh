@@ -979,7 +979,7 @@ esac
 # lib/fields.sh, lib/observe.sh), each loaded above before any verb runs. `now_epoch` stays here: it reads the
 # machine's clock, never a suite's pinned one, which lib/time.sh's `time_now` follows.
 
-now_epoch() { date -u +%s; }
+now_epoch() { time_local -1 %s; }
 
 # Whether a versioned pipe-delimited line CARRIES a key at all — present-and-empty and absent
 # are different rows to a by-key reader, and `line_field` returns "" for both. This is a
@@ -1979,9 +1979,9 @@ launch_sync_hand() {  # <verb> <operand>...
 }
 
 sitrep_now() { time_now; }  # -> now, epoch seconds: lib/time.sh's pinned clock, under the name the poker's parts call
-sitrep_date() {  # <epoch> <strftime format> -> the local rendering: from the zone this command holds, else BSD date then GNU
+sitrep_date() {  # <epoch> <strftime format> -> the local rendering: from the zone this command holds, else lib/time.sh's
   if _sitrep_local "$1" "$2"; then printf '%s\n' "$_SITREP_LOCAL"; return 0; fi
-  date -r "$1" "+$2" 2>/dev/null || date -d "@$1" "+$2" 2>/dev/null
+  time_local "$1" "$2"
 }
 sitrep_clock() {  # <epoch> <now epoch> -> `H:MM AM/PM`, then ` YYYY-MM-DD` when its local day is not now's
   local t d

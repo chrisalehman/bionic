@@ -294,7 +294,7 @@ decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<rep
   # to the minute, as its heading's clock names it, or empty.
   _sitrep_ledger_facts "$1" | _sitrep_epochs | while IFS=$'\t' read -r e l; do
       if [ "$e" != - ]; then
-        _sitrep_local "$e" '%Y-%m-%d %-I:%M %p %Z' || _SITREP_LOCAL="$(date -r "$e" '+%Y-%m-%d %-I:%M %p %Z' 2>/dev/null || date -d "@$e" '+%Y-%m-%d %-I:%M %p %Z')"
+        _sitrep_local "$e" '%Y-%m-%d %-I:%M %p %Z' || _SITREP_LOCAL="$(time_local "$e" '%Y-%m-%d %-I:%M %p %Z')"
         l="${l%|at=*}|at=$_SITREP_LOCAL"$'\t'"$((e - e % 60))"
       fi
       printf '%s\n' "$l"; done | awk -F'|' -v mode="${2:-}" '

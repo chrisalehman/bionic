@@ -18,7 +18,7 @@
 #            and the empty argument print nothing and exit 1, the word with a file of its name beside it.
 #   §PIN     `time_now`, the pinned clock: a numeric pin is read; no pin, an empty one and one that is not a
 #            number read the machine's clock.
-#   §SHELL   the three clock readers again under a bash that formats a time itself, with no program on PATH.
+#   §SHELL   the clock readers and `time_local` under a bash that formats a time itself, with no program on PATH.
 #   §MTIME   `file_mtime`, a path's modified time: a file and a directory read their epoch, a missing or empty
 #            path prints nothing and exits 1, and under a stand-in GNU stat the time comes from `stat -c`.
 #
@@ -178,7 +178,7 @@ PN.7|-5|a negative number
 ROWS
 
 section "§SHELL — a bash that formats a time itself reads the clock and renders an epoch with no date started"
-# fails-when: under bash 4.2 or later iso_now, epoch_iso or time_now still start `date`: with no program on PATH they
+# fails-when: under bash 4.2 or later iso_now, epoch_iso, time_now or time_local still start `date`: with no program on PATH they
 # then print nothing. The rows above ran under the suite's own bash, so on bash 3.2 they hold the date path.
 SH5=""; for b in /opt/homebrew/bin/bash /usr/local/bin/bash /usr/bin/bash; do
   [ -x "$b" ] && "$b" -c '[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 42 ]' 2>/dev/null && { SH5="$b"; break; }
@@ -187,6 +187,8 @@ expect_nonempty "SH.0 a bash of 4.2 or later is on this machine to run the rows 
 sh_call() { TZ=America/Los_Angeles "${SH5:-false}" -c '. "$1/time.sh" 2>/dev/null; PATH=/nonexistent; shift; o="$("$@")"; r=$?; printf "%s|%s" "$o" "$r"' _ "$LIB" "$@" 2>/dev/null; }
 expect_eq "SH.1 epoch_iso renders UTC with no date, the zone set elsewhere" "2026-10-18T15:07:33Z|0" "$(sh_call epoch_iso 1792336053)"
 expect_eq "SH.2 …and refuses a word as before" "|1" "$(sh_call epoch_iso abc)"
+expect_eq "SH.5 time_local renders the caller's zone with no date" "2026-10-18 8:07 AM PDT|0" "$(sh_call time_local 1792336053 '%Y-%m-%d %-I:%M %p %Z')"
+expect_eq "SH.6 …as the suite's own bash renders it" "2026-10-18 8:07 AM PDT|0" "$(TZ=America/Los_Angeles lib_call time_local 1792336053 '%Y-%m-%d %-I:%M %p %Z')"
 b="$(date -u +%s)"; st="$(sh_call iso_now)"; a="$(date -u +%s)"
 expect_eq "SH.3 iso_now is the clock's second, with no date" "clock|0" "$(in_span "$b" "$(via_lib "${st%|*}")" "$a")|${st##*|}"
 b="$(date -u +%s)"; pn="$(sh_call time_now)"; a="$(date -u +%s)"
