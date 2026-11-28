@@ -2159,14 +2159,15 @@ plan_verb_dry() {
   fi
 }
 
-# pv_missing <the gate's refusal text> -> what the plan lacks, in the gate's words, as the one line `current N`'s
-# refusal ends on: the fields a step block lacks, with the verb that writes each; else the gate's first detail line.
+# pv_missing <the gate's refusal text> -> what the plan lacks, as the one line `current N`'s
+# refusal ends on: the fields a step block lacks, with how a plan edit writes each; else the gate's first detail line.
 pv_missing() {
   local n f
   n="$(printf '%s\n' "$1" | sed -n 's/.*step \([0-9][0-9]*[ab]\{0,1\}\) evidence missing required field(s): \(.*\)$/\1/p' | head -1)"
   f="$(printf '%s\n' "$1" | sed -n 's/.*step [0-9][0-9]*[ab]\{0,1\} evidence missing required field(s): \(.*\)$/\1/p' | head -1)"
   if [ -n "$n" ] && [ -n "$f" ]; then
-    printf "the Step %s block's %s (an edit of the plan writes each, %s)" "$n" "$(printf '%s' "$f" | awk '{ for (i = 1; i <= NF; i++) printf "%s%s:", (i > 1 ? " " : ""), $i }')" "$PLAN_EDIT_HOW"
+    f="$(printf '%s' "$f" | awk '{ for (i = 1; i <= NF; i++) printf "%s%s:", (i > 1 ? " " : ""), $i }')"
+    printf "the Step %s block's %s (an edit of the plan writes each, %s)" "$n" "$f" "$PLAN_EDIT_HOW"
     return 0
   fi
   printf '%s\n' "$1" | awk '
