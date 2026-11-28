@@ -85,8 +85,7 @@ dl_head() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }   # <root>
 dl_plan_line() { /usr/bin/grep -E "^\\| $2 \\|" "$1/$DOOR_PLAN_REL" 2>/dev/null; }   # <root> <row> -> its Tasks row
 dl_commit() { _door_inside "$1" && git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit --quiet -m "$2"; }   # <tree> <message>
 # dl_lib_row <root> [in-place] -> the library row T1 landed by hand: one commit to a file the check's closure holds.
-# In place, the commit upper-cases the file's first comment line that holds no digit, so neither size grows, a world
-# whose release is its head admits it, and the line it adds carries no citation the landing's lint refuses.
+# In place, it upper-cases the first comment line holding no digit: no size grows and the lint finds no citation.
 dl_lib_row() {
   local p t0="$SECONDS" f
   p="$(door_piece "$1" T1)" || return 1
@@ -614,7 +613,7 @@ expect_regex "(ra0) precondition: the fixture's check reads its counts" '^[0-9]+
 DA_ROOM="$(printf '%s\n' "$DOOR_OUT" | sed -n 's/^test-ratio: .* · room \([0-9][0-9]*\)$/\1/p')"
 expect_true "(ra0b) …and the fixture has room for more tests: ${DA_ROOM:-none} characters" [ "${DA_ROOM:-0}" -gt 0 ]
 dl_ratio_piece "$DA" "$(( DA_ROOM + 2000 ))"
-# The limit counts the larger of the tip's code and the release's, which holds the code the accepted head removed.
+# The limit counts the larger of the tip's code and the release's.
 door_run "$DA" bash tests/lib/release-check.sh --count door-release; DA_RELC="$(printf '%s\n' "$DOOR_OUT" | awk '{ print $2 }')"
 : > "$DOOR_SEEN"
 door_land "$DA" "$DL_PR"

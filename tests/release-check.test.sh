@@ -39,11 +39,8 @@
 #                   the base's; a head with no shell code outside tests/ is a refusal, never a pass.
 #   §LINE           a pass prints `test-ratio: <tests>/<code> chars · limit <n> · room <n>`, a refusal the same after
 #                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
-#   §SPLIT          `--count <rev>` prints `<tests> <code> <executable> <comment>`, the code's characters classed by
-#                   the comment lint's lexer, the last two summing to the second; a trailing comment moves the last alone.
-#   §LEDGER         each of the two numbers of the tip against the release's (BIONIC_CHECK_RELEASE): a tip above it
-#                   that grows it past its base is refused, naming the number and the excess; one at or under it, or
-#                   one that does not grow it, passes with its room.
+#   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
+#   §LEDGER         a tip above the release's number that grows it past its base is refused; else it passes.
 #   §CORR           the 1.19.0 entry against wave-36's REQ-8 and REQ-9 (AC-8.1, AC-8.3, AC-8.4, AC-9.1,
 #                   AC-9.2): the block exists at its own heading, dated; the Corrections
 #                   section names the two refusals 1.18.0 introduced, the text-only floor arm, D22's two
@@ -563,9 +560,7 @@ expect_status "(J-7c) no revision named: refused, exit 2" 2 "$J7_RC"
 
 section "§SPLIT — the count classes each code character as executable or comment, and the two sum to the code"
 
-# A whole line that opens with a hash is comment wherever it stands, a heredoc body or a quoted program, and line 1's
-# interpreter line is not; a trailing comment is the one the comment lint's lexer finds, so a hash in quotes, after `$`
-# or inside a word is code. By hand: executable 11+3+15+10+3+4+8 = 54, comment 7+9+5+5+5 = 31; the tests 13+1, whole.
+# By hand: executable 11+3+15+10+3+4+8 = 54, comment 7+9+5+5+5 = 31; the tests 13+1, whole.
 fx_split() {  # <file> <tail> -> the code file, its fourth line ending in the comment `# <tail>`
   printf '%s\n' '#!/bin/bash' '# one two' '  # indented' "x=1 # $2" "echo \"\$#\" '#q' a#b" "cat <<'EOF'" '# body' 'EOF' \
     "awk '" '# prog' "{ print }'" > "$1"

@@ -48,10 +48,8 @@
 # the copies a relative `bash tests/lib/release-check.sh` opens there; tests/RUBRIC.md, which the landing's copy of
 # tests/lib/lint.sh reads to judge a changed suite's header, and without which it refuses to judge; CHANGELOG.md as the tree under test's HEAD
 # commits it, the real file of more than a pipe's buffer, never a filler; payload/.claude-plugin/plugin.json.
-# THE RELEASE HAS ROOM. The release check holds the code's executable and comment characters each at the release's,
-# so the release is the commit before the accepted head: main's one commit, tagged `door-release`, holding room.sh,
-# 400 characters of each, which the accepted head on the working branch has removed. A piece may then grow either
-# number by up to 400 and land; the tag is the release of a plan that names `integration-branch: main`.
+# THE RELEASE HAS ROOM: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment
+# characters), which the accepted head removes, so a piece may grow either size by up to 400 and land.
 # Ignored and so never landed: .bionic/config.yaml declaring `release-check: bash tests/lib/release-check.sh
 # <list>`, the list a file beside <dir>, outside every checkout, and the check's files as bionic declares its own,
 # `release-check-files:`; the bound plan, a page at version 15, with `release: DOOR_VERSION`,

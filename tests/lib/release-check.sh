@@ -60,39 +60,31 @@ set +x +v
 #      plan, a copied loader, whatever its REFUSING list names. A pass prints its counts on one `one-reader:` line. A
 #      head holding no hooks/ and payload/scripts/ has no copy to count, and passes with one `one-reader:` line saying
 #      so; a head that cannot be written out, or a judge with no copy check, is ONE line and exit 2.
-#   7. the two sizes: the code's executable characters and its comment characters at BIONIC_CHECK_HEAD, each against
-#      the same number at BIONIC_CHECK_RELEASE, counted from that commit at every run. A number above the release's
-#      that is also above BIONIC_CHECK_BASE's is ONE line naming it and its excess, and exit 1; neither pays for the
-#      other. A pass prints `size: executable <n>/<r> · room <n> · comment <n>/<r> · room <n>`; with no release named
-#      it prints the two numbers and holds neither; a release that cannot be counted is ONE line and exit 2.
+#   7. the two sizes: the head's executable and comment characters, each against BIONIC_CHECK_RELEASE's. One above
+#      the release's and its base's is ONE line and exit 1. A pass prints `size: executable <n>/<r> · room <n> ·
+#      comment <n>/<r> · room <n>`; no release named holds neither; a release not counted is ONE line and exit 2.
 #
 # On a mismatch it prints ONE line naming both versions and exits 1. A missing list path, a list
 # that is not a file, and a pair that cannot be read (no release heading, no `.version`, a path
 # the head does not hold) are each ONE line and a non-zero exit (2 for a refusal).
 #
-# COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment>`, the numbers checks 5 and 7
-# read, for the tree at <rev>, and stops before any check runs. It exits with the count's own status: 1 for a name that
-# is no tree, 2 for a tree with no shell file outside tests/, 3 for blobs that cannot be read, 4 for a judge whose
-# lib/line.sh holds no comment lexer; no revision named is a refusal, 2.
+# COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment>` for the tree at <rev> and
+# exits with ratio_count's status; no revision named is a refusal, 2.
 #
 # bash 3.2 (ADR-001). Not part of the shipped plugin.
 unset BASH_ENV ENV
 set -u -o pipefail
 
-# The comment lexer is the comment lint's (lib/line.sh `_LINE_LEX_AWK`), the judge's copy beside this file's tests/lib/.
 HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 set +u
 # shellcheck source=/dev/null
 . "$HERE/../../payload/scripts/lib/line.sh" >/dev/null 2>&1
 set -u
-# ratio_count <rev> -> `<tests> <code> <executable> <comment>`, the non-whitespace characters of the shell files of the
-# tree at <rev>, the code's split in two, on stdout, status 0; status 1 when the tree cannot be read, 2 when it holds no
-# shell file outside tests/, 3 when its blobs cannot be read, 4 with no comment lexer. Characters, not lines, so joining
-# lines changes no reading. Every blob rides one `git cat-file --batch` whose header is its size and its side; the size
-# says where its content ends, so no line of content is ever read as a header. LC_ALL=C counts bytes, so a file that is
-# not valid text is still read whole. A code line is comment whole when it opens with a hash, wherever it stands, the
-# interpreter line of a file's first line excepted; else its trailing comment, as the lexer finds it, is comment. The
-# lexer's state is set afresh at each blob, and the tests side is never lexed.
+# ratio_count <rev> -> `<tests> <code> <executable> <comment>`, the non-whitespace characters of the tree's shell files;
+# status 1 when the tree cannot be read, 2 with no shell file outside tests/, 3 when its blobs cannot be read, 4 with no
+# comment lexer (the judge's lib/line.sh `_LINE_LEX_AWK`). One `git cat-file --batch` whose header is each blob's size
+# and side, so no content is read as a header; LC_ALL=C counts bytes. A code line opening with a hash is comment whole,
+# a first-line interpreter line excepted; else the lexer's trailing comment is. The lexer restarts at each blob.
 ratio_count() {
   local rev="$1" lst
   [ -n "${_LINE_LEX_AWK:-}" ] || return 4
@@ -399,8 +391,7 @@ size_check() {
   [ "$bad" -ne 0 ] || echo "size: executable $x/$rx · room $(( rx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}"
   return "$bad"
 }
-# The two size checks read the head's tree, so they run whatever the release heading says. Each tree is counted once:
-# the head, BIONIC_CHECK_BASE and BIONIC_CHECK_RELEASE; a base or release that cannot be counted reads as empty.
+# The size checks run whatever the release heading says; each tree is counted once, one not counted reads as empty.
 rel="${BIONIC_CHECK_RELEASE:-}"
 head_n="$(ratio_count "$head")"; head_rc=$?
 base_n=""; [ -z "${BIONIC_CHECK_BASE:-}" ] || base_n="$(ratio_count "$BIONIC_CHECK_BASE")" || base_n=""
