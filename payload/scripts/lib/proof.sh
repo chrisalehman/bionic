@@ -188,12 +188,11 @@ proof_approved() {
 # `_proof_approved_head` is the same read in the caller's mode, for the judge, which the tick asks too.
 proof_approved_head() { local _PROOF_FRESH=1; _proof_approved_head "$@"; }
 _proof_approved_head() {
-  local facts
   [ -f "${1:-}" ] && [ -n "${2:-}" ] || return 1
-  proof_facts_at "$1" || return 2
-  _proof_facts_awk -F'|' -v n="$2" "$(proof_fact_awk)"'
-    ev() == "approval" && line_kv("key") == n { h = line_kv("head") }
-    END { if (h !~ /^[0-9a-f]+$/ || length(h) != 40) exit 1; print h }'
+  _proof_index "$1" || return 2
+  _proof_index_find A$'\037'"$2" || return 1
+  case "$_PROOF_HIT" in ''|*[!0-9a-f]*) return 1 ;; esac
+  [ "${#_PROOF_HIT}" = 40 ] && printf '%s\n' "$_PROOF_HIT"
 }
 
 # proof_approval_lines <plan> -> each standing approval, one line each,
@@ -2445,16 +2444,46 @@ proof_floor_absent() {
 # (`_proof_facts`), in the order they were last set, so the newest is the last one standing. Exit 2, nothing printed,
 # when they could not be read: no proof read is not the same answer as no proof held.
 _proof_last_read() {
-  local plan="$1" kind="$2" what="$3" q="${4:-}" facts
+  local plan="$1" kind="$2" what="$3" q="${4:-}" h o e l
   # THE KIND ASKED FOR IS READ THROUGH THE MAP TOO: a caller asking for the old kind is answered as one
   # asking for the new, silently: the operand is code's, never a person's.
   declare -F alias_read >/dev/null 2>&1 && { alias_read kind "$kind" 2>/dev/null; kind="$ALIAS_TOKEN"; }
   [ -f "$plan" ] || return 0
-  proof_facts_at "$plan" || return 2
-  _proof_facts_awk -F'|' -v k="$kind" -v what="$what" -v q="$q" "$(proof_fact_awk)"'
-    proof_fact() && PROOF_KIND == k && (q == "" || PROOF_QUESTION == q) { last = PROOF_HEAD; lastline = proof_fact_line(); lastowed = PROOF_OWED; lastev = PROOF_EVIDENCE }
-    END { if (last != "") { if (what == "line") print lastline; else if (what == "owed") { if (lastowed != "") print lastowed }
-      else if (what == "evidence") { if (lastev != "") print lastev } else print last } }'
+  _proof_index "$plan" || return 2
+  _proof_index_find L$'\037'"$kind"$'\037'"$q" || return 0
+  IFS=$'\037' read -r h o e l <<PROOF_HIT
+$_PROOF_HIT
+PROOF_HIT
+  case "$what" in line) h="$l" ;; owed) h="${h:+$o}" ;; evidence) h="${h:+$e}" ;; esac
+  [ -z "$h" ] || printf '%s\n' "$h"
+}
+
+# _proof_index <plan> -> 0 with _PROOF_INDEX the index of the run's proofs and approvals, one entry a line, made once a
+# key of the facts (`_proof_derive`), so a question is answered from it with no program; 2 when the facts cannot be read.
+# Each entry is its name, then its fields, each after a \037: `L kind question` (the question empty for the newest of
+# the kind whatever its question) holds that newest proof's head, owed=, evidence= and line; `C head` the newest check
+# proof at that head, its place in fact order, 1 for a failing result, and its evidence; `A key` the newest approval's head.
+_PROOF_INDEX=""; _PROOF_HIT=""
+_proof_index() {
+  proof_facts_at "$1" || return 2
+  _PROOF_INDEX=$'\n'"$(_proof_derive proof_index "$1" _proof_index_made)"$'\n' || return 2
+}
+_proof_index_made() {
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    BEGIN { S = "\037" }
+    proof_fact() {
+      n++; v = PROOF_HEAD S PROOF_OWED S PROOF_EVIDENCE S proof_fact_line(); L[PROOF_KIND S] = v
+      if (PROOF_QUESTION != "") L[PROOF_KIND S PROOF_QUESTION] = v
+      if (PROOF_KIND == "check") C[PROOF_HEAD] = n S (PROOF_RESULT == "fail") S PROOF_EVIDENCE
+      next
+    }
+    ev() == "approval" { A[line_kv("key")] = line_kv("head") }
+    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in A) print "A" S k S A[k] }'
+}
+_proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry of _PROOF_INDEX; 1, it empty, when it holds none
+  local i="${_PROOF_INDEX#*$'\n'"$1"$'\037'}"
+  _PROOF_HIT=""; [ "$i" != "$_PROOF_INDEX" ] || return 1
+  _PROOF_HIT="${i%%$'\n'*}"
 }
 
 # proof_pass_conflict <plan> <record path> <head> -> why <record path> cannot be registered for another
@@ -3438,14 +3467,16 @@ _facts_unread() {  # <plan> -> the judge's line for facts that could not be read
 # reader holds them (`_proof_facts`): `covered`, `failing<TAB><evidence>` when the last line at <head> carries result=fail, else the newest line's
 # head (nothing when there is none), which the caller reads as uncovered from it; exit 2 when the facts could not be read.
 _facts_check_at() {
-  local facts
-  proof_facts_at "$1" || return 2
-  _proof_facts_awk -F'|' -v h="$2" -v hh="$3" "$(proof_fact_awk)"'
-    proof_fact() && PROOF_KIND == "check" {
-      last = PROOF_HEAD
-      if (last == h || last == hh) { at = 1; fail = (PROOF_RESULT == "fail"); evd = PROOF_EVIDENCE }
-    }
-    END { if (at && fail) print "failing\t" evd; else if (at) print "covered"; else print last }'
+  local a=""
+  _proof_index "$1" || return 2
+  _proof_index_find C$'\037'"$2" && a="$_PROOF_HIT"
+  # The head is asked in two spellings; the later proof of either stands, as a walk of the proofs in order reads it.
+  ! _proof_index_find C$'\037'"$3" || { [ -n "$a" ] && [ "${a%%$'\037'*}" -gt "${_PROOF_HIT%%$'\037'*}" ]; } || a="$_PROOF_HIT"
+  case "$a" in
+    '') _proof_index_find L$'\037'check$'\037'; printf '%s\n' "${_PROOF_HIT%%$'\037'*}" ;;
+    *$'\037'1$'\037'*) printf 'failing\t%s\n' "${a##*$'\037'}" ;;
+    *) echo covered ;;
+  esac
 }
 
 # _facts_debt <plan> <tree> <suite> <token> -> `covered`, or `absent` with any reason after a tab, for
