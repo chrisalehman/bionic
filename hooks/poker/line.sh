@@ -860,7 +860,7 @@ poker_verb_publish() {
       fi
       IFS=$'\t' read -r key title reply <<< "$ask"
       [ -z "$key" ] || proof_owed open "$key" "$title" "$reply"
-      die "REFUSED — $fact; publish leaves the machine only for a run that matches its seal. Nothing was pushed and no pull request was opened; needs: the person — their ruling on the change."
+      die "REFUSED — $fact; nothing was pushed and no pull request was opened; needs: the person — their ruling on the change."
       die "$detail"
       [ -z "$key" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
       exit 1 ;;

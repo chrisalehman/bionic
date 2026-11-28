@@ -1420,7 +1420,7 @@ _wg_env() {
 # _wg_seal -> 2, the seal's refusal on stderr, when the debts plan's run does not match its seal: a step advance moves
 # the working branch, so it is held as a commit on it is.
 _wg_seal() {
-  [ -n "$BIONIC_DEBTS_PLAN" ] && _run_seal || return 0
+  _run_seal || return 0
   seal_verify "$BIONIC_DEBTS_PLAN" >/dev/null 2>&1 && return 0
   BIONIC_SEAL_LINE="$SEAL_LINE" BIONIC_SEAL_PLAN="$BIONIC_DEBTS_PLAN" BIONIC_SEAL_LOG="$SEAL_LOG"
   bionic_fold "$EVENT" wall_run_seal >/dev/null
@@ -6600,7 +6600,7 @@ wall_seal_words() {
 wall_seal_tree_free() {
   local b w
   case "${BIONIC_SID:-}" in closeout-*) return 1 ;; esac
-  [ "$_EG_CWD_SRC" != moving ] && [ "${_EG_COMMITS:-0}" = 1 ] && _eg_placed \
+  [ "${_EG_COMMITS:-0}" = 1 ] && _eg_placed \
     && b="$(git -C "$_EG_CWD" symbolic-ref -q --short HEAD 2>/dev/null)" && w="$(plan_working_branch "$1")" \
     && [ -n "$w" ] && [ "$b" != "$w" ]
 }
