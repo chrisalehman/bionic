@@ -37,10 +37,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "doctor-restart.test.sh: jq is required"; exit 1; }
 command -v git >/dev/null 2>&1 || { echo "doctor-restart.test.sh: git is required"; exit 1; }

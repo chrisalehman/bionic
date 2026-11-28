@@ -2,30 +2,8 @@
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard of four:
 # S1 … S22.
 #
-# The suite's header (what it governs, how it stays hermetic) is in
-# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in
-# tests/dispatch-preflight.prelude.sh.
-#
-# FOUR SHARDS, ONE SUITE. This suite ran for
-# 1,462 s at width 4, the longest in the roster, so it is split by section into four files
-# that the runner schedules side by side. Each is a gating suite by location, and each passes
-# alone:
-#
-#   dispatch-preflight.test.sh     §CAP … §role-class, then §no-listagents
-#   dispatch-preflight-2.test.sh   S1 … S22
-#   dispatch-preflight-3.test.sh   §combined … §two-deliverables
-#   dispatch-preflight-4a.test.sh  S10h … §LR       (two parts since wave-39 T37; the helpers they share
-#   dispatch-preflight-4b.test.sh  §T72 … §FILES     are in tests/dispatch-preflight-4.prelude.sh)
-#
-# What every shard needs and no section owns is in tests/dispatch-preflight.prelude.sh: the
-# fixtures, the sandbox and its traps, run_gate and the payload builders, and the helpers and
-# constant strings that a section defined and a section in another shard reads. Each shard
-# sources the framework and the shared libraries itself, then the prelude. The one fixture
-# that crosses sections, the decoy roster file S10h plants and §RECORDER reads, is kept in
-# one shard by moving S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
-# over every payload driven before it, so it closes the shard that drives the most; it sweeps
-# that shard's traffic, not the whole suite's. The sum of the four shards' checks is the
-# unsplit suite's count.
+# The suite's header (what it governs, how it stays hermetic, how its four shards split) is in
+# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-2.test.sh
 
@@ -33,10 +11,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 section "S1 — relevance hoist (A7): irrelevant tool passes, silent"

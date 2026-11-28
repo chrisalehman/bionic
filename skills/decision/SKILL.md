@@ -82,7 +82,9 @@ Before any label, reframe the Goal and Options at a conceptual level, in plain l
 - Frame the decision as concepts, not mechanisms: its Goal and Options carry no file, function, row, task or version identifiers.
 - The goal says what and why: what is being decided, and why it matters now, stated as that contrast. The Goal runs as long as clarity needs and no longer: one sentence when one carries it; when the options make no sense until the problem is stated, a short plain paragraph after the Goal explains the problem before any option.
 - Each option is named as an idea and says what it means for the user.
-- By default the recommendation favours the most architecturally elegant choice, reasoned from first principles, and names the principle that decides it.
+- Before any option, ask whether the thing should exist at all, and derive the design from its purpose. That design is option 1 and the default recommendation: the most architecturally elegant choice, reasoned from first principles, naming the principle that decides it.
+- An option that patches the existing design is labelled a fallback and says what it leaves in place.
+- A decision whose options are all patches says so in its first sentence.
 - Significance names the rule the choice sets for later work.
 
 The failure to avoid is a Goal or Options written straight from research: files, functions, tables and versions that bury the one difference. The opposite failure is a context that names nothing: "a change you ordered", "the diff you asked for", with no way to tell which.

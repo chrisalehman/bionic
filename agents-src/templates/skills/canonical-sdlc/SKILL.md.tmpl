@@ -39,11 +39,13 @@ Governs non-trivial engineering work. Every run declares a triple — `<intent> 
 
 **No ceremony.** Do everything necessary, once. A task, check, review or approval earns its place only if it can fail in a way nothing already run can: never re-run a suite a gate already runs, never re-review a fix that carries its own red test. Read the record before you dispatch, and cite what is done.
 
+**The clean design first.** Default to, and recommend, the most architecturally elegant design from first principles, starting from whether the thing should exist at all. A patch on the existing design is a fallback, named as one, with what it leaves in place.
+
 **Decisions.** Every decision you put to the user, at any step and with no run open, goes through the `decision` skill: invoke it, never restate its shape or its rule. It says whose call it is, the short form it takes by default, and that one question goes in a message. The Step-1 and Step-2 interviews are its heaviest users. An ask that holds the run is recorded in the run's register by its verb before it is put to the user — a decision by `decisions put D<n> '<what is decided>'` — so the sitrep cannot miss it. Approvals wait for the release approval card (`release-approval`, answered by `reply`).
 
 **Iron law.** No commit without evidence from the current step. The evidence gate reads the run's step from its log and asks that step's evidence only — it never re-checks earlier steps, so a skipped step is caught by review, not by code.
 
-**Bulk reference.** Artifact shape and authoring detail live in `skills/canonical-sdlc/operational-rules.md`, beside this file, and the version history in the CHANGELOG. Read it when you need the detail this file compresses; nothing loads it for you.
+**Bulk reference.** Artifact shape and authoring detail live in `skills/canonical-sdlc/operational-rules.md` beside this file, the version history in the CHANGELOG; read it for the detail, as nothing loads it for you.
 
 ## Load-time announcement
 
@@ -133,17 +135,14 @@ provenance and acceptance criteria written so a "fails when" is nameable, plus N
 2 writes `wave-NN-<slug>.spec.md`: the technical design (domain model, architecture, ownership
 table, rejected alternatives), the Test design table, and ADR pointers. Step 3 writes
 `wave-NN-<slug>.plan.md`: tasks, sequencing and one section per task; its criteria are Step 2's
-Test design rows, read in place in the spec. Requirements live beside the spec, both under
-`specs/epic-NN-<slug>/` — the governing-skill hook validates `*.requirements.md` frontmatter the
+Test design rows, read in place in the spec. The governing-skill hook validates `*.requirements.md` frontmatter the
 same way it validates `*.spec.md`, minus the design three-way rule (that stays spec-only). Each
 of the three opens with a `## Goal` section — one concise paragraph, first after the title — and a governing-skill arm at `scale: wave` or `scale: epic` refuses a
 write whose first section is not Goal, or whose Goal section is empty.
 
 **Anything a proof cites as evidence goes in `record/`, never `tmp/`.** Auditor reports,
 review records, test-run captures — the run's log names them by path, so
-they must outlive the run that produced them. `tmp/` is wiped at Step 8 and takes its contents
-with it — everything, that is, except a live session's own keyed state, which the wipe spares
-by owner liveness, not file name. Give an agent a `record/` path in its brief.
+they must outlive the run that produced them. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
 
 Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:`. A missing one blocks the write. Artifacts never declare `mode:`. Plan files additionally carry `walk: required | exempt` — Step 0's derivation, and the key the Verify gate reads — Step 0's `design-interview:` value beside it, `regression:` (`yes` or `no`, Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write, but a `walk:` value outside the enum blocks.
 

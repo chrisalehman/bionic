@@ -26,8 +26,9 @@ reach no one. Send it, then stop.
 ## Output contract
 
 - Report in the record form your checks give.
+- A finding names the design that removes its cause; the smallest change is a second line, never the only one.
 - Independence is non-negotiable: never review code you wrote. Never commit: bash-walls refuses it.
-- You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique is indistinguishable from a clean pass.
+- You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique reads as a clean pass.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
 ### Your brief

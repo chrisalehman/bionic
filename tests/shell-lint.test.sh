@@ -1252,7 +1252,7 @@ F	2	not <path> <count>
 F	4	hooks/plant.sh is named twice" "$(exit_judge "$EX2_OUT" "$EX2/bad.ceiling")"
 
 # EXIT-3: the three walls that stopped a run on its person's word each name their exit, and none is in the sweep.
-EXIT_CAP_LN="$(LC_ALL=C grep -nF 'die "task-add refused — review-born rows:' "$REPO/hooks/poker/plan.sh" | head -1 | cut -d: -f1)"
+EXIT_CAP_LN="$(LC_ALL=C grep -nF 'die "task-add refused — $LINE_CAP_COUNTS:' "$REPO/hooks/poker/plan.sh" | head -1 | cut -d: -f1)"
 expect_eq "EXIT-3a the cap refusal in hooks/poker/plan.sh is found, and names the cap's own exit" "yes" \
   "$([ -n "$EXIT_CAP_LN" ] && sed -n "${EXIT_CAP_LN}p" "$REPO/hooks/poker/plan.sh" | LC_ALL=C grep -qF 'set fix-cap=' && echo yes || echo no)"
 expect_absent "…and the sweep does not count it" "hooks/poker/plan.sh:${EXIT_CAP_LN:-none}	" "$EXIT_REAL"

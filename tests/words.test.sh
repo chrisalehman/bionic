@@ -60,10 +60,11 @@
 # WHERE THE CRITERIA ARE READ, AND HOW THE PLAN IS CHANGED. The four pages that place the criteria say they are read
 # in place in the spec, and none teaches a copy into the plan (§READ-IN-PLACE). Every printed line that says to edit
 # the plan carries the one phrase naming the tool, and Steps 3 and 4 carry it from one block (§EDIT-TOOL).
+# Four pages hold the clean-design sentences, and a copy with the line cut holds none (§CLEAN-FIRST).
 #
 # Usage: bash tests/run.sh --only words.test.sh
 #
-# pins: agents-src/blocks/implementor-mechanics.md agents-src/blocks/plan-edit.md skills/canonical-sdlc/steps/4.md agents-src/templates/skills/canonical-sdlc/steps/4.md.tmpl agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl
+# pins: agents-src/blocks/implementor-mechanics.md agents-src/blocks/plan-edit.md skills/canonical-sdlc/steps/4.md agents-src/templates/skills/canonical-sdlc/steps/4.md.tmpl agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl skills/decision/SKILL.md agents/critic.md agents-src/templates/critic.md.tmpl agents-src/templates/senior-implementor.md.tmpl
 
 set -uo pipefail
 
@@ -83,7 +84,6 @@ trap 'rm -rf "$TMP"' EXIT
 # line, so an entry names both.
 WORDS_ALLOW="$TMP/allow"
 cat > "$WORDS_ALLOW" <<'WORDS_ALLOW_EOF'
-agents-src/blocks/implementor-mechanics.md agents/implementor.md agents/senior-implementor.md|so a reader can re-run the search|whoever reads the report, not a review
 skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl|a later reader meets a decision|whoever reads the plan later, not a review
 skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl|so every later reader sees a decision|whoever reads the plan later, not a review
 skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl|written for the next reader|whoever reads the spec next, not a review
@@ -697,5 +697,30 @@ for f in steps/3.md steps/4.md; do
   expect_eq "ET-4 $f holds the rule from its one block, with the phrase" "1|1" \
     "$(/usr/bin/grep -c -F 'PLAN-EDIT-BEGIN' "$PG_DIR/$f")|$(awk '/PLAN-EDIT-BEGIN/ { on = 1 } /PLAN-EDIT-END/ { on = 0 } on' "$PG_DIR/$f" | /usr/bin/grep -c -F -- "$ET_HOW")"
 done
+
+section "§CLEAN-FIRST: four pages put the clean design first"
+# fails-when: a page lacks its sentence, or the skill page's rule is not the paragraph after No ceremony.
+CF="$TMP/cf"; mkdir -p "$CF"
+cf_has() { /usr/bin/grep -c -F -- "$2" "$1" || true; }
+cf_cut() { /usr/bin/grep -v -F -- "$2" "$1" > "$CF/cut" || true; cf_has "$CF/cut" "$2"; }
+cf_next() { awk -v h="$2" 'f && NF { print; exit } index($0, h) == 1 { f = 1 }' "$1"; }   # <file> <start> -> next paragraph
+CF_RULE='**The clean design first.**'
+while IFS='|' read -r f p; do
+  expect_eq "CF $f holds \"$p\"; its cut copy none" "1|0" "$(cf_has "$REPO/$f" "$p")|$(cf_cut "$REPO/$f" "$p")"
+done <<'CF_EOF'
+skills/decision/SKILL.md|whether the thing should exist at all
+skills/decision/SKILL.md|is option 1 and the default recommendation
+skills/decision/SKILL.md|is labelled a fallback and says what it leaves in place
+skills/decision/SKILL.md|whose options are all patches says so in its first sentence
+skills/canonical-sdlc/SKILL.md|A patch on the existing design is a fallback, named as one
+agents/critic.md|names the design that removes its cause
+agents/senior-implementor.md|a cleaner design makes needless, say so by message before you build
+CF_EOF
+CF_NEXT="$(cf_next "$PG_DIR/SKILL.md" '**No ceremony.**')"
+expect_nonempty "CF-0 the paragraph after No ceremony is read" "$CF_NEXT"
+cf_rule() { [ "${1#"$CF_RULE"}" != "$1" ] && echo 1 || echo 0; }
+/usr/bin/grep -v -F -- "$CF_RULE" "$PG_DIR/SKILL.md" > "$CF/sk" || true
+expect_eq "CF-1 the rule is the paragraph after No ceremony; in the cut copy it is not" "1|0" \
+  "$(cf_rule "$CF_NEXT")|$(cf_rule "$(cf_next "$CF/sk" '**No ceremony.**')")"
 
 finish
