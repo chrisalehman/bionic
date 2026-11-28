@@ -173,4 +173,20 @@ wv_home() {  # [requirements: yes|no] -> a wave at 15, current 3, rigor double, 
 expect_allow "27c a wave at 15, rigor double, its requirements file standing, commits" "$(wv_home yes)" 'git commit -m "x"'
 expect_block "27d …and with that file gone is refused for it, named as before" "$(wv_home no)" 'git commit -m "x"' "owed at 15: Step 1's requirements: specs/epic-99-fixture/wave-01-fixture.requirements.md"
 
+# Section 28. FIXTURE FIDELITY: Section 26's admitted run, its test type and evidence varied. fails-when: an unknown
+# tier (28b), blanks (28c), a live N/A (28d) or a `..` path (28e) is admitted, or a sound cell refused (28a).
+
+section "Section 28: a criterion's cells are read in the shell"
+
+mc_home() {  # <test type> <evidence> -> 26d's sandbox, its criterion of that type and newest evidence
+  local h p; h=$(wg_home walk.md); p="$h/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+  printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s|at=2026-10-24T00:00:03Z\n' "$2" >> "$(plan_fixture_log "$p")"
+  sed -i '' "s/| AC-1\.1 | hermetic |/| AC-1.1 | $1 |/" "$p"; seal_fixture "$p"; printf '%s' "$h"
+}
+mc_block() { expect_block "28$1" "$(mc_home "$2" "$3")" 'git commit -m "x"' "$4"; }  # <id and label> <type> <evidence> <words>
+expect_allow "28a a cell naming a file under record/ is admitted" "$(mc_home hermetic record/generic-evidence.md)" 'git commit -m "x"'
+mc_block "b an unknown test type is refused" bogus record/generic-evidence.md "tier is unknown"
+mc_block "c blanks are refused" hermetic '  ' "evidence is blank"
+mc_block "d a live N/A is refused" live N/A "evidence n/a"
+mc_block "e a path climbing out is refused" hermetic record/../x.md "climbs out of record/"
 finish

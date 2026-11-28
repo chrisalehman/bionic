@@ -85,7 +85,9 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-BIONIC_INPUT=$(cat) || exit 0
+# Read in the shell on every Bash call, its trailing line ends cut as `$(cat)` cut them.
+IFS= read -r -d '' BIONIC_INPUT || :
+BIONIC_INPUT="${BIONIC_INPUT%"${BIONIC_INPUT##*[!$'\n']}"}"
 [ -n "$BIONIC_INPUT" ] || exit 0
 # `// empty` IS THE SPELLING FOUR OF THE FIVE USED. protect-main's own read had no
 # fallback and turned an absent field into the literal `null`; neither value is one of

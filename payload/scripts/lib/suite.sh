@@ -102,9 +102,11 @@ bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
   } 9>&2 2>/dev/null
 }
 
-# THE NAMES A SUITE DOES NOT INHERIT, blank-separated: unset below, and read by tests/run.sh, which spells them again only for a tree
-# with no copy of this library.
-BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD"
+# THE NAMES A SUITE DOES NOT INHERIT, blank-separated: the gate's store, and what a detached start drops (lib/detach.sh); unset
+# below, and read by tests/run.sh, which spells them again only for a tree with no copy of this library.
+# shellcheck source=/dev/null
+. "${BASH_SOURCE[0]%/*}/detach.sh"
+BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR $DETACH_SCRUB"
 
 # The suite's own process: the environment above, then the suite in place of this shell.
 _bionic_suite_env() {  # <admission | empty> <tree>

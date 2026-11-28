@@ -10,12 +10,12 @@
 #                killed, and the next ask proceeds; `--kill-after` stops a command past its limit
 #                with exit 124; a store that cannot be written runs the command unadmitted
 #                at once; several words after `--` are refused, never re-parsed.
-#   §LIVE        lib/slots.sh as T12 left it: the liveness rule (a pid that lives and started
+#   §LIVE        lib/slots.sh: the liveness rule (a pid that lives and started
 #                when the record says; a reused pid does not hold) and the directory claim the
 #                gate's lock is built on, exactly one winner per race.
 #   §TAKING      a lock with no pid (a claim in progress) is left alone for a few seconds and
 #                stolen past them, so a claimer killed between its mkdir and its pid write
-#                stalls no one for a minute; a lock with a pid keeps the rule it had (T34).
+#                stalls no one for a minute; a lock with a pid keeps the liveness rule.
 #   §STAMP       a `stamp/v1` line goes into the git directory of the tree the command ran
 #                in, with the head and dirty count read BEFORE the command and its rc after;
 #                the tree's own `.bionic` link is not counted dirty; `cmd=` is one line with
@@ -25,7 +25,7 @@
 #                believed and never waits on its parent; BIONIC_SLOT_HELD=1 skips nothing.
 #   §SHELL       `--shell <path>` runs the command the way the harness runs a Bash call
 #                (`<path> -c "eval '<cmd>'"`), so its output, diagnostics and exit code are
-#                the harness's own; the stamp's `cmd=` stays the command as given (T7).
+#                the harness's own; the stamp's `cmd=` stays the command as given.
 #   §ROOM        how many writers fit is one arithmetic: at task scale, with no person's cap, the
 #                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
 #                person's line overrides it in all three; and a FILL over slots it cannot fill names
@@ -142,9 +142,9 @@ bk() {  # booked.sh with this row's store, readings and detached-ask ceiling; cw
         bash "$BK_SCRIPT" "$@" )
 }
 # THE SIGNAL ROWS (K6, K8) START FROM THE DEFAULTS THE LAUNCHER GIVES THEM. This suite may be started with INT,
-# QUIT and HUP ignored (a nohup'd or backgrounded run; the whole run at d3c4ed2e started it with all three, wave-38
-# T34), and a signal ignored on entry can be neither trapped nor received by any bash below. The launchers reset
-# them (tests/run.sh execs itself through a perl SIG_DFL reset at entry; wave-39 T14, D17, AC-10.1; booked.test.sh
+# QUIT and HUP ignored (a nohup'd or backgrounded run), and a signal ignored on entry can be neither trapped nor
+# received by any bash below. The launchers reset them (tests/run.sh execs itself through a perl SIG_DFL reset at
+# entry; booked.test.sh
 # §SIGNALS proves it), so no row carries a reset of its own. The one thing left to a row is a background job of
 # this script, which starts with INT and QUIT ignored whatever it inherited: K8 starts its shim under `set -m`.
 
@@ -295,7 +295,7 @@ expect_status "B8.1 no -- is a usage error (exit 2)" 2 "$B8_RC"
 expect_contains "B8.2 …that says what the usage is" "--" "$B8_OUT"
 expect_false "B8.3 …and runs nothing" test -e "$ROW/u.ran"
 
-# B12. A store that cannot be written (review 4 F5). The gate manages throughput, it is not a
+# B12. A store that cannot be written. The gate manages throughput, it is not a
 # guard: a run goes on UNADMITTED at once, with one line naming the store.
 newrow b12
 MW=6
@@ -312,7 +312,7 @@ expect_contains "B12.5 …and says the command runs unadmitted" "unadmitted" "$B
 expect_eq "B12.6 …and it is the shim's only line about it" 1 "$(printf '%s\n' "$B12_OUT" | grep -F "booked:" | grep -c -F "$ST")"
 chmod 755 "$ST"
 
-# B13. Words after `--` are never re-parsed as shell (review 4 F6). The one meaning is one
+# B13. Words after `--` are never re-parsed as shell. The one meaning is one
 # word, the whole command line, as the Bash wall passes it; several words are refused.
 newrow b13
 B13_OUT="$(bk -- printf '%s\n' 'one-literal-argument; echo SECOND-COMMAND-RAN' 2>&1)"; B13_RC=$?
@@ -335,7 +335,7 @@ expect_eq "B13.10 the same command as one word runs under --kill-after, its argu
 # §LIVE
 section "LIVE — the liveness rule and the claim, what lib/slots.sh keeps"
 
-# L1. The rule: a holder is a live pid that started when its record says (review 4 F2).
+# L1. The rule: a holder is a live pid that started when its record says.
 newrow l1
 sleep 60 & L1_LIVE=$!; BG="$BG $L1_LIVE"
 L1_START="$( . "$SLOTS"; _slots_since "$L1_LIVE" )"
@@ -403,7 +403,7 @@ expect_eq "L2.5 the place count, the take loop and the wait are gone from the li
 expect_nonempty "L2.6 …while the liveness rule stays (L2.5 reads the same file)" \
   "$(grep -E '^_slots_live\(\)' "$SLOTS")"
 
-# L3. The take-over lib/line.sh's publish lock uses (`_slots_take_one`, B3 and B3b before T12): a
+# L3. The take-over lib/line.sh's publish lock uses (`_slots_take_one`): a
 # claim whose holder is dead, or one left with no holder and older than the orphan line, is
 # reclaimed once; a live holder's, or a fresh claim still being written, is not.
 newrow l3
@@ -583,7 +583,7 @@ expect_eq "S8.4 …whose only rc= field is the real one" "rc=5" \
 expect_eq "S8.5 …and whose only head= field is the tree's" "head=$(git -C "$ROW/repo" rev-parse HEAD)" \
   "$(printf '%s\n' "$S8_LINE" | tr '|' '\n' | grep '^head=')"
 
-# S9. --stamp-dir <dir> (final review B1): the wall passes the directory the
+# S9. --stamp-dir <dir>: the wall passes the directory the
 # command's leading literal `cd` reaches, because the shim itself stands in the main checkout.
 # Head and dirty are read THERE and the stamp goes to THAT tree's git dir; nothing lands in the
 # shim's own. A dir that does not exist or is in no work tree: no stamp and no error, as outside
@@ -628,8 +628,8 @@ expect_status "S9.9 …and so is an empty --stamp-dir=" 2 "$S9_RC"
 
 # S10. --suites <names>: the wall names the suite files the command runs
 # (their basenames, `?` for one it cannot name) and the shim writes them as ONE field, `suites=`,
-# just before `cmd=`, so a land can keep the newest stamp of each suite apart. Handed nothing,
-# the shim writes today's line. The field keeps one line of fields: a character outside a
+# just before `cmd=`, so a land can keep the newest stamp of each suite apart. Handed nothing, the
+# shim writes the line without it. The field keeps one line of fields: a character outside a
 # suite name's set (letters, digits, `.`, `_`, `+`, `-`, the `,` between names, `?`) becomes `?`.
 newrow s10
 mkrepo "$ROW/repo"
@@ -676,8 +676,8 @@ expect_regex "S10.8 beside --stamp-dir, the field goes with the stamp into that 
 
 # S11. A RUN THAT NEVER FINISHED STILL STAMPS. A suite the gate did not
 # admit within its call's limit (75, under --max-wait or --kill-after alike) or signalled while it
-# waited (128+n) used to leave no line, so "a green, b never ran" at one head read as a's proof
-# alone. Each of these ends stamps the code it ended on and the suites it was handed; the land
+# waited (128+n) stamps the code it ended on and the suites it was handed, so "a green, b never
+# ran" at one head never reads as a's proof alone; the land
 # refuses on it and names the suite. A usage error (exit 2) still stamps nothing (S10.7). The
 # machine is planted over the share, so the gate admits nothing.
 newrow s11
