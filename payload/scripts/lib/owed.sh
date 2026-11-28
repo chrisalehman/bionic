@@ -1,5 +1,4 @@
-# payload/scripts/lib/owed.sh — WHAT THE PERSON OWES THE RUN (epic-23 wave-33-workhorse, T11;
-# REQ-2 AC-2.2, AC-2.3; spec D2, ADR-052).
+# payload/scripts/lib/owed.sh — WHAT THE PERSON OWES THE RUN (ADR-052).
 #
 # [WALL: tests/notify.test.sh]
 #
@@ -9,8 +8,7 @@
 # declared at the source: the code that leaves the person a decision opens an item, the verb
 # that records the answer closes it, and the one sender (lib/notify.sh) sends each open item
 # at least once: a send that fails, a timeout after the service accepted it included, is sent
-# again by the next caller, so the person may hear of an item twice and never not at all
-# (wave-34 T5; D10 "1").
+# again by the next caller, so the person may hear of an item twice and never not at all.
 #
 # THE STORE IS THE RUN'S. An ask belongs to the run it holds, not to the session that raised it. Each act on it (an
 # opening, an answer, a send marked or taken back, a close) is one `ask` event appended to the run's log,
@@ -48,8 +46,7 @@
 #
 # THE ITEM IS A NEED, NEVER THE DECISION. The title is a short ASCII label (it becomes a push
 # notification's Title header), the reply is the one line the run printed for the block. What
-# the person decided is recorded by the verb that heard it, in the plan, as before (wave-29's
-# "nothing written per decision" stands).
+# the person decided is recorded by the verb that heard it, in the plan.
 #
 # WHERE IT RESOLVES. The root is `OWED_ROOT`, else `BIONIC_ROOT` (a hook's context), else
 # `project_root` of the working directory; the session is `OWED_SID`, else `BIONIC_SID`, else
@@ -98,7 +95,7 @@ owed_file() { _owed_at && printf '%s\n' "$_OWED_F"; }
 # session's own file), in this shell; rc as owed_file
 _owed_at() {
   local root sid plan
-  _OWED_F=""; _OWED_P=""
+  _OWED_F=""; _OWED_P=""; _OWED_R=""
   sid="${OWED_SID:-${BIONIC_SID:-${CLAUDE_CODE_SESSION_ID:-}}}"
   [ -n "$sid" ] || return 1
   case "$sid" in *[!A-Za-z0-9._-]*|.|..) return 1 ;; esac
@@ -107,6 +104,7 @@ _owed_at() {
     root="$(project_root "$PWD" 2>/dev/null)"
   fi
   [ -n "$root" ] || return 1
+  _OWED_R="$root"
   plan="${OWED_PLAN:-}"
   if [ -z "$plan" ] && declare -F session_plan >/dev/null 2>&1; then
     plan="$(session_plan "$root" "$sid" 2>/dev/null)" || plan=""
@@ -380,48 +378,88 @@ owed_unsent() {
 # owed_mark_sent <key> -> rc 0. Stamps an open item not yet sent as sent, now; rc 1 when the key has no round.
 owed_mark_sent() { _owed_sent "${1:-}" mark; }
 
-# owed_unmark_sent <key> -> rc 0. Takes back the sent mark of an open item, so the next caller sends
-# it: `owed_send`'s answer to a send that failed. Only the caller that marked it calls this, and no
-# other caller marks an item already marked, so the mark it takes back is its own.
-owed_unmark_sent() { _owed_sent "${1:-}" unmark; }
-
-_owed_sent() {  # <key> <mark|unmark> -> the sent mark set or taken back on the key's open round
+_owed_sent() {  # <key> mark -> the sent mark set on the key's open round while it is unsent
   local key="${1:-}" f st
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   _owed_at || return 1; f="$_OWED_F"
   st="$(_owed_last "$key")" && [ -n "$st" ] || return 1
-  case "$2|$st" in
-    "mark|open	"*"	-") _owed_act "$f" - "$key" "$(_owed_round "$st")" "sent=$(owed_now)" ;;
-    "unmark|open	"*) case "$st" in *"	-") return 0 ;; esac; _owed_act "$f" - "$key" "$(_owed_round "$st")" sent=- ;;
-  esac
+  case "$st" in "open	"*"	-") _owed_act "$f" - "$key" "$(_owed_round "$st")" "sent=$(owed_now)" ;; esac
 }
 
 # owed_send [<key prefix>] -> rc 0, always, and nothing on stdout or stderr. THE ONE SEND LOOP:
 # every open item not yet sent (with a prefix, only its keys) is marked sent and then handed to
 # notify_send, title and the line the run printed. Marked BEFORE the send, so a caller killed
 # mid-send (the Stop's ten seconds) never sends one twice. A failed send is logged by notify_send,
-# its mark is taken back (wave-33 T34; the critic's finding 3 reverses A-T11-3) and the loop stops:
-# that item and the ones after it stay unsent for the next caller, so a dead network costs one
-# bounded attempt per turn, not one per item, and a working one sends each item at least once: curl's
-# timeout can expire after ntfy accepted the message, and that send is retried like any failure.
-# No channel declared: returns before reading the store, so nothing is marked and an item still
-# open when a channel is declared later is sent then.
-owed_send() {
-  local prefix="${1:-}" key title reply line
+# its mark is put back and the loop stops: that item and the ones after it stay unsent for the next
+# caller, so a dead network costs one bounded attempt per turn, not one per item, and a working one
+# sends each item at least once: curl's timeout can expire after ntfy accepted the message, and that
+# send is retried like any failure. No channel declared: returns before reading the store, so
+# nothing is marked and an item still open when a channel is declared later is sent then.
+owed_send() { _owed_push "${1:-}" ""; }
+
+# THE REPEAT. A hold costs more the longer it lasts, so a held ask is sent again at gaps that shrink and a priority
+# that rises with its age. `notify-repeat:` in the project's config names the gaps, the last repeating, counted from
+# the round's opening (default: sent at 0, 30, 45, 55, 65 minutes, then every ten); an unreadable one is not taken.
+# A round is due unsent, or once the gap after the slot its last send fell in has passed since that send: both
+# instants are the round's own `at=` and `sent=`, so a watcher that dies loses no place. Held OWED_HIGH_AFTER seconds
+# a send goes at high priority, OWED_URGENT_AFTER urgent, saying how long it has held and what waits behind it.
+OWED_REPEAT_DEFAULT="30m 15m 10m"
+OWED_HIGH_AFTER=3600
+OWED_URGENT_AFTER=7200
+
+# owed_resend <asks> -> rc 0, always, nothing printed: owed_send's loop over the open rounds <asks> lists as waiting on
+# the person and the repeat says are due. <asks> is the sitrep's ask lines, key TAB holds TAB title TAB raised TAB
+# waits, so what a send says it holds is what the sitrep says.
+owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
+
+_owed_gaps() {  # <words> -> _OWED_GAPS, the seconds of each word; rc 1 when one is no duration
+  local w s; _OWED_GAPS=""
+  for w in $1; do s="$(parse_seconds "$w")" || return 1; _OWED_GAPS="$_OWED_GAPS $s"; done
+  [ -n "$_OWED_GAPS" ]
+}
+
+_owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <asks> owed_resend's
+  local asks="$2" due now="" key r prev age holds title prompt pri body
   declare -F notify_send >/dev/null 2>&1 || return 0
   notify_declared || return 0
-  for key in $(owed_unsent "$prefix" 2>/dev/null); do
-    line="$(owed_list 2>/dev/null | awk -F'\t' -v k="$key" '$1 == k { print; exit }')"
-    [ -n "$line" ] || continue
-    title="$(printf '%s' "$line" | cut -f3)"
-    reply="$(printf '%s' "$line" | cut -f4)"
-    owed_mark_sent "$key" >/dev/null 2>&1 || continue
-    NOTIFY_KEY="$key" notify_send "$title" "$reply" >/dev/null 2>&1
+  _owed_at || return 0
+  _OWED_GAPS=""
+  if [ -n "$asks" ]; then
+    bionic_need observe.sh parse_seconds && bionic_need roots.sh config_value || return 0
+    _owed_gaps "$(config_value "$_OWED_R" notify-repeat "$OWED_REPEAT_DEFAULT")" || _owed_gaps "$OWED_REPEAT_DEFAULT" || return 0
+    now="$(time_now)"
+  fi
+  due="$({ printf '%s\n\034\n' "$asks"; _owed_lines; } | OWED_GAPS="$_OWED_GAPS" OWED_NOW="$now" OWED_PREFIX="$1" \
+    awk -F'|' "$_READER_AWK$_TIME_ISO_AWK"'
+    function nz(v) { return v == "" ? "-" : v }
+    BEGIN { OFS = "\t"; n = split(ENVIRON["OWED_GAPS"], g, " "); now = ENVIRON["OWED_NOW"] + 0 }
+    !rd { if ($0 == "\034") rd = 1; else if (split($0, a, "\t") >= 5 && a[5] == "user") H[a[1]] = a[2]; next }
+    line_kv("state") != "open" { next }
+    { k = line_kv("key"); se = line_kv("sent"); o = iso2epoch(line_kv("at")); if (o < 0) o = now }
+    !n && (se != "-" || index(k, ENVIRON["OWED_PREFIX"]) != 1) { next }
+    n && !(k in H) { next }
+    n && se != "-" && (s = iso2epoch(se)) >= 0 {
+      for (j = 1; j < n && (off += g[j]) <= s - o; j++) ;
+      off = 0; if (now < s + g[j]) next }
+    { print k, line_kv("round"), se, now - o, nz(H[k]), nz(line_kv("title")), nz(line_kv("prompt")) }')"
+  while IFS=$'\t' read -r key r prev age holds title prompt; do
+    [ -n "$key" ] || continue
+    [ "$title" != - ] || title=""; [ "$prompt" != - ] || prompt=""
+    _owed_act "$_OWED_F" - "$key" "$r" "sent=$(owed_now)" || continue
+    pri=""; body="$prompt"
+    if [ -n "$asks" ]; then
+      [ "$age" -lt "$OWED_HIGH_AFTER" ] || pri=high
+      [ "$age" -lt "$OWED_URGENT_AFTER" ] || pri=urgent
+      body="$prompt (held $(fmt_age "$age"); holds $holds)"
+    fi
+    NOTIFY_KEY="$key" NOTIFY_PRIORITY="$pri" notify_send "$title" "$body" >/dev/null 2>&1
     if [ "${NOTIFY_RC:-0}" = 2 ]; then
-      owed_unmark_sent "$key" >/dev/null 2>&1
+      _owed_act "$_OWED_F" - "$key" "$r" "sent=$prev" >/dev/null 2>&1
       break
     fi
-  done
+  done <<OWED_DUE
+$due
+OWED_DUE
   return 0
 }
