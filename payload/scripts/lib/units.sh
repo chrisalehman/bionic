@@ -156,16 +156,18 @@ _units_hold() {
   _UNITS_HOLD_FILE=""; _UNITS_HOLD_KEY=""
   declare -F _proof_held_dir >/dev/null 2>&1 && _proof_held_dir && [ -n "${3:-}" ] || return 1
   _UNITS_HOLD_KEY="$1 $2 ${3//$'\n'/ }"
-  _UNITS_HOLD_FILE="$_PROOF_HELD_DIR/units-$1-$(printf '%s' "$2" | cksum | tr -c '0-9\n' '-')"
+  # Named by the plan's file name with no process: two plans of one name share a file, and the key line tells them apart.
+  _UNITS_HOLD_FILE="$_PROOF_HELD_DIR/units-$1-${2##*/}"
 }
 # _units_held -> 0 with the answer kept under _UNITS_HOLD_KEY in _UNITS_HELD_OUT and its exit in _UNITS_HELD_RC; 1 when
 # none is kept under it
 _units_held() {
-  local got
+  local got=""
   _UNITS_HELD_OUT=""; _UNITS_HELD_RC=""
-  [ -n "$_UNITS_HOLD_FILE" ] && [ -f "$_UNITS_HOLD_FILE" ] && got="$(cat "$_UNITS_HOLD_FILE" 2>/dev/null; printf x)" || return 1
+  [ -n "$_UNITS_HOLD_FILE" ] && [ -f "$_UNITS_HOLD_FILE" ] || return 1
+  IFS= read -r -d '' got < "$_UNITS_HOLD_FILE" 2>/dev/null || :
   [ "${got%%$'\n'*}" = "$_UNITS_HOLD_KEY" ] || return 1
-  got="${got%x}"; got="${got#*$'\n'}"
+  got="${got#*$'\n'}"
   _UNITS_HELD_RC="${got%%$'\n'*}"; _UNITS_HELD_OUT="${got#*$'\n'}"
 }
 # _units_keep <exit> <answer> -> the answer and its exit kept under _UNITS_HOLD_KEY, when a key is set
@@ -175,14 +177,15 @@ _units_keep() {
   { printf '%s\n%s\n' "$_UNITS_HOLD_KEY" "$1"; printf '%s' "$2"; } > "$tmp" && mv -f "$tmp" "$_UNITS_HOLD_FILE" 2>/dev/null || rm -f "$tmp"
 }
 
-# The table's answer is the plan's text read by this library and lib/plan-read.sh, so it is kept under their cksum.
-_units_read() {
+# The table's answer is the plan's text read by this library and lib/plan-read.sh, so it is kept under their cksum
+# (`_units_sum`), which a caller that has taken it hands in.
+_units_sum() { cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null; }
+_units_read() {  # <plan> [<its sum>]
   local out rc
   [ -n "${1:-}" ] && [ -f "$1" ] && declare -F plan_read_table >/dev/null 2>&1 || {
     [ -z "${BIONIC_COUNT:-}" ] || printf 'table _units_read\n' 2>/dev/null >>"$BIONIC_COUNT" || :
     return 1; }
-  if _units_hold table "$1" "$(cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null)" \
-     && _units_held; then
+  if _units_hold table "$1" "${2:-$(_units_sum "$1")}" && _units_held; then
     printf '%s' "$_UNITS_HELD_OUT"; return "$_UNITS_HELD_RC"
   fi
   [ -z "${BIONIC_COUNT:-}" ] || printf 'table _units_read\n' 2>/dev/null >>"$BIONIC_COUNT" || :
@@ -423,18 +426,27 @@ units_born_logged() {
   [ -n "$out" ]
 }
 
-# _units_waits <plan> -> lib/plan-read.sh `plan_read_waits` for <plan>, the rows each read names: read once
-# per memoised command, kept in `_UNITS_MEMO_WAITS`' file (its first line the plan) for every later question
-# of the command, subshells included, as the regression state is kept; read now outside a memo.
+# _units_waits <plan> -> lib/plan-read.sh `plan_read_waits` for <plan>, the rows each read names, worked out once a
+# command (`_units_once`).
 _units_waits() {
-  local plan="${1:-}" f="${_UNITS_MEMO_WAITS:-}" out
-  if [ -n "$f" ] && [ -s "$f" ] && awk -v p="$plan" 'NR == 1 { if ($0 != p) exit 1; next } { print }' "$f" 2>/dev/null; then
-    return 0
-  fi
   declare -F plan_read_waits >/dev/null 2>&1 || return 1
-  out="$(plan_read_waits "$plan")" || return 1
-  if [ -n "$f" ] && [ "${_UNITS_MEMO_PLAN:-}" = "$plan" ]; then printf '%s\n%s\n' "$plan" "$out" > "$f" 2>/dev/null; fi
-  printf '%s\n' "$out"
+  _units_once _units_waits "${1:-}" "" plan_read_waits "${1:-}"
+}
+
+# _units_once <name> <plan> <key> <function> <args…> -> what the function prints, and its exit. Inside a held command's
+# memo of <plan> it is worked out once for the plan's text and the facts the memo holds and <key>, and served from the
+# command's directory to every later ask in any of its processes (lib/proof.sh `_proof_derive`); else at each ask. A
+# held command asks the rows and the schedule under a memo of their plan (`units_rows`, `_units_sched`), so an ask
+# made outside one is served what an ask inside one worked out.
+_units_held_cmd() { declare -F _proof_derive >/dev/null 2>&1 && _proof_held_dir; }
+_units_once() {
+  local n="$1" p="$2" k="$3" _PROOF_FACTS_FILE="${_PROOF_FACTS_FILE:-}" _PROOF_FACTS_TEXT="${_PROOF_FACTS_TEXT:-}"
+  shift 3
+  if [ -n "${_UNITS_ONCE:-}" ] && [ "${_UNITS_MEMO_PLAN:-}" = "$p" ] && _units_facts_at "${_UNITS_FACTS_PLAN:-}" 2>/dev/null; then
+    _proof_derive "$n" "$_UNITS_ONCE|$p|$k" "$@"
+  else
+    "$@"
+  fi
 }
 
 # units_memoised <plan> <command> [args…] -> runs the command; every verb it reaches answers
@@ -454,37 +466,41 @@ _units_waits() {
 # reading the table a second time. The outer command is still running, so the answer is the
 # same read the outer command already holds.
 #
+# THE ROWS ARE LAID OVER THE RUN'S STATES ONCE A MEMO (`_UNITS_MEMO_ROWS`, `units_rows`' answer with an `x` after it),
+# and inside a held command the schedule, the run's place and the waits once a command (`_units_once`, keyed by the
+# plan's sum in `_UNITS_ONCE`): a memo is made again for each caller, and the answers its questions work out are the
+# same while the plan and the facts are.
+#
 # THE REGRESSION STATE IS THE COMMAND'S TOO. `_UNITS_MEMO_FLOOR` names a file, written
 # the first time a question inside the command needs `proof_state` and read by every later one,
 # subshells included; it is removed when the command returns. A command that never needs the
 # state never writes it. A caller that already names one (the tick, for its whole run) keeps it,
-# and removes it itself. The rows each read names are the command's the same way (`_UNITS_MEMO_WAITS`,
-# written by the first question that needs them, `_units_waits`), so a command asking no scheduling
-# question pays no read of them.
+# and removes it itself.
 units_memoised() {  # <plan> <command> [args...]
   if [ -n "${_UNITS_MEMO_PLAN:-}" ] && [ "$_UNITS_MEMO_PLAN" = "${1:-}" ]; then
     shift
     "$@"
     return
   fi
-  local _UNITS_MEMO_PLAN="" _UNITS_MEMO_OUT="" _UNITS_MEMO_RC=1 _UNITS_MEMO_FLOOR="${_UNITS_MEMO_FLOOR:-}" own="" rc
-  # The memo files are made empty by the exclusive create (lib/root.sh `bionic_new`), so two commands in sibling
-  # subshells never share one; an empty file is read as nothing kept, and a name not made leaves that memo off.
-  local _UNITS_MEMO_WAITS=""
-  ! bionic_need root.sh bionic_new || ! bionic_new "${TMPDIR:-/tmp}/bionic-units-waits" || _UNITS_MEMO_WAITS="$BIONIC_NEW"
+  local _UNITS_MEMO_PLAN="" _UNITS_MEMO_OUT="" _UNITS_MEMO_RC=1 _UNITS_MEMO_FLOOR="${_UNITS_MEMO_FLOOR:-}" own="" rc s=""
   local _UNITS_MEMO_LIVE="" _UNITS_MEMO_LIVE_RC="" _UNITS_MEMO_PROOFS="" _UNITS_MEMO_PROOFS_RC="" _UNITS_FACTS_PLAN="" _UNITS_FACTS="" _UNITS_FACTS_FILE="" _UNITS_FACTS_KEY=""
-  _UNITS_MEMO_OUT="$(_units_read "${1:-}")"; _UNITS_MEMO_RC=$?
+  local _UNITS_MEMO_ROWS="" _UNITS_ONCE=""
+  [ ! -f "${1:-}" ] || s="$(_units_sum "$1")"
+  _UNITS_MEMO_OUT="$(_units_read "${1:-}" "$s")"; _UNITS_MEMO_RC=$?
   _units_fold "${1:-}"
   _UNITS_MEMO_LIVE="$(_units_live "${1:-}")"; _UNITS_MEMO_LIVE_RC=$?
   _UNITS_MEMO_PROOFS="$(_units_proofs "${1:-}")"; _UNITS_MEMO_PROOFS_RC=$?
   _UNITS_MEMO_PLAN="${1:-}"
-  if [ -z "$_UNITS_MEMO_FLOOR" ] && bionic_need root.sh bionic_new && bionic_new "${TMPDIR:-/tmp}/bionic-units-floor"; then
-    _UNITS_MEMO_FLOOR="$BIONIC_NEW"; own=1
+  ! _units_held_cmd || _UNITS_ONCE="$s"
+  _UNITS_MEMO_ROWS="$(_units_once _units_rows "${1:-}" "" units_rows "${1:-}" && printf x)"
+  # Inside a held command the file is the hold's, removed with it.
+  if [ -z "$_UNITS_MEMO_FLOOR" ] && bionic_need root.sh bionic_new \
+     && bionic_new "${_UNITS_ONCE:+$_PROOF_HELD_DIR/units-floor}${_UNITS_ONCE:-${TMPDIR:-/tmp}/bionic-units-floor}"; then
+    _UNITS_MEMO_FLOOR="$BIONIC_NEW"; [ -n "$_UNITS_ONCE" ] || own=1
   fi
   shift
   "$@"; rc=$?
-  set -- ${own:+"$_UNITS_MEMO_FLOOR"} ${_UNITS_MEMO_WAITS:+"$_UNITS_MEMO_WAITS"}
-  [ "$#" -eq 0 ] || rm -f "$@"
+  [ -z "$own" ] || rm -f "$_UNITS_MEMO_FLOOR"
   return "$rc"
 }
 
@@ -639,6 +655,8 @@ _units_kind_word() { printf '%s\n' "$UNITS_KINDS" | awk -v k="${1:-}" '$1 == k {
 # order nobody chose.
 units_rows() {
   local out rc live
+  case "${_UNITS_MEMO_PLAN:-}:${_UNITS_MEMO_ROWS:-}" in "${1:-}:"?*) printf '%s' "${_UNITS_MEMO_ROWS%x}"; return 0 ;; esac
+  [ "${_UNITS_MEMO_PLAN:-}" = "${1:-}" ] || ! _units_held_cmd || { units_memoised "${1:-}" units_rows "${1:-}"; return; }
   out="$(_units_table "${1:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   live="$(_units_live "${1:-}")" || return 2
@@ -1190,21 +1208,20 @@ _units_proof_awk() {
 # `covered`. The tick computes it once (session-poker.sh `sched_facts_state`); unset, it waits.
 # `holds` (units_floor_holds) takes the regression row's id, or nothing, in the <step> slot.
 _units_sched() {
-  local mode="${1:-}" plan="${2:-}" step="${3:-}" out rows i fst rst rc wts live proofs
+  case " edges range liverows holds whole questions " in *" ${1:-} "*) ;; *) case "${3:-}" in ''|*[!0-9]*) return 2 ;; esac ;; esac
+  [ "${_UNITS_MEMO_PLAN:-}" = "${2:-}" ] || ! _units_held_cmd || { units_memoised "${2:-}" _units_sched "$@"; return; }
+  _units_once _units_sched "${2:-}" "${1:-} ${3:-}|${UNITS_LIVE_HEAD:-}|${UNITS_READINGS_STATE:-}|${UNITS_FACTS_STATE:-}|${_UNITS_EVIDENCE:-}|${_UNITS_QUESTION:-}|${_UNITS_READER:-}|${PROOF_QUESTIONS:-}" \
+    _units_sched_on "$@"
+}
+_units_sched_on() {
+  local mode="${1:-}" plan="${2:-}" step="${3:-}" rows i fst rst rc wts proofs
   local _UNITS_FACTS_PLAN="${_UNITS_FACTS_PLAN:-}" _UNITS_FACTS="${_UNITS_FACTS:-}" _UNITS_FACTS_FILE="${_UNITS_FACTS_FILE:-}"
   local _UNITS_FACTS_KEY="${_UNITS_FACTS_KEY:-}"
-  if [ "$mode" != edges ] && [ "$mode" != range ] && [ "$mode" != liverows ] && [ "$mode" != holds ] && [ "$mode" != whole ] \
-     && [ "$mode" != questions ]; then
-    case "$step" in ''|*[!0-9]*) return 2 ;; esac
-  fi
-  out="$(_units_table "$plan")" || return 1
-  case "$out" in *$'\n'*) rows="${out#*$'\n'}" ;; *) rows="" ;; esac
+  rows="$(units_rows "$plan")" || return
   [ -n "$rows" ] || return 0
   [ "$_UNITS_FACTS_PLAN" = "$(_units_origin "$plan")" ] || _units_fold "$plan" || return 2
-  live="$(_units_live "$plan")" || return 2
   proofs="$(_units_proofs "$plan")" || return 2
-  _UNITS_PLACE="$(_units_place "$plan")" || return 2
-  rows="$(_units_overlay "$live" "$rows")"
+  _UNITS_PLACE="$(_units_once _units_place "$plan" "" _units_place "$plan")" || return 2
   # EVERY TABLE IS SCHEDULED ON THE WAITS THE PLAN'S ONE READER NAMES (lib/plan-read.sh `plan_read_waits`).
   # THE REGRESSION STATE IS ASKED ONLY WHEN AN ANSWER TURNS ON IT. The
   # program runs without it; when a pending row it judges reads a `proof:floor` that a proof line

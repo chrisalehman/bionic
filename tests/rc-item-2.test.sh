@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/rc-item-2.test.sh — the rc item (`claude()` as a setup-managed item), part 2 of 2: sections 19 through 22, "wave-27 T75" to "wave-27 T78".
+# tests/rc-item-2.test.sh — the rc item (`claude()` as a setup-managed item), part 2 of 2: sections 19 through 22.
 #
 # THE SUITE IS TWO PARTS. One rc-item.test.sh promised more of the suite
 # bar than it should, so it runs as two suites cut at a section boundary. What the suite owns, its rules
@@ -13,7 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# expect_not_contains -> expect_absent, pure rename (S1b/A-17 mapping table): same
+# expect_not_contains -> expect_absent, pure rename: same
 # `case` glob semantics.
 expect_same_bytes() {  # <label> <file-a> <file-b>
   if cmp -s "$2" "$3"; then ok "$1"; else no "$1" "$(diff "$2" "$3" 2>&1 | head -20)"; fi
@@ -26,25 +26,21 @@ expect_diff_bytes() {  # <label> <file-a> <file-b>
 
 section "wave-27 T75: the markers are the whole rule, proven by bytes"
 #
-# Review pass 54 on T66 found four blockers, each a change to what the user's own shell
-# does, after four rows (T7, T51, T55, T66) that each said from the TEXT around bionic's
-# bare alias line when taking it out was safe. A-orch-162 (Chris's ruling) ends that: the
-# markers are the whole rule. No door takes a line outside a marker pair out of an rc;
+# THE MARKERS ARE THE WHOLE RULE. No door takes a line outside a marker pair out of an rc;
 # bionic's own bare line is named by number for the user's hand. A marked block goes as
 # one unit only when its body is, byte for byte, the one bionic wrote, and only when the
 # rc's own shell says (`-n` on a staged copy) the rc parsed before and still parses
 # without it. THE GATE IS BYTES: the generator (tests/fixtures/rc-gen.pl) writes rc files
-# out of this suite's own lines, with bionic's line or block in every position of review
-# pass 54's 422 shapes, and writes beside each what every door must leave; every writing
+# out of this suite's own lines, with bionic's line or block in every position of 422
+# shapes, and writes beside each what every door must leave; every writing
 # door is run on each in a throwaway home and the rc it leaves must be exactly that file.
-# No rc is executed by the gate row (the one-time execution measurement is the record's).
+# No rc is executed by the gate row.
 
 T75_GEN="${REPO}/tests/fixtures/rc-gen.pl"
 T75_CASES="$TMP/t75-cases"
 perl "$T75_GEN" 75 "$T75_CASES"
 T75_SAMPLE="${T75_SAMPLE:-6}"
-# The named shapes, always in the sample: B1 to B4 and S3 of review pass 54, and the
-# brief's worked answers.
+# The named shapes, always in the sample: B1 to B4, S3, and the worked answers.
 T75_CORE=" a-andcomment-only a-pipecomment-only a-zshfn-only a-zshforshort-only a-hdcmdsub-only ab-hdcmdsub-only \
 eb-hdcmdsub-only ab-andcomment-only a-top-sev a-if-sev x-two-if a-case-only k-ab-top k-ab-userline k-ab-useronly \
 k-eb-ten k-eb-userline k-ab-nofinal k-eb-nofinal x-nofinal a-banglast-only a-bangtrue-only a-bang-only a-bslash-only \
@@ -223,8 +219,7 @@ expect_eq "T75 S1: every staged copy is 0600 in a 0700 directory" "600 700" "$(s
 expect_eq "T75 S1: …bionic's block went (the decision ran to its end)" "0" "$(count_lines_equal "$T75_RC" "$T66_ALIAS")"
 expect_empty "T75 S1: …and nothing is left in TMPDIR" "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)"
 # S2's flag rows. Under `-n` neither shell runs a startup file, so a door that dropped
-# zsh's `-f` or the emptied BASH_ENV and ENV would leave no marker (both mutants were
-# run: .bionic/tmp/scratch/w27-T75/mut.log). So the spy reads the calls themselves:
+# zsh's `-f` or the emptied BASH_ENV and ENV would leave no marker. So the spy reads the calls themselves:
 # with BASH_ENV and ENV set in the door's own environment, every zsh call carries
 # `-f`, and every decision shell gets BASH_ENV and ENV empty.
 mkdir -p "$TMP/spyargs"
@@ -265,7 +260,7 @@ for T75_SIG in HUP INT TERM; do
   expect_nonempty "T75 S1 ${T75_SIG}: …with a staged copy in TMPDIR at that moment" "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)"
   kill -"$T75_SIG" -- "-$T75_PID" 2>/dev/null
   wait "$T75_PID" 2>/dev/null
-  # Wait for the door's trap to remove the staged copy (bounded at the old fixed second, 1 s).
+  # Wait for the door's trap to remove the staged copy (bounded at 1 s).
   T75_W=0; while [ -n "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)" ] && [ "$T75_W" -lt 10 ]; do sleep 0.1; T75_W=$((T75_W + 1)); done
   expect_empty "T75 S1 ${T75_SIG}: after the signal nothing is left in TMPDIR" "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)"
 done
@@ -343,12 +338,11 @@ expect_eq "T75 S5: …and the user's own <rc>.bionic.tmp is kept" "mine" "$(cat 
 
 section "wave-27 T77: a claude() block the user changed is never rewritten (review pass 64)"
 #
-# Since T75 a block holding bionic's lines AND a line of the user's read "not written",
-# and a yes rewrote it whole without the user's line. The rule now: a block is bionic's
-# to rewrite only when its body is byte for byte a body bionic wrote (the current one,
-# an earlier one, or nothing). The current lines in order with other lines among them
+# A block is bionic's to rewrite only when its body is byte for byte a body bionic wrote (the
+# current one, an earlier one, or nothing); a yes never rewrites a block holding a line of the
+# user's. The current lines in order with other lines among them
 # read written and are left; anything else is changed: nothing asked, nothing written,
-# named by its line range. Review pass 64's rows R1 to R12 are the model: every rc is
+# named by its line range. Rows R1 to R12 are the model: every rc is
 # `export V1=1`, the block (from line 2), `export V2=2`, in a throwaway home, under zsh
 # and /bin/bash, through `--only` and `--all`.
 T77_U='export V9=9'
@@ -553,15 +547,12 @@ for T77_S in u-between old2 old-u-below edited; do
   esac
 done
 
-# REMOVE is T78's, below: T77 drove it unchanged (a changed block went whole), and that
-# answer is the one T78 retires.
 T66_SHELL=/bin/bash
 
 section "wave-27 T78: remove never deletes a line the user added inside bionic's claude() block"
 #
-# Remove stripped the live block whole on both doors whatever stood between its markers,
-# and under `--all` the page never named the user's line it took. The rule is T77's for
-# setup, applied to remove: the block goes only when its body is byte for byte the current
+# The rule setup keeps, applied to remove: the block goes only when its body is byte for
+# byte the current
 # body, an earlier one (`rc_earlier`), or nothing. Anything else is named by its line
 # range, never asked about, never on the page, never stripped, on both doors and under
 # both shells; two marker pairs are malformed, named by their faults and never asked
@@ -650,16 +641,15 @@ T78_SB="$(new_sandbox)"; T78_RC="$(t66_rc "$T78_SB")"; t78_plant "$T78_RC" u-bet
 T78_PATH_WAS="$T66_PATH"; T66_PATH="$TMP/t78bin:/usr/bin:/bin"
 T78_OUT="$(printf 'y\n' | t66_env "$T78_SB" bash "$REMOVE_SH" --all 2>&1)"
 T66_PATH="$T78_PATH_WAS"
-# A run that named the block never calls the machine clean (review pass 67 P2-1).
+# A run that named the block never calls the machine clean.
 expect_contains "T78 remove --all, no page: nothing else to remove" "nothing for bionic to remove" "$T78_OUT"
 expect_absent "T78 remove --all, no page: …and the machine is not called clean" "already clean" "$T78_OUT"
 expect_same_bytes "T78 remove --all, no page: …the rc byte for byte as it was" "$TMP/t78-before" "$T78_RC"
 
 # THE RETIRED ENVIRONMENT BLOCK WITH A USER'S LINE between its markers is left the same
-# way (A-orch-201 (2)): every door, `--all` included, both shells. Green on the head it was
-# cut from: its body test (`_rm_block_alone`) already leaves it, and a mutant that reads
-# every block as alone loses the user's line on every door (the record's drive). The twin,
-# bionic's line alone between the markers, goes on the page's yes.
+# way: every door, `--all` included, both shells. Its body test (`_rm_block_alone`) leaves
+# it, and a mutant that reads every block as alone loses the user's line on every door. The
+# twin, bionic's line alone between the markers, goes on the page's yes.
 for T78_SH in zsh bash; do
   T66_SHELL="/bin/$T78_SH"
   for T78_D in rm-payload rm-standalone rm-all; do
