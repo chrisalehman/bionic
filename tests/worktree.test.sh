@@ -551,9 +551,9 @@ sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made unde
   git -C "$tree" add "$t.txt" && git -C "$tree" commit -qm "$t: one commit" || return 1
   printf '%s' "$tree"
 }
-sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>
+sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>, and the line's carry of it
   case "$1" in "$WORLD_ROOT"/*) [ -d "$1" ] || { SC_OUT="no tree at $1"; SC_RC=99; return; } ;; *) SC_OUT="not a world tree: $1"; SC_RC=99; return ;; esac
-  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" bash "$SPAWN" ready 2>&1 )"; SC_RC=$?
+  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(ll_log "${1%%/.worktrees/*}")")" 1200 bash "$SPAWN" ready )"; SC_RC=$?
 }
 sc_head() {  # <ready's output> -> its LANDED line's first two words, else its first line's
   local l

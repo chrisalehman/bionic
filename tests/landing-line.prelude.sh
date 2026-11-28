@@ -160,31 +160,13 @@ ll_block_body() {  # <tag> <name> <green|red>
   printf 'git rev-parse HEAD >> "$LL_SIG/%s.runs"\ni=0; while [ ! -e "$LL_SIG/%s.go" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done\n%s' \
     "$1" "$1" "$end"
 }
-# THE WRITER'S CALL AND THE LINE'S CARRY. `ready` enters the row and exits; the line's drainer carries it, detached,
-# and writes the row's words to the line's drain log between `carry <row> <commit>` and `carried <row> rc=<n>`.
-# A drive reads the call's own words into LL_READY and LL_READY_RC; once the call said QUEUED it waits for the row's
-# next `carried` line past where the log stood, and LL_OUT and LL_RC are the carry's words and code. A call that
-# refused is its own answer: LL_OUT and LL_RC are the call's.
-ll_drain_log() { printf '%s/.bionic/docs/record/wave-x/line/drain.log' "$1"; }   # <root>
-ll_drain_at() { if [ -f "$(ll_drain_log "$1")" ]; then wc -c < "$(ll_drain_log "$1")" | tr -d ' '; else echo 0; fi; }   # <root>
-ll_carried() {  # <root> <row> <from byte> -> LL_OUT, LL_RC the row's carry past <from>; 1 when none ended in 120 s
-  local i=0 t
-  while [ "$i" -lt 1200 ]; do
-    t="$(tail -c +$(( $3 + 1 )) "$(ll_drain_log "$1")" 2>/dev/null)"
-    case "$t" in "carried $2 rc="*|*$'\n'"carried $2 rc="*)
-      LL_OUT="$(printf '%s\n' "$t" | awk -v r="$2" '$1 == "carry" && $2 == r { o = ""; on = 1; next }
-        on && $1 == "carried" && $2 == r { printf "%s", o; exit } on { o = o (o == "" ? "" : "\n") $0 }')"
-      LL_RC="$(printf '%s\n' "$t" | sed -n "s/^carried $2 rc=//p" | head -1)"
-      return 0 ;;
-    esac
-    i=$((i + 1)); sleep 0.1
-  done
-  LL_OUT=""; LL_RC=timeout; return 1
-}
-ll_answer() {  # <root> <row> <from byte> — LL_OUT, LL_RC from LL_READY: the carry's once QUEUED, else the call's
-  LL_OUT="$LL_READY"; LL_RC="$LL_READY_RC"
-  printf '%s\n' "$LL_READY" | grep -q "^QUEUED $2 " || return 0
-  ll_carried "$1" "$2" "$3"
+# THE WRITER'S CALL AND THE LINE'S CARRY (tests/lib/carry.sh): a drive reads the call's words into LL_READY and
+# LL_READY_RC, and its answer, the carry's or the call's, into LL_OUT and LL_RC.
+ll_drain_log() { carry_log "$(ll_log "$1")"; }   # <root>
+ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }   # <root>
+ll_answer() {  # <root> <row> <from byte> -> LL_OUT, LL_RC
+  carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; local rc=$?
+  LL_OUT="$CARRY_OUT"; LL_RC="$CARRY_RC"; return "$rc"
 }
 ll_verb() {  # <root> <row> [args] — the writer's one verb, logged, from its tree -> LL_OUT, LL_RC
   local r="$1" t="$2" from
