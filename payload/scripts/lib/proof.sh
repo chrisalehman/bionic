@@ -1889,9 +1889,12 @@ _proof_own_key() {  # <id> <log> -> the held fold <id>'s key as its files stand 
   local p l
   { IFS= read -r p && IFS= read -r l; } < "$_PROOF_HELD_DIR/deps-$1" && [ "$l" -ef "$2" ] && _proof_count sum _proof_own && _proof_held_key "$p" "$l"
 } 2>/dev/null
-_proof_own_pre() {  # <log> -> _PROOF_OWN (the appender's own), `<id> <kept length> <key>` for each held fold of <log> the log still matches
+_proof_own_pre() {  # <log> <line> -> _PROOF_OWN (the appender's own), `<id> <kept length> <key>` for each held fold of <log> the log still matches
   local f m
   _PROOF_OWN=""
+  # A finding or an inherited proof is kept whole beside the facts, and a line of other than ASCII takes more bytes than
+  # its length: each is left to be folded again.
+  case "$2" in "run/v1|ev=finding|"*|"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
   _proof_held_dir || return 0
   for f in "$_PROOF_HELD_DIR"/deps-*; do
     f="${f##*/deps-}"
@@ -1900,9 +1903,6 @@ _proof_own_pre() {  # <log> -> _PROOF_OWN (the appender's own), `<id> <kept leng
 }
 _proof_own_post() {  # <log> <the line written> -> each fold _PROOF_OWN names carried over the line
   local id m n f e="$2" d="$_PROOF_HELD_DIR"
-  # A finding or an inherited proof is kept whole beside the facts, and a line of other than ASCII takes more bytes than
-  # its length: each is left to be folded again.
-  case "$e" in "run/v1|ev=finding|"*|"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
   while IFS=" " read -r id n m; do
     _proof_own_key "$id" "$1" && [ "$_PROOF_KEY_LEN" = "$((n + ${#e} + 1))" ] && bionic_new "$d/.own-$id" || continue
     f=""; IFS= read -r -d '' f < "$d/fold-$id"

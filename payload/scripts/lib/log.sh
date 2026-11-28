@@ -68,7 +68,7 @@ LOG_SEALED_WHY="no seal of this version stood for this open run, so it was seale
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log is a run's
   local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
-  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$1"
+  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$@"
   _log_put_line "$@"; rc=$?
   _log_moved
   [ "$rc" -ne 0 ] || [ -z "$_PROOF_OWN" ] || _proof_own_post "$1" "$_LOG_PUT_TEXT"
