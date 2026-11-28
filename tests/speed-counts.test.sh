@@ -958,7 +958,7 @@ sc_history() {
     mkdir -p .bionic/tmp/runs
     j=1; while [ "$j" -le 20 ]; do
       s="$(printf 'f1x7c0de-0000-4000-8000-0000000b%04d' "$j")"; r=".bionic/tmp/roster-$s.state"
-      printf '# bionic session roster — schema roster-state/v1 — machine-local, safe to delete\n' > "$r"
+      roster_header > "$r"
       i=1; while [ "$i" -le 100 ]; do
         pl="$p/.bionic/docs/plans/epic-09-past/wave-$((100 + (j * 100 + i) % 150 + 1))-past.plan.md"
         if [ "$i" -le 25 ]; then
