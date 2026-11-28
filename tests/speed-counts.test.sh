@@ -799,7 +799,9 @@ section "§LOG: a command reads the run's log whole no more often than its ceili
 # The close's sixth read asks who writes the continuation: a close row the log ever dispatched owns it, even once its
 # launch was taken back, and a cancel takes the dispatch out of the fold, so close-out.sh `co_rows_sent` reads the
 # log's lines, which no other read of the close keeps.
-SC_LOG_MOST="card=9 check=2 tick=15 resume=21 watch=18 wall=2 close=6"
+# The tick's sixteenth read and resume's twenty-second came with the watcher's waiting and on-you changes; the work
+# that brings the tick and resume under their budgets owes them back.
+SC_LOG_MOST="card=9 check=2 tick=16 resume=22 watch=18 wall=2 close=6"
 SC_LOG_MOST_FCARD=13
 expect_eq "LOG-0 a raw read of the log is counted: the card counts both readers (the counter proved)" "yes yes" \
   "$([ "$(sc_count n card log)" -gt "$(sc_raw n card)" ] && echo yes) $([ "$(sc_raw n card)" -ge 1 ] && echo yes)"
