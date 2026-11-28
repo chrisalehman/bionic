@@ -259,7 +259,7 @@ P1=$(make_env 3600s)
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-ALPHA"
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
 swept "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
-# RE-AUTHORED BY T17 (epic-23 wave-20, D10): W-BETA used to be closed by the MET marker above
+# RE-AUTHORED BY T17: W-BETA used to be closed by the MET marker above
 # alone. It is now closed by the ack the Patrol takes once it sees the agent gone — the marker
 # stays because a landed row carries one — so 1.3's "ONE open row" still counts W-ALPHA only.
 # §18 pins the marker-alone case directly.

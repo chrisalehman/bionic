@@ -235,7 +235,7 @@ expect_eq "…naming the row, the agent, the brief's path and its sum" "T1 w99-T
   "$(for k in row name brief sum; do printf '%s\n' "$RD_LOG" | tr '|' '\n' | sed -n "s/^$k=//p"; done | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "…and the plan is not written" "$RD_SUM" "$(shasum < "$RD_PLAN")"
 
-# ---------- the TEAMMATE payload shape (AC-10, epic-16 wave-01 task 0) ----------
+# ---------- the TEAMMATE payload shape ----------
 #
 # FIXTURE FIDELITY: transcribed field for field from
 # .bionic/docs/record/landing-wave-capture-probe.md §3-A — the verbatim
@@ -339,8 +339,8 @@ section "Section 7: hostile repo (AC-8, TDD §8, checklist A2/A3)"
 # real `.bionic/tmp`. It has to record, or none of the refusals below mean
 # anything.
 #
-# THE HOSTILE WORLDS THAT GUARDED THE OBSERVATION RECORD ARE GONE WITH IT (epic-23 wave-15,
-# REQ-2). Three of them stood here — a control that recorded, a symlinked state FILE and a
+# THE HOSTILE WORLDS THAT GUARDED THE OBSERVATION RECORD ARE GONE WITH IT.
+# Three of them stood here — a control that recorded, a symlinked state FILE and a
 # symlinked state DIRECTORY, each asserting that a repo cannot redirect this script's write
 # outside itself. The write they guarded does not happen any more. What this script still
 # writes is the ROSTER row, and the two levels of that path — the state directory and the

@@ -15,7 +15,7 @@
 # supplies the roster file patrol_roster_state reads directly off disk — no
 # session-poker, no cron table, nothing that needs a live CLI.
 #
-# NO doctor.test.sh EXISTED BEFORE THIS SUITE. The broad one (epic-17 W3 S7)
+# NO doctor.test.sh EXISTED BEFORE THIS SUITE. The broad one
 # fingerprinted a whole fixture machine and was deleted at 8582861 (epic-18
 # wave-03, the reliability ruling) with nothing replacing it — this suite
 # covers only the Patrol section, scoped the way tests/rc-item.test.sh scopes

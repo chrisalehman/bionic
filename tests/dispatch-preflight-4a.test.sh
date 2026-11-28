@@ -66,7 +66,7 @@ Suites: tests/widget.test.sh" "w-e13b")"
 # AC-E1.5, the pair: the user stream LEADS with the verdict line, and the knob carries the
 # frame's Fix block.
 #
-# RE-AUTHORED FROM A LINE COUNT TO THE LINE (REQ-2, D2/ADR-030; A-orch-13/A-orch-14). This
+# RE-AUTHORED FROM A LINE COUNT TO THE LINE. This
 # assertion used to read "the Fix block is NOT on the user stream", which was the 1.8.2
 # reading of AC-E1.5: an `exit2` refusal rendered its one line and nothing else, so the
 # absence of any detail text WAS the criterion. D2 reverses that by Chris's own call — an

@@ -48,9 +48,9 @@ cols_c() {  # <string> -> its measured width under the C locale
 
 section "Section 1: every glyph in the closed set measures one column"
 
-# T10 / REQ-9 (AC-9.1, AC-9.2): § and the curly quotes “ ” join the set here —
+# § and the curly quotes “ ” join the set here —
 # the glyphs Chris's screenshot named, which were previously read at their
-# bytes (conservative, AC-9.4's ruling) and so padded a card row short.
+# bytes (conservative) and so padded a card row short.
 #
 # T11 / REQ-10 (A-orch-17, from T10's A-T10.2): × joins them. It is the
 # MULTIPLICATION SIGN, two bytes and one column, and it is not a decorative

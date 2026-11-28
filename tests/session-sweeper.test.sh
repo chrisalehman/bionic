@@ -272,7 +272,7 @@ parse_case mush        "whenever it feels right" 30 UNMET
 parse_case zero        "0 minutes"               30 UNMET
 parse_case units       "20 parsecs"              30 UNMET
 
-# FIXED (epic-16 w2 S2, standalone commit): the parser's header claims "whole numbers only,
+# FIXED (standalone commit): the parser's header claims "whole numbers only,
 # `0.5h` is refused" and "exactly one number-unit pair, `1h30m` is refused", and until this
 # fix neither refusal held — `grep -oE` only reports what it matched, so a decimal point
 # ("0.5h" matches the trailing "5h" and never sees the "0.") and two pairs glued together
@@ -423,7 +423,7 @@ expect_contains "a row that arrived AFTER its ack is counted as closed" "2 row(s
 sweep "$R6" ack
 expect_eq "ack with no name is a usage error (exit 2)" "2" "$RC"
 
-# --- a name cannot forge a ledger field (wave-34 T11, AC-9.2: the pin on `clean`'s fold) ---
+# --- a name cannot forge a ledger field (the pin on `clean`'s fold) ---
 #
 # The name is the operator's own text and it reaches a `|`-delimited line, so `clean` folds a
 # `|` in it to a space first: the line keeps the `name=` it was given and gains no field the
@@ -491,7 +491,7 @@ expect_contains "a patrol ack closes the row for every reader" "|acked=yes|" \
   "$( cd "$R8A" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" verdict by-patrol 2>/dev/null \
       | grep -F 'landing-verdict/v1|' )"
 
-# AN ABANDONED CLOSE IS A CLOSE (wave-19 T1e, audit V-1; ADR-034). `stop-orders.sh stopped`
+# AN ABANDONED CLOSE IS A CLOSE (audit V-1). `stop-orders.sh stopped`
 # closes an UNMET row whose agent a fresh panel shows gone with `--by human --reason
 # abandoned`. The reason says why the row closed without landing; it is never a qualifier
 # on the close, so the verdict line reports the row acked exactly as it does for a hand ack.

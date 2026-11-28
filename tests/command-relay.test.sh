@@ -23,7 +23,7 @@
 #       loaded — against fixtures built with `BIONIC_SETTINGS_FILE` /
 #       `BIONIC_SHELL_RC` pointing at deliberately long paths, and asserts no
 #       printed line exceeds the same 100-column budget doctor.sh already
-#       holds itself to (spec AC-15, doctor.sh:179).
+#       holds itself to (doctor.sh:179).
 #
 # EVERY NEGATIVE IS BESIDE A POSITIVE ON THE SAME EXTRACTOR (no-vacuous-tests
 # rule): each long-path arm has a short-path twin proving the helper leaves an

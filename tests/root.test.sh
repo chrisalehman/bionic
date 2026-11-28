@@ -11,7 +11,7 @@
 #                                  above-home | git-toplevel-fallback |
 #                                  cwd-fallback
 #
-# AND ONE VALUE THE SAME WALK PUBLISHES (§10, epic-23 wave-14 REQ-2/REQ-4):
+# AND ONE VALUE THE SAME WALK PUBLISHES:
 #
 #   BIONIC_WORKTREE                the linked worktree's NAME when rule 1 mapped
 #                                  one, empty in every other topology, and set in

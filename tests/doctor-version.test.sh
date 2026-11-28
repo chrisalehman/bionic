@@ -466,7 +466,7 @@ plugin_source_line() {  # <full-output>
 
 echo "--- 7a: this checkout ---"
 
-# NOT ASSERTED AGAINST THE FULL LITERAL $REPO (fold-in T15, A-orch-40). The
+# NOT ASSERTED AGAINST THE FULL LITERAL $REPO (fold-in T15). The
 # bracket verdict is what `bionic_line` guarantees survives — the path is what
 # it shortens (doctor.sh:2084-2090's own doctrine, proved for the OTHER-
 # checkout case two blocks down by 31g/31h). `bionic_line`'s budget for this

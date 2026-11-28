@@ -300,7 +300,7 @@ fi
 # and no registration is the exact shape the landing sweep spent a wave being:
 # installed, syntactically fine, green in its own suite, and never fired.
 # A hook with a suite, a run line and no registration is installed, green in its own
-# suite, and never fired. THE CHANNEL MOVED (bionic 1.4.0, task ADOPT, spec AC-7): this
+# suite, and never fired. THE CHANNEL MOVED (bionic 1.4.0, task ADOPT): this
 # gate was registered in the governing skill's frontmatter so it would be live exactly
 # while that skill was, and that coupling is the defect — a `/clear`, a compaction or a
 # session the skill was never invoked in left the wall installed and not running, while

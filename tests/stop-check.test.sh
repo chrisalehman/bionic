@@ -116,7 +116,7 @@ make_world() {
 # THE BODY'S SHAPE IS THE REAL ONE, copied from tests/live-agents.test.sh, whose bodies are
 # byte-verbatim captures of this project's own transcript: the separator is U+00B7 and the
 # `[8895ce]` ref suffix is what the reader strips off a name.
-# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh (S17, spec AC-27/AC-28): the self
+# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh: the self
 # line, the `Teammates (N):` header and every teammate row come out of the committed corpus
 # at tests/fixtures/claude/listagents-answers.jsonl with only this suite's names and
 # statuses substituted in place. The private builder that used to sit here re-typed the
@@ -781,7 +781,7 @@ Suites: tests/widget.test.sh"
 # second run under that name. The row this case reads is still the one the real start gate
 # wrote.
 #
-# CLOSED WITH AN ACK, NOT A MET MARKER (epic-23 wave-20 T2, REQ-10, D10). Before T2, a
+# CLOSED WITH AN ACK, NOT A MET MARKER. Before T2, a
 # `landing-swept/v1|state=MET` marker on the roster file closed a name outright. T2's one
 # close predicate, `roster_open_names` (payload/scripts/lib/roster.sh), never asks the
 # roster's own MET markers — a MET marker records that a landing was seen, not that the

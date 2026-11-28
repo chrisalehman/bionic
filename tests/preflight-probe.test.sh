@@ -243,7 +243,7 @@ expect_false "unwritable repo leaves no attestation" [ -e "$SBX/repo/$STATE_REL"
 # failing blocking probe. The delete-on-fail obligation holds here too: a
 # directory can be readable-but-not-writable while holding a perfectly readable
 # prior attestation, and the start gate reads that file and passes — a stale pass
-# outliving the environment it described (§7 row 5, AC-1, checklist A5). The
+# outliving the environment it described (checklist A5). The
 # fixture above deliberately keeps the state dir writable "so the delete path
 # still runs", which is exactly the branch that had no coverage.
 SBX="$(mk_sandbox)"
@@ -551,7 +551,7 @@ else
   expect_eq "write failure releases the state lock" "" "$_lock"
 fi
 
-# AC-8: temp names are unpredictable — two runs, two unrelated names.
+# temp names are unpredictable — two runs, two unrelated names.
 MUT="$(mutate showtmp)"
 if [ -z "$MUT" ]; then
   no "mutation 'showtmp' changed the script" "awk matched nothing — the mktemp step moved"

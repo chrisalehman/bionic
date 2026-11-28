@@ -1,5 +1,4 @@
-# tests/close-out.prelude.sh — THE HALF OF THE CLOSE-OUT SUITE EVERY PART SHARES (wave-39 T6; D1, D13,
-# REQ-3 AC-3.1).
+# tests/close-out.prelude.sh — THE HALF OF THE CLOSE-OUT SUITE EVERY PART SHARES.
 #
 # Sourced by tests/close-out-1.test.sh through -4, after tests/lib/assert.sh, regression-fixture.sh and
 # roster-row.sh. It is not a suite: the runner launches `*.test.sh` only. It sits beside the parts rather than
@@ -110,8 +109,8 @@ add_foreign_unreached_branch() {
 }
 
 # mk_census_fixture <name> <working-branch> <tasks-rows> -> a minimal project good
-# enough for close-out.sh's preflight and `check`'s census line only (D5, REQ-6,
-# ADR-032): a real git repo (one commit, nothing to merge), a `.bionic/config.yaml`
+# enough for close-out.sh's preflight and `check`'s census line only:
+# a real git repo (one commit, nothing to merge), a `.bionic/config.yaml`
 # whose archive-root matches the plan's own so `archive_binding_check` stays silent,
 # and a plan carrying the given `working-branch:` verbatim (any shape — the census no
 # longer derives anything from it) plus the given `## Tasks` table rows. Section 0's

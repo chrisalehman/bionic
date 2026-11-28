@@ -774,7 +774,7 @@ expect_match "the plugin install reached the CLI" \
   '*plugin install bionic@bionic*' "$(cat "$CALLS")"
 expect_match "the substrate install reached brew" '*brew install*' "$(cat "$CALLS")"
 
-# Group 3 — THE MANIFEST (AC-10b, AC-7).
+# Group 3 — THE MANIFEST.
 #
 # THE TWO ROWS THIS SUITE WAS WRITTEN FOR still carry their incident tags in
 # their labels. Both were red the day it was written — `_dep_install_statusline`

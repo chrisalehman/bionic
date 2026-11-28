@@ -24,9 +24,7 @@ RH_LOADED=0
 # shellcheck source=/dev/null
 . "$(dirname "$0")/lib/rehearsal-read.sh"
 
-# ============================================================
 section "§RELEASE-WAITING: the release approval card rendered and waiting on its reply"
-# ============================================================
 # fails-when: the state is not reached through the commands, its sheet lacks the release approval, or the card drawn
 # from it fails its check.
 rt_state release-waiting
@@ -42,15 +40,11 @@ if [ "$RT_RC" = 0 ]; then
   rt_sheet_and_card RW "approve:release decide:goal:asks" "approve:release>8/4 decide:goal:asks>nothing" ""
 fi
 
-# ============================================================
 section "§TRUE: the sheet of the release-waiting state reads true to the person who accepts the release on it"
-# ============================================================
 # The sandbox, its approval and what fails it are rehearsal.test.sh §TRUE's.
 rt_true_state release-waiting
 
-# ============================================================
 section "§FACTS: the sheet's facts read true: every line a measurement naming what it measures, its unit and its source; every goal the plan declares, a close not scaled by fewer than three landed tasks, the suites and the whole run named"
-# ============================================================
 # The sandbox, its goals and what fails it are rehearsal.test.sh §FACTS'.
 rt_facts_state release-waiting
 RT_ROOT="$WORLD_ROOT/release-waiting/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"

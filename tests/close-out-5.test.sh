@@ -93,7 +93,7 @@ rm -rf "$CARRY_MUT"
 
 # CARRY, continued — wave-28 T43 (AC-8.10, D21): what the run inherited and did not settle is carried
 # The run's requirements file disposes of the deferrals the newest continuation under the docs root
-# carries (never the run's own; A-orch-64), under
+# carries (never the run's own), under
 # `## Inherited deferrals`: `adopted: <id> as REQ-<n>`, `again: <id>`, `closed: <id> <reason>`.
 # Close-out writes, after this run's own lines, every inherited line deferred again and every one the
 # requirements file did not dispose of, each as the old continuation wrote it, its `from=` kept. An

@@ -110,7 +110,7 @@ live_home() {  # <label> <sid> -> sets $CLAUDE_HOME
 
 # The six session-keyed classes, planted for one session id. `patrol` gets its `.armed`
 # sibling too — seven files per session, the full set the verb has to reach (AC-6.2,
-# wave-13: `stop-orders` joined the list PATROL_STATE_CLASSES duplicates, patrol.sh:161).
+# `stop-orders` joined the list PATROL_STATE_CLASSES duplicates, patrol.sh:161).
 plant_session() {  # <repo> <sid> [class...]
   local r="$1" sid="$2" c; shift 2
   [ $# -gt 0 ] || set -- roster preflight engaged sweeper patrol stop-orders

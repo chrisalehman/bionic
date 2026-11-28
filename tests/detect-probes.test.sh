@@ -176,7 +176,7 @@ expect_eq "a glyphless one-line listing is still read, not called garbage" \
 
 section "Group 3: detect_plugin_load_state — every way of not knowing"
 #
-# A-3.2: any unrecognized shape is `unknown`, NEVER `loaded`. The cheapest
+# any unrecognized shape is `unknown`, NEVER `loaded`. The cheapest
 # possible bug in a probe like this is a parser that treats "I could not read
 # it" as "it is fine", because that reads green on exactly the broken machine
 # the probe was written for.
@@ -360,7 +360,7 @@ section "Group 6b: detect_plugin_duplicates is BOUNDED, by the same runner (A-6.
 # product does not have.
 #
 # WHAT THE ANSWER MUST BE. Not silence: silence means "no duplicates", which is a claim a
-# probe that could not look has not earned (A-4.S2.8, the same rule the no-jq lane obeys).
+# probe that could not look has not earned (the same rule the no-jq lane obeys).
 # So a timeout renders as the `dup=unknown … cause=` line S2 established, and every caller
 # already knows that shape.
 
@@ -741,7 +741,7 @@ printf '{"env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": 0}}\n' > "$AM_ROOT/.claude/s
 expect_eq "a local numeric 0 is an override, and the local file is the one named" \
   "env:auto-memory override=.claude/settings.local.json dir=none files=0" "$(am_probe)"
 
-# THE CLI'S OWN READING OF THE VALUE (wave-23 T14, critic C-6). The CLI lowercases and
+# THE CLI'S OWN READING OF THE VALUE. The CLI lowercases and
 # trims the value; "1", "true", "yes", "on" mean disable (so no override), and every
 # other value, "0", "false", "no", "off", the empty string and any unknown word, turns
 # memory back on.

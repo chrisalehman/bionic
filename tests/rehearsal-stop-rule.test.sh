@@ -22,9 +22,7 @@ RH_LOADED=0
 # shellcheck source=/dev/null
 . "$(dirname "$0")/lib/rehearsal-read.sh"
 
-# ============================================================
 section "§STOP-RULE: a stop-rule decision put"
-# ============================================================
 # fails-when: the state is not reached through the commands, its sheet lacks the decision, or the card drawn from it
 # fails its check.
 rt_state stop-rule
@@ -35,9 +33,7 @@ if [ "$RT_RC" = 0 ]; then
   rt_sheet_and_card SR "decide:D1" "decide:D1>nothing" ""
 fi
 
-# ============================================================
 section "§TRUE: the sheet of the stop-rule state reads true to the person who accepts the release on it"
-# ============================================================
 # The sandbox, its approval and what fails it are rehearsal.test.sh §TRUE's.
 rt_true_state stop-rule
 RT_ROOT="$WORLD_ROOT/stop-rule/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
@@ -47,9 +43,7 @@ if [ -f "$RT_PLAN" ]; then
     "$(rt_taskline "$RT_OUT" T1 | /usr/bin/grep -q 'state=done .* note=landed ' && echo yes)"
 fi
 
-# ============================================================
 section "§FACTS: the sheet's facts read true: every line a measurement naming what it measures, its unit and its source; every goal the plan declares, a close not scaled by fewer than three landed tasks, the suites and the whole run named"
-# ============================================================
 # The sandbox, its goals and what fails it are rehearsal.test.sh §FACTS'.
 rt_facts_state stop-rule
 

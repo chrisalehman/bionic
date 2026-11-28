@@ -48,7 +48,7 @@ LABELS='Goal Options Recommendation Significance'
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ── extractors and predicates ────────────────────────────────────────────────
+# ── extractors and predicates
 
 # layout <file> -> the body of the file's first ```text fence: the shape, as the skill shows it.
 layout() {

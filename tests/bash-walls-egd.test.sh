@@ -337,7 +337,7 @@ section "§JURIS — the commit wall's jurisdiction: an outside commit it can pl
 # `cd <scratch> && ln -s … payload && git add payload && git commit`. `ln` was not on the
 # placement allow-list (`_eg_git_only`: git, true, :, exit), so the commit was not exempted, and
 # the gate then judged it against THIS run's bound plan ("Step-5 head … is not a commit in the
-# repository at <scratch>"). Two fixes, one ruling (spec D13, tactical 4): the allow-list grows by
+# repository at <scratch>"). Two fixes, one ruling: the allow-list grows by
 # exactly `ln mkdir cp mv rm touch printf echo`, which run in a child or print and cannot move the
 # shell; builtins and `GIT_*=` prefixes stay out. A commit the reader places outside the root but
 # cannot exempt is refused with a jurisdiction message naming the split, and the bound plan is

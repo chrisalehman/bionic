@@ -124,7 +124,7 @@ mk_spec "$T86B" "-"
 /usr/bin/grep -v '^adrs:' "$T86B/$PLAN_REL" > "$T86B/plan.tmp" && mv "$T86B/plan.tmp" "$T86B/$PLAN_REL"
 PRE_86B="$(presence_state "$T86B")/$(sha_of "$T86B/$PLAN_REL")/$(sha_of "$T86B/$EPIC_REL")"
 run_close "$T86B" run
-# WAVE-33 T8 (D8; AC-3.3): a wave with no adrs: in spec or plan used to keep `<fill: ADRs>` in the cell
+# WAVE-33 T8: a wave with no adrs: in spec or plan used to keep `<fill: ADRs>` in the cell
 # and exit 0; the epic row is now written whole, so close-out refuses, naming the field, before any act.
 expect_eq "86.2a: a wave with no adrs: in spec or plan is refused (rc 2), naming the field" "2/yes" \
   "$CO_RC/$(contains "$CO_OUT" "adrs:")"

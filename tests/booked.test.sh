@@ -157,7 +157,7 @@ expect_eq "DT.11 the log's last line is rc=0" "rc=0" "$(tail -n 1 "$DT_LOG" 2>/d
 expect_contains "DT.12 …and the log carries the command's own output" "detached-body" "$(cat "$DT_LOG" 2>/dev/null)"
 expect_eq "DT.13 the run's id is the log's name" "${DT_RUN:-<none>}" "$(basename "$DT_LOG" .log)"
 
-# AC-3.6: the end and the stamp, by the detached side.
+# the end and the stamp, by the detached side.
 bk_wait 5 bk_grep '^ended=' "$DT_REQ"
 expect_eq "DT.14 the gate's request was ended by the run, with its rc" "0" \
   "$(sed -n 's/^rc=//p' "$DT_REQ" 2>/dev/null | tail -n 1)"
@@ -167,7 +167,7 @@ expect_regex "DT.15 the stamp is in T1's own git dir: its head, clean, rc 0, its
   "^stamp/v1[|]head=$T1_HEAD[|]dirty=0[|]rc=0[|]at=[0-9TZ:-]+[|]suites=probe\\.test\\.sh[|]cmd=" \
   "$(tail -n 1 "$T1_STAMPS" 2>/dev/null)"
 
-# AC-3.8: the progress file the run owns.
+# the progress file the run owns.
 expect_eq "DT.16 the detached run exported BIONIC_TEST_PROGRESS=<log>.progress.tsv" \
   "$DT_LOG.progress.tsv" "$(cat "$D/dt.prog" 2>/dev/null)"
 expect_true "DT.17 …and the progress file exists" test -f "$DT_LOG.progress.tsv"

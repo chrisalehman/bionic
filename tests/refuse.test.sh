@@ -126,7 +126,7 @@ cp "$LIB_DIR/loader.sh" "$MUT_DIR/loader.sh"
 
 # mutant <name> <sed-expr> — sets MUT_PATH to a scratch copy of the shipped library with
 # one guard removed. EACH CALL IS PRECEDED BY ITS OWN `anchor file payload/scripts/lib/refuse.sh
-# '<text>'` (wave-35 T23; D16): a mutation whose pattern no longer matches would leave an
+# '<text>'`: a mutation whose pattern no longer matches would leave an
 # unmutated copy and an arm that passes over the shipped file while claiming to have broken it,
 # and the anchor's file and text are literals so `anchors check` confirms them at every
 # landing. It is not made here because a helper's anchor call has a variable for its text.
@@ -466,8 +466,8 @@ expect_status "4q block: the same detail parses on the block wire" "0" "$?"
 expect_contains "4r block: …and the bytes survive there too" "$CTRL" "$CTRL_BACK"
 expect_absent "4s block: …and no raw control byte is on the wire" "$CTRL" "$DRV_OUT"
 
-# A MANY-LINE DETAIL ON THE `deny` WIRE (wave-12 T17). The dispatch gate's refusals ride
-# this field whatever their fault count (wave-19 T4, REQ-7): a lone fault's own detail, or
+# A MANY-LINE DETAIL ON THE `deny` WIRE. The dispatch gate's refusals ride
+# this field whatever their fault count: a lone fault's own detail, or
 # several faults' lines and a marked scaffold — tens of lines either way — because it is
 # the one the measurement proved reaches the model in full. The fixture below keeps the
 # older findings-list shape; the properties it pins do not depend on the shape. Three properties it depends on, pinned here rather than inferred from the
@@ -543,7 +543,7 @@ section "6 — ADR-030: an exit2 refusal prints the detail it computed, bounded"
 # SET `BIONIC_WALL_VERBOSE`, so not one of them could express this. `drive` passes an empty
 # value, which also masks an inherited one from the environment.
 #
-# THE BOUND IS ON WHAT PRINTS, NOT ON WHAT THE MODEL READS (A-T4.1). Twelve is the number
+# THE BOUND IS ON WHAT PRINTS, NOT ON WHAT THE MODEL READS. Twelve is the number
 # the terminal paints before it folds the rest away — the `exit2` row's own field 6, measured
 # on CLI 2.1.263 — so the fold applies where `detail` lands on the USER stream. A channel
 # whose `detail` is model-only (`deny`, `block`) still carries its whole list to the model:
@@ -598,7 +598,7 @@ expect_eq "6p …whose twelfth line is the twelfth line in, unrewritten" "L12" \
 expect_eq "6q …and whose last line names the one it dropped" "+1 more" \
   "$(fold_detail "$FX_D13" | sed -n '13p')"
 
-# --- (c2) THE TRAILING-NEWLINE OFF-BY-ONE (wave-16 T21; walk-2c882be.md §2). A caller
+# --- (c2) THE TRAILING-NEWLINE OFF-BY-ONE (walk-2c882be.md §2). A caller
 # that builds `detail` by appending "…\n" per row hands the helper a string that already
 # ends in a newline; `printf '%s\n' "$1"` then adds a SECOND one, and `awk`'s NR sees the
 # resulting empty final record as one more line to count — twenty real lines read as
@@ -656,7 +656,7 @@ expect_eq "6y MUTANT …so the stream is the whole thirty-two lines the call sit
 # [REQ-2 AC-2.3 KNOB-UNSET SECTION: END]
 
 # --- (f) THE KNOB IS STILL PURE ADDITION, AND THESE TWO ROWS SIT OUTSIDE THE MARKED SPAN
-# BECAUSE OF IT (A-T4.2). Two readers reach `detail` on the user stream: one did not ask
+# BECAUSE OF IT. Two readers reach `detail` on the user stream: one did not ask
 # for it and gets the bounded twelve, because twelve is what that reader's terminal paints;
 # the other typed `BIONIC_WALL_VERBOSE=1` to see the facts, and bounding what they asked
 # for would delete diagnostics on the one path whose purpose is to show them (the
@@ -740,7 +740,7 @@ expect_absent "T47-c6 …and nothing is held back" "more" "$DRV_ERR"
 # --- (d) a long fact with a multi-byte character at the cut, under UTF-8 and under LC_ALL=C ---
 # THE CUT IS bionic_trunc's, which pins LC_ALL=C and drops a whole character by walking off its
 # continuation bytes, so the printed line holds no partial character under either locale
-# (A-T47.3). Both offsets are driven: the character straddling the cut (52 narrow columns then
+# Both offsets are driven: the character straddling the cut (52 narrow columns then
 # `é`, two bytes) and one ending exactly at it (51 then `é`).
 T47_UTF8="$(locale -a 2>/dev/null | grep -i 'utf-\{0,1\}8' | head -1)"
 expect_nonempty "T47-d0 a UTF-8 locale is installed to drive the UTF-8 half" "$T47_UTF8"
@@ -788,7 +788,7 @@ expect_contains "T47-f5 an empty fix" "the fix field is empty" "$DRV_ERR_1"
 t47_drive "" "" exit2 "$FX_VERB" "$(printf 'two\nlines')" "$FX_FIX" "$FX_DETAIL"
 t47_drive "" "" exit2 "$FX_VERB" "$FX_FACT" "$(printf 'two\nlines')" "$FX_DETAIL"
 # A verb so long that no fact budget is left is the caller's value, which the library cannot
-# cut, so the call is refused as today (A-T47.4).
+# cut, so the call is refused as today.
 T47_LONGVERB="$(printf 'v%.0s' $(seq 1 80))"
 t47_drive "" "" exit2 "$T47_LONGVERB" "$FX_FACT" "$FX_FIX" "$FX_DETAIL"
 expect_status "T47-f8 a verb that leaves no room for any fact is still refused" "2" "$DRV_RC"

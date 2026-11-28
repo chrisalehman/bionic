@@ -6,7 +6,7 @@
 # (states the offer, asks ONE consented question via deps.sh's install_dep,
 # degrades cleanly on decline).
 #
-# THE OWNERSHIP-TABLE AGREEMENT (wave-03 spec §Design, "per-dep install" row):
+# THE OWNERSHIP-TABLE AGREEMENT ("per-dep install" row):
 # jit_offer must not grow a private second installer. It has to call install_dep
 # BY NAME so the setup loop and a route's JIT offer always reach the identical
 # function. Group 3 below proves that dynamically: it OVERRIDES install_dep
@@ -37,7 +37,7 @@ JIT_SH="${REPO}/payload/scripts/lib/jit.sh"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# Fixture builders (mirrored tests/plugin-lib.test.sh, deleted at 8582861, epic-18 wave-03)
+# Fixture builders (mirrored tests/plugin-lib.test.sh, deleted at 8582861)
 
 make_stub() {  # <bindir> <name> [exit-code]
   local bindir="$1" name="$2" rc="${3:-0}"
@@ -151,7 +151,7 @@ expect_match "jit_check @playwright/cli absent: names a fix (npm install -g)" \
 
 section "Group 9b: the native when-needed row — ONE question, ONE installer (AC-11)"
 #
-# THE RULING THIS PINS (plan A-4.S4.4-RULING). `impeccable` is `when-needed` AND
+# THE RULING THIS PINS. `impeccable` is `when-needed` AND
 # `native`: the moment to install it is the moment the design route asks, and
 # `install_dep` refuses every native row by design. S4 resolved that by printing
 # a command and asking nothing, which narrowed AC-11's "one question at the

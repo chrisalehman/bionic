@@ -91,7 +91,7 @@ OUT=$(mk_agent_payload "$SID_A" "$IREPO" | bash "$PARTY_DP" 2>&1); ST=$?
 expect_eq "start gate: the producer's own session passes" "0" "$ST"
 # "IN SILENCE" IS NOW "SILENT ABOUT THE ATTESTATION", and the change is a change of
 # CHANNEL, not of strength (wave-session-bound-run). This fixture's sessions are BOUND to
-# the plan written above (write_live_plan, wave-23-fixit-1810 T1): an unbound session's
+# the plan written above (write_live_plan): an unbound session's
 # newest-plan fallback is announced and never acted on, and the gate would refuse this
 # writer with the bind instruction. So no resolution line is expected — that is asserted
 # POSITIVELY as a count of zero, never filtered — and the budget backstop below is lifted

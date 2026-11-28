@@ -415,7 +415,7 @@ s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT")"
 expect_contains "41b5 the CONTROL: the real stop wall refuses an unanswered stand-down on this drive" \
   "stand-down unanswered" "$(s41_reason)"
 
-# ---------- §HOLD-fix (wave-24 T27; critic I4): one pasteable hold line at all three sites ----------
+# ---------- §HOLD-fix: one pasteable hold line at all three sites ----------
 # The tick's STANDDOWN line and the stop wall's stand-down refusal each print
 # the hold command. A bare `<reason>` pasted as printed is a redirect from a file named `reason`;
 # each site now prints the reason as the one quoted placeholder. The tick's and the wall's lines
@@ -463,7 +463,7 @@ expect_absent "41c8 the copy a successor row takes drops held=" "held=" \
 expect_contains "41c9 …while the row it copied from carried it" "held=" "$S41H_ROW"
 poke "$R41H" hold w-nobody "x"
 expect_eq "41c10 hold refuses a name with no row (exit 1)" "1" "$RC"
-# A REASON THAT IS ONLY BLANKS IS NO REASON (wave-24 T27; Step-6 review C3): the tick would
+# A REASON THAT IS ONLY BLANKS IS NO REASON: the tick would
 # print a hold with nothing after its dash. The usage error, and no row is written.
 poke "$R41H" hold w-1 "   "
 expect_eq "41c11 C3 hold with a blank reason is the usage error (exit 2)" "2" "$RC"

@@ -99,7 +99,7 @@ expect_eq "SEV-push2 …a list without severity (an evidence reader's): not push
 expect_eq "SEV-push3 …no key on the row (1.12.0's): not pushed" "1" "$(sev_pushed '')"
 expect_eq "SEV-push5 …a name that only contains the word is not it" "1" "$(sev_pushed severity-old)"
 
-# ---------- an amended, extended or held reader row keeps pushed= (row_copy_args; A-orch-9) ----------
+# ---------- an amended, extended or held reader row keeps pushed= (row_copy_args) ----------
 # The copy hands the key to `roster_row`, which writes it.
 RSEVA="$(make_repo sev-amend)"; new_roster "$RSEVA"
 s30_row "$RSEVA" subagent_type=bionic:critic suites_allowed=none questions=adversarial
@@ -127,7 +127,7 @@ done
 expect_eq "SEV-pri-x a severity outside the set has no cell (exit 1)" " rc=1" "$(sev_pri S5 on)"
 expect_eq "SEV-pri-y …nor a reach outside the set" " rc=1" "$(sev_pri S2 maybe)"
 
-# ---------- §FACT-rate (AC-8.1): a severity and a reach from the two sets, and the count ----------
+# ---------- §FACT-rate: a severity and a reach from the two sets, and the count ----------
 sev_rec r-ok flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag"
 s42_snap "$RSEV" "$PSEV"; sev_add r-ok
 expect_eq "SEV-rate0 §FACT-rate a pushed reader's record with one rated finding registers (exit 0)" "0" "$RC"
@@ -152,7 +152,7 @@ for c in "r-nosev@no severity@rates finding 1 'off'" "r-noreach@no reach@the rea
   expect_contains "SEV-rate …$f says why" "$want" "$OUT"
 done
 
-# ---------- §FACT-table (AC-8.3): each of the eight cells registers with its one outcome ----------
+# ---------- §FACT-table: each of the eight cells registers with its one outcome ----------
 for c in $SEV_CELLS; do
   IFS=: read -r s r p <<EOF
 $c
@@ -178,7 +178,7 @@ sev_rec r-pri-ok flag "findings: 1" "finding: 1 S2 off - written as the table wr
 sev_add r-pri-ok
 expect_eq "SEV-table4 …and one that writes the table's own priority registers (exit 0)" "0" "$RC"
 
-# ---------- §FACT-derive (AC-8.4): the verdict follows from the priorities ----------
+# ---------- §FACT-derive: the verdict follows from the priorities ----------
 sev_rec d-fix-flag flag "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose"
 sev_rec d-defer-fail fail "findings: 1" "finding: 1 S2 off - a side path broken"
 sev_rec d-none-flag flag "findings: 0"
@@ -214,7 +214,7 @@ expect_contains "SEV-mut2 the library refuses a finding to fix beside result: fl
 expect_regex "SEV-mut2b the result mutant runs, and admits that record as flag: §FACT-derive goes red without the refusal" \
   "^flag piece [0-9a-f]+ rc=0$" "$(sev_read "$SEV_MUT/result.sh" "$SEV_DIR/d-fix-flag.md")"
 
-# ---------- a structure reading's two derivations agree (A-orch-34) ----------
+# ---------- a structure reading's two derivations agree ----------
 # F6 holds a structure result to its worst check; the table holds it to the findings. A FAIL check
 # beside no finding to fix, or a finding to fix beside no FAIL check, is refused in one line naming
 # both. Read through the library against the SHIPPED checks file, the one `proof-add` resolves.
@@ -236,14 +236,14 @@ sev_st st-fixflag fail FLAG "findings: 1" "finding: 1 S1 off lib/a.sh:6 data los
 sev_st st-flagagree flag FLAG "findings: 1" "finding: 1 S3 on - only a side path"
 expect_regex "SEV-st4 control: a FLAG check beside a deferral reads as flag" "^flag piece [0-9a-f]+ rc=0$" "$(sev_stread st-flagagree)"
 
-# ---------- §FACT-shown (AC-8.6, the record half): a fix is shown; an unsure: line owes nothing (T32) ----------
+# ---------- §FACT-shown (the record half): a fix is shown; an unsure: line owes nothing (T32) ----------
 sev_rec sh-dash fail "findings: 1" "finding: 1 S2 on - no place named" "shown: 1 bash lib/a.sh"
 sev_rec sh-noshown fail "findings: 1" "finding: 1 S2 on lib/a.sh:4 no command"
 for f in sh-dash sh-noshown; do
   s42_snap "$RSEV" "$PSEV"; sev_add "$f"
   s42_unchanged "SEV-shown §FACT-shown AC-8.6 a finding to fix with no file, line and command ($f)" 1 "$PSEV"
 done
-# AN unsure: LINE SHOWS NOTHING (wave-31 T32; D6, AC-6.3): a finding to fix it stood in for is shown nowhere.
+# AN unsure: LINE SHOWS NOTHING: a finding to fix it stood in for is shown nowhere.
 sev_rec sh-unsure fail "findings: 1" "finding: 1 S1 off - cannot run it here" "unsure: 1 the race needs two machines"
 s42_snap "$RSEV" "$PSEV"; sev_add sh-unsure
 s42_unchanged "SEV-shown2 §FINAL-RATING a finding to fix carrying only an unsure: line (sh-unsure)" 1 "$PSEV"
@@ -277,13 +277,13 @@ expect_eq "SEV-said3 …a deferral whose sentence the run already holds is not n
 SEV_OWED="$(bash -c '. "$1"; proof_findings_owed "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null)"
 expect_contains "SEV-owed proof_findings_owed prints a deferral with the table's priority" \
   'record/wave-01-fixture/t-S2-off.md#1 S2 off defer "the S2 off cell"' "$SEV_OWED"
-# The rating is final (wave-31 T32): the finding beside the unsure: line is owed at the table's priority.
+# The rating is final: the finding beside the unsure: line is owed at the table's priority.
 expect_contains "SEV-owed2 …and the deferral beside an unsure: line at the table's priority, never as a check" \
   "record/wave-01-fixture/sh-defer-unsure.md#1 S3 on defer \"a 'quoted' word wrong\"" "$SEV_OWED"
 expect_eq "SEV-owed3 …each finding once" "1" \
   "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'sh-defer-unsure.md#1 ')"
 
-# ---------- §FACT-old (AC-8.8): a reader not pushed the scale registers as 1.12.0 did ----------
+# ---------- §FACT-old: a reader not pushed the scale registers as 1.12.0 did ----------
 sev_rec o-fail fail
 sev_add o-fail old-crit
 expect_eq "SEV-old §FACT-old AC-8.8 a record with a result and no findings, from a reader with no pushed= key, registers (exit 0)" "0" "$RC"
@@ -314,7 +314,7 @@ printf 'run/v1|ev=finding|ref=record/w/rev.md#2|severity=S2|reach=off|to=deferre
 poke_pressure "$RSEVT" 8192 1.0 tick
 expect_contains "SEV-tick the tick fills the ready row (the path it prints FINDING on)" "poker: FILL T1" "$OUT"
 
-# ---------- §CUR8-sev (AC-8.5): the step into integration follows the derived verdict ----------
+# ---------- §CUR8-sev: the step into integration follows the derived verdict ----------
 # The plan moves to current: 7 and every other fact it owes is planted at C1 by the production
 # placer (§61's way); the adversarial piece fact is then a reading registered through the verb, so
 # what the judge reads is the result the findings derived.
@@ -457,7 +457,7 @@ expect_regex "DEBT-mut1 the debt mutant runs: it reads the S2 off record as flag
 expect_contains "DEBT-mut2 …and with the arm gone the debt-only pass is refused as one finding nothing, so DEBT-P1 goes red" \
   "its findings give pass" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/dbt-only.md")"
 
-# ---------- §DEBT-LEDGER (AC-11.2): the verb writes the ledger from a reading's debt lines ----------
+# ---------- §DEBT-LEDGER: the verb writes the ledger from a reading's debt lines ----------
 DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
 DBT_LOG="$RSEV/.bionic/docs/record/$DBT_SLUG/run.log"
 sev_rec dbt-rec flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" \
@@ -544,7 +544,7 @@ rm -f "$DBT_LOG"
 # ---------- §DEBT-ADOPT (AC-11.2's read-back, wave-30 T32): the next run's ledger takes the carried debt lines ----------
 # Close-out wrote `debt: <concept> <kind> "<sites>" touches=<N> raised-by=<record> from=<wave>` under the
 # continuation's `## Deferrals`; `debt adopt <continuation>` writes each into the bound run's ledger, its
-# touches and raised-by kept, its last cell open, idempotent on concept and kind as `add` is (A-T22.5).
+# touches and raised-by kept, its last cell open, idempotent on concept and kind as `add` is.
 DBT_CONT="$TMPROOT/dbt-cont.md"
 DBT_CL1='debt: tree_count duplicate "lib/b.sh:2, lib/c.sh:5" touches=4 raised-by=record/wave-00-prior/critic-structure.md from=wave-00-prior'
 DBT_CL2='debt: log_shim one-case-abstraction "lib/a.sh:4" touches=2 raised-by=record/wave-00-prior/dbt-rec.md from=wave-00-prior'
@@ -582,7 +582,7 @@ poke "$RSEV" debt adopt
 expect_eq "DEBT-A7 debt adopt with no continuation is a usage error (exit 2)" "2" "$RC"
 rm -f "$DBT_LOG"
 
-# ---------- §DEBT (wave-36 T13; D13, REQ-7 AC-7.2, AC-7.3, AC-7.8; C24, C25, A-orch-1, A-orch-2) ----------
+# ---------- §DEBT ----------
 # `debt add` reads any record carrying grammar-true `debt:` lines, no `reviewed:` line required, so an `assumptions.md`
 # hole line reaches debt.md by verb, never by hand; each line is held to lib/debt.sh `debt_line_ok` before any write.
 # `debt adopt` with no plan named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
@@ -610,7 +610,7 @@ expect_true "DEBT-H3c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-bef
 rm -rf "$SEV_DIR/two words" "$SEV_DIR/asm-free.md" "$DBT_ASM"
 rm -f "$DBT_LOG"
 
-# The unbound adopt (C25, A-orch-2): an engaged session bound to no plan, in a root whose only plan is a
+# The unbound adopt: an engaged session bound to no plan, in a root whose only plan is a
 # CLOSED predecessor that keeps its own ledger. `resolve_run`'s `none` arm hands the tick the newest plan
 # by mtime so it can DISARM; the debt verb is a writer and takes no plan it was not given or bound to. The predecessor is a
 # run at 15: its page, and its log holding its delivered step 9 and its one debt.

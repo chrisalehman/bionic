@@ -420,8 +420,8 @@ section "13: two blockers on a channel that carries no detail — no reason is d
 # headline on the user's stream. One line per blocker, in the order the functions were
 # named, and nothing that was not on that stream before the merge.
 #
-# ADR-030 CLOSED THE SECOND HALF OF THAT FIX AND OPENED A WAY TO DOUBLE IT (epic-23
-# wave-16 T4). `exit2` carries `detail` to the reader now, so the sentence arrives inside
+# ADR-030 CLOSED THE SECOND HALF OF THAT FIX AND OPENED A WAY TO DOUBLE IT.
+# `exit2` carries `detail` to the reader now, so the sentence arrives inside
 # the composed detail — and the extra-lines branch, still printing, put it on the stream
 # TWICE. A refusal prints its detail once: the branch stands down wherever the detail
 # already reached a reader, and the rows below pin ONE occurrence per sentence rather than

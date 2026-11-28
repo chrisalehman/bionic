@@ -49,7 +49,7 @@ expect_eq "INH-2c …beside the hand-holds: the section follows ## Hand-holds, b
 PINO="$(mk_fixture inherited-none)"; advance_to "$PINO" 8
 run_close "$PINO" run
 
-# T33 (D20, critic-adversarial #5; A-orch-32): an existing continuation.md gains the inherited lines under ## Inherited debt,
+# T33 (critic-adversarial #5): an existing continuation.md gains the inherited lines under ## Inherited debt,
 # each once, the person's own text untouched; the section follows ## Hand-holds, which the same merge writes.
 inh_count() { /usr/bin/grep -c -F -x "$2" "$1" | tr -d ' '; }
 PIE="$(mk_fixture inherited-existing)"; advance_to "$PIE" 8
@@ -86,14 +86,14 @@ run_close "$PIE4" run
 
 
 section "§GOVERNED — wave-36 T2 (REQ-1 AC-1.4, D7; ADR-055): the continuation names the root and commit that governed the run"
-# hooks/session-start.sh writes `.bionic/tmp/loaded-<sid>.state` at every session start (wave-36 T1): `root=`,
+# hooks/session-start.sh writes `.bionic/tmp/loaded-<sid>.state` at every session start: `root=`,
 # `commit=` when the root is a checkout of the plugin, `started=`, then one `<sha256> <path>` per loaded file. close-out
 # reads the records of the sessions in the run's Step-4..9 window (the instant of the run's Step-4 event, else of its
 # plan approval's, to now), BEFORE the tmp wipe takes them, and writes one `governed-by: <root> <commit> from
 # <ISO>` per root and commit, in order of the first session that ran it, under `## Governed by` of the continuation
 # and on the card. A record with no commit ran an installed copy: `governed-by: <root> installed <version> from <ISO>`.
 # No record in the window: `governed-by: installed <version>`. The records below are in the writer's shape; the first is
-# this run's own record (wave-36, session 1cee5232, at T1's land), copied, never read live.
+# this run's own record (session 1cee5232, at T1's land), copied, never read live.
 GOV_ROOT="/Users/admin/workspace/personal/bionic/payload"
 GOV_C1="7cb98434e04d97d1a32495806d1f14c54efb8171"
 GOV_C2="1d7930259c3a5e0f2b4d6e8a0c1f3e5d7b9a2c4e"
@@ -608,7 +608,7 @@ section "§SCORECARD — wave-38 T15 (D26): the continuation prints four lines, 
 # Under `## Scorecard`, fenced, exactly:
 #   human stops (autonomous half): <n> · target 1           the register's rounds put after the plan's approved-by:
 #   agent minutes after the final reply: <n> · target 0     roster launches of this plan after the merge approval
-#   widest landing ready→landed: <row> <m> min · target < 15   landing-report --rows, the largest minutes=; 15 is LINE_LANDING_BAR (wave-39 T9)
+#   widest landing ready→landed: <row> <m> min · target < 15   landing-report --rows, the largest minutes=; 15 is LINE_LANDING_BAR
 #   human-wait minutes: <n> · no target (the user's)        those rounds, each opened= to its at=
 #   asks put to you: <n> · <m> min                          the asks put after the approval, overlaps counted once
 # then the sitrep sheet's pace, correctness and waste at close, `pace: …`, `correctness: …` and `waste: …`. A number the

@@ -24,9 +24,7 @@ RH_LOADED=0
 # shellcheck source=/dev/null
 . "$(dirname "$0")/lib/rehearsal-read.sh"
 
-# ============================================================
 section "§FAILED-REVIEW: the build landed, a whole review failed, close-out refused at Step 8"
-# ============================================================
 # fails-when: the state is not reached through the commands, its sheet lacks the waiver or the held merge, or the
 # card drawn from it fails its check.
 rt_state failed-review
@@ -39,15 +37,11 @@ if [ "$RT_RC" = 0 ]; then
   rt_sheet_and_card FR "decide:goal:asks hold:merge waive:structure" "decide:goal:asks>nothing hold:merge>8/4 waive:structure>8/4" waive:structure
 fi
 
-# ============================================================
 section "§TRUE: the sheet of the failed-review state reads true to the person who accepts the release on it"
-# ============================================================
 # The sandbox, its approval and what fails it are rehearsal.test.sh §TRUE's.
 rt_true_state failed-review
 
-# ============================================================
 section "§FACTS: the sheet's facts read true: every line a measurement naming what it measures, its unit and its source; every goal the plan declares, a close not scaled by fewer than three landed tasks, the suites and the whole run named"
-# ============================================================
 # The sandbox, its goals and what fails it are rehearsal.test.sh §FACTS'.
 rt_facts_state failed-review
 RT_ROOT="$WORLD_ROOT/failed-review/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"

@@ -250,7 +250,7 @@ OUT5="$(run_doctor)"
 expect_match "11: a closed run reads as no active run" "*active run*none*" "$OUT5"
 expect_no_match "12: and does not quote a step" "*active run*current: 9*" "$OUT5"
 
-# THE PERMISSION-ANSWERS ROW (wave-25-never-paused, REQ-7, AC-7.3, spec D8/D9). The hook's
+# THE PERMISSION-ANSWERS ROW. The hook's
 # off switch and its answer log, named in the project section: `on`/`off`, and the path
 # `answers_path` returns for this root. Doctor reads and creates nothing, so a missing
 # `.bionic/config.yaml`, a missing log directory and an unset HOME are all rows, not errors.
@@ -318,7 +318,7 @@ section "Section 5: predecessor rosters with open rows"
 # `_run_add` rather than through the live PATROL block that doctor-patrol.test.sh
 # Section 15 covers.
 #
-# RE-AUTHORED BY T17 (epic-23 wave-20, D10): W-ALPHA used to be closed by a MET
+# RE-AUTHORED BY T17: W-ALPHA used to be closed by a MET
 # marker. `patrol_roster_state` now asks `roster_open_names`, the predicate every
 # wall shares, which closes a name only on a sweeper ledger ack stamped after its
 # launch — so W-ALPHA is closed by an ack, and the rows carry a real launch stamp

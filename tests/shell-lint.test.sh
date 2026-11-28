@@ -1,5 +1,5 @@
 #!/bin/bash
-# SHELL LINT — what `bash -n` cannot see (epic-23 wave-28 T37; REQ-11, D28).
+# SHELL LINT — what `bash -n` cannot see.
 #
 # WHAT THIS SUITE OWNS. Every hook and payload script names `#!/bin/bash`, which on macOS is
 # bash 3.2, and a hook runs by its shebang. Three shapes parse clean under `/bin/bash -n`
@@ -8,7 +8,7 @@
 #
 #   CASE           a `case` arm with no opening paren inside `$( … )`, on one line or many,
 #                  quoted or not. In a double-quoted `"$( … )"` it parses, and the function
-#                  fails only when it runs (wave-27 T80: hooks/session-poker.sh's release-check).
+#                  fails only when it runs (hooks/session-poker.sh's release-check).
 #   HEREDOC-CASE   the same arm inside a `$( … )` in the body of a heredoc whose delimiter is
 #                  unquoted: the body is expanded at run time, and the arm fails then.
 #   HEREDOC-PAREN  a heredoc inside `$( … )` whose body holds a lone `)`: 3.2 ends the
@@ -432,7 +432,7 @@ EOF
 expect_contains "…while a planted file left open is named with the frames it ended in" \
   "$TMP/unclosed.sh	top/dq/cs" "$(lint_raw "$TMP/unclosed.sh")"
 
-# A lost brace depth is a lost place too (wave-28 T46). A form the lexer does not know leaves
+# A lost brace depth is a lost place too. A form the lexer does not know leaves
 # its count of `{` and `}` wrong, and from there it owes §LOAD no function, so a library
 # 3.2 leaves half loaded would pass. Two valid forms it does not know, one each way: an
 # arithmetic `for` with a brace body (depth below zero at its `}`), and a `}` straight after
@@ -478,7 +478,7 @@ expect_absent "…while the esac control, read in the same call, is not named" "
 
 section "PARSE — every shell file in the tree parses under the SYSTEM interpreter"
 #
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP (wave-28 T37), rows and mutant
+# MOVED HERE from tests/cross-gate-agreement.test.sh §BP, rows and mutant
 # unchanged. WHY IT EXISTS: cross-gate-agreement.test.sh once shipped a `case` inside a
 # `$( … )`. Its own shebang says `#!/bin/bash`, which on macOS is bash 3.2, and 3.2's parser
 # cannot read that construct, so the file was unparseable by the interpreter it names. It ran
@@ -621,7 +621,7 @@ expect_eq "…and a function defined inside another is not owed at load" \
   "clean_fn helper " \
   "$(lint_raw "$TMP/lib-clean.sh" | LC_ALL=C awk -F'\t' '$1 == "D" { printf "%s ", $3 }')"
 
-# The keyword forms (wave-28 T46): `function name {` and `function name() {` open a body as
+# The keyword forms: `function name {` and `function name() {` open a body as
 # `name() {` does. A lexer that skips the keyword form's `{` reads its `}` as below zero and
 # owes nothing after it, so the early return above went green behind a keyword definition.
 cat > "$TMP/lib-kw.sh" <<'EOF'
@@ -713,7 +713,7 @@ expect_contains "…and the one-line shape" \
   "case-inline.sh:$(mark_line "$TMP/case-inline.sh" MARK-inline): CASE" "$CASE_HITS"
 expect_absent "…while no control, read in the same call, is named" "case-ok.sh" "$CASE_HITS"
 
-# The keyword form inside "$( )" (wave-28 T46): the arm after `function g { case … in` is in a
+# The keyword form inside "$( )": the arm after `function g { case … in` is in a
 # body the lexer must see open. The control is the same function with paren-led arms.
 plant "$TMP/case-fn.sh" <<'EOF'
 #!/bin/bash
@@ -741,7 +741,7 @@ expect_contains "the lint names the arm after \`function g {\` by file and line"
 expect_absent "…while the control, read in the same call, is not named" "case-fn-ok.sh" \
   "$CASE_FN_HITS"
 
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP (wave-28 T37): the one-line grep, over
+# MOVED HERE from tests/cross-gate-agreement.test.sh §BP: the one-line grep, over
 # §PARSE's roster, which reaches tests/ where the lexer does not. A one-line `case` inside a
 # command substitution PARSES under 3.2 and then evaluates to the tail of its own source text —
 # two rows of cross-gate §S2 once read `expected 'no', got ' echo yes ;; *) echo no ;; esac)'`
@@ -839,7 +839,7 @@ expect_contains "…and shape (ii) by file and line" \
   "hd-paren.sh:$(mark_line "$TMP/hd-paren.sh" MARK-hdp): HEREDOC-PAREN" "$HD_HITS"
 expect_absent "…while neither control, read in the same call, is named" "hd-ok.sh" "$HD_HITS"
 
-# The comment 3.2's reader honours (wave-28 T46). A `#` at a word start (the line's start, or
+# The comment 3.2's reader honours. A `#` at a word start (the line's start, or
 # after a blank) comments out the rest of its line: no paren after it counts. So a `(` there
 # hides nothing and a `)` there closes nothing: the first body below leaks, the second prints
 # whole. (Measured under 3.2.57: a mid-word `#`, or one after `;`, `|`, `(`, is no comment.)
@@ -872,7 +872,7 @@ expect_contains "the lint names the ) that leaks, by file and line" \
   "hd-hash.sh:$(mark_line "$TMP/hd-hash.sh" MARK-hho): HEREDOC-PAREN" "$HD_HASH_HITS"
 expect_absent "…and not the ) behind the #, read in the same call" "hd-hash-ok.sh" "$HD_HASH_HITS"
 
-# What 3.2 does when the body RUNS (the plan's T46 ruling, A-orch-23): after the comment's `#`
+# What 3.2 does when the body RUNS (the plan's T46 ruling): after the comment's `#`
 # no quote pairs either, so a lone quote there leaves the next line's `)` lone; and a `#` is a
 # comment only at a line's start or after a blank, as each boundary below was measured.
 # hd_plant <file> <body> -> a script that captures a quoted heredoc holding <body> in "$( )"

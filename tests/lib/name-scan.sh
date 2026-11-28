@@ -9,8 +9,8 @@ set +x +v
 # knows (a space, a tab, a carriage return, a Unicode space) is stripped at both ends, and a
 # line empty after that is skipped (counted, not an entry). Entries are fixed strings, matched
 # case-insensitively: both sides are decoded as UTF-8 (a malformed byte becomes U+FFFD) and Unicode case-folded, whatever the
-# caller's locale. The one exception is an entry's own white space (A-orch-91, A-orch-106,
-# A-orch-115): between two of its words lies a GAP, and a gap matches when it is EITHER
+# caller's locale. The one exception is an entry's own white space:
+# between two of its words lies a GAP, and a gap matches when it is EITHER
 # horizontal white space on one line (spaces, tabs, the Unicode spaces) OR a side, exactly ONE
 # line break (LF, CR LF, CR, VT, FF, NEL, LS or PS), a side. A side is any mix of horizontal
 # white space, at most 24 symbols (a character that is neither a letter, a digit nor white space:

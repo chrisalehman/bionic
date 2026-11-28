@@ -17,7 +17,7 @@ set -euo pipefail
 # unchanged and tests/bash-walls.test.sh owns the composition the process adds.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
-# ---------- the engaged fixture (task-engaged-session, AC-20) ----------
+# ---------- the engaged fixture ----------
 #
 # Since 2026-09-03 this wall only speaks in a session that invoked the canonical-sdlc
 # skill (Chris: "Nothing should apply until bionic is triggered"). The marker that
@@ -200,8 +200,8 @@ section "AC-E1.3/E1.5: every refusal is one line, in the criterion's shape"
 # criterion's own regex and then against the exact wording the ruled table gives it
 # (s12-refusal-wording-draft.md §1 rows 5 through 10).
 #
-# AC-E1.3 IS ABOUT THE VERDICT, AND ADR-030 MADE THAT DISTINCTION VISIBLE (epic-23
-# wave-16 T4/T19). `exit2`'s field 9 (`detail_to_user`) is `yes` now, so the pattern
+# AC-E1.3 IS ABOUT THE VERDICT, AND ADR-030 MADE THAT DISTINCTION VISIBLE.
+# `exit2`'s field 9 (`detail_to_user`) is `yes` now, so the pattern
 # that matched — the value the one line had no room for — rides the same wire as the
 # verdict, bounded, with no knob needed. Until that flip, "the user stream is one
 # line" and "the verdict is one line" were the same measurement on `exit2`, and this
@@ -209,7 +209,7 @@ section "AC-E1.3/E1.5: every refusal is one line, in the criterion's shape"
 # is interrupted by, never wrapped — is the VERDICT, so that is what is counted and
 # compared below; the detail is asserted present as well, with a POSITIVE beside the
 # narrowed count, so a wall that went silent still fails a check that used to catch
-# it (bash-walls.test.sh / protect-main.test.sh, T4, A-T4.9).
+# it (bash-walls.test.sh / protect-main.test.sh).
 
 PDB_LINE_RE='^bionic: [a-z-]+ refused — .+ \(.{1,40}\)$'
 pdb_stderr() {  # <command> -> the hook's stderr, verbatim

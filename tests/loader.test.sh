@@ -12,7 +12,7 @@
 # SOURCING loader.sh RUNS NOTHING: it defines functions, so doctor and the check table can source it
 # for `bionic_loader_pin` and probe a hook's own path without the walk running against theirs.
 #
-# THE THREE CANDIDATE CLASSES (plan §L-LOADER, spec AC-16), later ones evaluated only
+# THE THREE CANDIDATE CLASSES (plan §L-LOADER), later ones evaluated only
 # when the earlier ones fail:
 #   (1) beside the hook. Two spellings of ONE directory, because the shipped tree has
 #       two real shapes: `../scripts/lib` (installed plugin root, hooks/ and scripts/
@@ -468,7 +468,7 @@ eq "E.2b …exit 2" "$S_RC" "2"
 S_OUT="$(e_rm_run --all --only=)"; S_RC=$?
 eq "E.2d …exit 2" "$S_RC" "2"
 
-# --- remove tears down the notification channel setup installed, and only that file (wave-33 T15; T12 loose end) ---
+# --- remove tears down the notification channel setup installed, and only that file (T12 loose end) ---
 RN_HOME="$WORK/rn-home"; mkdir -p "$RN_HOME/.claude/bionic"
 printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic\n' > "$RN_HOME/.claude/bionic/notify"
 printf '80\n' > "$RN_HOME/.claude/bionic/share"

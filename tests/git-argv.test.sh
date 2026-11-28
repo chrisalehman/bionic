@@ -12,7 +12,7 @@
 #              as siblings) and this repo (payload/hooks -> ../hooks symlink,
 #              library under payload/scripts/lib/).
 #   Section 3  every `source`/`.` line in the hooks directory names a file that
-#              exists in the shipped library directory (AC-12, second half).
+#              exists in the shipped library directory (second half).
 #   Section 4  the evidence gate's command reading — it fires on the
 #              git global-option commit spellings and stays silent on prose and
 #              heredoc bodies. It lives here, not in the evidence-gate suite,
@@ -742,7 +742,7 @@ gate_silent "R-12 echo of a timeout commit is silent"    'echo "timeout 60 git c
 gate_silent "R-12 find with no -exec is silent"          "find . -name 'git commit'"
 gate_silent "R-12 sudo of a non-commit is silent"        'sudo git status'
 
-# --- the library-level reading behind those gate answers (AC-11, R-12) ---
+# --- the library-level reading behind those gate answers (R-12) ---
 section "Section 4b: git_argv_expand reads openers, prefixes and -c strings"
 
 has_push() {  # <command> -> yes|no
@@ -765,7 +765,7 @@ eq "R-12 ssh <host>"        "yes" "$(has_push 'ssh box git push origin main')"
 eq "R-12 sh -c"             "yes" "$(has_push "sh -c 'git push origin main'")"
 eq "R-12 eval"              "yes" "$(has_push 'eval "git push origin main"')"
 eq "R-12 bare & separator"  "yes" "$(has_push 'true & git push origin main')"
-# wave-25 T12: the prefix and runner words fold as the program word does (Section 1h has the
+# the prefix and runner words fold as the program word does (Section 1h has the
 # pairs). In the shape Section 6 extracts, so the walls.sh screen is asked about each.
 eq "T12 SUDO"               "yes" "$(has_push 'SUDO git push origin main')"
 eq "T12 BASH -c"            "yes" "$(has_push "BASH -c 'git push origin main'")"
@@ -773,7 +773,7 @@ eq "T12 Eval runs nothing"  "no"  "$(has_push 'Eval "git push origin main"')"
 eq "T12 Env X=1"            "yes" "$(has_push 'Env X=1 git push origin main')"
 eq "T12 TIME then NOHUP"    "yes" "$(has_push 'TIME NOHUP git push origin main')"
 
-# REQ-3 N2 (wave-20 T3): the env spellings are pushes too — protect-main reads this list.
+# the env spellings are pushes too — protect-main reads this list.
 eq "REQ-3 env -C <dir>"        "yes" "$(has_push 'env -C /tmp/r git push origin main')"
 eq "REQ-3 env --chdir=<dir>"   "yes" "$(has_push 'env --chdir=/tmp/r git push origin main')"
 eq "REQ-3 env -i"              "yes" "$(has_push 'env -i git push origin main')"

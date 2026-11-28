@@ -670,7 +670,7 @@ case "$(cat "$M11" 2>/dev/null)" in
   *) ok "…and neither plan's path appears in the marker" ;;
 esac
 # the pair: drop back to one open run on the SAME root and the binding returns. The marker is
-# removed first so this is a FIRST engagement, like the two-run fire above: since T15 (D1 Δ5) a
+# removed first so this is a FIRST engagement, like the two-run fire above: since T15 a
 # re-engagement keeps `plan=none` and never re-runs the count rule (E13d pins that side), so
 # this pair now measures the count alone, which is all it ever meant to measure.
 rm -f "$P11B" "$M11"
