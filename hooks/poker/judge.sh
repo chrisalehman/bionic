@@ -2,8 +2,8 @@
 # hooks/poker/judge.sh — the judge: whether a question is covered at a head, and the verbs that ask it (current,
 # cover).
 #
-# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
-# defines functions only, and is never run by itself.
+# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs; it defines
+# functions only.
 
 # A FAILING QUESTION IS THE PERSON'S TO WAIVE. A reading whose newest fact is
 # result=fail leaves the person the call: fix it, or waive the question. So the judge's every answer
