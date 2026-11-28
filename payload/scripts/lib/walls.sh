@@ -2938,7 +2938,7 @@ validate_net_zero() {
   # tree a row owns (`_EG_RID`) with a merge in progress, the base is MERGE_HEAD, the other parent, and the row is
   # charged what it adds to it. A tree no row owns keeps HEAD: the parent that is not a row's there is HEAD itself.
   if [ -n "${_EG_RID:-}" ] && git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then base=MERGE_HEAD; fi
-  # Each pattern's folder once; a pathspec's order is no matter, so no `sort` is started.
+  # Each folder once; a pathspec's order is no matter.
   while IFS= read -r line; do
     line="${line%/*}"; case " ${dirs[*]-} " in *" $line "*) ;; *) dirs+=("$line") ;; esac
   done < <(loaded_set)
@@ -3036,7 +3036,7 @@ _eg_arms() {
 # The step is the run's newest step event: an integer, or 8b, the adversarial critic's step.
 _EG_MATRIX_RC=""
 _eg_step="$(_run_place "$PLAN")" || _eg_v15_unreadable
-# The reader's answer opens with its `n=` line when a step stands (run.sh run_open reads it the same way).
+# The reader's answer opens with `n=` when a step stands, as run.sh run_open reads it.
 CURRENT=""; case "$_eg_step" in n=*) CURRENT="${_eg_step%%$'\n'*}"; CURRENT="${CURRENT#n=}" ;; esac
 [ -n "$CURRENT" ] || refuse exit2 commit "the run's log holds no step" "record the run's step" \
 "canonical-sdlc plan at version 15: the run's log holds no step event, so the step this commit is judged at is not known.
@@ -3712,7 +3712,7 @@ validate_matrix() {
     [ -n "$ac" ] || continue
     aud="$(placeholder_cell "$aud")"
     # tier enum: the Test design's test type through the scale profile
-    # The loop runs once a criterion on every commit, so it reads its cells in the shell and starts no program.
+    # Once a criterion on every commit: its cells are read in the shell, no program started.
     case "$tier" in T[0-4]) ;; *)
       block_matrix "${ac}'s tier is unknown" "use T0 through T4" \
         "criterion '${ac}' has an invalid tier '${tier}' (want T0..T4: a test type of static, unit, hermetic, live or human)." \
@@ -3771,7 +3771,7 @@ validate_matrix() {
             "matrix row '${ac}' (${tier}) is missing evidence key '${key}' in its AC block." \
             "${live_exit:-add '${key}: <evidence>' to the '${ac}:' block, or waive the row via the Waiver Protocol.}"
         fi
-        # A value of blanks alone is present and blank: trimmed after the presence test, before the blank one.
+        # Blanks alone are present but blank: trimmed between the two tests.
         val="${val#"${val%%[![:space:]]*}"}"; val="${val%"${val##*[![:space:]]}"}"
         if [ -z "$val" ]; then
           block_matrix "${ac}'s ${key} evidence is blank" "record it, or waive the row" \
@@ -4356,7 +4356,7 @@ local MODE FLAT SAFE_FLAT TARGET CLASS ROLE CHAIN_SEGS CHAIN_COUNT CHAIN_ROLE
 local _cfg _seg
 MODE="block"
 if [ -f "$BIONIC_ROOT/.bionic/config.yaml" ]; then
-  # The key's first line, read in the shell: this runs on every Bash call.
+  # Read in the shell: this runs on every Bash call.
   _cfg=""
   while IFS= read -r _seg || [ -n "$_seg" ]; do
     case "$_seg" in farm-out-mode:*) _cfg="${_seg#farm-out-mode:}"; break ;; esac
@@ -4554,12 +4554,8 @@ emit_tier1() {  # $1=class $2=role — deny, or downgrade to a nudge under advis
 }
 
 classify_tier2() {  # $1=flat cmd → sets CLASS ROLE, rc 0 on match
-  # THREE ANCHORED REGEXES, THREE FORKS, AND ALMOST ALWAYS THREE MISSES (REQ-10,
-  # T11). Every one is anchored at `^`, so the command has to START with the
-  # matcher's first word for any of them to fire; the `case` asks exactly that
-  # with a builtin and lets the greps decide only when one of them still can.
-  # A command that begins with none of the four words is the overwhelming case
-  # and now costs nothing. The head arrives with its command word already folded to
+  # Each regex is anchored at `^`, so the `case` lets them decide only when the command starts with one of their
+  # words, and the shell's own `=~` matches them: no program is started. The head arrives with its command word already folded to
   # lower case (`cmd_unwrap_head`, wave-25 T12), so `GIT clone` is matched here as
   # `git clone` and these anchors stay lower-case names.
   #

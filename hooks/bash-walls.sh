@@ -85,7 +85,7 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-# Read in the shell, on every Bash call; a JSON reader is blind to the line end left on it.
+# Read in the shell on every Bash call; jq is blind to a line end left on it.
 IFS= read -r -d '' BIONIC_INPUT || :
 [ -n "${BIONIC_INPUT%$'\n'}" ] || exit 0
 # `// empty` IS THE SPELLING FOUR OF THE FIVE USED. protect-main's own read had no

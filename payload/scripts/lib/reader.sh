@@ -94,7 +94,7 @@ reader_record() {  # <plan> -> its record directory; 2 when the plan sits where 
   case "$name" in *.md) ;; *) return 2 ;; esac
   # A folder that cannot be entered is no run's plan; a shell that died entering it (a process refused) is no answer,
   # and its exit is passed on, so a caller can tell "no record" from "not looked up".
-  # The folder is cut off in the shell, as `dirname` would give it: the judge asks this once per reader of the log.
+  # `dirname` in the shell: the judge asks this once per reader of the log.
   case "$1" in */*) dir="${1%/*}"; dir="${dir:-/}" ;; *) dir=. ;; esac
   dir="$(cd "$dir" 2>/dev/null && pwd -P)" || { rc=$?; [ "$rc" -gt 2 ] || rc=2; return "$rc"; }
   _reader_slug "$dir" "$name"; up="${dir%/*}"
