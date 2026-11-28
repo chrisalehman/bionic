@@ -10,7 +10,9 @@
 # settles the ledger (lib/owed.sh) for the waivable questions: each `failing` review line opens
 # `waive:<question>`, the key the waive verb closes, carrying the line the refusal prints; every other
 # question's item is closed, its block gone (a passing reading over the fix). Opening is idempotent per
-# key, so a second refusal on the same question is one item. Prints nothing; never changes the verdict.
+# key, so a second refusal on the same question is one item. Never changes the verdict. With PV_CHECK set (the
+# check-only advance) it writes and closes nothing and counts each item it would open as opened, so the no-channel
+# line is the advance's, word for word.
 #
 # AN UNRULED MATRIX ROW IS THE PERSON'S TO RULE. Asked with a second argument, the matrix rows the advance to 8
 # finds unruled (`cur8_unruled`), it opens `row:<AC>` for each, the key the release approval card settles with its
@@ -22,20 +24,20 @@ cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -
   for q in $PROOF_QUESTIONS; do
     fl="$(printf '%s\n' "$1" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $(NF - 1) == "failing" { print; exit }')"
     if [ -n "$fl" ]; then
-      OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1 && o=yes
-    else
+      if [ -n "${PV_CHECK:-}" ] || OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1; then o=yes; fi
+    elif [ -z "${PV_CHECK:-}" ]; then
       poker_owed_close "$PV_REPO" "waive:$q" "no longer failing"
     fi
   done
   [ "$#" -ge 2 ] || return 0
   for k in $2; do
-    OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1 && o=yes
+    if [ -n "${PV_CHECK:-}" ] || OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1; then o=yes; fi
   done
   while IFS= read -r k; do
     case "$k" in row:?*) : ;; *) continue ;; esac
     /usr/bin/grep -qxF "${k#row:}" <<< "$2" || poker_owed_close "$PV_REPO" "$k" "ruled"
   done <<OWED_ROWS
-$(OWED_ROOT="$PV_REPO" owed_list 2>/dev/null | cut -f1)
+$([ -n "${PV_CHECK:-}" ] || OWED_ROOT="$PV_REPO" owed_list 2>/dev/null | cut -f1)
 OWED_ROWS
   [ -z "$o" ] || owed_unheard >&2 || :
   return 0
@@ -187,8 +189,8 @@ cur7_judge() {  # <step>   (named for Step 7, the first step it judges; it judge
   [ -z "$unruled" ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
   out="$(facts_state "$PV_PLAN" "$PV_HEAD8" 2>"$PV_NEW.judge")"; rc=$?
   err="$(cat "$PV_NEW.judge" 2>/dev/null)"; rm -f "$PV_NEW.judge"
-  # The check-only advance (`current <N> --check`; wave-38 T1, D20) takes this judgment and not its ledger write.
-  if [ "$rc" -ne 2 ] && [ -z "${PV_CHECK:-}" ]; then
+  # The check-only advance (`current <N> --check`) takes this judgment and prints its words, not its ledger write.
+  if [ "$rc" -ne 2 ]; then
     if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi
   fi
   # THE APPROVAL IS ASKED LAST, once every other fact the run owes holds: it is the person's last stop, and asked
