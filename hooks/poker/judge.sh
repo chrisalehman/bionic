@@ -82,8 +82,7 @@ cur8_unruled_line() {
 # cur7_judge <step> -> returns when lib/proof.sh `facts_state` says every fact the bound plan owes holds at
 # the working head, with that head in PV_HEAD8; otherwise refuses `current <step>`, exit 1, the plan unchanged,
 # printing each owed line that does not hold, in the judge's own words: the owed suite, or the commit the walk
-# cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing whatever the
-# judge printed, whatever the reason.
+# cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing what the judge printed.
 # STEPS 7 AND 8 ASK IT: `current 7` is held to the same judge `current 8` is, so a run never leaves Step 6 with its
 # floor behind the head.
 # WHENEVER THE PLAN HAS A ROW THAT INTEGRATES, whatever its other rows, or is in the order build, regression, review,
@@ -97,9 +96,8 @@ cur8_unruled_line() {
 # checkout holds is judged where its ref points, and a branch that names no commit is refused: there is no head, so the
 # floor is uncovered.
 # cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc
-# THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under
-# a refused line (`cur7_judge`) and what prints it on ask (the `cover` verb), so the two cannot say different
-# things of one range. Never called from the tick, `sched_facts_state`, `live_judge` or any wall: a person asks.
+# THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under a refused line (`cur7_judge`) and
+# what prints it on ask (the `cover` verb), so the two cannot say different things of one range. Never called from the tick, `sched_facts_state`, `live_judge` or any wall: a person asks.
 cover_basis() {
   if ! bionic_need proof.sh facts_cover; then
     printf 'cover: the proof record (lib/proof.sh) cannot be loaded from %s\n' "$BIONIC_LIB" >&2
