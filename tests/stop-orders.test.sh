@@ -37,7 +37,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 so_slug() { bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$HERE/../payload/scripts/lib" "$1" 2>/dev/null; }  # <path>
 
 # expect_status, expect_contains, expect_absent are the framework's
-# (tests/lib/assert.sh) — S9b removed the private shadows here (AC-12); same
+# (tests/lib/assert.sh) — S9b removed the private shadows here; same
 # semantics (contains/absent are literal substring, argument order unchanged).
 
 SID="6c85684c-9588-45a0-bd26-e8c46956c94f"
@@ -71,21 +71,21 @@ so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims]
   return 0
 }
 
-# THE AGENT SAID SO (wave-24 T9, REQ-4 AC-4.8; D3). MET is a landed deliverable AND a completion
+# THE AGENT SAID SO. MET is a landed deliverable AND a completion
 # signal after the launch; a fixture whose session transcript carries a panel but no report
 # reads a landed row UNMET without one. A row meant to read MET gets its Done marker, written now.
 so_said() {  # <repo> <name> -> the marker path, the marker written
   mkdir -p "$1/.bionic/tmp"; : > "$1/.bionic/tmp/$2.done"; printf '%s/.bionic/tmp/%s.done' "$1" "$2"
 }
 
-# THE LANDING'S MARK (wave-28 T6; D7): what `line_publish` writes on a landed row's roster line,
+# THE LANDING'S MARK: what `line_publish` writes on a landed row's roster line,
 # by the library's one marker (`roster_mark_landed`), never a fixture's own spelling of it.
 so_mark() {  # <repo> <name> <landed commit> — the name's roster line marked landed
   bash -c '. "$1" && roster_mark_landed "$2" "$3" "$4" 2026-10-07T03:30:00Z' _ \
     "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" "$1/.bionic/tmp/roster-$SID.state" "$2" "$3"
 }
 
-# A BOUND PLAN (wave-20 T8, REQ-1, D1). standdown lands a tree onto the session's bound
+# A BOUND PLAN. standdown lands a tree onto the session's bound
 # plan's `working-branch:` and nowhere else, so every fixture that expects a LANDED line binds
 # this session to a plan naming the branch its checkout holds. The marker is binding.sh's shape.
 so_bind_plan() {  # <repo> <working-branch> -> echoes the plan path
@@ -160,7 +160,7 @@ expect_status "an order over a MET contract is recorded too" 0 "$ST"
 run_orders "$R3" order ghost
 expect_status "an order for an unknown name is still recorded" 0 "$ST"
 
-# ---------- the order's ATTRIBUTION: who said stop (AC-1.1; T1, D1) ----------
+# the order's ATTRIBUTION: who said stop
 #
 # An order used to mean one thing: a human said stop. From 1.8.0 it means one of two things —
 # a human said stop, or a VERIFIED LANDING did (the Patrol writes one for every row whose
@@ -310,7 +310,7 @@ roster_row_fixture status=identified session="$ADOPT3B_PRED" name=adopted-waived
   waiver='probe only — a throwaway read-only agent for the standdown/adopt walk' \
   tool_use_id=toolu_01S17FIX >> "$ADOPT3B_ROSTER"
 
-# `adopt` decides nothing in a session that never engaged bionic (AC-10) — the same guard
+# `adopt` decides nothing in a session that never engaged bionic — the same guard
 # session-poker.test.sh's fixtures carry, planted by hand here since this suite has no
 # engagement helper of its own.
 : > "$R3B/.bionic/tmp/engaged-$SID.state"
@@ -354,7 +354,7 @@ git -C "$R7" worktree remove --force "$R7WT" >/dev/null 2>&1
 
 section "Section 6: standdown LANDS NOTHING; a row is stoppable by its roster mark (wave-28 T6; REQ-3, D7)"
 #
-# THE LANDING IS THE LINE'S (wave-28 T6; D7). Until 1.13.0 standdown merged each discharged row's
+# THE LANDING IS THE LINE'S. Until 1.13.0 standdown merged each discharged row's
 # tree itself. A row now lands through `ready`
 # (the line's one publish), which marks its roster line `landed=<40-hex> landed_at=<ISO-UTC>`, and
 # the writer's tree goes at `stopped <name>` (§TREE). So standdown merges nothing, removes
@@ -670,7 +670,7 @@ run_orders "$R9" stopped --by human
 expect_status "stopped takes the target first, as order does" 2 "$ST"
 expect_contains "…and says so" "the target comes first" "$ERR"
 
-# ---------- standdown: an acked row keeps its address until a FRESH panel shows it gone ----------
+# standdown: an acked row keeps its address until a FRESH panel shows it gone
 R10="$(make_repo standdown-acked)"
 R10SLUG=$(so_slug "$R10")
 mkdir -p "$R8CFG/projects/$R10SLUG"
@@ -693,7 +693,7 @@ run_orders_cfg "$R10" standdown
 expect_contains "under a stale panel the acked-gone row keeps its address" \
   "acked-gone@session-6c85684c   (acked — acked-gone)" "$OUT"
 
-# ---------- standdown ENDS THE LEASE of an acked-and-gone row too (wave-19 T1b, R2) ----------
+# standdown ENDS THE LEASE of an acked-and-gone row too
 #
 # `continue`-ing out of the acked-and-gone branch before the LANDED/REFUSED block runs
 # means the common path — land, stop, tick ack — never reaches the landing for that row:
@@ -728,7 +728,7 @@ expect_status "standdown over an acked-and-gone row with a tree exits clean" 0 "
 R11_SD=$(printf '%s\n' "$OUT" | sed -n '/STAND DOWN/,/LEFT ALONE/p')
 expect_absent "the acked-and-gone row is kept out of READY (AC-1.3 unchanged by R2)" \
   "acked-gone-lease" "$R11_SD"
-# STANDDOWN LANDS NOTHING (wave-28 T6; D7): the row lands through `ready`, and its tree goes at
+# STANDDOWN LANDS NOTHING: the row lands through `ready`, and its tree goes at
 # `stopped` once its roster line carries the mark. Its tree is reported, as it stands.
 expect_absent "…and no LANDED line claims it" "LANDED branch=acked-gone-lease" "$OUT"
 if [ -d "$R11/.worktrees/acked-gone-lease" ]; then
@@ -860,7 +860,7 @@ expect_absent "…and acks nothing" "|name=claims-live-gone|" "$(s13_ledger)"
 kill "$CLAIMS_MARKER_PID" 2>/dev/null
 wait "$CLAIMS_MARKER_PID" 2>/dev/null
 
-# ---------- standdown never merges the tree a panel-gone override closed (T1f unchanged) ----------
+# standdown never merges the tree a panel-gone override closed (T1f unchanged)
 #
 # T1f's rule stands: `_land_row_tree` merges only MET/WAIVED. An acked STILL-LIVE-and-gone
 # row's tree stands, reported the same way an abandoned UNMET tree does — no new lease path

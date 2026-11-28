@@ -471,7 +471,7 @@ expect_eq "G8.badcat an unknown category is malformed input, rc 2" "2" \
 
 section "§G10 the answer log is in no workspace"
 
-# The log's path is the project's log directory under the user's home (D9). It is read from
+# The log's path is the project's log directory under the user's home. It is read from
 # the lib that owns it: `answers_path` once the hook row has added it, else the directory of
 # `audit_path` beside which D9 places it.
 G10_HOME=$SANDBOX/home

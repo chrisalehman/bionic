@@ -6,7 +6,7 @@
 # tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in
 # tests/dispatch-preflight.prelude.sh.
 #
-# FOUR SHARDS, ONE SUITE (wave-30 T1; design ledger Δ7, D8; AC-5.1). This suite ran for
+# FOUR SHARDS, ONE SUITE. This suite ran for
 # 1,462 s at width 4, the longest in the roster, so it is split by section into four files
 # that the runner schedules side by side. Each is a gating suite by location, and each passes
 # alone:
@@ -54,7 +54,7 @@ expect_empty "irrelevant tool produces no stderr" "$GATE_ERR"
 # active-wave machinery (resolve_docs_root / the plan-directory find) — this
 # is the textual half of A7's hoist proof; the behavioral half is above.
 TOOL_LINE=$(grep -n '\[ "\$TOOL_NAME" = "Agent" \]' "$GATE" | head -1 | cut -d: -f1)
-# RE-POINTED (epic-23 wave-11-lean-spine, REQ-1f). The first thing this gate pays for is
+# RE-POINTED. The first thing this gate pays for is
 # no longer its own `session_run` call: `bionic_context` resolves the root, the session id
 # and the run verdict in one, and THAT is the line the relevance check must precede. What
 # is pinned is unchanged — nothing touches disk before the cheap check.
@@ -306,7 +306,7 @@ expect_absent "the refusal does not name the attestation fix command" "preflight
 expect_status "a refused dispatch writes no roster row" "1" \
   "$([ -f "$(roster_path "$REPO" "$SID_A")" ] && echo 0 || echo 1)"
 
-# ---- deliverable PRESENT: wholly unaffected ----
+# deliverable PRESENT: wholly unaffected
 REPO=$(make_repo r10w2 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-hasdeliv")"
@@ -314,7 +314,7 @@ expect_status "a brief that names a deliverable is not touched by the wall" "0" 
 expect_absent "…and prints no refusal" "BLOCKED" "$GATE_ERR"
 expect_status "…and is journalled as before" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
 
-# ---- progress absence stays WARN-ONLY: only the deliverable escalated ----
+# progress absence stays WARN-ONLY: only the deliverable escalated
 BRIEF_NO_PROGRESS='Your task: build the widget.
 Expected artifact: .bionic/docs/record/w99-noprog.txt
 Expected duration: ~25 minutes.
@@ -327,7 +327,7 @@ expect_status "an absent PROGRESS path still passes — only the deliverable esc
 expect_contains "…and is still warned" "progress" "$GATE_ERR"
 expect_absent "…and is never phrased as a refusal" "BLOCKED" "$GATE_ERR"
 
-# ---- the waiver: refusal becomes a warning that echoes the reason ----
+# the waiver: refusal becomes a warning that echoes the reason
 BRIEF_WAIVED='Your task: answer one question from the tree; nothing durable is produced.
 Deliverable-waiver: read-only reconnaissance, the answer is the report itself
 Expected duration: ~10 minutes.
@@ -352,7 +352,7 @@ expect_status "…and fabricates no deliverable path" "" "$(roster_field "$ROW" 
 expect_absent "the waiver reason does not swallow the field after it" \
   "10 minutes" "$(roster_field "$ROW" waiver)"
 
-# ---- a waiver with no reason is not a waiver ----
+# a waiver with no reason is not a waiver
 BRIEF_EMPTY_WAIVER='Your task: do the thing.
 Deliverable-waiver:
 Expected duration: ~10 minutes.
@@ -364,7 +364,7 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_EMPTY_WAIVER" "w99-emptywa
 expect_eq "a reasonless waiver does not open the wall" "deny" "$GATE_VERDICT"
 expect_contains "…and the refusal still names the escape" "Deliverable-waiver:" "$GATE_VERR"
 
-# ---- the ordinary brief records no waiver ----
+# the ordinary brief records no waiver
 REPO=$(make_repo r10w6 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-nowaiver")"
@@ -447,7 +447,7 @@ expect_status "the prune leaves attestations alone" "0" \
 section "S10g — a roster WRITE FAILURE is a refusal, never an admission (wave-28 T70)"
 #
 # TDD §7 said starts fail open and the roster was a ledger, not a wall. That was the wrong rule
-# (wave-28 T70, A-orch-205 to 212): a dispatch the roster does not carry is one no later wall can
+# a dispatch the roster does not carry is one no later wall can
 # judge, so a launch that cannot be journalled is refused in the dispatch wall's own shape and
 # nothing is spawned. The row is built and appended last, after every wall has spoken, so the
 # refusal leaves no row behind.

@@ -11,7 +11,7 @@
 # delete or migrates the retired ~/.zshrc block, how doctor renders the pair,
 # and the settings-writer shape env.sh delegates to. tests/setup.test.sh,
 # tests/remove.test.sh, and tests/doctor.test.sh used to cover those in turn —
-# all three were deleted at 8582861 (epic-18 wave-03) and nothing replaced
+# all three were deleted at 8582861 and nothing replaced
 # them, so none of this is tested from outside this file today. This file's
 # writes still route through env.sh's own writer rather than restating it,
 # same as always.
@@ -51,17 +51,15 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 command -v jq >/dev/null 2>&1 || { echo "env.test.sh: jq is required"; exit 1; }
 
-# ---------------------------------------------------------------------------
 # Fixtures
 #
-# FIXTURE FIDELITY (spec AC-5). The shape below is this machine's own
+# FIXTURE FIDELITY. The shape below is this machine's own
 # settings.json as it stood on 2026-08-21 — an `env` object holding a name that
 # is NOT bionic's beside a `permissions` object and other top-level keys. That
 # combination is the whole risk surface: a write that assigned `.env` instead of
 # merging into it would delete a user's tokens, and a write that rebuilt the
 # document would drop `permissions`. The key names in the record are this
 # machine's; the values are not, and are not needed to reproduce the shape.
-# ---------------------------------------------------------------------------
 
 # <path> — a settings file with a foreign env name and a permissions block.
 plant_settings_populated() {
@@ -131,7 +129,7 @@ expect_eq "ENV_KEYS is exactly the four names bionic owns" \
   "CLAUDE_CODE_ENABLE_TODO_TOOLS BASH_MAX_TIMEOUT_MS CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS CLAUDE_CODE_DISABLE_AUTO_MEMORY" \
   "$(env_run "$TMP/nonexistent.json" -- eval 'echo "$ENV_KEYS"')"
 
-# The fourth name (wave-23 D4, REQ-2): the CLI's auto-memory store is a channel
+# The fourth name: the CLI's auto-memory store is a channel
 # that loads text into every session with no review and no owner, so bionic owns
 # the off switch the same way it owns the other three names.
 expect_eq "the auto-memory name defaults to 1, which is off" "1" \
@@ -148,7 +146,7 @@ expect_match "setup gives the auto-memory name a reason that names memory" \
 expect_absent "…and not the fallback every unlisted name gets" \
   "a setting bionic needs" "$ENV_WHY_MEM"
 
-# THE COPY IS PINNED TO THE ORIGINAL, BYTE FOR BYTE (wave-23 D4, AC-2.3). remove.sh's
+# THE COPY IS PINNED TO THE ORIGINAL, BYTE FOR BYTE. remove.sh's
 # standalone door cannot source env.sh, so `RM_ENV_KEYS` is a literal copy of
 # `ENV_KEYS`, and a name added to env.sh and not there is a name bionic sets and
 # never removes. Both literals are read straight out of the two files by `sed`,

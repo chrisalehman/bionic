@@ -25,21 +25,15 @@
 # not `<name>=<value>`, no RUN_LOG, a LOG_AT off the shape); 1 the write failed. The write is the landing record's one append
 # (`_wt_proofs_put`: a private file copied by one write(2)), so two writers' lines never interleave.
 #
-# THE SEAL (lib/seal.sh). A line for a run's log is written inside `seal_write`: under the seal's short lock
-# the run is checked against its seal, the line is written, and the run is sealed again from its files on disk.
-# The check comes first so that an honest line written after a change made around the tool cannot vouch for
-# that change: whatever the check catches is kept in the seal as changed, the line is still appended, and no
-# later append clears it. The run is the plan the log is joined to by the record's name (`_log_plan`, the
-# inverse of lib/reader.sh `reader_log`, confirmed by it); a log no plan names, or one in no repository, takes
-# the line with nothing sealed. A lock that cannot be had in its wait (many writers at once) leaves the line
-# appended unsealed, a note of it left first beside the seal (`seal_owe`), so the next check reads that line,
-# and only that line, as the tool's own: an honest writer that met the lock is never a change caught, and a
-# line no note names is caught beside it. A call out of shape (64) leaves no note, and its line is caught.
-# A RUN FOUND WITH NO SEAL is sealed as it stands, and the sealing is written first, as one `hand` line,
-# `what=seal`, through the hand events' one writer, then the caller's line. Only a run that a fresh fold of its
-# log reads open is sealed so, never one a kept answer reads open, and never under a dry call (BIONIC_DRY_STEP),
-# whose step is not the run's: a closed run, or a dry call, takes its line with no seal made. A seal that
-# stands is checked and kept under a dry call as under any other, since the line it writes is real.
+# THE SEAL (lib/seal.sh). A line for a sealed run's log carries its tag (`seal_tag`), made before the write and
+# written in it, so the line is its own accounting: no lock is waited on and nothing is written after it. The run
+# is the plan the log is joined to by the record's name (`_log_plan`, the inverse of lib/reader.sh `reader_log`,
+# confirmed by it); a log no plan names, or one in no repository, takes the line untagged.
+# A RUN FOUND WITH NO SEAL, or with one of an earlier shape, is sealed as it stands, and the sealing is written
+# first, as one `hand` line, `what=seal`, through the hand events' one writer, then the caller's line. Only a run
+# that a fresh fold of its log reads open is sealed so, and never under a dry call (BIONIC_DRY_STEP), whose step is
+# not the run's: a closed run, or a dry call, takes its line with no seal made. A line to a seal that stands is
+# tagged under a dry call as under any other, since the line is real.
 #
 # bash 3.2 (ADR-001).
 
@@ -70,7 +64,7 @@ log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not 
   _log_put "$RUN_LOG" "${line}|at=${at}" || return 1
 }
 
-LOG_SEALED_WHY="no seal stood for this open run, so it was sealed as it was found"
+LOG_SEALED_WHY="no seal of this version stood for this open run, so it was sealed as it was found"
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log is a run's
   local rc
@@ -81,8 +75,8 @@ _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log 
 _log_put_line() {
   local log plan
   log="$(_seal_canon "$1")"
-  _log_plan "$log" || { _wt_proofs_put "$1" "$2"; return; }
-  plan="$_LOG_PLAN"
+  # A run whose plan is gone is still the seal's: its log is the one the seal names.
+  if _log_plan "$log"; then plan="$_LOG_PLAN"; elif seal_plan_of "$log"; then plan="$SEAL_OF"; else _wt_proofs_put "$1" "$2"; return; fi
   seal_stands "$plan"
   case "$?" in
     0) ;;
@@ -93,12 +87,8 @@ _log_put_line() {
        fi ;;
     *) _wt_proofs_put "$1" "$2"; return ;;
   esac
-  seal_write "$plan" "$log" _wt_proofs_put "$1" "$2"
-  case "$?" in
-    75) seal_owe "$plan" "$2"; _wt_proofs_put "$1" "$2"; return ;;
-    64) _wt_proofs_put "$1" "$2"; return ;;
-  esac
-  return "$SEAL_RC"
+  seal_tag "$2" || { _wt_proofs_put "$1" "$2"; return; }
+  _wt_proofs_put "$1" "$SEAL_TAGGED"
 }
 
 # _log_moved -> a log was written to. Inside a held command (lib/proof.sh `_proof_facts_held`) every key line the command

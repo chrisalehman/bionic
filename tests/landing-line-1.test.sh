@@ -24,7 +24,7 @@ expect_eq "(e1) line_record names the bound plan's landing record, the run's log
 CE="$(ll_carrier)"
 ll_ready "$RE" T1 "$CE" >/dev/null; RCE=$?
 expect_eq "(e2) a ready event is appended (rc 0)" "0" "$RCE"
-LE1="$(ll_ev "$RE" ready)"
+LE1="$(ll_ev "$RE" ready | log_untag)"
 expect_regex "(e2) …as one line in the interface's shape, at= ISO-UTC last" \
   "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=[0-9a-f]{40}\\|branch=wt/T1\\|tree=${RE}/.worktrees/T1\\|suites=a.test.sh\\|debt=-\\|carrier=${CE}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$LE1"
 line_event "$PE" verdict row=T1 "commit=$(ll_head "$RE")" "suite=a|b" result=green log=- >/dev/null 2>&1; RCB=$?
@@ -120,7 +120,7 @@ expect_eq "(s1) the working branch is the proved candidate, exactly" "$KS1" "$(l
 expect_eq "(s1) …and the checkout that holds it is there, clean" "$KS1:" \
   "$(git -C "$RS" rev-parse HEAD):$(git -C "$RS" status --porcelain)"
 expect_regex "(s1) the published event names that candidate" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=${KS1}\\|kind=queue\\|by=-\\|why=-\\|branch=wt/T1\\|head=[0-9a-f]{40}\\|at=" "$(ll_ev "$RS" published)"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=${KS1}\\|kind=queue\\|by=-\\|why=-\\|branch=wt/T1\\|head=[0-9a-f]{40}\\|at=" "$(ll_ev "$RS" published | log_untag)"
 expect_eq "(s1) …and T1 leaves the fold" "" "$(line_state "$PS")"
 ll_ready "$RS" T2 "$(ll_carrier)" >/dev/null
 KS2="$(ll_cand "$RS" T2 "$KS1")"; ll_green "$RS" T2 "$KS2"
@@ -283,7 +283,7 @@ git -C "$RG" merge -q --no-ff -m "a person merges T1 by hand" wt/T1
 HG="$(ll_head "$RG")"
 expect_eq "(g1) after a plain merge of its branch, the next read closes T1" "" "$(line_state "$PG")"
 expect_regex "(g1) …marked landed by git, naming the accepted head" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=${HG}\\|kind=git\\|by=-\\|why=-\\|at=" "$(ll_ev "$RG" published)"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=${HG}\\|kind=git\\|by=-\\|why=-\\|at=" "$(ll_ev "$RG" published | log_untag)"
 line_state "$PG" >/dev/null
 expect_eq "(g2) a second read adds nothing" "1" "$(ll_ev "$RG" published | awk 'END { print NR }')"
 git -C "$RG" merge -q --no-ff -m "and T2, never on the line" wt/T2
@@ -329,7 +329,7 @@ expect_eq "(d1) the publish is refused by the guard (rc 6)" "6" "$LL_RC"
 expect_absent "(d1) …never the landing tree" ".bionic/tmp/landing" "$LL_OUT"
 expect_absent "(d1) …and nothing of stamps" "stamps" "$LL_OUT"
 expect_eq "(d1) nothing is published" "$HD" "$(ll_head "$RD")"
-expect_regex "(d1) the row is returned with why=guard" "^run/v1\\|ev=returned\\|row=T1\\|why=guard\\|detail=.bionic\\|at=" "$(ll_ev "$RD" returned)"
+expect_regex "(d1) the row is returned with why=guard" "^run/v1\\|ev=returned\\|row=T1\\|why=guard\\|detail=.bionic\\|at=" "$(ll_ev "$RD" returned | log_untag)"
 expect_true "(d1) the project's .bionic is still a directory" test -d "$RD/.bionic" -a ! -L "$RD/.bionic"
 RD2="$(ll_world)"; HD2="$(ll_head "$RD2")"
 git -C "$RD2/.worktrees/T1" add -f .bionic && git -C "$RD2/.worktrees/T1" commit -qm "T1: the link, committed"
@@ -364,7 +364,7 @@ expect_eq "(r1) ready exits 0" "0" "$LL_RC"
 expect_nonempty "(r1-pre) a candidate was built" "$KR"
 expect_regex "(r2) the entry: the ready event, with the row, the roster name, the suites, the debt, the session of its launch line, the debt's token and its time" \
   "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=${T1R}\\|branch=wt/T1\\|tree=${RR}/.worktrees/T1\\|suites=a.test.sh\\|debt=-\\|sid=${WORLD_SID}\\|until=-\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" \
-  "$(ll_ev "$RR" ready)"
+  "$(ll_ev "$RR" ready | log_untag)"
 expect_eq "(r2) …and it is the first line the landing wrote to the log" "ready" "$(ll_acts "$RR" | head -1 | cut -d'|' -f2 | sed 's/^ev=//')"
 expect_eq "(r3) the verb log holds the one verb, ready" "ready" "$(cat "$(world_verbs)")"
 expect_eq "(r4) the branch is the candidate: the row merged onto the accepted head" "$KR $HR $T1R" \
@@ -691,7 +691,7 @@ expect_eq "(x1) …printing RED, the suite and the log's path, then the command 
 expect_contains "(x1) …a log that holds the failing line" "FAIL: a planted red" "$(cat "$LX" 2>/dev/null)"
 expect_eq "(x1) the branch's head is unchanged" "$HX" "$(ll_head "$RX")"
 expect_regex "(x2) the verdict is red on the candidate" "\\|commit=${KX}\\|suite=a.test.sh\\|result=red\\|log=${LX}\\|" "$(ll_ev "$RX" verdict)"
-expect_regex "(x2) …and the row is returned, naming the log" "^run/v1\\|ev=returned\\|row=T1\\|why=red\\|detail=${LX}\\|at=" "$(ll_ev "$RX" returned)"
+expect_regex "(x2) …and the row is returned, naming the log" "^run/v1\\|ev=returned\\|row=T1\\|why=red\\|detail=${LX}\\|at=" "$(ll_ev "$RX" returned | log_untag)"
 expect_eq "(x3) T1 leaves the line" "" "$(line_state "$(ll_plan "$RX")")"
 RC1="$(ll_rworld)"; HC1="$(ll_head "$RC1")"
 printf 'one\n' > "$RC1/T1.txt"; git -C "$RC1" add T1.txt; git -C "$RC1" commit -qm "the branch writes T1.txt too"
@@ -824,7 +824,7 @@ expect_eq "(n1) a suite promising 600 s and a call given 60 s: the call says QUE
 expect_eq "(n2) …and the line carries the row to its landing" "0|LANDED T1" \
   "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)"
 # ll_req_last: hoisted to tests/landing-line.prelude.sh (part 2 calls it)
-N2V="$(ll_ev "$RN" verdict)"
+N2V="$(ll_ev "$RN" verdict | log_untag)"
 expect_regex "(n2f-pre) the gate's request for the run holds its promise and its admission and end" '^600 [0-9]+$' \
   "$(ll_req_last c.test.sh promise) $(ll_req_last c.test.sh actual)"
 expect_eq "(n2f) AC-4.2 the verdict carries promised=600 and actual= the gate's ended less admitted, after width=" \
@@ -958,7 +958,7 @@ LT1="$RT/.bionic/docs/record/wave-x/line/T1-a-${KT:0:12}.log"; LT2="$RT/.bionic/
 expect_eq "(t1) two runs with no end line: ready exits 70" "70" "$LL_RC"
 expect_eq "(t1) …printing STALLED, both logs and the end line it read for" \
   "STALLED T1 ${LT1},${LT2} — neither log holds the end line ready reads: \"a.test.sh: <p>/<t> passed, <f> failed\"" "$LL_OUT"
-expect_regex "(t1) …one stalled event naming both logs" "^run/v1\\|ev=stalled\\|row=T1\\|logs=${LT1},${LT2}\\|at=[0-9T:-]+Z$" "$(ll_ev "$RT" stalled)"
+expect_regex "(t1) …one stalled event naming both logs" "^run/v1\\|ev=stalled\\|row=T1\\|logs=${LT1},${LT2}\\|at=[0-9T:-]+Z$" "$(ll_ev "$RT" stalled | log_untag)"
 expect_eq "(t1) …two runs, no third" "none none" "$(ll_results "$RT" T1 "$KT")"
 expect_eq "(t1) …the entry kept on the line, stalled, nothing returned or published" "T1 stalled||$HT" \
   "$(line_state "$(ll_plan "$RT")" | cut -f1,7 | tr '\t' ' ')|$(ll_ev "$RT" returned)|$(ll_head "$RT")"
@@ -1344,7 +1344,7 @@ expect_eq "(k3) the part holds each stated sentence, unescaped, in the order reg
 expect_eq "(k4) the part keeps its place before The landing numbers" "### The work|### Known limits|### The landing numbers" "$(kl_heads "$RK")"
 expect_contains "(k5) the older entry's part is untouched" "- an older limit" "$(kl_old "$RK")"
 expect_contains "(k6) the run's log names the commit as the row's render: a part, with the row that published it and no row" \
-  "run/v1|ev=published|part=known-limits|commit=$KL_T|branch=wave/x|tree=$(cd "$RK" && pwd -P)|by=T3|at=" "$(ll_ev "$RK" published)"
+  "run/v1|ev=published|part=known-limits|commit=$KL_T|branch=wave/x|tree=$(cd "$RK" && pwd -P)|by=T3|at=" "$(ll_ev "$RK" published | log_untag)"
 expect_eq "(k7) the checkout holding the branch is at the commit" "$KL_T" "$(git -C "$RK" rev-parse HEAD)"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
 expect_eq "(k8) a second render finds the part listed: exit 0, no commit" "0|$KL_T" "$KL_RC|$(kl_tip "$RK")"

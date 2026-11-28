@@ -28,7 +28,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1).
+# The one bound-marker builder.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 # Overridable so the table can be driven against a MUTATED COPY without the
@@ -81,7 +81,7 @@ printf '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 
-# ---------------------------------------------------------------- fixtures
+# fixtures
 #
 # FIXTURE FIDELITY: the PreToolUse envelope is FAITHFUL to
 # .bionic/docs/record/epic-15-kill-interception-experiment.md §2.2 (CLI 2.1.220
@@ -135,7 +135,7 @@ make_world() {
                  # rewrite this whole table to one answer — open, silent — exactly the way
                  # an unarmed Patrol would have. The unengaged direction is a row of its
                  # own below, never the table's default.
-                 # BOUND TO THE WAVE'S PLAN (wave-23-fixit-1810, REQ-1, D1): an unbound
+                 # BOUND TO THE WAVE'S PLAN: an unbound
                  # session's newest-plan fallback is announced and never acted on, and the
                  # start gate refuses its writer with the bind instruction.
                  bound_marker "$repo" "$_psid" "$repo/.bionic/docs/plans/epic-99/wave-01.plan.md"
@@ -209,7 +209,7 @@ payload() {  # <tool_name> <sid|-> <transcript|-> <cwd> <task_id-or-command|->
     # "pass in silence"; a fieldless brief is a malformed dispatch, whose warning
     # is a different claim, driven in tests/dispatch-preflight.test.sh S10c.
     # The `Suites:` line joins the well-formed brief for the same reason the labels above
-    # are here (S13, spec AC-20): the start gate refuses a brief declaring neither `Files:`
+    # are here: the start gate refuses a brief declaring neither `Files:`
     # nor `Suites:`, so without it the POSITIVE PAIR would be a malformed dispatch and the
     # row's own §7 direction ("pass in silence") could never be measured.
     Agent)    input=$(jq -n --arg d "a dispatch" --arg p 'Expected artifact: .bionic/docs/record/w99.txt
@@ -230,7 +230,7 @@ Suites: tests/widget.test.sh' \
      + (if $tr == "-" then {} else {transcript_path:$tr} end)'
 }
 
-# ---------------------------------------------------------------- the worlds
+# the worlds
 
 IFS='|' read -r A_REPO A_TR A_SUB <<< "$(make_world active yes)"
 plant_agent "$A_SUB" "aworker-1111111111111111" "worker"
@@ -301,7 +301,7 @@ jq -n --argjson p "$$" --arg s "$SID_A" '{pid:$p, sessionId:$s}' > "$CLAUDE_CONF
 # `start|attested` (below) is THE POSITIVE PAIR and its §7 direction is literal silence on
 # both streams.
 
-# THE STOP GATE'S POSITIVE PAIR, re-founded (epic-23 wave-15, REQ-2; ADR-028). It used to be
+# THE STOP GATE'S POSITIVE PAIR, re-founded. It used to be
 # a world with an observation RECORDED through the real producer→recorder→gate path, because
 # the gate admitted a stop only against such a record. The gate observes its target itself
 # now and refuses exactly one state — alive and undelivered — so what makes a stop pass is a
@@ -452,7 +452,7 @@ plant_agent "$U_SUB" "aworker-1111111111111111" "worker"
 mkdir -p "$U_REPO/.bionic/tmp"
 chmod 500 "$U_REPO/.bionic/tmp"
 
-# A2 (spec AC-12): a scratch directory INSIDE the active project, outside any git tree.
+# A2: a scratch directory INSIDE the active project, outside any git tree.
 # The dispatch wall used to require a git toplevel and exited silently without one, so a
 # dispatch from here disarmed arming, containment and rostering at once. `project_root`
 # walks for the nearest real `.bionic` instead, and this row is the far side of that line.
@@ -475,16 +475,16 @@ A2PLAN
 A2_SCRATCH="$A2_ROOT/scratch/deep"
 mkdir -p "$A2_SCRATCH"
 
-# ---------------------------------------------------------------- the driver
+# the driver
 
 DRV_ST=0; DRV_OUT=""; DRV_ERR=""
 drive() {  # <condition>
   local p
   case "$1" in
-    # --- start gate ---------------------------------------------------------
+    # --- start gate
     start:irrelevant-tool)  p=$(payload Bash "$SID_A" "$A_TR" "$A_REPO" "echo hi") ;;
     start:empty-cwd)        p=$(payload Agent "$SID_A" "$A_TR" "" -) ;;
-    # A2 (spec AC-12): a non-git cwd is no longer the question — whether there is a
+    # A2: a non-git cwd is no longer the question — whether there is a
     # PROJECT is. The two rows differ by a `.bionic` directory above the cwd and nothing
     # else, which is the whole of what Decision A2 changed.
     start:non-git-cwd-no-bionic) p=$(payload Agent "$SID_A" "$A_TR" "$SANDBOX/plain" -) ;;
@@ -498,7 +498,7 @@ drive() {  # <condition>
     start:attested-unbound) p=$(payload Agent "$SID_A" "$TU_TR" "$TU_REPO" -) ;;
     start:probe-refuses)    p=$(payload Agent "$SID_A" "$U_TR" "$U_REPO" -) ;;
     start:watch-stopped)    p=$(payload Agent "$SID_A" "$Q_TR" "$Q_REPO" -) ;;
-    # --- stop gate ----------------------------------------------------------
+    # --- stop gate
     stop:irrelevant-tool)   p=$(payload Read "$SID_A" "$A_TR" "$A_REPO" -) ;;
     stop:empty-cwd)         p=$(payload TaskStop "$SID_A" "$A_TR" "" worker) ;;
     stop:non-git-cwd)       p=$(payload TaskStop "$SID_A" "$A_TR" "$SANDBOX/plain" worker) ;;
@@ -550,7 +550,6 @@ drive() {  # <condition>
   return 0
 }
 
-# ============================================================
 # THE TABLE. One row per driven condition; the `direction` column is the §7 cell
 # it discharges. OPEN = exit 0; CLOSED = exit 2 (the code that blocks the tool
 # call), or `deny` = exit 0 with a PreToolUse deny verdict (the start gate's brief/state
@@ -564,13 +563,12 @@ drive() {  # <condition>
 # AND wears no agent-address shape is not this gate's business) — distinct from
 # SILENT-WITH-ANNOUNCE, whose announce line is the auto-probe's, not this one's.
 # ALLOWED-WITH-REASON = exit 0, stdout empty, the `STOP ALLOWED` line on stderr, and the target's
-# roster row copied again with `reason=unmet: …` (wave-31 T32, D6; A-orch-41 ruling 4): the stop gate
+# roster row copied again with `reason=unmet: …`: the stop gate
 # records its own verdict on a live writer whose contract is undelivered and denies nothing. The eight
 # worlds that once reached the "still working, nothing delivered" deny (exit 2) are this case now.
-# RE-PINNED (epic-23 wave-13-fixit-180, T14, D8): `stop|unresolvable` no longer
+# RE-PINNED: `stop|unresolvable` no longer
 # passes through — an unrostered, non-address-shaped, non-bash-task-shaped
 # target is now REFUSED (2, loud), matching T5's restored no-row stop refusal.
-# ============================================================
 TABLE='
 start|irrelevant-tool|0|silent|Start gate — any ambiguity, anywhere: OPEN, silent
 start|empty-cwd|0|silent|Start gate — any ambiguity, anywhere: OPEN, silent
@@ -614,7 +612,7 @@ section "§7 rows driven as behaviour (AC-10)"
 while IFS='|' read -r surface cond want_exit want_loud row; do
   [ -n "$surface" ] || continue
   drive "$surface:$cond"
-  # DENY = CLOSED on the start gate's one refusal wire (wave-19 T4, REQ-7): exit 0 with a
+  # DENY = CLOSED on the start gate's one refusal wire: exit 0 with a
   # PreToolUse deny verdict on stdout. The verdict, not the status, is the block.
   if [ "$want_exit" = "deny" ]; then
     _fd_deny=""
@@ -679,9 +677,7 @@ done <<EOF
 $(printf '%s' "$TABLE")
 EOF
 
-# ============================================================
 section "the ambiguity row says WHICH fault it is (T29)"
-# ============================================================
 #
 # THE DIRECTION COLUMN CANNOT SEE A REASON, and for this one row that is not enough.
 # `stop|ambiguous` shares its §7 cell — CLOSED, loud — with eleven other stop rows, so an

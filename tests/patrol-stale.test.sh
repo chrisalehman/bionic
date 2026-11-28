@@ -18,7 +18,7 @@ REPO="${BIONIC_SCRIPTS_DIR}"
 PATROL_SH="${REPO}/payload/scripts/lib/patrol.sh"
 
 # expect_eq, expect_true are the framework's (tests/lib/assert.sh) — identical
-# semantics to the private definitions this suite carried (S7, AC-12).
+# semantics to the private definitions this suite carried.
 expect_true "payload/scripts/lib/patrol.sh exists" test -f "$PATROL_SH"
 expect_true "patrol.sh passes bash -n" bash -n "$PATROL_SH"
 

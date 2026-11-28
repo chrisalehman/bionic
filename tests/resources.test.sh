@@ -75,7 +75,7 @@ field() {
   printf '%s\n' "$1" | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2-
 }
 
-# ════════════════════════════════════════════════════════════ §A — the constants block
+# §A — the constants block
 
 section "A — constants carry their datum (AC-24: 'every constant carries its datum and date')"
 
@@ -116,7 +116,7 @@ expect_true "CORES_PER_SUITE names the full-suite record it was measured from" \
 expect_true "MEM_PER_SUITE_GB cites the tests/run.sh:83-89 kill datum" \
   grep -q 'tests/run.sh:83-89' "$LIB"
 
-# ════════════════════════════════════════════════════════════ §B — resources_budget
+# §B — resources_budget
 
 section "B — resources_budget: memory hard, compute soft, disk for trees (AC-24)"
 
@@ -144,7 +144,7 @@ expect_eq "2c/4GB/10GB → test_jobs 4 (clamped up)"              "4"  "$(field 
 expect_eq "2c/4GB/10GB → worktrees 20 (disk binds)"             "20" "$(field "$B3" worktrees)"
 
 # fixture-fidelity: THIS machine, probed 2026-09-02; CORES_PER_SUITE measured on it 2026-09-03
-# (AC-32). Its answer is narrower than the hand-derived budget the wave ran under (suites 18,
+# Its answer is narrower than the hand-derived budget the wave ran under (suites 18,
 # writers 22) — the measurement moved the compute term from `cores` to floor(18/1.61) = 11.
 B4="$(resources_budget 18 128 1700)"
 expect_eq "18c/128GB/1700GB (this machine) → suites 11 (floor(18/1.61))" "11" "$(field "$B4" suites)"
@@ -173,7 +173,7 @@ expect_true "non-numeric argument is refused (non-zero exit)" [ "$?" -ne 0 ]
 resources_budget 8 8 >/dev/null 2>&1
 expect_true "a missing argument is refused (non-zero exit)" [ "$?" -ne 0 ]
 
-# The Step-0 skill text (REQ-5, AC-5.1) names the probe and what its estimate is worth.
+# The Step-0 skill text names the probe and what its estimate is worth.
 # This row reads the RENDERED sentence itself — never a copy pasted into this suite — so
 # a future edit that drifts the doc from the real API goes red here, not silently. It
 # then runs the call exactly as the sentence describes it.
@@ -197,7 +197,7 @@ else
   echo "FAIL: $STEP0_RECIPE_MD is not readable"
 fi
 
-# ════════════════════════════════════════════════════════════ §C — resources_probe
+# §C — resources_probe
 
 section "C — resources_probe reads THIS machine (AC-24; shape and plausibility only)"
 
@@ -227,7 +227,7 @@ PB="$(resources_budget "$P_CORES" "$P_MEM" "$P_DISK")"
 expect_regex "probe output feeds resources_budget without editing" '^writers=[0-9]+ suites=[0-9]+ worktrees=[0-9]+ test_jobs=[0-9]+$'\
   "$PB"
 
-# ════════════════════════════════════════════════════════════ §D — resources_pressure
+# §D — resources_pressure
 
 section "D — resources_pressure: HOLD and EMERGENCY thresholds (AC-30)"
 
@@ -277,7 +277,7 @@ R_LIVE="$(resources_pressure "$P_CORES")"
 expect_regex "live pressure answers a legal state" '^state=(ok|hold|emergency) free_mb=[0-9]+ load_1m=[0-9]+(\.[0-9]+)? '\
   "$R_LIVE"
 
-# ════════════════════════════════════════════════════════════ §E — attestation v2
+# §E — attestation v2
 
 section "E — the preflight attestation is version 2 and carries the machine + the budget (AC-25)"
 
@@ -333,7 +333,7 @@ expect_eq "the recorded budget is what the library derives from the recorded mac
   "$(resources_budget "$(att_field cores)" "$(att_field mem_gb)" "$(att_field disk_free_gb)") source=probe" \
   "$BUD"
 
-# ════════════════════════════════════════════════════════════ §F — the reader takes 1 and 2
+# §F — the reader takes 1 and 2
 
 section "F — the attestation reader accepts version 1 and version 2 (AC-25)"
 
@@ -387,7 +387,7 @@ read_att "$ATT"
 AFTER="$(ls "$SBX/repo/.bionic/tmp" | sort | tr '\n' ' ')"
 expect_eq "--read changes nothing in the state directory" "$BEFORE" "$AFTER"
 
-# ════════════════════════════════════════════════════════════ §G — degraded library
+# §G — degraded library
 
 section "G — a missing library degrades the attestation to v1, never blocks the probe (fail-open)"
 
@@ -438,7 +438,7 @@ expect_eq "restoring resources.sh flips the same attestation to version 2" "2" \
 expect_true "the restored attestation carries a budget line" \
   grep -q '^budget=' "$DATT"
 
-# ════════════════════════════════════════════ §H — the percentage sensors (AC-13)
+# §H — the percentage sensors
 
 section "H — resources_pressure reads free % and swap %, behind env pins (AC-13)"
 
@@ -570,7 +570,7 @@ STUB
   expect_eq "Darwin: a zero swap total reads 0 %, never a divide fault" "0" "$(field "$RZ" swap_pct)"
   expect_eq "Darwin: the free-% read still lands beside the zero swap" "44" "$(field "$RZ" free_pct)"
 
-  # An unreadable sensor degrades to -1 — a field the band ignores, never a hold (AC-13).
+  # An unreadable sensor degrades to -1 — a field the band ignores, never a hold.
   mkdir -p "$TMPROOT/stub-broken"
   cp "$STUBS/memory_pressure-broken" "$TMPROOT/stub-broken/memory_pressure"
   cp "$STUBS/sysctl" "$TMPROOT/stub-broken/sysctl"
@@ -595,7 +595,7 @@ R_LIVE_PCT="$(resources_pressure "$P_CORES")"
 expect_regex "live pressure carries both percentages in range" '^state=(ok|hold|emergency) free_mb=[0-9]+ load_1m=[0-9]+(\.[0-9]+)? free_pct=(-1|100|[0-9]{1,2}) swap_pct=(-1|100|[0-9]{1,2})$'\
   "$R_LIVE_PCT"
 
-# ════════════════════════════════════════════════ §I — pressure_band (AC-13, AC-14)
+# §I — pressure_band
 
 section "I — pressure_band: the four bands and their exact edges (AC-14)"
 
@@ -641,7 +641,7 @@ pressure_band 44 69 1.6 0 >/dev/null 2>&1; expect_eq "cores 0 refuses with 2" "2
 pressure_band 44 69 1.6 >/dev/null 2>&1;   expect_eq "a missing argument refuses with 2" "2" "$?"
 pressure_band xx 69 1.6 8 >/dev/null 2>&1; expect_eq "a non-numeric percentage refuses with 2" "2" "$?"
 
-# ═════════════════════════════════════════════════════ §J — the ring (AC-16)
+# §J — the ring
 
 section "J — pressure_sample appends one line and prunes to the window (AC-16)"
 
@@ -694,7 +694,7 @@ printf 'not-a-sample\n' >> "$RING"
 expect_eq "a malformed line is not a sample and never enters the window" "2300 2301" \
   "$(window_ts "$RING" 2301)"
 
-# --- §J.2 — THE PRUNE: rare, mktemp-named, and it keeps every in-window line ----------
+# --- §J.2 — THE PRUNE: rare, mktemp-named, and it keeps every in-window line
 #
 # It fires only above PRESSURE_RING_MAX_LINES, which is why the appends above rewrote
 # nothing. Planted: 600 stale lines (well outside the window) plus three inside it.
@@ -719,7 +719,7 @@ expect_eq "the prune keeps EVERY line inside the 300 s window, and the new one" 
 expect_eq "and it leaves no temp file behind in the ring's directory" "0" \
   "$(find "$(dirname "$PRING")" -name 'pressure.ring.prune.*' | grep -c .)"
 
-# --- §J.3 — CONCURRENCY: no sampler loses another sampler's line (review C-1) ---------
+# --- §J.3 — CONCURRENCY: no sampler loses another sampler's line (review C-1)
 #
 # The defect: `${ring}.tmp.$$` is the PARENT shell's pid, so every background subshell of
 # one shell wrote and renamed ONE temp path. Measured pre-fix: 12 concurrent samplers left
@@ -750,7 +750,7 @@ wait
 expect_eq "12 samplers in 12 SEPARATE processes leave 12 lines" "12" \
   "$(wc -l < "$PRING2" | tr -d ' ')"
 
-# --- §J.4 — the old predictable temp path is not written through ---------------------
+# --- §J.4 — the old predictable temp path is not written through
 #
 # `>` follows a symlink and truncates its target, and `${ring}.tmp.$$` was fully
 # predictable. Nothing writes that name any more.
@@ -770,7 +770,7 @@ expect_eq "a symlink pre-planted at the old temp path is not followed" "PRECIOUS
 expect_eq "and the sample still landed on the ring" "1" \
   "$(wc -l < "$SRING" | tr -d ' ')"
 
-# The default path is machine-scoped under the config dir (AC-16, D4).
+# The default path is machine-scoped under the config dir.
 RHOME="$TMPROOT/ringhome"
 mkdir -p "$RHOME"
 ( unset BIONIC_PRESSURE_RING
@@ -784,7 +784,7 @@ expect_true "with no override the ring lands under CLAUDE_CONFIG_DIR/bionic/pres
 expect_true "and with no config dir either, under \$HOME/.claude/bionic/pressure.ring" \
   [ -f "$RHOME/hm/.claude/bionic/pressure.ring" ]
 
-# Two rings are independent; two project roots on ONE ring path share it (AC-16).
+# Two rings are independent; two project roots on ONE ring path share it.
 RA="$TMPROOT/ring-a/pressure.ring"
 RB="$TMPROOT/ring-b/pressure.ring"
 BIONIC_PRESSURE_RING="$RA" BIONIC_NOW_EPOCH=4000 BIONIC_PROBE_FREE_PCT=44 \
@@ -803,6 +803,6 @@ RSHARED="$TMPROOT/ring-shared/pressure.ring"
     BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_SWAP_PCT=69 BIONIC_PROBE_LOAD_1M=1.6 \
     pressure_sample 8 ) >/dev/null 2>&1
 
-# ═══════════════════════════════════════════ §K — pressure_level, the rung (AC-14)
+# §K — pressure_level, the rung
 
 finish

@@ -63,7 +63,7 @@ expect_eq "RUNS.10 …and the close's sweep of it is no hand event: the person's
 section "FILL — wave-33 T8 (REQ-3 AC-3.3, D8): the epic row and the continuation are written whole"
 #
 # The epic row's ADR cell was `<fill: ADRs>` when no source named one, and wave-30's still reads so; the
-# continuation carried fourteen marks the orchestrator completed by hand (A-orch-50). Close-out now writes every
+# continuation carried fourteen marks the orchestrator completed by hand. Close-out now writes every
 # field it can derive, refuses the row when the plan says nothing about its ADRs, and leaves a mark only where
 # a person must decide, naming each in its output. The row is read from the close's output: the close writes no plan.
 printed_row() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: //p'; }
@@ -117,7 +117,7 @@ section "§REF — wave-35 T10 (REQ-1 AC-1.7, D10): the facts judge reads the wo
 # reads that head through lib/proof.sh `proof_branch_head` (`refs/heads/<branch>`), the reader `current 7`, `current 8`
 # and the floor judge share, never a checkout's and never whatever else git would resolve the bare name to. The
 # branch name itself is read through lib/run.sh `plan_working_branch` (SDLC State, then frontmatter), so close-out
-# has no second reader of it (A-orch-16).
+# has no second reader of it.
 # FIXTURE FIDELITY: mk_fixture's run at Step 8: wave/01-fixture merged into main, every fact planted at its head by
 # the product's pair, the branch checked out in `<project>-wave`. Each row then takes away one thing a run that has
 # merged takes away: the worktree, the branch, the SDLC-State key.

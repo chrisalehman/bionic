@@ -6,14 +6,14 @@
 #
 #   Section 1  the library itself: segmentation, quoting, heredoc-body removal,
 #              global-option skipping, refspec destination parsing (spec R-3).
-#   Section 2  FAIL-CLOSED SOURCING (AC-12): a copy of the shipped tree with the
+#   Section 2  FAIL-CLOSED SOURCING: a copy of the shipped tree with the
 #              library renamed away must make BOTH hooks refuse, not allow. Run
 #              in both real layouts — the installed plugin (hooks/ and scripts/
 #              as siblings) and this repo (payload/hooks -> ../hooks symlink,
 #              library under payload/scripts/lib/).
 #   Section 3  every `source`/`.` line in the hooks directory names a file that
 #              exists in the shipped library directory (AC-12, second half).
-#   Section 4  the evidence gate's command reading (AC-11) — it fires on the
+#   Section 4  the evidence gate's command reading — it fires on the
 #              git global-option commit spellings and stays silent on prose and
 #              heredoc bodies. It lives here, not in the evidence-gate suite,
 #              because the behaviour under test is this library.
@@ -30,7 +30,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T12): the evidence-gate fixture binds.
+# The one bound-marker builder: the evidence-gate fixture binds.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 US=$'\037'
@@ -78,7 +78,7 @@ trap cleanup EXIT
 # assertion helpers
 #
 # ok/no are the framework's (tests/lib/assert.sh); the private counters and
-# ok()/no() definitions that used to live here are gone (AC-12, S6). `eq` is a
+# ok()/no() definitions that used to live here are gone. `eq` is a
 # local convenience wrapper, not one of the framework's owned names — it stays
 # local per the migration brief, built on the framework's own ok/no exactly as
 # expect_eq is.
@@ -189,7 +189,7 @@ parse_cmd "env GIT_AUTHOR_DATE='2026-04-11' git commit -m x" && eq "env prefix i
 parse_cmd '/usr/bin/git commit -m x' && eq "an absolute git path still parses" "commit" "$GIT_SUB" \
   || no "an absolute git path still parses" "no git segment parsed"
 
-# ENV IS A COMMAND-TAKING PREFIX WITH OPTIONS OF ITS OWN (wave-20 T3, REQ-3, D3). The reader
+# ENV IS A COMMAND-TAKING PREFIX WITH OPTIONS OF ITS OWN. The reader
 # used to drop the bare word `env` and stop at the first word after it that was not an
 # assignment, so `env -C <dir>`, `env -i`, `env -u NAME` and `/usr/bin/env` left an option
 # (or the env binary's path) as argv[0], and nothing read the git behind it: the evidence
@@ -437,7 +437,7 @@ eq "--force-with-lease=<ref> sets force" "1" "$(force_of 'git push --force-with-
 eq "a leading + sets force"        "1" "$(force_of 'git push origin +main')"
 eq "-C <dir> does not hide --force" "1" "$(force_of 'git -C /tmp/r push --force origin feature')"
 
-# Section 2: fail-closed sourcing (AC-12)
+# Section 2: fail-closed sourcing
 #
 # Chris's D1 ruling: a wall that cannot load its library REFUSES. The proof is
 # a copy of the shipped tree with the library renamed away — each hook must
@@ -658,7 +658,7 @@ else
   no "every library path a hook names is hook-relative and exists in the shipped tree" "$BAD_SOURCE"
 fi
 
-# Section 4: the evidence gate's command reading (AC-11)
+# Section 4: the evidence gate's command reading
 
 section "Section 4: evidence gate fires on git global-option commit forms"
 
@@ -669,7 +669,7 @@ mkdir -p "$EG_HOME/.claude/plans" "$EG_HOME/.bionic/tmp"
 # without the marker every row below would be silent for a reason that has nothing to do
 # with how a git command line is parsed — which is the whole subject of this section.
 EG_SID="2b7c9d10-4e5f-4a6b-8c9d-0e1f2a3b4c5d"
-# BOUND TO ITS ONE OPEN PLAN (wave-23-fixit-1810 T12). An empty marker beside an open plan
+# BOUND TO ITS ONE OPEN PLAN. An empty marker beside an open plan
 # is the unbound state, whose newest-plan fallback is announced and never acted on, so every
 # `git commit` row below would exit 0. `bind_plan` (the real writer) names the plan the
 # gate judges. No case in this section drives an unbound session on purpose. The run is at 15, at Step 5 with

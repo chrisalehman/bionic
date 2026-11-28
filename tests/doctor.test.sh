@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for what /bionic:version and /bionic:doctor say runs (wave-36 T1, spec D7, ADR-055; AC-1.2).
+# Tests for what /bionic:version and /bionic:doctor say runs.
 # §LOADED.
 #
 # THE FACT UNDER TEST. A session started in a checkout through bionic's rc line runs the checkout

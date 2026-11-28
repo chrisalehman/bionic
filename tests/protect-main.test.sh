@@ -11,14 +11,14 @@ set -euo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# THE SEAM IS hooks/bash-walls.sh (epic-23 wave-11-lean-spine, T23). This wall is a
+# THE SEAM IS hooks/bash-walls.sh. This wall is a
 # FUNCTION now — `wall_protect_main` in payload/scripts/lib/walls.sh — registered through
 # the one PreToolUse|Bash command object that carries all five. Every case below drives
 # that process, which is what a Bash tool call actually starts; the wall's own verdict is
 # unchanged and tests/bash-walls.test.sh owns the composition the process adds.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
-# ---------- helpers ----------
+# helpers
 
 run_hook() {
   # Feeds a simulated tool_input to the hook on stdin.
@@ -79,7 +79,7 @@ expect_allow() {
   fi
 }
 
-# ---------- setup: fake git that reports a controllable branch ----------
+# setup: fake git that reports a controllable branch
 
 FAKE_BIN=$(mktemp -d)
 cat > "$FAKE_BIN/git" << 'FAKEGIT'
@@ -109,9 +109,7 @@ export PATH="$FAKE_BIN:$PATH"
 cleanup() { rm -rf "$FAKE_BIN"; }
 trap cleanup EXIT
 
-# ============================================================
 # SECTION 1: On main branch — every push must be blocked
-# ============================================================
 
 section "Section 1: On 'main' branch (all pushes must be BLOCKED)"
 export FAKE_BRANCH="main"
@@ -137,10 +135,10 @@ expect_block "compound with ||"                       "false || git push origin 
 expect_block "force push flag at end"                 "git push origin main -f"
 expect_block "force push --force at end"              "git push origin feat/x --force"
 expect_block "refspec push HEAD:main"                 "git push origin HEAD:main"
-# A case-blind filesystem runs `GIT` as git (wave-24 T31): the capitalised push is a push.
+# A case-blind filesystem runs `GIT` as git: the capitalised push is a push.
 expect_block "capitalised: GIT push origin main"      "GIT push origin main"
 expect_block "capitalised: Git push (bare, on main)"  "Git push"
-# The words in front of git are names too (wave-25 T12): `SUDO` runs sudo and `BASH` runs bash
+# The words in front of git are names too: `SUDO` runs sudo and `BASH` runs bash
 # on a case-blind filesystem, so each of these is the push its lower-case form is.
 expect_block "capitalised prefix: SUDO git push origin main"   "SUDO git push origin main"
 expect_block "capitalised runner: BASH -c '<push>'"           "BASH -c 'git push origin main'"
@@ -150,9 +148,7 @@ expect_block "capitalised prefix: NOHUP git push (bare)"       "NOHUP git push"
 expect_allow "control: bash -c '<commit>' on main is admitted" "bash -c 'git commit -m x'"
 expect_allow "capitalised runner: BASH -c '<commit>' is admitted exactly as bash -c is" "BASH -c 'git commit -m x'"
 
-# ============================================================
 # SECTION 2: On master branch — every push must be blocked
-# ============================================================
 
 section "Section 2: On 'master' branch (all pushes must be BLOCKED)"
 export FAKE_BRANCH="master"
@@ -162,9 +158,7 @@ expect_block "master: push origin"                    "git push origin"
 expect_block "master: push origin HEAD"               "git push origin HEAD"
 expect_block "master: push origin master"             "git push origin master"
 
-# ============================================================
 # SECTION 3: On feature branch — non-main pushes must be allowed
-# ============================================================
 
 section "Section 3: On feature branch (safe pushes must be ALLOWED)"
 export FAKE_BRANCH="feat/cool-thing"
@@ -188,9 +182,7 @@ expect_block "feature: force push --force-with-lease"  "git push --force-with-le
 expect_allow "feature: push branch with main substring" "git push origin feat/maintain-state"
 expect_allow "feature: push domain-main branch"        "git push origin domain-main-fix"
 
-# ============================================================
 section "AC-E1.3/E1.5: every refusal is one line, in the criterion's shape"
-# ============================================================
 #
 # fails-when: a refusal reaches the user as more than one VERDICT line, or in any shape but
 # `bionic: <verb> refused — <fact> (<fix ≤ 40 cols>)`. Each of this wall's three

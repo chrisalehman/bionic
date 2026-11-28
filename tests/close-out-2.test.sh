@@ -271,7 +271,7 @@ section "LANDINGS — wave-28 T14 (AC-4.5, D18): close-out's continuation prints
 # through the session: act 3 has wiped the session's binding before the continuation is written.
 # FIXTURE FIDELITY: the events are PLANTED in the run's log in the `run/v1` shape
 # lib/line.sh writes; the gate store is the sandbox's own, empty. Each row line carries the admission split, wait,
-# prove and rework, and the width (wave-38 T7, AC-6.4; wave-37 T9, AC-11.3): the report reads them from this record
+# prove and rework, and the width: the report reads them from this record
 # alone, the verdict's `admitted=` (lib/line.sh, 1.21.0) the start of its admitted run, and the block fences the rows whole.
 # LAND_GATE: hoisted to tests/close-out.prelude.sh (a later part reads it)
 # LAND_C: hoisted to tests/close-out.prelude.sh (a later part reads it)

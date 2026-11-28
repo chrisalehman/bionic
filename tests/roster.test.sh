@@ -1,5 +1,5 @@
 #!/bin/bash
-# ROSTER ROW — the writer's own round-trip (epic-23 wave-18, T4; REQ-7, D4).
+# ROSTER ROW — the writer's own round-trip.
 #
 # WHAT THIS SUITE OWNS. `payload/scripts/lib/roster.sh` — the ONE writer of the
 # `roster-state/v1` row — and the invariant D4 names: WHAT IS WRITTEN IS WHAT IS READ
@@ -329,7 +329,7 @@ expect_eq "R8c …while the same history with every stamp readable is closed by 
 
 section "R9 — a restart after an ack holds the name open by its restarted_at, not by moving launched_at (epic-23 wave-20 T20c, critic C2-2)"
 
-# OCCUPANCY AND THE CONTRACT ARE TWO QUESTIONS (D10). A SubagentStart for an id whose lineage
+# OCCUPANCY AND THE CONTRACT ARE TWO QUESTIONS. A SubagentStart for an id whose lineage
 # an ack already closed is a restart: the agent is back on the panel and holds a slot. T20b
 # answered that by stamping the restart row's `launched_at` fresh — and `launched_at` is also
 # the clock the sweeper dates the deliverable against, so a contract met before the ack read
@@ -457,14 +457,13 @@ printf '%s\n' "$R11_FORGED" > "$R11_FF"
 expect_eq "R11f a forged second agent_id= is not the row's id (first key wins)" "" \
   "$(lib roster_row_for_id "$R11_FF" aforged-11)"
 expect_eq "R11f2 …the row answers to its first id" "$R11_FORGED" "$(lib roster_row_for_id "$R11_FF" aw1-11)"
-# R11g (wave-22 T10; review 5): the pick reads any `roster-state/` schema, as session-poker's
+# R11g: the pick reads any `roster-state/` schema, as session-poker's
 # identity_args must — a v2 row carrying the id is found.
 R11_V2="${R11_IDN/roster-state\/v1|/roster-state/v2|}"
 mkdir -p "$R7_DIR/r11v2"; printf '%s\n' "$R11_V2" > "$R7_DIR/r11v2/roster-s1.state"
 expect_eq "R11g a roster-state/v2| row carrying the id is the pick" "$R11_V2" \
   "$(lib roster_row_for_id "$R7_DIR/r11v2/roster-s1.state" aw1-11)"
 
-# ---------------------------------------------------------------------------------------
 section "R13 — a reader's questions are a row key (wave-27 T15; REQ-5 AC-5.1, D5)"
 # The dispatch wall records a reader brief's `Questions:` line as `questions=<q>[,<q>]`, and the
 # recorder pushes the checks files it names at agent start. PRESENT-IF-PASSED like `done=`: a row
@@ -480,7 +479,6 @@ expect_contains "R13c …while the same plain row does carry plan= (the positive
 lib roster_row "${R5_BASE[@]}" "question=evidence" >/dev/null
 expect_status "R13d a near-miss key is still refused" "2" "$?"
 
-# ---------------------------------------------------------------------------------------
 section "R14 — a declared debt is two row keys (wave-27 T31; REQ-14 AC-14.1, AC-14.2, D23)"
 # The dispatch wall records a brief's `Lands-red: <suite> until <token>` and `Red-evidence: <path>`
 # as `lands_red=` and `red_evidence=`, and `land` honours exactly what the row carried at dispatch.
@@ -498,7 +496,6 @@ expect_absent "R14d2 …nor red_evidence=" "red_evidence=" "$R5_PLAIN"
 lib roster_row "${R5_BASE[@]}" "lands-red=widget.test.sh until approval:release" >/dev/null
 expect_status "R14e the label's own spelling is not a key" "2" "$?"
 
-# ---------------------------------------------------------------------------------------
 section "R15 — what a reader was pushed at start is a row key (wave-28 T16; REQ-8 AC-8.2, D20)"
 # `hooks/execution-recorder.sh` writes `pushed=<name>[,<name>]` on the row it identifies: the
 # context files its question registrations push, by file name without `.md`. A record from a
@@ -595,7 +592,7 @@ expect_status "R16h2 …and so does an extend row, even one that copied the keys
 printf '%s|held=2026-10-07T04:10:00Z x fp=1:2:3|landed=%s|landed_at=%s\n' "$R16_I" "$R16_C" "$R16_AT" >> "$R16_F"
 expect_eq "R16h3 …while a later mark reads again" "$(printf '%s\t%s' "$R16_C" "$R16_AT")" "$(lib roster_landed "$R16_F" w28-T6)"
 
-# A WRITER RE-OPENED WITH `extend` BEFORE IT LANDS (wave-28 T21; A-orch-105 #2): the mark is written on the latest
+# A WRITER RE-OPENED WITH `extend` BEFORE IT LANDS: the mark is written on the latest
 # row, the extend row's copy, which keeps `extended=`. It is the mark of the work it was written on, and
 # roster_landed reads it; an extend row that merely copied an earlier landing's keys (R16h2) still clears it.
 R16_F2="$R7_DIR/r16/roster-s2.state"

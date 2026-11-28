@@ -219,7 +219,7 @@ expect_eq "(cause1-pre) the candidate's tree is T2's, where the door run was gre
   "$(git -C "$RC1" rev-parse "$TC1^{tree}")" "$(git -C "$RC1" rev-parse "$KC1^{tree}")"
 expect_regex "(cause1) the standing event names its cause, environment, and the run that disagrees: the door run's stamp" \
   "^run/v1\\|ev=standing\\|head=${HC1}\\|suite=a.test.sh\\|lines=1\\|log=${LC1}\\|cause=environment\\|against=stamp:${TC1}@2020-01-01T00:00:00Z\\|at=[0-9T:-]+Z$" \
-  "$(ll_ev "$RC1" standing)"
+  "$(ll_ev "$RC1" standing | log_untag)"
 expect_contains "(cause2) ready reports the environment red as a defect, with the run that disagrees and the head's log" \
   "STANDING T2 a.test.sh cause=environment against=stamp:${TC1}@2020-01-01T00:00:00Z log=${LC1}" "$LL_OUT"
 expect_eq "(cause3) the records the floor judge weighs leave the environment red out and keep the door run's green" \
@@ -231,7 +231,7 @@ expect_eq "(cause4-pre) with no run disagreeing, T2's red is standing all the sa
   "$LL_RC $(ll_head "$RC2") $(ll_results "$RC2" T2 "$KC2")"
 expect_regex "(cause4) …and its standing event names its cause, code, and no run disagreeing" \
   "^run/v1\\|ev=standing\\|head=${HC2}\\|suite=a.test.sh\\|lines=1\\|log=${LC2}\\|cause=code\\|against=-\\|at=[0-9T:-]+Z$" \
-  "$(ll_ev "$RC2" standing)"
+  "$(ll_ev "$RC2" standing | log_untag)"
 expect_contains "(cause5-pre) ready printed its landing" "LANDED T2 $KC2" "$LL_OUT"
 expect_absent "(cause5) …and no STANDING report: a code red is the branch's own, as before" "STANDING " "$LL_OUT"
 expect_eq "(cause6) the records the floor judge weighs keep the code red as the suite's state at the landed commit" \
@@ -535,10 +535,10 @@ ll_grammar_read() {  # <record> -> every positional reader's answer, one line
 ll_grammar_put "$PGR"
 expect_regex "(g1) the writer puts admitted=, width=, then promised= and actual= after log=, and at= last (wave-39 T8; AC-4.2)" \
   "^run/v1\\|ev=verdict\\|row=T1\\|commit=${KGR}\\|suite=b\\.test\\.sh\\|result=red\\|log=/logs/b\\.log\\|admitted=1000\\|width=2\\|promised=300\\|actual=280\\|at=[0-9T:-]+Z$" \
-  "$(ll_ev "$RGR" verdict)"
+  "$(ll_ev "$RGR" verdict | log_untag)"
 expect_regex "(g1b) …and a verdict given no admission carries admitted=-, promised=- and actual=-" \
   "^run/v1\\|ev=verdict\\|row=T1\\|commit=${KGR}\\|suite=c\\.test\\.sh\\|result=none\\|log=/logs/c\\.log\\|admitted=-\\|width=2\\|promised=-\\|actual=-\\|at=[0-9T:-]+Z$" \
-  "$(ll_ev "$RGR" verdict)"
+  "$(ll_ev "$RGR" verdict | log_untag)"
 expect_eq "(g2) every reader reads it: green proved, the red's log, the none's log, the head's verdict, the declared debt" \
   "proved|/logs/b.log|/logs/c.log|red /logs/b.log|b.test.sh" "$(ll_grammar_read "$RECGR")"
 line_event "$PGR" candidate row=T1 "base=$KGR" "commit=$KGR" tree=/t >/dev/null
@@ -934,7 +934,7 @@ expect_contains "(ss1) B's finding, the born finding's line moved down two at B'
   "recB.md#1 T1 moved" "$(ll_fixed "$ST")"
 expect_eq "(ss1b) …its move is the landing's event in the run's log, naming the landing's commit" \
   "run/v1|ev=finding|ref=record/wave-x/recB.md#1|to=fixed|row=T1|by=landing|landing=$ST_C" \
-  "$(/usr/bin/grep -F '|ref=record/wave-x/recB.md#1|to=fixed|' "$STL" | sed 's/|at=.*//')"
+  "$(/usr/bin/grep -F '|ref=record/wave-x/recB.md#1|to=fixed|' "$STL" | log_untag | sed 's/|at=.*//')"
 expect_eq "(ss1c) …and no settled line is written beside it" "0" "$(ll_ev "$ST" settled | grep -c .)"
 expect_eq "(ss2) …its ask is closed by the landing" "closed|landing T1" "$(ll_ask "$ST" record/wave-x/recB.md#1)"
 expect_absent "(ss3) C's finding, at a line the born finding's head did not have, is not settled" "recC.md#1" "$(ll_fixed "$ST")"

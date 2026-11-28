@@ -15,7 +15,7 @@ set -euo pipefail
 # The column counter for the AC-E1.3 sweep: the em dash is three bytes and one column,
 # so a byte count would pass a line that wraps.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh"
-# THE ONE BOUND-MARKER BUILDER (AC-24). Two hand-written markers in this file survived that
+# THE ONE BOUND-MARKER BUILDER. Two hand-written markers in this file survived that
 # consolidation — they happened to match `bind_plan`'s output byte for byte, which is exactly
 # the agreement a shared builder makes true by construction instead of by luck (Step-6
 # duplication review D-6).
@@ -44,7 +44,7 @@ cleanup_dirs+=("$FAKE_HOME")
 slug_for() { printf '%s-%s' "$(basename "$1" | sed 's/[^A-Za-z0-9._-]/-/g')" \
                             "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"; }
 
-# A fixture project is a REAL git repository at a PHYSICAL path (AC-10).
+# A fixture project is a REAL git repository at a PHYSICAL path.
 #
 # git init: the hook computes the project root from `git rev-parse
 # --git-common-dir`, so a bare temp directory would resolve to whatever repo
@@ -147,15 +147,15 @@ run_write() {
 # run_edit <file> <old_string> <new_string> [replace_all] [interp]
 #
 # `replace_all` defaults to false and is posted either way, because the hook now APPLIES the
-# edit to decide (REQ-8) and the flag is part of what it applies. The CLI posts the same three
+# edit to decide and the flag is part of what it applies. The CLI posts the same three
 # keys verbatim (spec §5 assumption 6).
 #
 # `interp` defaults to "bash" — PATH resolution, same as every pre-existing call site — and is
 # overridable so a fixture can drive the hook under a NAMED interpreter (e.g. `/bin/bash` or
 # `/opt/homebrew/bin/bash`), because the substitution the hook applies to derive an Edit's
-# post-edit body (REQ-8) is interpreter-version-sensitive: bash 5.2 turned on
+# post-edit body is interpreter-version-sensitive: bash 5.2 turned on
 # `patsub_replacement`, under which an unquoted replacement treats an unescaped `&` as the
-# matched text (review R1, wave-15-fixit-182).
+# matched text.
 run_edit() {
   local file_path="$1" old_str="$2" new_str="$3" all="${4:-false}" interp="${5:-bash}"
   local input
@@ -190,7 +190,7 @@ run_edit() {
 
 # Same semantics as the framework's expect_eq (label, expected, actual;
 # string equality) -- delegated rather than reimplemented so the counting
-# and section-floor bookkeeping run through the ONE definition (AC-12, A-16).
+# and section-floor bookkeeping run through the ONE definition.
 assert_eq() { expect_eq "$1" "$2" "$3"; }
 
 # Asserts $3 (haystack, typically $HOOK_STDERR) contains substring $2. Same
@@ -211,7 +211,7 @@ assert_contains() { expect_contains "$1" "$2" "$3"; }
 #              verbatim (default OMIT, no line).
 #   waived  — if set, inject the given full `design-waived: ...` line verbatim
 #             (default OMIT). Only the cases that write this fixture to a
-#             *.spec.md path need it: the design wall (wave-02) applies to
+#             *.spec.md path need it: the design wall applies to
 #             wave/epic-scale SPEC artifacts, so a spec fixture that is not
 #             about design must satisfy that arm to keep testing its own
 #             subject. Plan-targeting cases never set it.
@@ -222,7 +222,7 @@ build_plan() {
   # goal: yes (default) | no | empty — K5.4. "yes" injects a real '## Goal' paragraph as
   # the body's first section, so every PRE-EXISTING call site (none of which is about
   # K5.4) keeps satisfying the new arm without being touched, the same precedent
-  # SPEC_DESIGN_WAIVER set when the design wall (wave-02) landed. "no" omits the section
+  # SPEC_DESIGN_WAIVER set when the design wall landed. "no" omits the section
   # entirely (first-section fails-when); "empty" leaves the heading with no paragraph
   # (empty-section fails-when) — the K5.4 section below is the only caller of either.
   local goal=yes
@@ -293,7 +293,7 @@ VALID_FRONTMATTER="$(build_plan)"
 # A document that is no plan is written at 14, as it may be.
 VALID_DOC_FRONTMATTER="$(build_plan version=14)"
 
-# A wave-scale spec must satisfy the design wall (wave-02 AC-2). Cases below
+# A wave-scale spec must satisfy the design wall. Cases below
 # that write a plan fixture to a *.spec.md path are not about design, so they
 # carry the waiver token and keep testing their own subject.
 SPEC_DESIGN_WAIVER='design-waived: test-fixture 2026-08-02 covered by the design-wall cases'
@@ -479,7 +479,7 @@ run_write "$project/.bionic/docs/plans/epic-01-demo/no-mp.plan.md" "$(build_plan
 assert_eq "blocks_missing_model_plan exit 2" 2 "$HOOK_EXIT"
 assert_contains "blocks_missing_model_plan names model_plan" "model_plan" "$HOOK_VSTDERR"
 
-# walk: enum (epic-14 AC-3)
+# walk: enum
 #
 # `walk:` is optional at THIS hook — absence is never blocked here; the
 # evidence-gate hook fail-closes on absence at Step 5 (the division of labor
@@ -645,7 +645,7 @@ if [ -f "$(audit_file_for "$project")" ]; then
 else
   no "floor_audit_file_created (file missing)"
 fi
-# Incident 0001 (AC-3): the SAME write that just landed above must leave no
+# Incident 0001: the SAME write that just landed above must leave no
 # audit file anywhere under the project tree. Paired with the presence check
 # directly above — an absence assertion alone passes when nothing was written
 # at all, which is exactly the failure mode it exists to catch.
@@ -668,7 +668,7 @@ assert_contains "floor_never_blocks logs intent-minimum" "intent-minimum" "$(rea
 assert_contains "floor_never_blocks logs project-minimum" "project-minimum" "$(read_audit "$project")"
 assert_contains "floor_never_blocks logs epic-minimum" "epic-minimum" "$(read_audit "$project")"
 
-# rigor-override: marker (epic-14 AC-10, AC-11)
+# rigor-override: marker
 #
 # Shape: `rigor-override: <user> <date> derived=<v> chosen=<v>`. Only
 # PRESENCE of the key is detected — fields are never validated (matches the
@@ -806,7 +806,7 @@ run_write "$ac10_nb/.bionic/docs/plans/epic-01-demo/never-existed.plan.md" "$MIS
 #
 # Task 1 left this as an exit-0 pass-through and flagged it as the exact
 # misplacement class task 3 was to close. It is now a BLOCK naming main's
-# docs root — every worktree of one repo shares one tree (AC-10), so an
+# docs root — every worktree of one repo shares one tree, so an
 # artifact written into a worktree-local .bionic/docs/ belongs in the parent
 # repo's tree and the hook says where.
 #

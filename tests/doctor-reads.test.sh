@@ -87,7 +87,7 @@ FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S ───────────────────
+# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S
 #
 # WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
 # `command -v` about the ten `brew-dep` rows of BIONIC_DEP_TABLE, and six of
@@ -779,7 +779,7 @@ $(printf '%s\n' "$a" | grep '^  ✗' | sed 's/^/        /')
 $(printf '%s\n' "$b" | grep '^  ✗' | sed 's/^/        /')"
 }
 
-# ---------- clean tree: no marker, no row (fails-when: the row prints on success) ----------
+# clean tree: no marker, no row (fails-when: the row prints on success)
 DS_R2_A="$(ds_r2_repo)"
 OUT19A="$(ds_r2_doctor "$DS_R2_A")"
 expect_no_match "19.1: no failure marker → no fix line naming the auto-sweep" \
@@ -787,7 +787,7 @@ expect_no_match "19.1: no failure marker → no fix line naming the auto-sweep" 
 expect_no_match "19.2: …and the old unconditional line is gone too" \
   "*dead session* left state under .bionic/tmp*" "$OUT19A"
 
-# ---------- dead-session RESIDUE alone, no failure marker, must NOT earn a fix
+# dead-session RESIDUE alone, no failure marker, must NOT earn a fix
 # line either: a detector that fired on residue (`[ -n "$(patrol_dead_sessions …)" ]`)
 # kept "N problems" from ever reaching zero between one `/clear` and the next
 # session start. The per-session PATROL `predecessor …` line still renders, but
@@ -822,7 +822,7 @@ expect_match "19.12: the residue row carries the informational glyph" \
 ds_delta_eq "19.13: …and residue alone changes the page's problem count by nothing" \
   "0" "$OUT19A" "$OUT19D"
 
-# ---------- the marker present: exactly one line, naming the rc ----------
+# the marker present: exactly one line, naming the rc
 DS_R2_B="$(ds_r2_repo)"
 printf 'sweep-failed/v1|at=2026-09-07T00:00:00Z|rc=2\n' > "$DS_R2_B/.bionic/tmp/sweep-failed.state"
 OUT19B="$(ds_r2_doctor "$DS_R2_B")"
@@ -841,7 +841,7 @@ expect_eq "19.5: …and only once on the page" "1" "$DS_R2_B_HITS"
 ds_delta_eq "19.6: …and it raises the problem count by exactly one over the same baseline" \
   "1" "$OUT19A" "$OUT19B"
 
-# ---------- a symlinked marker is refused, not read (hostile-repo posture) ----------
+# a symlinked marker is refused, not read (hostile-repo posture)
 DS_R2_C="$(ds_r2_repo)"
 printf 'not a real marker\n' > "${TMP}/dsr2-decoy.state"
 ln -sf "${TMP}/dsr2-decoy.state" "$DS_R2_C/.bionic/tmp/sweep-failed.state"

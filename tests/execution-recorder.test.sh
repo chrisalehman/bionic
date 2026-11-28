@@ -161,10 +161,10 @@ expect_contains "the completed row keeps the contract state the brief carried" \
   "deliverable=.bionic/docs/record/w99.txt" "$CONFIRMED"
 expect_contains "the completed row keeps the correlation key" "tool_use_id=$TUID" "$CONFIRMED"
 # The async shape carries no addressing id, so the completed row gains no
-# `teammate_id` field. The field is teammate-mode's alone (AC-10): a reader that
+# `teammate_id` field. The field is teammate-mode's alone: a reader that
 # finds it knows which namespace the row's id is in without parsing the id.
 
-# THE NAME COMES OFF THE DISPATCH ITSELF (epic-16 wave-03, T4c). `tool_input.name`
+# THE NAME COMES OFF THE DISPATCH ITSELF. `tool_input.name`
 # is the one place the harness spells the dispatch name, and this event carries it
 # beside the agent id — the single payload that holds both (T4b §3). Recording it
 # here makes the confirmed row self-sufficient for the name AND the id, so nothing
@@ -331,7 +331,7 @@ section "Section 7: hostile repo (AC-8, TDD §8, checklist A2/A3)"
 
 # Predictable temp names + symlink-following writes were a PROVEN arbitrary-file
 # overwrite in the discarded run (corr-sec S1/S2). Every level is replanted.
-# THE CONTROL WORLD FIRST (S11, AC-16). Every assertion in this section is an
+# THE CONTROL WORLD FIRST. Every assertion in this section is an
 # ABSENCE — a file outside the repo that still holds its original bytes, a
 # directory outside the repo that stayed empty — and an absence over a drive that
 # resolved nothing is not a guard, it is silence. This world is the hostile ones
@@ -392,7 +392,7 @@ run_rec "$(mk_agent_post "$SID_A" "$S3OK_TR" "$S3OK_REPO" "w99-impl" "$NEW_AID" 
 expect_contains "the control: a REAL roster does get the confirmation row appended" \
   "status=confirmed" "$(cat "$S3OK_REPO/.bionic/tmp/roster-${SID_A}.state" 2>/dev/null)"
 
-# THE FORGED-MACHINE-LINE WORLD IS GONE WITH THE ARM THAT READ ONE (epic-23 wave-15, REQ-2).
+# THE FORGED-MACHINE-LINE WORLD IS GONE WITH THE ARM THAT READ ONE.
 # Four cases stood here: a well-formed line was stored, a non-numeric mtime was not, a log
 # outside this session's subagents directory was not, and neither was the id that came with
 # it. All four were about a record this script no longer writes, and the residual they
@@ -406,7 +406,7 @@ section "Section 8: it never blocks, whatever happens (PostToolUse invariant)"
 # fails for reasons no reclaim can fix (an unwritable state directory is
 # repo-controlled) and `rm -rf` of an ABSENT path SUCCEEDS.
 
-# THE LOCK IS GONE WITH THE RECORD IT SERIALIZED (epic-23 wave-15, REQ-2). This world drove
+# THE LOCK IS GONE WITH THE RECORD IT SERIALIZED. This world drove
 # the one place a naive implementation spins forever — `mkdir` fails for reasons no reclaim
 # can fix, and `rm -rf` of an absent path succeeds — and the read-modify-write it protected
 # was the observation record's. The roster arm has never taken a lock (a single O_APPEND
@@ -458,7 +458,7 @@ run_rec "$(mk_agent_post "$SID_A" "$S1_TR" "$S1_REPO" "w99-impl" "$S1_EVIL" "$TU
 expect_contains "…the id is normalized into the row instead, as the writer would" \
   "agent_id=aevil-3333333333333333 ${ROSTER_ROW_SCHEMA}|" "$(cat "$S1_ROSTER" 2>/dev/null)"
 
-# S-1's OBSERVATION HALF AND S-2 ARE GONE WITH THE RECORD (epic-23 wave-15, REQ-2). The
+# S-1's OBSERVATION HALF AND S-2 ARE GONE WITH THE RECORD. The
 # sanitizer parity above was asserted twice, once per artifact this script wrote: the roster
 # row (immediately above, and still driven) and the observation record. S-2 was the
 # log-existence guard that closed the match-by-zero forgery — a line carrying `mtime=0|size=0`

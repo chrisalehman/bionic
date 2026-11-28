@@ -120,7 +120,7 @@ dc_verb "(c12) current 5" current 5
 expect_eq "(c12a) the advance leaves the plan's bytes as they were, and the run stands at step 5" "$DC_SUM|n=5" \
   "$(cksum < "$DC_PLAN")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$DC_PLAN" step | head -1)"
 for dc_qs in evidence:piece adversarial:piece structure:piece adversarial:whole structure:whole; do
-  dc_reading "w-${dc_qs%%:*}-${dc_qs#*:}" "${dc_qs%%:*}" "${dc_qs#*:}" "$DC_BASE" "$DC_H1"
+  dc_reading "w-${dc_qs%%:*}-${dc_qs#*:}" "${dc_qs%%:*}" "${dc_qs#*:}" "$(git -C "$DC" rev-parse door-release)" "$DC_H1"
   dc_verb "(c15 ${dc_qs}) proof-add registers the reading" proof-add review "record/wave-x/w-${dc_qs%%:*}-${dc_qs#*:}.md" \
     --question "${dc_qs%%:*}" --reader "w-${dc_qs%%:*}-${dc_qs#*:}"
 done

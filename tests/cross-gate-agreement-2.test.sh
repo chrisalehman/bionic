@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/cross-gate-agreement-2.test.sh — CROSS-COMPONENT INSTRUMENT PROOFS, part 2 of 2: sections §CG through §WIDTH.
 #
-# THE SUITE IS TWO PARTS (wave-39 T36; D1, D13, REQ-3 AC-3.3). One cross-gate-agreement.test.sh promised more than
+# THE SUITE IS TWO PARTS. One cross-gate-agreement.test.sh promised more than
 # half the suite bar, ten minutes of the gate's promise, so it runs as two suites cut at a section boundary. Its
 # governing header, its sandbox, its parties and the fixture builders and helpers both parts share are in
 # tests/cross-gate-agreement.prelude.sh, sourced below after the framework.
@@ -290,7 +290,7 @@ expect_eq "S13.3 …over a set with something in it" "0" \
 # LIST-valued fields it exempts from the 400-char cut (`suites_allowed=`, `files=`) survive
 # whole; the call site's literal text changed, the property this pin checks (one group,
 # one call) did not.
-# SPELLING UPDATED AGAIN (wave-37 T7, D11): the list fields are the set `ROSTER_LIST_FIELDS` names
+# SPELLING UPDATED AGAIN: the list fields are the set `ROSTER_LIST_FIELDS` names
 # once, and `adopt_write_row` passes each one the source row carries by name through the same
 # `clean` in one loop; the group rule (a stated group lacking `files=` or `suites_allowed=` gets the
 # empty member, and `suites_source=` goes with them) is two lines beside it. Both are counted.
@@ -323,7 +323,7 @@ expect_eq "S13.4 mutation: …and red on the printf copy too (R4)" "1" \
 expect_eq "S13.5 the guard reads the key the wall writes" "0" \
   "$(grep -qF 'suites_allowed=' "$S13_BG" && echo 0 || echo 1)"
 
-# --- S18 — landing-gate.sh reconciles the diff against Files:, once (spec AC-22) ---
+# --- S18 — landing-gate.sh reconciles the diff against Files:, once ---
 #
 # ONE reader of a row's `files=` for reconciliation, ONE place that computes the diff, ONE
 # row -> worktree mapping (never re-derived). Neither side reads an `impact-command` key any
@@ -346,7 +346,7 @@ S18_WT_LIB_DIR="$BIONIC_HOOKS_DIR/../payload/scripts/lib"
 # files (the path list from a helper in one, the key read in the other, review 15's case E), and
 # a key read in a spelling none of the read forms lists (an awk `index($i, "files=")`). Neither
 # file then does both halves. Review is what catches those; the rows below do not pretend to.
-# A TREE LISTING IS NOT A CHANGE LIST (wave-38 T33, A-T33-3). `git ls-tree --name-only` and `git ls-files` list the
+# A TREE LISTING IS NOT A CHANGE LIST. `git ls-tree --name-only` and `git ls-files` list the
 # paths a tree holds, so their words are dropped up to the next | ; & or ) before the forms are read: T21's
 # `ls-tree -r --name-only --full-tree HEAD -- "$rel"` in hooks/dispatch-preflight.sh asks whether a path is tracked,
 # and a `git diff --name-only` later on the same line is still read.
@@ -428,7 +428,7 @@ expect_eq "S18.2 worktree_for_row is defined in exactly one library file" "1" \
   "$(grep -l '^worktree_for_row()' "$S18_WT_LIB_DIR"/*.sh | wc -l | tr -d ' ')"
 expect_eq "S18.2 …and it is worktree.sh" "1" \
   "$(grep -l '^worktree_for_row()' "$S18_WT_LIB_DIR"/*.sh | grep -c 'worktree\.sh$')"
-# RE-POINTED (epic-23 wave-11-lean-spine, REQ-1f). This was the only BYTE-EXACT
+# RE-POINTED. This was the only BYTE-EXACT
 # BIONIC_LIB_WANT string in the tree, and it broke the moment the gate declared one more
 # library — which is the wrong thing for it to be sensitive to. What S18.2 owns is that the
 # dependency it just proved the gate CALLS is also DECLARED, so the line is re-derived from
@@ -440,7 +440,7 @@ expect_eq "S18.2 …and it is worktree.sh" "1" \
 S18_WANT=$(sed -n 's/^BIONIC_LIB_WANT="\(.*\)"$/\1/p' "$BIONIC_HOOKS_DIR/stop.sh" | head -1)
 expect_nonempty "S18.2 hooks/stop.sh declares a BIONIC_LIB_WANT line at all" "$S18_WANT"
 
-# --- §S18.3 no reader of the map's key, on either side (wave-31 T2, T23; REQ-4 AC-4.2) ---
+# --- §S18.3 no reader of the map's key, on either side ---
 # The map is deleted: a brief names its suites, so neither the dispatch wall nor the landing
 # path asks `impact-command:` for any. ONE EXTRACTOR, a `config_value` read of a named key in
 # either spelling (quoted or bare), proved on a read that stays — the landing's release-check —
@@ -585,7 +585,7 @@ expect_eq "S19.4 …and on it the landing-gate pattern finds no site, so its at-
 # `> "$…lib"`). The suite reads ITSELF here, so no line in this section may carry that
 # shape: the planted line spells `>` through %s, the sandbox paths go to "$S19_SB/…",
 # and the no-site copy rewrites the redirect rather than any one name.
-# THE SUITE IS THREE FILES NOW (wave-39 T36): its fixture and its two parts. The scan reads them as the one
+# THE SUITE IS THREE FILES NOW: its fixture and its two parts. The scan reads them as the one
 # text they were, a blank line between so that no block spans two files.
 S19_CG="$S19_SB/cg-all.test.sh"
 for _s19f in cross-gate-agreement.prelude.sh cross-gate-agreement-1.test.sh cross-gate-agreement-2.test.sh; do

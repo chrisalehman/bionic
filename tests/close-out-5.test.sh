@@ -16,7 +16,6 @@ set -uo pipefail
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "CARRY — wave-28 T17 (AC-8.7, D21): close-out writes every open deferral, with its sentence, under ## Deferrals of the continuation"
-# ============================================================
 # A deferral is held to its debts: an older plan carries one `deferred:` line per finding the table
 # defers, its sentence as ` stated="<sentence>"` (a run now writes both as finding events), and
 # close-out carries each into the continuation, in the one form the next wave's Step 1 card reads:
@@ -92,9 +91,7 @@ expect_eq "CARRY-mut1 the doctored run still closes and writes its continuation 
 rm -rf "$CARRY_MUT"
 
 
-# ============================================================
 # CARRY, continued — wave-28 T43 (AC-8.10, D21): what the run inherited and did not settle is carried
-# ============================================================
 # The run's requirements file disposes of the deferrals the newest continuation under the docs root
 # carries (never the run's own; A-orch-64), under
 # `## Inherited deferrals`: `adopted: <id> as REQ-<n>`, `again: <id>`, `closed: <id> <reason>`.

@@ -295,7 +295,7 @@ expect_eq "EARLY-6b …and yet the page renders: the waiver settles it (exit 0, 
 expect_contains "EARLY-6e …the person's waiver item opened on the ledger" "waive:adversarial" "$(fc_owed)"
 poke "$RFC" reply "$FC_WD"
 expect_regex "EARLY-6f reply all default writes the waiver with the reply's words" \
-  "^run/v1\|ev=waiver\|question=adversarial\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=adversarial|' "$FC_REC/run.log" 2>/dev/null)"
+  "^run/v1\|ev=waiver\|question=adversarial\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=adversarial|' "$FC_REC/run.log" 2>/dev/null | log_untag)"
 poke "$RFC" current 8 --check
 expect_eq "EARLY-6g …after which current 8 --check is green" "0:advance" "$(ck_said "$RC" "$OUT")"
 fc_plan "$FC_FAILR"
@@ -548,7 +548,7 @@ expect_contains "REG-2b …with its replay line, waive or withhold" "|key=waive:
 poke "$RFC" reply "$FC_WD"
 expect_eq "REG-3 reply all default applies it (exit 0)" "0" "$RC"
 expect_regex "REG-3b …writing the waiver with the reply's words" \
-  "^run/v1\|ev=waiver\|question=structure\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=structure|' "$FC_REC/run.log" 2>/dev/null)"
+  "^run/v1\|ev=waiver\|question=structure\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=structure|' "$FC_REC/run.log" 2>/dev/null | log_untag)"
 expect_eq "REG-4 answered here, the waiver is closed for the session that raised it; its gate act stays open" \
   "gate:fixture" "$(fc_owed2)"
 rm -f "$RFC/.bionic/tmp/engaged-$FC_SID2.state" "$RFC/.bionic/tmp/owed-$FC_SID2.state"
@@ -587,9 +587,9 @@ poke "$RFC" reply "$FC_WD"
 expect_eq "REPLY-1 reply all default replays the page (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      reply said: %s\n' "$OUT"
 expect_regex "REPLY-1b approved: release, by the git user, with the reply's words" \
-  "^run/v1\\|ev=approval\\|key=release\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr release)"
+  "^run/v1\\|ev=approval\\|key=release\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr release | log_untag)"
 expect_regex "REPLY-1c approved: merge, the same" \
-  "^run/v1\\|ev=approval\\|key=merge\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr merge)"
+  "^run/v1\\|ev=approval\\|key=merge\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr merge | log_untag)"
 expect_eq "REPLY-1d the unproved row's status is waived" "waived" "$(fc_row AC-1.2)"
 expect_eq "REPLY-1f …the discharged row is untouched" "discharged" "$(fc_row AC-1.1)"
 expect_contains "REPLY-1g the record keeps the reply" "replied: " "$(cat "$FC_REC/release-approval-$FC_H8.md")"
@@ -605,7 +605,7 @@ poke "$RFC" reply "$FC_WR"
 expect_eq "REPLY-3 the orchestrator recommends holding the release; reply all recommended (exit 0)" "0" "$RC"
 expect_eq "REPLY-3b …the release is not approved" "" "$(fc_appr release)"
 expect_regex "REPLY-3c …every other recommendation applied with the user's words: the merge" \
-  "^run/v1\\|ev=approval\\|key=merge\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WR(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr merge)"
+  "^run/v1\\|ev=approval\\|key=merge\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WR(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr merge | log_untag)"
 expect_eq "REPLY-3d …the row" "waived" "$(fc_row AC-1.2)"
 expect_contains "REPLY-3e …and the reply says what it held back" "withheld: approve:release" "$OUT"
 expect_contains "REPLY-3f …the person's approval item stays open" "approve:release" "$(fc_owed)"
@@ -662,7 +662,7 @@ fc_page
 poke "$RFC" reply "$FC_WD"
 expect_eq "REPLY-11 reply all default over an open waive:adversarial item exits 0" "0" "$RC"
 expect_regex "REPLY-11b …writing the waiver at the working head with the reply's words" \
-  "^run/v1\|ev=waiver\|question=adversarial\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=adversarial|' "$FC_REC/run.log" 2>/dev/null)"
+  "^run/v1\|ev=waiver\|question=adversarial\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=adversarial|' "$FC_REC/run.log" 2>/dev/null | log_untag)"
 # fails-when: after the reply the register still holds an ask the card numbered, or one waiting on the person it never
 # showed. The changed-run ask has no verb a reply runs, so the page shows it in its own words and it stays the person's.
 fc_four; fc_owe seal:changed; fc_page
@@ -738,7 +738,7 @@ poke "$RFC" approve AC-1.3 'yes'
 expect_eq "CONFIRM-1 approve AC-1.3 'yes' exits 0, the plan byte-identical" "0|same" "$RC|$(cmp -s "$TMPROOT/fc-before-cr" "$PFC" && echo same || echo changed)"
 [ "$RC" = 0 ] || printf '      approve said: %s\n' "$OUT"
 expect_regex "CONFIRM-1b one approval names the criterion in the run's log: the git user, the words" \
-  '^run/v1\|ev=approval\|key=AC-1\.3\|by=Dana Fixture\|said=yes\|at=[0-9T:Z-]+$' "$(fc_appr AC-1.3)"
+  '^run/v1\|ev=approval\|key=AC-1\.3\|by=Dana Fixture\|said=yes\|at=[0-9T:Z-]+$' "$(fc_appr AC-1.3 | log_untag)"
 fc_page --preview
 expect_absent "CONFIRM-1e the card then reads the row as confirmed by you, no longer a decision" "AC-1.3" "$(fc_under Decisions)"
 expect_contains "CONFIRM-1f …on the acceptance line" "1 confirmed by you" "$(fc_acc)"
@@ -776,7 +776,7 @@ poke "$RFC" reply "$FC_WD"
 expect_eq "CONFIRM-7 reply all default applies it (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      reply said: %s\n' "$OUT"
 expect_regex "CONFIRM-7b …approve appended the approval with the reply's words" \
-  "^run/v1\\|ev=approval\\|key=AC-1\\.3\\|by=Dana Fixture\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr AC-1.3)"
+  "^run/v1\\|ev=approval\\|key=AC-1\\.3\\|by=Dana Fixture\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr AC-1.3 | log_untag)"
 expect_contains "CONFIRM-7c …through the page's applied: path" "applied: row:AC-1.3 approve rc=0" \
   "$(cat "$FC_REC/release-approval-$FC_H8.md")"
 expect_eq "CONFIRM-7d …and the row stays discharged" "discharged" "$(fc_row AC-1.3)"
@@ -808,7 +808,7 @@ cp "$PFC" "$TMPROOT/fc-before-legacy"
 poke "$RFC" reply "$FC_WD"
 expect_eq "LEGACY-3 reply all default over the old page replays it (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      reply said: %s\n' "$OUT"
-expect_regex "LEGACY-3b …approving the release with the reply's words" "^run/v1\\|ev=approval\\|key=release\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr release)"
+expect_regex "LEGACY-3b …approving the release with the reply's words" "^run/v1\\|ev=approval\\|key=release\\|by=Dana Fixture(\\|head=$FC_R)?\\|said=$FC_WD(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr release | log_untag)"
 expect_contains "LEGACY-3c …recording the reply on the old page" "replied: " "$(cat "$FC_REC/${RN_W}-results-$FC_H8.md")"
 expect_eq "LEGACY-3d …and writing no page under the new stem" "0" "$(ls "$FC_REC" | /usr/bin/grep -c '^release-approval-')"
 rm -f "$FC_REC/${RN_W}-results"-*.md
@@ -1177,7 +1177,7 @@ expect_eq "STALE-3 reply all recommended replays the renewal (exit 0)" "0" "$RC"
 expect_eq "STALE-3b …a second approved: release line at the new head, beside the first" "2|$FC_R|$FC_X" \
   "$(fc_appr release | grep -c .)|$(fc_appr release | sed -n 's/.*head=\([0-9a-f]*\).*/\1/p' | paste -sd'|' -)"
 expect_regex "STALE-3c …the new line with the reply's words" \
-  "^run/v1\\|ev=approval\\|key=release\\|by=Dana Fixture\\|head=$FC_X\\|said=$FC_WR(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr release | tail -1)"
+  "^run/v1\\|ev=approval\\|key=release\\|by=Dana Fixture\\|head=$FC_X\\|said=$FC_WR(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr release | tail -1 | log_untag)"
 expect_eq "STALE-3d …and a second approved: merge line at the new head, beside the first" "2|$FC_R|$FC_X" \
   "$(fc_appr merge | grep -c .)|$(fc_appr merge | sed -n 's/.*head=\([0-9a-f]*\).*/\1/p' | paste -sd'|' -)"
 poke "$RFC" current 8 --check
@@ -1208,7 +1208,7 @@ expect_eq "SN-1 approve step4 at a new head is given again (exit 0): a second li
   "0|$FC_R|$FC_X" "$RC|$(fc_sn_heads)"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_regex "SN-1b …the new line with the reply's words" \
-  "^run/v1\\|ev=approval\\|key=step4\\|by=Dana Fixture\\|head=$FC_X\\|said=go ahead again(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr step4 | tail -1)"
+  "^run/v1\\|ev=approval\\|key=step4\\|by=Dana Fixture\\|head=$FC_X\\|said=go ahead again(\\|why=[^|]+)?\\|at=[0-9T:Z-]+\$" "$(fc_appr step4 | tail -1 | log_untag)"
 cp "$PFC" "$TMPROOT/fc-before-sn"
 poke "$RFC" approve step4 'and once more'
 expect_eq "SN-2 a third at the head the newest line names: refused, the plan byte-identical" "1|same" \

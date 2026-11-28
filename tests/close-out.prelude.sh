@@ -245,7 +245,7 @@ release_approved() {
   seal_fixture "$1/$PLAN_REL" "$1/$LOG_REL"
 }
 
-# ---------- drivers ----------
+# drivers
 
 CO_OUT=""
 CO_RC=0
@@ -316,7 +316,7 @@ sha_of() {
   if [ -f "$1" ]; then cksum < "$1" | tr -d ' '; else printf 'absent'; fi
 }
 
-# sc_strip <continuation> -> the file without its `## Scorecard` section (wave-38 T15): close-out adds that section to a
+# sc_strip <continuation> -> the file without its `## Scorecard` section: close-out adds that section to a
 # continuation that exists, so a row about the rest of the file reads it with the section taken out, and the section is
 # asserted on its own (§SCORECARD)
 sc_strip() { awk '/^## / { s = ($0 == "## Scorecard") } !s' "$1"; }

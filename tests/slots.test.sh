@@ -117,7 +117,7 @@ mkdir -p "$TMPROOT/home/bionic"
 printf '92\n' > "$TMPROOT/home/bionic/share"
 printf '1\n' > "$TMPROOT/home/bionic/reserve"
 
-# ── fixture helpers ──────────────────────────────────────────────────────────
+# ── fixture helpers
 
 # The gate's environment every booked call here gets: the planted share and reserve, an idle
 # processor and a low memory reading, so an ask is decided by what this row has admitted and
@@ -192,7 +192,7 @@ dead_pid() {  # a pid that existed and has exited
   printf '%s' "$p"
 }
 
-# ════════════════════════════════════════════════════════════════════ §RUN
+# §RUN
 section "RUN — the shim asks, runs the command as given, and ends its request on every end"
 
 # B1. The command runs through `bash -c` exactly as given, and its exit code is the shim's.
@@ -253,7 +253,7 @@ wait_file "$ROW/k.started"
 B4B_SHIM="$(held_pids)"; B4B_SHIM="${B4B_SHIM% }"
 B4B_ID="$(places)"; B4B_ID="${B4B_ID% }"
 kill -KILL "$B4B_SHIM" 2>/dev/null
-# The gate's own view of the request, not the raw file (wave-32 T21). SIGKILL takes only the
+# The gate's own view of the request, not the raw file. SIGKILL takes only the
 # shim; a gate_state sampler already in flight in the shim's subshell is a separate process, and
 # it can reap the dead holder's request (ended=, rc=137) before this reads. gate_list gives
 # `killed` for both orders: reaped (ended, rc over 128) and not yet (admitted, holder dead). The
@@ -323,7 +323,7 @@ B13_OUT="$(bk -- "printf '%s\n' 'one-literal-argument; echo SECOND-COMMAND-RAN'"
 expect_status "B13.4 the same command as one word runs" 0 "$B13_RC"
 expect_eq "B13.5 …with its quoted argument kept literal" \
   "one-literal-argument; echo SECOND-COMMAND-RAN" "$B13_OUT"
-# The one-word rule holds with --kill-after too (A-T36.11).
+# The one-word rule holds with --kill-after too.
 B13_OUT="$(bk --kill-after 5 -- printf '%s\n' 'x; echo SECOND-COMMAND-RAN' 2>&1)"; B13_RC=$?
 expect_status "B13.8 several words with --kill-after are a usage error (exit 2)" 2 "$B13_RC"
 expect_contains "B13.9 …saying to pass one word" "one word" "$B13_OUT"
@@ -332,7 +332,7 @@ B13_OUT="$(bk --kill-after 5 -- "printf '%s\n' 'x; echo SECOND-COMMAND-RAN'" 2>&
 expect_eq "B13.10 the same command as one word runs under --kill-after, its argument literal" \
   "x; echo SECOND-COMMAND-RAN" "$B13_OUT"
 
-# ═══════════════════════════════════════════════════════════════════ §LIVE
+# §LIVE
 section "LIVE — the liveness rule and the claim, what lib/slots.sh keeps"
 
 # L1. The rule: a holder is a live pid that started when its record says (review 4 F2).
@@ -425,7 +425,7 @@ touch -t 202001010000 "$ROW/fresh"
 expect_regex "L3.6 …the same claim aged past the orphan line is reclaimed (rc 0)" '^0 [0-9]+$' "$(l3_take "$ROW/fresh")"
 kill "$L3_LIVE" 2>/dev/null; wait "$L3_LIVE" 2>/dev/null
 
-# ═══════════════════════════════════════════════════════════════════ §TAKING
+# §TAKING
 section "TAKING — a claim in progress is stale in seconds, not a minute (wave-36 T34, D8, AC-2.1)"
 
 # A claimer killed between its mkdir and its pid write leaves a lock `_slots_state` reads
@@ -475,7 +475,7 @@ TK6_OUT="$(env BIONIC_GATE_DIR="$ROW/gate" bash -c '. "$1"; _GD="$2"; _gate_lock
   "$REPO_ROOT/payload/scripts/lib/gate.sh" "$ROW/gate" 2>&1 | tail -n 1)"
 expect_eq "TK6 the gate lock a killed claimer left is taken by the next caller" "0 me" "$TK6_OUT"
 
-# ═══════════════════════════════════════════════════════════════════ §STAMP
+# §STAMP
 section "STAMP — stamp/v1 in the tree's own git dir: head and dirty before, rc after"
 
 mkrepo() {  # <dir> — a real repo with one commit
@@ -709,7 +709,7 @@ expect_false "S11.6 …its command never ran" test -e "$ROW/s11.ran"
 expect_contains "S11.8 the 75 says to run the command again, naming it" "run again: touch $ROW/s11.ran" \
   "$(cat "$ROW/out")"
 
-# ══════════════════════════════════════════════════════════════════ §NESTED-ENV
+# §NESTED-ENV
 section "NESTED-ENV — a command runs under its own admission and a nested one never waits on its parent"
 
 newrow n1
@@ -717,7 +717,7 @@ N1_SEEN="$(bk -- 'printf %s "${BIONIC_GATE_ADMIT:-unset}"' 2>/dev/null)"
 expect_eq "N1.1 the command sees BIONIC_GATE_ADMIT naming its own request" "$(ls "$ST/requests" 2>/dev/null | grep '^[0-9]' | head -n 1)" "$N1_SEEN"
 expect_regex "N1.2 …a request id" '^[0-9]+$' "$N1_SEEN"
 
-# N2. BIONIC_SLOT_HELD=1 in the environment skips nothing (wave-28 T12, AC-2.13): on a machine
+# N2. BIONIC_SLOT_HELD=1 in the environment skips nothing: on a machine
 # the gate admits nothing on, the shim asks, waits, and ends 0 with nothing run.
 newrow n2
 N2_OUT="$( cd "$ROW" && env "${GE[@]}" BIONIC_SLOT_HELD=1 BIONIC_GATE_DIR="$ST" BIONIC_PROBE_USED_PCT=95 \
@@ -734,10 +734,10 @@ expect_status "N3.1 a booked command nested in one completes" 0 "$N3_RC"
 expect_eq "N3.2 …at once, without waiting" "inner" "$N3_OUT"
 expect_eq "N3.3 …and took no number of its own" "1" "$(nreq)"
 
-# ════════════════════════════════════════════════════════════════════ §SHELL
+# §SHELL
 section "SHELL — --shell runs the command the way the harness does; cmd= stays the original"
 #
-# THE RULING (wave-26 T7, A-T7.1). The Bash wall wraps a suite command in this shim, and the
+# THE RULING. The Bash wall wraps a suite command in this shim, and the
 # harness runs a Bash call as `<its shell> -c '… eval <command> < /dev/null'`. A plain
 # `bash -c` under a zsh harness changes what the command means (echo escapes, word
 # splitting, `${pipestatus}`, an unmatched glob), so the wall names the harness's shell with
@@ -797,7 +797,7 @@ expect_regex "H3.3 the stamp's cmd= is the ORIGINAL command, not the shell form"
   "\\|rc=5\\|.*\\|cmd=echo 'it''s'; exit 5\$" "$H3_LINE"
 expect_absent "H3.4 …with no trace of the shell or the eval in it" "eval" "$H3_LINE"
 
-# ═══════════════════════════════════════════════════════════════════ §ROOM
+# §ROOM
 section "ROOM — the tick's FILL, the stop wall and the dispatch wall agree on how many writers fit"
 
 # FIXTURE FIDELITY (declared). Each surface is the REAL one, driven through its own suite's builders, which two
@@ -951,5 +951,5 @@ expect_eq "ROOM.4f a person's cap at wave scale reads the same: one row ready ov
 expect_eq "ROOM.5 at 15 the scheduler's and the reader's state agree, row by row (scheduler/reader)" \
   "T1:active/dispatched T2:landed/landed T3:pending/pending " "$(room_get ts.out agree)"
 
-# ═══════════════════════════════════════════════════════════════════ §KILL
+# §KILL
 finish

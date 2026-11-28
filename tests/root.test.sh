@@ -93,7 +93,7 @@ TAB="$(printf '\t')"
 TAGS_SEEN="$SANDBOX/.tags-seen"
 : > "$TAGS_SEEN"
 
-# ---------- drivers ----------
+# drivers
 
 # HERMETIC ENV for every library call: the fake HOME under test, no global or
 # system git config, no terminal prompt.
@@ -211,7 +211,7 @@ expect_eq "2: no worktree path appears anywhere in the report" \
   "" "$(printf '%s\n' "$t2_rep" | grep -F "$SANDBOX/t2/wt-a" || true)"
 assert_agrees "2" "$SANDBOX/t2/wt-a/sub" "$HOME_DEFAULT"
 
-# ---- 2b control: the mapping happens BEFORE the walk ----
+# 2b control: the mapping happens BEFORE the walk
 # Give the worktree its own REAL .bionic. If the mapping were merely "walk from
 # cwd and coincidentally find main", this would flip the answer to the worktree.
 mkdir -p "$SANDBOX/t2/wt-a/.bionic/docs"
@@ -239,7 +239,7 @@ expect_eq "3: the walk stops there — the repo root is never considered" \
   "" "$(tag_of "$t3_rep" "$SANDBOX/t3/proj")"
 assert_agrees "3" "$SANDBOX/t3/proj/apps/inner/src" "$HOME_DEFAULT"
 
-# ---- 3b control: remove the phantom, the answer must climb ----
+# 3b control: remove the phantom, the answer must climb
 rm -rf "$SANDBOX/t3/proj/apps/inner/.bionic"
 expect_eq "3b: with the phantom deleted the same cwd climbs to the repo root" \
   "$SANDBOX/t3/proj" "$(root_at "$SANDBOX/t3/proj/apps/inner/src" "$HOME_DEFAULT")"
@@ -268,7 +268,7 @@ expect_eq "4: the link's directory is tagged skipped-symlink, not candidate" \
 expect_eq "4: the real .bionic above carries the chosen tag" "chosen" "$(tag_of "$t4_rep" "$T4_WS")"
 assert_agrees "4" "$SANDBOX/t4/ws/repo" "$HOME_DEFAULT"
 
-# ---- 4b control: make the same path a REAL directory, the answer must fall ----
+# 4b control: make the same path a REAL directory, the answer must fall
 rm -f "$SANDBOX/t4/ws/repo/.bionic"
 mkdir -p "$SANDBOX/t4/ws/repo/.bionic/docs"
 expect_eq "4b: the same path as a real directory is chosen — the skip was about the symlink" \
@@ -296,7 +296,7 @@ expect_eq "5: no line in the report is tagged chosen" \
   "0" "$(printf '%s\n' "$t5_rep" | awk -F'\t' '$2 == "chosen"' | wc -l | tr -d ' ')"
 assert_agrees "5" "$SANDBOX/t5/home/proj/deep" "$T5_HOME"
 
-# ---- 5b control: move HOME away, the ignored .bionic must win ----
+# 5b control: move HOME away, the ignored .bionic must win
 expect_eq "5b: with HOME elsewhere the same directory becomes the root — the skip was about HOME" \
   "$T5_HOME" "$(root_at "$SANDBOX/t5/home/proj/deep" "$HOME_DEFAULT")"
 
@@ -363,7 +363,7 @@ expect_eq "8: dirname(bare.git) — the folder holding the bare repo — is neve
   "" "$(tag_of "$t8_rep" "$SANDBOX/t8")"
 assert_agrees "8" "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT"
 
-# ---- 8b differential: a sibling .bionic beside bare.git must NOT win ----
+# 8b differential: a sibling .bionic beside bare.git must NOT win
 # The nearest-.bionic rule still applies once the walk starts in the right place: a real
 # .bionic that happens to sit beside bare.git (same shape as an ordinary sibling workspace)
 # is farther away than the checkout's own and must lose to it.
@@ -374,7 +374,7 @@ t8b_rep="$(cands_at "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT")"
 expect_eq "8b: the sibling directory is never reached — the walk already stopped at the checkout" \
   "" "$(tag_of "$t8b_rep" "$SANDBOX/t8")"
 
-# ---- 8b-2: remove the checkout's own .bionic, the sibling beside bare.git must now win ----
+# 8b-2: remove the checkout's own .bionic, the sibling beside bare.git must now win
 # Proves the fix genuinely WALKS upward from the checkout (nearest-.bionic still governs)
 # rather than hard-pinning the answer to cwd unconditionally.
 rm -rf "$SANDBOX/t8/wt-of-bare/.bionic"
@@ -382,7 +382,7 @@ expect_eq "8b-2: with the checkout's own .bionic gone, the sibling beside bare.g
   "$SANDBOX/t8" "$(root_at "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT")"
 mkdir -p "$SANDBOX/t8/wt-of-bare/.bionic/docs"  # restore for tidiness; not reused below
 
-# ---- 8c control: the NON-bare linked-worktree case (§2) is unaffected by the bare check ----
+# 8c control: the NON-bare linked-worktree case (§2) is unaffected by the bare check
 mkdir -p "$SANDBOX/t8c"
 gitinit "$SANDBOX/t8c/main"
 gitcommit "$SANDBOX/t8c/main"
@@ -430,7 +430,7 @@ expect_eq "10: a worktree of a BARE repo publishes empty — rule 1's bare excep
 expect_eq "10: outside any repository at all, the name is empty" \
   "" "$(wt_at "$SANDBOX/t7/plain/deep" "$HOME_DEFAULT")"
 
-# ---- 10b differential: the name is the WORKTREE's, never the branch's ----
+# 10b differential: the name is the WORKTREE's, never the branch's
 # §2's fixture names its branch and its directory alike, so it cannot tell the two
 # apart. `spawn-worktree.sh` does not enforce that a branch name ends in a row id
 # (R1 Q3(b)), which is exactly why the key must be the worktree, and this fixture

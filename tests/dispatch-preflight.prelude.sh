@@ -2,7 +2,7 @@
 #
 # NOT A SUITE. It matches no `tests/*.test.sh`, so the runner never launches it, and it
 # sits beside the shards rather than under tests/lib/, so an edit here reaches these four
-# suites and not the whole roster (wave-30 design ledger D8). A shard sources the framework
+# suites and not the whole roster. A shard sources the framework
 # and the shared libraries first, then this file.
 #
 # THE FIRST PART is the unsplit suite's own prelude, unchanged: the paths of the code under
@@ -10,7 +10,7 @@
 # the fixture-loss guard and its DEBUG trap, and the attestation writers.
 #
 # THE MAP FOLLOWS THIS FILE. tests/lib/impact.sh takes a `tests/*.prelude.sh` a suite sources
-# as a transitive hop, like a tests/lib helper (wave-30 T1, ruling A-orch-23), so every path
+# as a transitive hop, like a tests/lib helper, so every path
 # named here reaches each shard. An edit to this file reaches the four shards and no more.
 #
 # THE SECOND PART holds what a section defined and a section in another shard reads:
@@ -54,7 +54,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# HELPER-PRESENCE GUARD (spec AC-25). This file runs under `set -uo pipefail` — NO
+# HELPER-PRESENCE GUARD. This file runs under `set -uo pipefail` — NO
 # `-e` — so a call to an assertion helper that was never defined here is a silent
 # "command not found" on stderr: the row asserts nothing and the suite's own
 # pass/total never notices (r24e was exactly this defect: `expect_eq` was called at
@@ -65,7 +65,7 @@ trap cleanup EXIT
 # vanishing.
 require_helpers ok no expect_status expect_contains expect_absent expect_empty expect_eq
 
-# ---------- fixtures ----------
+# fixtures
 #
 # FIXTURE FIDELITY (declared per checklist §A / spec §Design / rule
 # .claude/rules/test-harness.md, "Fixture fidelity").
@@ -109,7 +109,7 @@ SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 
 # A realistic dispatch brief carrying all seven labeled contract fields in the
-# shipped grammar — plus, since S13 (spec AC-20), the eighth: the instrument the
+# shipped grammar — plus, since S13, the eighth: the instrument the
 # task declares. `Suites:` is the DECLARED spelling, which is what a sandbox
 # repo with no `impact-command:` in its .bionic/config.yaml must use; the DERIVED
 # spelling (`Files:` plus a configured command) gets its own fixtures in S27,
@@ -326,7 +326,7 @@ run_gate() {  # <payload-json>
       *) GATE_VERDICT="exit$GATE_ST" ;;
     esac
   fi
-  # §no-listagents SWEEP (wave-12 T1; spec D1, AC-4.1). NOT a per-arm assertion: the
+  # §no-listagents SWEEP. NOT a per-arm assertion: the
   # criterion is "no brief in ANY state", and an arm-by-arm check would only ever cover
   # the states somebody remembered to write. Every payload this suite drives passes
   # through here, allowed and refused alike, and the counter is read once in the
@@ -395,7 +395,7 @@ run_gate() {  # <payload-json>
       GATE_VERR=$(printf '%s' "$1" | env $GATE_ENV BIONIC_WALL_VERBOSE=1 bash "$GATE" 2>&1 >/dev/null)
     fi
   fi
-  # §no-listagents SWEEP (wave-12 T1; spec D1, AC-4.1). NOT a per-arm assertion: the
+  # §no-listagents SWEEP. NOT a per-arm assertion: the
   # criterion is "no brief in ANY state", and an arm-by-arm check would only ever cover
   # the states somebody remembered to write. Every payload this suite drives passes
   # through here — allowed and refused alike, line and detail — and the counter is read
@@ -432,7 +432,7 @@ probe_env_on() {
 }
 probe_env_on
 
-# ---------- roster readers (task 4/3) ----------
+# roster readers (task 4/3)
 #
 # BY KEY, never by position — the same rule the attestation and the observation
 # record already follow (checklist A6), so an added field is inert here.
@@ -446,7 +446,7 @@ roster_rows()  { grep -v '^#' "$1" 2>/dev/null | grep -c . ; }
 roster_nth_row() { grep -v '^#' "$1" 2>/dev/null | sed -n "${2}p"; }   # <file> <n>
 roster_field() { printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
 
-# ONE STAGED SEED, COPIED (wave-28 T20). Every fixture repository starts as the same four steps
+# ONE STAGED SEED, COPIED. Every fixture repository starts as the same four steps
 # — init, two config lines, README.md staged — and this file builds a few hundred of them, so
 # the four are run once here into $MAKE_REPO_SEED and each make_repo copies the result. The
 # commit stays per repository, so each one's HEAD is made when its fixture is, as before. A
@@ -518,7 +518,7 @@ make_repo() {
     printf 'run/v1|ev=%s|at=2026-09-07T19:0%sZ\n' 'step|n=1' 1:00 'step|n=2' 2:00 'step|n=3' 3:00 'step|n=4' 4:00 \
       'approval|key=step3|by=dana|said=approved' 5:00 > "$repo/.bionic/docs/record/wave-01-test/run.log"
     seal_fixture "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$repo/.bionic/docs/record/wave-01-test/run.log"
-    # A LIVE WAVE'S SESSIONS ARE BOUND TO IT (wave-23-fixit-1810, REQ-1, D1). An empty marker
+    # A LIVE WAVE'S SESSIONS ARE BOUND TO IT. An empty marker
     # beside an open plan is the UNBOUND state, whose `fallback` plan is announced and never
     # acted on — so a fixture that meant "this session is running this wave" and left the
     # marker empty would now test the unbound arm in every case of the file. The binding is
@@ -608,11 +608,9 @@ write_attestation() {
   chmod 600 "$repo/.bionic/tmp/preflight-$sid.state"
 }
 
-# ======================================================================================
-# HOISTED FROM THE SECTIONS (wave-30 T1). Read by sections in more than one shard.
-# ======================================================================================
+# HOISTED FROM THE SECTIONS. Read by sections in more than one shard.
 
-# ---- from S21: s21_backdate, s21_iso ----
+# from S21: s21_backdate, s21_iso
 
 s21_backdate() {  # <file> <seconds ago>
   local ts
@@ -625,7 +623,7 @@ s21_iso() {  # <seconds ago>
     || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# ---- from S21: s21_plant ----
+# from S21: s21_plant
 # A COPIED HOOK NEEDS THE LIBRARY BESIDE IT — the shape the plugin ships, `hooks/`
 # beside `scripts/lib` (bionic 1.4.0). Both the gate and the poker load through the
 # shared loader idiom, whose first candidate is `$(dirname "$0")/../scripts/lib`; a copy
@@ -642,7 +640,7 @@ s21_plant() {  # <tree root> -> plants hooks/ + scripts/lib and echoes the hooks
   printf '%s' "$root/hooks"
 }
 
-# ---- from S21: s22_set_budget, s22_roster_row, s22_sweep, S22_LEDGER_SCHEMA, s22_ack, s22_fake_tree ----
+# from S21: s22_set_budget, s22_roster_row, s22_sweep, S22_LEDGER_SCHEMA, s22_ack, s22_fake_tree
 # s22_set_budget <repo> <budget value> — insert `parallel-budget:` into the plan's
 # leading frontmatter block (the plan fixture's first line is the opening `---`).
 s22_set_budget() {
@@ -688,7 +686,7 @@ s22_fake_tree() {
   printf 'gitdir: %s/.git/worktrees/%s\n' "$1" "$2" > "$1/.worktrees/$2/.git"
 }
 
-# ---- from S28: PF_FULL_BRIEF, pf_repo, pf_plan_path, pf_tasks, pf_row, pf_plan ----
+# from S28: PF_FULL_BRIEF, pf_repo, pf_plan_path, pf_tasks, pf_row, pf_plan
 
 # The floor row lands no code, so its brief names no landing suite (wave-28 T7, ruling A-orch-73: a
 # writer brief that binds a row, as `w99-T12` binds T12, carries a Lands-on: line).
@@ -699,7 +697,7 @@ Lands-on: none the floor row proves the head with the full suite and lands no co
 Suites: tests/run.sh'
 
 # pf_repo <name> -> a wave fixture checked out on `wave/99-test`, five suites. It names no
-# impact command: the map is gone (wave-31 T2), and nothing the full-run wall reads is in config.
+# impact command: the map is gone, and nothing the full-run wall reads is in config.
 pf_repo() {
   local repo s
   repo=$(make_repo "$1" yes) || return 1

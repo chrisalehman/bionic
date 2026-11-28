@@ -1,5 +1,5 @@
 #!/bin/bash
-# SHELL RC RESOLVER — L-DETECT/4.4 (spec AC-21).
+# SHELL RC RESOLVER — L-DETECT/4.4.
 #
 # WHAT THIS SUITE OWNS. `payload/scripts/lib/shell.sh`'s `shell_rc_file` — the
 # one place "which rc file does bionic write to" is answered — and the two
@@ -38,7 +38,7 @@ DETECT_SH="${REPO}/payload/scripts/lib/detect.sh"
 REMOVE_SH="${REPO}/payload/scripts/remove.sh"
 
 # expect_true is the framework's (tests/lib/assert.sh) — S9b removed the private
-# shadow here (AC-12); same semantics (silences the command's own output).
+# shadow here; same semantics (silences the command's own output).
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
