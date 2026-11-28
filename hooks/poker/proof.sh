@@ -417,7 +417,7 @@ whole_run_at_head() {
     AP_SUM=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)" ;; esac
     if [ -n "$AP_SUM" ] && [ "$(cksum < "$PV_PLAN")" != "$AP_SUM" ]; then
-      die "REFUSED — the plan changed since its card was drawn, so the words approve bytes that are no longer there; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask the person again."
+      die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."
       exit 1
     fi
     if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"}; then

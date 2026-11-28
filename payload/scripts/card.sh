@@ -2398,7 +2398,7 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
     case "$n" in 1|2) [ "$(_card_stem "$art")" = "$(_card_stem "$plan")" ] || return 0 ;; *) return 0 ;; esac
   fi
   if bionic_need seal.sh seal_verify && ! seal_verify "$plan" >/dev/null && [ "${SEAL_LINE%% *}" = changed ]; then
-    CARD_SEAL="seal: $SEAL_LINE — an approval vouches for the plan as this card drew it, never for the log"
+    CARD_SEAL="seal: $SEAL_LINE — an approval vouches for the plan as drawn, never the log"
   fi
   _card_settled "$n" "$plan" && return 0
   bionic_need owed.sh owed_open || return 0

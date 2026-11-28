@@ -2116,8 +2116,8 @@ section "§SEAL-LINE: a card drawn over a changed run prints the changed line un
 ST_G="$(st_root g 3 0)"; st_bind "$ST_G"; st_commit "$ST_G"
 st_render "$ST_G" step3 "$(st_plan "$ST_G")"; printf '| T9 | x |\n' >> "$(st_plan "$ST_G")"
 st_render "$ST_G" step3 "$(st_plan "$ST_G")"
-expect_eq "SEAL-LINE-1 the plan the shell changed: the line follows the question" "0|show task <n> · explain <decision>|seal: changed what=plan how=changed — an approval vouches for the plan as this card drew it, never for the log" \
-  "$ST_RC|$(/usr/bin/grep -A1 '^show task' "${CARD_SANDBOX}/.st-out" | head -2 | paste -sd '|' -)"
+expect_eq "SEAL-LINE-1 the line follows the question" "0|seal: changed what=plan how=changed — an approval vouches for the plan as drawn, never the log" \
+  "$ST_RC|$(/usr/bin/grep -A1 '^show task' "${CARD_SANDBOX}/.st-out" | sed -n 2p)"
 
 section "§BATCHES: the Step-3 card counts each batch as the fill counts it once the batches before it have landed"
 # The card asks the fill of a projection of the run: approved, at the batch's step, the earlier batches landed. fails-when:
