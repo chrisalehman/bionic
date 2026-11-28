@@ -37,10 +37,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -75,51 +72,7 @@ FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S ─
-#
-# WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
-# `command -v` about the nine `brew-dep` rows of BIONIC_DEP_TABLE, and six of
-# them — node, gh, rg, uv, docker, aws — live under /opt/homebrew here and
-# nowhere on a stripped PATH. Under the ambient PATH those rows are present;
-# under `PATH=/usr/bin:/bin:/usr/sbin:/sbin` six more rows turn absent, the
-# dependency roster this file pins shifts by six names, and an assertion fails
-# on a page that is perfectly correct. `claude` is the same story one row over,
-# and the one that used to hurt: with the CLI off PATH four `mcp-server` rows
-# turn `unknown`.
-#
-# SO THE FIXTURE OWNS THE SET. Every program doctor RUNS is symlinked from the
-# real one; every program doctor only ASKS ABOUT is an inert stub answering
-# `--version`. PATH is REPLACED, never prepended, so nothing ambient is
-# reachable — and `claude` is present or absent because this file says so,
-# which is what makes the pair of directories below an experiment rather than
-# a reflection of the machine.
-_TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
-sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
-sleep dirname basename realpath id ps df sysctl vm_stat git strings"
-_TOOLS_STUB="node pnpm gh rg uv docker aws perl"
-
-make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT find
-  local d="$1" want="$2" t p missing=""
-  mkdir -p "$d"
-  for t in $_TOOLS_REAL; do
-    if p="$(command -v "$t" 2>/dev/null)"; then ln -sf "$p" "${d}/${t}"
-    else missing="${missing}${missing:+ }${t}"; fi
-  done
-  for t in $_TOOLS_STUB; do
-    printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
-    chmod +x "${d}/${t}"
-  done
-  # A CLI THAT ANSWERS "no such thing" to the one question doctor asks it —
-  # `claude mcp get <name>` — which is what a real CLI answers on a machine
-  # with no MCP server registered. Present-and-negative and absent are
-  # different renders, and telling them apart is this suite's AC-7 pair.
-  if [ "$want" = yes ]; then
-    printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
-  else
-    rm -f "${d}/claude"
-  fi
-  printf '%s' "$missing"
-}
+# The toolbox, and why a launch's PATH is it alone: tests/lib/doctor-tools.sh.
 
 BIN="${TMP}/toolbox"
 BIN_NO_CLAUDE="${TMP}/toolbox-no-claude"
