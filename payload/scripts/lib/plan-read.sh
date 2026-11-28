@@ -11,8 +11,8 @@
 #   plan_read_criterion_faults <plan>                -> each criterion's task token no Tasks row carries, at 15
 #
 # A plan is the words a person wrote: its header and its tables. Everything that is the run's state is
-# the log's, read by lib/reader.sh, so nothing here reads a state cell for an answer or follows a header
-# key to another file.
+# the log's, read by lib/reader.sh, so nothing here reads a state cell for an answer. One header key is
+# followed to another file: the criteria are read in place (below).
 #
 # THE HEADER is the leading `---` block alone: a `---` or a `key: value` line in the body is prose.
 # A key's first line answers; one leading and one trailing quote are dropped from its value, as every
@@ -31,6 +31,15 @@
 # header becomes a key, in name(): `Eval type` is `test-type` and `Eval` is `test`, so no reader of a cell knows the
 # old words.
 #
+# THE CRITERIA ARE READ IN PLACE. A plan that holds a criteria heading is read from it; a plan that holds none is read
+# from the spec its `spec:` header names, a value under the docs root above the plan's `plans/` (an absolute one as
+# written; a plan under no `plans/` reads none), so the approved table has no copy. Every reader of the table asks through `_plan_read_walk`, which alone
+# decides the file. A criterion's task is its Task cell when the table has that column, else each Tasks row whose serves
+# cell names the criterion itself: a requirement there names none of its criteria.
+#
+# THE PLAN IS CHANGED BY ONE TOOL, said in one phrase: PLAN_EDIT_HOW ends every printed line that tells its reader to
+# edit the plan, and the pages of Steps 3 and 4 take its words from agents-src/blocks/plan-edit.md at render time.
+#
 # WHERE A TABLE IS, five rules, because a table read in the wrong place is a schedule nobody wrote:
 #   - a fenced block is prose: a table or a heading inside ``` is an example about the plan, not of it, and every
 #     reader here, of a table, a heading or a section, asks `fenced()` and keeps no rule of its own;
@@ -47,6 +56,7 @@
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 PLAN_READ_CRITERIA='Test design|Eval design'
+PLAN_EDIT_HOW='with the Write or Edit tool; a shell write of the plan trips the seal'
 
 # release_row(kind, step, state, counts): a doc row at step 7+ in a state <counts> admits (landed, standing, or any).
 _PLAN_READ_RELEASE_AWK='
@@ -131,31 +141,47 @@ _PLAN_READ_TABLE="$_PLAN_READ_NAMED"'
     { sub(/\r$/, "") }
     stop { next }
     fenced($0) { next }
-    /^[ \t]*#/ { if (on) { stop = 1; next }; if ($0 ~ /^##[ \t]/) { h = $0; sub(/^##[ \t]+/, "", h); sub(/[ \t]+$/, "", h); on = named(h) }; next }
+    /^[ \t]*#/ { if (on) { stop = 1; next }; if ($0 ~ /^##[ \t]/) { h = $0; sub(/^##[ \t]+/, "", h); sub(/[ \t]+$/, "", h); on = named(h); seen += on }; next }
     !on { next }
     !/^[ \t]*[|]/ { if (nh) stop = 1; next }
     !nh { nh = cells($0, head); kc = 0; for (k = 1; k <= nh && !kc; k++) if (tolower(head[k]) == tolower(key)) kc = k
       if (!kc) { nh = 0; next }
       start(); next }
     { rn = cells($0, r); if (r[kc] == "" || r[kc] ~ /^[-: ]+$/) next; row() }
-    END { exit !found }'
+    END { exit found ? 0 : seen ? 1 : 3 }'
+
+# _plan_read_walk <plan> <heading> <key> <want> <reader> -> the table walk with <reader>'s start() and row() over the plan;
+# over the spec the plan's header names when the heading is the criteria's and the plan holds no such section. The walk
+# exits 3 for a file with no such section, which no caller sees: here it is the turn to the spec, then 1.
+_plan_read_walk() {
+  local rc spec d
+  _plan_read_lines "$1" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
+  [ "$rc" = 3 ] || return "$rc"
+  [ "$2" = "$PLAN_READ_CRITERIA" ] && spec="$(plan_read_header "$1" spec)" || return 1
+  spec="${spec#spec=}"
+  case "$spec" in /*) ;; *) case "/$1" in */plans/*) d="/$1"; d="${d%/plans/*}"; d="${d#/}"; spec="${d:-.}/$spec" ;; *) return 1 ;; esac ;; esac
+  [ -f "$spec" ] || return 1
+  _plan_read_lines "$spec" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
+  [ "$rc" != 3 ] || rc=1
+  return "$rc"
+}
 
 plan_read_row() {  # <plan> <heading> <column> <value> -> `name=value` per cell, the header's order; 1 none, 2 no plan
   [ -f "${1:-}" ] || return 2
-  _plan_read_lines "$1" | awk -v sec="${2:-}" -v key="${3:-}" -v want="${4:-}" '
+  _plan_read_walk "$1" "${2:-}" "${3:-}" "${4:-}" '
     function start() { }
     function row(   i) {
       if (r[kc] != want) return
       for (i = 1; i <= nh; i++) print name(i) "=" r[i]
       found = stop = 1
-    }'"$_PLAN_READ_TABLE"
+    }'
 }
 
 plan_read_rows() {  # <plan> <heading> [key] -> one line per row in table order, its cells `name=value` joined by tabs; 1 none, 2 no plan
   [ -f "${1:-}" ] || return 2
-  _plan_read_lines "$1" | awk -v sec="${2:-}" -v key="${3:-id}" '
+  _plan_read_walk "$1" "${2:-}" "${3:-id}" "" '
     function start() { }
-    function row() { print line(); found = 1 }'"$_PLAN_READ_TABLE"
+    function row() { print line(); found = 1 }'
 }
 
 # plan_read_table <plan> <heading> [key] -> what a reader that judges the table itself needs: `#<TAB>head`
@@ -164,9 +190,9 @@ plan_read_rows() {  # <plan> <heading> [key] -> one line per row in table order,
 # `|` inside a cell, which shifts every cell after it. A table with a header and no rows answers 0.
 plan_read_table() {
   [ -f "${1:-}" ] || return 2
-  _plan_read_lines "$1" | awk -v sec="${2:-}" -v key="${3:-id}" '
+  _plan_read_walk "$1" "${2:-}" "${3:-id}" "" '
     function start(   i, o) { o = "#\thead"; for (i = 1; i <= nh; i++) o = o "\t" name(i); print o; found = 1 }
-    function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'"$_PLAN_READ_TABLE"
+    function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'
 }
 
 # plan_read_criterion_sums <plan> [test] -> `<criterion><TAB><sum>` per criterion, file order, and its `test` cell as a
@@ -192,21 +218,27 @@ plan_read_criterion_sums() {
 
 # plan_read_criterion_task <plan> [<criterion>] -> `<criterion><TAB><value>` per criterion that names the task proving it,
 # file order: one task id, several joined by commas, or `9` alone, the close's step. The value is the criterion's cell
-# in the `Task` column of its criteria table row (the first row naming it), a cell holding no letter or digit naming
+# in the `Task` column of its criteria table row (the first row naming it), when the table has that column; else the
+# ids of the Tasks rows whose serves cell names the criterion, in table order. A value holding no letter or digit names
 # none, on a page at 15; a page at any other version names none. The person writes it; nothing derives it. 1 none, 2
 # no plan.
 plan_read_criterion_task() {
   [ -f "${1:-}" ] || return 2
-  local v
+  local v crit tasks=""
   v="$(plan_read_header "$1" canonical_sdlc_version 2>/dev/null)" || v=""
   [ "${v#*=}" = 15 ] || return 1
-  plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null | awk -F'\t' -v want="${2:-}" '
-    { c = ""; t = ""
-      for (i = 1; i <= NF; i++) { e = index($i, "="); k = substr($i, 1, e - 1); if (k == "criterion") c = substr($i, e + 1); else if (k == "task") t = substr($i, e + 1) }
-      if (c == "" || (c in seen)) next; seen[c] = 1
-      if ((want != "" && c != want) || t !~ /[A-Za-z0-9]/) next
-      print c "\t" t; n++ }
-    END { exit !n }'
+  crit="$(plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || return 1
+  case "$crit" in *$'\t'task=*) ;; *) tasks="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1 ;; esac
+  printf '%s\n\034\n%s\n' "$crit" "$tasks" | awk -F'\t' -v want="${2:-}" '
+    function cell(k,   i, e) { for (i = 1; i <= NF; i++) { e = index($i, "="); if (substr($i, 1, e - 1) == k) return substr($i, e + 1) } return "" }
+    $0 == "\034" { part = 1; next }
+    !part { c = cell("criterion"); if (c == "" || (c in seen)) next; seen[c] = 1; ord[++n] = c; t[c] = cell("task"); next }
+    { id = cell("id"); s = cell("serves"); gsub(/`/, "", s); m = split(s, a, /[ \t,]+/)
+      for (j = 1; j <= m; j++) if (a[j] != "" && index("," sv[a[j]] ",", "," id ",") == 0) sv[a[j]] = sv[a[j]] (sv[a[j]] == "" ? "" : ",") id }
+    END { for (i = 1; i <= n; i++) { c = ord[i]; v = (t[c] != "") ? t[c] : sv[c]
+            if ((want != "" && c != want) || v !~ /[A-Za-z0-9]/) continue
+            print c "\t" v; k++ }
+          exit !k }'
 }
 
 # plan_read_criterion_faults <plan> -> at version 15, one line per token of a criterion's Task cell that names no row of

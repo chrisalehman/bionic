@@ -12,7 +12,7 @@
 # which checks what the row owes (`deliver_check`) and appends one `published` event at the working head, of the
 # record kind, naming the row's writer and its record. No verb lands one, and nothing is written to the row's cells.
 #
-# THE ROW'S WRITER (wave-34 T4; burns debt row-writer-name): `ready`'s answer, lib/line.sh
+# THE ROW'S WRITER: `ready`'s answer, lib/line.sh
 # `line_row_writer`, loaded here the first time it is asked, so the tick's landing of a record row holds
 # it to the writer `ready` would. Sets ROW_WRITER (empty when the row names no one); 1 when the library
 # cannot be loaded.
@@ -90,9 +90,9 @@ deliver_check() {
 $(printf '%s\n' "$files" | tr ',' '\n')
 DELIVER_FILES
     if pv_header_cells "$PV_PLAN" tasks 2>/dev/null | /usr/bin/grep -ix artifact >/dev/null; then
-      fix="edit the artifact cell of $PV_ID in the plan to <path>"
+      fix="edit the artifact cell of $PV_ID in the plan to <path>, $PLAN_EDIT_HOW"
     else
-      fix="edit the Files cell of $PV_ID in the plan to name <path>"
+      fix="edit the Files cell of $PV_ID in the plan to name <path>, $PLAN_EDIT_HOW"
     fi
     if [ "$n" -eq 0 ]; then
       die "REFUSED — $PV_ID names no artifact: no artifact cell names one and its Files name no record under record/; name it: $fix; the next tick lands it."
@@ -147,7 +147,7 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  # THE HEAD IS THE WORKING BRANCH'S REF (wave-36 T12; D13, AC-7.4; C30): lib/proof.sh `proof_branch_head`, the
+  # THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, the
   # judge's one reading of the head, so a merged branch whose worktree is gone still lands its record rows.
   wb="$(plan_working_branch "$PV_PLAN")"
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
@@ -210,7 +210,7 @@ DELIVER_FILES
 
 # ---------------------------------------------------------------- the run's numbers
 #
-# THE RUN'S NUMBERS ARE FOLDED FROM THE TWO RECORDS, AND ONLY PRINTED (wave-28 T14; D18, REQ-4).
+# THE RUN'S NUMBERS ARE FOLDED FROM THE TWO RECORDS, AND ONLY PRINTED.
 # `landing_report` reads the landing record's `line/v1` events and the gate's request files, and prints
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> reused=<n> absent=<n> · waited median=<s>s · killed=<n>
@@ -219,7 +219,7 @@ DELIVER_FILES
 #
 #   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> waited=<s>s|- wait=<m|-> prove=<m|-> rework=<m|-> width=<J|->
 #
-#   and under a row, one line per counted run whose verdict carries promised= or actual= (wave-39 T8; D11, AC-4.2):
+#   and under a row, one line per counted run whose verdict carries promised= or actual=:
 #
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
@@ -235,7 +235,7 @@ DELIVER_FILES
 #           discarded after the return is still proving until it ends);
 #   wait    the rest: the window less prove and rework, the time no run of the row was admitted. So wait + prove + rework
 #           is minutes, and waited (wait in seconds) never exceeds it.
-# They are read from the landing record ALONE, never from the gate's requests (A-orch-43, A-orch-51): the store's
+# They are read from the landing record ALONE, never from the gate's requests: the store's
 # asked-to-admitted tallies, summed over a landing's parallel runs, printed waited above the row's wall time, and they are
 # pruned after BIONIC_GATE_KEEP. A counted verdict with no `admitted=` (written before 1.21.0) leaves the row's wait and
 # prove uncomputable, `-` and waited=-, its rework still read from its events; `admitted=-` (no admission on record: a
@@ -249,7 +249,7 @@ DELIVER_FILES
 # FIRST `ready` since the row last landed; a hand or a git landing prints `-` and joins no figure. Median
 # and p75 are linear interpolation over the sorted minutes, wave-27's baseline rule: an even set's median
 # is the mean of its middle two, a set of one is that value; an empty set prints 0. Runs count `verdict`
-# events by result, a ROW'S runs only, by INCLUSION (wave-28 T68): a verdict is the row's only at one of the
+# events by result, a ROW'S runs only, by INCLUSION: a verdict is the row's only at one of the
 # row's own commits since its last landing (a `ready` commit= or a `candidate` commit=). The accepted head's
 # own run, which `_line_red_owner` records under the row id at the head's commit, is at none of them and is
 # counted nowhere; a row that landed before starts its own set again at its next `ready`, and a row with no
@@ -259,9 +259,9 @@ DELIVER_FILES
 # counts the record's `ev=run` lines, one per regression run floor-run or a detached booked.sh run recorded (wave-37
 # T4; D7, AC-6.2). Reused counts the record's `ev=reused` lines, each a suite a candidate did not run because another
 # candidate's verdict at the same read key proved it (lib/line.sh, wave-39 T1; a skip is one naming the head, T4): the
-# saving, beside the runs (wave-39 T2; D5, AC-1.4). Absent counts the verdicts `result=absent` by the inclusion rule, a
-# Lands-on suite the row removed (wave-39 T6): no run, so it adds nothing to a row's runs=, width= or promise lines, and
-# it is never malformed (A-orch-20). A reuse line lacking its suite= is malformed, as a verdict lacking one is. The waited median is the median of the rows' waits (THE REPORT READS ADMISSION, above), over the
+# saving, beside the runs. Absent counts the verdicts `result=absent` by the inclusion rule, a
+# Lands-on suite the row removed: no run, so it adds nothing to a row's runs=, width= or promise lines, and
+# it is never malformed. A reuse line lacking its suite= is malformed, as a verdict lacking one is. The waited median is the median of the rows' waits (THE REPORT READS ADMISSION, above), over the
 # rows that compute one, 0 when none does. Killed is the one figure read from the gate: a request admitted that ended
 # with an exit over 128 (a signal: 137 from the reaper, 143
 # from a TERMed suite) or whose holder is dead with no `ended` line, as D18 says (lib/gate.sh `_gate_open`'s
@@ -396,7 +396,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       iso[e] = line_kv("at")
       if (et == "verdict" && line_kv("result") != "absent" && line_kv("width") ~ /^[0-9]+$/) wd[rk] = line_kv("width")
     }
-    # THE SAVING (wave-39 T2; D5, AC-1.4): a suite proved by the verdict of another candidate, no run of its own.
+    # THE SAVING: a suite proved by the verdict of another candidate, no run of its own.
     et == "reused" { nru++; next }
     et == "returned" { if (e >= 0) { nrw[rk]++; rs[rk, nrw[rk]] = e; re[rk, nrw[rk]] = "" }; next }
     et == "ready" {
@@ -409,13 +409,13 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       res = line_kv("result"); cnt[res]++
       if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only (A-orch-20)
       nrun[rk]++
-      # THE PROMISE AND THE ACTUAL (wave-39 T8; D11, AC-4.2): one line per counted run that carries either field.
+      # THE PROMISE AND THE ACTUAL: one line per counted run that carries either field.
       if (line_kv("promised") != "" || line_kv("actual") != "") {
         vp = (num(line_kv("promised")) ? line_kv("promised") : "-"); va = (num(line_kv("actual")) ? line_kv("actual") : "-")
         vr = ((vp != "-" && va != "-" && vp + 0 > 0) ? sprintf("%.2f", va / vp) : "-")
         sv[rk] = sv[rk] sprintf("  %s %s promised=%s actual=%s ratio=%s\n", line_kv("suite"), res, (vp == "-" ? "-" : vp "s"), (va == "-" ? "-" : va "s"), vr)
       }
-      # THE ADMISSION (wave-38 T7): the run was admitted from admitted= to this verdict; no field at all makes the row uncomputable.
+      # THE ADMISSION: the run was admitted from admitted= to this verdict; no field at all makes the row uncomputable.
       if (line_kv("admitted") == "") noad[rk] = 1
       else if (num(line_kv("admitted"))) {
         nad[rk]++; as[rk, nad[rk]] = line_kv("admitted") + 0; ae[rk, nad[rk]] = e
@@ -431,7 +431,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       psv[n] = sv[rk]
       pfrom[n] = ((rk in rdy) ? rdy[rk] : "")
       if (k == "queue" && pfrom[n] != "") { pmin[n] = (e - pfrom[n]) / 60; mins[++nm2] = pmin[n] }
-      # THE REPORT READS ADMISSION (wave-38 T7; AC-6.4), over the window [first ready, published].
+      # THE REPORT READS ADMISSION, over the window [first ready, published].
       pws[n] = pw[n] = pp[n] = prw[n] = pwd[n] = "-"
       if (k == "queue" && pfrom[n] != "") {
         m = adm(rk, pfrom[n], e); pv = cov(pfrom[n], e, m); rw = 0; lt = pfrom[n]
@@ -489,7 +489,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
 #
 #   by-hand        the record's `ev=published|…|kind=hand|…` (lib/line.sh), one per landing.
 #   stop-runs      the run's log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a
-#                  gate request (wave-36 T11; D8, AC-2.3). A stop is a verb act: never counted as by-hand.
+#                  gate request. A stop is a verb act: never counted as by-hand.
 #   declines       the log's `stop` events with `state=decline` and `state=lift`, one per `decline` and per
 #   lifts          `decline lift`. No verb has written either since 1.24.0; the Stop hook's `stop` event carries `state=ok` or `state=hold` only,
 #                  so a `hold` there is the fill's wait and not the `hold` verb.
@@ -875,6 +875,7 @@ poker_verb_publish() {
       [ -z "$key" ] || proof_owed open "$key" "$title" "$reply"
       die "REFUSED — $fact; publish leaves the machine only for a run that matches its seal. Nothing was pushed and no pull request was opened; needs: the person — their ruling on the change, as a plain message in the chat; you then run bash $HOOK_DIR/session-poker.sh accept '<their words>' or bash $HOOK_DIR/session-poker.sh abandon '<their words>' with those words, the person never."
       die "$detail"
+      [ -z "$key" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
       exit 1 ;;
   esac
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"

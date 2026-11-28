@@ -1883,7 +1883,7 @@ EOF
       # A DELIVERED RUN (wave-36 T14; ruling r1791955629-34788): bound, and read bound-closed, so every verb keeps
       # its closed-run refusal; the plan is changed by an edit of its file.
       [ "${BIND_DELIVERED:-}" != yes ] \
-        || say "$BIND_PATH is delivered: this session reads it bound-closed, and no verb writes it; a cell of it is changed by an edit of the file"
+        || say "$BIND_PATH is delivered: this session reads it bound-closed, and no verb writes it; a cell of it is changed by an edit of the file, $PLAN_EDIT_HOW"
       # THE RUN'S SESSIONS: `bind_plan` appends this session's bind event to the run's log beside the
       # marker, `by bind`; a log that could not take it is said, not hidden.
       case "${BIND_SESSION:-}" in

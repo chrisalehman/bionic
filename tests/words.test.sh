@@ -42,6 +42,9 @@
 # meant-to-fail word as an assignment leading the suite segment (§EXIT-PAGES). The dispatch page and each of the six
 # role files hold the rule that a check expecting no match ends with `|| true` (§NONE-EXITS-0).
 #
+# ONE TEST. The decision skill names the orchestrator's own fix, and the Step 6 page points to it and states no test of
+# its own (§ONE-TEST).
+#
 # FIXTURE FIDELITY (see .claude/rules/test-harness.md, "Fixture fidelity"). §TEXTS reads the
 # shipped files in place. §PLANT and §SENSE are SYNTHESIZED: each copies a shipped surface into
 # scratch and appends one line, so the lint reads the real file plus the plant; each copy proves
@@ -54,9 +57,13 @@
 # readback of each file in §TEXTS has the red readback of its planted copy beside it in §PLANT,
 # and §SENSE pairs each passing sense with a refused one in the same copies.
 #
+# WHERE THE CRITERIA ARE READ, AND HOW THE PLAN IS CHANGED. The four pages that place the criteria say they are read
+# in place in the spec, and none teaches a copy into the plan (§READ-IN-PLACE). Every printed line that says to edit
+# the plan carries the one phrase naming the tool, and Steps 3 and 4 carry it from one block (§EDIT-TOOL).
+#
 # Usage: bash tests/run.sh --only words.test.sh
 #
-# pins: agents-src/blocks/implementor-mechanics.md agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl
+# pins: agents-src/blocks/implementor-mechanics.md agents-src/blocks/plan-edit.md skills/canonical-sdlc/steps/4.md agents-src/templates/skills/canonical-sdlc/steps/4.md.tmpl agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl
 
 set -uo pipefail
 
@@ -416,6 +423,31 @@ PG_OPEN="$(/usr/bin/grep -F -- 'card.sh opening' "$PG_DIR/SKILL.md" | head -1)"
 expect_nonempty "PG6 the opening line is read from SKILL.md" "$PG_OPEN"
 expect_eq "PG6b …and it spells the rigor as optional, never as required" "1|0" "$(printf '%s\n' "$PG_OPEN" | /usr/bin/grep -c -F 'card.sh opening [<rigor>' || true)|$(printf '%s\n' "$PG_OPEN" | /usr/bin/grep -c -F 'card.sh opening <rigor>' || true)"
 
+section "§ONE-TEST: the decision skill names the orchestrator's own fix; the Step 6 page points to it and states no test of its own"
+
+# The case is one line of the skill's "Whose call it is" section naming the release approval, the working branch, the
+# plan's files, the cap and the verb. The Step 6 page's line on who makes a row names the skill and both marks, and the
+# page holds no sentence granting a row of its own. fails-when: the skill does not name the case, or the Step 6 page
+# states its own rule (a row "you may make alone") or names no pointer.
+OT_SKILL="$REPO/skills/decision/SKILL.md"; OT_S6="$REPO/skills/canonical-sdlc/steps/6.md"
+ot_case() {  # <skill file> -> the line of its "Whose call it is" section that names the orchestrator's own fix
+  awk '$0 == "## Whose call it is" { f = 1; next } f && /^## / { exit } f' "$1" | /usr/bin/grep -F -- '--born own' \
+    | /usr/bin/grep -F 'before the release approval' | /usr/bin/grep -F 'working branch' | /usr/bin/grep -F "plan's rows name" \
+    | /usr/bin/grep -F 'fix-cap:' || true
+}
+ot_points() {  # <step 6 page> -> yes when its row line points to the decision skill with both marks and no own rule stands
+  local l; l="$(/usr/bin/grep -F 'born: own' "$1" | /usr/bin/grep -F 'the `decision` skill' | /usr/bin/grep -F 'born: review S<n> <reach>' || true)"
+  [ -n "$l" ] && [ "$(/usr/bin/grep -c -E 'you may make alone|the one row you may' "$1" || true)" = 0 ] && echo yes
+}
+expect_nonempty "OT1 the decision skill names the case: a fix before the release approval, on the working branch, inside the plan's files and under fix-cap:" "$(ot_case "$OT_SKILL")"
+sed '/--born own/d' "$OT_SKILL" > "$TMP/ot-skill.md"
+expect_eq "OT1b …a copy with that line cut names no case, and the cut landed" "|differs" "$(ot_case "$TMP/ot-skill.md")|$(cmp -s "$OT_SKILL" "$TMP/ot-skill.md" || echo differs)"
+expect_eq "OT2 the Step 6 page points to the decision skill, names both marks, and states no rule of its own" "yes" "$(ot_points "$OT_S6")"
+{ cat "$OT_S6"; echo 'The one row you may make alone is an in-diff finding inside `fix-policy:` and under `fix-cap:`.'; } > "$TMP/ot-own.md"
+expect_eq "OT2b …a copy that states its own rule fails" "" "$(ot_points "$TMP/ot-own.md")"
+sed 's/the `decision` skill/another page/g' "$OT_S6" > "$TMP/ot-nopoint.md"
+expect_eq "OT2c …a copy with no pointer fails, and the plant landed" "|yes" "$(ot_points "$TMP/ot-nopoint.md")|$(/usr/bin/grep -q "another page" "$TMP/ot-nopoint.md" && echo yes)"
+
 # ── §TEST-WORD ───────────────────────────────────────────────────────────────
 section "§TEST-WORD: the cards, their views and refusals, and every line the hooks and scripts print call a check a test"
 
@@ -630,6 +662,40 @@ NEP="$TMP/nep"
 for f in $NE_FILES; do
   mkdir -p "$NEP/${f%/*}"; /usr/bin/grep -v -E 'expects no match.*[|][|] true' "$REPO/$f" > "$NEP/$f"
   expect_eq "NE $f holds the rule, and the copy with its line cut holds none" "1|0" "$(ne_count "$REPO/$f")|$(ne_count "$NEP/$f")"
+done
+
+section "§READ-IN-PLACE: the skill page, the operational rules and the Step 2 and Step 3 pages say the criteria are read in the spec"
+# fails-when: one of the four pages does not say where the criteria are read, or a page teaches a copy of them into the
+# plan. The plant is a copy of the Step 3 page with the copy taught, which the same search refuses.
+RP_PAGES="SKILL.md operational-rules.md steps/2.md steps/3.md"
+rp_copy() { /usr/bin/grep -n -i -E '(copy|copies|copied)[^.]*(test design|criteria)[^.]*(into|in) the plan' "$@" /dev/null || true; }
+for f in $RP_PAGES; do
+  expect_eq "RP $f says the criteria are read in place in the spec" "1" \
+    "$(/usr/bin/grep -c -F 'read in place in the spec' "$PG_DIR/$f" | awk '{ print ($1 > 0) }')"
+done
+mkdir -p "$TMP/rp"; cp "$PG_DIR/steps/3.md" "$TMP/rp/3.md"; printf '\nPLANT copy the Test design table into the plan.\n' >> "$TMP/rp/3.md"
+expect_eq "RP-copy a page teaching a copy into the plan is refused, and no shipped page teaches one" "1|" \
+  "$(rp_copy "$TMP/rp/3.md" | /usr/bin/grep -c PLANT)|$(cd "$PG_DIR" && rp_copy $RP_PAGES)"
+
+section "§EDIT-TOOL: Steps 3 and 4 hold the rule, and every printed line that says to edit the plan carries the one phrase"
+# fails-when: a form prints "edit the deps cell" and names no tool, or a page of Steps 3 and 4 lacks the rule. A printed
+# line is a shell line not a comment; one saying edit, in any form, carries PLAN_EDIT_HOW, the one constant. The pages
+# carry its value, rendered into them from one block. The plant is a copy of walls.sh with a bare form added.
+ET_HOW="$( . "$REPO/payload/scripts/lib/plan-read.sh" >/dev/null 2>&1; printf '%s' "${PLAN_EDIT_HOW:-}")"
+expect_eq "ET-0 the phrase is one constant, naming the Write or Edit tool and the seal a shell write trips" "1|1" \
+  "$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'the Write or Edit tool')|$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'a shell write of the plan trips the seal')"
+ET_FORMS="hooks/poker/*.sh hooks/session-poker.sh payload/scripts/lib/stop.sh payload/scripts/lib/walls.sh payload/scripts/lib/write-gate.sh payload/scripts/lib/units.sh payload/scripts/card.sh"
+et_edits() { /usr/bin/grep -n -i -E '(^|[^A-Za-z_])edit(s|ed|ing)?([^A-Za-z_]|$)' "$@" /dev/null | /usr/bin/grep -v -E '^[^:]+:[0-9]+:[[:space:]]*#' || true; }
+et_bare() { et_edits "$@" | /usr/bin/grep -v -F 'PLAN_EDIT_HOW' || true; }
+ET_ALL="$(cd "$REPO" && et_edits $ET_FORMS)"
+expect_ne "ET-1 the forms are read: printed lines saying edit are found" "0" "$(printf '%s\n' "$ET_ALL" | /usr/bin/grep -c . || true)"
+expect_empty "ET-2 every printed line saying edit carries the phrase" "$(cd "$REPO" && et_bare $ET_FORMS)"
+mkdir -p "$TMP/et"; cp "$REPO/payload/scripts/lib/walls.sh" "$TMP/et/walls.sh"
+printf '\necho "PLANT edit the deps cell of T1 in the plan to: T2"\n' >> "$TMP/et/walls.sh"
+expect_eq "ET-3 a planted bare form is refused by the same search" "1" "$(et_bare "$TMP/et/walls.sh" | /usr/bin/grep -c PLANT)"
+for f in steps/3.md steps/4.md; do
+  expect_eq "ET-4 $f holds the rule from its one block, with the phrase" "1|1" \
+    "$(/usr/bin/grep -c -F 'PLAN-EDIT-BEGIN' "$PG_DIR/$f")|$(awk '/PLAN-EDIT-BEGIN/ { on = 1 } /PLAN-EDIT-END/ { on = 0 } on' "$PG_DIR/$f" | /usr/bin/grep -c -F -- "$ET_HOW")"
 done
 
 finish

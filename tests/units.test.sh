@@ -22,6 +22,8 @@
 #            and at the head the whole run read it does not refuse
 #   §DEBT    a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts;
 #            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
+#   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
+#            files or after the release approval
 #   §ASK     a row edited by hand reads as lib/plan-read.sh's row reads it; a floor row whose review proof stands at
 #            an older head is ready only when the judge reads the reviews covered; the fix policy is the header's
 #   §LIVE    a launch the run's log holds reads active under its name and is not ready; a dry copy reads its plan's run
@@ -798,8 +800,9 @@ db_led() {  # <id> <marker> -> the row's born event as task-add --born writes it
   printf 'born|row=%s|reason=%s%s%s' "$1" "$r" "${f:+|finding=$f}" "$m"
 }
 db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 build row an edit adds, then task-add of it as DB_SID
-  local p; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
-  awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: review | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
+  local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
+  [ "$5" != own ] || t=own
+  awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" task-add "$3" --born "$5" 2>&1)" || DB_RC=$?
 }
@@ -909,6 +912,40 @@ expect_eq "DEBT-8b with the fourth-fix refusal removed, DEBT-5's check goes red:
 DBM_COUNT="$(db_mutant count 'say "task-add — [$]TA_ID is review-born ')"
 expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, and differs" "1 0 differs" "$(db_mut_ok count "$DBM_COUNT")"
 expect_eq "DEBT-9b with the count line removed, DEBT-6's check goes red: the row lands and its line says no count" "red: no exempt" "$(db_count "$DBM_COUNT")"
+
+section "§OWN — a row born on the orchestrator's own call is counted by the one counter, refused past the cap or outside the plan's files"
+# The plan's files are the Files cells of its other rows: T1's a.sh and T2's b.sh in db_plan. FIXTURE FIDELITY: §DEBT's
+# planted plans and the real verb, run as a session bound to the plan; the cell carries ` · born: own` as an edit writes it.
+# fails-when: an own-call row is not counted against fix-cap:, one past the cap or naming a file no other row names is
+# taken, one inside both is refused, or its born event does not say who made it.
+own_has() { case "$1" in *"$2"*) echo yes ;; esac; }   # <haystack> <needle> -> yes when it holds it
+own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$1/.bionic/docs/$DB_OWN/run.log" 2>/dev/null || true; }   # <repo> <row>
+OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own
+expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own takes the row (exit 0) and says its count" \
+  "0|yes" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · counted 1 of 2")"
+expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
+expect_eq "OWN-1c …and the one counter counts it against fix-cap:" "T6	own	counted" "$(db_lib units_born_counted "$OW_P")"
+OW_R="$(db_repo own-cap)"
+OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")")"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own
+expect_eq "OWN-2 one past fix-cap: 1 is refused (exit 1), naming the count and the person's words that raise it" "1|yes|yes" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own is past fix-cap: 1 of cap 1 rows are counted")|$(own_has "$DB_OUT" "set fix-cap=2 at the card")"
+expect_eq "OWN-2b …and no born event is written for it, while the counted row's stands" "|yes" \
+  "$(own_ev "$OW_R" T6)|$([ -n "$(own_ev "$OW_R" T3)" ] && echo yes)"
+OW_R="$(db_repo own-out)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 "a.sh, lib/zz.sh" own
+expect_eq "OWN-3 a row naming a file no other row names is refused (exit 1), naming that file alone" "1|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own names files outside the plan's: lib/zz.sh, so the fix is the person's to rule")|$(own_has "$DB_OUT" "a.sh, lib/zz.sh")"
+expect_eq "OWN-3b …and no born event is written for it" "" "$(own_ev "$OW_R" T6)"
+OW_R="$(db_repo own-late)"; OW_P="$(db_plan "$OW_R" 2 "" 'approval|key=release|by=fixture|said=approved')"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own
+expect_eq "OWN-4 after the release approval the row is the person's: refused (exit 1)" "1|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own comes after the release approval")|$(own_ev "$OW_R" T6)"
+OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)")"
+db_poke "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row then meets (exit 1)" "1|yes" \
+  "$DB_RC|$(own_has "$DB_OUT" "1 of cap 1 are counted")"
 
 section "§ASK — the units readers ask the plan's one parser: a row edited by hand reads as the reader's row, and a proof wait still asks the judge"
 #
