@@ -2092,12 +2092,14 @@ ST_READY
 stop_owed_send() {  # <event> -> always 0
   [ "${1:-}" = Stop ] || return 0
   declare -F owed_send >/dev/null 2>&1 || return 0
-  local k
+  local k open
   stop_facts_load
   if [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
      && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1; then
+    # The open items are listed once and only an open step item is closed: a close reads the store whole.
+    open=$'\n'"$(owed_list 2>/dev/null)"
     for k in approve:step0 approve:step1 approve:step2 approve:step3; do
-      owed_close "$k" "plan approved-by" >/dev/null 2>&1
+      case "$open" in *$'\n'"$k"$'\t'*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
     done
   fi
   owed_send >/dev/null 2>&1

@@ -864,6 +864,36 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 # already resolved (`project_root_or_refuse`); nothing here checks that the file exists.
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
 
+# A LAUNCH IS ONE EVENT IN ITS RUN'S LOG. The dispatch wall appends one `dispatch` event through the one appender
+# (lib/log.sh `log_append`) as it records the launch, to the log of the run whose brief the launch was given: the
+# brief stands at `<record>/briefs/<name>.md`, so the log is found with no read of the plan. The event carries the
+# row, the name, the role, the session, the call's id and the brief's path and sum, the contract the agent was given.
+# It writes no cell: a row's state and its agent are read from the log (lib/units.sh `_units_live`). A launch with no
+# row or no brief (a researcher, a probe) is no row's, and appends nothing. `cancel` appends the one event that takes
+# the launch back (the shape `units_dispatch_back` writes), for a launch the wall refused after recording it.
+roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
+  local r="$1" row brief name abs
+  line_field_v row "$r" row; line_field_v brief "$r" brief; line_field_v name "$r" name
+  [ -n "$row" ] && [ -n "$brief" ] && [ -n "$name" ] || return 0
+  case "$brief" in /*) abs="$brief" ;; *) abs="$BIONIC_ROOT/$brief" ;; esac
+  case "$abs" in */briefs/*.md) ;; *) return 0 ;; esac
+  [ -d "${abs%/briefs/*}" ] || return 0
+  # The criteria are summed as the plan reads them now, so a landing of this row can tell a criterion restated
+  # since from one that still reads as its writer was given it (lib/line.sh `_line_stale`).
+  # shellcheck source=/dev/null
+  ( . "$_RULING_LIB_DIR/log.sh" >/dev/null 2>&1 && . "$_RULING_LIB_DIR/reader.sh" >/dev/null 2>&1 || exit 0
+    RUN_LOG="$(reader_log_in "${abs%/briefs/*}")"; [ ! -L "$RUN_LOG" ] || exit 0
+    [ "${2:-}" != cancel ] || { log_append cancel of=dispatch "row=$row" "name=$name"; exit; }
+    plan="$(line_field "$r" plan)"; case "$plan" in ''|/*) ;; *) plan="$BIONIC_ROOT/$plan" ;; esac; crit=""
+    if [ -f "$plan" ] && . "$_RULING_LIB_DIR/plan-read.sh" >/dev/null 2>&1; then
+      crit="$(plan_read_criterion_sums "$plan" | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "," : ""), $1, $2 }')"
+    fi
+    log_append dispatch "row=$row" "name=$name" \
+      "role=$(line_field "$r" subagent_type)" "session=$BIONIC_SID" "tool_use_id=$(line_field "$r" tool_use_id)" \
+      "brief=$brief" "sum=$(line_field "$r" brief_sum)" ${crit:+"criteria=$crit"} ) >/dev/null 2>&1
+  return 0
+}
+
 # ---------- THE ACK LEDGER OF A ROSTER (epic-23 wave-33 T10) --------------------------------------
 #
 # The sweeper's ledger is the roster's sibling, `sweeper-<sid>.state` beside `roster-<sid>.state`:
