@@ -7,7 +7,7 @@
 #
 # WHY TWO PARTS. dispatch-preflight-4.test.sh was the fourth shard of the start gate's suite. Its 29
 # sections took 490 s on the gate under load (timing.tsv holds 392 s at width 2), the longest of the four shards
-# and close to the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes of the gate's promise; D1) that `ready`
+# and close to the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes of the gate's promise) that `ready`
 # refuses a suite past. D13 rules it in two. It is cut at a section boundary into two suites of about equal
 # cost, every section kept whole and in its order:
 #

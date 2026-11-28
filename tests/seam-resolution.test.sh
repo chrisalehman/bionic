@@ -44,7 +44,7 @@
 set -uo pipefail
 
 # NOT the seam: a catch-proof cannot resolve its subject through its subject. This is
-# the one legacy-idiom site outside tests/lib/resolve-roots.sh (spec AC-3, plan A11).
+# the one legacy-idiom site outside tests/lib/resolve-roots.sh (plan A11).
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 SEAM="${REPO}/tests/lib/resolve-roots.sh"
 MARKER="SEAM-DOCTORED-MARKER-b7f3"

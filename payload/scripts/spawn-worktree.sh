@@ -82,6 +82,7 @@
 #   spawn-worktree.sh mark   <worktree-path> --for <name>
 #   spawn-worktree.sh land   <worktree-path> --by-hand --reason '<why>' [--suites <a,b> --green-at <commit> --log <path>]
 #   spawn-worktree.sh ready  [--within <seconds>]
+#   spawn-worktree.sh drain  <plan>   (the line's drainer, which ready and the watcher's pass start detached)
 
 set -uo pipefail
 
@@ -180,15 +181,12 @@ ready   the writer's landing, run from the row's own tree. Refuses a tree
         that is dirty, detached or not ahead, and a range that commits
         .bionic (GUARD, exit 1), before any landing tree is taken. Enters
         the row in the line with the suites its launch line names
-        (lands_on=), builds the candidate on what is ahead of it, runs each
-        suite there through the gate, and publishes when every suite is
-        green and the row is first in line: LANDED and the acts still owed
-        (exit 0). A red suite returns the row, printing RED and its log; a
-        conflict with the accepted head prints CONFLICT (exit 1). With
-        --within, a suite whose promised seconds exceed the time left is
-        not started: WAITING and the same command to run again (exit 0, an
-        ordinary answer: read the line, not the exit), then "waiting:
-        <reason>", what held the row when its time ran out.
+        (lands_on=), prints QUEUED and exits 0: the line's drainer, started
+        detached when none lives, builds the candidate, runs each suite
+        there through the gate and publishes when every one is green. Its
+        words, LANDED and the acts owed, or RED with its log, CONFLICT and
+        the others, go to the line's drain log. --within is accepted and
+        bounds nothing: the call ends at once.
 USAGE
 }
 
@@ -572,16 +570,11 @@ cmd_land() {
   exit $?
 }
 
-# THE WRITER'S LANDING IS `ready`: run from the row's own tree, it judges the tree once, enters the row
-# in the line and carries it: the candidate built, each suite the row lands on run through the gate,
-# published when green and first in line (lib/line.sh `line_ready`). Exit 0 `LANDED <row> <commit>` and
-# the owed line; 1 `RED`, `CONFLICT` or `GUARD`; 2 a refusal. `--within <seconds>` bounds it: no suite
-# starts whose promised seconds exceed the time left. WAITING (with BUSY before it when the publish lock
-# was held) and the same command to run again, then `waiting: <reason>`, is an ordinary answer: the row
-# keeps its place and nothing failed, so it exits 0. line_ready returns it as 75, the library's own code,
-# and it is mapped here, once, where the command exits; a caller tells a landing by its LANDED line.
+# THE WRITER'S LANDING IS `ready`: run from the row's own tree, it judges the tree once, enters the row in the line and
+# makes sure the line's drainer runs (lib/line.sh `line_ready`). Exit 0 `QUEUED <row> <commit>`; 1 `GUARD` or a suite
+# over the bar; 2 a refusal. The drainer is this script again, `drain <plan>`, started detached.
 cmd_ready() {
-  local within="" has_within=0 lib sid root tree self again rc
+  local within="" has_within=0 sid root tree self
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --within) has_within=1; within="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
@@ -592,21 +585,30 @@ cmd_ready() {
   case "$has_within:$within" in
     1:|1:*[!0-9]*) contract "REFUSED reason=usage within=${within:-<none>} — --within takes whole seconds"; exit 2 ;;
   esac
-  for lib in "$LIB_WORKTREE" "${LIB_WORKTREE%/*}/session.sh" "${LIB_WORKTREE%/*}/line.sh"; do
-    [ -f "$lib" ] || { contract "REFUSED reason=library-missing path=${lib}"; exit 2; }
-    # shellcheck source=/dev/null
-    . "$lib" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${lib}"; exit 2; }
-  done
+  line_libs
   tree="$(git rev-parse --show-toplevel 2>/dev/null)" \
     || { contract "REFUSED reason=not-a-tree path=$(pwd -P) — run ready from the row's own tree"; exit 2; }
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "$tree" 2>/dev/null)" || root=""
   self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
-  again="bash $(_wt_shquote "$self") ready${within:+ --within ${within}}"
-  WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "$again"
-  rc=$?
-  [ "$rc" -ne 75 ] || rc=0
-  exit "$rc"
+  WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "bash $(_wt_shquote "$self") drain"
+  exit $?
+}
+line_libs() {  # the libraries ready and drain run on, beside this script, or a refusal
+  local lib
+  for lib in "$LIB_WORKTREE" "${LIB_WORKTREE%/*}/session.sh" "${LIB_WORKTREE%/*}/line.sh"; do
+    [ -f "$lib" ] || { contract "REFUSED reason=library-missing path=${lib}"; exit 2; }
+    # shellcheck source=/dev/null
+    . "$lib" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${lib}"; exit 2; }
+  done
+}
+cmd_drain() {  # <plan>
+  local self
+  [ -n "${1:-}" ] || { contract "REFUSED reason=usage — spawn-worktree.sh drain <plan>"; exit 2; }
+  line_libs
+  self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
+  WORKTREE_CONTRACT_PROG="$PROG" line_drain "$1" "bash $(_wt_shquote "$self") drain $(_wt_shquote "$1")"
+  exit $?
 }
 
 case "${1:-}" in
@@ -615,6 +617,7 @@ case "${1:-}" in
   mark)   shift; cmd_mark "$@" ;;
   land)   shift; cmd_land "$@" ;;
   ready)  shift; cmd_ready "$@" ;;
+  drain)  shift; cmd_drain "$@" ;;
   -h|--help|help) usage; exit 0 ;;
   "") usage >&2; _wt_refuse usage ;;
   *) usage >&2; _wt_refuse unknown-verb ;;

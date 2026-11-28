@@ -31,7 +31,7 @@ SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stop-orders-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
 # THE NAME A SESSION'S TRANSCRIPT IS FILED UNDER is lib/detect.sh `project_slug`'s, over the PHYSICAL path, the one
-# encoder own_transcript asks (wave-37 T5; D9, cross-gate-agreement §SLUG). The sandbox is a logical path (macOS
+# encoder own_transcript asks (cross-gate-agreement §SLUG). The sandbox is a logical path (macOS
 # /var is /private/var), so a copy of the rule over the logical path names a directory own_transcript no longer
 # asks first, and its walk of every project directory then finds another fixture's transcript of the same session.
 so_slug() { bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$HERE/../payload/scripts/lib" "$1" 2>/dev/null; }  # <path>
@@ -426,7 +426,7 @@ R8SLUG=$(so_slug "$R8")
 mkdir -p "$R8CFG/projects/$R8SLUG"
 R8TR="$R8CFG/projects/$R8SLUG/$SID.jsonl"
 
-# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh (S17, spec AC-27/AC-28): the self
+# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh: the self
 # line, the `Teammates (N):` header and every teammate row come out of the committed corpus
 # at tests/fixtures/claude/listagents-answers.jsonl with only this suite's names and
 # statuses substituted in place.
@@ -528,8 +528,8 @@ expect_absent "…never annotated live off the neighbour its pattern would have 
 expect_contains "…while the real still-at-it beside it is still live" "[live]" \
   "$(printf '%s\n' "$R8_LA4" | grep -F 'still-at-it   (UNMET')"
 
-# STANDDOWN'S "GONE FROM A FRESH PANEL" READING AGAINST A SUBAGENTS-ONLY PANEL (wave-20
-# T8b, F2). A `claude -p` ListAgents answer lists a running subagent under its own
+# STANDDOWN'S "GONE FROM A FRESH PANEL" READING AGAINST A SUBAGENTS-ONLY PANEL.
+# A `claude -p` ListAgents answer lists a running subagent under its own
 # `Subagents (N):` header rather than `Teammates (N):` — before the fix, `live_agents`
 # (payload/scripts/lib/agents.sh) parsed only the Teammates block, so a panel carrying
 # ONLY a Subagents block answered zero live agents and every held row read `[not live]`
@@ -739,7 +739,7 @@ fi
 expect_eq "…and its work is NOT merged: standdown merges nothing" "1" \
   "$(git -C "$R11" rev-list --count "HEAD..acked-gone-lease" 2>/dev/null)"
 
-# AN ABANDONED ROW'S TREE STANDS (wave-19 T1f, review R2-1). T1b made standdown land the tree
+# AN ABANDONED ROW'S TREE STANDS (review R2-1). T1b made standdown land the tree
 # of every acked-and-gone row; T1e made `stopped` ack an UNMET-and-gone row as `abandoned`.
 # Together, `stopped` then `standdown` merged an abandoned agent's partial work into whatever
 # branch the main checkout sat on — hidden on main/master by the protected-branch refusal,

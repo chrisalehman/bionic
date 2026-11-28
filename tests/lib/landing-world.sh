@@ -1,5 +1,5 @@
 # tests/lib/landing-world.sh — THE LANDING'S MODEL WORLD: a world root the commit gate admits, a row's launch line on
-# the session's roster, and the carrier's environment
+# the session's roster, the carrier's environment, and the wait for the line's carry (tests/lib/carry.sh)
 #
 #     . "$(dirname "$0")/lib/landing-world.sh"
 #
@@ -12,6 +12,7 @@
 
 declare -F world_repo >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/world.sh" ] && . "${BASH_SOURCE[0]%/*}/world.sh"; } \
   || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/world.sh" >&2; return 1; }
+. "${BASH_SOURCE[0]%/*}/carry.sh" || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/carry.sh" >&2; return 1; }
 
 ll_world() {  # -> a world root; its plan admitted by the real commit gate (the hand landing writes it)
   local r

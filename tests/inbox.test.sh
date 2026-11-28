@@ -54,6 +54,7 @@ SPAWN="$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 
 . "$(dirname "$0")/lib/world.sh"
+. "$(dirname "$0")/lib/carry.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
@@ -133,9 +134,8 @@ in_walls() {  # <root> <agent_id> <command>
   IN_OUT="$( printf '%s' "$p" | env CLAUDE_PROJECT_DIR="" bash "$WALLS" 2>&1 )"; IN_RC=$?
 }
 
-# `ready` from a row's own tree -> IN_OUT (both streams), IN_RC.
-in_ready() {  # <root> <row>
-  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$SPAWN" ready 2>&1 )"; IN_RC=$?
+in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
+  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$1/.bionic/docs/record/wave-x/run.log")" 1200 bash "$SPAWN" ready )"; IN_RC=$?
 }
 
 W="$(in_world)"

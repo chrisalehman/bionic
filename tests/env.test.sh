@@ -175,7 +175,7 @@ expect_false "…and the comparison goes red on it" \
 expect_eq "the task-list name defaults to 1" "1" \
   "$(env_run "$TMP/nonexistent.json" -- env_default CLAUDE_CODE_ENABLE_TODO_TOOLS)"
 # The third name, carried forward from the retired installer's roster at epic-18
-# T4 (AC-8). It was an `env-var | CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS | 1` line
+# T4. It was an `env-var | CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS | 1` line
 # in claude-config.txt that the port dropped silently, which is the whole class
 # this task exists to close.
 expect_eq "the agent-teams name defaults to 1" "1" \

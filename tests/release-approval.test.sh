@@ -798,7 +798,7 @@ section "§LEGACY: a page written under the card's old name is still replied to;
 fc_plan "$FC_GOOD" "" fc_owed_now
 ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" "${RN_W}-results" "$PFC" ) > "$TMPROOT/fc.out" 2> "$TMPROOT/fc.err"; LG_RC=$?
 expect_eq "LEGACY-1 the old verb renders the card (exit 0), says the new name once, and writes the new stem's page" \
-  "0|poker: ${RN_W}-results is now release-approval|release-approval-$FC_H8.md" "$LG_RC|$(cat "$TMPROOT/fc.err")|$(fc_pages)"
+  "0|poker: ${RN_W}-results is now release-approval|release-approval-$FC_H8.md" "$LG_RC|$(fc_err)|$(fc_pages)"
 sed -e "s#^release-approval/v1|#${RN_W}-results/v1|#" "$FC_REC/release-approval-$FC_H8.md" > "$TMPROOT/fc-old-page.md"
 rm -f "$FC_REC"/release-approval-*.md
 cp "$TMPROOT/fc-old-page.md" "$FC_REC/${RN_W}-results-$FC_H8.md"

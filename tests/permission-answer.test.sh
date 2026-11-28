@@ -806,7 +806,7 @@ section "§A22 a read that reaches a credential store is refused, by the path it
 # Through the real hook and the real reader (wave-25 T16's `reads` mode): every file a pure
 # reader reads comes back as an R line and every directory it descends as an RR line, and
 # the hook asks the reserved table about each, typed and resolved, with the home directory as
-# a fact (wave-25 T17, review B3c and S4). A read is no effect on the roots, so the reserved
+# a fact. A read is no effect on the roots, so the reserved
 # table is the only guard a read meets.
 A22P="$(make_project a22 bound)"
 A22T="$A22P/.worktrees/25-T1"

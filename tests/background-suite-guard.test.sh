@@ -34,7 +34,7 @@
 #     production writer (payload/scripts/lib/roster.sh). No row here is hand-typed, so a
 #     field this suite believes in that the writer stopped emitting fails loudly.
 #   * THE AGENT'S FIRST ROW — the dispatch wall's shape, `agent_id=` empty, with the id
-#     written by hooks/execution-recorder.sh's start arm (`dispatched`, wave-27 T5). Only a
+#     written by hooks/execution-recorder.sh's start arm (`dispatched`). Only a
 #     successor row (ARM 2's confirmation, an amend) is planted carrying the id.
 #   * session ids, plan text — SYNTHESIZED.
 #
@@ -275,7 +275,7 @@ run_hook "$(mk_payload "$R1" 'git status --short' "")" "$GUARD"
 expect_eq "B1g3 the main thread's git status is allowed" "0" "$ST"
 expect_empty "B1g3 …and comes back as typed: the gate's who is main (B1a2 is the positive)" "$WRAP$OUT"
 
-# SUITE-CLASS AND FILELESS, AND NOW HELD (REQ-1 AC-1.5, 1.8.3). Until this wave `pytest`
+# SUITE-CLASS AND FILELESS, AND NOW HELD. Until this wave `pytest`
 # ran a suite and named no file this row could speak about, so it passed in silence — and a
 # writer in a repository whose tests are not shell suites had a budget in name only
 # (research R1 Q2). The classifier now names the RUN a runner form makes, so the row's
@@ -345,7 +345,7 @@ R4D=$(mk_repo b4d)                                   # no row for this agent at 
 dispatched "$R4D" "$OTHER" name=someone-else suites_allowed=alpha.test.sh suites_source=declared files=
 guarded "$R4D" 'tests/run.sh --only alpha.test.sh'
 expect_eq "B4d no row for this agent refuses a named suite" "2" "$ST"
-# REBUILT SO IT CAN FAIL (wave-27 T38; review pass 8 note 6). It asserted that `On the budget:
+# REBUILT SO IT CAN FAIL. It asserted that `On the budget:
 # alpha.test.sh` was absent, and the no-set refusal never prints `On the budget:` at all. The claim
 # is that another agent's row is never this agent's: so the remedy line, read out of the refusal,
 # names THIS agent by its own id, and never the one row on the roster, which is someone else's.
@@ -522,7 +522,7 @@ expect_eq "B8e control: the same basename INSIDE the repo is REFUSED" "2" "$ST"
 
 # THE SPLIT IS GUARDED. `bash tests/*.test.sh` names the literal `*.test.sh`, and the loop
 # that reads the targets runs with `set -f` — so the HOOK PROCESS'S OWN CWD cannot expand
-# that word into whatever files happen to sit there (review-a A-7b). The cwd below holds
+# that word into whatever files happen to sit there. The cwd below holds
 # `alpha.test.sh` and `beta.test.sh`, which are exactly this row's budget: without the
 # guard the word expands into two allowed names and the command passes.
 BSG_GLOBDIR="$SANDBOX/globcwd"
@@ -623,12 +623,12 @@ for sp in 'bash tests/run.sh &' \
   expect_eq "B12a shell-backgrounded [$sp] is REFUSED" "2" "$ST"
 done
 
-# AC-6.2: setsid alone (no trailing &) is caught too — cmd_class classifies it `suite`
+# setsid alone (no trailing &) is caught too — cmd_class classifies it `suite`
 # (tests/cmd-class.test.sh C1/C9 own the classifier fact) and ARM 1 refuses it here.
 guarded "$R1" 'setsid bash tests/run.sh'
 expect_eq "B12b setsid (no &) is REFUSED" "2" "$ST"
 
-# AC-6.3: the foreground forms are untouched. alpha.test.sh is ON R1's budget so a false
+# the foreground forms are untouched. alpha.test.sh is ON R1's budget so a false
 # refusal here can only be this new arm, never ARM 2.
 guarded "$R1" 'tests/run.sh --only alpha.test.sh'
 expect_eq "B12c a plain foreground suite is ALLOWED" "0" "$ST"
@@ -646,7 +646,7 @@ guarded "$R1" 'tests/run.sh --only alpha.test.sh --note "a & b"'
 expect_eq "B12f a & INSIDE QUOTES is not read as backgrounding" "0" "$ST"
 expect_empty "B12f …silently" "$OUT$ERR"
 
-# AC-6.4: main-thread calls (no agent_id) are unchanged by this arm. THIS arm's own
+# main-thread calls (no agent_id) are unchanged by this arm. THIS arm's own
 # engagement-guard predicate returns 0 in silence for a main-thread payload (no `agent_id`)
 # regardless of IS_BACKGROUND — but farm-out-reminder.sh, a SIBLING arm in the same
 # compound (hooks/bash-walls.sh), independently refuses a suite-class command on the

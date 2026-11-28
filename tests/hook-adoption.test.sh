@@ -72,7 +72,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 # into the marker's `plan=` field and writes the marker either way — engagement is what
 # decides WHETHER a wall acts, the plan only WHAT — so the third column here records that
 # the call is present, which is all this suite can see, and tests/engage.test.sh owns the
-# behaviour the column cannot express (AC-18: no plan on disk, marker still written).
+# behaviour the column cannot express (no plan on disk, marker still written).
 #
 # THE THIRD COLUMN IS NARROWER SINCE task-engaged-session, and the change is a change of
 # SUBJECT, not of coverage. What scopes a hook now is ENGAGEMENT — this session having
@@ -216,7 +216,7 @@ section "3 — one session id: every reader asks the library"
 # over the record, which is the divergence R-1 measured. So: every hook that
 # derives a session id calls `session_id`, and the payload read that remains is
 # the ARGUMENT to that call, never the answer.
-# RE-POINTED (epic-23 wave-11-lean-spine, REQ-1f/REQ-1h). The property is unchanged — a
+# RE-POINTED. The property is unchanged — a
 # hook must not read `.session_id` straight out of its payload and call that the record —
 # but the fifteen preamble hooks reach `session_id` THROUGH `bionic_context` now, which
 # also applies the one shape guard they used to carry six copies of between them. So each
@@ -245,7 +245,7 @@ for name in $SID_DIRECT; do
   fi
 done
 
-# THE LIST IS COMPLETE, not just each named member correct (auditor A-1, AC-2): a static
+# THE LIST IS COMPLETE, not just each named member correct: a static
 # list can omit a real reader forever and every row above still passes silently.
 # session-start.sh was exactly that member — a session_id caller this wave added,
 # unpinned by this list until the line above — so the roster is now also DERIVED from the
@@ -494,7 +494,7 @@ mkdir -p "$SANDBOX/home" "$SANDBOX/plugins"
 # A transcript the Stop-channel hooks can parse: one user prompt that IS a Patrol
 # tick, and no duties after it — the shape patrol-duties-gate refuses.
 TICK_TR="$SANDBOX/tick.jsonl"
-# THE PATROL MARKER LEADS THE ROW (task-engaged-session T6, AC-22). A tick used to be any
+# THE PATROL MARKER LEADS THE ROW. A tick used to be any
 # USER row containing `session-poker.sh tick`, which the injected canonical-sdlc SKILL.md
 # body also contains; it is now a row whose FIRST TOKEN is `bionic-patrol session=<sid8>`
 # for this session. hooks/patrol-duties-gate.sh reads no other shape, so a fixture carrying

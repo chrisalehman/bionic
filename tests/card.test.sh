@@ -2112,6 +2112,13 @@ expect_eq "SETTLED-5c the same render from the writer's tree (bionic-agent in it
 ST_RC=0; ( cd "$ST_F" && CLAUDE_CODE_SESSION_ID="$ST_SID" bash "$CARD_SH" step3 "$(st_plan "$ST_F")" >/dev/null 2>&1 0<&- ) || ST_RC=$?
 expect_eq "SETTLED-5d …and the orchestrator's own render of the same plan opens it after all" "0|approve:step3" "$ST_RC|$(st_open "$ST_F")"
 
+section "§SEAL-LINE: a card drawn over a changed run prints the changed line under its question"
+ST_G="$(st_root g 3 0)"; st_bind "$ST_G"; st_commit "$ST_G"
+st_render "$ST_G" step3 "$(st_plan "$ST_G")"; printf '| T9 | x |\n' >> "$(st_plan "$ST_G")"
+st_render "$ST_G" step3 "$(st_plan "$ST_G")"
+expect_eq "SEAL-LINE-1 the line follows the question" "0|seal: changed what=plan how=changed — an approval vouches for the plan as drawn, never the log" \
+  "$ST_RC|$(/usr/bin/grep -A1 '^show task' "${CARD_SANDBOX}/.st-out" | sed -n 2p)"
+
 section "§BATCHES: the Step-3 card counts each batch as the fill counts it once the batches before it have landed"
 # The card asks the fill of a projection of the run: approved, at the batch's step, the earlier batches landed. fails-when:
 # a later batch is counted as though nothing before it landed (BATCHES-1), the depends column shows a row at 15's deps
@@ -2383,7 +2390,7 @@ ur_poke "$OC_C" reply "$UR_WORDS"
 expect_eq "OWN-2 the reply that confirms it exits 0" "0" "$UR_RC"
 [ "$UR_RC" = 0 ] || printf '      reply said: %s\n' "$(printf '%s\n' "$UR_OUT" | head -3)"
 expect_regex "OWN-2b …and writes the approval naming the criterion, in the person's words" \
-  "^run/v1\|ev=approval\|key=AC-1\|by=Dana Fixture\|said=1 confirm, rest default(\|why=[^|]+)?\|at=[0-9T:Z-]+\$" "$(oc_appr "$OC_C")"
+  "^run/v1\|ev=approval\|key=AC-1\|by=Dana Fixture\|said=1 confirm, rest default(\|why=[^|]+)?\|at=[0-9T:Z-]+\$" "$(oc_appr "$OC_C" | log_untag)"
 expect_contains "OWN-2c …through the page's applied: path" "applied: row:AC-1 approve rc=0" "$(cat "$(ur_page "$OC_C")" 2>/dev/null)"
 ur_poke "$OC_C" current 8 --check
 expect_eq "OWN-2d …after which the advance to 8 takes it (current 8 --check, exit 0)" "0:advance" "$(ck_said "$UR_RC" "$UR_OUT")"

@@ -173,7 +173,7 @@ expect_absent "r22h2 …and no tree count is printed" "worktrees: budget=" "$GAT
 
 # --- r22g: the wall and the Patrol count the same open rows on THIS fixture. AC-7
 #     retires `landing-swept` as the wall's own signal — W-FOUR is left off the fresh
-#     transcript instead. RE-AUTHORED BY T17 (epic-23 wave-20, D10): lib/patrol.sh's
+#     transcript instead. RE-AUTHORED BY T17: lib/patrol.sh's
 #     `patrol_roster_state` used to close W-FOUR on a MET marker; it now asks
 #     `roster_open_names`, which closes a name only on a sweeper ledger ack stamped after
 #     its launch, so W-FOUR is closed for the Patrol's count by an ack instead.
@@ -372,7 +372,7 @@ rm -rf "$GATE_MUT_ROOT"
 # real row and ONE real ack captured with a placeholder name, then mechanically substituted
 # six thousand times each, so the suite pays one writer call per shape rather than twelve
 # thousand subprocess spawns for an equivalent loop. THE CLOSE IS AN ACK since epic-23
-# wave-20 T2 (D10): a landing marker closes nothing, so the fixture that used to close six
+# a landing marker closes nothing, so the fixture that used to close six
 # thousand rows with markers closes them the one way every reader honours.
 
 section "§budget-markers-pipe: a closed name past the pipe buffer is still recognised"

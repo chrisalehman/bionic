@@ -90,8 +90,8 @@ run_hook() {
   return 0
 }
 
-# expect_wrap_only <label> <original command> — stdout is the booking wrap ALONE (wave-26 T7,
-# D8). An allowed suite command now comes back rewritten into payload/scripts/booked.sh, so a
+# expect_wrap_only <label> <original command> — stdout is the booking wrap ALONE.
+# An allowed suite command now comes back rewritten into payload/scripts/booked.sh, so a
 # row that read "silent" for this wall reads exactly this instead: no deny and no advisory on
 # stdout (the object holds nothing but the event name and updatedInput), and the updated
 # command is the shim around the ORIGINAL command, byte for byte.
@@ -178,7 +178,7 @@ expect_false "2c: …and no audit file was written for the bystander project" \
 
 section "3 — tier 1: the deny, on stdout, at exit 0"
 #
-# ADR-002 (epic-08 wave-04, ratified 2026-07-20): enforcement lives in stdout JSON only.
+# ADR-002 (ratified 2026-07-20): enforcement lives in stdout JSON only.
 # Never exit 2 — the status is what separates this wall from the four beside it, and the
 # fold has to keep the distinction rather than average it away.
 
@@ -319,7 +319,7 @@ run_hook "$(mk_payload "$ENGAGED" 'make "a && b && c"')"
 expect_contains "4y: quoted && do not make a chain — the whole command keeps its class" \
   "farm-out [deny] class=build" "$ERR"
 
-# wave-25 T12: A NAME IS READ THE WAY THE MACHINE RESOLVES IT. On a case-blind filesystem
+# A NAME IS READ THE WAY THE MACHINE RESOLVES IT. On a case-blind filesystem
 # `GIT clone` runs git and `BASH tests/run.sh` runs the suite, so each capitalised form is
 # the class its lower-case form is: the same nudge, the same deny, the same instrument line.
 # Each pair runs on a fresh state, the lower-case control first.
@@ -432,7 +432,7 @@ expect_empty "S3f: …and nothing is wrapped (beside S1's wrap on the same extra
 # a word and null are not.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE")" 120000)"
 expect_regex "S4a: timeout 120000 (at the limit) passes, killed at 115 s" "$(kill_re 115 "'bash tests/one\\.test\\.sh'")" "$(wrapped_cmd)"
-# UNDER SIX SECONDS IS NOT SHORT (review 8 N1, A-T44.1): the kill would land at one second and
+# UNDER SIX SECONDS IS NOT SHORT: the kill would land at one second and
 # its two-second grace would outlive the harness's own timeout, so the shim's line would be lost.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE")" 6000)"
 expect_regex "S4b: timeout 6000 (the floor) passes, killed at 1 s" "$(kill_re 1 "'bash tests/one\\.test\\.sh'")" "$(wrapped_cmd)"
@@ -440,8 +440,8 @@ run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE")" 5999)"
 expect_eq "S4e: timeout 5999 is not short — refused" "deny" "$(decision_of)"
 expect_empty "S4f: …and not wrapped (beside S4b's wrap)" "$(wrapped_cmd)"
 expect_contains "S4h: …and the reason's first fix names the whole band" "timeout of 6000 to 120000 ms" "$(first_fix)"
-# THE FLOOR IS ROOM FOR THE SHIM'S KILL, so it binds only a command the shim will wrap (review 12
-# F5, A-T50.4). A build passes as typed whatever its timeout; a suite under the floor, alone or
+# THE FLOOR IS ROOM FOR THE SHIM'S KILL, so it binds only a command the shim will wrap.
+# A build passes as typed whatever its timeout; a suite under the floor, alone or
 # in a chain, is still refused with the floor as its fix.
 for _t in 5999 1000; do
   run_hook "$(with_timeout "$(mk_payload "$SHORTR" 'make')" "$_t")"
@@ -481,7 +481,7 @@ run_hook "$(with_timeout "$(mk_payload "$SHORTR" "make && $ONE && echo done")" 3
 expect_regex "S5h: a short chain with a suite in the middle is wrapped too" \
   "$(kill_re 25 "'make && bash tests/one\\.test\\.sh && echo done'")" "$(wrapped_cmd)"
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "BIONIC_QUIET=1 $ONE")" 60000)"
-# S5d INVERTED BY WAVE-35 T2 (D11, AC-2.1): BIONIC_QUIET=1 is read by nobody, so the short suite is
+# S5d INVERTED BY WAVE-35 T2: BIONIC_QUIET=1 is read by nobody, so the short suite is
 # wrapped with its kill limit and no --quiet (until wave-35 it carried --quiet).
 expect_regex "S5d: a short suite with BIONIC_QUIET=1 carries the kill limit and no --quiet" \
   "^bash [^ ]+/scripts/booked\\.sh( --shell [^ ]+)? --kill-after 55 --suites one\\.test\\.sh -- " "$(wrapped_cmd)"

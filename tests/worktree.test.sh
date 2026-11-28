@@ -87,7 +87,7 @@ new_tree() {  # <repo> <branch> [content] -> echoes the worktree path
   printf '%s' "$r/.worktrees/${b##*/}"
 }
 
-# A BOUND PLAN (wave-20 T8, REQ-1, D1). The engaged marker names a plan, in the shape
+# A BOUND PLAN. The engaged marker names a plan, in the shape
 # payload/scripts/lib/binding.sh writes it, and the plan's frontmatter carries
 # `working-branch:` — or does not, when <working-branch> is empty. The plan is an OPEN run
 # (a page at 15, its run's log at step 4) under the docs root, so the same file doubles as the
@@ -108,7 +108,7 @@ refs_of() { git -C "$1" for-each-ref --format='%(refname) %(objectname)'; }
 
 # shellcheck source=/dev/null
 . "$LIB" 2>/dev/null || { echo "FAIL: the library does not source ($LIB)"; exit 1; }
-# The landing line (wave-28 T3): `land --by-hand` and §LAND-BIONIC's drive. Sourced when present, so
+# The landing line: `land --by-hand` and §LAND-BIONIC's drive. Sourced when present, so
 # a tree without it reads every row that needs it red rather than stopping here.
 LINE_LIB="${REPO}/payload/scripts/lib/line.sh"
 # shellcheck source=/dev/null
@@ -117,7 +117,7 @@ export BIONIC_GATE_DIR="$TMP/gate"
 
 section "Group 2: worktree_legacy_links — D7: only a MIS-POINTED link is listed"
 #
-# D7 (wave-13-fixit-180, reopens C2): `create` plants
+# D7: `create` plants
 # `<wt>/.bionic -> <main-root>/.bionic` again. A link resolving there is the
 # expected, constructive state and is never listed; only a link some other
 # bionic version — or some other hand — pointed SOMEWHERE ELSE is stale.
@@ -551,9 +551,9 @@ sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made unde
   git -C "$tree" add "$t.txt" && git -C "$tree" commit -qm "$t: one commit" || return 1
   printf '%s' "$tree"
 }
-sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>
+sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>, and the line's carry of it
   case "$1" in "$WORLD_ROOT"/*) [ -d "$1" ] || { SC_OUT="no tree at $1"; SC_RC=99; return; } ;; *) SC_OUT="not a world tree: $1"; SC_RC=99; return ;; esac
-  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" bash "$SPAWN" ready 2>&1 )"; SC_RC=$?
+  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(ll_log "${1%%/.worktrees/*}")")" 1200 bash "$SPAWN" ready )"; SC_RC=$?
 }
 sc_head() {  # <ready's output> -> its LANDED line's first two words, else its first line's
   local l

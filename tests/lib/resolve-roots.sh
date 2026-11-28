@@ -113,7 +113,7 @@ fi
 # path that is not absolute. A root carrying a control character (a newline in TMPDIR) is refused before that, as
 # the first check, `<root> carries a control character` (T73), and every line this file prints shows such a
 # character as `?`: one refusal is one line.
-# THE PIN'S WHOLE PATH IS JUDGED, FROM `/` DOWN, BY ONE PREDICATE (AC-10.6; provenance below). Whoever can write a
+# THE PIN'S WHOLE PATH IS JUDGED, FROM `/` DOWN, BY ONE PREDICATE (provenance below). Whoever can write a
 # directory that holds one of the path's components renames it away and puts their own in its place, between this
 # check and a child's `bash`, so the walk judges each component's HOLDER, link or not, and stops at the first
 # one that is open. That per-user root is a predictable name, and under a shared /tmp anyone can plant it first.

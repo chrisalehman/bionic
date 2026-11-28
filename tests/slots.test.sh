@@ -583,7 +583,7 @@ expect_eq "S8.4 …whose only rc= field is the real one" "rc=5" \
 expect_eq "S8.5 …and whose only head= field is the tree's" "head=$(git -C "$ROW/repo" rev-parse HEAD)" \
   "$(printf '%s\n' "$S8_LINE" | tr '|' '\n' | grep '^head=')"
 
-# S9. --stamp-dir <dir> (wave-26 T56, final review B1): the wall passes the directory the
+# S9. --stamp-dir <dir> (final review B1): the wall passes the directory the
 # command's leading literal `cd` reaches, because the shim itself stands in the main checkout.
 # Head and dirty are read THERE and the stamp goes to THAT tree's git dir; nothing lands in the
 # shim's own. A dir that does not exist or is in no work tree: no stamp and no error, as outside
@@ -626,7 +626,7 @@ expect_status "S9.9 --stamp-dir with no value is usage (exit 2)" 2 "$S9_RC"
 s9_run 'true' --stamp-dir= >/dev/null; S9_RC=$?
 expect_status "S9.9 …and so is an empty --stamp-dir=" 2 "$S9_RC"
 
-# S10. --suites <names> (wave-26 T61, critic F1): the wall names the suite files the command runs
+# S10. --suites <names>: the wall names the suite files the command runs
 # (their basenames, `?` for one it cannot name) and the shim writes them as ONE field, `suites=`,
 # just before `cmd=`, so a land can keep the newest stamp of each suite apart. Handed nothing,
 # the shim writes today's line. The field keeps one line of fields: a character outside a
@@ -674,7 +674,7 @@ expect_regex "S10.8 beside --stamp-dir, the field goes with the stamp into that 
   "^stamp/v1\\|head=$(git -C "$ROW/wt" rev-parse HEAD)\\|dirty=0\\|rc=1\\|at=[^|]*\\|suites=b\\.test\\.sh\\|cmd=exit 1\$" \
   "$(tail -1 "$(stamps_of "$ROW/wt")" 2>/dev/null)"
 
-# S11. A RUN THAT NEVER FINISHED STILL STAMPS (wave-26 T61, critic 3 S5). A suite the gate did not
+# S11. A RUN THAT NEVER FINISHED STILL STAMPS. A suite the gate did not
 # admit within its call's limit (75, under --max-wait or --kill-after alike) or signalled while it
 # waited (128+n) used to leave no line, so "a green, b never ran" at one head read as a's proof
 # alone. Each of these ends stamps the code it ended on and the suites it was handed; the land

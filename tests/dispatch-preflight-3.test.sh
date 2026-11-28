@@ -163,7 +163,7 @@ $SCAFFOLD_RAW" "scaffoldbot3")"
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
-# ---- the SECOND home: SKILL.md carries the same scaffold, injected (T2, AC-2.2/AC-2.3) ----
+# ---- the SECOND home: SKILL.md carries the same scaffold, injected ----
 #
 # `SKILL.md.tmpl` gained its own `<!-- INJECT: brief-scaffold -->` beside the
 # dispatch-pointer sentence, so an orchestrator who never opens dispatch.md still meets a

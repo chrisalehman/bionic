@@ -25,7 +25,7 @@
 #   * `run_in_background` — declared OPTIONAL on the Bash tool input by the shipped CLI
 #     schema (@anthropic-ai/claude-code 2.1.251, sdk-tools.d.ts:722). ABSENT, never
 #     `false`, when the caller did not set it — which is why the arm tests `== true`.
-#     NOT YET OBSERVED in a captured PreToolUse|Bash hook payload (A-3, s5-report.md):
+#     NOT YET OBSERVED in a captured PreToolUse|Bash hook payload (s5-report.md):
 #     these cases prove the hook's logic against the documented shape, not the transport.
 #   * roster stamp, attestation, session ids — SYNTHESIZED.
 #
@@ -221,7 +221,7 @@ expect_eq "head: one sh -c wrapper comes off"      'npx create-thing' "$(head_of
 expect_eq "head: eval comes off"                   'npx create-thing' "$(head_of _ 'eval "npx create-thing"')"
 expect_eq "head: bash <(cat F) collapses to the script" 'bash tests/run.sh' "$(head_of _ 'bash <(cat tests/run.sh)')"
 
-# --- prose, quoted strings and heredoc bodies NEVER classify (AC-15, B-5) ---
+# --- prose, quoted strings and heredoc bodies NEVER classify ---
 case_is none 'git commit -m "make the row green"'
 case_is none 'echo "npm install done"'
 case_is none "echo 'make sure the row is green'"
@@ -436,7 +436,7 @@ section "C6 — every source in payload/hooks/*.sh resolves inside payload/"
 # section still covers the reference that matters most — and covers BOTH spellings,
 # which the old extractor never did (it only ever saw whichever one a hook wrote first).
 #
-# AND A HOOK'S `BIONIC_LIB_WANT` IS NO LONGER THE WHOLE SET (T23, A-56.1/A-57). The five
+# AND A HOOK'S `BIONIC_LIB_WANT` IS NO LONGER THE WHOLE SET. The five
 # PreToolUse|Bash walls share one process, and hooks/bash-walls.sh asks the loader only
 # for what the two FAIL-CLOSED walls need — otherwise a file that merely makes an
 # advisory wall step aside would refuse every Bash command on the machine. A library only

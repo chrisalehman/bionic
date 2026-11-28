@@ -267,7 +267,7 @@ run_hook_full "$h34d" 'git commit -m "x"'
 expect_silent "34d a DIRECTORY at the marker path is not engagement"
 rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
-# Section 35: THE SESSION'S OWN RUN (wave-session-bound-run, AC-1/AC-3/AC-6)
+# Section 35: THE SESSION'S OWN RUN
 #
 # Until 2026-09-04 this gate answered "which run am I in" by scanning the project root
 # for the newest plan carrying `## SDLC State`. Two engaged sessions in one repository

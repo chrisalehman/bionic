@@ -49,7 +49,12 @@
 #   §ACCEPT   accept is taken only on words a session the log bound as sealed typed, then the run is clean
 #             and one line names the word and the change.
 #   §ABANDON  abandon is taken only on words a session typed, and on them it ends the run.
+#   §CARD-VOUCH  an approval vouches the plan its card drew, and refuses one changed since.
+#   §AFTER    a later change is caught.
 #   §JUDGE    the one judgment of a changed seal: refused, the ask staged, nothing kept; both callers ask it.
+#   §WRITER-COMMIT  under a changed seal a writer's tree commits; the working branch and an unplaced commit do not.
+#   §HELD-ACTS  the close, current, publish and the landing are held, naming the ask,
+#   §HELD-WORDS  each in the one wording of what is held and what still moves.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 #
@@ -408,7 +413,7 @@ expect_eq "and a hand edit after it is caught" "changed what=plan how=changed" "
 G="$SB/gate"
 world() {  # [<step>] -> a fresh run bound to SID at <step>, 5 when none is named
   rm -rf "$G"; mkdir -p "$G/.bionic/tmp"; git -C "$G" init -q
-  git -C "$G" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed; git -C "$G" checkout -q -b feature/x
+  git -C "$G" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed; git -C "$G" checkout -q -b wave/01-fixture
   GP="$(plan_fixture --current "${1:-5}" "$G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"; GL="$(plan_fixture_log "$GP")"
   : > "$G/.bionic/tmp/engaged-$SID.state"; bound_marker "$G" "$SID" "$GP"; GM="$G/.bionic/tmp/engaged-$SID.state"
 }
@@ -498,7 +503,7 @@ expect_status "and the write hook admitted that Edit" 0 "$TOOL_PRE"
 section "CHANGED"
 sitrep_asks() { (cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep 2>/dev/null) | /usr/bin/grep '^ask: '; }
-SA='^ask: key=seal:changed holds=every commit title=changed run: .* blocks=yes waits=user$'
+SA='^ask: key=seal:changed holds=a commit on the working branch, .* title=changed run: .* blocks=yes waits=user$'
 while IFS="|" read -r label first change <&3; do
   gated "$label" "${!first}" "$change"
   E="$(cat "$SB/gate.err")"
@@ -655,6 +660,20 @@ wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_ve
   _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "bash hooks/session-poker.sh $1 'w'"; }
 expect_eq "the walls read both as verbs of the run's record, and not the sitrep" "0|accept 0|abandon 1| " "$(wl accept; wl abandon; wl sitrep)"
 
+section "CARD-VOUCH"
+card() { (cd "$G" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$GP") >/dev/null 2>&1; }
+at3() { world 3; _SEAL_KEY=""; sed -i.bak '/ev=approval/d' "$GL"; seal_fixture "$GP" "$GL"; git -C "$G" config user.name T; typed "$SID" approved; }  # a new world, a new key
+ED='printf "| T9 | x |\n" >> "$GP"'
+at3; card; eval "$ED"; poke approve plan approved
+expect_eq "a plan changed since its card: refused, nothing appended" "1|0" "$PRC|$(/usr/bin/grep -c 'ev=approval' "$GL")"
+expect_contains "the card asked again" "card.sh step3" "$(cat "$SB/poke.out")"
+card; poke approve plan approved; expect_eq "drawn again, approved and vouched" "0|clean" "$PRC|$(seal_verify "$GP")"
+at3; eval "$ED"; gate "git commit -m x"; expect_eq "a plan the shell wrote is refused" "$PC" "$GLINE"
+card; poke approve plan approved; gate "git commit -m x"
+expect_eq "carded and approved, the commit check reads it clean" "0|clean|$OWED" "$PRC|$(seal_verify "$GP")|$GLINE"
+section "AFTER"
+eval "$ED"; expect_eq "changed after its approval" "changed what=plan how=changed" "$(seal_verify "$GP")"
+
 section "HONEST"
 CO="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; . "$(dirname "$0")/lib/regression-fixture.sh"
   . "$(dirname "$0")/lib/roster-row.sh"; . "$(dirname "$0")/close-out.prelude.sh"
@@ -746,9 +765,27 @@ expect_eq "the judgment keeps nothing: the plan put back reads clean" clean "$(s
 expect_eq "a seal held past the wait is refused, nothing staged" "2|" "$(judge wall_run_seal busy)"
 expect_eq "a clean run is nothing to judge" "0|" "$(judge wall_run_seal clean)"
 expect_ne "the commit gate folds the one judgment" 0 "$(/usr/bin/grep -c 'bionic_fold "$EVENT" wall_run_seal;' "$BIONIC_HOOKS_DIR/bash-walls.sh")"
-expect_ne "the publish verb reads its words from it" 0 "$(/usr/bin/grep -c 'wall_run_seal publish' "$BIONIC_HOOKS_DIR/poker/line.sh")"
+expect_ne "the publish verb reads its words from it" 0 "$(/usr/bin/grep -c 'wall_seal_words "$SEAL_LINE"' "$BIONIC_HOOKS_DIR/poker/line.sh")"
 CW='seal_write[ "]'
 expect_ne "the seal is written by the verbs that vouch" 0 "$(/usr/bin/grep -cE "$CW" "$BIONIC_HOOKS_DIR/poker/proof.sh")"
 expect_eq "and never by the judgment or its callers" 0 "$(cat "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/walls.sh" "$BIONIC_HOOKS_DIR/bash-walls.sh" "$BIONIC_HOOKS_DIR/poker/line.sh" | /usr/bin/grep -cE "$CW")"
+
+section "WRITER-COMMIT"
+world; git -C "$G" worktree add -q -b wt/T1 "$SB/wt"; bound_marker "$G" closeout-1 "$GP"; echo x >> "$GL"
+gate "cd $SB/wt || exit 1; git commit -m x"; expect_eq "a writer's commit in its own tree is judged by its step" "$OWED" "$GLINE"
+gate "git commit -m x"; expect_eq "one on the working branch is held" "$LA" "$GLINE"; HO=("$(cat "$SB/gate.err")")
+gate "cd $SB/wt; git commit -m x; git commit -m y"; expect_eq "and one the wall cannot place" "$LA" "$GLINE"
+section "HELD-ACTS"
+SID=closeout-1 gate "cd $SB/wt || exit 1; git commit -m close-out"
+HO+=("$(cat "$SB/gate.err")"); for v in "current 6" publish; do poke $v; HO+=("$(cat "$SB/poke.out")"); done
+HO+=("$(. "$LIB/line.sh"; _line_seal_held "$GP" "$G" T1; echo "rc=$?")")
+n=(commit close current publish landing); for i in 0 1 2 3 4; do expect_contains "the ${n[i]} is held, naming the ask" seal:changed "${HO[i]}"; done
+expect_match "the landing answers HELD, its row kept queued" 'HELD T1 — the run*rc=4' "${HO[4]}"
+expect_ne "the landing's publish asks it" 0 "$(/usr/bin/grep -c '_line_seal_held "$plan"' "$LIB/line.sh")"
+section "HELD-WORDS"
+HW="$(. "$LIB/fold.sh"; . "$LIB/walls.sh"; wall_seal_held)"
+expect_regex "the words name what is held and what still moves" '^Held .*landing.*step advance.*publish.*close.*Still moving: a writer' "$HW"
+for i in 0 1 2 3 4; do expect_contains "the ${n[i]} prints them" "$HW" "${HO[i]}"; done
+expect_eq "from one function" 1 "$(/usr/bin/grep -r 'Still moving' "$BIONIC_HOOKS_DIR" "$LIB" | wc -l | tr -d ' ')"
 
 finish

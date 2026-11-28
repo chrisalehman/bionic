@@ -32,7 +32,7 @@ run_hook() {
     | env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "$HOOK" 2>/dev/null
 }
 
-# ---------- the engaged fixture (task-engaged-session, AC-20) ----------
+# ---------- the engaged fixture ----------
 #
 # Since 2026-09-03 this wall only speaks in a session that invoked the canonical-sdlc
 # skill (Chris: "Nothing should apply until bionic is triggered"). The marker recording
@@ -191,8 +191,8 @@ section "AC-E1.3/E1.5: every refusal is one line, in the criterion's shape"
 # the criterion's own regex, then against the exact line the ruled wording table
 # gives it (s12-refusal-wording-draft.md §1 rows 2, 3 and 4).
 #
-# AC-E1.3 IS ABOUT THE VERDICT, AND ADR-030 MADE THAT DISTINCTION VISIBLE (epic-23
-# wave-16 T4). Under ruling D-1 the `exit2` stream was the verdict and nothing else, so
+# AC-E1.3 IS ABOUT THE VERDICT, AND ADR-030 MADE THAT DISTINCTION VISIBLE.
+# Under ruling D-1 the `exit2` stream was the verdict and nothing else, so
 # "the stream is one line" and "the verdict is one line" were the same measurement and this
 # helper took the cheaper one. They are not the same any more: the wall's `detail` follows
 # the verdict on that same wire now, bounded, with no knob set. What the criterion asks —

@@ -294,7 +294,7 @@ expect_false "false silences a noisy failure" noisy 1
 finish
 PLANT_FAMILY_SILENT
 
-# --- §11's plants (S19, AC-29/AC-31). The fixture lives beside the planted
+# --- §11's plants. The fixture lives beside the planted
 # suites so a quoted heredoc can name it without expanding anything here.
 cat > "$SB/anchor-fx.txt" <<'PLANT_ANCHOR_FX'
 a needle here
@@ -321,7 +321,7 @@ anchor    "$FX" 'line' 2
 finish
 PLANT_ANCHOR
 
-# The ORDER plant (AC-29: the anchor fails BEFORE the doctoring step). The
+# The ORDER plant (the anchor fails BEFORE the doctoring step). The
 # mutation here is a bare echo standing in for the `grep -v`/`sed` that would
 # follow it in a real suite; the row must already be on stdout when it runs.
 cat > "$SB/tests/p-anchor-order.test.sh" <<'PLANT_ANCHOR_ORDER'
@@ -657,7 +657,7 @@ expect_eq "10: the pipeline spelling is right on a small value" "0" "$PIPE_SMALL
 expect_ne "10: …and wrong on a large one, non-zero though the pattern matches" \
   "0" "$PIPE_BIG"
 
-# --- AND NOWHERE ELSE IN THE FILE (review-a A-6)
+# --- AND NOWHERE ELSE IN THE FILE
 # The ban is stated twice in the framework's own docblocks and was broken in the
 # framework's own load path — `echo "$defs" | grep -qx` inside the AC-14
 # derivation, on the path every suite crosses. A census, so a new one added

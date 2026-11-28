@@ -768,7 +768,7 @@ expect_no_regex "G14.src2 …and lower-cases no word itself" "tr '\\[:upper:\\]'
 
 section "§G15 every fix line sends the asker to the one above its own class"
 
-# A fix line never tells an asker to ask itself (T4's concern 2, wave-25 T13). A writer or a
+# A fix line never tells an asker to ask itself (T4's concern 2). A writer or a
 # read-only agent is sent to the lead. The lead and an unbound session have no lead above
 # them: they are sent to the human. Three fix lines, every class, each row keeping §G7's rule
 # (three fields, one next step).
@@ -797,7 +797,7 @@ done
 section "§G16 every common credential store is refused by any spelling of its path"
 
 # The stores a common tool keeps a secret in by default, at home spelled three ways and
-# capitalised (wave-25 T17, review B3b). The clean rows beside them are the same names one
+# capitalised. The clean rows beside them are the same names one
 # component or one suffix off, so a table that refused every dotted word is red there.
 G16_STORES=".npmrc
 .pypirc

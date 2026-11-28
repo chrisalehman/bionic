@@ -836,6 +836,8 @@ expect_eq "W1b …notify_declared answers no under the switch" "1" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_declared; echo $?' _ "$NT_LIB" 2>/dev/null)"
 expect_eq "W1c …and notify_send under it leaves NOTIFY_RC 1, no call" "1:0" \
   "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_send t b; echo "$NOTIFY_RC:$(/usr/bin/grep -c "^url=" "$2")"' _ "$NT_LIB" "$NT_CALLS" 2>/dev/null)"
+expect_eq "W1d …and the unheard line, a channel declared, says sends are silenced" "notify: off — sends are silenced, so an ask reaches the person only in this chat" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/owed.sh"; owed_unheard' _ "$NT_LIB" 2>/dev/null)"
 nt_stop "$RW"
 expect_eq "W2 beside it, the same world without the switch sends the one item (the counter works here)" \
   "1" "$(nt_calls)"

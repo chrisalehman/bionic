@@ -1,8 +1,6 @@
 #!/bin/bash
 # payload/scripts/card.sh — THE CARD ROW RENDERER, and the one owner of every
-# card row width bionic prints (epic-23 wave-14-tune-181, T36; REQ-9 AC-9.1/AC-9.4;
-# Chris 2026-09-15 "D4: I want the wrapped version" / "option 1 - renderer script
-# and cap at 110k").
+# card row width bionic prints.
 #
 # [WALL: tests/card.test.sh]
 #
@@ -11,18 +9,12 @@
 # test-design row and the task row — their column widths, their column headers, and
 # what happens to a cell too wide for its column.
 #
-# WHY IT EXISTS, WHICH IS NOT "TO TIDY THE WIDTHS AWAY". Until this file the widths
-# were INSTRUCTION: each card carried a printf format beside it and the model
-# padded the row by hand against that format. Two things were wrong with that, and
-# only one of them could be fixed by choosing better numbers.
+# WHY IT EXISTS. A row's widths are code here, never a printf format the model pads by hand:
 #
 #   A PRINTF FORMAT CANNOT WRAP. `%-44s` pads a short value and prints a long one
 #   WHOLE — it neither folds nor truncates — so a decision one sentence too long
 #   pushes `serves` and `ADR` right off their columns and the table stops being a
-#   table. The readability review measured card rows at 126 and 165 columns; T31
-#   re-cut every width to fit the 100-column rule and that fixed the SAMPLE rows
-#   only, because the next long sentence overflows the new width exactly as it
-#   overflowed the old one. The fix is a renderer that folds, not a better number.
+#   table. A better width only moves the overflow; the fix is a renderer that folds.
 #
 #   PRINTF PADS BYTES, A TERMINAL LAYS OUT COLUMNS. An em dash is three
 #   bytes and one column, so `%-13s` holding one comes out two columns short and
@@ -31,9 +23,7 @@
 #   `%-Ns`, which is why the formats below are PARSED here rather than handed to
 #   printf.
 #
-# THE SHAPE, WHICH IS THE USER'S AND NOT THIS FILE'S. Three shapes of one row were
-# put to Chris: OVERFLOW (what printf does), STAGGERED (the pre-T10 shape, trailing
-# columns on a line of their own) and WRAPPED. He chose WRAPPED:
+# THE SHAPE IS WRAPPED, the person's choice over overflow and a staggered row:
 #
 #     D2   A decision whose text runs well past the     REQ-2, REQ-3   none
 #          forty-four column limit
@@ -2393,7 +2383,8 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     [ "$1" -lt "$s" ] )
 }
 
-_card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
+_card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask,
+  # CARD_SEAL the line to print under the question when the run reads changed
   local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan m q t
   [ -n "$sid" ] && [ -n "${2:-}" ] || return 0
   [ -r "${CARD_SELF_DIR}/lib/owed.sh" ] || return 0
@@ -2405,6 +2396,9 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
   plan="$(_card_phys "$plan")" || return 0
   if [ "$art" != "$plan" ]; then
     case "$n" in 1|2) [ "$(_card_stem "$art")" = "$(_card_stem "$plan")" ] || return 0 ;; *) return 0 ;; esac
+  fi
+  if bionic_need seal.sh seal_verify && ! seal_verify "$plan" >/dev/null && [ "${SEAL_LINE%% *}" = changed ]; then
+    CARD_SEAL="seal: $SEAL_LINE — an approval vouches for the plan as drawn, never the log"
   fi
   _card_settled "$n" "$plan" && return 0
   bionic_need owed.sh owed_open || return 0
@@ -2420,7 +2414,7 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
     OWED_ROOT="$root" OWED_SID="$sid" owed_close "approve:step$m" "card.sh step$n" >/dev/null 2>&1
     m=$((m + 1))
   done
-  OWED_ROOT="$root" OWED_SID="$sid" owed_open "approve:step$n" "$t" "$q" >/dev/null 2>&1 && CARD_OWED=yes
+  OWED_ROOT="$root" OWED_SID="$sid" owed_open "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 && CARD_OWED=yes
   return 0
 }
 
@@ -3763,6 +3757,7 @@ case "$1" in
       step3) _card_step3 "$_card_art" "$2" ;;
     esac
     _card_owe "${1#step}" "$2"
+    [ -z "${CARD_SEAL:-}" ] || printf '%s\n' "$CARD_SEAL"
     # The Step 0 card's notify row already says it; a later card that put its ask says it under the question.
     [ "${CARD_OWED:-}" != yes ] || [ "$1" = step0 ] || owed_unheard >&2 || :
     exit 0 ;;

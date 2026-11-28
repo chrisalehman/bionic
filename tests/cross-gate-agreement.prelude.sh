@@ -6,7 +6,7 @@
 # (lib/anchors.sh, the prelude hop).
 #
 # WHY TWO PARTS. One cross-gate-agreement.test.sh of 82 sections ran past half the suite bar on the gate
-# and grew with every wave (lib/line.sh LINE_SUITE_BAR, ten minutes of promise; D1). It is cut at a section
+# and grew with every wave (lib/line.sh LINE_SUITE_BAR, ten minutes of promise). It is cut at a section
 # boundary into two suites, every section kept whole and in its order: part 1 holds §A1 through §BP, part 2
 # holds §CG through §WIDTH. The cut sits where the two halves cost about the same on the gate.
 #
@@ -113,7 +113,7 @@ printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
 # THE GATE IS FIXTURE DATA. The tick and the stop wall size their fill at the
 # gate, which reads the machine through the readers' pins and its store at BIONIC_GATE_DIR: 8
 # cores, 30% used, a load of 1.0 over the last minute and the last five; every command is promised
-# one core (wave-33 T1; Δ10: the cost line below is a duration the gate no longer reads cores from),
+# one core (the cost line below is a duration the gate no longer reads cores from),
 # so a width is the fixture's cap, its ready rows or the gate's room, never this host's load.
 # §ROOM and CG-budget plant their own.
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
@@ -267,7 +267,7 @@ roster_identify() {  # <repo> <sid> <name> <agent-id>
   cg_roster_row "$1" "$2" "$3" "$4" "" "identified"
 }
 
-# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh (S17, spec AC-27/AC-28). The self
+# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh. The self
 # line, the `Teammates (N):` header and every teammate row come out of the committed corpus
 # with only this suite's names, statuses and type substituted in place — so the recognition
 # anchor these sections lean on is the one the harness actually writes, not this file's own
@@ -716,7 +716,7 @@ EOF
 RUN_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/run.sh"
 [ -r "$RUN_LIB" ] || RUN_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/run.sh"
 # fill.sh's `current:` reader, which the poker's `_sched_plan_current_field` delegates to since
-# wave-19 (REQ-6, D7): §CG sources it beside the extraction, as the shipped poker does.
+# §CG sources it beside the extraction, as the shipped poker does.
 FILL_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/fill.sh"
 [ -r "$FILL_LIB" ] || FILL_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/fill.sh"
 

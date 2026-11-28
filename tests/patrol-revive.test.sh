@@ -90,7 +90,7 @@ section "Group 6: registration"
 # A hook with a suite, a run line and no registration is installed, green in its
 # own suite, and never fired.
 #
-# THE CHANNEL MOVED (bionic 1.4.0, task ADOPT, spec AC-7). It was registered in the
+# THE CHANNEL MOVED (bionic 1.4.0, task ADOPT). It was registered in the
 # governing skill's frontmatter, which is what made this monitor share the failure mode
 # it monitors: three of the four events that kill a Patrol also deregistered the hook,
 # silently and at the same moment. It is in hooks/hooks.json now and survives all four —

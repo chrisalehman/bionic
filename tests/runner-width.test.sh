@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/runner-width.test.sh — tests/run.sh takes its job width from the machine's own
 # pressure rung, read against the share's room,
-# gate_width = floor(share × cores ÷ 100) (wave-32 T2; D1, Section 6).
+# gate_width = floor(share × cores ÷ 100) (Section 6).
 #
 # WHAT CHANGED. `JOBS="${BIONIC_TEST_JOBS:-8}"` — a literal a caller had to notice and set —
 # became `pressure_sample` then `JOBS="$(pressure_level "${BIONIC_TEST_JOBS_CEILING:-8}")"`:
