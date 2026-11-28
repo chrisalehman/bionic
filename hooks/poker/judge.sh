@@ -84,9 +84,8 @@ cur8_unruled_line() {
 # printing each owed line that does not hold, in the judge's own words: the owed suite, or the commit the walk
 # cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing whatever the
 # judge printed, whatever the reason.
-# STEPS 7 AND 8 ASK IT: Step 7 is entered once the floor is Step 6's last act, so
-# `current 7` is held to the same judge `current 8` is, and a run never leaves Step 6 with its floor behind
-# the head.
+# STEPS 7 AND 8 ASK IT: `current 7` is held to the same judge `current 8` is, so a run never leaves Step 6 with its
+# floor behind the head.
 # WHENEVER THE PLAN HAS A ROW THAT INTEGRATES, whatever its other rows, or is in the order build, regression, review,
 # release (`units_order`) (lib/units.sh `units_release_asked`), `current 8` asks besides that the newest `approved:
 # release` line's head (lib/proof.sh `proof_approved_head`) is the working head, or one that only prose touching no
@@ -94,10 +93,9 @@ cur8_unruled_line() {
 # approval card, a run with no release row as a wave does. The whole run need not be at that head: the regression judge
 # holds it covered past its run when every later commit is proved by the suites its row named. A plan with neither is
 # asked no approval.
-# THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, the judge's one
-# reading of it, never the head of a checkout, so a branch no checkout holds is judged where its ref points,
-# and a branch that names no commit (deleted, or never made) is refused: there is no head, so the floor is
-# uncovered.
+# THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, never the head of a checkout, so a branch no
+# checkout holds is judged where its ref points, and a branch that names no commit is refused: there is no head, so the
+# floor is uncovered.
 # cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc
 # THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under
 # a refused line (`cur7_judge`) and what prints it on ask (the `cover` verb), so the two cannot say different
@@ -122,8 +120,7 @@ cur8_unapproved_line() {
 # cur8_stale_line -> the printf format of the refusal `current 8` prints while the newest `approved:
 # release` line names a head the working head has moved past with code or a release-set file, its two %s the working
 # head and the approved one. THE ONE SPELLING of that refusal, read by the release approval card as
-# `cur8_unapproved_line` is: a stale approval is the card's decision to renew, as a missing one is, so the card knows the
-# refusal by these words and a reworded refusal is reworded for both.
+# `cur8_unapproved_line` is, so a reworded refusal is reworded for both.
 cur8_stale_line() {
   printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release '<reply>'). The plan is unchanged."
 }
