@@ -1271,8 +1271,8 @@ section "§ONCE — inside a held command the schedule, the run's place and the 
 # appended to or the plan edited; or a held answer differs from the one worked out with nothing held.
 ON_P="$SANDBOX/docs/plans/e/once.plan.md"; ON_LOG="$SANDBOX/docs/record/once/run.log"; ON_C="$SANDBOX/once.count"
 mkdir -p "${ON_P%/*}" "${ON_LOG%/*}"
-{ printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
-  printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |\n'; } > "$ON_P"
+PT="$ON_P.grown" pt T1 4 build one — a.sh T2 4 build two T1 b.sh T3 4 build three — c.sh
+PT="$ON_P" pt T1 4 build one — a.sh T2 4 build two T1 b.sh
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z > "$ON_LOG"
 # shellcheck disable=SC2016  # the child shell's script
 on_run() {  # <held|plain> -> each answer on a line of its own, `|`-joined; the counters in $ON_C, made empty first
@@ -1283,7 +1283,7 @@ on_run() {  # <held|plain> -> each answer on a line of its own, `|`-joined; the 
     units_memoised "$ON_P" asks; units_memoised "$ON_P" asks
     RUN_LOG="$ON_LOG" LOG_AT=2026-11-01T00:00:03Z log_append drop row=T1 why=probe >/dev/null || exit 4
     units_memoised "$ON_P" units_ready "$ON_P" 4 | paste -sd, -
-    printf "| T3 | 4 | build | three | — | 30m | R | c.sh | — |\n" >> "$ON_P"
+    cp "$ON_P.grown" "$ON_P"
     units_memoised "$ON_P" units_ready "$ON_P" 4 | paste -sd, -
     [ "$2" = plain ] || proof_hold_end' _ "${LIB%/*}" "$1" 2>&1 | paste -sd'|' -
 }
