@@ -829,7 +829,7 @@ expect_eq "RV-8 the commit is the checkout's own author's, on the release head" 
 expect_eq "RV-9 …and touches CHANGELOG.md alone" "CHANGELOG.md" "$(fixture_git "$PRV" diff --name-only "$RV_H2" "$RV_TIP")"
 expect_eq "RV-10 the checkout holding the branch is at the commit, its file the committed one" "$RV_TIP|$RV_GOT" \
   "$(fixture_git "$PRV-wave" rev-parse HEAD)|$(cat "$PRV-wave/CHANGELOG.md")"
-RV_EV="$(/usr/bin/grep '^run/v1|ev=published|part=reviews|' "$PRV/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null)"
+RV_EV="$(/usr/bin/grep '^run/v1|ev=published|part=reviews|' "$PRV/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | log_untag)"
 expect_contains "RV-11 the run's log names the commit as close-out's part, with no row" \
   "run/v1|ev=published|part=reviews|commit=$RV_TIP|branch=wave/01-fixture|by=close-out|at=" "$RV_EV"
 expect_contains "RV-12 run's reviews line names the commit" "$(printf '%.12s' "$RV_TIP")" \
@@ -911,7 +911,7 @@ expect_eq "BP-4 …one bullet per review proof of the run's log, under the part'
   "$(printf '%s\n' "$BP_PART" | sed -n 1p)|$(printf '%s\n' "$BP_PART" | /usr/bin/grep -c '^- ')"
 expect_contains "BP-5 the run's log names the commit as the integrate row's part, with no row" \
   "run/v1|ev=published|part=reviews|commit=$BP_TIP|branch=wave/01-fixture|tree=$(cd "$PBP-wave" && pwd -P)|by=T3|at=" \
-  "$(/usr/bin/grep '^run/v1|ev=published|part=reviews|' "$BP_REC/run.log" 2>/dev/null)"
+  "$(/usr/bin/grep '^run/v1|ev=published|part=reviews|' "$BP_REC/run.log" 2>/dev/null | log_untag)"
 expect_eq "BP-6 the checkout holding the branch is at the commit" "$BP_TIP" "$(fixture_git "$PBP-wave" rev-parse HEAD)"
 lands_poker "$PBP" "$BP_SID" reviews-part T3
 expect_eq "BP-7 a second reviews-part finds the part listed: exit 0, no commit" "0|$BP_TIP" "$LP_RC|$(rv_tip "$PBP")"

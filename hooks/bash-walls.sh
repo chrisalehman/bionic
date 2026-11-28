@@ -191,7 +191,7 @@ case "$SEAL_LINE" in
   changed*|busy)
     BIONIC_SEAL_LINE="$SEAL_LINE"; BIONIC_SEAL_PLAN="$BIONIC_BOUND_PLAN"; BIONIC_SEAL_LOG="$SEAL_LOG"
     EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-    bionic_fold "$EVENT" wall_run_seal_kept; _bw_rc=$?
+    bionic_fold "$EVENT" wall_run_seal; _bw_rc=$?
     bw_open_asks
     exit $_bw_rc ;;
 esac

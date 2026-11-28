@@ -363,6 +363,29 @@ for SC_C in $SC_CMDS; do
   done
 done
 
+section "§APPEND: an append to a sealed run starts no more programs than when the seal was written after each line"
+# fails-when: the line's tag, or the seal's accounting of it, starts programs a builtin could spare, so one append to a
+# sealed run starts more than SA_CEILING, the count of an append whose seal was checked and written again after it.
+# The probe appends once to a copy of the n snapshot, sealed where it lies, in a shell whose PATH holds only stand-ins:
+# one for every program the suite's PATH holds, each logging its name and running the real one, so no start through
+# PATH goes uncounted.
+SA_CEILING=21
+SA_DIR="$TMPROOT/n/append"; rm -rf "$SA_DIR" && cp -Rp "$TMPROOT/n/snap" "$SA_DIR"; mkdir -p "$SA_DIR/stand"
+SA_P="$SA_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"; SA_L="$SA_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"
+seal_fixture "$SA_P" "$SA_L"
+( IFS=:; for d in $PATH; do for f in "$d"/*; do n="${f##*/}"
+    [ -f "$f" ] && [ -x "$f" ] && [ ! -e "$SA_DIR/stand/$n" ] || continue
+    printf '#!/bin/sh\nprintf "%%s\\n" %q >> %q\nexec %q "$@"\n' "$n" "$SA_DIR/starts" "$f" > "$SA_DIR/stand/$n"
+  done; done; chmod +x "$SA_DIR/stand"/* )
+: > "$SA_DIR/starts"
+SA_RC="$(cd "$SA_DIR/proj" && env TMPDIR="$SA_DIR/tmp" HOME="$SA_DIR/home" bash -c '. "$1/log.sh" || exit 2; PATH="$2"; hash -r
+  RUN_LOG="$3" LOG_AT=2026-10-06T12:30:00Z log_append handoff path=probe-append >/dev/null 2>&1; echo "$?"' _ "$SC_LIB" "$SA_DIR/stand" "$SA_L")"
+SA_N="$(awk 'END { print NR }' "$SA_DIR/starts")"
+expect_eq "APPEND-0 the probe's append exits 0, its line lands, and the run reads clean" "0|1|clean" \
+  "$SA_RC|$(/usr/bin/grep -c '|path=probe-append|' "$SA_L")|$(bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$SC_LIB" "$SA_P")"
+expect_true "APPEND-1 the stand-ins counted its starts ($SA_N: $(sort "$SA_DIR/starts" | uniq -c | awk '{ printf "%s%s×%s", (NR > 1 ? " " : ""), $2, $1 }'))" test "$SA_N" -gt 0
+expect_true "APPEND-2 the append starts at most $SA_CEILING programs ($SA_N)" test "$SA_N" -le "$SA_CEILING"
+
 section "§LIBS: a held fold is served only to a process whose reader's libraries made it"
 # fails-when: a process of a held command that loads another copy of the reader's libraries, one line apart, is served
 # the fold the first copy made instead of folding for itself; or a process of the same copy is not served it; or the
