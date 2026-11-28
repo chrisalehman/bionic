@@ -1,7 +1,5 @@
 #!/bin/bash
 # booked.sh — RUN A COMMAND THE GATE ADMITTED: stamp, ask, run, end, record rc
-# (epic-23 wave-26-never-idle, D8, D14; REQ-6 AC-6.3, AC-6.4, REQ-4 AC-4.1; the gate from
-# wave-28-finished-work-lands T12, D10, D13; REQ-2 AC-2.6, AC-2.12, AC-2.13).
 #
 #   bash <plugin-root>/scripts/booked.sh [--agent <name>] [--kill-after <seconds>]
 #                                        [--max-wait <seconds>] [--shell <path>]
@@ -13,28 +11,26 @@
 # asks the machine's one gate (lib/gate.sh) before it starts and waits its turn there when the
 # machine has no room. The command is ONE word after `--`, the whole command line, run exactly
 # as given. Several words are refused (exit 2): joined, they would be parsed again as shell, so
-# a literal `;` in an argument would run as a command (T36, review 4 F6). Quote the whole
+# a literal `;` in an argument would run as a command. Quote the whole
 # command as one word.
 #
-# --shell <path>: THE HARNESS'S OWN SHELL (wave-26 T7, A-T7.1). The harness runs a Bash call
+# --shell <path>: THE HARNESS'S OWN SHELL. The harness runs a Bash call
 # as `<its shell> -c '… eval <command> < /dev/null'`, and under a zsh harness `bash -c` would
 # change what the command means (echo escapes, word splitting, `${pipestatus}`, an
 # unmatched glob). With `--shell` the command runs as `<path> -c "eval '<command>'"`: the
 # same shell, the same `eval`, so even the shell's own diagnostics read `(eval):1: …` as
 # they do unwrapped. The stamp's `cmd=` is always the command as given, never this form.
 #
-# WHAT A WRAPPED COMMAND LOSES (T44, review 8 F4; the T7 record said "fails loud", and for most
-# of this it does not). The command runs in the shim's child shell, not in the harness's own:
+# WHAT A WRAPPED COMMAND LOSES. The command runs in the shim's child shell, not in the harness's own:
 #   - a `cd` (or `pushd`) does not outlive the call: the next Bash call starts where this one
 #     did, and NOTHING says so;
 #   - the harness's shell snapshot is not loaded: a name that exists only as a snapshot alias
 #     or function stops with `command not found` (127), which is loud, but one that shadows a
 #     command on PATH runs the PATH command instead, in silence, and the snapshot's shell
 #     options are zsh's or bash's defaults, also in silence.
-# This is why the wall wraps only a suite, short or not (the lead's ruling at T44): a suite's
-# `cd` rarely needs to outlive it, and the gate is worth the loss. There is no opt-out (wave-28
-# T12, D13): `BIONIC_SLOT_HELD=1` in a suite's prefix used to leave it unwrapped and unbooked,
-# and now it is wrapped like any other, so a suite that needs a `cd` or a snapshot name sets it
+# This is why the wall wraps only a suite, short or not: a suite's
+# `cd` rarely needs to outlive it, and the gate is worth the loss. There is no opt-out:
+# `BIONIC_SLOT_HELD=1` in a suite's prefix is wrapped like any other, so a suite that needs a `cd` or a snapshot name sets it
 # up inside its own command text.
 #
 # THE ORDER, AND WHY THE STAMP IS READ FIRST. Before booking, the head (`git rev-parse HEAD`)
@@ -51,13 +47,13 @@
 # (`.git/worktrees/<name>`), so a stamp never lands in another checkout. Outside a git
 # tree, or in one with no commit, there is no stamp and no error.
 #
-# EVERY END STAMPS (wave-26 T61, critic 3 S5), except a usage error (exit 2), which never got as far
+# EVERY END STAMPS, except a usage error (exit 2), which never got as far
 # as reading the tree. A command the gate did not admit in time (75) and a shim signalled while
 # it waited (128+n) stamp the code they ended on, with the same `suites=`, though nothing ran: otherwise "suite a green, suite b never
 # ran" at one head leaves only a's line, and the land reads a's proof as the tree's.
 #
-# --stamp-dir <dir>: THE TREE THE SUITE RUNS IN, WHEN THAT IS NOT WHERE THE SHIM STANDS (wave-26
-# T56, final review B1). The wall wraps the WHOLE command, so `cd <tree> || exit 1; bash tests/x`
+# --stamp-dir <dir>: THE TREE THE SUITE RUNS IN, WHEN THAT IS NOT WHERE THE SHIM STANDS.
+# The wall wraps the WHOLE command, so `cd <tree> || exit 1; bash tests/x`
 # typed from the main checkout starts the shim in the main checkout; the wall reads the leading
 # literal `cd` and passes where it leads. Head and dirty are then read in <dir> (relative to the
 # shim's own directory) and the stamp goes to <dir>'s git dir, and the gate's request names <dir>
@@ -65,14 +61,14 @@
 # the shim stands, and its own `cd` moves it. A <dir> that does not exist or is in no work tree
 # is "outside a git tree": no stamp, no error, never a stamp in the shim's own tree instead.
 #
-# --unplaced: THE WALL CANNOT SAY WHICH TREE THE RUN IS IN (wave-35 T6; D14, design ledger Δ7). A `cd`
+# --unplaced: THE WALL CANNOT SAY WHICH TREE THE RUN IS IN. A `cd`
 # ahead of the suite that the wall cannot follow (a variable, `pushd`, a subshell, `cd` behind `||`)
 # leaves the run's tree unknown, and the shim's own directory is a guess: in 1.17.0 a red run in a
 # writer's dirty tree was stamped there as a clean green at the main head. So the shim writes NO
 # stamp, at any end, and says on the run's own output (stderr, the detached run's log) that the run
 # did not count. Nothing reads a marked stamp: an unplaced run leaves nothing to read.
 #
-# --suites <names>: WHICH SUITES THE COMMAND RAN (wave-26 T61, critic F1). The doctrine runs a
+# --suites <names>: WHICH SUITES THE COMMAND RAN. The doctrine runs a
 # brief's suites one call each, so one tree collects one stamp per suite, and `cmd=` cannot say
 # which suite a line was for (behind the doctrine's `cd <tree> || exit 1;` its 120 characters are
 # the path). The wall names the suite files the command runs, by basename, comma-joined, `?` for
@@ -83,20 +79,20 @@
 # key it does not know reads both. An empty value is usage. One name, with no `,` or `?`, is also
 # the gate's command key (THE ASK, below).
 #
-# --agent <name>: WHO ASKS (wave-28 T12; T2's A-T2.6). The gate's request records
+# --agent <name>: WHO ASKS. The gate's request records
 # `who=<session id>:<agent name>`, and a shell does not know which agent it runs for, so the
 # wall, which reads the calling agent's roster row, passes its name (or, with no row, its agent
 # id) and the shim exports it as BIONIC_GATE_AGENT. Without it the gate reads `main`. Any
 # character outside letters, digits, `.`, `_`, `+` and `-` becomes `_`; an empty value is usage.
 #
-# THE ASK (wave-28 T12; D10, D13, AC-2.6, AC-2.13). Before the command starts the shim asks the
+# THE ASK. Before the command starts the shim asks the
 # gate (lib/gate.sh): `gate_ask work <key> --within <the call's limit>`, the key being the one
 # suite file `--suites` names, otherwise the command's first 60 characters, and the limit the
 # smaller of --kill-after and --max-wait (none given: it waits until admitted). Admitted, it
 # exports `BIONIC_GATE_ADMIT=<request id>`, runs the command, and ends the request with the
 # command's own code (`gate_end`), so the gate learns what the command cost. While the command
 # runs the shim reads `gate_state` every BIONIC_GATE_POLL seconds (2 unless set), the one call
-# that samples a run nothing else polls (T2's sampling note), so its peak is the request's. Not
+# that samples a run nothing else polls, so its peak is the request's. Not
 # admitted in time, it prints one line naming the command to run again, stamps 75 and exits 0:
 # NOTHING RAN, which is an ordinary answer, and the request keeps its turn, so the same command
 # asked again by the same agent resumes its number and is served before every later one. A wait
@@ -118,16 +114,16 @@
 # takes no number, and ends nothing. A typed BIONIC_GATE_ADMIT held by no ancestor is not
 # believed and the shim asks as usual; BIONIC_SLOT_HELD is not read at all.
 #
-# THE RUNNER HOLDS NOTHING (D13). A command whose only suite is `run.sh` (the wall's name for a
+# THE RUNNER HOLDS NOTHING. A command whose only suite is `run.sh` (the wall's name for a
 # runner) is not asked for: each of its suites asks for itself (tests/run.sh --one), so one
 # admission never stands for a whole run. It is still stamped.
 #
-# --runner: THE DOOR'S RUNNER HOLDS NOTHING EITHER (wave-28 T36; D27, AC-10.2). `tests/run.sh
+# --runner: THE DOOR'S RUNNER HOLDS NOTHING EITHER. `tests/run.sh
 # --only a.test.sh b.test.sh` is the runner, but its --suites names the suites it runs, so the
 # stamp says which ones the run proved; the wall passes --runner beside them, when every suite the
 # command runs is run by the runner, and the shim then asks nothing, as for `run.sh`.
 #
-# THE TREE THE ASK NAMES (wave-28 T36; ruling A-orch-55/56). The gate's request records the tree
+# THE TREE THE ASK NAMES. The gate's request records the tree
 # the command runs in (`tree=`, git's toplevel where the ask is made), and the landing's busy
 # check reads it. That is the tree the stamp goes to: the checkout --stamp-dir resolves inside,
 # else the directory a literal `cd <dir>` opening the command names, else where the shim stands.
@@ -135,11 +131,11 @@
 # shim stands. It used to ask from its own cwd only, so a doctrine call made from the main
 # checkout named the main checkout and every writer's suite read as a run there.
 #
-# A STORE THAT CANNOT BE WRITTEN (T36, review 4 F5). The gate manages throughput; it is not a
+# A STORE THAT CANNOT BE WRITTEN. The gate manages throughput; it is not a
 # guard. So a command runs UNADMITTED at once, with one stderr line that names the store and
 # says so.
 #
-# NO WHOLE-MACHINE RUN (wave-35 T2; D11, AC-2.1). The shim asks `work` or nothing: `--quiet` and
+# NO WHOLE-MACHINE RUN. The shim asks `work` or nothing: `--quiet` and
 # `BIONIC_QUIET=1`, its whole-machine timing check with a settle wait, a void and two retries, are
 # gone. `--quiet` is an option the shim does not know (usage, 2), and nothing reads BIONIC_QUIET.
 # A command that passes or fails by the clock is a defect in the command, not a reading to excuse.
@@ -162,13 +158,13 @@
 # --kill-after <s>: once MORE than <s> seconds have passed since the shim started, the command's
 # whole process group is killed, one line says it is over the short limit and belongs in a
 # subagent, and the shim exits 124. The clock is `$SECONDS`, whole seconds, so the kill lands
-# up to a second past <s> and never before it (review 12 F4, A-T50.3). THE LIMIT COVERS THE WAIT
-# AT THE GATE (T44, review 8 F2): the ask's --within is the limit and the kill is timed from the
+# up to a second past <s> and never before it. THE LIMIT COVERS THE WAIT
+# AT THE GATE: the ask's --within is the limit and the kill is timed from the
 # shim's start, so the call ends inside the harness's own timeout whatever the machine is doing.
 # A command the gate did not admit within it ends 0, stamped 75, never 124: it ran nothing and keeps
 # its number.
 #
-# --max-wait <s>: THE CALL'S OWN BOUND ON THE WAIT (wave-27 T6, critic 3 S2). The wall passes the
+# --max-wait <s>: THE CALL'S OWN BOUND ON THE WAIT. The wall passes the
 # Bash call's staged timeout, in seconds, less ten; it is the ask's --within, so a wait at the
 # gate ends inside the call instead of outliving it into the background. It kills nothing: an admitted command runs as
 # long as it runs. The wall leaves it out beside --kill-after, whose limit already bounds the wait.
@@ -260,7 +256,7 @@
 #   (--detach: the caller exits with the run's own code, the log's last line `rc=<n>`)
 #   2    usage: no `--`, no command, more than one word after `--` (with or without
 #        --kill-after), a bad --kill-after or --max-wait, an empty --agent, or an option the
-#        shim does not know (`--quiet` among them, since wave-35 T2)
+#        shim does not know (`--quiet` among them)
 #   71   --detach: the detached run could not be started (no perl, no log, or a detached side
 #        neither alive nor ended); one line says which
 #   70   --detach: the run was LOST — its pid died and it wrote no `<log>.rc` (never a timeout)
@@ -437,7 +433,7 @@ booked_kill_tree() {  # <pid> — TERM the whole tree, then KILL whatever outliv
   local all p i=0 any
   # The command leads its own process group (booked_run), so the group is stopped first and
   # signalled with the tree: a child whose parent already exited has left the tree `pgrep -P`
-  # walks, but not the group (wave-26 T9, A-T9.4; every spawn since T44).
+  # walks, but not the group.
   kill -STOP -- "-$1" 2>/dev/null
   all="$(booked_tree "$1")"
   for p in $all; do kill -TERM "$p" 2>/dev/null; kill -CONT "$p" 2>/dev/null; done
@@ -465,7 +461,7 @@ booked_run() {  # runs $cmd; sets RUN_RC
   # every process it started, an orphan included. The group is never the shim's own, so the
   # kill cannot reach the shim or its caller.
   #
-  # THE FORK SPEAKS ON NOTHING (wave-26 T63, the full run's W8.3). Under `set -m` the parent and
+  # THE FORK SPEAKS ON NOTHING. Under `set -m` the parent and
   # the forked child each put the child in its own group, and under load the two calls race:
   # about one fork in a thousand, the child's call fails, and bash prints `child setpgid (<pid> to
   # <pid>): Operation not permitted` on the stderr it holds at that moment, which is the
@@ -487,10 +483,10 @@ booked_run() {  # runs $cmd; sets RUN_RC
   if [ -n "$kill_after" ] || [ "$BOOKED_OWN" -eq 1 ]; then
     # One loop watches both clocks. The kill is timed from the shim's start (BOOKED_T0), so the
     # wait at the gate spends the limit too. `$SECONDS` counts whole seconds of the wall clock,
-    # so a difference of N is anywhere in (N-1, N+1) seconds: only "more than N" is never early
-    # (review 12 F4, A-T50.3). It fires up to a second late, which the five seconds the wall
-    # leaves before the harness's own timeout absorb with the kill's grace. THE SAMPLE (T12; T2's
-    # sampling note): a request's peak rises only on a locked gate read, so a holder reads
+    # so a difference of N is anywhere in (N-1, N+1) seconds: only "more than N" is never early.
+    # It fires up to a second late, which the five seconds the wall
+    # leaves before the harness's own timeout absorb with the kill's grace. THE SAMPLE:
+    # a request's peak rises only on a locked gate read, so a holder reads
     # `gate_state` every BIONIC_GATE_POLL seconds while its command runs; its own output is
     # nothing the command's reader sees. IN A SUBSHELL: a trap runs between two commands of a
     # function, so a signal taken inside `gate_state` here would run booked_end while this very
@@ -531,7 +527,7 @@ booked_end() {  # the request this shim holds is over: the gate records it with 
 booked_on_signal() {  # <signal number>
   local i=0
   if [ -n "$CHILD" ]; then
-    # THE SIGNAL GOES ON AS ITSELF (review 12 F3, A-T50.2): the command's group gets what the shim
+    # THE SIGNAL GOES ON AS ITSELF: the command's group gets what the shim
     # got, so an INT handler sees INT, as it would unwrapped. Two seconds later whatever is left,
     # the leader or an orphan in its group, gets the TERM-then-KILL of booked_kill_tree.
     kill -"$1" -- "-$CHILD" 2>/dev/null
@@ -576,10 +572,10 @@ booked_not_run_end() {
 }
 
 # booked_cd_dir — where the command's first suite segment runs, or nothing: the one placement reader's
-# answer (wave-36 T25; D11, AC-5.1), `cmd_place "$cmd" "$PWD" suite` (lib/placement.sh), the question
+# answer, `cmd_place "$cmd" "$PWD" suite` (lib/placement.sh), the question
 # the wall asks for the stamp's --stamp-dir, so the gate names the tree the stamp names. A `moving`
 # answer, any other, or a reader that cannot load gives nothing, and the ask names where the shim
-# stands. Until T25 this read a plain word after a `cd` opening the text, and nothing else.
+# stands.
 booked_cd_dir() {
   local d
   [ -r "$BOOKED_SELF_DIR/lib/placement.sh" ] || return 0
@@ -892,7 +888,7 @@ esac
 BOOKED_SAMPLE_TICKS="$(awk -v p="${BIONIC_GATE_POLL:-2}" 'BEGIN { t = int(p / 0.2 + 0.5); print (t >= 1 ? t : 1) }' 2>/dev/null)"
 case "$BOOKED_SAMPLE_TICKS" in ''|*[!0-9]*|0) BOOKED_SAMPLE_TICKS=10 ;; esac
 
-# THE RUNNER HOLDS NOTHING (D13): each of its suites asks for itself.
+# THE RUNNER HOLDS NOTHING: each of its suites asks for itself.
 if [ "$suites" != run.sh ] && [ "$runner" -eq 0 ]; then
   booked_ask work
 fi
