@@ -383,7 +383,7 @@ expect_match "SC-1 a planted 60 ms start prints the cost on a cross row" "*✗ s
 expect_match "SC-2 …and names the wall whose 300 starts leave 7 s and take 18 s" "*✗ slow-wall*wall*300 starts*18.0 s*7 s*" "$ROWS_SC"
 expect_no_match "SC-3 …a wall whose starts fit (stop, 100 starts, 6 s of 7 s) is not named" "*slow-wall*stop*" "$ROWS_SC"
 expect_no_match "SC-4 …nor one with the room (dispatch, 300 starts, 18 s of 22 s)" "*slow-wall*dispatch*" "$ROWS_SC"
-expect_match "SC-5 …and the FIX section carries the wall's line" "*wall*would overrun its 10 s limit*" "$OUT_SC"
+expect_match "SC-5 …and the FIX section carries the wall's line" "*wall would overrun its 10 s limit*" "$OUT_SC"
 
 OUT_SC_FAST="$(BIONIC_DOCTOR_START_MS=1 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC_FAST="$(cost_rows "$OUT_SC_FAST")"
 expect_match "SC-6 a planted 1 ms start prints the cost on a tick row" "*✓ starts*1.0 ms*" "$ROWS_SC_FAST"
