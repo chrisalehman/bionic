@@ -774,6 +774,15 @@ done
 for SC_C in $SC_CMDS; do
   expect_eq "DRV-2 $SC_C computes as many derived answers at n rows as at 2n" "$(sc_count n "$SC_C" derive)" "$(sc_count 2n "$SC_C" derive)"
 done
+# The scheduler's answers are derived ones too, so DRV-1 holds each to once for its key: the rows laid over the run's
+# states, the run's place, the waits and the schedule.
+for SC_SIZE in n 2n; do
+  for SC_C in tick resume watch; do
+    expect_eq "DRV-5 ($SC_SIZE) $SC_C works out the rows, the place, the waits and the schedule as derived answers" "1 1 1 1" \
+      "$(for SC_K in _units_rows _units_place _units_waits _units_sched; do
+           awk -v k="$SC_K" '$1 == "derive" && $2 == k && $3 != "-" { n = 1 } END { print n + 0 }' "$SC_OUT/$SC_SIZE.$SC_C.on.count"; done | paste -sd' ' -)"
+  done
+done
 # sc_raw <size> <command> -> the command's raw reads of the log, as the landing record
 sc_raw() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$SC_OUT/$1.$2.on.count" 2>/dev/null || echo 0; }
 # The run with a fixed finding is the one whose card reaches the fixed findings' raw read of the record, so a read
