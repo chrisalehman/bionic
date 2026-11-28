@@ -195,7 +195,7 @@ _res_load_1m() {  # one-minute load average
   esac
 }
 
-# _res_free_pct / _res_swap_pct — the two percentage readings (AC-13).
+# _res_free_pct / _res_swap_pct — the two percentage readings.
 #
 # WHY THEY EXIST. A count of reclaimable MB, on the machine this wave was designed on, read
 # healthy (1767 MB) while swap sat at 69 % consumed — the charter's B-3 divergence exactly. A percentage is also

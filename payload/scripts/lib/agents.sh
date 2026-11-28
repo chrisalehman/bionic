@@ -371,7 +371,7 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   return 0
 }
 
-# THE STATUS OF ONE NAME (spec R2, AC-27).
+# THE STATUS OF ONE NAME.
 #
 # R2 names two ways an agent goes: "delivered and stopped, or finished and never stopped".
 # The harness keeps LISTING the second kind — status `idle` — because it stays addressable:
