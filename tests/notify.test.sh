@@ -15,8 +15,8 @@
 #   §SOURCES  AC-2.3 (tick half) a tick deciding GATE sends 1, and the next tick 0
 #   §QUIET    AC-2.4 a landing, a dispatch, a quiet tick send 0
 #   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
-#   §RESEND   AC-19.3 a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
-#   §PRIORITY AC-19.5 high priority at an hour's hold, urgent at two
+#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
+#   §PRIORITY high priority at an hour's hold, urgent at two
 #   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
 #   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 # T12 adds §SETUP (AC-2.1: setup's notify item and doctor's read-only report), the close-out half
