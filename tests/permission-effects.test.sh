@@ -61,7 +61,7 @@ git -C "$P" init -q 2>/dev/null
 git -C "$P" checkout -q -b "$BRANCH" 2>/dev/null
 git -C "$P" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
 # The asker's tree is a REAL linked worktree, as spawn-worktree makes one: a recorded tree counts
-# only when git lists it (w25-T18), and these rows are about the reader, not about that rule.
+# only when git lists it, and these rows are about the reader, not about that rule.
 git -C "$P" worktree add -q -b wt/w99-T1 "$TREE" 2>/dev/null
 mkdir -p "$TREE/a/sub" "$TREE/sub"
 PLAN="$P/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md"

@@ -312,7 +312,7 @@ section "Section 8: setup's own payload guard, over the same copy (Step-6 rechec
 # THE OTHER HALF OF SECTION 7. setup.sh has carried this guard since 2ff47c7 and
 # `lib/checks.sh` was added to its list by the Step-6 review that found the hole
 # — but nothing went red if a future edit dropped the name again, which is the
-# one PARTIAL the recheck called a real gap (review-recheck.md part 1, row A-1).
+# one PARTIAL the recheck called a real gap (review-recheck.md part 1).
 # Same payload copy, same deletion, the other script: what a reader gets from a
 # payload with no check table is the reinstall route and a non-zero status, never
 # an empty roster and exit 0. An empty roster is the shape a caller reads as

@@ -638,7 +638,7 @@ expect_eq "R17h2 …its files= reads by key (the positive on that extractor)" "a
 expect_eq "R17h3 …and its row= reads empty: absent, the 1.12.0 state" "" "$(field_of_row "$R17_GOT" row)"
 lib roster_row "${R5_BASE[@]}" "lands-on=a.test.sh" >/dev/null
 expect_status "R17i a near-miss key (lands-on=) is still refused" "2" "$?"
-# With T6's mark beside them (A-T7.14): the landing marks a row the dispatch wall labelled, and the mark
+# With T6's mark beside them: the landing marks a row the dispatch wall labelled, and the mark
 # stays LAST, after row= and lands_on=. fails-when: the merge orders the two pairs the other way, or the
 # mark's copy drops a label.
 lib roster_mark_landed "$R17_F" w-A2 "0123456789abcdef0123456789abcdef01234567" "2026-10-07T03:30:00Z"

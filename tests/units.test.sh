@@ -305,7 +305,7 @@ expect_eq "reversing every column changes not one byte of the TSV" "$ROWS_LIVE" 
 
 # ---------- slot 3 has one name, `kind` (wave-31 T24; REQ-1, D2; A-39 retired) ----------
 #
-# THE ALIAS IS GONE WITH ITS READER. Slot 3 answered to `rigor` too (A-39) so the evidence
+# THE ALIAS IS GONE WITH ITS READER. Slot 3 answered to `rigor` too so the evidence
 # gate's `validate_task_ledger` could read the retired five-column task ledger's rigor cell
 # through this library. One ledger shape deleted that reader and that table: every plan
 # carries the one `## Tasks` table, whose slot 3 is `kind`. The page below is that table's nine
@@ -400,7 +400,7 @@ VAL_BAD="$(call units_validate "$SANDBOX/broken.md")"
 
 # FIVE INVARIANTS ARE BROKEN, one row each. T7, a Step-6 row reaching only T1, used to be the
 # seventh — "every Step-5+ row depends transitively on every Step-4 row" — and that rule is
-# gone (wave-26 T2, D2): a row waits for what it reads, never for every build row. So every
+# gone: a row waits for what it reads, never for every build row. So every
 # line names one of the five offending rows, and T7 draws none.
 expect_eq "every violation line names one of the five offending rows" "" \
   "$(printf '%s\n' "$VAL_BAD" | grep -vE '^(T1|X1|T3|T4|T6): ')"
@@ -412,7 +412,7 @@ expect_contains "an id of the wrong shape names the shape it must match" \
   "X1: id does not match ^T[0-9]+\$" "$VAL_BAD"
 expect_contains "a step outside 3-9 names the step and the range" \
   "T3: step 2 is outside 3-9" "$VAL_BAD"
-# THE STEP-6 ROW THAT REACHES ONLY T1 IS NOT ACCUSED (wave-26 T2, D2). Beside the six lines
+# THE STEP-6 ROW THAT REACHES ONLY T1 IS NOT ACCUSED. Beside the six lines
 # above, which prove the extractor reads this output, no line begins with T7.
 expect_eq "a Step-6 row that reaches one Step-4 row of five draws no violation" "" \
   "$(printf '%s\n' "$VAL_BAD" | grep '^T7: ')"
@@ -488,7 +488,7 @@ expect_eq "units_ready can still schedule the Step-5 row behind those two, on a 
 expect_eq "…and the escape changes NOTHING about that answer: the same page with the escapes spent schedules the same" \
   "$(call units_ready "$ES15" 5)" "$(call units_ready "${ES15%/*}/esc-control.plan.md" 5)"
 
-# ── the critic's control, on this wave's own schedule ────────────────────────
+# ── the critic's control, on this wave's own schedule
 #
 # THE SPECIMEN PREDATES T23 (it was spliced at 1f48673). The row below is the live plan's
 # own, cut to nine cells as the specimen is — the plan tree is gitignored and absent from a
@@ -816,7 +816,7 @@ db_ta() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: task-add of th
 }
 db_lib() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/run.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
 
-# ---------- the reader: exempt or counted, per row ----------
+# the reader: exempt or counted, per row
 DBR="$(db_repo reader)"
 DB_ROWS="$(db_row T3 lib/x.sh)
 $(db_row T4 lib/y.sh)
@@ -850,7 +850,7 @@ expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the 
   "rows born of a review or of the orchestrator's own call: 2 of cap 2 (2 exempt)" \
   "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_review_born "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
-# ---------- the three rules on task-add, each against the shipped tree and a copy with it removed ----------
+# the three rules on task-add, each against the shipped tree and a copy with it removed
 DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused naming the count and its exit
   local r p

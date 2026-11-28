@@ -71,8 +71,8 @@ fixture_git() {
 # `## SDLC State` naming both branches, and a complete `## Verification Matrix` whose
 # one T1 row owes evidence and has it.
 #
-# THE STATE A RUN IS IN BEFORE ITS TOOLS CLOSE IT, AND NOTHING THE TOOLS WRITE (wave-27 T4,
-# D14, AC-7.3). No builder here plants `current: 8` or a Step 9 line: the first is the
+# THE STATE A RUN IS IN BEFORE ITS TOOLS CLOSE IT, AND NOTHING THE TOOLS WRITE.
+# No builder here plants `current: 8` or a Step 9 line: the first is the
 # `current` verb's to write and the second is close-out's. A plan that carried either by
 # hand would hide exactly the two refusals wave-26 met on its own close (research-riders-map
 # B1, B2). §FIX-SHAPE reads these builders and fails if one comes back.

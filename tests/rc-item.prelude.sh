@@ -6,7 +6,7 @@
 # prelude hop), and an edit to it is answered with these two suites, not the full run.
 #
 # WHY TWO PARTS. One rc-item.test.sh promised 505 s on the gate on its last solo run and more under load, near
-# the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes of promise; D1), so it is cut at a section boundary
+# the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes of promise), so it is cut at a section boundary
 # into two suites of about equal cost, every section kept whole and in its order. Part 1 is the sections through
 # "wave-27 T66" (18 sections); part 2 is the four sections that follow it, "wave-27 T75" through "wave-27 T78".
 #
@@ -178,7 +178,7 @@ plant_stale_rc() {  # <file>
 # same directory, re-planted in place. Arms that write and read in immediate
 # succession never noticed; an arm that needs two fixtures alive AT ONCE (the
 # agreement section below holds three) got one directory wearing three names.
-# `mktemp -d` keeps no state to lose (epic-19 W1 S9).
+# `mktemp -d` keeps no state to lose.
 new_sandbox() {  # -> prints a fresh $HOME with a planted .zshrc
   local sb
   sb="$(mktemp -d "$TMP/home-XXXXXX")"

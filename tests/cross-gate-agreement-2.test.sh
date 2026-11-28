@@ -111,7 +111,7 @@ expect_eq "CG.4 …while the shipped file still reads it as step 3 — CG.1 disc
 
 section "S15 — landing-swept/v1: one writer, pinned to a captured marker"
 #
-# THE OWNERSHIP-TABLE ROW (spec AC-26; research-code-map §2.c): hooks/landing-gate.sh's
+# THE OWNERSHIP-TABLE ROW (research-code-map §2.c): hooks/landing-gate.sh's
 # originator, `swept_marker_write`, is pinned here against tests/fixtures/landing-swept.captured
 # — a real marker taken from a live sweep on this machine
 # (roster-84f06e58-9262-4c7f-a199-ca77c24a332e.state, name=research-code-map, MET).
@@ -286,7 +286,7 @@ expect_eq "S13.3 …over a set with something in it" "0" \
 # trailing character is a quote, not a sigil.
 # The paired POSITIVE: both writers do pass the key by name, so the two zeros above are
 # "no second speller" and not "nobody writes it".
-# SPELLING UPDATED (T9, REQ-9/D7): `clean()` now takes the field name so the two
+# SPELLING UPDATED: `clean()` now takes the field name so the two
 # LIST-valued fields it exempts from the 400-char cut (`suites_allowed=`, `files=`) survive
 # whole; the call site's literal text changed, the property this pin checks (one group,
 # one call) did not.
@@ -444,7 +444,7 @@ expect_nonempty "S18.2 hooks/stop.sh declares a BIONIC_LIB_WANT line at all" "$S
 # The map is deleted: a brief names its suites, so neither the dispatch wall nor the landing
 # path asks `impact-command:` for any. ONE EXTRACTOR, a `config_value` read of a named key in
 # either spelling (quoted or bare), proved on a read that stays — the landing's release-check —
-# before it is asked for the deleted key's reads. proof.sh's floor read is T25's (D3) and is
+# before it is asked for the deleted key's reads. proof.sh's floor read is T25's and is
 # not counted here.
 section "S13b — one run normaliser on both sides of the row (wave-20 T4; REQ-7, D7)"
 #

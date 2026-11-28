@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/landing-gate.sh — THE LANDING SWEEP (epic-16 wave-03, task T4c/T4d).
+# Tests for hooks/landing-gate.sh — THE LANDING SWEEP.
 #
 # Stop. The gate used to run on SubagentStop and judge the ONE agent that stopped. That
 # event is structurally invisible to a skill-frontmatter registration (T4b §3: skill hooks
@@ -237,7 +237,7 @@ mkrow() {  # <key=value>...
       cadence=*)     cadence="${kv#*=}" ;;
       waiver=*)      waiver="${kv#*=}" ;;
       tool_use_id=*) tool_use_id="${kv#*=}" ;;
-      # S18, AC-22: present-if-passed, like the real writer's three instrument fields — a
+      # present-if-passed, like the real writer's three instrument fields — a
       # caller that never passes `files=` builds a row shaped exactly as every fixture above
       # already does (no key at all), and a caller that does gets the post-S13 shape (the key
       # always present, empty or not).

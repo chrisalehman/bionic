@@ -113,7 +113,7 @@ expect_eq "HH-6 run exits 0, prints the same line on the card, and the wipe took
   "$CO_RC/$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')/$(tmp_entries "$PH")"
 expect_eq "HH-7b …and the section sits after ## Landings and before the Resume instruction" "yes" \
   "$(awk '/^## Landings$/ { a = NR } /^## Hand-holds$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PH/$CONT_REL")"
-# wave-36 T11 (D8; REQ-2 AC-2.3): a stop-run is a verb act, counted under its own kind and never as by-hand. A run
+# a stop-run is a verb act, counted under its own kind and never as by-hand. A run
 # whose only escape hatch is one `ev=stop-run` (stop-run's own line) reads stop-runs=1 · by-hand=0 on close-out's card,
 # through close-out.sh's existing landing-report call.
 PHS="$(mk_fixture handholds-stoprun)"; advance_to "$PHS" 8
@@ -128,7 +128,7 @@ expect_eq "HH-13a precondition: the run's log holds one stop-run and one publish
 run_close "$PHS" check
 expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
   "hand-holds: total=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
-# T33 (D20, critic-adversarial #5; A-orch-32): an existing continuation.md is merged into, never overwritten. The
+# T33 (critic-adversarial #5): an existing continuation.md is merged into, never overwritten. The
 # hand-holds line goes under ## Hand-holds (the section appended after ## Deferrals when absent), a line already
 # there is never written twice, and the person's own text is untouched. Run twice: the line is there once.
 PHE="$(mk_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
@@ -310,7 +310,7 @@ expect_absent "DEBT-RECARRY-3 …the inherited line whose concept and kind the l
 expect_absent "DEBT-RECARRY-4 …nor the one the ledger burned" "log_shim" "$(carry_section "$PRC/$CONT_REL")"
 # THE RECORD TEMPLATE SAYS REGRESSION: the continuation close-out writes asks the
 # orchestrator for the regression's result, in the word the doctrine uses.
-# WAVE-33 T8 (D8): the result is no longer asked for, it is written, from the floor's proof line, in the same word.
+# WAVE-33 T8: the result is no longer asked for, it is written, from the floor's proof line, in the same word.
 expect_absent "REG-1b …and never calls it the floor's result" "floor result" "$(cat "$PRC/$CONT_REL" 2>/dev/null)"
 # no ledger at all: every inherited debt line is carried, in its order
 PRN="$(mk_fixture debtrecarry2)"; advance_to "$PRN" 8

@@ -317,7 +317,7 @@ expect_eq "5.5 …and every name is inside [A-Za-z0-9._-]" "0" \
        case "${RR_F##*/}" in (*[!A-Za-z0-9._-]*) RR_BAD=$((RR_BAD + 1)) ;; esac
      done
      echo "$RR_BAD")"
-# AC-6.1: the reader exam is a long sitting, not a gating suite. It lives under
+# the reader exam is a long sitting, not a gating suite. It lives under
 # tests/exam/ and is run by name, so the roster glob must not reach it. The
 # present-row is the paired positive: the file exists, so its absence from the
 # glob is the move and not a missing file.
@@ -462,7 +462,7 @@ rr_drive "$T7" "--dry-run"
 expect_eq "7.8 --dry-run refuses too" "2" "$RR_RC"
 expect_absent "7.9 …and prints no width" "JOBS=" "$RR_OUT"
 
-# §8 (a `# runner: solo` suite held out of the parallel batch, T20) RETIRED BY WAVE-35 T2 (D11, AC-2.1):
+# §8 (a `# runner: solo` suite held out of the parallel batch, T20) RETIRED BY WAVE-35 T2:
 # the marker is read by nobody, and tests/runner-width.test.sh §NO-VOID proves it ignored.
 
 section "§9 the progress knob: one line per suite as it lands (T7, REQ-9)"
@@ -542,8 +542,8 @@ rr9_shaped() {
     END { print n+0 }' "$1" 2>/dev/null
 }
 
-# rr9_ends <file> — the file's SUITE-END lines only, `<UTC>TAB<label>TAB<rc>`. Since T8 (wave-30,
-# Δ5a) a suite's own `section()` also appends `<UTC>TAB<label>TAB§<section>` to the same file while
+# rr9_ends <file> — the file's SUITE-END lines only, `<UTC>TAB<label>TAB<rc>`. Since T8
+# a suite's own `section()` also appends `<UTC>TAB<label>TAB§<section>` to the same file while
 # it runs (§PROGRESS below); the claims of this section are about the end lines, which still name
 # only suites that finished.
 rr9_ends() { LC_ALL=C awk -F'\t' '$3 ~ /^[0-9]+$/' "$1" 2>/dev/null; }
@@ -813,7 +813,7 @@ expect_eq "10.4 a tree that is no repository names no head" "head=none dirty=non
 section "§ASK a whole run asks the gate once; --serial asks per suite (T12; AC-2.12; wave-32 T2, D1, AC-1.1)"
 #
 # THE CLAIM. Wave-28 T12 made every `--one` worker ask `gate_ask work <suite>` for itself and the
-# runner hold nothing. WAVE-32 T2 (D1, AC-1.1; A-orch-8) REVERSES THAT FOR A WHOLE RUN BY DESIGN,
+# runner hold nothing. WAVE-32 T2 REVERSES THAT FOR A WHOLE RUN BY DESIGN,
 # and ASK.2-ASK.6 and ASK.11 were rewritten to pin the new shape — a chartered behaviour change
 # rewriting its own pins, not a loosened assertion: the runner asks `whole tests/run.sh` once,
 # every worker runs inside that one request (BIONIC_GATE_ADMIT names it), and
@@ -862,7 +862,7 @@ expect_eq "ASK.4 the three batch suites all ran under that one request (T2)" "1 
   "$(for _ra in ask-a ask-b ask-c; do cat "$RR_MARKS/$_ra.admit" 2>/dev/null; done | sort -u | awk '{ n++; v = $0 } END { print n + 0, v }')"
 expect_eq "ASK.5 ask-a ran under the run's request (T2)" "$(ra_id_of tests/run.sh)" \
   "$(cat "$RR_MARKS/ask-a.admit" 2>/dev/null)"
-# ASK.6 (the solo suite ran under the run's request) RETIRED BY WAVE-35 T2 (D11): there is no solo suite.
+# ASK.6 (the solo suite ran under the run's request) RETIRED BY WAVE-35 T2: there is no solo suite.
 rm -rf "$RA_GATE"; rm -f "$RR_MARKS"/*.admit
 ra_drive --serial
 expect_eq "ASK.7 --serial is green" "0" "$RR_RC"
@@ -892,7 +892,7 @@ section "§SCRUB a suite never sees the runner's store (wave-30 T9; REQ-4 AC-4.2
 # Driven on a scratch tree carrying the shipped runner: a probe suite prints what it sees of the
 # three names, in the parallel batch and under --serial, while the gate store the run named still
 # holds the probe's own request (the ask is not scrubbed). Its second half, the timing marker
-# (AC-4.1: the real roster's dry run listed the §EG-DERIVE suite as solo), RETIRED BY WAVE-35 T2
+# (the real roster's dry run listed the §EG-DERIVE suite as solo), RETIRED BY WAVE-35 T2
 # nothing is solo, and tests/runner-width.test.sh §NO-VOID proves the marker ignored.
 TS="$TMPROOT/scrub"; RS_GATE="$TMPROOT/scrub-gate"
 rr_tree "$TS"
@@ -926,7 +926,7 @@ rs_drive
 expect_eq "SCRUB.1 the run is green" "0" "$RR_RC"
 expect_eq "SCRUB.2 the probe in the batch saw none of the three names, though the run was started under all three" \
   "BIONIC_GATE_DIR=unset CLAUDE_PROJECT_DIR=unset CLAUDE_PLUGIN_ROOT=unset" "$(cat "$RR_MARKS/probe-a.seen" 2>/dev/null)"
-# SCRUB.4 REWRITTEN BY WAVE-32 T2 (D1, AC-1.1; A-orch-8): a whole run's one ask is the runner's,
+# SCRUB.4 REWRITTEN BY WAVE-32 T2: a whole run's one ask is the runner's,
 # so the store the run named holds that request; the behaviour change rewrites the pin.
 expect_eq "SCRUB.4 …while the run's own ask landed in the run's store, ended with its code (the ask is not scrubbed)" \
   "tests/run.sh 0" "$(rs_keys)"

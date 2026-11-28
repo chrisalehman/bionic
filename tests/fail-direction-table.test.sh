@@ -170,8 +170,8 @@ fd_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   return 0
 }
 
-# THE RECORDED ListAgents ANSWER — the live set (wave-roster-lifecycle S6, design ledger
-# D1′). Since that task BOTH stop scripts resolve a target against the newest recorded
+# THE RECORDED ListAgents ANSWER — the live set.
+# Since that task BOTH stop scripts resolve a target against the newest recorded
 # ListAgents answer in a session's transcript, and the session-directory scan that used to
 # do it is gone. A fixture transcript is therefore no longer `{}`: a world whose transcript
 # carries no answer cannot resolve ANY target, so every stop row driven against it would
@@ -264,7 +264,7 @@ IFS='|' read -r T_REPO T_TR T_SUB <<< "$(make_world attested yes)"
 mkdir -p "$T_REPO/.bionic/tmp"
 printf '# attestation\nversion=1\nkind=preflight-attestation\nsession_id=%s\n' "$SID_A" \
   > "$T_REPO/.bionic/tmp/preflight-$SID_A.state"
-# THE POSITIVE PAIR IS BOUND (wave-session-bound-run, AC-3/AC-7). `make_world` plants an
+# THE POSITIVE PAIR IS BOUND. `make_world` plants an
 # EMPTY engagement marker — an unbound session — and since that wave every run-scoped
 # consumer announces the newest-plan fallback it takes for an unbound session, on stderr,
 # without blocking. A silent positive pair therefore needs the session BOUND to the

@@ -508,7 +508,7 @@ has_errexit_probe "$T_GARBAGE" "research-code-map"
 expect_eq "set -e caller: live_agents_has unparseable -> 4" "4" "$HERC"
 
 section "§P — live_agents_status: the status of a name, and idle is not running"
-# WHY THIS SECTION EXISTS (spec R2, AC-6/AC-27; the Step-5 auditor's F-1). R2 names TWO
+# WHY THIS SECTION EXISTS (the Step-5 auditor's F-1). R2 names TWO
 # departure modes — "delivered and stopped, or finished and never stopped" — and until
 # this section the whole fixture corpus held one status, `running`. The harness KEEPS
 # listing a teammate that finished its turn and was never TaskStop'd, with status `idle`,

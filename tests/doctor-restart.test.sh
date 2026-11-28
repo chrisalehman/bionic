@@ -82,7 +82,7 @@ sha_line() {  # <file> -> its sha256
   printf '%s' "${out%% *}"
 }
 
-# The load record in the writer's shape (hooks/session-start.sh ss_load_record; A-T1-2):
+# The load record in the writer's shape (hooks/session-start.sh ss_load_record):
 # root=, commit= when given, started=, then `<sha256> <path>` sorted by path under LC_ALL=C.
 REC_STARTED="2026-08-27T14:00:00Z"
 write_record() {  # <sid> <tree> [<commit>] -> PROJ/.bionic/tmp/loaded-<sid>.state

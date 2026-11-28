@@ -62,7 +62,7 @@ export BIONIC_PROBE_FREE_MB=8192
 export BIONIC_PROBE_LOAD_1M=1.0
 export BIONIC_PROBE_FREE_PCT=60
 export BIONIC_PROBE_SWAP_PCT=0
-# THE GATE IS FIXTURE DATA TOO (wave-28 T13; D14). The tick sizes its fill at the gate, which
+# THE GATE IS FIXTURE DATA TOO. The tick sizes its fill at the gate, which
 # reads the machine through the readers' pins and its store at BIONIC_GATE_DIR: 8 cores, 30%
 # used, a load of 1.0 over the last minute and the last five, and one run on record that takes
 # 0.1 core — room for every row a fixture here offers. §11 plants its own per case.
@@ -71,7 +71,7 @@ SP_GATE_DIR="$TMPROOT/gate"
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
 mkdir -p "$SP_GATE_DIR/requests" "$SP_GATE_DIR/cost"
 printf '5:0.1:30:1000\n' > "$SP_GATE_DIR/cost/fixture.test.sh"
-# THE SHARE IS FIXTURE DATA TOO (wave-31 T13; A-orch-38). The gate reads the share from
+# THE SHARE IS FIXTURE DATA TOO. The gate reads the share from
 # ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share and the default is 92, so a suite that left the dir
 # unset read this machine's file or the default. 80 is the value §11 is written against ("the five-minute
 # load over 6.4 cores" is 8 cores x 0.80) and the one §40 pins for itself. Sections that name their own
@@ -90,7 +90,7 @@ trap cleanup EXIT
 
 SID="8a41c2e0-9b71-4f3a-8d6e-2c19f7b0e5aa"
 
-# ---------- sandbox + fixture builders (mirrors tests/session-sweeper.test.sh) ----------
+# sandbox + fixture builders (mirrors tests/session-sweeper.test.sh)
 
 make_repo() {  # <label> -> repo path, in a session that has ENGAGED bionic
   local r="$TMPROOT/$1"
@@ -104,7 +104,7 @@ make_repo() {  # <label> -> repo path, in a session that has ENGAGED bionic
   printf '%s' "$r"
 }
 
-# ---------- engagement (task-engaged-session, AC-10, AC-15) ----------
+# engagement
 #
 # Since 2026-09-03 `tick` and `adopt` decide nothing in a session that never invoked the
 # canonical-sdlc skill (Chris: "Nothing should apply until bionic is triggered"). The
@@ -114,7 +114,7 @@ make_repo() {  # <label> -> repo path, in a session that has ENGAGED bionic
 #
 # `arm` and `disarm` are deliberately NOT guarded: writing or removing a stamp for a
 # session that asked for one is harmless, and disarm must leave this marker in place —
-# a session that invoked the skill is bionic's for its whole life (AC-15).
+# a session that invoked the skill is bionic's for its whole life.
 # ENGAGED AND UNBOUND, whatever was bound before: the session's binding record beside the seal
 # is dropped (tests/lib/bound-marker.sh), or it would be believed over the empty marker.
 engage()   { mkdir -p "$1/.bionic/tmp" && { ! declare -F bound_marker_unrecord >/dev/null || bound_marker_unrecord "$1" "$SID"; } && : > "$1/.bionic/tmp/engaged-$SID.state"; }
@@ -152,16 +152,16 @@ mkrow() {  # <key=value>...
   # pre-wave roster, so `plan=` is written only when a case asks for it, and every existing
   # row in this file stays exactly the shape it was.
   local plan="" plan_set=no
-  # THE THREE INSTRUMENT FIELDS ARE OPT-IN for the same reason `plan=` is (S13, spec
-  # AC-20): every roster written before the suite-allowance wall carries none of them, and
+  # THE THREE INSTRUMENT FIELDS ARE OPT-IN for the same reason `plan=` is:
+  # every roster written before the suite-allowance wall carries none of them, and
   # `adopt` has to answer for those files too. A fixture that always emitted them could not
   # describe a pre-wall roster, and the third state — key absent, as opposed to key present
   # and empty — is the one the writer-side budget guard partitions on.
   local files="" sallow="" ssrc="" instrument_set=no
   local rexec="" rexec_set=no
-  # THE DONE MARKER IS OPT-IN too (wave-24 T9, D3): a row that names none carries no key.
+  # THE DONE MARKER IS OPT-IN too: a row that names none carries no key.
   local dmark="" dmark_set=no
-  # THE LANDING KEYS ARE OPT-IN too (wave-28 T68): a row the dispatch wall wrote under 1.13.0 carries them, one
+  # THE LANDING KEYS ARE OPT-IN too: a row the dispatch wall wrote under 1.13.0 carries them, one
   # that names none does not, and `adopt` has to carry exactly the ones present.
   local -a landing=()
   for kv in "$@"; do
@@ -189,7 +189,7 @@ mkrow() {  # <key=value>...
     esac
   done
   [ -n "$launched_at" ] || launched_at="$(iso_ago 60)"
-  # THE ROW ITSELF COMES FROM `roster_row`, through tests/lib/roster-row.sh (S14, AC-25).
+  # THE ROW ITSELF COMES FROM `roster_row`, through tests/lib/roster-row.sh.
   # What stays here is this file's own house defaults — `model=opus`, `tool_use_id=toolu_x`,
   # a launch time sixty seconds ago — and the `plan=` opt-in above, which is the one thing
   # the production writer cannot express: no writer emits a row without that field any more,
@@ -216,7 +216,7 @@ add_row() {  # <repo> <key=value>...
   mkrow "$@" >> "$(roster_of "$repo")"
 }
 
-# THE AGENT SAID SO (wave-24 T9, REQ-4 AC-4.8; D3). MET is a landed deliverable AND a completion
+# THE AGENT SAID SO. MET is a landed deliverable AND a completion
 # signal after the launch, and a fixture whose session transcript holds a panel but no report
 # from the agent reads UNMET without one. A row meant to read MET gets its Done marker, written
 # now, beside the deliverable: the row says nothing else, and nothing in the transcript moves.
@@ -238,7 +238,7 @@ ack_rows() {  # <repo> <name>...
     >/dev/null 2>&1
 }
 
-# ---------- plan fixtures: the run-state read the tick takes (B-4, AC-13/AC-14) ----------
+# plan fixtures: the run-state read the tick takes
 #
 # WHY EVERY DISARM FIXTURE BELOW GREW A PLAN. `open == 0` used to be the whole DISARM
 # predicate, and it is also what a live wave looks like between two batches — so the tick
@@ -254,7 +254,7 @@ delivered_plan() {  # <repo>
   seal_fixture "$p" "$(plan_fixture_log "$p")"
 }
 
-# ---------- the session binding (wave-session-bound-run, AC-2/AC-3/AC-6/AC-8) ----------
+# the session binding
 marker_of() { printf '%s/.bionic/tmp/engaged-%s.state' "$1" "${2:-$SID}"; }
 
 # THE BOUND FIXTURE, in hooks/engage.sh's exact two-line shape — the same posture
@@ -267,7 +267,7 @@ bind_marker() {  # <repo> <plan path|none> [sid]
 }
 
 
-# THE TICK DIGEST (wave-24 T7, REQ-4; D4). A tick over the same facts as the last one prints one
+# THE TICK DIGEST. A tick over the same facts as the last one prints one
 # `unchanged` line, so a case that ticks the SAME world twice to read the second tick's full
 # output — a doctored copy, a second cwd, a third reading of one pressure — forgets the digest
 # first. Forgetting it is what an `arm` does to the next tick.
@@ -285,10 +285,10 @@ bound_ago() {  # <repo> [seconds ago, default 3600]
   return 0
 }
 
-# ---------- running the poker (same watchdog shape as tests/session-sweeper.test.sh) ----------
+# running the poker (same watchdog shape as tests/session-sweeper.test.sh)
 
 POKE_BOUND=20
-# A TICK RUNS ON A SESSION'S OWN RUN (wave-23-fixit-1810, REQ-1, D1; T11). An UNBOUND session
+# A TICK RUNS ON A SESSION'S OWN RUN. An UNBOUND session
 # gets the advisory and no run, so a fixture that engages with an empty marker and then asks
 # the tick about the plan beside it would be asking an unbound session about someone else's
 # run. `poke_bind` binds the empty marker to the library's open run for the drive, as
@@ -380,7 +380,7 @@ fake_config_dir() {  # <label> -> a CLAUDE_CONFIG_DIR with a projects/ tree
 # AT A PATH THE CALLER NAMES, and echoing that path back. Section 18 needs
 # TWO budgeted plans in one root — one bound, one not — which a fixed filename cannot
 # describe.
-# THE ONE `## Tasks` HEADER EVERY FIXTURE PLAN IN THIS SUITE CARRIES (REQ-1e). The tick
+# THE ONE `## Tasks` HEADER EVERY FIXTURE PLAN IN THIS SUITE CARRIES. The tick
 # reads the table through payload/scripts/lib/units.sh now, which keys every column off
 # this header row by NAME — so a fixture that named fewer columns would be testing a
 # schema no plan ships. The `step` cell is the one that matters to FILL: `units_ready`
@@ -388,7 +388,7 @@ fake_config_dir() {  # <label> -> a CLAUDE_CONFIG_DIR with a projects/ tree
 SP_TASKS_HEADER='| id | step | kind | task | agent | deps | size | serves | Files | status |
 |---|---|---|---|---|---|---|---|---|---|
 '
-# THE APPROVAL A LIVE FIXTURE CARRIES (wave-26 T13; D3, AC-6.2). The ready set keys on the plan's
+# THE APPROVAL A LIVE FIXTURE CARRIES. The ready set keys on the plan's
 # `approved-by:` line, not on `current: >= 4`, so a fixture that means "past Step 3" writes it.
 SP_APPROVED_LINE='approved-by: fixture 2026-10-04T00:00Z "approved"'
 
@@ -414,7 +414,7 @@ wave_plan_at() {  # <repo> <path under <docs-root>/plans> <budget or "-"> <table
 
 # The poker under an injected pressure reading. The two knobs are exported for exactly one
 # invocation and unset afterwards, so no case can leak a reading into the next.
-# ---------- the live answer, planted where `session_transcript` looks for it ----------
+# the live answer, planted where `session_transcript` looks for it
 #
 # Any project directory of CLAUDE_CONFIG_DIR, file `<session-id>.jsonl`. Section 19 owns the
 # NARRATIVE (it is the section that made the tick read one) and used to own the code too;
@@ -662,12 +662,12 @@ S59_REL=".bionic/docs/record/wave-01-fixture"
 s59_world() {
   local lab="$1" st="$2"; shift 2
   R59W="$(make_repo "$lab")" || return 1; new_roster "$R59W"; ( cd "$R59W" && git commit -q --allow-empty -m init )
-  # A BASE THE JUDGE CAN HOLD (wave-36 T28; D9): live:head asks facts_state, which judges only a plan whose base-sha:
+  # A BASE THE JUDGE CAN HOLD: live:head asks facts_state, which judges only a plan whose base-sha:
   # is a commit, so the Step-4 block names the init commit, not s42_plan's placeholder.
   P59W="$(s34_page "$R59W" 4 "  worktree: .worktrees/01-fixture
   base-sha: $(git -C "$R59W" rev-parse --short=8 HEAD)
   branch: wave/01-fixture")"; bound_marker "$R59W" "$SID" "$P59W" >/dev/null 2>&1
-  # EACH LANDING TOUCHES CODE (wave-36 T28; D9): the judge reads a commit that touches nothing as prose, and a
+  # EACH LANDING TOUCHES CODE: the judge reads a commit that touches nothing as prose, and a
   # review row is ready again only past a commit that owes, so A, B and C each change a.sh.
   ( cd "$R59W" && git worktree add -q -b wave/01-fixture "$R59W/.worktrees/01-fixture" \
     && for c in A B C; do printf '%s\n' "$c" >> "$R59W/.worktrees/01-fixture/a.sh" \

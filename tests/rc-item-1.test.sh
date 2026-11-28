@@ -262,7 +262,7 @@ section "a stale in-block line: the block is rebuilt, never filtered"
 # WHAT THIS SECTION OWNS. What setup and remove do to a marker block that holds
 # something other than the current `rc_default` line. Everything above this
 # point runs on a block that is either empty or exactly that line, so nothing
-# above it can see a rebuild go wrong (epic-18 wave-03 critic F1/F2).
+# above it can see a rebuild go wrong.
 
 # THE SYNTAX EXTRACTOR IS PROVED TO DISCRIMINATE BEFORE ANYTHING IS ASKED OF IT:
 # it calls the planted fixture well-formed and a deliberately broken file
@@ -810,7 +810,7 @@ for T55_SHAPE in comment shared in-if; do
 done
 
 # THE EXACT LINE, in each shape bionic's own line can take on disk, through every door:
-# never taken out (wave-27 T75, A-orch-162: the markers are the whole rule). Answered
+# never taken out (the markers are the whole rule). Answered
 # yes, the rc is byte-identical and the line is named by its number as bionic's line
 # outside its markers, never by its text, and nothing is asked.
 t55_exact() {  # <file> <expected> <shape>

@@ -20,7 +20,7 @@
 #                     line where the other fourteen exit
 #   BIONIC_RUN_WORD   bound-open | bound-closed | fallback | none — or `unset`,
 #                     the sentinel for a caller that did not set
-#                     BIONIC_CONTEXT_WANT_RUN=1 (wave-14 REQ-4; section 4)
+#                     BIONIC_CONTEXT_WANT_RUN=1 (section 4)
 #   BIONIC_RUN_PLAN   the plan path the verdict names, empty for `none` and for
 #                     the `unset` sentinel
 #   BIONIC_WORKTREE   the linked worktree the root was mapped from, empty when
@@ -210,7 +210,7 @@ expect_eq "with an empty payload the cwd is still pwd" "$R_PWD" "$(field "$REC" 
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "BIONIC_ROOT is resolved from whichever rung won" "$R_ENV" "$(field "$REC" root)"
 
-# ── rung 1 IS FOR PROJECTS, NOT FOR DIRECTORIES (critic Issue 2, A-85)
+# ── rung 1 IS FOR PROJECTS, NOT FOR DIRECTORIES
 #
 # THE DIRECTION A WALL MUST FAIL IN. A session launched outside a bionic project
 # that then works inside one keeps CLAUDE_PROJECT_DIR at the LAUNCH directory, and

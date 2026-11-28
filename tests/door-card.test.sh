@@ -87,9 +87,7 @@ dc_reading() {
     launched_at=2026-10-01T00:00:00Z deliverable="$DC_REC/$nm.md")" "$q" >> "$DC/.bionic/tmp/roster-$WORLD_SID.state"
 }
 
-# ============================================================
 section "§CLOSE: the verbs carry the fixture to the end state, and the card renders on it"
-# ============================================================
 DC_T0="$SECONDS"
 awk -F'|' -v OFS='|' '/^## / { t = ($0 ~ /^## Tasks/) } t && /^\|/ && !s { for (i = 2; i < NF; i++) if ($i ~ /^ *step *$/) s = i } t && s && $2 ~ /^ *T2 *$/ { $s = " 7 " } { print }' "$DC_PLAN" > "$DC_PLAN.t"
 door_run "$DC" bash -c '. "$1/units.sh" 2>/dev/null && [ -z "$(units_validate "$2.t" "$2" 2>&1)" ] && mv "$2.t" "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$DC_PLAN"
@@ -168,9 +166,7 @@ expect_contains "(c34) …and renders the page" "Release approval · door $DOOR_
 expect_eq "(c35) …written to the record at the head" "yes" "$([ -s "$DC_REC/release-approval-$DC_H8.md" ] && echo yes || echo no)"
 expect_eq "(c36) the replay table puts approve:release and approve:merge" "approve:release approve:merge" "$(dc_keys "$DC_REC" "$DC_H8")"
 
-# ============================================================
 section "§CLOSE-MUTANT: the approve:release settle is load-bearing, and the refusal is spelled once"
-# ============================================================
 DCM_JUDGE="$BIONIC_SCRIPTS_DIR/hooks/poker/judge.sh"
 DCM_CARD="$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh"
 DCM_TEXT="is admitted at the head the user approved for release, and"

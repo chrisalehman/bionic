@@ -14,7 +14,7 @@
 #     floor-run-<sha>.log       -> regression-run-<sha>.log   the whole-run log's name: the old one is not read, not refused
 #     rigor-floor:              -> rigor-minimum:             the rigor minimum, read by hooks/canonical-sdlc-governing-skill.sh
 #
-# What a 1.20.0 TOOL wrote into a plan is read as it always was, silently (D-w39-2; A-T8-1): a proof line's kind=floor,
+# What a 1.20.0 TOOL wrote into a plan is read as it always was, silently: a proof line's kind=floor,
 # a reads cell's proof:floor, a born marker's `born: floor … of=floor`. A plan is a record, and a rename never
 # invalidates a record already written.
 #

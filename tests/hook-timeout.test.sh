@@ -1,7 +1,6 @@
 #!/bin/bash
-# tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT (epic-23 wave-24-fixit-1811, T4; REQ-5,
-# AC-5.1; spec D6, D7), asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT (wave-35 T11;
-# REQ-2 AC-2.2, spec D11, design ledger Δ6).
+# tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT,
+# asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 #
 # WHAT IT OWNS. A hook killed by its own `timeout: 10` in hooks.json fails open, and the hooks
 # that were killed had a cost that grew faster than their input. This suite drives each input
@@ -31,7 +30,7 @@
 #   g   bash-walls       a 64 KB / 200 KB single-quoted `python3 -c` body, `memory` in the cwd (T28)
 #   b3  bash-walls       b2's heredoc behind `cd sub && `, committing
 #   b4  bash-walls       b2's heredoc behind `cd <absolute repo> && `, committing
-#   k   bash-walls       52 KB / 200 KB of short `"\""` runs, then make (wave-24 critic B1)
+#   k   bash-walls       52 KB / 200 KB of short `"\""` runs, then make
 # Every row runs under `/bin/bash` (3.2 on macOS, the interpreter ADR-001 pins) AND under the
 # newest bash on PATH.
 #

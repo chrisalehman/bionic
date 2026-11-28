@@ -123,7 +123,7 @@ eg_readings() {  # <plan content> -> the content, with the readings a Step-6+ ru
     }'
 }
 
-# ---------- engagement (task-engaged-session, AC-6) ----------
+# ---------- engagement ----------
 #
 # Since 2026-09-03 this gate asks one question before it asks anything else: did this
 # session invoke the canonical-sdlc skill? (Chris: "all guardrails imposed by bionic
@@ -190,7 +190,7 @@ write_plan() {
 # Runs hook with HOME set to $1 and the given bash-tool-call command $2.
 # Sets globals HOOK_EXIT and HOOK_STDERR. The hook is stderr-only on block,
 # silent on allow — no need to capture stdout.
-# THE RESOLUTION ANNOUNCEMENT IS ITS OWN CHANNEL (wave-session-bound-run, AC-3/AC-6).
+# THE RESOLUTION ANNOUNCEMENT IS ITS OWN CHANNEL.
 # The gate now says out loud which run it resolved and how — one line when an unbound
 # session fell back to the newest plan, one when a bound session's plan is closed. Those
 # lines are a REPORT, not a refusal, and they ride the only channel a hook has, so every

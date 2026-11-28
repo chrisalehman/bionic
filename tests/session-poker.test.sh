@@ -323,7 +323,7 @@ expect_absent   "…and the acked overdue row raises nothing" "decision=NOTIFY" 
 section "Section 4: refusals propagate from the sweeper's one read"
 
 #
-# THE CLAIM, ASSERTED (wave-01 S11, AC-16 / A-23). This section built its fixture,
+# THE CLAIM, ASSERTED. This section built its fixture,
 # ran a tick and asserted nothing — the framework's section floor is what surfaced
 # it. What it means to say is the exit table's line 2 at the top of
 # hooks/session-poker.sh: a refusal PROPAGATED from the sweeper's one read is the
