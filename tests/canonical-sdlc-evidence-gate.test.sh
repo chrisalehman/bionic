@@ -173,9 +173,8 @@ wv_home() {  # [requirements: yes|no] -> a wave at 15, current 3, rigor double, 
 expect_allow "27c a wave at 15, rigor double, its requirements file standing, commits" "$(wv_home yes)" 'git commit -m "x"'
 expect_block "27d …and with that file gone is refused for it, named as before" "$(wv_home no)" 'git commit -m "x"' "owed at 15: Step 1's requirements: specs/epic-99-fixture/wave-01-fixture.requirements.md"
 
-# Section 28: a criterion's cells are read in the shell. FIXTURE FIDELITY: Section 26's admitted run at Step 5, its
-# criterion's test type and newest proof's evidence varied. fails-when: an unknown tier (28b), blanks (28c), a live
-# tier's N/A (28d) or a `..` path (28e) is admitted, or a well-formed cell refused (28a).
+# Section 28. FIXTURE FIDELITY: Section 26's admitted run, its test type and evidence varied. fails-when: an unknown
+# tier (28b), blanks (28c), a live N/A (28d) or a `..` path (28e) is admitted, or a sound cell refused (28a).
 
 section "Section 28: a criterion's cells are read in the shell"
 
