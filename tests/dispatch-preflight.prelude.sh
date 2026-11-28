@@ -428,12 +428,36 @@ probe_env_on
 # record already follow (checklist A6), so an added field is inert here.
 # The roster's file is named by the production library's `roster_path`, which roster-row.sh has loaded.
 type -t roster_path >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" || exit 1
-roster_rows()  { grep -v '^#' "$1" 2>/dev/null | grep -c . ; }
+# THE LIVE LAUNCH LINE, never the bookkeeping. The dispatch wall records a launch `launching` before it judges it
+# and closes it `refused` on a refusal (hooks/dispatch-preflight.sh THE RECORD); neither status is live, so no reader
+# reads it (payload/scripts/lib/roster.sh `_roster_live`). `roster_rows` and `roster_nth_row` read the same set a
+# reader does — the rows minus those two bookkeeping states — so an arm that counts launches or reads the launch line
+# sees the `intended` line the wall admits, not the `launching` line it recorded first. An arm that pins the
+# bookkeeping itself reads it through the named helpers below.
+roster_live_lines() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -vE '^roster-state/[^|]*\|status=(launching|refused)\|' ; }
+roster_rows()  { roster_live_lines "$1" | grep -c . ; }
 # NAMED FOR WHAT IT DOES, because `roster_row` is the production WRITER's name and this
 # suite sources it (tests/lib/roster-row.sh): a reader of the same name would shadow it, and
 # every fixture built through the writer would be silently fed to this reader.
-roster_nth_row() { grep -v '^#' "$1" 2>/dev/null | sed -n "${2}p"; }   # <file> <n>
+roster_nth_row() { roster_live_lines "$1" | sed -n "${2}p"; }   # <file> <n>
 roster_field() { printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
+# THE BOOKKEEPING, read on its own. `roster_raw_rows` counts every row, the two bookkeeping states included;
+# `roster_status_count` counts the rows of one status; `roster_statuses` lists the statuses in file order, so an
+# admitted arm pins `launching intended` and a refused arm pins that both its `launching` and its `refused` stand.
+roster_raw_rows()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -c . ; }
+roster_status_count() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -cE "^roster-state/[^|]*\|status=$2\|" ; }   # <file> <status>
+roster_statuses()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | sed -n 's/^roster-state\/[^|]*|status=\([a-z]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//' ; }   # <file>
+# A REFUSED LAUNCH, CLOSED. Prints `closed` when the roster carries no live launch line and every `launching` it
+# recorded is matched by a `refused` that closes it. The wall records a launch before it judges it, so a refusal
+# leaves both lines; a gate helper that runs the hook twice (one pass per stream) records the pair twice, so the
+# count, not the exact sequence, is what the two-line shape pins. A dangling `launching` (no `refused`), a missing
+# `launching`, or any live row fails it — a refusal that left its launching line open is caught.
+roster_refusal_closed() {  # <file> -> `closed`, or `open: launching=<l> refused=<r> live=<n>`
+  local l r live
+  l="$(roster_status_count "$1" launching)"; r="$(roster_status_count "$1" refused)"; live="$(roster_rows "$1")"
+  if [ "$live" = 0 ] && [ "${l:-0}" -ge 1 ] 2>/dev/null && [ "$l" = "$r" ]; then printf closed
+  else printf 'open: launching=%s refused=%s live=%s' "$l" "$r" "$live"; fi
+}
 
 # ONE STAGED SEED, COPIED. Every fixture repository starts as the same four steps
 # — init, two config lines, README.md staged — and this file builds a few hundred of them, so

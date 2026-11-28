@@ -216,9 +216,20 @@ run_rec "$(jq -n --arg s "$SID_A" --arg t "$RS_TR" --arg c "$RS_REPO" --arg u "$
 expect_contains "a synchronous dispatch confirms the same way (capture D shape)" \
   "agent_id=a6bc0caf11962bbb6" "$(grep 'status=confirmed' "$RS_REPO/.bionic/tmp/roster-${SID_A}.state")"
 
-# A LAUNCH IS ONE EVENT IN THE RUN'S LOG, and the plan is not written. The session is bound to a plan
-# whose row T1 is pending and needs no tree of its own; the intended row carries the row and its brief as the dispatch wall writes
-# them. The confirmation appends one `dispatch` beside the brief's record, and the plan's bytes stand.
+# A LAUNCH IS ONE EVENT IN THE RUN'S LOG, AND THE DISPATCH WALL WRITES IT (lib/roster.sh `roster_dispatch_event`),
+# not the recorder. The recorder, confirming a launch, appends NO second dispatch line. The session is bound to a
+# plan whose row T1 is pending and needs no tree of its own; the intended row carries the row and its brief as the
+# wall wrote them, and the dispatch event seeded below is the wall's own, written by the one writer the wall calls.
+# The plan's bytes stand across the confirmation.
+# er_dispatch_event <repo> <sid> <row line> — the wall's dispatch event, written as `roster_dispatch_event` does. The
+# library is the source checkout's (make_world's repo carries no payload tree); BIONIC_ROOT is the fixture repo, so
+# the brief and the run's log resolve inside it. The row line carries its own `plan=`, which the writer reads.
+er_dispatch_event() {
+  local lib="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
+  ( . "$lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$lib/roster.sh")"
+    BIONIC_ROOT="$1" BIONIC_SID="$2" _RULING_LIB_DIR="$lib"; roster_dispatch_event "$3" )
+}
+er_dispatch_count() { grep -c '^run/v1|ev=dispatch|' "$1/.bionic/docs/record/wave-01-test/run.log" 2>/dev/null; }
 IFS='|' read -r RD_REPO RD_TR RD_SUB RD_CFG <<< "$(make_world rosterdispatch yes)"
 RD_PLAN="$(plan_fixture "$RD_REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" wave \
   "| T1 | 4 | build | the build | — | — | — | 30 | REQ-1 | .bionic/docs/record/wave-01-test/T1.md | — | — | pending |")"
@@ -227,13 +238,40 @@ RD_BRIEF=.bionic/docs/record/wave-01-test/briefs/w99-T1.md
 mkdir -p "$RD_REPO/${RD_BRIEF%/*}"; printf 'the brief\n' > "$RD_REPO/$RD_BRIEF"
 { roster_header; roster_row_fixture status=intended session="$SID_A" name=w99-T1 agent_id= row=T1 \
     brief="$RD_BRIEF" brief_sum=5e1f tool_use_id="$TUID"; } > "$RD_REPO/.bionic/tmp/roster-${SID_A}.state"
+er_dispatch_event "$RD_REPO" "$SID_A" "status=intended|row=T1|name=w99-T1|brief=$RD_BRIEF|brief_sum=5e1f|tool_use_id=$TUID|plan=$RD_PLAN"
 RD_SUM="$(shasum < "$RD_PLAN")"
+RD_BEFORE="$(er_dispatch_count "$RD_REPO")"
 run_rec "$(mk_agent_post "$SID_A" "$RD_TR" "$RD_REPO" "w99-T1" "$NEW_AID" "$TUID")"
-RD_LOG="$(grep '^run/v1|ev=dispatch|' "$RD_REPO/.bionic/docs/record/wave-01-test/run.log" 2>/dev/null)"
-expect_eq "a launch appends one dispatch event to the run's log" "1" "$(printf '%s' "$RD_LOG" | grep -c .)"
-expect_eq "…naming the row, the agent, the brief's path and its sum" "T1 w99-T1 $RD_BRIEF 5e1f" \
-  "$(for k in row name brief sum; do printf '%s\n' "$RD_LOG" | tr '|' '\n' | sed -n "s/^$k=//p"; done | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "the wall wrote one dispatch event, and the recorder confirming the launch appends no second" "1 1" \
+  "$RD_BEFORE $(er_dispatch_count "$RD_REPO")"
+expect_contains "…and the launch is confirmed, by the id off the dispatch payload" "agent_id=$NEW_AID" \
+  "$(grep 'status=confirmed' "$RD_REPO/.bionic/tmp/roster-${SID_A}.state")"
 expect_eq "…and the plan is not written" "$RD_SUM" "$(shasum < "$RD_PLAN")"
+
+# THE CUT-OFF WALL (lib/roster.sh; hooks/dispatch-preflight.sh THE RECORD). A wall the host cut off after it recorded
+# the launch leaves a `launching` row and its dispatch event, no intended line. The recorder, handed the call's
+# return, writes the intended line first, then confirms, and still appends no dispatch event — the wall's one stands.
+# The event-field assertions live here: the dispatch event the wall wrote names the row, the agent, the brief and its
+# sum, as it did before the writer moved.
+IFS='|' read -r RK_REPO RK_TR RK_SUB RK_CFG <<< "$(make_world rostercutoff yes)"
+RK_PLAN="$(plan_fixture "$RK_REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" wave \
+  "| T1 | 4 | build | the build | — | — | — | 30 | REQ-1 | .bionic/docs/record/wave-01-test/T1.md | — | — | pending |")"
+printf 'plan=%s\n' "$RK_PLAN" > "$RK_REPO/.bionic/tmp/engaged-$SID_A.state"
+RK_BRIEF=.bionic/docs/record/wave-01-test/briefs/w99-T1.md
+mkdir -p "$RK_REPO/${RK_BRIEF%/*}"; printf 'the brief\n' > "$RK_REPO/$RK_BRIEF"
+{ roster_header; roster_row_fixture status=launching session="$SID_A" name=w99-T1 agent_id= row=T1 \
+    brief="$RK_BRIEF" brief_sum=5e1f tool_use_id="$TUID"; } > "$RK_REPO/.bionic/tmp/roster-${SID_A}.state"
+er_dispatch_event "$RK_REPO" "$SID_A" "status=launching|row=T1|name=w99-T1|brief=$RK_BRIEF|brief_sum=5e1f|tool_use_id=$TUID|plan=$RK_PLAN"
+run_rec "$(mk_agent_post "$SID_A" "$RK_TR" "$RK_REPO" "w99-T1" "$NEW_AID" "$TUID")"
+RK_ROSTER="$RK_REPO/.bionic/tmp/roster-${SID_A}.state"
+expect_contains "a launching row with no intended line is confirmed: the recorder writes the intended line first" \
+  "|status=intended|" "$(cat "$RK_ROSTER")"
+expect_contains "…then confirms it, by the id off the dispatch payload" "agent_id=$NEW_AID" \
+  "$(grep 'status=confirmed' "$RK_ROSTER")"
+RK_LOG="$(grep '^run/v1|ev=dispatch|' "$RK_REPO/.bionic/docs/record/wave-01-test/run.log" | tail -1)"
+expect_eq "the wall's one dispatch event names the row, the agent, the brief's path and its sum" "T1 w99-T1 $RK_BRIEF 5e1f" \
+  "$(for k in row name brief sum; do printf '%s\n' "$RK_LOG" | tr '|' '\n' | sed -n "s/^$k=//p"; done | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "…and the recorder confirming it appended no second dispatch event" "1" "$(er_dispatch_count "$RK_REPO")"
 
 # ---------- the TEAMMATE payload shape ----------
 #

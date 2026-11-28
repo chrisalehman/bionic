@@ -1075,9 +1075,9 @@ git -C "$SL/.worktrees/T1" merge -q --no-edit wave/x && sed -i '' '/§RUN/d' "$S
   '| REQ-1 | r | AC-9.3 | hermetic | `tests/run.sh --only b.test.sh` → it says "the gone words" | x | T1 |' \
   '| REQ-1 | r | AC-9.4 | hermetic | `tests/run.sh --only b.test.sh` → it says the gone words | x | T1 |' \
   '| REQ-1 | r | AC-9.5 | hermetic | `tests/run.sh --only a.test.sh` §RU, a prefix of the name the row deletes | x | T1 |'; } >> "$SLP"
-( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^dispatch_event() {/,/^}/p' "$REPO/hooks/execution-recorder.sh")"
-  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$SL" BIONIC_SID="$WORLD_SID"
-  dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$SLP" )
+( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$REPO/payload/scripts/lib/roster.sh")"
+  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$SL" BIONIC_SID="$WORLD_SID" _RULING_LIB_DIR="$REPO/payload/scripts/lib"
+  roster_dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$SLP" )
 SL_REC="$(ll_field "$(ll_ev "$SL" dispatch | tail -1)" criteria)"
 expect_eq "(sl0) the dispatch records each criterion's sum, as the plan reads it, on its event" \
   "$(bash -c '. "$1" && plan_read_criterion_sums "$2"' _ "$REPO/payload/scripts/lib/plan-read.sh" "$SLP" | tr '\t\n' ':,' | sed 's/,$//')" "$SL_REC"

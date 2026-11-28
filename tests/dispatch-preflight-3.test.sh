@@ -32,7 +32,11 @@ expect_eq "§combined-deny …one refusal line on the user stream" "1" "$(printf
 expect_contains "§combined-deny …the first fault is its line" "names no deliverable" "$GATE_ERR"
 expect_contains "§combined-deny …the second rides the detail as one line" "declares no Files: and no Suites: (declare Suites:)" "$GATE_REASON"
 expect_absent "§combined-deny …no lecture per fault (beside the second fault's line)" "Fix: " "$GATE_REASON"
-expect_status "§combined-deny …and journals no roster row" "0" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+# RECORD FIRST: the launch is recorded `launching` before the faults are judged, so a refusal leaves no live row but
+# does leave the record — the launching line and the refused line closing it both stand (hooks/dispatch-preflight.sh).
+CD_RP="$(roster_path "$REPO" "$SID_A")"
+expect_status "§combined-deny …and leaves no live roster row" "0" "$(roster_rows "$CD_RP")"
+expect_status "§combined-deny …but records the launch then closes it: every launching matched by its refused" "closed" "$(roster_refusal_closed "$CD_RP")"
 REPO=$(make_repo rcombdeny2 yes); write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
 Expected duration: ~15 minutes.

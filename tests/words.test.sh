@@ -643,8 +643,8 @@ printf '\nPLANT-2 a command the gate does not admit exits 75 with the line to ru
 expect_eq "EX0 the planted copies are refused at both plants (the control for EX1)" "2" "$(ex_hits "$EXP" | /usr/bin/grep -c 'PLANT-[12]' || true)"
 expect_empty "EX1 no shipped page or role file names a refused exit" "$(ex_hits "$REPO")"
 expect_nonempty "EX2 the pages are read: the dispatch page, every role file and the survival text are in the set" "$(words_surfaces "$REPO" | /usr/bin/grep -c -E '^(skills/canonical-sdlc/dispatch|payload/context/survival|agents/[a-z-]+)[.]md$' | /usr/bin/grep -x 8 || true)"
-expect_eq "EX3 the codes that are still true stay on the dispatch page: a red landing's 1 and a stall's 70" "1|1" \
-  "$(/usr/bin/grep -c -F '(exit 1, the row back' "$PG_DIR/dispatch.md" || true)|$(/usr/bin/grep -c -F '(exit 70)' "$PG_DIR/dispatch.md" || true)"
+expect_eq "EX3 the codes that are still true stay on the dispatch page: a queued row's 0 and a refusal's 1 or 2" "1|1" \
+  "$(/usr/bin/grep -c -F '(exit 0): the row is queued, not landed' "$PG_DIR/dispatch.md" || true)|$(/usr/bin/grep -c -F 'exit 1 or 2, nothing queued' "$PG_DIR/dispatch.md" || true)"
 EX_WORD='BIONIC_EXPECT=red tests/run.sh --only'
 for f in skills/canonical-sdlc/dispatch.md payload/context/survival.md agents/implementor.md agents/senior-implementor.md; do
   expect_eq "EX4 $f teaches the word on the suite segment itself, never on the cd" "1|0" \
@@ -723,5 +723,42 @@ cf_rule() { [ "${1#"$CF_RULE"}" != "$1" ] && echo 1 || echo 0; }
 /usr/bin/grep -v -F -- "$CF_RULE" "$PG_DIR/SKILL.md" > "$CF/sk" || true
 expect_eq "CF-1 the rule is the paragraph after No ceremony; in the cut copy it is not" "1|0" \
   "$(cf_rule "$CF_NEXT")|$(cf_rule "$(cf_next "$CF/sk" '**No ceremony.**')")"
+
+section "§LANDS-ONCE: the dispatch page, the scaffold and the six role files say the landing is the run, ready answers QUEUED and ends the writer's work, and a return reaches the writer"
+# fails-when: a page or role file lacks one of its sentences (its copy with the line cut holds none of the phrase), the
+# page's owed line is not the one the code prints, a backgrounded call is left without its foreground wait, or a page asks
+# for a landing suite green at the commit. The plant is a copy of the dispatch page with that ask appended, which the same
+# search finds, so an empty readback of the shipped pages is a result and not a search that reads nothing.
+LO="$TMP/lo"; mkdir -p "$LO"
+lo_has() { /usr/bin/grep -c -F -- "$2" "$1" || true; }   # <file> <phrase> -> lines holding it
+lo_cut() { /usr/bin/grep -v -F -- "$2" "$1" > "$LO/cut" || true; lo_has "$LO/cut" "$2"; }
+lo_ask() { /usr/bin/grep -n -i -E 'green at (your|the) commit' "$@" /dev/null || true; }
+LO_ROLES="agents/auditor.md agents/critic.md agents/implementor.md agents/researcher.md agents/senior-implementor.md agents/test-runner.md"
+for f in $LO_ROLES; do
+  for p in 'Lands-on: the suites the landing runs, once, at your commit' 'it answers QUEUED (queued, not landed): report, stop' 'a return comes by message with reason and log' 'a foreground until-loop on its output file until it ends, never a turn end'; do
+    expect_eq "LO $f holds \"${p:0:48}\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
+  done
+done
+for f in skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/SKILL.md; do
+  for p in '# the landing runs these once, within Suites:' 'ready --within <seconds>  # last act; answers QUEUED'; do
+    expect_eq "LO-scaffold $f holds \"${p:0:40}\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
+  done
+done
+while IFS='|' read -r p; do
+  expect_eq "LO-page the dispatch page holds \"${p:0:48}\"; its cut copy none" "1|0" "$(lo_has "$PG_DIR/dispatch.md" "$p")|$(lo_cut "$PG_DIR/dispatch.md" "$p")"
+done <<'LO_EOF'
+The landing is the run of the row's `Lands-on:` suites, once
+the writer does not run them at that commit first
+a call the tool moves to the background is waited on in a foreground until-loop on its output file until it ends, never by ending the turn
+prints `QUEUED <row> <commit> — …` (exit 0): the row is queued, not landed
+The tick says `LANDED <row> <commit>` once
+is `RETURNED <row> <why> <log>` and wakes the watch: SendMessage its writer the reason and the log
+LO_EOF
+LO_CODE="$(/usr/bin/grep -c -F 'owed="stop $5"' "$REPO/payload/scripts/lib/line.sh" || true)"
+expect_eq "LO-owed the code's owed line is \`stop <name>\`, and the page's is the same line, never the old \`complete task\` form" "1|1|0" \
+  "$LO_CODE|$(lo_has "$PG_DIR/dispatch.md" 'landed <row> <commit> — owed: stop <name>')|$(lo_has "$PG_DIR/dispatch.md" 'then stop <name>')"
+cp "$PG_DIR/dispatch.md" "$LO/dispatch-plant.md"; printf '\nPLANT run each Lands-on suite green at your commit, then say ready.\n' >> "$LO/dispatch-plant.md"
+expect_eq "LO-ask a page asking for a landing suite green at the commit is refused; no shipped page or role file asks" "1|" \
+  "$(lo_ask "$LO/dispatch-plant.md" | /usr/bin/grep -c PLANT)|$(cd "$REPO" && lo_ask skills/canonical-sdlc/*.md skills/canonical-sdlc/steps/*.md agents/*.md payload/context/*.md)"
 
 finish

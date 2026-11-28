@@ -111,7 +111,12 @@ t55_gate() {  # <tag> <name> <body lines> [<extra row ids, space-separated>] -> 
   pf_tasks "$REPO" '| T1 | 4 | build | the widget | — | 30 | REQ-1 | a.sh | — |' '| T2 | 4 | build | another | — | 30 | REQ-1 | b.sh | — |' \
     '| T9 | 7 | doc | the release | approval:release | 20 | REQ-1 | CHANGELOG.md | — |' ${_ids:+"${_ids%$'\n'}"}
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" - "$2" "$(adv_brief "$3")")" "$2" claude-sonnet-5 "$S5_LIVE_TRANSCRIPT" implementor)"
-  T7_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)
+  T7_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)   # the live launch line, bookkeeping filtered out
+  # RECORD FIRST: the launch is recorded `launching` before the row/approval arms judge it (hooks/dispatch-preflight.sh
+  # THE RECORD), so an admitted call reads `launching intended` here and a refused one `launching refused` — never a
+  # launching line left open. T7_ROW above stays empty on a refusal.
+  T7_STAT=$(roster_statuses "$(roster_path "$REPO" "$SID_A")")
+  T7_CLOSED=$(roster_refusal_closed "$(roster_path "$REPO" "$SID_A")")
 }
 OR_WAIT="row T9 waits for approval:release"
 
@@ -124,19 +129,19 @@ t55_gate or2 w-release 'Row: T9
 Lands-on: widget'
 expect_eq "OR2 (P2) an agent named w-release (no row's name) briefed Row: T9 is refused by the approval arm" "deny" "$GATE_VERDICT"
 expect_contains "OR2b …the line names the row the label bound and the approval" "$OR_WAIT" "$(t7_first)"
-expect_eq "OR2c …and no row is written" "" "$T7_ROW"
+expect_eq "OR2c …no live row, and the launch is recorded then closed: launching and refused both stand" "|closed" "$T7_ROW|$T7_CLOSED"
 t55_gate or3 w-T1 'Row: T9
 Lands-on: widget'
 expect_eq "OR3 (P3) an agent named w-T1 briefed Row: T9 is refused" "deny" "$GATE_VERDICT"
 expect_contains "OR3b …the approval wait is on the wire" "$OR_WAIT" "$GATE_ERR"
-expect_eq "OR3d …and no row is written" "" "$T7_ROW"
+expect_eq "OR3d …no live row, launching then refused both stand" "|closed" "$T7_ROW|$T7_CLOSED"
 
 t55_gate or4 w-T1 'Row: T2
 Lands-on: widget'
 expect_eq "OR4 a name that matches T1 briefed Row: T2 (a row waiting on nothing) is refused" "deny" "$GATE_VERDICT"
 expect_eq "OR4c …its first line at most 100 columns" "ok" "$(t7_cols_ok)"
 expect_contains "OR4d …the detail names both rows and the plan" "wave-01-test.plan.md" "$GATE_VERR"
-expect_eq "OR4e …and no row is written" "" "$T7_ROW"
+expect_eq "OR4e …no live row, launching then refused both stand" "|closed" "$T7_ROW|$T7_CLOSED"
 OR_LA="a-row-id-of-forty-characters-long-000001"; OR_LB="b-row-id-of-forty-characters-long-000002"
 t55_gate or4w "w-${OR_LB}" "Row: ${OR_LA}
 Lands-on: widget" "$OR_LA $OR_LB"
@@ -147,6 +152,7 @@ t55_gate or5 w-misc 'Row: T2
 Lands-on: widget'
 expect_eq "OR5 a name that matches no row briefed Row: T2 is admitted (T7's design)" "allow" "$GATE_VERDICT"
 expect_eq "OR5b …the row carries row=T2" "T2" "$(roster_field "$T7_ROW" row)"
+expect_eq "OR5c …recorded launching, then admitted intended, in that order" "launching intended" "$T7_STAT"
 t55_gate or6 w-T2 'Row: T2
 Lands-on: widget'
 expect_eq "OR6 a name that matches T2 briefed Row: T2 is admitted" "allow" "$GATE_VERDICT"
@@ -173,8 +179,8 @@ expect_eq "OR10b with the reader returning the name's row alone, P2 is ADMITTED 
   "allow" "$GATE_VERDICT"
 sed 's/DP_AW_NAMES="$(units_approval_names /DP_AW_NAMES="$(false /' "$OR_SAVED_GATE" > "$GATE"; t55_gate or11 w-T2 'Row: T2
 Lands-on: widget'
-expect_eq "OR11 a reader that fails refuses a row waiting on nothing by name, and no row is written" \
-  "deny|row T2's waits could not be read (dispatch again)|" "$GATE_VERDICT|$(t7_first | sed 's/^bionic: dispatch refused — //')|$T7_ROW"
+expect_eq "OR11 a reader that fails refuses a row waiting on nothing by name, leaving no live row but the launching and refused lines both" \
+  "deny|row T2's waits could not be read (dispatch again)||closed" "$GATE_VERDICT|$(t7_first | sed 's/^bionic: dispatch refused — //')|$T7_ROW|$T7_CLOSED"
 GATE="$OR_SAVED_GATE"; rm -rf "$OR_ROOT"
 
 # AN NAME THAT MATCHES MORE THAN ONE ROW, WITH NO Row:, IS REFUSED. The reader
@@ -190,7 +196,7 @@ t55_gate an1 x-A-T1 'Lands-on: widget' "$AN_ROWS"
 expect_eq "AN1 (the probe) a name that matches T1 and A-T1, no Row:, is refused" "deny" "$GATE_VERDICT"
 expect_eq "AN1c …its first line at most 100 columns" "ok" "$(t7_cols_ok)"
 expect_contains "AN1d …the detail names the dispatch's name and the plan" "x-A-T1" "$GATE_VERR"
-expect_eq "AN1e …and no row is written" "" "$T7_ROW"
+expect_eq "AN1e …no live row, launching then refused both stand" "|closed" "$T7_ROW|$T7_CLOSED"
 expect_absent "AN1f …and no approval wait rides with it: the first match is judged by nothing" "waits for approval" "$GATE_VERR"
 t55_gate an2 x-A-T1 'Row: A-T1
 Lands-on: widget' "$AN_ROWS"
@@ -289,12 +295,15 @@ expect_absent "RET a bare 'reviewer' is not the retired plugin role" "is retired
 section "§RECORDER — a dispatch the roster cannot carry is refused, and a slow wall refuses too (wave-28 T70; REQ-5, REQ-6, D8)"
 # THE FINDING. Two dispatches of one row were ADMITTED and journalled nothing; the
 # harness transcript shows why: both `PreToolUse:Agent` hooks are `hook_cancelled` at 15012 and 15016 ms,
-# the registration's own 15 s. A cancelled hook is an admitted dispatch, and the roster append is the
+# the registration's own 15 s. A cancelled hook is an admitted dispatch, and the roster append once was the
 # hook's last step, so a wall that overran left a writer running with no row for any later wall to judge.
-# The three paths the plan listed (a symlinked roster, an unwritable one, a row that did not build) were
-# warnings or silent exits; none was what happened, and all three are refusals now. The fourth is the
-# overrun: the wall carries a deadline of its own, strictly under the registration (the rule for every
-# inner bound, pinned by cross-gate-agreement §L.4c), and refuses when the deadline passes before the row is journalled.
+# RECORD FIRST closes that: the launch is written `launching` before the slow checks, so a wall the host cuts off
+# after the record leaves a row the recorder confirms (THE RECORD, hooks/dispatch-preflight.sh). The three paths the
+# plan listed (a symlinked roster, an unwritable one, a row that did not build) were warnings or silent exits; none
+# was what happened, and all three are refusals now, refused before the record so they leave nothing. The fourth is
+# the overrun inside the row's own build, before the record could append: the wall carries a deadline of its own,
+# strictly under the registration (the rule for every inner bound, pinned by cross-gate-agreement §L.4c), and
+# refuses when the deadline passes before the row is journalled.
 #
 # fails-when: an unwritable, symlinked or unbuilt roster ADMITS the dispatch; a wall that has not finished by
 # the deadline lets the dispatch through; the deadline sits at or over the registration's timeout; or the
@@ -342,7 +351,10 @@ RC_ROOT=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/rc-t70.XXXXXX")" && pwd -P)
 rc_repo c1
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "RC1 a writable roster admits the dispatch" "allow" "$GATE_VERDICT"
-expect_eq "RC1 …and journals exactly one row" "1" "$(rc_rows)"
+expect_eq "RC1 …and journals exactly one live launch line" "1" "$(rc_rows)"
+# RECORD FIRST: the wall records the launch `launching` before it judges it, then admits it `intended` (THE RECORD),
+# so the two lines stand in that order; rc_rows above reads only the live one.
+expect_eq "RC1 …recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$(roster_path "$REPO" "$SID_A")")"
 expect_empty "RC1 …and says nothing on the allow path" "$GATE_ERR"
 
 # --- RC2: S10g and S10h above are the unwritable and the symlinked path. Here the wording is held to
@@ -364,7 +376,9 @@ expect_eq "RC3 a launch row that does not build REFUSES the dispatch" "deny" "$G
 RC3_LINE="bionic: dispatch refused — the launch row did not build (run /bionic:doctor)"
 expect_eq "RC3 …which is 76 columns" "76" "$(bionic_cols "$RC3_LINE")"
 expect_contains "RC3 …the detail names the roster path" "roster-${SID_A}.state" "$GATE_VERR"
-expect_eq "RC3 …and no row, blank or otherwise, was appended" "0" "$(rc_rows)"
+expect_eq "RC3 …and no live row, blank or otherwise, was appended" "0" "$(rc_rows)"
+# The row never built, so the record never ran: not even a `launching` line dangles (the raw count, not the live one).
+expect_eq "RC3 …and not even a launching line, the record never ran" "0" "$(roster_raw_rows "$(roster_path "$REPO" "$SID_A")")"
 RC3P_GATE="$(rc_plant "$RC_ROOT/plain" plain)"
 rc_repo c3p
 GATE="$RC3P_GATE"
@@ -400,7 +414,9 @@ GATE="$RC_SAVED_GATE"
 expect_eq "RC5 a wall still working at its deadline REFUSES the dispatch" "deny" "$GATE_VERDICT"
 RC5_LINE="bionic: dispatch refused — the wall ran out of time (dispatch again)"
 expect_eq "RC5 …which is 68 columns" "68" "$(bionic_cols "$RC5_LINE")"
-expect_eq "RC5 …and no row was journalled for the refused launch" "0" "$(rc_rows)"
+expect_eq "RC5 …and no live row was journalled for the refused launch" "0" "$(rc_rows)"
+# The deadline fired inside the row's build, before the record could append: not even a `launching` line dangles.
+expect_eq "RC5 …and not even a launching line dangles, the deadline struck before the record" "0" "$(roster_raw_rows "$(roster_path "$REPO" "$SID_A")")"
 expect_true "RC5 …after the deadline, not before it (waited at least $(( ${RC_DEADLINE:-12} - 1 )) s)" test "$GATE_TIME" -ge $(( ${RC_DEADLINE:-12} - 1 ))
 expect_true "RC5 …and sooner than the shipped deadline of ${RC_SHIPPED_DEADLINE:-?} s (took ${GATE_TIME} s)" test "$GATE_TIME" -lt "${RC_SHIPPED_DEADLINE:-0}"
 expect_contains "RC5 …the detail names the roster the row would have gone to" "roster-${SID_A}.state" "$GATE_VERR"

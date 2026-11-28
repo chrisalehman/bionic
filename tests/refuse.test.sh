@@ -986,19 +986,19 @@ RX="$(ll_rworld)"; ll_redsuite "$RX" T1 a; rv_ready rv20 '^run: tail -n 40 .*/T1
 RC="$(ll_rworld)"; printf 'one\n' > "$RC/T1.txt"; git -C "$RC" add T1.txt; git -C "$RC" commit -qm "the branch writes T1.txt too"
 rv_ready rv21 "^run: git -C .*T1 merge [0-9a-f]{40}\$" "$RC"
 RO="$(ll_rworld)"; LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_order_event "$2" given "stop"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$RO")"
-rv_ready rv22 '^run: bash .*spawn-worktree\.sh ready$' "$RO"
+rv_ready rv22 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RO"
 RL="$(ll_rworld)"; mkdir -p "$RL/.worktrees/T1/payload"; printf '#!/bin/bash\n# from wave-39 T5\n' > "$RL/.worktrees/T1/payload/q.sh"
 git -C "$RL/.worktrees/T1" add payload/q.sh && git -C "$RL/.worktrees/T1" commit -qm "T1: a citing comment"
-rv_ready rv23 '^run: bash .*spawn-worktree\.sh ready$' "$RL"
+rv_ready rv23 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RL"
 expect_contains "(rv23) …after its LINT line" "LINT T1 payload/q.sh:2 wave" "$LL_OUT"
 RS="$(ll_world)"; RSP="$(ll_plan "$RS")"; ll_launch "$RS" T1 a.test.sh
 printf '# §RUN: one case\n' >> "$RS/tests/a.test.sh"; git -C "$RS" add -A && git -C "$RS" commit -qm "a section"
 git -C "$RS/.worktrees/T1" merge -q --no-edit wave/x && sed -i '' '/§RUN/d' "$RS/.worktrees/T1/tests/a.test.sh" && git -C "$RS/.worktrees/T1" commit -qam "T1: section gone"
 printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when | Task |\n|---|---|---|---|---|---|---|\n| REQ-1 | r | AC-9.1 | hermetic | `tests/run.sh --only a.test.sh` §RUN → one case | x | T1 |\n' >> "$RSP"
-( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^dispatch_event() {/,/^}/p' "$REPO/hooks/execution-recorder.sh")"
-  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$RS" BIONIC_SID="$WORLD_SID"
-  dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$RSP" )
-rv_ready rv24 '^run: bash .*spawn-worktree\.sh ready$' "$RS"
+( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$REPO/payload/scripts/lib/roster.sh")"
+  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$RS" BIONIC_SID="$WORLD_SID" _RULING_LIB_DIR="$REPO/payload/scripts/lib"
+  roster_dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$RSP" )
+rv_ready rv24 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RS"
 expect_contains "(rv24) …after its STALE line" "STALE T1 AC-9.1" "$LL_OUT"
 
 finish
