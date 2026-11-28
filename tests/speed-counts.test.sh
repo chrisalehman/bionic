@@ -913,7 +913,7 @@ section "§CEILING: each command and each hook with a limit starts no more progr
 # fails-when: a program start is added to the path of a command or a hook, or the counter misses one.
 # One line a name, at its count on the clone's fixture; a row that removes starts lowers its own line. The design's
 # numbers: 300 a command, 500 for resume, 40 for the kept pass, and a hook its limit less three seconds at 60 ms a start.
-SC_CEILING="resume=0 card=0 tick=0 watch-cold=0 watch-kept=0 check=0 close=0 ready=0 sitrep=0 wall=0 stop=0 dispatch=0 recorder=0 ruling=0 guard=0 engage=0 opening=0 permission=0 session-start=0"
+SC_CEILING="resume=1871 card=2070 tick=1291 watch-cold=1400 watch-kept=100 check=767 close=2188 ready=608 sitrep=674 wall=291 stop=123 dispatch=344 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=99"
 sc_starts() { ( cd "$FC_DIR/clone" && SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count "$@" 2>&1 ) | sed -n '1s/^starts=\([0-9]*\) .*/\1/p'; }
 expect_eq "CEIL-0 a \$(cat …) and both sides of a pipeline are counted (the counter proved)" 3 \
   "$(cd "$FC_DIR/clone" && . tests/lib/speed.sh && sp_traced "$FC_DIR/speed/plain" probe /dev/null bash -c 'x=$(cat /dev/null); cat /dev/null | cat' | sed -n '1s/^starts=\([0-9]*\) .*/\1/p')"
