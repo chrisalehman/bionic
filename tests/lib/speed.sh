@@ -282,7 +282,8 @@ sp_traced() {
       BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
       "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
   LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" '
-    BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1 }
+    # a poll'"'"'s sleep is counted by the clock it waits on, not by the work, so it is no start here
+    BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1; skip["sleep"] = 1 }
     {
       m = split($0, r, /\037+ ;; /)
       for (j = 2; j <= m; j++) {
