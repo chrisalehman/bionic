@@ -846,7 +846,7 @@ publish_seal_words() {
     printf '%s\n%s\n%s\n' "$_BF_PEND_FACT" "$BIONIC_WALL_OWED" "$_BF_PEND_DETAIL" )
 }
 poker_verb_publish() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url sw fact ask detail key title reply body=""
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url sw fact ask detail key title reply body="" draft=""
   plan_verb_open publish
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
      || ! declare -F reader_q_pr >/dev/null 2>&1; then
@@ -930,8 +930,19 @@ poker_verb_publish() {
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
+    # A REQUEST ALREADY OPEN IS ADOPTED, NEVER DUPLICATED: one open for the working branch against the integration
+    # branch that the run's log does not hold (a person opened it by hand) is the run's request. The head was pushed to
+    # it above; it is recorded below, and none is opened. The host is asked only once the push has gone, as the create
+    # is; a host that cannot answer leaves it unknown, and the create says why.
+    pr_url="$(cd "$PV_REPO" && GH_PROMPT_DISABLED=1 gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
+    url="$pr_url"
+  fi
+  if [ -z "$url" ]; then
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && GH_PROMPT_DISABLED=1 gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    # `publish-draft: true` in the project's config opens the request as a draft; absent, it opens ready for review.
+    { bionic_need roots.sh config_value && [ "$(config_value "$PV_REPO" publish-draft false)" = true ]; } && draft=--draft
+    out="$(cd "$PV_REPO" && GH_PROMPT_DISABLED=1 gh pr create ${draft:+"$draft"} --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"

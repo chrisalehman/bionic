@@ -159,6 +159,8 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 **Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` set where Step 9's `archive_run` moves a closed run, never `record:`, and whether it moves anything; see `payload/scripts/lib/archive.sh`.
 
+**Publishing.** `publish-draft: true` in `.bionic/config.yaml` makes Step 8's `publish` open its pull request as a draft (`gh pr create --draft`); with no such line it opens ready for review. A pull request already open for the working branch against the integration branch, and not yet in the run's log (one opened by hand), is adopted: `publish` pushes the head to it and records it, and opens none.
+
 **The released version.** An optional plan frontmatter field, `release: <version>`, names what the run released: `close-out.sh` writes it into step 9's `delivered`, the epic row's version cell and the continuation header; with none, no version is written and the epic cell reads `—`. The installed tool's version stays on `attested-by:`.
 
 ## Debts
