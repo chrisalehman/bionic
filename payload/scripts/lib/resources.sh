@@ -447,7 +447,7 @@ _res_now() {
 #
 # SHARES, NOT SIZES. The gate decides in percentages of this machine — memory used against
 # the share, busy cores against share × cores — so the same asks decide alike on a 4-core
-# 4 GB machine and a 32-core 64 GB one (AC-2.3). `_res_cores` says how big
+# 4 GB machine and a 32-core 64 GB one. `_res_cores` says how big
 # the machine is; nothing the gate admits on reads a fixed megabyte or per-core figure.
 #
 # EVERY ONE HONOURS A PIN, so a suite plants a whole machine (tests/lib/world.sh
