@@ -1782,6 +1782,7 @@ RR_MATRIX
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
     [ -z "${RR_TR:-}" ] || rr_fact ratio "$RR_TR"
+    [ -z "${RR_CP:-}" ] || rr_fact ratio "$RR_CP"
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
@@ -2206,14 +2207,12 @@ RR_AGAINST_EOF
     # log this render reads, asked before the render opens anything, so the page and the sheet count at one log.
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN")"
 
-    # THE CAP ON TESTS, as the release check printed it: the line is read from the log of the newest check proof
-    # (`sitrep_test_ratio`, the reader the situation report's waste line uses), so the page quotes the check and
-    # counts nothing. A check that ran at an earlier head says which, and no check says nothing.
-    RR_TR=""
-    read -r _rr_h _rr_r <<< "$(sitrep_test_ratio "$PV_PLAN" "$PV_REPO")"
-    if [ -n "${_rr_r:-}" ]; then
-      RR_TR="test-ratio: $_rr_r"
-      [ "${_rr_h:-}" = "$RR_HEAD" ] || RR_TR="$RR_TR at ${_rr_h:0:8}"
+    # THE CAP ON TESTS AND THE COPIES, as the release check printed them: each line is read from the log of the newest
+    # check proof by the reader the situation report uses (`sitrep_check_log`), so the page quotes the check and counts
+    # nothing. A check that ran at an earlier head says which, and no check says nothing.
+    RR_TR=""; RR_CP=""
+    if sitrep_check_log "$PV_PLAN" "$PV_REPO"; then
+      RR_TR="$(sitrep_check_quote test-ratio "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"
     fi
 
     # WHAT THE RELEASE CHANGES OF ITS OWN CHECK: the check's declared files (`release-check-files:`) that the range

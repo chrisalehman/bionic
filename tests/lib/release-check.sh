@@ -3,7 +3,7 @@ set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head, and refuses the release on a non-zero exit.
 #
-# SEVEN CHECKS, each always run, and the exit is 0 only when all pass:
+# EIGHT CHECKS, each always run, and the exit is 0 only when all pass:
 #
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same working directory, same
 #      environment: BIONIC_CHECK_BASE and BIONIC_CHECK_HEAD are the scan's own). Its output is
@@ -63,6 +63,8 @@ set +x +v
 #   7. the two sizes: the head's executable and comment characters, each against BIONIC_CHECK_RELEASE's. One above
 #      the release's and its base's is ONE line and exit 1. A pass prints `size: executable <n>/<r> · room <n> ·
 #      comment <n>/<r> · room <n>`; no release named holds neither; a release not counted is ONE line and exit 2.
+#   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; an
+#      unapproved copy is ONE line after `release-check: ` and exit 1, a pass its `copies:` line.
 #
 # On a mismatch it prints ONE line naming both versions and exits 1. A missing list path, a list
 # that is not a file, and a pair that cannot be read (no release heading, no `.version`, a path
@@ -420,6 +422,16 @@ copies_check() {
   return "$rc"
 }
 ( set +u; copies_check ); fold_rc $?
+
+# text_copies_check -> check 8; with no range no copy is counted.
+text_copies_check() {
+  local from="${BIONIC_CHECK_BASE:-${BIONIC_CHECK_RELEASE:-}}" out rc
+  [ -n "$from" ] || { echo "copies: no base named, so no copy is counted"; return 0; }
+  out="$(bash "$HERE/copies.sh" "$from" "$head")"; rc=$?
+  if [ "$rc" -eq 0 ]; then printf '%s\n' "$out"; else printf '%s\n' "$out" | sed 's/^/release-check: /'; fi
+  return "$rc"
+}
+text_copies_check; fold_rc $?
 
 # ---- the name scan ---------------------------------------------------------------------------
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }

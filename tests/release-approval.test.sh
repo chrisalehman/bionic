@@ -798,7 +798,7 @@ section "§LEGACY: a page written under the card's old name is still replied to;
 fc_plan "$FC_GOOD" "" fc_owed_now
 ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" "${RN_W}-results" "$PFC" ) > "$TMPROOT/fc.out" 2> "$TMPROOT/fc.err"; LG_RC=$?
 expect_eq "LEGACY-1 the old verb renders the card (exit 0), says the new name once, and writes the new stem's page" \
-  "0|poker: ${RN_W}-results is now release-approval|release-approval-$FC_H8.md" "$LG_RC|$(cat "$TMPROOT/fc.err")|$(fc_pages)"
+  "0|poker: ${RN_W}-results is now release-approval|release-approval-$FC_H8.md" "$LG_RC|$(fc_err)|$(fc_pages)"
 sed -e "s#^release-approval/v1|#${RN_W}-results/v1|#" "$FC_REC/release-approval-$FC_H8.md" > "$TMPROOT/fc-old-page.md"
 rm -f "$FC_REC"/release-approval-*.md
 cp "$TMPROOT/fc-old-page.md" "$FC_REC/${RN_W}-results-$FC_H8.md"
@@ -997,6 +997,21 @@ fc_plan "$FC_GOOD"
 fc_page
 expect_eq "RATIO-5 with no check proof the page prints no number (it still renders)" "0|0" \
   "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: ')"
+rm -f "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
+
+section "§COPIES: the card quotes the check's copies: line"
+# fails-when: an approved copy the check named is missing from the page, or the page prints one it did not.
+CPY_LINE="copies: 1 added since ${FC_B:0:8}, each approved: copy:0123456789ab at lib/x.sh:1 = lib/y.sh:1"
+rt_log "$FC_R" "test-ratio: 7/9
+$CPY_LINE"
+rt_plan "$FC_R"
+fc_page
+expect_eq "COPIES-1 the page prints the copies: line once, after test-ratio" "0|test-ratio: 7/9|$CPY_LINE||1" \
+  "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -A1 '^test-ratio: ' | tr '\n' '|')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^copies: ')"
+rt_log "$FC_R" "test-ratio: 7/9"
+fc_page
+expect_eq "COPIES-2 no copies: line in the log, none on the page" "0|1|0" \
+  "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: 7/9$')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^copies: ')"
 rm -f "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
 section "§CHECK-CHANGED: the card says when the release changes the declared release check (AC-10.2)"
