@@ -173,11 +173,11 @@
 # gate ends inside the call instead of outliving it into the background. It kills nothing: an admitted command runs as
 # long as it runs. The wall leaves it out beside --kill-after, whose limit already bounds the wait.
 #
-# --detach: A RUN IS AN OBJECT, MADE HERE (wave-30 T8; D6, Δ5, Δ5a; REQ-3). The shim's whole tail,
+# --detach: A RUN IS AN OBJECT, MADE HERE. The shim's whole tail,
 # ask → run → end → stamp, runs in a session of its own, so nothing that kills the calling Bash call
 # (a /clear, a stopped agent, the caller's process group taken down by SIGKILL) takes the run with
 # it. The caller claims the run's log, starts the detached side, checks it is alive (or already
-# ended) and prints ONE line, then WAITS on it (T12; A-orch-7, "detach means detach AND wait"):
+# ended) and prints ONE line, then WAITS on it:
 #
 #   booked: started pid=<pid> log=<path> run=<id>
 #   booked: attached pid=<pid> log=<path> run=<id>     (a live run of the same id, tree and command)
@@ -215,7 +215,7 @@
 #                       roster record are all that pid's);
 #   <log>.rc            the run's code, written last, after the log's rc line: the end a waiter
 #                       reads (the log's last line alone is not, since a command may print `rc=`);
-#   <log>.progress.tsv  the run's progress file (Δ5a): the detached side exports
+#   <log>.progress.tsv  the run's progress file: the detached side exports
 #                       BIONIC_TEST_PROGRESS=<it>, so tests/run.sh appends a line per suite as it
 #                       lands and tests/lib/assert.sh `section()` one per section as it opens.
 # The log holds everything the run printed, the shim's own lines included, and its LAST line is
@@ -228,33 +228,33 @@
 # THE PLACE is the detached side's: it asks the gate itself, so the request's holder is its pid and
 # the place stays booked until it ends the request, whatever became of the caller. --kill-after is
 # the run's own ceiling, as before. --max-wait does not reach a detached run: it was the Bash call's
-# bound on a wait inside that call, and a detached run's wait is inside no call. THE CEILING (wave-31
-# T12; D10): the detached side asks the gate with --within BIONIC_SETTLE_MAX_WAIT (1200 s unless set;
+# bound on a wait inside that call, and a detached run's wait is inside no call. THE CEILING:
+# the detached side asks the gate with --within BIONIC_SETTLE_MAX_WAIT (1200 s unless set;
 # the name is older than the ceiling, from the retired --quiet settle, and kept as the knob callers set)
 # when nothing smaller bounds it, so a run the gate has not admitted by then ends through the
 # not-admitted path below: the side exits 75, one line naming the wait and the command to run again
 # in the log, `rc=75` there, `75` in `<log>.rc`, `run_rc=75` on the roster row; the caller copies the
-# line and exits 0. The detached side is started by `perl -MPOSIX` (fork, `POSIX::setsid`, exec):
-# macOS ships no `setsid`, and perl is the one tool a stock machine has for it. No perl, or a
-# detached side that is neither alive nor ended once its pid file is read, exits 71 with one line.
+# line and exits 0. The detached side is started by lib/detach.sh `detach_start`, which says how and
+# what it does not inherit. No perl, or a detached side that is neither alive nor ended once its pid
+# file is read, exits 71 with one line.
 #
-# EVERY COMMAND LEADS ITS OWN PROCESS GROUP (`set -m` around the one spawn; T44, review 8 F3).
+# EVERY COMMAND LEADS ITS OWN PROCESS GROUP (`set -m` around the one spawn).
 # Without job control bash starts a background command with SIGINT and SIGQUIT ignored, and every
 # process below it inherits that, so a suite that traps or relies on an interrupt behaved
 # differently wrapped. Under `set -m` the command keeps the dispositions it would have had
 # unwrapped. What that changes: a signal the shim takes (HUP, INT, QUIT, TERM) is passed on by
 # its trap AS ITSELF to the command's group, and whatever is left two seconds later (the
-# command, or a child that outlived its parent) gets TERM, then KILL, as under --kill-after
-# (review 12 F3, A-T50.2); a signal sent to the CALLER's process group no longer reaches the
+# command, or a child that outlived its parent) gets TERM, then KILL, as under --kill-after;
+# a signal sent to the CALLER's process group no longer reaches the
 # command directly, only through the shim's trap, so a SIGKILL to that group (which runs no
 # trap) leaves the command running; and with a controlling terminal the command is a
-# background group, so a read from that terminal stops it (a harness Bash call has none, A-T9.4).
+# background group, so a read from that terminal stops it (a harness Bash call has none).
 # Everything above is the FOREGROUND shim's. Under --detach the caller has handed the run off before
 # any signal can matter: the detached side is in a session of its own, with no terminal and nobody's
 # process group, so the caller's death (its group SIGKILLed, a HUP, a /clear) reaches neither it nor
 # its command; the detached side's own traps still pass a signal sent to IT on to the command's group,
 # end the request, stamp and write the rc line. Stopping a detached run on purpose signals its pid
-# (T12's verb); a SIGKILL to the detached side itself runs no trap and leaves the run LOST.
+# (`stop-run`); a SIGKILL to the detached side itself runs no trap and leaves the run LOST.
 #
 # EXIT CODES. The command's own, except:
 #   (--detach: the caller exits with the run's own code, the log's last line `rc=<n>`)
@@ -294,6 +294,8 @@ case "${BASH_SOURCE[0]}" in */*) : ;; *) BOOKED_SELF_DIR="$(pwd -P)" ;; esac
 # gate.sh brings the liveness rules (slots.sh, alive.sh) with it.
 # shellcheck disable=SC1091
 . "$BOOKED_SELF_DIR/lib/gate.sh" || exit 2
+# shellcheck disable=SC1091
+. "$BOOKED_SELF_DIR/lib/detach.sh" || exit 2
 # shellcheck disable=SC1091
 . "$BOOKED_SELF_DIR/lib/loader.sh" 2>/dev/null
 # The clock's one home, asked by name rather than reached through gate.sh.
@@ -617,7 +619,7 @@ booked_ask() {
   esac
 }
 
-# ── --detach: the caller hands the run off (wave-30 T8; D6) ──────────────────
+# ── --detach: the caller hands the run off ──────────────────
 # booked_project_root — the checkout git's common dir belongs to, from the tree the ask names: a row
 # tree's project is the main checkout. Nothing outside git.
 booked_project_root() {
@@ -748,10 +750,10 @@ booked_follow() {
 }
 
 booked_detach() {  # the caller's whole part: attach or claim and start, report, then wait
-  local runs child i=0 pid="" id
+  local runs child pid id
   # The caller stamps nothing and ends nothing: a signal here leaves no run behind to speak for.
   trap - HUP INT QUIT TERM
-  if ! command -v perl >/dev/null 2>&1; then
+  if ! detach_able; then
     printf 'booked: --detach needs perl (POSIX::setsid) and none is on PATH — the run was not started\n' >&2
     exit 71
   fi
@@ -781,44 +783,7 @@ booked_detach() {  # the caller's whole part: attach or claim and start, report,
   [ "$runner" -eq 0 ] || child+=(--runner)
   [ "$unplaced" -eq 0 ] || child+=(--unplaced)
   child+=(-- "$cmd")
-  # fork; the parent returns at once; the child leaves the caller's session (setsid), takes the log
-  # as stdout and stderr and /dev/null as stdin, closes every other descriptor it inherited (one held
-  # open would keep the harness waiting on the call), writes its pid, and becomes the shim. The pid
-  # file's handle is declared before it is opened, and the pid is checked below before any start is
-  # reported: the two silent failures of the prototype (ideas/runs-outlive-a-rollover.md).
-  # shellcheck disable=SC2016  # perl's own variables, not the shell's
-  perl -MPOSIX -e '
-    my $log = shift @ARGV;
-    my $pid = fork;
-    exit 1 unless defined $pid;
-    exit 0 if $pid;
-    POSIX::setsid() or POSIX::_exit(3);
-    # HUP, INT and QUIT AT THEIR DEFAULTS (wave-39 T14; D17, AC-10.1): a caller started with them ignored (a nohup, a
-    # background job) hands the ignored state to the detached side and the command below it, where no bash can trap
-    # or be ended by it; a bash cannot un-ignore a signal, this perl can, once, before it execs the shim.
-    $SIG{$_} = "DEFAULT" for qw(HUP INT QUIT);
-    # NO HOLD OF THE CALLER: BIONIC_HELD names the held reads of the one command that started this run (lib/proof.sh
-    # `proof_hold_begin`), and that command removes them when it ends. This run outlives it, so a poker inside it would
-    # fold into a directory taken away under the fold and refuse what it was asked to record; without the name, each
-    # opens a hold of its own.
-    delete $ENV{BIONIC_HELD};
-    open(STDIN, "<", "/dev/null") or POSIX::_exit(4);
-    open(STDOUT, ">>", $log) or POSIX::_exit(4);
-    open(STDERR, ">&", \*STDOUT) or POSIX::_exit(4);
-    POSIX::close($_) for 3 .. 255;
-    my $p;
-    open($p, ">", "$log.pid") or POSIX::_exit(5);
-    print $p "$$\n";
-    close($p);
-    exec { $ARGV[0] } @ARGV;
-    POSIX::_exit(6);
-  ' "$BOOKED_CLAIM" "${child[@]}" < /dev/null > /dev/null 2>&1
-  while [ "$i" -lt 100 ]; do
-    pid=""
-    { read -r pid < "$BOOKED_CLAIM.pid"; } 2>/dev/null
-    case "$pid" in ''|*[!0-9]*) pid="" ;; *) break ;; esac
-    i=$((i + 1)); sleep 0.1
-  done
+  detach_start "$BOOKED_CLAIM" "${child[@]}"; pid="$DETACH_PID"
   if [ -z "$pid" ] || { ! kill -0 "$pid" 2>/dev/null && ! booked_rc_of "$BOOKED_CLAIM" >/dev/null; }; then
     printf 'booked: the detached run did not start (pid %s) — see %s\n' "${pid:-none}" "$BOOKED_CLAIM" >&2
     exit 71
@@ -829,7 +794,7 @@ booked_detach() {  # the caller's whole part: attach or claim and start, report,
   booked_follow "$BOOKED_CLAIM" "$pid"
 }
 
-# ── the detached side's own acts (wave-30 T8): the progress file, the run record, the rc line ──
+# ── the detached side's own acts: the progress file, the run record, the rc line ──
 BOOKED_ROSTER=""
 booked_run_open() {  # at the start of the tail, in the detached side
   local r sid="${CLAUDE_CODE_SESSION_ID:-}"
@@ -850,7 +815,7 @@ booked_run_open() {  # at the start of the tail, in the detached side
     "run_cmd=$(booked_one_line "$cmd" 120)" "run_started_at=$(iso_now)" || BOOKED_ROSTER=""
 }
 
-# booked_run_line <rc> — THE RUN, RECORDED WHERE A FLOOR PROOF LOOKS (wave-37 T4; D7, REQ-6 AC-6.1; ADR-057): after the
+# booked_run_line <rc> — THE RUN, RECORDED WHERE A FLOOR PROOF LOOKS (ADR-057): after the
 # log's rc line and before `<log>.rc`, one line in the run's log of the plan this session is bound to (lib/run.sh
 # `session_plan`, the engaged marker's `plan=`, as every verb reads the binding; lib/line.sh `line_run_event`, through
 # the log's appender):
@@ -860,7 +825,7 @@ booked_run_open() {  # at the start of the tail, in the detached side
 # (regression-run's flag, which the tick's whole run carries), else `orchestrator`: a run the shim books is the
 # machine's, and the hand-holds count reads a person's run alone (hooks/poker/line.sh `hand_holds_report`).
 # lib/proof.sh `_proof_floor_match` reads it as it reads floor-run's. A run with no git head, no valid
-# CLAUDE_CODE_SESSION_ID or no bound plan writes nothing (A-T4-5): there is no plan whose proof could cite it.
+# CLAUDE_CODE_SESSION_ID or no bound plan writes nothing: there is no plan whose proof could cite it.
 booked_starter() {  # -> the run line's starter: the command's --starter when it is one of the three, else orchestrator
   local v=" $cmd "
   case "$v" in *" --starter "*) v="${v#* --starter }"; v="${v%%[!a-z]*}" ;; *) v="" ;; esac
@@ -913,7 +878,7 @@ BOOKED_WITHIN="$kill_after"
 if [ -n "$max_wait" ] && { [ -z "$BOOKED_WITHIN" ] || [ "$max_wait" -lt "$BOOKED_WITHIN" ]; }; then
   BOOKED_WITHIN="$max_wait"
 fi
-# THE DETACHED SIDE'S CEILING (T12; D10): its wait is inside no call, so with no smaller limit the ask
+# THE DETACHED SIDE'S CEILING: its wait is inside no call, so with no smaller limit the ask
 # is bounded by BIONIC_SETTLE_MAX_WAIT (1200 s unless set), and a run not admitted inside it ends 75
 # (booked_not_admitted).
 case "${BIONIC_SETTLE_MAX_WAIT:-}" in ''|*[!0-9]*) BOOKED_ASK_MAX=1200 ;; *) BOOKED_ASK_MAX=$BIONIC_SETTLE_MAX_WAIT ;; esac
