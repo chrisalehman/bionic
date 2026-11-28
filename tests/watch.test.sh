@@ -343,6 +343,30 @@ expect_eq "OP7 the next pass over the same unreadable plan neither wakes again n
 expect_eq "OP7.a …the tick's facts name the plan" "plan-unreadable" "$(wp_why "$RU")"
 chmod 644 "$PU"
 
+section "§ON-YOU: with no row open, the run not delivered and an ask open on the person, the tick says ON-YOU with the ask and its age (AC-20.1)"
+wp_tick() { ( cd "$1" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" tick ) 2>/dev/null; }
+wp_decision() { printf '%s\n' "$1" | sed -n 's/^poker-tick\/v[0-9]*|.*|decision=\([^|]*\)|.*$/\1/p' | tail -1; }
+wp_person_world wp-on-you
+RY="$WP_R"; PY="$WP_PLAN"
+WY0="$(wp_tick "$RY")"
+expect_eq "OY0 precondition: the person's world with no ask open decides QUIET (the extractor reads the tick's own line)" \
+  "QUIET" "$(wp_decision "$WY0")"
+BIONIC_NOW_EPOCH="$(( $(date -u +%s) - 720 ))" wp_ask "$RY" "$PY" owed_open approve:step3 "approval: step3" "the plan is put to you"
+WY1="$(wp_tick "$RY")"
+expect_eq "OY1 the plan's approval open on the person: the decision line reads ON-YOU" "ON-YOU" "$(wp_decision "$WY1")"
+expect_regex "OY1.a …above it one ON-YOU line naming the ask and how long it has been open" \
+  '^poker: ON-YOU — .*approve:step3 open 12m [0-9]+s' "$(printf '%s\n' "$WY1" | grep '^poker: ON-YOU ')"
+expect_absent "OY1.b …and no QUIET line beside it" "poker: QUIET" "$WY1"
+expect_eq "OY1.c …the tick's last line is its decision line" "yes" \
+  "$(printf '%s\n' "$WY1" | tail -1 | grep -q '^poker-tick/v1|' && echo yes)"
+expect_eq "OY2 the watch facts read the same answer: rest" "rest" "$(wp_why "$RY")"
+WY3="$(wp_tick "$RY")"
+expect_regex "OY3 the next tick over the same facts is the unchanged line, its band ON-YOU" \
+  '^poker: unchanged since .* — decision=ON-YOU$' "$(printf '%s\n' "$WY3" | tail -1)"
+wp_ask "$RY" "$PY" owed_close approve:step3 "approved"
+WY4="$(wp_tick "$RY")"
+expect_eq "OY4 the ask closed: the band falls back to QUIET" "QUIET" "$(wp_decision "$WY4")"
+
 section "§STAYS: an active row with nothing changing, and no row but a detached run, never rest (AC-10.4, the pass's half)"
 # ONE ACTIVE ROW: the person's resting world with one agent at work inside its duration and cadence.
 wp_person_world wp-stays-row
