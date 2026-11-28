@@ -1413,8 +1413,8 @@ sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BU
   sched_facts_state "$1"
 }
 
-# THE WORKING BRANCH'S HEAD, the one fact the readiness program cannot read from the plan
-# (wave-26 T14; D10, review 5 F8), AND WHAT THE JUDGE READS AT IT. Past
+# THE WORKING BRANCH'S HEAD, the one fact the readiness program cannot read from the plan,
+# AND WHAT THE JUDGE READS AT IT. Past
 # its last reading a `live:head` review is ready again only when lib/proof.sh `facts_state` reads
 # one of its questions uncovered at the head, never because the head moved. Both live in git:
 # the tick reads the head here, from the working branch's REF (lib/proof.sh `proof_branch_head`,
