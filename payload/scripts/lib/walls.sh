@@ -833,8 +833,8 @@ _eg_path_fold() {
 #
 # TWO READINGS, IN PRECEDENCE ORDER, and the order is which one the commit actually obeys:
 #   1. `git -C <dir> commit` (and `env -C <dir>`) — git's own cwd override, and it wins over
-#      everything. It is the commit reader's own reading, as wave-36 T4 left it: the
-#      placement reader reads cd moves only.
+#      everything. It is the commit reader's own reading: the placement reader reads cd
+#      moves only.
 #   2. where the first git segment runs, asked of the one placement reader (wave-36 T25; D11,
 #      AC-5.3): `cmd_place "$COMMAND" <payload cwd> git` (lib/placement.sh). It reads cmd-class's
 #      parsed segments and follows the cd chain the way the shell does: every literal cd ahead of
