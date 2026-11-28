@@ -5,7 +5,7 @@
 # A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
 # defines functions only, and is never run by itself.
 
-# A FAILING QUESTION IS THE PERSON'S TO WAIVE (wave-33 T35; AC-2.2, D2). A reading whose newest fact is
+# A FAILING QUESTION IS THE PERSON'S TO WAIVE. A reading whose newest fact is
 # result=fail leaves the person the call: fix it, or waive the question. So the judge's every answer
 # settles the ledger (lib/owed.sh) for the waivable questions: each `failing` review line opens
 # `waive:<question>`, the key the waive verb closes, carrying the line the refusal prints; every other
@@ -16,20 +16,20 @@
 # finds unruled (`cur8_unruled`), it opens `row:<AC>` for each, the key the release approval card settles with its
 # row decision, carrying the line the refusal prints for it, and closes every other open `row:` item, the row
 # ruled since. Without the argument (the advance to 7) the row items are left as they are: the card puts them.
-cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0
-  local q fl k
+cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0; the no-channel line on stderr when it opened one
+  local q fl k o=""
   declare -F owed_open >/dev/null 2>&1 || return 0
   for q in $PROOF_QUESTIONS; do
     fl="$(printf '%s\n' "$1" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $(NF - 1) == "failing" { print; exit }')"
     if [ -n "$fl" ]; then
-      OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1
+      OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1 && o=yes
     else
       poker_owed_close "$PV_REPO" "waive:$q" "no longer failing"
     fi
   done
   [ "$#" -ge 2 ] || return 0
   for k in $2; do
-    OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1
+    OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1 && o=yes
   done
   while IFS= read -r k; do
     case "$k" in row:?*) : ;; *) continue ;; esac
@@ -37,6 +37,7 @@ cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -
   done <<OWED_ROWS
 $(OWED_ROOT="$PV_REPO" owed_list 2>/dev/null | cut -f1)
 OWED_ROWS
+  [ -z "$o" ] || owed_unheard >&2 || :
   return 0
 }
 
@@ -79,9 +80,9 @@ cur8_unruled_line() {
 # cur7_judge <step> -> returns when lib/proof.sh `facts_state` says every fact the bound plan owes holds at
 # the working head, with that head in PV_HEAD8; otherwise refuses `current <step>`, exit 1, the plan unchanged,
 # printing each owed line that does not hold, in the judge's own words: the owed suite, or the commit the walk
-# cannot prove (wave-27 T14; D3). The judge's rc 2, a plan it cannot deal, refuses too, printing whatever the
+# cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing whatever the
 # judge printed, whatever the reason.
-# STEPS 7 AND 8 ASK IT (wave-35 T10; D10, AC-1.2): Step 7 is entered once the floor is Step 6's last act, so
+# STEPS 7 AND 8 ASK IT: Step 7 is entered once the floor is Step 6's last act, so
 # `current 7` is held to the same judge `current 8` is, and a run never leaves Step 6 with its floor behind
 # the head.
 # WHENEVER THE PLAN HAS A ROW THAT INTEGRATES, whatever its other rows, or is in the order build, regression, review,
@@ -91,12 +92,12 @@ cur8_unruled_line() {
 # approval card, a run with no release row as a wave does. The whole run need not be at that head: the regression judge
 # holds it covered past its run when every later commit is proved by the suites its row named. A plan with neither is
 # asked no approval.
-# THE HEAD IS THE WORKING BRANCH'S REF (wave-35 T10; AC-1.7): lib/proof.sh `proof_branch_head`, the judge's one
+# THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, the judge's one
 # reading of it, never the head of a checkout, so a branch no checkout holds is judged where its ref points,
 # and a branch that names no commit (deleted, or never made) is refused: there is no head, so the floor is
 # uncovered.
 # cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc
-# (wave-37 T8; D8, AC-4.1, AC-4.2). THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under
+# THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under
 # a refused line (`cur7_judge`) and what prints it on ask (the `cover` verb), so the two cannot say different
 # things of one range. Never called from the tick, `sched_facts_state`, `live_judge` or any wall: a person asks.
 cover_basis() {

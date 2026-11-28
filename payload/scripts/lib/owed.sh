@@ -9,8 +9,7 @@
 # declared at the source: the code that leaves the person a decision opens an item, the verb
 # that records the answer closes it, and the one sender (lib/notify.sh) sends each open item
 # at least once: a send that fails, a timeout after the service accepted it included, is sent
-# again by the next caller, so the person may hear of an item twice and never not at all
-# (wave-34 T5; D10 "1").
+# again by the next caller, so the person may hear of an item twice and never not at all.
 #
 # THE STORE IS THE RUN'S. An ask belongs to the run it holds, not to the session that raised it. Each act on it (an
 # opening, an answer, a send marked or taken back, a close) is one `ask` event appended to the run's log,
@@ -401,7 +400,7 @@ _owed_sent() {  # <key> <mark|unmark> -> the sent mark set or taken back on the 
 # every open item not yet sent (with a prefix, only its keys) is marked sent and then handed to
 # notify_send, title and the line the run printed. Marked BEFORE the send, so a caller killed
 # mid-send (the Stop's ten seconds) never sends one twice. A failed send is logged by notify_send,
-# its mark is taken back (wave-33 T34; the critic's finding 3 reverses A-T11-3) and the loop stops:
+# its mark is taken back and the loop stops:
 # that item and the ones after it stay unsent for the next caller, so a dead network costs one
 # bounded attempt per turn, not one per item, and a working one sends each item at least once: curl's
 # timeout can expire after ntfy accepted the message, and that send is retried like any failure.
@@ -424,4 +423,14 @@ owed_send() {
     fi
   done
   return 0
+}
+
+# owed_unheard -> `notify: <OWED_UNHEARD>`, rc 0, when no channel is declared; nothing, rc 1, when one is. Every printer
+# of an ask that holds the run calls it beside the ask it prints, and the Step 0 card prints the text as its notify
+# row, so the person's one way of learning that a send reaches nobody reads the same everywhere. A sender that cannot
+# be loaded cannot say a channel is there, so the line prints.
+OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
+owed_unheard() {
+  declare -F notify_declared >/dev/null 2>&1 && notify_declared && return 1
+  printf 'notify: %s\n' "$OWED_UNHEARD"
 }

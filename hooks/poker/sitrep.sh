@@ -1301,13 +1301,14 @@ SITREP_HOLDS
 }
 
 # sitrep_asks <plan> <root> <units_rows output> <plan_goals_read output> <now epoch> ->
-# `<key><TAB><holds><TAB><title><TAB><raised><TAB><waits>` per ask, `waits` what `ask_waits_on` says the ask waits on,
+# `<key><TAB><holds><TAB><title><TAB><raised><TAB><waits><TAB><opened>` per ask, `waits` what `ask_waits_on` says the ask waits on,
 # `user` or `event <what>`, so the sheet, the handoff, the Patrol and the card read one answer: every item open on the run's register, in its order, with
 # each decision put and not ruled in the place of its key or after them (`pages_owed`), a goal decision whose goal
 # reads reached and a decision the ledger reads ruled or withdrawn dropped. Raised is the item's opening instant on the local clock, else a decision's put clock as its
-# heading wrote it, else `-`; a decision's title is its number and the put's title.
+# heading wrote it, else `-`; opened is the open round's instant in epoch seconds, empty when the register has none; a
+# decision's title is its number and the put's title.
 sitrep_asks() {
-  local plan="$1" root="$2" rows="$3" goals="$4" now="$5" owed gk gt led pages ats k sent ttl rep raised e d c
+  local plan="$1" root="$2" rows="$3" goals="$4" now="$5" owed gk gt led pages ats k sent ttl rep raised e d c op
   owed="$( { owed_list_plan "$plan" "$root" 2>/dev/null || :; } )"
   gk="$(printf '%s\n' "$goals" | awk -F'\t' '$1 == "reached" { print $2 }' | while IFS= read -r gt; do printf 'decide:goal:%s ' "$(plan_goal_slug "$gt")"; done)"
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
@@ -1321,9 +1322,9 @@ sitrep_asks() {
   ats="$(owed_rounds '.*' "$plan" "$root" 2>/dev/null | awk -F'\t' '$3 == "open" { print $1 "\t" $4 }')"
   while IFS='	' read -r k sent ttl rep; do
     [ -n "$k" ] || continue
-    raised="-"
+    raised="-"; op=""
     e="$(iso_epoch "$(printf '%s\n' "$ats" | awk -F'\t' -v k="$k" '$1 == k { a = $2 } END { print a }')" 2>/dev/null)"
-    case "$e" in ''|*[!0-9]*) ;; *) raised="$(sitrep_clock "$e" "$now")" ;; esac
+    case "$e" in ''|*[!0-9]*) ;; *) op="$e"; raised="$(sitrep_clock "$e" "$now")" ;; esac
     case "$k" in
       decide:D[0-9]*)
         d="$(printf '%s\n' "$pages" | awk -F'\t' -v d="${k#decide:}" '$1 == "D" && $2 == d { print $3 "\t" $5; exit }')"
@@ -1332,7 +1333,7 @@ sitrep_asks() {
           c="${d#*	}"; [ "$raised" != - ] || [ -z "$c" ] || raised="$c"
         fi ;;
     esac
-    printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$(sitrep_holds "$plan" "$root" "$rows" "$k" "$rep")" "${ttl:-$k}" "$raised" "$(ask_waits_on "$k" "$plan" "$root")"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$(sitrep_holds "$plan" "$root" "$rows" "$k" "$rep")" "${ttl:-$k}" "$raised" "$(ask_waits_on "$k" "$plan" "$root")" "$op"
   done <<SITREP_ASKS
 $owed
 SITREP_ASKS
@@ -1612,10 +1613,10 @@ SITREP_SIT
     top1="$cmins1"; atop="$(printf '%s\n' "$wun" | awk -F'\t' '$1 == "A" { print $2 }')"; [ "${atop:-0}" -le "$top1" ] || top1="$atop"
     SG_K_UNSCALED="$(sitrep_clock "$(( (now + top1 * 60 + 30) / 60 * 60 ))" "$now")"
     # an ask that waits on the user and holds a task the prediction rests on (the chain or the longest-running task), the
-    # release or the merge: the prediction assumes it is answered now
+    # release or the merge, or every commit, which holds them all: the prediction assumes it is answered now
     k="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' -v labs="$(printf '%s' "$clab" | sed 's/ → / /g') $([ -z "$aid" ] || sitrep_task_label "$rows" "$aid")" '
       BEGIN { n = split(labs, l, " "); for (i = 1; i <= n; i++) on[l[i]] = 1 }
-      NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); hit = 0
+      NF >= 2 && $1 != "" && $5 == "user" { h = $2; hit = (h == "every commit"); gsub(/,| and /, " ", h); m = split(h, w, " ")
         for (i = 1; i <= m; i++) if ((w[i] in on) || w[i] == "release" || w[i] == "merge") hit = 1
         if (hit) printf "%s%s", (c++ ? " " : ""), $1 }')"
     # shellcheck disable=SC2086
@@ -1746,7 +1747,7 @@ SITREP_GOALS
 # The handoff's head reads this same rule, so no reader decides what blocks. The model never decides either field.
 sitrep_ask_lines() {
   local k h t r w b
-  while IFS='	' read -r k h t r w; do
+  while IFS='	' read -r k h t r w _; do
     [ -n "$k" ] || continue
     [ -n "$w" ] || w=user
     if [ "$h" != nothing ] && [ "$w" = user ]; then b=yes; else b=no; fi
@@ -1813,6 +1814,7 @@ sitrep_sheet() {
   [ -z "${SG_SO_FAR:-}" ] || printf '%s\n' "$SG_SO_FAR"
   printf '%s' "$SG_GOAL_LINES"
   sitrep_ask_lines
+  [ "$(sitrep_blocked_on_you)" = no ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
   printf '%s' "$SG_REVIEWS"
 }
 
@@ -1950,16 +1952,25 @@ sitrep_ask_words() {
   printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 3 && $1 != "" { w = ""; if (index($5, "event ") == 1) w = " · waits on " substr($5, 7); print $3 " — holds " $2 w }'
 }
 
+# sitrep_tick_gather <plan> -> rc 0 once the tick's gather of the plan ran, at the plan's own root, whatever it read; rc
+# 1 when there is no plan to report on or the proof record cannot load. A tick gathers once: the band's predicate and
+# the sitrep line read the same facts, so a second call for the same plan reads nothing.
+sitrep_tick_gather() {
+  local plan="${1:-}" root
+  [ -z "$plan" ] || [ "${SG_TICK_PLAN:-}" != "$plan" ] || return 0
+  { [ -n "$plan" ] && [ -f "$plan" ] && [ ! -L "$plan" ]; } || return 1
+  bionic_need proof.sh proof_plan_slug || return 1
+  root="$(cd "$(project_root "${plan%/*}")" 2>/dev/null && pwd -P)"
+  [ -n "$root" ] || return 1
+  sitrep_gather "$plan" "$root" line 2>/dev/null
+  SG_TICK_PLAN="$plan"
+}
+
 # sitrep_tick_line <plan> -> `poker: sitrep <the Patrol's status>`, the tick's one-line form: the same facts the `--line`
 # arm reads, at the plan's own root, so the two are byte-equal by construction. Silent when there is no plan to report
 # on or the proof record cannot load; the tick is unaffected either way.
 sitrep_tick_line() {
-  local plan="${1:-}" root
-  { [ -n "$plan" ] && [ -f "$plan" ] && [ ! -L "$plan" ]; } || return 0
-  bionic_need proof.sh proof_plan_slug || return 0
-  root="$(cd "$(project_root "${plan%/*}")" 2>/dev/null && pwd -P)"
-  [ -n "$root" ] || return 0
-  sitrep_gather "$plan" "$root" line 2>/dev/null
+  sitrep_tick_gather "${1:-}" || return 0
   say "sitrep $(sitrep_status)"
 }
 
@@ -2363,6 +2374,7 @@ sitrep_tick_line() {
     r="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
     printf 'put: %s · round %s · %s\n' "$d" "${r:-1}" "$title"
     printf 'wait: %s\n' "$wait"
+    ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
     exit 0
   }
 

@@ -2228,14 +2228,17 @@ RR_AGAINST_EOF
     fi
     printf '%s\n' "$RR_TEXT"
     [ "$RR_PREVIEW" != yes ] || exit 0
-    # THE ACTING RENDER OPENS WHAT IT PUTS on the person's ledger, so the ledger and the page agree, and records it.
+    # THE ACTING RENDER OPENS WHAT IT PUTS on the person's ledger, so the ledger and the page agree, and records it;
+    # the no-channel line goes to stderr beside the page, never into it.
+    RR_PUT=""
     for ((num = 0; num < RR_N; num++)); do
       key="${RR_KEY[$num]}"
       case "$key" in
         approve:*|waive:*) OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$key" "${key%%:*}: ${key#*:}" \
-          "poker: ${key#*:} is decision $((num + 1)) on the release approval card at $RR_H8" >/dev/null 2>&1 || : ;;
+          "poker: ${key#*:} is decision $((num + 1)) on the release approval card at $RR_H8" >/dev/null 2>&1 && RR_PUT=yes ;;
       esac
     done
+    [ -z "$RR_PUT" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
     # A card with no decision still records its page while it carries a finding whose carry is still an open ask (the
     # reader's `asks`), so the reply that answers it rules the carry; one whose carries were all ruled writes nothing.
     RR_CARRY_OPEN=""

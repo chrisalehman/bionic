@@ -532,6 +532,18 @@ expect_contains "51a: …and the working branch reads 'not declared'" \
 expect_contains "51b: …and so does the integration branch" \
   "integration   not declared" "$S1_NB"
 
+section "§NOTIFY-LINE: the Step 0 card says whether a notify channel is declared (AC-19.2)"
+NL_CFG="${CARD_SANDBOX}/notify-cfg"; mkdir -p "$NL_CFG/bionic"
+nl_row() { printf '%s\n' "$1" | /usr/bin/grep -E '^    notify +' | head -1; }  # <card> -> its notify row
+CLAUDE_CONFIG_DIR="$NL_CFG" whole_card step0 "$REQ_FIX"; NL_NONE="$WC_OUT"
+expect_regex "NL1: no channel file: the card's notify row reads none, with the no-channel line's reason" \
+  '^    notify +none — .*only in this chat' "$(nl_row "$NL_NONE")"
+printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$NL_CFG/bionic/notify"
+CLAUDE_CONFIG_DIR="$NL_CFG" whole_card step0 "$REQ_FIX"
+expect_regex "NL2: the channel file there: the same row reads declared" '^    notify +declared$' "$(nl_row "$WC_OUT")"
+expect_eq "NL3: one notify row on each card" "1|1" \
+  "$(printf '%s\n' "$NL_NONE" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')"
+
 # ── AC-10.3: the whole-card row IS the row kind's row, byte for byte ─────────
 # The Requirements block of the whole card, against the same two rows fed to
 # `card.sh requirement` as TSV. Not a spot check of one cell: `cmp` over the
