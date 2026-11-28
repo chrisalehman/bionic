@@ -187,7 +187,7 @@ expect_contains "a planted second finding appender is named beside the one findi
 expect_contains "a planted second proof appender is named beside the one proof writer" \
   "payload/scripts/lib/planted-writers.sh:planted_proof payload/scripts/lib/proof.sh:proof_event" "$(pair proof)"
 DSP="$(printf '%s\n' "$AFTER" | awk -F'\t' '$1 == "shared" && $2 == "dispatch" { print $3 }')"
-expect_contains "dispatch: the launch recorder's one writer" "hooks/execution-recorder.sh:dispatch_event" "$DSP"
+expect_contains "dispatch: the launch's one writer, in the shared library" "payload/scripts/lib/roster.sh:roster_dispatch_event" "$DSP"
 expect_contains "dispatch: the planted second writer beside it" "payload/scripts/lib/planted-writers.sh:planted_dispatch" "$DSP"
 BRN="$(printf '%s\n' "$AFTER" | awk -F'\t' '$1 == "shared" && $2 == "born" { print $3 }')"
 expect_contains "born: the units library's one writer" "payload/scripts/lib/units.sh:units_born_event" "$BRN"

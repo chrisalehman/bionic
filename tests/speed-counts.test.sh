@@ -443,11 +443,23 @@ dk_reach() {
 SL_ROOTS="$(awk '/^(_proof_facts|_proof_facts_held|proof_step_held)\(\)/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$SC_LIB/proof.sh" \
   | grep -oE '(^|[^A-Za-z0-9_])reader_[a-z_]+' | sed 's/^[^r]*//' | sort -u | tr '\n' ' ')"
 SL_REACH="$(dk_reach "$SC_LIB" $SL_ROOTS)"
-expect_contains "LIBS-7 the folds' reader code names the fold and the place's questions" "reader_facts reader_log reader_log_stamp reader_q_approved" "$SL_ROOTS"
+expect_contains "LIBS-7 the folds' reader code names the fold, its loader and the place's questions" "reader_facts reader_fold_load reader_log reader_log_stamp reader_q_approved" "$SL_ROOTS"
 expect_contains "LIBS-8 the measure from them reaches the reader and the field reader its questions run" "fields.sh plan-read.sh reader.sh" "$SL_REACH"
 SL_KEY="$(bash -c '. "$1/proof.sh" && printf "%s\n" $_PROOF_FACTS_LIBS' _ "$SC_LIB" 2>/dev/null | sort | tr '\n' ' ')"
 expect_eq "LIBS-9 the facts key sums every library the folds' reader code can read (key: $SL_KEY)" "" \
   "$(for l in $SL_REACH; do case " $SL_KEY" in (*" $l "*) ;; (*) printf '%s ' "$l" ;; esac; done)"
+
+section "§FOLD-KEY: a kept fold is served only to a process whose proof library made it"
+# fails-when: the kept or the held fold's key leaves out the proof library's sum, so a copy whose proof.sh is one line
+# apart is served the fold another copy kept. Asked once each with no hold (A, A, D), then in one hold (A, D).
+cp -R "$SC_LIB" "$SL_DIR/libD"; printf '\n# a proof library one line apart\n' >> "$SL_DIR/libD/proof.sh"; mkdir -p "$SL_DIR/tmp-fk"
+FK_RC="$( cd "$SL_DIR/proj" && env TMPDIR="$SL_DIR/tmp-fk" HOME="$SL_DIR/home" bash -c '
+    ask() { BIONIC_COUNT="$1/$3.count" bash -c ". \"\$1/proof.sh\" && _proof_facts \"\$2\" >/dev/null" _ "$1/$2" "$4"; }
+    ask "$1" libA ka "$2" && ask "$1" libA ka2 "$2" && ask "$1" libD kd "$2" && . "$1/libA/proof.sh" && proof_hold_begin || exit 2
+    ask "$1" libA ha "$2" && ask "$1" libD hd "$2"; r=$?; proof_hold_end; echo "$r"' _ "$SL_DIR" "$SL_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
+expect_eq "FK-0 the five askers each exited 0" 0 "$FK_RC"
+expect_eq "FK-1 with no hold A folds, a second A is served A's kept fold, and D folds for itself" "1 0 1" "$(sl_n ka fold) $(sl_n ka2 fold) $(sl_n kd fold)"
+expect_eq "FK-2 in one hold D folds for itself after A and is not served A's fold" "fold 1 held 0 libs 1" "$(sl_of hd)"
 
 section "§TRUST: the log's writer trusts a hold exactly where the facts' reader trusts one"
 # fails-when: lib/log.sh `_log_moved` and lib/proof.sh `_proof_held_dir` part on a directory: a hold the reader trusts

@@ -60,9 +60,10 @@ set +x +v
 #      plan, a copied loader, whatever its REFUSING list names. A pass prints its counts on one `one-reader:` line. A
 #      head holding no hooks/ and payload/scripts/ has no copy to count, and passes with one `one-reader:` line saying
 #      so; a head that cannot be written out, or a judge with no copy check, is ONE line and exit 2.
-#   7. the two sizes: the head's executable and comment characters, each against BIONIC_CHECK_RELEASE's. One above
-#      the release's and its base's is ONE line and exit 1. A pass prints `size: executable <n>/<r> · room <n> ·
-#      comment <n>/<r> · room <n>`; no release named holds neither; a release not counted is ONE line and exit 2.
+#   7. the two sizes: the head's executable and comment characters, each against its ceiling, BIONIC_CHECK_RELEASE's
+#      number; the release SIZE_BUDGET names raises the executable one by its rate. One above its ceiling and its base's
+#      is ONE line and exit 1. A pass prints `size: executable <n>/<r>[+<budget>] · room <n> · comment <n>/<r> · room
+#      <n>`; no release named holds neither; a release not counted is ONE line and exit 2.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; an
 #      unapproved copy is ONE line after `release-check: ` and exit 1, a pass its `copies:` line.
 #
@@ -373,24 +374,30 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
 fi
-# size_over <number> <tip> <release> [<base>] -> 1 and ONE line when the tip is above the release's and its base's.
+# The budget the person stated for one release: its tag and the rate its executable ceiling rises by, rounded down.
+# Every other release, and every comment number, is held at the release's own count.
+SIZE_BUDGET="v2.3.0 15/1000"
+# size_over <number> <tip> <ceiling> <shown> [<base>] -> 1 and ONE line when the tip is above the ceiling and its base's.
 size_over() {
-  [ "$2" -gt "$3" ] && { [ -z "${4:-}" ] || [ "$2" -gt "$4" ]; } || return 0
-  echo "release-check: size: $1 $2/$3 · over $(( $2 - $3 )) — the landing grows it past the release at ${rel:0:12}"
+  [ "$2" -gt "$3" ] && { [ -z "${5:-}" ] || [ "$2" -gt "$5" ]; } || return 0
+  echo "release-check: size: $1 $2/$4 · over $(( $2 - $3 )) — the landing grows it past the release at ${rel:0:12}"
   return 1
 }
 # size_check -> check 7. A head that cannot be counted is the cap's refusal, said once there.
 size_check() {
-  local x m rx rm bx="" bm="" bad=0
+  local x m rx rm cx xl r bx="" bm="" bad=0
   [ "$head_rc" -eq 0 ] || return 0
   set -- $head_n; x="$3" m="$4"
   if [ -z "$rel" ]; then echo "size: executable $x · comment $m — no release named, so neither is held"; return 0; fi
   [ -n "$rel_n" ] || { echo "release-check: refused — size cannot count the release at $rel"; return 2; }
   set -- $rel_n; rx="$3" rm="$4"
+  set -- $SIZE_BUDGET; r="$2"
+  set -- $(git rev-parse "$rel^{commit}" "refs/tags/$1^{commit}" 2>/dev/null)
+  cx="$rx" xl="$rx"; [ "$#" -ne 2 ] || [ "$1" != "$2" ] || { cx=$(( rx + rx * $r )); xl="$rx+$(( cx - rx ))"; }
   [ -z "$base_n" ] || { set -- $base_n; bx="$3" bm="$4"; }
-  size_over executable "$x" "$rx" "$bx" || bad=1
-  size_over comment "$m" "$rm" "$bm" || bad=1
-  [ "$bad" -ne 0 ] || echo "size: executable $x/$rx · room $(( rx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}"
+  size_over executable "$x" "$cx" "$xl" "$bx" || bad=1
+  size_over comment "$m" "$rm" "$rm" "$bm" || bad=1
+  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · room $(( cx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}"
   return "$bad"
 }
 # The size checks run whatever the release heading says; each tree is counted once, one not counted reads as empty.
