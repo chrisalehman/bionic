@@ -44,10 +44,9 @@
 #                   Known limits states its own count; Migration names every row that added a refusal; every build
 #                   row names its record; the 1.18.0 block is as released; help.md and version.md read the version
 #                   and `render.sh --check` is green. Each rule has a doctored copy.
-#   §REL-1.28.0     the release check run on a repository holding the real 1.28.0 entry and its run's own deferred
-#                   and moved lines, cut from the closed plan as finding events into tests/fixtures/release-check/: a
-#                   deferral the person later moved to fixed is not held, every other deferred sentence stands under
-#                   Known limits and the check passes; with its Known limits removed it fails one line for each.
+#   §REL-1.28.0     the check run on a repository holding the real 1.28.0 entry and its run's deferred and moved
+#                   lines (tests/fixtures/release-check/): a deferral later moved to fixed is not held, every other
+#                   sentence stands under Known limits and it passes; with them removed it fails one line each.
 #   §JUDGE          the person's word moves the judge: `check-from` refuses words no prompt holds and a commit the
 #                   working head does not hold; on their words a later landing that rewrites the check is run by the
 #                   judge's copy, and its line names the judge, the words and who typed them.
@@ -69,10 +68,9 @@
 #                   one kept from the base, or moved, passes.
 #   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are refused.
 #
-# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory with real
-# commits; nothing is a mock of git. The list file lives outside every checkout and holds one
-# made-up entry. The real tree is never written; §CORR reads its CHANGELOG.md and writes only
-# doctored copies under the scratch directory. SYNTHESIZED: the versions and the entry.
+# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory; nothing mocks git. The list file
+# lives outside every checkout and holds one made-up entry. The real tree is never written; §CORR reads its
+# CHANGELOG.md and writes only doctored copies under the scratch directory.
 #
 # Usage: bash tests/release-check.test.sh
 #
