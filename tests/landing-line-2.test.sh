@@ -157,7 +157,7 @@ ll_one_tree() {  # <dir> <with: real | spy | none> -> the tree: tests/run.sh, te
   cp "$REPO/tests/run.sh" "$1/tests/run.sh"
   printf '#!/bin/bash\necho "cwd=$(pwd -P) store=${BIONIC_GATE_DIR-unset} admit=${BIONIC_GATE_ADMIT-unset} held=${BIONIC_HELD-unset}"\nexit 3\n' > "$1/tests/x.test.sh"
   case "$2" in
-    real) mkdir -p "$1/payload/scripts/lib" && cp "$LL_SUITE_LIB" "$1/payload/scripts/lib/suite.sh" ;;
+    real) mkdir -p "$1/payload/scripts/lib" && cp "$LL_SUITE_LIB" "${LL_SUITE_LIB%/*}/detach.sh" "$1/payload/scripts/lib/" ;;
     spy) mkdir -p "$1/payload/scripts/lib"
          printf 'bionic_suite_exec() { printf "%%s\\n" "$*" >> "%s/spy.log"; ( cd "$1" && bash "$2" ); }\n' "$1" > "$1/payload/scripts/lib/suite.sh" ;;
   esac
@@ -753,7 +753,7 @@ GP_CAR="$(ll_carrier)"
 RG="$(ll_rworld)"; ll_commit_suite "$RG" T1 a "$(ll_block_body g-T1 a green)"
 GP_KEY="$(_line_landing_key "$RG" "$(ll_plan "$RG")" T1)"
 expect_eq "(g0-pre) the older landing's lease is opened, carried by a live process, with no request in the store" "0 yes 0" \
-  "$(ll_lease_gate gate_landing_open "$GP_OLD" "$GP_CAR" 3600) $(ll_lease_carried "$GP_OLD" && echo yes) $(ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | grep -c '^[0-9]')"
+  "$(ll_lease_gate gate_landing_open "$GP_OLD" "$GP_CAR") $(ll_lease_carried "$GP_OLD" && echo yes) $(ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | grep -c '^[0-9]')"
 ll_verb_bg "$RG" T1 "$WORLD_ROOT/g1.out"; G1_BG=$!
 expect_true "(g1-pre) the drainer carrying T1 opened T1's lease, carried" wait_for 20 ll_lease_carried "$GP_KEY"
 expect_false "(g1) no run of T1 starts in the 2 s while the older lease is open, though it holds no request" wait_for 2 ll_has_lines "$LL_SIG/g-T1.runs" 1
@@ -1075,9 +1075,9 @@ git -C "$SL/.worktrees/T1" merge -q --no-edit wave/x && sed -i '' '/§RUN/d' "$S
   '| REQ-1 | r | AC-9.3 | hermetic | `tests/run.sh --only b.test.sh` → it says "the gone words" | x | T1 |' \
   '| REQ-1 | r | AC-9.4 | hermetic | `tests/run.sh --only b.test.sh` → it says the gone words | x | T1 |' \
   '| REQ-1 | r | AC-9.5 | hermetic | `tests/run.sh --only a.test.sh` §RU, a prefix of the name the row deletes | x | T1 |'; } >> "$SLP"
-( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^dispatch_event() {/,/^}/p' "$REPO/hooks/execution-recorder.sh")"
-  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$SL" BIONIC_SID="$WORLD_SID"
-  dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$SLP" )
+( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$REPO/payload/scripts/lib/roster.sh")"
+  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$SL" BIONIC_SID="$WORLD_SID" _RULING_LIB_DIR="$REPO/payload/scripts/lib"
+  roster_dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$SLP" )
 SL_REC="$(ll_field "$(ll_ev "$SL" dispatch | tail -1)" criteria)"
 expect_eq "(sl0) the dispatch records each criterion's sum, as the plan reads it, on its event" \
   "$(bash -c '. "$1" && plan_read_criterion_sums "$2"' _ "$REPO/payload/scripts/lib/plan-read.sh" "$SLP" | tr '\t\n' ':,' | sed 's/,$//')" "$SL_REC"

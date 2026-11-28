@@ -175,7 +175,10 @@ expect_absent "a contract-complete dispatch prints no BLOCKED refusal on stderr"
 expect_absent "…and nothing about an unarmed sweeper" "sweeper" "$GATE_ERR"
 expect_status "the roster file exists at the per-session path" "0" "$([ -f "$R10" ] && echo 0 || echo 1)"
 expect_contains "the roster carries a versioned schema header" "roster-state/v1" "$(head -1 "$R10" 2>/dev/null)"
-expect_status "exactly one row was appended" "1" "$(roster_rows "$R10")"
+expect_status "exactly one live launch line was appended" "1" "$(roster_rows "$R10")"
+# RECORD FIRST: the wall writes the launch `launching` before it judges it, then admits it `intended`, so the two
+# lines stand in that order (hooks/dispatch-preflight.sh THE RECORD). roster_rows above reads only the live one.
+expect_status "…recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$R10")"
 
 ROW=$(roster_nth_row "$R10" 1)
 expect_contains "the row's leading field is the schema version" "roster-state/v1" "$(printf '%s' "$ROW" | cut -d'|' -f1)"
@@ -277,8 +280,13 @@ expect_contains "the refusal names the waiver escape verbatim" "Deliverable-waiv
 # The wrong fix would be the environment attestation's — this refusal is a
 # different one and must not send the operator to re-run the probe.
 expect_absent "the refusal does not name the attestation fix command" "preflight-probe.sh" "$GATE_ERR$GATE_REASON"
-expect_status "a refused dispatch writes no roster row" "1" \
-  "$([ -f "$(roster_path "$REPO" "$SID_A")" ] && echo 0 || echo 1)"
+# RECORD FIRST: the launch is recorded `launching` before the wall judges it, so a refusal leaves no LIVE row but it
+# does leave the record — the launching line and the refused line that closes it — so a refusal that left its
+# launching line open would be caught here, not pass as a clean no-row.
+RP_REF="$(roster_path "$REPO" "$SID_A")"
+expect_status "a refused dispatch leaves no live or intended row" "0" "$(roster_rows "$RP_REF")"
+expect_status "…but records the launch then closes it: every launching line matched by its refused" \
+  "closed" "$(roster_refusal_closed "$RP_REF")"
 
 # deliverable PRESENT: wholly unaffected
 REPO=$(make_repo r10w2 yes)

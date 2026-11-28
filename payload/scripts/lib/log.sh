@@ -17,8 +17,8 @@
 #
 # THE CLOSED LIST. LOG_TYPES is every event type a line may carry: the 28 of the kernel map, `hand`
 # (any act taken by hand to keep the run going), `drop` (a row's work no longer owed, in the person's
-# words) and `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
-# lib/roster.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
+# words), `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
+# lib/roster.sh) and `batch` (the rows the line proves together on one commit: lib/line.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
 # no question for.
 #
 # EXITS. 0 appended; 2 refused with the file untouched (no type, a type outside the list, a field that is
@@ -43,7 +43,7 @@ bionic_need worktree.sh _wt_proofs_put
 bionic_need seal.sh seal_write
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling batch "
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"
