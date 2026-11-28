@@ -364,11 +364,8 @@ for SC_C in $SC_CMDS; do
 done
 
 section "§APPEND: an append to a sealed run starts no more programs than when the seal was written after each line"
-# fails-when: the line's tag, or the seal's accounting of it, starts programs a builtin could spare, so one append to a
-# sealed run starts more than SA_CEILING, the count of an append whose seal was checked and written again after it.
-# The probe appends once to a copy of the n snapshot, sealed where it lies, in a shell whose PATH holds only stand-ins:
-# one for every program the suite's PATH holds, each logging its name and running the real one, so no start through
-# PATH goes uncounted.
+# fails-when: one append starts more programs than SA_CEILING, the count when the seal was rewritten after each line.
+# PATH holds only stand-ins, one per program on the suite's PATH, each logging its name and running the real one.
 SA_CEILING=21
 SA_DIR="$TMPROOT/n/append"; rm -rf "$SA_DIR" && cp -Rp "$TMPROOT/n/snap" "$SA_DIR"; mkdir -p "$SA_DIR/stand"
 SA_P="$SA_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"; SA_L="$SA_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"

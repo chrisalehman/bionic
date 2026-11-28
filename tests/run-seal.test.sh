@@ -7,14 +7,13 @@
 #             a worktree lands in the common directory, never in the tree's own git directory, and a plan
 #             reached through a linked directory is the same seal.
 #   §SEAL     verify, write and remove driven directly: no seal, clean, and each road of a change named by
-#             what and how; a hand line stays caught through honest appends until the run is vouched for;
-#             a seal that stands is seen standing, and one out of shape, or of the earlier shape, is none.
+#             what and how; a hand line stays caught until vouched for; a seal out of shape, or of v1, is none.
 #   §LOCK     a held lock turns a call away in well under a hook's ten seconds with nothing written; a dead
 #             holder's lock is taken over; honest appends racing each other leave the run clean.
-#   §KILLED   an appender killed the moment its write returns leaves a line the next check reads clean.
-#   §NO-RESEAL  an append made while the seal's home cannot be written reads clean once it can be read.
-#   §ORPHAN-CHILD  a child whose parent has exited appends beside a second writer: the run reads clean.
-#   §HAND-LINE  a line written by hand, and a tool line copied by hand, each read added.
+#   §KILLED   an appender killed after its write leaves the run clean.
+#   §NO-RESEAL  so does one whose seal home is read-only,
+#   §ORPHAN-CHILD  and an orphan beside a second writer.
+#   §HAND-LINE  a hand line, and a tool line copied by hand, read added.
 #   §CLOSE    a plan moved off a standing seal reads gone; a seal removed before the move leaves none,
 #             by the old path too; a removal under a held lock exits 75 and keeps the seal.
 #   §PLAN     the write hook seals the plan in its after-arm: an admitted Write, then an admitted Edit,
@@ -33,9 +32,8 @@
 #   §TOOLS    the same roads by Write and Edit through the write hook, then the commit.
 #   §CHANGED  a caught change: the refusal names the log and both replies, the ask it opens is in the log
 #             the seal names, and the sitrep lists it, the plan gone too.
-#   §PUT-BACK  a changed plan, its commit refused, written back to its vouched bytes: the next commit's check
-#             reads it clean and closes the ask; a plan removed and put back the same.
-#   §PUT-BACK-LOG  the same with a hand line in the log: the run still reads the log added to.
+#   §PUT-BACK  a refused plan written back reads clean at the next commit, which closes the ask.
+#   §PUT-BACK-LOG  with a hand log line too, the log still reads added.
 #   §CHANGED-WORDS  the changed-run refusal asks for the person's words as a plain message, names the verb as the
 #             orchestrator's act, and offers no command behind a shell escape; the staged ask says the same.
 #   §KEPT     the kept place, the kept facts, then both, rewritten by hand to read delivered with plan,
@@ -51,8 +49,7 @@
 #   §ACCEPT   accept is taken only on words a session the log bound as sealed typed, then the run is clean
 #             and one line names the word and the change.
 #   §ABANDON  abandon is taken only on words a session typed, and on them it ends the run.
-#   §JUDGE    the one judgment of a changed seal: refused with the ask staged, and nothing kept, so a plan put
-#             back reads clean; a held seal is refused; both callers ask it and none of them writes the seal.
+#   §JUDGE    the one judgment of a changed seal: refused, the ask staged, nothing kept; both callers ask it.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 #
@@ -218,7 +215,6 @@ wait
 expect_eq "eight appends racing each other all landed" 11 "$(wc -l < "$L" | tr -d ' ')"
 expect_eq "and the run verifies clean" clean "$(seal_verify "$P")"
 
-# One append in a shell of its own whose write is wrapped: <wrap> runs once the real write has returned.
 wrapped() {  # <why> <wrap> -> the append made, the wrap run after its write
   { ( . "$LIB/log.sh"; eval "_sw_$(declare -f _wt_proofs_put)"; eval "_wt_proofs_put() { _sw__wt_proofs_put \"\$@\"; local r=\$?; $2; return \$r; }"
     RUN_LOG="$L" log_append hand what=note "why=$1" ) >/dev/null 2>&1; } 2>/dev/null
@@ -226,20 +222,17 @@ wrapped() {  # <why> <wrap> -> the append made, the wrap run after its write
 export LIB L; export -f wrapped
 . "$(dirname "$0")/lib/wait.sh"
 section "KILLED"
-# fails-when: the tag is written in a second write after the line, so an appender killed between them leaves a line no
-# check accounts for.
+# fails-when: the tag is written in a second write after the line.
 base; wrapped "a killed writer" 'bionic_id; kill -9 "${BIONIC_ID%%.*}"'
 expect_eq "the killed appender's line is in the log" 1 "$(/usr/bin/grep -c '|why=a killed writer|' "$L")"
 expect_eq "and the next check reads clean" clean "$(seal_verify "$P")"
 section "NO-RESEAL"
-# fails-when: a line's accounting is kept in the seal's file, so an append made while the home cannot be written is read
-# as added once it can be.
+# fails-when: a line's accounting is kept in the seal's file.
 base; chmod a-w "$HOME_DIR"; put "a line the home could not take"; rc=$?; chmod u+w "$HOME_DIR"
 expect_eq "an append with the home read-only exits 0 and lands" "0|1" "$rc|$(/usr/bin/grep -c '|why=a line the home could not take|' "$L")"
 expect_eq "and the next check reads clean" clean "$(seal_verify "$P")"
 section "ORPHAN-CHILD"
-# fails-when: the check trusts who holds the lock, so a child whose parent has exited, slow between its write and its
-# accounting, has its lock taken by a second writer that reads its line as added.
+# fails-when: the check trusts who holds the lock.
 base; rm -f "$SB/orphan".*
 bash -c '( wrapped "an orphan" ": > \"$1.wrote\"; sleep 3"; : > "$1.done" ) & exit 0' _ "$SB/orphan" 2>/dev/null
 expect_true "the orphan wrote its line, its parent gone" wait_for 10 test -f "$SB/orphan.wrote"
@@ -249,7 +242,7 @@ expect_eq "and the check made while the orphan still runs reads clean" "clean|wr
 expect_true "the orphan finished" wait_for 10 test -f "$SB/orphan.done"
 expect_eq "and the check after it reads clean" clean "$(seal_verify "$P")"
 section "HAND-LINE"
-# fails-when: a copied tool line is taken by its tag alone, so a line copied by hand reads as the tool's.
+# fails-when: a copied tool line is taken by its tag alone.
 base; put "a tool line"; printf 'run/v1|ev=hand|what=note|why=by hand|at=d\n' >> "$L"
 expect_eq "a line written by hand reads added" "changed what=log how=added" "$(seal_verify "$P")"
 base; put "a tool line"; tail -n 1 "$L" >> "$L"
@@ -532,8 +525,7 @@ expect_contains "the staged ask says the person rules by a plain message" "the p
 rm "$GP"
 expect_regex "the ask of the changed log is listed still, with the plan then removed" "$SA" "$(sitrep_asks)"
 section "PUT-BACK"
-# fails-when: a catch is kept once made, so a plan written back to the bytes last vouched for still reads changed, or
-# its ask stays open with nothing left to rule on.
+# fails-when: a catch is kept once made.
 closes() { /usr/bin/grep -c '^run/v1|ev=ask|key=seal:changed|reply=' "$GL"; }   # -> the close lines of the run's seal ask
 while IFS="|" read -r label first change <&3; do
   world; cp "$GP" "$SB/keep"; eval "$change"; gate "git commit -m x"
@@ -549,7 +541,7 @@ the plan edited|PC|printf "| T9 | x |\n" >> "$GP"
 the plan removed|PG|rm "$GP"
 ROWS
 section "PUT-BACK-LOG"
-# fails-when: writing the plan back vouches the log, so a hand line beside the plan's change is let through with it.
+# fails-when: writing the plan back vouches the log.
 world; cp "$GP" "$SB/keep"; printf '| T9 | x |\n' >> "$GP"; printf 'run/v1|ev=step|n=9|at=z\n' >> "$GL"; gate "git commit -m x"
 expect_eq "a plan and a log changed: the plan is named first" "$PC" "$GLINE"
 cp "$SB/keep" "$GP"; gate "git commit -m x"

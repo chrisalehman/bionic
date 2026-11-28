@@ -10,12 +10,9 @@
 #   §LOAD    a shell already holding the field reader and the tree library still gets the landing library from log.sh.
 #   §TYPES   a hyphenated type no list holds and a retired word are refused; each of the 30 listed types is accepted,
 #            and the list holds those thirty and no more.
-#   §SEAL    each line to a sealed run carries its tag: an append to a sealed run leaves it clean; a hand change to
-#            the log or the plan reads changed at the next check, whose appends still land and clear nothing; an open
-#            run with no seal, or with one of the earlier shape, is sealed as found, once, with one hand line
-#            `what=seal` ahead of the caller's; a closed run and a dry call seal nothing as found; an epic's log and a
-#            tree's linked spelling find their plan; a held lock costs the append nothing; eight racing appends leave
-#            the run clean.
+#   §SEAL    a tagged append leaves a sealed run clean; a hand change reads changed and appends clear nothing; an open
+#            run with no seal, or an earlier-shape one, is sealed as found once, with one `what=seal` line; a closed run
+#            and a dry call are not; an epic's log and a tree's link find their plan; a held lock costs nothing.
 #
 # FIXTURE FIDELITY. The log is a real file in a scratch directory; only its path is synthesized. §SEAL's world is a
 # real `git init` with a real linked worktree, and its hand changes are the shell writes a person would type.
