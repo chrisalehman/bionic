@@ -15,10 +15,7 @@
 # supplies the roster file patrol_roster_state reads directly off disk — no
 # session-poker, no cron table, nothing that needs a live CLI.
 #
-# NO doctor.test.sh EXISTED BEFORE THIS SUITE. The broad one
-# fingerprinted a whole fixture machine and was deleted at 8582861 (epic-18
-# wave-03, the reliability ruling) with nothing replacing it — this suite
-# covers only the Patrol section, scoped the way tests/rc-item.test.sh scopes
+# This suite covers only the Patrol section, scoped the way tests/rc-item.test.sh scopes
 # to one setup-managed item rather than re-fingerprinting the world.
 #
 # ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below
@@ -100,22 +97,19 @@ make_repo_with_roster() {  # <sid> <open-names...> -- <closed-names...> -> repo 
   local mode=open
   for nm in "$@"; do
     if [ "$nm" = "--" ]; then mode=closed; continue; fi
-    # THE INVENTED `ts=` IS GONE (S17, on S14's F-S14-2). This fixture carried a field
-    # no production writer has ever emitted and no reader in the fleet consumes — proven
-    # by grep over payload/hooks and payload/scripts — for as long as nothing checked.
-    # `roster_row` refuses the key outright, which is the point: a fixture cannot invent
-    # a field the fleet has no reader for.
+    # NO INVENTED FIELD: `roster_row` refuses a key no production writer emits, so a
+    # fixture cannot invent a field the fleet has no reader for.
     roster_row_fixture status=intended session="$sid" name="$nm" >> "$f"
     # THE MARKER IN THE SHAPE ITS ONE ORIGINATOR WRITES IT, `state=` and all
     # (hooks/landing-gate.sh's `SWEPT_SCHEMA` printf). A closing marker says
     # `state=MET`; a marker that says anything else is a contract the sweep
-    # judged UNMET, and since S17 those travel — `adopt_copy_marker` copies a
+    # judged UNMET, and those travel — `adopt_copy_marker` copies a
     # predecessor's verdict verbatim onto a successor's roster. A fixture that
     # wrote no `state=` at all could not tell the two apart, which is precisely
-    # the distinction `patrol_roster_state` now makes.
+    # the distinction `patrol_roster_state` makes.
     #
     # AND THE ACK THAT ACTUALLY CLOSES IT. A MET marker records that
-    # a landing was seen, not that the agent left, so it closes nothing on its own any more:
+    # a landing was seen, not that the agent left, so it closes nothing on its own:
     # `patrol_roster_state` asks `roster_open_names`, which closes a name only on a sweeper
     # ledger ack stamped after the row's `launched_at=` (the fixture writer's default,
     # 2026-09-02T00:00:00Z). The marker stays because it is what a landed row carries; the ack
@@ -177,13 +171,11 @@ plant_agent_dispatch() {  # <transcript> <tool_use_id>
 
 # the tool directory: the fixture's, not the machine's
 
-# A WHOLE RUN USED TO SHELL OUT TO WHATEVER THIS MACHINE HAD INSTALLED. Doctor asks `claude plugin list`,
-# `claude mcp get`, `npm list -g`, `pnpm store path`, `uv --version` and `notebooklm --version`, and every
-# launch here inherited the runner's PATH, so each of them ran the real tool (a traced whole run on a laptop
-# that has all six reached ten of those calls and took 13 s; under the directory below, 5 s). A hermetic
-# suite must not read the machine it runs on: what the page prints would then depend on what the developer
-# has installed, and each launch pays for those tools' start-up. The two sister suites (doctor-version,
-# doctor-reads) already launch the doctor on a PATH replaced by a fixture directory; this is the same.
+# A HERMETIC SUITE MUST NOT READ THE MACHINE IT RUNS ON. Doctor asks `claude plugin list`, `claude mcp get`,
+# `npm list -g`, `pnpm store path`, `uv --version` and `notebooklm --version`; on the runner's PATH each would run
+# the real tool, what the page prints would depend on what the developer has installed, and each launch would pay
+# for those tools' start-up. So, as in the two sister suites (doctor-version, doctor-reads), the doctor is launched
+# on a PATH replaced by a fixture directory.
 #
 # WHAT IS IN IT. Only programs doctor itself RUNS (and the ones this suite's fixtures rely on under it),
 # symlinked from the real ones, the list the sister suites carry. NOTHING doctor only ASKS ABOUT is in it:
@@ -204,31 +196,25 @@ for _t in $_TOOLS_REAL; do
   else _TOOLS_MISSING="${_TOOLS_MISSING}${_TOOLS_MISSING:+ }${_t}"; fi
 done
 
-# THE SHELL RC AND HOME ARE FIXTURES, NOT THE MACHINE'S. PATH is already the tool directory; HOME and the rc
-# were still the host's, so the page printed host-derived lines (the shell proxy row, the renderer and browser
-# rows) that no row here reads. An empty rc, as the sister suites carry.
+# THE SHELL RC AND HOME ARE FIXTURES, NOT THE MACHINE'S: the host's would print host-derived lines (the shell
+# proxy row, the renderer and browser rows) that no row here reads. An empty rc, as the sister suites carry.
 FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
 # driving doctor
 
-# THE PROBE BOUND IS 15 SECONDS, THE DOCTOR'S OWN DEFAULT, ON EVERY LAUNCH. It was 3, and no row here is
-# about a probe that hangs: `_patrol_scan` (lib/patrol.sh) runs its jq over the session's transcript under
-# `detect_bounded` at this bound, and a scan cut short returns nothing, so the session has no Patrol job and
-# the page drops it whole. On a busy machine a jq that took over 3 s therefore decided a row about idle time
-# (row 81 went red once under load, 82 stayed green). A fixture's bound must not decide a row that is not
-# about the bound, and `detect_bounded` returns within a tenth of a second of the probe ending, so a
-# generous bound costs a fast probe nothing.
+# THE PROBE BOUND IS 15 SECONDS, THE DOCTOR'S OWN DEFAULT, ON EVERY LAUNCH. No row here is about a probe that
+# hangs: `_patrol_scan` (lib/patrol.sh) runs its jq over the session's transcript under `detect_bounded` at this
+# bound, and a scan cut short returns nothing, so the session has no Patrol job and the page drops it whole. A
+# fixture's bound must not decide a row that is not about the bound, and `detect_bounded` returns within a tenth
+# of a second of the probe ending, so a generous bound costs a fast probe nothing.
 #
 # DOCTOR IS ALWAYS RUN FROM INSIDE THE PROJECT IT IS DIAGNOSING, because that is
 # the only thing that makes its answer addressable: `project_root "$PWD"` is
 # doctor's `DOCTOR_ROOT`, and the Patrol section reports on the sessions belonging
-# to THAT root. Before Section 11 this helper took the claude-home alone and let
-# doctor inherit the test runner's own cwd — this checkout — while every fixture
-# session named a `/var/folders/...` project. The sections passed because doctor
-# filtered on nothing at all; a session from any project on the machine printed
-# here. The cwd is now an argument, and it is the fixture repo the session under
-# test actually lives in.
+# to THAT root. So the cwd is an argument, the fixture repo the session under test lives in: a
+# doctor inheriting the runner's own cwd, while every fixture session names a `/var/folders/...`
+# project, would pass only by filtering on nothing.
 run_doctor() {  # <claude-home> <project-cwd>
   ( cd "$2" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" \
       BIONIC_CLAUDE_HOME="$1" BIONIC_PLUGIN_ROOT="$PAYLOAD" BIONIC_DOCTOR_PROBE_SECONDS=15 \
@@ -334,16 +320,11 @@ expect_no_match "11: the this-repo cwd detail is gone" "*this repo*" "$PB2"
 
 section "Section 7: a firing Patrol with NO roster file and launches in the transcript"
 
-# THE DEFECT THIS SECTION OWNS (Chris, 2026-08-29, on the 1.3.0 plugin):
-# `/bionic:doctor` printed `✓ session 61be8dc9 · 0 open dispatches` while two
-# agents were running. The launch-time hook was never registered in that
-# session — hooks do not survive a continue, a /clear+resume or a
-# /reload-plugins — so no roster file was ever written, and doctor rendered the
-# ABSENCE of the record as the NUMBER zero. Every Patrol tick on that machine
-# was emitting `NOTIFY wall-blind` at the same moment. lib/patrol.sh had both
-# facts the whole time (`patrol-roster/v1 … present=no`, `patrol-wall/v1 …
-# blind=N`); the renderer parsed the first, read neither, and printed a count
-# nobody dispatched.
+# THE DEFECT THIS SECTION OWNS: a session whose launch-time hook was never registered — hooks do
+# not survive a continue, a /clear+resume or a /reload-plugins — writes no roster file, and a
+# doctor that renders the ABSENCE of the record as the NUMBER zero prints `✓ session … · 0 open
+# dispatches` while agents run. lib/patrol.sh has both facts (`patrol-roster/v1 … present=no`,
+# `patrol-wall/v1 … blind=N`), and the renderer must read them.
 #
 # THE ROW KEEPS ITS ✓. The session is live; the roster is the thing that is missing,
 # and that is what the text says.
@@ -364,13 +345,12 @@ PB7="$(patrol_block "$OUT7")"
 
 expect_match "27: an absent roster is rendered as absent, not as a count" \
   "*✓ session ${SHORT7} · roster absent — launches unrecorded*" "$PB7"
-# THE ORIGINAL LIE, WALLED. Not "the number is right now" — the claim itself is
+# THE LIE, WALLED. Not "the number is right" — the claim itself is
 # withdrawn, because a session with no roster has no open-dispatch count to make.
 expect_no_match "28: and the row makes no open-dispatch claim at all" \
   "*open dispatch*" "$PB7"
-# ALL THREE, AND THE WINDOW IS WHY THAT IS STILL THE RIGHT NUMBER (S9). Since the
-# windowing cluster landed, `blind` is counted from the roster's own birth — and with no
-# roster on disk there is no window. These launches
+# ALL THREE, AND THE WINDOW IS WHY THAT IS STILL THE RIGHT NUMBER. `blind` is counted
+# from the roster's own birth — and with no roster on disk there is no window. These launches
 # carry no `timestamp` field at all, which both readers treat as in-window (the
 # alternative, dropping undatable entries, would silently shrink every count on a
 # transcript shape neither reader has seen). Section 12 is where a DATED transcript
@@ -396,15 +376,7 @@ plant_agent_dispatch "$TR8" "toolu_a3"
 OUT8="$(run_doctor "$HOME8" "$REPO8")"
 PB8="$(patrol_block "$OUT8")"
 
-# ONE CURE, ONE SURFACE NOW (bionic 1.4.0, task ADOPT). This used to be a two-reader
-# agreement: hooks/session-poker.sh decided `wall-blind` at tick time and named the
-# repair, and doctor named the same repair hours later off the same `patrol-wall/v1`
-# record. The tick's decision is retired — it inferred a dead dispatch wall from
-# dispatches outnumbering roster rows, and always-on registration removes the condition
-# that made that inference worth drawing — so there is no second speller left to agree
-# with, and a pin against a deleted line would be a pin over air.
-#
-# What remains is worth pinning on its own: the cure doctor prints and the row it prints
+# ONE CURE, ONE SURFACE: the cure doctor prints and the row it prints
 # it beside come from ONE record, `patrol-wall/v1`, whose schema token lives in
 # lib/patrol.sh. Both halves are asserted, so a doctor that stopped reading that record
 # or a library that renamed it goes red.
@@ -519,9 +491,8 @@ section "Section 10: a firing Patrol with NO roster file and NOTHING dispatched"
 # tool_uses. `blind` is the field that separates the two (`agents - rostered -
 # refused`), and a session with no launches has nothing unrecorded.
 #
-# 1.3.0 printed `0 open dispatches` here and that number was TRUE. This task
-# exists to stop doctor claiming a count nobody dispatched; saying "launches
-# unrecorded" over a session that launched nothing is the same error pointed the
+# Here `0 open dispatches` is TRUE. Doctor must not claim a count nobody dispatched, and
+# saying "launches unrecorded" over a session that launched nothing is the same error pointed the
 # other way. This section is the control that keeps the fix from overshooting,
 # and it is why the absent row is gated on `blind > 0` rather than on
 # `present = no`.
@@ -547,19 +518,11 @@ expect_no_match "39: nor earns an unrostered-launch fix line it cannot have" \
 
 section "Section 11: two projects on one machine — doctor answers about ONE"
 
-# THE DEFECT THIS SECTION OWNS (T3 finding 1, AC-35 drive, 2026-09-03). Doctor
-# was driven cold in a session whose cwd was a probe project and printed a PATROL
-# section naming `b1a850c1` (cwd this checkout) and `6c4fe341` (cwd another project's
-# repo) — two sessions belonging to two OTHER projects — while the `active run`
-# row three lines below it resolved the probe project's own plan. Both facts came
-# off the same page, so the page contradicted itself about which machine it was
-# describing.
-#
-# WHERE IT CAME FROM. `patrol_report` (lib/patrol.sh) walks every live session on
-# the machine, and already computes for each one whether its repo is the caller's
-# — it emits `here=yes|no` and has since it was written. doctor.sh's parse loop
-# read `session=`, `open=`, `present=`, `blind=` and `state=`, and never `here=`
-# or `cwd=`: the filter was not wrong, it was absent.
+# THE DEFECT THIS SECTION OWNS: a PATROL section naming sessions that belong to OTHER projects
+# while the `active run` row three lines below it resolves the caller's own plan — the page
+# contradicting itself about which machine it describes. `patrol_report` (lib/patrol.sh) walks
+# every live session on the machine and emits `here=yes|no` for each, so doctor.sh's parse loop
+# reads `here=` beside `session=`, `open=`, `present=`, `blind=` and `state=`.
 #
 # THE ADDRESS IS `project_root`, NOT A STRING COMPARE. `lib/root.sh` is the SSoT
 # every reader in this payload resolves a cwd through, and a session's recorded
@@ -607,13 +570,11 @@ expect_no_match "43: and no row is attributed to the other project's roster" \
 
 section "Section 12: the wall-blind window is scoped to the roster's OWN birth"
 #
-# THE FALSE ALARM THIS CLOSES (S9, ledger P2/T4; the live site is
-# payload/scripts/doctor.sh:1381). lib/patrol.sh counted `agents` and `refused` over the
-# transcript's WHOLE LIFE, so a session that ran a wave BEFORE `.bionic/tmp` was last wiped
-# read that earlier wave's dispatches against a roster that only began at the wipe — and
-# doctor printed `N launches unrostered → re-invoke /bionic:canonical-sdlc` at a wall that
-# had rostered everything asked of it since. The cure it names clears nothing, which is the
-# worst shape a fix line can take.
+# THE FALSE ALARM THIS CLOSES. Counted over the transcript's WHOLE LIFE, `agents` and `refused`
+# would read a session's earlier wave, run BEFORE `.bionic/tmp` was last wiped, against a roster
+# that only began at the wipe — and doctor would print `N launches unrostered → re-invoke
+# /bionic:canonical-sdlc` at a wall that had rostered everything asked of it since. The cure it
+# names clears nothing, which is the worst shape a fix line can take.
 #
 # WHY IT NEEDS ITS OWN FIXTURE. Sections 7 and 8 plant launches with no `timestamp` field,
 # so no window can move their counts — they pin the undatable fallback and say so. Here
