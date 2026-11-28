@@ -476,6 +476,9 @@ expect_empty() { if [ -z "${2:-}" ]; then ok "$1"; else no "$1" "expected no out
 # expect_nonempty <label> <value>
 expect_nonempty() { if [ -n "${2:-}" ]; then ok "$1"; else no "$1" "expected a non-empty value, got nothing"; fi; }
 
+# log_untag — its input with each line's seal tag (lib/seal.sh) dropped.
+log_untag() { sed -E 's/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/|/g'; }
+
 # anchor [-E] <file> <pattern> <expected-count> — the precondition of a mutation.
 # Call it immediately BEFORE the `grep -v` / `sed` that builds the mutant. See the
 # docblock above for why a mutation whose anchor moved proves nothing.

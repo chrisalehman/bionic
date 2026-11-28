@@ -48,7 +48,7 @@ S46_LIB="${FC_LIB}/proof.sh"
   || { echo "release-approval.prelude.sh: cannot load $RA_HERE/session-poker.prelude.sh" >&2; exit 1; }
 POKE_BOUND=180
 
-# ---------- the world ----------
+# the world
 RFC="$(make_repo final)" || { echo "release-approval.prelude.sh: the final fixture was not made" >&2; exit 1; }
 git -C "$RFC" config user.email t@example.com; git -C "$RFC" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RFC/.gitignore"

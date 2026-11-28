@@ -4,7 +4,7 @@
 #     P="$(plan_fixture "$R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" task \
 #            "| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |")"
 #
-# ONE LEDGER SHAPE (D2). The scales differ in their ARTIFACTS and never in the ledger: a wave plan
+# ONE LEDGER SHAPE. The scales differ in their ARTIFACTS and never in the ledger: a wave plan
 # cites a requirements file and a spec, a task plan carries its design as a paragraph in the plan
 # itself. So this helper takes the scale as a parameter and changes only those artifact lines with it.
 #

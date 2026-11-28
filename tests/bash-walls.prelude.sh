@@ -1,5 +1,5 @@
 # tests/bash-walls.prelude.sh — the shared half of the two bash-walls suites
-# (wave-30 T9, D8). NOT A SUITE: the name does not end in `.test.sh`, so the roster glob
+# NOT A SUITE: the name does not end in `.test.sh`, so the roster glob
 # never launches it.
 #
 # tests/bash-walls.test.sh (the composition and every wall's arms) and
@@ -41,13 +41,13 @@ BW_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 [ -r "$BW_HERE/lib/maker-stop.sh" ] && . "$BW_HERE/lib/maker-stop.sh" \
   || { echo "bash-walls.prelude.sh: cannot load $BW_HERE/lib/maker-stop.sh" >&2; exit 1; }
 
-# ---------- fixtures ----------
+# fixtures
 
 [ -r "$BW_HERE/lib/bash-walls-world.sh" ] && . "$BW_HERE/lib/bash-walls-world.sh" \
   || { echo "bash-walls.prelude.sh: cannot load $BW_HERE/lib/bash-walls-world.sh" >&2; exit 1; }
 
 # bw_bind <repo> — an ENGAGED session in <repo> is bound to the plan the case just wrote at
-# `active.md` (wave-23-fixit-1810, REQ-1, D1). An empty marker beside an open plan is the
+# `active.md`. An empty marker beside an open plan is the
 # unbound state, whose newest-plan fallback is announced and never acted on: the evidence
 # gate would judge no commit at all. An unengaged repo stays unengaged.
 bw_bind() {
@@ -74,7 +74,7 @@ arm_roster() { : > "$1/.bionic/tmp/roster-$SID.state"; }
 # orchestrator thread, so the thread it moved work TO must not be nudged), while the
 # agent-context predicate is `agent_id`. A row that wants ONE wall to answer sets both.
 #
-# `timeout` (T3, REQ-3, D4): omitted by default, matching the CLI's own shape — the Bash
+# `timeout`: omitted by default, matching the CLI's own shape — the Bash
 # tool input schema declares it optional and the harness drops the key rather than send a
 # null (record/wave-13-fixit-180/research-R2-walls.md §4). A row driving the repair arm
 # passes a bare integer string; `tonumber` gives it the JSON number type a real payload
@@ -112,12 +112,12 @@ context_of()  { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContex
 # `updated_timeout_of` alone cannot: both read "" from jq's `// empty`.
 updated_timeout_of()  { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.updatedInput.timeout // empty' 2>/dev/null; }
 has_updated_input()   { printf '%s' "$OUT" | jq -e '.hookSpecificOutput.updatedInput' >/dev/null 2>&1 && echo yes || echo no; }
-# updated_command_of — the rewritten command (wave-26 T7): the booking wrap, when one rode.
+# updated_command_of — the rewritten command: the booking wrap, when one rode.
 updated_command_of()  { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.updatedInput.command // empty' 2>/dev/null; }
 # line_of <regex> — the 1-based line of the first stderr line matching, or empty.
 line_of()     { printf '%s\n' "$ERR" | awk -v re="$1" '$0 ~ re {print NR; exit}'; }
 
-# ---------- §EG-6's plan writer and gate drive (also the base of §EG-DERIVE) ----------
+# §EG-6's plan writer and gate drive (also the base of §EG-DERIVE)
 EG6_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 R_EG6="$(mk_repo eg6)" || { echo "bash-walls.prelude.sh: the eg6 fixture was not made" >&2; exit 1; }
 H_EG6="$(git -C "$R_EG6" rev-parse HEAD)"

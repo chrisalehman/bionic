@@ -17,7 +17,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 
-# THE SEAM IS hooks/bash-walls.sh (epic-23 wave-11-lean-spine, T23). This wall is a
+# THE SEAM IS hooks/bash-walls.sh. This wall is a
 # FUNCTION now — `wall_evidence_gate` in payload/scripts/lib/walls.sh — registered through
 # the one PreToolUse|Bash command object that carries all five. Every case below drives
 # that process, which is what a Bash tool call actually starts; the wall's own verdict is
@@ -153,7 +153,7 @@ expect_block "m32-ph a criterion whose proof names a placeholder for its evidenc
 m32_home 8 double human fail "$m32_ap"
 expect_block "m32-t4r a T4 row its approval confirms is refused while the auditor's REFUTED stands" "$M32_H" 'git commit -m "x"' "finding on AC-1.1 stands"
 
-# Section 34: the session never invoked the skill (AC-6)
+# Section 34: the session never invoked the skill
 #
 # THE PAIRED WORLD for every section above. Chris, 2026-09-03: "all guardrails imposed
 # by bionic should only apply when exercising bionic. Nothing should apply until bionic

@@ -9,7 +9,7 @@
 # catch a marker shape hooks/landing-gate.sh stopped producing.
 #
 # WHY EXTRACTED AND NOT SOURCED. `swept_marker_write` moved with the rest of the landing
-# sweep into `payload/scripts/lib/stop.sh` (epic-23 wave-11, T12), where it still sits at
+# sweep into `payload/scripts/lib/stop.sh`, where it still sits at
 # COLUMN ZERO beside the `SWEPT_SCHEMA` it uses. Sourcing that file would pull the four
 # verdict functions and their own dependencies into every suite that wants one marker, so
 # the extraction stays. A hook is free to source root.sh/run.sh/session.sh from the loader's own registry

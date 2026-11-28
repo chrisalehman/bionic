@@ -34,10 +34,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 STEPS_DIR="${BIONIC_SKILLS_DIR}/canonical-sdlc/steps"
@@ -63,7 +59,7 @@ section "§AGREE — every dispatch a step file promises before approval is one 
 #   - a code span `kind: <k>`, read as `kind:<k>`.
 # The agreement holds when the promised set of steps 0-2 is non-empty and inside the admitted set.
 # Equality is not asked: the read-only roles are dispatched at any step on SKILL.md's word, and
-# steps 0-2 need not name each one (A-T21-3).
+# steps 0-2 need not name each one.
 #
 # fails-when: a step sentence promises a dispatch the wall refuses before approval (a planted
 # `bionic:senior-implementor` at Step 2 shows it); the wall's set is unreadable or empty.
@@ -454,7 +450,7 @@ ln_gate ln4 'CHANGELOG.md, scripts/perf/README.md' 'prose: docs/'
 expect_eq "LN.4 a second Files path off the list (a prose: entry that does not hold it): refused" "deny" "$GATE_VERDICT"
 expect_contains "LN.4b …naming that path, not the first one" "Files name scripts/perf/README.md, which is not prose" "$GATE_VERR"
 
-# The wall asks the same list the judge does, which holds the tracked docs home and the docs root as dir/ entries (D11).
+# The wall asks the same list the judge does, which holds the tracked docs home and the docs root as dir/ entries.
 ln_gate ln5 docs/adrs/adr-999-x.md ''
 expect_eq "LN.5 a Files path under the tracked docs home (docs/adrs/…): admitted, as the judge excuses its commit" "allow" "$GATE_VERDICT"
 ln_gate ln6 notes-home/records/x.md 'docs-root: notes-home'

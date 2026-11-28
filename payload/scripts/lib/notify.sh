@@ -20,7 +20,8 @@
 # is letters, digits, `_` and `-`; anything else is refused as a failed send, never put in a URL.
 #
 # THE SEND. `curl -s -f --max-time 5 -H "Title: <prefix> <title>" --data-raw <body>
-# https://ntfy.sh/<topic>` — `--data-raw`, because `-d @x` would read a file named by the body.
+# https://ntfy.sh/<topic>` — `--data-raw`, because `-d @x` would read a file named by the body —
+# with `-H "Priority: <p>"` when the caller sets NOTIFY_PRIORITY to high or urgent.
 # Bounded at five seconds, so a dead network costs a Stop (ten seconds) at most one attempt.
 #
 # NEVER FATAL, NEVER LOUD. `notify_send` returns 0 whatever happens and prints nothing on stdout
@@ -105,7 +106,7 @@ _notify_fail() {  # <why> -> one line in the project's audit stream; nothing pri
 
 # notify_send <title> <body> -> rc 0, always; NOTIFY_RC says what happened (see the header).
 notify_send() {
-  local title body topic prefix t rc=0
+  local title body topic prefix t rc=0 pri=""
   title="$(printf '%s' "${1:-}" | tr '\r\n' '  ')"
   body="${2:-}"
   NOTIFY_RC=1
@@ -119,7 +120,8 @@ notify_send() {
   # The value's own line ending became a trailing space above; one space joins the prefix to the title.
   prefix="${prefix%"${prefix##*[![:space:]]}"}"
   t="${prefix:+$prefix }${title}"
-  curl -s -f --max-time 5 -o /dev/null -H "Title: ${t}" --data-raw "$body" \
+  case "${NOTIFY_PRIORITY:-}" in high|urgent) pri="$NOTIFY_PRIORITY" ;; esac
+  curl -s -f --max-time 5 -o /dev/null -H "Title: ${t}" ${pri:+-H "Priority: $pri"} --data-raw "$body" \
     "https://ntfy.sh/${topic}" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then
     NOTIFY_RC=0

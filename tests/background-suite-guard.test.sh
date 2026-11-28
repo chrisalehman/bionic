@@ -11,7 +11,7 @@
 # refused, `tests/run.sh` is refused unless the row carries it, and `FARM_OUT_ALLOW=1`
 # does not widen either.
 #
-# §WRAP (wave-26 T7, D8) owns the booking wrap: an allowed suite command, on any thread,
+# §WRAP owns the booking wrap: an allowed suite command, on any thread,
 # comes back rewritten into payload/scripts/booked.sh, and the wrapped command behaves as
 # the unwrapped one does when run the way the harness runs a Bash call.
 #
@@ -50,7 +50,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 PAYLOAD_HOOKS="$REPO_ROOT/payload/hooks"
 # A run of this suite may itself be inside a booked command; §WRAP measures an unbooked caller.
 unset BIONIC_SLOT_HELD BIONIC_SLOT_PLACE BIONIC_SLOT_QUIET
-# THE SEAM IS hooks/bash-walls.sh (epic-23 wave-11-lean-spine, T23), and there is no
+# THE SEAM IS hooks/bash-walls.sh, and there is no
 # longer a WRAPPER to drive through. This wall is `wall_background_suite_guard` in
 # payload/scripts/lib/walls.sh, and the partition a wrapper hook used to
 # apply in front of it — an agent context, an armed session — is the first thing that
@@ -71,7 +71,7 @@ FAKE_HOME="$SANDBOX/home"
 mkdir -p "$FAKE_HOME/.claude/projects/-sandbox"
 : > "$FAKE_HOME/.claude/projects/-sandbox/$SID.jsonl"
 
-# ---------- fixtures ----------
+# fixtures
 
 # mk_repo <name> — an ENGAGED, ARMED repo with an empty roster (header only).
 mk_repo() {
@@ -81,7 +81,7 @@ mk_repo() {
   git -C "$repo" config user.email t@example.com
   git -C "$repo" config user.name "T"
   echo seed > "$repo/README.md"
-  # THE PROJECT HAS THE RUNNER'S DOOR (wave-28 T54): the one door fires only where tests/run.sh says --only,
+  # THE PROJECT HAS THE RUNNER'S DOOR: the one door fires only where tests/run.sh says --only,
   # so this world plants the same runner as tests/bash-walls.test.sh's bw_door, committed with the seed.
   mkdir -p "$repo/tests"; printf '#!/bin/bash\n# usage: tests/run.sh [--only <suite>.test.sh ...]\ncase "${1:-}" in --only) shift ;; esac\n' > "$repo/tests/run.sh"
   git -C "$repo" add README.md tests/run.sh
@@ -99,7 +99,7 @@ add_row() {
 }
 
 # dispatched <repo> <agent id> <key=value>... — THE LAUNCH ROW AS THE DISPATCH WALL WRITES IT,
-# then the agent's own start (wave-27 T5, D15, AC-8.1). The row is `status=intended` with
+# then the agent's own start. The row is `status=intended` with
 # `agent_id=` EMPTY, as hooks/dispatch-preflight.sh writes it; the id reaches the roster only
 # through hooks/execution-recorder.sh's SubagentStart arm, driven here with the agent's id and
 # its type. Rows planted with the id already on them hid walk-triage-3's defect: every budget
@@ -108,7 +108,7 @@ add_row() {
 REC="$PAYLOAD_HOOKS/execution-recorder.sh"
 BSG_TYPE="bionic:senior-implementor"
 BSG_TUID=0
-# LAUNCHED NOW (wave-27 T38): the start joins only a launch inside the window it can follow, so the
+# LAUNCHED NOW: the start joins only a launch inside the window it can follow, so the
 # launch row carries the moment the dispatch wall would have stamped. `launched=` writes the row
 # alone and `started` drives the start alone, for a case that needs them apart.
 launched() {  # <repo> <key=value>... — the launch row the dispatch wall writes, nothing else
@@ -142,7 +142,7 @@ started() {  # <repo> <agent id> [agent type] — the agent's own start, through
 # without it is a MAIN-THREAD payload by that wall's own rule, so every suite command
 # below would draw a farm-out deny beside this wall's verdict. The field is added rather
 # than the expectations changed, because an agent-context payload really does carry it.
-# A FIXED, HUGE `timeout` ON EVERY PAYLOAD (T3, REQ-3, D4). `wall_background_suite_guard`
+# A FIXED, HUGE `timeout` ON EVERY PAYLOAD. `wall_background_suite_guard`
 # gained a repair arm between ARM 1 and ARM 2 that rewrites ANY suite call whose timeout is
 # absent or below the harness maximum — and this file's fixtures never declared one, which
 # is exactly the shape that arm now repairs. This suite tests the BUDGET arm (ARM 2) and the
@@ -164,7 +164,7 @@ mk_payload() {  # <cwd> <command> [agent_id] [run_in_background:true|false|omit]
 
 OUT=""; ERR=""; ST=0
 EXTRA_ENV=""
-# THE WRAP IS TAKEN OFF STDOUT INTO ITS OWN VARIABLES (wave-26 T7, D8). An allowed suite
+# THE WRAP IS TAKEN OFF STDOUT INTO ITS OWN VARIABLES. An allowed suite
 # command now comes back rewritten into the booking shim: stdout carries one object whose
 # only content is `updatedInput`. That is not a verdict and not an advisory, so the rows
 # above §WRAP, which read `$OUT$ERR` as "nothing was refused and nothing was said", keep
@@ -268,7 +268,7 @@ expect_empty "B1f …silently" "$OUT$ERR"
 guarded "$R1" 'git status --short'
 expect_eq "B1g a non-suite command is allowed" "0" "$ST"
 expect_empty "B1g …silently" "$OUT$ERR"
-# NO CARRY, IN BYPASS MODE EITHER (wave-34 T2; D11, REQ-1 AC-1.3): the call comes back as typed, and what it
+# NO CARRY, IN BYPASS MODE EITHER: the call comes back as typed, and what it
 # starts asks the gate as the agent its tree names; the main thread's same command alike, by the same reader.
 expect_eq "B1g2 …and comes back as typed in bypass mode: no rewrite, no wrap (B1a2 is the positive)" "" "$WRAP$OUT"
 run_hook "$(mk_payload "$R1" 'git status --short' "")" "$GUARD"
@@ -365,7 +365,7 @@ guarded "$R4D" 'tests/run.sh --only gamma.test.sh' "$OTHER"
 expect_eq "B4d control: …and its off-budget suite refused by its own set" "2" "$ST"
 expect_contains "B4d control: …the set its start joined" "alpha.test.sh" "$VERR"
 
-# B4e — AN AGENT ITS START COULD NOT PLACE IS NOT REFUSED FOR LIFE (wave-27 T38; review pass 8 F3).
+# B4e — AN AGENT ITS START COULD NOT PLACE IS NOT REFUSED FOR LIFE.
 # A type that is not a bionic: role is never joined at its start (the recorder takes bionic roles
 # only), so until its launch call returns it has no row, and a foreground call returns when the
 # agent has finished. 1.11.0 let its named suites run unbudgeted; T5 refused them with a remedy
@@ -390,7 +390,7 @@ expect_contains "B4e4 …printing the amend line for its id" "session-poker.sh a
 mkdir -p "$FAKE_HOME/.claude/projects/-sandbox/$SID/subagents"
 : > "$FAKE_HOME/.claude/projects/-sandbox/$SID/subagents/agent-$ACTOR.jsonl"
 # With NO remedy line printed there is nothing to run, and `bash -c ""` exits 0, so the row would
-# pass on the very defect it pins (wave-27 T59; review pass 36 S3): no line is a failure here.
+# pass on the very defect it pins: no line is a failure here.
 if [ -n "$B4E_FIX" ]; then
   B4E_OUT=$( cd "$R4E" && env HOME="$FAKE_HOME" CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude" \
     BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
@@ -561,7 +561,7 @@ section "B9 — a suite named by a shell VARIABLE is a different refusal (C-5, A
 # Re-spelled (wave-14 T8 c088189 → T18 fcd5a16 → T25): the label "unexpanded name; budget: "
 # read as if the SET named the budget rather than the set of what is ALLOWED; renamed to
 # "unexpanded name; allowed: ".
-# A LITERAL LOOP IS NO LONGER THIS STATE (wave-24 T5, AC-6.3, D9). The reading resolves
+# A LITERAL LOOP IS NO LONGER THIS STATE. The reading resolves
 # `for s in alpha beta` into the two suites it names before the arm compares, so the loop
 # over two on-budget suites passes, and the same loop carrying an off-budget word draws the
 # ORDINARY refusal naming it. The unexpanded refusal is kept for a body that reassigns the
@@ -579,7 +579,7 @@ expect_eq "B9a a variable-named suite is still REFUSED" "2" "$ST"
 expect_contains "B9a …saying the name could not be resolved at hook time" \
   "unexpanded name; allowed: alpha.test.sh" "$ERR"
 # The sentence and its line shape are the ones tests/bash-walls.test.sh 15b5b pins on the same
-# reassigning fixture (wave-24 T28, A-T28.7): one wording, owned by walls.sh's unexpanded arm.
+# reassigning fixture: one wording, owned by walls.sh's unexpanded arm.
 # THE HEADLINE THE READER ACTS ON must not claim the suite is off a budget the hook never
 # managed to check it against.
 

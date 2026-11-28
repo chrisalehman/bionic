@@ -319,7 +319,7 @@ expect_eq "OP3.a …the tick's facts name the ask on an event" "ask-on-event" "$
 wp_ask "$RP" "$PP" owed_close waive:Q1 "the review passed"
 wp_pass "$RP"
 expect_eq "OP3.b …and with that ask closed the same world rests again" "$WP_REST" "$WP_RC"
-# AN OPEN PULL REQUEST IS NOT WAITING ONLY ON THE PERSON (D27): the run's log holds the published request.
+# AN OPEN PULL REQUEST IS NOT WAITING ONLY ON THE PERSON: the run's log holds the published request.
 wp_pr_line >> "$(plan_fixture_log "$PP")"
 wp_pass "$RP"
 expect_ne "OP4 the same world with its pull request published: the pass does not rest" "$WP_REST" "$WP_RC"
@@ -523,22 +523,30 @@ expect_eq "HK1 the watcher is running, two passes made, and it holds one look fi
 wh_kill
 expect_eq "HK2 …the watcher ended, and the file went with it" "0" "$(wl_files)"
 
-section "§HOOK-REST: a run that waits only on the person ends the watcher silently, its record saying why (AC-10.1, the suite's half)"
+section "§NO-REST: on a wait on the person whose ask was never sent, the watcher stays up, its record says it waits on the person, and the ask is sent (AC-19.4)"
 wp_person_world wh-person
 RHP="$WP_R"; wh_fast "$RHP"
+# The channel is declared for this section alone, and the watcher's curl is a stub that keeps its arguments.
+mkdir -p "$TMPROOT/nr-bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$TMPROOT/nr.calls" > "$TMPROOT/nr-bin/curl"
+chmod +x "$TMPROOT/nr-bin/curl"
+printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"; printf 'BIONIC_NTFY_TOPIC=nr-topic\n' > "$WP_CFG/cron.env"
 wp_ask "$RHP" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
-wh_start "$RHP" Stop; wh_wait
-expect_eq "HP1 the plan's approval put to the person and nothing else open: the watcher exits 0" "0" "$WH_RC"
-expect_eq "HP1.a …and says nothing on either stream" "|" "$WH_OUT|$WH_ERR"
-expect_eq "HP1.b …its record says resting, on the person" "resting|person" "$(wh_field "$RHP" state)|$(wh_field "$RHP" why)"
+expect_eq "HP0 precondition: the plan's approval is the one open ask, never sent" "approve:step3" "$(wp_owed "$RHP" owed_unsent)"
+wh_start "$RHP" Stop PATH="$TMPROOT/nr-bin:$PATH"; wh_passes "$RHP" 2; wh_wait 1
+expect_eq "HP1 two passes over the wait, and the watcher is still up, silent" "2|124||" "$WH_SEEN|$WH_RC|$WH_OUT|$WH_ERR"
+expect_eq "HP1.a …its record says it watches, waiting on the person" "watching|$WH_PID|person" \
+  "$(wh_field "$RHP" state)|$(wh_field "$RHP" pid)|$(wh_field "$RHP" wait)"
+expect_contains "HP1.b …and the pass sent the ask, with no turn" "the plan is put to you" "$(cat "$TMPROOT/nr.calls" 2>/dev/null)"
+expect_eq "HP1.c …so nothing is unsent" "" "$(wp_owed "$RHP" owed_unsent)"
 gate_line w99-T9 leaves-the-machine "git push origin wave/99-p" >> "$(gate_of "$RHP")"
-wh_start "$RHP" Stop; wh_wait
-expect_eq "HP2 the same world with a request denied: the watcher wakes instead" "$WP_WAKE" "$WH_RC"
+wh_wait
+expect_eq "HP2 a request denied while it waits: the watcher wakes" "$WP_WAKE" "$WH_RC"
 expect_regex "HP2.a …its line on stderr" '^bionic watch: GATE ' "$WH_ERR"
+rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
-section "§ONLY-PERSON (the stop line): the turn-end hook says once, in one line, that the watch has stopped and that the person's reply starts it again (AC-10.2)"
+section "§ONLY-PERSON (the stop line): the turn-end hook says once, in one line, that the watch waits on the person and sends until they reply (AC-10.2)"
 WS_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
-WS_LINE_WANT="bionic watch: stopped - waiting on you; your reply starts it again"
+WS_LINE_WANT="bionic watch: waiting on you - it sends again until you reply"
 # ws_tx <repo> <prompt time> -> a transcript of one person's prompt, kept outside the repo as the platform keeps it
 ws_tx() {
   jq -nc --arg t "$2" '{type:"user",uuid:"u-ws",isSidechain:false,userType:"external",timestamp:$t,
@@ -561,6 +569,11 @@ ws_rest() {
   printf 'state=resting\nwhy=%s\nat=%s\n' "$2" "$3" > "$(wh_rec "$1")"
   [ -z "${4:-}" ] || printf 'tick-digest/v1\ndigest=%s\nat=%s\n' "$4" "$3" > "$1/.bionic/tmp/tick-digest-$SID.state"
 }
+# ws_wait <repo> <pid> <at> [digest] -> the watch record naming <pid> watching, waiting on the person since <at>
+ws_wait() {
+  printf 'state=watching\npid=%s\nwait=person\nat=%s\n' "$2" "$3" > "$(wh_rec "$1")"
+  [ -z "${4:-}" ] || printf 'tick-digest/v1\ndigest=%s\nat=%s\n' "$4" "$3" > "$1/.bionic/tmp/tick-digest-$SID.state"
+}
 ws_iso() { date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ; }
 # ws_claimed <repo>: wait for wh_start's watcher to claim, as an earlier turn end's has in a live session
 ws_claimed() { local i=0; while [ ! -f "$(wh_rec "$1")" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; }
@@ -568,77 +581,82 @@ ws_watching() {  # <repo> <pid> <claimed seconds ago> -> the record naming a liv
   printf 'state=watching\npid=%s\nstart=%s\nat=%s\n' "$2" "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$2" | awk '{$1=$1; print}')" \
     "$(ws_iso "$3")" > "$(wh_rec "$1")"
 }
-# ws_late_rest <repo> <digest> <seconds>: a watcher claims now and rests on the person <seconds> later, in the background
-ws_late_rest() {
+# ws_late_wait <repo> <digest> <seconds>: a watcher claims now and waits on the person <seconds> later, in the background
+ws_late_wait() {
   sleep 3600 & WS_LATE=$!; ws_watching "$1" "$WS_LATE" 0
-  ( sleep "$3"; ws_rest "$1" person "$(ws_iso 0)" "$2"; kill "$WS_LATE" 2>/dev/null ) & WS_LATE_REST=$!
+  ( sleep "$3"; ws_wait "$1" "$WS_LATE" "$(ws_iso 0)" "$2" ) & WS_LATE_REST=$!
 }
-ws_late_done() { wait "$WS_LATE_REST" 2>/dev/null; wait "$WS_LATE" 2>/dev/null; }
-require_helpers ws_tx ws_stop ws_line ws_rest ws_iso ws_claimed ws_watching ws_late_rest ws_late_done
+ws_late_done() { wait "$WS_LATE_REST" 2>/dev/null; kill "$WS_LATE" 2>/dev/null; wait "$WS_LATE" 2>/dev/null; }
+require_helpers ws_tx ws_stop ws_line ws_rest ws_wait ws_iso ws_claimed ws_watching ws_late_wait ws_late_done
 
 # THE REAL WATCHER. The ask is the release's: the turn-end hook closes a plan step's ask on an approved plan.
 wp_person_world ws-race
 RWS="$WP_R"; wh_fast "$RWS"
 wp_ask "$RWS" "$WP_PLAN" owed_open approve:release "approval: release" "the release card is put to you"
 WS_TX="$(ws_tx "$RWS" "$(ws_iso 120)")"
-wh_start "$RWS" Stop; ws_claimed "$RWS"; ws_stop "$RWS" "$WS_TX" BIONIC_STOP_WATCH_WAIT=60; wh_wait
-expect_eq "OPL1 precondition: the watcher this turn end started rests on the person" "0|resting|person" \
-  "$WH_RC|$(wh_field "$RWS" state)|$(wh_field "$RWS" why)"
+wh_start "$RWS" Stop; ws_claimed "$RWS"; ws_stop "$RWS" "$WS_TX" BIONIC_STOP_WATCH_WAIT=60; wh_wait 1
+expect_eq "OPL1 precondition: the watcher this turn end started stays up, waiting on the person" "124|watching|person" \
+  "$WH_RC|$(wh_field "$RWS" state)|$(wh_field "$RWS" wait)"
 expect_eq "OPL1.a the turn end that leaves the run waiting on the person says the line, once, on the quiet channel" \
   "$WS_LINE_WANT|0|" "$(ws_line)|$WS_RC|$WS_ERR"
 expect_eq "OPL1.b …one systemMessage and nothing else: no turn, no error look" "systemMessage" \
   "$(printf '%s' "$WS_OUT" | jq -r 'keys | join(",")' 2>/dev/null)"
 expect_true "OPL1.c …the line keeps to 66 columns, so the window's line under the platform's label keeps to 80" \
   test "$(printf '%s' "$(ws_line)" | LC_ALL=en_US.UTF-8 wc -m | tr -d ' ')" -le 66
-expect_contains "OPL1.d …and it names the return" "your reply starts it again" "$(ws_line)"
-wh_start "$RWS" Stop; ws_claimed "$RWS"; ws_stop "$RWS" "$WS_TX" BIONIC_STOP_WATCH_WAIT=60; wh_wait
-expect_eq "OPL2 the next turn end over the same resting state: the watcher rests again" "0|resting|person" \
-  "$WH_RC|$(wh_field "$RWS" state)|$(wh_field "$RWS" why)"
+expect_contains "OPL1.d …and it names what ends the wait" "until you reply" "$(ws_line)"
+WS_FIRST="$WH_PID"; wh_start "$RWS" Stop; ws_stop "$RWS" "$WS_TX" BIONIC_STOP_WATCH_WAIT=60; wh_wait
+expect_eq "OPL2 the next turn end over the same wait: its watcher ends, the first still waiting" "0|$WS_FIRST|person" \
+  "$WH_RC|$(wh_field "$RWS" pid)|$(wh_field "$RWS" wait)"
 expect_eq "OPL2.a …and the line is not said a second time" "" "$(ws_line)$WS_ERR"
-# THE WAIT IS WHAT SETTLES IT, timed by hand: this turn end's watcher rests four seconds after its claim.
+WH_PID="$WS_FIRST"; wh_kill
+# THE WAIT IS WHAT SETTLES IT, timed by hand: this turn end's watcher waits on the person four seconds after its claim.
 wp_person_world ws-nowait
 RWN="$WP_R"
 WN_TX="$(ws_tx "$RWN" "$(ws_iso 120)")"
-ws_late_rest "$RWN" n1 4; ws_stop "$RWN" "$WN_TX" BIONIC_STOP_WATCH_WAIT=0; ws_late_done
-expect_eq "OPL3 with no wait the watcher still rests on the person" "resting|person" \
-  "$(wh_field "$RWN" state)|$(wh_field "$RWN" why)"
-expect_eq "OPL3.a …but the hook read the record before the rest, and said nothing" "" "$(ws_line)"
-ws_late_rest "$RWN" n2 4; ws_stop "$RWN" "$WN_TX" BIONIC_STOP_WATCH_WAIT=12; ws_late_done
-expect_eq "OPL3.b with a wait the hook reads the rest the watcher writes after it started, and says the line" \
+ws_late_wait "$RWN" n1 4; ws_stop "$RWN" "$WN_TX" BIONIC_STOP_WATCH_WAIT=0; ws_late_done
+expect_eq "OPL3 with no wait the watcher still waits on the person" "watching|person" \
+  "$(wh_field "$RWN" state)|$(wh_field "$RWN" wait)"
+expect_eq "OPL3.a …but the hook read the record before the wait, and said nothing" "" "$(ws_line)"
+ws_late_wait "$RWN" n2 4; ws_stop "$RWN" "$WN_TX" BIONIC_STOP_WATCH_WAIT=12; ws_late_done
+expect_eq "OPL3.b with a wait the hook reads the wait the watcher writes after it started, and says the line" \
   "$WS_LINE_WANT|0|" "$(ws_line)|$WS_RC|$WS_ERR"
 
 # THE RULE OVER A PLANTED RECORD, with no wait: each row moves one fact of OPL4's.
 wp_person_world ws-rule
 RWR="$WP_R"
 WR_TX="$(ws_tx "$RWR" "$(ws_iso 120)")"
-ws_rest "$RWR" person "$(ws_iso 5)" d1; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
-expect_eq "OPL4 a rest on the person since this turn's prompt: the line" "$WS_LINE_WANT" "$(ws_line)"
+sleep 3600 & WS_LIVE=$!
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 5)" d1; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
+expect_eq "OPL4 a wait on the person since this turn's prompt: the line" "$WS_LINE_WANT" "$(ws_line)"
 ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
 expect_eq "OPL4.a …the same digest at the next turn end: nothing" "" "$(ws_line)"
-ws_rest "$RWR" person "$(ws_iso 4)" d2; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
-expect_eq "OPL4.b a rest over a changed run: said again" "$WS_LINE_WANT" "$(ws_line)"
-ws_rest "$RWR" person "$(ws_iso 4)" d2b; WS_ACTIVE=true ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 4)" d2; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
+expect_eq "OPL4.b a wait over a changed run: said again" "$WS_LINE_WANT" "$(ws_line)"
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 4)" d2b; WS_ACTIVE=true ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
 expect_eq "OPL4.c the end of a turn a duty continued leaves the run on the person: said there too" \
   "$WS_LINE_WANT|0|" "$(ws_line)|$WS_RC|$WS_ERR"
 ws_rest "$RWR" woke "$(ws_iso 3)" d3; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
 expect_eq "OPL5 a rest for a wake is not the person's: nothing" "" "$(ws_line)"
-ws_rest "$RWR" person "$(ws_iso 600)" d4; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
-expect_eq "OPL6 a rest older than this turn's prompt is the person's return: nothing" "" "$(ws_line)"
-sleep 3600 & WS_LIVE=$!; ws_watching "$RWR" "$WS_LIVE" 2
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 600)" d4; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
+expect_eq "OPL6 a wait older than this turn's prompt is the person's return: nothing" "" "$(ws_line)"
+( exit 0 ) & WS_DEAD=$!; wait "$WS_DEAD"
+ws_wait "$RWR" "$WS_DEAD" "$(ws_iso 2)" d4b; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
+expect_eq "OPL6.a a wait whose watcher is gone sends nothing more: nothing" "" "$(ws_line)"
+ws_watching "$RWR" "$WS_LIVE" 2
 ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
 expect_eq "OPL7 a watcher still watching: nothing" "" "$(ws_line)"
 ws_watching "$RWR" "$WS_LIVE" 60
 WS_T0=$(date +%s); ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=12; WS_T1=$(date +%s)
 expect_eq "OPL7.a a watcher an earlier turn end started, still watching: nothing" "" "$(ws_line)"
 expect_true "OPL7.b …and the hook does not wait out its bound for it" test $((WS_T1 - WS_T0)) -lt 8
-kill "$WS_LIVE" 2>/dev/null; wait "$WS_LIVE" 2>/dev/null
-ws_rest "$RWR" person "$(ws_iso 2)" d5
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 2)" d5
 # The row's agent still runs, so the landing sweep does not judge it: the open row alone keeps the line back.
 add_row "$RWR" name=busy agent_id=abusy-1111111111111111 deliverable="$RWR/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 WS_BG='[{"id":"abusy-1111111111111111","status":"running"}]' ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
 expect_eq "OPL8 a roster row open: nothing rests, and nothing is said" "" "$(ws_line)"
 expect_eq "OPL8.a …because the row is open, not because a wall refused the turn" "0||" \
   "$WS_RC|$WS_OUT|$(head -1 "$RWR/.bionic/tmp/duty-$SID.state" 2>/dev/null)"
+kill "$WS_LIVE" 2>/dev/null; wait "$WS_LIVE" 2>/dev/null
 
 section "§HOOK-STAYS: with an agent or a detached run out and nothing changing, ten passes leave the watcher running (AC-10.4, the suite's half)"
 wp_person_world wh-stays-row
@@ -671,8 +689,10 @@ wh_wait 1
 expect_eq "HS2.a …still running after the tenth, silent" "124||" "$WH_RC|$WH_OUT|$WH_ERR"
 wh_kill
 kill "$WH_RUNPID" 2>/dev/null; wait "$WH_RUNPID" 2>/dev/null; printf '0\n' > "$WH_RUNLOG.rc"
-wh_start "$RHD" Stop; wh_wait
-expect_eq "HS2.b …and once the run has ended the next watcher rests" "0|resting|person" "$WH_RC|$(wh_field "$RHD" state)|$(wh_field "$RHD" why)"
+wh_start "$RHD" Stop; wh_passes "$RHD" 1; wh_wait 1
+expect_eq "HS2.b …and once the run has ended the next watcher waits on the person" "124|watching|person" \
+  "$WH_RC|$(wh_field "$RHD" state)|$(wh_field "$RHD" wait)"
+wh_kill
 
 section "§HOOK-REFUSED: a pass the tick refuses ends the watcher silently and never wakes; a session bionic never engaged gets no watcher"
 RHR="$(make_repo wh-refused)"; wh_fast "$RHR"; ln -s /dev/null "$(roster_of "$RHR")"
@@ -704,6 +724,10 @@ RHN="$WP_R"; wh_fast "$RHN"
 wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
 expect_eq "HL2 no agent out and the day nearly spent: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
 expect_eq "HL2.a …its record says resting, at its limit" "resting|limit" "$(wh_field "$RHN" state)|$(wh_field "$RHN" why)"
+wp_ask "$RHN" "$WP_PLAN" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
+expect_eq "HL3 waiting on the person with the day nearly spent: the watcher wakes once, to be renewed" "$WP_WAKE" "$WH_RC"
+expect_regex "HL3.a …its line says so and to end the turn" '^bionic watch: RENEW - .*waiting on you.*turn' "$WH_ERR"
 
 section "§HOOK-CLEARED: a watcher whose conversation was cleared ends silently; the new conversation's start brings its own"
 RHC="$(wp_quiet_world wh-cleared)"; wh_fast "$RHC"

@@ -1,5 +1,5 @@
 # tests/canonical-sdlc-evidence-gate.prelude.sh — the shared half of the two
-# evidence-gate shards (wave-30 T3, D8b). NOT A SUITE: the name does not end in
+# evidence-gate shards. NOT A SUITE: the name does not end in
 # `.test.sh`, so the roster glob never launches it.
 #
 # tests/canonical-sdlc-evidence-gate.test.sh (Sections 1-28) and
@@ -26,7 +26,7 @@
 # the directory this gate deliberately does NOT search (2026-07-28); the cases
 # that plant something there use write_global_note().
 
-# ---------- helpers ----------
+# helpers
 
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 EG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -48,7 +48,7 @@ trap cleanup EXIT
 # single-argument runners gate against: an empty ~/.claude/plans/ (never
 # searched — see write_global_note) plus an empty .bionic/docs/plans/ (searched).
 #
-# Also seeds the one shared proof file (1a, D5) that every fixture matrix's
+# Also seeds the one shared proof file that every fixture matrix's
 # `evidence: record/generic-evidence.md` line resolves to — write_generic_evidence()
 # below is the single writer, so a fixture needing a DIFFERENT evidence path
 # (or none at all) still gets this default for free and only overrides it when
@@ -64,7 +64,7 @@ make_home() {
 }
 
 # The default proof file every 'evidence: record/generic-evidence.md' fixture
-# line resolves to (1a, D5) — non-empty, so it also clears the file-existence
+# line resolves to — non-empty, so it also clears the file-existence
 # check, never the file-content check (this gate demands no content shape).
 write_generic_evidence() {
   local dir="$1"
@@ -73,7 +73,7 @@ write_generic_evidence() {
     > "$dir/.bionic/docs/record/generic-evidence.md"
 }
 
-# THE FIXTURE HEAD (wave-26 T4, D5; AC-3.2). Step-5 evidence names the head its run read,
+# THE FIXTURE HEAD. Step-5 evidence names the head its run read,
 # and the gate refuses a `head:` that is not a commit, or that the release head does not
 # contain — so every green Step-5 block below carries `head: ${EG_HEAD}`, and the directory
 # its commit is driven from must be a repository holding that commit. `eg_head_repo` makes
@@ -100,7 +100,7 @@ eg_head_plant() {  # <dir> <plan content> — a plan naming the fixture head get
   return 0
 }
 
-# THE READINGS A RUN AT STEP 6 OR LATER OWES (wave-27 T14; D3, D19). From `current: 6` the gate
+# THE READINGS A RUN AT STEP 6 OR LATER OWES. From `current: 6` the gate
 # admits a commit only when the section holds, for each reading question the dealing owes, a
 # `proved: kind=review … question=<q>` line whose newest is not `result=fail`, or a later waiver.
 # Every fixture in this suite at Step 6..9 is about something else, so the two plan writers below
@@ -142,7 +142,7 @@ EG_SID="4c3b2a19-8e7d-4f65-9a0b-1c2d3e4f5061"
 engage()   { mkdir -p "$1/.bionic/tmp" && { ! declare -F bound_marker_unrecord >/dev/null || bound_marker_unrecord "$1" "$EG_SID"; } && : > "$1/.bionic/tmp/engaged-$EG_SID.state"; }
 unengage() { rm -f "$1/.bionic/tmp/engaged-$EG_SID.state"; }
 
-# THE ENGAGED SESSION IS BOUND TO THE RUN IT IS IN (wave-23-fixit-1810, REQ-1, D1; spec Δ1).
+# THE ENGAGED SESSION IS BOUND TO THE RUN IT IS IN.
 # `engage` plants an EMPTY marker — engaged and unbound — and since this wave an unbound
 # session's newest-plan fallback is announced and never acted on: the gate judges no commit
 # for it at all. Every case in this file is a commit inside a run, so the three runners

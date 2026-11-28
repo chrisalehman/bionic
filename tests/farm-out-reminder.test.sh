@@ -205,7 +205,7 @@ expect_contains "3k: …and redirects to the implementor" "subagent_type: implem
 
 section "4 — tier 2: one additionalContext nudge per class per session"
 #
-# The CHAIN tier-2 arm is retired (wave-24 T11, D12, AC-7.7): a `&&` chain with no tier-1
+# The CHAIN tier-2 arm is retired: a `&&` chain with no tier-1
 # segment is never nudged, whatever its heads. Its once-per-class mechanics are pinned here on
 # the two tier-2 singles that remain, `docker run` (docker-run) and `git clone`; section 4b pins the
 # retirement itself.
@@ -358,7 +358,7 @@ section "5 — the sanctioned override, and the config modes"
 EXTRA_ENV=""
 run_hook "$(mk_payload "$ENGAGED" 'FARM_OUT_ALLOW=1 bash tests/run.sh')"
 expect_status "5a: the override exits 0" 0 "$ST"
-# THE OVERRIDE LIFTS THIS WALL'S DENY, NOT THE BOOKING (wave-26 T7): it sanctions running a
+# THE OVERRIDE LIFTS THIS WALL'S DENY, NOT THE BOOKING: it sanctions running a
 # suite on the orchestrator thread, and that run still takes a place like any other.
 expect_wrap_only "5a" 'FARM_OUT_ALLOW=1 bash tests/run.sh'
 expect_contains "5b: …and is audited by name" "farm-out [override] class=user-sanctioned" "$ERR"
@@ -366,7 +366,7 @@ expect_contains "5b: …and is audited by name" "farm-out [override] class=user-
 # CHAIN-AWARE (W4's false fire): the token is honoured after a separator too, not only
 # in leading position.
 run_hook "$(mk_payload "$ENGAGED" 'cd /x && FARM_OUT_ALLOW=1 bash tests/run.sh')"
-# The leading literal `cd` is where the suite runs, so the shim stamps there (wave-26 T56).
+# The leading literal `cd` is where the suite runs, so the shim stamps there.
 expect_wrap_only "5c honoured mid-chain as well" 'cd /x && FARM_OUT_ALLOW=1 bash tests/run.sh' ' --stamp-dir /x'
 
 # `farm-out-mode: advisory` DOWNGRADES a deny to a nudge.
@@ -473,7 +473,7 @@ for _c in 'make' 'npm install' 'cd x && make && echo ok' 'BIONIC_SLOT_HELD=1 mak
   expect_contains "S5g: …with its user line on stderr [$_c]" "bionic: run refused" "$ERR"
 done
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "cd x && make && $ONE")" 30000)"
-# The kill limit, then where the leading `cd` leads, resolved against the payload cwd (wave-26 T56).
+# The kill limit, then where the leading `cd` leads, resolved against the payload cwd.
 S5E_DIR_RE="$(printf '%s' "$SHORTR/x" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
 expect_regex "S5e: a short chain that ends in a suite is wrapped with the kill limit and its stamp dir" \
   "$(kill_re "25 --stamp-dir $S5E_DIR_RE" "'cd x && make && bash tests/one\\.test\\.sh'")" "$(wrapped_cmd)"
@@ -503,7 +503,7 @@ expect_regex "S7b: …wrapped with the kill limit, like any short suite call" \
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE &")" 60000)"
 expect_eq "S7c: a short call the shell backgrounds is refused" "deny" "$(decision_of)"
 expect_contains "S7d: …its first fix says to run it in the foreground" "foreground" "$(first_fix)"
-# A backgrounded build escapes the harness's timeout as it would escape the shim (A-T44.4).
+# A backgrounded build escapes the harness's timeout as it would escape the shim.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "make &")" 60000)"
 expect_eq "S7e: a short build the shell backgrounds is refused" "deny" "$(decision_of)"
 expect_contains "S7f: …its first fix says to run it in the foreground" "foreground" "$(first_fix)"
@@ -550,7 +550,7 @@ expect_wrap_only "S9f: a subagent's short call carries no kill" "$ONE" "" "one\\
 run_hook "$(with_timeout "$(mk_payload "$PLAIN" "$ONE")" 60000)"
 expect_empty "S9g: an unengaged session's short call is untouched (beside S1)" "$OUT$ERR"
 
-# THE PKG-EXEC ADVISORY IS RETIRED (D14). A control first: the surviving tier-2 nudge speaks
+# THE PKG-EXEC ADVISORY IS RETIRED. A control first: the surviving tier-2 nudge speaks
 # on this extractor and this state.
 FO_STATE_S="$SHORTR/.bionic/tmp/farm-out.state"
 rm -f "$FO_STATE_S"

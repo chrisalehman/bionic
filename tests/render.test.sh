@@ -63,7 +63,7 @@ rt_fixture() {
   cp -R "$REPO/agents-src" "$dir/agents-src" || return 1
   cp "$REPO"/agents/*.md "$dir/agents/" || return 1
   cp "$REPO"/payload/commands/*.md "$dir/payload/commands/" || return 1
-  # The fourth render unit's output (wave-11 1c): the once-rendered dispatch terms.
+  # The fourth render unit's output: the once-rendered dispatch terms.
   cp "$REPO"/payload/context/*.md "$dir/payload/context/" || return 1
   cp "$REPO/payload/.claude-plugin/plugin.json" "$dir/payload/.claude-plugin/" || return 1
   # The phrase the plan-edit block renders is the plan library's constant, so the library is an input.

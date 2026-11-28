@@ -15,9 +15,9 @@
 #   §DETACH-START  lib/detach.sh `detach_start`, driven alone: its pid leads a group of its own, the log
 #            takes the output, the same three names are scrubbed.
 #   §LOG2    AC-3.4 — a second attempt writes `…-2.log` and never truncates the first.
-#   §WAIT-CALLER  (T12; A-orch-7) the caller waits on its run: the log's lines on stdout, the progress
+#   §WAIT-CALLER  the caller waits on its run: the log's lines on stdout, the progress
 #            line on stderr, the run's own code; a re-run of a live run attaches; LOST exits 70.
-#   §DETACH-CEILING  (T12; D10; AC-9.4) a detached run the gate has not admitted within the bound ends
+#   §DETACH-CEILING  a detached run the gate has not admitted within the bound ends
 #            75 with the one line, in its log, `<log>.rc` and its roster row; the command never ran.
 #   §RUNLINE  the run close writes the run's line to the bound plan's landing record, and the floor's one
 #            reader reads it.
@@ -128,7 +128,7 @@ bk_wait 10 bk_grep '^booked: started ' "$D/dt.out"
 DT_PID="$(bk_started dt pid)"; DT_LOG="$(bk_started dt log)"; DT_RUN="$(bk_started dt run)"
 expect_regex "DT.1 the caller prints one started line naming the pid, the log and the run" \
   '^booked: started pid=[0-9]+ log=/.+\.log run=[^ ]+$' "$(grep '^booked: started ' "$D/dt.out" 2>/dev/null)"
-# DETACH AND WAIT (A-orch-7, T12): the caller does not leave; it waits on the run from inside the
+# DETACH AND WAIT: the caller does not leave; it waits on the run from inside the
 # caller's group, so the kill below lands on a caller that is still there.
 expect_nonempty "DT.2 …and does not exit: the caller is still waiting on the run in the caller's group" \
   "$(pgrep -g "$BK_PG" -f 'booked\.sh' 2>/dev/null)"
@@ -480,9 +480,9 @@ section "§SIGNALS — a launcher started with HUP, INT and QUIT ignored hands w
 # A shell that starts with a signal ignored cannot trap it and cannot be ended by it, and the ignored
 # state is inherited by everything below: the whole run at d3c4ed2e started with HUP, INT and QUIT
 # ignored (a background job of a script, a nohup'd one), so 0 of 50 name-scan runs ended by HUP and K8
-# [HUP] hung (wave-38 T33, T34; A-orch-69). Each suite carried its own perl reset for it. The reset
+# [HUP] hung. Each suite carried its own perl reset for it. The reset
 # belongs to the launcher: --detach starts the detached side through a perl that resets the three
-# before it execs, and tests/run.sh re-execs itself through the same reset at entry (D17).
+# before it execs, and tests/run.sh re-execs itself through the same reset at entry.
 #
 # THE DRIVE. `bash -c 'trap "" HUP INT QUIT; <launcher>'` starts the launcher with all three ignored,
 # as a nohup'd background job does. The command it launches traps HUP, INT and QUIT, writes its pid,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/dispatch-preflight.sh — THE START GATE (epic-15 wave-01R).
+# Tests for hooks/dispatch-preflight.sh — THE START GATE.
 #
 # PreToolUse|Agent. Serves AC-2, and the start-side share of AC-9/AC-10.
 #
@@ -16,7 +16,7 @@
 #
 # Usage: bash tests/dispatch-preflight.test.sh
 #
-# FOUR SHARDS, ONE SUITE (wave-30 T1; design ledger Δ7, D8; AC-5.1). This suite ran for
+# FOUR SHARDS, ONE SUITE. This suite ran for
 # 1,462 s at width 4, the longest in the roster, so it is split by section into four files
 # that the runner schedules side by side. Each is a gating suite by location, and each passes
 # alone:
@@ -24,13 +24,13 @@
 #   dispatch-preflight.test.sh     §CAP … §role-class, then §no-listagents
 #   dispatch-preflight-2.test.sh   S1 … S22
 #   dispatch-preflight-3.test.sh   §combined … §two-deliverables
-#   dispatch-preflight-4a.test.sh  S10h … §LR       (two parts since wave-39 T37; the helpers they share
+#   dispatch-preflight-4a.test.sh  S10h … §LR       (two parts; the helpers they share
 #   dispatch-preflight-4b.test.sh  §T72 … §FILES     are in tests/dispatch-preflight-4.prelude.sh)
 #
 # What every shard needs and no section owns is in tests/dispatch-preflight.prelude.sh: the
 # fixtures, the sandbox and its traps, run_gate and the payload builders, and the helpers and
 # constant strings that a section defined and a section in another shard reads. Each shard
-# sources the framework and the shared libraries itself, then the prelude. The one fixture
+# sources the framework itself, then the prelude, which loads the shared libraries. The one fixture
 # that crosses sections, the decoy roster file S10h plants and §RECORDER reads, is kept in
 # one shard by moving S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
 # over every payload driven before it, so it closes the shard that drives the most; it sweeps
@@ -41,10 +41,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 section "§CAP — a probe's writers= refuses nothing; a plan with no line is not named (wave-28 T9, AC-2.9)"
@@ -108,7 +104,7 @@ expect_contains "§CAP.4 meta: the plan carries the indented key" "  parallel-bu
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "§CAP.4 an indented key reads as no key: nothing is refused on writers=1" "allow" "$GATE_VERDICT"
 
-# §CAP-USER — A PERSON'S LIMIT STILL CAPS (wave-28 T9; D15, REQ-2 AC-2.10). The same two open
+# §CAP-USER — A PERSON'S LIMIT STILL CAPS. The same two open
 # rows that §CAP.1 admitted a third beside are refused when a person wrote the line. This is the
 # paired control for §CAP.1: the fixture differs in the one word. fails-when: a third writer is
 # admitted under `source=user writers=2`.
@@ -158,11 +154,11 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-impl" "claude-s
 expect_status "…and the same row, absent from a fresh answer, no longer counts → passes" \
   "0" "$GATE_ST"
 
-# --- suites: no ceiling at hand-out any more (wave-26 T8, D8). The rows that refused a
+# --- suites: no ceiling at hand-out any more. The rows that refused a
 #     dispatch on an open subprocess claim, r22e and r22f, moved to §READONLY-FREE, which
 #     proves the arm is gone for a writer and for a read-only role alike.
 
-# --- NO WORKTREES CEILING (wave-28 T9; D15). A person's line that names `worktrees=1` with a
+# --- NO WORKTREES CEILING. A person's line that names `worktrees=1` with a
 #     live tree standing still dispatches: what the ceiling stood for is asked of the disk where a
 #     tree is made (`spawn-worktree.sh create`, tests/spawn-worktree.test.sh §DISK). The writer
 #     cap on the same line is obeyed, so the pass is the worktrees arm's absence, not an inert line.
@@ -200,7 +196,7 @@ expect_contains "…the wall counts three open" "writers: budget=3 open=3 with-t
 expect_contains "…and so does lib/patrol.sh's patrol_roster_state, on the same file (T17: W-FOUR closed by an ack, not a MET marker)" \
   "open=3" "$(cat "$SANDBOX/.r22g")"
 
-# ======================== S22b-nla: A LISTAGENTS ANSWER IS NOT A PRECONDITION
+# S22b-nla: A LISTAGENTS ANSWER IS NOT A PRECONDITION
 #
 # WHAT MOVED. Until 1.7.0 a transcript carrying no fresh ListAgents answer refused the
 # WHOLE dispatch and told the orchestrator to go call the tool first. That is a chore on
@@ -319,7 +315,7 @@ expect_absent "…and says nothing about live-agents" "live-agents:" "$GATE_ERR"
 # r22ja/r22jb pin the BEHAVIOUR — presence in the fresh live set is what opens or closes a
 # row — and this arm pinned the implementation beside them.
 #
-# WHAT WAVE-14 NARROWS, AND WHY (D7, REQ-3). The retirement is kept whole for the case it
+# WHAT WAVE-14 NARROWS, AND WHY. The retirement is kept whole for the case it
 # was written for: WHILE THE PANEL IS FRESH THE PANEL IS THE TRUTH AND NO MARKER IS
 # CONSULTED. It is lifted on the one path wave-12 left counting every `status=intended` row
 # open forever — a STALE or ABSENT panel, where there is no reading to prefer and nine
@@ -432,7 +428,7 @@ expect_status "r22mkh six thousand acked rows on a stale panel, writers=1 -> ALL
   "0" "$GATE_ST"
 expect_absent "…so no writers count is printed at all" "writers:" "$GATE_ERR"
 
-# ================= §budget-roster-one-pass: THE COUNT READS THE ROSTER ONCE, AND COUNTS THE SAME
+# §budget-roster-one-pass: THE COUNT READS THE ROSTER ONCE, AND COUNTS THE SAME
 #
 # WHAT IT COST. §budget-markers-pipe above spent 351 s of this suite's 739 at b7b5bdbe inside one
 # call to `budget_roster_counts`. Per roster row it ran a command substitution through tr, sed and
@@ -613,7 +609,7 @@ else
     "spawned $BRC_SPAWNS before the ceiling stopped it: $(sort "$BRC_DIR/count.log" | uniq -c | tr -s ' \n' ' ')"
 fi
 
-# ============================== S22c: A FINISHED-BUT-UNSTOPPED AGENT IS NOT A WRITER
+# S22c: A FINISHED-BUT-UNSTOPPED AGENT IS NOT A WRITER
 #
 # R2 names two departure modes — "delivered and stopped, or finished and never stopped".
 # S22b counts a row open on PRESENCE, which discharges the first and misses the second:

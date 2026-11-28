@@ -1,10 +1,9 @@
 #!/bin/bash
 set +x +v
-# tests/lib/release-check.sh <list path> — this repo's `release-check:` command (wave-31 T1; spec
-# D1, REQ-3 AC-3.5). The release gate runs it from the repository being published, from the last
-# release to the working head, and refuses the release on a non-zero exit.
+# tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
+# repository being published, from the last release to the working head, and refuses the release on a non-zero exit.
 #
-# SEVEN CHECKS, each always run, and the exit is 0 only when all pass:
+# EIGHT CHECKS, each always run, and the exit is 0 only when all pass:
 #
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same working directory, same
 #      environment: BIONIC_CHECK_BASE and BIONIC_CHECK_HEAD are the scan's own). Its output is
@@ -14,7 +13,7 @@ set +x +v
 #      BIONIC_CHECK_HEAD (default HEAD) with `git show`, as the scan reads, so the answer is what
 #      a push would publish and never what the working files say. This is the one contract the
 #      retired pin suite held that no other suite holds.
-#   3. the Known limits (wave-38 T20; REQ-11 AC-11.4, L8): the release being shipped is the newest
+#   3. the Known limits: the release being shipped is the newest
 #      heading the pair reads, and its plan is the run whose frontmatter says `release: <version>`,
 #      found by the walk every reader of a project's runs uses (lib/run.sh `_run_candidates` under
 #      `docs_root` of the project: BIONIC_CHECK_PROJECT when set, else this checkout's top). Every OPEN deferral of that plan (lib/proof.sh
@@ -61,28 +60,36 @@ set +x +v
 #      plan, a copied loader, whatever its REFUSING list names. A pass prints its counts on one `one-reader:` line. A
 #      head holding no hooks/ and payload/scripts/ has no copy to count, and passes with one `one-reader:` line saying
 #      so; a head that cannot be written out, or a judge with no copy check, is ONE line and exit 2.
-#   7. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; an
+#   7. the two sizes: the head's executable and comment characters, each against BIONIC_CHECK_RELEASE's. One above
+#      the release's and its base's is ONE line and exit 1. A pass prints `size: executable <n>/<r> · room <n> ·
+#      comment <n>/<r> · room <n>`; no release named holds neither; a release not counted is ONE line and exit 2.
+#   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; an
 #      unapproved copy is ONE line after `release-check: ` and exit 1, a pass its `copies:` line.
 #
 # On a mismatch it prints ONE line naming both versions and exits 1. A missing list path, a list
 # that is not a file, and a pair that cannot be read (no release heading, no `.version`, a path
 # the head does not hold) are each ONE line and a non-zero exit (2 for a refusal).
 #
-# COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code>`, the two numbers check 5 reads, for the tree at
-# <rev>, and stops before any check runs. It exits with the count's own status: 1 for a name that is no tree, 2 for a tree
-# with no shell file outside tests/, 3 for blobs that cannot be read; no revision named is a refusal, 2.
+# COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment>` for the tree at <rev> and
+# exits with ratio_count's status; no revision named is a refusal, 2.
 #
 # bash 3.2 (ADR-001). Not part of the shipped plugin.
 unset BASH_ENV ENV
 set -u -o pipefail
 
-# ratio_count <rev> -> `<tests> <code>`, the non-whitespace characters of the shell files of the tree at <rev>, on
-# stdout, status 0; status 1 when the tree cannot be read, 2 when it holds no shell file outside tests/, 3 when its
-# blobs cannot be read. Characters, not lines, so joining lines changes no reading. Every blob rides one
-# `git cat-file --batch` whose header is its size and its side; the size says where its content ends, so no line of
-# content is ever read as a header. LC_ALL=C counts bytes, so a file that is not valid text is still read whole.
+HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
+set +u
+# shellcheck source=/dev/null
+. "$HERE/../../payload/scripts/lib/line.sh" >/dev/null 2>&1
+set -u
+# ratio_count <rev> -> `<tests> <code> <executable> <comment>`, the non-whitespace characters of the tree's shell files;
+# status 1 when the tree cannot be read, 2 with no shell file outside tests/, 3 when its blobs cannot be read, 4 with no
+# comment lexer (the judge's lib/line.sh `_LINE_LEX_AWK`). One `git cat-file --batch` whose header is each blob's size
+# and side, so no content is read as a header; LC_ALL=C counts bytes. A code line opening with a hash is comment whole,
+# a first-line interpreter line excepted; else the lexer's trailing comment is. The lexer restarts at each blob.
 ratio_count() {
   local rev="$1" lst
+  [ -n "${_LINE_LEX_AWK:-}" ] || return 4
   # One line per counted blob, its object and its side: T for a path under tests/, C for any other; links, trees and submodules are not blobs of text.
   lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
@@ -92,9 +99,14 @@ ratio_count() {
   fi
   case "$lst" in *' C'|*' C'$'\n'*) ;; *) return 2 ;; esac
   printf '%s\n' "$lst" | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | LC_ALL=C awk '
-    left <= 0 { if ($2 != "T" && $2 != "C") { bad = 1; next } left = $1 + 1; k = $2; next }
-    { left -= length($0) + 1; gsub(/[[:space:]]/, ""); n[k] += length($0) }
-    END { if (bad || left > 0) exit 1; printf "%d %d\n", n["T"], n["C"] }' || return 3
+    left <= 0 { if ($2 != "T" && $2 != "C") { bad = 1; next } left = $1 + 1; side = $2; nl = 0
+      d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }
+    { left -= length($0) + 1; s = $0; gsub(/[[:space:]]/, "", s); cnt[side] += length(s) }
+    side == "T" { next }
+    { whole = (++nl == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
+  '"$_LINE_LEX_AWK"'
+    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
+    END { if (bad || left > 0) exit 1; printf "%d %d %d %d\n", cnt["T"], cnt["C"], cnt["C"] - cm, cm }' || return 3
 }
 
 if [ "${1:-}" = --count ]; then
@@ -102,7 +114,6 @@ if [ "${1:-}" = --count ]; then
   ratio_count "$2"; exit $?
 fi
 
-HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 refusals=0
 status=0
 
@@ -303,21 +314,17 @@ nums_check() {  # <version> <changelog text> -> one line per disagreement and pe
 # the base's: the cap cannot be met in one landing by a repository already over it, and the landing to refuse is the
 # one that grows the tests. A base that cannot be read compares nothing, so the head alone is judged.
 ratio_check() {
-  local t c rc t0="" c0=0 base="${BIONIC_CHECK_BASE:-}" rel="${BIONIC_CHECK_RELEASE:-}" bc lim reading
-  c="$(ratio_count "$head")"; rc=$?
-  case "$rc" in
+  local t c t0="" c0=0 lim reading
+  case "$head_rc" in
     0) : ;;
     1) echo "release-check: refused — test-ratio cannot read the tree at $head"; return 2 ;;
     2) echo "release-check: refused — test-ratio finds no shell file outside tests/ at $head, so there is no code to count tests against"; return 2 ;;
+    4) echo "release-check: refused — test-ratio finds no comment lexer in the judge's payload/scripts/lib/line.sh"; return 2 ;;
     *) echo "release-check: refused — test-ratio cannot read the shell files at $head"; return 2 ;;
   esac
-  t="${c% *}"; c="${c#* }"
-  if [ -n "$base" ] && bc="$(ratio_count "$base")"; then
-    t0="${bc% *}"; c0="${bc#* }"
-  fi
-  if [ -n "$rel" ] && bc="$(ratio_count "$rel")" && [ "${bc#* }" -gt "$c0" ]; then
-    c0="${bc#* }"
-  fi
+  set -- $head_n; t="$1" c="$2"
+  [ -z "$base_n" ] || { set -- $base_n; t0="$1" c0="$2"; }
+  [ -z "$rel_n" ] || { set -- $rel_n; [ "$2" -le "$c0" ] || c0="$2"; }
   lim=$(( (c > c0 ? c : c0) * 5 / 4 ))
   reading="test-ratio: $t/$c chars · limit $lim · room $(( lim - t ))"
   if [ "$t" -gt "$lim" ] && ! { [ -n "$t0" ] && [ "$t" -le "$t0" ]; }; then
@@ -366,8 +373,33 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
 fi
-# The cap reads the head's tree alone, so it runs whatever the release heading says.
-( set +u; ratio_check ); fold_rc $?
+# size_over <number> <tip> <release> [<base>] -> 1 and ONE line when the tip is above the release's and its base's.
+size_over() {
+  [ "$2" -gt "$3" ] && { [ -z "${4:-}" ] || [ "$2" -gt "$4" ]; } || return 0
+  echo "release-check: size: $1 $2/$3 · over $(( $2 - $3 )) — the landing grows it past the release at ${rel:0:12}"
+  return 1
+}
+# size_check -> check 7. A head that cannot be counted is the cap's refusal, said once there.
+size_check() {
+  local x m rx rm bx="" bm="" bad=0
+  [ "$head_rc" -eq 0 ] || return 0
+  set -- $head_n; x="$3" m="$4"
+  if [ -z "$rel" ]; then echo "size: executable $x · comment $m — no release named, so neither is held"; return 0; fi
+  [ -n "$rel_n" ] || { echo "release-check: refused — size cannot count the release at $rel"; return 2; }
+  set -- $rel_n; rx="$3" rm="$4"
+  [ -z "$base_n" ] || { set -- $base_n; bx="$3" bm="$4"; }
+  size_over executable "$x" "$rx" "$bx" || bad=1
+  size_over comment "$m" "$rm" "$bm" || bad=1
+  [ "$bad" -ne 0 ] || echo "size: executable $x/$rx · room $(( rx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}"
+  return "$bad"
+}
+# The size checks run whatever the release heading says; each tree is counted once, one not counted reads as empty.
+rel="${BIONIC_CHECK_RELEASE:-}"
+head_n="$(ratio_count "$head")"; head_rc=$?
+base_n=""; [ -z "${BIONIC_CHECK_BASE:-}" ] || base_n="$(ratio_count "$BIONIC_CHECK_BASE")" || base_n=""
+rel_n=""; [ -z "$rel" ] || rel_n="$(ratio_count "$rel")" || rel_n=""
+ratio_check; fold_rc $?
+size_check; fold_rc $?
 
 # copies_check -> the judge's copy check over the head's tree; 0 passes, 1 a refused copy, 2 not run. Run in a subshell,
 # so its scratch tree goes with it.
@@ -391,7 +423,7 @@ copies_check() {
 }
 ( set +u; copies_check ); fold_rc $?
 
-# text_copies_check -> check 7; with no range no copy is counted.
+# text_copies_check -> check 8; with no range no copy is counted.
 text_copies_check() {
   local from="${BIONIC_CHECK_BASE:-${BIONIC_CHECK_RELEASE:-}}" out rc
   [ -n "$from" ] || { echo "copies: no base named, so no copy is counted"; return 0; }

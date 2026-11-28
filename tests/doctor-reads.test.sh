@@ -55,10 +55,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "doctor-reads.test.sh: jq is required"; exit 1; }
 
@@ -87,50 +84,7 @@ FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S ───────────────────
-#
-# WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
-# `command -v` about the ten `brew-dep` rows of BIONIC_DEP_TABLE, and six of
-# them — node, gh, rg, uv, docker, aws — live under /opt/homebrew here and
-# nowhere on a stripped PATH. Under the ambient PATH those rows are present;
-# under `PATH=/usr/bin:/bin:/usr/sbin:/sbin` six more rows turn absent, the
-# dependency roster this file pins shifts by six names, and an assertion fails
-# on a page that is perfectly correct. `claude` is the same story one row over,
-# and the one that used to hurt: with the CLI off PATH four `mcp-server` rows
-# turn `unknown`.
-#
-# SO THE FIXTURE OWNS THE SET. Every program doctor RUNS is symlinked from the
-# real one; every program doctor only ASKS ABOUT is an inert stub answering
-# `--version`. PATH is REPLACED, never prepended, so nothing ambient is
-# reachable — and `claude` is the stub this file writes, which is what makes
-# the page an experiment rather than a reflection of the machine.
-_TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
-sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
-sleep dirname basename realpath id ps df sysctl vm_stat git strings"
-_TOOLS_STUB="node pnpm gh rg uv docker aws perl"
-
-make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT find
-  local d="$1" want="$2" t p missing=""
-  mkdir -p "$d"
-  for t in $_TOOLS_REAL; do
-    if p="$(command -v "$t" 2>/dev/null)"; then ln -sf "$p" "${d}/${t}"
-    else missing="${missing}${missing:+ }${t}"; fi
-  done
-  for t in $_TOOLS_STUB; do
-    printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
-    chmod +x "${d}/${t}"
-  done
-  # A CLI THAT ANSWERS "no such thing" to the one question doctor asks it —
-  # `claude mcp get <name>` — which is what a real CLI answers on a machine
-  # with no MCP server registered. Present-and-negative and absent are
-  # different renders, and the second argument says which this directory gives.
-  if [ "$want" = yes ]; then
-    printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
-  else
-    rm -f "${d}/claude"
-  fi
-  printf '%s' "$missing"
-}
+# The toolbox, and why a launch's PATH is it alone: tests/lib/doctor-tools.sh.
 
 BIN="${TMP}/toolbox"
 _TOOLS_MISSING="$(make_tool_dir "$BIN" yes)"
@@ -779,7 +733,7 @@ $(printf '%s\n' "$a" | grep '^  ✗' | sed 's/^/        /')
 $(printf '%s\n' "$b" | grep '^  ✗' | sed 's/^/        /')"
 }
 
-# ---------- clean tree: no marker, no row (fails-when: the row prints on success) ----------
+# clean tree: no marker, no row (fails-when: the row prints on success)
 DS_R2_A="$(ds_r2_repo)"
 OUT19A="$(ds_r2_doctor "$DS_R2_A")"
 expect_no_match "19.1: no failure marker → no fix line naming the auto-sweep" \
@@ -787,7 +741,7 @@ expect_no_match "19.1: no failure marker → no fix line naming the auto-sweep" 
 expect_no_match "19.2: …and the old unconditional line is gone too" \
   "*dead session* left state under .bionic/tmp*" "$OUT19A"
 
-# ---------- dead-session RESIDUE alone, no failure marker, must NOT earn a fix
+# dead-session RESIDUE alone, no failure marker, must NOT earn a fix
 # line either: a detector that fired on residue (`[ -n "$(patrol_dead_sessions …)" ]`)
 # kept "N problems" from ever reaching zero between one `/clear` and the next
 # session start. The per-session PATROL `predecessor …` line still renders, but
@@ -822,7 +776,7 @@ expect_match "19.12: the residue row carries the informational glyph" \
 ds_delta_eq "19.13: …and residue alone changes the page's problem count by nothing" \
   "0" "$OUT19A" "$OUT19D"
 
-# ---------- the marker present: exactly one line, naming the rc ----------
+# the marker present: exactly one line, naming the rc
 DS_R2_B="$(ds_r2_repo)"
 printf 'sweep-failed/v1|at=2026-09-07T00:00:00Z|rc=2\n' > "$DS_R2_B/.bionic/tmp/sweep-failed.state"
 OUT19B="$(ds_r2_doctor "$DS_R2_B")"
@@ -841,7 +795,7 @@ expect_eq "19.5: …and only once on the page" "1" "$DS_R2_B_HITS"
 ds_delta_eq "19.6: …and it raises the problem count by exactly one over the same baseline" \
   "1" "$OUT19A" "$OUT19B"
 
-# ---------- a symlinked marker is refused, not read (hostile-repo posture) ----------
+# a symlinked marker is refused, not read (hostile-repo posture)
 DS_R2_C="$(ds_r2_repo)"
 printf 'not a real marker\n' > "${TMP}/dsr2-decoy.state"
 ln -sf "${TMP}/dsr2-decoy.state" "$DS_R2_C/.bionic/tmp/sweep-failed.state"

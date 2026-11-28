@@ -24,6 +24,7 @@
 #            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
 #   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
 #            files or after the release approval
+#   §CAUSE-LINE  a record or own birth with no cause line in its section is refused
 #   §ASK     a row edited by hand reads as lib/plan-read.sh's row reads it; a floor row whose review proof stands at
 #            an older head is ready only when the judge reads the reviews covered; the fix policy is the header's
 #   §LIVE    a launch the run's log holds reads active under its name and is not ready; a dry copy reads its plan's run
@@ -712,7 +713,7 @@ sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…
 sec_ran() { [ -e "$SEC_ROOT/ran" ] && printf yes || printf no; }
 sec_logs() { find "$SEC/.bionic/docs/$SEC_REL" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
 sec_rec() { bash -c '. "$1/payload/scripts/lib/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$BIONIC_SCRIPTS_DIR" "$SEC_PLAN"; }
-sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" || :; }   # <log name> -> its run line in the run's log
+sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" | log_untag || :; }   # <log name> -> its run line in the run's log
 printf 'all green\n' | regression_fixture "$SEC_PLAN" "$SEC/.bionic/docs/$SEC_REL/regression-run-$SEC_H.log" "$SEC_H" 0 0
 expect_eq "SEC-0 precondition: the record holds a whole run at H, clean, and no run has started" "1|no|1" \
   "$(sec_runline "regression-run-$SEC_H.log" | /usr/bin/grep -c "^run/v1|ev=run|log=$SEC_REL/regression-run-$SEC_H.log|head=$SEC_H|dirty=0|")|$(sec_ran)|$(sec_logs)"
@@ -803,6 +804,13 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
+  # A record or own birth writes its cause line too, unless DB_NO_CAUSE.
+  case "${DB_NO_CAUSE:-}:$5" in :own|:*'#'*) db_cause "$p" "$3" ;; esac
+  db_ta "$@"
+}
+db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · removed by: the fix\n' "$2" "$2" >> "$1"; }   # <plan> <id>
+db_ta() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: task-add of the row as DB_SID
+  DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" task-add "$3" --born "$5" 2>&1)" || DB_RC=$?
 }
@@ -839,7 +847,7 @@ T6	S2 on	counted
 T7	S1 off	exempt" "$(db_lib units_born_counted "$PDR1")"
 PDR="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS")"
 expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the exempt ones beside" \
-  "review-born rows: 2 of cap 2 (2 exempt)" \
+  "rows born of a review or of the orchestrator's own call: 2 of cap 2 (2 exempt)" \
   "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_review_born "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
 # ---------- the three rules on task-add, each against the shipped tree and a copy with it removed ----------
@@ -850,7 +858,7 @@ db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused nam
   p="$(db_plan "$r" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")")"
   db_poke "$1" "$r" T6 lib/c2.sh "$DB_CARRIED/critic.md#2"
   case "$DB_RC|$DB_OUT" in
-    "1|"*"task-add refused — review-born rows: 1 of cap 1 are counted (0 exempt under fix-policy: S1,S2-on); T6 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=2 at the card."*) echo green ;;
+    "1|"*"task-add refused — rows born of a review or of the orchestrator's own call: 1 of cap 1 are counted (0 exempt under fix-policy: S1,S2-on); T6 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=2 at the card."*) echo green ;;
     "0|"*) echo "red: admitted" ;;
     *) echo "red: $DB_RC" ;;
   esac
@@ -903,7 +911,7 @@ db_mut_ok() {  # <name> <mutant> -> `1 0 differs` when one line was removed, the
   printf '%s %s %s' "$(cat "$DB_ROOT/mut-$1.n")" "$(bash -n "${2%/session-poker.sh}/poker/plan.sh" >/dev/null 2>&1; echo "$?")" \
     "$(cmp -s "${2%/session-poker.sh}/poker/plan.sh" "${BIONIC_HOOKS_DIR}/poker/plan.sh" && echo same || echo differs)"
 }
-DBM_CAP="$(db_mutant cap 'die "task-add refused — review-born rows: ')"
+DBM_CAP="$(db_mutant cap 'die "task-add refused — [$]LINE_CAP_COUNTS: ')"
 expect_eq "DEBT-7 precondition: the cap mutant removes the one cap refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cap "$DBM_CAP")"
 expect_eq "DEBT-7b with the cap refusal removed, DEBT-4's check goes red: the counted row past the cap is admitted" "red: admitted" "$(db_cap "$DBM_CAP")"
 DBM_FILE="$(db_mutant file 'die "task-add refused — a fourth fix on ')"
@@ -946,6 +954,24 @@ OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_l
 db_poke "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row then meets (exit 1)" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "1 of cap 1 are counted")"
+
+section "§CAUSE-LINE — a record or own birth with no cause line in its section is refused"
+# FIXTURE FIDELITY: §DEBT's plans and the real verb.
+# fails-when: task-add does not read the row's section, so a record or own birth with no `cause:` line is born.
+cl_born() { /usr/bin/grep -c "|ev=born|row=$2|" "$1/.bionic/docs/$DB_OWN/run.log" 2>/dev/null || true; }
+cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the line, then `<rc>|<born events>` with it
+  local r a
+  r="$(db_repo "cause-${2%%/*}")"; db_plan "$r" 9 "" "" >/dev/null
+  DB_NO_CAUSE=1 db_poke "$1" "$r" T6 a.sh "$2"
+  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · removed by: <the design that removes it>' || true)|$(cl_born "$r" T6)"
+  db_cause "$(sed -n 's/^plan=//p' "$r/.bionic/tmp/engaged-$DB_SID.state")" T6; db_ta "$1" "$r" T6 a.sh "$2"
+  printf '%s %s|%s' "$a" "$DB_RC" "$(cl_born "$r" T6)"
+}
+expect_eq "CL-1 --born <record>#1 with no cause line is refused, printing the line, and born with it" "1|1|0 0|1" "$(cl_case "$DB_POKER" "$DB_CARRIED/critic.md#1")"
+expect_eq "CL-2 --born own the same" "1|1|0 0|1" "$(cl_case "$DB_POKER" own)"
+DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is born of ')"
+expect_eq "CL-3 precondition: the mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cause "$DBM_CAUSE")"
+expect_eq "CL-3b with the section unread, CL-1's row is born without the line" "0|0|1 0|2" "$(cl_case "$DBM_CAUSE" "$DB_CARRIED/critic.md#1")"
 
 section "§ASK — the units readers ask the plan's one parser: a row edited by hand reads as the reader's row, and a proof wait still asks the judge"
 #
@@ -1190,7 +1216,7 @@ prd_poke() {  # <id> <suite> -> DB_OUT, DB_RC: a step-4 build row an edit adds, 
   DB_RC=0; DB_OUT="$(cd "$PRD_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" task-add "$1" --born "regression:$2" 2>&1)" || DB_RC=$?
 }
-prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }   # <id> -> its born event
+prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }   # <id> -> its born event
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
 [ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"

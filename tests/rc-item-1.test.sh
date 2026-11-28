@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/rc-item-1.test.sh — the rc item (`claude()` as a setup-managed item), part 1 of 2: sections 1 through 18, "env.sh: the roster" to "wave-27 T66".
 #
-# THE SUITE IS TWO PARTS (wave-39 T38; D1, D13, REQ-3 AC-3.3). One rc-item.test.sh promised more of the suite
+# THE SUITE IS TWO PARTS. One rc-item.test.sh promised more of the suite
 # bar than it should, so it runs as two suites cut at a section boundary. What the suite owns, its rules
 # (every negative has a positive beside it, no awk on the marker glyphs, hermetic homes), and the fixtures,
 # extractors and drivers every part shares are in tests/rc-item.prelude.sh, sourced below after the framework.
@@ -571,7 +571,7 @@ expect_absent "T51 five-line rc: …the fix line does not route to setup either"
 
 # setup --all, answered yes. The rc already carries bionic's own claude() block,
 # so the one item on the page that would write this rc has nothing to do and the
-# whole file can be compared (A-T51.3); the bare five lines follow.
+# whole file can be compared; the bare five lines follow.
 SB_T51A="$(new_sandbox)"; plant_t51_five "$SB_T51A/.zshrc"
 printf '%s\n' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_LINE" "$RC_END_LIT" >> "$SB_T51A/.zshrc"
 cp "$SB_T51A/.zshrc" "$TMP/t51-all.before"
@@ -612,7 +612,7 @@ for T51_SHAPE in start-only end-only two-starts two-blocks; do
 done
 
 # The same four shapes of the retired ENVIRONMENT block, through the door that
-# handles it: setup and doctor have no environment-block step (A-T51.1), remove
+# handles it: setup and doctor have no environment-block step, remove
 # does, and refuses every shape byte-identically with the line.
 for T51_SHAPE in start-only end-only two-starts two-blocks; do
   SB_T51V="$(new_sandbox)"; plant_t51_shape "$SB_T51V/.zshrc" "$ENVB_START" "$ENVB_END" "$T51_SHAPE"
@@ -758,7 +758,7 @@ t55_count() {  # <text> <needle>
   printf '%s' "$n"
 }
 # The rc for a shape; setup --all gets bionic's own claude() block appended, so the
-# one other item on its page that writes this rc has nothing to do (A-T51.3).
+# one other item on its page that writes this rc has nothing to do.
 t55_plant() {  # <file> <shape> <door>
   case "$2" in
     comment) printf '%s\n' 'export A=1' "# my note: never use ${T55_EXACT} again" 'export B=2' > "$1" ;;
@@ -873,7 +873,7 @@ for T55_DOOR in setup-only rm-payload rm-standalone rm-all; do
   expect_absent "T55 read-only (${T55_DOOR}): …never removed" "(the unmarked spelling)" "$T55R_OUT"
 done
 
-# THE FIRST INSTALLER'S LINE (A-orch-93): e178aecc wrote `alias claude='<P> …'` with
+# THE FIRST INSTALLER'S LINE: e178aecc wrote `alias claude='<P> …'` with
 # P the path `command -v claude` gave on that machine, or empty. One template holds
 # it: P empty, or absolute, ending in the component `claude`, holding no white
 # space, quote, `$`, backquote or `;`. Anything else in its shape is left and named.
@@ -912,7 +912,7 @@ done
 
 # THE LIST AND ITS STANDALONE COPY (F1): remove.sh carries detect.sh's functions
 # whole, name and body, and its copy of the loose pattern; a one-line mutant moves it.
-# A LATER DEFINITION SHADOWS THE PINNED ONE (wave-27 T66, review pass 40 S4): a
+# A LATER DEFINITION SHADOWS THE PINNED ONE: a
 # second `name() {` appended to remove.sh wins at run time while the first still
 # matches the library. So every definition is read, and two or more print a line
 # no library text can equal: the pin goes red rather than reading the first.

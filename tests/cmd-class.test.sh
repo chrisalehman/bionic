@@ -256,7 +256,7 @@ case_is suite "$HEREDOC_THEN_SUITE" "suite: a real command AFTER a heredoc still
 
 section "C4 — background-suite-guard inside the compound (AC-23, AC-24)"
 #
-# THE GUARD IS NOT IN FRONT ANY MORE, AND THE MANIFEST IS WHY (T23 ruling R2, A-54).
+# THE GUARD IS NOT IN FRONT ANY MORE, AND THE MANIFEST IS WHY.
 # A guard script used to wrap this wall's registration; the fold could not
 # keep that wrapper, because a wrapper around the COMPOUND would silence protect-main,
 # protect-database, the evidence gate and farm-out-reminder on every main-thread call.
@@ -264,7 +264,7 @@ section "C4 — background-suite-guard inside the compound (AC-23, AC-24)"
 # now, and hooks.json registers hooks/bash-walls.sh alone — so a fixture that still drove
 # the guard in front would be driving a registration that does not exist.
 #
-# AND THE VERDICT IS COMPOSED (A-53, A-56.3). Every payload below is suite-class and, but
+# AND THE VERDICT IS COMPOSED. Every payload below is suite-class and, but
 # for the one main-thread cell, carries an agent's identity, `agent_id` AND `agent_type`,
 # as a dispatched agent's call does. farm-out-reminder leaves on a non-empty `agent_type`
 # (a payload without one is a main-thread payload by its rule, and it denies beside this
@@ -333,7 +333,7 @@ make_repo() {  # <name> -> an armed repo of an ENGAGED session
   git -C "$repo" commit -qm seed 2>/dev/null
   {
     roster_header
-    # THE ROW CARRIES THE FULL-TREE BUDGET, and it has to (S13, spec AC-21). Every cell in
+    # THE ROW CARRIES THE FULL-TREE BUDGET, and it has to. Every cell in
     # C4 drives `bash tests/run.sh` from an agent context, and since the budget arm shipped
     # a full-tree run is refused unless this agent`s own row allows it — so a header-only
     # roster would put the BUDGET arm under test in the cells that exist to test the
@@ -380,7 +380,7 @@ run_compound "$(mk_bash_payload "$GREPO" 'bash tests/run.sh' "" true)"
 expect_eq "AC-24 a MAIN-THREAD payload (no agent_id) leaves the arm silent" 0 "$ST"
 
 # THE TWO THAT ARE SILENT ALL THE WAY DOWN: not suite-class, so neither wall speaks.
-# NO REWRITE IN ANY MODE (wave-34 T2; D11, REQ-1 AC-1.3). These payloads are in bypass mode and GREPO's
+# NO REWRITE IN ANY MODE. These payloads are in bypass mode and GREPO's
 # row states a budget; from wave-33 T36 the call came back as `export BIONIC_GATE_AGENT=guarded; <the
 # command>`. That carry is retired: the gate names the agent by its tree (lib/gate.sh THE PLACE), so the
 # call comes back as typed and "silently" means both streams empty, as it did before T36.

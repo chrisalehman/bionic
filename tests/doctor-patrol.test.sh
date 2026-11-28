@@ -51,7 +51,7 @@ trap cleanup EXIT
 
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A live process this machine's `kill -0` will actually find, the same way a
 # real CLI session's pid does. SETS $LIVE_PID RATHER THAN PRINTING IT — a
@@ -114,7 +114,7 @@ make_repo_with_roster() {  # <sid> <open-names...> -- <closed-names...> -> repo 
     # wrote no `state=` at all could not tell the two apart, which is precisely
     # the distinction `patrol_roster_state` now makes.
     #
-    # AND THE ACK THAT ACTUALLY CLOSES IT (epic-23 wave-20 T17, D10). A MET marker records that
+    # AND THE ACK THAT ACTUALLY CLOSES IT. A MET marker records that
     # a landing was seen, not that the agent left, so it closes nothing on its own any more:
     # `patrol_roster_state` asks `roster_open_names`, which closes a name only on a sweeper
     # ledger ack stamped after the row's `launched_at=` (the fixture writer's default,
@@ -175,7 +175,7 @@ plant_agent_dispatch() {  # <transcript> <tool_use_id>
     >> "$t"
 }
 
-# ---------- the tool directory: the fixture's, not the machine's ----------
+# the tool directory: the fixture's, not the machine's
 
 # A WHOLE RUN USED TO SHELL OUT TO WHATEVER THIS MACHINE HAD INSTALLED. Doctor asks `claude plugin list`,
 # `claude mcp get`, `npm list -g`, `pnpm store path`, `uv --version` and `notebooklm --version`, and every
@@ -210,7 +210,7 @@ done
 FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
-# ---------- driving doctor ----------
+# driving doctor
 
 # THE PROBE BOUND IS 15 SECONDS, THE DOCTOR'S OWN DEFAULT, ON EVERY LAUNCH. It was 3, and no row here is
 # about a probe that hangs: `_patrol_scan` (lib/patrol.sh) runs its jq over the session's transcript under
@@ -606,7 +606,6 @@ expect_no_match "43: and no row is attributed to the other project's roster" \
   "*2 open dispatches*" "$PB11"
 
 section "Section 12: the wall-blind window is scoped to the roster's OWN birth"
-# ============================================================
 #
 # THE FALSE ALARM THIS CLOSES (S9, ledger P2/T4; the live site is
 # payload/scripts/doctor.sh:1381). lib/patrol.sh counted `agents` and `refused` over the

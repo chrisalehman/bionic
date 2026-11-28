@@ -4,7 +4,7 @@
 # THE CONTRACT UNDER TEST. The CLI snapshots hooks/hooks.json, the skills, the role files and
 # the commands once, at process start; a change on disk afterward registers nothing in a process
 # already running. hooks/session-start.sh writes what the session loaded to
-# `.bionic/tmp/loaded-<sid>.state` (wave-36 T1): `root=`, `commit=` for a checkout, `started=`,
+# `.bionic/tmp/loaded-<sid>.state`: `root=`, `commit=` for a checkout, `started=`,
 # and one `<sha256> <path>` line per loaded file. Doctor's reader, `_doctor_restart_stale`, takes
 # each live CLI session whose cwd is THIS project, re-hashes the recorded set in the tree a restart
 # of that session would load, and names each class whose hash moved (hooks, skills, agents,
@@ -21,7 +21,7 @@
 # checkout's real state. The "live" session names this test's own pid ($$), alive by
 # construction. The plugin tree is a SEPARATE fixture git repository named by a fixture
 # plugins/installed_plugins.json registry entry — never this checkout's own tree. The load
-# records are written in the writer's shape (A-T1-2) by `write_record`, and once (MAN-9) by the
+# records are written in the writer's shape by `write_record`, and once (MAN-9) by the
 # real start hook, so the reader is proved against what the writer writes.
 #
 # PHYSICAL PATHS. project_root canonicalises through `pwd -P` (lib/root.sh); on macOS /tmp is a
@@ -37,10 +37,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "doctor-restart.test.sh: jq is required"; exit 1; }
 command -v git >/dev/null 2>&1 || { echo "doctor-restart.test.sh: git is required"; exit 1; }
@@ -62,7 +59,7 @@ LIVE_PID=$$
 SID_LIVE="fixture-${LIVE_PID}"
 REC="${PROJ}/.bionic/tmp/loaded-${SID_LIVE}.state"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A git repository standing in for "the plugin tree the CLI loads", holding one file of each of
 # the four loaded classes. doctor.sh's DOCTOR_INSTALL_PATH resolution (`is_repo`)

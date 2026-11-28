@@ -935,6 +935,13 @@ EOF
         die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<suite>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
+    # A ROW BORN OF A FINDING OR OF THE ORCHESTRATOR'S OWN CALL STATES ITS CAUSE FIRST, in a `cause:` line of its section:
+    # the cause, the design that removes it, and why the smaller fix when that is what the row builds.
+    TA_OF="$TA_BORN_IDS"; [ "$TA_BORN" != own ] || TA_OF="the orchestrator's own call"
+    if [ -n "$TA_OF" ] && [ -z "$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)" ]; then
+      die "REFUSED — $TA_ID is born of $TA_OF, and its section states no cause. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
+      exit 1
+    fi
     if [ -n "$TA_QUESTIONS" ]; then
       [ "$TA_KIND" = review ] || { die "REFUSED — the task cell of $TA_ID declares questions: $TA_QUESTIONS, and only a review row is dealt questions; $TA_ID is a $TA_KIND row. Nothing is born."; exit 1; }
       TA_QSEEN=""
@@ -1078,8 +1085,8 @@ EOF
         die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3)."
         exit 1
       fi
-      if ! TA_COUNTED="$(units_born_counted "$TA_PLAN")"; then
-        die "task-add refused — the review-born rows of $TA_PLAN cannot be counted against fix-cap: (lib/run.sh, which reads fix-policy:, is not loaded); nothing is born. Run /bionic:doctor to see which library answered."
+      if ! bionic_need line.sh _line_review_born || ! TA_COUNTED="$(units_born_counted "$TA_PLAN")"; then
+        die "task-add refused — the rows of $TA_PLAN cannot be counted against fix-cap: (lib/run.sh, which reads fix-policy:, or lib/line.sh, which names the count, is not loaded); nothing is born. Run /bionic:doctor to see which library answered."
         exit 1
       fi
       TA_NCOUNT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "counted" { n++ } END { print n + 0 }')"
@@ -1093,7 +1100,7 @@ EOF
         fi
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
           [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
-          die "task-add refused — review-born rows: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
+          die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
           exit 1
         fi
         TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP"

@@ -1,10 +1,10 @@
 # tests/lib/live-answer.sh — the one ListAgents-answer builder, pinned to a committed
-# corpus (wave-verification-cannot-lie S16, spec AC-27; design ledger D3).
+# corpus.
 #
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR is set
 #     . "$(dirname "$0")/lib/live-answer.sh"
 #
-# WHY THE CORPUS IS THE OWNER, NOT A PRODUCTION FUNCTION (D3). Every other shape bionic
+# WHY THE CORPUS IS THE OWNER, NOT A PRODUCTION FUNCTION. Every other shape bionic
 # writes has an in-tree writer a fixture can delegate to (see tests/lib/bound-marker.sh).
 # The ListAgents answer has none: it is written by the Claude Code harness into the
 # session transcript, never by bionic (payload/scripts/lib/agents.sh:4-7). So there is
@@ -110,8 +110,7 @@ live_answer_build() {  # <out> <n> [prompt_ts]
 
 live_answer_running() { live_answer_build "$1" "$LIVE_ANSWER_RUNNING_LINE"; }
 
-# ---------------------------------------------------------------------------
-# COMPOSING AN ANSWER THAT NAMES THE SUITE'S OWN TEAMMATES (S17, spec AC-28)
+# COMPOSING AN ANSWER THAT NAMES THE SUITE'S OWN TEAMMATES
 #
 # The eight private builders this file replaces did not want a corpus line — they wanted
 # an answer naming `alpha`, `battery`, `w1r-task-4-3`, whatever the case under test had

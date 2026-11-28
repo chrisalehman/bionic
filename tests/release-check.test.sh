@@ -39,6 +39,8 @@
 #                   the base's; a head with no shell code outside tests/ is a refusal, never a pass.
 #   §LINE           a pass prints `test-ratio: <tests>/<code> chars · limit <n> · room <n>`, a refusal the same after
 #                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
+#   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
+#   §LEDGER         a tip above the release's number that grows it past its base is refused; else it passes.
 #   §CORR           the 1.19.0 entry against wave-36's REQ-8 and REQ-9 (AC-8.1, AC-8.3, AC-8.4, AC-9.1,
 #                   AC-9.2): the block exists at its own heading, dated; the Corrections
 #                   section names the two refusals 1.18.0 introduced, the text-only floor arm, D22's two
@@ -546,18 +548,43 @@ expect_eq "(J-3) the head's tree is read, never the working files: an untracked 
 # (J-5) the count mode prints the two numbers the cap reads and stops: no list path, no scan, no pair.
 R="$TMP/join-split"
 run_check "$R" --count HEAD
-expect_eq "(J-5) --count HEAD prints the tests and the code the J-1 line reads, and nothing else" "16 40" "$OUT"
+expect_eq "(J-5) --count HEAD prints the tests and the code the J-1 line reads, then the code's executable and comment, and nothing else" "16 40 40 0" "$OUT"
 expect_status "(J-5b) …and exits 0" 0 "$RC"
 # (J-6) it reads the committed tree, as the cap does: files in the working directory change nothing.
 fx_lines 900 > "$R/tests/untracked.test.sh"; fx_lines 1 > "$R/code.sh"
 run_check "$R" --count HEAD
-expect_eq "(J-6) an untracked test file and edited code change nothing" "16 40" "$OUT"
+expect_eq "(J-6) an untracked test file and edited code change nothing" "16 40 40 0" "$OUT"
 # (J-7) a name that is no revision exits 1 and prints nothing on stdout.
 J7_OUT="$(cd "$R" && bash "$CHECK" --count no-such-rev 2>/dev/null)"; J7_RC=$?
 expect_status "(J-7) a name that is not a revision: exit 1" 1 "$J7_RC"
 expect_eq "(J-7b) …and nothing on stdout" "" "$J7_OUT"
 J7_OUT="$(cd "$R" && bash "$CHECK" --count 2>/dev/null)"; J7_RC=$?
 expect_status "(J-7c) no revision named: refused, exit 2" 2 "$J7_RC"
+
+section "§SPLIT — the count classes each code character as executable or comment, and the two sum to the code"
+
+# By hand: executable 11+3+15+10+3+4+8 = 54, comment 7+9+5+5+5 = 31; the tests 13+1, whole.
+fx_split() {  # <file> <tail> -> the code file, its fourth line ending in the comment `# <tail>`
+  printf '%s\n' '#!/bin/bash' '# one two' '  # indented' "x=1 # $2" "echo \"\$#\" '#q' a#b" "cat <<'EOF'" '# body' 'EOF' \
+    "awk '" '# prog' "{ print }'" > "$1"
+}
+R="$TMP/split"; fx_repo "$R" 2.2.4 2.2.4; mkdir -p "$R/tests"
+fx_split "$R/code.sh" tail; printf '# a test comment\n:\n' > "$R/tests/t.test.sh"; fx_commit "$R" "the split fixture"
+run_check "$R" --count HEAD
+expect_eq "(S-1) --count prints the tests, the code, the code's executable characters and its comment characters" \
+  "14 85 54 31" "$OUT"
+read -r S_T S_C S_X S_M <<EOF
+$OUT
+EOF
+expect_eq "(S-1b) …the last two summing to the second" "$S_C" "$(( ${S_X:-0} + ${S_M:-0} ))"
+fx_split "$R/code.sh" 'tail grown longer'; fx_commit "$R" "a longer trailing comment"
+run_check "$R" --count HEAD
+expect_eq "(S-2) a commit that changes only a trailing comment moves the comment number alone, and the code it sums to" \
+  "14 96 54 42" "$OUT"
+printf 'cat <<EOF\n' > "$R/a.sh"; fx_commit "$R" "an earlier file ending inside a heredoc"
+run_check "$R" --count HEAD
+expect_eq "(S-3) the lexer starts each file afresh: a heredoc left open in an earlier file hides no comment in the next" \
+  "14 104 62 42" "$OUT"
 
 # (J-4) a link is no blob of text, so a directory reached through one counts once, by its real files.
 R="$TMP/ratio-link"; fx_repo "$R" 2.2.4 2.2.4
@@ -626,6 +653,48 @@ run_check "$R"
 expect_status "(L-2) one character past it: a refusal" 1 "$RC"
 expect_eq "(L-2b) …printing room -1" \
   "release-check: test-ratio: 52/41 chars · limit 51 · room -1 — tests pass 1.25 times the code at HEAD" "$(ratio_line)"
+
+section "§LEDGER — a tip above the release's number that grows it is refused, each number alone; one that does not, passes"
+
+# The release holds 40 executable characters and 20 of comment; each tip is judged against it and against its base.
+fx_code() {  # <dir> <executable> <comment> -> code.sh holding that many of each, committed; prints the commit
+  { fx_lines "$2"; awk -v n="$3" 'BEGIN { for (i = 0; i < n; i++) print "#" }'; } > "$1/code.sh"
+  fx_commit "$1" "code $2 $3" && git -C "$1" rev-parse HEAD
+}
+run_ledger() {  # <repo> <base> <head> -> OUT and RC of the check over that range, the release LG_R
+  OUT="$(cd "$1" && env BIONIC_CHECK_BASE="$2" BIONIC_CHECK_HEAD="$3" BIONIC_CHECK_RELEASE="$LG_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
+}
+size_lines() { printf '%s\n' "$OUT" | /usr/bin/grep 'size:'; }
+R="$TMP/ledger"; fx_repo "$R" 2.2.4 2.2.4
+LG_R="$(fx_code "$R" 40 20)"; LG_R12="${LG_R:0:12}"
+run_check "$R" --count "$LG_R"
+expect_eq "(LG-0) setup: the release counts 40 executable and 20 comment characters" "0 60 40 20" "$OUT"
+LG_A="$(fx_code "$R" 45 10)"
+run_ledger "$R" "$LG_R" "$LG_A"
+expect_status "(LG-1) a tip growing the executable number past the release's is refused, though the two summed fell" 1 "$RC"
+expect_eq "(LG-1b) …in one line naming the number and the excess, and none for the comment number under its own" \
+  "release-check: size: executable 45/40 · over 5 — the landing grows it past the release at $LG_R12" "$(size_lines)"
+LG_K="$(fx_code "$R" 30 25)"
+run_ledger "$R" "$LG_R" "$LG_K"
+expect_eq "(LG-1c) …and a tip growing the comment number past the release's is refused for it alone" \
+  "1|release-check: size: comment 25/20 · over 5 — the landing grows it past the release at $LG_R12" "$RC|$(size_lines)"
+LG_B0="$(fx_code "$R" 30 20)"; LG_B="$(fx_code "$R" 38 20)"
+run_ledger "$R" "$LG_B0" "$LG_B"
+expect_status "(LG-2) a tip growing the executable number to under the release's passes" 0 "$RC"
+expect_eq "(LG-2b) …printing each number's room" \
+  "size: executable 38/40 · room 2 · comment 20/20 · room 0 — against the release at $LG_R12" "$(size_lines)"
+LG_C0="$(fx_code "$R" 50 20)"; LG_C="$(fx_code "$R" 48 20)"
+run_ledger "$R" "$LG_C0" "$LG_C"
+expect_status "(LG-3) a tip above the release's number that removes from its base's passes" 0 "$RC"
+expect_eq "(LG-3b) …its room printed short" \
+  "size: executable 48/40 · room -8 · comment 20/20 · room 0 — against the release at $LG_R12" "$(size_lines)"
+LG_D="$(fx_code "$R" 51 20)"
+run_ledger "$R" "$LG_C0" "$LG_D"
+expect_eq "(LG-3c) CONTROL the same base, a tip that grows it: refused, the excess counted from the release's" \
+  "1|release-check: size: executable 51/40 · over 11 — the landing grows it past the release at $LG_R12" "$RC|$(size_lines)"
+OUT="$(cd "$R" && env -u BIONIC_CHECK_RELEASE BIONIC_CHECK_BASE="$LG_C0" BIONIC_CHECK_HEAD="$LG_D" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
+expect_eq "(LG-4) with no release named neither number is held, and the line says so" \
+  "0|size: executable 51 · comment 20 — no release named, so neither is held" "$RC|$(size_lines)"
 
 section "§CORR — the 1.19.0 entry names the run and corrects 1.18.0 (REQ-8 AC-8.1, AC-8.3, AC-8.4; REQ-9 AC-9.1, AC-9.2)"
 

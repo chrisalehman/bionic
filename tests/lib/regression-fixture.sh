@@ -1,4 +1,4 @@
-# tests/lib/regression-fixture.sh — THE ONE FLOOR-LOG FIXTURE (wave-37 T4; D7, REQ-6 AC-6.1; ADR-057).
+# tests/lib/regression-fixture.sh — THE ONE FLOOR-LOG FIXTURE.
 #
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR is set
 #     . "$(dirname "$0")/lib/regression-fixture.sh"

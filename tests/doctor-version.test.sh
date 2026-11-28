@@ -38,10 +38,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "doctor-version.test.sh: jq is required"; exit 1; }
 command -v git >/dev/null 2>&1 || { echo "doctor-version.test.sh: git is required"; exit 1; }
@@ -54,7 +51,7 @@ expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 REAL_VERSION="$(jq -r '.version // empty' "${PAYLOAD}/.claude-plugin/plugin.json")"
 expect_true "the real payload plugin.json carries a version" test -n "$REAL_VERSION"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A claude-home carrying only the two registry files detect.sh's marketplace
 # facts read (`_detect_known_marketplaces_file` / `_detect_installed_plugins_file`'s
@@ -97,7 +94,7 @@ make_git_marketplace_clone() {  # <version> -> clone dir on stdout
   printf '%s' "$dir"
 }
 
-# ---------- driving doctor ----------
+# driving doctor
 
 # A LONG PATH SEGMENT, used by the fixture rc below and by Section 5's clone.
 LONGSEG="$(printf 'segment-%.0s' $(seq 1 8))"
@@ -108,7 +105,7 @@ LONGSEG="$(printf 'segment-%.0s' $(seq 1 8))"
 # the proxy was on, depended on whose machine ran the suite. It is now bionic's
 # own block at a deliberately long path: deterministic, and long enough that the
 # row it renders needs the column budget to survive.
-# bionic's current block body, read from the payload's env.sh (wave-36 T1): the fixture is the
+# bionic's current block body, read from the payload's env.sh: the fixture is the
 # block setup writes today, so the row reads `on` whatever text rc_default carries.
 RC_PROXY_BODY="$(bash -c '. "$1"; rc_default claude-proxy' _ "${PAYLOAD}/scripts/lib/env.sh")"
 FIXTURE_RC="${TMP}/${LONGSEG}/${LONGSEG}/dot.zshrc"
@@ -124,51 +121,7 @@ mkdir -p "$(dirname "$FIXTURE_RC")"
 # on how this suite itself was invoked, matching REPO's `git rev-parse HEAD`
 # to what a run through tests/run.sh (which itself `cd`s to $REPO) would see.
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S (wave-01 S4, AC-7) ─
-#
-# WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
-# `command -v` about the nine `brew-dep` rows of BIONIC_DEP_TABLE, and six of
-# them — node, gh, rg, uv, docker, aws — live under /opt/homebrew here and
-# nowhere on a stripped PATH. Under the ambient PATH those rows are present;
-# under `PATH=/usr/bin:/bin:/usr/sbin:/sbin` six more rows turn absent, the
-# dependency roster this file pins shifts by six names, and an assertion fails
-# on a page that is perfectly correct. `claude` is the same story one row over,
-# and the one that used to hurt: with the CLI off PATH four `mcp-server` rows
-# turn `unknown`.
-#
-# SO THE FIXTURE OWNS THE SET. Every program doctor RUNS is symlinked from the
-# real one; every program doctor only ASKS ABOUT is an inert stub answering
-# `--version`. PATH is REPLACED, never prepended, so nothing ambient is
-# reachable — and `claude` is present or absent because this file says so,
-# which is what makes the pair of directories below an experiment rather than
-# a reflection of the machine.
-_TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
-sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
-sleep dirname basename realpath id ps df sysctl vm_stat git strings"
-_TOOLS_STUB="node pnpm gh rg uv docker aws perl"
-
-make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT find
-  local d="$1" want="$2" t p missing=""
-  mkdir -p "$d"
-  for t in $_TOOLS_REAL; do
-    if p="$(command -v "$t" 2>/dev/null)"; then ln -sf "$p" "${d}/${t}"
-    else missing="${missing}${missing:+ }${t}"; fi
-  done
-  for t in $_TOOLS_STUB; do
-    printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
-    chmod +x "${d}/${t}"
-  done
-  # A CLI THAT ANSWERS "no such thing" to the one question doctor asks it —
-  # `claude mcp get <name>` — which is what a real CLI answers on a machine
-  # with no MCP server registered. Present-and-negative and absent are
-  # different renders, and telling them apart is this suite's AC-7 pair.
-  if [ "$want" = yes ]; then
-    printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
-  else
-    rm -f "${d}/claude"
-  fi
-  printf '%s' "$missing"
-}
+# The toolbox, and why a launch's PATH is it alone: tests/lib/doctor-tools.sh.
 
 BIN="${TMP}/toolbox"
 BIN_NO_CLAUDE="${TMP}/toolbox-no-claude"
@@ -311,7 +264,7 @@ OUT3="$(run_doctor "$HOME3")"
 # WHY THIS SECTION IS IN THIS SUITE. doctor.sh's format rules have always stated
 # the budget — nothing printed may exceed 100 columns, because a wrapped line is
 # one row turned into two — and nothing has enforced it since
-# tests/doctor.test.sh was deleted at 8582861 (epic-18 wave-03). The row F5 added
+# tests/doctor.test.sh was deleted at 8582861. The row F5 added
 # is what found the gap: on the wave's own T3 capture it measured 104 columns,
 # because `unknown — ${LATEST_CAUSE}` interpolates free text nobody bounded.
 # Task 4/3 had built exactly this wall for setup.sh (tests/command-relay.test.sh

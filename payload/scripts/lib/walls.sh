@@ -6566,12 +6566,3 @@ you run the verb, never the person, with their words quoted as they wrote them:
 Until then the change is the ask seal:changed on the run's register, in the log above."
   return 2
 }
-
-# wall_run_seal_kept <event> -> wall_run_seal's verdict, a changed run's catch kept in its seal before its caller opens
-# the ask, so the ask's own line never reads as the log added to and a plan put back reads changed.
-wall_run_seal_kept() {
-  local _rc
-  wall_run_seal "$1"; _rc=$?
-  case "${BIONIC_SEAL_LINE:-}" in changed*) seal_write "$BIONIC_SEAL_PLAN" "$BIONIC_SEAL_LOG" >/dev/null 2>&1 ;; esac
-  return "$_rc"
-}

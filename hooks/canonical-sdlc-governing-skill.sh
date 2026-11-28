@@ -461,7 +461,7 @@ gs_seal_plan() {
 #
 # WHY BEFORE THE FILE CHANGES. The after-arm seals the plan only once the tool has written it, and any
 # check of the run between the two (a log line appended, a commit's gate) would otherwise read the
-# honest write as a plan changed around the tool, and the seal keeps a catch until the person rules.
+# honest write as a plan changed around the tool.
 # Told first, such a check reads those bytes as owed.
 #
 # THE BYTES, NOT THE FILE. A Write's content as posted, an Edit's one replacement applied to the file

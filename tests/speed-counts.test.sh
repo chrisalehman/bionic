@@ -363,6 +363,26 @@ for SC_C in $SC_CMDS; do
   done
 done
 
+section "§APPEND: an append to a sealed run starts no more programs than when the seal was written after each line"
+# fails-when: one append starts more programs than SA_CEILING, the count when the seal was rewritten after each line.
+# PATH holds only stand-ins, one per program on the suite's PATH, each logging its name and running the real one.
+SA_CEILING=21
+SA_DIR="$TMPROOT/n/append"; rm -rf "$SA_DIR" && cp -Rp "$TMPROOT/n/snap" "$SA_DIR"; mkdir -p "$SA_DIR/stand"
+SA_P="$SA_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"; SA_L="$SA_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"
+seal_fixture "$SA_P" "$SA_L"
+( IFS=:; for d in $PATH; do for f in "$d"/*; do n="${f##*/}"
+    [ -f "$f" ] && [ -x "$f" ] && [ ! -e "$SA_DIR/stand/$n" ] || continue
+    printf '#!/bin/sh\nprintf "%%s\\n" %q >> %q\nexec %q "$@"\n' "$n" "$SA_DIR/starts" "$f" > "$SA_DIR/stand/$n"
+  done; done; chmod +x "$SA_DIR/stand"/* )
+: > "$SA_DIR/starts"
+SA_RC="$(cd "$SA_DIR/proj" && env TMPDIR="$SA_DIR/tmp" HOME="$SA_DIR/home" bash -c '. "$1/log.sh" || exit 2; PATH="$2"; hash -r
+  RUN_LOG="$3" LOG_AT=2026-10-06T12:30:00Z log_append handoff path=probe-append >/dev/null 2>&1; echo "$?"' _ "$SC_LIB" "$SA_DIR/stand" "$SA_L")"
+SA_N="$(awk 'END { print NR }' "$SA_DIR/starts")"
+expect_eq "APPEND-0 the probe's append exits 0, its line lands, and the run reads clean" "0|1|clean" \
+  "$SA_RC|$(/usr/bin/grep -c '|path=probe-append|' "$SA_L")|$(bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$SC_LIB" "$SA_P")"
+expect_true "APPEND-1 the stand-ins counted its starts ($SA_N: $(sort "$SA_DIR/starts" | uniq -c | awk '{ printf "%s%s×%s", (NR > 1 ? " " : ""), $2, $1 }'))" test "$SA_N" -gt 0
+expect_true "APPEND-2 the append starts at most $SA_CEILING programs ($SA_N)" test "$SA_N" -le "$SA_CEILING"
+
 section "§LIBS: a held fold is served only to a process whose reader's libraries made it"
 # fails-when: a process of a held command that loads another copy of the reader's libraries, one line apart, is served
 # the fold the first copy made instead of folding for itself; or a process of the same copy is not served it; or the
@@ -876,5 +896,37 @@ for SC_C in $SC_CMDS; do
   fi
   expect_eq "PR-2 $SC_C prints the same with the counters on as off" "$(sc_print n "$SC_C" off)" "$(sc_print n "$SC_C" on)"
 done
+
+section "§FRESH-CLONE: the timing protocol builds its fixture in a fresh clone and reads nothing outside it"
+# fails-when: the generator or the protocol reads a record under .bionic/docs/record, or any other file of the checkout
+# the clone was made from, or of the machine's own bionic state, so a clone that does not hold it stops.
+# The clone is made from a bundle of the head, so it shares no object store with its source; the build then runs under
+# a sandbox that refuses every read of the source checkout, the main checkout it hangs off and ~/.claude. The wall is
+# proved first on the same profile: a read of the source is refused and a read of the clone is not.
+FC_DIR="$TMPROOT/fresh"; mkdir -p "$FC_DIR"
+FC_SRC="$(cd "$BIONIC_SCRIPTS_DIR" && pwd -P)"
+FC_MAIN="$(cd "$(git -C "$FC_SRC" rev-parse --git-common-dir)/.." && pwd -P)"
+fc_profile() {  # -> the sandbox profile: every read of the source, the main checkout and ~/.claude refused
+  printf '(version 1)(allow default)(deny file-read* (subpath "%s") (subpath "%s") (subpath "%s"))' \
+    "$FC_SRC" "$FC_MAIN" "$(cd "$HOME" && pwd -P)/.claude"
+}
+fc_refused() { /usr/bin/grep -h -i -e 'operation not permitted' -e 'permission denied' "$@" 2>/dev/null | head -3; }   # <file>… -> refused reads
+case "$FC_DIR/" in "$FC_SRC"/*|"$FC_MAIN"/*) echo "§FRESH-CLONE: the scratch folder $FC_DIR lies inside the checkout" ;; esac
+git -C "$FC_SRC" bundle create -q "$FC_DIR/head.bundle" HEAD 2>/dev/null \
+  && git clone -q "$FC_DIR/head.bundle" "$FC_DIR/clone" 2>/dev/null || echo "§FRESH-CLONE: the head was not cloned"
+sandbox-exec -p "$(fc_profile)" cat "$FC_SRC/tests/speed-counts.test.sh" > /dev/null 2> "$FC_DIR/probe-src.err"; FC_PS=$?
+sandbox-exec -p "$(fc_profile)" cat "$FC_DIR/clone/tests/speed-counts.test.sh" > /dev/null 2> "$FC_DIR/probe-clone.err"; FC_PC=$?
+expect_eq "FC-0 the sandbox refuses a read of the source and admits one of the clone (the wall proved)" "1 0" "$FC_PS $FC_PC"
+expect_nonempty "FC-0 …and the refused read is told as refused (the extractor proved)" "$(fc_refused "$FC_DIR/probe-src.err")"
+( cd "$FC_DIR/clone" && exec env -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR SPEED_DIR="$FC_DIR/speed" \
+    sandbox-exec -p "$(fc_profile)" bash tests/lib/speed.sh build ) > "$FC_DIR/build.out" 2> "$FC_DIR/build.err"
+FC_RC=$?
+expect_eq "FC-1 speed.sh build exits 0 in the clone under the sandbox" 0 "$FC_RC"
+[ "$FC_RC" -eq 0 ] || { echo "--- build.err (last lines)"; tail -n 20 "$FC_DIR/build.err"; }
+FC_LOG="$(find "$FC_DIR/speed" -path '*/.bionic/docs/record/*/run.log' 2>/dev/null | head -1)"
+expect_nonempty "FC-2 the build left a run's log in its copy" "$FC_LOG"
+expect_eq "FC-3 the log the build wrote holds no line its reader faults" "0" \
+  "$(LC_ALL=C awk '!/^run\/v1\|ev=[a-z]+(\|[a-z][a-z0-9_-]*=[^|]*)*\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/ { n++ } END { print n + 0 }' "${FC_LOG:-/dev/null}")"
+expect_eq "FC-4 no read the build made was refused" "" "$(fc_refused "$FC_DIR/build.out" "$FC_DIR/build.err")"
 
 finish
