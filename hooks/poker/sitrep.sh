@@ -368,8 +368,9 @@ pages_owed() {
     END { for (i = 1; i <= m; i++) if (!done[ord[i]]++) print item[ord[i]] }'
 }
 
-# sitrep_chain <plan> <units_rows output> [<weights>] -> `<ids, comma-joined><TAB><minutes>`: the heaviest chain of open
-# tasks, `units_chain`'s over `units_edges`, as wide as the plan has tasks. A task weighs its sized minutes, or the
+# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `<ids, comma-joined><TAB><minutes>`: the
+# heaviest chain of open tasks, `units_chain`'s over `units_edges` (asked here when the caller hands none), as wide as the
+# plan has tasks. A task weighs its sized minutes, or the
 # minutes its `W<TAB><id><TAB><minutes>` line in <weights> gives it. A verify task is upstream of every integrate task
 # whether or not a read says so: the integrate task cannot close the run while a verify task is open, so the edge is
 # added here, in the chain's input only, unless the two already wait on each other the other way round, which an edge
@@ -378,7 +379,7 @@ sitrep_chain() {
   { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
       m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); printf "U\t%s\t%d\t%s\n", $1, m, k }'
     printf '%s\n' "${3:-}"
-    units_edges "$1" 2>/dev/null | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
+    if [ -n "${4+x}" ]; then printf '%s\n' "$4"; else units_edges "$1" 2>/dev/null; fi | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
   } | awk -F'\t' '
       function reach(a, b,   st, n, x, m, t, i) {
         delete seen; n = 1; st[1] = a; seen[a] = 1
@@ -1348,7 +1349,7 @@ SITREP_ASKS
 # what the Patrol's status and the asks need (no reviews, no idle minutes, no suite runs). rc 2, SG_UNREAD set and no
 # other fact set, when the run's fold fails: its facts would read absent, so the caller says they could not be read.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it: a hold is as fresh as its fold, and the gather writes no event
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1377,7 +1378,7 @@ sitrep_gather() {
   pr_url=""
   if tick_run_pr_open "$plan" 2>/dev/null; then pr_url="$(_sitrep_ask "$plan" reader_q_pr "$plan" 2>/dev/null | sed -n 's/^url=//p')"; fi
   lwait="$(units_waiting "$plan" "$cur" 2>/dev/null | awk -F'\t' 'NF >= 3 { print "W\t" $1 "\t" $2 "\t" $3 }')"
-  ledges="$(units_edges "$plan" 2>/dev/null | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
+  edges="$(units_edges "$plan" 2>/dev/null)"; ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             # each landing's instant, and by hand or not, as the run's standing landing of the row last says
@@ -1585,7 +1586,7 @@ SITREP_SIT
   held="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); for (i = 1; i <= m; i++) print w[i] }')"
   launches="$(sitrep_launches "$plan" "$root")"
   wts="$(sitrep_close_weights "$rows" "$now" "$ratio" "$held" "$launches")"
-  chain="$(sitrep_chain "$plan" "$rows" "$wts")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
+  chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
   amin="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $2 }')"; aid="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $3 }')"
   hrow="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "H" { print $2 }')"
   clab=""
@@ -1614,7 +1615,7 @@ SITREP_SIT
     SG_PREDICTED="$(sitrep_clock "$(awk -v n="$now" -v m="$top" 'BEGIN { printf "%d", int((n + m * 60) / 60 + 0.5) * 60 }')" "$now")"
     # the same basis with no scaling: every task at its sized minutes, a running one still at what it has left
     wun="$(sitrep_close_weights "$rows" "$now" "1/1" "" "$launches")"
-    chain1="$(sitrep_chain "$plan" "$rows" "$wun")"; cmins1="${chain1##*$'\t'}"
+    chain1="$(sitrep_chain "$plan" "$rows" "$wun" "$edges")"; cmins1="${chain1##*$'\t'}"
     top1="$cmins1"; atop="$(printf '%s\n' "$wun" | awk -F'\t' '$1 == "A" { print $2 }')"; [ "${atop:-0}" -le "$top1" ] || top1="$atop"
     SG_K_UNSCALED="$(sitrep_clock "$(( (now + top1 * 60 + 30) / 60 * 60 ))" "$now")"
     # an ask that waits on the user and holds a task the prediction rests on (the chain or the longest-running task), the
