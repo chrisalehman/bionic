@@ -909,4 +909,17 @@ expect_eq "FC-3 the log the build wrote holds no line its reader faults" "0" \
   "$(LC_ALL=C awk '!/^run\/v1\|ev=[a-z]+(\|[a-z][a-z0-9_-]*=[^|]*)*\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/ { n++ } END { print n + 0 }' "${FC_LOG:-/dev/null}")"
 expect_eq "FC-4 no read the build made was refused" "" "$(fc_refused "$FC_DIR/build.out" "$FC_DIR/build.err")"
 
+section "§CEILING: each command and each hook with a limit starts no more programs on the fixture than its line"
+# fails-when: a program start is added to the path of a command or a hook, or the counter misses one.
+# One line a name, at its count on the clone's fixture; a row that removes starts lowers its own line. The design's
+# numbers: 300 a command, 500 for resume, 40 for the kept pass, and a hook its limit less three seconds at 60 ms a start.
+SC_CEILING="resume=0 card=0 tick=0 watch-cold=0 watch-kept=0 check=0 close=0 ready=0 sitrep=0 wall=0 stop=0 dispatch=0 recorder=0 ruling=0 guard=0 engage=0 opening=0 permission=0 session-start=0"
+sc_starts() { ( cd "$FC_DIR/clone" && SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count "$@" 2>&1 ) | sed -n '1s/^starts=\([0-9]*\) .*/\1/p'; }
+expect_eq "CEIL-0 a \$(cat …) and both sides of a pipeline are counted (the counter proved)" 3 \
+  "$(cd "$FC_DIR/clone" && . tests/lib/speed.sh && sp_traced "$FC_DIR/speed/plain" probe /dev/null bash -c 'x=$(cat /dev/null); cat /dev/null | cat' | sed -n '1s/^starts=\([0-9]*\) .*/\1/p')"
+for SC_C in $SC_CEILING; do
+  SC_L="$(sc_starts "${SC_C%=*}")"
+  expect_eq "CEIL-1 ${SC_C%=*} starts at most ${SC_C#*=} programs (${SC_L:-none counted})" 1 "$([ "${SC_L:-x}" -le "${SC_C#*=}" ] 2>/dev/null && echo 1 || echo 0)"
+done
+
 finish
