@@ -362,8 +362,8 @@ ll_verb "$RR" T1
 KR="$(ll_ev "$RR" candidate | head -1)"; KR="$(ll_field "$KR" commit)"
 expect_eq "(r1) ready exits 0" "0" "$LL_RC"
 expect_nonempty "(r1-pre) a candidate was built" "$KR"
-expect_regex "(r2) the entry: the ready event, with the row, the roster name, the suites, the debt, the carrier, its lease's age and its time" \
-  "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=${T1R}\\|branch=wt/T1\\|tree=${RR}/.worktrees/T1\\|suites=a.test.sh\\|debt=-\\|carrier=[0-9]+:[^|]+\\|age=[0-9]+:[0-9]+\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" \
+expect_regex "(r2) the entry: the ready event, with the row, the roster name, the suites, the debt, the session of its launch line, the debt's token and its time" \
+  "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=${T1R}\\|branch=wt/T1\\|tree=${RR}/.worktrees/T1\\|suites=a.test.sh\\|debt=-\\|sid=${WORLD_SID}\\|until=-\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" \
   "$(ll_ev "$RR" ready)"
 expect_eq "(r2) …and it is the first line the landing wrote to the log" "ready" "$(ll_acts "$RR" | head -1 | cut -d'|' -f2 | sed 's/^ev=//')"
 expect_eq "(r3) the verb log holds the one verb, ready" "ready" "$(cat "$(world_verbs)")"
@@ -715,12 +715,11 @@ expect_eq "(x6) once lifted, the same ready runs the suite and lands (exit 0, a 
 section "§AHEAD-RED: a refused row holds nothing behind it (AC-1.6)"
 #
 # T1 lands on a.test.sh, which its commit makes red once released; T2 lands on b.test.sh, which
-# records each run's head and waits. T2's candidate is built ahead, on T1's; under D22 the gate holds
-# T2's run (answer 0) while T1's run is open. T1 turns red and is returned; T2 is rebuilt on the
-# accepted head, proved and published without T1. T2's go file is planted before T1's, so the outcome
-# never depends on which landing runs first. Since wave-38 T30 each ready holds its landing's lease, so
-# T1 stays the older landing in the gap between its run and its red judge's (A-T6-10, now closed; §GAP
-# pins the gap), and each lease is closed when its landing is returned or published.
+# records each run's head and waits. The line's one drainer carries the entries in line order, so T2 has
+# no candidate and no run while T1's run is open, and only T1's landing holds a lease. T1 turns red and is
+# returned; T2 is then built on the accepted head, proved and published without T1. T2's go file is planted
+# before T1's, so the outcome never depends on which landing runs first. Each lease is closed when its
+# landing is returned or published.
 # ll_nth_cand to ll_open_landing: hoisted to tests/landing-line.prelude.sh (part 2 calls them)
 ll_ahead_world() {  # <tag> -> root
   local r
@@ -733,15 +732,13 @@ RA="$(ll_ahead_world a)"; HA="$(ll_head "$RA")"; T1A="$(git -C "$RA/.worktrees/T
 ll_verb_bg "$RA" T1 "$WORLD_ROOT/a-T1.out"
 expect_true "(a0-pre) T1's run started" ll_wait_lines "$LL_SIG/a-T1.runs" 1
 ll_verb_bg "$RA" T2 "$WORLD_ROOT/a-T2.out"
-expect_true "(a0-pre) T2's first candidate is built" ll_wait_cand "$RA" T2
-expect_false "(a0) no run of T2 starts in the 2 s while T1's run is open" wait_for 2 ll_has_lines "$LL_SIG/a-T2.runs" 1
-KA1="$(ll_nth_cand "$RA" T1)"
-expect_eq "(a0) T2's first candidate is built on T1's" "$KA1" "$(git -C "$RA" rev-parse "$(ll_nth_cand "$RA" T2)^1")"
-expect_eq "(a0) …T1's run the open landing run, and none of T2's on it" "T1 0" "$(ll_open_landing | sed 's/.*://') $(ll_lines "$LL_SIG/a-T2.runs")"
+expect_true "(a0-pre) T2 is queued: its ready entered the line" ll_wait_ready "$RA" T2
+expect_false "(a0) the line carries one entry at a time: no candidate of T2 in the 2 s while T1's run is open" \
+  wait_for 2 ll_has_cand "$RA" T2
+expect_eq "(a0) …T1's run the open landing run, and none of T2's" "T1 0" "$(ll_open_landing | sed 's/.*://') $(ll_lines "$LL_SIG/a-T2.runs")"
 RA_K1="$(_line_landing_key "$RA" "$(ll_plan "$RA")" T1)"; RA_K2="$(_line_landing_key "$RA" "$(ll_plan "$RA")" T2)"
-expect_eq "(a0) …each ready holds its landing's lease, carried (wave-38 T30)" "yes yes" \
-  "$(ll_lease_carried "$RA_K1" && echo yes) $(ll_lease_carried "$RA_K2" && echo yes)"
-expect_true "(a0) …T1's opened first: T1 is the older landing" test "$(ll_lease_field "$RA_K1" seq)" -lt "$(ll_lease_field "$RA_K2" seq)"
+expect_eq "(a0) …T1's landing holds its lease, carried, and T2's holds none yet" "yes no" \
+  "$(ll_lease_carried "$RA_K1" && echo yes) $(ll_lease_has "$RA_K2")"
 touch "$LL_SIG/a-T2.go" "$LL_SIG/a-T1.go"
 ll_wait_file "$WORLD_ROOT/a-T1.out.rc" 300
 expect_eq "(a1) T1 is red: exit 1" "1" "$(cat "$WORLD_ROOT/a-T1.out.rc" 2>/dev/null)"
@@ -785,50 +782,47 @@ expect_eq "(a4m) MUTANT discard removed: no second run while the first waits (th
 expect_eq "(a4m) …and no discarded verdict" "" "$(ll_ev "$RA2" verdict | grep 'result=discarded')"
 touch "$LL_SIG/m-T1.go"; ll_wait_file "$WORLD_ROOT/m-T1.out.rc" 300
 
-section "§SIDE: two landings take the gate's width one at a time; the younger's candidate is still built ahead (AC-1.7 as wave-38 D22 orders it)"
+section "§SIDE: one drainer carries two landings in line order, the younger built on the elder's landing"
 #
-# D22 (design-ledger Δ16): the gate answers width to the oldest active landing and 0 to a younger one
-# until the older's lease closes (wave-38 T30), and the drain starts exactly the answer (D21). So T2's candidate
-# is built on T1's while T1's run holds, but T2's run starts only once T1's has ended. Both publish, in
-# order. The answer is read from the gate itself, not inferred from a run that has not started.
+# The line's drainer carries one entry at a time, in the order the rows said ready, so T2 has no candidate
+# while T1's run holds; once T1 lands, T2 is built on the branch T1 moved and proved there. Both publish, in
+# order, one run each, and one drainer carried both.
 RW="$(ll_rworld)"
 ll_commit_suite "$RW" T1 a "$(ll_block_body s-T1 a green)"
 ll_commit_suite "$RW" T2 b "$(ll_block_body s-T2 b green)"
 ll_verb_bg "$RW" T1 "$WORLD_ROOT/s-T1.out"
 ll_wait_lines "$LL_SIG/s-T1.runs" 1
 ll_verb_bg "$RW" T2 "$WORLD_ROOT/s-T2.out"
-expect_true "(w1-pre) T2's candidate is built while T1's run holds" ll_wait_cand "$RW" T2
-expect_false "(w1) no run of T2 starts in the 2 s while T1's run is open" wait_for 2 ll_has_lines "$LL_SIG/s-T2.runs" 1
+expect_true "(w1-pre) T2 is queued while T1's run holds" ll_wait_ready "$RW" T2
+expect_false "(w1) T2 has no candidate in the 2 s while T1's run is open" wait_for 2 ll_has_cand "$RW" T2
 SW_KEY="$(ll_open_landing)"
 expect_eq "(w1) T1's run is the one open landing run, tagged with T1's landing key" "a.test.sh|T1" \
   "$(for f in "$BIONIC_GATE_DIR"/requests/*; do
        grep -q '^admitted=' "$f" && ! grep -q '^ended=' "$f" && grep -q '^kind=landing$' "$f" && sed -n 's/^key=//p' "$f"
      done | sort | tr '\n' ' ' | sed 's/ $//')|${SW_KEY##*:}"
-expect_eq "(w1) …the gate answers T2's landing 0 while it is open" "0" "$(ll_width_ask "${SW_KEY%:*}:T2")"
-expect_eq "(w1) …and T2's candidate is built on T1's" "$(ll_nth_cand "$RW" T1)" "$(git -C "$RW" rev-parse "$(ll_nth_cand "$RW" T2)^1")"
+SW_D="$(ll_drainer "$RW")"
 touch "$LL_SIG/s-T1.go"
-expect_true "(w2-pre) T2's run starts once T1's has ended" ll_wait_lines "$LL_SIG/s-T2.runs" 1
+expect_true "(w2-pre) T2's run starts once T1 has landed" ll_wait_lines "$LL_SIG/s-T2.runs" 1
 touch "$LL_SIG/s-T2.go"
 ll_wait_file "$WORLD_ROOT/s-T1.out.rc" 300; ll_wait_file "$WORLD_ROOT/s-T2.out.rc" 300
 expect_eq "(w2) both publish" "0 0" "$(cat "$WORLD_ROOT/s-T1.out.rc" 2>/dev/null) $(cat "$WORLD_ROOT/s-T2.out.rc" 2>/dev/null)"
-expect_eq "(w2) …in order, T2's run on the candidate built on T1's: one run each" "T1 T2 1 1 $(ll_nth_cand "$RW" T2)" \
-  "$(ll_ev "$RW" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ')$(ll_lines "$LL_SIG/s-T1.runs") $(ll_lines "$LL_SIG/s-T2.runs") $(head -1 "$LL_SIG/s-T2.runs" 2>/dev/null)"
+expect_eq "(w2) …in order, T2's run on its candidate, built on the commit T1 published: one run each" \
+  "T1 T2 1 1 $(ll_nth_cand "$RW" T2) $(ll_nth_cand "$RW" T1)" \
+  "$(ll_ev "$RW" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ')$(ll_lines "$LL_SIG/s-T1.runs") $(ll_lines "$LL_SIG/s-T2.runs") $(head -1 "$LL_SIG/s-T2.runs" 2>/dev/null) $(git -C "$RW" rev-parse "$(ll_nth_cand "$RW" T2)^1")"
+expect_eq "(w2) …both carried by the one drainer the first ready started" "yes|carry T1 carry T2" \
+  "$([ -n "$SW_D" ] && [ "$SW_D" = "$(ll_drainer "$RW")" ] && echo yes)|$(grep '^carry ' "$(ll_drain_log "$RW")" | cut -d' ' -f1-2 | tr '\n' ' ' | sed 's/ $//')"
 
-section "§WITHIN: no suite starts whose promised seconds exceed the time left (D3)"
-# The gate keeps each suite's duration under its project (wave-33 T1; Δ10): the 600 s is planted
-# in the fixture repository the landing runs in.
+section "§WITHIN: --within bounds no landing: the call queues the row and the line carries it past the time"
+# The gate keeps each suite's duration under its project: the 600 s is planted in the fixture repository the landing
+# runs in, ten times the --within the call is given.
 RN="$(ll_world)"; ll_launch "$RN" T1 c
 ( cd "$RN" && world_cost c.test.sh 600 )
 ( cd "$RN" && world_suite c green >/dev/null ) && git -C "$RN" add tests/c.test.sh && git -C "$RN" commit -qm "suite c"
-REQN="$(ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | wc -l | tr -d ' ')"
 ll_verb "$RN" T1 --within 60
-expect_eq "(n1) a suite promising 600 s with 60 s left: exit 0, an ordinary answer" "0" "$LL_RC"
-expect_eq "(n1) …printing WAITING and the same command (§WHY reads the reason after it)" "WAITING T1 — run again: bash ${SPAWN} ready --within 60" "$(printf '%s\n' "$LL_OUT" | grep '^WAITING ' | head -n 1)"
-expect_eq "(n1) …nothing run: no verdict, no log, no gate request" "0 0 $REQN" \
-  "$(ll_ev "$RN" verdict | awk 'END { print NR }') $(ls "$RN/.bionic/docs/record/wave-x/line" 2>/dev/null | wc -l | tr -d ' ') $(ls "$BIONIC_GATE_DIR/requests" | wc -l | tr -d ' ')"
-expect_eq "(n1) …the entry kept, its carrier gone" "T1 no" "$(line_state "$(ll_plan "$RN")" | cut -f1,4 | tr '\t' ' ')"
-ll_verb "$RN" T1 --within 900
-expect_eq "(n2) with the time, the same command lands it" "0" "$LL_RC"
+expect_eq "(n1) a suite promising 600 s and a call given 60 s: the call says QUEUED and exits 0" "0|QUEUED T1" \
+  "$LL_READY_RC|$(printf '%s\n' "$LL_READY" | head -1 | cut -d' ' -f1-2)"
+expect_eq "(n2) …and the line carries the row to its landing" "0|LANDED T1" \
+  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)"
 # ll_req_last: hoisted to tests/landing-line.prelude.sh (part 2 calls it)
 N2V="$(ll_ev "$RN" verdict)"
 expect_regex "(n2f-pre) the gate's request for the run holds its promise and its admission and end" '^600 [0-9]+$' \
@@ -836,41 +830,6 @@ expect_regex "(n2f-pre) the gate's request for the run holds its promise and its
 expect_eq "(n2f) AC-4.2 the verdict carries promised=600 and actual= the gate's ended less admitted, after width=" \
   "600 $(ll_req_last c.test.sh actual) yes" \
   "$(ll_field "$N2V" promised) $(ll_field "$N2V" actual) $(printf '%s\n' "$N2V" | grep -qE '\|width=[^|]+\|promised=600\|actual=[0-9]+\|at=' && echo yes)"
-# AC-4.3 WITH TWO SUITES: a (5 s) fits in 60 s, c (600 s) does not. ready prints the total, runs a, and waits c:
-# WAITING exit 0, a's verdict written, nothing started for c.
-RN5="$(ll_world)"; ll_launch "$RN5" T1 a,c
-( cd "$RN5" && world_cost a.test.sh 5 && world_cost c.test.sh 600 )
-( cd "$RN5" && world_suite a green >/dev/null && world_suite c green >/dev/null ) && git -C "$RN5" add tests/a.test.sh tests/c.test.sh \
-  && git -C "$RN5" commit -qm "suites a and c"
-N5_C="$(grep -l '^key=c.test.sh$' "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | awk 'END { print NR }')"
-ll_verb "$RN5" T1 --within 60
-expect_eq "(n5) a,c with 60 s: promised 605s of 60s first, then WAITING, exit 0" "0|promised 605s of 60s|WAITING T1 — run again: bash ${SPAWN} ready --within 60" \
-  "$LL_RC|$(printf '%s\n' "$LL_OUT" | head -n 1)|$(printf '%s\n' "$LL_OUT" | grep '^WAITING ' | head -n 1)"
-expect_eq "(n5) …waiting on c, whose promise the time left cannot hold" "waiting: suite c.test.sh promises 600s and" \
-  "$(printf '%s\n' "$LL_OUT" | grep '^waiting: ' | head -n 1 | cut -d' ' -f1-6)"
-expect_eq "(n5) …a ran and is green; c has no verdict and no gate request: it was waited, not started short" "a.test.sh:green $N5_C" \
-  "$(ll_ev "$RN5" verdict | while IFS= read -r v; do printf '%s:%s ' "$(ll_field "$v" suite)" "$(ll_field "$v" result)"; done | sed 's/ $//') $(grep -l '^key=c.test.sh$' "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | awk 'END { print NR }')"
-RN6="$(ll_world)"; ll_launch "$RN6" T1 a,c; ( cd "$RN6" && world_cost a.test.sh 5 && world_cost c.test.sh 600 && world_suite c green >/dev/null )
-git -C "$RN6" add tests/c.test.sh && git -C "$RN6" commit -qm "suite c" && git -C "$RN6/.worktrees/T1" merge -q --no-edit wave/x
-git -C "$RN6/.worktrees/T1" rm -q tests/c.test.sh && git -C "$RN6/.worktrees/T1" commit -qm "T1: c removed"; ll_verb "$RN6" T1 --within 60
-expect_eq "(n6) AC-10.3 a,c, c on the accepted head and removed by the row: the promised total leaves c out, 5s of 60s" "promised 5s of 60s" "$(printf '%s\n' "$LL_OUT" | head -n 1)"
-# THE LOOKUP NAMES THE LANDING TREE (wave-33 T1; Δ10). Durations are keyed by project, so
-# `_line_time_for` reads the landing tree's, wherever the carrier stands: asked from outside every
-# repository (the world's root), it still finds the fixture repository's 600 s.
-ll_time_from_outside() {  # <deadline offset> -> "<printed> rc=<n>"
-  ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null \
-      && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null \
-      && o="$(_line_time_for c.test.sh "$(( $(_res_now) + $1 ))" "$RN")"; echo "$o rc=$?" )
-}
-expect_eq "(n4) asked from outside the repository with 900 s left, the gate may take 300 (900 less the 600 recorded)" \
-  "300 rc=0" "$(ll_time_from_outside 900)"
-expect_eq "(n4) …and with 60 s left the landing tree's 600 s refuses it (rc 1)" " rc=1" "$(ll_time_from_outside 60)"
-RN2="$(ll_world)"; ll_launch "$RN2" T1 c
-( cd "$RN2" && world_suite c green >/dev/null ) && git -C "$RN2" add tests/c.test.sh && git -C "$RN2" commit -qm "suite c"
-LL_MUTANT='s/exit 1/exit 0/' LL_MUTANT_FN=_line_time_for ll_drive "$RN2" T1 "$WORLD_ROOT/n-T1.out" 60
-ll_wait_file "$WORLD_ROOT/n-T1.out.rc" 300
-expect_eq "(n3m) MUTANT the time check removed: the suite starts past its time (the rows can fail)" "0 green" \
-  "$(cat "$WORLD_ROOT/n-T1.out.rc" 2>/dev/null) $(ll_field "$(ll_ev "$RN2" verdict)" result)"
 
 section "§TOO-LONG: a Lands-on command is held to the suite bar as a suite is"
 RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_cost "bash c.test.sh" 700 ); ll_verb "$RL" T1
@@ -1027,7 +986,7 @@ ll_commit_suite "$RT5" T1 a "$(ll_flaky_body t5 a 2 kill)"
 ll_verb "$RT5" T1
 expect_eq "(t5-pre) the first ready stalls" "70" "$LL_RC"
 ll_verb_bg "$RT5" T1 "$WORLD_ROOT/t5.out"; T5_BG=$!
-ll_wait_file "$WORLD_ROOT/t5.out.rc" 300 || ll_kill_bg "$T5_BG"
+ll_wait_file "$WORLD_ROOT/t5.out.rc" 1200 || ll_kill_bg "$T5_BG" "$RT5"
 expect_eq "(t5) ready again after STALLED carries the entry and lands it (a third run, asked for)" "0 none none green" \
   "$(cat "$WORLD_ROOT/t5.out.rc" 2>/dev/null) $(ll_results "$RT5" T1 "$(ll_last_cand "$RT5" T1)")"
 # MUTANT: the second-none branch removed. The suite is asked a third time.

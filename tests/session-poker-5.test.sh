@@ -441,6 +441,24 @@ ql_tick
 expect_eq "QL-5c the same overdue row with a live carrier: QUIET, no row named" "QUIET|" "$(ql_decision)|$(ql_rows)"
 expect_absent "QL-5d …and no overdue detail is printed" "past declared duration" "$OUT"
 
+# ---------- an entry `ready` queued: present while open, and the tick starts the line's drainer ----------
+ql_queued() {  # <name> [sid=<session>] -> the record's ev=ready of row T1 as `ready` writes it now: no carrier
+  bash -c '. "$1/line.sh" && line_event "$2" ready row=T1 "name=$3" "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T1 tree=/x/T1 suites=none debt=none ${4:+"$4"}' \
+    _ "$QL_LIB" "$QL_PLAN" "$1" "${2:-}"
+}
+QL_DLOG="${QL_REC%/*}/line/drain.log"
+ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1 "sid=$SID"
+ql_tick
+expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \
+  "QUIET|" "$(ql_decision)|$(ql_rows)"
+QL_DP="$(cat "$QL_DLOG.pid" 2>/dev/null)"; QL_PIDS="$QL_PIDS $QL_DP"
+expect_contains "QL-8b …and with no drainer alive the tick started one for the open entry" "DRAIN T1 — no drainer carried the line's open entries; pid ${QL_DP:-none} carries them now" "$OUT"
+ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1
+ql_tick
+expect_eq "QL-8c an entry naming neither its session nor a carrier is no live run: NOTIFY, naming w1" \
+  "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
+expect_eq "QL-8d …and the tick starts no drainer for it" "0|" "$(printf '%s\n' "$OUT" | grep -c 'DRAIN T1 ')|$(cat "$QL_DLOG.pid" 2>/dev/null)"
+
 # ---------- an open gate request for the row's agent, no carrier ----------
 ql_clear
 ql_ask() {  # <agent> -> a request the gate's own ask files for <agent>, its holder alive until the cleanup

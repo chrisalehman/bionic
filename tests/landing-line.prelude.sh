@@ -239,6 +239,8 @@ ll_field() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p" | head -1; } 
 ll_nth_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | sed -n "${3:-1}p")" commit; }   # <root> <row> [n | $]
 ll_has_cand() { [ "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r { n++ } END { print n + 0 }')" -ge "${3:-1}" ]; }   # <root> <row> [n]
 ll_wait_cand() { wait_ticks 300 0.1 ll_has_cand "$@"; }   # <root> <row> [n] -> 0 once <row> has at least <n> candidates (30 s at most)
+ll_has_ready() { ll_ev "$1" ready | grep -qF "|row=$2|"; }   # <root> <row>
+ll_wait_ready() { wait_ticks 300 0.1 ll_has_ready "$@"; }   # <root> <row> -> 0 once <row>'s ready is on the record (30 s at most)
 ll_has_lines() { [ "$(ll_lines "$1")" -ge "$2" ]; }   # <file> <n>
 ll_width_ask() { ( . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && gate_width_ask "$1" 2>/dev/null ); }   # <landing key> -> the gate's answer
 ll_lease() { printf '%s/leases/%s.lease' "$BIONIC_GATE_DIR" "$(printf '%s' "$1" | tr / %)"; }   # <landing key> -> its lease file (wave-38 T30)
