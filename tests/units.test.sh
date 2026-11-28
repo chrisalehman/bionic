@@ -712,7 +712,7 @@ sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…
 sec_ran() { [ -e "$SEC_ROOT/ran" ] && printf yes || printf no; }
 sec_logs() { find "$SEC/.bionic/docs/$SEC_REL" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
 sec_rec() { bash -c '. "$1/payload/scripts/lib/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$BIONIC_SCRIPTS_DIR" "$SEC_PLAN"; }
-sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" || :; }   # <log name> -> its run line in the run's log
+sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" | log_untag || :; }   # <log name> -> its run line in the run's log
 printf 'all green\n' | regression_fixture "$SEC_PLAN" "$SEC/.bionic/docs/$SEC_REL/regression-run-$SEC_H.log" "$SEC_H" 0 0
 expect_eq "SEC-0 precondition: the record holds a whole run at H, clean, and no run has started" "1|no|1" \
   "$(sec_runline "regression-run-$SEC_H.log" | /usr/bin/grep -c "^run/v1|ev=run|log=$SEC_REL/regression-run-$SEC_H.log|head=$SEC_H|dirty=0|")|$(sec_ran)|$(sec_logs)"
@@ -1190,7 +1190,7 @@ prd_poke() {  # <id> <suite> -> DB_OUT, DB_RC: a step-4 build row an edit adds, 
   DB_RC=0; DB_OUT="$(cd "$PRD_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" task-add "$1" --born "regression:$2" 2>&1)" || DB_RC=$?
 }
-prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }   # <id> -> its born event
+prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }   # <id> -> its born event
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
 [ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"

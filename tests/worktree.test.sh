@@ -434,7 +434,7 @@ bh_row() {  # <n> -> row T<n> on the plan, dispatched to bh-T<n> on its tree in 
 }
 printf 'run/v1|ev=%s|at=2026-10-04T00:00:0%sZ\n' 'step|n=4' 1 'approval|key=step3|by=fixture|said=approved' 2 > "$BHLOG"; bh_row 1
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$BHP" > "$BH/.bionic/tmp/engaged-${BHSID}.state"
-bh_all() { cat "$BHLOG" 2>/dev/null; }
+bh_all() { cat "$BHLOG" 2>/dev/null | log_untag; }
 BH_SUM="$(cksum < "$BHP")|$(cksum < "$BHLOG")"
 BH_REFS0="$(refs_of "$BH")"
 bh_land() { ( cd "$BH" && CLAUDE_CODE_SESSION_ID="$BHSID" bash "$SPAWN" land "$@" 2>&1 ); }
@@ -448,7 +448,7 @@ expect_eq    "(h2) …and no ref moved" "$BH_REFS0" "$(refs_of "$BH")"
 OUTBH="$(bh_land "$BHT" --by-hand --reason "the person's why")"; RCBH=$?
 expect_eq    "(h3) a hand landing with a reason exits 0" "0" "$RCBH"
 expect_match "(h3) …on land's own LANDED line" "*spawn-worktree: LANDED branch=wt/bh-T1 onto=wave/fixture checkout=${BH} merge=* removed=${BHT} proofs=${BHLOG}*" "$OUTBH"
-BH_PUB="$(grep '^run/v1|ev=published|' "$BHLOG" 2>/dev/null)"
+BH_PUB="$(grep '^run/v1|ev=published|' "$BHLOG" 2>/dev/null | log_untag)"
 expect_regex "(h4) the log's published line carries the user, the time and the reason" \
   "^run/v1\\|ev=published\\|row=T1\\|commit=$(git -C "$BH" rev-parse wave/fixture)\\|kind=hand\\|by=Hand Lander\\|why=the person's why\\|branch=wt/bh-T1\\|head=[0-9a-f]{40}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$BH_PUB"
 BH_AT="${BH_PUB##*|at=}"

@@ -1053,7 +1053,7 @@ one_stop() {  # <project> <turn uuid>
   s7_fire "$1" "$tx"
 }
 one_turn() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md" stop 2>/dev/null | /usr/bin/grep '^turn='; }
-one_ev() { stop_led "$1/.bionic/docs/record/wave-09-wait" | tail -1; }
+one_ev() { stop_led "$1/.bionic/docs/record/wave-09-wait" | tail -1 | log_untag; }
 require_helpers one_fixture one_stop one_turn one_ev wait_fixture wait15 s7_fire sp_at15
 
 ONE_F="$(one_fixture)"

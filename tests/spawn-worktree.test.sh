@@ -889,7 +889,7 @@ printf '<!-- brief: rendered from row T2 for w45-T6; sum %064d; render it again 
 TRSUM="$(cksum < "$TRPLAN")"
 TROUT6="$(ws_create "$TRSID" "$TR" "$TRBASE" wt/45-T6 --for w45-T6)"
 expect_eq "(tv0) the create for a briefed name exits 0" "rc=0" "$(printf '%s\n' "$TROUT6" | tail -n1)"
-tr_trees() { grep '^run/v1|ev=tree|' "$TRREC/run.log" 2>/dev/null; }
+tr_trees() { grep '^run/v1|ev=tree|' "$TRREC/run.log" 2>/dev/null | log_untag; }
 expect_match "(tv1) one tree event: the brief's row, the tree from the root, its branch and base, the name" \
   "run/v1|ev=tree|row=T2|path=.worktrees/45-T6|branch=wt/45-T6|base=${TRBASE}|by=w45-T6|at=*" "$(tr_trees)"
 expect_eq "(tv2) …and only one" "1" "$(tr_trees | grep -c .)"
