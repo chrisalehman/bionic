@@ -442,12 +442,12 @@ _res_now() {
   time_now
 }
 
-# _res_used_pct / _res_busy_cores / _res_busy_cores_5m / _res_total_mb — the gate's readings
+# _res_used_pct / _res_busy_cores / _res_busy_cores_5m — the gate's readings
 # (wave-28 D11, D14, D23).
 #
 # SHARES, NOT SIZES. The gate decides in percentages of this machine — memory used against
 # the share, busy cores against share × cores — so the same asks decide alike on a 4-core
-# 4 GB machine and a 32-core 64 GB one (AC-2.3). `_res_total_mb` and `_res_cores` say how big
+# 4 GB machine and a 32-core 64 GB one (AC-2.3). `_res_cores` says how big
 # the machine is; nothing the gate admits on reads a fixed megabyte or per-core figure.
 #
 # EVERY ONE HONOURS A PIN, so a suite plants a whole machine (tests/lib/world.sh
@@ -589,26 +589,6 @@ _res_cgroup_busy() {
   fi
   d=$(( (u - bu) / (ba * 10000) ))   # hundredths of a core: usec ÷ (seconds × 10^6 ÷ 100)
   printf '%d.%02d' $(( d / 100 )) $(( d % 100 ))
-}
-
-# _res_total_mb — physical memory in MB (2^20 bytes); -1 when it cannot be read.
-_res_total_mb() {
-  if [ -n "${BIONIC_PROBE_TOTAL_MB:-}" ]; then
-    printf '%s' "${BIONIC_PROBE_TOTAL_MB}"
-    return 0
-  fi
-  local v=''
-  case "$(uname -s 2>/dev/null)" in
-    Darwin)
-      v="$(sysctl -n hw.memsize 2>/dev/null)"
-      _res_is_uint "$v" && v=$(( v / 1048576 ))
-      ;;
-    Linux)
-      v="$(awk '/^MemTotal:/ { printf "%d", $2 / 1024 }' "${BIONIC_PROBE_PROC:-/proc}/meminfo" 2>/dev/null)"
-      ;;
-  esac
-  if ! _res_is_uint "$v" || [ "$v" -lt 1 ]; then v=-1; fi
-  printf '%s' "$v"
 }
 
 # resources_probe — the five machine facts, one line, `key=value` space-separated.

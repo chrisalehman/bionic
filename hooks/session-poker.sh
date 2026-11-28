@@ -1992,60 +1992,6 @@ FINDING_READ
 
 # THE LAST RELEASE is lib/worktree.sh `release_base`, the one judge the verb, the hand scan and the release card read.
 
-launch_sync_unlock() {
-  [ -n "$LAUNCH_SYNC_LOCK" ] && rm -rf "$LAUNCH_SYNC_LOCK" 2>/dev/null
-  LAUNCH_SYNC_LOCK=""
-  return 0
-}
-
-# EVERY PASS IS BOUNDED, AND A LOCK THAT CANNOT BE MADE IS SAID AT ONCE (wave-26 T51; review 13
-# F1). Through T32 a takeover went straight back to the top of the loop, past the wait bound, and
-# when mkdir failed because the lock's directory was missing or could not be written there was
-# never a lock to take over: the loop ran for ever, and the tick's and the turn-end wall's calls
-# with it. The bound is now the first thing each pass asks (the waiting call's seconds, or three
-# passes for a call that does not wait), a takeover that removed nothing waits like a held lock,
-# and a failed mkdir under a directory that is not there or not writable returns 2 at once.
-#
-# A MKDIR THAT FAILS WITH NO LOCK THERE IS NOT A HELD LOCK EITHER (wave-26 T54; review 17 N1). The
-# directory exists and can be written, yet mkdir fails and nothing is there to wait for or take
-# over: a full disk, a quota, an I/O error. Through T51 the takeover arm removed nothing and went
-# straight back to the top without sleeping, so the waiting call spun to its 60 s, and every caller
-# then exited 0 in silence. Such a pass now sleeps like a held lock, and three of them in a row
-# return 3: one is a holder releasing between this call's mkdir and its look (A-T51.2), three
-# 0.2 s apart are not.
-launch_sync_lock() {  # <lock dir> <wait: yes|no> -> 0 held, 1 another writer holds it, 2 no lock can be made here, 3 mkdir keeps failing with no lock there
-  local d="$1" wait="$2" pid start="$SECONDS" pass=0 bare=0
-  while :; do
-    if [ "$wait" = yes ]; then
-      [ $((SECONDS - start)) -lt "$LAUNCH_SYNC_WAIT" ] || return 1
-    else
-      [ "$pass" -lt 3 ] || return 1
-    fi
-    pass=$((pass + 1))
-    if mkdir "$d" 2>/dev/null; then
-      printf '%s' "$$" > "$d/pid" 2>/dev/null
-      LAUNCH_SYNC_LOCK="$d"
-      return 0
-    fi
-    [ -d "${d%/*}" ] && [ -w "${d%/*}" ] || return 2
-    if [ ! -e "$d" ]; then
-      bare=$((bare + 1))
-      [ "$bare" -lt 3 ] || return 3
-      sleep 0.2
-      continue
-    fi
-    bare=0
-    pid="$(cat "$d/pid" 2>/dev/null)"
-    if { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; } \
-      || [ $(( $(now_epoch) - $(file_mtime "$d" || echo 0) )) -gt "$LAUNCH_SYNC_STALE" ]; then
-      rm -rf "$d" 2>/dev/null
-      [ -e "$d" ] || continue
-    fi
-    [ "$wait" = yes ] || return 1
-    sleep 0.2
-  done
-}
-
 # The command a person runs for one of the plan-row verbs, quoted where it must be.
 launch_sync_hand() {  # <verb> <operand>...
   local out a

@@ -1449,13 +1449,6 @@ _line_gate_key() {  # <lands_on entry> -> its gate key
   c="${c//|/ }"; c="${c//$'\t'/ }"
   printf '%s' "${c:0:60}"
 }
-# The suite file a command names, the first word that is one (quotes off), as `suite_name` spells it; nothing when it
-# names none (wave-39 T20: the command is then keyed by the tree).
-_line_cmd_suite() {  # <command>
-  printf '%s\n' "$1" | tr ' \t' '\n\n' | tr -d "\"'" | awk "$BIONIC_SUITE_NAME_AWK"'
-    /\.test\.sh$/ { t = suite_name($0); if (t != "") { print t; exit } }'
-}
-
 # THE ROW THE WALL READS (wave-28 T64; D26, REQ-7 AC-7.2, REQ-2 AC-2.11). The launch line is the row `row=` or
 # the plan's agent cell finds first, and it stays the source of the debt (`lands_red=`, written by the dispatch
 # wall alone). The row's SUITES are the budget the walls hold the agent to: `amend` widens them, `hold`, `extend`

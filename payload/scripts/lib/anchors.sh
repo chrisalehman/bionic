@@ -22,8 +22,6 @@
 #       file does not define
 #   anchors_check <root> <at>   `MOVED <suite>:<line> <shape> <file> found=<n>` for each anchor not on
 #       exactly one line, `NONLITERAL <suite>:<line>` for each call it cannot read; rc 1 when it printed
-#   anchors_index <root> <at>   `<file> TAB <suite>[,<suite>]`, one line per anchored file, files
-#       sorted, each file's suites sorted and unique
 #
 # <at> is `-` for the files under <root> as they stand, or a commit read out of git's objects (the
 # landing's candidate, which no checkout holds).
@@ -245,9 +243,4 @@ _anc_group() {
   LC_ALL=C sort -u \
     | awk -F'\t' '$1 != f { if (f != "") print f "\t" s; f = $1; s = $2; next } { s = s "," $2 }
                   END { if (f != "") print f "\t" s }'
-}
-
-anchors_index() {  # <root> <at>
-  anchors_extract "${1:-}" "${2:--}" \
-    | awk -F'\t' '$7 == "literal" { print $4 "\t" $1 }' | _anc_group
 }
