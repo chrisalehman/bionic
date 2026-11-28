@@ -55,8 +55,12 @@
 # suite-specific one (expect_finding, expect_audit_line, expect_block, expect_allow, …) is built
 # on ok/no, stays local to the suite that needs it, and stays legal.
 #
-# ARGUMENT ORDER is `<label> <expected> <actual>` throughout: expected-side first for eq/ne/status,
-# needle before haystack for contains/absent, pattern before subject for match/no_match.
+# ARGUMENT ORDER is `<label> <expected> <actual>` throughout, which is what the
+# tree already did unanimously: expected-side first for eq/ne/status, needle
+# before haystack for contains/absent, pattern before subject for match/no_match.
+# The two exceptions in the tree (live-agents and resources spelled expect_match
+# `<label> <actual> <ERE>`) were outvoted 11 to 2 and were renamed onto
+# `expect_regex` by S9b; no `expect_match` call survives in either file.
 #
 # SEMANTICS are the tree's most common definition of each name, measured:
 #
