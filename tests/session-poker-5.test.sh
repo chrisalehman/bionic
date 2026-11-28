@@ -704,7 +704,7 @@ expect_eq "EX-5c …its born event says it was promoted" "born: review S3 on of=
 ex_add T11 lib/p2.sh "$EX_OWN#2"
 expect_eq "EX-6 a third counted row, promoted from S3 on, is refused at fix-cap: 2 (exit 1) (AC-1.2)" "1" "$RC"
 expect_contains "EX-6b …the refusal names the counted and exempt figures and its exit" \
-  "task-add refused — review-born rows: 2 of cap 2 are counted (3 exempt under fix-policy: S1,S2-on); T11 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=3 at the card." "$OUT"
+  "task-add refused — rows born of a review or of the orchestrator's own call: 2 of cap 2 are counted (3 exempt under fix-policy: S1,S2-on); T11 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=3 at the card." "$OUT"
 expect_eq "EX-6c …and the plan is unchanged across it" "$(cat "$TMPROOT/s42-before")" "$(cat "$PEX")"
 ex_add T11 lib/e11.sh 'review S1 off'
 expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands (exit 0): S1 is inside the policy at either reach" "0" "$RC"
