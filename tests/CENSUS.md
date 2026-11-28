@@ -909,6 +909,7 @@ landing-line-2.test.sh | §GONE | keep | payload/scripts/lib/line.sh _line_carry
 
 line-batch.test.sh | §NO-CALLER | keep | payload/scripts/lib/line.sh line_ready: the drain run inside the caller's process, so ready ends only once the row is published (nc1, nc2); line_drain_ensure: a second drainer started beside a live one (nc4) | none (searched 'QUEUED' and 'drain.log' in tests/)
 line-batch.test.sh | §REVIVE | keep | payload/scripts/lib/line.sh line_drain_ensure: nothing started for an open entry with no drainer alive (rv1), or one started beside a live holder of the drain lock (rv2) | session-poker-5.test.sh §QUIET-LANDING reaches the same start through the tick (QL-8b)
+line-batch.test.sh | §RETURNED | keep | payload/scripts/lib/line.sh line_returned_event: a return with no log= (rt1); hooks/poker/tick.sh: no RETURNED line for a return (rt2), the same return said on every tick (rt4), no LANDED line (rt5); payload/scripts/lib/patrol.sh watch_wake_line: RETURNED wakes nothing (rt3), LANDED wakes (rt6) | none (searched 'RETURNED' and 'poker: LANDED' in tests/)
 
 ## live-agents.test.sh
 

@@ -1039,10 +1039,10 @@ tick_watch_facts() {  # <file>
       # The watcher's pass asks whether the run waits only on the person, after the asks the line above counted.
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # EVERY STANDING HOLD RIDES THE UNCHANGED TICK. The backstop runs
+        # EVERY STANDING HOLD, AND A LANDING SAID ONCE, RIDES THE UNCHANGED TICK. The backstop runs
         # on every tick and says its NOT-LANDED lines into the buffer; an equal digest means the world
         # did not move, not that the duty is paid, so the holds it re-found print above the one line.
-        /usr/bin/grep '^poker: NOT-LANDED ' "$TICK_BUF" 2>/dev/null
+        /usr/bin/grep -E '^poker: (NOT-)?LANDED ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # THE RUN'S LANDING LINE PRINTS IN THE RE-ARM SLOT, ABOVE THE BUFFER:
@@ -1169,6 +1169,7 @@ tick_watch_facts() {  # <file>
             $2 == "note:" { print $3, $4, $5; next }
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT)$/ { print $2, $3, $4 }
+            $2 == "RETURNED" { print $2, $3, $4, $5 }
             # A whole run the tick started, or one it is waiting to start, is news: its head is in the line.
             $2 == "regression-run" { print $2, $3, $4 }
             # An open check is told once: a new one, or one settled, moves the hash.
@@ -1334,20 +1335,30 @@ tick_watch_facts() {  # <file>
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || bionic_need line.sh line_lines
-    # One read of the record serves the notes and the landing line below: its standing, stalled and published events.
-    LT_EVS=""
+    # One read of the record serves the notes and the landing line below: its standing, stalled and published events,
+    # and each return its row has not been ready again since, which is owed until it is; those told already are left
+    # out, and a last line `landed` says the record holds a landing.
+    LT_EVS=""; LT_SEED=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
-      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'{ e = line_ev() } e == "standing" || e == "stalled" || e == "published"' 2>/dev/null)"
+      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' -v tf="$LT_TF" "${_LINE_FIELDS_AWK:-}"'
+        BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
+        { e = line_ev() } e == "published" { p = 1 }
+        (e == "standing" || e == "stalled" || e == "published") && !($0 in t)
+        e == "ready" || e == "published" || e == "returned" { o[line_kv("row")] = (e == "returned" ? $0 : "") }
+        END { for (r in o) if (o[r] != "" && !(o[r] in t)) print o[r]; if (p) print "landed" }' 2>/dev/null)"
+      # A session's first read of the line tells no landing that stood before it.
+      [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || : >> "$LT_TOLD"; }
     fi
-    if [ -n "$LT_EVS" ] && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_value >/dev/null 2>&1; then
-      lt_f() { line_value "$LT_EV" "$1"; }   # <key> -> its value in the event
+    if [ -n "$LT_EVS" ] && [ -n "$LT_TF" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_field >/dev/null 2>&1; then
+      lt_f() { line_field "$LT_EV" "$1"; }   # <key> -> its value in the event
       while IFS= read -r LT_EV; do
-        case "$LT_EV" in ''|*'|ev=published|'*|*'|ev=published') continue ;; esac
-        [ -f "$LT_TOLD" ] && /usr/bin/grep -qxF -- "$LT_EV" "$LT_TOLD" && continue
-        case "$(lt_f ev)" in
+        line_field_v LT_E "$LT_EV" ev || continue
+        case "$LT_E" in
           standing) LT_H="$(lt_f head)"
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
-          *) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
+          stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
+          returned) say "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" ;;
+          *) line_field_v LT_E "$LT_EV" kind; [ "$LT_E" != queue ] || [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;;
         esac
         printf '%s\n' "$LT_EV" >> "$LT_TOLD"
       done <<EOF
@@ -1356,7 +1367,7 @@ EOF
     fi
     # THE RUN'S LANDING LINE: the report's first line, once the record holds a landing.
     # It is printed by the exit trap above the buffer, in the re-arm slot, so the decision stays the last line, and it enters no hash.
-    if [ -n "$LT_REC" ] && { case "$LT_EVS" in *'|ev=published|'*|*'|ev=published'|*'|ev=published'$'\n'*) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
+    if [ -n "$LT_REC" ] && { case "$LT_EVS" in landed|*$'\n'landed) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
       TICK_LANDINGS="$(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null | head -1)"
     fi
     [ -z "$LT_REC" ] || tick_owed_goals "$POKER_RUN_PLAN" "$LT_REC"
