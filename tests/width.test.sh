@@ -3,13 +3,11 @@
 #
 # WHAT THIS SUITE IS FOR. width.sh's own header states the property everything
 # else in it rests on: the glyph set is CLOSED, and "a glyph added to a report
-# and not to this list measures three columns too wide". Nothing walled that
-# claim, and the arrow — the single most-printed non-ASCII glyph bionic has, the
-# marker on every FIX line and every instruction that must survive a truncation —
-# was not in the list. A row built through `bionic_line` with an arrow in its
-# prefix therefore had its budget under-computed by two columns and came out
-# short: the table steps left, and the instruction the arrow introduces is cut
-# two characters earlier than the budget says it should be.
+# and not to this list measures three columns too wide". This suite walls that claim. The
+# arrow is the single most-printed non-ASCII glyph bionic has, the marker on every FIX line
+# and every instruction that must survive a truncation; outside the list, a row built
+# through `bionic_line` with an arrow in its prefix has its budget under-computed by two
+# columns and comes out short.
 #
 # THE ASSERTION IS DIFFERENTIAL, not a hardcoded list. Section 2 reads the
 # glyphs the two printing scripts actually put into a bounded row and requires
@@ -26,8 +24,7 @@ set -uo pipefail
 REPO="${BIONIC_SCRIPTS_DIR}"
 WIDTH_SH="${REPO}/payload/scripts/lib/width.sh"
 
-# expect_true is the framework's (tests/lib/assert.sh) — S9b removed the private
-# shadow here; same semantics (silences the command's own output).
+# expect_true is the framework's (tests/lib/assert.sh); it silences the command's own output.
 
 expect_true "payload/scripts/lib/width.sh exists" test -f "$WIDTH_SH"
 
@@ -48,17 +45,13 @@ cols_c() {  # <string> -> its measured width under the C locale
 
 section "Section 1: every glyph in the closed set measures one column"
 
-# § and the curly quotes “ ” join the set here —
-# the glyphs Chris's screenshot named, which were previously read at their
-# bytes (conservative) and so padded a card row short.
+# § and the curly quotes “ ” join the set here: read at their bytes they pad a card row short.
 #
-# T11 / REQ-10 (A-orch-17, from T10's A-T10.2): × joins them. It is the
-# MULTIPLICATION SIGN, two bytes and one column, and it is not a decorative
-# glyph here — it is what a provenance cell writes a count of runs with
-# ("five reorders × 12 tool calls"), so the first card rendered from a real
-# requirements artifact by `card.sh step1` carries one. Left outside the set it
-# measures two, the row pads one column short, and every trailing column on it
-# lands left of its neighbours — the exact drift T10 closed for §.
+# × joins them. It is the MULTIPLICATION SIGN, two bytes and one column, and it is not a
+# decorative glyph here: it is what a provenance cell writes a count of runs with ("five
+# reorders × 12 tool calls"), so a card rendered from a real requirements artifact by
+# `card.sh step1` carries one. Left outside the set it measures two, the row pads one column
+# short, and every trailing column on it lands left of its neighbours.
 for g in '✓' '✗' '–' '—' '≥' '…' '·' '→' '•' '§' '“' '”' '×'; do
   expect_eq "1.${g}: '${g}' measures 1 under a UTF-8 locale" "1" "$(bionic_cols "$g")"
   expect_eq "1c.${g}: '${g}' measures 1 under LC_ALL=C" "1" "$(cols_c "$g")"
@@ -137,12 +130,11 @@ fi
 
 section "Section 3b: the truncator walks the string once (wave-32 T3, REQ-3 AC-3.1/AC-3.3)"
 
-# WHY THIS SECTION EXISTS. The cut used to drop one character from the END and
-# re-measure the WHOLE remainder, so a string far over its budget cost one full
-# measure per character dropped: quadratic in the string, thirteen glyph
+# WHY THIS SECTION EXISTS. A cut that drops one character from the END and re-measures the
+# WHOLE remainder costs a string far over its budget one full measure per character dropped:
+# quadratic in the string, thirteen glyph
 # substitutions per measure. tests/refuse.test.sh §T58 truncates four
-# 2,000-character facts of `—` and `é` to refuse's room of 54 columns and spent
-# 843 of the suite's 862 seconds there (wave-32 research-hot-sections, item 1).
+# 2,000-character facts of `—` and `é` to refuse's room of 54 columns.
 #
 # THE OUTPUT IS PINNED, NOT RE-DERIVED. Every expected string below is what the
 # base function (b7b5bdbe) returns for that input, so a faster cut that differs
@@ -153,8 +145,8 @@ section "Section 3b: the truncator walks the string once (wave-32 T3, REQ-3 AC-3
 #
 # AND THE WORK IS BOUNDED, by a count rather than a clock alone. A shadow of
 # `_bionic_cols_into` adds up the bytes it is handed. A cut that walks the
-# string once hands the measure at most about the string's own bytes; the old
-# loop handed it roughly n squared over six (6,000 bytes, then 5,997, then
+# string once hands the measure at most about the string's own bytes; a cut that re-measures
+# each remainder hands it roughly n squared over six (6,000 bytes, then 5,997, then
 # 5,994, ...). The ceiling is TWICE the fact's bytes: room for a cut that also
 # measures the whole string once up front, nowhere near the quadratic loop. The
 # shadow stops the run the moment the ceiling is crossed, so a regression fails
@@ -236,14 +228,13 @@ esac
 
 section "Section 5: bionic_wrap folds a string inside a column budget"
 
-# WHY THIS FUNCTION EXISTS (wave-14 T36, REQ-9; Chris 2026-09-15 "D4: I want the
-# wrapped version"). The two functions above SHORTEN a string that does not fit:
+# WHY THIS FUNCTION EXISTS. The two functions above SHORTEN a string that does not fit:
 # `bionic_trunc` cuts it and marks the cut with an ellipsis. A card row cannot do
 # that — the free-text cell of a Step-1/2/3 card IS the content, and a requirement
 # elided at 44 columns is a card that withholds the thing it is displaying. The
 # third answer is to fold: keep every word, put the overflow on a continuation line,
 # and leave the trailing columns to the row's own first line. `payload/scripts/card.sh`
-# is the caller; the budget, the measuring and now the fold all stay in this file,
+# is the caller; the budget, the measuring and the fold all stay in this file,
 # which is the file that owns "how wide is this, and what do I do when it is too wide".
 #
 # MEASURED THE SAME WAY THE CUT IS, and that is the point of putting it here: the

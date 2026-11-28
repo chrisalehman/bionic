@@ -2,12 +2,9 @@
 # Tests for hooks/session-poker.sh — the tick that decides whether a dispatched session
 # needs a nudge.
 #
-# Governing design: .bionic/docs/specs/epic-16-landing-contract/
-# wave-02-fact-based-supervision.spec.md §Design ("Poker"). Serves AC-7 (arm/tick/noop/
-# disarm at an accelerated clock) and AC-6's arrival half (a dead agent is reported at the
-# next wake with no watcher process ever having existed) — this suite proves the REPORTING
-# side of AC-6; the "no watcher process at any point" process-table bracket is AC-6's own
-# live T3 arc and is not hermetic.
+# It proves arm/tick/noop/disarm at an accelerated clock, and that a dead agent is reported
+# at the next wake with no watcher process ever having existed: the REPORTING side. The "no
+# watcher process at any point" process-table bracket is live and not hermetic.
 #
 # Hermetic, same posture as tests/session-sweeper.test.sh: every case runs inside a
 # throwaway sandbox git repo. Nothing reads or writes the real .bionic/tmp, the real
@@ -109,42 +106,32 @@ expect_eq "the poker's default is the library's constant: moved to 420 there, in
 
 section "Section 3: tick — the accelerated-clock decisions (AC-7, re-authored for the ack)"
 #
-# AC-7's CONTRACT MOVED at epic-16 w2 Step-6 remediation R4 (cs review C-4), so this case
-# list is re-authored rather than re-run: the ack is now an input to every decision below,
-# and cases that used to read "an UNMET row past its duration NOTIFYs" now read "an UNACKED
-# UNMET row past its duration NOTIFYs". Rerunning the old list green would have proven
-# nothing about the property that changed.
-#
-# WHAT CHANGED. `acked=yes|no` rides beside the state on every verdict line
-# (hooks/session-sweeper.sh:715), and three consumers already treated an acked row as
-# closed — `stop_landing_gate` and `stop_guard` in payload/scripts/lib/stop.sh, and hooks/stop-orders.sh.
-# The poker read the state alone, which made the sweeper's own closing sentence false:
+# THE ACK IS AN INPUT TO EVERY DECISION BELOW. `acked=yes|no` rides beside the state on every
+# verdict line (hooks/session-sweeper.sh:715), and the sweeper's own closing sentence holds
+# for the poker as for `stop_landing_gate` and `stop_guard` in payload/scripts/lib/stop.sh
+# and for hooks/stop-orders.sh:
 #
 #   hooks/session-sweeper.sh:817 — "an acked row is closed for every reader"
 #
-# It now is. An acked row is excluded from OPEN counting and from NOTIFY eligibility here
-# exactly as it is there, which closes the two structural consequences C-4 named: DISARM
-# was unreachable while any acked-UNMET row sat on the roster (the self-wake was immortal),
-# and the NOTIFY set grew monotonically across a wave, re-alarming on work a human had
-# already accounted for.
+# An acked row is excluded from OPEN counting and from NOTIFY eligibility, so a roster of
+# acked-UNMET rows DISARMs and the NOTIFY set never re-alarms on work a human accounted for.
 #
-# The case list AC-7 is now driven by:
-#   DISARM  — empty roster; every row MET; every row UNMET-but-ACKED (new).
+# The case list:
+#   DISARM  — empty roster; every row MET; every row UNMET-but-ACKED.
 #   NOTIFY  — an UNACKED UNMET row past its duration; a mixed roster naming only the
 #             unacked overdue row (both paired positives for the exclusion above).
 #   QUIET   — an UNMET row inside its duration; an unreadable duration; an ACKED overdue
-#             row beside an unacked row that is not yet due (new).
+#             row beside an unacked row that is not yet due.
 #   REFUSE  — an absent roster (Section 5), unchanged by the ack.
 #
 # The ack reaches the poker on the verdict line it already parses, per row, and never from
-# the ledger: the verb that owns the ledger is the verb that prints the answer (S9, and
-# critic N-1's one-owner discipline).
+# the ledger: the verb that owns the ledger is the verb that prints the answer.
 
 # --- empty roster -> DISARM ---
 R3E="$(make_repo s3-empty)"; new_roster "$R3E"
 # The run says it is delivered, so the empty roster is a finish and not a lull — and
 # the Patrol armed before that delivery was recorded, which is what makes the delivery THIS
-# run's (R-13, AC-14's second half).
+# run's.
 bound_ago "$R3E"
 delivered_plan "$R3E"
 poke "$R3E" tick
@@ -194,7 +181,7 @@ expect_contains "…naming the row" "rows=overdue-agent" "$OUT"
 expect_absent   "…never QUIET on the same tick" "decision=QUIET" "$OUT"
 expect_absent   "…never DISARM on the same tick" "decision=DISARM" "$OUT"
 
-# --- F-1 regression (t6-review.md §1): a landing-swept/v1 marker for this name, appended
+# --- a landing-swept/v1 marker for this name, appended
 # after the roster row, must not shadow it when NOTIFY reads duration=/launched_at= off the
 # roster directly. The marker carries |name=<NAME>| but no duration=/launched_at=, so a
 # by-name lookup that does not filter to the roster schema first takes the marker on
@@ -229,11 +216,10 @@ add_row "$R3M" name=overdue-agent-2 deliverable="$R3M/absent-2.md" \
 poke "$R3M" tick
 expect_eq "a mixed roster still resolves to NOTIFY (exit 0)" "0" "$RC"
 expect_contains "…names the overdue row" "rows=overdue-agent-2" "$OUT"
-# NARROWED TO THE NOTIFY SET (T22). The claim was always about NOTIFY — a landed row is not
-# overdue work — and it was written as a sweep of the whole tick output because nothing else
-# named a MET row. Something does now: the TASKSTOP tell names exactly the MET lineages the
-# sweep has not closed, which is this row. So the assertion reads the decision line it is
-# about, and the tell gets its own cases in Section 12.
+# THE NOTIFY SET. The claim is about NOTIFY (a landed row is not overdue work), and the
+# TASKSTOP tell names exactly the MET lineages the sweep has not closed, which is this row,
+# so the assertion reads the decision line it is about, and the tell gets its own cases in
+# Section 12.
 expect_absent   "…never names the already-landed row in the NOTIFY set" \
   "rows=already-landed" "$OUT"
 expect_absent   "…nor in the NOTIFY detail" "already-landed:" "$OUT"
@@ -248,19 +234,17 @@ expect_eq "an unreadable duration never invents a threshold (exit 0)" "0" "$RC"
 expect_contains "…QUIETs rather than guessing, however old the row is" "decision=QUIET" "$OUT"
 expect_absent   "…never NOTIFY on a duration the parser refused" "decision=NOTIFY" "$OUT"
 
-# the ack closes a row for the poker too (cs review C-4)
+# the ack closes a row for the poker too
 #
-# Three consequences, each pinned against the behaviour that shipped before R4: a roster of
-# acked rows could never DISARM, an acked row was re-notified on every tick, and the OPEN
-# count carried rows a human had already closed. Every fixture below acks through the real
+# Three consequences: a roster of acked rows DISARMs, an acked row is not re-notified on any
+# tick, and the OPEN count carries no row a human has closed. Every fixture below acks through the real
 # `ack` verb, so what is under test is the poker reading `acked=` off the verdict line — not
 # this suite's idea of a ledger.
 
-# --- every row UNMET-but-ACKED -> DISARM (the previously immortal self-wake) ---
-# Before R4 this roster held OPEN at 3 forever: an acked row is never MET and never WAIVED,
-# and its artifact — accounted for by a human rather than written to disk — will never
-# appear. DISARM requires OPEN=0, so the self-wake could not be ended by the ordinary path
-# an orchestrator uses to close a row that produced no artifact.
+# --- every row UNMET-but-ACKED -> DISARM ---
+# An acked row is never MET and never WAIVED, and its artifact — accounted for by a human
+# rather than written to disk — will never appear. DISARM requires OPEN=0, so the ack is the
+# ordinary path an orchestrator uses to close a row that produced no artifact.
 R3AK="$(make_repo s3-all-acked)"; new_roster "$R3AK"; bound_ago "$R3AK"; delivered_plan "$R3AK"
 add_row "$R3AK" name=acked-1 deliverable="$R3AK/absent-1.md" duration="1 minute" \
   launched_at="$(iso_ago 600)"
@@ -279,11 +263,7 @@ expect_contains "…total still counts them (they are on the roster, they are ju
 expect_absent   "…never NOTIFY on rows a human already closed" "decision=NOTIFY" "$OUT"
 
 # --- an ACKED row past its duration -> no notification (the wolf-cry) ---
-# The take-2 capture (record/w2-t3-ac6-take2.txt:29) showed 10 of 11 open rows notified,
-# nine of them acked ~15 minutes earlier — every tick re-alarming on closed work, which is
-# the false-alarm class this wave exists to end.
-# The sandbox label deliberately does NOT contain the row name: the DISARM line now names
-# the plan path it decided from, and a repo dir called `s3-acked-overdue` would put the row
+# The sandbox label deliberately does NOT contain the row name: the DISARM line names
 # name into the output by way of the fixture rather than by way of a notification.
 R3AN="$(make_repo s3-ack-past-due)"; new_roster "$R3AN"; bound_ago "$R3AN"; delivered_plan "$R3AN"
 add_row "$R3AN" name=acked-overdue deliverable="$R3AN/absent-acked-overdue.md" \
@@ -329,10 +309,9 @@ section "Section 4: refusals propagate from the sweeper's one read"
 # hooks/session-poker.sh: a refusal PROPAGATED from the sweeper's one read is the
 # tick's own refusal, exit 2, quoting the sweeper.
 #
-# THE FIXTURE REACHED NO SWEEPER READ (S11). `rm -rf .bionic/tmp` removes the
-# engagement marker `make_repo` plants along with the roster, so the tick exited at
-# the engagement switch with `NOT-ENGAGED … nothing decided` and rc 0: the section
-# was driving a bystander session, not a refusal. The marker is re-planted AFTER
+# THE FIXTURE REACHES THE SWEEPER READ. `rm -rf .bionic/tmp` removes the engagement marker
+# `make_repo` plants along with the roster, and without it the tick exits at the engagement
+# switch with `NOT-ENGAGED … nothing decided` and rc 0. The marker is re-planted AFTER
 # the symlink goes in — through it, which is what a repo whose state directory is
 # a link actually looks like — so the tick is engaged and reaches the read.
 R4="$(make_repo s4)"; new_roster "$R4"
@@ -363,9 +342,9 @@ expect_regex "…printing a verdict of its own" 'poker: (DISARM|QUIET|NOTIFY)' "
 
 section "Section 5: the pinned root — a worktree cwd answers for the MAIN repository (6-axis A-1)"
 #
-# ap review A-1: from a worktree cwd, `git rev-parse --show-toplevel` answers the WORKTREE
-# root, not the repository resolve_project_root maps onto (dispatch-preflight.sh's own
-# convention, epic-16 w2 Step-6 remediation R3). A roster written at the main root then
+# From a worktree cwd, `git rev-parse --show-toplevel` answers the WORKTREE root, not the
+# repository resolve_project_root maps onto (dispatch-preflight.sh's own convention). A
+# roster written at the main root then
 # reads as an empty roster from inside the worktree, and DISARM is terminal by doctrine
 # (skills/canonical-sdlc/SKILL.md §Dispatch: "DISARM also ends the heartbeat") — one tick
 # taken from a worktree cwd would end supervision for the rest of the session while real
@@ -407,7 +386,7 @@ expect_eq "…and the interval knob reads the main repo's override from the work
   "420" "$OUT"
 ( cd "$R5" && git worktree remove --force "$R5WT" ) >/dev/null 2>&1
 
-# the "no roster" vs "empty roster" distinction (ap review A-1, item 2)
+# the "no roster" vs "empty roster" distinction
 R5B="$(make_repo s5-no-roster)"
 # No new_roster call: the state directory exists but the roster FILE itself does not — the
 # absent-file case, deliberately distinct from the header-only roster Section 3's "empty

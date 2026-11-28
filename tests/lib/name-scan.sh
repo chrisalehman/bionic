@@ -89,8 +89,8 @@ set +x +v
 #   --raw`, oldest first), else the head, whose tree holds it; then, when the head's tree holds
 #   the blob, `  fix: take the hit out of <p>, …`, and when it does not, the blob lives in history
 #   alone and no commit removes it: `  rewrite: git filter-branch --tree-filter '<take the
-#   hit out of <p>>' -- <sha12>^..<branch> && …`, the rewrite and cleanup D32 ran (assumptions
-#   A-orch-81), over the whole branch when <sha12> is a root commit. <branch> is
+#   hit out of <p>>' -- <sha12>^..<branch> && …`, over the whole branch when <sha12> is a root
+#   commit. <branch> is
 #   BIONIC_CHECK_BRANCH, else the head's own branch when the head names one, else the slot
 #   `<branch>`. <p> is printed bare, or quoted with octal escapes when it holds a byte outside
 #   printable ASCII, and never when it may hold an entry (the batch pattern finds one in it): then
@@ -581,8 +581,7 @@ if git -C "$LISTDIR" rev-parse --show-toplevel >/dev/null 2>&1 || git -C "$LISTD
 fi
 
 # every character the matcher's \s knows, as UTF-8 bytes (LC_ALL=C here): a list line is trimmed
-# of each at both ends, so no entry begins with an empty word (one that did was missed at the
-# start of a text, and cost the square of a blank run's length)
+# of each at both ends, so no entry begins with an empty word
 SPACES=(' ' $'\t' $'\r' $'\v' $'\f' $'\302\205' $'\302\240' $'\341\232\200' $'\342\200\200'
   $'\342\200\201' $'\342\200\202' $'\342\200\203' $'\342\200\204' $'\342\200\205' $'\342\200\206'
   $'\342\200\207' $'\342\200\210' $'\342\200\211' $'\342\200\212' $'\342\200\250' $'\342\200\251'
@@ -639,12 +638,11 @@ if [ -z "$BRANCH" ]; then
 fi
 
 # a signal never ends the run while a child can still write into the temp tree: an exit straight
-# from the signal let the EXIT trap remove the tree while a `git hash-object -w` inside a command
-# substitution was still running, and git made the object's directories again (T61: 5 runs in 50
-# left one). The traps only record the signal; the run ends at a checkpoint. A signal sent to the
-# whole process group (a Ctrl-C, a hangup) reaches every child too: the removal and `mktemp` run
-# with the three ignored, which a child inherits, so neither is killed with the tree half made or
-# half removed (T65: one run in fifty left a tree, and its paths name the entries).
+# from the signal would let the EXIT trap remove the tree while a `git hash-object -w` inside a
+# command substitution still runs, and git would make the object's directories again. The traps
+# only record the signal; the run ends at a checkpoint. A signal sent to the whole process group
+# (a Ctrl-C, a hangup) reaches every child too: the removal and `mktemp` run with the three
+# ignored, which a child inherits, so neither is killed with the tree half made or half removed.
 TMP_SCAN=""
 trap 'trap "" HUP INT TERM; [ -z "$TMP_SCAN" ] || rm -rf "$TMP_SCAN"' EXIT
 trap 'stop=129' HUP; trap 'stop=130' INT; trap 'stop=143' TERM
