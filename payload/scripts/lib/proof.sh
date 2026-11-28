@@ -1749,8 +1749,8 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
   _proof_facts_libsum || :
   _proof_count_fresh; _proof_count sum _proof_facts
   stamp=""
-  [ -z "$_PROOF_FACTS_LIBSUM" ] || { stamp="$(cksum "${deps[@]}" 2>/dev/null)" \
-    && stamp="$(printf '%s\n' "$stamp" "$_PROOF_FACTS_LIBSUM" | cksum)" || stamp=""; }
+  [ -z "$_PROOF_PLACE_LIBS" ] || { stamp="$(cksum "${deps[@]}" 2>/dev/null)" \
+    && stamp="$(printf '%s\n' "$stamp" "$_PROOF_PLACE_LIBS" | cksum)" || stamp=""; }
   # The key names the kept file's layout too, so a file another layout wrote is never read as this one.
   key="$plan $stamp $_PROOF_FACTS_LAYOUT"
   if [ "$_PROOF_FACTS_KEY" = "$key" ] && { [ -z "${_PROOF_FRESH:-}" ] || [ -n "$_PROOF_FACTS_LOG" ]; }; then _proof_facts_out; return; fi
@@ -1809,8 +1809,8 @@ PROOF_EVENTS
 # a key only where it may have moved: at the command's first ask, at the first ask after the command appends to a
 # run's log (lib/log.sh `_log_moved` removes every `key-`), and at each judgment's entry (`_PROOF_FRESH=1`), so a
 # judgment folds the log as it stands when it starts. A write to the log from outside the command is read at the
-# command's next append or its next judgment, not at every ask. The key is the plan's, the log's and the reader's
-# libraries' cksum, never a file's times, and the libraries are summed once a process. The directory is the
+# command's next append or its next judgment, not at every ask. The key is the plan's, the log's, the reader's
+# libraries' and this library's cksum, never a file's times, and the libraries are summed once a process. The directory is the
 # command's alone and goes with it, so nothing kept here is read by a later command.
 _PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""
 _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empty for no plan), _PROOF_FACTS_KEY, _PROOF_FINDINGS and _PROOF_INHERITED set; 2, one line on stderr, when the fold fails
@@ -1824,7 +1824,7 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
     if [ "$k" = "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ]; then _PROOF_HELD_FOLD="$d/fold-$id"; return 0; fi
     # Another process's fold is taken only when its key ends in this process's own libraries: a copy of the reader that
     # differs by a line, asking inside the hold, folds for itself and is never served what another reader folded.
-    if _proof_facts_libsum && [ "${k%" $_PROOF_FACTS_LIBSUM $_PROOF_FACTS_LAYOUT"}" != "$k" ] \
+    if _proof_facts_libsum && [ -n "$_PROOF_PLACE_LIBS" ] && [ "${k%" $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"}" != "$k" ] \
        && [ -f "$d/made-$id" ] && IFS= read -r m < "$d/made-$id" && [ "$m" = "$k" ]; then _proof_held_take "$d" "$id" "$k"; return 0; fi
   fi
   _proof_reader_load || { printf '_proof_facts: lib/reader.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
@@ -1839,7 +1839,7 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
   deps=("$plan"); [ -z "$log" ] || [ ! -f "$log" ] || deps+=("$log")
   stamp="$(cksum "${deps[@]}" 2>/dev/null)" || stamp=""
   # A file cksum cannot read would leave the key blind to its changes: then nothing is keyed, and every ask folds.
-  [ -z "$stamp" ] || [ -z "$_PROOF_FACTS_LIBSUM" ] || key="$plan ${stamp//$'\n'/ } $_PROOF_FACTS_LIBSUM $_PROOF_FACTS_LAYOUT"
+  [ -z "$stamp" ] || [ -z "$_PROOF_PLACE_LIBS" ] || key="$plan ${stamp//$'\n'/ } $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"
   if [ -n "$key" ]; then
     if [ "$key" = "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ] && [ -f "$d/fold-$id" ]; then
       printf '%s\n' "$key" > "$d/key-$id" 2>/dev/null; _PROOF_HELD_FOLD="$d/fold-$id"; return 0
@@ -1874,7 +1874,7 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
   _proof_held_take "$d" "$id" "$key" fold
 }
 # _proof_facts_libsum -> 0 with the code each kept key covers, decided here alone and summed once a process (counted
-# `libs`): _PROOF_FACTS_LIBSUM the reader's libraries, _PROOF_PLACE_LIBS proof.sh and those, _PROOF_DERIVE_LIBSUM
+# `libs`): _PROOF_FACTS_LIBSUM the reader's libraries, _PROOF_PLACE_LIBS proof.sh and those (every fold's key), _PROOF_DERIVE_LIBSUM
 # those and _PROOF_DERIVE_LIBS, every library a derived answer's code can read; 1 when a reader library cannot be read.
 # A sum whose file cannot be read is empty, so what it keys is made at every ask. The reader's libraries are the loaded
 # reader's, else the ones beside this file; units.sh the loaded one, else the one beside; the rest the ones beside. A
@@ -2244,10 +2244,13 @@ proof_step_held() {  # <plan> -> n=<step> when one stands, state=open|delivered|
     if [ "$rc" -eq 0 ] && [ -n "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_PLACE_MEMO_KEY" = "$_PROOF_FACTS_KEY|$_PROOF_DRY|held" ]; then
       _proof_place_split "$_PROOF_PLACE_MEMO"; printf '%s\n' "$_PROOF_PLACE"; return 0
     fi
-    [ "$rc" -ne 0 ] || got="$( set -o pipefail; _PROOF_READ_FILE="$_PROOF_FACTS_FILE"
-      reader_facts() { [ -z "$_PROOF_READ_FILE" ] || cat "$_PROOF_READ_FILE"; }
-      reader_q_step "$plan" || exit; if reader_q_approved "$plan" step3; then echo approved=1; else [ "$?" -eq 1 ] || exit; echo approved=0; fi
-      reader_q_order "$plan" | sed 's/^/order./' || exit; reader_q_sessions "$plan" | sed 's/^/sessions./' )" || rc=$?
+    [ "$rc" -ne 0 ] || reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || rc=2
+    if [ "$rc" -eq 0 ]; then
+      reader_v_step "$plan"; got="$READER_STEP"$'\n'approved=1
+      reader_v_approved "$plan" step3 || got="${got%1}0"
+      got="$got"$'\n'"$( set -o pipefail; reader_facts() { printf '%s' "$READER_FOLD"; }
+        reader_q_order "$plan" | sed 's/^/order./' || exit; reader_q_sessions "$plan" | sed 's/^/sessions./' )" || rc=$?
+    fi
     if [ "$rc" -ne 0 ]; then
       printf 'proof_step_held: lib/reader.sh exited %s reading the place of %s; nothing is kept\n' "$rc" "$plan" >&2; return 2
     fi
@@ -2317,9 +2320,16 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
   local plan="$1" facts; shift
   proof_facts_at "$plan" || return
   _proof_reader_load || return 1
-  # Inside a held command the question reads the command's file by path, outside it the string as before. The path
-  # rides in a name of this library's own, which no question's locals can shadow.
-  if [ -n "$_PROOF_FACTS_FILE" ]; then ( _PROOF_READ_FILE="$_PROOF_FACTS_FILE"; reader_facts() { cat "$_PROOF_READ_FILE"; }; "$@" ); return; fi
+  # Inside a held command the question reads the command's file read into this shell, and the step and an approval are
+  # answered from it in a variable; outside it the string as before.
+  if [ -n "$_PROOF_FACTS_FILE" ]; then
+    reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || return 2
+    case "$1" in
+      reader_q_step) reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
+      reader_q_approved) reader_v_approved "$2" "${3:-}"; return ;;
+    esac
+    ( reader_facts() { printf '%s' "$READER_FOLD"; }; "$@" ); return
+  fi
   facts="$_PROOF_FACTS_TEXT"
   ( reader_facts() { printf '%s' "$facts"; }; "$@" )
 }

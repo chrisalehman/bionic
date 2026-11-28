@@ -901,6 +901,23 @@ printf 'run/v1|ev=stop|session=s1|turn=t2|at=2026-10-04T00:04:00Z\n' >> "$HL"
 expect_eq "HS3 a line in no stop event's shape drops the held place too" "n=7|5" "$HS_PL|$(hs_ask)"
 rm -rf "$HS" "$HT"
 
+section "FOLD-SHELL"
+# fails-when: in a hold the step or an approval is answered through a program, or otherwise than the question; the
+# held place differs; a fold already loaded for a path and key is read again, or one for another key is not.
+FS="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && _proof_reader_load && proof_hold_begin || exit 2
+  w="$(reader_q_step "$2")"; h="$(proof_step_held "$2")"; f="$(mktemp)"; printf "run/v1|ev=step|n=2|at=x\n" > "$f"
+  reader_fold_load "$f" k1; printf "run/v1|ev=step|n=3|at=x\n" > "$f"; reader_fold_load "$f" k1; reader_v_step "$2"; o="$READER_STEP"
+  reader_fold_load "$f" k2; reader_v_step "$2"; o="$o/$READER_STEP"
+  proof_facts_at "$2" && reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || exit 3
+  PATH=/nonexistent; reader_v_step "$2"; s="$READER_STEP"; a="$(_proof_ask "$2" reader_q_step "$2")"
+  reader_v_approved "$2" step3; y=$?; reader_v_approved "$2" release; n=$?; _proof_ask "$2" reader_q_approved "$2" step3; q=$?
+  [ "$s" = "$w" ] && [ "$a" = "$w" ] && [ "$h" = "$(printf "%s\napproved=1" "$w")" ] && echo same; echo "$y$n$q|$o"' \
+  _ "${READER%/*}" "$D/plans/epic-x/fold.plan.md" 2>&1 | tr '\n' ' ')"
+expect_eq "FS-1 with no program on PATH the loaded fold answers the step, approved and not, as the questions do, and the held place agrees" \
+  "same 010" "${FS%%|*}"
+expect_eq "FS-2 a fold loaded for a path and key is served from the shell; another key reads the file again" \
+  "n=2 state=open/n=3 state=open " "${FS#*|}"
+
 section "IDENTITY"
 # fails-when: the reader declares a type's identity on two lines (the later silently overriding the earlier, so a reader
 # of the first line is misled), or the proof's one declaration lacks a field the fold needs to tell two proofs apart.
