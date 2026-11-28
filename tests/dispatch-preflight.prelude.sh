@@ -2,8 +2,8 @@
 #
 # NOT A SUITE. It matches no `tests/*.test.sh`, so the runner never launches it, and it
 # sits beside the shards rather than under tests/lib/, so an edit here reaches these four
-# suites and not the whole roster. A shard sources the framework
-# and the shared libraries first, then this file.
+# suites and not the whole roster. A shard sources resolve-roots.sh and the framework
+# first, then this file, which loads the shared libraries every shard calls.
 #
 # THE FIRST PART is the unsplit suite's own prelude, unchanged: the paths of the code under
 # test, the scaffold readers, the sandbox and its cleanup trap, the payload builders, run_gate,
@@ -24,6 +24,8 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$DP_HERE/lib/seal-fixture.sh"
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/seal-fixture.sh" >&2; exit 1; }
 [ -r "$DP_HERE/lib/maker-stop.sh" ] && . "$DP_HERE/lib/maker-stop.sh" \
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/maker-stop.sh" >&2; exit 1; }
+. "$DP_HERE/lib/bound-marker.sh" && . "$DP_HERE/lib/roster-row.sh" && . "$DP_HERE/lib/live-answer.sh" \
+  && . "$DP_HERE/lib/swept-marker.sh" || { echo "dispatch-preflight.prelude.sh: cannot load a shared library under $DP_HERE/lib" >&2; exit 1; }
 GATE="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 PROBE_SRC="${BIONIC_HOOKS_DIR}/preflight-probe.sh"
 # The rendered dispatch.md, whose fenced scaffold the suites read: the page the dispatch library's
