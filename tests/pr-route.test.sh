@@ -8,6 +8,9 @@
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept.
+#   §ADOPT    a request a person opened by hand for the working branch against main, open and not in the run's log, is
+#             adopted: the head is pushed to it and it is recorded, and nothing is opened; a closed one is not adopted.
+#   §DRAFT    `publish-draft: true` in .bionic/config.yaml opens the request with --draft; with no key it opens without.
 #   §BODY     the request opens titled `<project> <release>: <the plan's title>`, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
@@ -217,6 +220,48 @@ expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new
   "0|$OP_H2|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L")"
+expect_eq "OP-8 the request opens ready for review: its one create carries no --draft" "1|0" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_gh_log | /usr/bin/grep '^pr create ' | /usr/bin/grep -c -- ' --draft' | tr -d ' ')"
+
+# ============================================================
+section "§ADOPT: a request already open for the working branch against main, and not in the run's log, is adopted"
+# ============================================================
+# fails-when: publish opens a second request beside one a person opened by hand, adopts a closed one, or pushes the
+# head and records no request.
+# FIXTURE FIDELITY: §OPEN's case, with the person's requests made through the stand-in before the publish: one
+# closed, then one open, each from the working branch against main, as `gh pr create` by hand leaves them.
+prr_case adopt
+AD_H="$(prr_head)"; prr_approve "$AD_H"
+prr_gh pr create --base main --head "$DOOR_BRANCH" --title by-hand --body - >/dev/null
+prr_gh pr close 1 >/dev/null
+prr_gh pr create --base main --head "$DOOR_BRANCH" --draft --title by-hand --body - >/dev/null
+AD_URL="https://example.invalid/pull/2"
+expect_eq "AD-0 precondition: the stand-in holds the person's two creates, the run's log no request" "2|0" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_pr_events)"
+prr_publish
+expect_eq "AD-1 publish exits 0 and names the open request it adopted" "0|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "the pull request $AD_URL carries it" && echo yes)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "AD-2 …it opens none: the stand-in holds the person's two creates alone" "2" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
+expect_eq "AD-3 the bare remote holds the working branch at the working head" "$AD_H" \
+  "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+expect_contains "AD-4 the run's log holds the adopted request as its published event" \
+  "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(cat "$L")"
+
+# ============================================================
+section "§DRAFT: publish-draft: true in .bionic/config.yaml opens the request as a draft"
+# ============================================================
+# fails-when: the key is read and no --draft reaches the create, or the create carries it with the key absent (OP-8).
+# FIXTURE FIDELITY: §OPEN's case; the key appended to the fixture's own config file, which git ignores, as a project
+# that opts in writes it.
+prr_case draft
+DR_H="$(prr_head)"; prr_approve "$DR_H"
+printf 'publish-draft: true\n' >> "$R/.bionic/config.yaml"
+prr_publish
+expect_eq "DR-1 publish exits 0, its one create against main from the working branch carrying --draft" "0|1|1" \
+  "$DOOR_RC|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_gh_log | /usr/bin/grep -c "^pr create --draft --base main --head $DOOR_BRANCH " | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
 # ============================================================
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
