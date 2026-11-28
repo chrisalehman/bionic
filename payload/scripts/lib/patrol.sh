@@ -21,11 +21,11 @@ PATROL_INTERVAL_DEFAULT=1200
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 # roots.sh, THE SOFT SOURCE — the idiom lib/detect.sh uses for lib/deps.sh, taken at source
 # time because this file reaches for four of its roots. Every root resolver in the tree has
-# one definition there (epic-22 wave-01, N1); this file is a caller of `claude_home`,
+# one definition there; this file is a caller of `claude_home`,
 # `transcripts_dir`, `tmp_root`, `plugin_root` and `project_root`.
 bionic_need roots.sh claude_home
 bionic_need fields.sh line_field_v
-# roster.sh, THE SAME SOFT SOURCE, for `roster_open_names` (epic-23 wave-20 T17, D10):
+# roster.sh, THE SAME SOFT SOURCE, for `roster_open_names`:
 # `patrol_roster_state` asks the one close predicate every wall asks, and this file is sourced
 # by callers (doctor, the stop library, suites) that never declared roster.sh themselves.
 bionic_need roster.sh roster_open_names
@@ -33,7 +33,7 @@ bionic_need roster.sh roster_open_names
 # the live set below is that rule's enumeration. Without it the live set is empty and the dead set
 # names nothing: a rule this process cannot read never sends a session's state to the sweep.
 bionic_need alive.sh alive_sessions || :
-# time.sh, THE SAME SOFT SOURCE, for `_TIME_ISO_AWK` (wave-39 T17; D18): an instant has one reader, and this file's
+# time.sh, THE SAME SOFT SOURCE, for `_TIME_ISO_AWK`: an instant has one reader, and this file's
 # date arithmetic below is that reader's.
 # A copy of this file read away from its directory (a suite's mutant) finds no time.sh: it still loads, and only
 # its date readers come up empty, the fail-open direction every reader below already takes.
@@ -56,15 +56,8 @@ _patrol_clean() {  # <value> [max-chars]
 }
 
 # THE PROJECT ROOT A SESSION'S STATE FILES LIVE UNDER is `project_root`'s answer, called
-# directly. This file used to carry `_patrol_repo_root`, a lazy-sourcing wrapper that
-# existed only because lib/root.sh might not be loaded; roots.sh pulls root.sh in above, so
-# the wrapper was a second name for one answer and is gone (epic-22 wave-01, N1). Before
-# 1.4.0 it was worse — a ninth byte-identical copy of the pre-`project_root` shape, asking
-# git's common dir FIRST and walking for a `.bionic` ancestor only when no repository
-# existed at all. That ordering privileges the git root, so a git repo holding a `.bionic`
-# BELOW its root (design-ledger S3, tests/root.test.sh §3) had its roster written under the
-# nested `.bionic/tmp` while this resolver answered with the git toplevel — the session read
-# as blind (FIX-PATROL-ROOT).
+# directly: a git repo holding a `.bionic` below its root keeps its state under that nested
+# `.bionic/tmp`, never the git toplevel's.
 
 # Every live session, by lib/alive.sh's one rule: a process running with the start its record
 # names, the conversation each one holds now and each recorded predecessor of a cleared one.
@@ -114,8 +107,7 @@ patrol_live_sessions() {  # -> session=<sid>|pid=<pid>|cwd=<path>, one per line
 #   duty         scripts/lib/refuse.sh         the whole refusal the turn-end hook last kept for the duty verb
 #   stop-said    scripts/lib/stop.sh           the tick digest the stop line was last said for
 #
-# THE OWNER IS THE NAME UP TO ITS FIRST DOT, FOR EVERY CLASS (wave-27 T68; review pass 47 S1,
-# A-orch-137). A session id holds no dot (lib/context.sh admits `[A-Za-z0-9_-]` only) and an
+# THE OWNER IS THE NAME UP TO ITS FIRST DOT, FOR EVERY CLASS. A session id holds no dot (lib/context.sh admits `[A-Za-z0-9_-]` only) and an
 # agent id may, so `<class>-<sid>.state`, its `.armed` sibling and a per-start
 # `<class>-<sid>.<key>.state` all name the session before the first dot. close-out.sh's wipe
 # reads a file's owner by the same rule. A per-start file is a regular file or nothing: a
@@ -125,10 +117,14 @@ patrol_live_sessions() {  # -> session=<sid>|pid=<pid>|cwd=<path>, one per line
 # and that is a property of the shape rather than a list anyone maintains:
 # `context-spend.state` and `farm-out.state` carry no session id in their names,
 # so no id derived here can address one. A non-session file added later is safe on
-# arrival for the same reason. (`stop-check.state` was a third of these until
-# epic-23 wave-15 deleted the observation record itself — ADR-028.)
+# arrival for the same reason.
 PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said"
 PATROL_STATE_ARMED_SUFFIX=".armed"
+# THE LOAD RECORD IS OWNED AND IS NO SWEEP CLASS. `loaded-<sid>.state` (hooks/session-start.sh) is what a session
+# loaded, and the witness lib/said.sh asks before it takes the person's words. close-out reads a run's records after
+# their sessions end, so the sweep leaves every one; close-out's wipe owns it beside the classes above, so a live
+# session's stands and the rest go.
+PATROL_LOAD_CLASS="loaded"
 
 # EVERY SESSION ID WITH STATE HERE, each once, in class-then-name order. Symlinks
 # COUNT (a `-L` test beside `-e`, so a dangling one counts too): a link planted at
@@ -136,20 +132,9 @@ PATROL_STATE_ARMED_SUFFIX=".armed"
 # loud, and a walk that skipped it would report a session as clean while an aimed
 # path sat in the directory.
 #
-# DEDUP IS ONE `sort -u` PASS, NOT A GROWING-STRING SCAN (T16, REQ-6 follow-up).
-# The shape this replaces built a space-delimited `seen` list and re-scanned
-# the WHOLE thing (`case " $seen " in *" $sid "*)`) for every candidate id — an
-# O(n^2) cost that dominated a 400-dead-session sweep once the per-file forks
-# elsewhere in the same call chain were fixed (T6). A session id can repeat
-# here only ACROSS classes (roster-X and patrol-X both name X), never within
-# one class's glob, so nothing about ORDER is a contract: no caller reads these
-# ids as anything but a set (`patrol_dead_sessions`' containment check and
-# `hooks/session-poker.sh`'s `sweep` verb both walk the result as an unordered
-# id list; confirmed against every session-start and session-poker fixture,
-# none of which assert a position). Collecting the whole (possibly
-# duplicate-carrying) list first and deduping ONCE via `sort -u` is therefore
-# behaviour-preserving and O(n log n) instead of O(n^2). Bash 3.2 target (the
-# repo's own floor) is why this is `sort -u` and not an associative array.
+# DEDUP IS ONE `sort -u` PASS, never a scan of a growing list per id. An id repeats
+# only ACROSS classes (roster-X and patrol-X both name X), and every caller reads
+# the result as a set, so order is no contract. Bash 3.2 has no associative array.
 patrol_state_session_ids() {  # <root> -> one session id per line
   local d c f base sid ids=""; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0

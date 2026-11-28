@@ -922,11 +922,11 @@ co_reviews_publish() {  # -> the branch at CO_RV_COMMIT and its close-out event 
   CO_RV_LINE="$WORKING moved to ${CO_RV_COMMIT:0:12}, and its published event (part=reviews commit=$CO_RV_COMMIT branch=$WORKING) could not be appended to the run's log $(reader_log "$PLAN" 2>/dev/null || printf 'of %s' "$PLAN")"
   return 1
 }
-# WHAT GOVERNED THE RUN, READ BEFORE THE WIPE (wave-36 T2; D7, REQ-1 AC-1.4, ADR-055). hooks/session-start.sh writes
-# one load record per session start under the project's tmp (wave-36 T1): `root=`, `commit=` when the root is a
-# checkout of the plugin, `started=`, then a sha256 per loaded file. A record outlives its session for this reader's
-# sake, and is no sweep class, so act 3 removes it as an unkeyed entry: `run` reads it first into CO_GOV_LINES, and
-# the card and the continuation both print that one reading, as the hand-holds are.
+# WHAT GOVERNED THE RUN, READ BEFORE THE WIPE (ADR-055). hooks/session-start.sh writes one load record per session
+# start under the project's tmp: `root=`, `commit=` when the root is a checkout of the plugin, `started=`, then a
+# sha256 per loaded file. A record outlives its session for this reader's sake, and is no sweep class; act 3 spares a
+# live neighbour's and removes the rest: `run` reads them first into CO_GOV_LINES, and the card and the continuation
+# both print that one reading, as the hand-holds are.
 #
 # THE WINDOW is the run's Step 4 to now: the first ISO instant on the `- Step 4:` line or its indented lines, else the
 # plan's `approved-by:` instant (the plan's approval is Step 4's start), else every record. A session started before
@@ -996,17 +996,13 @@ co_orphans() {  # <run|check> -> one `orphan:` line per live detached run under 
 
 # ─── Act 3: the tmp wipe ─────────────────────────────────────────────────────
 #
-# ITS OWN STATE, DEAD SESSIONS' STATE, AND THE EPHEMERA — NEVER A LIVE NEIGHBOUR'S
-# (REQ-1, D2; corrected 2026-09-15 — Chris 2026-09-14's "the whole directory" ruling
-# assumed a close-out is always the LAST session sharing this root, and that is not so:
-# a concurrent session — a different wave, a different worktree — can be live under the
-# same `.bionic/tmp` at the same instant, and its keyed state is a RUNNING run's, exactly
-# the class `steps/8.md`'s spare list already protects). `CO_SID` (above) is this
-# session's own identity. An entry keyed to another session (`<class>-<sid>.state[.armed]`,
-# the classes `lib/patrol.sh`'s `PATROL_STATE_CLASSES` owns) is spared only while
-# `patrol_dead_sessions` still counts that session live; this session's own keyed state,
-# every dead session's, and every unkeyed entry (`context-spend.state`, `farm-out.state`,
-# …) are removed exactly as before. The gate dry-run below re-arms its own marker
+# ITS OWN STATE, DEAD SESSIONS' STATE, AND THE EPHEMERA — NEVER A LIVE NEIGHBOUR'S. A concurrent
+# session can be live under the same `.bionic/tmp`, and its keyed state is a running run's.
+# `CO_SID` (above) is this session's own identity. An entry another session owns
+# (`<class>-<sid>.state[.armed]`, a class of `lib/patrol.sh`'s `PATROL_STATE_CLASSES` or its load
+# record, `PATROL_LOAD_CLASS`) is spared while lib/alive.sh's rule counts that session live; this
+# session's own, every dead session's, and every unkeyed entry (`context-spend.state`,
+# `farm-out.state`, …) are removed. The gate dry-run below re-arms its own marker
 # regardless, because this act still takes the one that was there for THIS session.
 TMP_LINE=""
 tmp_count() {
@@ -1016,14 +1012,14 @@ tmp_count() {
 
 # _co_tmp_owner <basename> -> the session id a tmp entry's basename is keyed to on
 # stdout, or nothing at all when the entry is not session-keyed (an ephemera file, or
-# anything shaped outside `PATROL_STATE_CLASSES`). One definition, walking the SAME
-# class list `patrol_session_state_files` builds its own paths from, so a class added
-# there is recognised here without a second list to keep in step. The owner is the name
-# after `<class>-` up to its first dot, lib/patrol.sh's rule for every class (wave-27 T68): a
-# session id holds no dot, so a per-start `start-clock-<sid>.<agent id>.state` is <sid>'s.
+# anything shaped outside the owned classes). It walks the SAME class list
+# `patrol_session_state_files` builds its own paths from, and the load record's, so a class
+# added there is recognised here without a second list to keep in step. The owner is the name
+# after `<class>-` up to its first dot, lib/patrol.sh's rule for every class: a session id
+# holds no dot, so a per-start `start-clock-<sid>.<agent id>.state` is <sid>'s.
 _co_tmp_owner() {
   local base="$1" class owner
-  for class in $PATROL_STATE_CLASSES; do
+  for class in $PATROL_STATE_CLASSES $PATROL_LOAD_CLASS; do
     case "$base" in
       "$class"-*.state|"$class"-*.state"$PATROL_STATE_ARMED_SUFFIX")
         owner="${base#"$class"-}"
@@ -1082,7 +1078,7 @@ ${s##*/}
 # session's binding, and every plan verb asks it first: wiped here, a close-out refused later in the tail left the
 # person with no verb to repair the plan by (NOT-ENGAGED). `act_disengage` removes it after everything else.
 act_tmp() {
-  local before after entry owner dead_ids spare_list="" removed=0 spared=0 is_spared keep="" kept=0 sk=0
+  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0 sk=0
   before="$(tmp_count)"
   if [ -n "$CO_SID" ]; then
     keep="$(engaged_marker_path "$ROOT" "$CO_SID" 2>/dev/null)" || keep=""
@@ -1090,12 +1086,13 @@ act_tmp() {
   fi
 
   if [ -d "$TMP_DIR" ]; then
-    dead_ids="$(patrol_dead_sessions "$ROOT")"
+    # AN OWNER IS LIVE BY lib/alive.sh's ONE RULE, and a process that cannot read the rule
+    # judges no owner dead, so it spares every keyed entry.
+    if declare -F alive_sessions >/dev/null 2>&1; then live_ids="$(patrol_live_session_ids)"; else judge=no; fi
 
-    # Build the spare set FIRST, as full paths — every file keyed to a session other
-    # than CO_SID that patrol_dead_sessions does not name. This session's own keyed
-    # state is never in it (it is removed like a closed run's own, whatever the
-    # sweeper's verdict on this pid would be), and neither is anything unkeyed.
+    # Build the spare set FIRST, as full paths — every file owned by a live session other
+    # than CO_SID. This session's own keyed state is never in it (it is removed like a
+    # closed run's own), and neither is anything unkeyed.
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
       if [ "$entry" = "$TMP_DIR/scratch" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
@@ -1110,15 +1107,16 @@ act_tmp() {
       # name is "in" the list when the list — wrapped in a leading and trailing newline
       # — contains that name wrapped in a leading and trailing newline too: the wrapper
       # is what keeps "ab" from matching a list entry "a" or "b" on a bare substring
-      # test. `$dead_ids` gets both wrappers spelled here; the second case below (testing
+      # test. `$live_ids` gets both wrappers spelled here; the second case below (testing
       # `$spare_list`) already ends in one from how `spare_list` is built, so only the
       # leading newline is added there — same idiom, one wrapper already paid for.
-      case "
-$dead_ids
+      [ "$judge" = no ] || case "
+$live_ids
 " in
         *"
 $owner
-"*) continue ;;   # dead — falls through to the removal pass below
+"*) ;;
+        *) continue ;;   # not live — falls through to the removal pass below
       esac
       spare_list="${spare_list}${entry}
 "

@@ -29,12 +29,14 @@
 # THE PROJECT WITNESSES A SESSION (wave-37 T5; D9, ADR-058). A `- session:` line is plan text, and one a
 # hand or an agent appends reads exactly as one a binding act wrote; so the plan only NAMES a session, and
 # the project proves it. A session, the plan's or this one, is read only when (1) `.bionic/tmp/loaded-<sid>
-# .state` exists under this root (session-start writes it at every start, and it is no sweep class), and
+# .state` exists under this root (session-start writes it at every start, close-out spares a live session's, and
+# `said_marker` below writes this session's again), and
 # (2) its transcript is under this project's own directory: `<config>/projects/<project_slug root>/<sid>
 # .jsonl`, else `<config>/projects/<project_slug cwd>/<sid>.jsonl` where cwd is the start directory that
 # load record names (a session started in a subdirectory or a worktree files it there). Exactly those two
 # names, by equality, never a prefix (`bionic2` is not `bionic`) and never a walk of every project. A
-# session failing either is refused, not read, and lands in SAID_REFUSED as `<sid> (no loaded-<sid>.state)`
+# session failing either is refused, not read, and lands in SAID_REFUSED as `<sid> (no loaded-<sid>.state)`, this
+# session's naming the verb that writes it again,
 # or `<sid> (no transcript under <slug>[ or <slug>])`; the verb's refusal prints them beside the sessions
 # read. THIS ROOT is `project_root` of the working directory, physical, the root the three verbs act in.
 # The threat is a plan line appended by hand, not a forger editing the config directory (spec §5).
@@ -151,6 +153,50 @@ _said_loaded() {
   printf '%s' "$f"
 }
 
+# THIS SESSION'S LOAD RECORD, WRITTEN AGAIN. Only a session start writes the record, so a session whose record a wipe
+# took could take no word until it started again. Its transcript is the other witness, and it holds the start: the first
+# entry's `cwd` and `timestamp`. It is looked for at this root's name, then the working directory's, and the start cwd
+# it names must be the name it was found at. Only this session's record is written, and never over one that stands.
+# What the session loaded is not on disk any more, so the record says `hashes=unknown` and holds no sha256 line: doctor's
+# restart reader compares nothing in it and so cannot tell, where hashes of the files on disk now would hide a restart
+# owed. A checkout's `commit=` is `unknown` for the same reason.
+#     said_marker   rc 0 written, 3 the record stands, SAID_MARKER its path; rc 1 no transcript to write it from, rc 2
+#                   no session id or no `.bionic/tmp` here, SAID_MARKER the cause
+SAID_MARKER=""
+said_marker() {
+  local sid root plug dir s f="" got cwd at top commit="" new
+  SAID_MARKER=""
+  sid="$(session_id 2>/dev/null)" || sid=""
+  case "$sid" in ''|*[!A-Za-z0-9_-]*) SAID_MARKER="no session id"; return 2 ;; esac
+  root="$(_said_root)" || root=""
+  [ -n "$root" ] && [ -d "$root/.bionic/tmp" ] || { SAID_MARKER="no .bionic/tmp under this project"; return 2; }
+  if f="$(_said_loaded "$sid" "$root")"; then SAID_MARKER="$f"; return 3; fi
+  _said_need_slug && command -v jq >/dev/null 2>&1 || { SAID_MARKER="jq or lib/detect.sh is missing"; return 1; }
+  dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
+  for s in "$(project_slug "$root")" "$(project_slug "$PWD")"; do
+    [ -f "$dir/$s/$sid.jsonl" ] && [ ! -L "$dir/$s/$sid.jsonl" ] && { f="$dir/$s/$sid.jsonl"; break; }
+  done
+  [ -n "$f" ] || { SAID_MARKER="no transcript of $sid under $dir"; return 1; }
+  got="$(jq -Rrn 'first(inputs | fromjson? | objects | select((.cwd | type) == "string" and (.timestamp | type) == "string"))
+                  | "\(.timestamp)\t\(.cwd)"' "$f" 2>/dev/null)" || got=""
+  at="${got%%$'\t'*}"; cwd="${got#*$'\t'}"
+  case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*) at="${at:0:19}Z" ;; *) at="" ;; esac
+  s="${f%/*}"
+  [ -n "$at" ] && [ -n "$cwd" ] && [ "$(project_slug "$cwd")" = "${s##*/}" ] \
+    || { SAID_MARKER="$f names no start directory filed where it stands"; return 1; }
+  plug="$(cd "${BASH_SOURCE[0]%/*}/../.." 2>/dev/null && pwd -P)" || plug=""
+  top="$(git -C "$plug" rev-parse --show-toplevel 2>/dev/null)" && top="$(cd "$top" 2>/dev/null && pwd -P)" || top=""
+  if [ -n "$top" ] && { [ "$top" = "$plug" ] || [ "$top/payload" = "$plug" ]; }; then commit=unknown; fi
+  bionic_need root.sh bionic_new && bionic_new "$root/.bionic/tmp/.loaded-$sid" || { SAID_MARKER="no staging file"; return 2; }
+  new="$BIONIC_NEW"
+  { printf 'root=%s\n' "$plug"; [ -z "$commit" ] || printf 'commit=%s\n' "$commit"
+    printf 'started=%s\ncwd=%s\nhashes=unknown\n' "$at" "$cwd"
+  } >| "$new" 2>/dev/null && mv -f "$new" "$root/.bionic/tmp/loaded-$sid.state" 2>/dev/null \
+    || { rm -f "$new" 2>/dev/null; SAID_MARKER="the record could not be written"; return 2; }
+  SAID_MARKER="$root/.bionic/tmp/loaded-$sid.state"
+  return 0
+}
+
 # The fold, ONE rule for both sides of the match and for every line a caller writes: runs of white space
 # and control characters become one space, the ends trimmed.
 _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; "");'
@@ -169,7 +215,7 @@ said_fold() {
 # binding act wrote comes from bind_sessions already refused, and this session's own refused line becomes
 # this session, read as itself.
 _said_sessions() {
-  local plan="${1:-}" rec="" me="" sid root="${_SAID_ROOT:-}" names
+  local plan="${1:-}" rec="" me="" sid root="${_SAID_ROOT:-}" names fix
   declare -F session_id >/dev/null 2>&1 && me="$(session_id 2>/dev/null)" || me=""
   if [ -n "$plan" ] && declare -F bind_sessions >/dev/null 2>&1; then
     rec="$(bind_sessions "$plan" "$root" 2>/dev/null)" || rec=""
@@ -183,7 +229,11 @@ _said_sessions() {
     [ -n "$sid" ] || continue
     case "$sid" in *" (no binding act)"|*" (not bound as the run was sealed)") printf '%s\n' "$sid"; continue ;; esac
     case "$sid" in *[!A-Za-z0-9_-]*) printf '%s (not a session id)\n' "${sid//[!A-Za-z0-9_-]/?}"; continue ;; esac
-    if ! _said_loaded "$sid" "$root" >/dev/null; then printf '%s (no loaded-%s.state)\n' "$sid" "$sid"; continue; fi
+    if ! _said_loaded "$sid" "$root" >/dev/null; then
+      fix=""; [ "$sid" != "$me" ] || fix="; session-poker.sh marker writes it again"
+      printf '%s (no loaded-%s.state%s)\n' "$sid" "$sid" "$fix"
+      continue
+    fi
     if ! _said_transcript "$sid" "$root" >/dev/null; then
       names="$(_said_names "$sid" "$root" | paste -sd' ' - | sed 's/ / or /g')"
       printf '%s (no transcript under %s)\n' "$sid" "${names:-this project}"

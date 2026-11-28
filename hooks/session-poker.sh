@@ -292,6 +292,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh interval    the configured poker interval, in seconds"
   die "  bash ${HOOK_DIR}/session-poker.sh tick --watch   one pass of the tick with no model: exit ${WATCH_RC_QUIET} quiet; exit ${WATCH_RC_WAKE} with one line of at most ${WATCH_LINE_MAX} characters naming the act owed"
   die "  bash ${HOOK_DIR}/session-poker.sh duty       the whole reason of the duty the turn-end hook last named in this session (read-only)"
+  die "  bash ${HOOK_DIR}/session-poker.sh marker     write this session's lost load record again from its transcript, so its typed words are taken with no new start; its hashes are unknown, so doctor cannot tell whether it needs a restart"
   die "  bash ${HOOK_DIR}/session-poker.sh interval --watch   the configured watch interval, in seconds (watch-interval:, default ${WATCH_INTERVAL_DEFAULT}s, refused above ${WATCH_INTERVAL_MAX}s)"
   die "  bash ${HOOK_DIR}/session-poker.sh share [<n>] [reserve=<cores>]   print the machine's share (92 when none is set), the cores the person keeps (1 when none is set), the cores and the room; with <n> or reserve=<cores>, set it in the user-level file the gate reads"
   die "  bash ${HOOK_DIR}/session-poker.sh adopt [--why '<reason>']   every open row a PREDECESSOR session left on this project's rosters, each adoption one hand event with its reason (the predecessor's clear when none is given)"
@@ -805,7 +806,7 @@ $1"; shift ;;
   tick|interval)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --watch ]; } || usage "$VERB takes no arguments, or --watch."
     ;;
-  duty) [ $# -eq 0 ] || usage "duty takes no arguments." ;;
+  duty|marker) [ $# -eq 0 ] || usage "$VERB takes no arguments." ;;
   # THE MACHINE'S SHARE. No operand prints it; a share and `reserve=<cores>`
   # set theirs, together or one at a time. A value's own shape is the verb's refusal; a third operand, or the
   # same one twice, is the usage error.
@@ -2249,6 +2250,18 @@ case "$VERB" in
       exit 0
     fi
     printf 'poker: no duty — the turn-end hook has named none in this session\n'
+    exit 0
+    ;;
+
+  # THE LOAD RECORD, WRITTEN AGAIN (lib/said.sh `said_marker`, which says what it holds). A record that stands is kept.
+  marker)
+    bionic_need said.sh said_marker || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written."; exit 3; }
+    said_marker; MK_RC=$?
+    case "$MK_RC" in
+      0) printf 'poker: marker — %s written again from the transcript; its hashes are unknown, so doctor cannot tell whether this session needs a restart\n' "$SAID_MARKER" ;;
+      3) printf 'poker: marker — %s stands; nothing written\n' "$SAID_MARKER" ;;
+      *) die "REFUSED — $SAID_MARKER; nothing was written."; exit "$MK_RC" ;;
+    esac
     exit 0
     ;;
 
