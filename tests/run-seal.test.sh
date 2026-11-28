@@ -156,7 +156,7 @@ expect_eq "the check moved the vouched length over it" "log_len=$(wc -c < "$L" |
 printf 'seal/v1\nplan=%s\nplan_sum=%s\nlog=%s\nlog_len=0\nlog_sum=%s\nstate=clean\nwhat=\nhow=\n' "$P" "$(cksum < "$P")" "$L" "$_SEAL_EMPTY" \
   > "$(ls "$HOME_DIR"/w.plan.md.*.seal)"
 expect_eq "a seal of the earlier shape is no seal" none "$(seal_verify "$P")"
-base; printf '| T2 | new |\n' >> "$P"
+base; printf '| T2 | new |\n' >> "$P"; seal_owe_plan "$P" "$(cksum < "$P")"
 seal_write --vouch plan "$P" "$L"; rc=$?
 expect_status "a plan write the hook admitted is vouched for" 0 "$rc"
 expect_eq "so the run verifies clean" clean "$(seal_verify "$P")"
@@ -310,7 +310,7 @@ drive() {  # <event> <tool> <tool_input json> [<tool_response json> [<agent id>]
   HOOK_ERR="$(cat "$SB/hook.err")"
 }
 edit_input() { jq -n --arg p "$RP" --arg o "$1" --arg n "$2" '{file_path:$p, old_string:$o, new_string:$n, replace_all:false}'; }
-apply_edit() { local b; b="$(cat "$RP")"; printf '%s\n' "${b/"$1"/"$2"}" > "$RP"; }
+apply_edit() { local b n="$2"; b="$(cat "$RP")"; printf '%s\n' "${b/"$1"/$n}" > "$RP"; }
 seal_bytes() { cat "$R/.git/bionic-seal/"*.seal 2>/dev/null; }
 
 after_arm_runs_for() {  # <tool> -> yes when hooks.json runs the write hook after that tool
@@ -381,16 +381,17 @@ apply_edit "the first build, edited" "the first build, edited by an agent"
 drive PostToolUse Edit "$AI" '{"filePath":"x"}' a1b2c3
 expect_eq "a dispatched agent's admitted Edit is sealed too" clean "$(seal_verify "$RP")"
 WU=$(jq -n --arg p "$RP" --arg c "$(cat "$RP")
-| note |" '{file_path:$p, content:$c}')
+| note |
+" '{file_path:$p, content:$c}')
 drive PreToolUse Write "$WU" "" a1b2c3
-printf '%s\n' "$(jq -r .content <<< "$WU")" > "$RP"
+jq -j .content <<< "$WU" > "$RP"
 drive PostToolUse Write "$WU" '{"type":"update"}' a1b2c3
 expect_eq "an agent's Write over the plan is sealed" clean "$(seal_verify "$RP")"
 expect_eq "and moves no binding" "plan=none" "$(head -1 "$MK")"
 
 mkdir -p "$R/.git/bionic-seal/.reap"; printf '%s\n' "$$" > "$R/.git/bionic-seal/.reap/pid"
 S2="$(seal_bytes)"
-LI="$(edit_input "| note |" "| note, under a held lock |")"
+LI="$(edit_input "| note |" "| note, under a held lock |")"; drive PreToolUse Edit "$LI"
 apply_edit "| note |" "| note, under a held lock |"
 drive PostToolUse Edit "$LI" '{"filePath":"x"}'
 expect_status "an after-arm whose seal meets a held lock still exits 0" 0 "$HOOK_RC"
@@ -440,7 +441,7 @@ tool() {  # <Write|Edit> <file> <content | old> [<new>] -> the tool call, admitt
   else in="$(jq -n --arg p "$2" --arg o "$3" --arg n "$4" '{file_path:$p, old_string:$o, new_string:$n, replace_all:false}')"; fi
   R="$G" drive PreToolUse "$1" "$in"; TOOL_PRE="$HOOK_RC"; [ "$HOOK_RC" = 0 ] || return 0
   # bash 3.2 keeps the quotes of a quoted replacement in the text, so the new string goes in unquoted.
-  if [ "$1" = Write ]; then printf '%s\n' "$3" > "$2"; else local b n="$4"; b="$(cat "$2")"; printf '%s\n' "${b/"$3"/$n}" > "$2"; fi
+  if [ "$1" = Write ]; then printf '%s' "$3" > "$2"; else local b n="$4"; b="$(cat "$2")"; printf '%s\n' "${b/"$3"/$n}" > "$2"; fi
   R="$G" drive PostToolUse "$1" "$in" '{"type":"update"}'
 }
 gated "the plan edited by sed -i" "$PC" 'sed -i.bak "s/fixture plan/a plan/" "$GP"'

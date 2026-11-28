@@ -23,7 +23,7 @@
 #   seal_write [--vouch plan|run] <plan> <log>
 #       under the lock. A run with no seal, or with one of an earlier shape, is sealed as it stands. `--vouch run`
 #       (the person's word) vouches for the run as it stands, `--vouch plan` (the write hook's, after a plan write it
-#       admitted) for the plan alone, paying the note its before-arm left for those bytes; with neither a standing
+#       admitted) for the plan alone, when a note its before-arm left holds those bytes; with neither a standing
 #       seal is left as it is. Exits: 0 written, or left; 1 the plan is gone and cannot be vouched for; 2 nothing
 #       sealed (no seal and no plan, no home, or the seal could not be written); 64 a call out of shape; 75 the lock
 #       could not be had. SEAL_WAS is left: `none` when no seal stood (the cue to log the sealing as found),
@@ -290,12 +290,7 @@ seal_write() {  # [--vouch plan|run] <plan> <log> -> 0 written or left, 1 a gone
   case "$plan$log" in *$'\n'*) return 64 ;; esac
   SEAL_WAS="" _SEAL_PAID=""
   if ! _seal_place "$plan" || ! mkdir -p "$_SEAL_HOME" 2>/dev/null; then SEAL_WAS=nohome; return 2; fi
-  if ! _seal_lock; then
-    # The plan the write hook admitted is on disk now: its digest is owed, so that this honest write is not read as a
-    # plan changed around the tool.
-    [ "$vouch" != plan ] || [ ! -f "$_SEAL_PLAN" ] || _seal_note "$(cksum < "$_SEAL_PLAN")"
-    return 75
-  fi
+  _seal_lock || return 75
   if _seal_read "$_SEAL_FILE"; then
     SEAL_WAS=stood
     [ -n "$vouch" ] || { _seal_unlock; return 0; }
@@ -306,9 +301,9 @@ seal_write() {  # [--vouch plan|run] <plan> <log> -> 0 written or left, 1 a gone
   fi
   psum="$(cksum < "$_SEAL_PLAN")"
   if [ "$vouch" = plan ]; then
-    # The admitted write's own note is paid with its seal: left standing, it would read those bytes as the tool's
-    # again once a later write had moved the plan on.
-    _seal_owed "$psum" || :
+    # Only bytes a note holds are vouched, and the note is paid with its seal: left standing, it would read those
+    # bytes as the tool's again once a later write had moved the plan on.
+    _seal_owed "$psum" || psum="$_S_PLAN_SUM"
     lpath="$_S_LOG" llen="$_S_LOG_LEN" lsum="$_S_LOG_SUM"
   else
     lpath="$(_seal_canon "$log")"; llen=0; lsum="$_SEAL_EMPTY"
