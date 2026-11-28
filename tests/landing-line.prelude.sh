@@ -1,13 +1,12 @@
-# tests/landing-line.prelude.sh — THE HALF OF THE LANDING-LINE SUITE EVERY PART SHARES (wave-39 T35; D1, D13, REQ-3 AC-3.3).
+# tests/landing-line.prelude.sh — THE HALF OF THE LANDING-LINE SUITE EVERY PART SHARES.
 #
 # Sourced by tests/landing-line-1.test.sh and tests/landing-line-2.test.sh, after resolve-roots.sh and assert.sh. It is
 # not a suite: the runner launches `*.test.sh` only. It sits beside the parts rather than under tests/lib/ so the reads
 # index follows it from each part's `source` line, one hop, and an edit to it is answered with both parts.
 #
-# WHY TWO PARTS. One landing-line.test.sh promised 650 to 823 s on the gate, past the suite bar (lib/line.sh
-# LINE_SUITE_BAR, ten minutes of promise; D1), so no writer's `ready --within` could hold it. It is cut at a section
-# boundary into two suites of equal cost, every section kept whole and in its order: part 1 runs §EVENTS through §OWED,
-# part 2 §INPUTS through §LAND-RC-HAND. The cut is by the old suite's own section seconds (374 against 373).
+# WHY TWO PARTS. One landing-line.test.sh promised more than the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes
+# of promise). It is cut at a section boundary into two suites of equal cost, every section kept whole and in its
+# order: part 1 runs §EVENTS through §OWED, part 2 §INPUTS through §LAND-RC-HAND.
 # §OWED stays with part 1 because it reads what §ROW's ready run printed (LL_OUT_W1, KW, RW).
 #
 # WHAT IT HOLDS. The model world, the pins, the helpers every section uses, and each helper or constant a section of
@@ -29,12 +28,9 @@
 # while that process lives, and the fixtures' carrier is a sleeping process (`ll_carrier`).
 # A publisher is its own process (`ll_pub`), so the lock's holder is never the suite's shell.
 #
-# The proof fact (wave-39 T1; D5, ADR-061): a verdict carries reads=, its suite's read key at the commit, and
-# the reuse test matches on it, never on the commit: §REUSE.
-# SECTIONS: §EVENTS, §FOLD, §TREES (the pieces); §SAME, §PAIR, §BUSY, §MOVED, §GIT, §GUARD (the
-# criteria). The carrier (wave-28 T4; AC-1.1, AC-1.2, AC-1.5 to AC-1.7, AC-3.1, AC-14.1 ready half):
-# §READY, §PROOF, §RED, §AHEAD-RED, §SIDE, §ALONE, §WITHIN, §GUARD (ready half); the anchor check at every landing (wave-35 T3): §ANCHORS. The drain (wave-37 T1; D3): §DRAIN, §GRAMMAR; the drain asks the gate (wave-38 T6; D21, D22): §ADMITTED, §ASK, §STALL; the oldest landing keeps its place (wave-38 T30; D22): §GAP, §ORDER; every WAITING says why (wave-38 T31; D21, D22): §WHY; a suite the row removed is not owed (wave-39 T6): §ABSENT; a suite whose narrowed reads miss the diff is skipped on the head's green, and planted reds inside and outside a narrowed read land RED (wave-39 T4): §SKIP, §PLANT; a line re-ordered under an entry keeps its verdicts across both rebuilds (wave-39 T2): §REORDER; land --by-hand meets the declared release check in line_publish, pinned by a mutant (wave-39 T13): §LAND-RC-HAND. Mutants run in the publisher's own process (`LL_MUTANT`, a sed over `declare -f
-# line_publish`), never on the tracked file, and stay as permanent guards that the rows can fail.
+# A verdict carries reads=, its suite's read key at the commit, and the reuse test matches on it, never on the
+# commit. Mutants run in their own process (`LL_MUTANT`, a sed over `declare -f <function>`), never on the tracked
+# file, and stay as permanent guards that the rows can fail.
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 LINE="${REPO}/payload/scripts/lib/line.sh"
