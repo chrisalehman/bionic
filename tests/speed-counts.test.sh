@@ -871,8 +871,8 @@ section "§LOG: a command reads the run's log whole no more often than its ceili
 # count over this fixture, the same at n rows and 2n (§SCALE); a row that removes reads lowers it, and one that adds a
 # read raises it in this table, by name.
 # The close's sixth read is close-out.sh `co_rows_sent`, the log's lines, since a cancel takes a dispatch out of the fold.
-# The tick's sixteenth read and resume's twenty-second came with the watcher's changes and are owed back.
-SC_LOG_MOST="card=9 check=2 tick=16 resume=22 watch=18 wall=2 close=6"
+# The merge hold is asked once a tick, so the tick, resume and the watcher's pass each read the log once less.
+SC_LOG_MOST="card=9 check=2 tick=15 resume=21 watch=17 wall=2 close=6"
 SC_LOG_MOST_FCARD=13
 expect_eq "LOG-0 a raw read of the log is counted: the card counts both readers (the counter proved)" "yes yes" \
   "$([ "$(sc_count n card log)" -gt "$(sc_raw n card)" ] && echo yes) $([ "$(sc_raw n card)" -ge 1 ] && echo yes)"

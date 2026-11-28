@@ -2396,7 +2396,8 @@ poker_hold_prime() {  # <verb's args> -> the bound run's facts folded in this sh
   local run
   case " $POKER_HOLD_PRIMED " in *" $VERB "*) ;; *) return 0 ;; esac
   # The verbs that read the sheet's instants hold the local zone first (`sitrep_zone_prime`); the watcher's pass reads none.
-  case "$VERB ${1:-}" in 'tick --watch') ;; tick*|resume*|sitrep*) sitrep_zone_prime ;; esac
+  # A pass whose look still holds runs no tick and reads only the merge, so it folds nothing.
+  case "$VERB ${1:-}" in 'tick --watch') ! watch_pass_kept || return 0 ;; tick*|resume*|sitrep*) sitrep_zone_prime ;; esac
   declare -F _proof_facts >/dev/null 2>&1 || return 0
   run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" || return 0
   case "$run" in 'bound-open '*) [ ! -f "${run#bound-open }" ] || { _proof_facts "${run#bound-open }" >/dev/null 2>&1 && POKER_HELD_RUN="${run#bound-open }"; } ;; esac
