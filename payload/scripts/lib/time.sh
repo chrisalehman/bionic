@@ -65,20 +65,33 @@ iso_epoch() { _time_epoch "${1:-}"; }   # <ISO-8601 Z> -> epoch seconds, empty i
 
 # The stamp a record writes. It reads the machine's clock alone: a suite's pinned clock dates what a verdict reasons
 # about, never the moment a line was written, so the stamp must not follow it.
-iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }   # -> the instant now, UTC
+iso_now() { _time_fmt -1; }   # -> the instant now, UTC
+
+# A bash of 4.2 or later formats a time itself (`printf '%(…)T'`, -1 the clock), so no program is started for it; an
+# older one asks date. TZ=UTC0 holds for the one printf, whatever zone the caller set.
+if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 42 ] 2>/dev/null; then
+  _time_fmt() { local t; TZ=UTC0 printf -v t '%(%Y-%m-%dT%H:%M:%SZ)T' "$1" 2>/dev/null && printf '%s\n' "$t"; }
+  _time_clock() { printf '%(%s)T\n' -1; }
+else
+  _time_fmt() {
+    [ "$1" != -1 ] || { date -u +%Y-%m-%dT%H:%M:%SZ; return; }
+    date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null
+  }
+  _time_clock() { date -u +%s; }
+fi
 
 # BSD `date -r` takes a word that is not a number as a file's name and prints that file's time, so only digits reach
 # it. BSD is asked first and GNU second, the order of every copy: GNU's `date -r <digits>` names a file too, but
 # fails when there is none, and so never prints a wrong time.
 epoch_iso() {  # <epoch seconds> -> that second as an instant, UTC; nothing, rc 1, when the argument is not digits
   case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
-  date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null
+  _time_fmt "$1"
 }
 
 # A pin that is not a number is not a time: it is set aside and the machine's clock answers, so a mistyped pin can
 # never be handed on as now.
 time_now() {  # -> now, epoch seconds: BIONIC_NOW_EPOCH when it is digits, else the machine's clock
-  case "${BIONIC_NOW_EPOCH:-}" in ''|*[!0-9]*) date -u +%s ;; *) printf '%s\n' "$BIONIC_NOW_EPOCH" ;; esac
+  case "${BIONIC_NOW_EPOCH:-}" in ''|*[!0-9]*) _time_clock ;; *) printf '%s\n' "$BIONIC_NOW_EPOCH" ;; esac
 }
 
 # GNU stat first: GNU's `stat -f` is the filesystem's status and prints it with exit 0, so asking BSD's form first
