@@ -1027,10 +1027,11 @@ CP_ADD="$(cp_tip add "sed 's/^/    /' '$TMP/cp.block' > other.sh")"
 CP_TWICE="$(cp_tip twice "cp '$TMP/cp.block2' x.sh && cp '$TMP/cp.block2' y.sh")"
 CP_MSGT="$(cp_tip msg "printf 'say_it() { echo \"%s\"; }\n' '$CP_MSG' > m.sh")"
 CP_KEPT="$(cp_tip kept "printf '#!/bin/bash\n:\n:\n:\n' > code.sh" "$CP_ADD")"
+CP_FILL="$(cp_tip fill "awk 'BEGIN { for (i = 0; i < 10; i++) print \"one_filler_line\" }' > fill.sh")"
 CP_MOVE="$(cp_tip move "cp '$TMP/cp.block' moved.sh && { printf '#!/bin/bash\n'; printf 'echo \"%s\"\n' '$CP_MSG'; } > lib.sh")"
 git -C "$CP" checkout -q -B main "$CP_B"
-expect_eq "(cp0) setup: five tips, and the block's name read from text that exists" "5|1" \
-  "$(printf '%s\n' "$CP_ADD" "$CP_TWICE" "$CP_MSGT" "$CP_KEPT" "$CP_MOVE" | /usr/bin/grep -c '^[0-9a-f]\{40\}$')|$(/usr/bin/grep -c '^cp_reader() {$' "$TMP/cp.block")"
+expect_eq "(cp0) setup: six tips, and the block's name read from text that exists" "6|1" \
+  "$(printf '%s\n' "$CP_ADD" "$CP_TWICE" "$CP_MSGT" "$CP_KEPT" "$CP_MOVE" "$CP_FILL" | /usr/bin/grep -c '^[0-9a-f]\{40\}$')|$(/usr/bin/grep -c '^cp_reader() {$' "$TMP/cp.block")"
 cp_check "$CP_B" "$CP_ADD"
 expect_eq "(cp1) six lines or more that stand elsewhere: refused in one line naming both sites and the copy" \
   "1|1|release-check: copy: 7 lines at lib.sh:2 also stand at other.sh:1 $(cp_ask "$CP_ID")" \
@@ -1046,6 +1047,9 @@ expect_eq "(cp4) a copy that stood at the base is not judged: the tip passes, an
   "0|0|copies: none added since ${CP_ADD:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
 cp_check "$CP_B" "$CP_MOVE"
 expect_eq "(cp5) a block moved from one file to another raises no count: the tip passes" \
+  "0|0|copies: none added since ${CP_B:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+cp_check "$CP_B" "$CP_FILL"
+expect_eq "(cp5b) a line written ten times is one run at one site, so no copy: the tip passes" \
   "0|0|copies: none added since ${CP_B:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
 OUT="$(cd "$CP" && bash "$COPIES" "$CP_B" "$CP_ADD" 2>&1)"; RC=$?
 expect_eq "(cp6) the library run by hand over the same range says the same, without the check's prefix" \

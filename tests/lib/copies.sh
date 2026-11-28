@@ -10,8 +10,8 @@ set +x +v
 #              characters once blanks are gone
 # A window or a message whose sites rose from <base> to <tip> and stand at two or more at <tip> is a copy the range
 # added: a copy that stood at the base rose by nothing, and a block moved from one file to another raises nothing.
-# Risen windows next to each other at a site are one run. A message whose every site lies inside a risen run is that
-# run's. A copy is named `copy:<12-hex>`, the first twelve of `git hash-object` over its text (a run's lines, newline
+# Risen windows next to each other at a site are one run, and a run is a copy only at two sites or more, so one text
+# repeated in a single block is no copy. A message whose every site lies inside a run found as a copy is that run's. A copy is named `copy:<12-hex>`, the first twelve of `git hash-object` over its text (a run's lines, newline
 # after each; a message and a newline), so its name survives a line shift, a rebase and a move, and a change to its
 # text is a new copy. Sites are `<path>:<line>` at <tip>, sorted.
 #
@@ -119,12 +119,16 @@ LC_ALL=C awk '!seen[$1]++ { print $1 }' "$T/list" | git cat-file --batch='%(obje
       for (e = k; ((o, e + 1) in R); e++) ;
       c = root(R[o, k]); text = TX[K[o, k]]; m = e + W - 1
       for (i = k + 1; i <= m; i++) text = text "\n" TX[K[o, i]]
-      for (i = LN[o, k]; i <= LN[o, m]; i++) COV[o, i] = 1
       L = m - k + 1
       if (!(c in CT) || L > CL[c] || (L == CL[c] && text < CT[c])) { CT[c] = text; CL[c] = L }
-      CS[c] = CS[c] sites(o, LN[o, k])
+      CS[c] = CS[c] sites(o, LN[o, k]); SG[c] = SG[c] "\034" o "\035" LN[o, k] "\035" LN[o, m]
     }
-    for (c in CT) emit("run", CL[c], CT[c], CS[c])
+    for (c in CT) {
+      if (split(substr(CS[c], 2), a, "\034") < 2) continue
+      n = split(substr(SG[c], 2), a, "\034")
+      for (j = 1; j <= n; j++) { split(a[j], b, "\035"); for (i = b[2]; i <= b[3]; i++) COV[b[1], i] = 1 }
+      emit("run", CL[c], CT[c], CS[c])
+    }
     for (q in QC) {
       if (QC[q] < 2 || QC[q] <= QB[q] + 0) continue
       n = split(substr(QS[q], 2), a, "\034"); s = ""; inrun = 1
