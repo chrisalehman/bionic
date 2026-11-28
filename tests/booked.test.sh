@@ -8,13 +8,13 @@
 # behind: a log whose last line is `rc=<n>`, the `.pid` written at start, the stamp in the tree's
 # own git dir, the gate's request ended by the run itself, and the run record on the roster.
 #
-#   §DETACH  AC-3.1, AC-3.6, AC-3.8 — the run survives its caller's group and ends `rc=<n>`; its
+#   §DETACH  the run survives its caller's group and ends `rc=<n>`; its
 #            place is held by the detached pid until the end; the stamp, the end and the roster
 #            record are written with nobody waiting; the progress file is exported; the caller's project
 #            and plugin roots and its hold (BIONIC_HELD) are not handed to the run.
 #   §DETACH-START  lib/detach.sh `detach_start`, driven alone: its pid leads a group of its own, the log
 #            takes the output, the same three names are scrubbed.
-#   §LOG2    AC-3.4 — a second attempt writes `…-2.log` and never truncates the first.
+#   §LOG2    a second attempt writes `…-2.log` and never truncates the first.
 #   §WAIT-CALLER  the caller waits on its run: the log's lines on stdout, the progress
 #            line on stderr, the run's own code; a re-run of a live run attaches; LOST exits 70.
 #   §DETACH-CEILING  a detached run the gate has not admitted within the bound ends
@@ -328,8 +328,8 @@ expect_eq "LS.3 …and never the word timeout (beside LS.2 on the same output)" 
 
 section "§DETACH-CEILING — a detached run the gate has not admitted within the bound ends 75 with one line (T12; D10; AC-9.4)"
 #
-# A detached run's wait is inside no call, so with nothing else to bound it the wait had no end. The
-# detached side now asks the gate with --within BIONIC_SETTLE_MAX_WAIT (1200 s by default; 3 here), and
+# A detached run's wait is inside no call, so the detached side asks the gate with --within
+# BIONIC_SETTLE_MAX_WAIT (1200 s by default; 3 here), and
 # a run not admitted inside it ends through the shim's one not-admitted path: exit 75, the line in the
 # log (stderr is the log in the detached side), `rc=75` on the log's last line, `75` in `<log>.rc`,
 # `run_rc=75` on the roster row. The caller follows the log, copies the line and exits 0: not admitted is an
@@ -338,9 +338,9 @@ section "§DETACH-CEILING — a detached run the gate has not admitted within th
 # FIXTURE FIDELITY. gate.test.sh's held gate (B.7): the share is 80 on 8 cores (6.4, less the reserve
 # of 1: 5.4), the machine reads 3.0 busy cores, a REAL background process holds an admission of one suite's
 # prior (1.61), and the request the detached run makes would add another (3.0 + 1.61 + 1.61 > 5.4; a lone
-# request is no longer admitted past the room, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are SYNTHESIZED (the world's pins);
-# the holder, the shim, the perl detach and the roster write are real. The share is pinned here
-# because the default moved.
+# request is not admitted past the room either, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are SYNTHESIZED (the world's pins);
+# the holder, the shim, the perl detach and the roster write are real. The share is pinned here,
+# so the default never decides it.
 CE_HOME="$D/ce-home"; mkdir -p "$CE_HOME/bionic"; printf '80\n' > "$CE_HOME/bionic/share"
 CE_CFG_WAS="${CLAUDE_CONFIG_DIR:-}"; export CLAUDE_CONFIG_DIR="$CE_HOME"
 export BIONIC_GATE_DIR="$D/ce-gate"
