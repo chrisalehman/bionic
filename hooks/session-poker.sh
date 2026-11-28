@@ -284,7 +284,7 @@ trap 'run_last $?' EXIT
 # to learn per verb. Reverted at S8 with the `USAGE_EXIT` indirection deleted with it —
 # tests/session-poker.test.sh 16g asserts the 2.
 # THE RELEASE APPROVAL CARD'S ONE LINE OF USAGE, said by `usage` and by `release-approval --help`, so the two cannot disagree.
-RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval card of the bound run: Bottom line, Goals, Tests, Reviews, Findings and Decisions; --against names a decision or finding the orchestrator recommends against its default; --preview renders it whatever the facts and records nothing"
+RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval card of the bound run: Bottom line, Goals, Tests, Reviews, Findings and Decisions; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
 usage() {  # [message]
   [ $# -gt 0 ] && die "$1"
   die "Usage:"
@@ -292,6 +292,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh interval    the configured poker interval, in seconds"
   die "  bash ${HOOK_DIR}/session-poker.sh tick --watch   one pass of the tick with no model: exit ${WATCH_RC_QUIET} quiet; exit ${WATCH_RC_WAKE} with one line of at most ${WATCH_LINE_MAX} characters naming the act owed"
   die "  bash ${HOOK_DIR}/session-poker.sh duty       the whole reason of the duty the turn-end hook last named in this session (read-only)"
+  die "  bash ${HOOK_DIR}/session-poker.sh marker     write this session's lost load record again from its transcript, so its typed words are taken with no new start; its hashes are unknown, so doctor cannot tell whether it needs a restart"
   die "  bash ${HOOK_DIR}/session-poker.sh interval --watch   the configured watch interval, in seconds (watch-interval:, default ${WATCH_INTERVAL_DEFAULT}s, refused above ${WATCH_INTERVAL_MAX}s)"
   die "  bash ${HOOK_DIR}/session-poker.sh share [<n>] [reserve=<cores>]   print the machine's share (92 when none is set), the cores the person keeps (1 when none is set), the cores and the room; with <n> or reserve=<cores>, set it in the user-level file the gate reads"
   die "  bash ${HOOK_DIR}/session-poker.sh adopt [--why '<reason>']   every open row a PREDECESSOR session left on this project's rosters, each adoption one hand event with its reason (the predecessor's clear when none is given)"
@@ -305,7 +306,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' [--words '<the user's words>'] [--files+ <path>]... [--suites+ <suite>]...   record a binding ruling for a live writer: pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first: the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<suite> marks a row born of the regression's red in that suite; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<suite> marks a row born of the regression's red in that suite; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites, and lands_on= with them): a successor row, judged by the dispatch grammar"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
@@ -493,7 +494,7 @@ case "$VERB" in
   # ONE OPERAND, THE ROW'S ID: the row is the edit's, written into the plan before the verb runs, and the verb reads it
   # back. `--born` comes last and names what the row was born of, the one fact no cell holds: `review S<n> <on|off>`,
   # the rating the reader wrote; `<record>#<n>[,<record>#<n>…]`, the findings it answers, their rating read from the
-  # record; or `regression:<suite>`, the suite whose regression red it fixes, by its file name. A missing or malformed
+  # record; `own`, the orchestrator's own call; or `regression:<suite>`, the suite whose regression red it fixes. A missing or malformed
   # value is the usage error; whether the birth is admitted (fix-policy:, fix-cap:, the fourth fix on a component, a
   # red the machine recorded behind a regression) is the verb's refusal (1).
   task-add)
@@ -506,13 +507,13 @@ case "$VERB" in
       case "$TA_DROP" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --drop takes the person's words, not empty and holding no | or line break." ;; esac
       set -- "${@:1:$(($# - 2))}"
     fi
-    case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, or regression:<suite>, the suite whose regression red the row fixes." ;; esac
+    case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, own, the orchestrator's own call, or regression:<suite>, the suite whose regression red the row fixes." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--born" ]; then
       TA_BORN="${*: -1}"
       # THE OPERAND'S OLD SPELLING IS REFUSED: the row is not written.
       case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged."; exit 1; fi ;; esac
       case "$TA_BORN" in
-        'review S'[1-4]' on'|'review S'[1-4]' off') : ;;
+        'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
         regression:*)
           TA_BORN_SUITE="${TA_BORN#regression:}"; TA_BORN=""
           case "$TA_BORN_SUITE" in
@@ -537,11 +538,11 @@ case "$VERB" in
       set -- "${@:1:$(($# - 2))}"
     fi
     if [ $# -ne 1 ]; then
-      usage "task-add takes the id of a row an edit of the plan has written, then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>' or --born regression:<suite>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
+      usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>', --born own or --born regression:<suite>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
     fi
     TA_ID="$1"
     ;;
-  # THE ONE VERB WITH REPEATABLE FLAGS (wave-20 T9, REQ-4; spec D4). Each `--files+`,
+  # THE ONE VERB WITH REPEATABLE FLAGS. Each `--files+`,
   # `--suites+` and `--reexec+` names ONE addition and may be given again; `--reason` is
   # required, for the reason `extend`'s is — a roster meant to say why a contract changed
   # cannot default that sentence. The additions are held newline-joined rather than in
@@ -658,7 +659,7 @@ case "$VERB" in
         --against)
           case "${2:-}" in
             approve:?*|waive:?*|row:?*|finding:?*) RR_AGAINST="${RR_AGAINST}$2"$'\n'; shift ;;
-            *) usage "release-approval --against takes one key: approve:<name>, waive:<question>, row:<AC> or finding:<record>#<n>." ;;
+            *) usage "release-approval --against takes one key: approve:<name>, waive:<question>, row:<AC or row id> or finding:<record>#<n>." ;;
           esac ;;
         -*) usage "release-approval takes --preview, --against <key> and at most one plan." ;;
         *) [ -z "$RR_ARG" ] || usage "release-approval takes at most one plan."; RR_ARG="$1" ;;
@@ -803,7 +804,7 @@ $1"; shift ;;
   tick|interval)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --watch ]; } || usage "$VERB takes no arguments, or --watch."
     ;;
-  duty) [ $# -eq 0 ] || usage "duty takes no arguments." ;;
+  duty|marker) [ $# -eq 0 ] || usage "$VERB takes no arguments." ;;
   # THE MACHINE'S SHARE. No operand prints it; a share and `reserve=<cores>`
   # set theirs, together or one at a time. A value's own shape is the verb's refusal; a third operand, or the
   # same one twice, is the usage error.
@@ -1043,15 +1044,10 @@ clean_whole() { clean "$1" files; }
 
 # ---------------------------------------------------------------- the pinned root
 #
-# THE COPY IS GONE (bionic 1.4.0, spec AC-10). This script used to carry one of eight
-# byte-identical resolvers that asked git FIRST and walked for a `.bionic` ancestor only
-# when no repository existed at all — so a git repo nested inside the workspace that holds
-# the `.bionic` tree resolved to ITSELF, and the roster the tick polled was not the roster
-# the wall wrote. `project_root` in payload/scripts/lib/root.sh inverts that order and maps
-# a linked worktree onto its main repository, which is the property epic-16 w2's remediation
-# R3 added the copy for in the first place (a worktree cwd must not read an empty roster and
-# then DISARM, terminally). Every call site below passes "$PWD" and takes the library's
-# answer; nothing here re-derives it.
+# `project_root` in payload/scripts/lib/root.sh is the one resolver: it walks for the
+# `.bionic` ancestor before git, and maps a linked worktree onto its main repository, so a
+# worktree cwd never reads an empty roster and DISARMs. Every call site below passes "$PWD"
+# and takes the library's answer; nothing here re-derives it.
 
 # ---------------------------------------------------------------- the interval knob
 #
@@ -1168,24 +1164,11 @@ session_transcript() {  # <session-id> -> path on stdout, nonzero if none
 # 2026-08-30), and DISARM now requires the RUN to say it is delivered rather than the roster
 # merely being quiet. Everything else the plan holds is none of the tick's business.
 #
-# THE READ IS THE LIBRARY'S, AND THERE IS NO SECOND ONE (POKER/2, ratified 2026-09-03).
-# `docs_root` and `active_plan` in payload/scripts/lib/run.sh answer "which *.md answers for
-# this run" for the whole fleet; this file used to carry a private copy of that walk —
-# `has_sdlc_state()`, `resolve_docs_root()`, `normalize_newlines()`'s selection loop inside
-# `newest_sdlc_plan()` — bounded at depth 2 and fence-aware, while the library walked 3.
-# tests/cross-gate-agreement.test.sh §S.3d pinned that disagreement rather than papering over
-# it, and task SCHED closed it by moving the library to depth 2 and deleting the copy. Two
-# plan readers with different bounds is the exact drift this wave exists to end.
-#
-# WHAT THE COPY WAS PROTECTING IS UNCHANGED, because the library carries it: the candidate
-# filter is the unfenced `## SDLC State` marker, and the read translates line endings rather
-# than deleting them. The UNFILTERED read is a measured incident — on 2026-08-15 a
-# marker-less *.md that happened to be newest under plans/ won the newest race, `current:`
-# parsed empty, and every wall reading it passed silently for ~15 minutes
-# (.bionic/docs/record/session-20260815-landing-supervision/t8-forensic-read.md). A tick
-# reading the plan that way would DISARM off a scrap file. hooks/patrol-revive.sh:64-70
-# refused a plan read outright for that reason; the marker filter is what makes the read safe
-# to take here, and it now lives in one file instead of six.
+# THE READ IS THE LIBRARY'S, AND THERE IS NO SECOND ONE. `docs_root` and `active_plan` in
+# payload/scripts/lib/run.sh answer "which *.md answers for this run" for the whole fleet.
+# Its candidate filter is the unfenced `## SDLC State` marker, and the read translates line
+# endings rather than deleting them: an unfiltered read lets a marker-less *.md that is newest
+# under plans/ win, `current:` parse empty, and a tick DISARM off a scrap file.
 #
 # FAIL DIRECTION IS `open`, without exception. No project root, no docs root, no plan, an
 # unreadable plan, a plan whose `current:` will not parse, a `current: 9` with no
@@ -1197,11 +1180,8 @@ session_transcript() {  # <session-id> -> path on stdout, nonzero if none
 
 # CRLF and CR-only line endings TRANSLATED, never deleted: a deleted CR would join two
 # lines into one and hand `current:` a value that was never written. That text utility is
-# `normalize_newlines`, and it is payload/scripts/lib/run.sh's now (epic-23
-# wave-12-fixit-171, REQ-8, spec D6) — sourced at :255, above every reader below. It had
-# three definitions, two of them taking a file argument like this one and one reading stdin;
-# `"$@"` is what made them one body rather than one of them winning. run.sh was already in
-# this hook's `BIONIC_LIB_WANT`, so nothing widened to reach it.
+# `normalize_newlines`, payload/scripts/lib/run.sh's, sourced above every reader below; it
+# takes a file argument or reads stdin.
 
 # THE TWO FIELDS, AND NOTHING ELSE. `current:` and the `Step 9:` line are read out of the
 # fence-aware `## SDLC State` section exactly as the evidence gate reads them, so a plan
@@ -1431,8 +1411,8 @@ sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BU
   sched_facts_state "$1"
 }
 
-# THE WORKING BRANCH'S HEAD, the one fact the readiness program cannot read from the plan
-# (wave-26 T14; D10, review 5 F8), AND WHAT THE JUDGE READS AT IT (wave-36 T28; D9, AC-3.6). Past
+# THE WORKING BRANCH'S HEAD, the one fact the readiness program cannot read from the plan,
+# AND WHAT THE JUDGE READS AT IT. Past
 # its last reading a `live:head` review is ready again only when lib/proof.sh `facts_state` reads
 # one of its questions uncovered at the head, never because the head moved. Both live in git:
 # the tick reads the head here, from the working branch's REF (lib/proof.sh `proof_branch_head`,
@@ -1942,7 +1922,7 @@ plan_verb_value_ok() {
 }
 
 # A row id the table can key on: one token, a letter or digit first, then letters, digits,
-# `.`, `_` or `-` (wave-24 T27, C1). 0 when it is one.
+# `.`, `_` or `-`. 0 when it is one.
 # ASCII BY SPELLING, NOT BY RANGE (wave-24 T29; critic addendum A3): `[A-Za-z]` is a collation
 # range, and /bin/bash 3.2 under a UTF-8 locale matched é, ö, ß and a fullwidth Ｔ with it, so
 # `Ｔ9` keyed a row that reads as T9. Every admitted character is listed, so no locale widens it.
@@ -2177,14 +2157,15 @@ plan_verb_dry() {
   fi
 }
 
-# pv_missing <the gate's refusal text> -> what the plan lacks, in the gate's words, as the one line `current N`'s
-# refusal ends on: the fields a step block lacks, with the verb that writes each; else the gate's first detail line.
+# pv_missing <the gate's refusal text> -> what the plan lacks, as the one line `current N`'s
+# refusal ends on: the fields a step block lacks, with how a plan edit writes each; else the gate's first detail line.
 pv_missing() {
   local n f
   n="$(printf '%s\n' "$1" | sed -n 's/.*step \([0-9][0-9]*[ab]\{0,1\}\) evidence missing required field(s): \(.*\)$/\1/p' | head -1)"
   f="$(printf '%s\n' "$1" | sed -n 's/.*step [0-9][0-9]*[ab]\{0,1\} evidence missing required field(s): \(.*\)$/\1/p' | head -1)"
   if [ -n "$n" ] && [ -n "$f" ]; then
-    printf "the Step %s block's %s (an edit of the plan writes each)" "$n" "$(printf '%s' "$f" | awk '{ for (i = 1; i <= NF; i++) printf "%s%s:", (i > 1 ? " " : ""), $i }')"
+    f="$(printf '%s' "$f" | awk '{ for (i = 1; i <= NF; i++) printf "%s%s:", (i > 1 ? " " : ""), $i }')"
+    printf "the Step %s block's %s (an edit of the plan writes each, %s)" "$n" "$f" "$PLAN_EDIT_HOW"
     return 0
   fi
   printf '%s\n' "$1" | awk '
@@ -2247,6 +2228,18 @@ case "$VERB" in
       exit 0
     fi
     printf 'poker: no duty — the turn-end hook has named none in this session\n'
+    exit 0
+    ;;
+
+  # THE LOAD RECORD, WRITTEN AGAIN (lib/said.sh `said_marker`, which says what it holds). A record that stands is kept.
+  marker)
+    bionic_need said.sh said_marker || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written."; exit 3; }
+    said_marker; MK_RC=$?
+    case "$MK_RC" in
+      0) printf 'poker: marker — %s written again from the transcript; its hashes are unknown, so doctor cannot tell whether this session needs a restart\n' "$SAID_MARKER" ;;
+      3) printf 'poker: marker — %s stands; nothing written\n' "$SAID_MARKER" ;;
+      *) die "REFUSED — $SAID_MARKER; nothing was written."; exit "$MK_RC" ;;
+    esac
     exit 0
     ;;
 

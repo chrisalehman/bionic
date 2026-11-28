@@ -123,8 +123,7 @@ Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. 
 The first five are lifecycle artifacts and are gated: the governing-skill hook enforces
 frontmatter on them and blocks a canonical artifact written anywhere else. `record/` and
 `ideas/` are **operational** — nothing loads them, nothing validates them, and they are reached
-only by citing a path. That is the whole distinction, and it is the boundary test applied to
-this tree: growth in the gated dirs is governed, growth in the operational ones is free.
+only by citing a path: growth in the gated dirs is governed, growth in the operational ones is free.
 
 **Three artifacts, three steps** — Steps 1–3 write exactly one
 artifact apiece, chained requirement → criterion → design decision → test → evidence.
@@ -134,7 +133,7 @@ provenance and acceptance criteria written so a "fails when" is nameable, plus N
 2 writes `wave-NN-<slug>.spec.md`: the technical design (domain model, architecture, ownership
 table, rejected alternatives), the Test design table, and ADR pointers. Step 3 writes
 `wave-NN-<slug>.plan.md`: tasks, sequencing and one section per task; its criteria are Step 2's
-Test design rows, read in place. Requirements live beside the spec, both under
+Test design rows, read in place in the spec. Requirements live beside the spec, both under
 `specs/epic-NN-<slug>/` — the governing-skill hook validates `*.requirements.md` frontmatter the
 same way it validates `*.spec.md`, minus the design three-way rule (that stays spec-only). Each
 of the three opens with a `## Goal` section — one concise paragraph, first after the title — and a governing-skill arm at `scale: wave` or `scale: epic` refuses a

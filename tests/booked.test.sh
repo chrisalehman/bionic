@@ -10,8 +10,10 @@
 #
 #   §DETACH  AC-3.1, AC-3.6, AC-3.8 — the run survives its caller's group and ends `rc=<n>`; its
 #            place is held by the detached pid until the end; the stamp, the end and the roster
-#            record are written with nobody waiting; the progress file is exported; the caller's hold
-#            (BIONIC_HELD) is not handed to the run.
+#            record are written with nobody waiting; the progress file is exported; the caller's project
+#            and plugin roots and its hold (BIONIC_HELD) are not handed to the run.
+#   §DETACH-START  lib/detach.sh `detach_start`, driven alone: its pid leads a group of its own, the log
+#            takes the output, the same three names are scrubbed.
 #   §LOG2    AC-3.4 — a second attempt writes `…-2.log` and never truncates the first.
 #   §WAIT-CALLER  (T12; A-orch-7) the caller waits on its run: the log's lines on stdout, the progress
 #            line on stderr, the run's own code; a re-run of a live run attaches; LOST exits 70.
@@ -189,17 +191,47 @@ expect_true "DT.24 a command that exits 3 still ends its log with an rc line" bk
 expect_eq "DT.25 …and that line is rc=3" "rc=3" "$(tail -n 1 "$DX_LOG" 2>/dev/null)"
 
 # A detached run outlives the command that started it, and that command removes its hold (lib/proof.sh
-# `proof_hold_end`) when it ends, so the run never shares it: a hold the caller names in BIONIC_HELD is not in the
-# run's environment, while a variable exported beside it is.
-export BIONIC_HELD="$D/bionic-held-$$.fixture" BK_KEPT=kept
-bk_caller hd "$T1" --detach --agent wx-T2 --suites probe-h.test.sh -- "printf '%s|%s' \"\${BK_KEPT-unset}\" \"\${BIONIC_HELD-unset}\" > '$D/hd.saw'"
-unset BIONIC_HELD BK_KEPT
+# `proof_hold_end`) when it ends, so the run never shares it; and the starter's project and plugin roots, which a
+# hook's environment sets, would make the run's commands judge the hook's roots and not their own tree. None of the
+# three is in the run's environment, while a variable exported beside them is. The roots name paths that do not
+# exist, so the caller's own reads of them find nothing.
+BK_SAW="\${BK_KEPT-unset}|\${CLAUDE_PROJECT_DIR-unset}|\${CLAUDE_PLUGIN_ROOT-unset}|\${BIONIC_HELD-unset}"
+export BIONIC_HELD="$D/bionic-held-$$.fixture" BK_KEPT=kept \
+  CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin"
+bk_caller hd "$T1" --detach --agent wx-T2 --suites probe-h.test.sh -- "printf '%s' \"$BK_SAW\" > '$D/hd.saw'"
+unset BIONIC_HELD BK_KEPT CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT
 bk_wait 10 bk_grep '^booked: started ' "$D/hd.out"
 HD_LOG="$(bk_started hd log)"
 bk_kill_group "$BK_PG"
 expect_true "DT.26 a detached run started from inside a held command ends its log with an rc line" bk_wait 20 bk_last_rc "$HD_LOG"
 expect_contains "DT.26b …its command saw the variable the caller exported beside the hold" "kept|" "$(cat "$D/hd.saw" 2>/dev/null)"
-expect_eq "DT.27 …and did not see the caller's hold" "kept|unset" "$(cat "$D/hd.saw" 2>/dev/null)"
+expect_eq "DT.27 …and did not see the caller's project root, plugin root or hold" "kept|unset|unset|unset" \
+  "$(cat "$D/hd.saw" 2>/dev/null)"
+
+section "§DETACH-START — lib/detach.sh starts its command in a session of its own, scrubbed, its output in the log"
+# The one detached start, driven without booked.sh, as any other starter calls it: the pid it answers is the
+# command's own (the exec keeps it), that pid leads its own process group, the log takes the command's output, and
+# the scrub holds as it does through the shim.
+DS_LOG="$D/ds.log"; : > "$DS_LOG"
+DS_CMD="printf '%s\n' \"\$\$|\$(ps -o pgid= -p \$\$ | tr -d ' ')|$BK_SAW\"; echo ds-body"
+(
+  export BIONIC_HELD="$D/bionic-held-ds.fixture" BK_KEPT=kept \
+    CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin"
+  # shellcheck disable=SC1091
+  . "$REPO/payload/scripts/lib/detach.sh" || exit 1
+  detach_start "$DS_LOG" bash -c "$DS_CMD" || exit 1
+  printf '%s' "$DETACH_PID" > "$D/ds.pid-answer"
+)
+expect_true "DS.1 detach_start answered a pid" test -s "$D/ds.pid-answer"
+DS_PID="$(cat "$D/ds.pid-answer" 2>/dev/null)"
+expect_eq "DS.2 …the one its pid file holds" "${DS_PID:-<none>}" "$(cat "$DS_LOG.pid" 2>/dev/null)"
+expect_true "DS.3 the command ran and wrote to the log" bk_wait 10 bk_grep '^ds-body$' "$DS_LOG"
+DS_LINE="$(grep '|kept|' "$DS_LOG" 2>/dev/null | head -n 1)"
+expect_eq "DS.4 the command is the started pid, and it leads its own process group" "${DS_PID:-<none>}|${DS_PID:-<none>}" \
+  "$(printf '%s' "$DS_LINE" | cut -d'|' -f1-2)"
+expect_true "DS.5 …which is not this suite's group" test "$(printf '%s' "$DS_LINE" | cut -d'|' -f2)" != "$(ps -o pgid= -p $$ | tr -d ' ')"
+expect_eq "DS.6 the command kept what was exported beside the scrubbed three, and none of the three" \
+  "kept|unset|unset|unset" "$(printf '%s' "$DS_LINE" | cut -d'|' -f3-)"
 
 section "§LOG2 — a second attempt writes …-2.log and never truncates the first (AC-3.4)"
 L1_BYTES="$(wc -c < "$DT_LOG" | tr -d ' ')"

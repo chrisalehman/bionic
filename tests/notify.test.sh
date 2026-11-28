@@ -15,6 +15,8 @@
 #   §SOURCES  AC-2.3 (tick half) a tick deciding GATE sends 1, and the next tick 0
 #   §QUIET    AC-2.4 a landing, a dispatch, a quiet tick send 0
 #   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
+#   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
+#   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 # T12 adds §SETUP (AC-2.1: setup's notify item and doctor's read-only report), the close-out half
 # of §SOURCES (D: a delivered run sends one notification), the gate item's closer (C) and the
 # wipe's sparing of a live neighbour's ledger (W).
@@ -732,5 +734,76 @@ nt_stop "$RL"
 expect_eq "Q5 beside them, in the same world, an item opened is sent by the next Stop (the counter works here)" \
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
+
+section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
+# The line is read from its one home, so a reworded line is still the line looked for. The person's world: a run at
+# Step 3 with no row open and nothing ready, so a decision put holds a row and only the person can move the run.
+NT_UNHEARD="notify: $(bash -c '. "$1/owed.sh" >/dev/null 2>&1; printf %s "${OWED_UNHEARD:-}"' _ "$NT_LIB")"
+expect_ne "UH0 precondition: owed.sh names the no-channel line" "notify: " "$NT_UNHEARD"
+uh_world() {  # <label> -> a repo: bound to a run at Step 3 with one pending row, no row open
+  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
+  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
+  printf '%s' "$r"
+}
+uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }  # <print> -> how many no-channel lines
+uh_commit() {  # <repo> -> CW_ERR, CW_RC: a commit the evidence gate refuses for a failing structure reading
+  local h; h="$(git -C "$1" rev-parse HEAD)"
+  cw_commit "$1" "$(eg6_plan 6 wave "$(eg6_reading "$h" evidence pass)
+$(eg6_reading "$h" adversarial pass)
+$(eg6_reading "$h" structure fail record/w27/structure-new.md)")"
+}
+channel_off "$NS_CFG"
+RUH="$(uh_world nt-unheard)"; PUH="$(nt_plan "$RUH")"
+poke "$RUH" decisions put D1 'which way the tick goes' T1
+expect_eq "UH1 decisions put, no channel: the put prints the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
+poke "$RUH" tick
+expect_eq "UH2 the tick over the decision on the person: ON-YOU, and the no-channel line once" "ON-YOU|1" \
+  "$(printf '%s\n' "$OUT" | sed -n 's/^poker-tick\/v1|.*|decision=\([^|]*\)|.*$/\1/p')|$(uh_has "$OUT")"
+poke "$RUH" sitrep "$PUH"
+expect_eq "UH3 the sitrep's sheet holding the blocking ask: the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
+RUC="$(mk_repo nt-unheard-gate)"
+uh_commit "$RUC"
+expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
+# THE SAME FOUR WITH THE CHANNEL DECLARED: each print still happens, and none carries the line.
+channel_on "$NS_CFG"
+poke "$RUH" decisions put D2 'which way the sitrep goes' T1
+expect_eq "UH5 a channel declared: the put prints, without the line" "0|yes|0" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
+forget_digest "$RUH"; poke "$RUH" tick
+expect_eq "UH6 …the tick still says ON-YOU, without the line" "1|0" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: ON-YOU ' | tr -d ' ')|$(uh_has "$OUT")"
+poke "$RUH" sitrep "$PUH"
+expect_eq "UH7 …the sheet still lists the ask, without the line" "yes|0" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^ask: key=decide:D1 ' && echo yes)|$(uh_has "$OUT")"
+uh_commit "$RUC"
+expect_eq "UH8 …the commit wall still refuses, without the line" "2|0" "$CW_RC|$(uh_has "$CW_ERR")"
+section "§SWITCH: one variable silences every send, and a typed approval is still found (AC-24.1)"
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+channel_on "$CLAUDE_CONFIG_DIR"
+RW="$(nt_run nt-switch)"
+nt_owed "$RW" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
+  "approve:release" "$(nt_owed "$RW" owed_unsent)"
+: > "$NT_CALLS"
+BIONIC_NOTIFY=off nt_stop "$RW"
+expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a Stop with an unsent item sends nothing" "0" "$(nt_calls)"
+expect_eq "W1a …and marks nothing sent: the item waits for a channel" "approve:release" "$(nt_owed "$RW" owed_unsent)"
+expect_eq "W1b …notify_declared answers no under the switch" "1" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_declared; echo $?' _ "$NT_LIB" 2>/dev/null)"
+expect_eq "W1c …and notify_send under it leaves NOTIFY_RC 1, no call" "1:0" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_send t b; echo "$NOTIFY_RC:$(/usr/bin/grep -c "^url=" "$2")"' _ "$NT_LIB" "$NT_CALLS" 2>/dev/null)"
+nt_stop "$RW"
+expect_eq "W2 beside it, the same world without the switch sends the one item (the counter works here)" \
+  "1" "$(nt_calls)"
+nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
+BIONIC_NOTIFY=on nt_stop "$RW"
+expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
+POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+said_as typed "$RW" 'Ship it.'
+BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release 'Ship it.'
+POKE_BOUND="$POKE_BOUND_WAS"
+expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"
 
 finish

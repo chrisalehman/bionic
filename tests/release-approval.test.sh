@@ -1321,4 +1321,51 @@ expect_contains "JW-1 with one, the Tests line names the judge and whose word se
   "· judged by ${FC_C:0:8}, set by Dana Fixture's word \"the new check judges from here\"" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^test-ratio: ')"
 rm -f "$RFC/.bionic/config.yaml" "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
+section "§OWN-ROWS: the card lists each row made on the orchestrator's own call"
+# A row born on the orchestrator's own call is one born event with reason=own, as `task-add --born own` writes it, and the
+# run's so-far line, which the card prints, names it. FIXTURE FIDELITY: FC_GOOD's plan with a fourth row, its cell tagged
+# as the edit writes it, and the event in the log. fails-when: the card does not list the row.
+fc_own_row() {  # <page> -> the page with T4, a build row born on the orchestrator's own call
+  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T4 | 4 | build | Fix the x writer. The defect is gone. · born: own | — | 30 | REQ-1 | lib/x.sh | — |" }' \
+    "$1" > "$1.own" && mv -f "$1.own" "$1"
+}
+fc_sofar() {  # -> the page's so-far line, its fold joined back into one line
+  printf '%s\n' "$FC_OUT" | awk 'f && /^ / { sub(/^ +/, ""); l = l " " $0; next } f { exit } /^run\.so-far: / { f = 1; l = $0 } END { if (l != "") print l }'
+}
+fc_plan "$FC_GOOD"
+fc_page --preview
+expect_nonempty "OWN-ROWS-0 precondition: with no own-call row the card prints its so-far line" "$(fc_sofar)"
+expect_absent "OWN-ROWS-0b …and lists no row on the orchestrator's own call" "own call" "$(fc_sofar)"
+fc_plan "$FC_GOOD
+run/v1|ev=born|row=T4|reason=own|by=orchestrator|at=2026-10-12T13:40:00Z" "" fc_own_row
+fc_page --preview
+expect_eq "OWN-ROWS-1 the card renders (exit 0) and its so-far line lists the row as made on the orchestrator's own call" \
+  "0|yes" "$FC_RC|$(fc_has "$(fc_sofar)" "1 row made on the orchestrator's own call: T4")"
+
+section "§AGAINST-ANY: --against takes any row or criterion of the run, and the card's bottom line says withhold and fix first"
+# FC_GOOD's first criterion is proved and puts no decision, and its first row has landed. fails-when: --against a proved criterion or a
+# row is refused because the card holds no decision of it, or the bottom line still recommends the approvals.
+fc_plan "$FC_GOOD"
+fc_page --preview
+FC_AA_BL="$(fc_under 'Bottom line' | fc_flat)"
+expect_contains "AGAINST-ANY-0 precondition: with no recommendation against, the bottom line recommends the approvals" "Recommended: " "$FC_AA_BL"
+expect_absent "AGAINST-ANY-0b …and says no withhold" "withhold" "$FC_AA_BL"
+expect_absent "AGAINST-ANY-0c …and AC-1.1, proved, is no decision" "AC-1.1" "$(fc_under Decisions)"
+fc_plan "$FC_GOOD"
+fc_page --against row:AC-1.1
+FC_AA_BL="$(fc_under 'Bottom line' | fc_flat)"
+expect_eq "AGAINST-ANY-1 --against a proved criterion is taken: the acting render exits 0 and writes its page" \
+  "0|release-approval-$FC_H8.md" "$FC_RC|$(fc_pages)"
+expect_contains "AGAINST-ANY-1b …and the bottom line says withhold and fix it first, then holds the merge" "Recommended: withhold the release and fix AC-1.1 first, hold the merge." "$FC_AA_BL"
+expect_contains "AGAINST-ANY-1c …the release's decision recommends withholding it" "key=approve:release|default=approve release|other=-|pick=other" "$(fc_table)"
+expect_contains "AGAINST-ANY-1d …and so does the merge's" "key=approve:merge|default=approve merge|other=-|pick=other" "$(fc_table)"
+fc_plan "$FC_GOOD"
+fc_page --preview --against row:T1 --against row:AC-1.1
+expect_eq "AGAINST-ANY-2 --against a row of the plan is taken too, both named once" "0|yes" \
+  "$FC_RC|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" "withhold the release and fix T1 and AC-1.1 first")"
+fc_plan "$FC_GOOD"
+fc_page --preview --against row:T9
+expect_eq "AGAINST-ANY-3 a key naming no row or criterion of the run is still refused (exit 1)" "1|yes" "$FC_RC|$(fc_has "$FC_ERR" "row:T9")"
+rm -f "$FC_REC"/release-approval-*.md
+
 finish

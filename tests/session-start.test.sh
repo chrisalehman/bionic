@@ -736,4 +736,50 @@ has "16.5 a rested one says why" "  ${W16_THIRD:0:8} — watch resting (cleared)
 hasnt "16.6 THIS session's own record is not a predecessor's" "  ${CUR_SID:0:8} — watch" "$OUT"
 kill "$W16_LIVE" 2>/dev/null
 
+section "MARKER-REPAIR — a lost load record is written again from the session's transcript, and the words are taken with no new start"
+# THE CONTRACT. lib/said.sh `user_said`, which every words verb asks, reads a session only while its load record stands,
+# and only a session start writes one. With the record gone, the refusal names `session-poker.sh marker`, which writes
+# this session's record again from its transcript: the start directory and instant are the transcript's first entry's;
+# what was loaded is not on disk, so it says `hashes=unknown` and holds no sha256 line for doctor's restart reader to
+# compare. After it the same words are taken, with no second start.
+# FIXTURE FIDELITY: the first record is the hook's own, written by a drive with this suite's payload as the plugin root;
+# the transcript is tests/fixtures/transcript-move/typed.jsonl with this session's cwd, id and words.
+# ANTI-VACUITY: the sha256-line count reads above zero on the hook's record before it reads zero on the repaired one.
+# fails-when: the refusal names no repair.
+MR_PAY="$(cd "$BIONIC_SCRIPTS_DIR/payload" && pwd -P)"
+PMR=$(make_env 60s); PMR_REAL="$(cd "$PMR" && pwd -P)"
+MR_CFG="$WORK/mr-config"; MR_REC="$PMR/.bionic/tmp/loaded-$CUR_SID.state"
+MR_T="$MR_CFG/projects/$(printf '%s' "$PMR_REAL" | sed 's/[^a-zA-Z0-9]/-/g')/$CUR_SID.jsonl"; mkdir -p "${MR_T%/*}"
+jq -c --arg cwd "$PMR_REAL" --arg sid "$CUR_SID" '.message.content = "carry the marker repair through" | .cwd = $cwd | .sessionId = $sid' \
+  "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" > "$MR_T"
+mr_said() {  # -> user_said's status, SAID_SESSION and SAID_REFUSED for this session's typed words
+  ( cd "$PMR" && CLAUDE_CONFIG_DIR="$MR_CFG" CLAUDE_CODE_SESSION_ID="$CUR_SID" \
+      bash -c '. "$1/said.sh" || exit 9; user_said "carry the marker repair"; printf "%s|%s|%s" "$?" "$SAID_SESSION" "$SAID_REFUSED"' _ \
+      "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" )
+}
+mr_marker() {  # -> the marker verb's output and its status, run in the session
+  ( cd "$PMR" && CLAUDE_CONFIG_DIR="$MR_CFG" CLAUDE_CODE_SESSION_ID="$CUR_SID" BIONIC_CLAUDE_HOME="$WORK/mr-home" \
+      bash "$BIONIC_HOOKS_DIR/session-poker.sh" marker 2>&1; printf '|rc=%s' "$?" )
+}
+mr_key() { sed -n "s/^$2=//p" "$1" | head -1; }
+mr_hashes() { /usr/bin/grep -cE '^[0-9a-f]{64} ' "$1" | tr -d ' '; }
+DRIVE_PLUGIN_ROOT="$MR_PAY" drive "$PMR" startup "$CUR_SID" "$CUR_SID" "$CUR_SID" >/dev/null
+MR_H0="$(mr_hashes "$MR_REC")"; MR_C0="$(mr_key "$MR_REC" commit)"
+expect_eq "MR-0 precondition: the start wrote the record, with its hashes, and the typed words are taken" "yes|0|$CUR_SID|" \
+  "$([ "${MR_H0:-0}" -gt 0 ] && echo yes)|$(mr_said)"
+rm -f "$MR_REC"
+MR_NO="$(mr_said)"
+eq  "MR-1 with the record gone the words are refused: no session can be read" "2" "${MR_NO%%|*}"
+has "MR-2 …and the refusal names the verb that writes it again" "$CUR_SID (no loaded-$CUR_SID.state; session-poker.sh marker writes it again)" "$MR_NO"
+MR_OUT="$(mr_marker)"
+has "MR-3 the marker verb exits 0" "|rc=0" "$MR_OUT"
+eq  "MR-4 …and writes the record from the transcript: this root, its start instant and directory, hashes unknown" \
+  "$MR_PAY|2026-01-01T10:05:00Z|$PMR_REAL|unknown" \
+  "$(mr_key "$MR_REC" root)|$(mr_key "$MR_REC" started)|$(mr_key "$MR_REC" cwd)|$(mr_key "$MR_REC" hashes)"
+eq  "MR-5 …a commit only where the start named one, and then unknown; no sha256 line for the restart reader" \
+  "${MR_C0:+unknown}|0" "$(mr_key "$MR_REC" commit)|$(mr_hashes "$MR_REC")"
+eq  "MR-6 after it the same words are taken, with no new start" "0|$CUR_SID|" "$(mr_said)"
+MR_CK="$(cksum < "$MR_REC")"; MR_OUT2="$(mr_marker)"
+eq  "MR-7 run again over a standing record, it exits 0 and leaves the record as it was" "rc=0|$MR_CK" "${MR_OUT2##*|}|$(cksum < "$MR_REC")"
+
 finish
