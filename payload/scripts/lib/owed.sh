@@ -188,13 +188,14 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> -> rc 0. IDEMPOTENT PER KEY: an item already open is left as it
+# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. IDEMPOTENT PER KEY: an item already open is left as it
 # is (sent or not) and nothing is written, so a card rendered twice is one item and one send. A key that
 # was never seen is opened unsent; a key whose last round is closed is opened as a new round, unsent,
 # after the rounds before it, which stay as they are: a new block on an old key is a new need, and the
-# old one's minutes are kept.
+# old one's minutes are kept. <plan sum> is the plan's `cksum` as a Step card drew it, kept on the round as
+# `plan_sum=`: an open round drawn at another sum is written again, whole, at this one (`owed_drawn`).
 owed_open() {
-  local key="${1:-}" title reply f st
+  local key="${1:-}" title reply f st r s=-
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   title="$(_owed_clean "${2:-}")"
@@ -202,8 +203,22 @@ owed_open() {
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
   st="$(_owed_last "$key")" || return 1
-  case "$st" in open*) return 0 ;; esac
-  _owed_act "$f" - "$key" $(( ${st:+$(_owed_round "$st")} + 1 )) sent=- "title=$title" "prompt=$reply"
+  case "$st" in
+    open*) [ -n "${4:-}" ] && [ "$(owed_drawn "$key")" != "$4" ] || return 0
+      r="$(_owed_round "$st")"; s="${st##*	}" ;;
+    *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
+  esac
+  _owed_act "$f" - "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"}
+}
+
+# owed_drawn <key> [<plan> <root>] -> the `plan_sum=` of the key's open round, nothing when it holds none or is closed
+owed_drawn() {
+  _owed_store_for "${2:-}" "${3:-}" || return 1
+  { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; else cat "$_OWED_F" 2>/dev/null; fi; } \
+    | awk -F'|' -v k="$1" "$_READER_AWK$_READER_ASK_AWK"'
+    ev() == "ask" && ask_key(line_kv("key")) == ask_key(k) { l = ask_round(); if ((v = line_kv("plan_sum")) != "") S[l] = v
+      if (line_kv("reply") != "") C[l] = 1 }
+    END { if (l != "" && !(l in C)) print S[l] }'
 }
 
 # owed_close <key> <by> [<at ISO-UTC>] -> rc 0. Closes an open item, its one open round, at <at> when given (a verb that
@@ -464,12 +479,15 @@ OWED_DUE
   return 0
 }
 
-# owed_unheard -> `notify: <OWED_UNHEARD>`, rc 0, when no channel is declared; nothing, rc 1, when one is. Every printer
+# owed_unheard -> `notify: <OWED_UNHEARD>`, rc 0, when no channel is declared, worded silenced under BIONIC_NOTIFY=off;
+# nothing, rc 1, when one is. Every printer
 # of an ask that holds the run calls it beside the ask it prints, and the Step 0 card prints the text as its notify
 # row, so the person's one way of learning that a send reaches nobody reads the same everywhere. A sender that cannot
 # be loaded cannot say a channel is there, so the line prints.
 OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
 owed_unheard() {
   declare -F notify_declared >/dev/null 2>&1 && notify_declared && return 1
-  printf 'notify: %s\n' "$OWED_UNHEARD"
+  local w="$OWED_UNHEARD"
+  [ "${BIONIC_NOTIFY:-}" != off ] || w="off — sends are silenced${w#*declared}"
+  printf 'notify: %s\n' "$w"
 }

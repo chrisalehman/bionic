@@ -49,6 +49,8 @@
 #   §ACCEPT   accept is taken only on words a session the log bound as sealed typed, then the run is clean
 #             and one line names the word and the change.
 #   §ABANDON  abandon is taken only on words a session typed, and on them it ends the run.
+#   §CARD-VOUCH  an approval vouches the plan its card drew, and refuses one changed since.
+#   §AFTER    a change after it is caught.
 #   §JUDGE    the one judgment of a changed seal: refused, the ask staged, nothing kept; both callers ask it.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
@@ -653,6 +655,20 @@ gate "git commit -m x"; expect_status "and its commit is admitted" 0 "$GRC"
 wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; printf "%s|%s " "$?" "$_WALL_POKER_VERB"' \
   _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "bash hooks/session-poker.sh $1 'w'"; }
 expect_eq "the walls read both as verbs of the run's record, and not the sitrep" "0|accept 0|abandon 1| " "$(wl accept; wl abandon; wl sitrep)"
+
+section "CARD-VOUCH"
+card() { (cd "$G" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$GP") >/dev/null 2>&1; }
+at3() { world 3; _SEAL_KEY=""; sed -i.bak '/ev=approval/d' "$GL"; seal_fixture "$GP" "$GL"; git -C "$G" config user.name T; typed "$SID" approved; }  # a new world, a new key
+ED='printf "| T9 | x |\n" >> "$GP"'
+at3; card; eval "$ED"; poke approve plan approved
+expect_eq "an approval of a plan changed since its card is refused, nothing appended" "1|0" "$PRC|$(/usr/bin/grep -c 'ev=approval' "$GL")"
+expect_contains "and asks for the card again" "card.sh step3" "$(cat "$SB/poke.out")"
+card; poke approve plan approved; expect_eq "drawn again, it is approved, the plan vouched" "0|clean" "$PRC|$(seal_verify "$GP")"
+at3; eval "$ED"; gate "git commit -m x"; expect_eq "a plan the shell wrote is refused" "$PC" "$GLINE"
+card; poke approve plan approved; gate "git commit -m x"
+expect_eq "carded and approved, it reads clean at the commit check" "0|clean|$OWED" "$PRC|$(seal_verify "$GP")|$GLINE"
+section "AFTER"
+eval "$ED"; expect_eq "a plan changed after its approval reads changed" "changed what=plan how=changed" "$(seal_verify "$GP")"
 
 section "HONEST"
 CO="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; . "$(dirname "$0")/lib/regression-fixture.sh"
