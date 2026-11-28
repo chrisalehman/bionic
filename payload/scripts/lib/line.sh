@@ -14,15 +14,17 @@
 #   line_build <tree> <base> <commit> <branch>   the candidate, merged in a landing tree
 #   line_publish <plan> <row>       the one publish, under the lock, in the interface's order
 #   line_land_by_hand <tree> <root> <sid> <why> [<suites> <green-at> <log>]  `spawn-worktree.sh land <tree> --by-hand`
-#   line_ready <tree> <root> <sid> <within> <again>  `spawn-worktree.sh ready [--within <s>]` (T4)
+#   line_ready <tree> <root> <sid> <within> [<drainer>]  `spawn-worktree.sh ready`: judges the tree, enters the row
+#   line_drain <plan> <itself>      `spawn-worktree.sh drain <plan>`: the line's one drainer, which carries every entry
+#   line_drain_ensure <plan> <rec> [<drainer>]  starts the drainer when the line has none alive
 #   line_reviews_state <plan> <root> <commit> <name> <out>   the release entry's `### The reviews`, rendered from the
 #                                   plan (with line_reviews_checkout, line_reviews_commit, line_reviews_move)
 #
 # THE RECORD. One append per line, by the run log's appender (lib/log.sh `log_append`, the landing record's one
 # write: a private file copied by one write(2), no lock), so two writers' lines never interleave. A run not brought
 # forward may hold earlier landings in an older home the reader names; `line_lines` reads it, then the log. Nine events:
-#   ready     row name commit branch tree suites debt carrier age   (a carrier is `<pid>:<start>`; age
-#             `<first>:<seq>`, the lease the gate orders the entry by, wave-38 T30)
+#   ready     row name commit branch tree suites debt sid [until]   (sid: the session holding the row's launch line;
+#             until: its debt's token). A hand landing's, and one an older ready wrote, carries `carrier=<pid>:<start>`
 #   candidate row base commit tree
 #   verdict   row commit suite result log admitted width   (green | red | none | discarded | absent: a
 #             suite the candidate's base holds and the candidate does not, log `-`); a
@@ -45,7 +47,8 @@
 #   <row> <name> <commit> <present yes|no> <base> <candidate> <outcome> <suites>
 # An entry opens at a `ready` for a row with no open entry; a later `ready` for the open row
 # replaces its fields and keeps its place. It closes at a `published` or `returned` naming its row.
-# Present is its carrier alive (the pid and start-time rule of lib/slots.sh). The base is the base
+# Present is open, for an entry the drainer carries; one that names a carrier is present while that process
+# lives (the pid and start-time rule of lib/slots.sh), so an older record reads as it was written. The base is the base
 # rule's: the candidate of the nearest earlier entry that is present and not stalled, else the
 # accepted head; `-` while that entry has no candidate yet (the entry waits). The candidate is its
 # latest `candidate` event's commit, `-` before one. The outcome: stalled (a `stalled` event after
@@ -406,7 +409,7 @@ _line_fold() {  # <record>
           }
           if (miss || unx) out = "proving"; else if (std) out = "standing"; else if (dec) out = "declared"; else out = "green"
         }
-        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", rowof[e], name[e], com[e], car[e], \
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", rowof[e], name[e], com[e], (car[e] == "" ? "-" : car[e]), \
           (c == "" ? "-" : c), (cbase[e] == "" ? "-" : cbase[e]), (cat[e] == "" ? "-" : cat[e]), out, \
           (sui[e] == "" ? "none" : sui[e]), br[e], tr[e], grn[e]
       }
@@ -419,7 +422,7 @@ _line_entries() {  # <record> <accepted head>
   local rec="$1" head="$2" row name com car cand cbase cat out sui br tr _gr present base prev="$2"
   while IFS=$'\t' read -r row name com car cand cbase cat out sui br tr _gr; do
     [ -n "$row" ] || continue
-    if _line_alive "$car"; then present=yes; else present=no; fi
+    if [ "$car" = - ] || _line_alive "$car"; then present=yes; else present=no; fi
     base="$prev"
     if [ "$present" = yes ] && [ "$out" != stalled ]; then prev="$cand"; fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -430,9 +433,10 @@ EOF
 }
 
 _line_lock_dir() { printf '%s/publish.lock' "${1%/*}"; }   # <record> -> the lock's directory
-_line_lock_live() {  # <record> -> 0 when a live holder has the publish lock
+_line_lock_live() { _line_held_live "$(_line_lock_dir "$1")"; }   # <record> -> 0 when a live holder has the publish lock
+_line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file names lives
   local h=""
-  { read -r h < "$(_line_lock_dir "$1")/holder"; } 2>/dev/null
+  { read -r h < "$1/holder"; } 2>/dev/null
   [ -n "$h" ] && _line_alive "$h"
 }
 
@@ -1513,9 +1517,9 @@ _line_lands() {  # <the roster row>
   return 0
 }
 
-line_ready() {  # <tree> <root> <sid> <within seconds | empty> <the same command> -> 0 · 1 · 2 · 75
-  local target="${1:-}" root="${2:-}" sid="${3:-}" within="${4:-}" again="${5:-}"
-  local onto plan wt branch head acc c row roster roster0="" lsid launch now key name lands suites debt rec deadline=""
+line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 queued · 1 · 2
+  local target="${1:-}" root="${2:-}" sid="${3:-}" drainer="${5:-}"
+  local onto plan wt branch head acc c row roster roster0="" lsid launch now key name lands suites debt rec
   [ -n "$sid" ] || { _wt_refuse "no-session path=${target:-<none>}"; return 2; }
   bionic_need run.sh plan_working_branch || { _wt_refuse "run-library-unloadable path=${_LINE_LIB_DIR}/run.sh"; return 2; }
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
@@ -1528,9 +1532,6 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> <the same command
   wt="$_WT_ABS"; root="$_WT_ROOT"; branch="$_WT_BRANCH"
   head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)"
   acc="$(git -C "$root" rev-parse --verify -q "refs/heads/${onto}" 2>/dev/null)"
-  # The head this process's code stands at, when that code is the root checkout's own (`_line_one_head`).
-  _LINE_CODE_REF=""; _LINE_CODE_AT=""
-  [ "$(git -C "$_LINE_LIB_DIR" rev-parse --show-toplevel 2>/dev/null)" != "$root" ] || { _LINE_CODE_REF="refs/heads/${onto}"; _LINE_CODE_AT="$acc"; }
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
   # THE GUARD, BEFORE ANY LANDING TREE (D31): the accepted head and the row's head; the refusal is
@@ -1587,45 +1588,128 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> <the same command
   rec="$(line_record "$plan")" && _wt_proofs_prove "$rec" || {
     _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch} — the run's log cannot be written, so nothing is published; make it writable, say ready again"; return 2
   }
-  LINE_SID="$lsid"   # the session the publish's plan write and roster mark run under: the one holding the launch line
-  _LINE_WITHIN="$within"   # the --within the waiting: reasons name (T31)
-  if _line_resumed; then
-    _line_carry "$plan" "$rec" "$root" "$row" "$name" "$head" "$branch" "$wt" "$suites" "$debt" "$_LINE_RESUME_AT" "$again" resumed
-    return $?
-  fi
-  [ -z "$within" ] || deadline=$(( $(_res_now) + 10#$within ))   # decimal: `08` is eight seconds
-  # THE PROMISE, PRINTED (wave-39 T8; D11, AC-4.3): once, before the carrier starts, the seconds the row's suites
-  # promise now against the --within it was given. A suite whose promise the time left cannot hold is waited,
-  # never started short (`_line_time_for`, D3); this line says the sum up front. No --within, no line.
-  [ -z "$within" ] || printf 'promised %ss of %ss\n' "$(_line_promise_total "$suites" "$wt" "$root" "$acc" "$head")" "$((10#$within))"
-  ( _line_carry "$plan" "$rec" "$root" "$row" "$name" "$head" "$branch" "$wt" "$suites" "$debt" "$deadline" "$again" )
+  bionic_need detach.sh detach_able && detach_able \
+    || { _wt_refuse "no-detach row=${row} — the line's drainer starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
+  # THE ENTRY, THEN ITS DRAINER. The ready event is one append; the drainer is looked for after it, so a drainer
+  # ending as the event lands either reads it on its last look or is gone by the time this call looks.
+  line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
+    "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" >/dev/null \
+    || { _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch}"; return 2; }
+  printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_drain_log "$rec")"
+  line_drain_ensure "$plan" "$rec" "$drainer" \
+    || printf 'drainer: none started; the watcher'"'"'s pass starts one while the entry is open\n'
+  return 0
+}
+_line_drain_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <record> -> the log every drainer of the line writes to
+_line_drain_lock() { printf '%s/drain.lock' "${1%/*}"; }   # <record> -> the drainer's lock
+
+# THE LINE'S DRAINER, ENSURED: nothing when a live holder has the drain lock; else one started detached (lib/detach.sh),
+# its words appended to the line's drain log. <drainer> is the command it is started by, the plan appended; the
+# default is `spawn-worktree.sh drain`. rc 1 when none could be started.
+line_drain_ensure() {  # <plan> <record> [<drainer>]
+  local log cmd="${3:-}"
+  _line_held_live "$(_line_drain_lock "$2")" && return 0
+  bionic_need detach.sh detach_start && detach_able || return 1
+  log="$(_line_drain_log "$2")"
+  mkdir -p "${log%/*}" 2>/dev/null || return 1
+  [ -n "$cmd" ] || cmd="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") drain"
+  detach_start "$log" /bin/bash -c "exec ${cmd} $(_wt_shquote "$1")"
+}
+# <record> <accepted head> -> the first entry the drainer carries: open, not stalled, naming no carrier of its own
+_line_drain_next_entry() { _line_entries "$1" "$2" | awk -F'\t' '$4 == "yes" && $7 != "stalled" && $9 == "-" { print; exit }'; }
+# The row's open entry's sid, debt and until, from its latest ready, tab-separated, `-` for each it lacks.
+_line_entry_facts() {  # <record> <row>
+  line_lines "$1" | awk -F'|' -v r="$2" "$_LINE_FIELDS_AWK"'
+    { ev = line_ev() } ev == "" || line_kv("row") != r { next }
+    ev == "ready" { s = line_kv("sid"); d = line_kv("debt"); u = line_kv("until") }
+    ev == "published" || ev == "returned" { s = ""; d = ""; u = "" }
+    END { printf "%s\t%s\t%s\n", (s == "" ? "-" : s), (d == "" ? "-" : d), (u == "" ? "-" : u) }' 2>/dev/null
 }
 
-# ONE PROCESS RUNS ONE HEAD'S CODE. A ready whose code is the root checkout's own loaded it at `_LINE_CODE_AT`; a
+# THE DRAINER: one a line, holding the drain lock. It carries the open entries one at a time in line order, each
+# under one gate lease (`_line_carry`), and exits once no entry is left to carry. Its stdout is the drain log: each
+# entry's words stand between `carry <row> <commit>` and `carried <row> rc=<n>`, the code the carry ended with
+# (0 landed, 1 returned, 2 refused, 70 stalled). An entry a carry left open and not stalled is returned
+# `why=refused`, so the line never carries one refusal forever. <itself> is the command that started it, which a
+# moved branch starts again in this process (`_line_one_head`).
+line_drain() {  # <plan> <itself> -> 0 once no entry is open
+  local plan="${1:-}" lk rec root head ent row name com sui br tr rc facts again
+  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
+  bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
+  cd "$root" || return 2
+  lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"
+  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""
+  trap '_line_carry_end; [ -z "$_LINE_DRAIN_HELD" ] || _line_lock_drop "$_LINE_DRAIN_HELD"' EXIT
+  trap 'exit 143' TERM
+  _line_me
+  if _line_resumed; then _LINE_DRAIN_HELD="$lk"
+  else _line_drain_take "$lk" || return 0
+  fi
+  # The head this process's code stands at, when that code is the root checkout's own (`_line_one_head`).
+  _LINE_CODE_REF=""; _LINE_CODE_AT=""
+  if [ "$(git -C "$_LINE_LIB_DIR" rev-parse --show-toplevel 2>/dev/null)" = "$root" ]; then
+    _LINE_CODE_REF="refs/heads/$(_line_branch "$plan")"
+    _LINE_CODE_AT="$(git -C "$root" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)"
+  fi
+  again="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") ready"
+  while :; do
+    _line_one_head || return 2
+    head="$(line_head "$plan")"
+    _line_count_git "$plan" "$rec" "$root" "$head"
+    ent="$(_line_drain_next_entry "$rec" "$head")"
+    if [ -z "$ent" ]; then
+      # A ready that saw this drainer alive appended its entry before it looked; one more look after the lock is
+      # dropped finds it, or that ready found no holder and started another drainer.
+      _line_lock_drop "$lk"; _LINE_DRAIN_HELD=""
+      [ -n "$(_line_drain_next_entry "$rec" "$head")" ] && _line_drain_take "$lk" && continue
+      return 0
+    fi
+    IFS=$'\t' read -r row name com _ _ _ _ sui _ _ _ br tr <<LINE_ENT
+$ent
+LINE_ENT
+    facts="$(_line_entry_facts "$rec" "$row")"
+    LINE_SID="${facts%%$'\t'*}"; [ "$LINE_SID" != - ] || LINE_SID=""
+    facts="${facts#*$'\t'}"; LINE_DEBT_TOKEN="${facts#*$'\t'}"
+    printf 'carry %s %s\n' "$row" "$com"
+    _line_carry "$plan" "$rec" "$root" "$row" "$name" "$com" "$br" "$tr" "$sui" "${facts%%$'\t'*}" "" "cd $(_wt_shquote "$tr") && ${again}"
+    rc=$?
+    _line_carry_end
+    if [ "$rc" -ne 0 ] && [ "$rc" -ne 70 ] \
+        && _line_entries "$rec" "" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { f = 1 } END { exit !f }'; then
+      line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in $(_line_drain_log "$rec")" >/dev/null
+    fi
+    printf 'carried %s rc=%s\n' "$row" "$rc"
+  done
+}
+_line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
+  _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" drain || return 1
+  printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_DRAIN_HELD="$1"
+}
+
+# ONE PROCESS RUNS ONE HEAD'S CODE. A drainer whose code is the root checkout's own loaded it at `_LINE_CODE_AT`; a
 # landing moves the branch and rewrites those files under it, and a library sourced after that is another head's,
-# whose calls the loaded copy may not hold. So after any wait, before the carrier reads the record or writes, a moved
-# branch starts the same command again IN THIS PROCESS: exec keeps the pid and its start, so the `ready` event's
-# carrier, the entry's place and the lease stand, and the new process carries the entry without entering it again
-# (`_line_resumed`), under the deadline it had. exec runs no EXIT trap, so the landing trees are freed first.
-_line_one_head() {  # <tree> <deadline | empty> <the same command> -> 0 while the branch stands; 2 when it cannot start again
+# whose calls the loaded copy may not hold. So after any wait, before the drainer reads the record or writes, a moved
+# branch starts the drainer again IN THIS PROCESS: exec keeps the pid and its start, so the drain lock and the lease
+# stand, and the new process carries the open entry again from the record (`_line_resumed`). exec runs no EXIT trap,
+# so the landing trees are freed first.
+_line_one_head() {  # -> 0 while the branch stands; 2 when it cannot start again
   local now
   [ -n "${_LINE_CODE_AT:-}" ] || return 0
-  now="$(git -C "$1" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" || return 0
+  now="$(git -C "$_LINE_LIB_DIR" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" || return 0
   [ "$now" != "$_LINE_CODE_AT" ] || return 0
-  printf 'restart: the working branch moved %s -> %s under this ready; carrier=%s starts again on its code\n' \
+  printf 'restart: the working branch moved %s -> %s under this drainer; pid %s starts again on its code\n' \
     "${_LINE_CODE_AT:0:12}" "${now:0:12}" "${LINE_ME%%:*}"
   [ -z "$_LINE_LT" ] || landing_tree_free "$_LINE_LT"
   [ -z "$_LINE_JT" ] || landing_tree_free "$_LINE_JT"
   _LINE_LT=""; _LINE_JT=""
-  export _LINE_CARRIED="$LINE_ME" _LINE_DEADLINE="$2"
-  cd "$1" 2>/dev/null && eval "exec $3"
-  _wt_refuse "restart-failed tree=$1 — the branch moved under this ready and it could not start again; say ready again"
+  export _LINE_CARRIED="$LINE_ME"
+  eval "exec ${_LINE_DRAIN_SELF:-false}"
+  _wt_refuse "restart-failed — the branch moved under the drainer and it could not start again; the watcher's pass starts another"
   return 2
 }
-_line_resumed() {  # -> 0 when this process is the carrier `_line_one_head` started again; _LINE_RESUME_AT its deadline
+_line_resumed() {  # -> 0 when this process is the drainer `_line_one_head` started again
   local c="${_LINE_CARRIED:-}"
-  _LINE_RESUME_AT="${_LINE_DEADLINE:-}"
-  unset _LINE_CARRIED _LINE_DEADLINE
+  unset _LINE_CARRIED
   [ -n "$c" ] || return 1
   _line_me
   [ "$c" = "$LINE_ME" ]
@@ -1796,91 +1880,46 @@ _line_merge_holds() {  # <root> <merge base> <ours> <theirs> <suite>
   if [ "$o" = "$t" ] || [ "$m" != "$t" ]; then [ "$t" = 1 ]; else [ "$o" = 1 ]; fi
 }
 
-# THE LANDING'S PLACE IN THE GATE'S LINE (wave-38 T30; D22; A-T6-10, A-orch-49; gate.sh THE LEASE). The
-# gate holds every landing behind the oldest lease, and the line holds a landing at publish behind every
-# entry ahead of it: the two orders must be one, or the gate's oldest waits on the line's first while the
-# gate answers that one 0, and neither moves. So a ready enters in ONE ACT, under the record's ready lock
-# (`<record dir>/ready.lock`): it opens the landing's lease and appends its `ready` event, which carries
-# the lease's age (`age=<first>:<seq>`). A ready that opens a new entry takes a fresh age, so it is last
-# in both; a ready of an entry still open (after WAITING or STALLED) takes the age that entry was given,
-# so it keeps its place in both, however long it was away. The carrier's EXIT trap ends the lease: on
-# WAITING (rc 75, "its place kept") it is left, nobody's, ordering no one; on every other exit it is
-# closed. A carrier killed outright leaves a dead carrier, which the gate prunes. No lease, no entry: a
-# landing the gate cannot order is refused before its event is written (rc 2, gate-unavailable).
-_line_entry_age() {  # <record> <row> -> the age of the row's open entry, nothing when it has none
-  line_held "$1" || return 0
-  line_lines "$1" | awk -F'|' -v r="$2" "$_LINE_FIELDS_AWK"'
-    { ev = line_ev() }
-    ev == "" || line_kv("row") != r { next }
-    ev == "ready" { if (!open) { open = 1; age = "" } a = line_kv("age"); if (age == "" && a != "") age = a; next }
-    ev == "published" || ev == "returned" { open = 0; age = "" }
-    END { if (open && age != "") print age }' 2>/dev/null
-}
-_line_ready_take() {  # <lock dir> -> 0 held by this carrier; 1 when it could not be had in about a minute
-  local i=0
-  while ! _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" ready; do
-    i=$((i + 1)); [ "$i" -lt 600 ] || return 1
-    sleep 0.1
-  done
-}
-_line_enter() {  # <plan> <rec> <row> <deadline | empty> <ready event's key=value>...
-  local plan="$1" rec="$2" row="$3" deadline="$4" lk span="" was age rc i=0
-  shift 4
-  lk="${rec%/*}/ready.lock"
-  _line_ready_take "$lk" || { _wt_refuse "ready-lock-unavailable row=${row} lock=${lk} — another ready of this line holds it; say ready again"; return 2; }
-  was="$(_line_entry_age "$rec" "$row")"
-  [ -z "$deadline" ] || { span=$(( deadline - $(_res_now) )); [ "$span" -ge 0 ] || span=0; }
+# THE LANDING'S PLACE IN THE GATE'S LINE (gate.sh THE LEASE). The gate answers width to the oldest landing that
+# holds a lease and the drainer carries the line's entries one at a time in line order, so the two orders are one:
+# the drainer opens the carried entry's lease when it takes the entry and closes it when the entry ends
+# (`_line_carry_end`). A drainer killed outright leaves a dead carrier, which the gate prunes. No lease, no carry: a
+# landing the gate cannot order is refused (rc 2, gate-unavailable).
+_line_lease_open() {  # <row> -> 0 leased
+  local i=0 rc
   while :; do
-    age="$(gate_landing_open "$_LINE_KEY" "$LINE_ME" "$span" "${was:-new}" 2>/dev/null)"; rc=$?
+    gate_landing_open "$_LINE_KEY" "$LINE_ME" >/dev/null 2>&1; rc=$?
     [ "$rc" -eq 1 ] && [ "$i" -lt 3 ] || break   # the gate's lock: asked again, three times
     i=$((i + 1))
   done
-  if [ "$rc" -ne 0 ] || [ -z "$age" ]; then
-    _line_lock_drop "$lk"
-    _wt_refuse "gate-unavailable row=${row} — the gate could not open the landing's lease (rc ${rc}), so the line cannot order it; say ready again"
-    return 2
-  fi
-  _LINE_LEASED=1
-  if ! line_ready_event "$plan" "$@" "age=${age}" >/dev/null; then
-    _line_lock_drop "$lk"
-    _wt_refuse "record-unwritable why=proofs-unwritable path=${rec}"
-    return 2
-  fi
-  _line_lock_drop "$lk"
+  [ "$rc" -eq 0 ] && { _LINE_LEASED=1; return 0; }
+  _wt_refuse "gate-unavailable row=${1} — the gate could not open the landing's lease (rc ${rc}), so the line cannot order it"
+  return 2
 }
-_line_lease_end() {  # <the carrier's exit status>
-  [ -n "${_LINE_LEASED:-}" ] || return 0
-  if [ "${1:-}" = 75 ]; then gate_landing_leave "$_LINE_KEY" "$LINE_ME" >/dev/null 2>&1
-  else gate_landing_close "$_LINE_KEY" "$LINE_ME" >/dev/null 2>&1
-  fi
+_line_carry_end() {  # the carried entry's lease closed and its landing trees freed
+  [ -z "${_LINE_LEASED:-}" ] || gate_landing_close "$_LINE_KEY" "$LINE_ME" >/dev/null 2>&1
+  [ -z "${_LINE_LT:-}" ] || landing_tree_free "$_LINE_LT"
+  [ -z "${_LINE_JT:-}" ] || landing_tree_free "$_LINE_JT"
+  _LINE_LEASED=""; _LINE_LT=""; _LINE_JT=""
   return 0
 }
 
-# THE CARRIER'S LOOP, in its own subshell, whose pid is the `ready` event's carrier: the entry is
-# present exactly while this runs, its landing tree is freed and its lease ended when it ends.
-_line_carry() {  # <plan> <rec> <root> <row> <name> <commit> <branch> <tree> <suites> <debt> <deadline> <again> [resumed]
+# ONE ENTRY CARRIED, in the drainer's own process: its pid is the lease's carrier and every runner's.
+_line_carry() {  # <plan> <rec> <root> <row> <name> <commit> <branch> <tree> <suites> <debt> <deadline> <again>
   local plan="$1" rec="$2" root="$3" row="$4" name="$5" com="$6" branch="$7" wt="$8" suites="$9"
   local debt="${10}" deadline="${11}" again="${12}" head all ent base cand cbase first waitbase="" held=""
   local c rc s said anchored="" linted="" cited=""
-  _LINE_LT=""   # the landing tree, freed when the subshell ends (a global: the trap outlives the locals)
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "$row")"   # the key every runner of this landing asks under (D21)
-  _LINE_JT=""   # the red judge's tree, taken on first use (`_line_red_owner`), freed the same way
-  _LINE_LEASED=""   # set once this carrier holds the landing's lease (`_line_enter`)
-  trap '_line_lease_end "$?"; [ -z "$_LINE_LT" ] || landing_tree_free "$_LINE_LT"; [ -z "$_LINE_JT" ] || landing_tree_free "$_LINE_JT"' EXIT
-  _line_me
-  if [ -n "${13:-}" ]; then _LINE_LEASED=1
-  else _line_enter "$plan" "$rec" "$row" "$deadline" "row=${row}" "name=${name}" "commit=${com}" "branch=${branch}" "tree=${wt}" \
-    "suites=${suites}" "debt=${debt}" "carrier=${LINE_ME}" || return 2
-  fi
+  _line_lease_open "$row" || return 2
   while :; do
-    _line_one_head "$wt" "$deadline" "$again" || return 2
+    _line_one_head || return 2
     head="$(line_head "$plan")"
     _line_count_git "$plan" "$rec" "$root" "$head"
     all="$(_line_entries "$rec" "$head")"
     first="$(printf '%s\n' "$all" | awk -F'\t' '$4 == "yes" && $7 != "stalled" { print $1; exit }')"
     ent="$(printf '%s\n' "$all" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
     [ -n "$ent" ] || { _line_closed "$rec" "$row" "$name" "$plan" "$root" "$wt"; return $?; }
-    IFS=$'\t' read -r _ _ _ _ base cand _ _ _ cbase _ _ _ <<EOF
+    IFS=$'\t' read -r _ _ com _ base cand _ _ _ cbase _ _ _ <<EOF
 $ent
 EOF
     # 1. THE BASE: wait while the entry ahead has no candidate, or while ours conflicts with it. A wait on a
@@ -2048,7 +2087,7 @@ EOF
       fi
       sleep "$LINE_POLL"; continue
     fi
-    _line_one_head "$wt" "$deadline" "$again" || return 2
+    _line_one_head || return 2
     said="$(line_publish "$plan" "$row" 2>&1)"; rc=$?
     case $rc in
       0) [ -z "$said" ] || printf '%s\n' "$said"
