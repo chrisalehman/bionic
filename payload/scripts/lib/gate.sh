@@ -358,8 +358,7 @@ _gate_ancestor() {
 
 _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins); rc 1 unreadable
   local l
-  _R_key='' _R_kind='' _R_who='' _R_tree='' _R_asked='' _R_holder='' _R_admitted=''
-  _R_promise='' _R_ended='' _R_rc='' _R_landing='' _R_within='' _R_record='' _R_left='' _R_load='' _R_class='' _R_cpu0=''
+  _gate_take '' || :
   [ -r "$1" ] || return 1
   while IFS= read -r l || [ -n "$l" ]; do
     case "$l" in
@@ -382,6 +381,26 @@ _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins);
       cpu0=*) _R_cpu0="${l#cpu0=}" ;;
     esac
   done < "$1"
+}
+
+# THE STORE IN ONE PASS. A walk of the store reads its requests in one awk, never each file's lines in the shell, a
+# later line winning as in `_gate_read`. The paths go to its standard input, never its argument list, which a glob of
+# thousands of requests overflows, and it opens each in turn, so a file pruned since the glob is skipped, not fatal.
+# Each request is one row, its path and then its fields in `_gate_take`'s order, joined by \037; a file that cannot
+# be read is a row of its path alone. No request named, no program.
+_gate_pass() {  # <path>... -> _G_ROWS
+  _G_ROWS=''
+  [ -e "${1:-}" ] || return 0
+  _G_ROWS="$(printf '%s\n' "$@" | awk -v F='key kind who tree asked holder admitted promise ended rc landing within record left load class cpu0' '
+    BEGIN { n = split(F, k, " "); for (i = 1; i <= n; i++) at[k[i]] = i }
+    { f = $0; split("", v); r = (getline l < f); if (r < 0) { print f; next }
+      while (r > 0) { j = index(l, "="); if (j > 1 && (substr(l, 1, j - 1) in at)) v[at[substr(l, 1, j - 1)]] = substr(l, j + 1); r = (getline l < f) }
+      close(f); o = f; for (i = 1; i <= n; i++) o = o "\037" v[i]; print o }' 2>/dev/null)"
+}
+_gate_take() {  # <row> -> rc 0, _G_FILE its path and the request's fields set as `_gate_read` sets them; rc 1 for no fields
+  IFS=$'\037' read -r _G_FILE _R_key _R_kind _R_who _R_tree _R_asked _R_holder _R_admitted _R_promise _R_ended _R_rc \
+    _R_landing _R_within _R_record _R_left _R_load _R_class _R_cpu0 <<< "$1"
+  case "$1" in *$'\037'*) ;; *) return 1 ;; esac
 }
 
 _gate_alive() {  # the request last read has a live holder (holder=- is nobody)
@@ -604,7 +623,7 @@ _gate_promise() {
 # aged out; BIONIC_GATE_KEEP that is not a whole number of seconds is refused to 86400, with one
 # stderr line a process.
 _gate_scan() {
-  local f id keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
+  local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
   if _gate_num "$keep"; then
     keep="$_G_NUM"
   else
@@ -629,10 +648,11 @@ _gate_scan() {
       esac
     done
   fi
-  for f in "$_GD"/requests/*; do
-    id="${f##*/}"
-    case "$id" in ''|*[!0-9]*) continue ;; esac
-    _gate_read "$f" || continue
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row <&3; do
+    _gate_take "$row" || continue
+    f="$_G_FILE"; id="${f##*/}"
+    case "$id" in *[!0-9]*) continue ;; esac
     if ! _gate_open; then
       case "$_R_state" in
         dying) _gate_reap "$f"; continue ;;
@@ -665,7 +685,7 @@ _gate_scan() {
       _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
 "
     fi
-  done
+  done 3<<< "$_G_ROWS"
   # One batch, however many: xargs cuts it to what an exec takes, and printf is a builtin.
   [ "${#old[@]}" -eq 0 ] || printf '%s\0' "${old[@]}" | xargs -0 rm -f
 }
@@ -855,14 +875,16 @@ _gate_decide() {
 # (a scratch store's), is the holder's own work, and a request of its own could never be
 # admitted while the ancestor's admission lives.
 _gate_enter() {
-  local f id max=0 holder tree now hps='' pairs='' i gone='' w=''
+  local id row max=0 holder tree now hps='' pairs='' i gone='' w=''
   holder="$$:$(_slots_since "$$")"
   _GATE_ID='' _GATE_LINEAGE=0
-  for f in "$_GD"/requests/*; do
-    id="${f##*/}"
-    case "$id" in ''|*[!0-9]*) continue ;; esac
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row <&3; do
+    [ -n "$row" ] || continue
+    _gate_take "$row"; i=$?; id="${_G_FILE##*/}"
+    case "$id" in *[!0-9]*) continue ;; esac
     [ "$id" -le "$max" ] || max="$id"
-    _gate_read "$f" || continue
+    [ "$i" = 0 ] || continue
     if [ -n "$_R_admitted" ]; then
       if [ -z "$_R_ended" ] && _gate_alive; then
         hps="$hps ${_R_holder%%:*}"; pairs="$pairs ${_R_holder%%:*}:$id"
@@ -877,7 +899,7 @@ _gate_enter() {
         [ "$_R_landing" != "${4:-}" ] || _GATE_ID="$id"
       fi
     fi
-  done
+  done 3<<< "$_G_ROWS"
   if [ -n "$gone" ]; then
     now="$(_res_now)"
     for i in $gone; do printf 'ended=%s\nrc=gone\n' "$now" >> "$_GD/requests/$i"; done
@@ -1734,32 +1756,20 @@ gate_ask_here() {
 # A writer with an open request is showing in the load or in a promise and is owed no longer; one
 # whose request ended, or whose holder is gone, shows nowhere. It takes no lock and changes nothing.
 #
-# ONE awk reads the store, so the cost does not grow with the writers asked about (T52: the old
-# walk forked a grep per file per name, 8 s at 600 requests under the stop wall's 10 s timeout).
-# It is handed no argument list (T71: a glob of 18,000 request files failed the exec, and a file
-# pruned between the glob and the read ended awk at exit 2): the paths go to its standard input
-# and it opens them itself, one at a time with `getline` and `close`; a file that is gone is
-# skipped, not fatal. It is a pre-filter only: it hands back the paths whose file names a who and
-# whose last ended= line, as `_gate_read` takes it, is empty or absent (a file with no who names
-# nobody), and the rule itself, `_gate_open`, is then read on each of those. The paths on stdin were picked over `find -print0 | xargs -0 awk` because
-# one process gives one answer with nothing to fold; xargs would cut the list into several awks.
+# One pass reads the store (`_gate_pass`), so the cost does not grow with the writers asked about, and `_gate_open`
+# is read on each request.
 gate_asked() {
-  local names cands f nm open='
+  local names row nm open='
 ' hit=1
   _GD="$(gate_dir)"
   names="$(cat)"
-  set -- "$_GD"/requests/[0-9]*
-  [ -e "$1" ] || return 1
-  cands="$(printf '%s\n' "$@" | awk '
-    { f = $0; r = (getline l < f); if (r < 0) next; ended = 0; who = 0
-      while (r > 0) { if (l ~ /^ended=/) ended = (l ~ /^ended=./); else if (l ~ /^who=/) who = 1; r = (getline l < f) }
-      close(f); if (who && !ended) print f }' 2>/dev/null)"
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    _gate_read "$f" 2>/dev/null || continue
+  _gate_pass "$_GD"/requests/[0-9]*
+  [ -n "$_G_ROWS" ] || return 1
+  while IFS= read -r row; do
+    _gate_take "$row" && [ -n "$_R_who" ] && [ -z "$_R_ended" ] || continue
     if _gate_open; then open="${open}${_R_who}
 "; fi
-  done <<< "$cands"
+  done <<< "$_G_ROWS"
   while IFS= read -r nm; do
     [ -n "$nm" ] || continue
     case "$open" in *"
@@ -1774,13 +1784,13 @@ $nm
 # record of it are written only once it has ended, so this request is the one fact that a whole run is
 # running in a checkout. Both paths are compared resolved, so a symlinked spelling of the tree still matches.
 gate_whole_open() {
-  local want f got
+  local want row got
   want="$(cd "${1:-}" 2>/dev/null && pwd -P)" || return 1
-  for f in "$(gate_dir)"/requests/[0-9]*; do
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    _gate_read "$f" 2>/dev/null && [ "$_R_kind" = whole ] && _gate_open || continue
+  _gate_pass "$(gate_dir)"/requests/[0-9]*
+  while IFS= read -r row; do
+    _gate_take "$row" && [ ! -L "$_G_FILE" ] && [ "$_R_kind" = whole ] && _gate_open || continue
     got="$(cd "$_R_tree" 2>/dev/null && pwd -P)" && [ "$got" = "$want" ] && return 0
-  done
+  done <<< "$_G_ROWS"
   return 1
 }
 
@@ -1793,17 +1803,18 @@ gate_whole_open() {
 # for the key, and then lists ended).
 # The state is `_gate_open`'s; gate_list takes the lock and reads, and prunes and reaps nothing.
 gate_list() {
-  local f id st
+  local row id st
   _gate_store || return 2
   _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  for f in "$_GD"/requests/*; do
-    id="${f##*/}"
-    case "$id" in ''|*[!0-9]*) continue ;; esac
-    _gate_read "$f" || continue
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row; do
+    _gate_take "$row" || continue
+    id="${_G_FILE##*/}"
+    case "$id" in *[!0-9]*) continue ;; esac
     _gate_open || :
     case "$_R_state" in dying) st=killed ;; *) st="$_R_state" ;; esac
     printf '%s %s kind=%s asked=%s admitted=%s ended=%s rc=%s key=%s\n' "$id" "$st" "$_R_kind" \
       "${_R_asked:--}" "${_R_admitted:--}" "${_R_ended:--}" "${_R_rc:--}" "$_R_key"
-  done | sort -n -k1,1
+  done <<< "$_G_ROWS" | sort -n -k1,1
   _gate_unlock
 }
