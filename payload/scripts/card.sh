@@ -1278,7 +1278,7 @@ _card_branches() {  # [<indent of the heading, 2 by default>]
 # THE LINE USED TO BE A LITERAL. `floor tests/run.sh` was typed into the Verification
 # line's format string, so the card asserted a fact about a project it had never asked.
 # Through 1.14.0 it printed the map's configured command; the file-to-suite map is deleted
-# and the line printed an em dash. Since wave-31 T28 the line prints the
+# and the line printed an em dash. Now the line prints the
 # plan's own `regression:` key, `yes` or `no`, as Step 0 wrote it with
 # `session-poker.sh regression`; a plan that declares no key prints `not declared`, the
 # spelling the walk and rigor lines use. The Step 0 card's line is `card.sh regression`.

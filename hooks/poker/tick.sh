@@ -983,7 +983,7 @@ tick_watch_facts() {  # <file>
     # ONE RESTART LINE, FROM DOCTOR'S READER. The CLI holds hooks.json,
     # the skills, the role files and the commands as they were at its start; doctor.sh `--restart-lines`
     # is the one comparison, and the tick prints its own session's line, if any, above everything else
-    # on every tick, changed or unchanged. From wave-36 T2 the comparison is content: the
+    # on every tick, changed or unchanged. The comparison is content: the
     # session's load record against the tree a restart loads, one line naming the classes that moved
     # (`<pid> <sid> <started> <classes> <reloaded-since|->`), and `or reloaded since <ISO>` when the
     # registry installed after the record was written.
@@ -2617,9 +2617,7 @@ EOF
     elif [ -z "$SCHED_PLAN" ]; then
       note "no FILL — this session's run has no plan to read a budget or a task table from; write its plan under the docs root's plans/ and bind it: session-poker.sh bind <plan>."
     else
-      # NO CAP IS NOT A FAULT. Until wave-28 a plan with no
-      # `parallel-budget: writers=<n>` took a note here telling Step 0 to write one. No plan owes
-      # the line now, and a probe's number is no cap: with no person's cap and no cap in the scale's
+      # NO CAP IS NOT A FAULT. No plan owes a `parallel-budget: writers=<n>` line, and a probe's number is no cap: with no person's cap and no cap in the scale's
       # profile the width below is the gate's alone (`fill_cap` answers nothing, so `fill_gate_width`
       # runs uncapped).
       # THE HOLDS AND THE LEDGER were printed by `tick_plan_report` above, and `SCHED_HOLDS`
@@ -2866,7 +2864,7 @@ EOF
       # prints the walk. The walk is the one taken before the claim could create a `.bionic`.
       if [ "$TICK_ROOT_TAG" = "chosen" ]; then
         # THE SCHEDULER, FROM ITS ONE SITE, above the decision line.
-        # The rung; the holds and the ledger (wave-21 T13: no roster yet
+        # The rung; the holds and the ledger (no roster yet
         # is the reader's no-roster rule, the gate's own, so what prints is what the gate would
         # refuse a writer's first commit on); then the ready set, FILL, WAIT and CHAIN, or the
         # line saying why there is none, the approval gate first. This is the first tick of every
