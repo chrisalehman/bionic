@@ -419,10 +419,8 @@ expect_contains "(L3-4) MUTANT …by the line naming the finding" "no stated sen
 
 section "§FROM-REPORT — release-note renders the landing numbers at a head; the check holds the entry to them"
 
-# FIXTURE FIDELITY: the run's plan names 2.2.4, and its log holds, in the line's event shapes, a queue
-# landing at L1 and a hand landing at L2. The entry is rendered at L2 for 01:30 and committed as E, which a hand
-# landing carries at 02:00; a third row lands L3 on top at 03:00. The poker runs from the fixture as a user runs it.
-# SYNTHESIZED: the events.
+# FIXTURE FIDELITY: the plan names 2.2.4; its log holds a queue landing at L1 and a hand landing at L2. The entry is
+# rendered at L2 for 01:30 and committed as E, carried by a hand landing at 02:00; a third row lands L3 at 03:00.
 POKER="${BIONIC_SCRIPTS_DIR}/hooks/session-poker.sh"; RN_PLAN=".bionic/docs/plans/epic-01/wave-01.plan.md"
 rn_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=t|why=w|at=%s\n' "$@" >> "$RN_REC"; }
 rn_commit() {  # <file> -> commit a change to it, print the head
@@ -476,7 +474,7 @@ expect_contains "(t1c) …and the numbers agree" "landing-numbers: 2.2.4 agrees"
 cp "$TMP/rn.plan" "$PL"
 rn_check "$(rn_entry "$(rn_note --on 2026-01-02T03:30:00Z)")"
 expect_status "(t2) the entry rendered again at the new head: the check passes" 0 "$RC"
-# A real CHANGELOG runs past a pipe's buffer, so the carrier is read whole after its match; here the carrier is a merge.
+# A real CHANGELOG runs past a pipe's buffer; here the carrier is a merge of a long one.
 RNL="$(rn_note --on 2026-01-02T04:30:00Z)"; git -C "$R" checkout -q -b carry
 { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n%s\n## 0.0.1 — 2026-01-01\n\n' "${RNL%rc=0}"
   awk 'BEGIN { for (i = 0; i < 20000; i++) print "- an older line" }'; } > "$R/CHANGELOG.md"
