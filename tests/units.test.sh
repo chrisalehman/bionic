@@ -1263,6 +1263,38 @@ expect_eq "HELD-4 the status pass: asked twice, and with a pending step that nam
 expect_eq "HELD-5 a fact of a row set since is passed again and read: a second status pass, T1 landed" \
   "2|row=T1 state=landed name=w-T1 brief=b sum=s commit=c1" "$(hd_n status)|$(printf '%s\n' "$HD_OUT" | sed -n 4p)"
 
+section "§ONCE — inside a held command the schedule, the run's place and the waits are worked out once for the plan and the facts"
+# fails-when: a scheduling question asked again in a held command, in the same memo or a later one, works its answer
+# out again, or works out the place or the waits again for another question; or an answer is served after the log was
+# appended to or the plan edited; or a held answer differs from the one worked out with nothing held.
+ON_P="$SANDBOX/docs/plans/e/once.plan.md"; ON_LOG="$SANDBOX/docs/record/once/run.log"; ON_C="$SANDBOX/once.count"
+mkdir -p "${ON_P%/*}" "${ON_LOG%/*}"
+{ printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |\n'; } > "$ON_P"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z > "$ON_LOG"
+# shellcheck disable=SC2016  # the child shell's script
+on_run() {  # <held|plain> -> each answer on a line of its own, `|`-joined; the counters in $ON_C, made empty first
+  : > "$ON_C"
+  BIONIC_COUNT="$ON_C" ON_P="$ON_P" ON_LOG="$ON_LOG" TMPDIR="$SANDBOX" bash -c '. "$1/proof.sh" && . "$1/units.sh" && . "$1/log.sh" || exit 127
+    [ "$2" = plain ] || proof_hold_begin || exit 3
+    asks() { units_ready "$ON_P" 4 | paste -sd, -; units_ready "$ON_P" 4 | paste -sd, -; units_waiting "$ON_P" 4 | cut -f1,2 | paste -sd, -; }
+    units_memoised "$ON_P" asks; units_memoised "$ON_P" asks
+    RUN_LOG="$ON_LOG" LOG_AT=2026-11-01T00:00:03Z log_append drop row=T1 why=probe >/dev/null || exit 4
+    units_memoised "$ON_P" units_ready "$ON_P" 4 | paste -sd, -
+    printf "| T3 | 4 | build | three | — | 30m | R | c.sh | — |\n" >> "$ON_P"
+    units_memoised "$ON_P" units_ready "$ON_P" 4 | paste -sd, -
+    [ "$2" = plain ] || proof_hold_end' _ "${LIB%/*}" "$1" 2>&1 | paste -sd'|' -
+}
+on_n() { awk -v k="$1" '$1 == "derive" && $2 == k { n++ } END { print n + 0 }' "$ON_C"; }   # <answer> -> its computes
+cp "$ON_P" "$ON_P.orig"
+ON_HELD="$(on_run held)"
+expect_eq "ONCE-1 the answers: T1 ready and T2 waiting on it, then T2 once T1 is dropped, then T2 and the new T3 (the reader proved)" \
+  "T1|T1|T2	T1|T1|T1|T2	T1|T2|T2,T3" "$ON_HELD"
+expect_eq "ONCE-2 held: the ready set and the waits worked out once each over six asks in two memos, once more after the append and once after the edit; the place and the waits once for each facts and plan text" \
+  "4 3 3" "$(on_n _units_sched) $(on_n _units_place) $(on_n _units_waits)"
+cp "$ON_P.orig" "$ON_P"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z > "$ON_LOG"
+expect_eq "ONCE-3 with nothing held the same answers are worked out, and none is kept" "$ON_HELD|0" "$(on_run plain)|$(on_n _units_sched)"
+
 section "§RELEASE — whether a row is the plan's release is one function, and each asker's rule of which states count is its argument"
 # fails-when: the function admits a row that is not a doc row at a numeric step of 7 or more, or reads the state against
 # the rule its asker passes (a pending row counted where only a landed one does, a dropped one where it stands dropped,
