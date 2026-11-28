@@ -19,7 +19,7 @@
 #      silent). The third case is the anti-vacuity control — without it a hook that
 #      exits 0 at line 1 would pass the first two.
 #
-# FAIL DIRECTION BY THE COST OF THE MISTAKE (design ledger S4). Two hooks are walls
+# FAIL DIRECTION BY THE COST OF THE MISTAKE. Two hooks are walls
 # over an irreversible action and refuse when they cannot load — hooks/protect-main.sh
 # and hooks/canonical-sdlc-evidence-gate.sh, permitting exactly four repair commands
 # by whole-string match so a broken publish cannot lock the user out of the repair.
@@ -74,15 +74,13 @@ trap 'rm -rf "$SANDBOX"' EXIT
 # the call is present, which is all this suite can see, and tests/engage.test.sh owns the
 # behaviour the column cannot express (no plan on disk, marker still written).
 #
-# THE THIRD COLUMN IS NARROWER SINCE task-engaged-session, and the change is a change of
-# SUBJECT, not of coverage. What scopes a hook now is ENGAGEMENT — this session having
-# invoked canonical-sdlc, `engaged_session` in lib/run.sh — and the run predicate is left
-# only where a hook reads the plan for DATA: dispatch-preflight for the budget ceiling,
-# context-spend for the step boundary, patrol-duties-gate for the plan basename,
-# patrol-revive for the run its Patrol serves. landing-gate, execution-recorder and
-# the stop of an agent read nothing out of the plan: they are the roster lifecycle, which begins
-# before a plan exists (a run's Step 0 precedes its plan) and outlives the run that
-# created it, so their `active_run` reads are gone and their rows say `no`.
+# THE THIRD COLUMN IS THE RUN PREDICATE, read only where a hook reads the plan for DATA:
+# dispatch-preflight for the budget ceiling, context-spend for the step boundary,
+# patrol-duties-gate for the plan basename, patrol-revive for the run its Patrol serves. What
+# scopes a hook is ENGAGEMENT — this session having invoked canonical-sdlc, `engaged_session` in
+# lib/run.sh. landing-gate, execution-recorder and the stop of an agent read nothing out of the
+# plan: they are the roster lifecycle, which begins before a plan exists (a run's Step 0 precedes
+# its plan) and outlives the run that created it, so their rows say `no`.
 # THE FIVE PreToolUse|Bash WALLS ARE ONE ROW.
 # protect-main, protect-database, the evidence gate, farm-out-reminder and
 # background-suite-guard are functions of payload/scripts/lib/walls.sh behind
@@ -166,21 +164,16 @@ expect_contains "execution-recorder wants roster.sh, the close predicate's libra
 
 section "2 — one root: no hook restates the walk"
 #
-# The eight `resolve_project_root` copies this replaces were byte-identical by
-# assertion and divergent by history; the library ends the family. Task POKER
-# converted the last carrier (session-poker.sh) in parallel with this task, so the
-# family is empty; this assertion is what notices a copy creeping back.
+# The library is the one `resolve_project_root`; this assertion is what notices a private copy
+# creeping back.
 STRAGGLERS=$(grep -ln '^resolve_project_root()' "$HOOKS"/*.sh 2>/dev/null | xargs -n1 basename 2>/dev/null | sort | tr '\n' ' ' | sed 's/ $//')
 expect_eq "no hook still defines a private resolve_project_root (POKER landed the poker on the spine)" \
   "" "$STRAGGLERS"
 
-# RE-POINTED. This row was written against a tree
-# where every hook resolved its own root, and it asked each one for a `project_root` call.
-# Fifteen hooks ask `bionic_context` now and never name the resolver; the drift it was
-# written for — a hook restating the walk — is caught by the straggler row above and by
-# tests/cross-gate-agreement.test.sh §CTX, which requires the inline sequence in ZERO hook
-# bodies. What this row still owns is that each hook gets its root from SOMEWHERE shared,
-# so the ask is now either call, and a hook that resolves no root at all still fails.
+# Each hook gets its root from SOMEWHERE shared — `bionic_context` or the resolver, either call —
+# and a hook that resolves no root at all fails. A hook restating the walk is caught by the
+# straggler row above and by tests/cross-gate-agreement.test.sh §CTX, which requires the inline
+# sequence in ZERO hook bodies.
 # ONE LINE, and it has to be: the membership test below is a `case` glob on `" $name "`,
 # and a newline between two names is not the space that pattern needs.
 CTX_CALLERS=" bash-walls canonical-sdlc-governing-skill dispatch-preflight execution-recorder permission-answer session-start stop "
@@ -211,17 +204,12 @@ EOF
 
 section "3 — one session id: every reader asks the library"
 #
-# The env value is primary and the payload is a witness (design §1). A hook that
-# reads `.session_id` straight out of its payload has silently chosen the witness
-# over the record, which is the divergence R-1 measured. So: every hook that
-# derives a session id calls `session_id`, and the payload read that remains is
-# the ARGUMENT to that call, never the answer.
-# RE-POINTED. The property is unchanged — a
-# hook must not read `.session_id` straight out of its payload and call that the record —
-# but the fifteen preamble hooks reach `session_id` THROUGH `bionic_context` now, which
-# also applies the one shape guard they used to carry six copies of between them. So each
-# hook is asked for whichever call is its own, and the roster below is split on that line
-# rather than the list being shortened: a hook that asks for NEITHER still fails.
+# The env value is primary and the payload is a witness. A hook that reads `.session_id` straight
+# out of its payload has silently chosen the witness over the record. So: every hook that derives
+# a session id calls `session_id`, and the payload read that remains is the ARGUMENT to that call,
+# never the answer. The fifteen preamble hooks reach `session_id` THROUGH `bionic_context`, which
+# also applies the one shape guard, so each hook is asked for whichever call is its own and the
+# roster below is split on that line: a hook that asks for NEITHER fails.
 SID_VIA_LIB='bash-walls
 canonical-sdlc-governing-skill dispatch-preflight execution-recorder
 stop session-start permission-answer'
@@ -247,13 +235,10 @@ done
 
 # THE LIST IS COMPLETE, not just each named member correct: a static
 # list can omit a real reader forever and every row above still passes silently.
-# session-start.sh was exactly that member — a session_id caller this wave added,
-# unpinned by this list until the line above — so the roster is now also DERIVED from the
-# tree and compared to the hand-written one, byte for byte, the same technique used above
-# for the private-resolver family (`ADOPTED`/no-stragglers, §1).
+# so the roster is also DERIVED from the tree and compared to the hand-written one, byte for
+# byte, as for the private-resolver family (`ADOPTED`/no-stragglers, §1).
 # DERIVED ON BOTH SIDES OF THE SPLIT, so neither half can quietly gain a member. The
-# direct-caller set is the one that shrank when the preamble moved into the library, and
-# it is the one a new hand-rolled reading would land in.
+# direct-caller set is the one a new hand-rolled reading would land in.
 SID_ACTUAL=$(grep -l 'session_id "' "$HOOKS"/*.sh 2>/dev/null \
   | xargs -n1 basename 2>/dev/null | sed 's/\.sh$//' | sort | tr '\n' ' ' | sed 's/ $//')
 SID_DIRECT_EXPECTED=$(printf '%s\n' $SID_DIRECT | sort | tr '\n' ' ' | sed 's/ $//')
@@ -267,21 +252,17 @@ expect_eq "…and the via-the-library roster names every hook that calls bionic_
 
 section "4 — one run predicate: no hook restates it, the run-scoped ones call it"
 #
-# has_sdlc_state() was a five-copy family plus one merged reimplementation, and every
-# one of them answered "is there a run" by restating the algorithm. The library answers
-# it once. session-poker.sh was the last carrier — named here rather than excused — and
-# task SCHED deleted its copy (POKER/2, ratified 2026-09-03), so the family is now EMPTY.
+# The library answers "is there a run" once, and no hook carries a private `has_sdlc_state()`.
 # The second row is the one with teeth: an empty grep also describes a fleet that lost the
 # predicate altogether, so the tick is asked to name the library functions it calls instead.
 HS_CARRIERS=$(grep -ln '^has_sdlc_state()' "$HOOKS"/*.sh 2>/dev/null | xargs -n1 basename 2>/dev/null | sort | tr '\n' ' ' | sed 's/ $//')
 expect_eq "NO hook defines has_sdlc_state any more — the family is gone, not shrunk" \
   "" "$HS_CARRIERS"
-# THE TICK NAMES TWO LIBRARY FUNCTIONS NOW, and which one is which matters.
-# wave-session-bound-run moved the tick's own question from `active_plan` to `session_run`;
-# the surviving `active_plan` call is `resolve_run`'s `none` arm, which is what keeps DISARM
-# reachable for an unbound session whose run has already closed (S6 finding A). Asserting
-# only `active_plan` would now pass a tick that never asked whose run it was in, so both are
-# named and each says which arm it stands for.
+# THE TICK NAMES TWO LIBRARY FUNCTIONS, and which one is which matters. Its own question is
+# `session_run`; its `active_plan` call is `resolve_run`'s `none` arm, which keeps DISARM
+# reachable for an unbound session whose run has already closed. Asserting only `active_plan`
+# would pass a tick that never asked whose run it was in, so both are named and each says which
+# arm it stands for.
 if grep -q 'session_run "' "$HOOKS/session-poker.sh" 2>/dev/null; then
   ok "…and the tick asks lib/run.sh:session_run whose run this session is in"
 else
@@ -295,17 +276,13 @@ else
      "no active_plan call in $HOOKS/session-poker.sh"
 fi
 
-# THE THIRD COLUMN'S PREDICATE IS `session_run`, NOT `active_run` (wave-session-bound-run).
-# `active_run "$ROOT"` answered "is there a run in this PROJECT" — one answer per repository,
-# which is the bug the wave was opened for: two engaged sessions in one root shared a run
-# identity. `session_run "$ROOT" "$SID"` answers per session. Every hook this roster marks
-# run-scoped was converted, so the proxy grep moved with them; a hook that reverted to the
-# project-keyed reader fails the `yes` row here rather than passing on a call that no longer
-# answers the question the column names.
+# THE THIRD COLUMN'S PREDICATE IS `session_run`, NOT `active_run`. `active_run "$ROOT"` answers
+# "is there a run in this PROJECT" — one answer per repository, so two engaged sessions in one
+# root would share a run identity. `session_run "$ROOT" "$SID"` answers per session. A hook that
+# reverts to the project-keyed reader fails the `yes` row here.
 #
-# THE `no` ROWS ARE STRICTER THAN THEY WERE: a hook that is not run-scoped must call NEITHER
-# reader. Under the old text a non-run-scoped hook could have picked up `session_run` and
-# stayed green, which is exactly the direction this wave made reachable.
+# THE `no` ROWS ARE STRICT: a hook that is not run-scoped must call NEITHER reader, so one that
+# picks up `session_run` goes red.
 # A HOOK THAT IS NOT RUN-SCOPED MAY ASK THE SESSION'S RUN IN ONE FUNCTION, ADMITTED BY NAME, as long as no verb is
 # gated on the answer: stop-orders' stopped_row_back asks which run the session is bound to only to find the row a
 # stopped agent held, and does nothing when there is none. Its top level, every verb's entry and any other function
@@ -318,12 +295,11 @@ while IFS='|' read -r name class scoped; do
   [ -n "$name" ] || continue
   f="$HOOKS/$name.sh"
   [ -f "$f" ] || continue
-  # RE-POINTED. The verdict is still `session_run`'s
-  # and still per-session; what moved is WHERE it is asked. A preamble hook takes it from
+  # The verdict is `session_run`'s, per session. A preamble hook takes it from
   # `bionic_context`, which calls `session_run "$BIONIC_ROOT" "$BIONIC_SID"` once and hands
   # back the word and the path — so the proxy for "run-scoped" is a read of BIONIC_RUN_WORD
   # or BIONIC_RUN_PLAN, and for a hook outside the preamble it is still the call itself.
-  # A hook that reverted to the PROJECT-keyed `active_run` fails either way.
+  # A hook on the PROJECT-keyed `active_run` fails either way.
   if grep -qE 'session_run "|BIONIC_RUN_WORD|BIONIC_RUN_PLAN' "$f"; then found=yes; else found=no; fi
   if ha_text "$name" "$f" | grep -qE 'active_run "|session_run "|BIONIC_RUN_WORD|BIONIC_RUN_PLAN'; then found_any=yes; else found_any=no; fi
   case "$scoped" in
@@ -338,16 +314,13 @@ expect_eq "stop-orders: the admitted function asks the session's run, and a seco
   "$(awk '/^stopped_row_back\(\)/,/^}/' "$HOOKS/stop-orders.sh" | grep -qE 'session_run "' && echo yes || echo no) $(ha_text stop-orders "$SANDBOX/so-planted.sh" | grep -qE 'session_run "' && echo yes || echo no)"
 
 # THE ONE SURVIVING `active_run` CALLER, NAMED RATHER THAN EXCUSED. The evidence gate keeps
-# `active_run "$PROJECT_DIR"` on its unbound arm on purpose (S3 assumption 3): the fallback
-# path is not a NEW path that agrees with the old one, it IS the old one, re-asked through
-# the same function every pre-wave session used. That is the strongest form of AC-3, and it
-# is also the thing a reader would delete as redundant — so the roster of hooks still
-# calling the project-keyed reader is derived from the tree and pinned by value. A second
-# hook picking the call back up shows here.
-# THE SET IS DERIVED OVER THE LIBRARY TOO (T23). The evidence gate's fallback arm is a
-# function in payload/scripts/lib/walls.sh now, so a grep over hooks/ alone would answer
-# "nobody calls it" and this pin would go quietly vacuous on the exact regression it
-# exists to catch — a second caller picking the project-keyed reader back up.
+# `active_run "$PROJECT_DIR"` on its unbound arm on purpose: the fallback path is the old path
+# itself, re-asked through the same function, and also the thing a reader would delete as
+# redundant — so the roster of hooks still calling the project-keyed reader is derived from the
+# tree and pinned by value. A second hook picking the call back up shows here.
+# THE SET IS DERIVED OVER THE LIBRARY TOO. The evidence gate's fallback arm is a function in
+# payload/scripts/lib/walls.sh, so a grep over hooks/ alone would answer "nobody calls it" and
+# this pin would go quietly vacuous on the exact regression it exists to catch.
 AR_LIBDIR="$HOOKS/../payload/scripts/lib"
 [ -d "$AR_LIBDIR" ] || AR_LIBDIR="$HOOKS/../scripts/lib"
 # lib/run.sh IS THE OWNER, NOT A CALLER. It defines `active_run` and `active_plan` and
@@ -359,14 +332,11 @@ AR_CALLERS=$(grep -l 'active_run "' "$HOOKS"/*.sh "$AR_LIBDIR"/*.sh 2>/dev/null 
 expect_eq "the evidence gate's AC-3 fallback arm is the ONLY caller of active_run, wherever it lives" \
   "walls" "$AR_CALLERS"
 
-# THE SAME PIN FOR `active_plan`, WHICH HAD NONE. `active_run` is one of
-# TWO project-keyed readers this wave left standing, and only one of them was held to a set.
-# `active_plan` has exactly two callers and each is a named exception: the evidence gate
-# re-derives the fallback plan through the pre-wave path on purpose (AC-3 fidelity), and the
-# tick keeps it for `resolve_run`'s `none` arm, where an unbound session over a closed run
-# still needs a plan to read DISARM out of. Three separate pins name the tick's call by hand
-# and nothing named the gate's, so a THIRD hook picking up the project-keyed selector — the
-# exact regression this section exists to catch for `active_run` — showed up nowhere.
+# THE SAME PIN FOR `active_plan`, the other project-keyed reader. It has exactly two callers and
+# each is a named exception: the evidence gate re-derives the fallback plan through the old path
+# on purpose, and the tick keeps it for `resolve_run`'s `none` arm, where an unbound session over
+# a closed run still needs a plan to read DISARM out of. A THIRD hook picking up the
+# project-keyed selector shows here.
 AP_CALLERS=$(grep -l 'active_plan "' "$HOOKS"/*.sh "$AR_LIBDIR"/*.sh 2>/dev/null \
   | grep -v '/run\.sh$' \
   | xargs -n1 basename 2>/dev/null | sed 's/\.sh$//' | sort | tr '\n' ' ' | sed 's/ $//')
@@ -376,8 +346,8 @@ expect_eq "active_plan has exactly TWO callers, and both are named exceptions" \
 # ENGAGE IS THE WRITER, NOT A CONSUMER, and the roster's `no` above must not be read as
 # "engage ignores the session". It reads the marker's `plan=` FIELD through `session_plan` to
 # answer "is this session already bound"; it does not ask for a verdict, because a binding is
-# preserved whether or not its plan is still open (S10a, review C-1) and because asking would
-# put an `active_run` walk on the unbound path for an answer the hook discards (review P1).
+# preserved whether or not its plan is still open and because asking would
+# put an `active_run` walk on the unbound path for an answer the hook discards.
 expect_eq "engage reads the binding FIELD (session_plan), which is what the writer needs" "yes" \
   "$(grep -q 'session_plan "' "$HOOKS/engage.sh" && echo yes || echo no)"
 expect_eq "…and asks for no run VERDICT: neither session_run nor active_run" "no" \
@@ -411,8 +381,7 @@ mk_root() {
   mkdir -p "$root"
   # `none` STAYS UNENGAGED, and cannot be otherwise: engagement's marker lives in
   # `.bionic/tmp`, so a project with no `.bionic` at all is by construction a project this
-  # session never triggered bionic in. That is what the `none` arms below now assert, and
-  # it is the same silence they always asserted.
+  # session never triggered bionic in. That is what the `none` arms below assert.
   [ "$state" = "none" ] && { printf '%s' "$root"; return 0; }
   mkdir -p "$root/.bionic/docs/plans/epic-99" "$root/.bionic/tmp"
   # ENGAGED (task-engaged-session, 2026-09-03): every hook in this file asks whether the
@@ -432,8 +401,8 @@ mk_root() {
 # skipped them would make every silence below unfalsifiable.
 seed_hook() {  # <hook> <root>
   local hook="$1" root="$2" ts
-  # ENGAGEMENT IS NOW A PRECONDITION OF REACHING THE RUN PREDICATE AT ALL
-  # (task-engaged-session). Every hook below asks `engaged_session` before it asks
+  # ENGAGEMENT IS A PRECONDITION OF REACHING THE RUN PREDICATE AT ALL.
+  # Every hook below asks `engaged_session` before it asks
   # `active_run`, so without this marker each fixture would be silent for the wrong reason
   # and §5's silence assertions — and the control that discriminates them — would prove
   # nothing about the predicate they are named for. Planted here rather than in mk_root so
@@ -494,11 +463,11 @@ mkdir -p "$SANDBOX/home" "$SANDBOX/plugins"
 # A transcript the Stop-channel hooks can parse: one user prompt that IS a Patrol
 # tick, and no duties after it — the shape patrol-duties-gate refuses.
 TICK_TR="$SANDBOX/tick.jsonl"
-# THE PATROL MARKER LEADS THE ROW. A tick used to be any
-# USER row containing `session-poker.sh tick`, which the injected canonical-sdlc SKILL.md
-# body also contains; it is now a row whose FIRST TOKEN is `bionic-patrol session=<sid8>`
-# for this session. hooks/patrol-duties-gate.sh reads no other shape, so a fixture carrying
-# the old one leaves this hook inert and every assertion about it vacuous.
+# THE PATROL MARKER LEADS THE ROW. A tick is a USER row whose FIRST TOKEN is
+# `bionic-patrol session=<sid8>` for this session — not any row containing
+# `session-poker.sh tick`, which the injected canonical-sdlc SKILL.md body also contains.
+# hooks/patrol-duties-gate.sh reads no other shape, so a fixture carrying another leaves this
+# hook inert and every assertion about it vacuous.
 printf '%s\n' \
   "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"bionic-patrol session=${SID:0:8} — Patrol tick. Run: bash hooks/session-poker.sh tick\"}}" \
   '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","input":{"file_path":"/x"}}],"usage":{"input_tokens":1000}}}' \
@@ -541,7 +510,7 @@ payload_for() {
     session-start)
       jq -n --arg s "$SID" --arg c "$cwd" '{session_id:$s,cwd:$c,hook_event_name:"SessionStart",source:"startup"}' ;;
     # The carrier's question: a command whose rm target is a variable, which it answers deny.
-    # A bypass session's lead asks: the carrier answers only in bypass and auto mode (T20).
+    # A bypass session's lead asks: the carrier answers only in bypass and auto mode.
     permission-answer)
       jq -n --arg s "$SID" --arg c "$cwd" '{session_id:$s,cwd:$c,permission_mode:"bypassPermissions",hook_event_name:"PermissionRequest",tool_name:"Bash",tool_input:{command:"rm -f $TR"},permission_suggestions:[]}' ;;
   esac
@@ -584,12 +553,9 @@ expect_eq "a project's FIRST artifact, written into .bionic before any run exist
 
 section "5d — ONE session-id guard: a malformed or empty key silences all seven, and the stop of an agent (REQ-1h, AC-1h.2)"
 #
-# WHAT THIS IS FOR. The T10 census measured the shape guard
-# `case "$SID" in *[!A-Za-z0-9_-]*) exit 0 ;; esac` in exactly SIX of the fifteen preamble
-# hooks; nine had no shape check at all, background-suite-guard blanked the variable instead
-# of exiting, and two substituted the literal `unknown` and carried on. REQ-1h says there is
-# one guard and every hook takes it, so the property is asserted here the only way a
-# convention can be — by DRIVING all fifteen, not by grepping for a `case`.
+# WHAT THIS IS FOR. There is one session-key shape guard and every one of the fifteen preamble
+# hooks takes it, so the property is asserted here the only way a convention can be — by
+# DRIVING all fifteen, not by grepping for a `case`.
 #
 # THE FIXTURE IS THE STRONGEST ONE, not the weakest: an OPEN run with every precondition
 # seeded and the engagement marker present. The ONLY thing wrong with it is the session key.
@@ -642,7 +608,7 @@ sidguard_fixture() {
 
 # THE STANDING DECISION LINE is session-start's one line to EVERY session,
 # printed above every exit, so a bad key leaves it standing: under a malformed or empty key
-# session-start's stdout is exactly this line, and nothing keyed to the session beside it (T30).
+# session-start's stdout is exactly this line, and nothing keyed to the session beside it.
 SIDGUARD_STANDING='bionic: any decision or choice between approaches you put to the user goes through the bionic:decision skill — invoke it.'
 
 for hook in $GUARD_FIFTEEN; do
@@ -677,12 +643,11 @@ done
 
 # ── the stop of an agent's SECOND key, which the guard above cannot see
 #
-# The orchestrator's stop of an agent once read its session key TWICE from two sources: the
-# resolved value for the engagement guard, and a raw payload read further down that built
-# the roster filename. With a clean environment value and a malformed payload value the
-# engagement guard passes on the good key and the roster path is built from the bad one —
-# so the guard rows above are all green while the hook addresses a file outside the state
-# directory. That is why this event is driven alone here.
+# A hook that read its session key TWICE — the resolved value for the engagement guard, a raw
+# payload read for the roster filename — would pass the guard on a clean environment value and
+# build the roster path from a malformed payload value: the guard rows above all green while the
+# hook addresses a file outside the state directory. That is why the stop of an agent is driven
+# alone here.
 SG_DIV=$(sidguard_fixture stop@TaskStop "sidguard-stopguard-divergent")
 drive_sid stop@TaskStop "$SG_DIV" "$SID" 'bad/../id'
 expect_absent "the stop of an agent: a malformed PAYLOAD key never reaches a path it builds" \
@@ -692,7 +657,7 @@ expect_absent "the stop of an agent: a malformed PAYLOAD key never reaches a pat
 # it. Nothing may appear there.
 expect_eq "the stop of an agent: …and the traversed key addressed no file" "no" \
   "$([ -e "$SG_DIV/.bionic/tmp/id.state" ] && echo yes || echo no)"
-# THE STATIC HALF, which is what actually closes it (AC-1h.2's own measurement): the raw
-# read is gone, so there is one source and the divergence has nowhere to enter.
+# THE STATIC HALF, which is what actually closes it: no raw read, so there is one source and
+# the divergence has nowhere to enter.
 
 finish
