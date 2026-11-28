@@ -1536,7 +1536,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
   acc="$(git -C "$root" rev-parse --verify -q "refs/heads/${onto}" 2>/dev/null)"
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
-  # THE GUARD, BEFORE ANY LANDING TREE (D31): the accepted head and the row's head; the refusal is
+  # THE GUARD, BEFORE ANY LANDING TREE: the accepted head and the row's head; the refusal is
   # handed the writer's tree and branch.
   if c="$(_wt_bionic_committed "$root" "$acc" "$head")"; then
     c="${c%/}"
@@ -1560,7 +1560,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
   [ -n "$now" ] || { _wt_refuse "no-launch-row row=${row} roster=${roster0} — ready reads the row's suites off the roster row the walls read"; return 2; }
   _line_bound_to "$root" "$lsid" "$plan" || { _wt_refuse "no-bound-session row=${row} plan=${plan} roster=${roster} — the session that holds the row's launch line is not bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), say ready again"; return 2; }
   [ -n "$launch" ] || launch="$now"
-  # AN UNREAD RULING HOLDS THE LANDING (wave-33 T10; REQ-1 AC-1.4, D1). A ruling the orchestrator
+  # AN UNREAD RULING HOLDS THE LANDING. A ruling the orchestrator
   # recorded for this writer and nobody has shown it is printed here, marked shown (lib/roster.sh
   # `ruling_take_unread`, the commit wall's same read), and the row is not entered in the line: the
   # writer reads it, acts on it, and says ready again, which then passes. Before any record is written.
@@ -1569,7 +1569,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
     printf '%s\n' "$c"
     return 2
   fi
-  # A RUN OPEN AT UPGRADE CONTINUES (wave-28 T21; D26, AC-7.2). A row 1.12.0 wrote carries no `lands_on=`; its
+  # A RUN OPEN AT UPGRADE CONTINUES. A row 1.12.0 wrote carries no `lands_on=`; its
   # record of the brief's `Suites:` is `suites_allowed=`, and those are the suites `ready` proves (`_line_lands`).
   lands="$(_line_lands "$now")"; c=$?
   key="${lands%%|*}"; lands="${lands#*|}"; suites="${lands#*|}"; lands="${lands%%|*}"
@@ -1577,7 +1577,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
     3) _wt_refuse "no-lands-on row=${row} name=${name:-<none>} ${key}=${lands} — no suite to run; land ${wt} --by-hand --reason '<why>'"; return 2 ;;
     1) _wt_refuse "lands-on-unreadable row=${row} ${key}=${lands} — name suites bare, or land ${wt} --by-hand --reason '<why>'"; return 2 ;;
   esac
-  # THE SUITE BAR (wave-39 T39; D1, AC-3.2): a Lands-on suite promising more than LINE_SUITE_BAR is refused
+  # THE SUITE BAR: a Lands-on suite promising more than LINE_SUITE_BAR is refused
   # here, before any record, lease or runner: the writer splits it and says ready again. Exit 1, the row's to fix.
   c="$(_line_too_long "$suites" "$wt" "$root" "$acc" "$head")"
   [ -z "$c" ] || { printf '%s\n' "$c"; return 1; }

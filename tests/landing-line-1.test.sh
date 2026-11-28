@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/landing-line-1.test.sh — the landing line, part 1 of 2: §EVENTS through §OWED.
 #
-# THE SUITE IS TWO PARTS (wave-39 T35; D1, D13, REQ-3 AC-3.3). One landing-line.test.sh promised more than the suite
+# THE SUITE IS TWO PARTS. One landing-line.test.sh promised more than the suite
 # bar, ten minutes of the gate's promise, so it runs as two suites cut at a section boundary. Its governing header, its
 # model world and the helpers both parts share are in tests/landing-line.prelude.sh, sourced below after the framework.
 #
@@ -998,8 +998,7 @@ ll_kill_bg "$T6_BG" "$RT6"
 expect_eq "(t6m) …and no stalled event" "" "$(ll_ev "$RT6" stalled)"
 
 section "§STALL-LINE: a stall says which end line the suite's log lacks (AC-25.1)"
-# A suite that exits 0 and prints no end line is no verdict, so the entry stalls on its second run. The stall used to
-# name the two logs and no more, and a writer could not tell a suite that died from one that never printed its summary.
+# A suite that exits 0 and prints no end line is no verdict, so the entry stalls on its second run.
 # The line names the end line `ready` reads, `<suite>: <p>/<t> passed, <f> failed`, and the suite it read it for.
 RSL="$(ll_rworld)"
 ( cd "$RSL/.worktrees/T1" && world_suite a none >/dev/null ) && git -C "$RSL/.worktrees/T1" commit -qam "T1: a prints no end line"

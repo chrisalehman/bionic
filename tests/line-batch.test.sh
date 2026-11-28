@@ -1,21 +1,12 @@
 #!/bin/bash
 # tests/line-batch.test.sh — the line carries the landing; the writer's call only enters it.
 #
-#   §NO-CALLER  `ready` from a row's tree prints QUEUED and exits 0 while the row's suite still waits on its go file,
-#               so nothing is published when the call ends. The line's drainer, a process in its own group and not
-#               the call's, carries the entry: once the go file is planted, the row's `published` line appears with
-#               no `ready` process alive, and the drainer exits with the line empty. A second ready while a drainer
-#               lives starts no second one.
-#   §REVIVE     an open entry with no drainer alive: the tick's revive starts one (`line_drain_ensure`), which lands
-#               the row; with a live drainer the same call starts nothing.
+#   §NO-CALLER  ready prints QUEUED and exits; the line's drainer, in its own process group, lands the row after.
+#   §REVIVE     an open entry with no drainer alive has one started; a live drainer is left alone.
 #
-# FIXTURE FIDELITY: the model world of tests/landing-line.prelude.sh, a real `git init` with the working branch
-# checked out at its root, the row's tree and its launch line on the session's roster. The suite is a real file in
-# the row's commit that waits on a go file this suite plants. The call is the tree under test's spawn-worktree.sh.
-# SYNTHESIZED: the go file, the suite's body.
-#
-# ANTI-VACUITY: each absence (no publish at the call's end, no second drainer) sits beside its positive on the same
-# record in the same world (the publish once go is planted, the first drainer's pid).
+# FIXTURE FIDELITY: the model world of tests/landing-line.prelude.sh, the tree under test's spawn-worktree.sh.
+# SYNTHESIZED: the suite's body and the go file it waits on.
+# ANTI-VACUITY: each absence sits beside its positive in the same world.
 #
 # Usage: bash tests/line-batch.test.sh
 
