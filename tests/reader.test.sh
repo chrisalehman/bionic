@@ -46,6 +46,8 @@
 #   §SESSION    an order, a handoff and a session are the log's, each the last of its kind; a session counts once,
 #               by its first act.
 #   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built.
+#   §FOLD-SHELL in a hold the step and an approval answer from the fold read into this shell, with no program on PATH, as
+#               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
 #               head, question, criterion and scope.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
