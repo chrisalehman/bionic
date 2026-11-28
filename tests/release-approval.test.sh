@@ -1327,7 +1327,7 @@ expect_eq "OWN-ROWS-1 the card renders (exit 0) and its so-far line lists the ro
   "0|yes" "$FC_RC|$(fc_has "$(fc_sofar)" "1 row made on the orchestrator's own call: T4")"
 
 section "§AGAINST-ANY: --against takes any row or criterion of the run, and the card's bottom line says withhold and fix first"
-# FC_GOOD's AC-1.1 is proved and puts no decision, and T1 is a landed row. fails-when: --against a proved criterion or a
+# FC_GOOD's first criterion is proved and puts no decision, and its first row has landed. fails-when: --against a proved criterion or a
 # row is refused because the card holds no decision of it, or the bottom line still recommends the approvals.
 fc_plan "$FC_GOOD"
 fc_page --preview
