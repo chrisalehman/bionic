@@ -1,0 +1,43 @@
+# tests/lib/carry.sh — the wait for the line's carry, which every driver of `ready` reads a landing through. The
+# drainer writes a row's words to the drain log between `carry <row> <commit>` and `carried <row> rc=<n>`.
+
+carry_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <run log> -> the line's drain log beside it
+carry_at() { if [ -f "$1" ]; then wc -c < "$1" | tr -d ' '; else echo 0; fi; }   # <drain log> -> its length now
+
+# carry_answer <drain log> <row | empty> <from byte> <call's words> <call's rc> [tenths] -> CARRY_OUT, CARRY_RC: the
+# call's, or once it said QUEUED, its next carry's past <from>; rc 1 and CARRY_RC `timeout` when none ended in time.
+carry_answer() {
+  local log="$1" row="$2" from="$3" i=0 t
+  CARRY_OUT="$4"; CARRY_RC="$5"
+  [ -n "$row" ] || row="$(printf '%s\n' "$4" | sed -n 's/^QUEUED \([^ ]*\) .*/\1/p' | head -1)"
+  [ -n "$row" ] && printf '%s\n' "$4" | grep -q "^QUEUED $row " || return 0
+  while [ "$i" -lt "${6:-1200}" ]; do
+    t="$(tail -c +$((from + 1)) "$log" 2>/dev/null)"
+    case "$t" in "carried $row rc="*|*$'\n'"carried $row rc="*)
+      CARRY_OUT="$(printf '%s\n' "$t" | awk -v r="$row" '$1 == "carry" && $2 == r { o = ""; on = 1; next }
+        on && $1 == "carried" && $2 == r { printf "%s", o; exit } on { o = o (o == "" ? "" : "\n") $0 }')"
+      CARRY_RC="$(printf '%s\n' "$t" | sed -n "s/^carried $row rc=//p" | head -1)"
+      return 0 ;;
+    esac
+    i=$((i + 1)); sleep 0.1
+  done
+  CARRY_OUT=""; CARRY_RC=timeout; return 1
+}
+
+# carry_call <drain log> <tenths> <command…> -> the command's words and code, then its carry's; a carry that did not
+# end in time prints UNCARRIED, stops the drainer and exits 75.
+carry_call() {
+  local log="$1" n="$2" from out rc
+  shift 2
+  from="$(carry_at "$log")"
+  out="$("$@" 2>&1)"; rc=$?
+  printf '%s\n' "$out"
+  if carry_answer "$log" "" "$from" "$out" "$rc" "$n"; then
+    [ "$CARRY_OUT" = "$out" ] || printf '%s\n' "$CARRY_OUT"
+    return "$CARRY_RC"
+  fi
+  printf 'UNCARRIED %s — no carry of it ended in %ss; the line'"'"'s words are in %s\n' \
+    "$(printf '%s\n' "$out" | sed -n 's/^QUEUED \([^ ]*\) .*/\1/p' | head -1)" "$((n / 10))" "$log"
+  [ ! -f "$log.pid" ] || kill "$(cat "$log.pid")" 2>/dev/null
+  return 75
+}

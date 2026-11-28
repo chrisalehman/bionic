@@ -19,7 +19,7 @@
 #                            After each command the run's log as it stood is kept as <dir>/logs/<n>.log, and the
 #                            plan's checksum before and after it is a line `<label>|<before>|<after>` of
 #                            <dir>/plan-sums: what the run's log and the plan were at every point of the run.
-#                            RH_WITHIN=<seconds> bounds each rehearsed ready's wait at the world's gate (300 unset).
+#                            RH_WITHIN=<seconds> bounds each rehearsed ready's wait for its carry (300 unset).
 #
 #   Every state starts the same way, at version 15 (_rh_fresh): the skill invoked, the planner's page with its header
 #   and goal, the configuration card, and Steps 0 to 3 each through its card, its approval and its advance, the plan
@@ -151,13 +151,13 @@ _rh_do() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-# _rh_ready <label> -> the row's ready, run from RH_CWD by _rh_do: 0 only when it printed LANDED. WAITING and BUSY exit
-# 0 as ordinary answers, so the landing is read from the line ready printed, never from its exit.
+# _rh_ready <label> -> the row's ready, run from RH_CWD by _rh_run with the line's carry of it (tests/lib/carry.sh), RH_WITHIN
+# seconds at most: 0 only when the carry printed LANDED.
 _rh_ready() {
   local why
-  _rh_do "$1" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" ready --within "${RH_WITHIN:-300}" || return 1
+  _rh_run "$1" carry_call "$RH_REC/line/drain.log" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" ready
   printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^LANDED ' && return 0
-  why="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m 1 -E '^(WAITING|BUSY) ')" || why="$(printf '%s\n' "$DOOR_OUT" | tail -n 1)"
+  why="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m 1 -E '^(UNCARRIED|RED|CONFLICT|STALLED|GUARD|REFUSED) ')" || why="$(printf '%s\n' "$DOOR_OUT" | tail -n 1)"
   printf 'rehearse %s: %s did not land: %s\n' "$RH_STATE" "$1" "$why" >&2
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
@@ -803,6 +803,7 @@ fi
 DOOR_BRANCH="wave/01-x"
 # shellcheck source=/dev/null
 . "${BIONIC_SCRIPTS_DIR}/tests/lib/door.sh" || return 1 2>/dev/null || exit 1
+. "${BIONIC_SCRIPTS_DIR}/tests/lib/carry.sh" || return 1 2>/dev/null || exit 1
 # shellcheck source=/dev/null
 declare -F seal_fixture >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/seal-fixture.sh" || return 1 2>/dev/null || exit 1
 

@@ -170,7 +170,7 @@
 #             every other request one suite's measured cost, resources.sh's `_res_suite_cores`. Live
 #             load is the backstop: the readings above. The seconds are the key's recorded duration
 #             (`_gate_seconds`), scaled by the load now over the load each run was admitted under,
-#             which the landing's time limit reads (line.sh `_line_time_for`), 0 with none. While the memory reading is unknown (-1) a
+#             0 with none. While the memory reading is unknown (-1) a
 #             command is admitted only when nothing admitted is unfinished. A whole request admitted
 #             is admitted alone.
 #   duration  at gate_end: the seconds from admitted to ended and the cores the run used, one line
