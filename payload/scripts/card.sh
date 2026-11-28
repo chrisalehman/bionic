@@ -2711,6 +2711,7 @@ CF_CHECKED
 #   reply       <the word a reply names the first decision's other choice by>
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | handholds | ratio | acceptance | regression | review   <the line, as the verb words it>
+#               (ratio may come more than once: each is one line the release check printed, drawn in order)
 #   findings    <n> <fixed> <awaiting your decision> <carried> <the rows that fix them, space-separated>
 #               [<the carried findings no deferral in the run's log holds, `<question> #<n>`, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>          (R: carried by its record alone)
@@ -2779,7 +2780,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       goal) RL_GOAL[${#RL_GOAL[@]}]="${l#goal"$CARD_TAB"}" ;;
       sofar) RL_SF="${CARD_CELLS[1]:-}" ;;
       handholds) RL_HH="${CARD_CELLS[1]:-}" ;;
-      ratio) RL_TR="${CARD_CELLS[1]:-}" ;;
+      ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${CARD_CELLS[1]:-}" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
@@ -2883,7 +2884,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
     printf '\n'
     [ -z "$RL_SF" ] || _card_hang 3 "$RL_SF"
     [ -z "$RL_HH" ] || _card_hang 3 "$RL_HH"
-    [ -z "$RL_TR" ] || _card_hang 3 "$RL_TR"
+    [ -z "$RL_TR" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TR"
   fi
   printf '\nTests\n'
   _card_hang 3 "$RL_TACC"; _card_hang 3 "$RL_TREG"

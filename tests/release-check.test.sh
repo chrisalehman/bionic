@@ -69,6 +69,9 @@
 #                   landing that writes the entry, a range spanning that change and a run with no base refuse it.
 #   §NUMBERS-FLOOR  from 2.3.0 an entry with no landing numbers fails, by hand and at the landing that writes it, and
 #                   is a note at a landing that leaves it as it was; the 2.2.0 entry with none passes.
+#   §COPIES         a risen six-line run or 60-character message is refused with its sites and copy:<id>;
+#                   one kept from the base, or moved, passes.
+#   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are refused.
 #
 # FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory with real
 # commits; nothing is a mock of git. The list file lives outside every checkout and holds one
@@ -77,7 +80,7 @@
 #
 # Usage: bash tests/release-check.test.sh
 #
-# pins: tests/lib/release-check.sh tests/lib/name-scan.sh
+# pins: tests/lib/release-check.sh tests/lib/name-scan.sh tests/lib/copies.sh
 
 set -uo pipefail
 
@@ -1060,5 +1063,86 @@ expect_eq "(nf4) a landing that leaves the entry as it was passes, told of it as
 NF_FN="$(awk '/^NUMS_RULE_FROM=/' "$CHECK")"
 expect_eq "(nf5) the floor is the release after 2.2.0, compared as dotted integers by the Known limits' own comparison" \
   "NUMS_RULE_FROM=2.3.0" "$NF_FN"
+
+section "§COPIES — an added copy is refused by its sites and name; a kept or moved one passes"
+
+# The base's lib.sh holds a seven-line block and a long message; cp.block is the block as the rule reads it.
+COPIES="${BIONIC_SCRIPTS_DIR}/tests/lib/copies.sh"
+CP="$TMP/copies"; fx_repo "$CP" 2.2.4 2.2.4
+cat > "$TMP/cp.block" <<'EOF'
+cp_reader() {
+local a="$1" b="$2"
+printf '%s %s\n' "$a" "$b"
+case "$a" in x) b=1 ;; esac
+[ -n "$b" ] || return 1
+echo "read $a and $b"
+}
+EOF
+sed 's/cp_reader/cp_writer/; s/read /wrote /' "$TMP/cp.block" > "$TMP/cp.block2"
+CP_MSG='the fixture prints this message once at its base, and it is long enough to be counted'
+{ printf '#!/bin/bash\n'; cat "$TMP/cp.block"; printf 'echo "%s"\n' "$CP_MSG"; } > "$CP/lib.sh"
+fx_commit "$CP" "the block"; CP_B="$(git -C "$CP" rev-parse HEAD)"
+cp_id() { git hash-object --stdin | cut -c1-12; }   # <text on stdin> -> its copy name's twelve
+CP_ID="$(cp_id < "$TMP/cp.block")"; CP_ID2="$(cp_id < "$TMP/cp.block2")"; CP_MID="$(printf '%s\n' "$CP_MSG" | cp_id)"
+cp_tip() {  # <name> <text eval'd in the repository> [<from>] -> the commit of a branch off <from> (the base) it edits
+  git -C "$CP" checkout -q -B "cp-$1" "${3:-$CP_B}" && ( cd "$CP" && eval "$2" ) && fx_commit "$CP" "$1" && git -C "$CP" rev-parse HEAD
+}
+cp_check() { OUT="$(cd "$CP" && env BIONIC_CHECK_BASE="$1" BIONIC_CHECK_HEAD="$2" bash "$CHECK" "$LIST" 2>&1)"; RC=$?; }
+cp_said() { printf '%s\n' "$OUT" | /usr/bin/grep "^$1"; }   # <prefix> -> OUT's lines that open with it
+cp_ask() { printf "(copy:%s); call the one home, or ask the person: approve copy:%s '<their words>'" "$1" "$1"; }
+CP_ADD="$(cp_tip add "sed 's/^/    /' '$TMP/cp.block' > other.sh")"
+CP_TWICE="$(cp_tip twice "cp '$TMP/cp.block2' x.sh && cp '$TMP/cp.block2' y.sh")"
+CP_MSGT="$(cp_tip msg "printf 'say_it() { echo \"%s\"; }\n' '$CP_MSG' > m.sh")"
+CP_KEPT="$(cp_tip kept "printf '#!/bin/bash\n:\n:\n:\n' > code.sh" "$CP_ADD")"
+CP_FILL="$(cp_tip fill "awk 'BEGIN { for (i = 0; i < 10; i++) print \"one_filler_line\" }' > fill.sh")"
+CP_MOVE="$(cp_tip move "cp '$TMP/cp.block' moved.sh && { printf '#!/bin/bash\n'; printf 'echo \"%s\"\n' '$CP_MSG'; } > lib.sh")"
+git -C "$CP" checkout -q -B main "$CP_B"
+expect_eq "(cp0) setup: six tips, and the block read" "6|1" \
+  "$(printf '%s\n' "$CP_ADD" "$CP_TWICE" "$CP_MSGT" "$CP_KEPT" "$CP_MOVE" "$CP_FILL" | /usr/bin/grep -c '^[0-9a-f]\{40\}$')|$(/usr/bin/grep -c '^cp_reader() {$' "$TMP/cp.block")"
+cp_check "$CP_B" "$CP_ADD"
+expect_eq "(cp1) a block that stands elsewhere: one line naming both sites and the copy" \
+  "1|1|release-check: copy: 7 lines at lib.sh:2 also stand at other.sh:1 $(cp_ask "$CP_ID")" \
+  "$RC|$(lines_of "$OUT")|$(cp_said 'release-check: ')"
+cp_check "$CP_B" "$CP_TWICE"
+expect_eq "(cp2) a new block added twice is refused the same" \
+  "1|release-check: copy: 7 lines at x.sh:1 also stand at y.sh:1 $(cp_ask "$CP_ID2")" "$RC|$(cp_said 'release-check: ')"
+cp_check "$CP_B" "$CP_MSGT"
+expect_eq "(cp3) a long message another line prints is refused, naming both" \
+  "1|release-check: copy: the message at lib.sh:9 is also printed at m.sh:1 $(cp_ask "$CP_MID")" "$RC|$(cp_said 'release-check: ')"
+cp_check "$CP_ADD" "$CP_KEPT"
+expect_eq "(cp4) a copy that stood at the base passes" \
+  "0|0|copies: none added since ${CP_ADD:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+cp_check "$CP_B" "$CP_MOVE"
+expect_eq "(cp5) a moved block passes" \
+  "0|0|copies: none added since ${CP_B:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+cp_check "$CP_B" "$CP_FILL"
+expect_eq "(cp5b) one line ten times is one run at one site: it passes" \
+  "0|0|copies: none added since ${CP_B:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+OUT="$(cd "$CP" && bash "$COPIES" "$CP_B" "$CP_ADD" 2>&1)"; RC=$?
+expect_eq "(cp6) the library by hand says the same, unprefixed" \
+  "1|copy: 7 lines at lib.sh:2 also stand at other.sh:1 $(cp_ask "$CP_ID")" "$RC|$OUT"
+
+section "§COPY-APPROVED — the person's typed approval admits a copy, and the pass line names it"
+
+# The release card's world, its run bound to this session; a piece adds the block twice.
+CA_T="$TMPROOT/ca-piece"; git -C "$RFC" worktree add -q -b ca-piece "$CA_T" HEAD; CA_B="$(git -C "$CA_T" rev-parse HEAD)"
+sed 's/^/  /' "$TMP/cp.block" > "$CA_T/lib/y.sh"; cp "$TMP/cp.block" "$CA_T/lib/z.sh"; fx_commit "$CA_T" "the copy"
+CA_H="$(git -C "$CA_T" rev-parse HEAD)"
+ca_copies() { OUT="$(cd "$RFC" && env BIONIC_CHECK_PROJECT="$RFC" bash "$COPIES" "$CA_B" "$CA_H" 2>&1)"; RC=$?; }
+ca_events() { /usr/bin/grep -c "^run/v1|ev=approval|key=copy:$CP_ID|by=Dana Fixture|" "$FC_REC/run.log"; }
+CA_PASS="copies: 1 added since ${CA_B:0:8}, each approved: copy:$CP_ID at lib/y.sh:1 = lib/z.sh:1"
+fc_plan "$FC_GOOD"
+ca_copies
+expect_eq "(ca0) unapproved, the copy is refused" "1|copy: 7 lines at lib/y.sh:1 also stand at lib/z.sh:1 $(cp_ask "$CP_ID")" "$RC|$OUT"
+poke "$RFC" approve "copy:$CP_ID" 'words nobody typed here'
+expect_eq "(ca1) untyped words are refused and write nothing" "1|0" "$RC|$(ca_events)"
+CA_W='yes, keep that copy of the reader'
+fc_typed "$CA_W"
+poke "$RFC" approve "copy:$CP_ID" "$CA_W"
+expect_eq "(ca2) typed words write one approval of the name" "0|1" "$RC|$(ca_events)"
+ca_copies
+expect_eq "(ca3) approved, it passes, the line naming it" "0|$CA_PASS" "$RC|$OUT"
+OUT="$(cd "$RFC" && env BIONIC_CHECK_PROJECT="$RFC" BIONIC_CHECK_BASE="$CA_B" BIONIC_CHECK_HEAD="$CA_H" bash "$CHECK" "$LIST" 2>&1)"
+expect_eq "(ca4) the check prints that line and no refusal" "$CA_PASS|" "$(cp_said 'copies: ')|$(cp_said 'release-check: copy')"
 
 finish
