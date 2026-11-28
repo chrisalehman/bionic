@@ -176,7 +176,7 @@ expect_block "27d …and with that file gone is refused for it, named as before"
 # Section 28: a criterion's cells are read in the shell, each arm as it was
 # The matrix arm reads each criterion's tier and evidence once a commit, in the shell. FIXTURE FIDELITY: eg_page's run at
 # 15, Step 6, rigor double, its criterion's evidence review passing at the head, so the auditor arm is satisfied and the
-# cell under test is what refuses; the newest proof naming AC-1.1 is the evidence the arm reads.
+# cell under test is what refuses; the newest proof naming the criterion is the evidence the arm reads.
 # fails-when: the cell read admits an unknown tier (28b), a value of blanks (28c), an `n/a` in either case on a live tier
 # (28d), or a path with a `..` component (28e); or refuses a well-formed cell (28a).
 
