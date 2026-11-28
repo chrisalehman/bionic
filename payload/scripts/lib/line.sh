@@ -1694,7 +1694,7 @@ _line_ended() {  # <row> <rc>
 # never carries one refusal forever. <itself> is the command that started it, which a moved branch starts again in this
 # process (`_line_one_head`).
 line_drain() {  # <plan> <itself> -> 0 once no entry is open
-  local plan="${1:-}" lk rec root head row com rc again c
+  local plan="${1:-}" lk rec root head row rc again c
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
@@ -1726,10 +1726,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
       [ -n "$(_line_batch "$rec" "$head")" ] && _line_drain_take "$lk" && continue
       return 0
     fi
-    for row in $(printf '%s\n' "$_LINE_BATCH" | cut -f1); do
-      com="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$row" '$1 == r { print $3 }')"
-      printf 'carry %s %s\n' "$row" "$com"
-    done
+    printf '%s\n' "$_LINE_BATCH" | awk -F'\t' '{ print "carry " $1 " " $3 }'
     _line_carry "$plan" "$rec" "$root" "$again"; rc=$?
     _line_carry_end
     [ "$rc" -eq 0 ] && continue
@@ -1941,11 +1938,7 @@ _line_carry() {  # <plan> <rec> <root> <again>
     head="$(line_head "$plan")"
     _line_count_git "$plan" "$rec" "$root" "$head"
     all="$(_line_entries "$rec" "$head")"
-    for row in $(printf '%s\n' "$_LINE_BATCH" | cut -f1); do
-      case $'\n'"$all" in *$'\n'"$row"$'\t'*) continue ;; esac
-      IFS=$'\t' read -r _ name _ _ _ tr _ <<< "$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$row" '$1 == r')"
-      _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; _line_ended "$row" $?; return 0
-    done
+    ! _line_gone "$plan" "$rec" "$root" "$all" || return 0
     # 1. THE STACK, in line order. A row waits while the entry ahead of it has no candidate; its candidate is built again
     # whenever its base or its commit is not the one it was built of. A conflict with the accepted head returns the row;
     # one with an entry ahead cuts the batch before it, so it waits for the next batch, built on what is then the head.
@@ -2080,14 +2073,7 @@ LINE_ALL
     said="$(line_publish "$plan" "$top" 2>&1)"; rc=$?
     case $rc in
       0) [ -z "$said" ] || printf '%s\n' "$said"
-         while IFS=$'\t' read -r -u 3 row name _ _ _ tr c _; do
-           [ "$c" != - ] || c=""; LINE_SID="$c"
-           printf 'LANDED %s %s\n' "$row" "$cand"; _line_debt "$plan" "$row"; _line_review_born "$plan"; _line_owed "$rec" "$root" "$row" "$cand" "$name" "$tr"
-           printf 'carried %s rc=0\n' "$row"
-         done 3<<LINE_LANDED
-$_LINE_BATCH
-LINE_LANDED
-         _LINE_BATCH=""; return 0 ;;
+         _line_gone "$plan" "$rec" "$root" "$(_line_entries "$rec" "$(line_head "$plan")")"; return 0 ;;
       3|75) : ;;
       4) [ -n "$held" ] || printf '%s\n' "$said"; held=1 ;;
       6) c="$(_wt_bionic_committed "$root" "$head" "$cand")"; c="${c%/}"
@@ -2098,6 +2084,20 @@ LINE_LANDED
     esac
     sleep "$LINE_POLL"
   done
+}
+
+# Each row of the batch that left the fold, published by the batch or by a person's own git merge, or closed by anything
+# else, ends. rc 0 when one did.
+_line_gone() {  # <plan> <rec> <root> <entries>
+  local row name tr s c=1
+  while IFS=$'\t' read -r -u 3 row name _ _ _ tr s _; do
+    case $'\n'"$4" in *$'\n'"$row"$'\t'*) continue ;; esac
+    [ "$s" != - ] || s=""; LINE_SID="$s"
+    _line_closed "$2" "$row" "$name" "$1" "$3" "$tr"; _line_ended "$row" $?; c=0
+  done 3<<LINE_GONE
+$_LINE_BATCH
+LINE_GONE
+  return "$c"
 }
 
 # A ROW'S OWN CHECKS, over its own range <base>..<candidate>, before any suite. rc 0 passed; 1 the row returned, its
