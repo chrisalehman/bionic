@@ -1284,6 +1284,11 @@ _line_bound_to() {  # <root> <sid> <plan>
   [ -n "${2:-}" ] && p="$(session_plan "$1" "$2")" && _line_same_file "$p" "$3"
 }
 
+# The run's log refused a landing's write: one refusal, with what to do next when <again> names it.
+_line_unwritable() {  # <record> <branch> [<again>]
+  _wt_refuse "record-unwritable why=proofs-unwritable path=${1} branch=${2}${3:+ — the run's log cannot be written, so nothing is published; make it writable, $3}"
+}
+
 # ---------------------------------------------------------------------------- the hand landing
 # `spawn-worktree.sh land <tree> --by-hand --reason '<why>'` (D9, AC-5.1): the person's landing.
 # The tree is judged as land judged it (lib/worktree.sh `_wt_land_checks`) and by the `.bionic` guard
@@ -1348,14 +1353,14 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
     c="${c%/}"; _wt_refuse_bionic "$wt" "$branch" "$onto" "${c%% *}" "${c#* }" "$(_wt_bionic_kind "$root" "$acc")"; return 2
   }
   rec="$(line_record "$plan")" && _wt_proofs_prove "$rec" || {
-    _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch} — the run's log cannot be written, so nothing is published; make it writable, land again"; return 2
+    _line_unwritable "$rec" "$branch" "land again"; return 2
   }
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
   by="$(git -C "$root" config user.name 2>/dev/null)"
   [ -n "$by" ] || by="$(git -C "$root" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
   by="${by//|/}"; [ -n "$by" ] || by="-"
-  _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" "$suites" >/dev/null || { _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch}"; return 2; }
+  _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" "$suites" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   # The person's verdicts go in before the publish: the publish's own reading of
   # the reviews the row answers (`_line_born_close`) judges the row by them, so a born row's landing closes its ask.
   if [ -n "$suites" ]; then
@@ -1606,15 +1611,14 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
   debt="${debt%% *}"; case "$debt" in ?*.test.sh) : ;; *) debt=- ;; esac
   case "${name}${debt}" in *'|'*|'') _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
   rec="$(line_record "$plan")" && _wt_proofs_prove "$rec" || {
-    _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch} — the run's log cannot be written, so nothing is published; make it writable, say ready again"; return 2
+    _line_unwritable "$rec" "$branch" "say ready again"; return 2
   }
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the line's drainer starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
   # THE ENTRY, THEN ITS DRAINER. The ready event is one append; the drainer is looked for after it, so a drainer
   # ending as the event lands either reads it on its last look or is gone by the time this call looks.
   line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
-    "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" >/dev/null \
-    || { _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch}"; return 2; }
+    "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_drain_log "$rec")"
   line_drain_ensure "$plan" "$rec" "$drainer" \
     || printf 'drainer: none started; the watcher'"'"'s pass starts one while the entry is open\n'
@@ -1921,8 +1925,7 @@ EOF
       [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
       c="$(line_build "$_LINE_LT" "$base" "$com" "$branch")"; rc=$?
       case $rc in
-        0) line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${_LINE_LT}" >/dev/null \
-             || { _wt_refuse "record-unwritable why=proofs-unwritable path=${rec} branch=${branch}"; return 2; }
+        0) line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${_LINE_LT}" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
            continue ;;
         1) if [ "$base" = "$head" ]; then
              line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
