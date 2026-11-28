@@ -51,8 +51,7 @@ _notify_home() {
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(_notify_home)"; }
 
-# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no whatever it says, and moves no
-# path, so the claude home and its transcripts are read as before.
+# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no and moves no path.
 notify_declared() {
   [ "${BIONIC_NOTIFY:-}" = off ] && return 1
   local f; f="$(notify_file)"
