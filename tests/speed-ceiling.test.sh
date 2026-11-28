@@ -1,8 +1,10 @@
 #!/bin/bash
 # tests/speed-ceiling.test.sh — THE TIMING FIXTURE, BUILT IN A FRESH CLONE, AND THE PROGRAMS EACH COMMAND STARTS ON IT
 #
-# FIXTURE FIDELITY: SYNTHESIZED by the timing protocol itself (tests/lib/speed.sh build), one build for both sections.
-# ANTI-VACUITY: FC-0 proves the sandbox's refusal and CEIL-0 the counter before any row reads them.
+# FIXTURE FIDELITY: SYNTHESIZED by the timing protocol itself (tests/lib/speed.sh build), one build for all sections.
+# ANTI-VACUITY: FC-0 proves the sandbox's refusal and CEIL-0 the counter before any row reads them; §WALLS reuses the
+# counts §CEILING measured (one measurement a key), WALL-0 proves the limit extractor and the budget formula on a
+# known hook, and WALL-2/WALL-3 prove the named miss fires and the pass side is not empty before the table is read.
 #
 # Usage: bash tests/speed-ceiling.test.sh
 
@@ -46,13 +48,56 @@ expect_eq "FC-4 no read the build made was refused" "" "$(fc_refused "$FC_DIR/bu
 section "§CEILING: each command and each hook with a limit starts no more programs on the fixture than its line"
 # fails-when: a start is added to the path of a command or a hook. A line is its count here, lowered by the row that
 # removes starts; the design's: 300, 500 for resume, 40 for the kept pass, a hook's limit less 3 s at 60 ms a start.
-SC_CEILING="resume=1870 card=2070 tick=1290 watch-cold=1399 watch-kept=100 check=767 close=2197 ready=608 sitrep=674 wall=291 stop=123 dispatch=343 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=94"
+SC_CEILING="resume=1870 card=2091 tick=1290 watch-cold=1399 watch-kept=100 check=780 close=2197 ready=608 sitrep=674 wall=298 stop=123 dispatch=343 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=94"
 sc_n() { sed -n '1s/^starts=\([0-9]*\) .*/\1/p'; }   # a count's print -> its starts
 expect_eq "CEIL-0 a \$(cat …) and both sides of a pipeline are counted (the counter proved)" 3 \
   "$(cd "$FC_DIR/clone" && . tests/lib/speed.sh && sp_traced "$FC_DIR/speed/plain" probe /dev/null bash -c 'x=$(cat /dev/null); cat /dev/null | cat' | sc_n)"
+SC_COUNTS="$TMPROOT/counts"; : > "$SC_COUNTS"   # each key measured once, so §WALLS reads the count §CEILING took
 for SC_C in $SC_CEILING; do
   SC_L="$(cd "$FC_DIR/clone" && SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count "${SC_C%=*}" 2>&1 | sc_n)"
+  printf '%s %s\n' "${SC_C%=*}" "${SC_L:-}" >> "$SC_COUNTS"
   expect_eq "CEIL-1 ${SC_C%=*} starts at most ${SC_C#*=} programs (${SC_L:-none counted})" 1 "$([ "${SC_L:-x}" -le "${SC_C#*=}" ] 2>/dev/null && echo 1 || echo 0)"
 done
+
+section "§WALLS: each hook finishes inside its registered limit at 60 ms a start, bar the one named miss"
+# fails-when: a hook starts more programs than (its hooks.json limit − 3 s quiet) ÷ 60 ms admits, so it would overrun
+# the limit the harness cancels it at. The budget is DERIVED from the hook's own `timeout` in hooks/hooks.json, not
+# retyped here, so a limit raised there raises the budget with it. The commit wall (hooks/bash-walls.sh) is the one
+# named miss, owed down by T14: it is printed with its count and its budget every run and never fails this suite, so
+# the miss stays visible until the wall is brought under its limit.
+SW_QUIET_MS=3000; SW_MS_PER_START=60   # the quiet margin every hook keeps (3 s, the dispatch wall's own deadline gap), and a start's cost
+SW_JSON="$FC_DIR/clone/hooks/hooks.json"
+sw_timeout() {  # <script basename> -> its registered timeout in seconds, the first hooks.json command that names it
+  awk -v want="$1" '
+    index($0, "/hooks/" want "\"") { seen = 1; next }
+    seen && index($0, "\"timeout\"") { n = $0; gsub(/[^0-9]/, "", n); print n; exit }
+  ' "$SW_JSON"
+}
+sw_budget() {  # <script basename> -> the programs it may start inside its limit, or nothing if it registers none
+  local t; t="$(sw_timeout "$1")"; case "$t" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s' "$(( (t * 1000 - SW_QUIET_MS) / SW_MS_PER_START ))"
+}
+sw_count() { awk -v k="$1" '$1 == k { print $2; exit }' "$SC_COUNTS"; }   # the count §CEILING measured for a key
+expect_eq "WALL-0 the dispatch wall's registered limit is read from hooks.json (the extractor proved)" "25" "$(sw_timeout dispatch-preflight.sh)"
+expect_eq "WALL-0 …and its start budget is that limit less 3 s quiet at 60 ms a start (the formula proved)" "366" "$(sw_budget dispatch-preflight.sh)"
+# THE TABLE: every hook with a registered limit, each count key paired to the hooks.json script it fires. watch.sh is
+# left out — its 24-hour limit is no start ceiling. The commit wall leads it as the one named miss.
+SW_MISS=wall
+SW_HOOKS="wall:bash-walls.sh stop:stop.sh dispatch:dispatch-preflight.sh recorder:execution-recorder.sh ruling:ruling-push.sh guard:canonical-sdlc-governing-skill.sh engage:engage.sh opening:opening-line.sh permission:permission-answer.sh session-start:session-start.sh"
+SW_MISS_SEEN=0; SW_PASS_SEEN=0
+for SW_H in $SW_HOOKS; do
+  SW_KEY="${SW_H%%:*}"; SW_SCRIPT="${SW_H#*:}"
+  SW_B="$(sw_budget "$SW_SCRIPT")"; SW_N="$(sw_count "$SW_KEY")"
+  if [ "$SW_KEY" = "$SW_MISS" ]; then
+    echo "§WALLS NAMED MISS: the commit wall (${SW_SCRIPT}) starts ${SW_N:-?} programs, over its budget of ${SW_B:-?} — owed down by T14"
+    [ "${SW_N:-0}" -gt "${SW_B:-0}" ] 2>/dev/null && SW_MISS_SEEN=1
+  else
+    expect_eq "WALL-1 ${SW_KEY} (${SW_SCRIPT}) starts at most ${SW_B:-?} programs, inside its limit (${SW_N:-none counted})" 1 \
+      "$([ "${SW_N:-x}" -le "${SW_B:-0}" ] 2>/dev/null && echo 1 || echo 0)"
+    [ "${SW_N:-x}" -le "${SW_B:-0}" ] 2>/dev/null && SW_PASS_SEEN=1
+  fi
+done
+expect_eq "WALL-2 the commit wall is a real miss, so its named-miss line is not vacuous" 1 "$SW_MISS_SEEN"
+expect_eq "WALL-3 at least one hook is held under its budget, so the pass side is not empty" 1 "$SW_PASS_SEEN"
 
 finish

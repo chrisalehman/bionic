@@ -869,8 +869,8 @@ roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <projec
 # brief stands at `<record>/briefs/<name>.md`, so the log is found with no read of the plan. The event carries the
 # row, the name, the role, the session, the call's id and the brief's path and sum, the contract the agent was given.
 # It writes no cell: a row's state and its agent are read from the log (lib/units.sh `_units_live`). A launch with no
-# row or no brief (a researcher, a probe) is no row's, and appends nothing. `cancel` appends the one event that takes
-# the launch back (the shape `units_dispatch_back` writes), for a launch the wall refused after recording it.
+# row or no brief (a researcher, a probe) is no row's, and appends nothing. `cancel` takes the launch back for a
+# launch the wall refused after recording it, through the one writer of that event, lib/units.sh `units_dispatch_back`.
 roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
   local r="$1" row brief name abs
   line_field_v row "$r" row; line_field_v brief "$r" brief; line_field_v name "$r" name
@@ -883,7 +883,13 @@ roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
   # shellcheck source=/dev/null
   ( . "$_RULING_LIB_DIR/log.sh" >/dev/null 2>&1 && . "$_RULING_LIB_DIR/reader.sh" >/dev/null 2>&1 || exit 0
     RUN_LOG="$(reader_log_in "${abs%/briefs/*}")"; [ ! -L "$RUN_LOG" ] || exit 0
-    [ "${2:-}" != cancel ] || { log_append cancel of=dispatch "row=$row" "name=$name"; exit; }
+    # `cancel` has ONE home, lib/units.sh `units_dispatch_back`; this delegates to it rather than write its own, so the
+    # event keeps a single writer (tests/one-reader.test.sh §WRITERS). The row's plan names the run whose log it goes to.
+    if [ "${2:-}" = cancel ]; then
+      _rde_plan="$(line_field "$r" plan)"; case "$_rde_plan" in ''|/*) ;; *) _rde_plan="$BIONIC_ROOT/$_rde_plan" ;; esac
+      declare -F units_dispatch_back >/dev/null 2>&1 && units_dispatch_back "$_rde_plan" "$row" "$name"
+      exit
+    fi
     plan="$(line_field "$r" plan)"; case "$plan" in ''|/*) ;; *) plan="$BIONIC_ROOT/$plan" ;; esac; crit=""
     if [ -f "$plan" ] && . "$_RULING_LIB_DIR/plan-read.sh" >/dev/null 2>&1; then
       crit="$(plan_read_criterion_sums "$plan" | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "," : ""), $1, $2 }')"
