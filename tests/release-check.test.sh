@@ -66,7 +66,7 @@
 #                   is a note at a landing that leaves it as it was; the 2.2.0 entry with none passes.
 #   §COPIES         a risen six-line run or 60-character message is refused with its sites and copy:<id>;
 #                   one kept from the base, or moved, passes.
-#   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are refused.
+#   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are not.
 #
 # FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory; nothing mocks git. The list file
 # lives outside every checkout and holds one made-up entry. The real tree is never written; §CORR reads its
@@ -468,7 +468,7 @@ expect_contains "(t1c) …and the numbers agree" "landing-numbers: 2.2.4 agrees"
 cp "$TMP/rn.plan" "$PL"
 rn_check "$(rn_entry "$(rn_note --on 2026-01-02T03:30:00Z)")"
 expect_status "(t2) the entry rendered again at the new head: the check passes" 0 "$RC"
-# A real CHANGELOG runs past a pipe's buffer; here the carrier is a merge of a long one.
+# A real CHANGELOG outruns a pipe's buffer: the carrier is a merge of a long one.
 RNL="$(rn_note --on 2026-01-02T04:30:00Z)"; git -C "$R" checkout -q -b carry
 { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n%s\n## 0.0.1 — 2026-01-01\n\n' "${RNL%rc=0}"
   awk 'BEGIN { for (i = 0; i < 20000; i++) print "- an older line" }'; } > "$R/CHANGELOG.md"
