@@ -46,7 +46,7 @@ expect_eq "FC-4 no read the build made was refused" "" "$(fc_refused "$FC_DIR/bu
 section "§CEILING: each command and each hook with a limit starts no more programs on the fixture than its line"
 # fails-when: a start is added to the path of a command or a hook. A line is its count here, lowered by the row that
 # removes starts; the design's: 300, 500 for resume, 40 for the kept pass, a hook's limit less 3 s at 60 ms a start.
-SC_CEILING="resume=1871 card=2070 tick=1291 watch-cold=1400 watch-kept=100 check=767 close=2188 ready=608 sitrep=674 wall=291 stop=123 dispatch=344 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=99"
+SC_CEILING="resume=1870 card=2070 tick=1290 watch-cold=1399 watch-kept=100 check=767 close=2182 ready=608 sitrep=674 wall=291 stop=123 dispatch=343 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=94"
 sc_n() { sed -n '1s/^starts=\([0-9]*\) .*/\1/p'; }   # a count's print -> its starts
 expect_eq "CEIL-0 a \$(cat …) and both sides of a pipeline are counted (the counter proved)" 3 \
   "$(cd "$FC_DIR/clone" && . tests/lib/speed.sh && sp_traced "$FC_DIR/speed/plain" probe /dev/null bash -c 'x=$(cat /dev/null); cat /dev/null | cat' | sc_n)"
