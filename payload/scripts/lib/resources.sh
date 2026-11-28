@@ -5,7 +5,7 @@
 #
 #   resources_probe                          what this machine IS      (facts)
 #   resources_budget <cores> <mem> <disk>    how wide a wave may run   (a ceiling)
-#   resources_pressure <cores>               how it is doing right now (a live reading)
+#   pressure_level <ceiling>                 how it is doing right now (a live reading)
 #
 # WHY IT EXISTS (spec AC-24, wave-bionic-1.4.0-update). Fan-out width was a number a human
 # guessed and then restated into every brief. It drifted, and it was wrong in both
@@ -24,7 +24,7 @@
 # THE BUDGET IS A CEILING, NOT A CONTROLLER (design-ledger S6, S7). `resources_budget` is a
 # PURE function of its three arguments — it opens no file, runs no command, reads no
 # environment variable. That is what makes it re-derivable and auditable: the same machine
-# facts always answer the same budget. `resources_pressure` is the separate live question,
+# facts always answer the same budget. `pressure_level` is the separate live question,
 # and the only thing a caller may do with it is HOLD, size down by the rung, or (at the kill
 # floor) stop something. Pressure never raises or lowers the ceiling; a moving ceiling is
 # precisely the drift class this file was written to remove.
@@ -37,8 +37,7 @@
 # BASH 3.2. No associative arrays, no `${var^^}`, no `mapfile`, and no floating-point
 # arithmetic — bash has none. The two non-integer constants (1.2 GB per suite, 0.5 GB per
 # tree) are converted to hundredths by `_res_hundredths` and the whole budget is computed in
-# integers; awk appears exactly once, for the one genuine float comparison in
-# `resources_pressure` (load_1m against cores × 1.5).
+# integers; awk does the float comparisons (load against cores × 1.5).
 #
 # EVERY CONSTANT CARRIES ITS DATUM (AC-24). A number with no provenance is the thing this
 # file exists to replace, so the comment beside each assignment is part of the contract and
@@ -111,17 +110,11 @@ WRITERS_MIN=2          # datum: 2026-09-02 — one writer is not a fan-out; two 
 WRITERS_MAX=32         # datum: 2026-09-02 stand-up — the hand-derived ceiling, and the
                        # point past which an orchestrator cannot read the returns.
 
-# ── pressure thresholds (AC-30). These decide HOLD and EMERGENCY, never the ceiling.
+# ── the load threshold. It bands the load, never the ceiling.
 
-HOLD_FREE_MB=1024      # datum: half MEM_RESERVE_GB — the reserve is the line the budget was
-                       # built to protect, so eating half of it is the warning, not the
-                       # emergency.
 HOLD_LOAD_FACTOR=1.5   # datum: 2026-09-02 — load_1m above 1.5 × cores is sustained
                        # oversubscription rather than a burst; below it, queueing is normal
                        # for a machine running suites.
-EMERGENCY_FREE_MB=256  # datum: kill at ~188 MB (tests/run.sh:83-89) — the floor sits just
-                       # above the measured kernel SIGKILL point, so the tick acts before
-                       # the kernel does.
 
 # ── pressure BANDS (AC-13, AC-14, design-ledger D3). These decide the RUNG — how much of
 # the Step-0 ceiling a consumer may use right now. They are constants beside the sensor and
@@ -190,44 +183,6 @@ _res_is_uint() {  # <string> — a non-negative decimal integer and nothing else
 
 # ─────────────────────────────────────────────────────────────────── resources_probe
 
-_res_free_mb() {  # currently reclaimable memory, in MB
-  # The override is what makes tests/resources.test.sh hermetic: a suite that had to wait
-  # for the machine to be quiet would be a suite nobody runs. It is read here rather than
-  # inside resources_pressure so the probe and the pressure reading agree.
-  if [ -n "${BIONIC_PROBE_FREE_MB:-}" ]; then
-    printf '%s' "${BIONIC_PROBE_FREE_MB}"
-    return 0
-  fi
-  case "$(uname -s 2>/dev/null)" in
-    Darwin)
-      # free + speculative + inactive is macOS's nearest equivalent to Linux MemAvailable:
-      # all three are reclaimable without swapping. `Pages free` ALONE is not the reading to
-      # take — a healthy macOS keeps it small on purpose, and a HOLD on that number would
-      # fire constantly on an idle machine.
-      vm_stat 2>/dev/null | awk '
-        /page size of/ { for (i = 1; i <= NF; i++) if ($i == "of") { ps = $(i+1); break } }
-        /^Pages free:/        { f = $3 }
-        /^Pages speculative:/ { s = $3 }
-        /^Pages inactive:/    { n = $3 }
-        END {
-          gsub(/\./, "", f); gsub(/\./, "", s); gsub(/\./, "", n)
-          if (ps == "" || ps + 0 == 0) ps = 4096
-          printf "%d", ((f + s + n) * ps) / 1048576
-        }'
-      ;;
-    Linux)
-      # MemAvailable is the kernel's own answer and is preferred over MemFree for exactly
-      # the reason above. Older kernels without it fall back to MemFree + Cached.
-      awk '
-        /^MemAvailable:/ { avail = $2 }
-        /^MemFree:/      { free  = $2 }
-        /^Cached:/       { if (cached == "") cached = $2 }
-        END { printf "%d", (avail != "" ? avail : free + cached) / 1024 }' "${BIONIC_PROBE_PROC:-/proc}/meminfo" 2>/dev/null
-      ;;
-    *) printf '0' ;;
-  esac
-}
-
 _res_load_1m() {  # one-minute load average
   if [ -n "${BIONIC_PROBE_LOAD_1M:-}" ]; then
     printf '%s' "${BIONIC_PROBE_LOAD_1M}"
@@ -240,16 +195,15 @@ _res_load_1m() {  # one-minute load average
   esac
 }
 
-# _res_free_pct / _res_swap_pct — the two readings `free_mb` alone could not give (AC-13).
+# _res_free_pct / _res_swap_pct — the two percentage readings (AC-13).
 #
-# WHY THEY EXIST. `_res_free_mb` answers "how many MB are reclaimable", and on the machine
-# this wave was designed on that number read healthy (1767 MB, above HOLD_FREE_MB) while
-# swap sat at 69 % consumed — the charter's B-3 divergence exactly. A percentage is also
+# WHY THEY EXIST. A count of reclaimable MB, on the machine this wave was designed on, read
+# healthy (1767 MB) while swap sat at 69 % consumed — the charter's B-3 divergence exactly. A percentage is also
 # the only reading that means the same thing on an 8 GB machine and a 128 GB one, which is
 # what lets ONE band table serve both.
 #
 # UNREADABLE IS -1, NEVER 0. A sensor that cannot be read must not read as "nothing free":
-# that would be an emergency invented out of a missing command. `pressure_band` ignores a
+# that would be an emergency invented out of a missing command. `pressure_level` ignores a
 # -1 term outright, so an absent sensor degrades to the other terms — AC-13's "an
 # unreadable input degrades to today's reading, never to a hold".
 #
@@ -279,8 +233,7 @@ _res_free_pct() {  # system-wide free memory as a percentage, or -1 if unreadabl
         }')" || v=''
       ;;
     Linux)
-      # MemAvailable over MemTotal — the kernel's own answer, the same reading `_res_free_mb`
-      # prefers, expressed as the share of the machine rather than an absolute.
+      # MemAvailable over MemTotal — the kernel's own answer, as the share of the machine.
       v="$(awk '
         /^MemTotal:/     { total = $2 }
         /^MemAvailable:/ { avail = $2 }
@@ -710,63 +663,10 @@ resources_budget() {
     "$writers" "$suites" "$worktrees" "$test_jobs"
 }
 
-# ──────────────────────────────────────────────────────────────── resources_pressure
-
-# resources_pressure <cores> — the live reading, one line:
-#
-#   state=<ok|hold|emergency> free_mb=<n> load_1m=<f> free_pct=<n> swap_pct=<n>
-#
-# The two readings are echoed alongside the state so a caller can PRINT THE MEASUREMENT
-# rather than the verdict alone — AC-30 requires `HOLD <measurement>`, because a HOLD with
-# no number is indistinguishable from a bug.
-#
-# Precedence: emergency, then the memory hold, then the load hold. Memory outranks load
-# because memory is what kills; a busy machine finishes late, a starved one loses work.
-#
-# The one float comparison in this file is the load test, and it is done in awk. Both
-# readings honour BIONIC_PROBE_FREE_MB / BIONIC_PROBE_LOAD_1M so the thresholds can be
-# driven from either side without waiting on a real machine to get into trouble.
-resources_pressure() {
-  local cores="${1:-}"
-  if ! _res_is_uint "$cores" || [ "$cores" -lt 1 ]; then
-    printf 'resources_pressure: need <cores> as a positive integer, got: %s\n' "${1:-}" >&2
-    return 2
-  fi
-
-  local free_mb load_1m free_pct swap_pct state
-  free_mb="$(_res_free_mb)"
-  load_1m="$(_res_load_1m)"
-  _res_is_uint "$free_mb" || free_mb=0
-  case "${load_1m:-}" in
-    ''|*[!0-9.]*) load_1m=0 ;;
-  esac
-  # The two percentage readings are REPORTED, not judged here: `state=` keeps its exact
-  # HOLD/EMERGENCY meaning (the tick still reads it as advice to the model), and the bands
-  # that do read the percentages live in `pressure_band` below.
-  free_pct="$(_res_free_pct)"
-  swap_pct="$(_res_swap_pct)"
-  _res_is_pct "$free_pct" || free_pct=-1
-  _res_is_pct "$swap_pct" || swap_pct=-1
-
-  state=ok
-  if [ "$free_mb" -lt "$EMERGENCY_FREE_MB" ]; then
-    state=emergency
-  elif [ "$free_mb" -lt "$HOLD_FREE_MB" ]; then
-    state=hold
-  elif awk -v l="$load_1m" -v c="$cores" -v f="$HOLD_LOAD_FACTOR" \
-         'BEGIN { exit !(l + 0 > c * f) }'; then
-    state=hold
-  fi
-
-  printf 'state=%s free_mb=%s load_1m=%s free_pct=%s swap_pct=%s\n' \
-    "$state" "$free_mb" "$load_1m" "$free_pct" "$swap_pct"
-}
-
 # ──────────────────────────────────────────────────── the band, the ring and the rung
 
 # WHAT THIS SECTION ADDS (spec R4; AC-13, AC-14, AC-16; design-ledger D3, D4).
 #
-#   pressure_band <free%> <swap%> <load> <cores>   one reading  -> clear|warning|critical|emergency
 #   pressure_sample [<cores>]                      take a reading and append it to the ring
 #   pressure_level <ceiling>                       the ring + the ceiling -> a rung in [1, ceiling]
 #
@@ -791,44 +691,6 @@ resources_pressure() {
 # warning = half, critical = a quarter, emergency = 1. Both halvings round UP, so a small
 # ceiling degrades to 1 rather than to 0. The ceiling itself is never exceeded and never
 # re-derived here — the same rule the budget block above lives under.
-
-pressure_band() {  # <free_pct> <swap_pct> <load_1m> <cores> -> clear|warning|critical|emergency
-  local free_pct="${1:-}" swap_pct="${2:-}" load_1m="${3:-}" cores="${4:-}"
-
-  if ! _res_is_pct "$free_pct" || ! _res_is_pct "$swap_pct"; then
-    printf 'pressure_band: need <free_pct> <swap_pct> as integers or -1, got: %s %s\n' \
-      "${1:-}" "${2:-}" >&2
-    return 2
-  fi
-  case "${load_1m:-}" in
-    ''|*[!0-9.]*)
-      printf 'pressure_band: need <load_1m> as a non-negative number, got: %s\n' "${3:-}" >&2
-      return 2 ;;
-  esac
-  if ! _res_is_uint "$cores" || [ "$cores" -lt 1 ]; then
-    printf 'pressure_band: need <cores> as a positive integer, got: %s\n' "${4:-}" >&2
-    return 2
-  fi
-
-  # A -1 term is UNREADABLE, not zero: every test below is guarded on `>= 0` first, so a
-  # missing sensor drops out of the decision instead of driving it (AC-13).
-  if [ "$free_pct" -ge 0 ] && [ "$free_pct" -lt "$BAND_FREE_EMERGENCY_PCT" ]; then
-    printf 'emergency\n'; return 0
-  fi
-  if { [ "$free_pct" -ge 0 ] && [ "$free_pct" -lt "$BAND_FREE_CRITICAL_PCT" ]; } ||
-     { [ "$swap_pct" -ge 0 ] && [ "$swap_pct" -ge "$BAND_SWAP_CRITICAL_PCT" ]; }; then
-    printf 'critical\n'; return 0
-  fi
-  # The load term shares HOLD_LOAD_FACTOR with the `state=` arm above — one owner for "how
-  # much queueing is normal" — and is the one float comparison here, so it is done in awk.
-  if { [ "$free_pct" -ge 0 ] && [ "$free_pct" -lt "$BAND_FREE_WARNING_PCT" ]; } ||
-     { [ "$swap_pct" -ge 0 ] && [ "$swap_pct" -ge "$BAND_SWAP_WARNING_PCT" ]; } ||
-     awk -v l="$load_1m" -v c="$cores" -v f="$HOLD_LOAD_FACTOR" \
-       'BEGIN { exit !(l + 0 > c * f) }'; then
-    printf 'warning\n'; return 0
-  fi
-  printf 'clear\n'
-}
 
 _pressure_ring_path() {  # the one machine-scoped ring (D4); BIONIC_PRESSURE_RING overrides
   if [ -n "${BIONIC_PRESSURE_RING:-}" ]; then
@@ -953,8 +815,8 @@ pressure_sample() {
 }
 
 # pressure_level <ceiling> — the rung, on stdout; `rung=<n>/<ceiling> band=<b> samples=<k>`
-# on stderr so a caller can print the reasoning beside the number (the same rule the
-# HOLD line above lives under: a verdict with no measurement is indistinguishable from a bug).
+# on stderr so a caller can print the reasoning beside the number: a verdict with no
+# measurement is indistinguishable from a bug.
 #
 # PURE, with one stated exception: it reads the ring and writes nothing, so two consumers at
 # one moment agree and calling it twice cannot move the answer. The exception is an EMPTY
@@ -983,19 +845,11 @@ pressure_level() {
     lines="$(_pressure_window_lines "$ring" "$now")"
   fi
 
-  # ONE AWK, NOT ONE SUBSHELL PER SAMPLE (Step-6 review P-3). This loop used to call
-  # `pressure_band` in a command substitution once per line in the window, and the window
-  # holds whatever the sample RATE put there — the recorder samples on every engaged Bash
-  # call, so a busy session measured 144 samples and 0.36 s of pure fork here, and the
-  # busier the machine the slower its own rung read. The banding is arithmetic on four
-  # fields; awk does it in the same pass that already reads them.
-  #
-  # `pressure_band` REMAINS THE OWNER of the thresholds and is still the function every
-  # other caller uses; this is its rules transcribed into the one place that needs them at
-  # volume. Two transcriptions can drift, so tests/resources.test.sh §K.2 drives both over
-  # the same table of samples and requires identical answers on every row, including the
-  # refusals — that agreement row is what makes this an optimisation rather than a second
-  # opinion.
+  # ONE AWK, NOT ONE SUBSHELL PER SAMPLE. The window holds whatever the sample RATE put
+  # there — the recorder samples on every engaged Bash call, so a busy session measured 144
+  # samples, and a fork per sample was 0.36 s of the rung read. The banding is arithmetic on
+  # four fields; awk does it in the same pass that already reads them, and this awk is the
+  # one owner of the bands.
   local n=0 ranks=''
   if [ -n "$lines" ]; then
     ranks="$(printf '%s\n' "$lines" | LC_ALL=C awk -F'|' \
@@ -1006,7 +860,7 @@ pressure_level() {
       # and a missing sensor drops out of the decision instead of driving it (AC-13).
       function ispct(v) { return (v == "-1") || (v ~ /^[0-9]+$/) }
       $0 == "" { next }
-      # The same refusals pressure_band makes, and a refused sample is not counted.
+      # A sample with a field it cannot read is refused, and a refused sample is not counted.
       !ispct($2) || !ispct($3) { next }
       $4 == "" || $4 !~ /^[0-9.]+$/ { next }
       $5 !~ /^[0-9]+$/ || ($5 + 0) < 1 { next }

@@ -302,7 +302,7 @@ section "§ORDER: the tick orders dispatch — FILL offers the longest remaining
 # membership is unchanged: only its order, and so which rows the writer gap's trim keeps.
 # FIXTURE FIDELITY: s47_plan's table at 15, each link a dep: two chains, T1 (10) → T2 (10) = 20 and T3 (30) → T4 (40) → T5 (50)
 # = 120, and T6 (20) alone, tying T1 at 20. Table order offers T1 first; chain order offers T3. The leases are
-# opened by the gate's own writer (`gate_landing_open`), carried by this test's live process, at planted ages.
+# opened by the gate's own writer (`gate_landing_open`), carried by this test's live process, oldest first.
 # fails-when: FILL names T1 ahead of T3; the writer gap of one keeps T1; the gate line names no widths, names a
 # younger landing ahead of an older, or answers a younger landing more than 0; SPLIT? stays on the CHAIN line, or the
 # SPLIT line prints while the fill is full.
@@ -319,8 +319,8 @@ or_plan() {  # <writers> -> the fixture plan at 15, each chain's link a dep on t
 }
 or_gate() { s47_lines gate | sed -n 's/^.* widths: //p'; }   # -> the gate line's widths field
 or_fill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T'; }   # -> the FILL line, never its "FILL —" sentence
-or_lease() {  # <landing key> <first>:<seq> -> a lease the gate's writer opens, carried by this test's process
-  bash -c '. "$1/gate.sh" && gate_landing_open "$2" "$3" 3600 "$4"' _ "$OR_LIB" "$1" "$$" "$2" >/dev/null
+or_lease() {  # <landing key> -> a lease the gate's writer opens, carried by this test's process
+  bash -c '. "$1/gate.sh" && gate_landing_open "$2" "$3"' _ "$OR_LIB" "$1" "$$" >/dev/null
 }
 or_ask() { bash -c '. "$1/gate.sh" && gate_width_ask "$2"' _ "$OR_LIB" "$1"; }   # <landing key> -> the gate's answer
 
@@ -347,8 +347,8 @@ or_plan 8
 poke_pressure "$ROR" 8192 1.0 tick
 expect_nonempty "OR-6 precondition: the gate line is printed" "$(s47_lines gate)"
 expect_eq "OR-6b no lease open: the gate line ends widths: none" "none" "$(or_gate)"
-# Three leases, opened in name order with their ages reversed, so file order is not age order: LC is the oldest.
-or_lease or:w01:LA 1020:3; or_lease or:w01:LB 1010:2; or_lease or:w01:LC 1000:1
+# Three leases, opened in reverse name order, so file order is not age order: LC is the oldest.
+or_lease or:w01:LC; or_lease or:w01:LB; or_lease or:w01:LA
 # The widths are a gate reading, as the load is: they move no digest, so each tick below forgets it to print in full.
 expect_eq "OR-7 precondition: the gate's writer opened three lease files" "3" "$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 OR_N="$(or_ask or:w01:LC)"
@@ -363,11 +363,6 @@ expect_regex "OR-8b …on the one gate line, after room=" '^poker: gate share=.*
 OR_TAB="$( . "$OR_LIB/gate.sh" && IFS='	' read -r w <<< "$(gate_width_ask or:w01:LC)" && printf '%s' "$w" )"
 expect_eq "OR-8c a gate read under a tab IFS answers LC its width and keeps all three leases" \
   "2|3" "$OR_TAB|$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
-# LC's carrier leaves it WAITING: the lease is kept but orders no one, so LB is the oldest the gate answers.
-bash -c '. "$1/gate.sh" && gate_landing_leave "$2" "$3"' _ "$OR_LIB" or:w01:LC "$$"
-forget_digest "$ROR"; poke_pressure "$ROR" 8192 1.0 tick
-expect_eq "OR-9 a lease left WAITING drops off the line, and the next oldest, LB, is answered its width" \
-  "or:w01:LB=2,or:w01:LA=0" "$(or_gate)"
 rm -rf "$BIONIC_GATE_DIR/leases"
 
 section "§QUIET-LANDING: the quiet check reads the row's live landing carrier and the gate's open request for its agent before the mtimes (wave-39 T22; REQ-16 AC-16.1; D21)"

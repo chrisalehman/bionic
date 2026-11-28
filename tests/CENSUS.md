@@ -285,7 +285,7 @@ cmd-class.test.sh | §C4 | keep | payload/scripts/lib/walls.sh wall_background_s
 cmd-class.test.sh | §C5 | duplicate | payload/scripts/lib/walls.sh: the per-wall step-aside when cmd-class.sh will not load deleted or made to refuse; the closed walls' WANT widened to the classifier | bash-walls.test.sh §10
 cmd-class.test.sh | §C6 | keep | rule: lint — a hook in payload/hooks/ gains a `$(dirname "$0")/` source, or a WANT or per-wall table basename, that resolves nowhere or outside the checkout, so the sweep's SRC_BAD names it | none (searched 'SRC_LITERALS' and 'lexnorm' in tests/)
 cmd-class.test.sh | §C6 — the session never invoked the skill: neither hook is there (AC-6, AC-20) | duplicate | hooks/bash-walls.sh:231 the engagement guard deleted, so farm-out denies and audits an unengaged suite command and the compound refuses an unengaged push; payload/scripts/lib/run.sh:860 the symlink refusal deleted, so a linked marker engages | protect-main.test.sh §Section 1, canonical-sdlc-evidence-gate-2.test.sh §Section 34
-cmd-class.test.sh | §C7 | keep | payload/scripts/lib/cmd-class.sh cmd_suite_targets: a chain answers its first suite only, so `bash tests/a.test.sh && bash tests/b.test.sh` names a.test.sh alone; (targets [bash tests/a.test.sh && …]) goes red while cross-gate-agreement-2.test.sh S13.3's single-suite round trip stays green | none (searched 'cmd_suite_targets' in tests/)
+cmd-class.test.sh | §C7 | keep | payload/scripts/lib/cmd-class.sh cmd_suite_claims: a chain claims its first suite only, so `bash tests/a.test.sh && bash tests/b.test.sh` names a.test.sh alone; (targets [bash tests/a.test.sh && …]) goes red while cross-gate-agreement-2.test.sh S13.3's single-suite round trip stays green | none (searched 'targets_of' in tests/)
 cmd-class.test.sh | §TABLE | keep | payload/scripts/lib/cmd-class.sh CMD_HEAVY_TABLE: a heavy class name spelled again in gate.sh, walls.sh or booked.sh (TB2), or a table row the classifier no longer answers for (TB3) | none (searched 'HEAVY-CLASS-TABLE' and 'cmd_class_heavy' in tests/)
 
 ## command-relay.test.sh
@@ -343,7 +343,7 @@ cross-gate-agreement-1.test.sh | §BR | keep | payload/scripts/lib/run.sh sessio
 cross-gate-agreement-2.test.sh | §CG | keep | hooks/poker/tick.sh sched_plan_current: the `step="${current%[ab]}"` strip deleted, so current: 3a and 3b read as no step while run_open calls them open (CG.1) | none (searched 'current%[ab]' and 'sched_plan_current' in tests/)
 cross-gate-agreement-2.test.sh | §S15 | keep | payload/scripts/lib/stop.sh swept_marker_write: two fields of the landing-swept/v1 line written in another order, so the writer no longer reproduces the captured marker byte for byte (S15); readers that parse by key stay green | none (searched 'landing-swept.captured' and 'swept_marker_write' in tests/)
 cross-gate-agreement-2.test.sh | §S13 | keep | rule: lint — a second reconciler of a row's files= against a --name-status diff planted in payload/scripts/lib/, so the S18.1 sweep reads 2 (S18.1); also brief_validate_fields stops de-duplicating the Suites: set (S13.2) | none (searched 'brief_validate_fields' and 's18_reconcilers' in tests/)
-cross-gate-agreement-2.test.sh | §S13b | keep | payload/scripts/lib/cmd-class.sh cmd_suite_claims: a trailing `2>&1` piped to tee no longer stripped from the claimed run, so the claim differs from the run `brief_contract` stored (S13b loop) | none (searched 'cmd_runs_norm' and 'cmd_suite_claims' in tests/)
+cross-gate-agreement-2.test.sh | §S13b | keep | payload/scripts/lib/cmd-class.sh cmd_suite_claims: a trailing `2>&1` piped to tee no longer stripped from the claimed run, so the claim differs from the run `brief_contract` stored (S13b loop) | none (searched 'cmd_suite_claims' in tests/)
 cross-gate-agreement-2.test.sh | §S13c | duplicate | hooks/dispatch-preflight.sh: the deny render keeps only the first grammar finding the library raised, so a brief with two faults names one (S13c cases); a library mutation moves both sides and leaves the agreement green | dispatch-preflight-3.test.sh §combined-deny
 cross-gate-agreement-2.test.sh | §S19 | keep | rule: lint — an unanchored doctoring site (a sed into a mutant copy with no anchor call above it) planted in tests/landing-gate.test.sh, so the site sweep counts one bare site (S19.4) | none (searched 'anchor' sites and 's19_block_sites' in tests/)
 
@@ -753,7 +753,7 @@ handoff-file.test.sh | §CLOSED | keep | payload/scripts/lib/handoff.sh: a deliv
 handoff-file.test.sh | §READERS | keep | hooks/session-poker.sh `_HANDOFF_ISO_RE` left on `written:` alone, so a new-shape file with a later dispatch is never STALE (R1), or `instant:` ignored, so an old-shape file is (R4 stays the guard) | none (searched '_HANDOFF_ISO_RE' in tests/)
 handoff-file.test.sh | §RESUME | keep | hooks/session-poker.sh resume: the arm step skipped at wave scale, so no Patrol stamp exists after resume (RS3, RS3b) | none (searched 'resume <file>' and 'poker: armed' in tests/)
 handoff-file.test.sh | §BRANCH-AGREE | duplicate | payload/scripts/lib/plan.sh plan_integration_branch: the frontmatter read before ## SDLC State, so the verb and close-out name trunk (BR1b) | close-out-1.test.sh §BRANCH-AGREE
-handoff-file.test.sh | §POINTER-AGREE | keep | payload/scripts/lib/handoff.sh handoff_file_of: close-out's check naming another file than the one the handoff verb writes, so the closed form and the verb part (PA0, PA4) | none (searched 'handoff_file_of' in tests/)
+handoff-file.test.sh | §POINTER-AGREE | keep | payload/scripts/close-out.sh co_handoff_where: close-out's check naming another file than the one the handoff verb writes, so the closed form and the verb part (PA0, PA4) | none (searched 'would write the closed form' in tests/)
 
 ## hook-adoption.test.sh
 
@@ -915,7 +915,7 @@ line-batch.test.sh | §RETURNED | keep | payload/scripts/lib/line.sh line_return
 
 ## live-agents.test.sh
 
-live-agents.test.sh | §A | duplicate | payload/scripts/lib/agents.sh: the file stops parsing, loses live_agents or live_agents_has, or writes to stderr when sourced | live-agents.test.sh §B
+live-agents.test.sh | §A | duplicate | payload/scripts/lib/agents.sh: the file stops parsing, loses live_agents or live_agents_status, or writes to stderr when sourced | live-agents.test.sh §B
 live-agents.test.sh | §B | keep | payload/scripts/lib/agents.sh live_agents: a tool_result whose content is an array of text blocks no longer read, so "array-shaped tool_result content -> same one line" goes red | none (searched 'entry_tool_result_array' and 'live_agents' in tests/)
 live-agents.test.sh | §C | keep | payload/scripts/lib/agents.sh live_agents: the STALE path prints no teammates, so "STALE still prints the newest answer's teammates" goes red | none (searched 'stale age=' in tests/)
 live-agents.test.sh | §D | keep | payload/scripts/lib/agents.sh live_agents: an answer with no Teammates block read as unrecognised, so it exits 4 instead of FRESH with zero lines | live-agents.test.sh §G (kept here by the one-catcher rule, first in census order)
@@ -925,7 +925,7 @@ live-agents.test.sh | §G | duplicate | payload/scripts/lib/agents.sh live_agent
 live-agents.test.sh | §H | keep | payload/scripts/lib/agents.sh live_agents: freshness measured against the first prompt instead of the last, so "…one more prompt appended -> exit 3 (STALE)" reads 0 | none (searched 'last user prompt' and 'live_agents' in tests/)
 live-agents.test.sh | §J | keep | payload/scripts/lib/agents.sh live_agents: the answer located by its body text instead of the tool_use_id join, so a Bash result echoing a real answer is adopted (exit 0 instead of 4) | none (searched 'tool_use_id join' and 'forged' in tests/)
 live-agents.test.sh | §K | keep | payload/scripts/lib/agents.sh live_agents: the transcript parsed whole by one jq, so a torn last line or a non-JSON line costs the answer ("malformed and untimestamped lines -> the answer is still read") | none (searched 'not json at all' with 'live_agents' in tests/)
-live-agents.test.sh | §L | keep | payload/scripts/lib/agents.sh live_agents_has: the name matched as a prefix, so "a prefix of a live name is absent -> exit 1" reads 0 | none (searched 'live_agents_has' in tests/)
+live-agents.test.sh | §L | keep | payload/scripts/lib/agents.sh live_agents_status: the name matched as a prefix, so "a prefix of a live name is absent -> exit 1" reads 0 | none (searched 'call_name_rc' in tests/)
 live-agents.test.sh | §M | duplicate | payload/scripts/lib/agents.sh live_agents: a path writes a second stderr line or none | live-agents.test.sh §B, live-agents.test.sh §C, live-agents.test.sh §E
 live-agents.test.sh | §N | keep | payload/scripts/lib/agents.sh live_agents: an inner pipeline left to fail under a caller's set -e, so STALE aborts the caller instead of returning 3 ("set -e caller: STALE returns 3") | none (searched 'set -euo pipefail' with 'live_agents' in tests/)
 live-agents.test.sh | §P | keep | payload/scripts/lib/agents.sh live_row_open: open read as `status = running` again, so an unknown third status word frees the slot ("an UNKNOWN third status word keeps the slot — fail-closed") | none (searched 'live_row_open' and 'live_agents_status' in tests/)
@@ -1407,12 +1407,10 @@ replay-bed.test.sh | §HALF | keep | payload/scripts/lib/reader.sh reader_events
 resources.test.sh | §A | keep | payload/scripts/lib/resources.sh: MEM_PER_SUITE_GB or MEM_RESERVE_GB changed, which no §B fixture reaches because the compute term binds in all of them ("MEM_PER_SUITE_GB" 1.2); the datum-comment and measurement greps read comments no program reads | none (searched 'MEM_PER_SUITE_GB' and 'MEM_RESERVE_GB' in tests/)
 resources.test.sh | §B | keep | payload/scripts/lib/resources.sh resources_budget: the compute term floor(cores / CORES_PER_SUITE) dropped, so 8c/8GB/100GB answers suites 5 instead of 4; the two Step-0 doc rows read a document | none (searched 'resources_budget' in tests/)
 resources.test.sh | §C | keep | payload/scripts/lib/resources.sh resources_probe: cores read from a sysctl other than hw.ncpu, so "cores agrees with sysctl hw.ncpu" goes red | none (searched 'resources_probe' in tests/)
-resources.test.sh | §D | keep | payload/scripts/lib/resources.sh resources_pressure: the load arm made at-or-above, so "load exactly 27.0 on 18 cores is not hold" reads hold | none (searched 'resources_pressure' in tests/)
 resources.test.sh | §E | keep | hooks/preflight-probe.sh: the attestation's budget derived from other values than the recorded machine's, so "the recorded budget is what the library derives from the recorded machine" goes red | none (searched 'budget=' in tests/; preflight-probe.test.sh pins only the budget line's shape)
 resources.test.sh | §F | keep | hooks/preflight-probe.sh --read: the unknown-version refusal deleted, so a version=9 record is accepted | none (searched 'version=9' and '\-\-read' in tests/; preflight-probe.test.sh drives accept, absent and read-only)
 resources.test.sh | §G | keep | hooks/preflight-probe.sh: with resources.sh missing the attestation still declares version 2 with empty fields instead of falling to version 1 | none (searched 'degraded attestation' and 'version=' in tests/)
 resources.test.sh | §H | keep | payload/scripts/lib/resources.sh: the free-percentage parse takes the first matching line, so the stub with a historic 99% reads 99 not 44 ("the LAST matching percentage line is the reading") | none (searched 'memory_pressure' and 'free_pct' in tests/)
-resources.test.sh | §I | keep | payload/scripts/lib/resources.sh pressure_band: the free edge made inclusive, so "free exactly 25 is clear, not warning" reads warning | none (searched 'pressure_band' in tests/)
 resources.test.sh | §J | keep | payload/scripts/lib/resources.sh pressure_sample: the prune's temp path made `${ring}.tmp.$$` again, so concurrent samplers of one shell lose lines ("12 concurrent samplers … leave 12 lines") | none (searched 'pressure_sample' in tests/; runner-width.test.sh seeds a ring, it does not sample concurrently)
 
 ## root.test.sh
@@ -2333,6 +2331,8 @@ render.test.sh §Section 13 — duplicate
 render.test.sh §Section 14 — prose pin
 render.test.sh §Section 15 — vacuous
 replay-bed.test.sh §HALF — gone with reader_brought
+resources.test.sh §D — cut with resources_pressure, which nothing shipped called
+resources.test.sh §I — cut with pressure_band, which nothing shipped called
 root.test.sh §0 — duplicate
 roots.test.sh §1 — duplicate
 roots.test.sh §2a — duplicate
