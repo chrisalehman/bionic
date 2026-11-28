@@ -429,15 +429,15 @@ gs_bind_decline_unengaged() { echo "canonical-sdlc [bind]: $1" >&2; }
 # failed seals nothing. Sealing at the before-arm's admit would record bytes that were never
 # written, and the next commit would read the honest plan as changed.
 #
-# THE FILE ON DISK IS WHAT IS SEALED, never the payload's body: the plan is what the commit gate
-# will compare, and an Edit's payload holds only a fragment of it.
+# THE FILE ON DISK IS SEALED ONLY WHEN IT IS THE BYTES THE BEFORE-ARM'S NOTE HOLDS (gs_owe_plan):
+# a hand line written beside the tool's, in its window, stays a change.
 #
 # ONLY THE PLAN OF AN OPEN RUN (`run_open`), with its log where the reader joins it
 # (`reader_log`): a plan of a delivered run, or a page the walk admits no record for, has no seal
 # for the gate to read, and one made here would be a stray.
 #
 # THE CALLER LEAVES THROUGH `exit 0` WHATEVER THIS ANSWERS. A lock held past its wait leaves the
-# plan's digest owed beside the seal (lib/seal.sh), so the admitted write still reads as the tool's;
+# before-arm's note standing (lib/seal.sh), so the admitted write still reads as the tool's;
 # an unwritable home costs the run a changed reading at its next commit, the safe direction. The line
 # on stderr and in the audit file is how the reader learns the seal was not made. A plan in no
 # repository has no home and no gate to read one, and is not worth a line.

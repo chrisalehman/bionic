@@ -7,28 +7,23 @@
 #
 # WHAT IT BUILDS, in the git checkout <root>, whose HEAD is the code that will read it: one wave run of <rows> Tasks
 # rows (default 100, at least 8) whose log holds about <lines> lines (default 5850), standing at <last step> (8, the
-# default: the two review rows pending, their launches taken back once their readings were recorded, the integrate row
-# open and the close row pending, every other row landed; or 7: the same with the release not yet approved). Beside the plan: its
-# requirements, spec and decision records, the record's files the log names, a project config naming a release check,
-# and a working branch `wave/01-fx` of one commit a row off HEAD, which is the plan's base. The record holds what a
-# recorded run's copy held at its integration: the integrate row's record and the continuation stand already, so the
-# tick lands that row and the close's check reads the continuation, as on the copy the speed profile was measured on. The run is the shape of a recorded double, multi-agent run
-# at its integration: born, launched, landed rows with their readies, candidates, verdicts, rulings and debts, the
-# person's approvals, decisions and asks, the whole runs, walks and reviews owed at its head, and turn stops; history
-# pads it to the length asked, in the kinds a long run piles up (whole-suite runs, verdicts, stops, debts, candidates).
+# default: the two review rows pending, the integrate row open and the close row pending, every other row landed; or
+# 7: the same with the release not yet approved). Beside the plan: its requirements, spec and decision records, the
+# record's files the log names, a project config naming a release check, and a working branch `wave/01-fx` of one
+# commit a row off HEAD, which is the plan's base. The integrate row's record and the continuation stand already, so
+# the tick lands that row and the close's check reads the continuation, as on the copy the speed profile was measured on.
 #
 # EACH LINE BY ITS OWN WRITER. The log's format has one home, lib/log.sh `log_append`, and nothing here formats a log
 # line: every event is written by the library function that writes its type (lib/proof.sh `proof_*_event`, lib/line.sh
 # `line_*_event`, lib/units.sh, lib/worktree.sh, lib/owed.sh), or, for a type whose writer is a hook acting on a
 # session's roster or a turn's state (dispatch, ruling, stop, standing, walk), by lib/line.sh `line_event`, the one
-# writer those types reach the appender through. The events are first listed as calls, one a line, a writer's name
-# and its arguments; the list is then cut into FIXTURE_JOBS segments (default 8), each written by its own shell into a
-# run of its own under a staging folder outside every repository (so no seal is taken a line), and the segments are
-# joined in order. Each line's instant is handed to its writer (LOG_AT), one minute apart and rising, ending at
-# FIXTURE_END_EPOCH (default now), so the join reads in the order written. The run is sealed once, as it then stands.
+# writer those types reach the appender through.
+#
+# KNOBS. FIXTURE_JOBS, the segments written at once (default 8); FIXTURE_END_EPOCH, the last line's instant (default
+# now); FIXTURE_LIB, the libraries the writers come from (default this checkout's).
 #
 # NO REAL RUN IS READ. Every name, path and sentence in the run is made here; nothing is read from another record, so
-# the build stands in a fresh clone that holds none (tests/speed-counts.test.sh §FRESH-CLONE).
+# the build stands in a fresh clone that holds none (tests/speed-ceiling.test.sh §FRESH-CLONE).
 #
 # EXITS. 0 built; 1 a writer refused or failed (the first refusal is named on stderr); 2 a usage fault.
 #

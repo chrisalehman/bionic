@@ -40,6 +40,8 @@
 #   §COST              a booked run's cores ride its cost line's fourth field, capped at the machine and floored
 #                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
+#   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
+#                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
 #                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
 #                      this shell with the id read back through a file) and SS.1-SS.3 (the names a suite does not inherit
 #                      are one list); §WIDTH holds GC.1-GC.3 (`_gate_cores`, the one count of usable cores)
@@ -1020,5 +1022,20 @@ mkdir -p "$BIONIC_GATE_DIR/requests"; for i in 1 2; do { printf 'key=a.test.sh\n
 expect_eq "RP.1 both killed requests are ended rc=137, and the record's log holds the one run line, rc=137, of the request naming it, no landing record beside it" \
   "137 137|run/v1|ev=run|rc=137|key=a.test.sh|kind=landing|tree=$D|landing=L1|request=1|run.log" \
   "$(field 1 rc) $(field 2 rc)|$(sed 's/|at=[^|]*$//' "${RP_REC%/*}/run.log" 2>/dev/null)|$(ls "${RP_REC%/*}" 2>/dev/null | paste -sd' ' -)"
+
+section "§PASS — a walk reads the store in one pass, each request's fields as its reader takes them"
+# fails-when: a walk reads each request's lines in the shell, or the pass takes a field otherwise than `_gate_read`.
+fresh pass; P="$BIONIC_GATE_DIR/requests"; mkdir -p "$P"
+for i in $(seq 1 30); do printf 'key=k%s\nkind=work\nwho=w:a\nasked=900\nholder=-\npeak=1\nended=950\nrc=0\nload=1' "$i" > "$P/$i"; done
+printf 'key=a\nkey=b\nwho=w:z\n' > "$P/31"
+PS_L="$( . "$GATE_LIB" 2>/dev/null; PS4='+ '; { set -x; gate_list; set +x; } 2>"$D/x" | wc -l )"
+PS_R="$(grep -c 'read -r' "$D/x")"
+expect_eq "PS.1 gate_list lists the 31 requests, reading at most three times a request ($PS_R reads)" "31 1" \
+  "$(echo $PS_L) $([ "$PS_R" -ge 31 ] && [ "$PS_R" -le 93 ] && echo 1)"
+ps_f() { printf '%s,' "$_R_key" "$_R_who" "$_R_ended" "$_R_load"; }
+expect_eq "PS.2 the pass takes the fields _gate_read takes, a later line winning and an unknown one ignored; a file gone is unread" \
+  "k1,w:a,950,1,b,w:z,,,|k1,w:a,950,1,b,w:z,,,|no 1" "$( . "$GATE_LIB" 2>/dev/null
+  for f in "$P/1" "$P/31"; do _gate_read "$f"; ps_f; done; printf '|'
+  _gate_pass "$P/1" "$P/31" "$P/no"; while IFS= read -r r; do _gate_take "$r" && ps_f || printf '|%s %s' "${_G_FILE##*/}" "$?"; done <<< "$_G_ROWS")"
 
 finish

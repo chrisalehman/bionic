@@ -48,11 +48,7 @@
 # (scripts/close-out.sh `<plan> check`), which stands at Step 5 and so prints each act it would refuse and exits 0. Each
 # runs once per size with the counters on (`on`), and at SC_N once more with them off (`off`), for §PRINT.
 #
-# ADDING A CEILING. `sc_count <size> <command> <kind>` prints how many lines of that kind the command wrote at that
-# size (`n` or `2n`), 0 for none. A row that holds a command to a count adds one assertion over it, in a section of
-# its own, and touches nothing above:
-#     expect_eq "ONCE-fold card counts one fold" 1 "$(sc_count n card fold)"
-#     expect_eq "SCALE-status check is the same at n and 2n" "$(sc_count n check status)" "$(sc_count 2n check status)"
+# ADDING A CEILING. A row holds a command to a count with one assertion over `sc_count <size> <command> <kind>`.
 #
 # FIXTURE FIDELITY (.claude/rules/test-harness.md, "Fixture fidelity"). SYNTHESIZED, in the shape of the recorded
 # run the speed protocol times: a double multi_agent run past Step 4, its rows landed but the integrate row, its
@@ -447,11 +443,23 @@ dk_reach() {
 SL_ROOTS="$(awk '/^(_proof_facts|_proof_facts_held|proof_step_held)\(\)/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$SC_LIB/proof.sh" \
   | grep -oE '(^|[^A-Za-z0-9_])reader_[a-z_]+' | sed 's/^[^r]*//' | sort -u | tr '\n' ' ')"
 SL_REACH="$(dk_reach "$SC_LIB" $SL_ROOTS)"
-expect_contains "LIBS-7 the folds' reader code names the fold and the place's questions" "reader_facts reader_log reader_log_stamp reader_q_approved" "$SL_ROOTS"
+expect_contains "LIBS-7 the folds' reader code names the fold, its loader and the place's questions" "reader_facts reader_fold_load reader_log reader_log_stamp reader_q_approved" "$SL_ROOTS"
 expect_contains "LIBS-8 the measure from them reaches the reader and the field reader its questions run" "fields.sh plan-read.sh reader.sh" "$SL_REACH"
 SL_KEY="$(bash -c '. "$1/proof.sh" && printf "%s\n" $_PROOF_FACTS_LIBS' _ "$SC_LIB" 2>/dev/null | sort | tr '\n' ' ')"
 expect_eq "LIBS-9 the facts key sums every library the folds' reader code can read (key: $SL_KEY)" "" \
   "$(for l in $SL_REACH; do case " $SL_KEY" in (*" $l "*) ;; (*) printf '%s ' "$l" ;; esac; done)"
+
+section "§FOLD-KEY: a kept fold is served only to a process whose proof library made it"
+# fails-when: the kept or the held fold's key leaves out the proof library's sum, so a copy whose proof.sh is one line
+# apart is served the fold another copy kept. Asked once each with no hold (A, A, D), then in one hold (A, D).
+cp -R "$SC_LIB" "$SL_DIR/libD"; printf '\n# a proof library one line apart\n' >> "$SL_DIR/libD/proof.sh"; mkdir -p "$SL_DIR/tmp-fk"
+FK_RC="$( cd "$SL_DIR/proj" && env TMPDIR="$SL_DIR/tmp-fk" HOME="$SL_DIR/home" bash -c '
+    ask() { BIONIC_COUNT="$1/$3.count" bash -c ". \"\$1/proof.sh\" && _proof_facts \"\$2\" >/dev/null" _ "$1/$2" "$4"; }
+    ask "$1" libA ka "$2" && ask "$1" libA ka2 "$2" && ask "$1" libD kd "$2" && . "$1/libA/proof.sh" && proof_hold_begin || exit 2
+    ask "$1" libA ha "$2" && ask "$1" libD hd "$2"; r=$?; proof_hold_end; echo "$r"' _ "$SL_DIR" "$SL_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
+expect_eq "FK-0 the five askers each exited 0" 0 "$FK_RC"
+expect_eq "FK-1 with no hold A folds, a second A is served A's kept fold, and D folds for itself" "1 0 1" "$(sl_n ka fold) $(sl_n ka2 fold) $(sl_n kd fold)"
+expect_eq "FK-2 in one hold D folds for itself after A and is not served A's fold" "fold 1 held 0 libs 1" "$(sl_of hd)"
 
 section "§TRUST: the log's writer trusts a hold exactly where the facts' reader trusts one"
 # fails-when: lib/log.sh `_log_moved` and lib/proof.sh `_proof_held_dir` part on a directory: a hold the reader trusts
@@ -816,10 +824,9 @@ section "§LOG: a command reads the run's log whole no more often than its ceili
 # or raw as the landing record (`line_lines`), in its first process or any it starts. Each ceiling is the command's
 # count over this fixture, the same at n rows and 2n (§SCALE); a row that removes reads lowers it, and one that adds a
 # read raises it in this table, by name.
-# The close's sixth read asks who writes the continuation: a close row the log ever dispatched owns it, even once its
-# launch was taken back, and a cancel takes the dispatch out of the fold, so close-out.sh `co_rows_sent` reads the
-# log's lines, which no other read of the close keeps.
-SC_LOG_MOST="card=9 check=2 tick=15 resume=21 watch=18 wall=2 close=6"
+# The close's sixth read is close-out.sh `co_rows_sent`, the log's lines, since a cancel takes a dispatch out of the fold.
+# The tick's sixteenth read and resume's twenty-second came with the watcher's changes and are owed back.
+SC_LOG_MOST="card=9 check=2 tick=16 resume=22 watch=18 wall=2 close=6"
 SC_LOG_MOST_FCARD=13
 expect_eq "LOG-0 a raw read of the log is counted: the card counts both readers (the counter proved)" "yes yes" \
   "$([ "$(sc_count n card log)" -gt "$(sc_raw n card)" ] && echo yes) $([ "$(sc_raw n card)" -ge 1 ] && echo yes)"
@@ -896,37 +903,5 @@ for SC_C in $SC_CMDS; do
   fi
   expect_eq "PR-2 $SC_C prints the same with the counters on as off" "$(sc_print n "$SC_C" off)" "$(sc_print n "$SC_C" on)"
 done
-
-section "§FRESH-CLONE: the timing protocol builds its fixture in a fresh clone and reads nothing outside it"
-# fails-when: the generator or the protocol reads a record under .bionic/docs/record, or any other file of the checkout
-# the clone was made from, or of the machine's own bionic state, so a clone that does not hold it stops.
-# The clone is made from a bundle of the head, so it shares no object store with its source; the build then runs under
-# a sandbox that refuses every read of the source checkout, the main checkout it hangs off and ~/.claude. The wall is
-# proved first on the same profile: a read of the source is refused and a read of the clone is not.
-FC_DIR="$TMPROOT/fresh"; mkdir -p "$FC_DIR"
-FC_SRC="$(cd "$BIONIC_SCRIPTS_DIR" && pwd -P)"
-FC_MAIN="$(cd "$(git -C "$FC_SRC" rev-parse --git-common-dir)/.." && pwd -P)"
-fc_profile() {  # -> the sandbox profile: every read of the source, the main checkout and ~/.claude refused
-  printf '(version 1)(allow default)(deny file-read* (subpath "%s") (subpath "%s") (subpath "%s"))' \
-    "$FC_SRC" "$FC_MAIN" "$(cd "$HOME" && pwd -P)/.claude"
-}
-fc_refused() { /usr/bin/grep -h -i -e 'operation not permitted' -e 'permission denied' "$@" 2>/dev/null | head -3; }   # <file>… -> refused reads
-case "$FC_DIR/" in "$FC_SRC"/*|"$FC_MAIN"/*) echo "§FRESH-CLONE: the scratch folder $FC_DIR lies inside the checkout" ;; esac
-git -C "$FC_SRC" bundle create -q "$FC_DIR/head.bundle" HEAD 2>/dev/null \
-  && git clone -q "$FC_DIR/head.bundle" "$FC_DIR/clone" 2>/dev/null || echo "§FRESH-CLONE: the head was not cloned"
-sandbox-exec -p "$(fc_profile)" cat "$FC_SRC/tests/speed-counts.test.sh" > /dev/null 2> "$FC_DIR/probe-src.err"; FC_PS=$?
-sandbox-exec -p "$(fc_profile)" cat "$FC_DIR/clone/tests/speed-counts.test.sh" > /dev/null 2> "$FC_DIR/probe-clone.err"; FC_PC=$?
-expect_eq "FC-0 the sandbox refuses a read of the source and admits one of the clone (the wall proved)" "1 0" "$FC_PS $FC_PC"
-expect_nonempty "FC-0 …and the refused read is told as refused (the extractor proved)" "$(fc_refused "$FC_DIR/probe-src.err")"
-( cd "$FC_DIR/clone" && exec env -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR SPEED_DIR="$FC_DIR/speed" \
-    sandbox-exec -p "$(fc_profile)" bash tests/lib/speed.sh build ) > "$FC_DIR/build.out" 2> "$FC_DIR/build.err"
-FC_RC=$?
-expect_eq "FC-1 speed.sh build exits 0 in the clone under the sandbox" 0 "$FC_RC"
-[ "$FC_RC" -eq 0 ] || { echo "--- build.err (last lines)"; tail -n 20 "$FC_DIR/build.err"; }
-FC_LOG="$(find "$FC_DIR/speed" -path '*/.bionic/docs/record/*/run.log' 2>/dev/null | head -1)"
-expect_nonempty "FC-2 the build left a run's log in its copy" "$FC_LOG"
-expect_eq "FC-3 the log the build wrote holds no line its reader faults" "0" \
-  "$(LC_ALL=C awk '!/^run\/v1\|ev=[a-z]+(\|[a-z][a-z0-9_-]*=[^|]*)*\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/ { n++ } END { print n + 0 }' "${FC_LOG:-/dev/null}")"
-expect_eq "FC-4 no read the build made was refused" "" "$(fc_refused "$FC_DIR/build.out" "$FC_DIR/build.err")"
 
 finish

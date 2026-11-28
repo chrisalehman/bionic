@@ -18,7 +18,8 @@
 #                    tree=<abs path>  asked=<epoch>  holder=<pid>:<start>
 #                  and, on a landing's run asked with BIONIC_GATE_LANDING=<landing> set,
 #                  landing=<landing>, the landing it belongs to (wave-38 T5; D22: THE WIDTH ASK),
-#                  and with it record=<path>, its landing record (BIONIC_GATE_RECORD) (wave-38 T31)
+#                  and with it within=<seconds>, the row's window (its lease's span, else the ask's
+#                  --within), and record=<path>, its landing record (BIONIC_GATE_RECORD) (wave-38 T31)
 #                  handed back (holder=-), left=<epoch>, when (wave-38 T31)
 #                  class=<browser|compile>, the class the ask named (--class), which sets its prior
 #                  then, once admitted, admitted=<epoch> promise=<mem pct>:<cores>:<seconds>
@@ -45,9 +46,10 @@
 #   leases/<landing>.lease
 #                  one file per landing whose carrier holds its place in line (wave-38 T30; D22;
 #                  THE LEASE, below), a `/` in the landing written `%`. Lines:
-#                    landing=<landing>  carrier=<pid>:<start>
+#                    landing=<landing>  carrier=<pid>:<start>, or - once its carrier left it WAITING
 #                    first=<epoch>  the first-ask instant, kept across the landing's re-entries
 #                    seq=<n>  the order leases were opened in, ties of first broken by it
+#                    span=<seconds>  how long a lease nobody carries is kept   left=<epoch>  when it was left
 #                  and leases/seq, the last seq given: a counter, so no seq is given twice
 #   idle           the memory reading taken the last time nothing admitted was unfinished
 #   lock/          the directory lock every decision is taken under (pid and start inside)
@@ -79,11 +81,17 @@
 #                            (waiting is printed, and decides nothing: wave-38 T5, D21)
 #   gate_width_ask <landing> how many runners <landing> may start now, one whole number on stdout,
 #                            rc 0 (rc 2 usage or store; rc 1 the lock). See THE WIDTH ASK.
-#   gate_landing_open <landing> <carrier> [<first>:<seq> | new]
+#   gate_width_older <landing>
+#                            the older active landing that holds the gate from <landing>, nothing when
+#                            none (wave-38 T31): the landing's waiting: reason names it
+#   gate_landing_open <landing> <carrier> [<span>] [<first>:<seq> | new]
 #                            the landing's carrier holds its place in line from now (THE LEASE),
 #                            with the age given, a fresh one (new), or, with none, the age of a lease
 #                            on file that is not spent; the age is printed, <first>:<seq>. rc 0;
 #                            rc 2 usage or store; rc 1 the lock
+#   gate_landing_leave <landing> <carrier>
+#                            the carrier ended WAITING: the lease is kept, nobody's, for <span>
+#                            seconds. rc 0; rc 1 when <carrier> does not hold it
 #   gate_landing_close <landing> [<carrier>]
 #                            the landing published, was returned or stalled: the lease is removed.
 #                            rc 0 (nothing on file is rc 0 too); rc 1 when <carrier> does not hold it
@@ -350,8 +358,7 @@ _gate_ancestor() {
 
 _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins); rc 1 unreadable
   local l
-  _R_key='' _R_kind='' _R_who='' _R_tree='' _R_asked='' _R_holder='' _R_admitted=''
-  _R_promise='' _R_ended='' _R_rc='' _R_landing='' _R_record='' _R_left='' _R_load='' _R_class='' _R_cpu0=''
+  _gate_take '' || :
   [ -r "$1" ] || return 1
   while IFS= read -r l || [ -n "$l" ]; do
     case "$l" in
@@ -366,6 +373,7 @@ _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins);
       ended=*) _R_ended="${l#ended=}" ;;
       rc=*) _R_rc="${l#rc=}" ;;
       landing=*) _R_landing="${l#landing=}" ;;
+      within=*) _R_within="${l#within=}" ;;
       record=*) _R_record="${l#record=}" ;;
       left=*) _R_left="${l#left=}" ;;
       load=*) _R_load="${l#load=}" ;;
@@ -373,6 +381,26 @@ _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins);
       cpu0=*) _R_cpu0="${l#cpu0=}" ;;
     esac
   done < "$1"
+}
+
+# THE STORE IN ONE PASS. A walk of the store reads its requests in one awk, never each file's lines in the shell, a
+# later line winning as in `_gate_read`. The paths go to its standard input, never its argument list, which a glob of
+# thousands of requests overflows, and it opens each in turn, so a file pruned since the glob is skipped, not fatal.
+# Each request is one row, its path and then its fields in `_gate_take`'s order, joined by \037; a file that cannot
+# be read is a row of its path alone. No request named, no program.
+_gate_pass() {  # <path>... -> _G_ROWS
+  _G_ROWS=''
+  [ -e "${1:-}" ] || return 0
+  _G_ROWS="$(printf '%s\n' "$@" | awk -v F='key kind who tree asked holder admitted promise ended rc landing within record left load class cpu0' '
+    BEGIN { n = split(F, k, " "); for (i = 1; i <= n; i++) at[k[i]] = i }
+    { f = $0; split("", v); r = (getline l < f); if (r < 0) { print f; next }
+      while (r > 0) { j = index(l, "="); if (j > 1 && (substr(l, 1, j - 1) in at)) v[at[substr(l, 1, j - 1)]] = substr(l, j + 1); r = (getline l < f) }
+      close(f); o = f; for (i = 1; i <= n; i++) o = o "\037" v[i]; print o }' 2>/dev/null)"
+}
+_gate_take() {  # <row> -> rc 0, _G_FILE its path and the request's fields set as `_gate_read` sets them; rc 1 for no fields
+  IFS=$'\037' read -r _G_FILE _R_key _R_kind _R_who _R_tree _R_asked _R_holder _R_admitted _R_promise _R_ended _R_rc \
+    _R_landing _R_within _R_record _R_left _R_load _R_class _R_cpu0 <<< "$1"
+  case "$1" in *$'\037'*) ;; *) return 1 ;; esac
 }
 
 _gate_alive() {  # the request last read has a live holder (holder=- is nobody)
@@ -595,7 +623,7 @@ _gate_promise() {
 # aged out; BIONIC_GATE_KEEP that is not a whole number of seconds is refused to 86400, with one
 # stderr line a process.
 _gate_scan() {
-  local f id keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
+  local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
   if _gate_num "$keep"; then
     keep="$_G_NUM"
   else
@@ -606,7 +634,8 @@ _gate_scan() {
     keep="$_GATE_KEEP_DEFAULT"
   fi
   _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_LEASE='' _G_DONE_FOR='' _G_DONE=''
-  # THE LEASE (below): a held one is tallied, a spent one (its carrier dead) is removed here.
+  # THE LEASE (below): a held one is tallied, one nobody carries is kept within its span, a spent one
+  # (its carrier dead, or left longer than its span) is removed here.
   if [ -d "$_GD/leases" ]; then
     for f in "$_GD"/leases/*.lease; do
       _gate_lease_read "$f" || continue
@@ -614,14 +643,16 @@ _gate_scan() {
       case "$_L_state" in
         held) _G_LEASE="${_G_LEASE}S ${_L_landing} ${_L_first} ${_L_seq}
 " ;;
+        away) : ;;
         *) rm -f "$f" ;;
       esac
     done
   fi
-  for f in "$_GD"/requests/*; do
-    id="${f##*/}"
-    case "$id" in ''|*[!0-9]*) continue ;; esac
-    _gate_read "$f" || continue
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row <&3; do
+    _gate_take "$row" || continue
+    f="$_G_FILE"; id="${f##*/}"
+    case "$id" in *[!0-9]*) continue ;; esac
     if ! _gate_open; then
       case "$_R_state" in
         dying) _gate_reap "$f"; continue ;;
@@ -654,7 +685,7 @@ _gate_scan() {
       _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
 "
     fi
-  done
+  done 3<<< "$_G_ROWS"
   # One batch, however many: xargs cuts it to what an exec takes, and printf is a builtin.
   [ "${#old[@]}" -eq 0 ] || printf '%s\0' "${old[@]}" | xargs -0 rm -f
 }
@@ -668,13 +699,15 @@ _gate_scan() {
 #                 after its asked= (the record as line.sh's reader reads it, by name; the row is the landing
 #                 key's last `:` field, spelt in the key's alphabet by line.sh `landing_key`), or
 #   holder-gone   its holder has been gone longer than its window: since left= (the hand-back), or
-#                 asked= for a holder that died uncleared; the window is 1800 s. A landing request that names no landing (asked before
+#                 asked= for a holder that died uncleared; the window within= (A-T31-3), 1800 s when the
+#                 request records none. A landing request that names no landing (asked before
 #                 wave-38 T6 tagged them, as the 51 were) is ended by this rule alone (A-T31-8).
 # It writes ended=<now> rc=gone by=gate why=<reason>. A live waiter is open, so never read here; one
 # handed back within its window, its row not finished, is AC-6.2's killed waiter about to ask again,
 # and is kept. A writer's work request is never read here (A-T31-2, A-T31-8).
+_GATE_WINDOW_DEFAULT=1800
 _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (_R_ended set)
-  local now since why='' row
+  local now since win why='' row
   _gate_num "$(_res_now)" || return 1
   now="$_G_NUM"
   if [ -n "$_R_landing" ] && [ -n "$_R_record" ] && _gate_num "$_R_asked"; then
@@ -685,7 +718,8 @@ _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (
     since="$_R_left"; [ -n "$since" ] || since="$_R_asked"
     _gate_num "$since" || return 1
     since="$_G_NUM"
-    [ "$((now - since))" -gt 1800 ] || return 1
+    win="$_GATE_WINDOW_DEFAULT"; ! _gate_num "$_R_within" || win="$_G_NUM"
+    [ "$((now - since))" -gt "$win" ] || return 1
     why=holder-gone
   fi
   _R_ended="$now" _R_rc=gone
@@ -819,7 +853,7 @@ _gate_decide() {
   return 0
 }
 
-# _gate_enter <kind> <key> <who> [<landing>] [<record>] [<class>] — under the lock: sets _GATE_ID to the request this
+# _gate_enter <kind> <key> <who> [<landing>] [<within>] [<record>] [<class>] — under the lock: sets _GATE_ID to the request this
 # ask holds. One by the same who for the same key AND kind, with no admitted line, whose holder was
 # cleared (holder=-, a 75 or a TERM handed it back) and whose landing= is <landing> (none for none:
 # wave-38 T5, so one row's ask never inherits another row's turn) is resumed, its holder
@@ -841,14 +875,16 @@ _gate_decide() {
 # (a scratch store's), is the holder's own work, and a request of its own could never be
 # admitted while the ancestor's admission lives.
 _gate_enter() {
-  local f id max=0 holder tree now hps='' pairs='' i gone=''
+  local id row max=0 holder tree now hps='' pairs='' i gone='' w=''
   holder="$$:$(_slots_since "$$")"
   _GATE_ID='' _GATE_LINEAGE=0
-  for f in "$_GD"/requests/*; do
-    id="${f##*/}"
-    case "$id" in ''|*[!0-9]*) continue ;; esac
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row <&3; do
+    [ -n "$row" ] || continue
+    _gate_take "$row"; i=$?; id="${_G_FILE##*/}"
+    case "$id" in *[!0-9]*) continue ;; esac
     [ "$id" -le "$max" ] || max="$id"
-    _gate_read "$f" || continue
+    [ "$i" = 0 ] || continue
     if [ -n "$_R_admitted" ]; then
       if [ -z "$_R_ended" ] && _gate_alive; then
         hps="$hps ${_R_holder%%:*}"; pairs="$pairs ${_R_holder%%:*}:$id"
@@ -863,7 +899,7 @@ _gate_enter() {
         [ "$_R_landing" != "${4:-}" ] || _GATE_ID="$id"
       fi
     fi
-  done
+  done 3<<< "$_G_ROWS"
   if [ -n "$gone" ]; then
     now="$(_res_now)"
     for i in $gone; do printf 'ended=%s\nrc=gone\n' "$now" >> "$_GD/requests/$i"; done
@@ -885,13 +921,23 @@ _gate_enter() {
   _gate_place; tree="$_GATE_TREE"
   [ -n "$tree" ] || tree="$(pwd -P)"
   now="$(_res_now)"
-  # A LANDING'S RUN records its landing record, the one the runner named: the scan ends the request by it once it is
-  # handed back and its row is finished, or its holder gone past the window.
+  # A LANDING'S RUN records its row's window and record (wave-38 T31; A-T31-3, A-T31-5): within= is the
+  # span of the landing's lease when one is on file and not spent (the carrier opened it with its ready's
+  # time left), else this ask's own --within; record= the landing record the runner named. The scan ends
+  # the request by them once it is handed back and its row is finished or its holder gone past the window.
+  if [ -n "${4:-}" ]; then
+    w="${5:-}"
+    if _gate_lease_read "$(_gate_lease_file "$4")" && _gate_lease_state && [ "$_L_state" != spent ] \
+        && _gate_num "$_L_span"; then
+      w="$_G_NUM"
+    fi
+  fi
   { printf 'key=%s\nkind=%s\nwho=%s\ntree=%s\nasked=%s\nholder=%s\n' \
       "$2" "$1" "$3" "$tree" "$now" "$holder"
     [ -z "${4:-}" ] || printf 'landing=%s\n' "$4"
-    [ -z "${4:-}" ] || [ -z "${5:-}" ] || printf 'record=%s\n' "$5"
-    [ -z "${6:-}" ] || printf 'class=%s\n' "$6"
+    [ -z "$w" ] || printf 'within=%s\n' "$w"
+    [ -z "${4:-}" ] || [ -z "${6:-}" ] || printf 'record=%s\n' "$6"
+    [ -z "${7:-}" ] || printf 'class=%s\n' "$7"
   } > "$_GD/requests/$_GATE_ID"
 }
 
@@ -1228,7 +1274,7 @@ gate_ask() {
   while :; do
     if _gate_lock; then
       if [ -z "$id" ]; then
-        _gate_enter "$kind" "$key" "$who" "$land" "$rec" "$class"
+        _gate_enter "$kind" "$key" "$who" "$land" "$within" "$rec" "$class"
         if [ "$_GATE_LINEAGE" = 1 ]; then _gate_unlock; _gate_term_disarm; printf '%s\n' "$_GATE_ID"; return 0; fi
         id="$_GATE_ID"
       fi
@@ -1412,7 +1458,13 @@ gate_room() {
 #
 #   held   its carrier lives (`alive_run`, the pid-and-start rule the requests' holders use): the
 #          landing is active, ordered by its first-ask instant, ties by seq (THE WIDTH ASK).
-#   spent  its carrier died, or it cannot be read: the next scan removes it, so nothing waits forever.
+#   away   its carrier ended WAITING (`gate_landing_leave`; line.sh's rc 75, "its place kept"): the
+#          lease is nobody's (carrier=-), orders no one, and keeps its first-ask instant for the next
+#          `gate_landing_open` of its landing for <span> seconds from when it was left, as a request
+#          handed back keeps its number for its who (THE TERM TRAP). The line passes over an entry whose
+#          carrier is gone; the gate does the same, so no landing waits on a writer who never returns.
+#   spent  its carrier died (a killed ready), or it was left longer than its span, or it cannot be read:
+#          the next scan removes it, so nothing waits forever.
 #
 # The lease is a second record beside the requests, never a replacement: a landing's runs still ask
 # and are admitted as before, and a request handed back on TERM keeps its number (AC-6.2).
@@ -1423,7 +1475,7 @@ _gate_lease_file() {  # <landing> -> its lease file under the loaded store
 
 _gate_lease_read() {  # <file> — sets _L_<field> from its lines (a later line wins); rc 1 unreadable
   local l
-  _L_landing='' _L_carrier='' _L_first='' _L_seq=''
+  _L_landing='' _L_carrier='' _L_first='' _L_seq='' _L_span='' _L_left=''
   [ -f "$1" ] && [ -r "$1" ] || return 1
   while IFS= read -r l || [ -n "$l" ]; do
     case "$l" in
@@ -1431,15 +1483,25 @@ _gate_lease_read() {  # <file> — sets _L_<field> from its lines (a later line 
       carrier=*) _L_carrier="${l#carrier=}" ;;
       first=*) _L_first="${l#first=}" ;;
       seq=*) _L_seq="${l#seq=}" ;;
+      span=*) _L_span="${l#span=}" ;;
+      left=*) _L_left="${l#left=}" ;;
     esac
   done < "$1"
 }
 
-# _gate_lease_state — after _gate_lease_read: _L_state is held or spent (above).
+# _gate_lease_state — after _gate_lease_read: _L_state is held, away or spent (above).
 _gate_lease_state() {
+  local now left span
   _L_state=spent
   _gate_landing_ok "$_L_landing" && _gate_num "$_L_first" && _gate_num "$_L_seq" || return 0
-  case "$_L_carrier" in *:*) alive_run "${_L_carrier%%:*}" "${_L_carrier#*:}" && _L_state=held ;; esac
+  case "$_L_carrier" in
+    -) _gate_num "$_L_left" || return 0; left="$_G_NUM"
+       _gate_num "$_L_span" || return 0; span="$_G_NUM"
+       _gate_num "$(_res_now)" || return 0; now="$_G_NUM"
+       [ "$((now - left))" -le "$span" ] || return 0
+       _L_state=away ;;
+    *:*) alive_run "${_L_carrier%%:*}" "${_L_carrier#*:}" && _L_state=held ;;
+  esac
   return 0
 }
 
@@ -1457,13 +1519,15 @@ _gate_lease_carrier() {
   esac
 }
 
-# _gate_lease_put <landing> <carrier> <first> <seq> — under the lock: the lease, by one rename.
+# _gate_lease_put <landing> <carrier> <first> <seq> <span> [<left>] — under the lock: the lease, by
+# one rename.
 _gate_lease_put() {
   local f
   f="$(_gate_lease_file "$1")"
   bionic_need root.sh bionic_new && bionic_new "$f.tmp" || return 1
-  printf 'landing=%s\ncarrier=%s\nfirst=%s\nseq=%s\n' "$1" "$2" "$3" "$4" >| "$BIONIC_NEW" && mv "$BIONIC_NEW" "$f" \
-    || { rm -f "$BIONIC_NEW"; return 1; }
+  { printf 'landing=%s\ncarrier=%s\nfirst=%s\nseq=%s\nspan=%s\n' "$1" "$2" "$3" "$4" "$5"
+    [ -z "${6:-}" ] || printf 'left=%s\n' "$6"
+  } >| "$BIONIC_NEW" && mv "$BIONIC_NEW" "$f" || { rm -f "$BIONIC_NEW"; return 1; }
 }
 
 # _gate_lease_args <verb> <landing> <carrier> — the shared checks: rc 0 with the store loaded,
@@ -1481,18 +1545,23 @@ _gate_lease_args() {
     echo "gate: the store $_GD/leases cannot be written" >&2; return 2; }
 }
 
-# gate_landing_open <landing> <carrier> [<age>] — the carrier holds <landing>'s place in line
+# gate_landing_open <landing> <carrier> [<span>] [<age>] — the carrier holds <landing>'s place in line
 # from now, and the lease's age, `<first>:<seq>`, is printed. <age> says which age:
 #   <first>:<seq>  exactly that one: the age the line gave the landing's entry when it opened, which a
 #                  ready of the same entry hands back, so the gate's order stays the line's (A-orch-49)
 #   new            a fresh one, however a lease of <landing> is kept: a new line entry is the last in
 #                  line, and a lease kept from an entry already closed must not put it ahead
-#   (absent)       a lease on file that is not spent is taken over with its age; otherwise a fresh one
+#   (absent)       a lease on file that is not spent (held, or away within its span) is taken over with
+#                  its age; otherwise a fresh one
 # A fresh age is now and the next number of the store's counter (leases/seq), which never gives a
-# number twice, so two leases opened at one instant are never tied.
+# number twice, so two leases opened at one instant are never tied. <span> (whole seconds; absent or
+# empty, BIONIC_GATE_KEEP's default) is how long the lease is kept once its carrier leaves it WAITING;
+# line.sh gives the ready's --within.
 gate_landing_open() {
-  local age="${3:-}" f now first='' seq='' n rc
-  [ "$#" -ge 2 ] && [ "$#" -le 3 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_open <landing key> <carrier pid[:start]> [<first>:<seq> | new]" >&2; return 2; }
+  local span="${3:-$_GATE_KEEP_DEFAULT}" age="${4:-}" f now first='' seq='' n rc
+  [ "$#" -ge 2 ] && [ "$#" -le 4 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_open <landing key> <carrier pid[:start]> [<span seconds>] [<first>:<seq> | new]" >&2; return 2; }
+  _gate_num "$span" || { echo "gate: gate_landing_open: the span is whole seconds, not '${span:0:20}'" >&2; return 2; }
+  span="$_G_NUM"
   case "$age" in
     ''|new) : ;;
     *:*) _gate_num "${age%%:*}" && first="$_G_NUM" && _gate_num "${age#*:}" && seq="$_G_NUM" \
@@ -1518,10 +1587,24 @@ gate_landing_open() {
       printf '%s\n' "$seq" >| "$BIONIC_NEW" && mv "$BIONIC_NEW" "$_GD/leases/seq" || rm -f "$BIONIC_NEW"
     fi
   fi
-  _gate_lease_put "$1" "$_G_CARRIER" "$first" "$seq"; rc=$?
+  _gate_lease_put "$1" "$_G_CARRIER" "$first" "$seq" "$span"; rc=$?
   _gate_unlock
   [ "$rc" -eq 0 ] || return 2
   printf '%s:%s\n' "$first" "$seq"
+}
+
+# gate_landing_leave <landing> <carrier> — the carrier ended WAITING: its lease is kept, nobody's
+# (carrier=-, left=<now>), until its span has passed. rc 1 when <carrier> does not hold it.
+gate_landing_leave() {
+  local rc=1
+  [ "$#" -eq 2 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_leave <landing key> <carrier pid[:start]>" >&2; return 2; }
+  _gate_lease_args gate_landing_leave "$1" "$2" || return 2
+  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
+  if _gate_lease_read "$(_gate_lease_file "$1")" && [ "$_L_carrier" = "$_G_CARRIER" ]; then
+    _gate_lease_put "$1" - "$_L_first" "$_L_seq" "$_L_span" "$(_res_now)"; rc=$?
+  fi
+  _gate_unlock
+  return "$rc"
 }
 
 # gate_landing_close <landing> [<carrier>] — the landing published, was returned or stalled: its lease
@@ -1575,14 +1658,31 @@ gate_landing_close() {
 # rc 2: not one argument, a key that is not a landing key (`_gate_landing_ok`), or a store that
 # cannot be written; rc 1: the lock could not be had.
 gate_width_ask() {
+  local out
   if [ "$#" -ne 1 ] || ! _gate_landing_ok "${1:-}"; then
     echo "gate: usage: gate_width_ask <landing key>" >&2
     return 2
   fi
-  _gate_width "$1"
+  out="$(_gate_width "$1")" || return $?
+  printf '%s\n' "${out%% *}"
 }
 
-# _gate_width <landing> — THE WIDTH ASK's one reading: the answer, rc 0; rc 2 the store, rc 1 the lock.
+# gate_width_older <landing> — the older active landing that holds the gate from <landing>, its key on
+# stdout, nothing when none (wave-38 T31; A-T31-6): the same order gate_width_ask answers by, so a
+# landing that waits on an answer of 0 can say whose turn it is. rc as gate_width_ask's.
+gate_width_older() {
+  local out
+  if [ "$#" -ne 1 ] || ! _gate_landing_ok "${1:-}"; then
+    echo "gate: usage: gate_width_older <landing key>" >&2
+    return 2
+  fi
+  out="$(_gate_width "$1")" || return $?
+  out="${out#* }"
+  [ "$out" = - ] || printf '%s\n' "$out"
+}
+
+# _gate_width <landing> — THE WIDTH ASK's one reading: "<answer> <older landing, or ->", rc 0; rc 2 the
+# store, rc 1 the lock.
 _gate_width() {
   local land="$1" reading busy
   _gate_store || return 2
@@ -1613,14 +1713,19 @@ _gate_width() {
       for (k in A) { act[k] = 1; T[k] = A[k]; C[k] = 1; Q[k] = I[k] }
       for (k in S) { act[k] = 1; T[k] = SF[k]; C[k] = 0; Q[k] = SQ[k] }
       me = (land in act)
-      # Any landing older than <land> answers it 0.
-      for (k in act) if (k != land && (!me || older(k, land))) { print 0; exit }
+      # The oldest of those older than <land> is the one named (any older one answers 0).
+      ol = ""
+      for (k in act) {
+        if (k == land) continue
+        if (!me || older(k, land)) { if (ol == "" || older(k, ol)) ol = k }
+      }
+      if (ol != "") { print 0, ol; exit }
       n = 0; p += 0
       if (!whole && r >= 0 && fits(u, share) && p > 0) {
         s = f + lwait * p
         while (busy + s + p <= lim) { n++; s += p }
       }
-      print n
+      print n, "-"
     }'
 }
 
@@ -1651,32 +1756,20 @@ gate_ask_here() {
 # A writer with an open request is showing in the load or in a promise and is owed no longer; one
 # whose request ended, or whose holder is gone, shows nowhere. It takes no lock and changes nothing.
 #
-# ONE awk reads the store, so the cost does not grow with the writers asked about (T52: the old
-# walk forked a grep per file per name, 8 s at 600 requests under the stop wall's 10 s timeout).
-# It is handed no argument list (T71: a glob of 18,000 request files failed the exec, and a file
-# pruned between the glob and the read ended awk at exit 2): the paths go to its standard input
-# and it opens them itself, one at a time with `getline` and `close`; a file that is gone is
-# skipped, not fatal. It is a pre-filter only: it hands back the paths whose file names a who and
-# whose last ended= line, as `_gate_read` takes it, is empty or absent (a file with no who names
-# nobody), and the rule itself, `_gate_open`, is then read on each of those. The paths on stdin were picked over `find -print0 | xargs -0 awk` because
-# one process gives one answer with nothing to fold; xargs would cut the list into several awks.
+# One pass reads the store (`_gate_pass`), so the cost does not grow with the writers asked about, and `_gate_open`
+# is read on each request.
 gate_asked() {
-  local names cands f nm open='
+  local names row nm open='
 ' hit=1
   _GD="$(gate_dir)"
   names="$(cat)"
-  set -- "$_GD"/requests/[0-9]*
-  [ -e "$1" ] || return 1
-  cands="$(printf '%s\n' "$@" | awk '
-    { f = $0; r = (getline l < f); if (r < 0) next; ended = 0; who = 0
-      while (r > 0) { if (l ~ /^ended=/) ended = (l ~ /^ended=./); else if (l ~ /^who=/) who = 1; r = (getline l < f) }
-      close(f); if (who && !ended) print f }' 2>/dev/null)"
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    _gate_read "$f" 2>/dev/null || continue
+  _gate_pass "$_GD"/requests/[0-9]*
+  [ -n "$_G_ROWS" ] || return 1
+  while IFS= read -r row; do
+    _gate_take "$row" && [ -n "$_R_who" ] && [ -z "$_R_ended" ] || continue
     if _gate_open; then open="${open}${_R_who}
 "; fi
-  done <<< "$cands"
+  done <<< "$_G_ROWS"
   while IFS= read -r nm; do
     [ -n "$nm" ] || continue
     case "$open" in *"
@@ -1691,13 +1784,13 @@ $nm
 # record of it are written only once it has ended, so this request is the one fact that a whole run is
 # running in a checkout. Both paths are compared resolved, so a symlinked spelling of the tree still matches.
 gate_whole_open() {
-  local want f got
+  local want row got
   want="$(cd "${1:-}" 2>/dev/null && pwd -P)" || return 1
-  for f in "$(gate_dir)"/requests/[0-9]*; do
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    _gate_read "$f" 2>/dev/null && [ "$_R_kind" = whole ] && _gate_open || continue
+  _gate_pass "$(gate_dir)"/requests/[0-9]*
+  while IFS= read -r row; do
+    _gate_take "$row" && [ ! -L "$_G_FILE" ] && [ "$_R_kind" = whole ] && _gate_open || continue
     got="$(cd "$_R_tree" 2>/dev/null && pwd -P)" && [ "$got" = "$want" ] && return 0
-  done
+  done <<< "$_G_ROWS"
   return 1
 }
 
@@ -1710,17 +1803,18 @@ gate_whole_open() {
 # for the key, and then lists ended).
 # The state is `_gate_open`'s; gate_list takes the lock and reads, and prunes and reaps nothing.
 gate_list() {
-  local f id st
+  local row id st
   _gate_store || return 2
   _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  for f in "$_GD"/requests/*; do
-    id="${f##*/}"
-    case "$id" in ''|*[!0-9]*) continue ;; esac
-    _gate_read "$f" || continue
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row; do
+    _gate_take "$row" || continue
+    id="${_G_FILE##*/}"
+    case "$id" in *[!0-9]*) continue ;; esac
     _gate_open || :
     case "$_R_state" in dying) st=killed ;; *) st="$_R_state" ;; esac
     printf '%s %s kind=%s asked=%s admitted=%s ended=%s rc=%s key=%s\n' "$id" "$st" "$_R_kind" \
       "${_R_asked:--}" "${_R_admitted:--}" "${_R_ended:--}" "${_R_rc:--}" "$_R_key"
-  done | sort -n -k1,1
+  done <<< "$_G_ROWS" | sort -n -k1,1
   _gate_unlock
 }

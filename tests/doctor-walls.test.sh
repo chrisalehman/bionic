@@ -363,4 +363,46 @@ expect_status "18.9: restoring the library brings the roster and exit 0 back" "0
 expect_match "18.10: …and the names are there again" \
   "*legacy-hook-files*" "$(cat "$INT_OUT")"
 
+section "§START-COST: the page prints what a program start costs and names each timed wall that would overrun at it"
+# fails-when: the page prints no cost, names a wall that fits, omits one that does not, reads its limit from anywhere but
+# hooks/hooks.json, or reads its starts from anywhere but the shipped ceilings table (scripts/lib/ceilings.sh).
+PLUG_SC="${TMP}/plug-start-cost"
+mkdir -p "$PLUG_SC"
+cp -RL "${PAYLOAD}/." "$PLUG_SC/" 2>/dev/null
+printf '%s\n' 'SC_CEILING="wall=300 stop=100 dispatch=300"' 'SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight"' \
+  > "$PLUG_SC/scripts/lib/ceilings.sh"
+cost_rows() {  # <full-output> -> the start-cost summary row and any slow-wall rows
+  printf '%s\n' "$1" | awk '/^  [^ ]+ (starts|slow-wall) /'
+}
+SC_LIM_WALL="$(sed -n '/bash-walls.sh/,/timeout/s/.*"timeout": *\([0-9]*\).*/\1/p' "$PLUG_SC/hooks/hooks.json" | head -1)"
+SC_LIM_DISP="$(sed -n '/dispatch-preflight.sh/,/timeout/s/.*"timeout": *\([0-9]*\).*/\1/p' "$PLUG_SC/hooks/hooks.json" | head -1)"
+expect_eq "SC-0 the fixture's registered limits are read (10 s wall, 25 s dispatch)" "10 25" "$SC_LIM_WALL $SC_LIM_DISP"
+
+OUT_SC="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC="$(cost_rows "$OUT_SC")"
+expect_match "SC-1 a planted 60 ms start prints the cost on a cross row" "*✗ starts*60.0 ms*" "$ROWS_SC"
+expect_match "SC-2 …and names the wall whose 300 starts leave 7 s and take 18 s" "*✗ slow-wall*wall*300 starts*18.0 s*7 s*" "$ROWS_SC"
+expect_no_match "SC-3 …a wall whose starts fit (stop, 100 starts, 6 s of 7 s) is not named" "*slow-wall*stop*" "$ROWS_SC"
+expect_no_match "SC-4 …nor one with the room (dispatch, 300 starts, 18 s of 22 s)" "*slow-wall*dispatch*" "$ROWS_SC"
+expect_match "SC-5 …and the FIX section carries the wall's line" "*wall would overrun its 10 s limit*" "$OUT_SC"
+
+OUT_SC_FAST="$(BIONIC_DOCTOR_START_MS=1 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC_FAST="$(cost_rows "$OUT_SC_FAST")"
+expect_match "SC-6 a planted 1 ms start prints the cost on a tick row" "*✓ starts*1.0 ms*" "$ROWS_SC_FAST"
+expect_no_match "SC-7 …and names no wall" "*slow-wall*" "$ROWS_SC_FAST"
+expect_no_match "SC-8 …and no wall's FIX line" "*would overrun*" "$OUT_SC_FAST"
+
+# THE LIMIT IS THE REGISTRATION'S: lowering dispatch's from 25 s to 15 s leaves 12 s, under its 18 s.
+sed -i.bak '/dispatch-preflight.sh/,/timeout/s/"timeout": *25/"timeout": 15/' "$PLUG_SC/hooks/hooks.json"
+OUT_SC_LIM="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"
+expect_match "SC-9 a lowered registered limit names the wall it now overruns" "*✗ slow-wall*dispatch*300 starts*12 s*" "$(cost_rows "$OUT_SC_LIM")"
+
+# THE COUNT IS THE TABLE'S: a table giving the wall 600 starts moves its time to double.
+printf '%s\n' 'SC_CEILING="wall=600 stop=100 dispatch=300"' 'SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight"' \
+  > "$PLUG_SC/scripts/lib/ceilings.sh"
+expect_match "SC-10 a table with 600 starts for the wall moves its time to 36.0 s" "*slow-wall*wall*600 starts*36.0 s*" \
+  "$(cost_rows "$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)")"
+
+# NOT PLANTED: the page measures this machine, and says what it measured.
+expect_regex "SC-11 an unplanted run prints a measured cost in tenths of a millisecond" "starts +[0-9]+\.[0-9] ms" \
+  "$(cost_rows "$(PLUG="$PLUG_SC" run_doctor)")"
+
 finish
