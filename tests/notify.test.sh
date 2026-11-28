@@ -15,6 +15,8 @@
 #   §SOURCES  AC-2.3 (tick half) a tick deciding GATE sends 1, and the next tick 0
 #   §QUIET    AC-2.4 a landing, a dispatch, a quiet tick send 0
 #   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
+#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
+#   §PRIORITY high priority at an hour's hold, urgent at two
 #   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
 #   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 # T12 adds §SETUP (AC-2.1: setup's notify item and doctor's read-only report), the close-out half
@@ -68,20 +70,20 @@ NT_BIN="$TMPROOT/bin"
 mkdir -p "$NT_BIN"
 export NT_CALLS="$TMPROOT/curl.calls"
 : > "$NT_CALLS"
-# One line per call: `url=<url>|title=<Title header>|body=<-d value>`, then exit NT_CURL_RC.
+# One line per call: `url=<url>|title=<Title header>|body=<-d value>|prio=<Priority header>`, then exit NT_CURL_RC.
 cat > "$NT_BIN/curl" <<'STUB'
 #!/bin/bash
-url="" title="" body=""
+url="" title="" body="" prio=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -d|--data|--data-raw|--data-binary) body="$2"; shift 2 ;;
-    -H) case "$2" in Title:*) title="${2#Title: }" ;; esac; shift 2 ;;
+    -H) case "$2" in Title:*) title="${2#Title: }" ;; Priority:*) prio="${2#Priority: }" ;; esac; shift 2 ;;
     --max-time|-m|-o|--output) shift 2 ;;
     http*) url="$1"; shift ;;
     *) shift ;;
   esac
 done
-printf 'url=%s|title=%s|body=%s\n' "$url" "$title" "$(printf '%s' "$body" | tr '\n' ' ')" >> "$NT_CALLS"
+printf 'url=%s|title=%s|body=%s|prio=%s\n' "$url" "$title" "$(printf '%s' "$body" | tr '\n' ' ')" "$prio" >> "$NT_CALLS"
 # NT_CURL_KILL=1: the caller is killed mid-send, after this call is recorded (the Stop's ten seconds).
 [ -z "${NT_CURL_KILL:-}" ] || kill -9 "$PPID"
 exit "${NT_CURL_RC:-0}"
@@ -733,6 +735,48 @@ nt_owed "$RL" owed_open approve:release "approval: release" 'Approve release?' >
 nt_stop "$RL"
 expect_eq "Q5 beside them, in the same world, an item opened is sent by the next Stop (the counter works here)" \
   "1" "$(nt_calls)"
+export CLAUDE_CONFIG_DIR="$NS_CFG"
+
+section "§RESEND: an ask that holds the run is sent again with no turn, at 30 minutes, then 15, then every 10, and never after its ruling (AC-19.3)"
+# The watcher's pass calls owed_resend with the sitrep's asks (hooks/poker/tick.sh `tick_watch_facts`); here it is
+# asked at each minute of a stub clock, the holds line in the sitrep's shape: key, holds, title, raised, waits.
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; channel_on "$CLAUDE_CONFIG_DIR"
+NR_T0=1800000000
+NR_ASKS="$(printf 'approve:release\tthe release\tapproval: release\t-\tuser')"
+nr_run() {  # <repo> <minute>... -> NR_SENT: the minutes of the stub clock at which owed_resend sent
+  local r="$1" m n; shift; NR_SENT=""
+  for m in "$@"; do
+    n="$(nt_calls)"
+    ( cd "$r" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=$((NR_T0 + m * 60)) \
+        bash -c '. "$1/owed.sh" && owed_resend "$2"' _ "$NT_LIB" "$NR_ASKS" ) >/dev/null 2>&1
+    [ "$(nt_calls)" = "$n" ] || NR_SENT="$NR_SENT $m"
+  done
+  NR_SENT="${NR_SENT# }"
+}
+nr_open() { BIONIC_NOW_EPOCH="$NR_T0" nt_owed "$1" owed_open approve:release "approval: release" 'Approve release?' >/dev/null; }
+RR="$(nt_run nt-resend)"; nr_open "$RR"
+: > "$NT_CALLS"
+nr_run "$RR" $(seq 0 70)
+expect_eq "RS1 asked every minute, the ask is sent at 0, 30, 45, 55 and 65 minutes of its hold" "0 30 45 55 65" "$NR_SENT"
+expect_contains "RS1.a …each send saying how long the run has been held" "held 1h 5m" "$(sed -n 5p "$NT_CALLS")"
+expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 5p "$NT_CALLS")"
+nr_run "$RR" $(seq 75 5 125)
+expect_eq "RS2 …then every 10 minutes" "75 85 95 105 115 125" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 126 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
+nr_run "$RR" 130 135 140 150
+expect_eq "RS3 …and none after its ruling" "" "$NR_SENT"
+cp "$NT_CALLS" "$TMPROOT/resend.calls"
+RV="$(nt_run nt-repeat)"; nr_open "$RV"
+printf 'notify-repeat: 20m 5m\n' > "$RV/.bionic/config.yaml"
+nr_run "$RV" $(seq 0 5 35)
+expect_eq "RS4 notify-repeat: 20m 5m in the project's config: sent at 0, 20, 25, 30 and 35" "0 20 25 30 35" "$NR_SENT"
+
+section "§PRIORITY: a send of an ask held an hour goes at high priority, and of one held two hours at urgent (AC-19.5)"
+# §RESEND's sends in order: the 2nd at 30 minutes, the 4th at 55, the 5th at 65, the 11th at 125.
+nr_prio() { sed -n "${1}p" "$TMPROOT/resend.calls" | sed -n 's/.*|prio=//p'; }
+expect_eq "PR1 the send at 65 minutes goes at high priority" "high" "$(nr_prio 5)"
+expect_eq "PR2 the send at 125 minutes goes urgent" "urgent" "$(nr_prio 11)"
+expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 2)|$(nr_prio 4)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"

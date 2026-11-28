@@ -828,10 +828,10 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 # one, every one waiting on the person. rc 1 otherwise, with TICK_REST_WHY naming the first fact that keeps the run
 # moving.
 #
-# A REST ENDS THE WATCH, so it is only ever a state the person alone can end and already knows about. An ask open on
-# them is what says they were told; with none open nothing has put anything to them, and the run is not resting. An
-# open pull request is not the person's alone: the run watches for its merge. Doubt never rests: a fact that cannot be
-# read keeps the watch.
+# THE WATCH WAITS WITH THE PERSON on this answer, and each of its passes sends them what is due (`tick_watch_facts`),
+# so it is only ever a state the person alone can end. An ask open on them is what there is to send; with none open
+# nothing has put anything to them, and the run is not waiting on them. An open pull request is not the person's alone:
+# the run watches for its merge. Doubt never waits: a fact that cannot be read keeps the watch.
 #
 # THE ASKS ARE THE SITUATION REPORT'S, gathered once a tick (`sitrep_tick_gather`) and read here by
 # `sitrep_waits_only_on_you`, so the status line's `owed: <n> on you · 0 on events` and this predicate cannot disagree:
@@ -917,7 +917,8 @@ tick_pr_watched() {
   tick_run_pr_open "$SCHED_PLAN"
 }
 
-# tick_watch_facts <file> -> the band's answer written to <file> for the watcher's pass, one line:
+# tick_watch_facts <file> -> the band's answer written to <file> for the watcher's pass, and on ON-YOU the asks the
+# sitrep read sent again as they fall due (lib/owed.sh `owed_resend`), one line:
 # `watch-facts/v1|rest=yes` when the band is ON-YOU, else `watch-facts/v1|rest=no|why=<fact>`, and `|plan=unreadable` when the bound plan cannot be
 # read, `|pr=open` when the pass owes the request a look (`tick_pr_watched`), the root and plan it is to look from on
 # the next two lines, `pr-root=<path>` and `pr-plan=<path>`. Only the pass names the file (BIONIC_WATCH_FACTS), so a
@@ -926,6 +927,7 @@ tick_watch_facts() {  # <file>
   local f="${1:-}" line more=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
   if [ "${TICK_DECIDED:-}" = ON-YOU ]; then line="watch-facts/v1|rest=yes"
+    ! declare -F owed_resend >/dev/null 2>&1 || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_resend "${SG_ASKS:-}"
   else line="watch-facts/v1|rest=no|why=${TICK_REST_WHY:-unknown}"; fi
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || line="${line}|plan=unreadable"
   if tick_pr_watched; then line="${line}|pr=open"; more="pr-root=${REPO_REAL}"$'\n'"pr-plan=${SCHED_PLAN}"$'\n'; fi
