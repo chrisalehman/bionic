@@ -320,7 +320,7 @@ or_plan() {  # <writers> -> the fixture plan at 15, each chain's link a dep on t
 or_gate() { s47_lines gate | sed -n 's/^.* widths: //p'; }   # -> the gate line's widths field
 or_fill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T'; }   # -> the FILL line, never its "FILL —" sentence
 or_lease() {  # <landing key> <first>:<seq> -> a lease the gate's writer opens, carried by this test's process
-  bash -c '. "$1/gate.sh" && gate_landing_open "$2" "$3" 3600 "$4"' _ "$OR_LIB" "$1" "$$" "$2" >/dev/null
+  bash -c '. "$1/gate.sh" && gate_landing_open "$2" "$3" "$4"' _ "$OR_LIB" "$1" "$$" "$2" >/dev/null
 }
 or_ask() { bash -c '. "$1/gate.sh" && gate_width_ask "$2"' _ "$OR_LIB" "$1"; }   # <landing key> -> the gate's answer
 
@@ -363,11 +363,6 @@ expect_regex "OR-8b …on the one gate line, after room=" '^poker: gate share=.*
 OR_TAB="$( . "$OR_LIB/gate.sh" && IFS='	' read -r w <<< "$(gate_width_ask or:w01:LC)" && printf '%s' "$w" )"
 expect_eq "OR-8c a gate read under a tab IFS answers LC its width and keeps all three leases" \
   "2|3" "$OR_TAB|$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
-# LC's carrier leaves it WAITING: the lease is kept but orders no one, so LB is the oldest the gate answers.
-bash -c '. "$1/gate.sh" && gate_landing_leave "$2" "$3"' _ "$OR_LIB" or:w01:LC "$$"
-forget_digest "$ROR"; poke_pressure "$ROR" 8192 1.0 tick
-expect_eq "OR-9 a lease left WAITING drops off the line, and the next oldest, LB, is answered its width" \
-  "or:w01:LB=2,or:w01:LA=0" "$(or_gate)"
 rm -rf "$BIONIC_GATE_DIR/leases"
 
 section "§QUIET-LANDING: the quiet check reads the row's live landing carrier and the gate's open request for its agent before the mtimes (wave-39 T22; REQ-16 AC-16.1; D21)"

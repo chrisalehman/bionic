@@ -909,6 +909,9 @@ landing-line-2.test.sh | §GONE | keep | payload/scripts/lib/line.sh _line_carry
 
 line-batch.test.sh | §NO-CALLER | keep | payload/scripts/lib/line.sh line_ready: the drain run inside the caller's process, so ready ends only once the row is published (nc1, nc2); line_drain_ensure: a second drainer started beside a live one (nc4) | none (searched 'QUEUED' and 'drain.log' in tests/)
 line-batch.test.sh | §REVIVE | keep | payload/scripts/lib/line.sh line_drain_ensure: nothing started for an open entry with no drainer alive (rv1), or one started beside a live holder of the drain lock (rv2) | session-poker-5.test.sh §QUIET-LANDING reaches the same start through the tick (QL-8b)
+line-batch.test.sh | §ONE-RUN | keep | payload/scripts/lib/line.sh _line_carry: each row's suites run on its own candidate, so no batch line names the three rows and each suite has three verdicts (ob1, ob2) | none (searched 'ev=batch' in tests/)
+line-batch.test.sh | §ORDER | keep | payload/scripts/lib/line.sh line_publish: a row of a green batch left without its published line at the top commit (or1) | none (searched 'published' with 'batch' in tests/)
+line-batch.test.sh | §DOOR | keep | payload/scripts/lib/line.sh _line_runner: the suite started as `bash tests/<suite>` in a project whose runner takes --only, so its log holds no door tally (dr1); or the door asking the gate again (dr2) | none (searched 'Gating: 1 passed' with 'BIONIC_GATE_ADMIT' in tests/)
 
 ## live-agents.test.sh
 
