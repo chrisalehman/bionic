@@ -32,7 +32,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1): make_env binds its session.
+# The one bound-marker builder: make_env binds its session.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 # THE SEAM (S18 precedent, tests/patrol-revive.test.sh:42). Named so that T12's merge
@@ -51,7 +51,7 @@ bash -n "$HOOK" || { echo "context-spend: $HOOK does not parse — suite refuses
 SID="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 OTHER_SID="11111111-2222-3333-4444-555555555555"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # slug_for — `audit_path`'s own spelling, reproduced here for the one reason
 # tests/canonical-sdlc-evidence-gate.test.sh:54 reproduces it: the fixture has to
@@ -73,7 +73,7 @@ audit_file_for() {  # <fake home> <project root> -> the path the hook will appen
 # run's log names a step. No git repository — `project_root` answers at the nearest
 # ancestor carrying `.bionic/`, which is this directory itself.
 #
-# The engagement marker BINDS the session to that plan (wave-23-fixit-1810, REQ-1, D1).
+# The engagement marker BINDS the session to that plan.
 # An empty marker is the unbound shape, and an unbound session's newest-plan fallback is
 # announced and never acted on: the instrument records nothing for it. §6 drives that
 # state on purpose, so the fixture's binding state is deliberate and not incidental.
@@ -112,7 +112,7 @@ write_transcript() {  # <file> <input> <cache_creation> <cache_read> [model]
      > "$1"
 }
 
-# ---------- driving the hook ----------
+# driving the hook
 
 stdin_for() {  # <cwd> <transcript> [session] [event] [stop_hook_active]
   jq -nc --arg c "$1" --arg t "$2" --arg s "${3:-$SID}" \
@@ -181,7 +181,6 @@ expect_silent() {  # <label> <fake home> <project>
 require_helpers slug_for audit_file_for make_env set_step make_home write_transcript \
                 stdin_for fire fire_raw audit_lines audit_last expect_silent
 
-# ─────────────────────────────────────────────────────────────────────────────
 section "Group 1: the event — what this hook reads, and what it does not"
 
 # 1a: a Stop at NO boundary is silent. The first Stop a session ever takes seeds the
@@ -208,7 +207,6 @@ fire "$CS_D" "$CS_H" "$CS_T" "$SID" SubagentStop   # boundary, on a foreign even
 expect_eq "1b: [GAP CLOSED] a SubagentStop payload at a boundary appends nothing" \
   "0" "$(audit_lines "$CS_H" "$CS_D")"
 
-# ─────────────────────────────────────────────────────────────────────────────
 section "Group 2: re-entrancy"
 
 # 2a: a bystander session — engaged marker absent — is silent, whatever the payload
@@ -237,7 +235,6 @@ fire "$CS_D" "$CS_H" "$CS_T" "$SID" Stop true         # boundary, re-entry flag 
 expect_eq "2b: [GAP CLOSED] stop_hook_active true at a boundary appends nothing" \
   "0" "$(audit_lines "$CS_H" "$CS_D")"
 
-# ─────────────────────────────────────────────────────────────────────────────
 section "Group 3: an engaged session at a step boundary — the one thing it says"
 
 # 3: THE LINE. Seed at step 4 with 1500 occupied, move the plan to step 5, stop again
@@ -278,7 +275,6 @@ expect_true "4: the line landed under the fixture HOME" \
 expect_empty "4: …and nothing named sdlc-audit.md was written inside the project" \
   "$(find "$CS_D" -name 'sdlc-audit.md' 2>/dev/null)"
 
-# ─────────────────────────────────────────────────────────────────────────────
 section "Group 4: idempotence — the same boundary twice"
 
 # 5: THE SAME BOUNDARY, TWICE. The second Stop reads the state the first one wrote,
@@ -309,7 +305,6 @@ fire "$CS_D" "$CS_H" "$CS_T" "$OTHER_SID"
 expect_eq "6: a second session at a boundary re-seeds instead of appending" \
   "1" "$(audit_lines "$CS_H" "$CS_D")"
 
-# ─────────────────────────────────────────────────────────────────────────────
 section "Group 6: the advisory channel"
 
 # 13: THE UNBOUND ADVISORY. An engaged-but-UNBOUND session still resolves the root's newest

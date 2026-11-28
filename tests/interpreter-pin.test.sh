@@ -84,7 +84,7 @@ fi
 echo "=== interpreter-pin: /bin/bash is ${SYS_VER:-unknown}; other interpreter: ${ALT_BASH:-none} ${ALT_VER}"
 echo ""
 
-# ── the scratch tree ─────────────────────────────────────────────────────────
+# ── the scratch tree
 # The shipped runner, byte for byte. Same layout the runner resolves against: it derives
 # $REPO from its own path and sources $REPO/payload/scripts/lib/resources.sh, and
 # tests/lib/resolve-roots.sh sits beside it.
@@ -185,7 +185,7 @@ section "§2 hand-run parity: a suite invoked by hand re-execs once under /bin/b
 # RUNNING INTERPRETER, not a marker: after `exec /bin/bash "$0"`, `$BASH` is `/bin/bash`, so
 # the re-exec happens exactly once and can never loop (critic K-4, Step 6).
 
-# THE CHILDREN, NOT ONLY THE SUITE (wave-27 T81). The seam once re-executed the suite and
+# THE CHILDREN, NOT ONLY THE SUITE. The seam once re-executed the suite and
 # pinned nothing for what it starts, so a hand-run suite was 3.2 while every `bash "$HOOK"`
 # it ran took PATH's 5.3 — the world tests/run.sh never gives a suite. The probe therefore
 # also records what a child `bash -c` and a child `bash <a hook copy>` report, and the PATH
@@ -262,7 +262,7 @@ if [ -n "$ALT_BASH" ]; then
   expect_eq "2.4 …and the seam still answers the question it exists for" \
     "$REPO/hooks" "$HAND_ROOTS"
 
-  # --- THE MARKER IS NOT THE TEST (critic K-4) ------------------------------
+  # --- THE MARKER IS NOT THE TEST (critic K-4)
   # `tests/run.sh` exports BIONIC_TEST_INTERPRETER_PINNED to every descendant of
   # a run, so a hand-run started from inside a suite, a debugger, or a shell that
   # had once run the runner INHERITS it. While the guard trusted that marker the

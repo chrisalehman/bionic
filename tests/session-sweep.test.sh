@@ -63,7 +63,7 @@ SID_DEAD="5e6f7a8b-2222-42d6-b0e8-3c1f2a94d7e0"
 SID_DEAD2="9c0d1e2f-3333-4a17-8b55-6e2d9f0a1c33"
 SID_SELF="7f8e9d0c-4444-4b28-9a66-1d3c5e7f9b22"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A live process this machine's `kill -0` will actually find, the same way a real CLI
 # session's pid does. SETS $LIVE_PID RATHER THAN PRINTING IT — a `$(...)` substitution runs
@@ -398,7 +398,7 @@ expect_false "5.12 a dead session's stop-orders state is swept" \
 expect_true "5.13 …and a live session's stop-orders state is kept" \
   test -f "$(f_of "$R5D" stop-orders "$SID_LIVE")"
 
-# THE tick-digest CLASS (wave-24 T7, A-orch-9; D4). The tick carries its digest, its duty and
+# THE tick-digest CLASS. The tick carries its digest, its duty and
 # the armed prompt version in `tick-digest-<sid>.state`, and a dead session's copy is residue
 # like every other class. Named off the `patrol-` prefix on purpose: `patrol-*.state` is the
 # stamp glob, and a `patrol-digest-<sid>` file would read there as a stamp of a session named
@@ -414,7 +414,7 @@ expect_false "5.15 a dead session's tick digest is swept" \
 expect_true "5.16 …and a live session's tick digest is kept" \
   test -f "$(f_of "$R5E" tick-digest "$SID_LIVE")"
 
-# THE workspaces AND gate CLASSES (wave-25 T15). `spawn-worktree.sh create` records the run's
+# THE workspaces AND gate CLASSES. `spawn-worktree.sh create` records the run's
 # trees in `workspaces-<sid>.state` (payload/scripts/lib/worktree.sh) and
 # hooks/permission-answer.sh queues the reserved requests the tick escalates in
 # `gate-<sid>.state`. Both are `<class>-<sid>.state` like every class above, so a dead
@@ -456,7 +456,7 @@ expect_contains "5.20w a sweep over a watch-only session counts it dead" "|dead=
 expect_false "5.20x a dead session's watch record is swept" test -e "$(f_of "$R5W" watch "$SID_DEAD")"
 expect_true "5.20y …and a live session's is kept" test -f "$(f_of "$R5W" watch "$SID_LIVE")"
 
-# THE start-clock CLASS (wave-27 T68; review pass 47 S1, A-orch-137). hooks/execution-recorder.sh
+# THE start-clock CLASS. hooks/execution-recorder.sh
 # writes one clock file per start, `start-clock-<sid>.<agent id>.state`; a dead session's go with
 # its other state, a live one's are kept, and a clock-named thing that is not a file the hook
 # writes (a directory, a link) is never the reason a sweep refuses or errors.
@@ -644,7 +644,7 @@ ss_plant_hook_tree() {  # <root> <sweep-exit-code|"hang"> -> echoes <root>/hooks
   printf '%s' "$root/hooks"
 }
 
-# ---------- a genuine refusal (rc=2): marker written, one line, once ----------
+# a genuine refusal (rc=2): marker written, one line, once
 R7D="$(ss_make_project r7d 1s)"
 H7D="$TMPROOT/home-r7d"; mkdir -p "$H7D/sessions"
 plant_session "$R7D" "$SID_DEAD" roster
@@ -662,7 +662,7 @@ expect_contains "7d.5 …carrying the schema and the rc" "sweep-failed/v1" \
   "$(cat "$R7D/.bionic/tmp/sweep-failed.state")"
 expect_contains "7d.6 …the rc field itself" "rc=2" "$(cat "$R7D/.bionic/tmp/sweep-failed.state")"
 
-# ---------- bounded: a hung sweep is killed within its bound, not left to hang ----------
+# bounded: a hung sweep is killed within its bound, not left to hang
 R7E="$(ss_make_project r7e 1s)"
 H7E="$TMPROOT/home-r7e"; mkdir -p "$H7E/sessions"
 plant_session "$R7E" "$SID_DEAD" roster
@@ -680,7 +680,7 @@ expect_contains "7e.3 the failure line prints (a bounded timeout counts as a fai
   "automatic dead-session sweep failed (rc=124)" "$OUT"
 expect_true "7e.4 a marker is left" test -f "$R7E/.bionic/tmp/sweep-failed.state"
 
-# ---------- success clears a marker a PAST failure left ----------
+# success clears a marker a PAST failure left
 R7F="$(ss_make_project r7f 1s)"
 H7F="$TMPROOT/home-r7f"; mkdir -p "$H7F/sessions"
 printf 'sweep-failed/v1|at=2026-01-01T00:00:00Z|rc=2\n' > "$R7F/.bionic/tmp/sweep-failed.state"

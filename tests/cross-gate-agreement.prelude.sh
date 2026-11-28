@@ -74,10 +74,10 @@ PARTY_ER="${W1R_PARTY_ER:-$BIONIC_HOOKS_DIR/execution-recorder.sh}"
 PROBE="$BIONIC_HOOKS_DIR/preflight-probe.sh"
 OBSERVE="$BIONIC_HOOKS_DIR/stop-check.sh"
 SWEEPER="$BIONIC_HOOKS_DIR/session-sweeper.sh"
-# The landing gate (epic-16 wave-01) is a fifth party and an overridable one for
+# The landing gate is a fifth party and an overridable one for
 # the same reason the four above are: §J drives a MUTATED COPY of it to prove the
 # verdict/gate battery discriminates, and the shipped file is never touched.
-# THE LANDING SWEEP IS A FUNCTION NOW (epic-23 wave-11, T12): `stop_landing_gate` in
+# THE LANDING SWEEP IS A FUNCTION NOW: `stop_landing_gate` in
 # payload/scripts/lib/stop.sh, run by hooks/stop.sh. TWO NAMES, because the sections below
 # want two different things and one name would let a section silently read the wrong file:
 # $PARTY_LG is the process a fixture DRIVES, $PARTY_LG_SRC is the file a mutation or a
@@ -110,7 +110,7 @@ mkdir -p "$CLAUDE_CONFIG_DIR" "$HOME/.claude"
 # (`no-such-config`) reads the default and asks no width of it.
 mkdir -p "$CLAUDE_CONFIG_DIR/bionic"
 printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
-# THE GATE IS FIXTURE DATA (wave-28 T13; D14). The tick and the stop wall size their fill at the
+# THE GATE IS FIXTURE DATA. The tick and the stop wall size their fill at the
 # gate, which reads the machine through the readers' pins and its store at BIONIC_GATE_DIR: 8
 # cores, 30% used, a load of 1.0 over the last minute and the last five; every command is promised
 # one core (wave-33 T1; Δ10: the cost line below is a duration the gate no longer reads cores from),
@@ -134,7 +134,7 @@ SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 # session id keeps it off roster-$SID_A.state, which verdict_er re-seeds on every call.
 SID_LG="2ae9d613-4c07-4b8a-9f51-7d02ac86be40"
 
-# ---------------------------------------------------------------- payloads
+# payloads
 #
 # FIXTURE FIDELITY. PreToolUse envelope FAITHFUL to
 # .bionic/docs/record/epic-15-kill-interception-experiment.md §2.2 (CLI 2.1.220
@@ -205,7 +205,7 @@ mk_agent_post() {  # <sid> <transcript> <cwd> <tool_use_id> [name] [agentId]
       tool_use_id:$u, duration_ms:6}'
 }
 
-# The LANDING SWEEP's event (epic-16 wave-03, T4c). FAITHFUL to
+# The LANDING SWEEP's event. FAITHFUL to
 # .bionic/docs/record/session-20260814-wave-detector-terminal-state/t4b-probe-report.md
 # §2.1 (the eleven-key Stop envelope) and §2.2 (the `background_tasks[]` row shape,
 # `{id, type, status, description, agent_type}`). The ids passed here are the LIVE set —
@@ -241,7 +241,7 @@ cg_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   return 0
 }
 
-# THE RECORDED ListAgents ANSWER — the live set (S6, D1′). Since this task both stop
+# THE RECORDED ListAgents ANSWER — the live set. Since this task both stop
 # scripts resolve a target against the newest recorded ListAgents answer in a session's
 # transcript, so a fixture transcript is no longer an empty file. The body's shape is the
 # real one, copied from tests/live-agents.test.sh, whose bodies are byte-verbatim captures:
@@ -298,9 +298,7 @@ cg_live() {  # <transcript> <name[:status]>...
   return 0
 }
 
-# ============================================================
 # THE SHARED QUESTION
-# ============================================================
 #
 # All three parties compute the same thing from a repo: resolve the docs root
 # (honouring .bionic/config.yaml's `docs-root:`), select the newest plan two
@@ -411,9 +409,9 @@ verdict_lg() {  # <repo> -> yes|no|other:<detail>
   esac
 }
 
-# ---------------------------------------------------------------- fixtures
+# fixtures
 
-# THE FIXTURE PLAN IS AN APPROVED ONE (wave-20 T7, AC-9.1). Since 1.8.7 the dispatch wall
+# THE FIXTURE PLAN IS AN APPROVED ONE. Since 1.8.7 the dispatch wall
 # refuses every non-read-only type — this suite's bare `implementor` included — against a plan
 # with no `approved-by:`, at any step. A live wave at `current: 4` has been approved, so the
 # fixture says so; a body that states its own `approved-by:` keeps it.
@@ -468,7 +466,7 @@ engage_sids() {  # <repo> <sid>...
 
 # write_live_plan <plan path> <step> — the page a run at 15 holds at <step>, approved
 # (tests/lib/plan-fixture.sh), then BIND the repo's three fixture
-# sessions to that plan (wave-23-fixit-1810, REQ-1, D1). new_repo engages them with an EMPTY
+# sessions to that plan. new_repo engages them with an EMPTY
 # marker — engaged and unbound — and an unbound session's newest-plan fallback is announced
 # and never acted on: the dispatch wall refuses its writers with the bind instruction. A
 # section whose subject is a wave in flight (a writer journalled, a chain advanced) means a
@@ -712,11 +710,9 @@ EOF
 }
 
 
-# ============================================================
 # HOISTED: defined in a section of part 1, called by a section of part 2.
-# ============================================================
 
-# ---- from §A2: RUN_LIB, FILL_LIB ----
+# from §A2: RUN_LIB, FILL_LIB
 RUN_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/run.sh"
 [ -r "$RUN_LIB" ] || RUN_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/run.sh"
 # fill.sh's `current:` reader, which the poker's `_sched_plan_current_field` delegates to since
@@ -724,6 +720,6 @@ RUN_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/run.sh"
 FILL_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/fill.sh"
 [ -r "$FILL_LIB" ] || FILL_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/fill.sh"
 
-# ---- from §Section P (the Patrol stamp): PARTY_PK ----
+# from §Section P (the Patrol stamp): PARTY_PK
 PARTY_PK="${W1R_PARTY_PK:-$BIONIC_HOOKS_DIR/session-poker.sh}"
 

@@ -33,13 +33,11 @@ JIT_SH="${REPO}/payload/scripts/lib/jit.sh"
 # expect_eq, expect_true, expect_false, expect_match, expect_empty are the
 # framework's (tests/lib/assert.sh) — identical semantics to the private
 # definitions this suite carried (same argument order, same glob match for
-# expect_match, same silencing for expect_true/expect_false) (S7, AC-12).
+# expect_match, same silencing for expect_true/expect_false).
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# ---------------------------------------------------------------------------
 # Fixture builders (mirrored tests/plugin-lib.test.sh, deleted at 8582861, epic-18 wave-03)
-# ---------------------------------------------------------------------------
 
 make_stub() {  # <bindir> <name> [exit-code]
   local bindir="$1" name="$2" rc="${3:-0}"
@@ -219,11 +217,11 @@ section "Group 12: Step-0 model_plan derivation is mechanical, not invented (epi
 # rather than a whole-skill path; it remains the one place in the roster already set up to
 # pin literal prose spans of the Step-0 card.
 
-# RE-POINTED (wave-27 T11, D6): was a count of six role lines, which a seventh role turned red
+# RE-POINTED: was a count of six role lines, which a seventh role turned red
 # for no defect. A relation now, naming no count (.claude/rules/test-harness.md): every role
 # render.sh renders has its rendered file and its line in the card's Models section.
 #
-# RE-POINTED (wave-39 T26; D3, AC-20.1): the Step-0 card is its own stop again, rendered by `card.sh
+# RE-POINTED: the Step-0 card is its own stop again, rendered by `card.sh
 # step0` from the plan's frontmatter (wave 38 had folded it into the Step 1 card), so the Models block is
 # read from that rendering, over a plan whose model_plan names the orchestrator alone: each role then has
 # its line from its role file, and a role render.sh renders without a line is named.

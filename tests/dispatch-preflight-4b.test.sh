@@ -5,7 +5,7 @@
 # fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh; what the two parts of this shard
 # share, and why it is two, is in tests/dispatch-preflight-4.prelude.sh.
 #
-# THIS SHARD IS TWO PARTS (wave-39 T37; D1, D13, REQ-3 AC-3.3). One dispatch-preflight-4.test.sh promised more
+# THIS SHARD IS TWO PARTS. One dispatch-preflight-4.test.sh promised more
 # than a landing window holds, so it runs as two suites cut at a section boundary:
 #
 #   dispatch-preflight-4a.test.sh   S10h … §AC-E1.3
@@ -189,7 +189,7 @@ expect_eq "OR11 a reader that fails refuses a row waiting on nothing by name, an
   "deny|row T2's waits could not be read (dispatch again)|" "$GATE_VERDICT|$(t7_first | sed 's/^bionic: dispatch refused — //')|$T7_ROW"
 GATE="$OR_SAVED_GATE"; rm -rf "$OR_ROOT"
 
-# AN NAME THAT MATCHES MORE THAN ONE ROW, WITH NO Row:, IS REFUSED (wave-28 T58; REQ-5, D8). The reader
+# AN NAME THAT MATCHES MORE THAN ONE ROW, WITH NO Row:, IS REFUSED. The reader
 # bound the first match and the approval arm judged only it, so a second match that waits for approval
 # was carried past (the pass-31 probe: `x-A-T1` against rows T1 and A-T1). The launch record already
 # records nothing for such a name; the wall now says the same. A `Row:` resolves it (T55's mismatch arm
@@ -299,7 +299,7 @@ expect_absent "RET a bare 'reviewer' is not the retired plugin role" "is retired
 
 
 section "§RECORDER — a dispatch the roster cannot carry is refused, and a slow wall refuses too (wave-28 T70; REQ-5, REQ-6, D8)"
-# THE FINDING (A-orch-205 to 212). Two dispatches of one row were ADMITTED and journalled nothing; the
+# THE FINDING. Two dispatches of one row were ADMITTED and journalled nothing; the
 # harness transcript shows why: both `PreToolUse:Agent` hooks are `hook_cancelled` at 15012 and 15016 ms,
 # the registration's own 15 s. A cancelled hook is an admitted dispatch, and the roster append is the
 # hook's last step, so a wall that overran left a writer running with no row for any later wall to judge.
@@ -320,7 +320,7 @@ rc_rows() { roster_rows "$(roster_path "$REPO" "$SID_A")"; }
 # is the shipped one with `roster_row` replaced: unbuilt returns 2 (the row does not build); slow waits
 # two seconds past the copy's DP_DEADLINE_S (RC_DEADLINE, below) and then builds the
 # real row, so a wall with no deadline admits it with a row and a wall with one refuses it with none.
-# The slow copy's deadline is shortened to RC_DEADLINE (wave-34 T12, D20): RC5 waits that, not the shipped
+# The slow copy's deadline is shortened to RC_DEADLINE: RC5 waits that, not the shipped
 # one, so one drive costs RC_DEADLINE + 2 s instead of the shipped deadline + 2. Only the scratch copy is
 # edited; RC6 reads the shipped file, so the shipped constant is still the one held under the registration.
 RC_SHIPPED_DEADLINE="$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$GATE" | head -1)"

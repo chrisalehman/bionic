@@ -1,5 +1,5 @@
 #!/bin/bash
-# FRESH HOME — the pristine-install suite (epic-18 T6; spec AC-10, AC-7).
+# FRESH HOME — the pristine-install suite.
 #
 # WHAT THIS SUITE OWNS, AND WHY IT EXISTS. Every other suite here drives ONE
 # script against a fixture built to exercise that script's own branches. None of
@@ -698,7 +698,7 @@ expect_true "payload/scripts/setup.sh exists"  test -f "$SETUP_SH"
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 expect_true "payload/scripts/remove.sh exists" test -f "$REMOVE_SH"
 expect_true "the shipped ccstatusline layout exists" test -f "$CCSTATUSLINE_SHIPPED"
-# DELETED AT THE REVIVE (epic-18 wave-03): a row asserting `command -v jq`. The
+# DELETED AT THE REVIVE: a row asserting `command -v jq`. The
 # hard guard above the fixture block now exits the suite when jq is missing, so
 # this row is reached only on a machine that has it — it could not fail, which is
 # the definition of the assertion this wave was told to delete. The four rows
@@ -784,7 +784,7 @@ expect_match "the substrate install reached brew" '*brew install*' "$(cat "$CALL
 # future red on either is recognisable as the same defect coming back rather than
 # as a new one.
 #
-# THE RC ITEM JOINED THE MANIFEST AT THE REVIVE (epic-18 wave-03). It is the
+# THE RC ITEM JOINED THE MANIFEST AT THE REVIVE. It is the
 # newest thing setup writes and the only write target that is a file the USER
 # already owned, which makes it two claims rather than one: bionic's block holds
 # what env.sh says it holds, AND every byte that was not bionic's is still where

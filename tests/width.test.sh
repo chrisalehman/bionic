@@ -27,7 +27,7 @@ REPO="${BIONIC_SCRIPTS_DIR}"
 WIDTH_SH="${REPO}/payload/scripts/lib/width.sh"
 
 # expect_true is the framework's (tests/lib/assert.sh) — S9b removed the private
-# shadow here (AC-12); same semantics (silences the command's own output).
+# shadow here; same semantics (silences the command's own output).
 
 expect_true "payload/scripts/lib/width.sh exists" test -f "$WIDTH_SH"
 
@@ -117,7 +117,7 @@ else
   done
   if [ -z "$_bad" ]; then ok "5: every glyph a row can carry measures one column"
   else no "5: a glyph a row can carry is not in width.sh's closed set" "$_bad"; fi
-  # THE CARDS ARE A BOUNDED SURFACE TOO (wave-26 D12): the Step-3 card's chain line joins its
+  # THE CARDS ARE A BOUNDED SURFACE TOO: the Step-3 card's chain line joins its
   # ids with an arrow, and card.sh pads and folds every row in columns, so each glyph it prints
   # is held to the same closed set.
   CARD_PRINTED="$(row_glyphs "${REPO}/payload/scripts/card.sh")"

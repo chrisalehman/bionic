@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/cross-gate-agreement-1.test.sh — CROSS-COMPONENT INSTRUMENT PROOFS, part 1 of 2: sections §A1 through §BP.
 #
-# THE SUITE IS TWO PARTS (wave-39 T36; D1, D13, REQ-3 AC-3.3). One cross-gate-agreement.test.sh promised more than
+# THE SUITE IS TWO PARTS. One cross-gate-agreement.test.sh promised more than
 # half the suite bar, ten minutes of the gate's promise, so it runs as two suites cut at a section boundary. Its
 # governing header, its sandbox, its parties and the fixture builders and helpers both parts share are in
 # tests/cross-gate-agreement.prelude.sh, sourced below after the framework.
@@ -190,7 +190,7 @@ LEAKS=$(grep -rlF "$SECRET" "$SREPO" "$SANDBOX/home" 2>/dev/null | grep -c . | t
 expect_contains "…and the state the sweep covered is genuinely populated" \
   "name=worker" "$(cat "$SREPO/.bionic/tmp/roster-$SID_A.state" 2>/dev/null)"
 
-# Temp-name unpredictability, all four scripts (AC-8). Static pins first: the
+# Temp-name unpredictability, all four scripts. Static pins first: the
 # A2 defect was a literal `"${X}.tmp.$$"`.
 for s in "$PROBE" "$OBSERVE" "$PARTY_DP" "$PARTY_SG" "$PARTY_ER"; do
   b=$(basename "$s")
@@ -298,7 +298,7 @@ plant() {  # <subagents-dir> <agent-id> <name> [repo, default $RREPO]
     > "$1/agent-$2.meta.json"
   printf '{"type":"assistant","message":{"content":[{"type":"text","text":"working"}]}}\n' \
     > "$1/agent-$2.jsonl"
-  # THE PLANTED AGENT IS QUIET (epic-23 wave-15, REQ-2). Since the stop gate takes its own
+  # THE PLANTED AGENT IS QUIET. Since the stop gate takes its own
   # look, a log written a moment ago makes every target in this battery ALIVE and every gate
   # answer a refusal about liveness — which is not what any case here is asking. Aged, the
   # gate's answer is about RESOLUTION, which is the agreement this section exists for.
@@ -316,7 +316,7 @@ E_OUT=$( cd "$RREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" work
 E_MLINE=$(printf '%s\n' "$E_OUT" | grep '^stop-check-observation/')
 expect_contains "the machine line carries classification=ours" "classification=ours" "$E_MLINE"
 
-# THE CONSUMER IS THE GATE, NOT A RECORD (epic-23 wave-15, REQ-2). There is no second parser
+# THE CONSUMER IS THE GATE, NOT A RECORD. There is no second parser
 # left to diverge: the same `observe_agent` call produces the line the operator reads and the
 # facts the gate decides on. What is still worth pinning is that the line carries the three
 # fields — a reader outside this repo may take them — and that the gate, asked about the same

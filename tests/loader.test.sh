@@ -69,11 +69,11 @@ MARK_BEGIN='# --- bionic-loader/v2 BEGIN'
 MARK_END='# --- bionic-loader/v2 END'
 
 # pass/fail were pure-rename shadows of the framework's ok/no (identical
-# semantics) — deleted (S7, AC-12). eq() is a suite-specific helper (not an
+# semantics) — deleted. eq() is a suite-specific helper (not an
 # owned name) built on the framework's ok/no.
 eq()   { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "want [$3] got [$2]"; fi; }
 
-# ── The subject must exist before anything claims to have tested it ──────────
+# ── The subject must exist before anything claims to have tested it
 if [ ! -r "$LOADER_LIB" ]; then
   echo "FAIL: loader library not readable at $LOADER_LIB"
   echo "Gating: 0/1 passed"
@@ -84,7 +84,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/bionic-loader.XXXXXX")" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 FAKE_HOME="$WORK/nohome"; mkdir -p "$FAKE_HOME"
 
-# ── §0 — the stub is printed and parses; the walk's marks stand once ─────────
+# ── §0 — the stub is printed and parses; the walk's marks stand once
 BLOCK="$WORK/stub.txt"
 ( set +u; . "$LOADER_LIB" && bionic_loader_pin ) > "$BLOCK" 2>"$WORK/pin.err"
 if grep -qF '. "$_bl_l"; bionic_load' "$BLOCK"; then
@@ -102,7 +102,7 @@ else
   no "0.6 sourcing loader.sh defines the walk and does not run it" "BIONIC_LIB/BIONIC_LIB_MISSING set on source, or no bionic_load"
 fi
 
-# ── fixture builder ─────────────────────────────────────────────────────────
+# ── fixture builder
 # Writes <root>/hooks/probe.sh: a hook whose body is the printed stub verbatim, preceded by
 # a BIONIC_LIB_WANT line and followed by whatever tail the case needs, and lays loader.sh at
 # <root>/<loader dir> (default scripts/lib, the install's spelling; "none" lays no loader).
@@ -149,7 +149,7 @@ else
   no "0.7 the stub parses as bash inside a hook" "$(cat "$WORK/parse.err")"
 fi
 
-# ── §A — candidate (1) wins, and (2)/(3) are never evaluated ────────────────
+# ── §A — candidate (1) wins, and (2)/(3) are never evaluated
 A1="$WORK/a1"; mkdir -p "$A1/scripts/lib"; : > "$A1/scripts/lib/git-argv.sh"
 mkhook "$A1" "$REPORT_TAIL"
 rm -f "$JQ_MARK"
@@ -188,7 +188,7 @@ else
   no "A3.1 the jq shim is reachable when the registry IS consulted" "shim never fired — A1.4/A2.3 prove nothing"
 fi
 
-# ── §B — candidate (2): the marketplace source tree from the registry ───────
+# ── §B — candidate (2): the marketplace source tree from the registry
 # The marketplace is READ from installed_plugins.json, not assumed to be "bionic":
 # this fixture names it `bionic-fork`, so a hardcoded marketplace fails here.
 B="$WORK/b"; mkhook "$B" "$REPORT_TAIL"
@@ -201,7 +201,7 @@ eq "B.1 registry source path: hook exits 0" "$BRC" "0"
 eq "B.2 registry source path chosen"        "$(field "$WORK/b.out" LIB)" "$BSRC/payload/scripts/lib"
 eq "B.3 nothing missing"                    "$(field "$WORK/b.out" MISSING)" ""
 
-# ── §C — candidate (3): newest cache version dir, three-int compare ─────────
+# ── §C — candidate (3): newest cache version dir, three-int compare
 C="$WORK/c"; mkhook "$C" "$REPORT_TAIL"
 CPD="$WORK/c-plugins"; mkdir -p "$CPD"
 printf '%s\n' '{"plugins":{"bionic@bionic-fork":[{"installPath":"/nowhere"}]}}' > "$CPD/installed_plugins.json"
@@ -226,7 +226,7 @@ runhook "$C2" "$C2PD" "" > "$WORK/c2.out" 2>"$WORK/c2.err"
 eq "C.3 control: a lone 1.3.2 is selected" \
    "$(field "$WORK/c2.out" LIB)" "$C2PD/cache/bionic-fork/bionic/1.3.2/scripts/lib"
 
-# ── §D — every candidate fails ─────────────────────────────────────────────
+# ── §D — every candidate fails
 D="$WORK/d"; mkhook "$D" "$REPORT_TAIL"
 DPD="$WORK/d-plugins"; mkdir -p "$DPD"
 runhook "$D" "$DPD" "" > "$WORK/d.out" 2>"$WORK/d.err"; DRC=$?
@@ -239,7 +239,7 @@ case "$DCANDS" in
   *) no "D.4 candidate list records what was tried" "CANDS=[$DCANDS]" ;;
 esac
 
-# ── §H — the BIONIC_LIB_WANT contract a hook writes ─────────────────────────
+# ── §H — the BIONIC_LIB_WANT contract a hook writes
 # A hook may want more than one basename. A candidate directory qualifies only when
 # it holds ALL of them, so a directory holding half the library is not "found" — the
 # alternative is a hook that sources one file and dies on the next.
@@ -274,7 +274,7 @@ eq "H.2 no jq on PATH: the walk still exits 0"        "$H2RC" "0"
 eq "H.3 no jq on PATH: BIONIC_LIB_MISSING is set"      "$(field "$WORK/h2.out" MISSING)" "git-argv.sh"
 eq "H.4 no jq on PATH: nothing leaks to stderr"        "$(cat "$WORK/h2.err")" ""
 
-# ── §E — loader_fail_open: one stderr line, exit 0 ─────────────────────────
+# ── §E — loader_fail_open: one stderr line, exit 0
 E="$WORK/e"; mkhook "$E" 'loader_fail_open "farm-out-reminder"; echo "REACHED-PAST-FAIL-OPEN"'
 runhook "$E" "$WORK/e-plugins" "" > "$WORK/e.out" 2>"$WORK/e.err"; ERC=$?
 eq "E.1 fail_open exits 0"                "$ERC" "0"
@@ -288,7 +288,7 @@ for needle in "farm-out-reminder" "git-argv.sh" "$E/hooks/../scripts/lib" "/bion
   esac
 done
 
-# ── §F — loader_fail_closed: one refusal line, the detail behind the knob ────
+# ── §F — loader_fail_closed: one refusal line, the detail behind the knob
 # The commands that mend an install are admitted by the Bash wall in its own file, ahead of
 # this call (tests/hooks-closed.test.sh §REPAIR); the call itself refuses whatever it is given.
 F="$WORK/f"; mkhook "$F" 'loader_fail_closed "protect-main" "$1"; echo "REACHED-PAST-FAIL-CLOSED"'
@@ -365,7 +365,7 @@ case "$(cat "$WORK/f6.out")" in
 esac
 
 
-# ── §G — the walk never sources the library ────────────────────────────────
+# ── §G — the walk never sources the library
 # A hook calls loader_fail_closed on the missing-library path, which exits; the walk only
 # tests readability. Prove it by planting a booby-trapped library the walk inspects.
 G="$WORK/g"; mkdir -p "$G/scripts/lib"
@@ -392,7 +392,7 @@ for call in 'loader_fail_closed "canonical-sdlc-governing-skill"' 'loader_fail_c
   eq "N.5 $call: with no loader, the same exit and the same line as the loader's" "$NLRC $(cat "$WORK/nl.err")" "$LLRC $(cat "$WORK/ll.norm")"
 done
 
-# ── §S — the setup door reads its flags before it sources a library (wave-32 T6) ──
+# ── §S — the setup door reads its flags before it sources a library ──
 # THE START-UP CEILING, COUNTED RATHER THAN TIMED. A flag the door refuses needs no
 # library to refuse it, and before T6 `setup.sh --help` paid the whole library load
 # first (0.26 s alone, measured; checks.sh builds its table at source time). The
@@ -442,9 +442,9 @@ S_OUT="$(s_run --all --only legacy-alias)"; S_RC=$?
 eq "S.5b …exit 2" "$S_RC" "2"
 eq "S.5c start-up ceiling: --all with --only sources no library" "$(s_sourced)" "0"
 
-# ── §E — a flag that takes a value refuses an empty one (wave-33 T4, AC-6.4) ──
+# ── §E — a flag that takes a value refuses an empty one ──
 # `--only=` with nothing after the sign used to run the WHOLE pass, the opposite of what a
-# person who typed a narrowing flag meant (wave-32 A-T6-4). It is refused exactly as a bare
+# person who typed a narrowing flag meant. It is refused exactly as a bare
 # `--only` is: exit 2, the flag named, nothing sourced or run. The bare refusal is the
 # positive control for each door (E.0), so an empty-readback cannot pass on a door that
 # refuses nothing, and the instrumented copy of setup's libraries proves the refusal

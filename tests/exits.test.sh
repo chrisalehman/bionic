@@ -60,7 +60,7 @@ EX_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING -u BION
   BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
   BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
 
-# ---------- the world ----------
+# the world
 W="$TMPROOT/world"
 mkdir -p "$W/tests/lib" "$W/payload/scripts/lib" "$W/.bionic/tmp"
 cp "$REPO/tests/run.sh" "$W/tests/run.sh"
@@ -92,9 +92,7 @@ ex_wait_rc() {  # <log> -> 0 once <log>.rc exists, within 30 s
   [ -s "$1.rc" ]
 }
 
-# ============================================================
 section "§CALLERS: a run the gate did not admit exits 0, and every caller that needs the answer reads it, never the exit"
-# ============================================================
 # fails-when: the shim stamps a run the door did not admit with the door's 0, so the proof reader reads it green; the
 # shim's console takes the not-admitted end through the meant-to-fail inversion; the detached caller exits 75, or the
 # detached run's records lose the 75; the tick's line records a run regression-run was not admitted to as a run, or as
@@ -180,9 +178,7 @@ ex_note_rc() {  # <suite> -> the reader's code for the door's run of it, given t
 expect_eq "C7 the poker's reader: the door that ran nothing is read 75 (it exits 0) · a red run 1 · a green run 0" "75 1 0" \
   "$(ex_note_rc f1.test.sh) $(ex_note_rc f2.test.sh) $(ex_note_rc x.test.sh)"
 
-# ============================================================
 section "§ORDINARY: each answer the list holds exits 0 and prints what it printed before; the code it keeps stays in its words"
-# ============================================================
 # fails-when: the checked advance exits non-zero on would refuse, or prints other first words; the advance itself stops
 # refusing non-zero; the judge exits non-zero for a step that would refuse, or its closing line loses the step's code;
 # the list loses the check's or the judge's answer, or maps a code it does not hold to 0.

@@ -353,13 +353,13 @@ expect_absent "AL-4g …and the comment class admits it: the grep does not print
 expect_eq "AL-5 AL-2c's reading prints all five planted prose lines beyond what the tree leaves" "5" \
   "$(( $(printf '%s' "$AL_MLEFT" | /usr/bin/grep -c . | tr -d ' ') - $(printf '%s' "$AL_LEFT" | /usr/bin/grep -c . | tr -d ' ') ))"
 expect_contains "AL-5b …the prose beside log_floor_finding, which the eval's grep admits" 'project floor single' "$AL_MLEFT"
-# THE COMMENT CLASS'S GUARD (A-orch-24, A-T9-4). The class admits a line by its shape, so a line that LOOKS like a
+# THE COMMENT CLASS'S GUARD. The class admits a line by its shape, so a line that LOOKS like a
 # comment but is printed would pass: one inside a heredoc body, or inside a double-quoted string an earlier line left
 # open (the shape every die/say message here takes). al_guard walks each file holding an admitted comment line with
 # a small quote and heredoc state machine and prints each admitted line that sits in either place. A single-quoted
 # string left open is not reported: in this tree those are awk programs (lib/units.sh's scheduler, printed by
 # printf '%s' and run by awk), whose comments are code.
-# THE STATE IS A STACK (wave-38 T33, A-T33-2): s single-quoted, d double-quoted, c a $( … ) body, p a ( … ) inside
+# THE STATE IS A STACK: s single-quoted, d double-quoted, c a $( … ) body, p a ( … ) inside
 # one. A $( inside a double-quoted string opens code again, so its quotes nest and do not close the outer string:
 # `v="$(K="$key" \` leaves one string open, not two closed and one open. Read flat, lib/gate.sh's budget verdict
 # (`verdict="$(GATE_BUDGET_KEY="$key" … awk '…')"`) turned the walk inside out from there on, and the comment

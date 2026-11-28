@@ -1,5 +1,5 @@
 #!/bin/bash
-# NOTHING HERE PASSES OR FAILS BY THE CLOCK (wave-35 T11; REQ-2 AC-2.2, D11). §16's cost rows
+# NOTHING HERE PASSES OR FAILS BY THE CLOCK. §16's cost rows
 # count forks over 8 and 400 predecessors and §17.13 counts the bound's polls, where they once
 # read seconds and ratios of seconds; see THE COUNT in §16.
 #
@@ -21,7 +21,7 @@
 # `snap` helper fingerprints the whole `.bionic` subtree (paths and mtimes) before
 # and after every drive, so a write of any kind — including a poker subprocess
 # that stamped on the way past — fails the group that caused it. The one write a
-# start makes for itself, the load record (§21, wave-36 T1), needs a CLAUDE_PLUGIN_ROOT,
+# start makes for itself, the load record, needs a CLAUDE_PLUGIN_ROOT,
 # and `drive` hands the hook an empty one unless a row names a root.
 #
 # ACCELERATED CLOCK, NEVER A WAIT. Staleness is manufactured by backdating the
@@ -49,7 +49,7 @@ set -uo pipefail
 HOOK="${BIONIC_SESSION_START_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-start.sh}"
 
 eq()  { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "expected '$2', got '$3'"; fi; }
-# has/hasnt READ THE HAYSTACK WITHOUT A PIPE (wave-36 T48; §16.4a/b). They were
+# has/hasnt READ THE HAYSTACK WITHOUT A PIPE. They were
 # `printf '%s' "$3" | grep -qF`, which under `pipefail` fails a present needle once the report
 # outgrows the pipe buffer (grep leaves at its first match, printf takes EPIPE) and, in hasnt,
 # reads that same present needle as absent. tests/lib/assert.sh's quoted-`case` helpers are the
@@ -74,7 +74,7 @@ WORK=$(mktemp -d)
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A scratch project carrying `.bionic/tmp` and a TINY poker-interval, so twice the
 # interval is two seconds and a backdated stamp is decisively stale with no wait.
@@ -100,7 +100,7 @@ roster_rows() {  # <file> <sid> <name>
   done
 }
 
-# THROUGH THE ONE WRITER (S17, spec AC-26): `swept_marker_write` is
+# THROUGH THE ONE WRITER: `swept_marker_write` is
 # hooks/landing-gate.sh's own function, extracted by tests/lib/swept-marker.sh and called
 # for real. The printf that used to sit here wrote a marker the originator would not
 # recognise — no `session=`, no `agent_id=` — and stayed green because every reader of the
@@ -112,7 +112,7 @@ swept() {  # <file> <sid> <name>   the landing gate's marker — a landing SEEN
   swept_marker_write "$1" 2026-09-02T21:00:00Z "$2" "$3" "" MET
 }
 
-# THE ACK — the one thing that closes a name (epic-23 wave-20 T17, D10). The sweeper's ledger
+# THE ACK — the one thing that closes a name. The sweeper's ledger
 # line in its writer's shape, beside the roster as `sweeper-<sid>.state`. The hook's open-row
 # count asks `roster_open_names`' predicate, which closes a name only on an ack stamped after
 # its latest live row's `launched_at=` (roster_rows stamps 2026-09-02T20:00:00Z); a MET marker
@@ -204,7 +204,7 @@ STANDING_MARK='goes through the bionic:decision skill'
 drive() {  # <project> <source> <env-sid> <payload-sid> <pidfile-sid|-> -> stdout
   local proj="$1" src="$2" esid="$3" psid="$4" fsid="$5" home
   home="$WORK/home.$RANDOM.$RANDOM"; mkdir -p "$home"
-  # DRIVE_PLUGIN_ROOT=<dir>: the CLAUDE_PLUGIN_ROOT the CLI hands the hook (§21, wave-36 T1). Empty by
+  # DRIVE_PLUGIN_ROOT=<dir>: the CLAUDE_PLUGIN_ROOT the CLI hands the hook. Empty by
   # default, and set empty rather than inherited, so no section reads the root of whatever ran the suite.
   # DRIVE_HOOK_BASH=<path>: the bash that runs the hook (§22); `bash` on the PATH by default.
   # DRIVE_LIVE=<sid>: one more LIVE session in the fixture home (T15), at this suite's own pid,
@@ -221,7 +221,7 @@ drive() {  # <project> <source> <env-sid> <payload-sid> <pidfile-sid|-> -> stdou
       DRIVE_HOOK_BASH="${DRIVE_HOOK_BASH:-bash}" bash "$WRAP" "$home" "$fsid" "$HOOK" > "$WORK/last.out" 2>"$WORK/last.err"
   )
   printf '%s' "$?" > "$WORK/last.rc"
-  # The STANDING decision line (T27, AC-11.2) is printed in every session and is not part of the
+  # The STANDING decision line is printed in every session and is not part of the
   # state report every assertion below reads, so it is taken out of what `drive` returns. The raw
   # stdout stays in last.out, and §20 reads it from there. Every report assertion keeps its text.
   grep -vF -- "$STANDING_MARK" "$WORK/last.out" || true
@@ -319,7 +319,7 @@ section "5 — a legacy .bionic symlink under .worktrees (AC-11/AC-7.1, ledger C
 # `wt-one` resolves SOMEWHERE ELSE — a mis-pointed link, the genuine legacy shape.
 # `wt-two` is a real directory, never a symlink. `wt-three` resolves to THIS
 # project's own `.bionic` — the alias `spawn-worktree.sh create` plants on
-# purpose (D7) — so it must NOT be reported: `worktree_legacy_links` (lib/
+# purpose — so it must NOT be reported: `worktree_legacy_links` (lib/
 # worktree.sh) is the one predicate this hook and doctor.sh's own report both
 # call, rather than each keeping its own copy of the comparison.
 P5=$(make_env 1s)
@@ -689,7 +689,7 @@ hasnt "15.12 …and no bind line" "not bound to it" "$OUT"
 section "15h — engaged, unbound, the one run HELD by a live session: the line names the holder (wave-23 T15, critic N-2)"
 # N-2 (record/wave-23-fixit-1810/critic-d067c07d.md, the `held.sh` drive). §15's line offers the
 # bare bind verb to every engaged unbound session — including the one engage.sh left unbound
-# BECAUSE another live session holds the run (A-T13.4). On a resume or compaction that bare verb
+# BECAUSE another live session holds the run. On a resume or compaction that bare verb
 # is the reflex bind A-T13.4 exists to prevent. So when the sole run is held by a LIVE session
 # (the sweeper's predicate, as engage.sh asks it), the header names that holder's id prefix and
 # says to bind only when resuming that run. Unheld, it is §15's line, unchanged.

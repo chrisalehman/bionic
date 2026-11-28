@@ -35,13 +35,13 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1): new_roster binds its session.
+# The one bound-marker builder: new_roster binds its session.
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
 HOOKS_DIR="${BIONIC_HOOKS_DIR}"
 
-# THE MERGED ENTRY POINT (epic-23 wave-11, T12). The landing sweep is a FUNCTION now —
+# THE MERGED ENTRY POINT. The landing sweep is a FUNCTION now —
 # `stop_landing_gate` in payload/scripts/lib/stop.sh — and the process that runs it is
 # hooks/stop.sh, registered once on Stop and once on SubagentStop. Two names, because the
 # two are read for different things and a single one would let an arm silently read the
@@ -118,7 +118,7 @@ expect_eq "every library the gate declares travels with its mutant copies" "" \
 # on every needle here: all single-line, per the framework's own docblock).
 # expect_gt/expect_lt are not owned names (A-17 W+1) and stay local, built on
 # the framework's ok/no. This suite's own section() was a plain banner
-# printer with the framework's exact signature (A-10c) — deleted outright,
+# printer with the framework's exact signature — deleted outright,
 # every existing `section "..."` call site binds unchanged, now WITH the
 # section-floor enforcement it never had before.
 
@@ -246,7 +246,7 @@ mkrow() {  # <key=value>...
     esac
   done
   [ -n "$launched_at" ] || launched_at="$(iso_ago 60)"
-  # THE ROW COMES OFF THE PRODUCTION WRITER (S17, spec AC-25). What stays here is this
+  # THE ROW COMES OFF THE PRODUCTION WRITER. What stays here is this
   # suite's HOUSE DEFAULTS — the values a case does not name — and the unknown-key refusal,
   # which `roster_row` now makes for real rather than by this wrapper's own `case`.
   #
@@ -276,7 +276,7 @@ new_roster() {  # <repo> [sid]
   # would be satisfied by a hook that exits at its first line. §E drives the other
   # direction, on the same fixtures.
   #
-  # BOUND TO THE WAVE'S PLAN WHEN IT IS AN OPEN RUN (wave-23-fixit-1810, REQ-1, D1). An
+  # BOUND TO THE WAVE'S PLAN WHEN IT IS AN OPEN RUN. An
   # empty marker beside an open plan is the unbound state, whose newest-plan fallback is
   # announced and never acted on: the guard would read no row and no `working-branch:` of
   # it. `bind_plan` (the real writer) refuses a plan that is not an open run — the fenced and
@@ -331,7 +331,7 @@ deliver() {  # <repo> <relative path> — a real artifact, written now (after la
   printf 'the report\n' > "$p"
 }
 
-# ---------- git fixtures for the Files: reconciliation (S18, AC-22) ----------
+# ---------- git fixtures for the Files: reconciliation ----------
 #
 # A REAL WORKTREE, REAL COMMITS, REAL git diff/merge-base — every other fixture in this file
 # is a synthesized roster line because the gate's OWN subject (the sweep, the landing verdict)
@@ -382,7 +382,7 @@ run_gate() {  # <gate path> <payload json>
     wait "$pid"; RC=$?
   fi
   OUT_STDOUT="$(cat "$SANDBOX/gate.out")"
-  # THE SWEEP'S OWN HALF OF A SHARED STREAM (epic-23 wave-11, T12). hooks/stop.sh runs
+  # THE SWEEP'S OWN HALF OF A SHARED STREAM. hooks/stop.sh runs
   # four verdicts in one process, so its stderr now carries whatever the other three had
   # to say about the same event. That is not new BEHAVIOUR — all four hooks fired on
   # every Stop before the merge and each wrote its own advisory then too; what is new is

@@ -53,9 +53,7 @@ MARKER="SEAM-DOCTORED-MARKER-b7f3"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# ------------------------------------------------------------------
 # The planted doctored tree: real scripts, copied, marker sed in.
-# ------------------------------------------------------------------
 DOC="$TMP/doctored"
 mkdir -p "$DOC/hooks" "$DOC/skills/canonical-sdlc" "$DOC/root"
 
@@ -84,13 +82,11 @@ printf '\n<!-- %s -->\n' "$MARKER" >> "$DOC/skills/canonical-sdlc/SKILL.md"
 cp "$REPO/wsl-setup.sh" "$DOC/root/wsl-setup.sh"
 printf '# %s\n' "$MARKER" >> "$DOC/root/wsl-setup.sh"
 
-# ------------------------------------------------------------------
 # The probe: a stand-in consumer suite. Sources the seam exactly the way a real
 # suite will, then runs ONE named check that reads a file THROUGH the seam var.
 # Args: <seam-reference> <check-name>. The seam reference is passed as given
 # (absolute or relative) so a relative source resolves against the probe's cwd,
 # which is what a suite run from an arbitrary directory actually does.
-# ------------------------------------------------------------------
 cat > "$TMP/probe.sh" <<'PROBE'
 #!/bin/bash
 set -uo pipefail

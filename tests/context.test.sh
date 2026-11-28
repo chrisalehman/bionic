@@ -24,7 +24,7 @@
 #   BIONIC_RUN_PLAN   the plan path the verdict names, empty for `none` and for
 #                     the `unset` sentinel
 #   BIONIC_WORKTREE   the linked worktree the root was mapped from, empty when
-#                     the walk mapped none (epic-23 wave-14 REQ-2, spec D5)
+#                     the walk mapped none
 #
 # WHY THE VERDICT IS A VALUE AND NOT A DECISION (census §4.2, pins §5.5). The four
 # hooks carrying the 4-branch `case` do DIFFERENT things on `bound-closed`: two exit
@@ -246,7 +246,7 @@ REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       C
 expect_eq "a CLAUDE_PROJECT_DIR that is a plain directory falls through too"   "$R_PAY" "$(field "$REC" cwd)"
 expect_eq "…and its root is the payload's project" "$R_PAY" "$(field "$REC" root)"
 
-# RUNG 2 KEEPS ITS OWN TEST, and that is deliberate (A-85). The ruling scopes the
+# RUNG 2 KEEPS ITS OWN TEST, and that is deliberate. The ruling scopes the
 # project test to rung 1, where the failure was: an env var SHADOWING a project the
 # payload names. Rung 2's only successor is `pwd` — the hook process's directory,
 # which is a worse answer than the directory the tool actually ran in — so a payload

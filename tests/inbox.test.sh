@@ -11,11 +11,11 @@
 # writer is unread, print it, and mark it shown, so the retry passes. `ruling-ack <id>` marks it
 # shown from the writer's side; `rulings <writer>` is the orchestrator's read of the state.
 #
-# SECTIONS. §PUSH (AC-1.1): the push carries the ruling once, on one call, whichever of several
+# SECTIONS. §PUSH: the push carries the ruling once, on one call, whichever of several
 # concurrent calls completes first; the orchestrator's own calls carry nothing and consume nothing.
-# §STATE (AC-1.2): `rulings` reads unread, pushed=, shown= off the roster. §SCOPE (AC-1.3): another
+# §STATE: `rulings` reads unread, pushed=, shown= off the roster. §SCOPE: another
 # writer's call carries nothing; a closed or unknown row is refused at once with the reason.
-# §GUARD (AC-1.4): the commit and `ready`, refused with the ruling unread and passing once shown.
+# §GUARD: the commit and `ready`, refused with the ruling unread and passing once shown.
 #
 # HERMETIC. One model world (tests/lib/world.sh): a throwaway repository with a bound plan, a roster
 # with rows wx-T1 and wx-T2, two row trees, a planted machine and clock, its own gate store. Every
@@ -67,7 +67,7 @@ world_machine 8 8192 40 0.5
 world_clock 1000
 world_cost a.test.sh 5 0.5 5; world_cost b.test.sh 5 0.5 5
 
-# ---------------------------------------------------------------------------- helpers
+# helpers
 # The session every helper below speaks as: the world's, until §CLEAR clears it.
 IN_SID="$WORLD_SID"
 iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }

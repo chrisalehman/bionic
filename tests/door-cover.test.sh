@@ -75,7 +75,6 @@ dc_real() {
     "$(printf 'cover %s release\nrc=0' "$3")" "$(dc_cover "$DC_PROOF" "$3")"
 }
 
-# ---------------------------------------------------------------------------------------------------------------
 section "§REAL: the judge reads each real release merge as release"
 
 # A reader that cannot see this repository would skip every merge as absent; it is a failure, never a skip.
@@ -94,7 +93,6 @@ expect_contains "(r0) a merge absent from this repository is skipped by its vers
   "SKIP: (r0) 0.0.0 merge ${DC_ABSENT:0:12} reads release" "$DC_SAID"
 expect_contains "(r0b) …the skip printing the whole hash" "the merge $DC_ABSENT or its first parent is absent" "$DC_SAID"
 
-# ---------------------------------------------------------------------------------------------------------------
 section "§MUTANT: a release set missing an arm the real merges need turns their cover to owes"
 
 # dc_mutant <name> <sed> -> the path of a copy of proof.sh with the sed applied, beside the libraries it loads; nothing

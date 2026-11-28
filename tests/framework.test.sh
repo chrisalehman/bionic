@@ -8,17 +8,17 @@
 # produced:
 #
 #   §1  a section that closes with zero assertions FAILS naming that section,
-#       and a section that asserted is NOT named (AC-13)
-#   §2  setup_section is exempt, and the tally counts it separately (AC-13)
+#       and a section that asserted is NOT named
+#   §2  setup_section is exempt, and the tally counts it separately
 #   §3  a called-but-undefined helper is red AT LOAD, naming it — the r24e shape,
-#       which the pre-framework harness reported as a green suite (AC-14)
+#       which the pre-framework harness reported as a green suite
 #   §4  the derivation does not over-fire: a helper the suite defines for itself
 #       is exempt, and a helper name inside a heredoc body is not a call site
 #   §5  finish exits by FAIL, and the tally line carries sections=N setup=M
 #   §6  the counters and the assertion helpers are defined by the framework
 #   §6b the head docblock describes the tree it heads
 #   §9  the thirteen generic expect_* helpers are the framework's, each in a
-#       passing and a failing arm (AC-12)
+#       passing and a failing arm
 #   §10 expect_regex is an ERE and is not a pipeline (the 141 false FAIL)
 #
 # HERMETIC. Every planted suite is written into a mktemp'd sandbox holding a COPY
@@ -200,7 +200,7 @@ expect_empty "expect_empty fails on a non-empty value" "something"
 finish
 PLANT_NEGATIVES
 
-# THE ROW GUARD (wave-27 T80). A suite that cannot trust a row's fixture names a guard in
+# THE ROW GUARD. A suite that cannot trust a row's fixture names a guard in
 # TF_ROW_GUARD; while the guard prints a reason, ok() records the row as a named fail carrying
 # it, so an expect_* row that would have passed on a fixture never made fails by its own name.
 # Unset, naming no function, or silent, ok() is what it always was. The planted suite runs a
@@ -339,7 +339,7 @@ ok "the suite kept going after the red anchor"
 finish
 PLANT_ANCHOR_ORDER
 
-# THE ANCHOR STRENGTH PLANT (A-35a, S19c). The drift fixture is anchor-fx.txt
+# THE ANCHOR STRENGTH PLANT. The drift fixture is anchor-fx.txt
 # with ONE leading space on the anchored line — the shape 61b8ca8 produced by
 # reindenting a call. A fixed-string anchor is a SUBSTRING test and still matches
 # it; a whole-line mutation does not touch it. The -E form, given the mutation's

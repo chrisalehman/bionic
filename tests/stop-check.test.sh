@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/stop-check.sh — THE OBSERVATION (epic-15 wave-01R, AC-3).
+# Tests for hooks/stop-check.sh — THE OBSERVATION.
 #
 # The observation is a PRODUCER, not a hook: the orchestrator runs it by hand
 # before stopping an agent. Its whole contract is "resolve the target, print the
@@ -22,7 +22,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1).
+# The one bound-marker builder.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 CHECK="${BIONIC_HOOKS_DIR}/stop-check.sh"
@@ -40,7 +40,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 # assertions
 #
 # expect_contains, expect_status are the framework's (tests/lib/assert.sh) — S9b
-# removed the private shadows (AC-12); same semantics. expect_matches (ERE via
+# removed the private shadows; same semantics. expect_matches (ERE via
 # herestring) and expect_equal (string equality) were pure renames onto the
 # framework's expect_regex and expect_eq (S1b/A-17 mapping table) — every call
 # site below is renamed; expect_eq drops the failing-arm `diff` expect_equal
@@ -49,7 +49,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 # than renamed.
 #
 # expect_absent shadowed the framework's owned name but NOT its semantics
-# (A-17): this suite's version is case-INSENSITIVE (`grep -qiF`) while the
+# this suite's version is case-INSENSITIVE (`grep -qiF`) while the
 # framework's is case-sensitive. Deleting it outright would silently make every
 # call site below case-sensitive, changing what fifteen assertions check rather
 # than just where the check lives — so it is kept under a new, non-owned name
@@ -106,7 +106,7 @@ make_world() {
   printf '%s|%s|%s\n' "$home" "$repo" "$(slugify "$repo")"
 }
 
-# THE RECORDED ListAgents ANSWER — the live set (S6, D1′)
+# THE RECORDED ListAgents ANSWER — the live set
 #
 # Since this task a target resolves against the newest recorded ListAgents answer in the
 # OBSERVING session's transcript, not against agent-*.meta.json on disk. So every world needs
@@ -271,7 +271,7 @@ expect_contains "resolves a target typed as name@team" "aw1r-task-4-3-3202dd476c
 OUT=$(run_check "$H1" "$R1" "no-such-agent"); ST=$?
 expect_status "unresolvable target exits 1" 1 "$ST"
 
-# THE AMBIGUITY ARM IS RETIRED (T22, A-orch-33). One name, two live teammates was the shape
+# THE AMBIGUITY ARM IS RETIRED. One name, two live teammates was the shape
 # this command could not resolve — and it existed only because nothing closed the door at
 # dispatch. `hooks/dispatch-preflight.sh` now refuses a dispatch whose name already has an
 # open row on this session's roster, so a name means one row and the row carries the id.
@@ -761,7 +761,7 @@ printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "
 # …and this session's engagement marker, the fourth writer precondition (task-engaged-session):
 # the start gate asks `engaged_session` before it asks anything else, and this case needs it
 # to actually JOURNAL a row. A fixture of the writer's preconditions, never of the value
-# under test. BOUND to the fixture plan (wave-23-fixit-1810, REQ-1, D1): an unbound
+# under test. BOUND to the fixture plan: an unbound
 # session's writer is refused with the bind instruction and journals nothing.
 bound_marker "$R8" "$OWN8" "$R8/.bionic/docs/plans/epic-99/wave-01.plan.md"
 

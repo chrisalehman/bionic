@@ -1,4 +1,4 @@
-# tests/rc-item.prelude.sh — THE HALF OF THE RC-ITEM SUITE EVERY PART SHARES (wave-39 T38; D1, D13, REQ-3 AC-3.3).
+# tests/rc-item.prelude.sh — THE HALF OF THE RC-ITEM SUITE EVERY PART SHARES.
 #
 # Sourced by tests/rc-item-1.test.sh and tests/rc-item-2.test.sh, after tests/lib/resolve-roots.sh and
 # tests/lib/assert.sh. It is not a suite: the runner launches `*.test.sh` only. It sits beside the parts rather
@@ -82,7 +82,7 @@ command -v jq  >/dev/null 2>&1 || { echo "${0##*/}: jq is required"; exit 1; }
 # must equal these, and remove.sh's standalone copies must equal env.sh's.
 RC_START_LIT='# ─── bionic:rc:start ───'
 RC_END_LIT='# ─── bionic:rc:end ───'
-# The function, six lines (wave-36 T1): it launches the checkout it is typed in. Built line by
+# The function, six lines: it launches the checkout it is typed in. Built line by
 # line, so `PROXY_LINE` is the function's text with no trailing newline, as one `printf '%s\n'`
 # argument writes it. `PROXY_CALL` is its one line that names the call, for a count.
 PROXY_LINE="$(printf '%s\n' 'claude() {' \
@@ -98,7 +98,7 @@ PROXY_N="$(printf '%s\n' "$PROXY_LINE" | wc -l | tr -d ' ')"   # the function's 
 # Both are `rc_earlier` bodies, so a block holding either is stale, never changed.
 PROXY_LINE_118='claude() { command claude --allow-dangerously-skip-permissions "$@"; }'
 # The block's first line clears an alias named `claude`, which would otherwise expand
-# into the function's definition line (wave-27 T75, A-orch-185). The body is both.
+# into the function's definition line. The body is both.
 PROXY_UNALIAS='unalias claude 2>/dev/null || true'
 PROXY_BODY="$(printf '%s\n%s' "$PROXY_UNALIAS" "$PROXY_LINE")"
 DOCTOR_ROW_LABEL='claude() shell proxy'
@@ -115,7 +115,7 @@ esac
 STUB
 chmod +x "$TMP/bin/claude"
 
-# NO NETWORK (wave-33 T31). Every yes-answered `setup --all` door clones humanizer, a
+# NO NETWORK. Every yes-answered `setup --all` door clones humanizer, a
 # `github-skill` row (`git clone --depth 1 https://github.com/<slug>.git <dest>`), and the
 # system git sits on every arm's PATH. A `git` stub beside the claude one serves any clone of a
 # github.com URL from a local repository built once here, holding the SKILL.md the probe reads,
@@ -349,7 +349,7 @@ T51_PATH="$TMP/bin:/usr/bin:/bin"
 command -v jq >/dev/null 2>&1 && T51_PATH="${T51_PATH}:$(dirname "$(command -v jq)")"
 
 # From §T51:
-# A PAGE ITEM OF ITS OWN (wave-27 T82). Each `--all` sandbox here carries the pre-plugin
+# A PAGE ITEM OF ITS OWN. Each `--all` sandbox here carries the pre-plugin
 # skill copy `legacy-skill-copy` offers, so the page prints and the items run under its
 # consent as these rows mean them. The page used to be filled by the claude stub, whose exit 0
 # made every MCP tool row read present; tool rows are never on the page now.

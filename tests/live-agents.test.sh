@@ -37,7 +37,7 @@
 # a body it did not understand tells the dispatch wall the roster is clear and tells the
 # stop guard its target is dead. So a body carrying none of the three section markers the
 # harness writes is NONE — which the stop callers turn into refuse-and-name-the-fix, and
-# the dispatch budget into a fall back to its own roster (wave-12 D1) — while a body that
+# the dispatch budget into a fall back to its own roster — while a body that
 # IS recognisably a ListAgents answer and simply lists no teammates is FRESH with zero
 # lines. §D and the unparseable-answer row of §L are that pair, and they are the reason both exist.
 #
@@ -85,7 +85,7 @@ trap cleanup EXIT
 # every call to the framework's whole-value GLOB with arguments backwards, and
 # NOTHING would go red). All 8 call sites below are renamed to expect_regex
 # with the argument order corrected — this also removes the pipe's SIGPIPE-141
-# exposure, since expect_regex matches via herestring (S7, AC-12).
+# exposure, since expect_regex matches via herestring.
 
 # Fixture builders. Every transcript is a jsonl file assembled from real entry shapes.
 
