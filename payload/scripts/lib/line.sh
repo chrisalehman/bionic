@@ -536,13 +536,10 @@ _line_first_in_line() {  # <first present row> <row> <lock> -> 0, or 3
 }
 # Each row's candidate is built on the one before it, the first's on the accepted head.
 _line_on_head() {  # <entries> <accepted head> <lock> <row>... -> 0, or 3
-  local ent="$1" b="$2" lk="$3" r c
-  shift 3
-  for r in "$@"; do
-    c="$(printf '%s\n' "$ent" | awk -F'\t' -v r="$r" -v b="$b" '$1 == r && $6 != "-" && $10 == b { print $6; exit }')"
-    [ -n "$c" ] || { _line_lock_drop "$lk"; printf 'REBUILD %s — its candidate is not built on %s\n' "$r" "${b:--}"; return 3; }
-    b="$c"
-  done
+  local r
+  r="$(printf '%s\n' "$1" | awk -F'\t' -v b="$2" -v rows=" ${*:4} " 'index(rows, " " $1 " ") { if ($6 == "-" || $10 != b) { print $1; exit } b = $6 }')"
+  [ -n "$r" ] || return 0
+  _line_lock_drop "$3"; printf 'REBUILD %s — its candidate is not built on the accepted head or the row before it\n' "$r"; return 3
 }
 _line_guard() {  # <plan> <row> <root> <head> <candidate> <writer tree> <writer branch> <onto> <lock> -> 0, or 6
   local why
@@ -1931,7 +1928,7 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # publishes every row. A row's end is `_line_ended`; rc 0 once one ends or the batch is cut, so the drainer forms the next
 # batch from the record; any other rc ends every row the batch still holds.
 _line_carry() {  # <plan> <rec> <root> <again>
-  local plan="$1" rec="$2" root="$3" again="$4" head all row name com cand cbase sui br tr base bbase k rows
+  local plan="$1" rec="$2" root="$3" again="$4" head all row com cand cbase sui br tr base bbase rows
   local top ttr suites debt c rc s said held=""
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under (D21)
   _line_lease_open "${_LINE_BATCH%%$'\t'*}" || return 2
@@ -1944,8 +1941,10 @@ _line_carry() {  # <plan> <rec> <root> <again>
     # 1. THE STACK, in line order. A row waits while the entry ahead of it has no candidate; its candidate is built again
     # whenever its base or its commit is not the one it was built of. A conflict with the accepted head returns the row;
     # one with an entry ahead cuts the batch before it, so it waits for the next batch, built on what is then the head.
-    k=0; rows=""; bbase=""; suites=""
-    while IFS=$'\t' read -r -u 3 row name com _ base cand _ sui _ cbase _ br tr; do
+    IFS=$'\t' read -r top _ _ _ _ ttr LINE_SID debt LINE_DEBT_TOKEN <<< "${_LINE_BATCH##*$'\n'}"
+    [ "$LINE_SID" != - ] || LINE_SID=""
+    rows=""; bbase=""; suites=""
+    while IFS=$'\t' read -r -u 3 row _ com _ base cand _ sui _ cbase _ br tr; do
       case $'\n'"$_LINE_BATCH" in *$'\n'"$row"$'\t'*) ;; *) continue ;; esac
       if [ "$base" = - ]; then sleep "$LINE_POLL"; continue 2; fi
       if [ "$cand" = - ] || [ "$cbase" != "$base" ] \
@@ -1965,7 +1964,7 @@ _line_carry() {  # <plan> <rec> <root> <again>
              _LINE_NOMERGE="$row:$base:$com"
              _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$row" '$1 == r { exit } { print }')"
              [ -n "$_LINE_BATCH" ] || { sleep "$LINE_POLL"; return 0; }
-             break ;;
+             continue 2 ;;
           *) _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${base}"; return 2 ;;
         esac
       fi
@@ -1974,16 +1973,13 @@ _line_carry() {  # <plan> <rec> <root> <again>
         case $rc in 0) ;; 1) _line_ended "$row" 1; return 0 ;; 3) _line_ended "$row" 2; return 0 ;; *) return 2 ;; esac
         _LINE_CHECKED="$_LINE_CHECKED $cand" ;;
       esac
-      k=$((k + 1)); rows="${rows:+$rows,}$row"; [ -n "$bbase" ] || bbase="$cbase"
-      top="$row"; ttr="$tr"; suites="${suites:+$suites,}$sui"
+      rows="${rows:+$rows,}$row"; [ -n "$bbase" ] || bbase="$cbase"; suites="${suites:+$suites,}$sui"
+      [ "$row" != "$top" ] || break
     done 3<<LINE_ALL
 $all
 LINE_ALL
     # The top's candidate is the batch's. Its suites are the rows', each named once, in the order first named.
-    IFS=$'\t' read -r _ _ _ _ _ cand _ _ _ cbase _ _ _ <<< "$(printf '%s\n' "$all" | awk -F'\t' -v r="$top" '$1 == r')"
     suites="$(printf '%s' "$suites" | awk -v RS=, '$0 != "none" && !h[$0]++ { o = o (o == "" ? "" : ",") $0 } END { print (o == "" ? "none" : o) }')"
-    debt="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$top" '$1 == r { print $8 "\t" $9 }')"
-    LINE_DEBT_TOKEN="${debt#*$'\t'}"; debt="${debt%%$'\t'*}"
     [ "$_LINE_SAID" = "$rows@$cand" ] || { line_event "$plan" batch "rows=${rows}" "commit=${cand}" >/dev/null; _LINE_SAID="$rows@$cand"; }
     # 3. THE PROOF, A DRAIN: each named suite not yet green on this
     # candidate, as many runners at once as the gate answers: before the pass's first runner, and again as
@@ -2063,7 +2059,7 @@ LINE_ALL
           _wt_refuse "gate-unavailable row=${top} suite=${s} — ${LINE_LOG}"; return 2 ;;
         *) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
            # A NEW RED IN A BATCH OF SEVERAL: the batch is cut to its first row, proved alone; the rest wait for the next.
-           [ "$k" -eq 1 ] || { _LINE_BATCH="${_LINE_BATCH%%$'\n'*}"; continue 2; }
+           [ "$rows" = "$top" ] || { _LINE_BATCH="${_LINE_BATCH%%$'\n'*}"; continue 2; }
            line_returned_event "$plan" "row=${top}" why=red "detail=${c}" >/dev/null
            printf 'RED %s %s %s\n' "$top" "$s" "$c"; _line_run "tail -n 40 $(_wt_shquote "$c")"; _line_ended "$top" 1; return 0 ;;
       esac
@@ -2071,7 +2067,6 @@ LINE_ALL
     # 4. THE PUBLISH, once the batch's first row is first in line on the accepted head (line_publish asks both again, locked).
     if [ "$bbase" != "$head" ]; then sleep "$LINE_POLL"; continue; fi
     _line_one_head || return 2
-    LINE_SID="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$top" '$1 == r && $7 != "-" { print $7 }')"
     said="$(line_publish "$plan" "$top" 2>&1)"; rc=$?
     case $rc in
       0) [ -z "$said" ] || printf '%s\n' "$said"
@@ -2440,14 +2435,14 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
 
 # The entry left the fold while its carrier ran: a person's own git merge carried it (published
 # kind=git), or something else closed it.
-_line_closed() {  # <rec> <row> <name> [<plan>] [<root>] [<tree>]
+_line_closed() {  # <rec> <row> <name> <plan> <root> <tree>
   local last
   last="$(line_lines "$1" | awk -F'|' -v r="$2" "$_LINE_FIELDS_AWK"'
     { e = line_ev() } line_kv("row") == r && (e == "published" || e == "returned") { l = $0 } END { print l }' 2>/dev/null)"
   case "$(line_value "$last" ev)" in
     published)
       last="$(line_value "$last" commit)"
-      printf 'LANDED %s %s\n' "$2" "$last"; [ -z "${4:-}" ] || { _line_debt "$4" "$2"; _line_review_born "$4"; }; _line_owed "$1" "${5:-}" "$2" "$last" "$3" "${6:-}"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_review_born "$4"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
   esac
   printf '%s\n' "${last:-RETURNED ${2}}"; return 1
 }
@@ -3013,7 +3008,7 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
       s="$(_line_suite_path "$2" "$1")"
       if c="$(bionic_lands_cmd "$1")"; then
         bionic_command_start ${id:+--admit "$id"} "$2" "$c" > "$3" 2>&1 && p="$BIONIC_SUITE_PID"
-      elif case "$s" in tests/*/*) false ;; tests/*) grep -qF -- --only "$2/tests/run.sh" 2>/dev/null ;; *) false ;; esac; then
+      elif [ "${s#tests/}" = "${s##*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
         BIONIC_SUITE_SCRUB="$DETACH_SCRUB" bionic_suite_start ${id:+--admit "$id"} "$2" tests/run.sh --only "${s#tests/}" > "$3" 2>&1 \
           && p="$BIONIC_SUITE_PID"
       else

@@ -18,8 +18,7 @@
 #                    tree=<abs path>  asked=<epoch>  holder=<pid>:<start>
 #                  and, on a landing's run asked with BIONIC_GATE_LANDING=<landing> set,
 #                  landing=<landing>, the landing it belongs to (wave-38 T5; D22: THE WIDTH ASK),
-#                  and with it within=<seconds>, the row's window (the ask's --within), and record=<path>, its
-#                  landing record (BIONIC_GATE_RECORD) (wave-38 T31)
+#                  and with it record=<path>, its landing record (BIONIC_GATE_RECORD) (wave-38 T31)
 #                  handed back (holder=-), left=<epoch>, when (wave-38 T31)
 #                  class=<browser|compile>, the class the ask named (--class), which sets its prior
 #                  then, once admitted, admitted=<epoch> promise=<mem pct>:<cores>:<seconds>
@@ -352,7 +351,7 @@ _gate_ancestor() {
 _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins); rc 1 unreadable
   local l
   _R_key='' _R_kind='' _R_who='' _R_tree='' _R_asked='' _R_holder='' _R_admitted=''
-  _R_promise='' _R_ended='' _R_rc='' _R_landing='' _R_within='' _R_record='' _R_left='' _R_load='' _R_class='' _R_cpu0=''
+  _R_promise='' _R_ended='' _R_rc='' _R_landing='' _R_record='' _R_left='' _R_load='' _R_class='' _R_cpu0=''
   [ -r "$1" ] || return 1
   while IFS= read -r l || [ -n "$l" ]; do
     case "$l" in
@@ -367,7 +366,6 @@ _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins);
       ended=*) _R_ended="${l#ended=}" ;;
       rc=*) _R_rc="${l#rc=}" ;;
       landing=*) _R_landing="${l#landing=}" ;;
-      within=*) _R_within="${l#within=}" ;;
       record=*) _R_record="${l#record=}" ;;
       left=*) _R_left="${l#left=}" ;;
       load=*) _R_load="${l#load=}" ;;
@@ -670,15 +668,13 @@ _gate_scan() {
 #                 after its asked= (the record as line.sh's reader reads it, by name; the row is the landing
 #                 key's last `:` field, spelt in the key's alphabet by line.sh `landing_key`), or
 #   holder-gone   its holder has been gone longer than its window: since left= (the hand-back), or
-#                 asked= for a holder that died uncleared; the window within= (A-T31-3), 1800 s when the
-#                 request records none. A landing request that names no landing (asked before
+#                 asked= for a holder that died uncleared; the window is 1800 s. A landing request that names no landing (asked before
 #                 wave-38 T6 tagged them, as the 51 were) is ended by this rule alone (A-T31-8).
 # It writes ended=<now> rc=gone by=gate why=<reason>. A live waiter is open, so never read here; one
 # handed back within its window, its row not finished, is AC-6.2's killed waiter about to ask again,
 # and is kept. A writer's work request is never read here (A-T31-2, A-T31-8).
-_GATE_WINDOW_DEFAULT=1800
 _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (_R_ended set)
-  local now since win why='' row
+  local now since why='' row
   _gate_num "$(_res_now)" || return 1
   now="$_G_NUM"
   if [ -n "$_R_landing" ] && [ -n "$_R_record" ] && _gate_num "$_R_asked"; then
@@ -689,8 +685,7 @@ _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (
     since="$_R_left"; [ -n "$since" ] || since="$_R_asked"
     _gate_num "$since" || return 1
     since="$_G_NUM"
-    win="$_GATE_WINDOW_DEFAULT"; ! _gate_num "$_R_within" || win="$_G_NUM"
-    [ "$((now - since))" -gt "$win" ] || return 1
+    [ "$((now - since))" -gt 1800 ] || return 1
     why=holder-gone
   fi
   _R_ended="$now" _R_rc=gone
@@ -824,7 +819,7 @@ _gate_decide() {
   return 0
 }
 
-# _gate_enter <kind> <key> <who> [<landing>] [<within>] [<record>] [<class>] — under the lock: sets _GATE_ID to the request this
+# _gate_enter <kind> <key> <who> [<landing>] [<record>] [<class>] — under the lock: sets _GATE_ID to the request this
 # ask holds. One by the same who for the same key AND kind, with no admitted line, whose holder was
 # cleared (holder=-, a 75 or a TERM handed it back) and whose landing= is <landing> (none for none:
 # wave-38 T5, so one row's ask never inherits another row's turn) is resumed, its holder
@@ -846,7 +841,7 @@ _gate_decide() {
 # (a scratch store's), is the holder's own work, and a request of its own could never be
 # admitted while the ancestor's admission lives.
 _gate_enter() {
-  local f id max=0 holder tree now hps='' pairs='' i gone='' w=''
+  local f id max=0 holder tree now hps='' pairs='' i gone=''
   holder="$$:$(_slots_since "$$")"
   _GATE_ID='' _GATE_LINEAGE=0
   for f in "$_GD"/requests/*; do
@@ -890,16 +885,13 @@ _gate_enter() {
   _gate_place; tree="$_GATE_TREE"
   [ -n "$tree" ] || tree="$(pwd -P)"
   now="$(_res_now)"
-  # A LANDING'S RUN records its row's window and record: within= this ask's own --within, record= the landing record
-  # the runner named. The scan ends the request by them once it is handed back and its row is finished or its holder
-  # gone past the window.
-  [ -z "${4:-}" ] || w="${5:-}"
+  # A LANDING'S RUN records its landing record, the one the runner named: the scan ends the request by it once it is
+  # handed back and its row is finished, or its holder gone past the window.
   { printf 'key=%s\nkind=%s\nwho=%s\ntree=%s\nasked=%s\nholder=%s\n' \
       "$2" "$1" "$3" "$tree" "$now" "$holder"
     [ -z "${4:-}" ] || printf 'landing=%s\n' "$4"
-    [ -z "$w" ] || printf 'within=%s\n' "$w"
-    [ -z "${4:-}" ] || [ -z "${6:-}" ] || printf 'record=%s\n' "$6"
-    [ -z "${7:-}" ] || printf 'class=%s\n' "$7"
+    [ -z "${4:-}" ] || [ -z "${5:-}" ] || printf 'record=%s\n' "$5"
+    [ -z "${6:-}" ] || printf 'class=%s\n' "$6"
   } > "$_GD/requests/$_GATE_ID"
 }
 
@@ -1236,7 +1228,7 @@ gate_ask() {
   while :; do
     if _gate_lock; then
       if [ -z "$id" ]; then
-        _gate_enter "$kind" "$key" "$who" "$land" "$within" "$rec" "$class"
+        _gate_enter "$kind" "$key" "$who" "$land" "$rec" "$class"
         if [ "$_GATE_LINEAGE" = 1 ]; then _gate_unlock; _gate_term_disarm; printf '%s\n' "$_GATE_ID"; return 0; fi
         id="$_GATE_ID"
       fi
@@ -1583,13 +1575,11 @@ gate_landing_close() {
 # rc 2: not one argument, a key that is not a landing key (`_gate_landing_ok`), or a store that
 # cannot be written; rc 1: the lock could not be had.
 gate_width_ask() {
-  local out
   if [ "$#" -ne 1 ] || ! _gate_landing_ok "${1:-}"; then
     echo "gate: usage: gate_width_ask <landing key>" >&2
     return 2
   fi
-  out="$(_gate_width "$1")" || return $?
-  printf '%s\n' "$out"
+  _gate_width "$1"
 }
 
 # _gate_width <landing> — THE WIDTH ASK's one reading: the answer, rc 0; rc 2 the store, rc 1 the lock.
