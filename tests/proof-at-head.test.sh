@@ -48,9 +48,7 @@ pah_one() {
 
 PAH_OWED="notify.test.sh,rehearsal-failed-review.test.sh,shell-lint.test.sh,sitrep.test.sh"
 
-# ============================================================
 section "§ONE: the card, the scorecard and the continuation print one state of the full pass over one run"
-# ============================================================
 # fails-when: one surface computes its own answer, so over a red whole run whose reds two later landings greened the
 # card reads covered, the scorecard green or the continuation holds; or the landings since the run go uncounted.
 pah_world one "$PAH_OWED" 2
@@ -158,9 +156,7 @@ PAH_P="$P3"; PAH_PLAN="$P3_PLAN"
 expect_eq "ONE-20 precondition: the mutant runs, its walk reading each docs commit owes" "cover owes|cover owes" "$(pah_cover "$PAH_MUTLIB")"
 expect_eq "ONE-21 …and under it the docs head reads red, so the walk's basis is what turned it green" "red at ${P3_F:0:8}, 2 landings before this head" "$(pah_whole "$PAH_MUTLIB")"
 
-# ============================================================
 section "§LOG: the proof readers answer from the reader's facts, so a proof the run's log alone holds stands"
-# ============================================================
 # fails-when: facts_state, proof_last or proof_approved_head read the plan's text themselves, so a review
 # reading, a regression proof or an approval written only as a run/v1 event reads absent; or a fact read once is
 # served after the plan changed under the same process.

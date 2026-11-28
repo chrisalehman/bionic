@@ -15,9 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder
 . "$(dirname "$0")/close-out.prelude.sh"
 
-# ============================================================
 section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count is folded from the lines the escape-hatch verbs wrote"
-# ============================================================
 # close-out prints the `landing-report --hand-holds` line on its card and writes it into the continuation under `## Hand-holds`.
 # Each kind is counted from the line its verb wrote, the fixture plants each in its writer's shape (an amend, a hold, an
 # extension and an adoption as the hand event in the run's log, the proofs, the waiver and the approval through
@@ -174,9 +172,7 @@ expect_eq "HH-mut0 the doctored copy differs from the script in exactly one line
 rm -rf "$HH_MUT"
 
 
-# ============================================================
 section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds on a declared floor's log"
-# ============================================================
 # A project with no tests/*.test.sh roster declares its floor (`floor: true`, a command that passes). The
 # floor fact plant_facts wrote is taken out, and the real verbs write it again from the declared floor's own
 # run: `regression-run` logs it, `proof-add regression` cites the log, `current 8` moves the plan on the facts, and
@@ -213,7 +209,7 @@ run_close "$PFL" run
 expect_eq "FL4 AC-17.1 close-out.sh run delivers on a declared floor's proof (rc 0), the plan closed" "0|1" \
   "$CO_RC|$(run_open_rc "$PFL/$PLAN_REL")"
 
-# A PROJECT WITH NO tests/*.test.sh AND NO floor: CLOSES ITS RUN ON ITS OWN RUNNER'S LOG (wave-36 T35; REQ-7 AC-7.10; D13).
+# A PROJECT WITH NO tests/*.test.sh AND NO floor: CLOSES ITS RUN ON ITS OWN RUNNER'S LOG.
 # The floor is a fact: the log the project's own runner left, opening head=<the working head> dirty=0 and ending rc=0,
 # is the evidence as it stands, with no config key and no regression-run. The judge and writer are driven as FL2 drives them.
 PFN="$(mk_fixture floor-any)"
@@ -223,7 +219,7 @@ seal_fixture "$PFN/$PLAN_REL" "$PFN/$LOG_REL"
 ( in_fixture "$PFN" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFN" "$FN_SID" "$PFN/$PLAN_REL" )
 FN_H="$(fixture_git "$PFN" rev-parse wave/01-fixture)"
 mkdir -p "$PFN/.bionic/docs/record/wave-01-fixture"
-# THE RUN IS RECORDED (wave-37 T4; D7, ADR-057): the log and its run line, as tests/lib/regression-fixture.sh writes them.
+# THE RUN IS RECORDED: the log and its run line, as tests/lib/regression-fixture.sh writes them.
 printf '$ pnpm ci:local\n412 passed\n' | regression_fixture "$PFN/$PLAN_REL" "$PFN/.bionic/docs/record/wave-01-fixture/ci.log" "$FN_H" 0 0
 FN_AT="$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" || exit 9
   h="$(proof_attested regression "$2/record/wave-01-fixture/ci.log" "$3" "$5" "" "$4")" || { printf "%s" "$h"; exit 1; }
@@ -238,7 +234,6 @@ expect_eq "FL8 AC-7.10 close-out.sh run delivers on the project's own runner's l
   "$CO_RC|$(run_open_rc "$PFN/$PLAN_REL")"
 
 section "DEBT-CARD — wave-30 T22 (AC-11.4, AC-11.2; D2, P2): the release card says the run's touches and burns; the continuation carries each unburned item"
-# ============================================================
 # The run's debts are its log's debt events. close-out prints
 # `debt: touched <N> · burned <M>`: N the touches summed over every item, M the items burned, never the
 # count of items. The continuation's ## Deferrals carries one line per unburned item, after the
@@ -283,11 +278,9 @@ printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person
 run_close "$PDE" run
 expect_eq "DEBT-CARD-10 run over a written continuation exits 0" "0" "$CO_RC"
 
-# ============================================================
 section "DEBT-RECARRY — wave-30 T23 (A-orch-44; AC-11.2): an inherited debt line the run's ledger does not hold is carried again"
-# ============================================================
-# A continuation's `debt:` lines reach the next run's ledger only through `debt adopt` (wave-30 T32), and
-# `card.sh inherited` withholds them so an adopted item is not written twice (A-T32.2). So an item nobody
+# A continuation's `debt:` lines reach the next run's ledger only through `debt adopt`, and
+# `card.sh inherited` withholds them so an adopted item is not written twice. So an item nobody
 # adopted was dropped at the next close-out. Now close-out carries each inherited debt line as written,
 # its from= kept, unless the run's ledger holds its concept and kind: then the ledger's own line carries
 # it (unburned) or nothing does (burned). fails-when: an unadopted item is dropped, or an adopted one is
@@ -315,7 +308,7 @@ $RC_LOOSE" "$(carry_section "$PRC/$CONT_REL" | /usr/bin/grep '^debt: ')"
 expect_absent "DEBT-RECARRY-3 …the inherited line whose concept and kind the ledger holds is not carried twice" \
   "touches=2 raised-by=record/$CARRY_PREV/critic-structure.md" "$(carry_section "$PRC/$CONT_REL")"
 expect_absent "DEBT-RECARRY-4 …nor the one the ledger burned" "log_shim" "$(carry_section "$PRC/$CONT_REL")"
-# THE RECORD TEMPLATE SAYS REGRESSION (wave-30 T23; AC-4.7, D10): the continuation close-out writes asks the
+# THE RECORD TEMPLATE SAYS REGRESSION: the continuation close-out writes asks the
 # orchestrator for the regression's result, in the word the doctrine uses.
 # WAVE-33 T8 (D8): the result is no longer asked for, it is written, from the floor's proof line, in the same word.
 expect_absent "REG-1b …and never calls it the floor's result" "floor result" "$(cat "$PRC/$CONT_REL" 2>/dev/null)"
@@ -329,9 +322,7 @@ expect_eq "DEBT-RECARRY-5 a run with no ledger exits 0 and carries both inherite
   "0|$RC_HELD
 $RC_LOOSE" "$CO_RC|$(carry_section "$PRN/$CONT_REL" | /usr/bin/grep '^debt: ')"
 
-# ============================================================
 section "DEBT-LINES — wave-36 T13 (D13; REQ-7 AC-7.8; A-orch-1): close-out carries only debt lines that parse, refusing a debt whose line does not, naming it"
-# ============================================================
 # The one debt-line grammar is lib/debt.sh `debt_line_ok`, read by `debt add`, by close-out's `co_debts`
 # and by card.sh's inherited reader. A debt whose carried line would not parse (a `raised-by` field holding a
 # space) refuses `run` before its first act and is
@@ -374,7 +365,7 @@ printf '%s\n' '---' 'sdlc-step: 1' 'working-branch: wave/02-next' 'integration-b
 DL_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$DL_REQ" 2>"$SANDBOX/dl-card.err" 0<&-)"; DL_CRC=$?
 expect_eq "DEBT-LINES-4 AC-7.8 the next run's card.sh step1 over the continuation renders (exit 0, nothing refused)" "0|" \
   "$DL_CRC|$(cat "$SANDBOX/dl-card.err")"
-# ONE LINE OF COUNTS (wave-38 T17; D5, AC-10.1): the card counts the continuation's deferred and debt lines and
+# ONE LINE OF COUNTS: the card counts the continuation's deferred and debt lines and
 # prints none of them; DEBT-LINES-4's exit 0 is the proof the corrected line parses.
 DL_N="$(carry_section "$PDL/$CONT_REL" | /usr/bin/grep -c -e '^deferred: ' -e '^debt: ' | tr -d ' ')"
 expect_absent "DEBT-LINES-4c …printing none of them, the corrected debt line included" "hole_x hole" "$DL_CARD"

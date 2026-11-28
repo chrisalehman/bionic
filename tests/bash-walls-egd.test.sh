@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/bash-walls-egd.test.sh — the §EG-DERIVE sections of the one-process PreToolUse|Bash hook.
 #
-# NOTHING HERE READS A CLOCK (wave-35 T11; REQ-2 AC-2.2, D11). §EG-DERIVE's cost rows (EGD-7b,
+# NOTHING HERE READS A CLOCK. §EG-DERIVE's cost rows (EGD-7b,
 # EGD-7f, EGD-8 and the per-reading mutant EGD-mut4) count what a commit or a derivation does
 # over 8 readings and over 88 — the commands it runs below the step that reads them, the reads
 # of the plan where it derives — and assert the two counts equal: a pass per reading is a count
@@ -333,7 +333,7 @@ HOOK="$EGD_HOOK_KEEP"
 
 
 section "§JURIS — the commit wall's jurisdiction: an outside commit it can place is exempt, one it cannot is refused for the split and never judged by the plan (wave-35 T4; REQ-4 AC-4.2, D13)"
-# WHAT WENT WRONG (A-orch-30, wave-34). A walker committed in its own scratch repository with
+# WHAT WENT WRONG. A walker committed in its own scratch repository with
 # `cd <scratch> && ln -s … payload && git add payload && git commit`. `ln` was not on the
 # placement allow-list (`_eg_git_only`: git, true, :, exit), so the commit was not exempted, and
 # the gate then judged it against THIS run's bound plan ("Step-5 head … is not a commit in the

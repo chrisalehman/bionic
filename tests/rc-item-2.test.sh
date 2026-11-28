@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/rc-item-2.test.sh — the rc item (`claude()` as a setup-managed item), part 2 of 2: sections 19 through 22, "wave-27 T75" to "wave-27 T78".
 #
-# THE SUITE IS TWO PARTS (wave-39 T38; D1, D13, REQ-3 AC-3.3). One rc-item.test.sh promised more of the suite
+# THE SUITE IS TWO PARTS. One rc-item.test.sh promised more of the suite
 # bar than it should, so it runs as two suites cut at a section boundary. What the suite owns, its rules
 # (every negative has a positive beside it, no awk on the marker glyphs, hermetic homes), and the fixtures,
 # extractors and drivers every part shares are in tests/rc-item.prelude.sh, sourced below after the framework.
@@ -24,9 +24,7 @@ expect_diff_bytes() {  # <label> <file-a> <file-b>
 
 . "$(dirname "$0")/rc-item.prelude.sh"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T75: the markers are the whole rule, proven by bytes"
-# ---------------------------------------------------------------------------
 #
 # Review pass 54 on T66 found four blockers, each a change to what the user's own shell
 # does, after four rows (T7, T51, T55, T66) that each said from the TEXT around bionic's
@@ -343,9 +341,7 @@ expect_contains "T75 S5: the claude() item refused the read-only rc" "read-only"
 expect_eq "T75 S5: …and the user's own <rc>.bionic.tmp is kept" "mine" "$(cat "$T75_RC.bionic.tmp" 2>/dev/null)"
 
 
-# ---------------------------------------------------------------------------
 section "wave-27 T77: a claude() block the user changed is never rewritten (review pass 64)"
-# ---------------------------------------------------------------------------
 #
 # Since T75 a block holding bionic's lines AND a line of the user's read "not written",
 # and a yes rewrote it whole without the user's line. The rule now: a block is bionic's
@@ -475,7 +471,7 @@ env_run "$T77_SB" /bin/zsh -- rc_set claude-proxy >/dev/null 2>&1; T77_RCS=$?
 expect_eq "T77 rc_set (u-between, written): succeeds" "0" "$T77_RCS"
 expect_same_bytes "T77 rc_set (u-between, written): …and changes no byte" "$TMP/t77-before" "$T77_SB/.zshrc"
 
-# A STALE BLOCK IS REPLACED WHERE IT STANDS (A-orch-193): `markers_set` would move it to
+# A STALE BLOCK IS REPLACED WHERE IT STANDS: `markers_set` would move it to
 # the end of the rc, past the user's lines below it. First in the rc, last in it, between
 # the user's lines, and with no final newline (after the end marker, or after the user's
 # last line): the rc is the old rc with exactly the block's body replaced.
@@ -561,9 +557,7 @@ done
 # answer is the one T78 retires.
 T66_SHELL=/bin/bash
 
-# ---------------------------------------------------------------------------
 section "wave-27 T78: remove never deletes a line the user added inside bionic's claude() block"
-# ---------------------------------------------------------------------------
 #
 # Remove stripped the live block whole on both doors whatever stood between its markers,
 # and under `--all` the page never named the user's line it took. The rule is T77's for

@@ -35,7 +35,7 @@ expect_true "0b: agents-src/templates/commands/version.md.tmpl exists (its sourc
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ── The command literal, extracted from the rendered file itself ────────────
+# ── The command literal, extracted from the rendered file itself
 #
 # The FIRST ```bash fence, never the second (untagged) fence a few lines further down that
 # only illustrates the printed line's shape — language-tagging is what tells them apart.
@@ -52,7 +52,7 @@ VERSION_CMD="$(extract_bash_fence "$VERSION_MD")"
 # The extraction has to run something — a fence-matching bug that found nothing would leave
 # every arm below executing an empty string and passing for the wrong reason.
 
-# ── Fixture builders (same shape as tests/doctor-version.test.sh) ───────────
+# ── Fixture builders (same shape as tests/doctor-version.test.sh)
 
 make_registry_home() {  # -> claude-home dir on stdout
   local dir
@@ -233,7 +233,7 @@ section "§HANDOFF: /bionic:handoff is the handoff skill, by the same symlink, n
 
 # The §DECISION reasoning holds here word for word: a plugin skill named `handoff` is /bionic:handoff, and a
 # same-named command file would be shadowed by it and never run. The resume side has no skill or command of its
-# own (D4): the file's last line is /bionic:canonical-sdlc <path>, the one door.
+# own: the file's last line is /bionic:canonical-sdlc <path>, the one door.
 HO_LINK="${PAYLOAD}/skills/handoff"
 HO_SKILL="${HO_LINK}/SKILL.md"
 expect_eq "HO1: payload/skills/handoff is the symlink the other shipped skills use" \

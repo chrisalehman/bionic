@@ -53,7 +53,7 @@ rp_contains() {  # <haystack> <needle> -> yes|no
   esac
 }
 
-# ---- driven through a child bash that sources the library ----
+# driven through a child bash that sources the library
 AR_OUT=""; AR_ST=0
 call_active_run() {  # <root> -> sets AR_OUT, AR_ST
   AR_OUT=$(bash -c '. "$1" || exit 1; active_run "$2"' _ "$LIB" "$1" 2>"$SANDBOX/.err")
@@ -75,12 +75,10 @@ mk_run() {
   printf '%s\n' "$d/$n"
 }
 
-# ============================================================
 echo
 section "R5 — run_open <plan>: the verdict table, on ONE file, with no root walk"
-# ============================================================
 #
-# WHY THIS FUNCTION EXISTS (wave-session-bound-run, spec §Design; AC-6). Until this wave the
+# WHY THIS FUNCTION EXISTS. Until this wave the
 # open/closed verdict was reachable only through `active_run <root>`, which chooses the file
 # for you — the newest plan in the root. A session bound to a plan needs the verdict on THAT
 # file, and `open_runs` needs it on every candidate, so the verdict is extracted here and
@@ -172,10 +170,8 @@ for _r in r2a r2b r2c r2f; do
     "$AR_ST" "$RO_ST"
 done
 
-# ============================================================
 echo
 section "R6 — open_runs <root>: every open run in the root, newest first"
-# ============================================================
 #
 # WHY (spec §Design, ownership table "the open-run set"). Engagement binds a session to the
 # sole open run when there is exactly one; session-start lists them when there are several;
@@ -315,7 +311,7 @@ call_active_plan "$R"
 expect_eq "open_runs line 1 == active_plan's answer, with spaces in every path" \
   "$G_NEW" "$AP_OUT"
 
-# --- R6h: plans written inside ONE SECOND — the two selectors still agree (AC-9) ---
+# --- R6h: plans written inside ONE SECOND — the two selectors still agree ---
 #
 # THE LIMITATION IS DOCUMENTED, AND THIS IS WHAT THE DOCUMENTATION BUYS. `-nt`
 # compares whole seconds under /bin/bash 3.2, so two plans written in the same
@@ -348,7 +344,7 @@ call_open_runs "$R"
 expect_eq "open_runs: no plans dir -> exit 1" 1 "$OR_ST"
 expect_empty "open_runs: no plans dir -> prints nothing" "$OR_OUT"
 
-# --- R6i: an UNREADABLE candidate is named, and neither opened nor closed (wave-20 T18) ---
+# --- R6i: an UNREADABLE candidate is named, and neither opened nor closed ---
 #
 # (REQ-2, D2; T1's carry-over, research D3's residual.) T1 made a BOUND session's plan answer
 # `bound-unreadable`. The unbound walk still read a mode-000 candidate through `_run_lines`,
@@ -421,10 +417,8 @@ expect_eq "open_runs: …the folder opened again -> the plan inside is a member"
   "$(rp_contains "$OR_OUT" "$K_IN")"
 expect_empty "open_runs: …and nothing is named on stderr" "$(cat "$SANDBOX/.err")"
 
-# ============================================================
 echo
 section "R7 — session_plan <root> <sid>: the marker's plan= field, and only that"
-# ============================================================
 #
 # WHY (spec §Design, "Session binding"). hooks/engage.sh has written `plan=<path>` into
 # engaged-<sid>.state since 1.4.1 and nothing has ever read it. This is the reader. It is
@@ -507,10 +501,8 @@ expect_eq "session_plan: a sid outside [A-Za-z0-9_-] -> exit 1" 1 "$SP_ST"
 call_session_plan "$R7" ""
 expect_eq "session_plan: an empty sid -> exit 1" 1 "$SP_ST"
 
-# ============================================================
 echo
 section "R8 — session_run <root> <sid>: the binding beside the seal is believed over the engaged file"
-# ============================================================
 #
 # WHY. The engaged file sits in the project's state folder, where any tool can remove it,
 # link it or rewrite it, and before this the run a session was in was whatever that file
@@ -605,6 +597,5 @@ call_session_run "$R8N" s8
 expect_eq "R8 no home: …and its engaged file, with no record beside a seal, answers as before" \
   "0|bound-open $Q8N" "$SR_OUT"
 
-# ============================================================
 echo
 finish

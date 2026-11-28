@@ -54,9 +54,9 @@ trap 'rm -rf "$SANDBOX"' EXIT
 
 # expect_eq, expect_empty, expect_nonempty, expect_contains are the
 # framework's (tests/lib/assert.sh) — identical semantics to the private
-# definitions this suite carried (S7, AC-12).
+# definitions this suite carried.
 
-# ── THE ROSTER OF ADOPTED HOOKS ──────────────────────────────────────────────
+# ── THE ROSTER OF ADOPTED HOOKS
 #
 # Three columns, because the three claims are per-hook properties, not global ones:
 #   name | fail class (closed|open) | run-scoped (yes|no)
@@ -83,7 +83,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 # the stop of an agent read nothing out of the plan: they are the roster lifecycle, which begins
 # before a plan exists (a run's Step 0 precedes its plan) and outlives the run that
 # created it, so their `active_run` reads are gone and their rows say `no`.
-# THE FIVE PreToolUse|Bash WALLS ARE ONE ROW (epic-23 wave-11-lean-spine, T23).
+# THE FIVE PreToolUse|Bash WALLS ARE ONE ROW.
 # protect-main, protect-database, the evidence gate, farm-out-reminder and
 # background-suite-guard are functions of payload/scripts/lib/walls.sh behind
 # hooks/bash-walls.sh, so the file that adopts the preamble is the compound.
@@ -155,7 +155,7 @@ done <<EOF
 $ADOPTED
 EOF
 
-# THE RECORDER WANTS THE CLOSE PREDICATE'S LIBRARY (epic-23 wave-20 T20, REQ-10, D10). Its
+# THE RECORDER WANTS THE CLOSE PREDICATE'S LIBRARY. Its
 # duplicate-start check asks `roster_open_names` (payload/scripts/lib/roster.sh) whether the
 # name an id started under is still open, so roster.sh is on its WANT line and sourced
 # directly — the loop above holds the two together, and this names the pair, so a revert
@@ -174,7 +174,7 @@ STRAGGLERS=$(grep -ln '^resolve_project_root()' "$HOOKS"/*.sh 2>/dev/null | xarg
 expect_eq "no hook still defines a private resolve_project_root (POKER landed the poker on the spine)" \
   "" "$STRAGGLERS"
 
-# RE-POINTED (epic-23 wave-11-lean-spine, REQ-1f). This row was written against a tree
+# RE-POINTED. This row was written against a tree
 # where every hook resolved its own root, and it asked each one for a `project_root` call.
 # Fifteen hooks ask `bionic_context` now and never name the resolver; the drift it was
 # written for — a hook restating the walk — is caught by the straggler row above and by
@@ -318,7 +318,7 @@ while IFS='|' read -r name class scoped; do
   [ -n "$name" ] || continue
   f="$HOOKS/$name.sh"
   [ -f "$f" ] || continue
-  # RE-POINTED (epic-23 wave-11-lean-spine, REQ-1f). The verdict is still `session_run`'s
+  # RE-POINTED. The verdict is still `session_run`'s
   # and still per-session; what moved is WHERE it is asked. A preamble hook takes it from
   # `bionic_context`, which calls `session_run "$BIONIC_ROOT" "$BIONIC_SID"` once and hands
   # back the word and the path — so the proxy for "run-scoped" is a read of BIONIC_RUN_WORD
@@ -359,7 +359,7 @@ AR_CALLERS=$(grep -l 'active_run "' "$HOOKS"/*.sh "$AR_LIBDIR"/*.sh 2>/dev/null 
 expect_eq "the evidence gate's AC-3 fallback arm is the ONLY caller of active_run, wherever it lives" \
   "walls" "$AR_CALLERS"
 
-# THE SAME PIN FOR `active_plan`, WHICH HAD NONE (S10a, review D3). `active_run` is one of
+# THE SAME PIN FOR `active_plan`, WHICH HAD NONE. `active_run` is one of
 # TWO project-keyed readers this wave left standing, and only one of them was held to a set.
 # `active_plan` has exactly two callers and each is a named exception: the evidence gate
 # re-derives the fallback plan through the pre-wave path on purpose (AC-3 fidelity), and the
@@ -465,7 +465,7 @@ seed_hook() {  # <hook> <root>
       touch -t "$ts" "$root/.bionic/tmp/patrol-$SID.state"
       ;;
   esac
-  # THE MERGED PROCESS RUNS FOUR VERDICTS (epic-23 wave-11, T12), so its fixture seeds
+  # THE MERGED PROCESS RUNS FOUR VERDICTS, so its fixture seeds
   # every precondition the four need rather than one arm's: the roster arm above already
   # ran for it, and the Patrol stamp is seeded here. A fixture that armed only one arm
   # would leave three of the four silent for a reason that has nothing to do with scoping.
@@ -640,7 +640,7 @@ sidguard_fixture() {
   printf '%s' "$root"
 }
 
-# THE STANDING DECISION LINE (wave-33 T27, AC-11.2) is session-start's one line to EVERY session,
+# THE STANDING DECISION LINE is session-start's one line to EVERY session,
 # printed above every exit, so a bad key leaves it standing: under a malformed or empty key
 # session-start's stdout is exactly this line, and nothing keyed to the session beside it (T30).
 SIDGUARD_STANDING='bionic: any decision or choice between approaches you put to the user goes through the bionic:decision skill — invoke it.'
@@ -675,7 +675,7 @@ for hook in $GUARD_FIFTEEN; do
   expect_eq "$hook: an empty session id -> exit 0" "0" "$GS_ST"
 done
 
-# ── the stop of an agent's SECOND key, which the guard above cannot see ────────────────
+# ── the stop of an agent's SECOND key, which the guard above cannot see
 #
 # The orchestrator's stop of an agent once read its session key TWICE from two sources: the
 # resolved value for the engagement guard, and a raw payload read further down that built

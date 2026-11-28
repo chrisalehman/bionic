@@ -49,7 +49,7 @@ SESSION_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 # "dead" session for pruning fixtures — no transcript is ever created for it.
 SESSION_C="9a2e5d18-4471-4c9e-9b3a-7412fa0e5c33"
 
-# ---------- assertion helpers ----------
+# assertion helpers
 #
 # ok, expect_eq, expect_contains are the framework's (tests/lib/assert.sh) —
 # identical semantics to the private definitions this suite carried; `bad`
@@ -58,7 +58,7 @@ SESSION_C="9a2e5d18-4471-4c9e-9b3a-7412fa0e5c33"
 # expect_false here did NOT silence their command's output (the framework's
 # do) — verified latent, not manifest: every call site below wraps `[ ... ]`
 # or `grep -q`, neither of which ever produces stdout, so the difference is
-# a pure delete (S7, AC-12).
+# a pure delete.
 #
 # expect_match/expect_nomatch here take a FILE (grep -qE against a path), a
 # genuinely different matcher from the framework's expect_match (a GLOB
@@ -78,7 +78,7 @@ expect_file_no_regex() {  # <label> <regex> <file>
   if grep -qE "$2" "$3"; then no "$1" "unexpected match for /$2/"; else ok "$1"; fi
 }
 
-# ---------- sandbox ----------
+# sandbox
 
 # fixture-fidelity: the transcript layout <config-dir>/projects/<project-slug>/<session_id>.jsonl
 # is VERBATIM from record §2.2 (`transcript_path`). The slug string itself is shape-only —
@@ -676,7 +676,7 @@ run_probe_in() {  # <sandbox> <cwd> [KEY=VAL ...] -> echoes exit code
   echo $?
 }
 
-# ---- the paired positive: a SUBDIRECTORY already resolved correctly, and still does ----
+# the paired positive: a SUBDIRECTORY already resolved correctly, and still does
 #
 # Without this, the worktree case below could pass on a probe that had simply stopped
 # resolving anything at all.
@@ -689,7 +689,7 @@ expect_true "…and writes the attestation at the REPO root, not the subdirector
 expect_false "…nothing was written under the subdirectory it was run from" \
   [ -e "$SBX/repo/deep/nested/dir/.bionic" ]
 
-# ---- the field case: inside a real worktree, the root is the MAIN repository ----
+# the field case: inside a real worktree, the root is the MAIN repository
 SBX="$(mk_committed_sandbox)"
 WT="$SBX/wt"
 git -C "$SBX/repo" worktree add -q -b probe-wt "$WT" >/dev/null 2>&1
@@ -706,7 +706,7 @@ _att_repo="$(grep -m1 '^repo=' "$SBX/repo/$STATE_REL" | cut -d= -f2-)"
 expect_eq "…and the record NAMES the pinned root, not the worktree" \
   "$(cd "$SBX/repo" && pwd -P)" "$(cd "$_att_repo" 2>/dev/null && pwd -P)"
 
-# ---- both at once: a subdirectory INSIDE a worktree, which is how the field case ran ----
+# both at once: a subdirectory INSIDE a worktree, which is how the field case ran
 mkdir -p "$WT/deep/dir"
 rm -f "$SBX/repo/$STATE_REL"
 rc="$(run_probe_in "$SBX" "$WT/deep/dir")"
@@ -714,7 +714,7 @@ expect_eq "from a subdirectory inside a worktree, the probe exits 0" "0" "$rc"
 expect_true "…and still lands on the pinned root" [ -f "$SBX/repo/$STATE_REL" ]
 expect_false "…with no .bionic left in the worktree subdirectory" [ -e "$WT/deep/dir/.bionic" ]
 
-# ---- paired negative: outside a git tree the fallback is unchanged ----
+# paired negative: outside a git tree the fallback is unchanged
 #
 # `resolve_project_root` always answers, falling back to the working directory, and the
 # probe's own long-standing behavior there (attest against PWD) is deliberately kept —
@@ -727,7 +727,7 @@ expect_eq "outside any git tree the probe still completes" "0" "$rc"
 expect_true "…attesting against the working directory, as it always has" \
   [ -f "$NOGIT/$STATE_REL" ]
 
-# ---- the deletion stays deleted on this path too (S1 carry-check) ----
+# the deletion stays deleted on this path too (S1 carry-check)
 #
 # The auto-probe path in the dispatch wall now REPRINTS this script's output verbatim
 # inside a refusal, so any advice left here reaches an operator through a second surface.

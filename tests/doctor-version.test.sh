@@ -54,7 +54,7 @@ expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 REAL_VERSION="$(jq -r '.version // empty' "${PAYLOAD}/.claude-plugin/plugin.json")"
 expect_true "the real payload plugin.json carries a version" test -n "$REAL_VERSION"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A claude-home carrying only the two registry files detect.sh's marketplace
 # facts read (`_detect_known_marketplaces_file` / `_detect_installed_plugins_file`'s
@@ -97,7 +97,7 @@ make_git_marketplace_clone() {  # <version> -> clone dir on stdout
   printf '%s' "$dir"
 }
 
-# ---------- driving doctor ----------
+# driving doctor
 
 # A LONG PATH SEGMENT, used by the fixture rc below and by Section 5's clone.
 LONGSEG="$(printf 'segment-%.0s' $(seq 1 8))"
@@ -108,7 +108,7 @@ LONGSEG="$(printf 'segment-%.0s' $(seq 1 8))"
 # the proxy was on, depended on whose machine ran the suite. It is now bionic's
 # own block at a deliberately long path: deterministic, and long enough that the
 # row it renders needs the column budget to survive.
-# bionic's current block body, read from the payload's env.sh (wave-36 T1): the fixture is the
+# bionic's current block body, read from the payload's env.sh: the fixture is the
 # block setup writes today, so the row reads `on` whatever text rc_default carries.
 RC_PROXY_BODY="$(bash -c '. "$1"; rc_default claude-proxy' _ "${PAYLOAD}/scripts/lib/env.sh")"
 FIXTURE_RC="${TMP}/${LONGSEG}/${LONGSEG}/dot.zshrc"
@@ -124,7 +124,7 @@ mkdir -p "$(dirname "$FIXTURE_RC")"
 # on how this suite itself was invoked, matching REPO's `git rev-parse HEAD`
 # to what a run through tests/run.sh (which itself `cd`s to $REPO) would see.
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S (wave-01 S4, AC-7) ─
+# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S ─
 #
 # WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
 # `command -v` about the nine `brew-dep` rows of BIONIC_DEP_TABLE, and six of
@@ -311,7 +311,7 @@ OUT3="$(run_doctor "$HOME3")"
 # WHY THIS SECTION IS IN THIS SUITE. doctor.sh's format rules have always stated
 # the budget — nothing printed may exceed 100 columns, because a wrapped line is
 # one row turned into two — and nothing has enforced it since
-# tests/doctor.test.sh was deleted at 8582861 (epic-18 wave-03). The row F5 added
+# tests/doctor.test.sh was deleted at 8582861. The row F5 added
 # is what found the gap: on the wave's own T3 capture it measured 104 columns,
 # because `unknown — ${LATEST_CAUSE}` interpolates free text nobody bounded.
 # Task 4/3 had built exactly this wall for setup.sh (tests/command-relay.test.sh

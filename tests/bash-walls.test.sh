@@ -50,7 +50,7 @@ HOOK="${BIONIC_BASH_WALLS_UNDER_TEST:-${BIONIC_HOOKS_DIR}/bash-walls.sh}"
 . "$(dirname "$0")/bash-walls.prelude.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1), for bw_bind below.
+# The one bound-marker builder, for bw_bind below.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 require_helpers mk_repo block_plan arm_roster mk_payload run_hook json_docs deny_reason \
@@ -146,7 +146,7 @@ section "9 — no library: fail-closed direction and reach, unchanged (R4)"
 # is the one that fires — and protect-main's arm is armed in EVERY project on the machine
 # with no `.bionic` needed, which is what makes its reach every project. The four repair
 # commands are still matched as whole strings, ahead of everything, and the refusal names
-# `bash-walls` — what actually refused (A-54).
+# `bash-walls` — what actually refused.
 #
 # SECTION 10 IS THE OTHER HALF of this one: a library that is whole except for a file only
 # an ADVISORY wall wants, which must NOT reach this arm.
@@ -421,7 +421,7 @@ expect_true "STAGE-j5: …in at most 100 columns" \
 st_drive arity ':' "_eg_body() { refuse exit2 commit \"$ST_FACT\" \"$ST_FIX\"; }"
 expect_status "STAGE-m1: a refusal with four arguments still refuses the commit" 2 "$ST_RC"
 
-# (n) THE RECORD'S OWN SHAPE (A-orch-141). The five fields travel as `\036` then the fields
+# (n) THE RECORD'S OWN SHAPE. The five fields travel as `\036` then the fields
 # with `\037` between them. A field holding either byte shows it as `?` and moves no other
 # field; a field ending in line breaks loses them, as `$(cat <stage>/N)` did; and what the
 # body prints on stdout for another reader reaches the hook's stdout, refusal or not.
@@ -529,7 +529,7 @@ expect_contains "13d: …in the existing words" "the current branch is protected
 # (c) A payload with no usable cwd — today's outcome, UNCHANGED. `bionic_context`'s own
 # rung 3 falls back to `pwd` when the payload names nothing usable, so launching the hook
 # FROM the engaged repo and handing it an empty `.cwd` reproduces exactly the behaviour
-# this wall always had (AC-5.4): the branch it judges is the directory it is standing in.
+# this wall always had: the branch it judges is the directory it is standing in.
 run_hook_in "$CWD_FALLBACK" "$(mk_payload "" 'git push origin HEAD')"
 expect_status "13e: no usable payload cwd — falls back to the hook's own directory, refused" 2 "$ST"
 expect_contains "13f: …in the existing words" "the current branch is protected" "$ERR"

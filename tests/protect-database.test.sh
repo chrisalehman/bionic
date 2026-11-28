@@ -10,7 +10,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# THE SEAM IS hooks/bash-walls.sh (epic-23 wave-11-lean-spine, T23). This wall is a
+# THE SEAM IS hooks/bash-walls.sh. This wall is a
 # FUNCTION now — `wall_protect_database` in payload/scripts/lib/walls.sh — registered through
 # the one PreToolUse|Bash command object that carries all five. Every case below drives
 # that process, which is what a Bash tool call actually starts; the wall's own verdict is
@@ -148,7 +148,7 @@ expect_allow "echo with DROP in string"     "echo 'The table was dropped yesterd
 expect_allow "git command"                  "git status"
 expect_allow "npm install"                  "npm install express"
 
-# SECTION 8: the unengaged session — the wall is not there at all (AC-20)
+# SECTION 8: the unengaged session — the wall is not there at all
 #
 # THE PAIR, on the same fixture and the same commands sections 1-6 refuse. Chris,
 # 2026-09-03: "all guardrails imposed by bionic should only apply when exercising
@@ -241,7 +241,7 @@ case "$PDB_OFF" in
   *"The matched pattern is TRUNCATE"*) ok "AC-E1.5 …and it is beneath it, with no knob set at all" ;;
   *) no "AC-E1.5 …and it is beneath it, with no knob set at all" "got=[$PDB_OFF]" ;;
 esac
-# BIONIC_WALL_VERBOSE=1 still ADDS NOTHING THIS SUITE CAN TELL APART (A-T19.1): field
+# BIONIC_WALL_VERBOSE=1 still ADDS NOTHING THIS SUITE CAN TELL APART: field
 # 9 already puts the bounded detail on the wire, and every detail this wall composes
 # is one sentence, well under the twelve-line bound, so the knob's "whole detail"
 # and the channel's "bounded detail" are byte-identical here. The row stays — it is

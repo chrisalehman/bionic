@@ -1,5 +1,5 @@
 #!/bin/bash
-# VERSION COMPARE — L-DETECT/4.2 (spec AC-19).
+# VERSION COMPARE — L-DETECT/4.2.
 #
 # WHAT THIS SUITE OWNS. `payload/scripts/lib/detect.sh`'s `version_compare`, a
 # semver-shaped three-int ordering primitive, and the one caller it feeds:

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 2 of 4: Sections 36 through 55.
 #
-# THE SUITE IS FOUR SHARDS (wave-30 T2; design-ledger Δ7, D8). Its governing design, its
+# THE SUITE IS FOUR SHARDS. Its governing design, its
 # hermetic posture and its clock discipline are written once, in tests/session-poker.test.sh's
 # header; the sandbox, the pins and the shared fixture builders are
 # tests/session-poker.prelude.sh, sourced below after the framework and the POKER seam.
@@ -194,7 +194,7 @@ section "Section 40: HELD and LEDGER print in EVERY tick state — no roster, no
 # before the state split, never a second time inside an arm. Sections 38/39 pin the probes to
 # a healthy machine; these pin them to the states those sections never reach.
 s40_count() { printf '%s\n' "$OUT" | /usr/bin/grep -c "^$1" 2>/dev/null; }
-# THE SHARE IS FIXTURE DATA (wave-31 T25; A-T25-7). "A 90% load is over the share" holds only
+# THE SHARE IS FIXTURE DATA. "A 90% load is over the share" holds only
 # against a share below 90, and the gate reads it from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share
 # (lib/gate.sh `gate_share`): left unpinned, this section read the machine's file and went red the
 # day it was set to 92. So the section runs under a config dir of its own holding share 80, as
@@ -333,8 +333,8 @@ section "Section 41: the quiet Patrol, tick side — band, hold, digest (wave-24
 # beside its `held w-1` count, and its Stop pass beside §41b's Stop refusal on the same drive.
 
 S41_CFG="$(fake_config_dir s41-quiet)"
-# THE SHARE IS FIXTURE DATA (wave-31 T36; A-T36-3). 41h drives a 90% reading against the share, and the
-# gate's default is now 92 (D8), so the section pins 80 as §40 does and as the prelude's dir does.
+# THE SHARE IS FIXTURE DATA. 41h drives a 90% reading against the share, and the
+# gate's default is now 92, so the section pins 80 as §40 does and as the prelude's dir does.
 mkdir -p "$S41_CFG/bionic"; printf '80\n' > "$S41_CFG/bionic/share"
 export CLAUDE_CONFIG_DIR="$S41_CFG"
 S41_TR="$S41_CFG/projects/-fixture-project/$SID.jsonl"
@@ -375,7 +375,7 @@ s41_count() {  # <text> <fixed string> -> lines carrying it
   printf '%s\n' "$1" | grep -cF -- "$2" | tr -d ' '
 }
 
-# ---------- §BAND (AC-4.2; D4): a stand-down raises the band ----------
+# ---------- §BAND: a stand-down raises the band ----------
 R41B="$(s41_world s41-band)"
 s41_transcript 1 "w-1:idle"
 poke "$R41B" tick
@@ -435,7 +435,7 @@ expect_eq "41b7 …and the stop wall's refusal prints the same command for the s
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT" 2099-01-01T00:00:00.000Z)"
 expect_eq "41b8 the wall owes no stand-down the tick ordered before the previous turn ended" "" "$(s41_refused)"
 
-# ---------- §HOLD (AC-4.3; D1): a hold stands, prints once, and the turn ends ----------
+# ---------- §HOLD: a hold stands, prints once, and the turn ends ----------
 R41H="$(s41_world s41-hold)"
 s41_transcript 1 "w-1:idle"
 poke "$R41H" hold w-1 "addendum"
@@ -456,7 +456,7 @@ expect_absent "41c6 …nor writes it an order" "target=w-1" "$(cat "$(orders_of 
 s41_stop "$R41H" "$(s41_turn "$R41H" "$S41H_T1")"
 expect_eq "41c7 AC-4.3 the real stop wall ends the held tick's turn with no decline text" "" \
   "$(s41_refused)"
-# A successor row (a re-dispatch's, or `extend`'s) is a new contract and carries no hold (D1).
+# A successor row (a re-dispatch's, or `extend`'s) is a new contract and carries no hold.
 poke "$R41H" extend w-1 "more work"
 expect_absent "41c8 the copy a successor row takes drops held=" "held=" \
   "$(grep -F '|name=w-1|' "$(roster_of "$R41H")" | tail -1)"
@@ -471,7 +471,7 @@ poke "$R41H" hold w-1 "
 "
 expect_eq "41c12 C3 …and so is one of tabs and line breaks" "2" "$RC"
 
-# ---------- §HOLD-fp (AC-4.4; D1): each fingerprint component voids the hold ----------
+# ---------- §HOLD-fp: each fingerprint component voids the hold ----------
 s41_fp_case() {  # <label> <change command, eval'd with R set> 
   local R; R="$(s41_world "s41-fp-$1")"
   s41_transcript 1 "w-1:idle"
@@ -488,7 +488,7 @@ s41_fp_case launch 'grep -F "|name=w-1|" "$(roster_of "$R")" | tail -1 | sed "s/
 s41_fp_case mtime 'backdate "$R/w1-report.md" 200'
 s41_fp_case message 's41_transcript 2 "w-1:idle"'
 
-# ---------- §DECLINE-tick (wave-26 T15, AC-4.6; D16): a stand-down decline stands as a hold does ----------
+# ---------- §DECLINE-tick: a stand-down decline stands as a hold does ----------
 # The decline used to answer its own turn only: the next tick ordered the same unchanged agent
 # down again. The stop wall now writes the decline to the roster as `hold` writes it, so the real
 # tick reads it through the hold's own fingerprint check. The second turn, with the agent
@@ -519,7 +519,7 @@ s41_stop "$R41DC" "$(s41_turn "$R41DC" "$OUT")"
 expect_contains "41dc7 …and that turn, with no answer, is refused" "stand-down unanswered" \
   "$(s41_reason)"
 
-# ---------- §HOLD-idle (AC-4.5; D1): a held idle row is not re-opened ----------
+# ---------- §HOLD-idle: a held idle row is not re-opened ----------
 R41I="$(s41_world s41-hold-idle)"
 s41_transcript 1 "w-1:idle"
 poke "$R41I" hold w-1 "auditor kept for a second pass"
@@ -530,7 +530,7 @@ poke "$R41I" tick
 expect_contains "41e precondition: the held row prints its note" "poker: held w-1 since " "$S41I_T1$OUT"
 expect_absent "41e AC-4.5 two ticks over a held idle row draw no NOTIFY" "NOTIFY" "$S41I_T1$OUT"
 
-# ---------- §DIGEST (AC-4.9; D4): an unchanged tick is one line ----------
+# ---------- §DIGEST: an unchanged tick is one line ----------
 R41D="$(make_repo s41-digest)"; new_roster "$R41D"; bound_ago "$R41D"
 add_row "$R41D" name=busy deliverable="$R41D/never-written.md" duration="4 hours" \
   launched_at="$(iso_ago 60)"
@@ -555,7 +555,7 @@ poke "$R41D" tick
 expect_absent "41f7 a new row is a change: the full tick prints" "unchanged since" "$OUT"
 expect_contains "41f8 …with its decision line" "decision=" "$OUT"
 
-# ---------- §DIGEST-over (D4; wave-28 T13): a tick over the share prints in full every time ----------
+# ---------- §DIGEST-over: a tick over the share prints in full every time ----------
 R41X="$(make_repo s41-emergency)"; new_roster "$R41X"; bound_ago "$R41X"
 add_row "$R41X" name=suite-writer deliverable="$R41X/never-written.md" duration="4 hours" \
   claims="bash tests/run.sh" launched_at="$(iso_ago 60)"

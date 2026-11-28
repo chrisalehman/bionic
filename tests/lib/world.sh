@@ -1,4 +1,4 @@
-# tests/lib/world.sh — the model world (wave-28 T1, D23): a planted machine, a movable clock,
+# tests/lib/world.sh — the model world: a planted machine, a movable clock,
 # a planted cost record, a fixture repository with row trees, suites that end as told, and a
 # verb log. The gate and the landing line are proved in it, never on this machine's own state.
 #
@@ -106,7 +106,7 @@ _world_refuse() {  # <verb> <message> -> rc 2
 # every reader in payload/scripts/lib/resources.sh answers for. The four new pins carry the
 # arguments; the older readers are planted to the SAME machine (free % = 100 − used, free MB =
 # that share of total, load = busy cores, swap 0), so no reader in the world disagrees with
-# another. The fifth plants the five-minute load (wave-28 T13, D14); absent, it is the busy
+# another. The fifth plants the five-minute load; absent, it is the busy
 # cores, a machine whose load has held still.
 world_machine() {
   local cores="${1:-}" total="${2:-}" used="${3:-}" busy="${4:-}" busy5="${5:-${4:-}}"

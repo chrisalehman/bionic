@@ -66,7 +66,7 @@ SID_FOREIGN="0e91c355-77aa-42d6-b0e8-3c1f2a94d7e0"
 # assertion helpers
 #
 # expect_eq, expect_contains, expect_absent, expect_true, expect_false are the
-# framework's (tests/lib/assert.sh) — S9b removed the private shadows here (AC-12).
+# framework's (tests/lib/assert.sh) — S9b removed the private shadows here.
 # expect_matches was this suite's own name for the framework's expect_regex
 # (same ERE, same argument order, pure rename — S1b/A-17 mapping table); its one
 # call site below is renamed too, and the rename also removes a
@@ -128,7 +128,7 @@ mkrow() {  # <key=value>...
     esac
   done
   [ -n "$launched_at" ] || launched_at="$(iso_ago 60)"
-  # THE ROW COMES OFF THE PRODUCTION WRITER (S17, spec AC-25); what stays here is this
+  # THE ROW COMES OFF THE PRODUCTION WRITER; what stays here is this
   # suite's house defaults and the unknown-key refusal, which `roster_row` now makes.
   roster_row_fixture status="$status" session="$session" name="$name" \
     agent_id="$agent_id" launched_at="$launched_at" subagent_type="$subagent_type" \
@@ -458,7 +458,7 @@ expect_contains "…and journals it" "name=late-row" \
 sweep "$R7" ack another-row
 expect_contains "a later invocation counts the earlier ack too" "2 row(s) acked" "$OUT"
 
-# --- the ack's ATTRIBUTION: who closed the row, and on what evidence (AC-1.3; T1, D2) ---
+# --- the ack's ATTRIBUTION: who closed the row, and on what evidence ---
 #
 # An ack used to mean one thing: the orchestrator verified this agent's completion by hand.
 # From 1.8.0 the Patrol writes one too — for a row whose contract is MET (or whose status is

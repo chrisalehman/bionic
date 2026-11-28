@@ -40,7 +40,7 @@ mk_repo() {
   printf '%s' "$repo"
 }
 
-# bw_door <dir> [with|noonly|none] — what <dir>'s tests/run.sh is (wave-28 T54, D27). THE ONE DOOR
+# bw_door <dir> [with|noonly|none] — what <dir>'s tests/run.sh is. THE ONE DOOR
 # fires only in a project whose runner takes `--only`, so a world is built WITH one by default (the
 # project this suite's agent rows stand in is bionic's own shape); `noonly` is a runner of the
 # project's own that takes no flag, and `none` is a project with suites and no runner at all.

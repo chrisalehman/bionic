@@ -66,7 +66,7 @@ RR_NOW=1700000000
 RR_GATE_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT
   "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10
   BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192)
-# THE STORE KNOWS A COST (wave-32 T1; D5). A store with no cost line anywhere admits a request
+# THE STORE KNOWS A COST. A store with no cost line anywhere admits a request
 # only when nothing else is admitted, and under the pinned clock every drive's run is one of
 # zero seconds, which the gate learns nothing from. This store's suites ran side by side only
 # because such runs used to write cost lines; the machine's real store always carries some, so
@@ -159,7 +159,7 @@ expect_contains "2.4 …and it is counted in the tally" "Gating: 4 passed, 0 fai
 expect_eq "2.5 …and the roster is still exactly the glob" \
   "$(rr_glob "$T1")" "$(rr_labels "$RR_OUT")"
 
-# --- ONE ROSTER, BOTH MODES -------------------------------------------------
+# --- ONE ROSTER, BOTH MODES
 # A mode is a scheduling choice and nothing else (the runner's own header), so
 # --serial reads the same derived roster.
 rm -f "$RR_MARKS"/*.ran
@@ -186,7 +186,7 @@ expect_eq "3.1 the unplanted tree is green (the control)" "0" "$RR_RC"
 expect_eq "3.2 …and its one suite ran" "yes" \
   "$([ -f "$RR_MARKS/keeper.ran" ] && echo yes || echo no)"
 
-# --- (i) a file that never sources the framework ----------------------------
+# --- (i) a file that never sources the framework
 { printf '#!/bin/bash\n'
   printf 'echo "a helper someone dropped in tests/, not a suite"\n'
   printf ': > "$RR_MARKS/stray.ran"\n'
@@ -203,7 +203,7 @@ expect_absent "3.7 …and the suite that IS a suite is not named as the offender
   "tests/keeper.test.sh does not" "$RR_OUT"
 rm -f "$T3/tests/stray.test.sh"
 
-# --- (ii) a file whose first line is not the pinned shebang ------------------
+# --- (ii) a file whose first line is not the pinned shebang
 { printf '#!/usr/bin/env bash\n'
   printf 'set -uo pipefail\n'
   printf '. "$(dirname "$0")/lib/assert.sh"\n'
@@ -221,14 +221,14 @@ expect_eq "3.11 …before any suite runs: nothing ran at all" "0" \
   "$(ls "$RR_MARKS" 2>/dev/null | grep -c '\.ran$')"
 rm -f "$T3/tests/wrongbang.test.sh"
 
-# --- the tree recovers: the refusal was the plant's doing --------------------
+# --- the tree recovers: the refusal was the plant's doing
 rm -f "$RR_MARKS"/*.ran
 rr_drive "$T3"
 expect_eq "3.12 with both plants removed the same tree is green again" "0" "$RR_RC"
 expect_eq "3.13 …and its suite ran" "yes" \
   "$([ -f "$RR_MARKS/keeper.ran" ] && echo yes || echo no)"
 
-# --- NO FRAMEWORK, NO FRAMEWORK HALF ----------------------------------------
+# --- NO FRAMEWORK, NO FRAMEWORK HALF
 # The rule is "a line sourcing the framework THIS TREE owns", so a tree with no
 # framework owns nothing to source and can ask nothing about it — the same
 # honest reading the runner's older per-suite wall already ships, and the state
@@ -285,7 +285,7 @@ expect_eq "4.10 …and running nothing" "0" \
 
 section "§5 the shipped tree: the roster the real runner reads is the real glob"
 #
-# The set-vs-set census (AC-6), taken on this repo without launching it: the
+# The set-vs-set census, taken on this repo without launching it: the
 # runner names no suite by hand any more, so the only thing that can disagree
 # with the directory is the derivation itself.
 
@@ -338,7 +338,7 @@ section "§6 a glob match that is not a plain, plainly-named file is REFUSED"
 # space or a quote survives the wall and then breaks the QUEUE: the launch file
 # is line-delimited and xargs re-splits on whitespace and honours quotes, so the
 # default mode reported every suite KILLED while --serial reported them all green
-# (review A-3) — two modes, two verdicts, from one filename.
+# — two modes, two verdicts, from one filename.
 #
 # So the wall asks three questions before it asks about shape, and the name is
 # the first of them: a refusal that names the file cannot itself be a file the
@@ -353,7 +353,7 @@ expect_eq "6.1 the unplanted tree is green (the control)" "0" "$RR_RC"
 expect_eq "6.2 …and its one suite ran" "yes" \
   "$([ -f "$RR_MARKS/keeper.ran" ] && echo yes || echo no)"
 
-# --- (i) a symlink, whose body lives outside the tree the reviewer read -------
+# --- (i) a symlink, whose body lives outside the tree the reviewer read
 { printf '#!/bin/bash\n'
   printf 'set -uo pipefail\n'
   printf '. "$(dirname "$0")/lib/assert.sh"\n'
@@ -375,7 +375,7 @@ expect_eq "6.7 …and nothing else run either" "0" \
 expect_absent "6.8 …and no green verdict is printed" "All gating suites green" "$RR_OUT"
 rm -f "$T6/tests/linked.test.sh"
 
-# --- (ii) a DIRECTORY matching the glob --------------------------------------
+# --- (ii) a DIRECTORY matching the glob
 # The verdict was already right; what was wrong is that the first line a reader
 # saw was the shell's own `read error: Is a directory`, from the wall reading a
 # thing it had not asked whether it could read.
@@ -388,7 +388,7 @@ expect_absent "6.11 …without a read error in front of the refusal" "read error
 expect_absent "6.12 …and without the interpreter's own words for it" "Is a directory" "$RR_OUT"
 rmdir "$T6/tests/adir.test.sh"
 
-# --- (iii) a name carrying a space, and one carrying a quote ------------------
+# --- (iii) a name carrying a space, and one carrying a quote
 # Both are refused BY NAME before either mode runs, which is what keeps the two
 # modes from disagreeing: the parallel launcher never sees the name at all.
 { printf '#!/bin/bash\n'
@@ -422,7 +422,7 @@ expect_absent "6.21 …and the launcher never sees it (no unterminated quote)" \
   "unterminated quote" "$RR_OUT"
 rm -f "$T6/tests/'quoted.test.sh"
 
-# --- the tree recovers: every refusal above was the plant's doing -------------
+# --- the tree recovers: every refusal above was the plant's doing
 rm -f "$RR_MARKS"/*.ran
 rr_drive "$T6"
 expect_eq "6.22 with every plant removed the same tree is green again" "0" "$RR_RC"
@@ -527,7 +527,7 @@ rr9_drive() {
 # rr9_norm <report> — the report with its one per-run nonce masked: the
 # interpreter pin's own `mktemp -d` path, which is a fresh directory on every
 # invocation and is no product of this knob; and the seconds of the whole run's `Wall:` line
-# (wave-32 T2; D6), the run's own clock and landing order, which move between two drives. Everything else
+# the run's own clock and landing order, which move between two drives. Everything else
 # is compared as it was printed.
 rr9_norm() { printf '%s\n' "$1" | sed -e 's|path=[^ ]*|path=PIN|g' -e 's/^Wall: .*/Wall: (masked)/'; }
 
@@ -558,7 +558,7 @@ rr_labels_ordered() {
   printf '%s\n' "$1" | sed -n 's/^  \([A-Za-z0-9_.-]*\.test\.sh\) .*/\1/p'
 }
 
-# ---- (a) the knob set: one shaped line per suite ---------------------------
+# (a) the knob set: one shaped line per suite
 T9="$TMPROOT/t9"
 rr_tree "$T9"
 for RR_N in alpha bravo charlie; do rr_stub "$T9" "$RR_N"; done
@@ -582,7 +582,7 @@ printf 'not a progress line\n' > "$TMPROOT/t9-bogus.tsv"
 expect_eq "9.7 …and that shape check is not vacuous (a malformed file counts zero)" "0" \
   "$(rr9_shaped "$TMPROOT/t9-bogus.tsv")"
 
-# ---- (c) the knob unset: no file, and not one byte of the report -----------
+# (c) the knob unset: no file, and not one byte of the report
 P9U="$TMPROOT/t9-unset.progress.tsv"
 rm -f "$P9U"
 RR9_WITH="$RR9_OUT"
@@ -598,7 +598,7 @@ expect_contains "9.11 …and that report is a real one (the tally is in it)" \
 expect_absent "9.12 …and no run of either kind prints a progress path" \
   "$P9" "$RR9_WITH"
 
-# ---- (b) a suite whose worker dies contributes no line ---------------------
+# (b) a suite whose worker dies contributes no line
 #
 # The shape that matters is a verdict that never reached disk, which is the
 # worker dying — not the suite exiting non-zero. The planted suite kills its own
@@ -640,8 +640,8 @@ expect_absent "9.16 …and never names the one that never finished in an end lin
 expect_contains "9.18 …while the report still carries it, in roster order" \
   "zzz-killed.test.sh" "$RR9_OUT"
 
-# ---- (d) a nested run does not pollute the outer watcher's file ------------
-# FIXTURE FIDELITY (wave-32 T1; D5). The nested run is handed a store under this suite's own
+# (d) a nested run does not pollute the outer watcher's file
+# FIXTURE FIDELITY. The nested run is handed a store under this suite's own
 # mktemp root (RR9_INNER_GATE), as §TIMING's is: the outer worker scrubs BIONIC_GATE_DIR from
 # the suite it starts, so before this the inner run asked the machine's real store, under the
 # pinned clock, with a scratch store's id in BIONIC_GATE_ADMIT, and left a request and a cost
@@ -676,9 +676,9 @@ expect_eq "9.19 the outer run is green, nested drive and all" "0" "$RR9_RC"
 # that never happened.
 expect_eq "9.20 the nested run really ran its own suite" "yes" \
   "$([ -f "$RR_MARKS/zin-inner.ran" ] && echo yes || echo no)"
-# PAIRED POSITIVE for the scratch store (wave-32 T1; D5): the nested run asked the store under
+# PAIRED POSITIVE for the scratch store: the nested run asked the store under
 # this suite's mktemp root that n-outer handed it, so its request is there. RE-KEYED BY WAVE-32 T2
-# (D1, AC-1.1; A-orch-8): the nested run is a whole run, so its one request is keyed by the runner.
+# the nested run is a whole run, so its one request is keyed by the runner.
 expect_eq "9.20a the nested run's request is in the scratch store it was handed, keyed tests/run.sh" \
   "1" "$(grep -lx 'key=tests/run.sh' "$RR9_INNER_GATE"/requests/[0-9]* 2>/dev/null | wc -l | tr -d ' ')"
 expect_eq "9.21 the outer file names the outer tree's two suites" \
@@ -686,7 +686,7 @@ expect_eq "9.21 the outer file names the outer tree's two suites" \
 expect_absent "9.22 …and carries no label from the nested tree" \
   "zin-inner.test.sh" "$(cat "$P9N")"
 
-# ---- the report is in ROSTER order, and now that is falsifiable ------------
+# the report is in ROSTER order, and now that is falsifiable
 #
 # The runner's drain comment says a reader comparing two runs is comparing
 # rosters, not schedules. Until there was a progress file nothing in this repo
@@ -893,7 +893,7 @@ section "§SCRUB a suite never sees the runner's store (wave-30 T9; REQ-4 AC-4.2
 # three names, in the parallel batch and under --serial, while the gate store the run named still
 # holds the probe's own request (the ask is not scrubbed). Its second half, the timing marker
 # (AC-4.1: the real roster's dry run listed the §EG-DERIVE suite as solo), RETIRED BY WAVE-35 T2
-# (D11): nothing is solo, and tests/runner-width.test.sh §NO-VOID proves the marker ignored.
+# nothing is solo, and tests/runner-width.test.sh §NO-VOID proves the marker ignored.
 TS="$TMPROOT/scrub"; RS_GATE="$TMPROOT/scrub-gate"
 rr_tree "$TS"
 rs_probe() {  # <name> — a green suite that records what it sees of the three names

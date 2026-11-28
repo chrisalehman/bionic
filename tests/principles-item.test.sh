@@ -432,7 +432,7 @@ remove_run "$SB_RBS" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_eq "REMOVE: a CLAUDE.md that held only the block is gone after remove" "no" \
   "$(path_exists "$SB_RB/.claude/CLAUDE.md")"
 # The standalone door has no shipped text, so it cannot tell the block is
-# unedited, and the deletion rule needs that (wave-27 T40): the file stays, empty.
+# unedited, and the deletion rule needs that: the file stays, empty.
 expect_eq "REMOVE: the claude home itself survives" "yes" "$(path_exists "$SB_RB/.claude")"
 
 section "§EDITED: an edited span is bionic's — setup replaces it and asks nothing (AC-7.2)"
@@ -933,7 +933,7 @@ sed 's/a directory/a folder/' "$REMOVE_SH" > "$TMP/remove-mutant.sh"
 expect_true "COPIES: the mutant copy still parses" bash -n "$TMP/remove-mutant.sh"
 expect_ne "COPIES: …and its _rm_regular no longer matches (the pin can go red)" \
   "$LIB_REG" "$(fn_body "$TMP/remove-mutant.sh" _rm_regular)"
-# The _rm_marker_faults pin gets its own mutant (wave-27 T55, review pass 32 F6).
+# The _rm_marker_faults pin gets its own mutant.
 sed 's/a second block (the first/a second marker block (the first/' "$REMOVE_SH" > "$TMP/remove-mutant-chk.sh"
 expect_true "COPIES: the faults mutant still parses" bash -n "$TMP/remove-mutant-chk.sh"
 expect_ne "COPIES: …and its _rm_marker_faults no longer matches (the pin can go red)" \

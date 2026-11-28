@@ -384,7 +384,7 @@ expect_eq "E2E5: …the run's step carries the delivery" "yes" "$( [ -n "$(deliv
 expect_eq "E2E6: …and reads closed, delivered at step 9 though the log's step 8 is stamped later than the close's lines" "1|n=9" \
   "$(run_open_rc "$PE/$PLAN_REL")|$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$PE/$PLAN_REL" step | head -1)"
 
-# THE SAME FUNCTION REFUSES IN CLOSE-OUT (D3). A fixture whose structure reading is the newest and
+# THE SAME FUNCTION REFUSES IN CLOSE-OUT. A fixture whose structure reading is the newest and
 # fails: `check` says it would refuse, naming the failing line, and `run` refuses with nothing done.
 PF="$(mk_fixture e2e-fail)"; advance_to "$PF" 8
 bash -c '. "$1/proof.sh" && LOG_AT=2026-10-04T13:00:00Z proof_event "$2" kind=review "head=$3" evidence=record/wave-01-fixture/structure-fail.md \
@@ -398,7 +398,7 @@ expect_eq "E2E9: run refuses (rc 2)" "2" "$CO_RC"
 expect_eq "E2E11: …the plan untouched and wt/01-x still standing (nothing was done)" "$PF_SHA/yes" \
   "$(sha_of "$PF/$PLAN_REL")/$(branch_exists "$PF" wt/01-x)"
 
-# A RELEASE THAT WOULD SPLIT A CELL (A-orch-28): a `|` in `release:` is refused before any act.
+# A RELEASE THAT WOULD SPLIT A CELL: a `|` in `release:` is refused before any act.
 PR="$(mk_fixture e2e-pipe)"; advance_to "$PR" 8
 sed 's/^archive-root: /release: 1.2|3\narchive-root: /' "$PR/$PLAN_REL" > "$PR/$PLAN_REL.n" && mv "$PR/$PLAN_REL.n" "$PR/$PLAN_REL"
 seal_fixture "$PR/$PLAN_REL" "$PR/$LOG_REL"

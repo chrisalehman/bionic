@@ -319,7 +319,7 @@ expect_eq "OP3.a …the tick's facts name the ask on an event" "ask-on-event" "$
 wp_ask "$RP" "$PP" owed_close waive:Q1 "the review passed"
 wp_pass "$RP"
 expect_eq "OP3.b …and with that ask closed the same world rests again" "$WP_REST" "$WP_RC"
-# AN OPEN PULL REQUEST IS NOT WAITING ONLY ON THE PERSON (D27): the run's log holds the published request.
+# AN OPEN PULL REQUEST IS NOT WAITING ONLY ON THE PERSON: the run's log holds the published request.
 wp_pr_line >> "$(plan_fixture_log "$PP")"
 wp_pass "$RP"
 expect_ne "OP4 the same world with its pull request published: the pass does not rest" "$WP_REST" "$WP_RC"

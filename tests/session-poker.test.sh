@@ -19,7 +19,7 @@
 # .bionic/config.yaml override — every threshold is fixture data, never a wait, and every
 # override lives inside its own throwaway repo so nothing needs restoring at teardown.
 #
-# THE SUITE IS FOUR SHARDS (wave-30 T2; design-ledger Δ7, D8). It ran 968 s at width 4 as one
+# THE SUITE IS FOUR SHARDS. It ran 968 s at width 4 as one
 # file, so its sections are split by number across four suites the runner schedules apart:
 # Sections 1–34 here, 35–55 in tests/session-poker-2.test.sh, 56–70 in -3 and §SEV to the end
 # in -4, each in its original order. A section that builds a repository a later section reads
@@ -142,7 +142,7 @@ section "Section 3: tick — the accelerated-clock decisions (AC-7, re-authored 
 
 # --- empty roster -> DISARM ---
 R3E="$(make_repo s3-empty)"; new_roster "$R3E"
-# The run says it is delivered, so the empty roster is a finish and not a lull (AC-14) — and
+# The run says it is delivered, so the empty roster is a finish and not a lull — and
 # the Patrol armed before that delivery was recorded, which is what makes the delivery THIS
 # run's (R-13, AC-14's second half).
 bound_ago "$R3E"

@@ -6,7 +6,7 @@
 # first refusal; intact → clean."
 #
 # The FIVE walls are the five PreToolUse|Bash walls the fold made functions of
-# payload/scripts/lib/walls.sh (T23, A-56.2): protect-main and
+# payload/scripts/lib/walls.sh: protect-main and
 # canonical-sdlc-evidence-gate, which refuse when they cannot read a command;
 # protect-database, which refuses a destructive one; and farm-out-reminder and
 # background-suite-guard, which classify one. Each DECLARES the library basenames
@@ -47,7 +47,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 
-# ---------- the fixture plugin tree ----------
+# the fixture plugin tree
 #
 # `cp -RL`: payload/hooks is a symlink into the repo's top-level hooks/, and a
 # copy that preserved the link would leave the fixture's walls pointing at the
@@ -57,7 +57,7 @@ PLUG="${TMP}/plug"
 mkdir -p "$PLUG"
 cp -RL "${PAYLOAD}/." "$PLUG/" 2>/dev/null
 
-# THE FIVE WALLS ARE ONE FILE (epic-23 wave-11-lean-spine, T23). protect-main,
+# THE FIVE WALLS ARE ONE FILE. protect-main,
 # protect-database, the evidence gate, farm-out-reminder and background-suite-guard are
 # functions of payload/scripts/lib/walls.sh behind hooks/bash-walls.sh, so the roster
 # lib/checks.sh keeps names five WALLS and resolves each of them to that one file.
@@ -75,7 +75,7 @@ FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S (wave-01 S4, AC-7) ─
+# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S ─
 #
 # WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
 # `command -v` about the nine `brew-dep` rows of BIONIC_DEP_TABLE, and six of
@@ -149,7 +149,7 @@ walls_rows() {  # <full-output> -> the walls summary row and any per-wall rows
 
 section "Section 2: one library deleted — the two walls that want it go red"
 #
-# TWO OF FIVE, NOT TWO OF FOUR (T23, A-56.2). protect-database joined the roster
+# TWO OF FIVE, NOT TWO OF FOUR. protect-database joined the roster
 # with the fold and wants neither library this suite deletes, so the counts below
 # moved by the one wall that was always there and never had a row of its own.
 

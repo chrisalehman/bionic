@@ -48,7 +48,7 @@ RT_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING
   BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
   BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
 
-# ---------- the world ----------
+# the world
 W="$TMPROOT/world"
 mkdir -p "$W/tests/lib" "$W/payload/scripts/lib" "$W/.bionic/tmp"
 cp "$REPO/tests/run.sh" "$W/tests/run.sh"
@@ -86,9 +86,7 @@ rt_run() {  # [nokey] -> OUT, RC: the world's runner on its one suite; nokey dro
 rt_order() { bash "$REPO/payload/scripts/reader.sh" "$P" order | sed -nE 's/^(order|said)=//p' | paste -sd'|' -; cksum < "$P"; }  # -> the standing order, then the plan's sum
 rt_runs() { if [ -f "$W/ran.log" ]; then wc -l < "$W/ran.log" | tr -d ' '; else printf '0'; fi; }
 
-# ============================================================
 section "§ORDER: an order in words stops every suite at the runner, with the words, until it is lifted"
-# ============================================================
 expect_eq "O0 the world's plan is the session's bound run" "plan=$P" "$(grep '^plan=' "$W/.bionic/tmp/engaged-$SID.state")"
 WORDS="no suites until I say"
 

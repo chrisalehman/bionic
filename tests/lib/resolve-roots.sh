@@ -1,4 +1,4 @@
-# tests/lib/resolve-roots.sh — the path-resolution seam (epic-17 wave-02, spec AC-3).
+# tests/lib/resolve-roots.sh — the path-resolution seam.
 #
 # WHAT IT OWNS. One question, for the whole suite: where do the scripts under test
 # live. Source this instead of computing a private offset to hooks/ or skills/.
@@ -41,7 +41,7 @@ if [ -z "${BASH_SOURCE[0]:-}" ]; then
   return 1 2>/dev/null || exit 1
 fi
 
-# ── HAND-RUN PARITY: ONE INTERPRETER, HOWEVER THE SUITE WAS STARTED ──────────
+# ── HAND-RUN PARITY: ONE INTERPRETER, HOWEVER THE SUITE WAS STARTED
 #
 # Every payload script and hook pins `#!/bin/bash` — 3.2 on a Mac — and the CLI runs a hook
 # by path, so the shebang picks the interpreter. A suite, though, is typed: `bash
@@ -89,7 +89,7 @@ fi
 # must exist and be executable — on a host where it does not, the shebang every payload
 # script carries is unrunnable and this seam is not the place that discovers it.
 #
-# ── THE INTERPRETER PIN: ONE FUNCTION, OWNED HERE (wave-27 T81; ADR-001) ─────
+# ── THE INTERPRETER PIN: ONE FUNCTION, OWNED HERE
 #
 # The re-exec above gives the SUITE /bin/bash. It used to give nothing to what the suite starts:
 # a suite typed at a prompt ran under 3.2 while every `bash "$HOOK"` it spawned took PATH's
@@ -333,7 +333,7 @@ _bionic_pin_remedy() {  # _bionic_pin_remedy <root> — prints what to do about 
 # already a pin (a suite tests/run.sh launched, or one this seam already pinned). The test is
 # the directory, not the marker, for the reason the re-exec's test is the interpreter (K-4).
 #
-# A REFUSED PIN STOPS THE RUN, AS THE RUNNER STOPS (wave-28 T36; AC-10.5; wave-27 review pass 75).
+# A REFUSED PIN STOPS THE RUN, AS THE RUNNER STOPS.
 # This path used to end `|| :`, so a refused pin printed its line and the suite ran on unpinned —
 # the world a full run never gives it, which is the whole thing the pin exists to prevent. Now
 # the suite runs no check: it prints one line naming the pin's path and the reason, unsets the
@@ -367,14 +367,14 @@ _bionic_seam_repo="$(unset CDPATH; cd -- "$(dirname "${BASH_SOURCE[0]}")/../.." 
   return 1 2>/dev/null || exit 1
 }
 
-# LOCATING IS NOT READING (wave-30 T7, design-ledger Δ4). These two directory names say where
+# LOCATING IS NOT READING. These two directory names say where
 # the roots are; a suite reads a file under them only where it names, globs, copies or runs it.
 BIONIC_HOOKS_DIR="${BIONIC_HOOKS_DIR:-${_bionic_seam_repo}/hooks}"
 BIONIC_SKILLS_DIR="${BIONIC_SKILLS_DIR:-${_bionic_seam_repo}/skills}"
 BIONIC_SCRIPTS_DIR="${BIONIC_SCRIPTS_DIR:-${_bionic_seam_repo}}"
 export BIONIC_HOOKS_DIR BIONIC_SKILLS_DIR BIONIC_SCRIPTS_DIR
 
-# THE AUTHOR'S GUARD (wave-27 T47). Under `1` an over-wide refusal line refuses the call instead of
+# THE AUTHOR'S GUARD. Under `1` an over-wide refusal line refuses the call instead of
 # being cut, so a literal an author typed too long is found at test time. Every suite sources this
 # seam, so it is on for a suite run alone and for one run by tests/run.sh; a hook a real session runs
 # never has it. payload/scripts/lib/refuse.sh is its only reader and nothing under hooks/ or payload/ sets it.
