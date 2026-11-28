@@ -805,7 +805,7 @@ poker_verb_reviews_part() {
 # person's to every function that folds the log; only the seal (lib/seal.sh) tells the run the tool wrote from one
 # written around it. The commit gate would catch such a line at the next commit, after the branch is on origin, so the
 # bound run is compared with its seal here, before the approval is read, and judged by the gate's own function
-# (lib/walls.sh `wall_run_seal`): a changed run is refused, exit 1, and the gate's ask
+# (lib/walls.sh `wall_seal_words`): a changed run is refused, exit 1, and the gate's ask
 # `seal:changed` opened on the run's register, as hooks/bash-walls.sh does; a seal held past the wait is refused,
 # exit 2, to be run again. `none` and `nohome` are not compared, as the gate does not compare them. Unlike the gate,
 # which steps aside when the seal cannot be loaded, publish refuses then: no wall sees the push it makes.
@@ -831,20 +831,6 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-# publish_seal_words <seal line> <plan> <log> -> the commit gate's words for a changed or busy run, from the gate's own
-# function, asked in a subshell so nothing lib/walls.sh defines outlives it: its fact, then the ask it stages (an empty
-# line for busy), then its detail. rc 1 when the library cannot be had or the function judges nothing.
-publish_seal_words() {
-  ( for _ps_l in fold.sh walls.sh; do
-      # shellcheck source=/dev/null
-      . "$BIONIC_LIB/$_ps_l" >/dev/null 2>&1 || exit 1
-    done
-    declare -F wall_run_seal >/dev/null 2>&1 || exit 1
-    BIONIC_SEAL_LINE="$1" BIONIC_SEAL_PLAN="$2" BIONIC_SEAL_LOG="$3" BIONIC_WALL_OWED=""
-    wall_run_seal publish >/dev/null 2>&1
-    [ "$?" -eq 2 ] || exit 1
-    printf '%s\n%s\n%s\n' "$_BF_PEND_FACT" "$BIONIC_WALL_OWED" "$_BF_PEND_DETAIL" )
-}
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url sw fact ask detail key title reply body=""
   plan_verb_open publish
@@ -861,7 +847,8 @@ poker_verb_publish() {
   seal_verify "$PV_PLAN" >/dev/null 2>&1
   case "$SEAL_LINE" in
     changed*|busy)
-      if ! sw="$(publish_seal_words "$SEAL_LINE" "$PV_PLAN" "$SEAL_LOG")"; then
+      # shellcheck source=/dev/null
+      if ! sw="$(. "$BIONIC_LIB/fold.sh" && . "$BIONIC_LIB/walls.sh" && wall_seal_words "$SEAL_LINE" "$PV_PLAN" "$SEAL_LOG")"; then
         die "REFUSED — the run does not match its seal ($SEAL_LINE), and the commit gate's words for it (lib/walls.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
         exit 2
       fi
@@ -873,7 +860,7 @@ poker_verb_publish() {
       fi
       IFS=$'\t' read -r key title reply <<< "$ask"
       [ -z "$key" ] || proof_owed open "$key" "$title" "$reply"
-      die "REFUSED — $fact; publish leaves the machine only for a run that matches its seal. Nothing was pushed and no pull request was opened; needs: the person — their ruling on the change, as a plain message in the chat; you then run bash $HOOK_DIR/session-poker.sh accept '<their words>' or bash $HOOK_DIR/session-poker.sh abandon '<their words>' with those words, the person never."
+      die "REFUSED — $fact; publish leaves the machine only for a run that matches its seal. Nothing was pushed and no pull request was opened; needs: the person — their ruling on the change."
       die "$detail"
       [ -z "$key" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
       exit 1 ;;

@@ -434,7 +434,7 @@ sr_run "$SR_PLAN"
 expect_eq "PC8 an ask holding 4/9, on the chain: the prediction assumes it is answered now, and names it" "yes: approve:design" \
   "$(sr_m close.waits-on-you)"
 
-section "§SEAL-WAITS: an ask that holds every commit holds the release, so the close waits on you (AC-20.2)"
+section "§SEAL-WAITS: a seal ask holds the release, so the close waits on you (AC-20.2)"
 # The world of PC7: one ask open off the chain, so the forecast waits on no answer; a seal ask is then put beside it.
 sr_mw_world seal-waits
 sr_ask_ev "key=approve:release|sent=-|title=approval: release|at=2026-10-06T20:00:00Z"
@@ -442,7 +442,7 @@ sr_run "$SR_PLAN"
 expect_eq "SW0 precondition: an ask off the chain leaves the close waiting on no answer" "no" "$(sr_m close.waits-on-you)"
 sr_ask_ev "key=seal:changed|sent=-|title=changed run: plan edited|at=2026-10-06T20:01:00Z"
 sr_run "$SR_PLAN"
-expect_eq "SW1 the seal's ask is on the sheet holding every commit" "every commit" "$(sr_f "$(sr_ask seal:changed)" holds)"
+expect_match "SW1 the seal's ask is on the sheet holding what the seal holds" 'a commit on the working branch, *the release*' "$(sr_f "$(sr_ask seal:changed)" holds)"
 expect_eq "SW2 …and the close waits on you, naming it" "yes: seal:changed" "$(sr_m close.waits-on-you)"
 
 # The close counts what is running and scales by kind. The world: T1 to T4 landed, each 100 sized min and launched 6 min

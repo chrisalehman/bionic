@@ -1389,7 +1389,8 @@ _wg_own() {
 
 # _wg_env <repo> <session> <step> <command> -> the collector's facts for one dry commit, set in this shell: the
 # context, the event and the debts plan, as hooks/bash-walls.sh sets them. 0 set; 1 the gate has nothing to judge (no
-# context, or the session is not engaged), which the caller answers with exit 0; 2 the call cannot be made.
+# context, or the session is not engaged), which the caller answers with exit 0; 2 the call cannot be made, or the
+# run does not match its seal (`_wg_seal`).
 _wg_env() {
   cd "$1" 2>/dev/null || return 2
   export BIONIC_DRY_STEP="$3" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$2" BIONIC_WALL_VERBOSE=1
@@ -1410,9 +1411,19 @@ _wg_env() {
         _WG_COLLECT=1
         BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
         BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
+        _wg_seal || return 2
       fi ;;
   esac
   return 0
+}
+
+# _wg_seal -> 2, the seal's refusal on stderr, when the debts plan's run does not match its seal: a step advance moves
+# the working branch, so it is held as a commit on it is.
+_wg_seal() {
+  [ -n "$BIONIC_DEBTS_PLAN" ] && _run_seal || return 0
+  seal_verify "$BIONIC_DEBTS_PLAN" >/dev/null 2>&1 && return 0
+  BIONIC_SEAL_LINE="$SEAL_LINE" BIONIC_SEAL_PLAN="$BIONIC_DEBTS_PLAN" BIONIC_SEAL_LOG="$SEAL_LOG"
+  bionic_fold "$EVENT" wall_run_seal >/dev/null
 }
 
 # _wg_readings -> BIONIC_READINGS, the readings' derived results, at the step pending in BIONIC_DRY_STEP: the step decides
@@ -6510,17 +6521,17 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
-# ─── wall_run_seal — a run changed around the tool admits no commit ─────────
+# ─── wall_run_seal — a run changed around the tool moves nothing onto its working branch ─────────
 #
 # A run's plan and log are vouched for by their seal (lib/seal.sh). When they no longer match it,
 # the run on disk is not the run the tool kept: a step, a proof or an approval written by hand, or
 # a plan or log moved, cut or removed, would otherwise be judged as the run's own work, or end the
-# judging altogether. So the commit is refused, naming what changed and how, until the person rules
-# on the change. A seal that could not be read in time is refused too, and the commit can be run
-# again: the lock is held for milliseconds, and a reading skipped is a change admitted.
+# judging altogether. So every act that moves the working branch is refused (`wall_seal_held` names
+# them), naming what changed and how, until the person rules on the change. A seal that could not be
+# read in time is refused too, and the act can be run again: a reading skipped is a change admitted.
 #
-# A PREDICATE OVER THREE FACTS IT IS HANDED. hooks/bash-walls.sh, the collector, gathers them for a
-# commit, as its first act after the context and before anything costly:
+# A PREDICATE OVER THREE FACTS IT IS HANDED, by the commit wall (hooks/bash-walls.sh), the gate's
+# judge (`_wg_seal`) and `wall_seal_words`:
 #   BIONIC_SEAL_LINE   the line lib/seal.sh `seal_verify` gave for the bound plan
 #   BIONIC_SEAL_PLAN   that plan, as the session's binding names it
 #   BIONIC_SEAL_LOG    the log the seal names, which outlives a plan that is gone
@@ -6555,14 +6566,41 @@ Plan:  ${BIONIC_SEAL_PLAN:-}"
 Plan:  ${BIONIC_SEAL_PLAN:-}
 Log:   ${BIONIC_SEAL_LOG:-}
 Seal:  $BIONIC_SEAL_LINE
-Its plan and its log hold only what the tool wrote; a line written by hand, or a file moved, cut
-or removed, is not the run's own work, so no commit of this run is admitted until the person
-rules on the change. Tell them what changed and ask for their word as a plain message in the
-chat, for instance \"I accept the run as it now stands\" or \"abandon the run\". A verb takes only
-words the person typed at the prompt, so what they type is the ruling. Then
-you run the verb, never the person, with their words quoted as they wrote them:
+$(wall_seal_held)
+A line written by hand, or a file moved, cut or removed, is not the run's own work. The change is
+the ask seal:changed on the run's register, in the log above. Tell the person what changed and ask
+for their word as a plain message in the chat, for instance \"I accept the run as it now stands\"
+or \"abandon the run\": a verb takes only words the person typed, so what they type is the ruling.
+Then you run the verb, never the person, with their words quoted as they wrote them:
   session-poker.sh accept '<their words>'    the run as it now stands is theirs, sealed again
-  session-poker.sh abandon '<their words>'   the run ends here
-Until then the change is the ask seal:changed on the run's register, in the log above."
+  session-poker.sh abandon '<their words>'   the run ends here"
   return 2
+}
+
+# wall_seal_held [holds] -> the one wording of what a changed run holds and what still moves; `holds` prints the held acts
+# alone, as the sitrep lists the ask's holds. A writer's tree is off the working branch, so its commits still move.
+wall_seal_held() {
+  local h="a commit on the working branch, the landing, the step advance, the publish of the release and the close"
+  [ "${1:-}" = holds ] && { printf '%s\n' "$h"; return 0; }
+  printf "Held until the person rules: %s. Still moving: a writer's commit in its own tree, and its ready, which waits queued.\n" "$h"
+}
+
+# wall_seal_words <seal line> <plan> <log> -> `wall_run_seal`'s fact, the ask it stages (an empty line for busy) and its
+# detail, for a caller that prints them (the publish verb, the landing); rc 1 when it judges nothing. Asked in a subshell
+# that loaded lib/fold.sh, so nothing it sets outlives it.
+wall_seal_words() {
+  BIONIC_SEAL_LINE="$1" BIONIC_SEAL_PLAN="$2" BIONIC_SEAL_LOG="$3" BIONIC_WALL_OWED=""
+  wall_run_seal publish >/dev/null 2>&1
+  [ "$?" -eq 2 ] && printf '%s\n%s\n%s\n' "$_BF_PEND_FACT" "$BIONIC_WALL_OWED" "$_BF_PEND_DETAIL"
+}
+
+# wall_seal_tree_free <plan> -> 0 when COMMAND's one commit, placed by `eg_commit_outside_root` (run first), is placed
+# exactly (`_eg_placed`) in a tree on a named branch that is not the plan's working branch: that commit moves nothing
+# the seal holds. A commit that cannot be placed is held, and so is the close's dry commit (close-out.sh `gate_ask`).
+wall_seal_tree_free() {
+  local b w
+  case "${BIONIC_SID:-}" in closeout-*) return 1 ;; esac
+  [ "$_EG_CWD_SRC" != moving ] && [ "${_EG_COMMITS:-0}" = 1 ] && _eg_placed \
+    && b="$(git -C "$_EG_CWD" symbolic-ref -q --short HEAD 2>/dev/null)" && w="$(plan_working_branch "$1")" \
+    && [ -n "$w" ] && [ "$b" != "$w" ]
 }

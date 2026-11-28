@@ -1093,6 +1093,22 @@ line_settled_by() {
   } | awk 'END { if (NR == 0) exit 1; print }'
 }
 
+# _line_seal_held <plan> <root> <row> -> 4, HELD in the commit gate's words (lib/walls.sh `wall_seal_words`) with its ask
+# opened on the run's register, when the run does not match its seal; 0 when it does, or when no seal can be read.
+_line_seal_held() {
+  local w a k t r
+  bionic_need seal.sh seal_verify || return 0
+  seal_verify "$1" >/dev/null 2>&1
+  case "$SEAL_LINE" in changed*|busy) ;; *) return 0 ;; esac
+  # shellcheck source=/dev/null
+  w="$(. "$_LINE_LIB_DIR/fold.sh" && . "$_LINE_LIB_DIR/walls.sh" && wall_seal_words "$SEAL_LINE" "$1" "$SEAL_LOG")" || return 0
+  a="${w#*$'\n'}"; IFS=$'\t' read -r k t r <<< "${a%%$'\n'*}"
+  [ -z "$k" ] || ! bionic_need owed.sh owed_open \
+    || OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="${LINE_SID:-line}" owed_open "$k" "$t" "$r" >/dev/null 2>&1
+  printf 'HELD %s — %s\n%s\n' "$3" "${w%%$'\n'*}" "${a#*$'\n'}"
+  return 4
+}
+
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent first=""
   local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg=""
@@ -1141,6 +1157,8 @@ EOF
   # (lib/worktree.sh `worktree_check_run`, in a landing tree of its own).
   _wt_release_check "$root" "$plan" "$head" "$tip" "$tr" "$br" "$branch" "$row"; rc=$?
   [ "$rc" -eq 0 ] || { _line_lock_drop "$lk"; return 2; }
+  # 5b. THE SEAL, the last read before the writes: a run changed around the tool is held, its row queued (else rc 4).
+  _line_seal_held "$plan" "$root" "$row" || { _line_lock_drop "$lk"; return 4; }
   # 6. THE DEBT WRITE (wave-28 T5; D8, AC-9.4): a declared red's `debt:` line, at the publish's own
   # instant, before the fast-forward (else rc 2, nothing published).
   at="$(_line_now)"
