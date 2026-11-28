@@ -12,12 +12,10 @@
 #   §REFUSE         no list path, and a pair that cannot be read, are one-line refusals.
 #   §SCAN           the name scan still runs under it: a listed entry planted in a committed
 #                   file fails the check, beside the clean run on the same repository.
-#   §LIMITS         the Known limits of the release being shipped (wave-38 T20; REQ-11 AC-11.4, L8): for the
-#                   newest heading, the plan whose `release:` names it is read, and every open deferral's
-#                   `stated=` sentence must stand under that entry's `### Known limits`. One omitted sentence
-#                   exits 1 in one line naming it; all present is green; a sentence elsewhere in the entry or
-#                   only under an older entry is an omission; no stated deferral, and no plan naming the
-#                   release, each pass with one `known-limits:` line saying so.
+#   §LIMITS         the Known limits of the release being shipped: every open deferral's `stated=` sentence of the plan
+#                   whose `release:` names the newest heading must stand under that entry's `### Known limits`. An
+#                   omitted sentence, or one only elsewhere or under an older entry, exits 1 in one line naming it;
+#                   no stated deferral, and no plan naming the release, each pass with one `known-limits:` line.
 #   §LIMITS-2       a deferral rated `defer` whose `deferred:` line states no sentence, or a dash for one, refuses
 #                   the release in one line naming the finding; the same deferral stated and carried passes.
 #   §LIMITS-3       the deferral rule bites from a named floor release on: a plan naming 1.23.0 with an unstated or
@@ -26,8 +24,8 @@
 #   §FROM-REPORT    `release-note` renders the entry's landing numbers: `landing-report --rows` over the landing
 #                   record through the head's last landing. The check renders them again at the head the entry names
 #                   and refuses a number that disagrees, naming both; the gate's killed count is not held to it.
-#   §LAST           a landing the entry's head does not hold, other than the one that carried the entry, refuses it
-#                   until the entry is rendered again.
+#   §LAST           a landing the entry's head does not hold, other than the one that carried it or the plan's
+#                   integrate row's, refuses it until the entry is rendered again.
 #   §PROJECT        the check run from a tree that holds no plan reads the project's plan and record from
 #                   BIONIC_CHECK_PROJECT, so an unstated deferral refuses from that tree as it does from the project's own.
 #   §JOIN           the cap on tests reads the non-whitespace characters of the tracked, non-link shell files under
@@ -41,17 +39,14 @@
 #                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
 #   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
 #   §LEDGER         a tip above the release's number that grows it past its base is refused; else it passes.
-#   §CORR           the 1.19.0 entry against wave-36's REQ-8 and REQ-9 (AC-8.1, AC-8.3, AC-8.4, AC-9.1,
-#                   AC-9.2): the block exists at its own heading, dated; the Corrections
-#                   section names the two refusals 1.18.0 introduced, the text-only floor arm, D22's two
-#                   deferred sentences and the corrected fix count; Known limits states its own count;
-#                   Migration names every row that added a refusal; every
-#                   build row names its record; the 1.18.0 block is as released; help.md and version.md
-#                   read the version and `render.sh --check` is green. Each rule has a doctored copy.
-#   §REL-1.28.0     the release check run on a repository holding the real 1.28.0 entry and its run's own deferred
-#                   and moved lines, cut from the closed plan as finding events into tests/fixtures/release-check/: a
-#                   deferral the person later moved to fixed is not held, every other deferred sentence stands under
-#                   Known limits and the check passes; with its Known limits removed it fails one line for each.
+#   §CORR           the 1.19.0 entry: the block exists at its own heading, dated; Corrections names the two refusals
+#                   1.18.0 introduced, the text-only floor arm, two deferred sentences and the corrected fix count;
+#                   Known limits states its own count; Migration names every row that added a refusal; every build
+#                   row names its record; the 1.18.0 block is as released; help.md and version.md read the version
+#                   and `render.sh --check` is green. Each rule has a doctored copy.
+#   §REL-1.28.0     the check run on a repository holding the real 1.28.0 entry and its run's deferred and moved
+#                   lines (tests/fixtures/release-check/): a deferral later moved to fixed is not held, every other
+#                   sentence stands under Known limits and it passes; with them removed it fails one line each.
 #   §JUDGE          the person's word moves the judge: `check-from` refuses words no prompt holds and a commit the
 #                   working head does not hold; on their words a later landing that rewrites the check is run by the
 #                   judge's copy, and its line names the judge, the words and who typed them.
@@ -71,12 +66,11 @@
 #                   is a note at a landing that leaves it as it was; the 2.2.0 entry with none passes.
 #   §COPIES         a risen six-line run or 60-character message is refused with its sites and copy:<id>;
 #                   one kept from the base, or moved, passes.
-#   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are refused.
+#   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are not.
 #
-# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory with real
-# commits; nothing is a mock of git. The list file lives outside every checkout and holds one
-# made-up entry. The real tree is never written; §CORR reads its CHANGELOG.md and writes only
-# doctored copies under the scratch directory. SYNTHESIZED: the versions and the entry.
+# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory; nothing mocks git. The list file
+# lives outside every checkout and holds one made-up entry. The real tree is never written; §CORR reads its
+# CHANGELOG.md and writes only doctored copies under the scratch directory.
 #
 # Usage: bash tests/release-check.test.sh
 #
@@ -419,10 +413,8 @@ expect_contains "(L3-4) MUTANT …by the line naming the finding" "no stated sen
 
 section "§FROM-REPORT — release-note renders the landing numbers at a head; the check holds the entry to them"
 
-# FIXTURE FIDELITY: the run's plan names 2.2.4, and its log holds, in the line's event shapes, a queue
-# landing at L1 and a hand landing at L2. The entry is rendered at L2 for 01:30 and committed as E, which a hand
-# landing carries at 02:00; a third row lands L3 on top at 03:00. The poker runs from the fixture as a user runs it.
-# SYNTHESIZED: the events.
+# FIXTURE FIDELITY: the plan names 2.2.4; its log holds a queue landing at L1 and a hand landing at L2. The entry is
+# rendered at L2 for 01:30 and committed as E, carried by a hand landing at 02:00; a third row lands L3 at 03:00.
 POKER="${BIONIC_SCRIPTS_DIR}/hooks/session-poker.sh"; RN_PLAN=".bionic/docs/plans/epic-01/wave-01.plan.md"
 rn_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=t|why=w|at=%s\n' "$@" >> "$RN_REC"; }
 rn_commit() {  # <file> -> commit a change to it, print the head
@@ -465,9 +457,18 @@ section "§LAST — the entry is written after the last landing it describes"
 rn_check HEAD
 expect_status "(t1) §LAST T3 landed after the entry's head, no rewrite: the check fails" 1 "$RC"
 expect_eq "(t1) …in one line" "1" "$(lines_of "$OUT")"
+PL="$R/$RN_PLAN"; cp "$PL" "$TMP/rn.plan"
+rn_rows() { { cat "$TMP/rn.plan"; printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T3 | 4 | %s | x | — | 30 | REQ-1 | a | — |\n' "$1"; } > "$PL"; }
+rn_rows build; rn_check HEAD
+expect_status "(t1b) a build row that landed after the numbers, read from the plan's table, is still refused" 1 "$RC"
+expect_contains "(t1b) …by the same line" "and T3 landed after them at" "$OUT"
+rn_rows integrate; rn_check HEAD
+expect_status "(t1c) the plan's integrate row landed after the numbers: the check passes" 0 "$RC"
+expect_contains "(t1c) …and the numbers agree" "landing-numbers: 2.2.4 agrees" "$OUT"
+cp "$TMP/rn.plan" "$PL"
 rn_check "$(rn_entry "$(rn_note --on 2026-01-02T03:30:00Z)")"
 expect_status "(t2) the entry rendered again at the new head: the check passes" 0 "$RC"
-# A real CHANGELOG runs past a pipe's buffer, so the carrier is read whole after its match; here the carrier is a merge.
+# A real CHANGELOG outruns a pipe's buffer: the carrier is a merge of a long one.
 RNL="$(rn_note --on 2026-01-02T04:30:00Z)"; git -C "$R" checkout -q -b carry
 { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n%s\n## 0.0.1 — 2026-01-01\n\n' "${RNL%rc=0}"
   awk 'BEGIN { for (i = 0; i < 20000; i++) print "- an older line" }'; } > "$R/CHANGELOG.md"
@@ -480,10 +481,9 @@ expect_contains "(t3) §LAST the merge that carried a long entry is the newest l
 
 section "§PROJECT — the check run from a tree with no plan reads the project's plan and record from BIONIC_CHECK_PROJECT"
 
-# FIXTURE FIDELITY: the judge runs in a landing tree, a detached worktree of the project with no `.bionic` beside it,
-# so the plan and the landing record are only where the project keeps them. Two projects: §LIMITS's world with one
-# unstated deferral of 2.2.4, and §LAST's world at the merge whose numbers agree. Each is judged from a tree of its
-# own, once with BIONIC_CHECK_PROJECT naming the project and once without it. SYNTHESIZED: as §LIMITS and §LAST.
+# FIXTURE FIDELITY: the judge runs in a detached worktree of the project with no `.bionic`. Two projects, §LIMITS's
+# world with one unstated deferral and §LAST's at the merge whose numbers agree, each judged from its own tree with
+# BIONIC_CHECK_PROJECT naming the project and without it.
 pj_tree() {  # <repo> <rev> -> a detached worktree of <repo> at <rev>, under its own ignored tmp, with no .bionic
   local t="$1/.bionic/tmp/landing/1"
   git -C "$1" worktree add -q --detach "$t" "$2" >/dev/null 2>&1 && printf '%s' "$(cd "$t" && pwd -P)"
