@@ -50,23 +50,13 @@
 #
 # ── THE GENERIC FAMILY: SEMANTICS, ARGUMENT ORDER, AND THE OLD SPELLINGS
 #
-# Before this file owned them, 53 suites carried 37 distinct private `expect_*`
-# spellings between them. Thirteen of those are GENERIC — they say nothing about
-# bionic, only about strings, commands, patterns and exit statuses — and those
-# thirteen are now defined here, once. Regex matching is on that list rather than
-# left private (A-S1b-2, resolved by the orchestrator 2026-09-06 as option 2):
-# eight suites need it, so leaving it out would have made the ownership boundary
-# a loophole for exactly the duplication this wave removes. The other 24 are
-# suite-specific (expect_finding,
-# expect_audit_line, expect_block, expect_allow, …); they are built on ok/no,
-# they stay local to the suite that needs them, and they stay legal.
+# Thirteen assertions are GENERIC — they say nothing about bionic, only about strings, commands,
+# patterns and exit statuses, regex matching among them — and they are defined here, once. A
+# suite-specific one (expect_finding, expect_audit_line, expect_block, expect_allow, …) is built
+# on ok/no, stays local to the suite that needs it, and stays legal.
 #
-# ARGUMENT ORDER is `<label> <expected> <actual>` throughout, which is what the
-# tree already did unanimously: expected-side first for eq/ne/status, needle
-# before haystack for contains/absent, pattern before subject for match/no_match.
-# The two exceptions in the tree (live-agents and resources spelled expect_match
-# `<label> <actual> <ERE>`) were outvoted 11 to 2 and were renamed onto
-# `expect_regex` by S9b; no `expect_match` call survives in either file.
+# ARGUMENT ORDER is `<label> <expected> <actual>` throughout: expected-side first for eq/ne/status,
+# needle before haystack for contains/absent, pattern before subject for match/no_match.
 #
 # SEMANTICS are the tree's most common definition of each name, measured:
 #
@@ -211,29 +201,25 @@
 #
 # ── THE ADVISORY ROW: A READING, NOT A VERDICT
 #
-# A SUITE MAKES TWO KINDS OF CLAIM AND THE TALLY USED TO WELD THEM INTO ONE
+# A SUITE MAKES TWO KINDS OF CLAIM, AND ONE TALLY WOULD WELD THEM INTO ONE
 # NUMBER. An ARTIFACT claim is about the code: deterministic, reproducible on any
 # machine, and the thing a gate exists to hold. An ENVIRONMENT claim is about the
 # machine that happened to run it — "this drive finished in under two seconds" —
 # and it is true or false about the hardware, the load and the hour, not about
 # the tree. Welded together, a FAIL cannot say which kind it is, so a human
 # adjudicates every red; and that is precisely the work the gate was built to
-# remove. Three waves of "red, but actually fine" taught the author to override
-# the gate, each override correct and the sum fatal.
+# remove.
 #
 # SO AN ENVIRONMENT CLAIM GETS ITS OWN LINE KIND. `advise` prints the reading it
 # took and the reference it was read against, says whether the reading was within
 # that reference, and stops there:
 #
-#   ADVISORY: within   16.2 the two report loops ... - 0.826s against AC-6.1's
-#                      ruled 2 seconds ...
+#   ADVISORY: within   16.2 the two report loops ... - 0.826s against a ruled 2s ...
 #   ADVISORY: exceeded 16.8 the whole hook ... - 17.623s against a 10s contract ...
 #
 # The kind is neither `PASS:` nor `FAIL:`, so `^ADVISORY: ` counts every advisory
 # row a suite took and `^ADVISORY: exceeded ` counts the ones that went past their
-# reference. That is the marker a later gate reads to report "N/N gating, M
-# advisory exceeded" (chartered, 1.8.4); nothing reads it yet, and the row is
-# already worth its line to the human who reads the output.
+# reference; tests/run.sh counts both into its `Advisory:` line.
 #
 # IT MOVES NOTHING. Not PASS, not FAIL, not TOTAL, not the suite's exit status.
 # An advisory row cannot turn a suite red and cannot turn one green.
@@ -495,12 +481,11 @@ anchor() {
   _got="$(grep -c "$_mode" -- "$_pat" "$_file" 2>/dev/null)"
   _got="$(printf '%s' "${_got:-0}" | tr -cd '0-9')"
   [ -n "$_got" ] || _got=0
-  # THE DETAIL BRANCHES ON THE DIRECTION (review-c C-7). Fewer than declared is
+  # THE DETAIL BRANCHES ON THE DIRECTION. Fewer than declared is
   # the moved anchor: the mutation is a no-op and everything under it reads the
   # shipped file. MORE than declared is the opposite failure — `grep -v` strips
   # two lines and `sed` rewrites both, which the COUNT, NOT PRESENCE paragraph
-  # above already says. One string covering both told the reader the wrong half
-  # of the time.
+  # above already says.
   if [ "$_got" = "$_want" ]; then
     ok "$_name"
   elif [ "${_got:-0}" -lt "${_want:-0}" ] 2>/dev/null; then
@@ -593,12 +578,10 @@ _tf_anchor_say() { awk -F'\t' '{ printf "%s%s %s \047%s\047%s", s, $1, $2, $3, (
 # the tally with `sections=N setup=M`, and exits by FAIL. Call it as the last
 # line of a suite instead of a hand-rolled `[ "$FAIL" -eq 0 ]`.
 #
-# THE WHOLE-SUITE FLOOR (review-a A-4). AC-13 closes lie class 3 per SECTION; it
-# said nothing about a suite that opens none. Such a suite has an empty
-# `_TF_EMPTY`, `FAIL=0`, and exits 0 — and tests/run.sh judges on rc and prints
-# `✓ PASS`, so `0/0 passed` counts toward `Gating: N passed`. A result that
-# covered nothing claimed a covered environment, which is the lie this wave
-# exists to close, one level up from the section. The reachable shape is not a
+# THE WHOLE-SUITE FLOOR. The section floor holds per SECTION; a suite that opens
+# none has an empty `_TF_EMPTY`, `FAIL=0`, and exits 0 — and tests/run.sh judges on rc
+# and prints `✓ PASS`, so `0/0 passed` counts toward `Gating: N passed`. A result that
+# covered nothing would claim a covered environment. The reachable shape is not a
 # hand-written empty suite: it is an early `exit 0` on a missing fixture tool,
 # or a migration that leaves a file with its sections stripped.
 #
@@ -608,11 +591,9 @@ _tf_anchor_say() { awk -F'\t' '{ printf "%s%s %s \047%s\047%s", s, $1, $2, $3, (
 # refuses. TOTAL is what a result is made of, so TOTAL is what is floored.
 #
 # THE ADVISORY FIELD IS CONDITIONAL, and that is not cosmetics. A suite that took
-# no advisory reading prints the tally it has always printed, byte for byte, so
-# nothing downstream that ever learned this line's shape has to be taught the new
-# one for a change it did not make. A suite that DID take readings says so, and
-# says how many went past their reference - which is the count the chartered
-# gate (1.8.4) will read.
+# no advisory reading prints the tally without it, byte for byte, so nothing
+# downstream that reads this line's shape has to learn a second one. A suite that
+# DID take readings says so, and says how many went past their reference.
 finish() {
   local name suite adv=""
   _tf_close_section
@@ -646,11 +627,7 @@ TF_EMPTY_SECTIONS
 # passed is not a defined shell function. Call it once, after every assertion
 # helper the suite defines for itself has been defined.
 #
-# IT NEEDED NOTHING FOR `advise` (T24). It carries no list of its own — it tests
-# whatever names it is handed — so `require_helpers advise` already worked the day
-# the name existed. What DID need teaching is the derivation below, which owns a
-# name family rather than a list, and `_tf_owned_names`, which the adoption wall
-# reads.
+# It carries no list of its own: it tests whatever names it is handed.
 require_helpers() {
   local missing="" name
   for name in "$@"; do
@@ -670,7 +647,7 @@ require_helpers() {
 # line, or the first word after ; & | ( ) { } or then/else/elif/do/if/while/
 # until/!.
 #
-# IT ALSO PRINTS THE TWO RECORDS THE ADOPTION WALL READS (S10), because one
+# IT ALSO PRINTS THE TWO RECORDS THE ADOPTION WALL READS, because one
 # scanner is the point: a second one would skip heredocs differently on the day
 # it mattered.
 #
@@ -682,9 +659,7 @@ require_helpers() {
 #                   that BEGINS with one, including the `PASS=0; FAIL=0` form.
 #   SOURCES assert.sh   the suite sources this framework, outside a heredoc.
 #   USES finish     the suite calls `finish` in command position, outside a
-#                   heredoc. Together these two are the ADOPTION half of AC-12
-#                   (K-7): the wall used to enforce only that a suite may not
-#                   SHADOW the framework, never that it must adopt it.
+#                   heredoc. Together these two are the wall's ADOPTION half.
 _tf_scan() {
   awk '
     # hdtag(s) — THE HEREDOC TAG OPENED BY THIS LINE, or "". QUOTE- AND
@@ -851,7 +826,7 @@ _tf_scan() {
 # refuse.
 #
 # THE TWO EXEMPTIONS, therefore:
-#   - an INDENTED or SUBSHELL-SCOPED redefinition (r24e's probe);
+#   - an INDENTED or SUBSHELL-SCOPED redefinition;
 #   - a definition inside a HEREDOC BODY — tests/framework.test.sh
 #     plants suites carrying `ok()`, `no()` and `PASS=0` through heredocs, so a
 #     scanner that read heredoc bodies would refuse the framework's own suite
@@ -860,14 +835,10 @@ _tf_scan() {
 # and stays legal: `expect_finding`, `expect_audit_line` and the other
 # 24 one-offs are built on ok/no and belong to the suite that needs them.
 #
-# AND THE OTHER HALF: A SUITE MUST ADOPT (critic K-7). Refusing a shadow is only
-# half of "one framework, adopted by every suite". Nothing required a roster
-# suite to source this file or to call `finish`, so a suite spelling its helpers
-# `t_ok`/`t_no` and its counters `P`/`F`, printing its own tally, passed the
-# wall untouched — the exact state AC-12 exists to make impossible, while §13's
-# `0 refused` read as proof it already was. That every suite adopted was once only
-# a measurement (the migration tasks' one-time greps), not a mechanism.
-# It is a mechanism now.
+# AND THE OTHER HALF: A SUITE MUST ADOPT. Refusing a shadow is only half of "one
+# framework, adopted by every suite": a suite spelling its helpers `t_ok`/`t_no` and its
+# counters `P`/`F`, printing its own tally, shadows nothing, so a roster suite must also
+# source this file and call `finish`.
 
 # _tf_owned_names — the names this framework owns. READ FROM THIS FILE at call
 # time, never hand-listed: every `expect_*` it defines at column 0, plus the six
@@ -898,7 +869,7 @@ _tf_adoption_refusal() {
       "$suite" "$bad" "$_TF_LIB"
     return 0
   fi
-  # THE ADOPTION HALF, ASKED SECOND (critic K-7). Shadowing is reported first
+  # THE ADOPTION HALF, ASKED SECOND. Shadowing is reported first
   # because it is the more specific finding and the one a reader fixes first; a
   # suite can be in both states and one line is enough to refuse it.
   case "$scan" in
@@ -934,22 +905,18 @@ _tf_adoption_wall() {
 # this file. A suite the framework cannot read cannot be certified by it, so an
 # unreadable $0 is an error and not a silent skip.
 #
-# WHAT IT CAN AND CANNOT SEE (Step-5 audit §5.1, substance finding 1). It derives
+# WHAT IT CAN AND CANNOT SEE. It derives
 # the FRAMEWORK'S OWN name family and nothing else: `_tf_scan` records a CALL
 # only for `ok`, `no`, `advise`, `anchor` and `expect_[a-z_]+` — lower-case and
 # underscores,
 # so `expect_case2` is outside it too. A suite that calls a vanished helper under
-# any other name is invisible here. The walk demonstrated the consequence live:
-# an undefined `walk_vanished_helper` inserted above `finish` left
-# docs-pins.test.sh reporting `107/107 passed, 0 failed`, rc=0, with the
+# any other name is invisible here: the suite reports every row passed, rc=0, with the
 # diagnostic only on stderr.
 #
-# SO A HAND-RUN HAS INTERPRETER PARITY, NOT VERDICT PARITY. AC-2 makes the
-# hand-run a first-class path by re-executing it under /bin/bash
-# (tests/lib/resolve-roots.sh). What it does NOT give it is the runner's
-# stderr-strict arm, which is what catches that class at RUNTIME — under
-# `tests/run.sh` the suite above is red; typed at a prompt, nothing says so. That
-# is a boundary neither AC-2 nor AC-14 states, and a reader debugging by hand
+# SO A HAND-RUN HAS INTERPRETER PARITY, NOT VERDICT PARITY. A hand-run is re-executed
+# under /bin/bash (tests/lib/resolve-roots.sh), but it does not get the runner's
+# stderr-strict arm, which is what catches that class at RUNTIME — under `tests/run.sh`
+# the suite above is red; typed at a prompt, nothing says so. A reader debugging by hand
 # should know which half of the verdict they are getting.
 _tf_require_derived_helpers() {
   local src="$1" scan calls defs name missing=""
@@ -962,10 +929,7 @@ _tf_require_derived_helpers() {
   defs="$(echo "$scan" | sed -n 's/^DEF //p' | sort -u)"
   for name in $calls; do
     type -t "$name" >/dev/null 2>&1 && continue
-    # A HERESTRING, not `echo | grep -q` — the form this file bans twice, at :100
-    # and :332, and the form it was written in on the load path of every suite
-    # Harmless today, since $defs is a few hundred bytes of the
-    # suite's own function names, and wrong in the file that says so.
+    # A HERESTRING, not `echo | grep -q`: the form this file bans.
     grep -qx -- "$name" <<<"$defs" && continue
     missing="$missing $name"
   done
@@ -977,7 +941,7 @@ _tf_require_derived_helpers() {
 }
 
 # THE DERIVATION IS FOR SUITES. tests/run.sh sources this file too — for the
-# scanner the adoption wall reads (S10) — and it is not a suite: it has no
+# scanner the adoption wall reads — and it is not a suite: it has no
 # assertion calls to derive, and dying at its load would take the whole run with
 # it. The runner is the ONE exception, recognised by its own name, so nothing in
 # the environment can turn this off for a suite. The label is `run[.]sh`, the same match:
@@ -988,11 +952,8 @@ case "${0##*/}" in
   *)      _tf_require_derived_helpers "${0:-}" ;;
 esac
 
-# THE WALL AT LOAD. The adoption wall once lived in tests/run.sh
-# alone, so a suite typed at a prompt was never asked: a private `ok()` in a
-# suite was green at every hand-run and refused only in the full run. The suite
-# that sourced this file is now asked here, before its first row, and refused in
-# the runner's own line. ITS DOMAIN IS THE RUNNER'S: a roster suite is a
+# THE WALL AT LOAD. The suite that sourced this file is asked here, before its first row,
+# and refused in the runner's own line, as the full run would refuse it. ITS DOMAIN IS THE RUNNER'S: a roster suite is a
 # `*.test.sh`, so a driver script another suite writes to source this file for
 # its helpers (one that never calls `finish`, by design) is not a suite and is
 # not asked. It runs AFTER the derivation, so a suite that both shadows and calls
