@@ -28,7 +28,7 @@
 # FIXTURE_END_EPOCH (default now), so the join reads in the order written. The run is sealed once, as it then stands.
 #
 # NO REAL RUN IS READ. Every name, path and sentence in the run is made here; nothing is read from another record, so
-# the build stands in a fresh clone that holds none (tests/speed-counts.test.sh §FRESH-CLONE).
+# the build stands in a fresh clone that holds none (tests/speed-ceiling.test.sh §FRESH-CLONE).
 #
 # EXITS. 0 built; 1 a writer refused or failed (the first refusal is named on stderr); 2 a usage fault.
 #
