@@ -1229,7 +1229,7 @@ plan_write_note() {
   case "$PLAN" in "$BIONIC_ROOT"/*) rel="${PLAN#"$BIONIC_ROOT"/}" ;; esac
   case "$COMMAND" in
     *"$PLAN"*|*"$rel"*)
-      echo "Note: this command also writes the plan — run the edit first, then commit in a separate call." ;;
+      echo "Note: this command also writes the plan — run the edit first ($PLAN_EDIT_HOW), then commit in a separate call." ;;
   esac
 }
 #
@@ -3044,7 +3044,7 @@ validate_net_zero() {
   _eg_detail="canonical-sdlc — the staged change grows the loaded set by +${delta} B (${before} B at HEAD, ${after} B staged) in ${files}; the doctrine is net zero.
 Not admitted: ${lacks}.
 Fix: pay for it with a removal in the set, or, on the user's word, commit it from a row's tree whose row waits on the approval:
-  edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth
+  edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth (${PLAN_EDIT_HOW})
   session-poker.sh approve doctrine-growth '<reply>'
 Plan: $PLAN
 Grew:${grown}"
@@ -3731,8 +3731,8 @@ validate_matrix() {
   fi
   if [ -z "$MATRIX_CELLS" ]; then
     block_matrix "this plan has no verification matrix yet" "add one row per criterion" \
-      "the Verify gate requires the plan's criteria: a '## Test design' row, or a '## Verification Matrix' row, per criterion." \
-      "add the '## Test design' table, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
+      "the Verify gate requires the run's criteria: a '## Test design' row per criterion, read in the spec the plan's spec: line names, or in the plan's own table." \
+      "add the '## Test design' table to the spec, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
   fi
 
   rows="$(matrix_table_rows)"

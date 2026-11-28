@@ -90,9 +90,9 @@ deliver_check() {
 $(printf '%s\n' "$files" | tr ',' '\n')
 DELIVER_FILES
     if pv_header_cells "$PV_PLAN" tasks 2>/dev/null | /usr/bin/grep -ix artifact >/dev/null; then
-      fix="edit the artifact cell of $PV_ID in the plan to <path>"
+      fix="edit the artifact cell of $PV_ID in the plan to <path>, $PLAN_EDIT_HOW"
     else
-      fix="edit the Files cell of $PV_ID in the plan to name <path>"
+      fix="edit the Files cell of $PV_ID in the plan to name <path>, $PLAN_EDIT_HOW"
     fi
     if [ "$n" -eq 0 ]; then
       die "REFUSED — $PV_ID names no artifact: no artifact cell names one and its Files name no record under record/; name it: $fix; the next tick lands it."
