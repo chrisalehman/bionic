@@ -80,19 +80,11 @@ bionic_need time.sh _time_epoch || :
 # ─── THE PER-WALL LIBRARY DECLARATION (A-56.1, A-56.2) ───────────────────────
 #
 # ONE TABLE, TWO READERS, AND IT IS WHY THE COMPOUND DOES NOT FAIL CLOSED ON A
-# LIBRARY ONLY AN ADVISORY WALL WANTS. The five hooks each declared their own
-# `BIONIC_LIB_WANT`; folding them made hooks/bash-walls.sh's WANT the UNION of
-# five lists, and a union is fail-closed at its widest member — `cmd-class.sh`
-# absent refused EVERY Bash command in every project, where before it only made
-# farm-out-reminder and background-suite-guard step aside (measured: cmd-class
-# C5, runner-T23-suites at 5a6e053). R4 says fail-closed is per wall, so the
-# carrier's WANT is the two closed walls' union and NOTHING ELSE, and a library
-# only an advisory wall needs is sourced by that wall's own function, below.
-#
-# THE ROWS ARE THE PRE-FOLD `BIONIC_LIB_WANT` LINES, unchanged — read them back
-# with `git show 60c528b:hooks/<wall>.sh | grep BIONIC_LIB_WANT=`. They do NOT
-# name fold.sh or walls.sh: those two are what the COMPOUND is made of rather
-# than what a wall asks for, and hooks/bash-walls.sh declares them itself.
+# LIBRARY ONLY AN ADVISORY WALL WANTS. A WANT is fail-closed at its widest member,
+# and fail-closed is per wall, so the carrier's WANT is the two closed walls' union
+# and NOTHING ELSE, and a library only an advisory wall needs is sourced by that
+# wall's own function, below. The rows name no fold.sh or walls.sh: those two are
+# what the COMPOUND is made of, and hooks/bash-walls.sh declares them itself.
 #
 # THE SECOND READER IS DOCTOR. payload/scripts/lib/checks.sh builds
 # BIONIC_WALL_HOOKS out of these variable names, so doctor's walls row stays
@@ -1229,7 +1221,7 @@ plan_write_note() {
   case "$PLAN" in "$BIONIC_ROOT"/*) rel="${PLAN#"$BIONIC_ROOT"/}" ;; esac
   case "$COMMAND" in
     *"$PLAN"*|*"$rel"*)
-      echo "Note: this command also writes the plan — run the edit first, then commit in a separate call." ;;
+      echo "Note: this command also writes the plan — run the edit first ($PLAN_EDIT_HOW), then commit in a separate call." ;;
   esac
 }
 #
@@ -2184,10 +2176,7 @@ The commit is not judged on this run's plan: the wall cannot say which tree or r
 Fix: open the command with a literal cd <absolute dir> (or a variable set in the same command), or commit as its own call."
 fi
 
-# THE DOCS ROOT, FROM THE LIBRARY. This hook carried `resolve_docs_root()` and was the
-# designated ORIGIN of the four hook copies cross-gate §R held body-for-body. There are no
-# copies now: lib/roots.sh's `docs_root` is the one definition and every former carrier is
-# a caller, held by cross-gate §Roots (epic-22 wave-01, N1).
+# THE DOCS ROOT is lib/roots.sh's `docs_root`, the one definition, held by cross-gate §Roots.
 #
 # Read unconditionally, next to the other globals: this hook runs `set -u`, and
 # a variable bound on only some code paths crashes the others. See
@@ -2196,26 +2185,12 @@ fi
 # SELECTION moved to the library.
 DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 
-# THE PLAN, from the library (lib/run.sh's `active_plan`). This used to be a private
-# `has_sdlc_state()` plus a newest-.md walk — one of five copies of one question
-# ("which plan is the active one") that every wall in the fleet asked separately. A
-# wall that picks a different plan than the predicate that armed it is a wall
-# enforcing against a run nobody is in, so the two facts now come from one reader.
+# THE PLAN, from the library (lib/run.sh's `active_plan`): a wall that picks a different plan than the predicate
+# that armed it enforces against a run nobody is in, so the two facts come from one reader.
 #
-# A CANDIDATE IS STILL A PLAN ONLY IF IT CARRIES A `## SDLC State` HEADING. Without
-# that filter a stray marker-less *.md that happens to be newest under plans/ — a
-# continuation note, a Step-9 artifact, a probe scrap — wins the newest race,
-# `current:` parses empty, and every wall reading it passes silently while a wave is
-# live. That is measured, not hypothetical: it disarmed the dispatch wall repo-wide
-# for ~15 minutes on 2026-08-15 (record/session-20260815-landing-supervision/
-# t8-forensic-read.md). The filter lives in `active_plan` now.
-#
-# WHICH plan, THOUGH, IS THE SESSION'S OWN QUESTION SINCE wave-session-bound-run
-# (2026-09-04, spec AC-1/AC-3/AC-6). `active_plan` answers a ROOT: the newest plan under
-# this project's docs root. Engagement is keyed to a SESSION. Two engaged sessions in one
-# repository therefore shared one run identity, and this gate — whose whole subject is the
-# plan a commit is measured against — measured both sessions' commits against whichever
-# plan was newest. `session_run` is the reader that asks the session's own marker first;
+# WHICH plan IS THE SESSION'S OWN QUESTION. `active_plan` answers a ROOT: the newest plan under this project's docs
+# root, while engagement is keyed to a SESSION, and two engaged sessions in one repository would share one run
+# identity. `session_run` is the reader that asks the session's own marker first;
 # its verdict is taken ONCE here and consumed at both of this hook's resolution sites, so
 # the file that gets validated and the run that decides whether to enforce can never
 # disagree about which run this session is in.
@@ -2319,19 +2294,7 @@ esac
 # ---------- AC-13: misplacement blocks; absence never does ----------
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 #
-# No plan file was found in this project's plan directories. That used to be an
-# unconditional `exit 0`, and it is this hook's fail-open — a structurally
-# different one from the governing-skill hook's, which is why the two are fixed
-# and tested independently. This one never tests `.bionic/` at all: every
-# candidate directory is skipped by `[ -d "$d" ] || continue`, PLAN comes back
-# empty, and the commit passes ungated.
-#
-# The guard was PROJECT_PLAN from the Step-6 C1/S2 repair until 2026-07-28,
-# because PLAN then meant "no plan in ANY searched directory" and the first
-# directory searched was the project-agnostic `~/.claude/plans/`: one unrelated
-# `.md` there made PLAN non-empty and this whole block dead. Deleting that
-# directory from the search set fixes the same hole at its root, so the guard is
-# back on PLAN — which now means what C1/S2 needed it to mean.
+# No plan file was found in this project's plan directories: PLAN comes back empty, and the guard is on PLAN.
 #
 # ABSENT is not an error and must never block. No plan anywhere is every commit
 # in every project that does not use this lifecycle, plus the normal first-run
@@ -2871,11 +2834,7 @@ Fix: write the planted defect this test must go red on in the criterion's '## Te
 # an AC id absent from the row table (and therefore from the matrix entirely)
 # cannot be judged here either.
 #
-# THE FOURTH READER REQ-1e RE-POINTS (measure §5, blocker 4). It used to read a
-# section of its own, under the heading this wave retired, by COLUMN POSITION: `$2`
-# for the number and `$4` for the kind. The section is `## Tasks` now, the rows come
-# from lib/units.sh header-keyed, the number is an id, and the matrix field it
-# cross-references is `task:`.
+# THE ROWS come from lib/units.sh header-keyed out of `## Tasks`, each named by its id.
 #
 # INERT BELOW STEP 4, same reasoning as the two arms above: the Tasks table and the
 # Verification Matrix are both Step-3 artifacts, not necessarily complete before then.
@@ -3044,7 +3003,7 @@ validate_net_zero() {
   _eg_detail="canonical-sdlc — the staged change grows the loaded set by +${delta} B (${before} B at HEAD, ${after} B staged) in ${files}; the doctrine is net zero.
 Not admitted: ${lacks}.
 Fix: pay for it with a removal in the set, or, on the user's word, commit it from a row's tree whose row waits on the approval:
-  edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth
+  edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth (${PLAN_EDIT_HOW})
   session-poker.sh approve doctrine-growth '<reply>'
 Plan: $PLAN
 Grew:${grown}"
@@ -3622,12 +3581,8 @@ validate_requirements_pointer
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 POINTER_STEPS="1 2 3 4"  # Step 6 must reach dispatch for the matrix prefix check
 
-# WHERE THE POINTER-STEP EXIT WENT (epic-22 K2). The loop that used to sit here now
-# runs a few hundred lines below, immediately after the two arms this wave added — and
-# the move is the whole reason those arms are reachable at all. Steps 1-4 take that
-# `exit 0`, so ANY wall written below it is dead at exactly the step it was written for:
-# `current: 4` is a pointer step. Everything between here and the new position is
-# function definitions and nothing else, so no other behaviour moved with it.
+# THE POINTER-STEP EXIT runs a few hundred lines below, after the arms that must reach steps 1-4: steps 1-4 take
+# its `exit 0`, so a wall written below it is dead at exactly those steps.
 
 # ---------- pre-registered Verification Matrix ----------
 # The Verify gate discharges the run's criteria, each criterion's cells being `matrix_load`'s (the Test design's rows
@@ -3731,8 +3686,8 @@ validate_matrix() {
   fi
   if [ -z "$MATRIX_CELLS" ]; then
     block_matrix "this plan has no verification matrix yet" "add one row per criterion" \
-      "the Verify gate requires the plan's criteria: a '## Test design' row, or a '## Verification Matrix' row, per criterion." \
-      "add the '## Test design' table, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
+      "the Verify gate requires the run's criteria: a '## Test design' row per criterion, read in the spec the plan's spec: line names, or in the plan's own table." \
+      "add the '## Test design' table to the spec, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
   fi
 
   rows="$(matrix_table_rows)"
@@ -4348,10 +4303,8 @@ wall_farm_out_reminder() {  # <event> -> 0 nothing · 1 nudge · 2 deny
 # off the answer, and a worktree that answered with its own tree would write a second
 # audit stream for one project.
 #
-# THE `unknown` SUBSTITUTION IS GONE (REQ-1h). An empty session id used to become that
-# literal and carry on to be refused by name one guard later; the library returns 1 and
-# this hook exits, which is the same silence by a route that never forms a state path
-# out of a value it has already judged unusable.
+# AN EMPTY SESSION ID: the library returns 1 and this hook exits, so no state path is formed out of a value already
+# judged unusable.
 
 # ---------- THE ENGAGEMENT GUARD (AC-6): is this session bionic's at all? ----------
 #
@@ -4372,14 +4325,12 @@ wall_farm_out_reminder() {  # <event> -> 0 nothing · 1 nudge · 2 deny
 # An unshaped key never reaches here at all: `bionic_context` refused it above.
 # [WALL: tests/cmd-class.test.sh]
 
-# ── NO RUN PREDICATE HERE, DELIBERATELY (step-6 review R-1) ──────────────────
+# ── NO RUN PREDICATE HERE, DELIBERATELY ──────────────────
 #
-# This hook used to ask `active_run` for an open canonical-sdlc run and exit silently
-# without one. That gate is gone. The nudge is PLAN-FREE: engagement decides whether a
-# bionic wall speaks at all, and knowing that a suite command belongs in a subagent
-# needs no plan — the sessions most in need of the reminder are the ones in Step 0
-# through Step 3, which have not written one yet. Adding the predicate back would
-# re-open the hole R-1 named.
+# The nudge is PLAN-FREE: engagement decides whether a bionic wall speaks at all, and
+# knowing that a suite command belongs in a subagent needs no plan — the sessions most
+# in need of the reminder are the ones in Step 0 through Step 3, which have not written
+# one yet.
 # [WALL: tests/cmd-class.test.sh]
 
 
@@ -4543,13 +4494,7 @@ _fo_short_pass() {  # -> 0 when this call is short: a suite its wrap will stop a
 # ── classification (B-5: argv positions, read by scripts/lib/cmd-class.sh) ───────
 # override check + wrapper unwrap precede classification.
 
-# The sed twins that used to live here — strip_prefixes() and unwrap() — are
-# GONE (review-b B-4a). They were hand-rolled copies of the library's
-# strip_leading()/unwrap_runner() with their own smaller rule set: the prefix
-# strip knew only `env`, `FARM_OUT_*=`, `nohup` and `timeout <n>`, so a `sudo`,
-# a `time`, an `xargs` or an ordinary `FOO=1` left the wrapper sitting at
-# argv[0] and the tier-2 matcher below never fired. Tier-2 now reads
-# cmd_unwrap_head, which is the same reduction cmd_class itself performs — one
+# Tier-2 reads cmd_unwrap_head, the same reduction cmd_class itself performs — one
 # reader, one set of rules, and the R-12 superset applies to the nudge tier too.
 # [WALL: tests/cmd-class.test.sh]
 
@@ -5561,11 +5506,8 @@ wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
   # `agent_id`, a main-thread one does not. payload/scripts/lib/stop.sh reads the same
   # field the same way.
   ACTOR=$(bionic_jq .agent_id)
-  # NO PRE-FILTER ANY MORE (wave-26 T7, D8). A main-thread foreground call used to return
-  # here unread; now every allowed suite call is wrapped in the booking shim, so a call no
-  # refusing arm judges leaves through `_bsg_wrap_only` instead (above this function). A
-  # non-suite main-thread command pays one `cmd_class`, the same reading farm-out-reminder
-  # gives it on that thread.
+  # NO PRE-FILTER: every allowed suite call is wrapped in the booking shim, so a call no refusing arm judges leaves
+  # through `_bsg_wrap_only` (above this function). A non-suite main-thread command pays one `cmd_class`.
 
   # ── THE PARTITION ──
   #

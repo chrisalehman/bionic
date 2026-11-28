@@ -13,6 +13,9 @@
 # from THAT, and diffs against the working tree's finals and manifest. The gap between the
 # two answers is the whole defect class.
 #
+# THE PHRASE THE PAGES TAKE FROM CODE. The plan-edit block's placeholder renders the plan library's PLAN_EDIT_HOW, so a
+# changed constant is a stale page the tree arm names (§PLAN-EDIT).
+#
 # THE ANTI-VACUITY SHAPE. Every plant below asserts BOTH arms: the tree arm GREEN and the
 # archive arm RED on the same fixture. An arm that were merely red for its own reasons
 # would pass a "the plant turned it red" assertion for free, and an arm that only
@@ -63,6 +66,8 @@ rt_fixture() {
   # The fourth render unit's output (wave-11 1c): the once-rendered dispatch terms.
   cp "$REPO"/payload/context/*.md "$dir/payload/context/" || return 1
   cp "$REPO/payload/.claude-plugin/plugin.json" "$dir/payload/.claude-plugin/" || return 1
+  # The phrase the plan-edit block renders is the plan library's constant, so the library is an input.
+  mkdir -p "$dir/payload/scripts/lib" && cp "$REPO/payload/scripts/lib/plan-read.sh" "$dir/payload/scripts/lib/" || return 1
   # ALL TWELVE SKILL FINALS (wave-11 row 1b), not just SKILL.md. The fixture's whole job is to
   # be a tree whose committed finals already agree with its sources, so that the PLANT is the
   # only disagreement any arm can find. A fixture missing the ten step files and the dispatch
@@ -397,6 +402,27 @@ OT_PUSH="$TMPROOT/scaffold-push.md"
 printf 'Row: <id>  # the integrate row runs reviews-part <id>, push, gh pr create\n' > "$OT_PUSH"
 expect_eq "18d2 a scaffold line naming a push after reviews-part <id> is read as late, not alone" "late" "$(ot_alone "$OT_PUSH" 'reviews-part <id>')"
 expect_eq "18e a text naming the push before reviews-part is not read as ordered" "" "$(ot_order "$OT_BAD" 'reviews-part <row>' 'push' 'gh pr create')"
+
+section "§PLAN-EDIT — the phrase on the pages is the plan library's constant, rendered from one block"
+
+# fails-when: the page carries its own copy of the phrase, so a changed constant leaves the check green; or the block
+# renders its placeholder unfilled. The plant changes the constant in a fixture: the check goes red naming the Step 3
+# page, and a render writes the new phrase there.
+FIX_HOW="$TMPROOT/plan-edit"
+if rt_fixture "$FIX_HOW"; then
+  rt_check "$FIX_HOW" --check
+  expect_eq "PE-1 the unplanted fixture is green, and its pages carry no unfilled placeholder" "0|0" \
+    "$RT_RC|$(/usr/bin/grep -c -F '@@PLAN_EDIT_HOW@@' "$FIX_HOW/skills/canonical-sdlc/steps/3.md" "$FIX_HOW/skills/canonical-sdlc/steps/4.md" | awk -F: '{ s += $2 } END { print s + 0 }')"
+  sed -i.bak "s/^PLAN_EDIT_HOW='.*'\$/PLAN_EDIT_HOW='with the PLANTED tool'/" "$FIX_HOW/payload/scripts/lib/plan-read.sh"
+  rt_check "$FIX_HOW" --check
+  expect_eq "PE-2 a changed constant turns the check red, naming the Step 3 page" "1|1" \
+    "$([ "$RT_RC" -ne 0 ] && echo 1)|$(printf '%s\n' "$RT_OUT" | /usr/bin/grep -c -F 'steps/3.md' | awk '{ print ($1 > 0) }')"
+  bash "$FIX_HOW/agents-src/render.sh" >/dev/null 2>&1
+  expect_eq "PE-3 a render writes the new phrase into both pages' block" "2" \
+    "$(cat "$FIX_HOW/skills/canonical-sdlc/steps/3.md" "$FIX_HOW/skills/canonical-sdlc/steps/4.md" | /usr/bin/grep -c -F 'The plan is changed with the PLANTED tool.')"
+else
+  expect_eq "PE-0 the plan-edit fixture is built" "yes" "no"
+fi
 
 section "19 — this suite's header names suites that exist"
 # A header that points a reader at a deleted suite sends them to a file that is not there. hd_missing reads the
