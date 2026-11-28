@@ -21,6 +21,8 @@
 #   §NEW-WORDS  a plan whose criteria table is headed Test design, with Test type and Test, answers every reader of
 #               the table, each criterion with its type, and the Step 2 card draws its spec.
 #   §OLD-WORDS  the same plan under Eval design, with Eval type and Eval, gives every one of those answers unchanged.
+#   §IN-PLACE   a plan holding no criteria table reads them from the spec its header names, and each criterion's task
+#               from the serves cells naming it; a plan holding its own table is read from it.
 #   §CELL       a criterion is discharged only by a standing proof, waiver or approval naming it; at 15 its
 #               verdict is the one an untimed proof the act wrote carries, else the evidence review at the head.
 #   §JOIN       a plan's log is found by its name; a header key pointing elsewhere is only words.
@@ -491,6 +493,42 @@ expect_eq "OW-3 the Step 2 card draws the old spec as it draws the new" "$WC_NEW
 # the one the reader before the new words gave this row (3503496114, the sum that reader printed).
 expect_eq "OW-4 the old row sums as it did before the new words, so a sum a dispatch recorded still holds its cites" \
   "AC-1.1:3503496114:" "$(word sums "$WORDS_OLD" | cut -d';' -f1 | cut -d: -f1-2):"
+
+section "IN-PLACE"
+# fails-when: a plan with no criteria table reads none, though the spec its header names holds them; or a plan that
+# holds its own table is read from the spec instead; or a criterion's task is not read from the serves cells.
+inplace_plan() {  # <wave> <spec header value> [<own table rows>] -> a plan at 15 whose Tasks serve criteria
+  mkdir -p "$D/plans/epic-x" "$D/record/$1"; : > "$D/record/$1/run.log"
+  { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nspec: %s\n---\n\n## Goal\n\nRead in place.\n\n' "$2"
+    printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    printf '| T1 | 4 | build | one | — | 30 | REQ-1, AC-1.2 | a.sh | — |\n| T2 | 4 | build | two | — | 30 | AC-1.1, AC-1.2 | b.sh | — |\n'
+    [ -z "${3:-}" ] || printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when | Task |\n|---|---|---|---|---|---|---|\n%s\n' "$3"
+  } > "$D/plans/epic-x/$1.plan.md"
+}
+mkdir -p "$D/specs/epic-x"
+printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nThe criteria.\n\n## Test design\n\n%s\n' \
+  '| Requirement | Approach | Criterion | Test type | Test | Fails when |
+|---|---|---|---|---|---|
+| REQ-1 | a suite | AC-1.1 | unit | `tests/x.test.sh §ONE` | it reds |
+| REQ-1 | a suite | AC-1.2 | hermetic | `tests/x.test.sh §TWO` | it reds |
+| REQ-1 | a suite | AC-1.3 | static | `tests/x.test.sh §THREE` | it reds |' > "$D/specs/epic-x/inplace.spec.md"
+inplace_plan inplace specs/epic-x/inplace.spec.md
+inplace_plan inplace-own specs/epic-x/inplace.spec.md '| REQ-9 | its own | AC-9.1 | unit | `tests/own.test.sh` | it reds | T1 |'
+inplace_plan inplace-none specs/epic-x/absent.spec.md
+pr_lib() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh" && "$@" ); }
+ip_list() { pr_lib reader_cells "$D/plans/epic-x/$1.plan.md" | cut -d$'\037' -f1,8 | tr '\037\n' ': '; }
+expect_eq "IP-1 a plan with no criteria table answers a criterion with the row of the spec its header names" \
+  "requirement=REQ-1 approach=a suite criterion=AC-1.2 test-type=hermetic test=\`tests/x.test.sh §TWO\` fails-when=it reds" \
+  "$(W=inplace flat criterion AC-1.2)"
+expect_eq "IP-2 every criterion of the spec is the plan's, in the spec's order, with its requirement" \
+  "AC-1.1:REQ-1 AC-1.2:REQ-1 AC-1.3:REQ-1 " "$(ip_list inplace)"
+expect_eq "IP-3 a criterion's task is each row whose serves cell names it; a requirement there names no criterion" \
+  "AC-1.1	T2;AC-1.2	T1,T2;" "$(pr_lib plan_read_criterion_task "$D/plans/epic-x/inplace.plan.md" | tr '\n' ';')"
+expect_eq "IP-4 a plan that holds its own table is read from it, its Task cell answering, though its header names a spec" \
+  "AC-9.1:REQ-9 |AC-9.1	T1" "$(ip_list inplace-own)|$(pr_lib plan_read_criterion_task "$D/plans/epic-x/inplace-own.plan.md")"
+pr_lib reader_cells "$D/plans/epic-x/inplace-none.plan.md" >/dev/null; IP_NONE=$?
+expect_eq "IP-5 a plan whose spec is not there names no criterion, beside IP-2's three over the same reader" "1|" \
+  "$IP_NONE|$(ip_list inplace-none)"
 
 section "CELL"
 W=new; cat > "$D/record/new/run.log" <<EOF

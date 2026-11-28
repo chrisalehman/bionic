@@ -56,7 +56,8 @@ _patrol_clean() {  # <value> [max-chars]
 }
 
 # THE PROJECT ROOT A SESSION'S STATE FILES LIVE UNDER is `project_root`'s answer, called
-# directly.
+# directly: a git repo holding a `.bionic` below its root keeps its state under that nested
+# `.bionic/tmp`, never the git toplevel's.
 
 # Every live session, by lib/alive.sh's one rule: a process running with the start its record
 # names, the conversation each one holds now and each recorded predecessor of a cleared one.
@@ -117,6 +118,11 @@ patrol_live_sessions() {  # -> session=<sid>|pid=<pid>|cwd=<path>, one per line
 # arrival for the same reason.
 PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said"
 PATROL_STATE_ARMED_SUFFIX=".armed"
+# THE LOAD RECORD IS OWNED AND IS NO SWEEP CLASS. `loaded-<sid>.state` (hooks/session-start.sh) is what a session
+# loaded, and the witness lib/said.sh asks before it takes the person's words. close-out reads a run's records after
+# their sessions end, so the sweep leaves every one; close-out's wipe owns it beside the classes above, so a live
+# session's stands and the rest go.
+PATROL_LOAD_CLASS="loaded"
 
 # EVERY SESSION ID WITH STATE HERE, each once, in class-then-name order. Symlinks
 # COUNT (a `-L` test beside `-e`, so a dangling one counts too): a link planted at
@@ -124,9 +130,9 @@ PATROL_STATE_ARMED_SUFFIX=".armed"
 # loud, and a walk that skipped it would report a session as clean while an aimed
 # path sat in the directory.
 #
-# DEDUP IS ONE `sort -u` PASS, never a scan of a growing string, which is quadratic. A session id
-# repeats here only ACROSS classes, never within one class's glob, and no caller reads these ids
-# as anything but a set, so ORDER is no contract. Bash 3.2 has no associative array.
+# DEDUP IS ONE `sort -u` PASS, never a scan of a growing list per id. An id repeats
+# only ACROSS classes (roster-X and patrol-X both name X), and every caller reads
+# the result as a set, so order is no contract. Bash 3.2 has no associative array.
 patrol_state_session_ids() {  # <root> -> one session id per line
   local d c f base sid ids=""; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0

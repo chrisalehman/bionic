@@ -17,6 +17,7 @@
 #   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
 #   §RESEND   AC-19.3 a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
 #   §PRIORITY AC-19.5 high priority at an hour's hold, urgent at two
+#   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 # T12 adds §SETUP (AC-2.1: setup's notify item and doctor's read-only report), the close-out half
 # of §SOURCES (D: a delivered run sends one notification), the gate item's closer (C) and the
 # wipe's sparing of a live neighbour's ledger (W).
@@ -776,5 +777,34 @@ expect_eq "PR1 the send at 65 minutes goes at high priority" "high" "$(nr_prio 5
 expect_eq "PR2 the send at 125 minutes goes urgent" "urgent" "$(nr_prio 11)"
 expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 2)|$(nr_prio 4)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
+
+section "§SWITCH: one variable silences every send, and a typed approval is still found (AC-24.1)"
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+channel_on "$CLAUDE_CONFIG_DIR"
+RW="$(nt_run nt-switch)"
+nt_owed "$RW" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
+  "approve:release" "$(nt_owed "$RW" owed_unsent)"
+: > "$NT_CALLS"
+BIONIC_NOTIFY=off nt_stop "$RW"
+expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a Stop with an unsent item sends nothing" "0" "$(nt_calls)"
+expect_eq "W1a …and marks nothing sent: the item waits for a channel" "approve:release" "$(nt_owed "$RW" owed_unsent)"
+expect_eq "W1b …notify_declared answers no under the switch" "1" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_declared; echo $?' _ "$NT_LIB" 2>/dev/null)"
+expect_eq "W1c …and notify_send under it leaves NOTIFY_RC 1, no call" "1:0" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_send t b; echo "$NOTIFY_RC:$(/usr/bin/grep -c "^url=" "$2")"' _ "$NT_LIB" "$NT_CALLS" 2>/dev/null)"
+nt_stop "$RW"
+expect_eq "W2 beside it, the same world without the switch sends the one item (the counter works here)" \
+  "1" "$(nt_calls)"
+nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
+BIONIC_NOTIFY=on nt_stop "$RW"
+expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
+POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+said_as typed "$RW" 'Ship it.'
+BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release 'Ship it.'
+POKE_BOUND="$POKE_BOUND_WAS"
+expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"
 
 finish

@@ -1,4 +1,4 @@
-# payload/scripts/lib/notify.sh — THE ONE SENDER (ADR-052).
+# payload/scripts/lib/notify.sh — THE ONE SENDER.
 #
 # [WALL: tests/notify.test.sh]
 #
@@ -52,8 +52,9 @@ _notify_home() {
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(_notify_home)"; }
 
-# notify_declared -> rc 0 when the channel file is there to read.
+# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no and moves no path.
 notify_declared() {
+  [ "${BIONIC_NOTIFY:-}" = off ] && return 1
   local f; f="$(notify_file)"
   [ -f "$f" ] && [ -r "$f" ]
 }
