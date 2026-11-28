@@ -60,12 +60,16 @@ al() {
   bash -c '. "$1" || exit 9; shift; "$@"' _ "$ALIAS_SH" "$@" 2> "$TMPROOT/al.err"
 }
 al_err() { cat "$TMPROOT/al.err" 2>/dev/null; }
+# tok <kind> <value> -> ALIAS_TOKEN as alias_read sets it, the way proof.sh reads it; stderr to $TMPROOT/al.err
+tok() {
+  bash -c '. "$1" || exit 9; alias_read "$2" "$3"; printf "%s\n" "$ALIAS_TOKEN"' _ "$ALIAS_SH" "$1" "$2" 2> "$TMPROOT/al.err"
+}
 # gone <function> <args...> -> `gone|<the refusal's sentence>` when the library refuses the spelling, `kept|` when it does not
 gone() {
   bash -c '. "$1" || exit 9; fn="$2"; shift 2; if "$fn" "$@"; then printf "gone|%s" "$ALIAS_GONE_SAID"; else printf "kept|"; fi' _ "$ALIAS_SH" "$@" 2> "$TMPROOT/al.err"
 }
 
-section "§ALIAS-MAP: alias_token answers the four plan-read rows, the new spelling and the old one alike, both silently"
+section "§ALIAS-MAP: alias_read answers the four plan-read rows, the new spelling and the old one alike, both silently"
 expect_true "AM-0 lib/alias.sh exists and passes bash -n" bash -n "$ALIAS_SH"
 for am_pair in \
   "kind|floor|regression" \
@@ -73,13 +77,13 @@ for am_pair in \
   "born|floor|regression" \
   "born-of|floor|regression"; do
   IFS='|' read -r am_k am_old am_new <<< "$am_pair"
-  expect_eq "AM-$am_k-1 alias_token $am_k $am_new is $am_new" "$am_new" "$(al alias_token "$am_k" "$am_new")"
+  expect_eq "AM-$am_k-1 alias_read $am_k $am_new is $am_new" "$am_new" "$(tok "$am_k" "$am_new")"
   expect_eq "AM-$am_k-1b …and says nothing on stderr" "" "$(al_err)"
-  expect_eq "AM-$am_k-2 alias_token $am_k $am_old is $am_new" "$am_new" "$(al alias_token "$am_k" "$am_old")"
+  expect_eq "AM-$am_k-2 alias_read $am_k $am_old is $am_new" "$am_new" "$(tok "$am_k" "$am_old")"
   expect_eq "AM-$am_k-2b …and says nothing on stderr either: a plan's old token is read silently, nobody is told to edit a record" "" "$(al_err)"
 done
-expect_eq "AM-3 a word the map does not carry is answered as itself" "review" "$(al alias_token kind review)"
-expect_eq "AM-3b …a typed spelling is not in the map any more: the verb floor-run is answered as itself" "floor-run" "$(al alias_token verb floor-run)"
+expect_eq "AM-3 a word the map does not carry is answered as itself" "review" "$(tok kind review)"
+expect_eq "AM-3b …a typed spelling is not in the map any more: the verb floor-run is answered as itself" "floor-run" "$(tok verb floor-run)"
 expect_eq "AM-3c …silently" "" "$(al_err)"
 expect_eq "AM-5 alias_spellings born names the new spelling first, then the old (the born reader's alternation)" "regression floor" \
   "$(al alias_spellings born | paste -sd' ' -)"
@@ -108,10 +112,6 @@ expect_eq "GO-config-1d …and floor-attestation:, another key that begins with 
 expect_eq "GO-rigor-1 a text carrying rigor-floor: is refused, naming rigor-minimum:" "gone|rigor-floor: is gone; write rigor-minimum:" \
   "$(gone alias_gone_text rigor-key "$(printf 'x: 1\nrigor-floor: double \r\n')")"
 expect_eq "GO-rigor-1b …rigor-minimum: beside it is kept" "kept|" "$(gone alias_gone_text rigor-key "$(printf 'x: 1\nrigor-minimum: double\n')")"
-expect_eq "GO-log-1 the log's old prefix is floor-run-, one name" "floor-run-" "$(al alias_gone_names log)"
-expect_eq "GO-log-1b …and its refusal names the new log: floor-run-<sha>.log is gone; write regression-run-<sha>.log" \
-  "gone|floor-run-<sha>.log is gone; write regression-run-<sha>.log" \
-  "$(bash -c '. "$1"; alias_gone_say log && printf "gone|%s" "$ALIAS_GONE_SAID"' _ "$ALIAS_SH")"
 expect_eq "GO-silent-1 the refusals say it once, in their sentence: nothing reaches stderr" "" "$(al_err)"
 
 section "§GONE-VERB: floor-run, floor: and proof-add floor are refused by the real verb, naming the new spelling; regression-run, regression-command: and proof-add regression beside each work"

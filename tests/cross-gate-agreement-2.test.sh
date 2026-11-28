@@ -225,7 +225,7 @@ expect_eq "S13.2 …and a different Suites: line records a different set" \
 
 # --- §S13.3 the guard compares in that same alphabet ---
 #
-# `cmd_suite_targets` is the reader on the enforcement side. Every basename the reader
+# `cmd_suite_claims` is the reader on the enforcement side. Every basename the reader
 # just recorded must be a name it can produce too, from the command a writer would type —
 # otherwise a suite on the budget is refused by the wall that granted it.
 S13_TARGETS_OK=0
@@ -233,11 +233,11 @@ for _s13_b in $S13_SET; do
   _s13_got=$(bash -c '
     set -uo pipefail
     . "$1" || exit 1
-    cmd_suite_targets "bash tests/$2"
+    cmd_suite_claims "bash tests/$2" | cut -f2
   ' _ "$S13_CMDCLASS" "$_s13_b" 2>/dev/null)
   [ "$_s13_got" = "$_s13_b" ] || S13_TARGETS_OK=$((S13_TARGETS_OK + 1))
 done
-expect_eq "S13.3 every recorded basename round-trips through cmd_suite_targets" "0" "$S13_TARGETS_OK"
+expect_eq "S13.3 every recorded basename round-trips through cmd_suite_claims" "0" "$S13_TARGETS_OK"
 # NON-VACUITY: the loop really ran over a non-empty set.
 expect_eq "S13.3 …over a set with something in it" "0" \
   "$([ -n "$S13_SET" ] && echo 0 || echo 1)"
@@ -451,10 +451,6 @@ done
 # THE DISCRIMINATOR: a different run, however redirected, is a different stored value.
 expect_ne "S13b …and a narrower run redirected the same way is NOT the stored one" \
   "$S13B_STORED" "${S13B_BT}$(s13b_claim_run 'npx jest 2>&1 | tee /tmp/s13b.log')${S13B_BT}"
-# AND THE DECLARED SIDE'S DECODE (walls.sh) HOLDS THE SAME RULE: a stored field is already
-# normal, so normalising it again changes nothing.
-expect_eq "S13b the walls-side normaliser leaves a lifted field byte-identical" "$S13B_STORED" \
-  "$(bash -c '. "$1" || exit 1; cmd_runs_norm "$2"' _ "$S13_CMDCLASS" "$S13B_STORED" 2>&1)"
 
 section "S19 — THE MUTATION ANCHOR: one call, every doctoring site (AC-29/AC-30/AC-31)"
 #

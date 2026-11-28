@@ -46,10 +46,10 @@
 #   leases/<landing>.lease
 #                  one file per landing whose carrier holds its place in line (wave-38 T30; D22;
 #                  THE LEASE, below), a `/` in the landing written `%`. Lines:
-#                    landing=<landing>  carrier=<pid>:<start>, or - once its carrier left it WAITING
+#                    landing=<landing>  carrier=<pid>:<start>
 #                    first=<epoch>  the first-ask instant, kept across the landing's re-entries
 #                    seq=<n>  the order leases were opened in, ties of first broken by it
-#                    span=<seconds>  how long a lease nobody carries is kept   left=<epoch>  when it was left
+#                    span=<seconds>  the window a landing's run records (within=)
 #                  and leases/seq, the last seq given: a counter, so no seq is given twice
 #   idle           the memory reading taken the last time nothing admitted was unfinished
 #   lock/          the directory lock every decision is taken under (pid and start inside)
@@ -81,17 +81,10 @@
 #                            (waiting is printed, and decides nothing: wave-38 T5, D21)
 #   gate_width_ask <landing> how many runners <landing> may start now, one whole number on stdout,
 #                            rc 0 (rc 2 usage or store; rc 1 the lock). See THE WIDTH ASK.
-#   gate_width_older <landing>
-#                            the older active landing that holds the gate from <landing>, nothing when
-#                            none (wave-38 T31): the landing's waiting: reason names it
-#   gate_landing_open <landing> <carrier> [<span>] [<first>:<seq> | new]
+#   gate_landing_open <landing> <carrier>
 #                            the landing's carrier holds its place in line from now (THE LEASE),
-#                            with the age given, a fresh one (new), or, with none, the age of a lease
-#                            on file that is not spent; the age is printed, <first>:<seq>. rc 0;
-#                            rc 2 usage or store; rc 1 the lock
-#   gate_landing_leave <landing> <carrier>
-#                            the carrier ended WAITING: the lease is kept, nobody's, for <span>
-#                            seconds. rc 0; rc 1 when <carrier> does not hold it
+#                            with the age of a held lease on file, else a fresh one; the age is
+#                            printed, <first>:<seq>. rc 0; rc 2 usage or store; rc 1 the lock
 #   gate_landing_close <landing> [<carrier>]
 #                            the landing published, was returned or stalled: the lease is removed.
 #                            rc 0 (nothing on file is rc 0 too); rc 1 when <carrier> does not hold it
@@ -106,8 +99,6 @@
 #                            (absent or unreadable: 1)
 #   gate_width               the workers the share has room for: floor(share × cores ÷ 100 − reserve), at least 1
 #                            (6 at share 92 and reserve 1 on 8 cores); the budget and the runner's dry run read it
-#   gate_promise <key>       the promise for a work request for <key> asked from here,
-#                            <mem>:<cores>:<seconds>, loading the store itself (see promise)
 #   gate_list                one line per request: <id> <waiting|admitted|ended|killed|gone> …
 #   gate_budget <kind> <key> rc 0 when the asking agent's budget admits the key (or there is no
 #                            budget to hold it to); rc 75 and the budget's own line on stdout when
@@ -591,14 +582,6 @@ _gate_seconds() {  # <key> <project> [<load now>]
 # _gate_promise <key> [<tree>] [<kind>] [<class>] [<busy> <faded>] -> <mem>:<cores>:<seconds>: 0
 # memory, the cores `_gate_cores_for` promises (default work), and <key>'s recorded seconds in <tree>'s
 # project (default: here), scaled by <busy> when it is given and by the gate's own reading when not.
-# gate_promise <key> — the public reader: the same answer for a work request asked from here, with the
-# store loaded first so a caller outside the lock can ask.
-gate_promise() {
-  [ -n "${1:-}" ] || { echo "gate: usage: gate_promise <key>" >&2; return 2; }
-  _gate_store || return 2
-  _gate_promise "$1"
-}
-
 _gate_promise() {
   local pk
   pk="$(_gate_project "${2:-}")"
@@ -634,8 +617,7 @@ _gate_scan() {
     keep="$_GATE_KEEP_DEFAULT"
   fi
   _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_LEASE='' _G_DONE_FOR='' _G_DONE=''
-  # THE LEASE (below): a held one is tallied, one nobody carries is kept within its span, a spent one
-  # (its carrier dead, or left longer than its span) is removed here.
+  # THE LEASE (below): a held one is tallied, a spent one (its carrier dead) is removed here.
   if [ -d "$_GD/leases" ]; then
     for f in "$_GD"/leases/*.lease; do
       _gate_lease_read "$f" || continue
@@ -643,7 +625,6 @@ _gate_scan() {
       case "$_L_state" in
         held) _G_LEASE="${_G_LEASE}S ${_L_landing} ${_L_first} ${_L_seq}
 " ;;
-        away) : ;;
         *) rm -f "$f" ;;
       esac
     done
@@ -922,8 +903,8 @@ _gate_enter() {
   [ -n "$tree" ] || tree="$(pwd -P)"
   now="$(_res_now)"
   # A LANDING'S RUN records its row's window and record (wave-38 T31; A-T31-3, A-T31-5): within= is the
-  # span of the landing's lease when one is on file and not spent (the carrier opened it with its ready's
-  # time left), else this ask's own --within; record= the landing record the runner named. The scan ends
+  # span of the landing's lease when one is on file and not spent (the store's keep, written at its open),
+  # else this ask's own --within; record= the landing record the runner named. The scan ends
   # the request by them once it is handed back and its row is finished or its holder gone past the window.
   if [ -n "${4:-}" ]; then
     w="${5:-}"
@@ -1458,12 +1439,7 @@ gate_room() {
 #
 #   held   its carrier lives (`alive_run`, the pid-and-start rule the requests' holders use): the
 #          landing is active, ordered by its first-ask instant, ties by seq (THE WIDTH ASK).
-#   away   its carrier ended WAITING (`gate_landing_leave`; line.sh's rc 75, "its place kept"): the
-#          lease is nobody's (carrier=-), orders no one, and keeps its first-ask instant for the next
-#          `gate_landing_open` of its landing for <span> seconds from when it was left, as a request
-#          handed back keeps its number for its who (THE TERM TRAP). The line passes over an entry whose
-#          carrier is gone; the gate does the same, so no landing waits on a writer who never returns.
-#   spent  its carrier died (a killed ready), or it was left longer than its span, or it cannot be read:
+#   spent  its carrier died (a killed ready), or it cannot be read:
 #          the next scan removes it, so nothing waits forever.
 #
 # The lease is a second record beside the requests, never a replacement: a landing's runs still ask
@@ -1475,7 +1451,7 @@ _gate_lease_file() {  # <landing> -> its lease file under the loaded store
 
 _gate_lease_read() {  # <file> — sets _L_<field> from its lines (a later line wins); rc 1 unreadable
   local l
-  _L_landing='' _L_carrier='' _L_first='' _L_seq='' _L_span='' _L_left=''
+  _L_landing='' _L_carrier='' _L_first='' _L_seq='' _L_span=''
   [ -f "$1" ] && [ -r "$1" ] || return 1
   while IFS= read -r l || [ -n "$l" ]; do
     case "$l" in
@@ -1484,22 +1460,15 @@ _gate_lease_read() {  # <file> — sets _L_<field> from its lines (a later line 
       first=*) _L_first="${l#first=}" ;;
       seq=*) _L_seq="${l#seq=}" ;;
       span=*) _L_span="${l#span=}" ;;
-      left=*) _L_left="${l#left=}" ;;
     esac
   done < "$1"
 }
 
-# _gate_lease_state — after _gate_lease_read: _L_state is held, away or spent (above).
+# _gate_lease_state — after _gate_lease_read: _L_state is held or spent (above).
 _gate_lease_state() {
-  local now left span
   _L_state=spent
   _gate_landing_ok "$_L_landing" && _gate_num "$_L_first" && _gate_num "$_L_seq" || return 0
   case "$_L_carrier" in
-    -) _gate_num "$_L_left" || return 0; left="$_G_NUM"
-       _gate_num "$_L_span" || return 0; span="$_G_NUM"
-       _gate_num "$(_res_now)" || return 0; now="$_G_NUM"
-       [ "$((now - left))" -le "$span" ] || return 0
-       _L_state=away ;;
     *:*) alive_run "${_L_carrier%%:*}" "${_L_carrier#*:}" && _L_state=held ;;
   esac
   return 0
@@ -1519,15 +1488,12 @@ _gate_lease_carrier() {
   esac
 }
 
-# _gate_lease_put <landing> <carrier> <first> <seq> <span> [<left>] — under the lock: the lease, by
-# one rename.
+# _gate_lease_put <landing> <carrier> <first> <seq> <span> — under the lock: the lease, by one rename.
 _gate_lease_put() {
   local f
   f="$(_gate_lease_file "$1")"
   bionic_need root.sh bionic_new && bionic_new "$f.tmp" || return 1
-  { printf 'landing=%s\ncarrier=%s\nfirst=%s\nseq=%s\nspan=%s\n' "$1" "$2" "$3" "$4" "$5"
-    [ -z "${6:-}" ] || printf 'left=%s\n' "$6"
-  } >| "$BIONIC_NEW" && mv "$BIONIC_NEW" "$f" || { rm -f "$BIONIC_NEW"; return 1; }
+  printf 'landing=%s\ncarrier=%s\nfirst=%s\nseq=%s\nspan=%s\n' "$1" "$2" "$3" "$4" "$5" >| "$BIONIC_NEW" && mv "$BIONIC_NEW" "$f" || { rm -f "$BIONIC_NEW"; return 1; }
 }
 
 # _gate_lease_args <verb> <landing> <carrier> — the shared checks: rc 0 with the store loaded,
@@ -1545,32 +1511,17 @@ _gate_lease_args() {
     echo "gate: the store $_GD/leases cannot be written" >&2; return 2; }
 }
 
-# gate_landing_open <landing> <carrier> [<span>] [<age>] — the carrier holds <landing>'s place in line
-# from now, and the lease's age, `<first>:<seq>`, is printed. <age> says which age:
-#   <first>:<seq>  exactly that one: the age the line gave the landing's entry when it opened, which a
-#                  ready of the same entry hands back, so the gate's order stays the line's (A-orch-49)
-#   new            a fresh one, however a lease of <landing> is kept: a new line entry is the last in
-#                  line, and a lease kept from an entry already closed must not put it ahead
-#   (absent)       a lease on file that is not spent (held, or away within its span) is taken over with
-#                  its age; otherwise a fresh one
-# A fresh age is now and the next number of the store's counter (leases/seq), which never gives a
-# number twice, so two leases opened at one instant are never tied. <span> (whole seconds; absent or
-# empty, BIONIC_GATE_KEEP's default) is how long the lease is kept once its carrier leaves it WAITING;
-# line.sh gives the ready's --within.
+# gate_landing_open <landing> <carrier> — the carrier holds <landing>'s place in line from now, and the
+# lease's age, `<first>:<seq>`, is printed: a held lease of <landing> on file is taken over with its age,
+# otherwise a fresh one is given. A fresh age is now and the next number of the store's counter
+# (leases/seq), which never gives a number twice, so two leases opened at one instant are never tied.
+# The span written is BIONIC_GATE_KEEP's default, the window a landing's run records (`_gate_enter`).
 gate_landing_open() {
-  local span="${3:-$_GATE_KEEP_DEFAULT}" age="${4:-}" f now first='' seq='' n rc
-  [ "$#" -ge 2 ] && [ "$#" -le 4 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_open <landing key> <carrier pid[:start]> [<span seconds>] [<first>:<seq> | new]" >&2; return 2; }
-  _gate_num "$span" || { echo "gate: gate_landing_open: the span is whole seconds, not '${span:0:20}'" >&2; return 2; }
-  span="$_G_NUM"
-  case "$age" in
-    ''|new) : ;;
-    *:*) _gate_num "${age%%:*}" && first="$_G_NUM" && _gate_num "${age#*:}" && seq="$_G_NUM" \
-           || { echo "gate: gate_landing_open: the age is <first>:<seq> or new, not '${age:0:40}'" >&2; return 2; } ;;
-    *) echo "gate: gate_landing_open: the age is <first>:<seq> or new, not '${age:0:40}'" >&2; return 2 ;;
-  esac
+  local f now first='' seq='' n rc
+  [ "$#" -eq 2 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_open <landing key> <carrier pid[:start]>" >&2; return 2; }
   _gate_lease_args gate_landing_open "$1" "$2" || return 2
   _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  if [ -z "$age" ] && _gate_lease_read "$(_gate_lease_file "$1")" && _gate_lease_state && [ "$_L_state" != spent ]; then
+  if _gate_lease_read "$(_gate_lease_file "$1")" && _gate_lease_state && [ "$_L_state" != spent ]; then
     first="$_L_first" seq="$_L_seq"
   fi
   if [ -z "$seq" ]; then
@@ -1587,24 +1538,10 @@ gate_landing_open() {
       printf '%s\n' "$seq" >| "$BIONIC_NEW" && mv "$BIONIC_NEW" "$_GD/leases/seq" || rm -f "$BIONIC_NEW"
     fi
   fi
-  _gate_lease_put "$1" "$_G_CARRIER" "$first" "$seq" "$span"; rc=$?
+  _gate_lease_put "$1" "$_G_CARRIER" "$first" "$seq" "$_GATE_KEEP_DEFAULT"; rc=$?
   _gate_unlock
   [ "$rc" -eq 0 ] || return 2
   printf '%s:%s\n' "$first" "$seq"
-}
-
-# gate_landing_leave <landing> <carrier> — the carrier ended WAITING: its lease is kept, nobody's
-# (carrier=-, left=<now>), until its span has passed. rc 1 when <carrier> does not hold it.
-gate_landing_leave() {
-  local rc=1
-  [ "$#" -eq 2 ] && [ -n "${2:-}" ] || { echo "gate: usage: gate_landing_leave <landing key> <carrier pid[:start]>" >&2; return 2; }
-  _gate_lease_args gate_landing_leave "$1" "$2" || return 2
-  _gate_lock || { echo "gate: the lock could not be had" >&2; return 1; }
-  if _gate_lease_read "$(_gate_lease_file "$1")" && [ "$_L_carrier" = "$_G_CARRIER" ]; then
-    _gate_lease_put "$1" - "$_L_first" "$_L_seq" "$_L_span" "$(_res_now)"; rc=$?
-  fi
-  _gate_unlock
-  return "$rc"
 }
 
 # gate_landing_close <landing> [<carrier>] — the landing published, was returned or stalled: its lease
@@ -1665,20 +1602,6 @@ gate_width_ask() {
   fi
   out="$(_gate_width "$1")" || return $?
   printf '%s\n' "${out%% *}"
-}
-
-# gate_width_older <landing> — the older active landing that holds the gate from <landing>, its key on
-# stdout, nothing when none (wave-38 T31; A-T31-6): the same order gate_width_ask answers by, so a
-# landing that waits on an answer of 0 can say whose turn it is. rc as gate_width_ask's.
-gate_width_older() {
-  local out
-  if [ "$#" -ne 1 ] || ! _gate_landing_ok "${1:-}"; then
-    echo "gate: usage: gate_width_older <landing key>" >&2
-    return 2
-  fi
-  out="$(_gate_width "$1")" || return $?
-  out="${out#* }"
-  [ "$out" = - ] || printf '%s\n' "$out"
 }
 
 # _gate_width <landing> — THE WIDTH ASK's one reading: "<answer> <older landing, or ->", rc 0; rc 2 the
