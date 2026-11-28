@@ -842,20 +842,18 @@ expect_status "CARRY-c: in default mode the budgeted agent's ls -la passes" 0 "$
 expect_eq "CARRY-c2: …left as typed: no rewrite staged" "no" "$(has_updated_input)"
 
 section "§INPUT — the payload is read in the shell to the value \$(cat) gave"
-# The hook reads its payload with a builtin on every Bash call. Fixture fidelity: the hook's own two read lines, run
-# under its own `set -uo pipefail`, beside `$(cat)` on the same bytes; then the hook itself on a push to main with a
-# line end after the JSON, and on no input. fails-when: the read keeps a trailing line end the substitution cut
-# (INPUT-1), or an empty payload is judged instead of let pass (INPUT-3).
+# Fixture fidelity: the hook's own read lines under its `set -uo pipefail`, beside `$(cat)` on the same bytes, then
+# the hook itself. fails-when: a trailing line end is kept (INPUT-1), or no payload is judged (INPUT-3).
 IN_READ="$(/usr/bin/grep -F -e "IFS= read -r -d '' BIONIC_INPUT" -e 'BIONIC_INPUT="${BIONIC_INPUT%' "$HOOK")"
-expect_eq "INPUT-0 the hook's two read lines are found (the extractor proved)" 2 "$(printf '%s\n' "$IN_READ" | awk 'END { print NR }')"
-in_new() { printf '%s' "$1" | bash -c 'set -uo pipefail; '"$IN_READ"'; printf "%s|" "$BIONIC_INPUT"'; }
-in_old() { printf '%s' "$1" | bash -c 'set -uo pipefail; BIONIC_INPUT=$(cat) || exit 0; printf "%s|" "$BIONIC_INPUT"'; }
-for IN_C in none:'{"a":1}' one:$'{"a":1}\n' two:$'{"a":1}\n\n' empty:''; do
-  expect_eq "INPUT-1 (${IN_C%%:*} line ends) the read gives the value \$(cat) gave" "$(in_old "${IN_C#*:}")" "$(in_new "${IN_C#*:}")"
+expect_eq "INPUT-0 the hook's two read lines are found" 2 "$(printf '%s\n' "$IN_READ" | awk 'END { print NR }')"
+for IN_C in '{"a":1}' $'{"a":1}\n' $'{"a":1}\n\n' ''; do
+  expect_eq "INPUT-1 (${#IN_C} bytes) the read gives \$(cat)'s value" \
+    "$(printf '%s' "$IN_C" | bash -c 'set -uo pipefail; X=$(cat); printf "%s|" "$X"')" \
+    "$(printf '%s' "$IN_C" | bash -c 'set -uo pipefail; '"$IN_READ"'; printf "%s|" "$BIONIC_INPUT"')"
 done
 run_hook "$(mk_payload "$R_QUIET" 'git push origin main')"$'\n'
-expect_status "INPUT-2 a payload with a line end after it is judged: the push to main is refused" 2 "$ST"
+expect_status "INPUT-2 a payload ending in a line end is judged" 2 "$ST"
 run_hook ''
-expect_eq "INPUT-3 …and no payload passes, printing nothing" "0||" "$ST|$OUT|$ERR"
+expect_eq "INPUT-3 …and no payload passes silently" "0||" "$ST|$OUT|$ERR"
 
 finish
