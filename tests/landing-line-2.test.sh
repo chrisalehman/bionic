@@ -549,9 +549,9 @@ expect_eq "(g3) the fold reads them by key: a and c green, b the declared debt's
 RGM="$(ll_world)"; PGM="$(ll_plan "$RGM")"
 line_event "$PGM" ready row=T1 name=wx-T1 "commit=$(git -C "$RGM/.worktrees/T1" rev-parse HEAD)" branch=wt/T1 tree=/t "suites=a.test.sh,b.test.sh,c.test.sh" \
   debt=b.test.sh "carrier=$(ll_carrier)" >/dev/null
-anchor fn payload/scripts/lib/line.sh '"log=$6" "admitted=${7:--}" "width=${LINE_WIDTH:--}"' _line_verdict_put '"admitted=${7:--}" "width=${LINE_WIDTH:--}" "log=$6"'
+anchor fn payload/scripts/lib/line.sh '"log=$6" "admitted=${7:--}"' _line_verdict_put '"admitted=${7:--}" "log=$6"'
 GM_READ="$( eval "$(declare -f _line_verdict_put | sed "$ANCHOR_SED")"; ll_grammar_put "$PGM"; ll_grammar_read "$(ll_log "$RGM")" )"
-expect_contains "(g4m-pre) the mutated writer put admitted= and width= before log=" "|result=red|admitted=1000|width=2|log=/logs/b.log|" "$(ll_ev "$RGM" verdict)"
+expect_contains "(g4m-pre) the mutated writer put admitted= before log=" "|result=red|admitted=1000|log=/logs/b.log|width=2|" "$(ll_ev "$RGM" verdict)"
 expect_eq "(g4m) …and every reader answers as it did: they read by key, not by place" \
   "proved|/logs/b.log|/logs/c.log|red /logs/b.log|b.test.sh" "$GM_READ"
 
@@ -668,7 +668,7 @@ expect_eq "(k5) the row lands, one run at a time: two requests, none waiting, ea
 world_machine 8 8192 30 2.0
 export BIONIC_GATE_DIR="$WORLD_ROOT/gate-km"
 RKM="$(ll_ask_world km m1 m2 m3 m4 m5 m6)"
-anchor fn payload/scripts/lib/line.sh 'gate_width_ask "$1"' _line_width_ask 'echo 9'
+anchor fn payload/scripts/lib/line.sh '_gate_width "$1"' _line_width_ask 'echo 9'
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_width_ask ll_drive "$RKM" T1 "$WORLD_ROOT/km.out"; KM_BG=$!
 ll_wait_started km 3
 wait_for 5 ll_filed_over 3
@@ -692,6 +692,13 @@ expect_eq "(ad2) …p1 to p3 carry the instant before the clock moved, p4 and p5
   "$(ll_admitted "$RK" "$KK" | cut -d' ' -f1-5)"
 expect_eq "(ad3) …each the gate's own admitted= for that run" \
   "$(for s in p1 p2 p3 p4 p5 p6; do printf '%s.test.sh:%s ' "$s" "$(ll_req_admitted "$s.test.sh")"; done | sed 's/ $//')" "$(ll_admitted "$RK" "$KK")"
+# asked= is when the drain first asked room for the run; behind= what the last answer of 0 before its start was for.
+ll_asked() { ll_ev "$1" verdict | grep -F "|commit=$2|" | while IFS= read -r v; do printf '%s:%s:%s ' "$(ll_field "$v" suite)" "$(ll_field "$v" asked)" "$(ll_field "$v" behind)"; done | sed 's/ $//'; }
+expect_eq "(ad4) each verdict carries asked=: p1 to p3 at the first ask, the rest at the ask as a run ended half a minute on; behind=- with no answer of 0" \
+  "p1.test.sh:${K_T0}:- p2.test.sh:${K_T0}:- p3.test.sh:${K_T0}:- p4.test.sh:$((K_T0 + 30)):- p5.test.sh:$((K_T0 + 30)):- p6.test.sh:$((K_T0 + 30)):-" "$(ll_asked "$RK" "$KK")"
+ll_behind() { ( bionic_need gate.sh gate_ask; eval "_gate_width(){ printf '%s\\n' '$1'; _G_WHOLE=$2; }"; _line_width_ask x:w:T1 ); }   # <the gate's reading> <whole 0|1>
+expect_eq "(ad5) an answer of 0 names the older landing it waits behind, else whole while a whole run is admitted, else load" \
+  "0 p:w:T9|0 whole|0 load" "$(ll_behind '0 p:w:T9' 0)|$(ll_behind '0 -' 1)|$(ll_behind '0 -' 0)"
 export BIONIC_GATE_DIR="$LL_GATE_WAS"
 printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
 world_machine 8 8192 40 0.5
@@ -1108,5 +1115,47 @@ git -C "$GN/.worktrees/T1" rm -q tests/c.test.sh && git -C "$GN/.worktrees/T1" c
 expect_eq "(gn1) AC-24.3 the row lands on its first ready, a,c in its set and c deleted" "0" "$LL_RC"
 expect_contains "(gn1) …LANDED" "LANDED T1 " "$LL_OUT"
 expect_eq "(gn2) AC-24.3 the landing says c left the set, and a did not" "GONE T1 c.test.sh" "$(printf '%s\n' "$LL_OUT" | /usr/bin/grep '^GONE ' | cut -d' ' -f1-3)"
+
+section "§REPORT-PARTS: the report splits a landing's minutes by part, read from the record, and prints no count nothing writes (AC-13.1, AC-13.2)"
+# One row's hour from 10:00, each second given to the first part holding it: no drainer to :05, queue to :15, gate to :25,
+# its red proving to :35, the head's judge and a prefix probe to :41, rework to :44 (an ask at :42 inside it), gate to :48,
+# green proving to :58, queue to 11:00. FIXTURE FIDELITY: the verdicts are `_line_verdict_put`'s, given LINE_ASKED and
+# LINE_BEHIND as the drain sets them (the prefix probe adds the probe= a bisect names); every line is line_event's.
+# fails-when: the writer drops asked=, a part is missing, the parts do not sum to the minutes, or the line prints reused=.
+rp_e() { echo $((1795168800 + $1 * 60)); }   # <minute past 10:00 on 2026-11-20> -> its epoch
+rp_t() { printf '2026-11-20T%02d:%02d:00Z' $((10 + $1 / 60)) $(($1 % 60)); }   # <minute> -> its instant
+rp_ev() { LOG_AT="$(rp_t "$1")" line_event "$P" "${@:2}" >/dev/null; }   # <minute> <ev> <k=v>...
+rp_v() { LOG_AT="$(rp_t "$1")" LINE_WIDTH=1 LINE_ASKED="$(rp_e "$2")" LINE_BEHIND="$3" _line_verdict_put "$P" T1 "$4" a.test.sh "$5" /l "$(rp_e "$6")"; }
+rp_plant() {  # <root> — the hour above in its run's log
+  local P c1 c2 h; P="$(ll_plan "$1")"; c1="$(printf 'c%.0s' $(seq 40))"; c2="$(printf 'd%.0s' $(seq 40))"; h="$(ll_head "$1")"
+  LOG_AT=2026-11-20T09:59:00Z line_event "$P" drain state=stop why=idle >/dev/null
+  rp_ev 0 ready row=T1 name=wx-T1 "commit=$c1" branch=wt/T1 tree=/t suites=a.test.sh; rp_ev 5 drain state=start
+  rp_ev 15 candidate row=T1 "base=$h" "commit=$c1" tree=/t; rp_v 35 15 load "$c1" red 25; rp_v 38 35 - "$h" red 35
+  rp_ev 41 verdict row=T1 "commit=$c1" suite=a.test.sh result=red log=/l "admitted=$(rp_e 38)" width=1 "probe=$c1"
+  rp_ev 41 returned row=T1 why=red; rp_ev 44 ready row=T1 name=wx-T1 "commit=$c2" branch=wt/T1 tree=/t suites=a.test.sh
+  rp_ev 44 candidate row=T1 "base=$h" "commit=$c2" tree=/t; rp_v 58 42 x:w:T9 "$c2" green 48
+  rp_ev 60 published row=T1 "commit=$c2" kind=queue by=- why=-
+}
+rp_report() { ( cd "$1" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --rows "$(ll_plan "$1")" 2>/dev/null ); }
+rp_parts() { rp_report "$1" | grep '^T1 queue ' | sed 's/.* \(minutes=.*\) width=.*/\1/'; }   # <root> -> minutes= to nodrain=
+RP="$(ll_world)"; rp_plant "$RP"
+expect_contains "(rp0-pre) the writer puts asked= and behind= after admitted=" "|admitted=$(rp_e 48)|asked=$(rp_e 42)|behind=x:w:T9|width=1|" "$(ll_ev "$RP" verdict)"
+RP_P="minutes=60.0 runs=2 queue=12.0 gate=14.0 prove=20.0 probe=6.0 rework=3.0 nodrain=5.0"
+expect_eq "(rp1) AC-13.1 the row prints its hour by part" "$RP_P" "$(rp_parts "$RP")"
+expect_eq "(rp2) AC-13.1 …and the parts sum to its minutes" "60 60" \
+  "$(rp_parts "$RP" | tr ' =' '\n ' | awk '$1 == "minutes" { m = $2 + 0 } $1 != "minutes" && $1 != "runs" { s += $2 } END { print m, s }')"
+RP_L="$(rp_report "$RP" | grep '^landings: ')"
+expect_contains "(rp3-pre) the line counts the row's two runs, not its probes" "· runs: green=1 red=1 none=0 discarded=0 red-then-green=0 run=0 absent=0 ·" "$RP_L"
+expect_absent "(rp3) AC-13.2 …and holds no reused=" "reused=" "$RP_L"
+RPM="$(ll_world)"
+anchor fn payload/scripts/lib/line.sh '${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"}' _line_verdict_put ''
+( eval "$(declare -f _line_verdict_put | sed "$ANCHOR_SED")"; rp_plant "$RPM" )
+expect_contains "(rp4m-pre) the mutant wrote its verdicts with no asked=" "|admitted=$(rp_e 48)|width=1|" "$(ll_ev "$RPM" verdict)"
+expect_eq "(rp4m) MUTANT the writer drops asked=: the gate's minutes fall to the queue" "${RP_P/queue=12.0 gate=14.0/queue=26.0 gate=0.0}" "$(rp_parts "$RPM")"
+# §ASK's landing started a drainer: it wrote its start, and its stop once no entry was left.
+rp_stopped() { ll_ev "$RK" drain | grep -q '|state=stop|'; }
+wait_for 30 rp_stopped
+expect_eq "(rp5) the drainer recorded its start and its stop" "start: stop:idle" \
+  "$(ll_ev "$RK" drain | while IFS= read -r v; do printf '%s:%s ' "$(ll_field "$v" state)" "$(ll_field "$v" why)"; done | sed 's/ $//')"
 
 finish
