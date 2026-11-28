@@ -13,7 +13,7 @@
 # proof it is. What is unproved is the difference since the head a
 # proof names; `proof_state` (T5, beside these) is the reader that judges that difference.
 #
-# THE HEAD IS NEVER AN OPERAND, AND IT IS THE HEAD THE EVIDENCE READ (wave-26 T14; review 7 F1).
+# THE HEAD IS NEVER AN OPERAND, AND IT IS THE HEAD THE EVIDENCE READ.
 # `proof_attested` reads it out of the evidence itself — a full run's `head=<sha> dirty=<n>`
 # header, or a review's `reviewed: <a>..<b>` line — and holds it against the checkout of the
 # plan's `working-branch:`: a run must have read that checkout's head on a clean tree, a review
@@ -567,7 +567,7 @@ PROOF_READING
 }
 
 # proof_word_in <value> <set> -> 0 when <value> is one of the space-separated words of <set>,
-# whole: a value holding a space matches no word (wave-27 T41; review pass 10 F2).
+# whole: a value holding a space matches no word.
 # Every list this library splits is split on its own separators, never its caller's: a card calls in under a tab.
 proof_word_in() {
   local w IFS=$' \t\n'
@@ -584,7 +584,7 @@ proof_word_in() {
 #     shown: <n> <command>             for a finding the table sends to fix
 #     debt: <kind> <concept> <path>:<line>[, <path>:<line>...]   a debt finding
 #
-# A READER'S RATING IS FINAL (wave-31 T32; D6, REQ-6 AC-6.3). Wave-28 T41 let a finding carry
+# A READER'S RATING IS FINAL. Wave-28 T41 let a finding carry
 # `unsure: <n> <what is not known>` and owe a check, written as a `check:` line of `## SDLC State` that
 # held `current 8` until `finding-check` settled it. All of it is gone: an `unsure:` line is an ordinary
 # line of the record, read by nothing, so a finding to fix it stood in for is shown nowhere and refused;
@@ -618,8 +618,8 @@ proof_priority() {
   printf '%s' "$_PROOF_P"
 }
 
-# _proof_priority_var <S> <reach> -> proof_priority's cell in `_PROOF_P` and no fork, for the batch reader
-# (wave-28 T72), which asks it once per finding of every bound reading.
+# _proof_priority_var <S> <reach> -> proof_priority's cell in `_PROOF_P` and no fork, for the batch reader,
+# which asks it once per finding of every bound reading.
 _proof_priority_var() {
   local c IFS=$' \t\n'
   _PROOF_P=""
@@ -654,7 +654,7 @@ proof_findings() {
 }
 
 # proof_record_debts <record> -> the `debt` rows proof_findings gives, read from every flush-left `debt:`
-# line of ANY record, a `reviewed:` line or not (wave-36 T13; D13, REQ-7 AC-7.2, census C24): a writer's or
+# line of ANY record, a `reviewed:` line or not: a writer's or
 # the orchestrator's `assumptions.md` hole line is read as a reading's is, by the one debt arm below, and
 # refused in its words. The kinds are PROOF_DEBT_KINDS', so a caller widens them by setting it for the
 # call (the debt verb hands lib/debt.sh's DEBT_KINDS, `hole` among them). Exit 0, nothing printed for a
@@ -741,8 +741,8 @@ proof_findings_result() {
   printf '%s\n' "$_PROOF_RESULT"
 }
 
-# _proof_result_var <proof_findings lines> -> proof_findings_result's word in `_PROOF_RESULT`, with no fork
-# (wave-28 T72): the batch reader asks it once per bound reading, and a fork per ask is most of its cost.
+# _proof_result_var <proof_findings lines> -> proof_findings_result's word in `_PROOF_RESULT`, with no fork:
+# the batch reader asks it once per bound reading, and a fork per ask is most of its cost.
 # A finding line is one with a fifth field, the priority.
 _proof_result_var() {
   local a b c d p _r any=0 fix=0
@@ -767,10 +767,10 @@ proof_finding_lines() {
 # proof_finding_rating <plan> <record>#<n> <S> <reach> -> `<S> <reach> <priority>`, the rating a
 # REGISTERED finding is read at and the priority it takes.
 #
-# THE SEAM FOR THE EFFECTIVE RATING (wave-28 T15 left it unbuilt; T42 fills the move). Every read of a
+# THE SEAM FOR THE EFFECTIVE RATING. Every read of a
 # registered record's findings passes each finding through here, and this is the one place the
-# effective rating is applied. The rating is the one the record wrote: a reader's rating is final
-# (wave-31 T32; D6), so no line of the plan re-rates it. The priority is the table's for that rating
+# effective rating is applied. The rating is the one the record wrote: a reader's rating is final,
+# so no line of the plan re-rates it. The priority is the table's for that rating
 # (`proof_priority`); a move to defer or fix (`_proof_moved_to`) replaces
 # the priority alone, so the third word is the one a move changes — except that an S1 is never
 # deferred, whoever moved it. A move to fixed (`to=fixed row=<T>`) puts the
@@ -903,8 +903,8 @@ _proof_reading_result() {
 }
 
 # _proof_reading_result_var <as _proof_reading_result> -> its answer in `PROOF_DERIVED`, with no fork, leaving
-# `_PROOF_FIXED_IDS` set for the reading. The fixes' landings are held on the walk by `_facts_born_landings`
-# (wave-36 T7), which reads `proof_fixed` itself.
+# `_PROOF_FIXED_IDS` set for the reading. The fixes' landings are held on the walk by `_facts_born_landings`,
+# which reads `proof_fixed` itself.
 _proof_reading_result_var() {
   local plan="$1" droot="$2" ev="$3" res="$4" tab
   PROOF_DERIVED="$res"; _PROOF_FIXED_IDS=""
@@ -1140,7 +1140,7 @@ proof_checkout() {
 # evidence attests, exit 0; or exit 1 with one sentence on stdout saying why not and what to do (the verb's refusal).
 # <head> is the working head the evidence is held against: `proof-add` hands it the working branch's ref
 # (`proof_branch_head`, the judge's one reading of the head) and its repository as <checkout>, so a branch no
-# checkout holds is read as the judge reads it (wave-36 T12; D13, AC-7.4; C30). With none, <checkout>'s HEAD.
+# checkout holds is read as the judge reads it. With none, <checkout>'s HEAD.
 # "The checkout's HEAD" below means that head.
 #   floor  THE LOG OF A RUN, IN THE FLOOR'S ONE GRAMMAR: its first
 #          `head=<40-hex> dirty=0` line and its last line `rc=0`, nothing between read, whatever
@@ -1153,14 +1153,13 @@ proof_checkout() {
 #          older head is a true proof of that older head, and what landed since is unread.
 #          <a> must be a commit on <b>'s history, and at or before what the plan already has
 #          read (a review proof only): its last review proof's head, or with none its base, so no
-#          commit between two review proofs goes unread (wave-26 T62; critic 2 K2-F2). A plain
+#          commit between two review proofs goes unread. A plain
 #          review proof (no <question>) with no <plan>, or on a plan with no base that is a commit
 #          here, is held to the other checks alone. With a <question>, the last review proof is
 #          that question's own: each question is its own chain, so a reader of
 #          one question is never held to where another question's reading ended. A question's
 #          first reading on a plan with no base, a base that is not a commit id (`HEAD`, a branch)
-#          or one that names no commit here is refused, naming the frontmatter line to add
-#          (wave-27 T45; review pass 13 F1; T14, review pass 20 F1).
+#          or one that names no commit here is refused, naming the frontmatter line to add.
 #   task   whichever of the two the evidence carries, the run header first (A-T14.9).
 #   check  the release-check verb's log: its FIRST line after any `check-changed:
 #          <path>` lines (T31; review pass 22 B1) is `head=<40-hex> rc=0`, which says the declared
@@ -1200,7 +1199,7 @@ proof_attested() {
     fi
     if [ "$sha" != "$head" ]; then _proof_read_elsewhere "$ev" "$sha" "$head"; return 1; fi
     [ "$dirty" = 0 ] || { _proof_read_dirty "$ev" "$dirty"; return 1; }
-    # THE RUN MUST ALSO HAVE PASSED (wave-26 T5; review 10 F1). A header says which head a run
+    # THE RUN MUST ALSO HAVE PASSED. A header says which head a run
     # read, not how it ended: a red run, or a note that quotes the header, attests the head all
     # the same, and the full-run wall reads a proved head as needing no run. So the runner's own
     # verdict, `Gating: <n> passed, <m> failed` (tests/run.sh), must follow the header with n > 0
@@ -1248,7 +1247,7 @@ proof_attested() {
       printf 'the review in %s read up to %s, which is not on the working branch (at %s); review that branch and name its commit' \
         "$ev" "$(printf '%s' "$bh" | cut -c1-12)" "$(printf '%s' "$head" | cut -c1-12)"; return 1
     fi
-    # WHERE THE RANGE STARTS IS ATTESTED TOO (wave-26 T62; critic 2 K2-F2). Only its end was read,
+    # WHERE THE RANGE STARTS IS ATTESTED TOO. Only its end was read,
     # so `<head~1>..<head>`, or a start that is no commit at all, proved every commit before it.
     a="${rng%%..*}"
     case "$a" in
@@ -1274,7 +1273,7 @@ proof_attested() {
       if [ -n "$since" ] && { [ "$what" != "the plan's base" ] || proof_base_id "$since"; }; then
         sh="$(git -C "$co" rev-parse --verify -q "$since^{commit}" 2>/dev/null)"
       fi
-      # A QUESTION'S FIRST READING NEEDS THE BASE (wave-27 T45; review pass 13 F1). With no base to
+      # A QUESTION'S FIRST READING NEEDS THE BASE. With no base to
       # hold its start, a reading of the last commit alone would stand for every commit before it,
       # and the judge would call the question covered. Nothing is derived in the base's place.
       if [ -n "$q" ] && [ "$what" = "the plan's base" ] && [ -z "$sh" ]; then
@@ -1427,7 +1426,7 @@ PROOF_FOLD
 }
 
 # _proof_floor_log <evidence> <working head> <checkout> [<plan>] [<root>] -> the 40-hex head the log read, exit 0;
-# or exit 1 with the refusal's sentence (wave-36 T35; D13, AC-7.10; the synth-vision filing). THE FLOOR'S ONE
+# or exit 1 with the refusal's sentence. THE FLOOR'S ONE
 # GRAMMAR. What a project's regression is belongs to the project; the judge asks only that a run of it read a
 # clean working head and said how it ended, so it reads two lines of the log the run left and nothing between:
 #   the header  the first line that opens `head=`, read as `head=<40-hex> dirty=<n>`: <n> must be 0, and the head
@@ -1459,7 +1458,7 @@ _proof_floor_log() {
     m="$(_proof_log_awk '/^Gating: [0-9]+ passed, [0-9]+ failed$/ { m = $4 } END { print m + 0 }' "$ev" 2>/dev/null)"
     [ "$nred" = "$m" ] || { printf 'the run in %s counts %s failed but its Failed: block names %s; cite the whole log of a full run, as tests/run.sh wrote it' "$ev" "$m" "$nred"; return 1; }
   fi
-  # THE LOG IS A RUN THE MACHINE RECORDED (wave-37 T4; D7, AC-6.1; ADR-057): the grammar above is read first, then
+  # THE LOG IS A RUN THE MACHINE RECORDED: the grammar above is read first, then
   # one `ev=run` line of the plan's landing record must match the log on head, exit and hash (`_proof_floor_match`).
   run="$(_proof_floor_match "$ev" "$plan" "$root" "$sha" "$rc")" || { printf '%s' "$run"; return 1; }
   # A RUN AT AN ANCESTOR STANDS WHERE THE JUDGE SAYS IT DOES: the head is covered when every commit after the run is
@@ -1519,7 +1518,7 @@ _proof_run_key() {
   else printf '%s' "$real"; fi
 }
 
-# THE RUN LINE (wave-37 T4; D7, REQ-6 AC-6.1, AC-6.2; ADR-057). `floor-run` (hooks/session-poker.sh), right after it
+# THE RUN LINE. `floor-run` (hooks/session-poker.sh), right after it
 # writes its log, and booked.sh's run close each append one line per run to the plan's landing record (lib/line.sh
 # `line_event <plan> run`, through `_wt_proofs_put`):
 #
@@ -1529,7 +1528,7 @@ _proof_run_key() {
 # exit 0; or exit 1 with the refusal's sentence. The runs are the reader's `run` facts of the plan's run (`_proof_facts`),
 # and a refusal names the plan's record (`proof_debt_record`) where they are written. A run is the log's
 # when its `log=` names it (`_proof_run_key`) or its `sha256=` is the log's hash (a byte copy under record/, the only
-# place proof-add cites from; A-T4-2). One whose sha256=, head= and rc= all equal the log's as it is now is its run.
+# place proof-add cites from). One whose sha256=, head= and rc= all equal the log's as it is now is its run.
 # Else a line naming the log by path that differs is refused "the log changed since its run", naming the first fact
 # that differs (sha256, then head, then rc); else "no run recorded for this log". THE HASH BINDS THE LOG, not the line:
 # the record can be written by hand, but a log edited after its run no longer matches the run that wrote it. Runs that
@@ -1586,7 +1585,7 @@ proof_floor_run() {
 }
 
 # proof_floor_retired <root> -> exit 0 with the refusal's sentence when <root>'s `.bionic/config.yaml` carries
-# `floor-attestation:` (wave-36 T35; D13, AC-7.10). Wave-28 T75's key named a person's record that a run passed as
+# `floor-attestation:`. Wave-28 T75's key named a person's record that a run passed as
 # the floor; a log is the fact, so nothing reads the key, and a config that still carries it is refused by its name
 # rather than passed over. Exit 1, nothing printed, otherwise (no <root> included). `proof_attested floor`, so
 # `proof-add floor`, and `floor-run` ask it first.
@@ -1612,7 +1611,7 @@ proof_plan_base() {
 
 # proof_base_id <value> -> 0 when <value> has the shape of a commit id, 7 to 40 hex. A word that git
 # would resolve (`HEAD`, a branch, a tag) moves with the checkout, so it is no base, as a value that
-# names no commit is none (wave-27 T14; review pass 20 F1).
+# names no commit is none.
 proof_base_id() {
   case "${1:-}" in ''|*[!0-9a-fA-F]*) return 1 ;; esac
   [ "${#1}" -ge 7 ] && [ "${#1}" -le 40 ]
@@ -2007,7 +2006,7 @@ proof_hold_end() {  # -> the directory proof_hold_begin opened removed, and noth
 # folds afresh is served only what the same facts give. A caller that holds the units library's
 # facts (`_units_fold`) adds their key the same way; facts held as a string have no key, so their answer is computed.
 # Only an answer that exited 0 is kept, so a failure is heard again at every ask. Outside a held command every ask
-# computes, as before. Each compute counts `derive <name> <key>` (tests/speed-counts.test.sh), `-` for an unkept one.
+# computes. Each compute counts `derive <name> <key>` (tests/speed-counts.test.sh), `-` for an unkept one.
 # _proof_derive <name> <key> <function> <args…> -> what <function> <args…> prints, and its exit. The caller has made the
 # facts the answer reads ready (`proof_facts_at`), and hands an empty <key> for an argument the key cannot cover, so
 # that answer is computed.
@@ -2321,7 +2320,7 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
   proof_facts_at "$plan" || return
   _proof_reader_load || return 1
   # Inside a held command the question reads the command's file read into this shell, and the step and an approval are
-  # answered from it in a variable; outside it the string as before.
+  # answered from it in a variable; outside it the string.
   if [ -n "$_PROOF_FACTS_FILE" ]; then
     reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || return 2
     case "$1" in
@@ -2548,7 +2547,7 @@ _proof_roots_load() { bionic_need roots.sh docs_root; bionic_need roots.sh confi
 _proof_prose_load() { bionic_need prose.sh prose_path; bionic_need prose.sh prose_list; return 0; }
 
 # proof_state <plan> <tree> -> whether the plan's last regression proof stands at the working head, one
-# line (wave-31 T25; REQ-4 AC-4.1, REQ-13 AC-13.4; D3; A-orch-23; wave-35 T9: D8, AC-1.3):
+# line:
 #
 #     covered<TAB><head>       the proof names the working head and its whole run left nothing red; <head>
 #                              is the working head judged, which the full-run wall names
@@ -2565,7 +2564,7 @@ _proof_prose_load() { bionic_need prose.sh prose_path; bionic_need prose.sh pros
 # naming a commit; no line of it offers a whole run. A log missing any of the three, or one whose first field is
 # anything else, is refused as no readback.
 #
-# (wave-26 T5; REQ-3, D6.) THE ONE PLACE THAT RUNS GIT FOR THE FLOOR'S STATE. The dispatch wall asks
+# THE ONE PLACE THAT RUNS GIT FOR THE FLOOR'S STATE. The dispatch wall asks
 # this and judges nothing itself. <tree> is the project root: its repository holds the working branch,
 # and its docs tree holds the plan's landing record.
 #
@@ -2758,7 +2757,7 @@ proof_unproved_needs() {
 }
 
 # _proof_floor_judge <plan> <tree> <head> -> the floor's state at <head>, one line: `covered`, `owed<TAB><suites>`
-# or `uncovered<TAB><reason>` (wave-35 T9; D8, D9, AC-1.3 to AC-1.6). THE JUDGE, which proof_state and facts_state
+# or `uncovered<TAB><reason>`. THE JUDGE, which proof_state and facts_state
 # both ask. The plan's last `kind=regression` proof names F and the suites its whole run left red (`owed=`); a suite
 # the plan carries as inherited debt (`proof_inherited`) is not owed. At F the reds decide. Past F (`_proof_past_f`),
 # each commit on the first-parent line after F is excused (its tree is its parent's, it changed docs only, or it is a
@@ -2769,7 +2768,7 @@ proof_unproved_needs() {
 # close can be placed (F or the head is no commit, or F is not behind the head) every red stays open. Only a floor
 # with no open red asks the commits, and reads covered or uncovered. BOTH CALLERS ASK
 # `proof_floor_absent` FIRST and answer an absent floor themselves, so the judge never sees a plan with no floor
-# line; the call it made here never decided (wave-36 T12; C35). Should one reach it, the empty head is no commit
+# line; the call it made here never decided. Should one reach it, the empty head is no commit
 # and the answer is uncovered, the safe direction.
 # _proof_floor_base <plan> <tree> -> 0 with _PF_H, the last regression proof's head as a commit, and _PF_OWED, the
 # suites that proof's whole run left red less the plan's inherited debt; 1, _PF_H empty, when that head is no commit here,
@@ -2991,8 +2990,7 @@ proof_regression() {
 }
 
 # facts_owed <rigor> <scale> [<tree>] [<plan>] -> one line per fact a run owes, exit 0; nothing and
-# exit 1 when <rigor> is not one PROOF_DEALING knows or <scale> is no row of the scale profile
-# (wave-27 T9; D2):
+# exit 1 when <rigor> is not one PROOF_DEALING knows or <scale> is no row of the scale profile:
 #
 #     floor                                          the full run, proof_state's question; not
 #                                                    dealt when <plan> reads `regression: no`
@@ -3180,7 +3178,7 @@ proof_debts_open() {
 # writes (T31; review pass 22 S3), so a later failure at one head is never hidden by an earlier pass.
 # With no line at <head>, uncovered from the newest one's head, and absent with none. It is a command
 # run at a head, so a docs-only tail does not carry it.
-# A DECLARED DEBT (wave-27 T31, T67; D23 as amended), one per suite and token the run's landing record
+# A DECLARED DEBT, one per suite and token the run's landing record
 # owes (`proof_debts`: what `land` wrote, never a plan line), is covered by a green run of that suite,
 # or a regression proof, dated after the red landing and after the token cleared, and absent otherwise
 # (`_facts_debt`); so `current 8`, close-out and the tick's integrate row, which all ask this judge,
@@ -3190,7 +3188,7 @@ proof_debts_open() {
 # either scope) and its waivers (`waived: question=<q> head=<sha> …`), in section order, which is the
 # order they were written. `proof_attested` held each reading, when the verb wrote
 # it, to start at or before its question's last head, and a question's first reading at or before
-# the plan's base, refusing it on a plan with no base (wave-27 T45; review pass 13 F1, F9). So the
+# the plan's base, refusing it on a plan with no base. So the
 # judge, too, judges only a plan whose base-sha: is a commit: with none, the start of no chain can be
 # held, and it exits 2, for every dealing owes a reading. <head> must resolve to a commit, or it exits
 # 2, and each line's head is compared with the commit it resolves to, never as a string. The
@@ -3229,7 +3227,7 @@ proof_debts_open() {
 # this shell, and through the command's directory in its subshells and other processes. Its print, its words on stderr
 # and its exit are served as they were made. The key names the head as the commit it resolves to, so a branch that
 # moves is a new key; and the fold it names is the log's, so a decider is never served an answer made of the kept file.
-# Outside a held command it is computed at every ask, as before.
+# Outside a held command it is computed at every ask.
 _FS_HELD_KEY=""; _FS_HELD=""
 facts_state() {
   local _fs_k="" _fs_f="" _fs_got="" _fs_tmp _fs_e
@@ -3295,7 +3293,7 @@ _facts_state_judge() {
       "$plan" "${rigor:-none}" "${scale:-none}" >&2
     return 2
   }
-  # THE HEAD AND THE BASE ARE COMMITS (wave-27 T45; review pass 13 F1, F10), or nothing is judged.
+  # THE HEAD AND THE BASE ARE COMMITS, or nothing is judged.
   x=""; [ -n "$tree" ] && [ -n "$head" ] && x="$(git -C "$tree" rev-parse --verify -q "$head^{commit}" 2>/dev/null)"
   [ -n "$x" ] || { printf 'facts_state: the head %s is no commit here\n' "${head:-(none)}" >&2; return 2; }
   head="$x"
@@ -3381,9 +3379,9 @@ PROOF_CHAIN
         # the reading failing. The commit that landed the fix is a born landing on the walk.
         if [ "$wt" = fact ]; then _proof_reading_result_var "$plan" "$droot" "$we" "$wr" "$wh" "$tree" "$fixed" || { _facts_unread "$plan"; return; }; wr="$PROOF_DERIVED"; fi
         if [ "$pt" = fact ]; then _proof_reading_result_var "$plan" "$droot" "$pe" "$pr" "$ph" "$tree" "$fixed" || { _facts_unread "$plan"; return; }; pr="$PROOF_DERIVED"; fi
-        # THE QUESTION'S CHAIN: its newest link, whole or piece, covered to its head and extended by the walk
-        # (wave-36 T7; D9), on which a review-born landing holds whichever registered reading bore it (wave-39 D7,
-        # ADR-062). One walk per question and head, however many lines of the question ask it.
+        # THE QUESTION'S CHAIN: its newest link, whole or piece, covered to its head and extended by the walk,
+        # on which a review-born landing holds whichever registered reading bore it.
+        # One walk per question and head, however many lines of the question ask it.
         if [ -z "$pt" ]; then st=absent
         elif [ "$pt" = fact ] && [ "$pr" = fail ]; then st="failing	$pe"
         else
@@ -3476,7 +3474,7 @@ _facts_debt() {
       clear="$(proof_approval_lines "$plan" | awk -v n="${tok#approval:}" '
         { m = split($0, w, /[ \t]+/); if (m < 3 || w[2] != n || w[3] != "by") next
           for (i = 4; i <= m; i++) if (w[i] ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/) { print w[i]; exit } }')"
-      # The later of the approval and the red landing (wave-27 T67; review pass 46 B1).
+      # The later of the approval and the red landing.
       if [ -n "$clear" ] && [[ "$landed" > "$clear" ]]; then clear="$landed"; fi ;;
     ext:?*) clear="$landed" ;;
     *) clear="" ;;
@@ -3541,7 +3539,7 @@ _facts_docs_prefix() {
 # run's landing record (`proof_debt_record`) whose row's
 # `- <T>:` line carries a born marker (lib/units.sh `units_born_marks`), and each commit `proof_fixed` names,
 # review-born. A plan with no marker and no fixed finding asks the units library once.
-# THE ASKERS (wave-36 T31; THE PROVENANCE GUARD since wave-39 D7, ADR-062): <questions> names, space-separated, the
+# THE ASKERS: <questions> names, space-separated, the
 # questions whose registered readings bore the row, and is empty for a floor-born one. A review-born landing whose
 # list is non-empty holds on every chain (`_facts_basis`); an empty list is the guard. A marker's `of=<record>#<n>`
 # (lib/units.sh `units_born_findings`) and a fixed finding's `<record>#<n>` name a record; the registered review
