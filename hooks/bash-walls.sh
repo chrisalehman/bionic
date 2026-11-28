@@ -173,12 +173,11 @@ bw_open_asks() {
 }
 
 # THE SEAL, FIRST. A commit of a bound run is compared with that run's seal before the
-# engagement test and before any costly read: the collector below derives readings and the
-# gate folds the log, and a hook that runs past its ten seconds admits the commit, so a run
-# changed around the tool is refused here or not at all. It costs one digest of the plan and
-# one of the log. On a change the seal's wall alone is folded, and nothing after it runs. A
-# commit placed in another repository is not this run's, as the gate itself judges it. A
-# session with no seal standing (a run the appender has not sealed yet) is not compared.
+# engagement test and before any costly read: a hook that runs past its ten seconds admits the
+# commit, so a run changed around the tool is refused here or not at all. On a change the seal's
+# wall alone is folded, and nothing after it runs, unless the commit is placed in a tree off the
+# working branch (lib/walls.sh `wall_seal_tree_free`), a writer's own, which is judged as any other.
+# A commit placed in another repository is not this run's, and a run with no seal is not compared.
 BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
 case "$COMMAND" in
   *commit*)
@@ -186,7 +185,7 @@ case "$COMMAND" in
     # refuses it in its own words, naming what cannot be opened.
     if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
        && git_argv_has_sub "$COMMAND" commit && ! eg_commit_outside_root && _run_seal; then
-      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
+      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1 || ! wall_seal_tree_free "$BIONIC_BOUND_PLAN" || SEAL_LINE=""
     fi ;;
 esac
 case "$SEAL_LINE" in
