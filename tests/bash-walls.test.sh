@@ -842,8 +842,8 @@ expect_status "CARRY-c: in default mode the budgeted agent's ls -la passes" 0 "$
 expect_eq "CARRY-c2: …left as typed: no rewrite staged" "no" "$(has_updated_input)"
 
 section "§INPUT — the payload is read in the shell to the value \$(cat) gave"
-# Fixture fidelity: the hook's own read lines under its `set -uo pipefail`, beside `$(cat)` on the same bytes, then
-# the hook itself. fails-when: a trailing line end is kept (INPUT-1), or no payload is judged (INPUT-3).
+# Fixture fidelity: the hook's read lines beside `$(cat)` on the same bytes, then the hook.
+# fails-when: a trailing line end is kept (INPUT-1), or no payload is judged (INPUT-3).
 IN_READ="$(/usr/bin/grep -F -e "IFS= read -r -d '' BIONIC_INPUT" -e 'BIONIC_INPUT="${BIONIC_INPUT%' "$HOOK")"
 expect_eq "INPUT-0 the hook's two read lines are found" 2 "$(printf '%s\n' "$IN_READ" | awk 'END { print NR }')"
 for IN_C in '{"a":1}' $'{"a":1}\n' $'{"a":1}\n\n' ''; do

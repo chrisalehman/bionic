@@ -179,15 +179,15 @@ expect_block "27d …and with that file gone is refused for it, named as before"
 
 section "Section 28: a criterion's cells are read in the shell"
 
-mc_home() {  # <test type> <evidence> -> 26d's admitted sandbox, its criterion of that type, its newest proof that evidence
+mc_home() {  # <test type> <evidence> -> 26d's sandbox, its criterion of that type and newest evidence
   local h p; h=$(wg_home walk.md); p="$h/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
   printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s|at=2026-10-24T00:00:03Z\n' "$2" >> "$(plan_fixture_log "$p")"
   sed -i '' "s/| AC-1\.1 | hermetic |/| AC-1.1 | $1 |/" "$p"; seal_fixture "$p"; printf '%s' "$h"
 }
+mc_block() { expect_block "28$1" "$(mc_home "$2" "$3")" 'git commit -m "x"' "$4"; }  # <id and label> <type> <evidence> <words>
 expect_allow "28a a cell naming a file under record/ is admitted" "$(mc_home hermetic record/generic-evidence.md)" 'git commit -m "x"'
-expect_block "28b …an unknown test type is refused for its tier" "$(mc_home bogus record/generic-evidence.md)" 'git commit -m "x"' "tier is unknown"
-expect_block "28c …blanks are refused as blank" "$(mc_home hermetic '  ')" 'git commit -m "x"' "evidence is blank"
-expect_block "28d …a live N/A is refused as n/a" "$(mc_home live N/A)" 'git commit -m "x"' "evidence n/a"
-expect_block "28e …a path climbing out is refused" "$(mc_home hermetic record/../generic-evidence.md)" 'git commit -m "x"' "climbs out of record/"
-
+mc_block "b an unknown test type is refused" bogus record/generic-evidence.md "tier is unknown"
+mc_block "c blanks are refused" hermetic '  ' "evidence is blank"
+mc_block "d a live N/A is refused" live N/A "evidence n/a"
+mc_block "e a path climbing out is refused" hermetic record/../x.md "climbs out of record/"
 finish
