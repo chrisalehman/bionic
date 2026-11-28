@@ -51,27 +51,21 @@ fi
 # re-runs by hand — and it rides here because sourcing this seam is the one thing every
 # suite in the tree already does.
 #
-# THE TEST IS THE INTERPRETER, NOT A MARKER (critic K-4). This guard used to
-# re-exec only while `BIONIC_TEST_INTERPRETER_PINNED` was empty — a variable that
-# ASSERTS the conclusion, with nothing checking that the interpreter actually is
-# `/bin/bash`. `tests/run.sh` exports it to every descendant of a run, so any
-# hand-run started from inside a suite, a debugger, or a shell that had once run
-# the runner inherited it and reported bash 5.3 while saying nothing:
+# THE TEST IS THE INTERPRETER, NOT A MARKER. The guard reads the running interpreter and
+# nothing else. `tests/run.sh` exports `BIONIC_TEST_INTERPRETER_PINNED` to every descendant
+# of a run, so a hand-run started from inside a suite, a debugger, or a shell that once ran
+# the runner inherits it, and a guard keyed on that marker would skip the pin there in silence:
 #
 #   $ BIONIC_TEST_INTERPRETER_PINNED=1 /opt/homebrew/bin/bash tests/probe.sh
 #   interpreter: 5.3.15(1)-release          <- pin skipped, silently
 #
-# That is this repository's own fail-closed-constants doctrine inverted: a
-# fixture going inert on an inherited env pin. The condition now reads the
-# running interpreter and nothing else; the marker is still exported, and
-# `tests/run.sh` still exports it, as a RECORD that a run built the pin — but it
-# no longer decides.
+# The marker is still exported, as a RECORD that a run built the pin, but it never decides.
 #
 # EXACTLY ONCE, AND IT CANNOT LOOP. After `exec /bin/bash "$0"`, `$BASH` is the
 # path the shell was invoked by — `/bin/bash` — so the condition is false in the
 # re-executed copy and the pin fires once. The one host on which that would not
-# hold is one where `/bin/bash` is a wrapper for some other shell, and there the
-# old marker would have hidden an infinite loop; so the target is ASKED, once,
+# hold is one where `/bin/bash` is a wrapper for some other shell, where the re-exec would
+# loop; so the target is ASKED, once,
 # on the re-exec path only, and a `/bin/bash` that does not report itself is
 # announced on stderr instead of exec'd.
 #
@@ -91,12 +85,9 @@ fi
 #
 # ── THE INTERPRETER PIN: ONE FUNCTION, OWNED HERE
 #
-# The re-exec above gives the SUITE /bin/bash. It used to give nothing to what the suite starts:
-# a suite typed at a prompt ran under 3.2 while every `bash "$HOOK"` it spawned took PATH's
-# 5.3, and tests/run.sh, which put `bash -> /bin/bash` first on PATH for its whole run, never
-# showed that world. A 5.x-only `case` arm in a shipped hook was green at every hand-run for
-# weeks and red only in the full run. Two pins were two worlds, so there is one, here, and
-# tests/run.sh calls it for its run instead of carrying its own.
+# The re-exec above gives the SUITE /bin/bash; the pin gives it to what the suite starts, so a
+# `bash "$HOOK"` a suite spawns takes the same interpreter at a hand-run as in the full run.
+# There is one pin, here, and tests/run.sh calls it for its run instead of carrying its own.
 #
 # bionic_interpreter_pin <root> builds <root>/pin holding one entry, `bash -> /bin/bash`, puts
 # it first on PATH and exports PATH and the record marker. The REST of PATH is the caller's
@@ -106,12 +97,12 @@ fi
 # symlink and nothing else, and removing it while another suite's children resolve `bash`
 # through it would be the race. An entry already there is never replaced, for the same reason.
 #
-# THE ROOT IS ABSOLUTE OR IT IS REFUSED (T69). A relative root is a path from `.`, so a walk of it would judge the cwd and
+# THE ROOT IS ABSOLUTE OR IT IS REFUSED. A relative root is a path from `.`, so a walk of it would judge the cwd and
 # what lies below it and never the cwd's ancestors, while PATH carries the pin's absolute physical path through every one
 # of them. It is refused, `<root> is not an absolute path`, before any walk, and never repaired with $PWD: that would
 # judge a path the caller never named. The same rule is why `cd` below never consults CDPATH: it does so only for a
 # path that is not absolute. A root carrying a control character (a newline in TMPDIR) is refused before that, as
-# the first check, `<root> carries a control character` (T73), and every line this file prints shows such a
+# the first check, `<root> carries a control character`, and every line this file prints shows such a
 # character as `?`: one refusal is one line.
 # THE PIN'S WHOLE PATH IS JUDGED, FROM `/` DOWN, BY ONE PREDICATE (provenance below). Whoever can write a
 # directory that holds one of the path's components renames it away and puts their own in its place, between this
@@ -145,10 +136,10 @@ fi
 # the two would pass the judge through where it leads, and an entry that vanished before the owner read would pass
 # it too. Once the owner read has found this user's own entry, no one else can rename, unlink or replace it in a
 # sticky or 0700 holder, so every later reader that follows reads this user's own object. And PATH carries the
-# pin's PHYSICAL path, so no link on it is followed when a child runs `bash`. It is taken by `cd -P` and `pwd -P`
-# (T73): a `cd` without -P is LOGICAL, it removes `<component>/..` as text before it calls chdir, while the walk,
-# the mkdir, the hold and the judge hand `..` to the kernel, which resolves it through the link. `/tmp/lnk/../r`
-# was judged and built under lnk's target and PATH took `/tmp/r`, a directory nobody judged.
+# pin's PHYSICAL path, so no link on it is followed when a child runs `bash`. It is taken by `cd -P` and `pwd -P`:
+# a `cd` without -P is LOGICAL, it removes `<component>/..` as text before it calls chdir, while the walk,
+# the mkdir, the hold and the judge hand `..` to the kernel, which resolves it through the link, so
+# `/tmp/lnk/../r` would be judged under lnk's target while PATH took `/tmp/r`, a directory nobody judged.
 # The owner is read by _bionic_pin_owner, which prints the raw uid and is the one place a test stubs `stat`. The
 # root and the pin must be owned by THIS user (`-O`, the effective uid, a second reader of the owner and
 # stricter than the rule above): they are made here, so nothing else is expected. A refusal returns
@@ -232,7 +223,7 @@ _bionic_pin_open() {  # _bionic_pin_open <dir> [any] — succeeds when another u
   _bionic_pin_trusted "$owner" || { _BIONIC_PIN_OPEN="is owned by uid ${owner:-unknown}, who is not $_BIONIC_PIN_TRUSTED_WHO"; return 0; }
   return 1
 }
-# The walk takes an absolute path only: bionic_interpreter_pin refuses a relative root before it calls it (T69), and a
+# The walk takes an absolute path only: bionic_interpreter_pin refuses a relative root before it calls it, and a
 # link's target is made absolute below. Handed a relative path anyway it walks it from `/`, as if it began there; it has
 # no rule for `.`, and none is needed (the no-absolute-test mutant of the suite, 7.86, is handed one and builds).
 _bionic_pin_links() {  # _bionic_pin_links <path> <depth> [<top>] — prints why a component of <path> can be replaced; nothing when none can
@@ -331,12 +322,11 @@ _bionic_pin_remedy() {  # _bionic_pin_remedy <root> — prints what to do about 
 # THE HAND-RUN PATH. A relative TMPDIR makes a relative root, which the function refuses by name. The seam calls the function right after its re-exec — in the /bin/bash copy,
 # or in a suite started under /bin/bash in the first place — unless the first PATH entry is
 # already a pin (a suite tests/run.sh launched, or one this seam already pinned). The test is
-# the directory, not the marker, for the reason the re-exec's test is the interpreter (K-4).
+# the directory, not the marker, for the reason the re-exec's test is the interpreter.
 #
-# A REFUSED PIN STOPS THE RUN, AS THE RUNNER STOPS.
-# This path used to end `|| :`, so a refused pin printed its line and the suite ran on unpinned —
-# the world a full run never gives it, which is the whole thing the pin exists to prevent. Now
-# the suite runs no check: it prints one line naming the pin's path and the reason, unsets the
+# A REFUSED PIN STOPS THE RUN, AS THE RUNNER STOPS. A suite run on unpinned is the world a
+# full run never gives it, which is the whole thing the pin exists to prevent, so the suite
+# runs no check: it prints one line naming the pin's path and the reason, unsets the
 # marker (nothing was pinned) and exits 2, the runner's own code for "nothing was run".
 if [ "${0##*/}" != "run.sh" ] \
    && [ -x "/bin/bash" ] \
