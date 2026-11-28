@@ -70,6 +70,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 
@@ -306,7 +307,7 @@ wr_row() { printf '| %s | %s | build | %s · complexity: standard | %s | 30 | RE
 {
   printf -- '---\nwave: wave-02-fx\ncanonical_sdlc_version: 15\nrelease: 9.9.0\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n'
   printf 'goals: owed · the user says what they owe (record/owed-test.md)\n---\n# fixture plan\n'
-  printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  plan_fixture_head 1
   wr_row T1 4 "The first row" —; wr_row T2 4 "The second row" —
   wr_row T3 8 "Merge it" "approval:release"
   printf '\n## Not Doing\n\n- nothing\n'
