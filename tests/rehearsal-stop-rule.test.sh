@@ -3,7 +3,8 @@
 # real commands, as tests/rehearsal.test.sh's header says; its shape, fixture and floor hold here unchanged.
 #
 #   §STOP-RULE        a stop-rule decision put with a row reading its approval: the sheet owes the decision
-#   §TRUE, §FACTS     rehearsal.test.sh's two sections, read over this state's sheet
+#   §TRUE             rehearsal.test.sh §TRUE's checks over this state's sheet
+#   §FACTS            rehearsal.test.sh §FACTS' checks over this state's sheet
 #
 # Usage: bash tests/rehearsal-stop-rule.test.sh
 

@@ -4,7 +4,8 @@
 #
 #   §FAILED-REVIEW    the build landed, a whole review registered failing and close-out refused at
 #                     Step 8: the sheet owes the waiver and the held merge
-#   §TRUE, §FACTS     rehearsal.test.sh's two sections, read over this state's sheet; §FACTS adds
+#   §TRUE             rehearsal.test.sh §TRUE's checks over this state's sheet
+#   §FACTS            rehearsal.test.sh §FACTS' checks over this state's sheet; and
 #                     a review counted once by its latest result
 #
 # Usage: bash tests/rehearsal-failed-review.test.sh

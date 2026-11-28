@@ -4,7 +4,8 @@
 #
 #   §RELEASE-WAITING  the release approval card rendered and waiting on its reply: the sheet
 #                     owes what the card put
-#   §TRUE, §FACTS     rehearsal.test.sh's two sections, read over this state's sheet; §FACTS adds
+#   §TRUE             rehearsal.test.sh §TRUE's checks over this state's sheet
+#   §FACTS            rehearsal.test.sh §FACTS' checks over this state's sheet; and
 #                     a held task naming every read it waits on
 #
 # Usage: bash tests/rehearsal-release-waiting.test.sh
