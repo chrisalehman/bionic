@@ -15,9 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder
 . "$(dirname "$0")/close-out.prelude.sh"
 
-# ============================================================
 section "RUNS: the Step-8 sweep stops every orphan run"
-# ============================================================
 #
 # THE SWEEP: a detached run
 # (booked.sh --detach) whose pid is alive and that wrote no end, left by a closing run, is an orphan;
@@ -62,9 +60,7 @@ expect_eq "RUNS.8 …and the wipe took its files with the rest of .bionic/tmp" "
 expect_eq "RUNS.9 one orphan, one line" "1" "$(printf '%s\n' "$CO_OUT" | grep -c '^orphan: ')"
 expect_eq "RUNS.10 …and the close's sweep of it is no hand event: the person's stop is still the only one" "a person stopped it" "$(pr_hands)"
 
-# ============================================================
 section "FILL — wave-33 T8 (REQ-3 AC-3.3, D8): the epic row and the continuation are written whole"
-# ============================================================
 #
 # The epic row's ADR cell was `<fill: ADRs>` when no source named one, and wave-30's still reads so; the
 # continuation carried fourteen marks the orchestrator completed by hand (A-orch-50). Close-out now writes every
@@ -116,9 +112,7 @@ rm -f "$FQ_PLUG/hooks/session-poker.sh"; printf '#!/bin/bash\nexit 1\n' > "$FQ_P
 FQ_RC=$?
 expect_eq "FILL.18 with a poker that cannot report landings the close still finishes (rc 0)" "0" "$FQ_RC"
 
-# ============================================================
 section "§REF — wave-35 T10 (REQ-1 AC-1.7, D10): the facts judge reads the working branch's ref through the one reader; a branch that names no commit stays uncovered"
-# ============================================================
 # close-out's facts judge (`facts_judge`) hands lib/proof.sh `facts_state` the head of the working branch, and it now
 # reads that head through lib/proof.sh `proof_branch_head` (`refs/heads/<branch>`), the reader `current 7`, `current 8`
 # and the floor judge share, never a checkout's and never whatever else git would resolve the bare name to. The
@@ -157,9 +151,7 @@ run_close "$PREFF" check
 expect_absent "REF-5b A-orch-16 close-out reads the branch through the one reader: a frontmatter key is not refused as none" \
   "names no working-branch" "$CO_OUT"
 
-# ============================================================
 section "§ORDER — close-out publishes the reviews part before its merge readback, so the readback reads the branch the part is on"
-# ============================================================
 # close-out merges nothing: its merge act is a readback that the working branch is reachable from the
 # integration branch, and the person's merge came first. When close-out itself renders the part (no integrate row did), it
 # publishes it BEFORE that readback, so the readback reads the branch the part is on, and holds until that tip is merged.
@@ -204,9 +196,7 @@ expect_eq "ORDER-9 after the person merges the published tip, the run closes and
 expect_eq "ORDER-9b …and rendered no second part: the branch is where the first run left it" "$OM_TIP" \
   "$(fixture_git "$PMO" rev-parse --verify -q refs/heads/wave/01-fixture)"
 
-# ============================================================
 section "§ADRS — close-out's epic row writes an ADR named by a path with no adr-<n> as the path (REQ-9 AC-9.1)"
-# ============================================================
 # The document step's pointer is the plan's `adrs:` header line, written by the orchestrator. An ADR path with no
 # `adr-<n>` gives no number, so the row carries the path as written. FIXTURE FIDELITY: mk_fixture's plan with its
 # `adrs:` line naming a record by path, as set_plan_keys writes a header key.
@@ -215,9 +205,7 @@ PAP="$(mk_fixture adrs-path)"; set_plan_keys "$PAP" - "adrs: record/wave-01-fixt
 run_close "$PAP" run
 expect_eq "AD-5 a path with no adr-<n>: the epic row is written, its ADR cell the path, never refused" "0|record/wave-01-fixture/adr.md" "$CO_RC|$(printed_adr_cell)"
 
-# ============================================================
 section "§REG: the continuation's regression line prints the full pass's state at this head from the one printer"
-# ============================================================
 # fails-when: the continuation reads the proof line alone, so over a whole run red at F whose reds two later landings
 # greened it says the whole run holds, or green, or leaves the landings since it uncounted.
 # FIXTURE FIDELITY: the run is tests/proof-at-head.test.sh's (`pah_world`, from tests/lib/proof-at-head-world.sh), laid on

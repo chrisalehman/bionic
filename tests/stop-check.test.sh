@@ -37,7 +37,7 @@ WRITER="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stop-check-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
-# ---------- assertions ----------
+# assertions
 #
 # expect_contains, expect_status are the framework's (tests/lib/assert.sh) — S9b
 # removed the private shadows (AC-12); same semantics. expect_matches (ERE via
@@ -60,7 +60,7 @@ expect_absent_ci() {  # <label> <needle> <haystack> — case-insensitive absence
     "$(printf '%s' "$3" | tr '[:upper:]' '[:lower:]')"
 }
 
-# ---------- fixtures ----------
+# fixtures
 #
 # FIXTURE FIDELITY (declared per checklist §A / spec §Design).
 #
@@ -106,7 +106,7 @@ make_world() {
   printf '%s|%s|%s\n' "$home" "$repo" "$(slugify "$repo")"
 }
 
-# ---------- THE RECORDED ListAgents ANSWER — the live set (S6, D1′) ----------
+# THE RECORDED ListAgents ANSWER — the live set (S6, D1′)
 #
 # Since this task a target resolves against the newest recorded ListAgents answer in the
 # OBSERVING session's transcript, not against agent-*.meta.json on disk. So every world needs
@@ -247,9 +247,7 @@ run_check_as() {
       bash "$CHECK" "$@" 2>&1 )
 }
 
-# ============================================================
 section "Section 1: target resolution against on-disk metadata (AC-3)"
-# ============================================================
 
 IFS='|' read -r H1 R1 S1 <<< "$(make_world w1)"
 make_agent "$H1" "$S1" "11111111-1111-1111-1111-111111111111" \
@@ -337,9 +335,7 @@ expect_status "an agent on disk with no roster row exits 1" 1 "$ST"
 expect_contains "…and says which fact is missing" "no agent id" "$OUT"
 expect_absent_ci "…and never asks for a ListAgents call" "ListAgents" "$OUT"
 
-# ============================================================
 section "Section 2: the evidence tier is printed (AC-3)"
-# ============================================================
 
 IFS='|' read -r H2 R2 S2 <<< "$(make_world w2)"
 DIR2=$(make_agent "$H2" "$S2" "33333333-3333-3333-3333-333333333333" \
@@ -355,9 +351,7 @@ expect_contains "last message from the agent printed" "I already completed this 
 # Repo activity.
 expect_contains "repo activity printed" "seed commit" "$OUT"
 
-# ============================================================
 section "Section 4: no seam — the default projects root is derived, not injected"
-# ============================================================
 # Seam-blindness (a substituted value leaves the production path unverified):
 # every test above runs with only the two environment variables the production
 # path itself reads redirected — HOME and CLAUDE_CONFIG_DIR, pointed at the same
@@ -388,9 +382,7 @@ expect_status "an agent under this project's slug resolves" 0 "$ST"
 expect_contains "…and its transcript was found under this project's own slug" \
   "$S4B/55555555-5555-5555-5555-555555555555/subagents" "$OUT"
 
-# ============================================================
 section "Section 5: usage and hostile inputs"
-# ============================================================
 
 OUT=$(run_check "$H1" "$R1"); ST=$?
 expect_status "no target argument exits 1" 1 "$ST"
@@ -412,9 +404,7 @@ expect_contains "…resolving the target against the live set all the same" \
   "OBSERVATION — target as typed: quiet-reviewer" "$OUT"
 expect_contains "…and naming the fact a cwd outside the repo cannot supply" "no agent id" "$OUT"
 
-# ============================================================
 section "Section 6: the progress artifact — D-6's evidence level below the agent"
-# ============================================================
 #
 # An hour-long command silences the working log for the whole hour — one tool
 # call, one result at the end — so "quiet for 47 minutes" describes a healthy
@@ -560,9 +550,7 @@ expect_status "--help exits 1" 1 "$ST"
 OUT6_TRAIL=$(run_check "$H6" "$R6" "long-runner" --progress "$PROG" -x); ST=$?
 expect_status "an unknown flag after a valid --progress pair exits 1" 1 "$ST"
 
-# ============================================================
 section "Section 7: the machine line — printed on success, on nothing else"
-# ============================================================
 #
 # hooks/execution-recorder.sh reads this line and nothing else, so its presence
 # IS the claim "an observation ran and produced an evidence tier". The whole C6
@@ -653,9 +641,7 @@ M7D=$(MLINE_OF "$OUT7D")
 expect_absent_ci "a deliverable path carrying a pipe does not forge a field" \
   "rep|ort" "$M7D"
 
-# ============================================================
 section "Section 8: roster classification, contract-from-roster, P2 claims (task 4/5, AC-6)"
-# ============================================================
 #
 # The roster's SCHEMA is hooks/dispatch-preflight.sh's (roster-state/v1); its
 # ROWS here are hand-built rather than produced by that gate, exactly like
@@ -839,9 +825,7 @@ expect_status "--claims with no pattern exits 1" 1 "$ST"
 OUT8K=$(run_check "$H8" "$R8" "ours-target" --claims "$MARKER" --claims "$MARKER"); ST=$?
 expect_status "a second --claims exits 1" 1 "$ST"
 
-# ============================================================
 section "Section 9: what is OURS is what the harness names (S6, AC-9/AC-10)"
-# ============================================================
 #
 # Three defects that only live operation could produce, each still driven here, on the key
 # that replaced the one that produced them.
@@ -927,5 +911,4 @@ expect_status "D3: records on disk are not evidence that an agent is running" 1 
 expect_absent_ci "D3: the retired token 'foreign-live' is gone" "foreign-live" "$OUT9D"
 expect_absent_ci "D3: …and so is the verdict that replaced it" "FOREIGN" "$OUT9D"
 
-# ============================================================
 finish

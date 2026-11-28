@@ -48,9 +48,7 @@ POKER_PARTS="$(dirname "$POKER")/poker"
 # Everything else every shard shares: tests/session-poker.prelude.sh.
 . "$(dirname "$0")/session-poker.prelude.sh"
 
-# ============================================================
 section "Section 1: surface — usage, unknown verb, no session key"
-# ============================================================
 
 R1="$(make_repo s1)"; new_roster "$R1"
 
@@ -66,9 +64,7 @@ expect_eq "an unknown verb is a usage error (exit 2)" "2" "$RC"
 OUT="$( cd "$R1" && CLAUDE_CODE_SESSION_ID="" bash "$POKER" tick 2>&1 )"; RC=$?
 expect_eq "tick with no session key REFUSES with exit 3" "3" "$RC"
 
-# ============================================================
 section "Section 2: interval — the config knob"
-# ============================================================
 
 R2="$(make_repo s2)"
 
@@ -93,7 +89,7 @@ printf 'poker-interval: not-a-duration\n' > "$R2/.bionic/config.yaml"
 poke "$R2" interval
 expect_eq "a malformed override REFUSES rather than silently defaulting (exit 2)" "2" "$RC"
 
-# ---------- the default: the Patrol library's one constant ----------
+# the default: the Patrol library's one constant
 #
 # A caller whose `interval` call refuses or cannot be made (the arming wall, the stop library, session start, doctor)
 # falls back to lib/patrol.sh's PATROL_INTERVAL_DEFAULT, so the poker reads its own default from that constant too, or
@@ -111,9 +107,7 @@ rm -f "$R2/.bionic/config.yaml"
 OUT="$( cd "$R2" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER_MUT_ROOT/hooks/session-poker.sh" interval 2>&1 )"; RC=$?
 expect_eq "the poker's default is the library's constant: moved to 420 there, interval with no config prints 420" "0|420" "$RC|$OUT"
 
-# ============================================================
 section "Section 3: tick — the accelerated-clock decisions (AC-7, re-authored for the ack)"
-# ============================================================
 #
 # AC-7's CONTRACT MOVED at epic-16 w2 Step-6 remediation R4 (cs review C-4), so this case
 # list is re-authored rather than re-run: the ack is now an input to every decision below,
@@ -254,7 +248,7 @@ expect_eq "an unreadable duration never invents a threshold (exit 0)" "0" "$RC"
 expect_contains "…QUIETs rather than guessing, however old the row is" "decision=QUIET" "$OUT"
 expect_absent   "…never NOTIFY on a duration the parser refused" "decision=NOTIFY" "$OUT"
 
-# ---------- the ack closes a row for the poker too (cs review C-4) ----------
+# the ack closes a row for the poker too (cs review C-4)
 #
 # Three consequences, each pinned against the behaviour that shipped before R4: a roster of
 # acked rows could never DISARM, an acked row was re-notified on every tick, and the OPEN
@@ -326,9 +320,7 @@ expect_contains "…open=1 counts only the unacked row" "open=1" "$OUT"
 expect_contains "…total=2 still counts both" "total=2" "$OUT"
 expect_absent   "…and the acked overdue row raises nothing" "decision=NOTIFY" "$OUT"
 
-# ============================================================
 section "Section 4: refusals propagate from the sweeper's one read"
-# ============================================================
 
 #
 # THE CLAIM, ASSERTED (wave-01 S11, AC-16 / A-23). This section built its fixture,
@@ -369,9 +361,7 @@ expect_status "the control: the same tick over a REAL state directory decides (e
 expect_absent "…and refuses nothing" "REFUSED" "$OUT"
 expect_regex "…printing a verdict of its own" 'poker: (DISARM|QUIET|NOTIFY)' "$OUT"
 
-# ============================================================
 section "Section 5: the pinned root — a worktree cwd answers for the MAIN repository (6-axis A-1)"
-# ============================================================
 #
 # ap review A-1: from a worktree cwd, `git rev-parse --show-toplevel` answers the WORKTREE
 # root, not the repository resolve_project_root maps onto (dispatch-preflight.sh's own
@@ -417,7 +407,7 @@ expect_eq "…and the interval knob reads the main repo's override from the work
   "420" "$OUT"
 ( cd "$R5" && git worktree remove --force "$R5WT" ) >/dev/null 2>&1
 
-# ---------- the "no roster" vs "empty roster" distinction (ap review A-1, item 2) ----------
+# the "no roster" vs "empty roster" distinction (ap review A-1, item 2)
 R5B="$(make_repo s5-no-roster)"
 # No new_roster call: the state directory exists but the roster FILE itself does not — the
 # absent-file case, deliberately distinct from the header-only roster Section 3's "empty
@@ -439,9 +429,7 @@ expect_eq "the nested-repo topology reads the workspace's root: QUIET on an abse
   "$RC|$(printf '%s\n' "$OUT" | grep -c 'QUIET — engaged, nothing dispatched yet')"
 
 
-# ============================================================
 section "Section 6: a keyless tick refuses and writes nothing"
-# ============================================================
 mtime_of() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null; }
 R6C="$(make_repo s6-nokey)"
 OUT="$( cd "$R6C" && env -u CLAUDE_CODE_SESSION_ID bash "$POKER" tick 2>&1 )"; RC=$?
@@ -457,9 +445,7 @@ fi
 
 # HOISTED to tests/session-poker.prelude.sh: fake_config_dir — Sections 41 and 43–45 build config dirs with it.
 
-# ============================================================
 section "Section 7: window — the roster's own birth, read by the Patrol library"
-# ============================================================
 #
 # lib/patrol.sh `patrol_window <repo> <sid>` dates THIS roster's own record of the session for doctor's counters: the
 # roster's creation instant, else nothing. BIRTH, NEVER MTIME: the
@@ -488,5 +474,4 @@ else
     "$(s7_win "$R7F" "$SID")|$(ls "$R7F/.bionic/tmp" 2>/dev/null | /usr/bin/grep -v "^engaged-$SID.state$")"
 fi
 
-# ============================================================
 finish

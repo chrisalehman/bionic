@@ -28,11 +28,8 @@ set -uo pipefail
 
 . "$(dirname "$0")/dispatch-preflight-4.prelude.sh"
 
-# ============================================================================
 
 section "§LANDS-ON — a writer binding a row names the suites it lands on (wave-28 T7; REQ-1 AC-1.4, D4)"
-# =====================================================================
-# ============================================================================
 #
 # A brief carries `Lands-on: <suite>[, <suite>]` or `Lands-on: none <reason>` on a line of its own.
 # The wall writes it on the launch row as `lands_on=`, a bare suite as `<name>.test.sh` and a path-qualified
@@ -75,10 +72,8 @@ t7_gate lo7 'Scope constraint: read only.' w99-T23 bionic:researcher \
 expect_eq "LO7 a read-only role bound to T23 by its name, with no Lands-on:, is admitted" "allow" "$GATE_VERDICT"
 expect_contains "LO7b …its row is written" "subagent_type=bionic:researcher" "$T7_ROW"
 
-# ============================================================================
 
 section "§ROW-LABEL — Row: binds the dispatch to a row of the plan, and a Row: the name contradicts is refused (wave-28 T7, T55; REQ-3 AC-3.4, D17)"
-# ============================================================================
 # `Row: <id>` on a line of its own is written on the launch row as `row=<id>`; the launch record,
 # the fill and the stop wall read it before the name match (tests/session-poker.test.sh §ROW-LABEL,
 # tests/stop.test.sh §LAUNCHED). A Row: naming no row of the bound plan is refused.
@@ -105,10 +100,8 @@ expect_eq "RL4 a Row: inside a fenced block is an example: the unbound writer is
 expect_contains "RL4b …its row is written" "status=intended" "$T7_ROW"
 expect_absent "RL4c …with no row= on it" "|row=" "$T7_ROW"
 
-# ============================================================================
 
 section "§ONE-ROW — a dispatch is bound to ONE row, whichever arm asks (wave-28 T55; REQ-1 AC-1.1, AC-1.3, D4)"
-# ============================================================================
 # T7 made `Row:` bind the launch record, the fill, the stop wall and the landing; the approval arm and
 # the full-run floor still found the row by the agent's NAME. The wall now answers "whose dispatch is
 # this" in one place (`dp_row_reader`): the brief's `Row:` when it carries one, else the row the name
@@ -249,10 +242,8 @@ expect_eq "AN8b with the check removed, the ambiguous name is ADMITTED on its fi
 expect_eq "AN8c …and its row is written, bound to the first match" "intended" "$(roster_field "$T7_ROW" status)"
 GATE="$AN_SAVED_GATE"; rm -rf "$AN_ROOT"
 
-# ============================================================================
 
 section "§BARE — a bare file name with an extension is a deliverable (wave-28 T7; REQ-15 AC-15.1, D32)"
-# ============================================================================
 # The deliverable span takes a name `files_entry` calls a path, as a Files: item is read: a name with
 # an extension on a stem holding a letter. A word of prose is not one. The writer here binds no row.
 # fails-when: `Expected artifact: notes.md` is refused, or a span of prose names a deliverable.
@@ -266,9 +257,7 @@ expect_contains "BARE2b …it still names no deliverable" "this brief names no d
 t7_gate bare3 '' w99-bare implementor "$(t7_bare 'version 1.12.0 of the notes')"
 expect_contains "BARE3 a version number is no file name: still no deliverable" "this brief names no deliverable" "$(t7_first)"
 
-# ============================================================================
 section "§RET — the structure reader is retired: a brief naming bionic:reviewer is refused, and says where structure went (wave-30 T20; REQ-1 AC-1.6, D2)"
-# ============================================================================
 # fails-when: the wall admits `subagent_type: bionic:reviewer` at either level or with no bound plan,
 # the refusal does not name the retirement and the role that holds `structure`, or its first line is
 # wider than 100 columns. Each refusal is read beside the critic admitted on the same plan, so a wall
@@ -308,10 +297,8 @@ REPO=$(make_repo rret-bare yes); write_attestation "$REPO" "$SID_A"
 q_gate "$REPO" ret-bare reviewer "$(q_brief ret-bare '')"
 expect_absent "RET a bare 'reviewer' is not the retired plugin role" "is retired" "$GATE_ERR"
 
-# ============================================================================
 
 section "§RECORDER — a dispatch the roster cannot carry is refused, and a slow wall refuses too (wave-28 T70; REQ-5, REQ-6, D8)"
-# ============================================================================
 # THE FINDING (A-orch-205 to 212). Two dispatches of one row were ADMITTED and journalled nothing; the
 # harness transcript shows why: both `PreToolUse:Agent` hooks are `hook_cancelled` at 15012 and 15016 ms,
 # the registration's own 15 s. A cancelled hook is an admitted dispatch, and the roster append is the

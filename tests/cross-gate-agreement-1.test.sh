@@ -14,9 +14,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/cross-gate-agreement.prelude.sh"
 
-# ============================================================
 section "A1 — N-way agreement on active-wave detection (AC-9, checklist A8/A9)"
-# ============================================================
 echo "parties: $(basename "$PARTY_DP") · $(basename "$PARTY_SG") · $(basename "$PARTY_ER") · $(basename "$PARTY_LG")"
 
 run_battery assert
@@ -41,9 +39,7 @@ expect_eq "…and re-engaged, the dispatch wall decides again"  "yes" "$(verdict
 # The landing gate carries a copy too (Step-6 critic D-1) — it is now a driven party, and
 # the copy it holds is really the active-wave detection block, not something else.
 
-# ============================================================
 section "B — the session-identity key: producer and BOTH consumers agree"
-# ============================================================
 #
 # Ownership table (spec §Design): preflight-probe WRITES the session identity;
 # dispatch-preflight and the stop gate READ it. The per-component suites each hold
@@ -143,9 +139,7 @@ expect_eq "stop gate: a one-character-different session is refused (exact compar
 # one of the three assertions above would fail — this one states the agreement
 # itself, so the reason is legible when it does.
 
-# ============================================================
 section "D — cross-script security regressions (AC-8, TDD §8)"
-# ============================================================
 #
 # Per-script coverage already exists for the credential value never reaching
 # the attestation or the producer's own output (preflight-probe.test.sh S4).
@@ -272,9 +266,7 @@ expect_eq "the start gate writes ONLY the attestation, the roster row and their 
 # answers for its own writes instead of inheriting the start gate's.
 ( cd "$QREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" nobody >/dev/null 2>&1 )
 
-# ============================================================
 section "E — classification + contract-source ride the machine line into the recorded observation (task 4/5)"
-# ============================================================
 #
 # hooks/stop-check.sh (producer) computes classification/deliverable_source/
 # progress_source and prints them on its machine line; hooks/execution-recorder.sh
@@ -393,9 +385,7 @@ E4_STATE=$(cat "$RREPO/.bionic/tmp/stop-check.state" 2>/dev/null)
 expect_absent "the recorder writes no record for a run that showed no evidence" \
   "typed=worker|log=" "$E4_STATE"
 
-# ============================================================
 section "BR — one bound session, its engaged file rewritten to a decoy: the shell wall, the write hook and the context library name the bound run"
-# ============================================================
 #
 # The run a session is in is its binding, recorded beside the seal by `bind_plan`, and every
 # reader takes it from `session_run` (lib/run.sh). One world: SID_A bound to a plan through the
@@ -435,5 +425,4 @@ expect_absent "…and judging nothing against the decoy" "$BRQ" "$BR_GATE"
 expect_contains "BR write hook: the bound run is the run it announces" "governing-skill: bound plan unreadable — $BRP" "$BR_WRITE"
 expect_absent "…and the decoy is not" "$BRQ" "$BR_WRITE"
 
-# ============================================================
 finish

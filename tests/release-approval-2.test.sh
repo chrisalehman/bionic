@@ -10,9 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
-# ============================================================
 section "§JUDGE: the Tests line prints the full pass's state at this head, and a merge with no pass at it is the person's own approval"
-# ============================================================
 # fails-when: the page reads covered or green over a whole run behind the head, names a suite still owed, or leaves
 # the landings since the run uncounted; the card puts no merge-unproved decision while the whole suite is not green
 # at the head; reply on that decision appends no merge-unproved approval at the head; or `current 8 --check`
@@ -116,9 +114,7 @@ git -C "$RFC" reset -q --hard "$FC_R"
 fc_typed "$FC_WD" "$FC_WR"
 rm -f "$FC_REC"/release-approval-*.md
 
-# ============================================================
 section "§WORD: the word accepts absence: the card draws the merge decision on exactly the floors the gate honours the word on, covered or uncovered, never owed"
-# ============================================================
 # fails-when: the card offers the word where current 8 --check will not honour it, or withholds it where it will; or the
 # owed refusal names a reply. The gate HONOURS the word when it refuses without it and admits with it. The covered, green
 # and owed card readings are §JUDGE's (JUDGE-3, JUDGE-4, JUDGE-2), carried; uncovered is its world with no landing for C.
@@ -169,9 +165,7 @@ expect_eq "WORD-3b …each row read from the check's answers (1 would refuse, 0 
 expect_eq "WORD-3c one predicate: the ask defined in lib/proof.sh and called by the card; the old one gone from both" "1|1|0" \
   "$(/usr/bin/grep -c '^proof_merge_ask()' "$FC_LIB/proof.sh")|$(/usr/bin/grep -c 'proof_merge_ask "$PV_PLAN"' "$BIONIC_HOOKS_DIR/poker/plan.sh")|$(cat "$FC_LIB/proof.sh" "$BIONIC_HOOKS_DIR/poker/plan.sh" | /usr/bin/grep -c proof_merge_unproved)"
 
-# ============================================================
 section "§OWED-FIRST: the red the whole run left outranks a commit no run proved: the floor reads owed, the word drawn and honoured nowhere"
-# ============================================================
 # fails-when: past a floor whose owed suite no landing greened, a code commit no run proved turns the judge uncovered, so
 # the card draws the word and the gate honours it over a known red; or the same where the floor is not in the head's history.
 fc_fj() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; _proof_floor_judge "$2" "$3" "$4"' _ "$FC_LIB" "$PFC" "$RFC" "$FC_R" 2>/dev/null; }
@@ -196,9 +190,7 @@ rm -f "$FC_REC"/release-approval-*.md
 fc_published T1 "$FC_C" > "$FC_SEED"; rm -f "$FC_REC"/release-approval-*.md
 fc_typed "$FC_WD" "$FC_WR" words
 
-# ============================================================
 section "§UNPROVED-ASK: the merge without a pass is an answer where an open integrate row waits on the release"
-# ============================================================
 # fails-when: approve, or the card's reply, writes no merge-unproved line on a plan whose integrate row reads no approval:merge; or writes one where no open integrate row stands.
 fc_ua_row() {  # <page> -> the integrate row reading no approval, landed or dropped as FC_UA_ST says
   sed 's/^\(| T3 | 8 | integrate | merge into main | \)approval:merge |/\1— |/' "$1" > "$1.new" && mv "$1.new" "$1"
@@ -227,9 +219,7 @@ done
 fc_typed "$FC_WD" "$FC_WR"
 rm -f "$FC_REC"/release-approval-*.md "$FC_SEED"
 
-# ============================================================
 section "§COVERED: a failed review its fix landing answered reads covered on the card, naming the landing, and the sitrep counts it as the card does"
-# ============================================================
 # FIXTURE FIDELITY: the adversarial reading at C fails on one S2 finding to fix (its record in the readers' grammar,
 # its proof line by the writer), newer than the passing ones; the fix row T4 is born of that finding (the marker
 # `task-add --born` writes) and landed green at F, the head (its events as the line writes them). The card is the
@@ -295,9 +285,7 @@ expect_eq "COVERED-4 the reader's newest adversarial reading a flag, the card re
   "0|result=flag|result flag|➖|✅" "$FC_RC|$(printf '%s' "$FC_CV_NEW" | /usr/bin/grep -o 'result=[a-z]*')|$(cv_adv | /usr/bin/grep -o 'result flag')|$(cv_mark adversarial)|$(cv_mark evidence)"
 rm -f "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-flag.md"
 
-# ============================================================
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
-# ============================================================
 # FIXTURE FIDELITY: the prelude's run as a task-scale run holds it (regression no; a build, a verify, a review and an
 # integrate row; no documents or test row), each criterion discharged by a proof with no auditor's word, so its
 # auditor cell is the evidence review's, which flagged; the first criterion is the person's own check (T4),
@@ -357,9 +345,7 @@ expect_eq "TASK-9 the typed reply renews the approval at the fix's head (exit 0)
 git -C "$RFC" reset -q --hard "$FC_R"
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md"
 
-# ============================================================
 section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"
-# ============================================================
 # FIXTURE FIDELITY: two S3 findings the registration deferred (lib/proof.sh's deferral line) and one open S2, the
 # person's to rule, its carry a decision; each sentence stated by the verb, the release entry rendered by its verb.
 # fails-when: the card renders over a carry with no sentence, or puts its approval first; the reply carries a decision

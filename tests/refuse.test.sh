@@ -145,9 +145,7 @@ mutant() {
   MUT_PATH="$dst"
 }
 
-# ============================================================
 section "1 — the channel table is data, and every cell is the measurement's"
-# ============================================================
 #
 # WHY THE CELLS ARE PINNED BY VALUE. The table is the only thing in the tree that
 # says what a Claude Code hook emission mode does, and it is quoted from a
@@ -239,9 +237,7 @@ expect_eq "1r block does not, for the same reason" "no" "$(cell block detail_to_
 expect_false "1s an unknown mode exits 1" bash -c '. "$1"; refuse_channel nosuchmode refusal' _ "$LIB"
 expect_false "1t an unknown field exits 1" bash -c '. "$1"; refuse_channel exit2 nosuchfield' _ "$LIB"
 
-# ============================================================
 section "2 — AC-E1.3: the user stream is one line, in the criterion's shape"
-# ============================================================
 #
 # THE CRITERION: `bionic: <verb> refused — <fact> (<fix ≤ 6 words>)`, one line.
 # fails-when: two lines, or a fix over six words. Both halves are driven below, and
@@ -362,9 +358,7 @@ expect_ne "2ah MUTANT with the stream split removed, deny's user stream is no lo
   "1" "$DRV_ERR_LINES"
 expect_contains "2ai MUTANT …it is the detail that leaked onto it" "A path-qualified" "$DRV_ERR"
 
-# ============================================================
 section "3 — AC-E1.5: BIONIC_WALL_VERBOSE=1 shows the detail to the user"
-# ============================================================
 #
 # fails-when: the knob is ignored. The knob is asserted in every mode, including the
 # one whose user stream already carries the detail — a knob that silently does
@@ -400,9 +394,7 @@ drive_v 1 "$M_KNOB" deny "$FX_VERB" "$FX_FACT" "$FX_FIX" "$FX_DETAIL"
 expect_absent "3h MUTANT with the knob ignored the detail never reaches the user (the arm discriminates)" \
   "A path-qualified" "$DRV_ERR"
 
-# ============================================================
 section "4 — the model stream: one shape per mode, the three the measurement proved"
-# ============================================================
 #
 # The measurement (e1-measurement.md, modes 1/2/4) proved three channels deliver the
 # payload to the model in full. This section pins that the renderer puts `detail` on
@@ -504,9 +496,7 @@ expect_status "4z deny: …and the status is still 0, because the verdict is the
 expect_absent "4t the escaper does not shell out to jq" "jq" \
   "$(sed -n '/^_refuse_json_escape()/,/^}/p' "$LIB")"
 
-# ============================================================
 section "5 — fail-closed: refuse exits, and no path out of it waves the action past"
-# ============================================================
 #
 # THE REGRESSION THIS FORBIDS. A wall that formats its refusal and returns leaves the
 # call site to remember `exit`. 62 refusal texts across 21 files is 62 chances to
@@ -538,9 +528,7 @@ expect_empty "5g sourcing refuse.sh alone prints nothing and needs no other libr
 expect_true "5h …and defines the whole interface" \
   bash -c '. "$1"; declare -F refuse >/dev/null && declare -F refuse_channel >/dev/null && declare -F refuse_modes >/dev/null' _ "$LIB"
 
-# ============================================================
 section "6 — ADR-030: an exit2 refusal prints the detail it computed, bounded"
-# ============================================================
 #
 # THE DEFECT THIS SECTION EXISTS FOR (seed A §8a, carry-over 8, research R2, ADR-030).
 # Field 9 shipped `no` for `exit2` under ruling D-1, and `exit2` has ONE wire: the evidence
@@ -862,9 +850,7 @@ DRV_STRICT=""; drive "$M_FIRST" exit2 "$FX_VERB" "$T47_ONE" "$FX_FIX" "$FX_DETAI
 expect_regex "T47-i3 MUTANT without the fact in the detail the line is still cut (the mutant runs)" "$USER_LINE_RE" "$DRV_ERR_1"
 expect_absent "T47-i4 MUTANT …but the whole fact is nowhere on the wire (the first-line rows discriminate)" "$T47_ONE" "$DRV_ERR"
 
-# ============================================================
 section "§DUTY — whose fix a refusal is: the agent's goes out as one fixed line, the whole reason kept for the duty verb"
-# ============================================================
 # THE WINDOW'S LINE. The platform paints a Stop hook's context as one grey line, `Stop hook says: <text>`, and the
 # whole window line keeps to 80 columns only when the text keeps to 61.
 for _m in exit2 block; do expect_eq "D1 $_m: its refusals are the person's to fix" "person" "$(cell "$_m" whose)"; done

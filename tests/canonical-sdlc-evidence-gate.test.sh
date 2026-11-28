@@ -19,9 +19,7 @@ set -euo pipefail
 # call starts, where `wall_evidence_gate` (payload/scripts/lib/walls.sh) runs; tests/bash-walls.test.sh owns the composition.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
-# ============================================================
 # Section 1: non-commit commands always allowed
-# ============================================================
 
 section "Section 1: Non-commit commands pass through"
 
@@ -35,9 +33,7 @@ expect_allow "git status — not a commit" "$h1" "git status"
 # so `origin main` would assert the gate's silence through another wall's refusal.
 expect_allow "git push — not a commit" "$h1" "git push origin feature/x"
 
-# ============================================================
 # Section 2: commit with no plans directory / no plans
-# ============================================================
 
 section "Section 2: Commit with no canonical-sdlc state — allowed"
 
@@ -84,9 +80,7 @@ hst=$(make_home); git -C "$hst" init -q; bound_marker "$hst" "$EG_SID" "$(eg_pag
 expect_block "a log whose newest step is T4 is refused, naming the verb that records a step" "$hst" 'git commit -m "x"' "session-poker.sh current <N>"
 expect_absent "…and no state section" "SDLC State" "$HOOK_VSTDERR"
 
-# ============================================================
 # Section 9: a criterion is owed at the step whose task proves it
-# ============================================================
 #
 # A criterion is owed at the step of the task that proves it: before it, a pending or blocked criterion owes neither
 # its per-tier keys nor an auditor's verdict. The literal 9 is the close's step; a criterion owed at 9 is the close's
@@ -131,9 +125,7 @@ expect_eq "9k a row owed at 9 is deferred while the run is open, and owed once i
 expect_eq "9l a discharged row is never deferred, and a pending one is before its step" "rc=1|rc=0" \
   "$(ow_ask "$ow_p9" matrix_row_deferred "$ow_p9" 9 6 discharged | tail -1)|$(ow_ask "$ow_p9" matrix_row_deferred "$ow_p9" 9 6 pending | tail -1)"
 
-# ============================================================
 # Section 26: the walk gate reads the walk
-# ============================================================
 # The walk the gate reads is the run's newest walk proof, which proof-add walk registers only once it parsed the
 # record's verdict table, so the AC identifiers in that record are its verdicts.
 # fails-when: a discharged criterion admitted with no walk proof (26a), a walk proof naming an absent record admitted
@@ -153,9 +145,7 @@ expect_block "26a a discharged criterion with no walk proof is refused for the w
 expect_block "26c a walk proof naming an absent record is refused for it" "$(wg_home other.md)" 'git commit -m "x"' "record/w/other.md"
 expect_allow "26d a walk proof the run's log holds is the walk, its record's AC identifiers its verdicts" "$(wg_home walk.md)" 'git commit -m "x"'
 
-# ============================================================
 # Section 27: an epic's plan at 15 owes its own spec, never a wave's requirements
-# ============================================================
 # An epic has no wave and no requirements file: its Step 1 and 2 write specs/<epic>/epic.spec.md. fails-when: a run
 # bound to an epic at 15 is refused for the header's wave when its spec stands (27a), is admitted with no spec (27b),
 # or a wave's plan, asked beside it, stops owing the requirements file it names (27c, 27d).

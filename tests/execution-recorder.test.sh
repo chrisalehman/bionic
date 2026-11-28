@@ -36,7 +36,7 @@ REC="$HERE/execution-recorder.sh"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/exec-recorder-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
-# ---------- assertions ----------
+# assertions
 #
 # ok/no/expect_status/expect_eq/expect_empty/expect_contains/expect_absent are
 # the framework's (tests/lib/assert.sh) — byte-identical semantics, verified by
@@ -45,7 +45,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 # (same ERE-via-herestring semantics, same argument order — S1b/A-17 mapping
 # table).
 
-# ---------- fixtures ----------
+# fixtures
 #
 # FIXTURE FIDELITY (declared per checklist §A / spec §Design).
 #
@@ -127,9 +127,7 @@ make_world() {
 
 STATE_REL=".bionic/tmp/stop-check.state"
 
-# ============================================================
 section "Section 6: the roster arm — intended → confirmed (AC-1, confirmation half)"
-# ============================================================
 
 TUID="toolu_01QhBXwHyZfMQNmS571fqmg8"
 NEW_AID="a26bd30bf8616411b"
@@ -329,9 +327,7 @@ run_rec "$(mk_agent_post "$SID_B" "$RN_TR" "$RN_REPO" "never-born" "$NEW_AID" "$
 IFS='|' read -r RX_REPO RX_TR RX_SUB RX_CFG <<< "$(make_world rosterabsent yes)"
 run_rec "$(mk_agent_post "$SID_A" "$RX_TR" "$RX_REPO" "orphan" "$NEW_AID" "$TUID")"
 
-# ============================================================
 section "Section 7: hostile repo (AC-8, TDD §8, checklist A2/A3)"
-# ============================================================
 
 # Predictable temp names + symlink-following writes were a PROVEN arbitrary-file
 # overwrite in the discarded run (corr-sec S1/S2). Every level is replanted.
@@ -403,9 +399,7 @@ expect_contains "the control: a REAL roster does get the confirmation row append
 # managed — stdout is not a trusted channel — is closed at its root rather than narrowed,
 # because nothing reads stdout any more.
 
-# ============================================================
 section "Section 8: it never blocks, whatever happens (PostToolUse invariant)"
-# ============================================================
 #
 # PostToolUse cannot block — the tool has already run — so every path must exit
 # 0. The lock is the one place a naive implementation spins forever: `mkdir`
@@ -436,9 +430,7 @@ do
   expect_empty "…and it blocks nothing on stdout either: $bad_payload" "$REC_OUT"
 done
 
-# ============================================================
 section "Section 9: six-axis review remediations (S-1 sanitizer parity, S-2 log existence, P roster bound)"
-# ============================================================
 #
 # S-1. The writer these values land beside — hooks/dispatch-preflight.sh's
 # sanitize() — translates `\n\r\t|` and control characters out of every value,
@@ -535,5 +527,4 @@ PR_LIVE=$(grep 'name=live-one|' "$PR_ROSTER" 2>/dev/null)
 # A roster under the bound is still append-only: nothing is rewritten, and the
 # intended row it completes stays exactly where the launch put it.
 
-# ============================================================
 finish

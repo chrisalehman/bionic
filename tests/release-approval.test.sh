@@ -21,9 +21,7 @@ ck_said() {
 fc_row() { bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" cell "$1" | awk -F= '$1 == "state" { s = $2 } $1 == "by" { b = $2 }
   END { print (b == "waiver") ? "waived" : s }'; }
 
-# ============================================================
 section "§NAME: the card is the release approval card; the old name is read only as an alias and as the stem of pages already written"
-# ============================================================
 # The old spelling is built from parts so this file, which the sweep reads too, never spells it.
 RN_W="review"
 RN_ROOT="$(cd "${BIONIC_HOOKS_DIR}/.." && pwd)"
@@ -56,9 +54,7 @@ expect_eq "NAME-5 the old verb is an alias: it exits 0, prints the same help, an
   "0|yes|poker: ${RN_W}-results is now release-approval|1" \
   "$RN_RC|$([ "$RN_OUT" = "$RN_HELP" ] && echo yes)|$RN_ERR|$(printf '%s\n' "$RN_ERR" | wc -l | tr -d ' ')"
 
-# ============================================================
 section "§SHAPE: the page is the prototype's, in plain text, recorded with its replay table (AC-13.1, AC-13.4; D8)"
-# ============================================================
 # fails-when: a section is missing or out of order; a markdown label, a record path or a quotation is printed; the
 # old name prints; a finding line does not open on its severity code and three spaces; a decision does not say the
 # recommendation before the default; the record is not written or does not open on the page.
@@ -111,7 +107,7 @@ expect_nonempty "SHAPE-14 precondition: the grep reads the tree (card.sh early i
 expect_eq "SHAPE-14b …and no shipped file names card.sh final" "" "$FC_GRP"
 FC_SK="${BIONIC_SKILLS_DIR}/canonical-sdlc"
 
-# ---------- goals declared: each read by the one goals reader the sitrep reads ----------
+# goals declared: each read by the one goals reader the sitrep reads
 fc_plan "$FC_GOOD" '/^release: 1.0.0$/a\
 goals: fast landings · one-file median under 15m (landing-report --rows) ; pages · a fresh agent answers four questions (record/reader-test.md)' fc_owed_now
 fc_page --preview
@@ -122,9 +118,7 @@ expect_eq "SHAPE-16b a reader-test record that passes flips its goal: 1 of 2 rea
   "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^Goals')|$(fc_under Goals | awk -F' — ' '{ print $1 }' | tr '\n' '|' | sed 's/|$//')"
 rm -f "$FC_REC/reader-test.md"
 
-# ============================================================
 section "§ORDER: the card draws its decisions heaviest first, the hardest to undo before the lightest, each with a recommendation (AC-26.3; D9)"
-# ============================================================
 # fails-when: the decisions come in the order they were gathered (waivers, rows, findings, approvals), so the release
 # approval is the card's last ask and a criterion's waiver its first; a finding or a row still names the number it had
 # before the sort; a reply by number reaches another decision than the page numbers.
@@ -170,9 +164,7 @@ expect_eq "ORDER-3 a reply by number applies the release as decision 1 and withh
   "0|yes|" "$RC|$([ -n "$(fc_appr release)" ] && echo yes)|$(fc_appr merge)"
 fc_typed "$FC_WD" "$FC_WR"
 
-# ============================================================
 section "§TRIGGERS: a finding is a decision only on a criterion miss or a recommendation against the default (AC-13.2; D7)"
-# ============================================================
 # fails-when: the carried S3 is a decision; the criterion miss is not; a finding naming the missed criterion is not
 # shown awaiting that decision; a recommendation against the default does not make the finding a decision.
 fc_plan "$FC_GOOD" "" fc_owed_now
@@ -217,9 +209,7 @@ expect_contains "TRIG-7b …and leaves it open" "waive:adversarial" "$(fc_owed)"
 expect_eq "TRIG-7c …so it waits on the review's next run, not on the user" "event review adversarial re-run" \
   "$(fc_ans ask_waits_on waive:adversarial)"
 
-# ============================================================
 section "§NO-WAIVER: no surface offers waiving the regression (AC-7.3; D16)"
-# ============================================================
 # fails-when: a regression waiver is a decision, a default, a table line or a phrase of the page; a head with no
 # green whole run renders.
 fc_plan "$FC_GOOD" "" fc_owed_now
@@ -244,9 +234,7 @@ expect_eq "NW-4 a whole run that left a suite red: early too, on the advance to 
   "0||CARD-EARLY — current 8 --check: would refuse" "$FC_RC|$(fc_pages)|$FC_ERR"
 expect_absent "NW-4b …offering no waiver" "waive regression" "$FC_OUT$FC_ERR"
 
-# ============================================================
 section "§EARLY: the page refuses CARD-EARLY on each of the three facts, and the tick says the same line (AC-1.2; D20)"
-# ============================================================
 # fails-when: the page renders while a reader row is open, an owed reading is unregistered at the head, or the
 # advance to 6, 7 or 8 checks red; the refusal names another reason; a writer row or an acked reader trips it.
 fc_plan "$FC_GOOD"
@@ -360,9 +348,7 @@ expect_eq "EARLY-9b …and the page renders (exit 0, no refusal, a page written)
 expect_eq "EARLY-9c …putting the release approval and the merge approval" "approve:release approve:merge" \
   "$(fc_keys | /usr/bin/grep '^approve:' | tr '\n' ' ' | sed 's/ $//')"
 
-# ============================================================
 section "§PREVIEW: --preview renders an early run's page and records nothing"
-# ============================================================
 # fails-when: the preview refuses, records a page or opens an approval item, or does not say why the run is early.
 fc_plan "$FC_GOOD" '/structure-whole/d'
 expect_eq "PREV-0 precondition: the page stands at 15 with no State, and the run's log is written" "15|0|yes" \
@@ -399,9 +385,7 @@ expect_eq "PREV-8c control: the reviewer acked, the same run is ready and the de
   "$(fc_has "$FC_BL" 'Ready for your decisions')|$(fc_has "$FC_BL" 'You owe ')|$(fc_has "$FC_BL" 'Once the run is ready')"
 new_roster "$RFC"
 
-# ============================================================
 section "§ASKED: the advance's judge, asked directly, prints what the checked advance prints, and judges as the whole wall does (AC-16.3; D23)"
-# ============================================================
 # fails-when: `judge <N>` asked directly prints another first line, other lines or another exit than `current <N> --check`;
 # one ask of the three steps answers a step otherwise than that step asked alone; the gate the judge runs in its own shell
 # prints other lines, or exits otherwise, than the whole wall (hooks/bash-walls.sh) does for the same dry commit at the
@@ -505,9 +489,7 @@ expect_eq "JUDGE-6 precondition: a debt the landing declared and nothing cleared
 expect_eq "JUDGE-6b …and the judge's gate at 6 refuses it in the same lines, the debt handed to it as the collector hands it" \
   "$FC_WALL_RC|$FC_WALL" "$(fc_judge_gate 6)"
 
-# ============================================================
 section "§AGREE: the decisions are the owed items, the unproved rows and the findings recommended against (D7, D19)"
-# ============================================================
 # fails-when: the page offers an item the record does not owe, or leaves one out. The unrun row is owed now
 # (fc_owed_now), so the unproved rows are a source the card draws from.
 fc_plan "$FC_GOOD" "" fc_owed_now
@@ -543,9 +525,7 @@ fc_plan "$FC_GOOD" "" fc_owed_now
 fc_page --against "finding:$FC_FID"
 expect_eq "AGREE-4 a finding recommended against joins the set" "same" "$(fc_agree "$FC_REC/release-approval-$FC_H8.md" "finding:$FC_FID")"
 
-# ============================================================
 section "§REGISTER: the card's waivers are the run's asks, whichever session of the run raised them (AC-6.6)"
-# ============================================================
 # fails-when: a waiver another session of the run raised has no decision on the card. A question failing at the head
 # is settled by the card's own check whichever session holds its ask, so here the question passes at the head and only
 # the run's register owes its waiver, as when a close-out preflight raised it on a failing reading at an earlier head.
@@ -596,9 +576,7 @@ expect_eq "REG-6d …each finding under Findings naming its decision" "4" "$(fc_
 expect_absent "REG-6e …and none of them an aside besides" "the person's: fix it" "$(fc_under 'Bottom line' | fc_flat)"
 fc_record adversarial adversarial piece "$FC_S3"
 
-# ============================================================
 section "§REPLY: all default and all recommended replay into their verbs with the user's words; anything else writes nothing"
-# ============================================================
 # fails-when: a default or a recommendation is replayed into another verb or with other words; a reply that is not
 # one of the two, words the user never typed, a stale page or no page at all writes a byte of the plan.
 fc_plan "$FC_GOOD" "" fc_owed_now
@@ -699,9 +677,7 @@ expect_eq "REPLY-12d …and none waiting on the person that the page did not sho
 expect_eq "REPLY-12e …the findings moved to fix on the reply's words" "4" "$(/usr/bin/grep -c "|ev=finding|ref=record/wave-x/adversarial.md#[1-4]|to=fix|.*|words=$FC_WR|" "$FC_REC/run.log")"
 fc_record adversarial adversarial piece "$FC_S3"
 
-# ============================================================
 section "§T4: a T4 row is read through the gate's one predicate: confirmed by you is proved, pending or a standing finding is a decision"
-# ============================================================
 # fails-when: an attributed T4 row under an empty-like auditor cell is put as a decision or counted not confirmed by
 # the auditor; a pending one is missing from Decisions; an attributed one under UNVERIFIABLE is counted proved.
 fc_t4_rows() {  # <page> -> a third criterion, of tier T4, its proof under the auditor's FC_T4_C and confirmed by FC_T4_V
@@ -751,9 +727,7 @@ expect_contains "T4-3c …and is not counted proved" "1 of 3 criteria proved" "$
 expect_contains "T4-3d …the line counts it among the auditor's" "1 not confirmed by the auditor" "$(fc_acc)"
 expect_absent "T4-3e …and not as confirmed by you" "1 confirmed by you" "$(fc_acc)"
 
-# ============================================================
 section "§CONFIRM: approve <AC> confirms a T4 row on the user's words, an approval naming it; the card offers confirm or waive and reply applies either"
-# ============================================================
 # fails-when: no verb confirms a T4 row, the card's choices for a pending T4 row are waive and run, or a
 # reply naming either choice leaves the row unruled.
 FC_CR2=''
@@ -819,9 +793,7 @@ expect_eq "CONFIRM-8d …and no approval confirms it, beside the release's that 
   "$([ -n "$(fc_appr release)" ] && echo yes)|$(fc_appr AC-1.3)"
 fc_typed "$FC_WD" "$FC_WR"
 
-# ============================================================
 section "§LEGACY: a page written under the card's old name is still replied to; the alias writes the new page"
-# ============================================================
 # fails-when: a record written before the rename can no longer be answered, or the alias writes a page under the old stem.
 fc_plan "$FC_GOOD" "" fc_owed_now
 ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" "${RN_W}-results" "$PFC" ) > "$TMPROOT/fc.out" 2> "$TMPROOT/fc.err"; LG_RC=$?
@@ -841,9 +813,7 @@ expect_contains "LEGACY-3c …recording the reply on the old page" "replied: " "
 expect_eq "LEGACY-3d …and writing no page under the new stem" "0" "$(ls "$FC_REC" | /usr/bin/grep -c '^release-approval-')"
 rm -f "$FC_REC/${RN_W}-results"-*.md
 
-# ============================================================
 section "§BORN: two fix rows born of different questions' findings render the page with no re-read (AC-11.1)"
-# ============================================================
 # fails-when: the page prints `CARD-EARLY — <q> unregistered` after born rows alone; the fixed findings are not
 # shown fixed by their rows.
 fc_record structure structure piece 'finding: 1 S3 off lib/x.sh:1 the x writer repeats the y writer'
@@ -886,9 +856,7 @@ fc_record structure structure piece
 # The merge without a whole run at the head is tests/release-approval-2.test.sh; the words as its sections leave them:
 fc_typed "$FC_WD" "$FC_WR"
 
-# ============================================================
 section "§POST: a reader row past the landed release keeps the card early until its reading is registered (AC-6.2)"
-# ============================================================
 # fails-when: the card renders while a reader row placed after the landed release has no registered reading; it stays
 # early, or puts a waiver, once the piece readings are registered at the fix's landing.
 # The readers' rows carry no dispatch: a reader not yet launched reads pending to the reader and the fill alike. An
@@ -948,9 +916,7 @@ expect_eq "POST-2c …its decisions are the merge with no pass at the fix, the t
 git -C "$RFC" reset -q --hard "$FC_R"
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC"/post-*.md
 
-# ============================================================
 section "§HANDHOLDS: the card prints the hand-holds line from the last build landing to the card; the report runs on past it"
-# ============================================================
 # The page carries one line in the counts' shape, `hand-holds: total=… · unplaced=<n>`, read over the window whose
 # start is the newest published landing of a build row and whose end is the page's own replay time. The page ends
 # nothing else: `landing-report --hand-holds` reads from the same start to the plan's `delivered:` time, else now, so
@@ -996,9 +962,7 @@ expect_eq "HANDHOLDS-3b …and the report's ends line runs to now, printing the 
 expect_eq "HANDHOLDS-3c …the page's line stays one entry: it opens once" "1" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^hand-holds: ')"
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md
 
-# ============================================================
 section "§RATIO: the card prints the release check's test-ratio line once, among the facts it states about the head"
-# ============================================================
 # The line is the check's own, read from the log of the plan's newest release-check proof, so the page and the check
 # cannot differ. fails-when: the page lacks the line, prints it twice, differs from the check's output at the same
 # head, moves when the log does not, or prints a number when no check has run.
@@ -1035,9 +999,7 @@ expect_eq "RATIO-5 with no check proof the page prints no number (it still rende
   "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: ')"
 rm -f "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
-# ============================================================
 section "§CHECK-CHANGED: the card says when the release changes the declared release check (AC-10.2)"
-# ============================================================
 # The release range is the fixture's base-sha to its head, which changes lib/x.sh and CHANGELOG.md. The check's files
 # are the declared `release-check-files:`, never its command's words: a check run as tests/a.test.sh that declares
 # lib/*.sh is changed by this release; one run as lib/x.sh that declares tests/a.test.sh is not. fails-when: the card
@@ -1060,9 +1022,7 @@ expect_eq "CHECK-CHANGED-3 a release that leaves its check alone renders with it
 expect_eq "CHECK-CHANGED-3b …and says nothing of the check" "" "$(cc_line)"
 rm -f "$RFC/.bionic/config.yaml" "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
-# ============================================================
 section "§STEP0: card.sh step0 renders the configuration card in the 1.20.0 shape, ending on its question, and owes its reply (AC-20.1, AC-20.2; D3, D23)"
-# ============================================================
 # Its page is its own, written at 15 and with no step event, never fc_plan's: the configuration card is drawn before the run
 # has a step to advance, and step0 asks no gate, so the version the builder carries the run to is not this card's.
 {
@@ -1083,9 +1043,7 @@ expect_eq "STEP0-6 rendered for the session's own run, it opens the person's app
 expect_eq "STEP0-7 every line of the card is within the shared 100 columns" "0" \
   "$(printf '%s\n' "$FC_OUT" | fc_cols | awk '$1 > 100' | /usr/bin/grep -c .)"
 
-# ============================================================
 section "§CARRY: a carry the run chose is the run's ask until the release approval card's reply rules it"
-# ============================================================
 # A reading's S3 on finding is deferred by the severity table and moved by no person: the run carries it. The acting
 # render's disposition opens `carry:<record>#<n>`, the page records the carries it puts, and the reply that answers the
 # page closes each. fails-when: the reply leaves the carry open on the run's register.
@@ -1166,9 +1124,7 @@ fc_typed "$FC_WD" "$FC_WR"
 fc_record structure structure piece
 fc_record adversarial adversarial piece "$FC_S3"
 
-# ============================================================
 section "§STALE: a release approval the head has moved past is put again on the card with the merge beside it, and the reply records both again"
-# ============================================================
 # After a fix lands past the approved head, the advance to 8 refuses on that approval as it refuses on a missing one,
 # and the card is the only place the user approves the release, so the card settles the stale approval as its own
 # decision: it puts the release approval again, naming the head it was given at and what landed since, and the merge
@@ -1235,9 +1191,7 @@ expect_contains "STALE-5b …an approval is recorded once at a head" "recorded o
 rm -f "$FC_SEED"
 git -C "$RFC" reset -q --hard "$FC_R"
 
-# ============================================================
 section "§STALE-NAME: an approval of any name the head has moved past is given again at the new head, beside the first"
-# ============================================================
 # Stale is a head: an approval whose recorded head is not the working head is given again by `approve`, whatever its
 # name, and the second line stands beside the first. At the head the newest line names it is refused, as release is.
 # fails-when: a second `approve step4` at a new head is refused as already recorded, or replaces the first line; a
@@ -1262,9 +1216,7 @@ expect_eq "SN-2 a third at the head the newest line names: refused, the plan byt
 expect_contains "SN-2b …recorded once at a head" "recorded once" "$OUT"
 git -C "$RFC" reset -q --hard "$FC_R"
 
-# ============================================================
 section "§OWED-LATER: a row owed at a later step is neither proved nor a decision; the card lists it as owed by the close"
-# ============================================================
 # A criterion is owed at the step whose task proves it, and the card reads a row through the gate's own predicate
 # (walls.sh `matrix_row_deferred`). A pending row whose task is the close row is owed by the close, so the card puts no
 # decision on it and its reply cannot waive it; the acceptance line names it. FIXTURE FIDELITY: FC_GOOD's plan with a
@@ -1311,9 +1263,7 @@ expect_contains "OL-6b the bottom line names the criterion owed by the close" "1
 expect_contains "OL-6c …and says the others are proved or waived" "Every other criterion is proved or waived by you." "$FC_OL_BL"
 expect_absent "OL-6d …never that every criterion is (OL-6b read the same line)" "Every criterion is proved or waived by you." "$FC_OL_BL"
 
-# ============================================================
 section "§GOALS-REFUSE: the card refuses to render over criteria that map to no requirement, and renders once the Requirement cell names it"
-# ============================================================
 # fails-when: the card prints `Goals — 0 of N reached` over criteria no theme reads (no Requirement cell, no dotted id), the
 # refusal names neither the criteria nor how many, or the page with the cells written is still refused.
 # FC_GOOD's plan with lib/plan-fixture.sh's themes, their Requirement cells blank; each read is --preview, so the two
@@ -1339,9 +1289,7 @@ expect_eq "GR-3 with the Requirement cells written (three) the same plan renders
   "$RC|$FC_GR_N|$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^Goals')|$(fc_under Goals | sed 's/^[^ ]* //' | paste -sd'|' -)"
 rm -f "$FC_GR_REQ"
 
-# ============================================================
 section "§JUDGE: the card's Tests line names the judge and whose word set it"
-# ============================================================
 # A judge event at C, the person's word that C's copy of the check judges what lands after it. fails-when: the line
 # names no judge, or not whose word set it.
 printf 'release-check: bash tests/a.test.sh\n' > "$RFC/.bionic/config.yaml"

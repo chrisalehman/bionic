@@ -60,7 +60,7 @@ mkdir -p "$SANDBOX/home"
 
 SID="c0ntext1-2222-3333-4444-555555555555"
 
-# ── the fixtures ─────────────────────────────────────────────────────────────
+# ── the fixtures
 
 # mk_repo <name> <state> -> a project root. state = bare|engaged|open|closed
 #   bare    : a directory with a .bionic, no engagement marker, no plan
@@ -112,7 +112,7 @@ payload() {  # <cwd> [sid] -> the payload text
   printf '{"session_id":"%s","cwd":"%s","hook_event_name":"PreToolUse"}' "$sid" "$cwd"
 }
 
-# ── the probe ────────────────────────────────────────────────────────────────
+# ── the probe
 #
 # ONE CHILD SHELL PER ROW, and the values come back as a labelled record rather than
 # a positional list: a probe that printed seven bare fields would report the wrong
@@ -159,9 +159,7 @@ field() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
 
 require_helpers mk_repo mk_wt_repo payload probe field
 
-# ============================================================
 section "2 — ONE cwd ladder (AC-1h.1): env, then the payload, then pwd"
-# ============================================================
 #
 # THE LADDER IS DRIVEN AT EVERY RUNG, not asserted at its top. Three of the seven
 # ladders the census found agree with this one on the first rung and disagree below
@@ -212,7 +210,7 @@ expect_eq "with an empty payload the cwd is still pwd" "$R_PWD" "$(field "$REC" 
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "BIONIC_ROOT is resolved from whichever rung won" "$R_ENV" "$(field "$REC" root)"
 
-# ── rung 1 IS FOR PROJECTS, NOT FOR DIRECTORIES (critic Issue 2, A-85) ───────
+# ── rung 1 IS FOR PROJECTS, NOT FOR DIRECTORIES (critic Issue 2, A-85)
 #
 # THE DIRECTION A WALL MUST FAIL IN. A session launched outside a bionic project
 # that then works inside one keeps CLAUDE_PROJECT_DIR at the LAUNCH directory, and
@@ -274,9 +272,7 @@ REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       C
 expect_eq "a CLAUDE_PROJECT_DIR nested inside a project wins, and resolves to the root"   "$R_ENV" "$(field "$REC" root)"
 expect_eq "…and the cwd is the directory the env named" "$R_ENV/deep/deeper" "$(field "$REC" cwd)"
 
-# ============================================================
 section "3 — ONE session-id guard (AC-1h.2): empty and malformed both return 1"
-# ============================================================
 #
 # The guard is the reason the return code exists. Nine of the fifteen hooks had no
 # shape check at all and two substituted the literal `unknown` and carried on; both
@@ -316,9 +312,7 @@ BAD_OUT=$(printf '%s' "$(payload "$R_G" 'bad/../id')" | env HOME="$SANDBOX/home"
   'cd "$1" || exit 99; . "$2" >/dev/null 2>&1 || { echo "no-library"; exit 98; }; bionic_context' _ "$SANDBOX" "$LIB" 2>&1)
 expect_empty "a refusal is silent on both streams" "$BAD_OUT"
 
-# ============================================================
 section "4 — the run verdict is a VALUE, one word plus the path it names"
-# ============================================================
 
 R_CLOSED=$(mk_repo verdict-closed closed)
 REC=$(probe "$SANDBOX" "$(payload "$R_CLOSED")" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_CONTEXT_WANT_RUN=1)
@@ -392,7 +386,6 @@ expect_eq "…and names the plan the sentinel row withheld" \
 REC_ZERO=$(probe "$SANDBOX" "$(payload "$R_OPTIN")" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_CONTEXT_WANT_RUN=0)
 expect_eq "BIONIC_CONTEXT_WANT_RUN=0 is not an ask" "unset" "$(field "$REC_ZERO" run_word)"
 
-# ============================================================
 section "JUDGED — a session is judged when it engaged or its binding holds it to a plan"
 # bionic_judged reads the engagement value and the bound plan its caller read; the engagement value itself stays
 # the marker's alone, so the hooks that read it alone answer as before.
@@ -407,9 +400,7 @@ expect_eq "a session neither engaged nor bound is not" "engaged=0 judged=no" "$(
 expect_eq "a bound session with no marker is judged, and still reads not engaged" "engaged=0 judged=yes" "$(judged "$R_J0" "$R_J0/p.plan.md")"
 expect_eq "a binding of no plan is no binding" "engaged=0 judged=no" "$(judged "$R_J0" "")"
 
-# ============================================================
 section "6 — the payload is read ONCE: adopted when already set, stdin otherwise"
-# ============================================================
 #
 # THE TWO FAIL-CLOSED HOOKS ARE WHY (pins §2). protect-main and the evidence gate read
 # stdin BEFORE any library exists, because `loader_fail_closed` matches the repair
@@ -438,9 +429,7 @@ expect_eq "BIONIC_INPUT set to the empty string is adopted as empty, never re-re
 expect_eq "…and the cwd falls to pwd, since the adopted payload names none" \
   "$R_A" "$(field "$EMPTY_REC" cwd)"
 
-# ============================================================
 section "7 — stdin is read only when it is NOT a terminal"
-# ============================================================
 #
 # THE RULE EXISTS SO A HAND-RUN CALLER CANNOT HANG. It is driven through a real pty,
 # because `[ -t 0 ]` is the only thing that distinguishes the two cases and no
@@ -464,9 +453,7 @@ else
   no "a pty is available to drive the terminal rule" "script(1) not found on this machine"
 fi
 
-# ============================================================
 section "8 — bionic_jq: the one payload reader, replacing fifteen private _jq copies"
-# ============================================================
 
 JQ_BODY='
   . "$1" >/dev/null 2>&1 || exit 98
@@ -496,9 +483,7 @@ UNSET_JQ=$(/bin/bash -c 'set -u; . "$1" >/dev/null 2>&1 || exit 98; unset BIONIC
   _ "$LIB" 2>&1)
 expect_eq "bionic_jq with BIONIC_INPUT unset is empty, not an unbound-variable error" "a=" "$UNSET_JQ"
 
-# ============================================================
 section "9 — the library is sourced, never executed, and greets nobody"
-# ============================================================
 #
 # Every caller reads its values out of variables the lib set, and several read library
 # verbs through `$( )`. A library that printed at source time would corrupt the first

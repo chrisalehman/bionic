@@ -35,7 +35,7 @@ set -uo pipefail
 
 US=$'\037'
 
-# ---------- locating the library the same way a hook does ----------
+# locating the library the same way a hook does
 # The hooks try two candidates because the shipped tree has two real shapes:
 # the installed plugin root (<root>/hooks + <root>/scripts) and this checkout
 # (<repo>/hooks is the physical directory, <repo>/payload/scripts holds the
@@ -75,7 +75,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ---------- assertion helpers ----------
+# assertion helpers
 #
 # ok/no are the framework's (tests/lib/assert.sh); the private counters and
 # ok()/no() definitions that used to live here are gone (AC-12, S6). `eq` is a
@@ -103,9 +103,7 @@ parse_cmd() {
   return 1
 }
 
-# ============================================================
 # Section 1: the library
-# ============================================================
 
 section "Section 1: segmentation, quoting, heredoc bodies"
 
@@ -439,9 +437,7 @@ eq "--force-with-lease=<ref> sets force" "1" "$(force_of 'git push --force-with-
 eq "a leading + sets force"        "1" "$(force_of 'git push origin +main')"
 eq "-C <dir> does not hide --force" "1" "$(force_of 'git -C /tmp/r push --force origin feature')"
 
-# ============================================================
 # Section 2: fail-closed sourcing (AC-12)
-# ============================================================
 #
 # Chris's D1 ruling: a wall that cannot load its library REFUSES. The proof is
 # a copy of the shipped tree with the library renamed away — each hook must
@@ -605,9 +601,7 @@ for style in installed payload; do
   fi
 done
 
-# ============================================================
 # Section 3: every source line resolves inside the shipped tree
-# ============================================================
 
 section "Section 3: hook source lines name shipped library files"
 
@@ -664,9 +658,7 @@ else
   no "every library path a hook names is hook-relative and exists in the shipped tree" "$BAD_SOURCE"
 fi
 
-# ============================================================
 # Section 4: the evidence gate's command reading (AC-11)
-# ============================================================
 
 section "Section 4: evidence gate fires on git global-option commit forms"
 
@@ -806,9 +798,7 @@ eq "R-12 command substitution stays OUT of scope" "no" "$(has_push 'echo $(git p
 eq "REQ-3 env prose is still not a push"       "no"  "$(has_push 'echo "env -C /r git push origin main"')"
 eq "REQ-3 env -C <dir> of a non-git is not a push" "no" "$(has_push 'env -C /tmp/r ls')"
 
-# ============================================================
 # Section 5: git_branch_protected — ONE list of protected branches (F1)
-# ============================================================
 #
 # Two walls refuse writes to the same branches: hooks/protect-main.sh over a
 # `git push`, and payload/scripts/lib/worktree.sh's `land` over a `git merge`
@@ -844,9 +834,7 @@ GA_WALLS="$(dirname "$LIB")/walls.sh"
 # ...and no longer compares a branch name against a quoted literal of its own.
 # The words may still appear in its prose; a TEST against them may not.
 
-# ============================================================
 # Section 6: _wall_mentions_git couples to every recognised fixture
-# ============================================================
 #
 # Review S1/Q1 (record/wave-12-fixit-171/review-c19c16e.md) and A-T11.3
 # (record/wave-12-fixit-171/assumptions.md): `_wall_mentions_git`

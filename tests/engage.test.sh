@@ -43,7 +43,7 @@ trap cleanup EXIT
 SID="e40aged1-2222-3333-4444-555555555555"
 OTHER_SID="0ther999-8888-7777-6666-555555555555"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A project with a .bionic tree and an OPEN plan. `project_root` answers at the
 # nearest ancestor carrying `.bionic/`, which is this directory itself.
@@ -81,7 +81,7 @@ mode_of() {  # <file> -> octal permission bits
   stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1" 2>/dev/null
 }
 
-# ---------- payload builders (field names: code.claude.com/docs/en/hooks) ----------
+# payload builders (field names: code.claude.com/docs/en/hooks)
 
 skill_payload() {  # <sid> <cwd> <skill>
   jq -nc --arg s "$1" --arg c "$2" --arg k "$3" \
@@ -98,7 +98,7 @@ expansion_payload() {  # <sid> <cwd> <command_name>
       command_source:"plugin",prompt:"# Canonical SDLC"}'
 }
 
-# ---------- driving the hook ----------
+# driving the hook
 #
 # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does. The hook
 # takes its session key from lib/session.sh — env first, payload as witness — and the
@@ -113,7 +113,7 @@ fire() {  # <sid> <json>
   HOOK_ERR=$(cat "$SANDBOX/.err" 2>/dev/null)
 }
 
-# ---------- driving the library predicate ----------
+# driving the library predicate
 
 ES_ST=0
 call_engaged() {  # <root> <sid> -> sets ES_ST
@@ -121,7 +121,7 @@ call_engaged() {  # <root> <sid> -> sets ES_ST
   ES_ST=$?
 }
 
-# ---------- wave-session-bound-run: plan fixtures for the BINDING arms ----------
+# wave-session-bound-run: plan fixtures for the BINDING arms
 #
 # `open_runs` decides membership, so these builders exist to move a fixture across
 # that boundary and back: an OPEN plan is a member, a CLOSED one is not, and a
@@ -165,7 +165,7 @@ rel_stamp() {
   date -r "$at" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$at" +%Y%m%d%H%M.%S
 }
 
-# ---------- driving the binding writer ----------
+# driving the binding writer
 #
 # `set -u` inside the driver on purpose: every caller of bind_plan is a hook that runs
 # under it, and an unbound-variable error there would be a silent exit 1 that reads as
@@ -184,9 +184,7 @@ call_open_runs() {  # <root> -> sets OR_OUT/OR_ST
   OR_ST=$?
 }
 
-# ============================================================
 section "E0 — the hook exists, parses, and is executable"
-# ============================================================
 
 if [ -f "$HOOK" ]; then ok "hooks/engage.sh is on disk"; else no "hooks/engage.sh is on disk" "$HOOK"; fi
 if bash -n "$HOOK" 2>"$SANDBOX/.syn"; then ok "engage.sh parses (bash -n)"; else
@@ -196,9 +194,7 @@ fi
 # on every event, and the trigger is silently gone.
 if [ -x "$HOOK" ]; then ok "engage.sh carries the exec bit"; else no "engage.sh carries the exec bit"; fi
 
-# ============================================================
 section "E1 (AC-1) — a Skill call for canonical-sdlc engages the session"
-# ============================================================
 
 R1="$(make_repo e1)"
 M1="$(marker_path "$R1" "$SID")"
@@ -234,9 +230,7 @@ expect_eq "…and the marker is still mode 0600 after the overwrite" "600" "$(mo
 expect_contains "…and still names the plan" "plan=" "$(cat "$M1")"
 [ -n "$BEFORE" ] || no "the first marker was non-empty (non-vacuity)" "empty"
 
-# ============================================================
 section "E2 (AC-2) — no other skill engages anything"
-# ============================================================
 #
 # EACH NEGATIVE IS PAIRED WITH THE POSITIVE ON THE SAME FIXTURE. A negative arm that
 # passed because the hook could not find the root, could not resolve the sid, or was
@@ -294,9 +288,7 @@ fire "$SID" "$STOP_EV"
 expect_eq "an unrelated event (Stop) exits 0" "0" "$HOOK_RC"
 if [ -e "$M2" ]; then no "…and writes NO marker" "marker appeared"; else ok "…and writes NO marker"; fi
 
-# ============================================================
 section "E3 (AC-3) — the TYPED path: UserPromptExpansion by command name"
-# ============================================================
 #
 # R-A §5.2 proved a typed /bionic:canonical-sdlc is NOT a Skill tool call and NOT a
 # plain UserPromptSubmit prompt: it arrives as a command expansion whose `command_name`
@@ -328,9 +320,7 @@ for name in loop bionic:help bionic:doctor clear canonical-sdlc-notes ""; do
   fi
 done
 
-# ============================================================
 section "E5 (AC-17) — registration and the loader idiom"
-# ============================================================
 
 HJ_ROWS=$(jq -r '
   .hooks | to_entries[] | .key as $ev | .value[]
@@ -366,9 +356,7 @@ expect_eq "engage.sh takes its session id from lib/session.sh" "yes" \
 expect_eq "engage.sh defines no private root resolver" "" \
   "$(/usr/bin/grep -l '^resolve_project_root()' "$HOOK" 2>/dev/null)"
 
-# ============================================================
 section "E6 (AC-18) — engagement precedes the plan, and precedes the tree"
-# ============================================================
 
 # (a) A run's Step 0 happens BEFORE its plan file exists. The marker is still written,
 # with plan=none, and the walls bind once the plan lands — without re-invocation.
@@ -426,9 +414,7 @@ expect_eq "a non-directory .bionic/tmp exits 0 — reported, never blocking" "0"
 expect_empty "…and prints nothing on stdout" "$HOOK_OUT"
 expect_eq "…and leaves the file alone" "not a directory" "$(cat "$R9/.bionic/tmp" 2>/dev/null)"
 
-# ============================================================
 section "E8 (wave-session-bound-run, AC-7/AC-8/AC-9) — bind_plan, the single writer"
-# ============================================================
 #
 # `payload/scripts/lib/binding.sh` is the ONE function allowed to write the marker.
 # Three callers land here — this hook, poker's `bind` verb, the governing skill's
@@ -631,9 +617,7 @@ rmdir "$M10C"
 call_bind "$R10C" "$SID" "$P10C"
 expect_eq "…paired: with the directory gone the same call writes (exit 0)" "0" "$BIND_ST"
 
-# ============================================================
 section "E9 (AC-7) — engagement binds the SOLE open run, and a binding survives"
-# ============================================================
 #
 # THE RULE THIS SUITE NOW OWNS (wave-session-bound-run, spec §Design "Session binding";
 # amended at S10a, review C-1):
@@ -807,9 +791,7 @@ expect_eq "…and it says plan=none, the answer the count rule would have given"
 expect_eq "engage.sh calls bind_plan" "yes" \
   "$(/usr/bin/grep -q 'bind_plan ' "$HOOK" && echo yes || echo no)"
 
-# ============================================================
 section "E10 — a handoff argument: the resume command is said whole and absolute"
-# ============================================================
 #
 # THE FAULT. The method's page names the resume command with no folder, and nothing a session
 # is shown after a /clear carries the plugin's root. A model resuming from a handoff therefore
@@ -975,5 +957,4 @@ expect_eq "E10e …and that line is one JSON object" "object" "$(printf '%s' "$H
 expect_contains "E10e …holding the held sentence" "was left unbound" "$(e10_ctx)"
 expect_eq "E10e …and the resume command" "$H18" "$(e10_argv "$(e10_cmd)" | sed -n 5p)"
 
-# ============================================================
 finish

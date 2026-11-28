@@ -309,7 +309,7 @@ sdlc-step: 3
 body
 '
 
-# ---------- cases ----------
+# cases
 
 project=$(make_project)
 
@@ -365,9 +365,7 @@ if ! HOME="$FAKE_HOME" bash "$HOOK" <<< "$input" >/dev/null 2>&1; then
   HOOK_EXIT=$?
 fi
 
-# ============================================================
 # canonical_sdlc_version: exactly one supported value
-# ============================================================
 #
 # The hook supports canonical_sdlc_version: 14, and for a plan 15 as well (its
 # shape is tests/plan-page.test.sh's). Every other value blocks with exit 2 and a
@@ -392,9 +390,7 @@ echo "canonical_sdlc_version line absent entirely → block"
 run_write "$project/.bionic/docs/plans/epic-01-demo/no-version.plan.md" "$(build_plan version=OMIT)"
 assert_eq "absent version blocks" 2 "$HOOK_EXIT"
 
-# ============================================================
 # intent × rigor × scale triple + universal structural contract
-# ============================================================
 #
 # Governance keys off the triple: presence + whole-value enum validation,
 # the `mode:` split-brain guard, the 5 discriminator + 2 opt-in flags,
@@ -483,9 +479,7 @@ run_write "$project/.bionic/docs/plans/epic-01-demo/no-mp.plan.md" "$(build_plan
 assert_eq "blocks_missing_model_plan exit 2" 2 "$HOOK_EXIT"
 assert_contains "blocks_missing_model_plan names model_plan" "model_plan" "$HOOK_VSTDERR"
 
-# ============================================================
 # walk: enum (epic-14 AC-3)
-# ============================================================
 #
 # `walk:` is optional at THIS hook — absence is never blocked here; the
 # evidence-gate hook fail-closes on absence at Step 5 (the division of labor
@@ -518,9 +512,7 @@ run_write "$project/.bionic/docs/plans/epic-01-demo/walk-absent.plan.md" \
   "$(build_plan)"
 assert_eq "walk_absent exit 0" 0 "$HOOK_EXIT"
 
-# ============================================================
 # CRLF and CR-only line endings must parse
-# ============================================================
 #
 # CRLF (\r\n) previously defeated the hook's exact-match awk frontmatter
 # parser (`$0=="---"` never matches "---\r"), so a CRLF artifact's
@@ -564,9 +556,7 @@ echo "CR-only plan with a bad enum → block on the enum, proving the triple par
 run_write "$project/.bionic/docs/plans/epic-01-demo/cr-only-enum.plan.md" "$(to_cr_only "$(build_plan intent=feature)")"
 assert_eq "cr_only_enum exit 2" 2 "$HOOK_EXIT"
 
-# ============================================================
 # floor-consistency checks (LOG-ONLY, D14)
-# ============================================================
 #
 # On every artifact write the hook computes derivable rigor floors and
 # appends one line per violation to
@@ -678,9 +668,7 @@ assert_contains "floor_never_blocks logs intent-minimum" "intent-minimum" "$(rea
 assert_contains "floor_never_blocks logs project-minimum" "project-minimum" "$(read_audit "$project")"
 assert_contains "floor_never_blocks logs epic-minimum" "epic-minimum" "$(read_audit "$project")"
 
-# ============================================================
 # rigor-override: marker (epic-14 AC-10, AC-11)
-# ============================================================
 #
 # Shape: `rigor-override: <user> <date> derived=<v> chosen=<v>`. Only
 # PRESENCE of the key is detected — fields are never validated (matches the
@@ -713,9 +701,7 @@ run_write "$project2/.bionic/docs/plans/epic-01-demo/override-absent.plan.md" \
 assert_eq "rigor_override_absent exit 0" 0 "$HOOK_EXIT"
 expect_absent "rigor_override_absent audit does not say user-overridden" "user-overridden" "$(read_audit "$project2")"
 
-# ============================================================
 # AC-10: the project root is COMPUTED, never discovered
-# ============================================================
 #
 # resolve_project_root computes the root from `git rev-parse
 # --path-format=absolute --git-common-dir`. It never walks the ancestor chain
@@ -768,7 +754,7 @@ engage "$ac10_nb"
 
 # 5 — outside any repository: cwd, and no error.
 
-# --- git < 2.31 (critic K2 / FIX 5) ----------------------------------------
+# --- git < 2.31 (critic K2 / FIX 5)
 #
 # `--path-format` landed in git 2.31. On anything older rev-parse rejects it as
 # an unknown option and exits 129 — indistinguishable, to the single-branch
@@ -879,9 +865,7 @@ assert_contains "ac10_e2e_oldgit names the artifact's own repo, not the session 
   "$ac10_og/.bionic/docs/plans/" "$HOOK_VSTDERR"
 
 
-# ============================================================
 section "THEMES: at wave and epic scale a requirements write holds its REQs under three to six theme sections, each opening on one sentence"
-# ============================================================
 # fails-when: the flat list writes, or a themed one is refused.
 # th_req <scale> <body> -> a requirements artifact: the shared frontmatter and Goal, then <body>.
 th_req() { printf '%s\n%s' "$(build_plan version=14 scale="$1" step=1 skill=agent-skills:idea-refine)" "$2"; }
@@ -916,9 +900,7 @@ assert_contains "THEMES-6b …naming the theme's heading" "'The run closes itsel
 run_write "$TH_F" "$(th_req task "$(th_theme 'Requirements' 'Everything the task ships.' 1 2 3 4 5)")"
 assert_eq "THEMES-7 at task scale the flat list is written" 0 "$HOOK_EXIT"
 
-# ============================================================
 # AC-11 / AC-12: tree creation on first lifecycle use
-# ============================================================
 #
 # Task 2 (F4): creation hangs off the SAME frontmatter this hook already
 # parses — a write carrying `governing-skill: canonical-sdlc` — not a

@@ -65,9 +65,7 @@ gone() {
   bash -c '. "$1" || exit 9; fn="$2"; shift 2; if "$fn" "$@"; then printf "gone|%s" "$ALIAS_GONE_SAID"; else printf "kept|"; fi' _ "$ALIAS_SH" "$@" 2> "$TMPROOT/al.err"
 }
 
-# ============================================================
 section "§ALIAS-MAP: alias_token answers the four plan-read rows, the new spelling and the old one alike, both silently"
-# ============================================================
 expect_true "AM-0 lib/alias.sh exists and passes bash -n" bash -n "$ALIAS_SH"
 for am_pair in \
   "kind|floor|regression" \
@@ -89,9 +87,7 @@ expect_eq "AM-5b …and nothing for the verb, whose old spelling is gone" "" "$(
 expect_eq "AM-6 the removed readers are not defined: alias_cell, alias_config, alias_keyed, alias_spellings log" "0|0|0" \
   "$(bash -c '. "$1"; for f in alias_cell alias_config alias_keyed; do declare -F "$f" >/dev/null && c=$((c + 1)); done; printf "%s" "${c:-0}"' _ "$ALIAS_SH")|$(bash -c '. "$1"; alias_spellings log | grep -c .' _ "$ALIAS_SH" | tr -d ' ')|$(bash -c '. "$1"; declare -F alias_gone >/dev/null && echo 0' _ "$ALIAS_SH")"
 
-# ============================================================
 section "§GONE: the library refuses each typed and config spelling and names the new one; the new spelling is kept"
-# ============================================================
 # One row per typed spelling. The library answers `gone|<old as written> is gone; write <new as written>` for the old
 # spelling and `kept|` for the new one beside it, so a refusal is never the answer to every word.
 for go_row in \
@@ -118,9 +114,7 @@ expect_eq "GO-log-1b …and its refusal names the new log: floor-run-<sha>.log i
   "$(bash -c '. "$1"; alias_gone_say log && printf "gone|%s" "$ALIAS_GONE_SAID"' _ "$ALIAS_SH")"
 expect_eq "GO-silent-1 the refusals say it once, in their sentence: nothing reaches stderr" "" "$(al_err)"
 
-# ============================================================
 section "§GONE-VERB: floor-run, floor: and proof-add floor are refused by the real verb, naming the new spelling; regression-run, regression-command: and proof-add regression beside each work"
-# ============================================================
 # FIXTURE FIDELITY: session-poker-4 §FLOOR-DECLARED's shape. A plan bound to this session, its working branch checked
 # out in a linked worktree one commit ahead, no tests/ directory at the head, and a declared command that is a stub
 # script printing a runner's verdict. Each run is the real verb, each proof the real proof-add.
@@ -164,9 +158,7 @@ poke "$RAV" regression-run
 expect_eq "GV-4f the new key alone runs again (the refusals above were the old key's, not the verb's): second log, exit 0" "0|2" "$RC|$(av_logs)"
 POKE_BOUND="$AV_BOUND_WAS"
 
-# ============================================================
 section "§GONE-BORN: --born floor:<suite> is refused naming the new spelling; --born regression:<suite> writes its row"
-# ============================================================
 # FIXTURE FIDELITY: session-poker-3 §BORN-FLOOR's shape. The run's log carries a regression proof with
 # owed=a.test.sh,b.test.sh, which backs the marker; the old spelling a person types is refused.
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -184,9 +176,7 @@ expect_eq "GB-2 task-add --born floor:b.test.sh is refused (exit 1)" "1" "$RC"
 expect_contains "GB-2b …the refusal names the new operand" "--born floor: is gone; write --born regression:" "$OUT"
 POKE_BOUND="$AB_BOUND_WAS"
 
-# ============================================================
 section "§GONE-LOG: the one-run glob reads regression-run-<sha>.log; a floor-run-<sha>.log is not the head's whole run"
-# ============================================================
 # FIXTURE FIDELITY: session-poker-4 §FLOOR-RUN's shape: a stub tests/run.sh at the head, the plan's build rows landed, no
 # config key, no regression proof. The record holds a log opening as the verb's whole-run logs do, `head=` on line one
 # and `command: tests/run.sh` on line two. Under the new name it is the head's one whole run and refuses another; under
@@ -220,9 +210,7 @@ expect_eq "GL-3 the verb's own log refuses the next run at that head: exit 1, th
 POKE_BOUND="$GL_BOUND_WAS"
 
 
-# ============================================================
 section "§ALIAS-PLAN: a plan 1.20.0 wrote (kind=floor, proof:floor, born: floor … of=floor) judges as its renamed twin does, silently"
-# ============================================================
 # The two runs differ only by the old and new spellings of the tokens their logs hold: a page at 15 each, its rows in
 # their nine cells, and in its run's log the regression proof and the fix row's born event, spelled as 1.20.0 wrote them
 # beside their renamed twin. Every reader is the library's own, sourced as a hook sources it: proof_last and the owed
@@ -271,14 +259,10 @@ ap_both "AP-8 units_edges" units_edges
 expect_eq "AP-9 none of these readers printed a word on stderr for the on-disk tokens (the readers' positives are the answers above)" "0" "$(wc -c < "$TMPROOT/ap.err" | tr -d ' ')"
 
 
-# ============================================================
-# ============================================================
 SP_SH="$POKER"; PROOF_SH="$LIB/proof.sh"
 
 
-# ============================================================
 section "§AGREE-SCAN: no production line outside alias.sh spells an old token; a planted second copy goes red"
-# ============================================================
 # The patterns name the old spellings as a reader or writer would carry them: the verb, the typed kind, the config
 # key read by name, a proof line's field, a reads token, the born marker and its operand and backing, the log
 # prefix, the rigor key and the governing hook's finding ids, a comparison against the bare word or a case arm on
@@ -309,9 +293,7 @@ sed 's/PROOF_KIND == "regression" || PROOF_KIND == "task"/PROOF_KIND == "floor" 
 expect_true "AS-3 precondition: the planted proof library still parses" bash -n "$AS_MUT/proof.sh"
 
 
-# ============================================================
 section "§ALLOWLIST: the AC-9.3 grep over the tree under test prints nothing; a planted prose floor line is printed"
-# ============================================================
 # wave-38 T9 (REQ-9 AC-9.3, D6; spec §Eval design row 223). The grep runs EXACTLY as the eval row spells it, from the
 # root of the tree under test. tests/fixtures/floor-allowlist.txt holds grep -v -f patterns only, of two shapes: a
 # pattern anchored with ^ admits a whole class of line (lib/alias.sh's ALIAS_MAP arms; a shell comment, code-internal

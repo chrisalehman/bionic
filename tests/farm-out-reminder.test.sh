@@ -52,7 +52,7 @@ SID2="1a2b3c4d-5e6f-4071-8213-445566778899"
 FAKE_HOME="$SANDBOX/home"
 mkdir -p "$FAKE_HOME"
 
-# ---------- fixtures ----------
+# fixtures
 
 # mk_repo <name> <engaged: yes|no> — a project root, armed or not.
 mk_repo() {
@@ -122,7 +122,6 @@ ENGAGED="$(mk_repo engaged yes)"
 PLAIN="$(mk_repo plain no)"
 ok "fixtures built: $ENGAGED and $PLAIN"
 
-# ---------------------------------------------------------------------------
 section "1 — the four silences: this wall has nothing to say"
 
 # A NON-Bash PAYLOAD. The wall reads `.tool_name` and leaves on anything else; the
@@ -158,7 +157,6 @@ run_hook ''
 expect_status "1e: an empty payload exits 0" 0 "$ST"
 expect_empty "1e: …silently" "$OUT$ERR"
 
-# ---------------------------------------------------------------------------
 section "2 — the bystander session: nothing applies until bionic is triggered"
 #
 # Chris, 2026-09-03: "all guardrails imposed by bionic should only apply when exercising
@@ -178,7 +176,6 @@ expect_empty "2b: …and nothing on stderr" "$ERR"
 expect_false "2c: …and no audit file was written for the bystander project" \
   test -e "$(audit_file "$PLAIN")"
 
-# ---------------------------------------------------------------------------
 section "3 — tier 1: the deny, on stdout, at exit 0"
 #
 # ADR-002 (epic-08 wave-04, ratified 2026-07-20): enforcement lives in stdout JSON only.
@@ -206,7 +203,6 @@ expect_eq "3j: an install-class command also denies" "deny" \
 expect_contains "3k: …and redirects to the implementor" "subagent_type: implementor" \
   "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)"
 
-# ---------------------------------------------------------------------------
 section "4 — tier 2: one additionalContext nudge per class per session"
 #
 # The CHAIN tier-2 arm is retired (wave-24 T11, D12, AC-7.7): a `&&` chain with no tier-1
@@ -245,7 +241,6 @@ run_hook "$(jq -n --arg s "$SID2" --arg c "$ENGAGED" \
 expect_contains "4l: a second session gets its own first nudge" "docker-run-class command" "$(ctx_of)"
 
 
-# ---------------------------------------------------------------------------
 section "4b — the chain tier-2 arm is retired; tier 1 and the singles stay (wave-24 T11, AC-7.7)"
 #
 # WHAT WAS WRONG (research R4 §6). The arm nudged any chain of three or more `&&` segments
@@ -358,7 +353,6 @@ run_hook "$(mk_payload "$ENGAGED" 'GITK clone x')"
 expect_empty "4z3: GITK clone draws no clone nudge (beside 4z's positive)" "$(ctx_of)"
 cp "$SANDBOX/.state.keep" "$FO_STATE"
 
-# ---------------------------------------------------------------------------
 section "5 — the sanctioned override, and the config modes"
 
 EXTRA_ENV=""
@@ -392,7 +386,6 @@ expect_status "5g: under off mode the wall exits 0" 0 "$ST"
 expect_wrap_only "5h saying nothing at all" 'bash tests/run.sh'
 expect_empty "5h: …and nothing on stderr" "$ERR"
 
-# ---------------------------------------------------------------------------
 section "SHORT — a short command stays on the thread, known by the call's own timeout (wave-26 T9, D14, AC-4.1)"
 #
 # THE PASS READS THE TIMEOUT, NEVER THE NAME. A tier-1 command whose Bash call declares a
@@ -571,7 +564,6 @@ for _c in 'npx tsc --noEmit' 'uvx ruff check .' 'NPX create-thing' 'sudo npx cre
   expect_empty "S2c: …and nothing on stderr [$_c]" "$ERR"
 done
 
-# ---------------------------------------------------------------------------
 section "CHAIN-NL — a suite on its own line after a 3-segment chain is refused as on one line (review 8, T39 item 1)"
 #
 # THE CHAIN ARM READS THE FLATTENED TEXT, where a newline is a space, so a suite on the line
@@ -597,7 +589,6 @@ run_hook "$(mk_payload "$SHORTR" "$NL_PLAIN")"
 expect_status "NL8: the same chain with no suite on its next line exits 0" 0 "$ST"
 expect_empty "NL9: …and is not refused (beside NL3's deny)" "$(decision_of)"
 
-# ---------------------------------------------------------------------------
 section "6 — the audit stream: outside the project, and carrying no command text"
 #
 # Incident 0001: an excerpt of the raw command leaked a live credential into the audit
