@@ -196,7 +196,7 @@ expect_eq "OP-2 the bare remote holds the working branch at the working head" "$
 expect_eq "OP-3 the stand-in's log holds one create, against main from the working branch" "1|1" \
   "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_gh_log | /usr/bin/grep -c "^pr create --base main --head $DOOR_BRANCH " | tr -d ' ')"
 expect_contains "OP-4 the run's log holds the request as a published event of its own part" \
-  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(cat "$L")"
+  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 expect_eq "OP-5 the local integration branch points where it did before the route" "$OP_MAIN" \
   "$(git -C "$R" rev-parse --verify -q refs/heads/main)"
 # The second call meets an unreachable remote: a push or a call to the host would fail it.
@@ -212,7 +212,7 @@ prr_publish
 expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new head, the request is kept: no second create" \
   "0|$OP_H2|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
-  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L")"
+  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
 
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the project, the
@@ -716,6 +716,7 @@ prr_watch_world lookfresh
 git -C "$R" fetch --quiet origin
 printf 'run/v1|ev=standing|head=%s|suite=a.test.sh|lines=3|log=/rec/line/T1-a-%s.log|at=2026-10-06T10:00:00Z\n' \
   "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
+seal_fixture "$P" "$L"
 LK_FR_BEFORE="$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^line-told-')"
 : > "$WORLD_ROOT/lookfresh.look"
 prr_look_pass lookfresh 1
@@ -725,9 +726,12 @@ expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its
 prr_look_pass lookfresh 2
 expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is quiet, and judges nothing, runs no status pass and no facts answer" \
   "$PRR_QUIET|0 0 0" "$PASS_RC|$(prr_look_n lookfresh 2 gate) $(prr_look_n lookfresh 2 status) $(prr_look_n lookfresh 2 facts)"
+# A red planted by hand after the seal is a change the seal does not cover, so the run's seal holds the close.
+printf 'run/v1|ev=standing|head=%s|suite=b.test.sh|lines=2|log=/rec/line/T1-b-%s.log|at=2026-10-06T11:00:00Z\n' \
+  "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
-# The red is planted by hand, so the run's seal holds the close; the merge is read all the same, and the wake says so.
+# The merge is read all the same, and the wake says the close is held.
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
   "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - close-out held' && echo yes)"
 

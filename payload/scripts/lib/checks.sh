@@ -226,6 +226,56 @@ printf 'lib=%s|missing=%s|cands=%s\\n' \"\$BIONIC_LIB\" \"\$BIONIC_LIB_MISSING\"
   BIONIC_LIB_WANT="${2:-}" bash -c "$_BIONIC_CHECKS_LOADER_PROBE" "$1" 2>/dev/null
 }
 
+# ─── What a program start costs here, and the timed hooks it would overrun ───
+#
+# A TIMED HOOK'S TIME IS MOSTLY PROGRAM STARTS. The ceilings table (lib/ceilings.sh) holds the most
+# programs each hook may start on the timing fixture; hooks/hooks.json holds the limit the host
+# cuts it off at. On a machine where a scanner taxes each start, count times cost overruns the
+# limit with no change in what the hook does. This reads both tables where they live, so no number
+# is kept here.
+#
+# MEASURED, NOT ASSUMED: twenty starts of a program that does nothing, timed by the shell's own
+# clock (`time` keeps milliseconds in the bash 3.2 a machine may have, where EPOCHREALTIME does
+# not exist). BIONIC_DOCTOR_START_MS plants a cost in milliseconds, which is how a suite makes a
+# slow machine without owning one.
+bionic_check_start_cost_us() {  # -> microseconds one program start costs here; empty when it cannot be timed
+  local planted="${BIONIC_DOCTOR_START_MS:-}" prog="" p i t TIMEFORMAT=%3R
+  case "$planted" in ''|*[!0-9]*) ;; *) printf '%s' "$((planted * 1000))"; return 0 ;; esac
+  for p in /usr/bin/true /bin/true; do [ -x "$p" ] && { prog="$p"; break; }; done
+  [ -n "$prog" ] || return 0
+  t="$( { time for i in {1..20}; do "$prog"; done; } 2>&1 )"
+  t="${t//[.,]/}"
+  case "$t" in ''|*[!0-9]*) return 0 ;; esac
+  printf '%s' "$((10#$t * 50))"
+}
+
+# `<name>|<starts>|<limit s>|<seconds those starts take, one decimal>`, one line for each timed hook whose
+# starts at <cost> overrun the limit less the 3 s the hook's own work and the host's start take.
+bionic_check_slow_walls() {  # <cost in microseconds> -> zero or more lines
+  local us="${1:-}" hooks_json
+  local SC_CEILING="" SC_HOOK_FILE=""
+  case "$us" in ''|*[!0-9]*) return 0 ;; esac
+  hooks_json="$(bionic_check_payload_root)/hooks/hooks.json"
+  . "$(bionic_check_payload_root)/scripts/lib/ceilings.sh" 2>/dev/null || return 0
+  [ -r "$hooks_json" ] || return 0
+  awk -v ceil="$SC_CEILING" -v hk="$SC_HOOK_FILE" -v us="$us" '
+    BEGIN {
+      n = split(hk, h, " ");   for (i = 1; i <= n; i++) { split(h[i], kv, "="); file[kv[1]] = kv[2] }
+      n = split(ceil, c, " "); for (i = 1; i <= n; i++) { split(c[i], kv, "="); starts[kv[1]] = kv[2]; order[i] = kv[1] }
+    }
+    /"command"/ { cur = ""; for (k in file) if (match($0, "/" file[k] "\\.sh[ \"]")) cur = k; next }
+    /"timeout"/ { if (cur != "") { v = $0; gsub(/[^0-9]/, "", v); v += 0; if (!(cur in limit) || v < limit[cur]) limit[cur] = v }; cur = "" }
+    END {
+      for (i = 1; i <= n; i++) {
+        k = order[i]
+        if (!(k in file) || !(k in limit)) continue
+        if (starts[k] * us <= (limit[k] - 3) * 1000000) continue
+        t = int(starts[k] * us / 100000 + 0.5)
+        printf "%s|%d|%d|%d.%d\n", k, starts[k], limit[k], int(t / 10), t % 10
+      }
+    }' "$hooks_json"
+}
+
 # ─── The CLI's own view of a plugin ──────────────────────────────────────────
 #
 # Presence of a core dependency is `check_dep`'s answer (it reads the install

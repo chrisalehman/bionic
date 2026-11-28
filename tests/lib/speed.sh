@@ -26,17 +26,14 @@
 #
 # THE COPIES. `build` makes one checkout of this repository's HEAD (a clone that shares its objects), and in it the
 # run tests/lib/fixture-run.sh writes, of <rows> rows (100) and about <lines> lines (5850): the plain copy, at Step 8
-# with the integrate row open. The pr copy is the plain one with the run's pull request recorded before its binding,
-# an origin of its own whose main is the run's base (so the merge reads unmerged) and a stand-in `gh` that answers
-# OPEN. The ready copy is the plain one cut at its last line of Step 7, with a timing row written into the plan,
-# started, launched through the dispatch wall and one commit made in its tree. Each copy is bound by the bind verb,
-# and the plain one carries a handoff written by the handoff verb; then each is snapshotted.
+# with the integrate row open, carrying a handoff written by the handoff verb. The pr copy adds the run's pull request,
+# an origin whose main is the run's base (so the merge reads unmerged) and a stand-in `gh` that answers OPEN; the ready
+# copy is sp_ready_setup's.
 #
-# THE RULES, as the protocol has kept them: no verb runs against the live project, its state or its log; every run
-# has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA unset), a TMPDIR, a gate
-# store and a config folder of the copy's own; every run starts from the snapshot (the record, the handoffs, the
-# state folder, the plan and the seal put back, TMPDIR emptied), one run at a time; before each the one-minute load
-# average is waited on (polling every 10 s, at most SPEED_LOAD_WAIT seconds, 600 by default) until it is under half the cores, and a run is quiet
+# THE RULES: no verb runs against the live project, its state or its log; every run has the environment scrubbed
+# (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA unset), a TMPDIR, a gate store and a config folder of
+# the copy's own; every run starts from the snapshot (sp_snap, TMPDIR emptied), one run at a time; before each the
+# one-minute load average is waited on (polling every 10 s, at most SPEED_LOAD_WAIT seconds, 600 by default) until it is under half the cores, and a run is quiet
 # when it was under half before and half plus one after. Each run appends one line to <copy>/out/timings.log: the
 # label, the head, whether the tree is clean, the exit, the wall in seconds, the local start, the loads before and
 # after, the suites running at each end, the log's and the plan's sums before and after, the print's size and quiet=.

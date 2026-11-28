@@ -38,7 +38,8 @@
 #   §LINE           a pass prints `test-ratio: <tests>/<code> chars · limit <n> · room <n>`, a refusal the same after
 #                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
 #   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
-#   §LEDGER         a tip above the release's number that grows it past its base is refused; else it passes.
+#   §LEDGER         a tip above its ceiling that grows it past its base is refused; else it passes. v2.3.0's budget
+#                   raises its executable ceiling only.
 #   §CORR           the 1.19.0 entry: the block exists at its own heading, dated; Corrections names the two refusals
 #                   1.18.0 introduced, the text-only floor arm, two deferred sentences and the corrected fix count;
 #                   Known limits states its own count; Migration names every row that added a refusal; every build
@@ -695,6 +696,20 @@ expect_eq "(LG-3c) CONTROL the same base, a tip that grows it: refused, the exce
 OUT="$(cd "$R" && env -u BIONIC_CHECK_RELEASE BIONIC_CHECK_BASE="$LG_C0" BIONIC_CHECK_HEAD="$LG_D" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 expect_eq "(LG-4) with no release named neither number is held, and the line says so" \
   "0|size: executable 51 · comment 20 — no release named, so neither is held" "$RC|$(size_lines)"
+# v2.3.0 holds 200 of each, a budget of 3 on executable alone; O, 201 of executable, is another release.
+LG_O="$(fx_code "$R" 201 200)"; LG_V="$(fx_code "$R" 200 200)"; git -C "$R" tag v2.3.0 "$LG_V"; LG_R="$LG_V"
+run_ledger "$R" "$LG_V" "$(fx_code "$R" 203 200)"
+expect_eq "(LG-5) at v2.3.0 a tip inside the budget passes, its line naming the ceiling" \
+  "0|size: executable 203/200+3 · room 0 · comment 200/200 · room 0 — against the release at ${LG_V:0:12}" "$RC|$(size_lines)"
+LG_LAST="$(fx_code "$R" 204 200)"; run_ledger "$R" "$LG_V" "$LG_LAST"
+expect_eq "(LG-5b) …one character past it is refused" \
+  "1|release-check: size: executable 204/200+3 · over 1 — the landing grows it past the release at ${LG_V:0:12}" "$RC|$(size_lines)"
+run_ledger "$R" "$LG_V" "$(fx_code "$R" 200 201)"
+expect_eq "(LG-5c) …and comment growth takes nothing from it" \
+  "1|release-check: size: comment 201/200 · over 1 — the landing grows it past the release at ${LG_V:0:12}" "$RC|$(size_lines)"
+LG_R="$LG_O"; run_ledger "$R" "$LG_V" "$LG_LAST"
+expect_eq "(LG-5d) another release gives no budget" \
+  "1|release-check: size: executable 204/201 · over 3 — the landing grows it past the release at ${LG_O:0:12}" "$RC|$(size_lines)"
 
 section "§CORR — the 1.19.0 entry names the run and corrects 1.18.0 (REQ-8 AC-8.1, AC-8.3, AC-8.4; REQ-9 AC-9.1, AC-9.2)"
 

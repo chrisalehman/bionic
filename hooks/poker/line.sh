@@ -316,17 +316,33 @@ _lr_unmeasured() {  # stdin: the run's lines -> rc 0 when a landing stands and n
     END { exit !(l && !m) }'
 }
 landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0
-  local src="$1" root="$2" rows="$3" plan lines="" gd f dead reqs="" out mal
+  local plan="" out mal=""
   _lr_reader || { die "landing-report — the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB"; return 0; }
-  plan="$(_lr_plan "$src")" && lines="$(_lr_events "$plan" "${4:-}")"
-  gd="${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}"
-  for f in "$gd"/requests/*; do
-    case "${f##*/}" in ''|*[!0-9]*) continue ;; esac
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    # lib/gate.sh's reader and its one rule (`_gate_open`, T71), lock-free: a request is killed when it ended with
-    # an exit over 128 (D18: the reaper writes 137, a TERMed suite's 143 reaches `gate_end`) or was admitted,
-    # never ended and has no live holder. No gate library, no requests.
-    _gate_read "$f" 2>/dev/null || continue
+  plan="$(_lr_plan "$1")" || plan=""
+  # ONCE A COMMAND: inside a command that holds the bound run's fold, the report of that run is derived once for its
+  # facts (lib/proof.sh `_proof_derive`), the gate's requests as the command first read them.
+  if [ -n "$plan" ] && [ -n "${POKER_HELD_RUN:-}" ] && [ "$plan" -ef "$POKER_HELD_RUN" ] && _proof_derive_ready "$POKER_HELD_RUN"; then
+    out="$(_proof_derive landing_report "$POKER_HELD_RUN"$'\035'"$2"$'\035'"${4:-}" _lr_made "$POKER_HELD_RUN" "$2" "${4:-}")"
+  else
+    out="$(_lr_made "$plan" "$2" "${4:-}")"
+  fi
+  case "$out" in *$'\n#malformed '*) mal="${out##*$'\n#malformed '}"; out="${out%$'\n#malformed '*}" ;; esac
+  [ "$3" = yes ] || out="${out%%$'\n'*}"
+  printf '%s\n' "$out"
+  [ -z "$mal" ] || die "landing-report — $mal malformed landing line(s) skipped in the run of $1"
+  return 0
+}
+_lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
+  local root="$2" lines="" dead reqs="" row
+  [ -z "$1" ] || lines="$(_lr_events "$1" "${3:-}")"
+  # lib/gate.sh's reader and its one rule (`_gate_open`), lock-free: a request is killed when it ended with an exit over
+  # 128 (the reaper writes 137, a TERMed suite's 143 reaches `gate_end`) or was admitted, never ended and has no live
+  # holder. No gate library, no requests.
+  _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
+    || _gate_pass "${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}"/requests/[0-9]* 2>/dev/null
+  while IFS= read -r row <&3; do
+    _gate_take "$row" && [ ! -L "$_G_FILE" ] || continue
+    case "${_G_FILE##*/}" in *[!0-9]*) continue ;; esac
     _R_state=''; _gate_open 2>/dev/null
     dead=0
     case "$_R_state" in
@@ -335,11 +351,11 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
     esac
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
-  done
+  done 3<<< "$_G_ROWS"
   if [ -n "$lines" ] && printf '%s\n' "$lines" | _lr_unmeasured; then
     printf 'landings: unmeasured — the landing record holds no line/v1 events\n'; return 0
   fi
-  out="$(printf '%s' "$reqs" | awk -F'|' -v root="$root" -v rows="$rows" "$_PATROL_ISO_AWK${_READER_AWK:-}"'
+  printf '%s' "$reqs" | awk -F'|' -v root="$root" -v rows=yes "$_PATROL_ISO_AWK${_READER_AWK:-}"'
     function num(s) { return s ~ /^[0-9]+$/ }
     # adm <row> <lo> <hi> -> how many intervals MS/ME now hold: the admitted runs of the row clipped to [lo, hi], merged.
     function adm(rk, lo, hi,   i, j, m, s, t) {
@@ -469,11 +485,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
         if (psv[r] != "") printf "%s", psv[r]
       }
       if (mal) printf "#malformed %d\n", mal
-    }' phase=0 - phase=1 /dev/fd/3 3<<< "$lines")"
-  mal="$(printf '%s\n' "$out" | sed -n 's/^#malformed //p')"
-  printf '%s\n' "$out" | /usr/bin/grep -v '^#malformed '
-  [ -z "$mal" ] || die "landing-report — $mal malformed landing line(s) skipped in the run of $src"
-  return 0
+    }' phase=0 - phase=1 /dev/fd/3 3<<< "$lines"
 }
 
 # ---------------------------------------------------------------- the run's hand-holds
