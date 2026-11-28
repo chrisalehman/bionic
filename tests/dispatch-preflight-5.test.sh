@@ -224,7 +224,9 @@ expect_eq "PT.0d precondition: README.md is tracked at the head" "README.md" "$(
 pt_gate "$REPO" "$(pt_brief "$PT_OK_FILES")"
 expect_eq "PT.1 AC-13.2 a confined Kind: prototype brief is admitted before approved-by:" "allow" "$GATE_VERDICT"
 expect_absent "PT.1b …with no word of approval" "unapproved" "$GATE_ERR$GATE_VERR"
-expect_eq "PT.1c …and it is journalled, a launch like any other" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+expect_eq "PT.1c …and it is journalled, a launch like any other: one live launch line" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+# RECORD FIRST: a prototype is recorded `launching` before it is confined-and-admitted `intended`, like any launch.
+expect_eq "PT.1d …recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$(roster_path "$REPO" "$SID_A")")"
 
 # --- PT.2: THE CONTROL — the same brief without the kind is a writer, refused before approval ---
 REPO=$(pt_repo rpt2)
@@ -423,7 +425,12 @@ ln_gate() {  # <repo tag> <Files value> <prose: line or ''> -> GATE_*, LN_ROW
   pf_tasks "$REPO" '| T23 | 4 | build | the notes | — | 30 | REQ-1 | a.sh | — |'
   [ -z "$3" ] || printf '%s\n' "$3" > "$REPO/.bionic/config.yaml"
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" T23 w99-T23 "$(printf '%s\nFiles: %s\nLands-on: none the row'"'"'s Files are prose' "$BRIEF_FULL" "$2")")" w99-T23 claude-sonnet-5 "$S5_LIVE_TRANSCRIPT" implementor)"
-  LN_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)
+  LN_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)   # the live launch line, bookkeeping filtered out
+  # RECORD FIRST: the launch is recorded `launching` before Lands-on is judged (hooks/dispatch-preflight.sh THE
+  # RECORD), so a refusal reads `launching refused` here and an admit `launching intended`; LN_ROW stays empty on a
+  # refusal.
+  LN_STAT=$(roster_statuses "$(roster_path "$REPO" "$SID_A")")
+  LN_CLOSED=$(roster_refusal_closed "$(roster_path "$REPO" "$SID_A")")
 }
 ln_first() { printf '%s\n' "$GATE_ERR" | grep -m1 'bionic: dispatch refused'; }
 LN_FACT="Lands-on: none on a row whose Files name scripts/perf/README.md, which is not prose"
@@ -437,11 +444,12 @@ expect_contains "LN.1e …and both exits: the suites that read it, or the prose:
   "name the suites that read it in Lands-on:, or list it under prose: in .bionic/config.yaml" "$GATE_VERR"
 expect_eq "LN.1f …its first line at most 100 columns" "ok" \
   "$([ "$(bionic_cols "$(ln_first)")" -le 100 ] && echo ok || echo "wide:$(bionic_cols "$(ln_first)")")"
-expect_eq "LN.1g …and no row is written" "" "$LN_ROW"
+expect_eq "LN.1g …no live row, and the launch is recorded then closed: every launching matched by its refused" "|closed" "$LN_ROW|$LN_CLOSED"
 
 ln_gate ln2 scripts/perf/README.md 'prose: scripts/perf/'
 expect_eq "LN.2 AC-2.3 the same brief with prose: scripts/perf/ in the fixture's config: admitted" "allow" "$GATE_VERDICT"
 expect_eq "LN.2b …the row carries lands_on=none" "none" "$(roster_field "$LN_ROW" lands_on)"
+expect_eq "LN.2c …recorded launching, then admitted intended, in that order" "launching intended" "$LN_STAT"
 
 ln_gate ln3 CHANGELOG.md ''
 expect_eq "LN.3 AC-2.3 Files all on the built-in list (CHANGELOG.md): admitted with no prose: entry" "allow" "$GATE_VERDICT"
