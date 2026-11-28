@@ -841,4 +841,21 @@ run_hook "$(ca_payload default 'ls -la')"
 expect_status "CARRY-c: in default mode the budgeted agent's ls -la passes" 0 "$ST"
 expect_eq "CARRY-c2: …left as typed: no rewrite staged" "no" "$(has_updated_input)"
 
+section "§INPUT — the payload is read in the shell to the value \$(cat) gave"
+# The hook reads its payload with a builtin on every Bash call. Fixture fidelity: the hook's own two read lines, run
+# under its own `set -uo pipefail`, beside `$(cat)` on the same bytes; then the hook itself on a push to main with a
+# line end after the JSON, and on no input. fails-when: the read keeps a trailing line end the substitution cut
+# (INPUT-1), or an empty payload is judged instead of let pass (INPUT-3).
+IN_READ="$(/usr/bin/grep -F -e "IFS= read -r -d '' BIONIC_INPUT" -e 'BIONIC_INPUT="${BIONIC_INPUT%' "$HOOK")"
+expect_eq "INPUT-0 the hook's two read lines are found (the extractor proved)" 2 "$(printf '%s\n' "$IN_READ" | awk 'END { print NR }')"
+in_new() { printf '%s' "$1" | bash -c 'set -uo pipefail; '"$IN_READ"'; printf "%s|" "$BIONIC_INPUT"'; }
+in_old() { printf '%s' "$1" | bash -c 'set -uo pipefail; BIONIC_INPUT=$(cat) || exit 0; printf "%s|" "$BIONIC_INPUT"'; }
+for IN_C in none:'{"a":1}' one:$'{"a":1}\n' two:$'{"a":1}\n\n' empty:''; do
+  expect_eq "INPUT-1 (${IN_C%%:*} line ends) the read gives the value \$(cat) gave" "$(in_old "${IN_C#*:}")" "$(in_new "${IN_C#*:}")"
+done
+run_hook "$(mk_payload "$R_QUIET" 'git push origin main')"$'\n'
+expect_status "INPUT-2 a payload with a line end after it is judged: the push to main is refused" 2 "$ST"
+run_hook ''
+expect_eq "INPUT-3 …and no payload passes, printing nothing" "0||" "$ST|$OUT|$ERR"
+
 finish
