@@ -442,11 +442,12 @@ expect_eq "QL-5c the same overdue row with a live carrier: QUIET, no row named" 
 expect_absent "QL-5d …and no overdue detail is printed" "past declared duration" "$OUT"
 
 # ---------- an entry `ready` queued: present while open, and the tick starts the line's drainer ----------
-ql_queued() {  # <name> [sid=<session>] -> the record's ev=ready of row T1 as `ready` writes it now: no carrier
+QL_DLOG="${QL_REC%/*}/line/drain.log"
+ql_queued() {  # <name> [sid=<session>] -> the record's ev=ready of row T1 as `ready` writes it now: no carrier, and the drain log its ask leaves
   bash -c '. "$1/line.sh" && line_event "$2" ready row=T1 "name=$3" "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T1 tree=/x/T1 suites=none debt=none ${4:+"$4"}' \
     _ "$QL_LIB" "$QL_PLAN" "$1" "${2:-}"
+  mkdir -p "${QL_DLOG%/*}" && : >> "$QL_DLOG"
 }
-QL_DLOG="${QL_REC%/*}/line/drain.log"
 ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1 "sid=$SID"
 ql_tick
 expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \

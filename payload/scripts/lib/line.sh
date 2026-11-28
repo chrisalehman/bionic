@@ -1613,7 +1613,7 @@ line_drain_ensure() {  # <plan> <record> [<drainer>]
   _line_held_live "$(_line_drain_lock "$2")" && return 0
   bionic_need detach.sh detach_start && detach_able || return 1
   log="$(_line_drain_log "$2")"
-  mkdir -p "${log%/*}" 2>/dev/null || return 1
+  mkdir -p "${log%/*}" 2>/dev/null && : >> "$log" || return 1
   [ -n "$cmd" ] || cmd="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") drain"
   detach_start "$log" /bin/bash -c "exec ${cmd} $(_wt_shquote "$1")"
 }

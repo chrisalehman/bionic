@@ -667,11 +667,13 @@ tick_plan_memoised() {
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
 # THE LINE'S DRAINER, REVIVED: an entry `ready` queued (carrier `-`, it names its session) is open and not stalled,
 # and no drainer holds the line's drain lock, so one is started detached (lib/line.sh `line_drain_ensure`), as a whole
-# run is: never waited on. It reads the entries `landing_carrier_names` reads, once a tick.
+# run is: never waited on. It reads the entries `landing_carrier_names` reads, once a tick. A line with no drain log
+# never had a drainer asked for, and `ready` asks for one after every entry it queues, so it reads nothing then.
 tick_drain_revive() {
   local rec ent="" r o c
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_drain_ensure || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && line_held "$rec" || return 0
+  [ -f "$(_line_drain_log "$rec")" ] || return 0
   _line_held_live "$(_line_drain_lock "$rec")" && return 0
   tick_line_entries "$SCHED_PLAN"
   while IFS=$'\t' read -r r _ _ _ _ _ o _ c _; do
