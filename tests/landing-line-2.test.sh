@@ -157,7 +157,7 @@ ll_one_tree() {  # <dir> <with: real | spy | none> -> the tree: tests/run.sh, te
   cp "$REPO/tests/run.sh" "$1/tests/run.sh"
   printf '#!/bin/bash\necho "cwd=$(pwd -P) store=${BIONIC_GATE_DIR-unset} admit=${BIONIC_GATE_ADMIT-unset} held=${BIONIC_HELD-unset}"\nexit 3\n' > "$1/tests/x.test.sh"
   case "$2" in
-    real) mkdir -p "$1/payload/scripts/lib" && cp "$LL_SUITE_LIB" "$1/payload/scripts/lib/suite.sh" ;;
+    real) mkdir -p "$1/payload/scripts/lib" && cp "$LL_SUITE_LIB" "${LL_SUITE_LIB%/*}/detach.sh" "$1/payload/scripts/lib/" ;;
     spy) mkdir -p "$1/payload/scripts/lib"
          printf 'bionic_suite_exec() { printf "%%s\\n" "$*" >> "%s/spy.log"; ( cd "$1" && bash "$2" ); }\n' "$1" > "$1/payload/scripts/lib/suite.sh" ;;
   esac
