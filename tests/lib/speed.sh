@@ -3,7 +3,7 @@
 #
 #     bash tests/lib/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
 #     bash tests/lib/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
-#     bash tests/lib/speed.sh count <command>             the programs one run of it starts (sp_count, below)
+#     bash tests/lib/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
 #
 # THE COMMANDS a person waits on, each typed in the state it is typed in (cwd the copy's project):
 #
@@ -13,11 +13,14 @@
 #   check        session-poker.sh current 6 --check (one checked advance)         plain
 #   sitrep       session-poker.sh sitrep                                           plain
 #   close        scripts/close-out.sh <plan> check                                plain
-#   wall         hooks/bash-walls.sh fed the PreToolUse of `git commit -m probe`  plain
 #   watch-cold   session-poker.sh tick --watch, the request open, no look kept    pr
 #   watch-kept   the same, with the look the passes before it kept                pr
 #   ready        spawn-worktree.sh ready --within 1 from the timing row's tree, up to its suites      ready
 #                (a run that prints neither a `waiting:` line nor QUEUED did not stop before them, and is void)
+#
+# THE HOOKS with a registered limit, each fed on the plain copy the payload the host hands it (sp_hook): wall (the
+# commit wall), stop, recorder, ruling, guard, engage, opening, permission, session-start; and dispatch, the ready
+# copy's one launch through the dispatch wall, counted as its build makes it.
 #
 # `time` and `count` read the copies at SPEED_DIR, or else the folder the last `build` under this TMPDIR named.
 #
@@ -40,7 +43,7 @@
 # Three runs end in a `median` line. The print is kept in <copy>/out/<label>.out and .err.
 #
 # NOTHING OUTSIDE THE CHECKOUT IS READ: the run is generated, not copied, so a fresh clone builds it
-# (tests/speed-counts.test.sh §FRESH-CLONE).
+# (tests/speed-ceiling.test.sh §FRESH-CLONE).
 #
 # EXITS. 0 done; 1 a step failed (named on stderr); 64 a usage fault.
 
@@ -108,7 +111,7 @@ sp_build() {
   sp_bind "$d/plain"
   printf 'Summary\n- A timing copy of a generated run, written so that resume has a handoff to read.\nGoal\n- Time resume.\nState\n- Nothing here is real work.\nNext\n- Resume the copy.\n' \
     | sp_env "$d/plain" "$SP_BASH" hooks/session-poker.sh handoff 'timing copy' > "$d/plain/out/handoff.out" 2>&1 || sp_die "no handoff was written"
-  sp_wall_input "$d/plain"; sp_snap "$d/plain" || sp_die "no snapshot of the plain copy"
+  sp_snap "$d/plain" || sp_die "no snapshot of the plain copy"
   # pr: the request recorded through its writer, an origin holding only the base, a stand-in host.
   pl="$d/pr/proj/$SP_PLAN_REL"
   ( . "$d/pr/proj/payload/scripts/lib/line.sh" && . "$d/pr/proj/payload/scripts/lib/log.sh" \
@@ -125,11 +128,6 @@ sp_build() {
   for row in plain pr ready; do
     echo "$row: log $(awk 'END { print NR }' "$d/$row/proj/$SP_REC_REL/run.log") lines, $(wc -c < "$d/$row/proj/$SP_REC_REL/run.log" | tr -d ' ') bytes; plan $(cksum < "$d/$row/proj/$SP_PLAN_REL")"
   done
-}
-
-sp_wall_input() {  # <copy> -> the commit wall's PreToolUse input from the bound session, and the script that feeds it
-  jq -n --arg s "$SP_SID" --arg cwd "$1/proj" '{session_id:$s, cwd:$cwd, hook_event_name:"PreToolUse", tool_name:"Bash",
-    tool_input:{command:"git commit -m probe"}, tool_use_id:"toolu_probe"}' > "$1/commit-input.json"
 }
 
 # sp_ready_setup <copy> -> the run cut at its last line of Step 7, a timing row written by a person into the plan, its
@@ -151,7 +149,8 @@ sp_ready_setup() {
   [ -n "$ti" ] || { echo "speed.sh: start printed no dispatch: $(tail -3 "$d/out/start.out")" >&2; return 1; }
   jq -n --arg s "$SP_SID" --arg cwd "$p" --argjson ti "$ti" \
     '{session_id:$s, cwd:$cwd, hook_event_name:"PreToolUse", tool_name:"Agent", tool_input:$ti, tool_use_id:"toolu_dispatch"}' > "$d/dispatch.json" || return 1
-  sp_env "$d" "$SP_BASH" hooks/dispatch-preflight.sh < "$d/dispatch.json" > "$d/out/dispatch.out" 2>&1
+  # The launch is made once, so its count is taken as it is made and kept for `count dispatch`.
+  sp_traced "$d" dispatch "$d/dispatch.json" "$SP_BASH" hooks/dispatch-preflight.sh > "$d/out/count-dispatch.kept"
   /usr/bin/grep -q "|name=T$n|" "$p/.bionic/tmp/roster-$SP_SID.state" || { echo "speed.sh: the dispatch wall wrote no launch line" >&2; return 1; }
   ln -s "$p/.worktrees/01-T$n" "$d/tree" 2>/dev/null || ln -s "$(ls -d "$p"/.worktrees/*T$n 2>/dev/null | head -1)" "$d/tree" || return 1
   echo "timing copy line" >> "$d/tree/README.md"
@@ -159,9 +158,11 @@ sp_ready_setup() {
   sp_snap "$d" && git -C "$d/tree" rev-parse HEAD > "$d/snap/tree-head"
 }
 
-# sp_cmd <command> <copy> -> SP_CMD, the command's words; SP_COPY its copy's name
+# sp_cmd <command> <copy> -> SP_CMD, the command's words; SP_COPY its copy's name; SP_IN, for a hook, the jq of its
+# payload's own fields, which sp_input completes with the bound session and the copy's project ($cwd)
 sp_cmd() {
-  local d="$2" pk=hooks/session-poker.sh
+  local d="$2" pk=hooks/session-poker.sh h
+  SP_IN=""
   case "$1" in
     resume) SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" resume "$(ls "$d/plain/proj/.bionic/docs/record/handoffs/"*.md 2>/dev/null | head -1)") ;;
     card)   SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" release-approval --preview "$d/plain/proj/$SP_PLAN_REL") ;;
@@ -169,11 +170,32 @@ sp_cmd() {
     check)  SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" current 6 --check) ;;
     sitrep) SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" sitrep) ;;
     close)  SP_COPY=plain; SP_CMD=("$SP_BASH" payload/scripts/close-out.sh "$d/plain/proj/$SP_PLAN_REL" check) ;;
-    wall)   SP_COPY=plain; SP_CMD=("$SP_BASH" hooks/bash-walls.sh) ;;
+    wall|stop|recorder|ruling|guard|engage|opening|permission|session-start)
+      SP_COPY=plain; h="$(sp_hook "$1")"; SP_CMD=("$SP_BASH" "hooks/${h%% *}"); SP_IN="${h#* }" ;;
+    dispatch) SP_COPY=ready; SP_CMD=(cat "$d/ready/out/count-dispatch.kept") ;;
     watch-cold|watch-kept) SP_COPY=pr; SP_CMD=("$SP_BASH" "$pk" tick --watch) ;;
     ready)  SP_COPY=ready; SP_CMD=("$SP_BASH" -c 'cd "$1" && exec "$2" "$3" ready --within 1' _ "$d/ready/tree" "$SP_BASH" "$d/ready/proj/payload/scripts/spawn-worktree.sh") ;;
-    *) echo "speed.sh: no command '$1' (resume card tick check sitrep close wall watch-cold watch-kept ready)" >&2; exit 64 ;;
+    *) echo "speed.sh: no command '$1' (resume card tick check sitrep close watch-cold watch-kept ready, or a hook: wall stop dispatch recorder ruling guard engage opening permission session-start)" >&2; exit 64 ;;
   esac
+}
+
+sp_hook() {  # <hook> -> its script, then the jq of its payload, as the host hands it on the plain copy
+  case "$1" in
+    wall) echo 'bash-walls.sh {hook_event_name:"PreToolUse", tool_name:"Bash", tool_input:{command:"git commit -m probe"}, tool_use_id:"toolu_probe"}' ;;
+    stop) echo 'stop.sh {hook_event_name:"Stop", stop_hook_active:false}' ;;
+    recorder) echo 'execution-recorder.sh {hook_event_name:"PostToolUse", tool_name:"Bash", tool_input:{command:"ls"}, tool_response:{stdout:"", stderr:""}, tool_use_id:"toolu_rec"}' ;;
+    ruling) echo 'ruling-push.sh {hook_event_name:"PostToolUse", tool_name:"Bash", tool_input:{command:"ls"}, tool_response:{stdout:"", stderr:""}, tool_use_id:"toolu_rec"}' ;;
+    guard) echo 'canonical-sdlc-governing-skill.sh {hook_event_name:"PreToolUse", tool_name:"Edit", tool_input:{file_path:($cwd + "/README.md"), old_string:"a", new_string:"b"}, tool_use_id:"toolu_edit"}' ;;
+    engage) echo 'engage.sh {hook_event_name:"PreToolUse", tool_name:"Skill", tool_input:{skill:"bionic:canonical-sdlc"}, tool_use_id:"toolu_skill"}' ;;
+    opening) echo 'opening-line.sh {hook_event_name:"PreToolUse", tool_name:"Skill", tool_input:{skill:"bionic:canonical-sdlc"}, tool_use_id:"toolu_skill"}' ;;
+    permission) echo 'permission-answer.sh {hook_event_name:"PermissionRequest", tool_name:"Bash", tool_input:{command:"ls"}}' ;;
+    session-start) echo 'session-start.sh {hook_event_name:"SessionStart", source:"resume"}' ;;
+  esac
+}
+
+sp_input() {  # <copy> <label> -> the path of the command's stdin: a hook's payload from the bound session, or /dev/null
+  [ -n "$SP_IN" ] || { echo /dev/null; return 0; }
+  jq -n --arg s "$SP_SID" --arg cwd "$1/proj" "{session_id:\$s, cwd:\$cwd} + $SP_IN" > "$1/out/$2.json" && echo "$1/out/$2.json"
 }
 
 sp_load1() { sysctl -n vm.loadavg 2>/dev/null | awk '{ print $2 }'; }   # -> the one-minute load average
@@ -195,20 +217,23 @@ sp_timeit() {
     | tee -a "$d/out/timings.log"
 }
 
+# sp_look <copy> -> the copy put back and its look kept by the passes before the measured one: a new watcher's first
+# pass moves the log, its second keeps it. SP_CMD then reads that look.
+sp_look() {
+  sp_restore "$1" && : > "$1/look" || sp_die "no look file"
+  sp_env "$1" env BIONIC_WATCH_LOOK="$1/look" "${SP_CMD[@]}" > /dev/null 2>&1
+  sp_env "$1" env BIONIC_WATCH_LOOK="$1/look" "${SP_CMD[@]}" > /dev/null 2>&1
+  SP_CMD=(env BIONIC_WATCH_LOOK="$1/look" "${SP_CMD[@]}")
+}
+
 sp_time() {
   local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=1 line med
   [ -n "$name" ] || { echo "speed.sh: time <command> [<runs>]" >&2; exit 64; }
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tests/lib/speed.sh build"
-  sp_cmd "$name" "$d"; c="$d/$SP_COPY"
-  [ "$name" != wall ] || in="$c/commit-input.json"
-  if [ "$name" = watch-kept ]; then
-    # The look is kept by the passes before the timed ones: a new watcher's first pass moves the log, its second keeps it.
-    sp_restore "$c" && look="$c/look" && : > "$look" || sp_die "no look file"
-    sp_env "$c" env BIONIC_WATCH_LOOK="$look" "${SP_CMD[@]}" > /dev/null 2>&1
-    sp_env "$c" env BIONIC_WATCH_LOOK="$look" "${SP_CMD[@]}" > /dev/null 2>&1
-    SP_CMD=(env BIONIC_WATCH_LOOK="$look" "${SP_CMD[@]}")
-  fi
+  sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
+  [ "$name" != dispatch ] || sp_die "the launch is made once, by the build; its count is kept, and it has no time"
+  [ "$name" != watch-kept ] || { sp_look "$c"; look="$c/look"; }
   while [ "$i" -le "$runs" ]; do
     [ -n "$look" ] || sp_restore "$c" || sp_die "the snapshot of $c was not put back"
     line="$(sp_timeit "$c" "$name-$i" "$in" "${SP_CMD[@]}")"; printf '%s\n' "$line"
@@ -222,37 +247,54 @@ sp_time() {
     | tee -a "$c/out/timings.log"
 }
 
-# sp_count <command> -> the programs the command starts, run once from its snapshot with every bash it starts tracing
-# into one file: a command word that is no builtin, keyword or function of the copy's hooks and scripts. A lower bound:
-# what a program starts itself (git's children, awk's system()) is no shell's word. Prints `starts=<n>` and the ten
-# programs started most, then the trace's size.
+# sp_count <command> -> the programs one run of the command starts, from its snapshot (sp_traced). The launch through
+# the dispatch wall prints the count its build kept.
 sp_count() {
-  local name="${1:-}" d c in=/dev/null tr rc
+  local name="${1:-}" d c in
   [ -n "$name" ] || { echo "speed.sh: count <command>" >&2; exit 64; }
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tests/lib/speed.sh build"
-  sp_cmd "$name" "$d"; c="$d/$SP_COPY"
-  [ "$name" != wall ] || in="$c/commit-input.json"
-  [ "$name" != watch-kept ] || sp_die "count takes the cold pass (watch-cold); the kept pass needs the passes before it"
+  sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
+  [ "$name" != dispatch ] || { "${SP_CMD[@]}"; return; }
+  if [ "$name" = watch-kept ]; then sp_look "$c"; else sp_restore "$c" || sp_die "the snapshot of $c was not put back"; fi
+  sp_traced "$c" "$name" "$in" "${SP_CMD[@]}"
+  sp_restore "$c"
+}
+
+# sp_traced <copy> <label> <stdin> <command…> -> the command run once with every bash it starts tracing into one file,
+# and its program starts counted: a command word that is no builtin, keyword or function of the copy's hooks and
+# scripts. A lower bound: what a program starts itself (git's children, awk's system()) is no shell's word. Prints
+# `starts=<n> rc=<exit>` and the ten programs started most, then the trace's size.
+sp_traced() {
+  local c="$1" name="$2" in="$3" tr rc
+  shift 3
   /usr/bin/grep -rhoE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' "$c/proj/hooks" "$c/proj/payload/scripts" \
     | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$c/out/count-funcs"
   "$SP_BASH" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
-  sp_restore "$c" || sp_die "the snapshot of $c was not put back"
   tr="$c/out/count-$name.trace"
-  ( exec 9> "$tr"; sp_env "$c" env PS4='+ ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
-      "${SP_CMD[@]}" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
-  sp_restore "$c"
+  # A pipeline's two sides trace at once, and a line longer than one write is cut by the other side's line. Each
+  # record opens with a mark no traced word holds, so a record is found wherever it starts, and a cut line's rest,
+  # before any mark, is no record.
+  # A count reads no machine state: no installed plugin, and the resource probes answer as a quiet machine.
+  mkdir -p "$c/plugins"
+  ( exec 9> "$tr"; sp_env "$c" env BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+      BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
+      BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
+      "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
   LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" '
-    BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1 }
+    # a poll'"'"'s sleep is counted by the clock it waits on, not by the work, so it is no start here
+    BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1; skip["sleep"] = 1 }
     {
-      k = index($0, " ;; "); if (k == 0 || substr($0, 1, 1) != "+") next
-      n = split(substr($0, k + 4), w, " ")
-      # an assignment ends at its quoted value: xtrace quotes a value with blanks, so what follows is its words
-      for (i = 1; i <= n; i++) { if (w[i] !~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) break; if (index(w[i], "'"'"'")) { i = n + 1; break } }
-      if (i > n) next
-      p = w[i]; gsub(/^'"'"'|'"'"'$/, "", p)
-      if (p == "" || (p in skip) || p ~ /^[][(){}!<>0-9]/) next
-      sub(/.*\//, "", p); c[p]++; t++
+      m = split($0, r, /\037+ ;; /)
+      for (j = 2; j <= m; j++) {
+        n = split(r[j], w, " ")
+        # an assignment ends at its quoted value: xtrace quotes a value with blanks, so what follows is its words
+        for (i = 1; i <= n; i++) { if (w[i] !~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) break; if (index(w[i], "'"'"'")) { i = n + 1; break } }
+        if (i > n) continue
+        p = w[i]; gsub(/^'"'"'|'"'"'$/, "", p)
+        if (p == "" || (p in skip) || p ~ /^[][(){}!<>0-9]/) continue
+        sub(/.*\//, "", p); c[p]++; t++
+      }
     }
     END { printf "starts=%d rc=%d\n", t, rc; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
