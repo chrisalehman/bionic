@@ -2764,9 +2764,9 @@ EOF
       fi
       tick_wait_report
       tick_finding_report
-      tick_drain_revive
       tick_regression_start
     fi
+    tick_drain_revive
 
     }
     tick_plan_memoised tick_schedule

@@ -994,7 +994,7 @@ RT6="$(ll_rworld)"
 ( cd "$RT6/.worktrees/T1" && world_suite a none >/dev/null ) && git -C "$RT6/.worktrees/T1" commit -qam "T1: a ends early"
 LL_MUTANT='s/-ge 2 \]/-ge 99 ]/' LL_MUTANT_FN=_line_carry ll_drive "$RT6" T1 "$WORLD_ROOT/t6.out"; T6_BG=$!
 i=0; while [ "$i" -lt 300 ] && [ "$(ll_ev "$RT6" verdict | grep -c 'result=none')" -lt 3 ]; do sleep 0.1; i=$((i + 1)); done
-ll_kill_bg "$T6_BG"
+ll_kill_bg "$T6_BG" "$RT6"
 expect_eq "(t6m) …and no stalled event" "" "$(ll_ev "$RT6" stalled)"
 
 section "§STALL-LINE: a stall says which end line the suite's log lacks (AC-25.1)"

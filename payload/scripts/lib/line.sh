@@ -1635,7 +1635,7 @@ _line_entry_facts() {  # <record> <row>
 # `why=refused`, so the line never carries one refusal forever. <itself> is the command that started it, which a
 # moved branch starts again in this process (`_line_one_head`).
 line_drain() {  # <plan> <itself> -> 0 once no entry is open
-  local plan="${1:-}" lk rec root head ent row name com sui br tr rc facts again
+  local plan="${1:-}" lk rec root head ent row name com sui br tr rc facts again c
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
@@ -1647,12 +1647,13 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   if _line_resumed; then _LINE_DRAIN_HELD="$lk"
   else _line_drain_take "$lk" || return 0
   fi
-  # The head this process's code stands at, when that code is the root checkout's own (`_line_one_head`).
+  # The tree this process's code stands at, when that code is the root checkout's own (`_line_one_head`).
   _LINE_CODE_REF=""; _LINE_CODE_AT=""
-  if [ "$(git -C "$_LINE_LIB_DIR" rev-parse --show-toplevel 2>/dev/null)" = "$root" ]; then
-    _LINE_CODE_REF="refs/heads/$(_line_branch "$plan")"
-    _LINE_CODE_AT="$(git -C "$root" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)"
-  fi
+  c="$(git -C "${_LINE_LIB_DIR%/lib}" rev-parse --show-toplevel --show-prefix 2>/dev/null)"
+  case "$c" in "$root"$'\n'?*)
+    _LINE_CODE_REF="refs/heads/$(_line_branch "$plan"):${c#*$'\n'}"; _LINE_CODE_REF="${_LINE_CODE_REF%/}"
+    _LINE_CODE_AT="$(git -C "$root" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" ;;
+  esac
   again="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") ready"
   while :; do
     _line_one_head || return 2
@@ -1688,18 +1689,19 @@ _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_
   printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_DRAIN_HELD="$1"
 }
 
-# ONE PROCESS RUNS ONE HEAD'S CODE. A drainer whose code is the root checkout's own loaded it at `_LINE_CODE_AT`; a
-# landing moves the branch and rewrites those files under it, and a library sourced after that is another head's,
-# whose calls the loaded copy may not hold. So after any wait, before the drainer reads the record or writes, a moved
-# branch starts the drainer again IN THIS PROCESS: exec keeps the pid and its start, so the drain lock and the lease
-# stand, and the new process carries the open entry again from the record (`_line_resumed`). exec runs no EXIT trap,
-# so the landing trees are freed first.
-_line_one_head() {  # -> 0 while the branch stands; 2 when it cannot start again
+# ONE PROCESS RUNS ONE HEAD'S CODE. A drainer whose code is the root checkout's own loaded it from `_LINE_CODE_AT`, the
+# tree of its scripts at the working branch; a landing that changes that tree rewrites those files under it, and a
+# library sourced after that is another head's, whose calls the loaded copy may not hold. So after any wait, before the
+# drainer reads the record or writes, a changed tree starts the drainer again IN THIS PROCESS: exec keeps the pid and
+# its start, so the drain lock and the lease stand, and the new process carries the open entry again from the record
+# (`_line_resumed`). A landing that leaves the tree alone changes nothing the drainer runs, so it goes on. exec runs no
+# EXIT trap, so the landing trees are freed first.
+_line_one_head() {  # -> 0 while the code's tree stands; 2 when it cannot start again
   local now
   [ -n "${_LINE_CODE_AT:-}" ] || return 0
   now="$(git -C "$_LINE_LIB_DIR" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" || return 0
   [ "$now" != "$_LINE_CODE_AT" ] || return 0
-  printf 'restart: the working branch moved %s -> %s under this drainer; pid %s starts again on its code\n' \
+  printf 'restart: the working branch moved this drainer'"'"'s code %s -> %s; pid %s starts again on it\n' \
     "${_LINE_CODE_AT:0:12}" "${now:0:12}" "${LINE_ME%%:*}"
   [ -z "$_LINE_LT" ] || landing_tree_free "$_LINE_LT"
   [ -z "$_LINE_JT" ] || landing_tree_free "$_LINE_JT"
