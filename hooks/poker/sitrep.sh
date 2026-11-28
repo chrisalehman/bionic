@@ -1209,29 +1209,21 @@ sitrep_check_log() {
   local line ev
   SCL_HEAD=""; SCL_LOG=""
   line="$(proof_last_line "$1" check 2>/dev/null)"
-  ev="${line#* evidence=}"; [ -n "$line" ] && [ "$ev" != "$line" ] || return 1; ev="${ev%% *}"
+  ev="${line#* evidence=}"; [ "$ev" != "$line" ] || return 1; ev="${ev%% *}"
   SCL_HEAD="${line#* head=}"; SCL_HEAD="${SCL_HEAD%% *}"
   case "$ev" in ''|/*|*..*) return 1 ;; esac
   SCL_LOG="$(docs_root "$2")/$ev"
   [ -f "$SCL_LOG" ] && [ ! -L "$SCL_LOG" ] || { SCL_LOG=""; return 1; }
 }
-# sitrep_check_quote <name> -> the reading of the first line of SCL_LOG the check printed under <name>, alone or after
-# `release-check: `; nothing when none. test-ratio's reading is `<tests>/<code> chars · limit <n> · room <n>`, its
-# refusal's tail cut, and `<tests>/<code>` alone in a log from before the cap counted characters; any other name's
-# reading is the rest of its line.
+# sitrep_check_quote <name> [<head>] -> `<name>: <reading>` from the first line of SCL_LOG the check printed under <name>,
+# alone or after `release-check: `, and ` at <head8>` unless the check ran at <head>; nothing when none. test-ratio's
+# reading is its counts, so a refusal's tail and a log from before the cap counted characters read alike.
 sitrep_check_quote() {
-  local re='.+'
+  local re='.+' at=" at ${SCL_HEAD:0:8}"
   [ "$1" != test-ratio ] || re='[0-9]+/[0-9]+( chars [^ ]+ limit [0-9]+ [^ ]+ room -?[0-9]+)?'
-  [ -n "${SCL_LOG:-}" ] || return 0
-  awk -v p="^(release-check: )?$1:? " -v re="$re" 'match($0, p re) {
-    s = substr($0, RSTART, RLENGTH); sub(p, "", s); print s; exit }' "$SCL_LOG" 2>/dev/null
-}
-# sitrep_test_ratio <plan> <root> -> `<head> <reading>` of the newest check's test-ratio line; nothing when none.
-sitrep_test_ratio() {
-  local r
-  sitrep_check_log "$1" "$2" || return 0
-  r="$(sitrep_check_quote test-ratio)"
-  [ -z "$r" ] || printf '%s %s\n' "${SCL_HEAD:--}" "$r"
+  [ "${2:-}" != "$SCL_HEAD" ] || at=""
+  [ -z "${SCL_LOG:-}" ] || awk -v n="$1" -v re="$re" -v at="$at" 'match($0, "^(release-check: )?" n ":? " re) {
+    s = substr($0, RSTART, RLENGTH); sub("^(release-check: )?" n ":? ", "", s); print n ": " s at; exit }' "$SCL_LOG" 2>/dev/null
 }
 
 # sitrep_forecast_end <plan> <units_rows output> -> `<epoch><TAB><words>`: the Step-3 approval (`approved-by:`) plus the
@@ -1642,7 +1634,7 @@ SITREP_SIT
   SG_SO_FAR="$(sitrep_so_far "$plan")"
 
   # ---- correctness and waste
-  local k rv q sc res at ev nf passed=0 failed=0 neither=0 running=0 jhead jv jrc open idle_min rg rr rn rd rk g m st t md rdg fr u sn sg sr nsu ch cr
+  local k rv q sc res at ev nf passed=0 failed=0 neither=0 running=0 jhead jv jrc open idle_min rg rr rn rd rk g m st t md rdg fr u sn sg sr nsu cr
   rv="$(sitrep_reviews "$plan" "$root")"
   SG_REVIEWS=""
   # THE COUNT IS THE JUDGE'S, marked as the release card's Reviews lines are: each question the rigor deals, by
@@ -1709,9 +1701,9 @@ SITREP_RUNNING
     case "$SG_T_WHOLE" in none) SG_T_WHOLE="not run yet" ;; '') SG_T_WHOLE="unverified" ;; esac
   fi
   # THE CAP ON TESTS is the newest release check's own reading, quoted by the one reader the release card's Tests line
-  # uses (`sitrep_test_ratio`), so the sheet and the card state the same numbers from the same log and this counts nothing.
-  read -r ch cr <<< "$(sitrep_test_ratio "$plan" "$root")"
-  if [ -n "${cr:-}" ]; then SG_T_CAP="$cr at ${ch:0:8}"
+  # uses (`sitrep_check_quote`), so the sheet and the card state the same numbers from the same log and this counts nothing.
+  cr=""; ! sitrep_check_log "$plan" "$root" || cr="$(sitrep_check_quote test-ratio)"
+  if [ -n "$cr" ]; then SG_T_CAP="${cr#test-ratio: }"
   else SG_T_CAP="not measured: no release check has run, or its log holds no count"; fi
   idle_min="$(sitrep_idle_minutes "$plan")"
   # the landing report's run counts; a run killed at the gate (rc over 128) is a discarded run

@@ -2212,9 +2212,7 @@ RR_AGAINST_EOF
     # nothing. A check that ran at an earlier head says which, and no check says nothing.
     RR_TR=""; RR_CP=""
     if sitrep_check_log "$PV_PLAN" "$PV_REPO"; then
-      RR_TR="$(sitrep_check_quote test-ratio)"; RR_TR="${RR_TR:+test-ratio: $RR_TR}"
-      RR_CP="$(sitrep_check_quote copies)"; RR_CP="${RR_CP:+copies: $RR_CP}"
-      [ "$SCL_HEAD" = "$RR_HEAD" ] || { RR_TR="${RR_TR:+$RR_TR at ${SCL_HEAD:0:8}}"; RR_CP="${RR_CP:+$RR_CP at ${SCL_HEAD:0:8}}"; }
+      RR_TR="$(sitrep_check_quote test-ratio "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"
     fi
 
     # WHAT THE RELEASE CHANGES OF ITS OWN CHECK: the check's declared files (`release-check-files:`) that the range
