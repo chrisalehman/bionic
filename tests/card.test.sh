@@ -2140,6 +2140,31 @@ expect_contains "BATCHES-3b the regression's depends names the builds it waits o
 expect_contains "BATCHES-2 precondition: the listing reads the run's log by its sum" "record/wave-01-fixture/run.log " "$BA_BEFORE"
 expect_eq "BATCHES-2b two cards leave the plan's folder and its record as they were" "$BA_BEFORE" "$(ba_list)"
 
+section "§IN-PLACE: a plan written as Step 3 says, its criteria in the spec alone, shows each on its card and to the gate"
+# fails-when: the resolver is absent, so the card prints 0 matrix rows and the fails-when wall is handed none. The plan is
+# the fixture's at wave scale with its own criteria table cut and a `spec:` line naming the spec that holds three; the
+# third names no failure, which the gate's fails-when wall names. ANTI-VACUITY: IP-0 reads the same plan's card line
+# before the cut, through the same extractor.
+IP_P="$(plan_fixture "${CARD_SANDBOX}/ip/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the build. A sentence. | implementor | — | — | 30 | REQ-1, AC-1.1 | a.sh | — | — | pending |")"
+ip_rows() { env -u CLAUDE_CODE_SESSION_ID bash "$CARD_SH" step3 "$IP_P" 2>&1 0<&- | sed -n 's/^ *\([0-9][0-9]*\) matrix rows .*/\1/p'; }
+IP_BEFORE="$(ip_rows)"
+awk '/^## Test design/ { cut = 1; next } cut && /^## / { cut = 0 } !cut
+  /^base-sha: / { print "spec: specs/epic-99-fixture/wave-01-fixture.spec.md" }' "$IP_P" > "$IP_P.n" && mv "$IP_P.n" "$IP_P"
+printf '# spec\n\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n%s\n' \
+  '| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |
+| REQ-1 | fixture | AC-1.2 | unit | `tests/b.test.sh` | the second is wrong |
+| REQ-1 | fixture | AC-1.3 | static | `tests/c.test.sh` | — |' > "${CARD_SANDBOX}/ip/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md"
+seal_fixture "$IP_P" "$(plan_fixture_log "$IP_P")"
+expect_eq "IP-0 precondition: the fixture's own one-row table is counted, and the cut leaves the plan no criteria heading" \
+  "1|0" "$IP_BEFORE|$(/usr/bin/grep -c '^## Test design' "$IP_P")"
+expect_eq "IP-1 the Step 3 card counts the spec's three criteria" "3" "$(ip_rows)"
+ip_gate() { bash -c 'L="$1"; shift; . "$L/root.sh" && . "$L/run.sh" && . "$L/units.sh" && . "$L/walls.sh" >/dev/null 2>&1 || exit 9
+  PLAN="$1"; shift; "$@"' _ "$REPO/payload/scripts/lib" "$IP_P" "$@"; }
+expect_eq "IP-2 the gate's fails-when wall is handed the spec's rows, and names the one with no failure" "AC-1.3" \
+  "$(ip_gate matrix_fails_when_missing "$IP_P")"
+expect_eq "IP-3 the gate owes the criterion a serves cell names at its row's step" "4" "$(ip_gate matrix_owing_step "$IP_P" AC-1.1)"
+
 section "§UNPROVED: the release card prints the full pass's state at this head, green only where the whole suite ran green here"
 # fails-when: the card prints green, or covered, over a whole run behind the head whose reds later landings greened;
 # the landings since the run go uncounted; or a whole run green at the head reads anything but green at it.
