@@ -1131,7 +1131,7 @@ tick_watch_facts() {  # <file>
       say "RECONCILE — the ## Tasks table grew since the last tick: add the task-list $([ "$k" -gt 1 ] && echo entries || echo entry) $e at the end of the list"
     }
     tick_conclude() {  # <decision before the gate>
-      local cur="" prev=""
+      local cur="" prev="" rows
       TICK_DECIDED="$1"
       if [ -n "$TICK_GATE_NEW" ] && [ "$1" != DISARM ]; then
         TICK_DECIDED=NOTIFY
@@ -1141,10 +1141,12 @@ tick_watch_facts() {  # <file>
       fi
       TICK_CHANGE="none"
       if [ -n "${SCHED_PLAN:-}" ] && [ -f "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-        TICK_CHANGE="$(tick_plan_memoised tick_change_rows | cksum | awk '{ print $1 "-" $2 }')"
+        # The rows and the ready set are worked out once, and the fingerprint, the count and the ids read from them.
+        rows="$(tick_plan_memoised tick_change_rows; printf x)"; rows="${rows%x}"
+        TICK_CHANGE="$(printf '%s' "$rows" | cksum | awk '{ print $1 "-" $2 }')"
         TICK_PLAN_CUR="$(sched_plan_current "$SCHED_PLAN")"
-        TICK_PLAN_ROWS="$(tick_plan_memoised tick_change_rows | grep -vc '^ready=')"
-        TICK_PLAN_IDS="$(tick_plan_memoised tick_change_rows | grep -v '^ready=' | cut -d'|' -f1 | paste -sd, -)"
+        TICK_PLAN_ROWS="$(printf '%s' "$rows" | grep -vc '^ready=')"
+        TICK_PLAN_IDS="$(printf '%s' "$rows" | grep -v '^ready=' | cut -d'|' -f1 | paste -sd, -)"
       fi
       if [ -n "$TICK_BUF" ]; then
         TICK_DIGEST="$( {
