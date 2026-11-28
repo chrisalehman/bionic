@@ -12,12 +12,10 @@
 #   §REFUSE         no list path, and a pair that cannot be read, are one-line refusals.
 #   §SCAN           the name scan still runs under it: a listed entry planted in a committed
 #                   file fails the check, beside the clean run on the same repository.
-#   §LIMITS         the Known limits of the release being shipped (wave-38 T20; REQ-11 AC-11.4, L8): for the
-#                   newest heading, the plan whose `release:` names it is read, and every open deferral's
-#                   `stated=` sentence must stand under that entry's `### Known limits`. One omitted sentence
-#                   exits 1 in one line naming it; all present is green; a sentence elsewhere in the entry or
-#                   only under an older entry is an omission; no stated deferral, and no plan naming the
-#                   release, each pass with one `known-limits:` line saying so.
+#   §LIMITS         the Known limits of the release being shipped: every open deferral's `stated=` sentence of the plan
+#                   whose `release:` names the newest heading must stand under that entry's `### Known limits`. An
+#                   omitted sentence, or one only elsewhere or under an older entry, exits 1 in one line naming it;
+#                   no stated deferral, and no plan naming the release, each pass with one `known-limits:` line.
 #   §LIMITS-2       a deferral rated `defer` whose `deferred:` line states no sentence, or a dash for one, refuses
 #                   the release in one line naming the finding; the same deferral stated and carried passes.
 #   §LIMITS-3       the deferral rule bites from a named floor release on: a plan naming 1.23.0 with an unstated or
@@ -26,8 +24,8 @@
 #   §FROM-REPORT    `release-note` renders the entry's landing numbers: `landing-report --rows` over the landing
 #                   record through the head's last landing. The check renders them again at the head the entry names
 #                   and refuses a number that disagrees, naming both; the gate's killed count is not held to it.
-#   §LAST           a landing the entry's head does not hold, other than the one that carried the entry, refuses it
-#                   until the entry is rendered again.
+#   §LAST           a landing the entry's head does not hold, other than the one that carried it or the plan's
+#                   integrate row's, refuses it until the entry is rendered again.
 #   §PROJECT        the check run from a tree that holds no plan reads the project's plan and record from
 #                   BIONIC_CHECK_PROJECT, so an unstated deferral refuses from that tree as it does from the project's own.
 #   §JOIN           the cap on tests reads the non-whitespace characters of the tracked, non-link shell files under
@@ -487,10 +485,9 @@ expect_contains "(t3) §LAST the merge that carried a long entry is the newest l
 
 section "§PROJECT — the check run from a tree with no plan reads the project's plan and record from BIONIC_CHECK_PROJECT"
 
-# FIXTURE FIDELITY: the judge runs in a landing tree, a detached worktree of the project with no `.bionic` beside it,
-# so the plan and the landing record are only where the project keeps them. Two projects: §LIMITS's world with one
-# unstated deferral of 2.2.4, and §LAST's world at the merge whose numbers agree. Each is judged from a tree of its
-# own, once with BIONIC_CHECK_PROJECT naming the project and once without it. SYNTHESIZED: as §LIMITS and §LAST.
+# FIXTURE FIDELITY: the judge runs in a detached worktree of the project with no `.bionic`. Two projects, §LIMITS's
+# world with one unstated deferral and §LAST's at the merge whose numbers agree, each judged from its own tree with
+# BIONIC_CHECK_PROJECT naming the project and without it.
 pj_tree() {  # <repo> <rev> -> a detached worktree of <repo> at <rev>, under its own ignored tmp, with no .bionic
   local t="$1/.bionic/tmp/landing/1"
   git -C "$1" worktree add -q --detach "$t" "$2" >/dev/null 2>&1 && printf '%s' "$(cd "$t" && pwd -P)"
