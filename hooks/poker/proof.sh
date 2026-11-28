@@ -427,7 +427,8 @@ whole_run_at_head() {
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."
       exit 2
     fi
-    [ -z "$AP_SUM" ] || ! bionic_need seal.sh seal_write || seal_write --vouch plan "$PV_PLAN" "$(owed_register "$PV_REPO" "$PV_PLAN")" || :
+    [ -z "$AP_SUM" ] || ! bionic_need seal.sh seal_write || { seal_owe_plan "$PV_PLAN" "$AP_SUM"
+      seal_write --vouch plan "$PV_PLAN" "$(owed_register "$PV_REPO" "$PV_PLAN")"; } || :
     AP_RC=-; AP_RULED=""
     case "$AP_NAME" in
       plan)

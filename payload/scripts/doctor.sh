@@ -1096,6 +1096,23 @@ for _wall in $BIONIC_WALL_HOOKS; do
   esac
 done
 
+# THE TIMED HOOKS THIS MACHINE'S PROGRAM STARTS WOULD OVERRUN (issue 64 item 7). The cost is
+# measured here, and the starts and the limits are lib/checks.sh's reads of lib/ceilings.sh and
+# hooks/hooks.json; a hook whose starts at that cost pass its limit less 3 s is named, with the
+# fix line a person reads for it. Asked once: the measure is twenty program starts.
+START_COST_US="$(bionic_check_start_cost_us)"
+START_COST_TEN=""; START_ROWS=""; START_SLOW=0
+if [ -n "$START_COST_US" ]; then
+  START_COST_TEN="$(( (START_COST_US + 50) / 100 ))"; START_COST_TEN="$(( START_COST_TEN / 10 )).$(( START_COST_TEN % 10 ))"
+  while IFS='|' read -r _sw_name _sw_starts _sw_limit _sw_secs; do
+    [ -n "$_sw_name" ] || continue
+    START_SLOW=$((START_SLOW + 1))
+    START_ROWS="${START_ROWS}$(_doctor_native_row "$DOCTOR_BAD" "slow-wall" "—" \
+      "${_sw_name}: ${_sw_starts} starts take ${_sw_secs} s, its ${_sw_limit} s limit leaves $((_sw_limit - 3)) s")"$'\n'
+    fix "${_sw_name} would overrun its ${_sw_limit} s limit at ${START_COST_TEN} ms a start → find what taxes starts here and exclude it"
+  done <<<"$(bionic_check_slow_walls "$START_COST_US")"
+fi
+
 INST_AGENT_FACT="$(detect_installed_agent_copies)"
 INST_AGENT_STATE="${INST_AGENT_FACT#*state=}"; INST_AGENT_STATE="${INST_AGENT_STATE%% *}"
 INST_AGENT_TOTAL="${INST_AGENT_FACT#*total=}"; INST_AGENT_TOTAL="${INST_AGENT_TOTAL%% *}"
@@ -2466,6 +2483,16 @@ else
   _doctor_native_row "$DOCTOR_BAD" "walls" "${WALLS_OK}/${WALLS_TOTAL}" \
     "a wall that cannot read a command refuses it"
   printf '%s' "$WALL_ROWS"
+fi
+# THE START COST, always printed: a machine whose starts are cheap is told so, and one whose starts
+# are dear is told which timed hooks that overruns, one row each, matched by a FIX line each.
+if [ -z "$START_COST_US" ]; then
+  _doctor_native_row "$DOCTOR_NIL" "starts" "—" "not measured: no program to start"
+elif [ "$START_SLOW" -eq 0 ]; then
+  _doctor_native_row "$DOCTOR_OK" "starts" "${START_COST_TEN} ms" "every timed wall fits its limit at this cost"
+else
+  _doctor_native_row "$DOCTOR_BAD" "starts" "${START_COST_TEN} ms" "${START_SLOW} timed wall(s) would overrun at this cost"
+  printf '%s' "$START_ROWS"
 fi
 if [ "$COMMANDS_OK" = "$COMMANDS_TOTAL" ] && [ "$COMMANDS_TOTAL" -gt 0 ]; then
   _doctor_native_row "$DOCTOR_OK" "commands" "${COMMANDS_OK}/${COMMANDS_TOTAL}" "$COMMAND_NAMES"
