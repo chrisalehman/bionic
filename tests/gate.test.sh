@@ -41,6 +41,8 @@
 #   §COST              a booked run's cores ride its cost line's fourth field, capped at the machine and floored
 #                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
+#   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
+#                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
 #                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
 #                      this shell with the id read back through a file) and SS.1-SS.3 (the names a suite does not inherit
 #                      are one list); §WIDTH holds GC.1-GC.3 (`_gate_cores`, the one count of usable cores)
