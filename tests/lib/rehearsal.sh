@@ -177,8 +177,11 @@ _rh_hand() { printf '# by hand: [%s] %s\n' "$1" "$2" >> "$RH_LOG"; }   # <kind> 
 _rh_sealed() { seal_fixture "$RH_PLAN" "$RH_REC/run.log"; }
 # _rh_row <label> <Tasks line> <id> [--born <b>] -> the orchestrator's edit adding the row, one hand write, then task-add
 _rh_row() { _rh_addrow "$2" "$3" && _rh_poker "$1" task-add "${@:3}"; }
-# _rh_addrow <Tasks line> <id> -> the orchestrator's edit adding the row as the table's last, one hand write
-_rh_addrow() { RH_R="$1" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] } }' \
+# _rh_addrow <Tasks line> <id> [<cause>] -> the orchestrator's edit adding the row as the table's last, and with a cause
+# the row's section stating it, as task-add asks of a born row; one hand write
+_rh_addrow() { RH_R="$1" RH_S="${3:+## $2
+
+cause: $3}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
   "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
 # _rh_cell <what> <row> <column>=<value>… -> the person's edit of a Tasks row's cells, its columns named by the header
 # in either case, written as text beside the plan and judged by the table check the write hook runs before it replaces it
@@ -515,7 +518,7 @@ _rh_replay() {
   _rh_review w-adversarial-whole-2 adversarial whole "$RH_BASE" "$(_rh_head)" fail || return 1
   _rh_stopped w-adversarial-whole-2 || return 1
   # The fix row, and the rows of later steps waiting on it as task-add asks: their deps name it.
-  _rh_addrow '| T5 | 4 | build | Answer the structure finding. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/rehearsal-row.test.sh | — |' T5 \
+  _rh_addrow '| T5 | 4 | build | Answer the structure finding. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
     && _rh_cell "the release row waits on the fix" T2 deps=T5 && _rh_cell "the integrate row waits on the fix" T4 deps=T5 \
     && { [ "${DOOR_LIVE_ROW:-}" != 1 ] || _rh_cell "the close row waits on the fix" T9 deps=T5; } \
     && _rh_poker "the fix row born of the finding" task-add T5 --born record/wave-x/w-structure-whole-2.md#1 || return 1

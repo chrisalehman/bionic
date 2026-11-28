@@ -424,42 +424,6 @@ pushed_onto() {  # <a placing row> -> that row, carrying `pushed=`
 # ---- END what a start pushes ----
 
 # ============================================================
-# A LAUNCH IS ONE EVENT IN ITS RUN'S LOG (D2, D16).
-# ============================================================
-#
-# The confirmation appends one `dispatch` event, through the one appender (lib/log.sh `log_append`), to the
-# log of the run whose brief the launch was given: the brief file stands at `<record>/briefs/<name>.md`, the
-# dispatch wall admitted it as this row's, and its record directory is the run's, so the log is found with no
-# read of the plan. The event carries the row, the name, the role, the session, the call's id, and the brief's
-# path and sum, which is the contract the agent was given. It writes no cell: a row's state and its agent are
-# read from the log (lib/units.sh `_units_live`). A launch with no row or no brief (a researcher, a probe) is
-# no row's, and appends nothing. The row's tree is its run's event too, appended when the tree was made
-# (spawn-worktree.sh create), so a launch writes nothing of it.
-
-dispatch_event() {  # <confirmed roster row> -> 0 always; appends the launch's dispatch event to its run's log
-  local r="$1" row brief abs
-  row="$(line_field "$r" row)"; brief="$(line_field "$r" brief)"
-  [ -n "$row" ] && [ -n "$brief" ] && [ -n "$(line_field "$r" name)" ] || return 0
-  case "$brief" in /*) abs="$brief" ;; *) abs="$BIONIC_ROOT/$brief" ;; esac
-  case "$abs" in */briefs/*.md) ;; *) return 0 ;; esac
-  [ -d "${abs%/briefs/*}" ] || return 0
-  # The criteria are summed as the plan reads them now, so a landing of this row can tell a criterion restated
-  # since from one that still reads as its writer was given it (lib/line.sh `_line_stale`).
-  # shellcheck source=/dev/null
-  ( . "$BIONIC_LIB/log.sh" >/dev/null 2>&1 && . "$BIONIC_LIB/reader.sh" >/dev/null 2>&1 || exit 0
-    RUN_LOG="$(reader_log_in "${abs%/briefs/*}")"; [ ! -L "$RUN_LOG" ] || exit 0
-    plan="$(line_field "$r" plan)"; case "$plan" in ''|/*) ;; *) plan="$BIONIC_ROOT/$plan" ;; esac; crit=""
-    if [ -f "$plan" ] && . "$BIONIC_LIB/plan-read.sh" >/dev/null 2>&1; then
-      crit="$(plan_read_criterion_sums "$plan" | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "," : ""), $1, $2 }')"
-    fi
-    log_append dispatch "row=$row" "name=$(line_field "$r" name)" \
-      "role=$(line_field "$r" subagent_type)" "session=$BIONIC_SID" "tool_use_id=$(line_field "$r" tool_use_id)" \
-      "brief=$brief" "sum=$(line_field "$r" brief_sum)" ${crit:+"criteria=$crit"} ) >/dev/null 2>&1
-  return 0
-}
-
-
-# ============================================================
 # ARM 2 — the ROSTER (PostToolUse|Agent).
 # ============================================================
 #
@@ -536,11 +500,18 @@ if [ "$TOOL_NAME" = "Agent" ]; then
       *) continue ;;
     esac
     [ "$(line_field "$line" tool_use_id)" = "$TOOL_USE_ID" ] || continue
-    [ "$(line_field "$line" status)" = "intended" ] || continue
     [ "$(line_field "$line" session)" = "$BIONIC_SID" ] || continue
-    ROW="$line"
+    # The launch's last state decides: `intended`, the admitted launch line; `launching`, a wall the host cut off
+    # after it recorded the launch; `refused`, a launch the wall refused, which nothing confirms.
+    case "$(line_field "$line" status)" in intended|launching) ROW="$line" ;; refused) ROW="" ;; esac
   done < "$ROSTER_FILE"
   [ -n "$ROW" ] || exit 0
+  # A cut-off wall wrote no launch line, so the call's return writes it from the recorded row, as the wall would have.
+  case "$ROW" in
+    *"|status=launching|"*)
+      ROW="${ROW/|status=launching|/|status=intended|}"
+      printf '%s\n' "$ROW" >> "$ROSTER_FILE" 2>/dev/null || exit 0 ;;
+  esac
 
   # A `|` or a newline reaching here would forge a field or a row. The id comes
   # from the platform and the row from our own launch half, so this is a belt
@@ -600,9 +571,6 @@ if [ "$TOOL_NAME" = "Agent" ]; then
   # return, a reader's row is the id's last, the one its record is held to.
   COMPLETED=$(pushed_onto "$COMPLETED")
   printf '%s\n' "$COMPLETED" >> "$ROSTER_FILE" 2>/dev/null || exit 0
-
-  # THE LAUNCH'S EVENT, once the roster row is written. See `dispatch_event` above.
-  dispatch_event "$COMPLETED"
 
   # NO BOUND ON THE ROSTER, deliberately (Step-6 critic F-1, reproduced end to end in
   # record/w3-critic-repro-cap.sh). The observation record this reasoning contrasted the

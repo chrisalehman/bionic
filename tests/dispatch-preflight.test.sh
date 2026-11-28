@@ -639,7 +639,9 @@ write_attestation "$REPO" "$SID_A"
 pf_plan "$REPO" "" "$(pf_row T1 4 active 'lib/two.sh')" "$(pf_row T12 5 pending .bionic/docs/record/w99-floor.txt test T1)"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" T12 w99-T12 "$PF_FULL_BRIEF")" "w99-T12")"
 expect_eq "WA.1 AC-7.3 a whole run with a build row open is ADMITTED by the dispatch wall" "allow" "$GATE_VERDICT"
-expect_status "WA.1 …and journalled" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+expect_status "WA.1 …and journalled: one live launch line" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+# RECORD FIRST: the wall records the launch `launching` before it judges it, then admits it `intended` (THE RECORD).
+expect_status "WA.1 …recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$(roster_path "$REPO" "$SID_A")")"
 expect_contains "WA.1 …its row holds run.sh (the run a second dispatch follows)" "run.sh" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$PF_FULL_BRIEF" "w-wr-again")"
