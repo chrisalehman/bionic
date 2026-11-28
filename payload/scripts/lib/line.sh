@@ -32,7 +32,7 @@
 #             verdict is keyed by the commit it ran at and nothing else
 #   standing  head suite lines log cause against   (cause: environment | code; against: the run that
 #             disagrees, `<stamp|verdict>:<commit>@<at>`, or `-`; wave-33 T2, AC-7.2)
-#   returned  row why detail                   (red | conflict | guard)
+#   returned  row why detail log               (red | conflict | guard; log: where its words stand)
 #   stalled   row logs
 #   published row commit kind by why [numbers] (queue | hand | git; numbers: the commit on the candidate that
 #             carries the release numbers re-rendered at a landing past the release, the head the branch
@@ -164,7 +164,12 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
-line_returned_event() { local p="${1:-}"; shift; line_event "$p" returned "$@"; }
+# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG, the drainer's own log.
+line_returned_event() {
+  local p="${1:-}"; shift
+  case " $* " in *" log="*) ;; *) set -- "$@" "log=${LINE_RETURN_LOG:--}" ;; esac
+  line_event "$p" returned "$@"
+}
 line_verdict_event() { local p="${1:-}"; shift; line_event "$p" verdict "$@"; }
 line_run_event() {  # <run log> <key=value>... -> 0 appended, 1 not
   local log="${1:-}"
@@ -1713,6 +1718,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
     _LINE_CODE_AT="$(git -C "$root" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" ;;
   esac
   again="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") ready"
+  LINE_RETURN_LOG="${rec%/*}/line/drain.log"
   while :; do
     _line_one_head || return 2
     head="$(line_head "$plan")"
@@ -2060,7 +2066,7 @@ LINE_ALL
         *) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
            # A NEW RED IN A BATCH OF SEVERAL: the batch is cut to its first row, proved alone; the rest wait for the next.
            [ "$rows" = "$top" ] || { _LINE_BATCH="${_LINE_BATCH%%$'\n'*}"; continue 2; }
-           line_returned_event "$plan" "row=${top}" why=red "detail=${c}" >/dev/null
+           line_returned_event "$plan" "row=${top}" why=red "detail=${c}" "log=${c}" >/dev/null
            printf 'RED %s %s %s\n' "$top" "$s" "$c"; _line_run "tail -n 40 $(_wt_shquote "$c")"; _line_ended "$top" 1; return 0 ;;
       esac
     done
