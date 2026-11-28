@@ -960,7 +960,7 @@ tl_world() {  # <name> -> the project built as above, echoed
     LOG_AT=2026-10-22T10:00:00Z proof_step_event "$2" 8 cleanup=done "tmp-wiped=0 entries" "tasks-completed=T1, T2"' \
     _ "$REPO_ROOT/payload/scripts/lib" "$p/$PLAN_REL" "$h"
   printf 'run/v1|ev=finding|ref=record/wave-01-fixture/structure-flag.md#1|to=fixed|row=T1|by=Fixture|at=2026-10-06T14:00:00Z\n' >> "$p/$LOG_REL"
-  printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=a.log|admitted=-|width=1|at=2026-10-06T10:20:00Z\n' "$h" \
+  printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=a.log|admitted=1000|width=1|at=2026-10-06T10:20:00Z\n' "$h" \
     >> "$p/$LOG_REL"
   seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
   printf '%s\n' "$p"
