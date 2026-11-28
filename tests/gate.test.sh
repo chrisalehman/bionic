@@ -18,14 +18,14 @@
 #                      unmoved reading; a dead holder's lock is taken over
 #   §NUMBER    AC-2.6  an ask whose time runs out exits 75 before --within, having run nothing;
 #                      its next ask resumes its number and is served before a later one
-#   §RESUME-KIND D8, AC-2.1 a request is resumed only by its who, key and kind once
+#   §RESUME-KIND       a request is resumed only by its who, key and kind once
 #                      its holder cleared it; a dead holder's is ended (rc=gone) and the ask takes a
 #                      fresh number; gate_end on a never-admitted id is accepted only with --by
-#   §WIDTH-ASK AC-6.1  gate_width_ask <landing> on 8 cores at share 92:
+#   §WIDTH-ASK         gate_width_ask <landing> on 8 cores at share 92:
 #                      load 2.0, nothing admitted, 3; load 6.0, 0 (the limit holds for it too);
 #                      a younger landing 0 until the older finishes. The promise is resources.sh's
 #                      suite cost, lifted. Mutation: resources.sh's cost set to 1.00 answers 5
-#   §LEASE     D22     a landing whose carrier holds a lease stays the oldest
+#   §LEASE             a landing whose carrier holds a lease stays the oldest
 #                      across its run gaps: a younger landing is answered 0 while the older has
 #                      nothing open; closed, the younger is answered by the count; a dead carrier's
 #                      lease is pruned; one left WAITING orders no one, keeps its age for the next
@@ -34,7 +34,7 @@
 #                      fresh one, an age given is set exactly, seq never repeats (A-orch-49).
 #                      Mutation: the lease unread answers 4 in the gap
 #   §REAPED            a killed landing run is ended rc=137 and written to its run's log as ev=run
-#   §TERM      AC-6.2  a waiter killed with TERM hands its request back; the row's
+#   §TERM              a waiter killed with TERM hands its request back; the row's
 #                      next ask resumes its number and asked=. Mutation: the trap removed ends it
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
 #   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs
