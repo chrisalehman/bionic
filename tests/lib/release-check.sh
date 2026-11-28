@@ -291,11 +291,12 @@ nums_check() {  # <version> <changelog text> -> one line per disagreement and pe
         exit bad
       }' <(printf '%s\n' "$said") <(printf '%s\n' "$rep") || bad=1
   fi
-  # A landing the checked head holds and the entry's head does not came after the entry, unless it carried it.
+  # A landing the head holds and the entry's head does not came after the entry, unless it carried it or is the integrate row's.
   while IFS='|' read -r row c; do
     git merge-base --is-ancestor "$c" "$head" 2>/dev/null || continue
     ! git merge-base --is-ancestor "$c" "$at" 2>/dev/null || continue
     if nums_holds "$c" "$hl" && ! nums_holds "$c^1" "$hl"; then continue; fi
+    [ "$(worktree_row_kind "$plan" "$row")" != integrate ] || continue
     echo "release-check: the landing numbers of $ver are at $h12, and $row landed after them at ${c:0:12}; render them again with release-note"
     bad=1
   done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_lines "$rec" 2>/dev/null \

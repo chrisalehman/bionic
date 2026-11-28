@@ -465,6 +465,15 @@ section "§LAST — the entry is written after the last landing it describes"
 rn_check HEAD
 expect_status "(t1) §LAST T3 landed after the entry's head, no rewrite: the check fails" 1 "$RC"
 expect_eq "(t1) …in one line" "1" "$(lines_of "$OUT")"
+PL="$R/$RN_PLAN"; cp "$PL" "$TMP/rn.plan"
+rn_rows() { { cat "$TMP/rn.plan"; printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T3 | 4 | %s | x | — | 30 | REQ-1 | a | — |\n' "$1"; } > "$PL"; }
+rn_rows build; rn_check HEAD
+expect_status "(t1b) a build row that landed after the numbers, read from the plan's table, is still refused" 1 "$RC"
+expect_contains "(t1b) …by the same line" "and T3 landed after them at" "$OUT"
+rn_rows integrate; rn_check HEAD
+expect_status "(t1c) the plan's integrate row landed after the numbers: the check passes" 0 "$RC"
+expect_contains "(t1c) …and the numbers agree" "landing-numbers: 2.2.4 agrees" "$OUT"
+cp "$TMP/rn.plan" "$PL"
 rn_check "$(rn_entry "$(rn_note --on 2026-01-02T03:30:00Z)")"
 expect_status "(t2) the entry rendered again at the new head: the check passes" 0 "$RC"
 # A real CHANGELOG runs past a pipe's buffer, so the carrier is read whole after its match; here the carrier is a merge.
