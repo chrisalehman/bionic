@@ -657,23 +657,43 @@ tick_plan_memoised() {
 # such row on every tick. Before either NOTIFY arm reads an mtime the tick asks `row_live_run` whether the row has a
 # run that lives, by the two facts that say so and that no mtime can:
 #   - its LANDING CARRIER: an open entry of lib/line.sh's fold (an `ev=ready` of the plan's landing record with no later
-#     `published` or `returned`) whose name is the row's and whose `carrier=` process lives, by `_line_entries`'s
-#     presence rule (the pid-and-start rule of lib/slots.sh). `landing_carrier_names` is the one read of it;
+#     `published` or `returned`) whose name is the row's and that `_line_entries` reads present: an entry the
+#     drainer carries while it is open, an older one while its `carrier=` lives. `landing_carrier_names` is the one read of it;
 #   - the GATE's open request for the row's agent: a request of lib/gate.sh waiting or admitted whose `who=` is
 #     `<session>:<agent>` (`gate_asked`), the session being the one that launched the agent, the one that adopted it
 #     and this one. A suite or a landing's run in flight is a live run too.
 # Either one, and the row is ACTIVE: neither arm names it. Neither one, and the mtimes decide as they did, so a dead
 # silent row still NOTIFYs.
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
-landing_carrier_names() {  # <plan> -> the names of the entries whose landing carrier lives, one a line (read once a tick)
+# THE LINE'S DRAINER, REVIVED: an entry `ready` queued (carrier `-`, it names its session) is open and not stalled,
+# and no drainer holds the line's drain lock, so one is started detached (lib/line.sh `line_drain_ensure`), as a whole
+# run is: never waited on. It reads the entries `landing_carrier_names` reads, once a tick.
+tick_drain_revive() {
+  local rec ent="" r o c
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_drain_ensure || return 0
+  rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && line_held "$rec" || return 0
+  _line_held_live "$(_line_drain_lock "$rec")" && return 0
+  tick_line_entries "$SCHED_PLAN"
+  while IFS=$'\t' read -r r _ _ _ _ _ o _ c _; do
+    [ "$c" = - ] && [ "$o" != stalled ] && { ent="$r"; break; }
+  done <<EOF
+$TICK_CARRIERS
+EOF
+  [ -n "$ent" ] || return 0
+  line_drain_ensure "$SCHED_PLAN" "$rec" && say "DRAIN ${ent} — no drainer carried the line's open entries; pid ${DETACH_PID} carries them now"
+}
+tick_line_entries() {  # <plan> -> TICK_CARRIERS, the line's present entries as `_line_entries` prints them, read once a tick
   local rec
-  [ "$TICK_CARRIERS_READ" = yes ] && { printf '%s' "$TICK_CARRIERS"; return 0; }
+  [ "$TICK_CARRIERS_READ" = yes ] && return 0
   TICK_CARRIERS_READ=yes
   bionic_need line.sh _line_entries || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$1" 2>/dev/null)" || rec=""
   [ -n "$rec" ] && line_held "$rec" || return 0
-  TICK_CARRIERS="$(_line_entries "$rec" "" 2>/dev/null | awk -F'\t' '$4 == "yes" && $2 != "" { print $2 }')"
-  printf '%s' "$TICK_CARRIERS"
+  TICK_CARRIERS="$(_line_entries "$rec" "" 2>/dev/null | awk -F'\t' '$4 == "yes"')"
+}
+landing_carrier_names() {  # <plan> -> the names of the entries the line holds present, one a line
+  tick_line_entries "$1"
+  [ -z "$TICK_CARRIERS" ] || printf '%s\n' "$TICK_CARRIERS" | awk -F'\t' '$2 != "" { print $2 }'
 }
 row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live landing carrier or an open gate request
   local row="$1" name who s names=""
@@ -819,7 +839,7 @@ tick_waits_only_on_person() {
   [ "${TICK_DECISION:-}" = QUIET ] || { TICK_REST_WHY=decision; return 1; }
   [ "${OPEN_ROSTER:-1}" = 0 ] || { TICK_REST_WHY=open-row; return 1; }
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
-  if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out; then TICK_REST_WHY=detached-run; return 1; fi
+  if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
   ! tick_run_delivered || { TICK_REST_WHY=delivered; return 1; }
   [ -n "${SCHED_PLAN:-}" ] || { TICK_REST_WHY=no-plan; return 1; }
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || { TICK_REST_WHY=plan-unreadable; return 1; }
@@ -848,6 +868,14 @@ tick_runs_out() (
   done
   exit 1
 )
+
+# tick_drainer_out -> rc 0 when the bound plan's line has a live drainer: a landing being proved is work out.
+tick_drainer_out() {
+  local rec
+  [ -n "${SCHED_PLAN:-}" ] && bionic_need line.sh _line_drain_lock || return 1
+  rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && [ -n "$rec" ] || return 1
+  _line_held_live "$(_line_drain_lock "$rec")"
+}
 
 # tick_run_delivered -> rc 0 when the run reads delivered. Its state is read on the empty-roster arm
 # (RUN_STATE_RAW); the armed tick with no roster yet reads it here.
@@ -1272,10 +1300,15 @@ tick_watch_facts() {  # <file>
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || bionic_need line.sh line_lines
-    if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC" && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_value >/dev/null 2>&1; then
+    # One read of the record serves the notes and the landing line below: its standing, stalled and published events.
+    LT_EVS=""
+    if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
+      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'{ e = line_ev() } e == "standing" || e == "stalled" || e == "published"' 2>/dev/null)"
+    fi
+    if [ -n "$LT_EVS" ] && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_value >/dev/null 2>&1; then
       lt_f() { line_value "$LT_EV" "$1"; }   # <key> -> its value in the event
       while IFS= read -r LT_EV; do
-        [ -n "$LT_EV" ] || continue
+        case "$LT_EV" in ''|*'|ev=published|'*|*'|ev=published') continue ;; esac
         [ -f "$LT_TOLD" ] && /usr/bin/grep -qxF -- "$LT_EV" "$LT_TOLD" && continue
         case "$(lt_f ev)" in
           standing) LT_H="$(lt_f head)"
@@ -1284,13 +1317,12 @@ tick_watch_facts() {  # <file>
         esac
         printf '%s\n' "$LT_EV" >> "$LT_TOLD"
       done <<EOF
-$(line_lines "$LT_REC" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'{ e = line_ev() } e == "standing" || e == "stalled"' 2>/dev/null)
+$LT_EVS
 EOF
     fi
     # THE RUN'S LANDING LINE (wave-28 T14; D18): the report's first line, once the record holds a landing.
     # It is printed by the exit trap above the buffer, in the re-arm slot, so the decision stays the last line, and it enters no hash.
-    if [ -n "$LT_REC" ] && { line_lines "$LT_REC" 2>/dev/null | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "published" { f = 1 } END { exit !f }' 2>/dev/null \
-      || landing_unmeasured "$LT_REC"; }; then
+    if [ -n "$LT_REC" ] && { case "$LT_EVS" in *'|ev=published|'*|*'|ev=published'|*'|ev=published'$'\n'*) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
       TICK_LANDINGS="$(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null | head -1)"
     fi
     [ -z "$LT_REC" ] || tick_owed_goals "$POKER_RUN_PLAN" "$LT_REC"
@@ -2732,6 +2764,7 @@ EOF
       fi
       tick_wait_report
       tick_finding_report
+      tick_drain_revive
       tick_regression_start
     fi
 

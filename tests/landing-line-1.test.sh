@@ -646,7 +646,7 @@ HD="$WORLD_ROOT/holder"; mkdir -p "$HD"
     sleep 0.5; gate_end "$id" 0' _ "$REPO" >/dev/null 2>&1 &
   wait_ticks 50 0.1 grep -q '^admitted=' "$HD/gate/requests/1"
   awk 'BEGIN { for (i = 0; i < 1.5e7; i++) x += i }'; times > "$HD/t0"
-  _line_runner a.test.sh 30 "$HD/notree" "$HD/log" "$HD/res" $$ 2> "$HD/err"; wait
+  _line_runner a.test.sh "$HD/notree" "$HD/log" "$HD/res" $$ 2> "$HD/err"; wait
 )
 HID="$(sed -n 's/^admitted=//p' "$HD/res" 2>/dev/null)"; hd_req() { sed -n "s/^$1=//p" "$HD/gate/requests/$HID" 2>/dev/null | tail -n 1; }
 expect_contains "(h0) the runner's ask waited behind the planted holder" "waits for its turn and room" "$(cat "$HD/err" 2>/dev/null)"
