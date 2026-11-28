@@ -359,6 +359,41 @@ for SC_C in $SC_CMDS; do
   done
 done
 
+section "§RESUME: a held fold is carried across the command's own appends, and made again on any other write"
+# fails-when: an ask after the command's own append folds the whole log again (RS-1, RS-2); a resumed fold differs by a
+# byte from a whole fold of the log (RS-1, RS-2); a write the command did not make, between the fold and the append
+# (same length, other length) or between the append's sum and its write, is carried over and not folded (RS-3..RS-5).
+# The probe, on a sealed copy of the n snapshot, in one held shell: a fold, then <case>, then an ask. It prints whether
+# the ask's held fold is byte for byte the reader's whole fold of the log, then the folds and overlays after the first.
+RS_DIR="$TMPROOT/n/resume"; rm -rf "$RS_DIR" && cp -Rp "$TMPROOT/n/snap" "$RS_DIR"
+RS_P="$RS_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
+seal_fixture "$RS_P" "$RS_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"
+rs_probe() {  # <case: own1|own3|same|other|between> -> `<same|differs> <folds> <overlays>`
+  ( cd "$RS_DIR/proj" && env TMPDIR="$RS_DIR/tmp" HOME="$RS_DIR/home" BIONIC_COUNT="$RS_DIR/$1.count" bash -c '
+    . "$1/proof.sh" && . "$1/log.sh" && _proof_reader_load || exit 2; proof_hold_begin || exit 2
+    l="$(reader_log "$2")" && export RUN_LOG="$l" || exit 2
+    own() { LOG_AT=2026-10-06T12:3$1:00Z log_append handoff "path=probe-$1" >/dev/null 2>&1 || exit 3; }
+    _proof_facts "$2" >/dev/null || exit 4; : > "$BIONIC_COUNT"
+    case "$3" in
+      own1) own 1 ;;
+      own3) own 1; own 2; own 3 ;;
+      same) LC_ALL=C sed "s/|path=/|patx=/" "$l" > "$l.x" && cat "$l.x" > "$l" && own 1 ;;
+      other) printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$l" && own 1 ;;
+      between) eval "rs_put_$(declare -f _log_put_line)"
+        _log_put_line() { printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$1"; rs_put__log_put_line "$@"; }
+        own 1 ;;
+    esac
+    _proof_facts "$2" >/dev/null || exit 5
+    if BIONIC_COUNT= reader_facts "$2" | cmp -s - "$_PROOF_HELD_FOLD"; then s=same; else s=differs; fi
+    proof_hold_end
+    echo "$s $(grep -c "^fold " "$BIONIC_COUNT") $(grep -c "^overlay " "$BIONIC_COUNT")"' _ "$SC_LIB" "$RS_P" "$1" 2>&1 ) || echo "probe-exit $?"
+}
+expect_eq "RS-1 after one own append the held fold is the whole fold, made with no fold of the log" "same 0 1" "$(rs_probe own1)"
+expect_eq "RS-2 after three own appends the held fold is the whole fold, made with no fold of the log" "same 0 3" "$(rs_probe own3)"
+expect_eq "RS-3 a rewrite of the same length between the fold and the append is folded again" "same 1 0" "$(rs_probe same)"
+expect_eq "RS-4 an outside line between the fold and the append is folded again" "same 1 0" "$(rs_probe other)"
+expect_eq "RS-5 an outside line between the append's sum and its write is folded again" "same 1 0" "$(rs_probe between)"
+
 section "§APPEND: an append to a sealed run starts no more programs than when the seal was written after each line"
 # fails-when: one append starts more programs than SA_CEILING, the count when the seal was rewritten after each line.
 # PATH holds only stand-ins, one per program on the suite's PATH, each logging its name and running the real one.

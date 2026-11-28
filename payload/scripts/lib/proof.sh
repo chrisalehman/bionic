@@ -1813,8 +1813,7 @@ PROOF_EVENTS
 # command's alone and goes with it, so nothing kept here is read by a later command.
 _PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""
 _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empty for no plan), _PROOF_FACTS_KEY, _PROOF_FINDINGS and _PROOF_INHERITED set; 2, one line on stderr, when the fold fails
-  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" m="" log="" stamp="" key="" f ev rc=0 IFS=$' \t\n'
-  local -a deps
+  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" m="" log="" key="" f ev rc=0 IFS=$' \t\n'
   _PROOF_HELD_FOLD=""
   [ -f "$plan" ] || return 0
   id="${plan//[^A-Za-z0-9._-]/%}"
@@ -1833,12 +1832,8 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
     2) rc=0; log="" ;;
     *) printf '_proof_facts: the lookup of the run log of %s exited %s, so its facts are not read\n' "$plan" "$rc" >&2; return 2 ;;
   esac
-  _proof_facts_libsum || :
   _proof_count_fresh; _proof_count sum _proof_facts
-  deps=("$plan"); [ -z "$log" ] || [ ! -f "$log" ] || deps+=("$log")
-  stamp="$(cksum "${deps[@]}" 2>/dev/null)" || stamp=""
-  # A file cksum cannot read would leave the key blind to its changes: then nothing is keyed, and every ask folds.
-  [ -z "$stamp" ] || [ -z "$_PROOF_PLACE_LIBS" ] || key="$plan ${stamp//$'\n'/ } $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"
+  _proof_held_key "$plan" "$log"; key="$_PROOF_KEY"
   if [ -n "$key" ]; then
     if [ "$key" = "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ] && [ -f "$d/fold-$id" ]; then
       printf '%s\n' "$key" > "$d/key-$id" 2>/dev/null; _PROOF_HELD_FOLD="$d/fold-$id"; return 0
@@ -1869,8 +1864,53 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
     else printf '_proof_facts: lib/reader.sh exited %s folding the facts of %s; nothing is kept\n' "$rc" "$plan" >&2; fi
     return 2
   fi
-  if [ -n "$key" ]; then printf '%s\n' "$key" > "$d/made-$id" && printf '%s\n' "$key" > "$d/key-$id"; else rm -f "$d/key-$id" "$d/made-$id"; fi
+  if [ -n "$key" ]; then printf '%s\n' "$plan" "$log" > "$d/deps-$id"; printf '%s\n' "$key" > "$d/made-$id" && printf '%s\n' "$key" > "$d/key-$id"
+  else rm -f "$d/key-$id" "$d/made-$id"; fi
   _proof_held_take "$d" "$id" "$key" fold
+}
+# _proof_held_key <plan> <log> -> _PROOF_KEY, the key a held fold of <plan> is made under, and _PROOF_KEY_LEN the length
+# of the last file in it, the log while there is one; both empty when a file cannot be summed, which would leave the key
+# blind to its changes, so every ask folds.
+_proof_held_key() {
+  local s
+  _PROOF_KEY="" _PROOF_KEY_LEN=""
+  _proof_facts_libsum || :
+  [ -f "${2:-}" ] || set -- "$1"
+  s="$(cksum "$@" 2>/dev/null)" && [ -n "$_PROOF_PLACE_LIBS" ] || return 1
+  _PROOF_KEY="$1 ${s//$'\n'/ } $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"
+  s="${s##*$'\n'}"; s="${s#* }"; _PROOF_KEY_LEN="${s%% *}"
+}
+# A FOLD CARRIED ACROSS THE COMMAND'S OWN APPENDS (lib/log.sh `_log_put`). Before its write an append sums each held
+# fold of its log by that fold's own key; after it, a fold whose key matched is carried on when the log is now exactly
+# its kept length plus the line written: the line is folded onto the kept facts from the shell and the log is not read
+# again. Any other write leaves the fold to be made again. A rewrite of the same length landing between the append's
+# sum and its write is not seen, as one between a fold's own sum and its read of the log is not.
+_proof_own_key() {  # <id> <log> -> the held fold <id>'s key as its files stand now (`_proof_held_key`); 1 when it is no fold of <log>
+  local p l
+  { IFS= read -r p && IFS= read -r l; } < "$_PROOF_HELD_DIR/deps-$1" && [ "$l" -ef "$2" ] && _proof_count sum _proof_own && _proof_held_key "$p" "$l"
+} 2>/dev/null
+_proof_own_pre() {  # <log> -> _PROOF_OWN (the appender's own), `<id> <kept length> <key>` for each held fold of <log> the log still matches
+  local f m
+  _PROOF_OWN=""
+  _proof_held_dir || return 0
+  for f in "$_PROOF_HELD_DIR"/deps-*; do
+    f="${f##*/deps-}"
+    IFS= read -r m < "$_PROOF_HELD_DIR/made-$f" && _proof_own_key "$f" "$1" && [ "$_PROOF_KEY" = "$m" ] && _PROOF_OWN="$_PROOF_OWN$f $_PROOF_KEY_LEN $m"$'\n'
+  done 2>/dev/null
+}
+_proof_own_post() {  # <log> <the line written> -> each fold _PROOF_OWN names carried over the line
+  local id m n f e="$2" d="$_PROOF_HELD_DIR"
+  # A finding or an inherited proof is kept whole beside the facts, and a line of other than ASCII takes more bytes than
+  # its length: each is left to be folded again.
+  case "$e" in "run/v1|ev=finding|"*|"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
+  while IFS=" " read -r id n m; do
+    _proof_own_key "$id" "$1" && [ "$_PROOF_KEY_LEN" = "$((n + ${#e} + 1))" ] && bionic_new "$d/.own-$id" || continue
+    f=""; IFS= read -r -d '' f < "$d/fold-$id"
+    if ( reader_events() { printf '%s%s\n' "$f" "$e"; }; reader_facts - ) > "$BIONIC_NEW" && IFS= read -r f < "$d/made-$id" \
+       && [ "$f" = "$m" ] && mv -f "$BIONIC_NEW" "$d/fold-$id"; then
+      printf '%s\n' "$_PROOF_KEY" > "$d/made-$id"; printf '%s\n' "$_PROOF_KEY" > "$d/key-$id"
+    else rm -f "$BIONIC_NEW"; fi
+  done <<< "$_PROOF_OWN"
 }
 # _proof_facts_libsum -> 0 with the code each kept key covers, decided here alone and summed once a process (counted
 # `libs`): _PROOF_FACTS_LIBSUM the reader's libraries, _PROOF_PLACE_LIBS proof.sh and those (every fold's key), _PROOF_DERIVE_LIBSUM

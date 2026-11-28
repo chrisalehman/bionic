@@ -67,9 +67,11 @@ log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not 
 LOG_SEALED_WHY="no seal of this version stood for this open run, so it was sealed as it was found"
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log is a run's
-  local rc
+  local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
+  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$1"
   _log_put_line "$@"; rc=$?
   _log_moved
+  [ "$rc" -ne 0 ] || [ -z "$_PROOF_OWN" ] || _proof_own_post "$1" "$_LOG_PUT_TEXT"
   return "$rc"
 }
 _log_put_line() {
@@ -87,13 +89,14 @@ _log_put_line() {
        fi ;;
     *) _wt_proofs_put "$1" "$2"; return ;;
   esac
-  seal_tag "$2" || { _wt_proofs_put "$1" "$2"; return; }
-  _wt_proofs_put "$1" "$SEAL_TAGGED"
+  seal_tag "$2" && _LOG_PUT_TEXT="$SEAL_TAGGED"
+  _wt_proofs_put "$1" "$_LOG_PUT_TEXT"
 }
 
 # _log_moved -> a log was written to. Inside a held command (lib/proof.sh `_proof_facts_held`) every key line the command
 # holds is removed, so the next ask in any of its processes sums the log again and folds what this line added; the
-# files folded under the old key stay, and serve again only if the sum finds it unchanged. Counted (`append`,
+# files folded under the old key stay, and serve again only if the sum finds it unchanged. A fold the append's own sums
+# prove it wrote alone onto is then keyed again with the line folded in (lib/proof.sh `_proof_own_post`). Counted (`append`,
 # tests/speed-counts.test.sh) when BIONIC_COUNT names a file.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :
