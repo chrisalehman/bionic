@@ -39,13 +39,11 @@
 #                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
 #   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
 #   §LEDGER         a tip above the release's number that grows it past its base is refused; else it passes.
-#   §CORR           the 1.19.0 entry against wave-36's REQ-8 and REQ-9 (AC-8.1, AC-8.3, AC-8.4, AC-9.1,
-#                   AC-9.2): the block exists at its own heading, dated; the Corrections
-#                   section names the two refusals 1.18.0 introduced, the text-only floor arm, D22's two
-#                   deferred sentences and the corrected fix count; Known limits states its own count;
-#                   Migration names every row that added a refusal; every
-#                   build row names its record; the 1.18.0 block is as released; help.md and version.md
-#                   read the version and `render.sh --check` is green. Each rule has a doctored copy.
+#   §CORR           the 1.19.0 entry: the block exists at its own heading, dated; Corrections names the two refusals
+#                   1.18.0 introduced, the text-only floor arm, two deferred sentences and the corrected fix count;
+#                   Known limits states its own count; Migration names every row that added a refusal; every build
+#                   row names its record; the 1.18.0 block is as released; help.md and version.md read the version
+#                   and `render.sh --check` is green. Each rule has a doctored copy.
 #   §REL-1.28.0     the release check run on a repository holding the real 1.28.0 entry and its run's own deferred
 #                   and moved lines, cut from the closed plan as finding events into tests/fixtures/release-check/: a
 #                   deferral the person later moved to fixed is not held, every other deferred sentence stands under
