@@ -1,7 +1,5 @@
 #!/bin/bash
-# payload/scripts/lib/stop.sh — THE FOUR TURN-END VERDICTS, AS FUNCTIONS
-# (epic-23 wave-11-lean-spine, REQ-1f (iv); spec Design §2 D4, §3 ownership row
-# "turn-end verdict"; ADR-004.)
+# payload/scripts/lib/stop.sh — THE FOUR TURN-END VERDICTS, AS FUNCTIONS (ADR-004).
 #
 # WHAT IT OWNS. The bodies of the four hooks that used to fire on Stop, one
 # function each, in the order hooks.json listed them:
@@ -76,19 +74,15 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 bionic_need time.sh _time_epoch || :
 bionic_need fold.sh bionic_fold
 
-# RESOURCES.SH IS SOURCED THE SAME WAY (wave-18 T2b, R1): `hooks/stop.sh`'s own
-# `BIONIC_LIB_WANT` does not name it, and this row's Files: declaration is this file
-# alone, so the dependency is met here rather than by widening the hook's want-list. The gate
+# RESOURCES.SH IS SOURCED THE SAME WAY: `hooks/stop.sh`'s own `BIONIC_LIB_WANT` does not
+# name it, so the dependency is met here. The gate
 # (lib/gate.sh, which the fill duty asks through fill.sh) reads its readers.
 bionic_need resources.sh _res_used_pct
 
 # ─── FILE SCOPE: hooks/context-spend.sh's audit path ─────────────────────────
 #
-# `audit_path` LIVES IN root.sh NOW (epic-23 wave-12-fixit-171, REQ-8, spec D6). This file
-# carried the third of three byte-identical copies, at column zero, under a header asking
-# each next reader to keep them identical. tests/cross-gate-agreement.test.sh §AP is a COUNT
-# now — exactly one definition under hooks/ and payload/ — rather than a checksum comparison
-# of three bodies that could always part again.
+# `audit_path` LIVES IN root.sh: exactly one definition under hooks/ and payload/
+# (tests/cross-gate-agreement.test.sh §AP counts them).
 #
 # SOURCED THE WAY fold.sh IS, ten lines above, and for the same reason: hooks/stop.sh already
 # sources root.sh at :153, above this library at :165, so in the shipped process this guard
@@ -97,7 +91,7 @@ bionic_need root.sh audit_path
 
 # ─── FILE SCOPE: the unbound advisory, said once per process ─────────────────
 #
-# UNBOUND MEANS NO RUN (wave-23-fixit-1810, REQ-1, D1). When `session_run` answers
+# UNBOUND MEANS NO RUN. When `session_run` answers
 # `fallback <plan>`, every arm below that would have acted on the plan announces it and
 # then takes its `none` path: the plan is announced and never acted on. The words are
 # lib/run.sh's `run_unbound_advisory`, never a copy, so the five arms here and the dispatch
@@ -120,7 +114,7 @@ stop_unbound_advise() {  # <plan> -> 0 staged · 1 already said in this process
 
 # ─── FILE SCOPE: the `## Tasks` table, which this file must not parse ────────
 #
-# THE ROW IS THE TREE'S RECORD (epic-23 wave-17, REQ-2, D3, ADR-032). The landing gate needs
+# THE ROW IS THE TREE'S RECORD (ADR-032). The landing gate needs
 # one cell of it — the commit a task tree was cut from — and `payload/scripts/lib/units.sh`
 # is the ONE reader of that table; a second parser here would be the exact duplication that
 # library exists to stop, and it would be the copy nobody updates when a column moves.
@@ -135,11 +129,8 @@ bionic_need units.sh units_rows
 
 # ─── FILE SCOPE: the ready set, which this file must not compute twice ───────
 #
-# READINESS IS A PROPERTY OF THE UNIT (epic-23 wave-18, REQ-3, D2, ADR-033 decision 2).
-# `stop_patrol_duties`' fill arm used to be entirely derivative of the tick having PRINTED a
-# line: no `poker: FILL` in the turn, no duty. That makes a wall a function of the Patrol's
-# cadence rather than of the run's state, and a turn that ended with three rows ready twenty
-# minutes before the next tick ended in silence. `payload/scripts/lib/fill.sh` is the one
+# READINESS IS A PROPERTY OF THE UNIT (ADR-033). A wall is a function of the run's state,
+# never of whether the tick happened to print a line this turn. `payload/scripts/lib/fill.sh` is the one
 # computation of the ready set — the same function the tick prints from — so the arm asks the
 # question itself and the two can never name different rows.
 #
@@ -165,16 +156,16 @@ stop_facts_load() {  # -> always 0
 # THE TICK'S DIGEST AND THE WATCH RECORD: patrol.sh owns both readers.
 bionic_need patrol.sh tick_digest_path
 
-# THE PERSON'S LEDGER AND ITS ONE SENDER (epic-23 wave-33-workhorse, T11; REQ-2, D2): owed.sh
+# THE PERSON'S LEDGER AND ITS ONE SENDER: owed.sh
 # keeps what the person owes, and sources notify.sh beside it. NOT in hooks/stop.sh's
 # `BIONIC_LIB_WANT`, and sourced only when readable: the send is never a reason for this process
-# to step aside, and a library without it (a copy older than this wave) sends nothing and changes
+# to step aside, and a library without it sends nothing and changes
 # nothing else.
 bionic_need owed.sh owed_send || :
 
 # ─── FILE SCOPE: the hook's own directory, resolved at most once ─────────────
 #
-# THREE VERDICTS ASKED THE SAME QUESTION THREE TIMES (REQ-10, T11): `stop_landing_gate`
+# THREE VERDICTS ASK THE SAME QUESTION: `stop_landing_gate`
 # for its sibling sweeper, `stop_patrol_duties` and `stop_patrol_revive` for the poker
 # they name in a message. Each spelled it `"$(cd "$(dirname "$0")" && pwd)"` — a
 # `dirname` fork, a subshell and a `cd` per ask, five forks across one Stop for a value
@@ -537,7 +528,7 @@ return "$_adv"
 # Where it says "this hook" it now means this function, and where it names a
 # registration it means hooks/stop.sh's.
 #
-# THE LANDING SWEEP — epic-16 wave-01 (the gate), wave-03 task T4c (the sweep).
+# THE LANDING SWEEP.
 #
 # Stop. On every orchestrator turn end, during an active wave: read this session's roster,
 # take a landing verdict for every contract that has LANDED since the last sweep, and refuse
@@ -2334,28 +2325,28 @@ return "$_adv"
 
 # ─── THE STOP LINE: the turn end that leaves the run waiting only on the person says so, once ───────────────
 #
-# The watcher rests when only the person can move the run, and it can say nothing as it does: a watcher's
-# exit 0 adds nothing to the window. So the turn-end hook says it, on the person's quiet channel (`fold_say`, a
+# When only the person can move the run the watcher waits with them, sending what is due, and a watcher says
+# nothing to the window. So the turn-end hook says it, on the person's quiet channel (`fold_say`, a
 # `systemMessage`, which the platform paints as one grey line under the reply with no error look and no turn for
 # the model). The platform prefixes it `Stop says: `, fourteen columns, so the line keeps to 66 and the window's
-# line to 80. It names the return, because the person's reply is what starts the watch again.
+# line to 80. It names the end of the wait, because the person's reply is what ends it.
 #
-# WHAT IS READ. The watch record (lib/patrol.sh `watch_record_path`), the one fact about the watch: a rest on the
-# person, written since this turn's prompt, with no roster row open. A rest older than the prompt is the person's
-# return, which the watch answers by starting again; a rest for any other reason is not the person's to end.
+# WHAT IS READ. The watch record (lib/patrol.sh `watch_record_path`), the one fact about the watch: a live watcher
+# waiting on the person, its wait written since this turn's prompt, with no roster row open. A wait older than the
+# prompt is one the person has already answered; a watcher that is gone sends nothing more.
 #
 # THE RACE. The platform starts this hook and the watcher together at the turn end, and the watcher's first pass
-# decides whether it rests. So the hook waits, within a bound counted from its own start, kept well inside the
+# decides whether it waits. So the hook waits, within a bound counted from its own start, kept well inside the
 # Stop hook's timeout: while this turn end's watcher (a claim at or after this hook's start, less a few seconds'
-# slack, whose process lives) is still on its pass; and, for a few seconds only, while the record still shows the
-# turn before (a rest older than the prompt, or a watcher that died) and the new claim may be about to land. A
+# slack, whose process lives) is still on its first pass; and, for a few seconds only, while the record still shows
+# the turn before (a rest older than the prompt, or a watcher that died) and the new claim may be about to land. A
 # watcher claimed before this turn end goes on watching and is not waited for, and a session with no record at
 # all never ran a watcher, so nothing is waited for either.
 #
-# ONCE. The key is the tick's digest at the rest, the same state twice is one key; it is kept in the session's
+# ONCE. The key is the tick's digest at the wait, the same state twice is one key; it is kept in the session's
 # `stop-said-` file, and written only when the line goes out. This function runs last in the fold, so a turn some
 # wall refused, which shows no line, marks nothing said.
-STOP_WATCH_LINE="bionic watch: stopped - waiting on you; your reply starts it again"
+STOP_WATCH_LINE="bionic watch: waiting on you - it sends again until you reply"
 STOP_WATCH_WAIT_DEFAULT=6
 STOP_WATCH_CLAIM_GRACE=3
 STOP_WATCH_SLACK=5
@@ -2388,6 +2379,7 @@ stop_watch_line() {  # <event> -> 0 nothing · 1 the line staged
         [[ "$_WR_AT" < "$prompt" ]] || break
         [ "$SECONDS" -lt "$grace" ] || break ;;
       watching)
+        [ "$_WR_WAIT" != person ] || break
         live=no
         case "$_WR_PID" in ''|*[!0-9]*) : ;; *) kill -0 "$_WR_PID" 2>/dev/null && live=yes ;; esac
         if [ "$live" = yes ] && [ -n "$fresh" ] && ! [[ "$_WR_AT" < "$fresh" ]]; then
@@ -2400,7 +2392,9 @@ stop_watch_line() {  # <event> -> 0 nothing · 1 the line staged
     sleep 0.2
     _watch_read "$rec" || return 0
   done
-  [ "$_WR_STATE" = resting ] && [ "$_WR_WHY" = person ] || return 0
+  [ "$_WR_STATE" = watching ] && [ "$_WR_WAIT" = person ] || return 0
+  case "$_WR_PID" in ''|*[!0-9]*) return 0 ;; esac
+  kill -0 "$_WR_PID" 2>/dev/null || return 0
   [[ "$_WR_AT" < "$prompt" ]] && return 0
   [ -z "$(roster_open_names "$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")" \
     "$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" "$BIONIC_SID" 2>/dev/null)" ] || return 0

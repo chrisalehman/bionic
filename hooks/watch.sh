@@ -12,11 +12,12 @@
 # (`session-poker.sh tick --watch`, which runs the tick and stamps), then:
 #   wake   -> the pass's line, unchanged, to stderr; the record says resting, woke; exit 2. The turn's end starts the
 #             next watcher, so a wake hands the watch on rather than ending it.
-#   rest   -> the run waits only on the person: the record says resting, person; exit 0, silent.
+#   wait   -> the run waits only on the person, and the pass has sent them what is due: the record says so
+#             (`wait=person`), and the watcher sleeps the watch interval and passes again, silent.
 #   quiet  -> sleep the watch interval and pass again.
 #   refused-> the tick could not judge this session (no roster and never armed, no key): the record says resting,
 #             refused; exit 0, silent. A refusal never wakes: the model cannot act on a session the tick cannot read.
-# Before resting and on every quiet pass it asks doctor's restart reader for this session: a restart the session
+# On every pass that wakes nothing it asks doctor's restart reader for this session: a restart the session
 # needs is printed by the tick on every print, but an unchanged print wakes no pass, so nothing would ever say it
 # while the run stands still. The watcher wakes on it once, and `told=` on the record keeps it from saying it twice.
 #
@@ -26,9 +27,10 @@
 # and the causes the print holds go back to the record as `woke=` (`watch_woke`), carried across watchers.
 #
 # ITS DAY. The platform ends the hook at its timeout without a word, so the watcher ends itself first: when the next
-# pass would come within WATCH_LIFE_MARGIN of the day's end, an agent still out, or the run's pull request still open
-# and watched for its merge, wakes the model once (the turn's end starts a fresh watcher), and with neither it rests at
-# its limit. The pass says whether it watched the request in the file BIONIC_WATCH_PR names.
+# pass would come within WATCH_LIFE_MARGIN of the day's end, an agent still out, the run's pull request still open and
+# watched for its merge, or the run waiting on the person, wakes the model once (the turn's end starts a fresh
+# watcher), and with none of them it rests at its limit. The pass says whether it watched the request in the file
+# BIONIC_WATCH_PR names.
 #
 # A PASS OVER AN OPEN REQUEST ASKS ONE QUESTION. The file BIONIC_WATCH_LOOK names, made here for the watcher's life and
 # removed with it, is where a pass keeps its look at a run that waits on its request alone, so the next runs the tick
@@ -99,7 +101,7 @@ case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) 
 # The CLI process this conversation runs in, when its file can be read: after `/clear` that process holds another
 # conversation, whose own start brings its own watcher, and this one would wake it with the old one's acts.
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
-W_SLEEP=""
+W_SLEEP=""; W_WAIT=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
 W_TOLD="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-told.XXXXXX" 2>/dev/null)" || W_TOLD=""
 W_LOOK="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-look.XXXXXX" 2>/dev/null)" || W_LOOK=""
@@ -153,10 +155,11 @@ while :; do
           [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
       esac
       w_wake "$W_LINE" ;;
-    "$WATCH_RC_REST") w_restart_once; w_rest person ;;
-    "$WATCH_RC_QUIET") w_restart_once ;;
+    "$WATCH_RC_REST") w_restart_once; W_WAIT=person ;;
+    "$WATCH_RC_QUIET") w_restart_once; W_WAIT="" ;;
     *) w_rest refused ;;
   esac
+  watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
   W_IV="$(bash "$W_POKER" interval --watch 2>/dev/null)" || W_IV="$WATCH_INTERVAL_DEFAULT"
   case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
@@ -164,6 +167,7 @@ while :; do
     # Out is open on the roster, by the one close predicate every wall asks.
     W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
     [ -n "$W_OPEN" ] && w_wake "bionic watch: RENEW - the watch has run its day with an agent still out: end this turn; its end starts a new watch"
+    [ -z "$W_WAIT" ] || w_wake "bionic watch: RENEW - the watch has run its day waiting on you: end this turn; its end starts a new watch"
     [ -n "$W_PR" ] && [ -s "$W_PR" ] || w_rest limit
     w_wake "bionic watch: RENEW - the watch has run its day with the pull request open: end this turn; its end starts a new watch"
   fi

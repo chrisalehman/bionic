@@ -93,24 +93,22 @@ patrol_live_sessions() {  # -> session=<sid>|pid=<pid>|cwd=<path>, one per line
 #   workspaces   scripts/lib/worktree.sh       the run's workspace record, one line per tree
 #                                              `spawn-worktree.sh create` made
 #   gate         hooks/permission-answer.sh    the reserved requests the tick escalates
-#                                             
 #   start-clock  hooks/execution-recorder.sh   one clock reading per agent start, a file per
 #                                              start: `start-clock-<sid>.<agent id>.state`
-#                                             
 #   owed         scripts/lib/owed.sh           what the person owes the run, one line per item;
 #                                              close-out's wipe spares a live session's
 #   tick-run     hooks/poker/tick.sh           the running tick's process, while it runs (`tick_running`
 #                                              below); not `tick-<sid>`, whose class glob would read every
 #                                              `tick-digest-` file as a session named `digest-<sid>`
 #   watch        hooks/watch.sh                the watch record: the watcher's process while it watches, or
-#                                              why it rests (`watch_state` below)
+#                                              why it ended (`watch_state` below)
 #   duty         scripts/lib/refuse.sh         the whole refusal the turn-end hook last kept for the duty verb
 #   stop-said    scripts/lib/stop.sh           the tick digest the stop line was last said for
 #
-# THE OWNER IS THE NAME UP TO ITS FIRST DOT, FOR EVERY CLASS. A session id holds no dot (lib/context.sh admits `[A-Za-z0-9_-]` only) and an
-# agent id may, so `<class>-<sid>.state`, its `.armed` sibling and a per-start
-# `<class>-<sid>.<key>.state` all name the session before the first dot. close-out.sh's wipe
-# reads a file's owner by the same rule. A per-start file is a regular file or nothing: a
+# THE OWNER IS THE NAME UP TO ITS FIRST DOT, FOR EVERY CLASS. A session id holds no dot
+# (lib/context.sh admits `[A-Za-z0-9_-]` only) and an agent id may, so `<class>-<sid>.state`,
+# its `.armed` sibling and a per-start `<class>-<sid>.<key>.state` all name the session before
+# the first dot. close-out.sh's wipe reads a file's owner by the same rule. A per-start file is a regular file or nothing: a
 # directory or a link wearing that name is not one the hooks write, and is left alone.
 #
 # THE FILES THAT ARE NOT SESSION-KEYED ARE UNREACHABLE THROUGH THESE FUNCTIONS,
@@ -161,8 +159,7 @@ patrol_state_session_ids() {  # <root> -> one session id per line
 # class in PATROL_STATE_CLASSES order and each class's glob in its own order, regular files
 # only. A caller that asks `patrol_session_state_files` about many sessions passes this as
 # its third argument, so the directory is read once per class and not once per class per
-# session: the per-session glob read the whole of .bionic/tmp ten times for every session,
-# and a 400-dead-session sweep cost 15.4 s where 1.11.0 cost 6.1 s.
+# session.
 patrol_per_start_files() {  # <root> -> one <class>|<path> line per per-start file
   local d c f; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0
@@ -441,16 +438,11 @@ _PATROL_ISO_AWK="${_TIME_ISO_AWK:-}"
 # `status=intended` rows, and counting rows outright would multiply every
 # dispatch by however far it got.
 #
-# OPEN AND CLOSED ARE THE ONE CLOSE PREDICATE'S (epic-23 wave-20 T17, D10; T2's
-# carry-over). A dispatched name is CLOSED only when `roster_open_names`
+# OPEN AND CLOSED ARE THE ONE CLOSE PREDICATE'S. A dispatched name is CLOSED only when `roster_open_names`
 # (lib/roster.sh) says so — an ack in this session's sweeper ledger stamped after
 # the name's latest launch — the reading the dispatch wall, the sweeper, the stop
-# wall and the tick's adopt fold already share. This function used to close a name
-# on a `landing-swept/v1|…|state=MET` marker instead (and before the Step-6
-# security review, on any marker at all), so doctor and the Patrol report could
-# call a wave's writer finished while every wall still held its name open. A MET
-# marker records a landing seen, not an agent gone; an UNMET one never closed
-# anything and still does not.
+# wall and the tick's adopt fold already share. A `landing-swept/v1|…|state=MET`
+# marker records a landing seen, not an agent gone, and closes nothing.
 patrol_roster_state() {  # <repo-root> <sid> -> rows=…|open=…|closed=…|names=…|path=…
   local repo="${1:-}" sid="${2:-}" f ledger rows names closed open open_names nm nl='
 '
@@ -551,9 +543,9 @@ EOF
 # TWO PROCESSES, ONE FILE. `session-poker.sh tick` writes the digest under its root (its
 # `tick_digest_file` passes the root it resolved), and the stop library's collector reads its
 # `at=`, `head=` and `facts_state=` to judge a tick turn (`duty=` and `reconcile=` are written
-# for the tick's own advice and read by no wall, since wave-31 T32). The path and the
+# for the tick's own advice and read by no wall). The path and the
 # reader live here, which both already source, so a renamed file cannot leave the stop wall
-# reading a path the tick no longer writes (Step-6 review finding 15; critic I3). Not
+# reading a path the tick no longer writes. Not
 # `patrol-digest-`: the `patrol` class glob would read it as a session named `digest-<sid>`.
 tick_digest_path() {  # <project root> <session-id> -> absolute path, or nothing
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
@@ -658,7 +650,7 @@ tick_run_release() {
 # digits, so a code that moves moves for all of them at once.
 #
 # THE EXITS. Quiet: nothing in the tick's print asks for an act, and nothing is printed. Wake: an act is owed, and
-# stdout is one line saying it. Rest: the run waits only on the person and the watch should end. Refused: the pass
+# stdout is one line saying it. Rest: the run waits only on the person, and the watch waits with them. Refused: the pass
 # could not run the tick (no session key, a tick that refused), its reason on stderr. WAKE is 2 because 2 is the code
 # an `asyncRewake` hook wakes the model on (prototype-wake: the only exit that re-invokes the model; 0, a kill and a
 # timeout end silently), so the hook passes a wake through unchanged. REST is 3, distinct from every code bash itself
@@ -821,7 +813,8 @@ watch_wake_line() {  # <tick print file> [<told file>]
 # `watch-<sid>.state` in the project's tmp directory, written only by hooks/watch.sh, `key=value` lines:
 #
 #   state=watching   pid=<the watcher's process>   start=<its start, lib/alive.sh `alive_since`>
-#   state=resting    why=<person|woke|refused|limit|cleared>
+#                    wait=person while the run waits only on the person, its `at=` when the wait began
+#   state=resting    why=<woke|refused|limit|cleared>
 #   at=<ISO, when this state was written>          told=<the restart it already woke for, when it did>
 #   lost=<the pid of a watcher that died without a word, whose record this one's claim replaced>
 #   said=<the lost pid the turn-end wall has already said is gone>
@@ -829,9 +822,9 @@ watch_wake_line() {  # <tick print file> [<told file>]
 #
 # WATCHING IS A PROCESS, judged by lib/alive.sh's one rule, never by the file's age: a watcher killed from outside, or
 # by the platform at its time limit, leaves `watching` naming a dead process, and `watch_state` says `stopped`. A
-# watcher that ends on purpose says why first: the run waits only on the person (`person`), a wake ended it and the
-# turn's end starts the next (`woke`), the tick refused its pass (`refused`), its day ran out with no agent out
-# (`limit`), or its conversation was cleared and the new one starts its own (`cleared`).
+# watcher that ends on purpose says why first: a wake ended it and the turn's end starts the next (`woke`), the tick
+# refused its pass (`refused`), its day ran out with nothing to renew it for (`limit`), or its conversation was
+# cleared and the new one starts its own (`cleared`).
 #
 # THE RECORD IS THE LOCK. A watcher claims it before its first pass and ends at once when a live watcher of the session
 # holds it, so a session has at most one however many turn ends start one. The claim writes a whole file and links it
@@ -844,15 +837,16 @@ watch_record_path() {  # <project root> <session-id> -> absolute path, or nothin
   printf '%s/.bionic/tmp/watch-%s.state' "$1" "$2"
 }
 
-_watch_read() {  # <record> — sets _WR_STATE _WR_PID _WR_START _WR_WHY _WR_AT _WR_TOLD _WR_LOST _WR_SAID _WR_WOKE; rc 1 when no record
+_watch_read() {  # <record> — sets _WR_STATE _WR_PID _WR_START _WR_WHY _WR_AT _WR_TOLD _WR_LOST _WR_SAID _WR_WOKE _WR_WAIT; rc 1 when no record
   local l
-  _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WOKE=''
+  _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WOKE=''; _WR_WAIT=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
       state=*) _WR_STATE="${l#state=}" ;; pid=*) _WR_PID="${l#pid=}" ;; start=*) _WR_START="${l#start=}" ;;
       why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; woke=*) _WR_WOKE="${l#woke=}" ;;
+      wait=*) _WR_WAIT="${l#wait=}" ;;
     esac
   done < "$1"
   [ -n "$_WR_STATE" ]
@@ -924,6 +918,12 @@ watch_rest() {
   _watch_write "$@"
 }
 
+# watch_wait <root> <sid> <pid> <person or nothing> -> `wait=` on the record <pid> holds, written only when it changes.
+watch_wait() {
+  watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1
+  [ "${4:-}" != "$_WR_WAIT" ] || return 0
+  _WR_WAIT="${4:-}"; _watch_keep "$1" "$2" "$3"
+}
 # watch_told <root> <sid> <pid> <key> -> `told=<key>` on the record <pid> holds: the restart it has woken for.
 # watch_woke <root> <sid> <pid> <told file> -> the causes a pass left in that file (watch_wake_line), the restart's
 # left out, kept on the record as `woke=`. watch_causes <root> <sid> -> the told file a pass reads: both, one a line.
@@ -940,7 +940,7 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
   f="$(watch_record_path "$1" "$2")" || return 1
   _watch_write "$f" "${f%/*}/.watch-$2" "state=watching" "pid=$_WR_PID" "start=$_WR_START" \
     "at=$(iso_now)" ${_WR_TOLD:+"told=$_WR_TOLD"} ${_WR_LOST:+"lost=$_WR_LOST"} \
-    ${_WR_SAID:+"said=$_WR_SAID"} ${_WR_WOKE:+"woke=$_WR_WOKE"}
+    ${_WR_SAID:+"said=$_WR_SAID"} ${_WR_WOKE:+"woke=$_WR_WOKE"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 watch_causes() {
   _watch_read "$(watch_record_path "${1:-}" "${2:-}")" || return 0
