@@ -870,11 +870,6 @@ _bionic_checks_ensure() {
   _BIONIC_CHECKS_TABLE="$(_bionic_checks_build)"
 }
 
-bionic_check_rows() {  # -> the whole table, one row per line
-  _bionic_checks_ensure
-  printf '%s\n' "$_BIONIC_CHECKS_TABLE"
-}
-
 # READ WITH THE SHELL'S OWN SPLITTER, never `cut`. A field read that forks is
 # forty rows' worth of processes per lookup and the renderers do dozens of
 # lookups; `IFS='|' read` is the same answer with no process at all.

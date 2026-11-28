@@ -222,10 +222,10 @@ What this release changed in the limits of 2.2.0, which stand as 2.2.0's entry w
 
 ### The landing numbers
 
-`landing-report --rows` at c9cf4301fc3c0b4259a9c6b31bdec3b1a8e310b4 on 2026-11-27T22:15:05Z:
+`landing-report --rows` at 48ce42c8a04d71b04d3d00a91b1fe2fe7d4919a0 on 2026-11-28T01:37:28Z:
 
 ```
-landings: queue=92 hand=0 git=0 · ready-to-landed median=35.1m p75=152.9m max=4545.1m · runs: green=579 red=29 none=2 discarded=95 red-then-green=0 run=1368 reused=0 absent=0 · waited median=1217s · killed=34
+landings: queue=92 hand=0 git=0 · ready-to-landed median=35.1m p75=152.9m max=4545.1m · runs: green=579 red=29 none=2 discarded=95 red-then-green=0 run=1374 reused=0 absent=0 · waited median=1217s · killed=25
 T1 queue ready=2026-11-22T20:09:40Z landed=2026-11-22T20:34:36Z minutes=24.9 runs=6 waited=992s wait=16.5 prove=8.4 rework=0.0 width=1
   units.test.sh green promised=78s actual=81s ratio=1.04
   reader.test.sh green promised=43s actual=47s ratio=1.09

@@ -1608,14 +1608,6 @@ matrix_fails_when_missing() {
     END { for (i = 1; i <= n; i++) { c = ord[i]; if ((c in ed) && fw[c] == "") { print c; exit } } }'
 }
 
-# The `user-confirmed:` value out of an AC block (empty when absent). The one parser of the
-# key: every reader of a T4 row's confirmation reads it through here.
-user_confirmed_value() {
-  echo "$1" | grep -E '^[[:space:]]*user-confirmed[[:space:]]*:' | head -1 \
-    | sed -E 's/^[[:space:]]*user-confirmed[[:space:]]*:[[:space:]]*//' \
-    | sed -E 's/[[:space:]]+$//'
-}
-
 # Is a `user-confirmed:` value in the attributed form `<user> <YYYY-MM-DD> <what>`? This is
 # what lets a T4 row be ruled without a waiver, so it is the one place the shape is checked
 # rather than merely recorded, unlike `waiver:`, whose presence is the whole test because a
@@ -1629,17 +1621,6 @@ user_confirmed_value() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 user_confirmed_attributed() {  # <value> -> 0 when attributed
   grep -qE '^[A-Za-z][A-Za-z0-9._-]*[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]+[^[:space:]]' <<< "$1"
-}
-
-# Is this key's value the stub Step 3 renders for the user's confirmation? `pending` in the
-# `user-confirmed` key and nowhere else: a T4 row awaiting its user holds no machine fact the
-# per-key check could ask of it, so the stub passes there while the key stays present and
-# non-blank. The merge advance refuses it, because `user_confirmed_attributed` (the one reader of
-# the confirmation) does not take it. Any other placeholder in that key stays a placeholder.
-# [WALL: tests/bash-walls.test.sh]
-user_confirmed_pending() {  # <key> <value> -> 0 when the key is user-confirmed and the value is the stub
-  [ "$1" = user-confirmed ] || return 1
-  [ "$(tr '[:upper:]' '[:lower:]' <<< "$2")" = pending ]
 }
 
 # The task that proves <AC> (empty when it names none): the plan row, or rows, whose work proves the criterion, or the
@@ -2519,7 +2500,7 @@ esac
 # A plan at 15; a plan at 14 left above, under any name, with nothing judged. Anything else — an older number, a typo,
 # an empty value, garbage — blocks. So below this line every page is a plan at 15 named
 # *.plan.md, and no arm under it asks the version again: each takes its facts from the run's log where they are held,
-# and names each one the log does not hold yet (`_eg_v15_owe`), so no path reaches `exit 0` without the whole contract.
+# and names each one the log does not hold yet (`_eg_v15_ask`), so no path reaches `exit 0` without the whole contract.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 if [ "$_EG_V15" -eq 0 ]; then
   _eg_detail="canonical-sdlc evidence-gate: plan declares canonical_sdlc_version: '$SDLC_VERSION'.
@@ -2533,10 +2514,8 @@ fi
 # The words of each are what the row that moves that fact into the log turns into an admission.
 # [WALL: tests/plan-page.test.sh]
 # A fact a step owes that its event, its header or another event holds is asked there, and named as owed when it is
-# missing (`_eg_v15_ask`): the fix is to record it. One the log has no home for yet is named apart (`_eg_v15_owe`).
+# missing (`_eg_v15_ask`): the fix is to record it.
 _EG_UNREAD=""; _EG_OWED=""
-_eg_v15_owe() { _EG_UNREAD="${_EG_UNREAD}
-- could not be read at 15: $1"; }
 _eg_v15_ask() { _EG_OWED="${_EG_OWED}
 - owed at ${SDLC_VERSION}: $1"; }
 _eg_v15_refuse() {
@@ -2732,7 +2711,7 @@ Fix: register each review with 'session-poker.sh proof-add review <record> --que
 # says "no regression proof on this plan yet"). THE JUDGE'S OWN READER decides it (wave-35 T38; critic-structure-3,
 # debt `unpinned-pair floor-absent`): lib/proof.sh `proof_floor_absent`, which proof_state and facts_state ask before
 # the floor judge, so the wall and the judge read one plan's floor line one way (FL-5 drives both). THE PLAN'S LINES
-# ARE lib/run.sh `plan_lines`'s, the one plan line reader, a lone CR made a newline, which that reader reads through:
+# ARE READ WITH A LONE CR MADE A NEWLINE (lib/run.sh `normalize_newlines`):
 # a CR-only plan's floor line is a line to this arm and the judge alike, where a
 # raw read had refused it here as absent while the gate's own parse read the plan's steps. `plan_regression`
 # reads the frontmatter through the same translation.

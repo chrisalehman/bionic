@@ -185,7 +185,7 @@ section "§CAUSE: a standing red names its cause and the run that disagrees; the
 # is) and green otherwise. T2 merges the head first, so the candidate's tree is T2's own, where a door
 # run (its stamp, as booked.sh writes one) can be green: that run disagrees with the landing's red.
 # a.test.sh DECLARES T2's code file (wave-35 T38; A-T38-1): since T9 the floor judge proves a commit's code
-# only through the suites the anchor index names for it (lib/anchors.sh `anchors_index`), and T2 commits
+# only through the suites the anchor index names for it (lib/anchors.sh `anchors_extract`), and T2 commits
 # T2.txt (world_repo's `T2 work`), so the suite carries the shaped call the index reads. This a.test.sh is
 # RUN by the landing and sources no assert.sh, so `anchor` is a no-op here; the extractor reads the call.
 ll_cause_world() {  # <tag> [<lands_on>; default a] -> root
