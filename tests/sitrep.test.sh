@@ -242,7 +242,7 @@ sr_tasks_f() { sr_lines task | while IFS= read -r l; do sr_f "$l" "$1"; done; } 
 # sr_keys -> the sheet's keys in order, a run of one key printed once
 sr_keys() { printf '%s\n' "$OUT" | tail -n +2 | awk -F': ' '$1 != p { print $1; p = $1 }' | sr_join; }
 SR_HEAD="sheet/v1 — facts for the model; the user sees the card, never this sheet"
-SR_ORDER="run.release|run.name|run.wave|run.now|run.step|run.project|run.started|run.last-landing|step|task|clock.now|clock.approved|clock.forecast|clock.elapsed|clock.elapsed-share|work.planned|work.added|work.dropped|work.landed|work.left|work.width|work.task-time|pace.time-used|pace.work-landed|close.chain|close.predicted|close.unscaled|close.waits-on-you|tests.suites-run|tests.suites-total|tests.whole-run|tests.cap|reviews|findings.open|waste.dropped|waste.runs-discarded|waste.ready-unstarted|waste.failed-commands|waste.waiting-on-you|run.so-far|goal|ask|review"
+SR_ORDER="run.release|run.name|run.wave|run.now|run.step|run.project|run.started|run.last-landing|step|task|clock.now|clock.approved|clock.forecast|clock.elapsed|clock.elapsed-share|work.planned|work.added|work.dropped|work.landed|work.left|work.width|work.task-time|pace.time-used|pace.work-landed|close.chain|close.predicted|close.unscaled|close.waits-on-you|tests.suites-run|tests.suites-total|tests.whole-run|tests.cap|reviews|findings.open|waste.dropped|waste.runs-discarded|waste.ready-unstarted|waste.failed-commands|waste.waiting-on-you|run.so-far|goal|ask|notify|review"
 # sr_m <key> -> the measurement alone, the value before its ` — `; sr_d <key> -> what follows it
 sr_m() { sr_val "$1" | awk '{ i = index($0, " — "); print (i ? substr($0, 1, i - 1) : $0) }'; }
 sr_d() { sr_val "$1" | awk '{ i = index($0, " — "); print (i ? substr($0, i + 5) : "") }'; }
@@ -433,6 +433,17 @@ sr_ask_ev "key=approve:design|sent=-|title=approval: design|at=2026-10-06T20:00:
 sr_run "$SR_PLAN"
 expect_eq "PC8 an ask holding 4/9, on the chain: the prediction assumes it is answered now, and names it" "yes: approve:design" \
   "$(sr_m close.waits-on-you)"
+
+section "§SEAL-WAITS: an ask that holds every commit holds the release, so the close waits on you (AC-20.2)"
+# The world of PC7: one ask open off the chain, so the forecast waits on no answer; a seal ask is then put beside it.
+sr_mw_world seal-waits
+sr_ask_ev "key=approve:release|sent=-|title=approval: release|at=2026-10-06T20:00:00Z"
+sr_run "$SR_PLAN"
+expect_eq "SW0 precondition: an ask off the chain leaves the close waiting on no answer" "no" "$(sr_m close.waits-on-you)"
+sr_ask_ev "key=seal:changed|sent=-|title=changed run: plan edited|at=2026-10-06T20:01:00Z"
+sr_run "$SR_PLAN"
+expect_eq "SW1 the seal's ask is on the sheet holding every commit" "every commit" "$(sr_f "$(sr_ask seal:changed)" holds)"
+expect_eq "SW2 …and the close waits on you, naming it" "yes: seal:changed" "$(sr_m close.waits-on-you)"
 
 # The close counts what is running and scales by kind. The world: T1 to T4 landed, each 100 sized min and launched 6 min
 # before its landing, so the landed build tasks' own time is 24 min over 400 sized min, a ratio of 0.06 that any build

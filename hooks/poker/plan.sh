@@ -236,7 +236,7 @@ poker_files_cell() {
 # run from. <runs, marked> is text already in that shape (a row's stored value).
 poker_brief_span() {  # <files lines> <suites lines> <runs, marked> <runs lines> -> brief text
   local f s r="$3" line
-  # Files: is a comma-separated list (wave-27 T42), so its lines join with commas: two
+  # Files: is a comma-separated list, so its lines join with commas: two
   # additions joined by a space would read as one item holding white space, which is prose.
   f="$(printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"
   s="$(printf '%s' "$2" | tr '\n,' '  ')"
@@ -258,7 +258,7 @@ poker_marked_runs() {  # <runs, marked> -> one run per line
   printf '%s' "$1" | awk -F'`' '{ for (i = 2; i <= NF; i += 2) if ($i != "") print $i }'
 }
 
-# ---- BEGIN the brief rendered from its row (wave-33 T9; REQ-4 AC-4.4; D8) ----
+# ---- BEGIN the brief rendered from its row ----
 # `brief <row>` writes the dispatch brief a plan row can carry, so the orchestrator writes only the judgment the
 # row cannot. THE SCAFFOLD'S LABELS ARE THE SHIPPED ONES, read out of skills/canonical-sdlc/dispatch.md's
 # `### Scaffold` fence, never a second list: a label the verb fills from the row is written, every other label is named on the
@@ -267,7 +267,7 @@ poker_marked_runs() {  # <runs, marked> -> one run per line
 #   Expected artifact   the dispatch ledger's artifact cell for the row; else the first Files entry under record/
 #                       that is neither a progress file nor assumptions.md; else the first record path the
 #                       row's task names; else, for a reader row (verify, test, review), <record dir>/<row>.md,
-#                       which its Files line then carries (wave-35 T8; AC-6.1); else the slot, marked
+#                       which its Files line then carries; else the slot, marked
 #   Progress artifact   the Files entry that ends .progress.md, else <record dir>/<row>.progress.md; Cadence is
 #                       the 15-minute rule's own number. Both only for a size of 15 or more
 #   Files               the row's Files cell, verbatim, then each path the row's Suites declare they pin (their
@@ -293,7 +293,7 @@ poker_brief_cell() {
     /^##[[:space:]]/ { insec = (tolower(trim(substr($0, 3))) == tolower(sect)); hdr = 0; col = 0; next }
     !insec || $0 !~ /^[[:space:]]*\|/ { next }
     {
-      # AN ESCAPED PIPE IS TEXT, NOT A CELL EDGE (wave-39 T23; D22): units.sh reads `\|` so, and a task cell carrying
+      # AN ESCAPED PIPE IS TEXT, NOT A CELL EDGE: units.sh reads `\|` so, and a task cell carrying
       # a case label `(a\|b)` shifted every cell after it one to the left here, so the suites cell of a row read as its status.
       line = $0; gsub(/\\\|/, SEP, line)
       n = split(line, c, "|")
@@ -453,7 +453,7 @@ poker_brief_grants() {
 poker_reader_kind() { case "$1" in verify|test|review) return 0 ;; esac; return 1; }
 # ---- END the brief rendered from its row ----
 
-# ---- BEGIN the set of an agent its start did not place (wave-27 T38; review pass 8 F3) ----
+# ---- BEGIN the set of an agent its start did not place ----
 # `amend <agent id>` for an id no named row carries: see the verb. The row is the budget wall's
 # alone. Its name is the id, so it shadows no other name's latest row; `status=unplaced` is no
 # status a reader of live rows counts; the waiver keeps the verdict from judging a deliverable
@@ -577,7 +577,7 @@ pv_header_cells() {
     }' "$1" 2>/dev/null
 }
 
-  # THE CONTRACT CHANGE (wave-20 T9; REQ-4, AC-4.1/4.2; spec D4, ledger Δ10). A writer's
+  # THE CONTRACT CHANGE. A writer's
   # Files:, Suites: and Re-executes: are read from its roster row, captured at dispatch —
   # editing the plan row changes nothing — and until this verb the only way to widen one was
   # a re-dispatch. `amend` appends a SUCCESSOR row, copied from the name's latest
@@ -596,7 +596,7 @@ pv_header_cells() {
   # set plus the added suites is the budget. A row whose set an older release derived keeps its
   # `suites_source=` label: nothing re-derives it.
   #
-  # THE TARGET is a name, or an agent id (wave-27 T38): an id a named row carries amends that
+  # THE TARGET is a name, or an agent id: an id a named row carries amends that
   # row; an id no row carries, of an agent of this session, is recorded by `amend_unplaced`.
   #
   # REFUSED: no session key (3), an unengaged session (decides nothing, 0), no row of the
@@ -622,10 +622,10 @@ pv_header_cells() {
       die_run "REFUSED — no row named $AMEND_NAME: this session has no roster at $ROSTER_FILE." "bash ${HOOK_DIR}/session-poker.sh adopt"
       exit 1
     fi
-    # Any `roster-state/` row, as `identity_args` reads (wave-22 T13; critic-3598752 I4).
+    # Any `roster-state/` row, as `identity_args` reads.
     AM_ROW="$(grep '^roster-state/' "$ROSTER_FILE" 2>/dev/null \
       | grep -F "|name=${AMEND_NAME}|" | tail -1)"
-    # ---- BEGIN amend by agent id (wave-27 T38; review pass 8 F3) ----
+    # ---- BEGIN amend by agent id ----
     # THE TARGET A BUDGET REFUSAL PRINTS FOR AN AGENT NO ROW CARRIES is its agent id: a start the
     # recorder could not place (two launches of its type, or a type that is not a bionic: role) has
     # no row until its launch call returns, and a foreground call returns when it has finished. So
@@ -635,7 +635,7 @@ pv_header_cells() {
     # suites and runs and no contract (a waiver says so, so no verdict judges it, and no reader of
     # live rows counts it). The budget wall keys on the id, so it reads that row from the next call.
     # An id that is neither is refused, saying why; this verb never exits 0 having changed nothing.
-    # AFTER THE PLACING (wave-27 T37; review pass 36 N2): an `unplaced` row named by the id, written
+    # AFTER THE PLACING: an `unplaced` row named by the id, written
     # before the agent was placed, is not the id's row any more once a placed row carries the id
     # after it. The amend goes to the placed row, and the set the unplaced row recorded goes with
     # it as additions, so one row speaks for the agent and holds both; no second unplaced row is
@@ -788,14 +788,14 @@ EOF
     # The roster row is the walls' contract; the hand event is the act, in the run's log. A grant a ruling makes has
     # the ruling's own event for its act (AMEND_RULED), so it writes none: one call, one event.
     [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
-    # THE SUCCESS LINE CHECKS ITSELF (wave-22 T1; REQ-1 AC-1.6, D3). It used to print
+    # THE SUCCESS LINE CHECKS ITSELF. It used to print
     # unconditionally, and the wall it promised went on reading the pre-amend row (wave-22
     # seed). Now the verb asks `roster_row_for_id` — the budget wall's own pick, one function
     # in payload/scripts/lib/roster.sh — whether the row it just wrote is the row the wall
     # reads for this agent's id. No id yet: no wall keys on this agent before it is
     # identified (the budget arm's actor is the transcript id), and the recorder's
     # `identified` row inherits this successor whole, so the line says when, not now.
-    # AN ID-LESS ROW (wave-27 T38): the set is recorded, on the row the identification copies — the
+    # AN ID-LESS ROW: the set is recorded, on the row the identification copies — the
     # recorder's start join, or its launch call's return (ARM 2 copies the launch's last row). An
     # agent of it already running unplaced is not that row's until then; its refusal prints its id.
     if [ -z "$POKER_ID" ]; then
@@ -817,7 +817,7 @@ EOF
     fi
     # The stop wall and observe pick an id's row from `confirmed|identified` rows only
     # (`_sg_roster_walk`, payload/scripts/lib/stop.sh), so a successor that copied a `duplicate-start` row is read by the budget
-    # wall alone — the line names only the walls that read it (wave-22 T10; review 4).
+    # wall alone — the line names only the walls that read it.
     case "$(line_field "$AM_NEW_ROW" status)" in
       confirmed|identified) AM_WALLS="the stop and budget walls read" ;;
       *)                    AM_WALLS="the budget wall reads" ;;
@@ -1000,7 +1000,7 @@ EOF
     poker_files_cell "$TA_ID" "$TA_KIND" "$TA_AGENT" "$TA_FILES" "$REPO_REAL" "$TA_PLAN" || exit $?
     TA_FILES="$PFC_OUT"; TA_ART="$PFC_ART"
 
-    # A ROW REVIEW MADE UNASKED (wave-30 T21; REQ-10 AC-10.1, AC-10.2; D4, Δ3). Three guards, whatever the
+    # A ROW REVIEW MADE UNASKED. Three guards, whatever the
     # policy says, each a refusal with the plan byte-identical: (1) the rating is inside the plan's
     # fix-policy:, read verbatim (lib/run.sh `fix_policy_covers`; S1,S2-on when absent); (2) a counted row is
     # under fix-cap: (lib/units.sh `units_fix_cap`, the level's default when absent), counted off the
@@ -1010,16 +1010,16 @@ EOF
     # the record or the registry files (lib/units.sh REGISTRY_FILES) already carries three review-born rows: the
     # fourth fix on one component stops the run.
     # In-diff is the orchestrator's judgment and "never re-read" the proof's; neither is this verb's.
-    # THE FINDINGS A ROW ANSWERS (wave-33 T13; REQ-5, D6): each is a finding of a reading the plan registered,
+    # THE FINDINGS A ROW ANSWERS: each is a finding of a reading the plan registered,
     # read from its record (`finding_read`); the row's rating is the gravest of them, the lowest S and then on
     # before off, and the guards below hold it as they hold a typed rating.
-    # A FINDING THE PERSON MOVED TO FIX IS ASKED, NOT UNASKED (wave-35 T34; A-orch-48): its effective priority
+    # A FINDING THE PERSON MOVED TO FIX IS ASKED, NOT UNASKED: its effective priority
     # (`finding_read`'s FR_P, a `moved:` line) is fix, and a fix is answered by a row born of
     # it, so the policy guard holds each finding to the policy OR to the person's move, the first that is
     # neither refused with the remedy. The marker keeps the reader's rating, never re-rated.
     TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_CLASS=""; TA_COUNT_SAID=""
     TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
-    # A FINDING THE PERSON MOVED TO DEFER IS BORN NO ROW (wave-36 T8; REQ-4 AC-4.5, D10): its newest move
+    # A FINDING THE PERSON MOVED TO DEFER IS BORN NO ROW: its newest move
     # (lib/proof.sh `proof_move_line`) is the person's last word, whatever its reader's rating, so an S2 on the
     # fix-policy admits is refused as an S3 off is, naming the move, before the policy is asked.
     if [ -n "$TA_BORN_IDS" ]; then
@@ -2194,14 +2194,17 @@ RR_AGAINST_EOF
     fi
     printf '%s\n' "$RR_TEXT"
     [ "$RR_PREVIEW" != yes ] || exit 0
-    # THE ACTING RENDER OPENS WHAT IT PUTS on the person's ledger, so the ledger and the page agree, and records it.
+    # THE ACTING RENDER OPENS WHAT IT PUTS on the person's ledger, so the ledger and the page agree, and records it;
+    # the no-channel line goes to stderr beside the page, never into it.
+    RR_PUT=""
     for ((num = 0; num < RR_N; num++)); do
       key="${RR_KEY[$num]}"
       case "$key" in
         approve:*|waive:*) OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$key" "${key%%:*}: ${key#*:}" \
-          "poker: ${key#*:} is decision $((num + 1)) on the release approval card at $RR_H8" >/dev/null 2>&1 || : ;;
+          "poker: ${key#*:} is decision $((num + 1)) on the release approval card at $RR_H8" >/dev/null 2>&1 && RR_PUT=yes ;;
       esac
     done
+    [ -z "$RR_PUT" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
     # A card with no decision still records its page while it carries a finding whose carry is still an open ask (the
     # reader's `asks`), so the reply that answers it rules the carry; one whose carries were all ruled writes nothing.
     RR_CARRY_OPEN=""

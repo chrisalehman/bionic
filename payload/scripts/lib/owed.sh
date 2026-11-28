@@ -463,3 +463,13 @@ $due
 OWED_DUE
   return 0
 }
+
+# owed_unheard -> `notify: <OWED_UNHEARD>`, rc 0, when no channel is declared; nothing, rc 1, when one is. Every printer
+# of an ask that holds the run calls it beside the ask it prints, and the Step 0 card prints the text as its notify
+# row, so the person's one way of learning that a send reaches nobody reads the same everywhere. A sender that cannot
+# be loaded cannot say a channel is there, so the line prints.
+OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
+owed_unheard() {
+  declare -F notify_declared >/dev/null 2>&1 && notify_declared && return 1
+  printf 'notify: %s\n' "$OWED_UNHEARD"
+}
