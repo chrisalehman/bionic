@@ -2,17 +2,15 @@
 # hooks/poker/judge.sh — the judge: whether a question is covered at a head, and the verbs that ask it (current,
 # cover).
 #
-# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs; it defines
-# functions only.
+# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
+# defines functions only, and is never run by itself.
 
 # A FAILING QUESTION IS THE PERSON'S TO WAIVE. A reading whose newest fact is
 # result=fail leaves the person the call: fix it, or waive the question. So the judge's every answer
 # settles the ledger (lib/owed.sh) for the waivable questions: each `failing` review line opens
 # `waive:<question>`, the key the waive verb closes, carrying the line the refusal prints; every other
 # question's item is closed, its block gone (a passing reading over the fix). Opening is idempotent per
-# key, so a second refusal on the same question is one item. Never changes the verdict. With PV_CHECK set (the
-# check-only advance) it writes and closes nothing and counts each item it would open as opened, so the no-channel
-# line is the advance's, word for word.
+# key, so a second refusal on the same question is one item. Prints nothing; never changes the verdict.
 #
 # AN UNRULED MATRIX ROW IS THE PERSON'S TO RULE. Asked with a second argument, the matrix rows the advance to 8
 # finds unruled (`cur8_unruled`), it opens `row:<AC>` for each, the key the release approval card settles with its
@@ -24,20 +22,20 @@ cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -
   for q in $PROOF_QUESTIONS; do
     fl="$(printf '%s\n' "$1" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $(NF - 1) == "failing" { print; exit }')"
     if [ -n "$fl" ]; then
-      if [ -n "${PV_CHECK:-}" ] || OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1; then o=yes; fi
-    elif [ -z "${PV_CHECK:-}" ]; then
+      OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1 && o=yes
+    else
       poker_owed_close "$PV_REPO" "waive:$q" "no longer failing"
     fi
   done
   [ "$#" -ge 2 ] || return 0
   for k in $2; do
-    if [ -n "${PV_CHECK:-}" ] || OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1; then o=yes; fi
+    OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1 && o=yes
   done
   while IFS= read -r k; do
     case "$k" in row:?*) : ;; *) continue ;; esac
     /usr/bin/grep -qxF "${k#row:}" <<< "$2" || poker_owed_close "$PV_REPO" "$k" "ruled"
   done <<OWED_ROWS
-$([ -n "${PV_CHECK:-}" ] || OWED_ROOT="$PV_REPO" owed_list 2>/dev/null | cut -f1)
+$(OWED_ROOT="$PV_REPO" owed_list 2>/dev/null | cut -f1)
 OWED_ROWS
   [ -z "$o" ] || owed_unheard >&2 || :
   return 0
@@ -82,9 +80,11 @@ cur8_unruled_line() {
 # cur7_judge <step> -> returns when lib/proof.sh `facts_state` says every fact the bound plan owes holds at
 # the working head, with that head in PV_HEAD8; otherwise refuses `current <step>`, exit 1, the plan unchanged,
 # printing each owed line that does not hold, in the judge's own words: the owed suite, or the commit the walk
-# cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing what the judge printed.
-# STEPS 7 AND 8 ASK IT: `current 7` is held to the same judge `current 8` is, so a run never leaves Step 6 with its
-# floor behind the head.
+# cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing whatever the
+# judge printed, whatever the reason.
+# STEPS 7 AND 8 ASK IT: Step 7 is entered once the floor is Step 6's last act, so
+# `current 7` is held to the same judge `current 8` is, and a run never leaves Step 6 with its floor behind
+# the head.
 # WHENEVER THE PLAN HAS A ROW THAT INTEGRATES, whatever its other rows, or is in the order build, regression, review,
 # release (`units_order`) (lib/units.sh `units_release_asked`), `current 8` asks besides that the newest `approved:
 # release` line's head (lib/proof.sh `proof_approved_head`) is the working head, or one that only prose touching no
@@ -92,12 +92,14 @@ cur8_unruled_line() {
 # approval card, a run with no release row as a wave does. The whole run need not be at that head: the regression judge
 # holds it covered past its run when every later commit is proved by the suites its row named. A plan with neither is
 # asked no approval.
-# THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, never the head of a checkout, so a branch no
-# checkout holds is judged where its ref points, and a branch that names no commit is refused: there is no head, so the
-# floor is uncovered.
+# THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, the judge's one
+# reading of it, never the head of a checkout, so a branch no checkout holds is judged where its ref points,
+# and a branch that names no commit (deleted, or never made) is refused: there is no head, so the floor is
+# uncovered.
 # cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc
-# THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under a refused line (`cur7_judge`) and
-# what prints it on ask (the `cover` verb), so the two cannot say different things of one range. Never called from the tick, `sched_facts_state`, `live_judge` or any wall: a person asks.
+# THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under
+# a refused line (`cur7_judge`) and what prints it on ask (the `cover` verb), so the two cannot say different
+# things of one range. Never called from the tick, `sched_facts_state`, `live_judge` or any wall: a person asks.
 cover_basis() {
   if ! bionic_need proof.sh facts_cover; then
     printf 'cover: the proof record (lib/proof.sh) cannot be loaded from %s\n' "$BIONIC_LIB" >&2
@@ -118,7 +120,8 @@ cur8_unapproved_line() {
 # cur8_stale_line -> the printf format of the refusal `current 8` prints while the newest `approved:
 # release` line names a head the working head has moved past with code or a release-set file, its two %s the working
 # head and the approved one. THE ONE SPELLING of that refusal, read by the release approval card as
-# `cur8_unapproved_line` is, so a reworded refusal is reworded for both.
+# `cur8_unapproved_line` is: a stale approval is the card's decision to renew, as a missing one is, so the card knows the
+# refusal by these words and a reworded refusal is reworded for both.
 cur8_stale_line() {
   printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release '<reply>'). The plan is unchanged."
 }
@@ -184,9 +187,12 @@ cur7_judge() {  # <step>   (named for Step 7, the first step it judges; it judge
   [ -z "$unruled" ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
   out="$(facts_state "$PV_PLAN" "$PV_HEAD8" 2>"$PV_NEW.judge")"; rc=$?
   err="$(cat "$PV_NEW.judge" 2>/dev/null)"; rm -f "$PV_NEW.judge"
-  # The check-only advance (`current <N> --check`) takes this judgment and prints its words, not its ledger write.
+  # The check-only advance (`current <N> --check`) takes this judgment and prints its words, not its ledger write: the
+  # waivers run in a subshell whose ledger functions do nothing, each open counting as made, so the no-channel line is
+  # the advance's.
   if [ "$rc" -ne 2 ]; then
-    if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi
+    ( [ -z "${PV_CHECK:-}" ] || { owed_open() { :; }; owed_list() { :; }; poker_owed_close() { :; }; }
+      if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi )
   fi
   # THE APPROVAL IS ASKED LAST, once every other fact the run owes holds: it is the person's last stop, and asked
   # first its refusal would hide the facts behind it from the release card's check of what it can settle.
