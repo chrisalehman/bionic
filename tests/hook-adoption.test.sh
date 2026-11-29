@@ -52,9 +52,6 @@ LOADER_LIB="$REPO/payload/scripts/lib/loader.sh"
 SANDBOX=$(mktemp -d "${TMPDIR:-/tmp}/bionic-adopt.XXXXXX") || exit 1
 trap 'rm -rf "$SANDBOX"' EXIT
 
-# expect_eq, expect_empty, expect_nonempty, expect_contains are the
-# framework's (tests/lib/assert.sh) — identical semantics to the private
-# definitions this suite carried.
 
 # ── THE ROSTER OF ADOPTED HOOKS
 #
@@ -63,10 +60,10 @@ trap 'rm -rf "$SANDBOX"' EXIT
 #
 # RUN-SCOPED IS NOT THE SAME AS ADOPTED. hooks/protect-main.sh and
 # hooks/protect-database.sh guard damage that is wrong in every project the session
-# ENGAGED bionic in, wave or no wave, so they never consult the run. (Every wall sits behind the engagement marker,
-# which is why protect-database now carries a loader at all — the predicate lives in the
-# library. Its direction is OPEN: a wall whose scope it cannot read must not bind a
-# session that never consented.) Everything else is a
+# ENGAGED bionic in, wave or no wave, so they never consult the run. (Every wall sits behind the
+# engagement marker, whose predicate lives in the library, so protect-database carries a loader.
+# Its direction is OPEN: a wall whose scope it cannot read must not bind a session that never
+# consented.) Everything else is a
 # governance hook: it has nothing to say outside a run and must say nothing.
 # engage.sh is the one `yes` that is not a gate. It reads the run to decide what to write
 # into the marker's `plan=` field and writes the marker either way — engagement is what
@@ -384,11 +381,10 @@ mk_root() {
   # session never triggered bionic in. That is what the `none` arms below assert.
   [ "$state" = "none" ] && { printf '%s' "$root"; return 0; }
   mkdir -p "$root/.bionic/docs/plans/epic-99" "$root/.bionic/tmp"
-  # ENGAGED (task-engaged-session, 2026-09-03): every hook in this file asks whether the
-  # session invoked the canonical-sdlc skill before it asks anything else, so a fixture
-  # meant to exercise the RUN predicate has to get past that question first. Without this
-  # line every silence assertion below would hold for the wrong reason and the §5
-  # anti-vacuity control would have nothing left to discriminate.
+  # ENGAGED: every hook in this file asks whether the session invoked the canonical-sdlc
+  # skill before it asks anything else, so a fixture meant to exercise the RUN predicate
+  # has to get past that question first; without the marker every silence below would hold
+  # for the wrong reason and the §5 control would have nothing left to discriminate.
   : > "$root/.bionic/tmp/engaged-$SID.state"
   plan_fixture "$root/.bionic/docs/plans/epic-99/wave-01.plan.md" wave >/dev/null
   printf '%s' "$root"
@@ -401,12 +397,8 @@ mk_root() {
 # skipped them would make every silence below unfalsifiable.
 seed_hook() {  # <hook> <root>
   local hook="$1" root="$2" ts
-  # ENGAGEMENT IS A PRECONDITION OF REACHING THE RUN PREDICATE AT ALL.
-  # Every hook below asks `engaged_session` before it asks
-  # `active_run`, so without this marker each fixture would be silent for the wrong reason
-  # and §5's silence assertions — and the control that discriminates them — would prove
-  # nothing about the predicate they are named for. Planted here rather than in mk_root so
-  # the `none` fixture, which deliberately has no .bionic at all, keeps its meaning.
+  # ENGAGEMENT, for mk_root's reason. Planted here rather than in mk_root so the `none`
+  # fixture, which deliberately has no .bionic at all, keeps its meaning.
   mkdir -p "$root/.bionic/tmp" 2>/dev/null || true
   : > "$root/.bionic/tmp/engaged-$SID.state"
   case "$hook" in
@@ -564,8 +556,8 @@ section "5d — ONE session-id guard: a malformed or empty key silences all seve
 # to disprove.
 #
 # STDOUT, NOT STDERR. session-start is the one reader that deliberately does NOT suppress
-# lib/session.sh's diagnostic (plan assumption ADOPT/3, pinned at
-# tests/cross-gate-agreement.test.sh §P2), so a "no session id in env or payload" line on
+# lib/session.sh's diagnostic (pinned at tests/cross-gate-agreement.test.sh §P2),
+# so a "no session id in env or payload" line on
 # stderr is correct behaviour for an empty key and is not what this section is about. What
 # must be uniform is that no hook ACTS: exit 0, nothing on the user stream, no state written.
 

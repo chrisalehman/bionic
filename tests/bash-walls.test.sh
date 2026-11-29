@@ -1,12 +1,9 @@
 #!/bin/bash
 # tests/bash-walls.test.sh — ONE PROCESS ON PreToolUse|Bash
 #
-# WHAT THIS FILE OWNS: the COMPOSITION. Five walls fired on every Bash tool call —
-# protect-main, protect-database, the canonical-sdlc evidence gate, farm-out-reminder and
-# background-suite-guard — each as its own process, each paying the loader and the preamble,
-# and NO RULE said how five verdicts combine when more than one had something to say. The
-# platform collected whichever arrived. This file drives the one process that replaced them
-# and asserts the rule:
+# WHAT THIS FILE OWNS: the COMPOSITION. Five walls — protect-main, protect-database, the
+# canonical-sdlc evidence gate, farm-out-reminder and background-suite-guard — run in one
+# process on every Bash tool call, and this file asserts how their verdicts combine:
 #
 #     any block is a block · all reasons print · blocks before advisories
 #
@@ -15,15 +12,13 @@
 # tests/protect-database.test.sh, tests/canonical-sdlc-evidence-gate.test.sh,
 # tests/farm-out-reminder.test.sh and tests/background-suite-guard.test.sh. What is here is
 # only what no per-wall suite can see: two walls speaking on one payload, two CHANNELS
-# speaking on one payload, the manifest order, the partition that used to be a wrapper, and
+# speaking on one payload, the manifest order, the partition, and
 # the fail-closed arm when the library is gone.
 #
-# THE TWO CHANNELS ARE THE POINT (T23 ruling R3). Four of the five refuse by exit 2 with the
-# text on stderr; farm-out-reminder alone answers on stdout as JSON — `permissionDecision:
-# deny` for a block and `hookSpecificOutput.additionalContext` for a nudge. Before the merge
-# those were different processes and the harness reconciled them. Now they share one stdout,
-# and the fold has to keep both wires legible: at most one JSON document, the refusal owning
-# it when there is one.
+# THE TWO CHANNELS ARE THE POINT. Four of the five refuse by exit 2 with the text on stderr;
+# farm-out-reminder alone answers on stdout as JSON — `permissionDecision: deny` for a block
+# and `hookSpecificOutput.additionalContext` for a nudge. They share one stdout, so the fold
+# has to keep both wires legible: at most one JSON document, the refusal owning it when there is one.
 #
 # HERMETIC. Every payload is crafted and piped in; repos are throwaway git inits under a
 # mktemp'd sandbox; HOME, CLAUDE_PROJECT_DIR and BIONIC_PLUGINS_DIR are pointed inside it so
@@ -73,13 +68,13 @@ section "2 — the anti-vacuity control: each of the five still speaks through t
 run_hook "$(mk_payload "$R_QUIET" 'git push origin main')"
 expect_status "2a: protect-main still refuses a push to main" 2 "$ST"
 
-# THE SCREEN AND THE PARSER MUST AGREE (wave-14 T24, security 1b). `_wall_mentions_git` is a
-# cheap superset in front of `git_argv_*`: it strips backslashes and quotes and looks for the
-# substring `git`, and only a MISS short-circuits. A backslash-NEWLINE is a line continuation
-# — the backslash goes and a newline is left standing between `g` and `it` — so the screen
-# said "provably not a git command" for a command the parser reads as a push. Both readers of
-# the screen are in this one process: protect-main (here) and the evidence gate's IS_COMMIT
-# (25g(n) in tests/canonical-sdlc-evidence-gate.test.sh), so one repair has to serve both.
+# THE SCREEN AND THE PARSER MUST AGREE. `_wall_mentions_git` is a cheap superset in front of
+# `git_argv_*`: it strips backslashes and quotes and looks for the substring `git`, and only
+# a MISS short-circuits. A backslash-NEWLINE is a line continuation — the backslash goes and
+# a newline is left standing between `g` and `it` — so a screen blind to it would call a push
+# "provably not a git command". Both readers of the screen are in this one process:
+# protect-main (here) and the evidence gate's IS_COMMIT (25g(n) in
+# tests/canonical-sdlc-evidence-gate.test.sh), so one repair has to serve both.
 run_hook "$(mk_payload "$R_QUIET" "$(printf 'g\\\n''it push origin main')")"
 expect_status "2b1: a 'g\<newline>it push' is a push — the screen does not hide it from protect-main" 2 "$ST"
 
@@ -105,9 +100,8 @@ expect_status "2j: background-suite-guard still refuses a backgrounded suite" 2 
 section "3 — two walls, one payload: both reasons print, in manifest order"
 #
 # THE CASE ADR-004 EXISTS FOR. `git push origin main` refused by protect-main and
-# `DROP TABLE` refused by protect-database, on one command line. Before the merge these
-# were two processes with two unreconciled verdicts and no rule; after it, one composed
-# refusal carrying both reasons in the order the manifest listed the walls.
+# `DROP TABLE` refused by protect-database, on one command line: one composed refusal
+# carrying both reasons in the order the manifest lists the walls.
 
 # THE DESTRUCTIVE LITERAL IS ASSEMBLED AT RUN TIME, never spelled in this file. Every
 # command a run of this suite issues passes through the machine's own installed walls,
@@ -191,17 +185,16 @@ expect_status "9g: a repair with a command chained after it is not a repair" 2 "
 
 section "10 — fail-closed is PER WALL, not per compound (A-56.1)"
 #
-# THE DEFECT THIS SECTION EXISTS FOR, MEASURED. Folding five hooks into one made
-# `BIONIC_LIB_WANT` the UNION of five want lists, and the loader qualifies a directory
-# only when it holds EVERY name on the list — so `cmd-class.sh` absent, a file only
-# farm-out-reminder and background-suite-guard read, failed the WHOLE compound closed and
-# refused every Bash command in every project on the machine. Before the fold that same
-# damage made those two walls step aside and touched nothing else
-# (tests/cmd-class.test.sh §C5). R4 puts fail-closed per WALL; this is the proof.
+# THE FAILURE THIS SECTION EXISTS FOR. The loader qualifies a directory only when it holds
+# EVERY name on `BIONIC_LIB_WANT`, so a want list that was the UNION of the five walls' would
+# let `cmd-class.sh` absent — a file only farm-out-reminder and background-suite-guard read —
+# fail the WHOLE compound closed and refuse every Bash command in every project on the
+# machine. Fail-closed is per WALL: that damage makes those two walls step aside and touches
+# nothing else (tests/cmd-class.test.sh §C5).
 #
 # THE TREE IS C5's OWN: a plugin-shaped directory, hooks/ beside scripts/lib/, every
-# library present except the classifier. Nothing outside $SANDBOX is touched — the
-# shipped library is never moved, which is the correction §C5 carries in its own header.
+# library present except the classifier. Nothing outside $SANDBOX is touched: the
+# shipped library is never moved.
 NOCLASS="$SANDBOX/no-classifier"
 mkdir -p "$NOCLASS/hooks" "$NOCLASS/scripts/lib"
 for _nc in "${BIONIC_SCRIPTS_DIR}"/payload/scripts/lib/*.sh; do
@@ -234,8 +227,7 @@ expect_contains "10c: …by protect-main's own fact, not by the loader arm" \
 expect_absent "10d: …and nothing on this stream says the library would not load" \
   "cannot load the bionic library" "$NC_ERR"
 
-# AND AN ORDINARY COMMAND PASSES, which is the row the union broke: before this fix `ls`
-# was refused in every project on the machine.
+# AND AN ORDINARY COMMAND PASSES, the row a union want list would break.
 drive_noclass "$(mk_payload "$R_NOCLASS" 'ls')"
 expect_status "10e: an ordinary command PASSES, where the union refused it" 0 "$NC_ST"
 expect_empty "10f: …writing nothing to stdout" "$NC_OUT"
@@ -261,13 +253,11 @@ run_hook "$(mk_payload "$R_ARMED" 'bash tests/run.sh' "$ACTOR" true)"
 
 section "§STAGE — a refusal keeps its words whatever the temp directory holds (wave-27 T71; diagnosis EG6l)"
 #
-# WHAT THIS OWNS. Until T71 the gate staged its refusal in `$TMPDIR/bionic-gate-$$`, a name
-# made from the hook's pid alone. A hook killed between the `mkdir` and the `rm -rf` left the
-# directory behind; the next refusing hook at that pid could not stage, and printed "the
-# evidence gate's own refusal is malformed" with nothing above it. One row of §EG-6 lost its
-# words that way in a landing run. A temp directory that cannot be written lost every
-# refusal's words, of every wall, because `fold_block` sent the renderer's stderr (the user's
-# line) to /dev/null when it could not make its capture file.
+# WHAT THIS OWNS. A refusal staged at `$TMPDIR/bionic-gate-$$`, a name made from the hook's
+# pid alone, is lost when a hook killed between the `mkdir` and the `rm -rf` leaves the
+# directory behind: the next refusing hook at that pid cannot stage, and prints "the evidence
+# gate's own refusal is malformed" with nothing above it. A temp directory that cannot be
+# written must not lose a refusal's words either, of any wall.
 #
 # HOW THE PID IS HELD. The driver plants at `$TMPDIR/bionic-gate-$$` and then runs the gate in
 # its own shell, so the gate's `$$` is the planting process's (the diagnosis's instrument.sh).
@@ -351,11 +341,10 @@ expect_eq "STAGE-e4: …and the stage it found is still there, untouched" "PLANT
   "$(cat "$ST_HT"/bionic-gate-*/1 2>/dev/null)"
 
 # (f) A GATE KILLED MID-STAGE, then a refusing gate at the same pid. On its first call the
-# `cat` shim SIGKILLs the shell running the gate (`$KILL_PID`, that subshell's own pid; the
-# diagnosis's E5): in 1.11.0 that call was the gate's first `$(cat <stage>/1)`, with the
-# stage on disk. The subshell's pid is read as the PPID of a `sh` it execs into a command
-# substitution: `$BASHPID` is bash 4's, and under /bin/bash 3.2 it is empty, so the shim
-# killed nothing and this control was red under tests/run.sh's pin (T80).
+# `cat` shim SIGKILLs the shell running the gate (`$KILL_PID`, that subshell's own pid),
+# with the stage on disk. The subshell's pid is read as the PPID of a `sh` it execs into a
+# command substitution: `$BASHPID` is bash 4's, and under /bin/bash 3.2 it is empty, so a
+# shim keyed on it would kill nothing.
 ST_KSHIM="$SANDBOX/killshim"; mkdir -p "$ST_KSHIM"
 printf '%s\n' '#!/bin/bash' \
   'if [ -n "${KILL_FLAG:-}" ] && [ ! -e "$KILL_FLAG" ]; then : > "$KILL_FLAG"; kill -9 "$KILL_PID"; sleep 1; fi' \
@@ -458,13 +447,12 @@ expect_true "STAGE-q4: control — the same counter sees the refusing gate's for
 
 section "13 — §cwd-split: the push wall judges the payload's cwd, not the hook process's own (D2, REQ-5)"
 #
-# walls.sh:265 used to ask `git symbolic-ref --short HEAD` with no `-C`, which answers
-# about the directory the HOOK PROCESS happens to be running in — an accident of how the
-# CLI launched the hook — rather than the directory the PAYLOAD names (P-B: a wall reads
-# facts from its input, never from ambient process state). Every other row in this file
-# lets the hook inherit this suite's own cwd, so the two are always the same directory
-# and the bug is invisible (A2). This section is the one place they are made to differ
-# on purpose.
+# A wall reads facts from its input, never from ambient process state: the branch a push is
+# judged on is the one of the directory the PAYLOAD names, not of the one the HOOK PROCESS
+# happens to run in, an accident of how the CLI launched it. Every other row in this file
+# lets the hook inherit this suite's own cwd, so the two are always the same directory and a
+# wall reading the wrong one would pass. This section is the one place they are made to
+# differ on purpose.
 #
 # run_hook_in <dir> <payload> [env...] — like run_hook, but the HOOK PROCESS itself
 # starts in <dir> rather than wherever this suite runs from.
@@ -520,16 +508,15 @@ expect_status "13a: process on main + payload cwd on a feature branch — allowe
 expect_empty "13b: …silently, on both streams" "$OUT$ERR"
 
 # (b) The reverse — process on a feature checkout, payload cwd a sandbox on main →
-# REFUSED, in the existing words. Before the fix this row passed the current directory's
-# OWN branch (feature/launch, not protected) and let the push through.
+# REFUSED. A wall reading the process's own branch (feature/launch, not protected) would
+# let the push through.
 run_hook_in "$CWD_LAUNCH_FEATURE" "$(mk_payload "$CWD_PAYLOAD_MAIN" 'git push origin HEAD')"
 expect_status "13c: process on a feature branch + payload cwd on main — refused" 2 "$ST"
 expect_contains "13d: …in the existing words" "the current branch is protected" "$ERR"
 
-# (c) A payload with no usable cwd — today's outcome, UNCHANGED. `bionic_context`'s own
-# rung 3 falls back to `pwd` when the payload names nothing usable, so launching the hook
-# FROM the engaged repo and handing it an empty `.cwd` reproduces exactly the behaviour
-# this wall always had: the branch it judges is the directory it is standing in.
+# (c) A payload with no usable cwd. `bionic_context`'s own rung 3 falls back to `pwd` when
+# the payload names nothing usable, so launching the hook FROM the engaged repo and handing
+# it an empty `.cwd` judges the branch of the directory the hook is standing in.
 run_hook_in "$CWD_FALLBACK" "$(mk_payload "" 'git push origin HEAD')"
 expect_status "13e: no usable payload cwd — falls back to the hook's own directory, refused" 2 "$ST"
 expect_contains "13f: …in the existing words" "the current branch is protected" "$ERR"
@@ -660,9 +647,8 @@ expect_eq "RULED-ONE-c: …and nothing names user-confirmed outside walls.sh and
   "$(printf '%s\n' "$RU_UC" | /usr/bin/grep -v 'walls.sh' | /usr/bin/grep -vE 'lib/reader\.sh:')"
 
 section "§AWAITS — at 15 a criterion the person confirms, proved and not yet confirmed, owes the confirmation at 8 and nothing before"
-# The person's confirmation of a criterion is an approval naming it. A run at 15 holding a proved criterion of the kind a
-# person confirms, with no approval yet, was refused at the review step for the missing confirmation, so the run could
-# not leave the verify step until the person answered what the release approval card collects after the release. The
+# The person's confirmation of a criterion is an approval naming it, and the run does not
+# wait at the verify step for what the release approval card collects after the release. The
 # criterion awaits its person: a commit at 6 or 7 owes nothing for it; the advance to 8 refuses it and the judge opens the
 # row item the card settles; a commit at 8 is refused naming it until the approval is given, and admitted once it is,
 # the approval coming after the proof as a person gives it: it confirms the criterion and leaves the proof its discharge.
@@ -742,8 +728,7 @@ expect_eq "AW-5e: the approval given after the proof, the advance to 8 would be 
 
 section "§REFUSED-VERB — a dispatched agent's approve of a criterion is refused by the wall; the orchestrator's own is not"
 # `approve <AC>` records the user's confirmation of a T4 row, so it is the user's act and never an agent's. The
-# dispatch wall refuses every verb on its contract list from a payload carrying an agent id in an armed session;
-# the list gained the verb with no test reading it.
+# dispatch wall refuses every verb on its contract list from a payload carrying an agent id in an armed session.
 # Fixture fidelity: the PreToolUse payload of section 7 (top-level `agent_id`, the roster file armed); the
 # orchestrator's call is the same command with no `agent_id`.
 # fails-when: a verb leaves the wall's list and a dispatched agent's call passes; or the control call is refused

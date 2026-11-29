@@ -1,12 +1,10 @@
 #!/bin/bash
 # tests/runner-roster.test.sh — the gating roster IS the tests/ directory
 #
-# WHAT IT COVERS. tests/run.sh used to name every suite by hand: fifty-five `run`
-# lines, one per file, and a suite the list forgot never ran at all. The roster is
-# now the sorted `tests/*.test.sh` listing, read at run time, and this file is the
-# one place that property is proved. D-3: THE HARNESS PROVES ITSELF, ONCE — no
-# other suite asserts its own membership, because membership is no longer a thing
-# a suite can be missing from.
+# WHAT IT COVERS. The roster is the sorted `tests/*.test.sh` listing, read at run time, so no
+# hand-kept list can forget a suite, and this file is the one place that property is proved:
+# THE HARNESS PROVES ITSELF, ONCE. No other suite asserts its own membership, because
+# membership is not a thing a suite can be missing from.
 #
 # THE FOUR CLAIMS, each driven against a scratch tree carrying the shipped
 # tests/run.sh byte for byte:
@@ -37,9 +35,8 @@
 # / `BIONIC_PROBE_LOAD_1M` to the same calm reading §8.9's ring is seeded with
 # (44/0/0.1, resources.sh's `_res_free_pct` / `_res_swap_pct` / `_res_load_1m`
 # overrides): `tests/run.sh` samples the machine's LIVE pressure into that ring
-# on every non-dry invocation (tests/run.sh:363), so an unpinned drive on a
-# loaded machine appends a real sample and can move a later `pressure_level`
-# read off the fixture's own band (floor-e199431 §8.9, T28).
+# on every non-dry invocation, so an unpinned drive on a loaded machine appends a real
+# sample and can move a later `pressure_level` read off the fixture's own band.
 #
 # Usage: bash tests/runner-roster.test.sh
 
@@ -56,7 +53,7 @@ trap 'rm -rf "$TMPROOT"' EXIT
 
 RR_NOW=1700000000
 
-# THE GATE'S STORE IS THIS SUITE'S OWN (wave-26 T8; the gate since wave-28 T12). Every run a
+# THE GATE'S STORE IS THIS SUITE'S OWN. Every run a
 # runner starts asks the gate, so every drive below names a store under this suite's mktemp root, a short poll, and a low memory reading
 # and an idle processor, pinned, so an admission never waits on what this machine is doing;
 # none reads or writes the machine's real store under the home directory. The admission a
@@ -68,9 +65,8 @@ RR_GATE_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT
   BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192)
 # THE STORE KNOWS A COST. A store with no cost line anywhere admits a request
 # only when nothing else is admitted, and under the pinned clock every drive's run is one of
-# zero seconds, which the gate learns nothing from. This store's suites ran side by side only
-# because such runs used to write cost lines; the machine's real store always carries some, so
-# the fixture plants one small line, and every key this store has not seen is promised it.
+# zero seconds, which the gate learns nothing from. The machine's real store always carries
+# some, so the fixture plants one small line, and every key this store has not seen is promised it.
 mkdir -p "$TMPROOT/gate/cost"
 printf '1:0.1:1:%s\n' "$RR_NOW" > "$TMPROOT/gate/cost/rr-seed"
 
@@ -330,15 +326,13 @@ section "§6 a glob match that is not a plain, plainly-named file is REFUSED"
 #
 # THE GLOB MATCHES MORE THAN FILES, and the wall's two shape halves read right
 # through the difference. A symlink is followed by both `read` and `grep`, so the
-# TARGET's shebang and framework line are what pass the wall while the body that
-# runs lives somewhere else entirely (Step-6 review A-7 / walk F-10: a link to a
-# suite outside the tree was executed and counted a green gating suite). A
-# directory matching the glob is read too, which is where `read error: Is a
-# directory` came from before the refusal (walk F-12). And a name carrying a
-# space or a quote survives the wall and then breaks the QUEUE: the launch file
-# is line-delimited and xargs re-splits on whitespace and honours quotes, so the
-# default mode reported every suite KILLED while --serial reported them all green
-# — two modes, two verdicts, from one filename.
+# TARGET's shebang and framework line would pass the wall while the body that runs
+# lives outside the tree, counted a green gating suite. A directory matching the glob
+# would be read too, raising `read error: Is a directory`. And a name carrying a space
+# or a quote would survive the wall and then break the QUEUE: the launch file is
+# line-delimited and xargs re-splits on whitespace and honours quotes, so the default
+# mode would report every suite KILLED while --serial reported them all green — two
+# modes, two verdicts, from one filename.
 #
 # So the wall asks three questions before it asks about shape, and the name is
 # the first of them: a refusal that names the file cannot itself be a file the
@@ -431,13 +425,13 @@ expect_eq "6.23 …and its suite ran" "yes" \
 
 section "§7 the runner refuses when its own width oracle is absent (walk F-9)"
 #
-# THE HARNESS PROVES ITS OWN PRECONDITIONS (design D-3). The width comes from
-# `pressure_level` in payload/scripts/lib/resources.sh, sourced by the runner. A
-# tree where that library is missing used to print two lines on the runner's OWN
-# stderr — the failed source and `pressure_level: command not found` — fall back
-# to JOBS=8 and finish with `All gating suites green ✓`. The runner's lost-command
-# reader only reads a SUITE's captured output, so nothing read those two lines,
-# and a run whose width oracle never answered still called itself green.
+# THE HARNESS PROVES ITS OWN PRECONDITIONS. The width comes from `pressure_level` in
+# payload/scripts/lib/resources.sh, sourced by the runner. A tree where that library is
+# missing would print two lines on the runner's OWN stderr — the failed source and
+# `pressure_level: command not found` — fall back to JOBS=8 and finish with `All gating
+# suites green ✓`. The runner's lost-command reader only reads a SUITE's captured output,
+# so nothing would read those two lines, and a run whose width oracle never answered would
+# call itself green.
 
 T7="$TMPROOT/t7"
 rr_tree "$T7"
@@ -462,8 +456,6 @@ rr_drive "$T7" "--dry-run"
 expect_eq "7.8 --dry-run refuses too" "2" "$RR_RC"
 expect_absent "7.9 …and prints no width" "JOBS=" "$RR_OUT"
 
-# §8 (a `# runner: solo` suite held out of the parallel batch, T20) RETIRED BY WAVE-35 T2:
-# the marker is read by nobody, and tests/runner-width.test.sh §NO-VOID proves it ignored.
 
 section "§9 the progress knob: one line per suite as it lands (T7, REQ-9)"
 #
@@ -542,10 +534,10 @@ rr9_shaped() {
     END { print n+0 }' "$1" 2>/dev/null
 }
 
-# rr9_ends <file> — the file's SUITE-END lines only, `<UTC>TAB<label>TAB<rc>`. Since T8
-# a suite's own `section()` also appends `<UTC>TAB<label>TAB§<section>` to the same file while
-# it runs (§PROGRESS below); the claims of this section are about the end lines, which still name
-# only suites that finished.
+# rr9_ends <file> — the file's SUITE-END lines only, `<UTC>TAB<label>TAB<rc>`. A suite's own
+# `section()` also appends `<UTC>TAB<label>TAB§<section>` to the same file while it runs
+# (§PROGRESS below); the claims of this section are about the end lines, which name only
+# suites that finished.
 rr9_ends() { LC_ALL=C awk -F'\t' '$3 ~ /^[0-9]+$/' "$1" 2>/dev/null; }
 
 # rr9_prog_labels <file> — the labels the progress file's end lines recorded, sorted.
@@ -605,8 +597,7 @@ expect_absent "9.12 …and no run of either kind prints a progress path" \
 # parent (the `--one` worker) with SIGKILL, so no `.rc` is ever written and the
 # runner reports it KILLED. xargs abandons its queue when a child dies by signal,
 # so the suite first waits, bounded, until both siblings' end lines are in the
-# progress file: they have landed, and no launch is left to abandon. (Until
-# wave-35 T2 it was marked `# runner: solo` and drained alone for the same reason.)
+# progress file: they have landed, and no launch is left to abandon.
 T9K="$TMPROOT/t9k"
 rr_tree "$T9K"
 for RR_N in k-one k-two; do rr_stub "$T9K" "$RR_N"; done
@@ -677,8 +668,8 @@ expect_eq "9.19 the outer run is green, nested drive and all" "0" "$RR9_RC"
 expect_eq "9.20 the nested run really ran its own suite" "yes" \
   "$([ -f "$RR_MARKS/zin-inner.ran" ] && echo yes || echo no)"
 # PAIRED POSITIVE for the scratch store: the nested run asked the store under
-# this suite's mktemp root that n-outer handed it, so its request is there. RE-KEYED BY WAVE-32 T2
-# the nested run is a whole run, so its one request is keyed by the runner.
+# this suite's mktemp root that n-outer handed it, so its request is there. The nested run is
+# a whole run, so its one request is keyed by the runner.
 expect_eq "9.20a the nested run's request is in the scratch store it was handed, keyed tests/run.sh" \
   "1" "$(grep -lx 'key=tests/run.sh' "$RR9_INNER_GATE"/requests/[0-9]* 2>/dev/null | wc -l | tr -d ' ')"
 expect_eq "9.21 the outer file names the outer tree's two suites" \
@@ -689,8 +680,7 @@ expect_absent "9.22 …and carries no label from the nested tree" \
 # the report is in ROSTER order, and now that is falsifiable
 #
 # The runner's drain comment says a reader comparing two runs is comparing
-# rosters, not schedules. Until there was a progress file nothing in this repo
-# could tell the two apart: §1.4 sorts both sides. Here the slow suite is
+# rosters, not schedules, and §1.4 sorts both sides, so it cannot tell the two apart. Here the slow suite is
 # alphabetically FIRST and lands LAST, so the two orders genuinely disagree and
 # the report has to pick the roster's.
 T9O="$TMPROOT/t9o"
@@ -812,13 +802,9 @@ expect_eq "10.4 a tree that is no repository names no head" "head=none dirty=non
 
 section "§ASK a whole run asks the gate once; --serial asks per suite (T12; AC-2.12; wave-32 T2, D1, AC-1.1)"
 #
-# THE CLAIM. Wave-28 T12 made every `--one` worker ask `gate_ask work <suite>` for itself and the
-# runner hold nothing. WAVE-32 T2 REVERSES THAT FOR A WHOLE RUN BY DESIGN,
-# and ASK.2-ASK.6 and ASK.11 were rewritten to pin the new shape — a chartered behaviour change
-# rewriting its own pins, not a loosened assertion: the runner asks `whole tests/run.sh` once,
-# every worker runs inside that one request (BIONIC_GATE_ADMIT names it), and
-# the runner ends it with the run's code. --serial still asks per suite (ASK.7-ASK.9, unchanged),
-# as does --only (§ONLY, §ONLY-UNCHANGED). The store is this section's own
+# THE CLAIM. A whole run asks `whole tests/run.sh` once, every worker runs inside that one
+# request (BIONIC_GATE_ADMIT names it), and the runner ends it with the run's code. --serial
+# asks per suite (ASK.7-ASK.9), as does --only (§ONLY, §ONLY-UNCHANGED). The store is this section's own
 # (BIONIC_GATE_DIR under the suite's mktemp root) and the memory reading is pinned low, so no
 # drive reads or writes the machine's real gate.
 TA="$TMPROOT/ask"; RA_GATE="$TMPROOT/ask-gate"
@@ -862,7 +848,6 @@ expect_eq "ASK.4 the three batch suites all ran under that one request (T2)" "1 
   "$(for _ra in ask-a ask-b ask-c; do cat "$RR_MARKS/$_ra.admit" 2>/dev/null; done | sort -u | awk '{ n++; v = $0 } END { print n + 0, v }')"
 expect_eq "ASK.5 ask-a ran under the run's request (T2)" "$(ra_id_of tests/run.sh)" \
   "$(cat "$RR_MARKS/ask-a.admit" 2>/dev/null)"
-# ASK.6 (the solo suite ran under the run's request) RETIRED BY WAVE-35 T2: there is no solo suite.
 rm -rf "$RA_GATE"; rm -f "$RR_MARKS"/*.admit
 ra_drive --serial
 expect_eq "ASK.7 --serial is green" "0" "$RR_RC"
@@ -891,9 +876,7 @@ section "§SCRUB a suite never sees the runner's store (wave-30 T9; REQ-4 AC-4.2
 # the others a fixture's hooks judged the project of the hook that started the run. A suite that wants one sets it itself.
 # Driven on a scratch tree carrying the shipped runner: a probe suite prints what it sees of the
 # three names, in the parallel batch and under --serial, while the gate store the run named still
-# holds the probe's own request (the ask is not scrubbed). Its second half, the timing marker
-# (the real roster's dry run listed the §EG-DERIVE suite as solo), RETIRED BY WAVE-35 T2
-# nothing is solo, and tests/runner-width.test.sh §NO-VOID proves the marker ignored.
+# holds the probe's own request (the ask is not scrubbed).
 TS="$TMPROOT/scrub"; RS_GATE="$TMPROOT/scrub-gate"
 rr_tree "$TS"
 rs_probe() {  # <name> — a green suite that records what it sees of the three names
@@ -926,8 +909,7 @@ rs_drive
 expect_eq "SCRUB.1 the run is green" "0" "$RR_RC"
 expect_eq "SCRUB.2 the probe in the batch saw none of the three names, though the run was started under all three" \
   "BIONIC_GATE_DIR=unset CLAUDE_PROJECT_DIR=unset CLAUDE_PLUGIN_ROOT=unset" "$(cat "$RR_MARKS/probe-a.seen" 2>/dev/null)"
-# SCRUB.4 REWRITTEN BY WAVE-32 T2: a whole run's one ask is the runner's,
-# so the store the run named holds that request; the behaviour change rewrites the pin.
+# A whole run's one ask is the runner's, so the store the run named holds that request.
 expect_eq "SCRUB.4 …while the run's own ask landed in the run's store, ended with its code (the ask is not scrubbed)" \
   "tests/run.sh 0" "$(rs_keys)"
 rm -rf "$RS_GATE"; rm -f "$RR_MARKS"/*.seen
