@@ -3,12 +3,9 @@
 # §QUESTIONS holds the other half: a row's declared questions are the set a reader's brief is compared to.
 #
 # A STEP-2 PROTOTYPE THE WALL ADMITS. steps/2.md sanctions a prototype at Step 2, before the plan
-# carries `approved-by:`, and until 1.21.0 the wall refused every writer role there and named no
-# prototype role (ideas/bionic-1.20.0-step2-prototype-wall.md). D16: before
-# approval the wall admits a `Kind: prototype` dispatch that writes only under the docs root's
-# record/ and inside the throwaway tree the dispatcher spawned for it, refuses it on any tracked
-# path, and binds it to no plan row. "What the wall admits is decided by what the dispatch may
-# write, not by when it runs."
+# carries `approved-by:`. Before approval the wall admits a `Kind: prototype` dispatch that writes only under
+# the docs root's record/ and inside the throwaway tree the dispatcher spawned for it, refuses it on any tracked
+# path, and binds it to no plan row: what the dispatch may write decides, not when it runs.
 #
 # §AGREE pins the two texts to one set: the dispatches steps 0-2 promise (the grammar below) and
 # the set the wall exports with `dispatch-preflight.sh --admitted-before-approval`. §PROTOTYPE
@@ -46,7 +43,7 @@ section "§AGREE — every dispatch a step file promises before approval is one 
 # admits before `approved-by:`, one token a line: each read-only role as `role_is_readonly`
 # (lib/roster.sh) holds it, and each brief kind as `kind:<k>`. Never a regex over the hook's prose.
 #
-# THE STEPS' SIDE IS A GRAMMAR (pinned here, recorded in record/wave-38-one-stop/T21-prototype.md).
+# THE STEPS' SIDE IS A GRAMMAR.
 # The steps before approval are 0, 1 and 2 (Step 3 ends on the approval). A SENTENCE is a run of a
 # paragraph line ended by `.`, `!` or `?` and a blank, by `;`, or by the line end (a clause, then).
 # A clause PROMISES a dispatch when it holds `dispatch`, `dispatches`, `dispatched` or `dispatching`
@@ -175,7 +172,7 @@ section "§PROTOTYPE — a confined prototype is admitted before approval and ow
 # `spawn-worktree.sh create --for <name>` made for this dispatch: a linked worktree whose marker
 # (lib/worktree.sh `worktree_mark`, the writer `create --for` calls) holds the agent's name. A
 # prototype owns no plan row: it is admitted with no `Row:`, and a `Row:` on one is refused. A
-# writer brief without the kind is refused before approval, as before.
+# writer brief without the kind is refused before approval.
 #
 # FIXTURES: make_repo's run, its log at step 2 with no approval; a linked tree
 # under .worktrees/ marked for the agent. README.md is tracked at the head.
@@ -395,7 +392,7 @@ expect_eq "LC.1c …which gives back the declared command byte for byte, its pip
 
 section "§WAIVER-NONE — \`Deliverable-waiver: none\` is no waiver, so a declared artifact is no conflict"
 # A brief that waives nothing may still carry the scaffold's `Deliverable-waiver:` line with the word `none`. Read as a
-# reason, it rode the row beside the declared artifact, and the sweeper reported the pair as a contradiction.
+# reason, it would ride the row beside the declared artifact, and the sweeper would report the pair as a contradiction.
 # FIXTURES: make_repo's bound plan; BRIEF_FULL's contract (a declared artifact) with one waiver line; the sweeper's
 # verdict asked of the journalled row, as the stop gate asks it. SYNTHESIZED.
 wn_gate() {  # <repo tag> <waiver line> -> GATE_*, WN_ROW, WN_VERDICT
@@ -426,9 +423,7 @@ ln_gate() {  # <repo tag> <Files value> <prose: line or ''> -> GATE_*, LN_ROW
   [ -z "$3" ] || printf '%s\n' "$3" > "$REPO/.bionic/config.yaml"
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" T23 w99-T23 "$(printf '%s\nFiles: %s\nLands-on: none the row'"'"'s Files are prose' "$BRIEF_FULL" "$2")")" w99-T23 claude-sonnet-5 "$S5_LIVE_TRANSCRIPT" implementor)"
   LN_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)   # the live launch line, bookkeeping filtered out
-  # RECORD FIRST: the launch is recorded `launching` before Lands-on is judged (hooks/dispatch-preflight.sh THE
-  # RECORD), so a refusal reads `launching refused` here and an admit `launching intended`; LN_ROW stays empty on a
-  # refusal.
+  # Recorded first (PT.1d): a refusal reads `launching refused`, an admit `launching intended`; LN_ROW empty on a refusal.
   LN_STAT=$(roster_statuses "$(roster_path "$REPO" "$SID_A")")
   LN_CLOSED=$(roster_refusal_closed "$(roster_path "$REPO" "$SID_A")")
 }
@@ -610,11 +605,9 @@ expect_eq "ST.6 a review row with no role, on the auditor's question, is refused
 expect_eq "ST.7 a doc row with no role is refused and offered the senior implementor" "1|bionic:senior-implementor" "$(st_refused T11)"
 expect_eq "ST.8 control: a build row with no complexity tag is refused and still offered the implementor" "1|bionic:implementor" "$(st_refused T8)"
 
-section "§CUT-OFF — a wall cut off at its limit leaves the launch's row and its dispatch line, and the agent's ready finds them (REQ-4 AC-4.1)"
-# FIXTURE: §START's world and the call start prints, driven once. The host cuts a wall off with TERM, which the wall
-# makes exit 143. §DEBT-ONCE's seam, a BASH_ENV prelude, arms a DEBUG trap in the wall's own shell that sends it TERM
-# at the first command of its watch wall, the first judging arm past the record: the wall dies inside its slow checks.
-# The recorder is then handed the call's return, as the host admits the launch, and ready is run from the row's tree.
+section "§CUT-OFF — a wall cut off at its limit leaves the row and the dispatch line, and ready finds them (REQ-4 AC-4.1)"
+# FIXTURE: §START's world and call. The host cuts a wall off by TERM (exit 143): a BASH_ENV prelude, §DEBT-ONCE's seam,
+# sends the wall TERM at its watch wall, the first judging arm past the record. The recorder then gets the call's return.
 # fails-when: the row is written after the slow checks, so the cut wall leaves no row and ready is refused no-launch-row.
 CO_AT="$(/usr/bin/grep -n '^# =* THE WATCH WALL$' "$GATE" | cut -d: -f1)"
 CO_PRE="$SANDBOX/co-prelude.sh"
@@ -626,8 +619,7 @@ CO_PRELUDE
 st_world rco1; CO_IN="$(st_in "$ST_CALL")"; CO_NAME="$(jq -r .name <<< "$ST_CALL")"; CO_TREE="$ST_R/.worktrees/01-T7"
 CO_LOG="$REPO/.bionic/docs/record/wave-01-test/run.log"; CO_ROSTER="$(roster_path "$REPO" "$SID_A")"
 printf '%s' "$CO_IN" | env BASH_ENV="$CO_PRE" CO_AT="$CO_AT" CLAUDE_CODE_SESSION_ID="$SID_A" bash "$GATE" >/dev/null 2>&1; CO_RC=$?
-# ready's refusal and its reason, or QUEUED and the row. The drain lock is held by this shell,
-# so an entry starts no drainer.
+# ready's refusal reason, or QUEUED and the row; the drain lock held by this shell starts no drainer.
 co_ready() { (cd "$CO_TREE" && CLAUDE_CODE_SESSION_ID="$SID_A" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh" ready 2>&1) | grep -m1 -oE 'REFUSED reason=[a-z-]+|^QUEUED [^ ]+'; }
 printf 'x\n' > "$CO_TREE/s.sh"; git -C "$CO_TREE" add s.sh; git -C "$CO_TREE" commit -qm s
 mkdir -p "${CO_LOG%/*}/drain.lock"; printf '%s:\n' "$$" > "${CO_LOG%/*}/drain.lock/holder"

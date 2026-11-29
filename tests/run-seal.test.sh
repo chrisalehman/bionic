@@ -196,7 +196,7 @@ base; printf 'run/v1|ev=step|n=9|at=d\n' >> "$L"
 mkdir "$HOME_DIR/.reap"; printf '%s\n' "$$" > "$HOME_DIR/.reap/pid"
 expect_true "a live holder's lock stands" test -d "$HOME_DIR/.reap"
 # The wait is counted in the lock's own tries (one `sleep` between tries, at most 100 of them), not timed against a
-# clock: a slow machine stretches each try, never their number. The wrapper only counts, then sleeps as before.
+# clock: a slow machine stretches each try, never their number. The wrapper only counts, then sleeps.
 tries=0; sleep() { tries=$((tries + 1)); command sleep "$@"; }
 S1="$(cat "$HOME_DIR"/w.plan.md.*.seal)"
 t0=$SECONDS; seal_write --vouch run "$P" "$L"; rc=$?; waited=$((SECONDS - t0))
@@ -576,7 +576,7 @@ for k in place facts 'place facts'; do
 done
 # The kept files rewritten by hand are this section's own: every world after it is built byte for byte as this one, so
 # under the same key they would answer delivered to the hooks of the sections below, which read the kept place as a
-# hook outside a command does. A held command no longer writes that file over, so it is taken away here.
+# hook outside a command does. A held command does not write that file over, so it is taken away here.
 rm -rf "$TMPDIR"; mkdir -p "$TMPDIR"
 
 section "SHUT"
