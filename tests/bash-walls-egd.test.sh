@@ -27,7 +27,7 @@ require_helpers mk_repo mk_payload run_hook eg6_gate
 section "§EG-DERIVE — the commit wall reads a reading's result as the judge derives it (wave-28 T60; REQ-8 AC-8.6, AC-8.7; D33; A-orch-161)"
 # A reading a `moved:` line re-rates (the user's word sending a finding to defer or to fix) has a result
 # its findings derive at their effective ratings, which the judge reads (lib/proof.sh
-# `_proof_reading_result`). The wall used to read the `result=` the review registered, so after a re-rating
+# `_proof_reading_result_var`). The wall used to read the `result=` the review registered, so after a re-rating
 # the judge and the wall answered a section two ways (§EG-6's promise). The collector (hooks/bash-walls.sh)
 # now hands the wall the derived result for the plan it judges. FIXTURE FIDELITY: §EG-6's repository and
 # gate drive, its plan writer's text made the run at 15 it stands for (the prelude's eg6_world: the readings
@@ -47,7 +47,7 @@ egd_judge() {  # <question> -> the judge's state of its piece line, over the pla
     | awk -F'\t' -v q="$1" '$1 == "review" && $2 == q && $4 == "piece" { print $5 }'
 }
 egd_lib() {  # <plan> <evidence> <written> -> the result the judge derives
-  bash -c '. "$1" && _proof_reading_result "$2" "$3" "$4" "$5"' _ "$EG6_LIB" "$1" "$R_EG6/.bionic/docs" "$2" "$3" 2>/dev/null
+  bash -c '. "$1" && _proof_reading_result_var "$2" "$3" "$4" "$5"; printf "%s" "$PROOF_DERIVED"' _ "$EG6_LIB" "$1" "$R_EG6/.bionic/docs" "$2" "$3" 2>/dev/null
 }
 # eg6_world writes the text's review, its move and its waiver into the run's log as the events a run at 15 holds.
 expect_eq "EGD-0 eg6_world writes the text's review, move and waiver into the run's log" \
@@ -294,7 +294,7 @@ proof_readings_derived() {
     }')"
   while IFS='	' read -r ev res; do
     [ -n "$ev" ] || continue
-    printf '%s\t%s\t%s\n' "$ev" "$res" "$(_proof_reading_result "$plan" "$droot" "$ev" "$res")"
+    _proof_reading_result_var "$plan" "$droot" "$ev" "$res"; printf '%s\t%s\t%s\n' "$ev" "$res" "$PROOF_DERIVED"
   done <<PROOF_READINGS
 $lines
 PROOF_READINGS
