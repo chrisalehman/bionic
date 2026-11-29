@@ -386,6 +386,8 @@ X_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(x0) the cleared session records a ruling for wx-T2" "$X_ID"
 printf 'ruling/v1|id=r-legacy-1|writer=wx-T2|recorded=1|text=a ruling the roster held\n' >> "$ROSTER"
 SID_A="$WORLD_SID" SID_B="22222222-3333-4444-8555-666666666666"
+# The cleared session bound the run, as one that launched its rows has, by its writer: a bound adopt reads only the run's sessions.
+bind_record_session "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" "$SID_A" engage
 bound_marker "$W" "$SID_B" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md"
 IN_SID="$SID_B"; in_poker "$W" adopt
 expect_contains "(x1) the adopting session adopts wx-T2" "wx-T2 (implementor) from session $SID_A" "$IN_OUT"
