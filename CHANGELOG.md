@@ -12,34 +12,41 @@ Versioning follows semver from 1.9.0 on:
 
 This release makes a landing land itself, makes a run stop only for something that needs the person, and holds the tool's
 size by its two parts. It does not make the commands fast enough. Of the eight time targets the requirement set, two are
-met and six are missed, and of the program starts the design allowed each command, eight lines are over. No line was
-raised to hide a miss. The times below were taken at `f46b68e3` on a generated run of 100 rows and 5,850 log lines; the
-verify step measures them again at the settled head, and its record is the proof.
+met and six are missed, and the commit wall overruns its limit at the start cost its criterion sets, so seven criteria
+are missed. Of the program starts the design allowed each command, eight lines are over. No line was raised to hide a
+miss. The times below were taken on a generated run of 100 rows and 5,850 log lines at `ea9b19b7`, and the close's
+check at `78afdb44`, the settled head.
 
-**The times.** Each is the median of three runs on a quiet machine (the one-minute load stayed between 2.5 and 4.8 on 18
-cores), by `bash tests/lib/speed.sh time <command>` on a clone under the temporary folder. A program start cost 3.80 ms
-here (twenty starts of `/usr/bin/true` took 0.076 s), a little over the 3 ms the targets assume. The start counts are the
-suite's own, on the same fixture, with the design's number beside them (`payload/scripts/lib/ceilings.sh`).
+**The times.** Each is the median of three runs, each quiet by the protocol's test, by `bash tests/lib/speed.sh time
+<command>` on a clone under the temporary folder, on 18 cores after the whole regression run had ended. The one-minute
+load was under 4 before each batch but the close's, where the build just before it left the load between 6 and 7.5. A
+program start cost between 2.30 and 4.95 ms across the batches (twenty starts of `/usr/bin/true`, read at the head of
+each; not read for the close's), against the 3 ms the targets assume. `resume` was timed again when its start read
+4.95 ms, and its second median, 6.94 s at 3.20 ms, misses too. The start counts are the suite's own, on the same
+fixture, with the design's number beside them (`payload/scripts/lib/ceilings.sh`).
 
 | command | target | measured | program starts, now / design |
 |---|---|---|---|
-| `resume` | 5.00 s | 7.28 s, missed | 758 / 500 |
-| the release card | 3.00 s | 8.36 s, missed | 706 / 300 |
-| the watcher's cold pass | 3.00 s | 6.56 s, missed | 647 / 300 |
-| `tick` | 3.00 s | 5.80 s, missed | 582 / 300 |
-| the close's check | 3.00 s | 9.33 s, missed | 1,018 / 300 |
-| `sitrep` | 3.00 s | 3.72 s, missed | 452 / 300 |
-| `ready`, before its suites | 3.00 s | 2.19 s, met | 116 / 300 |
-| the watcher's pass with its look kept | 1.00 s | 0.64 s, met | 56 / 40, missed |
-| the checked advance (no time target) | none | 2.20 s | 193 / 300 |
-| the commit wall (no time target) | none | not timed | 169 / 116, missed |
+| `resume` | 5.00 s | 7.20 s, missed | 758 / 500 |
+| the release card | 3.00 s | 8.27 s, missed | 706 / 300 |
+| the watcher's cold pass | 3.00 s | 6.36 s, missed | 647 / 300 |
+| `tick` | 3.00 s | 5.66 s, missed | 582 / 300 |
+| the close's check | 3.00 s | 10.29 s, missed | 1,018 / 300 |
+| `sitrep` | 3.00 s | 3.49 s, missed | 452 / 300 |
+| `ready`, before its suites | 3.00 s | 2.18 s, met | 116 / 300 |
+| the watcher's pass with its look kept | 1.00 s | 0.63 s, met | 56 / 40, missed |
+| the checked advance (no time target) | none | 2.15 s | 193 / 300 |
+| the commit wall | its 10 s limit at 60 ms a start | about 13.1 s, missed | 169 / 116, missed |
 
 The kept pass is inside its second and over its start count. The commit wall's 116 is what its ten-second limit allows at
-60 ms a start with 3 s set aside for its own work; at 60 ms its 169 starts take 10.1 s. The profile timed 2.3.0's
-commands (`resume` at 15.58 s down to the kept pass at 0.78 s) on wave 53's own record, and no 2.3.0 time was taken on the
-generated fixture, so this entry states no speed-up from them. The `ready` figure is the median of four valid runs: the
-protocol's second `ready` run is void every time (the reset leaves the record folder not empty, the run prints no
-`QUEUED` line, and `speed.sh` says the run is void), so each invocation yields two. `record/wave-54-fast-unstalled/T17.md`
+60 ms a start with 3 s set aside for its own work; at 60 ms its 169 starts take about 10.1 s, and with those 3 s about
+13.1 s. A hook that runs past its limit is cut off and the command it was judging runs: the commit wall fails open. It
+compares the seal first, before any costly read, so the walls after the seal are what a slow start lets through. The
+profile timed 2.3.0's commands (`resume` at 15.58 s down to the kept pass at 0.78 s) on wave 53's own record, and no
+2.3.0 time was taken on the generated fixture, so this entry states no speed-up from them. The `ready` figure is the
+middle of the two valid runs of three, 2.19 and 2.17 s: the protocol's second `ready` run is void every time (the reset
+leaves the record folder not empty, the run prints no `QUEUED` line, and `speed.sh` says the run is void), and the
+median `speed.sh` prints, 2.17, counts it. `record/wave-54-fast-unstalled/T17.md`
 names what stands between each missed count and its design number; for `resume` it is chiefly the tick it contains.
 
 **The size.** `bash tests/lib/release-check.sh --count` prints four numbers now: tests, code, executable and comment,
@@ -155,11 +162,25 @@ the plan's integrate row.
 ### Known limits
 
 Stated first because they are what this release leaves on purpose, or could not reach. The person has not yet ruled on
-the missed criteria, and no sentence here says one was waived.
-- **Six of the eight time targets are missed** (AC-1.1 to AC-1.5 and AC-1.7): `resume` 7.28 s against 5.00, the release
-  card 8.36 against 3.00, the watcher's cold pass 6.56 against 3.00, `tick` 5.80 against 3.00, the close's check 9.33
-  against 3.00 and `sitrep` 3.72 against 3.00. `ready` before its suites (2.19 s) and the kept pass (0.64 s) are met.
-  Each was timed at `f46b68e3` and is timed again at the settled head.
+the missed criteria, and no criterion was waived.
+- **Seven criteria are missed: six of the eight time targets and the commit wall** (AC-1.1 to AC-1.5 and AC-1.7 by
+  time, AC-3.1 the commit wall). `resume` takes 7.20 s against 5.00, the release card 8.27 against 3.00, the watcher's
+  cold pass 6.36 against 3.00, `tick` 5.66 against 3.00 and `sitrep` 3.49 against 3.00, at `ea9b19b7`; the close's
+  check takes 10.29 against 3.00, at `78afdb44`. The checked advance, 2.15 s, has no time target and is not the close's
+  check. The commit wall's 169 starts at 60 ms are about 10.1 s, and with the 3 s its criterion sets aside for its own
+  work about 13.1 s, against its ten-second limit; a wall past its limit is cut off and the command it was judging
+  runs. `ready` before its suites (2.18 s) and the kept pass (0.63 s) are met.
+- **The reviews.** The review of the evidence failed the release on the missed criteria above. The adversarial review
+  failed it on one finding: under a changed seal, a hand-typed merge onto the working branch walked past the hold. That
+  is mended as far as the next sentence says, and its three other findings are the last three sentences of this list,
+  which the person deferred. The structure review flagged three copies that share no text with their originals, which
+  the copy check cannot see: two readers of the hooks' registered limits, the three seconds a hook keeps for its own
+  work spelled in three places, and a hook's start budget that no test holds the same at its two sites. They stand as
+  debts.
+- **Only a hand `git merge` onto the working branch is held by a changed seal.** The other ways to move the branch by
+  hand still pass: `git update-ref`, `git branch -f`, a local `push` or `fetch` to it, `pull`, `reset`, `rebase`,
+  `cherry-pick`, and a merge reached through an alias or a subcommand split by quotes. Under a changed seal
+  `git merge --abort` and `--quit` on the working branch are refused with the merge.
 - **Eight program-start counts are over the design's number:** `resume` 758 against 500, the card 706 against 300,
   `tick` 582 against 300, the watcher's cold pass 647 against 300 and its kept pass 56 against 40, the close 1,018
   against 300, `sitrep` 452 against 300, and the commit wall 169 against 116, which at 60 ms a start overruns its
