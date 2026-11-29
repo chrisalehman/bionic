@@ -96,7 +96,7 @@ binding.test.sh | §7 | keep | payload/scripts/lib/binding.sh bind_delivered: th
 binding.test.sh | §8 | keep | payload/scripts/lib/binding.sh bind_record_session: the presence read deleted, so a first engagement's second call and a session the run holds each append a bind event again (8a, 8c, 8d); or the append made a write of the plan, so its sum moves (8a, 8d) | none (searched 'bind_record_session' and 'ev=bind' in tests/)
 binding.test.sh | §9 | keep | payload/scripts/lib/run.sh _run_candidates: the page-at-15 arm (`_run_page15`) deleted, so the walk lists no page at 15 (9a), engagement refuses it unresolvable (9b) and an unbound session reads none (9c); the arm narrowed to plans/, so an incident's page at 15 named for its directory is no run, its engagement refused and a commit under it judged on none (9d-9f) | none (searched '_run_page15' and 'canonical_sdlc_version: 15' with open_runs in tests/)
 binding.test.sh | §10 | keep | payload/scripts/lib/binding.sh bind_plan: the `_bind_record` call deleted, so no record is written (10a-10h, 11 rows); lib/seal.sh: the record keyed by session id alone, so two roots of one repository share it (10f, 10g); `_bind_record` reporting a failed write as written (10h); hooks/engage.sh: a standing record not counted as an engagement, so the count rule guesses again (10i) | none (searched 'seal_binding' and 'record-failed' in tests/)
-binding.test.sh | §11 | keep | payload/scripts/lib/binding.sh run_bind_lineage: the `bind_sessions` call deleted, so a predecessor that bound the plan after its launch is left out of the lineage and its rows are never adopted (11a); self dropped from the set, so a caller with no plan, or a plan that is no file, reads no session (11b, 11c) | roster.test.sh §R20 (the same reader over a bound session and the unbound caller)
+binding.test.sh | §11 | keep | payload/scripts/lib/binding.sh run_bind_lineage: the `bind_sessions` call deleted, so a predecessor that bound the plan after its launch is left out of the lineage and its rows are never adopted (11a); self dropped from the set, so a caller with no plan, or a plan that is no file, reads no session (11b, 11c) | none (searched 'run_bind_lineage' in tests/; reader.test.sh names it in a comment only)
 
 ## booked.test.sh
 
@@ -1474,7 +1474,7 @@ roster.test.sh | §R16 | keep | payload/scripts/lib/roster.sh roster_landed: a l
 roster.test.sh | §R17 | keep | payload/scripts/lib/roster.sh roster_mark_landed: the copied row drops row= or lands_on=, so "R17j the marked row keeps row= and lands_on=, the mark last" goes red | none (searched 'lands_on=' with 'roster_mark_landed' in tests/)
 roster.test.sh | §R18 | keep | payload/scripts/lib/roster.sh roster_row: reason= written without the pipe fold, so a pipe forges a two=three segment (R18e) | none (searched 'reason=one' in tests/)
 roster.test.sh | §R19 | keep | payload/scripts/lib/roster.sh roster_sessions_with_name: a symlinked roster followed, or the first name= of a row not the one matched (R19b, R19c) | none (searched 'roster_sessions_with_name' in tests/)
-roster.test.sh | §R20 | keep | payload/scripts/lib/binding.sh run_bind_lineage: the `bind_sessions` call deleted, so the session that bound the plan is left out (R20a); self dropped from the set (R20a, R20b) | binding.test.sh §11 (the same reader and the same mutations; the roster-only session R20a reads absent is one no line of the reader can admit)
+roster.test.sh | §R20 | duplicate | payload/scripts/lib/binding.sh run_bind_lineage: the `bind_sessions` call deleted, so the session that bound the plan is left out (R20a); self dropped from the set (R20a, R20b) | binding.test.sh §11
 
 ## run-predicate.test.sh
 
@@ -2350,6 +2350,7 @@ roots.test.sh §1 — duplicate
 roots.test.sh §2a — duplicate
 roster.test.sh §R0 — duplicate
 roster.test.sh §R12 — prose pin
+roster.test.sh §R20 — duplicate
 run-predicate.test.sh §R0 — duplicate
 run-predicate.test.sh §R1 — duplicate
 run-predicate.test.sh §R2 — duplicate
