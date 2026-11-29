@@ -73,7 +73,7 @@
 #   - A FIELD READER is, outside lib/fields.sh, an awk `index(<f>, <key>) == 1` at a field the line walks to
 #     (`$i`, `f[i]`): a key that is a variable, `<var> "="`, or a literal `"<key>="` whose value the same line
 #     takes by `substr(<f>,`; or a shell case arm `"$<var>="*)` opening at a field: the reading `line_kv` and
-#     `line_value` do. A key at a fixed place (`$2`, `$0`) or in a plain variable, a key in a walk that starts
+#     `line_field` do. A key at a fixed place (`$2`, `$0`) or in a plain variable, a key in a walk that starts
 #     at the first cell (a record's first field is its shape, which the home skips, so that is a tab-split
 #     cell's read), a literal key the line only tests (a filter, which keeps or drops the field whole), or a
 #     word found between blanks, is none.
@@ -115,15 +115,31 @@ READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/plan-read.sh pay
 # the remover must not depend on the plugin it removes. roots.sh's self-dir feeds the payload's path, and checks.sh
 # reads walls.sh's path and probes the loader by its own folder. The tick's gate requests tell an empty head= from
 # none, and the ledger counts an empty name=, which line_kv cannot. The walls and the dispatch library spell a
-# session's roster before their own lazy load of the roster library, or inside a refusal's printed words.
-KEPT_COPIES="payload/scripts/doctor.sh:_doctor_self_dir payload/scripts/setup.sh:_setup_self_dir payload/scripts/version.sh:_version_self_dir payload/scripts/close-out.sh:_co_self_dir payload/scripts/remove.sh:_rm_self_dir payload/scripts/lib/roots.sh:_roots_self_dir payload/scripts/lib/checks.sh:_bionic_checks_self_dir payload/scripts/lib/checks.sh:bionic_check_wall_probe hooks/poker/tick.sh:gate_requests payload/scripts/lib/units.sh:_units_ledger payload/scripts/lib/walls.sh:_eg_roster_path payload/scripts/lib/walls.sh:_bsg_budget_read payload/scripts/lib/walls.sh:wall_background_suite_guard payload/scripts/lib/dispatch.sh:dispatch_say"
+# session's roster before their own lazy load of the roster library, or inside a refusal's printed words. The rest load
+# no home of theirs: the sweep stats many files in one process, the installers' settings writers and the remover read a
+# mode without the markers library, the whole run asks the gate from its tree, the release page joins its own words
+# with commas, and the subagents path is built where the stop library is not loaded.
+KEPT_COPIES="payload/scripts/doctor.sh:_doctor_self_dir payload/scripts/setup.sh:_setup_self_dir payload/scripts/version.sh:_version_self_dir payload/scripts/close-out.sh:_co_self_dir payload/scripts/remove.sh:_rm_self_dir payload/scripts/lib/roots.sh:_roots_self_dir payload/scripts/lib/checks.sh:_bionic_checks_self_dir payload/scripts/lib/checks.sh:bionic_check_wall_probe hooks/poker/tick.sh:gate_requests payload/scripts/lib/units.sh:_units_ledger payload/scripts/lib/walls.sh:_eg_roster_path payload/scripts/lib/walls.sh:_bsg_budget_read payload/scripts/lib/walls.sh:wall_background_suite_guard payload/scripts/lib/dispatch.sh:dispatch_say hooks/poker/roster.sh:poker_verb_sweep payload/scripts/lib/deps.sh:_dep_settings_write_jq payload/scripts/lib/hooks.sh:hooks_strip_legacy_channel payload/scripts/remove.sh:_rm_write payload/scripts/remove.sh:_rm_mode_of hooks/poker/proof.sh:poker_verb_regression_run hooks/poker/plan.sh:poker_verb_release_approval hooks/poker/plan.sh:amend_unplaced hooks/poker/roster.sh:poker_verb_adopt hooks/preflight-probe.sh:report_roster_coverage hooks/session-poker.sh:session_subagent_dir payload/scripts/lib/observe.sh:agent_log_newest payload/scripts/lib/observe.sh:observe_agent"
 REFUSING="parsers plan_writers shared_types hook_refusals loader_copies unheard_folds names load_guards git_homes field_readers unruled homes"
 # Each `<home>|<what to use>|<pattern>`: a letter is bracketed so that this file matches none of them.
 HOME_SHAPES='payload/scripts/lib/roster.sh|roster path: use roster_path|tmp/roster-[$]
 payload/scripts/lib/time.sh|pinned clock: use time_now|BIONIC_NOW_EPOC[H]
 payload/scripts/lib/root.sh|preamble: use project_root_or_refuse|cannot resolve the working director[y]
 payload/scripts/lib/root.sh|random name: use bionic_new or bionic_id|[$][{]?RANDO[M]
-payload/scripts/lib/time.sh|instant: use iso_now|date -u [+]%Y-%m-%dT%H:%M:%S[Z]'
+payload/scripts/lib/time.sh|instant: use iso_now|date -u [+]%Y-%m-%dT%H:%M:%S[Z]
+payload/scripts/lib/time.sh|epoch to instant: use epoch_iso or time_local|dat[e] (-u )?-r "?[$]|dat[e] (-u )?-d "?@
+payload/scripts/lib/time.sh|file mtime: use file_mtime|stat -c %[Y]|stat -f %[m]
+payload/scripts/lib/time.sh|instant to epoch: use iso_epoch|dat[e] (-u )?-j (-u )?-f|days_from_civi[l]
+payload/scripts/lib/markers.sh|file mode: use _markers_file_mode|stat (-L )?-f .?%L[p]
+payload/scripts/lib/root.sh|is repo: use is_repo|rev-parse --git-di[r] >/dev/nul[l]
+payload/scripts/lib/resources.sh|cores: use _res_host_cores|hw[.]ncp[u]|[$][(]npro[c]
+payload/scripts/lib/debt.sh|debt kinds: use DEBT_TABLE_KINDS|duplicate unpinned-pai[r]
+payload/scripts/lib/line.sh|merge ask key: use line_merge_ask_key|pr-close[d]
+payload/scripts/lib/run.sh|no working branch: use run_no_branch_why|no-working-branc[h]
+payload/scripts/lib/english.sh|english list: use english_list or _ENGLISH_AWK|" and " [(][a-z]+ - [a-z0-9]+[)] " mor[e]
+payload/scripts/lib/suite.sh|suite scrub: use BIONIC_SUITE_SCRUB|unset [^#]*BIONIC_GATE_DI[R]
+payload/scripts/lib/stop.sh|subagents dir: use _sg_subagents_dir|/subagent[s]
+payload/scripts/lib/gate.sh|ask through a file: use gate_ask_here|gate_ask_int[o] "[$]'
 # Built by printf, so that no line of this file is the bootstrap line or reads as a guard: each `|` and `.` is an argument.
 BOOT_LINE="$(printf 'declare -F bionic_need >/dev/null 2>&1 %s%s case "${BASH_SOURCE[0]}" in */*) %s "${BASH_SOURCE[0]%%/*}/loader.sh" ;; *) %s ./loader.sh ;; esac' '|' '|' . .)"
 
@@ -371,7 +387,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     for (i = 1; i <= nhs; i++) if (FILENAME != hsh[i] && line ~ hsp[i]) copy("home", "homes", wh, hsw[i] " (" hsh[i] ")", fn[depth])
     if (FILENAME != fieldslib) {
       if ((line ~ awkkv || litkv(line)) && line !~ walk1) copy("field-reader", "field_readers", wh, "awk reader: use line_kv (" fieldslib ")", fn[depth])
-      else if (line ~ shkv) copy("field-reader", "field_readers", wh, "shell reader: use line_value (" fieldslib ")", fn[depth])
+      else if (line ~ shkv) copy("field-reader", "field_readers", wh, "shell reader: use line_field (" fieldslib ")", fn[depth])
     }
     if (closes) depth--
   }

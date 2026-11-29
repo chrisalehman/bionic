@@ -86,10 +86,12 @@
 #            "refuse rather than invent" rule verdict itself follows.
 #   QUIET    open rows exist (UNMET-not-past-duration, STILL-LIVE, or AMBIGUOUS) but none
 #            qualify for NOTIFY — the tick ran, found nothing to say, and that is reported.
+#   ON-YOU   QUIET that only the person can end (hooks/poker/tick.sh `tick_waits_only_on_person`),
+#            with no new gate request: `ON-YOU — the run waits only on you: <key> open <age>, holds <what>`.
 #
 # Exit codes mirror hooks/session-sweeper.sh's verdict verb, because a caller already knows
 # how to branch on this shape:
-#   0 — DISARM or QUIET
+#   0 — DISARM, QUIET or ON-YOU
 #   1 — not a decision: NOTIFY exits 0 and prints decision=NOTIFY; an older tick exited 1 on it
 #   2 — usage error, or a refusal (propagated from the sweeper read, or raised here)
 #   3 — no session key

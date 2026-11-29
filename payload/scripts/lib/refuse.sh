@@ -302,7 +302,7 @@ booked|booked.sh|75|did not admit|the gate did not admit the wrapped command, so
 regression-run|session-poker.sh regression-run|75|did not admit the whole run|nothing ran and no log was written; the note gets one line
 check|session-poker.sh current <N> --check|1|would refuse|the step would not advance; the lines under the verdict say why
 judge|session-poker.sh judge <N>...|1|would refuse|a step would not advance; its block closes with judged <N> exit 1
-tick|session-poker.sh tick|1|decision=NOTIFY|a row or a gate request wants the orchestrator; the lines above the decision line say which
+tick|session-poker.sh tick|1|decision=NOTIFY|a row or a gate request wants the orchestrator; the lines above the decision line say which; decision=ON-YOU exits 0: ON-YOU — the run waits only on you
 card-early|card.sh early <plan>|1|CARD-EARLY —|the release approval card may not render yet; the line on stderr names the first fact that fails
 release-approval|session-poker.sh release-approval [<plan>]|1|CARD-EARLY —|the page is early: nothing is rendered or written, and the line on stderr says why
 close-out|close-out.sh <plan> run|2|the tail runs once the merge is seen|the working branch is not merged yet; nothing is done, the merge ask stays open, and the close runs again once the merge is seen'

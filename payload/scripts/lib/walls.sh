@@ -2893,7 +2893,7 @@ PROTO_TASKS
 # `validate_net_zero` (whose index).
 _eg_commit_repo() {
   _EG_REPO="${_EG_CWD:-}"
-  { [ -d "$_EG_REPO" ] && git -C "$_EG_REPO" rev-parse --git-dir >/dev/null 2>&1; } || _EG_REPO="$BIONIC_ROOT"
+  is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
 }
 
 # ---------- the net-zero arm (wave-31 T30; REQ-14 AC-14.2, D13) ----------

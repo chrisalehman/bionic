@@ -392,7 +392,7 @@ prune_stale_attestations() {
 # ---------------------------------------------------------------- context probes
 
 GIT_BRANCH="-"; GIT_HEAD="-"; GIT_DIRTY="-"
-if git rev-parse --git-dir >/dev/null 2>&1; then
+if is_repo .; then
   GIT_BRANCH="$(git symbolic-ref --short -q HEAD 2>/dev/null)"; [ -n "$GIT_BRANCH" ] || GIT_BRANCH="-"
   GIT_HEAD="$(git rev-parse --short HEAD 2>/dev/null)";          [ -n "$GIT_HEAD" ]   || GIT_HEAD="-"
   GIT_DIRTY="$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"; [ -n "$GIT_DIRTY" ] || GIT_DIRTY="-"

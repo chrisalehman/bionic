@@ -328,7 +328,7 @@ cmd_create() {
 
   [ -n "$base" ] && [ -n "$branch" ] || { usage >&2; _wt_refuse usage; }
 
-  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || _wt_refuse not-a-git-repo
+  is_repo . || _wt_refuse not-a-git-repo
   main_root="$(worktree_root)" || _wt_refuse repo-root-unresolvable
   [ -n "$main_root" ] || _wt_refuse repo-root-unresolvable
 
