@@ -1,8 +1,7 @@
 #!/bin/bash
 # tests/close-out-2.test.sh — payload/scripts/close-out.sh, part 2 of 6: sections 4f, §5, §SCRATCH, LANDINGS and CLOSED.
 #
-# THE SUITE IS SIX PARTS: one close-out.test.sh outran the suite bar, so it runs as parts cut at section boundaries,
-# and the two longest were cut again by the seconds of one run: CARRY left this part for close-out-5.
+# The close-out suite runs as parts cut at section boundaries, each under the suite bar.
 # Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
 #
 # Usage: bash tests/close-out-2.test.sh
@@ -20,8 +19,6 @@ section "4f — REQ-1 (AC-1.1–1.4): the close prints the epic's row and writes
 # same after a close as before it, and the row is read from the output. A planned table (`| wave | … | status |`) above or
 # beside the shipped one is the fixture's trap; the helpers read the fixture with their OWN awk, not the script's.
 
-# table_rows: hoisted to tests/close-out.prelude.sh (a later part reads it)
-# rows_with_wave: hoisted to tests/close-out.prelude.sh (a later part reads it)
 # printed_row -> the row the last close printed for the epic plan; printed_adr_cell -> its ADRs cell, trimmed.
 printed_row() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: //p'; }
 printed_adr_cell() { printed_row | awk -F'|' '{ c = $6; gsub(/^[ \t]+|[ \t]+$/, "", c); print c }'; }
@@ -124,8 +121,7 @@ mk_spec "$T86B" "-"
 /usr/bin/grep -v '^adrs:' "$T86B/$PLAN_REL" > "$T86B/plan.tmp" && mv "$T86B/plan.tmp" "$T86B/$PLAN_REL"
 PRE_86B="$(presence_state "$T86B")/$(sha_of "$T86B/$PLAN_REL")/$(sha_of "$T86B/$EPIC_REL")"
 run_close "$T86B" run
-# WAVE-33 T8: a wave with no adrs: in spec or plan used to keep `<fill: ADRs>` in the cell
-# and exit 0; the epic row is now written whole, so close-out refuses, naming the field, before any act.
+# The epic row is written whole, so a wave with no adrs: in spec or plan is refused, naming the field, before any act.
 expect_eq "86.2a: a wave with no adrs: in spec or plan is refused (rc 2), naming the field" "2/yes" \
   "$CO_RC/$(contains "$CO_OUT" "adrs:")"
 expect_eq "86.2b: …no placeholder was written: the epic table carries no wave 01 row, and nothing else changed" "0/yes" \
@@ -164,7 +160,7 @@ plant_tmp_session "$P5" "$TS_SID_B"
 
 sleep 3600 &
 TS_B_PID=$!
-TS_LIVE_PIDS="${TS_LIVE_PIDS} ${TS_B_PID}"
+TS_LIVE_PIDS="${TS_LIVE_PIDS} $(own_pid "$TS_B_PID")"
 mkdir -p "$SB_HOME/.claude/sessions"
 jq -nc --arg sid "$TS_SID_B" --argjson pid "$TS_B_PID" --arg cwd "$P5" \
   '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "$SB_HOME/.claude/sessions/${TS_SID_B}.json"
@@ -208,7 +204,7 @@ for c in engaged roster patrol preflight sweeper; do
 done
 expect_eq "5.9: .bionic/tmp/ is empty afterwards — nothing here is live" "0" "$(tmp_entries "$P6")"
 
-# ---------- wave-25 T15: the workspace record (`workspaces-<sid>.state`, written by
+# ---------- the workspace record (`workspaces-<sid>.state`, written by
 # spawn-worktree.sh create) and the gate file (`gate-<sid>.state`, written by
 # hooks/permission-answer.sh) are session-keyed too. B (still live from above)
 # keeps both through A's close-out; A's own and dead D's go.
@@ -247,7 +243,7 @@ roster_row_fixture session="$TS_SID_A" name=w-live agent_id=alive-1111 \
   launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$P8/.bionic/tmp/roster-$TS_SID_A.state"
 sleep 3600 &
 TS_C_PID=$!
-TS_LIVE_PIDS="${TS_LIVE_PIDS} ${TS_C_PID}"
+TS_LIVE_PIDS="${TS_LIVE_PIDS} $(own_pid "$TS_C_PID")"
 jq -nc --arg sid "$TS_SID_C" --argjson pid "$TS_C_PID" --arg cwd "$P8" \
   '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "$SB_HOME/.claude/sessions/${TS_SID_C}.json"
 expect_eq "SC-0 precondition: the four planted scratch files stand, and w-live reads open on A's roster" "4|w-live" \
