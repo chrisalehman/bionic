@@ -155,15 +155,15 @@ expect_contains "B0 setup: the gate promises the fixture suite 700 s, read as th
   "$(bash -c '. "$1/payload/scripts/lib/gate.sh" && _gate_store && _gate_promise shared.test.sh "$2"' _ "$BIONIC_SCRIPTS_DIR" "$BR")"
 poke "$BR" brief T1 bar-T1
 expect_eq "B1 a row with one suite over the bar renders (exit 0)" "0" "$RC"
-expect_eq "B2 the suite is left out of the landing set, the one under the bar stays" "Lands-on: a.test.sh" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
+expect_eq "B2 the suite is left out of the landing set, the one under the bar stays" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
 expect_eq "B3 …and kept in the row's suites" "Suites: a.test.sh, shared.test.sh" "$(grep '^Suites:' "$BD/bar-T1.md")"
 expect_contains "B4 …and named on a line of the brief, with its promise and the bar" \
   "shared.test.sh promises 700s, over the landing bar of 600s" "$(cat "$BD/bar-T1.md")"
 poke "$BR" brief T2 bar-T2
-expect_eq "B5 a row whose suites are all under the bar lands on them all (beside B2, the same reader)" "Lands-on: b.test.sh" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
+expect_eq "B5 a row whose suites are all under the bar lands on them all (beside B2, the same reader)" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
 expect_absent "B5b …and no line names a bar" "landing bar" "$(cat "$BD/bar-T2.md")"
 bar_cost b.test.sh 700; poke "$BR" brief T2 bar-T2
-expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
+expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
 # THE BAR IS JUDGED QUIET: the same kept lines print the same verdict at a busy load and at a quiet one. 400, 400 and 700
 # seconds under load 1, 1 and 4 promise 400 at a quiet load and 700 (the largest kept) at load 5; three 1000s under load 1
 # are over the bar at every load.
@@ -177,13 +177,13 @@ bar_at() {  # <busy now> <name> -> the brief of T1 rendered under that load
 bar_loaded shared.test.sh 400:1 400:1 700:4; bar_loaded a.test.sh 5:1 5:1 5:1
 bar_at 5 bar-busyq-T1; bar_at 0 bar-calmq-T1
 expect_eq "B7 a suite whose kept lines promise 700 s at load 5 stays in Lands-on at load 5: the bar asks it quiet, 400 s" \
-  "Lands-on: a.test.sh, shared.test.sh" "$(grep '^Lands-on:' "$BD/bar-busyq-T1.md")"
-expect_eq "B7b …and at load 0 the brief is the same" "Lands-on: a.test.sh, shared.test.sh" "$(grep '^Lands-on:' "$BD/bar-calmq-T1.md")"
+  "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyq-T1.md")"
+expect_eq "B7b …and at load 0 the brief is the same" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmq-T1.md")"
 expect_absent "B7c …and no line names a bar at either load" "landing bar" "$(cat "$BD/bar-busyq-T1.md" "$BD/bar-calmq-T1.md")"
 bar_loaded shared.test.sh 1000:1 1000:1 1000:1
 bar_at 5 bar-busyo-T1; bar_at 0 bar-calmo-T1
-expect_eq "B8 a suite over the bar at a quiet load is left out at load 5" "Lands-on: a.test.sh" "$(grep '^Lands-on:' "$BD/bar-busyo-T1.md")"
-expect_eq "B8b …and at load 0, the same" "Lands-on: a.test.sh" "$(grep '^Lands-on:' "$BD/bar-calmo-T1.md")"
+expect_eq "B8 a suite over the bar at a quiet load is left out at load 5" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyo-T1.md")"
+expect_eq "B8b …and at load 0, the same" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmo-T1.md")"
 expect_contains "B8c …named with its promise at load 5" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-busyo-T1.md")"
 expect_contains "B8d …and at load 0 the same line" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-calmo-T1.md")"
 
@@ -221,7 +221,7 @@ ta_add "$LR" T11 4 build "Fix T11. The defect is gone." bionic:implementor '—'
 LO_OUT="$OUT"
 expect_eq "LO0 setup: the row is born (exit 0)" "0" "$RC"
 poke "$LR" brief T11 lo-T11
-expect_eq "LO1 AC-3.1 the brief of a row whose section names suites lands on them" "Lands-on: x.test.sh, y.test.sh" "$(lo_lands lo-T11)"
+expect_eq "LO1 AC-3.1 the brief of a row whose section names suites lands on them" "Lands-on: x.test.sh, y.test.sh  # the landing runs these once" "$(lo_lands lo-T11)"
 expect_eq "LO1b …and its birth names the same suites, not none" "task-add — T11 lands on x.test.sh, y.test.sh." "$(lo_born T11)"
 expect_absent "LO1c …and does not say it lands none (beside LO1b, the same line)" "lands none" "$(lo_born T11)"
 
@@ -229,14 +229,14 @@ lo_cost y.test.sh 700
 ta_add "$LR" T14 4 build "Fix T14. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l4.sh" --born "$LO_REC#2"
 LO_OUT="$OUT"
 poke "$LR" brief T14 lo-T14
-expect_eq "LO2 a suite over the landing bar leaves the brief's Lands-on" "Lands-on: x.test.sh" "$(lo_lands lo-T14)"
+expect_eq "LO2 a suite over the landing bar leaves the brief's Lands-on" "Lands-on: x.test.sh  # the landing runs these once" "$(lo_lands lo-T14)"
 expect_contains "LO2b …and the birth names the same set" "task-add — T14 lands on x.test.sh." "$(lo_born T14)"
 expect_contains "LO2c …and says the suite left out for the bar, as the brief does" "y.test.sh promises 700s, over the landing bar of 600s" "$(lo_born T14)"
 
 ta_add "$LR" T12 4 build "Fix T12. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l2.sh, tests/f.test.sh" --born "$LO_REC#3"
 LO_OUT="$OUT"
 poke "$LR" brief T12 lo-T12
-expect_eq "LO3 a section naming none falls back on the Files cell's suite in the brief" "Lands-on: f.test.sh" "$(lo_lands lo-T12)"
+expect_eq "LO3 a section naming none falls back on the Files cell's suite in the brief" "Lands-on: f.test.sh  # the landing runs these once" "$(lo_lands lo-T12)"
 expect_eq "LO3b …and the birth says the same" "task-add — T12 lands on f.test.sh." "$(lo_born T12)"
 
 ta_add "$LR" T13 4 build "Fix T13. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l3.sh" --born "$LO_REC#4"

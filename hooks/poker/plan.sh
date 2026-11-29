@@ -276,7 +276,8 @@ poker_marked_runs() {  # <runs, marked> -> one run per line
 #   Suites, Lands-on    the row's `suites` / `lands-on` cells when the table has them and the row fills them;
 #                       else the *.test.sh entries of Files by file name; else, for a row whose Files write
 #                       code, the slot marked for the orchestrator, never none; `Suites: none` and
-#                       `Lands-on: none <reason>` only for a row that writes no code
+#                       `Lands-on: none <reason>` only for a row that writes no code; a Lands-on naming suites
+#                       ends on the scaffold's note that the landing runs them once, a note the lift drops
 #   Row                 the row's id
 # The file starts with the scaffold lines, so no prose after them is a label's first hit (lib/brief.sh
 # `brief_contract` reads a label's first line). A re-render keeps everything from `## Judgment` on: that section is the
@@ -1318,7 +1319,7 @@ EOF
 
     # THE SUITES AND WHAT THE ROW LANDS ON are the one reader's answer, the one the birth line asks.
     poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
-    BRF_SUITES="$PRS_SUITES"; BRF_LANDS="$PRS_LANDS"; BRF_SUITE_SLOT="$PRS_SLOT"; BRF_BAR="$PRS_BAR"
+    BRF_SUITES="$PRS_SUITES"; BRF_LANDS="$PRS_LANDS"; BRF_SUITE_SLOT="$PRS_SLOT"; BRF_BAR="$PRS_BAR"; BRF_LANDING="$PRS_NAMES"
 
     # WHAT A RULING GRANTED THE ROW rides every later brief of it, so a successor is born holding its predecessor's
     # grants; Lands-on stays the row's, as a grant widens a running set and not the landing's.
@@ -1398,7 +1399,7 @@ $BRF_PINNED"; fi
           "Suites")            printf '%s: %s\n' "$BRF_L" "$BRF_SUITES" ;;
           "Questions")         [ "$BRF_KIND" != review ] || printf '%s: %s\n' "$BRF_L" "${BRF_QLINE:-<ORCHESTRATOR: the row declares no questions>}" ;;
           "Row")               printf '%s: %s\n' "$BRF_L" "$BRF_ID" ;;
-          "Lands-on")          printf '%s: %s\n' "$BRF_L" "$BRF_LANDS" ;;
+          "Lands-on")          printf '%s: %s%s\n' "$BRF_L" "$BRF_LANDS" "${BRF_LANDING:+  # the landing runs these once}" ;;
           "Lands-by")          printf '%s: bash %s ready --within <seconds under your Bash timeout>\n' "$BRF_L" "$BRF_LANDSH" ;;
           "Lands-red")         [ -z "$BRF_RED" ] || printf '%s: %s\n' "$BRF_L" "$BRF_RED" ;;
           "Red-evidence")      [ -z "$BRF_RED" ] || printf '%s: %s/%s-red.md\n' "$BRF_L" "$BRF_RECREL" "$BRF_NAME" ;;
