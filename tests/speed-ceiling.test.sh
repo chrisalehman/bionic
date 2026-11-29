@@ -54,17 +54,40 @@ sc_n() { sed -n '1s/^starts=\([0-9]*\) .*/\1/p'; }   # a count's print -> its st
 expect_eq "CEIL-0 a \$(cat …) and both sides of a pipeline are counted (the counter proved)" 3 \
   "$(cd "$FC_DIR/clone" && . tests/lib/speed.sh && sp_traced "$FC_DIR/speed/plain" probe /dev/null bash -c 'x=$(cat /dev/null); cat /dev/null | cat' | sc_n)"
 SC_COUNTS="$TMPROOT/counts"; : > "$SC_COUNTS"   # each key measured once, so §WALLS reads the count §CEILING took
+sc_within() { [ "${1:-x}" -le "${2:-0}" ] 2>/dev/null && echo 1 || echo 0; }   # <count> <line> -> 1 when the count is inside the line
+sc_word() { local w; for w in $2; do [ "${w%=*}" != "$1" ] || { echo "${w#*=}"; return; }; done; }   # <name> <name=count words> -> that name's number
+sc_counted() { awk -v k="$1" '$1 == k { print $2; exit }' "$SC_COUNTS"; }   # <key> -> the count §CEILING measured for it
 for SC_C in $SC_CEILING; do
   SC_L="$(cd "$FC_DIR/clone" && SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count "${SC_C%=*}" 2>&1 | sc_n)"
   printf '%s %s\n' "${SC_C%=*}" "${SC_L:-}" >> "$SC_COUNTS"
-  expect_eq "CEIL-1 ${SC_C%=*} starts at most ${SC_C#*=} programs (${SC_L:-none counted})" 1 "$([ "${SC_L:-x}" -le "${SC_C#*=}" ] 2>/dev/null && echo 1 || echo 0)"
+  expect_eq "CEIL-1 ${SC_C%=*} starts at most ${SC_C#*=} programs (${SC_L:-none counted})" 1 "$(sc_within "${SC_L:-x}" "${SC_C#*=}")"
 done
+
+# THE DESIGN'S NUMBERS. A command over its design number is named here with both numbers, so a miss is stated and no
+# raised line hides it; the line it keeps is its count, so a start added to it turns CEIL-1 red.
+expect_nonempty "CEIL-2 the design's numbers were read from the clone (the table proved)" "${SC_DESIGN:-}"
+for SC_D in $SC_DESIGN; do
+  SC_K="${SC_D%=*}"; SC_N="$(sc_counted "$SC_K")"
+  expect_regex "CEIL-2 $SC_K has a design number and a count (the extractor proved)" '^[0-9]+ [0-9]+$' "${SC_D#*=} ${SC_N:-}"
+  [ "$(sc_within "${SC_N:-x}" "${SC_D#*=}")" = 1 ] || echo "§CEILING NAMED MISS: $SC_K starts ${SC_N:-?} programs, over its design number of ${SC_D#*=} by $(( ${SC_N:-0} - ${SC_D#*=} ))"
+done
+
+# THE PLANT. A `$(cat …)` put in the tick's path adds one start, and the same predicate that holds the tick to its line
+# reads it as over. The clone's own tick.sh is put back after the count.
+SC_TICK_SH="$FC_DIR/speed/plain/proj/hooks/poker/tick.sh"; SC_TICK_LINE="$(sc_word tick "$SC_CEILING")"; SC_TICK_N="$(sc_counted tick)"
+cp "$SC_TICK_SH" "$TMPROOT/tick.sh.kept"
+awk '{ print } !d && /^  poker_verb_tick\(\) \{$/ { print "    sc_planted=\"$(cat /dev/null)\""; d = 1 }' "$TMPROOT/tick.sh.kept" > "$SC_TICK_SH"
+expect_eq "CEIL-3 the plant is in the copy's tick (the plant proved)" 1 "$(/usr/bin/grep -c 'sc_planted=' "$SC_TICK_SH")"
+SC_PLANT_N="$(cd "$FC_DIR/clone" && SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count tick 2>&1 | sc_n)"
+cp "$TMPROOT/tick.sh.kept" "$SC_TICK_SH"
+expect_eq "CEIL-3 …it adds one start to the tick (${SC_TICK_N:-none} clean, ${SC_PLANT_N:-none} planted)" "$(( ${SC_TICK_N:-0} + 1 ))" "${SC_PLANT_N:-}"
+expect_eq "CEIL-3 …and the tick's row reads the planted count as over its line of ${SC_TICK_LINE:-none}" 0 "$(sc_within "${SC_PLANT_N:-x}" "${SC_TICK_LINE:-0}")"
 
 section "§WALLS: each hook finishes inside its registered limit at 60 ms a start, bar the one named miss"
 # fails-when: a hook starts more programs than (its hooks.json limit − 3 s quiet) ÷ 60 ms admits, so it would overrun
 # the limit the harness cancels it at. The budget is DERIVED from the hook's own `timeout` in hooks/hooks.json, not
 # retyped here, so a limit raised there raises the budget with it. The commit wall (hooks/bash-walls.sh) is the one
-# named miss, owed down by T14: it is printed with its count and its budget every run and never fails this suite, so
+# named miss: it is printed with its count and its budget every run and never fails this suite, so
 # the miss stays visible until the wall is brought under its limit.
 SW_QUIET_MS=3000; SW_MS_PER_START=60   # the quiet margin every hook keeps (3 s, the dispatch wall's own deadline gap), and a start's cost
 SW_JSON="$FC_DIR/clone/hooks/hooks.json"
@@ -78,7 +101,6 @@ sw_budget() {  # <script basename> -> the programs it may start inside its limit
   local t; t="$(sw_timeout "$1")"; case "$t" in ''|*[!0-9]*) return 1 ;; esac
   printf '%s' "$(( (t * 1000 - SW_QUIET_MS) / SW_MS_PER_START ))"
 }
-sw_count() { awk -v k="$1" '$1 == k { print $2; exit }' "$SC_COUNTS"; }   # the count §CEILING measured for a key
 expect_eq "WALL-0 the dispatch wall's registered limit is read from hooks.json (the extractor proved)" "25" "$(sw_timeout dispatch-preflight.sh)"
 expect_eq "WALL-0 …and its start budget is that limit less 3 s quiet at 60 ms a start (the formula proved)" "366" "$(sw_budget dispatch-preflight.sh)"
 # THE TABLE: every hook with a registered limit, each count key paired to the hooks.json script it fires. watch.sh is
@@ -88,9 +110,9 @@ SW_HOOKS="wall:bash-walls.sh stop:stop.sh dispatch:dispatch-preflight.sh recorde
 SW_MISS_SEEN=0; SW_PASS_SEEN=0
 for SW_H in $SW_HOOKS; do
   SW_KEY="${SW_H%%:*}"; SW_SCRIPT="${SW_H#*:}"
-  SW_B="$(sw_budget "$SW_SCRIPT")"; SW_N="$(sw_count "$SW_KEY")"
+  SW_B="$(sw_budget "$SW_SCRIPT")"; SW_N="$(sc_counted "$SW_KEY")"
   if [ "$SW_KEY" = "$SW_MISS" ]; then
-    echo "§WALLS NAMED MISS: the commit wall (${SW_SCRIPT}) starts ${SW_N:-?} programs, over its budget of ${SW_B:-?} — owed down by T14"
+    echo "§WALLS NAMED MISS: the commit wall (${SW_SCRIPT}) starts ${SW_N:-?} programs, over its budget of ${SW_B:-?} by $(( ${SW_N:-0} - ${SW_B:-0} ))"
     [ "${SW_N:-0}" -gt "${SW_B:-0}" ] 2>/dev/null && SW_MISS_SEEN=1
   else
     expect_eq "WALL-1 ${SW_KEY} (${SW_SCRIPT}) starts at most ${SW_B:-?} programs, inside its limit (${SW_N:-none counted})" 1 \
