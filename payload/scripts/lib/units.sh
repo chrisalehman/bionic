@@ -495,7 +495,7 @@ units_memoised() {  # <plan> <command> [args...]
   _UNITS_MEMO_ROWS="$(_units_once _units_rows "${1:-}" "" units_rows "${1:-}" && printf x)"
   # Inside a held command the file is the hold's, removed with it.
   if [ -z "$_UNITS_MEMO_FLOOR" ] && bionic_need root.sh bionic_new \
-     && bionic_new "${_UNITS_ONCE:+$_PROOF_HELD_DIR/units-floor}${_UNITS_ONCE:-${TMPDIR:-/tmp}/bionic-units-floor}"; then
+     && bionic_new "${_UNITS_ONCE:+$_PROOF_HELD_DIR/bionic-units-floor}${_UNITS_ONCE:-${TMPDIR:-/tmp}/bionic-units-floor}"; then
     _UNITS_MEMO_FLOOR="$BIONIC_NEW"; [ -n "$_UNITS_ONCE" ] || own=1
   fi
   shift
