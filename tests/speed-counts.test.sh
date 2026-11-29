@@ -279,14 +279,10 @@ for SC_SIZE in n 2n; do
   done
 done
 
-section "§ONCE: one fold of the run's log a command, one answer of its facts at a head"
-# fails-when: a reader in any of the commands folds the run's log for itself, or a subshell or a process the command
-# starts is not served the command's one fold, or the facts at the head are judged a second time in one command; or
-# a judgment's pending step is laid over the fold more than once a gate pass.
+section "§ONCE: one answer of a command's facts at a head, the judgment's step laid over the fold once"
+# fails-when: the facts at the head are judged a second time in one command; or a judgment's pending step is laid over
+# the fold more than once a gate pass. The fold itself is held to one in §ONE-FOLD.
 for SC_SIZE in n 2n; do
-  for SC_C in card check wall close; do
-    expect_eq "ONCE-1 ($SC_SIZE) $SC_C folds the run's log once" 1 "$(sc_count "$SC_SIZE" "$SC_C" fold)"
-  done
   for SC_C in card tick resume watch; do
     expect_eq "ONCE-2 ($SC_SIZE) $SC_C answers the facts at its head once" 1 "$(sc_count "$SC_SIZE" "$SC_C" facts)"
   done
@@ -912,6 +908,29 @@ expect_eq "ASK-3 outside a hold, asked again, the questions start programs (the 
   "$([ "$(awk 'END { print NR }' "$AQ_DIR/plain.starts" 2>/dev/null)" -ge 5 ] && echo yes)"
 expect_eq "ASK-3 …inside one, asked again, they start none" "0" "$(awk 'END { print NR }' "$AQ_DIR/held.starts" 2>/dev/null || echo -)"
 
+section "§ONE-FOLD: each of the seven commands folds the run's log once, by the reader's own count"
+# fails-when: a reader in any of the commands folds the run's log for itself, or a subshell or a process the command
+# starts is not served the command's one fold. The count is the reader's own (`fold reader_facts`, one line each time
+# the log is folded, an overlay of pending lines counted apart), at n rows and at 2n.
+# The counter is proved first, on a copy of the n snapshot: a shell that asks the facts, then asks them again in a
+# subshell, counts two folds; one that asks once counts one.
+SF_DIR="$TMPROOT/n/onefold"; rm -rf "$SF_DIR" && cp -Rp "$TMPROOT/n/snap" "$SF_DIR"
+sf_probe() {  # <asks> -> the folds a shell counted over that many asks of the facts, the second in a subshell
+  : > "$SF_DIR/count"
+  ( cd "$SF_DIR/proj" && env TMPDIR="$SF_DIR/tmp" HOME="$SF_DIR/home" BIONIC_COUNT="$SF_DIR/count" bash -c '
+      . "$1/reader.sh" || exit 2
+      reader_facts "$2" >/dev/null || exit 3
+      [ "$3" -lt 2 ] || ( reader_facts "$2" >/dev/null ) || exit 3' _ "$SC_LIB" "$SF_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" "$1" ) || echo "probe-exit $?"
+  awk '$1 == "fold" { n++ } END { print n + 0 }' "$SF_DIR/count"
+}
+expect_eq "ONE-FOLD-0 a shell that asks the facts and asks them again in a subshell counts two folds (the counter proved)" 2 "$(sf_probe 2)"
+expect_eq "ONE-FOLD-0 …and one that asks once counts one" 1 "$(sf_probe 1)"
+for SC_SIZE in n 2n; do
+  for SC_C in $SC_CMDS; do
+    expect_eq "ONE-FOLD-1 ($SC_SIZE) $SC_C folds the run's log once" 1 "$(sc_count "$SC_SIZE" "$SC_C" fold)"
+  done
+done
+
 section "§LOG: a command reads the run's log whole no more often than its ceiling"
 # fails-when: a reader in any of the commands reads the run's log whole once more, through the reader (`reader_events`)
 # or raw as the landing record (`line_lines`), in its first process or any it starts. Each ceiling is the command's
@@ -933,14 +952,14 @@ SC_L="$(sc_count f card log)"
 expect_eq "LOG-1 (f) the card over the run with a fixed finding reads the log whole at most $SC_LOG_MOST_FCARD times ($SC_L)" 1 \
   "$([ "$SC_L" -le "$SC_LOG_MOST_FCARD" ] && echo 1 || echo 0)"
 
-section "§READ-ONCE: the tick, resume and the watcher's pass each fold the log once, read the table once and pass the statuses once"
-# fails-when: a reader of the tick or of resume folds the run's log for itself (the sheet's ledger reader, a recap read),
+section "§READ-ONCE: the tick, resume and the watcher's pass each read the table once and pass the statuses once"
+# fails-when: a reader of the tick or of resume reads the table or passes every row's status for itself (the sheet's ledger reader, a recap read),
 # or a process the command starts (the judge the card asks, the tick resume runs) reads the plan's table or passes every
 # row's status again, though the plan and the facts it reads are the ones the command already read.
 for SC_SIZE in n 2n; do
   for SC_C in tick resume watch; do
-    expect_eq "RO-1 ($SC_SIZE) $SC_C: one fold of the log, one read of the table, one status pass" "1 1 1" \
-      "$(sc_count "$SC_SIZE" "$SC_C" fold) $(sc_count "$SC_SIZE" "$SC_C" table) $(sc_count "$SC_SIZE" "$SC_C" status)"
+    expect_eq "RO-1 ($SC_SIZE) $SC_C: one read of the table, one status pass" "1 1" \
+      "$(sc_count "$SC_SIZE" "$SC_C" table) $(sc_count "$SC_SIZE" "$SC_C" status)"
   done
 done
 
