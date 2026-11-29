@@ -1,7 +1,6 @@
 #!/bin/bash
 # tests/close-out-7.test.sh — payload/scripts/close-out.sh, part 7: §NEIGHBOUR.
 #
-# A short part of its own beside the six cut from one close-out.test.sh, so it lands under the landing's suite bar.
 # Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
 #
 # Usage: bash tests/close-out-7.test.sh
@@ -23,7 +22,7 @@ for s in "$NB_A" "$NB_B"; do
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT/payload" "$PNB" > "$PNB/.bionic/tmp/loaded-$s.state"
   printf 'roster for %s\n' "$s" > "$PNB/.bionic/tmp/roster-$s.state"
 done
-sleep 3600 & NB_PID=$!; TS_LIVE_PIDS="$TS_LIVE_PIDS $NB_PID"
+sleep 3600 & NB_PID=$!; TS_LIVE_PIDS="$TS_LIVE_PIDS $(own_pid $NB_PID)"
 mkdir -p "$SB_HOME/.claude/sessions"
 jq -nc --arg sid "$NB_B" --argjson pid "$NB_PID" --arg cwd "$PNB" '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "$SB_HOME/.claude/sessions/$NB_B.json"
 NB_T="$SB_HOME/.claude/projects/$(cd "$PNB" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$NB_B.jsonl"; mkdir -p "${NB_T%/*}"

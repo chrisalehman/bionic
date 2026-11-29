@@ -33,6 +33,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 # The one bound-marker builder: new_roster binds its session.
 . "$(dirname "$0")/lib/bound-marker.sh"
@@ -52,8 +53,7 @@ GATE_SRC="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/landing-gate-test.XXXXXX")" && pwd)"
 BG_PIDS=""
 cleanup() {
-  local p
-  for p in $BG_PIDS; do kill -9 "$p" 2>/dev/null; done
+  own_end $BG_PIDS
   chmod -R u+rwX "$SANDBOX" 2>/dev/null
   rm -rf "$SANDBOX"
 }
@@ -169,7 +169,7 @@ stop_payload() {  # <cwd> <session_id> <stop_hook_active> [live-agent-id...]
 JSON
 }
 
-# THE LANDING EVENT FOR A TEAMMATE (session-20260815-landing-supervision, T2). The key set is
+# THE LANDING EVENT FOR A TEAMMATE. The key set is
 # t1-probe-report.md §2.1's verbatim SubagentStop capture: agent_id (the TRANSCRIPT form),
 # agent_type (which carries the dispatch NAME for a teammate and the subagent TYPE for an
 # async dispatch — both readings are right, for different dispatch modes), agent_transcript_path,
@@ -358,7 +358,7 @@ run_gate() {  # <gate path> <payload json>
       ${GATE_VERBOSE:+BIONIC_WALL_VERBOSE=$GATE_VERBOSE} bash "$gate" < "$SANDBOX/payload.json" ) \
     > "$SANDBOX/gate.out" 2> "$SANDBOX/gate.err" &
   local pid=$!
-  BG_PIDS="$BG_PIDS $pid"
+  BG_PIDS="$BG_PIDS $(own_pid $pid)"
   local waited=0
   while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 200 ]; do
     sleep 0.1; waited=$((waited + 1))
@@ -632,13 +632,13 @@ MARKER="$SANDBOX/bionic-landing-gate-marker-91744.sh"
 printf '#!/bin/bash\nsleep 60\n' > "$MARKER"
 chmod +x "$MARKER"
 "$MARKER" & MARKER_PID=$!
-BG_PIDS="$BG_PIDS $MARKER_PID"
+MARKER_REC="$(own_pid $MARKER_PID)"; BG_PIDS="$BG_PIDS $MARKER_REC"
 add_row "$R8B" name=claimed-row agent_id="$AID_A" deliverable=.bionic/docs/record/never.md \
   claims="$MARKER" launched_at="$(iso_ago 600)"
 run_gate "$GATE" "$(stop_payload "$R8B" "$SID" false)"
 expect_eq "8b: a STILL-LIVE row passes" "pass" "$(lg_verdict)"
 expect_empty "8b: …silently" "$OUT_STDERR"
-kill -9 "$MARKER_PID" 2>/dev/null
+own_end "$MARKER_REC"
 
 # AMBIGUOUS: two contracts share one name, so no reader can tell whose artifact is whose.
 R8C="$(make_wave_repo r8c)"

@@ -1,11 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-sweeper.sh — the landing verdict and the ack that closes a row.
 #
-# Governing design: .bionic/docs/specs/epic-16-landing-contract/
-# wave-02-fact-based-supervision.spec.md §Design (deletion inventory, interview-ratified
-# 2026-08-11), succeeding epic-15 wave-04's watcher spec. Serves AC-9 (the deleted
-# watch-half leaves nothing behind) and carries wave-01's verdict coverage forward intact.
-#
 # WHAT THIS SUITE DRIVES. The sweeper is no resident watcher: nothing here starts a
 # background process, and every case is one foreground invocation that reads the disk and
 # exits. The prose threshold parser is driven through `verdict`'s STILL-LIVE path
@@ -35,6 +30,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 # Overridable so this suite can be driven against a MUTATED COPY of the sweeper without the
 # shipped file ever being modified — the same substitution
@@ -46,8 +42,7 @@ TMPROOT="$(mktemp -d)"
 BG_PIDS=""
 
 cleanup() {
-  local p
-  for p in $BG_PIDS; do kill -9 "$p" 2>/dev/null; done
+  own_end $BG_PIDS
   chmod -R u+rwX "$TMPROOT" 2>/dev/null
   rm -rf "$TMPROOT"
 }
@@ -61,12 +56,7 @@ SID_FOREIGN="0e91c355-77aa-42d6-b0e8-3c1f2a94d7e0"
 # assertion helpers
 #
 # expect_eq, expect_contains, expect_absent, expect_true, expect_false are the
-# framework's (tests/lib/assert.sh) — S9b removed the private shadows here.
-# expect_matches was this suite's own name for the framework's expect_regex
-# (same ERE, same argument order, pure rename — S1b/A-17 mapping table); its one
-# call site below is renamed too, and the rename also removes a
-# `printf | grep -qE` pipeline that was exposed to the SIGPIPE-141 false-fail on
-# a large value (assert.sh docblock, "the value is matched with a herestring").
+# framework's (tests/lib/assert.sh).
 
 # sandbox + fixture builders
 
@@ -152,7 +142,7 @@ sweep() {  # <repo> <args...> -> sets OUT, RC
   ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
     > "$TMPROOT/sweep.out" 2>&1 &
   local p=$! i=0
-  BG_PIDS="$BG_PIDS $p"
+  BG_PIDS="$BG_PIDS $(own_pid $p)"
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( SWEEP_BOUND * 10 )) ]; do
     sleep 0.1; i=$((i+1))
   done
@@ -174,7 +164,7 @@ sweep_streams() {  # <repo> <args...> -> sets OUT, ERR, RC
   ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
     > "$TMPROOT/sweep.out" 2> "$TMPROOT/sweep.err" &
   local p=$! i=0
-  BG_PIDS="$BG_PIDS $p"
+  BG_PIDS="$BG_PIDS $(own_pid $p)"
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( SWEEP_BOUND * 10 )) ]; do
     sleep 0.1; i=$((i+1))
   done
@@ -419,7 +409,7 @@ expect_contains "a | inside an acked name is folded to a space on its ledger lin
 expect_absent "…so the name writes no by= field of its own" "|by=forged" \
   "$(grep 'event=ack' "$(ledger_of "$R6P")" 2>/dev/null)"
 
-# --- the FIRST ack over an existing ledger says nothing on stderr (live-caught, post-w4) ---
+# --- the FIRST ack over an existing ledger says nothing on stderr ---
 #
 # The state a live session hit: a ledger that exists and carries lines, no ack journalled
 # yet, and a name whose roster row is not there. The ack succeeded and still printed a shell
@@ -688,7 +678,7 @@ add_row "$RVB" name=row-waived duration="4 hours" launched_at="$L9B" \
         waiver="exploratory probe: no artifact expected"
 CLAIM9="$TMPROOT/bionic-verdict-marker-55831.sh"
 printf '#!/bin/bash\nsleep 120\n' > "$CLAIM9"; chmod +x "$CLAIM9"
-bash "$CLAIM9" & CLAIM9PID=$!; BG_PIDS="$BG_PIDS $CLAIM9PID"
+bash "$CLAIM9" & CLAIM9PID=$!; CLAIM9REC="$(own_pid $CLAIM9PID)"; BG_PIDS="$BG_PIDS $CLAIM9REC"
 add_row "$RVB" name=row-live claims="$CLAIM9" deliverable="$RVB/never3.md" duration="4 hours" \
         launched_at="$L9B"
 
@@ -715,7 +705,7 @@ expect_absent "verdict <name>: the sibling rows are not answered for" "row-unmet
 sweep "$RVB" verdict row-unmet
 expect_eq "verdict <name>: an UNMET row exits 1" "1" "$RC"
 expect_contains "verdict <name>: …and names its conjunct" "missing=$RVB/never.md" "$OUT"
-kill -9 "$CLAIM9PID" 2>/dev/null; wait "$CLAIM9PID" 2>/dev/null
+own_end "$CLAIM9REC"; wait "$CLAIM9PID" 2>/dev/null
 sweep "$RVB" verdict row-live
 expect_eq "the same row once its claimed process is gone: UNMET" "1" "$RC"
 expect_contains "…and the conjunct is named" "missing=$RVB/never3.md" "$OUT"

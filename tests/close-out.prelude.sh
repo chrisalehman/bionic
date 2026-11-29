@@ -1,17 +1,15 @@
 # tests/close-out.prelude.sh — THE HALF OF THE CLOSE-OUT SUITE EVERY PART SHARES.
 #
-# Sourced by tests/close-out-1.test.sh through -4, after tests/lib/assert.sh, regression-fixture.sh and
+# Sourced by each tests/close-out-<n>.test.sh, after tests/lib/assert.sh, regression-fixture.sh and
 # roster-row.sh. It is not a suite: the runner launches `*.test.sh` only. It sits beside the parts rather than
 # under tests/lib/ so the reads index follows it from each part's `source` line, one hop (lib/anchors.sh, the
-# prelude hop), and an edit to it is answered with these four suites, not the full run.
+# prelude hop), and an edit to it is answered with those suites, not the full run.
 #
-# WHY FOUR PARTS. One close-out suite would promise past the suite bar (lib/line.sh LINE_SUITE_BAR), so no
-# writer's `ready --within` could hold it. It is cut at
-# section boundaries into four suites of about equal cost, every section kept whole and in its order.
+# WHY PARTS. One close-out suite would outrun the suite bar (lib/line.sh LINE_SUITE_BAR), so it is cut at section
+# boundaries, every section kept whole and in its order.
 #
 # WHAT IT HOLDS. The sandbox and the pins, the drivers every section uses, and each helper or constant a section
-# defined that a section in a LATER part calls. The fixture builders are tests/lib/close-out-fixture.sh, loaded here. A hoisted block is marked with the section
-# it came from, and that section keeps a one-line pointer where it stood.
+# defined that a section in a LATER part calls. The fixture builders are tests/lib/close-out-fixture.sh, loaded here.
 #
 # WHAT IT NEVER HOLDS. A fixture: a repository one section builds and a later one reads is not a helper, so
 # those sections share a part instead (§PARKED builds the repository §ONE-WRITER reads; both are part 4).
@@ -47,13 +45,12 @@ HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 # the cleanup below would remove it: the sandbox is made, or the suite stops here.
 SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/close-out-test.XXXXXX")" && cd "$d" && pwd -P)" \
   || { echo "close-out.prelude.sh: no sandbox under ${TMPDIR:-/tmp}" >&2; exit 1; }
-# TS_LIVE_PIDS -> processes §tmp-spares spawns to stand in for a live neighbour session
-# (session-sweep.test.sh:79's trick: a real `kill -0`-able pid, never this shell's own).
-# The EXIT trap kills every one; nothing here waits on them.
+# TS_LIVE_PIDS -> `own_pid` records of what a section starts; the EXIT trap ends them, nothing waits on them.
+[ -r "$CO_HERE/lib/own-pid.sh" ] && . "$CO_HERE/lib/own-pid.sh" \
+  || { echo "close-out.prelude.sh: cannot load $CO_HERE/lib/own-pid.sh" >&2; exit 1; }
 TS_LIVE_PIDS=""
 cleanup() {
-  local p
-  for p in $TS_LIVE_PIDS; do kill -9 "$p" 2>/dev/null; done
+  own_end $TS_LIVE_PIDS
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT

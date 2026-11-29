@@ -1,8 +1,7 @@
 #!/bin/bash
-# tests/close-out-6.test.sh — payload/scripts/close-out.sh, part 6 of 6: sections RUNS through §REG.
+# tests/close-out-6.test.sh — payload/scripts/close-out.sh, part 6 of 6: sections RUNS through §OWN.
 #
-# THE SUITE IS SIX PARTS: one close-out.test.sh outran the suite bar, so it runs as parts cut at section boundaries,
-# and the two longest were cut again by the seconds of one run: RUNS through §REG left close-out-3 for this part.
+# The close-out suite runs as parts cut at section boundaries, each under the suite bar.
 # Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
 #
 # Usage: bash tests/close-out-6.test.sh
@@ -38,12 +37,12 @@ pr_shim() {  # <log> -> a stand-in shim on that log, its pid file written; the p
 }
 PR_LOG="$PR_RUNS/w-orph-o.test.sh.log"; PR_PID="$(pr_shim "$PR_LOG")"
 printf '2026-10-08T00:00:02Z\to.test.sh\t§sec-orph\n' > "$PR_LOG.progress.tsv"
-TS_LIVE_PIDS="$TS_LIVE_PIDS ${PR_PID:-}"
+TS_LIVE_PIDS="$TS_LIVE_PIDS $(own_pid "${PR_PID:-}")"
 expect_true "RUNS.0 precondition: the orphan's shim is alive" kill -0 "${PR_PID:-0}"
 # The session closing the run is bound to it, so a hand act would reach its log: a person's stop of a second run, with
 # its reason, is one hand event there; the close's own sweep, the tool working, adds none.
 printf 'plan=%s\nengaged_at=2026-10-08T00:00:00Z\n' "$PR/$PLAN_REL" > "$PR/.bionic/tmp/engaged-fixture.state"
-PR_HAND="$PR_RUNS/w-hand-h.test.sh.log"; TS_LIVE_PIDS="$TS_LIVE_PIDS $(pr_shim "$PR_HAND")"
+PR_HAND="$PR_RUNS/w-hand-h.test.sh.log"; TS_LIVE_PIDS="$TS_LIVE_PIDS $(own_pid "$(pr_shim "$PR_HAND")")"
 ( cd "$PR" && HOME="$SB_HOME" CLAUDE_CODE_SESSION_ID=fixture bash "$REPO_ROOT/hooks/session-poker.sh" stop-run "$PR_HAND" --why 'a person stopped it' ) >/dev/null 2>&1
 pr_hands() { /usr/bin/grep '^run/v1|ev=hand|what=stop-run|' "$PR/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | sed 's/.*|why=\([^|]*\)|.*/\1/' | paste -sd'|' -; }
 expect_eq "RUNS.0b precondition: a person's stop with its reason is one hand event in the run's log" "a person stopped it" "$(pr_hands)"
@@ -221,5 +220,15 @@ expect_eq "REG-2 …which prints the whole suite red at the whole run's head, th
   "red at ${PAH_F:0:8}, 2 landings before this head|yes" \
   "$(pah_cont_state "$PAH_P/$CONT_REL")|$(/usr/bin/grep -qF "the regression: whole suite red at ${PAH_F:0:8}, 2 landings before this head (proved 2026-10-04T12:00:00Z, record/wave-01-fixture/regression-run-$PAH_F.log)" "$PAH_P/$CONT_REL" && echo yes)"
 expect_absent "REG-3 …and never says the whole run holds" "holds at" "$(/usr/bin/grep -F 'the regression: ' "$PAH_P/$CONT_REL")"
+
+section "§OWN: tests/lib/own-pid.sh ends a recorded process only while its pid is the one recorded"
+# fails-when: own_end kills a live pid whose start is not the record's (a pid reused by another suite), or spares its own.
+sleep 30 & OWN_A="$(own_pid $!)"; sleep 30 & OWN_B=$!; TS_LIVE_PIDS="$TS_LIVE_PIDS $OWN_A $(own_pid $OWN_B)"
+expect_nonempty "OWN-0 the record holds the start" "${OWN_A#*:}"
+own_end "$OWN_B:Thu_Jan__1_00:00:00_1970" "$OWN_A"; wait "${OWN_A%%:*}" 2>/dev/null
+expect_eq "OWN-1 a record whose start differs spares the live pid; the process's own record ends it" "alive|gone" \
+  "$(ps -o stat= -p $OWN_B | /usr/bin/grep -qv Z && echo alive)|$(kill -0 ${OWN_A%%:*} 2>/dev/null || echo gone)"
+own_end "$(own_pid $OWN_B)"; wait $OWN_B 2>/dev/null
+expect_false "OWN-2 …and its own record ends that pid" kill -0 $OWN_B
 
 finish
