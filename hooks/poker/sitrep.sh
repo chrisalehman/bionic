@@ -37,7 +37,7 @@ EOF2
 # does not track says so on each line, so no State line is ever left to be typed.
 handoff_tree_lines() {  # <root> -> the branch:, head: and uncommitted lines
   local br h dirt
-  if ! git -C "$1" rev-parse --git-dir >/dev/null 2>&1; then
+  if ! is_repo "$1"; then
     printf 'branch: none — not a git repository\nhead: none — not a git repository\n'
     printf 'uncommitted: unverified — not a git repository\n'
     return 0
@@ -1949,7 +1949,7 @@ sitrep_tick_line() {
       exit 2
     fi
     [ "$HO_HAD_HOME" = yes ] || printf '*\n' > "$HO_ROOT/.bionic/.gitignore"
-    if git -C "$HO_ROOT" rev-parse --git-dir >/dev/null 2>&1 && ! git -C "$HO_ROOT" check-ignore -q "$HO_FILE" 2>/dev/null; then
+    if is_repo "$HO_ROOT" && ! git -C "$HO_ROOT" check-ignore -q "$HO_FILE" 2>/dev/null; then
       [ -e "${HO_FILE%/*}/.gitignore" ] || printf '*\n' > "${HO_FILE%/*}/.gitignore"
     fi
     # THE COMPOSED HALF.

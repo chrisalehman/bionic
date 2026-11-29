@@ -14,6 +14,7 @@
 #   §DUTY  an agent's refusal goes out as one fixed line, its whole reason kept for the duty verb.
 #   §NEEDS  a refusal that needs a person is an event on the bound plan's landing record.
 #   §ROW-VERBS  each refusal of start, rule, amend and the landing's returns ends on a line run: with a command.
+#   §ON-YOU  the tick's ordinary row and the poker's header both name the ON-YOU band.
 #
 # THE SHAPES ARE ASSERTED LITERALLY, NOT READ BACK OUT OF THE TABLE. §2's exit2 rows say
 # what the stream IS — a verdict line, then the detail behind it — as a literal
@@ -1000,5 +1001,13 @@ printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | T
   roster_dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$RSP" )
 rv_ready rv24 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RS"
 expect_contains "(rv24) …after its STALE line" "STALE T1 AC-9.1" "$LL_OUT"
+
+
+section "§ON-YOU — the tick's two lists of its decisions name ON-YOU in its printed words"
+OY="$(bash -c '. "$1" && refuse_ordinary' _ "$LIB" | awk -F'|' '$1 == "tick"')"
+expect_eq "(oy1) the tick's ordinary row keeps NOTIFY's word and names ON-YOU" "decision=NOTIFY|1" \
+  "$(printf '%s' "$OY" | cut -d'|' -f4)|$(printf '%s' "$OY" | grep -c 'decision=ON-YOU .*the run waits only on you')"
+expect_eq "(oy2) the poker's header lists QUIET and ON-YOU among its decisions" "QUIET ON-YOU" \
+  "$(sed -n '/^# DECISIONS/,/^# Exit codes/s/^#   \([A-Z][A-Z-]*\) .*/\1/p' "$REPO_ROOT/hooks/session-poker.sh" | tail -n 2 | paste -sd' ' -)"
 
 finish

@@ -55,7 +55,7 @@ _handoff_root() {  # <plan> [<root>] -> the root the pointer resolves against
 handoff_home_file() {  # <root> <slug>
   local e day
   e="$(time_now)"
-  day="$(date -r "$e" +%Y-%m-%d 2>/dev/null || date -d "@$e" +%Y-%m-%d 2>/dev/null)"
+  day="$(time_local "$e" %Y-%m-%d)"
   printf '%s/%s/%s-%s.md\n' "$1" "$HANDOFF_HOME" "$day" "$2"
 }
 
