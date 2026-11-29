@@ -664,16 +664,17 @@ expect_eq "REPLY-11 reply all default over an open waive:adversarial item exits 
 expect_regex "REPLY-11b …writing the waiver at the working head with the reply's words" \
   "^run/v1\|ev=waiver\|question=adversarial\|head=$FC_R\|by=Dana Fixture\|said=$FC_WD\|at=[0-9T:Z-]+\$" "$(/usr/bin/grep -F '|question=adversarial|' "$FC_REC/run.log" 2>/dev/null | log_untag)"
 # fails-when: after the reply the register still holds an ask the card numbered, or one waiting on the person it never
-# showed. The changed-run ask has no verb a reply runs, so the page shows it in its own words and it stays the person's.
-fc_four; fc_owe seal:changed; fc_page
+# showed. A pull request closed unmerged is an ask no reply runs (lib/line.sh `line_merge_ask_key`), so the page shows it in
+# its own words and it stays the person's. A changed run's ask cannot stand here: its run is held before the page renders.
+fc_four; fc_owe pr-closed:wave:01-fixture; fc_page
 FC_NUMS="$(fc_regkeys)"
 fc_numbered_open() { bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" asks | sed -n 's/.*|key=\([^|]*\)|.*/\1/p' | /usr/bin/grep -cxF "$FC_NUMS"; }
-expect_eq "REPLY-12 precondition: the five numbered asks are open; the changed-run ask is on the page in its own words" "5|yes" \
-  "$(fc_numbered_open)|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'fixture item seal:changed')"
+expect_eq "REPLY-12 precondition: the five numbered asks are open; the closed pull request's ask is on the page in its own words" "5|yes" \
+  "$(fc_numbered_open)|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'fixture item pr-closed:wave:01-fixture')"
 poke "$RFC" reply "$FC_WR"
 expect_eq "REPLY-12b reply all recommended over the four findings and the approval (exit 0)" "0" "$RC"
 expect_eq "REPLY-12c …leaves open no ask the card numbered" "0" "$(fc_numbered_open)"
-expect_eq "REPLY-12d …and none waiting on the person that the page did not show" "seal:changed" "$(fc_uasks)"
+expect_eq "REPLY-12d …and none waiting on the person that the page did not show" "pr-closed:wave:01-fixture" "$(fc_uasks)"
 expect_eq "REPLY-12e …the findings moved to fix on the reply's words" "4" "$(/usr/bin/grep -c "|ev=finding|ref=record/wave-x/adversarial.md#[1-4]|to=fix|.*|words=$FC_WR|" "$FC_REC/run.log")"
 fc_record adversarial adversarial piece "$FC_S3"
 

@@ -265,7 +265,9 @@ chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"
 : > "$TMPROOT/wall.jsonl"
 WALL="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
-wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny reason), WROW (the roster row, its clock off)
+# WROW is the live launch line: the wall records a launch `launching` before it judges it and closes a refusal `refused`,
+# and neither is a row any reader counts, so both are read past.
+wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny reason), WROW (the live roster row, its clock off)
   local p; rm -f "$(roster_of "$NR")"
   p="$(jq -n --arg s "$SID" --arg c "$NR" --arg t "$TMPROOT/wall.jsonl" --arg n "$1" --arg y "$2" --arg pr "$3" \
     '{session_id:$s, transcript_path:$t, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Agent", tool_use_id:"toolu_wall",
@@ -273,7 +275,7 @@ wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny rea
   WOUT="$(printf '%s' "$p" | ( cd "$NR" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$WALL" 2>"$TMPROOT/wall.err" ))"; WST=$?
   WR="$(printf '%s' "$WOUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null)"
   if [ -n "$WR" ]; then WV=deny; elif [ "$WST" -eq 0 ]; then WV=allow; else WV="exit$WST"; WR="$(cat "$TMPROOT/wall.err")"; fi
-  WROW="$(grep -v '^#' "$(roster_of "$NR")" 2>/dev/null | tail -1 | tr '|' '\n' | grep -v '^launched_at=' | tr '\n' '|')"
+  WROW="$(grep -v '^#' "$(roster_of "$NR")" 2>/dev/null | grep -vE '^roster-state/[^|]*\|status=(launching|refused)\|' | tail -1 | tr '|' '\n' | grep -v '^launched_at=' | tr '\n' '|')"
 }
 said_as() {  # <the verdict a row expects> -> it, or the verdict given with the wall's own words
   if [ "$WV" = "$1" ]; then printf '%s' "$1"; else printf '%s — %s' "$WV" "$WR"; fi
@@ -290,7 +292,7 @@ NCONTRACT="$WROW"
 wall w01-N1 bionic:implementor "$(tail -n +2 "$NR/$NB")"
 expect_eq "N2 the same row dispatched with its brief pasted and no file named is refused" "deny" "$(said_as deny)"
 expect_contains "N2b …the refusal names the render that fixes it" "session-poker.sh brief N1 w01-N1" "$WR"
-expect_absent "N2c …and no roster row is written (beside N1's, the same reader)" "name=w01-N1" "$WROW"
+expect_absent "N2c …and no live roster row is written (beside N1's, the same reader)" "name=w01-N1" "$WROW"
 cp "$NR/$NB" "$NBD/w01-N1-r2.md"
 wall w01-N1-r2 bionic:implementor ".bionic/docs/record/wave-01-fixture/briefs/w01-N1-r2.md"
 expect_eq "N3 a brief rendered for another name is refused" "deny" "$(said_as deny)"
