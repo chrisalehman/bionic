@@ -149,6 +149,12 @@ expect_eq "T0b: the fixture's tool directory carries no npm, brew or notebooklm"
 # be asserted rather than assumed (arms 23b/23c below).
 DOCTOR_ERR_FILE="${TMP}/doctor.stderr"
 
+# ONE PROGRAM-START COST FOR EVERY DRIVE. The NATIVE table's `starts` row prints what a program start costs,
+# timed afresh by each doctor run, so two runs of one fixture differ in that row by the machine's load alone
+# and §11's line-for-line comparison would read the minute it ran. The planted cost (lib/checks.sh's own seam)
+# holds every drive to one value; it sits under every wall's limit, so the row reads as a quiet machine's.
+export BIONIC_DOCTOR_START_MS=3
+
 run_doctor() {  # <claude-home> [shell-rc] [extra doctor args...]
   local h="$1" rcfile="${2:-$FIXTURE_RC}"
   if [ $# -ge 2 ]; then shift 2; else shift $#; fi
