@@ -442,7 +442,7 @@ ll_wide() {  # <root> <suites> [more] — the launch, its identification, then a
   [ -z "${3:-}" ] || ll_wrow "$1" status=identified suites_allowed=a.test.sh "$3"
   ll_wrow "$1" status=identified suites_allowed="$2" amended='2026-10-07T00:00:00Z widened'
 }
-ll_verdicts() {  # <root> -> `suite:result` of each verdict on the row's candidate (a red is asked once more at the head)
+ll_verdicts() {  # <root> -> `suite:result` of each verdict on the row's candidate (a red is asked once more at the head, and seen twice on it before it returns)
   local k
   k="$(ll_field "$(ll_ev "$1" candidate | head -1)" commit)"
   ll_ev "$1" verdict | grep -F "|commit=${k}|" | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'
@@ -454,7 +454,7 @@ ll_verb "$RM1" T1
 KM1="$(ll_field "$(ll_ev "$RM1" candidate)" commit)"
 expect_eq "(r6e) a row amended to a b, b red on the candidate: ready exits 1, RED naming b" \
   "1 RED T1 b.test.sh $RM1/.bionic/docs/record/wave-x/line/T1-b-${KM1:0:12}.log" "$LL_RC $(printf '%s\n' "$LL_OUT" | head -1)"
-expect_eq "(r6e) …proved on the amended set, both suites run" "a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" \
+expect_eq "(r6e) …proved on the amended set, both suites run" "a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" \
   "$(ll_field "$(ll_ev "$RM1" ready)" suites) $(ll_verdicts "$RM1")"
 expect_eq "(r6e) …and nothing is published" "$HM1" "$(ll_head "$RM1")"
 RM2="$(ll_world)"
@@ -468,7 +468,7 @@ ll_wrow "$RM3" status=identified suites_allowed='a.test.sh b.test.sh' adopted_fr
 ll_redsuite "$RM3" T1 b
 ll_verb "$RM3" T1
 expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its suites, b red" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" ready)" suites) $(ll_verdicts "$RM3")"
+  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" ready)" suites) $(ll_verdicts "$RM3")"
 RM3b="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3b")" > "$(ll_roster "$RM3b").n" && mv "$(ll_roster "$RM3b").n" "$(ll_roster "$RM3b")"
 ll_verb "$RM3b" T1
@@ -507,7 +507,7 @@ ll_wrow "$RM4" status=identified suites_allowed='a.test.sh b.test.sh' extended='
 ll_redsuite "$RM4" T1 b
 ll_verb "$RM4" T1
 expect_eq "(r6h) a hold and an extend after the amend: still the amended set, b red (exit 1)" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4" ready)" suites) $(ll_verdicts "$RM4")"
+  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4" ready)" suites) $(ll_verdicts "$RM4")"
 RM4b="$(ll_world)"
 ll_wrow "$RM4b" status=intended suites_allowed=a.test.sh
 ll_wrow "$RM4b" status=identified suites_allowed=a.test.sh held='2026-10-07T00:10:00Z waiting on T2'
@@ -516,7 +516,7 @@ ll_wrow "$RM4b" status=identified suites_allowed='a.test.sh b.test.sh' amended='
 ll_redsuite "$RM4b" T1 b
 ll_verb "$RM4b" T1
 expect_eq "(r6h) a hold and an extend BETWEEN the launch and the amend: the same" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4b" ready)" suites) $(ll_verdicts "$RM4b")"
+  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4b" ready)" suites) $(ll_verdicts "$RM4b")"
 RM4c="$(ll_world)"
 ll_wide "$RM4c" 'a.test.sh b.test.sh'
 ll_wrow "$RM4c" status=identified suites_allowed='a.test.sh b.test.sh' amended='2026-10-07T00:30:00Z widened' \
@@ -608,7 +608,7 @@ section "§GATE: the line runs the suites the brief names, asks the gate before 
 #
 # A fixture gate answers 2, then 5; seven named suites log their start and wait for a go file. x, named by no brief, is
 # the project's declared floor, the old background switch on. A width of the line's own would start more or fewer.
-GT_FIX='s|gate_width_ask "\$1"|bash "$LL_SIG/gate-fix.sh"|'
+GT_FIX='s|_gate_width "\$1"|bash "$LL_SIG/gate-fix.sh"|'
 printf '#!/bin/bash\na=5; [ -e "$LL_SIG/g.asked" ] || { a=2; : > "$LL_SIG/g.asked"; }\necho "ask $a" >> "$LL_SIG/g.log"; echo "$a"\n' > "$LL_SIG/gate-fix.sh"
 expect_contains "(g0-pre) the fixture gate is in _line_width_ask" 'bash "$LL_SIG/gate-fix.sh"' "$(declare -f _line_width_ask | sed "$GT_FIX")"
 RG="$(ll_world)"; ll_launch "$RG" T1 'n1 n2 n3 n4 n5 n6 n7'
@@ -830,7 +830,7 @@ expect_regex "(n2f-pre) the gate's request for the run holds its promise and its
   "$(ll_req_last c.test.sh promise) $(ll_req_last c.test.sh actual)"
 expect_eq "(n2f) AC-4.2 the verdict carries promised=600 and actual= the gate's ended less admitted, after width=" \
   "600 $(ll_req_last c.test.sh actual) yes" \
-  "$(ll_field "$N2V" promised) $(ll_field "$N2V" actual) $(printf '%s\n' "$N2V" | grep -qE '\|width=[^|]+\|promised=600\|actual=[0-9]+\|at=' && echo yes)"
+  "$(ll_field "$N2V" promised) $(ll_field "$N2V" actual) $(printf '%s\n' "$N2V" | grep -qE '\|width=[^|]+\|promised=600\|actual=[0-9]+\|' && echo yes)"
 
 section "§TOO-LONG: a Lands-on command is held to the suite bar as a suite is"
 RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_cost "bash c.test.sh" 700 ); ll_verb "$RL" T1

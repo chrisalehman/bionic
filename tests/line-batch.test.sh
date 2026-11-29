@@ -5,6 +5,10 @@
 #   §REVIVE     an open entry with no drainer alive has one started; a live drainer is left alone.
 #   §ONE-RUN    three rows ready at once that share two suites are one batch, each suite run once on its top.
 #   §ORDER      a green batch lands every row, in ready order, each at the top commit.
+#   §PROOF-NAMES each landed row's published line, and each verdict, names the batch, the commit and its tree.
+#   §BISECT     a red row of four is found over the prefixes and returned alone on a red seen twice; one red returns none.
+#   §STANDING   a batch over a red the head holds lands, the red written once as standing.
+#   §GREEN-ONE  an unadmitted run and a log with no end line are green to no reader; a hand landing asks the whole run.
 #   §DOOR       the landing runs a suite through the project's door, which runs under the runner's one admission.
 #   §RETURNED   a return carries its log and wakes the watch through the tick; a landing is said and wakes nothing.
 #
@@ -79,13 +83,76 @@ done
 ( cd "$OB" && line_drain_ensure "$(ll_plan "$OB")" "$(ll_log "$OB")" )
 expect_true "(ob0-pre) the line lands the third row" wait_ticks 900 0.1 lb_published "$OB" T3
 OB_K="$(ll_head "$OB")"
-lb_kv() { ll_ev "$OB" "$1" | while IFS= read -r l; do printf '%s ' "$(ll_field "$l" "$2")" "$(ll_field "$l" "$3")"; done; }   # <ev> <key> <key>
+LB="$OB"; lb_kv() { local k; ll_ev "$LB" "$1" | while IFS= read -r l; do for k in "${@:2}"; do printf '%s ' "$(ll_field "$l" "$k")"; done; done; }   # <ev> <key>... of world LB
 expect_eq "(ob1) one batch line, naming the three rows in ready order on the top" "T1,T2,T3 $OB_K " "$(lb_kv batch rows commit)"
 expect_eq "(ob2) one verdict for each suite, both on the top" "a.test.sh $OB_K b.test.sh $OB_K " "$(lb_kv verdict suite commit)"
 
 section "§ORDER: a green batch lands every row, in ready order, each at the top commit (AC-9.2)"
 # fails-when: one row of a green batch has no published line.
 expect_eq "(or1) three published lines in ready order, each naming the top" "T1 $OB_K T2 $OB_K T3 $OB_K " "$(lb_kv published row commit)"
+
+section "§PROOF-NAMES: each landed row's published line names the batch, the top and its tree, as each verdict does (AC-11.1)"
+# fails-when: published names the row's own merge, or a verdict names no tree.
+OB_T="$(git -C "$OB" rev-parse "$OB_K^{tree}")"; OB_B="$(ll_field "$(ll_ev "$OB" batch)" id)"
+expect_nonempty "(pn0-pre) the batch line names its id" "$OB_B"
+expect_eq "(pn1) each published line names the batch, the top and its tree" "$(printf "$OB_B $OB_K $OB_T %.0s" 1 2 3)" "$(lb_kv published batch commit tree)"
+expect_eq "(pn2) …and the batch line and both verdicts name that tree" "$OB_T $OB_T $OB_T " \
+  "$(lb_kv batch tree)$(lb_kv verdict tree)"
+
+section "§BISECT: four rows, the third red: it alone is returned, found over two prefixes and seen twice (AC-10.1)"
+# fails-when: the whole batch is returned, every prefix is run, or a red seen once returns a row.
+lb_rows() {  # <root> <row>... — a tree per row, each with a commit of its own, landing on a.test.sh
+  local t
+  for t in "${@:2}"; do
+    [ -d "$1/.worktrees/$t" ] || { git -C "$1" worktree add -q -b "wt/$t" "$1/.worktrees/$t" wave/x && ln -s "$1/.bionic" "$1/.worktrees/$t/.bionic"; }
+    ll_launch "$1" "$t" a.test.sh; echo "$t" > "$1/.worktrees/$t/$t.txt"; git -C "$1/.worktrees/$t" add "$t.txt" && git -C "$1/.worktrees/$t" commit -qm "$t"
+  done
+}
+lb_go() { local t; for t in "${@:2}"; do lb_ready "$1" "$t" a.test.sh; done; ( cd "$1" && line_drain_ensure "$(ll_plan "$1")" "$(ll_log "$1")" ); }   # <root> <row>...
+LB_RED="echo 'FAIL: a red'; echo; echo 'a.test.sh: 0/1 passed, 1 failed  sections=1 setup=0'; exit 1"
+BI="$(ll_world)"; lb_rows "$BI" T1 T2 T3 T4; ll_commit_suite "$BI" T3 a "$LB_RED"; lb_go "$BI" T1 T2 T3 T4
+LB="$BI"; expect_true "(bi0-pre) the line lands the fourth row" wait_ticks 1500 0.1 lb_published "$BI" T4
+expect_eq "(bi1) the third row alone is returned; the others land in ready order" "T3 |T1 T2 T4 " "$(lb_kv returned row)|$(lb_kv published row)"
+expect_contains "(bi2) …with the log of its red run" "FAIL: a red" "$(cat "$(ll_field "$(ll_ev "$BI" returned)" log)" 2>/dev/null)"
+expect_eq "(bi3) the suite ran alone on two prefixes, the second row's and the third's" "$(ll_nth_cand "$BI" T2) $(ll_nth_cand "$BI" T3) " \
+  "$(ll_ev "$BI" verdict | grep -F '|probe=a.test.sh|' | while IFS= read -r l; do ll_field "$l" commit; done | awk '!s[$0]++ { printf "%s ", $0 }')"
+expect_eq "(bi4) …the third row's red seen in two runs" "red red" "$(ll_results "$BI" T3 "$(ll_nth_cand "$BI" T3)")"
+LB="$(ll_world)"; lb_rows "$LB" T1
+ll_commit_suite "$LB" T1 a "[ -e \"\$LL_SIG/once\" ] || { touch \"\$LL_SIG/once\"; $LB_RED; }; echo; echo 'a.test.sh: 1/1 passed, 0 failed  sections=1 setup=0'"
+lb_go "$LB" T1; expect_true "(bi5-pre) the row lands" wait_ticks 900 0.1 lb_published "$LB" T1
+expect_eq "(bi5) a red seen once returns nobody: red, then green, and no return" "red green|" "$(ll_results "$LB" T1 "$(ll_last_cand "$LB" T1)")|$(lb_kv returned row)"
+
+section "§STANDING: a batch over a red the head holds lands, the red written once as standing (AC-10.2)"
+# fails-when: a standing red is bisected and a row returned.
+LB="$(ll_world)"; lb_rows "$LB" T1 T2; ( cd "$LB" && world_suite a red >/dev/null ) && git -C "$LB" commit -qam "a red"; lb_go "$LB" T1 T2
+expect_true "(sd0-pre) the line lands the second row" wait_ticks 900 0.1 lb_published "$LB" T2
+expect_eq "(sd1) both land, none is returned, one standing line" "T1 T2 ||1" "$(lb_kv published row)|$(lb_kv returned row)|$(ll_ev "$LB" standing | wc -l | tr -d ' ')"
+
+section "§GREEN-ONE: an unadmitted run and a log with no end line are green to none of the three readers (AC-11.2)"
+# fails-when: an exit of 0, or a green no admission stands behind, is read as green.
+GO="$(ll_world)"; GO_P="$(ll_plan "$GO")"; printf 'PASS: x\n' > "$WORLD_ROOT/go.log"
+expect_eq "(go0-pre) an exit of 0 whose log has no end line is judged none" "none" "$(_line_verdict 0 "$WORLD_ROOT/go.log")"
+for k in "green 1000" "green -" "none 1000"; do git -C "$GO" commit -q --allow-empty -m "$k"
+  ( set -- $k; _line_load_proof && proof_event "$GO_P" kind=check "head=$(ll_head "$GO")" evidence=c.log >/dev/null && for s in a.test.sh $(_proof_release_readers); do
+    line_event "$GO_P" verdict row=T1 "commit=$(ll_head "$GO")" "suite=$s" "result=$1" log=- "admitted=$2" width=1 >/dev/null; done ); done
+go_read() {  # <commit> -> what the line, the proof records and the release proof say of it
+  printf '%s|%s|%s' "$(_line_proved "$(ll_log "$GO")" a.test.sh "$1")" \
+    "$(_line_load_proof && _proof_records "$GO" "$(ll_log "$GO")" | awk -F'\t' -v c="$1" '$3 == c && $4 == "a.test.sh" { print $5 }')" \
+    "$(_line_load_proof && _proof_release_made "$GO_P" "$GO" | grep -x "$1")"
+}
+GO1="$(git -C "$GO" rev-parse HEAD~2)"
+expect_eq "(go1) an admitted green with its end line is green to all three" "$GO1|green|$GO1" "$(go_read "$GO1")"
+expect_eq "(go2) …a green no admission stands behind, and a log with no end line, to none" "||||" \
+  "$(go_read "$(git -C "$GO" rev-parse HEAD~1)")$(go_read "$(ll_head "$GO")")"
+# A hand landing's greens are a person's word, no admitted run: the floor past it asks the whole run, which closes it.
+HL="$(ll_world)"; HL_P="$(ll_plan "$HL")"; ll_launch "$HL" T1 a.test.sh; printf 'a.test.sh: 1/1 passed\n' > "$WORLD_ROOT/hl.log"
+hl_whole() { ( _line_load_proof && proof_event "$HL_P" kind=regression "head=$(ll_head "$HL")" evidence=w.log >/dev/null ); }
+hl_judge() { ( _line_load_proof && _proof_floor_judge "$HL_P" "$HL" "$(ll_head "$HL")" | cut -f1 ); }
+hl_whole; ( cd "$HL" && bash "$SPAWN" land "$HL/.worktrees/T1" --by-hand --reason pair --suites a.test.sh \
+  --green-at "$(git -C "$HL/.worktrees/T1" rev-parse HEAD)" --log "$WORLD_ROOT/hl.log" >/dev/null 2>&1 ); HL_RC=$?
+expect_eq "(hl1) a hand landing naming its suites lands, and its greens do not cover the floor" "0|hand|uncovered" \
+  "$HL_RC|$(ll_field "$(ll_ev "$HL" published)" kind)|$(hl_judge)"
+hl_whole; expect_eq "(hl2) …a whole run at the new head does" "covered" "$(hl_judge)"
 
 section "§DOOR: the landing runs a suite through the project's door, under the runner's one admission (AC-9.3)"
 # fails-when: the suite is started as `bash tests/<suite>`, or the door asks the gate again.
