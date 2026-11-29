@@ -244,15 +244,19 @@ reader_fold_load() {  # <facts file, empty for none> <key> -> 0 with READER_FOLD
   _reader_hot "$READER_FOLD"
   [ -z "$2" ] || READER_FOLD_SRC="$1 $2"
 }
-# Read by expansion, never a walk of every line: its cost is the approvals' count, never the facts', so a run whose
-# log grows by readings or findings costs a reader of its step nothing more.
 _reader_hot() {  # <facts> -> _READER_HOT_STEP the last step, _READER_HOT_GONE 1 when abandoned, _READER_HOT_KEYS the approvals' keys
-  local f=$'\n'"$1" a="run/v1|ev=approval|" k
+  local l k nf=1 IFS=$'\n'
+  local -a ls
   _READER_HOT_STEP=""; _READER_HOT_GONE=""; _READER_HOT_KEYS="|"
-  case "$f" in *$'\n'"run/v1|ev=step|"*) k="${f##*$'\n'"run/v1|ev=step|"}"; _READER_HOT_STEP="run/v1|ev=step|${k%%$'\n'*}" ;; esac
-  case "$f" in *$'\n'"run/v1|ev=abandon|"*) _READER_HOT_GONE=1 ;; esac
-  while case "$f" in *$'\n'"$a"*) ;; *) false ;; esac; do
-    f="${f#*$'\n'"$a"}"; line_field_v k "$a${f%%$'\n'*}" key && _READER_HOT_KEYS="$_READER_HOT_KEYS$k|"
+  [ -n "$1" ] || return 0
+  case "$-" in *f*) nf="" ;; esac
+  set -f; ls=($1); [ -z "$nf" ] || set +f
+  for l in "${ls[@]}"; do
+    case "$l" in
+      "run/v1|ev=step|"*) _READER_HOT_STEP="$l" ;;
+      "run/v1|ev=abandon|"*) _READER_HOT_GONE=1 ;;
+      "run/v1|ev=approval|"*) line_field_v k "$l" key && _READER_HOT_KEYS="$_READER_HOT_KEYS$k|" ;;
+    esac
   done
 }
 
