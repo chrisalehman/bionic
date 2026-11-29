@@ -656,20 +656,6 @@ fix() {  # <problem> → <command> [<✗ rows this line stands for; default 1>]
   esac
 }
 
-# yes/no/unknown as the words a person reads in a report.
-_doctor_word() {  # <yes|no|stale|unknown>
-  case "${1:-}" in
-    yes)     echo "present" ;;
-    no)      echo "absent" ;;
-    # THE FOURTH ANSWER (AC-17). A venv built against a different `uv.lock` than
-    # the one now shipped is neither present-and-correct nor absent, and calling
-    # it either would send a reader to the wrong repair.
-    stale)   echo "stale" ;;
-    unknown) echo "unknown" ;;
-    *)       echo "${1:-unknown}" ;;
-  esac
-}
-
 # A PATH AS A PERSON WOULD TYPE IT. Home-relative, because that is both shorter
 # and the spelling a reader would put into a shell — and because the rows that
 # name a path under the claude-home have about forty columns to say it in, which
@@ -896,7 +882,6 @@ AGENT_MODIFIED="${AGENT_FACT#*modified=}"; AGENT_MODIFIED="${AGENT_MODIFIED%% *}
 AGENT_NAMES="${AGENT_FACT#*names=}";       AGENT_NAMES="${AGENT_NAMES%% *}"
 AGENT_CAUSE="${AGENT_FACT##*cause=}"
 
-TODO_FACT="$(detect_env_todo_tools)";        TODO_STATE="${TODO_FACT##*present=}"
 RC_PROXY_FACT="$(detect_rc_claude_proxy)";   RC_PROXY_STATE="${RC_PROXY_FACT##*present=}"
 PRINCIPLES_FACT="$(detect_working_principles)"; PRINCIPLES_STATE="${PRINCIPLES_FACT##*state=}"
 LEGACY_ALIAS_FACT="$(detect_zshrc_legacy_block)"; LEGACY_ALIAS_STATE="${LEGACY_ALIAS_FACT##*present=}"
@@ -1008,9 +993,7 @@ HOOK_RESOLVING="${HOOK_WIRING_FACT##*resolving=}"
 # reader sees at a glance both that the count is right and what it is counted
 # against.
 #
-# COUNTED HERE, not in a library, and that is the same judgement `_doctor_roster_counts`
-# already makes two hundred lines down for every OTHER plugin's install path.
-# This is a directory listing, not a schema parse — there is no second reading of
+# COUNTED HERE, not in a library: this is a directory listing, not a schema parse — there is no second reading of
 # a format that could drift away from a first one, which is what the RV-7 rule
 # against re-deriving facts in this file is protecting against.
 _doctor_payload_root="$(plugin_root)"
@@ -1194,61 +1177,12 @@ fi  # _doctor_want NATIVE
 if ! _doctor_filtering; then
 # ─── The dependency sweep ────────────────────────────────────────────────────
 #
-# One pass over the table produces three renderings at once — the dependency
-# rows, the roster-footprint rows, and the degradation map — because they are
-# three views of the same facts and a second pass would be a second chance to
-# disagree with the first.
-
-# The installed tree of a plugin-shaped dependency, as the CLI recorded it, comes from
-# detect.sh's `detect_plugin_install_path` — the same parse `detect_plugin_root` resolves
-# bionic through. `installPath` is the registry's own answer to "where did this land", which
-# is what makes the roster count a measurement rather than a guess about layout.
-#
-# THIS USED TO BE A SECOND PARSE (Step-6 review, RV-7). A local `_doctor_install_path` read
-# the same CLI-internal schema with its own jq program, which is a duplication that cannot
-# be noticed from either side: the CLI renames a field, the pinned copy in detect.sh gets
-# fixed, and this one keeps answering in the old shape just as confidently. It also left
-# detect_plugin_root with zero production callsites (RV-4) — the parse under test was the
-# parse nobody ran. Deleting the local copy discharges both: one reading, and it is the
-# reading the suite drives.
-#
-# TWO THINGS IMPROVED IN THE MOVE, both in the direction of answering rather than shrugging.
-# The local copy gave up outright without `jq`; the shared parse has an awk lane, so a
-# jq-less box now gets real roster counts instead of `unknown` wherever presence itself was
-# knowable. And the shared parse checks that the recorded directory EXISTS, so a stale
-# registry entry reports as unreadable here rather than as a confident count of zero.
-
-# ROSTER FOOTPRINT, the counting method (design-ledger D6). Skill and agent
-# METADATA — name plus description — is what loads into every session; the
-# bodies are just-in-time. So a dependency's session cost is the number of skill
-# and agent entries it contributes, and the layout the CLI installs says exactly
-# where those live: one `skills/<slug>/SKILL.md` per skill, one `agents/<name>.md`
-# per agent, under the registry's `installPath`. Counting the files IS counting
-# the roster lines. A dependency that is not plugin-shaped — a binary, an npm
-# package, an MCP registration — carries no skill or agent metadata, so it costs
-# nothing at all.
-#
-# THE BRANCH IS ON SHAPE, NOT ON CLASS, and that distinction is a corrected bug
-# (S3's hand-on). It used to key on the old dependency-lane code, which meant
-# "installed by the harness" — and impeccable installs through the CLI exactly
-# like the two core plugins while belonging to a different class. Keyed the old
-# way, an INSTALLED plugin contributing a skill to every session was reported as
-# contributing zero.
-_doctor_roster_counts() {  # <install-path> -> "<skills> <agents>"
-  local root="${1:-}" p skills=0 agents=0
-  for p in "$root"/skills/*/SKILL.md; do [ -f "$p" ] && skills=$((skills + 1)); done
-  for p in "$root"/agents/*.md;       do [ -f "$p" ] && agents=$((agents + 1)); done
-  echo "${skills} ${agents}"
-}
-
-DEP_ROWS=""
+# One pass over the table produces both renderings at once — the THIRD PARTY
+# rows and the degradation map — because they are two views of the same facts
+# and a second pass would be a second chance to disagree with the first.
 THIRD_ROWS=""
-ROSTER_ROWS=""
 DEP_VERSIONS=""
-N_PRESENT=0; N_ABSENT=0; N_UNKNOWN=0; N_VIOLATION=0
-N_ABSENT_ACTIONABLE=0; N_ABSENT_WHEN_NEEDED=0; N_ABSENT_CORE=0
-ROSTER_TOTAL=0; ROSTER_TOTAL_KNOWN=yes
-ROSTER_ZERO=0
+N_ABSENT_ACTIONABLE=0; N_ABSENT_CORE=0
 ABSENT_NAMES=""
 ABSENT_CORE_NAMES=""
 
@@ -1268,26 +1202,21 @@ while IFS= read -r dep_name; do
 
   DEP_VERSIONS="${DEP_VERSIONS}${dep_name}	${dep_version}"$'\n'
 
-  # THE SYMBOL IS THE VERDICT COLUMN (AC-15 rule 1). The table used to carry the
-  # word `ok`/`violation` in a sixth column; ✓/✗/– says the same thing in column
-  # one, where a reader scanning twenty rows for the one that is wrong is already
-  # looking. `violation` survives as the row's tail because it names WHICH kind of
-  # wrong, which a symbol cannot, and the unknown rows carry their cause there for
-  # the same reason.
+  # THE SYMBOL IS THE VERDICT COLUMN (rule 1 of the page's shape): ✓/✗/– in column one of the
+  # THIRD PARTY row, where a reader scanning twenty rows for the one that is wrong
+  # is already looking.
   case "$present" in
-    yes) if [ "$verdict" = "violation" ]; then dep_sym="$DOCTOR_BAD"; dep_tail="violation"
-         else dep_sym="$DOCTOR_OK"; dep_tail=""; fi ;;
-    no)  dep_tail=""
-         if [ "$dep_class" = "when-needed" ]; then dep_sym="$DOCTOR_NIL"; dep_tail="installs on first use"
+    yes) if [ "$verdict" = "violation" ]; then dep_sym="$DOCTOR_BAD"
+         else dep_sym="$DOCTOR_OK"; fi ;;
+    no)  if [ "$dep_class" = "when-needed" ]; then dep_sym="$DOCTOR_NIL"
          else dep_sym="$DOCTOR_BAD"; fi ;;
     # STALE IS A REPAIR, NOT AN ABSENCE (AC-17). It reached this file folded into
     # the catch-all below, so a venv one lockfile behind rendered as `unknown`
     # beside a cause about a mechanism with no presence surface — and setup, on
     # the same reading, would have offered to install a renderer plainly sitting
-    # on the machine. The ✗ is matched by the FIX line raised in the tallies.
-    stale) dep_sym="$DOCTOR_BAD"; dep_tail="stale against the shipped uv.lock" ;;
-    *)   dep_tail="$(_doctor_unknown_cause "$kind")"
-         # A cache with no presence surface is never a ✗: nothing can make it
+    # on the machine. The ✗ is matched by the FIX line raised below.
+    stale) dep_sym="$DOCTOR_BAD" ;;
+    *)   # A cache with no presence surface is never a ✗: nothing can make it
          # readable, so marking it broken would keep doctor from ever saying
          # "nothing to do" (Chris 2026-08-22).
          case "${dep_class}/${kind}" in
@@ -1296,9 +1225,6 @@ while IFS= read -r dep_name; do
          esac ;;
   esac
   [ "$present" = "no" ] && dep_version="-"
-  DEP_ROWS="${DEP_ROWS}$(_doctor_rtrim "$(printf '  %s %-12s %-20s %-8s %-9s %-11s %s' \
-    "$dep_sym" "$dep_class" "$dep_name" "$(_doctor_word "$present")" \
-    "$dep_version" "$constraint" "$dep_tail")")"$'\n'
 
   # ── the certified THIRD PARTY row ──
   #
@@ -1400,43 +1326,7 @@ while IFS= read -r dep_name; do
   THIRD_ROWS="${THIRD_ROWS}$(_doctor_third_row "$dep_sym" "$dep_name" "$third_version" \
     "$(_doctor_source_of "$dep_name")" "$third_state" "$third_keep")"$'\n'
 
-  # ── roster footprint ──
-  #
-  # ZERO IS FILLER (AC-15 rule 4). A dependency that is not plugin-shaped
-  # contributes nothing to the session roster, and so does one that is not
-  # installed — fourteen such rows on this machine, each a line saying nothing.
-  # They are counted here and printed as a single line below. An `unknown` is NOT
-  # filler and keeps its own row: it is a number this report could not take, and
-  # collapsing it into a count of zeroes would report an unreadable machine as a
-  # cheap one.
-  if [ "$kind" != "native" ] || [ "$present" = "no" ]; then
-    ROSTER_ZERO=$((ROSTER_ZERO + 1))
-  elif [ "$present" = "unknown" ]; then
-    ROSTER_ROWS="${ROSTER_ROWS}$(_doctor_rtrim "$(printf '  %s %-21s %-9s %s' \
-      "$DOCTOR_NIL" "$dep_name" "unknown" "$(_doctor_unknown_cause "$kind")")")"$'\n'
-    ROSTER_TOTAL_KNOWN=no
-  else
-    install_path="$(detect_plugin_install_path "$dep_name")" || install_path=""
-    if [ -z "$install_path" ] || [ ! -d "$install_path" ]; then
-      ROSTER_ROWS="${ROSTER_ROWS}$(_doctor_rtrim "$(printf '  %s %-21s %-9s %s' \
-        "$DOCTOR_NIL" "$dep_name" "unknown" "no readable installPath in the registry")")"$'\n'
-      ROSTER_TOTAL_KNOWN=no
-    else
-      counts="$(_doctor_roster_counts "$install_path")"
-      n_skills="${counts%% *}"; n_agents="${counts##* }"
-      roster_lines=$((n_skills + n_agents))
-      if [ "$roster_lines" = "0" ]; then
-        ROSTER_ZERO=$((ROSTER_ZERO + 1))
-      else
-        ROSTER_ROWS="${ROSTER_ROWS}$(_doctor_rtrim "$(printf '  %s %-21s %-9s %s' \
-          "$DOCTOR_OK" "$dep_name" "$roster_lines" \
-          "${n_skills} $(english_noun "$n_skills" skill skills) + ${n_agents} $(english_noun "$n_agents" agent agents)")")"$'\n'
-      fi
-      ROSTER_TOTAL=$((ROSTER_TOTAL + roster_lines))
-    fi
-  fi
-
-  # ── tallies and the degradation map ──
+  # ── the degradation map ──
   #
   # AN ABSENT WHEN-NEEDED TOOL IS NOT A DEGRADATION (D-B, ratified 2026-08-20).
   # Absence is its NORMAL state: these install at the moment a route first needs
@@ -1449,13 +1339,11 @@ while IFS= read -r dep_name; do
   # AND A NO-ACTION LINE IS NOT A FIX (AC-15 rule 2). The degradation map used to
   # carry a line for every unusual row, including the when-needed ones whose line
   # ended "no action needed" — a problem list with entries that are not problems,
-  # which is how a reader learns to skip the list. Those rows say what they are in
-  # the DEPENDENCIES table (`– … installs on first use`) and reach FIX never.
+  # which is how a reader learns to skip the list. Those rows carry their – on the
+  # THIRD PARTY table and reach FIX never.
   case "$present" in
     yes)
-      N_PRESENT=$((N_PRESENT + 1))
       if [ "$verdict" = "violation" ]; then
-        N_VIOLATION=$((N_VIOLATION + 1))
         case "$dep_class" in
           when-needed)
             fix "${dep_name} ${dep_version} violates constraint ${constraint} → the next route that needs it reinstalls it" ;;
@@ -1465,16 +1353,12 @@ while IFS= read -r dep_name; do
       fi
       ;;
     stale)
-      # Counted with the violations rather than the absences: the thing is there
-      # and it is wrong, which is what a violation is. The fix names a re-sync so
-      # the reader is not told to install what they already have.
-      N_VIOLATION=$((N_VIOLATION + 1))
+      # The thing is there and it is wrong, which is what a violation is. The fix
+      # names a re-sync so the reader is not told to install what they already have.
       fix "${dep_name} is stale against the shipped uv.lock${_doctor_dep_hint:+ → run ${_doctor_dep_hint}}" ;;
     no)
-      N_ABSENT=$((N_ABSENT + 1))
       case "$dep_class" in
-        when-needed)
-          N_ABSENT_WHEN_NEEDED=$((N_ABSENT_WHEN_NEEDED + 1)) ;;
+        when-needed) : ;;
         # COUNTED APART, BECAUSE THE COMMAND IS NOT THE SAME ONE (bionic 1.4.4
         # fixit, AC-2). The line below collapses absences into a single
         # `→ run /bionic:setup`, which is only honest while every name on it is
@@ -1494,7 +1378,6 @@ while IFS= read -r dep_name; do
       esac
       ;;
     *)
-      N_UNKNOWN=$((N_UNKNOWN + 1))
       # KEYED ON THE CLASS, WHICH IS WHAT THE SENTENCE IS ABOUT (six-axis review
       # C-2). This branch used to key on the mechanism — `pnpm-store` rows were
       # told "/bionic:setup re-warms the store either way" — and that was true
