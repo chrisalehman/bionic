@@ -677,10 +677,10 @@ WATCH_LIFE_MARGIN=600
 #
 # THE WOKEN KINDS ARE THE LINES THAT ASK FOR AN ACT, OF THE MODEL OR OF THE PERSON, AND NO OTHERS. In the order the
 # line leads with them, the person's first: GATE (a denied reserved request, put to the person), restart, GOAL,
-# DUPLICATE-SESSION and DUPLICATE-START, GONE? and GONE, NOTIFY, STANDDOWN, LOAD, RETURNED, NOT-LANDED, FILL (IDLE rides it), and
-# RECONCILE. A STANDDOWN for the load is LOAD: its row is pending and live, which hold refuses, so its act says the
+# DUPLICATE-SESSION and DUPLICATE-START, GONE? and GONE, NOTIFY, STANDDOWN, LOAD, RETURNED, NOT-LANDED, DUE (a planned whole
+# run the orchestrator starts), FILL (IDLE rides it), and RECONCILE. A STANDDOWN for the load is LOAD: its row is pending and live, which hold refuses, so its act says the
 # load and offers no hold; the tick's band line alone does not make it a met stand-down. Advice (HELD, LEDGER,
-# FINDING, SPLIT, RANGE), what the tick did itself (LANDED, regression-run, RUNNING),
+# FINDING, SPLIT, RANGE), what the tick did itself (LANDED, RUNNING),
 # DISARM (the run is delivered, and nothing is owed for it) and the quiet lines (QUIET, WAITING, no FILL, the gate
 # share) wake nothing.
 #
@@ -694,7 +694,8 @@ WATCH_LIFE_MARGIN=600
 # A CAUSE IS SAID ONCE. The print is in full whenever anything the tick hashes moved, so a row still quiet would be
 # named again by every print some other fact moved. With <told file>, a cause it lists is left out of the line: a row
 # quiet past its cadence (`NOTIFY:quiet:<row>:<the mtime it went quiet at>`, so a row that wrote and went quiet again
-# is a new cause), a row past its duration (`NOTIFY:overdue:<row>`), a GONE or GONE? row (`<kind>:<row>`), and the
+# is a new cause), a row past its duration (`NOTIFY:overdue:<row>`), a GONE or GONE? row (`<kind>:<row>`), a run due
+# (`DUE:<row>:<h8>`, so a head that moves owes it again), and the
 # restart (`restart:<classes>|<reloaded-since>`, the watch record's told= key). The file is then rewritten with the
 # causes this print holds, told before or now, so a cause that leaves the print is told again when it comes back. An
 # unchanged print leaves the file as it was.
@@ -738,6 +739,7 @@ watch_wake_line() {  # <tick print file> [<told file>]
     $2 == "GOAL" { add("GOAL", $3); next }
     $2 == "GONE?" || $2 == "GONE" { if (cause($2 ":" $3)) add($2, $3); next }
     $2 == "DUPLICATE-SESSION" || $2 == "DUPLICATE-START" || $2 == "NOT-LANDED" || $2 == "RETURNED" { add($2, $3); next }
+    $2 == "DUE" { if (cause("DUE:" $3 ":" $5)) add("DUE", $3); next }
     $2 == "NOTIFY" && $4 == "quieter" {
       s = $0
       while (match(s, /[^ ;]+: no line for [0-9]+s against cadence [0-9]+s [(]/)) {
@@ -786,9 +788,10 @@ watch_wake_line() {  # <tick print file> [<told file>]
       if ("LOAD" in seen && !("STANDDOWN" in subj)) delete seen["STANDDOWN"]
       act["NOT-LANDED"] = "its landing waits: read the refusal the tick prints and repair it"
       act["RETURNED"] = "SendMessage its writer the reason and the log; it fixes and says ready again"
+      act["DUE"] = "start it: session-poker.sh regression-run --detach [--point <row>]"
       act["FILL"] = "ready with room: dispatch each row now"
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED FILL RECONCILE", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE FILL RECONCILE", order, " ")
       lead = ""; tail = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
