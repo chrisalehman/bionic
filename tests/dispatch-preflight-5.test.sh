@@ -565,16 +565,18 @@ section "§START — the call start prints is admitted by the wall as printed, a
 # tool_input; the control takes the brief's line out of the same call.
 # fails-when: the wall refuses the printed call, or it lacks the role, the tree, the branch or the brief.
 ST_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
-REPO=$(pf_repo rst1); write_attestation "$REPO" "$SID_A"; ST_P="$(pf_plan_path "$REPO")"; ST_R="$(cd "$REPO" && pwd -P)"
-awk 'NR == 2 { print "working-branch: wave/99-test" } { print }' "$ST_P" > "$ST_P.t" && mv "$ST_P.t" "$ST_P"
-pf_tasks "$REPO" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/a.test.sh, .bionic/docs/record/wave-01-test/T7.md | record/wave-01-test/T7.md |'
-seal_fixture "$ST_P" "$REPO/.bionic/docs/record/wave-01-test/run.log"
-ST_OUT="$(cd "$REPO" && CLAUDE_CODE_SESSION_ID="$SID_A" bash "$ST_POKER" start T7 2>&1)"
-ST_CALL="$(printf '%s\n' "$ST_OUT" | sed -n 's/^poker: start — dispatch: //p')"
-st_gate() {  # <tool_input json>
-  run_gate "$(jq -n --arg s "$SID_A" --arg c "$REPO" --arg t "$S5_LIVE_TRANSCRIPT" --argjson i "$1" \
-    '{session_id:$s, transcript_path:$t, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Agent", tool_input:$i, tool_use_id:"toolu_start"}')"
+st_world() {  # <tag> -> REPO, ST_P, ST_R, ST_OUT, ST_CALL: the fixture above, and what start T7 printed
+  REPO=$(pf_repo "$1"); write_attestation "$REPO" "$SID_A"; ST_P="$(pf_plan_path "$REPO")"; ST_R="$(cd "$REPO" && pwd -P)"
+  awk 'NR == 2 { print "working-branch: wave/99-test" } { print }' "$ST_P" > "$ST_P.t" && mv "$ST_P.t" "$ST_P"
+  pf_tasks "$REPO" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/a.test.sh, .bionic/docs/record/wave-01-test/T7.md | record/wave-01-test/T7.md |'
+  seal_fixture "$ST_P" "$REPO/.bionic/docs/record/wave-01-test/run.log"
+  ST_OUT="$(cd "$REPO" && CLAUDE_CODE_SESSION_ID="$SID_A" bash "$ST_POKER" start T7 2>&1)"
+  ST_CALL="$(printf '%s\n' "$ST_OUT" | sed -n 's/^poker: start — dispatch: //p')"
 }
+st_world rst1
+st_in() { jq -n --arg s "$SID_A" --arg c "$REPO" --arg t "$S5_LIVE_TRANSCRIPT" --argjson i "$1" \
+  '{session_id:$s, transcript_path:$t, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Agent", tool_input:$i, tool_use_id:"toolu_start"}'; }
+st_gate() { run_gate "$(st_in "$1")"; }  # <tool_input json>
 expect_eq "ST.1 start prints the call, a JSON object (its output whole when not)" "object" "$(jq -r type <<< "$ST_CALL" 2>/dev/null || printf '%s' "$ST_OUT")"
 expect_eq "ST.2 AC-14.2 the call names the role, and the brief on its prompt's first line" \
   "bionic:senior-implementor|.bionic/docs/record/wave-01-test/briefs/T7.md" "$(jq -r '.subagent_type + "|" + (.prompt | split("\n")[0])' <<< "$ST_CALL")"
@@ -607,5 +609,37 @@ expect_eq "ST.5 a review row with no role, on the critic's questions, is refused
 expect_eq "ST.6 a review row with no role, on the auditor's question, is refused and offered the auditor" "1|bionic:auditor" "$(st_refused T10)"
 expect_eq "ST.7 a doc row with no role is refused and offered the senior implementor" "1|bionic:senior-implementor" "$(st_refused T11)"
 expect_eq "ST.8 control: a build row with no complexity tag is refused and still offered the implementor" "1|bionic:implementor" "$(st_refused T8)"
+
+section "§CUT-OFF — a wall cut off at its limit leaves the launch's row and its dispatch line, and the agent's ready finds them (REQ-4 AC-4.1)"
+# FIXTURE: §START's world and the call start prints, driven once. The host cuts a wall off with TERM, which the wall
+# makes exit 143. §DEBT-ONCE's seam, a BASH_ENV prelude, arms a DEBUG trap in the wall's own shell that sends it TERM
+# at the first command of its watch wall, the first judging arm past the record: the wall dies inside its slow checks.
+# The recorder is then handed the call's return, as the host admits the launch, and ready is run from the row's tree.
+# fails-when: the row is written after the slow checks, so the cut wall leaves no row and ready is refused no-launch-row.
+CO_AT="$(/usr/bin/grep -n '^# =* THE WATCH WALL$' "$GATE" | cut -d: -f1)"
+CO_PRE="$SANDBOX/co-prelude.sh"
+cat > "$CO_PRE" <<'CO_PRELUDE'
+case "$(ps -o args= -p $$ 2>/dev/null)" in
+  *"/dispatch-preflight.sh"*) trap '[ "${BASH_SOURCE[0]##*/}" = dispatch-preflight.sh ] && [ "$LINENO" -ge "$CO_AT" ] && { trap - DEBUG; kill -TERM $$; }' DEBUG ;;
+esac
+CO_PRELUDE
+st_world rco1; CO_IN="$(st_in "$ST_CALL")"; CO_NAME="$(jq -r .name <<< "$ST_CALL")"; CO_TREE="$ST_R/.worktrees/01-T7"
+CO_LOG="$REPO/.bionic/docs/record/wave-01-test/run.log"; CO_ROSTER="$(roster_path "$REPO" "$SID_A")"
+printf '%s' "$CO_IN" | env BASH_ENV="$CO_PRE" CO_AT="$CO_AT" CLAUDE_CODE_SESSION_ID="$SID_A" bash "$GATE" >/dev/null 2>&1; CO_RC=$?
+# ready's refusal and its reason, or QUEUED and the row. The drain lock is held by this shell,
+# so an entry starts no drainer.
+co_ready() { (cd "$CO_TREE" && CLAUDE_CODE_SESSION_ID="$SID_A" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh" ready 2>&1) | grep -m1 -oE 'REFUSED reason=[a-z-]+|^QUEUED [^ ]+'; }
+printf 'x\n' > "$CO_TREE/s.sh"; git -C "$CO_TREE" add s.sh; git -C "$CO_TREE" commit -qm s
+mkdir -p "${CO_LOG%/*}/drain.lock"; printf '%s:\n' "$$" > "${CO_LOG%/*}/drain.lock/holder"
+expect_eq "CO.1 the wall, cut at its watch wall (line ${CO_AT:-?}), exits by the host's signal" "143" "$CO_RC"
+expect_eq "CO.2 …and leaves the launch's row, launching, not refused" "launching|1" \
+  "$(roster_statuses "$CO_ROSTER")|$(/usr/bin/grep -c "|name=${CO_NAME}|" "$CO_ROSTER")"
+expect_eq "CO.3 …and its dispatch line, not taken back" "1|0" \
+  "$(/usr/bin/grep -c "^run/v1|ev=dispatch|.*|name=${CO_NAME}|" "$CO_LOG")|$(/usr/bin/grep -c "^run/v1|ev=cancel|.*|name=${CO_NAME}|" "$CO_LOG")"
+expect_eq "CO.4 control: before the call's return, ready reads no launch line and is refused no-launch-row" "REFUSED reason=no-launch-row" "$(co_ready)"
+jq -c '. + {hook_event_name:"PostToolUse", tool_response:{isAsync:true, status:"async_launched", agentId:"a0c0ffee1234"}}' <<< "$CO_IN" \
+  | CLAUDE_CODE_SESSION_ID="$SID_A" bash "$BIONIC_HOOKS_DIR/execution-recorder.sh" >/dev/null 2>&1
+expect_eq "CO.5 the recorder handed the return confirms the cut row" "launching intended confirmed" "$(roster_statuses "$CO_ROSTER")"
+expect_eq "CO.6 …and ready for that agent reads its launch line: not refused, entered in the line" "QUEUED T7" "$(co_ready)"
 
 finish
