@@ -657,10 +657,10 @@ printf '%s\n' "$deadpid" > "$BIONIC_GATE_DIR/lock/pid"
 dead "$deadpid" || no "T.4 the planted lock's holder is dead" "pid $deadpid lives"
 expect_eq "T.5 a lock left by a dead holder is taken over: the ask is decided (rc 0)" "0" "$(ask_fg l1 work k 0)"
 expect_false "T.6 and the lock is given back" test -d "$BIONIC_GATE_DIR/lock"
-# wave-36 T34 (D8, AC-2.1): a lock with no pid is a claim in progress, stale past a few seconds. One
-# left by a claimer killed between its mkdir and its pid write (dated 2020 here) was never taken at
-# all at 67325f32: _gate_steal made its token INSIDE the lock, which set the lock's age to now, so
-# its own recheck read `taking` and the ask failed at the ten-second ceiling.
+# A lock with no pid is a claim in progress, stale past a few seconds. One left by a claimer
+# killed between its mkdir and its pid write (dated 2020 here) is taken over: a steal that made
+# its token INSIDE the lock would set the lock's age to now, read `taking` on its own recheck,
+# and fail the ask at the ten-second ceiling.
 fresh two-lock-taking
 world_machine 8 8192 30 1.0
 world_cost k 30
@@ -752,7 +752,7 @@ section "§RESUME-KIND — the gate ends what it cannot resume (wave-36 T11; D8,
 # A request is resumed only by the same who, key AND kind, and only one whose holder handed it
 # back (holder=-, a 75). A never-admitted request whose holder died (a shim killed in its wait) is
 # ended at that who's next ask for the key, `ended=<now> rc=gone`, and the ask gets a fresh
-# number: wave-35 saw request 2156 read kind=whole after a work ask resumed it. gate_end on a
+# number, so no ask of another kind resumes it. gate_end on a
 # never-admitted id is refused unless the end names who stopped it (`--by`, stop-run's call).
 newest_req() { ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | grep '^[0-9][0-9]*$' | sort -n | tail -n 1; }
 holder_was() {  # <id> <pid> — the request still names that (dead) pid as its holder
@@ -839,12 +839,12 @@ expect_eq "N.12s the mutant hands the work ask the cleared whole request — the
 # ── §TERM ────────────────────────────────────────────────────────────────────
 # A WAITER KILLED WITH TERM KEEPS ITS NUMBER. The drain stops a
 # runner with TERM to it and to every descendant, the tree read first (line.sh `_line_kill_tree`).
-# A runner still in gate_ask's wait used to die with its holder line naming its dead pid, so its
-# who's next ask ended it rc=gone and took a fresh number, the youngest. gate_ask now traps TERM
-# while it waits: it hands the request back (holder=-, as a 75 does) and then dies of the TERM as
-# before, so the row's next ask under the same key and kind resumes the number and its asked=.
-# SIGKILL runs no trap: §RESUME-KIND's N.12 rows pin, unchanged, that such a request is ended
-# rc=gone. The mutant with the trap's line removed shows the old harm on the same fixture.
+# gate_ask traps TERM while it waits: it hands the request back (holder=-, as a 75 does) and
+# then dies of the TERM, so the row's next ask under the same key and kind resumes the number
+# and its asked=, where a holder line naming its dead pid would be ended rc=gone at the next
+# ask and take a fresh number, the youngest. SIGKILL runs no trap: §RESUME-KIND's N.12 rows
+# pin that such a request is ended rc=gone. The mutant with the trap's line removed shows
+# the harm on the same fixture.
 section "§TERM — a waiter killed with TERM keeps its number for the row's next ask (AC-6.2)"
 term_tree() {  # <pid> — TERM to the pid, then to every descendant, the tree read before the first kill
   local all="$1" front="$1" next p
