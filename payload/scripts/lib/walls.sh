@@ -2489,27 +2489,20 @@ Fix: set 'canonical_sdlc_version: 15' — a plan is written at 15."
   refuse exit2 commit "this plan declares an unsupported sdlc version" "set the supported version" "$_eg_detail"
 fi
 
-# A PLAN AT 15 IS JUDGED ON ITS LOG. A fact the log does not hold yet is named once, with every other,
-# where the checks this step reaches end: a check that found nothing to read never admits a plan at 15.
-# The words of each are what the row that moves that fact into the log turns into an admission.
+# A PLAN AT 15 IS JUDGED ON ITS LOG. A fact a step owes is named once, with every other, where the checks this
+# step reaches end.
 # [WALL: tests/plan-page.test.sh]
 # A fact a step owes that its event, its header or another event holds is asked there, and named as owed when it is
 # missing (`_eg_v15_ask`): the fix is to record it.
-_EG_UNREAD=""; _EG_OWED=""
+_EG_OWED=""
 _eg_v15_ask() { _EG_OWED="${_EG_OWED}
 - owed at ${SDLC_VERSION}: $1"; }
 _eg_v15_refuse() {
-  [ -n "$_EG_UNREAD$_EG_OWED" ] || return 0
-  if [ -z "$_EG_UNREAD" ]; then
-    refuse exit2 commit "a fact this step owes is missing" "record each fact named" \
+  [ -n "$_EG_OWED" ] || return 0
+  refuse exit2 commit "a fact this step owes is missing" "record each fact named" \
 "canonical-sdlc plan at version ${SDLC_VERSION}, current: ${CURRENT}: what this step is judged on is missing:${_EG_OWED}
 Plan: $PLAN
 Fix: record each fact named, in the run's log or the plan's header as it says, then commit again."
-  fi
-  refuse exit2 commit "a fact this step owes is not in the log" "none until the log holds it" \
-"canonical-sdlc plan at version 15, current: ${CURRENT}: the run's log does not hold what this step is judged on:${_EG_UNREAD}${_EG_OWED}
-Plan: $PLAN
-Fix: none at 15 yet for each fact the log cannot hold: it reaches the run's log in the row that moves it, and the commit is judged on it then."
 }
 if _eg_f="$(plan_read_faults "$PLAN")"; then
   refuse exit2 commit "this plan holds what version 15 does not" "remove each part named" \
@@ -3288,7 +3281,7 @@ _eg_git_wt_name() {
 # second answer, and a command substitution would strand it in a subshell.
 _eg_row_for_worktree() {
   local _want="${1:-}"
-  _EG_ROW=""; _EG_ROW_DUP=""; _EG_ROW_COLLIDED=0
+  _EG_ROW=""; _EG_ROW_DUP=""
   [ -n "$_want" ] || return 0
   # A tree is the row's latest tree event in the run's log.
   _eg_v15_row_for_tree "$_want"
@@ -3308,7 +3301,7 @@ _eg_v15_row_for_tree() {  # <tree name> -> _EG_ROW / _EG_ROW_DUP as _eg_row_for_
   local ids id st cells  # a tree whose row the plan lacks names no row, as in the table
   ids="$(_proof_ask "$PLAN" _eg_v15_tree_rows "$PLAN" "$1")" || _eg_v15_unreadable
   [ -n "$ids" ] || return 0
-  case "$ids" in *,*) _EG_ROW_DUP="$ids"; _EG_ROW_COLLIDED=1; return 3 ;; esac
+  case "$ids" in *,*) _EG_ROW_DUP="$ids"; return 3 ;; esac
   id="$ids"
   st="$(_proof_ask "$PLAN" reader_q_status "$PLAN" "$id")" || { [ $? -eq 1 ] && return 0; _eg_v15_unreadable; }
   st="$(sed -n 's/^state=//p' <<< "$st")"
@@ -3747,12 +3740,9 @@ validate_matrix() {
       # the Verify gate itself — its per-tier keys bite on the 5→6 advance
       # (the 6..9 prefix check), mirroring the CONFIRMED rule. This is what
       # gives a mid-walk corrective commit an honest home at current: 5.
-      UNDISCHARGED=1
+      :
     elif [ "$deferred" = "1" ]; then
-      # A row not yet owed (see the note above). BELOW the current: 5 arm on
-      # purpose: at the Verify gate the existing relaxation must still set
-      # UNDISCHARGED, which keeps the Step-5 `auditor:` pointer optional while
-      # any row is undischarged.
+      # A row not yet owed (see the note above).
       :
     else
       # A pending or blocked row reaching this loop is owed now; its evidence refusals name its exits.

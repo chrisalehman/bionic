@@ -385,15 +385,15 @@ _owed_hold_waits() {  # [<plan> <root>] -> what hold:merge waits on: the open wa
 }
 
 # owed_unsent [<key prefix>] -> the keys of the open items not yet sent, one per line, in the order
-# they were opened; with a prefix, only the keys that start with it.
+# they were opened; with a prefix, only the keys that start with it. No shipped reader asks it: it is the suites'
+# reading of what a send marked.
 owed_unsent() {
   owed_list | awk -F'\t' -v p="${1:-}" '$2 == "-" && index($1, p) == 1 { print $1 }'
 }
 
 # owed_mark_sent <key> -> rc 0. Stamps an open item not yet sent as sent, now; rc 1 when the key has no round.
-owed_mark_sent() { _owed_sent "${1:-}" mark; }
-
-_owed_sent() {  # <key> mark -> the sent mark set on the key's open round while it is unsent
+# No verb calls it (a send marks its own rounds, `_owed_push`): the suites mark a round sent with it, no channel declared.
+owed_mark_sent() {
   local key="${1:-}" f st
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"

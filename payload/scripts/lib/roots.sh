@@ -93,29 +93,27 @@ bionic_need root.sh project_root
 # removed; <default> when the file does not exist, does not carry the key, or
 # carries it with an empty value.
 #
-# MOVED HERE FROM lib/run.sh (epic-22 wave-01, N1). It arrived there for
-# `live-window:` alone, with a comment pinning the conversion of `docs-root:` OUT of
-# that wave — "the pipeline below is deliberately the SAME SHAPE as the one above
-# rather than a tidier parser", six lines duplicated so the two readings of one file
-# would agree about indentation, quoting, trailing space and duplicate lines. They
-# are one reading now, so the agreement is structural rather than maintained.
-# tests/run-predicate.test.sh §R9's twelve behaviours are unchanged and still hold
-# this function.
-#
-# FOUR KEYS STILL HAND-ROLL THEIR OWN PIPELINE — `rigor-floor:` in
-# canonical-sdlc-governing-skill.sh, `farm-out-mode:` in farm-out-reminder.sh,
-# `poker-interval:` in session-poker.sh. Those hooks are other tasks' files in this
-# wave; the conversion is named in this task's report and is not taken here.
+# READ WITH THE SHELL'S OWN READS, starting no program: every command asks it at each
+# docs_root. The steps keep their order, because the order is a behaviour pinned in
+# tests/roots.test.sh: the first line matching `<key>:` after indentation wins, even
+# with an empty value; one quote of either kind comes off each end BEFORE the trailing
+# space is trimmed, so `"v" ` keeps its closing quote.
 config_value() {
-  local root="$1" key="$2" default="$3"
+  local root="$1" key="$2" default="$3" l
   local config="$root/.bionic/config.yaml"
   local value=""
   if [ -f "$config" ]; then
-    value=$(grep -E "^[[:space:]]*${key}[[:space:]]*:" "$config" 2>/dev/null \
-      | head -1 \
-      | sed -E "s/^[[:space:]]*${key}[[:space:]]*:[[:space:]]*//" \
-      | sed -E "s/^['\"]//;s/['\"]\$//" \
-      | sed -E 's/[[:space:]]+$//')
+    while IFS= read -r l || [ -n "$l" ]; do
+      l="${l#"${l%%[![:space:]]*}"}"
+      case "$l" in "$key"*) l="${l#"$key"}" ;; *) continue ;; esac
+      l="${l#"${l%%[![:space:]]*}"}"
+      case "$l" in :*) l="${l#:}" ;; *) continue ;; esac
+      l="${l#"${l%%[![:space:]]*}"}"
+      case "$l" in [\'\"]*) l="${l#?}" ;; esac
+      case "$l" in *[\'\"]) l="${l%?}" ;; esac
+      value="${l%"${l##*[![:space:]]}"}"
+      break
+    done 2>/dev/null < "$config"
   fi
   if [ -n "$value" ]; then
     printf '%s\n' "$value"

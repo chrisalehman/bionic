@@ -514,22 +514,13 @@ section "Section 7: nothing this file gathers is left unrendered"
 # THE STRUCTURAL HALF, and it is the one that keeps this class of defect from
 # coming back: a top-level assignment in doctor.sh whose name is never read
 # anywhere else in the file is a probe that ran for nobody. The assertion is that
-# the count does not GROW, which is what a hardcoded allow-list gives and a bare
-# zero would not.
-# WHAT THIS WALL DELIBERATELY TOLERATES. `DEP_ROWS` is the whole DEPENDENCIES
-# table and `ROSTER_ROWS` the whole roster-footprint table: both are built row by
-# row on every invocation and NEITHER IS EVER PRINTED. The five dependency
-# tallies, the roster totals and `TODO_STATE` are dead beside them. Rendering or
-# deleting those is a decision about what the report IS, not a cosmetic read, so
-# they are named here rather than settled quietly.
-KNOWN_DEAD="N_PRESENT N_ABSENT N_UNKNOWN N_VIOLATION N_ABSENT_WHEN_NEEDED ROSTER_TOTAL ROSTER_TOTAL_KNOWN ROSTER_ZERO TODO_STATE DEP_ROWS ROSTER_ROWS"
+# there are none: every name the file assigns at top level is read.
 if ! command -v python3 >/dev/null 2>&1; then
   no "13: python3 is needed for the never-read sweep"
 else
-  UNREAD="$(python3 - "$PAYLOAD/scripts/doctor.sh" "$KNOWN_DEAD" <<'PY'
+  UNREAD="$(python3 - "$PAYLOAD/scripts/doctor.sh" <<'PY'
 import re, sys
 src = open(sys.argv[1], encoding='utf-8').read()
-allowed = set(sys.argv[2].split())
 names = set(re.findall(r'^([A-Z_][A-Z0-9_]*)=', src, re.M))
 names |= set(re.findall(r';\s*([A-Z_][A-Z0-9_]*)=', src))
 # STATEMENTS, NOT LINES. `FACT="$(probe)"; STATE="${FACT#...}"` is two statements
@@ -538,8 +529,6 @@ names |= set(re.findall(r';\s*([A-Z_][A-Z0-9_]*)=', src))
 stmts = [st for ln in src.splitlines() for st in ln.split(';')]
 dead = []
 for n in sorted(names):
-    if n in allowed:
-        continue
     # Every line that ASSIGNS to n is dropped first, so `n=$((n + 1))` — a
     # counter incrementing itself — does not count as somebody reading it.
     read_somewhere = False

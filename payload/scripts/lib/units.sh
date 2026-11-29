@@ -495,7 +495,7 @@ units_memoised() {  # <plan> <command> [args...]
   _UNITS_MEMO_ROWS="$(_units_once _units_rows "${1:-}" "" units_rows "${1:-}" && printf x)"
   # Inside a held command the file is the hold's, removed with it.
   if [ -z "$_UNITS_MEMO_FLOOR" ] && bionic_need root.sh bionic_new \
-     && bionic_new "${_UNITS_ONCE:+$_PROOF_HELD_DIR/units-floor}${_UNITS_ONCE:-${TMPDIR:-/tmp}/bionic-units-floor}"; then
+     && bionic_new "${_UNITS_ONCE:+$_PROOF_HELD_DIR/bionic-units-floor}${_UNITS_ONCE:-${TMPDIR:-/tmp}/bionic-units-floor}"; then
     _UNITS_MEMO_FLOOR="$BIONIC_NEW"; [ -n "$_UNITS_ONCE" ] || own=1
   fi
   shift
@@ -1403,12 +1403,8 @@ _units_files_awk() {
 '
 }
 
-# _units_cell_awk -> the awk functions `kdef(kind, step[, task])`, the reads a row of that kind takes when its cell is
-# empty (units_ready above), and `cellq(v)`, a cell value as the suspect test prints it: `—` for
-# nothing, else the value in single quotes. ONE DEFAULT, TWO READERS: the scheduler
-# reads an empty cell through it, and the suspect test prints a cell back
-# through it, so a printed cell keeps the default the row was scheduled by. NO APOSTROPHE
-# inside it: cellq builds its quotes with sprintf.
+# _units_cell_awk -> the awk function `kdef(kind, step[, task])`, the reads a row of that kind takes when its cell is
+# empty (units_ready above).
 # AT `regression: no` THE INTEGRATE ROW READS NO FLOOR: each reader
 # hands the awk `-v regno=` from _units_regno below, and the default drops `proof:floor`. Unset (a
 # plan at yes, with the key absent, or proof.sh not loaded) the default is the one it was.
@@ -1432,7 +1428,6 @@ _units_cell_awk() {
       if (k == "close") return "merge"
       return "approval:plan"
     }
-    function cellq(v) { return (v == "") ? "\342\200\224" : sprintf("%c%s%c", 39, v, 39) }
 '
 }
 

@@ -27,9 +27,11 @@
 #             until: its debt's token). A hand landing's, and one an older ready wrote, carries `carrier=<pid>:<start>`
 #   candidate row base commit tree
 #   batch     rows commit                       (the rows proved together, in line order, and the top they run on)
-#   verdict   row commit suite result log admitted width   (green | red | none | discarded | absent: a
+#   verdict   row commit suite result log admitted [asked behind] width   (green | red | none | discarded | absent: a
 #             suite the candidate's base holds and the candidate does not, log `-`); a
-#             verdict is keyed by the commit it ran at and nothing else
+#             verdict is keyed by the commit it ran at and nothing else; asked: when the drain first asked room for the
+#             run, behind: what its last answer of 0 was for (an older landing's key, whole, load, or `-`)
+#   drain     state [why]                       (start | stop; why: idle, or rc<n> the drainer exited with)
 #   standing  head suite lines log cause against   (cause: environment | code; against: the run that
 #             disagrees, `<stamp|verdict>:<commit>@<at>`, or `-`; wave-33 T2, AC-7.2)
 #   returned  row why detail log               (red | conflict | guard; log: where its words stand)
@@ -1702,9 +1704,9 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
-  lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"
+  lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"; _LINE_DRAIN_PLAN="$plan"
   _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""
-  trap '_line_carry_end; [ -z "$_LINE_DRAIN_HELD" ] || _line_lock_drop "$_LINE_DRAIN_HELD"' EXIT
+  trap 'set -- "$?"; _line_carry_end; _line_drain_drop "rc$1"' EXIT
   trap 'exit 143' TERM
   _line_me
   if _line_resumed; then _LINE_DRAIN_HELD="$lk"
@@ -1727,7 +1729,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
     if [ -z "$_LINE_BATCH" ]; then
       # A ready that saw this drainer alive appended its entry before it looked; one more look after the lock is
       # dropped finds it, or that ready found no holder and started another drainer.
-      _line_lock_drop "$lk"; _LINE_DRAIN_HELD=""
+      _line_drain_drop idle
       [ -n "$(_line_batch "$rec" "$head")" ] && _line_drain_take "$lk" && continue
       return 0
     fi
@@ -1742,9 +1744,21 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
     done
   done
 }
+# THE DRAINER'S LIFE IS ON RECORD: `drain state=start` once it holds the lock, `state=stop why=<idle|rc<n>>` before it
+# lets it go, so a stop always precedes the next drainer's start and the time no drainer lived is read, not inferred. A
+# drainer killed outright writes no stop; one started again in its own process (`_line_one_head`) writes neither.
 _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
   _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" drain || return 1
   printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_DRAIN_HELD="$1"
+  _line_drain_state start
+}
+_line_drain_drop() {  # <why> -> the drain lock dropped, when this drainer holds it
+  [ -n "$_LINE_DRAIN_HELD" ] || return 0
+  _line_drain_state stop "$1"
+  _line_lock_drop "$_LINE_DRAIN_HELD"; _LINE_DRAIN_HELD=""
+}
+_line_drain_state() {  # <start|stop> [why] -> the one writer of `drain`; a refused write never stops the drain
+  line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} >/dev/null 2>&1 || :
 }
 
 # ONE PROCESS RUNS ONE HEAD'S CODE. A drainer whose code is the root checkout's own loaded it from `_LINE_CODE_AT`, the
@@ -2522,7 +2536,9 @@ EOT
     fi
     landing_tree_point "$jt" "$head" || { LINE_RED=gate; LINE_LOG="landing-tree-unpointable tree=${jt} base=${head}"; return 0; }
     # THE JUDGE ASKS TOO: its run starts once the gate answers this landing one more.
+    _LINE_FIRST=""; _LINE_WHY=-
     _line_room_one "$plan" "$rec" "$row" "$4" || { LINE_RED="$LINE_RESULT"; return 0; }
+    LINE_ASKED="$_LINE_FIRST"; LINE_BEHIND="$_LINE_WHY"; _LINE_FIRST=""; _LINE_WHY=-
     _line_prove "$plan" "$rec" "$row" "$head" "$4" "$jt" "$s"
     _LINE_GRANT=0; _LINE_ASK=1   # the drain asks again: the judge's answer is spent
     case "$LINE_RESULT" in
@@ -2790,27 +2806,33 @@ landing_key_ok() {  # <key>
 # THE DRAIN'S WIDTH (wave-38 T6; D21, AC-6.1; ADR-060): how many more runners this landing may start now,
 # the gate's own answer (gate.sh `gate_width_ask`), never a number the drain works out. The one door the
 # drain and the red judge ask through. rc 1: not answered now (the gate's lock), ask again; rc 2: the gate
-# cannot answer.
-_line_width_ask() {  # <landing key> -> a whole number
-  local n rc
-  bionic_need gate.sh gate_ask || return 2
-  n="$(gate_width_ask "$1" 2>/dev/null)"; rc=$?
+# cannot answer. Beside the number, what an answer of 0 is for: the older landing the gate serves first, `whole` while a
+# whole run is admitted, else `load`; read in the subshell that read the gate's store, so it is the same reading.
+_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load>`
+  local n rc w
+  bionic_need gate.sh gate_ask && _gate_landing_ok "${1:-}" || return 2
+  n="$(_gate_width "$1" 2>/dev/null && printf ' %s' "$_G_WHOLE")"; rc=$?
   [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && return 1; return 2; }
-  case "$n" in ''|*[!0-9]*) return 2 ;; esac
-  printf '%s\n' "$n"
+  set -- $n
+  case "${1:-}" in ''|*[!0-9]*) return 2 ;; esac
+  w="${2:--}"; [ "$w" != - ] || { w=load; [ "${3:-0}" = 0 ] || w=whole; }
+  printf '%s %s\n' "$1" "$w"
 }
 # THE ASK (wave-38 T6): once every runner the pass started has its admission or has ended, so the gate's
 # store holds each of them (a runner started and not yet asking is not in it, T5-gate.md), the gate is asked
 # how many more this landing may start. Sets _LINE_GRANT, that answer, and LINE_WIDTH, the width the landing
 # then holds: its runners live plus the answer. rc 1: not asked now (a runner of ours still asking, or the
-# gate's lock); rc 2: the gate cannot answer.
+# gate's lock); rc 2: the gate cannot answer. _LINE_FIRST is when the next run to start was first asked for, _LINE_WHY
+# what the last answer of 0 since then was for (`-` for none): the record's split of the gate's wait from the queue's.
 _line_ask() {
   local n rc live
   _line_drain_asking && return 1
+  [ -n "${_LINE_FIRST:-}" ] || _LINE_FIRST="$(_res_now)"
   n="$(_line_width_ask "${_LINE_KEY:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   live="$(_line_drain_live)"
-  _LINE_GRANT="$n"; _LINE_LIVE="$live"; LINE_WIDTH=$((live + n))
+  _LINE_GRANT="${n%% *}"; _LINE_LIVE="$live"; LINE_WIDTH=$((live + _LINE_GRANT))
+  [ "$_LINE_GRANT" -gt 0 ] || _LINE_WHY="${n#* }"
 }
 # ONE MORE RUN, FOR THE RED JUDGE: asks until the gate answers this landing at least 1. Else LINE_RESULT is
 # replaced (the entry's base moved) or gate (no answer to be had), and rc 1.
@@ -2825,31 +2847,33 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
   done
 }
 # THE VERDICT LINE, the one writer of every verdict a landing writes (on the candidate and at the head):
-# `line/v1|ev=verdict|row=|commit=|suite=|result=|log=|admitted=<epoch|->|width=<J>|promised=|actual=|at=`. Every reader
+# `line/v1|ev=verdict|row=|commit=|suite=|result=|log=|admitted=<epoch|->|[asked=|behind=|]width=<J>|promised=|actual=|at=`. Every reader
 # reads it by name (`_LINE_FIELDS_AWK`); a field added to it may go anywhere after `ev=`. admitted= is the gate's admission instant for the run
 # the verdict judges (wave-38 T6; AC-6.4), `-` when none is on record; width= the width the gate gave the
 # landing when that run started (`_line_ask`), `-` for a verdict no answer of the gate's stands behind (absent).
 # promised= and actual= go after width=: the seconds the gate promised the run at its
 # admission (its request's promise=) and the gate's own measure of it (ended less admitted), `-` for a run never
-# admitted, a run stopped before it ended, and a verdict no run wrote (absent).
+# admitted, a run stopped before it ended, and a verdict no run wrote (absent). asked= and behind= go after admitted=, from
+# LINE_ASKED and LINE_BEHIND (`_line_ask`), and only on a run the drain asked room for.
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
-  line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" "width=${LINE_WIDTH:--}" \
-    "promised=${8:--}" "actual=${9:--}"
+  line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
+    ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}"
 }
 # THE PASS'S SUITES, in the order named. For each: its suite (_LINE_DS), its runner's pid (_LINE_DP: empty
 # until started, `-` for a red judged from its log), result file (_LINE_DR), log (_LINE_DL) and the width it
-# started under (_LINE_DW). _LINE_DK is the next to start, _LINE_DH the next to take, _LINE_DN how many
+# started under (_LINE_DW), and its ask's first instant and last refusal (_LINE_DA, _LINE_DB). _LINE_DK is the next to start, _LINE_DH the next to take, _LINE_DN how many
 # (bash 3.2: indexed arrays only). _LINE_ASK says the gate is to be asked before the next start, _LINE_GRANT
 # how many more its last answer allows, _LINE_LIVE how many of ours run since then if none has ended.
 _line_drain_init() {
-  _LINE_DS=(); _LINE_DP=(); _LINE_DR=(); _LINE_DL=(); _LINE_DW=(); _LINE_DH=0; _LINE_DK=0; _LINE_DN=0
-  _LINE_ASK=1; _LINE_GRANT=0; _LINE_LIVE=0
+  _LINE_DS=(); _LINE_DP=(); _LINE_DR=(); _LINE_DL=(); _LINE_DW=(); _LINE_DA=(); _LINE_DB=(); _LINE_DH=0; _LINE_DK=0; _LINE_DN=0
+  _LINE_ASK=1; _LINE_GRANT=0; _LINE_LIVE=0; _LINE_FIRST=""; _LINE_WHY=-; LINE_ASKED=""
   LINE_SUITE=""   # a pass whose base is replaced before it takes a suite reads it (wave-38 T30): set, never unbound
 }
 _line_drain_add() {  # <suite>
   _LINE_DS[$_LINE_DN]="$1"; _LINE_DP[$_LINE_DN]=""; _LINE_DR[$_LINE_DN]=""; _LINE_DL[$_LINE_DN]=""; _LINE_DW[$_LINE_DN]=-
   _LINE_DN=$((_LINE_DN + 1))
 }
+_line_drain_took() { LINE_WIDTH="${_LINE_DW[$1]}"; LINE_ASKED="${_LINE_DA[$1]}"; LINE_BEHIND="${_LINE_DB[$1]}"; }   # <i> -> its verdict's facts
 _line_drain_ended() {  # <i> -> 0 once that runner has ended: its result written, or its process gone
   grep -qE '^(rc|gate)=' "${_LINE_DR[$1]}" 2>/dev/null && return 0
   ! kill -0 "${_LINE_DP[$1]}" 2>/dev/null
@@ -2880,7 +2904,7 @@ _line_drain_asking() {  # -> 0 while a runner the pass started has neither its a
 # runners run or wait (the watch covers every one of them); gate, when the gate cannot answer. rc 1 once all
 # are taken.
 _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
-  local i p rc live
+  local i p rc live f w
   while :; do
     if [ "$_LINE_DK" -lt "$_LINE_DN" ] && [ -n "$_LINE_ASK" ]; then
       _line_ask; rc=$?
@@ -2890,6 +2914,7 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
         *) LINE_SUITE="${_LINE_DS[$_LINE_DK]}"; LINE_RESULT=gate; LINE_LOG="gate_width_ask rc ${rc}"; return 0 ;;
       esac
     fi
+    f="$_LINE_FIRST"; w="$_LINE_WHY"
     while [ "$_LINE_DK" -lt "$_LINE_DN" ]; do
       i="$_LINE_DK"
       _LINE_DL[$i]="$(_line_red_log "$2" "$3" "$4" "${_LINE_DS[$i]}")"
@@ -2898,6 +2923,7 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
       _LINE_DK=$((i + 1))
       _line_prove_start "$2" "$3" "$4" "$6" "${_LINE_DS[$i]}"
       _LINE_DP[$i]="$LINE_RP"; _LINE_DR[$i]="$LINE_RES"; _LINE_DL[$i]="$LINE_LOG"; _LINE_DW[$i]="$LINE_WIDTH"
+      _LINE_DA[$i]="$f"; _LINE_DB[$i]="$w"; _LINE_FIRST=""; _LINE_WHY=-
       _LINE_GRANT=$((_LINE_GRANT - 1)); _LINE_LIVE=$((_LINE_LIVE + 1))
     done
     if [ "$_LINE_DH" -ge "$_LINE_DK" ]; then
@@ -2910,7 +2936,7 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
     LINE_SUITE="${_LINE_DS[$i]}"; LINE_LOG="${_LINE_DL[$i]}"
     if [ "$p" = - ]; then _LINE_DH=$((i + 1)); LINE_RESULT=judge; return 0; fi
     if _line_drain_ended "$i"; then
-      wait "$p" 2>/dev/null; _LINE_DH=$((i + 1)); _LINE_ASK=1; LINE_WIDTH="${_LINE_DW[$i]}"
+      wait "$p" 2>/dev/null; _LINE_DH=$((i + 1)); _LINE_ASK=1; _line_drain_took "$i"
       _line_prove_end "${_LINE_DR[$i]}" "${LINE_SUITE##*/}"; return 0
     fi
     # A RUN ENDED OUT OF ORDER frees its width too: ask again before the next start.
@@ -2935,7 +2961,7 @@ _line_drain_stop() {  # kill|await <plan> <rec> <row> <candidate> <cbase>
       if _line_replaced "$3" "$2" "$4" "$6"; then how=kill; break; fi
       sleep "$LINE_POLL"
     done
-    LINE_LOG="${_LINE_DL[$i]}"; LINE_WIDTH="${_LINE_DW[$i]}"
+    LINE_LOG="${_LINE_DL[$i]}"; _line_drain_took "$i"
     if _line_drain_ended "$i"; then
       wait "$p" 2>/dev/null; _line_prove_end "${_LINE_DR[$i]}" "${_LINE_DS[$i]##*/}"
     else
