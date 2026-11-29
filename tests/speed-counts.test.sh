@@ -1015,21 +1015,20 @@ section "§HISTORY: a bound run's command starts the same programs with the proj
 # project's. So a run carrying a wave's worth of closed runs, other sessions' rosters and finished run
 # logs costs a command no more programs than a clean one: binding and engaging walk no other plan, the
 # adoption reads no other run's rows, and a finished run's verdict is not recomputed by walking.
-# fails-when: `bind_plan`'s membership walks every plan (resume rose ~3,800 starts here before `run_open_member`),
+# fails-when: `bind_plan`'s membership walks every plan,
 # adoption reads every roster on the project before it knows whose it is, or any command folds, parses or
 # stats a file of another run once the history below is added. A count is PROGRAM STARTS, not BIONIC_COUNT
 # reads: a foreign-roster scan starts programs (a fork per file) while incrementing no counted read, so it
 # is caught only by the trace a start leaves (as tests/lib/speed.sh `sp_traced` counts them).
 #
-# THE HISTORY is D11's: 150 closed-run plans, 20 dead sessions' rosters of 100 rows each (2,000 foreign
+# THE HISTORY: 150 closed-run plans, 20 dead sessions' rosters of 100 rows each (2,000 foreign
 # rows) and 500 finished run logs, all older than any window, added to a copy of the n snapshot. The same
 # seven commands run from the snapshot with the history and without, each program start counted; a command
 # that reads only its own run starts the same programs either way.
 #
 # ANTI-VACUITY (.claude/rules/test-harness.md). HIST-0 proves the history is present and the start-counter
 # counts before any row reads it; the differential is base-vs-history on the SAME command, so a walk that
-# grew with the history is exactly what reads as HIST > BASE. Measured RED on this suite at base
-# 2baf333f (resume BASE 1,855, HIST 5,695) before `run_open_member` and the adoption scope.
+# grew with the history is exactly what reads as HIST > BASE.
 
 # The traced run needs bash 5's BASH_XTRACEFD; the harness re-execs the suite under /bin/bash 3.2, which has
 # none, so the command under trace is run under bash 5 explicitly (as the timing protocol does).

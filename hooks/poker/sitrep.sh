@@ -502,8 +502,8 @@ sitrep_red_count() {
 }
 # ---------------------------------------------------------------- the run's scorecard
 #
-# THE SCORECARD (wave-38 T15; D26 "a release's efficiency claim is a printed scorecard; human time is always its own
-# line"). `landing-report --scorecard [<plan>]` prints four lines, each measured value beside its target, and the asks put to you,
+# THE SCORECARD. `landing-report --scorecard [<plan>]` prints four lines, each measured value beside its target, and the
+# asks put to you,
 #
 #   human stops (autonomous half): <n> · target 1
 #   agent minutes after the final reply: <n> · target 0
@@ -786,11 +786,10 @@ sitrep_in_lineage() { case "$1" in *"|$2|"*) return 0 ;; *) return 1 ;; esac; }
 sitrep_launches() {
   local key="" p r a c cs seen="" pk="" sl_self sl_lineage="" sl_scope=no sl_s
   declare -F adopt_plan_key >/dev/null 2>&1 && key="$(adopt_plan_key "$1")"
-  # THE ROSTERS READ ARE THE RUN'S OWN. A launch of this plan is on the roster of a session
-  # that bound it, so the launches are read off the run's lineage (lib/binding.sh `run_bind_lineage`, the one
-  # reader `adopt` uses), not off every roster on the project — the read that grew with the project's history.
-  # With no session key or no plan file to resolve the lineage from, the scope is dropped and every roster is
-  # read as before, since a forecast that silently dropped a launch would be worse than one that reads wide.
+  # THE ROSTERS READ ARE THE RUN'S OWN. A launch of this plan is on the roster of a session that bound it, so the
+  # launches are read off the run's lineage (lib/binding.sh `run_bind_lineage`, the one reader `adopt` uses). With no
+  # session key or no plan file the scope is dropped and every roster is read: a forecast that dropped a launch
+  # unseen would be worse than one that reads wide.
   sl_self="$(session_id 2>/dev/null)" || sl_self=""
   # Pipe-delimited and on one line (`|a|b|self|`), so the containment test in the command substitution below
   # carries no embedded newline — bash 3.2 does not parse a newline inside a `case` word there.
