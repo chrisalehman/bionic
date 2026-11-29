@@ -811,11 +811,26 @@ git -C "$LN_REPO" add -A && git -C "$LN_REPO" commit -qm cited
 LN_CITED="$(git -C "$LN_REPO" rev-parse HEAD)"
 LN_OUT="$(_line_comment_lint "$LN_REPO" "$LN_BASE" "$LN_CITED")"; LN_RC=$?
 expect_eq "(ln1) a comment citing a record path, and one naming a wave in a script and in a test, are refused at their lines: rc 1, each named" \
-  "1|payload/scripts/a.sh:3 record-path|payload/scripts/a.sh:4 wave|tests/t.test.sh:3 wave" "$LN_RC|$(printf '%s\n' "$LN_OUT" | paste -sd'|' -)"
+  "1|payload/scripts/a.sh:3 record-path|payload/scripts/a.sh:4 wave,row|tests/t.test.sh:3 wave" "$LN_RC|$(printf '%s\n' "$LN_OUT" | paste -sd'|' -)"
 printf '%s\n' '# see docs/adrs/adr-001.md' '# scratch goes under .bionic/tmp/scratch' >> "$LN_REPO/payload/scripts/a.sh"; printf '%s\n' '# T12 waits on T2' >> "$LN_REPO/tests/t.test.sh"
 git -C "$LN_REPO" add -A && git -C "$LN_REPO" commit -qm tracked
 LN_OUT="$(_line_comment_lint "$LN_REPO" "$LN_CITED" "$(git -C "$LN_REPO" rev-parse HEAD)")"; LN_RC=$?
 expect_eq "(ln2) AC-16.2 a tracked docs path and a .bionic/tmp path in a script, and a test's T12 waits on T2, are accepted: rc 0, nothing named" "0|" "$LN_RC|$LN_OUT"
+# A review, a finding and a row are cited in code, a review and a finding in a test; a test's fixture row, a backticked
+# row id and a tier are not. A moved citation and the untouched ones are not returned.
+# fails-when: a shape is not named, the row is judged in a test or in backticks, or a moved line is named.
+LN_OK="$(git -C "$LN_REPO" rev-parse HEAD)"
+printf '%s\n' '# review 7 settled this' '# F6 stays open' '# row T9 waits' '# a `T2` tier, §T3, wt/14-T6' >> "$LN_REPO/payload/scripts/a.sh"
+printf '%s\n' '# review 3 found it' '# T8 the regression row' >> "$LN_REPO/tests/t.test.sh"
+git -C "$LN_REPO" add -A && git -C "$LN_REPO" commit -qm shapes
+LN_SH="$(git -C "$LN_REPO" rev-parse HEAD)"
+LN_OUT="$(_line_comment_lint "$LN_REPO" "$LN_OK" "$LN_SH")"; LN_RC=$?
+expect_eq "(ln2b) AC-28.1 a review, a finding and a row in code and a review in a test are named; a test's row, a backticked row, a section and a tree name are not" \
+  "1|payload/scripts/a.sh:7 review|payload/scripts/a.sh:8 finding|payload/scripts/a.sh:9 row|tests/t.test.sh:5 review" "$LN_RC|$(printf '%s\n' "$LN_OUT" | paste -sd'|' -)"
+sed -i.bak '7d' "$LN_REPO/payload/scripts/a.sh" && rm "$LN_REPO/payload/scripts/a.sh.bak" && echo '# review 7 settled this' >> "$LN_REPO/payload/scripts/a.sh"
+git -C "$LN_REPO" add -A && git -C "$LN_REPO" commit -qm moved
+LN_OUT="$(_line_comment_lint "$LN_REPO" "$LN_SH" "$(git -C "$LN_REPO" rev-parse HEAD)")"; LN_RC=$?
+expect_eq "(ln2c) AC-28.2 a citation moved down its file is not added: rc 0, nothing named" "0|" "$LN_RC|$LN_OUT"
 # The project's static checks run at every landing over the files the row changed, from the candidate's own
 # tests/lib/lint.sh, whatever its landing set names, and a hit is the row's only on a line the row wrote. The base
 # holds hooks/old.sh, a refusal with no exit already over its ceiling. T1 adds a refusal with no exit; T2 adds one

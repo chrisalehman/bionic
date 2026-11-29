@@ -2182,7 +2182,7 @@ _line_anchors() {  # <root> <commit>
 # unquoted `#` that starts a word to the end of the line, outside quotes and heredoc bodies; in python, from a
 # `#` outside a string. A decision id or a bare assumption id is named only beside one of the shapes that refuse.
 _LINE_SHAPES_AWK='
-function line_shapes(t,   b, e, f, s, n, i, a) {
+function line_shapes(t, intest,   b, e, f, s, n, i, a, u) {
   b = "(^|[^A-Za-z0-9_])"; e = "([^A-Za-z0-9_]|$)"
   f["epic"] = (t ~ (b "epic[- ]?[0-9]"))
   f["wave"] = (t ~ (b "wave-[0-9]+([^|0-9]|$)") || t ~ (b "wave [0-9]"))
@@ -2193,9 +2193,13 @@ function line_shapes(t,   b, e, f, s, n, i, a) {
   f["requirement"] = (t ~ (b "REQ-?[0-9]+" e))
   f["assumption"] = (t ~ (b "A-orch-[0-9]") || t ~ (b "A-T[0-9]+[-.][0-9]"))
   f["delta"] = (t ~ /\316\224[0-9]/)
+  f["review"] = (t ~ (b "review( pass| round)? [0-9]"))
+  f["finding"] = (t ~ (b "F[0-9]+" e))
+  u = t; gsub(/`[^`]*`/, "", u); gsub(/\302\247T[0-9]+/, "", u)
+  f["row"] = (!intest && u ~ "(^|[^A-Za-z0-9_/-])T[0-9]+([^A-Za-z0-9_]|$)")
   f["record-path"] = (t ~ /\.bionic\/docs\/(record|adrs|ideas|specs|requirements|plans|incidents|spikes)\/[A-Za-z0-9]/ \
     || t ~ /(^|[^A-Za-z0-9_\/<])record\/(wave|epic|w[0-9])/)
-  n = split("epic wave writer wave-code wave-slice criterion requirement assumption delta record-path", a, " ")
+  n = split("epic wave writer wave-code wave-slice criterion requirement assumption delta record-path review finding row", a, " ")
   s = ""
   for (i = 1; i <= n; i++) if (f[a[i]]) s = s "," a[i]
   if (s == "") return ""
@@ -2312,7 +2316,7 @@ _line_comment_lint() {  # <root> <base> <candidate> -> `<file>:<line> <shapes>` 
     py=0; case "$f" in *.py) py=1 ;; esac
     out="$(git -C "$root" show "${cand}:${f}" 2>/dev/null | LC_ALL=C awk -v want="$lines" -v py="$py" "$_LINE_LEX_AWK")"
     hits="${hits}$(printf '%s\n' "$out" | LC_ALL=C awk -F'\t' -v f="$f" "$_LINE_SHAPES_AWK"'
-      NF { s = line_shapes(substr($0, index($0, "\t") + 1)); if (s != "") print f ":" $1 " " s }')
+      NF { s = line_shapes(substr($0, index($0, "\t") + 1), f ~ /^tests\//); if (s != "") print f ":" $1 " " s }')
 "
   done
   hits="$(printf '%s' "$hits" | awk 'NF')"
