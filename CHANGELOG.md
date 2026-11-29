@@ -8,6 +8,542 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.4.0 — 2026-11-29
+
+This release makes a landing land itself, makes a run stop only for something that needs the person, and holds the tool's
+size by its two parts. It does not make the commands fast enough. Of the eight time targets the requirement set, two are
+met and six are missed, and of the program starts the design allowed each command, eight lines are over. No line was
+raised to hide a miss. The times below were taken at `f46b68e3` on a generated run of 100 rows and 5,850 log lines; the
+verify step measures them again at the settled head, and its record is the proof.
+
+**The times.** Each is the median of three runs on a quiet machine (the one-minute load stayed between 2.5 and 4.8 on 18
+cores), by `bash tests/lib/speed.sh time <command>` on a clone under the temporary folder. A program start cost 3.80 ms
+here (twenty starts of `/usr/bin/true` took 0.076 s), a little over the 3 ms the targets assume. The start counts are the
+suite's own, on the same fixture, with the design's number beside them (`payload/scripts/lib/ceilings.sh`).
+
+| command | target | measured | program starts, now / design |
+|---|---|---|---|
+| `resume` | 5.00 s | 7.28 s, missed | 758 / 500 |
+| the release card | 3.00 s | 8.36 s, missed | 706 / 300 |
+| the watcher's cold pass | 3.00 s | 6.56 s, missed | 647 / 300 |
+| `tick` | 3.00 s | 5.80 s, missed | 582 / 300 |
+| the close's check | 3.00 s | 9.33 s, missed | 1,018 / 300 |
+| `sitrep` | 3.00 s | 3.72 s, missed | 452 / 300 |
+| `ready`, before its suites | 3.00 s | 2.19 s, met | 116 / 300 |
+| the watcher's pass with its look kept | 1.00 s | 0.64 s, met | 56 / 40, missed |
+| the checked advance (no time target) | none | 2.20 s | 193 / 300 |
+| the commit wall (no time target) | none | not timed | 169 / 116, missed |
+
+The kept pass is inside its second and over its start count. The commit wall's 116 is what its ten-second limit allows at
+60 ms a start with 3 s set aside for its own work; at 60 ms its 169 starts take 10.1 s. The profile timed 2.3.0's
+commands (`resume` at 15.58 s down to the kept pass at 0.78 s) on wave 53's own record, and no 2.3.0 time was taken on the
+generated fixture, so this entry states no speed-up from them. The `ready` figure is the median of four valid runs: the
+protocol's second `ready` run is void every time (the reset leaves the record folder not empty, the run prints no
+`QUEUED` line, and `speed.sh` says the run is void), so each invocation yields two. `record/wave-54-fast-unstalled/T17.md`
+names what stands between each missed count and its design number; for `resume` it is chiefly the tick it contains.
+
+**The size.** `bash tests/lib/release-check.sh --count` prints four numbers now: tests, code, executable and comment,
+where code is the sum of the last two. At `f46b68e3` it prints `5586146 4470370 1901090 2569280`, against 2.3.0's
+`5558931 4473465 1877206 2596259`. Executable code is 23,884 characters over 2.3.0's, inside the 28,158 the person
+allowed this release (1.5% of 2.3.0's, a ceiling of 1,905,364). Comments are 26,979 under 2.3.0's, which is their
+ceiling. Tests are 27,215 over, under their limit of 5,591,831 (1.25 times 2.3.0's code) by 5,685. The code side as a
+whole is 3,095 smaller than 2.3.0's.
+
+**The plan** grew from 47 rows to 78. Seven rows were for the tests' cap (five prune rows and two dead-code rows), ten
+were fix rows for reds that landings had left on suites they did not run (most of them one change to how a plan is
+bound), and the rest were the run's own defects: a log type not yet ruled, a gate that made a worker wait on its own
+run, a whole run refused for its own budget, and the like. It is a minor release: the plan format stays at
+`canonical_sdlc_version: 15`, and a run begun under 2.3.0 continues under 2.4.0.
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** A session reads its hooks and pages when it starts.
+  One paragraph of the working principles changed (the comment rule), so setup has a span of your instructions file to
+  replace, and updates it without asking.
+- **`ready` queues and returns.** It judges the tree, prints `QUEUED <row> <commit> — the line carries it from here`, and
+  exits 0 at once; one drainer for the line lands the rows. `WAITING`, `BUSY` and `LANDED` are no longer its first words.
+  A row lands, or comes back, later: the tick says `LANDED <row> <commit>` or `RETURNED <row> <why> <log>` once, and a
+  return wakes the watcher. `ready --within <seconds>` is still accepted and bounds nothing. A changed seal answers
+  `HELD <row> — <what>`, and the row stays queued. A script that read the first word of `ready` for the landing now reads
+  `QUEUED` and then the tick.
+- **A run begun under 2.3.0 is sealed again.** The seal's record is a new version. A 2.3.0 record reads as none, and the
+  next append to the open run seals it as found, with one `hand what=seal` line in the log.
+- **Each log line carries a tag.** A new field, `seal=<nonce>.<check>`, stands before `|at=`. A script that splits a log
+  line on `|` sees one more field. A line written by hand has no valid tag and reads as a change.
+- **An approval vouches for the plan as the card drew it.** If the plan changed after the card, `approve` refuses and
+  says to draw the card again. A plan put back to the sealed bytes reads clean at the next check.
+- **The tick has a fifth decision, `ON-YOU`,** for a run that waits only on the person, with the ask and its age. It
+  exits 0, as QUIET does.
+- **The landing report's row line changed.** It ends `runs=<n> queue= gate= prove= probe= rework= nodrain= width=`, six
+  parts that sum to `minutes=`; `waited=`, `wait=` and `reused=` are gone.
+- **The count prints four numbers** where it printed two; a reader of the first two reads them as before.
+- **New things you may use:** `session-poker.sh marker` writes a lost session marker again from the transcript;
+  `task-add <id> --born own` takes a fix you recommend and make yourself, counted against `fix-cap:`;
+  `release-approval --against row:<id>` recommends withholding the approvals until a fix is made; `approve copy:<id>`
+  admits one named copy of text; `BIONIC_NOTIFY=off` silences every send and still finds typed words; `notify-repeat:`
+  in the project's config sets the gaps between sends of a held ask.
+
+### What shipped
+
+**Every command is quick, or says how far it is from quick.**
+- The timing protocol runs from a fresh clone and reads nothing outside it: `tests/lib/speed.sh build`, `time` and
+  `count` write a run of any length with each event's own writer, so no real run's record is in the repository.
+- A suite holds each of the seven commands and each timed hook to a ceiling on the programs it starts, in one table
+  (`ceilings.sh`), and is red on a planted start. Each speed row lowered its own line.
+- A command folds the run's log once. A kept fold is read into the shell and answers the step and an approval in a
+  variable, resumes on the new tail when the log only grew, and is served only to a copy of the tool whose proof library
+  sums the same. Proof questions start no program, and a reading of the run costs no commands.
+- A command of a bound run reads its own plan, log and roster and walks no other plan: binding, engaging and adoption no
+  longer cost more for a project with history. The gate's store and the landing report are read in one pass. The commit
+  wall parses the plan once.
+- A watcher pass over a run that has not changed since the pass before runs no tick.
+- The dispatch wall writes the launch's roster row and its dispatch line before it judges, so a wall the host cut off
+  leaves a row the recorder confirms, and a refusal closes the row.
+- The doctor prints what a program start costs on this machine and names each timed wall it would overrun.
+
+**A landing lands itself.**
+- `ready` enters the row and returns; one drainer a line, started by `ready` or the tick, carries the open rows in the
+  order they said ready. Rows ready together are stacked into one candidate, and each suite their `Lands-on:` lines name
+  runs once, through the project's own door.
+- A red is judged at the accepted head first, and a red that stands there is the branch's. Otherwise the candidate is
+  run over its prefixes and a row is returned only on a red seen twice; the others are stacked and proved again. Each
+  verdict is one line naming its batch, commit and tree, and a run the gate did not admit proves nothing.
+- A return carries its reason and the drainer's log, and the tick says it once. The report splits each landing's time by
+  part.
+- The dispatch page, the brief and both writer role files say the landing is the run of a row's `Lands-on:` suites and
+  that saying ready is the writer's last act, so a writer runs a suite once.
+
+**The run does not stop for itself.**
+- The seal keeps what was vouched (the plan's sum, the log's length and sum), each log line carries a keyed tag written
+  in the same write, and a change is worked out at each check. The latch and the log's notes are gone. A line written by
+  hand beside a tool's write is still caught.
+- Under a changed seal a writer's commit in its own tree is admitted; the landing, the step advance, the publish and the
+  close are held, and the refusal names what is held and what still moves.
+- A card over a run whose seal reads changed says so. Step 3 no longer asks the orchestrator to copy the criteria's table
+  by script: they are read from the spec the plan names, a row's `serves` cell names the criteria it serves, and every
+  printed instruction to change the plan names the Write or Edit tool and says a shell write trips the seal.
+- A held ask is sent again with no turn of the session, at 30 minutes, 15, then every 10, at high priority after an hour
+  and urgent after two, and the watcher stays up while the run waits on the person. With no channel declared, the verb
+  that opens an ask, the tick, the sitrep and the Step 0 card each say so. The forecast reads that the close waits on you.
+- A fix the orchestrator recommends before release, inside the plan's files and under the fix cap, is its own to make
+  and is listed on the release card; a recommendation to withhold takes any row or criterion and changes the card's
+  bottom line.
+- Close-out spares a live neighbour's session marker and counts it. A scratch run driven by a walk sends nothing to the
+  person's channel.
+
+**Smaller, and held that way.**
+- The size check holds executable code and comments apart, each against its ceiling, and spends the release's budget on
+  executable code only. A landing is returned only for a number it grows past the ceiling, so a removal always lands.
+- The landing's comment lint refuses a new comment that names a review or a finding, and in a code file a row; both
+  writer role files and the working principles say a comment states the present rule.
+- A new copy of text, six lines of shell or a message of 60 characters, is refused at the landing and admitted only by
+  the person's typed approval naming it. The pass over the 54 concepts that have one home added a search by shape for 13
+  more and converted six one-line copies: 22 of the 54 are searched by shape, 3 more were guessed findable and not
+  added, 6 have nothing textual to search, and 23 remain a reviewer's judgment (`copy-pass.md` has a line for each).
+- Rows across the run removed history from the comments of the tool and its tests, and three dead-code rows took out
+  functions nothing reaches.
+
+**The clean design is offered first.** The decision page has a decision begin from whether the thing should exist, puts
+the design derived from the purpose first, labels a patch a fallback and says what it leaves in place, and says so when
+every option is a patch. A row born of a finding states the cause and the design that removes it before the fix, and the
+critic's and the senior implementor's role files ask the same.
+
+**Repairs that landed with it.** Reds that landings left at the head were each traced to a stale pin or a fixture where
+the new behaviour is right, and to the code where it is not; three suites that read the minute or the machine now read a
+fixed value; a whole run's budget admits every suite it runs; and the release check's numbers rule passes the landing of
+the plan's integrate row.
+
+### Known limits
+
+Stated first because they are what this release leaves on purpose, or could not reach. The person has not yet ruled on
+the missed criteria, and no sentence here says one was waived.
+- **Six of the eight time targets are missed** (AC-1.1 to AC-1.5 and AC-1.7): `resume` 7.28 s against 5.00, the release
+  card 8.36 against 3.00, the watcher's cold pass 6.56 against 3.00, `tick` 5.80 against 3.00, the close's check 9.33
+  against 3.00 and `sitrep` 3.72 against 3.00. `ready` before its suites (2.19 s) and the kept pass (0.64 s) are met.
+  Each was timed at `f46b68e3` and is timed again at the settled head.
+- **Eight program-start counts are over the design's number:** `resume` 758 against 500, the card 706 against 300,
+  `tick` 582 against 300, the watcher's cold pass 647 against 300 and its kept pass 56 against 40, the close 1,018
+  against 300, `sitrep` 452 against 300, and the commit wall 169 against 116, which at 60 ms a start overruns its
+  ten-second limit. The checked advance (193) and `ready` (116) are under 300. For `resume`, reaching 500 takes a tick
+  under about 200 starts where it now starts 463.
+- **The protocol's second `ready` run is void,** so a `ready` median needs two invocations. The cause of the reset's
+  `Directory not empty` was not traced.
+- **The line's time from ready to landed is not measured for 2.4.0's line.** This run was driven by the installed
+  2.3.0, so its rows did not land through the new drainer. The landing numbers below were rendered by the judge's
+  report, which is the 2.3.0-era one (its rows print `waited=` and `reused=`, not the six parts the shipped report
+  prints), and put the median at 28.6 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
+  again with `release-note` when the judge is moved to the release head. The next run's report is the reading.
+- **Four suites read over the landing's 600-second bar under load:** pr-route, landing-line-1, landing-line-2 and sitrep.
+- **The landing line holds every landing while any suite runs under the project root** outside `.worktrees/`, a scratch
+  clone in `.bionic/tmp/scratch/` included. A held landing keeps its place in the line and its gate lease, so a run held
+  for the person's ruling holds back the landings of every other plan that shares the gate. It was flagged and not changed.
+- **A whole run and a writer cannot share this machine.** While a whole run is going the gate keeps the machine at its
+  line, so nothing else builds, and the run's hour is not usable for building.
+- **The copy check searches by shape for 22 of the 54 concepts.** A copy of one of the other 32, 23 of them a matter of
+  judgment, is found only by a reviewer.
+- **The 2.3.0 limits not named here were not read again against this release's code and stand as 2.3.0 wrote them,**
+  except that its seven commands over ten seconds, its `ready` by path and its eight-of-54 copy check are answered by
+  the entries above.
+- Deferred and not in this release: the watcher's two issues (58 and 59, reopened by the first stall with a quiet or dead
+  watcher), Code Mode and the task list at epic scale (60 and 62), rewriting the history already in comments (about a
+  million characters) and the mechanical comment cut, the cache's two edges (the tick's own whole run and a project's
+  regression command), showing what a seal changed (the seal keeps sums, not bytes), a standing acceptance, a waiting
+  writer's gate room, the suite bar's recovery (issue 64), `resume`'s progress lines (issue 68) and briefs for other
+  runners.
+
+### The landing numbers
+
+`landing-report --rows` at f46b68e386675c8fec26ab8dab8505d4e3152a64 on 2026-11-29T09:39:26Z:
+
+```
+landings: queue=67 hand=0 git=0 · ready-to-landed median=28.6m p75=79.1m max=423.5m · runs: green=217 red=23 none=0 discarded=44 red-then-green=0 run=640 reused=0 absent=0 · waited median=1310s · killed=62
+T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
+  shell-lint.test.sh green promised=55s actual=56s ratio=1.02
+  one-reader.test.sh green promised=61s actual=61s ratio=1.00
+  cmd-class.test.sh green promised=32s actual=9s ratio=0.28
+  shell-lint.test.sh green promised=56s actual=119s ratio=2.12
+  one-reader.test.sh green promised=61s actual=133s ratio=2.18
+  cmd-class.test.sh green promised=31s actual=18s ratio=0.58
+T1 queue ready=2026-11-28T02:04:37Z landed=2026-11-28T02:06:38Z minutes=2.0 runs=3 waited=24s wait=0.4 prove=1.0 rework=0.6 width=8
+  shell-lint.test.sh green promised=55s actual=60s ratio=1.09
+  framework.test.sh green promised=18s actual=7s ratio=0.39
+  words.test.sh green promised=11s actual=23s ratio=2.09
+T21 queue ready=2026-11-28T02:17:00Z landed=2026-11-28T02:18:24Z minutes=1.4 runs=1 waited=30s wait=0.5 prove=0.9 rework=0.0 width=1
+  booked.test.sh green promised=47s actual=53s ratio=1.13
+T29 queue ready=2026-11-28T02:27:37Z landed=2026-11-28T02:40:11Z minutes=12.6 runs=1 waited=108s wait=1.8 prove=9.9 rework=0.9 width=2
+  notify.test.sh green promised=312s actual=590s ratio=1.89
+T32 queue ready=2026-11-28T03:23:12Z landed=2026-11-28T03:36:52Z minutes=13.7 runs=4 waited=78s wait=1.3 prove=12.4 rework=0.0 width=2
+  card.test.sh green promised=613s actual=740s ratio=1.21
+  reader.test.sh green promised=170s actual=410s ratio=2.41
+  words.test.sh green promised=124s actual=57s ratio=0.46
+  render.test.sh green promised=211s actual=97s ratio=0.46
+T31 queue ready=2026-11-28T04:31:25Z landed=2026-11-28T04:44:31Z minutes=13.1 runs=1 waited=589s wait=9.8 prove=3.3 rework=0.0 width=1
+  session-start.test.sh green promised=288s actual=193s ratio=0.67
+T51 queue ready=2026-11-28T04:45:01Z landed=2026-11-28T04:50:08Z minutes=5.1 runs=2 waited=76s wait=1.3 prove=3.9 rework=0.0 width=2
+  one-reader.test.sh green promised=234s actual=212s ratio=0.91
+  shell-lint.test.sh green promised=183s actual=220s ratio=1.20
+T28 queue ready=2026-11-28T04:43:20Z landed=2026-11-28T05:42:05Z minutes=58.8 runs=3 waited=253s wait=4.2 prove=29.9 rework=24.6 width=3
+  notify.test.sh green promised=387s actual=761s ratio=1.97
+  card.test.sh green promised=572s actual=865s ratio=1.51
+  cross-gate-agreement-1.test.sh green promised=67s actual=158s ratio=2.36
+T30 queue ready=2026-11-28T05:37:38Z landed=2026-11-28T05:49:59Z minutes=12.3 runs=3 waited=273s wait=4.5 prove=4.2 rework=3.6 width=4
+  units.test.sh green promised=437s actual=251s ratio=0.57
+  words.test.sh green promised=38s actual=76s ratio=2.00
+  decision-skill.test.sh green promised=2s actual=9s ratio=4.50
+T27 queue ready=2026-11-28T05:09:59Z landed=2026-11-28T06:30:34Z minutes=80.6 runs=2 waited=2234s wait=37.2 prove=23.8 rework=19.6 width=1
+  watch.test.sh green promised=1294s actual=852s ratio=0.66
+  notify.test.sh green promised=761s actual=567s ratio=0.75
+T5 queue ready=2026-11-28T06:15:45Z landed=2026-11-28T06:56:26Z minutes=40.7 runs=1 waited=1680s wait=28.0 prove=12.7 rework=0.0 width=5
+  speed-counts.test.sh red promised=749s actual=760s ratio=1.01
+T53 queue ready=2026-11-28T07:05:52Z landed=2026-11-28T07:41:56Z minutes=36.1 runs=5 waited=2033s wait=33.9 prove=2.2 rework=0.0 width=6
+  shell-lint.test.sh discarded promised=113s actual=- ratio=-
+  framework.test.sh discarded promised=18s actual=- ratio=-
+  shell-lint.test.sh green promised=67s actual=57s ratio=0.85
+  framework.test.sh green promised=18s actual=7s ratio=0.39
+  words.test.sh green promised=63s actual=22s ratio=0.35
+T18 queue ready=2026-11-28T06:11:42Z landed=2026-11-28T08:07:38Z minutes=115.9 runs=13 waited=3054s wait=50.9 prove=50.7 rework=14.3 width=4
+  speed-counts.test.sh discarded promised=550s actual=- ratio=-
+  run-seal.test.sh discarded promised=634s actual=- ratio=-
+  log.test.sh discarded promised=9s actual=- ratio=-
+  speed-counts.test.sh discarded promised=506s actual=- ratio=-
+  run-seal.test.sh green promised=843s actual=429s ratio=0.51
+  log.test.sh green promised=13s actual=10s ratio=0.77
+  speed-counts.test.sh red promised=760s actual=910s ratio=1.20
+  run-seal.test.sh green promised=470s actual=628s ratio=1.34
+  log.test.sh green promised=11s actual=9s ratio=0.82
+  speed-counts.test.sh red promised=990s actual=415s ratio=0.42
+  run-seal.test.sh green promised=233s actual=504s ratio=2.16
+  log.test.sh green promised=5s actual=7s ratio=1.40
+  speed-counts.test.sh red promised=521s actual=1045s ratio=2.01
+T3 queue ready=2026-11-28T06:44:43Z landed=2026-11-28T08:10:20Z minutes=85.6 runs=3 waited=4893s wait=81.5 prove=4.1 rework=0.0 width=2
+  release-check.test.sh green promised=265s actual=108s ratio=0.41
+  release-check.test.sh discarded promised=195s actual=- ratio=-
+  release-check.test.sh green promised=266s actual=123s ratio=0.46
+T34 queue ready=2026-11-28T07:20:51Z landed=2026-11-28T08:17:58Z minutes=57.1 runs=9 waited=3015s wait=50.2 prove=6.9 rework=0.0 width=4
+  words.test.sh green promised=32s actual=23s ratio=0.72
+  units.test.sh discarded promised=192s actual=- ratio=-
+  decision-skill.test.sh green promised=5s actual=3s ratio=0.60
+  units.test.sh discarded promised=303s actual=- ratio=-
+  words.test.sh discarded promised=23s actual=- ratio=-
+  units.test.sh discarded promised=303s actual=- ratio=-
+  words.test.sh green promised=23s actual=50s ratio=2.17
+  units.test.sh green promised=281s actual=372s ratio=1.32
+  decision-skill.test.sh green promised=5s actual=2s ratio=0.40
+T54 queue ready=2026-11-28T08:31:13Z landed=2026-11-28T08:36:51Z minutes=5.6 runs=4 waited=114s wait=1.9 prove=3.7 rework=0.0 width=2
+  shell-lint.test.sh green promised=180s actual=103s ratio=0.57
+  dispatch-preflight-3.test.sh green promised=54s actual=26s ratio=0.48
+  doctor-version.test.sh green promised=223s actual=92s ratio=0.41
+  protect-main.test.sh green promised=54s actual=17s ratio=0.31
+T4 queue ready=2026-11-28T05:52:56Z landed=2026-11-28T09:10:05Z minutes=197.2 runs=2 waited=8251s wait=137.5 prove=8.0 rework=51.6 width=1
+  release-check.test.sh green promised=296s actual=251s ratio=0.85
+  release-check.test.sh green promised=173s actual=227s ratio=1.31
+T52 queue ready=2026-11-28T07:32:19Z landed=2026-11-28T10:01:47Z minutes=149.5 runs=2 waited=7973s wait=132.9 prove=16.6 rework=0.0 width=6
+  session-poker-5.test.sh green promised=626s actual=924s ratio=1.48
+  shell-lint.test.sh green promised=112s actual=68s ratio=0.61
+T57 queue ready=2026-11-28T09:51:46Z landed=2026-11-28T10:18:27Z minutes=26.7 runs=6 waited=1405s wait=23.4 prove=3.3 rework=0.0 width=5
+  shell-lint.test.sh discarded promised=170s actual=- ratio=-
+  framework.test.sh discarded promised=28s actual=- ratio=-
+  words.test.sh discarded promised=86s actual=- ratio=-
+  shell-lint.test.sh green promised=116s actual=107s ratio=0.92
+  framework.test.sh green promised=28s actual=47s ratio=1.68
+  words.test.sh green promised=50s actual=27s ratio=0.54
+T50 queue ready=2026-11-28T09:58:06Z landed=2026-11-28T10:22:25Z minutes=24.3 runs=2 waited=1310s wait=21.8 prove=2.5 rework=0.0 width=1
+  release-check.test.sh discarded promised=299s actual=- ratio=-
+  release-check.test.sh green promised=560s actual=145s ratio=0.26
+T19 queue ready=2026-11-28T10:01:27Z landed=2026-11-28T10:26:24Z minutes=24.9 runs=4 waited=1270s wait=21.2 prove=3.8 rework=0.0 width=4
+  card.test.sh discarded promised=774s actual=- ratio=-
+  run-seal.test.sh green promised=366s actual=209s ratio=0.57
+  card.test.sh green promised=458s actual=203s ratio=0.44
+  notify.test.sh green promised=411s actual=177s ratio=0.43
+T22 queue ready=2026-11-28T07:34:18Z landed=2026-11-28T10:33:22Z minutes=179.1 runs=9 waited=4726s wait=78.8 prove=19.4 rework=80.9 width=6
+  line-batch.test.sh green promised=31s actual=31s ratio=1.00
+  session-poker-5.test.sh discarded promised=557s actual=- ratio=-
+  gate.test.sh green promised=88s actual=160s ratio=1.82
+  line-batch.test.sh green promised=28s actual=21s ratio=0.75
+  session-poker-5.test.sh green promised=615s actual=509s ratio=0.83
+  gate.test.sh red promised=106s actual=121s ratio=1.14
+  line-batch.test.sh green promised=15s actual=12s ratio=0.80
+  session-poker-5.test.sh green promised=283s actual=208s ratio=0.73
+  gate.test.sh green promised=67s actual=40s ratio=0.60
+T20 queue ready=2026-11-28T10:17:13Z landed=2026-11-28T10:36:37Z minutes=19.4 runs=2 waited=943s wait=15.7 prove=2.8 rework=0.8 width=7
+  run-seal.test.sh green promised=105s actual=169s ratio=1.61
+  bash-walls.test.sh green promised=66s actual=58s ratio=0.88
+T55 queue ready=2026-11-28T10:05:12Z landed=2026-11-28T13:22:31Z minutes=197.3 runs=4 waited=11771s wait=196.2 prove=1.1 rework=0.0 width=8
+  reader.test.sh green promised=144s actual=57s ratio=0.40
+  brief-file.test.sh green promised=55s actual=52s ratio=0.95
+  words.test.sh green promised=44s actual=22s ratio=0.50
+  shell-lint.test.sh green promised=52s actual=66s ratio=1.27
+T6 queue ready=2026-11-28T09:08:59Z landed=2026-11-28T13:52:46Z minutes=283.8 runs=2 waited=14847s wait=247.4 prove=36.3 rework=0.0 width=2
+  speed-counts.test.sh red promised=931s actual=1463s ratio=1.57
+  speed-counts.test.sh green promised=1023s actual=714s ratio=0.70
+T56 queue ready=2026-11-28T10:13:09Z landed=2026-11-28T14:09:12Z minutes=236.1 runs=8 waited=1870s wait=31.2 prove=17.4 rework=187.4 width=4
+  canonical-sdlc-governing-skill.test.sh green promised=86s actual=49s ratio=0.57
+  run-seal.test.sh red promised=230s actual=175s ratio=0.76
+  shell-lint.test.sh green promised=70s actual=57s ratio=0.81
+  canonical-sdlc-governing-skill.test.sh discarded promised=117s actual=- ratio=-
+  run-seal.test.sh discarded promised=327s actual=- ratio=-
+  canonical-sdlc-governing-skill.test.sh green promised=82s actual=163s ratio=1.99
+  run-seal.test.sh green promised=209s actual=735s ratio=3.52
+  shell-lint.test.sh green promised=104s actual=120s ratio=1.15
+T58 queue ready=2026-11-28T14:22:17Z landed=2026-11-28T14:35:41Z minutes=13.4 runs=2 waited=171s wait=2.9 prove=10.6 rework=0.0 width=2
+  release-check.test.sh green promised=764s actual=627s ratio=0.82
+  shell-lint.test.sh green promised=186s actual=157s ratio=0.84
+T60 queue ready=2026-11-28T15:08:06Z landed=2026-11-28T15:29:55Z minutes=21.8 runs=3 waited=1254s wait=20.9 prove=0.9 rework=0.0 width=8
+  shell-lint.test.sh green promised=151s actual=54s ratio=0.36
+  framework.test.sh green promised=19s actual=7s ratio=0.37
+  words.test.sh green promised=88s actual=19s ratio=0.22
+T16 queue ready=2026-11-28T16:35:07Z landed=2026-11-28T16:39:56Z minutes=4.8 runs=1 waited=217s wait=3.6 prove=1.2 rework=0.0 width=1
+  doctor-walls.test.sh green promised=203s actual=72s ratio=0.35
+T9 queue ready=2026-11-28T15:50:56Z landed=2026-11-28T17:02:30Z minutes=71.6 runs=6 waited=1714s wait=28.6 prove=42.0 rework=1.0 width=3
+  gate.test.sh green promised=212s actual=221s ratio=1.04
+  speed-counts.test.sh green promised=946s actual=1170s ratio=1.24
+  speed-ceiling.test.sh green promised=422s actual=532s ratio=1.26
+  gate.test.sh green promised=169s actual=176s ratio=1.04
+  speed-counts.test.sh green promised=799s actual=779s ratio=0.97
+  speed-ceiling.test.sh green promised=355s actual=508s ratio=1.43
+T7 queue ready=2026-11-28T16:37:11Z landed=2026-11-28T17:20:13Z minutes=43.0 runs=9 waited=1096s wait=18.3 prove=22.8 rework=2.0 width=2
+  reader.test.sh discarded promised=99s actual=- ratio=-
+  speed-counts.test.sh discarded promised=709s actual=- ratio=-
+  speed-ceiling.test.sh discarded promised=296s actual=- ratio=-
+  reader.test.sh discarded promised=144s actual=- ratio=-
+  reader.test.sh green promised=151s actual=119s ratio=0.79
+  speed-counts.test.sh discarded promised=830s actual=- ratio=-
+  reader.test.sh green promised=81s actual=65s ratio=0.80
+  speed-counts.test.sh green promised=818s actual=846s ratio=1.03
+  speed-ceiling.test.sh green promised=386s actual=486s ratio=1.26
+T59 queue ready=2026-11-28T17:46:53Z landed=2026-11-28T18:12:44Z minutes=25.9 runs=2 waited=125s wait=2.1 prove=23.8 rework=0.0 width=4
+  close-replay.test.sh green promised=1448s actual=1418s ratio=0.98
+  shell-lint.test.sh green promised=103s actual=149s ratio=1.45
+T25 queue ready=2026-11-28T18:10:09Z landed=2026-11-28T18:16:55Z minutes=6.8 runs=1 waited=302s wait=5.0 prove=1.7 rework=0.0 width=3
+  line-batch.test.sh green promised=59s actual=102s ratio=1.73
+T35 queue ready=2026-11-28T18:44:52Z landed=2026-11-28T18:52:31Z minutes=7.7 runs=3 waited=357s wait=6.0 prove=1.7 rework=0.0 width=3
+  words.test.sh green promised=52s actual=61s ratio=1.17
+  render.test.sh green promised=77s actual=90s ratio=1.17
+  brief-file.test.sh green promised=149s actual=96s ratio=0.64
+T15 queue ready=2026-11-28T19:02:40Z landed=2026-11-28T19:29:37Z minutes=26.9 runs=3 waited=197s wait=3.3 prove=20.9 rework=2.8 width=1
+  dispatch-preflight-5.test.sh green promised=303s actual=101s ratio=0.33
+  speed-counts.test.sh green promised=860s actual=629s ratio=0.73
+  speed-ceiling.test.sh green promised=398s actual=517s ratio=1.30
+T64 queue ready=2026-11-28T19:07:49Z landed=2026-11-28T19:39:18Z minutes=31.5 runs=3 waited=1420s wait=23.7 prove=7.8 rework=0.0 width=3
+  log.test.sh green promised=12s actual=17s ratio=1.42
+  replay-bed.test.sh green promised=686s actual=446s ratio=0.65
+  shell-lint.test.sh green promised=58s actual=67s ratio=1.16
+T23 queue ready=2026-11-28T18:05:11Z landed=2026-11-28T19:54:17Z minutes=109.1 runs=2 waited=4372s wait=72.9 prove=6.4 rework=29.9 width=1
+  line-batch.test.sh green promised=105s actual=225s ratio=2.14
+  line-batch.test.sh green promised=142s actual=148s ratio=1.04
+T8 queue ready=2026-11-28T19:10:54Z landed=2026-11-28T20:21:45Z minutes=70.8 runs=11 waited=2430s wait=40.5 prove=30.1 rework=0.2 width=5
+  speed-counts.test.sh discarded promised=442s actual=- ratio=-
+  speed-ceiling.test.sh discarded promised=344s actual=- ratio=-
+  units.test.sh green promised=256s actual=385s ratio=1.50
+  speed-counts.test.sh discarded promised=437s actual=- ratio=-
+  speed-ceiling.test.sh green promised=399s actual=465s ratio=1.17
+  units.test.sh green promised=193s actual=350s ratio=1.81
+  speed-counts.test.sh green promised=315s actual=611s ratio=1.94
+  speed-ceiling.test.sh green promised=229s actual=397s ratio=1.73
+  units.test.sh green promised=385s actual=122s ratio=0.32
+  speed-counts.test.sh green promised=272s actual=526s ratio=1.93
+  speed-ceiling.test.sh green promised=496s actual=274s ratio=0.55
+T14 queue ready=2026-11-28T19:13:50Z landed=2026-11-28T20:47:10Z minutes=93.3 runs=9 waited=4369s wait=72.8 prove=19.8 rework=0.7 width=5
+  canonical-sdlc-evidence-gate.test.sh green promised=62s actual=40s ratio=0.65
+  speed-counts.test.sh discarded promised=258s actual=- ratio=-
+  speed-ceiling.test.sh discarded promised=471s actual=- ratio=-
+  canonical-sdlc-evidence-gate.test.sh green promised=52s actual=105s ratio=2.02
+  speed-counts.test.sh green promised=294s actual=551s ratio=1.87
+  speed-ceiling.test.sh green promised=366s actual=313s ratio=0.86
+  canonical-sdlc-evidence-gate.test.sh green promised=34s actual=84s ratio=2.47
+  speed-counts.test.sh green promised=451s actual=427s ratio=0.95
+  speed-ceiling.test.sh green promised=235s actual=219s ratio=0.93
+T65 queue ready=2026-11-28T19:52:57Z landed=2026-11-28T20:50:38Z minutes=57.7 runs=3 waited=3323s wait=55.4 prove=2.3 rework=0.0 width=6
+  shell-lint.test.sh red promised=50s actual=66s ratio=1.32
+  framework.test.sh green promised=14s actual=9s ratio=0.64
+  words.test.sh green promised=41s actual=32s ratio=0.78
+T49 queue ready=2026-11-28T19:17:36Z landed=2026-11-28T21:15:42Z minutes=118.1 runs=12 waited=6205s wait=103.4 prove=14.0 rework=0.7 width=7
+  reader.test.sh discarded promised=76s actual=- ratio=-
+  reader.test.sh discarded promised=55s actual=- ratio=-
+  reader.test.sh green promised=49s actual=47s ratio=0.96
+  speed-counts.test.sh discarded promised=452s actual=- ratio=-
+  speed-ceiling.test.sh green promised=365s actual=235s ratio=0.64
+  reader.test.sh discarded promised=70s actual=- ratio=-
+  speed-counts.test.sh discarded promised=631s actual=- ratio=-
+  speed-ceiling.test.sh discarded promised=247s actual=- ratio=-
+  speed-ceiling.test.sh discarded promised=188s actual=- ratio=-
+  reader.test.sh green promised=45s actual=41s ratio=0.91
+  speed-counts.test.sh green promised=383s actual=365s ratio=0.95
+  speed-ceiling.test.sh green promised=139s actual=178s ratio=1.28
+T10 queue ready=2026-11-28T20:26:21Z landed=2026-11-29T00:12:39Z minutes=226.3 runs=9 waited=12077s wait=201.3 prove=22.1 rework=3.0 width=3
+  speed-counts.test.sh discarded promised=343s actual=- ratio=-
+  binding.test.sh green promised=29s actual=62s ratio=2.14
+  roster.test.sh green promised=4s actual=5s ratio=1.25
+  speed-counts.test.sh green promised=399s actual=631s ratio=1.58
+  speed-ceiling.test.sh green promised=203s actual=250s ratio=1.23
+  binding.test.sh green promised=58s actual=43s ratio=0.74
+  roster.test.sh green promised=6s actual=7s ratio=1.17
+  speed-counts.test.sh green promised=768s actual=617s ratio=0.80
+  speed-ceiling.test.sh green promised=316s actual=295s ratio=0.93
+T62 queue ready=2026-11-28T20:38:48Z landed=2026-11-29T00:19:00Z minutes=220.2 runs=8 waited=2050s wait=34.2 prove=7.8 rework=178.2 width=4
+  shell-lint.test.sh green promised=88s actual=75s ratio=0.85
+  one-reader.test.sh green promised=137s actual=87s ratio=0.64
+  gate.test.sh discarded promised=94s actual=- ratio=-
+  shell-lint.test.sh red promised=88s actual=87s ratio=0.99
+  one-reader.test.sh red promised=83s actual=88s ratio=1.06
+  gate.test.sh green promised=69s actual=100s ratio=1.45
+  cmd-class.test.sh green promised=12s actual=13s ratio=1.08
+  resources.test.sh green promised=5s actual=11s ratio=2.20
+T67 queue ready=2026-11-28T23:49:45Z landed=2026-11-29T00:28:35Z minutes=38.8 runs=4 waited=1850s wait=30.8 prove=8.0 rework=0.0 width=6
+  log.test.sh discarded promised=15s actual=- ratio=-
+  log.test.sh green promised=9s actual=11s ratio=1.22
+  replay-bed.test.sh green promised=244s actual=469s ratio=1.92
+  shell-lint.test.sh red promised=38s actual=76s ratio=2.00
+T61 queue ready=2026-11-29T00:08:13Z landed=2026-11-29T01:00:08Z minutes=51.9 runs=1 waited=3021s wait=50.4 prove=1.6 rework=0.0 width=4
+  shell-lint.test.sh red promised=69s actual=93s ratio=1.35
+T70 queue ready=2026-11-29T00:38:03Z landed=2026-11-29T01:06:36Z minutes=28.6 runs=3 waited=1587s wait=26.4 prove=2.1 rework=0.0 width=1
+  shell-lint.test.sh red promised=93s actual=75s ratio=0.81
+  framework.test.sh green promised=9s actual=10s ratio=1.11
+  words.test.sh green promised=32s actual=37s ratio=1.16
+T69 queue ready=2026-11-29T00:39:08Z landed=2026-11-29T01:11:43Z minutes=32.6 runs=4 waited=1797s wait=29.9 prove=2.6 rework=0.0 width=1
+  shell-lint.test.sh discarded promised=70s actual=- ratio=-
+  shell-lint.test.sh red promised=72s actual=73s ratio=1.01
+  framework.test.sh green promised=10s actual=11s ratio=1.10
+  words.test.sh green promised=37s actual=36s ratio=0.97
+T48 queue ready=2026-11-28T20:08:04Z landed=2026-11-29T01:29:42Z minutes=321.6 runs=4 waited=6632s wait=110.5 prove=24.9 rework=186.2 width=3
+  speed-counts.test.sh green promised=263s actual=540s ratio=2.05
+  speed-ceiling.test.sh green promised=169s actual=224s ratio=1.33
+  speed-counts.test.sh green promised=714s actual=949s ratio=1.33
+  speed-ceiling.test.sh green promised=261s actual=305s ratio=1.17
+T26 queue ready=2026-11-29T01:18:17Z landed=2026-11-29T02:35:56Z minutes=77.7 runs=4 waited=4344s wait=72.4 prove=4.7 rework=0.6 width=6
+  line-batch.test.sh green promised=98s actual=83s ratio=0.85
+  shell-lint.test.sh red promised=87s actual=65s ratio=0.75
+  line-batch.test.sh green promised=42s actual=119s ratio=2.83
+  shell-lint.test.sh red promised=124s actual=112s ratio=0.90
+T68 queue ready=2026-11-29T01:54:17Z landed=2026-11-29T02:39:02Z minutes=44.8 runs=4 waited=2132s wait=35.5 prove=9.2 rework=0.0 width=2
+  proof-at-head.test.sh green promised=308s actual=408s ratio=1.32
+  shell-lint.test.sh green promised=149s actual=218s ratio=1.46
+  proof-at-head.test.sh green promised=408s actual=142s ratio=0.35
+  shell-lint.test.sh green promised=218s actual=70s ratio=0.32
+T12 queue ready=2026-11-28T19:47:48Z landed=2026-11-29T02:51:17Z minutes=423.5 runs=10 waited=8640s wait=144.0 prove=23.4 rework=256.1 width=4
+  time.test.sh discarded promised=6s actual=- ratio=-
+  speed-counts.test.sh discarded promised=364s actual=- ratio=-
+  speed-ceiling.test.sh discarded promised=294s actual=- ratio=-
+  sitrep.test.sh green promised=582s actual=736s ratio=1.26
+  time.test.sh green promised=9s actual=19s ratio=2.11
+  speed-counts.test.sh green promised=344s actual=535s ratio=1.56
+  speed-ceiling.test.sh red promised=224s actual=230s ratio=1.03
+  time.test.sh green promised=25s actual=9s ratio=0.36
+  speed-counts.test.sh green promised=1038s actual=653s ratio=0.63
+  speed-ceiling.test.sh green promised=309s actual=242s ratio=0.78
+T63 queue ready=2026-11-29T02:30:16Z landed=2026-11-29T03:16:51Z minutes=46.6 runs=8 waited=1437s wait=23.9 prove=5.1 rework=17.5 width=3
+  shell-lint.test.sh red promised=63s actual=76s ratio=1.21
+  one-reader.test.sh red promised=74s actual=83s ratio=1.12
+  roster.test.sh green promised=9s actual=6s ratio=0.67
+  units.test.sh discarded promised=137s actual=- ratio=-
+  shell-lint.test.sh red promised=60s actual=69s ratio=1.15
+  one-reader.test.sh red promised=72s actual=78s ratio=1.08
+  roster.test.sh green promised=7s actual=6s ratio=0.86
+  units.test.sh red promised=130s actual=139s ratio=1.07
+T71 queue ready=2026-11-29T03:49:37Z landed=2026-11-29T03:52:07Z minutes=2.5 runs=3 waited=40s wait=0.7 prove=1.8 rework=0.0 width=5
+  units.test.sh green promised=113s actual=108s ratio=0.96
+  roster.test.sh green promised=2s actual=3s ratio=1.50
+  shell-lint.test.sh red promised=68s actual=60s ratio=0.88
+T11 queue ready=2026-11-29T00:28:04Z landed=2026-11-29T04:02:14Z minutes=214.2 runs=3 waited=1806s wait=30.1 prove=9.4 rework=174.7 width=4
+  watch.test.sh green promised=506s actual=558s ratio=1.10
+  speed-counts.test.sh green promised=430s actual=560s ratio=1.30
+  speed-ceiling.test.sh green promised=193s actual=225s ratio=1.17
+T24 queue ready=2026-11-29T04:45:19Z landed=2026-11-29T04:51:03Z minutes=5.7 runs=3 waited=47s wait=0.8 prove=5.0 rework=0.0 width=6
+  line-batch.test.sh green promised=62s actual=81s ratio=1.31
+  landing-line-2.test.sh green promised=229s actual=294s ratio=1.28
+  reader.test.sh green promised=51s actual=47s ratio=0.92
+T66 queue ready=2026-11-29T05:26:38Z landed=2026-11-29T05:35:49Z minutes=9.2 runs=3 waited=42s wait=0.7 prove=8.5 rework=0.0 width=6
+  canonical-sdlc-evidence-gate.test.sh green promised=26s actual=73s ratio=2.81
+  speed-counts.test.sh green promised=393s actual=506s ratio=1.29
+  speed-ceiling.test.sh green promised=109s actual=213s ratio=1.95
+T13 queue ready=2026-11-29T05:30:54Z landed=2026-11-29T05:58:18Z minutes=27.4 runs=3 waited=351s wait=5.8 prove=8.6 rework=12.9 width=6
+  speed-counts.test.sh green promised=490s actual=515s ratio=1.05
+  speed-ceiling.test.sh green promised=159s actual=205s ratio=1.29
+  session-poker-3.test.sh green promised=190s actual=254s ratio=1.34
+T73 queue ready=2026-11-29T06:16:28Z landed=2026-11-29T06:21:04Z minutes=4.6 runs=2 waited=56s wait=0.9 prove=3.7 rework=0.0 width=5
+  run-seal.test.sh green promised=178s actual=219s ratio=1.23
+  shell-lint.test.sh green promised=47s actual=62s ratio=1.32
+T17 queue ready=2026-11-29T06:36:46Z landed=2026-11-29T06:46:21Z minutes=9.6 runs=2 waited=51s wait=0.8 prove=8.7 rework=0.0 width=6
+  speed-counts.test.sh green promised=261s actual=523s ratio=2.00
+  speed-ceiling.test.sh green promised=109s actual=236s ratio=2.17
+T72 queue ready=2026-11-29T07:00:34Z landed=2026-11-29T07:04:24Z minutes=3.8 runs=4 waited=46s wait=0.8 prove=3.1 rework=0.0 width=8
+  bash-walls-egd.test.sh green promised=50s actual=109s ratio=2.18
+  reader.test.sh green promised=27s actual=64s ratio=2.37
+  speed-ceiling.test.sh green promised=219s actual=182s ratio=0.83
+  shell-lint.test.sh green promised=32s actual=70s ratio=2.19
+T74 queue ready=2026-11-29T08:07:48Z landed=2026-11-29T08:09:31Z minutes=1.7 runs=3 waited=40s wait=0.7 prove=1.1 rework=0.0 width=4
+  shell-lint.test.sh green promised=70s actual=62s ratio=0.89
+  framework.test.sh green promised=7s actual=9s ratio=1.29
+  words.test.sh green promised=23s actual=29s ratio=1.26
+T33 queue ready=2026-11-29T08:21:56Z landed=2026-11-29T08:27:46Z minutes=5.8 runs=2 waited=44s wait=0.7 prove=5.1 rework=0.0 width=4
+  landing-line-2.test.sh green promised=296s actual=305s ratio=1.03
+  words.test.sh green promised=29s actual=33s ratio=1.14
+T77 queue ready=2026-11-29T08:35:08Z landed=2026-11-29T08:37:58Z minutes=2.8 runs=4 waited=43s wait=0.7 prove=2.1 rework=0.0 width=4
+  gate.test.sh green promised=84s actual=57s ratio=0.68
+  runner-width.test.sh green promised=53s actual=24s ratio=0.45
+  stop.test.sh green promised=311s actual=121s ratio=0.39
+  shell-lint.test.sh green promised=63s actual=62s ratio=0.98
+T36 queue ready=2026-11-29T08:44:53Z landed=2026-11-29T08:56:30Z minutes=11.6 runs=6 waited=72s wait=1.2 prove=10.4 rework=0.0 width=6
+  refuse.test.sh green promised=24s actual=37s ratio=1.54
+  one-reader.test.sh green promised=70s actual=124s ratio=1.77
+  spawn-worktree.test.sh green promised=88s actual=197s ratio=2.24
+  shell-lint.test.sh green promised=56s actual=76s ratio=1.36
+  speed-counts.test.sh green promised=497s actual=621s ratio=1.25
+  speed-ceiling.test.sh green promised=236s actual=249s ratio=1.06
+T76 queue ready=2026-11-29T08:51:52Z landed=2026-11-29T09:07:39Z minutes=15.8 runs=4 waited=321s wait=5.3 prove=10.4 rework=0.0 width=5
+  doctor-version.test.sh green promised=80s actual=96s ratio=1.20
+  rehearsal-failed-review.test.sh green promised=626s actual=624s ratio=1.00
+  rehearsal-release-waiting.test.sh green promised=735s actual=612s ratio=0.83
+  shell-lint.test.sh green promised=70s actual=68s ratio=0.97
+T75 queue ready=2026-11-29T09:08:24Z landed=2026-11-29T09:09:59Z minutes=1.6 runs=3 waited=37s wait=0.6 prove=1.0 rework=0.0 width=6
+  inbox.test.sh green promised=25s actual=31s ratio=1.24
+  brief-file.test.sh green promised=26s actual=38s ratio=1.46
+  shell-lint.test.sh green promised=38s actual=56s ratio=1.47
+T78 queue ready=2026-11-29T09:13:22Z landed=2026-11-29T09:17:12Z minutes=3.8 runs=3 waited=46s wait=0.8 prove=3.1 rework=0.0 width=8
+  gate.test.sh green promised=39s actual=59s ratio=1.51
+  speed-ceiling.test.sh green promised=119s actual=181s ratio=1.52
+  shell-lint.test.sh green promised=34s actual=66s ratio=1.94
+```
+
 ## 2.3.0 — 2026-11-27
 
 This release gives each rule, key and read of the tool one home, and makes a command's exit say whether the command did
