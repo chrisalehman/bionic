@@ -183,10 +183,11 @@ bw_open_asks() {
 BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
 # A MERGE IS HELD AS A COMMIT THERE IS. A `git merge` moves the branch of the tree it runs in, so under a change one
 # placed on the working branch, or one the wall cannot place, is refused in the seal's words, and a writer's merge in
-# its own tree is free. The seal is compared before the merge is placed, so a clean seal costs a merge no placement;
-# a held merge leaves SEAL_LINE changed, and the commit arm below is not asked.
+# its own tree is free. The text screen only spares a command naming no git and no word `merge` the argv reader's
+# start; the reader decides. The seal is compared before the merge is placed, so a clean seal costs a merge no
+# placement; a held merge leaves SEAL_LINE changed, and the commit arm below is not asked.
 case "$COMMAND" in
-  *merge|*merge[!A-Za-z0-9_-]*)
+  *[Gg][Ii][Tt]*merge|*[Gg][Ii][Tt]*merge[!A-Za-z0-9_-]*)
     if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
        && git_argv_has_sub "$COMMAND" merge && _run_seal; then
       seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
