@@ -219,7 +219,7 @@ for t in $TYPES; do
   grep -q "^run/v1|ev=$t|" "$A" && [ "$(grep -c "^run/v1|ev=$t|" "$A")" = "$(grep "^run/v1|ev=$t|" "$A" | grep -c '|fixture=hand-written|')" ] && only="$only $t"
 done
 expect_empty "every event type has a fixture line" "$none"
-expect_eq "the types no closed run holds a line of are the hand-written ones" " stalled admitted void decision debt abandon cancel ruling batch" "$only"
+expect_eq "the types no closed run holds a line of are the hand-written ones" " stalled admitted void decision debt abandon cancel ruling batch drain" "$only"
 expect_eq "every hand-written line is marked, and one is a dispatch" "$(grep -c . "$X/hand-written.log") 1" \
   "$(grep -c '[| ]fixture=hand-written[| ]' "$X/hand-written.log") $(grep -c '^run/v1|ev=dispatch|' "$X/hand-written.log")"
 
