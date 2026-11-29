@@ -741,8 +741,7 @@ expect_eq "LO-owed the code's owed line is \`stop <name>\`, and the page's is th
 cp "$PG_DIR/dispatch.md" "$LO/dispatch-plant.md"; printf '\nPLANT run each Lands-on suite green at your commit, then say ready.\n' >> "$LO/dispatch-plant.md"
 expect_eq "LO-ask a page asking for a landing suite green at the commit is refused; no shipped page or role file asks" "1|" \
   "$(lo_ask "$LO/dispatch-plant.md" | /usr/bin/grep -c PLANT)|$(cd "$REPO" && lo_ask skills/canonical-sdlc/*.md skills/canonical-sdlc/steps/*.md agents/*.md payload/context/*.md)"
-# A writer may read only its brief, so the brief verb renders one over §RENDERED's run and its Lands-on line says it too;
-# the one reader the wall and the landing read the line with drops the note.
+# A writer may read only its brief: the verb renders one over §RENDERED's run, and the wall's reader drops the note.
 printf '\n## T2 — The second row\n\nRulings: none.\n\nsuites: a.test.sh, b.test.sh\n' >> "$WR_P"
 wr_poke brief T2 lo-T2 > /dev/null; LO_BF="$WR_R/.bionic/docs/record/wave-02-fx/briefs/lo-T2.md"
 expect_eq "LO-brief a rendered brief's Lands-on line says the landing runs its suites once" "0|Lands-on: a.test.sh, b.test.sh  # the landing runs these once" \
