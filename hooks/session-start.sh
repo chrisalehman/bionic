@@ -498,20 +498,6 @@ done
 # the exact per-file reset the old per-invocation `awk` got for free by exiting.
 # Output is unchanged: one `osid<TAB>count<TAB>roster-path` line per roster with at
 # least one open row, read back below into the same `ROSTERS` text as today.
-# A PARAMETER EXPANSION, NOT A FUNCTION CALLED THROUGH `$(...)` (T16, follow-up
-# to T6, AC-6.1). `sid8` used to be invoked as `$(sid8 "$OSID")` at both its
-# call sites below, each inside a loop that runs once per predecessor — a COMMAND
-# SUBSTITUTION forks a subshell to capture ANY command's stdout, even a plain shell
-# function doing one `printf`. Measured (a synthetic 401-iteration loop, `time`):
-# ~0.20s forking per call vs ~0.003s for the equivalent `${var:0:8}` substring — a
-# ~70x difference that, at 401 predecessors across the two loops below, accounted for
-# a real chunk of AC-6.1's remaining latency once the sweep-side costs were fixed.
-# `${1:0:8}` is `sid8`'s own body in expansion form: a substring never errors short
-# (an id under 8 chars returns however many it has, exactly like `printf '%.8s'`), so
-# nothing about the OUTPUT changes — only the fork is gone. Kept as a function (never
-# called through this file's two hot loops) for any future one-off caller that wants
-# the name.
-sid8() { printf '%.8s' "${1:-}"; }
 
 ROSTER_MANIFEST=""
 for RF in "$TMP"/roster-*.state; do

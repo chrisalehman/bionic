@@ -639,7 +639,7 @@ expect_eq "RX5 precondition: the listing reads the shipped commands and skills (
 expect_eq "RX5b ls payload/commands payload/skills has no resume" "0" \
   "$(ls "$HF_PAYLOAD/commands" "$HF_PAYLOAD/skills" 2>/dev/null | grep -c resume)"
 
-section "§POINTER-AGREE: one reader of the pointer, lib/handoff.sh handoff_file_of over the reader; with no pointer the default is today's handoffs file"
+section "§POINTER-AGREE: close-out and the verb name one handoff file; with no pointer the default is today's handoffs file"
 # Each door is asked on one plan: close-out `check` names the file its closed form would be written to; the verb
 # appends its event. FIXTURE FIDELITY: the plan's header naming its integration branch, so check reads the plan through.
 # fails-when: close-out names another file than the one the verb writes.

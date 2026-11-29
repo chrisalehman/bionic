@@ -537,10 +537,10 @@ expect_nonempty "…(non-vacuity: the Bash walls do declare a WANT line to read)
 expect_contains "…while the per-wall table declares it, for the two walls that read it" \
   "cmd-class.sh" "$(/usr/bin/grep -hoE '^BIONIC_WALL_LIBS_[A-Za-z0-9_]*="[^"]*"' "$WALLS_LIB")"
 
-section "C7 — cmd_suite_targets: WHICH suite a command runs (S13, AC-21)"
+section "C7 — the file claims: WHICH suite a command runs (S13, AC-21)"
 # The budget arm cannot compare a command to a set of suite basenames without knowing which
 # basenames the command names. That reading is here, beside the class, because it is the
-# same reading: `cmd_class` and `cmd_suite_targets` answer off the same argv positions, and
+# same reading: `cmd_class` and `cmd_suite_claims` answer off the same argv positions, and
 # a second matcher outside this library would have to re-implement strip_leading,
 # unwrap_runner and the quote-aware tokeniser to see them.
 #
@@ -549,11 +549,11 @@ section "C7 — cmd_suite_targets: WHICH suite a command runs (S13, AC-21)"
 # also NAME its suite, or the budget arm silently allows what the class arm caught; and no
 # spelling the class arm rejects may name one, or the budget arm refuses prose.
 
-targets_of() {  # <command> -> the library's targets, newline-joined
+targets_of() {  # <command> -> the basename of each file claim, newline-joined
   printf '%s' "$1" | bash -c '
     set -uo pipefail
     . "$1" || { echo "SOURCE-FAILED"; exit 1; }
-    cmd_suite_targets "$(cat)"
+    cmd_suite_claims "$(cat)" | awk -F"\t" "\$1 == \"file\" || \$1 == \"only\" { print \$2 }"
   ' _ "$LIB" 2>&1
 }
 

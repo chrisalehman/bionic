@@ -553,7 +553,7 @@ ow_doors() {  # <label> <project> <sid> -> close-out's document kept at $SANDBOX
   lands_bind "$2" "$3"
   lands_poker "$2" "$3" handoff < /dev/null
   # The verb prints only the resume line, so the file it wrote is found where every reader finds it: the plan's pointer.
-  OW_RC="$LP_RC"; OW_FILE="$(handoff_file_of "$2/$PLAN_REL" "$2")"
+  OW_RC="$LP_RC"; OW_FILE="$(handoff_pointer_of "$2/$PLAN_REL" "$2")"
 }
 OW_SID="closeout-onewriter-sid"
 OW_PK="$(ow_file "$PPK")"

@@ -1956,7 +1956,7 @@ co_close_step9() {
 # the closed run's own, a line under a key State writes itself marked `was`. The page is not folded: every reader
 # joins a folded line back, so a long line reads the same. Where it was written is a fact of the run's log, given through
 # the handoff's one writer (lib/proof.sh `proof_handoff_event`), and read back as every reader of it asks.
-CO_HO_FILE=""; CO_HO_REL=""; CO_HO_WRITTEN=""; CO_HO_LOCAL=""; CO_HO_CLOCK=""
+CO_HO_FILE=""; CO_HO_REL=""; CO_HO_WRITTEN=""; CO_HO_CLOCK=""
 co_handoff_where() {  # -> sets CO_HO_FILE/REL (the pointer's path, else the default) and the instant, once
   local rel
   [ -z "$CO_HO_FILE" ] || return 0
@@ -1964,7 +1964,6 @@ co_handoff_where() {  # -> sets CO_HO_FILE/REL (the pointer's path, else the def
   case "$rel" in '') CO_HO_FILE="$(handoff_default_of "$PLAN" "$ROOT")" ;; /*) CO_HO_FILE="$rel" ;; *) CO_HO_FILE="$ROOT/$rel" ;; esac
   CO_HO_REL="${CO_HO_FILE#"$ROOT"/}"
   CO_HO_WRITTEN="$(iso_now)"
-  CO_HO_LOCAL="$(date '+%Y-%m-%d %H:%M %Z')"
   CO_HO_CLOCK="$(date '+%-I:%M %p')"
 }
 co_handoff_closed() {  # -> 0 when the handoff document's resume point is the closed one

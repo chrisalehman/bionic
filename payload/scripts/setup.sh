@@ -325,9 +325,6 @@ SETUP_PLUGIN_ID="$(dep_plugin_id)"
 SETUP_ACTIONS=""
 # What this run brought up to date without asking (the principles span): one line each, read by the summary.
 SETUP_UPDATED=""
-# Set by the statusline step, read by the summary. A note printed unconditionally
-# would tell every user to restart over a change they did not make.
-SETUP_STATUSLINE_CHANGED=no
 
 # ─── ADDRESSABLE ITEMS ───────────────────────────────────────────────────────
 #
@@ -1047,12 +1044,6 @@ _setup_install_class() {  # <class>
       *)
         if _setup_install_one "$name"; then
           [ "$SETUP_ALL" = "1" ] && item "$SETUP_OK" "$name" "installed — $(_setup_extra_why "$name")"
-          # THE ONE ITEM WHOSE RESULT THIS SESSION CANNOT SHOW. Everything else
-          # setup installs is on PATH the moment it lands. The statusline is a
-          # key in settings.json that the CLI read when it started, so a user who
-          # just said yes looks at the bottom of their terminal, sees nothing
-          # different, and reasonably concludes it did not work.
-          [ "$(dep_field "$name" kind)" = "statusline" ] && SETUP_STATUSLINE_CHANGED=yes
         else
           action "install ${name} by hand: $(_jit_fix_line "$name") — $(_setup_answer_yes "tool:${name}")"
         fi

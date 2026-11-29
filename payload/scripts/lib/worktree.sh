@@ -607,10 +607,10 @@ _wt_refuse_bionic() {  # <tree abs> <branch> <onto> <commit | dropped:<head>> <p
 # THE TREE'S OWN CHECKS, which `ready` and the hand landing share, in this order: a linked tree inside the farm, a branch to land onto that exists and is not
 # protected, a plan not past judgment, the tree on a branch, clean, and ahead. With <need checkout> 1 the
 # branch must be held by one checkout (land merges there); with 0 a branch no checkout holds is the
-# line's `update-ref` case. Sets _WT_ABS, _WT_ROOT, _WT_BRANCH and _WT_CO ("" when none holds it).
+# line's `update-ref` case. Sets _WT_ABS, _WT_ROOT and _WT_BRANCH.
 _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, or 2 having refused
   local target="${1:-}" onto="${2:-}" plan="${3:-}" wt_abs root co rc judged_cur branch dirt ahead row
-  _WT_ABS=""; _WT_ROOT=""; _WT_BRANCH=""; _WT_CO=""
+  _WT_ABS=""; _WT_ROOT=""; _WT_BRANCH=""
   [ -n "$target" ] && [ -d "$target" ] || { _wt_refuse "no-such-worktree path=${target:-<none>}"; return 2; }
   # A linked worktree's `.git` is a FILE pointing into the shared repository;
   # the main checkout's is a directory. That is the guard against being handed
@@ -683,7 +683,7 @@ _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, o
   if [ "$ahead" -eq 0 ]; then
     _wt_refuse "nothing-to-land branch=${branch} onto=${onto}"; return 2
   fi
-  _WT_ABS="$wt_abs"; _WT_ROOT="$root"; _WT_BRANCH="$branch"; _WT_CO="$co"
+  _WT_ABS="$wt_abs"; _WT_ROOT="$root"; _WT_BRANCH="$branch"
   return 0
 }
 

@@ -433,4 +433,34 @@ engage_root "$R10E" "s10e-none"
 expect_eq "…a session recorded bound to none, its marker removed, engages again at none" \
   "plan=none" "$(sed -n 1p "$R10E/.bionic/tmp/engaged-s10e-none.state" 2>/dev/null)"
 
+section "11 — run_bind_lineage: the run's session set a BOUND command scopes its roster reads to (REQ-2, AC-2.1; T10)"
+#
+# A bound `adopt` (hooks/poker/roster.sh) and the launches read the forecast folds (hooks/poker/sitrep.sh)
+# scope their roster reads to this one set, so they walk the run's own rosters and no other run's. The set is
+# the sessions that bound the plan — its bind events, read by their PRESENCE not their time — plus self.
+# FIXTURE: a page at 15 whose log holds one bind event, for a predecessor P, written after a launch would have
+# been; and the no-plan call. fails-when: a session that bound the plan is left out (its launched rows would
+# then read as another run's and never be adopted), or an UNBOUND caller (no plan) is scoped at all (its adopt
+# must still see every roster, as it did before this wave — the `partition=all` path).
+rl_call() {  # <plan|""> <self> -> run_bind_lineage, one id per line, the reader loaded as the callers load it
+  bash -c 'set -uo pipefail; . "$1" || exit 9; . "$2" || exit 9; . "${1%/*}/reader.sh" || exit 9; run_bind_lineage "$3" "$4"' \
+    _ "$RUNLIB" "$BINDLIB" "$1" "$2" 2>/dev/null
+}
+RL_PRED="0a1b2c3d-1111-4222-8333-444455556666"
+RL_PLAN="$SANDBOX/rl/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
+page15 "$RL_PLAN" 4
+# A launch recorded before P's bind event; the lineage must hold P regardless, since bind_sessions reads the
+# event's presence, not its instant.
+printf 'run/v1|ev=dispatch|row=T1|name=w-T1|at=2026-10-06T10:00:00Z\n' >> "$SANDBOX/rl/.bionic/docs/record/wave-01/run.log"
+printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-10-06T12:00:00Z\n' "$RL_PRED" >> "$SANDBOX/rl/.bionic/docs/record/wave-01/run.log"
+RL_OUT="$(rl_call "$RL_PLAN" "$SID")"
+expect_eq "11a a predecessor that bound the plan after its launch is in the lineage (so its launched rows are still adopted), and self with it" \
+  "yes yes" \
+  "$(printf '%s\n' "$RL_OUT" | grep -qx "$RL_PRED" && echo yes) $(printf '%s\n' "$RL_OUT" | grep -qx "$SID" && echo yes)"
+expect_eq "11b an UNBOUND caller (no plan) is scoped to self alone — its adopt still reads every roster, as before the wave" \
+  "$SID" "$(rl_call "" "$SID")"
+# The positive beside the negative, on the SAME reader: with a plan that is not a file either, the lineage is self.
+expect_eq "11c a plan that is not a file here is no run to scope to: self alone" \
+  "$SID" "$(rl_call "$SANDBOX/rl/.bionic/docs/plans/epic-01-demo/gone.plan.md" "$SID")"
+
 finish
