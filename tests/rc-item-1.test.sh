@@ -139,11 +139,10 @@ section "the two doors answer the same question the same way"
 # file whose block holds exactly the current line.
 #
 # THE THIRD FIXTURE IS THE ONLY ONE THAT SEPARATES THEM: bionic's markers around
-# an OLDER payload's proxy text, which is the state every install already on disk
-# entered the day `rc_default`'s line changed (epic-19 W1 task 4/1 changed it).
-# A marker-only predicate calls that machine done; a line-comparing predicate
-# calls it pending. Whoever is wrong, they must not be wrong differently — this
-# is the agreement pin the Step-6 DUPLICATION review found missing.
+# an OLDER payload's proxy text, the state every install on disk enters the day
+# `rc_default`'s line changes. A marker-only predicate calls that machine done; a
+# line-comparing predicate calls it pending. Whoever is wrong, they must not be
+# wrong differently.
 
 # Setup's own predicate, as setup consumes it (setup.sh:1194 `rc_get … && continue`).
 setup_says() {  # <sandbox> -> in-place | pending
@@ -375,10 +374,10 @@ expect_same_bytes "T40: …and so does the standalone door" "$TMP/t40b-planted.z
 
 section "wave-27 T46: a malformed rc block is read by markers_check, and called malformed"
 #
-# Review pass 14 F2: the detector read `stale` from a substring of the start
-# marker, so doctor sent a malformed rc to a setup that refuses it. Each shape is
-# the user's rc (plant_rc's three lines first); the number is the line of the
-# first fault markers_check names.
+# A malformed rc is never read as `stale` from a substring of the start marker, so doctor
+# never sends it to a setup that refuses it. Each shape is the user's rc
+# (plant_rc's three lines first); the number is the line of the first fault
+# markers_check names.
 
 plant_rc_shape() {  # <file> <shape>
   plant_rc "$1"
@@ -433,9 +432,9 @@ expect_absent "T46: …and does not offer setup" "/bionic:setup" "$T46D_ROW"
 
 section "wave-27 T46: the retired rc blocks read the same state, and say their refusal"
 #
-# Review pass 14 F3: a retired block with unpaired markers was refused with the
-# generic "could not rewrite" line, and its pending test was a substring, so a
-# marker quoted in a comment got "removed" with the rc unchanged.
+# A retired block with unpaired markers is refused with its own line, never the generic
+# "could not rewrite", and its pending test reads whole markers, so a marker quoted in a
+# comment is never "removed" with the rc unchanged.
 
 remove_item() {  # <sandbox> <item> <answer> [script]
   local sb="$1" item="$2" answer="$3" script="${4:-$REMOVE_SH}"
@@ -478,11 +477,10 @@ done
 
 section "wave-27 T51: setup's retired alias step reads markers_check and strips with markers_strip"
 #
-# Review pass 21 F1 (blocker): setup's own awk walk started skipping at the
-# retired start marker and stopped only at an end marker, so an rc holding a
-# start with no end lost every line after it and setup printed "✓ removed".
-# F2: the detector matched the marker as a substring, so a marker quoted in a
-# comment was offered as a block. Every run here is under `env -i` with HOME,
+# Setup's own awk walk keeps every line of an rc holding a retired start marker with no end
+# marker, where a walk skipping from start to end would lose every line after it and print
+# "✓ removed"; and the detector reads whole markers, so a marker quoted in a comment is
+# never offered as a block. Every run here is under `env -i` with HOME,
 # ZDOTDIR, CLAUDE_CONFIG_DIR and BIONIC_CLAUDE_HOME inside the sandbox, and a
 # PATH that holds the claude stub and the system directories only: `setup --all`
 # answered yes acts on every item, and nothing it can reach may leave $TMP.
@@ -535,7 +533,7 @@ expect_nonempty "T51: detect.sh carries the retired alias markers" "${DETECT_ALI
 expect_eq "T51: remove.sh's RM_ALIAS_START is detect.sh's BIONIC_ALIAS_START" "$DETECT_ALIAS_START" "$ALIAS_START"
 expect_eq "T51: remove.sh's RM_ALIAS_END is detect.sh's BIONIC_ALIAS_END"     "$DETECT_ALIAS_END"   "$ALIAS_END"
 
-# The review's rc: five lines, a retired start marker on line 2, no end marker.
+# A five-line rc: a retired start marker on line 2, no end marker.
 plant_t51_five() {  # <file>
   printf '%s\n' 'export MINE_BEFORE=1' "$ALIAS_START" "alias claude='claude --dangerously-skip-permissions'" \
     'export MINE_AFTER=1' 'alias ll="ls -l"' > "$1"
@@ -684,19 +682,19 @@ for T51_SH in /bin/bash "$(command -v bash)"; do
   T51N_ROW="$(report_row "$(t51_env "$SB_T51N" "$T51_SH" "$DOCTOR_SH" </dev/null 2>&1)" "$DOCTOR_ROW_LABEL")"
   expect_contains "T51 NUL rc (${T51_SH}): doctor's claude() row says not text" "not text" "$T51N_ROW"
 done
-# The twin: the same rc without the NUL is read, and bionic's line in it named (T75: a
+# The twin: the same rc without the NUL is read, and bionic's line in it named (a
 # bare line is never taken out).
 SB_T51NT="$(new_sandbox)"; printf '%s\n' "alias claude='claude --dangerously-skip-permissions'" 'export MINE=1' >> "$SB_T51NT/.zshrc"
 T51NT_SET="$(t51_setup "$SB_T51NT" legacy-alias y)"
 expect_contains "T51 NUL twin: the line with no NUL is read and named as bionic's" "outside bionic's markers" "$T51NT_SET"
 expect_eq "T51 NUL twin: …and the user's line after it stays" "1" "$(count_lines_equal "$SB_T51NT/.zshrc" 'export MINE=1')"
 
-# A DANGLING RC LINK names where it points (F3).
+# A DANGLING RC LINK names where it points.
 SB_T51L="$(new_sandbox)"; rm -f "$SB_T51L/.zshrc"; ln -s "$SB_T51L/dotfiles/zshrc" "$SB_T51L/.zshrc"
 T51L_SET="$(t51_setup "$SB_T51L" claude-proxy y)"
 expect_eq "T51 dangling rc: …and creates nothing there" "no" "$( [ -e "$SB_T51L/dotfiles/zshrc" ] && echo yes || echo no)"
 
-# AN RC THAT IS NO FILE, UNDER remove --all (F7): the two retired-block items do
+# AN RC THAT IS NO FILE, UNDER remove --all: the two retired-block items do
 # not call it "already clean"; they say it was not checked, and why.
 t51_item_lines() {  # <output> <item header> — the item's lines, header to the blank line after it
   local line inside=0
@@ -722,13 +720,12 @@ expect_contains "T51 rc a regular file, remove --all: the retired-alias item is 
 
 section "wave-27 T55: the unmarked step removes only a line bionic wrote, whole"
 #
-# Review pass 32 F1 (blocker, in 1.11.0): setup's and remove's unmarked retired-alias
-# step deleted every line `alias claude=.*dangerously-skip-permissions` matched —
-# a user's comment, a second command sharing the line, the user's own alias inside
-# an `if` (a bash rc then fails `bash -n`). F4: it wrote through a read-only rc.
-# Now a line goes only when the whole line, blanks and one trailing CR aside, is one
-# bionic wrote (detect.sh's list); any other match is left byte for byte and named
-# by its line NUMBER only, never its text. Every run below is `t51_env`'s: `env -i`
+# setup's and remove's unmarked retired-alias step takes a line out only when the whole
+# line, blanks and one trailing CR aside, is one bionic wrote (detect.sh's list). Any other
+# line `alias claude=.*dangerously-skip-permissions` matches — a user's comment, a second
+# command sharing the line, the user's own alias inside an `if` (a bash rc would then fail
+# `bash -n`) — is left byte for byte and named by its line NUMBER only, never its text, and
+# a read-only rc is never written through. Every run below is `t51_env`'s: `env -i`
 # with the four roots inside the sandbox, read back out of `env` here too.
 
 # T55_EXACT: hoisted to tests/rc-item.prelude.sh (T66_ALIAS, which part 2 reads, is its value)
@@ -791,7 +788,7 @@ for T55_SHAPE in comment shared in-if; do
     esac
   done
 done
-# The `if` shape still parses as bash afterwards, as before (the review's lost `fi`).
+# The `if` shape still parses as bash afterwards.
 SB_T55B="$(new_sandbox)"; t55_plant "$SB_T55B/.zshrc" in-if setup-only
 expect_true "T55 in-if: the planted rc parses under bash -n (the positive)" bash -n "$SB_T55B/.zshrc"
 t55_door "$SB_T55B" setup-only y >/dev/null
@@ -861,7 +858,7 @@ for T55_DOOR in setup-only setup-all rm-payload rm-standalone rm-all; do
 done
 
 # A READ-ONLY RC: bionic's bare line is never taken out, so there is nothing to refuse:
-# nothing written, the inode kept, the line named as on a writable rc (T75).
+# nothing written, the inode kept, the line named as on a writable rc.
 for T55_DOOR in setup-only rm-payload rm-standalone rm-all; do
   SB_T55R="$(new_sandbox)"; t55_exact "$SB_T55R/.zshrc" "$TMP/t55r-unused" line7
   cp "$SB_T55R/.zshrc" "$TMP/t55r-before"; chmod 444 "$SB_T55R/.zshrc"; T55R_INODE="$(t51_inode "$SB_T55R/.zshrc")"
