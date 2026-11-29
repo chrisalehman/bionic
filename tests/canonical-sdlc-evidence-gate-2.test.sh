@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for canonical-sdlc-evidence-gate.sh — shard 2 of 2 (Section 29 onward).
 #
-# The evidence-gate suite was sharded in two at wave-30 T3 (D8b) so a landing that touches the
+# The evidence-gate suite is two shards so a landing that touches the
 # gate proves in minutes. The runners, helpers and shared plan fixtures live in
 # tests/canonical-sdlc-evidence-gate.prelude.sh, sourced by both shards; the strategy note
 # there applies to each. Usage: bash tests/canonical-sdlc-evidence-gate-2.test.sh
@@ -18,7 +18,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"
 
 # THE SEAM IS hooks/bash-walls.sh. This wall is a
-# FUNCTION now — `wall_evidence_gate` in payload/scripts/lib/walls.sh — registered through
+# FUNCTION — `wall_evidence_gate` in payload/scripts/lib/walls.sh — registered through
 # the one PreToolUse|Bash command object that carries all five. Every case below drives
 # that process, which is what a Bash tool call actually starts; the wall's own verdict is
 # unchanged and tests/bash-walls.test.sh owns the composition the process adds.
@@ -51,7 +51,7 @@ expect_block "29d Step 9, deploy_target named, the trio missing → block naming
 # that edits the plan and then commits is judged against the PRE-EDIT plan: the
 # fix the agent just wrote is invisible, and the refusal reads as though it had
 # never been made. The observed reflex is to re-run the same combined call. When
-# the refused command's text names the plan, the refusal now says so.
+# the refused command's text names the plan, the refusal says so.
 
 section "Section 31: refusal names the edit-then-commit split"
 
@@ -269,22 +269,21 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
 # Section 35: THE SESSION'S OWN RUN
 #
-# Until 2026-09-04 this gate answered "which run am I in" by scanning the project root
-# for the newest plan carrying `## SDLC State`. Two engaged sessions in one repository
-# therefore shared one run identity: a commit from EITHER was measured against whichever
-# plan was newest, so the second session's own evidence was never the evidence checked.
-# The resolution is session-keyed now — lib/run.sh's `session_run` reads the `plan=`
-# field hooks/engage.sh has written into `engaged-<sid>.state` since 1.4.1 and nothing
-# read — and both of this hook's resolution sites take its verdict.
+# A gate that answers "which run am I in" by scanning the project root for the newest
+# plan carrying `## SDLC State` would give two engaged sessions in one repository one
+# run identity: a commit from EITHER measured against whichever plan was newest, so the
+# second session's own evidence would never be the evidence checked. The resolution is
+# session-keyed — lib/run.sh's `session_run` reads the `plan=` field hooks/engage.sh
+# writes into `engaged-<sid>.state` — and both of this hook's resolution sites take its verdict.
 #
 # EVERY FIXTURE HERE IS ONE ROOT WITH TWO OPEN PLANS, and that is the point: it is the
-# only shape in which the old rule and the new one disagree. A one-plan root cannot tell
-# them apart, so a section built on one would pass under either and prove nothing.
+# only shape in which a newest-plan rule and the session-keyed one disagree. A one-plan
+# root cannot tell them apart, so a section built on one would pass under either and prove nothing.
 #
 # THE TWO DIRECTIONS ARE BOTH DRIVEN (35a and 35b). "The bound session is gated on its
-# own plan" is only half an assertion if the bound plan is also the newest one — the old
+# own plan" is only half an assertion if the bound plan is also the newest one — a newest-plan
 # rule agrees there. 35b swaps which plan carries the evidence, so the bound session
-# blocks on the OLDER plan while the newest one is clean, which the old rule cannot do.
+# blocks on the OLDER plan while the newest one is clean, which a newest-plan rule cannot do.
 
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # FIXTURE FIDELITY: one real repository; tests/run.sh is a fixture runner printing the real runner's verdict lines (a suite

@@ -5,7 +5,7 @@
 # Five subjects, in the order a reader needs them:
 #
 #   Section 1  the library itself: segmentation, quoting, heredoc-body removal,
-#              global-option skipping, refspec destination parsing (spec R-3).
+#              global-option skipping, refspec destination parsing.
 #   Section 2  FAIL-CLOSED SOURCING: a copy of the shipped tree with the
 #              library renamed away must make BOTH hooks refuse, not allow. Run
 #              in both real layouts — the installed plugin (hooks/ and scripts/
@@ -439,7 +439,7 @@ eq "-C <dir> does not hide --force" "1" "$(force_of 'git -C /tmp/r push --force 
 
 section "Section 2: a hook whose library is missing REFUSES"
 
-# HERMETIC, and since bionic 1.4.0 that is load-bearing rather than tidy. The loader
+# HERMETIC, and that is load-bearing rather than tidy. The loader
 # these hooks share HEALS before it fails: when the library is not beside the hook it
 # consults the CLI's plugin registry and the plugin cache, so a copied tree whose
 # library has been renamed away still finds THIS machine's installed bionic and loads
@@ -566,7 +566,7 @@ for style in installed payload; do
   libfile="$galib/git-argv.sh"
   mv "$libfile" "$libfile.renamed"
 
-  # THE REFUSAL IS READ IN TWO PLACES, because ruling D-1 put it in two: the one line the
+  # THE REFUSAL IS READ IN TWO PLACES, because it stands in two: the one line the
   # reader is interrupted by, and the path in the detail behind BIONIC_WALL_VERBOSE=1.
   run_hook_at "$hookdir/bash-walls.sh" "ls -la"
   if [ "$RC" -ne 0 ] && printf '%s' "$ERRTXT" | grep -q 'cannot load the bionic library'; then
@@ -656,7 +656,7 @@ section "Section 4: evidence gate fires on git global-option commit forms"
 
 EG_HOME=$(mktemp -d); cleanup_dirs+=("$EG_HOME")
 mkdir -p "$EG_HOME/.claude/plans" "$EG_HOME/.bionic/tmp"
-# THE FIXTURE IS AN ENGAGED SESSION (task-engaged-session, 2026-09-03). This gate asks
+# THE FIXTURE IS AN ENGAGED SESSION. This gate asks
 # whether the session invoked the canonical-sdlc skill before it reads a plan at all, so
 # without the marker every row below would be silent for a reason that has nothing to do
 # with how a git command line is parsed — which is the whole subject of this section.
@@ -835,8 +835,8 @@ GA_WALLS="$(dirname "$LIB")/walls.sh"
 # Instead, `sed` pulls every command those sections already assert the real
 # parser recognises straight out of this file's own text via "$0": Section
 # 1b's positive `parse_cmd '…' &&`/`parse_cmd "…" &&` global-option forms,
-# Section 4b's disguised `has_push` "yes" forms (R-12), and Section 4's
-# disguised `gate_fires` commit forms (R-12). A fixture added to any of the
+# Section 4b's disguised `has_push` "yes" forms, and Section 4's
+# disguised `gate_fires` commit forms. A fixture added to any of the
 # three later is asked of the screen here with no second edit.
 #
 # GIT_ARGV_SELF_EXTRACT_BOUNDARY — the line below is the marker the extraction

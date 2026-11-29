@@ -2,8 +2,8 @@
 # tests/live-agents.test.sh — payload/scripts/lib/agents.sh: the live-agent set reader
 #
 # WHAT THIS SUITE OWNS. One question, asked of a transcript file: WHICH AGENTS DID THE
-# HARNESS SAY WERE ALIVE, and IS THAT ANSWER STILL THIS TURN'S. Design principle D0 —
-# one owner per liveness truth, read at the moment of use — makes this the only parser
+# HARNESS SAY WERE ALIVE, and IS THAT ANSWER STILL THIS TURN'S. One owner per liveness
+# truth, read at the moment of use, makes this the only parser
 # in bionic for the harness's ListAgents answer. dispatch-preflight's budget count,
 # stop-guard's and stop-check's resolution, standdown's report and the Patrol tick all
 # call it; none of them re-reads the transcript itself.
@@ -16,12 +16,7 @@
 #       exit 4  NONE  — no usable ListAgents answer in the file
 #       stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
-#   live_agents_status <transcript.jsonl> <name>          (S16)
-#       stdout  the status word of a name present exactly once (`running`, `idle`, …)
-#       exit 0  FRESH and the name appears exactly once
-#       exit 1  FRESH and the name is absent
-#       exit 2  FRESH and the name appears more than once
-#       exit 3/4 propagated from live_agents unchanged
+#   live_agents_status <transcript.jsonl> <name>   its contract is §P's header.
 #
 # WHY THE ID JOIN IS THE CONTRACT, NOT THE BODY TEXT. A ListAgents answer is located by
 # joining a `tool_result`'s `tool_use_id` back to the assistant `tool_use` block whose
@@ -121,7 +116,7 @@ BODY_NOTEAMMATES="$SELFLINE
 $PEERS"
 
 # BODY_TWO — the same real shape with a second teammate, and BODY_DUP with the same name
-# twice (two sessions in one root launching same-named agents — the ambiguity D2′ keeps).
+# twice (two sessions in one root launching same-named agents).
 BODY_TWO="$SELFLINE
 
 Teammates (2):
@@ -300,7 +295,7 @@ expect_eq "empty transcript -> exit 4 (NONE)" 4 "$ST"
 section "§H — freshness is measured against the LAST user prompt"
 # Two prompts, two answers, interleaved: the answer after the SECOND prompt is what
 # makes the file fresh. An implementation comparing against the FIRST prompt would call
-# the stale file fresh, which is the whole point of D1′.
+# the stale file fresh.
 T_INTER="$SANDBOX/interleaved.jsonl"
 {
   entry_prompt      "2026-09-05T00:40:00.000Z" "first turn"
@@ -440,7 +435,7 @@ call_name_rc "$T_GARBAGE" "research-code-map"
 expect_eq "a name's exit: an unparseable answer propagates as exit 4, not 1" 4 "$HST"
 
 # The newest-answer rule reaches the predicate: named in the old answer, gone from the
-# new one, and `has` says absent. This is the roster-row bug in one assertion.
+# new one, and `has` says absent.
 call_name_rc "$T_NEWEST" "research-code-map"
 expect_eq "a name's exit: present in the older answer only -> exit 1 (gone)" 1 "$HST"
 
@@ -504,15 +499,13 @@ has_errexit_probe "$T_GARBAGE" "research-code-map"
 expect_eq "set -e caller: live_agents_status unparseable -> 4" "4" "$HERC"
 
 section "§P — live_agents_status: the status of a name, and idle is not running"
-# WHY THIS SECTION EXISTS (the Step-5 auditor's F-1). R2 names TWO
-# departure modes — "delivered and stopped, or finished and never stopped" — and until
-# this section the whole fixture corpus held one status, `running`. The harness KEEPS
-# listing a teammate that finished its turn and was never TaskStop'd, with status `idle`,
-# because it stays addressable: a SendMessage would resume it. So presence alone cannot
-# answer "is this a writer", and a budget that counts on presence hands a finished agent
-# a slot forever — the B-1 defect in a new coat.
+# WHY THIS SECTION EXISTS. An agent departs in TWO modes — "delivered and stopped, or
+# finished and never stopped". The harness KEEPS listing a teammate that finished its
+# turn and was never TaskStop'd, with status `idle`, because it stays addressable: a
+# SendMessage would resume it. So presence alone cannot answer "is this a writer", and a
+# budget that counts on presence hands a finished agent a slot forever.
 #
-# THE SPLIT (design D1′/D0 — one owner per liveness truth; two consumers, two questions).
+# THE SPLIT (one owner per liveness truth; two consumers, two questions).
 # The reader keeps emitting EVERY listed teammate with the status it parsed: the stop
 # guard needs the idle row, because an idle agent is exactly the one you stop. What the
 # BUDGET needs is narrower — is this row a writer — and that is a question about the
@@ -539,11 +532,11 @@ section "§P — live_agents_status: the status of a name, and idle is not runni
 #   2026-09-05T03:09:13.259Z  s6-stop-resolution ABSENT,  s5-dispatch-budget idle
 #
 # Those three are consecutive real answers around one real stop, and §P.4 drives them as
-# the AC-6 chain: the transcript that recorded them also recorded
+# the whole departure: the transcript that recorded them also recorded
 # `TaskStop {"task_id":"s6-stop-resolution"}` at 2026-09-05T03:07:46.215Z answered
 # `Successfully stopped task: tql0f7z5e` at 03:07:46.928Z — between the IDLE answer and
-# the ABSENT one. The window from s6's delivery (~02:5x) to that stop is the defect this
-# task closes: a finished agent, still listed, still counted.
+# the ABSENT one. Between s6's delivery (~02:5x) and that stop stands a finished agent,
+# still listed, which must not be counted.
 
 BODY_S6_RUNNING="$SELFLINE
 
@@ -643,7 +636,7 @@ call_live_agents_status "$T_IDLE" "s6-stop-resolution"
 expect_eq "…while the honest library still reads idle, so the mutation discriminates" \
   "idle" "$SOUT"
 
-# §P.4 — AC-6, the whole departure, on three consecutive REAL answers.
+# §P.4 — the whole departure, on three consecutive REAL answers.
 #         running (02:52:27.857Z) -> idle (03:07:41.801Z) -> absent (03:09:13.259Z),
 #         with the real TaskStop recorded at 03:07:46.215Z between the last two.
 mk_chain() {  # <n answers> -> a transcript carrying the first n of the three real answers
