@@ -8,149 +8,6 @@
 # THE ONE ENGLISH LIST AND PLURAL (lib/english.sh): the sheet names its words as prose and counts them with the noun's number.
 bionic_need english.sh english_list
 
-# ---------------------------------------------------------------- the blind wall
-#
-# THE WALL THAT ROSTERS A DISPATCH IS REGISTERED ON THE SKILL CHANNEL, not in hooks.json:
-# skills/canonical-sdlc/SKILL.md's own frontmatter registers hooks/dispatch-preflight.sh
-# (that partition is deliberate — the wall is armed-scoped, not always-on). A skill-channel
-# registration lives in the process's `sessionHooks` table and does NOT survive a session
-# continue, a `/clear`+resume, or `/reload-plugins`. When it is gone, NOTHING SAYS SO:
-# dispatches launch normally, no row is written, and the first symptom is a tick REFUSING
-# with "no roster" — which reads as "nothing has been dispatched yet", the exact opposite of
-# what happened. Measured live 2026-08-22; the same symptom is recorded unresolved at
-# .bionic/docs/record/session-20260814-wave-detector-terminal-state/min-interactive-agent-hook.md
-# §6, and the cure proven the same day is to re-invoke the skill in the same process.
-#
-# So the tick — which already runs inside the session and already holds its session id —
-# compares TWO records of the same event:
-#
-#   the transcript, which the CLI writes whatever the hooks do:  every `Agent` tool_use
-#   the roster,     which only the wall writes:                  every dispatch it saw
-#
-# A gap between them is the wall's absence, observed rather than assumed. This is a
-# DIAGNOSIS, not a gate: it never refuses anything, and it never touches the roster.
-#
-# WHAT IS DELIBERATELY NOT COUNTED, each because counting it would make a live wall look
-# blind: a tool_use inside an agent context (`isSidechain`, or an explicit agent key) — a
-# teammate's dispatch never reaches this wall at all (record §5a), so it can never be
-# rostered and its absence is not news; and a dispatch the wall REFUSED, which exits before
-# the roster append and is therefore a wall doing its job, recognized by the CLI's own
-# `PreToolUse:Agent hook error:` marker in the tool result.
-#
-# TWO HONEST LIMITS, both a false ALARM rather than a false silence, and both cheap because
-# the cure is idempotent (re-invoking the skill changes nothing when the wall is live):
-# a Step-8 cleanup that wipes `.bionic/tmp` mid-session leaves the transcript's dispatches
-# with no rows to match; and a transcript that quotes the refusal marker verbatim (a record
-# file read into context) inflates the refusal count, which suppresses rather than raises.
-#
-# The transcript is resolved EXACTLY as hooks/dispatch-preflight.sh resolves it for its own
-# liveness question (`roster_session_live`): a session's transcript is `<sid>.jsonl` under
-# some project directory of CLAUDE_CONFIG_DIR/projects. Not resolvable means SILENT — a
-# detector that cannot read cannot report. lib/said.sh no longer mirrors this scan, on purpose:
-# the words reader decides trust and opens only this project's own
-# directory names, while this one finds an address and decides nothing.
-
-# Occurrences, never lines: a parallel fan-out puts several `Agent` tool_uses in ONE
-# assistant entry, and a line-counting read would report that batch as a single dispatch.
-# The literal `"name":"Agent"` cannot be forged from prose quoting it, because inside a JSON
-# string every quote is backslash-escaped and the escaped form does not contain it.
-#
-# <since> is the window's ISO instant, empty for "the whole transcript". Comparison is on the
-# entry's own `timestamp` truncated to the second — the CLI writes fractional seconds and a
-# raw string compare would sort `…:23.9Z` BEFORE `…:23Z` and drop an in-window entry.
-count_main_thread_dispatches() {  # <transcript> [<since ISO>] -> count on stdout
-  awk -v since="${2:-}" '
-    function in_window(   t) {
-      if (since == "") return 1
-      if (match($0, /"timestamp"[[:space:]]*:[[:space:]]*"[^"]+"/) == 0) return 1
-      t = substr($0, RSTART, RLENGTH)
-      sub(/^.*:[[:space:]]*"/, "", t); sub(/"$/, "", t)
-      return (substr(t, 1, 19) >= substr(since, 1, 19))
-    }
-    /"isSidechain"[[:space:]]*:[[:space:]]*true/          { next }
-    /"agent_?[Ii][dD]"[[:space:]]*:[[:space:]]*"[^"]/     { next }
-    {
-      # THE CHEAP TEST FIRST. A line with no compact `"name":"Agent"` literal — the shape
-      # every entry this partition can count is written in, the CLI own compact
-      # serialization, never a hand-spaced one — cannot hold a dispatch, so a plain
-      # substring index() runs before the per-line timestamp match() inside in_window()
-      # ever does. `line` is `$0` SAVED FIRST, into its own variable, because the counting
-      # `gsub` below mutates whatever it is pointed at — targeting `line` rather than the
-      # bare (implicit-`$0`) form keeps `$0` intact for the match() inside in_window() to
-      # test against the untouched record.
-      line = $0
-      if (index(line, "\"name\":\"Agent\"") == 0) next
-      if (in_window()) n += gsub(/"name"[[:space:]]*:[[:space:]]*"Agent"/, "", line)
-    }
-    END { print n+0 }
-  ' "$1" 2>/dev/null
-}
-
-# A REFUSAL IS A JOIN, NOT A LITERAL. `PreToolUse:Agent hook error:` is what the CLI writes
-# into a refused dispatch's tool_result — and it is ordinary text everywhere else. The plan
-# that specifies this check, the reviews of it and every brief that quotes it carry the
-# literal, so reading one of those files puts the marker in a tool_result of THAT read, and
-# a transcript-wide grep for it counted 19 refusals in the session that wrote this line
-# against a truth of 1 — the detector inert in the repository that builds it. So the marker
-# is credited only where it joins BY tool_use_id to an `Agent` tool_use of this thread: the
-# refused dispatch's own result. payload/scripts/lib/patrol.sh applies the identical rule
-# for doctor's reconstruction, and tests/cross-gate-agreement.test.sh §Q asks both copies
-# the same fixture and compares their two answers to each other.
-#
-# TWO REGIONS OF THE LINE, and only one of them is the result. Beside `message` the CLI
-# writes a sibling `toolUseResult` field restating the same result — and for a SPAWN it
-# writes the whole brief there, so a brief that quotes the marker (this one does) plants
-# one on a successful dispatch's own line. The scan therefore stops at that key: `message`
-# precedes it on every entry this machine has written (34k records, 0 counterexamples), and
-# a tool_result never appears twice in one entry, which is what lets one line credit at
-# most one refusal. If the CLI ever reorders those keys this over-credits again rather than
-# going quiet — §Q's spawn-echo fixture is what would say so.
-#
-# ONE PASS is enough: a result cannot be written before the call it answers, so every Agent
-# id is already known by the time its tool_result is read.
-#
-# THE SAME WINDOW as the dispatch count, and for the same reason: a refusal from the wave
-# before this roster would otherwise be subtracted from a gap in this one, turning a real
-# blind wall silent.
-count_refused_dispatches() {  # <transcript> [<since ISO>] -> count on stdout
-  awk -v since="${2:-}" '
-    function quoted_value(seg,   v) {     # `"key" : "value"` -> value
-      v = seg; sub(/^.*:[[:space:]]*"/, "", v); sub(/"$/, "", v); return v
-    }
-    function in_window(   t) {
-      if (since == "") return 1
-      if (match($0, /"timestamp"[[:space:]]*:[[:space:]]*"[^"]+"/) == 0) return 1
-      t = substr($0, RSTART, RLENGTH)
-      sub(/^.*:[[:space:]]*"/, "", t); sub(/"$/, "", t)
-      return (substr(t, 1, 19) >= substr(since, 1, 19))
-    }
-    /"isSidechain"[[:space:]]*:[[:space:]]*true/          { next }
-    /"agent_?[Ii][dD]"[[:space:]]*:[[:space:]]*"[^"]/     { next }
-    !in_window()                                          { next }
-    {
-      # Every `Agent` tool_use on this line, by id. The CLI writes a tool_use as
-      # {"type","id","name","input",...}, so the id is the last one before the name.
-      rest = $0
-      while (match(rest, /"name"[[:space:]]*:[[:space:]]*"Agent"/)) {
-        head = substr(rest, 1, RSTART - 1)
-        rest = substr(rest, RSTART + RLENGTH)
-        if (match(head, /.*"id"[[:space:]]*:[[:space:]]*"[^"]+"/))
-          isagent[quoted_value(substr(head, RSTART, RLENGTH))] = 1
-      }
-
-      cut = index($0, "\"toolUseResult\"")
-      region = (cut > 0) ? substr($0, 1, cut - 1) : $0
-      if (index(region, "PreToolUse:Agent hook error:") > 0) {
-        while (match(region, /"tool_use_id"[[:space:]]*:[[:space:]]*"[^"]+"/)) {
-          if (quoted_value(substr(region, RSTART, RLENGTH)) in isagent) { n++; break }
-          region = substr(region, RSTART + RLENGTH)
-        }
-      }
-    }
-    END { print n+0 }
-  ' "$1" 2>/dev/null
-}
-
 # THE LANDINGS IN FLIGHT. A landing whose `ready` has no later published or returned, and whose carrier (the
 # `<pid>:<start>` the ready subshell records) is alive by lib/slots.sh's rule, as lib/line.sh's fold reads it: one
 # State line each, the row, the tree it lands from, when it went ready and the carrier's pid. The source session is
@@ -294,7 +151,7 @@ decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<rep
   # to the minute, as its heading's clock names it, or empty.
   _sitrep_ledger_facts "$1" | _sitrep_epochs | while IFS=$'\t' read -r e l; do
       if [ "$e" != - ]; then
-        _sitrep_local "$e" '%Y-%m-%d %-I:%M %p %Z' || _SITREP_LOCAL="$(date -r "$e" '+%Y-%m-%d %-I:%M %p %Z' 2>/dev/null || date -d "@$e" '+%Y-%m-%d %-I:%M %p %Z')"
+        _sitrep_local "$e" '%Y-%m-%d %-I:%M %p %Z' || _SITREP_LOCAL="$(time_local "$e" '%Y-%m-%d %-I:%M %p %Z')"
         l="${l%|at=*}|at=$_SITREP_LOCAL"$'\t'"$((e - e % 60))"
       fi
       printf '%s\n' "$l"; done | awk -F'|' -v mode="${2:-}" '
@@ -368,8 +225,9 @@ pages_owed() {
     END { for (i = 1; i <= m; i++) if (!done[ord[i]]++) print item[ord[i]] }'
 }
 
-# sitrep_chain <plan> <units_rows output> [<weights>] -> `<ids, comma-joined><TAB><minutes>`: the heaviest chain of open
-# tasks, `units_chain`'s over `units_edges`, as wide as the plan has tasks. A task weighs its sized minutes, or the
+# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `<ids, comma-joined><TAB><minutes>`: the
+# heaviest chain of open tasks, `units_chain`'s over `units_edges` (asked here when the caller hands none), as wide as the
+# plan has tasks. A task weighs its sized minutes, or the
 # minutes its `W<TAB><id><TAB><minutes>` line in <weights> gives it. A verify task is upstream of every integrate task
 # whether or not a read says so: the integrate task cannot close the run while a verify task is open, so the edge is
 # added here, in the chain's input only, unless the two already wait on each other the other way round, which an edge
@@ -378,7 +236,7 @@ sitrep_chain() {
   { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
       m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); printf "U\t%s\t%d\t%s\n", $1, m, k }'
     printf '%s\n' "${3:-}"
-    units_edges "$1" 2>/dev/null | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
+    if [ -n "${4+x}" ]; then printf '%s\n' "$4"; else units_edges "$1" 2>/dev/null; fi | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
   } | awk -F'\t' '
       function reach(a, b,   st, n, x, m, t, i) {
         delete seen; n = 1; st[1] = a; seen[a] = 1
@@ -1362,7 +1220,7 @@ SITREP_ASKS
 # what the Patrol's status and the asks need (no reviews, no idle minutes, no suite runs). rc 2, SG_UNREAD set and no
 # other fact set, when the run's fold fails: its facts would read absent, so the caller says they could not be read.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it: a hold is as fresh as its fold, and the gather writes no event
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1391,7 +1249,7 @@ sitrep_gather() {
   pr_url=""
   if tick_run_pr_open "$plan" 2>/dev/null; then pr_url="$(_sitrep_ask "$plan" reader_q_pr "$plan" 2>/dev/null | sed -n 's/^url=//p')"; fi
   lwait="$(units_waiting "$plan" "$cur" 2>/dev/null | awk -F'\t' 'NF >= 3 { print "W\t" $1 "\t" $2 "\t" $3 }')"
-  ledges="$(units_edges "$plan" 2>/dev/null | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
+  edges="$(units_edges "$plan" 2>/dev/null)"; ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             # each landing's instant, and by hand or not, as the run's standing landing of the row last says
@@ -1599,7 +1457,7 @@ SITREP_SIT
   held="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); for (i = 1; i <= m; i++) print w[i] }')"
   launches="$(sitrep_launches "$plan" "$root")"
   wts="$(sitrep_close_weights "$rows" "$now" "$ratio" "$held" "$launches")"
-  chain="$(sitrep_chain "$plan" "$rows" "$wts")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
+  chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
   amin="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $2 }')"; aid="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $3 }')"
   hrow="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "H" { print $2 }')"
   clab=""
@@ -1628,7 +1486,7 @@ SITREP_SIT
     SG_PREDICTED="$(sitrep_clock "$(awk -v n="$now" -v m="$top" 'BEGIN { printf "%d", int((n + m * 60) / 60 + 0.5) * 60 }')" "$now")"
     # the same basis with no scaling: every task at its sized minutes, a running one still at what it has left
     wun="$(sitrep_close_weights "$rows" "$now" "1/1" "" "$launches")"
-    chain1="$(sitrep_chain "$plan" "$rows" "$wun")"; cmins1="${chain1##*$'\t'}"
+    chain1="$(sitrep_chain "$plan" "$rows" "$wun" "$edges")"; cmins1="${chain1##*$'\t'}"
     top1="$cmins1"; atop="$(printf '%s\n' "$wun" | awk -F'\t' '$1 == "A" { print $2 }')"; [ "${atop:-0}" -le "$top1" ] || top1="$atop"
     SG_K_UNSCALED="$(sitrep_clock "$(( (now + top1 * 60 + 30) / 60 * 60 ))" "$now")"
     # an ask that waits on the user and holds a task the prediction rests on (the chain or the longest-running task), the
@@ -1642,7 +1500,6 @@ SITREP_SIT
     [ -z "$k" ] || SG_K_WAITS="yes: $(english_list 99 $k)"
   fi
   SG_LINE_CLOSE="$SG_PREDICTED"; [ "$SG_PREDICTED" != - ] || SG_LINE_CLOSE="not forecast"
-  SG_FORECAST="$SG_C_FC"
   SG_P_TIME="$SG_C_SHARE"; SG_P_WORK="$SG_W_SHARE"
   [ "$mode" = sheet ] || return 0
   SG_SO_FAR="$(sitrep_so_far "$plan")"
@@ -2163,7 +2020,6 @@ sitrep_tick_line() {
         *) die "REFUSED — a closed run's resume point is close-out.sh's to say, and its closed-form did not print it ($HO_CO); nothing was written."
            exit 2 ;;
       esac
-      case "$HO_CLOSED" in 'resume point: PARKED on '*) HO_KIND=parked ;; *) HO_KIND=delivered ;; esac
     elif [ "$HO_MODE" = open ]; then
       HO_HEADS=""
       for HO_B in "$(plan_working_branch "$PV_PLAN")" "$(plan_integration_branch "$PV_PLAN")"; do
