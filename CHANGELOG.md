@@ -172,15 +172,16 @@ the missed criteria, and no criterion was waived.
   runs. `ready` before its suites (2.18 s) and the kept pass (0.63 s) are met.
 - **The reviews.** The review of the evidence failed the release on the missed criteria above. The adversarial review
   failed it on one finding: under a changed seal, a hand-typed merge onto the working branch walked past the hold. That
-  is mended as far as the next sentence says, and its three other findings are the last three sentences of this list,
-  which the person deferred. The structure review flagged three copies that share no text with their originals, which
-  the copy check cannot see: two readers of the hooks' registered limits, the three seconds a hook keeps for its own
-  work spelled in three places, and a hook's start budget that no test holds the same at its two sites. They stand as
-  debts.
+  is mended as far as the next sentence says, and its three other findings, with the two its second reading of the mend
+  left, are the last five items of this list, which the person deferred. The structure review flagged three copies that
+  share no text with their originals, which the copy check cannot see: two readers of the hooks' registered limits, the
+  three seconds a hook keeps for its own work spelled in three places, and a hook's start budget that no test holds the
+  same at its two sites. They stand as debts.
 - **Only a hand `git merge` onto the working branch is held by a changed seal.** The other ways to move the branch by
   hand still pass: `git update-ref`, `git branch -f`, a local `push` or `fetch` to it, `pull`, `reset`, `rebase`,
-  `cherry-pick`, and a merge reached through an alias or a subcommand split by quotes. Under a changed seal
-  `git merge --abort` and `--quit` on the working branch are refused with the merge.
+  `cherry-pick`, and a merge reached through an alias or a subcommand split by quotes. A merge inside a command
+  substitution (`$(...)` or backticks) is not read. Under a changed seal `git merge --abort` and `--quit` on the
+  working branch are refused with the merge.
 - **Eight program-start counts are over the design's number:** `resume` 758 against 500, the card 706 against 300,
   `tick` 582 against 300, the watcher's cold pass 647 against 300 and its kept pass 56 against 40, the close 1,018
   against 300, `sitrep` 452 against 300, and the commit wall 169 against 116, which at 60 ms a start overruns its
@@ -213,6 +214,8 @@ the missed criteria, and no criterion was waived.
 - A landing that is held because the run was changed outside the tool runs the release check again about once a second until the person rules, with its place at the gate kept.
 - With sends switched off, the configuration card says no channel is declared where it should say that sends are silenced.
 - The line the watcher prints when it stops for the person says it sends again until they reply, even when no channel is declared or sends are switched off.
+- Under a changed seal, a merge typed in a writer's tree in the same command that first switches that tree to the working branch is not held: the wall places the merge by the branch the tree was on before the command ran. A commit typed the same way is not held either.
+- A merge onto the working branch is not held while the plan cannot be read: a commit in that state is refused by the gate, and nothing stands behind a merge.
 
 ### The landing numbers
 
