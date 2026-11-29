@@ -14,5 +14,5 @@
 #
 # Sourced, never executed; it defines two variables and starts nothing.
 
-SC_CEILING="resume=1855 card=753 tick=600 watch-cold=665 watch-kept=56 check=269 close=1113 ready=608 sitrep=466 wall=249 stop=123 dispatch=343 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=94"
+SC_CEILING="resume=774 card=753 tick=590 watch-cold=655 watch-kept=56 check=269 close=1103 ready=608 sitrep=456 wall=249 stop=123 dispatch=343 recorder=6 ruling=2 guard=50 engage=70 opening=13 permission=38 session-start=94"
 SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight recorder=execution-recorder ruling=ruling-push guard=canonical-sdlc-governing-skill engage=engage opening=opening-line permission=permission-answer session-start=session-start"
