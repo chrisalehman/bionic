@@ -1395,7 +1395,7 @@ run_state() {  # <project root> <session id> -> "delivered|<why>" or "open|<why>
 # process and memoizes, so calling this twice on one tick costs one `plan_budget_line` and
 # nothing else — which is what lets the report below be reached from three exit paths
 # without any of them re-deciding which run they are in.
-sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BUDGET/SCHED_WRITERS/SCHED_JOBS
+sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BUDGET/SCHED_WRITERS
   resolve_run "$1" "${2:-}"
   SCHED_PLAN="$POKER_RUN_PLAN"
   SCHED_BUDGET=""
@@ -1406,7 +1406,6 @@ sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BU
   SCHED_WRITERS=""
   [ -n "$SCHED_BUDGET" ] && SCHED_WRITERS="$(budget_cap "$SCHED_PLAN")"
   SCHED_WRITERS="${SCHED_WRITERS#writers=}"
-  SCHED_JOBS="$(budget_field "$SCHED_BUDGET" test_jobs)"
   sched_live_head "$1"
   sched_facts_state "$1"
 }
@@ -1935,12 +1934,12 @@ plan_verb_id_ok() {
 
 # finding_read <plan> <repo> <record>#<n> -> 0 with the finding in FR_S, FR_R (the reader's rating), FR_P (the
 # priority the plan's moves give it, lib/proof.sh `proof_finding_rating`), FR_W (its <path>:<line> or -), FR_T
-# (its title) and FR_Q, FR_H (the question and head of the plan's registered reading of the record: its last
-# `proved: kind=review` line naming the record as evidence); 1 with FR_WHY, one clause naming what is missing
+# (its title), once the plan registered a reading of the record (a `proved: kind=review` line naming it as
+# evidence); 1 with FR_WHY, one clause naming what is missing
 # and the call that supplies it. Its reader: `task-add --born`.
 finding_read() {
   local plan="$1" repo="$2" id="$3" rec n got
-  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_Q=""; FR_H=""; FR_WHY=""
+  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_WHY=""
   if ! bionic_need proof.sh proof_finding_rating; then
     FR_WHY="the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB"; return 1
   fi
@@ -1953,7 +1952,6 @@ finding_read() {
     FR_WHY="$(clean "$rec") is no review the run registered (no review proof names it as its evidence); register it first: proof-add review $(clean "$rec") --question <question> --reader <name>"
     return 1
   fi
-  FR_Q="${got%%	*}"; FR_H="${got#*	}"
   got="$(proof_findings "$(docs_root "$repo")/$rec" 2>/dev/null)" || got=""
   if ! printf '%s\n' "$got" | awk -F'\t' -v n="$n" '$1 == n { f = 1 } END { exit !f }'; then
     FR_WHY="the review $(clean "$rec") holds no finding $n (it holds $(printf '%s\n' "$got" | awk -F'\t' '$1 ~ /^[0-9]+$/ { printf "%s%s", (k++ ? ", " : ""), $1 } END { if (!k) printf "none" }'))"
@@ -1967,8 +1965,6 @@ FINDING_READ
   FR_P="${3:-}"
   return 0
 }
-
-# THE LAST RELEASE is lib/worktree.sh `release_base`, the one judge the verb, the hand scan and the release card read.
 
 # The command a person runs for one of the plan-row verbs, quoted where it must be.
 launch_sync_hand() {  # <verb> <operand>...
@@ -2194,13 +2190,8 @@ _ROW_SHORT_AWK='
     i = index(t, " · "); if (i && i < c) c = i
     t = substr(t, 1, c - 1); sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); sub(/\.$/, "", t); return t
   }'
-LAUNCH_SYNC_WAIT=60
-LAUNCH_SYNC_STALE=120
-LAUNCH_SYNC_LOCK=""
-LS_PROOFS=""; LS_PROOFS_READ=no
 SWEEP_SCHEMA="poker-sweep/v1"
 # the situation report; the release approval card marks a goal met, not met or not measured with these three
-SCORECARD_STOP_GAP=600
 SITREP_MARK_WITHIN='✅'
 SITREP_MARK_OVER='✖️'
 SITREP_MARK_NONE='❔'

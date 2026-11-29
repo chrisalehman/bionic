@@ -1403,12 +1403,8 @@ _units_files_awk() {
 '
 }
 
-# _units_cell_awk -> the awk functions `kdef(kind, step[, task])`, the reads a row of that kind takes when its cell is
-# empty (units_ready above), and `cellq(v)`, a cell value as the suspect test prints it: `—` for
-# nothing, else the value in single quotes. ONE DEFAULT, TWO READERS: the scheduler
-# reads an empty cell through it, and the suspect test prints a cell back
-# through it, so a printed cell keeps the default the row was scheduled by. NO APOSTROPHE
-# inside it: cellq builds its quotes with sprintf.
+# _units_cell_awk -> the awk function `kdef(kind, step[, task])`, the reads a row of that kind takes when its cell is
+# empty (units_ready above).
 # AT `regression: no` THE INTEGRATE ROW READS NO FLOOR: each reader
 # hands the awk `-v regno=` from _units_regno below, and the default drops `proof:floor`. Unset (a
 # plan at yes, with the key absent, or proof.sh not loaded) the default is the one it was.
@@ -1432,7 +1428,6 @@ _units_cell_awk() {
       if (k == "close") return "merge"
       return "approval:plan"
     }
-    function cellq(v) { return (v == "") ? "\342\200\224" : sprintf("%c%s%c", 39, v, 39) }
 '
 }
 

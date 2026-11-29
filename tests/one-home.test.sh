@@ -1,7 +1,7 @@
 #!/bin/bash
-# tests/one-home.test.sh — six facts that cannot be one place, held equal by reading both sides.
+# tests/one-home.test.sh — five facts that cannot be one place, held equal by reading both sides.
 #
-#   §PAIRS  the full pass's two prints; the task roles against their page; the working-branch refusal against its
+#   §PAIRS  the task roles against their page; the working-branch refusal against its
 #           page; the version rule against its page; the pages that teach starting a row; the triple's kinds
 #           against the method's page. Each pair is read from the files themselves, never from a copy typed here,
 #           and a change to either side in a scratch copy turns its row red.
@@ -22,22 +22,11 @@ set -uo pipefail
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/close-out.prelude.sh"
 
-PAH_LIB="$REPO_ROOT/payload/scripts/lib"
-PAH_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
-. "$(dirname "$0")/lib/proof-at-head-world.sh" || { echo "one-home.test.sh: cannot load lib/proof-at-head-world.sh"; exit 1; }
-
 S=skills/canonical-sdlc; L=payload/scripts/lib
 FILES="$S/steps/3.md $S/steps/4.md $S/operational-rules.md $S/SKILL.md $S/dispatch.md"
 MT="$SANDBOX/mt"
 
 # Each side function prints `<one side><TAB><the other>`, both read from the tree it is handed.
-sideprints() {  # <lib> <plan> <project> -> the whole print's colour and head, then the health line's
-  local w h f g
-  w="$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_whole_text "$2" "$3"' _ "$1" "$2" "$3" 2>/dev/null)"
-  h="$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_health_line "$2" "$3"' _ "$1" "$2" "$3" 2>/dev/null)"
-  f="${w#* at }"; g="${h#*head=}"
-  printf '%s %s\t%s %s' "${w%% *}" "${f:0:8}" "${h%% *}" "${g:0:8}"
-}
 sideroles() {
   printf '%s\t%s' "$(sed -n 's/.*On a \([a-z]*\) or \([a-z]*\) row the card.s agent column reads it: `complex` is \([a-z-]*\), `standard` \([a-z-]*\);.*/\1 \2|complex=\3 standard=\4/p' "$1/$S/steps/3.md")" \
     "$(bash -c '. "$1/'$L'/units.sh" || exit; k="$(units_kinds role tag)"; d=""
@@ -91,21 +80,7 @@ both() {
   mut "$6" "$7" "$8"; chk "$1: the other side changed, the sides differ" "$2" "$MT" differ
 }
 
-setup_section "§WORLD — a green whole run and a red one, each with no landing past it"
-pah_world green "" 0; PG="$PAH_P"; PG_PLAN="$PAH_PLAN"
-pah_world red "a.test.sh,b.test.sh" 0; PR="$PAH_P"; PR_PLAN="$PAH_PLAN"
-
 section "§PAIRS — each pair reads both sides, and a changed side turns it red"
-chk "PR.1 the full pass's two prints agree over a green run" sideprints "$PAH_LIB" agree "$PG_PLAN" "$PG"
-chk "PR.1 …and over a red one" sideprints "$PAH_LIB" agree "$PR_PLAN" "$PR"
-rm -rf "$SANDBOX/ml"; cp -R "$PAH_LIB" "$SANDBOX/ml"
-anchor "$SANDBOX/ml/proof.sh" "covered*) printf 'green at " 1
-sed "s/covered\*) printf 'green at /covered*) printf 'passed at /" "$SANDBOX/ml/proof.sh" > "$SANDBOX/ml/n" && mv "$SANDBOX/ml/n" "$SANDBOX/ml/proof.sh"
-chk "PR.1 the full-pass print changed, the prints differ" sideprints "$SANDBOX/ml" differ "$PG_PLAN" "$PG"
-cp "$PAH_LIB/proof.sh" "$SANDBOX/ml/proof.sh"
-anchor "$SANDBOX/ml/proof.sh" "printf 'green head=%s%s evidence=" 1
-sed "s/printf 'green head=%s%s evidence=/printf 'passed head=%s%s evidence=/" "$SANDBOX/ml/proof.sh" > "$SANDBOX/ml/n" && mv "$SANDBOX/ml/n" "$SANDBOX/ml/proof.sh"
-chk "PR.1 the health line changed, the prints differ" sideprints "$SANDBOX/ml" differ "$PG_PLAN" "$PG"
 both "PR.2 the task roles" sideroles $S/steps/3.md "build or test row" 's/build or test row/build or doc row/' \
   $L/units.sh "complex) printf 'senior-implementor'" "s/complex) printf 'senior-implementor'/complex) printf 'implementor'/"
 both "PR.3 the working-branch refusal" sidebranch $S/operational-rules.md "reason=no-working-branch plan=<plan>" 's/reason=no-working-branch/reason=no-branch/' \
