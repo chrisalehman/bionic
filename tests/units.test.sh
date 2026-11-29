@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/units.test.sh — payload/scripts/lib/units.sh: THE ONE READER OF `## Tasks`
 #
-# WHAT IT OWNS. The contract three callers bind to after T8 — the evidence gate's ledger
+# WHAT IT OWNS. The contract three callers bind to — the evidence gate's ledger
 # checks and its prototype check, the tick's FILL, and the governing-skill Step-3 wall — so
 # that none of them carries a parser of its own. The questions, one per section:
 #
@@ -151,8 +151,7 @@ TASKS_TABLE_EOF
   printf -- '## Verification Matrix\n\n| AC | Criterion |\n|---|---|\n| AC-1e.1 | id | 4 | x |\n'
 } > "$SANDBOX/live.md"
 
-# reordered.md — THE SAME ROWS, EVERY COLUMN REVERSED. Name-blind: the transform reverses
-# the cells of every row of the table and knows nothing about what any column is called.
+# reordered.md — THE SAME ROWS, EVERY COLUMN REVERSED, by the name-blind transform (THE REVERSAL above).
 reverse_cells() {
   awk '
     /^[[:space:]]*\|/ {
@@ -252,9 +251,8 @@ section "1 — units_rows: the live table, thirteen fields per row, in the fixed
 
 expect_eq "the live specimen yields one line per data row (22)" "22" "$(nlines "$ROWS_LIVE")"
 
-# TWELVE SINCE wave-17 REQ-2 (eleven since wave-14 REQ-2, ten before that) — and the
-# specimen carries neither the `worktree` nor the `base` column, so every one of the 22 lines
-# ends in two EMPTY fields rather than stopping at ten. A record whose width depended on which
+# The specimen carries neither the `worktree` nor the `base` column, so every one of the 22 lines
+# ends in two EMPTY fields. A record whose width depended on which
 # columns the table happened to carry would put every caller back to counting cells, which is
 # the whole of what this reader exists to stop.
 expect_eq "every line carries exactly thirteen tab-separated fields" "22" \
@@ -305,13 +303,8 @@ expect_eq "…and the comparison is over 22 real rows, not two empty strings" "2
   "$(nlines "$ROWS_REORDERED")"
 expect_eq "reversing every column changes not one byte of the TSV" "$ROWS_LIVE" "$ROWS_REORDERED"
 
-# ---------- slot 3 has one name, `kind` (wave-31 T24; REQ-1, D2; A-39 retired) ----------
-#
-# THE ALIAS IS GONE WITH ITS READER. Slot 3 answered to `rigor` too so the evidence
-# gate's `validate_task_ledger` could read the retired five-column task ledger's rigor cell
-# through this library. One ledger shape deleted that reader and that table: every plan
-# carries the one `## Tasks` table, whose slot 3 is `kind`. The page below is that table's nine
-# cells, its fields taken by name, and `rigor` is a name the contract no longer answers to.
+# ---------- slot 3 has one name, `kind` ----------
+# The page below is the `## Tasks` table's nine cells, its fields taken by name; `rigor` is a name slot 3 does not answer to.
 cat > "$SANDBOX/kind-slot.md" <<'KIND_SLOT_EOF'
 ---
 canonical_sdlc_version: 15
@@ -362,7 +355,7 @@ section "4 — units_ready: pending and every dep landed; the step is a label (w
 #
 # Readiness is the prerequisite graph — a work row is
 # ready when it is pending and every prerequisite has landed, whatever its step — so the
-# argument no longer filters a work row. It still decides the gate-act rows (§17).
+# argument filters no work row; it decides the gate-act rows (§17).
 
 expect_eq "step 4: a row whose dep is still pending is not ready, and its siblings are" \
   "$(printf 'T3\nT5')" "$(call units_ready "$R4A" 4)"
@@ -400,10 +393,8 @@ section "6 — units_validate: one line per broken invariant, naming the id and 
 
 VAL_BAD="$(call units_validate "$SANDBOX/broken.md")"
 
-# FIVE INVARIANTS ARE BROKEN, one row each. T7, a Step-6 row reaching only T1, used to be the
-# seventh — "every Step-5+ row depends transitively on every Step-4 row" — and that rule is
-# gone: a row waits for what it reads, never for every build row. So every
-# line names one of the five offending rows, and T7 draws none.
+# FIVE INVARIANTS ARE BROKEN, one row each, and every line names one of the five offending rows. The Step-6 row
+# draws none: a row waits for what it reads, never for every build row.
 expect_eq "every violation line names one of the five offending rows" "" \
   "$(printf '%s\n' "$VAL_BAD" | grep -vE '^(T1|X1|T3|T4|T6): ')"
 expect_eq "…and exits 1" "1" "$(call_rc units_validate "$SANDBOX/broken.md")"
@@ -439,12 +430,6 @@ section "9 — a markdown-escaped pipe in a cell (the critic's Issue 1)"
 # reader that splits the record as written opens an extra field at the escape and reads
 # every cell after it one slot early — the `agent` cell as `deps`, the `Files` cell as
 # `status` — which is silent, because a shifted row is still a row.
-#
-# THIS IS NOT HYPOTHETICAL. This wave's own plan carries one, in T23's `task` cell
-# (`the five PreToolUse\|Bash walls fold by …`), and with it in place `units_ready` could
-# name nothing at Step 5 and `units_validate` reported two violations against cells that
-# are correct. The docblock's old claim — "a cell never contains a literal `|`, so there
-# is no escaping to undo" — was true of the RAW byte and false of the table.
 #
 # TWO FIXTURES, and the second is the critic's own control. A purpose-built page at 15 isolates
 # the shift, with escapes in a task cell and in a Files cell after one; the derived one puts the
@@ -482,7 +467,7 @@ expect_eq "a cell carrying two escaped pipes reads back with both" \
   "matches |first| and |second| both" "$(printf '%s\n' "$ESC_T2" | cut -f4)"
 expect_eq "…and the Files cell after it keeps its own escape" "hooks/a|b.sh" "$(printf '%s\n' "$ESC_T2" | cut -f9)"
 
-# THE TWO VERBS, which is where the shift was actually costing the wave.
+# THE TWO VERBS, which read the shifted cells.
 expect_eq "units_validate finds no violation in a table whose only oddity is the escape" \
   "" "$(call units_validate "$ES15")"
 expect_eq "…and exits 0" "0" "$(call_rc units_validate "$ES15")"
@@ -503,8 +488,7 @@ T23_ROW='| T23 | 4 | build | 1f-e: the five PreToolUse\|Bash walls fold by the s
 
 # THE ROW TRAVELS BY FILE, NEVER BY `awk -v`. An assignment on the command line is scanned
 # for escape sequences, so `\|` reaches the program as a bare `|` and the fixture would lose
-# the very byte it exists to carry. (Measured on darwin 25.6.0: the first draft of this
-# fixture read back `PreToolUse|Bash` and the RED run passed the wrong assertion.)
+# the very byte it exists to carry.
 printf '%s\n' "$T23_ROW" > "$SANDBOX/t23-row.md"
 
 EL="$SANDBOX/esc/plans/e/esc-live.plan.md"; mkdir -p "$SANDBOX/esc/record/esc-live"
@@ -1300,7 +1284,7 @@ expect_eq "ONCE-3 with nothing held the same answers are worked out, and none is
 section "§RELEASE — whether a row is the plan's release is one function, and each asker's rule of which states count is its argument"
 # fails-when: the function admits a row that is not a doc row at a numeric step of 7 or more, or reads the state against
 # the rule its asker passes (a pending row counted where only a landed one does, a dropped one where it stands dropped,
-# or a state read at all where the asker passes no rule); or the release readers no longer load it, so it is undefined.
+# or a state read at all where the asker passes no rule); or the release readers do not load it, so it is undefined.
 # One child shell sources the units library, as every asker's process does, and the cases run through one awk program.
 # Each row is `<kind> <step> <state> <rule> <answer>`, `-` for an empty field: the rules are `landed` (the publish order,
 # the validator's landed release, the post-release readers), `standing` (the approval names, the scheduler) and empty
