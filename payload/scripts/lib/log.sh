@@ -18,7 +18,8 @@
 # THE CLOSED LIST. LOG_TYPES is every event type a line may carry: the 28 of the kernel map, `hand`
 # (any act taken by hand to keep the run going), `drop` (a row's work no longer owed, in the person's
 # words), `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
-# lib/roster.sh) and `batch` (the rows the line proves together on one commit: lib/line.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
+# lib/roster.sh), `batch` (the rows the line proves together on one commit: lib/line.sh) and `drain` (the drainer's start and
+# its stop: lib/line.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
 # no question for.
 #
 # EXITS. 0 appended; 2 refused with the file untouched (no type, a type outside the list, a field that is
@@ -43,7 +44,7 @@ bionic_need worktree.sh _wt_proofs_put
 bionic_need seal.sh seal_write
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling batch "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling batch drain "
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"
@@ -67,9 +68,11 @@ log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not 
 LOG_SEALED_WHY="no seal of this version stood for this open run, so it was sealed as it was found"
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log is a run's
-  local rc
+  local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
+  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$@"
   _log_put_line "$@"; rc=$?
   _log_moved
+  [ "$rc" -ne 0 ] || [ -z "$_PROOF_OWN" ] || _proof_own_post "$1" "$_LOG_PUT_TEXT"
   return "$rc"
 }
 _log_put_line() {
@@ -87,13 +90,14 @@ _log_put_line() {
        fi ;;
     *) _wt_proofs_put "$1" "$2"; return ;;
   esac
-  seal_tag "$2" || { _wt_proofs_put "$1" "$2"; return; }
-  _wt_proofs_put "$1" "$SEAL_TAGGED"
+  seal_tag "$2" && _LOG_PUT_TEXT="$SEAL_TAGGED"
+  _wt_proofs_put "$1" "$_LOG_PUT_TEXT"
 }
 
 # _log_moved -> a log was written to. Inside a held command (lib/proof.sh `_proof_facts_held`) every key line the command
 # holds is removed, so the next ask in any of its processes sums the log again and folds what this line added; the
-# files folded under the old key stay, and serve again only if the sum finds it unchanged. Counted (`append`,
+# files folded under the old key stay, and serve again only if the sum finds it unchanged. A fold the append's own sums
+# prove it wrote alone onto is then keyed again with the line folded in (lib/proof.sh `_proof_own_post`). Counted (`append`,
 # tests/speed-counts.test.sh) when BIONIC_COUNT names a file.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :

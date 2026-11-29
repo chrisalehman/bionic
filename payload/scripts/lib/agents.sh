@@ -38,13 +38,6 @@
 #             recognise).
 #     stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
-#   live_agents_has <transcript.jsonl> <name>
-#     exit 0  FRESH and <name> is one teammate, exactly once
-#     exit 1  FRESH and <name> is not a teammate
-#     exit 2  <name> names more than one teammate (two sessions in one root can launch
-#             same-named agents — the ambiguity D2′ preserves rather than guesses at)
-#     exit 3/4 propagated from live_agents unchanged
-#     prints nothing on stdout; live_agents' one stderr line passes through.
 #
 # THE ANSWER IS FOUND BY THE ID JOIN. A tool_result is a ListAgents answer iff its
 # `tool_use_id` matches an assistant `tool_use` block whose `.name` is `ListAgents`.
@@ -234,7 +227,7 @@ _la_parse_teammates() {
 # THE KEY IS PATH + SIZE + MTIME, WHICH IS WHY THIS IS NOT A BEHAVIOUR CHANGE. Transcripts
 # are appended to live, so a file that grew between two calls has a different size and
 # re-parses. The stop path deliberately reads the transcript twice in one process
-# (`live_agents_has`, then `live_agents` again for the duplicate count) and that pair still
+# (`live_agents_status`, then `live_agents` again for the duplicate count) and that pair still
 # sees any append that landed between them — the perf reviewer's critic note asked for
 # exactly this to be preserved rather than smuggled shut.
 #
@@ -378,23 +371,20 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   return 0
 }
 
-# THE STATUS OF ONE NAME, and `live_agents_has` IS this function (spec R2, AC-27).
+# THE STATUS OF ONE NAME.
 #
 # R2 names two ways an agent goes: "delivered and stopped, or finished and never stopped".
 # The harness keeps LISTING the second kind — status `idle` — because it stays addressable:
 # a SendMessage would resume it. So presence answers "is this name still on the roster the
 # harness prints", and it is the right question for a STOP (an idle agent is exactly the one
 # you stop). It is the wrong question for a BUDGET, which wants to know whether the row is
-# still a writer. That is a question about the status, and this is where it is answered.
-# `live_agents_has` calls this function and throws the word away, so "the two consumers
-# read one parse and one predicate" is structural rather than a claim about two copies.
-#
-# Same exit codes as `live_agents_has`, deliberately: a caller that switches between them
-# branches identically, and only the stdout differs.
+# still a writer. That is a question about the status, and this is where it is answered;
+# a stop asks the same function and reads only its exit.
 #
 #   exit 0  the name is present exactly once   — its status word on stdout
 #   exit 1  the name is absent (or empty)      — no stdout
-#   exit 2  the name is present more than once — no stdout, nothing to report
+#   exit 2  the name is present more than once — no stdout, nothing to report (two
+#           sessions in one root can launch same-named agents — the ambiguity D2′ keeps)
 #   exit 3/4 propagated from live_agents unchanged
 # `_LA_STATUS_WORD` carries the status word to a caller in the SAME process, beside the
 # stdout copy. `live_row_open` reads it rather than `$(live_agents_status …)` for the
@@ -413,11 +403,8 @@ live_agents_status() {  # <transcript.jsonl> <name>
 
   [ -n "$want" ] || return 1
 
-  # Count and status in ONE pass, on two lines. `live_agents_has` is this function with
-  # the word discarded (see below), so the counting predicate is not merely the same
-  # spelling — it is the same code, and the two cannot disagree about WHO is listed, only
-  # about what the status means. Two lines rather than one joined field because a status is
-  # whatever the harness printed between two middots: never assume it holds no separator,
+  # Count and status in ONE pass, on two lines. Two lines rather than one joined field
+  # because a status is whatever the harness printed between two middots: never assume it holds no separator,
   # and never make a tab in this file's source load-bearing.
   pair="$(printf '%s\n' "$set_out" | LC_ALL=C awk -F'|' -v want="$want" '
     NF >= 1 && $1 == want { n++; st = $3 }
@@ -432,15 +419,6 @@ live_agents_status() {  # <transcript.jsonl> <name>
     1)     _LA_STATUS_WORD="$st"; printf '%s\n' "$st"; return 0 ;;
     *)     return 2 ;;
   esac
-}
-
-live_agents_has() {  # <transcript.jsonl> <name>
-  # ONE IMPLEMENTATION, BY CONSTRUCTION (Step-6 review R-11). The header above used to
-  # claim these two shared a counting predicate "character for character" — and they did,
-  # as two copies of one awk that nothing compared. `has` is `status` with the word
-  # discarded: the exit codes were already identical on purpose, and now they cannot
-  # drift, because there is only one of them. The stderr line passes through unchanged.
-  live_agents_status "${1:-}" "${2:-}" >/dev/null
 }
 
 # ROW-OPENNESS: THE ONE PREDICATE, AND IT FAILS CLOSED (spec R2, AC-27; S19, closing the

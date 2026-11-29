@@ -719,4 +719,30 @@ expect_status "R19e2 …and is rc 0" "0" "$?"
 expect_eq "R19f an empty name prints nothing" "" "$(lib roster_sessions_with_name "$R19_D" "")"
 expect_eq "R19g a directory with no roster prints nothing" "" "$(lib roster_sessions_with_name "$R7_DIR/r19-none" ghost)"
 
+section "R20 — a roster row whose session has no bind event on the plan is not that run's to a bound caller (REQ-2, AC-2.1; T10)"
+#
+# The bound adoption reads the run's own sessions — the ones that bound the plan, `lib/binding.sh run_bind_lineage`
+# over the plan's `ev=bind` events — and scopes its roster walk to them, so it reads no other run's rosters.
+# The invariant that keeps it from losing agents: every session that dispatched a row under the plan bound it
+# first (the dispatch wall only writes a row for an engaged, bound session, which appends its bind event), so it
+# is among those events. This arm pins the other side: a session that left ONLY a roster row, with no bind event
+# on the plan, is not in the
+# lineage, so a BOUND caller does not adopt it — while an UNBOUND caller (no plan) scopes to nothing and still
+# reads every roster. fails-when: the lineage counts a roster-only session, drops one that bound the plan, or an
+# unbound call scopes at all. FIXTURE: a page at 15 and its log holding one bind event (BOUND-sid); UNROSTERED-sid
+# is only in a roster row.
+R20D="$(mktemp -d "${TMPDIR:-/tmp}/roster-lineage.XXXXXX")" && R20D="$(cd "$R20D" && pwd -P)" || R20D=""
+R20P="$R20D/.bionic/docs/plans/epic-x/wave-01-fx.plan.md"
+mkdir -p "${R20P%/*}" "$R20D/.bionic/docs/record/wave-01-fx" "$R20D/.bionic/tmp"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n' > "$R20P"
+printf 'run/v1|ev=bind|session=BOUND-sid|by=engage|at=2026-11-01T00:00:00Z\n' > "$R20D/.bionic/docs/record/wave-01-fx/run.log"
+# UNROSTERED-sid has a roster row for the plan but no bind event: the lineage reads the log, not this roster.
+{ printf '# bionic session roster — schema roster-state/v1\n'; lib roster_row status=confirmed session=UNROSTERED-sid name=w-x agent_id=ax "plan=$R20P"; } > "$R20D/.bionic/tmp/roster-UNROSTERED-sid.state"
+rl20() { bash -c '. "$1/run.sh" && . "$1/binding.sh" && . "$1/reader.sh" && shift && run_bind_lineage "$@"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$@" 2>/dev/null; }
+R20_L="$(rl20 "$R20P" SELF-sid)"
+expect_eq "R20a a session that bound the plan is in the lineage; a roster-only session is not; self is" "yes no yes" \
+  "$(printf '%s\n' "$R20_L" | grep -qx BOUND-sid && echo yes || echo no) $(printf '%s\n' "$R20_L" | grep -qx UNROSTERED-sid && echo yes || echo no) $(printf '%s\n' "$R20_L" | grep -qx SELF-sid && echo yes || echo no)"
+expect_eq "R20b an unbound caller (no plan) scopes to self alone, so its adopt reads every roster" "SELF-sid" "$(rl20 '' SELF-sid)"
+[ -z "$R20D" ] || rm -rf "$R20D"
+
 finish

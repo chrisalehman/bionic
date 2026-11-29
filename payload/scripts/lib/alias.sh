@@ -12,7 +12,7 @@
 #
 #   ALIAS_MAP   the plan-read rows, still read, silently: a plan is a record, so the plan still judges and nobody is
 #               told to edit it. They are read inside an awk program through `alias_awk_norm`/`alias_alt`, or by
-#               `alias_read`/`alias_token`, and never print a word.
+#               `alias_read`, and never print a word.
 #                 kind      floor     -> regression       a proof line's kind=, lib/proof.sh proof_fields (alias_awk_norm)
 #                 reads     proof:floor -> proof:regression  a reads cell the plan carries, lib/units.sh (alias_awk_norm)
 #                 born      floor     -> regression       a born marker, lib/units.sh and lib/proof.sh (alias_alt)
@@ -24,7 +24,6 @@
 #                 born-operand  floor:         -> regression:         hooks/session-poker.sh task-add --born
 #                 reads         proof:floor    -> proof:regression    a reads cell TYPED to task-add
 #                 config        floor          -> regression-command  .bionic/config.yaml, read by regression-run
-#                 log           floor-run-     -> regression-run-     the whole-run log's name, the second-run glob
 #                 rigor-key     rigor-floor    -> rigor-minimum       hooks/canonical-sdlc-governing-skill.sh, twice
 #
 # `reads` is in both tables: the same token is silent in a plan and refused in a person's typing.
@@ -44,7 +43,6 @@ proof-kind|floor|regression|proof-add floor|proof-add regression
 born-operand|floor:|regression:|--born floor:|--born regression:
 reads|proof:floor|proof:regression|proof:floor|proof:regression
 config|floor|regression-command|floor:|regression-command:
-log|floor-run-|regression-run-|floor-run-<sha>.log|regression-run-<sha>.log
 rigor-key|rigor-floor|rigor-minimum|rigor-floor:|rigor-minimum:'
 
 # --------------------------------------------------------------------- the plan-read rows: silent
@@ -62,12 +60,6 @@ alias_read() {
 $ALIAS_MAP
 ALIAS_MAP_EOF
   return 0
-}
-
-# alias_token <kind> <value> -> prints alias_read's answer.
-alias_token() {
-  alias_read "$@"
-  printf '%s\n' "$ALIAS_TOKEN"
 }
 
 # alias_spellings <kind> -> the new spelling, then each old one, one per line, of a plan-read row: what a reader's
@@ -128,32 +120,6 @@ ALIAS_GONE_EOF
 # is the old spelling of <kind> (a verb, a proof kind, a born operand); exit 1, nothing set, otherwise.
 alias_gone() {
   _alias_gone_row "${1:-}" "${2:-}"
-}
-
-# alias_gone_say <kind> -> exit 0 and ALIAS_GONE_SAID, the sentence of <kind>'s first row, for a caller that found the
-# old spelling by its own means (a log's name found by a glob).
-alias_gone_say() {
-  local k="${1:-}" mk mo mn mos mns
-  ALIAS_GONE_SAID=""
-  while IFS='|' read -r mk mo mn mos mns; do
-    [ "$mk" = "$k" ] || continue
-    ALIAS_GONE_SAID="$mos is gone; write $mns"
-    return 0
-  done <<ALIAS_GONE_EOF
-$ALIAS_GONE
-ALIAS_GONE_EOF
-  return 1
-}
-
-# alias_gone_names <kind> -> the old spellings of <kind>, one per line: what a glob walks to find what is refused.
-alias_gone_names() {
-  local k="${1:-}" mk mo mn mos mns
-  while IFS='|' read -r mk mo mn mos mns; do
-    [ "$mk" = "$k" ] && printf '%s\n' "$mo"
-  done <<ALIAS_GONE_EOF
-$ALIAS_GONE
-ALIAS_GONE_EOF
-  return 0
 }
 
 # alias_gone_text <kind> <text> -> exit 0 and the sentence when a line of <text> (a config file's, a frontmatter's)

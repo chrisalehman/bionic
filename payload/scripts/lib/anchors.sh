@@ -236,11 +236,3 @@ $(anchors_extract "$root" "$at")
 ANCHORS_EXTRACTED
   return "$bad"
 }
-
-# <file> TAB <suite> pairs in -> one line per file, `<file> TAB <suite>[,<suite>]`, files sorted, each
-# file's suites sorted and unique (LC_ALL=C byte order).
-_anc_group() {
-  LC_ALL=C sort -u \
-    | awk -F'\t' '$1 != f { if (f != "") print f "\t" s; f = $1; s = $2; next } { s = s "," $2 }
-                  END { if (f != "") print f "\t" s }'
-}
