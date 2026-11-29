@@ -58,7 +58,9 @@
 #
 #   gate_ask <kind> <key> [--within <seconds>] [--class <heavy class>]   rc 0, the request id on stdout: admitted.
 #                  rc 75 at once, nothing filed: the asking agent's budget refuses the key (THE
-#                  BUDGET; its line on stderr). rc 75: the time ran out; the request is kept with its turn, nothing ran, and
+#                  BUDGET; its line on stderr), or it carries an admission it cannot confirm while that
+#                  request is admitted and not ended (THE ADMISSION CARRIED; its line on stderr, and
+#                  gate_budget's for the same kind and key). rc 75: the time ran out; the request is kept with its turn, nothing ran, and
 #                  its holder is cleared (holder=-), so it is nobody's and passed over until the
 #                  next ask by the same who for the same key and kind (and landing) resumes it.
 #                  rc 143: it was sent TERM while it waited; the request is handed back as a 75
@@ -113,7 +115,9 @@
 # THE KNOBS. BIONIC_GATE_POLL (seconds between a waiter's polls, default 2) and BIONIC_GATE_KEEP
 # (whole seconds a request that is no longer open is kept before the next scan removes it, default
 # 86400; anything else is refused to the default, with one line on stderr per process). The
-# duration records are never pruned.
+# duration records are never pruned. BIONIC_GATE_LOCK_TRIES (the lock's bound, in tries 0.02 s
+# apart, default 500, about ten seconds; anything but a positive whole number is the default), so
+# a suite can make the bound short enough to be missed in a row.
 #
 # WHAT IS PRUNED, AND WHAT "NEVER PRUNED" PROTECTED. A request nothing has ended used to be kept
 # however old, so that a waiter's number and turn, and a run's record, could not be taken from
@@ -193,7 +197,9 @@
 #             unfinished, and held by this process or one of its ancestors. With no such id,
 #             an admitted, unfinished request whose live holder is this process or one of its
 #             ancestors is the admission it runs under (the lineage, wave-32 T1): it is printed
-#             and nothing is filed. BIONIC_SLOT_HELD is not read at all.
+#             and nothing is filed. An id that names such a request held by no ancestor is
+#             refused, never asked past (THE ADMISSION CARRIED, above `_gate_admit`).
+#             BIONIC_SLOT_HELD is not read at all.
 #
 #   budget    (wave-33 T3; D7, REQ-6 AC-6.2, AC-6.3) the ask is where a suite actually starts, so it
 #             is where an agent's budget holds: see THE BUDGET, above `gate_budget`.
@@ -291,12 +297,13 @@ gate_width() {
 
 # ── the lock ─────────────────────────────────────────────────────────────────
 
-_gate_lock() {  # rc 0 holding $_GD/lock; rc 1 when it cannot be had in about ten seconds
-  local lk="$_GD/lock" i=0
+_gate_lock() {  # rc 0 holding $_GD/lock; rc 1 when it cannot be had in its bound (about ten seconds)
+  local lk="$_GD/lock" i=0 n="${BIONIC_GATE_LOCK_TRIES:-500}"
+  case "$n" in ''|0|*[!0-9]*) n=500 ;; esac
   _GATE_ME=""; ! bionic_need root.sh bionic_id || ! bionic_id || _GATE_ME="${BIONIC_ID%%.*}"
   while ! _slots_claim "$lk" "$_GATE_ME"; do
     i=$((i + 1))
-    [ "$i" -lt 500 ] || return 1
+    [ "$i" -lt "$n" ] || return 1
     case "$(_slots_state "$lk")" in
       dead|orphan) _gate_steal "$lk" || sleep 0.02 ;;
       *) sleep 0.02 ;;
@@ -331,10 +338,12 @@ _gate_unlock() {
 }
 
 # _gate_ancestor <pid>... — rc 0 when a <pid> is the process taking the lock or one of its
-# ancestors; _G_ANC is the nearest one matched (the walk goes up from the process, once).
+# ancestors; _G_ANC is the nearest one matched (the walk goes up from the process, once). A walk
+# that matched none leaves where it stopped in _G_WALK, `<ps asks made>:<last answer>`, the answer
+# empty when ps gave none, so a refusal can say which it was.
 _gate_ancestor() {
   local p="$_GATE_ME" i=0 q
-  _G_ANC=''
+  _G_ANC='' _G_WALK=''
   while [ -n "$p" ] && [ "$p" -gt 1 ] && [ "$i" -lt 64 ]; do
     for q in "$@"; do
       [ "$p" = "$q" ] && { _G_ANC="$p"; return 0; }
@@ -342,6 +351,7 @@ _gate_ancestor() {
     p="$(ps -o ppid= -p "$p" 2>/dev/null)"; p="${p//[!0-9]/}"
     i=$((i + 1))
   done
+  _G_WALK="$i:$p"
   return 1
 }
 
@@ -922,16 +932,73 @@ _gate_enter() {
   } > "$_GD/requests/$_GATE_ID"
 }
 
-# _gate_believe <id> — under the lock: the admission passed down is this process's to use.
+# _gate_believe <id> — under the lock: the admission passed down is this process's to use. rc 1
+# with _G_LEG=ancestor when <id> is admitted, not ended and its holder alive, but that holder is
+# not this process or an ancestor (_G_HP the holder); _G_LEG empty for every other refusal.
 _gate_believe() {
   local hp
+  _G_LEG='' _G_HP=''
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
   _gate_read "$_GD/requests/$1" || return 1
   [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] || return 1
   _gate_alive || return 1
   hp="${_R_holder%%:*}"
-  _gate_ancestor "$hp" || return 1
+  _gate_ancestor "$hp" || { _G_LEG=ancestor _G_HP="$hp"; return 1; }
   return 0
+}
+
+# ── THE ADMISSION CARRIED ────────────────────────────────────────────────────
+#
+# A worker of an admitted run carries the run's admission in BIONIC_GATE_ADMIT. While that request
+# is admitted and not ended, a request of the worker's own could be admitted only once the run ends,
+# and the run ends only once its worker does: it would wait on itself with no end. So a work or
+# whole ask that carries an admission never gives up on the lock's bound. It keeps asking for the
+# lock until it has it or its own time limit (--within) ends, with one line on stderr the first time
+# the bound is missed. Then the admission is believed, or it is refused. If the request it names is
+# admitted, not ended and its holder alive, but the ask cannot confirm it is that holder's (the
+# lock not had in its time, or the holder neither this process nor an ancestor of it), it is
+# refused at once, rc 75, with one line naming the admission and the leg that failed. Nothing is
+# filed and nothing waits. The line is also kept for this shell's next gate_budget of the same kind
+# and key, which is where tests/run.sh reads a refusal for the suite's verdict. An admission that
+# names no live admitted request asks as an ask with none. So does a landing's ask, which tries the
+# lock for one bound, as before.
+_GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
+_gate_admit() {  # <kind> <key> <within> -> rc 0 believed; 75 refused (_GATE_REFUSED_LINE); 1 asked as any other
+  local id="$BIONIC_GATE_ADMIT" rc now leg=''
+  _G_ADMIT_T0=''
+  if [ "$1" = landing ]; then
+    _gate_lock || return 1
+    _gate_believe "$id"; rc=$?
+    _gate_unlock
+    return "$rc"
+  fi
+  until _gate_lock; do
+    now="$(_res_now)"
+    if [ -z "$_G_ADMIT_T0" ]; then
+      _G_ADMIT_T0="$now"
+      echo "gate: admission $id: the gate's lock was not had in its bound; asking for it again" >&2
+    fi
+    if [ -n "$3" ] && [ "$now" -ge $((_G_ADMIT_T0 + $3)) ]; then leg="the gate's lock was not had within ${3}s"; break; fi
+  done
+  if [ -z "$leg" ]; then
+    _gate_believe "$id"; rc=$?
+    _gate_unlock
+    [ "$rc" -ne 0 ] || return 0
+    [ "$_G_LEG" = ancestor ] || return 1
+    case "${_G_WALK#*:}" in
+      '') leg="ps answered nothing at the walk's ask ${_G_WALK%%:*}" ;;
+      1) leg="the walk reached pid 1 after ${_G_WALK%%:*} parents" ;;
+      *) leg="the walk stopped after ${_G_WALK%%:*} parents" ;;
+    esac
+    leg="its holder ${_G_HP} is not this process (${_GATE_ME:-?}) or an ancestor: $leg"
+  else
+    # The lock not had: the request is read without it, as gate_asked reads the store.
+    case "$id" in ''|*[!0-9]*) return 1 ;; esac
+    _gate_read "$_GD/requests/$id" && [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] && _gate_alive || return 1
+  fi
+  _GATE_REFUSED_FOR="$1 $2"
+  _GATE_REFUSED_LINE="bionic: refused at the gate — $1 $2 carries admission $id, admitted and not ended, and cannot confirm it: $leg; a request of its own would wait for its own run to end (nothing ran)"
+  return 75
 }
 
 _gate_store() {  # sets _GD and makes the store; rc 2, one line, when it cannot be written
@@ -1003,11 +1070,11 @@ _gate_marker() {  # the marker's name into _GATE_AGENT, spelled as booked.sh spe
 # the wall's full-tree arm rules (a declared run never admits it). A suite key (`*.test.sh`) is
 # admitted when it is in the set, or when a declared run names it as a word, or when `run.sh` is in
 # the set and the key is not a suite run by a path: a budget that holds the whole run holds each of
-# its suites. Each worker of a whole run asks for its own suite by name, and reaches this rule
-# whenever the believe above it cannot be made (the lock not had in its bound, an ancestor walk `ps`
-# does not answer); the lineage that would place it under the run is read after. Any other key (booked
-# .sh's command key, a project's own runner) is not this rule's: the wall judged it. Compared
-# folded where the filesystem folds (lib/cmd-class.sh `cmd_case_blind`, asked of the project).
+# its suites. Each worker of a whole run asks for its own suite by name, and reaches this rule when it
+# carries no admission, or one that names no live admitted request: one it cannot confirm is refused
+# before this rule (THE ADMISSION CARRIED), and the lineage that would place it under the run is read
+# after. Any other key (booked.sh's command key, a project's own runner) is not this rule's: the
+# wall judged it. Compared folded where the filesystem folds (lib/cmd-class.sh `cmd_case_blind`, asked of the project).
 #
 # NOT JUDGED: a landing's ask (the landing proves what the plan says, not the writer's spend), and
 # an admission believed from an ancestor (its own ask was judged; a nested run runs under it).
@@ -1109,6 +1176,10 @@ _gate_budget() {  # <kind> <key> — gate_ask's call: rc 0 admitted; 1 refused, 
 }
 
 gate_budget() {  # <kind> <key> -> rc 0 admitted; rc 75 refused, the budget's line on stdout
+  # This shell's last ask refused for the admission it carried (THE ADMISSION CARRIED): that line.
+  if [ -n "$_GATE_REFUSED_FOR" ] && [ "$_GATE_REFUSED_FOR" = "${1:-} ${2:-}" ]; then
+    printf '%s\n' "$_GATE_REFUSED_LINE"; return 75
+  fi
   _gate_budget_read "${1:-}" "${2:-}" && return 0
   printf '%s\n' "$_GATE_BUDGET_LINE"
   return 75
@@ -1217,6 +1288,7 @@ _gate_landing_ok() {
 gate_ask() {
   local kind="${1:-}" key="${2:-}" within='' poll="${BIONIC_GATE_POLL:-2}" start now
   local who='' id='' noted=0 rc land='' rec='' class=''
+  _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
   if [ "$#" -lt 2 ]; then
     echo "gate: usage: gate_ask <landing|work|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
     return 2
@@ -1236,10 +1308,11 @@ gate_ask() {
   [ -n "$key" ] || { echo "gate: gate_ask needs a command key" >&2; return 2; }
   _gate_store || return 2
 
-  if [ -n "${BIONIC_GATE_ADMIT:-}" ] && _gate_lock; then
-    _gate_believe "$BIONIC_GATE_ADMIT"; rc=$?
-    _gate_unlock
+  # THE ADMISSION CARRIED (above `_gate_admit`): believed, refused, or asked for as any other.
+  if [ -n "${BIONIC_GATE_ADMIT:-}" ]; then
+    _gate_admit "$kind" "$key" "$within"; rc=$?
     if [ "$rc" -eq 0 ]; then printf '%s\n' "$BIONIC_GATE_ADMIT"; return 0; fi
+    if [ "$rc" -eq 75 ]; then printf '%s\n' "$_GATE_REFUSED_LINE" >&2; return 75; fi
   fi
   # THE BUDGET (above): an off-budget suite or whole run is refused here, before a request is filed.
   _gate_budget "$kind" "$key" || return 75
@@ -1255,7 +1328,8 @@ gate_ask() {
     case "${BIONIC_GATE_RECORD:-}" in *$'\n'*|*$'\r'*) ;; *) rec="${BIONIC_GATE_RECORD:-}" ;; esac
   fi
 
-  start="$(_res_now)"
+  # The time limit runs from the first missed bound when the admission carried was waited on.
+  start="$_G_ADMIT_T0"; [ -n "$start" ] || start="$(_res_now)"
   _gate_term_arm
   while :; do
     if _gate_lock; then

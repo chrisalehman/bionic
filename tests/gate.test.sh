@@ -39,6 +39,9 @@
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
 #   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs;
 #                      a suite of it asked by its own name is admitted under that budget, a named budget refuses one outside it
+#   §CARRIED           a worker carrying a live admission keeps asking for a lock it missed; one that cannot confirm it
+#                      (the lock not had in its time, an empty ancestor walk) is refused at once, filing nothing, and
+#                      gate_budget prints its line; a landing's ask and an ended admission ask as before
 #   §COST              a booked run's cores ride its cost line's fourth field, capped at the machine and floored
 #                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
@@ -137,6 +140,11 @@ expect_regex "PR.0 resources.sh's reader names one suite's cost in cores, a posi
 #              process, with BIONIC_GATE_ADMIT=<id>, before holding
 #   CHILD_ADMIT=<v>  the child's BIONIC_GATE_ADMIT is <v> instead of <id>; `-` leaves it unset
 #   CHILD_KIND=<k> CHILD_KEY=<k>  the child asks for <k> instead of the parent's kind or key
+#   CHILD_WITHIN=<s>  the child asks --within <s> instead of 0
+#   CHILD_WAIT=<f>  the child is started only once <f> exists
+#   CHILD_PS=<dir>  the child's PATH leads with <dir> (a `ps` there answers in place of the system's)
+#   RUNNER=1   ask as tests/run.sh asks (`gate_ask_here`, in this shell) and, after a 75, write what
+#              this shell's gate_budget then prints for the kind and key to <name>.budget
 #   ENDFIRST=1 once admitted, gate_end <id> 0 before running CHILD (the admission is over)
 #   WORK=<sh>  once admitted, run <sh> as a child before holding (processor time for `times`)
 #   PLANT_CPU=[<a>:]<s>  the children's processor time `times` reports at gate_end is <s> seconds (<a> at the ask)
@@ -151,7 +159,12 @@ export BIONIC_GATE_AGENT="${AGENT:-$n}"
 . "$GATE_LIB" 2>/dev/null
 [ -z "${BUSY_FILE:-}" ] || _res_busy_cores() { cat "$BUSY_FILE"; }   # BUSY_FILE=<f>: a load that can fall under a waiter
 case "${PLANT_CPU:-}" in *:*) times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU%%:*}"; } ;; esac
-id="$(gate_ask "$kind" "$key" --within "$within" ${CLASS:+--class "$CLASS"} 2>"$d/$n.err")"; rc=$?
+if [ "${RUNNER:-0}" = 1 ]; then
+  gate_ask_here gate-id "$kind" "$key" --within "$within" 2>"$d/$n.err"; rc=$?; id="$GATE_ASK_ID"
+  [ "$rc" != 75 ] || gate_budget "$kind" "$key" > "$d/$n.budget"
+else
+  id="$(gate_ask "$kind" "$key" --within "$within" ${CLASS:+--class "$CLASS"} 2>"$d/$n.err")"; rc=$?
+fi
 printf '%s\n' "$id" > "$d/$n.id"
 printf '%s\n' "$rc" > "$d/$n.rc.tmp" && mv "$d/$n.rc.tmp" "$d/$n.rc"
 if [ "$rc" != 0 ]; then
@@ -163,9 +176,12 @@ fi
 [ "${ENDFIRST:-0}" != 1 ] || gate_end "$id" 0
 if [ -n "${CHILD:-}" ]; then
   ( kid="$CHILD"; adm="${CHILD_ADMIT-$id}"; ck="${CHILD_KIND:-$kind}"; cy="${CHILD_KEY:-$key}"
-    unset CHILD CHILD_ADMIT CHILD_KIND CHILD_KEY ENDFIRST HOLD WORK
+    cw="${CHILD_WITHIN:-0}"
+    i=0; while [ -n "${CHILD_WAIT:-}" ] && [ ! -f "$CHILD_WAIT" ] && [ "$i" -lt 1200 ]; do i=$((i + 1)); sleep 0.05; done
+    [ -z "${CHILD_PS:-}" ] || export PATH="$CHILD_PS:$PATH"
+    unset CHILD CHILD_ADMIT CHILD_KIND CHILD_KEY CHILD_WITHIN CHILD_WAIT CHILD_PS ENDFIRST HOLD WORK
     if [ "$adm" = - ]; then unset BIONIC_GATE_ADMIT; else export BIONIC_GATE_ADMIT="$adm"; fi
-    bash "$0" "$d" "$kid" "$ck" "$cy" 0 )
+    bash "$0" "$d" "$kid" "$ck" "$cy" "$cw" )
 fi
 [ -z "${WORK:-}" ] || bash -c "$WORK"
 [ -z "${PLANT_CPU:-}" ] || times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU#*:}"; }
@@ -985,6 +1001,91 @@ AGENT=regression_89abcdef ask_fg wa work a.test.sh 0 >/dev/null
 expect_eq "WH.7c …and is admitted its own a.test.sh (0)" "0" "$(rc_of wa)"
 ( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wa)" 0 ) >/dev/null 2>&1
 cd "$WH_HERE" || exit 1
+reap
+
+section "§CARRIED — a worker that carries its run's admission never waits on its own run"
+# A worker of an admitted run carries the run's id in BIONIC_GATE_ADMIT. Two legs of its believe can
+# fail on a busy machine with the admission sound: the lock is not had in its bound, or the ancestor
+# walk's `ps` answers nothing. Either way a request of its own would wait for its own run to end.
+# FIXTURE FIDELITY: the run and its worker are real processes, parent and child, asking from inside the
+# repository whose roster holds regression@<h8>; the lock is the gate's own, taken by a third live process
+# through `_gate_lock`; the bound is shortened through its knob (BIONIC_GATE_LOCK_TRIES), never stubbed;
+# the empty walk is a `ps` on the worker's PATH that answers nothing, as a `ps` that cannot run does.
+# fails-when: a worker gives up on the lock after one bound, or one whose admission cannot be confirmed
+# files a request of its own (or is refused with a line that names no admission), or a landing's ask or
+# an ask carrying an ended admission is refused instead of asking as it did.
+fresh carried
+world_machine 8 8192 30 0.3
+CA_PS="$D/ps-empty"; mkdir -p "$CA_PS"; printf '#!/bin/sh\nexit 0\n' > "$CA_PS/ps"; chmod +x "$CA_PS/ps"
+expect_regex "CA.0 the system's ps answers this shell's parent (the walk's reader proved)" '^[0-9]+$' "$(ps -o ppid= -p "$$" | tr -d ' ')"
+expect_eq "CA.0b …and the planted ps answers nothing, rc 0 (the plant proved)" "|0" "$(PATH="$CA_PS:$PATH" ps -o ppid= -p "$$"; echo "|$?")"
+cat > "$WORLD_ROOT/locker.sh" <<'LOCKER'
+d="$1"; n="$2"
+. "$GATE_LIB" 2>/dev/null
+_gate_store && _gate_lock || exit 1
+: > "$d/$n.held"
+i=0; while [ ! -f "$d/$n.go" ] && [ "$i" -lt 1200 ]; do i=$((i + 1)); sleep 0.05; done
+_gate_unlock; : > "$d/$n.done"
+LOCKER
+lock_hold() {  # <name> — a live process takes the gate's lock and holds it until <name>.go
+  bash "$WORLD_ROOT/locker.sh" "$D" "$1" >/dev/null 2>&1 &
+  BG="$BG $!"
+  wait_for 20 has "$1.held"
+}
+ca_missed() { has "$1.rc" || grep -q 'lock was not had in its bound' "$D/$1.err" 2>/dev/null; }   # <name>: answered, or said it missed the bound
+CA_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
+
+# The lock missed: the worker keeps asking. Its run's agent has a named budget that does not hold the
+# worker's suite, so a worker that gave up on the lock and asked past it is refused by that budget.
+CA_N="$(nreq)"
+AGENT=regression_89abcdef BIONIC_GATE_LOCK_TRIES=25 HOLD=1 CHILD=ca1 CHILD_KEY=stop.test.sh CHILD_WITHIN=60 \
+  CHILD_WAIT="$D/lk1.held" ask_bg ca1-run work a.test.sh 0
+wait_for 20 has ca1-run.rc; lock_hold lk1
+wait_for 30 ca_missed ca1; touch "$D/lk1.go"; wait_for 30 has ca1.rc
+expect_eq "CA.1 a worker that misses the lock's bound keeps asking, and once it has the lock runs under its run's admission (run rc|suite rc|suite's id is the run's|requests filed)" \
+  "0|0|yes|$((CA_N + 1))" "$(rc_of ca1-run)|$(rc_of ca1)|$([ -n "$(id_of ca1)" ] && [ "$(id_of ca1)" = "$(id_of ca1-run)" ] && echo yes || echo no)|$(nreq)"
+expect_contains "CA.1b …having said once on stderr that it missed the bound" \
+  "admission $(id_of ca1-run): the gate's lock was not had in its bound" "$(cat "$D/ca1.err" 2>/dev/null)"
+release ca1-run
+
+# The lock not had within the worker's own time limit: refused at once, the line naming the leg.
+CA_N="$(nreq)"
+AGENT=regression_0123abcd BIONIC_GATE_LOCK_TRIES=25 RUNNER=1 HOLD=1 CHILD=ca2 CHILD_KIND=work CHILD_KEY=stop.test.sh \
+  CHILD_WAIT="$D/lk2.held" ask_bg ca2-run whole tests/run.sh 0
+wait_for 20 has ca2-run.rc; lock_hold lk2
+wait_for 40 has ca2.rc; touch "$D/lk2.go"; wait_for 20 has lk2.done
+CA_LINE="carries admission $(id_of ca2-run), admitted and not ended, and cannot confirm it: the gate's lock was not had within 0s"
+expect_eq "CA.2 a worker that cannot have the lock within its time limit is refused, filing nothing (run rc|suite rc|requests filed)" \
+  "0|75|$((CA_N + 1))" "$(rc_of ca2-run)|$(rc_of ca2)|$(nreq)"
+expect_contains "CA.2b …with one line naming the admission it carried and the leg that failed" "$CA_LINE" "$(cat "$D/ca2.err" 2>/dev/null)"
+expect_contains "CA.2c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca2.budget" 2>/dev/null)"
+release ca2-run
+
+# The ancestor walk reads nothing: refused at once, never a request its own run would have to end first.
+CA_N="$(nreq)"
+AGENT=regression_0123abcd RUNNER=1 HOLD=1 CHILD=ca3 CHILD_KIND=work CHILD_KEY=stop.test.sh CHILD_PS="$CA_PS" \
+  ask_bg ca3-run whole tests/run.sh 0
+wait_for 20 has ca3.rc
+CA_LINE="carries admission $(id_of ca3-run), admitted and not ended, and cannot confirm it: its holder $(cat "$D/ca3-run.pid" 2>/dev/null) is not this process ($(cat "$D/ca3.pid" 2>/dev/null)) or an ancestor: ps answered nothing"
+expect_eq "CA.3 a worker whose ancestor walk reads nothing is refused, filing nothing (run rc|suite rc|requests filed)" \
+  "0|75|$((CA_N + 1))" "$(rc_of ca3-run)|$(rc_of ca3)|$(nreq)"
+expect_contains "CA.3b …with one line naming the admission, its holder and the walk's empty answer" "$CA_LINE" "$(cat "$D/ca3.err" 2>/dev/null)"
+expect_contains "CA.3c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca3.budget" 2>/dev/null)"
+release ca3-run
+
+# Controls: a landing's ask carrying the same admission, and an ask carrying an ended one, ask as before.
+CA_N="$(nreq)"
+AGENT=regression_0123abcd HOLD=1 CHILD=ca5 CHILD_KIND=landing CHILD_KEY=k CHILD_PS="$CA_PS" ask_bg ca5-run whole tests/run.sh 0
+wait_for 20 has ca5.rc
+expect_eq "CA.4 control: a landing's ask whose walk reads nothing files its own request and waits its turn (run rc|landing rc|requests filed)" \
+  "0|75|$((CA_N + 2))" "$(rc_of ca5-run)|$(rc_of ca5)|$(nreq)"
+expect_contains "CA.4b …a wait that ran out, not a refusal" "not admitted within 0s" "$(cat "$D/ca5.err" 2>/dev/null)"
+release ca5-run
+AGENT=regression_0123abcd ENDFIRST=1 CHILD=ca6 CHILD_KIND=work CHILD_KEY=stop.test.sh CHILD_PS="$CA_PS" ask_bg ca6-run whole tests/run.sh 0
+wait_for 20 has ca6.rc
+expect_eq "CA.5 control: a worker carrying an ended admission asks as any other and is admitted on a request it holds itself (run rc|suite rc|not the run's id|held by the worker)" \
+  "0|0|yes|yes" "$(rc_of ca6-run)|$(rc_of ca6)|$([ -n "$(id_of ca6)" ] && [ "$(id_of ca6)" != "$(id_of ca6-run)" ] && echo yes || echo no)|$(resumed "$(id_of ca6)" ca6 && echo yes || echo no)"
+cd "$CA_HERE" || exit 1
 reap
 
 # ── §COST ───────────────────────────────────────────────────────────────────
