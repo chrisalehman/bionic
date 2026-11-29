@@ -435,7 +435,7 @@ _proof_release_readers() {
 
 # _proof_release_proved <plan> <tree> -> the commits of `proof_check_passes`, in its order, at which every reader
 # (`_proof_release_readers`) is green in the plan's landing record: its newest `ev=verdict` at the commit, a landing's
-# or the whole run's, reads `result=green`. A commit with one reader absent or red there is not printed, so its
+# or the whole run's, is a green by lib/line.sh `line_green`. A commit with one reader absent or red there is not printed, so its
 # release-set change is not read as proved by a check that ran no suite.
 _proof_release_proved() {
   _proof_tree_key "${1:-}" "${2:-}" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
@@ -445,11 +445,11 @@ _proof_release_made() {
   local chk rec
   chk="$(proof_check_passes "${1:-}" "${2:-}")" || return 2
   [ -n "$chk" ] && rec="$(proof_debt_record "$1" "$2" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
-  { printf '%s\n\034\n' "$chk"; _proof_release_readers; printf '\034\n'; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK"'
+  { printf '%s\n\034\n' "$chk"; _proof_release_readers; printf '\034\n'; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
     $0 == SUBSEP { part++; next }
     part == 0 { k[++n] = $0; next }
     part == 1 { rd[++m] = $0; next }
-    line_ev() == "verdict" { v[line_kv("commit"), line_kv("suite")] = line_kv("result") }
+    line_ev() == "verdict" { v[line_kv("commit"), line_kv("suite")] = line_green() ? "green" : "-" }
     END { for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
 }
 
@@ -1315,7 +1315,7 @@ _proof_records() {
   fi
   { if [ -n "$rec" ]; then line_lines "$rec"; fi
     if [ -n "$gd" ]; then for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do
-      [ -f "$f" ] && cat "$f"; done; fi; } 2>/dev/null | awk -F'|' "$_LINE_FIELDS_AWK"'
+      [ -f "$f" ] && cat "$f"; done; fi; } 2>/dev/null | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
     function out(l) { lines[++nl] = l }
     function key(p) { sub(/.*\//, "", p); return p }
     function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") key(a[i]); return o }
@@ -1324,7 +1324,7 @@ _proof_records() {
       if (ev == "ready") { if (r != "") su[r] = keys(line_kv("suites")) }
       else if (ev == "published") { c = line_kv("commit"); x = (r in su) ? su[r] : "-"; if (x == "none") x = "-"; if (c != "") out("O\t" c "\t" r "\t" x) }
       else if (ev == "verdict") {
-        c = line_kv("commit"); s = key(line_kv("suite")); v = line_kv("result")
+        c = line_kv("commit"); s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""
         if (c != "" && s != "" && (v == "green" || v == "red")) { out("R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict")); if (v == "red") { vc[nl] = c; vs[nl] = s } }
       }
       else if (ev == "candidate") { c = line_kv("commit"); if (c != "") base[c] = line_kv("base") }

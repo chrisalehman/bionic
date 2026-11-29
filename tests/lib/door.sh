@@ -261,7 +261,7 @@ door_land() {  # <root> <tree> -> DOOR_OUT, DOOR_RC: the tree landed by hand thr
 }
 
 door_readers() {  # <root> <commit>
-  bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T2 "commit=$3" "suite=$s" result=green log=- admitted=- width=- || exit 1; done' \
+  bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T2 "commit=$3" "suite=$s" result=green log=- admitted=1000 width=- || exit 1; done' \
     _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1/$DOOR_PLAN_REL" "$2"
 }
 

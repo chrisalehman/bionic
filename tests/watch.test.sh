@@ -367,6 +367,41 @@ wp_ask "$RY" "$PY" owed_close approve:step3 "approved"
 WY4="$(wp_tick "$RY")"
 expect_eq "OY4 the ask closed: the band falls back to QUIET" "QUIET" "$(wp_decision "$WY4")"
 
+section "§UNCHANGED-KEPT: of two passes over an unchanged run with no pull request open, the second runs no tick (AC-1.9)"
+# fails-when: a pass keeps its look only while a pull request is open, so every pass over a run that nothing out holds
+# runs the whole tick; a kept pass loses the rest code; a kept look outlives a change the tick reads (a denied request,
+# an ask put); or a look is kept while a row is out, whose cadence and duration the tick's clock reads.
+wk_pass() {  # <repo> <stem> <n> -> one pass with the look file <stem>.look, the digest planted first; counts in <stem>.count.<n>
+  : > "$TMPROOT/$2.count.$3"; wp_old_stamp "$1"
+  BIONIC_WATCH_LOOK="$TMPROOT/$2.look" BIONIC_COUNT="$TMPROOT/$2.count.$3" wp_pass "$1"
+  WK_TABLE="$(awk '$1 == "table" { n++ } END { print n + 0 }' "$TMPROOT/$2.count.$3")"
+  WK_TICK="$([ "$(wp_stamp_at "$1")" = 2000-01-01T00:00:00Z ] && echo none || echo ran)"
+}
+wp_person_world wk-none; RK="$WP_R"; PK="$WP_PLAN"; : > "$TMPROOT/wk.look"
+wk_pass "$RK" wk 1
+expect_eq "UK1 the first pass over the person's world with no ask runs the tick and is quiet (the table read: $WK_TABLE)" \
+  "$WP_QUIET|ran|yes" "$WP_RC|$WK_TICK|$([ "$WK_TABLE" -gt 0 ] && echo yes)"
+wk_pass "$RK" wk 2
+expect_eq "UK2 the second pass over the unchanged run runs no tick: the digest stays planted, the table unread" \
+  "$WP_QUIET||none|0" "$WP_RC|$WP_OUT|$WK_TICK|$WK_TABLE"
+gate_line w99-T9 leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RK")"
+wk_pass "$RK" wk 3
+expect_eq "UK3 a request denied since: the next pass runs the tick and wakes" "$WP_WAKE|ran" "$WP_RC|$WK_TICK"
+wp_person_world wk-rest; RK="$WP_R"; PK="$WP_PLAN"; : > "$TMPROOT/wkr.look"
+wk_pass "$RK" wkr 1
+wp_ask "$RK" "$PK" owed_open approve:step3 "approval: step3" "the plan is put to you"
+wk_pass "$RK" wkr 2
+expect_eq "UK4 the plan's approval put since the kept look: the pass runs the tick and rests" "$WP_REST|ran" "$WP_RC|$WK_TICK"
+wk_pass "$RK" wkr 3
+expect_eq "UK5 the next pass over the resting run, no channel declared, runs no tick and rests" "$WP_REST||none" \
+  "$WP_RC|$WP_OUT|$WK_TICK"
+plant_answer "$WP_TR" fresh "busy:running"
+RK="$(wp_quiet_world wk-row)"; : > "$TMPROOT/wkw.look"
+wk_pass "$RK" wkw 1; WK_R1="$WP_RC|$WK_TICK"
+wk_pass "$RK" wkw 2
+expect_eq "UK6 with a row out, two passes over the unchanged run each run the tick: the clock reads the row" \
+  "$WP_QUIET|ran $WP_QUIET|ran" "$WK_R1 $WP_RC|$WK_TICK"
+
 section "§STAYS: an active row with nothing changing, and no row but a detached run, never rest (AC-10.4, the pass's half)"
 # ONE ACTIVE ROW: the person's resting world with one agent at work inside its duration and cadence.
 wp_person_world wp-stays-row
