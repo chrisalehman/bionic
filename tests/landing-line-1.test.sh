@@ -608,7 +608,7 @@ section "§GATE: the line runs the suites the brief names, asks the gate before 
 #
 # A fixture gate answers 2, then 5; seven named suites log their start and wait for a go file. x, named by no brief, is
 # the project's declared floor, the old background switch on. A width of the line's own would start more or fewer.
-GT_FIX='s|gate_width_ask "\$1"|bash "$LL_SIG/gate-fix.sh"|'
+GT_FIX='s|_gate_width "\$1"|bash "$LL_SIG/gate-fix.sh"|'
 printf '#!/bin/bash\na=5; [ -e "$LL_SIG/g.asked" ] || { a=2; : > "$LL_SIG/g.asked"; }\necho "ask $a" >> "$LL_SIG/g.log"; echo "$a"\n' > "$LL_SIG/gate-fix.sh"
 expect_contains "(g0-pre) the fixture gate is in _line_width_ask" 'bash "$LL_SIG/gate-fix.sh"' "$(declare -f _line_width_ask | sed "$GT_FIX")"
 RG="$(ll_world)"; ll_launch "$RG" T1 'n1 n2 n3 n4 n5 n6 n7'
