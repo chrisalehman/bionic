@@ -191,7 +191,7 @@ the missed criteria, and no criterion was waived.
 - **The line's time from ready to landed is not measured for 2.4.0's line.** This run was driven by the installed
   2.3.0, so its rows did not land through the new drainer. The landing numbers below were rendered by the judge's
   report, which is the 2.3.0-era one (its rows print `waited=` and `reused=`, not the six parts the shipped report
-  prints), and put the median at 28.6 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
+  prints), and put the median at 26.8 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
   again with `release-note` when the judge is moved to the release head. The next run's report is the reading.
 - **Four suites read over the landing's 600-second bar under load:** pr-route, landing-line-1, landing-line-2 and sitrep.
 - **The landing line holds every landing while any suite runs under the project root** outside `.worktrees/`, a scratch
@@ -216,10 +216,10 @@ the missed criteria, and no criterion was waived.
 
 ### The landing numbers
 
-`landing-report --rows` at b05327fc8f2dbf68f95a6c5907cd4a63d0d87d22 on 2026-11-29T13:48:36Z:
+`landing-report --rows` at f86c9360c1a480b4d28ac0969e1a07acd12b997f on 2026-11-29T14:29:29Z:
 
 ```
-landings: queue=71 hand=0 git=0 · ready-to-landed median=26.9m p75=74.6m max=423.5m · runs: green=234 red=23 none=0 discarded=44 red-then-green=0 run=678 reused=0 absent=0 · waited median=1254s · killed=54
+landings: queue=72 hand=0 git=0 · ready-to-landed median=26.8m p75=73.1m max=423.5m · runs: green=244 red=23 none=0 discarded=44 red-then-green=0 run=685 reused=0 absent=0 · waited median=1175s · killed=54
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -592,6 +592,17 @@ T80 queue ready=2026-11-29T12:43:59Z landed=2026-11-29T12:47:41Z minutes=3.7 run
   run-seal.test.sh green promised=97s actual=186s ratio=1.92
   shell-lint.test.sh green promised=29s actual=56s ratio=1.93
   release-check.test.sh green promised=61s actual=116s ratio=1.90
+T82 queue ready=2026-11-29T14:01:36Z landed=2026-11-29T14:15:39Z minutes=14.1 runs=10 waited=387s wait=6.5 prove=7.6 rework=0.0 width=8
+  run-seal.test.sh green promised=141s actual=219s ratio=1.55
+  bash-walls.test.sh green promised=48s actual=87s ratio=1.81
+  speed-ceiling.test.sh green promised=154s actual=180s ratio=1.17
+  shell-lint.test.sh green promised=45s actual=71s ratio=1.58
+  release-check.test.sh green promised=74s actual=150s ratio=2.03
+  run-seal.test.sh green promised=219s actual=235s ratio=1.07
+  bash-walls.test.sh green promised=67s actual=96s ratio=1.43
+  speed-ceiling.test.sh green promised=180s actual=194s ratio=1.08
+  shell-lint.test.sh green promised=71s actual=81s ratio=1.14
+  release-check.test.sh green promised=150s actual=165s ratio=1.10
 ```
 
 ## 2.3.0 — 2026-11-27
