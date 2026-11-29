@@ -973,6 +973,16 @@ expect_eq "DATE-3 the stand-in date logs a start made through the commands' PATH
   "$(: > "$SC_W/date.log"; printf 'date +%%s >/dev/null\n' > "$SC_W/date-probe.sh"; sc_env "$SC_W/date-probe.sh" >/dev/null 2>&1
      awk 'END { print NR }' "$SC_W/date.log")"
 
+section "§NO-START: a config read starts no program"
+# fails-when: lib/roots.sh config_value starts a program to read config.yaml, which every command pays at each
+# docs_root; with no program on PATH such a reader answers its defaults, so the values below go missing.
+SC_CF="$TMPROOT/cfg"; mkdir -p "$SC_CF/.bionic"
+printf 'docs-root: dd\nlive-window:   '"'"'30d'"'"'\n  release-check-files:  a b  \n' > "$SC_CF/.bionic/config.yaml"
+expect_eq "NS-1 config_value reads three keys and a default with no program on PATH" "dd|30d|a b|dflt" \
+  "$(bash -c '. "$1/roots.sh" || exit 1; PATH=/nonexistent
+     printf "%s|%s|%s|%s" "$(config_value "$2" docs-root none)" "$(config_value "$2" live-window 7d)" \
+       "$(config_value "$2" release-check-files "")" "$(config_value "$2" nope dflt)"' _ "$SC_LIB" "$SC_CF" 2>&1)"
+
 section "§PRINT: counting changes no print"
 # fails-when: a counter writes to the command's stdout or stderr, or moves its exit, so the print with BIONIC_COUNT
 # set differs from the print without it, from the same snapshot.
