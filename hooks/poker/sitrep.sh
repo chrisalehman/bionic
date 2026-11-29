@@ -1225,6 +1225,7 @@ sitrep_gather() {
   # the findings held for this gather end with it: a hold is as fresh as its fold, and the gather writes no event
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
   now="$(sitrep_now)"
+  [ -z "${BIONIC_COUNT:-}" ] || printf 'gather sitrep_gather\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; _sitrep_hold "$plan" || return 2; SG_UNREAD=""
   # read on every path below, set only when the record exists; from bash 4.4 a bare local is unset under set -u
   lq=""

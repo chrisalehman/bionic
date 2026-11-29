@@ -93,7 +93,7 @@ SC_NOW=1791324000     # 2026-10-06T22:00:00Z
 SC_AT=2026-10-06T12:00:00Z
 SC_N=5
 SC_CMDS="card check tick resume watch wall close"
-SC_KINDS="log fold overlay parse table status facts held libs gate pass matrix owing send sum append judge derive"
+SC_KINDS="log fold overlay parse table status facts held libs gate pass matrix owing send sum append judge derive gather"
 WALLS="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 CLOSE="${BIONIC_SCRIPTS_DIR}/payload/scripts/close-out.sh"
 SC_OUT="$TMPROOT/out"; mkdir -p "$SC_OUT"
@@ -273,7 +273,7 @@ for SC_SIZE in n 2n; do
   done
   for SC_C in $SC_CMDS; do
     expect_regex "REP-2 ($SC_SIZE) $SC_C counts its reads, each line a known kind and its function" \
-      '^([0-9]+ (log reader_events|fold reader_facts|overlay reader_facts|parse _plan_read_lines|table _units_read|status reader_q_status|status reader_q_statuses|facts facts_state|held _proof_facts|libs _proof_facts|gate dispatch|pass wall_evidence_gate|pass wall_gate_judge_steps|matrix matrix_load|owing matrix_owing_step|owing matrix_owing_open|owing matrix_owing_load|send (_proof_facts|proof_held_facts|_units_facts_of|reader_main)|sum (_proof_facts|proof_step_held)|append _log_put|judge _proof_facts|log line_lines|derive [A-Za-z_]+ [^ ]+)( |$))+$' \
+      '^([0-9]+ (log reader_events|fold reader_facts|overlay reader_facts|parse _plan_read_lines|table _units_read|status reader_q_status|status reader_q_statuses|facts facts_state|held _proof_facts|libs _proof_facts|gate dispatch|pass wall_evidence_gate|pass wall_gate_judge_steps|matrix matrix_load|owing matrix_owing_step|owing matrix_owing_open|owing matrix_owing_load|send (_proof_facts|proof_held_facts|_units_facts_of|reader_main)|sum (_proof_facts|proof_step_held)|append _log_put|judge _proof_facts|log line_lines|gather sitrep_gather|derive [A-Za-z_]+ [^ ]+)( |$))+$' \
       "$(sort "$SC_OUT/$SC_SIZE.$SC_C.on.count" 2>/dev/null | uniq -c | awk '{ $1 = $1; print }' | paste -sd' ' -)"
   done
 done
@@ -972,6 +972,18 @@ done
 expect_eq "DATE-3 the stand-in date logs a start made through the commands' PATH (the counter proved)" "1" \
   "$(: > "$SC_W/date.log"; printf 'date +%%s >/dev/null\n' > "$SC_W/date-probe.sh"; sc_env "$SC_W/date-probe.sh" >/dev/null 2>&1
      awk 'END { print NR }' "$SC_W/date.log")"
+
+section "§GATHER-ONCE: resume gathers the sheet's line once, the tick's, and its recap says what the tick said"
+# fails-when: resume's recap gathers the run's status and asks for itself where the tick it runs gathered them
+# (hooks/poker/sitrep.sh `sitrep_line_gather` not served from the command's hold), so resume counts two gathers.
+for SC_SIZE in n 2n; do
+  for SC_C in tick resume; do
+    expect_eq "GO-1 ($SC_SIZE) $SC_C gathers the sheet's line facts once" 1 "$(sc_count "$SC_SIZE" "$SC_C" gather)"
+  done
+done
+SC_RCP="$SC_OUT/n.dates2.resume.recap"
+expect_eq "GO-2 the recap's run line is the tick's sitrep line, read once" "yes|1" \
+  "$(a="$(sed -n 's/^run: //p' "$SC_RCP")"; [ -n "$a" ] && [ "$a" = "$(sed -n 's/^poker: sitrep //p' "$SC_RCP")" ] && echo yes)|$(/usr/bin/grep -c '^run: ' "$SC_RCP")"
 
 section "§NO-START: a config read starts no program"
 # fails-when: lib/roots.sh config_value starts a program to read config.yaml, which every command pays at each
