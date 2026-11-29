@@ -192,10 +192,10 @@ the missed criteria, and no sentence here says one was waived.
 
 ### The landing numbers
 
-`landing-report --rows` at a4a5e877c2477b706e087c7ea02c4ddb027132e0 on 2026-11-29T12:17:10Z:
+`landing-report --rows` at a4f6f1adad2789c8a2fcc0a48097b21a3bc24438 on 2026-11-29T12:35:00Z:
 
 ```
-landings: queue=69 hand=0 git=0 · ready-to-landed median=27.4m p75=77.7m max=423.5m · runs: green=226 red=23 none=0 discarded=44 red-then-green=0 run=652 reused=0 absent=0 · waited median=1270s · killed=56
+landings: queue=70 hand=0 git=0 · ready-to-landed median=27.2m p75=76.1m max=423.5m · runs: green=230 red=23 none=0 discarded=44 red-then-green=0 run=666 reused=0 absent=0 · waited median=1262s · killed=56
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -558,6 +558,11 @@ T79 queue ready=2026-11-29T11:38:01Z landed=2026-11-29T11:42:05Z minutes=4.1 run
   shell-lint.test.sh green promised=66s actual=58s ratio=0.88
   one-reader.test.sh green promised=49s actual=67s ratio=1.37
   release-check.test.sh green promised=119s actual=117s ratio=0.98
+T81 queue ready=2026-11-29T12:24:32Z landed=2026-11-29T12:27:11Z minutes=2.6 runs=4 waited=36s wait=0.6 prove=2.0 rework=0.0 width=6
+  words.test.sh green promised=25s actual=27s ratio=1.08
+  render.test.sh green promised=40s actual=41s ratio=1.02
+  shell-lint.test.sh green promised=59s actual=58s ratio=0.98
+  release-check.test.sh green promised=118s actual=121s ratio=1.03
 ```
 
 ## 2.3.0 — 2026-11-27
