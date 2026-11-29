@@ -94,7 +94,7 @@ SC_NOW=1791324000     # 2026-10-06T22:00:00Z
 SC_AT=2026-10-06T12:00:00Z
 SC_N=5
 SC_CMDS="card check tick resume watch wall close"
-SC_KINDS="log fold overlay parse header table status facts held libs gate pass matrix owing send sum append judge derive"
+SC_KINDS="log fold overlay parse header table status facts held libs gate pass matrix owing send sum append judge derive gather"
 WALLS="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 CLOSE="${BIONIC_SCRIPTS_DIR}/payload/scripts/close-out.sh"
 SC_OUT="$TMPROOT/out"; mkdir -p "$SC_OUT"
@@ -274,7 +274,7 @@ for SC_SIZE in n 2n; do
   done
   for SC_C in $SC_CMDS; do
     expect_regex "REP-2 ($SC_SIZE) $SC_C counts its reads, each line a known kind and its function" \
-      '^([0-9]+ (log reader_events|fold reader_facts|overlay reader_facts|parse _plan_read_lines|header plan_read_header|table _units_read|status reader_q_status|status reader_q_statuses|facts facts_state|held _proof_facts|libs _proof_facts|gate dispatch|pass wall_evidence_gate|pass wall_gate_judge_steps|matrix matrix_load|owing matrix_owing_step|owing matrix_owing_open|owing matrix_owing_load|send (_proof_facts|proof_held_facts|_units_facts_of|reader_main)|sum (_proof_facts|proof_step_held)|append _log_put|judge _proof_facts|log line_lines|derive [A-Za-z_]+ [^ ]+)( |$))+$' \
+      '^([0-9]+ (log reader_events|fold reader_facts|overlay reader_facts|parse _plan_read_lines|header plan_read_header|table _units_read|status reader_q_status|status reader_q_statuses|facts facts_state|held _proof_facts|libs _proof_facts|gate dispatch|pass wall_evidence_gate|pass wall_gate_judge_steps|matrix matrix_load|owing matrix_owing_step|owing matrix_owing_open|owing matrix_owing_load|send (_proof_facts|proof_held_facts|_units_facts_of|reader_main)|sum (_proof_facts|proof_step_held)|append _log_put|judge _proof_facts|log line_lines|gather sitrep_gather|derive [A-Za-z_]+ [^ ]+)( |$))+$' \
       "$(sort "$SC_OUT/$SC_SIZE.$SC_C.on.count" 2>/dev/null | uniq -c | awk '{ $1 = $1; print }' | paste -sd' ' -)"
   done
 done
@@ -919,7 +919,7 @@ section "§LOG: a command reads the run's log whole no more often than its ceili
 # read raises it in this table, by name.
 # The close's sixth read is close-out.sh `co_rows_sent`, the log's lines, since a cancel takes a dispatch out of the fold.
 # The merge hold is asked once a tick, so the tick, resume and the watcher's pass each read the log once less.
-SC_LOG_MOST="card=9 check=2 tick=15 resume=21 watch=17 wall=2 close=6"
+SC_LOG_MOST="card=9 check=2 tick=15 resume=14 watch=17 wall=2 close=6"
 SC_LOG_MOST_FCARD=13
 expect_eq "LOG-0 a raw read of the log is counted: the card counts both readers (the counter proved)" "yes yes" \
   "$([ "$(sc_count n card log)" -gt "$(sc_raw n card)" ] && echo yes) $([ "$(sc_raw n card)" -ge 1 ] && echo yes)"
@@ -982,6 +982,18 @@ expect_eq "DATE-3 the stand-in date logs a start made through the commands' PATH
   "$(: > "$SC_W/date.log"; printf 'date +%%s >/dev/null\n' > "$SC_W/date-probe.sh"; sc_env "$SC_W/date-probe.sh" >/dev/null 2>&1
      awk 'END { print NR }' "$SC_W/date.log")"
 
+section "§GATHER-ONCE: resume gathers the sheet's line once, the tick's, and its recap says what the tick said"
+# fails-when: resume's recap gathers the run's status and asks for itself where the tick it runs gathered them
+# (hooks/poker/sitrep.sh `sitrep_line_gather` not served from the command's hold), so resume counts two gathers.
+for SC_SIZE in n 2n; do
+  for SC_C in tick resume; do
+    expect_eq "GO-1 ($SC_SIZE) $SC_C gathers the sheet's line facts once" 1 "$(sc_count "$SC_SIZE" "$SC_C" gather)"
+  done
+done
+SC_RCP="$SC_OUT/n.dates2.resume.recap"
+expect_eq "GO-2 the recap's run line is the tick's sitrep line, read once" "yes|1" \
+  "$(a="$(sed -n 's/^run: //p' "$SC_RCP")"; [ -n "$a" ] && [ "$a" = "$(sed -n 's/^poker: sitrep //p' "$SC_RCP")" ] && echo yes)|$(/usr/bin/grep -c '^run: ' "$SC_RCP")"
+
 section "§NO-START: a config read starts no program"
 # fails-when: lib/roots.sh config_value starts a program to read config.yaml, which every command pays at each
 # docs_root; with no program on PATH such a reader answers its defaults, so the values below go missing.
@@ -1012,21 +1024,20 @@ section "§HISTORY: a bound run's command starts the same programs with the proj
 # project's. So a run carrying a wave's worth of closed runs, other sessions' rosters and finished run
 # logs costs a command no more programs than a clean one: binding and engaging walk no other plan, the
 # adoption reads no other run's rows, and a finished run's verdict is not recomputed by walking.
-# fails-when: `bind_plan`'s membership walks every plan (resume rose ~3,800 starts here before `run_open_member`),
+# fails-when: `bind_plan`'s membership walks every plan,
 # adoption reads every roster on the project before it knows whose it is, or any command folds, parses or
 # stats a file of another run once the history below is added. A count is PROGRAM STARTS, not BIONIC_COUNT
 # reads: a foreign-roster scan starts programs (a fork per file) while incrementing no counted read, so it
 # is caught only by the trace a start leaves (as tests/lib/speed.sh `sp_traced` counts them).
 #
-# THE HISTORY is D11's: 150 closed-run plans, 20 dead sessions' rosters of 100 rows each (2,000 foreign
+# THE HISTORY: 150 closed-run plans, 20 dead sessions' rosters of 100 rows each (2,000 foreign
 # rows) and 500 finished run logs, all older than any window, added to a copy of the n snapshot. The same
 # seven commands run from the snapshot with the history and without, each program start counted; a command
 # that reads only its own run starts the same programs either way.
 #
 # ANTI-VACUITY (.claude/rules/test-harness.md). HIST-0 proves the history is present and the start-counter
 # counts before any row reads it; the differential is base-vs-history on the SAME command, so a walk that
-# grew with the history is exactly what reads as HIST > BASE. Measured RED on this suite at base
-# 2baf333f (resume BASE 1,855, HIST 5,695) before `run_open_member` and the adoption scope.
+# grew with the history is exactly what reads as HIST > BASE.
 
 # The traced run needs bash 5's BASH_XTRACEFD; the harness re-execs the suite under /bin/bash 3.2, which has
 # none, so the command under trace is run under bash 5 explicitly (as the timing protocol does).

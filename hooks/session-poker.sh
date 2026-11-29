@@ -165,7 +165,7 @@ fi
 # from here; this hook parses no plan table of its own.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/units.sh"
-# THE ONE COMPUTATION OF READINESS (wave-18 REQ-3, D2; ADR-033 decision 2). The FILL arm
+# THE ONE COMPUTATION OF READINESS. The FILL arm
 # below asks `fill_ready_set` for the ids and `fill_step_token` for the step it asks them at,
 # and `fill_name` — which lived in this file — moved there with them. What that buys is a
 # SECOND reader: `payload/scripts/lib/stop.sh`'s fill duty computes the same set at the end
@@ -179,7 +179,7 @@ fi
 # resolves its libraries from a checkout that may not carry gate.sh yet, and the tick then says
 # the gate is unreadable and offers nothing, rather than failing to load at all.
 bionic_need gate.sh gate_room
-# THE ONE PREDICATE FOR "TOO QUIET" (REQ-10 AC-10.1, D9; ADR-028). `observe_class` classifies
+# THE ONE PREDICATE FOR "TOO QUIET". `observe_class` classifies
 # a dispatched row `delivered`/`alive`/`idle` from two mtimes against the cadence the row's
 # own brief declared. Both readers in this file — the tick's row loop and `adopt`'s liveness
 # verdict — ask it, so the fleet holds one staleness arithmetic (a row against its cadence)
@@ -240,7 +240,7 @@ SWEPT_SCHEMA="landing-swept/v1"
 # (`duty=owed|none`: advice since wave-31 T32, D6, which deleted the stop wall's task-list duty;
 # no wall reads it). A tick whose hash matches the file's prints one line.
 PATROL_DIGEST_SCHEMA="patrol-digest/v1"
-# THE HOLD'S REASON, AS EVERY FIX LINE PRINTS IT (wave-24 T27; critic I4): a quoted
+# THE HOLD'S REASON, AS EVERY FIX LINE PRINTS IT: a quoted
 # placeholder, so a line pasted as printed is one argument and never a redirect from a file
 # named `reason`. The stop wall's stand-down refusal prints the same words
 # (payload/scripts/lib/stop.sh `STANDDOWN_HOLDS`); tests/session-poker-2.test.sh §HOLD-fix pins
@@ -251,7 +251,7 @@ HOLD_REASON_SLOT="'why it stays up'"
 # stamp here — a `.holds` counter of consecutive holds, the one fact the tick carried from
 # one firing to the next, and the input to a halve-the-width recommendation that fired on
 # the second of them. Both are gone. Width is read at the gate at the moment of use
-# (`gate_room`, lib/gate.sh; wave-28 T13, D14): the load over the last minute and the last
+# (`gate_room`, lib/gate.sh): the load over the last minute and the last
 # five, plus the work promised and not yet showing, against the machine's share — and a fact
 # nobody stores is a fact that cannot go stale. What the tick owes the operator is therefore a
 # REPORT of the gate, printed every tick, not advice to act on.
@@ -577,7 +577,7 @@ case "$VERB" in
               case "$_am_r" in \`?*\`) _am_r="${_am_r#\`}"; _am_r="${_am_r%\`}" ;; esac
               AMEND_RUNS="${AMEND_RUNS}${_am_r}"$'\n' ;;
             --reason)  AMEND_REASON="$2" ;;
-            # WHO WIDENED IT (wave-31 T11; REQ-8 AC-8.3, D9, A-orch-46.2). The Bash wall's arm A
+            # WHO WIDENED IT. The Bash wall's arm A
             # admits a writer's Files amend of its own roster row and stages the call with
             # `--by writer`; this verb cannot see its caller, so the flag is how the row says who.
             --by)
@@ -941,7 +941,7 @@ $1"; shift ;;
     done
     [ -n "$ST_ID" ] || usage "$ST_USAGE"
     ;;
-  # THE DEBT LEDGER (wave-30 T22; D2, P2, AC-11.2, AC-11.3). A subcommand, its operands, and at most one
+  # THE DEBT LEDGER. A subcommand, its operands, and at most one
   # plan last, which names the run as landing-report's does; without it, the session's bound run.
   debt)
     DEBT_SUB="${1:-}"; [ $# -eq 0 ] || shift

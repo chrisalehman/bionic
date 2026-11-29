@@ -502,8 +502,8 @@ sitrep_red_count() {
 }
 # ---------------------------------------------------------------- the run's scorecard
 #
-# THE SCORECARD (wave-38 T15; D26 "a release's efficiency claim is a printed scorecard; human time is always its own
-# line"). `landing-report --scorecard [<plan>]` prints four lines, each measured value beside its target, and the asks put to you,
+# THE SCORECARD. `landing-report --scorecard [<plan>]` prints four lines, each measured value beside its target, and the
+# asks put to you,
 #
 #   human stops (autonomous half): <n> · target 1
 #   agent minutes after the final reply: <n> · target 0
@@ -786,11 +786,10 @@ sitrep_in_lineage() { case "$1" in *"|$2|"*) return 0 ;; *) return 1 ;; esac; }
 sitrep_launches() {
   local key="" p r a c cs seen="" pk="" sl_self sl_lineage="" sl_scope=no sl_s
   declare -F adopt_plan_key >/dev/null 2>&1 && key="$(adopt_plan_key "$1")"
-  # THE ROSTERS READ ARE THE RUN'S OWN. A launch of this plan is on the roster of a session
-  # that bound it, so the launches are read off the run's lineage (lib/binding.sh `run_bind_lineage`, the one
-  # reader `adopt` uses), not off every roster on the project — the read that grew with the project's history.
-  # With no session key or no plan file to resolve the lineage from, the scope is dropped and every roster is
-  # read as before, since a forecast that silently dropped a launch would be worse than one that reads wide.
+  # THE ROSTERS READ ARE THE RUN'S OWN. A launch of this plan is on the roster of a session that bound it, so the
+  # launches are read off the run's lineage (lib/binding.sh `run_bind_lineage`, the one reader `adopt` uses). With no
+  # session key or no plan file the scope is dropped and every roster is read: a forecast that dropped a launch
+  # unseen would be worse than one that reads wide.
   sl_self="$(session_id 2>/dev/null)" || sl_self=""
   # Pipe-delimited and on one line (`|a|b|self|`), so the containment test in the command substitution below
   # carries no embedded newline — bash 3.2 does not parse a newline inside a `case` word there.
@@ -812,8 +811,8 @@ $(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] || c
 SITREP_LAUNCHES
 }
 
-# sitrep_work <plan> <rec> <root> <units_rows output> <now> <approval epoch or empty> -> one tab-separated line, the
-# work's measurements in sized minutes (a row's size cell) and its own minutes (launch to landing):
+# sitrep_work <plan> <rec> <root> <units_rows output> <now> <approval epoch or empty> <sitrep_launches output> -> one
+# tab-separated line, the work's measurements in sized minutes (a row's size cell) and its own minutes (launch to landing):
 #   1-2 planned   rows in the plan at the approval: every row whose own line names no joining after it
 #   3-4 added     rows that joined after the approval        5-6 dropped   rows dropped, whenever they joined
 #   7-8 landed    rows landed                                9 live        the sized minutes of every row not dropped
@@ -829,7 +828,7 @@ sitrep_work() {
   _sitrep_reader || return 0
   { printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); z = 0; if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH); k = tolower($3); gsub(/[ \t]/, "", k); print "U\t" $1 "\t" z "\t" s "\t" k }'
     sitrep_added "$plan" | awk -F'\t' '{ print "J\t" $1 "\t" $2 }'
-    sitrep_launches "$plan" "$root" | awk -F'\t' '{ print "N\t" $1 "\t" $2 }'
+    printf '%s\n' "$7" | awk -F'\t' 'NF { print "N\t" $1 "\t" $2 }'
     sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print "L\t" line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" -v appr="$appr" "$_PATROL_ISO_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
@@ -1225,6 +1224,7 @@ sitrep_gather() {
   # the findings held for this gather end with it: a hold is as fresh as its fold, and the gather writes no event
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
   now="$(sitrep_now)"
+  [ -z "${BIONIC_COUNT:-}" ] || printf 'gather sitrep_gather\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; _sitrep_hold "$plan" || return 2; SG_UNREAD=""
   # read on every path below, set only when the record exists; from bash 4.4 a bare local is unset under set -u
   lq=""
@@ -1432,7 +1432,8 @@ SITREP_SIT
     SG_C_EL="$(sitrep_dur "$el")"
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
-  wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$appr_at")"
+  launches="$(sitrep_launches "$plan" "$root")"
+  wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$appr_at" "$launches")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"
@@ -1455,7 +1456,6 @@ SITREP_SIT
   if [ "${bn:-0}" -ge 3 ] && [ "${bs:-0}" -gt 0 ]; then ratio="$bo/$bs"; else ratio="1/1"; fi
   # only an ask that waits on the user holds a task on you: one answered, waiting on an event, scales as any other
   held="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); for (i = 1; i <= m; i++) print w[i] }')"
-  launches="$(sitrep_launches "$plan" "$root")"
   wts="$(sitrep_close_weights "$rows" "$now" "$ratio" "$held" "$launches")"
   chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
   amin="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $2 }')"; aid="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $3 }')"
@@ -1838,8 +1838,24 @@ sitrep_tick_gather() {
   bionic_need proof.sh proof_plan_slug || return 1
   root="$(cd "$(project_root "${plan%/*}")" 2>/dev/null && pwd -P)"
   [ -n "$root" ] || return 1
-  sitrep_gather "$plan" "$root" line 2>/dev/null
+  sitrep_line_gather "$plan" "$root" 2>/dev/null
   SG_TICK_PLAN="$plan"
+}
+
+# sitrep_line_gather <plan> <root> -> the facts the status line and the asks read (SITREP_LINE_FACTS) set in this
+# shell, rc as sitrep_gather's `line`. Inside a held command they are one reading for the facts they were read at
+# (lib/proof.sh `_proof_derive`), so a resume's recap reads the gather of the tick it ran; an append moves the key.
+SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE"
+_sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, from one gather
+  local v
+  sitrep_gather "$1" "$2" line || return
+  for v in $SITREP_LINE_FACTS; do printf '%s=%q\n' "$v" "${!v:-}"; done
+}
+sitrep_line_gather() {
+  local r
+  SG_UNREAD=yes; SG_ASKS=""
+  { _sitrep_hold "$1" && _sitrep_facts_at "$1" && r="$(_proof_derive sitrep_line "$1"$'\t'"$2" _sitrep_line_reading "$1" "$2")"; } || return 2
+  eval "$r"
 }
 
 # sitrep_tick_line <plan> -> `poker: sitrep <the Patrol's status>`, the tick's one-line form: the same facts the `--line`
@@ -2503,12 +2519,6 @@ sitrep_tick_line() {
       if (k ~ /^decide:D[0-9]+$/ && $3 == "reply to " substr(k, 8)) { k = substr(k, 8); sub(/^D[0-9]+ · /, "", r) }
       print "open: " k " — " r }')"
     if [ -n "$RS_OPEN" ]; then printf '%s\n' "$RS_OPEN"; else printf 'open: none — no decision is open\n'; fi
-    # the run's status line and each open ask with what it holds, the sheet's own facts (sitrep_gather)
-    sitrep_gather "$RS_PLAN" "$(cd "$(project_root "${RS_PLAN%/*}")" 2>/dev/null && pwd -P)" line 2>/dev/null
-    printf 'run: %s\n' "$(sitrep_status)"
-    RS_ASKW="$(sitrep_ask_words)"
-    if [ -n "$RS_ASKW" ]; then printf '%s\n' "$RS_ASKW" | sed 's/^/ask: /'
-    elif [ -n "${SG_UNREAD:-}" ]; then printf "ask: not read — the run's facts could not be read\n"; else printf 'ask: none — nothing holds on you\n'; fi
     RS_OWN="$(printf '%s\n' "$RS_OPEN" | awk '{ k = $2 } k ~ /^(approve|waive|finding|gate):/ { sub(/^open: /, "owned-by-user: "); print }')"
     RS_APPR="$(units_waiting "$RS_PLAN" "$(fill_step_token "$RS_PLAN" 2>/dev/null)" 2>/dev/null | awk -F'\t' -v have="$(printf '%s\n' "$RS_OWED" | cut -f1 | tr '\n' ' ')" '
       { r = $2; sub(/^live:/, "", r); if (r !~ /^approval:[A-Za-z0-9][A-Za-z0-9._-]*$/) next
@@ -2538,6 +2548,14 @@ sitrep_tick_line() {
         0|1) : ;;
         *) die "resume stopped at tick (exit $RS_RC): its lines are in $RS_RECAP_REL."; exit "$RS_RC" ;;
       esac
+    fi
+    # the run's status line and each open ask with what it holds, as the tick read them: one gather a resume
+    sitrep_line_gather "$RS_PLAN" "$(cd "$(project_root "${RS_PLAN%/*}")" 2>/dev/null && pwd -P)" 2>/dev/null
+    printf 'run: %s\n' "$(sitrep_status)"
+    RS_ASKW="$(sitrep_ask_words)"
+    if [ -n "$RS_ASKW" ]; then printf '%s\n' "$RS_ASKW" | sed 's/^/ask: /'
+    elif [ -n "${SG_UNREAD:-}" ]; then printf "ask: not read — the run's facts could not be read\n"; else printf 'ask: none — nothing holds on you\n'; fi
+    if [ "$RS_PATROL" = yes ]; then
       say "resume — done: bound, adopted, ticked. Yours now: rebuild the task list from the task-list: lines (TaskList first) and read the step-file:; this turn's end starts the watch."
     else
       say "resume — done: bound and adopted; a task-scale run has no Patrol, so nothing ticks. Yours now: rebuild the task list from the task-list: lines (TaskList first) and read the step-file:."
