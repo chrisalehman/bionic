@@ -414,7 +414,7 @@ expect_eq "QL-2b a live ready carrier of the row's name, files quiet past cadenc
   "QUIET|" "$(ql_decision)|$(ql_rows)"
 expect_absent "QL-2c …and no quiet line is printed for it" "w1: no line for " "$OUT"
 # the same record, the carrier dead and nothing written
-kill "${QL_PID_LAST:-${QL_CAR%%:*}}" 2>/dev/null; wait "${QL_CAR%%:*}" 2>/dev/null
+kill "${QL_CAR%%:*}" 2>/dev/null; wait "${QL_CAR%%:*}" 2>/dev/null
 ql_tick
 expect_eq "QL-3 the same row with the carrier dead and nothing written: NOTIFY, naming w1" \
   "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
@@ -443,12 +443,13 @@ ql_queued() {  # <name> [sid=<session>] -> the record's ev=ready of row T1 as `r
     _ "$QL_LIB" "$QL_PLAN" "$1" "${2:-}"
   mkdir -p "${QL_DLOG%/*}" && : >> "$QL_DLOG"
 }
-ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1 "sid=$SID"
+ql_clear; ql_queued w1 "sid=$SID"
 ql_tick
 expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \
   "QUIET|" "$(ql_decision)|$(ql_rows)"
-QL_DP="$(cat "$QL_DLOG.pid" 2>/dev/null)"; QL_PIDS="$QL_PIDS $QL_DP"
+QL_DP="$(cat "$QL_DLOG.pid" 2>/dev/null)"
 expect_contains "QL-8b …and with no drainer alive the tick started one for the open entry" "DRAIN T1 — no drainer carried the line's open entries; pid ${QL_DP:-none} carries them now" "$OUT"
+kill -KILL -- "-$QL_DP"; while kill -0 "$QL_DP" 2>/dev/null; do sleep 0.1; done   # alive, it writes the record below
 ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1
 ql_tick
 expect_eq "QL-8c an entry naming neither its session nor a carrier is no live run: NOTIFY, naming w1" \
