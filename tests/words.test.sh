@@ -28,22 +28,8 @@
 #
 # RENDERED SURFACES. A card prints facts the source does not spell (a task's name, an ask's title),
 # so the sitrep card, the handoff head and the Patrol line are also read as printed, over one
-# fixture run, every line whole (§RENDERED).
-#
-# A CHECK IS A TEST. The Step 2 and Step 3 cards, the Step 2 views and their refusals are drawn over a SYNTHESIZED
-# spec and plan, and every line of the hooks and scripts is read, for the old word "eval" naming a check; the shell
-# builtin of the same spelling and the old heading an old page carries pass (§TEST-WORD).
-# The loaded pages define test and eval once each, teach the Test design and the reply words the cards print, and call
-# no check an eval (§TEST-WORD-PAGES).
-#
-# EXITS ON THE PAGES. No rendered page or role file names a non-zero exit code beside an answer that exits 0
-# (the landing's WAITING, a gate that did not admit a run, a checked advance or the judge that would refuse, the
-# tick's NOTIFY, an early card, a close held before the merge); the record's codes stay. The suite line carries the
-# meant-to-fail word as an assignment leading the suite segment (§EXIT-PAGES). The dispatch page and each of the six
-# role files hold the rule that a check expecting no match ends with `|| true` (§NONE-EXITS-0).
-#
-# ONE TEST. The decision skill names the orchestrator's own fix, and the Step 6 page points to it and states no test of
-# its own (§ONE-TEST).
+# fixture run, every line whole (§RENDERED). From §PAGES on, each section reads what the pages say; its comment says
+# what it refuses.
 #
 # FIXTURE FIDELITY (see .claude/rules/test-harness.md, "Fixture fidelity"). §TEXTS reads the
 # shipped files in place. §PLANT and §SENSE are SYNTHESIZED: each copies a shipped surface into
@@ -56,11 +42,6 @@
 # and the extractor non-empty on every file before any absence is read (§TEXTS); the clean
 # readback of each file in §TEXTS has the red readback of its planted copy beside it in §PLANT,
 # and §SENSE pairs each passing sense with a refused one in the same copies.
-#
-# WHERE THE CRITERIA ARE READ, AND HOW THE PLAN IS CHANGED. The four pages that place the criteria say they are read
-# in place in the spec, and none teaches a copy into the plan (§READ-IN-PLACE). Every printed line that says to edit
-# the plan carries the one phrase naming the tool, and Steps 3 and 4 carry it from one block (§EDIT-TOOL).
-# Four pages hold the clean-design sentences, and a copy with the line cut holds none (§CLEAN-FIRST).
 #
 # Usage: bash tests/run.sh --only words.test.sh
 #
