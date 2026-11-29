@@ -196,12 +196,14 @@ section "§HAND-HOLDS-KINDS — wave-36 T14 (D13; REQ-7 AC-7.6): adopt's adoptio
 # line of the continuation's ## Hand acts: its name, its count, each distinct reason once, in the order first given.
 # fails-when: by-hand>0 for these acts, a kind omitted from either, a reason given twice, or a line for a kind with no act.
 # FIXTURE FIDELITY: an amend, a hold, an extension and an adoption are the shipped verbs, driven as the session bound to the
-# plan, each writing its own event; a by-hand landing (of a row no build row names, so no window opens) and two stops
-# of a run with one reason are planted in their writers' shapes (driving them takes a landing tree and a live run:
+# plan, each writing its own event; the predecessor whose row is adopted bound the run, by its writer, as a real one
+# has, since a bound adopt reads only the run's own sessions; a by-hand landing (of a row no build row names, so no
+# window opens) and two stops of a run with one reason are planted in their writers' shapes (driving them takes a landing tree and a live run:
 # tests/reader.test.sh §HANDS drives both); the move is finding-move's event, written by its writer.
 HK_P="$(mk_fixture handholds-kinds)"; advance_to "$HK_P" 8
 HK_PLAN="$HK_P/$PLAN_REL"; HK_SID="closeout-hands-1"; HK_PRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; HK_RC=""
-( in_fixture "$HK_P" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$HK_P" "$HK_SID" "$HK_PLAN" )
+( in_fixture "$HK_P" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"
+  bind_record_session "$HK_PLAN" "$HK_PRED" engage; bound_marker "$HK_P" "$HK_SID" "$HK_PLAN" )
 for s in "$HK_SID" "$HK_PRED"; do bash -c '. "$1/roster.sh" && roster_header' _ "$REPO_ROOT/payload/scripts/lib" > "$HK_P/.bionic/tmp/roster-$s.state"; done
 roster_row_fixture status=identified session="$HK_SID" name=w1 agent_id=aw1 plan="$HK_PLAN" files=hooks/a.sh suites_allowed=a.test.sh \
   suites_source=declared >> "$HK_P/.bionic/tmp/roster-$HK_SID.state"
