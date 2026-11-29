@@ -2380,9 +2380,11 @@ session-poker-2.test.sh §Section 35 — gone with fill-report
 session-poker-4.test.sh §CLOSE-TASK — gone with matrix-render
 session-poker-4.test.sh §EVENT — gone with row-landed
 session-poker-4.test.sh §HAND-SUITES — gone with row-landed
+session-poker-4.test.sh §POINT-ASKED — narrowed in 19640046: the tick starts no point's run; its start by the verb, its proof and its landing are §DUE's DUE-4 to DUE-7
 session-poker-4.test.sh §RC-DEFER §RC-STATED §RC-PARSE — gone with finding-stated
 session-poker-4.test.sh §DELIVER-CELL §STEP8-KEYS §NAMES-A-VERB — narrowed in 254357ee6: a landing writes nothing of its own to the plan: row-landed and deliver go
 session-poker-4.test.sh §SERVES — gone with matrix-render
+session-poker-4.test.sh §STARTER — narrowed in 19640046: the tick starts no whole run, so its starts, declines and restarts go; the verb's booking beside a running run is §DUE's DUE-8 and DUE-9
 session-poker-4.test.sh §STEP-FIELD — narrowed in 98d22b14b: the verbs that wrote a step's line, its fields, the regression's setting and its runs' count go
 session-poker-4.test.sh §VERDICTS §DISCHARGE — narrowed in 0a02f0ef2: discharge and the review's auditor-cell and auditor-wave writes go; the verdict is the evidence review at the head
 session-poker-5.test.sh §DECISIONS — gone with translate_ledger

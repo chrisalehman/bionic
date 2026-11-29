@@ -1852,14 +1852,14 @@ DSP_READINGS
       FR_NAME="regression@${FR_HEAD:0:8}"; FR_KIND=regression
       [ -z "$FR_POINT" ] || { FR_NAME="point-$FR_POINT@${FR_HEAD:0:8}"; FR_KIND=point; }
       if run_load_row "$(run_row_of "$FR_ROSTER" "$FR_NAME")" "$FR_ROSTER" && run_read && [ "$RUN_STATE" = RUNNING ]; then
-        die "REFUSED — $FR_NAME is running ($(run_state_words)); its log is this head's run once it ends. Nothing was started."
+        die "REFUSED — $FR_NAME is running ($(run_state_words)); it records its own proof when it ends, and the tick names it RUNNING until then: bash ${HOOK_DIR}/session-poker.sh tick. Nothing was started."
         exit 1
       fi
       FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
         suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN")" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
-        die "REFUSED — the run's row could not be written to $FR_ROSTER. Nothing was run."
+        die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run. Nothing was run."
         exit 1
       }
       FR_ARGS="${FR_POINT:+--point $(printf '%q' "$FR_POINT") }--starter $FR_STARTER${FR_REASON:+ --reason $(printf '%q' "$FR_REASON")}"
@@ -1868,7 +1868,7 @@ DSP_READINGS
         -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"
       FR_BLOG="$(printf '%s\n' "$FR_OUT" | sed -nE 's/^booked: (started|attached) pid=[0-9]+ log=(.*) run=[^ ]*$/\2/p' | head -n 1)"
       if [ -z "$FR_BLOG" ]; then
-        die "REFUSED — the run at ${FR_HEAD:0:12} could not be started detached: $(clean "$(printf '%s' "$FR_OUT" | head -n 1)")"
+        die "REFUSED — the run at ${FR_HEAD:0:12} could not be started detached: $(clean "$(printf '%s' "$FR_OUT" | head -n 1)"); run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run."
         exit 1
       fi
       say "regression-run started $FR_NAME (log $FR_BLOG)"
