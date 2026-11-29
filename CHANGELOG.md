@@ -159,6 +159,18 @@ the new behaviour is right, and to the code where it is not; three suites that r
 fixed value; a whole run's budget admits every suite it runs; and the release check's numbers rule passes the landing of
 the plan's integrate row.
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at 8623240e by T44, 2026-11-29T13:00:57Z (`critic-adversarial.md`)
+- structure review, whole: flag at 8623240e by T44, 2026-11-29T13:01:06Z (`critic-structure.md`)
+- evidence review, whole: fail at 8623240e by T43, 2026-11-29T13:08:04Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at aa5e1c8d by T44-r2, 2026-11-29T14:47:28Z (`critic-adversarial-r2.md`)
+- structure review, piece: flag at aa5e1c8d by T44-r2, 2026-11-29T14:47:39Z (`critic-structure-r2.md`)
+- evidence review, whole: fail at 47a264af by T43-r3, 2026-11-29T16:29:29Z (`auditor-evidence-r2.md`)
+- evidence review, whole: pass at 47a264af by T43-r4, 2026-11-29T16:36:30Z (`auditor-evidence-r3.md`)
+
 ### Known limits
 
 Stated first because they are what this release leaves on purpose, or could not reach. The person ruled to ship with the
