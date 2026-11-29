@@ -189,6 +189,9 @@ the missed criteria, and no sentence here says one was waived.
   regression command), showing what a seal changed (the seal keeps sums, not bytes), a standing acceptance, a waiting
   writer's gate room, the suite bar's recovery (issue 64), `resume`'s progress lines (issue 68) and briefs for other
   runners.
+- A landing that is held because the run was changed outside the tool runs the release check again about once a second until the person rules, with its place at the gate kept.
+- With sends switched off, the configuration card says no channel is declared where it should say that sends are silenced.
+- The line the watcher prints when it stops for the person says it sends again until they reply, even when no channel is declared or sends are switched off.
 
 ### The landing numbers
 
