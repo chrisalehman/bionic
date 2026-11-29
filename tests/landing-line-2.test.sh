@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 ll_carrier_env; printf '0\n' > "$CLAUDE_CONFIG_DIR/bionic/reserve"   # part 1's carrier environment (tests/landing-line.prelude.sh); the rows read the share's room whole
 
@@ -902,7 +903,7 @@ ll_settle_world() {  # -> root, the world above, T1 not yet landed
     "proof|kind=review|head=$h1|evidence=record/wave-x/recE.md|question=structure|reader=w-recE|result=fail|scope=piece" 4Z \
     "proof|kind=review|head=$h1|evidence=record/wave-x/recZ.md|question=evidence|reader=w-recZ|result=flag|scope=piece" 5Z \
     'born|row=T1|reason=review S1 off|finding=record/wave-x/recA.md#1' 6Z 'waiver|ac=AC-1.2|by=Dana|said=waive the row' 7Z >> "$(ll_log "$r")" || return 1
-  ll_launch "$r" T1 a.test.sh
+  seal_fixture "$p" "$(ll_log "$r")"; ll_launch "$r" T1 a.test.sh
   printf '%s' "$r"
 }
 
@@ -1074,7 +1075,7 @@ git -C "$SL/.worktrees/T1" merge -q --no-edit wave/x && sed -i '' '/§RUN/d' "$S
   '| REQ-1 | r | AC-9.2 | hermetic | `tests/run.sh --only b.test.sh` → prints `the gone words` | x | T1 |' \
   '| REQ-1 | r | AC-9.3 | hermetic | `tests/run.sh --only b.test.sh` → it says "the gone words" | x | T1 |' \
   '| REQ-1 | r | AC-9.4 | hermetic | `tests/run.sh --only b.test.sh` → it says the gone words | x | T1 |' \
-  '| REQ-1 | r | AC-9.5 | hermetic | `tests/run.sh --only a.test.sh` §RU, a prefix of the name the row deletes | x | T1 |'; } >> "$SLP"
+  '| REQ-1 | r | AC-9.5 | hermetic | `tests/run.sh --only a.test.sh` §RU, a prefix of the name the row deletes | x | T1 |'; } >> "$SLP"; seal_fixture "$SLP"
 ( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$REPO/payload/scripts/lib/roster.sh")"
   BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$SL" BIONIC_SID="$WORLD_SID" _RULING_LIB_DIR="$REPO/payload/scripts/lib"
   roster_dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$SLP" )
@@ -1092,10 +1093,10 @@ expect_eq "(sl1) …the log returns it, why=stale, and no suite ran" "why=stale 
 SLH="$( cd "$SL" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$SPAWN" land "$SL/.worktrees/T1" --by-hand --reason pair 2>&1 )"; SLH_RC=$?
 expect_eq "(sl1h) …a landing by hand is refused the same way, and nothing publishes" "2|T1 AC-9.1|T1 AC-9.2|T1 AC-9.3|0" \
   "$SLH_RC|$(sl_stale "$SLH")|$(ll_ev "$SL" published | grep -c '|row=T1|')"
-printf 'run/v1|ev=waiver|ac=AC-9.1|by=Dana|said=waive it|at=2026-10-20T00:00:00Z\n' >> "$(ll_log "$SL")"
+printf 'run/v1|ev=waiver|ac=AC-9.1|by=Dana|said=waive it|at=2026-10-20T00:00:00Z\n' >> "$(ll_log "$SL")"; seal_fixture "$SLP"
 ll_verb "$SL" T1
 expect_eq "(sl2) AC-11.2 the waived criterion no longer holds it; the two that read as at dispatch still do" "1|T1 AC-9.2|T1 AC-9.3" "$LL_RC|$(sl_stale)"
-sed -i '' '/AC-9\.[23] /s/| x |/| restated |/' "$SLP"
+sed -i '' '/AC-9\.[23] /s/| x |/| restated |/' "$SLP"; seal_fixture "$SLP"
 ll_verb "$SL" T1
 expect_eq "(sl3) AC-11.2 once both rows differ from their text at dispatch, the row lands" "0|" "$LL_RC|$(sl_stale)"
 expect_contains "(sl3) …LANDED" "LANDED T1 " "$LL_OUT"
