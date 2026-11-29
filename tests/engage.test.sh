@@ -55,8 +55,7 @@ make_repo() {  # [name] -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# A project with a .bionic tree and NO plan at all (AC-18's first half: Step 0 of a
-# new run precedes its plan file).
+# A project with a .bionic tree and NO plan at all: Step 0 of a new run precedes its plan file.
 make_repo_planless() {  # -> project dir on stdout
   local dir
   dir="$(cd "$(mktemp -d "$SANDBOX/planless.XXXXXX")" && pwd -P)"
@@ -64,8 +63,8 @@ make_repo_planless() {  # -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# A project with NO .bionic AT ALL (AC-18's second half). Nothing in the payload owns
-# tree creation today, so a fresh project would otherwise engage and stay unwalled.
+# A project with NO .bionic AT ALL. Nothing in the payload owns tree creation, so a fresh
+# project would otherwise engage and stay unwalled.
 # git-init'd so `project_root` lands on this directory by the git-toplevel fallback
 # rather than on whatever ancestor of $TMPDIR happens to exist.
 make_repo_fresh() {  # -> project dir on stdout
@@ -157,7 +156,7 @@ engat_of()  { grep -m1 '^engaged_at=' "$1" 2>/dev/null | sed 's/^engaged_at=//';
 # rel_stamp <seconds ago> -> a `touch -t` stamp for "seconds ago" from the REAL wall clock
 # (BSD `date -r` first, GNU `date -d @…` second — both render LOCAL time, which is what
 # `touch -t` reads). Used where a fixture needs one open plan OLDER than another WHILE BOTH
-# STAY LIVE (wave-roster-lifecycle S2: `live_runs` filters real mtime against real "now" in
+# STAY LIVE (`live_runs` filters real mtime against real "now" in
 # every fixture below that does not pin `BIONIC_NOW_EPOCH`), rather than a fixed calendar
 # date that drifts more than a `live-window:` out of date as real time passes it by.
 rel_stamp() {
@@ -548,10 +547,9 @@ call_bind "$R10" "$SID" "$P10A"
 expect_eq "…paired: with the link removed the same call WRITES (exit 0)" "0" "$BIND_ST"
 expect_eq "…paired: and the marker is a real file naming the plan" "$P10A" "$(plan_of "$M10")"
 
-# (g2) A SYMLINK ON THE MARKER'S *DIRECTORY* IS REFUSED TOO (S10a, review SEC F1). The leaf
-# test in (g) answered "is the marker a link" and left "is the marker's directory a link"
-# unasked, so a tree shipping `.bionic/tmp` — or `.bionic` — as a symlink had the writer
-# create a file outside the root with every other guard satisfied. Two arms, one per
+# (g2) A SYMLINK ON THE MARKER'S *DIRECTORY* IS REFUSED TOO, beside (g)'s test of the leaf: a
+# tree shipping `.bionic/tmp` — or `.bionic` — as a symlink would have the writer create a file
+# outside the root with every other guard satisfied. Two arms, one per
 # ancestor, each paired with the same call after the link is undone. The assertion is not
 # only the exit status: it is that NOTHING landed at the link's target, which is the actual
 # harm.
@@ -582,10 +580,10 @@ for depth in tmp bionic; do
     "$(plan_of "$(marker_path "$R10G" "$SID")")"
 done
 
-# (j) THE MARKER HOLDS THE CANONICAL SPELLING, NOT THE ARGUMENT (S10a, review SEC's
-# correctness note). `bind_plan` validated a resolved path and then wrote the raw one, so a
-# caller spelling the plan with a `..` left a marker whose text does not share the docs-root
-# prefix it was just checked against. The value written is `_bind_resolve`'s.
+# (j) THE MARKER HOLDS THE CANONICAL SPELLING, NOT THE ARGUMENT. A marker written from the raw
+# argument after the resolved path was checked would let a caller spelling the plan with a `..`
+# leave a marker whose text does not share the docs-root prefix it was checked against. The
+# value written is `_bind_resolve`'s.
 rm -f "$M10"
 call_bind "$R10" "$SID" "$R10/.bionic/docs/plans/../plans/wave-01.plan.md"
 expect_eq "a dot-dot spelling that lands back inside is still ACCEPTED (exit 0)" "0" "$BIND_ST"
@@ -619,24 +617,20 @@ expect_eq "…paired: with the directory gone the same call writes (exit 0)" "0"
 
 section "E9 (AC-7) — engagement binds the SOLE open run, and a binding survives"
 #
-# THE RULE THIS SUITE NOW OWNS (wave-session-bound-run, spec §Design "Session binding";
-# amended at S10a, review C-1):
+# THE RULE THIS SUITE OWNS:
 #
 #   the marker already names a plan            -> LEAVE IT, open or closed
 #   otherwise, exactly one open run in the root -> bind to it
 #   otherwise (zero, or two and up)             -> bind to `none`
 #
-# The old hook bound `active_run` unconditionally, which is the NEWEST open plan. Both
-# halves of the change are asserted below and neither passes under the old rule: a
-# second, newer plan must NOT steal a live binding, and two open plans must produce no
+# A second, newer plan must NOT steal a live binding, and two open plans must produce no
 # binding at all rather than a coin-flip on mtime.
 #
-# THE CLOSED CASE MOVED (S10a). Until S10a a `bound-closed` session fell through to the
-# count rule, and (e) below pinned that as correct. It is not: when the root holds exactly
-# one open run, that run belongs to ANOTHER SESSION, so a session whose own wave had just
-# closed was silently re-pointed at the neighbour's plan by the act of re-invoking the
-# skill. (e) now pins the preservation and pairs it with the count rule firing for a
-# session that is genuinely unbound on the same root, one line apart.
+# A CLOSED BINDING IS KEPT TOO. When the root holds exactly one open run, that run belongs to
+# ANOTHER SESSION, so falling to the count rule would re-point a session whose own wave had
+# closed at the neighbour's plan by the act of re-invoking the skill. (e) pins the
+# preservation and pairs it with the count rule firing for a session that is genuinely
+# unbound on the same root, one line apart.
 
 # (a) Exactly one open run: the marker names it, exactly.
 R11="$(make_repo e9a)"
@@ -649,8 +643,8 @@ fire "$SID" "$(skill_payload "$SID" "$R11" "bionic:canonical-sdlc")"
 expect_eq "engaging a root with one open run exits 0" "0" "$HOOK_RC"
 expect_eq "…and the marker's plan field is exactly that plan" "$P11" "$(plan_of "$M11")"
 
-# (b) TWO open runs: no binding at all. Under the old rule this bound the newer one.
-# Both stamps are RELATIVE to real "now" (S2: `live_runs` reads real mtime-vs-now here,
+# (b) TWO open runs: no binding at all.
+# Both stamps are RELATIVE to real "now" (`live_runs` reads real mtime-vs-now here,
 # no `BIONIC_NOW_EPOCH` pin), one hour apart, so each plan stays inside the default
 # live-window while `-nt` ordering between them is unchanged.
 P11B="$(mk_open_plan "$R11" "wave-02.plan.md" "$(rel_stamp 60)")"
@@ -670,9 +664,9 @@ case "$(cat "$M11" 2>/dev/null)" in
   *) ok "…and neither plan's path appears in the marker" ;;
 esac
 # the pair: drop back to one open run on the SAME root and the binding returns. The marker is
-# removed first so this is a FIRST engagement, like the two-run fire above: since T15 a
-# re-engagement keeps `plan=none` and never re-runs the count rule (E13d pins that side), so
-# this pair now measures the count alone, which is all it ever meant to measure.
+# removed first so this is a FIRST engagement, like the two-run fire above: a re-engagement
+# keeps `plan=none` and never re-runs the count rule (E13d pins that side), so this pair
+# measures the count alone.
 rm -f "$P11B" "$M11"
 fire "$SID" "$(skill_payload "$SID" "$R11" "bionic:canonical-sdlc")"
 expect_eq "…paired: with one open run again the same root binds to it" "$P11" "$(plan_of "$M11")"
@@ -691,7 +685,7 @@ expect_eq "engaging a planless root writes plan=none" "none" "$(plan_of "$M12")"
 R13="$(make_repo e9d)"
 M13="$(marker_path "$R13" "$SID")"
 P13A="$R13/.bionic/docs/plans/wave-01.plan.md"
-# RELATIVE to real "now" (S2: `live_runs` reads real mtime-vs-now here, no
+# RELATIVE to real "now" (`live_runs` reads real mtime-vs-now here, no
 # `BIONIC_NOW_EPOCH` pin), so the first engagement still finds it live.
 touch -t "$(rel_stamp 7200)" "$P13A"
 fire "$SID" "$(skill_payload "$SID" "$R13" "bionic:canonical-sdlc")"
@@ -710,8 +704,7 @@ case "$(cat "$M13" 2>/dev/null)" in
 esac
 expect_eq "…and engaged_at is unchanged across re-engagement" "$AT13" "$(engat_of "$M13")"
 
-# (e) A binding whose plan has CLOSED IS STILL PRESERVED (S10a, review C-1). This is the
-# exact shape of the bug the wave was opened on, reached through the engagement door: the
+# (e) A binding whose plan has CLOSED IS STILL PRESERVED, reached through the engagement door: the
 # session's own wave is delivered, ONE other run is open in the root, and that run is
 # somebody else's. Falling to the count rule here hands this session the neighbour's plan
 # and its evidence gate then gates on it.
@@ -747,10 +740,10 @@ expect_eq "…paired: a session with no binding on the same root binds to the so
 expect_eq "…paired: and the first session's marker is still its own closed plan" \
   "$P14A" "$(plan_of "$M14")"
 
-# (e2) A REFUSED BIND ON THE UNBOUND ARM STILL LEAVES A MARKER (S10a, review C-4). `PLAN` is
+# (e2) A REFUSED BIND ON THE UNBOUND ARM STILL LEAVES A MARKER. `PLAN` is
 # chosen from a walk that has finished; `bind_plan` walks AGAIN for its own membership check,
-# so a run closing inside that window made the one write refuse and the session engaged with
-# no marker at all — unengaged, and therefore unwalled, which is the direction this hook's
+# so a run closing inside that window makes the one write refuse, and a session left with no
+# marker at all is unengaged, and therefore unwalled, which is the direction this hook's
 # own fail-direction argument forbids.
 #
 # THE RACE IS FORCED, NOT WAITED FOR. A throwaway plugin tree (hooks/ beside scripts/lib/,

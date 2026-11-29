@@ -1,25 +1,20 @@
 #!/bin/bash
 # tests/card.test.sh — payload/scripts/card.sh, THE CARD ROW RENDERER
 #
-# WHAT THIS SUITE IS FOR. Until this task the Step-1/2/3 cards were rendered by
-# the MODEL reading a printf format line written beside the card and padding the
-# row by hand. Two things were wrong with that and only one of them was visible:
+# WHAT THIS SUITE IS FOR. card.sh owns the card's widths, folds the free cell inside its own column,
+# and measures in columns through width.sh, because a card padded by a printf format fails two ways:
 #
 #   OVERFLOW. `%-44s` does not wrap and does not truncate — it PADS a short value
 #   and prints a long one whole, so a free-text cell longer than its column pushes
-#   every trailing column right and the table stops being a table. The readability
-#   review measured rows at 126 and 165 columns before T31 re-cut the widths, and
-#   re-cutting the widths does not fix it: the next long sentence overflows the new
-#   width exactly as it overflowed the old one.
+#   every trailing column right and the table stops being a table. Re-cutting the
+#   widths does not fix it: the next long sentence overflows the new width.
 #
-#   BYTES, NOT COLUMNS (A-T31.3). `%-Ns` pads to a BYTE count. An em dash is three
+#   BYTES, NOT COLUMNS. `%-Ns` pads to a BYTE count. An em dash is three
 #   bytes and one column, so a cell carrying one comes out two columns short and
 #   the table steps left from that row down — payload/scripts/lib/width.sh's own
 #   "PRINTF PADS BYTES; A TERMINAL LAYS OUT COLUMNS" note, one layer up.
 #
-# So the format is no longer INSTRUCTION, it is CODE: card.sh owns the widths, folds
-# the free cell inside its own column, and measures in columns through width.sh.
-# This suite is that file's wall.
+# This suite is card.sh's wall.
 #
 # A FORMAT IS PINNED WHERE A CELL'S MEANING RESTS ON ITS COLUMN. A count under the Test
 # design header is a bare number, so Section 2 renders that kind's header and rows from
@@ -81,11 +76,9 @@ expect_eq "4a: …and /bin/bash is the 3.x this gate is about" "3" \
 
 section "Section 2: the test-design kind renders what its former printf format rendered"
 
-# fmt_render — the row, built one field at a time from a format, the way the card
-# was hand-padded before this task. NOT `printf "$fmt"` itself: printf pads by
+# fmt_render — the row, built one field at a time from a format. NOT `printf "$fmt"` itself: printf pads by
 # BYTES, so a cell carrying an em dash would make printf and the shipped card
-# disagree. Padding here counts COLUMNS through width.sh, which
-# is the reading the shipped cards were laid out in and the one card.sh must hold.
+# disagree. Padding here counts COLUMNS through width.sh, the reading card.sh must hold.
 if [ -f "$WIDTH_SH" ]; then
   # shellcheck source=/dev/null
   . "$WIDTH_SH"
@@ -178,11 +171,8 @@ expect_eq "9b: each count of the test-design rows starts at the first column of 
 section "Section 5: the edges"
 
 # A GLYPH OUTSIDE width.sh's CLOSED SET — CJK here — is measured CONSERVATIVELY,
-# at its bytes, and the same in both locales. That is not an oversight: it is the
-# ruling tests/width.test.sh:7n already holds bionic_trunc to ("the agreed answer
-# is the CONSERVATIVE one … short of the budget, never over it, and the same in
-# both places"). What this row pins is the property that matters for a card: the
-# same bytes out under LC_ALL=C and under the ambient locale, and never a line
+# at its bytes, and the same in both locales, the rule tests/width.test.sh holds bionic_trunc to.
+# This row pins the same bytes out under LC_ALL=C and under the ambient locale, and never a line
 # over the budget.
 CJK_ROW='T2	a 設計 decision cell	REQ-1	build	—	implementor'
 CJK_U="$(printf '%s\n' "$CJK_ROW" | card task)"
@@ -227,28 +217,18 @@ expect_eq "32: with no rows on stdin the header prints alone" \
 
 section "Section 6: T10 — REQ-9 the widened glyph set and per-batch column widths"
 
-# AC-9.1 / AC-9.2. A glyph outside the OLD closed set (§, the curly quotes) in
-# the row's own folding cell must not move a trailing column — for every kind,
-# not just requirement, which is what Chris's screenshot showed. Each pair below
-# differs ONLY in the folding cell (glyphs vs its ASCII twin, same word count),
-# fed as its OWN one-row batch so AC-9.5's per-batch widening (Section 6 below)
-# cannot be what is holding the columns together — this is the measurement bug
-# alone. Compared in COLUMNS via width.sh's own `bionic_cols` (already sourced
-# above as `cols`), never in bytes: this repo's `/usr/bin/awk` measures
-# multi-byte `length()` in bytes regardless of locale (verified live — the
-# `awk length` reading the task row names would silently pass on the very bug
-# this section exists to catch), so the differential is taken the way the rest
-# of this suite already takes one — bash's own character-aware string ops under
-# the ambient UTF-8 locale, `cols()` for the column count. See A-T10.1.
+# A glyph outside the old closed set (§, the curly quotes) in the row's own folding cell must not move a
+# trailing column, for every kind. Each pair below differs ONLY in the folding cell (glyphs vs its ASCII
+# twin, same word count), fed as its OWN one-row batch so the per-batch widening (Section 6 below) cannot
+# be what holds the columns together. Compared in COLUMNS through `cols` (width.sh's `bionic_cols`),
+# never in bytes: `/usr/bin/awk` measures multi-byte `length()` in bytes regardless of locale, so an awk
+# reading would pass on the very bug this section exists to catch.
 GLYPH_FOLD='a § — “x” …'
 PLAIN_FOLD='a x x xxx x'
 
-# T23 rule 5 merges the title and provenance into ONE stream, so the
-# AC-9.1/9.2 concern for requirement now lives in that stream's own fold
-# budget: a glyph miscounted there would wrap the whole stream at the wrong
-# column, so the two twins — same word count, glyphs vs their ASCII
-# stand-ins, placed as the provenance half of the stream — must measure the
-# same rendered width.
+# The requirement kind merges the title and provenance into ONE stream, so a glyph miscounted in that
+# stream's fold budget would wrap the whole stream at the wrong column: the two twins, placed as the
+# provenance half of the stream, must measure the same rendered width.
 REQ9_G="$(printf 'REQ-9\t%s\t3\n' "$GLYPH_FOLD" | card requirement | sed -n '2p')"
 REQ9_P="$(printf 'REQ-9\t%s\t3\n' "$PLAIN_FOLD" | card requirement | sed -n '2p')"
 expect_eq "33: requirement — § — “ ” … in the title measure the same width as their ASCII twin" \
@@ -274,9 +254,8 @@ TASK9_P="$(printf 'T9\t%s\tREQ-9\tbuild\t—\timplementor\n' "$PLAIN_FOLD" | car
 expect_eq "37: task — § — “ ” … in the task cell do not move build" \
   "$(cols "${TASK9_P%%build*}")" "$(cols "${TASK9_G%%build*}")"
 
-# AC-9.3 (still holds with the widened set): a glyph-laden cell too long for its
-# column still folds, the trailing columns stay on line one, and a continuation
-# line carries none of them.
+# A glyph-laden cell too long for its column still folds, the trailing columns stay on line one, and a
+# continuation line carries none of them.
 LONG_GLYPH='a decision whose provenance carries a § mark, an — em dash, a “quoted” phrase and … more words to force the fold onto a continuation line'
 DEC_LONG_G="$(printf 'D9\t%s\tREQ-9\tnone\n' "$LONG_GLYPH" | card decision | grep -v '^  Decisions')"
 expect_true "38: the glyph-laden cell actually folded (more than one line)" \
@@ -285,13 +264,12 @@ DEC_LONG_CONT="$(printf '%s\n' "$DEC_LONG_G" | sed -n '2,$p')"
 expect_absent "38a: …and no continuation line carries the trailing REQ column" "REQ-9" "$DEC_LONG_CONT"
 expect_absent "38b: …and none carries the trailing ADR column" "none" "$DEC_LONG_CONT"
 
-# AC-9.4 (still holds): a glyph outside even the widened set (CJK) is read
-# conservatively and no emitted line exceeds the budget — task kind pins this
-# already (28/28a); this repeats it for a kind with a narrower fold column.
+# A glyph outside even the widened set (CJK) is read conservatively and no emitted line exceeds the
+# budget: rows 28/28a hold it for the task kind, this for a kind with a narrower fold column.
 CJK_DEC="$(printf 'D9\ta 設計 decision cell\tREQ-9\tnone\n' | card decision)"
 expect_empty "39: decision — a CJK cell stays inside the budget on every line" "$(over_budget "$CJK_DEC")"
 
-# AC-9.5. Two ownership rows in ONE batch whose OWNER cells differ in width
+# Two ownership rows in ONE batch whose OWNER cells differ in width
 # (`lib/x.sh` fits the format's own 14-column width; `tests/lib/impact.sh`
 # does not) must still start `surfaces` and `test` on the SAME column in both
 # rows — the format's declared width is a floor, not the answer, once a wider
@@ -308,20 +286,11 @@ expect_eq "41: ownership — test starts on the same column for both owner width
 
 section "Section 7: T11 — REQ-10, a whole approval card rendered from the step's artifact"
 
-# WHAT THIS SECTION IS FOR. Until this task the three cards were rendered by the
-# MODEL: it read the step file's picture, extracted the rows from the artifact by
-# eye, and fed card.sh one TSV row at a time — so card.sh owned the WIDTHS and the
-# model still owned the CONTENT. Every card was therefore a transcription, and a
-# transcription can differ from its source without anything going red: a REQ text
-# shortened in the retelling, an AC count off by one, a provenance dropped. The
-# card is what an approval binds, so the card being a retelling of the artifact
-# rather than a rendering of it is a correctness problem, not a tidiness one
-# (.claude/rules/agent-discipline.md, "Routing means invocation, not citation": the
-# steps files CITED the
-# renderer, and a citation is not an invocation).
-#
-# So the artifact is now the SSoT for card content (spec §3 "Card content") and
-# `card.sh step1|step2|step3 <artifact>` is the one renderer. The rows below pin
+# WHAT THIS SECTION IS FOR. The artifact is the source of card content, and
+# `card.sh step1|step2|step3 <artifact>` is its one renderer. A card fed row by row from a reading of the
+# artifact is a transcription, and a transcription can differ from its source without anything going
+# red: a REQ text shortened, an AC count off by one, a provenance dropped. The card is what an approval
+# binds, so it must render the artifact, never retell it. The rows below pin
 # the two halves that matter: the card is COMPLETE from the artifact alone (no
 # stdin, no second source), and its rows are BYTE-IDENTICAL to the same content
 # fed through the row kinds — one fold and one pad, not two.
@@ -495,7 +464,7 @@ whole_card step1 "$REQ_FIX"; S1="$WC_OUT"
 expect_eq "42: step1 exits 0 on a well-formed requirements artifact" "0" "$WC_RC"
 expect_contains "42a: …and opens with the card's own title" "Step 1 · Requirements" "$S1"
 expect_contains "43a: …and the Purpose section is labelled" "  Purpose" "$S1"
-# THE BRANCHES ARE CONFIGURATION (wave-39 T26; D3): they print on the Step-0 card, rendered here over the same
+# THE BRANCHES ARE CONFIGURATION: they print on the Step-0 card, rendered here over the same
 # artifact (no plan beside it, so its own frontmatter answers), and the requirements card carries none.
 whole_card step0 "$REQ_FIX"; S0="$WC_OUT"
 expect_contains "44: Branches names the working branch from the frontmatter" \
@@ -577,8 +546,8 @@ expect_contains "53a: …and opens with the Step-2 title" "Step 2 · Design" "$S
 expect_contains "54: the Decisions section carries D1 with its serves cell" "D1" "$S2"
 expect_contains "54a: …and D1's ADR pointer rather than 'none'" "adr-099-fixture.md" "$S2"
 expect_contains "54b: …and D2, whose serves cell is REQ-2" "D2" "$S2"
-# T17 (wave-26 D13): Ownership is no longer on the default card — it is the `ownership`
-# sub-view. 55/55a read the table's rows from the sub-view; §S2-LABEL owns the pairing.
+# Ownership is not on the default card: it is the `ownership` sub-view. 55/55a read the table's rows
+# from the sub-view; §S2-LABEL owns the pairing.
 whole_card step2 "$SPEC_FIX" ownership; S2_OWN="$WC_OUT"
 expect_contains "55: the Ownership sub-view carries the spec's own table rows" \
   "owner lib/first.sh" "$S2_OWN"
@@ -623,23 +592,14 @@ whole_card step1; S1_NOARG="$WC_OUT"
 expect_eq "66: a step verb with no artifact path exits 64" "64" "$WC_RC"
 expect_empty "66a: …and prints nothing on stdout" "$S1_NOARG"
 
-# EVERY EMITTED LINE STILL FITS THE BUDGET, ARTIFACTS INCLUDED (T17, retiring
-# the exemption below; audit F2, A-orch-34). The Artifacts block used to print
-# the artifact path ABSOLUTE, exempted from the width check because a folded or
-# truncated path is useless to a reader — and a whole card really did emit a
-# 134-column line. `card.sh` now prints that path PROJECT-ROOT-RELATIVE
-# (`.bionic/docs/specs/…`, the repo's own citation convention), which is short
-# for every REAL Step-1/2/3 artifact — they all live under the project — so the
-# exemption is retired for that case and the whole card, Artifacts included, is
-# held to the budget.
+# EVERY EMITTED LINE STILL FITS THE BUDGET, ARTIFACTS INCLUDED. `card.sh` prints the artifact path
+# PROJECT-ROOT-RELATIVE (`.bionic/docs/specs/…`, the repo's own citation convention), which is short
+# for every real Step-1/2/3 artifact, so the whole card, Artifacts included, is held to the budget.
 #
-# A path that resolves OUTSIDE the project still prints AS GIVEN (there is no
-# folding a path and keeping it something a reader can open — the half of the
-# old rationale that survives) and stays UNBOUND by the width invariant, which
-# is why the width pin below runs against an in-tree COPY of the three fixture
-# artifacts (A-T17.1) rather than the originals above, which are deliberately
-# outside the project (this suite's own hermetic-fixture rule) and would still
-# overflow on this machine's own $TMPDIR depth — proving nothing about the fix.
+# A path that resolves OUTSIDE the project still prints AS GIVEN (a folded path is not one a reader can
+# open) and is not bound by the width rule, which is why the width pin below runs against an in-tree
+# COPY of the three fixture artifacts rather than the originals above, which are deliberately outside
+# the project (this suite's hermetic-fixture rule) and would overflow on this machine's $TMPDIR depth.
 . "${REPO}/payload/scripts/lib/root.sh"
 CARD_ROOT_FOR_TEST="$(project_root "$PWD")"
 mkdir -p "${CARD_ROOT_FOR_TEST}/.bionic/tmp"
@@ -652,9 +612,6 @@ whole_card step1 "${CARD_INTREE}/wave-99-fixture.requirements.md"; S1_IT="$WC_OU
 whole_card step2 "${CARD_INTREE}/wave-99-fixture.spec.md"; S2_IT="$WC_OUT"
 whole_card step3 "${CARD_INTREE}/wave-99-fixture.plan.md"; S3_IT="$WC_OUT"
 
-# THE WAVE'S OWN ARTIFACTS: not synthetic — the real requirements/spec/plan this
-# very card renders from at every Step-1/2/3 approval gate in this wave, which
-# is the case the fix exists for.
 # THE STEP-1 ONE IS A COPY THIS SUITE OWNS, written in the tree beside the fixtures above: a real
 # run's requirements whole, each requirement given its opening sentence as the card now requires.
 # A live file changes under the suite and cannot be given what a newer rule asks of it. Its
@@ -1112,21 +1069,17 @@ expect_empty "67e: …nor of the Step-3 card over the suite's copy of a real run
 expect_eq "67e2: …and its review row, tagged complex, draws its kind and no role: the agent column names a writer's role only" \
   "review —" "$(printf '%s\n' "$S3_REAL" | awk '$1 == "T9" { print $(NF - 2), $NF; exit }')"
 
-# The exemption's surviving half: a path OUTSIDE the project (the original
-# system-tmp fixtures, S1 above) still prints AS GIVEN, whole, on ONE line —
-# never folded, never elided with the truncator's … — unchanged from before T17.
+# A path OUTSIDE the project (the system-tmp fixtures, S1 above) still prints AS GIVEN, whole, on ONE
+# line — never folded, never elided with the truncator's ….
 S1_ART="$(printf '%s\n' "$S1" | grep -F "$REQ_FIX")"
 expect_eq "68: an out-of-project artifact path is still printed on exactly one line" "1" \
   "$(printf '%s\n' "$S1_ART" | grep -c . | tr -d ' ')"
 expect_eq "68a: …and whole, with nothing elided" "    requirements  ${REQ_FIX}" "$S1_ART"
 
-# AC-9.4's other half: the printed path RESOLVES. Every requirements/spec/plan
-# Artifacts line rendered above, joined to the project root when it is not
-# already absolute, names a real file — so a renderer that printed a
-# plausible-looking but wrong relative path is caught here even on a card that
-# never overflows a line. (The `adrs` Artifacts line is a pre-existing,
-# DOCS-ROOT-relative citation — spec/plan frontmatter's own convention, unrelated
-# to this row — and is excluded.)
+# The printed path RESOLVES. Every requirements/spec/plan Artifacts line rendered above, joined to the
+# project root when it is not already absolute, names a real file, so a renderer that printed a
+# plausible but wrong relative path is caught even on a card that never overflows a line. (The `adrs`
+# Artifacts line is DOCS-ROOT-relative, the spec and plan frontmatter's own convention, and is excluded.)
 artifact_paths() {  # <rendered card> -> the requirements/spec/plan line's path
   printf '%s\n' "$1" | sed -n -e 's/^    \(requirements\|spec\|plan\)  //p'
 }
@@ -1222,7 +1175,7 @@ expect_eq "KINDS-4 a fact the renderer does not know refuses the card: exit 64, 
 expect_contains "KINDS-4b …naming the fact" "unknown release fact 'verdict'" "$WC_ERR"
 rel_card "$(printf '%s\n' "$REL_FACTS" | /usr/bin/grep -v '^title')"
 expect_eq "KINDS-5 facts with no title refuse the card: exit 64, nothing drawn" "64|" "$WC_RC|$WC_OUT"
-# The release-approval verb hands its facts to this renderer; its own page renderer is gone.
+# The release-approval verb hands its facts to this renderer and draws no page of its own.
 KINDS_HIT="$(cd "$REPO" && /usr/bin/grep -rln 'card.sh" release' hooks payload 2>/dev/null)"
 expect_eq "KINDS-6 precondition: the release-approval verb calls the release kind" "hooks/poker/plan.sh" "$KINDS_HIT"
 expect_eq "KINDS-6b …and no shipped file defines or calls rr_page" "" \
@@ -1270,7 +1223,7 @@ expect_eq "KINDS-8b …and no shipped file defines or calls sitrep_fold, the sit
   "$(cd "$REPO" && /usr/bin/grep -rn 'sitrep_fold' hooks payload 2>/dev/null)"
 
 section "§WIDTH: every line of the release, sitrep and Step cards fits the shared width, and the release and sitrep cards fold at it"
-# fails-when: a line exceeds BIONIC_LINE_WIDTH, or the release card folds a line that fits it (the old fold at 92).
+# fails-when: a line exceeds BIONIC_LINE_WIDTH, or the release card folds a line that fits it.
 REL_FIT="✅ evidence — auditor at abcdef12"
 while [ "$(cols "$REL_FIT")" -lt "$(( BIONIC_LINE_WIDTH - 3 ))" ]; do REL_FIT="$REL_FIT x"; done
 REL_LONG="a finding sentence that runs well past the shared width of the card, so the renderer must fold it under its own severity code and keep going"
@@ -1311,11 +1264,8 @@ expect_eq "WIDTH-5b …and holds no 92" "" "$(/usr/bin/grep -nw '92' "$CARD_SH")
 card_intree_cleanup
 
 section "§CONTENT: the Step-2 card's shape follows what the spec holds, never the scale (wave-43 D11; REQ-13 AC-13.2)"
-# Wave 42 and wave 43 both wrote a wave-shaped spec at task scale, and the renderer drew the
-# paragraph card for it, since one line keyed the shape on `scale:`. The decisions and the test
-# counts the user was approving never reached the card, and wave 42 drew them by hand (A-orch.8).
-# The rule now: a spec that holds decision rows or a test table gets the full card and its
-# sub-views, whatever the scale; a spec that holds neither keeps the paragraph card, the
+# A spec that holds decision rows or a test table gets the full card and its sub-views, whatever its
+# scale; a spec that holds neither keeps the paragraph card, the
 # task-scale form. An ADR line naming several decisions, `(D1; D2; REQ-1)`, credits each.
 # fails-when: the dispatch keys on CARD_SCALE alone (CONTENT-2 to CONTENT-4, CONTENT-6), or
 # flush_adr takes only the first D of a group (CONTENT-5).

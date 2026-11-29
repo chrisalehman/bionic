@@ -6,16 +6,11 @@
 # 2026-08-11), succeeding epic-15 wave-04's watcher spec. Serves AC-9 (the deleted
 # watch-half leaves nothing behind) and carries wave-01's verdict coverage forward intact.
 #
-# WHAT THIS SUITE NO LONGER DRIVES. Until epic-16 wave-02 the sweeper was also a resident
-# watcher — armed once per session, sleeping on a tick, reporting findings by exiting — and
-# most of this file drove that loop. The loop, the `arm`/`retire`/`status` verbs, the
-# findings file and the advisory satisfied-check are deleted, so their cases are gone with
-# them. Nothing here starts a background process any more; every case is one foreground
-# invocation that reads the disk and exits. The assertions those cases carried that were
-# about something OTHER than the loop were migrated rather than dropped: the prose
-# threshold parser is now driven through `verdict`'s STILL-LIVE path (Section 2), path
-# safety through the two surviving verbs (Section 3), and the ack exemption through the
-# ledger it writes (Section 4).
+# WHAT THIS SUITE DRIVES. The sweeper is no resident watcher: nothing here starts a
+# background process, and every case is one foreground invocation that reads the disk and
+# exits. The prose threshold parser is driven through `verdict`'s STILL-LIVE path
+# (Section 2), path safety through the two verbs (Section 3), and the ack exemption through
+# the ledger it writes (Section 4).
 #
 # Hermetic: every case runs inside a throwaway sandbox git repo. Nothing reads or writes
 # the real .bionic/tmp, the real roster, or a live wave. The only machine-global fact any
@@ -102,9 +97,8 @@ new_roster() {  # <repo>
 }
 
 # Emits one roster-state/v1 row. Field set and ORDER are those of the roster writer in
-# hooks/dispatch-preflight.sh (the `ROW=` assignment, `absent-deliverable wall` era —
-# `waiver=` is part of that row and was missing here until the verdict verb needed it);
-# every unnamed field takes the empty value that gate writes when a brief declares none.
+# hooks/dispatch-preflight.sh (the `ROW=` assignment, `waiver=` included); every unnamed
+# field takes the empty value that gate writes when a brief declares none.
 mkrow() {  # <key=value>...
   local status=confirmed session="$SID" name=agent agent_id=a000 launched_at=""
   local subagent_type=implementor model=opus deliverable="" duration="" progress=""
@@ -225,10 +219,9 @@ section "Section 2: the prose-lifted threshold parser (migrated from the deleted
 #
 # `cadence=` arrives as prose the dispatch gate lifted out of a brief. The parser is
 # deterministic: units it knows, a range read at its generous end, and no guess for anything
-# else. It used to be driven through the tick loop's stale-progress class; with that loop
-# deleted the ONE surviving consumer is `row_still_live`, which is where the same table is
-# asked now. The observable is the verdict: a row whose progress artifact was written INSIDE
-# its declared cadence is STILL-LIVE, and the same row once the promise lapses is UNMET.
+# else. Its ONE consumer is `row_still_live`, so the observable is the verdict: a row whose
+# progress artifact was written INSIDE its declared cadence is STILL-LIVE, and the same row
+# once the promise lapses is UNMET.
 # Every form therefore carries its own paired positive by construction.
 #
 # Each row declares an absent deliverable, so the only thing separating STILL-LIVE from
@@ -272,17 +265,13 @@ parse_case mush        "whenever it feels right" 30 UNMET
 parse_case zero        "0 minutes"               30 UNMET
 parse_case units       "20 parsecs"              30 UNMET
 
-# FIXED (standalone commit): the parser's header claims "whole numbers only,
-# `0.5h` is refused" and "exactly one number-unit pair, `1h30m` is refused", and until this
-# fix neither refusal held — `grep -oE` only reports what it matched, so a decimal point
-# ("0.5h" matches the trailing "5h" and never sees the "0.") and two pairs glued together
-# with no separator ("1h30m" — "1h" fails its own trailing-boundary check and is silently
-# skipped, leaving only "30m") both looked like one clean pair. Proof each is now REFUSED: a
-# 30-second-old artifact under either cadence would read STILL-LIVE if the buggy parse
-# (18000s / 1800s respectively) still applied, since both comfortably clear 30 seconds; a
-# refused cadence instead falls through to the disk's answer, and with no claims and an
-# absent deliverable that answer is UNMET. This is what makes both cases RED under the
-# pre-fix binary and GREEN after: the OLD code read STILL-LIVE here, not UNMET.
+# THE PARSER'S TWO REFUSALS: "whole numbers only, `0.5h` is refused" and "exactly one
+# number-unit pair, `1h30m` is refused". `grep -oE` only reports what it matched, so a decimal
+# point ("0.5h" matches the trailing "5h" and never sees the "0.") and two pairs glued together
+# with no separator ("1h30m" — "1h" fails its own trailing-boundary check, leaving only "30m")
+# would each look like one clean pair. A 30-second-old artifact under either cadence would read
+# STILL-LIVE under that parse (18000s / 1800s respectively); a refused cadence instead falls
+# through to the disk's answer, and with no claims and an absent deliverable that answer is UNMET.
 parse_case malformed-decimal "0.5h"  30 UNMET
 parse_case malformed-glued   "1h30m" 30 UNMET
 
@@ -320,9 +309,8 @@ expect_contains "…and past it the same row is UNMET" \
 section "Section 3: path safety"
 #
 # Hostile-repo posture (design §8): a repo controls its own .bionic/ contents, so every path
-# this script writes is checked for symlink redirection first. These cases used to be driven
-# through `arm`, the only verb that wrote at the time; they are driven through the two
-# surviving verbs now, which is where the same refusals live.
+# this script writes is checked for symlink redirection first. The cases are driven through
+# the two verbs, which is where the refusals live.
 
 R3="$(make_repo s3dir)"
 rm -rf "$R3/.bionic/tmp"
@@ -340,9 +328,8 @@ sweep "$R3B" ack somebody
 expect_eq "a symlinked ledger path REFUSES (exit 2)" "2" "$RC"
 expect_false "nothing was written through the ledger link" test -e "$TMPROOT/elsewhere-s3-ledger.state"
 # The guard sits ahead of the verb dispatch, so the READING verb refuses over the same link
-# even though it would never have opened the ledger. Pinned as-is rather than narrowed: the
-# refusal is unchanged from wave-01, and a redirected state directory is a fact the operator
-# needs told whichever question was being asked.
+# even though it would never have opened the ledger: a redirected state directory is a fact
+# the operator needs told whichever question was being asked.
 sweep "$R3B" verdict
 expect_eq "…and the reading verb refuses over the same link too (exit 2)" "2" "$RC"
 
@@ -376,11 +363,8 @@ section "Section 4: ack — the orchestrator's completion event"
 # machine-visible deliverable leaves nothing on disk to read, and the orchestrator verifies
 # every agent's completion anyway; `ack` is that verification made durable.
 #
-# WHAT OBSERVES AN ACK, since the watcher was deleted: the ledger it appends to, and the
-# count it reports back. The old cases here observed it through the tick loop — an acked row
-# raised no finding where its un-acked twin did — and that observable is gone with the loop.
-# The fact under test is the same one: an ack is recorded, once per name, durably, and it
-# survives everything.
+# WHAT OBSERVES AN ACK: the ledger it appends to, and the count it reports back. The fact
+# under test: an ack is recorded, once per name, durably, and it survives everything.
 
 R4="$(make_repo s4ack)"; new_roster "$R4"
 add_row "$R4" name=done-agent  duration="1 minute" launched_at="$(iso_ago 600)" deliverable="$R4/absent-a.md"
@@ -460,8 +444,8 @@ expect_contains "a later invocation counts the earlier ack too" "2 row(s) acked"
 
 # --- the ack's ATTRIBUTION: who closed the row, and on what evidence ---
 #
-# An ack used to mean one thing: the orchestrator verified this agent's completion by hand.
-# From 1.8.0 the Patrol writes one too — for a row whose contract is MET (or whose status is
+# An ack is the orchestrator's, who verified this agent's completion by hand, or the
+# Patrol's — for a row whose contract is MET (or whose status is
 # `duplicate-start`) once the panel no longer lists its agent — and the two are not the same
 # fact. The line says which, and what it was read off: `by=human|patrol` and `reason=<word>`.
 # The default is `human`, because a caller that names no author is a person at a terminal.
@@ -530,11 +514,9 @@ sweep "$R8B" ack row-one row-two --by patrol --reason moot-and-gone
 section "Section 5: verdict — the landing readback (epic-16 w1 AC-3, AC-4)"
 #
 # The LANDING question: did this contract land? The STRICT predicate answers it — exists
-# AND non-empty AND mtime after the row's own `launched_at`. Since epic-16 wave-02 it is the
-# only delivered-predicate this script owns; the looser reading it once shared the file with
-# died with the watch loop rather than being promoted into it. A file that was already on
-# disk when the agent was dispatched is
-# not that agent's delivery, and saying so is the whole point — the same three conjuncts
+# AND non-empty AND mtime after the row's own `launched_at`, and it is the only
+# delivered-predicate this script owns. A file that was already on disk when the agent was
+# dispatched is not that agent's delivery, and saying so is the whole point — the same three conjuncts
 # are what the landing gate reads back to a stopping agent.
 #
 # EVERY NEGATIVE HERE CARRIES ITS PAIRED POSITIVE (AC-4's absence-readback rule): the same
@@ -590,13 +572,11 @@ expect_contains "missing→written: the paired positive is MET" "state=MET" "$OU
 
 # --- a RELATIVE deliverable resolves the way every brief spells it (A-6.6 (c)) ---
 #
-# WHAT WAS WRONG, measured on this wave's own dispatches. Task briefs write
-# `Expected artifact: record/epic-NN-wM/x.md`, because that is the spelling the Step-5
-# contract and canonical-sdlc-evidence-gate.sh publish for an artifact under the docs root.
-# This gate resolved it against the REPO root, looked at `<repo>/record/…`, found nothing
-# and called the row missing while the file sat exactly where the brief meant. One task
-# answered that by writing a second copy at the repo root to satisfy the gate — which is
-# what a wrong gate costs: it does not merely misreport, it teaches the work to be wrong.
+# WHY. Task briefs write `Expected artifact: record/<x>`, because that is the spelling the
+# Step-5 contract and canonical-sdlc-evidence-gate.sh publish for an artifact under the docs
+# root. A gate that resolved it against the REPO root would look at `<repo>/record/…`, find
+# nothing and call the row missing while the file sat where the brief meant — and teach the
+# work to write a second copy at the repo root to satisfy it.
 #
 # THREE ARMS, ONE RULE — the evidence gate's: `record/`-led is docs-root-relative, a bare
 # relative path is project-relative (unchanged), absolute stands (unchanged).
@@ -622,8 +602,7 @@ expect_contains "record/-led: …and the conjunct names the contracted spelling"
   "missing=record/epic-17-w6/s15.md" "$OUT"
 
 # AND SPECIFICALLY NOT THE REPO-ROOT COPY. A file planted at <repo>/record/… must NOT
-# satisfy a `record/`-led row: that is the placement the old resolution taught, and if it
-# still passed, the fix would be an alias rather than a correction.
+# satisfy a `record/`-led row, or the resolution would be an alias rather than a correction.
 mkdir -p "$RVR/record/epic-17-w6"
 echo "the appeasement copy" > "$RVR/record/epic-17-w6/s15.md"
 sweep "$RVR" verdict docsrooted
@@ -669,8 +648,7 @@ expect_eq "partial: one absent deliverable is UNMET" "1" "$RC"
 expect_contains "partial: the absent one is named" "missing=$RVP/two.md" "$OUT"
 expect_absent "partial: the delivered one is not named as a failure" "missing=$RVP/one.md" "$OUT"
 
-# --- a list written with a space after each comma reads every path whole (wave-34 T11, AC-9.2:
-# the pin on verdict_row's trim, which no case here exercised) ---
+# --- a list written with a space after each comma reads every path whole (verdict_row's trim) ---
 RVS="$(make_repo vs)"; new_roster "$RVS"
 echo "the first half" > "$RVS/one.md"
 add_row "$RVS" name=spaced deliverable="$RVS/one.md, $RVS/two.md" duration="4 hours" \
@@ -702,7 +680,7 @@ L9B="$(iso_ago 600)"
 echo "landed" > "$RVB/met.md"
 add_row "$RVB" name=row-met    deliverable="$RVB/met.md"   duration="4 hours" launched_at="$L9B"
 add_row "$RVB" name=row-unmet  deliverable="$RVB/never.md" duration="4 hours" launched_at="$L9B"
-# FIXTURE FIDELITY (Step-6 review S-1): a genuine waiver row declares NO deliverable —
+# FIXTURE FIDELITY: a genuine waiver row declares NO deliverable —
 # the wall's own waiver label reads "why this dispatch produces nothing durable". A row
 # carrying BOTH a declared artifact and a waiver is contradictory, and Section 7 is where
 # that shape is answered for; it must not be the fixture that stands for WAIVED.

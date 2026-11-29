@@ -16,23 +16,17 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
-# THE MERGED ENTRY POINT. This monitor is a FUNCTION now —
+# THE MERGED ENTRY POINT. This monitor is a FUNCTION —
 # `stop_patrol_revive` in payload/scripts/lib/stop.sh — and the process that runs it is
 # hooks/stop.sh. Every fixture below drives that process.
 HOOK="${BIONIC_PATROL_REVIVE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
 
-# THE SOURCE THE THREE FILE-READING ARMS BELOW ASK. This
-# gate's body lives in payload/scripts/lib/stop.sh now; $HOOK is the process that
-# runs it. An arm that reads TEXT reads the library, an arm that DRIVES drives the
-# hook, and the two are named separately so neither can silently read the other.
+# HOOK_SRC: the library the TEXT-reading arms read, apart from the process HOOK drives, as in
+# tests/patrol-duties-gate.test.sh.
 HOOK_SRC="${BIONIC_PATROL_REVIVE_SRC_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh}"
 
-# pass/fail were pure-rename shadows of the framework's ok/no; the suite's own
-# explicit TOTAL=$((TOTAL + 1)) lines (including the ones inside
-# expect_quiet/expect_block/expect_reason_names below) are dropped too since
-# ok/no already increment it. expect_quiet/expect_block/
-# expect_reason_names are suite-specific helpers (not owned names) rebuilt on
-# the framework's ok/no.
+# expect_quiet/expect_block/expect_reason_names are suite-specific helpers (not owned names)
+# built on the framework's ok/no, which count every assertion.
 
 command -v jq >/dev/null 2>&1 || { echo "patrol-revive: jq absent — suite cannot run"; exit 1; }
 
