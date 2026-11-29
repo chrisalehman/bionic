@@ -926,8 +926,8 @@ expect_eq "TM.7 …so the next ask ends it rc=gone and takes a fresh number — 
   "3|1000|gone" "$TR_NEXT"
 reap
 
-section "§WHOLE-HOLDER — the tick's whole run, held by regression@<h8> with budget run.sh, is admitted alone when nothing is unfinished and waits while a landing runs"
-# The tick starts the regression as the roster object `regression@<h8>`, a row whose one suite is
+section "§WHOLE-HOLDER — a detached whole run, held by regression@<h8> with budget run.sh, is admitted alone when nothing is unfinished and waits while a landing runs"
+# regression-run --detach starts the regression as the roster object `regression@<h8>`, a row whose one suite is
 # run.sh, and the runner it starts asks the gate kind whole, as booked.sh spells the name
 # (`regression_<h8>`). FIXTURE FIDELITY: a real repository holding this session's roster, the rows
 # from the production writer (roster_row_fixture); the askers are real processes asking from inside
@@ -941,9 +941,9 @@ world_cost k 30
 WH_P="$D/proj"; mkdir -p "$WH_P/.bionic/tmp"; git -C "$WH_P" init -q
 { roster_header
   roster_row_fixture session="$WORLD_SID" status=run name=regression@0123abcd agent_id= subagent_type=bionic:test-runner \
-    suites_allowed=run.sh suites_source=DECLARED waiver="a whole run the tick started"
+    suites_allowed=run.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
   roster_row_fixture session="$WORLD_SID" status=run name=regression@89abcdef agent_id= subagent_type=bionic:test-runner \
-    suites_allowed=a.test.sh suites_source=DECLARED waiver="a whole run the tick started"
+    suites_allowed=a.test.sh suites_source=DECLARED waiver="a whole run regression-run started detached"
 } > "$WH_P/.bionic/tmp/roster-$WORLD_SID.state"
 WH_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
 AGENT=regression_0123abcd HOLD=1 ask_bg wh1 whole tests/run.sh 0; wait_for 20 has wh1.rc

@@ -424,6 +424,16 @@ OD_S4="$(od_state)"
 expect_true "HL-3 a hand landing whose ready says none, with no verdict recorded, is not covered (HL-4 reads the same extractor)" test -n "$OD_S4" -a "$OD_S4" != covered
 printf 'line/v1|ev=verdict|row=T8|commit=%s|suite=b.test.sh|result=green|log=/fixture/T8.log|at=2026-10-12T12:32:00Z\n' "$OD_R2" >> "$(od_lrec)"
 expect_eq "HL-4 …and covered once the verdicts the row recorded name a green suite at the row head" "covered" "$(od_state)"
+# A HOOK'S ROOTS ARE NOT THE COMMAND'S: started with the plugin's and the project's roots set, as a hook's environment
+# sets them, the regression command sees none of them, and still sees what the verb hands it. Run at a head of its own,
+# taken back after, so the head the next section reads holds no log of it.
+OD_EH="$(od_git rev-parse HEAD)"; od_git commit -q --allow-empty -m 'a head for the command that prints its environment'
+printf 'env > %q\n' "$OD_ROOT/env.out" > "$OD_ROOT/env.sh"; printf 'regression-command: bash %s\n' "$OD_ROOT/env.sh" > "$OD/.bionic/config.yaml"
+CLAUDE_PROJECT_DIR="$OD" CLAUDE_PLUGIN_ROOT="${BIONIC_HOOKS_DIR%/*}" CLAUDE_PLUGIN_DATA="$OD_ROOT" BIONIC_SCRIPTS_DIR="${BIONIC_HOOKS_DIR%/*}" od_poke regression-run
+rm -f "$OD/.bionic/config.yaml"; od_git reset -q --hard "$OD_EH"
+expect_eq "ENV-1 AC-1.3 the command ran (exit 0) and saw the note the verb hands it" "0|1" "$OD_RC|$(/usr/bin/grep -c '^BIONIC_NOT_ADMITTED=' "$OD_ROOT/env.out" 2>/dev/null || :)"
+expect_eq "ENV-1b AC-1.3 …and none of the hook's roots" "0" \
+  "$(/usr/bin/grep -cE '^(CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA|BIONIC_SCRIPTS_DIR|BIONIC_HOOKS_DIR)=' "$OD_ROOT/env.out" 2>/dev/null || :)"
 
 section "§POINT-PROOF — a point's run is a proof of its own kind: run beside a later open row, it never proves the head"
 # The point T3 follows T1; T7, a later build, is open. The whole run is refused for T7; the point's run is not, and its log
@@ -529,7 +539,7 @@ expect_eq "AH-1c …the same word naming a head that is not A leaves it refused"
 # §EXIT7: the unproved exit is the step's. At 7 no release card can exist yet, so the exit is the pass; at 8 it is the card's reply, and a
 # docs head past the whole run is admitted at 7. fails-when: current 7 over an unproved head names a reply or a release card, current 8
 # stops naming the reply, or a docs commit past the run draws a refusal at 7.
-OD_N7='needs: the pass — wait for it (the tick starts it once no row is ready), or start it: session-poker.sh regression-run'
+OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }'; }
 od_x7 7 "$OD_FL"

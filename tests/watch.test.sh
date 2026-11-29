@@ -37,11 +37,12 @@ wp_const() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && eval "printf %s \"\${$
 WP_QUIET="$(wp_const WATCH_RC_QUIET)"; WP_WAKE="$(wp_const WATCH_RC_WAKE)"; WP_REST="$(wp_const WATCH_RC_REST)"
 WP_MAX="$(wp_const WATCH_LINE_MAX)"; WP_IV_DEF="$(wp_const WATCH_INTERVAL_DEFAULT)"; WP_IV_MAX="$(wp_const WATCH_INTERVAL_MAX)"
 
-# wp_pass <repo> -> WP_OUT (stdout), WP_ERR (stderr), WP_RC: one pass, under the poke watchdog's bound.
+# wp_pass <repo> -> WP_OUT (stdout), WP_ERR (stderr), WP_RC: one pass, under the poke watchdog's bound; WP_TOLD, when
+# set, is the told file the watcher would name.
 wp_pass() {
   local repo="$1" p i=0
   [ "${POKE_UNBOUND:-0}" = 1 ] || poke_bind "$repo"
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" tick --watch ) \
+  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" ${WP_TOLD:+BIONIC_WATCH_TOLD="$WP_TOLD"} bash "$POKER" tick --watch ) \
     > "$TMPROOT/wp.out" 2> "$TMPROOT/wp.err" &
   p=$!
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( POKE_BOUND * 10 )) ]; do sleep 0.1; i=$((i + 1)); done
@@ -840,6 +841,29 @@ poke "$RG2" tick
 expect_eq "ON5 a row dispatched before the panel and absent from it is GONE" "old" \
   "$(printf '%s\n' "$OUT" | sed -n 's/^poker: GONE \([^ ]*\) .*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
 expect_regex "ON5.a …and the one dispatched after it is counted open, not absent" '[|]open=1([|]|$)' "$(printf '%s\n' "$OUT" | grep '^poker-tick/v')"
+# A PLANNED WHOLE RUN DUE: the point T11 follows T1 and T2, both landed, on a plan whose working branch has a head. The
+# cause is the row at the head, so a print in full says it no more, and a head that moves owes it again.
+RU="$(make_repo wp-due)"; ( cd "$RU" && git commit -q --allow-empty -m init )
+PU="$(s42_plan "$RU" 4 "  branch: wave/01-fixture")"; git -C "$RU" branch -q wave/01-fixture HEAD
+awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | — | — | — | — |" }' \
+  "$PU" > "$PU.tmp" && mv "$PU.tmp" "$PU"
+s42_builds_landed "$PU"; new_roster "$RU"; bound_ago "$RU"
+WP_TOLD="$TMPROOT/due.told"; : > "$WP_TOLD"
+du_h8() { git -C "$RU" rev-parse --short=8 wave/01-fixture; }
+wp_pass "$RU"
+expect_eq "ON6 AC-1.2 a point due wakes the pass, its line leading with the row" "$WP_WAKE|yes" \
+  "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
+expect_eq "ON6a …and the told file keeps its cause, the row at the head" "DUE:T11:$(du_h8)" "$(/usr/bin/grep '^DUE:' "$WP_TOLD")"
+wp_pass "$RU"
+expect_eq "ON6b AC-1.2 the next pass over the unchanged world exits quiet and prints nothing" "$WP_QUIET|" "$WP_RC|$WP_OUT"
+wp_old_stamp "$RU"; wp_pass "$RU"
+expect_regex "ON6c-pre a print in full wakes again for what it holds beside the run due" '^bionic watch: ' "$WP_OUT"
+expect_absent "ON6c …and its line does not say the run due again" "DUE" "$WP_OUT"
+git -C "$RU" update-ref refs/heads/wave/01-fixture "$(git -C "$RU" commit-tree 'wave/01-fixture^{tree}' -p wave/01-fixture -m next)"
+wp_old_stamp "$RU"; wp_pass "$RU"
+expect_eq "ON6d …and a head that moved owes it again" "$WP_WAKE|yes" \
+  "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 ' && echo yes)"
+unset WP_TOLD
 
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"

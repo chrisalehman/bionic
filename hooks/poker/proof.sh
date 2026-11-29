@@ -1650,6 +1650,20 @@ DSP_READINGS
     exit 0
   }
 
+  # regression_detach_cmd <repo> <poker> <run args, quoted> <proof kind> <log, absolute> <log, docs-relative> -> the
+  # detached side of `regression-run --detach`, one command line: regression-run with <run args>, then proof-add <kind>
+  # over the log the run wrote. It ends with the run's own code when the run wrote its log; 75 when the gate did not
+  # admit the run, which regression-run tells only by a line in the note booked.sh names in BIONIC_NOT_ADMITTED (it
+  # exits 0 then, an ordinary answer, so its exit cannot say it); and 69 when it ran nothing for any other reason.
+  # booked.sh records that code on the stamp, the log's end and the roster's run_rc=: a 75 or a 69 is no run of the head.
+  regression_detach_cmd() {
+    local cmd
+    cmd="cd $(printf '%q' "$1") || exit 1; bash $(printf '%q' "$2") regression-run $3; rc=\$?"
+    cmd="$cmd; if [ -f $(printf '%q' "$5") ]; then bash $(printf '%q' "$2") proof-add $4 $(printf '%q' "$6") || :"
+    cmd="$cmd; elif [ -n \"\${BIONIC_NOT_ADMITTED:-}\" ] && [ -s \"\$BIONIC_NOT_ADMITTED\" ]; then rc=75; else rc=69; fi; exit \"\$rc\""
+    printf '%s' "$cmd"
+  }
+
   # THE DECLARED REGRESSION'S RUN (wave-28 T75; REQ-17 AC-17.1, D36). A project whose regression is not tests/run.sh
   # names it in `.bionic/config.yaml` under `floor:`, split on blanks with globbing off as `release-check:`
   # is. This verb runs it in the checkout of the plan's working branch, reading the head and the dirty
@@ -1677,8 +1691,8 @@ DSP_READINGS
   # (`units_floor_holds`); and a head that already has a whole-run log. A head is green only where the whole run ran
   # green, so a head past the last run, however its landings proved it, is run again: nothing reads a later head as
   # proved here. The bash wall's full-tree refusal names this verb as the whole run's path (lib/walls.sh).
-  # WHO STARTED IT is written on the run line as `starter=`: the tick or the orchestrator (the default) is the machine,
-  # and a person is a hand-hold, so `--starter person` carries the person's `--reason`, kept on the same line; the
+  # WHO STARTED IT is written on the run line as `starter=`: the orchestrator (the default) is the machine, and a person
+  # is a hand-hold, so `--starter person` carries the person's `--reason`, kept on the same line; the
   # hand-holds count reads it (hooks/poker/line.sh `hand_holds_report`).
   # A WHOLE-RUN POINT'S RUN (`--point <row>`): the same run at the same head, asked by a point's row, a test row its task
   # cell marks (lib/units.sh `units_points`). Rule 2 asks the point's own rows alone, so a later row still open is no
@@ -1687,23 +1701,19 @@ DSP_READINGS
   # never a whole run's, its run line names the point, and it folds no verdict: `proof-add point` records it as a proof
   # of its own kind, which never proves the head.
   poker_verb_regression_run() {
-    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""
+    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --starter) [ $# -ge 2 ] || usage "regression-run --starter takes one of tick, orchestrator or person."
+        --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
           FR_STARTER="$2"; shift 2 ;;
         --reason) [ $# -ge 2 ] || usage "regression-run --reason takes the person's reason, in quotes."
           FR_REASON="$2"; shift 2 ;;
         --point) [ $# -ge 2 ] && plan_verb_id_ok "$2" || usage "regression-run --point takes one row id, the point's."
           FR_POINT="$2"; shift 2 ;;
-        *) usage "regression-run takes only --starter <tick|orchestrator|person>, with person --reason '<why>', and --point <row>: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        --detach) FR_DETACH=yes; shift ;;
+        *) usage "regression-run takes only --starter <orchestrator|person>, with person --reason '<why>', --point <row> and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
-    case "$FR_STARTER" in
-      tick|orchestrator|person) : ;;
-      *) die "REFUSED — --starter $(clean "$FR_STARTER") is none of the three starters: tick, orchestrator or person. Nothing was run."
-         exit 1 ;;
-    esac
     # The reason rides on one landing-record field, so it holds no field separator and no line break.
     case "$FR_REASON" in
       *'|'*|*$'\n'*|*$'\r'*)
@@ -1824,7 +1834,47 @@ DSP_READINGS
       die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit or stash it and run regression-run again."
       exit 1
     fi
-    # THE VERB BOOKS ITS WHOLE RUN, for any command. The tick and a second regression-run know a whole run is running in
+    FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
+    FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
+    while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
+    # --detach STARTS THE RUN AND RETURNS, once every refusal above has been asked. The run is an object on this session's
+    # roster, `regression@<h8>` or `point-<row>@<h8>`: a row of status run in a read-only role, waived as no agent, its one
+    # suite run.sh, so the gate admits its runner alone and no reader counts it live. booked.sh starts this verb again
+    # without the flag, then proof-add over the log it writes (`regression_detach_cmd`). A live object refuses a second.
+    if [ -n "$FR_DETACH" ]; then
+      FR_SID="$(session_id)" || FR_SID=""
+      FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
+      if [ -z "$FR_ROSTER" ] || [ -L "$FR_ROSTER" ] || ! tmp_dir_ok "${FR_ROSTER%/*}" \
+         || { [ ! -f "$FR_ROSTER" ] && ! roster_header > "$FR_ROSTER" 2>/dev/null; }; then
+        die "REFUSED — --detach puts the run on this session's roster, and ${FR_ROSTER:-none can be named (no CLAUDE_CODE_SESSION_ID)} cannot be written safely; run regression-run without --detach. Nothing was run."
+        exit 1
+      fi
+      FR_NAME="regression@${FR_HEAD:0:8}"; FR_KIND=regression
+      [ -z "$FR_POINT" ] || { FR_NAME="point-$FR_POINT@${FR_HEAD:0:8}"; FR_KIND=point; }
+      if run_load_row "$(run_row_of "$FR_ROSTER" "$FR_NAME")" "$FR_ROSTER" && run_read && [ "$RUN_STATE" = RUNNING ]; then
+        die "REFUSED — $FR_NAME is running ($(run_state_words)); its log is this head's run once it ends. Nothing was started."
+        exit 1
+      fi
+      FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
+        subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
+        waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
+        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN")" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
+        die "REFUSED — the run's row could not be written to $FR_ROSTER. Nothing was run."
+        exit 1
+      }
+      FR_ARGS="${FR_POINT:+--point $(printf '%q' "$FR_POINT") }--starter $FR_STARTER${FR_REASON:+ --reason $(printf '%q' "$FR_REASON")}"
+      FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
+        --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
+        -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"
+      FR_BLOG="$(printf '%s\n' "$FR_OUT" | sed -nE 's/^booked: (started|attached) pid=[0-9]+ log=(.*) run=[^ ]*$/\2/p' | head -n 1)"
+      if [ -z "$FR_BLOG" ]; then
+        die "REFUSED — the run at ${FR_HEAD:0:12} could not be started detached: $(clean "$(printf '%s' "$FR_OUT" | head -n 1)")"
+        exit 1
+      fi
+      say "regression-run started $FR_NAME (log $FR_BLOG)"
+      exit 0
+    fi
+    # THE VERB BOOKS ITS WHOLE RUN, for any command. A second regression-run knows a whole run is running in
     # a checkout only by an open whole request at the gate for it (`whole_run_at_head`), and a command other than this
     # repository's runner files none, so the verb files it: kind whole, asked from the checkout (its tree=), keyed by
     # the command, before the command starts, and ended with the command's code once it returns. The command runs with
@@ -1854,7 +1904,7 @@ DSP_READINGS
           exit 0 ;;
         *)
           FR_GATE=""
-          say "regression-run — the gate's store $(gate_dir) cannot be written, so this whole run runs unbooked, and neither the tick nor a second regression-run can see it running." ;;
+          say "regression-run — the gate's store $(gate_dir) cannot be written, so this whole run runs unbooked, and a second regression-run cannot see it running." ;;
       esac
     fi
     FR_TMP="$(mktemp "${TMPDIR:-/tmp}/bionic-regression-run.XXXXXX")" || {
@@ -1870,15 +1920,17 @@ DSP_READINGS
     FR_SIGDFL=()
     command -v perl >/dev/null 2>&1 && FR_SIGDFL=(perl -e '$SIG{$_} = "DEFAULT" for qw(HUP INT QUIT); exec { $ARGV[0] } @ARGV; exit($!{ENOENT} ? 127 : 126)' --)
     # The command is handed a note of its own (THE NOTE, above): the runner that ran nothing writes it and exits 0.
+    # It is handed none of a hook's roots: a project's own command judges the tree it runs in, never the starter's.
+    FR_UNENV=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
     FR_NOTE="$(poker_note_make)" || FR_NOTE=""
     if [ -n "$FR_WHOLE" ]; then
       ( cd "$FR_CO" 2>/dev/null || exit 1
-        BIONIC_NOT_ADMITTED="$FR_NOTE" exec ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
+        BIONIC_NOT_ADMITTED="$FR_NOTE" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
     else
       ( cd "$FR_CO" 2>/dev/null || exit 1
         set -f
         # shellcheck disable=SC2086  # the configured command splits on blanks, as release-check's does
-        BIONIC_NOT_ADMITTED="$FR_NOTE" exec ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} $FR_CMD ) </dev/null > "$FR_TMP" 2>&1
+        BIONIC_NOT_ADMITTED="$FR_NOTE" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} $FR_CMD ) </dev/null > "$FR_TMP" 2>&1
     fi
     FR_RC=$?
     FR_RC="$(poker_note_said "$FR_NOTE" "$FR_RC")"
@@ -1901,9 +1953,6 @@ DSP_READINGS
       die "REFUSED — the regression ($(clean "$FR_CMD")) moved the working checkout $FR_CO while it ran ($FR_MOVED); no log was written. Put back what it changed and run regression-run again."
       exit 1
     fi
-    FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
-    FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
-    while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
     FR_LOG="$FR_DOCS/$FR_REL"
     if ! mkdir -p "${FR_LOG%/*}" 2>/dev/null \
        || ! { printf 'head=%s dirty=%s\ncommand: %s\n' "$FR_HEAD" "$FR_DIRTY" "$FR_CMD"; awk '{ print }' "$FR_TMP"; printf 'rc=%s\n' "$FR_RC"; } > "$FR_LOG" 2>/dev/null; then

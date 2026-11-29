@@ -457,7 +457,7 @@ expect_eq "BR-mut1 …and still runs: it accepts the unedited copy as the reader
 expect_eq "BR-mut2 MUTANT: a hash mismatch accepted — the edited log passes the mutant, which BR-5 refuses" \
   "0|$RL_H" "$(rl_judge "$RL_MUT/proof.sh" "$RL_LOG" | cut -d'|' -f1-2)"
 
-# WHO STARTED IT: a command carrying `--starter <one of the three>` names it on its run line; any other word reads as
+# WHO STARTED IT: a command carrying `--starter <orchestrator|person>` names it on its run line; any other word reads as
 # the orchestrator. Each run is a detached run of its own, read by its own log.
 rl_starter() {  # <name> <command> -> the starter= its run line carries, once the run has ended
   local lg
@@ -468,11 +468,11 @@ rl_starter() {  # <name> <command> -> the starter= its run line carries, once th
   bk_kill_group "$BK_PG"
   rl_runs | /usr/bin/grep -F "|log=${lg#"$RL_WR"/}|" | tail -n 1 | tr '|' '\n' | sed -n 's/^starter=//p'
 }
-expect_eq "BR-6 a command carrying --starter tick: its run line names the tick" "tick" \
-  "$(rl_starter rlt "echo the tick whole run; : regression-run --starter tick; exit 0")"
+expect_eq "BR-6 the line regression-run --detach builds, carrying --starter orchestrator: its run line names the orchestrator" "orchestrator" \
+  "$(rl_starter rlo "echo a detached run; : regression-run --point T1 --starter orchestrator; exit 0")"
 expect_eq "BR-6b …--starter person names the person" "person" \
   "$(rl_starter rlp "echo a person run; : regression-run --starter person --reason why; exit 0")"
-expect_eq "BR-6c …a word that is none of the three reads as the orchestrator" "orchestrator" \
+expect_eq "BR-6c …a word that names no starter reads as the orchestrator" "orchestrator" \
   "$(rl_starter rlx "echo a stray word; : regression-run --starter someone; exit 0")"
 
 section "§SIGNALS — a launcher started with HUP, INT and QUIT ignored hands what it launches all three at their defaults (wave-39 T14; D17; AC-10.1)"

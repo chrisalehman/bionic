@@ -128,7 +128,7 @@ EX_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^booked: started .* log=\([^ ]*\) .*/
 expect_eq "C3b control: detached and green, the caller exits 0 and the run's end is 0" "0|0" \
   "$RC|$(cat "${EX_LOG:-$TMPROOT/none}.rc" 2>/dev/null)"
 
-# THE TICK'S LINE, built by the tick's builder, run as the tick runs it: detached through the shim, as run.sh.
+# THE DETACHED RUN'S LINE, built by regression-run --detach's builder, run as the verb runs it: through the shim, as run.sh.
 STUB="$TMPROOT/poker.sh"
 cat > "$STUB" <<'STUBPOKER'
 #!/bin/bash
@@ -148,26 +148,26 @@ esac
 exit 2
 STUBPOKER
 export EX_MODE="$TMPROOT/mode" EX_RUNLOG="$W/.bionic/run.log" EX_PROOFS="$TMPROOT/proofs"
-EX_CMD="$(. "$REPO/hooks/poker/tick.sh" && tick_run_cmd "$W" "$STUB" "" regression "$EX_RUNLOG" record/run.log)"
-expect_contains "C4-pre the tick's builder gives the line: regression-run as the tick, then proof-add over its log" \
-  "regression-run --starter tick; rc=\$?" "$EX_CMD"
-ex_tick() {  # <mode> -> RC, EX_LOG and EX_TICK (<caller rc>|<run's end>|<stamp>|<proof-adds>)
+EX_CMD="$(. "$REPO/hooks/poker/proof.sh" && regression_detach_cmd "$W" "$STUB" "--starter orchestrator" regression "$EX_RUNLOG" record/run.log)"
+expect_contains "C4-pre the builder gives the line: regression-run with its arguments, then proof-add over its log" \
+  "regression-run --starter orchestrator; rc=\$?" "$EX_CMD"
+ex_detached() {  # <mode> -> RC, EX_LOG and EX_DETACHED (<caller rc>|<run's end>|<stamp>|<proof-adds>)
   printf '%s\n' "$1" > "$EX_MODE"; rm -f "$EX_RUNLOG"; : > "$EX_PROOFS"
   OUT="$(cd "$W" && env "${EX_ENV[@]}" EX_MODE="$EX_MODE" EX_RUNLOG="$EX_RUNLOG" EX_PROOFS="$EX_PROOFS" \
-    bash payload/scripts/booked.sh --detach --agent "tick-$1" --suites run.sh -- "$EX_CMD" 2>&1)"; RC=$?
+    bash payload/scripts/booked.sh --detach --agent "run-$1" --suites run.sh -- "$EX_CMD" 2>&1)"; RC=$?
   EX_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^booked: started .* log=\([^ ]*\) .*/\1/p' | head -n 1)"
   ex_wait_rc "${EX_LOG:-$TMPROOT/none}"
-  EX_TICK="$RC|$(cat "${EX_LOG:-$TMPROOT/none}.rc" 2>/dev/null)|$(ex_stamp)|$(awk 'END { print NR }' "$EX_PROOFS")"
+  EX_DETACHED="$RC|$(cat "${EX_LOG:-$TMPROOT/none}.rc" 2>/dev/null)|$(ex_stamp)|$(awk 'END { print NR }' "$EX_PROOFS")"
 }
-ex_tick ran
-expect_eq "C4 control: the run wrote its log: the end is 0, the stamp green, proof-add called once" "0|0|0:run.sh|1" "$EX_TICK"
+ex_detached ran
+expect_eq "C4 control: the run wrote its log: the end is 0, the stamp green, proof-add called once" "0|0|0:run.sh|1" "$EX_DETACHED"
 expect_eq "C4b …and the proof reader reads a whole run, green, at the head" "green" "$(ex_records '*' | cut -d, -f1)"
-ex_tick refused
+ex_detached refused
 expect_eq "C5 regression-run not admitted (exit 0, its note written): the end is 75, the stamp 75, no proof-add" \
-  "0|75|75:run.sh|0" "$EX_TICK"
+  "0|75|75:run.sh|0" "$EX_DETACHED"
 expect_contains "C5b …its line shown in the run's log" "the gate did not admit the whole run" "$(cat "${EX_LOG:-$TMPROOT/none}" 2>/dev/null)"
-ex_tick nothing
-expect_eq "C6 regression-run refused, nothing run and no note: the end is 69, no proof-add" "69|69|69:run.sh|0" "$EX_TICK"
+ex_detached nothing
+expect_eq "C6 regression-run refused, nothing run and no note: the end is 69, no proof-add" "69|69|69:run.sh|0" "$EX_DETACHED"
 
 # THE POKER'S READER, as regression-run and proof-add inherited read the door through it.
 ex_note_rc() {  # <suite> -> the reader's code for the door's run of it, given the reader's own note

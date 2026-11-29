@@ -575,20 +575,6 @@ tick_told_once() {
   return 0
 }
 
-# tick_run_cmd <repo> <poker> <run args, quoted> <proof kind> <log, absolute> <log, docs-relative> -> THE TICK'S DETACHED
-# RUN, one command line: regression-run with <run args> as the tick, then proof-add <kind> over the log the run wrote.
-# It ends with the run's own code when the run wrote its log; 75 when the gate did not admit the run, which
-# regression-run tells only by a line in the note booked.sh names in BIONIC_NOT_ADMITTED (it exits 0 then, an ordinary
-# answer, so its exit cannot say it); and 69 when it ran nothing for any other reason. booked.sh records that code on
-# the stamp, the log's end and the roster's run_rc=: a 75 or a 69 is no run of the head, and a 75 is started again.
-tick_run_cmd() {
-  local cmd
-  cmd="cd $(printf '%q' "$1") || exit 1; bash $(printf '%q' "$2") regression-run ${3:+$3 }--starter tick; rc=\$?"
-  cmd="$cmd; if [ -f $(printf '%q' "$5") ]; then bash $(printf '%q' "$2") proof-add $4 $(printf '%q' "$6") || :"
-  cmd="$cmd; elif [ -n \"\${BIONIC_NOT_ADMITTED:-}\" ] && [ -s \"\$BIONIC_NOT_ADMITTED\" ]; then rc=75; else rc=69; fi; exit \"\$rc\""
-  printf '%s' "$cmd"
-}
-
 # tick_point_land <row> <proof: row, head, evidence, owed> -> the point's row landed at the working head on its run's proof:
 # one `published` event of the record kind naming the run's log, then the landing's writes (lib/line.sh), as a record
 # row's own landing makes them. Prints what it landed on, rc 0; rc 1, printing why, when it could not be written.
@@ -1187,8 +1173,8 @@ tick_watch_facts() {  # <file>
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
-            # A whole run the tick started, or one it is waiting to start, is news: its head is in the line.
-            $2 == "regression-run" { print $2, $3, $4 }
+            # A planned whole run due is news: its row and its head are in the line.
+            $2 == "DUE" { print $2, $3, $5 }
             # An open check is told once: a new one, or one settled, moves the hash.
             $2 == "FINDING" && $6 == "check" { print $2, $3, $6 }
           ' "$TICK_BUF" | LC_ALL=C sort
@@ -2329,243 +2315,30 @@ EOF
     TICK_OCCUPIED="$(printf '%s' "$TICK_OCC_NAMES" | budget_open_writers "$ROSTER_FILE")"
     case "$TICK_OCCUPIED" in ''|*[!0-9]*) TICK_OCCUPIED=0 ;; esac
 
-    # regression_declined <list> <cause, one> <cause, many> <starts when, one> <starts when, many> -> REG_DECLINE, the
-    # words of the line after `regression: not started — `: `<cause>: <list>; starts when <what>`, the singular
-    # wording for a list of one and the plural for several. One site for the wording, so each reason reads the one way.
-    regression_declined() {
-      case "$1" in
-        *,*) REG_DECLINE="$3: $1; starts when $5" ;;
-        *) REG_DECLINE="$2: $1; starts when $4" ;;
-      esac
-    }
-
-    # tick_regression_waiters <plan> -> each open row that waits on the regression, one id per line: the row's waits (its
-    # kind's default and its deps, the plan's one reader of them) name `proof:regression` or the regression row itself.
-    # A row that waits on the regression cannot land before it runs, so its writer is no reason to hold the run back.
-    tick_regression_waiters() {
-      local plan="$1" reg
-      declare -F plan_read_waits >/dev/null 2>&1 || return 0
-      reg="$(units_order "$plan" 2>/dev/null)"
-      { units_rows "$plan" 2>/dev/null | awk -F'\t' 'tolower($10) == "pending" || tolower($10) == "active" { print "O\t" $1 }'
-        plan_read_waits "$plan" 2>/dev/null | awk -F'\t' '$2 == "kind" { print "W\t" $1 "\t" $4 }'
-      } | awk -F'\t' -v reg="$reg" '
-        $1 == "O" { open[$2] = 1; next }
-        $1 == "W" && ($2 in open) {
-          n = split($3, t, ",")
-          for (k = 1; k <= n; k++) { x = t[k]; gsub(/^ +| +$/, "", x)
-            if (x == "proof:regression" || (reg != "" && x == reg)) { print $2; break } } }'
-    }
-
-    # tick_regression_writers <plan> -> TICK_REG_BLOCK (the open writers whose row does not wait on the regression, ", "
-    # joined, empty when none) and TICK_REG_BLOCKS (their count). A read-only role holds no writer slot. FAIL CLOSED: an
-    # occupied slot no name here accounts for is a writer, so a count the names do not explain still holds the run back.
-    tick_regression_writers() {
-      local plan="$1" waiters wn ids r hit waiting=0
-      TICK_REG_BLOCK=""; TICK_REG_BLOCKS=0
-      case "${TICK_OCCUPIED:-0}" in 0) return 0 ;; esac
-      waiters="$(tick_regression_waiters "$plan")"
-      while IFS= read -r wn; do
-        [ -n "$wn" ] || continue
-        [ "$(printf '%s\n' "$wn" | budget_open_writers "$ROSTER_FILE")" = 1 ] || continue
-        ids="$(fill_launched_rows "$ROSTER_FILE" "$SESSION_ID" "$wn")"
-        hit=""
-        for r in $waiters; do if fill_row_launched "$r" "$ids"; then hit=1; break; fi; done
-        if [ -n "$hit" ]; then waiting=$((waiting + 1))
-        else TICK_REG_BLOCK="${TICK_REG_BLOCK:+$TICK_REG_BLOCK, }$wn"; TICK_REG_BLOCKS=$((TICK_REG_BLOCKS + 1)); fi
-      done <<EOF
-$TICK_OCC_NAMES
-EOF
-      if [ "$TICK_REG_BLOCKS" -eq 0 ] && [ "$waiting" -lt "$TICK_OCCUPIED" ]; then
-        TICK_REG_BLOCK="$TICK_OCCUPIED unnamed"; TICK_REG_BLOCKS="$TICK_OCCUPIED"
-      fi
-    }
-
-    # tick_point_start <plan> <head> -> rc 1 when no point is ready and unproved; else rc 0, the first such point's run
-    # started, or one line saying why not. A POINT IS ASKED ITS OWN RULES: it is ready only once the rows it follows have
-    # landed, so no other ready row and no other writer holds it back; its run is held by the rows it follows
-    # (`units_floor_holds` of its id), a dirty checkout, a whole run running at the gate, its log at this head, and its
-    # roster object `point-<row>@<h8>`, kept as `regression@<h8>` is below. The gate admits its whole run alone, so a
-    # later landing waits for it. The detached call records the run with proof-add point, and the row lands on that proof.
-    tick_point_start() {
-      local plan="$1" head="$2" pt="" id pts h8 name hold wb co docs rel l row poker cmd out log
-      declare -F units_points >/dev/null 2>&1 && declare -F proof_points >/dev/null 2>&1 || return 1
-      pts=" "; while IFS=$'\t' read -r l _; do pts="$pts$l "; done < <(proof_points "$plan" 2>/dev/null)
+    # tick_due_report -> one `DUE <row> at <h8>` line for each planned whole run due at the working head: a point
+    # (lib/units.sh `units_points`) or the regression row (`units_order`) in the ready set with no proof at the head.
+    # The tick starts no run: the line names the command the orchestrator starts it with, and the watcher wakes it once
+    # for the row and the head (lib/patrol.sh `watch_wake_line`).
+    tick_due_report() {
+      local plan="${SCHED_PLAN:-}" head h8 id pts reg ph cmd
+      [ -n "$plan" ] && [ -n "${SCHED_READY_ALL:-}" ] && [ "$(plan_regression "$plan" 2>/dev/null)" != no ] || return 0
+      bionic_need proof.sh proof_branch_head && declare -F proof_points >/dev/null 2>&1 || return 0
+      head="$(proof_branch_head "$plan" "$REPO_REAL" 2>/dev/null)" || return 0
+      case "$head" in [0-9a-f]*) h8="${head:0:8}" ;; *) return 0 ;; esac
+      cmd="bash $HOOK_DIR/session-poker.sh regression-run --detach"
+      pts=" $(proof_points "$plan" 2>/dev/null | cut -f1 | tr '\n' ' ')"
       while IFS=$'\t' read -r id _; do
         [ -n "$id" ] || continue
-        case " ${SCHED_READY_ALL:-} " in *" $id "*) : ;; *) continue ;; esac
+        case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
         case "$pts" in *" $id "*) continue ;; esac
-        pt="$id"; break
+        say "DUE $id at $h8 — a planned whole run is due: start it: $cmd --point $id"
       done <<< "$(units_points "$plan" 2>/dev/null)"
-      [ -n "$pt" ] || return 1
-      h8="${head:0:8}"; name="point-$pt@$h8"
-      hold="$(units_floor_holds "$plan" "$pt" 2>/dev/null | awk -F'\t' 'NF { printf "%s%s", (n++ ? ", " : ""), $1 }')"
-      if [ -n "$hold" ]; then say "point $pt: not started — a row it follows has not landed: $hold; starts when it lands"; return 0; fi
-      wb="$(plan_working_branch "$plan" 2>/dev/null)"
-      co="$(proof_checkout "$REPO_REAL" "$wb")" || return 0
-      if [ -n "$(_wt_piece_dirt "$co" 2>/dev/null)" ]; then
-        say "point $pt: not started — the working checkout has uncommitted changes; starts when it is committed or cleaned"
-        return 0
-      fi
-      docs="$(docs_root "$REPO_REAL" 2>/dev/null)"; [ -n "$docs" ] || return 0
-      rel="record/$(proof_plan_slug "$plan")/point-run-$pt-$head.log"
-      for l in "$docs/${rel%.log}"*.log; do
-        [ -f "$l" ] || continue
-        say "point $pt: not started — its run at $h8 left its log (${l#"$docs"/}) and no proof; starts when it is recorded: proof-add point ${l#"$docs"/}"
-        return 0
-      done
-      if declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$co"; then
-        say "point $pt: not started — a whole run is running at the gate; starts when it ends"
-        return 0
-      fi
-      if run_load_row "$(run_row_of "$ROSTER_FILE" "$name")" "$ROSTER_FILE"; then
-        run_read
-        case "$RUN_STATE" in
-          RUNNING) return 0 ;;
-          FINISHED)
-            if [ "$RUN_RC" != 75 ]; then
-              say "point $pt: not started — $name ran at this head and ended ${RUN_RC:+with exit $RUN_RC }without a proof; starts when the head moves past it"
-              return 0
-            fi
-            say "regression-run waiting — the gate has no room for the point's run" ;;
-        esac
-      fi
-      if [ -L "$ROSTER_FILE" ] || ! tmp_dir_ok "${ROSTER_FILE%/*}" \
-         || { [ ! -f "$ROSTER_FILE" ] && ! roster_header > "$ROSTER_FILE" 2>/dev/null; }; then
-        say "point $pt: not started — the roster file cannot be written safely; starts when it can"
-        return 0
-      fi
-      row="$(roster_row status=run session="$SESSION_ID" name="$name" agent_id= launched_at="$(iso_now)" \
-        subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
-        waiver="a point's whole run the tick started, not an agent: its log and its proof are its record" \
-        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$plan")" || return 0
-      printf '%s\n' "$row" >> "$ROSTER_FILE" 2>/dev/null || return 0
-      poker="$HOOK_DIR/session-poker.sh"
-      cmd="$(tick_run_cmd "$REPO_REAL" "$poker" "--point $(printf '%q' "$pt")" point "$docs/$rel" "$rel")"
-      out="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
-        --detach --no-wait --agent "$name" --suites run.sh --stamp-dir "$co" -- "$cmd" 2>&1 </dev/null )"
-      log="$(printf '%s\n' "$out" | sed -nE 's/^booked: (started|attached) pid=[0-9]+ log=(.*) run=[^ ]*$/\2/p' | head -n 1)"
-      if [ -z "$log" ]; then
-        die "WARN — the point $pt's run at ${h8} could not be started detached: $(clean "$(printf '%s' "$out" | head -n 1)")"
-        return 0
-      fi
-      say "regression-run started $name (log $log)"
-      return 0
-    }
-
-    # ─────────────────────────────────────── the whole run, started by the tick
-    #
-    # THE TICK STARTS THE WHOLE RUN ITSELF. A head no whole run has run at is not proved green, and the
-    # machine is the one that runs it: neither the tick nor the orchestrator is a hand-hold (the run
-    # line says which with `starter=`). It starts when the plan is past approval and owes a regression,
-    # no row is ready, no writer row is open (one whose row waits on the regression is no reason: it cannot land before the
-    # run) and no row the regression waits on still writes, and the working branch's head is not the last regression
-    # proof's (no proof counts as another head). EVERY OTHER REASON FOR NOT STARTING, at a head that owes a run, IS ONE
-    # LINE, `regression: not started — <cause>; starts when <what>`, so a tick that declines is never silent. A fix
-    # row that lands past a proof is this same case at the next tick: its landing moved the head, so it
-    # has no branch of its own. Nothing starts at a head that already has a whole-run log, nor beside a
-    # whole run still running in the checkout (`whole_run_at_head`), nor from a dirty checkout, which
-    # regression-run would refuse.
-    #
-    # THE RUN IS AN OBJECT ON THE ROSTER, `regression@<h8>`. A row of status `run`, which no reader
-    # counts as a live agent, in a read-only role (it holds no writer slot), waived as no agent's
-    # contract (the sweeper never calls it MET or open), with `suites_allowed=run.sh`, so the gate's
-    # whole-run budget admits the runner it starts, alone, once nothing admitted is unfinished. booked.sh
-    # --detach marks the run on it and the tick's RUNNING line reads it. THE OBJECT IS THE GUARD: a live
-    # one starts nothing, and a finished one stands for its head, except one the gate never admitted
-    # (75), which is told and started again, and one LOST, which is started again.
-    #
-    # THE TICK NEVER WAITS: booked.sh --no-wait prints its start line and returns, and the detached side
-    # runs regression-run, then proof-add regression over the log the run wrote (the proof lands as a
-    # hand-typed run's does). The command is `tick_run_cmd`'s: it ends with the run's code when the run wrote a log,
-    # 75 when the gate never admitted it (read from the note, not the exit), and 69 when it ran nothing: a stamp of 75 or
-    # 69 is no run of the head.
-    tick_regression_start() {
-      local plan="${SCHED_PLAN:-}" head ph wb co docs rel h8 name row poker cmd out log r rdy hold
-      [ -n "$plan" ] && [ -f "$plan" ] && [ "${POKER_RUN_OPEN:-}" != unreadable ] || return 0
-      case "${SCHED_STEP:-}" in ''|*[!0-9]*) return 0 ;; esac
-      [ "$SCHED_STEP" -ge 4 ] || return 0
-      [ "$(plan_regression "$plan" 2>/dev/null)" != no ] || return 0
-      bionic_need proof.sh proof_branch_head && declare -F proof_checkout >/dev/null 2>&1 || return 0
-      head="$(proof_branch_head "$plan" "$REPO_REAL" 2>/dev/null)" || return 0
-      case "$head" in [0-9a-f]*) : ;; *) return 0 ;; esac
-      # A READY POINT IS RUN BEFORE THE WHOLE RUN IS WEIGHED, by its own rules alone (`tick_point_start`).
-      tick_point_start "$plan" "$head" && return 0
+      reg="$(units_order "$plan" 2>/dev/null)" || return 0
+      case " $SCHED_READY_ALL " in *" $reg "*) ;; *) return 0 ;; esac
       ph="$(proof_last "$plan" regression 2>/dev/null)"
       if [ -n "$ph" ]; then case "$head" in "$ph"*) return 0 ;; esac; fi
-      h8="${head:0:8}"; name="regression@$h8"
-      # A DECLINE IS SAID, ONCE A RUN IS OWED. Past this line a whole run is owed at the head, so each reason for not
-      # starting one is a line (`regression_declined`) naming the cause and what lets it start; a head the last full
-      # pass still proves is no head to run again and says nothing.
-      REG_DECLINE=""
-      rdy=""; for r in ${SCHED_READY_ALL:-}; do rdy="${rdy:+$rdy, }$r"; done
-      if [ -n "$rdy" ]; then
-        regression_declined "$rdy" "a row is ready" "rows are ready" "no row is ready" "no row is ready"
-      else
-        tick_regression_writers "$plan"
-        if [ -n "$TICK_REG_BLOCK" ]; then
-          regression_declined "$TICK_REG_BLOCK" "a writer is open" "writers are open" "it closes" "they close"
-        else
-          hold="$(units_floor_holds "$plan" "" 2>/dev/null | awk -F'\t' 'NF { printf "%s%s", (n++ ? ", " : ""), $1 }')"
-          [ -z "$hold" ] || regression_declined "$hold" "a row the regression waits on has not landed" \
-            "rows the regression waits on have not landed" "it lands" "they land"
-        fi
-      fi
-      # A head the last full pass still proves (nothing since moved code) is no head to run again: the printer is the one reader.
       case "$(proof_whole_text "$plan" "$REPO_REAL" "$head" 2>/dev/null)" in "green at "*) return 0 ;; esac
-      [ -z "$REG_DECLINE" ] || { say "regression: not started — $REG_DECLINE"; return 0; }
-      wb="$(plan_working_branch "$plan" 2>/dev/null)"
-      co="$(proof_checkout "$REPO_REAL" "$wb")" || return 0
-      if [ -n "$(_wt_piece_dirt "$co" 2>/dev/null)" ]; then
-        say "regression: not started — the working checkout has uncommitted changes; starts when it is committed or cleaned"
-        return 0
-      fi
-      docs="$(docs_root "$REPO_REAL" 2>/dev/null)"; [ -n "$docs" ] || return 0
-      rel="record/$(proof_plan_slug "$plan")/regression-run-$head.log"
-      # A whole run at this head that ended left its log; one still running, the tick's own or the orchestrator's,
-      # has written none yet, and its open whole request at the gate is what says so.
-      if whole_run_at_head "$docs" "$(proof_plan_slug "$plan")" "$head" "$co"; then
-        if [ -n "${WRA_LOG:-}" ]; then
-          say "regression: not started — a whole run at $h8 left its log ($WRA_LOG); starts when the head moves past it"
-        else
-          say "regression: not started — a whole run at $h8 is running at the gate; starts when it ends"
-        fi
-        return 0
-      fi
-      if run_load_row "$(run_row_of "$ROSTER_FILE" "$name")" "$ROSTER_FILE"; then
-        run_read
-        case "$RUN_STATE" in
-          RUNNING) return 0 ;;
-          FINISHED)
-            if [ "$RUN_RC" != 75 ]; then
-              say "regression: not started — $name ran at this head and ended ${RUN_RC:+with exit $RUN_RC }without a proof; starts when the head moves past it"
-              return 0
-            fi
-            say "regression-run waiting — the gate has no room for a whole run" ;;
-        esac
-      fi
-      if [ -L "$ROSTER_FILE" ] || ! tmp_dir_ok "${ROSTER_FILE%/*}"; then
-        say "regression: not started — the roster file is a symlink or sits in an unsafe directory; starts when it is a plain file in a safe one"
-        return 0
-      fi
-      if [ ! -f "$ROSTER_FILE" ] && ! roster_header > "$ROSTER_FILE" 2>/dev/null; then
-        say "regression: not started — the roster file cannot be written; starts when it can"
-        return 0
-      fi
-      row="$(roster_row status=run session="$SESSION_ID" name="$name" agent_id= launched_at="$(iso_now)" \
-        subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
-        waiver="a whole run the tick started, not an agent: its log and its proof are its record" \
-        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$plan")" || return 0
-      printf '%s\n' "$row" >> "$ROSTER_FILE" 2>/dev/null || return 0
-      poker="$HOOK_DIR/session-poker.sh"
-      cmd="$(tick_run_cmd "$REPO_REAL" "$poker" "" regression "$docs/$rel" "$rel")"
-      out="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
-        --detach --no-wait --agent "$name" --suites run.sh --stamp-dir "$co" -- "$cmd" 2>&1 </dev/null )"
-      log="$(printf '%s\n' "$out" | sed -nE 's/^booked: (started|attached) pid=[0-9]+ log=(.*) run=[^ ]*$/\2/p' | head -n 1)"
-      if [ -z "$log" ]; then
-        die "WARN — the whole run at ${h8} could not be started detached: $(clean "$(printf '%s' "$out" | head -n 1)")"
-        return 0
-      fi
-      say "regression-run started $name (log $log)"
+      say "DUE $reg at $h8 — a planned whole run is due: start it: $cmd"
     }
 
     # ─────────────────────────────────────── the scheduler, defined once for two callers
@@ -2828,7 +2601,7 @@ EOF
       fi
       tick_wait_report
       tick_finding_report
-      tick_regression_start
+      tick_due_report
     fi
     tick_drain_revive
 

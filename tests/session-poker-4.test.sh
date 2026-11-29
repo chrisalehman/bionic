@@ -1379,34 +1379,25 @@ bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_event "$2" verdict row=T2 "commi
 expect_eq "VT-17 the judge covers H, the landing's green having closed the suite G owed" "covered $VT_H" "$(vt_state)"
 POKE_BOUND="$VT_BOUND_WAS"
 
-section "§STARTER: the tick starts the whole run itself when nothing is ready, no writer is open and the head is past the last regression proof"
-# The tick starts `regression-run --starter tick` detached through booked.sh as roster object `regression@<h8>`, whose
-# one suite is run.sh, never waiting; the proof lands through proof-add regression. A landing past it moves the head, so
-# the next tick starts again. A live object guards against a second start; a run the gate did not admit (75) is told as
-# waiting and started again.
-# FIXTURE FIDELITY: §STACK's shape at Step 4, with a regression proof at an older head from proof-add over a run line
-# from regression_fixture. The runner is the worktree's committed tests/run.sh stub: it holds while a hold file stands,
-# answers as the real runner does when the gate admits nothing while a full file stands (no verdict, a line in the
-# caller's BIONIC_NOT_ADMITTED note, exit 0), else reports a green whole run; it books nothing at the gate, so the
-# open whole request beside it is the verb's own. Everything else is real, and the writer row is mkrow's, closed by the
-# real ack.
-# fails-when: the quiet condition inverted; the head compared to anything but the last regression proof's; proof-add
-# dropped from the detached call; a live object not stopping a second start; a 75 not told and not started again; the
-# verb filing no whole request for its run, with or without regression-command:, or not ending it.
+section "§DUE: the tick starts no whole run; it names a planned run due, and the verb starts it detached"
+# The tick prints `DUE <row> at <h8>` for a point in the ready set with no proof, and starts nothing: no run line, no
+# roster object, no whole request at the gate. `regression-run --detach --point <row>` starts it as roster object
+# `point-<row>@<h8>` through booked.sh and returns; the detached side runs the verb and proof-add point, and the next
+# tick lands the row on that proof. The foreground verb books its own whole request and refuses a second beside it.
+# FIXTURE FIDELITY: §STACK's shape at Step 4 on a working branch in a worktree, a regression proof at an older head from
+# proof-add over a run line from regression_fixture. The runner is the worktree's committed tests/run.sh stub: it holds
+# while a hold file stands, else reports a green whole run; it books nothing at the gate, so an open whole request
+# beside it is the verb's own.
+# fails-when: the tick calls a start again (a run line, an object or a whole request appears); the DUE line dropped or
+# printed for a point already proved; --starter tick taken; --detach waiting on the run, writing no object, or starting a
+# second beside a live one; the detached side without proof-add point; the point left unlanded on its proof.
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RST="$(make_repo starter)"; ( cd "$RST" && git commit -q --allow-empty -m init )
 git -C "$RST" config user.name "Dana Fixture"
-ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL"
-mkdir -p "$RST/tests"
+ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL" "$RST/tests"
 cat > "$RST/tests/run.sh" <<RUNNER
 #!/bin/bash
-# The fixture's whole run: marks its start, holds while the hold file stands, and while the full file stands ends as the
-# runner the gate did not admit ends: no verdict, a line in the caller's note, exit 0.
 : > "$ST_CTL/ran"; i=0; while [ -e "$ST_CTL/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
-if [ -e "$ST_CTL/full" ]; then
-  [ -z "\${BIONIC_NOT_ADMITTED:-}" ] || printf 'tests/run.sh: not admitted\n' >> "\$BIONIC_NOT_ADMITTED"
-  printf 'bionic: tests/run.sh refused at the gate; nothing ran\n'; exit 0
-fi
 printf 'Gating: 1 passed, 0 failed\n'
 RUNNER
 ( cd "$RST" && git add tests/run.sh && git commit -qm runner ) >/dev/null 2>&1
@@ -1419,196 +1410,84 @@ ST_WT="$RST/.worktrees/01-fixture"; ST_DIR="$RST/.bionic/docs/record/wave-01-fix
 ST_H0="$(s57_commit "$ST_WT" lib/a.sh H0)"
 printf 'Gating: 1 passed, 0 failed\n' | regression_fixture "$PST" "$ST_DIR/whole-h0.log" "$ST_H0" 0 0
 poke "$RST" proof-add regression record/wave-01-fixture/whole-h0.log
-expect_eq "ST-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_eq "DUE-0 precondition: the plan holds a regression proof at H0 (proof-add exit 0)" "0|$ST_H0" "$RC|$(s46_last "$PST" regression)"
 ST_H1="$(s57_commit "$ST_WT" lib/a.sh H1)"
 new_roster "$RST"
-add_row "$RST" name=w-T2 agent_id=a-w-T2 subagent_type=implementor launched_at="$(iso_ago 60)" deliverable="$RST/record/T2.md" duration=60m
+s42_builds_landed "$PST"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$PST")"
+seal_fixture "$PST" "$(plan_fixture_log "$PST")"
 st_started() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression-run started ' ; }
-st_waiting() { printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: regression-run waiting — the gate has no room for a whole run$'; }
-st_objects() { /usr/bin/grep -F "|name=regression@$1|" "$(roster_of "$RST")" 2>/dev/null; }
-st_log() { printf '%s/.bionic/tmp/runs/regression_%s-run.sh%s.log' "$(cd "$RST" && pwd -P)" "$1" "${2:-}"; }   # <h8> [-<n>]
-st_starts() { st_objects "$1" | tr '|' '\n' | /usr/bin/grep '^run_log=' | sort -u | awk 'END { print NR + 0 }'; }   # <h8> -> its distinct runs
+st_due() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: DUE ' ; }
+st_objects() { /usr/bin/grep -F "|name=$1|" "$(roster_of "$RST")" 2>/dev/null; }
+st_open() { bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_whole_open "$2"' _ "$BIONIC_SCRIPTS_DIR" "$ST_WT"; }
 st_until() {  # <seconds> <command>… -> rc 0 once the command holds, 1 when the time runs out
   local n=$(( $1 * 10 )); shift
   while [ "$n" -gt 0 ]; do "$@" && return 0; n=$((n - 1)); sleep 0.1; done
   return 1
 }
-st_ended() { [ -s "$1.rc" ]; }
 st_rec() { bash -c '. "$1/payload/scripts/lib/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$BIONIC_SCRIPTS_DIR" "$PST"; }
-st_runline() { cat "$(st_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$1|" | tail -n 1; }   # <log from its root> -> its run line
-: > "$ST_CTL/hold"
+st_runs() { /usr/bin/grep -c '|ev=run|' "$(st_rec)" 2>/dev/null || :; }
 
-# Each tick below but one forgets the last digest, so it prints in full and a line it did not print is a
-# line it did not say. The one that keeps it (ST-6) is the tick whose only news is the start itself.
-# The control: T2 still writes (its row active, its writer open on the roster), so nothing starts.
+# Every row landed, no writer, the head past the proof: the tick of 2.4.0 started the whole run here.
+ST_RUNS0="$(st_runs)"
 forget_digest "$RST"; poke "$RST" tick
-expect_nonempty "ST-1-pre the control tick printed its decision line (the extractor reads real output)" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-expect_eq "ST-1 AC-6.1 control: with a writer row running, the tick starts nothing and the roster holds no object" "|" "$(st_started)|$(st_objects "${ST_H1:0:8}")"
+expect_nonempty "DUE-1-pre the tick printed its decision line (the extractor reads real output)" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
+expect_eq "DUE-1 AC-1.1 a head past the proof, nothing ready, no writer: no start line, no object, no whole request, no run line" \
+  "||no|$ST_RUNS0" "$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
 
-# Quiet: every row landed, the writer closed by its ack, the head past the proof.
-s42_builds_landed "$PST"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$PST")"
-ack_rows "$RST" w-T2
-# A whole run the orchestrator's verb started leaves no log and no object until it ends; the open whole request the verb
-# itself files at the gate is the one fact of it, nothing planted. Its runner ends 75 here, so it leaves no log at H1 and
-# the tick after it starts (ST-2). st_beside <h8> <label> runs the tick and a second verb beside the running one.
-st_open() { bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_whole_open "$2"' _ "$BIONIC_SCRIPTS_DIR" "$ST_WT"; }
+# The point T11 follows T1 and T2, both landed: it is due, and the tick names it with the command that starts it.
+awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | — | — | — |" }' \
+  "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
+forget_digest "$RST"; poke "$RST" tick
+expect_eq "DUE-2 AC-1.2 the ready point is named once, with its head and the verb that starts it, and nothing starts" \
+  "poker: DUE T11 at ${ST_H1:0:8} — a planned whole run is due: start it: bash $(cd "${POKER%/*}" && pwd)/session-poker.sh regression-run --detach --point T11||" \
+  "$(st_due)|$(st_started)|$(st_objects "point-T11@${ST_H1:0:8}")"
+
+poke "$RST" regression-run --starter tick --point T11
+expect_eq "DUE-3 the tick is no starter: --starter tick is a usage error (exit 2) naming the two" "2|yes" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'orchestrator or person' && echo yes)"
+
+# The verb, detached: an object on the roster, its run held by the runner while the verb has already returned.
+: > "$ST_CTL/hold"
+poke "$RST" regression-run --detach --point T11
+ST_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^poker: regression-run started point-T11@[0-9a-f]* (log \(.*\))$/\1/p')"
+expect_eq "DUE-4 regression-run --detach starts the point's run as point-T11@<h8> and exits 0" "0|yes" "$RC|${ST_LOG:+yes}"
+[ -n "$ST_LOG" ] || printf '      the verb said: %s\n' "$OUT"
+expect_contains "DUE-4b …the object is a run row whose one suite is run.sh, so the gate's whole-run budget admits it" \
+  "|status=run|" "$(st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep '|suites_allowed=run.sh|' | head -n 1)"
+expect_true "DUE-4c …booked.sh marks the run on it (run_pid=)" st_until 20 eval 'st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep -q "|run_pid="'
+expect_true "DUE-4d …and the verb did not wait on it: the run is still held" test ! -e "$ST_LOG.rc"
+poke "$RST" regression-run --detach --point T11
+expect_eq "DUE-5 a second --detach beside the live run is refused (exit 1), and the roster still names one run" "1|yes|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^poker: REFUSED — .* running' && echo yes)|$(st_objects "point-T11@${ST_H1:0:8}" | tr '|' '\n' | /usr/bin/grep '^run_log=' | sort -u | awk 'END { print NR + 0 }')"
+rm -f "$ST_CTL/hold"
+expect_true "DUE-6-pre the detached run ends once the runner is let go" st_until 60 test -s "$ST_LOG.rc"
+expect_eq "DUE-6 its proof is the point's own kind at the head it ran, recorded by the detached side's proof-add" "1" \
+  "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 .*point=T11" || :)"
+[ "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 " || :)" = 1 ] || sed -n '1,40p' "$ST_LOG"
+expect_contains "DUE-6b …from a run whose run line names the orchestrator as its starter" "|starter=orchestrator|" \
+  "$(/usr/bin/grep -F "|ev=run|log=record/wave-01-fixture/point-run-T11-$ST_H1.log|" "$(st_rec)" | tail -n 1)"
+forget_digest "$RST"; poke "$RST" tick
+expect_eq "DUE-7 the next tick lands the point on its proof, once, and names it due no more" "1||" \
+  "$(/usr/bin/grep -c '|ev=published|row=T11|' "$(st_rec)" 2>/dev/null || :)|$(st_due)|$(st_started)"
+expect_contains "DUE-7b …its landing line said" "poker: LANDED T11 — " "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: LANDED T11 ' || :)"
+
+# The foreground verb books its own whole request for any command and refuses a second run beside it.
+# st_beside <label> runs the verb held, and a second verb beside it.
 st_beside() {
-  rm -f "$ST_CTL/ran"; ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" regression-run ) > "$TMPROOT/st-rr.out" 2>&1 &
+  rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
+  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" regression-run ) > "$TMPROOT/st-rr.out" 2>&1 &
   ST_RR=$!
-  expect_true "$2-pre the verb's command is running, held" st_until 30 test -e "$ST_CTL/ran"
-  expect_true "$2a AC-19.1 …and the gate holds an open whole request for the checkout while it runs" st_open
-  forget_digest "$RST"; poke "$RST" tick
-  expect_nonempty "$2b-pre the tick beside it printed its decision line" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-  expect_eq "$2b AC-19.1 the tick beside the verb's running whole run starts no whole run and no object" "|" "$(st_started)|$(st_objects "$1")"
+  expect_true "$1-pre the verb's command is running, held" st_until 30 test -e "$ST_CTL/ran"
+  expect_true "$1 AC-19.1 the gate holds an open whole request for the checkout while it runs" st_open
   poke "$RST" regression-run
-  expect_eq "$2c AC-19.1 …and a second regression-run beside it is refused (exit 1), naming the open whole request" "1|yes" \
+  expect_eq "$1b AC-19.1 …and a second regression-run beside it is refused (exit 1), naming the open whole request" "1|yes" \
     "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'open whole request' && echo yes)"
   rm -f "$ST_CTL/hold"; wait "$ST_RR"
-  expect_false "$2d …and the verb ended its request when its command ended" st_open
-  : > "$ST_CTL/hold"
+  expect_false "$1c …and the verb ended its request when its command ended" st_open
 }
-: > "$ST_CTL/full"; st_beside "${ST_H1:0:8}" ST-1; rm -f "$ST_CTL/full"
-forget_digest "$RST"; poke "$RST" tick
-expect_contains "ST-2 AC-6.1 AC-19.2 nothing ready, no writer open, the head past the proof: the tick starts regression-run as regression@<h8>" \
-  "poker: regression-run started regression@${ST_H1:0:8} (log $(st_log "${ST_H1:0:8}"))" "$(st_started)"
-[ -n "$(st_started)" ] || printf '      the tick said: %s\n' "$OUT"
-expect_contains "ST-2b …and the roster holds the object: a run row, its one suite run.sh, a read-only role, waived as no agent" "|status=run|" "$(st_objects "${ST_H1:0:8}" | head -n 1)"
-expect_contains "ST-2c …whose budget is run.sh, so the gate's whole-run budget admits it" "|suites_allowed=run.sh|" "$(st_objects "${ST_H1:0:8}" | head -n 1)"
-expect_true "ST-2d …and booked.sh marks the run on it (run_pid=)" st_until 20 eval 'st_objects "${ST_H1:0:8}" | /usr/bin/grep -q "|run_pid="'
-expect_true "ST-2e …and the tick did not wait on it: the run is still held by the runner when the tick has returned" test ! -e "$(st_log "${ST_H1:0:8}").rc"
-
-# The guard: a live object for this head means the next tick starts nothing beside it.
-forget_digest "$RST"; poke "$RST" tick
-expect_nonempty "ST-3-pre the guard tick names the live run (the extractor reads real output)" "$(printf '%s\n' "$OUT" | /usr/bin/grep "^poker: RUNNING regression@${ST_H1:0:8} run=")"
-expect_eq "ST-3 a live regression@<h8> object: the next tick starts nothing, and the roster still names one run" "|1" "$(st_started)|$(st_starts "${ST_H1:0:8}")"
-rm -f "$ST_CTL/hold"
-expect_true "ST-4-pre the detached run ends once the runner is let go" st_until 60 st_ended "$(st_log "${ST_H1:0:8}")"
-expect_eq "ST-4 AC-6.3 the started run leaves its proof in the plan through proof-add: proved: kind=regression head=<H1>" "1" \
-  "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=regression head=$ST_H1 ")"
-[ "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=regression head=$ST_H1 ")" = 1 ] || sed -n '1,40p' "$(st_log "${ST_H1:0:8}")"
-expect_contains "ST-4b …from a run whose run line names the tick as its starter" "|starter=tick|" "$(st_runline "record/wave-01-fixture/regression-run-$ST_H1.log")"
-expect_contains "ST-4c …and booked.sh's own run line for the detached run carries the command's --starter too" "|starter=tick|" "$(st_runline ".bionic/tmp/runs/regression_${ST_H1:0:8}-run.sh.log")"
-forget_digest "$RST"; poke "$RST" tick
-expect_nonempty "ST-5-pre the tick at the proved head printed its decision line" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-expect_eq "ST-5 control: the head is the last proof's, so nothing starts" "" "$(st_started)"
-# Green is content: a docs commit past the green whole run is the pass's head, so the tick starts nothing at it.
-ST_HD="$(s57_commit "$ST_WT" README.md D1)"; forget_digest "$RST"; poke "$RST" tick
-expect_nonempty "ST-5b-pre the tick at the docs head printed its decision line" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
-expect_eq "ST-5b AC-1.4 one docs commit past the green run: the printer reads green at it, and the tick starts no run and no object" \
-  "green at ${ST_H1:0:8}, 1 landing since moved no code||" \
-  "$(bash -c '. "$1/payload/scripts/lib/roots.sh" && . "$1/payload/scripts/lib/proof.sh" && proof_whole_text "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR" "$PST" "$RST")|$(st_started)|$(st_objects "${ST_HD:0:8}")"
-
-# A fix row lands code past the proof, the docs commit and all: the head reads red, so the next tick starts again
-# there, which is what held the start above. The runner is full first, so the run ends 75 with no verdict, and the
-# tick after it says so and starts it again.
-: > "$ST_CTL/full"
-ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"
-poke "$RST" tick
-expect_contains "ST-6 AC-6.2 a landing past the proof: the next tick starts again at the new head" "poker: regression-run started regression@${ST_H2:0:8} " "$(st_started)"
-expect_true "ST-6b …its run ends 75, the gate's word that nothing ran" st_until 60 st_ended "$(st_log "${ST_H2:0:8}")"
-expect_eq "ST-6c …read off its log's end" "75" "$(cat "$(st_log "${ST_H2:0:8}").rc" 2>/dev/null)"
-rm -f "$ST_CTL/full"
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-7 the tick after a 75 says the gate had no room, once" "1" "$(st_waiting)"
-expect_contains "ST-7b …and starts the run again at the same head, as a second attempt" "poker: regression-run started regression@${ST_H2:0:8} (log $(st_log "${ST_H2:0:8}" -2))" "$(st_started)"
-ST_LOG2="$(st_started | sed -n 's/^.*(log \(.*\))$/\1/p')"
-expect_true "ST-7c …which ends" st_until 60 st_ended "${ST_LOG2:-$TMPROOT/none}"
-expect_eq "ST-7d …with its proof at the new head" "1" "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=regression head=$ST_H2 ")"
-# The same beside a configured command: regression-command: names the stub, and the verb books its run as for none.
+ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"; st_beside DUE-8
 ST_H3="$(s57_commit "$ST_WT" lib/c.sh H3)"; printf 'regression-command: bash tests/run.sh\n' > "$RST/.bionic/config.yaml"
-: > "$ST_CTL/hold"; st_beside "${ST_H3:0:8}" ST-8; rm -f "$ST_CTL/hold" "$RST/.bionic/config.yaml"
-
-# A DECLINED START SAYS WHY. The head below owes a whole run and each reason the tick has for not
-# starting it is one line, `regression: not started — <cause>; starts when <what>`. The reasons are met one at a time
-# in the order the tick weighs them, each at a head past the last proof; a writer whose row waits on the regression is
-# no reason, while another writer beside it still is.
-# fails-when: the decline line dropped on the writer-open branch; a writer whose row waits on the regression counted as
-# a reason, or every open writer taken for one that waits on it; a reason that prints nothing.
-st_decl() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: regression: not started — '; }
-st_row() {  # <row line> -> the line added to the plan's Tasks table, after the T5 row
-  awk -v r="$1" '{ print } /^\| T5 \| 5 \| verify/ { print r }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
-}
-st_dispatched() { printf 'run/v1|ev=dispatch|row=%s|name=%s|at=2026-10-04T00:3%s:00Z\n' "$1" "$2" "$3" >> "$(plan_fixture_log "$PST")" && seal_fixture "$PST" "$(plan_fixture_log "$PST")"; }
-st_landed() { printf 'run/v1|ev=published|row=%s|at=2026-10-04T00:3%s:00Z\n' "$1" "$2" >> "$(plan_fixture_log "$PST")" && seal_fixture "$PST" "$(plan_fixture_log "$PST")"; }
-: > "$ST_CTL/hold"
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-9 AC-10.1 a whole run at the head left its log and no proof: the tick says so and starts none" \
-  "poker: regression: not started — a whole run at ${ST_H3:0:8} left its log (record/wave-01-fixture/regression-run-$ST_H3.log); starts when the head moves past it|" "$(st_decl)|$(st_started)"
-ST_H4="$(s57_commit "$ST_WT" lib/d.sh H4)"
-st_row '| T7 | 4 | build | a ready build | — | 30 | REQ-1 | e.sh | — |'
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-10 AC-10.1 a row ready at the head past the proof: the tick says which, and starts none" \
-  "poker: regression: not started — a row is ready: T7; starts when no row is ready|" "$(st_decl)|$(st_started)"
-st_landed T7 1
-st_row '| T8 | 4 | build | a build under way | — | 30 | REQ-1 | f.sh | — |'
-st_row '| T9 | 4 | verify | a check that waits on the whole run | proof:regression | 30 | REQ-1 | — | — |'
-st_dispatched T8 w-T8 3; st_dispatched T9 w-T9 4
-add_row "$RST" name=w-T8 agent_id=a-w-T8 subagent_type=implementor launched_at="$(iso_ago 60)" deliverable="$RST/record/T8.md" duration=60m
-add_row "$RST" name=w-T9 agent_id=a-w-T9 subagent_type=implementor launched_at="$(iso_ago 60)" deliverable="$RST/record/T9.md" duration=60m
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-11 AC-10.1 AC-10.2 two writers open, T9's row waits on the regression and T8's does not: the line names T8's writer alone" \
-  "poker: regression: not started — a writer is open: w-T8; starts when it closes|" "$(st_decl)|$(st_started)"
-ack_rows "$RST" w-T8
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-12 AC-10.1 T8 closed its writer and has not landed, the regression waits on it: the line names the row" \
-  "poker: regression: not started — a row the regression waits on has not landed: T8; starts when it lands|" "$(st_decl)|$(st_started)"
-st_landed T8 5
-printf 'dirt\n' >> "$ST_WT/lib/a.sh"
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-13 AC-10.1 a checkout with uncommitted changes: the line names it" \
-  "poker: regression: not started — the working checkout has uncommitted changes; starts when it is committed or cleaned|" "$(st_decl)|$(st_started)"
-git -C "$ST_WT" checkout -q -- lib/a.sh
-forget_digest "$RST"; poke "$RST" tick
-expect_eq "ST-14 AC-10.2 the one open writer is T9's, whose row waits on the regression: the tick starts it, and says no decline" \
-  "regression-run started regression@${ST_H4:0:8} (log $(st_log "${ST_H4:0:8}"))|" "$(st_started | sed 's/^poker: //')|$(st_decl)"
-[ -n "$(st_started)" ] || printf '      the tick said: %s\n' "$OUT"
-rm -f "$ST_CTL/hold"
-expect_true "ST-14b …and its run ends" st_until 60 st_ended "$(st_log "${ST_H4:0:8}")"
-
-section "§POINT-ASKED: a point whose rows have landed is run by the tick while a later build is open, and the tick lands it"
-# The point T11 follows T7 and T8, both landed; T10, a later build, is under way with its writer open, which declines a whole
-# run. The tick starts the point's run as `point-T11@<h8>` all the same, its proof lands through proof-add point, and the
-# next tick lands the point's row on that proof.
-# FIXTURE FIDELITY: §STARTER's repository, runner, roster and verbs, the two rows added by an edit as st_row adds them.
-# fails-when: the tick asks the whole run's declines of a point (no start beside T10's open writer); the detached call
-# records no point proof; the row is left unlanded on its proof, or landed by the regression row's rule; the detached
-# run folds its facts inside the hold of the tick that started it.
-# THE TICK OUTLIVES ITS RUN. On a loaded machine the tick is still alive while its detached run folds the run's facts,
-# and the tick removes its hold (lib/proof.sh `proof_hold_end`) when it ends, under any fold still going in it. The
-# fixture holds that moment still: the tick runs inside a hold this shell keeps, which a poker trusts while the pid in its
-# name lives and opens none beside, and once the tick has returned the hold is emptied and made unwritable, standing for
-# its removal. A detached run that shared it could fold nothing and would leave no proof; one with a hold of its own does.
-st_row '| T11 | 4 | test | the whole run after T7 and T8 · point | T7, T8 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | — |'
-st_row '| T10 | 4 | build | a build after the point | — | 30 | REQ-1 | g.sh | — |'
-st_dispatched T10 w-T10 6
-add_row "$RST" name=w-T10 agent_id=a-w-T10 subagent_type=implementor launched_at="$(iso_ago 60)" deliverable="$RST/record/T10.md" duration=60m
-ST_H5="$(s57_commit "$ST_WT" lib/e.sh H5)"
-PA_HELD="$(mktemp -d "$TMPROOT/bionic-held-$$.XXXXXX")" && chmod 700 "$PA_HELD"
-: > "$ST_CTL/hold"
-export BIONIC_HELD="$PA_HELD"
-forget_digest "$RST"; poke "$RST" tick
-unset BIONIC_HELD
-expect_contains "PA-1 T7 and T8 landed, T10's writer open: the tick starts the point's run as point-T11@<h8>" \
-  "poker: regression-run started point-T11@${ST_H5:0:8} " "$(st_started)"
-[ -n "$(st_started)" ] || printf '      the tick said: %s\n' "$OUT"
-expect_eq "PA-1b …and starts no whole run beside it" "0" "$(st_started | /usr/bin/grep -c "regression@" || :)"
-expect_nonempty "PA-1c …and it folded the run's facts inside the hold the fixture keeps, so that hold is the tick's" \
-  "$(ls -A "$PA_HELD" 2>/dev/null | /usr/bin/grep '^fold-' || :)"
-find "$PA_HELD" -mindepth 1 -delete 2>/dev/null; chmod 500 "$PA_HELD"
-rm -f "$ST_CTL/hold"
-ST_PLOG="$(st_started | sed -n 's/^.*(log \(.*\))$/\1/p' | head -n 1)"
-expect_true "PA-2-pre the point's detached run ends" st_until 60 st_ended "${ST_PLOG:-$TMPROOT/none}"
-chmod 700 "$PA_HELD"
-expect_eq "PA-2 …and its proof is the point's own kind, naming T11, at the head it ran" "1" \
-  "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H5 .*point=T11" || :)"
-[ "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H5 " || :)" = 1 ] \
-  || { printf '      the run ended rc=%s; its log:\n' "$(cat "${ST_PLOG:-$TMPROOT/none}.rc" 2>/dev/null)"; sed -n '1,40p' "${ST_PLOG:-$TMPROOT/none}" 2>/dev/null; }
-expect_eq "PA-2b …never a regression proof at that head" "0" "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=regression head=$ST_H5 " || :)"
-forget_digest "$RST"; poke "$RST" tick
-expect_contains "PA-3 the next tick lands the point's row on its proof" "poker: LANDED T11 — " "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: LANDED T11 ' || :)"
-expect_eq "PA-3b …once: the run's log holds one landing of T11" "1" \
-  "$(/usr/bin/grep -c '|ev=published|row=T11|' "$(st_rec)" 2>/dev/null || :)"
+st_beside DUE-9; rm -f "$RST/.bionic/config.yaml"
 POKE_BOUND="$ST_BOUND_WAS"
 
 
