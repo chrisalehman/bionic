@@ -192,10 +192,10 @@ the missed criteria, and no sentence here says one was waived.
 
 ### The landing numbers
 
-`landing-report --rows` at f46b68e386675c8fec26ab8dab8505d4e3152a64 on 2026-11-29T09:39:26Z:
+`landing-report --rows` at ea9b19b720fa94c1d82428fcf2b9936edd37a3f5 on 2026-11-29T11:27:03Z:
 
 ```
-landings: queue=67 hand=0 git=0 · ready-to-landed median=28.6m p75=79.1m max=423.5m · runs: green=217 red=23 none=0 discarded=44 red-then-green=0 run=640 reused=0 absent=0 · waited median=1310s · killed=62
+landings: queue=68 hand=0 git=0 · ready-to-landed median=28.0m p75=78.4m max=423.5m · runs: green=222 red=23 none=0 discarded=44 red-then-green=0 run=641 reused=0 absent=0 · waited median=1290s · killed=56
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -542,6 +542,17 @@ T78 queue ready=2026-11-29T09:13:22Z landed=2026-11-29T09:17:12Z minutes=3.8 run
   gate.test.sh green promised=39s actual=59s ratio=1.51
   speed-ceiling.test.sh green promised=119s actual=181s ratio=1.52
   shell-lint.test.sh green promised=34s actual=66s ratio=1.94
+T37 queue ready=2026-11-29T09:35:59Z landed=2026-11-29T09:42:25Z minutes=6.4 runs=10 waited=146s wait=2.4 prove=4.0 rework=0.0 width=7
+  release-check.test.sh green promised=222s actual=117s ratio=0.53
+  name-scan.test.sh green promised=52s actual=74s ratio=1.42
+  render.test.sh green promised=45s actual=39s ratio=0.87
+  doctor-version.test.sh green promised=41s actual=65s ratio=1.59
+  commands.test.sh green promised=9s actual=5s ratio=0.56
+  release-check.test.sh green promised=212s actual=119s ratio=0.56
+  name-scan.test.sh green promised=83s actual=74s ratio=0.89
+  render.test.sh green promised=49s actual=40s ratio=0.82
+  doctor-version.test.sh green promised=48s actual=67s ratio=1.40
+  commands.test.sh green promised=9s actual=6s ratio=0.67
 ```
 
 ## 2.3.0 — 2026-11-27
