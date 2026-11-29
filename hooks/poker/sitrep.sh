@@ -1855,7 +1855,7 @@ _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, fr
 sitrep_line_gather() {
   local r
   SG_UNREAD=yes; SG_ASKS=""
-  { _sitrep_hold "$1" && _sitrep_facts_at "$1" && r="$(_proof_derive sitrep-line "$1"$'\t'"$2" _sitrep_line_reading "$1" "$2")"; } || return 2
+  { _sitrep_hold "$1" && _sitrep_facts_at "$1" && r="$(_proof_derive sitrep_line "$1"$'\t'"$2" _sitrep_line_reading "$1" "$2")"; } || return 2
   eval "$r"
 }
 
