@@ -865,6 +865,44 @@ expect_contains "DK-6 the measure reaches the deriving libraries themselves" "fi
 expect_eq "DK-7 the key sums every library a derivation's code can read, the reader's and its own, and no other" "$DK_REACH" \
   "$(bash -c '. "$1/proof.sh" && printf "%s\n" $_PROOF_FACTS_LIBS ${_PROOF_DERIVE_LIBS:-proof.sh units.sh}' _ "$SC_LIB" 2>/dev/null | sort | tr '\n' ' ')"
 
+section "§ASK: inside a held command a proof question starts no program once its facts have been asked"
+# fails-when: a question of the proof library (the newest proof of a kind, its line or evidence=, the check fact at a
+# head, an approval's head) runs a program of its own over the facts at each ask, so a command asking one question five
+# times starts five; or a held answer differs from the answer asked outside a hold.
+# The probe, on a copy of the n snapshot with a check proof planted at the head, its PATH led by stand-ins that log each
+# start and exec the real program: one shell asks the questions once, then again in a subshell, as the commands ask
+# them; held, then plain.
+AQ_DIR="$TMPROOT/n/ask"; rm -rf "$AQ_DIR" && cp -Rp "$TMPROOT/n/snap" "$AQ_DIR" && mkdir -p "$AQ_DIR/shim"
+AQ_PLAN="$AQ_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"; AQ_H="$(git -C "$AQ_DIR/proj" rev-parse HEAD)"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1; l="$(proof_line check "$3" "$4" record/wave-02-fx/check.log)"; f="${l#proved: }"
+  LOG_AT="$4" proof_event "$2" ${f/ at=$4/}' _ "$SC_LIB" "$AQ_PLAN" "$AQ_H" "$SC_AT" && seal_fixture "$AQ_PLAN" "$(plan_fixture_log "$AQ_PLAN")"
+for AQ_P in awk sed grep cat cut tr head cksum; do
+  printf '#!/bin/sh\necho %s >> "%s/starts"\nexec %s "$@"\n' "$AQ_P" "$AQ_DIR" "$(command -v "$AQ_P")" > "$AQ_DIR/shim/$AQ_P"
+  chmod +x "$AQ_DIR/shim/$AQ_P"
+done
+aq_probe() {  # <held|plain> -> the answers asked first, `--`, the answers asked again; the second's starts in <mode>.starts
+  ( cd "$AQ_DIR/proj" && env TMPDIR="$AQ_DIR/tmp" HOME="$AQ_DIR/home" PATH="$AQ_DIR/shim:$PATH" bash -c '
+      . "$1/proof.sh" && _proof_reader_load || exit 2
+      [ "$3" = plain ] || proof_hold_begin || exit 2
+      proof_facts_at "$2" || exit 2   # a command holds its facts before it asks
+      h="$5"
+      aq() { echo "reg=$(proof_last "$1" regression)"; echo "review=$(proof_last_line "$1" review structure)"
+        echo "check=$(_proof_last_read "$1" check evidence)"; echo "at=$(_facts_check_at "$1" "$h" "$h")"
+        echo "release=$(_proof_approved_head "$1" release; echo "rc=$?")"; }
+      aq "$2"; : > "$4/starts"; echo --; ( aq "$2" ); mv "$4/starts" "$4/$3.starts"
+      [ "$3" = plain ] || proof_hold_end' _ "$SC_LIB" "$AQ_PLAN" "$1" "$AQ_DIR" "$AQ_H" 2>&1 )
+}
+AQ_HELD="$(aq_probe held)"; AQ_PLAIN="$(aq_probe plain)"
+expect_eq "ASK-0 the held answers are the run's: its regression head, the check's evidence and state at the head, no release approval" \
+  "reg=$AQ_H|check=record/wave-02-fx/check.log|at=covered|release=rc=1" \
+  "$(printf '%s\n' "${AQ_HELD%%--*}" | /usr/bin/grep -e '^reg=' -e '^check=' -e '^at=' -e '^release=' | paste -sd'|' -)"
+expect_contains "ASK-0 …and the newest structure review's line, whole" "review=proved: kind=review head=$AQ_H " "$AQ_HELD"
+expect_eq "ASK-1 asked again in a subshell, the held questions answer the same" "${AQ_HELD%%$'\n'--*}" "${AQ_HELD#*--$'\n'}"
+expect_eq "ASK-2 outside a hold the questions answer as they do inside one" "$AQ_HELD" "$AQ_PLAIN"
+expect_eq "ASK-3 outside a hold, asked again, the questions start programs (the stand-ins proved)" yes \
+  "$([ "$(awk 'END { print NR }' "$AQ_DIR/plain.starts" 2>/dev/null)" -ge 5 ] && echo yes)"
+expect_eq "ASK-3 …inside one, asked again, they start none" "0" "$(awk 'END { print NR }' "$AQ_DIR/held.starts" 2>/dev/null || echo -)"
+
 section "§LOG: a command reads the run's log whole no more often than its ceiling"
 # fails-when: a reader in any of the commands reads the run's log whole once more, through the reader (`reader_events`)
 # or raw as the landing record (`line_lines`), in its first process or any it starts. Each ceiling is the command's
@@ -934,6 +972,16 @@ done
 expect_eq "DATE-3 the stand-in date logs a start made through the commands' PATH (the counter proved)" "1" \
   "$(: > "$SC_W/date.log"; printf 'date +%%s >/dev/null\n' > "$SC_W/date-probe.sh"; sc_env "$SC_W/date-probe.sh" >/dev/null 2>&1
      awk 'END { print NR }' "$SC_W/date.log")"
+
+section "§NO-START: a config read starts no program"
+# fails-when: lib/roots.sh config_value starts a program to read config.yaml, which every command pays at each
+# docs_root; with no program on PATH such a reader answers its defaults, so the values below go missing.
+SC_CF="$TMPROOT/cfg"; mkdir -p "$SC_CF/.bionic"
+printf 'docs-root: dd\nlive-window:   '"'"'30d'"'"'\n  release-check-files:  a b  \n' > "$SC_CF/.bionic/config.yaml"
+expect_eq "NS-1 config_value reads three keys and a default with no program on PATH" "dd|30d|a b|dflt" \
+  "$(bash -c '. "$1/roots.sh" || exit 1; PATH=/nonexistent
+     printf "%s|%s|%s|%s" "$(config_value "$2" docs-root none)" "$(config_value "$2" live-window 7d)" \
+       "$(config_value "$2" release-check-files "")" "$(config_value "$2" nope dflt)"' _ "$SC_LIB" "$SC_CF" 2>&1)"
 
 section "§PRINT: counting changes no print"
 # fails-when: a counter writes to the command's stdout or stderr, or moves its exit, so the print with BIONIC_COUNT

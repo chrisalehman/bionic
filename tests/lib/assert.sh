@@ -4,49 +4,16 @@
 #     . "$(dirname "$0")/lib/resolve-roots.sh"
 #     . "$(dirname "$0")/lib/assert.sh"      # from tests/*.test.sh
 #
-# WHAT IT OWNS.
-#
-#   section <name>        opens a section that MUST assert something
-#   setup_section <name>  opens a section exempt from that rule (fixture building)
-#   ok <msg>              record a pass (or a named fail, while TF_ROW_GUARD's
-#                         function prints a reason: THE ROW GUARD, beside ok() below)
-#   no <msg> [detail]     record a fail
-#   advise <msg> <reading> <cmd>...  record an ADVISORY row: it prints the
-#                         reading and the reference it is read against, and it
-#                         moves NO counter and NO verdict. See THE ADVISORY ROW
-#                         below for what belongs in one.
-#   THE GENERIC ASSERTION FAMILY — the thirteen names below are the framework's
-#   and no suite's. Every one reports through ok/no, so the
-#   counters and the section floor see it.
-#
-#   expect_eq <msg> <expected> <actual>          string equality
-#   expect_ne <msg> <not-expected> <actual>      string inequality
-#   expect_true <msg> <cmd>...                   command exits 0 (output silenced)
-#   expect_false <msg> <cmd>...                  command exits non-zero (silenced)
-#   expect_contains <msg> <needle> <haystack>    literal substring present
-#   expect_absent <msg> <needle> <haystack>      literal substring absent
-#   expect_match <msg> <glob> <actual>           GLOB match (not a regex)
-#   expect_no_match <msg> <glob> <actual>        GLOB non-match
-#   expect_regex <msg> <ERE> <actual>            ERE match, unanchored
-#   expect_no_regex <msg> <ERE> <actual>         ERE non-match
-#   expect_status <msg> <expected> <actual>      exit status equality
-#   expect_empty <msg> <value>                   value is the empty string
-#   expect_nonempty <msg> <value>                value is not the empty string
-#   anchor [-E] <file> <pattern> <count>  the PRECONDITION of a mutation: the
-#                               pattern still matches exactly <count> lines of
-#                               <file>. Call it BEFORE the grep -v / sed that
-#                               builds the mutant.
-#   require_helpers <name>...   explicit presence guard (kept for the two suites
-#                               that already call it)
-#   finish                close the last section, fail every section that asserted
-#                         nothing, print the tally, exit by FAIL
+# WHAT IT OWNS: section, setup_section, ok, no <msg> [detail] (records a fail),
+# advise, the thirteen generic expect_* assertions, anchor, log_untag,
+# require_helpers and finish. Each one's usage is the comment above its
+# definition, and every assertion reports through ok/no, so the counters and the
+# section floor see it.
 #
 # THE COUNTERS AND ok/no ARE DEFINED HERE, UNCONDITIONALLY. This file is the ONE
 # definition of PASS/FAIL/TOTAL and of what counts as a result. It does not
-# DEFER: a suite that defines its own `ok()`/`no()` or resets its own counters at
-# column 0 is REFUSED by the adoption wall (`_tf_adoption_wall`, below) and
-# never runs — as is a suite that does not adopt this file at all. The runner
-# asks it before launching a suite and this file asks it at load.
+# DEFER: a suite that shadows them, or does not adopt this file at all, is
+# refused (the adoption wall's rule, below).
 #
 # ── THE GENERIC FAMILY: SEMANTICS, ARGUMENT ORDER, AND THE OLD SPELLINGS
 #
@@ -62,17 +29,14 @@
 # `<label> <actual> <ERE>`) were outvoted 11 to 2 and were renamed onto
 # `expect_regex` by S9b; no `expect_match` call survives in either file.
 #
-# SEMANTICS are the tree's most common definition of each name, measured:
+# SEMANTICS:
 #
 #   expect_true / expect_false SILENCE the command they run (stdout AND stderr).
-#     17 of 20 private definitions of expect_true do, and 6 of 9 of expect_false.
 #     A command whose output you want to assert on should be captured into a
 #     variable and asserted with expect_contains — not run through expect_true.
 #
 #   expect_contains / expect_absent take a LITERAL substring, implemented with a
-#     quoted `case` glob rather than `grep -F`. The tree is split almost evenly
-#     (10 `case` to 9 `grep -qF` for contains), and the two agree on every
-#     single-line needle. `case` is chosen because it is exact substring
+#     quoted `case` glob rather than `grep -F`, because `case` is exact substring
 #     semantics: `grep -F` reads a newline in the needle as pattern alternation,
 #     so a multi-line needle matches too eagerly under contains and, worse, too
 #     eagerly under absent. It also keeps expect_absent the exact complement of
@@ -80,40 +44,31 @@
 #     exits 141 under pipefail on a large producer).
 #
 #   expect_match / expect_no_match take a GLOB, not a regex — `[[ $actual == $pat ]]`
-#     with the pattern unquoted. 11 of 14 private definitions of expect_match are
-#     this, and all 8 of expect_no_match are; between them they carry 266 call
-#     sites against 75 for the regex spellings. Anchoring is implicit: the glob
-#     must match the WHOLE value, so a substring test needs `*needle*`.
+#     with the pattern unquoted. Anchoring is implicit: the glob must match the
+#     WHOLE value, so a substring test needs `*needle*`.
 #
 #   expect_regex / expect_no_regex take an EXTENDED regular expression and are
 #     UNANCHORED: `needle` matches "a needle here" with no `.*` on either side.
-#     This is the semantics of the tree's `expect_matches` (5 definitions, 25 call
-#     sites), and it is a genuinely different matcher from expect_match — a glob
-#     reads `[0-9]+` as a literal bracket expression followed by a literal plus.
-#     Pick expect_regex when the pattern needs a quantifier, alternation or an
-#     anchor; pick expect_match when a `*needle*` says it.
+#     It is a different matcher from expect_match — a glob reads `[0-9]+` as a
+#     literal bracket expression followed by a literal plus. Pick expect_regex
+#     when the pattern needs a quantifier, alternation or an anchor; pick
+#     expect_match when a `*needle*` says it.
 #
-#     The value is matched with a HERESTRING, never `printf ... | grep -q`. Two
-#     suites spell their private expect_matches as a pipeline, and under
-#     `pipefail` that reports FAILURE on a value the pattern matches, as soon as
-#     the value outgrows the 64 KiB pipe buffer: grep leaves early and the
-#     producer takes EPIPE. The status is 141 when the producer dies by SIGPIPE
-#     and 1 when bash reports the write error instead — it varies with the
-#     producer, the size and whether a trap is installed, so only "non-zero" is
-#     stable. Either way the assertion says FAIL and the code is fine.
-#     framework.test.sh §10 pins both halves. Capture the value, then match it.
+#     The value is matched with a HERESTRING, never `printf ... | grep -q`: under
+#     `pipefail` a pipeline reports FAILURE on a value the pattern matches as soon
+#     as the value outgrows the 64 KiB pipe buffer, because grep leaves early and
+#     the producer takes EPIPE (141 by SIGPIPE, or 1 by a write error, so only
+#     "non-zero" is stable). framework.test.sh §10 pins both halves. Capture the
+#     value, then match it.
 #
 #   expect_status compares two exit statuses as strings, expected first.
 #
 # THE OLD SPELLINGS — `old -> canonical`. No aliases are defined here.
-#   expect_equal -> expect_eq — pure rename (stop-check, 4 call sites; its
-#     failing arm also printed a diff, which is detail text, not semantics).
+#   expect_equal -> expect_eq — pure rename.
 #   expect_matches -> expect_regex — PURE rename, same ERE semantics, same
-#     argument order (execution-recorder, interpreter-pin, session-sweeper,
-#     stop-check, stop-guard; 25 call sites). The two pipeline spellings
-#     (interpreter-pin, session-sweeper) lose their 141 exposure in the move.
+#     argument order.
 #   expect_nomatch -> NOT a rename: it takes a FILE rather than a string
-#     (preflight-probe, 14 call sites). Stays local under its own name.
+#     (preflight-probe). Stays local under its own name.
 #   expect_absent_ug -> NOT a rename: it pins /usr/bin/grep on purpose, because
 #     the shell `grep` on this machine skips hidden directories (cross-gate).
 #
@@ -127,10 +82,6 @@
 # a mutation whose anchor moved is byte-identical to the shipped file. The mutant
 # is then a control, the row below it goes green, and the suite reports that a
 # check discriminates when nothing was ever mutated.
-# That is the shape this helper makes free.
-#
-#   anchor <file> <pattern> <count>       <pattern> is a FIXED STRING
-#   anchor -E <file> <ERE> <count>        <pattern> is an EXTENDED regular expression
 #
 # THE DEFAULT IS FIXED-STRING because that is what a maintainer means by "this
 # line is still here": most anchors are a sentence or an assignment quoted out of
@@ -485,11 +436,9 @@ anchor() {
   _got="$(grep -c "$_mode" -- "$_pat" "$_file" 2>/dev/null)"
   _got="$(printf '%s' "${_got:-0}" | tr -cd '0-9')"
   [ -n "$_got" ] || _got=0
-  # THE DETAIL BRANCHES ON THE DIRECTION. Fewer than declared is
-  # the moved anchor: the mutation is a no-op and everything under it reads the
-  # shipped file. MORE than declared is the opposite failure — `grep -v` strips
-  # two lines and `sed` rewrites both, which the COUNT, NOT PRESENCE paragraph
-  # above already says.
+  # THE DETAIL BRANCHES ON THE DIRECTION. Fewer than declared is the moved
+  # anchor: the mutation is a no-op. MORE than declared is the opposite failure
+  # (COUNT, NOT PRESENCE, above).
   if [ "$_got" = "$_want" ]; then
     ok "$_name"
   elif [ "${_got:-0}" -lt "${_want:-0}" ] 2>/dev/null; then
@@ -817,10 +766,8 @@ _tf_scan() {
 #
 # THE RULE. A suite is refused when its source carries, at COLUMN 0 and outside
 # any heredoc body, a definition of a name THIS FILE owns, or a counter reset
-# (`PASS=0` / `FAIL=0` / `TOTAL=0`). tests/run.sh asks `_tf_adoption_wall`
-# before it launches a suite, and this file asks it at load of the suite that
-# sourced it; the rule lives here, beside the scanner it reads and the names it
-# protects.
+# (`PASS=0` / `FAIL=0` / `TOTAL=0`). The rule lives here, beside the scanner it
+# reads and the names it protects.
 #
 # WHY COLUMN 0. A top-level definition REPLACES the framework's function
 # for the whole suite; an indented or subshell-scoped one cannot. The standing
@@ -836,8 +783,7 @@ _tf_scan() {
 #     scanner that read heredoc bodies would refuse the framework's own suite
 #     first.
 # A suite-specific helper under a name this file does NOT own is not shadowing
-# and stays legal: `expect_finding`, `expect_audit_line` and the other
-# 24 one-offs are built on ok/no and belong to the suite that needs them.
+# and stays legal (THE GENERIC FAMILY, above).
 #
 # AND THE OTHER HALF: A SUITE MUST ADOPT. Refusing a shadow is only half of "one
 # framework, adopted by every suite": a suite spelling its helpers `t_ok`/`t_no` and its

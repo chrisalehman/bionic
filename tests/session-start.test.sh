@@ -102,12 +102,8 @@ roster_rows() {  # <file> <sid> <name>
 
 # THROUGH THE ONE WRITER: `swept_marker_write` is
 # hooks/landing-gate.sh's own function, extracted by tests/lib/swept-marker.sh and called
-# for real. The printf that used to sit here wrote a marker the originator would not
-# recognise — no `session=`, no `agent_id=` — and stayed green because every reader of the
-# marker is by key.
-#
-# The old spelling here also REORDERED the fields (`name=` before `state=` before `at=`),
-# which no reader noticed and no writer has ever produced.
+# for real. A hand-written printf could write a marker the originator would not recognise,
+# or reorder its fields, and stay green, because every reader of the marker is by key.
 swept() {  # <file> <sid> <name>   the landing gate's marker — a landing SEEN
   swept_marker_write "$1" 2026-09-02T21:00:00Z "$2" "$3" "" MET
 }
@@ -152,12 +148,10 @@ write_open_plan() {  # <project> [name] [step] -> plan path on stdout
 # candidate walk that `open_runs` must never include.
 write_delivered_plan() { write_open_plan "$1" "${2:-delivered}" 9; }  # <project> [name] -> plan path on stdout
 
-# A BOUND marker (lib/binding.sh's shape, S1/S2 contract): `plan=<path>` naming a
+# A BOUND marker (lib/binding.sh's shape): `plan=<path>` naming a
 # member of the open-run set, plus `engaged_at=`. Distinct from `plant_engaged`,
-# which writes an empty (unbound) marker. S11: this now calls the real `bind_plan`
-# (tests/lib/bound-marker.sh), which stores the CANONICAL spelling itself — the
-# `realplan()` workaround this suite used to need at every call site that asserts
-# the plan's exact text is gone; the real writer canonicalises for us.
+# which writes an empty (unbound) marker. It calls the real `bind_plan`
+# (tests/lib/bound-marker.sh), which stores the CANONICAL spelling itself.
 plant_bound() {  # <project> <sid> <plan-path>
   bound_marker "$1" "$2" "$3"
 }
@@ -245,7 +239,7 @@ section "1 — a predecessor roster on a /clear: the block, and the adopt line"
 # The whole point of the hook, driven exactly as the probe left the disk: same
 # process, new sid, the old conversation's roster still open beside the new one's.
 #
-# 3600s, NOT THE 1s DEFAULT (R2, ticket-30). session-start.sh now sweeps a DEAD
+# 3600s, NOT THE 1s DEFAULT. session-start.sh sweeps a DEAD
 # predecessor's state whose files are older than one Patrol interval — that is
 # the whole feature under test in tests/session-sweep.test.sh §7 — and this
 # section is not about that feature at all: OLD_SID's roster here is written
@@ -259,9 +253,9 @@ P1=$(make_env 3600s)
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-ALPHA"
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
 swept "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
-# RE-AUTHORED BY T17: W-BETA used to be closed by the MET marker above
-# alone. It is now closed by the ack the Patrol takes once it sees the agent gone — the marker
-# stays because a landed row carries one — so 1.3's "ONE open row" still counts W-ALPHA only.
+# W-BETA is closed by the ack the Patrol takes once it sees the agent gone, not by the MET
+# marker above alone — the marker stays because a landed row carries one — so 1.3's "ONE open
+# row" still counts W-ALPHA only.
 # §18 pins the marker-alone case directly.
 acked "$P1" "$OLD_SID" "W-BETA"
 # THIS session's own roster, also with an open row: it must NOT be listed. Without
@@ -443,7 +437,7 @@ eq    "12a.1 exit 0" "0" "$(rc)"
 has   "12a.2 the header names the count" "bionic: 2 open runs exist here" "$OUT"
 has   "12a.3 …and the engage instruction" "invoke /bionic:canonical-sdlc" "$OUT"
 has   "12a.4 …and the bind instruction" "session-poker.sh bind <plan>" "$OUT"
-# DOCS-ROOT-RELATIVE, not absolute (review P3 / security F4, S10b). Every path in the
+# DOCS-ROOT-RELATIVE, not absolute. Every path in the
 # listing shares one long prefix, and the instruction beside it already says where the
 # paths resolve — `bind` takes either spelling. The absolute row is pinned ABSENT beside
 # each relative row, because the relative string is a substring of the absolute one and a
@@ -515,7 +509,7 @@ eq    "12d.8 wrote nothing" "$S12d_BEFORE" "$(snap "$P12d")"
 
 echo ""
 echo "--- 12e: ten open plans: the listing is CAPPED at 8, with a trailer naming the rest ---"
-# WHY A CAP (review P3, security F4 — S10b). A SessionStart hook's stdout is context the
+# WHY A CAP. A SessionStart hook's stdout is context the
 # model pays for on `startup`, `clear`, `resume` AND `compact`. This repository's own tree
 # already renders 60 paths (~6.8 KB, ~1,700 tokens) that a reader acts on at most one line
 # of. `open_runs` itself stays uncapped — it is a membership predicate with three callers —
@@ -654,11 +648,10 @@ hasnt "14d.3 …and not the step before it" "current: 4" "$OUT"
 section "15 — engaged, one live run, unbound: the bind line, and otherwise unchanged (S3 scope (c); wave-23 T13, critic C-4)"
 # 3600s: see §1's comment — engaged, N==1, unbound also reaches the sweep below.
 #
-# C-4 (record/wave-23-fixit-1810/critic-43e45387.md). This branch printed NOTHING about the
-# binding for an engaged session with `plan=none` and one open run, while the N>=2 branch
-# listed the runs and the bind verb. Since D1 an unbound session's gates are inert and T13's
-# engagement leaves a session unbound beside another live session's run, so the one-run root
-# is exactly where an engaged session most needs to be told it is unbound. The line rides
+# AN ENGAGED, UNBOUND SESSION WITH ONE OPEN RUN IS TOLD SO, as the N>=2 branch lists the runs
+# and the bind verb: an unbound session's gates are inert, and engagement leaves a session
+# unbound beside another live session's run, so the one-run root is exactly where an engaged
+# session most needs to be told it is unbound. The line rides
 # STDOUT, which is SessionStart's model-facing channel (this hook's own header), one header
 # line plus one line per run, the shape §12 pins for two runs.
 P15=$(make_env 3600s)
@@ -687,10 +680,10 @@ has   "15.11 paired: bound on the same root, the bound line prints" "bionic: bou
 hasnt "15.12 …and no bind line" "not bound to it" "$OUT"
 
 section "15h — engaged, unbound, the one run HELD by a live session: the line names the holder (wave-23 T15, critic N-2)"
-# N-2 (record/wave-23-fixit-1810/critic-d067c07d.md, the `held.sh` drive). §15's line offers the
-# bare bind verb to every engaged unbound session — including the one engage.sh left unbound
-# BECAUSE another live session holds the run. On a resume or compaction that bare verb
-# is the reflex bind A-T13.4 exists to prevent. So when the sole run is held by a LIVE session
+# A RUN HELD BY ANOTHER LIVE SESSION IS NAMED. §15's line offers the bare bind verb to every
+# engaged unbound session, including the one engage.sh left unbound BECAUSE another live
+# session holds the run, and on a resume or compaction that bare verb is a reflex bind. So when
+# the sole run is held by a LIVE session
 # (the sweeper's predicate, as engage.sh asks it), the header names that holder's id prefix and
 # says to bind only when resuming that run. Unheld, it is §15's line, unchanged.
 HOLD_SID="40ld0000-aaaa-4bbb-8ccc-dddddddddddd"
