@@ -125,7 +125,7 @@ dl_mutant() {
 # dl_judge_at <root> — the plan's release base moved to the working branch's head, so the copy committed there judges.
 dl_judge_at() {
   local p="$1/$DOOR_PLAN_REL"
-  _door_inside "$1" && sed -i.orig "s/^base-sha: .*/base-sha: $(dl_head "$1")/" "$p" && rm -f "$p.orig"
+  _door_inside "$1" && sed -i.orig "s/^base-sha: .*/base-sha: $(dl_head "$1")/" "$p" && rm -f "$p.orig" && seal_fixture "$p"
 }
 dl_release() { git -C "$1" rev-parse door-release; }   # <root> -> the world's release, the judge its plan names
 # dl_seen_judge <root> -> `<runs> <judged>`: the sentinel's lines, and of them the runs made in a landing tree under
@@ -462,7 +462,7 @@ dl_cover_world() {
   read -r DV DV_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/$1")
 EOF
-  sed -i.orig 's/^| T2 | 4 | doc |/| T2 | 7 | doc |/' "$DV/$DOOR_PLAN_REL" && rm -f "$DV/$DOOR_PLAN_REL.orig"
+  sed -i.orig 's/^| T2 | 4 | doc |/| T2 | 7 | doc |/' "$DV/$DOOR_PLAN_REL" && rm -f "$DV/$DOOR_PLAN_REL.orig" && seal_fixture "$DV/$DOOR_PLAN_REL"
   dl_lib_row "$DV"; DV_T1_RC="$DOOR_RC"; DV_T1_OUT="$DOOR_OUT"
 }
 DL_TMPL=agents-src/templates/commands/help.md.tmpl
@@ -499,7 +499,7 @@ $(door_copy "$DW" "$WORLD_ROOT/$1")
 EOF2
   awk '{ sub(/^\| T2 \| 4 \| doc \|/, "| T2 | 7 | doc |"); print }
     /^\| T2 \| 7 \| doc \|/ { print "| T3 | 4 | build | a fix after the release | — | 10 | REQ-1 | fix.sh | — |" }' "$DR/$DOOR_PLAN_REL" > "$DR/$DOOR_PLAN_REL.new" \
-    && mv "$DR/$DOOR_PLAN_REL.new" "$DR/$DOOR_PLAN_REL" && RUN_LOG="$DR/.bionic/docs/record/wave-x/run.log" bash -c '. "$1/log.sh" && log_append dispatch row=T3 name=dw-T3' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
+    && mv "$DR/$DOOR_PLAN_REL.new" "$DR/$DOOR_PLAN_REL" && RUN_LOG="$DR/.bionic/docs/record/wave-x/run.log" bash -c '. "$1/log.sh" && log_append dispatch row=T3 name=dw-T3' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" && seal_fixture "$DR/$DOOR_PLAN_REL"
   DR_T1_RC=-; DR_T2_RC=-; DR_H2="$DR_H0"
   [ "${RR_RELEASE:-0}" = 1 ] || return 0
   dl_lib_row "$DR"; DR_T1_RC="$DOOR_RC"
@@ -563,7 +563,7 @@ expect_eq "(rr4d) …the piece wrote none of it" "" "$(git -C "$DR" log --format
 # The renderer made to fail: the bound plan is a link, which release-note refuses to read as a plan.
 RR_RELEASE=1 dl_rr_world rerender-fail
 mv "$DR/$DOOR_PLAN_REL" "${DR}/${DOOR_PLAN_REL%.plan.md}.real.md" \
-  && ln -s "$(basename "${DOOR_PLAN_REL%.plan.md}").real.md" "$DR/$DOOR_PLAN_REL"
+  && ln -s "$(basename "${DOOR_PLAN_REL%.plan.md}").real.md" "$DR/$DOOR_PLAN_REL" && seal_fixture "$DR/$DOOR_PLAN_REL"
 expect_eq "(rr5) precondition: T1 and the release row landed, and the bound plan is now a link" "0 0 yes" \
   "$DR_T1_RC $DR_T2_RC $([ -L "$DR/$DOOR_PLAN_REL" ] && [ -f "$DR/$DOOR_PLAN_REL" ] && echo yes)"
 dl_fix_row "$DR"
