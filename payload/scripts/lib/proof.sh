@@ -535,7 +535,7 @@ PROOF_READING
   # THE RESULT IS DERIVED FROM THE FINDINGS, when the reader was pushed the scale.
   if [ "$sev" = 1 ]; then
     got="$(_proof_findings_span "$rec" "$span")" || { printf '%s' "$got"; return 1; }
-    # A STRUCTURE READING'S TWO DERIVATIONS AGREE. F6 above holds the result
+    # A STRUCTURE READING'S TWO DERIVATIONS AGREE. The check above holds the result
     # to the worst check, the table to the findings; a check answers FAIL only for a finding the table
     # sends to fix, so a FAIL check beside no finding to fix, or a finding to fix beside no FAIL check,
     # is refused in one line naming both. `worst` still holds the worst check here.
@@ -573,9 +573,9 @@ proof_word_in() {
 #     shown: <n> <command>             for a finding the table sends to fix
 #     debt: <kind> <concept> <path>:<line>[, <path>:<line>...]   a debt finding
 #
-# A READER'S RATING IS FINAL. Wave-28 T41 let a finding carry
-# `unsure: <n> <what is not known>` and owe a check, written as a `check:` line of `## SDLC State` that
-# held `current 8` until `finding-check` settled it. All of it is gone: an `unsure:` line is an ordinary
+# A READER'S RATING IS FINAL. A finding carries no
+# `unsure: <n> <what is not known>` and owes no check, and no `check:` line of `## SDLC State`
+# holds `current 8` for a verb to settle: an `unsure:` line is an ordinary
 # line of the record, read by nothing, so a finding to fix it stood in for is shown nowhere and refused;
 # no `check:` line is written, and one in a plan binds, re-rates and holds nothing.
 #
@@ -1568,7 +1568,7 @@ proof_floor_run() {
 }
 
 # proof_floor_retired <root> -> exit 0 with the refusal's sentence when <root>'s `.bionic/config.yaml` carries
-# `floor-attestation:`. Wave-28 T75's key named a person's record that a run passed as
+# `floor-attestation:`, the retired key that named a person's record a run passed as
 # the floor; a log is the fact, so nothing reads the key, and a config that still carries it is refused by its name
 # rather than passed over. Exit 1, nothing printed, otherwise (no <root> included). `proof_attested floor`, so
 # `proof-add floor`, and `floor-run` ask it first.

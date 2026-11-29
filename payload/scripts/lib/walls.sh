@@ -3783,7 +3783,7 @@ validate_matrix() {
         # downgrade, which is a user decision via the Waiver Protocol.
         # Case-insensitive: 'N/A' is the same downgrade as 'n/a' (matches
         # matrix_is_placeholder's lowercasing), matched by bracket so bash 3.2 needs no `tr`.
-        # The tier CELL is not checked here: retyping T3 to T2 is a downgrade this hook does not see.
+        # The tier CELL is not checked here: retyping `T3` to `T2` is a downgrade this hook does not see.
         # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
         case "$tier" in
           T3|T4)
