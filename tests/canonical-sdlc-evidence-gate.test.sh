@@ -189,4 +189,35 @@ mc_block "b an unknown test type is refused" bogus record/generic-evidence.md "t
 mc_block "c blanks are refused" hermetic '  ' "evidence is blank"
 mc_block "d a live N/A is refused" live N/A "evidence n/a"
 mc_block "e a path climbing out is refused" hermetic record/../x.md "climbs out of record/"
+
+# §HELD-PLAN: the gate parses its plan once. FIXTURE FIDELITY: Section 26's admitted page at 15, a header key written
+# twice, saved with LF, CRLF and CR alone. fails-when: a read served from the gate's hold
+# (lib/plan-read.sh `plan_read_hold`) answers otherwise than the parse of the file (HP-1), the held header and line reads
+# start a program (HP-2), or a page saved with CR alone is judged otherwise than with LF (HP-3).
+
+section "§HELD-PLAN: the gate's held plan is read as its file"
+
+pr_reads() {  # <plan> [hold] [PATH] -> each read the gate's readers make of the plan, and its exit; held when asked
+  bash -c '. "$1/plan-read.sh" || exit 9; p="$2"; [ -z "$3" ] || plan_read_hold "$p" || exit 8; [ -z "$4" ] || PATH="$4"
+    for k in "" canonical_sdlc_version goals absent; do plan_read_header "$p" "$k"; echo "rc=$?"; done
+    plan_read_header "$p" goals all; echo "rc=$?"; plan_read_headed "$p"; echo "rc=$?"; _plan_read_lines "$p"; echo "rc=$?"
+    [ -z "$4" ] || exit 0
+    plan_read_rows "$p" Tasks; echo "rc=$?"; plan_read_heading "$p" "Tasks|Test design"; echo "rc=$?"; plan_read_faults "$p"; echo "rc=$?"' \
+    _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" "${2:-}" "${3:-}"
+}
+pr_page() {  # <home> <lf|crlf|cr> -> its page, a key written twice, saved with those line ends and sealed
+  local p="$1/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+  awk -v e="$2" 'NR == 2 { print "goals: one"; print "goals: \"two\"" } { printf "%s%s", $0, (e == "lf" ? "\n" : e == "crlf" ? "\r\n" : "\r") }' "$p" > "$p.t" \
+    && mv "$p.t" "$p" && seal_fixture "$p"; printf '%s' "$p"
+}
+
+for e in lf crlf cr; do
+  pr_p="$(pr_page "$(wg_home walk.md)" "$e")"; pr_plain="$(pr_reads "$pr_p")"
+  expect_contains "HP-1 ($e) the parse reads the version and the key written twice (the reader proved)" \
+    "canonical_sdlc_version=15"$'\n'"rc=0"$'\n'"goals=one"$'\n'"rc=0" "$pr_plain"
+  expect_eq "HP-1 ($e) every read served from the hold is the parse of the file" "$pr_plain" "$(pr_reads "$pr_p" hold)"
+  expect_eq "HP-2 ($e) the held header and line reads start no program" \
+    "$(printf '%s\n' "$pr_plain" | awk '{ print } /^rc=/ && ++n == 7 { exit }')" "$(pr_reads "$pr_p" hold /nonexistent)"
+done
+expect_allow "HP-3 a page saved with CR alone is admitted as its LF twin is" "$(h="$(wg_home walk.md)"; pr_page "$h" cr >/dev/null; printf '%s' "$h")" 'git commit -m "x"'
 finish
