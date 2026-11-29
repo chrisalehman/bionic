@@ -870,7 +870,7 @@ _eg_commit_cwd() {
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = commit ] || continue
+        [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
         _git_argv_skip "$_line"
         [ -n "$GIT_ARGV_REST" ] || break
         git_argv_split_on
@@ -951,6 +951,8 @@ _eg_outside_root() {
 # plus one for an `env -C`/`--chdir` in front of it.
 # Assigns rather than prints, like `_eg_commit_cwd`, and forks nothing git-side: it is the
 # same pure-shell segment pass the other walls make.
+# Both readers count the subcommand _EG_GIT_SUB names, `commit` when it is empty: the seal's merge arm
+# (hooks/bash-walls.sh) places a merge by the same reading, so a merge and a commit are placed alike.
 _EG_COMMITS=0
 _EG_COMMIT_NC=0
 _eg_commit_count() {
@@ -959,7 +961,7 @@ _eg_commit_count() {
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
     git_argv_parse "$_line" || continue
-    [ "$GIT_SUB" = commit ] || continue
+    [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
     _EG_COMMITS=$((_EG_COMMITS + 1))
     _EG_COMMIT_NC=0
     _git_argv_skip "$_line"
@@ -6600,7 +6602,8 @@ wall_seal_words() {
 
 # wall_seal_tree_free <plan> -> 0 when COMMAND's one commit, placed by `eg_commit_outside_root` (run first), is placed
 # exactly (`_eg_placed`) in a tree on a named branch that is not the plan's working branch: that commit moves nothing
-# the seal holds. A commit that cannot be placed is held, and so is the close's dry commit (close-out.sh `gate_ask`).
+# the seal holds. A merge, counted in its place (_EG_GIT_SUB=merge), moves only the branch of its tree, so it is
+# judged by the same rule. A commit that cannot be placed is held, and so is the close's dry commit (close-out.sh `gate_ask`).
 wall_seal_tree_free() {
   local b w
   case "${BIONIC_SID:-}" in closeout-*) return 1 ;; esac

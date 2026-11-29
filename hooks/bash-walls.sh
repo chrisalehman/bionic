@@ -181,7 +181,24 @@ bw_open_asks() {
 # working branch (lib/walls.sh `wall_seal_tree_free`), a writer's own, which is judged as any other.
 # A commit placed in another repository is not this run's, and a run with no seal is not compared.
 BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
+# A MERGE IS HELD AS A COMMIT THERE IS. A `git merge` moves the branch of the tree it runs in, so under a change one
+# placed on the working branch, or one the wall cannot place, is refused in the seal's words, and a writer's merge in
+# its own tree is free. The text screen only spares a command naming no git and no word `merge` the argv reader's
+# start; the reader decides. The seal is compared before the merge is placed, so a clean seal costs a merge no
+# placement; a held merge leaves SEAL_LINE changed, and the commit arm below is not asked.
 case "$COMMAND" in
+  *[Gg][Ii][Tt]*merge|*[Gg][Ii][Tt]*merge[!A-Za-z0-9_-]*)
+    if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
+       && git_argv_has_sub "$COMMAND" merge && _run_seal; then
+      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
+      case "$SEAL_LINE" in changed*|busy)
+        _EG_GIT_SUB=merge; { eg_commit_outside_root || wall_seal_tree_free "$BIONIC_BOUND_PLAN"; } && SEAL_LINE=""
+        _EG_GIT_SUB=""; _EG_COMMITS=0; _EG_COMMIT_NC=0 ;;
+      esac
+    fi ;;
+esac
+case "$SEAL_LINE|$COMMAND" in
+  changed*|busy\|*) ;;
   *commit*)
     # A plan this process cannot read has no digest to take, and that is not a change: the gate
     # refuses it in its own words, naming what cannot be opened.

@@ -189,13 +189,16 @@ the missed criteria, and no sentence here says one was waived.
   regression command), showing what a seal changed (the seal keeps sums, not bytes), a standing acceptance, a waiting
   writer's gate room, the suite bar's recovery (issue 64), `resume`'s progress lines (issue 68) and briefs for other
   runners.
+- A landing that is held because the run was changed outside the tool runs the release check again about once a second until the person rules, with its place at the gate kept.
+- With sends switched off, the configuration card says no channel is declared where it should say that sends are silenced.
+- The line the watcher prints when it stops for the person says it sends again until they reply, even when no channel is declared or sends are switched off.
 
 ### The landing numbers
 
-`landing-report --rows` at a4f6f1adad2789c8a2fcc0a48097b21a3bc24438 on 2026-11-29T12:35:00Z:
+`landing-report --rows` at b05327fc8f2dbf68f95a6c5907cd4a63d0d87d22 on 2026-11-29T13:48:36Z:
 
 ```
-landings: queue=70 hand=0 git=0 · ready-to-landed median=27.2m p75=76.1m max=423.5m · runs: green=230 red=23 none=0 discarded=44 red-then-green=0 run=666 reused=0 absent=0 · waited median=1262s · killed=56
+landings: queue=71 hand=0 git=0 · ready-to-landed median=26.9m p75=74.6m max=423.5m · runs: green=234 red=23 none=0 discarded=44 red-then-green=0 run=678 reused=0 absent=0 · waited median=1254s · killed=54
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -563,6 +566,11 @@ T81 queue ready=2026-11-29T12:24:32Z landed=2026-11-29T12:27:11Z minutes=2.6 run
   render.test.sh green promised=40s actual=41s ratio=1.02
   shell-lint.test.sh green promised=59s actual=58s ratio=0.98
   release-check.test.sh green promised=118s actual=121s ratio=1.03
+T80 queue ready=2026-11-29T12:43:59Z landed=2026-11-29T12:47:41Z minutes=3.7 runs=4 waited=34s wait=0.6 prove=3.1 rework=0.0 width=8
+  dispatch-preflight-5.test.sh green promised=28s actual=57s ratio=2.04
+  run-seal.test.sh green promised=97s actual=186s ratio=1.92
+  shell-lint.test.sh green promised=29s actual=56s ratio=1.93
+  release-check.test.sh green promised=61s actual=116s ratio=1.90
 ```
 
 ## 2.3.0 — 2026-11-27
