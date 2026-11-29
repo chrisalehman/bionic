@@ -1750,12 +1750,15 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
 _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
   _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" drain || return 1
   printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_DRAIN_HELD="$1"
-  line_event "$_LINE_DRAIN_PLAN" drain state=start >/dev/null 2>&1 || :
+  _line_drain_state start
 }
 _line_drain_drop() {  # <why> -> the drain lock dropped, when this drainer holds it
   [ -n "$_LINE_DRAIN_HELD" ] || return 0
-  line_event "$_LINE_DRAIN_PLAN" drain state=stop "why=$1" >/dev/null 2>&1
+  _line_drain_state stop "$1"
   _line_lock_drop "$_LINE_DRAIN_HELD"; _LINE_DRAIN_HELD=""
+}
+_line_drain_state() {  # <start|stop> [why] -> the one writer of `drain`; a refused write never stops the drain
+  line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} >/dev/null 2>&1 || :
 }
 
 # ONE PROCESS RUNS ONE HEAD'S CODE. A drainer whose code is the root checkout's own loaded it from `_LINE_CODE_AT`, the
