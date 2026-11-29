@@ -373,8 +373,8 @@ ll_commit_at "$PD" T1 tests/x.test.sh x.test.sh
 ll_commit_at "$PD" T1 scripts/deploy/__tests__/x.test.sh x.test.sh 1
 ll_verb "$PD" T1
 KPD="$(ll_last_cand "$PD" T1)"
-expect_eq "(pa4) Lands-on: scripts/deploy/__tests__/x.test.sh, red, beside a green tests/x.test.sh: ready returns the row (exit 1, verdict red)" \
-  "1 red" "$LL_RC $(ll_results "$PD" T1 "$KPD")"
+expect_eq "(pa4) Lands-on: scripts/deploy/__tests__/x.test.sh, red, beside a green tests/x.test.sh: ready returns the row (exit 1, verdict red, seen twice)" \
+  "1 red red" "$LL_RC $(ll_results "$PD" T1 "$KPD")"
 expect_contains "(pa4b) …RED names the declared path" "RED T1 scripts/deploy/__tests__/x.test.sh " "$LL_OUT"
 expect_contains "(pa4c) …its verdict is filed under the declared path" "|suite=scripts/deploy/__tests__/x.test.sh|result=red|" \
   "$(ll_ev "$PD" verdict)"

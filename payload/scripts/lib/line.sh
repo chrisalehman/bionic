@@ -26,17 +26,19 @@
 #   ready     row name commit branch tree suites debt sid [until]   (sid: the session holding the row's launch line;
 #             until: its debt's token). A hand landing's, and one an older ready wrote, carries `carrier=<pid>:<start>`
 #   candidate row base commit tree
-#   batch     rows commit                       (the rows proved together, in line order, and the top they run on)
-#   verdict   row commit suite result log admitted [asked behind] width   (green | red | none | discarded | absent: a
-#             suite the candidate's base holds and the candidate does not, log `-`); a
-#             verdict is keyed by the commit it ran at and nothing else; asked: when the drain first asked room for the
-#             run, behind: what its last answer of 0 was for (an older landing's key, whole, load, or `-`)
+#   batch     id rows base commit tree          (the rows proved together, in line order, the base and the top they run on)
+#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (green | red | none |
+#             discarded | absent: a suite the candidate's base holds and the candidate does not, log `-`); one line a
+#             run, keyed by the commit it ran at; asked: when the drain first asked room for the run, behind: what its
+#             last answer of 0 was for (an older landing's key, whole, load, or `-`); a drainer's run names its batch
+#             and that commit's tree, and a run over a prefix the suite it probes
 #   drain     state [why]                       (start | stop; why: idle, or rc<n> the drainer exited with)
 #   standing  head suite lines log cause against   (cause: environment | code; against: the run that
 #             disagrees, `<stamp|verdict>:<commit>@<at>`, or `-`; wave-33 T2, AC-7.2)
 #   returned  row why detail log               (red | conflict | guard; log: where its words stand)
 #   stalled   row logs
-#   published row commit kind by why [numbers] (queue | hand | git; numbers: the commit on the candidate that
+#   published row commit kind by why [numbers] [batch tree]  (queue | hand | git; a batch's: its id, and the tree of
+#             the top whose runs its green rests on; numbers: the commit on the candidate that
 #             carries the release numbers re-rendered at a landing past the release, the head the branch
 #             moved to, `_line_numbers`)
 #   stop-run  request who kind key by why, or run name by why   (hooks/session-poker.sh `stop-run`,
@@ -1214,7 +1216,8 @@ EOF
     case " $rows " in *" $r "*) ;; *) continue ;; esac
     [ -z "${_LINE_BATCH:-}" ] || LINE_SID="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$r" '$1 == r && $7 != "-" { print $7 }')"
     line_published_event "$plan" "row=${r}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" "why=${LINE_WHY}" \
-      ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} >/dev/null
+      ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
+      ${LINE_BATCH_ID:+"batch=${LINE_BATCH_ID}" "tree=$(git -C "$root" rev-parse -q --verify "${cand}^{tree}")"} >/dev/null
     [ "$r" != "$row" ] || [ -z "$LINE_DEBT_ID" ] \
       || printf 'DEBT %s %s — published red on the declared suite; the run owes a green run of %s (debt %s in %s)\n' \
            "$row" "$LINE_DEBT_SUITE" "$LINE_DEBT_SUITE" "$LINE_DEBT_ID" "$(line_log "$plan")"
@@ -1705,7 +1708,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
   lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"; _LINE_DRAIN_PLAN="$plan"
-  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""
+  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""
   trap 'set -- "$?"; _line_carry_end; _line_drain_drop "rc$1"' EXIT
   trap 'exit 143' TERM
   _line_me
@@ -1949,7 +1952,7 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # batch from the record; any other rc ends every row the batch still holds.
 _line_carry() {  # <plan> <rec> <root> <again>
   local plan="$1" rec="$2" root="$3" again="$4" head all row com cand cbase sui br tr base bbase rows
-  local top ttr suites debt c rc s said held=""
+  local top ttr suites debt c rc s said cands held=""
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under (D21)
   _line_lease_open "${_LINE_BATCH%%$'\t'*}" || return 2
   while :; do
@@ -1963,7 +1966,7 @@ _line_carry() {  # <plan> <rec> <root> <again>
     # one with an entry ahead cuts the batch before it, so it waits for the next batch, built on what is then the head.
     IFS=$'\t' read -r top _ _ _ _ ttr LINE_SID debt LINE_DEBT_TOKEN <<< "${_LINE_BATCH##*$'\n'}"
     [ "$LINE_SID" != - ] || LINE_SID=""
-    rows=""; bbase=""; suites=""
+    rows=""; bbase=""; suites=""; cands=""
     while IFS=$'\t' read -r -u 3 row _ com _ base cand _ sui _ cbase _ br tr; do
       case $'\n'"$_LINE_BATCH" in *$'\n'"$row"$'\t'*) ;; *) continue ;; esac
       if [ "$base" = - ]; then sleep "$LINE_POLL"; continue 2; fi
@@ -1993,14 +1996,17 @@ _line_carry() {  # <plan> <rec> <root> <again>
         case $rc in 0) ;; 1) _line_ended "$row" 1; return 0 ;; 3) _line_ended "$row" 2; return 0 ;; *) return 2 ;; esac
         _LINE_CHECKED="$_LINE_CHECKED $cand" ;;
       esac
-      rows="${rows:+$rows,}$row"; [ -n "$bbase" ] || bbase="$cbase"; suites="${suites:+$suites,}$sui"
+      rows="${rows:+$rows,}$row"; cands="${cands:+$cands,}$cand"; [ -n "$bbase" ] || bbase="$cbase"; suites="${suites:+$suites,}$sui"
       [ "$row" != "$top" ] || break
     done 3<<LINE_ALL
 $all
 LINE_ALL
     # The top's candidate is the batch's. Its suites are the rows', each named once, in the order first named.
     suites="$(printf '%s' "$suites" | awk -v RS=, '$0 != "none" && !h[$0]++ { o = o (o == "" ? "" : ",") $0 } END { print (o == "" ? "none" : o) }')"
-    [ "$_LINE_SAID" = "$rows@$cand" ] || { line_event "$plan" batch "rows=${rows}" "commit=${cand}" >/dev/null; _LINE_SAID="$rows@$cand"; }
+    # A batch is named by its top, the one commit its rows' suites prove: a batch formed again after a return has another.
+    LINE_BATCH_ID="${cand:0:12}"
+    [ "$_LINE_SAID" = "$rows@$cand" ] || { line_event "$plan" batch "id=$LINE_BATCH_ID" "rows=${rows}" "base=${bbase}" "commit=${cand}" \
+      "tree=$(git rev-parse -q --verify "$cand^{tree}")" >/dev/null; _LINE_SAID="$rows@$cand"; }
     # 3. THE PROOF, A DRAIN: each named suite not yet green on this
     # candidate, as many runners at once as the gate answers: before the pass's first runner, and again as
     # each one ends, the drain asks `gate_width_ask` for this landing and starts exactly that many
@@ -2078,10 +2084,12 @@ LINE_ALL
         gate) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
           _wt_refuse "gate-unavailable row=${top} suite=${s} — ${LINE_LOG}"; return 2 ;;
         *) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
-           # A NEW RED IN A BATCH OF SEVERAL: the batch is cut to its first row, proved alone; the rest wait for the next.
-           [ "$rows" = "$top" ] || { _LINE_BATCH="${_LINE_BATCH%%$'\n'*}"; continue 2; }
-           line_returned_event "$plan" "row=${top}" why=red "detail=${c}" "log=${c}" >/dev/null
-           printf 'RED %s %s %s\n' "$top" "$s" "$c"; _line_run "tail -n 40 $(_wt_shquote "$c")"; _line_ended "$top" 1; return 0 ;;
+           # A NEW RED finds its row over the stack (`_line_bisect`); the rest are stacked again in the next batch.
+           _line_bisect "$plan" "$rec" "$head" "$s" "$rows" "$cands" "$bbase"; rc=$?
+           [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && continue 2; return 2; }
+           row="$LINE_CULPRIT"; c="$LINE_LOG"
+           line_returned_event "$plan" "row=${row}" why=red "detail=${c}" "log=${c}" >/dev/null
+           printf 'RED %s %s %s\n' "$row" "$s" "$c"; _line_run "tail -n 40 $(_wt_shquote "$c")"; _line_ended "$row" 1; return 0 ;;
       esac
     done
     # 4. THE PUBLISH, once the batch's first row is first in line on the accepted head (line_publish asks both again, locked).
@@ -2467,14 +2475,19 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree>
   printf '%s\n' "${last:-RETURNED ${2}}"; return 1
 }
 
+# A VERDICT PROVES ITS SUITE GREEN only when it reads green and the gate admitted its run (admitted= an epoch); a whole
+# run's fact (kind=regression) is judged by the floor's own grammar, and a line with no admitted= is the older shape no
+# writer makes now. A log with no end line is never green (`_line_verdict`). The line, the proof records and the release
+# proof read a green through this one function, so a person's word or an exit of 0 proves nothing.
+_LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
 # THE VERDICT AT A COMMIT: <suite> is proved at <commit> when the record's latest green, red or absent verdict for it
-# at that commit, of any row, is not red (`absent`: the row removed the suite). It prints the commit.
+# at that commit, of any row, is a green (`line_green`) or absent (the row removed the suite). It prints the commit.
 # A verdict is keyed by the commit it ran at: an argument that is not a commit id proves nothing.
 _line_proved() {  # <rec> <suite> <commit> -> the commit, when proved
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
-  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" "$_LINE_FIELDS_AWK"'
+  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
     line_ev() == "verdict" && line_kv("commit") == c && line_kv("suite") == s {
-      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") ok = (v != "red") }
+      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") ok = (v == "absent" || line_green()) }
     END { if (!ok) exit 1; print c }' 2>/dev/null
 }
 
@@ -2559,6 +2572,50 @@ EOT
            "cause=${cause}" "against=${against}" >/dev/null
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
   fi
+}
+# THE RED'S ROW, for a new red of <suite> on the batch's top: the suite alone is run over the stack's prefixes, halving
+# the rows between the last prefix that adds no failing line over the head and the first that does; a prefix with a
+# verdict of its own is not run again. That first row's own commit is run once more, and the row is returned
+# (LINE_CULPRIT, LINE_LOG the log of the red before it) only when that run is red too: a red seen in two runs. A batch
+# of one is its own first prefix. rc 1, nobody returned and the pass starts again: the second run was not red (a green
+# there stands, so a red seen once lands; a run with no verdict cuts the batch to its first row), or the base moved
+# under a run. rc 2 refused.
+_line_bisect() {  # <plan> <rec> <head> <suite> <rows, comma-joined> <their candidates> <the first row's base>
+  local lo=0 hi l R C
+  IFS=, read -r -a R <<< "-,$5"; IFS=, read -r -a C <<< "$7,$6"
+  hi=$((${#R[@]} - 1))
+  while [ $((hi - lo)) -gt 1 ]; do
+    l=$(((lo + hi) / 2))
+    [ -n "$(_line_head_verdict "$2" "${C[l]}" "$4")" ] || _line_probe "$1" "$2" "${R[l]}" "${C[l]}" "$4" "${C[l-1]}" || return
+    if _line_new_red "$2" "${C[l]}" "$4" "$3"; then hi=$l; else lo=$l; fi
+  done
+  l="$(_line_head_verdict "$2" "${C[hi]}" "$4")"
+  _line_probe "$1" "$2" "${R[hi]}" "${C[hi]}" "$4" "${C[hi-1]}" || return
+  if ! _line_new_red "$2" "${C[hi]}" "$4" "$3"; then
+    [ "$LINE_RESULT" = green ] || _LINE_BATCH="${_LINE_BATCH%%$'\n'*}"
+    return 1
+  fi
+  LINE_CULPRIT="${R[hi]}"; LINE_LOG="${l#*$'\t'}"
+}
+# ONE RUN OF <suite> AT A PREFIX of the stack, <row>'s candidate, in the batch's landing tree (every run of the pass is
+# stopped first), its verdict written for <row> naming the suite it probes. rc 0 written; 1 the base moved; 2 refused.
+_line_probe() {  # <plan> <rec> <row> <commit> <suite> <the row's base>
+  landing_tree_point "$_LINE_LT" "$4" || return 2
+  _line_room_one "$1" "$2" "$3" "$6" || { [ "$LINE_RESULT" = replaced ] && return 1; return 2; }
+  _line_prove "$1" "$2" "$3" "$4" "$6" "$_LINE_LT" "$5"; _LINE_GRANT=0; _LINE_ASK=1
+  case "$LINE_RESULT" in green|red|none|discarded) ;; replaced) return 1 ;; *) return 2 ;; esac
+  LINE_PROBE="$5" _line_verdict_put "$1" "$3" "$4" "$5" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
+  [ "$LINE_RESULT" != discarded ]
+}
+# 0 when <suite>'s latest run at <commit> is red with a failing line the head's run lacks: any red, when the head's run
+# is green or the suite is a Lands-on command, which no line judges.
+_line_new_red() {  # <rec> <commit> <suite> <head>
+  local r l hr hl
+  IFS=$'\t' read -r r l <<< "$(_line_head_verdict "$1" "$2" "$3")"
+  [ "$r" = red ] || return 1
+  IFS=$'\t' read -r hr hl <<< "$(_line_head_verdict "$1" "$4" "$3")"
+  [ "$hr" = red ] && ! bionic_lands_cmd "$3" >/dev/null || return 0
+  [ "$(_line_new_fails "$l" "$hl")" -gt 0 ]
 }
 # THE CAUSE OF A STANDING RED. A standing red is red on the candidate and at the
 # accepted head alike. It is `environment` when a run of the same suite on the same code disagrees: a green
@@ -2855,9 +2912,12 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
 # admission (its request's promise=) and the gate's own measure of it (ended less admitted), `-` for a run never
 # admitted, a run stopped before it ended, and a verdict no run wrote (absent). asked= and behind= go after admitted=, from
 # LINE_ASKED and LINE_BEHIND (`_line_ask`), and only on a run the drain asked room for.
+# A run the drainer makes names its batch (LINE_BATCH_ID) and the tree of the commit it ran at; a run over a prefix of
+# the stack names the suite it probes (LINE_PROBE).
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
-    ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}"
+    ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \
+    ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID" "tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"}
 }
 # THE PASS'S SUITES, in the order named. For each: its suite (_LINE_DS), its runner's pid (_LINE_DP: empty
 # until started, `-` for a red judged from its log), result file (_LINE_DR), log (_LINE_DL) and the width it
