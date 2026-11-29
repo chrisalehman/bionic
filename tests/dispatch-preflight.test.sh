@@ -16,26 +16,18 @@
 #
 # Usage: bash tests/dispatch-preflight.test.sh
 #
-# FOUR SHARDS, ONE SUITE. This suite ran for
-# 1,462 s at width 4, the longest in the roster, so it is split by section into four files
-# that the runner schedules side by side. Each is a gating suite by location, and each passes
-# alone:
-#
-#   dispatch-preflight.test.sh     §CAP … §role-class, then §no-listagents
-#   dispatch-preflight-2.test.sh   S1 … S22
-#   dispatch-preflight-3.test.sh   §combined … §two-deliverables
-#   dispatch-preflight-4a.test.sh  S10h … §LR       (two parts; the helpers they share
-#   dispatch-preflight-4b.test.sh  §T72 … §FILES     are in tests/dispatch-preflight-4.prelude.sh)
+# THE SHARDS, ONE SUITE. The suite is split by section into shards that the runner schedules
+# side by side; each names its sections in its own header, is a gating suite by location, and
+# passes alone.
 #
 # What every shard needs and no section owns is in tests/dispatch-preflight.prelude.sh: the
 # fixtures, the sandbox and its traps, run_gate and the payload builders, and the helpers and
 # constant strings that a section defined and a section in another shard reads. Each shard
 # sources the framework itself, then the prelude, which loads the shared libraries. The one fixture
-# that crosses sections, the decoy roster file S10h plants and §RECORDER reads, is kept in
-# one shard by moving S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
+# that crosses sections, the decoy roster file S10h plants and §RECORDER reads, stays in
+# one shard by keeping S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
 # over every payload driven before it, so it closes the shard that drives the most; it sweeps
-# that shard's traffic, not the whole suite's. The sum of the four shards' checks is the
-# unsplit suite's count.
+# that shard's traffic, not the whole suite's.
 
 set -uo pipefail
 
@@ -128,8 +120,7 @@ expect_eq "§CAP-USER.2 source=override writers=1 with one open row → REFUSED"
 expect_contains "§CAP-USER.2b …on the writer count" "writers: budget=1 open=1 with-this-dispatch=2" "$GATE_VERR"
 
 # r22c6 — max_writers IS NOT writers. The field is read whole: `max_writers=9 writers=1`
-# carries a ceiling of ONE, so one open row refuses the second dispatch (the 9-vs-3 defect,
-# triage-D, at this wall's own numbers).
+# carries a ceiling of ONE, so one open row refuses the second dispatch.
 REPO=$(make_repo r22c6 yes)
 write_attestation "$REPO" "$SID_A"
 s22_set_budget "$REPO" "max_writers=9 writers=1 suites=9 worktrees=9 test_jobs=4 source=user"
@@ -612,8 +603,8 @@ fi
 # status in the answer, so nothing but the status can explain the verdict.
 
 section "§WHOLE-RUN-ADMITTED — the dispatch wall holds no whole-run rule: regression-run is the one that refuses"
-# The one-whole-run rules left this wall: a whole run beside an open build row, and a second whole run on the plan,
-# are both admitted here; the regression verb refuses a run beside an open build row or at a head that has one.
+# A whole run beside an open build row, and a second whole run on the plan, are both admitted
+# here; the regression verb refuses a run beside an open build row or at a head that has one.
 # FIXTURE FIDELITY: pf_repo's real repository on its working branch; the gate journals each admitted run.
 # fails-when: the wall refuses a whole run, or names approve regression-2.
 REPO=$(pf_repo rwr1)

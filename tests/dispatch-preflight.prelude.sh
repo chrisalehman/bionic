@@ -5,17 +5,15 @@
 # suites and not the whole roster. A shard sources resolve-roots.sh and the framework
 # first, then this file, which loads the shared libraries every shard calls.
 #
-# THE FIRST PART is the unsplit suite's own prelude, unchanged: the paths of the code under
-# test, the scaffold readers, the sandbox and its cleanup trap, the payload builders, run_gate,
-# the fixture-loss guard and its DEBUG trap, and the attestation writers.
+# THE FIRST PART is the shared prelude: the paths of the code under test, the scaffold
+# readers, the sandbox and its cleanup trap, the payload builders, run_gate, the
+# fixture-loss guard and its DEBUG trap, and the attestation writers.
 #
 # THE MAP FOLLOWS THIS FILE. tests/lib/impact.sh takes a `tests/*.prelude.sh` a suite sources
-# as a transitive hop, like a tests/lib helper, so every path
-# named here reaches each shard. An edit to this file reaches the four shards and no more.
+# as a transitive hop, like a tests/lib helper, so every path named here reaches each shard.
 #
-# THE SECOND PART holds what a section defined and a section in another shard reads:
-# helpers and constant strings, each block moved whole from the section named above it,
-# with a pointer left where it was.
+# THE SECOND PART holds what a section defines and a section in another shard reads:
+# helpers and constant strings, each block headed by the section it comes from.
 
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 DP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -134,8 +132,7 @@ Suites: tests/widget.test.sh'
 #
 # Entry-shape helpers, copied from tests/live-agents.test.sh — the one file that owns
 # the real transcript entry shapes (assistant tool_use / user tool_result / user
-# plain-string prompt), per this task's brief ("build transcript fixtures by copying
-# the fixture helpers' shapes from tests/live-agents.test.sh").
+# plain-string prompt).
 
 json_str() { printf '%s' "$1" | jq -Rs .; }
 
@@ -341,10 +338,9 @@ run_gate() {  # <payload-json>
     _dp_line=$(printf '%s\n' "$GATE_ERR" | /usr/bin/grep '^bionic: ' || true)
     if [ -z "$_dp_line" ]; then
       # THE ONE REFUSAL SITE THE RULED WORDING TABLE DOES NOT COVER. `live-agents:` at
-      # dispatch-preflight.sh (the STALE/NONE roster answer) is a refusal the task-12
-      # table has no row for, so task 13 left its text alone rather than inventing
-      # wording for it. It is counted here by name so the gap is a fact on the record and
-      # a SECOND uncovered site would show up as an unnamed one.
+      # dispatch-preflight.sh (the STALE/NONE roster answer) has no row in the table, so
+      # its text stands as it is. It is counted here by name so the gap is a fact on the
+      # record and a SECOND uncovered site would show up as an unnamed one.
       DP_E1_UNCOVERED=$(( ${DP_E1_UNCOVERED:-0} + 1 ))
       case "$GATE_ERR" in
         *"live-agents: "*) : ;;
@@ -367,13 +363,10 @@ run_gate() {  # <payload-json>
   # path, the pasteable Fix lines, the candidate list) is `detail`, which reaches a
   # reader only under BIONIC_WALL_VERBOSE=1. `$GATE_ERR` is the LINE; `$GATE_VERR` is
   # the line plus the detail.
-  # ONLY WHEN THE FIRST DRIVE REFUSED. An allowed dispatch JOURNALS a roster row, so a
-  # second drive of an accepted call would append a second row and every counting arm in
-  # this suite would read two where the gate wrote one. Measured, not guessed: an
-  # ungated second drive turned "exactly one row was appended" into two.
-  # ON A DENY TOO. The gate exits 0 there, and the reason a second drive is gated at
-  # all is that an ALLOWED dispatch journals a roster row — a deny journals nothing, because
-  # the findings are spent above the journal.
+  # ONLY WHEN THE FIRST DRIVE REFUSED, on a deny too (the gate exits 0 there). An
+  # allowed dispatch JOURNALS a roster row, so a second drive of an accepted call would
+  # append a second row and every counting arm in this suite would read two where the
+  # gate wrote one; a deny journals nothing, because the findings are spent above the journal.
   GATE_VERR=""
   if [ "$GATE_ST" -ne 0 ] || [ -n "$GATE_DENY" ]; then
     if [ -n "$GATE_CONFIG_DIR" ]; then
@@ -385,11 +378,7 @@ run_gate() {  # <payload-json>
       GATE_VERR=$(printf '%s' "$1" | env $GATE_ENV BIONIC_WALL_VERBOSE=1 bash "$GATE" 2>&1 >/dev/null)
     fi
   fi
-  # §no-listagents SWEEP. NOT a per-arm assertion: the
-  # criterion is "no brief in ANY state", and an arm-by-arm check would only ever cover
-  # the states somebody remembered to write. Every payload this suite drives passes
-  # through here — allowed and refused alike, line and detail — and the counter is read
-  # once in the §no-listagents section at the end of the file.
+  # §no-listagents SWEEP again, over the line and the detail (as above).
   case "$GATE_VERR" in
     *"call ListAgents"*) DP_NLA_HITS="${DP_NLA_HITS:-}[detail: $GATE_VERR] " ;;
   esac
@@ -422,10 +411,9 @@ probe_env_on() {
 }
 probe_env_on
 
-# roster readers (task 4/3)
+# roster readers
 #
-# BY KEY, never by position — the same rule the attestation and the observation
-# record already follow (checklist A6), so an added field is inert here.
+# BY KEY, never by position, so an added field is inert here.
 # The roster's file is named by the production library's `roster_path`, which roster-row.sh has loaded.
 type -t roster_path >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" || exit 1
 # THE LIVE LAUNCH LINE, never the bookkeeping. The dispatch wall records a launch `launching` before it judges it
