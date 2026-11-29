@@ -37,7 +37,8 @@
 #   §TERM              a waiter killed with TERM hands its request back; the row's
 #                      next ask resumes its number and asked=. Mutation: the trap removed ends it
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
-#   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs
+#   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs;
+#                      a suite of it asked by its own name is admitted under that budget, a named budget refuses one outside it
 #   §COST              a booked run's cores ride its cost line's fourth field, capped at the machine and floored
 #                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
@@ -135,6 +136,7 @@ expect_regex "PR.0 resources.sh's reader names one suite's cost in cores, a posi
 #   CHILD=<n>  once admitted, run asker <n> for the same kind and key as a CHILD of this
 #              process, with BIONIC_GATE_ADMIT=<id>, before holding
 #   CHILD_ADMIT=<v>  the child's BIONIC_GATE_ADMIT is <v> instead of <id>; `-` leaves it unset
+#   CHILD_KIND=<k> CHILD_KEY=<k>  the child asks for <k> instead of the parent's kind or key
 #   ENDFIRST=1 once admitted, gate_end <id> 0 before running CHILD (the admission is over)
 #   WORK=<sh>  once admitted, run <sh> as a child before holding (processor time for `times`)
 #   PLANT_CPU=[<a>:]<s>  the children's processor time `times` reports at gate_end is <s> seconds (<a> at the ask)
@@ -160,9 +162,10 @@ if [ "$rc" != 0 ]; then
 fi
 [ "${ENDFIRST:-0}" != 1 ] || gate_end "$id" 0
 if [ -n "${CHILD:-}" ]; then
-  ( kid="$CHILD"; adm="${CHILD_ADMIT-$id}"; unset CHILD CHILD_ADMIT ENDFIRST HOLD WORK
+  ( kid="$CHILD"; adm="${CHILD_ADMIT-$id}"; ck="${CHILD_KIND:-$kind}"; cy="${CHILD_KEY:-$key}"
+    unset CHILD CHILD_ADMIT CHILD_KIND CHILD_KEY ENDFIRST HOLD WORK
     if [ "$adm" = - ]; then unset BIONIC_GATE_ADMIT; else export BIONIC_GATE_ADMIT="$adm"; fi
-    bash "$0" "$d" "$kid" "$kind" "$key" 0 )
+    bash "$0" "$d" "$kid" "$ck" "$cy" 0 )
 fi
 [ -z "${WORK:-}" ] || bash -c "$WORK"
 [ -z "${PLANT_CPU:-}" ] || times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU#*:}"; }
@@ -958,6 +961,29 @@ AGENT=regression_89abcdef ask_fg wb whole tests/run.sh 0 >/dev/null
 expect_eq "WH.5 control: an object whose budget does not name run.sh is refused its whole run (75)" "75" "$(rc_of wb)"
 expect_contains "WH.5b …by the budget, naming the object as booked.sh spells it" \
   "a whole run is not on regression_89abcdef's budget" "$(cat "$D/wb.err" 2>/dev/null)"
+# A SUITE OF THE WHOLE RUN, ASKED BY ITS OWN NAME. Each worker of the whole run asks for its own suite,
+# `work <file name>`, and runs under the run's admission when the gate believes the id handed down. A
+# believe that cannot be made (the lock not had in its bound, an ancestor walk ps does not answer) leaves
+# the ask to the budget, which is read before the lineage that would find the run; so here the id is not
+# handed down (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the budget admits a
+# suite key only by its name, so the run's own budget, run.sh, refuses a suite of that run (rc 75).
+for WS in stop.test.sh runner-width.test.sh; do
+  WSN="ws-${WS%%.*}"
+  AGENT=regression_0123abcd HOLD=1 CHILD="$WSN" CHILD_KIND=work CHILD_KEY="$WS" CHILD_ADMIT=- \
+    ask_bg "$WSN-run" whole tests/run.sh 0
+  wait_for 20 has "$WSN.rc"
+  expect_eq "WH.6 $WS, asked by its name inside regression@<h8>'s whole run with no id believed, runs under the run's admission (run rc|suite rc|suite's id is the run's)" \
+    "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$([ -n "$(id_of "$WSN")" ] && [ "$(id_of "$WSN")" = "$(id_of "$WSN-run")" ] && echo yes || echo no)"
+  release "$WSN-run"
+done
+# The named budget still holds: a suite outside it is refused by the budget, and its own suite is admitted.
+AGENT=regression_89abcdef ask_fg wn work stop.test.sh 0 >/dev/null
+expect_eq "WH.7 control: an object whose budget names a.test.sh is refused stop.test.sh (75)" "75" "$(rc_of wn)"
+expect_contains "WH.7b …by the budget, naming the suite" \
+  "stop.test.sh is not on regression_89abcdef's budget" "$(cat "$D/wn.err" 2>/dev/null)"
+AGENT=regression_89abcdef ask_fg wa work a.test.sh 0 >/dev/null
+expect_eq "WH.7c …and is admitted its own a.test.sh (0)" "0" "$(rc_of wa)"
+( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wa)" 0 ) >/dev/null 2>&1
 cd "$WH_HERE" || exit 1
 reap
 
