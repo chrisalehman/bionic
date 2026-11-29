@@ -557,8 +557,13 @@ expect_regex "with its ask still listed" "$SA" "$(sitrep_asks)"
 section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 export TMPDIR="$SB/kept"
-kept() {  # <place|facts> -> each kept file of that kind (facts kept first by a reader, as the tick keeps them) made to read step 9, delivered, its key kept; then what it serves
-  local f b; [ "$1" != facts ] || ( _proof_facts "$GP" >/dev/null ); for f in "$TMPDIR/bionic-$1-"*/*; do
+# The place is kept first by a hook's own process outside a held command, never left to this shell's bind: a shell
+# judges the place's directory once, and each world below takes that directory away under it, so a reader in this
+# shell keeps no place after the first world.
+kept() {  # <place|facts> -> each kept file of that kind (facts kept first by a reader, as the tick keeps them; the place by a process of its own, as a hook outside a command keeps it) made to read step 9, delivered, its key kept; then what it serves
+  local f b
+  if [ "$1" = facts ]; then ( _proof_facts "$GP" >/dev/null ); else bash -c '. "$1/proof.sh" && proof_step_held "$2"' _ "$LIB" "$GP" >/dev/null; fi
+  for f in "$TMPDIR/bionic-$1-"*/*; do
     b="$(sed '2,$ { s/^n=5$/n=9/; s/|n=5|/|n=9|/; s/^state=open$/state=delivered/; }' "$f")" && printf '%s\n' "$b" > "$f"; done
   if [ "$1" = place ]; then proof_step_held "$GP"; else _proof_ask "$GP" reader_q_step "$GP"; fi
 }
