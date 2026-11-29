@@ -5,14 +5,12 @@
 # script against a fixture built to exercise that script's own branches. None of
 # them ever asked the whole-product question: take a machine with NOTHING on it,
 # run `/bionic:setup` and answer yes to everything, and is the machine then in
-# the state the plugin claims to leave it in? On 2026-08-22 the answer was no —
-# ccstatusline's layout file was never copied and the notebooklm skill was never
-# installed — and `/bionic:doctor` said "nothing to do" over both, because every
-# probe asked "is this registered" rather than "is this in the state setup leaves
-# it in". Nothing in the suite could see it, because nothing in the suite ever
-# started from an empty $HOME.
+# the state the plugin claims to leave it in? A doctor whose every probe asks "is
+# this registered" rather than "is this in the state setup leaves it in" says
+# "nothing to do" over a layout file never copied or a skill never installed, and
+# only a suite that starts from an empty $HOME can see it.
 #
-# So this suite is the missing one: empty $HOME → `setup.sh --all` all-yes →
+# So this suite runs: empty $HOME → `setup.sh --all` all-yes →
 # `doctor.sh` → assert against a MANIFEST of files, not against a report's own
 # summary line → `remove.sh --all` all-yes → assert the manifest is gone.
 #
@@ -24,13 +22,11 @@
 # asserted too, but as a SECOND question ("does the report agree with the
 # machine"), never as the first.
 #
-# `~/.claude/CLAUDE.md` IS THE USER'S OWN FILE, AND SINCE wave-27 (D16) SETUP OFFERS
-# ONE THING FOR IT: bionic's working principles, between markers, written only on
-# a yes. Before that, AC-7 held that nothing the plugin does may create the file
-# (bionic gave up managing memory on 2026-08-20). The all-yes run now does create
-# it, so the manifest asserts it holds EXACTLY bionic's block and nothing else, and
-# Group 5 asserts remove takes it back to no file at all. The negative that
-# survives is `$HOME/CLAUDE.md`, a file no item names, beside the positive.
+# `~/.claude/CLAUDE.md` IS THE USER'S OWN FILE, AND SETUP OFFERS ONE THING FOR IT:
+# bionic's working principles, between markers, written only on a yes. The all-yes
+# run creates it, so the manifest asserts it holds EXACTLY bionic's block and nothing
+# else, and Group 5 asserts remove takes it back to no file at all. The negative
+# beside the positive is `$HOME/CLAUDE.md`, a file no item names.
 #
 # HERMETIC, AND WHAT THAT COSTS. `$HOME` is a fixture directory and PATH is
 # REPLACED (not prefixed) by a bin dir this suite builds, so a real brew, npm, uv
@@ -62,19 +58,14 @@
 # NEW kind (a github-skill, a marketplace plugin) needs a new arm in the shim
 # block — that is the one place this suite has to be extended by hand.
 #
-# The rows that
-# pinned a REPORT'S WORDING were rewritten to read a row's state marker, or
-# deleted where the claim was already carried by a claim about bytes. Every
-# negative now has a positive on the same extractor and the same fixture, and no
+# Every negative has a positive on the same extractor and the same fixture, and no
 # extractor's empty return is read as an answer before that extractor has been
-# seen to return something (.claude/rules/test-harness.md,
-# "Anti-vacuity"). And the manifest grew the rc item — the
-# `claude()` shell function wave-03 added to setup's roster — because a
-# pristine-install manifest that does not carry setup's newest write target is
-# describing last month's product.
+# seen to return something (.claude/rules/test-harness.md, "Anti-vacuity"). The
+# manifest carries the rc item — the `claude()` shell function setup's roster
+# writes — because a pristine-install manifest must carry every target setup writes.
 #
-# WHY THE FIXTURE $HOME IS NOT QUITE EMPTY ANY MORE. It starts empty, and that is
-# still asserted; then exactly ONE file is planted, a `.zshrc` holding three lines
+# WHY THE FIXTURE $HOME IS NOT QUITE EMPTY. It starts empty, and that is asserted;
+# then exactly ONE file is planted, a `.zshrc` holding three lines
 # that are not bionic's. An rc item cannot be measured on a machine with no rc,
 # and a machine with no rc is not the pristine case anyway — a zsh user has a
 # .zshrc before they have bionic. The plant is the USER'S file, and every rc
@@ -246,18 +237,15 @@ exit 0
 UVSHIM
 chmod +x "${SHIMSRC}/uv"
 
-# TODO(T10 final regression, once T4 and T12 merge): two more dep `kind`s arrive with
-# those merges — T4's roster rows add a `github-skill` kind and T12's notification
-# channel row adds a `marketplace-plugin` kind. Neither has a shim arm yet. If this
-# suite reds on a row of either kind, add its arm here the same way `sync` was added
-# above — that is the one place this suite is extended by hand (see the file header).
+# A dep `kind` with no shim arm here (a `github-skill`, a `marketplace-plugin`) reds
+# this suite on a row of that kind: add its arm the same way `sync` was added above —
+# that is the one place this suite is extended by hand (see the file header).
 
 # ─── notebooklm, and the one thing it does that matters here
 #
 # THE SECOND HALF OF THE INSTALL. `uv tool install notebooklm-py` puts a CLI on
-# PATH; the old bootstrap then ran `notebooklm skill install`, which is what wrote
-# `~/.claude/skills/notebooklm/SKILL.md`. That second command is the step the
-# plugin port dropped. This shim implements it — writing a real file into the
+# PATH; `notebooklm skill install` is what writes `~/.claude/skills/notebooklm/SKILL.md`,
+# and this shim implements it — writing a real file into the
 # fixture HOME — so the assertion "the SKILL.md is there after setup" measures
 # whether SETUP RAN THE COMMAND, and nothing else. It is the same reason the brew
 # shim really creates binaries: a stub that wrote nothing would make the
@@ -350,18 +338,11 @@ chmod +x "${BIN}/npm"
 
 # ─── pnpm: a plain recorder
 #
-# CORRECTED 2026-08-22 (Step-6 critic F1). What this note used to say — that
-# `_dep_check_pnpm_store` answers `unknown` by construction because a
-# content-addressable cache has no installed-state — is exactly the premise the
-# 2026-08-22 ruling reversed: the probe reads `pnpm store path` and then
-# index.db, and answers a real yes/no like every other row.
-#
-# The true statement is narrower, and it is about THIS FIXTURE rather than about
-# the product: the shim is a recorder, so `pnpm store path` prints nothing, the
-# probe stops at its "no store to read" guard, and the `motion` row renders `–`.
-# Group 4 expects `unknown` for that one row for this reason and no other. A
-# shim that faked a store would be building an index.db, not a fake surface —
-# worth doing when a wave wants `motion` measured; it is not this wave.
+# The probe reads `pnpm store path` and then index.db, and answers a real yes/no
+# like every other row. In THIS FIXTURE the shim is a recorder, so `pnpm store path`
+# prints nothing, the probe stops at its "no store to read" guard, and the `motion`
+# row renders `–`. Group 4 expects `unknown` for that one row for this reason and no
+# other. A shim that faked a store would be building an index.db, not a fake surface.
 { printf '#!/bin/bash\n'
   printf 'echo "pnpm $*" >> "$BIONIC_TEST_CALLS"\n'
   printf 'exit 0\n'
@@ -566,8 +547,8 @@ fresh_home() {
 }
 
 # ONE ENV BLOCK FOR ALL THREE SCRIPTS, and it deliberately overrides no root.
-# `HOME` is the fixture and everything else defaults off it — which is exactly
-# the resolution the incident happened in. `CLAUDE_PLUGIN_ROOT` and its BIONIC_
+# `HOME` is the fixture and everything else defaults off it, as on a real machine.
+# `CLAUDE_PLUGIN_ROOT` and its BIONIC_
 # twin name the real payload, because that is what an installed plugin's scripts
 # see and what the ccstatusline layout is copied FROM.
 #
@@ -607,8 +588,8 @@ RC_FILE_FIX="${HOME_FIX}/.zshrc"
 #
 # A single-quoted shell constant's contents, in pure bash. These values are
 # box-drawing and check glyphs, and neither awk nor sed may be asked to compare
-# them: macOS /usr/bin/awk compares multibyte glyphs byte-blind, which is how 23
-# rows of Group 4 came to be vacuous once already (Step-6 critic F1).
+# them: macOS /usr/bin/awk compares multibyte glyphs byte-blind, which would make
+# Group 4's rows vacuous.
 const_from() {  # <file> <name>
   local file="$1" name="$2" line v
   while IFS= read -r line || [ -n "$line" ]; do
@@ -698,12 +679,10 @@ expect_true "payload/scripts/setup.sh exists"  test -f "$SETUP_SH"
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 expect_true "payload/scripts/remove.sh exists" test -f "$REMOVE_SH"
 expect_true "the shipped ccstatusline layout exists" test -f "$CCSTATUSLINE_SHIPPED"
-# DELETED AT THE REVIVE: a row asserting `command -v jq`. The
-# hard guard above the fixture block now exits the suite when jq is missing, so
-# this row is reached only on a machine that has it — it could not fail, which is
-# the definition of the assertion this wave was told to delete. The four rows
-# beside it stay because they still can: with those files removed from a copy of
-# the checkout, each one goes red (captures/freshhome--payload-files-missing.txt).
+# No row asserts `command -v jq`: the hard guard above the fixture block exits the
+# suite when jq is missing, so such a row could not fail. Each of the four rows here
+# goes red with its file removed from a copy of the checkout
+# (captures/freshhome--payload-files-missing.txt).
 
 fresh_home
 build_pkg_map
@@ -776,16 +755,12 @@ expect_match "the substrate install reached brew" '*brew install*' "$(cat "$CALL
 
 # Group 3 — THE MANIFEST.
 #
-# THE TWO ROWS THIS SUITE WAS WRITTEN FOR still carry their incident tags in
-# their labels. Both were red the day it was written — `_dep_install_statusline`
-# recorded the statusLine COMMAND and never copied the layout the payload ships,
-# and the uv-tool arm installed the notebooklm CLI without ever running
-# `notebooklm skill install` — and T1/T2 fixed both. The tags stay so that a
-# future red on either is recognisable as the same defect coming back rather than
-# as a new one.
+# THE TWO ROWS THIS SUITE WAS WRITTEN FOR carry their incident tags in their labels:
+# the statusLine layout copied, and `notebooklm skill install` run. The tags stay so
+# that a future red on either is recognisable as the same defect coming back rather
+# than as a new one.
 #
-# THE RC ITEM JOINED THE MANIFEST AT THE REVIVE. It is the
-# newest thing setup writes and the only write target that is a file the USER
+# THE RC ITEM is the only write target that is a file the USER
 # already owned, which makes it two claims rather than one: bionic's block holds
 # what env.sh says it holds, AND every byte that was not bionic's is still where
 # the user left it.

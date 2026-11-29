@@ -1,13 +1,11 @@
 #!/bin/bash
 # tests/context.test.sh — payload/scripts/lib/context.sh: THE ONE CONTEXT PREAMBLE
 #
-# WHAT IS UNDER TEST. Six lines that fifteen hooks used to carry a private copy of —
-# read the payload, find the cwd, find the root, resolve the session id, ask whether
-# this session engaged bionic, ask which run it is in — asked once here and answered
-# the SAME way for every caller. The census T10 ran measured seven different cwd
-# ladders, a session-id shape guard in six hooks of fifteen and three different
-# actions on an empty id; REQ-1h says that residue goes to zero rather than being
-# preserved per hook, so THIS suite is where the one reading is written down.
+# WHAT IS UNDER TEST. Six lines every hook needs — read the payload, find the cwd, find
+# the root, resolve the session id, ask whether this session engaged bionic, ask which
+# run it is in — asked once here and answered the SAME way for every caller, so no hook
+# keeps its own cwd ladder, shape guard or empty-id action, and THIS suite is where the
+# one reading is written down.
 #
 # THE EIGHT VALUES, and the fact that each is a VALUE and not an action:
 #
@@ -26,7 +24,7 @@
 #   BIONIC_WORKTREE   the linked worktree the root was mapped from, empty when
 #                     the walk mapped none
 #
-# WHY THE VERDICT IS A VALUE AND NOT A DECISION (census §4.2, pins §5.5). The four
+# WHY THE VERDICT IS A VALUE AND NOT A DECISION. The four
 # hooks carrying the 4-branch `case` do DIFFERENT things on `bound-closed`: two exit
 # 0, two blank the plan and continue, the governing skill prints a line and falls
 # through, and the evidence gate treats it as `bound-open`. A library that acted on
@@ -206,7 +204,7 @@ expect_eq "with an empty payload the cwd is still pwd" "$R_PWD" "$(field "$REC" 
 
 # THE ROOT FOLLOWS THE LADDER, which is the point of the ladder. A hook that landed on
 # the right cwd and the wrong root would answer "unarmed" from a worktree of an armed
-# session — the failure AC-10 was written for.
+# session.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "BIONIC_ROOT is resolved from whichever rung won" "$R_ENV" "$(field "$REC" root)"
 
@@ -232,7 +230,7 @@ R_PLAIN_BARE="$SANDBOX/plain-nogit"; mkdir -p "$R_PLAIN_BARE"
 
 expect_eq "the fixture really is a git repository with no .bionic" "yes"   "$([ -d "$R_PLAIN_GIT/.git" ] && [ ! -e "$R_PLAIN_GIT/.bionic" ] && echo yes || echo no)"
 
-# THE CRITIC'S TWO-REPOS DRIVE. CLAUDE_PROJECT_DIR at the git repo that is not a
+# THE TWO-REPOS DRIVE. CLAUDE_PROJECT_DIR at the git repo that is not a
 # project, the payload `.cwd` at the engaged project.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "a CLAUDE_PROJECT_DIR that is a git repo but NOT a project falls through to the payload"   "$R_PAY" "$(field "$REC" cwd)"
@@ -246,11 +244,10 @@ REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       C
 expect_eq "a CLAUDE_PROJECT_DIR that is a plain directory falls through too"   "$R_PAY" "$(field "$REC" cwd)"
 expect_eq "…and its root is the payload's project" "$R_PAY" "$(field "$REC" root)"
 
-# RUNG 2 KEEPS ITS OWN TEST, and that is deliberate. The ruling scopes the
-# project test to rung 1, where the failure was: an env var SHADOWING a project the
-# payload names. Rung 2's only successor is `pwd` — the hook process's directory,
-# which is a worse answer than the directory the tool actually ran in — so a payload
-# `.cwd` that is a directory still wins on `-d`, exactly as before.
+# RUNG 2 KEEPS ITS OWN TEST, and that is deliberate. The project test is scoped to rung 1,
+# where the failure is: an env var SHADOWING a project the payload names. Rung 2's only
+# successor is `pwd` — the hook process's directory, which is a worse answer than the
+# directory the tool actually ran in — so a payload `.cwd` that is a directory wins on `-d`.
 REC=$(probe "$R_PWD" "$(payload "$R_PLAIN_BARE")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "rung 1 refused, the payload's .cwd still wins on -d even when it is no project" "$R_PLAIN_BARE" "$(field "$REC" cwd)"
 
@@ -343,13 +340,13 @@ REC=$(probe "$SANDBOX" "$(payload "$R_BC")" CLAUDE_CODE_SESSION_ID="$SID" BIONIC
 expect_eq "bound-closed is reported, not acted on" "bound-closed" "$(field "$REC" run_word)"
 expect_eq "…and the session is still identified (return 0)" "0" "$(field "$REC" rc)"
 
-# ---- THE VERDICT IS OPT-IN (epic-23 wave-14 REQ-4, spec D5 "Hook context") ----
+# ---- THE VERDICT IS OPT-IN ----
 #
 # The scan behind this one value walks every candidate under `plans/` and `incidents/`
-# and reads each one — 28.0 ms on a one-plan fixture, about 2.8 ms more per plan a repo
-# accumulates (research R3 §6-§7) — and `payload/scripts/lib/walls.sh` holds not one
-# reference to either variable, so the five Bash walls paid all of it for an answer none
-# of them read. A caller that wants the verdict now says so.
+# and reads each one — tens of milliseconds, more per plan a repo accumulates — and
+# `payload/scripts/lib/walls.sh` holds not one reference to either variable, so the five
+# Bash walls would pay all of it for an answer none of them read. A caller that wants
+# the verdict says so.
 #
 # THE SENTINEL IS THE WHOLE SAFETY OF THE CUT, and these rows exist to pin it rather than
 # the saving. `none` is a REAL verdict — "this session is in no run" — and a caller that

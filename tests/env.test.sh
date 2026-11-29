@@ -1,5 +1,5 @@
 #!/bin/bash
-# ENVIRONMENT SETTINGS — epic-17 wave-07 task S4 (spec R4 / AC-5, AC-6, AC-7).
+# ENVIRONMENT SETTINGS.
 #
 # WHAT THIS SUITE OWNS. payload/scripts/lib/env.sh: the `env` object in the CLI's
 # own settings.json — which names bionic puts there, the merge that adds one
@@ -9,30 +9,23 @@
 #
 # WHAT IT DOES NOT OWN. How setup asks for the write, how remove asks for the
 # delete or migrates the retired ~/.zshrc block, how doctor renders the pair,
-# and the settings-writer shape env.sh delegates to. tests/setup.test.sh,
-# tests/remove.test.sh, and tests/doctor.test.sh used to cover those in turn —
-# all three were deleted at 8582861 and nothing replaced
-# them, so none of this is tested from outside this file today. This file's
-# writes still route through env.sh's own writer rather than restating it,
-# same as always.
+# and the settings-writer shape env.sh delegates to; no suite tests those from outside
+# this file. This file's writes route through env.sh's own writer rather than restating it.
 #
-# WHY "CONFIGURED" AND "LIVE" ARE TWO ARMS EVERYWHERE BELOW. On 2026-08-21 a
-# session ran with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` written to disk and absent
-# from the process — the host had launched its shell with rc files disabled — and
-# nothing bionic printed could tell those two states apart. Every read arm here
-# is therefore doubled: what the file says, and what the running process has,
-# planted independently so an implementation that answered one from the other
-# fails.
+# WHY "CONFIGURED" AND "LIVE" ARE TWO ARMS EVERYWHERE BELOW. A session can run with
+# `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` written to disk and absent from the process — a host
+# that launches its shell with rc files disabled — and the two states must read apart.
+# Every read arm here is therefore doubled: what the file says, and what the running
+# process has, planted independently so an implementation that answered one from the
+# other fails.
 #
 # HERMETIC. No network, no live ~/.claude: every arm builds its own settings
 # file under $TMP and hands its path over through BIONIC_SETTINGS_FILE, the same
 # override deps.sh reads in production. jq is the real jq — it is a hard
 # dependency of the thing under test, not a seam.
 #
-# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below — the lesson
-# tests/assert-helper-race.test.sh used to pin (deleted at 8582861, epic-18
-# wave-03; nothing replaced the pin): containment is bash `[[ == * ]]`
-# in-process, and grep runs against FILE arguments only.
+# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below: containment is bash
+# `[[ == * ]]` in-process, and grep runs against FILE arguments only.
 #
 # Usage: bash tests/env.test.sh
 
@@ -174,10 +167,7 @@ expect_false "…and the comparison goes red on it" \
 
 expect_eq "the task-list name defaults to 1" "1" \
   "$(env_run "$TMP/nonexistent.json" -- env_default CLAUDE_CODE_ENABLE_TODO_TOOLS)"
-# The third name, carried forward from the retired installer's roster at epic-18
-# T4. It was an `env-var | CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS | 1` line
-# in claude-config.txt that the port dropped silently, which is the whole class
-# this task exists to close.
+# The third name: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, defaulting to 1.
 expect_eq "the agent-teams name defaults to 1" "1" \
   "$(env_run "$TMP/nonexistent.json" -- env_default CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS)"
 expect_eq "the long-command ceiling defaults to thirty minutes, in milliseconds" "1800000" \
@@ -336,9 +326,7 @@ section "Group 7: the file's mode survives a write"
 # The `env` block is where tokens live on a lot of machines, so a settings.json
 # a user deliberately kept at 0600 must not come back at 0644 because bionic
 # wrote two of its own names into it. env.sh adds no writer of its own — it
-# calls deps.sh's. tests/remove.test.sh used to pin that writer's shape from
-# the other side; it was deleted at 8582861, so this arm is now the only test
-# exercising the mode-survival behaviour at all.
+# calls deps.sh's, and this arm is the only test of the mode-survival behaviour.
 S8="$TMP/mode.json"
 plant_settings_populated "$S8"
 chmod 600 "$S8"
@@ -349,25 +337,21 @@ env_status "$S8" -- env_unset BASH_MAX_TIMEOUT_MS
 expect_eq "…and after env_unset" "600" \
   "$(stat -f '%Lp' "$S8" 2>/dev/null || stat -c '%a' "$S8" 2>/dev/null)"
 
-# THE SETTINGS FILE THAT IS A SYMLINK (S14, the S13 class). `stat -f '%Lp'` on a
+# THE SETTINGS FILE THAT IS A SYMLINK. `stat -f '%Lp'` on a
 # symlink reports the LINK's own mode, never the file it points at — a
 # `~/.claude/settings.json` symlinked into a dotfiles repo would hand `chmod`
 # the link's mode (755) and publish the rewrite, tokens included, as
-# `rwxr-xr-x`. `stat -L` is what makes this pass; tests/remove.test.sh used to
-# carry the same arm for the writer's other two siblings, but that suite was
-# deleted at 8582861 and nothing replaced it — this arm is now the only one
-# testing the symlink case.
+# `rwxr-xr-x`. `stat -L` is what makes this pass; this arm is the only one testing
+# the symlink case.
 #
-# AND THE LINK SURVIVES (critic delta 2 N1, A6.S15.1): "wrote through the link"
-# was false of this run until S15 — the rename detached the link and left the
-# dotfiles copy holding the old content. `_dep_settings_write_jq` now resolves to
-# the final target, and the three arms below assert it.
+# AND THE LINK SURVIVES: a rename that detached the link would leave the dotfiles copy
+# holding the old content. `_dep_settings_write_jq` resolves to the final target, and
+# the three arms below assert it.
 S8_DIR="$TMP/symlink-mode"; mkdir -p "$S8_DIR/dotfiles" "$S8_DIR/home"
 plant_settings_populated "$S8_DIR/dotfiles/settings.json"
 chmod 600 "$S8_DIR/dotfiles/settings.json"
 ln -s "$S8_DIR/dotfiles/settings.json" "$S8_DIR/home/settings.json"
 S8_LINK="$S8_DIR/home/settings.json"
-# (fixture sanity check removed epic-18 W3 4/6: no production subject -- see ledger-env.md)
 env_status "$S8_LINK" -- env_set BASH_MAX_TIMEOUT_MS 1800000
 expect_true "symlink arm: env_set really wrote through the link (not vacuous)" \
   bash -c 'jq -e ".env.BASH_MAX_TIMEOUT_MS == \"1800000\"" "$1" >/dev/null' _ "$S8_LINK"
@@ -379,11 +363,8 @@ expect_eq "…and still points where it did" \
 expect_true "…and it is the dotfiles TARGET that carries the new key, not a detached copy" \
   bash -c 'jq -e ".env.BASH_MAX_TIMEOUT_MS == \"1800000\"" "$1" >/dev/null' _ "$S8_DIR/dotfiles/settings.json"
 
-# The wall, from this side: env.sh renames no tmp over a settings file of its
-# own. tests/remove.test.sh used to count the payload's settings writers and
-# pin the list, so a private writer here would have been a fifth; that suite
-# was deleted at 8582861 and nothing replaced the count, so this local check is
-# now the only wall against env.sh growing one.
+# The wall, from this side: env.sh renames no tmp over a settings file of its own,
+# and this local check is the only wall against env.sh growing a private writer.
 expect_true "…it calls the pinned one by name" \
   /usr/bin/grep -q '_dep_settings_write_jq' "$ENV_SH"
 
@@ -393,12 +374,9 @@ section "Group 8: the three callers reach this file and not around it"
 # with its own jq would be a second opinion about what bionic's environment is,
 # which is the defect this file exists to end.
 # remove.sh is the DOCUMENTED EXEMPTION and not an oversight: its standalone
-# door runs on a machine where scripts/lib/ no longer exists, so it cannot
-# source this file and carries a copy of the delete program instead. That copy
-# used to be pinned to the original by tests/remove.test.sh, the same way six
-# other literals in that script were; the suite was deleted at 8582861 and
-# nothing replaced any of those pins. setup and doctor have no such door and
-# have no excuse.
+# door runs on a machine where scripts/lib/ is gone, so it cannot source this
+# file and carries a copy of the delete program instead. setup and doctor have no
+# such door and have no excuse.
 for caller in "$SETUP_SH" "$DOCTOR_SH"; do
   expect_eq "$(basename "$caller") reaches .env through no jq of its own" "" \
     "$(/usr/bin/grep -n '\.env\[\|\.env\.\|\.env //' "$caller" || true)"
@@ -415,8 +393,8 @@ expect_true "setup.sh writes through env_set" /usr/bin/grep -q 'env_set' "$SETUP
 expect_true "doctor.sh reads through env_get and env_live" \
   bash -c 'grep -q "env_get" "$1" && grep -q "env_live" "$1"' _ "$DOCTOR_SH"
 
-# setup no longer writes to a shell rc for the environment. The export it used
-# to append is the thing that did not reach the session it was written for.
+# setup writes no shell rc export for the environment: an rc export does not reach a
+# session whose host starts its shell with rc files disabled.
 expect_eq "setup.sh appends no CLAUDE_CODE_ENABLE_TODO_TOOLS export to a shell rc" "" \
   "$(/usr/bin/grep -n 'export CLAUDE_CODE_ENABLE_TODO_TOOLS' "$SETUP_SH" || true)"
 

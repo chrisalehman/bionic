@@ -252,9 +252,9 @@ plant_agent "$I_SUB" "aworker-1111111111111111" "worker"
 IFS='|' read -r N_REPO N_TR N_SUB <<< "$(make_world nocurrent nocurrent)"
 plant_agent "$N_SUB" "aworker-1111111111111111" "worker"
 
-# An attested active world — the start gate's positive pair. task 4/2 (D-5): the
-# attestation lives at the PER-SESSION filename the gate actually reads; the old shared
-# single-slot path is not consulted, so a fixture written there attests to nothing.
+# An attested active world — the start gate's positive pair. The attestation lives at
+# the PER-SESSION filename the gate actually reads; a shared single-slot path is not
+# consulted, so a fixture written there attests to nothing.
 IFS='|' read -r T_REPO T_TR T_SUB <<< "$(make_world attested yes)"
 mkdir -p "$T_REPO/.bionic/tmp"
 printf '# attestation\nversion=1\nkind=preflight-attestation\nsession_id=%s\n' "$SID_A" \
@@ -333,7 +333,7 @@ observe() {  # <sid> <transcript> <repo> <target> [observer-agent-id]
 }
 observe "$SID_A" "$O_TR" "$O_REPO" "worker"
 
-# Stale: observed, then the target writes again (D-1's activity boundary).
+# Stale: observed, then the target writes again (the activity boundary).
 IFS='|' read -r S_REPO S_TR S_SUB <<< "$(make_world stale yes)"
 plant_agent "$S_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$S_REPO" "$SID_A" "worker" "aworker-1111111111111111"
@@ -382,7 +382,7 @@ fd_live "$X_TR" worker
 fd_live "$X_TR_B" worker
 observe "$SID_A" "$X_TR_B" "$X_REPO" "worker"
 
-# A look taken by somebody else (task 4/6, D-3): the record is fresh, this
+# A look taken by somebody else: the record is fresh, this
 # session's, and about the right target — and it is not the stopper's own.
 IFS='|' read -r B_REPO B_TR B_SUB <<< "$(make_world borrowedlook yes)"
 plant_agent "$B_SUB" "aworker-1111111111111111" "worker"
@@ -390,8 +390,8 @@ fd_roster_row "$B_REPO" "$SID_A" "worker" "aworker-1111111111111111"
 fd_live "$B_TR" worker
 observe "$SID_A" "$B_TR" "$B_REPO" "worker" "asubagent-2020202020202020"
 
-# The contracted progress artifact written after the look (task 4/6, D-6): the
-# working log is untouched, so this is the channel D-1 alone could not see.
+# The contracted progress artifact written after the look: the working log is
+# untouched, so this is the channel the activity boundary alone could not see.
 IFS='|' read -r G_REPO G_TR G_SUB <<< "$(make_world progressstale yes)"
 plant_agent "$G_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$G_REPO" "$SID_A" "worker" "aworker-1111111111111111" ".bionic/tmp/w99.progress"
@@ -513,14 +513,14 @@ drive() {  # <condition>
     stop:unrostered-full-id) p=$(payload TaskStop "$SID_A" "$X_TR_B" "$X_REPO" "$X_FULL_ID") ;;
     *) echo "unknown condition $1" >&2; return 9 ;;
   esac
-  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (A-probe-2: a
-  # plain /clear re-keys env, payload and pid file together). Since bionic 1.4.0 both gates
-  # take the session key from lib/session.sh, where the ENV value is primary — so a driver
+  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does: a plain /clear
+  # re-keys env, payload and pid file together. Both gates take the session key from
+  # lib/session.sh, where the ENV value is primary — so a driver
   # that left the runner's own CLAUDE_CODE_SESSION_ID in the environment would be driving a
   # DIVERGENCE, not a session, and the `no-session-key` rows would stop testing what they
   # name. A payload with no key exports an empty one, which is what keeps those rows honest.
   local _sid; _sid=$(printf '%s' "$p" | jq -r '.session_id // ""' 2>/dev/null) || _sid=""
-  # THE ONE ROW WHERE THE TWO CHANNELS DIVERGE ON PURPOSE (task-engaged-session). §7's
+  # THE ONE ROW WHERE THE TWO CHANNELS DIVERGE ON PURPOSE. §7's
   # stop=closed claim is about an identity the gate cannot read out of its OWN PAYLOAD
   # while it is inside an engaged session. Engagement is keyed to the library's session id,
   # where the environment is primary — so this row carries the key in the environment and
@@ -668,9 +668,9 @@ section "the ambiguity row says WHICH fault it is (T29)"
 # THE DIRECTION COLUMN CANNOT SEE A REASON, and for this one row that is not enough.
 # `stop|ambiguous` shares its §7 cell — CLOSED, loud — with eleven other stop rows, so an
 # exit of 2 is satisfied by any of them: the world above refuses `twin` for want of an
-# observation whether or not this gate can count an ambiguity at all. That is exactly how the
-# row would have been repaired by moving the fixture alone, green on a gate with no ambiguity
-# arm in it. So this row carries its own discriminator, and it is the only claim in this file
+# observation whether or not this gate can count an ambiguity at all, so moving the fixture
+# alone would leave it green on a gate with no ambiguity arm. So this row carries its own
+# discriminator, and it is the only claim in this file
 # that reads a refusal's TEXT rather than its direction — the refusal's FULL reasoning is
 # pinned where the stop library's words are pinned (tests/stop.test.sh §GUARD GD1).
 drive stop:ambiguous
