@@ -84,7 +84,7 @@ plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's 
     case "$v" in *$'\n'"$2="*) v="${v#*$'\n'"$2="}"; printf '%s=%s\n' "$2" "${v%%$'\n'*}" ;; *) return 1 ;; esac
     return 0
   fi
-  [ -z "${BIONIC_COUNT:-}" ] || printf 'parse plan_read_header\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+  [ -z "${BIONIC_COUNT:-}" ] || printf 'header plan_read_header\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   awk -v want="${2:-}" -v every="${3:-}" "$_PLAN_READ_EOL"'
     function line(s,   e, k, v) {
       if (++ln == 1) return s != "---"
