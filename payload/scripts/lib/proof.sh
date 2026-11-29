@@ -1832,14 +1832,14 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
   ev=""
   if bionic_need root.sh bionic_new && bionic_new "$d/.events-$id"; then ev="$BIONIC_NEW"; else rc=2; fi
   if [ "$rc" -ne 0 ]; then :; elif [ -n "$log" ]; then reader_events "$plan" >| "$ev" 2>/dev/null || rc=$?; else : >| "$ev"; fi
-  [ "$rc" -ne 0 ] || ( set -o pipefail; reader_events() { cat "$ev"; }; reader_facts "$plan" ) > "$ev.f" || rc=$?
+  [ "$rc" -ne 0 ] || ( set -o pipefail; reader_events() { cat "$ev"; }; reader_facts "$plan" "$ev.h" "$key" ) > "$ev.f" || rc=$?
   [ "$rc" -ne 0 ] || { : > "$ev.n"; : > "$ev.i"; }
   [ "$rc" -ne 0 ] || awk -v fo="$ev.n" -v io="$ev.i" 'index($0, "run/v1|ev=finding|") == 1 { print > fo }
     index($0, "run/v1|ev=proof|kind=inherited|") == 1 { print > io }' "$ev" || rc=$?
   if [ "$rc" -eq 0 ]; then
-    mv -f "$ev.f" "$d/fold-$id" && mv -f "$ev.n" "$d/findings-$id" && mv -f "$ev.i" "$d/inherited-$id" || rc=2
+    _proof_hot_put "$ev.h" "$d/fold-$id" && mv -f "$ev.f" "$d/fold-$id" && mv -f "$ev.n" "$d/findings-$id" && mv -f "$ev.i" "$d/inherited-$id" || rc=2
   fi
-  [ -z "$ev" ] || rm -f "$ev" "$ev.f" "$ev.n" "$ev.i"
+  [ -z "$ev" ] || rm -f "$ev" "$ev.f" "$ev.n" "$ev.i" "$ev.h"
   if [ "$rc" -ne 0 ]; then
     _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_HELD_ID=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""
     rm -f "$d/key-$id" "$d/made-$id"
@@ -1862,6 +1862,11 @@ _proof_held_key() {
   s="$(cksum "$@" 2>/dev/null)" && [ -n "$_PROOF_PLACE_LIBS" ] || return 1
   _PROOF_KEY="$1 ${s//$'\n'/ } $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"
   s="${s##*$'\n'}"; s="${s#* }"; _PROOF_KEY_LEN="${s%% *}"
+}
+# _proof_hot_put <index made> <facts file> -> the index the fold noted (lib/reader.sh `reader_facts`) put beside the
+# facts it indexes, before they are moved into place; a fold that noted none leaves none beside them. 1 when it cannot be.
+_proof_hot_put() {
+  if [ -f "$1" ]; then mv -f "$1" "$2.hot"; else rm -f "$2.hot"; fi
 }
 # A FOLD CARRIED ACROSS THE COMMAND'S OWN APPENDS (lib/log.sh `_log_put`). Before its write an append sums each held
 # fold of its log by that fold's own key; after it, a fold whose key matched is carried on when the log is now exactly
@@ -1889,10 +1894,10 @@ _proof_own_post() {  # <log> <the line written> -> each fold _PROOF_OWN names ca
   while IFS=" " read -r id n m; do
     _proof_own_key "$id" "$1" && [ "$_PROOF_KEY_LEN" = "$((n + ${#e} + 1))" ] && bionic_new "$d/.own-$id" || continue
     f=""; IFS= read -r -d '' f < "$d/fold-$id"
-    if ( reader_events() { printf '%s%s\n' "$f" "$e"; }; reader_facts - ) > "$BIONIC_NEW" && IFS= read -r f < "$d/made-$id" \
-       && [ "$f" = "$m" ] && mv -f "$BIONIC_NEW" "$d/fold-$id"; then
+    if ( reader_events() { printf '%s%s\n' "$f" "$e"; }; reader_facts - "$BIONIC_NEW.h" "$_PROOF_KEY" ) > "$BIONIC_NEW" && IFS= read -r f < "$d/made-$id" \
+       && [ "$f" = "$m" ] && _proof_hot_put "$BIONIC_NEW.h" "$d/fold-$id" && mv -f "$BIONIC_NEW" "$d/fold-$id"; then
       printf '%s\n' "$_PROOF_KEY" > "$d/made-$id"; printf '%s\n' "$_PROOF_KEY" > "$d/key-$id"
-    else rm -f "$BIONIC_NEW"; fi
+    else rm -f "$BIONIC_NEW" "$BIONIC_NEW.h"; fi
   done <<< "$_PROOF_OWN"
 }
 # _proof_facts_libsum -> 0 with the code each kept key covers, decided here alone and summed once a process (counted
@@ -2151,9 +2156,9 @@ _proof_out_at() {
     _proof_reader_load || return 2
     tmp="$(mktemp "$o.XXXXXX" 2>/dev/null)" || return 2
     ( set -o pipefail; _PROOF_READ_FILE="$_PROOF_HELD_FOLD" _PROOF_READ_PENDING="$p"
-      reader_events() { cat "$_PROOF_READ_FILE"; printf '%s\n' "$_PROOF_READ_PENDING"; }; reader_facts - ) > "$tmp" \
-      || { rm -f "$tmp"; return 2; }
-    mv -f "$tmp" "$o" 2>/dev/null && printf '%s' "$k" > "$o.key" 2>/dev/null || { rm -f "$tmp"; return 2; }
+      reader_events() { cat "$_PROOF_READ_FILE"; printf '%s\n' "$_PROOF_READ_PENDING"; }; reader_facts - "$tmp.h" "$_PROOF_FACTS_KEY" ) > "$tmp" \
+      || { rm -f "$tmp" "$tmp.h"; return 2; }
+    _proof_hot_put "$tmp.h" "$o" && mv -f "$tmp" "$o" 2>/dev/null && printf '%s' "$k" > "$o.key" 2>/dev/null || { rm -f "$tmp" "$tmp.h"; return 2; }
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"
 }
