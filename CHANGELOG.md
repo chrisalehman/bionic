@@ -193,7 +193,7 @@ AC-3.1.
 - **The line's time from ready to landed is not measured for 2.4.0's line.** This run was driven by the installed
   2.3.0, so its rows did not land through the new drainer. The landing numbers below were rendered by the judge's
   report, which is the 2.3.0-era one (its rows print `waited=` and `reused=`, not the six parts the shipped report
-  prints), and put the median at 26.7 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
+  prints), and put the median at 26.3 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
   again with `release-note` when the judge is moved to the release head. The next run's report is the reading.
 - **Four suites read over the landing's 600-second bar under load:** pr-route, landing-line-1, landing-line-2 and sitrep.
 - **The landing line holds every landing while any suite runs under the project root** outside `.worktrees/`, a scratch
@@ -220,10 +220,10 @@ AC-3.1.
 
 ### The landing numbers
 
-`landing-report --rows` at 1077bc3311e5e40550806ba7609b79c97a7562df on 2026-11-29T14:50:54Z:
+`landing-report --rows` at 75af68957f0125798863157ee14b9c99958dbb26 on 2026-11-29T15:21:09Z:
 
 ```
-landings: queue=73 hand=0 git=0 · ready-to-landed median=26.7m p75=71.6m max=423.5m · runs: green=247 red=23 none=0 discarded=44 red-then-green=0 run=688 reused=0 absent=0 · waited median=1096s · killed=52
+landings: queue=74 hand=0 git=0 · ready-to-landed median=26.3m p75=71.4m max=423.5m · runs: green=249 red=23 none=0 discarded=44 red-then-green=0 run=690 reused=0 absent=0 · waited median=1020s · killed=39
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -611,6 +611,9 @@ T45 queue ready=2026-11-29T14:34:49Z landed=2026-11-29T14:37:25Z minutes=2.6 run
   render.test.sh green promised=23s actual=37s ratio=1.61
   shell-lint.test.sh green promised=43s actual=53s ratio=1.23
   release-check.test.sh green promised=108s actual=115s ratio=1.06
+T83 queue ready=2026-11-29T14:55:12Z landed=2026-11-29T14:57:44Z minutes=2.5 runs=2 waited=37s wait=0.6 prove=1.9 rework=0.0 width=8
+  shell-lint.test.sh green promised=62s actual=54s ratio=0.87
+  release-check.test.sh green promised=123s actual=114s ratio=0.93
 ```
 
 ## 2.3.0 — 2026-11-27
