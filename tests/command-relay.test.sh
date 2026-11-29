@@ -23,7 +23,7 @@
 #       loaded — against fixtures built with `BIONIC_SETTINGS_FILE` /
 #       `BIONIC_SHELL_RC` pointing at deliberately long paths, and asserts no
 #       printed line exceeds the same 100-column budget doctor.sh already
-#       holds itself to (spec AC-15, doctor.sh:179).
+#       holds itself to (doctor.sh:179).
 #
 # EVERY NEGATIVE IS BESIDE A POSITIVE ON THE SAME EXTRACTOR (no-vacuous-tests
 # rule): each long-path arm has a short-path twin proving the helper leaves an
@@ -152,7 +152,7 @@ run_setup() {
 
 mkdir -p "$TMP/home"
 
-# ── B1/B2: item()'s third field — the "environment" idempotence guard ───────
+# ── B1/B2: item()'s third field — the "environment" idempotence guard
 # Fixture content matches env.sh's ENV_KEYS exactly, so the guard at
 # setup.sh's `[ -n "$missing" ] ||` fires with no consent needed.
 write_env_fixture() {  # <settings-file>
@@ -175,7 +175,7 @@ expect_all_lines_fit "B4: --only environment, long path — every line still fit
 expect_contains      "B5: --only environment, long path — the field was elided" "…" "$LONG_OUT"
 expect_absent  "B6: --only environment, long path — the untruncated path is gone" "$LONG_SETTINGS" "$LONG_OUT"
 
-# ── B7/B8: item()'s third field — the "claude-proxy" idempotence guard ──────
+# ── B7/B8: item()'s third field — the "claude-proxy" idempotence guard
 write_rc_fixture() {  # <rc-file>
   mkdir -p "$(dirname "$1")"
   {
@@ -198,7 +198,7 @@ expect_all_lines_fit "B9: --only claude-proxy, long rc path — every line still
 expect_contains      "B10: --only claude-proxy, long rc path — the field was elided" "…" "$LONG_RC_OUT"
 expect_absent  "B11: --only claude-proxy, long rc path — the untruncated path is gone" "$LONG_RC" "$LONG_RC_OUT"
 
-# ── B12: the --all plan's verb lines carry the same bound ───────────────────
+# ── B12: the --all plan's verb lines carry the same bound
 # Neither settings.json nor the rc exist yet, so both items are genuinely
 # pending and _setup_item_verb's path-carrying lines land on the printed plan
 # (stdin closed → the trailing consent answers "not asked" and exits 0 with

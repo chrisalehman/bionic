@@ -1,7 +1,6 @@
 #!/bin/bash
-# tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT (epic-23 wave-24-fixit-1811, T4; REQ-5,
-# AC-5.1; spec D6, D7), asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT (wave-35 T11;
-# REQ-2 AC-2.2, spec D11, design ledger Δ6).
+# tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT,
+# asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 #
 # WHAT IT OWNS. A hook killed by its own `timeout: 10` in hooks.json fails open, and the hooks
 # that were killed had a cost that grew faster than their input. This suite drives each input
@@ -31,7 +30,7 @@
 #   g   bash-walls       a 64 KB / 200 KB single-quoted `python3 -c` body, `memory` in the cwd (T28)
 #   b3  bash-walls       b2's heredoc behind `cd sub && `, committing
 #   b4  bash-walls       b2's heredoc behind `cd <absolute repo> && `, committing
-#   k   bash-walls       52 KB / 200 KB of short `"\""` runs, then make (wave-24 critic B1)
+#   k   bash-walls       52 KB / 200 KB of short `"\""` runs, then make
 # Every row runs under `/bin/bash` (3.2 on macOS, the interpreter ADR-001 pins) AND under the
 # newest bash on PATH.
 #
@@ -106,7 +105,7 @@ FAKE_HOME="$SANDBOX/home"
 HT_TMP="$SANDBOX/tmp"
 mkdir -p "$FAKE_HOME" "$SANDBOX/in" "$HT_TMP"
 
-# ---------- the shells ----------
+# the shells
 
 # ht_newest_bash — the highest-versioned bash among every `bash` on PATH.
 ht_newest_bash() {
@@ -131,7 +130,7 @@ fi
 OLD_IS_32=0
 case "$(ht_version /bin/bash)" in 3.*) OLD_IS_32=1 ;; esac
 
-# ---------- the runner and the counter ----------
+# the runner and the counter
 
 # The prelude every traced bash sources before its first line (see THE TRACER above). A bash
 # that knows BASH_XTRACEFD (4.1 on) traces to fd 87 whatever its fd 2 is; 3.2 does not, so it
@@ -178,7 +177,7 @@ ht_bytes() {  # <payload> -> the bytes of its command, or of the file an Edit na
   if [ -n "$c" ]; then printf '%s' "$c" | wc -c | tr -d ' '; else wc -c < "$(jq -r '.tool_input.file_path' "$1")" | tr -d ' '; fi
 }
 
-# ---------- the fixtures ----------
+# the fixtures
 
 mk_repo() {  # <name> -> an engaged git repo on a feature branch
   local repo="$SANDBOX/$1"
@@ -427,7 +426,7 @@ for _m in "" -l; do
 done
 expect_contains "fixture: …and g's cwd does" "memory" "$(jq -r .cwd "$SANDBOX/in/g.json")"
 
-# ---------- the rows ----------
+# the rows
 
 # pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>
 # Runs the script untraced at both sizes for its exit and its witness, then traced at both for
@@ -474,7 +473,7 @@ row a2 "$GS_HOOK" "$R_GS" 2 "kind bogus" err
 section "2 — bash-walls: the heredoc, the quote-dense command, the long chain segment"
 row b2 "$WALLS_HOOK" "$R_AGENT"  2 "a read-only role never commits" err
 row c  "$WALLS_HOOK" "$R_COMMIT" 2 "a fact this step owes is missing" err
-# d: the chain tier-2 nudge that used to witness this row is retired (wave-24 T11, AC-7.7), so a
+# d: the chain tier-2 nudge that used to witness this row is retired, so a
 # chain with no tier-1 segment answers with silence. Silence alone would read the same if the
 # hook had left early, so d2 runs the same long first segment with a build segment behind it:
 # its deny (class=chain) can only come from a walk that got past the long segment and read the

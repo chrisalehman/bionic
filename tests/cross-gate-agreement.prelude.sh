@@ -5,12 +5,12 @@
 # parts rather than under tests/lib/ so the reads index follows it from each part's `source` line, one hop
 # (lib/anchors.sh, the prelude hop).
 #
-# WHY TWO PARTS. One cross-gate-agreement.test.sh of 82 sections ran past half the suite bar on the gate
-# and grew with every wave (lib/line.sh LINE_SUITE_BAR, ten minutes of promise; D1). It is cut at a section
-# boundary into two suites, every section kept whole and in its order: part 1 holds §A1 through §BP, part 2
+# WHY TWO PARTS. One file of these sections would run past half the suite bar on the gate
+# (lib/line.sh LINE_SUITE_BAR, ten minutes of promise), so they are cut at a section boundary into
+# two suites, every section kept whole and in its order: part 1 holds §A1 through §BP, part 2
 # holds §CG through §WIDTH. The cut sits where the two halves cost about the same on the gate.
 #
-# WHAT IT HOLDS. Everything the old file held above its first section: the sandbox, the pins, the parties, the
+# WHAT IT HOLDS. The sandbox, the pins, the parties, the
 # payload builders and fixture drivers; then, marked with the section each came from, each helper or constant
 # a section of part 1 defined that a section of part 2 calls. Each of those sections keeps a one-line pointer
 # where the definition stood.
@@ -34,7 +34,7 @@
 #
 # THE TWO ROOTS ARE DELIBERATELY DIFFERENT. `$CLAUDE_CONFIG_DIR` is NOT
 # `$HOME/.claude` here, because "where Claude Code stores session and project
-# metadata" is computed at three sites in this wave and holding the two roots
+# metadata" is computed at three sites and holding the two roots
 # equal makes every disagreement between them invisible.
 # Every metadata fixture below is
 # planted under $CLAUDE_CONFIG_DIR, which is what the platform does when the
@@ -42,13 +42,12 @@
 # seen.
 #
 
-# THE DETAIL IS ON, FOR THE WHOLE SUITE (task 13, ruling D-1). Since the migration a
-# wall's user stream is ONE line — `bionic: <verb> refused — <fact> (<fix>)` — and every
-# FACT this file cross-checks between hooks (a resolved path, a derived step, a roster
-# id, a live version constant, a main checkout) travels in `detail`. That is the right
-# reading for this suite and not a loosening: what a USER sees is each hook's own suite's
-# subject and tests/refuse.test.sh's, while this file is about whether two hooks agree
-# about the world. `BIONIC_WALL_VERBOSE=1` is the knob that asks a wall for its facts.
+# THE DETAIL IS ON, FOR THE WHOLE SUITE. A wall's user stream is ONE line —
+# `bionic: <verb> refused — <fact> (<fix>)` — and every FACT this file cross-checks between hooks
+# (a resolved path, a derived step, a roster id, a live version constant, a main checkout) travels
+# in `detail`. What a USER sees is each hook's own suite's subject and tests/refuse.test.sh's,
+# while this file is about whether two hooks agree about the world. `BIONIC_WALL_VERBOSE=1` is the
+# knob that asks a wall for its facts.
 export BIONIC_WALL_VERBOSE=1
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 CG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -74,10 +73,10 @@ PARTY_ER="${W1R_PARTY_ER:-$BIONIC_HOOKS_DIR/execution-recorder.sh}"
 PROBE="$BIONIC_HOOKS_DIR/preflight-probe.sh"
 OBSERVE="$BIONIC_HOOKS_DIR/stop-check.sh"
 SWEEPER="$BIONIC_HOOKS_DIR/session-sweeper.sh"
-# The landing gate (epic-16 wave-01) is a fifth party and an overridable one for
+# The landing gate is a fifth party and an overridable one for
 # the same reason the four above are: §J drives a MUTATED COPY of it to prove the
 # verdict/gate battery discriminates, and the shipped file is never touched.
-# THE LANDING SWEEP IS A FUNCTION NOW (epic-23 wave-11, T12): `stop_landing_gate` in
+# THE LANDING SWEEP IS A FUNCTION NOW: `stop_landing_gate` in
 # payload/scripts/lib/stop.sh, run by hooks/stop.sh. TWO NAMES, because the sections below
 # want two different things and one name would let a section silently read the wrong file:
 # $PARTY_LG is the process a fixture DRIVES, $PARTY_LG_SRC is the file a mutation or a
@@ -100,27 +99,27 @@ trap cleanup EXIT
 export HOME="$SANDBOX/home"
 export CLAUDE_CONFIG_DIR="$SANDBOX/cfg"     # NOT $HOME/.claude — see the header
 mkdir -p "$CLAUDE_CONFIG_DIR" "$HOME/.claude"
-# THE SHARE IS FIXTURE DATA TOO (wave-31 T34; A-orch-38, the pin tests/session-poker.prelude.sh keeps as
-# SP_CONFIG_DIR). The gate reads the share from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share and the
-# default is 92 since T10, so a suite that planted none read this machine's file or the default, and §ROOM's
-# widths (written against 80: "the five-minute load over 6.4 cores" is 8 cores x 0.80) and the CG-ledger
-# hold's precondition came out wrong. The fixture's own CLAUDE_CONFIG_DIR above is the pinned dir: it holds
+# THE SHARE IS FIXTURE DATA TOO, the pin tests/session-poker.prelude.sh keeps as SP_CONFIG_DIR. The
+# gate reads the share from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share, so a suite that planted
+# none would read this machine's file or the default, and §ROOM's widths (written against 80: "the
+# five-minute load over 6.4 cores" is 8 cores x 0.80) and the CG-ledger hold's precondition would come
+# out wrong. The fixture's own CLAUDE_CONFIG_DIR above is the pinned dir: it holds
 # the share, and every NENV / env CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR" below carries it along. HOME is not
 # pinned to it (the header's two roots stay different); a section that points the variable elsewhere
 # (`no-such-config`) reads the default and asks no width of it.
 mkdir -p "$CLAUDE_CONFIG_DIR/bionic"
 printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
-# THE GATE IS FIXTURE DATA (wave-28 T13; D14). The tick and the stop wall size their fill at the
+# THE GATE IS FIXTURE DATA. The tick and the stop wall size their fill at the
 # gate, which reads the machine through the readers' pins and its store at BIONIC_GATE_DIR: 8
 # cores, 30% used, a load of 1.0 over the last minute and the last five; every command is promised
-# one core (wave-33 T1; Δ10: the cost line below is a duration the gate no longer reads cores from),
+# one core (the cost line below is a duration, never cores),
 # so a width is the fixture's cap, its ready rows or the gate's room, never this host's load.
 # §ROOM and CG-budget plant their own.
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 export BIONIC_GATE_DIR="$SANDBOX/gate"
 mkdir -p "$BIONIC_GATE_DIR/requests" "$BIONIC_GATE_DIR/cost"
 printf '5:0.1:30:1000\n' > "$BIONIC_GATE_DIR/cost/fixture.test.sh"
-# Since task 4/5, hooks/stop-check.sh reads CLAUDE_CODE_SESSION_ID; since S6 it reads it to
+# hooks/stop-check.sh reads CLAUDE_CODE_SESSION_ID to
 # find the session TRANSCRIPT the live set is recorded in, which is the whole of resolution.
 # This suite runs inside a real Claude Code session, which exports a real one, and an
 # unpinned call would read THAT session's live set — the suite's hermetic claim quietly false.
@@ -134,7 +133,7 @@ SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 # session id keeps it off roster-$SID_A.state, which verdict_er re-seeds on every call.
 SID_LG="2ae9d613-4c07-4b8a-9f51-7d02ac86be40"
 
-# ---------------------------------------------------------------- payloads
+# payloads
 #
 # FIXTURE FIDELITY. PreToolUse envelope FAITHFUL to
 # .bionic/docs/record/epic-15-kill-interception-experiment.md §2.2 (CLI 2.1.220
@@ -142,9 +141,8 @@ SID_LG="2ae9d613-4c07-4b8a-9f51-7d02ac86be40"
 # and §2.12 establish. Session ids, agent ids and plan text are SYNTHESIZED and
 # declared as such — none is a platform surface.
 #
-# The Agent tool_input carries a name and a contract-bearing brief (task 4/3):
-# tool_input became load-bearing when the start gate began journalling the launch
-# to the session roster, and a brief with no labeled contract fields is warned
+# The Agent tool_input carries a name and a contract-bearing brief: the start gate journals the
+# launch to the session roster from it, and a brief with no labeled contract fields is warned
 # about on stderr. This suite's claim is producer/consumer AGREEMENT ON THE
 # ATTESTATION — "passes in silence" below means the attestation raised nothing —
 # so the fixture is the ordinary dispatch, not a malformed one. The warning
@@ -205,7 +203,7 @@ mk_agent_post() {  # <sid> <transcript> <cwd> <tool_use_id> [name] [agentId]
       tool_use_id:$u, duration_ms:6}'
 }
 
-# The LANDING SWEEP's event (epic-16 wave-03, T4c). FAITHFUL to
+# The LANDING SWEEP's event. FAITHFUL to
 # .bionic/docs/record/session-20260814-wave-detector-terminal-state/t4b-probe-report.md
 # §2.1 (the eleven-key Stop envelope) and §2.2 (the `background_tasks[]` row shape,
 # `{id, type, status, description, agent_type}`). The ids passed here are the LIVE set —
@@ -241,10 +239,10 @@ cg_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   return 0
 }
 
-# THE RECORDED ListAgents ANSWER — the live set (S6, D1′). Since this task both stop
-# scripts resolve a target against the newest recorded ListAgents answer in a session's
-# transcript, so a fixture transcript is no longer an empty file. The body's shape is the
-# real one, copied from tests/live-agents.test.sh, whose bodies are byte-verbatim captures:
+# THE RECORDED ListAgents ANSWER — the live set. Both stop scripts resolve a target against the
+# newest recorded ListAgents answer in a session's transcript, so a fixture transcript carries one.
+# The body's shape is the real one, copied from tests/live-agents.test.sh, whose bodies are
+# byte-verbatim captures:
 # the separator is U+00B7 and `[8895ce]` is the harness ref suffix the reader strips.
 # Accumulated in a sidecar so a second call ADDS a teammate rather than replacing the answer.
 # THE RECORDER UPDATES A ROW, IT DOES NOT APPEND ONE. `intended → confirmed → identified` is
@@ -267,12 +265,11 @@ roster_identify() {  # <repo> <sid> <name> <agent-id>
   cg_roster_row "$1" "$2" "$3" "$4" "" "identified"
 }
 
-# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh (S17, spec AC-27/AC-28). The self
+# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh. The self
 # line, the `Teammates (N):` header and every teammate row come out of the committed corpus
 # with only this suite's names, statuses and type substituted in place — so the recognition
 # anchor these sections lean on is the one the harness actually writes, not this file's own
-# spelling of it, and the bash-3.2 `case`-inside-`$( … )` hazard the old private row builder
-# had to be hoisted out of (Step-6 review C-2) is gone with the builder.
+# spelling of it.
 #
 # `LIVE_ANSWER_TYPE` is the type every composed row carries: §LA.5 and §LA.6 assert on it.
 # A bare name is the corpus's own `running`; `name:idle` writes the harness's other status —
@@ -298,9 +295,7 @@ cg_live() {  # <transcript> <name[:status]>...
   return 0
 }
 
-# ============================================================
 # THE SHARED QUESTION
-# ============================================================
 #
 # All three parties compute the same thing from a repo: resolve the docs root
 # (honouring .bionic/config.yaml's `docs-root:`), select the newest plan two
@@ -319,9 +314,8 @@ cg_live() {  # <transcript> <name[:status]>...
 # is a document to it, so no party reads these plans' state sections as a run.
 #
 # Deliberately out of the battery, and why:
-#   * `current: T<n>` — not a step at any scale since wave-31 (one ledger shape, D2):
-#     the one party that reads `current:` refuses it. Section A3 pins that at either
-#     scale, rather than mixing a refused value into the agreement rows.
+#   * `current: T<n>` — not a step at any scale: the one party that reads `current:` refuses it.
+#     Section A3 pins that at either scale, rather than mixing a refused value into the agreement rows.
 #   * The evidence gate's misplaced-plan sweep (`*.plan.md` carrying
 #     canonical_sdlc_version outside the docs root) — a gate-specific rule with
 #     no counterpart in the other two. Fixture plans are therefore named
@@ -350,17 +344,16 @@ verdict_sg() {  # <repo> -> yes|no|other:<detail>
   esac
 }
 
-# The recorder holds the FOURTH copy of active-wave detection (task 4/4), and a
+# The recorder holds the FOURTH copy of active-wave detection, and a
 # duplicated wall nothing drives is a wall that diverges. Its observable is the
 # roster: with a wave active it completes an `intended` row on execution
 # confirmation, and outside one it is inert. The row is re-seeded on every call so
 # the answer describes this run and not a previous one.
 verdict_er() {  # <repo> -> yes|no|other:<detail>
   # TWO STATEMENTS, NOT ONE — the trap this file records at `j_mutant` and `mk_root`.
-  # `local repo="$1" roster="$repo/…"` expands every word before it assigns any, so
-  # `$roster` was built from whatever `repo` happened to be in a CALLER's scope; inside the
-  # battery loop that was the right value by accident, and from anywhere else it is an
-  # unbound-variable abort under `set -u`.
+  # `local repo="$1" roster="$repo/…"` expands every word before it assigns any, so `$roster`
+  # would be built from whatever `repo` is in a CALLER's scope: right by accident inside the
+  # battery loop, an unbound-variable abort under `set -u` anywhere else.
   local repo="$1" out st roster
   roster="$repo/.bionic/tmp/roster-$SID_A.state"
   mkdir -p "$repo/.bionic/tmp"
@@ -375,10 +368,9 @@ verdict_er() {  # <repo> -> yes|no|other:<detail>
   if grep -q 'status=confirmed' "$roster" 2>/dev/null; then echo yes; else echo no; fi
 }
 
-# The landing gate holds a FIFTH byte-identical copy of active-wave detection
-# (hooks/landing-gate.sh, the block deliberately duplicated from dispatch-preflight's) and
-# until this party existed it sat OUTSIDE the very battery meant to catch that copy drifting
-# — §J drives the gate's verdict/gate agreement, not its wave detection (Step-6 critic D-1).
+# The landing gate holds a FIFTH copy of active-wave detection, and this party keeps it inside
+# the battery meant to catch that copy drifting — §J drives the gate's verdict/gate agreement,
+# not its wave detection.
 # Its observable is a Stop over a roster carrying ONE unmet contract that has LANDED (its
 # agent_id is absent from the payload's background_tasks): with a wave active the gate
 # reaches the verdict, reads UNMET and refuses on the duty channel (tests/lib/duty-read.sh);
@@ -388,11 +380,7 @@ verdict_er() {  # <repo> -> yes|no|other:<detail>
 # call under $SID_LG, off verdict_er's $SID_A file — which also clears the sweep's own
 # idempotency marker, so every call is this row's first verdict.
 verdict_lg() {  # <repo> -> yes|no|other:<detail>
-  # TWO STATEMENTS, NOT ONE — the trap this file records at `j_mutant` and `mk_root`.
-  # `local repo="$1" roster="$repo/…"` expands every word before it assigns any, so
-  # `$roster` was built from whatever `repo` happened to be in a CALLER's scope; inside the
-  # battery loop that was the right value by accident, and from anywhere else it is an
-  # unbound-variable abort under `set -u`.
+  # TWO STATEMENTS, NOT ONE, as in verdict_er above.
   local repo="$1" out st roster
   roster="$repo/.bionic/tmp/roster-$SID_LG.state"
   mkdir -p "$repo/.bionic/tmp"
@@ -411,9 +399,9 @@ verdict_lg() {  # <repo> -> yes|no|other:<detail>
   esac
 }
 
-# ---------------------------------------------------------------- fixtures
+# fixtures
 
-# THE FIXTURE PLAN IS AN APPROVED ONE (wave-20 T7, AC-9.1). Since 1.8.7 the dispatch wall
+# THE FIXTURE PLAN IS AN APPROVED ONE. The dispatch wall
 # refuses every non-read-only type — this suite's bare `implementor` included — against a plan
 # with no `approved-by:`, at any step. A live wave at `current: 4` has been approved, so the
 # fixture says so; a body that states its own `approved-by:` keeps it.
@@ -443,7 +431,7 @@ arm_patrol() {  # <repo> <session-id>...
   for sid in "$@"; do
     # A WATCH THAT RESTED ON PURPOSE, which the dispatch wall admits as it admits a live one.
     printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$repo/.bionic/tmp/watch-$sid.state"
-    # …AND AN ENGAGED SESSION (task-engaged-session). Since this wave every gate this suite
+    # …AND AN ENGAGED SESSION. Every gate this suite
     # drives asks `engaged_session` before it asks anything else, so a fixture without the
     # marker answers every question in this file the same way — silence — and the whole
     # suite would be green over nothing. A marker already there is KEPT: a binding written
@@ -452,7 +440,7 @@ arm_patrol() {  # <repo> <session-id>...
   done
 }
 
-# ENGAGEMENT (task-engaged-session, 2026-09-03). Every party in this battery asks whether
+# ENGAGEMENT. Every party in this battery asks whether
 # the session invoked the canonical-sdlc skill before it asks whether a run is open, so a
 # fixture built to make the five parties agree about the RUN has to clear that question
 # first — for each session key any party is driven under. Without it every party would
@@ -468,7 +456,7 @@ engage_sids() {  # <repo> <sid>...
 
 # write_live_plan <plan path> <step> — the page a run at 15 holds at <step>, approved
 # (tests/lib/plan-fixture.sh), then BIND the repo's three fixture
-# sessions to that plan (wave-23-fixit-1810, REQ-1, D1). new_repo engages them with an EMPTY
+# sessions to that plan. new_repo engages them with an EMPTY
 # marker — engaged and unbound — and an unbound session's newest-plan fallback is announced
 # and never acted on: the dispatch wall refuses its writers with the bind instruction. A
 # section whose subject is a wave in flight (a writer journalled, a chain advanced) means a
@@ -596,22 +584,18 @@ build_fixture() {  # <name> -> repo path
     newest-plan-wins)
       # NEWEST among CANDIDATE PLANS wins. Both files are real plans here, so the
       # predicate cannot discriminate and the DERIVED VALUE is what does: an
-      # oldest-wins selection reports 4 instead of 8b. This fixture used to make
-      # the newer file a marker-less note and expect `no` — which pinned the
-      # off-switch (record/session-20260815-landing-supervision/t8-forensic-read.md)
-      # as intended behaviour. That shape is now its own fixture, expecting the
-      # opposite; the newest-wins claim survives here, on two plans.
+      # oldest-wins selection reports 4 instead of 8b. A marker-less newer note is its own
+      # fixture, next, expecting the real plan to win.
       write_plan "$repo/.bionic/docs/plans/epic-99/a-older.md" "current: 4"
       touch -t 202001010000 "$repo/.bionic/docs/plans/epic-99/a-older.md"
       write_plan "$repo/.bionic/docs/plans/epic-99/b-newer.md" "current: 8b"
       touch -t 203001010000 "$repo/.bionic/docs/plans/epic-99/b-newer.md" ;;
     marker-less-newest-loses)
-      # AC-10, THE OFF-SWITCH. A stray marker-less *.md — a continuation note, a
+      # THE OFF-SWITCH. A stray marker-less *.md — a continuation note, a
       # probe scrap, a Step-9 artifact — is newest under plans/ while a real plan
       # with a live `current:` sits beside it. Selecting the stray reads `current:`
       # empty and every wall in this battery passes silently with a wave running.
-      # That is not hypothetical: it disarmed this repo for ~15 minutes on
-      # 2026-08-15, twice, by two agents, neither trying. The real plan must win.
+      # The real plan must win.
       write_plan "$repo/.bionic/docs/plans/epic-99/session.plan.md" "current: 4"
       touch -t 202001010000 "$repo/.bionic/docs/plans/epic-99/session.plan.md"
       printf -- '---\ncanonical_sdlc_version: 14\n---\n\n# Continuation\n\ncurrent: 4\n' \
@@ -645,13 +629,10 @@ build_fixture() {  # <name> -> repo path
       write_plan "$repo/.bionic/docs/plans/epic-99/wave-01.md" "current: 4" ;;
     nested-three-deep)
       # DEPTH 3 IS OUT OF THE BOUND, and this fixture is where that is decided for the whole
-      # fleet. Two depths were live during bionic 1.4.0 — the hand-copies and the evidence
-      # gate walked 2, which is the bionic layout's own depth (plans/<epic>/<wave>.plan.md),
-      # and L-RUN shipped 3 — and §S.3d pinned the disagreement rather than papering over it.
-      # POKER/2's unification (ratified 2026-09-03) resolves it AT 2: the descend-2 read is
-      # the one §S holds body-for-body, anything deeper under plans/ is notes rather than a
-      # plan, and a bound nobody can state from the layout is a bound that drifts again. All
-      # five parties read the library, so all five must agree it is not a run.
+      # fleet. The bound is 2, the bionic layout's own depth (plans/<epic>/<wave>.plan.md): the
+      # descend-2 read is the one §S holds body-for-body, anything deeper under plans/ is notes
+      # rather than a plan, and a bound nobody can state from the layout is a bound that drifts.
+      # All five parties read the library, so all five must agree it is not a run.
       write_plan "$repo/.bionic/docs/plans/epic-99/sub/wave-01.md" "current: 4" ;;
     incidents-dir)
       write_plan "$repo/.bionic/docs/incidents/inc-01/incident.md" "current: 4" ;;
@@ -673,11 +654,11 @@ done <<EOF
 $(printf '%s' "$FIXTURES")
 EOF
 
-# A MUTANT NEEDS THE LIBRARY BESIDE IT (bionic 1.4.0). Every hook loads root.sh, run.sh
+# A MUTANT NEEDS THE LIBRARY BESIDE IT. Every hook loads root.sh, run.sh
 # and session.sh through the shared loader idiom, whose first candidate is
 # `$(dirname "$0")/../scripts/lib`. A copy alone in a temp directory does not find it
 # there — and the loader's HEALING candidates then reach the plugin installed on this
-# machine, whose library predates this wave and does not carry the wanted basenames — so
+# machine, whose library need not carry the wanted basenames — so
 # the copy fails OPEN and every mutation arm below would be measuring the step-aside
 # instead of the mutation. `plant_hook_tree` builds the shipped shape around a mutant:
 # hooks/ beside scripts/lib/, holding this checkout's library.
@@ -712,18 +693,16 @@ EOF
 }
 
 
-# ============================================================
 # HOISTED: defined in a section of part 1, called by a section of part 2.
-# ============================================================
 
-# ---- from §A2: RUN_LIB, FILL_LIB ----
+# from §A2: RUN_LIB, FILL_LIB
 RUN_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/run.sh"
 [ -r "$RUN_LIB" ] || RUN_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/run.sh"
 # fill.sh's `current:` reader, which the poker's `_sched_plan_current_field` delegates to since
-# wave-19 (REQ-6, D7): §CG sources it beside the extraction, as the shipped poker does.
+# §CG sources it beside the extraction, as the shipped poker does.
 FILL_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/fill.sh"
 [ -r "$FILL_LIB" ] || FILL_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/fill.sh"
 
-# ---- from §Section P (the Patrol stamp): PARTY_PK ----
+# from §Section P (the Patrol stamp): PARTY_PK
 PARTY_PK="${W1R_PARTY_PK:-$BIONIC_HOOKS_DIR/session-poker.sh}"
 

@@ -51,12 +51,13 @@ POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 WIDTH_SH="${REPO}/payload/scripts/lib/width.sh"
 # shellcheck source=/dev/null
 . "$WIDTH_SH"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 
 TMPROOT="$(mktemp -d)"
 cleanup() { chmod -R u+rwX "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"; }
 trap cleanup EXIT
 
-# ---------- the fixture sheets ----------
+# the fixture sheets
 SC_BASE='sheet/v1 — facts for the model; the user sees the card, never this sheet
 run.release: 1.24.0
 run.name: wave-41-sample
@@ -477,9 +478,7 @@ sc_judge_without() { printf '%s\n' "$1" | /usr/bin/grep -v -F -- "$2"; }   # <ju
 sc_row() { printf '%s\n' "$1" | /usr/bin/grep -F -- "$2"; }   # <card> <text> -> the card's lines holding the text
 sc_why() { printf '%s\n' "$SC_ERR" | /usr/bin/grep -F 'refused:' | /usr/bin/grep -F -- "$1" | /usr/bin/grep -cF -- "${2:-$1}"; }   # <text> [<text>] -> refusal lines holding both
 
-# ============================================================
 section "§MOCKUP: the flock-app-shaped sheet and a seven-line judgment draw the approved mock-up's shape, under 40 rows"
-# ============================================================
 # FIXTURE FIDELITY: the sheet is in the verb's own grammar, its ask lines ending on the waits field; its numbers agree
 # with each other (59 landed and 17 left of 76 live tasks, 6310 and 905 of 7215 sized minutes).
 # fails-when: the judgment is refused, a register item is drawn as a row, the merge reads blocked, Blocked on you
@@ -507,9 +506,7 @@ expect_empty "MK6b …and no register item that waits on an event is drawn as a 
 expect_eq "MK7 the merge is not blocked: Blocked on you is None, naming the event the waiver waits on" \
   "    • None. The waiver of the three failed reviews waits on an event, T86 lands." "$(sc_rows "$SC_FLOCK_CARD" "Blocked on you")"
 
-# ============================================================
 section "§SECTIONS: seven sections in order, every row bulleted, iconed or a Metrics row, each model row capitalized"
-# ============================================================
 # fails-when: a section is missing or out of order, a bare row, or a row the model opened lower case prints so.
 sc_card "$SC_OWED" "$SC_J_OWED"
 expect_eq "SE1 the owed fixture renders (exit 0, nothing on stderr)" "0|" "$SC_RC|$SC_ERR"
@@ -527,9 +524,7 @@ expect_eq "SE5b …and a row opening on a capital or a digit prints as written (
   "    • D3 · waive the failed review or fix first; it holds 4/8 — recommend waive|    • 11 suites green and 1 red; the red one is the width pins." \
   "$(sc_row "$SC_OUT" 'D3 · waive')|$(sc_row "$SC_OUT" '11 suites green and')"
 
-# ============================================================
 section "§DRAWN: every step and task row is drawn from the sheet's own records, and a task: or metric: line is refused by name"
-# ============================================================
 # The Task list is the sheet's: a done step with no open task is its step row; an open task is a row of its own, its
 # description and its note; the done tasks of an open step fold into ranges that hold no open task's number.
 # fails-when: a step or an open task has no row, a row's words differ from the sheet's desc and note, a range spans an
@@ -568,9 +563,7 @@ sc_card "$SC_OWED" "$SC_J_OWED
 metric: Pace: 37% of the work landed in 60% of the forecast time."
 expect_eq "DR6 a judgment with a metric: line refuses the card, naming the tag" "1||1" "$SC_RC|$SC_OUT|$(sc_why 'tag the card does not know, metric:')"
 
-# ============================================================
 section "§TABLE: the Metrics are five lines, every number a measured value of its own line, the pace comparison first"
-# ============================================================
 # fails-when: a Metrics row holds a number its own sheet lines do not, the five are not five or out of order, the Pace
 # row opens on anything but the comparison, a row is prose, or the Goals row counts goals by status instead of stating
 # each theme's criteria discharged and open REQs.
@@ -640,9 +633,7 @@ sc_card "$(printf '%s\n' "$SC_OWED" | /usr/bin/grep -v '^goal: ')" "$(printf '%s
 expect_eq "TB7c a sheet with no goal: line prints no goals on the row" "0|no goals" \
   "$SC_RC|$(sc_row "$(sc_rows "$SC_OUT" "Metrics")" 'Goals' | sed 's/^    Goals *//')"
 
-# ============================================================
 section "§COUNTED: the asks that wait on events are one counted line under the Assessment, by kind, never a row each"
-# ============================================================
 # fails-when: an ask that waits on an event is drawn as its own row, the count or a kind is wrong, the line leaves the
 # Assessment, or a user-waiting ask is counted in it.
 expect_eq "CO1 one line, the Assessment's last, counting the 14 asks by kind" \
@@ -662,9 +653,7 @@ sc_card "$SC_OWED" "$SC_J_OWED"
 expect_eq "CO4 a sheet with no ask waiting on an event draws no counted line (SE2 holds the whole card)" "0|0" \
   "$SC_RC|$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c 'not on you:')"
 
-# ============================================================
 section "§TAGS: the seven tags draw; a foreign tag is refused by name, a missing one is named; a fourth point is kept"
-# ============================================================
 # fails-when: a judgment holding a tag outside the seven draws, a missing purpose, call, grade or close is refused
 # without its name or draws, a fourth point is refused or dropped, or a judgment with no point is refused.
 sc_card "$SC_OWED" "$SC_J_OWED"
@@ -694,9 +683,7 @@ sc_card "$SC_OWED" "$(sc_judge_without "$SC_J_OWED" 'point: ')"
 expect_eq "TA6 a judgment with no point draws: the purpose alone under the grade" "0|    • Purpose: the run lets the user see what they owe; on course, 0 of 1 goals met." \
   "$SC_RC|$(sc_rows "$SC_OUT" "Assessment")"
 
-# ============================================================
 section "§CALL: a call saying nothing is owed stands while every ask waits on an event, and refuses over a blocking one"
-# ============================================================
 # fails-when: the check refuses "nothing tonight" over the refused waiver, admits it over the unanswered one, or
 # admits any plain nothing-owed wording while an ask that waits on the user blocks.
 sc_card "$SC_FLOCK" "$SC_J_FLOCK"
@@ -715,9 +702,7 @@ sc_card "$SC_OWED" "$(printf '%s\n' "$SC_J_OWED" | sed 's/^call: .*/call: Say wh
 expect_eq "CA5 a call naming the first blocking ask in words, no key, draws as written" "0|    • Say whether the failed review may be waived; the merge waits on it." \
   "$SC_RC|$(sc_rows "$SC_OUT" "Call to action")"
 
-# ============================================================
 section "§BLOCKS: Blocked on you lists the asks that wait on the user and hold something, else None naming the next event"
-# ============================================================
 # fails-when: an ask waiting on an event is drawn under Blocked on you, None is drawn while a user-waiting ask holds
 # something, None names no event, an unanswered user-waiting ask is dropped or refused, an ask that holds nothing is
 # drawn under Blocked on you, or the card infers blocking from what an ask holds.
@@ -754,9 +739,7 @@ sc_card "$SC_OWED" "$(sc_judge_without "$SC_J_OWED" 'ask approve:release:')"
 expect_eq "BL9 a blocking ask the judgment leaves out is drawn as the ask alone, never refused" "0|    • Approval: release · holds 8/47" \
   "$SC_RC|$(sc_rows "$SC_OUT" "Blocked on you" | tail -1)"
 
-# ============================================================
 section "§BIND: every number in a judgment line is a sheet value, bound to the word beside it by word and by place"
-# ============================================================
 # A number in a judgment line is held by some measured value of the sheet; one set before a word the sheet sets
 # beside its own numbers is that number; and the line whose word stands beside it holds it. Task labels, ids, clocks
 # and versions are no counts and are never bound.
@@ -842,9 +825,7 @@ expect_eq "BI9e a sheet whose goal measures no count refuses the same purpose: n
 sc_card "$SC_ONE" "$(sc_purpose '3 of 4 goals met')"
 expect_eq "BI9f a goals count still comes from the status counts: 3 of 4 goals met over one goal on course is refused" "1|1" "$SC_RC|$(sc_why 'purpose:' 'says 3')"
 
-# ============================================================
 section "§SHAPE: the drawn card's own shape: width, a step row above its tasks, an open task twice or missing"
-# ============================================================
 # The renderer draws the card, and the same check holds any card handed to it whole (`sitrep-check`).
 # fails-when: any planted fault prints, or the drawn card fails its own check.
 sc_check "$SC_OWED" "$SC_WANT_OWED"
@@ -870,9 +851,7 @@ expect_eq "SH7 precondition: the planted card has the 4/40 row on two lines" "1"
 sc_check "$SC_OWED" "$SC_WRAPPED"
 expect_eq "SH7b a task row folded under its text passes: the renderer folds a long row, and the row still counts once" "0|" "$SC_RC|$SC_ERR"
 
-# ============================================================
 section "§WORDS: \"reader\", \"reading\" or \"unmeasured\" in the judgment refuses the card, on any line the model writes"
-# ============================================================
 # fails-when: the card prints "reader", "reading" or "unmeasured" from any judgment line.
 for w in 'the reader saw it' 'two readers agree' 'the readings hold' 'a reading of the run' 'The Reader says so' 'Goals are unmeasured.'; do
   sc_card "$SC_OWED" "$SC_J_OWED
@@ -894,9 +873,7 @@ sc_card "$SC_OWED" "$SC_J_OWED
 point: I read the sheet; the spreadsheet and the readiness review agree; goals are not yet measured."
 expect_eq "WO4 control: read, spreadsheet, readiness and not measured are other words, and the card prints" "0|" "$SC_RC|$SC_ERR"
 
-# ============================================================
 section "§HEAD: the head names the wave only when the run has one"
-# ============================================================
 # fails-when: a run whose plan carries no wave number prints "wave -" in its head, or a numbered run loses its wave.
 sc_card "$SC_OWED" "$SC_J_OWED"
 expect_eq "HD1 a numbered run keeps its wave in the head" "Sitrep · bionic 1.24.0 · wave 41 · Tuesday 2:40 PM" \
@@ -910,9 +887,7 @@ sc_check "$SC_NOWAVE" "$SC_OUT"
 expect_eq "HD2b …and the check passes that card (exit 0, nothing said)" "0||" "$SC_RC|$SC_OUT|$SC_ERR"
 expect_eq "HD3 a run with no release leaves it out too (MK2): the flock head" "Sitrep · flock-app · wave 2 · Friday 10:49 PM" "$(printf '%s\n' "$SC_FLOCK_CARD" | head -1)"
 
-# ============================================================
 section "§VERB: sitrep card draws the run's own sheet and the judgment through card.sh, and settles a ruled decision first"
-# ============================================================
 # fails-when: the verb prints a card the renderer refused, draws from another sheet than the run's, or shows a decision
 # the ledger ruled as owed while its ask stays open on the register.
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"; mkdir -p "$BIONIC_PLUGINS_DIR"
@@ -1053,9 +1028,7 @@ expect_eq "VE10e the call, in words that owe something, prints, the ruling ask u
   "0|1|0" \
   "$SV_RC|$(sc_rows "$SV_OUT" "Blocked on you" | /usr/bin/grep -c 'ruling on 4/2 is unread')|$(sc_rows "$SV_OUT" "Assessment" | /usr/bin/grep -c 'ruling on 4/2 is unread')"
 
-# ============================================================
 section "§ONE-READER: the goal's status, the task's title and the goal's measure are each one function the sheet and the cards call"
-# ============================================================
 # FIXTURE FIDELITY: one run of the verbs' own shapes: a wave plan at version 15, approved at Step 3 in its run's log,
 # whose requirements give it two themes and whose log holds a criterion's proof for one of the first theme's two
 # criteria and for the second theme's one, so the second goal reads met. T1's cell opens on a title with a colon in it, the shape the plan card and the sheet once cut two
@@ -1074,7 +1047,7 @@ or_plan() {  # <discharged|pending: the second theme's one criterion> -> the pag
   {
     printf -- '---\ncanonical_sdlc_version: 15\nwave: wave-02-fx\nrelease: 9.9.0\nscale: wave\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n---\n'
     printf '# fixture plan\n\n## Goal\n\nThe fixture ships.\n'
-    printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    plan_fixture_head 1
     printf '| T1 | 4 | build | The release row: 1.27.0. It names the release it cuts · complexity: standard | — | 30 | REQ-1 | lib/t1.sh | — |\n'
     printf '| T2 | 4 | build | Fix vs. the old path. It does the second thing · complexity: standard | — | 30 | REQ-2 | lib/t2.sh | — |\n'
     printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'

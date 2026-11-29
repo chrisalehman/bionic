@@ -9,8 +9,8 @@ set +x +v
 # knows (a space, a tab, a carriage return, a Unicode space) is stripped at both ends, and a
 # line empty after that is skipped (counted, not an entry). Entries are fixed strings, matched
 # case-insensitively: both sides are decoded as UTF-8 (a malformed byte becomes U+FFFD) and Unicode case-folded, whatever the
-# caller's locale. The one exception is an entry's own white space (A-orch-91, A-orch-106,
-# A-orch-115): between two of its words lies a GAP, and a gap matches when it is EITHER
+# caller's locale. The one exception is an entry's own white space:
+# between two of its words lies a GAP, and a gap matches when it is EITHER
 # horizontal white space on one line (spaces, tabs, the Unicode spaces) OR a side, exactly ONE
 # line break (LF, CR LF, CR, VT, FF, NEL, LS or PS), a side. A side is any mix of horizontal
 # white space, at most 24 symbols (a character that is neither a letter, a digit nor white space:
@@ -84,13 +84,13 @@ set +x +v
 #   path in commit <sha12>    a path only the range holds, at the first commit that names it
 #   commit <sha12> message | author | committer
 #   tag <sha12>               the tag object, or the commit a lightweight tag names
-# UNDER A BLOB'S HITS, WHERE IT CAME FROM AND ITS FIX (wave-39 T13; AC-9.3, D32): one line
+# UNDER A BLOB'S HITS, WHERE IT CAME FROM AND ITS FIX: one line
 #   `  in commit <sha12> path <p>`, the range commit that first brought the blob at <p> (`git log
 #   --raw`, oldest first), else the head, whose tree holds it; then, when the head's tree holds
 #   the blob, `  fix: take the hit out of <p>, …`, and when it does not, the blob lives in history
-#   alone and no commit removes it: `  rewrite (D32): git filter-branch --tree-filter '<take the
-#   hit out of <p>>' -- <sha12>^..<branch> && …`, the rewrite and cleanup D32 ran (assumptions
-#   A-orch-81), over the whole branch when <sha12> is a root commit. <branch> is
+#   alone and no commit removes it: `  rewrite: git filter-branch --tree-filter '<take the
+#   hit out of <p>>' -- <sha12>^..<branch> && …`, over the whole branch when <sha12> is a root
+#   commit. <branch> is
 #   BIONIC_CHECK_BRANCH, else the head's own branch when the head names one, else the slot
 #   `<branch>`. <p> is printed bare, or quoted with octal escapes when it holds a byte outside
 #   printable ASCII, and never when it may hold an entry (the batch pattern finds one in it): then
@@ -125,7 +125,7 @@ stop=""
 checkpoint() { [ -z "$stop" ] || exit "$stop"; }
 refuse() { checkpoint; echo "name-scan: $*" >&2; exit 2; }
 
-# ---- the matcher ------------------------------------------------------------------------------
+# the matcher
 #
 # perl -e "$MATCHER" <list fd> <head paths> <range log> <tags> <object count> <head tree> <context>,
 # objects on stdin from `git cat-file --batch`. The list fd holds `<line number>\0<entry>\0` pairs;
@@ -377,17 +377,17 @@ entries_stream() {
   while [ "$i" -lt "${#ENTRIES[@]}" ]; do printf '%s\0%s\0' "${NUMS[$i]}" "${ENTRIES[$i]}"; i=$((i + 1)); done
 }
 
-# ---- the one scan: everything a push of <base>..<head> publishes, in one matcher pass --------
+# the one scan: everything a push of <base>..<head> publishes, in one matcher pass
 #
 # scan_repo <repo> <base sha or ""> <head sha> <work dir> [<branch>] — prints the HIT lines, and under
-# a blob's hits where it came from and its fix, a rewrite naming <branch> (wave-39 T13); exit 0 none,
+# a blob's hits where it came from and its fix, a rewrite naming <branch>; exit 0 none,
 # 1 found, 2 a refusal (the matcher says what it could not read). The work dir holds only what
 # git printed (ids, paths, ref names), never an entry.
 scan_repo() {
   local repo="$1" base="$2" head="$3" w="$4" branch="${5:-}" n
   mkdir -p "$w" || return 2
   git -C "$repo" ls-tree -r -z --name-only "$head" 2>/dev/null > "$w/paths" || return 2
-  # where a hit came from (wave-39 T13): the head's tree with its ids, and the head, the branch a
+  # where a hit came from: the head's tree with its ids, and the head, the branch a
   # rewrite runs over and the root commits, below which a rewrite cannot start
   git -C "$repo" ls-tree -r -z "$head" 2>/dev/null > "$w/tree" || return 2
   { printf 'head %s\n' "$head"
@@ -425,7 +425,7 @@ scan_repo() {
   return "$2"
 }
 
-# ---- the throwaway: every entry at every site, built with git's plumbing ---------------------
+# the throwaway: every entry at every site, built with git's plumbing
 
 # pg <args> — git on the throwaway, with no hook to run
 pg() { git -C "$PW" -c core.hooksPath=/dev/null "$@" 2>/dev/null; }
@@ -570,7 +570,7 @@ prove_power() {
   refuse "the entry on line $n of the list is not found at its ${miss##*$tab} in the throwaway; the scan has no power"
 }
 
-# ---- main ------------------------------------------------------------------------------------
+# main
 
 LIST="${1:-}"
 [ -n "$LIST" ] || refuse "usage: name-scan.sh <list path> (a list kept outside every git checkout)"
@@ -581,8 +581,7 @@ if git -C "$LISTDIR" rev-parse --show-toplevel >/dev/null 2>&1 || git -C "$LISTD
 fi
 
 # every character the matcher's \s knows, as UTF-8 bytes (LC_ALL=C here): a list line is trimmed
-# of each at both ends, so no entry begins with an empty word (one that did was missed at the
-# start of a text, and cost the square of a blank run's length)
+# of each at both ends, so no entry begins with an empty word
 SPACES=(' ' $'\t' $'\r' $'\v' $'\f' $'\302\205' $'\302\240' $'\341\232\200' $'\342\200\200'
   $'\342\200\201' $'\342\200\202' $'\342\200\203' $'\342\200\204' $'\342\200\205' $'\342\200\206'
   $'\342\200\207' $'\342\200\210' $'\342\200\211' $'\342\200\212' $'\342\200\250' $'\342\200\251'
@@ -630,7 +629,7 @@ else
   [ -z "$BASE_TAG" ] || BASE_SHA="$(git -C "$REPO" rev-parse --verify -q "refs/tags/$BASE_TAG^{commit}")"
 fi
 
-# THE BRANCH A REWRITE RUNS OVER (wave-39 T13): BIONIC_CHECK_BRANCH, else the head's own branch when
+# THE BRANCH A REWRITE RUNS OVER: BIONIC_CHECK_BRANCH, else the head's own branch when
 # the head names one (HEAD on a branch, or a branch name); a head given as a commit names none
 BRANCH="${BIONIC_CHECK_BRANCH:-}"
 if [ -z "$BRANCH" ]; then
@@ -639,12 +638,11 @@ if [ -z "$BRANCH" ]; then
 fi
 
 # a signal never ends the run while a child can still write into the temp tree: an exit straight
-# from the signal let the EXIT trap remove the tree while a `git hash-object -w` inside a command
-# substitution was still running, and git made the object's directories again (T61: 5 runs in 50
-# left one). The traps only record the signal; the run ends at a checkpoint. A signal sent to the
-# whole process group (a Ctrl-C, a hangup) reaches every child too: the removal and `mktemp` run
-# with the three ignored, which a child inherits, so neither is killed with the tree half made or
-# half removed (T65: one run in fifty left a tree, and its paths name the entries).
+# from the signal would let the EXIT trap remove the tree while a `git hash-object -w` inside a
+# command substitution still runs, and git would make the object's directories again. The traps
+# only record the signal; the run ends at a checkpoint. A signal sent to the whole process group
+# (a Ctrl-C, a hangup) reaches every child too: the removal and `mktemp` run with the three
+# ignored, which a child inherits, so neither is killed with the tree half made or half removed.
 TMP_SCAN=""
 trap 'trap "" HUP INT TERM; [ -z "$TMP_SCAN" ] || rm -rf "$TMP_SCAN"' EXIT
 trap 'stop=129' HUP; trap 'stop=130' INT; trap 'stop=143' TERM

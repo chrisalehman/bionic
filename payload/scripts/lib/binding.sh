@@ -198,20 +198,19 @@ bind_plan() {
   # at compare time to work around it. Storing the canonical spelling costs nothing.
   local value="$plan"
   if [ "$plan" != "none" ]; then
-    local want runs cand c found=0
+    local want found=0
     want=$(_bind_resolve "$plan") || { BIND_REFUSAL="unresolvable"; return 1; }
-    runs=$(open_runs "$root" 2>/dev/null) || runs=""
-    while IFS= read -r cand; do
-      [ -n "$cand" ] || continue
-      c=$(_bind_resolve "$cand") || continue
-      if [ "$c" = "$want" ]; then found=1; break; fi
-    done <<< "$runs"
-    if [ "$found" -eq 0 ] && [ "$act" = bind ] && bind_delivered "$root" "$want"; then
+    # MEMBERSHIP IS ASKED OF THE ONE PLAN, NOT THE WHOLE TREE. `run_open_member`
+    # answers exactly what the old `open_runs` walk answered — is `want` an open run candidate of
+    # this root — without reading and folding every other plan the root holds. The delivered arm
+    # (`bind` only) still walks `_run_candidates`, since a delivered run is NOT in the open set and
+    # only its presence as a candidate makes it this root's to bind.
+    if run_open_member "$root" "$want"; then
+      found=1
+    elif [ "$act" = bind ] && bind_delivered "$root" "$want"; then
       found=1; BIND_DELIVERED=yes
     fi
     if [ "$found" -eq 0 ]; then
-      # An open-run set that could not be read stays `unresolvable`, as it was before the delivered arm.
-      [ -n "$runs" ] || { BIND_REFUSAL="unresolvable"; return 1; }
       BIND_REFUSAL="not-an-open-run"; return 1
     fi
     value="$want"
@@ -341,6 +340,28 @@ bind_record_session() {  # <plan> <sid> <act>
   bionic_need proof.sh proof_bind_event && proof_bind_event "$plan" "$sid" "$act" || { BIND_SESSION="failed"; return 3; }
   BIND_SESSION="recorded"
   return 0
+}
+
+# run_bind_lineage <plan abs|""> <self sid> -> the sessions of the run, one per line: every session that
+# bound <plan> (`bind_sessions`, the run's own bind events), with <self sid> added, since a session may not
+# have recorded its own bind event yet. An empty or unreadable plan is just <self sid>. This is the one
+# reader of a run's session set; a BOUND command scopes its roster reads to it, so it walks its own run's
+# rosters and no other run's — `adopt` (hooks/poker/roster.sh) and the launches read the
+# sitrep forecast folds (hooks/poker/sitrep.sh) both ask it, rather than each walking every roster to find out.
+_RUN_LINEAGE_KEY=""; _RUN_LINEAGE=""
+run_bind_lineage() {
+  local plan="${1:-}" self="${2:-}" out=""
+  # Memoised per <plan>|<self> for the process: a command asks it once in `adopt` and once in each launches
+  # read, and the bind events do not move inside one command. The key carries both operands so a second run
+  # in one process (a test harness) cannot be served the first run's set.
+  if [ "$_RUN_LINEAGE_KEY" = "$plan|$self" ]; then printf '%s\n' "$_RUN_LINEAGE"; return 0; fi
+  if [ -n "$plan" ] && [ -f "$plan" ] && declare -F bind_sessions >/dev/null 2>&1; then
+    out="$(bind_sessions "$plan" 2>/dev/null)"
+  fi
+  if [ -n "$out" ]; then _RUN_LINEAGE="$out
+$self"; else _RUN_LINEAGE="$self"; fi
+  _RUN_LINEAGE_KEY="$plan|$self"
+  printf '%s\n' "$_RUN_LINEAGE"
 }
 
 # bind_holders <root> <sid> <plan> -> 0 and BIND_HOLDERS = the OTHER sessions whose marker

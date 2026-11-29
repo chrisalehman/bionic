@@ -6,7 +6,7 @@
 # first refusal; intact → clean."
 #
 # The FIVE walls are the five PreToolUse|Bash walls the fold made functions of
-# payload/scripts/lib/walls.sh (T23, A-56.2): protect-main and
+# payload/scripts/lib/walls.sh: protect-main and
 # canonical-sdlc-evidence-gate, which refuse when they cannot read a command;
 # protect-database, which refuses a destructive one; and farm-out-reminder and
 # background-suite-guard, which classify one. Each DECLARES the library basenames
@@ -37,17 +37,14 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 
-# ---------- the fixture plugin tree ----------
+# the fixture plugin tree
 #
 # `cp -RL`: payload/hooks is a symlink into the repo's top-level hooks/, and a
 # copy that preserved the link would leave the fixture's walls pointing at the
@@ -57,7 +54,7 @@ PLUG="${TMP}/plug"
 mkdir -p "$PLUG"
 cp -RL "${PAYLOAD}/." "$PLUG/" 2>/dev/null
 
-# THE FIVE WALLS ARE ONE FILE (epic-23 wave-11-lean-spine, T23). protect-main,
+# THE FIVE WALLS ARE ONE FILE. protect-main,
 # protect-database, the evidence gate, farm-out-reminder and background-suite-guard are
 # functions of payload/scripts/lib/walls.sh behind hooks/bash-walls.sh, so the roster
 # lib/checks.sh keeps names five WALLS and resolves each of them to that one file.
@@ -75,51 +72,7 @@ FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
 
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S (wave-01 S4, AC-7) ─
-#
-# WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
-# `command -v` about the nine `brew-dep` rows of BIONIC_DEP_TABLE, and six of
-# them — node, gh, rg, uv, docker, aws — live under /opt/homebrew here and
-# nowhere on a stripped PATH. Under the ambient PATH those rows are present;
-# under `PATH=/usr/bin:/bin:/usr/sbin:/sbin` six more rows turn absent, the
-# dependency roster this file pins shifts by six names, and an assertion fails
-# on a page that is perfectly correct. `claude` is the same story one row over,
-# and the one that used to hurt: with the CLI off PATH four `mcp-server` rows
-# turn `unknown`.
-#
-# SO THE FIXTURE OWNS THE SET. Every program doctor RUNS is symlinked from the
-# real one; every program doctor only ASKS ABOUT is an inert stub answering
-# `--version`. PATH is REPLACED, never prepended, so nothing ambient is
-# reachable — and `claude` is present or absent because this file says so,
-# which is what makes the pair of directories below an experiment rather than
-# a reflection of the machine.
-_TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
-sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
-sleep dirname basename realpath id ps df sysctl vm_stat git strings"
-_TOOLS_STUB="node pnpm gh rg uv docker aws perl"
-
-make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT find
-  local d="$1" want="$2" t p missing=""
-  mkdir -p "$d"
-  for t in $_TOOLS_REAL; do
-    if p="$(command -v "$t" 2>/dev/null)"; then ln -sf "$p" "${d}/${t}"
-    else missing="${missing}${missing:+ }${t}"; fi
-  done
-  for t in $_TOOLS_STUB; do
-    printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
-    chmod +x "${d}/${t}"
-  done
-  # A CLI THAT ANSWERS "no such thing" to the one question doctor asks it —
-  # `claude mcp get <name>` — which is what a real CLI answers on a machine
-  # with no MCP server registered. Present-and-negative and absent are
-  # different renders, and telling them apart is this suite's AC-7 pair.
-  if [ "$want" = yes ]; then
-    printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
-  else
-    rm -f "${d}/claude"
-  fi
-  printf '%s' "$missing"
-}
+# The toolbox, and why a launch's PATH is it alone: tests/lib/doctor-tools.sh.
 
 BIN="${TMP}/toolbox"
 BIN_NO_CLAUDE="${TMP}/toolbox-no-claude"
@@ -149,7 +102,7 @@ walls_rows() {  # <full-output> -> the walls summary row and any per-wall rows
 
 section "Section 2: one library deleted — the two walls that want it go red"
 #
-# TWO OF FIVE, NOT TWO OF FOUR (T23, A-56.2). protect-database joined the roster
+# TWO OF FIVE, NOT TWO OF FOUR. protect-database joined the roster
 # with the fold and wants neither library this suite deletes, so the counts below
 # moved by the one wall that was always there and never had a row of its own.
 
@@ -359,7 +312,7 @@ section "Section 8: setup's own payload guard, over the same copy (Step-6 rechec
 # THE OTHER HALF OF SECTION 7. setup.sh has carried this guard since 2ff47c7 and
 # `lib/checks.sh` was added to its list by the Step-6 review that found the hole
 # — but nothing went red if a future edit dropped the name again, which is the
-# one PARTIAL the recheck called a real gap (review-recheck.md part 1, row A-1).
+# one PARTIAL the recheck called a real gap (review-recheck.md part 1).
 # Same payload copy, same deletion, the other script: what a reader gets from a
 # payload with no check table is the reinstall route and a non-zero status, never
 # an empty roster and exit 0. An empty roster is the shape a caller reads as
@@ -409,5 +362,47 @@ SET_RC_BACK="$(run_copy_setup_list)"
 expect_status "18.9: restoring the library brings the roster and exit 0 back" "0" "$SET_RC_BACK"
 expect_match "18.10: …and the names are there again" \
   "*legacy-hook-files*" "$(cat "$INT_OUT")"
+
+section "§START-COST: the page prints what a program start costs and names each timed wall that would overrun at it"
+# fails-when: the page prints no cost, names a wall that fits, omits one that does not, reads its limit from anywhere but
+# hooks/hooks.json, or reads its starts from anywhere but the shipped ceilings table (scripts/lib/ceilings.sh).
+PLUG_SC="${TMP}/plug-start-cost"
+mkdir -p "$PLUG_SC"
+cp -RL "${PAYLOAD}/." "$PLUG_SC/" 2>/dev/null
+printf '%s\n' 'SC_CEILING="wall=300 stop=100 dispatch=300"' 'SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight"' \
+  > "$PLUG_SC/scripts/lib/ceilings.sh"
+cost_rows() {  # <full-output> -> the start-cost summary row and any slow-wall rows
+  printf '%s\n' "$1" | awk '/^  [^ ]+ (starts|slow-wall) /'
+}
+SC_LIM_WALL="$(sed -n '/bash-walls.sh/,/timeout/s/.*"timeout": *\([0-9]*\).*/\1/p' "$PLUG_SC/hooks/hooks.json" | head -1)"
+SC_LIM_DISP="$(sed -n '/dispatch-preflight.sh/,/timeout/s/.*"timeout": *\([0-9]*\).*/\1/p' "$PLUG_SC/hooks/hooks.json" | head -1)"
+expect_eq "SC-0 the fixture's registered limits are read (10 s wall, 25 s dispatch)" "10 25" "$SC_LIM_WALL $SC_LIM_DISP"
+
+OUT_SC="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC="$(cost_rows "$OUT_SC")"
+expect_match "SC-1 a planted 60 ms start prints the cost on a cross row" "*✗ starts*60.0 ms*" "$ROWS_SC"
+expect_match "SC-2 …and names the wall whose 300 starts leave 7 s and take 18 s" "*✗ slow-wall*wall*300 starts*18.0 s*7 s*" "$ROWS_SC"
+expect_no_match "SC-3 …a wall whose starts fit (stop, 100 starts, 6 s of 7 s) is not named" "*slow-wall*stop*" "$ROWS_SC"
+expect_no_match "SC-4 …nor one with the room (dispatch, 300 starts, 18 s of 22 s)" "*slow-wall*dispatch*" "$ROWS_SC"
+expect_match "SC-5 …and the FIX section carries the wall's line" "*wall would overrun its 10 s limit*" "$OUT_SC"
+
+OUT_SC_FAST="$(BIONIC_DOCTOR_START_MS=1 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC_FAST="$(cost_rows "$OUT_SC_FAST")"
+expect_match "SC-6 a planted 1 ms start prints the cost on a tick row" "*✓ starts*1.0 ms*" "$ROWS_SC_FAST"
+expect_no_match "SC-7 …and names no wall" "*slow-wall*" "$ROWS_SC_FAST"
+expect_no_match "SC-8 …and no wall's FIX line" "*would overrun*" "$OUT_SC_FAST"
+
+# THE LIMIT IS THE REGISTRATION'S: lowering dispatch's from 25 s to 15 s leaves 12 s, under its 18 s.
+sed -i.bak '/dispatch-preflight.sh/,/timeout/s/"timeout": *25/"timeout": 15/' "$PLUG_SC/hooks/hooks.json"
+OUT_SC_LIM="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"
+expect_match "SC-9 a lowered registered limit names the wall it now overruns" "*✗ slow-wall*dispatch*300 starts*12 s*" "$(cost_rows "$OUT_SC_LIM")"
+
+# THE COUNT IS THE TABLE'S: a table giving the wall 600 starts moves its time to double.
+printf '%s\n' 'SC_CEILING="wall=600 stop=100 dispatch=300"' 'SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight"' \
+  > "$PLUG_SC/scripts/lib/ceilings.sh"
+expect_match "SC-10 a table with 600 starts for the wall moves its time to 36.0 s" "*slow-wall*wall*600 starts*36.0 s*" \
+  "$(cost_rows "$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)")"
+
+# NOT PLANTED: the page measures this machine, and says what it measured.
+expect_regex "SC-11 an unplanted run prints a measured cost in tenths of a millisecond" "starts +[0-9]+\.[0-9] ms" \
+  "$(cost_rows "$(PLUG="$PLUG_SC" run_doctor)")"
 
 finish

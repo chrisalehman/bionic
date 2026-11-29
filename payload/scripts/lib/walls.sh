@@ -40,9 +40,9 @@
 # for a nudge). That difference is preserved to the byte: `refuse` is still the one
 # renderer, `bionic_fold` still makes exactly one call to it, and the nudge rides
 # `fold_context`, which is the channel this wave added to the fold for exactly this
-# wall (A-53, T23 ruling R3).
+# wall.
 #
-# NO PRODUCER PROCESS MAY OUTLIVE A QUITTING `grep -q` (T37, wave-14). Every membership
+# NO PRODUCER PROCESS MAY OUTLIVE A QUITTING `grep -q`. Every membership
 # test in this file reads its subject from a HERE-STRING — `grep -qE PAT <<< "$VAR"` —
 # and never from `echo "$VAR" | grep -q`. hooks/bash-walls.sh sources this file under
 # `set -uo pipefail` (:86). `grep -q` exits at its FIRST match; when the subject is
@@ -77,22 +77,14 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 # this file read away from its directory finds no time.sh and still loads.
 bionic_need time.sh _time_epoch || :
 
-# ─── THE PER-WALL LIBRARY DECLARATION (A-56.1, A-56.2) ───────────────────────
+# ─── THE PER-WALL LIBRARY DECLARATION ───────────────────────
 #
 # ONE TABLE, TWO READERS, AND IT IS WHY THE COMPOUND DOES NOT FAIL CLOSED ON A
-# LIBRARY ONLY AN ADVISORY WALL WANTS. The five hooks each declared their own
-# `BIONIC_LIB_WANT`; folding them made hooks/bash-walls.sh's WANT the UNION of
-# five lists, and a union is fail-closed at its widest member — `cmd-class.sh`
-# absent refused EVERY Bash command in every project, where before it only made
-# farm-out-reminder and background-suite-guard step aside (measured: cmd-class
-# C5, runner-T23-suites at 5a6e053). R4 says fail-closed is per wall, so the
-# carrier's WANT is the two closed walls' union and NOTHING ELSE, and a library
-# only an advisory wall needs is sourced by that wall's own function, below.
-#
-# THE ROWS ARE THE PRE-FOLD `BIONIC_LIB_WANT` LINES, unchanged — read them back
-# with `git show 60c528b:hooks/<wall>.sh | grep BIONIC_LIB_WANT=`. They do NOT
-# name fold.sh or walls.sh: those two are what the COMPOUND is made of rather
-# than what a wall asks for, and hooks/bash-walls.sh declares them itself.
+# LIBRARY ONLY AN ADVISORY WALL WANTS. A WANT is fail-closed at its widest member,
+# and fail-closed is per wall, so the carrier's WANT is the two closed walls' union
+# and NOTHING ELSE, and a library only an advisory wall needs is sourced by that
+# wall's own function, below. The rows name no fold.sh or walls.sh: those two are
+# what the COMPOUND is made of, and hooks/bash-walls.sh declares them itself.
 #
 # THE SECOND READER IS DOCTOR. payload/scripts/lib/checks.sh builds
 # BIONIC_WALL_HOOKS out of these variable names, so doctor's walls row stays
@@ -159,7 +151,7 @@ wall_libs() {  # <wall name> <basename>… -> 0 all sourced · 1 one named, call
 #     printf '%s' "$c" | awk '{ sub(/\r$/, ""); gsub(/\r/, "\n"); print }' \
 #       | tr '\n' ' ' | sed 's/[[:space:]]\{1,\}/ /g; s/^ //; s/ $//'
 #
-# THE CR PASS DISAPPEARS BECAUSE THE SQUEEZE SWALLOWS IT (REQ-10, T11). awk
+# THE CR PASS DISAPPEARS BECAUSE THE SQUEEZE SWALLOWS IT. awk
 # turned CRLF into one newline and a lone CR into another, `tr` turned every
 # newline into a space, and `sed` then collapsed every run of whitespace to a
 # single space — so the CR normalisation could only ever decide whether a run of
@@ -214,7 +206,7 @@ _wall_flatten() {  # <text> -> sets _WALL_FLAT
 # remaining `\`, `'` and `"`. That is the text the screens below look for a word in —
 # `_wall_mentions_git` (three callers), `_wall_cmd_fill`'s tier-2 screen, `_eg_placed`'s
 # disqualifier and the poker-verb screen — and each of them used to strip it again for
-# itself with three or four `${v//…/}` passes (wave-24-fixit-1811 T4; REQ-5, D6).
+# itself with three or four `${v//…/}` passes.
 #
 # WHY ONE awk PASS AND NOT `${v//…/}`. bash 3.2 pays matches × length for `${v//x/}`:
 # a 7.7 K command holding 1,618 single quotes took 5 s for ONE such pass, a 64 KB heredoc
@@ -222,14 +214,14 @@ _wall_flatten() {  # <text> -> sets _WALL_FLAT
 # §1, §4). awk deletes the same bytes in one pass. It runs under `LC_ALL=C` because all
 # three characters are ASCII and no UTF-8 continuation byte can equal one of them. A line
 # that ends in a backslash loses its newline with it, which is the continuation rule the
-# old first pass spelled `${_p//\\$'\n'/}` (wave-14 T24, security 1b).
+# old first pass spelled `${_p//\\$'\n'/}`.
 #
 # THE CACHE IS KEYED ON THE TEXT, at file scope, because bash-walls.sh runs every wall
 # in one process (`bionic_fold`) and each of them asks about the same `$COMMAND`. A
 # different text recomputes; it never reads another command's strip. A text with none of
 # the three characters is its own strip, and costs no fork.
 #
-# THE SAME PASS ANSWERS THE TIER-2 SCREEN IN ANY LETTER CASE (wave-25 T12). `_wall_cmd_fill`
+# THE SAME PASS ANSWERS THE TIER-2 SCREEN IN ANY LETTER CASE. `_wall_cmd_fill`
 # needs to know whether the strip holds `git`, `docker`, `npx` or `uvx` in a case its
 # lower-case literals miss, and on a 160 KB command every bash glob over the strip cost 5 to
 # 30 ms (tests/hook-timeout.test.sh rows g and j). awk already holds each line here, so it
@@ -241,7 +233,7 @@ _WALL_SCREEN_SET=0; _WALL_SCREEN_KEY=""; _WALL_STRIPPED=""; _WALL_SCREEN_T2=""
 _wall_screen() {  # <command text> -> sets _WALL_STRIPPED and _WALL_SCREEN_T2
   if [ "$_WALL_SCREEN_SET" = 1 ] && [ "$1" = "$_WALL_SCREEN_KEY" ]; then return 0; fi
   # Bytes, not characters, for the two globs and the cut below: every character they test is
-  # ASCII, and in a UTF-8 locale bash 3.2 widens the whole string first (wave-25 T12).
+  # ASCII, and in a UTF-8 locale bash 3.2 widens the whole string first.
   local _o LC_ALL=C
   case "$1" in
     *[\\\'\"]*)
@@ -261,7 +253,7 @@ _wall_screen() {  # <command text> -> sets _WALL_STRIPPED and _WALL_SCREEN_T2
 # ─── _wall_mentions_git — the cheap superset of "this could be a git command" ─
 #
 # 0 when `git` could still be argv[0] of some segment of `$1`, 1 when the parser
-# in payload/scripts/lib/git-argv.sh provably cannot find one (REQ-10, T11).
+# in payload/scripts/lib/git-argv.sh provably cannot find one.
 #
 # WHY A SUPERSET IS SOUND HERE, AND WHY IT IS SPELLED LIKE THIS. `git_argv_parse`
 # accepts argv[0] only as `git` or a path ending `/git`, in any letter case
@@ -274,7 +266,7 @@ _wall_screen() {  # <command text> -> sets _WALL_STRIPPED and _WALL_SCREEN_T2
 # `"gi"t push` all still reach the parser; a command with no `git` in it at any
 # spelling the parser can read skips two full awk passes.
 #
-# THE ONE TRANSFORMATION THAT IS NOT UNQUOTING (wave-14 T24, security 1b). A backslash
+# THE ONE TRANSFORMATION THAT IS NOT UNQUOTING. A backslash
 # followed by a NEWLINE is a line continuation: the shell joins the two lines and the
 # newline goes with the backslash. Removing the backslash alone left the newline standing
 # between `g` and `it`, so the screen answered "provably not" for `g\<newline>it commit`
@@ -288,11 +280,11 @@ _wall_screen() {  # <command text> -> sets _WALL_STRIPPED and _WALL_SCREEN_T2
 # decides; only a miss short-circuits, and a miss is the case the parser was
 # always going to answer "no push, no commit" to.
 #
-# THE LITERAL FIRST (wave-24-fixit-1811 T4; REQ-5, D6). Removing characters other than
+# THE LITERAL FIRST. Removing characters other than
 # g, i and t cannot separate a `git` that is already there, so a literal hit is the
 # same answer the strip would give, for no work. Only a miss pays for `_wall_screen`.
 #
-# ANY LETTER CASE (wave-24 T31). The reader folds the program word's case, because a
+# ANY LETTER CASE. The reader folds the program word's case, because a
 # case-blind filesystem runs `GIT push` as git, so the screen must answer "maybe" for every
 # casing it folds, or `GIT push origin main` is screened out before the reader is asked. The
 # lower-case literal stays first: it is the common hit. A miss asks the any-case glob of the
@@ -310,15 +302,15 @@ _wall_mentions_git() {  # <command text> -> 0 maybe · 1 provably not
 
 # ─── _wall_class_read — the whole command's class reading, made once per text ─
 #
-# ONE READING PER TEXT PER HOOK (wave-26 T39). Several askers want the whole command's class
+# ONE READING PER TEXT PER HOOK. Several askers want the whole command's class
 # and its segment lines in one Bash call: the fill's chain count, farm-out's tier-1 arm, the
 # suite guard's filter, and the booking wrap (`_bsg_wrap_text`), which a short call asks
-# twice (A-T9.10). Each used to fork its own `cmd_class` (which is `cmd_class_lines` read by
+# twice. Each used to fork its own `cmd_class` (which is `cmd_class_lines` read by
 # priority) or `cmd_class_lines`, so one call paid two to four readings of one text. This keeps
 # the last reading and the text it was made of: an ask for the same text reads it, and any
 # other text forks a fresh one.
 #
-# KEYED ON THE TEXT, NOT ON WHO ASKED (A-T39.1). The fill reads the flattened, heredoc-free
+# KEYED ON THE TEXT, NOT ON WHO ASKED. The fill reads the flattened, heredoc-free
 # form and the wrap reads the raw command, and the two readings differ: `_wall_flatten` turns
 # a newline into a space, so `cd x<NL>bash tests/a.test.sh` is one segment of class none flat
 # and a suite raw. A reading serves only the text it was made of, which is the whole proof
@@ -379,8 +371,8 @@ _wall_class_read() {  # <whole command text> -> sets _WALL_CLASS_LINES and _WALL
 #     `git clone`), so the letters survive in ANY case, and the screen asks for them in
 #     any case once the lower-case literals miss.
 #
-#  3. THE CHAIN IS READ BY THE QUOTE-AWARE SEGMENTER, AND ONLY WHEN `&&` IS IN THE TEXT
-#     (wave-24 T11, D12, AC-7.7). The count used to be a quote-blind split on the two
+#  3. THE CHAIN IS READ BY THE QUOTE-AWARE SEGMENTER, AND ONLY WHEN `&&` IS IN THE TEXT.
+#     The count used to be a quote-blind split on the two
 #     characters `&&`, so the `&&` inside `git commit -m "a && b"` or inside the notification
 #     one-liner's quoted title was a chain link of its own. It is now the segment list of
 #     `cmd_class_lines` — the same `segments()` the class reading uses, which reads quotes,
@@ -390,7 +382,7 @@ _wall_class_read() {  # <whole command text> -> sets _WALL_CLASS_LINES and _WALL
 #     text is not a chain and costs no segmenter: a `&&` the quotes hide still pays one
 #     `awk`, and every other command pays nothing. The count decides one thing now, the
 #     LABEL and ROLE of a tier-1 deny: the chain tier-2 nudge that also read it is retired.
-#     The segment list is `_wall_class_read`'s (wave-26 T39), so the booking wrap reads it
+#     The segment list is `_wall_class_read`'s, so the booking wrap reads it
 #     again for free when the raw command is the flat text.
 #
 # IT IS A FILL, NEVER A VERDICT. Every class this wall acts on still comes from
@@ -427,7 +419,7 @@ _wall_cmd_fill() {  # <raw command text> -> sets the four values above
   # in a heredoc body costs one head reduction, and the head — read from the flat form —
   # still cannot start with it.
   #
-  # IN ANY LETTER CASE (wave-25 T12). The head reduction folds its command word, so `GIT clone`
+  # IN ANY LETTER CASE. The head reduction folds its command word, so `GIT clone`
   # heads as `git clone` (cmd-class.sh `cmd_word_fold`) and the screen has to say maybe for it.
   # The lower-case literals stay first, as `_wall_mentions_git` keeps its literal first: they
   # are the common hit. Only their miss pays for `_wall_tier2_any_case`.
@@ -484,7 +476,7 @@ wall_seal_home() {  # <event> -> 0 nothing · 2 block
 # has it at all, together with the evidence gate.
 wall_protect_main() {  # <event> -> 0 nothing · 2 block
 
-# ---------- THE ENGAGEMENT GUARD (AC-20): is this session bionic's at all? ----------
+# ---------- THE ENGAGEMENT GUARD: is this session bionic's at all? ----------
 #
 # FIRST, above every other scoping question this hook asks. Chris, 2026-09-03: "all
 # guardrails imposed by bionic should only apply when exercising bionic. Nothing should
@@ -505,7 +497,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 # session, engaged or not — the one place this wall outruns the ruling, and the price of
 # a fail-closed wall that cannot read its own scope.
 #
-# ASKED ONCE, IN hooks/bash-walls.sh, FOR ALL FIVE (T23). `bionic_context` and this
+# ASKED ONCE, IN hooks/bash-walls.sh, FOR ALL FIVE. `bionic_context` and this
 # predicate were spelled identically in each of the five walls and are now read once
 # ahead of the fold — five identical answers to one question is what the merge was for.
 # The words stay here because they are this wall's scope, not the caller's.
@@ -522,7 +514,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 # single opaque token (R-12, critic C-1/C-5).
 local IS_PUSH=0 segment rest dest CURRENT_BRANCH
 
-# THE SCREEN BEFORE THE PARSE (REQ-10, T11). `git_argv_expand` is an awk pass over
+# THE SCREEN BEFORE THE PARSE. `git_argv_expand` is an awk pass over
 # the whole command line and this wall runs on EVERY Bash tool call; a command that
 # cannot contain a git invocation at all does not need one. `_wall_mentions_git`
 # states the superset argument. `IS_PUSH` would have stayed 0 through the loop
@@ -616,7 +608,7 @@ return 0
 wall_protect_database() {  # <event> -> 0 nothing · 2 block
   [ -n "$COMMAND" ] || return 0
 
-# ---------- THE ENGAGEMENT GUARD (AC-20): is this session bionic's at all? ----------
+# ---------- THE ENGAGEMENT GUARD: is this session bionic's at all? ----------
 #
 # FIRST, above every other question this hook asks. Chris, 2026-09-03: "all guardrails
 # imposed by bionic should only apply when exercising bionic. Nothing should apply until
@@ -632,12 +624,12 @@ wall_protect_database() {  # <event> -> 0 nothing · 2 block
 # which never consented is the defect this guard exists to remove.
 # [WALL: tests/protect-database.test.sh]
 #
-# ASKED ONCE, IN hooks/bash-walls.sh, FOR ALL FIVE (T23) — see wall_protect_main.
+# ASKED ONCE, IN hooks/bash-walls.sh, FOR ALL FIVE — see wall_protect_main.
 
 
 # Uppercase for case-insensitive matching
 #
-# COMPUTED WHERE IT IS FIRST NEEDED, NOT AT THE TOP (REQ-10, T11). `tr` is a fork
+# COMPUTED WHERE IT IS FIRST NEEDED, NOT AT THE TOP. `tr` is a fork
 # and this wall runs on every Bash tool call; every use of CMD_UPPER below sits
 # behind a test on the RAW command, so the overwhelmingly common command — one
 # that mentions no database client and no destructive SQL verb — now pays nothing
@@ -646,7 +638,7 @@ local CMD_UPPER="" stmt stmt_upper _db_maybe
 
 # Check if this involves a database CLI
 #
-# THE BUILTIN SCREEN IS A SUPERSET OF THE GREP BELOW (REQ-10, T11). `grep -qEi`
+# THE BUILTIN SCREEN IS A SUPERSET OF THE GREP BELOW. `grep -qEi`
 # can only match when one of its literal alternatives appears in the command,
 # case-insensitively; the `case` states exactly that and nothing more, so a miss
 # is a guaranteed grep miss and a hit still hands the decision to the grep, which
@@ -708,7 +700,7 @@ fi
 # Also catch raw SQL piped or passed inline (e.g., echo "DROP TABLE..." | psql)
 # [WALL: tests/protect-database.test.sh]
 #
-# THE TWO CONJUNCTS ARE REORDERED AND SCREENED (REQ-10, T11). `&&` is commutative
+# THE TWO CONJUNCTS ARE REORDERED AND SCREENED. `&&` is commutative
 # over two pure predicates — neither grep writes anything — so which one is asked
 # first is a cost decision, not a behaviour one, and the verdict is identical
 # either way. The `case` is the builtin superset of the FIRST conjunct: the grep
@@ -768,7 +760,7 @@ return 0
 # exactly what the library's `refuse` does minus the rendering. The abort semantics are
 # the ones the 32 sites were written against, unchanged and unaudited-for, and the
 # parent stages the recorded object through `fold_block` like every other wall. The
-# differential (T23 §7) is the proof: on a payload where only this wall speaks, the
+# differential is the proof: on a payload where only this wall speaks, the
 # bytes on both streams are the ones the hook produced.
 #
 # WHAT THE SUBSHELL COSTS, SAID OUT LOUD. One fork per Bash tool call in an engaged
@@ -776,7 +768,7 @@ return 0
 # loader runs the merge removes. The body may not hand shell state to a later wall, and
 # it never did: what it leaves behind is the audit file it wrote, which is a file.
 #
-# THE REFUSAL COMES BACK ON THE SUBSHELL'S OWN STDOUT, AND NO FILE IS MADE (wave-27 T71).
+# THE REFUSAL COMES BACK ON THE SUBSHELL'S OWN STDOUT, AND NO FILE IS MADE.
 # The subshell is a `$( … )`, so its stdout is a pipe to the gate and nothing else: the shim
 # writes one record there, `\036` and then the five fields with `\037` between them, and
 # exits 2. `detail` carries newlines and blank lines by design; neither separator is text,
@@ -798,13 +790,13 @@ return 0
 # WHAT THE BODY ITSELF WRITES TO STDOUT, which it does not today, still reaches the hook's
 # stdout, refusal or not; only its trailing newlines are normalized to one.
 # [WALL: tests/bash-walls.test.sh §11, §STAGE]
-# ── THE JURISDICTION HELPERS, AT FILE SCOPE (wave-27 T80) ──────────────────────
+# ── THE JURISDICTION HELPERS, AT FILE SCOPE ──────────────────────
 #
 # The helpers below are the evidence gate's own: from the command text, the payload and
 # git, they answer which repository a commit lands in. They were nested in `_eg_body`, so they
 # existed only inside the gate's subshell, and hooks/bash-walls.sh's debt collector, which runs
 # before the fold, resolved this run's plan and read its landing record for a commit that lands
-# in another repository (wave-19 AC-9.2). Defined here, when this file is sourced, they serve
+# in another repository. Defined here, when this file is sourced, they serve
 # both: `eg_commit_outside_root`, after them, is the one predicate the gate's jurisdiction arm
 # and the collector ask, so the two cannot disagree. Moved verbatim; the arm's own reasoning
 # stays at the arm, under JURISDICTION in `_eg_body`.
@@ -813,7 +805,7 @@ return 0
 # away, so `/a/b`, `/a//b`, `/a/b/` and `/a/./b` are one string.
 #
 # LEXICAL, AND THAT IS THE WHOLE CONTRACT. `..` is deliberately NOT folded: through a symlink
-# only a stat could say which directory `/a/b/..` is, and the freeze (D11) forbids a wall
+# only a stat could say which directory `/a/b/..` is, and the freeze forbids a wall
 # fetching its own facts. So a path carrying `..` never folds onto another one, and the caller
 # below keeps refusing it — the direction a wall that cannot tell has to take.
 #
@@ -841,8 +833,8 @@ _eg_path_fold() {
 #
 # TWO READINGS, IN PRECEDENCE ORDER, and the order is which one the commit actually obeys:
 #   1. `git -C <dir> commit` (and `env -C <dir>`) — git's own cwd override, and it wins over
-#      everything. It is the commit reader's own reading, as wave-36 T4 left it (A-T4-3): the
-#      placement reader reads cd moves only.
+#      everything. It is the commit reader's own reading: the placement reader reads cd
+#      moves only.
 #   2. where the first git segment runs, asked of the one placement reader (wave-36 T25; D11,
 #      AC-5.3): `cmd_place "$COMMAND" <payload cwd> git` (lib/placement.sh). It reads cmd-class's
 #      parsed segments and follows the cd chain the way the shell does: every literal cd ahead of
@@ -860,7 +852,7 @@ _eg_path_fold() {
 # (`_eg_cd_targets`), and an arm that refused a list naming two directories because nothing in the
 # text said which one the commit ran in. The reader says, so the list and the arm are gone.
 #
-# A RELATIVE `-C` FALLS THROUGH RATHER THAN ANSWERING (critic issue 2, wave-14 T24). A relative
+# A RELATIVE `-C` FALLS THROUGH RATHER THAN ANSWERING. A relative
 # `-C` resolves against the shell's cwd at that moment, which is what (2) answers, so it defers to
 # it; `_eg_placed` then costs the exemption for the `-C` it cannot fold.
 #
@@ -871,14 +863,14 @@ _eg_commit_cwd() {
   local _line _p _c _gc
   _EG_CWD=""; _EG_CWD_SRC=""; _EG_MOVING=""
   # (1) — prechecked on the raw string so an ordinary commit pays for no second argv pass.
-  # `env` in any letter case: the argv reader folds the prefix word (wave-25 T12), so
+  # `env` in any letter case: the argv reader folds the prefix word, so
   # `ENV -C <dir> git commit` is placed by its directory exactly as `env -C <dir>` is.
   case " $COMMAND " in
     *" -C "*|*" -C"[\"\']*|*env*|*[Ee][Nn][Vv]*)
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = commit ] || continue
+        [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
         _git_argv_skip "$_line"
         [ -n "$GIT_ARGV_REST" ] || break
         git_argv_split_on
@@ -899,12 +891,12 @@ _eg_commit_cwd() {
           esac
         done
         case "$_gc" in /*) _EG_CWD="$_gc"; _EG_CWD_SRC="-C"; return 0 ;; esac
-        # `env -C <dir>` / `env --chdir=<dir>` (wave-20 T3, REQ-3, D3): the argv reader
+        # `env -C <dir>` / `env --chdir=<dir>`: the argv reader
         # records env's directory, and an ABSOLUTE one is where the commit runs — joined
         # with git's own relative `-C` when there is one, since git resolves that against
         # the directory env moved to. `env-C` is a source `_eg_placed` never admits, so an
         # env spelling is judged against this run's plan and is never exempted as outside
-        # the repository (D3-3); the directory it names still picks the task row.
+        # the repository; the directory it names still picks the task row.
         case "$GIT_ARGV_ENV_CHDIR" in
           /*) if [ -n "$_gc" ]; then _EG_CWD="${GIT_ARGV_ENV_CHDIR%/}/$_gc"; else _EG_CWD="$GIT_ARGV_ENV_CHDIR"; fi
               _EG_CWD_SRC="env-C"; return 0 ;;
@@ -929,11 +921,15 @@ _eg_commit_cwd() {
 # _eg_outside_root <dir> -> 0 with _EG_JUR_TOP set to the repository's toplevel when git
 # places <dir> in a repository whose common dir is NOT the engaged root's; 1 for inside AND
 # for every failure (no git, no repository, an unreadable root) — the caller judges those.
-_EG_JUR_TOP=""
+# One commit asks it of one directory up to three times (the seal's and the debts' collectors, then the gate), so git's
+# verdict is held for the directory and the root it was judged for, in the shell that judged it.
+_EG_JUR_TOP=""; _EG_JUR_HELD=""
 _eg_outside_root() {
-  local _d="${1:-}" _common _main
+  local _d="${1:-}" _common _main _k
   _EG_JUR_TOP=""
   case "$_d" in /*) : ;; *) return 1 ;; esac
+  _k="$_d"$'\035'"$BIONIC_ROOT"$'\035'
+  case "$_EG_JUR_HELD" in "$_k"*) _EG_JUR_TOP="${_EG_JUR_HELD#"$_k"}"; [ -n "$_EG_JUR_TOP" ]; return ;; esac
   git_common_dir_and "$_d" --show-toplevel || return 1
   _common="$BIONIC_GIT_COMMON"; _EG_JUR_TOP="$BIONIC_GIT_ALSO"
   if [ -d "$BIONIC_ROOT/.git" ]; then
@@ -943,18 +939,20 @@ _eg_outside_root() {
   fi
   if [ -z "$_main" ] || [ "$_common" = "$_main" ] || [ "$_common" -ef "$_main" ]; then
     _EG_JUR_TOP=""
-    return 1
   fi
-  return 0
+  _EG_JUR_HELD="$_k$_EG_JUR_TOP"
+  [ -n "$_EG_JUR_TOP" ]
 }
 
 # _eg_commit_count -> sets _EG_COMMITS to the number of `git … commit` segments in the command
 # text, `sh -c`/`eval` strings included (the jurisdiction arm exempts only when it is 1), and
 # _EG_COMMIT_NC to the number of `-C` options among the GLOBAL options of the last one counted
 # — git's own cwd overrides, before the subcommand, never commit's `-C <commit>` after it —
-# plus one for an `env -C`/`--chdir` in front of it (wave-20 T3).
+# plus one for an `env -C`/`--chdir` in front of it.
 # Assigns rather than prints, like `_eg_commit_cwd`, and forks nothing git-side: it is the
 # same pure-shell segment pass the other walls make.
+# Both readers count the subcommand _EG_GIT_SUB names, `commit` when it is empty: the seal's merge arm
+# (hooks/bash-walls.sh) places a merge by the same reading, so a merge and a commit are placed alike.
 _EG_COMMITS=0
 _EG_COMMIT_NC=0
 _eg_commit_count() {
@@ -963,12 +961,12 @@ _eg_commit_count() {
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
     git_argv_parse "$_line" || continue
-    [ "$GIT_SUB" = commit ] || continue
+    [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
     _EG_COMMITS=$((_EG_COMMITS + 1))
     _EG_COMMIT_NC=0
     _git_argv_skip "$_line"
     [ -n "$GIT_ARGV_REST" ] || continue
-    # env's `-C`/`--chdir` is a directory override too (wave-20 T3, D3).
+    # env's `-C`/`--chdir` is a directory override too.
     [ -z "$GIT_ARGV_ENV_CHDIR" ] || _EG_COMMIT_NC=$((_EG_COMMIT_NC + 1))
     git_argv_split_on
     # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
@@ -992,7 +990,7 @@ _eg_commit_count() {
 # is `git`, `true`, `:` or `exit`, or one of the eight file and print words below under their
 # guards; 1 for anything else.
 #
-# AN ALLOW-LIST, NOT A DENY-LIST (review R2-2, wave-19 T6e). This reader used to name the words
+# AN ALLOW-LIST, NOT A DENY-LIST. This reader used to name the words
 # that move the shell (`cd`, `pushd`, `eval`, a shell) and pass everything else. That was
 # patched three times (R1, C1, R2-2) and was still open: a `cd` behind a reserved word (`if cd`,
 # `while ! cd`, `until cd`, `! cd`, `time cd`) runs in the current shell, and its first word was
@@ -1010,7 +1008,7 @@ _eg_commit_count() {
 # commit. Words inside a quoted commit message are read as words, which is the fail-closed
 # direction; a writer commits with `-F`.
 #
-# THE SCAN IS ONE awk PASS (wave-24-fixit-1811 T4; REQ-5, D6). In the shell it cut each
+# THE SCAN IS ONE awk PASS. In the shell it cut each
 # segment off with `${_t#*[;&|\n]}`, which bash 3.2 pays for quadratically in the distance to
 # the separator: a 7.7 K commit command spent 4.7 s here alone (tests/hook-timeout.test.sh row
 # c). The awk is the same three folds in the same order, the same cut — every empty piece it
@@ -1018,9 +1016,9 @@ _eg_commit_count() {
 # same leading-blank strip and first word. `LC_ALL=C` reads bytes; every character it tests is
 # ASCII. The text arrives through ENVIRON, never `-v`, which would read its backslashes.
 #
-# THE LIST GREW BY EIGHT WORDS, AND ONLY EIGHT (wave-35 T4; REQ-4 AC-4.2, D13). A walker's
+# THE LIST GREW BY EIGHT WORDS, AND ONLY EIGHT. A walker's
 # `cd <scratch> && ln -s … && git add … && git commit` lost the exemption to its `ln` and was then
-# judged against this run's plan (A-orch-30, wave-34). `ln mkdir cp mv rm touch printf echo` are
+# judged against this run's plan. `ln mkdir cp mv rm touch printf echo` are
 # read past now: the first six run in a child process and `printf`/`echo` print, so none of them
 # moves the shell or redirects git. Builtins and keywords stay off (`export`, `pwd`, `set`,
 # `pushd`…), and so does a `NAME=value` prefix, `GIT_*=` among them: either changes the shell
@@ -1034,7 +1032,7 @@ _eg_commit_count() {
 # literal `.git` path anywhere in the text. The three rounds of deny-list that were beaten (R1,
 # C1, R2-2) are why this stays an allow-list: a word is read past only when it is named here.
 #
-# A `cd` IS READ PAST BEFORE THE FIRST git, AND ONLY WHEN THE CALLER ASKS (wave-36 T25; D11). The
+# A `cd` IS READ PAST BEFORE THE FIRST git, AND ONLY WHEN THE CALLER ASKS. The
 # placement reader placed the first git segment, every cd ahead of it included, so `_eg_placed`
 # passes `cd` for a commit it placed: `cd <dir> && cd <repo> && git commit` is one directory the
 # reader is sure of. A cd AFTER the first git is never read past: the commit may be a later git
@@ -1078,23 +1076,23 @@ _eg_git_only() {  # <text> [cd] -> 0 when every segment's first word is on the l
 }
 
 # _eg_placed -> 0 when the ONE commit's directory was read in a shape git obeys exactly as the
-# reader does, and 1 for every other shape (critic C1, review R2-2, wave-19). Only these two
+# reader does, and 1 for every other shape. Only these two
 # place, and each needs `_eg_git_only` to hold over the whole text:
 #   (a) `git -C <absolute dir> commit`. The commit's global options carry exactly ONE `-C`,
 #       because git takes the LAST of several and the reader took the first, and no word but
 #       the list's runs anywhere, so a function named `git` cannot redirect the commit.
-#   (b) the placement reader's answer (wave-36 T25; D11): `cmd_place` placed the first git
+#   (b) the placement reader's answer: `cmd_place` placed the first git
 #       segment, at the payload cwd or where the cd chain ahead of it leads (a pipe, a `&`, a
 #       subshell or a `||` that may not run are the reader's to judge, and a move it is unsure of
 #       never gets here). The commit carries no `-C`, and the list holds over the whole text with
 #       `cd` read past before the first git. This is the writer standing in, or cd-ing into, the
-#       scratch repository or the nested bed (AC-9.1, AC-9.3).
+#       scratch repository or the nested bed.
 # And in both, no `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE` or
 # `GIT_COMMON_DIR` anywhere in the command: each names the repository outright, whatever
 # directory the commit runs in. The check is on the raw text, so the words inside a commit
 # message cost the exemption too — the fail-closed direction, and a writer commits with `-F`.
 #
-# THE DISQUALIFIER ALSO READS A DE-QUOTED COPY (audit V3-1, wave-19 T6f). A `"`, `'` or `\`
+# THE DISQUALIFIER ALSO READS A DE-QUOTED COPY. A `"`, `'` or `\`
 # dropped into the middle of the flag's name (`--git-d""ir`, `--git-di\r`) defeats the raw
 # substring match above while the shell still hands git the flag whole once it strips the
 # quote or backslash, so the commit really lands in the named (root) repository. This is not
@@ -1104,9 +1102,9 @@ _eg_git_only() {  # <text> [cd] -> 0 when every segment's first word is on the l
 # matching costs the exemption (fail-closed, review R2-2's direction). `_eg_git_only`'s
 # allow-list needs no matching change: it already fails closed on any first word that is not
 # byte-for-byte `git`, `true`, `:` or `exit`, so a quote- or backslash-split `git` itself is
-# already judged rather than exempted (A-T6.13).
+# already judged rather than exempted.
 #
-# A `.git` PATH ANYWHERE IN THE TEXT costs the exemption too (wave-35 T4; D13). The words
+# A `.git` PATH ANYWHERE IN THE TEXT costs the exemption too. The words
 # `_eg_git_only` gained write files, and `ln -s <root>/.git .git` or `echo "gitdir: …" > .git` in
 # the scratch directory sends the one commit into the root's repository after this reader has
 # asked git where it lands. A `.git` that ends the word or is followed by `/` is the repository's
@@ -1156,7 +1154,7 @@ _eg_placed() {
 # commit, placed exactly as git will place it, in a repository whose common dir is not the
 # engaged root's; 1 otherwise, and for every case the gate judges instead. It reads COMMAND,
 # the payload's cwd and BIONIC_ROOT, which its caller was handed, and asks git; it reads no
-# plan, roster or marker (D11).
+# plan, roster or marker.
 #
 # AND WHEN IT CANNOT EXEMPT, IT SAYS WHETHER THE COMMIT WAS PLACED OUTSIDE (wave-35 T4; REQ-4
 # AC-4.2, D13). _EG_JUR_UNPLACED is set, naming why, when the directory the reader places the
@@ -1166,7 +1164,7 @@ _eg_placed() {
 # plan, whose evidence has nothing to say about another repository's work (A-orch-30, wave-34:
 # a scratch repository's commit was refused because "Step-5 head … is not a commit in the
 # repository at <scratch>"). It stays empty for a commit placed inside, for one the reader cannot
-# place at all, and for a `moving` answer (wave-36 T25), which the gate refuses naming the segment
+# place at all, and for a `moving` answer, which the gate refuses naming the segment
 # the reader could not follow. So the git question is asked of every commit now, not only of a
 # placeable one: one `rev-parse` per commit command.
 _EG_JUR_UNPLACED=""
@@ -1186,7 +1184,7 @@ eg_commit_outside_root() {
   return 1
 }
 
-# THE STEP FROM WHICH THE GATE READS A RUN'S READINGS AND VERDICTS, named once (wave-28 T72; D33, D19).
+# THE STEP FROM WHICH THE GATE READS A RUN'S READINGS AND VERDICTS, named once.
 # eg_step_reads_readings <current> -> 0 when the declared `current:` is a numbered step of 6 or more (a
 # sub-step letter binds as its step), 1 otherwise.
 # The collector in hooks/bash-walls.sh asks it (through `eg_plan_reads_readings`) before it derives the
@@ -1223,17 +1221,17 @@ eg_plan_reads_readings() {
 # advice appended to an already-refused call, so a false positive costs a
 # sentence and a false negative costs the loop this exists to break.
 plan_write_note() {
-  # `${PLAN:-}`: the jurisdiction refusal (wave-35 T4) is made before any plan is read.
+  # `${PLAN:-}`: the jurisdiction refusal is made before any plan is read.
   local rel="${PLAN:-}"
   [ -n "$rel" ] || return 0
   case "$PLAN" in "$BIONIC_ROOT"/*) rel="${PLAN#"$BIONIC_ROOT"/}" ;; esac
   case "$COMMAND" in
     *"$PLAN"*|*"$rel"*)
-      echo "Note: this command also writes the plan — run the edit first, then commit in a separate call." ;;
+      echo "Note: this command also writes the plan — run the edit first ($PLAN_EDIT_HOW), then commit in a separate call." ;;
   esac
 }
 #
-# FILE SCOPE, DELIBERATELY (T12). The arms live inside `_eg_body`, whose nested function
+# FILE SCOPE, DELIBERATELY. The arms live inside `_eg_body`, whose nested function
 # definitions exist only once execution has reached them; the dispatch-ledger arm refuses
 # BEFORE this definition's old position was reached, so it found no function and printed
 # no note. The `refuse` shim in `wall_evidence_gate` calls it, so it is defined above that.
@@ -1271,7 +1269,7 @@ wall_evidence_gate() {  # <event> -> 0 nothing · 2 block
     # to `_refuse_selfrefuse`, which prints its complaint and exits 2 with no record: the one
     # case the malformed line below names.
     #
-    # THE ONE SITE FOR THE EDIT-THEN-COMMIT NOTE (wave-21 T12, AC-9.1). `$PLAN` and `$COMMAND`
+    # THE ONE SITE FOR THE EDIT-THEN-COMMIT NOTE. `$PLAN` and `$COMMAND`
     # exist only in THIS subshell — the parent's `refuse` call never sees the plan — so the
     # note is computed here, once, and staged as the FIRST line of `detail`, where the
     # twelve-line fold in refuse.sh can only cut the tail. Every `refuse exit2 commit` arm
@@ -1397,7 +1395,8 @@ _wg_own() {
 
 # _wg_env <repo> <session> <step> <command> -> the collector's facts for one dry commit, set in this shell: the
 # context, the event and the debts plan, as hooks/bash-walls.sh sets them. 0 set; 1 the gate has nothing to judge (no
-# context, or the session is not engaged), which the caller answers with exit 0; 2 the call cannot be made.
+# context, or the session is not engaged), which the caller answers with exit 0; 2 the call cannot be made, or the
+# run does not match its seal (`_wg_seal`).
 _wg_env() {
   cd "$1" 2>/dev/null || return 2
   export BIONIC_DRY_STEP="$3" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$2" BIONIC_WALL_VERBOSE=1
@@ -1418,9 +1417,19 @@ _wg_env() {
         _WG_COLLECT=1
         BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
         BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
+        _wg_seal || return 2
       fi ;;
   esac
   return 0
+}
+
+# _wg_seal -> 2, the seal's refusal on stderr, when the debts plan's run does not match its seal: a step advance moves
+# the working branch, so it is held as a commit on it is.
+_wg_seal() {
+  _run_seal || return 0
+  seal_verify "$BIONIC_DEBTS_PLAN" >/dev/null 2>&1 && return 0
+  BIONIC_SEAL_LINE="$SEAL_LINE" BIONIC_SEAL_PLAN="$BIONIC_DEBTS_PLAN" BIONIC_SEAL_LOG="$SEAL_LOG"
+  bionic_fold "$EVENT" wall_run_seal >/dev/null
 }
 
 # _wg_readings -> BIONIC_READINGS, the readings' derived results, at the step pending in BIONIC_DRY_STEP: the step decides
@@ -1483,7 +1492,7 @@ wall_gate_judge_steps() {
   )
 }
 
-# Per-tier required evidence keys — ONE POINTER PER MATRIX ROW (wave-31 T6; REQ-5, D5). Every tier owes
+# Per-tier required evidence keys — ONE POINTER PER MATRIX ROW. Every tier owes
 # `evidence:`, the AC block's proof path under record/; a T4 row owes `user-confirmed:` as well, the one thing
 # only a user can write. The per-tier readings that used to ride beside the pointer were written by the agent that
 # ran the test, copied from the record file the pointer already names, and read by nothing but this loop: a key
@@ -1608,14 +1617,6 @@ matrix_fails_when_missing() {
     END { for (i = 1; i <= n; i++) { c = ord[i]; if ((c in ed) && fw[c] == "") { print c; exit } } }'
 }
 
-# The `user-confirmed:` value out of an AC block (empty when absent). The one parser of the
-# key: every reader of a T4 row's confirmation reads it through here.
-user_confirmed_value() {
-  echo "$1" | grep -E '^[[:space:]]*user-confirmed[[:space:]]*:' | head -1 \
-    | sed -E 's/^[[:space:]]*user-confirmed[[:space:]]*:[[:space:]]*//' \
-    | sed -E 's/[[:space:]]+$//'
-}
-
 # Is a `user-confirmed:` value in the attributed form `<user> <YYYY-MM-DD> <what>`? This is
 # what lets a T4 row be ruled without a waiver, so it is the one place the shape is checked
 # rather than merely recorded, unlike `waiver:`, whose presence is the whole test because a
@@ -1629,17 +1630,6 @@ user_confirmed_value() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 user_confirmed_attributed() {  # <value> -> 0 when attributed
   grep -qE '^[A-Za-z][A-Za-z0-9._-]*[[:space:]]+[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]+[^[:space:]]' <<< "$1"
-}
-
-# Is this key's value the stub Step 3 renders for the user's confirmation? `pending` in the
-# `user-confirmed` key and nowhere else: a T4 row awaiting its user holds no machine fact the
-# per-key check could ask of it, so the stub passes there while the key stays present and
-# non-blank. The merge advance refuses it, because `user_confirmed_attributed` (the one reader of
-# the confirmation) does not take it. Any other placeholder in that key stays a placeholder.
-# [WALL: tests/bash-walls.test.sh]
-user_confirmed_pending() {  # <key> <value> -> 0 when the key is user-confirmed and the value is the stub
-  [ "$1" = user-confirmed ] || return 1
-  [ "$(tr '[:upper:]' '[:lower:]' <<< "$2")" = pending ]
 }
 
 # The task that proves <AC> (empty when it names none): the plan row, or rows, whose work proves the criterion, or the
@@ -1941,7 +1931,7 @@ matrix_row_awaits() {
   matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
 }
 
-# THE LOADED SET, NAMED ONCE (wave-31 T30; REQ-14 AC-14.1, D13). The doctrine a session or a
+# THE LOADED SET, NAMED ONCE. The doctrine a session or a
 # dispatch loads: the rendered outputs and the hand-kept operational rules, never the sources they
 # are rendered from. One member per line, a repository-root path in which `*` stands for one path
 # segment. The net-zero arm (`validate_net_zero`, in the body below) sums these files' bytes, and
@@ -2009,7 +1999,7 @@ _eg_prelude() {
 # body naming a commit stay silent.
 # [WALL: tests/git-argv.test.sh]
 IS_COMMIT=0
-# THE SAME SCREEN wall_protect_main takes (REQ-10, T11) — `git_argv_has_sub` runs
+# THE SAME SCREEN wall_protect_main takes — `git_argv_has_sub` runs
 # `git_argv_expand`, a second awk pass over the same command line, and a command
 # with no readable `git` token in it has no commit for the parser to find.
 if _wall_mentions_git "$COMMAND" && git_argv_has_sub "$COMMAND" commit; then
@@ -2072,7 +2062,7 @@ fi
 # and therefore one audit file, one docs root, one plan.
 bionic_context 2>/dev/null || exit 0
 
-# ---------- THE ENGAGEMENT GUARD (AC-6): is this session bionic's at all? ----------
+# ---------- THE ENGAGEMENT GUARD: is this session bionic's at all? ----------
 #
 # FIRST, above everything this gate decides — above the plan hygiene below, above the
 # misplacement sweep, above the run predicate. Chris, 2026-09-03: "all guardrails
@@ -2122,7 +2112,7 @@ bionic_judged || exit 0
 # whose common dir cannot be read (a `.bionic/` above the repository), a relative directory:
 # each keeps today's verdict and is judged below. A wall that cannot place a commit does not
 # wave it through; only git naming a DIFFERENT repository does. `cd <scratch> && cd <root> &&
-# git commit` commits in the root, and the placement reader says so (wave-36 T25): the scratch
+# git commit` commits in the root, and the placement reader says so: the scratch
 # directory it passed through buys it nothing. A move the reader cannot follow is refused just
 # below, naming it.
 #
@@ -2136,7 +2126,7 @@ bionic_judged || exit 0
 # and counting is what tells them apart from a single commit without placing each one (review
 # R1, wave-19). Zero is judged too — a commit this reader cannot see is not one it can place.
 #
-# AND THE ONE COMMIT MUST BE PLACED EXACTLY AS GIT WILL PLACE IT (critic C1, wave-19). The reader
+# AND THE ONE COMMIT MUST BE PLACED EXACTLY AS GIT WILL PLACE IT. The reader
 # names the FIRST absolute `-C`, else the placement reader's answer; git obeys the LAST `-C`,
 # `--git-dir`/`--work-tree`/`GIT_DIR` name the repository outright, and a `pushd`, a nested
 # `bash -c 'cd …'` or a piped `cd` moves the shell where the reader never looks. Every one of
@@ -2145,7 +2135,7 @@ bionic_judged || exit 0
 # reader's answer (a cd before the first git read past, wave-36 T25). Each holds only when every
 # other segment of the text starts with a word on `_eg_git_only`'s list, with no `(`, `{` or
 # backtick anywhere. That is an
-# ALLOW-LIST (review R2-2): `if cd <root>; then :; fi; git commit`, `time cd <root> && git
+# ALLOW-LIST: `if cd <root>; then :; fi; git commit`, `time cd <root> && git
 # commit` and a function named `git` all cost the exemption because their first word is not on
 # it, not because a list of moves names them. Everything else is judged below. The exotic
 # spellings are not resolved; they are not exempted.
@@ -2203,10 +2193,7 @@ The commit is not judged on this run's plan: the wall cannot say which tree or r
 Fix: open the command with a literal cd <absolute dir> (or a variable set in the same command), or commit as its own call."
 fi
 
-# THE DOCS ROOT, FROM THE LIBRARY. This hook carried `resolve_docs_root()` and was the
-# designated ORIGIN of the four hook copies cross-gate §R held body-for-body. There are no
-# copies now: lib/roots.sh's `docs_root` is the one definition and every former carrier is
-# a caller, held by cross-gate §Roots (epic-22 wave-01, N1).
+# THE DOCS ROOT is lib/roots.sh's `docs_root`, the one definition, held by cross-gate §Roots.
 #
 # Read unconditionally, next to the other globals: this hook runs `set -u`, and
 # a variable bound on only some code paths crashes the others. See
@@ -2215,26 +2202,12 @@ fi
 # SELECTION moved to the library.
 DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 
-# THE PLAN, from the library (lib/run.sh's `active_plan`). This used to be a private
-# `has_sdlc_state()` plus a newest-.md walk — one of five copies of one question
-# ("which plan is the active one") that every wall in the fleet asked separately. A
-# wall that picks a different plan than the predicate that armed it is a wall
-# enforcing against a run nobody is in, so the two facts now come from one reader.
+# THE PLAN, from the library (lib/run.sh's `active_plan`): a wall that picks a different plan than the predicate
+# that armed it enforces against a run nobody is in, so the two facts come from one reader.
 #
-# A CANDIDATE IS STILL A PLAN ONLY IF IT CARRIES A `## SDLC State` HEADING. Without
-# that filter a stray marker-less *.md that happens to be newest under plans/ — a
-# continuation note, a Step-9 artifact, a probe scrap — wins the newest race,
-# `current:` parses empty, and every wall reading it passes silently while a wave is
-# live. That is measured, not hypothetical: it disarmed the dispatch wall repo-wide
-# for ~15 minutes on 2026-08-15 (record/session-20260815-landing-supervision/
-# t8-forensic-read.md). The filter lives in `active_plan` now.
-#
-# WHICH plan, THOUGH, IS THE SESSION'S OWN QUESTION SINCE wave-session-bound-run
-# (2026-09-04, spec AC-1/AC-3/AC-6). `active_plan` answers a ROOT: the newest plan under
-# this project's docs root. Engagement is keyed to a SESSION. Two engaged sessions in one
-# repository therefore shared one run identity, and this gate — whose whole subject is the
-# plan a commit is measured against — measured both sessions' commits against whichever
-# plan was newest. `session_run` is the reader that asks the session's own marker first;
+# WHICH plan IS THE SESSION'S OWN QUESTION. `active_plan` answers a ROOT: the newest plan under this project's docs
+# root, while engagement is keyed to a SESSION, and two engaged sessions in one repository would share one run
+# identity. `session_run` is the reader that asks the session's own marker first;
 # its verdict is taken ONCE here and consumed at both of this hook's resolution sites, so
 # the file that gets validated and the run that decides whether to enforce can never
 # disagree about which run this session is in.
@@ -2338,19 +2311,7 @@ esac
 # ---------- AC-13: misplacement blocks; absence never does ----------
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 #
-# No plan file was found in this project's plan directories. That used to be an
-# unconditional `exit 0`, and it is this hook's fail-open — a structurally
-# different one from the governing-skill hook's, which is why the two are fixed
-# and tested independently. This one never tests `.bionic/` at all: every
-# candidate directory is skipped by `[ -d "$d" ] || continue`, PLAN comes back
-# empty, and the commit passes ungated.
-#
-# The guard was PROJECT_PLAN from the Step-6 C1/S2 repair until 2026-07-28,
-# because PLAN then meant "no plan in ANY searched directory" and the first
-# directory searched was the project-agnostic `~/.claude/plans/`: one unrelated
-# `.md` there made PLAN non-empty and this whole block dead. Deleting that
-# directory from the search set fixes the same hole at its root, so the guard is
-# back on PLAN — which now means what C1/S2 needed it to mean.
+# No plan file was found in this project's plan directories: PLAN comes back empty, and the guard is on PLAN.
 #
 # ABSENT is not an error and must never block. No plan anywhere is every commit
 # in every project that does not use this lifecycle, plus the normal first-run
@@ -2449,7 +2410,9 @@ if [ ! -f "$PLAN" ]; then
 fi
 
 # The plan's header, read once by its one parser (`plan_read_header`, line ends translated) and asked for each key
-# from that reading: the version marker, the triple and the flags the checks below key off.
+# from that reading: the version marker, the triple and the flags the checks below key off. The plan is held for the
+# judgment (`plan_read_hold`), so each reader below is served this one parse.
+plan_read_hold "$PLAN" 2>/dev/null || :
 _EG_HEADER="$(plan_read_header "$PLAN")" || _EG_HEADER=""
 frontmatter_get() { plan_header_value "$_EG_HEADER" "$1" || :; }
 
@@ -2519,7 +2482,7 @@ esac
 # A plan at 15; a plan at 14 left above, under any name, with nothing judged. Anything else — an older number, a typo,
 # an empty value, garbage — blocks. So below this line every page is a plan at 15 named
 # *.plan.md, and no arm under it asks the version again: each takes its facts from the run's log where they are held,
-# and names each one the log does not hold yet (`_eg_v15_owe`), so no path reaches `exit 0` without the whole contract.
+# and names each one the log does not hold yet (`_eg_v15_ask`), so no path reaches `exit 0` without the whole contract.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 if [ "$_EG_V15" -eq 0 ]; then
   _eg_detail="canonical-sdlc evidence-gate: plan declares canonical_sdlc_version: '$SDLC_VERSION'.
@@ -2528,29 +2491,20 @@ Fix: set 'canonical_sdlc_version: 15' — a plan is written at 15."
   refuse exit2 commit "this plan declares an unsupported sdlc version" "set the supported version" "$_eg_detail"
 fi
 
-# A PLAN AT 15 IS JUDGED ON ITS LOG. A fact the log does not hold yet is named once, with every other,
-# where the checks this step reaches end: a check that found nothing to read never admits a plan at 15.
-# The words of each are what the row that moves that fact into the log turns into an admission.
+# A PLAN AT 15 IS JUDGED ON ITS LOG. A fact a step owes is named once, with every other, where the checks this
+# step reaches end.
 # [WALL: tests/plan-page.test.sh]
 # A fact a step owes that its event, its header or another event holds is asked there, and named as owed when it is
-# missing (`_eg_v15_ask`): the fix is to record it. One the log has no home for yet is named apart (`_eg_v15_owe`).
-_EG_UNREAD=""; _EG_OWED=""
-_eg_v15_owe() { _EG_UNREAD="${_EG_UNREAD}
-- could not be read at 15: $1"; }
+# missing (`_eg_v15_ask`): the fix is to record it.
+_EG_OWED=""
 _eg_v15_ask() { _EG_OWED="${_EG_OWED}
 - owed at ${SDLC_VERSION}: $1"; }
 _eg_v15_refuse() {
-  [ -n "$_EG_UNREAD$_EG_OWED" ] || return 0
-  if [ -z "$_EG_UNREAD" ]; then
-    refuse exit2 commit "a fact this step owes is missing" "record each fact named" \
+  [ -n "$_EG_OWED" ] || return 0
+  refuse exit2 commit "a fact this step owes is missing" "record each fact named" \
 "canonical-sdlc plan at version ${SDLC_VERSION}, current: ${CURRENT}: what this step is judged on is missing:${_EG_OWED}
 Plan: $PLAN
 Fix: record each fact named, in the run's log or the plan's header as it says, then commit again."
-  fi
-  refuse exit2 commit "a fact this step owes is not in the log" "none until the log holds it" \
-"canonical-sdlc plan at version 15, current: ${CURRENT}: the run's log does not hold what this step is judged on:${_EG_UNREAD}${_EG_OWED}
-Plan: $PLAN
-Fix: none at 15 yet for each fact the log cannot hold: it reaches the run's log in the row that moves it, and the commit is judged on it then."
 }
 if _eg_f="$(plan_read_faults "$PLAN")"; then
   refuse exit2 commit "this plan holds what version 15 does not" "remove each part named" \
@@ -2580,7 +2534,8 @@ fi
 # [INSTRUMENT]
 audit_root() {
   local r
-  r=$(project_root "$(dirname "$PLAN")")
+  case "$PLAN" in */*) r="${PLAN%/*}"; r="${r:-/}" ;; *) r=. ;; esac
+  r=$(project_root "$r")
   # project_root ALWAYS answers: with no `.bionic` ancestor it falls back to the git
   # toplevel, then to the path itself. Those fallbacks name a directory, not a
   # project, so the finding would land keyed on a tree that owns nothing. When the
@@ -2732,7 +2687,7 @@ Fix: register each review with 'session-poker.sh proof-add review <record> --que
 # says "no regression proof on this plan yet"). THE JUDGE'S OWN READER decides it (wave-35 T38; critic-structure-3,
 # debt `unpinned-pair floor-absent`): lib/proof.sh `proof_floor_absent`, which proof_state and facts_state ask before
 # the floor judge, so the wall and the judge read one plan's floor line one way (FL-5 drives both). THE PLAN'S LINES
-# ARE lib/run.sh `plan_lines`'s, the one plan line reader, a lone CR made a newline, which that reader reads through:
+# ARE READ WITH A LONE CR MADE A NEWLINE (lib/run.sh `normalize_newlines`):
 # a CR-only plan's floor line is a line to this arm and the judge alike, where a
 # raw read had refused it here as absent while the gate's own parse read the plan's steps. `plan_regression`
 # reads the frontmatter through the same translation.
@@ -2892,11 +2847,7 @@ Fix: write the planted defect this test must go red on in the criterion's '## Te
 # an AC id absent from the row table (and therefore from the matrix entirely)
 # cannot be judged here either.
 #
-# THE FOURTH READER REQ-1e RE-POINTS (measure §5, blocker 4). It used to read a
-# section of its own, under the heading this wave retired, by COLUMN POSITION: `$2`
-# for the number and `$4` for the kind. The section is `## Tasks` now, the rows come
-# from lib/units.sh header-keyed, the number is an id, and the matrix field it
-# cross-references is `task:`.
+# THE ROWS come from lib/units.sh header-keyed out of `## Tasks`, each named by its id.
 #
 # INERT BELOW STEP 4, same reasoning as the two arms above: the Tasks table and the
 # Verification Matrix are both Step-3 artifacts, not necessarily complete before then.
@@ -2944,7 +2895,7 @@ PROTO_TASKS
 # `validate_net_zero` (whose index).
 _eg_commit_repo() {
   _EG_REPO="${_EG_CWD:-}"
-  { [ -d "$_EG_REPO" ] && git -C "$_EG_REPO" rev-parse --git-dir >/dev/null 2>&1; } || _EG_REPO="$BIONIC_ROOT"
+  is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
 }
 
 # ---------- the net-zero arm (wave-31 T30; REQ-14 AC-14.2, D13) ----------
@@ -2988,7 +2939,10 @@ validate_net_zero() {
   # tree a row owns (`_EG_RID`) with a merge in progress, the base is MERGE_HEAD, the other parent, and the row is
   # charged what it adds to it. A tree no row owns keeps HEAD: the parent that is not a row's there is HEAD itself.
   if [ -n "${_EG_RID:-}" ] && git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then base=MERGE_HEAD; fi
-  while IFS= read -r line; do dirs+=("$line"); done < <(loaded_set | sed 's|/[^/]*$||' | sort -u)
+  # Each folder once; a pathspec's order is no matter.
+  while IFS= read -r line; do
+    line="${line%/*}"; case " ${dirs[*]-} " in *" $line "*) ;; *) dirs+=("$line") ;; esac
+  done < <(loaded_set)
   acts="$(git_commit_stage "$COMMAND")"
   if [ -n "$acts" ] && idx="$(mktemp "${TMPDIR:-/tmp}/bionic-index.XXXXXX")"; then
     src="$(git -C "$dir" rev-parse --path-format=absolute --git-path index 2>/dev/null)"
@@ -3002,7 +2956,7 @@ validate_net_zero() {
   # rc 0: nothing staged under the set; rc 1: something is; anything else (no HEAD, no repository)
   # leaves nothing to compare against, and the arm is silent.
   git -C "$dir" diff --cached --quiet "$base" -- "${dirs[@]}" >/dev/null 2>&1; rc=$?
-  [ "$rc" -eq 1 ] || { rm -f "$idx"; return 0; }
+  [ "$rc" -eq 1 ] || { [ -z "$idx" ] || rm -f "$idx"; return 0; }
   # The doctrine is bionic's (D13): only bionic's own source tree, named by the manifest HEAD holds, is
   # held to net zero; a user project's agents/*.md and skills/ files are its own (wave-31 T42).
   [ "$(git -C "$dir" show HEAD:payload/.claude-plugin/plugin.json 2>/dev/null \
@@ -3065,7 +3019,7 @@ validate_net_zero() {
   _eg_detail="canonical-sdlc — the staged change grows the loaded set by +${delta} B (${before} B at HEAD, ${after} B staged) in ${files}; the doctrine is net zero.
 Not admitted: ${lacks}.
 Fix: pay for it with a removal in the set, or, on the user's word, commit it from a row's tree whose row waits on the approval:
-  edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth
+  edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth (${PLAN_EDIT_HOW})
   session-poker.sh approve doctrine-growth '<reply>'
 Plan: $PLAN
 Grew:${grown}"
@@ -3083,7 +3037,8 @@ _eg_arms() {
 # The step is the run's newest step event: an integer, or 8b, the adversarial critic's step.
 _EG_MATRIX_RC=""
 _eg_step="$(_run_place "$PLAN")" || _eg_v15_unreadable
-CURRENT="$(sed -n 's/^n=//p' <<< "$_eg_step")"
+# The reader's answer opens with `n=` when a step stands, as run.sh run_open reads it.
+CURRENT=""; case "$_eg_step" in n=*) CURRENT="${_eg_step%%$'\n'*}"; CURRENT="${CURRENT#n=}" ;; esac
 [ -n "$CURRENT" ] || refuse exit2 commit "the run's log holds no step" "record the run's step" \
 "canonical-sdlc plan at version 15: the run's log holds no step event, so the step this commit is judged at is not known.
 Plan: $PLAN
@@ -3095,7 +3050,8 @@ Fix: record the run's step in its log before committing."
 # refusal (`_eg_refuse_readings`) names the run's own word, which no per-commit subject moves.
 _EG_DECLARED_CURRENT="$CURRENT"
 
-if [ -z "$CURRENT" ] || ! grep -qE '^[0-9]+[ab]?$' <<< "$CURRENT"; then
+_eg_n="${CURRENT%[ab]}"
+if case "$_eg_n" in ''|*[!0-9]*) true ;; *) false ;; esac; then
   # A step is a number at every scale, and the current verb writes no other. A step event that holds anything else was
   # written by hand; it is named and refused, never judged by a second set of arms.
   _eg_detail="canonical-sdlc plan at version 15: the run's newest step event reads '${CURRENT}', which is not a step number.
@@ -3327,7 +3283,7 @@ _eg_git_wt_name() {
 # second answer, and a command substitution would strand it in a subshell.
 _eg_row_for_worktree() {
   local _want="${1:-}"
-  _EG_ROW=""; _EG_ROW_DUP=""; _EG_ROW_COLLIDED=0
+  _EG_ROW=""; _EG_ROW_DUP=""
   [ -n "$_want" ] || return 0
   # A tree is the row's latest tree event in the run's log.
   _eg_v15_row_for_tree "$_want"
@@ -3347,7 +3303,7 @@ _eg_v15_row_for_tree() {  # <tree name> -> _EG_ROW / _EG_ROW_DUP as _eg_row_for_
   local ids id st cells  # a tree whose row the plan lacks names no row, as in the table
   ids="$(_proof_ask "$PLAN" _eg_v15_tree_rows "$PLAN" "$1")" || _eg_v15_unreadable
   [ -n "$ids" ] || return 0
-  case "$ids" in *,*) _EG_ROW_DUP="$ids"; _EG_ROW_COLLIDED=1; return 3 ;; esac
+  case "$ids" in *,*) _EG_ROW_DUP="$ids"; return 3 ;; esac
   id="$ids"
   st="$(_proof_ask "$PLAN" reader_q_status "$PLAN" "$id")" || { [ $? -eq 1 ] && return 0; _eg_v15_unreadable; }
   st="$(sed -n 's/^state=//p' <<< "$st")"
@@ -3643,12 +3599,8 @@ validate_requirements_pointer
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 POINTER_STEPS="1 2 3 4"  # Step 6 must reach dispatch for the matrix prefix check
 
-# WHERE THE POINTER-STEP EXIT WENT (epic-22 K2). The loop that used to sit here now
-# runs a few hundred lines below, immediately after the two arms this wave added — and
-# the move is the whole reason those arms are reachable at all. Steps 1-4 take that
-# `exit 0`, so ANY wall written below it is dead at exactly the step it was written for:
-# `current: 4` is a pointer step. Everything between here and the new position is
-# function definitions and nothing else, so no other behaviour moved with it.
+# THE POINTER-STEP EXIT runs a few hundred lines below, after the arms that must reach steps 1-4: steps 1-4 take
+# its `exit 0`, so a wall written below it is dead at exactly those steps.
 
 # ---------- pre-registered Verification Matrix ----------
 # The Verify gate discharges the run's criteria, each criterion's cells being `matrix_load`'s (the Test design's rows
@@ -3743,7 +3695,7 @@ _eg_matrix_once() {
 }
 
 validate_matrix() {
-  local rows ac tier status ev aud block_txt key val val_lc deferred row_is_waived ev_abs ucv owed live_exit
+  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed live_exit
 
   if ! _eg_matrix_once; then
     block_matrix "the run's facts could not be read" "run the commit again" \
@@ -3752,8 +3704,8 @@ validate_matrix() {
   fi
   if [ -z "$MATRIX_CELLS" ]; then
     block_matrix "this plan has no verification matrix yet" "add one row per criterion" \
-      "the Verify gate requires the plan's criteria: a '## Test design' row, or a '## Verification Matrix' row, per criterion." \
-      "add the '## Test design' table, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
+      "the Verify gate requires the run's criteria: a '## Test design' row per criterion, read in the spec the plan's spec: line names, or in the plan's own table." \
+      "add the '## Test design' table to the spec, one row per criterion. See canonical-sdlc/SKILL.md Step 5."
   fi
 
   rows="$(matrix_table_rows)"
@@ -3761,14 +3713,14 @@ validate_matrix() {
     [ -n "$ac" ] || continue
     aud="$(placeholder_cell "$aud")"
     # tier enum: the Test design's test type through the scale profile
-    if ! grep -qE '^T[0-4]$' <<< "$tier"; then
+    # Once a criterion on every commit: its cells are read in the shell, no program started.
+    case "$tier" in T[0-4]) ;; *)
       block_matrix "${ac}'s tier is unknown" "use T0 through T4" \
         "criterion '${ac}' has an invalid tier '${tier}' (want T0..T4: a test type of static, unit, hermetic, live or human)." \
-        "set the criterion's test type to one of static, unit, hermetic, live, human."
-    fi
+        "set the criterion's test type to one of static, unit, hermetic, live, human." ;;
+    esac
     # A CRITERION HAS NO BLOCK: its evidence is the discharging proof's and its confirmation the approval naming it, so
-    # the per-tier keys below are asked of those two facts, written as the keys they stand for.
-    block_txt="$( [ -z "$ev" ] || printf '  evidence: %s\n' "$ev"; [ -z "$ucv" ] || printf '  user-confirmed: %s\n' "$ucv")"
+    # the per-tier keys below are asked of those two facts, `evidence` of the one and `user-confirmed` of the other.
     # A CRITERION IS OWED AT THE STEP WHOSE TASK PROVES IT (`matrix_owing_step`,
     # `matrix_row_deferred`, at file scope above). Before that step a pending or blocked row
     # owes nothing: not the per-tier keys below, and not the auditor's verdict or ruling
@@ -3790,12 +3742,9 @@ validate_matrix() {
       # the Verify gate itself — its per-tier keys bite on the 5→6 advance
       # (the 6..9 prefix check), mirroring the CONFIRMED rule. This is what
       # gives a mid-walk corrective commit an honest home at current: 5.
-      UNDISCHARGED=1
+      :
     elif [ "$deferred" = "1" ]; then
-      # A row not yet owed (see the note above). BELOW the current: 5 arm on
-      # purpose: at the Verify gate the existing relaxation must still set
-      # UNDISCHARGED, which keeps the Step-5 `auditor:` pointer optional while
-      # any row is undischarged.
+      # A row not yet owed (see the note above).
       :
     else
       # A pending or blocked row reaching this loop is owed now; its evidence refusals name its exits.
@@ -3814,13 +3763,14 @@ validate_matrix() {
             "criterion '${ac}' (${tier}) is proved and no approval names it, at step ${CURRENT}: from the merge it waits on its person's confirmation, which no agent gives." \
             "needs: the user — their confirmation at the release card: reply <n> confirm, <n> being the decision the card gives ${ac}."
         fi
-        if ! grep -qE "^[[:space:]]*${key}[[:space:]]*:" <<< "$block_txt"; then
+        case "$key" in evidence) val="$ev" ;; user-confirmed) val="$ucv" ;; *) val="" ;; esac
+        if [ -z "$val" ]; then
           block_matrix "row ${ac} has no ${key} evidence" "record it, or waive the row" \
             "matrix row '${ac}' (${tier}) is missing evidence key '${key}' in its AC block." \
             "${live_exit:-add '${key}: <evidence>' to the '${ac}:' block, or waive the row via the Waiver Protocol.}"
         fi
-        val=$(echo "$block_txt" | grep -E "^[[:space:]]*${key}[[:space:]]*:" | head -1 \
-              | sed -E "s/^[[:space:]]*${key}[[:space:]]*:[[:space:]]*//" | sed -E 's/[[:space:]]+$//')
+        # Blanks alone are present but blank: trimmed between the two tests.
+        val="${val#"${val%%[![:space:]]*}"}"; val="${val%"${val##*[![:space:]]}"}"
         if [ -z "$val" ]; then
           block_matrix "${ac}'s ${key} evidence is blank" "record it, or waive the row" \
             "matrix row '${ac}' (${tier}) evidence key '${key}' is empty." \
@@ -3834,14 +3784,13 @@ validate_matrix() {
         # live-tier (T3/T4) fields cannot be self-written n/a — that is a
         # downgrade, which is a user decision via the Waiver Protocol.
         # Case-insensitive: 'N/A' is the same downgrade as 'n/a' (matches
-        # matrix_is_placeholder's lowercasing). The tier CELL is not checked
-        # here: retyping T3 to T2 is a downgrade this hook does not see.
+        # matrix_is_placeholder's lowercasing), matched by bracket so bash 3.2 needs no `tr`.
+        # The tier CELL is not checked here: retyping `T3` to `T2` is a downgrade this hook does not see.
         # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-        val_lc=$(echo "$val" | tr '[:upper:]' '[:lower:]')
         case "$tier" in
           T3|T4)
-            case "$val_lc" in
-              n/a|n/a:*)
+            case "$val" in
+              [nN]/[aA]|[nN]/[aA]:*)
                 _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — ${ac} calls its ${key} evidence n/a, a live tier; waive the row with: session-poker.sh waive ${ac} '<your words>' '<why>'"
                 block_matrix "${ac} calls its ${key} evidence n/a" "record it, or waive the row" \
                   "matrix row '${ac}' (${tier}) key '${key}' is a self-written 'n/a' on a live tier." \
@@ -3883,11 +3832,11 @@ validate_matrix() {
                 "matrix row '${ac}' evidence '${val}' names more than one path (the value carries a ';')." \
                 "the '${ac}:' block's evidence key takes exactly ONE path under record/. Cite the one file that proves this criterion; a second artifact belongs inside that file, or in its own AC row." ;;
           esac
-          if grep -qE '(^|/)\.\.(/|$)' <<< "$val"; then
+          case "/$val/" in */../*)
             block_matrix "${ac}'s evidence path climbs out of record/" "name it under record/" \
               "matrix row '${ac}' evidence '${val}' climbs out of the record directory and so does not resolve under ${DOCS_ROOT}/record/." \
-              "point '${ac}:' evidence at a path under record/, e.g. 'evidence: record/<wave>/evidence/${ac}.md'."
-          fi
+              "point '${ac}:' evidence at a path under record/, e.g. 'evidence: record/<wave>/evidence/${ac}.md'." ;;
+          esac
           ev_abs=$(resolve_walk_path "$val")
           case "$ev_abs" in
             "$DOCS_ROOT"/record/*) : ;;
@@ -4086,7 +4035,7 @@ log_finding_quiet() {  # $1=check-id  $2=detail
   local f
   if f=$(audit_path "$(audit_root)"); then
     local line="- $(iso_now) evidence-gate $1: $2 ($PLAN)"
-    mkdir -p "$(dirname "$f")" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
+    mkdir -p "${f%/*}" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
   fi
   return 0
 }
@@ -4369,10 +4318,8 @@ wall_farm_out_reminder() {  # <event> -> 0 nothing · 1 nudge · 2 deny
 # off the answer, and a worktree that answered with its own tree would write a second
 # audit stream for one project.
 #
-# THE `unknown` SUBSTITUTION IS GONE (REQ-1h). An empty session id used to become that
-# literal and carry on to be refused by name one guard later; the library returns 1 and
-# this hook exits, which is the same silence by a route that never forms a state path
-# out of a value it has already judged unusable.
+# AN EMPTY SESSION ID: the library returns 1 and this hook exits, so no state path is formed out of a value already
+# judged unusable.
 
 # ---------- THE ENGAGEMENT GUARD (AC-6): is this session bionic's at all? ----------
 #
@@ -4393,14 +4340,12 @@ wall_farm_out_reminder() {  # <event> -> 0 nothing · 1 nudge · 2 deny
 # An unshaped key never reaches here at all: `bionic_context` refused it above.
 # [WALL: tests/cmd-class.test.sh]
 
-# ── NO RUN PREDICATE HERE, DELIBERATELY (step-6 review R-1) ──────────────────
+# ── NO RUN PREDICATE HERE, DELIBERATELY ──────────────────
 #
-# This hook used to ask `active_run` for an open canonical-sdlc run and exit silently
-# without one. That gate is gone. The nudge is PLAN-FREE: engagement decides whether a
-# bionic wall speaks at all, and knowing that a suite command belongs in a subagent
-# needs no plan — the sessions most in need of the reminder are the ones in Step 0
-# through Step 3, which have not written one yet. Adding the predicate back would
-# re-open the hole R-1 named.
+# The nudge is PLAN-FREE: engagement decides whether a bionic wall speaks at all, and
+# knowing that a suite command belongs in a subagent needs no plan — the sessions most
+# in need of the reminder are the ones in Step 0 through Step 3, which have not written
+# one yet.
 # [WALL: tests/cmd-class.test.sh]
 
 
@@ -4409,8 +4354,12 @@ local MODE FLAT SAFE_FLAT TARGET CLASS ROLE CHAIN_SEGS CHAIN_COUNT CHAIN_ROLE
 local _cfg _seg
 MODE="block"
 if [ -f "$BIONIC_ROOT/.bionic/config.yaml" ]; then
-  _cfg=$(grep -E '^farm-out-mode:' "$BIONIC_ROOT/.bionic/config.yaml" 2>/dev/null | head -1 \
-    | sed 's/^farm-out-mode:[[:space:]]*//' | tr -d '\r' | sed 's/[[:space:]]*$//')
+  # Read in the shell: this runs on every Bash call.
+  _cfg=""
+  while IFS= read -r _seg || [ -n "$_seg" ]; do
+    case "$_seg" in farm-out-mode:*) _cfg="${_seg#farm-out-mode:}"; break ;; esac
+  done 2>/dev/null < "$BIONIC_ROOT/.bionic/config.yaml"
+  _cfg="${_cfg//$'\r'/}"; _cfg="${_cfg#"${_cfg%%[![:space:]]*}"}"; _cfg="${_cfg%"${_cfg##*[![:space:]]}"}"
   case "$_cfg" in block|advisory|off) MODE="$_cfg" ;; esac
 fi
 [ "$MODE" = "off" ] && return 0
@@ -4433,7 +4382,7 @@ log_event() {  # $1=event $2=class
   local f
   if f=$(audit_path "$BIONIC_ROOT"); then
     local line="- $(iso_now) farm-out $1: class=$2 mode=$MODE"
-    mkdir -p "$(dirname "$f")" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
+    mkdir -p "${f%/*}" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
   fi
   echo "farm-out [$1] class=$2" >&2
   return 0
@@ -4564,13 +4513,7 @@ _fo_short_pass() {  # -> 0 when this call is short: a suite its wrap will stop a
 # ── classification (B-5: argv positions, read by scripts/lib/cmd-class.sh) ───────
 # override check + wrapper unwrap precede classification.
 
-# The sed twins that used to live here — strip_prefixes() and unwrap() — are
-# GONE (review-b B-4a). They were hand-rolled copies of the library's
-# strip_leading()/unwrap_runner() with their own smaller rule set: the prefix
-# strip knew only `env`, `FARM_OUT_*=`, `nohup` and `timeout <n>`, so a `sudo`,
-# a `time`, an `xargs` or an ordinary `FOO=1` left the wrapper sitting at
-# argv[0] and the tier-2 matcher below never fired. Tier-2 now reads
-# cmd_unwrap_head, which is the same reduction cmd_class itself performs — one
+# Tier-2 reads cmd_unwrap_head, the same reduction cmd_class itself performs — one
 # reader, one set of rules, and the R-12 superset applies to the nudge tier too.
 # [WALL: tests/cmd-class.test.sh]
 
@@ -4609,12 +4552,8 @@ emit_tier1() {  # $1=class $2=role — deny, or downgrade to a nudge under advis
 }
 
 classify_tier2() {  # $1=flat cmd → sets CLASS ROLE, rc 0 on match
-  # THREE ANCHORED REGEXES, THREE FORKS, AND ALMOST ALWAYS THREE MISSES (REQ-10,
-  # T11). Every one is anchored at `^`, so the command has to START with the
-  # matcher's first word for any of them to fire; the `case` asks exactly that
-  # with a builtin and lets the greps decide only when one of them still can.
-  # A command that begins with none of the four words is the overwhelming case
-  # and now costs nothing. The head arrives with its command word already folded to
+  # Each regex is anchored at `^`, so the `case` lets them decide only when the command starts with one of their
+  # words, and the shell's own `=~` matches them: no program is started. The head arrives with its command word already folded to
   # lower case (`cmd_unwrap_head`, wave-25 T12), so `GIT clone` is matched here as
   # `git clone` and these anchors stay lower-case names.
   #
@@ -4627,8 +4566,10 @@ classify_tier2() {  # $1=flat cmd → sets CLASS ROLE, rc 0 on match
     git*|docker*) : ;;
     *) return 1 ;;
   esac
-  if grep -qE '^git +clone([;&| ]|$)' <<< "$c"; then CLASS="clone"; ROLE="implementor"; return 0; fi
-  if grep -qE '^docker +(run|pull)([;&| ]|$)' <<< "$c"; then CLASS="docker-run"; ROLE="implementor"; return 0; fi
+  local re='^git +clone([;&| ]|$)'
+  if [[ $c =~ $re ]]; then CLASS="clone"; ROLE="implementor"; return 0; fi
+  re='^docker +(run|pull)([;&| ]|$)'
+  if [[ $c =~ $re ]]; then CLASS="docker-run"; ROLE="implementor"; return 0; fi
   return 1
 }
 
@@ -5582,11 +5523,8 @@ wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
   # `agent_id`, a main-thread one does not. payload/scripts/lib/stop.sh reads the same
   # field the same way.
   ACTOR=$(bionic_jq .agent_id)
-  # NO PRE-FILTER ANY MORE (wave-26 T7, D8). A main-thread foreground call used to return
-  # here unread; now every allowed suite call is wrapped in the booking shim, so a call no
-  # refusing arm judges leaves through `_bsg_wrap_only` instead (above this function). A
-  # non-suite main-thread command pays one `cmd_class`, the same reading farm-out-reminder
-  # gives it on that thread.
+  # NO PRE-FILTER: every allowed suite call is wrapped in the booking shim, so a call no refusing arm judges leaves
+  # through `_bsg_wrap_only` (above this function). A non-suite main-thread command pays one `cmd_class`.
 
   # ── THE PARTITION ──
   #
@@ -6589,17 +6527,17 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
-# ─── wall_run_seal — a run changed around the tool admits no commit ─────────
+# ─── wall_run_seal — a run changed around the tool moves nothing onto its working branch ─────────
 #
 # A run's plan and log are vouched for by their seal (lib/seal.sh). When they no longer match it,
 # the run on disk is not the run the tool kept: a step, a proof or an approval written by hand, or
 # a plan or log moved, cut or removed, would otherwise be judged as the run's own work, or end the
-# judging altogether. So the commit is refused, naming what changed and how, until the person rules
-# on the change. A seal that could not be read in time is refused too, and the commit can be run
-# again: the lock is held for milliseconds, and a reading skipped is a change admitted.
+# judging altogether. So every act that moves the working branch is refused (`wall_seal_held` names
+# them), naming what changed and how, until the person rules on the change. A seal that could not be
+# read in time is refused too, and the act can be run again: a reading skipped is a change admitted.
 #
-# A PREDICATE OVER THREE FACTS IT IS HANDED. hooks/bash-walls.sh, the collector, gathers them for a
-# commit, as its first act after the context and before anything costly:
+# A PREDICATE OVER THREE FACTS IT IS HANDED, by the commit wall (hooks/bash-walls.sh), the gate's
+# judge (`_wg_seal`) and `wall_seal_words`:
 #   BIONIC_SEAL_LINE   the line lib/seal.sh `seal_verify` gave for the bound plan
 #   BIONIC_SEAL_PLAN   that plan, as the session's binding names it
 #   BIONIC_SEAL_LOG    the log the seal names, which outlives a plan that is gone
@@ -6634,23 +6572,42 @@ Plan:  ${BIONIC_SEAL_PLAN:-}"
 Plan:  ${BIONIC_SEAL_PLAN:-}
 Log:   ${BIONIC_SEAL_LOG:-}
 Seal:  $BIONIC_SEAL_LINE
-Its plan and its log hold only what the tool wrote; a line written by hand, or a file moved, cut
-or removed, is not the run's own work, so no commit of this run is admitted until the person
-rules on the change. Tell them what changed and ask for their word as a plain message in the
-chat, for instance \"I accept the run as it now stands\" or \"abandon the run\". A verb takes only
-words the person typed at the prompt, so what they type is the ruling. Then
-you run the verb, never the person, with their words quoted as they wrote them:
+$(wall_seal_held)
+A line written by hand, or a file moved, cut or removed, is not the run's own work. The change is
+the ask seal:changed on the run's register, in the log above. Tell the person what changed and ask
+for their word as a plain message in the chat, for instance \"I accept the run as it now stands\"
+or \"abandon the run\": a verb takes only words the person typed, so what they type is the ruling.
+Then you run the verb, never the person, with their words quoted as they wrote them:
   session-poker.sh accept '<their words>'    the run as it now stands is theirs, sealed again
-  session-poker.sh abandon '<their words>'   the run ends here
-Until then the change is the ask seal:changed on the run's register, in the log above."
+  session-poker.sh abandon '<their words>'   the run ends here"
   return 2
 }
 
-# wall_run_seal_kept <event> -> wall_run_seal's verdict, a changed run's catch kept in its seal before its caller opens
-# the ask, so the ask's own line never reads as the log added to and a plan put back reads changed.
-wall_run_seal_kept() {
-  local _rc
-  wall_run_seal "$1"; _rc=$?
-  case "${BIONIC_SEAL_LINE:-}" in changed*) seal_write "$BIONIC_SEAL_PLAN" "$BIONIC_SEAL_LOG" >/dev/null 2>&1 ;; esac
-  return "$_rc"
+# wall_seal_held [holds] -> the one wording of what a changed run holds and what still moves; `holds` prints the held acts
+# alone, as the sitrep lists the ask's holds. A writer's tree is off the working branch, so its commits still move.
+wall_seal_held() {
+  local h="a commit on the working branch, the landing, the step advance, the publish of the release and the close"
+  [ "${1:-}" = holds ] && { printf '%s\n' "$h"; return 0; }
+  printf "Held until the person rules: %s. Still moving: a writer's commit in its own tree, and its ready, which waits queued.\n" "$h"
+}
+
+# wall_seal_words <seal line> <plan> <log> -> `wall_run_seal`'s fact, the ask it stages (an empty line for busy) and its
+# detail, for a caller that prints them (the publish verb, the landing); rc 1 when it judges nothing. Asked in a subshell
+# that loaded lib/fold.sh, so nothing it sets outlives it.
+wall_seal_words() {
+  BIONIC_SEAL_LINE="$1" BIONIC_SEAL_PLAN="$2" BIONIC_SEAL_LOG="$3" BIONIC_WALL_OWED=""
+  wall_run_seal publish >/dev/null 2>&1
+  [ "$?" -eq 2 ] && printf '%s\n%s\n%s\n' "$_BF_PEND_FACT" "$BIONIC_WALL_OWED" "$_BF_PEND_DETAIL"
+}
+
+# wall_seal_tree_free <plan> -> 0 when COMMAND's one commit, placed by `eg_commit_outside_root` (run first), is placed
+# exactly (`_eg_placed`) in a tree on a named branch that is not the plan's working branch: that commit moves nothing
+# the seal holds. A merge, counted in its place (_EG_GIT_SUB=merge), moves only the branch of its tree, so it is
+# judged by the same rule. A commit that cannot be placed is held, and so is the close's dry commit (close-out.sh `gate_ask`).
+wall_seal_tree_free() {
+  local b w
+  case "${BIONIC_SID:-}" in closeout-*) return 1 ;; esac
+  [ "${_EG_COMMITS:-0}" = 1 ] && _eg_placed \
+    && b="$(git -C "$_EG_CWD" symbolic-ref -q --short HEAD 2>/dev/null)" && w="$(plan_working_branch "$1")" \
+    && [ -n "$w" ] && [ "$b" != "$w" ]
 }

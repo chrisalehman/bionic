@@ -4,6 +4,10 @@
 # declares the measured keys, and runs nothing. A suite calls rt_true_state and rt_facts_state over the one state it
 # rehearsed, so every state is read by the same checks wherever it is rehearsed.
 
+# The calendar reading of TR-2 (`_TIME_ISO_AWK`, `time_local`) is the shipped clock's, never a second copy.
+# shellcheck source=/dev/null
+. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/time.sh"
+
 # rt_state <state> -> RT_RC, RT_PLAN, RT_ROOT, RT_LOG of `rehearse <state>` into its own directory under WORLD_ROOT
 rt_state() {
   RT_RC=0; RT_PLAN=""; RT_ROOT=""; RT_LOG="$WORLD_ROOT/$1/rehearsal.log"
@@ -114,6 +118,23 @@ rt_unlabelled() {  # <sheet> -> each measured key with no line, or whose line na
 }
 rt_goal_lines() { printf '%s\n' "$1" | sed -n 's/^goal: name=\([^ ]*\) status=\(.*\) measure=.*/\1=\2/p' | paste -sd'|' -; }   # <sheet>
 
+# rt_days_near <sheet> -> `clock.forecast=<v> close.predicted=<v>`, <v> near when every day the line names is within one
+# of the local date now, far when one is not, missing when the sheet has no such line. A time on another local day
+# than now's carries its date (session-poker.sh sitrep_clock), so a forecast that crosses midnight rightly names
+# tomorrow, and one read just after midnight names yesterday; an approval weeks back names a day weeks away.
+rt_days_near() {
+  printf '%s\n' "$1" | TR_TODAY="$(time_local -1 '%Y-%m-%d')" awk "$_TIME_ISO_AWK"'
+    BEGIN { t = iso2epoch(ENVIRON["TR_TODAY"] "T00:00:00Z") }
+    /^(clock\.forecast|close\.predicted): / && !(($0 ~ /^clock/ ? "clock.forecast" : "close.predicted") in v) {
+      k = ($0 ~ /^clock/) ? "clock.forecast" : "close.predicted"; v[k] = (t < 0) ? "far" : "near"; s = $0
+      while (match(s, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/)) {
+        e = iso2epoch(substr(s, RSTART, RLENGTH) "T00:00:00Z"); if (e < 0 || e - t > 86400 || t - e > 86400) v[k] = "far"
+        s = substr(s, RSTART + RLENGTH)
+      }
+    }
+    END { printf "clock.forecast=%s close.predicted=%s\n", ("clock.forecast" in v) ? v["clock.forecast"] : "missing", ("close.predicted" in v) ? v["close.predicted"] : "missing" }'
+}
+
 # rt_true_state <state> -> the checks that the sheet of a rehearsed state reads true to the person accepting the release
 rt_true_state() {
   local TR_ST="$1" TR_SHEET TR_MIN
@@ -127,8 +148,8 @@ rt_true_state() {
   TR_MIN="$(rt_elapsed_min "$TR_SHEET")"
   expect_eq "TR-1 $TR_ST: the sheet's clock names the time since the approval, and it is under an hour (it says $TR_MIN min)" "yes" \
     "$([ -n "$TR_MIN" ] && [ "$TR_MIN" -lt 60 ] && echo yes)"
-  expect_eq "TR-2 $TR_ST: the predicted close and the forecast name no day, so neither is weeks out" "" \
-    "$(printf '%s\n' "$TR_SHEET" | /usr/bin/grep -E '^(close\.predicted|clock\.forecast): ' | /usr/bin/grep -E '[0-9]{4}-[0-9]{2}-[0-9]{2}')"
+  expect_eq "TR-2 $TR_ST: the predicted close and the forecast name no day but one within a day of today, so neither is weeks out" \
+    "clock.forecast=near close.predicted=near" "$(rt_days_near "$TR_SHEET")"
   expect_eq "TR-3 $TR_ST: no task held on you says it is building or gives no note" "" \
     "$(printf '%s\n' "$TR_SHEET" | /usr/bin/grep '^task: .* state=held ' | /usr/bin/grep -vE 'note=waits on ')"
   rt_poker sitrep card "$RT_PLAN" <<< "$(rt_judgment "$TR_SHEET")"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/cross-gate-agreement-2.test.sh — CROSS-COMPONENT INSTRUMENT PROOFS, part 2 of 2: sections §CG through §WIDTH.
 #
-# THE SUITE IS TWO PARTS (wave-39 T36; D1, D13, REQ-3 AC-3.3). One cross-gate-agreement.test.sh promised more than
+# THE SUITE IS TWO PARTS. One cross-gate-agreement.test.sh promised more than
 # half the suite bar, ten minutes of the gate's promise, so it runs as two suites cut at a section boundary. Its
 # governing header, its sandbox, its parties and the fixture builders and helpers both parts share are in
 # tests/cross-gate-agreement.prelude.sh, sourced below after the framework.
@@ -23,32 +23,26 @@ cat "$PARTY_PK" "$CG2_PARTS"/*.sh > "$CG2_POKER_TEXT"
 expect_eq "CG2 precondition: the core script's text holds the dispatcher and its seven parts" "8" \
   "$( { printf '%s\n' "$PARTY_PK"; ls "$CG2_PARTS"/*.sh; } | /usr/bin/grep -c '\.sh$' | tr -d ' ')"
 
-# ============================================================
 section "CG — the current: GRAMMAR: sched_plan_current agrees with run.sh's run_open step-read (epic-21 T6)"
-# ============================================================
 #
 # TWO READERS OF ONE FIELD, deliberately duplicated rather than shared (hooks/session-poker.sh
 # names the reason at sched_plan_current's definition: folding the FILL gate's read into
-# run_state would couple the DISARM decision to the FILL decision). Duplication without an
-# agreement test is exactly the shape review-b's finding (c) describes: `run_state` (this
-# file's RUN_LIB, function `run_open`) strips a trailing a/b sub-step letter before reading
-# digits; `sched_plan_current` used to reject that same letter outright, so `current: 3b`
-# read as UNREADABLE to the gate and fell through to a FILL — the bug T6 fixes. This section
-# is the smaller of T6's two remediation choices (share one function vs. bind the two readers
-# with a test): the callers answer genuinely different questions off genuinely different
-# inputs (a session's roster vs. a plan path alone), so a shared function would be an
-# awkward abstraction over two unrelated call shapes. An agreement test is the fit.
+# run_state would couple the DISARM decision to the FILL decision). Duplication needs an
+# agreement test: `run_state` (this file's RUN_LIB, function `run_open`) strips a trailing a/b
+# sub-step letter before reading digits, and a `sched_plan_current` that rejected that letter
+# would read `current: 3b` as UNREADABLE and fall through to a FILL. The callers answer
+# genuinely different questions off genuinely different inputs (a session's roster vs. a plan
+# path alone), so a shared function would be an awkward abstraction over two unrelated call
+# shapes. An agreement test is the fit.
 #
 # Both parties are called FOR REAL, not compared as text — sched_plan_current's own body
 # calls _sched_plan_current_field, so the poker's two are extracted and eval'd together
-# (§I.1's precedent, `q_poker` above). Since wave-19 (REQ-6, D7) the extracted
-# `_sched_plan_current_field` is a one-line wrapper over fill.sh's `_fill_current_field`, the
-# one parser of the field, so FILL_LIB is sourced beside RUN_LIB; the grammar this section
-# binds to `run_open` is that parser's. `normalize_newlines` is no longer
-# among them: since epic-23 wave-12-fixit-171 (REQ-8, spec D6) it has ONE definition, in
-# payload/scripts/lib/run.sh, which this section already had in hand as RUN_LIB — so it is
-# sourced rather than extracted, which is also what the shipped poker does. run_open is
-# sourced from the same RUN_LIB exactly as §PC below sources it.
+# (§I.1's precedent, `q_poker` above). The extracted `_sched_plan_current_field` is a one-line
+# wrapper over fill.sh's `_fill_current_field`, the one parser of the field, so FILL_LIB is
+# sourced beside RUN_LIB; the grammar this section binds to `run_open` is that parser's.
+# `normalize_newlines` has ONE definition, in payload/scripts/lib/run.sh (RUN_LIB), so it is
+# sourced rather than extracted, as the shipped poker does. run_open is sourced from the same
+# RUN_LIB exactly as §PC below sources it.
 cg_extract_fn() {  # <fn-name> -> that function's body text, from the core script's text (the tick holds these two)
   awk -v n="$1" '$0 ~ "^" n "\\(\\)" {f=1} f{print; if ($0=="}") exit}' "$CG2_POKER_TEXT"
 }
@@ -86,8 +80,8 @@ for CG_STEP in 3 4 8; do
 done
 
 # ── CG.4 the discriminator: reverting the letter-strip splits the pair (proves CG.1 can go red) ──
-# The pre-fix bug, planted. A copy of session-poker.sh with ONLY the a/b-strip line reverted
-# to a bare assignment — the exact shape this section would have caught before T6.
+# The split, planted. A copy of session-poker.sh with ONLY the a/b-strip line reverted
+# to a bare assignment.
 CG_MUT="$SANDBOX/fx/cg/session-poker-nostrip.sh"; mkdir -p "${CG_MUT%/*}"
 anchor insert hooks/poker/tick.sh '  step="${current%[ab]}"'
 LC_ALL=C awk '{
@@ -111,11 +105,9 @@ expect_eq "CG.4 …while the shipped file still reads it as step 3 — CG.1 disc
   "3" "$(cg_sched_current "$CG_PLAN_3B")"
 
 
-# ============================================================
 section "S15 — landing-swept/v1: one writer, pinned to a captured marker"
-# ============================================================
 #
-# THE OWNERSHIP-TABLE ROW (spec AC-26; research-code-map §2.c): hooks/landing-gate.sh's
+# THE OWNERSHIP-TABLE ROW: hooks/landing-gate.sh's
 # originator, `swept_marker_write`, is pinned here against tests/fixtures/landing-swept.captured
 # — a real marker taken from a live sweep on this machine
 # (roster-84f06e58-9262-4c7f-a199-ca77c24a332e.state, name=research-code-map, MET).
@@ -172,7 +164,7 @@ expect_eq "S15 …the mutant's output is NOT the captured shape (the pin discrim
 expect_contains "S15 …the real state value nowhere survives the mutant — it is truly overwritten" \
   "state=MUTATED" "$(cat "$S15_MUT_OUT" 2>/dev/null)"
 
-# ---- §S15b — the constant the two hooks share, pinned to agree ----
+# §S15b — the constant the two hooks share, pinned to agree
 #
 # hooks/session-poker.sh's `adopt_copy_marker` never calls the writer above; it shares only
 # the schema NAME, each hook carrying its own `SWEPT_SCHEMA=` assignment line. A rename on
@@ -185,13 +177,7 @@ expect_eq "S15b payload/scripts/lib/stop.sh declares the constant" \
 expect_eq "S15b …and hooks/session-poker.sh's copy agrees, byte for byte" \
   "$S15_LG_SCHEMA_LINE" "$S15_PK_SCHEMA_LINE"
 
-# ============================================================
 section "S13 — the suite budget: the brief's own set, one row writer, one alphabet"
-# ============================================================
-#
-# (wave-01 verification-cannot-lie, S13; spec AC-20/AC-21; design ledger D2. The derivation
-# side is gone: wave-31 T2, REQ-4 AC-4.2 deleted the file-to-suite map, and the budget is the
-# set the brief names.)
 #
 # TWO FILES HAVE TO AGREE ABOUT ONE SET, and neither can see the other:
 #
@@ -202,7 +188,7 @@ section "S13 — the suite budget: the brief's own set, one row writer, one alph
 # every spelling a brief uses, answering in the alphabet the guard compares in.
 
 S13_DP="$BIONIC_HOOKS_DIR/dispatch-preflight.sh"
-# THE BUDGET ARM'S READER IS IN THE LIBRARY NOW (T23) — `wall_background_suite_guard` in
+# THE BUDGET ARM'S READER IS IN THE LIBRARY — `wall_background_suite_guard` in
 # payload/scripts/lib/walls.sh, at column zero like the rest of the carried bodies, so the
 # `^`-anchored extractions below still find it.
 S13_BG="$BIONIC_HOOKS_DIR/../payload/scripts/lib/walls.sh"
@@ -239,7 +225,7 @@ expect_eq "S13.2 …and a different Suites: line records a different set" \
 
 # --- §S13.3 the guard compares in that same alphabet ---
 #
-# `cmd_suite_targets` is the reader on the enforcement side. Every basename the reader
+# `cmd_suite_claims` is the reader on the enforcement side. Every basename the reader
 # just recorded must be a name it can produce too, from the command a writer would type —
 # otherwise a suite on the budget is refused by the wall that granted it.
 S13_TARGETS_OK=0
@@ -247,11 +233,11 @@ for _s13_b in $S13_SET; do
   _s13_got=$(bash -c '
     set -uo pipefail
     . "$1" || exit 1
-    cmd_suite_targets "bash tests/$2"
+    cmd_suite_claims "bash tests/$2" | cut -f2
   ' _ "$S13_CMDCLASS" "$_s13_b" 2>/dev/null)
   [ "$_s13_got" = "$_s13_b" ] || S13_TARGETS_OK=$((S13_TARGETS_OK + 1))
 done
-expect_eq "S13.3 every recorded basename round-trips through cmd_suite_targets" "0" "$S13_TARGETS_OK"
+expect_eq "S13.3 every recorded basename round-trips through cmd_suite_claims" "0" "$S13_TARGETS_OK"
 # NON-VACUITY: the loop really ran over a non-empty set.
 expect_eq "S13.3 …over a set with something in it" "0" \
   "$([ -n "$S13_SET" ] && echo 0 || echo 1)"
@@ -274,38 +260,23 @@ expect_eq "S13.3 …over a set with something in it" "0" \
 # assembler, e.g. `out="$out|suites_allowed=$suites_allowed"`) or `%` (a printf format-string
 # assembler, e.g. `printf '|suites_allowed=%s' "$x"`). A plain literal-substring grep for
 # `|suites_allowed=` cannot tell any of these apart from a `case`/substring PRESENCE test
-# spelling the same key — `*"|suites_allowed="*`, no trailing sigil — and T7's `extend`
-# tripped exactly that false positive and had to route its own presence check through a
-# generic, indirected helper (`row_has_key`, session-poker.sh) purely to dodge this pin
-# (ideas row 11). The shape-aware grep below reads 0 on a presence test and 1 on either
-# assembler shape, so the dodge is no longer needed — `row_has_key` keeps its shape on its
-# own merits, not because of this pin.
-# SPELLING WIDENED (T9, R4): the prior spelling, `=[^=]*\|suites_allowed=\$`, required an
-# `=` sign somewhere before the pipe as well as a literal `$` right after the key — a shape
-# that a concatenation assembler (`row="${row}|suites_allowed=$sa"`) happens to have but a
-# `printf` assembler does not (`printf '|suites_allowed=%s' "$x"` has no `=` before the pipe
-# and closes with `%`, not `$`). That left two of the three legitimate assembler shapes
-# invisible to the pin (AC-13.1's own eval fixture pins a `printf` assembler at 1, and the
-# old grep read 0 on it). The new spelling drops the leading `=[^=]*` requirement and widens
-# the trailing sigil to `[$%]`, so it reads 1 on all three assembler shapes — concatenation,
-# `$(...)`  variable splice, and `printf` — while still reading 0 on the presence test, whose
-# trailing character is a quote, not a sigil.
+# spelling the same key — `*"|suites_allowed="*`, no trailing sigil. The shape-aware grep
+# below reads 1 on all three assembler shapes — concatenation (`row="${row}|suites_allowed=$sa"`),
+# `$(...)` variable splice, and `printf` (no `=` before the pipe, and `%`, not `$`, after the
+# key) — and 0 on the presence test, whose trailing character is a quote, not a sigil.
 # The paired POSITIVE: both writers do pass the key by name, so the two zeros above are
 # "no second speller" and not "nobody writes it".
-# SPELLING UPDATED (T9, REQ-9/D7): `clean()` now takes the field name so the two
-# LIST-valued fields it exempts from the 400-char cut (`suites_allowed=`, `files=`) survive
-# whole; the call site's literal text changed, the property this pin checks (one group,
-# one call) did not.
-# SPELLING UPDATED AGAIN (wave-37 T7, D11): the list fields are the set `ROSTER_LIST_FIELDS` names
+# THE WRITER'S SPELLING: `clean()` takes the field name, so the LIST-valued fields it exempts
+# from the 400-char cut survive whole. The list fields are the set `ROSTER_LIST_FIELDS` names
 # once, and `adopt_write_row` passes each one the source row carries by name through the same
-# `clean` in one loop; the group rule (a stated group lacking `files=` or `suites_allowed=` gets the
-# empty member, and `suites_source=` goes with them) is two lines beside it. Both are counted.
+# `clean` in one loop; the group rule (a stated group lacking `files=` or `suites_allowed=` gets
+# the empty member, and `suites_source=` goes with them) is two lines beside it. Both are counted.
 
-# MUTATION (§N-shaped, :3572-3588) — the shape-aware grep must actually REJECT a planted
+# MUTATION (§N-shaped) — the shape-aware grep must actually REJECT a planted
 # assembler, not merely fail to see one that was never there. TWO copies of
 # dispatch-preflight.sh are doctored in the SANDBOX — never in the tree — one appending a
 # second, illegitimate `suites_allowed=` CONCATENATION assembler line and one appending a
-# `printf` FORMAT-STRING assembler line (R4: the shape the widened grep exists to catch);
+# `printf` FORMAT-STRING assembler line (the shape a grep wanting `$` after the key misses);
 # the same grep that reads 0 on the real tree above must read 1 on both doctored copies.
 mkdir -p "$SANDBOX/fx"
 S13_MUT_DP="$SANDBOX/fx/dispatch-preflight-planted-assembler.sh"
@@ -329,19 +300,17 @@ expect_eq "S13.4 mutation: …and red on the printf copy too (R4)" "1" \
 expect_eq "S13.5 the guard reads the key the wall writes" "0" \
   "$(grep -qF 'suites_allowed=' "$S13_BG" && echo 0 || echo 1)"
 
-# ============================================================
-# --- S18 — landing-gate.sh reconciles the diff against Files:, once (spec AC-22) ---
+# --- S18 — landing-gate.sh reconciles the diff against Files:, once ---
 #
 # ONE reader of a row's `files=` for reconciliation, ONE place that computes the diff, ONE
-# row -> worktree mapping (never re-derived). Neither side reads an `impact-command` key any
-# more (wave-31 T2 the dispatch side, T23 the landing side; REQ-4 AC-4.2): S18.3 pins both.
+# row -> worktree mapping (never re-derived). Neither side reads an `impact-command` key: the
+# third check below pins both.
 S18_WT_LIB_DIR="$BIONIC_HOOKS_DIR/../payload/scripts/lib"
 
 # --- §S18.1 exactly one file reconciles a diff against a row's files=, and it is lib/stop.sh ---
-# The claim is unchanged — ONE owner of the reconciliation — and the address moved with the
-# sweep at T12, so the files are counted over the library and a stray copy left behind under
-# hooks/ fails the second row below.
-# A RECONCILER IS A FILE THAT DOES BOTH HALVES (review 9 follow-up, widened at review 11 S2): it
+# ONE owner of the reconciliation, in the library: the files are counted over the library, and
+# a stray copy left behind under hooks/ fails the second row below.
+# A RECONCILER IS A FILE THAT DOES BOTH HALVES: it
 # lists changed paths, by any of git's forms for it (`diff --name-only`, `--name-status`,
 # `--numstat`, `diff --stat`, `status --porcelain`), AND it READS a roster row's `files=` key, by any of the
 # repo's read forms (the quoted literal a row reader compares against, a `files=*)` case arm, or a
@@ -349,12 +318,12 @@ S18_WT_LIB_DIR="$BIONIC_HOOKS_DIR/../payload/scripts/lib"
 # `print "files=" v` counts only because brief.sh lists no changed paths, and worktree.sh's
 # `printf 'files=%s'` matches no read form. A path list alone is not one either: worktree.sh
 # diffs a tree against the landed work to find the files both changed, and never reads a row.
-# WHAT A TEXT CHECK PER FILE CANNOT SEE (review 15 F5): a reconciler whose two halves sit in two
-# files (the path list from a helper in one, the key read in the other, review 15's case E), and
+# WHAT A TEXT CHECK PER FILE CANNOT SEE: a reconciler whose two halves sit in two
+# files (the path list from a helper in one, the key read in the other), and
 # a key read in a spelling none of the read forms lists (an awk `index($i, "files=")`). Neither
 # file then does both halves. Review is what catches those; the rows below do not pretend to.
-# A TREE LISTING IS NOT A CHANGE LIST (wave-38 T33, A-T33-3). `git ls-tree --name-only` and `git ls-files` list the
-# paths a tree holds, so their words are dropped up to the next | ; & or ) before the forms are read: T21's
+# A TREE LISTING IS NOT A CHANGE LIST. `git ls-tree --name-only` and `git ls-files` list the
+# paths a tree holds, so their words are dropped up to the next | ; & or ) before the forms are read: the
 # `ls-tree -r --name-only --full-tree HEAD -- "$rel"` in hooks/dispatch-preflight.sh asks whether a path is tracked,
 # and a `git diff --name-only` later on the same line is still read.
 S18_DIFF_RE='--name-only|--name-status|--numstat|diff --stat|status --porcelain'
@@ -373,7 +342,7 @@ s18_reconcilers() {  # <dir> -> the .sh files under it that do both halves, one 
 }
 S18_LIB_DIR="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 # No hook computes a name-only diff at all: the reconciliation's diff left hooks/ with the sweep.
-# And no hook reconciles by any of the library row's diff forms (review 15 F5): a hook written
+# And no hook reconciles by any of the library row's diff forms: a hook written
 # with `--name-status` or `--numstat` passes the --name-only row, and is caught by this one, as
 # the planted hook copy below proves.
 expect_ne "S18.1 the hooks are read: at least one hook file is there" "0" \
@@ -398,8 +367,8 @@ expect_eq "S18.1 …and the planted tree listing in that copy is not read (it li
 expect_eq "S18.1 …and no hook file reconciles, by any of the library row's diff forms" "" \
   "$(s18_reconcilers "$BIONIC_HOOKS_DIR")"
 
-# A SECOND RECONCILIATION IS RED, written the ways a real one would be (review 11 S2, cases A to
-# C), never in the detector's own spelling: each is one added file in a copy of the library, and
+# A SECOND RECONCILIATION IS RED, written the ways a real one would be,
+# never in the detector's own spelling: each is one added file in a copy of the library, and
 # the exactly-one row asked of that copy reads 2. No source is doctored, so there is no source
 # line for §S19.4's anchor to hold: the added file is written through `$s18_new`, a name its
 # cross-gate site pattern does not read as a mutant.
@@ -435,34 +404,29 @@ expect_eq "S18.2 worktree_for_row is defined in exactly one library file" "1" \
   "$(grep -l '^worktree_for_row()' "$S18_WT_LIB_DIR"/*.sh | wc -l | tr -d ' ')"
 expect_eq "S18.2 …and it is worktree.sh" "1" \
   "$(grep -l '^worktree_for_row()' "$S18_WT_LIB_DIR"/*.sh | grep -c 'worktree\.sh$')"
-# RE-POINTED (epic-23 wave-11-lean-spine, REQ-1f). This was the only BYTE-EXACT
-# BIONIC_LIB_WANT string in the tree, and it broke the moment the gate declared one more
-# library — which is the wrong thing for it to be sensitive to. What S18.2 owns is that the
-# dependency it just proved the gate CALLS is also DECLARED, so the line is re-derived from
-# the file and the membership of `worktree.sh` in it is the assertion. The anchor keeps it
-# honest: a gate with no WANT line at all fails loudly rather than comparing empty strings.
-# THE DECLARATION IS THE HOOK'S, THE CALL IS THE LIBRARY'S (T12). `BIONIC_LIB_WANT` is
+# What this row owns is that the dependency the gate is proved to CALL is also DECLARED, so
+# the line is re-derived from the file and the membership of `worktree.sh` in it is the
+# assertion, never a byte-exact WANT string that breaks on one more library. The anchor keeps
+# it honest: a gate with no WANT line at all fails loudly rather than comparing empty strings.
+# THE DECLARATION IS THE HOOK'S, THE CALL IS THE LIBRARY'S. `BIONIC_LIB_WANT` is
 # what the loader reads, so it lives in the process — hooks/stop.sh — while the call it
 # has to cover lives in the function the process runs.
 S18_WANT=$(sed -n 's/^BIONIC_LIB_WANT="\(.*\)"$/\1/p' "$BIONIC_HOOKS_DIR/stop.sh" | head -1)
 expect_nonempty "S18.2 hooks/stop.sh declares a BIONIC_LIB_WANT line at all" "$S18_WANT"
 
-# --- §S18.3 no reader of the map's key, on either side (wave-31 T2, T23; REQ-4 AC-4.2) ---
-# The map is deleted: a brief names its suites, so neither the dispatch wall nor the landing
+# --- §S18.3 no reader of the map's key, on either side ---
+# No map: a brief names its suites, so neither the dispatch wall nor the landing
 # path asks `impact-command:` for any. ONE EXTRACTOR, a `config_value` read of a named key in
 # either spelling (quoted or bare), proved on a read that stays — the landing's release-check —
-# before it is asked for the deleted key's reads. proof.sh's floor read is T25's (D3) and is
-# not counted here.
-# ============================================================
+# before it is asked for the deleted key's reads. proof.sh's floor read is not counted here.
 section "S13b — one run normaliser on both sides of the row (wave-20 T4; REQ-7, D7)"
-# ============================================================
 #
 # THE SAME SEAM AS S13, FOR THE OTHER BUDGET FIELD. `re_executes=` is WRITTEN by the
 # contract's one reader (`brief_contract`, through `cmdnorm_run`) and COMPARED by the budget arm to
 # the run the claim reader built (payload/scripts/lib/cmd-class.sh, LAST_RUN). Each side has
-# its own suite and each can pass while the two spell one run two ways — which is exactly how
-# `npx jest x 2>&1 | tee log` came to be refused for the run its brief declared (triage-B
-# B1). Pinned here: the reader, run with the library it loads, stores the run the claim reader
+# its own suite and each can pass while the two spell one run two ways, and then
+# `npx jest x 2>&1 | tee log` is refused for the run its brief declared. Pinned here: the
+# reader, run with the library it loads, stores the run the claim reader
 # reads off every redirected spelling of it. This section sources payload/scripts/lib/brief.sh
 # alone, which also proves it brings in cmd-class.sh for itself: nothing else is loaded here.
 S13B_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/brief.sh"
@@ -487,26 +451,15 @@ done
 # THE DISCRIMINATOR: a different run, however redirected, is a different stored value.
 expect_ne "S13b …and a narrower run redirected the same way is NOT the stored one" \
   "$S13B_STORED" "${S13B_BT}$(s13b_claim_run 'npx jest 2>&1 | tee /tmp/s13b.log')${S13B_BT}"
-# AND THE DECLARED SIDE'S DECODE (walls.sh) HOLDS THE SAME RULE: a stored field is already
-# normal, so normalising it again changes nothing.
-expect_eq "S13b the walls-side normaliser leaves a lifted field byte-identical" "$S13B_STORED" \
-  "$(bash -c '. "$1" || exit 1; cmd_runs_norm "$2"' _ "$S13_CMDCLASS" "$S13B_STORED" 2>&1)"
 
-# ============================================================
 section "S19 — THE MUTATION ANCHOR: one call, every doctoring site (AC-29/AC-30/AC-31)"
-# ============================================================
 #
 # WHAT THIS SECTION OWNS. A suite that proves an assertion discriminates builds a
 # mutant by stripping or rewriting one line of a shipped source with `grep -v` or
 # `sed`. The pattern it strips is the anchor, and when the anchored line moves the
 # "mutant" comes out byte-identical to the shipped file — every behavioural row
-# under it then goes green against a fixture that was never mutated. Before this
-# wave every one of these sites carried its own precondition or none: a `cmp -s`
-# against the doctored copy, a count-difference row, or nothing at all. The
-# research code map's census found 24 of them, because it read only `grep -v` in this
-# suite and missed every `sed`/`awk` mutant tree here and the doctoring other suites
-# carry. Every one of them now goes through ONE spelling — the framework's `anchor` — and this section
-# is the wall that keeps them there.
+# under it then goes green against a fixture that was never mutated. Every site goes through
+# ONE spelling — the framework's `anchor` — and this section is the wall that keeps them there.
 #
 # THE BRACKETS IN THE PATTERN BELOW ARE DELIBERATE. This file is itself one of the
 # files the absence sweep reads, so a pattern spelling the idiom literally would
@@ -517,7 +470,7 @@ section "S19 — THE MUTATION ANCHOR: one call, every doctoring site (AC-29/AC-3
 S19_TESTS_DIR="$REPO_ROOT/tests"
 S19_ASSERT="$S19_TESTS_DIR/lib/assert.sh"
 
-# The four hand-rolled precondition idioms this wave removed, as one ERE.
+# The four hand-rolled precondition idioms, as one ERE.
 S19_HANDROLLED='cmp -[s] [^;]*DOCTORED|the [a]nchor has not moved|the (sed|grep -v) targets? matched [n]othing|mutation [a]pplies'
 
 # --- §S19.1 the framework owns `anchor`, once ---
@@ -526,12 +479,9 @@ expect_eq "S19.1 anchor is defined in exactly one file under tests/" "1" \
 
 # --- §S19.2 ABSENCE: no suite hand-rolls its own mutation precondition ---
 #
-# NO EXCEPTIONS, AND NO NARROWED PATTERN. This row carried a named waiver while two
-# doctoring sites the code map's 24-site census never found, among them the inverted-guard
-# awk in `tests/landing-gate.test.sh`, sat outside the declared set of the task that
-# built `anchor`. Both are routed now, so the waiver is deleted and the expectation
-# is EMPTY: the sweep reads every suite in tests/, and a hand-rolled precondition
-# reappearing ANYWHERE turns this row red and names the file and the hit count.
+# NO EXCEPTIONS, AND NO NARROWED PATTERN. The expectation is EMPTY: the sweep reads every
+# suite in tests/, and a hand-rolled precondition reappearing ANYWHERE turns this row red and
+# names the file and the hit count.
 S19_HAND_HITS="$(cd "$S19_TESTS_DIR" && /usr/bin/grep -cE -- "$S19_HANDROLLED" ./*.test.sh 2>/dev/null \
   | /usr/bin/grep -v ':0$' | sed 's|^\./||' | tr '\n' ' ' | sed 's/ $//')"
 
@@ -596,8 +546,8 @@ expect_eq "S19.4 …and on it the landing-gate pattern finds no site, so its at-
 # `> "$…lib"`). The suite reads ITSELF here, so no line in this section may carry that
 # shape: the planted line spells `>` through %s, the sandbox paths go to "$S19_SB/…",
 # and the no-site copy rewrites the redirect rather than any one name.
-# THE SUITE IS THREE FILES NOW (wave-39 T36): its fixture and its two parts. The scan reads them as the one
-# text they were, a blank line between so that no block spans two files.
+# THE SUITE IS THREE FILES: its fixture and its two parts. The scan reads them as one text,
+# a blank line between so that no block spans two files.
 S19_CG="$S19_SB/cg-all.test.sh"
 for _s19f in cross-gate-agreement.prelude.sh cross-gate-agreement-1.test.sh cross-gate-agreement-2.test.sh; do
   cat "$S19_TESTS_DIR/$_s19f"; printf '\n'
@@ -623,5 +573,4 @@ S19_CG_NONE="$(s19_block_sites "$S19_SB/cg-nosite.test.sh" "$S19_CG_SITE")"
 expect_eq "S19.4 …and on it the cross-gate pattern finds no site, so its at-least-one row goes RED" "0" \
   "${S19_CG_NONE%% *}"
 
-# ============================================================
 finish

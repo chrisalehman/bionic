@@ -48,10 +48,12 @@
 # the copies a relative `bash tests/lib/release-check.sh` opens there; tests/RUBRIC.md, which the landing's copy of
 # tests/lib/lint.sh reads to judge a changed suite's header, and without which it refuses to judge; CHANGELOG.md as the tree under test's HEAD
 # commits it, the real file of more than a pipe's buffer, never a filler; payload/.claude-plugin/plugin.json.
+# THE RELEASE HAS ROOM: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment
+# characters), which the accepted head removes, so a piece may grow either size by up to 400 and land.
 # Ignored and so never landed: .bionic/config.yaml declaring `release-check: bash tests/lib/release-check.sh
 # <list>`, the list a file beside <dir>, outside every checkout, and the check's files as bionic declares its own,
 # `release-check-files:`; the bound plan, a page at version 15, with `release: DOOR_VERSION`,
-# `working-branch: wave/x`, `base-sha:` the accepted head (the release range is what lands after it), and rows T1
+# `working-branch: wave/x`, `base-sha:` the release (the release range is what lands after it), and rows T1
 # (build) and T2 (the release) in nine cells. The plan is a planner's Step-3 state, so it also carries what only the
 # planner writes and no verb creates: `rigor: double` (`single` from door_world_single) and `scale: wave`, without
 # which the judge cannot deal the readings a run owes, and one `## Eval design` row, whose criterion the walk's proof
@@ -110,7 +112,7 @@ door_world_single() { _door_world door_world_single single "${1:-}" || maker_sto
 # _door_world <name> <rigor> <dir> -> the fixture at <dir>, its plan at <rigor>; <name> heads every refusal
 _door_world() (
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
-  local src="$BIONIC_SCRIPTS_DIR" me="$1" rigor="$2" dir="${3:-}" root list head plan
+  local src="$BIONIC_SCRIPTS_DIR" me="$1" rigor="$2" dir="${3:-}" root list head rel plan
   case "$dir" in ''|*[[:space:]]*) maker_stop "$me" "name a directory, without blanks" ;; esac
   mkdir -p "$dir" && root="$(cd "$dir" && pwd -P)" || exit 1
   _door_inside "$root" || maker_stop "$me" "$root is outside WORLD_ROOT"
@@ -134,8 +136,12 @@ _door_world() (
   awk 'NR == 1 { print; print "[ -z \"${DOOR_SEEN:-}\" ] || printf '\''pwd=%s script=%s\\n'\'' \"$(pwd -P)\" \"$(cd \"$(dirname \"$0\")\" && pwd -P)/${0##*/}\" >> \"$DOOR_SEEN\""; next } { print }' \
     "$src/tests/lib/release-check.sh" > "$root/tests/lib/release-check.sh" || exit 1
   printf '.bionic\n.bionic/\n.worktrees/\n' > "$root/.gitignore"
+  awk 'BEGIN { for (i = 0; i < 4; i++) { s = ""; for (j = 0; j < 100; j++) s = s ":"; print s }
+    for (i = 0; i < 4; i++) { s = "#"; for (j = 1; j < 100; j++) s = s "r"; print s } }' > "$root/room.sh" || exit 1
   git -C "$root" add -A && git -C "$root" commit --quiet -m "door: the check's closure" || exit 1
-  git -C "$root" checkout --quiet -b "$DOOR_BRANCH" || exit 1
+  rel="$(git -C "$root" rev-parse HEAD)" && git -C "$root" tag door-release || exit 1
+  git -C "$root" checkout --quiet -b "$DOOR_BRANCH" && git -C "$root" rm --quiet room.sh \
+    && git -C "$root" commit --quiet -m "door: a removal leaves the release room" || exit 1
   head="$(git -C "$root" rev-parse HEAD)" || exit 1
 
   list="$root-names.list"
@@ -146,7 +152,7 @@ _door_world() (
   [ "$me" != door_project ] || { printf '%s %s\n' "$root" "$head"; exit 0; }
   plan="$root/$DOOR_PLAN_REL"
   mkdir -p "${plan%/*}"
-  _door_page15 "$plan" "$head" "$rigor" || exit 1
+  _door_page15 "$plan" "$rel" "$rigor" || exit 1
   bound_marker "$root" "$WORLD_SID" "$plan" || exit 1
   printf '%s %s\n' "$root" "$head"
 )
@@ -255,7 +261,7 @@ door_land() {  # <root> <tree> -> DOOR_OUT, DOOR_RC: the tree landed by hand thr
 }
 
 door_readers() {  # <root> <commit>
-  bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T2 "commit=$3" "suite=$s" result=green log=- admitted=- width=- || exit 1; done' \
+  bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T2 "commit=$3" "suite=$s" result=green log=- admitted=1000 width=- || exit 1; done' \
     _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1/$DOOR_PLAN_REL" "$2"
 }
 

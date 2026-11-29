@@ -59,7 +59,7 @@ HF_PLAN_REL=".bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 HF_LEDGER_REL=".bionic/docs/record/wave-01-fixture/design-ledger.md"
 HF_HEADS="Summary,Goal,State,Findings,Decisions,Ruled out,Open,Suggested skills,Next,Resume"
 
-# ---------- extractors ----------
+# extractors
 HF_HEAD_AWK='BEGIN { n = split("Summary,Goal,State,Findings,Decisions,Ruled out,Open,Suggested skills,Next,Resume", h, ",")
                      for (i = 1; i <= n; i++) H[h[i]] = 1 }'
 hf_heads() {  # <file> -> the section headings it holds, in order, comma-joined
@@ -111,7 +111,7 @@ hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC: the poker with that fil
   OUT="$(cat "$TMPROOT/hf-poke.out")"
 }
 
-# ---------- the composed sections, as the skill pipes them ----------
+# the composed sections, as the skill pipes them
 HF_LONG="The closed index is never cached, so a warm call still pays for the whole scan of the tree text and the declarations on every call, twelve seconds of it measured warm — time-keys-head.log"
 HF_C="$TMPROOT/hf-compose.md"
 cat > "$HF_C" <<COMPOSE
@@ -150,7 +150,7 @@ Next
 COMPOSE
 HF_EMPTY="$TMPROOT/hf-empty.md"; : > "$HF_EMPTY"
 
-# ---------- the bound world ----------
+# the bound world
 #
 # hf_world <label> [roster yes|no] -> HF_R (repo), HF_P (plan), HF_F (the handoff file), HF_REC (its run's log),
 # HF_INT/HF_WORK (the two heads). A page at 15 with the frontmatter branch keys over real branches, rows T3 and T6 and
@@ -639,7 +639,7 @@ expect_eq "RX5 precondition: the listing reads the shipped commands and skills (
 expect_eq "RX5b ls payload/commands payload/skills has no resume" "0" \
   "$(ls "$HF_PAYLOAD/commands" "$HF_PAYLOAD/skills" 2>/dev/null | grep -c resume)"
 
-section "§POINTER-AGREE: one reader of the pointer, lib/handoff.sh handoff_file_of over the reader; with no pointer the default is today's handoffs file"
+section "§POINTER-AGREE: close-out and the verb name one handoff file; with no pointer the default is today's handoffs file"
 # Each door is asked on one plan: close-out `check` names the file its closed form would be written to; the verb
 # appends its event. FIXTURE FIDELITY: the plan's header naming its integration branch, so check reads the plan through.
 # fails-when: close-out names another file than the one the verb writes.

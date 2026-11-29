@@ -48,9 +48,7 @@ pah_one() {
 
 PAH_OWED="notify.test.sh,rehearsal-failed-review.test.sh,shell-lint.test.sh,sitrep.test.sh"
 
-# ============================================================
 section "§ONE: the card, the scorecard and the continuation print one state of the full pass over one run"
-# ============================================================
 # fails-when: one surface computes its own answer, so over a red whole run whose reds two later landings greened the
 # card reads covered, the scorecard green or the continuation holds; or the landings since the run go uncounted.
 pah_world one "$PAH_OWED" 2
@@ -133,7 +131,7 @@ P4_F="$PAH_F"; pah_past CHANGELOG.md,payload/.claude-plugin/plugin.json
 expect_eq "ONE-17 (AC-1.2) one release-set commit past F with no check recorded at it: red, the landing counted" "red at ${P4_F:0:8}, 1 landing before this head" "$(pah_whole)"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2026-10-04T15:00:00Z proof_event "$2" kind=check "head=$3" evidence=record/wave-01-fixture/release-check.log' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H"
 expect_eq "ONE-17a precondition: the release set's readers are the five suites that read it" "release-check.test.sh shell-lint.test.sh render.test.sh commands.test.sh words.test.sh" "$(bash -c '. "$1/proof.sh" && _proof_release_readers' _ "$PAH_LIB" 2>/dev/null | paste -sd' ' -)"
-pah_read() { bash -c '. "$1/line.sh" || exit 1; p="$2" c="$3"; shift 3; for s; do line_event "$p" verdict row=T8 "commit=$c" "suite=$s" result=green log=- admitted=- width=-; done' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H" "$@"; }  # <suite>... -> a green verdict each at PAH_H
+pah_read() { bash -c '. "$1/line.sh" || exit 1; p="$2" c="$3"; shift 3; for s; do line_event "$p" verdict row=T8 "commit=$c" "suite=$s" result=green log=- admitted=1000 width=-; done' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H" "$@"; }  # <suite>... -> a green verdict each at PAH_H
 pah_read release-check.test.sh shell-lint.test.sh render.test.sh commands.test.sh
 # fails-when: a reader is not asked, so the release commit with its check and one reader unproved reads green.
 expect_eq "ONE-17b (AC-1.2) …with its check passing and four of its readers green, words.test.sh unproved: still red" "red at ${P4_F:0:8}, 1 landing before this head" "$(pah_whole)"
@@ -158,9 +156,7 @@ PAH_P="$P3"; PAH_PLAN="$P3_PLAN"
 expect_eq "ONE-20 precondition: the mutant runs, its walk reading each docs commit owes" "cover owes|cover owes" "$(pah_cover "$PAH_MUTLIB")"
 expect_eq "ONE-21 …and under it the docs head reads red, so the walk's basis is what turned it green" "red at ${P3_F:0:8}, 2 landings before this head" "$(pah_whole "$PAH_MUTLIB")"
 
-# ============================================================
 section "§LOG: the proof readers answer from the reader's facts, so a proof the run's log alone holds stands"
-# ============================================================
 # fails-when: facts_state, proof_last or proof_approved_head read the plan's text themselves, so a review
 # reading, a regression proof or an approval written only as a run/v1 event reads absent; or a fact read once is
 # served after the plan changed under the same process.
@@ -225,7 +221,7 @@ PF_ST="$SANDBOX/stand"; mkdir -p "$PF_ST/payload"; cp -R "$BIONIC_HOOKS_DIR" "$P
 printf '%s\n' 'eval "pf_whole_$(declare -f reader_facts)"; reader_facts() { case " ${FUNCNAME[*]} " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_reader_facts "$@"; }' >> "$PF_ST/payload/scripts/lib/reader.sh"
 pfu() { printf '%s|%s' "$1" "$(printf '%s\n' "$2" | grep -c "$3")|$(printf '%s\n' "$2" | grep -c 'could not be read')"; }  # <exit> <output> <its fact's pattern> -> exit|fact lines|could-not-read lines
 PF_RS='. "$1/run.sh"; o="$(run_step "$2")"; printf "%s|%s" $? "$o" | tr "\n" " "'
-expect_eq "FOLD-1 a reader question run in-process (run_step) hands back the fold's failure; whole, its step and 0" "128|n=0 state=open~0|n=8 state=open" \
+expect_eq "FOLD-1 a reader question run in-process (run_step) hands back the fold's failure; whole, its step and 0" "128|~0|n=8 state=open" \
   "$(PAH_IN=reader_facts bash -c "$PF_RS" _ "$PF_ST/payload/scripts/lib" "$PL_PLAN")~$(bash -c "$PF_RS" _ "$PF_ST/payload/scripts/lib" "$PL_PLAN")"
 pf_tmp() { mkdir -p "$SANDBOX/t-$1/bionic-facts-$(id -u)"; chmod 777 "$SANDBOX/t-$1/bionic-facts-$(id -u)"; printf '%s' "$SANDBOX/t-$1"; }  # <label> -> a TMPDIR where no fold is kept, so each read folds
 pf_close() { local p; p="$(mk_fixture "fold-$1")"; advance_to "$p" 8; debt_plant "$p"

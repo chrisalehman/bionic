@@ -16,7 +16,7 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/seal-fix
 declare -F maker_stop >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/maker-stop.sh" ] && . "${BASH_SOURCE[0]%/*}/maker-stop.sh"; } \
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/maker-stop.sh" >&2; return 1; }
 
-# ---------- the sandbox guard ----------
+# the sandbox guard
 
 # in_fixture <dir> — the ONLY way a subshell below enters a fixture. `cd ""` is a NO-OP in
 # bash, not an error, so a fixture path that came out empty does not stop the subshell: it
@@ -64,15 +64,15 @@ fixture_git() {
   git -C "$d" "$@"
 }
 
-# ---------- the fixture ----------
+# the fixture
 
 # fixture_plan_text <archive-root> <current> -> a plan the evidence gate reads clean at
 # current: 9: frontmatter (walk exempt, single rigor, no named deploy target), a
 # `## SDLC State` naming both branches, and a complete `## Verification Matrix` whose
 # one T1 row owes evidence and has it.
 #
-# THE STATE A RUN IS IN BEFORE ITS TOOLS CLOSE IT, AND NOTHING THE TOOLS WRITE (wave-27 T4,
-# D14, AC-7.3). No builder here plants `current: 8` or a Step 9 line: the first is the
+# THE STATE A RUN IS IN BEFORE ITS TOOLS CLOSE IT, AND NOTHING THE TOOLS WRITE.
+# No builder here plants `current: 8` or a Step 9 line: the first is the
 # `current` verb's to write and the second is close-out's. A plan that carried either by
 # hand would hide exactly the two refusals wave-26 met on its own close (research-riders-map
 # B1, B2). §FIX-SHAPE reads these builders and fails if one comes back.
@@ -252,7 +252,7 @@ co_page15() {
 }
 
 # plant_facts <project> -> what the run owes, held at the working branch's head, as a run that
-# reached Step 7 has it (wave-27 T14; D3): the working branch checked out in a linked worktree
+# reached Step 7 has it: the working branch checked out in a linked worktree
 # beside the project (`<project>-wave`), and the floor and every reading lib/proof.sh `facts_owed`
 # deals the plan's rigor and scale, each `result=pass`, at that head. The lines are the product's
 # (`proof_line`, each its proof event); session-poker

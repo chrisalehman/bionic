@@ -1,25 +1,20 @@
 #!/bin/bash
 # tests/card.test.sh — payload/scripts/card.sh, THE CARD ROW RENDERER
 #
-# WHAT THIS SUITE IS FOR. Until this task the Step-1/2/3 cards were rendered by
-# the MODEL reading a printf format line written beside the card and padding the
-# row by hand. Two things were wrong with that and only one of them was visible:
+# WHAT THIS SUITE IS FOR. card.sh owns the card's widths, folds the free cell inside its own column,
+# and measures in columns through width.sh, because a card padded by a printf format fails two ways:
 #
 #   OVERFLOW. `%-44s` does not wrap and does not truncate — it PADS a short value
 #   and prints a long one whole, so a free-text cell longer than its column pushes
-#   every trailing column right and the table stops being a table. The readability
-#   review measured rows at 126 and 165 columns before T31 re-cut the widths, and
-#   re-cutting the widths does not fix it: the next long sentence overflows the new
-#   width exactly as it overflowed the old one.
+#   every trailing column right and the table stops being a table. Re-cutting the
+#   widths does not fix it: the next long sentence overflows the new width.
 #
-#   BYTES, NOT COLUMNS (A-T31.3). `%-Ns` pads to a BYTE count. An em dash is three
+#   BYTES, NOT COLUMNS. `%-Ns` pads to a BYTE count. An em dash is three
 #   bytes and one column, so a cell carrying one comes out two columns short and
 #   the table steps left from that row down — payload/scripts/lib/width.sh's own
 #   "PRINTF PADS BYTES; A TERMINAL LAYS OUT COLUMNS" note, one layer up.
 #
-# So the format is no longer INSTRUCTION, it is CODE: card.sh owns the widths, folds
-# the free cell inside its own column, and measures in columns through width.sh.
-# This suite is that file's wall.
+# This suite is card.sh's wall.
 #
 # A FORMAT IS PINNED WHERE A CELL'S MEANING RESTS ON ITS COLUMN. A count under the Test
 # design header is a bare number, so Section 2 renders that kind's header and rows from
@@ -81,11 +76,9 @@ expect_eq "4a: …and /bin/bash is the 3.x this gate is about" "3" \
 
 section "Section 2: the test-design kind renders what its former printf format rendered"
 
-# fmt_render — the row, built one field at a time from a format, the way the card
-# was hand-padded before this task. NOT `printf "$fmt"` itself: printf pads by
+# fmt_render — the row, built one field at a time from a format. NOT `printf "$fmt"` itself: printf pads by
 # BYTES, so a cell carrying an em dash would make printf and the shipped card
-# disagree. Padding here counts COLUMNS through width.sh, which
-# is the reading the shipped cards were laid out in and the one card.sh must hold.
+# disagree. Padding here counts COLUMNS through width.sh, the reading card.sh must hold.
 if [ -f "$WIDTH_SH" ]; then
   # shellcheck source=/dev/null
   . "$WIDTH_SH"
@@ -178,11 +171,8 @@ expect_eq "9b: each count of the test-design rows starts at the first column of 
 section "Section 5: the edges"
 
 # A GLYPH OUTSIDE width.sh's CLOSED SET — CJK here — is measured CONSERVATIVELY,
-# at its bytes, and the same in both locales. That is not an oversight: it is the
-# ruling tests/width.test.sh:7n already holds bionic_trunc to ("the agreed answer
-# is the CONSERVATIVE one … short of the budget, never over it, and the same in
-# both places"). What this row pins is the property that matters for a card: the
-# same bytes out under LC_ALL=C and under the ambient locale, and never a line
+# at its bytes, and the same in both locales, the rule tests/width.test.sh holds bionic_trunc to.
+# This row pins the same bytes out under LC_ALL=C and under the ambient locale, and never a line
 # over the budget.
 CJK_ROW='T2	a 設計 decision cell	REQ-1	build	—	implementor'
 CJK_U="$(printf '%s\n' "$CJK_ROW" | card task)"
@@ -227,28 +217,18 @@ expect_eq "32: with no rows on stdin the header prints alone" \
 
 section "Section 6: T10 — REQ-9 the widened glyph set and per-batch column widths"
 
-# AC-9.1 / AC-9.2. A glyph outside the OLD closed set (§, the curly quotes) in
-# the row's own folding cell must not move a trailing column — for every kind,
-# not just requirement, which is what Chris's screenshot showed. Each pair below
-# differs ONLY in the folding cell (glyphs vs its ASCII twin, same word count),
-# fed as its OWN one-row batch so AC-9.5's per-batch widening (Section 6 below)
-# cannot be what is holding the columns together — this is the measurement bug
-# alone. Compared in COLUMNS via width.sh's own `bionic_cols` (already sourced
-# above as `cols`), never in bytes: this repo's `/usr/bin/awk` measures
-# multi-byte `length()` in bytes regardless of locale (verified live — the
-# `awk length` reading the task row names would silently pass on the very bug
-# this section exists to catch), so the differential is taken the way the rest
-# of this suite already takes one — bash's own character-aware string ops under
-# the ambient UTF-8 locale, `cols()` for the column count. See A-T10.1.
+# A glyph outside the old closed set (§, the curly quotes) in the row's own folding cell must not move a
+# trailing column, for every kind. Each pair below differs ONLY in the folding cell (glyphs vs its ASCII
+# twin, same word count), fed as its OWN one-row batch so the per-batch widening (Section 6 below) cannot
+# be what holds the columns together. Compared in COLUMNS through `cols` (width.sh's `bionic_cols`),
+# never in bytes: `/usr/bin/awk` measures multi-byte `length()` in bytes regardless of locale, so an awk
+# reading would pass on the very bug this section exists to catch.
 GLYPH_FOLD='a § — “x” …'
 PLAIN_FOLD='a x x xxx x'
 
-# T23 rule 5 merges the title and provenance into ONE stream, so the
-# AC-9.1/9.2 concern for requirement now lives in that stream's own fold
-# budget: a glyph miscounted there would wrap the whole stream at the wrong
-# column, so the two twins — same word count, glyphs vs their ASCII
-# stand-ins, placed as the provenance half of the stream — must measure the
-# same rendered width.
+# The requirement kind merges the title and provenance into ONE stream, so a glyph miscounted in that
+# stream's fold budget would wrap the whole stream at the wrong column: the two twins, placed as the
+# provenance half of the stream, must measure the same rendered width.
 REQ9_G="$(printf 'REQ-9\t%s\t3\n' "$GLYPH_FOLD" | card requirement | sed -n '2p')"
 REQ9_P="$(printf 'REQ-9\t%s\t3\n' "$PLAIN_FOLD" | card requirement | sed -n '2p')"
 expect_eq "33: requirement — § — “ ” … in the title measure the same width as their ASCII twin" \
@@ -274,9 +254,8 @@ TASK9_P="$(printf 'T9\t%s\tREQ-9\tbuild\t—\timplementor\n' "$PLAIN_FOLD" | car
 expect_eq "37: task — § — “ ” … in the task cell do not move build" \
   "$(cols "${TASK9_P%%build*}")" "$(cols "${TASK9_G%%build*}")"
 
-# AC-9.3 (still holds with the widened set): a glyph-laden cell too long for its
-# column still folds, the trailing columns stay on line one, and a continuation
-# line carries none of them.
+# A glyph-laden cell too long for its column still folds, the trailing columns stay on line one, and a
+# continuation line carries none of them.
 LONG_GLYPH='a decision whose provenance carries a § mark, an — em dash, a “quoted” phrase and … more words to force the fold onto a continuation line'
 DEC_LONG_G="$(printf 'D9\t%s\tREQ-9\tnone\n' "$LONG_GLYPH" | card decision | grep -v '^  Decisions')"
 expect_true "38: the glyph-laden cell actually folded (more than one line)" \
@@ -285,13 +264,12 @@ DEC_LONG_CONT="$(printf '%s\n' "$DEC_LONG_G" | sed -n '2,$p')"
 expect_absent "38a: …and no continuation line carries the trailing REQ column" "REQ-9" "$DEC_LONG_CONT"
 expect_absent "38b: …and none carries the trailing ADR column" "none" "$DEC_LONG_CONT"
 
-# AC-9.4 (still holds): a glyph outside even the widened set (CJK) is read
-# conservatively and no emitted line exceeds the budget — task kind pins this
-# already (28/28a); this repeats it for a kind with a narrower fold column.
+# A glyph outside even the widened set (CJK) is read conservatively and no emitted line exceeds the
+# budget: rows 28/28a hold it for the task kind, this for a kind with a narrower fold column.
 CJK_DEC="$(printf 'D9\ta 設計 decision cell\tREQ-9\tnone\n' | card decision)"
 expect_empty "39: decision — a CJK cell stays inside the budget on every line" "$(over_budget "$CJK_DEC")"
 
-# AC-9.5. Two ownership rows in ONE batch whose OWNER cells differ in width
+# Two ownership rows in ONE batch whose OWNER cells differ in width
 # (`lib/x.sh` fits the format's own 14-column width; `tests/lib/impact.sh`
 # does not) must still start `surfaces` and `test` on the SAME column in both
 # rows — the format's declared width is a floor, not the answer, once a wider
@@ -308,20 +286,11 @@ expect_eq "41: ownership — test starts on the same column for both owner width
 
 section "Section 7: T11 — REQ-10, a whole approval card rendered from the step's artifact"
 
-# WHAT THIS SECTION IS FOR. Until this task the three cards were rendered by the
-# MODEL: it read the step file's picture, extracted the rows from the artifact by
-# eye, and fed card.sh one TSV row at a time — so card.sh owned the WIDTHS and the
-# model still owned the CONTENT. Every card was therefore a transcription, and a
-# transcription can differ from its source without anything going red: a REQ text
-# shortened in the retelling, an AC count off by one, a provenance dropped. The
-# card is what an approval binds, so the card being a retelling of the artifact
-# rather than a rendering of it is a correctness problem, not a tidiness one
-# (.claude/rules/agent-discipline.md, "Routing means invocation, not citation": the
-# steps files CITED the
-# renderer, and a citation is not an invocation).
-#
-# So the artifact is now the SSoT for card content (spec §3 "Card content") and
-# `card.sh step1|step2|step3 <artifact>` is the one renderer. The rows below pin
+# WHAT THIS SECTION IS FOR. The artifact is the source of card content, and
+# `card.sh step1|step2|step3 <artifact>` is its one renderer. A card fed row by row from a reading of the
+# artifact is a transcription, and a transcription can differ from its source without anything going
+# red: a REQ text shortened, an AC count off by one, a provenance dropped. The card is what an approval
+# binds, so it must render the artifact, never retell it. The rows below pin
 # the two halves that matter: the card is COMPLETE from the artifact alone (no
 # stdin, no second source), and its rows are BYTE-IDENTICAL to the same content
 # fed through the row kinds — one fold and one pad, not two.
@@ -349,7 +318,7 @@ whole_card() {  # <verb> [artifact] — sets WC_OUT, WC_RC, WC_ERR
   WC_ERR="$(cat "${CARD_SANDBOX}/.err" 2>/dev/null)"
 }
 
-# ── the fixtures ─────────────────────────────────────────────────────────────
+# ── the fixtures
 REQ_FIX="${CARD_SANDBOX}/wave-99-fixture.requirements.md"
 cat > "$REQ_FIX" <<'FIXEOF'
 ---
@@ -495,7 +464,7 @@ whole_card step1 "$REQ_FIX"; S1="$WC_OUT"
 expect_eq "42: step1 exits 0 on a well-formed requirements artifact" "0" "$WC_RC"
 expect_contains "42a: …and opens with the card's own title" "Step 1 · Requirements" "$S1"
 expect_contains "43a: …and the Purpose section is labelled" "  Purpose" "$S1"
-# THE BRANCHES ARE CONFIGURATION (wave-39 T26; D3): they print on the Step-0 card, rendered here over the same
+# THE BRANCHES ARE CONFIGURATION: they print on the Step-0 card, rendered here over the same
 # artifact (no plan beside it, so its own frontmatter answers), and the requirements card carries none.
 whole_card step0 "$REQ_FIX"; S0="$WC_OUT"
 expect_contains "44: Branches names the working branch from the frontmatter" \
@@ -532,6 +501,18 @@ expect_contains "51a: …and the working branch reads 'not declared'" \
 expect_contains "51b: …and so does the integration branch" \
   "integration   not declared" "$S1_NB"
 
+section "§NOTIFY-LINE: the Step 0 card says whether a notify channel is declared (AC-19.2)"
+NL_CFG="${CARD_SANDBOX}/notify-cfg"; mkdir -p "$NL_CFG/bionic"
+nl_row() { printf '%s\n' "$1" | /usr/bin/grep -E '^    notify +' | head -1; }  # <card> -> its notify row
+CLAUDE_CONFIG_DIR="$NL_CFG" whole_card step0 "$REQ_FIX"; NL_NONE="$WC_OUT"
+expect_regex "NL1: no channel file: the card's notify row reads none, with the no-channel line's reason" \
+  '^    notify +none — .*only in this chat' "$(nl_row "$NL_NONE")"
+printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$NL_CFG/bionic/notify"
+CLAUDE_CONFIG_DIR="$NL_CFG" whole_card step0 "$REQ_FIX"
+expect_regex "NL2: the channel file there: the same row reads declared" '^    notify +declared$' "$(nl_row "$WC_OUT")"
+expect_eq "NL3: one notify row on each card" "1|1" \
+  "$(printf '%s\n' "$NL_NONE" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')"
+
 # ── AC-10.3: the whole-card row IS the row kind's row, byte for byte ─────────
 # The Requirements block of the whole card, against the same two rows fed to
 # `card.sh requirement` as TSV. Not a spot check of one cell: `cmp` over the
@@ -565,8 +546,8 @@ expect_contains "53a: …and opens with the Step-2 title" "Step 2 · Design" "$S
 expect_contains "54: the Decisions section carries D1 with its serves cell" "D1" "$S2"
 expect_contains "54a: …and D1's ADR pointer rather than 'none'" "adr-099-fixture.md" "$S2"
 expect_contains "54b: …and D2, whose serves cell is REQ-2" "D2" "$S2"
-# T17 (wave-26 D13): Ownership is no longer on the default card — it is the `ownership`
-# sub-view. 55/55a read the table's rows from the sub-view; §S2-LABEL owns the pairing.
+# Ownership is not on the default card: it is the `ownership` sub-view. 55/55a read the table's rows
+# from the sub-view; §S2-LABEL owns the pairing.
 whole_card step2 "$SPEC_FIX" ownership; S2_OWN="$WC_OUT"
 expect_contains "55: the Ownership sub-view carries the spec's own table rows" \
   "owner lib/first.sh" "$S2_OWN"
@@ -611,23 +592,14 @@ whole_card step1; S1_NOARG="$WC_OUT"
 expect_eq "66: a step verb with no artifact path exits 64" "64" "$WC_RC"
 expect_empty "66a: …and prints nothing on stdout" "$S1_NOARG"
 
-# EVERY EMITTED LINE STILL FITS THE BUDGET, ARTIFACTS INCLUDED (T17, retiring
-# the exemption below; audit F2, A-orch-34). The Artifacts block used to print
-# the artifact path ABSOLUTE, exempted from the width check because a folded or
-# truncated path is useless to a reader — and a whole card really did emit a
-# 134-column line. `card.sh` now prints that path PROJECT-ROOT-RELATIVE
-# (`.bionic/docs/specs/…`, the repo's own citation convention), which is short
-# for every REAL Step-1/2/3 artifact — they all live under the project — so the
-# exemption is retired for that case and the whole card, Artifacts included, is
-# held to the budget.
+# EVERY EMITTED LINE STILL FITS THE BUDGET, ARTIFACTS INCLUDED. `card.sh` prints the artifact path
+# PROJECT-ROOT-RELATIVE (`.bionic/docs/specs/…`, the repo's own citation convention), which is short
+# for every real Step-1/2/3 artifact, so the whole card, Artifacts included, is held to the budget.
 #
-# A path that resolves OUTSIDE the project still prints AS GIVEN (there is no
-# folding a path and keeping it something a reader can open — the half of the
-# old rationale that survives) and stays UNBOUND by the width invariant, which
-# is why the width pin below runs against an in-tree COPY of the three fixture
-# artifacts (A-T17.1) rather than the originals above, which are deliberately
-# outside the project (this suite's own hermetic-fixture rule) and would still
-# overflow on this machine's own $TMPDIR depth — proving nothing about the fix.
+# A path that resolves OUTSIDE the project still prints AS GIVEN (a folded path is not one a reader can
+# open) and is not bound by the width rule, which is why the width pin below runs against an in-tree
+# COPY of the three fixture artifacts rather than the originals above, which are deliberately outside
+# the project (this suite's hermetic-fixture rule) and would overflow on this machine's $TMPDIR depth.
 . "${REPO}/payload/scripts/lib/root.sh"
 CARD_ROOT_FOR_TEST="$(project_root "$PWD")"
 mkdir -p "${CARD_ROOT_FOR_TEST}/.bionic/tmp"
@@ -640,9 +612,6 @@ whole_card step1 "${CARD_INTREE}/wave-99-fixture.requirements.md"; S1_IT="$WC_OU
 whole_card step2 "${CARD_INTREE}/wave-99-fixture.spec.md"; S2_IT="$WC_OUT"
 whole_card step3 "${CARD_INTREE}/wave-99-fixture.plan.md"; S3_IT="$WC_OUT"
 
-# THE WAVE'S OWN ARTIFACTS: not synthetic — the real requirements/spec/plan this
-# very card renders from at every Step-1/2/3 approval gate in this wave, which
-# is the case the fix exists for.
 # THE STEP-1 ONE IS A COPY THIS SUITE OWNS, written in the tree beside the fixtures above: a real
 # run's requirements whole, each requirement given its opening sentence as the card now requires.
 # A live file changes under the suite and cannot be given what a newer rule asks of it. Its
@@ -1100,21 +1069,17 @@ expect_empty "67e: …nor of the Step-3 card over the suite's copy of a real run
 expect_eq "67e2: …and its review row, tagged complex, draws its kind and no role: the agent column names a writer's role only" \
   "review —" "$(printf '%s\n' "$S3_REAL" | awk '$1 == "T9" { print $(NF - 2), $NF; exit }')"
 
-# The exemption's surviving half: a path OUTSIDE the project (the original
-# system-tmp fixtures, S1 above) still prints AS GIVEN, whole, on ONE line —
-# never folded, never elided with the truncator's … — unchanged from before T17.
+# A path OUTSIDE the project (the system-tmp fixtures, S1 above) still prints AS GIVEN, whole, on ONE
+# line — never folded, never elided with the truncator's ….
 S1_ART="$(printf '%s\n' "$S1" | grep -F "$REQ_FIX")"
 expect_eq "68: an out-of-project artifact path is still printed on exactly one line" "1" \
   "$(printf '%s\n' "$S1_ART" | grep -c . | tr -d ' ')"
 expect_eq "68a: …and whole, with nothing elided" "    requirements  ${REQ_FIX}" "$S1_ART"
 
-# AC-9.4's other half: the printed path RESOLVES. Every requirements/spec/plan
-# Artifacts line rendered above, joined to the project root when it is not
-# already absolute, names a real file — so a renderer that printed a
-# plausible-looking but wrong relative path is caught here even on a card that
-# never overflows a line. (The `adrs` Artifacts line is a pre-existing,
-# DOCS-ROOT-relative citation — spec/plan frontmatter's own convention, unrelated
-# to this row — and is excluded.)
+# The printed path RESOLVES. Every requirements/spec/plan Artifacts line rendered above, joined to the
+# project root when it is not already absolute, names a real file, so a renderer that printed a
+# plausible but wrong relative path is caught even on a card that never overflows a line. (The `adrs`
+# Artifacts line is DOCS-ROOT-relative, the spec and plan frontmatter's own convention, and is excluded.)
 artifact_paths() {  # <rendered card> -> the requirements/spec/plan line's path
   printf '%s\n' "$1" | sed -n -e 's/^    \(requirements\|spec\|plan\)  //p'
 }
@@ -1210,7 +1175,7 @@ expect_eq "KINDS-4 a fact the renderer does not know refuses the card: exit 64, 
 expect_contains "KINDS-4b …naming the fact" "unknown release fact 'verdict'" "$WC_ERR"
 rel_card "$(printf '%s\n' "$REL_FACTS" | /usr/bin/grep -v '^title')"
 expect_eq "KINDS-5 facts with no title refuse the card: exit 64, nothing drawn" "64|" "$WC_RC|$WC_OUT"
-# The release-approval verb hands its facts to this renderer; its own page renderer is gone.
+# The release-approval verb hands its facts to this renderer and draws no page of its own.
 KINDS_HIT="$(cd "$REPO" && /usr/bin/grep -rln 'card.sh" release' hooks payload 2>/dev/null)"
 expect_eq "KINDS-6 precondition: the release-approval verb calls the release kind" "hooks/poker/plan.sh" "$KINDS_HIT"
 expect_eq "KINDS-6b …and no shipped file defines or calls rr_page" "" \
@@ -1258,7 +1223,7 @@ expect_eq "KINDS-8b …and no shipped file defines or calls sitrep_fold, the sit
   "$(cd "$REPO" && /usr/bin/grep -rn 'sitrep_fold' hooks payload 2>/dev/null)"
 
 section "§WIDTH: every line of the release, sitrep and Step cards fits the shared width, and the release and sitrep cards fold at it"
-# fails-when: a line exceeds BIONIC_LINE_WIDTH, or the release card folds a line that fits it (the old fold at 92).
+# fails-when: a line exceeds BIONIC_LINE_WIDTH, or the release card folds a line that fits it.
 REL_FIT="✅ evidence — auditor at abcdef12"
 while [ "$(cols "$REL_FIT")" -lt "$(( BIONIC_LINE_WIDTH - 3 ))" ]; do REL_FIT="$REL_FIT x"; done
 REL_LONG="a finding sentence that runs well past the shared width of the card, so the renderer must fold it under its own severity code and keep going"
@@ -1298,14 +1263,9 @@ expect_eq "WIDTH-5b …and holds no 92" "" "$(/usr/bin/grep -nw '92' "$CARD_SH")
 
 card_intree_cleanup
 
-# ============================================================
 section "§CONTENT: the Step-2 card's shape follows what the spec holds, never the scale (wave-43 D11; REQ-13 AC-13.2)"
-# ============================================================
-# Wave 42 and wave 43 both wrote a wave-shaped spec at task scale, and the renderer drew the
-# paragraph card for it, since one line keyed the shape on `scale:`. The decisions and the test
-# counts the user was approving never reached the card, and wave 42 drew them by hand (A-orch.8).
-# The rule now: a spec that holds decision rows or a test table gets the full card and its
-# sub-views, whatever the scale; a spec that holds neither keeps the paragraph card, the
+# A spec that holds decision rows or a test table gets the full card and its sub-views, whatever its
+# scale; a spec that holds neither keeps the paragraph card, the
 # task-scale form. An ADR line naming several decisions, `(D1; D2; REQ-1)`, credits each.
 # fails-when: the dispatch keys on CARD_SCALE alone (CONTENT-2 to CONTENT-4, CONTENT-6), or
 # flush_adr takes only the first D of a group (CONTENT-5).
@@ -1355,9 +1315,7 @@ whole_card step2 "$PARA_SPEC" ownership
 expect_eq "CONTENT-7d …and refuses the sub-view, as before" "2" "$WC_RC"
 
 
-# ============================================================
 section "§TITLES: a Tasks cell opens on a title of at most 30 characters, and the Step-3 card prints the title alone"
-# ============================================================
 # fails-when: the card prints the detail after the title, the serves column is not its own, consecutive ids in depends
 # print one by one, `task <n>` prints less than the whole cell, or a 31-character title is drawn or cut.
 # The names below are invented; a fixture never carries a real project, client or person.
@@ -1451,9 +1409,7 @@ expect_absent "TITLES-10e …and no title cut or ellipsised" "…" "$TB_ERR"
 whole_card step3 "$TITLES_BAD" task 1
 expect_eq "TITLES-10f the sub-view is refused with the card" "1|" "$WC_RC|$WC_OUT"
 
-# ============================================================
 section "§REQ-TITLES: a requirement heading carries a title of at most 30 characters, and the Step-1 card prints id, title and count"
-# ============================================================
 # fails-when: the card prints a provenance or a criterion, the count is wrong, `explain <requirement>` lacks the
 # provenance, or a 31-character title is drawn.
 RT_REQ="${CARD_SANDBOX}/wave-04-flock.requirements.md"
@@ -1527,9 +1483,7 @@ expect_contains "REQ-TITLES-5b …naming the requirement, the length, the cap an
 whole_card step1 "$RT_BAD" explain REQ-1
 expect_eq "REQ-TITLES-5c …and the sub-view is refused with it" "1|" "$WC_RC|$WC_OUT"
 
-# ============================================================
 section "§NOT-DOING-TITLES: a Not Doing item opens on a title and a colon, and the card prints the titles"
-# ============================================================
 # fails-when: the card prints a reason, `explain not-doing` prints less than the items, a 31-character title is drawn,
 # or the Step-1 text lacks the rule.
 ND_REQ="${CARD_SANDBOX}/wave-06-flock.requirements.md"
@@ -1572,9 +1526,7 @@ expect_contains "NOT-DOING-TITLES-5c an item with no colon is all title, and ref
 expect_eq "NOT-DOING-TITLES-6 the Step-1 text states the colon rule" "1|1" \
   "$(/usr/bin/grep -c '<title>: <reason>' "${REPO}/skills/canonical-sdlc/steps/1.md")|$(/usr/bin/grep -c '<title>: <reason>' "${REPO}/agents-src/templates/skills/canonical-sdlc/steps/1.md.tmpl")"
 
-# ============================================================
 section "§SENTENCE: a requirement opens on its sentence, and the Step-1 card prints it under the row"
-# ============================================================
 # fails-when: a requirement with no opening paragraph renders, one whose paragraph carries a backtick renders, the
 # refusal does not name the requirement, the sentence is missing from under its row, cut, or folded inside the title
 # column, or the row's own line changes.
@@ -1683,9 +1635,7 @@ whole_card step1 "$SN_BOTH"
 expect_eq "SENTENCE-9 a missing sentence and a long title are named in the one refusal" "1|2" \
   "$WC_RC|$(printf '%s\n' "$WC_ERR" | /usr/bin/grep -c '^REFUSED — requirement ')"
 
-# ============================================================
 section "§DESIGN-TITLES: a decision carries a title of at most 30 characters, and the Risks section is drawn whole"
-# ============================================================
 # THE FIXTURE IS A REAL SPEC'S SHAPE: the `(D<n>; REQ-…)` group follows the title and the detail follows the group, as
 # the specs of the waves write it, so `explain` is read over text that comes after the group.
 # fails-when: the card prints a decision's detail, `explain` drops the detail written after the group, a 31-character
@@ -1777,9 +1727,7 @@ whole_card step2 "$DT_BAD" ownership
 expect_eq "DESIGN-TITLES-7c …and the sub-views are refused with it" "1|" "$WC_RC|$WC_OUT"
 
 
-# ============================================================
 section "§DSENTENCE: a decision opens on its sentence, and the Step-2 card prints it under the row"
-# ============================================================
 # fails-when: a decision with nothing between its title and its group renders, one whose first sentence carries a
 # backtick renders, the refusal does not name the decision, the sentence is missing from under its row, cut, or
 # folded inside the title column, the row's own line changes, or `explain` loses the detail after the sentence.
@@ -1884,9 +1832,7 @@ expect_contains "DSENTENCE-7b …naming the decision and the sentence whole" \
 expect_eq "DSENTENCE-7c …and a backtick in the detail after the sentence refuses nothing (D1 carries one)" "1|0" \
   "$(/usr/bin/grep -c '`lib/sync.sh`' "$DS_TICK" | tr -d ' ')|$(printf '%s\n' "$WC_ERR" | /usr/bin/grep -c 'decision D1')"
 
-# ============================================================
 section "§APPROACH: the Test design's Approach cell is one plain line of at most 60 columns per requirement"
-# ============================================================
 # fails-when: an Approach cell over 60 columns, one carrying a backtick, or a second approach on one requirement
 # renders, the refusal does not name the row, a 60-column cell is refused, or the Test design line stops printing it.
 AP60="two phones meet — each keeps the other's edits, none is lost"
@@ -1929,9 +1875,7 @@ expect_contains "APPROACH-4b …naming the row and both approaches" \
 whole_card step2 "$AP_TWO" tests REQ-1
 expect_eq "APPROACH-4c …and the sub-views are refused with it" "64|" "$WC_RC|$WC_OUT"
 
-# ============================================================
 section "§TSENTENCE: a Tasks cell opens on its title and then its sentence, and the Step-3 card prints the sentence under the row"
-# ============================================================
 # fails-when: a cell with nothing after its title renders, one whose second sentence carries a backtick renders, the
 # refusal does not name the row, the sentence is missing from under its row, cut, or folded inside the title column,
 # the row's own line changes, the detail or the tag after the sentence reaches the card, `show task` loses any of the
@@ -2046,9 +1990,7 @@ expect_eq "TSENTENCE-8d …and names every refused cell of several, a born tag b
   "1|REFUSED — task T4: no sentence after its title|REFUSED — task T6: no sentence after its title" \
   "$TS_CELL_RC|$(paste -sd'|' - < "${CARD_SANDBOX}/.tc-err")"
 
-# ============================================================
 section "§SETTLED: a card render opens no ask for an approval the plan already records"
-# ============================================================
 # A card leaves the person a decision, so its render opens the step's approval on the run's register. That is only true
 # while the approval is still owed: a step below the run's step, Step 3 once its approval is in the run's log, and a
 # dispatched writer's own check (the tree's git directory holds bionic-agent) put "Blocked on you" on the sitrep an hour
@@ -2120,9 +2062,14 @@ expect_eq "SETTLED-5c the same render from the writer's tree (bionic-agent in it
 ST_RC=0; ( cd "$ST_F" && CLAUDE_CODE_SESSION_ID="$ST_SID" bash "$CARD_SH" step3 "$(st_plan "$ST_F")" >/dev/null 2>&1 0<&- ) || ST_RC=$?
 expect_eq "SETTLED-5d …and the orchestrator's own render of the same plan opens it after all" "0|approve:step3" "$ST_RC|$(st_open "$ST_F")"
 
-# ============================================================
+section "§SEAL-LINE: a card drawn over a changed run prints the changed line under its question"
+ST_G="$(st_root g 3 0)"; st_bind "$ST_G"; st_commit "$ST_G"
+st_render "$ST_G" step3 "$(st_plan "$ST_G")"; printf '| T9 | x |\n' >> "$(st_plan "$ST_G")"
+st_render "$ST_G" step3 "$(st_plan "$ST_G")"
+expect_eq "SEAL-LINE-1 the line follows the question" "0|seal: changed what=plan how=changed — an approval vouches for the plan as drawn, never the log" \
+  "$ST_RC|$(/usr/bin/grep -A1 '^show task' "${CARD_SANDBOX}/.st-out" | sed -n 2p)"
+
 section "§BATCHES: the Step-3 card counts each batch as the fill counts it once the batches before it have landed"
-# ============================================================
 # The card asks the fill of a projection of the run: approved, at the batch's step, the earlier batches landed. fails-when:
 # a later batch is counted as though nothing before it landed (BATCHES-1), the depends column shows a row at 15's deps
 # cell as typed rather than what it waits on (BATCHES-3), or a card writes beside the plan or into its record
@@ -2150,9 +2097,32 @@ expect_contains "BATCHES-3b the regression's depends names the builds it waits o
 expect_contains "BATCHES-2 precondition: the listing reads the run's log by its sum" "record/wave-01-fixture/run.log " "$BA_BEFORE"
 expect_eq "BATCHES-2b two cards leave the plan's folder and its record as they were" "$BA_BEFORE" "$(ba_list)"
 
-# ============================================================
+section "§IN-PLACE: a plan written as Step 3 says, its criteria in the spec alone, shows each on its card and to the gate"
+# fails-when: the resolver is absent, so the card prints 0 matrix rows and the fails-when wall is handed none. The plan is
+# the fixture's at wave scale with its own criteria table cut and a `spec:` line naming the spec that holds three; the
+# third names no failure, which the gate's fails-when wall names. ANTI-VACUITY: IP-0 reads the same plan's card line
+# before the cut, through the same extractor.
+IP_P="$(plan_fixture "${CARD_SANDBOX}/ip/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the build. A sentence. | implementor | — | — | 30 | REQ-1, AC-1.1 | a.sh | — | — | pending |")"
+ip_rows() { env -u CLAUDE_CODE_SESSION_ID bash "$CARD_SH" step3 "$IP_P" 2>&1 0<&- | sed -n 's/^ *\([0-9][0-9]*\) matrix rows .*/\1/p'; }
+IP_BEFORE="$(ip_rows)"
+awk '/^## Test design/ { cut = 1; next } cut && /^## / { cut = 0 } !cut
+  /^base-sha: / { print "spec: specs/epic-99-fixture/wave-01-fixture.spec.md" }' "$IP_P" > "$IP_P.n" && mv "$IP_P.n" "$IP_P"
+printf '# spec\n\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n%s\n' \
+  '| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |
+| REQ-1 | fixture | AC-1.2 | unit | `tests/b.test.sh` | the second is wrong |
+| REQ-1 | fixture | AC-1.3 | static | `tests/c.test.sh` | — |' > "${CARD_SANDBOX}/ip/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md"
+seal_fixture "$IP_P" "$(plan_fixture_log "$IP_P")"
+expect_eq "IP-0 precondition: the fixture's own one-row table is counted, and the cut leaves the plan no criteria heading" \
+  "1|0" "$IP_BEFORE|$(/usr/bin/grep -c '^## Test design' "$IP_P")"
+expect_eq "IP-1 the Step 3 card counts the spec's three criteria" "3" "$(ip_rows)"
+ip_gate() { bash -c 'L="$1"; shift; . "$L/root.sh" && . "$L/run.sh" && . "$L/units.sh" && . "$L/walls.sh" >/dev/null 2>&1 || exit 9
+  PLAN="$1"; shift; "$@"' _ "$REPO/payload/scripts/lib" "$IP_P" "$@"; }
+expect_eq "IP-2 the gate's fails-when wall is handed the spec's rows, and names the one with no failure" "AC-1.3" \
+  "$(ip_gate matrix_fails_when_missing "$IP_P")"
+expect_eq "IP-3 the gate owes the criterion a serves cell names at its row's step" "4" "$(ip_gate matrix_owing_step "$IP_P" AC-1.1)"
+
 section "§UNPROVED: the release card prints the full pass's state at this head, green only where the whole suite ran green here"
-# ============================================================
 # fails-when: the card prints green, or covered, over a whole run behind the head whose reds later landings greened;
 # the landings since the run go uncounted; or a whole run green at the head reads anything but green at it.
 # FIXTURE FIDELITY: the run is tests/proof-at-head.test.sh's (`pah_world`, from tests/lib/proof-at-head-world.sh, with
@@ -2217,9 +2187,7 @@ expect_eq "UP-4 …and asks no merge without a pass" "" "$(up_ask "$PAH_OUT")"
 pah_poke "$PAH_P" card-up-session current 8 --check
 expect_eq "UP-4b …and current 8 --check passes with no word from the person (exit 0)" "0:advance" "$(ck_said "$PAH_RC" "$PAH_OUT")"
 
-# ============================================================
 section "§UNRUN: at 15 a criterion owed now and never run is the release card's decision, and the gate still refuses it"
-# ============================================================
 # fails-when: at 15 the acting release approval card hears the step check's refusal of a pending criterion owed now as
 # early, so no page is written and the person is never asked; or the card settles it by a loosened gate, so the advance
 # to 6 passes over the unrun criterion; or the waiver a reply gives is not the waiver event in the person's words; or
@@ -2331,9 +2299,7 @@ expect_eq "UNRUN-6c …so the run stays where it is: current 6 --check still ref
 expect_eq "UNRUN-6d …and the run's step is still 8" "n=8" "$(bash "$REPO/payload/scripts/reader.sh" "$UR_R/$PLAN_REL" step 2>/dev/null | head -1)"
 
 
-# ============================================================
 section "§OWNCHECK: at 15 a proved criterion the person confirms, not yet confirmed, is the person's own check on the release card"
-# ============================================================
 # fails-when: the card reads the criterion's auditor cell, which at 15 is the run's evidence review, for the person's
 # confirmation, so it puts a standing auditor's finding to waive or run and counts it the auditor's; the reply that
 # confirms writes no approval naming the criterion in the person's words, or one the advance to 8 does not take; the
@@ -2374,7 +2340,7 @@ ur_poke "$OC_C" reply "$UR_WORDS"
 expect_eq "OWN-2 the reply that confirms it exits 0" "0" "$UR_RC"
 [ "$UR_RC" = 0 ] || printf '      reply said: %s\n' "$(printf '%s\n' "$UR_OUT" | head -3)"
 expect_regex "OWN-2b …and writes the approval naming the criterion, in the person's words" \
-  "^run/v1\|ev=approval\|key=AC-1\|by=Dana Fixture\|said=1 confirm, rest default(\|why=[^|]+)?\|at=[0-9T:Z-]+\$" "$(oc_appr "$OC_C")"
+  "^run/v1\|ev=approval\|key=AC-1\|by=Dana Fixture\|said=1 confirm, rest default(\|why=[^|]+)?\|at=[0-9T:Z-]+\$" "$(oc_appr "$OC_C" | log_untag)"
 expect_contains "OWN-2c …through the page's applied: path" "applied: row:AC-1 approve rc=0" "$(cat "$(ur_page "$OC_C")" 2>/dev/null)"
 ur_poke "$OC_C" current 8 --check
 expect_eq "OWN-2d …after which the advance to 8 takes it (current 8 --check, exit 0)" "0:advance" "$(ck_said "$UR_RC" "$UR_OUT")"

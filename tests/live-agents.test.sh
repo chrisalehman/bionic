@@ -2,8 +2,8 @@
 # tests/live-agents.test.sh — payload/scripts/lib/agents.sh: the live-agent set reader
 #
 # WHAT THIS SUITE OWNS. One question, asked of a transcript file: WHICH AGENTS DID THE
-# HARNESS SAY WERE ALIVE, and IS THAT ANSWER STILL THIS TURN'S. Design principle D0 —
-# one owner per liveness truth, read at the moment of use — makes this the only parser
+# HARNESS SAY WERE ALIVE, and IS THAT ANSWER STILL THIS TURN'S. One owner per liveness
+# truth, read at the moment of use, makes this the only parser
 # in bionic for the harness's ListAgents answer. dispatch-preflight's budget count,
 # stop-guard's and stop-check's resolution, standdown's report and the Patrol tick all
 # call it; none of them re-reads the transcript itself.
@@ -16,15 +16,7 @@
 #       exit 4  NONE  — no usable ListAgents answer in the file
 #       stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
-#   live_agents_has <transcript.jsonl> <name>
-#       exit 0  FRESH and the name appears exactly once
-#       exit 1  FRESH and the name is absent
-#       exit 2  FRESH and the name appears more than once
-#       exit 3/4 propagated from live_agents unchanged
-#
-#   live_agents_status <transcript.jsonl> <name>          (S16)
-#       stdout  the status word of a name present exactly once (`running`, `idle`, …)
-#       exit    the same 0/1/2/3/4 as live_agents_has, off the same parse
+#   live_agents_status <transcript.jsonl> <name>   its contract is §P's header.
 #
 # WHY THE ID JOIN IS THE CONTRACT, NOT THE BODY TEXT. A ListAgents answer is located by
 # joining a `tool_result`'s `tool_use_id` back to the assistant `tool_use` block whose
@@ -37,7 +29,7 @@
 # a body it did not understand tells the dispatch wall the roster is clear and tells the
 # stop guard its target is dead. So a body carrying none of the three section markers the
 # harness writes is NONE — which the stop callers turn into refuse-and-name-the-fix, and
-# the dispatch budget into a fall back to its own roster (wave-12 D1) — while a body that
+# the dispatch budget into a fall back to its own roster — while a body that
 # IS recognisably a ListAgents answer and simply lists no teammates is FRESH with zero
 # lines. §D and the unparseable-answer row of §L are that pair, and they are the reason both exist.
 #
@@ -85,11 +77,9 @@ trap cleanup EXIT
 # every call to the framework's whole-value GLOB with arguments backwards, and
 # NOTHING would go red). All 8 call sites below are renamed to expect_regex
 # with the argument order corrected — this also removes the pipe's SIGPIPE-141
-# exposure, since expect_regex matches via herestring (S7, AC-12).
+# exposure, since expect_regex matches via herestring.
 
-# ------------------------------------------------------------
 # Fixture builders. Every transcript is a jsonl file assembled from real entry shapes.
-# ------------------------------------------------------------
 
 # The peer-session block the harness prints under every answer, captured verbatim.
 PEERS='Peer sessions (15):
@@ -126,7 +116,7 @@ BODY_NOTEAMMATES="$SELFLINE
 $PEERS"
 
 # BODY_TWO — the same real shape with a second teammate, and BODY_DUP with the same name
-# twice (two sessions in one root launching same-named agents — the ambiguity D2′ keeps).
+# twice (two sessions in one root launching same-named agents).
 BODY_TWO="$SELFLINE
 
 Teammates (2):
@@ -185,8 +175,8 @@ call_live_agents() {  # <transcript>
   ERR="$(cat "$SANDBOX/.err" 2>/dev/null)"
 }
 
-call_live_agents_has() {  # <transcript> <name>
-  HOUT="$(bash -c 'set -u; . "$1"; live_agents_has "$2" "$3"' _ "$LIB" "$1" "$2" 2>"$SANDBOX/.herr")"
+call_name_rc() {  # <transcript> <name> -> HST, HERR: live_agents_status's exit for the name, the one a stop reads
+  bash -c 'set -u; . "$1"; live_agents_status "$2" "$3"' _ "$LIB" "$1" "$2" >/dev/null 2>"$SANDBOX/.herr"
   HST=$?
   HERR="$(cat "$SANDBOX/.herr" 2>/dev/null)"
 }
@@ -305,7 +295,7 @@ expect_eq "empty transcript -> exit 4 (NONE)" 4 "$ST"
 section "§H — freshness is measured against the LAST user prompt"
 # Two prompts, two answers, interleaved: the answer after the SECOND prompt is what
 # makes the file fresh. An implementation comparing against the FIRST prompt would call
-# the stale file fresh, which is the whole point of D1′.
+# the stale file fresh.
 T_INTER="$SANDBOX/interleaved.jsonl"
 {
   entry_prompt      "2026-09-05T00:40:00.000Z" "first turn"
@@ -386,7 +376,7 @@ expect_eq "malformed and untimestamped lines -> the answer is still read, exit 0
 expect_eq "…and it is the real teammate line" \
   "research-code-map|bionic:researcher|running" "$OUT"
 
-section "§L — (e) live_agents_has: 0 once, 1 absent, 2 twice, 3/4 propagate"
+section "§L — (e) a name's exit: 0 once, 1 absent, 2 twice, 3/4 propagate"
 T_GARBAGE="$SANDBOX/garbage.jsonl"
 {
   entry_prompt      "2026-09-05T00:50:00.000Z" "who is running"
@@ -404,22 +394,22 @@ T_NEWEST="$SANDBOX/newest.jsonl"
   entry_tool_result "2026-09-05T00:58:57.460Z" "toolu_01P5RJ8N617Tw45VVRaUfyrh" "$BODY_NOTEAMMATES"
 } > "$T_NEWEST"
 
-call_live_agents_has "$T_FRESH" "research-code-map"
-expect_eq "live_agents_has: present exactly once -> exit 0" 0 "$HST"
+call_name_rc "$T_FRESH" "research-code-map"
+expect_eq "a name's exit: present exactly once -> exit 0" 0 "$HST"
 
-call_live_agents_has "$T_FRESH" "s1-run-library"
-expect_eq "live_agents_has: absent from a fresh answer -> exit 1" 1 "$HST"
+call_name_rc "$T_FRESH" "s1-run-library"
+expect_eq "a name's exit: absent from a fresh answer -> exit 1" 1 "$HST"
 
 # A name that is a PREFIX of a live one is absent: the match is on the whole name, or
 # `s1` would stop `s1-run-library`.
-call_live_agents_has "$T_TWO" "s1"
-expect_eq "live_agents_has: a prefix of a live name is absent -> exit 1" 1 "$HST"
-call_live_agents_has "$T_TWO" "s1-run-library"
+call_name_rc "$T_TWO" "s1"
+expect_eq "a name's exit: a prefix of a live name is absent -> exit 1" 1 "$HST"
+call_name_rc "$T_TWO" "s1-run-library"
 expect_eq "…while the whole name is present -> exit 0" 0 "$HST"
 
 # A PEER session's name is not a teammate, however prominently the answer prints it.
-call_live_agents_has "$T_FRESH" "Clarify blocking status"
-expect_eq "live_agents_has: a peer session is not a teammate -> exit 1" 1 "$HST"
+call_name_rc "$T_FRESH" "Clarify blocking status"
+expect_eq "a name's exit: a peer session is not a teammate -> exit 1" 1 "$HST"
 
 T_DUP="$SANDBOX/dup.jsonl"
 {
@@ -427,29 +417,28 @@ T_DUP="$SANDBOX/dup.jsonl"
   entry_tool_use    "2026-09-05T00:52:22.000Z" "ListAgents" "toolu_dupnames00000000001"
   entry_tool_result "2026-09-05T00:52:23.349Z" "toolu_dupnames00000000001" "$BODY_DUP"
 } > "$T_DUP"
-call_live_agents_has "$T_DUP" "research-code-map"
-expect_eq "live_agents_has: the same name twice -> exit 2 (ambiguous)" 2 "$HST"
+call_name_rc "$T_DUP" "research-code-map"
+expect_eq "a name's exit: the same name twice -> exit 2 (ambiguous)" 2 "$HST"
 # …and the other teammate in the same answer is still unambiguous, so exit 2 measured
 # the duplication and not the fixture.
-call_live_agents_has "$T_TWO" "research-code-map"
+call_name_rc "$T_TWO" "research-code-map"
 expect_eq "…while a singly-named agent in a two-teammate answer -> exit 0" 0 "$HST"
 
-call_live_agents_has "$T_STALE" "research-code-map"
-expect_eq "live_agents_has: STALE propagates as exit 3" 3 "$HST"
+call_name_rc "$T_STALE" "research-code-map"
+expect_eq "a name's exit: STALE propagates as exit 3" 3 "$HST"
 expect_eq "…and the state line is the reader's own" "live-agents: stale age=457" "$HERR"
 
-call_live_agents_has "$T_NONE" "research-code-map"
-expect_eq "live_agents_has: NONE propagates as exit 4" 4 "$HST"
+call_name_rc "$T_NONE" "research-code-map"
+expect_eq "a name's exit: NONE propagates as exit 4" 4 "$HST"
 
-call_live_agents_has "$T_GARBAGE" "research-code-map"
-expect_eq "live_agents_has: an unparseable answer propagates as exit 4, not 1" 4 "$HST"
+call_name_rc "$T_GARBAGE" "research-code-map"
+expect_eq "a name's exit: an unparseable answer propagates as exit 4, not 1" 4 "$HST"
 
 # The newest-answer rule reaches the predicate: named in the old answer, gone from the
-# new one, and `has` says absent. This is the roster-row bug in one assertion.
-call_live_agents_has "$T_NEWEST" "research-code-map"
-expect_eq "live_agents_has: present in the older answer only -> exit 1 (gone)" 1 "$HST"
+# new one, and `has` says absent.
+call_name_rc "$T_NEWEST" "research-code-map"
+expect_eq "a name's exit: present in the older answer only -> exit 1 (gone)" 1 "$HST"
 
-expect_empty "live_agents_has prints nothing on stdout" "$HOUT"
 
 section "§N — every path survives a caller running set -euo pipefail"
 # `.claude/rules/test-harness.md` records this trap by name: a suite runs
@@ -489,36 +478,34 @@ expect_regex "set -e caller: …and the contract line was still written" \
 errexit_probe "$SANDBOX/does-not-exist.jsonl"
 expect_eq "set -e caller: a missing transcript returns 4" "4" "$ERC"
 
-# live_agents_has propagates 1/2/3/4 to an errexit caller for the same reason.
+# live_agents_status propagates 1/2/3/4 to an errexit caller for the same reason.
 has_errexit_probe() {  # <transcript> <name> -> HERC
   bash -c '
     set -euo pipefail
     . "$1"
-    live_agents_has "$2" "$3"
+    live_agents_status "$2" "$3"
   ' _ "$LIB" "$1" "$2" >/dev/null 2>&1
   HERC=$?
 }
 has_errexit_probe "$T_FRESH" "research-code-map"
-expect_eq "set -e caller: live_agents_has present -> 0" "0" "$HERC"
+expect_eq "set -e caller: live_agents_status present -> 0" "0" "$HERC"
 has_errexit_probe "$T_FRESH" "s1-run-library"
-expect_eq "set -e caller: live_agents_has absent -> 1" "1" "$HERC"
+expect_eq "set -e caller: live_agents_status absent -> 1" "1" "$HERC"
 has_errexit_probe "$T_DUP" "research-code-map"
-expect_eq "set -e caller: live_agents_has ambiguous -> 2" "2" "$HERC"
+expect_eq "set -e caller: live_agents_status ambiguous -> 2" "2" "$HERC"
 has_errexit_probe "$T_STALE" "research-code-map"
-expect_eq "set -e caller: live_agents_has STALE -> 3" "3" "$HERC"
+expect_eq "set -e caller: live_agents_status STALE -> 3" "3" "$HERC"
 has_errexit_probe "$T_GARBAGE" "research-code-map"
-expect_eq "set -e caller: live_agents_has unparseable -> 4" "4" "$HERC"
+expect_eq "set -e caller: live_agents_status unparseable -> 4" "4" "$HERC"
 
 section "§P — live_agents_status: the status of a name, and idle is not running"
-# WHY THIS SECTION EXISTS (spec R2, AC-6/AC-27; the Step-5 auditor's F-1). R2 names TWO
-# departure modes — "delivered and stopped, or finished and never stopped" — and until
-# this section the whole fixture corpus held one status, `running`. The harness KEEPS
-# listing a teammate that finished its turn and was never TaskStop'd, with status `idle`,
-# because it stays addressable: a SendMessage would resume it. So presence alone cannot
-# answer "is this a writer", and a budget that counts on presence hands a finished agent
-# a slot forever — the B-1 defect in a new coat.
+# WHY THIS SECTION EXISTS. An agent departs in TWO modes — "delivered and stopped, or
+# finished and never stopped". The harness KEEPS listing a teammate that finished its
+# turn and was never TaskStop'd, with status `idle`, because it stays addressable: a
+# SendMessage would resume it. So presence alone cannot answer "is this a writer", and a
+# budget that counts on presence hands a finished agent a slot forever.
 #
-# THE SPLIT (design D1′/D0 — one owner per liveness truth; two consumers, two questions).
+# THE SPLIT (one owner per liveness truth; two consumers, two questions).
 # The reader keeps emitting EVERY listed teammate with the status it parsed: the stop
 # guard needs the idle row, because an idle agent is exactly the one you stop. What the
 # BUDGET needs is narrower — is this row a writer — and that is a question about the
@@ -545,11 +532,11 @@ section "§P — live_agents_status: the status of a name, and idle is not runni
 #   2026-09-05T03:09:13.259Z  s6-stop-resolution ABSENT,  s5-dispatch-budget idle
 #
 # Those three are consecutive real answers around one real stop, and §P.4 drives them as
-# the AC-6 chain: the transcript that recorded them also recorded
+# the whole departure: the transcript that recorded them also recorded
 # `TaskStop {"task_id":"s6-stop-resolution"}` at 2026-09-05T03:07:46.215Z answered
 # `Successfully stopped task: tql0f7z5e` at 03:07:46.928Z — between the IDLE answer and
-# the ABSENT one. The window from s6's delivery (~02:5x) to that stop is the defect this
-# task closes: a finished agent, still listed, still counted.
+# the ABSENT one. Between s6's delivery (~02:5x) and that stop stands a finished agent,
+# still listed, which must not be counted.
 
 BODY_S6_RUNNING="$SELFLINE
 
@@ -583,9 +570,7 @@ call_live_agents_status() {  # <transcript> <name> -> SOUT, SST, SERR
 DEFS_S="$(bash -c 'set -u; . "$1"; type -t live_agents_status' _ "$LIB" 2>/dev/null)"
 expect_eq "defines live_agents_status as a function" "function" "$DEFS_S"
 
-# ------------------------------------------------------------
 # §P.1 — the real idle-beside-running answer.
-# ------------------------------------------------------------
 T_IDLE="$SANDBOX/idle-beside-running.jsonl"
 {
   entry_prompt      "2026-09-05T03:07:30.000Z" "land S6"
@@ -600,9 +585,6 @@ expect_eq "the reader still emits BOTH teammates of the real idle answer" \
   "$(printf 's6-stop-resolution|bionic:senior-implementor|idle\ns5-dispatch-budget|bionic:implementor|running')" \
   "$OUT"
 expect_eq "…FRESH" "0" "$ST"
-
-call_live_agents_has "$T_IDLE" "s6-stop-resolution"
-expect_eq "live_agents_has still resolves the idle teammate (the stop guard's contract)" "0" "$HST"
 
 call_live_agents_status "$T_IDLE" "s6-stop-resolution"
 expect_eq "live_agents_status: the finished-and-unstopped teammate reads idle" "idle" "$SOUT"
@@ -625,10 +607,7 @@ expect_eq "live_agents_status: an empty name is exit 1" "1" "$SST"
 expect_regex "live_agents_status writes the one contract line and nothing else" \
   '^live-agents: fresh age=[0-9]+$' "$SERR"
 
-# ------------------------------------------------------------
-# §P.2 — the exit codes track live_agents_has exactly, so the budget and the guard can
-#         never disagree about WHO is listed, only about what the status means.
-# ------------------------------------------------------------
+# §P.2 — the exit codes a stop reads, on the answers §L reads.
 call_live_agents_status "$T_DUP" "research-code-map"
 expect_eq "live_agents_status: a name listed twice is exit 2, unresolvable" "2" "$SST"
 expect_empty "…and prints no status, because there are two" "$SOUT"
@@ -643,21 +622,9 @@ expect_eq "live_agents_status: NONE propagates 4" "4" "$SST"
 call_live_agents_status "$T_GARBAGE" "research-code-map"
 expect_eq "live_agents_status: an unparseable body propagates 4" "4" "$SST"
 
-# The pair below is the "one parse, two questions" claim as an assertion: for every name
-# on one fresh answer, `has` and `status` return the SAME exit code.
-AGREE=""
-for _n in s6-stop-resolution s5-dispatch-budget s1-run-library; do
-  call_live_agents_has "$T_IDLE" "$_n"
-  call_live_agents_status "$T_IDLE" "$_n"
-  [ "$HST" = "$SST" ] || AGREE="${AGREE}${_n}(has=$HST status=$SST) "
-done
-expect_empty "has and status return the same exit code for every name on one answer" "$AGREE"
-
-# ------------------------------------------------------------
 # §P.3 — a doctored parser that drops the status column takes the status reader with it.
 #         Without this, §P's rows would pass against a `status` helper that answered from
 #         somewhere other than the one parse the guard reads.
-# ------------------------------------------------------------
 DOCTORED_LIB="$SANDBOX/agents-nostatus.sh"
 sed 's/print name "|" type "|" status/print name "|" type "|" "running"/' "$LIB" > "$DOCTORED_LIB"
 expect_regex "the doctored copy differs from the library in exactly one line" \
@@ -669,11 +636,9 @@ call_live_agents_status "$T_IDLE" "s6-stop-resolution"
 expect_eq "…while the honest library still reads idle, so the mutation discriminates" \
   "idle" "$SOUT"
 
-# ------------------------------------------------------------
-# §P.4 — AC-6, the whole departure, on three consecutive REAL answers.
+# §P.4 — the whole departure, on three consecutive REAL answers.
 #         running (02:52:27.857Z) -> idle (03:07:41.801Z) -> absent (03:09:13.259Z),
 #         with the real TaskStop recorded at 03:07:46.215Z between the last two.
-# ------------------------------------------------------------
 mk_chain() {  # <n answers> -> a transcript carrying the first n of the three real answers
   local n="$1" f="$SANDBOX/ac6-chain-$1.jsonl"
   {
@@ -703,15 +668,12 @@ expect_eq "…exit 0" "0" "$SST"
 call_live_agents_status "$CHAIN2" "s6-stop-resolution"
 expect_eq "AC-6 chain (2/3) at 03:07:41.801Z it has FINISHED and is idle, still listed" \
   "idle" "$SOUT"
-call_live_agents_has "$CHAIN2" "s6-stop-resolution"
 expect_eq "…and still resolvable, which is why the stop at 03:07:46.215Z could name it" \
-  "0" "$HST"
+  "0" "$SST"
 
 call_live_agents_status "$CHAIN3" "s6-stop-resolution"
 expect_eq "AC-6 chain (3/3) after the recorded stop it is ABSENT from the newest answer" \
   "1" "$SST"
-call_live_agents_has "$CHAIN3" "s6-stop-resolution"
-expect_eq "…and live_agents_has agrees it is gone" "1" "$HST"
 
 # The sibling is the control: it is on all three answers, so the chain above is a
 # statement about s6's departure and not about the newest answer being empty.
@@ -719,9 +681,7 @@ call_live_agents_status "$CHAIN3" "s5-dispatch-budget"
 expect_eq "…while its sibling is still listed on the newest answer, now idle itself" \
   "idle" "$SOUT"
 
-# ------------------------------------------------------------
 # §P.5 — errexit, for the same reason §N exists.
-# ------------------------------------------------------------
 status_errexit_probe() {  # <transcript> <name> -> SERC
   bash -c '
     set -euo pipefail
@@ -741,7 +701,6 @@ expect_eq "set -e caller: live_agents_status STALE -> 3" "3" "$SERC"
 status_errexit_probe "$T_GARBAGE" "research-code-map"
 expect_eq "set -e caller: live_agents_status unparseable -> 4" "4" "$SERC"
 
-# ------------------------------------------------------------
 # §P.6 — `live_row_open`: THE ONE ROW-OPENNESS PREDICATE, and it FAILS CLOSED (S19).
 #
 # THE DEFECT THIS SECTION IS WRITTEN AGAINST (Step-5 auditor, F-13). S16 put the openness
@@ -764,7 +723,6 @@ expect_eq "set -e caller: live_agents_status unparseable -> 4" "4" "$SERC"
 #       exit 3  STALE    — propagated verbatim, so callers refuse the same way
 #       exit 4  NONE     — propagated verbatim
 #       stderr  live_agents' one contract line, passed through unchanged
-# ------------------------------------------------------------
 
 call_live_row_open() {  # <transcript> <name> -> ROUT, RST, RERR
   ROUT="$(bash -c 'set -u; . "$1"; live_row_open "$2" "$3"' _ "$LIB" "$1" "$2" 2>"$SANDBOX/.rerr")"
@@ -785,7 +743,7 @@ expect_empty "…and the predicate says so by exit code alone, printing nothing"
 # ANTI-VACUITY. Both rows above come off ONE answer and answer DIFFERENTLY, so a predicate
 # that hard-coded either direction fails one of them.
 
-# --- THE FAIL-CLOSED ARM: a third status word keeps the slot ------------------
+# --- THE FAIL-CLOSED ARM: a third status word keeps the slot
 #
 # `starting` is not a word this harness has been observed to print. That is the point: the
 # rule must not depend on the corpus staying two-valued. A renamed or added status reads as
@@ -817,7 +775,7 @@ expect_eq "live_row_open: an UNKNOWN third status word keeps the slot — fail-c
 call_live_row_open "$T_THIRD" "s5-dispatch-budget"
 expect_eq "…while the idle row on that SAME answer is still not open" "1" "$RST"
 
-# --- absence, ambiguity, and the two unreadable states ------------------------
+# --- absence, ambiguity, and the two unreadable states
 call_live_row_open "$T_IDLE" "s1-run-library"
 expect_eq "live_row_open: a name the answer does not carry is NOT open" "1" "$RST"
 
@@ -839,7 +797,7 @@ expect_eq "live_row_open: an unparseable body propagates 4" "4" "$RST"
 expect_regex "live_row_open passes the one contract line through unchanged" \
   '^live-agents: none age=none$' "$RERR"
 
-# --- the predicate is a VIEW of the same parse, not a second reading ----------
+# --- the predicate is a VIEW of the same parse, not a second reading
 #
 # For every name on one fresh answer, `live_row_open` agrees with `live_agents_status`
 # about the unreadable/absent codes and differs ONLY where the status word decides.
@@ -855,7 +813,7 @@ for _n in s6-stop-resolution s5-dispatch-budget s1-run-library; do
 done
 expect_empty "live_row_open is derivable from live_agents_status for every name" "$ROPEN_DISAGREE"
 
-# --- §P.6e — errexit, for the same reason §N and §P.5 exist -------------------
+# --- §P.6e — errexit, for the same reason §N and §P.5 exist
 row_open_errexit_probe() {  # <transcript> <name> -> RERC
   bash -c '
     set -euo pipefail

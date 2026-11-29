@@ -21,6 +21,8 @@
 #   §NEW-WORDS  a plan whose criteria table is headed Test design, with Test type and Test, answers every reader of
 #               the table, each criterion with its type, and the Step 2 card draws its spec.
 #   §OLD-WORDS  the same plan under Eval design, with Eval type and Eval, gives every one of those answers unchanged.
+#   §IN-PLACE   a plan holding no criteria table reads them from the spec its header names, and each criterion's task
+#               from the serves cells naming it; a plan holding its own table is read from it.
 #   §CELL       a criterion is discharged only by a standing proof, waiver or approval naming it; at 15 its
 #               verdict is the one an untimed proof the act wrote carries, else the evidence review at the head.
 #   §JOIN       a plan's log is found by its name; a header key pointing elsewhere is only words.
@@ -44,6 +46,10 @@
 #   §SESSION    an order, a handoff and a session are the log's, each the last of its kind; a session counts once,
 #               by its first act.
 #   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built.
+#   §FOLD-SHELL in a hold the step and an approval answer from the fold read into this shell, with no program on PATH, as
+#               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
+#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside each fold the hold makes,
+#               carries or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
 #               head, question, criterion and scope.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
@@ -55,6 +61,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 D="$(mktemp -d)/docs"; H="$(printf 'a%.0s' {1..40})"; G="$(printf 'b%.0s' {1..40})"
 plan() {  # <wave> -> a plan whose run log is fed from stdin
@@ -226,7 +233,7 @@ run/v1|ev=tree|row=T2|path=|branch=wt/T2|base=|why=removed|at=${t}:45Z
 run/v1|ev=tree|row=T2|path=/t2|branch=wt/T2|base=c2|at=${t}:46Z
 run/v1|ev=tree|row=T3|path=/t3u|branch=wt/T3|base=c0
 EOF
-printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' >> "$D/plans/epic-x/rest.plan.md"
+plan_fixture_head 1 >> "$D/plans/epic-x/rest.plan.md"
 for r in T1 T2 T3 T4; do printf '| %s | 4 | build | t | — | 30 | R | f | out/%s.md |\n' $r $r >> "$D/plans/epic-x/rest.plan.md"; done
 REST=("holds|holds|rc=0 step 4,T9" "reviews|question|rc=0 adversarial,structure,evidence" "reviews $H|question|rc=0 adversarial,evidence"
   "ledger|verb|rc=0 put,ruled,put" "ledger D1|verb|rc=0 put,ruled" "findings|to|rc=0 carried,fix" "findings fix|ref|rc=0 F1"
@@ -286,7 +293,7 @@ run/v1|ev=finding|ref=F1|to=fix|row=X1|at=${t}:22Z
 run/v1|ev=dispatch|row=T13|at=${t}:23Z
 run/v1|ev=dispatch|row=T14|name=|suites=a.test.sh|at=${t}:24Z
 EOF
-printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' >> "$D/plans/epic-x/sts.plan.md"
+plan_fixture_head 1 >> "$D/plans/epic-x/sts.plan.md"
 STS_ROWS="T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14"
 for r in $STS_ROWS; do printf '| %s | 4 | build | t | — | 30 | R | f | out/%s.md |\n' "$r" "$r" >> "$D/plans/epic-x/sts.plan.md"; done
 # sts_block <answer> <row> -> that row's lines of the one answer, its `row=` line dropped; `state=pending` for a row the
@@ -491,6 +498,42 @@ expect_eq "OW-3 the Step 2 card draws the old spec as it draws the new" "$WC_NEW
 # the one the reader before the new words gave this row (3503496114, the sum that reader printed).
 expect_eq "OW-4 the old row sums as it did before the new words, so a sum a dispatch recorded still holds its cites" \
   "AC-1.1:3503496114:" "$(word sums "$WORDS_OLD" | cut -d';' -f1 | cut -d: -f1-2):"
+
+section "IN-PLACE"
+# fails-when: a plan with no criteria table reads none, though the spec its header names holds them; or a plan that
+# holds its own table is read from the spec instead; or a criterion's task is not read from the serves cells.
+inplace_plan() {  # <wave> <spec header value> [<own table rows>] -> a plan at 15 whose Tasks serve criteria
+  mkdir -p "$D/plans/epic-x" "$D/record/$1"; : > "$D/record/$1/run.log"
+  { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nspec: %s\n---\n\n## Goal\n\nRead in place.\n\n' "$2"
+    plan_fixture_head
+    printf '| T1 | 4 | build | one | — | 30 | REQ-1, AC-1.2 | a.sh | — |\n| T2 | 4 | build | two | — | 30 | AC-1.1, AC-1.2 | b.sh | — |\n'
+    [ -z "${3:-}" ] || printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when | Task |\n|---|---|---|---|---|---|---|\n%s\n' "$3"
+  } > "$D/plans/epic-x/$1.plan.md"
+}
+mkdir -p "$D/specs/epic-x"
+printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nThe criteria.\n\n## Test design\n\n%s\n' \
+  '| Requirement | Approach | Criterion | Test type | Test | Fails when |
+|---|---|---|---|---|---|
+| REQ-1 | a suite | AC-1.1 | unit | `tests/x.test.sh §ONE` | it reds |
+| REQ-1 | a suite | AC-1.2 | hermetic | `tests/x.test.sh §TWO` | it reds |
+| REQ-1 | a suite | AC-1.3 | static | `tests/x.test.sh §THREE` | it reds |' > "$D/specs/epic-x/inplace.spec.md"
+inplace_plan inplace specs/epic-x/inplace.spec.md
+inplace_plan inplace-own specs/epic-x/inplace.spec.md '| REQ-9 | its own | AC-9.1 | unit | `tests/own.test.sh` | it reds | T1 |'
+inplace_plan inplace-none specs/epic-x/absent.spec.md
+pr_lib() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh" && "$@" ); }
+ip_list() { pr_lib reader_cells "$D/plans/epic-x/$1.plan.md" | cut -d$'\037' -f1,8 | tr '\037\n' ': '; }
+expect_eq "IP-1 a plan with no criteria table answers a criterion with the row of the spec its header names" \
+  "requirement=REQ-1 approach=a suite criterion=AC-1.2 test-type=hermetic test=\`tests/x.test.sh §TWO\` fails-when=it reds" \
+  "$(W=inplace flat criterion AC-1.2)"
+expect_eq "IP-2 every criterion of the spec is the plan's, in the spec's order, with its requirement" \
+  "AC-1.1:REQ-1 AC-1.2:REQ-1 AC-1.3:REQ-1 " "$(ip_list inplace)"
+expect_eq "IP-3 a criterion's task is each row whose serves cell names it; a requirement there names no criterion" \
+  "AC-1.1	T2;AC-1.2	T1,T2;" "$(pr_lib plan_read_criterion_task "$D/plans/epic-x/inplace.plan.md" | tr '\n' ';')"
+expect_eq "IP-4 a plan that holds its own table is read from it, its Task cell answering, though its header names a spec" \
+  "AC-9.1:REQ-9 |AC-9.1	T1" "$(ip_list inplace-own)|$(pr_lib plan_read_criterion_task "$D/plans/epic-x/inplace-own.plan.md")"
+pr_lib reader_cells "$D/plans/epic-x/inplace-none.plan.md" >/dev/null; IP_NONE=$?
+expect_eq "IP-5 a plan whose spec is not there names no criterion, beside IP-2's three over the same reader" "1|" \
+  "$IP_NONE|$(ip_list inplace-none)"
 
 section "CELL"
 W=new; cat > "$D/record/new/run.log" <<EOF
@@ -778,6 +821,11 @@ expect_eq "an amend, a hold and an extension each leave one hand event with the 
   "$AM_RC $HO_RC $RC|$(hw amend)|$(hw extend)|$(hw hold)"
 HPRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; roster_header > "$(roster_of "$HR" "$HPRED")"
 for n in a1 a2; do roster_row_fixture status=identified session="$HPRED" name="w-$n" agent_id="a$n" plan="$HP" >> "$(roster_of "$HR" "$HPRED")"; done
+# A predecessor that dispatched rows under this plan bound it first — the dispatch wall only writes a row for an
+# engaged, bound session, which appends its bind event. The bound adoption reads the run's own sessions
+# (lib/binding.sh run_bind_lineage, the plan's bind events), so the predecessor's bind event is what makes its
+# rows this run's to take over.
+printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-11-01T00:00:00Z\n' "$HPRED" >> "$HD/run.log"
 poke "$HR" adopt --why 'the session was cleared at 8:21'
 expect_eq "an adoption leaves one hand event per row adopted, with its reason (exit 0 or 1, open rows found)" \
   "yes|adopt:the session was cleared at 8:21|adopt:the session was cleared at 8:21" "$( [ "$RC" -le 1 ] && echo yes)|$(hw adopt)"
@@ -861,6 +909,74 @@ hs_plant; HS_PL="$(/usr/bin/grep -x 'n=7' "$(hs_file)" 2>/dev/null)"
 printf 'run/v1|ev=stop|session=s1|turn=t2|at=2026-10-04T00:04:00Z\n' >> "$HL"
 expect_eq "HS3 a line in no stop event's shape drops the held place too" "n=7|5" "$HS_PL|$(hs_ask)"
 rm -rf "$HS" "$HT"
+
+section "FOLD-SHELL"
+# fails-when: in a hold the step or an approval is answered through a program, or otherwise than the question; the
+# held place differs; a fold already loaded for a path and key is read again, or one for another key is not.
+FS="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && _proof_reader_load && proof_hold_begin || exit 2
+  w="$(reader_q_step "$2")"; h="$(proof_step_held "$2")"; f="$(mktemp)"; printf "run/v1|ev=step|n=2|at=x\n" > "$f"
+  reader_fold_load "$f" k1; printf "run/v1|ev=step|n=3|at=x\n" > "$f"; reader_fold_load "$f" k1; reader_v_step "$2"; o="$READER_STEP"
+  reader_fold_load "$f" k2; reader_v_step "$2"; o="$o/$READER_STEP"
+  proof_facts_at "$2" && reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || exit 3
+  PATH=/nonexistent; reader_v_step "$2"; s="$READER_STEP"; a="$(_proof_ask "$2" reader_q_step "$2")"
+  reader_v_approved "$2" step3; y=$?; reader_v_approved "$2" release; n=$?; _proof_ask "$2" reader_q_approved "$2" step3; q=$?
+  [ "$s" = "$w" ] && [ "$a" = "$w" ] && [ "$h" = "$(printf "%s\napproved=1" "$w")" ] && echo same; echo "$y$n$q|$o"' \
+  _ "${READER%/*}" "$D/plans/epic-x/fold.plan.md" 2>&1 | tr '\n' ' ')"
+expect_eq "FS-1 with no program on PATH the loaded fold answers the step, approved and not, as the questions do, and the held place agrees" \
+  "same 010" "${FS%%|*}"
+expect_eq "FS-2 a fold loaded for a path and key is served from the shell; another key reads the file again" \
+  "n=2 state=open/n=3 state=open " "${FS#*|}"
+
+section "FOLD-INDEX"
+# fails-when: the step and the approvals are not noted by the fold's own pass, or answer otherwise than the walk over its
+# facts; the held fold, a fold carried over the command's own append or an overlay has no index beside it under the key
+# it was made under; a loaded fold or a text equal to the hold's facts file is walked instead of read from its index;
+# an index under another key or cut short, or a text equal to no indexed facts, is believed.
+W=ix; plan ix <<EOF2
+run/v1|ev=step|n=3|at=2026-10-04T00:00:01Z
+run/v1|ev=approval|key=step3|by=Dana|at=2026-10-04T00:00:02Z
+run/v1|ev=proof|kind=review|head=$H|question=adversarial|result=pass|evidence=r.md|at=2026-10-04T00:00:03Z
+run/v1|ev=step|n=4|at=2026-10-04T00:00:04Z
+run/v1|ev=approval|key=release|by=Dana|at=2026-10-04T00:00:05Z
+EOF2
+seal_fixture "$D/plans/epic-x/ix.plan.md"
+IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" && _proof_reader_load && proof_hold_begin || exit 2
+  p="$2"; ans() { printf "%s/%s/%s" "${_READER_HOT_STEP#*|ev=step|}" "$_READER_HOT_GONE" "$_READER_HOT_KEYS"; }
+  _reader_hot "$(reader_facts "$p" -)"; a="$(ans)"
+  wk=_reader_hot; declare -F _reader_hot_walk >/dev/null && wk=_reader_hot_walk; "$wk" "$(reader_facts "$p")"; b="$(ans)"
+  proof_facts_at "$p" || exit 3; f="$_PROOF_FACTS_FILE"; IFS= read -r m < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k < "$f.hot"
+  IFS= read -r -d "" real < "$f.hot"
+  printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|planted|\nhot/v1\n" "$m" > "$f.hot"
+  READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; c="$(ans)"
+  READER_FOLD=""; READER_FOLD_HOT=""; READER_FOLD_SRC=""; d="$( reader_facts() { cat "$_PROOF_FACTS_FILE"; }; reader_q_step "$p" | head -1 )"
+  e="$( reader_facts() { cat "$_PROOF_FACTS_FILE"; printf "run/v1|ev=note|at=x\n"; }; reader_q_step "$p" | head -1 )"
+  printf "other key\nrun/v1|ev=step|n=7|at=x\n\n|planted|\nhot/v1\n" > "$f.hot"; READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; g="$(ans)"
+  printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|plan" "$m" > "$f.hot"; READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; j="$(ans)"
+  printf "%s" "$real" > "$f.hot"
+  export RUN_LOG="$(reader_log "$p")"; export BIONIC_COUNT="$TMPDIR/ix.count"; : > "$BIONIC_COUNT"
+  LOG_AT=2026-10-04T00:00:06Z log_append step n=5 >/dev/null 2>&1 || exit 4
+  proof_facts_at "$p" || exit 5; cn="$(grep -c "^fold " "$BIONIC_COUNT") $(grep -c "^overlay " "$BIONIC_COUNT")"; BIONIC_COUNT=""; IFS= read -r m2 < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k2 < "$f.hot"
+  h="$(_proof_ask "$p" reader_q_step "$p" | head -1)"
+  _PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" proof_facts_at "$p" || exit 6; o="$_PROOF_FACTS_FILE"
+  i="$(_PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" _proof_ask "$p" reader_q_step "$p" | head -1)"
+  IFS= read -r ok < "$o.hot"
+  printf "%s\n" "1=$a" "2=$b" "3=$([ -n "$m" ] && [ "$k" = "$m" ] && echo same)" "4=$c" "5=$d" "6=$e" "7=$g" \
+    "8=$([ "$m2" != "$m" ] && [ "$k2" = "$m2" ] && echo same) $cn" "9=$h" "10=${o##*/}" "11=$([ "$ok" = "$m2" ] && echo same)" "12=$i" "13=$j"
+  proof_hold_end' _ "${READER%/*}" "$D/plans/epic-x/ix.plan.md" 2>&1)"
+ix() { printf '%s\n' "$IX" | sed -n "s/^${1}=//p"; }  # <n> -> the probe's answer <n>; its errors are lines of no answer
+expect_eq "IX-0 meta: the walk over the fold reads its step and both approvals" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 2)"
+expect_eq "IX-1 the fold's own pass notes the step and the approvals as the walk over its facts reads them" "$(ix 2)" "$(ix 1)"
+expect_eq "IX-2 the held fold has its index beside it, led by the key it was made under" "same" "$(ix 3)"
+expect_eq "IX-3 a fold loaded under its index's key is answered from the index, not by a walk of its facts" "n=7|at=x//|planted|" "$(ix 4)"
+expect_eq "IX-4 a text equal to the hold's facts file is answered from that file's index" "n=7" "$(ix 5)"
+expect_eq "IX-4b …and a text that differs from it by a line is walked: the fold's own step" "n=4" "$(ix 6)"
+expect_eq "IX-5 an index under another key is not believed: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 7)"
+expect_eq "IX-5b …nor one cut short of its last line, as one read while it is written is: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 13)"
+expect_eq "IX-6 an own append carries the index over with the fold, under the fold's new key, the log folded for none" "same 0 1" "$(ix 8)"
+expect_eq "IX-6b …and the step it appended is the one answered" "n=5" "$(ix 9)"
+expect_match "IX-7 a pending step is laid over the fold as an overlay of its own" "out-*" "$(ix 10)"
+expect_eq "IX-7b …with an index beside it under the fold's key" "same" "$(ix 11)"
+expect_eq "IX-7c …and the pending step is the one answered" "n=6" "$(ix 12)"
 
 section "IDENTITY"
 # fails-when: the reader declares a type's identity on two lines (the later silently overriding the earlier, so a reader

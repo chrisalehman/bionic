@@ -1,5 +1,5 @@
 #!/bin/bash
-# SEAM RESOLUTION CATCH-PROOF — epic-17 wave-02 task S1 (spec AC-4).
+# SEAM RESOLUTION CATCH-PROOF.
 #
 # WHAT THE SEAM IS. `tests/lib/resolve-roots.sh` is a sourced helper owning one
 # question: where do the scripts under test live. It exports three per-class root
@@ -30,8 +30,7 @@
 # otherwise slip through.
 #
 # Location independence gets its own group: the helper is sourced from
-# tests/*.test.sh (including the hooks/*.test.sh suites moved under tests/ at
-# epic-17 W4 S9), by absolute and by relative reference, from whatever cwd the
+# tests/*.test.sh, by absolute and by relative reference, from whatever cwd the
 # runner happens to be in. It must derive
 # <repo> from its OWN path, never the caller's pwd — the naive implementation
 # is green from the repo root and wrong from anywhere else.
@@ -44,7 +43,7 @@
 set -uo pipefail
 
 # NOT the seam: a catch-proof cannot resolve its subject through its subject. This is
-# the one legacy-idiom site outside tests/lib/resolve-roots.sh (spec AC-3, plan A11).
+# the one legacy-idiom site outside tests/lib/resolve-roots.sh (plan A11).
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 SEAM="${REPO}/tests/lib/resolve-roots.sh"
 MARKER="SEAM-DOCTORED-MARKER-b7f3"
@@ -53,9 +52,7 @@ MARKER="SEAM-DOCTORED-MARKER-b7f3"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# ------------------------------------------------------------------
 # The planted doctored tree: real scripts, copied, marker sed in.
-# ------------------------------------------------------------------
 DOC="$TMP/doctored"
 mkdir -p "$DOC/hooks" "$DOC/skills/canonical-sdlc" "$DOC/root"
 
@@ -75,22 +72,18 @@ printf '# %s\n' "$MARKER" >> "$DOC/scripts/lib/walls.sh"
 cp "$REPO/skills/canonical-sdlc/SKILL.md" "$DOC/skills/canonical-sdlc/SKILL.md"
 printf '\n<!-- %s -->\n' "$MARKER" >> "$DOC/skills/canonical-sdlc/SKILL.md"
 
-# root-scripts class — a real root script, marker appended. This was
-# claude-bootstrap.sh until epic-17 W5 (4/6) deleted the installer; the class
-# under test is "scripts at the repo root", not that particular script, so the
-# representative moved to the root script that survived. Any root *.sh would
-# serve — what the fixture needs is a file the seam can resolve to and a marker
-# only the doctored copy carries.
+# root-scripts class — a real root script, marker appended. The class under test is
+# "scripts at the repo root", not one particular script: any root *.sh would serve —
+# what the fixture needs is a file the seam can resolve to and a marker only the
+# doctored copy carries.
 cp "$REPO/wsl-setup.sh" "$DOC/root/wsl-setup.sh"
 printf '# %s\n' "$MARKER" >> "$DOC/root/wsl-setup.sh"
 
-# ------------------------------------------------------------------
 # The probe: a stand-in consumer suite. Sources the seam exactly the way a real
 # suite will, then runs ONE named check that reads a file THROUGH the seam var.
 # Args: <seam-reference> <check-name>. The seam reference is passed as given
 # (absolute or relative) so a relative source resolves against the probe's cwd,
 # which is what a suite run from an arbitrary directory actually does.
-# ------------------------------------------------------------------
 cat > "$TMP/probe.sh" <<'PROBE'
 #!/bin/bash
 set -uo pipefail
@@ -135,11 +128,9 @@ expect_eq "relative source from cwd=<repo>/tests resolves <repo>/hooks" \
   "$REPO/hooks" "$(probe "$REPO/tests" "lib/resolve-roots.sh" var-hooks)"
 expect_eq "relative source from cwd=<repo>/hooks resolves <repo>/skills" \
   "$REPO/skills" "$(probe "$REPO/hooks" "../tests/lib/resolve-roots.sh" var-skills)"
-# cwd was <repo>/lib until the W5 Step-6 review retired lib/platform.sh and left
-# that directory empty (and so untracked, and so absent from a fresh clone). What
-# the arm needs is only a directory ONE level below the repo, so the seam is
-# reached by the same `../tests/lib/...` spelling; skills/ is that, and unlike
-# lib/ it is a directory the payload itself ships.
+# The arm needs only a directory ONE level below the repo, so the seam is reached by
+# the same `../tests/lib/...` spelling; skills/ is that, and a directory the payload
+# itself ships, so a fresh clone has it.
 expect_eq "relative source from cwd=<repo>/skills resolves <repo>" \
   "$REPO" "$(probe "$REPO/skills" "../tests/lib/resolve-roots.sh" var-scripts)"
 
@@ -181,12 +172,9 @@ section "Group 6: no suite resolves privately (spec AC-3, enumerated)"
 # blind the day an overridden root goes live (W5 cold install).
 UNSEAMED=""
 LEGACY_IDIOM=""
-# hooks/*.test.sh moved under tests/ at epic-17 W4 S9 (spec AC-9); hooks/ now
-# holds only the hook scripts themselves, so that glob element is retired
-# rather than kept as a permanently-vacuous no-op. `lib/*.test.sh` went the same
-# way at the W5 Step-6 review, and for the same reason: lib/platform.sh and its
-# suite retired together, `lib/` is empty, and `[ -f ] || continue` would have
-# hidden the dead element forever rather than reporting it.
+# hooks/ holds only the hook scripts and lib/ holds no suite, so the glob is
+# tests/*.test.sh alone: an element kept for an empty directory, behind
+# `[ -f ] || continue`, would hide a dead element forever rather than reporting it.
 for f in "$REPO"/tests/*.test.sh; do
   [ -f "$f" ] || continue
   case "$f" in */seam-resolution.test.sh) continue ;; esac   # documented exemption, :46

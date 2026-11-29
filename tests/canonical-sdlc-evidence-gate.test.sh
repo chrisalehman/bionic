@@ -19,9 +19,7 @@ set -euo pipefail
 # call starts, where `wall_evidence_gate` (payload/scripts/lib/walls.sh) runs; tests/bash-walls.test.sh owns the composition.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
-# ============================================================
 # Section 1: non-commit commands always allowed
-# ============================================================
 
 section "Section 1: Non-commit commands pass through"
 
@@ -35,9 +33,7 @@ expect_allow "git status — not a commit" "$h1" "git status"
 # so `origin main` would assert the gate's silence through another wall's refusal.
 expect_allow "git push — not a commit" "$h1" "git push origin feature/x"
 
-# ============================================================
 # Section 2: commit with no plans directory / no plans
-# ============================================================
 
 section "Section 2: Commit with no canonical-sdlc state — allowed"
 
@@ -84,9 +80,7 @@ hst=$(make_home); git -C "$hst" init -q; bound_marker "$hst" "$EG_SID" "$(eg_pag
 expect_block "a log whose newest step is T4 is refused, naming the verb that records a step" "$hst" 'git commit -m "x"' "session-poker.sh current <N>"
 expect_absent "…and no state section" "SDLC State" "$HOOK_VSTDERR"
 
-# ============================================================
 # Section 9: a criterion is owed at the step whose task proves it
-# ============================================================
 #
 # A criterion is owed at the step of the task that proves it: before it, a pending or blocked criterion owes neither
 # its per-tier keys nor an auditor's verdict. The literal 9 is the close's step; a criterion owed at 9 is the close's
@@ -131,9 +125,7 @@ expect_eq "9k a row owed at 9 is deferred while the run is open, and owed once i
 expect_eq "9l a discharged row is never deferred, and a pending one is before its step" "rc=1|rc=0" \
   "$(ow_ask "$ow_p9" matrix_row_deferred "$ow_p9" 9 6 discharged | tail -1)|$(ow_ask "$ow_p9" matrix_row_deferred "$ow_p9" 9 6 pending | tail -1)"
 
-# ============================================================
 # Section 26: the walk gate reads the walk
-# ============================================================
 # The walk the gate reads is the run's newest walk proof, which proof-add walk registers only once it parsed the
 # record's verdict table, so the AC identifiers in that record are its verdicts.
 # fails-when: a discharged criterion admitted with no walk proof (26a), a walk proof naming an absent record admitted
@@ -153,9 +145,7 @@ expect_block "26a a discharged criterion with no walk proof is refused for the w
 expect_block "26c a walk proof naming an absent record is refused for it" "$(wg_home other.md)" 'git commit -m "x"' "record/w/other.md"
 expect_allow "26d a walk proof the run's log holds is the walk, its record's AC identifiers its verdicts" "$(wg_home walk.md)" 'git commit -m "x"'
 
-# ============================================================
 # Section 27: an epic's plan at 15 owes its own spec, never a wave's requirements
-# ============================================================
 # An epic has no wave and no requirements file: its Step 1 and 2 write specs/<epic>/epic.spec.md. fails-when: a run
 # bound to an epic at 15 is refused for the header's wave when its spec stands (27a), is admitted with no spec (27b),
 # or a wave's plan, asked beside it, stops owing the requirements file it names (27c, 27d).
@@ -183,4 +173,52 @@ wv_home() {  # [requirements: yes|no] -> a wave at 15, current 3, rigor double, 
 expect_allow "27c a wave at 15, rigor double, its requirements file standing, commits" "$(wv_home yes)" 'git commit -m "x"'
 expect_block "27d …and with that file gone is refused for it, named as before" "$(wv_home no)" 'git commit -m "x"' "owed at 15: Step 1's requirements: specs/epic-99-fixture/wave-01-fixture.requirements.md"
 
+# Section 28. FIXTURE FIDELITY: Section 26's admitted run, its test type and evidence varied. fails-when: an unknown
+# tier (28b), blanks (28c), a live N/A (28d) or a `..` path (28e) is admitted, or a sound cell refused (28a).
+
+section "Section 28: a criterion's cells are read in the shell"
+
+mc_home() {  # <test type> <evidence> -> 26d's sandbox, its criterion of that type and newest evidence
+  local h p; h=$(wg_home walk.md); p="$h/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+  printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s|at=2026-10-24T00:00:03Z\n' "$2" >> "$(plan_fixture_log "$p")"
+  sed -i '' "s/| AC-1\.1 | hermetic |/| AC-1.1 | $1 |/" "$p"; seal_fixture "$p"; printf '%s' "$h"
+}
+mc_block() { expect_block "28$1" "$(mc_home "$2" "$3")" 'git commit -m "x"' "$4"; }  # <id and label> <type> <evidence> <words>
+expect_allow "28a a cell naming a file under record/ is admitted" "$(mc_home hermetic record/generic-evidence.md)" 'git commit -m "x"'
+mc_block "b an unknown test type is refused" bogus record/generic-evidence.md "tier is unknown"
+mc_block "c blanks are refused" hermetic '  ' "evidence is blank"
+mc_block "d a live N/A is refused" live N/A "evidence n/a"
+mc_block "e a path climbing out is refused" hermetic record/../x.md "climbs out of record/"
+
+# §HELD-PLAN: the gate parses its plan once. FIXTURE FIDELITY: Section 26's admitted page at 15, a header key written
+# twice, saved with LF, CRLF and CR alone. fails-when: a read served from the gate's hold
+# (lib/plan-read.sh `plan_read_hold`) answers otherwise than the parse of the file (HP-1), the held header and line reads
+# start a program (HP-2), or a page saved with CR alone is judged otherwise than with LF (HP-3).
+
+section "§HELD-PLAN: the gate's held plan is read as its file"
+
+pr_reads() {  # <plan> [hold] [PATH] -> each read the gate's readers make of the plan, and its exit; held when asked
+  bash -c '. "$1/plan-read.sh" || exit 9; p="$2"; [ -z "$3" ] || plan_read_hold "$p" || exit 8; [ -z "$4" ] || PATH="$4"
+    for k in "" canonical_sdlc_version goals absent; do plan_read_header "$p" "$k"; echo "rc=$?"; done
+    plan_read_headed "$p"; echo "rc=$?"; _plan_read_lines "$p"; echo "rc=$?"
+    [ -z "$4" ] || exit 0
+    plan_read_header "$p" goals all; echo "rc=$?"; plan_read_rows "$p" Tasks; echo "rc=$?"; plan_read_heading "$p" "Tasks|Test design"; echo "rc=$?"; plan_read_faults "$p"; echo "rc=$?"' \
+    _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" "${2:-}" "${3:-}"
+}
+pr_page() {  # <home> <lf|crlf|cr> -> its page, a key written twice, saved with those line ends and sealed
+  local p="$1/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+  awk -v e="$2" 'NR == 2 { print "goals: one"; print "goals: \"two\"" } { printf "%s%s", $0, (e == "lf" ? "\n" : e == "crlf" ? "\r\n" : "\r") }' "$p" > "$p.t" \
+    && mv "$p.t" "$p" && seal_fixture "$p"; printf '%s' "$p"
+}
+
+for e in lf crlf cr; do
+  pr_p="$(pr_page "$(wg_home walk.md)" "$e")"; pr_plain="$(pr_reads "$pr_p")"
+  expect_contains "HP-1 ($e) the parse reads the version and the key written twice (the reader proved)" \
+    "canonical_sdlc_version=15"$'\n'"rc=0"$'\n'"goals=one"$'\n'"rc=0" "$pr_plain"
+  expect_contains "HP-1 ($e) …and the key written twice is read whole when every line is asked" "goals=one"$'\n'"goals=two" "$pr_plain"
+  expect_eq "HP-1 ($e) every read served from the hold is the parse of the file" "$pr_plain" "$(pr_reads "$pr_p" hold)"
+  expect_eq "HP-2 ($e) the held header and line reads start no program" \
+    "$(printf '%s\n' "$pr_plain" | awk '{ print } /^rc=/ && ++n == 6 { exit }')" "$(pr_reads "$pr_p" hold /nonexistent)"
+done
+expect_allow "HP-3 a page saved with CR alone is admitted as its LF twin is" "$(h="$(wg_home walk.md)"; pr_page "$h" cr >/dev/null; printf '%s' "$h")" 'git commit -m "x"'
 finish

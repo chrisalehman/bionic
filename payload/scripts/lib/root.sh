@@ -232,6 +232,7 @@ _bionic_root_start() {
 
   _BIONIC_ROOT_START="$cwd"
   BIONIC_WORKTREE=""
+  _BIONIC_ROOT_GIT=""
 
   # ONE ASK, TWO ANSWERS. `git rev-parse` prints one line per path option, in the
   # order the options were given, so the two questions rule 1 has always asked cost
@@ -256,6 +257,8 @@ _bionic_root_start() {
 
   [ -n "$common" ] && [ -n "$gitdir" ] || return 0
   common="$(_bionic_root_abs "$common")"
+  # `<cwd> GS <common dir>`, git_common_dir's answer for <cwd>, kept for the seals' home (lib/seal.sh) to read, not ask.
+  _BIONIC_ROOT_GIT="$cwd"$'\035'"$common"
   gitdir="$(_bionic_root_abs "$gitdir")"
   [ "$common" != "$gitdir" ] || return 0
   [ "$(git -C "$common" rev-parse --is-bare-repository 2>/dev/null)" != "true" ] || return 0
@@ -307,7 +310,8 @@ _bionic_root_report() {
     else
       out="$out$p$tab""candidate$nl"
     fi
-    p="$(dirname "$p")"
+    # dirname's answer by expansion: trailing slashes off, the last part off, the slashes before it off, `/` at the top.
+    p="${p%"${p##*[!/]}"}"; p="${p%/*}"; p="${p%"${p##*[!/]}"}"; p="${p:-/}"
   done
 
   top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" || top=""

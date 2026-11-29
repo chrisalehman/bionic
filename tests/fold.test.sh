@@ -54,7 +54,7 @@ command -v jq >/dev/null 2>&1 || { echo "fold: jq absent — suite cannot run"; 
 [ -f "$LIB/fold.sh" ] || { echo "fold: no library at $LIB/fold.sh — suite refuses to run"; exit 1; }
 bash -n "$LIB/fold.sh" || { echo "fold: $LIB/fold.sh does not parse — suite refuses to run"; exit 1; }
 
-# ---------- driving the fold ----------
+# driving the fold
 
 FOLD_OUT=""
 FOLD_ERR=""
@@ -420,8 +420,8 @@ section "13: two blockers on a channel that carries no detail — no reason is d
 # headline on the user's stream. One line per blocker, in the order the functions were
 # named, and nothing that was not on that stream before the merge.
 #
-# ADR-030 CLOSED THE SECOND HALF OF THAT FIX AND OPENED A WAY TO DOUBLE IT (epic-23
-# wave-16 T4). `exit2` carries `detail` to the reader now, so the sentence arrives inside
+# ADR-030 CLOSED THE SECOND HALF OF THAT FIX AND OPENED A WAY TO DOUBLE IT.
+# `exit2` carries `detail` to the reader now, so the sentence arrives inside
 # the composed detail — and the extra-lines branch, still printing, put it on the stream
 # TWICE. A refusal prints its detail once: the branch stands down wherever the detail
 # already reached a reader, and the rows below pin ONE occurrence per sentence rather than
@@ -485,7 +485,7 @@ $STUB_BLOCK_EXIT2_B" Stop blockE blockE2
 expect_eq "13k: under the verbose knob the second sentence appears once, not twice" "1" \
   "$(printf '%s\n' "$FOLD_VERBOSE_ERR" | /usr/bin/grep -c 'the second exit2 fact')"
 
-# THE RESIDUAL ADR-030 LEAVES, MEASURED RATHER THAN ASSUMED (A-T4.6). `refuse` bounds what
+# THE RESIDUAL ADR-030 LEAVES, MEASURED RATHER THAN ASSUMED. `refuse` bounds what
 # it prints at BIONIC_REFUSE_DETAIL_LINES lines plus one `+N more` count, and the composed
 # detail puts each later blocker's sentence AFTER the previous blockers' details. So a first
 # blocker whose own detail is longer than the bound pushes the second blocker's sentence

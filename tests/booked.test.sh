@@ -8,14 +8,16 @@
 # behind: a log whose last line is `rc=<n>`, the `.pid` written at start, the stamp in the tree's
 # own git dir, the gate's request ended by the run itself, and the run record on the roster.
 #
-#   §DETACH  AC-3.1, AC-3.6, AC-3.8 — the run survives its caller's group and ends `rc=<n>`; its
+#   §DETACH  the run survives its caller's group and ends `rc=<n>`; its
 #            place is held by the detached pid until the end; the stamp, the end and the roster
-#            record are written with nobody waiting; the progress file is exported; the caller's hold
-#            (BIONIC_HELD) is not handed to the run.
-#   §LOG2    AC-3.4 — a second attempt writes `…-2.log` and never truncates the first.
-#   §WAIT-CALLER  (T12; A-orch-7) the caller waits on its run: the log's lines on stdout, the progress
+#            record are written with nobody waiting; the progress file is exported; the caller's project
+#            and plugin roots and its hold (BIONIC_HELD) are not handed to the run.
+#   §DETACH-START  lib/detach.sh `detach_start`, driven alone: its pid leads a group of its own, the log
+#            takes the output, the same three names are scrubbed.
+#   §LOG2    a second attempt writes `…-2.log` and never truncates the first.
+#   §WAIT-CALLER  the caller waits on its run: the log's lines on stdout, the progress
 #            line on stderr, the run's own code; a re-run of a live run attaches; LOST exits 70.
-#   §DETACH-CEILING  (T12; D10; AC-9.4) a detached run the gate has not admitted within the bound ends
+#   §DETACH-CEILING  a detached run the gate has not admitted within the bound ends
 #            75 with the one line, in its log, `<log>.rc` and its roster row; the command never ran.
 #   §RUNLINE  the run close writes the run's line to the bound plan's landing record, and the floor's one
 #            reader reads it.
@@ -126,7 +128,7 @@ bk_wait 10 bk_grep '^booked: started ' "$D/dt.out"
 DT_PID="$(bk_started dt pid)"; DT_LOG="$(bk_started dt log)"; DT_RUN="$(bk_started dt run)"
 expect_regex "DT.1 the caller prints one started line naming the pid, the log and the run" \
   '^booked: started pid=[0-9]+ log=/.+\.log run=[^ ]+$' "$(grep '^booked: started ' "$D/dt.out" 2>/dev/null)"
-# DETACH AND WAIT (A-orch-7, T12): the caller does not leave; it waits on the run from inside the
+# DETACH AND WAIT: the caller does not leave; it waits on the run from inside the
 # caller's group, so the kill below lands on a caller that is still there.
 expect_nonempty "DT.2 …and does not exit: the caller is still waiting on the run in the caller's group" \
   "$(pgrep -g "$BK_PG" -f 'booked\.sh' 2>/dev/null)"
@@ -155,7 +157,7 @@ expect_eq "DT.11 the log's last line is rc=0" "rc=0" "$(tail -n 1 "$DT_LOG" 2>/d
 expect_contains "DT.12 …and the log carries the command's own output" "detached-body" "$(cat "$DT_LOG" 2>/dev/null)"
 expect_eq "DT.13 the run's id is the log's name" "${DT_RUN:-<none>}" "$(basename "$DT_LOG" .log)"
 
-# AC-3.6: the end and the stamp, by the detached side.
+# the end and the stamp, by the detached side.
 bk_wait 5 bk_grep '^ended=' "$DT_REQ"
 expect_eq "DT.14 the gate's request was ended by the run, with its rc" "0" \
   "$(sed -n 's/^rc=//p' "$DT_REQ" 2>/dev/null | tail -n 1)"
@@ -165,7 +167,7 @@ expect_regex "DT.15 the stamp is in T1's own git dir: its head, clean, rc 0, its
   "^stamp/v1[|]head=$T1_HEAD[|]dirty=0[|]rc=0[|]at=[0-9TZ:-]+[|]suites=probe\\.test\\.sh[|]cmd=" \
   "$(tail -n 1 "$T1_STAMPS" 2>/dev/null)"
 
-# AC-3.8: the progress file the run owns.
+# the progress file the run owns.
 expect_eq "DT.16 the detached run exported BIONIC_TEST_PROGRESS=<log>.progress.tsv" \
   "$DT_LOG.progress.tsv" "$(cat "$D/dt.prog" 2>/dev/null)"
 expect_true "DT.17 …and the progress file exists" test -f "$DT_LOG.progress.tsv"
@@ -189,17 +191,47 @@ expect_true "DT.24 a command that exits 3 still ends its log with an rc line" bk
 expect_eq "DT.25 …and that line is rc=3" "rc=3" "$(tail -n 1 "$DX_LOG" 2>/dev/null)"
 
 # A detached run outlives the command that started it, and that command removes its hold (lib/proof.sh
-# `proof_hold_end`) when it ends, so the run never shares it: a hold the caller names in BIONIC_HELD is not in the
-# run's environment, while a variable exported beside it is.
-export BIONIC_HELD="$D/bionic-held-$$.fixture" BK_KEPT=kept
-bk_caller hd "$T1" --detach --agent wx-T2 --suites probe-h.test.sh -- "printf '%s|%s' \"\${BK_KEPT-unset}\" \"\${BIONIC_HELD-unset}\" > '$D/hd.saw'"
-unset BIONIC_HELD BK_KEPT
+# `proof_hold_end`) when it ends, so the run never shares it; and the starter's project and plugin roots, which a
+# hook's environment sets, would make the run's commands judge the hook's roots and not their own tree. None of the
+# three is in the run's environment, while a variable exported beside them is. The roots name paths that do not
+# exist, so the caller's own reads of them find nothing.
+BK_SAW="\${BK_KEPT-unset}|\${CLAUDE_PROJECT_DIR-unset}|\${CLAUDE_PLUGIN_ROOT-unset}|\${BIONIC_HELD-unset}"
+export BIONIC_HELD="$D/bionic-held-$$.fixture" BK_KEPT=kept \
+  CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin"
+bk_caller hd "$T1" --detach --agent wx-T2 --suites probe-h.test.sh -- "printf '%s' \"$BK_SAW\" > '$D/hd.saw'"
+unset BIONIC_HELD BK_KEPT CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT
 bk_wait 10 bk_grep '^booked: started ' "$D/hd.out"
 HD_LOG="$(bk_started hd log)"
 bk_kill_group "$BK_PG"
 expect_true "DT.26 a detached run started from inside a held command ends its log with an rc line" bk_wait 20 bk_last_rc "$HD_LOG"
 expect_contains "DT.26b …its command saw the variable the caller exported beside the hold" "kept|" "$(cat "$D/hd.saw" 2>/dev/null)"
-expect_eq "DT.27 …and did not see the caller's hold" "kept|unset" "$(cat "$D/hd.saw" 2>/dev/null)"
+expect_eq "DT.27 …and did not see the caller's project root, plugin root or hold" "kept|unset|unset|unset" \
+  "$(cat "$D/hd.saw" 2>/dev/null)"
+
+section "§DETACH-START — lib/detach.sh starts its command in a session of its own, scrubbed, its output in the log"
+# The one detached start, driven without booked.sh, as any other starter calls it: the pid it answers is the
+# command's own (the exec keeps it), that pid leads its own process group, the log takes the command's output, and
+# the scrub holds as it does through the shim.
+DS_LOG="$D/ds.log"; : > "$DS_LOG"
+DS_CMD="printf '%s\n' \"\$\$|\$(ps -o pgid= -p \$\$ | tr -d ' ')|$BK_SAW\"; echo ds-body"
+(
+  export BIONIC_HELD="$D/bionic-held-ds.fixture" BK_KEPT=kept \
+    CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin"
+  # shellcheck disable=SC1091
+  . "$REPO/payload/scripts/lib/detach.sh" || exit 1
+  detach_start "$DS_LOG" bash -c "$DS_CMD" || exit 1
+  printf '%s' "$DETACH_PID" > "$D/ds.pid-answer"
+)
+expect_true "DS.1 detach_start answered a pid" test -s "$D/ds.pid-answer"
+DS_PID="$(cat "$D/ds.pid-answer" 2>/dev/null)"
+expect_eq "DS.2 …the one its pid file holds" "${DS_PID:-<none>}" "$(cat "$DS_LOG.pid" 2>/dev/null)"
+expect_true "DS.3 the command ran and wrote to the log" bk_wait 10 bk_grep '^ds-body$' "$DS_LOG"
+DS_LINE="$(grep '|kept|' "$DS_LOG" 2>/dev/null | head -n 1)"
+expect_eq "DS.4 the command is the started pid, and it leads its own process group" "${DS_PID:-<none>}|${DS_PID:-<none>}" \
+  "$(printf '%s' "$DS_LINE" | cut -d'|' -f1-2)"
+expect_true "DS.5 …which is not this suite's group" test "$(printf '%s' "$DS_LINE" | cut -d'|' -f2)" != "$(ps -o pgid= -p $$ | tr -d ' ')"
+expect_eq "DS.6 the command kept what was exported beside the scrubbed three, and none of the three" \
+  "kept|unset|unset|unset" "$(printf '%s' "$DS_LINE" | cut -d'|' -f3-)"
 
 section "§LOG2 — a second attempt writes …-2.log and never truncates the first (AC-3.4)"
 L1_BYTES="$(wc -c < "$DT_LOG" | tr -d ' ')"
@@ -296,8 +328,8 @@ expect_eq "LS.3 …and never the word timeout (beside LS.2 on the same output)" 
 
 section "§DETACH-CEILING — a detached run the gate has not admitted within the bound ends 75 with one line (T12; D10; AC-9.4)"
 #
-# A detached run's wait is inside no call, so with nothing else to bound it the wait had no end. The
-# detached side now asks the gate with --within BIONIC_SETTLE_MAX_WAIT (1200 s by default; 3 here), and
+# A detached run's wait is inside no call, so the detached side asks the gate with --within
+# BIONIC_SETTLE_MAX_WAIT (1200 s by default; 3 here), and
 # a run not admitted inside it ends through the shim's one not-admitted path: exit 75, the line in the
 # log (stderr is the log in the detached side), `rc=75` on the log's last line, `75` in `<log>.rc`,
 # `run_rc=75` on the roster row. The caller follows the log, copies the line and exits 0: not admitted is an
@@ -306,9 +338,9 @@ section "§DETACH-CEILING — a detached run the gate has not admitted within th
 # FIXTURE FIDELITY. gate.test.sh's held gate (B.7): the share is 80 on 8 cores (6.4, less the reserve
 # of 1: 5.4), the machine reads 3.0 busy cores, a REAL background process holds an admission of one suite's
 # prior (1.61), and the request the detached run makes would add another (3.0 + 1.61 + 1.61 > 5.4; a lone
-# request is no longer admitted past the room, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are SYNTHESIZED (the world's pins);
-# the holder, the shim, the perl detach and the roster write are real. The share is pinned here
-# because the default moved.
+# request is not admitted past the room either, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are SYNTHESIZED (the world's pins);
+# the holder, the shim, the perl detach and the roster write are real. The share is pinned here,
+# so the default never decides it.
 CE_HOME="$D/ce-home"; mkdir -p "$CE_HOME/bionic"; printf '80\n' > "$CE_HOME/bionic/share"
 CE_CFG_WAS="${CLAUDE_CONFIG_DIR:-}"; export CLAUDE_CONFIG_DIR="$CE_HOME"
 export BIONIC_GATE_DIR="$D/ce-gate"
@@ -403,7 +435,7 @@ expect_eq "BR-2 AC-6.1 the run close appends exactly one run line to the bound p
   "$(rl_runs | awk 'END { print NR + 0 }')"
 expect_regex "BR-2b …in the grammar: the log from the project root, T1's head, dirty=0, rc=0, the log's sha256, the orchestrator as its starter (the command names none), when" \
   "^run/v1[|]ev=run[|]log=${RL_LOG#"$RL_WR"/}[|]head=${RL_H}[|]dirty=0[|]rc=0[|]sha256=${RL_SHA}[|]starter=orchestrator[|]at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\$" \
-  "$(rl_runs | tail -n 1)"
+  "$(rl_runs | tail -n 1 | log_untag)"
 RL_AT="$(rl_runs | tail -n 1 | tr '|' '\n' | sed -n 's/^at=//p')"
 
 # ONE READER: the floor's judge reads booked's line, in place and as a copy under record/.
@@ -448,9 +480,9 @@ section "§SIGNALS — a launcher started with HUP, INT and QUIT ignored hands w
 # A shell that starts with a signal ignored cannot trap it and cannot be ended by it, and the ignored
 # state is inherited by everything below: the whole run at d3c4ed2e started with HUP, INT and QUIT
 # ignored (a background job of a script, a nohup'd one), so 0 of 50 name-scan runs ended by HUP and K8
-# [HUP] hung (wave-38 T33, T34; A-orch-69). Each suite carried its own perl reset for it. The reset
+# [HUP] hung. Each suite carried its own perl reset for it. The reset
 # belongs to the launcher: --detach starts the detached side through a perl that resets the three
-# before it execs, and tests/run.sh re-execs itself through the same reset at entry (D17).
+# before it execs, and tests/run.sh re-execs itself through the same reset at entry.
 #
 # THE DRIVE. `bash -c 'trap "" HUP INT QUIT; <launcher>'` starts the launcher with all three ignored,
 # as a nohup'd background job does. The command it launches traps HUP, INT and QUIT, writes its pid,

@@ -15,6 +15,10 @@
 #   §SOURCES  AC-2.3 (tick half) a tick deciding GATE sends 1, and the next tick 0
 #   §QUIET    AC-2.4 a landing, a dispatch, a quiet tick send 0
 #   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
+#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
+#   §PRIORITY high priority at an hour's hold, urgent at two
+#   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
+#   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 # T12 adds §SETUP (AC-2.1: setup's notify item and doctor's read-only report), the close-out half
 # of §SOURCES (D: a delivered run sends one notification), the gate item's closer (C) and the
 # wipe's sparing of a live neighbour's ledger (W).
@@ -57,7 +61,7 @@ CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
-# ---------- the stub, the scratch home, the channel ----------
+# the stub, the scratch home, the channel
 
 NT_HOME="$TMPROOT/home"
 mkdir -p "$NT_HOME"
@@ -66,20 +70,20 @@ NT_BIN="$TMPROOT/bin"
 mkdir -p "$NT_BIN"
 export NT_CALLS="$TMPROOT/curl.calls"
 : > "$NT_CALLS"
-# One line per call: `url=<url>|title=<Title header>|body=<-d value>`, then exit NT_CURL_RC.
+# One line per call: `url=<url>|title=<Title header>|body=<-d value>|prio=<Priority header>`, then exit NT_CURL_RC.
 cat > "$NT_BIN/curl" <<'STUB'
 #!/bin/bash
-url="" title="" body=""
+url="" title="" body="" prio=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -d|--data|--data-raw|--data-binary) body="$2"; shift 2 ;;
-    -H) case "$2" in Title:*) title="${2#Title: }" ;; esac; shift 2 ;;
+    -H) case "$2" in Title:*) title="${2#Title: }" ;; Priority:*) prio="${2#Priority: }" ;; esac; shift 2 ;;
     --max-time|-m|-o|--output) shift 2 ;;
     http*) url="$1"; shift ;;
     *) shift ;;
   esac
 done
-printf 'url=%s|title=%s|body=%s\n' "$url" "$title" "$(printf '%s' "$body" | tr '\n' ' ')" >> "$NT_CALLS"
+printf 'url=%s|title=%s|body=%s|prio=%s\n' "$url" "$title" "$(printf '%s' "$body" | tr '\n' ' ')" "$prio" >> "$NT_CALLS"
 # NT_CURL_KILL=1: the caller is killed mid-send, after this call is recorded (the Stop's ten seconds).
 [ -z "${NT_CURL_KILL:-}" ] || kill -9 "$PPID"
 exit "${NT_CURL_RC:-0}"
@@ -126,7 +130,7 @@ nt_card() {
   NT_RC=$?
 }
 
-# ---------- the run fixture: a bound plan below Step 3, its requirements and its spec ----------
+# the run fixture: a bound plan below Step 3, its requirements and its spec
 #
 # The three artifacts share the stem `wave-01-fixture`, the way a run's requirements, spec and
 # plan do, so the Step cards render the session's own run. The plan carries no approved-by: line
@@ -248,9 +252,7 @@ nt_card_at() {  # <repo> <step> <verb> <artifact> -> nt_card at that step, the p
 }
 nt_spec() { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md' "$1"; }
 
-# ============================================================
 section "§ONCE: a turn that ends blocked sends one notification, and only one per block (AC-2.2)"
-# ============================================================
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 channel_on "$CLAUDE_CONFIG_DIR"
 RO="$(nt_run nt-once)"
@@ -335,9 +337,7 @@ nt_card_at "$RO2" 1 step1 "$(nt_req "$RO2")"
 expect_eq "N9a …and opens nothing: the only item is this run's own card's" "approve:step1" \
   "$(nt_owed "$RO2" owed_list | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
-# ============================================================
 section "§SOURCES: a tick deciding GATE sends one notification per request (AC-2.3, the tick half)"
-# ============================================================
 NS_CFG="$(fake_config_dir nt-gate)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 mkdir -p "$NS_CFG/bionic"; printf '80\n' > "$NS_CFG/bionic/share"
@@ -369,7 +369,7 @@ poke "$RS" tick
 expect_eq "S4 a new request raises again and sends one, only its own" "2" "$(nt_calls)"
 expect_contains "S4a …the new request's line" "body=poker: GATE lead — credentials: cat ~/.ssh/id_ed25519" "$(nt_last)"
 
-# ---- T12: THE GATE ITEM'S CLOSER. A gate item is closed when the gate is no longer raised: its key
+# T12: THE GATE ITEM'S CLOSER. A gate item is closed when the gate is no longer raised: its key
 # is gone from `gate_raised=` (the request left the gate file). Two requests are raised, one is
 # cleared, then the other. The positive (two items open, two sent) is read through the same
 # `nt_owed` reader before any item is read as closed.
@@ -450,7 +450,7 @@ expect_contains "D6a …and the delivered line is printed" "step9: delivered:" "
 expect_eq "D6b …the send was attempted (the failing stub was reached)" "1" "$(nt_calls)"
 export NT_CURL_RC=0
 
-# ---- T12: THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER. `owed` is a session-state class, so
+# T12: THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER. `owed` is a session-state class, so
 # close-out's tmp wipe keeps a still-running neighbour's open items and removes a dead one's.
 channel_off "$SB_HOME/.claude"
 CO_SIDB="nt-closeout-session-b2b2b2b2"; CO_SIDD="nt-closeout-session-d4d4d4d4"
@@ -477,9 +477,7 @@ expect_eq "W3a …and a dead session's store is removed" "no" \
   "$([ -f "$PW/.bionic/tmp/owed-$CO_SIDD.state" ] && echo yes || echo no)"
 kill -9 "$NT_LIVE_PID" 2>/dev/null
 
-# ============================================================
 section "§ASKS: a named approval a row waits on opens one item, at the tick and at the dispatch wall (T35; AC-2.2)"
-# ============================================================
 #
 # The tick prints `WAIT <id> — approval:<name>` for a row whose only unmet read is an approval the
 # user gives, and the dispatch wall refuses a dispatch of that row naming the approve verb. Both
@@ -706,9 +704,7 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
 
-# ============================================================
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
-# ============================================================
 RQ="$(nt_world nt-quiet)"
 # An unsent card item sits on the ledger: the tick is not a turn end, and must not send it.
 nt_owed "$RQ" owed_open approve:step1 "approval: Step 1" 'Do you approve these requirements?' >/dev/null
@@ -741,5 +737,119 @@ expect_eq "Q5 beside them, in the same world, an item opened is sent by the next
   "1" "$(nt_calls)"
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
-# ============================================================
+section "§RESEND: an ask that holds the run is sent again with no turn, at 30 minutes, then 15, then every 10, and never after its ruling (AC-19.3)"
+# The watcher's pass calls owed_resend with the sitrep's asks (hooks/poker/tick.sh `tick_watch_facts`); here it is
+# asked at each minute of a stub clock, the holds line in the sitrep's shape: key, holds, title, raised, waits.
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; channel_on "$CLAUDE_CONFIG_DIR"
+NR_T0=1800000000
+NR_ASKS="$(printf 'approve:release\tthe release\tapproval: release\t-\tuser')"
+nr_run() {  # <repo> <minute>... -> NR_SENT: the minutes of the stub clock at which owed_resend sent
+  local r="$1" m n; shift; NR_SENT=""
+  for m in "$@"; do
+    n="$(nt_calls)"
+    ( cd "$r" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=$((NR_T0 + m * 60)) \
+        bash -c '. "$1/owed.sh" && owed_resend "$2"' _ "$NT_LIB" "$NR_ASKS" ) >/dev/null 2>&1
+    [ "$(nt_calls)" = "$n" ] || NR_SENT="$NR_SENT $m"
+  done
+  NR_SENT="${NR_SENT# }"
+}
+nr_open() { BIONIC_NOW_EPOCH="$NR_T0" nt_owed "$1" owed_open approve:release "approval: release" 'Approve release?' >/dev/null; }
+RR="$(nt_run nt-resend)"; nr_open "$RR"
+: > "$NT_CALLS"
+nr_run "$RR" $(seq 0 70)
+expect_eq "RS1 asked every minute, the ask is sent at 0, 30, 45, 55 and 65 minutes of its hold" "0 30 45 55 65" "$NR_SENT"
+expect_contains "RS1.a …each send saying how long the run has been held" "held 1h 5m" "$(sed -n 5p "$NT_CALLS")"
+expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 5p "$NT_CALLS")"
+nr_run "$RR" $(seq 75 5 125)
+expect_eq "RS2 …then every 10 minutes" "75 85 95 105 115 125" "$NR_SENT"
+BIONIC_NOW_EPOCH=$((NR_T0 + 126 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
+nr_run "$RR" 130 135 140 150
+expect_eq "RS3 …and none after its ruling" "" "$NR_SENT"
+cp "$NT_CALLS" "$TMPROOT/resend.calls"
+RV="$(nt_run nt-repeat)"; nr_open "$RV"
+printf 'notify-repeat: 20m 5m\n' > "$RV/.bionic/config.yaml"
+nr_run "$RV" $(seq 0 5 35)
+expect_eq "RS4 notify-repeat: 20m 5m in the project's config: sent at 0, 20, 25, 30 and 35" "0 20 25 30 35" "$NR_SENT"
+
+section "§PRIORITY: a send of an ask held an hour goes at high priority, and of one held two hours at urgent (AC-19.5)"
+# §RESEND's sends in order: the 2nd at 30 minutes, the 4th at 55, the 5th at 65, the 11th at 125.
+nr_prio() { sed -n "${1}p" "$TMPROOT/resend.calls" | sed -n 's/.*|prio=//p'; }
+expect_eq "PR1 the send at 65 minutes goes at high priority" "high" "$(nr_prio 5)"
+expect_eq "PR2 the send at 125 minutes goes urgent" "urgent" "$(nr_prio 11)"
+expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 2)|$(nr_prio 4)"
+export CLAUDE_CONFIG_DIR="$NS_CFG"
+
+section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
+# The line is read from its one home, so a reworded line is still the line looked for. The person's world: a run at
+# Step 3 with no row open and nothing ready, so a decision put holds a row and only the person can move the run.
+NT_UNHEARD="notify: $(bash -c '. "$1/owed.sh" >/dev/null 2>&1; printf %s "${OWED_UNHEARD:-}"' _ "$NT_LIB")"
+expect_ne "UH0 precondition: owed.sh names the no-channel line" "notify: " "$NT_UNHEARD"
+uh_world() {  # <label> -> a repo: bound to a run at Step 3 with one pending row, no row open
+  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
+  bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
+  printf '%s' "$r"
+}
+uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }  # <print> -> how many no-channel lines
+uh_commit() {  # <repo> -> CW_ERR, CW_RC: a commit the evidence gate refuses for a failing structure reading
+  local h; h="$(git -C "$1" rev-parse HEAD)"
+  cw_commit "$1" "$(eg6_plan 6 wave "$(eg6_reading "$h" evidence pass)
+$(eg6_reading "$h" adversarial pass)
+$(eg6_reading "$h" structure fail record/w27/structure-new.md)")"
+}
+channel_off "$NS_CFG"
+RUH="$(uh_world nt-unheard)"; PUH="$(nt_plan "$RUH")"
+poke "$RUH" decisions put D1 'which way the tick goes' T1
+expect_eq "UH1 decisions put, no channel: the put prints the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
+poke "$RUH" tick
+expect_eq "UH2 the tick over the decision on the person: ON-YOU, and the no-channel line once" "ON-YOU|1" \
+  "$(printf '%s\n' "$OUT" | sed -n 's/^poker-tick\/v1|.*|decision=\([^|]*\)|.*$/\1/p')|$(uh_has "$OUT")"
+poke "$RUH" sitrep "$PUH"
+expect_eq "UH3 the sitrep's sheet holding the blocking ask: the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
+RUC="$(mk_repo nt-unheard-gate)"
+uh_commit "$RUC"
+expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
+# THE SAME FOUR WITH THE CHANNEL DECLARED: each print still happens, and none carries the line.
+channel_on "$NS_CFG"
+poke "$RUH" decisions put D2 'which way the sitrep goes' T1
+expect_eq "UH5 a channel declared: the put prints, without the line" "0|yes|0" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
+forget_digest "$RUH"; poke "$RUH" tick
+expect_eq "UH6 …the tick still says ON-YOU, without the line" "1|0" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: ON-YOU ' | tr -d ' ')|$(uh_has "$OUT")"
+poke "$RUH" sitrep "$PUH"
+expect_eq "UH7 …the sheet still lists the ask, without the line" "yes|0" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^ask: key=decide:D1 ' && echo yes)|$(uh_has "$OUT")"
+uh_commit "$RUC"
+expect_eq "UH8 …the commit wall still refuses, without the line" "2|0" "$CW_RC|$(uh_has "$CW_ERR")"
+section "§SWITCH: one variable silences every send, and a typed approval is still found (AC-24.1)"
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+channel_on "$CLAUDE_CONFIG_DIR"
+RW="$(nt_run nt-switch)"
+nt_owed "$RW" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
+  "approve:release" "$(nt_owed "$RW" owed_unsent)"
+: > "$NT_CALLS"
+BIONIC_NOTIFY=off nt_stop "$RW"
+expect_eq "W1 AC-24.1 under BIONIC_NOTIFY=off a Stop with an unsent item sends nothing" "0" "$(nt_calls)"
+expect_eq "W1a …and marks nothing sent: the item waits for a channel" "approve:release" "$(nt_owed "$RW" owed_unsent)"
+expect_eq "W1b …notify_declared answers no under the switch" "1" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_declared; echo $?' _ "$NT_LIB" 2>/dev/null)"
+expect_eq "W1c …and notify_send under it leaves NOTIFY_RC 1, no call" "1:0" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/notify.sh"; notify_send t b; echo "$NOTIFY_RC:$(/usr/bin/grep -c "^url=" "$2")"' _ "$NT_LIB" "$NT_CALLS" 2>/dev/null)"
+expect_eq "W1d …and the unheard line, a channel declared, says sends are silenced" "notify: off — sends are silenced, so an ask reaches the person only in this chat" \
+  "$(BIONIC_NOTIFY=off bash -c '. "$1/owed.sh"; owed_unheard' _ "$NT_LIB" 2>/dev/null)"
+nt_stop "$RW"
+expect_eq "W2 beside it, the same world without the switch sends the one item (the counter works here)" \
+  "1" "$(nt_calls)"
+nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/null
+BIONIC_NOTIFY=on nt_stop "$RW"
+expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
+POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+said_as typed "$RW" 'Ship it.'
+BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release 'Ship it.'
+POKE_BOUND="$POKE_BOUND_WAS"
+expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"
+
 finish

@@ -304,12 +304,7 @@ roster_pipe_unescape() {  # <stored value> -> the value as its author typed it
 # lifts every one of these off the source row by key. Before this set each of them held its own
 # name list: `clean()` cut `questions=` and `claims=` at 400 characters, and `adopt_write_row` took
 # `questions=` from no operand at all, so an adopted reader lost the field that made it a reader.
-#
-# ROSTER_SCALAR_FIELDS is every other key `roster_row` takes: prose, a path, an id, a word, a time.
-# tests/session-poker-4.test.sh §LIST reads the `case "$key"` of `roster_row` below and goes red on
-# a key in neither set, so a new field is classified the day it is added.
 ROSTER_LIST_FIELDS="files suites_allowed lands_on re_executes questions claims"
-ROSTER_SCALAR_FIELDS="status session name agent_id launched_at subagent_type model deliverable source duration progress cadence absent waiver suites_source teammate_id adopted_from amended extended held done reason tool_use_id plan lands_red red_evidence pushed row landed landed_at run_pid run_log run_head run_cmd run_started_at run_rc run_ended_at brief brief_sum"
 
 roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or a bare word
   local status="" session="" name="" agent_id="" launched_at="" subagent_type=""
@@ -863,6 +858,42 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 # reading an empty roster at the old address without complaint. The project root is the caller's,
 # already resolved (`project_root_or_refuse`); nothing here checks that the file exists.
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
+
+# A LAUNCH IS ONE EVENT IN ITS RUN'S LOG. The dispatch wall appends one `dispatch` event through the one appender
+# (lib/log.sh `log_append`) as it records the launch, to the log of the run whose brief the launch was given: the
+# brief stands at `<record>/briefs/<name>.md`, so the log is found with no read of the plan. The event carries the
+# row, the name, the role, the session, the call's id and the brief's path and sum, the contract the agent was given.
+# It writes no cell: a row's state and its agent are read from the log (lib/units.sh `_units_live`). A launch with no
+# row or no brief (a researcher, a probe) is no row's, and appends nothing. `cancel` takes the launch back for a
+# launch the wall refused after recording it, through the one writer of that event, lib/units.sh `units_dispatch_back`.
+roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
+  local r="$1" row brief name abs
+  line_field_v row "$r" row; line_field_v brief "$r" brief; line_field_v name "$r" name
+  [ -n "$row" ] && [ -n "$brief" ] && [ -n "$name" ] || return 0
+  case "$brief" in /*) abs="$brief" ;; *) abs="$BIONIC_ROOT/$brief" ;; esac
+  case "$abs" in */briefs/*.md) ;; *) return 0 ;; esac
+  [ -d "${abs%/briefs/*}" ] || return 0
+  # The criteria are summed as the plan reads them now, so a landing of this row can tell a criterion restated
+  # since from one that still reads as its writer was given it (lib/line.sh `_line_stale`).
+  # shellcheck source=/dev/null
+  ( . "$_RULING_LIB_DIR/log.sh" >/dev/null 2>&1 && . "$_RULING_LIB_DIR/reader.sh" >/dev/null 2>&1 || exit 0
+    RUN_LOG="$(reader_log_in "${abs%/briefs/*}")"; [ ! -L "$RUN_LOG" ] || exit 0
+    # `cancel` has ONE home, lib/units.sh `units_dispatch_back`; this delegates to it rather than write its own, so the
+    # event keeps a single writer (tests/one-reader.test.sh §WRITERS). The row's plan names the run whose log it goes to.
+    if [ "${2:-}" = cancel ]; then
+      _rde_plan="$(line_field "$r" plan)"; case "$_rde_plan" in ''|/*) ;; *) _rde_plan="$BIONIC_ROOT/$_rde_plan" ;; esac
+      declare -F units_dispatch_back >/dev/null 2>&1 && units_dispatch_back "$_rde_plan" "$row" "$name"
+      exit
+    fi
+    plan="$(line_field "$r" plan)"; case "$plan" in ''|/*) ;; *) plan="$BIONIC_ROOT/$plan" ;; esac; crit=""
+    if [ -f "$plan" ] && . "$_RULING_LIB_DIR/plan-read.sh" >/dev/null 2>&1; then
+      crit="$(plan_read_criterion_sums "$plan" | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "," : ""), $1, $2 }')"
+    fi
+    log_append dispatch "row=$row" "name=$name" \
+      "role=$(line_field "$r" subagent_type)" "session=$BIONIC_SID" "tool_use_id=$(line_field "$r" tool_use_id)" \
+      "brief=$brief" "sum=$(line_field "$r" brief_sum)" ${crit:+"criteria=$crit"} ) >/dev/null 2>&1
+  return 0
+}
 
 # ---------- THE ACK LEDGER OF A ROSTER (epic-23 wave-33 T10) --------------------------------------
 #

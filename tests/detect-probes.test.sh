@@ -1,8 +1,8 @@
 #!/bin/bash
-# DETECT PROBES — epic-17 wave-06 task S2 (spec R5/AC-8, AC-9; R8/AC-13).
+# DETECT PROBES.
 #
-# WHAT THIS SUITE OWNS. The two read-only probes added to
-# payload/scripts/lib/detect.sh at W6, and nothing else:
+# WHAT THIS SUITE OWNS. Two read-only probes of payload/scripts/lib/detect.sh, and
+# nothing else:
 #
 #   detect_plugin_load_state <plugin-id>   is the CLI actually loading this plugin
 #   detect_plugin_duplicates               two catalogs, one bare name
@@ -24,7 +24,7 @@
 #       <- the block layout above, carrying the failed status and the dependency
 #          Error line VERBATIM from f12-runtime-report.md:131-132. No live
 #          dependency-broken machine exists to capture (making one would
-#          uninstall bionic mid-wave, plan A-0.3), so the layout is inferred
+#          uninstall bionic), so the layout is inferred
 #          from the healthy capture and only the CLI's own words are quoted.
 #          Everything the parser keys on — the `❯` line, `Status:`, `Error:` —
 #          is measured; only the indentation of the Error line is inferred, and
@@ -139,7 +139,7 @@ expect_eq "…and so is a dependency in the same listing (not a bionic-only pars
   "load-state=loaded error=-" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $FIX_HEALTHY" -- detect_plugin_load_state superpowers@bionic)"
 
-# THE ROW THIS TASK EXISTS FOR (W5 F12): installed, green, and loading nothing.
+# THE ROW THIS SUITE EXISTS FOR: installed, green, and loading nothing.
 
 expect_eq "a plugin the listing does not name is absent, not unknown" \
   "load-state=absent error=-" \
@@ -152,10 +152,9 @@ expect_eq "'bionic@bionic-extras' is not 'bionic@bionic' (id matched whole, not 
 
 section "Group 2b: the same four states in the report's one-line rendering"
 #
-# THE REGRESSION THIS GROUP EXISTS FOR. The first cut of this parser was written
-# against the one-line rendering alone and passed everything below — while
-# answering `absent` against the real CLI, whose listing is the block format
-# Group 2 drives. Both families are asserted from here on, and neither is
+# THE REGRESSION THIS GROUP EXISTS FOR. A parser written against the one-line rendering
+# alone passes everything below while answering `absent` against the real CLI, whose
+# listing is the block format Group 2 drives. Both families are asserted, and neither is
 # allowed to be the only evidence for a state.
 
 expect_eq "one-line rendering: bionic@bionic is loaded" \
@@ -176,7 +175,7 @@ expect_eq "a glyphless one-line listing is still read, not called garbage" \
 
 section "Group 3: detect_plugin_load_state — every way of not knowing"
 #
-# A-3.2: any unrecognized shape is `unknown`, NEVER `loaded`. The cheapest
+# any unrecognized shape is `unknown`, NEVER `loaded`. The cheapest
 # possible bug in a probe like this is a parser that treats "I could not read
 # it" as "it is fine", because that reads green on exactly the broken machine
 # the probe was written for.
@@ -260,11 +259,11 @@ expect_match "with no seam set and no claude on PATH, the default is unknown (he
 expect_true "detect.sh names 'claude plugin list' as the seam's default" \
   /usr/bin/grep -q 'BIONIC_PLUGIN_LIST_CMD-claude plugin list' "$DETECT_SH"
 
-# AN EXPLICITLY-EMPTY SEAM IS HONOURED AS EMPTY (six-axis review C-3). `${VAR:-d}`
-# treats "" as unset and falls back to the default, so a suite that CLEARED the
-# variable instead of pointing it at a fixture reached the real CLI and passed —
-# the guard at the top of the probe was unreachable through its own seam. `${VAR-d}`
-# is the one-character difference: set-but-empty stays empty and meets the guard.
+# AN EXPLICITLY-EMPTY SEAM IS HONOURED AS EMPTY. `${VAR:-d}` treats "" as unset and falls
+# back to the default, so a suite that CLEARED the variable instead of pointing it at a
+# fixture would reach the real CLI and pass, the guard at the top of the probe
+# unreachable through its own seam. `${VAR-d}` is the one-character difference:
+# set-but-empty stays empty and meets the guard.
 EMPTY_SEAM="$(probe_run BIONIC_PLUGIN_LIST_CMD="" -- detect_plugin_load_state bionic@bionic)"
 expect_match "an explicitly-empty seam reaches the empty-command guard" \
   "load-state=unknown *" "$EMPTY_SEAM"
@@ -351,17 +350,16 @@ expect_match "CLAUDE_CONFIG_DIR is honoured when BIONIC_CLAUDE_HOME is not set" 
 
 section "Group 6b: detect_plugin_duplicates is BOUNDED, by the same runner (A-6.6 (b))"
 #
-# WHAT WAS UNBOUNDED. W6 S11 gave the load-state probe a bound and gave it ONE owner
-# (`detect_bounded`), on the stated ground that a probe bionic does not control can wedge
-# and take its caller with it. This probe was left out because it reads a file rather than
-# running the CLI — but the READ is `jq`, an external program, over a path that can sit on
-# a stalled mount, and S12 then put the probe on setup's `--list` path where a stranger
-# meets it before anything else has printed. A bound one of two probes has is a bound the
-# product does not have.
+# THE BOUND. The load-state probe has a bound and ONE owner (`detect_bounded`), on the
+# ground that a probe bionic does not control can wedge and take its caller with it. This
+# probe reads a file rather than running the CLI — but the READ is `jq`, an external
+# program, over a path that can sit on a stalled mount, and setup's `--list` path puts the
+# probe where a stranger meets it before anything else has printed. A bound one of two
+# probes has is a bound the product does not have.
 #
 # WHAT THE ANSWER MUST BE. Not silence: silence means "no duplicates", which is a claim a
-# probe that could not look has not earned (A-4.S2.8, the same rule the no-jq lane obeys).
-# So a timeout renders as the `dup=unknown … cause=` line S2 established, and every caller
+# probe that could not look has not earned (the same rule the no-jq lane obeys).
+# So a timeout renders as the `dup=unknown … cause=` line, and every caller
 # already knows that shape.
 
 SLOWJQ_BIN="$TMP/slowjq-bin"
@@ -372,7 +370,6 @@ for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${SLOWJQ_BIN}/${f##*/}" 2>
 # measure the degradation instead of the bound.
 SLEEP_REAL="$(command -v sleep 2>/dev/null)"
 [ -n "$SLEEP_REAL" ] && ln -sf "$SLEEP_REAL" "${SLOWJQ_BIN}/sleep"
-# (fixture-only check removed epic-18 W3 4/6: no production subject -- see ledger-detect-probes.md)
 
 # A jq that stalls on THE DUPLICATES PROGRAM ONLY. Every other jq call in the library — the
 # registry parses the same run makes — is the real one, so the arm measures this probe's
@@ -428,9 +425,8 @@ section "Group 6c: detect_marketplace_source_path — keyed on the installed nam
 # NEVER A FIXTURE KEYED LITERALLY "bionic". The registry is read through
 # `_detect_marketplace_name`, which resolves the name from installed_plugins.json's
 # own `bionic@<name>` key — a fixture that happened to be keyed "bionic" would pass
-# even against the OLD verbatim-omni body (`jq -r '.bionic.source...`), which is
-# exactly the defect L-DETECT/4.1 retired and the trap r1's highest-risk port #3
-# names. Every positive arm below registers under a NON-"bionic" marketplace name,
+# even against a verbatim-omni body (`jq -r '.bionic.source...`). Every positive arm
+# below registers under a NON-"bionic" marketplace name,
 # built at run time with `jq -n --arg` — no static fixture file, no hardcoded
 # `/Users/example` path.
 
@@ -484,8 +480,8 @@ expect_eq "BIONIC_CLAUDE_HOME reaches the same registry (the shared chain)" \
   "$FORK_SRC_PATH" \
   "$(probe_run BIONIC_CLAUDE_HOME="$CH_DIR_MP" -- detect_marketplace_source_path)"
 
-# THE DISCRIMINATOR (r1's highest-risk port #3, shown once). A fixture keyed
-# LITERALLY "bionic" cannot tell the adapted function apart from the old
+# THE DISCRIMINATOR, shown once. A fixture keyed
+# LITERALLY "bionic" cannot tell the adapted function apart from a
 # verbatim-omni body, because `_detect_marketplace_name` falls back to the
 # literal "bionic" whenever installed_plugins.json is absent — the same
 # stdout the fork fixture above proves only when a name-keyed registry is
@@ -511,8 +507,8 @@ section "Group 6d: the bound's own noise, and the bound without a group (T22)"
 # printed an over-budget row.
 #
 # AND THE SAME REFUSAL MADE THE BOUND WEAKER IN SILENCE. No group means `kill -- -$pid`
-# names a group that does not exist; the old `||` fallback then TERMed the direct child
-# and left the grandchild running — the exact outcome the group signal was added for.
+# names a group that does not exist; a `||` fallback that TERMs the direct child leaves
+# the grandchild running — the exact outcome the group signal is for.
 #
 # WHAT CAN AND CANNOT BE PINNED HERE, SAID PLAINLY. A real setpgid refusal cannot be
 # manufactured on this machine: 960 forks and eight parallel doctor-suite runs under the
@@ -741,7 +737,7 @@ printf '{"env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": 0}}\n' > "$AM_ROOT/.claude/s
 expect_eq "a local numeric 0 is an override, and the local file is the one named" \
   "env:auto-memory override=.claude/settings.local.json dir=none files=0" "$(am_probe)"
 
-# THE CLI'S OWN READING OF THE VALUE (wave-23 T14, critic C-6). The CLI lowercases and
+# THE CLI'S OWN READING OF THE VALUE. The CLI lowercases and
 # trims the value; "1", "true", "yes", "on" mean disable (so no override), and every
 # other value, "0", "false", "no", "off", the empty string and any unknown word, turns
 # memory back on.

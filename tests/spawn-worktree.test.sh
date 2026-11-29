@@ -41,7 +41,7 @@ REPO="${BIONIC_SCRIPTS_DIR}"
 SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 # expect_true, expect_false, expect_match are the framework's (tests/lib/assert.sh)
-# — S9b removed the private shadows here (AC-12); expect_match's glob semantics
+# — S9b removed the private shadows here; expect_match's glob semantics
 # and argument order (`<label> <glob> <actual>`) were already identical, so
 # every call site below binds unchanged.
 
@@ -58,9 +58,7 @@ export GIT_AUTHOR_NAME="Bionic Test" GIT_AUTHOR_EMAIL="test@example.invalid"
 export GIT_COMMITTER_NAME="Bionic Test" GIT_COMMITTER_EMAIL="test@example.invalid"
 unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
 
-# ---------------------------------------------------------------------------
 # Fixture builders
-# ---------------------------------------------------------------------------
 
 # A scratch repository shaped like a bionic-governed checkout: two commits, a
 # `.bionic/` state directory, and a .gitignore that keeps `.bionic/` and
@@ -184,7 +182,7 @@ section "Group 6: create — spawning from INSIDE a linked worktree"
 # a worktree must produce a SIBLING under the main checkout, not a worktree
 # inside a worktree. `main_root` is resolved via --git-common-dir regardless of
 # cwd, so the sibling's alias points at the MAIN checkout's `.bionic`, same as
-# if it had been spawned from the main checkout directly (D7).
+# if it had been spawned from the main checkout directly.
 
 R4="$(new_repo "$TMP/r4")"
 SHA4="$(sha_of "$R4")"
@@ -258,7 +256,7 @@ expect_match "the same repo is accepted once .bionic exists (the arm discriminat
 
 section "§DISK: create refuses when free disk is under the largest tree (wave-28 T9; D15, REQ-2)"
 #
-# The dispatch wall's worktrees ceiling went with the probe's budget line (D15). What it stood
+# The dispatch wall's worktrees ceiling went with the probe's budget line. What it stood
 # for is asked where a tree is made: `create` refuses when the project's volume has less free
 # space than the largest tree already there, naming both figures in KB. The figures are planted
 # (BIONIC_PROBE_DISK_FREE_KB, BIONIC_PROBE_TREE_KB); a disk is never filled. DISK.4 plants only
@@ -346,13 +344,13 @@ expect_eq "the attestation carries no alias= field here either" "0" \
 section "Group 9: remove — the companion verb"
 #
 # Teardown is never automatic and never deletes the branch: the merge decision
-# belongs to the orchestrator (D4), so `remove` gives back a tree and keeps the
+# belongs to the orchestrator, so `remove` gives back a tree and keeps the
 # work reachable.
 
 R7="$(new_repo "$TMP/r7")"
 SHA7="$(sha_of "$R7")"
 spawn_out "$R7" create "$SHA7" temp-work >/dev/null
-# D7: create planted a real alias — prove it is there before remove takes it,
+# create planted a real alias — prove it is there before remove takes it,
 # so the assertions below show something real was torn down.
 expect_true "the alias exists before remove" test -L "${R7}/.worktrees/temp-work/.bionic"
 OUT7="$(spawn_out "$R7" remove "${R7}/.worktrees/temp-work")"
@@ -407,7 +405,7 @@ mutate_check() {  # <label> <sed-expr> <verifier-fn> <expected-mutant-verdict>
   local label="$1" expr="$2" fn="$3" want="$4"
   local copy="$TMP/mutant.sh"
   cp "$SPAWN" "$copy"
-  # THE LIBRARY SHIPS BESIDE THE SCRIPT, so the copy gets it too (epic-22 wave-01, N1).
+  # THE LIBRARY SHIPS BESIDE THE SCRIPT, so the copy gets it too.
   # spawn-worktree.sh resolves the main checkout through lib/roots.sh's `worktree_root`
   # now — one resolver for a question three files used to answer separately — and it
   # refuses at the top when it cannot load it. A mutant alone in a temp directory would
@@ -556,7 +554,7 @@ printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/20-demo\n---\n#
 mkdir -p "$LR/.bionic/docs/record/wave-x"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$LR/.bionic/docs/record/wave-x/run.log"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$LPLAN" > "$LR/.bionic/tmp/engaged-${LSID}.state"
 
-# A BARE `land` (wave-28 T3, D9): the line lands a row with `ready`, and a person lands one with
+# A BARE `land`: the line lands a row with `ready`, and a person lands one with
 # `--by-hand --reason`; the bare verb names both, exits non-zero and moves nothing.
 LREFSB="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
 LBARE="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" 2>&1 )"; LBARE_RC=$?
@@ -889,7 +887,7 @@ printf '<!-- brief: rendered from row T2 for w45-T6; sum %064d; render it again 
 TRSUM="$(cksum < "$TRPLAN")"
 TROUT6="$(ws_create "$TRSID" "$TR" "$TRBASE" wt/45-T6 --for w45-T6)"
 expect_eq "(tv0) the create for a briefed name exits 0" "rc=0" "$(printf '%s\n' "$TROUT6" | tail -n1)"
-tr_trees() { grep '^run/v1|ev=tree|' "$TRREC/run.log" 2>/dev/null; }
+tr_trees() { grep '^run/v1|ev=tree|' "$TRREC/run.log" 2>/dev/null | log_untag; }
 expect_match "(tv1) one tree event: the brief's row, the tree from the root, its branch and base, the name" \
   "run/v1|ev=tree|row=T2|path=.worktrees/45-T6|branch=wt/45-T6|base=${TRBASE}|by=w45-T6|at=*" "$(tr_trees)"
 expect_eq "(tv2) …and only one" "1" "$(tr_trees | grep -c .)"
@@ -931,10 +929,10 @@ section "§ONEHOME: a row adding a load-once guard, a lookup or a field reader i
 mkdir -p "$LWAVE/tests/lib" "$LWAVE/payload" && cp "$REPO/tests/lib/lint.sh" "$LWAVE/tests/lib/" && cp -R "$REPO/payload/scripts" "$LWAVE/payload/"
 git -C "$LWAVE" add tests/lib payload && git -C "$LWAVE" commit -qm lint
 OHT="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T5 | tr ' ' '\n' | sed -n 's/^path=//p')"
-printf '%s\n' '[ -n "${_F:-}" ] || . "$d/f.sh"' 'g() { git rev-parse --git-common-dir; }' "v() { awk '{ for (i = 2; i <= NF; i++) if (index(\$i, k \"=\") == 1) print }'; }" > "$OHT/payload/scripts/p.sh"
+printf '%s\n' '[ -n "${_F:-}" ] || . "$d/f.sh"' 'g() { git rev-parse --git-common-dir; }' "v() { awk '{ for (i = 2; i <= NF; i++) if (index(\$i, k \"=\") == 1) print }'; }" 'git rev-parse --git-dir >/dev/null' > "$OHT/payload/scripts/p.sh"
 git -C "$OHT" add -A && git -C "$OHT" commit -qm copies
 OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --by-hand --reason r 2>&1 )"; OHC=$?
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
-  "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
+  "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
 finish

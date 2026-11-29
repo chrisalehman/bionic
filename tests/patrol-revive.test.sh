@@ -12,27 +12,21 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1), for engage_marker below.
+# The one bound-marker builder, for engage_marker below.
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
-# THE MERGED ENTRY POINT (epic-23 wave-11, T12). This monitor is a FUNCTION now —
+# THE MERGED ENTRY POINT. This monitor is a FUNCTION —
 # `stop_patrol_revive` in payload/scripts/lib/stop.sh — and the process that runs it is
 # hooks/stop.sh. Every fixture below drives that process.
 HOOK="${BIONIC_PATROL_REVIVE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
 
-# THE SOURCE THE THREE FILE-READING ARMS BELOW ASK (epic-23 wave-11, T12). This
-# gate's body lives in payload/scripts/lib/stop.sh now; $HOOK is the process that
-# runs it. An arm that reads TEXT reads the library, an arm that DRIVES drives the
-# hook, and the two are named separately so neither can silently read the other.
+# HOOK_SRC: the library the TEXT-reading arms read, apart from the process HOOK drives, as in
+# tests/patrol-duties-gate.test.sh.
 HOOK_SRC="${BIONIC_PATROL_REVIVE_SRC_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh}"
 
-# pass/fail were pure-rename shadows of the framework's ok/no; the suite's own
-# explicit TOTAL=$((TOTAL + 1)) lines (including the ones inside
-# expect_quiet/expect_block/expect_reason_names below) are dropped too since
-# ok/no already increment it (S7, AC-12). expect_quiet/expect_block/
-# expect_reason_names are suite-specific helpers (not owned names) rebuilt on
-# the framework's ok/no.
+# expect_quiet/expect_block/expect_reason_names are suite-specific helpers (not owned names)
+# built on the framework's ok/no, which count every assertion.
 
 command -v jq >/dev/null 2>&1 || { echo "patrol-revive: jq absent — suite cannot run"; exit 1; }
 
@@ -46,7 +40,7 @@ bash -n "$HOOK" || { echo "patrol-revive: $HOOK does not parse — suite refuses
 
 SID="11111111-2222-3333-4444-555555555555"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # pr_page <plan> <header lines, or ""> <event>... -> a page at 15 and its run's log, one line per event at
 # increasing instants: the log is where a run at 15 keeps its step, so the page holds its header alone.
@@ -73,7 +67,7 @@ pr_iso() {  # <seconds ago> -> ISO-8601 Z
   date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# ---------- driving the hook ----------
+# driving the hook
 
 # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (A-probe-2).
 PR_ERRFILE="$(mktemp)"
@@ -90,7 +84,7 @@ section "Group 6: registration"
 # A hook with a suite, a run line and no registration is installed, green in its
 # own suite, and never fired.
 #
-# THE CHANNEL MOVED (bionic 1.4.0, task ADOPT, spec AC-7). It was registered in the
+# THE CHANNEL MOVED (bionic 1.4.0, task ADOPT). It was registered in the
 # governing skill's frontmatter, which is what made this monitor share the failure mode
 # it monitors: three of the four events that kill a Patrol also deregistered the hook,
 # silently and at the same moment. It is in hooks/hooks.json now and survives all four —
@@ -181,7 +175,7 @@ fire "$WL"
 expect_eq "WL7 …and the next turn end does not say it again" "0" "$(wl_lines)"
 kill "$WL_LIVE" 2>/dev/null
 
-# ---------- the header's own honesty about its backstop ----------
+# the header's own honesty about its backstop
 #
 # The retired sentence claimed the CLI overrides this hook "after 8 consecutive blocks".
 # It cannot: `stop_hook_active` guarantees exactly one block per turn and the re-entry

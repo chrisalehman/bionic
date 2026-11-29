@@ -39,11 +39,13 @@ Governs non-trivial engineering work. Every run declares a triple — `<intent> 
 
 **No ceremony.** Do everything necessary, once. A task, check, review or approval earns its place only if it can fail in a way nothing already run can: never re-run a suite a gate already runs, never re-review a fix that carries its own red test. Read the record before you dispatch, and cite what is done.
 
+**The clean design first.** Default to, and recommend, the most architecturally elegant design from first principles, starting from whether the thing should exist at all. A patch on the existing design is a fallback, named as one, with what it leaves in place.
+
 **Decisions.** Every decision you put to the user, at any step and with no run open, goes through the `decision` skill: invoke it, never restate its shape or its rule. It says whose call it is, the short form it takes by default, and that one question goes in a message. The Step-1 and Step-2 interviews are its heaviest users. An ask that holds the run is recorded in the run's register by its verb before it is put to the user — a decision by `decisions put D<n> '<what is decided>'` — so the sitrep cannot miss it. Approvals wait for the release approval card (`release-approval`, answered by `reply`).
 
 **Iron law.** No commit without evidence from the current step. The evidence gate reads the run's step from its log and asks that step's evidence only — it never re-checks earlier steps, so a skipped step is caught by review, not by code.
 
-**Bulk reference.** Artifact shape and authoring detail live in `skills/canonical-sdlc/operational-rules.md`, beside this file, and the version history in the CHANGELOG. Read it when you need the detail this file compresses; nothing loads it for you.
+**Bulk reference.** Artifact shape and authoring detail live in `skills/canonical-sdlc/operational-rules.md` beside this file, the version history in the CHANGELOG; read it for the detail, as nothing loads it for you.
 
 ## Load-time announcement
 
@@ -123,8 +125,7 @@ Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. 
 The first five are lifecycle artifacts and are gated: the governing-skill hook enforces
 frontmatter on them and blocks a canonical artifact written anywhere else. `record/` and
 `ideas/` are **operational** — nothing loads them, nothing validates them, and they are reached
-only by citing a path. That is the whole distinction, and it is the boundary test applied to
-this tree: growth in the gated dirs is governed, growth in the operational ones is free.
+only by citing a path: growth in the gated dirs is governed, growth in the operational ones is free.
 
 **Three artifacts, three steps** — Steps 1–3 write exactly one
 artifact apiece, chained requirement → criterion → design decision → test → evidence.
@@ -134,17 +135,14 @@ provenance and acceptance criteria written so a "fails when" is nameable, plus N
 2 writes `wave-NN-<slug>.spec.md`: the technical design (domain model, architecture, ownership
 table, rejected alternatives), the Test design table, and ADR pointers. Step 3 writes
 `wave-NN-<slug>.plan.md`: tasks, sequencing and one section per task; its criteria are Step 2's
-Test design rows, read in place. Requirements live beside the spec, both under
-`specs/epic-NN-<slug>/` — the governing-skill hook validates `*.requirements.md` frontmatter the
+Test design rows, read in place in the spec. The governing-skill hook validates `*.requirements.md` frontmatter the
 same way it validates `*.spec.md`, minus the design three-way rule (that stays spec-only). Each
 of the three opens with a `## Goal` section — one concise paragraph, first after the title — and a governing-skill arm at `scale: wave` or `scale: epic` refuses a
 write whose first section is not Goal, or whose Goal section is empty.
 
 **Anything a proof cites as evidence goes in `record/`, never `tmp/`.** Auditor reports,
 review records, test-run captures — the run's log names them by path, so
-they must outlive the run that produced them. `tmp/` is wiped at Step 8 and takes its contents
-with it — everything, that is, except a live session's own keyed state, which the wipe spares
-by owner liveness, not file name. Give an agent a `record/` path in its brief.
+they must outlive the run that produced them. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
 
 Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:`. A missing one blocks the write. Artifacts never declare `mode:`. Plan files additionally carry `walk: required | exempt` — Step 0's derivation, and the key the Verify gate reads — Step 0's `design-interview:` value beside it, `regression:` (`yes` or `no`, Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write, but a `walk:` value outside the enum blocks.
 
@@ -205,7 +203,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 
 **`canonical-sdlc-governing-skill.sh`** (`PreToolUse|Write,Edit`) blocks any artifact under `<docs-root>/{specs,plans,adrs,incidents}/` lacking `governing-skill:` frontmatter, and blocks a `mode:` line, a missing or non-enum triple, a missing flag or `model_plan`, a `walk:` value outside `required|exempt`, or a plan part no person wrote (`steps/3.md`). On a **spec** artifact at `scale: wave` or `scale: epic` it also blocks a write satisfying no arm of the three-way design rule: no flush-left `## Design` in place, no `design:` pointer resolving to a real file that itself carries a flush-left `## Design` (a dangling path, a target without the section, and a `..` component each fail the arm), and no `design-waived:` token. A `design:` pointer that is present is validated on the unwaived path whether or not the spec also carries its own section. On the same wave/epic **spec** it also blocks, from `sdlc-step ≥ 3` only, an `adrs:` frontmatter line naming a path (or several, joined by ` · `) that does not resolve to a real file — the momentous-ADR pointer D6 requires; below `sdlc-step 3` the arm is silent, since the ADR is drafted alongside the spec that names it. Plans and every task-scale artifact are untouched by it. Minimum-consistency checks are log-only, and log `user-overridden` in place of a minimum violation when frontmatter carries `rigor-override:` — presence only; the marker's fields are never validated, and it does not quiet a malformed `rigor-minimum:` value in `config.yaml`.
 
-**Known holes — do not mistake these for enforcement.** Flag *values* are never checked, only presence. A proof names a record, so a record written for tests never run passes unseen. The fact gate knows who answered which question about which code, never that the answer is right, and a hand-typed `git merge` meets no gate: only the step advance, the integrate row and close-out ask it.
+**Known holes — do not mistake these for enforcement.** Flag *values* are never checked, only presence. A proof names a record, so a record written for tests never run passes unseen. The fact gate knows who answered which question about which code, never that the answer is right, and only the step advance, the integrate row and close-out ask it; only a changed seal holds `git merge`.
 
 ## Diagrams
 

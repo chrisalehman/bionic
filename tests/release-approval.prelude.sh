@@ -48,7 +48,7 @@ S46_LIB="${FC_LIB}/proof.sh"
   || { echo "release-approval.prelude.sh: cannot load $RA_HERE/session-poker.prelude.sh" >&2; exit 1; }
 POKE_BOUND=180
 
-# ---------- the world ----------
+# the world
 RFC="$(make_repo final)" || { echo "release-approval.prelude.sh: the final fixture was not made" >&2; exit 1; }
 git -C "$RFC" config user.email t@example.com; git -C "$RFC" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RFC/.gitignore"
@@ -149,13 +149,17 @@ FC_WD='all default'
 FC_WR='all recommended'
 fc_typed "$FC_WD" "$FC_WR"
 
+# The fixture world declares no channel, so a page that opened an ask prints the no-channel line (lib/owed.sh
+# `owed_unheard`) on stderr; the rows read the rest of stderr, so the one reader drops that line, whole, by its text.
+FC_UNHEARD="$(bash -c '. "$1/owed.sh"; owed_unheard' _ "$FC_LIB")"
+fc_err() { /usr/bin/grep -vxF -- "$FC_UNHEARD" "$TMPROOT/fc.err" || true; }  # -> the run's stderr without that line
 fc_page() {  # [<arg>...] -> FC_RC, FC_OUT (stdout), FC_ERR (stderr) of `release-approval <arg>... <plan>`, as this session
   ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" release-approval "$@" "$PFC" ) > "$TMPROOT/fc.out" 2> "$TMPROOT/fc.err"
-  FC_RC=$?; FC_OUT="$(cat "$TMPROOT/fc.out")"; FC_ERR="$(cat "$TMPROOT/fc.err")"
+  FC_RC=$?; FC_OUT="$(cat "$TMPROOT/fc.out")"; FC_ERR="$(fc_err)"
 }
 fc_card() {  # <verb> -> FC_RC, FC_OUT, FC_ERR of card.sh <verb> <plan>, run in the repository as this session
   ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$CARD" "$1" "$PFC" ) > "$TMPROOT/fc.out" 2> "$TMPROOT/fc.err"
-  FC_RC=$?; FC_OUT="$(cat "$TMPROOT/fc.out")"; FC_ERR="$(cat "$TMPROOT/fc.err")"
+  FC_RC=$?; FC_OUT="$(cat "$TMPROOT/fc.out")"; FC_ERR="$(fc_err)"
 }
 fc_pages() { ( cd "$FC_REC" && ls release-approval-*.md 2>/dev/null ) | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'; }
 fc_table() { /usr/bin/grep '^release-approval/v1|dec=' "$FC_REC/release-approval-$FC_H8.md" 2>/dev/null; }  # the record's replay table

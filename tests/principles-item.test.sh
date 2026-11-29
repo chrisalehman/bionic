@@ -1,5 +1,5 @@
 #!/bin/bash
-# THE PRINCIPLES ITEM — wave-27 task T7 (spec D16, REQ-9, AC-9.1 to AC-9.4).
+# THE PRINCIPLES ITEM.
 #
 # WHAT THIS SUITE OWNS. The `working-principles` setup item end to end: the
 # marker block bionic owns in the user's own `<claude home>/CLAUDE.md`, the
@@ -19,7 +19,7 @@
 # fixture is SYNTHESIZED, and each pins one thing:
 #   - the planted CLAUDE.md ends in a BLANK LINE, which is the shape a hand-kept
 #     markdown file most often has and the one a strip that eats "the separator
-#     above the block" gets wrong by one byte (AC-9.3's failure mode);
+#     above the block" gets wrong by one byte;
 #   - the no-file home pins "created only on a yes", and "gone again after
 #     remove", which a planted file cannot;
 #   - the edited fixture is a consented block with one line added INSIDE the
@@ -432,7 +432,7 @@ remove_run "$SB_RBS" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_eq "REMOVE: a CLAUDE.md that held only the block is gone after remove" "no" \
   "$(path_exists "$SB_RB/.claude/CLAUDE.md")"
 # The standalone door has no shipped text, so it cannot tell the block is
-# unedited, and the deletion rule needs that (wave-27 T40): the file stays, empty.
+# unedited, and the deletion rule needs that: the file stays, empty.
 expect_eq "REMOVE: the claude home itself survives" "yes" "$(path_exists "$SB_RB/.claude")"
 
 section "§EDITED: an edited span is bionic's — setup replaces it and asks nothing (AC-7.2)"
@@ -478,8 +478,8 @@ section "§CUT-SHORT: a write that fails partway changes nothing (wave-27 T40)"
 # The limit binds every write the child makes, the interpreter's own included:
 # /bin/bash 3.2 (the shebang's, and tests/run.sh's pin) stages each here-document
 # and here-string in a temp file, and setup reads its checks table (about 4 KB)
-# through one. Under 2 KB setup died there, before the write this row is about,
-# and said there was nothing to set up (T80). So setup's row runs at 32 KB, well
+# through one. Under 2 KB setup dies there, before the write this row is about,
+# and says there is nothing to set up. So setup's row runs at 32 KB, well
 # above the interpreter's own files, against a user's file near 90 KB.
 
 plant_big() {  # <file> [lines] — the user's own lines, 300 (about 9 KB) unless told
@@ -516,8 +516,7 @@ expect_contains "CUT-SHORT: …and setup says it could not write it" "could not 
 section "§MALFORMED: markers that do not pair up are refused by every door (wave-27 T40)"
 #
 # Each shape is the user's file; each door is answered yes; each must write
-# nothing and name the line it found. Probe shapes from review pass 9 (probe-lib
-# cases 3, 4, 5, 6).
+# nothing and name the line it found.
 
 plant_shape() {  # <file> <shape>
   mkdir -p "${1%/*}"
@@ -607,7 +606,7 @@ expect_same_bytes "REMOVE-EDITED: …and a no keeps them" "$TMP/res-before.md" "
 
 section "§DELETE: the file goes only when it held the unedited block and nothing else"
 #
-# The rule (wave-27 T40, the orchestrator's ruling on A-T40.2): remove deletes
+# The rule: remove deletes
 # CLAUDE.md when, and only when, the strip succeeded, the block was `present`,
 # and nothing else is left. Who created the file is not asked. A file with no
 # block is never touched; an edited block's emptied file stays; the standalone
@@ -627,7 +626,7 @@ D3_OUT="$(remove_run "$SB_D3" y)"
 expect_contains "DELETE: a once-empty file holding the unedited block alone is announced as a deletion" "delete the file" "$D3_OUT"
 expect_eq "DELETE: …and is gone" "no" "$(path_exists "$SB_D3/.claude/CLAUDE.md")"
 
-# 2. A file with NO block, 0 bytes (review probe-lib case 12): never touched.
+# 2. A file with NO block, 0 bytes: never touched.
 SB_D0="$(new_bare_home)"; : > "$SB_D0/.claude/CLAUDE.md"
 D0_OUT="$(remove_run "$SB_D0" y)"
 expect_absent "DELETE: a 0-byte file with no block is not asked about" "[y/N]" "$D0_OUT"
@@ -664,8 +663,7 @@ expect_contains "READ-ONLY: …and says why" "read-only" "$RO_RM"
 chmod 644 "$SB_RO/.claude/CLAUDE.md"
 
 section "§EDITED-STATE: an edited span is a state, not a finding — and the --all page names its update"
-# Inverted at wave-31 T10: the --all page used to leave an edited block off ("an edited
-# block is the user's"); bionic's span is now replaced by setup, so the page names it.
+# bionic's span of an edited block is replaced by setup, so the --all page names it.
 
 expect_absent "EDITED-STATE: doctor's edited row is not a fault" "✗" "$ROW_E"
 expect_absent "EDITED-STATE: doctor's edited row does not call the difference the user's own edit" "your own edit" "$ROW_E"
@@ -819,9 +817,9 @@ expect_contains "SHOWN: …and says so" "changed since it was shown" "$CS_OUT"
 
 section "§T51-NUL: a file holding a NUL byte is not text, and nothing reads it as the block alone"
 #
-# Review pass 21 F5: `/bin/bash` 3.2's `read` cuts a line at a NUL byte, so
-# `<end marker>\0mine` read as the end marker alone, the file as "the unedited
-# block and nothing else", and remove deleted it with the user's `mine` in it.
+# `/bin/bash` 3.2's `read` cuts a line at a NUL byte, so `<end marker>\0mine`
+# would read as the end marker alone, the file as "the unedited block and
+# nothing else", and remove would delete it with the user's `mine` in it.
 # Every row runs under `/bin/bash` explicitly AND under the bash on PATH. Every
 # run is under `env -i`, HOME, ZDOTDIR, CLAUDE_CONFIG_DIR and BIONIC_CLAUDE_HOME
 # in the sandbox, PATH the stub and the system directories. The NUL is made with
@@ -863,8 +861,7 @@ for T51_SH in $T51_BASHES; do
   N_SA="$(printf 'y\n' | t51_run "$T51_SH" "$SB_N" "$TMP/standalone/remove.sh" --only "$ITEM")"
   expect_same_bytes "NUL (${T51_TAG}): the standalone door leaves it byte-identical" "$TMP/n-before" "$N_F"
   # remove --all, over a page of its own: the pre-plugin skill copy `legacy-skill-copy`
-  # offers (wave-27 T82 — tool rows, which the claude stub used to make present, are
-  # never on the page now).
+  # offers (tool rows are never on the page).
   mkdir -p "$SB_N/.claude/skills/canonical-sdlc"; printf -- '---\nname: canonical-sdlc\n---\n' > "$SB_N/.claude/skills/canonical-sdlc/SKILL.md"
   N_ALL="$(printf 'y\n' | t51_run "$T51_SH" "$SB_N" "$REMOVE_SH" --all)"
   expect_contains "NUL (${T51_TAG}): the --all page printed (the rows below are not vacuous)" "Do all of the above?" "$N_ALL"
@@ -933,12 +930,12 @@ sed 's/a directory/a folder/' "$REMOVE_SH" > "$TMP/remove-mutant.sh"
 expect_true "COPIES: the mutant copy still parses" bash -n "$TMP/remove-mutant.sh"
 expect_ne "COPIES: …and its _rm_regular no longer matches (the pin can go red)" \
   "$LIB_REG" "$(fn_body "$TMP/remove-mutant.sh" _rm_regular)"
-# The _rm_marker_faults pin gets its own mutant (wave-27 T55, review pass 32 F6).
+# The _rm_marker_faults pin gets its own mutant.
 sed 's/a second block (the first/a second marker block (the first/' "$REMOVE_SH" > "$TMP/remove-mutant-chk.sh"
 expect_true "COPIES: the faults mutant still parses" bash -n "$TMP/remove-mutant-chk.sh"
 expect_ne "COPIES: …and its _rm_marker_faults no longer matches (the pin can go red)" \
   "$LIB_CHK" "$(fn_body "$TMP/remove-mutant-chk.sh" _rm_marker_faults)"
-# The link resolver `_rm_regular` calls is deps.sh's, body for body (T55, F6).
+# The link resolver `_rm_regular` calls is deps.sh's, body for body.
 LIB_LNK="$(fn_body "${PAYLOAD}/scripts/lib/deps.sh" bionic_link_target)"; RM_LNK="$(fn_body "$REMOVE_SH" bionic_link_target)"
 expect_nonempty "COPIES: bionic_link_target's body reads out of deps.sh" "$LIB_LNK"
 expect_eq "COPIES: remove.sh's bionic_link_target is deps.sh's" "$LIB_LNK" "$RM_LNK"
@@ -947,7 +944,7 @@ expect_true "COPIES: the resolver mutant still parses" bash -n "$TMP/remove-muta
 expect_ne "COPIES: …and its bionic_link_target no longer matches (the pin can go red)" \
   "$LIB_LNK" "$(fn_body "$TMP/remove-mutant-lnk.sh" bionic_link_target)"
 # The NUL test, the one line both copies refuse a NUL byte with, held to the
-# library's line by itself, so a mutant on that line alone moves it (T55, F6).
+# library's line by itself, so a mutant on that line alone moves it.
 nul_line() {  # <body> — the line of a body that tests for a NUL byte
   local line
   while IFS= read -r line; do case "$line" in *"tr -d '\\000'"*) printf '%s' "$line"; return 0 ;; esac; done <<< "$1"

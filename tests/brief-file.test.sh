@@ -51,7 +51,7 @@ O="$(cm old)"; A="$(cm a)"; B="$(cm b)"; C="$(cm c)"; HD="$(cm head)"
 REC="$BR/.bionic/docs/record/wave-01-fixture"; BD="$REC/briefs"; mkdir -p "$BD"
 BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${BP%/*}"
 { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\nbase-sha: %s\n---\n\n# fixture\n\n' "${O:0:9}"
-  printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  plan_fixture_head
   printf '| T1 | 4 | build | the build with a section | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
   printf '| T2 | 4 | build | the build with none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
@@ -155,15 +155,15 @@ expect_contains "B0 setup: the gate promises the fixture suite 700 s, read as th
   "$(bash -c '. "$1/payload/scripts/lib/gate.sh" && _gate_store && _gate_promise shared.test.sh "$2"' _ "$BIONIC_SCRIPTS_DIR" "$BR")"
 poke "$BR" brief T1 bar-T1
 expect_eq "B1 a row with one suite over the bar renders (exit 0)" "0" "$RC"
-expect_eq "B2 the suite is left out of the landing set, the one under the bar stays" "Lands-on: a.test.sh" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
+expect_eq "B2 the suite is left out of the landing set, the one under the bar stays" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
 expect_eq "B3 …and kept in the row's suites" "Suites: a.test.sh, shared.test.sh" "$(grep '^Suites:' "$BD/bar-T1.md")"
 expect_contains "B4 …and named on a line of the brief, with its promise and the bar" \
   "shared.test.sh promises 700s, over the landing bar of 600s" "$(cat "$BD/bar-T1.md")"
 poke "$BR" brief T2 bar-T2
-expect_eq "B5 a row whose suites are all under the bar lands on them all (beside B2, the same reader)" "Lands-on: b.test.sh" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
+expect_eq "B5 a row whose suites are all under the bar lands on them all (beside B2, the same reader)" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
 expect_absent "B5b …and no line names a bar" "landing bar" "$(cat "$BD/bar-T2.md")"
 bar_cost b.test.sh 700; poke "$BR" brief T2 bar-T2
-expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
+expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
 # THE BAR IS JUDGED QUIET: the same kept lines print the same verdict at a busy load and at a quiet one. 400, 400 and 700
 # seconds under load 1, 1 and 4 promise 400 at a quiet load and 700 (the largest kept) at load 5; three 1000s under load 1
 # are over the bar at every load.
@@ -177,13 +177,13 @@ bar_at() {  # <busy now> <name> -> the brief of T1 rendered under that load
 bar_loaded shared.test.sh 400:1 400:1 700:4; bar_loaded a.test.sh 5:1 5:1 5:1
 bar_at 5 bar-busyq-T1; bar_at 0 bar-calmq-T1
 expect_eq "B7 a suite whose kept lines promise 700 s at load 5 stays in Lands-on at load 5: the bar asks it quiet, 400 s" \
-  "Lands-on: a.test.sh, shared.test.sh" "$(grep '^Lands-on:' "$BD/bar-busyq-T1.md")"
-expect_eq "B7b …and at load 0 the brief is the same" "Lands-on: a.test.sh, shared.test.sh" "$(grep '^Lands-on:' "$BD/bar-calmq-T1.md")"
+  "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyq-T1.md")"
+expect_eq "B7b …and at load 0 the brief is the same" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmq-T1.md")"
 expect_absent "B7c …and no line names a bar at either load" "landing bar" "$(cat "$BD/bar-busyq-T1.md" "$BD/bar-calmq-T1.md")"
 bar_loaded shared.test.sh 1000:1 1000:1 1000:1
 bar_at 5 bar-busyo-T1; bar_at 0 bar-calmo-T1
-expect_eq "B8 a suite over the bar at a quiet load is left out at load 5" "Lands-on: a.test.sh" "$(grep '^Lands-on:' "$BD/bar-busyo-T1.md")"
-expect_eq "B8b …and at load 0, the same" "Lands-on: a.test.sh" "$(grep '^Lands-on:' "$BD/bar-calmo-T1.md")"
+expect_eq "B8 a suite over the bar at a quiet load is left out at load 5" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyo-T1.md")"
+expect_eq "B8b …and at load 0, the same" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmo-T1.md")"
 expect_contains "B8c …named with its promise at load 5" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-busyo-T1.md")"
 expect_contains "B8d …and at load 0 the same line" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-calmo-T1.md")"
 
@@ -195,7 +195,7 @@ LR="$(make_repo lands-one)"; git -C "$LR" config user.name "Dana Fixture"; git -
 LREC="$LR/.bionic/docs/record/wave-01-fixture"; LBD="$LREC/briefs"; mkdir -p "$LBD"
 LP="$LR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${LP%/*}"
 { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'
-  printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  plan_fixture_head
   printf '| T1 | 4 | build | the first build | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n\n'
   printf '## T11 — a fix whose section names suites\n\nsuites: x.test.sh, y.test.sh\nlands-on: x.test.sh, y.test.sh\n\n'
   printf '## T14 — a fix whose section names a suite the gate promises long\n\nsuites: x.test.sh, y.test.sh\n\n'
@@ -221,7 +221,7 @@ ta_add "$LR" T11 4 build "Fix T11. The defect is gone." bionic:implementor '—'
 LO_OUT="$OUT"
 expect_eq "LO0 setup: the row is born (exit 0)" "0" "$RC"
 poke "$LR" brief T11 lo-T11
-expect_eq "LO1 AC-3.1 the brief of a row whose section names suites lands on them" "Lands-on: x.test.sh, y.test.sh" "$(lo_lands lo-T11)"
+expect_eq "LO1 AC-3.1 the brief of a row whose section names suites lands on them" "Lands-on: x.test.sh, y.test.sh  # the landing runs these once" "$(lo_lands lo-T11)"
 expect_eq "LO1b …and its birth names the same suites, not none" "task-add — T11 lands on x.test.sh, y.test.sh." "$(lo_born T11)"
 expect_absent "LO1c …and does not say it lands none (beside LO1b, the same line)" "lands none" "$(lo_born T11)"
 
@@ -229,14 +229,14 @@ lo_cost y.test.sh 700
 ta_add "$LR" T14 4 build "Fix T14. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l4.sh" --born "$LO_REC#2"
 LO_OUT="$OUT"
 poke "$LR" brief T14 lo-T14
-expect_eq "LO2 a suite over the landing bar leaves the brief's Lands-on" "Lands-on: x.test.sh" "$(lo_lands lo-T14)"
+expect_eq "LO2 a suite over the landing bar leaves the brief's Lands-on" "Lands-on: x.test.sh  # the landing runs these once" "$(lo_lands lo-T14)"
 expect_contains "LO2b …and the birth names the same set" "task-add — T14 lands on x.test.sh." "$(lo_born T14)"
 expect_contains "LO2c …and says the suite left out for the bar, as the brief does" "y.test.sh promises 700s, over the landing bar of 600s" "$(lo_born T14)"
 
 ta_add "$LR" T12 4 build "Fix T12. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l2.sh, tests/f.test.sh" --born "$LO_REC#3"
 LO_OUT="$OUT"
 poke "$LR" brief T12 lo-T12
-expect_eq "LO3 a section naming none falls back on the Files cell's suite in the brief" "Lands-on: f.test.sh" "$(lo_lands lo-T12)"
+expect_eq "LO3 a section naming none falls back on the Files cell's suite in the brief" "Lands-on: f.test.sh  # the landing runs these once" "$(lo_lands lo-T12)"
 expect_eq "LO3b …and the birth says the same" "task-add — T12 lands on f.test.sh." "$(lo_born T12)"
 
 ta_add "$LR" T13 4 build "Fix T13. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l3.sh" --born "$LO_REC#4"
@@ -265,7 +265,9 @@ chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"
 : > "$TMPROOT/wall.jsonl"
 WALL="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
-wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny reason), WROW (the roster row, its clock off)
+# WROW is the live launch line: the wall records a launch `launching` before it judges it and closes a refusal `refused`,
+# and neither is a row any reader counts, so both are read past.
+wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny reason), WROW (the live roster row, its clock off)
   local p; rm -f "$(roster_of "$NR")"
   p="$(jq -n --arg s "$SID" --arg c "$NR" --arg t "$TMPROOT/wall.jsonl" --arg n "$1" --arg y "$2" --arg pr "$3" \
     '{session_id:$s, transcript_path:$t, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Agent", tool_use_id:"toolu_wall",
@@ -273,7 +275,7 @@ wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny rea
   WOUT="$(printf '%s' "$p" | ( cd "$NR" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$WALL" 2>"$TMPROOT/wall.err" ))"; WST=$?
   WR="$(printf '%s' "$WOUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null)"
   if [ -n "$WR" ]; then WV=deny; elif [ "$WST" -eq 0 ]; then WV=allow; else WV="exit$WST"; WR="$(cat "$TMPROOT/wall.err")"; fi
-  WROW="$(grep -v '^#' "$(roster_of "$NR")" 2>/dev/null | tail -1 | tr '|' '\n' | grep -v '^launched_at=' | tr '\n' '|')"
+  WROW="$(grep -v '^#' "$(roster_of "$NR")" 2>/dev/null | grep -vE '^roster-state/[^|]*\|status=(launching|refused)\|' | tail -1 | tr '|' '\n' | grep -v '^launched_at=' | tr '\n' '|')"
 }
 said_as() {  # <the verdict a row expects> -> it, or the verdict given with the wall's own words
   if [ "$WV" = "$1" ]; then printf '%s' "$1"; else printf '%s — %s' "$WV" "$WR"; fi
@@ -290,7 +292,7 @@ NCONTRACT="$WROW"
 wall w01-N1 bionic:implementor "$(tail -n +2 "$NR/$NB")"
 expect_eq "N2 the same row dispatched with its brief pasted and no file named is refused" "deny" "$(said_as deny)"
 expect_contains "N2b …the refusal names the render that fixes it" "session-poker.sh brief N1 w01-N1" "$WR"
-expect_absent "N2c …and no roster row is written (beside N1's, the same reader)" "name=w01-N1" "$WROW"
+expect_absent "N2c …and no live roster row is written (beside N1's, the same reader)" "name=w01-N1" "$WROW"
 cp "$NR/$NB" "$NBD/w01-N1-r2.md"
 wall w01-N1-r2 bionic:implementor ".bionic/docs/record/wave-01-fixture/briefs/w01-N1-r2.md"
 expect_eq "N3 a brief rendered for another name is refused" "deny" "$(said_as deny)"

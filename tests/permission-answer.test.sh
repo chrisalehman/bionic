@@ -72,7 +72,7 @@ NL=$'\n'
 ALL_OUT="$SANDBOX/all-answers.txt"
 : > "$ALL_OUT"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # make_project <name> <bound|none> -> the project dir. A git repo whose main checkout holds the
 # run's working branch, so `worktree_checkout_of` answers with the main root (the A13 shape: a
@@ -89,7 +89,7 @@ make_project() {
   git -C "$dir" checkout -q -b "$BRANCH" 2>/dev/null
   git -C "$dir" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
   # The two trees the sections name are LINKED WORKTREES of the project, as `create` makes
-  # them: a recorded path counts only when git lists it as one (wave-25 T18, §A2b).
+  # them: a recorded path counts only when git lists it as one.
   git -C "$dir" worktree add -q -b wt/25-T1 "$dir/.worktrees/25-T1" HEAD >/dev/null 2>&1
   git -C "$dir" worktree add -q -b wt/25-T9 "$dir/.worktrees/25-T9" HEAD >/dev/null 2>&1
   plan="$dir/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md"
@@ -640,7 +640,7 @@ section "§A17 a credential store is refused through any path that reaches it"
 
 # The reserved table used to be asked about the path a file tool TYPED, so a Read through a
 # symlink into ~/.ssh was allowed (review B3a). The hook now asks about the resolved path as
-# well, and either spelling matching is a credentials denial (wave-25 T17).
+# well, and either spelling matching is a credentials denial.
 A17P="$(make_project a17 bound)"
 A17T="$A17P/.worktrees/25-T1"
 add_roster_row "$A17P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor "$(record_of "$A17P")/T1.md"
@@ -683,7 +683,7 @@ section "§A18 a read-only agent's report is a root only inside what the lead ho
 # The roster's deliverable= became the reader's write root with no containment test, so a
 # report named under the main checkout's hooks/ or in another writer's tree was writable
 # (review S1). It now counts only when it is a file inside the run's record directory or the
-# session scratch; otherwise it contributes no root (wave-25 T17).
+# session scratch; otherwise it contributes no root.
 A18P="$(make_project a18 bound)"
 A18S="$(scratch_of "$A18P")"
 A18R="$(record_of "$A18P")"
@@ -806,7 +806,7 @@ section "§A22 a read that reaches a credential store is refused, by the path it
 # Through the real hook and the real reader (wave-25 T16's `reads` mode): every file a pure
 # reader reads comes back as an R line and every directory it descends as an RR line, and
 # the hook asks the reserved table about each, typed and resolved, with the home directory as
-# a fact (wave-25 T17, review B3c and S4). A read is no effect on the roots, so the reserved
+# a fact. A read is no effect on the roots, so the reserved
 # table is the only guard a read meets.
 A22P="$(make_project a22 bound)"
 A22T="$A22P/.worktrees/25-T1"

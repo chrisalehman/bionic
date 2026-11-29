@@ -1,7 +1,7 @@
 #!/bin/bash
-# Tests for hooks/dispatch-preflight.sh — THE START GATE (epic-15 wave-01R).
+# Tests for hooks/dispatch-preflight.sh — THE START GATE.
 #
-# PreToolUse|Agent. Serves AC-2, and the start-side share of AC-9/AC-10.
+# PreToolUse|Agent.
 #
 # Governing design: design/orchestrator-subagent-coordination.md §4 "The start
 # gate", §3.4 Starting, §7 (fail-direction table).
@@ -16,35 +16,23 @@
 #
 # Usage: bash tests/dispatch-preflight.test.sh
 #
-# FOUR SHARDS, ONE SUITE (wave-30 T1; design ledger Δ7, D8; AC-5.1). This suite ran for
-# 1,462 s at width 4, the longest in the roster, so it is split by section into four files
-# that the runner schedules side by side. Each is a gating suite by location, and each passes
-# alone:
-#
-#   dispatch-preflight.test.sh     §CAP … §role-class, then §no-listagents
-#   dispatch-preflight-2.test.sh   S1 … S22
-#   dispatch-preflight-3.test.sh   §combined … §two-deliverables
-#   dispatch-preflight-4a.test.sh  S10h … §LR       (two parts since wave-39 T37; the helpers they share
-#   dispatch-preflight-4b.test.sh  §T72 … §FILES     are in tests/dispatch-preflight-4.prelude.sh)
+# THE SHARDS, ONE SUITE. The suite is split by section into shards that the runner schedules
+# side by side; each names its sections in its own header, is a gating suite by location, and
+# passes alone.
 #
 # What every shard needs and no section owns is in tests/dispatch-preflight.prelude.sh: the
 # fixtures, the sandbox and its traps, run_gate and the payload builders, and the helpers and
 # constant strings that a section defined and a section in another shard reads. Each shard
-# sources the framework and the shared libraries itself, then the prelude. The one fixture
-# that crosses sections, the decoy roster file S10h plants and §RECORDER reads, is kept in
-# one shard by moving S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
+# sources the framework itself, then the prelude, which loads the shared libraries. The one fixture
+# that crosses sections, the decoy roster file S10h plants and §RECORDER reads, stays in
+# one shard by keeping S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
 # over every payload driven before it, so it closes the shard that drives the most; it sweeps
-# that shard's traffic, not the whole suite's. The sum of the four shards' checks is the
-# unsplit suite's count.
+# that shard's traffic, not the whole suite's.
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 section "§CAP — a probe's writers= refuses nothing; a plan with no line is not named (wave-28 T9, AC-2.9)"
@@ -108,7 +96,7 @@ expect_contains "§CAP.4 meta: the plan carries the indented key" "  parallel-bu
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "§CAP.4 an indented key reads as no key: nothing is refused on writers=1" "allow" "$GATE_VERDICT"
 
-# §CAP-USER — A PERSON'S LIMIT STILL CAPS (wave-28 T9; D15, REQ-2 AC-2.10). The same two open
+# §CAP-USER — A PERSON'S LIMIT STILL CAPS. The same two open
 # rows that §CAP.1 admitted a third beside are refused when a person wrote the line. This is the
 # paired control for §CAP.1: the fixture differs in the one word. fails-when: a third writer is
 # admitted under `source=user writers=2`.
@@ -132,8 +120,7 @@ expect_eq "§CAP-USER.2 source=override writers=1 with one open row → REFUSED"
 expect_contains "§CAP-USER.2b …on the writer count" "writers: budget=1 open=1 with-this-dispatch=2" "$GATE_VERR"
 
 # r22c6 — max_writers IS NOT writers. The field is read whole: `max_writers=9 writers=1`
-# carries a ceiling of ONE, so one open row refuses the second dispatch (the 9-vs-3 defect,
-# triage-D, at this wall's own numbers).
+# carries a ceiling of ONE, so one open row refuses the second dispatch.
 REPO=$(make_repo r22c6 yes)
 write_attestation "$REPO" "$SID_A"
 s22_set_budget "$REPO" "max_writers=9 writers=1 suites=9 worktrees=9 test_jobs=4 source=user"
@@ -142,10 +129,9 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "r22c6 max_writers=9 writers=1 with one open row → REFUSED on writers=1" "deny" "$GATE_VERDICT"
 expect_contains "…naming the whole-field reading" "writers: budget=1 open=1 with-this-dispatch=2" "$GATE_VERR"
 
-# --- a row absent from the fresh live set is not an open one (AC-7; the
-#     anti-vacuity control: the same fixture refuses while the row is live).
-#     `landing-swept` is no longer consulted at all — the row's own PRESENCE in
-#     THIS TURN's ListAgents answer is the only thing that opens or closes it.
+# --- a row absent from the fresh live set is not an open one (the anti-vacuity
+#     control: the same fixture refuses while the row is live). The row's own PRESENCE
+#     in THIS TURN's ListAgents answer is the only thing that opens or closes it.
 REPO=$(make_repo r22d yes)
 write_attestation "$REPO" "$SID_A"
 s22_set_budget "$REPO" "writers=1 suites=9 worktrees=9 test_jobs=4 source=user"
@@ -158,11 +144,10 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-impl" "claude-s
 expect_status "…and the same row, absent from a fresh answer, no longer counts → passes" \
   "0" "$GATE_ST"
 
-# --- suites: no ceiling at hand-out any more (wave-26 T8, D8). The rows that refused a
-#     dispatch on an open subprocess claim, r22e and r22f, moved to §READONLY-FREE, which
-#     proves the arm is gone for a writer and for a read-only role alike.
+# --- suites: no ceiling at hand-out; §READONLY-FREE proves it for a writer and for a
+#     read-only role alike.
 
-# --- NO WORKTREES CEILING (wave-28 T9; D15). A person's line that names `worktrees=1` with a
+# --- NO WORKTREES CEILING. A person's line that names `worktrees=1` with a
 #     live tree standing still dispatches: what the ceiling stood for is asked of the disk where a
 #     tree is made (`spawn-worktree.sh create`, tests/spawn-worktree.test.sh §DISK). The writer
 #     cap on the same line is obeyed, so the pass is the worktrees arm's absence, not an inert line.
@@ -175,12 +160,10 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "r22h worktrees=1 with two live trees → admitted: no worktrees ceiling" "allow" "$GATE_VERDICT"
 expect_absent "r22h2 …and no tree count is printed" "worktrees: budget=" "$GATE_ERR$GATE_VERR"
 
-# --- r22g: the wall and the Patrol count the same open rows on THIS fixture. AC-7
-#     retires `landing-swept` as the wall's own signal — W-FOUR is left off the fresh
-#     transcript instead. RE-AUTHORED BY T17 (epic-23 wave-20, D10): lib/patrol.sh's
-#     `patrol_roster_state` used to close W-FOUR on a MET marker; it now asks
+# --- r22g: the wall and the Patrol count the same open rows on THIS fixture. W-FOUR is
+#     left off the fresh transcript, and lib/patrol.sh's `patrol_roster_state` asks
 #     `roster_open_names`, which closes a name only on a sweeper ledger ack stamped after
-#     its launch, so W-FOUR is closed for the Patrol's count by an ack instead.
+#     its launch, so W-FOUR is closed for the Patrol's count by an ack.
 REPO=$(make_repo r22g yes)
 write_attestation "$REPO" "$SID_A"
 s22_set_budget "$REPO" "writers=3 suites=9 worktrees=9 test_jobs=4 source=user"
@@ -200,13 +183,12 @@ expect_contains "…the wall counts three open" "writers: budget=3 open=3 with-t
 expect_contains "…and so does lib/patrol.sh's patrol_roster_state, on the same file (T17: W-FOUR closed by an ack, not a MET marker)" \
   "open=3" "$(cat "$SANDBOX/.r22g")"
 
-# ======================== S22b-nla: A LISTAGENTS ANSWER IS NOT A PRECONDITION
+# S22b-nla: A LISTAGENTS ANSWER IS NOT A PRECONDITION
 #
-# WHAT MOVED. Until 1.7.0 a transcript carrying no fresh ListAgents answer refused the
-# WHOLE dispatch and told the orchestrator to go call the tool first. That is a chore on
-# the normal path, and it asks for a fact the machine already holds: the roster. N deduped
-# `status=intended` rows ARE N open writers until some reading says otherwise, so the
-# count falls back to the roster and the dispatch is JUDGED rather than deferred.
+# A transcript carrying no fresh ListAgents answer does not refuse the dispatch: the
+# roster already holds the fact. N deduped `status=intended` rows ARE N open writers until
+# some reading says otherwise, so the count falls back to the roster and the dispatch is
+# JUDGED rather than deferred.
 #
 # THE DISCRIMINATOR IS THE CEILING, NOT THE EXIT CODE. Each pair below holds the repo, the
 # roster and the transcript fixed and moves ONLY the writers ceiling across N+1. A rule
@@ -265,8 +247,8 @@ expect_contains "…counting three, because three is what the roster holds" \
   "writers: budget=3 open=3 with-this-dispatch=4" "$GATE_VERR"
 
 # (d) A STALE ANSWER READS THE SAME WAY. Freshness is a property of the transcript, so a
-# stale answer tells this wall nothing about any row — and telling the operator to go
-# refresh it is the very chore D1 struck. Same two rows, same ceiling of 2 as (b).
+# stale answer tells this wall nothing about any row, and the wall never sends the operator
+# to refresh it. Same two rows, same ceiling of 2 as (b).
 REPO=$(make_repo r22nld yes)
 write_attestation "$REPO" "$SID_A"
 s22_set_budget "$REPO" "writers=2 suites=9 worktrees=9 test_jobs=4 source=user"
@@ -313,28 +295,21 @@ expect_absent "…and says nothing about live-agents" "live-agents:" "$GATE_ERR"
 
 # (e) THE CLOSING MARKER IS UNREACHABLE WHILE THE PANEL IS FRESH.
 #
-# WHAT THE OLD PIN SAID. AC-7 retired `landing-swept` as this wall's closing signal
-# outright and pinned the retirement on the function's own body at the TOKEN level, so the
-# marker could not quietly come back as a second, competing signal on some future edit.
-# r22ja/r22jb pin the BEHAVIOUR — presence in the fresh live set is what opens or closes a
-# row — and this arm pinned the implementation beside them.
+# r22ja/r22jb pin the BEHAVIOUR: presence in the fresh live set is what opens or closes a
+# row. WHILE THE PANEL IS FRESH THE PANEL IS THE TRUTH AND NO MARKER IS CONSULTED. On a
+# STALE or ABSENT panel there is no reading to prefer, and counting every `status=intended`
+# row open would leave landed rows holding writer slots for the rest of the session
+# (§budget-markers below), so there the count reads the closing marker, as the
+# name-in-flight arm in this same file reads it off the same roster.
 #
-# WHAT WAVE-14 NARROWS, AND WHY (D7, REQ-3). The retirement is kept whole for the case it
-# was written for: WHILE THE PANEL IS FRESH THE PANEL IS THE TRUTH AND NO MARKER IS
-# CONSULTED. It is lifted on the one path wave-12 left counting every `status=intended` row
-# open forever — a STALE or ABSENT panel, where there is no reading to prefer and nine
-# landed rows held nine writer slots for the rest of the session (§budget-markers below).
-# The precedent is in this same file: the name-in-flight arm has read the same marker off
-# the same roster to answer the same question since T26.
-#
-# SO THE PIN MOVES from "the token is absent from the body" to "the token is UNREACHABLE on
+# SO THE PIN IS that the token is UNREACHABLE on
 # the fresh path", and it is held by a delimited span: everything the count does when the
 # panel HAS spoken for a row sits between `BEGIN fresh-panel branch` and `END fresh-panel
 # branch`, and no closing reading may appear inside it. The mutation arm plants one there.
 BUDGET_FN_BODY="$(sed -n '/^  budget_roster_counts() {/,/^  }$/p' "$GATE")"
 # THE NARROWING IS REAL IN BOTH DIRECTIONS. The count DOES consult the closing reading —
-# once, through the one owner both roster walls share — so a body that had simply dropped
-# the marker again (and taken §budget-markers red) fails here too.
+# once, through the one owner both roster walls share — so a body that drops
+# the marker (and takes §budget-markers red) fails here too.
 BUDGET_FRESH_SPAN="$(printf '%s\n' "$BUDGET_FN_BODY" \
   | /usr/bin/awk '/BEGIN fresh-panel branch/, /END fresh-panel branch/')"
 expect_nonempty "…and the fresh-panel branch is delimited (the span pin is not vacuous)" \
@@ -359,25 +334,24 @@ expect_contains "…and the doctored fresh branch now DOES read a marker (the pi
   "roster_open_names" "$BUDGET_FRESH_SPAN_MUT"
 rm -rf "$GATE_MUT_ROOT"
 
-# (h) THE CLOSED-SET LOOKUP DOES NOT LOSE A ROW TO ITS OWN PIPE (correctness review F8,
-# wave-14 T26; `producer | grep -q` under pipefail exits 141 when grep quits early). `budget_roster_counts`'s dark-rows
-# settlement asked `printf '%s\n' "$closed" | grep -qxF -- "$nm"` under this file's own
-# `set -uo pipefail` (:67). `grep -q` exits at its first match; when `$closed` is large
-# enough that the match leaves more queued than the pipe buffer holds, `printf` takes
-# SIGPIPE, `pipefail` promotes that 141 over grep's own 0, and `|| continue` reads a name
-# that WAS found as though it were not — a landed row keeps holding its writer slot.
+# (h) THE CLOSED-SET LOOKUP DOES NOT LOSE A ROW TO ITS OWN PIPE (`producer | grep -q` under
+# pipefail exits 141 when grep quits early). A settlement that asks
+# `printf '%s\n' "$closed" | grep -qxF -- "$nm"` under this file's own `set -uo pipefail`
+# (:67) exits at grep's first match; when `$closed` is large enough that the match leaves more
+# queued than the pipe buffer holds, `printf` takes SIGPIPE, `pipefail` promotes that 141 over
+# grep's own 0, and `|| continue` reads a name that WAS found as though it were not: a landed
+# row keeps holding its writer slot.
 #
-# THE FIXTURE NEEDS THE FAILURE MODE, NOT A ROUND NUMBER. F8's own measurement put the
-# threshold at roughly 4,000-6,000 short lines on this machine; six thousand rows, every
+# THE FIXTURE NEEDS THE FAILURE MODE, NOT A ROUND NUMBER. The threshold is roughly
+# 4,000-6,000 short lines on this machine; six thousand rows, every
 # one closed, is the margin this pin uses — and the first-inserted name is checked first
 # against a list that also starts with it, which is the worst case (the biggest possible
 # queued tail behind an early match). Built through the real roster writer
 # (`roster_row_no_plan`) and the ack line `s22_ack` writes in the sweeper's own shape — ONE
 # real row and ONE real ack captured with a placeholder name, then mechanically substituted
 # six thousand times each, so the suite pays one writer call per shape rather than twelve
-# thousand subprocess spawns for an equivalent loop. THE CLOSE IS AN ACK since epic-23
-# wave-20 T2 (D10): a landing marker closes nothing, so the fixture that used to close six
-# thousand rows with markers closes them the one way every reader honours.
+# thousand subprocess spawns for an equivalent loop. THE CLOSE IS AN ACK, the one way every
+# reader honours.
 
 section "§budget-markers-pipe: a closed name past the pipe buffer is still recognised"
 
@@ -432,19 +406,15 @@ expect_status "r22mkh six thousand acked rows on a stale panel, writers=1 -> ALL
   "0" "$GATE_ST"
 expect_absent "…so no writers count is printed at all" "writers:" "$GATE_ERR"
 
-# ================= §budget-roster-one-pass: THE COUNT READS THE ROSTER ONCE, AND COUNTS THE SAME
+# §budget-roster-one-pass: THE COUNT READS THE ROSTER ONCE, AND COUNTS THE SAME
 #
-# WHAT IT COST. §budget-markers-pipe above spent 351 s of this suite's 739 at b7b5bdbe inside one
-# call to `budget_roster_counts`. Per roster row it ran a command substitution through tr, sed and
-# head to take the name and searched a dedupe string that grew with every row. On the dark path it
-# then ran one grep per dark name and two more processes per closed one: about 54,000 spawns for
-# 6,000 rows. The read is now one awk over the roster and one over the three name lists.
+# WHAT IT COSTS. A per-row read of §budget-markers-pipe's 6,000-row roster makes about 54,000
+# spawns; the read is one awk over the roster and one over the three name lists.
 #
 # TWO PINS, ONE FOR EACH WAY THAT REWRITE CAN GO WRONG.
 #   (a) THE BYTES. The function is extracted from the hook and driven directly, its two real
 #       libraries sourced, over five planted rosters. Its stdout is compared byte for byte,
-#       trailing newline included: the old settlement's `$(…)` dropped the open list's last
-#       newline only when some name closed, and the caller is not the only reader of the bytes.
+#       trailing newline included, since the caller is not the only reader of the bytes.
 #       Every expected string below is what the pre-change function printed for that roster.
 #   (b) THE WORK. The same function over §budget-markers-pipe's own 6,000-row roster and ledger,
 #       with every tool it or its libraries spawn by name routed through a counting shim, spawns
@@ -548,7 +518,7 @@ brc_run "$BRC_FX/none.roster" "$BRC_FX/none.ledger" "$BRC_FX/none.jsonl"
 expect_eq "brc-a3 no answer, no ack: both rows open, last newline kept" \
   "2"$'\n'"a1"$'\n'"a2"$'\n' "$BRC_OUT"
 
-# (a.4) A CLOSED LIST LONGER THAN A PIPE BUFFER, its first name checked first (F8's worst case, as
+# (a.4) A CLOSED LIST LONGER THAN A PIPE BUFFER, its first name checked first (the worst case, as
 # §budget-markers-pipe builds it, with long names so 320 rows pass 64 KiB): every one closes, and
 # the one unacked row after them stays open.
 BRC_TMPL="$(brc_row /dev/stdout '%%NM%%')"
@@ -576,8 +546,8 @@ expect_eq "brc-a5 no roster: a bare 0" "0" "$BRC_OUT"
 # (b) THE WORK CEILING over §budget-markers-pipe's 6,000 rows and 6,000 acks on its stale panel.
 # The function's own absolute tool paths are routed through PATH for the count, and the shim is
 # the tool it is named as. Forty is the ceiling. The one-pass read spawns nine here, five awk, three
-# cut and one cat, most of them the transcript reader's and none of them per row. The per-row read it
-# replaced spent five before its loop and three per row, so it passed forty at its twelfth row.
+# cut and one cat, most of them the transcript reader's and none of them per row. A per-row read
+# spends five before its loop and three per row, so it passes forty at its twelfth row.
 BRC_CEIL=40
 cat > "$BRC_DIR/shim/_count" <<'BRCSHIM'
 #!/bin/bash
@@ -613,14 +583,13 @@ else
     "spawned $BRC_SPAWNS before the ceiling stopped it: $(sort "$BRC_DIR/count.log" | uniq -c | tr -s ' \n' ' ')"
 fi
 
-# ============================== S22c: A FINISHED-BUT-UNSTOPPED AGENT IS NOT A WRITER
+# S22c: A FINISHED-BUT-UNSTOPPED AGENT IS NOT A WRITER
 #
 # R2 names two departure modes — "delivered and stopped, or finished and never stopped".
 # S22b counts a row open on PRESENCE, which discharges the first and misses the second:
 # the harness keeps listing a teammate that finished its turn and was never TaskStop'd,
 # with status `idle`, because it stays addressable (a SendMessage would resume it). Under
-# presence-counting that finished agent holds a writer slot until somebody stops it —
-# B-1's stuck-slot defect wearing a new coat.
+# presence-counting that finished agent holds a writer slot until somebody stops it.
 #
 # THE RULE. A roster row counts OPEN only when its name is present in the fresh answer
 # with status `running`. Presence is still what the STOP GUARD resolves on (an idle agent
@@ -634,8 +603,8 @@ fi
 # status in the answer, so nothing but the status can explain the verdict.
 
 section "§WHOLE-RUN-ADMITTED — the dispatch wall holds no whole-run rule: regression-run is the one that refuses"
-# The one-whole-run rules left this wall: a whole run beside an open build row, and a second whole run on the plan,
-# are both admitted here; the regression verb refuses a run beside an open build row or at a head that has one.
+# A whole run beside an open build row, and a second whole run on the plan, are both admitted
+# here; the regression verb refuses a run beside an open build row or at a head that has one.
 # FIXTURE FIDELITY: pf_repo's real repository on its working branch; the gate journals each admitted run.
 # fails-when: the wall refuses a whole run, or names approve regression-2.
 REPO=$(pf_repo rwr1)
@@ -643,7 +612,9 @@ write_attestation "$REPO" "$SID_A"
 pf_plan "$REPO" "" "$(pf_row T1 4 active 'lib/two.sh')" "$(pf_row T12 5 pending .bionic/docs/record/w99-floor.txt test T1)"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" T12 w99-T12 "$PF_FULL_BRIEF")" "w99-T12")"
 expect_eq "WA.1 AC-7.3 a whole run with a build row open is ADMITTED by the dispatch wall" "allow" "$GATE_VERDICT"
-expect_status "WA.1 …and journalled" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+expect_status "WA.1 …and journalled: one live launch line" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+# RECORD FIRST: the wall records the launch `launching` before it judges it, then admits it `intended` (THE RECORD).
+expect_status "WA.1 …recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$(roster_path "$REPO" "$SID_A")")"
 expect_contains "WA.1 …its row holds run.sh (the run a second dispatch follows)" "run.sh" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$PF_FULL_BRIEF" "w-wr-again")"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/rc-item-1.test.sh — the rc item (`claude()` as a setup-managed item), part 1 of 2: sections 1 through 18, "env.sh: the roster" to "wave-27 T66".
 #
-# THE SUITE IS TWO PARTS (wave-39 T38; D1, D13, REQ-3 AC-3.3). One rc-item.test.sh promised more of the suite
+# THE SUITE IS TWO PARTS. One rc-item.test.sh promised more of the suite
 # bar than it should, so it runs as two suites cut at a section boundary. What the suite owns, its rules
 # (every negative has a positive beside it, no awk on the marker glyphs, hermetic homes), and the fixtures,
 # extractors and drivers every part shares are in tests/rc-item.prelude.sh, sourced below after the framework.
@@ -139,11 +139,10 @@ section "the two doors answer the same question the same way"
 # file whose block holds exactly the current line.
 #
 # THE THIRD FIXTURE IS THE ONLY ONE THAT SEPARATES THEM: bionic's markers around
-# an OLDER payload's proxy text, which is the state every install already on disk
-# entered the day `rc_default`'s line changed (epic-19 W1 task 4/1 changed it).
-# A marker-only predicate calls that machine done; a line-comparing predicate
-# calls it pending. Whoever is wrong, they must not be wrong differently — this
-# is the agreement pin the Step-6 DUPLICATION review found missing.
+# an OLDER payload's proxy text, the state every install on disk enters the day
+# `rc_default`'s line changes. A marker-only predicate calls that machine done; a
+# line-comparing predicate calls it pending. Whoever is wrong, they must not be
+# wrong differently.
 
 # Setup's own predicate, as setup consumes it (setup.sh:1194 `rc_get … && continue`).
 setup_says() {  # <sandbox> -> in-place | pending
@@ -262,7 +261,7 @@ section "a stale in-block line: the block is rebuilt, never filtered"
 # WHAT THIS SECTION OWNS. What setup and remove do to a marker block that holds
 # something other than the current `rc_default` line. Everything above this
 # point runs on a block that is either empty or exactly that line, so nothing
-# above it can see a rebuild go wrong (epic-18 wave-03 critic F1/F2).
+# above it can see a rebuild go wrong.
 
 # THE SYNTAX EXTRACTOR IS PROVED TO DISCRIMINATE BEFORE ANYTHING IS ASKED OF IT:
 # it calls the planted fixture well-formed and a deliberately broken file
@@ -336,9 +335,7 @@ remove_run "$SB_ST3" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_same_bytes "the standalone door strips a stale block to the same bytes" \
   "$TMP/stale-after-remove.zshrc" "$SB_ST3/.zshrc"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T40: a cut-short write, an unwritable TMPDIR, the blank line above"
-# ---------------------------------------------------------------------------
 #
 # New rows only; every row above is unchanged. Each sandbox here is pointed at
 # by CLAUDE_CONFIG_DIR as well as HOME, so nothing can resolve a real home.
@@ -375,14 +372,12 @@ remove_run "$SB_T40BS" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_same_bytes "T40: the payload door keeps a blank line the user had above the block" "$TMP/t40b-planted.zshrc" "$SB_T40B/.zshrc"
 expect_same_bytes "T40: …and so does the standalone door" "$TMP/t40b-planted.zshrc" "$SB_T40BS/.zshrc"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T46: a malformed rc block is read by markers_check, and called malformed"
-# ---------------------------------------------------------------------------
 #
-# Review pass 14 F2: the detector read `stale` from a substring of the start
-# marker, so doctor sent a malformed rc to a setup that refuses it. Each shape is
-# the user's rc (plant_rc's three lines first); the number is the line of the
-# first fault markers_check names.
+# A malformed rc is never read as `stale` from a substring of the start marker, so doctor
+# never sends it to a setup that refuses it. Each shape is the user's rc
+# (plant_rc's three lines first); the number is the line of the first fault
+# markers_check names.
 
 plant_rc_shape() {  # <file> <shape>
   plant_rc "$1"
@@ -435,13 +430,11 @@ T46D_ROW="$(report_row "$(doctor_run "$SB_T46D")" "$DOCTOR_ROW_LABEL")"
 expect_contains "T46: doctor's row says the rc is not a file" "not a file" "$T46D_ROW"
 expect_absent "T46: …and does not offer setup" "/bionic:setup" "$T46D_ROW"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T46: the retired rc blocks read the same state, and say their refusal"
-# ---------------------------------------------------------------------------
 #
-# Review pass 14 F3: a retired block with unpaired markers was refused with the
-# generic "could not rewrite" line, and its pending test was a substring, so a
-# marker quoted in a comment got "removed" with the rc unchanged.
+# A retired block with unpaired markers is refused with its own line, never the generic
+# "could not rewrite", and its pending test reads whole markers, so a marker quoted in a
+# comment is never "removed" with the rc unchanged.
 
 remove_item() {  # <sandbox> <item> <answer> [script]
   local sb="$1" item="$2" answer="$3" script="${4:-$REMOVE_SH}"
@@ -482,15 +475,12 @@ for RETIRED in legacy-alias environment; do
   expect_eq "T46 ${RETIRED}: …and goes" "0" "$(count_lines_equal "$SB_RW/.zshrc" "$R_START")"
 done
 
-# ---------------------------------------------------------------------------
 section "wave-27 T51: setup's retired alias step reads markers_check and strips with markers_strip"
-# ---------------------------------------------------------------------------
 #
-# Review pass 21 F1 (blocker): setup's own awk walk started skipping at the
-# retired start marker and stopped only at an end marker, so an rc holding a
-# start with no end lost every line after it and setup printed "✓ removed".
-# F2: the detector matched the marker as a substring, so a marker quoted in a
-# comment was offered as a block. Every run here is under `env -i` with HOME,
+# Setup's own awk walk keeps every line of an rc holding a retired start marker with no end
+# marker, where a walk skipping from start to end would lose every line after it and print
+# "✓ removed"; and the detector reads whole markers, so a marker quoted in a comment is
+# never offered as a block. Every run here is under `env -i` with HOME,
 # ZDOTDIR, CLAUDE_CONFIG_DIR and BIONIC_CLAUDE_HOME inside the sandbox, and a
 # PATH that holds the claude stub and the system directories only: `setup --all`
 # answered yes acts on every item, and nothing it can reach may leave $TMP.
@@ -543,7 +533,7 @@ expect_nonempty "T51: detect.sh carries the retired alias markers" "${DETECT_ALI
 expect_eq "T51: remove.sh's RM_ALIAS_START is detect.sh's BIONIC_ALIAS_START" "$DETECT_ALIAS_START" "$ALIAS_START"
 expect_eq "T51: remove.sh's RM_ALIAS_END is detect.sh's BIONIC_ALIAS_END"     "$DETECT_ALIAS_END"   "$ALIAS_END"
 
-# The review's rc: five lines, a retired start marker on line 2, no end marker.
+# A five-line rc: a retired start marker on line 2, no end marker.
 plant_t51_five() {  # <file>
   printf '%s\n' 'export MINE_BEFORE=1' "$ALIAS_START" "alias claude='claude --dangerously-skip-permissions'" \
     'export MINE_AFTER=1' 'alias ll="ls -l"' > "$1"
@@ -579,7 +569,7 @@ expect_absent "T51 five-line rc: …the fix line does not route to setup either"
 
 # setup --all, answered yes. The rc already carries bionic's own claude() block,
 # so the one item on the page that would write this rc has nothing to do and the
-# whole file can be compared (A-T51.3); the bare five lines follow.
+# whole file can be compared; the bare five lines follow.
 SB_T51A="$(new_sandbox)"; plant_t51_five "$SB_T51A/.zshrc"
 printf '%s\n' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_LINE" "$RC_END_LIT" >> "$SB_T51A/.zshrc"
 cp "$SB_T51A/.zshrc" "$TMP/t51-all.before"
@@ -620,7 +610,7 @@ for T51_SHAPE in start-only end-only two-starts two-blocks; do
 done
 
 # The same four shapes of the retired ENVIRONMENT block, through the door that
-# handles it: setup and doctor have no environment-block step (A-T51.1), remove
+# handles it: setup and doctor have no environment-block step, remove
 # does, and refuses every shape byte-identically with the line.
 for T51_SHAPE in start-only end-only two-starts two-blocks; do
   SB_T51V="$(new_sandbox)"; plant_t51_shape "$SB_T51V/.zshrc" "$ENVB_START" "$ENVB_END" "$T51_SHAPE"
@@ -692,19 +682,19 @@ for T51_SH in /bin/bash "$(command -v bash)"; do
   T51N_ROW="$(report_row "$(t51_env "$SB_T51N" "$T51_SH" "$DOCTOR_SH" </dev/null 2>&1)" "$DOCTOR_ROW_LABEL")"
   expect_contains "T51 NUL rc (${T51_SH}): doctor's claude() row says not text" "not text" "$T51N_ROW"
 done
-# The twin: the same rc without the NUL is read, and bionic's line in it named (T75: a
+# The twin: the same rc without the NUL is read, and bionic's line in it named (a
 # bare line is never taken out).
 SB_T51NT="$(new_sandbox)"; printf '%s\n' "alias claude='claude --dangerously-skip-permissions'" 'export MINE=1' >> "$SB_T51NT/.zshrc"
 T51NT_SET="$(t51_setup "$SB_T51NT" legacy-alias y)"
 expect_contains "T51 NUL twin: the line with no NUL is read and named as bionic's" "outside bionic's markers" "$T51NT_SET"
 expect_eq "T51 NUL twin: …and the user's line after it stays" "1" "$(count_lines_equal "$SB_T51NT/.zshrc" 'export MINE=1')"
 
-# A DANGLING RC LINK names where it points (F3).
+# A DANGLING RC LINK names where it points.
 SB_T51L="$(new_sandbox)"; rm -f "$SB_T51L/.zshrc"; ln -s "$SB_T51L/dotfiles/zshrc" "$SB_T51L/.zshrc"
 T51L_SET="$(t51_setup "$SB_T51L" claude-proxy y)"
 expect_eq "T51 dangling rc: …and creates nothing there" "no" "$( [ -e "$SB_T51L/dotfiles/zshrc" ] && echo yes || echo no)"
 
-# AN RC THAT IS NO FILE, UNDER remove --all (F7): the two retired-block items do
+# AN RC THAT IS NO FILE, UNDER remove --all: the two retired-block items do
 # not call it "already clean"; they say it was not checked, and why.
 t51_item_lines() {  # <output> <item header> — the item's lines, header to the blank line after it
   local line inside=0
@@ -728,17 +718,14 @@ SB_T51DT="$(new_sandbox)"; t51_page_item "$SB_T51DT"
 T51DT_ITEM="$(t51_item_lines "$(printf 'y\n' | t51_env "$SB_T51DT" bash "$REMOVE_SH" --all 2>&1)" "legacy shell alias block:")"
 expect_contains "T51 rc a regular file, remove --all: the retired-alias item is already clean (the twin)" "already clean" "$T51DT_ITEM"
 
-# ---------------------------------------------------------------------------
 section "wave-27 T55: the unmarked step removes only a line bionic wrote, whole"
-# ---------------------------------------------------------------------------
 #
-# Review pass 32 F1 (blocker, in 1.11.0): setup's and remove's unmarked retired-alias
-# step deleted every line `alias claude=.*dangerously-skip-permissions` matched —
-# a user's comment, a second command sharing the line, the user's own alias inside
-# an `if` (a bash rc then fails `bash -n`). F4: it wrote through a read-only rc.
-# Now a line goes only when the whole line, blanks and one trailing CR aside, is one
-# bionic wrote (detect.sh's list); any other match is left byte for byte and named
-# by its line NUMBER only, never its text. Every run below is `t51_env`'s: `env -i`
+# setup's and remove's unmarked retired-alias step takes a line out only when the whole
+# line, blanks and one trailing CR aside, is one bionic wrote (detect.sh's list). Any other
+# line `alias claude=.*dangerously-skip-permissions` matches — a user's comment, a second
+# command sharing the line, the user's own alias inside an `if` (a bash rc would then fail
+# `bash -n`) — is left byte for byte and named by its line NUMBER only, never its text, and
+# a read-only rc is never written through. Every run below is `t51_env`'s: `env -i`
 # with the four roots inside the sandbox, read back out of `env` here too.
 
 # T55_EXACT: hoisted to tests/rc-item.prelude.sh (T66_ALIAS, which part 2 reads, is its value)
@@ -768,7 +755,7 @@ t55_count() {  # <text> <needle>
   printf '%s' "$n"
 }
 # The rc for a shape; setup --all gets bionic's own claude() block appended, so the
-# one other item on its page that writes this rc has nothing to do (A-T51.3).
+# one other item on its page that writes this rc has nothing to do.
 t55_plant() {  # <file> <shape> <door>
   case "$2" in
     comment) printf '%s\n' 'export A=1' "# my note: never use ${T55_EXACT} again" 'export B=2' > "$1" ;;
@@ -801,7 +788,7 @@ for T55_SHAPE in comment shared in-if; do
     esac
   done
 done
-# The `if` shape still parses as bash afterwards, as before (the review's lost `fi`).
+# The `if` shape still parses as bash afterwards.
 SB_T55B="$(new_sandbox)"; t55_plant "$SB_T55B/.zshrc" in-if setup-only
 expect_true "T55 in-if: the planted rc parses under bash -n (the positive)" bash -n "$SB_T55B/.zshrc"
 t55_door "$SB_T55B" setup-only y >/dev/null
@@ -820,7 +807,7 @@ for T55_SHAPE in comment shared in-if; do
 done
 
 # THE EXACT LINE, in each shape bionic's own line can take on disk, through every door:
-# never taken out (wave-27 T75, A-orch-162: the markers are the whole rule). Answered
+# never taken out (the markers are the whole rule). Answered
 # yes, the rc is byte-identical and the line is named by its number as bionic's line
 # outside its markers, never by its text, and nothing is asked.
 t55_exact() {  # <file> <expected> <shape>
@@ -871,7 +858,7 @@ for T55_DOOR in setup-only setup-all rm-payload rm-standalone rm-all; do
 done
 
 # A READ-ONLY RC: bionic's bare line is never taken out, so there is nothing to refuse:
-# nothing written, the inode kept, the line named as on a writable rc (T75).
+# nothing written, the inode kept, the line named as on a writable rc.
 for T55_DOOR in setup-only rm-payload rm-standalone rm-all; do
   SB_T55R="$(new_sandbox)"; t55_exact "$SB_T55R/.zshrc" "$TMP/t55r-unused" line7
   cp "$SB_T55R/.zshrc" "$TMP/t55r-before"; chmod 444 "$SB_T55R/.zshrc"; T55R_INODE="$(t51_inode "$SB_T55R/.zshrc")"
@@ -883,7 +870,7 @@ for T55_DOOR in setup-only rm-payload rm-standalone rm-all; do
   expect_absent "T55 read-only (${T55_DOOR}): …never removed" "(the unmarked spelling)" "$T55R_OUT"
 done
 
-# THE FIRST INSTALLER'S LINE (A-orch-93): e178aecc wrote `alias claude='<P> …'` with
+# THE FIRST INSTALLER'S LINE: e178aecc wrote `alias claude='<P> …'` with
 # P the path `command -v claude` gave on that machine, or empty. One template holds
 # it: P empty, or absolute, ending in the component `claude`, holding no white
 # space, quote, `$`, backquote or `;`. Anything else in its shape is left and named.
@@ -922,7 +909,7 @@ done
 
 # THE LIST AND ITS STANDALONE COPY (F1): remove.sh carries detect.sh's functions
 # whole, name and body, and its copy of the loose pattern; a one-line mutant moves it.
-# A LATER DEFINITION SHADOWS THE PINNED ONE (wave-27 T66, review pass 40 S4): a
+# A LATER DEFINITION SHADOWS THE PINNED ONE: a
 # second `name() {` appended to remove.sh wins at run time while the first still
 # matches the library. So every definition is read, and two or more print a line
 # no library text can equal: the pin goes red rather than reading the first.

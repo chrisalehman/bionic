@@ -5,11 +5,9 @@
 # model can do: a fillable gap left undispatched, and a stand-down the tick ordered since the
 # previous turn end left unanswered.
 #
-# HARNESS IDIOM mirrored tests/context-spend.test.sh (deleted at 8582861, epic-18
-# wave-03): PASS/FAIL counters, mktemp
-# projects, resolve-roots for the hook path, real-shape Stop stdin JSON. The
-# transcript fixtures replay the JSONL shapes read out of live transcripts under
-# ~/.claude/projects/-Users-admin-workspace-personal-bionic/ on 2026-08-22:
+# HARNESS IDIOM: PASS/FAIL counters, mktemp projects, resolve-roots for the hook path,
+# real-shape Stop stdin JSON. The transcript fixtures replay the JSONL shapes read out of
+# live transcripts under ~/.claude/projects/-Users-admin-workspace-personal-bionic/ on 2026-08-22:
 #
 #   a turn's prompt           -> {"type":"user", ..., "message":{"content":"..."}}
 #                                content is a STRING, isSidechain false
@@ -18,10 +16,10 @@
 #                                main-thread entries carry NO agentId/agent_id
 #   a tool result             -> {"type":"user", "message":{"content":[{"type":"tool_result",...}]}}
 #
-# THE TASK-LIST DUTIES ARE GONE (wave-31 T32; D6, REQ-6 AC-6.5). No tick turn owes a task-list
+# NO TASK-LIST DUTY. No tick turn owes a task-list
 # refresh and no dispatch turn owes a task entry set in progress: a process check the turn's end
-# demanded of the model, with nothing behind it to do. The tick still prints `poker: RECONCILE` and
-# writes `duty=` to its digest, as advice no wall reads. What this wall still refuses is an
+# demanded of the model, with nothing behind it to do. The tick prints `poker: RECONCILE` and
+# writes `duty=` to its digest, as advice no wall reads. What this wall refuses is an
 # unanswered FILL, and a stand-down the tick ordered since the previous turn end left unanswered.
 #
 # Usage: bash tests/patrol-duties-gate.test.sh
@@ -31,27 +29,27 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/assert.sh"
-# The one roster-row builder and the one swept-marker writer (S17): wave-19's fill fixtures
-# write this session's roster through them rather than spelling either shape by hand.
+# The one roster-row builder and the one swept-marker writer: the fill fixtures write this
+# session's roster through them rather than spelling either shape by hand.
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 # The one ListAgents-answer builder (T2d, row 64m): the real tick needs a fresh panel.
 . "$(dirname "$0")/lib/live-answer.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1): a fixture that means "this session is
+# The one bound-marker builder: a fixture that means "this session is
 # running this plan" binds to it, because an unbound session's newest-plan fallback is
 # announced and never acted on.
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
-# THE MERGED ENTRY POINT (epic-23 wave-11, T12). This gate is a FUNCTION now —
+# THE MERGED ENTRY POINT. This gate is a FUNCTION —
 # `stop_patrol_duties` in payload/scripts/lib/stop.sh — and the process that runs it is
 # hooks/stop.sh, registered once on Stop and once on SubagentStop. Every fixture below
-# drives that process, so each assertion is now a claim about the verdict this gate
+# drives that process, so each assertion is a claim about the verdict this gate
 # contributes to the composed one rather than about a hook of its own.
 HOOK="${BIONIC_PATROL_DUTIES_GATE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
 
-# THE SOURCE THE THREE FILE-READING ARMS BELOW ASK (epic-23 wave-11, T12). This
-# gate's body lives in payload/scripts/lib/stop.sh now; $HOOK is the process that
+# THE SOURCE THE THREE FILE-READING ARMS BELOW ASK. This
+# gate's body lives in payload/scripts/lib/stop.sh; $HOOK is the process that
 # runs it. An arm that reads TEXT reads the library, an arm that DRIVES drives the
 # hook, and the two are named separately so neither can silently read the other.
 HOOK_SRC="${BIONIC_PATROL_DUTIES_GATE_SRC_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh}"
@@ -59,7 +57,7 @@ HOOK_SRC="${BIONIC_PATROL_DUTIES_GATE_SRC_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payl
 # pass/fail were pure-rename shadows of the framework's ok/no; the suite's own
 # explicit TOTAL=$((TOTAL + 1)) lines (including the two inside expect_allow/
 # expect_block below) are dropped too since ok/no already increment it
-# (S7, AC-12). expect_allow/expect_block are suite-specific helpers (not
+# expect_allow/expect_block are suite-specific helpers (not
 # owned names) rebuilt on the framework's ok/no.
 
 command -v jq >/dev/null 2>&1 || { echo "patrol-duties-gate: jq absent — suite cannot run"; exit 1; }
@@ -67,11 +65,11 @@ command -v jq >/dev/null 2>&1 || { echo "patrol-duties-gate: jq absent — suite
 PLAN_REL="task-fixture.plan.md"
 PLAN_NAME="$PLAN_REL"
 
-# THE FIXTURE SESSION. Spelled once now that two things are built from it: the payload the
-# driver ships, and — since task-engaged-session — the engagement marker every fixture plants.
+# THE FIXTURE SESSION. Spelled once because two things are built from it: the payload the
+# driver ships, and the engagement marker every fixture plants.
 SID="11111111-2222-3333-4444-555555555555"
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A scratch project with a docs-root plans dir holding ONE plan file, and an
 # empty transcript ready to be appended to.
@@ -87,7 +85,7 @@ make_env() {  # -> project dir on stdout
   # APPROVED: the run's ledger is live on its approval, and 23b reads the fill ledger's line a live Stop writes.
   # The page is at 15, its step and approval in the run's log.
   plan_fixture "$dir/.bionic/docs/plans/$PLAN_REL" task > /dev/null
-  # BOUND TO ITS PLAN (wave-23-fixit-1810, REQ-1, D1). An empty marker beside an open plan is
+  # BOUND TO ITS PLAN. An empty marker beside an open plan is
   # the unbound state, whose `fallback` plan is announced and never acted on — the basename
   # discharge below would never count. Group 24/25 drive the unbound state on purpose.
   bound_marker "$dir" "$SID" "$dir/.bionic/docs/plans/$PLAN_REL"
@@ -163,7 +161,7 @@ a_tool_sidechain() {  # <dir> <name>
 }
 
 # The orchestrator's own words: a turn's prose, and the one place a stand-down decline may be
-# written. DEFINED WITH THE OTHER ENTRY BUILDERS, above every case (wave-21 T14): §4's 35e calls
+# written. DEFINED WITH THE OTHER ENTRY BUILDERS, above every case: §4's 35e calls
 # it, and a definition in §5 left those calls printing "command not found" while the case passed.
 a_text() {  # <dir> <text>
   jq -nc --arg t "$2" \
@@ -174,7 +172,7 @@ a_text() {  # <dir> <text>
 
 junk() { printf 'not json at all {{{\n' >> "$1/transcript.jsonl"; }
 
-# ---------- driving the hook ----------
+# driving the hook
 
 stdin_for() {  # <project> <transcript-path> [event] [stop_hook_active]
   jq -nc --arg t "$2" --arg c "$1" --arg e "${3:-Stop}" --argjson a "${4:-false}" --arg s "$SID" \
@@ -182,12 +180,12 @@ stdin_for() {  # <project> <transcript-path> [event] [stop_hook_active]
       hook_event_name:$e,stop_hook_active:$a}'
 }
 
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (A-probe-2).
-# NEW AT task-engaged-session: this gate now takes its session key from lib/session.sh,
-# where the ENV value is primary and the payload a witness — so a driver that left the
-# RUNNER's own CLAUDE_CODE_SESSION_ID in the environment would drive every fixture under the
-# operator's real session id, find no marker under it, and pass every case in silence. The
-# same mirroring the suites of hooks/stop.sh and dispatch-preflight already do.
+# THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does. This gate takes
+# its session key from lib/session.sh, where the ENV value is primary and the payload a
+# witness — so a driver that left the RUNNER's own CLAUDE_CODE_SESSION_ID in the
+# environment would drive every fixture under the operator's real session id, find no
+# marker under it, and pass every case in silence. The suites of hooks/stop.sh and
+# dispatch-preflight mirror it the same way.
 fire() {  # <project> [event] [stop_hook_active]
   FIRE_D="$1"
   HOOK_OUT=$(env CLAUDE_CODE_SESSION_ID="$SID" bash "$HOOK" <<< "$(stdin_for "$1" "$1/transcript.jsonl" "${2:-Stop}" "${3:-false}")" 2>"${PE1_ERRFILE:-/dev/null}")
@@ -246,7 +244,7 @@ TL_MISSING="TaskList or a plan-ledger write"
 
 section "Section 2: discrimination — what counts, and when"
 
-# 7: no refresh at all -> ends (wave-31 T32; AC-6.5). Rows 8 to 13 pinned what discharged the
+# 7: no refresh at all -> ends. Rows 8 to 13 pinned what discharged the
 # refresh (its order, the plan-file write, a subagent's TaskList); the duty is gone with them.
 d=$(make_env); u_tick "$d"
 fire "$d"; expect_allow "7a: AC-6.5 a tick turn with no TaskList and no plan write ends: not refused"
@@ -296,17 +294,14 @@ else
   no "23: the gate touched the project tree" "$_before -> $_after"
 fi
 
-# 25: THE GATE IS REGISTERED ON THE STOP CHANNEL. A hook with a suite, a run line
-# and no registration is the exact shape the landing sweep spent a wave being:
-# installed, syntactically fine, green in its own suite, and never fired.
-# A hook with a suite, a run line and no registration is installed, green in its own
-# suite, and never fired. THE CHANNEL MOVED (bionic 1.4.0, task ADOPT, spec AC-7): this
-# gate was registered in the governing skill's frontmatter so it would be live exactly
-# while that skill was, and that coupling is the defect — a `/clear`, a compaction or a
-# session the skill was never invoked in left the wall installed and not running, while
-# the duty it binds went on existing. Both halves are asserted, because either alone is a
-# wall in the wrong place: a lingering frontmatter entry fires it twice per turn (the CLI
-# does not deduplicate across the two manifests), and a missing manifest entry not at all.
+# 25: THE GATE IS REGISTERED ON THE STOP CHANNEL. A hook with a suite, a run line and no
+# registration is installed, green in its own suite, and never fired. A gate registered in
+# the governing skill's frontmatter is live only while that skill is — a `/clear`, a
+# compaction or a session the skill was never invoked in leaves the wall installed and not
+# running, while the duty it binds goes on existing. Both halves are asserted, because
+# either alone is a wall in the wrong place: a lingering frontmatter entry fires it twice
+# per turn (the CLI does not deduplicate across the two manifests), and a missing manifest
+# entry not at all.
 if grep -q '\${CLAUDE_PLUGIN_ROOT}/hooks/stop\.sh' \
      "${BIONIC_HOOKS_DIR}/hooks.json"; then
   ok "25: hooks/hooks.json registers the gate on the Stop channel, always on"
@@ -314,15 +309,12 @@ else
   no "25: the gate is not registered in hooks/hooks.json — it would never fire"
 fi
 
-# 26/26b: THE HEADER'S OWN HONESTY ABOUT ITS BACKSTOP. This file used to cite the
-# hooks reference — "Claude Code overrides the hook and ends the turn after 8
-# consecutive blocks" — as the net under both of its accepted limits. It cannot
-# be: `stop_hook_active` guarantees exactly one block per turn and the re-entry
-# always passes, so the blocks are never consecutive and that override can never
-# engage here. hooks/patrol-revive.sh carried the identical claim and lost it at
-# S10 (critic C-2); this is the same correction on the other hook that makes it,
-# pinned the same way — as a PAIR, so the absence rests on an extractor proven to
-# find text in this very file.
+# 26/26b: THE HEADER'S OWN HONESTY ABOUT ITS BACKSTOP. The hooks reference's "Claude Code
+# overrides the hook and ends the turn after 8 consecutive blocks" is no net under either
+# accepted limit: `stop_hook_active` guarantees exactly one block per turn and the re-entry
+# always passes, so the blocks are never consecutive and that override can never engage
+# here. hooks/patrol-revive.sh makes the same claim, and both are pinned the same way — as
+# a PAIR, so the absence rests on an extractor proven to find text in this very file.
 if grep -q 'never consecutive' "$HOOK_SRC"; then
   ok "26: the header states why the CLI's consecutive-block override cannot engage here"
 else
@@ -343,13 +335,11 @@ section "Section 5b: the fourth duty — a stand-down the tick ordered is answer
 # decided is a duty the turn's END is the only moment to judge: a recommendation nobody is
 # obliged to answer is how eighteen finished agents came to sit idle on one panel.
 #
-# THE WALL COMPUTES THE SET; IT OVERHEARS NOTHING (wave-20 T19, the carry-over of T11's AC-5.4
-# work; D5). These rows used to plant the tick's printed line in a tool result and nothing
-# on disk, because the wall read the SET off that line — the channel AC-5.4 closed for the
-# FILL: a model's own prose could plant a name, a `cat` of a file could forge one, and a tick
-# output nobody showed let every name go. The set is now what the tick WROTE, read back from
+# THE WALL COMPUTES THE SET; IT OVERHEARS NOTHING. A set read off the tick's printed line
+# would let a model's own prose plant a name, a `cat` of a file forge one, and a tick
+# output nobody showed let every name go. The set is what the tick WROTE, read back from
 # disk: this session's MET, unacked lineages (the sweeper's verdict) carrying a `by=patrol`
-# stop order stamped at or after the previous turn end. The printed line still rides in the
+# stop order stamped at or after the previous turn end. The printed line rides in the
 # fixtures that model a real tick, for realism; the §SD rows below take it away, restate it
 # and forge it, and none of that moves the verdict.
 #
@@ -474,18 +464,18 @@ jq -nc '{type:"assistant",isSidechain:true,
            input:{task_id:"W-ALPHA"}}]}}' >> "$d/transcript.jsonl"
 fire "$d"; expect_block "57: a sidechain TaskStop does not answer the orchestrator's stand-down" "W-ALPHA"
 
-# 58: THE PRINTED FILL BESIDE A STAND-DOWN IS STILL ONLY ADVICE (wave-20 Δ7). The stand-down
+# 58: THE PRINTED FILL BESIDE A STAND-DOWN IS STILL ONLY ADVICE. The stand-down
 # is answered for its own name; the FILL line names nothing the wall computed, so it adds
-# nothing to the refusal. "Both told at once" is now the computed gap beside a stand-down,
+# nothing to the refusal. "Both told at once" is the computed gap beside a stand-down,
 # row 58c in §5c.
 d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-BETA
 u_tick_out "$d" "poker: FILL ALPHA"; u_tick_out "$d" "$(sd_line W-BETA)"
 fire "$d"; expect_block "58a: a stand-down beside a printed FILL names the agent" "W-BETA" "ALPHA"
 fire "$d"; expect_block "58b: …and never the printed FILL's id" "W-BETA" "$FILL_MARK"
 
-# ---------- §SD: the four plants AC-5.4 closed for the FILL, on the stand-down (wave-20 T19) ----
+# ---------- §SD: the four plants closed for the FILL, on the stand-down ----
 #
-# Each row is a way the old read could be steered from the transcript: a name the model
+# Each row is a way a transcript read could be steered: a name the model
 # RESTATES in its own text, a tick line OMITTED from what the transcript shows, a line FORGED
 # into a tool result by reading a file, and a DECLINE that is not the model's own line. None
 # of them may move the verdict, in either direction.
@@ -555,5 +545,4 @@ jq -nc '{type:"user",isSidechain:false,
   >> "$d/transcript.jsonl"
 fire "$d"; expect_block "SD8: a TaskStop the harness refused does not answer the stand-down" "W-ALPHA"
 
-# ============================================================
 finish

@@ -1,5 +1,5 @@
 #!/bin/bash
-# NOTHING HERE PASSES OR FAILS BY THE CLOCK (wave-35 T11; REQ-2 AC-2.2, D11). §16's cost rows
+# NOTHING HERE PASSES OR FAILS BY THE CLOCK. §16's cost rows
 # count forks over 8 and 400 predecessors and §17.13 counts the bound's polls, where they once
 # read seconds and ratios of seconds; see THE COUNT in §16.
 #
@@ -21,7 +21,7 @@
 # `snap` helper fingerprints the whole `.bionic` subtree (paths and mtimes) before
 # and after every drive, so a write of any kind — including a poker subprocess
 # that stamped on the way past — fails the group that caused it. The one write a
-# start makes for itself, the load record (§21, wave-36 T1), needs a CLAUDE_PLUGIN_ROOT,
+# start makes for itself, the load record, needs a CLAUDE_PLUGIN_ROOT,
 # and `drive` hands the hook an empty one unless a row names a root.
 #
 # ACCELERATED CLOCK, NEVER A WAIT. Staleness is manufactured by backdating the
@@ -49,7 +49,7 @@ set -uo pipefail
 HOOK="${BIONIC_SESSION_START_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-start.sh}"
 
 eq()  { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "expected '$2', got '$3'"; fi; }
-# has/hasnt READ THE HAYSTACK WITHOUT A PIPE (wave-36 T48; §16.4a/b). They were
+# has/hasnt READ THE HAYSTACK WITHOUT A PIPE. They were
 # `printf '%s' "$3" | grep -qF`, which under `pipefail` fails a present needle once the report
 # outgrows the pipe buffer (grep leaves at its first match, printf takes EPIPE) and, in hasnt,
 # reads that same present needle as absent. tests/lib/assert.sh's quoted-`case` helpers are the
@@ -74,7 +74,7 @@ WORK=$(mktemp -d)
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
-# ---------- fixture builders ----------
+# fixture builders
 
 # A scratch project carrying `.bionic/tmp` and a TINY poker-interval, so twice the
 # interval is two seconds and a backdated stamp is decisively stale with no wait.
@@ -100,19 +100,15 @@ roster_rows() {  # <file> <sid> <name>
   done
 }
 
-# THROUGH THE ONE WRITER (S17, spec AC-26): `swept_marker_write` is
+# THROUGH THE ONE WRITER: `swept_marker_write` is
 # hooks/landing-gate.sh's own function, extracted by tests/lib/swept-marker.sh and called
-# for real. The printf that used to sit here wrote a marker the originator would not
-# recognise — no `session=`, no `agent_id=` — and stayed green because every reader of the
-# marker is by key.
-#
-# The old spelling here also REORDERED the fields (`name=` before `state=` before `at=`),
-# which no reader noticed and no writer has ever produced.
+# for real. A hand-written printf could write a marker the originator would not recognise,
+# or reorder its fields, and stay green, because every reader of the marker is by key.
 swept() {  # <file> <sid> <name>   the landing gate's marker — a landing SEEN
   swept_marker_write "$1" 2026-09-02T21:00:00Z "$2" "$3" "" MET
 }
 
-# THE ACK — the one thing that closes a name (epic-23 wave-20 T17, D10). The sweeper's ledger
+# THE ACK — the one thing that closes a name. The sweeper's ledger
 # line in its writer's shape, beside the roster as `sweeper-<sid>.state`. The hook's open-row
 # count asks `roster_open_names`' predicate, which closes a name only on an ack stamped after
 # its latest live row's `launched_at=` (roster_rows stamps 2026-09-02T20:00:00Z); a MET marker
@@ -152,12 +148,10 @@ write_open_plan() {  # <project> [name] [step] -> plan path on stdout
 # candidate walk that `open_runs` must never include.
 write_delivered_plan() { write_open_plan "$1" "${2:-delivered}" 9; }  # <project> [name] -> plan path on stdout
 
-# A BOUND marker (lib/binding.sh's shape, S1/S2 contract): `plan=<path>` naming a
+# A BOUND marker (lib/binding.sh's shape): `plan=<path>` naming a
 # member of the open-run set, plus `engaged_at=`. Distinct from `plant_engaged`,
-# which writes an empty (unbound) marker. S11: this now calls the real `bind_plan`
-# (tests/lib/bound-marker.sh), which stores the CANONICAL spelling itself — the
-# `realplan()` workaround this suite used to need at every call site that asserts
-# the plan's exact text is gone; the real writer canonicalises for us.
+# which writes an empty (unbound) marker. It calls the real `bind_plan`
+# (tests/lib/bound-marker.sh), which stores the CANONICAL spelling itself.
 plant_bound() {  # <project> <sid> <plan-path>
   bound_marker "$1" "$2" "$3"
 }
@@ -204,7 +198,7 @@ STANDING_MARK='goes through the bionic:decision skill'
 drive() {  # <project> <source> <env-sid> <payload-sid> <pidfile-sid|-> -> stdout
   local proj="$1" src="$2" esid="$3" psid="$4" fsid="$5" home
   home="$WORK/home.$RANDOM.$RANDOM"; mkdir -p "$home"
-  # DRIVE_PLUGIN_ROOT=<dir>: the CLAUDE_PLUGIN_ROOT the CLI hands the hook (§21, wave-36 T1). Empty by
+  # DRIVE_PLUGIN_ROOT=<dir>: the CLAUDE_PLUGIN_ROOT the CLI hands the hook. Empty by
   # default, and set empty rather than inherited, so no section reads the root of whatever ran the suite.
   # DRIVE_HOOK_BASH=<path>: the bash that runs the hook (§22); `bash` on the PATH by default.
   # DRIVE_LIVE=<sid>: one more LIVE session in the fixture home (T15), at this suite's own pid,
@@ -221,7 +215,7 @@ drive() {  # <project> <source> <env-sid> <payload-sid> <pidfile-sid|-> -> stdou
       DRIVE_HOOK_BASH="${DRIVE_HOOK_BASH:-bash}" bash "$WRAP" "$home" "$fsid" "$HOOK" > "$WORK/last.out" 2>"$WORK/last.err"
   )
   printf '%s' "$?" > "$WORK/last.rc"
-  # The STANDING decision line (T27, AC-11.2) is printed in every session and is not part of the
+  # The STANDING decision line is printed in every session and is not part of the
   # state report every assertion below reads, so it is taken out of what `drive` returns. The raw
   # stdout stays in last.out, and §20 reads it from there. Every report assertion keeps its text.
   grep -vF -- "$STANDING_MARK" "$WORK/last.out" || true
@@ -245,7 +239,7 @@ section "1 — a predecessor roster on a /clear: the block, and the adopt line"
 # The whole point of the hook, driven exactly as the probe left the disk: same
 # process, new sid, the old conversation's roster still open beside the new one's.
 #
-# 3600s, NOT THE 1s DEFAULT (R2, ticket-30). session-start.sh now sweeps a DEAD
+# 3600s, NOT THE 1s DEFAULT. session-start.sh sweeps a DEAD
 # predecessor's state whose files are older than one Patrol interval — that is
 # the whole feature under test in tests/session-sweep.test.sh §7 — and this
 # section is not about that feature at all: OLD_SID's roster here is written
@@ -259,9 +253,9 @@ P1=$(make_env 3600s)
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-ALPHA"
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
 swept "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
-# RE-AUTHORED BY T17 (epic-23 wave-20, D10): W-BETA used to be closed by the MET marker above
-# alone. It is now closed by the ack the Patrol takes once it sees the agent gone — the marker
-# stays because a landed row carries one — so 1.3's "ONE open row" still counts W-ALPHA only.
+# W-BETA is closed by the ack the Patrol takes once it sees the agent gone, not by the MET
+# marker above alone — the marker stays because a landed row carries one — so 1.3's "ONE open
+# row" still counts W-ALPHA only.
 # §18 pins the marker-alone case directly.
 acked "$P1" "$OLD_SID" "W-BETA"
 # THIS session's own roster, also with an open row: it must NOT be listed. Without
@@ -319,7 +313,7 @@ section "5 — a legacy .bionic symlink under .worktrees (AC-11/AC-7.1, ledger C
 # `wt-one` resolves SOMEWHERE ELSE — a mis-pointed link, the genuine legacy shape.
 # `wt-two` is a real directory, never a symlink. `wt-three` resolves to THIS
 # project's own `.bionic` — the alias `spawn-worktree.sh create` plants on
-# purpose (D7) — so it must NOT be reported: `worktree_legacy_links` (lib/
+# purpose — so it must NOT be reported: `worktree_legacy_links` (lib/
 # worktree.sh) is the one predicate this hook and doctor.sh's own report both
 # call, rather than each keeping its own copy of the comparison.
 P5=$(make_env 1s)
@@ -443,7 +437,7 @@ eq    "12a.1 exit 0" "0" "$(rc)"
 has   "12a.2 the header names the count" "bionic: 2 open runs exist here" "$OUT"
 has   "12a.3 …and the engage instruction" "invoke /bionic:canonical-sdlc" "$OUT"
 has   "12a.4 …and the bind instruction" "session-poker.sh bind <plan>" "$OUT"
-# DOCS-ROOT-RELATIVE, not absolute (review P3 / security F4, S10b). Every path in the
+# DOCS-ROOT-RELATIVE, not absolute. Every path in the
 # listing shares one long prefix, and the instruction beside it already says where the
 # paths resolve — `bind` takes either spelling. The absolute row is pinned ABSENT beside
 # each relative row, because the relative string is a substring of the absolute one and a
@@ -515,7 +509,7 @@ eq    "12d.8 wrote nothing" "$S12d_BEFORE" "$(snap "$P12d")"
 
 echo ""
 echo "--- 12e: ten open plans: the listing is CAPPED at 8, with a trailer naming the rest ---"
-# WHY A CAP (review P3, security F4 — S10b). A SessionStart hook's stdout is context the
+# WHY A CAP. A SessionStart hook's stdout is context the
 # model pays for on `startup`, `clear`, `resume` AND `compact`. This repository's own tree
 # already renders 60 paths (~6.8 KB, ~1,700 tokens) that a reader acts on at most one line
 # of. `open_runs` itself stays uncapped — it is a membership predicate with three callers —
@@ -654,11 +648,10 @@ hasnt "14d.3 …and not the step before it" "current: 4" "$OUT"
 section "15 — engaged, one live run, unbound: the bind line, and otherwise unchanged (S3 scope (c); wave-23 T13, critic C-4)"
 # 3600s: see §1's comment — engaged, N==1, unbound also reaches the sweep below.
 #
-# C-4 (record/wave-23-fixit-1810/critic-43e45387.md). This branch printed NOTHING about the
-# binding for an engaged session with `plan=none` and one open run, while the N>=2 branch
-# listed the runs and the bind verb. Since D1 an unbound session's gates are inert and T13's
-# engagement leaves a session unbound beside another live session's run, so the one-run root
-# is exactly where an engaged session most needs to be told it is unbound. The line rides
+# AN ENGAGED, UNBOUND SESSION WITH ONE OPEN RUN IS TOLD SO, as the N>=2 branch lists the runs
+# and the bind verb: an unbound session's gates are inert, and engagement leaves a session
+# unbound beside another live session's run, so the one-run root is exactly where an engaged
+# session most needs to be told it is unbound. The line rides
 # STDOUT, which is SessionStart's model-facing channel (this hook's own header), one header
 # line plus one line per run, the shape §12 pins for two runs.
 P15=$(make_env 3600s)
@@ -687,10 +680,10 @@ has   "15.11 paired: bound on the same root, the bound line prints" "bionic: bou
 hasnt "15.12 …and no bind line" "not bound to it" "$OUT"
 
 section "15h — engaged, unbound, the one run HELD by a live session: the line names the holder (wave-23 T15, critic N-2)"
-# N-2 (record/wave-23-fixit-1810/critic-d067c07d.md, the `held.sh` drive). §15's line offers the
-# bare bind verb to every engaged unbound session — including the one engage.sh left unbound
-# BECAUSE another live session holds the run (A-T13.4). On a resume or compaction that bare verb
-# is the reflex bind A-T13.4 exists to prevent. So when the sole run is held by a LIVE session
+# A RUN HELD BY ANOTHER LIVE SESSION IS NAMED. §15's line offers the bare bind verb to every
+# engaged unbound session, including the one engage.sh left unbound BECAUSE another live
+# session holds the run, and on a resume or compaction that bare verb is a reflex bind. So when
+# the sole run is held by a LIVE session
 # (the sweeper's predicate, as engage.sh asks it), the header names that holder's id prefix and
 # says to bind only when resuming that run. Unheld, it is §15's line, unchanged.
 HOLD_SID="40ld0000-aaaa-4bbb-8ccc-dddddddddddd"
@@ -735,5 +728,51 @@ has "16.4 a dead one reads stopped without a word, naming it" "  ${OLD2_SID:0:8}
 has "16.5 a rested one says why" "  ${W16_THIRD:0:8} — watch resting (cleared)" "$OUT"
 hasnt "16.6 THIS session's own record is not a predecessor's" "  ${CUR_SID:0:8} — watch" "$OUT"
 kill "$W16_LIVE" 2>/dev/null
+
+section "MARKER-REPAIR — a lost load record is written again from the session's transcript, and the words are taken with no new start"
+# THE CONTRACT. lib/said.sh `user_said`, which every words verb asks, reads a session only while its load record stands,
+# and only a session start writes one. With the record gone, the refusal names `session-poker.sh marker`, which writes
+# this session's record again from its transcript: the start directory and instant are the transcript's first entry's;
+# what was loaded is not on disk, so it says `hashes=unknown` and holds no sha256 line for doctor's restart reader to
+# compare. After it the same words are taken, with no second start.
+# FIXTURE FIDELITY: the first record is the hook's own, written by a drive with this suite's payload as the plugin root;
+# the transcript is tests/fixtures/transcript-move/typed.jsonl with this session's cwd, id and words.
+# ANTI-VACUITY: the sha256-line count reads above zero on the hook's record before it reads zero on the repaired one.
+# fails-when: the refusal names no repair.
+MR_PAY="$(cd "$BIONIC_SCRIPTS_DIR/payload" && pwd -P)"
+PMR=$(make_env 60s); PMR_REAL="$(cd "$PMR" && pwd -P)"
+MR_CFG="$WORK/mr-config"; MR_REC="$PMR/.bionic/tmp/loaded-$CUR_SID.state"
+MR_T="$MR_CFG/projects/$(printf '%s' "$PMR_REAL" | sed 's/[^a-zA-Z0-9]/-/g')/$CUR_SID.jsonl"; mkdir -p "${MR_T%/*}"
+jq -c --arg cwd "$PMR_REAL" --arg sid "$CUR_SID" '.message.content = "carry the marker repair through" | .cwd = $cwd | .sessionId = $sid' \
+  "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" > "$MR_T"
+mr_said() {  # -> user_said's status, SAID_SESSION and SAID_REFUSED for this session's typed words
+  ( cd "$PMR" && CLAUDE_CONFIG_DIR="$MR_CFG" CLAUDE_CODE_SESSION_ID="$CUR_SID" \
+      bash -c '. "$1/said.sh" || exit 9; user_said "carry the marker repair"; printf "%s|%s|%s" "$?" "$SAID_SESSION" "$SAID_REFUSED"' _ \
+      "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" )
+}
+mr_marker() {  # -> the marker verb's output and its status, run in the session
+  ( cd "$PMR" && CLAUDE_CONFIG_DIR="$MR_CFG" CLAUDE_CODE_SESSION_ID="$CUR_SID" BIONIC_CLAUDE_HOME="$WORK/mr-home" \
+      bash "$BIONIC_HOOKS_DIR/session-poker.sh" marker 2>&1; printf '|rc=%s' "$?" )
+}
+mr_key() { sed -n "s/^$2=//p" "$1" | head -1; }
+mr_hashes() { /usr/bin/grep -cE '^[0-9a-f]{64} ' "$1" | tr -d ' '; }
+DRIVE_PLUGIN_ROOT="$MR_PAY" drive "$PMR" startup "$CUR_SID" "$CUR_SID" "$CUR_SID" >/dev/null
+MR_H0="$(mr_hashes "$MR_REC")"; MR_C0="$(mr_key "$MR_REC" commit)"
+expect_eq "MR-0 precondition: the start wrote the record, with its hashes, and the typed words are taken" "yes|0|$CUR_SID|" \
+  "$([ "${MR_H0:-0}" -gt 0 ] && echo yes)|$(mr_said)"
+rm -f "$MR_REC"
+MR_NO="$(mr_said)"
+eq  "MR-1 with the record gone the words are refused: no session can be read" "2" "${MR_NO%%|*}"
+has "MR-2 …and the refusal names the verb that writes it again" "$CUR_SID (no loaded-$CUR_SID.state; session-poker.sh marker writes it again)" "$MR_NO"
+MR_OUT="$(mr_marker)"
+has "MR-3 the marker verb exits 0" "|rc=0" "$MR_OUT"
+eq  "MR-4 …and writes the record from the transcript: this root, its start instant and directory, hashes unknown" \
+  "$MR_PAY|2026-01-01T10:05:00Z|$PMR_REAL|unknown" \
+  "$(mr_key "$MR_REC" root)|$(mr_key "$MR_REC" started)|$(mr_key "$MR_REC" cwd)|$(mr_key "$MR_REC" hashes)"
+eq  "MR-5 …a commit only where the start named one, and then unknown; no sha256 line for the restart reader" \
+  "${MR_C0:+unknown}|0" "$(mr_key "$MR_REC" commit)|$(mr_hashes "$MR_REC")"
+eq  "MR-6 after it the same words are taken, with no new start" "0|$CUR_SID|" "$(mr_said)"
+MR_CK="$(cksum < "$MR_REC")"; MR_OUT2="$(mr_marker)"
+eq  "MR-7 run again over a standing record, it exits 0 and leaves the record as it was" "rc=0|$MR_CK" "${MR_OUT2##*|}|$(cksum < "$MR_REC")"
 
 finish

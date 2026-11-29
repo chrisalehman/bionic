@@ -94,7 +94,9 @@ reader_record() {  # <plan> -> its record directory; 2 when the plan sits where 
   case "$name" in *.md) ;; *) return 2 ;; esac
   # A folder that cannot be entered is no run's plan; a shell that died entering it (a process refused) is no answer,
   # and its exit is passed on, so a caller can tell "no record" from "not looked up".
-  dir="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || { rc=$?; [ "$rc" -gt 2 ] || rc=2; return "$rc"; }
+  # `dirname` in the shell: the judge asks this once per reader of the log.
+  case "$1" in */*) dir="${1%/*}"; dir="${dir:-/}" ;; *) dir=. ;; esac
+  dir="$(cd "$dir" 2>/dev/null && pwd -P)" || { rc=$?; [ "$rc" -gt 2 ] || rc=2; return "$rc"; }
   _reader_slug "$dir" "$name"; up="${dir%/*}"
   case "${up##*/}" in plans|incidents) dir="$up" ;;
     *) case "${dir##*/}" in plans|incidents) ;; *) return 2 ;; esac ;; esac
@@ -131,11 +133,14 @@ reader_events() {  # <plan> -> the run's lines, in the order they were written; 
   [ ! -f "$log" ] || cat "$log"
 }
 
-reader_facts() {  # <plan> -> one line per standing fact, in the order the facts were last set
+reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> one line per standing fact, in the order the facts were last set
   # Lines handed in on `-` are an overlay, pending lines laid over facts already folded, and are counted apart from a
   # fold of the run's log.
+  # THE STEP'S AND THE APPROVALS' INDEX is noted by this pass as it prints each fact (`_reader_hot_take` reads it): with
+  # `-` it is printed in place of the facts, led by `hot/v1`; with a file it is written there beside them, led by <key>
+  # and ended by `hot/v1`, so a reader of it reads a whole one or none (`_reader_hot_index`).
   [ -z "${BIONIC_COUNT:-}" ] || { if [ "${1:-}" = - ]; then printf 'overlay reader_facts\n'; else printf 'fold reader_facts\n'; fi; } 2>/dev/null >>"$BIONIC_COUNT" || :
-  reader_events "$1" | awk -F'|' -v ids="$READER_IDENTITY" '
+  reader_events "$1" | READER_HOT_KEY="${3:-}" awk -F'|' -v ids="$READER_IDENTITY" -v hot="${2:-}" '
     BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
     $1 != "run/v1" { next }
     {
@@ -171,7 +176,16 @@ reader_facts() {  # <plan> -> one line per standing fact, in the order the facts
     }
     END {
       for (id in live) ord[place[id]] = id
-      for (p = 1; p <= seq; p++) if (p in ord) { id = ord[p]; print "run/v1|ev=" type[id] fact[id] "|at=" stamp[id] }
+      for (p = 1; p <= seq; p++) if (p in ord) {
+        id = ord[p]; l = "run/v1|ev=" type[id] fact[id] "|at=" stamp[id]
+        if (hot != "-") print l
+        if (hot == "") continue
+        if (type[id] == "step") hs = l
+        else if (type[id] == "abandon") hg = 1
+        else if (type[id] == "approval") { m = split(fact[id], bf, "|"); for (i = 1; i <= m; i++) if (index(bf[i], "key=") == 1) { hk = hk substr(bf[i], 5) "|"; break } }
+      }
+      if (hot == "-") printf "hot/v1\n%s\n%s\n|%s\n", hs, hg, hk
+      else if (hot != "") { printf "%s\n%s\n%s\n|%s\nhot/v1\n", ENVIRON["READER_HOT_KEY"], hs, hg, hk > hot; close(hot) }
     }'
 }
 
@@ -196,11 +210,12 @@ reader_main() {  # <plan> <question> [args] -> the answer in its form; 2 refused
     # question runs under pipefail, its caller's setting put back after, and the failure is its exit in-process too.
     shopt -qo pipefail || pf=off
     set -o pipefail
-    # INSIDE A HELD COMMAND (lib/proof.sh `_proof_held_dir`) the question reads the command's one fold of the log by
-    # its file, the same facts a fold here would make, and no pending line laid over them: no second fold is made for it.
+    # INSIDE A HELD COMMAND (lib/proof.sh `_proof_held_dir`) the question reads the command's one fold of the log, read
+    # into this shell, the same facts a fold here would make, and no pending line laid over them: no second fold is made for it.
     if declare -F _proof_held_dir >/dev/null 2>&1 && _proof_held_dir && _proof_facts_held "$plan" 2>/dev/null \
-       && [ -n "$_PROOF_HELD_FOLD" ] && [ -n "$_PROOF_FACTS_LOG" ] && [ "${_PROOF_FACTS_KEY%% *}" = "$plan" ]; then
-      ( _PROOF_READ_FILE="$_PROOF_HELD_FOLD"; reader_facts() { cat "$_PROOF_READ_FILE"; }
+       && [ -n "$_PROOF_HELD_FOLD" ] && [ -n "$_PROOF_FACTS_LOG" ] && [ "${_PROOF_FACTS_KEY%% *}" = "$plan" ] \
+       && reader_fold_load "$_PROOF_HELD_FOLD" "$_PROOF_FACTS_KEY"; then
+      ( reader_facts() { printf '%s' "$READER_FOLD"; }
         if [ "$form" = yes ]; then "$fn" "$plan" "$@" >/dev/null; else "$fn" "$plan" "$@"; fi )
     elif [ "$form" = yes ]; then "$fn" "$plan" "$@" >/dev/null
     else "$fn" "$plan" "$@"; fi
@@ -229,27 +244,110 @@ reader_step_fields() {  # <step> -> the fields that step's event may carry, blan
   return 0
 }
 
+# THE FOLD IN THE SHELL. A facts file a caller made ready (lib/proof.sh `proof_facts_at`) is read into READER_FOLD with
+# the shell's own read, once a path and key, and the step and the approvals' keys are taken from the index the fold
+# noted beside it (`_reader_hot_index`), so `reader_v_step` and `reader_v_approved` answer in a variable with no
+# process, in this shell and in every subshell it starts after. Facts with no whole index under their key are walked
+# a line at a time. With no key the file is read at each load.
+READER_FOLD=""; READER_FOLD_SRC=""; READER_FOLD_HOT=""; READER_STEP=""; _READER_HOT_STEP=""; _READER_HOT_GONE=""; _READER_HOT_KEYS="|"
+reader_fold_load() {  # <facts file, empty for none> <key> -> 0 with READER_FOLD its text; 1, nothing loaded, when it cannot be read
+  if [ -z "$2" ] || [ "$READER_FOLD_SRC" != "$1 $2" ]; then
+    READER_FOLD=""; READER_FOLD_SRC=""; READER_FOLD_HOT=""
+    if [ -n "$1" ]; then
+      [ -r "$1" ] || return 1; IFS= read -r -d '' READER_FOLD < "$1" || :
+    fi
+    if [ -n "$1" ] && _reader_hot_index "$1" "$2"; then READER_FOLD_HOT="$_READER_HOT_IX"
+    else _reader_hot_walk "$READER_FOLD"; READER_FOLD_HOT="$_READER_HOT_STEP"$'\n'"$_READER_HOT_GONE"$'\n'"$_READER_HOT_KEYS"; fi
+    [ -z "$2" ] || READER_FOLD_SRC="$1 $2"
+  fi
+  _reader_hot_take "$READER_FOLD_HOT"
+}
+# _reader_hot <facts as `$( )` hands them, or the index `reader_facts <plan> -` prints> -> _READER_HOT_STEP the last
+# step, _READER_HOT_GONE 1 when abandoned, _READER_HOT_KEYS the approvals' keys. Facts a caller handed as text are
+# answered from an index only when they equal the facts it indexes: the loaded fold's, or the facts file a held
+# command made ready last (READER_HELD_FILE, made under READER_HELD_KEY: lib/proof.sh `_proof_out_at`), compared as
+# read, the index after it. Any other text is walked.
+READER_HELD_FILE=""; READER_HELD_KEY=""
+_reader_hot() {
+  local c
+  [ -n "$1" ] || { _reader_hot_take ""; return 0; }
+  case "$1" in "hot/v1"$'\n'*) _reader_hot_take "${1#hot/v1$'\n'}"; return 0 ;; esac
+  if [ -n "$READER_FOLD_HOT" ] && [ "$1"$'\n' = "$READER_FOLD" ]; then _reader_hot_take "$READER_FOLD_HOT"; return 0; fi
+  if [ -n "$READER_HELD_KEY" ] && [ -f "$READER_HELD_FILE" ] && c="$(<"$READER_HELD_FILE")" && [ "$1" = "$c" ] \
+     && _reader_hot_index "$READER_HELD_FILE" "$READER_HELD_KEY"; then
+    _reader_hot_take "$_READER_HOT_IX"; return 0
+  fi
+  _reader_hot_walk "$1"
+}
+# _reader_hot_index <facts file> <key> -> 0 with _READER_HOT_IX the index `reader_facts` wrote beside the facts
+# (`<file>.hot`) when it is whole and led by <key>; 1 otherwise. It is read after the facts and in one read, and the
+# fold writes it before its facts are moved into place: facts newer than the index beside them are read beside a key
+# that is not theirs, and an index read while it is written lacks its last line.
+_READER_HOT_IX=""
+_reader_hot_index() {
+  local h
+  _READER_HOT_IX=""
+  [ -n "$2" ] && [ -f "$1.hot" ] && h="$(<"$1.hot")" || return 1
+  case "$h" in "$2"$'\n'*$'\n'hot/v1) ;; *) return 1 ;; esac
+  h="${h%$'\n'hot/v1}"; _READER_HOT_IX="${h#*$'\n'}"
+}
+_reader_hot_take() {  # <the index: the last step, abandoned, the keys, a line each> -> the three it names
+  local h="$1"
+  _READER_HOT_STEP="${h%%$'\n'*}"; h="${h#*$'\n'}"
+  _READER_HOT_GONE="${h%%$'\n'*}"; h="${h#*$'\n'}"
+  _READER_HOT_KEYS="${h%%$'\n'*}"; _READER_HOT_KEYS="${_READER_HOT_KEYS:-|}"
+}
+_reader_hot_walk() {  # <facts> -> the three `_reader_hot` names, each fact line read in the shell
+  local l k nf=1 IFS=$'\n'
+  local -a ls
+  _READER_HOT_STEP=""; _READER_HOT_GONE=""; _READER_HOT_KEYS="|"
+  [ -n "$1" ] || return 0
+  case "$-" in *f*) nf="" ;; esac
+  set -f; ls=($1); [ -z "$nf" ] || set +f
+  for l in "${ls[@]}"; do
+    case "$l" in
+      "run/v1|ev=step|"*) _READER_HOT_STEP="$l" ;;
+      "run/v1|ev=abandon|"*) _READER_HOT_GONE=1 ;;
+      "run/v1|ev=approval|"*) line_field_v k "$l" key && _READER_HOT_KEYS="$_READER_HOT_KEYS$k|" ;;
+    esac
+  done
+}
+
 reader_question step value reader_q_step
 reader_q_step() {  # <plan> -> n=<the current step>, its own fields as key=value, state=open|delivered|abandoned
+  local t READER_STEP _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
+  t="$(reader_facts "$1" -)" || return
+  _reader_hot "$t"; reader_v_step "$1"; printf '%s\n' "$READER_STEP"
+}
+reader_v_step() {  # <plan> -> READER_STEP, the step's answer, from the facts noted last
   # step 9 is the delivery, save one whose step event says `delivered=no`. A page
   # at 15 that no step has moved stands at step 0, as a row nothing has dispatched is pending: its planner wrote it,
   # and binding it and its first advance both ask where it stands. Abandoned before a step, it is abandoned at none.
-  local v15=""
-  [ "$(plan_read_header "$1" canonical_sdlc_version 2>/dev/null)" != canonical_sdlc_version=15 ] || v15=1
-  reader_facts "$1" | awk -F'|' -v sf="$READER_STEP_FIELDS" -v v15="$v15" "$_READER_AWK"'
-    BEGIN { m = split(sf, s, " "); for (i = 1; i <= m; i++) { k = substr(s[i], 1, index(s[i], ":") - 1); fl[k] = substr(s[i], index(s[i], ":") + 1) } }
-    ev() == "step" { n = line_kv("n"); held = (line_kv("delivered") == "no"); f = ""
-      k = n; sub(/[ab]$/, "", k); c = split(fl[k], w, ",")
-      for (i = 1; i <= c; i++) if ((v = line_kv(w[i])) != "") f = f w[i] "=" v "\n" }
-    ev() == "abandon" { gone = 1 }
-    END { if (n == "" && v15 && !gone) n = 0; if (n != "") print "n=" n; printf "%s", f; print "state=" (gone ? "abandoned" : (n == "9" && !held ? "delivered" : "open")) }'
+  local l="$_READER_HOT_STEP" n="" d="" f="" e w v IFS=$' \t\n'
+  if [ -n "$l" ]; then
+    line_field_v n "$l" n; line_field_v d "$l" delivered
+    for e in $READER_STEP_FIELDS; do
+      [ "${e%%:*}" = "${n%[ab]}" ] || continue
+      w="${e#*:},"
+      while [ -n "$w" ]; do line_field_v v "$l" "${w%%,*}" && [ -n "$v" ] && f="$f${w%%,*}=$v"$'\n'; w="${w#*,}"; done
+    done
+  fi
+  [ -n "$n" ] || [ -n "$_READER_HOT_GONE" ] || [ "$(plan_read_header "$1" canonical_sdlc_version 2>/dev/null)" != canonical_sdlc_version=15 ] || n=0
+  if [ -n "$_READER_HOT_GONE" ]; then e=abandoned; elif [ "$n" = 9 ] && [ "$d" != no ]; then e=delivered; else e=open; fi
+  READER_STEP="${n:+n=$n$'\n'}${f}state=$e"
 }
 
 reader_question approved yes reader_q_approved
 reader_q_approved() {  # <plan> <key> -> 0 when an approval of <key> stands
   _reader_needs approved '<key>' "${2:-}" || return 2
-  reader_facts "$1" | awk -F'|' -v k="$2" "$_READER_AWK"'
-    ev() == "approval" && line_kv("key") == k { f = 1 } END { exit !f }'
+  local t _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
+  t="$(reader_facts "$1" -)" || return
+  _reader_hot "$t"; reader_v_approved "$@"
+}
+reader_v_approved() {  # <plan> <key> -> 0 when an approval of <key> stands in the facts noted last
+  _reader_needs approved '<key>' "${2:-}" || return 2
+  case "$_READER_HOT_KEYS" in *"|$2|"*) return 0 ;; esac
+  return 1
 }
 
 reader_question proof list reader_q_proof

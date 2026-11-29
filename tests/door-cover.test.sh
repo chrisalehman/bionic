@@ -54,7 +54,7 @@ DC_PLAN="$DC_R/.bionic/docs/plans/e/w.plan.md"; mkdir -p "${DC_PLAN%/*}"
 printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# the release merges\n' > "$DC_PLAN"
 # A release merge is release with its check passing and its readers green at it: per merge present, its check's proof
 # and one green verdict per reader.
-while read -r v m; do dc_present "$m" || continue; bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; proof_event "$2" kind=check "head=$3" "evidence=check-$4.log" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T8 "commit=$3" "suite=$s" result=green log=- admitted=- width=-; done' _ "${DC_PROOF%/*}" "$DC_PLAN" "$m" "$v" </dev/null; done <<EOF
+while read -r v m; do dc_present "$m" || continue; bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; proof_event "$2" kind=check "head=$3" "evidence=check-$4.log" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T8 "commit=$3" "suite=$s" result=green log=- admitted=1000 width=-; done' _ "${DC_PROOF%/*}" "$DC_PLAN" "$m" "$v" </dev/null; done <<EOF
 $DC_MERGES
 EOF
 echo "door-cover: reading $DC_OBJ through $DC_R; $(/usr/bin/grep -c '|ev=proof|kind=check|' "$DC_R/.bionic/docs/record/w/run.log") of 3 merges present"
@@ -75,7 +75,6 @@ dc_real() {
     "$(printf 'cover %s release\nrc=0' "$3")" "$(dc_cover "$DC_PROOF" "$3")"
 }
 
-# ---------------------------------------------------------------------------------------------------------------
 section "§REAL: the judge reads each real release merge as release"
 
 # A reader that cannot see this repository would skip every merge as absent; it is a failure, never a skip.
@@ -94,7 +93,6 @@ expect_contains "(r0) a merge absent from this repository is skipped by its vers
   "SKIP: (r0) 0.0.0 merge ${DC_ABSENT:0:12} reads release" "$DC_SAID"
 expect_contains "(r0b) …the skip printing the whole hash" "the merge $DC_ABSENT or its first parent is absent" "$DC_SAID"
 
-# ---------------------------------------------------------------------------------------------------------------
 section "§MUTANT: a release set missing an arm the real merges need turns their cover to owes"
 
 # dc_mutant <name> <sed> -> the path of a copy of proof.sh with the sed applied, beside the libraries it loads; nothing

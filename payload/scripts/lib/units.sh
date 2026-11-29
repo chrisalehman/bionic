@@ -1,8 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/units.sh — THE ONE READER OF THE PLAN'S `## Tasks` TABLE.
 #
-# WHAT IT OWNS (epic-23 wave-11-lean-spine, REQ-1e; spec Design §1 "Task", §2 D3/D7, §3
-# ownership row "Tasks schema"). The schedule every wave runs on — one row per unit of work
+# WHAT IT OWNS. The schedule every wave runs on — one row per unit of work
 # at Steps 3–9 — and the three questions asked of it. Pure functions of a file; nothing here
 # writes, and nothing here runs at source time:
 #
@@ -16,24 +15,24 @@
 #                              units_kind_role and units_kind_offer, the role a kind draws from its tag or is offered.
 #   units_ready <plan> <step> [<roster> [<ack ledger> [<session id>]]]
 #                              the ids of rows whose status is `pending` and whose every read
-#                              is satisfied, whatever their step (wave-26 T2, D1: what a row
+#                              is satisfied, whatever their step (what a row
 #                              reads is its `reads` cell or kind default, or in a table
 #                              without that column its `deps` ids); a row of kind `integrate`
 #                              or `close`, or a `doc` row at Step 7 or later (the release),
-#                              also waits until <step> reaches its own (wave-20 Δ6, T10b); a
-#                              row open on <roster> is left out (D9). One per line, table
+#                              also waits until <step> reaches its own; a
+#                              row open on <roster> is left out. One per line, table
 #                              order. <step> is a step number; exit 2 on anything else.
 #   units_held <plan> <step>   one line per row held for its step (would be ready but for
 #                              it): `<id>: step <n> <kind> row waits for current: <n>`, and
 #                              one per row held by an external prerequisite (every other read
 #                              satisfied, one or more `ext:<slug>` tokens left):
 #                              `<id>: held by ext:<a> [ext:<b> ...]`. A report, never an
-#                              invariant (wave-20 T10b; wave-21 T4).
+#                              invariant.
 #   units_waiting <plan> <step>
 #                              `<id><TAB><unmet read><TAB><writer id or -><TAB><writer status
-#                              or ->` for every pending row that is not ready (wave-26 T2, D9).
+#                              or ->` for every pending row that is not ready.
 #   units_edges <plan>         `<from id><TAB><to id><TAB><the read that joins them>`, one per
-#                              wait between two open rows (wave-26 T2, D1).
+#                              wait between two open rows.
 #   units_validate <plan> [<origin>]
 #                              one line per broken invariant, each naming the offending id
 #                              and the rule. Exit 1 if any line was printed, else 0. <origin>
@@ -42,9 +41,9 @@
 #   units_findings <plan> <rosters>
 #                              one line per ledger finding — `evidence <id>`,
 #                              `launch <id> <agent>` — the one reader the
-#                              commit gate and the Patrol tick share (wave-21 T5; D4). Exit 1
+#                              commit gate and the Patrol tick share. Exit 1
 #                              if any line was printed, else 0. <rosters> is the run's roster
-#                              set, `units_run_rosters`' answer (wave-36 T29; D10).
+#                              set, `units_run_rosters`' answer.
 #   units_run_rosters <state dir> <plan> [<own roster>]
 #                              this session's roster, then every roster under <state dir> that
 #                              carries a `plan=<plan>` row: the set `units_findings` reads.
@@ -59,9 +58,9 @@
 #   units_born_findings <plan> `<id>\t<status>\t<record>#<n>` per finding a born event names.
 #   units_born_marks <plan>    `<id>\t<review|floor>\t<rating or suite>` per born row, read off its born event.
 #   units_fix_cap <plan>      the plan's fix-cap: rendered as a number, the level's default when
-#                              absent (wave-30 T21, AC-2.3); needs lib/run.sh loaded.
+#                              absent; needs lib/run.sh loaded.
 #
-# THE CALLERS (D3), all re-pointed by T8: the evidence gate's two ledger checks and its
+# THE CALLERS: the evidence gate's two ledger checks and its
 # prototype check, the tick's FILL, the governing-skill's Step-3 wall, and any report. No
 # other file parses `## Tasks` — that is the ownership claim this library exists to make,
 # and tests/units.test.sh plus the caller-agreement pin are what hold it.
@@ -96,7 +95,7 @@
 # line naming the required columns the header lacks, which is the one fact the TSV cannot
 # carry (an absent column and an empty cell are the same empty field).
 #
-# AND ONE PARSE PER COMMAND WHEN THE CALLER ASKS FOR IT (wave-19 REQ-6, D7). Each verb still
+# AND ONE PARSE PER COMMAND WHEN THE CALLER ASKS FOR IT. Each verb still
 # reads the file itself, because a verb asked once should not depend on anything a caller set
 # up. A caller that asks the same plan several questions runs them under `units_memoised
 # <plan> <command…>`: the table is parsed once, and every verb the command reaches answers
@@ -115,7 +114,7 @@
 # tree and base the log's newest `tree` event (`_units_live`). The parse fills slot 10 `pending` and the other four
 # empty, whatever the header names, and only the log moves them, so no cell can stand over the log.
 #
-# `suites` AND `lands-on` ARE TWO MORE OPTIONAL COLUMNS (wave-38 T19; REQ-11 AC-11.3; L7), known to the contract
+# `suites` AND `lands-on` ARE TWO MORE OPTIONAL COLUMNS, known to the contract
 # and not carried in the record: `units_has_column` answers yes for a header that has one, a person's edit writes it,
 # and `brief` renders a review row's `Suites:` and `Lands-on:` from the cell, the role's defaults standing when
 # the cell is `—` or the column absent. A table without them is valid and `units_validate` names nothing missing.
@@ -157,16 +156,18 @@ _units_hold() {
   _UNITS_HOLD_FILE=""; _UNITS_HOLD_KEY=""
   declare -F _proof_held_dir >/dev/null 2>&1 && _proof_held_dir && [ -n "${3:-}" ] || return 1
   _UNITS_HOLD_KEY="$1 $2 ${3//$'\n'/ }"
-  _UNITS_HOLD_FILE="$_PROOF_HELD_DIR/units-$1-$(printf '%s' "$2" | cksum | tr -c '0-9\n' '-')"
+  # Named by the plan's file name with no process: two plans of one name share a file, and the key line tells them apart.
+  _UNITS_HOLD_FILE="$_PROOF_HELD_DIR/units-$1-${2##*/}"
 }
 # _units_held -> 0 with the answer kept under _UNITS_HOLD_KEY in _UNITS_HELD_OUT and its exit in _UNITS_HELD_RC; 1 when
 # none is kept under it
 _units_held() {
-  local got
+  local got=""
   _UNITS_HELD_OUT=""; _UNITS_HELD_RC=""
-  [ -n "$_UNITS_HOLD_FILE" ] && [ -f "$_UNITS_HOLD_FILE" ] && got="$(cat "$_UNITS_HOLD_FILE" 2>/dev/null; printf x)" || return 1
+  [ -n "$_UNITS_HOLD_FILE" ] && [ -f "$_UNITS_HOLD_FILE" ] || return 1
+  IFS= read -r -d '' got < "$_UNITS_HOLD_FILE" 2>/dev/null || :
   [ "${got%%$'\n'*}" = "$_UNITS_HOLD_KEY" ] || return 1
-  got="${got%x}"; got="${got#*$'\n'}"
+  got="${got#*$'\n'}"
   _UNITS_HELD_RC="${got%%$'\n'*}"; _UNITS_HELD_OUT="${got#*$'\n'}"
 }
 # _units_keep <exit> <answer> -> the answer and its exit kept under _UNITS_HOLD_KEY, when a key is set
@@ -176,14 +177,15 @@ _units_keep() {
   { printf '%s\n%s\n' "$_UNITS_HOLD_KEY" "$1"; printf '%s' "$2"; } > "$tmp" && mv -f "$tmp" "$_UNITS_HOLD_FILE" 2>/dev/null || rm -f "$tmp"
 }
 
-# The table's answer is the plan's text read by this library and lib/plan-read.sh, so it is kept under their cksum.
-_units_read() {
+# The table's answer is the plan's text read by this library and lib/plan-read.sh, so it is kept under their cksum
+# (`_units_sum`), which a caller that has taken it hands in.
+_units_sum() { cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null; }
+_units_read() {  # <plan> [<its sum>]
   local out rc
   [ -n "${1:-}" ] && [ -f "$1" ] && declare -F plan_read_table >/dev/null 2>&1 || {
     [ -z "${BIONIC_COUNT:-}" ] || printf 'table _units_read\n' 2>/dev/null >>"$BIONIC_COUNT" || :
     return 1; }
-  if _units_hold table "$1" "$(cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null)" \
-     && _units_held; then
+  if _units_hold table "$1" "${2:-$(_units_sum "$1")}" && _units_held; then
     printf '%s' "$_UNITS_HELD_OUT"; return "$_UNITS_HELD_RC"
   fi
   [ -z "${BIONIC_COUNT:-}" ] || printf 'table _units_read\n' 2>/dev/null >>"$BIONIC_COUNT" || :
@@ -234,7 +236,7 @@ _units_table() {
   _units_read "${1:-}"
 }
 
-# A ROW'S STATE AND ITS AGENT ARE THE RUN'S, NOT THE CELLS' (D2). A launch is a `dispatch` event in the run's log and
+# A ROW'S STATE AND ITS AGENT ARE THE RUN'S, NOT THE CELLS'. A launch is a `dispatch` event in the run's log and
 # writes no cell; a launch taken back is a `cancel` of it. So `units_rows` and every scheduling answer read the
 # `status` and `agent` slots from the reader's one row fold (lib/reader.sh `_READER_ROW_AWK`): a row the log holds
 # launched (its latest standing dispatch with an instant) reads `active` under that name, and
@@ -379,15 +381,15 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] -> the row's birth appended to its run's
-# log: one `born` event, the reason the words a born marker carried (`review S<n> <reach>`, `regression <suite>`), the finding
-# its `of=` list, `promoted=yes` for a finding the person moved to fix from outside the policy, which the fix-cap counts, and
-# for a red of a whole-run point's run, `point=` the point and `rows=` the rows it follows, comma-joined.
+# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] -> the row's birth appended to its
+# run's log: one `born` event, the reason (`review S<n> <reach>`, `regression <suite>`, `own`), the finding its `of=` list,
+# `promoted=yes` for a finding the person moved to fix from outside the policy, which the fix-cap counts, for a red of a
+# whole-run point's run `point=` the point and `rows=` the rows it follows, comma-joined, and `by=` who made the call.
 # THE ONE WRITER OF A BORN ROW: the plan carries the row and nothing of how it was born. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"}
 }
 
 # units_drop_event <plan> <row> <the person's words> -> the row's work no longer owed: one `drop` event in its run's log,
@@ -424,18 +426,27 @@ units_born_logged() {
   [ -n "$out" ]
 }
 
-# _units_waits <plan> -> lib/plan-read.sh `plan_read_waits` for <plan>, the rows each read names: read once
-# per memoised command, kept in `_UNITS_MEMO_WAITS`' file (its first line the plan) for every later question
-# of the command, subshells included, as the regression state is kept; read now outside a memo.
+# _units_waits <plan> -> lib/plan-read.sh `plan_read_waits` for <plan>, the rows each read names, worked out once a
+# command (`_units_once`).
 _units_waits() {
-  local plan="${1:-}" f="${_UNITS_MEMO_WAITS:-}" out
-  if [ -n "$f" ] && [ -s "$f" ] && awk -v p="$plan" 'NR == 1 { if ($0 != p) exit 1; next } { print }' "$f" 2>/dev/null; then
-    return 0
-  fi
   declare -F plan_read_waits >/dev/null 2>&1 || return 1
-  out="$(plan_read_waits "$plan")" || return 1
-  if [ -n "$f" ] && [ "${_UNITS_MEMO_PLAN:-}" = "$plan" ]; then printf '%s\n%s\n' "$plan" "$out" > "$f" 2>/dev/null; fi
-  printf '%s\n' "$out"
+  _units_once _units_waits "${1:-}" "" plan_read_waits "${1:-}"
+}
+
+# _units_once <name> <plan> <key> <function> <args…> -> what the function prints, and its exit. Inside a held command's
+# memo of <plan> it is worked out once for the plan's text and the facts the memo holds and <key>, and served from the
+# command's directory to every later ask in any of its processes (lib/proof.sh `_proof_derive`); else at each ask. A
+# held command asks the rows and the schedule under a memo of their plan (`units_rows`, `_units_sched`), so an ask
+# made outside one is served what an ask inside one worked out.
+_units_held_cmd() { declare -F _proof_derive >/dev/null 2>&1 && _proof_held_dir; }
+_units_once() {
+  local n="$1" p="$2" k="$3" _PROOF_FACTS_FILE="${_PROOF_FACTS_FILE:-}" _PROOF_FACTS_TEXT="${_PROOF_FACTS_TEXT:-}"
+  shift 3
+  if [ -n "${_UNITS_ONCE:-}" ] && [ "${_UNITS_MEMO_PLAN:-}" = "$p" ] && _units_facts_at "${_UNITS_FACTS_PLAN:-}" 2>/dev/null; then
+    _proof_derive "$n" "$_UNITS_ONCE|$p|$k" "$@"
+  else
+    "$@"
+  fi
 }
 
 # units_memoised <plan> <command> [args…] -> runs the command; every verb it reaches answers
@@ -449,43 +460,47 @@ _units_waits() {
 # A plan with no table is memoised as that answer, status and all, so every verb inside still
 # says "no table". Another plan asked inside the command is read on its own.
 #
-# A MEMO ALREADY LIVE FOR THE SAME PLAN IS KEPT (wave-21 T13). A caller that memoises a plan
+# A MEMO ALREADY LIVE FOR THE SAME PLAN IS KEPT. A caller that memoises a plan
 # and then reaches a verb that memoises it again — the tick's schedule reaching
 # `fill_ready_set`, or `units_findings` — runs the inner command on the outer parse rather than
 # reading the table a second time. The outer command is still running, so the answer is the
 # same read the outer command already holds.
 #
-# THE REGRESSION STATE IS THE COMMAND'S TOO (wave-26 T64). `_UNITS_MEMO_FLOOR` names a file, written
+# THE ROWS ARE LAID OVER THE RUN'S STATES ONCE A MEMO (`_UNITS_MEMO_ROWS`, `units_rows`' answer with an `x` after it),
+# and inside a held command the schedule, the run's place and the waits once a command (`_units_once`, keyed by the
+# plan's sum in `_UNITS_ONCE`): a memo is made again for each caller, and the answers its questions work out are the
+# same while the plan and the facts are.
+#
+# THE REGRESSION STATE IS THE COMMAND'S TOO. `_UNITS_MEMO_FLOOR` names a file, written
 # the first time a question inside the command needs `proof_state` and read by every later one,
 # subshells included; it is removed when the command returns. A command that never needs the
 # state never writes it. A caller that already names one (the tick, for its whole run) keeps it,
-# and removes it itself. The rows each read names are the command's the same way (`_UNITS_MEMO_WAITS`,
-# written by the first question that needs them, `_units_waits`), so a command asking no scheduling
-# question pays no read of them.
+# and removes it itself.
 units_memoised() {  # <plan> <command> [args...]
   if [ -n "${_UNITS_MEMO_PLAN:-}" ] && [ "$_UNITS_MEMO_PLAN" = "${1:-}" ]; then
     shift
     "$@"
     return
   fi
-  local _UNITS_MEMO_PLAN="" _UNITS_MEMO_OUT="" _UNITS_MEMO_RC=1 _UNITS_MEMO_FLOOR="${_UNITS_MEMO_FLOOR:-}" own="" rc
-  # The memo files are made empty by the exclusive create (lib/root.sh `bionic_new`), so two commands in sibling
-  # subshells never share one; an empty file is read as nothing kept, and a name not made leaves that memo off.
-  local _UNITS_MEMO_WAITS=""
-  ! bionic_need root.sh bionic_new || ! bionic_new "${TMPDIR:-/tmp}/bionic-units-waits" || _UNITS_MEMO_WAITS="$BIONIC_NEW"
+  local _UNITS_MEMO_PLAN="" _UNITS_MEMO_OUT="" _UNITS_MEMO_RC=1 _UNITS_MEMO_FLOOR="${_UNITS_MEMO_FLOOR:-}" own="" rc s=""
   local _UNITS_MEMO_LIVE="" _UNITS_MEMO_LIVE_RC="" _UNITS_MEMO_PROOFS="" _UNITS_MEMO_PROOFS_RC="" _UNITS_FACTS_PLAN="" _UNITS_FACTS="" _UNITS_FACTS_FILE="" _UNITS_FACTS_KEY=""
-  _UNITS_MEMO_OUT="$(_units_read "${1:-}")"; _UNITS_MEMO_RC=$?
+  local _UNITS_MEMO_ROWS="" _UNITS_ONCE=""
+  [ ! -f "${1:-}" ] || s="$(_units_sum "$1")"
+  _UNITS_MEMO_OUT="$(_units_read "${1:-}" "$s")"; _UNITS_MEMO_RC=$?
   _units_fold "${1:-}"
   _UNITS_MEMO_LIVE="$(_units_live "${1:-}")"; _UNITS_MEMO_LIVE_RC=$?
   _UNITS_MEMO_PROOFS="$(_units_proofs "${1:-}")"; _UNITS_MEMO_PROOFS_RC=$?
   _UNITS_MEMO_PLAN="${1:-}"
-  if [ -z "$_UNITS_MEMO_FLOOR" ] && bionic_need root.sh bionic_new && bionic_new "${TMPDIR:-/tmp}/bionic-units-floor"; then
-    _UNITS_MEMO_FLOOR="$BIONIC_NEW"; own=1
+  ! _units_held_cmd || _UNITS_ONCE="$s"
+  _UNITS_MEMO_ROWS="$(_units_once _units_rows "${1:-}" "" units_rows "${1:-}" && printf x)"
+  # Inside a held command the file is the hold's, removed with it.
+  if [ -z "$_UNITS_MEMO_FLOOR" ] && bionic_need root.sh bionic_new \
+     && bionic_new "${_UNITS_ONCE:+$_PROOF_HELD_DIR/bionic-units-floor}${_UNITS_ONCE:-${TMPDIR:-/tmp}/bionic-units-floor}"; then
+    _UNITS_MEMO_FLOOR="$BIONIC_NEW"; [ -n "$_UNITS_ONCE" ] || own=1
   fi
   shift
   "$@"; rc=$?
-  set -- ${own:+"$_UNITS_MEMO_FLOOR"} ${_UNITS_MEMO_WAITS:+"$_UNITS_MEMO_WAITS"}
-  [ "$#" -eq 0 ] || rm -f "$@"
+  [ -z "$own" ] || rm -f "$_UNITS_MEMO_FLOOR"
   return "$rc"
 }
 
@@ -494,7 +509,7 @@ units_memoised() {  # <plan> <command> [args...]
 # units_has_column <plan> <column> -> 0 when the `## Tasks` header carries that contract
 # column, 1 otherwise (and 1 when there is no table at all).
 #
-# WHY IT IS NOT `units_validate | grep missing` (wave-16 REQ-3, AC-3.2). The missing-column
+# WHY IT IS NOT `units_validate | grep missing`. The missing-column
 # set stops at slot 10 because `worktree` is OPTIONAL — an absent optional column is not a
 # fault to report — so the one column a caller most needs to ask about is precisely the one
 # that set can never mention. This verb reads the control line's fourth field, which names
@@ -505,7 +520,7 @@ units_memoised() {  # <plan> <command> [args...]
 # sides before comparing and records the contract spelling. `grep -qxF` over the field's
 # words, so `status` never matches inside `worktree` and an empty needle matches nothing.
 #
-# NO PROCESS AFTER THE READ (wave-19 REQ-6, D7). The control line is the first line, its fourth
+# NO PROCESS AFTER THE READ. The control line is the first line, its fourth
 # tab-separated field the space-separated names, and the answer is whole-word membership —
 # all three taken by parameter expansion rather than the four processes this used to pipe
 # through. A needle carrying a space or a tab can never equal one of those words, so it is
@@ -528,7 +543,7 @@ units_has_column() {
 
 # units_field <record> <column> -> that column's cell of one `units_rows` line.
 #
-# WHY AN ACCESSOR AT ALL (T8). `IFS=\t read -r a b c ...` is the obvious way to take a TSV
+# WHY AN ACCESSOR AT ALL. `IFS=\t read -r a b c ...` is the obvious way to take a TSV
 # record apart and it is WRONG here: tab is IFS whitespace, so the shell folds a run of
 # tabs into ONE delimiter and a row with an empty cell shifts every field after it. awk
 # -F'\t' is exact but costs a process per cell, and the callers ask for two or three cells
@@ -539,7 +554,7 @@ units_has_column() {
 # `10` would have to be found again if the contract ever grew a twelfth field. The name
 # is this library's own contract spelling, NOT the table's header text.
 #
-# AND AN OUT-VARIABLE FORM (wave-34 T11, D19). `x="$(units_field …)"` still paid one subshell per
+# AND AN OUT-VARIABLE FORM. `x="$(units_field …)"` still paid one subshell per
 # cell, and the evidence gate asks for a cell or two of every row on every commit. `units_field_v`
 # writes the cell into the caller's variable instead: same answer, empty on an absent cell or a
 # bad name, and no process at all. `units_field` is its printing form.
@@ -640,6 +655,8 @@ _units_kind_word() { printf '%s\n' "$UNITS_KINDS" | awk -v k="${1:-}" '$1 == k {
 # order nobody chose.
 units_rows() {
   local out rc live
+  case "${_UNITS_MEMO_PLAN:-}:${_UNITS_MEMO_ROWS:-}" in "${1:-}:"?*) printf '%s' "${_UNITS_MEMO_ROWS%x}"; return 0 ;; esac
+  [ "${_UNITS_MEMO_PLAN:-}" = "${1:-}" ] || ! _units_held_cmd || { units_memoised "${1:-}" units_rows "${1:-}"; return; }
   out="$(_units_table "${1:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   live="$(_units_live "${1:-}")" || return 2
@@ -651,19 +668,19 @@ units_rows() {
 # units_ready <plan> <step> [<roster> [<ack ledger> [<session id>]]]
 #   -> the ids that may be dispatched now, one per line, table order.
 #
-# READY = status `pending` and EVERY READ SATISFIED (wave-26 T2; D1, ADR-043) — whatever the
+# READY = status `pending` and EVERY READ SATISFIED — whatever the
 # row's step. What a row reads depends on the table's shape:
 #
 #   - A TABLE WITH A `reads` COLUMN. The row reads its `reads` cell, comma-separated: a path in
 #     the `Files` grammar · `head` · `record` · `proof:<kind>` · `approval:<name>` ·
 #     `ext:<slug>`, or `live:<artifact>`. An EMPTY cell takes the row's kind default, never
 #     "nothing": build `approval:plan` · verify and test `approval:plan, head`, a test row at Step 6 or
-#     later (the floor) `approval:plan, proof:review, head` (wave-35 T9) · review
+#     later (the floor) `approval:plan, proof:review, head` · review
 #     `approval:plan, live:head` · doc `approval:plan, head` · integrate `proof:floor,
 #     proof:review, head` · close `merge` (the integrate row's merge) · prototype `approval:plan`.
 #     A doc row at Step 7 or later is the release, ready at its default like any doc row; the
 #     integrate row of a plan that carries one reads `approval:release` besides whatever its cell
-#     says (wave-35 T5, D13; through wave-34 the doc row read it, wave-26 T62, K2-F3).
+#     says.
 #     Its `deps` cell may carry `ext:<slug>` and nothing else (`units_validate` refuses an id).
 #   - A NINE-CELL PAGE AT 15. The row waits on its deps and on its kind's default, as the plan's
 #     one reader names them (lib/plan-read.sh `plan_read_waits`); the fill reads no cell for it.
@@ -677,11 +694,11 @@ units_rows() {
 #   - a path: every open row with a `Files` entry that covers it or that it covers — exact,
 #     directory prefix, glob or path suffix, the `in_files` rule of brief.sh, never string
 #     equality alone. A RECORD path (`.bionic/…`, `record/…`) that no row of any status covers
-#     is refused by `units_validate`, naming the row whose artifact it is (wave-35 T8; D15), so
+#     is refused by `units_validate`, naming the row whose artifact it is, so
 #     a record read always has a writer to wait on;
 #   - `head`: every open row with a `Files` path outside the record, EXCEPT a row that itself
 #     reads the settled `head`: such a row is downstream of the head, and counting it a writer
-#     would make the walk wait for the release and the release for the walk (A-T2.4);
+#     would make the walk wait for the release and the release for the walk;
 #   - `record`: the same over paths in the record (`.bionic/…`, or `record/…` spelled from the
 #     docs root), excepting rows that read `record`;
 #   - `merge`: every open integrate row;
@@ -689,17 +706,16 @@ units_rows() {
 #   - `proof:<kind>`: a proof of that kind in the run's log; until one exists the
 #     open rows that would write it — verify and test rows for `floor`, review rows for
 #     `review` — are named as its writers. A pending row whose `live:head` waits because
-#     nothing landed past the review proof writes no newer proof, so it is not one (wave-26
-#     T62; K2-F4): the last review of a run returns its row to pending, and integrate would
-#     otherwise wait on it for ever. A REGRESSION PROOF STANDS ONLY WHILE THE PASS DOES (wave-26 T64;
-#     REQ-3 AC-3.4; the floor's rule from wave-31 T25, D3): with no open writer, `proof:floor` is
+#     nothing landed past the review proof writes no newer proof, so it is not one: the last
+#     review of a run returns its row to pending, and integrate would otherwise wait on it for
+#     ever. A REGRESSION PROOF STANDS ONLY WHILE THE PASS DOES: with no open writer, `proof:floor` is
 #     satisfied when lib/proof.sh `proof_state` answers `covered`, and waits on `uncovered` — a
 #     commit past the proof that no recorded run proves, or a state that cannot be computed —
 #     saying `the regression is one whole run plus each later commit proved; past the proof
 #     at <12 hex>, <its reason>; run the suites its row named`. The state is asked only when a pending row's
 #     answer turns on it, a row held for its step is judged without it, and inside
 #     `units_memoised` it is asked once; `proof:review`, with no open writer, is satisfied only
-#     when the UNITS_FACTS_STATE handed in reads `covered` (wave-27 T14; D3): a reading line, a
+#     when the UNITS_FACTS_STATE handed in reads `covered`: a reading line, a
 #     failing one included, is not enough;
 #   - `approval:<name>`: an approval of <name> standing among the run's facts, Step 3's for `plan`.
 #     No row writes one; the user's act does. `approval:plan` is
@@ -708,19 +724,19 @@ units_rows() {
 #     `fill_ledger_live` holds the fill's gate to the same rule).
 #   - `ext:<slug>`: never, until its owner removes it from the cell.
 # A writer that has LANDED or been DROPPED satisfies the read: a dropped row writes nothing
-# (through 1.10 a dependency on a dropped row held its dependents for ever; A-T2.3). A token
+# (through 1.10 a dependency on a dropped row held its dependents for ever). A token
 # that names none of these is never satisfied — the cautious direction, the one `slice_ready`
 # documented: a row held back costs a batch, a row dispatched early costs a writer's run.
 #
 # A LIVE READ, `live:<artifact>`, is satisfied by what exists and waits for nobody: the record
 # always exists, a proof or an approval once its line is written, a path unless only open rows
 # write it. A token that names none of these (`live:foo`, `live:ext:ci`, `live:T9`) is never
-# satisfied (review 5 F4). `live:head` IS A REVIEW THAT FOLLOWS THE BUILD (wave-26 T14; D10):
+# satisfied. `live:head` IS A REVIEW THAT FOLLOWS THE BUILD:
 # it is satisfied when landed work exists that its questions' readings do not cover, and no
 # other row of the same kind is open — none active, and no pending `live:head` row of that kind
 # above it, so one pass runs at a time and the first goes first. A plan with no review proof yet
 # needs no head: the first review is ready once a row writing outside the record has landed.
-# PAST A READING, THE JUDGE DECIDES (wave-36 T28; D9, AC-3.6): the row is ready again only when
+# PAST A READING, THE JUDGE DECIDES: the row is ready again only when
 # lib/proof.sh `facts_state` reads one of its questions `uncovered` at THE WORKING BRANCH'S HEAD
 # (or `absent`: a question nobody has read is owed its first reading), never because the head
 # moved. A docs-only landing is prose to the judge, so it leaves the question covered and the row
@@ -736,19 +752,19 @@ units_rows() {
 # goes first`. `units_live_range` prints the difference a ready review reads; `units_live_rows`
 # the rows `proof-add review` returns to `pending`.
 #
-# AN UNMERGEABLE PATH HOLDS A ROW (D11). Rows that write one file run side by side and reconcile
+# AN UNMERGEABLE PATH HOLDS A ROW. Rows that write one file run side by side and reconcile
 # on landing; a `Files` entry ending in `!` cannot be reconciled, so a pending row is held while
 # another open row declares an overlapping path and either side marks it: by an active row
 # always, by a pending row only one above it in table order — two pending rows never hold each
 # other for ever, and the first goes first.
 #
-# <step> STILL DECIDES THE GATE ACTS (wave-20 Δ6, T10b). A row of kind `integrate` or `close`,
+# <step> STILL DECIDES THE GATE ACTS. A row of kind `integrate` or `close`,
 # or — in a table WITHOUT the `reads` column — a `doc` row at Step 7 or later (the release), is
 # ready only once <step> has reached its own step. In a table with the column a doc row waits for
-# its reads like any row (wave-26 T13; D3, A-T13.1), and the release approval is the merge's read (wave-35 T5). Any <step> that is not a
+# its reads like any row, and the release approval is the merge's read. Any <step> that is not a
 # step number is a caller fault and exits 2; no table exits 1.
 #
-# ROWS OPEN ON THE ROSTER ARE NOT READY (D9). The launch recorder moves a launched row to
+# ROWS OPEN ON THE ROSTER ARE NOT READY. The launch recorder moves a launched row to
 # `active`, but a table read between the launch and that write still says `pending`. Given a
 # <roster>, the ids it holds open are subtracted: the open names are `roster_open_names`', and
 # an id is open when `fill_row_launched` says a name is that row's — the one id-to-name rule the
@@ -782,8 +798,8 @@ UNITS_READY
 # file only when `units_ready` is undefined, so the pair cannot loop.
 _units_roster_libs() { bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_row_launched; }
 
-# units_held <plan> <step> -> one line per row HELD FOR ITS STEP or BY THE WORLD, table order
-# (wave-20 T10b; wave-21 T4): `<id>: step <n> <kind> row waits for current: <n>` for a gate act
+# units_held <plan> <step> -> one line per row HELD FOR ITS STEP or BY THE WORLD, table order:
+#   `<id>: step <n> <kind> row waits for current: <n>` for a gate act
 # that would be ready but for its step, and `<id>: held by ext:<a> [ext:<b> …]` for a row whose
 # every other read is satisfied and one or more `ext:` tokens remain. A row waiting on anything
 # else is not named here — `units_waiting` says why. A REPORT, never an invariant; the tick
@@ -791,19 +807,19 @@ _units_roster_libs() { bionic_need roster.sh roster_open_names && bionic_need fi
 units_held() { _units_sched held "$@"; }
 
 # units_waiting <plan> <step> -> `<id><TAB><unmet read><TAB><writer id or -><TAB><writer status
-# or ->`, one line per unmet read and writer, for every pending row that is not ready (D9).
+# or ->`, one line per unmet read and writer, for every pending row that is not ready.
 # A read with several open writers prints one line per writer; one nobody in the table writes
 # (an approval, `ext:`, a proof with no open writer, an unknown token) prints `-` for both. A
 # gate act held for its step prints `step:<n>` first; an unmergeable hold prints the marked path
 # (`lib/x.sh!`) with its holder. Same <step> rules as `units_ready`; a row open on the roster is
 # not subtracted here (the verb takes no roster).
-# A live read that waits on no row prints why after the read: `live:head: <why>` (wave-26 T14).
+# A live read that waits on no row prints why after the read: `live:head: <why>`.
 units_waiting() { _units_sched waiting "$@"; }
 
 # units_edges <plan> -> `<from id><TAB><to id><TAB><the read that joins them>`, one per line,
 # table order of <to>: every place an open row waits on another open row — a settled read the
 # writer has not yet satisfied, or an unmergeable hold. Never stored; computed on every read of
-# the table (D1). A live read is never an edge, a gate act's step hold is not one, and a landed
+# the table. A live read is never an edge, a gate act's step hold is not one, and a landed
 # or dropped row is at neither end: what has landed holds nobody, so the graph is the work that
 # remains — the shape `units_chain` takes.
 units_edges() { _units_sched edges "${1:-}" ""; }
@@ -851,20 +867,20 @@ units_split_candidate() {
 }
 
 # units_live_range <plan> [<row id>] -> `<last review proof head>..<UNITS_LIVE_HEAD>`, the
-# difference a `live:head` review reads (wave-26 T14; AC-6.5): only what landed past the last
+# difference a `live:head` review reads: only what landed past the last
 # review, never the whole diff again. Nothing when the plan has no review proof yet (the first
 # review reads all the landed work, from the wave's base), when no head is handed in, or when the
-# head has not moved past the proof. GIVEN A READ ROW (wave-27 T10; D4), one reading
+# head has not moved past the proof. GIVEN A READ ROW, one reading
 # `live:head:<q>[+<q>]`, the range is that row's, and nothing while one of its questions has no
 # reading yet (it reads from the base). A bare `live:head` row, an unknown id or none gets the one
 # range above.
-# A READ ROW'S START IS THE OLDEST BY COMMIT ANCESTRY (wave-27 T43; review pass 17 F2), never by
+# A READ ROW'S START IS THE OLDEST BY COMMIT ANCESTRY, never by
 # line order: of the last heads of its questions not read at the head asked, the one that is an
 # ancestor of every other. A last head that is no ancestor of the head asked, or names no commit,
 # counts as no reading, and so do heads on two lines of history with no such start: no range, the
 # row reads from the base. A reversed range is never printed. The program hands those last heads
 # out (`range` mode) and `_units_live_start` asks git, here and not in the program, which stays a
-# function of the plan (A-T10.1); only a caller that already reads git asks for a row id.
+# function of the plan; only a caller that already reads git asks for a row id.
 units_live_range() {
   local out
   out="$(_units_sched range "${1:-}" "${2:-}")" || return $?
@@ -901,7 +917,7 @@ _units_live_start() {
 # _units_plan_tree <plan> -> the tree a plan's git questions are put to: the project root it sits
 # under (`<root>/.bionic/…`), or the plan's own directory, whose repository git finds. The root is
 # the one nearest the plan: a project kept under another one's `.bionic/` (a scratch fixture) is
-# its own repository, not the outer one (wave-27 T43).
+# its own repository, not the outer one.
 _units_plan_tree() {
   case "${1:-}" in
     */.bionic/*) printf '%s' "${1%/.bionic/*}" ;;
@@ -913,12 +929,12 @@ _units_plan_tree() {
 
 # units_live_rows <plan> [--question <q>] [<path>...] -> `<id><TAB><kind><TAB><status>` for every
 # row reading `live:head`, an empty cell's kind default and `live:head:<q>[+<q>]` included, table
-# order (wave-26 T14). Handed paths, only the rows whose `Files` cover one of them (the overlap rule
+# order. Handed paths, only the rows whose `Files` cover one of them (the overlap rule
 # a read uses): `proof-add review` hands its evidence, in both spellings, and returns that row alone
 # to `pending` — the proof of another review (the final one, settled on the head) moves no live row
-# mid-pass (wave-26 T46; review 10 F3). HANDED A QUESTION (wave-27 T10; D4), a read row is named
+# mid-pass. HANDED A QUESTION, a read row is named
 # when it carries that question, whatever its `Files` say, and not otherwise; a row naming no
-# question is still matched by its `Files`. AND A READER (wave-27 T43; review pass 17 F3), the
+# question is still matched by its `Files`. AND A READER, the
 # rows that reader's reading returns: a read row only when its `agent` cell is that reader and
 # every question it carries was last read at the head of this question's last reading, so a row
 # with two questions returns on the second; a bare row by its `Files`, as before.
@@ -952,7 +968,7 @@ units_live_held() {
     END { for (i = 1; i <= c; i++) print o[i]; exit (c > 0) }'
 }
 
-# A READ AFTER A FIX IS TOLD WHAT MOVED (wave-27 T43; D10; A-orch-48, A-orch-71). Once a question has
+# A READ AFTER A FIX IS TOLD WHAT MOVED. Once a question has
 # its `scope=whole` reading, a later read of it covers the fixes that landed past that reading, and
 # the tick names them beside the RANGE line. A row's landing is read from the run's LANDING RECORD,
 # `<docs-root>/record/<plan name>/run.log`, which `land` appends: one `published` event per landing
@@ -1152,20 +1168,20 @@ units_release_asked() {
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' '$3 == "integrate" && tolower($10) != "dropped" { f = 1; exit } END { exit !f }'
 }
 
-# _units_ext_re -> the shape of an external prerequisite token, as an awk ERE (wave-21 T4; D3).
+# _units_ext_re -> the shape of an external prerequisite token, as an awk ERE.
 # ONE SPELLING for the validator that admits it and the readiness program that reports it, so
 # a token the validator lets into a plan is exactly a token the held report names. A bare
 # `ext:`, a slug opening on punctuation and an upper-case prefix are not this shape, and the
 # validator refuses them the way it refuses any id the table does not carry.
 _units_ext_re() { printf '%s' '^ext:[A-Za-z0-9][A-Za-z0-9._-]*$'; }
 
-# _units_proof_awk -> proof.sh's `proof_awk`, the one reading of a proof line (wave-26 T14;
-# review 7 F6). proof.sh is sourced through the loader once, when this file is
+# _units_proof_awk -> proof.sh's `proof_awk`, the one reading of a proof line. proof.sh is
+# sourced through the loader once, when this file is
 # loaded (below), not per question: readiness is asked inside command substitutions, where a
 # lazy source would be paid again on every call. If it cannot be loaded, a function that reads
 # no line as a proof: no proof is the cautious answer for a settled read.
 bionic_need proof.sh proof_awk || :
-# THE READS TOKEN'S OLD SPELLING (wave-38 T8; REQ-9, D6): lib/alias.sh `alias_awk_norm reads`, through proof.sh, written
+# THE READS TOKEN'S OLD SPELLING: lib/alias.sh `alias_awk_norm reads`, through proof.sh, written
 # once at load into the two awk readers of a reads token, the readiness tokenizer (`addtok`) and the validator. A plan
 # 1.20.0 wrote reads `proof:floor` as `proof:regression`; with no map loaded the statements are a blank.
 _UNITS_READS_NORM=" "; declare -F _proof_alias_norm >/dev/null 2>&1 && _UNITS_READS_NORM="$(_proof_alias_norm reads t)"
@@ -1181,41 +1197,40 @@ _units_proof_awk() {
 # so a row the ready set leaves out is the row `units_waiting` explains and the edge
 # `units_edges` prints. One stream: the rows (`units_rows`, so a memoised caller pays no second
 # parse), then the run's facts, the waits and the proofs.
-# ONE VALUE FROM OUTSIDE THE PLAN (wave-26 T14; review 5 F8): UNITS_LIVE_HEAD, the working
+# ONE VALUE FROM OUTSIDE THE PLAN: UNITS_LIVE_HEAD, the working
 # branch's head as the caller read it, which `live:head` compares with the last review proof's
 # `head=`. Unset, a plan with a review proof cannot see past it, and its live review waits.
-# PAST IT, THE READINGS' STATE (wave-36 T28; D9): UNITS_READINGS_STATE, `_units_readings_state`'s
+# PAST IT, THE READINGS' STATE: UNITS_READINGS_STATE, `_units_readings_state`'s
 # answer as the tick asked it once (`sched_live_head`); unhanded, it is asked here, by exit 4, as the
 # floor row's proof:review asks it.
-# AND ONE ANSWER (wave-27 T14; D3): UNITS_FACTS_STATE, `covered` when lib/proof.sh `facts_state`
+# AND ONE ANSWER: UNITS_FACTS_STATE, `covered` when lib/proof.sh `facts_state`
 # holds the plan at that head, else the lines that do not hold; `proof:review` is met only by
 # `covered`. The tick computes it once (session-poker.sh `sched_facts_state`); unset, it waits.
 # `holds` (units_floor_holds) takes the regression row's id, or nothing, in the <step> slot.
 _units_sched() {
-  local mode="${1:-}" plan="${2:-}" step="${3:-}" out rows i fst rst rc wts live proofs
+  case " edges range liverows holds whole questions " in *" ${1:-} "*) ;; *) case "${3:-}" in ''|*[!0-9]*) return 2 ;; esac ;; esac
+  [ "${_UNITS_MEMO_PLAN:-}" = "${2:-}" ] || ! _units_held_cmd || { units_memoised "${2:-}" _units_sched "$@"; return; }
+  _units_once _units_sched "${2:-}" "${1:-} ${3:-}|${UNITS_LIVE_HEAD:-}|${UNITS_READINGS_STATE:-}|${UNITS_FACTS_STATE:-}|${_UNITS_EVIDENCE:-}|${_UNITS_QUESTION:-}|${_UNITS_READER:-}|${PROOF_QUESTIONS:-}" \
+    _units_sched_on "$@"
+}
+_units_sched_on() {
+  local mode="${1:-}" plan="${2:-}" step="${3:-}" rows i fst rst rc wts proofs
   local _UNITS_FACTS_PLAN="${_UNITS_FACTS_PLAN:-}" _UNITS_FACTS="${_UNITS_FACTS:-}" _UNITS_FACTS_FILE="${_UNITS_FACTS_FILE:-}"
   local _UNITS_FACTS_KEY="${_UNITS_FACTS_KEY:-}"
-  if [ "$mode" != edges ] && [ "$mode" != range ] && [ "$mode" != liverows ] && [ "$mode" != holds ] && [ "$mode" != whole ] \
-     && [ "$mode" != questions ]; then
-    case "$step" in ''|*[!0-9]*) return 2 ;; esac
-  fi
-  out="$(_units_table "$plan")" || return 1
-  case "$out" in *$'\n'*) rows="${out#*$'\n'}" ;; *) rows="" ;; esac
+  rows="$(units_rows "$plan")" || return
   [ -n "$rows" ] || return 0
   [ "$_UNITS_FACTS_PLAN" = "$(_units_origin "$plan")" ] || _units_fold "$plan" || return 2
-  live="$(_units_live "$plan")" || return 2
   proofs="$(_units_proofs "$plan")" || return 2
-  _UNITS_PLACE="$(_units_place "$plan")" || return 2
-  rows="$(_units_overlay "$live" "$rows")"
+  _UNITS_PLACE="$(_units_once _units_place "$plan" "" _units_place "$plan")" || return 2
   # EVERY TABLE IS SCHEDULED ON THE WAITS THE PLAN'S ONE READER NAMES (lib/plan-read.sh `plan_read_waits`).
-  # THE REGRESSION STATE IS ASKED ONLY WHEN AN ANSWER TURNS ON IT (wave-26 T64; REQ-3 AC-3.4). The
+  # THE REGRESSION STATE IS ASKED ONLY WHEN AN ANSWER TURNS ON IT. The
   # program runs without it; when a pending row it judges reads a `proof:floor` that a proof line
   # and no open writer would satisfy, it prints nothing and exits 3, and only then is
   # `proof_state` run (once per memoised command, `_units_floor_state`) and the program run again
   # with the answer. Every other plan, and every other moment of this one, runs no git here.
-  # THE READINGS' STATE THE SAME WAY (wave-35 T9; AC-1.1): exit 4 asks it (`_units_readings_state`) and the
+  # THE READINGS' STATE THE SAME WAY: exit 4 asks it (`_units_readings_state`) and the
   # program runs again with it, after the regression state if that was asked first.
-  # EITHER MAY BE ASKED FIRST (wave-36 T28): a live row past its reading asks the readings before the floor is
+  # EITHER MAY BE ASKED FIRST: a live row past its reading asks the readings before the floor is
   # judged, so each state is asked once, in the order the program asks for them, and never twice.
   # THE ROWS EACH READ NAMES are lib/plan-read.sh's (`_units_waits`). A plan whose rows cannot be turned into
   # waits schedules nothing: no writer known is not no writer.
@@ -1251,7 +1266,7 @@ _units_sched_run() {
 }
 
 # _units_floor_state <plan> -> what lib/proof.sh `proof_state` says of the change since the plan's
-# last regression proof: `covered…`, `owed<TAB><suites>` (wave-35 T9) or `uncovered<TAB><reason>`, one line. The tree it asks
+# last regression proof: `covered…`, `owed<TAB><suites>` or `uncovered<TAB><reason>`, one line. The tree it asks
 # is the project root the plan sits under (`<root>/.bionic/…`), or the plan's own directory, whose
 # repository git finds. Inside `units_memoised` the answer is kept in a file for the rest of the
 # command, so the tick's three questions and its ready set run `proof_state` once between them.
@@ -1276,14 +1291,14 @@ _units_floor_state() {
 
 # _units_readings_state <plan> -> `covered` when lib/proof.sh `facts_state`'s review lines all hold at the
 # working branch's head (`proof_branch_head`, the ref, never a checkout), else those lines that do not, each
-# as its fields joined by spaces, `; `-joined (the tick's spelling, session-poker.sh `sched_facts_state`)
-# (wave-35 T9; D8, AC-1.1). What the floor row's proof:review reads. WHEN IT CANNOT BE COMPUTED IT IS NOT
+# as its fields joined by spaces, `; `-joined (the tick's spelling, session-poker.sh `sched_facts_state`).
+# What the floor row's proof:review reads. WHEN IT CANNOT BE COMPUTED IT IS NOT
 # COVERED: no proof.sh, no branch head, or a plan the judge cannot deal answers with the reason.
 _units_readings_state() {
   local plan="${1:-}" tree head out rc
   declare -F facts_state >/dev/null 2>&1 && declare -F proof_branch_head >/dev/null 2>&1 \
     || { printf 'the reviews cannot be judged here (lib/proof.sh)'; return 0; }
-  # THE DOCS ROOT IS PROSE TO THE WALK (wave-36 T28): facts_state reads it through lib/roots.sh `docs_root`,
+  # THE DOCS ROOT IS PROSE TO THE WALK: facts_state reads it through lib/roots.sh `docs_root`,
   # which a shell that sourced this file alone has not loaded; without it a docs-only landing would owe.
   declare -F _proof_roots_load >/dev/null 2>&1 && _proof_roots_load
   tree="$(_units_plan_tree "$plan")"
@@ -1310,16 +1325,16 @@ _units_floor_kept() {
   return 0
 }
 
-# _units_files_awk -> the awk functions `in_docs(entry)`, `writes_head(cell)`, and (wave-28 T8, A-orch-159) the
+# _units_files_awk -> the awk functions `in_docs(entry)`, `writes_head(cell)`, and the
 # Files matcher `isglob`, `glob_re`, `covers(entry, path)` and `cell_covers(cell, path)`, lifted here out of the
 # scheduler's program so a verb that asks "which rows write this path" asks the matcher the scheduler asks.
 # `in_docs` is 1
 # when a `Files` path entry is the record, not the tracked tree: under `.bionic/`, or spelled from
-# the docs root as `record/…` (the spelling proof lines use; review 10 F4).
+# the docs root as `record/…` (the spelling proof lines use).
 # `writes_head` is 1 when a `Files` cell names a path that is not, the tracked tree a writer
 # commits to the head; 0 when every path entry is the record, or the cell names no path at all (a
 # bare word or a dash declares nothing).
-# ONE PREDICATE, THREE READERS (wave-26 T32, T46): the scheduler asks it which rows write the head
+# ONE PREDICATE, THREE READERS: the scheduler asks it which rows write the head
 # a regression proves and which landed rows a first live review reads, `units_validate` which active
 # rows owe a tree of their own, and fill.sh `fill_readonly_ids` which verify or review rows take
 # no writer slot; the scheduler asks `in_docs` which rows write what a `record` read waits on.
@@ -1388,16 +1403,12 @@ _units_files_awk() {
 '
 }
 
-# _units_cell_awk -> the awk functions `kdef(kind, step[, task])`, the reads a row of that kind takes when its cell is
-# empty (units_ready above), and `cellq(v)`, a cell value as the suspect test prints it: `—` for
-# nothing, else the value in single quotes. ONE DEFAULT, TWO READERS: the scheduler
-# reads an empty cell through it, and the suspect test prints a cell back
-# through it, so a printed cell keeps the default the row was scheduled by. NO APOSTROPHE
-# inside it: cellq builds its quotes with sprintf.
-# AT `regression: no` THE INTEGRATE ROW READS NO FLOOR (wave-31 T27; REQ-12 AC-12.2; D4): each reader
+# _units_cell_awk -> the awk function `kdef(kind, step[, task])`, the reads a row of that kind takes when its cell is
+# empty (units_ready above).
+# AT `regression: no` THE INTEGRATE ROW READS NO FLOOR: each reader
 # hands the awk `-v regno=` from _units_regno below, and the default drops `proof:floor`. Unset (a
 # plan at yes, with the key absent, or proof.sh not loaded) the default is the one it was.
-# THE FLOOR ROW READS THE READINGS (wave-35 T9; D8, AC-1.1; ADR-054): a test row at Step 6 or later is the
+# THE FLOOR ROW READS THE READINGS: a test row at Step 6 or later is the
 # floor, Step 6's last act, and takes `approval:plan, proof:review, head`, so it waits for every owed reading
 # and every fix row born of one; a test row before Step 6 keeps `approval:plan, head`.
 # A WHOLE-RUN POINT IS A MARKED TEST ROW: `marked(t)` is 1 when the task cell t carries the tag ` · point`, ending the
@@ -1417,7 +1428,6 @@ _units_cell_awk() {
       if (k == "close") return "merge"
       return "approval:plan"
     }
-    function cellq(v) { return (v == "") ? "\342\200\224" : sprintf("%c%s%c", 39, v, 39) }
 '
 }
 
@@ -1435,7 +1445,7 @@ units_writes_head() {
 }
 
 # _units_questions_awk -> the awk function `isq(q)`: 1 when q is exactly one of lib/proof.sh
-# PROOF_QUESTIONS, handed in as `pq`. ONE TEST, TWO READERS (wave-27 T43; review pass 17 F4): the
+# PROOF_QUESTIONS, handed in as `pq`. ONE TEST, TWO READERS: the
 # readiness program and `units_validate` both ask it of each `+` part of `live:head:<q>[+<q>]`, so
 # a token the validator admits is a token the scheduler can satisfy. Whole words only: a part
 # holding a blank, a dot or nothing is no question.
@@ -1602,16 +1612,16 @@ _units_sched_awk() {
     # THE PROOFS OF THE RUN (`_units_proofs`), in the order they were last set.
     part == 4 {
       if (proof_fields($0)) {
-        # ONE READING OF A PROOF LINE, proof.sh `proof_fields` (wave-26 T14; review 7 F6), the one
-        # `proof_last` reads through. THE HEAD IS KEPT (review 5 F8): the last line of a kind is
+        # ONE READING OF A PROOF LINE, proof.sh `proof_fields`, the one
+        # `proof_last` reads through. THE HEAD IS KEPT: the last line of a kind is
         # the newest, the order the writer appends in, so `live:head` compares against it.
         proved[PROOF_KIND] = 1; prvh[PROOF_KIND] = PROOF_HEAD
-        # A CHAIN PER QUESTION (wave-27 T10; D4): a reading is also the last proof of its own
+        # A CHAIN PER QUESTION: a reading is also the last proof of its own
         # question, kept with its place among the proof lines, the order that says which is older.
-        # A line with no question (1.11.0) is the last proof of no question (A-T2.4).
+        # A line with no question (1.11.0) is the last proof of no question.
         pn++
         if (PROOF_KIND == "review" && PROOF_QUESTION != "") { prvq[PROOF_QUESTION] = PROOF_HEAD; prvn[PROOF_QUESTION] = pn }
-        # A WHOLE READING (wave-27 T43; D10) is remembered per question: units_whole_read asks it.
+        # A WHOLE READING is remembered per question: units_whole_read asks it.
         if (PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_SCOPE == "whole") wholeq[PROOF_QUESTION] = 1
       }
       next
@@ -1630,7 +1640,7 @@ _units_sched_awk() {
       return 0
     }
 
-    # THE PATH INDEX (T35 F7): every Files entry of an open row, filed once per parse under the keys
+    # THE PATH INDEX: every Files entry of an open row, filed once per parse under the keys
     # a literal path can reach it by, so a read or an unmergeable hold asks a handful of keys
     # instead of every entry of every row. For a literal entry e and a literal path t, covers(e, t)
     # or covers(t, e) holds exactly when one of these does — `E:` e itself, which t reaches as
@@ -1706,7 +1716,7 @@ _units_sched_awk() {
       if (t == "live:head") rlive[i] = 1
       else if (substr(t, 1, 10) == "live:head:") { rlive[i] = 1; addq(i, substr(t, 11)) }
     }
-    # addq(i, s) -> the questions of a read row, `<q>[+<q>]` (wave-27 T10; D4), in rq[i, 1..nq[i]]
+    # addq(i, s) -> the questions of a read row, `<q>[+<q>]`, in rq[i, 1..nq[i]]
     # and hasq[i, q]. A question outside the set, an empty one, or a read row that is not a review
     # marks the row rbadq: the validator refuses it, and its live read is never satisfied.
     function addq(i, s,   m, k, qa) {
@@ -1732,7 +1742,7 @@ _units_sched_awk() {
     # only among those whose head is not the head handed in when past is set; nothing when one of
     # them has no reading yet (that question reads from the base) or none qualifies. It answers
     # whether the head is past the row reading and which question a wait names; where a range
-    # starts is decided by ancestry, outside this program (units_live_range; T43, review 17 F2).
+    # starts is decided by ancestry, outside this program (units_live_range).
     function live_oldest(i, past,   k, q, o) {
       o = ""
       for (k = 1; k <= nq[i]; k++) {
@@ -1763,20 +1773,20 @@ _units_sched_awk() {
       }
       return (lw || !ow)
     }
-    # live_head(i) -> 1 when row i may read the moving head now (wave-26 T14; D10): no other row
+    # live_head(i) -> 1 when row i may read the moving head now: no other row
     # of its kind open, and landed work past the last review proof — any landed row writing
     # outside .bionic/ while there is no proof, the head handed in (livehead) differing from the
     # proof head once there is one. The head is compared, not its ancestry: the range the review
     # reads, proof..head, is the work on the head that the proof never saw, rewritten history
-    # included (A-T14.1). A wait sets lwhy, which units_waiting prints after the read.
-    # A READ ROW IS JUDGED PER QUESTION (wave-27 T10; D4): only a row sharing one of its questions
+    # included. A wait sets lwhy, which units_waiting prints after the read.
+    # A READ ROW IS JUDGED PER QUESTION: only a row sharing one of its questions
     # holds it, a pending row above that has nothing to read holds no read row below it, and
     # past the proof means past the last reading of one of its own questions. A question with no
     # reading yet reads from the base, so the row is ready once work has landed, as a first review.
-    # THE IDLE ROW ABOVE MAY BE BARE (wave-27 T43; review pass 17 F1): only the row below need name
+    # THE IDLE ROW ABOVE MAY BE BARE: only the row below need name
     # a question. A bare row is idle after every pass, and a bare row above that held for good would
     # hold the read row, and the integrate row through it. Between two bare rows 1.11.0 holds.
-    # PAST THE READING THE JUDGE ANSWERS (wave-36 T28; D9, AC-3.6): live_judge, never the moved head.
+    # PAST THE READING THE JUDGE ANSWERS: live_judge, never the moved head.
     function live_head(i,   j, h, k, o) {
       if (rbadq[i]) { lwhy = "the read names a question outside " pq " or sits on a row that is not a review"; return 0 }
       for (j = 1; j <= n; j++) {
@@ -1806,11 +1816,11 @@ _units_sched_awk() {
       return live_judge(i)
     }
 
-    # THE ANSWER OF THE JUDGE PER QUESTION (wave-36 T28; D9, AC-3.6). readst is what `_units_readings_state` printed:
+    # THE ANSWER OF THE JUDGE PER QUESTION. readst is what `_units_readings_state` printed:
     # `covered`, or the review lines of facts_state that do not hold, each `review <q> <role> <scope> <state> …`,
     # `; `-joined, or a sentence saying why the judge could not be asked. rdparse() -> 1 when readst is an answer of
     # the judge, with rdq[q] the state of the piece line of question q wherever it is not covered (past a whole
-    # reading the whole line reads as the piece line does, A-T7-5).
+    # reading the whole line reads as the piece line does).
     function rdparse(   m, E, k, f) {
       if (rdp) return rdok
       rdp = 1; rdok = (readst == "covered")
@@ -1862,9 +1872,9 @@ _units_sched_awk() {
 
     # live_idle(j) -> 1 when row j live:head read waits because nothing landed past the review proof:
     # the head handed in is the one the proof names. A pending row whose live read is idle writes
-    # no newer proof until something lands (wave-26 T62; K2-F4); with the head unknown it may. A
-    # read row is idle when every one of its questions was last read at that head (wave-27 T10),
-    # OR WHEN THE JUDGE OWES IT NOTHING past them (wave-36 T28; D9): after a docs-only landing it
+    # no newer proof until something lands; with the head unknown it may. A
+    # read row is idle when every one of its questions was last read at that head,
+    # OR WHEN THE JUDGE OWES IT NOTHING past them: after a docs-only landing it
     # writes no newer proof either, so integrate does not wait on it.
     function live_idle(j,   k) {
       if (!nq[j]) {
@@ -1890,7 +1900,7 @@ _units_sched_awk() {
       if (substr(t, 1, 9) == "approval:") return apprmet(substr(t, 10))
       if (substr(t, 1, 5) == "live:") return live_sat(i, substr(t, 6), t)
       cand(i, t)
-      # A PROOF IS SETTLED ONLY WHEN NOTHING OPEN WILL WRITE A NEWER ONE (T35 F2): a second regression row
+      # A PROOF IS SETTLED ONLY WHEN NOTHING OPEN WILL WRITE A NEWER ONE: a second regression row
       # added after the regression was proved makes that line stale, so the open writers are asked
       # first and the line counts only when there are none.
       if (substr(t, 1, 6) == "proof:") {
@@ -1900,12 +1910,12 @@ _units_sched_awk() {
           if (j == i || !isopen(j)) continue
           if (!(st[j] == "pending" && rlive[j] && live_idle(j))) wj[++nw] = j
         }
-        # THE REVIEW IS MET BY THE JUDGE, NOT BY A LINE (wave-27 T14; D3, D4). A `proved: kind=review`
-        # line was enough here, a `result=fail` reading among them (A-orch-40). Now the read is met
+        # THE REVIEW IS MET BY THE JUDGE, NOT BY A LINE. A `proved: kind=review`
+        # line was enough here, a `result=fail` reading among them. Now the read is met
         # only when lib/proof.sh `facts_state` answered covered for the plan at the working head:
         # the tick asks it once and hands the answer in (factsst), as it hands the regression state in.
         # Not handed in, it is not known here, and the row waits saying so (the cautious direction).
-        # ANY OTHER ROW READS THE READINGS ALONE (wave-35 T9; D8, AC-1.1): the floor row writes the regression, so
+        # ANY OTHER ROW READS THE READINGS ALONE: the floor row writes the regression, so
         # it is never held to it, nor to the facts owed after it; it is met when the review lines of facts_state
         # hold at the head of the working branch, asked once when the answer of a pending row turns on them (readst,
         # `_units_readings_state`; needread exits the program 4 to ask it).
@@ -1922,9 +1932,9 @@ _units_sched_awk() {
           else lwhy = "the facts the run owes do not hold (facts_state): " factsst
           return 0
         }
-        # THE REGRESSION PROOF STANDS ONLY WHILE THE PASS DOES (wave-26 T64; REQ-3 AC-3.4). A line
+        # THE REGRESSION PROOF STANDS ONLY WHILE THE PASS DOES. A line
         # with no open writer satisfies the read when the floor is covered: one whole run, and
-        # every commit since it proved by its recorded runs (wave-31 T25; D3). Uncovered, or a
+        # every commit since it proved by its recorded runs. Uncovered, or a
         # state that could not be computed, is a wait naming what is lacking and the way out.
         # Unknown here (floorst empty) is reported through needfloor, and the shell runs this
         # program again with the state; a row held for its step is judged without it.
@@ -1967,7 +1977,7 @@ _units_sched_awk() {
     # in hp[1..nh]: open rows declaring an overlapping path either side marked, that are active,
     # or pending and above row i. Per holder, the first of row i entries that meets it, and for an
     # unmarked entry the holder first marked one — the pair the walk over every pair found first,
-    # now found through the index (T35 F7), and not looked for at all in a table with no mark.
+    # now found through the index, and not looked for at all in a table with no mark.
     function bang(i,   j, k, m, c) {
       nh = 0
       if (!nbg) return 0
@@ -1990,7 +2000,7 @@ _units_sched_awk() {
 
     # rowheld(i) -> 2 when this answer does not judge pending row i at all, 1 when it is a gate
     # act held for its step, 0 otherwise. A ROW CARRIES A NUMERIC STEP, and that is all the
-    # step still decides for a work row (wave-20 Δ1). A GATE ACT WAITS FOR ITS STEP (Δ6; T10b):
+    # step still decides for a work row. A GATE ACT WAITS FOR ITS STEP (Δ6; T10b):
     # ready only once the run has REACHED its step, reached and not equalled. A DOC ROW IS NO GATE ACT:
     # the release row waits on what its deps and its kind name, and its approval is read by the integrate row.
     function rowheld(i,   gate) {
@@ -2004,7 +2014,7 @@ _units_sched_awk() {
       floorst = ENVIRON["_UNITS_FLOOR_ST"]
       factsst = ENVIRON["_UNITS_FACTS_ST"]
       readst = ENVIRON["_UNITS_READ_ST"]
-      # A PLAN CARRIES A RELEASE when a doc row at Step 7 or later is not dropped (wave-35 T5; A-T5-1).
+      # A PLAN CARRIES A RELEASE when a doc row at Step 7 or later is not dropped.
       hasrel = 0
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i], st[i], "standing")) hasrel = 1
       for (i = 1; i <= n; i++) {
@@ -2020,28 +2030,26 @@ _units_sched_awk() {
           if (isopen(i)) ixadd(i, nfe[i])
         }
         code[i] = writes_head(fil[i])
-        # THE MERGE READS THE RELEASE APPROVAL (wave-35 T5; REQ-4 AC-4.1; D13). Through wave-34 the
-        # Step-7 doc row read it (wave-26 T62, K2-F3), so the release text waited on the person while
-        # nothing about writing it did. The text is now ready at its kind default, and the integrate
+        # THE MERGE READS THE RELEASE APPROVAL. The release text is ready at its kind default, and the integrate
         # row of a plan that carries a release reads approval:release whatever its cell says: the
         # person approves the release and the merge once, after review. A plan with no release has
-        # none to approve, and its integrate row reads what it read before (A-T5-1).
+        # none to approve, and its integrate row reads what it read before.
         # Its waits are named by the one reader of a plan (lib/plan-read.sh plan_read_waits). The release approval an
         # integrate row is given by the reader, not written in a cell, is met while no release row stands, a dropped one
         # owed no more (judge); one a person wrote is asked.
         m = split(wl[id[i]], a, ",")
         for (k = 1; k <= m; k++) addtok(i, a[k])
       }
-      # THE STATE OF THE READINGS FOR A LIVE ROW PAST ITS READING (wave-36 T28; D9): live_head and live_idle turn on
+      # THE STATE OF THE READINGS FOR A LIVE ROW PAST ITS READING: live_head and live_idle turn on
       # what the judge reads, so a ready, held, waiting, edges or holds answer with such a pending row and no state handed
       # in prints nothing and exits 4 (_units_sched asks `_units_readings_state` and runs the program again).
       if ((mode == "ready" || mode == "held" || mode == "waiting" || mode == "edges" || mode == "holds") && readst == "")
         for (i = 1; i <= n; i++) if (st[i] == "pending" && live_past(i)) exit 4
-      # THE RANGE OF ONE READ ROW (wave-27 T10; D4): the last heads of its questions not read at the
+      # THE RANGE OF ONE READ ROW: the last heads of its questions not read at the
       # head handed in, one per line, and nothing while one has no reading; units_live_range picks
-      # the start among them by ancestry (T43; review pass 17 F2). A bare row, an unknown id, or no
+      # the start among them by ancestry. A bare row, an unknown id, or no
       # id at all is answered here, as through 1.11.0.
-      # THE WHOLE READ OF ONE READ ROW (wave-27 T43): every question it carries has a whole reading.
+      # THE WHOLE READ OF ONE READ ROW: every question it carries has a whole reading.
       # THE QUESTIONS OF ONE LIVE ROW: `live` then each question it carries, one per line; `live` alone for a bare
       # `live:head` row; nothing for a row that reads no live:head, or carries a question outside the set.
       if (mode == "questions") {
@@ -2070,10 +2078,10 @@ _units_sched_awk() {
         if (("review" in prvh) && livehead != "" && livehead != prvh["review"]) print prvh["review"] ".." livehead
         exit
       }
-      # Handed a question (wave-27 T10), the read rows are matched by it, never by their Files: a
+      # Handed a question, the read rows are matched by it, never by their Files: a
       # pass is the row carrying the question it read, whatever its record is called. A row with
       # no question is matched by its Files, as before.
-      # Handed a reader too (T43; review pass 17 F3), a read row is returned only as that reader
+      # Handed a reader too, a read row is returned only as that reader
       # own row, once every question it carries was last read at the head this question just was.
       if (mode == "liverows") {
         ne = split(evid, ev, " "); liver = ENVIRON["_UNITS_READER"]
@@ -2092,7 +2100,7 @@ _units_sched_awk() {
         }
         exit
       }
-      # THE REGRESSION HOLDS (T52; review 14 B1, R1): every writer the regression row (want, or each open
+      # THE REGRESSION HOLDS: every writer the regression row (want, or each open
       # verify or test row when want is empty) waits on through judge, kept when it has not
       # landed and writes the tracked tree. judge never names a row downstream of the regression.
       # A POINT IS ASKED BY ITS ID ALONE: its run is held by the rows it follows, and the whole run is never held by an
@@ -2112,7 +2120,7 @@ _units_sched_awk() {
         for (j = 1; j <= n; j++) if (j in hold) printf "%s\t%s\t%s\n", id[j], stp[j], st[j]
         exit
       }
-      # THE REGRESSION STATE, ASKED BEFORE ANYTHING IS PRINTED (wave-26 T64). A pending row this answer
+      # THE REGRESSION STATE, ASKED BEFORE ANYTHING IS PRINTED. A pending row this answer
       # judges, not held for its step, whose proof:floor read a proof line and no open writer would
       # satisfy needs the state; without it the program prints nothing and exits 3 (_units_sched).
       if ((mode == "ready" || mode == "held" || mode == "waiting") && floorst == "") {
@@ -2121,7 +2129,7 @@ _units_sched_awk() {
           for (k = 1; k <= ntk[i]; k++) if (tk[i, k] == "proof:regression") { judge(i, tk[i, k]); if (needfloor) exit 3 }
         }
       }
-      # THE STATE OF THE READINGS, ASKED THE SAME WAY (wave-35 T9; AC-1.1): a pending row this answer judges, not held
+      # THE STATE OF THE READINGS, ASKED THE SAME WAY: a pending row this answer judges, not held
       # for its step and not the integrate row, whose proof:review no open writer holds, needs it; without it
       # the program prints nothing and exits 4 (_units_sched).
       if ((mode == "ready" || mode == "held" || mode == "waiting") && readst == "") {
@@ -2145,7 +2153,7 @@ _units_sched_awk() {
         if (held == 2) continue
         skipfloor = held
         if (mode == "waiting" && held) printf "%s\tstep:%s\t-\t-\n", id[i], stp[i]
-        # THE READY AND HELD ANSWERS STOP AT THE FIRST READ THAT DECIDES THEM (T35 F7): ready needs
+        # THE READY AND HELD ANSWERS STOP AT THE FIRST READ THAT DECIDES THEM: ready needs
         # one unmet read to say no, held one unmet read that is not ext:. Waiting names them all.
         unmet = 0; other = 0; ext = ""
         for (k = 1; k <= ntk[i]; k++) {
@@ -2201,7 +2209,7 @@ units_columns() {
 # version-15 page an approval of the person's, `approval:<name>`. A review row's ` · questions:` tag names
 # questions of lib/proof.sh PROOF_QUESTIONS, each once.
 #
-# NO ORDERING RULE (wave-26 T2; D2). Through 1.10 a Step-N row with N ≥ 5 had to depend,
+# NO ORDERING RULE. Through 1.10 a Step-N row with N ≥ 5 had to depend,
 # transitively, on every Step-4 row, and a mid-run build row re-barriered every later row
 # (research R3 B4, B6). A row now waits for what it reads; the validator has nothing to say
 # about which rows precede which.
@@ -2223,7 +2231,7 @@ units_validate() {
     return 1
   fi
 
-  # THE CONTROL LINE'S THREE CELLS, BY PARAMETER EXPANSION (wave-34 T11, D19): the first line,
+  # THE CONTROL LINE'S THREE CELLS, BY PARAMETER EXPANSION: the first line,
   # split at its tabs, the first cell's leading `#` and spaces dropped — four `awk`s' reading,
   # with no process. An absent cell reads empty, as awk's `$2`/`$3` did.
   ctl="${out%%$'\n'*}"
@@ -2336,7 +2344,7 @@ units_validate() {
             else if (stp[i] ~ /^[0-9]+$/ && stp[i] + 0 > 5) printf "%s: task marks a whole-run point at step %s; a point stands among the build, at step 5 or earlier\n", id[i], stp[i]
           }
 
-          # THE ORIGIN IS DECLARED BESIDE THE IDENTITY (wave-17 REQ-2, AC-2.1, D3, ADR-032).
+          # THE ORIGIN IS DECLARED BESIDE THE IDENTITY.
           # Slot 12 is the commit the tree was cut from, as spawn-worktree.sh printed it, and
           # the landing gate takes it as the diff base. A cell that is not a commit id would
           # send that gate to `git merge-base <junk> HEAD`, which fails silently and lands the
@@ -2356,7 +2364,7 @@ units_validate() {
               && (bsc[i] !~ /^[0-9a-fA-F]+$/ || length(bsc[i]) < 7 || length(bsc[i]) > 40))
             printf "%s: base %s is not a commit id\n", id[i], bsc[i]
 
-          # BLANKS AROUND A TOKEN ARE PADDING; A BLANK INSIDE ONE IS NOT (wave-21 T13). The
+          # BLANKS AROUND A TOKEN ARE PADDING; A BLANK INSIDE ONE IS NOT. The
           # cell used to lose every blank before it was split, so `ext:ci green` was admitted
           # as `ext:cigreen`, a token nobody wrote. Each token is trimmed at its ends only, and
           # one still holding a blank is refused naming what the author wrote.
@@ -2366,7 +2374,7 @@ units_validate() {
             for (j = 1; j <= m; j++) {
               gsub(/^[ \t]+|[ \t]+$/, "", a[j])
               if (a[j] == "" || a[j] !~ /[A-Za-z0-9]/) continue
-              # AN EXTERNAL PREREQUISITE NAMES NO ROW BY DESIGN (wave-21 T4; D3, ADR-037
+              # AN EXTERNAL PREREQUISITE NAMES NO ROW BY DESIGN (ADR-037
               # decision 2): `ext:<slug>` in its one shape is admitted in either table shape.
               if (a[j] ~ extre) continue
               # A TASK AT 15 NAMES THE APPROVAL IT WAITS ON beside the rows it waits on: what a task waits on is a
@@ -2378,11 +2386,11 @@ units_validate() {
             }
           }
 
-          # A STEP-7 DOC ROW NEEDS NO APPROVAL READ (wave-35 T5; REQ-4 AC-4.1; D13): the release
-          # approval is read by the integrate row (the readiness program above), so the refusal
-          # wave-26 T62 put here is gone and the release text validates on its kind default.
+          # A STEP-7 DOC ROW NEEDS NO APPROVAL READ: the release
+          # approval is read by the integrate row (the readiness program above), so no refusal
+          # stands here and the release text validates on its kind default.
 
-          # A BRACKET IN A Files ENTRY CANNOT BE COMPILED AS WRITTEN (wave-26 T35; review 5 F5). The
+          # A BRACKET IN A Files ENTRY CANNOT BE COMPILED AS WRITTEN. The
           # grammar globs with * and ? only; the readiness program reads a bracket as itself, so an
           # author who wrote a class would get a literal match. Entries are taken the way the
           # readiness program takes them: a bare word, a dash or an entry with a blank declares
@@ -2435,7 +2443,7 @@ units_validate() {
       found=1
     fi
 
-    # A CYCLE OF WAITS IS A DEADLOCK NOTHING ELSE REPORTS (wave-26 T35; review 5 F3). Each row on
+    # A CYCLE OF WAITS IS A DEADLOCK NOTHING ELSE REPORTS. Each row on
     # it is waiting, each names the other as its writer, and a wall built on "nothing ready, all
     # waiting" sees an ordinary wait. The edges are `units_edges`' own, so the check sees every
     # wait the scheduler acts on: a settled read, a task-id dep, and the unmergeable hold, which
@@ -2478,7 +2486,7 @@ units_validate() {
           } while (more)
           s = ""; c = 0
           for (a = 1; a <= n; a++) if (fw[a] && bw[a]) { grp[a] = 1; s = s (c++ ? ", " : "") id[a] }
-          # A ROW THAT WAITS ON ITSELF is a cycle of one (wave-26 T32; review 7 F5): its group
+          # A ROW THAT WAITS ON ITSELF is a cycle of one: its group
           # holds only itself, so the count alone never named it, and it was never ready.
           if (c > 1 || ((i, i) in e)) printf "%s: read cycle through %s; each waits on the next, so none can ever be ready\n", id[i], s
         }
@@ -2503,11 +2511,11 @@ units_validate() {
 #
 # BOTH CALLERS ASK THIS AND NEITHER PARSES THE TABLE. The commit gate refuses on these lines and
 # the Patrol tick prints them as `poker: LEDGER <id> <kind> [<value>]`, so a plan the gate would
-# refuse cannot tick clean and a plan that ticks a finding cannot commit (AC-4.1).
+# refuse cannot tick clean and a plan that ticks a finding cannot commit.
 #
 # LAUNCHED IS WHAT THE ROSTER SAYS: an `active` row whose name, the run's dispatch, is a roster `name=` is no finding.
 #
-# THE KNOWN AGENTS ARE THE RUN'S, NOT THE SESSION'S (wave-36 T29; REQ-4 AC-4.1; D10). <rosters> is
+# THE KNOWN AGENTS ARE THE RUN'S, NOT THE SESSION'S. <rosters> is
 # a list, one path per line, as `units_run_rosters` prints it. Its FIRST line is this session's
 # roster, read whole as it always was (a row there with `plan=none`, or no `plan=`, launches). Every
 # LATER line is another roster of the run, and only its launch rows whose `plan=` is <plan>, byte for
@@ -2523,12 +2531,12 @@ units_validate() {
 # non-unit row in the table is not a ledger row. No table is no finding, exit 0.
 #
 # ONE PARSE PER CALL. The reader asks the table for its rows under `units_memoised`; a caller
-# already holding a memo for the plan (the tick) pays nothing more (wave-21 T13; review-bed/perf/report.md observation 3).
+# already holding a memo for the plan (the tick) pays nothing more.
 units_findings() { units_memoised "${1:-}" _units_ledger findings "${1:-}" "${2:-}"; }
 
 # units_run_rosters <state dir> <plan> [<own roster>] -> the run's roster set, one path per line.
 #
-# THE ONE LISTER (wave-36 T29; REQ-4 AC-4.1; D10; ruling r1791960157-89690). The commit gate's launch
+# THE ONE LISTER. The commit gate's launch
 # arm (walls.sh `_eg_roster_path`) and the Patrol tick's LEDGER read hand `units_findings` this list,
 # so the gate and the tick read one set. Line 1 is <own roster> as given, empty when there is none,
 # whether or not it exists (the reader tests each path). Every later line is a regular, unlinked
@@ -2680,7 +2688,7 @@ _units_files_tokens() {
 }
 
 # units_chain <writer ceiling> — the longest chain of dependent work and the widest the plan can
-# run (wave-26 T3, REQ-7). Pure over stdin; it reads no plan, so the card hands it the nodes and
+# run. Pure over stdin; it reads no plan, so the card hands it the nodes and
 # the edges it already holds:
 #
 #   N<TAB><id><TAB><minutes>     a unit of work
@@ -2774,13 +2782,13 @@ units_chain() {
     }'
 }
 
-# ── THE REVIEW-BORN ROWS AND THE CAP ON THEM (wave-30 T21; REQ-10 AC-10.2, REQ-2 AC-2.3; D4) ──────
+# ── THE BORN ROWS AND THE CAP ON THEM ──────
 #
-# units_born <plan> -> `<id>\t<S<n> <reach>>\t<Files cell>`, one line per born event whose reason is
-#   `review S<n> <on|off>`, in the facts' order; nothing, exit 0, when none; exit 1 when the plan cannot be read.
+# units_born <plan> -> `<id>\t<S<n> <reach>|own>\t<Files cell>`, one line per born event whose reason is
+#   `review S<n> <on|off>` or `own`, in the facts' order; nothing, exit 0, when none; exit 1 when the plan cannot be read.
 #
 # THE BORN EVENT IS THE ONE PLACE THE COUNT READS. `task-add --born` writes it, and the task cell's
-# ` · born: review` is for a person reading the table; a hand edit of the cell counts nothing. The
+# ` · born: review|own` is for a person reading the table; a hand edit of the cell counts nothing. The
 # Files cell is the row's own (`units_rows`), empty for a row the table does not carry. Reader: the
 # poker's `task-add --born` (the fourth fix on one component); the cap's count is `units_born_counted`
 # below, read off the same scan.
@@ -2801,7 +2809,7 @@ _units_born_scan() {
   local out
   out="$(_units_born_rows "${1:-}" 9)" || return 1
   [ -z "$out" ] || printf '%s\n' "$out" | awk -F'\t' "$_UNITS_REVIEW_AWK"'
-    r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
+    $2 == "own" { r = "own" } r != "" { printf "%s\t%s\t%s\t%s\n", $1, r, $5, ($3 != "" ? "of=" $3 : "") ($4 != "" ? " promoted" : "") }'
 }
 
 # _units_born_rows <plan> <column> -> `_units_born_facts`' lines, each with the row's <column> of `units_rows` as a fifth
@@ -2829,16 +2837,15 @@ units_fix_policy() {
   if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
 }
 
-# units_born_class <plan> <policy> <S<n> <reach>> <marker words> -> `exempt` or `counted`, the fix-cap: test of one
-#   review-born row. A DEFECT THE PLAN'S OWN REVIEW MAY RAISE UNASKED IS ITS OWN TO FIX, so it is exempt: a rating
-#   inside <policy>, every finding its ` of=` list names read from this plan's own record directory
-#   (`record/<its name>/`, the record's one name rule, lib/reader.sh `reader_slug`). Counted: a row marked
-#   ` promoted` (the person moved its finding to fix from outside the policy), a rating outside the policy, or a
-#   finding carried in from another plan's record. With lib/run.sh not loaded the policy cannot be asked, and the
-#   row is counted, as every review-born row once was.
+# units_born_class <plan> <policy> <S<n> <reach>|own> <marker words> -> `exempt` or `counted`, the fix-cap: test of one
+#   born row. A DEFECT THE PLAN'S OWN REVIEW MAY RAISE UNASKED IS ITS OWN TO FIX, so it is exempt: a rating inside
+#   <policy>, every finding its ` of=` list names read from this plan's own record directory (`record/<its name>/`,
+#   lib/reader.sh `reader_slug`). Counted: a row on the orchestrator's own call, a row marked ` promoted` (the person
+#   moved its finding to fix from outside the policy), a rating outside the policy, or a finding carried in from
+#   another plan's record. With lib/run.sh not loaded the policy cannot be asked, and the row is counted.
 units_born_class() {
   local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " own ids id
-  case "$words" in *" promoted "*) echo counted; return 0 ;; esac
+  case "$rating:$words" in own:*|*" promoted "*) echo counted; return 0 ;; esac
   if ! declare -F fix_policy_covers >/dev/null 2>&1 || ! fix_policy_covers "$pol" "${rating% *}" "${rating#* }"; then
     echo counted; return 0
   fi
@@ -2851,7 +2858,7 @@ units_born_class() {
   echo exempt
 }
 
-# units_born_counted <plan> -> `<id>\t<S<n> <reach>>\t<exempt|counted>`, one line per row `units_born` names, in its
+# units_born_counted <plan> -> `<id>\t<S<n> <reach>|own>\t<exempt|counted>`, one line per row `units_born` names, in its
 #   order (`units_born_class` per row, the plan's policy read once). Nothing, exit 0, when there is none; exit 1 when
 #   the plan cannot be read or its policy cannot be (lib/run.sh not loaded). THE CAP COUNTS THE `counted` LINES:
 #   `task-add --born` refuses a counted row at fix-cap:, and the landing line prints both figures.
@@ -2921,8 +2928,7 @@ units_fix_cap() {
 }
 
 
-# units_render_units <render.sh> -> THE RENDER TABLE, AS render.sh DECLARES IT (wave-36 T38; D12, AC-6.3; found by
-#   w36-T29's landing). render.sh's `RENDER_UNITS` is a list of `<templates dir>|<output dir>` words split on white
+# units_render_units <render.sh> -> THE RENDER TABLE, AS render.sh DECLARES IT. render.sh's `RENDER_UNITS` is a list of `<templates dir>|<output dir>` words split on white
 #   space, and its `MANIFEST_REL` names the checksum manifest. This reads both and prints one line per unit,
 #   `unit<TAB><templates dir><TAB><output dir>`, then, when the file declares one, `manifest<TAB><path>`. A word that
 #   is not `<a>|<b>` with both halves non-empty is no unit. Nothing, and rc 0, for a file that is absent or declares

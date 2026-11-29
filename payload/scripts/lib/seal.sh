@@ -1,137 +1,73 @@
 #!/bin/bash
 # payload/scripts/lib/seal.sh — THE SEAL: the record that vouches for a run's plan and log.
 #
-# WHAT IT OWNS. One plain record per open run, kept where the project's own tools do not reach: the
-# plan's canonical path and digest, the log's path, length and digest, and a state, clean or changed.
-# A run whose files no longer match their seal is a CHANGED run, and the seal names what changed (the
-# plan or the log) and how (gone, changed, shortened or added to). Seven functions:
+# WHAT IT OWNS. One plain record per open run, kept where the project's own tools do not reach: what was last
+# VOUCHED for, never what was last seen. The plan's digest as vouched, and the log's length and digest as vouched.
+# Whether the run is changed is worked out from the files at each check and is never stored, so a plan written back
+# to its vouched bytes reads clean again. The functions:
 #
 #   seal_verify <plan>
 #       prints ONE line and exits by it:
-#         clean                                0  the plan and the log match the seal
-#         changed what=<plan|log> how=<how>    1  they do not, or a change caught earlier still stands
+#         clean                                0  the plan and the log are what was vouched, or the tool's since
+#         changed what=<plan|log> how=<how>    1  they are not
 #         none                                 2  no seal stands for this plan
 #         nohome                               3  the plan is in no git repository, so it has no seal
 #         busy                                 75 the lock could not be had; nothing was read
-#       <how> is `gone` or `changed` for the plan, and `gone`, `changed`, `shortened` or `added` for
-#       the log. `added` means the log as sealed is still there, whole, with lines after it; a longer
-#       log whose sealed part differs is `changed`. A log sealed while absent reads as an empty one, so
-#       a log made where there was none is `added`. When the files show a difference now, that is
-#       the line; when they match but the seal holds a change caught earlier, the caught one is.
-#       The line is also left in the caller's shell as SEAL_LINE, and the log the seal names as
-#       SEAL_LOG (empty when no seal was read), so a caller that runs it in its own shell can name
-#       the log even when the plan that would lead to it is gone.
+#       <how> is `gone` or `changed` for the plan, and `gone`, `changed`, `shortened` or `added` for the log.
+#       `added` means the vouched log is still there, whole, with a line after it that is not the tool's; a longer
+#       log whose vouched part differs is `changed`. The line is also left as SEAL_LINE, and the log the seal names
+#       as SEAL_LOG (empty when no seal was read), so a caller can name the log of a plan that is gone. A clean check
+#       moves the vouched length over the tool's lines it read, and closes the run's `seal:changed` ask while one is
+#       open, since what it asked about is no longer on disk.
 #
-#   seal_write [--vouch plan|run] <plan> <log> [<command> [<arg>…]]
-#       under the lock: checks the run against its seal, runs <command> if one is given, then seals
-#       the plan and the log as they then stand. The check comes FIRST so that an honest write made
-#       after a change cannot vouch for the change: whatever the check caught is written into the
-#       new seal as `state=changed`, and a seal already changed stays changed. So a writer that
-#       wraps its own write in this call is sealed with it, and a change made around the tool is
-#       not. Only `--vouch run` (the person's word on the run as it stands) seals it clean again,
-#       and never a run whose plan is gone. `--vouch plan` is the write hook's, after a plan write
-#       it admitted: the plan's new digest is taken without being counted as a change, while the log
-#       is still checked and a change already caught is kept, and the note its before-arm left for
-#       those bytes (seal_owe_plan) is paid. A run with no seal is sealed as found.
-#       Exits: 0 sealed clean; 1 sealed changed; 2 nothing sealed (no seal stood and there is no plan,
-#       or no home, or the seal could not be written); 64 a call out of shape; 75 the lock could not
-#       be had, and then <command> was NOT run. With no home the command still runs: there is no
-#       seal to keep, and the caller's act is not the seal's to refuse.
-#       Two values are left in the caller's shell: SEAL_WAS, the line `seal_verify` would have printed
-#       before the write (`none` when no seal stood, the cue to log the sealing as found; `nohome`),
-#       and SEAL_RC, the command's exit (0 when none was given).
+#   seal_write [--vouch plan|run] <plan> <log>
+#       under the lock. A run with no seal, or with one of an earlier shape, is sealed as it stands. `--vouch run`
+#       (the person's word) vouches for the run as it stands, `--vouch plan` (the write hook's, after a plan write it
+#       admitted) for the plan alone, when a note its before-arm left holds those bytes; with neither a standing
+#       seal is left as it is. Exits: 0 written, or left; 1 the plan is gone and cannot be vouched for; 2 nothing
+#       sealed (no seal and no plan, no home, or the seal could not be written); 64 a call out of shape; 75 the lock
+#       could not be had. SEAL_WAS is left: `none` when no seal stood (the cue to log the sealing as found),
+#       `stood`, or `nohome`.
 #
-#   seal_remove <plan>
-#       under the lock, removes the run's seal. 0 removed or none stood; 2 no home; 75 the lock
-#       could not be had.
+#   seal_tag <line> -> SEAL_TAGGED, the line with its tag; rc 1 when the home has no key and none can be made.
+#   seal_plan_of <log>   SEAL_OF, the plan of the seal that names that log, so a line to a run whose plan is gone is
+#       still tagged; rc 1 when no seal names it.
+#   seal_remove <plan>   under the lock: 0 removed or none stood; 2 no home; 75 the lock not had.
+#   seal_stands <plan>   0 a seal in shape stands, 1 none does, 2 no home. No lock: a seal is replaced whole by one mv.
+#   seal_vouched <plan>  under the lock, prints the log as vouched for and the tool's lines after it, each line whose
+#       tag holds; a line written by hand is left out. 0 printed; 1 the vouched bytes no longer stand; 2 no seal;
+#       3 no home; 75 the lock not had. accept reads the sessions the log bound from it.
+#   seal_owe_plan <plan> <cksum>  a NOTE that the plan is about to be written, by a tool the write hook's before-arm
+#       has just admitted, to bytes whose `cksum` is <cksum>: a check between the tool's write and the after-arm's
+#       seal reads those bytes as owed, and no others. 0 left; 1 not; 2 no home; 64 out of shape.
 #
-#   seal_stands <plan>
-#       0 when a seal in shape stands for the plan, 1 when none does (a seal out of shape is none, as
-#       verify reads it), 2 no home. It takes no lock: a seal is replaced whole by one mv, so a read
-#       sees a whole one, and a writer that acts on the answer is checked again under the lock by
-#       seal_write.
+# THE TAG. Every line the appender writes to a sealed run carries `seal=<nonce>.<crc>` before its `at=`, the nonce
+# lib/root.sh's `bionic_id`: <crc> is the `cksum` of the home's key and the line with the field as `seal=<nonce>`,
+# made before the write and written in the line's own write, so no act comes after the line to account for it. A line
+# past the vouched length is the tool's when its tag holds and no earlier line carries the same tag; the nonce makes
+# every tool line unique, so a tool line copied by hand is caught. The key is `<home>/key`, made with the first seal, readable by its owner alone. Whoever
+# reads it and runs this code can forge a tag: the seal is a trail, not a lock.
 #
-#   seal_vouched <plan>
-#       under the lock, prints the log as it was last vouched for: its first bytes, as many as were
-#       sealed clean, when they still hold the digest they were sealed with. 0 printed (nothing, for
-#       a log vouched for empty); 1 those bytes no longer stand (the log was cut, rewritten or
-#       removed), and nothing is printed; 2 no seal; 3 no home; 75 the lock could not be had. A
-#       caught change seals the files as they then stand, so without this the bytes the person last
-#       vouched for, and the sessions they bound, would be lost at the first catch: a line added by
-#       hand would read as the run's own once a commit had been refused.
+# A NOTE is `<seal file>.owed.<id>`, one line `plan|<cksum>`, made whole by one mv; the after-arm's seal pays it, a
+# note no seal paid within a minute is dropped, and every note goes with the seal.
 #
-#   seal_owe <plan> <line>
-#       leaves a NOTE beside the seal that <line> is an honest line about to be appended without the
-#       lock: the appender's call when the lock could not be had, made before its line is written.
-#       0 left; 1 not written; 2 no home. It takes no lock: each note is its own file, made whole by
-#       one mv. `seal_write --vouch plan` leaves the plan's kind of note itself when it meets the lock.
+# WHERE IT LIVES. `<common git dir>/bionic-seal/`, as lib/root.sh's `git_common_dir` resolves it from the plan's
+# directory: the same from every linked worktree, outside every tree's files and the project's state folder. One file
+# a run, `<plan basename>.<cksum of the canonical plan path, crc-length>.seal`:
 #
-#   seal_owe_plan <plan> <cksum>
-#       leaves a NOTE beside the seal that the plan is about to be written, by a tool the write hook's
-#       before-arm has just admitted, to bytes whose `cksum` is <cksum>. 0 left; 1 not written; 2 no
-#       home; 64 a call out of shape. Taken before the file changes, so a check made between the
-#       tool's write and the after-arm's seal reads those bytes as the tool's; it vouches for those
-#       bytes alone, never for whatever is on disk next.
-#
-# NOTES OWED BY HONEST WRITERS THAT MET THE LOCK. A writer that cannot have the lock in its wait (many
-# writers at once, a slow machine) still writes, since its act is not the seal's to refuse; without a
-# note the next check would read its line, or its plan, as changed around the tool, and every commit of
-# the run would be refused for an honest act. So a check reads the notes standing for the seal: lines
-# past the sealed length are no change when each is one a note holds, each note paying for one line,
-# and a plan is no change when a note holds its digest as it now stands. A line or a plan no note
-# accounts for is caught as before, beside honest ones too, and a note once paid by a seal is removed,
-# so the same bytes appended again by hand are caught. A note is
-# `<seal file>.owed.<pid>.<n>`, one line: `log|<the line>` or `plan|<cksum of the plan>`. Notes no
-# seal paid within a minute are dropped at the next seal, and every note goes with the seal. A note is
-# written where the seal is, by the library alone: whoever can write one could rewrite the seal itself.
-#
-# AND BY THE WRITE HOOK, BEFORE A PLAN WRITE IT ADMITTED. Between a tool's write of the plan and its
-# after-arm's seal, any check of the run (a line appended, a commit's gate) would read the plan as
-# changed around the tool and keep that catch in the seal. So the before-arm leaves the digest of the
-# exact bytes the tool will write (`seal_owe_plan`), and such a check reads them as owed. The note is
-# bound by those bytes: a plan that differs from them by one byte, in the window or out of it, is
-# caught as before, and the intent of a write that was refused later or failed vouches for nothing
-# else. The after-arm pays it when it seals those bytes, so an earlier text put back by hand after a
-# later write is caught too.
-#
-#   AND THE BINDING, in the same home: which plan each session is bound to, written by
-#   lib/binding.sh `bind_plan` and believed by lib/run.sh `session_plan` (`seal_binding_*`, see
-#   THE BINDING below).
-#
-# WHERE IT LIVES. `<common git dir>/bionic-seal/`, the common directory as lib/root.sh's
-# `git_common_dir` resolves it from the plan's own directory: the same directory from the main
-# checkout and from every linked worktree, outside every tree's files and outside the project's state
-# folder, so neither a wipe of that folder nor a tool writing in a tree touches it. Never a tree's own
-# git directory (`.git/worktrees/<name>`): a seal there would be seen from one tree only. One file a
-# run, `<plan basename>.<cksum of the canonical plan path, crc-length>.seal`, line by line:
-#
-#   seal/v1
+#   seal/v2
 #   plan=<canonical plan path>
-#   plan_sum=<cksum of the plan: crc length>     `-` when the plan was gone at the sealing
+#   plan_sum=<cksum of the plan as vouched: crc length>
 #   log=<log path, its directory resolved>
-#   log_len=<bytes>                              0 for a log absent at the sealing
-#   log_sum=<cksum crc of the log>
-#   state=clean|changed
-#   what=<plan|log>                              both empty while clean
-#   how=<gone|changed|shortened|added>
-#   vouched=<cksum crc> <bytes>                  only while changed: the log as last sealed clean
+#   log_len=<bytes vouched>                      0 for a log absent at the sealing
+#   log_sum=<cksum crc of those bytes>
 #
-# A seal out of that shape, or one naming another plan, is read as no seal at all: removing the
-# seal has the same effect, and the seal is a trail, not a lock.
+# A seal out of that shape, or naming another plan, is no seal: removing it has the same effect.
 #
-# THE DIGEST is `cksum`, the one every kept key in the library already uses: it costs about 0.03 s on
-# the largest log in the record, and its length field is the log's length, so one fork gives both.
+# THE LOCK is lib/slots.sh's `_slots_lock` over the home (`<home>/.reap`), held for the milliseconds of a check or a
+# write, given up after about two seconds. An append takes none: its line accounts for itself.
 #
-# THE LOCK is lib/slots.sh's `_slots_lock` over the home (`<home>/.reap`): an mkdir held for the few
-# milliseconds of a check, a write and a seal, given up after about two seconds, and taken over from
-# a holder that died or that has held it past a minute. A hook has ten seconds in all, so its wait is
-# a fraction of them; the gate's own lock waits about ten and cannot be reused here. verify takes it
-# too: without it, a reader between a writer's append and its new seal would read `added`.
-#
-# THE PLAN PATH is canonical: its directory resolved with `pwd -P` while it exists, as the bind
-# function stores it, so a plan reached through a linked directory finds the same seal. A plan whose
-# directory is gone is taken as given, which is why callers hand over the canonical spelling they
-# hold.
+# THE PLAN PATH is canonical: its directory resolved with `pwd -P` while it exists, as the bind function stores it.
 #
 # Sourcing defines functions and sets constants; it prints nothing. bash 3.2.
 
@@ -166,106 +102,132 @@ _seal_unlock() { rm -rf "$_SEAL_HOME/.reap"; }
 
 _seal_read() {  # <seal file> -> the _S_* fields; rc 1 when it is absent, out of shape, or another plan's
   local l head=""
-  _S_PLAN="" _S_PLAN_SUM="" _S_LOG="" _S_LOG_LEN="" _S_LOG_SUM="" _S_STATE="" _S_WHAT="" _S_HOW="" _S_VOUCHED=""
+  _S_PLAN="" _S_PLAN_SUM="" _S_LOG="" _S_LOG_LEN="" _S_LOG_SUM=""
   [ -f "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
-      seal/v1)    head=1 ;;
+      seal/v2)    head=1 ;;
       plan=*)     _S_PLAN="${l#plan=}" ;;
       plan_sum=*) _S_PLAN_SUM="${l#plan_sum=}" ;;
       log=*)      _S_LOG="${l#log=}" ;;
       log_len=*)  _S_LOG_LEN="${l#log_len=}" ;;
       log_sum=*)  _S_LOG_SUM="${l#log_sum=}" ;;
-      state=*)    _S_STATE="${l#state=}" ;;
-      what=*)     _S_WHAT="${l#what=}" ;;
-      how=*)      _S_HOW="${l#how=}" ;;
-      vouched=*)  _S_VOUCHED="${l#vouched=}" ;;
     esac
   done < "$1"
   [ -n "$head" ] && [ "$_S_PLAN" = "$_SEAL_PLAN" ] && [ -n "$_S_LOG" ] || return 1
   case "$_S_LOG_LEN" in ''|*[!0-9]*) return 1 ;; esac
-  case "$_S_STATE" in clean|changed) ;; *) return 1 ;; esac
 }
 
-# _seal_check [plan|run] — the run against the seal just read: _SEAL_LINE, rc 0 clean, rc 1 changed.
-# The files are compared first, so a difference the files show now is the one named; a change the
-# seal already holds is named only when they show none.
+_seal_put() {  # <plan sum> <log> <log len> <log crc> -> the seal written whole by one mv; rc 2 when it cannot be
+  local tmp
+  bionic_need root.sh bionic_new && bionic_new "$_SEAL_HOME/.new" || return 2
+  tmp="$BIONIC_NEW"
+  if ! printf 'seal/v2\nplan=%s\nplan_sum=%s\nlog=%s\nlog_len=%s\nlog_sum=%s\n' "$_SEAL_PLAN" "$@" >| "$tmp" 2>/dev/null \
+     || ! mv -f "$tmp" "$_SEAL_FILE" 2>/dev/null; then
+    rm -f "$tmp"; return 2
+  fi
+}
+
+_seal_key() {  # -> _SEAL_KEY, the home's key, made when there is none; rc 1 when it can be neither read nor made
+  local k=""
+  [ "${_SEAL_KEY_HOME:-}" != "$_SEAL_HOME" ] || [ -z "${_SEAL_KEY:-}" ] || return 0
+  { IFS= read -r k < "$_SEAL_HOME/key"; } 2>/dev/null
+  if [ -z "$k" ]; then
+    k="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null)"; k="${k//[!0-9a-f]/}"
+    [ -n "$k" ] && bionic_need root.sh bionic_new || return 1
+    # Made aside and linked in, so of two makers one key stands and both read it.
+    ( umask 077 && bionic_new "$_SEAL_HOME/.new" && printf '%s\n' "$k" >| "$BIONIC_NEW" && ln "$BIONIC_NEW" "$_SEAL_HOME/key"
+      rm -f "$BIONIC_NEW" ) 2>/dev/null
+    k=""; { IFS= read -r k < "$_SEAL_HOME/key"; } 2>/dev/null
+    [ -n "$k" ] || return 1
+  fi
+  _SEAL_KEY="$k" _SEAL_KEY_HOME="$_SEAL_HOME"
+}
+
+seal_tag() {  # <line> -> SEAL_TAGGED; the home of the last seal placed in this shell
+  local head n crc
+  SEAL_TAGGED=""
+  case "${1:-}" in *'|at='*) ;; *) return 1 ;; esac
+  _seal_key && bionic_id || return 1
+  head="${1%|at=*}"; n="$BIONIC_ID"
+  crc="$(printf '%s\n%s|seal=%s|at=%s\n' "$_SEAL_KEY" "$head" "$n" "${1##*|at=}" | cksum)"
+  SEAL_TAGGED="$head|seal=$n.${crc%% *}|at=${1##*|at=}"
+}
+
+# _seal_tail <log len> -> the lines past the vouched length, up to <log len>, judged: _SEAL_OK holds each one whose tag
+# holds, _SEAL_ASKED is 1 when the run's `seal:changed` ask is open at the log's end. rc 0 when every line holds. Three
+# programs whatever the count: one read of the log, one `cksum` of every tag's text, one removal of those texts.
+_seal_tail() {
+  local to="$1" d k n c b i=0 bad="" want="" got g
+  _SEAL_OK="" _SEAL_ASKED=""
+  _seal_key && bionic_need root.sh bionic_new || return 1
+  d="$(umask 077 && bionic_new "${TMPDIR:-/tmp}/bionic-seal" dir && printf '%s' "$BIONIC_NEW")" || return 1
+  set --
+  while IFS= read -r k; do
+    case "$k" in
+      A) _SEAL_ASKED=1 ;;
+      T\ *) IFS= read -r b || break; i=$((i + 1)); n="${k#T }"; c="${n#* }"; n="${n% *}"
+            printf '%s\n%s\n' "$_SEAL_KEY" "$b" > "$d/$i" || bad=1
+            set -- "$@" "$d/$i"; want="$want$c "; _SEAL_T[$i]="${b/"|seal=$n|"/|seal=$n.$c|}" ;;
+      *) bad=1 ;;
+    esac
+  done < <(LC_ALL=C awk -v from="$_S_LOG_LEN" -v to="$to" '
+    { s = off; off += length($0) + 1 }
+    s >= to { exit }
+    { t = ""; if (match($0, /\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/)) t = substr($0, RSTART + 6, RLENGTH - 7)
+      if (index($0, "|ev=ask|key=seal:changed|")) { if (index($0, "|reply=")) a = 0; else if (index($0, "|title=")) a = 1 } }
+    s < from { if (s + length($0) > from) print "B"; if (t != "") seen[t] = 1; next }
+    t == "" || (t in seen) || off > to { print "B"; if (t != "") seen[t] = 1; next }
+    { seen[t] = 1; n = t; sub(/\.[0-9]+$/, "", n); b = $0; sub(/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/, "|seal=" n "|", b)
+      print "T " n " " substr(t, length(n) + 2); print b }
+    END { if (a) print "A" }' "$_S_LOG" 2>/dev/null)
+  got=""; [ "$#" -eq 0 ] || got="$(cksum "$@" 2>/dev/null)"
+  rm -rf "$d"
+  i=0
+  [ "$#" -eq 0 ] || while read -r g _; do
+    i=$((i + 1)); c="${want%% *}"; want="${want#* }"
+    if [ "$g" = "$c" ]; then _SEAL_OK="$_SEAL_OK${_SEAL_T[$i]}"$'\n'; else bad=1; fi
+  done <<< "$got"
+  [ "$i" -eq "$#" ] && [ -z "$bad" ]
+}
+
+# _seal_check — the run against the seal just read: _SEAL_LINE, rc 0 clean, rc 1 changed. _SEAL_GROWN is the log's
+# `<len> <crc>` when it is clean and longer than vouched.
 _seal_check() {
-  local v="${1:-}" cur len crc pre
-  _SEAL_LINE=clean _SEAL_PAID=""
-  [ "$v" != run ] || return 0
-  if [ ! -f "$_S_PLAN" ]; then
-    _SEAL_LINE="changed what=plan how=gone"; return 1
-  fi
-  if [ "$v" != plan ]; then
-    cur="$(cksum < "$_S_PLAN")"
-    if [ "$cur" != "$_S_PLAN_SUM" ] && ! _seal_owed plan "$cur"; then
-      _SEAL_LINE="changed what=plan how=changed"; return 1
-    fi
-  fi
+  local cur len crc pre
+  _SEAL_LINE=clean _SEAL_PAID="" _SEAL_GROWN="" _SEAL_ASKED=""
+  if [ ! -f "$_S_PLAN" ]; then _SEAL_LINE="changed what=plan how=gone"; return 1; fi
+  cur="$(cksum < "$_S_PLAN")"
+  if [ "$cur" != "$_S_PLAN_SUM" ] && ! _seal_owed "$cur"; then _SEAL_LINE="changed what=plan how=changed"; return 1; fi
   if [ -f "$_S_LOG" ]; then
     cur="$(cksum < "$_S_LOG")"; crc="${cur%% *}"; len="${cur##* }"
   elif [ "$_S_LOG_LEN" -gt 0 ]; then
     _SEAL_LINE="changed what=log how=gone"; return 1
   else
-    crc="$_S_LOG_SUM"; len=0
+    return 0
   fi
-  if [ "$len" -lt "$_S_LOG_LEN" ]; then
-    _SEAL_LINE="changed what=log how=shortened"; return 1
-  elif [ "$len" -eq "$_S_LOG_LEN" ]; then
+  if [ "$len" -lt "$_S_LOG_LEN" ]; then _SEAL_LINE="changed what=log how=shortened"; return 1; fi
+  if [ "$len" -eq "$_S_LOG_LEN" ]; then
     [ "$crc" = "$_S_LOG_SUM" ] || { _SEAL_LINE="changed what=log how=changed"; return 1; }
-  else
-    pre="$_SEAL_EMPTY"
-    [ "$_S_LOG_LEN" -eq 0 ] || pre="$(head -c "$_S_LOG_LEN" < "$_S_LOG" | cksum)"
-    if [ "${pre%% *}" != "$_S_LOG_SUM" ]; then _SEAL_LINE="changed what=log how=changed"; return 1; fi
-    _seal_owed log || { _SEAL_LINE="changed what=log how=added"; return 1; }
+    return 0
   fi
-  if [ "$_S_STATE" = changed ]; then
-    _SEAL_LINE="changed what=$_S_WHAT how=$_S_HOW"; return 1
-  fi
-  return 0
+  pre="$_SEAL_EMPTY"
+  [ "$_S_LOG_LEN" -eq 0 ] || pre="$(head -c "$_S_LOG_LEN" < "$_S_LOG" | cksum)"
+  if [ "${pre%% *}" != "$_S_LOG_SUM" ]; then _SEAL_LINE="changed what=log how=changed"; return 1; fi
+  _seal_tail "$len" || { _SEAL_LINE="changed what=log how=added"; return 1; }
+  _SEAL_GROWN="$len $crc"
 }
 
-# _seal_owed plan <cksum> | log — 0 when the notes standing for the seal just read account for the
-# difference: a note holding the plan's digest as it is now, or, for the lines past the sealed length,
-# one note each. The notes used are added to _SEAL_PAID. No note, no fork.
+# _seal_owed <cksum> — 0 when a note standing for the seal just read holds the plan's digest as it is now; the note is
+# added to _SEAL_PAID. No note, no fork.
 _seal_owed() {
-  local kind="$1" want="${2:-}" lead="" used
-  set -- "$_SEAL_FILE".owed.*
-  [ -f "$1" ] || return 1
-  if [ "$kind" = plan ]; then
-    used="$(LC_ALL=C awk -v w="plan|$want" '$0 "" == w { print FILENAME; exit }' "$@" 2>/dev/null)"
-  else
-    # An appender writing after a log that ends mid-line opens its write with a line break.
-    [ "$_S_LOG_LEN" -eq 0 ] || [ -z "$(head -c "$_S_LOG_LEN" < "$_S_LOG" | tail -c 1)" ] || lead=1
-    used="$(tail -c +"$((_S_LOG_LEN + 1))" < "$_S_LOG" | LC_ALL=C awk -v k="$#" -v lead="$lead" '
-      FNR == 1 { f++ }
-      f <= k { if (substr($0, 1, 4) == "log|") { n++; note[n] = substr($0, 5); file[n] = FILENAME } next }
-      { t++ }
-      t == 1 && lead && $0 == "" { next }
-      { for (i = 1; i <= n; i++) if (!paid[i] && note[i] "" == $0 "") break
-        if (i > n) { bad = 1; exit 1 }
-        paid[i] = 1; out = out file[i] "\n" }
-      END { if (bad || out == "") exit 1; printf "%s", out }' "$@" - 2>/dev/null)" || return 1
-  fi
+  local used
+  set -- "$1" "$_SEAL_FILE".owed.*
+  [ -f "$2" ] || return 1
+  used="$(LC_ALL=C awk -v w="plan|$1" '$0 "" == w { print FILENAME; exit }' "${@:2}" 2>/dev/null)"
   [ -n "$used" ] || return 1
   _SEAL_PAID="$_SEAL_PAID$used
 "
-}
-
-_seal_note() {  # <note line> -> a note beside _SEAL_FILE, made whole by one mv
-  local tmp
-  bionic_need root.sh bionic_new && bionic_new "$_SEAL_HOME/.new" || return 1
-  tmp="$BIONIC_NEW"
-  # The note's own name is final, never a scratch one, so it carries an id (lib/root.sh `bionic_id`) and not a create.
-  { bionic_id && printf '%s\n' "$1" >| "$tmp" && mv -f "$tmp" "$_SEAL_FILE.owed.$BIONIC_ID"; } 2>/dev/null || { rm -f "$tmp"; return 1; }
-}
-
-seal_owe() {  # <plan> <line> -> 0 the note left, 1 not, 2 no home
-  [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 64
-  case "$2" in *$'\n'*) return 64 ;; esac
-  _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null || return 2
-  _seal_note "log|$2"
 }
 
 seal_owe_plan() {  # <plan> <cksum: crc length> -> 0 the note left, 1 not, 2 no home, 64 out of shape
@@ -273,11 +235,19 @@ seal_owe_plan() {  # <plan> <cksum: crc length> -> 0 the note left, 1 not, 2 no 
   case "${2:-}" in [0-9]*' '[0-9]*) ;; *) return 64 ;; esac
   case "$2" in *[!0-9\ ]*|*' '*' '*) return 64 ;; esac
   _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null || return 2
-  _seal_note "plan|$2"
+  _seal_note "$2"
 }
 
-# _seal_settle [all] — after a seal is written, under the lock: the notes it paid go, every note
-# with `all` (the person's word covers the run as it stands), and any note no seal paid in a minute.
+_seal_note() {  # <cksum> -> a plan note beside _SEAL_FILE, made whole by one mv
+  local tmp
+  bionic_need root.sh bionic_new && bionic_new "$_SEAL_HOME/.new" || return 1
+  tmp="$BIONIC_NEW"
+  # The note's own name is final, never a scratch one, so it carries an id (lib/root.sh `bionic_id`) and not a create.
+  { bionic_id && printf 'plan|%s\n' "$1" >| "$tmp" && mv -f "$tmp" "$_SEAL_FILE.owed.$BIONIC_ID"; } 2>/dev/null || { rm -f "$tmp"; return 1; }
+}
+
+# _seal_settle [all] — after a seal is written, under the lock: the notes it paid go, every note with `all` (the
+# person's word covers the run as it stands), and any note no seal paid in a minute.
 _seal_settle() {
   local f
   set -- "$1" "$_SEAL_FILE".owed.*
@@ -298,14 +268,18 @@ seal_verify() {  # <plan> -> one line: clean | changed what= how= | none | nohom
     _seal_unlock; SEAL_LINE=none; printf 'none\n'; return 2
   fi
   _seal_check; rc=$?
+  # An open ask keeps its lines unvouched until it is closed, so the check that closes it is the one that reads it.
+  [ -z "$_SEAL_GROWN" ] || [ -n "$_SEAL_ASKED" ] || _seal_put "$_S_PLAN_SUM" "$_S_LOG" "${_SEAL_GROWN%% *}" "${_SEAL_GROWN##* }" || :
   _seal_unlock
+  [ "$rc" -ne 0 ] || [ -z "$_SEAL_ASKED" ] || ! bionic_need owed.sh owed_close \
+    || OWED_PLAN="$_SEAL_PLAN" OWED_ROOT="${_SEAL_PLAN%/.bionic/docs/*}" owed_close seal:changed "the run matches its seal again" >/dev/null 2>&1
   SEAL_LINE="$_SEAL_LINE" SEAL_LOG="$_S_LOG"
   printf '%s\n' "$_SEAL_LINE"
   return "$rc"
 }
 
-seal_write() {  # [--vouch plan|run] <plan> <log> [<command> [<arg>…]] -> 0 clean, 1 changed, 2 none
-  local vouch="" plan log was state=clean what="" how="" psum lsum llen lpath tmp kept=""
+seal_write() {  # [--vouch plan|run] <plan> <log> -> 0 written or left, 1 a gone plan, 2 nothing sealed
+  local vouch="" plan log psum lsum llen lpath
   if [ "${1:-}" = --vouch ]; then
     [ "$#" -ge 2 ] || return 64
     vouch="$2"; shift 2
@@ -314,59 +288,44 @@ seal_write() {  # [--vouch plan|run] <plan> <log> [<command> [<arg>…]] -> 0 cl
   plan="${1:-}"; log="${2:-}"
   [ -n "$plan" ] && [ -n "$log" ] || return 64
   case "$plan$log" in *$'\n'*) return 64 ;; esac
-  shift 2
-  SEAL_WAS="" SEAL_RC=0 _SEAL_PAID=""
-  if ! _seal_place "$plan" || ! mkdir -p "$_SEAL_HOME" 2>/dev/null; then
-    SEAL_WAS=nohome
-    if [ "$#" -gt 0 ]; then "$@"; SEAL_RC=$?; fi
-    return 2
-  fi
-  if ! _seal_lock; then
-    # The plan the write hook admitted is on disk now: its digest is owed, so that this honest
-    # write is not read as a plan changed around the tool.
-    [ "$vouch" != plan ] || [ ! -f "$_SEAL_PLAN" ] || _seal_note "plan|$(cksum < "$_SEAL_PLAN")"
-    return 75
-  fi
-  # A gone plan is never vouched for: it can only be sealed as gone.
-  [ -f "$_SEAL_PLAN" ] || vouch=""
+  SEAL_WAS="" _SEAL_PAID=""
+  if ! _seal_place "$plan" || ! mkdir -p "$_SEAL_HOME" 2>/dev/null; then SEAL_WAS=nohome; return 2; fi
+  _seal_lock || return 75
   if _seal_read "$_SEAL_FILE"; then
-    if _seal_check "$vouch"; then was=clean; else was="$_SEAL_LINE"; fi
+    SEAL_WAS=stood
+    [ -n "$vouch" ] || { _seal_unlock; return 0; }
+    [ -f "$_SEAL_PLAN" ] || { _seal_unlock; return 1; }
   else
-    was=none
+    SEAL_WAS=none; vouch=run
+    [ -f "$_SEAL_PLAN" ] || { _seal_unlock; return 2; }
   fi
-  if [ "$#" -gt 0 ]; then "$@"; SEAL_RC=$?; fi
-  SEAL_WAS="$was"
-  if [ "$was" = none ] && [ ! -f "$_SEAL_PLAN" ]; then
-    _seal_unlock; return 2
-  fi
-  # The log as last vouched for is carried through every changed seal: taken from the clean seal at
-  # the catch, kept from the changed one after it. Whether its bytes still stand is the reader's to ask.
-  case "$was" in
-    changed*) state=changed; what="${was#*what=}"; what="${what%% *}"; how="${was##*how=}"
-      kept="$_S_VOUCHED"; [ "$_S_STATE" = changed ] || kept="$_S_LOG_SUM $_S_LOG_LEN" ;;
-  esac
-  psum=-
-  [ ! -f "$_SEAL_PLAN" ] || psum="$(cksum < "$_SEAL_PLAN")"
-  # The admitted write's own note is paid with its seal: left standing, it would read those bytes as
-  # the tool's again once a later write had moved the plan on.
-  [ "$vouch" != plan ] || _seal_owed plan "$psum" || :
-  lpath="$(_seal_canon "$log")"
-  if [ -f "$lpath" ]; then
-    lsum="$(cksum < "$lpath")"; llen="${lsum##* }"; lsum="${lsum%% *}"
+  psum="$(cksum < "$_SEAL_PLAN")"
+  if [ "$vouch" = plan ]; then
+    # Only bytes a note holds are vouched, and the note is paid with its seal: left standing, it would read those
+    # bytes as the tool's again once a later write had moved the plan on.
+    _seal_owed "$psum" || psum="$_S_PLAN_SUM"
+    lpath="$_S_LOG" llen="$_S_LOG_LEN" lsum="$_S_LOG_SUM"
   else
-    llen=0; lsum="$_SEAL_EMPTY"
+    lpath="$(_seal_canon "$log")"; llen=0; lsum="$_SEAL_EMPTY"
+    if [ -f "$lpath" ]; then lsum="$(cksum < "$lpath")"; llen="${lsum##* }"; lsum="${lsum%% *}"; fi
   fi
-  bionic_need root.sh bionic_new && bionic_new "$_SEAL_HOME/.new" || { _seal_unlock; return 2; }
-  tmp="$BIONIC_NEW"
-  if ! printf 'seal/v1\nplan=%s\nplan_sum=%s\nlog=%s\nlog_len=%s\nlog_sum=%s\nstate=%s\nwhat=%s\nhow=%s\n%s' \
-       "$_SEAL_PLAN" "$psum" "$lpath" "$llen" "$lsum" "$state" "$what" "$how" "${kept:+vouched=$kept
-}" >| "$tmp" 2>/dev/null \
-     || ! mv -f "$tmp" "$_SEAL_FILE" 2>/dev/null; then
-    rm -f "$tmp"; _seal_unlock; return 2
-  fi
+  _seal_key || :
+  _seal_put "$psum" "$lpath" "$llen" "$lsum" || { _seal_unlock; return 2; }
   _seal_settle "$([ "$vouch" = run ] && echo all)"
   _seal_unlock
-  [ "$state" = clean ]
+}
+
+seal_plan_of() {  # <canonical log> -> SEAL_OF; rc 1 when no seal in the log's home names it
+  local c f l
+  SEAL_OF=""
+  c="$(git_common_dir "${1%/*}")" || return 1
+  for f in "$c/$SEAL_HOME_NAME"/*.seal; do
+    [ -f "$f" ] || continue
+    while IFS= read -r l; do
+      case "$l" in plan=*) SEAL_OF="${l#plan=}" ;; log=*) [ "${l#log=}" != "$1" ] || return 0; break ;; esac
+    done < "$f"
+  done
+  SEAL_OF=""; return 1
 }
 
 seal_remove() {  # <plan> -> 0 removed or none stood, 2 no home, 75 the lock not had
@@ -384,21 +343,19 @@ seal_stands() {  # <plan> -> 0 a seal stands, 1 none, 2 no home
   _seal_read "$_SEAL_FILE" || return 1
 }
 
-seal_vouched() {  # <plan> -> the log as last vouched for, on stdout: 0; 1 its bytes no longer stand; 2 none; 3 nohome
-  local v len pre
+seal_vouched() {  # <plan> -> the log as vouched for and the tool's lines after it, on stdout
+  local len pre
   [ -n "${1:-}" ] || return 64
   _seal_place "$1" || return 3
   [ -f "$_SEAL_FILE" ] || return 2
   _seal_lock || return 75
   _seal_read "$_SEAL_FILE" || { _seal_unlock; return 2; }
-  # A changed seal with no bytes kept (one written before they were kept) vouches for none.
-  v="$_S_LOG_SUM $_S_LOG_LEN"; [ "$_S_STATE" = clean ] || v="${_S_VOUCHED:-$_SEAL_EMPTY 0}"
-  len="${v##* }"
-  case "$len" in ''|*[!0-9]*) _seal_unlock; return 1 ;; esac
-  pre="$_SEAL_EMPTY 0"
+  len="$_S_LOG_LEN" pre="$_SEAL_EMPTY 0"
   [ "$len" -eq 0 ] || pre="$(head -c "$len" < "$_S_LOG" 2>/dev/null | cksum)"
-  if [ "$pre" != "${v%% *} $len" ]; then _seal_unlock; return 1; fi
+  if [ "$pre" != "$_S_LOG_SUM $len" ]; then _seal_unlock; return 1; fi
   [ "$len" -eq 0 ] || head -c "$len" < "$_S_LOG"
+  pre="$(wc -c < "$_S_LOG" 2>/dev/null)"; pre="${pre//[!0-9]/}"
+  [ "${pre:-0}" -le "$len" ] || { _seal_tail "$pre"; printf '%s' "$_SEAL_OK"; }
   _seal_unlock
 }
 
@@ -433,28 +390,29 @@ seal_vouched() {  # <plan> -> the log as last vouched for, on stdout: 0; 1 its b
 # temporary file and moved, so a reader never sees half of one; the seals' lock is not waited on.
 #
 # THE HOME IS RESOLVED ONCE A SHELL. `git_common_dir` is a git fork; the hooks ask this question
-# several times a call, so the answer for the last root asked is kept in _SB_ROOT/_SB_COMMON/_SB_STATE
-# and `seal_binding_warm` fills it where command substitutions below inherit it.
+# several times a call, so the answer for the last root asked is kept in _SB_ROOT/_SB_COMMON/_SB_STATE, with the
+# state folder's sum in _SB_SUM, and `seal_binding_warm` fills it where command substitutions below inherit it.
 
 seal_binding_warm() {  # <root> -> 0 when the root has a home; the cache filled in this shell
-  local root="${1:-}" c s
+  local root="${1:-}" c s sum=""
   [ -n "$root" ] || return 1
   # Only a found home that still stands is kept: a root asked before its repository exists, or
   # made again without one, is asked again.
   [ "${_SB_ROOT:-}" = "$root" ] && [ -n "${_SB_COMMON:-}" ] && [ -d "$_SB_COMMON" ] && return 0
-  c="$(git_common_dir "$root")" || c=""
+  # The root's walk asked git for this directory's common one already (lib/root.sh `_bionic_root_start`).
+  case "${_BIONIC_ROOT_GIT:-}" in "$root"$'\035'?*) c="${_BIONIC_ROOT_GIT#*$'\035'}"; [ -d "$c" ] || c="" ;; *) c="" ;; esac
+  [ -n "$c" ] || c="$(git_common_dir "$root")" || c=""
   s="$(cd "$root/.bionic" 2>/dev/null && pwd -P)" \
     || s="$(cd "$root" 2>/dev/null && pwd -P)/.bionic" || s="$root/.bionic"
-  _SB_ROOT="$root" _SB_COMMON="$c" _SB_STATE="$s"
+  [ -z "$c" ] || sum="$(printf '%s' "$s" | cksum)"
+  _SB_ROOT="$root" _SB_COMMON="$c" _SB_STATE="$s" _SB_SUM="${sum// /-}"
   [ -n "$c" ]
 }
 
 _seal_binding_place() {  # <root> <sid> -> _SB_FILE (and the warm cache); 1 no home, 64 a sid out of shape
-  local sum
   case "${2:-}" in ''|unknown|*[!A-Za-z0-9_-]*) return 64 ;; esac
   seal_binding_warm "$1" || return 1
-  sum="$(printf '%s' "$_SB_STATE" | cksum)"
-  _SB_FILE="$_SB_COMMON/$SEAL_HOME_NAME/$2.${sum// /-}.binding"
+  _SB_FILE="$_SB_COMMON/$SEAL_HOME_NAME/$2.$_SB_SUM.binding"
 }
 
 seal_binding_put() {  # <root> <sid> <plan|none>

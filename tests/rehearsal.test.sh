@@ -90,10 +90,10 @@ printf 'run/v1|ev=step|n=9|at=z\n' >> "$RT_ROOT/.bionic/docs/record/wave-x/run.l
 expect_contains "SE-3b …and is, once a line is added by hand" "added to outside the tool" "$(SE_GATE)"
 
 section "§GATE: a rehearsed world whose own gate is full stops at the build row's landing"
-# fails-when: the rehearsal takes the landing line's WAITING as a landing, or its world's gate ignores its own config.
+# fails-when: the rehearsal takes a queued row as a landing, or its world's gate ignores its own config.
 mkdir -p "$WORLD_ROOT/full/config/bionic" && printf '1\n' > "$WORLD_ROOT/full/config/bionic/share"
 GA_RC=0; ( RH_WITHIN=5 rehearse single-verify "$WORLD_ROOT/full" ) > /dev/null 2> "$WORLD_ROOT/full.err" || GA_RC=$?
 expect_eq "GA-1 a share of 1% under 30% used admits nothing: rehearse stops (exit 1)" "1" "$GA_RC"
-expect_contains "GA-1b …at the build row's ready, read from its WAITING line, not its exit" "the build row says ready did not land: WAITING T1 " "$(cat "$WORLD_ROOT/full.err")"
+expect_contains "GA-1b …at the build row's ready, whose carry never ended, read from its line, not its exit" "the build row says ready did not land: UNCARRIED T1 " "$(cat "$WORLD_ROOT/full.err")"
 
 finish

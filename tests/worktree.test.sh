@@ -34,6 +34,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/wait.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 LIB="${REPO}/payload/scripts/lib/worktree.sh"
@@ -87,7 +88,7 @@ new_tree() {  # <repo> <branch> [content] -> echoes the worktree path
   printf '%s' "$r/.worktrees/${b##*/}"
 }
 
-# A BOUND PLAN (wave-20 T8, REQ-1, D1). The engaged marker names a plan, in the shape
+# A BOUND PLAN. The engaged marker names a plan, in the shape
 # payload/scripts/lib/binding.sh writes it, and the plan's frontmatter carries
 # `working-branch:` — or does not, when <working-branch> is empty. The plan is an OPEN run
 # (a page at 15, its run's log at step 4) under the docs root, so the same file doubles as the
@@ -108,7 +109,7 @@ refs_of() { git -C "$1" for-each-ref --format='%(refname) %(objectname)'; }
 
 # shellcheck source=/dev/null
 . "$LIB" 2>/dev/null || { echo "FAIL: the library does not source ($LIB)"; exit 1; }
-# The landing line (wave-28 T3): `land --by-hand` and §LAND-BIONIC's drive. Sourced when present, so
+# The landing line: `land --by-hand` and §LAND-BIONIC's drive. Sourced when present, so
 # a tree without it reads every row that needs it red rather than stopping here.
 LINE_LIB="${REPO}/payload/scripts/lib/line.sh"
 # shellcheck source=/dev/null
@@ -117,7 +118,7 @@ export BIONIC_GATE_DIR="$TMP/gate"
 
 section "Group 2: worktree_legacy_links — D7: only a MIS-POINTED link is listed"
 #
-# D7 (wave-13-fixit-180, reopens C2): `create` plants
+# D7: `create` plants
 # `<wt>/.bionic -> <main-root>/.bionic` again. A link resolving there is the
 # expected, constructive state and is never listed; only a link some other
 # bionic version — or some other hand — pointed SOMEWHERE ELSE is stale.
@@ -434,7 +435,7 @@ bh_row() {  # <n> -> row T<n> on the plan, dispatched to bh-T<n> on its tree in 
 }
 printf 'run/v1|ev=%s|at=2026-10-04T00:00:0%sZ\n' 'step|n=4' 1 'approval|key=step3|by=fixture|said=approved' 2 > "$BHLOG"; bh_row 1
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$BHP" > "$BH/.bionic/tmp/engaged-${BHSID}.state"
-bh_all() { cat "$BHLOG" 2>/dev/null; }
+bh_all() { cat "$BHLOG" 2>/dev/null | log_untag; }
 BH_SUM="$(cksum < "$BHP")|$(cksum < "$BHLOG")"
 BH_REFS0="$(refs_of "$BH")"
 bh_land() { ( cd "$BH" && CLAUDE_CODE_SESSION_ID="$BHSID" bash "$SPAWN" land "$@" 2>&1 ); }
@@ -448,7 +449,7 @@ expect_eq    "(h2) …and no ref moved" "$BH_REFS0" "$(refs_of "$BH")"
 OUTBH="$(bh_land "$BHT" --by-hand --reason "the person's why")"; RCBH=$?
 expect_eq    "(h3) a hand landing with a reason exits 0" "0" "$RCBH"
 expect_match "(h3) …on land's own LANDED line" "*spawn-worktree: LANDED branch=wt/bh-T1 onto=wave/fixture checkout=${BH} merge=* removed=${BHT} proofs=${BHLOG}*" "$OUTBH"
-BH_PUB="$(grep '^run/v1|ev=published|' "$BHLOG" 2>/dev/null)"
+BH_PUB="$(grep '^run/v1|ev=published|' "$BHLOG" 2>/dev/null | log_untag)"
 expect_regex "(h4) the log's published line carries the user, the time and the reason" \
   "^run/v1\\|ev=published\\|row=T1\\|commit=$(git -C "$BH" rev-parse wave/fixture)\\|kind=hand\\|by=Hand Lander\\|why=the person's why\\|branch=wt/bh-T1\\|head=[0-9a-f]{40}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$BH_PUB"
 BH_AT="${BH_PUB##*|at=}"
@@ -460,7 +461,7 @@ section "§HAND: a hand landing lands a row whose suite is red, writes the perso
 # A second row of the same plan commits a suite that fails and logs each run of it, and its launch line names that suite
 # as the one it lands on. The hand landing merges it all the same: running a suite is no part of it, and none is wanted.
 # What the person says of the writer's run (its suites, the commit they were green at, its log) is recorded as verdicts.
-bh_row 2
+bh_row 2; seal_fixture "$BHP" "$BHLOG"
 BHT2="$(new_tree "$BH" wt/bh-T2)"; mkdir -p "$BHT2/tests"
 printf '#!/bin/bash\necho run >> "%s"\necho "FAIL: planted"; echo; echo "r.test.sh: 0/1 passed, 1 failed  sections=1 setup=0"; exit 1\n' \
   "$TMP/hand-runs" > "$BHT2/tests/r.test.sh"
@@ -483,7 +484,7 @@ expect_eq    "(hd3) …no suite ran, and the record holds the person's verdict, 
 
 # A hand landing that names its suites leaves a ready line that names them too, so the judge and the door read one
 # row's suites; with none named, the ready line says none.
-bh_row 3
+bh_row 3; seal_fixture "$BHP" "$BHLOG"
 BHT3="$(new_tree "$BH" wt/bh-T3)"; printf 'three\n' > "$BHT3/three.txt"; git -C "$BHT3" add three.txt && git -C "$BHT3" commit -qm "T3: a row"
 printf '%s|row=T3|lands_on=a.test.sh,b.test.sh\n' "$(roster_row_fixture status=intended session="$BHSID" name=bh-T3 agent_id=b00T3 plan="$BHP")" \
   >> "$BH/.bionic/tmp/roster-${BHSID}.state"
@@ -498,9 +499,9 @@ OUTHL="$(bh_land "$BHT4" --by-hand --reason "landed on the report")"; RCHL=$?
 expect_eq    "(hl1) a hand landing whose added comment cites the run exits 2 with ready's LINT line, and no ref moved" "2|LINT wt/bh-T4 tests/cited.sh:1 wave|same" "$RCHL|$(printf '%s\n' "$OUTHL" | grep '^LINT ')|$([ "$BH_REFS4" = "$(refs_of "$BH")" ] && echo same)"
 # A hand landing behind an entry still proving waits on it, and builds its candidate once for each base it is given.
 BHT5="$(new_tree "$BH" wt/bh-T5)"; BHX="$(git -C "$BH" commit-tree -p wave/fixture -m ahead "$(git -C "$BH" rev-parse 'wave/fixture^{tree}')")"; BHAT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-printf 'run/v1|ev=ready|row=T9|name=-|commit=%s|branch=-|tree=-|suites=none|debt=-|carrier=%s:|at=%s\nrun/v1|ev=candidate|row=T9|base=%s|commit=%s|tree=-|at=%s\n' "$BHX" "$$" "$BHAT" "$(git -C "$BH" rev-parse wave/fixture)" "$BHX" "$BHAT" >> "$BHLOG"
+printf 'run/v1|ev=ready|row=T9|name=-|commit=%s|branch=-|tree=-|suites=none|debt=-|carrier=%s:|at=%s\nrun/v1|ev=candidate|row=T9|base=%s|commit=%s|tree=-|at=%s\n' "$BHX" "$$" "$BHAT" "$(git -C "$BH" rev-parse wave/fixture)" "$BHX" "$BHAT" >> "$BHLOG"; seal_fixture "$BHP" "$BHLOG"
 bh_land "$BHT5" --by-hand --reason "behind an entry" >/dev/null & BHPID=$!
-sleep 3; printf 'run/v1|ev=returned|row=T9|why=red|detail=-|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$BHLOG"; wait "$BHPID"; RCHW=$?
+sleep 3; line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null; wait "$BHPID"; RCHW=$?
 expect_eq    "(hd3b) a hand landing held 3 s behind an entry lands, with one candidate on the entry's and one on the head it published onto" \
   "0|${BHX} $(git -C "$BH" rev-parse wave/fixture^1)" "$RCHW|$(bh_all | grep '|ev=candidate|row=wt/bh-T5|' | sed 's/.*|base=\([^|]*\)|.*/\1/' | paste -sd' ' -)"
 section "§CHECK-FILES: what a range changes of the check's files is the declared list met with the range"
@@ -541,7 +542,7 @@ sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made unde
   local r="$1" t="$2" s="$3" p out tree
   p="$(ll_plan "$r")"
   printf '| %s | 4 | build | row %s | — | 10 | REQ-1 | %s.txt | — |\n' "$t" "$t" "$t" >> "$p"
-  printf 'run/v1|ev=dispatch|row=%s|name=wx-%s|at=2026-10-04T00:1%s:00Z\n' "$t" "$t" "${t#T}" >> "$(ll_log "$r")"
+  printf 'run/v1|ev=dispatch|row=%s|name=wx-%s|at=2026-10-04T00:1%s:00Z\n' "$t" "$t" "${t#T}" >> "$(ll_log "$r")"; seal_fixture "$p" "$(ll_log "$r")"
   mkdir -p "$r/.bionic/docs/record/wave-x/briefs"
   printf '<!-- brief: rendered from row %s for %s; sum %064d; render it again to change it, never edit it -->\n' "$t" "wx-$t" 0 > "$r/.bionic/docs/record/wave-x/briefs/wx-$t.md"
   out="$( cd "$r" && CLAUDE_CODE_SESSION_ID="$s" bash "$SPAWN" create "$(git -C "$r" rev-parse wave/x)" "wt/$t" --for "wx-$t" 2>/dev/null )" || return 1
@@ -551,9 +552,9 @@ sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made unde
   git -C "$tree" add "$t.txt" && git -C "$tree" commit -qm "$t: one commit" || return 1
   printf '%s' "$tree"
 }
-sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>
+sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>, and the line's carry of it
   case "$1" in "$WORLD_ROOT"/*) [ -d "$1" ] || { SC_OUT="no tree at $1"; SC_RC=99; return; } ;; *) SC_OUT="not a world tree: $1"; SC_RC=99; return ;; esac
-  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" bash "$SPAWN" ready 2>&1 )"; SC_RC=$?
+  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(ll_log "${1%%/.worktrees/*}")")" 1200 bash "$SPAWN" ready )"; SC_RC=$?
 }
 sc_head() {  # <ready's output> -> its LANDED line's first two words, else its first line's
   local l
@@ -625,7 +626,7 @@ SD_B="$SD_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: sing
   { print }' "$SD_P" > "$SD_P.n" && mv "$SD_P.n" "$SD_P"
 printf 'run/v1|ev=%s|at=%s\n' "proof|kind=review|head=$SD_H|evidence=record/wave-x/rev.md|question=structure|reader=w-rev|result=fail|scope=piece" \
   2026-10-20T00:00:00Z 'born|row=T3|reason=review S1 off|finding=record/wave-x/rev.md#1' 2026-10-20T00:00:00Z \
-  'step|n=9|delivered=2026-10-24T00:00:00Z' 2026-10-24T00:00:00Z >> "$(ll_log "$SD")"
+  'step|n=9|delivered=2026-10-24T00:00:00Z' 2026-10-24T00:00:00Z >> "$(ll_log "$SD")"; seal_fixture "$SD_P" "$(ll_log "$SD")"
 expect_eq "(mc0) the plan is closed" "closed" "$( . "$REPO/payload/scripts/lib/run.sh" && { run_open "$SD_P" && echo open || echo closed; } )"
 SD_REFS="$(git -C "$SD" for-each-ref --format='%(refname) %(objectname)')"
 sc_ready "$SD_T3" "$SUCC"
@@ -651,13 +652,13 @@ HN_H="$(git -C "$HN" rev-parse wave/x)"; HN_B="$(git -C "$HN" rev-parse main)"
 # The planner's frontmatter: the rigor and scale the judge deals by, and where the work started, the base an
 # adversarial chain is held from.
 HN_B="$HN_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["HN_B"]; next } { print }' \
-  "$HN_P" > "$HN_P.n" && mv "$HN_P.n" "$HN_P"
+  "$HN_P" > "$HN_P.n" && mv "$HN_P.n" "$HN_P"; seal_fixture "$HN_P" "$HN_RD/run.log"
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\n' \
   "$HN_B" "$HN_H" > "$HN_RD/rev.md"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$WORLD_SID" name=w-rev agent_id=a-w-rev subagent_type=bionic:critic \
   launched_at=2026-10-01T00:00:00Z deliverable="$HN_RD/rev.md")" >> "$HN/.bionic/tmp/roster-$WORLD_SID.state"
 HN_PA="$( cd "$HN" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$REPO/hooks/session-poker.sh" proof-add review record/wave-x/rev.md --question adversarial --reader w-rev 2>&1 )"; HN_PARC=$?
-printf 'run/v1|ev=born|row=T3|reason=review S1 off|finding=record/wave-x/rev.md#1|at=2026-10-20T00:00:00Z\n' >> "$HN_RD/run.log"
+printf 'run/v1|ev=born|row=T3|reason=review S1 off|finding=record/wave-x/rev.md#1|at=2026-10-20T00:00:00Z\n' >> "$HN_RD/run.log"; seal_fixture "$HN_P" "$HN_RD/run.log"
 hn_ask() { bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_lines "$2" "$3"' _ "$REPO/payload/scripts/lib" "$HN_P" "$HN" 2>/dev/null \
   | awk -F'|' '{ k = s = b = ""; for (i = 2; i <= NF; i++) { if ($i ~ /^key=/) k = substr($i, 5); if ($i ~ /^state=/) s = substr($i, 7); if ($i ~ /^by=/) b = substr($i, 4) } } k == "waive:adversarial" { l = s "|" b } END { print l }'; }
 expect_eq "(hn0) proof-add registers the failing review (exit 0) and its waiver ask is open" "0|open|" "$HN_PARC|$(hn_ask)"

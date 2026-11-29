@@ -1,9 +1,9 @@
 #!/bin/bash
-# THE §7 FAIL-DIRECTION TABLE, PINNED AS BEHAVIOUR — epic-15 wave-01R, task 4/6.
+# THE §7 FAIL-DIRECTION TABLE, PINNED AS BEHAVIOUR.
 #
-# Serves AC-10. Governing design: design/orchestrator-subagent-coordination.md §7.
-# Known-failure checklist A10: "fail-open/fail-closed direction differs between
-# gates on a missing identity field, with nothing pinning that asymmetry itself."
+# Governing design: design/orchestrator-subagent-coordination.md §7. The fail-open and
+# fail-closed directions differ between gates on a missing identity field, and this suite
+# pins that asymmetry itself.
 #
 # The per-gate suites already drive most of these conditions — each inside the
 # suite of the gate it belongs to, where the direction reads as that gate's local
@@ -13,9 +13,9 @@
 # (`payload missing its session key`) adjacent so that start=open and stop=closed
 # are one artefact.
 #
-# THE STOP GATE'S CLOSED SIDE IS RETIRED for a live writer: the stop gate
-# records reason=unmet and allows, so the keyless pair no longer differs and A10 is retired for
-# the stop gate. The stop rows that reached that deny are the allowed-with-reason case below.
+# THE STOP GATE'S CLOSED SIDE IS RETIRED for a live writer: the stop gate records
+# reason=unmet and allows, so the keyless pair does not differ for the stop gate. The stop
+# rows that would reach a deny are the allowed-with-reason case below.
 #
 # HERMETIC: throwaway git repos under a mktemp'd sandbox, redirected HOME.
 #
@@ -28,7 +28,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
-# The one bound-marker builder (wave-23-fixit-1810 T1).
+# The one bound-marker builder.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 # Overridable so the table can be driven against a MUTATED COPY without the
@@ -65,8 +65,8 @@ mkdir -p "$CLAUDE_CONFIG_DIR" "$SANDBOX/plain" "$SANDBOX/stub" "$SANDBOX/nocred/
 printf '#!/bin/bash\nexit 1\n' > "$SANDBOX/stub/security"
 chmod +x "$SANDBOX/stub/security"
 
-# R5 ("attestation never blocks") means every `drive start:*` call below may now
-# trigger the wall's auto-probe inline. That probe's credential check must
+# Attestation never blocks, so every `drive start:*` call below may trigger the wall's
+# auto-probe inline. That probe's credential check must
 # succeed DETERMINISTICALLY — not depend on this machine's real login keychain,
 # which is exactly the trap the `security` stub above exists to avoid for the
 # producer's own suite. The sandboxed-probe-environment technique
@@ -74,14 +74,14 @@ chmod +x "$SANDBOX/stub/security"
 # non-empty `.credentials.json` under the shared CLAUDE_CONFIG_DIR satisfies
 # credential source 2 before the probe ever reaches `security`, so every world
 # below auto-probes successfully unless a fixture deliberately breaks a
-# DIFFERENT blocking probe (start:probe-refuses breaks the state-dir probe, per
-# w2-s45-wallfacts.md §5 judgment call 9: never an absent credential).
+# DIFFERENT blocking probe (start:probe-refuses breaks the state-dir probe, never an
+# absent credential).
 printf '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"
 
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 
-# ---------------------------------------------------------------- fixtures
+# fixtures
 #
 # FIXTURE FIDELITY: the PreToolUse envelope is FAITHFUL to
 # .bionic/docs/record/epic-15-kill-interception-experiment.md §2.2 (CLI 2.1.220
@@ -108,10 +108,10 @@ make_world() {
   # `$base/cfg`, in the layout the platform uses:
   # <config>/projects/<repo-slug>/<session>/subagents. The stop gate reaches it
   # from the payload's transcript path, and the OBSERVATION reaches it by
-  # slugifying its cwd — since task 4/4 the observed rows run the real producer,
+  # slugifying its cwd — the observed rows run the real producer,
   # so a fixture only the gate can reach would prove nothing about the pair.
   # The session directory is named by the SESSION ID, because that is what the
-  # platform does and, since task 4/9, what ownership reads: an agent under
+  # platform does and what ownership reads: an agent under
   # <session>/subagents/ was launched by <session>. A world whose directory was
   # named anything else would classify every target foreign, and the rows below
   # would be answering a question about the roster instead of the one they name.
@@ -130,12 +130,12 @@ make_world() {
                mkdir -p "$repo/.bionic/tmp"
                for _psid in "$SID_A" "$SID_B"; do
                  printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$repo/.bionic/tmp/watch-$_psid.state"
-                 # A LIVE WAVE HAS AN ENGAGED SESSION (task-engaged-session). Both gates
+                 # A LIVE WAVE HAS AN ENGAGED SESSION. Both gates
                  # ask `engaged_session` before anything else, so an unmarked world would
                  # rewrite this whole table to one answer — open, silent — exactly the way
                  # an unarmed Patrol would have. The unengaged direction is a row of its
                  # own below, never the table's default.
-                 # BOUND TO THE WAVE'S PLAN (wave-23-fixit-1810, REQ-1, D1): an unbound
+                 # BOUND TO THE WAVE'S PLAN: an unbound
                  # session's newest-plan fallback is announced and never acted on, and the
                  # start gate refuses its writer with the bind instruction.
                  bound_marker "$repo" "$_psid" "$repo/.bionic/docs/plans/epic-99/wave-01.plan.md"
@@ -153,13 +153,12 @@ plant_agent() {  # <subagents-dir> <agent-id> <name>
     > "$1/agent-$2.jsonl"
 }
 
-# The session roster (task 4/3's writer, row shape field-for-field from
-# hooks/dispatch-preflight.sh). Since task 4/9 the roster no longer decides
-# ownership — the session directory does — so a row here carries the CONTRACT and,
+# The session roster (row shape field-for-field from hooks/dispatch-preflight.sh). The
+# session directory decides ownership, so a row here carries the CONTRACT and,
 # when it is `confirmed`, reaches a target outside this session's own directory.
-# RENAMED OFF THE WRITER'S NAME (S17): `roster_row` is the production writer
+# OFF THE WRITER'S NAME: `roster_row` is the production writer
 # (payload/scripts/lib/roster.sh), and a private definition of that name would shadow the
-# one writer with a fixture. The row itself now comes from `roster_row_fixture`.
+# one writer with a fixture. The row itself comes from `roster_row_fixture`.
 fd_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   local repo="$1" sid="$2" name="$3" aid="$4" prog="${5:-}" status="${6:-confirmed}"
   local f="$repo/.bionic/tmp/roster-$sid.state"
@@ -170,17 +169,16 @@ fd_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   return 0
 }
 
-# THE RECORDED ListAgents ANSWER — the live set (wave-roster-lifecycle S6, design ledger
-# D1′). Since that task BOTH stop scripts resolve a target against the newest recorded
-# ListAgents answer in a session's transcript, and the session-directory scan that used to
-# do it is gone. A fixture transcript is therefore no longer `{}`: a world whose transcript
+# THE RECORDED ListAgents ANSWER — the live set.
+# BOTH stop scripts resolve a target against the newest recorded ListAgents answer in a
+# session's transcript, so a fixture transcript is not `{}`: a world whose transcript
 # carries no answer cannot resolve ANY target, so every stop row driven against it would
 # land on one refusal — "no fresh ListAgents answer" — instead of the branch it names.
 #
 # The body's shape is the real one, copied from tests/live-agents.test.sh, whose bodies are
 # byte-verbatim captures: the separator is U+00B7 and `[8895ce]` is the harness ref suffix
 # payload/scripts/lib/agents.sh strips. A name passed TWICE is two lines of one answer,
-# which is what `live_agents_has` counts as the D2′ ambiguity.
+# which is what `live_agents_has` counts as an ambiguity.
 FD_LA_SELF='This session is bionic-fixture [fc3e2d] — the name other sessions use to message it (it is not listed below; a message to it would be a message to yourself).'
 fd_live() {  # <transcript> <name>...
   local tr="$1"; shift
@@ -202,14 +200,14 @@ payload() {  # <tool_name> <sid|-> <transcript|-> <cwd> <task_id-or-command|->
   local tool="$1" sid="$2" tr="$3" cwd="$4" arg="$5"
   local input='{}'
   case "$tool" in
-    # The brief carries its labeled contract fields (task 4/3): the start gate
-    # now journals every launch to the session roster and warns on stderr when a
+    # The brief carries its labeled contract fields: the start gate
+    # journals every launch to the session roster and warns on stderr when a
     # brief names none of them. The `start|attested` row below is THE POSITIVE
     # PAIR — an ordinary, well-formed dispatch — and its §7 direction is
     # "pass in silence"; a fieldless brief is a malformed dispatch, whose warning
     # is a different claim, driven in tests/dispatch-preflight.test.sh S10c.
     # The `Suites:` line joins the well-formed brief for the same reason the labels above
-    # are here (S13, spec AC-20): the start gate refuses a brief declaring neither `Files:`
+    # are here: the start gate refuses a brief declaring neither `Files:`
     # nor `Suites:`, so without it the POSITIVE PAIR would be a malformed dispatch and the
     # row's own §7 direction ("pass in silence") could never be measured.
     Agent)    input=$(jq -n --arg d "a dispatch" --arg p 'Expected artifact: .bionic/docs/record/w99.txt
@@ -230,18 +228,15 @@ Suites: tests/widget.test.sh' \
      + (if $tr == "-" then {} else {transcript_path:$tr} end)'
 }
 
-# ---------------------------------------------------------------- the worlds
+# the worlds
 
 IFS='|' read -r A_REPO A_TR A_SUB <<< "$(make_world active yes)"
 plant_agent "$A_SUB" "aworker-1111111111111111" "worker"
 plant_agent "$A_SUB" "atwin-2222222222222222" "twin"
 plant_agent "$A_SUB" "atwin-3333333333333333" "twin"
 fd_roster_row "$A_REPO" "$SID_A" "worker" "aworker-1111111111111111"
-# THE AMBIGUITY IS ON THE ROSTER (T22/T29). It has been re-pointed twice, because the thing
-# that resolves a typed name has moved twice. It was two `agent-<id>.meta.json` files found by
-# a directory scan; then, at S6/D2′, one name appearing more than once in the recorded
-# ListAgents answer. The stop gate reads NEITHER now — T22 made this session's roster its
-# identity register — so the ambiguity this world exists to drive is what it now is: TWO ROWS
+# THE AMBIGUITY IS ON THE ROSTER. This session's roster is the stop gate's identity
+# register, so the ambiguity this world drives is TWO ROWS
 # of one name both under an OPEN contract (intended/confirmed/identified, with no
 # `landing-swept/v1|…|state=MET` marker closing them), carrying two different agent ids.
 # `worker` keeps its single row because every other stop row driven against this world
@@ -257,15 +252,15 @@ plant_agent "$I_SUB" "aworker-1111111111111111" "worker"
 IFS='|' read -r N_REPO N_TR N_SUB <<< "$(make_world nocurrent nocurrent)"
 plant_agent "$N_SUB" "aworker-1111111111111111" "worker"
 
-# An attested active world — the start gate's positive pair. task 4/2 (D-5): the
-# attestation lives at the PER-SESSION filename the gate actually reads; the old shared
-# single-slot path is not consulted, so a fixture written there attests to nothing.
+# An attested active world — the start gate's positive pair. The attestation lives at
+# the PER-SESSION filename the gate actually reads; a shared single-slot path is not
+# consulted, so a fixture written there attests to nothing.
 IFS='|' read -r T_REPO T_TR T_SUB <<< "$(make_world attested yes)"
 mkdir -p "$T_REPO/.bionic/tmp"
 printf '# attestation\nversion=1\nkind=preflight-attestation\nsession_id=%s\n' "$SID_A" \
   > "$T_REPO/.bionic/tmp/preflight-$SID_A.state"
-# THE POSITIVE PAIR IS BOUND (wave-session-bound-run, AC-3/AC-7). `make_world` plants an
-# EMPTY engagement marker — an unbound session — and since that wave every run-scoped
+# THE POSITIVE PAIR IS BOUND. `make_world` plants an EMPTY engagement marker — an unbound
+# session — and every run-scoped
 # consumer announces the newest-plan fallback it takes for an unbound session, on stderr,
 # without blocking. A silent positive pair therefore needs the session BOUND to the
 # world's plan, which is what a real session is after Step 0 writes its plan. The unbound
@@ -276,7 +271,7 @@ printf 'plan=%s\nengaged_at=%s\n' \
 chmod 600 "$T_REPO/.bionic/tmp/engaged-$SID_A.state"
 
 # An attested active world whose session is engaged but UNBOUND — `make_world` binds, so the
-# marker is emptied here. Since wave-23-fixit-1810 (REQ-1, D1) the newest open plan is
+# marker is emptied here. The newest open plan is
 # announced and never acted on: the wall judges the dispatch with no plan and refuses this
 # writer with the bind instruction — a deny, loud, never another plan's verdict.
 IFS='|' read -r TU_REPO TU_TR TU_SUB <<< "$(make_world attested-unbound yes)"
@@ -285,9 +280,9 @@ mkdir -p "$TU_REPO/.bionic/tmp"
 printf '# attestation\nversion=1\nkind=preflight-attestation\nsession_id=%s\n' "$SID_A" \
   > "$TU_REPO/.bionic/tmp/preflight-$SID_A.state"
 
-# WORLD ISOLATION (w2-s45-wallfacts.md §7 diagnosis): `make_world` gives this world its
+# WORLD ISOLATION: `make_world` gives this world its
 # OWN CLAUDE_CONFIG_DIR under $T_REPO/../cfg, but `drive()` runs the gate under the ONE
-# shared CLAUDE_CONFIG_DIR exported above — the config dir the auto-probe's D-5 pruning
+# shared CLAUDE_CONFIG_DIR exported above — the config dir the auto-probe's pruning
 # actually reads. Under that shared dir no running process is session A, so it reads as
 # dead: the FIRST auto-probe driven against this world (start|foreign-attestation,
 # session B, driven before start|attested below) prunes A's attestation as a dead
@@ -301,16 +296,14 @@ jq -n --argjson p "$$" --arg s "$SID_A" '{pid:$p, sessionId:$s}' > "$CLAUDE_CONF
 # `start|attested` (below) is THE POSITIVE PAIR and its §7 direction is literal silence on
 # both streams.
 
-# THE STOP GATE'S POSITIVE PAIR, re-founded (epic-23 wave-15, REQ-2; ADR-028). It used to be
-# a world with an observation RECORDED through the real producer→recorder→gate path, because
-# the gate admitted a stop only against such a record. The gate observes its target itself
-# now and refuses exactly one state — alive and undelivered — so what makes a stop pass is a
+# THE STOP GATE'S POSITIVE PAIR. The gate observes its target itself and refuses exactly one
+# state — alive and undelivered — so what makes a stop pass is a
 # target that is not in it. This world's agent has gone quiet past its cadence, which is the
 # case the whole wall exists to let through.
 IFS='|' read -r O_REPO O_TR O_SUB <<< "$(make_world observed yes)"
 plant_agent "$O_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$O_REPO" "$SID_A" "worker" "aworker-1111111111111111"
-# Both halves of the pair resolve through the live set (S6): the PRODUCER needs it to reach
+# Both halves of the pair resolve through the live set: the PRODUCER needs it to reach
 # an evidence tier at all, and the gate needs it to reach the observation record.
 fd_live "$O_TR" worker
 # `touch -t` reads a LOCAL-time stamp, so a far-past literal is used rather than a computed
@@ -340,7 +333,7 @@ observe() {  # <sid> <transcript> <repo> <target> [observer-agent-id]
 }
 observe "$SID_A" "$O_TR" "$O_REPO" "worker"
 
-# Stale: observed, then the target writes again (D-1's activity boundary).
+# Stale: observed, then the target writes again (the activity boundary).
 IFS='|' read -r S_REPO S_TR S_SUB <<< "$(make_world stale yes)"
 plant_agent "$S_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$S_REPO" "$SID_A" "worker" "aworker-1111111111111111"
@@ -369,18 +362,16 @@ fd_live "$F_TR_B" worker
 # door and this row would refuse for want of ANY record, which is the row above it.
 observe "$SID_B" "$F_TR_B" "$F_REPO" "worker"
 
-# A NAME THIS SESSION HOLDS NO AGENT ID FOR (S6, and the successor to the retired FOREIGN
-# verdict). The world is the corpse collision that fired in live operation: an agent whose
-# records sit under ANOTHER session's directory, which this session's roster names only on an
-# unconfirmed `intended` row. Which directory holds the records no longer decides anything —
-# records outlive agents, and that was the defect. What decides now is the id: an `intended`
+# A NAME THIS SESSION HOLDS NO AGENT ID FOR. The world is the corpse collision seen in live
+# operation: an agent whose records sit under ANOTHER session's directory, which this
+# session's roster names only on an unconfirmed `intended` row. Records outlive agents, so
+# which directory holds them decides nothing; the id decides: an `intended`
 # row's `agent_id` is empty, so no working log can be named, so no observation of this target
 # can be taken at all. Both rows below are that one fact from two spellings.
 IFS='|' read -r X_REPO X_TR X_SUB <<< "$(make_world foreignowned yes)"
 X_TR_B="${X_TR%/*}/$SID_B.jsonl"
-# A REAL TRANSCRIPT-FORM ID. The old spelling `abb20f616-7777777777777` carries thirteen hex
-# digits after the dash and matches neither limb of `is_address_shaped` — under the scan it
-# resolved anyway, by being a filename; under the live-set rule an id is only ever a spelling
+# A REAL TRANSCRIPT-FORM ID. A spelling like `abb20f616-7777777777777` (thirteen hex digits
+# after the dash) matches neither limb of `is_address_shaped`, and an id is only ever a spelling
 # to be translated, so a target that wears no address shape and appears on no roster row is
 # one the gate has no standing over and waves through. Pinning that would pin
 # `stop|unresolvable` a second time. The id below is what the platform actually emits.
@@ -391,7 +382,7 @@ fd_live "$X_TR" worker
 fd_live "$X_TR_B" worker
 observe "$SID_A" "$X_TR_B" "$X_REPO" "worker"
 
-# A look taken by somebody else (task 4/6, D-3): the record is fresh, this
+# A look taken by somebody else: the record is fresh, this
 # session's, and about the right target — and it is not the stopper's own.
 IFS='|' read -r B_REPO B_TR B_SUB <<< "$(make_world borrowedlook yes)"
 plant_agent "$B_SUB" "aworker-1111111111111111" "worker"
@@ -399,8 +390,8 @@ fd_roster_row "$B_REPO" "$SID_A" "worker" "aworker-1111111111111111"
 fd_live "$B_TR" worker
 observe "$SID_A" "$B_TR" "$B_REPO" "worker" "asubagent-2020202020202020"
 
-# The contracted progress artifact written after the look (task 4/6, D-6): the
-# working log is untouched, so this is the channel D-1 alone could not see.
+# The contracted progress artifact written after the look: the working log is
+# untouched, so this is the channel the activity boundary alone could not see.
 IFS='|' read -r G_REPO G_TR G_SUB <<< "$(make_world progressstale yes)"
 plant_agent "$G_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$G_REPO" "$SID_A" "worker" "aworker-1111111111111111" ".bionic/tmp/w99.progress"
@@ -441,10 +432,10 @@ mkdir -p "$CLAUDE_CONFIG_DIR/projects/$Q_SLUG"
 printf '{}\n' > "$CLAUDE_CONFIG_DIR/projects/$Q_SLUG/$SID_A.jsonl"
 
 # An unattested world whose STATE DIRECTORY is unwritable — the environment probe's
-# own state-dir blocking check genuinely fails (w2-s45-wallfacts.md §5 judgment call 9:
+# own state-dir blocking check genuinely fails (
 # never an absent credential, since the third credential source is the machine login
 # keychain and no sandbox can take that away). This is the row that carries the
-# surviving REFUSE direction under R5: unlike start|unattested/foreign-attestation
+# surviving REFUSE direction: unlike start|unattested/foreign-attestation
 # above, the auto-probe here has a real, deterministic reason to refuse. Same
 # chmod-500 technique tests/preflight-probe.test.sh uses for its own state-dir case.
 IFS='|' read -r U_REPO U_TR U_SUB <<< "$(make_world probeblocked yes)"
@@ -452,10 +443,9 @@ plant_agent "$U_SUB" "aworker-1111111111111111" "worker"
 mkdir -p "$U_REPO/.bionic/tmp"
 chmod 500 "$U_REPO/.bionic/tmp"
 
-# A2 (spec AC-12): a scratch directory INSIDE the active project, outside any git tree.
-# The dispatch wall used to require a git toplevel and exited silently without one, so a
-# dispatch from here disarmed arming, containment and rostering at once. `project_root`
-# walks for the nearest real `.bionic` instead, and this row is the far side of that line.
+# A2: a scratch directory INSIDE the active project, outside any git tree.
+# `project_root` walks for the nearest real `.bionic` rather than a git toplevel, and this
+# row is the far side of that line.
 A2_ROOT="$SANDBOX/a2"
 mkdir -p "$A2_ROOT/.bionic/tmp" "$A2_ROOT/.bionic/docs/plans/epic-99"
 cat > "$A2_ROOT/.bionic/docs/plans/epic-99/wave-01.plan.md" <<'A2PLAN'
@@ -475,18 +465,17 @@ A2PLAN
 A2_SCRATCH="$A2_ROOT/scratch/deep"
 mkdir -p "$A2_SCRATCH"
 
-# ---------------------------------------------------------------- the driver
+# the driver
 
 DRV_ST=0; DRV_OUT=""; DRV_ERR=""
 drive() {  # <condition>
   local p
   case "$1" in
-    # --- start gate ---------------------------------------------------------
+    # --- start gate
     start:irrelevant-tool)  p=$(payload Bash "$SID_A" "$A_TR" "$A_REPO" "echo hi") ;;
     start:empty-cwd)        p=$(payload Agent "$SID_A" "$A_TR" "" -) ;;
-    # A2 (spec AC-12): a non-git cwd is no longer the question — whether there is a
-    # PROJECT is. The two rows differ by a `.bionic` directory above the cwd and nothing
-    # else, which is the whole of what Decision A2 changed.
+    # A2: a non-git cwd is not the question; whether there is a PROJECT is. The two rows
+    # differ by a `.bionic` directory above the cwd and nothing else.
     start:non-git-cwd-no-bionic) p=$(payload Agent "$SID_A" "$A_TR" "$SANDBOX/plain" -) ;;
     start:non-git-cwd-with-bionic) p=$(payload Agent "$SID_A" "$A_TR" "$A2_SCRATCH" -) ;;
     start:no-plan)          p=$(payload Agent "$SID_A" "$I_TR" "$I_REPO" -) ;;
@@ -498,7 +487,7 @@ drive() {  # <condition>
     start:attested-unbound) p=$(payload Agent "$SID_A" "$TU_TR" "$TU_REPO" -) ;;
     start:probe-refuses)    p=$(payload Agent "$SID_A" "$U_TR" "$U_REPO" -) ;;
     start:watch-stopped)    p=$(payload Agent "$SID_A" "$Q_TR" "$Q_REPO" -) ;;
-    # --- stop gate ----------------------------------------------------------
+    # --- stop gate
     stop:irrelevant-tool)   p=$(payload Read "$SID_A" "$A_TR" "$A_REPO" -) ;;
     stop:empty-cwd)         p=$(payload TaskStop "$SID_A" "$A_TR" "" worker) ;;
     stop:non-git-cwd)       p=$(payload TaskStop "$SID_A" "$A_TR" "$SANDBOX/plain" worker) ;;
@@ -524,14 +513,14 @@ drive() {  # <condition>
     stop:unrostered-full-id) p=$(payload TaskStop "$SID_A" "$X_TR_B" "$X_REPO" "$X_FULL_ID") ;;
     *) echo "unknown condition $1" >&2; return 9 ;;
   esac
-  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (A-probe-2: a
-  # plain /clear re-keys env, payload and pid file together). Since bionic 1.4.0 both gates
-  # take the session key from lib/session.sh, where the ENV value is primary — so a driver
+  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does: a plain /clear
+  # re-keys env, payload and pid file together. Both gates take the session key from
+  # lib/session.sh, where the ENV value is primary — so a driver
   # that left the runner's own CLAUDE_CODE_SESSION_ID in the environment would be driving a
   # DIVERGENCE, not a session, and the `no-session-key` rows would stop testing what they
   # name. A payload with no key exports an empty one, which is what keeps those rows honest.
   local _sid; _sid=$(printf '%s' "$p" | jq -r '.session_id // ""' 2>/dev/null) || _sid=""
-  # THE ONE ROW WHERE THE TWO CHANNELS DIVERGE ON PURPOSE (task-engaged-session). §7's
+  # THE ONE ROW WHERE THE TWO CHANNELS DIVERGE ON PURPOSE. §7's
   # stop=closed claim is about an identity the gate cannot read out of its OWN PAYLOAD
   # while it is inside an engaged session. Engagement is keyed to the library's session id,
   # where the environment is primary — so this row carries the key in the environment and
@@ -550,27 +539,22 @@ drive() {  # <condition>
   return 0
 }
 
-# ============================================================
 # THE TABLE. One row per driven condition; the `direction` column is the §7 cell
 # it discharges. OPEN = exit 0; CLOSED = exit 2 (the code that blocks the tool
 # call), or `deny` = exit 0 with a PreToolUse deny verdict (the start gate's brief/state
-# refusals since wave-19 T4, where the verdict is the block). SILENT = nothing on either stream; LOUD = a refusal on stderr;
+# refusals, where the verdict is the block). SILENT = nothing on either stream; LOUD = a refusal on stderr;
 # SILENT-WITH-ANNOUNCE = exit 0, stdout empty, but ONE operator-facing line on
-# stderr reporting that the wall took an action on the operator's behalf (R5:
+# stderr reporting that the wall took an action on the operator's behalf (
 # the auto-probe ran and passed) — distinct from LOUD, which reports a refusal.
 # PASSTHROUGH = exit 0, stdout empty, and the specific PASSTHROUGH-labeled line
-# on stderr naming the target that was let through unrefused (T4, AC-6,
-# session-20260815-landing-cleanup: a TaskStop target that resolves to no agent
-# AND wears no agent-address shape is not this gate's business) — distinct from
+# on stderr naming the target that was let through unrefused (a TaskStop target that
+# resolves to no agent AND wears no agent-address shape is not this gate's business)
 # SILENT-WITH-ANNOUNCE, whose announce line is the auto-probe's, not this one's.
 # ALLOWED-WITH-REASON = exit 0, stdout empty, the `STOP ALLOWED` line on stderr, and the target's
-# roster row copied again with `reason=unmet: …` (wave-31 T32, D6; A-orch-41 ruling 4): the stop gate
-# records its own verdict on a live writer whose contract is undelivered and denies nothing. The eight
-# worlds that once reached the "still working, nothing delivered" deny (exit 2) are this case now.
-# RE-PINNED (epic-23 wave-13-fixit-180, T14, D8): `stop|unresolvable` no longer
-# passes through — an unrostered, non-address-shaped, non-bash-task-shaped
-# target is now REFUSED (2, loud), matching T5's restored no-row stop refusal.
-# ============================================================
+# roster row copied again with `reason=unmet: …`: the stop gate
+# records its own verdict on a live writer whose contract is undelivered and denies nothing.
+# `stop|unresolvable`: an unrostered, non-address-shaped, non-bash-task-shaped target is
+# REFUSED (2, loud), as a stop with no row is.
 TABLE='
 start|irrelevant-tool|0|silent|Start gate — any ambiguity, anywhere: OPEN, silent
 start|empty-cwd|0|silent|Start gate — any ambiguity, anywhere: OPEN, silent
@@ -614,7 +598,7 @@ section "§7 rows driven as behaviour (AC-10)"
 while IFS='|' read -r surface cond want_exit want_loud row; do
   [ -n "$surface" ] || continue
   drive "$surface:$cond"
-  # DENY = CLOSED on the start gate's one refusal wire (wave-19 T4, REQ-7): exit 0 with a
+  # DENY = CLOSED on the start gate's one refusal wire: exit 0 with a
   # PreToolUse deny verdict on stdout. The verdict, not the status, is the block.
   if [ "$want_exit" = "deny" ]; then
     _fd_deny=""
@@ -679,16 +663,14 @@ done <<EOF
 $(printf '%s' "$TABLE")
 EOF
 
-# ============================================================
 section "the ambiguity row says WHICH fault it is (T29)"
-# ============================================================
 #
 # THE DIRECTION COLUMN CANNOT SEE A REASON, and for this one row that is not enough.
 # `stop|ambiguous` shares its §7 cell — CLOSED, loud — with eleven other stop rows, so an
 # exit of 2 is satisfied by any of them: the world above refuses `twin` for want of an
-# observation whether or not this gate can count an ambiguity at all. That is exactly how the
-# row would have been repaired by moving the fixture alone, green on a gate with no ambiguity
-# arm in it. So this row carries its own discriminator, and it is the only claim in this file
+# observation whether or not this gate can count an ambiguity at all, so moving the fixture
+# alone would leave it green on a gate with no ambiguity arm. So this row carries its own
+# discriminator, and it is the only claim in this file
 # that reads a refusal's TEXT rather than its direction — the refusal's FULL reasoning is
 # pinned where the stop library's words are pinned (tests/stop.test.sh §GUARD GD1).
 drive stop:ambiguous

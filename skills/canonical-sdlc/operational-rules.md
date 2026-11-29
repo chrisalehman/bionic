@@ -41,9 +41,9 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 - **`step`** — the SDLC step this row executes at (4 for build/test rows; 5–9 for verify/review/document/integrate/close rows).
 - **`kind`** — one of `build | test | verify | review | doc | integrate | close | prototype`.
 - **`task`** — the row's task in one line; `complexity: standard | complex` rides in this cell for Step-4 rows.
-- **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, never prose: `units.sh`'s validator splits the cell on `,`, and every token must resolve in the id set or match `ext:<slug>` (a letter or digit, then letters, digits, `.`, `_` or `-`). An id reads "wait for that task to land"; write one only where the row reads what that row writes. An `ext:` token holds the row out of the ready set, named on the tick's `HELD` line, until it is removed. A row also waits on its kind's default: build `approval:plan` · verify `approval:plan, head` · review `approval:plan, live:head` · doc `approval:plan, head` · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release row · close the integrate row's merge.
+- **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, never prose: `units.sh`'s validator splits the cell on `,`, and every token must resolve in the id set or match `ext:<slug>`. An id reads "wait for that task to land"; write one only where the row reads what that row writes. An `ext:` token holds the row out of the ready set, named on the tick's `HELD` line, until it is removed. A row also waits on its kind's default: build `approval:plan` · verify `approval:plan, head` · review `approval:plan, live:head` · doc `approval:plan, head` · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release row · close the integrate row's merge.
 - **`size`** — the row's expected duration in minutes.
-- **`serves`** — the requirement id(s) this row discharges.
+- **`serves`** — the requirement id(s) this row discharges, and the criteria it proves (`AC-1.2`).
 - **`Files`** — every path the row may create or edit (the dispatch budget's source). Two rows that write one file run side by side and reconcile on landing; an entry ending in `!` is unmergeable, and a second row that writes it waits for the first to land.
 - **`artifact`** — the row's record: this cell, else the `Files` entry named `<row>.md` or `<row>-*`, else the first record entry.
 
@@ -54,6 +54,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 | piece | shape |
 |---|---|
 | approval | `session-poker.sh approve <name> '<reply>'` on the user's reply, verbatim: one approval event, at the working head for a named one. `approve step0`, `step1`, `step2` and `plan` are Steps 0 to 3's, each once |
+| lost load record | a session whose `loaded-<sid>.state` is gone has its typed words refused; `session-poker.sh marker` writes it again from the transcript, so they are taken with no new start |
 | proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|point\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
 | review | `proof-add review <record> --question <q> --reader <name>` adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`; the reviewer's role is read from its roster row and must be dealt the question. The record's lines are `steps/6.md`'s |
 | declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs it in the target checkout up to the task's head and refuses `why=release-check` when it fails, or `reason=check-dirtied` when it moved the target's HEAD or dirtied either tree; nothing is merged. `session-poker.sh check-from '<their words>' [<commit>]` records the person's typed word that the commit, the working head unless named, judges every landing and release check after it |
@@ -64,7 +65,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 **The regression, once** (`steps/5.md` holds the rule). `session-poker.sh regression-run` refuses it at `regression: no`, beside an open build row, at a head that already has a whole run, or at a head the full pass's state reads green by content. A red suite is a fix row's. A whole run at a later head where code landed is the normal path. A head whose landings since the pass moved no code reads green and needs none.
 
-**`working-branch:`** in the plan's frontmatter names the wave's branch: the landing gate (`lib/stop.sh`) merge-bases a task tree against it, and the landing line (`spawn-worktree.sh ready`; lib/line.sh `line_tree_run` reads it as the branch a tree lands onto) merges a landed tree into it. A plan naming none lands nothing: `spawn-worktree.sh ready` refuses its trees (`REFUSED reason=no-working-branch plan=<plan>`) and merges nothing into any branch.
+**`working-branch:`** in the plan's frontmatter names the wave's branch: the landing gate (`lib/stop.sh`) merge-bases a task tree against it, and the landing line (`spawn-worktree.sh ready`) merges a landed tree into it. A plan naming none lands nothing: `spawn-worktree.sh ready` refuses its trees (`REFUSED reason=no-working-branch plan=<plan>`) and merges nothing into any branch.
 
 **Cell shapes.** A proof's `evidence=` names exactly one path under `record/`. The regression proof is the run's log (`steps/5.md`); `advisory-exceeded: <M>` beside it is recorded, never judged.
 
@@ -131,7 +132,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 - **Test is `command → expected observation`,** both halves: a command alone is a thing you ran, an observation alone is a hope. The observation is what the terminal shows — `rc=2, stderr names AC-K2.3`, never `the wall works`.
 - **Fails when names a PLANTED DEFECT, singular and specific.** "the code is broken" fails the column; "the `fails-when:` line is deleted from one AC block" passes it, because a writer can make that mutation and watch the test turn red, first, before the code.
 - **A criterion that admits no "Fails when" goes back to Step 1.** The defect is in the criterion's wording, and a test rewritten around an unfalsifiable criterion buys a green that means nothing.
-- **One row per criterion, read in place.** Step 3 adds sequencing and authors no test.
+- **One row per criterion, read in place in the spec.** Step 3 adds sequencing and authors no test.
 - **The gate reads the Fails when column.** From step 4 on, a criterion whose Fails when is empty refuses the commit, naming the row. A waiver dissolves the obligation to RUN a test, never the obligation to have designed one.
 
 ## Close-out report (Step 9)

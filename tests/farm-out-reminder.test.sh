@@ -1,13 +1,9 @@
 #!/bin/bash
-# tests/farm-out-reminder.test.sh — the wall's own suite, written at last
+# tests/farm-out-reminder.test.sh — the wall's own suite
 #
-# WHY IT EXISTS, AND WHY IT EXISTS *FIRST*. hooks/farm-out-reminder.sh is the only one
-# of the five PreToolUse|Bash walls that answers on STDOUT as JSON rather than by exit 2
-# plus stderr, and T23 folds all five into one process. A merge whose baseline is
-# "whatever the hook did" cannot tell a repair from a regression, and this wall had no
-# suite of its own: its behaviour was covered incidentally by tests/cmd-class.test.sh,
-# which owns the CLASSIFIER, not the wire. So the wire is pinned here, against the hook
-# as it stands BEFORE the fold, and the fold is then held to it.
+# WHY IT EXISTS. hooks/farm-out-reminder.sh's wall answers on STDOUT as JSON rather than by
+# exit 2 plus stderr, unlike the other PreToolUse|Bash walls it shares one process with, and
+# tests/cmd-class.test.sh owns the CLASSIFIER, not the wire. So the wire is pinned here.
 #
 # WHAT IT COVERS — the wall's two tiers and the four ways it stays silent.
 #
@@ -27,7 +23,7 @@
 # FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
 #   * PreToolUse|Bash payload envelope — the shape tests/cmd-class.test.sh pins.
 #   * `agent_type` — the field hooks/farm-out-reminder.sh:34 reads to discriminate a
-#     subagent from the main thread (epic-08 Q1 spike).
+#     subagent from the main thread.
 #   * the engagement marker `.bionic/tmp/engaged-<sid>.state` — written by the
 #     canonical-sdlc skill, read by every wall in this class.
 #   * session ids and commands — SYNTHESIZED.
@@ -39,8 +35,8 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# THE SEAM IS A VARIABLE, NOT A LITERAL AT EVERY CALL SITE. T23 re-points this one line
-# at hooks/bash-walls.sh and the whole suite drives the folded process instead.
+# THE SEAM IS A VARIABLE, NOT A LITERAL AT EVERY CALL SITE: this one line names
+# hooks/bash-walls.sh, and the whole suite drives that process.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/farm-out-test.XXXXXX")" && pwd -P)"
@@ -52,7 +48,7 @@ SID2="1a2b3c4d-5e6f-4071-8213-445566778899"
 FAKE_HOME="$SANDBOX/home"
 mkdir -p "$FAKE_HOME"
 
-# ---------- fixtures ----------
+# fixtures
 
 # mk_repo <name> <engaged: yes|no> — a project root, armed or not.
 mk_repo() {
@@ -90,13 +86,12 @@ run_hook() {
   return 0
 }
 
-# expect_wrap_only <label> <original command> — stdout is the booking wrap ALONE (wave-26 T7,
-# D8). An allowed suite command now comes back rewritten into payload/scripts/booked.sh, so a
-# row that read "silent" for this wall reads exactly this instead: no deny and no advisory on
-# stdout (the object holds nothing but the event name and updatedInput), and the updated
+# expect_wrap_only <label> <original command> — stdout is the booking wrap ALONE.
+# An allowed suite command comes back rewritten into payload/scripts/booked.sh: no deny and
+# no advisory on stdout (the object holds nothing but the event name and updatedInput), and the updated
 # command is the shim around the ORIGINAL command, byte for byte.
 expect_wrap_only() {  # <label> <command> [<options regex after --detach; default none>] [<suites; default run\.sh>]
-  # Every wrap without a kill limit carries --detach (wave-30 T12, A-orch-7; it was wave-27 T6's --max-wait); no wrap carries --quiet (wave-35 T2).
+  # Every wrap without a kill limit carries --detach; no wrap carries --quiet.
   local _cmd _s _r="'\\''" _o="${3-} --suites ${4-run\\.sh}"
   expect_eq "$1: …no deny and no advisory beside the booking wrap" '["hookEventName","updatedInput"]' \
     "$(printf '%s' "$OUT" | jq -c '.hookSpecificOutput | keys' 2>/dev/null)"
@@ -122,7 +117,6 @@ ENGAGED="$(mk_repo engaged yes)"
 PLAIN="$(mk_repo plain no)"
 ok "fixtures built: $ENGAGED and $PLAIN"
 
-# ---------------------------------------------------------------------------
 section "1 — the four silences: this wall has nothing to say"
 
 # A NON-Bash PAYLOAD. The wall reads `.tool_name` and leaves on anything else; the
@@ -132,7 +126,7 @@ expect_status "1a: a non-Bash payload exits 0" 0 "$ST"
 expect_empty "1a: …writing nothing to stdout" "$OUT"
 expect_empty "1a: …and nothing to stderr" "$ERR"
 
-# A SUBAGENT. `agent_type` non-empty is the measured discriminator (epic-08 Q1 spike):
+# A SUBAGENT. `agent_type` non-empty is the measured discriminator:
 # the whole point of the wall is to move work OFF the orchestrator thread, so the thread
 # it moved the work to must not be nudged to move it again.
 run_hook "$(mk_payload "$ENGAGED" 'bash tests/run.sh' Bash implementor)"
@@ -158,11 +152,10 @@ run_hook ''
 expect_status "1e: an empty payload exits 0" 0 "$ST"
 expect_empty "1e: …silently" "$OUT$ERR"
 
-# ---------------------------------------------------------------------------
 section "2 — the bystander session: nothing applies until bionic is triggered"
 #
-# Chris, 2026-09-03: "all guardrails imposed by bionic should only apply when exercising
-# bionic." The trigger is the engagement marker, and this repo has none. Both tiers are
+# Every guardrail bionic imposes applies only when bionic is exercised. The trigger is the
+# engagement marker, and this repo has none. Both tiers are
 # driven, because a wall that went quiet on one tier only would look armed from the other.
 
 run_hook "$(mk_payload "$PLAIN" 'bash tests/run.sh')"
@@ -178,10 +171,9 @@ expect_empty "2b: …and nothing on stderr" "$ERR"
 expect_false "2c: …and no audit file was written for the bystander project" \
   test -e "$(audit_file "$PLAIN")"
 
-# ---------------------------------------------------------------------------
 section "3 — tier 1: the deny, on stdout, at exit 0"
 #
-# ADR-002 (epic-08 wave-04, ratified 2026-07-20): enforcement lives in stdout JSON only.
+# ADR-002 (ratified 2026-07-20): enforcement lives in stdout JSON only.
 # Never exit 2 — the status is what separates this wall from the four beside it, and the
 # fold has to keep the distinction rather than average it away.
 
@@ -206,13 +198,11 @@ expect_eq "3j: an install-class command also denies" "deny" \
 expect_contains "3k: …and redirects to the implementor" "subagent_type: implementor" \
   "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)"
 
-# ---------------------------------------------------------------------------
 section "4 — tier 2: one additionalContext nudge per class per session"
 #
-# The CHAIN tier-2 arm is retired (wave-24 T11, D12, AC-7.7): a `&&` chain with no tier-1
-# segment is never nudged, whatever its heads. Its once-per-class mechanics are pinned here on
-# the two tier-2 singles that remain, `docker run` (docker-run) and `git clone`; section 4b pins the
-# retirement itself.
+# A `&&` chain with no tier-1 segment is never nudged, whatever its heads. The once-per-class
+# mechanics are pinned here on the two tier-2 singles, `docker run` (docker-run) and
+# `git clone`; section 4b pins the chain's silence.
 
 ctx_of() { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null; }
 
@@ -245,14 +235,7 @@ run_hook "$(jq -n --arg s "$SID2" --arg c "$ENGAGED" \
 expect_contains "4l: a second session gets its own first nudge" "docker-run-class command" "$(ctx_of)"
 
 
-# ---------------------------------------------------------------------------
 section "4b — the chain tier-2 arm is retired; tier 1 and the singles stay (wave-24 T11, AC-7.7)"
-#
-# WHAT WAS WRONG (research R4 §6). The arm nudged any chain of three or more `&&` segments
-# with a non-observing head, and the count was a quote-blind split: the notification
-# one-liner from the user's own CLAUDE.md plus `&& echo sent` was three segments, and
-# `git commit -m "a && b && c"` was three, one of them `git commit -m "a`. Eight of eight
-# recent firing transcripts were observation or notification one-liners.
 #
 # EVERY SILENCE BELOW SITS BESIDE A POSITIVE ON THE SAME EXTRACTOR AND THE SAME WALL, in this
 # section: the docker-run single nudges through `ctx_of`, and a tier-1 chain denies through the
@@ -279,9 +262,8 @@ for c in "$NTFY" "$NTFY && echo sent" 'git commit -m "a && b"' 'git commit -m "a
   expect_absent "4q: …and no [nudge] on stderr [$c]" "[nudge]" "$ERR"
 done
 
-# EVERY CHAIN THE ARM USED TO NUDGE FOR — a production head, a write behind an observer, a
-# gh mutation, the lot — is silent now. These are the old 4q/4w/4y/4z2 fixtures, kept so the
-# retirement is proved against the shapes the arm existed for.
+# EVERY CHAIN A NUDGING ARM WOULD CATCH — a production head, a write behind an observer, a
+# gh mutation, the lot — is silent.
 for c in 'cd /tmp && ./build.sh && ./deploy.sh' 'cd x && git status && rm -rf build' \
          'cd x && gh api -X POST repos/o/r && git log -1' 'cd x && gh pr merge 5 && git log -1' \
          'cd x && mv a b && git log -1' 'cd x && mkdir d && git log -1' \
@@ -324,7 +306,7 @@ run_hook "$(mk_payload "$ENGAGED" 'make "a && b && c"')"
 expect_contains "4y: quoted && do not make a chain — the whole command keeps its class" \
   "farm-out [deny] class=build" "$ERR"
 
-# wave-25 T12: A NAME IS READ THE WAY THE MACHINE RESOLVES IT. On a case-blind filesystem
+# A NAME IS READ THE WAY THE MACHINE RESOLVES IT. On a case-blind filesystem
 # `GIT clone` runs git and `BASH tests/run.sh` runs the suite, so each capitalised form is
 # the class its lower-case form is: the same nudge, the same deny, the same instrument line.
 # Each pair runs on a fresh state, the lower-case control first.
@@ -358,13 +340,12 @@ run_hook "$(mk_payload "$ENGAGED" 'GITK clone x')"
 expect_empty "4z3: GITK clone draws no clone nudge (beside 4z's positive)" "$(ctx_of)"
 cp "$SANDBOX/.state.keep" "$FO_STATE"
 
-# ---------------------------------------------------------------------------
 section "5 — the sanctioned override, and the config modes"
 
 EXTRA_ENV=""
 run_hook "$(mk_payload "$ENGAGED" 'FARM_OUT_ALLOW=1 bash tests/run.sh')"
 expect_status "5a: the override exits 0" 0 "$ST"
-# THE OVERRIDE LIFTS THIS WALL'S DENY, NOT THE BOOKING (wave-26 T7): it sanctions running a
+# THE OVERRIDE LIFTS THIS WALL'S DENY, NOT THE BOOKING: it sanctions running a
 # suite on the orchestrator thread, and that run still takes a place like any other.
 expect_wrap_only "5a" 'FARM_OUT_ALLOW=1 bash tests/run.sh'
 expect_contains "5b: …and is audited by name" "farm-out [override] class=user-sanctioned" "$ERR"
@@ -372,7 +353,7 @@ expect_contains "5b: …and is audited by name" "farm-out [override] class=user-
 # CHAIN-AWARE (W4's false fire): the token is honoured after a separator too, not only
 # in leading position.
 run_hook "$(mk_payload "$ENGAGED" 'cd /x && FARM_OUT_ALLOW=1 bash tests/run.sh')"
-# The leading literal `cd` is where the suite runs, so the shim stamps there (wave-26 T56).
+# The leading literal `cd` is where the suite runs, so the shim stamps there.
 expect_wrap_only "5c honoured mid-chain as well" 'cd /x && FARM_OUT_ALLOW=1 bash tests/run.sh' ' --stamp-dir /x'
 
 # `farm-out-mode: advisory` DOWNGRADES a deny to a nudge.
@@ -392,7 +373,6 @@ expect_status "5g: under off mode the wall exits 0" 0 "$ST"
 expect_wrap_only "5h saying nothing at all" 'bash tests/run.sh'
 expect_empty "5h: …and nothing on stderr" "$ERR"
 
-# ---------------------------------------------------------------------------
 section "SHORT — a short command stays on the thread, known by the call's own timeout (wave-26 T9, D14, AC-4.1)"
 #
 # THE PASS READS THE TIMEOUT, NEVER THE NAME. A tier-1 command whose Bash call declares a
@@ -400,7 +380,7 @@ section "SHORT — a short command stays on the thread, known by the call's own 
 # command that holds a suite segment is wrapped as any suite is, plus `--kill-after <s>`, so the
 # shim stops it before the harness's own timeout would move it to the background (s = the
 # timeout in whole seconds less 5). A command with no suite segment runs exactly as typed, with
-# no shim: the harness's own timeout bounds it (the lead's ruling at T44). The same command with
+# no shim: the harness's own timeout bounds it. The same command with
 # no timeout is refused, and the refusal's first fix names the limit. Every row here pairs a
 # pass with a refusal of the SAME command, so a pass keyed on the command's name cannot satisfy
 # both.
@@ -439,7 +419,7 @@ expect_empty "S3f: …and nothing is wrapped (beside S1's wrap on the same extra
 # a word and null are not.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE")" 120000)"
 expect_regex "S4a: timeout 120000 (at the limit) passes, killed at 115 s" "$(kill_re 115 "'bash tests/one\\.test\\.sh'")" "$(wrapped_cmd)"
-# UNDER SIX SECONDS IS NOT SHORT (review 8 N1, A-T44.1): the kill would land at one second and
+# UNDER SIX SECONDS IS NOT SHORT: the kill would land at one second and
 # its two-second grace would outlive the harness's own timeout, so the shim's line would be lost.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE")" 6000)"
 expect_regex "S4b: timeout 6000 (the floor) passes, killed at 1 s" "$(kill_re 1 "'bash tests/one\\.test\\.sh'")" "$(wrapped_cmd)"
@@ -447,8 +427,8 @@ run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE")" 5999)"
 expect_eq "S4e: timeout 5999 is not short — refused" "deny" "$(decision_of)"
 expect_empty "S4f: …and not wrapped (beside S4b's wrap)" "$(wrapped_cmd)"
 expect_contains "S4h: …and the reason's first fix names the whole band" "timeout of 6000 to 120000 ms" "$(first_fix)"
-# THE FLOOR IS ROOM FOR THE SHIM'S KILL, so it binds only a command the shim will wrap (review 12
-# F5, A-T50.4). A build passes as typed whatever its timeout; a suite under the floor, alone or
+# THE FLOOR IS ROOM FOR THE SHIM'S KILL, so it binds only a command the shim will wrap.
+# A build passes as typed whatever its timeout; a suite under the floor, alone or
 # in a chain, is still refused with the floor as its fix.
 for _t in 5999 1000; do
   run_hook "$(with_timeout "$(mk_payload "$SHORTR" 'make')" "$_t")"
@@ -465,8 +445,8 @@ for _t in 120001 0 -5 60000.5 '"soon"' null 99999999999; do
   expect_empty "S4d: …and not wrapped [$_t]" "$(wrapped_cmd)"
 done
 
-# EVERY CLASS THE WALL REFUSES IS SHORT BY THE SAME TEST, BUT ONLY A SUITE IS WRAPPED (the lead's
-# ruling at T44, which removed `--unbooked`). A short command with no suite segment comes back
+# EVERY CLASS THE WALL REFUSES IS SHORT BY THE SAME TEST, BUT ONLY A SUITE IS WRAPPED. A
+# short command with no suite segment comes back
 # with nothing at all: no updated input, no decision, no line. The wrap would run it in a child
 # shell, where a `cd` does not carry to the next call, and the harness's timeout bounds it
 # anyway. A short command with a suite segment is wrapped as any suite is, plus `--kill-after`.
@@ -480,7 +460,7 @@ for _c in 'make' 'npm install' 'cd x && make && echo ok' 'BIONIC_SLOT_HELD=1 mak
   expect_contains "S5g: …with its user line on stderr [$_c]" "bionic: run refused" "$ERR"
 done
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "cd x && make && $ONE")" 30000)"
-# The kill limit, then where the leading `cd` leads, resolved against the payload cwd (wave-26 T56).
+# The kill limit, then where the leading `cd` leads, resolved against the payload cwd.
 S5E_DIR_RE="$(printf '%s' "$SHORTR/x" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
 expect_regex "S5e: a short chain that ends in a suite is wrapped with the kill limit and its stamp dir" \
   "$(kill_re "25 --stamp-dir $S5E_DIR_RE" "'cd x && make && bash tests/one\\.test\\.sh'")" "$(wrapped_cmd)"
@@ -488,8 +468,8 @@ run_hook "$(with_timeout "$(mk_payload "$SHORTR" "make && $ONE && echo done")" 3
 expect_regex "S5h: a short chain with a suite in the middle is wrapped too" \
   "$(kill_re 25 "'make && bash tests/one\\.test\\.sh && echo done'")" "$(wrapped_cmd)"
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "BIONIC_QUIET=1 $ONE")" 60000)"
-# S5d INVERTED BY WAVE-35 T2 (D11, AC-2.1): BIONIC_QUIET=1 is read by nobody, so the short suite is
-# wrapped with its kill limit and no --quiet (until wave-35 it carried --quiet).
+# S5d: BIONIC_QUIET=1 is read by nobody, so the short suite is wrapped with its kill limit
+# and no --quiet.
 expect_regex "S5d: a short suite with BIONIC_QUIET=1 carries the kill limit and no --quiet" \
   "^bash [^ ]+/scripts/booked\\.sh( --shell [^ ]+)? --kill-after 55 --suites one\\.test\\.sh -- " "$(wrapped_cmd)"
 expect_absent "S5d2: …no --quiet anywhere in the wrap (S5d is the positive on the same extractor)" "--quiet" "$(wrapped_cmd)"
@@ -500,9 +480,9 @@ expect_status "S6a: a short ls exits 0" 0 "$ST"
 expect_empty "S6b: …and is neither wrapped nor answered (beside S1's wrap)" "$OUT"
 
 # A SHORT TIMEOUT THE SHIM CANNOT ENFORCE IS NOT SHORT: a shell-backgrounded command detaches from
-# the shim and cannot be stopped at the limit. `BIONIC_SLOT_HELD=1` in the prefix kept a suite out
-# of the shim until wave-28 T12 (D13); it is no opt-out now, so such a call is wrapped with the
-# kill limit and passes like any other short suite call.
+# the shim and cannot be stopped at the limit. `BIONIC_SLOT_HELD=1` in the prefix is no
+# opt-out, so such a call is wrapped with the kill limit and passes like any other short
+# suite call.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "BIONIC_SLOT_HELD=1 $ONE")" 60000)"
 expect_status "S7a: a short call carrying BIONIC_SLOT_HELD=1 passes" 0 "$ST"
 expect_regex "S7b: …wrapped with the kill limit, like any short suite call" \
@@ -510,7 +490,7 @@ expect_regex "S7b: …wrapped with the kill limit, like any short suite call" \
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$ONE &")" 60000)"
 expect_eq "S7c: a short call the shell backgrounds is refused" "deny" "$(decision_of)"
 expect_contains "S7d: …its first fix says to run it in the foreground" "foreground" "$(first_fix)"
-# A backgrounded build escapes the harness's timeout as it would escape the shim (A-T44.4).
+# A backgrounded build escapes the harness's timeout as it would escape the shim.
 run_hook "$(with_timeout "$(mk_payload "$SHORTR" "make &")" 60000)"
 expect_eq "S7e: a short build the shell backgrounds is refused" "deny" "$(decision_of)"
 expect_contains "S7f: …its first fix says to run it in the foreground" "foreground" "$(first_fix)"
@@ -557,7 +537,7 @@ expect_wrap_only "S9f: a subagent's short call carries no kill" "$ONE" "" "one\\
 run_hook "$(with_timeout "$(mk_payload "$PLAIN" "$ONE")" 60000)"
 expect_empty "S9g: an unengaged session's short call is untouched (beside S1)" "$OUT$ERR"
 
-# THE PKG-EXEC ADVISORY IS RETIRED (D14). A control first: the surviving tier-2 nudge speaks
+# THE PKG-EXEC ADVISORY IS RETIRED. A control first: the surviving tier-2 nudge speaks
 # on this extractor and this state.
 FO_STATE_S="$SHORTR/.bionic/tmp/farm-out.state"
 rm -f "$FO_STATE_S"
@@ -571,12 +551,11 @@ for _c in 'npx tsc --noEmit' 'uvx ruff check .' 'NPX create-thing' 'sudo npx cre
   expect_empty "S2c: …and nothing on stderr [$_c]" "$ERR"
 done
 
-# ---------------------------------------------------------------------------
 section "CHAIN-NL — a suite on its own line after a 3-segment chain is refused as on one line (review 8, T39 item 1)"
 #
 # THE CHAIN ARM READS THE FLATTENED TEXT, where a newline is a space, so a suite on the line
-# after `a && b && c` became an argument of `c` and no segment classified: the call came back
-# wrapped with no limit. When no segment classifies, the arm now reads the raw command whole.
+# after `a && b && c` is an argument of `c` and no segment classifies; when none does, the
+# arm reads the raw command whole.
 # Each row pairs the two-line form with the one-line form on the same extractors.
 NL_ONE='true && true && true && bash tests/t.test.sh'
 NL_TWO="$(printf 'true && true && true\nbash tests/t.test.sh')"
@@ -597,7 +576,6 @@ run_hook "$(mk_payload "$SHORTR" "$NL_PLAIN")"
 expect_status "NL8: the same chain with no suite on its next line exits 0" 0 "$ST"
 expect_empty "NL9: …and is not refused (beside NL3's deny)" "$(decision_of)"
 
-# ---------------------------------------------------------------------------
 section "6 — the audit stream: outside the project, and carrying no command text"
 #
 # Incident 0001: an excerpt of the raw command leaked a live credential into the audit

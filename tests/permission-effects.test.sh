@@ -50,7 +50,7 @@ SID="pe0ffect-2222-3333-4444-555555555555"
 BRANCH="wave/99-fx"
 PLAN_BASE="wave-99-fx"
 
-# ---------- fixture ----------
+# fixture
 
 P="$SANDBOX/proj"
 TREE="$P/.worktrees/25-T1"
@@ -61,7 +61,7 @@ git -C "$P" init -q 2>/dev/null
 git -C "$P" checkout -q -b "$BRANCH" 2>/dev/null
 git -C "$P" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
 # The asker's tree is a REAL linked worktree, as spawn-worktree makes one: a recorded tree counts
-# only when git lists it (w25-T18), and these rows are about the reader, not about that rule.
+# only when git lists it, and these rows are about the reader, not about that rule.
 git -C "$P" worktree add -q -b wt/w99-T1 "$TREE" 2>/dev/null
 mkdir -p "$TREE/a/sub" "$TREE/sub"
 PLAN="$P/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md"
@@ -126,7 +126,6 @@ answer_is() {
   expect_eq "$2 [${3//$SANDBOX/<sb>}]" "$1" "$(behavior)"
 }
 
-# ══════════════════════════════════════════════════════════════════════════════════════
 section "§E1 B1: a \`..\` after a link is decided by the resolver, not folded by the reader"
 
 answer_is deny "E1.1 a write to tree/link/../escape lands outside: deny" "echo x > $TREE/link/../escape"
@@ -137,7 +136,6 @@ answer_is allow "E1.4 a write to tree/sub/../ok stays inside: allow" "echo x > $
 answer_is allow "E1.5 a cd into a real directory, then ../a/f: allow" "cd $TREE/sub && rm -f ../a/f"
 answer_is allow "E1.6 a relative sub/../ok from the tree: allow" "touch sub/../ok2.txt"
 
-# ══════════════════════════════════════════════════════════════════════════════════════
 section "§E2 B2: a link the command makes, or a cp or mv that may carry one, is not resolved early"
 
 answer_is deny "E2.1 ln -s outside, then rm beneath the new link: deny" "ln -s $OUT $TREE/nl1 && rm -rf $TREE/nl1/victim"
@@ -153,7 +151,6 @@ answer_is allow "E2.9 mkdir -p d && echo x > d/f stays allowed" "mkdir -p $TREE/
 answer_is allow "E2.10 a relative mkdir -p d && echo x > d/f stays allowed" "mkdir -p d2 && echo x > d2/f"
 answer_is allow "E2.11 a cp with no later path beneath it is allowed" "cp $TREE/a/f $TREE/c.txt"
 
-# ══════════════════════════════════════════════════════════════════════════════════════
 section "§E3 T19: after a cp or mv, a link already on disk can reach the destination by another spelling"
 # Two honest links already in the tree (a worktree holds `.bionic -> <main>/.bionic`; a
 # repository can track a linked directory): rl -> rb, both inside, and evil/sub -> outside. At

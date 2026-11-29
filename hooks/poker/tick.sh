@@ -14,7 +14,7 @@
 
 # THE DIGEST FILE'S PATH, under the tick's resolved root. The path and its
 # reader, `tick_digest_field`, are lib/patrol.sh's (`tick_digest_path`), which the stop
-# collector calls too (wave-24 T27; critic I3).
+# collector calls too.
 # The root is the one the pass resolved once, `TICK_ROOT`, never asked again at the write: a project
 # removed during the pass would answer the nearest folder that still stands, and the digest would make
 # a `.bionic` there.
@@ -27,7 +27,7 @@ tick_digest_file() {  # <session-id> -> absolute path, or empty
 # instant it was written: `since=` is the instant the facts last changed and an unchanged tick
 # keeps it, so only `at=` tells the stop collector the digest is this turn's (critic I3).
 # `gate_raised=` is the set of gate requests already raised (below). `change=` is the fingerprint of the plan's
-# `## Tasks` statuses and its ready set (wave-26 T15; D16): the task-list duty is owed only when
+# `## Tasks` statuses and its ready set: the task-list duty is owed only when
 # it moved, so the first tick of a session compares against nothing.
 write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<gate keys> [<change> [<live head> [<plan current> <plan rows> [<facts state> [<reconcile cause> [<plan ids>]]]]]] -> 0 written, 1 not
   local f d
@@ -48,12 +48,12 @@ write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<gate 
     if [ -n "${7:-}" ]; then
       printf 'change=%s\n' "$7"
     fi
-    # THE HEAD THIS TICK JUDGED `live:head` AGAINST (wave-26 T32; A-T14.2), so the turn-end wall,
+    # THE HEAD THIS TICK JUDGED `live:head` AGAINST, so the turn-end wall,
     # which reads no git, hands the same head to the same ready set on this tick's turn.
     if [ -n "${8:-}" ]; then
       printf 'head=%s\n' "$8"
     fi
-    # THE PLAN'S `current:` AND ITS `## Tasks` ROW COUNT, as this tick read them (wave-27 T13; D20):
+    # THE PLAN'S `current:` AND ITS `## Tasks` ROW COUNT, as this tick read them:
     # the next tick asks for a task-list reconcile when current: went 3 to 4 or the count grew.
     # The first tick of a session carries neither, so it compares against nothing.
     if [ -n "${9:-}" ]; then
@@ -62,13 +62,13 @@ write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<gate 
     if [ -n "${10:-}" ]; then
       printf 'plan_rows=%s\n' "${10}"
     fi
-    # THE FACTS STATE THIS TICK JUDGED (wave-27 T43; A-orch-82), `sched_facts_state`'s answer, so
+    # THE FACTS STATE THIS TICK JUDGED, `sched_facts_state`'s answer, so
     # the turn-end wall, which runs no judge and reads no git, hands the integrate row's
     # `proof:review` the same answer on this tick's turn, as it hands the head above. One line.
     if [ -n "${11:-}" ]; then
       printf 'facts_state=%s\n' "$(printf '%s' "${11}" | tr '\n' ' ')"
     fi
-    # WHY THE RECONCILE IS OWED, when the plan moved (wave-27 T37): `step4` or `grew`, read by the
+    # WHY THE RECONCILE IS OWED, when the plan moved: `step4` or `grew`, read by the
     # turn-end wall (lib/stop.sh `stop_turn_facts`) so its refusal gives the tick's own cause.
     if [ -n "${12:-}" ]; then
       printf 'reconcile=%s\n' "${12}"
@@ -83,7 +83,7 @@ write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<gate 
   return 0
 }
 
-# THE GATE REQUESTS (wave-25 T5, REQ-4 AC-4.3; D7). hooks/permission-answer.sh denies a reserved
+# THE GATE REQUESTS. hooks/permission-answer.sh denies a reserved
 # action and appends one line per distinct request to `.bionic/tmp/gate-<lead sid>.state`:
 #   gate/v1|at=<ISO-UTC>|session=<lead sid>|asker=<name or lead>|category=<category>|head=<command head>
 # The tick reads that file and the lead raises each request with the human once. The file is the
@@ -124,7 +124,7 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 
 # ---------------------------------------------------------------- the scheduler
 #
-# FILL, sized at the gate (spec AC-17, AC-29, AC-31; design-ledger D3; wave-28 T13, D14).
+# FILL, sized at the gate.
 #
 # THE PROBLEM. A wave's width was a number in a brief, and a ceiling nobody reaches is a
 # wave running one writer at a time by accident: this repo's own 1.4.0 wave dispatched six
@@ -132,7 +132,7 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 # on the machine was watching for the gap, because the only thing that fires on its own is
 # the Patrol tick — and the tick had no opinion about width.
 #
-# THE WIDTH IS THE GATE'S (wave-28 T13; D14, AC-2.5, AC-2.8; the owner's "Option 2"). The
+# THE WIDTH IS THE GATE'S. The
 # tick fills by asking `gate_room` once per ready row, the writers not yet showing counted as
 # owed, and stops at the first no (`fill_gate_width`, lib/fill.sh); a person's cap (`fill_cap`,
 # the stop wall's reader too) still caps. It prints ONE gate line on every tick, in place of the
@@ -140,7 +140,7 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 #
 #   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
 #
-# THE WIDTH EACH LANDING IS ANSWERED (wave-38 T7; D22, REQ-6 AC-6.5). `widths:` names every landing whose lease
+# THE WIDTH EACH LANDING IS ANSWERED. `widths:` names every landing whose lease
 # is held (lib/gate.sh THE LEASE: from its first ask until it publishes, is returned or stalls), oldest first,
 # with what `gate_width_ask` answers it now: the oldest its width, every younger one 0 until it finishes. A
 # lease its carrier left WAITING orders no one and is not named; with none held the field is `none`.
@@ -155,19 +155,19 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 # wall on the ORCHESTRATOR, not an action taken here. A hook that dispatched agents or
 # stopped them would be a hook taking irreversible action off a reading it cannot confirm.
 
+# tick_words <command…> -> its lines joined by spaces, each followed by one, as `| tr '\n' ' '` gives them; its stderr dropped
+tick_words() { local x; x="$("$@" 2>/dev/null)"; x="${x//$'\n'/ }"; printf '%s' "${x:+$x }"; }
 # One field out of a space-separated `key=value` record (resources_probe's shape, and the
-# plan header's `parallel-budget:` value), BY KEY and never by position.
-space_field() {  # <record> <key> -> value on stdout, empty if absent
-  printf '%s' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -1
-}
+# plan header's `parallel-budget:` value), BY KEY and never by position, through the one field reader.
+space_field() { line_field "${1// /|}" "$2"; }  # <record> <key> -> value on stdout, empty if absent
 
-# THE PLAN HEADER'S BUDGET IS READ BY run.sh (epic-23 wave-20 T2, D10). `plan_budget_line`
+# THE PLAN HEADER'S BUDGET IS READ BY run.sh. `plan_budget_line`
 # (the strict `parallel-budget:` line of the leading frontmatter) and `budget_field` (one
 # whole field, as a decimal integer) moved there from this file, so the tick, the stop wall,
 # dispatch preflight and the governing-skill hook size a run from one reading. NOT AN INTEGER
 # IS ABSENT: an arm this cannot measure goes unmeasured and says so.
 
-# THE TASK TABLE IS NOT READ HERE ANY MORE (REQ-1e, spec §2 D3). `slice_table` and
+# THE TASK TABLE IS NOT READ HERE ANY MORE. `slice_table` and
 # `slice_ready` — a header-keyed `id`/`deps`/`status` parse and the readiness pass over it
 # — lived at this point in the file and are now `units_rows` and `units_ready` in
 # payload/scripts/lib/units.sh, sourced above. The idiom is theirs, unchanged: column
@@ -179,7 +179,7 @@ space_field() {  # <record> <key> -> value on stdout, empty if absent
 
 # ---------------------------------------------------------------- the gate report
 
-# ── THE APPROVAL GATE (epic-21 T4, AC-5). A printed FILL is a dispatch instruction — the
+# ── THE APPROVAL GATE. A printed FILL is a dispatch instruction — the
 # duties gate (hooks/patrol-duties-gate.sh) refuses the turn until every named task is
 # either dispatched or made not ready — and dispatching into a plan that has not
 # reached Step 4 sends a writer against a task table nobody has ratified: Steps 0-3 are
@@ -194,7 +194,7 @@ space_field() {  # <record> <key> -> value on stdout, empty if absent
 # awk/grep/sed pipeline, not the caller, keeps the two readings from ever disagreeing about
 # what one `current:` line says.
 #
-# AND THE PARSER IS THE LIBRARY'S (wave-19 REQ-6, D7; AC-6.1). The fence-aware read described
+# AND THE PARSER IS THE LIBRARY'S. The fence-aware read described
 # above lives once, in `payload/scripts/lib/fill.sh`'s `_fill_current_field` (sourced above
 # with units.sh), which the stop wall's fill duty reads through as well. This name stays as a
 # one-line wrapper rather than disappearing: §CG of tests/cross-gate-agreement.test.sh
@@ -218,7 +218,7 @@ sched_plan_current() {  # <plan path> -> the current: value (digits only, sub-st
   case "$step" in ''|*[!0-9]*) printf '' ;; *) printf '%s' "$step" ;; esac
 }
 
-# ── THE GATE LINE, ON EVERY TICK (wave-28 T13; D14, AC-2.8). One `gate_state` and one
+# ── THE GATE LINE, ON EVERY TICK. One `gate_state` and one
 # `gate_room` with the writers not yet showing as owed, printed as one line from every exit
 # path, as the rung line was (AC-17: the first tick of a run takes the armed arm, and the DISARM
 # arm exits above the scheduler). `gate_state` takes the gate's lock, so the tick is also one of
@@ -286,28 +286,27 @@ sched_owed() {
 
 # ---------------------------------------------------------------- the plan report
 #
-# THE HOLDS AND THE LEDGER, ON EVERY TICK THAT DECIDES (wave-21 T13; REQ-3 AC-3.3, REQ-4
-# AC-4.1/AC-4.2; the audit's refutation at 3b45d05). Through T5 both reports lived inside the
-# FILL branch, and three reachable states never reached it: the first tick of a run (no roster
+# THE HOLDS AND THE LEDGER, ON EVERY TICK THAT DECIDES. Inside the FILL branch alone, three
+# reachable states would never reach them: the first tick of a run (no roster
 # yet: rung, QUIET, exit), HOLD or EMERGENCY under machine pressure, and a plan with no
 # `parallel-budget`. The commit gate reads the ledger in every state, so a plan the gate
-# refused ticked clean — AC-4.1's fails-when, word for word. Neither report has anything to do
+# refused would tick clean. Neither report has anything to do
 # with the machine or the budget, so neither waits on them: every arm that decides calls this
 # once, after its gate line and before its own sentence, and no arm prints them a second time.
 #
-#   HELD (T4; D3, ADR-037 decision 2). `units_held` names two kinds of row the ready set leaves
+#   HELD. `units_held` names two kinds of row the ready set leaves
 #     out: one held FOR ITS STEP (a gate act ahead of `current:`) and one held BY THE WORLD
 #     (`ext:<slug>` left in its deps cell). Each ext-held row prints as
 #     `poker: HELD <id> ext:<slug>`: the one report of a wait nothing mechanical lifts,
 #     addressed to the only actor who can lift it (remove the token from the cell). The
 #     step-held lines are left in `SCHED_HOLDS` for the no-FILL line, where they have always
 #     been printed.
-#   LEDGER (T5; D4, ADR-037 decision 3). `units_findings` is the reader the commit gate refuses
+#   LEDGER. `units_findings` is the reader the commit gate refuses
 #     on — a row the log holds landed that the reader does not answer landed, an `active` row
 #     whose name no row on the run's rosters carries —
 #     and each finding prints as `poker: LEDGER <id> <kind> [<value>]`. The rosters are
-#     `units_run_rosters`' list, this tick's own first, the list the gate reads (wave-36 T29;
-#     D10); with none to read (the first tick) it is the reader's no-roster rule, the gate's too.
+#     `units_run_rosters`' list, this tick's own first, the list the gate reads;
+#     with none to read (the first tick) it is the reader's no-roster rule, the gate's too.
 #
 # AN UNREADABLE BOUND PLAN, OR NO PLAN, REPORTS NOTHING: there is no table to read, and the
 # arms that decide say why themselves. A `current:` that will not parse still lints the
@@ -358,9 +357,13 @@ tick_ask() {  # <reader question's function> [args] -> its answer over the bound
 # The keys of the open asks that begin with <prefix>: the bound run's from the reader; a session acting for no run keeps
 # its asks in its own file (lib/owed.sh `owed_file`), which is no run's, so that file is read for it.
 tick_open_asks() {  # <prefix> -> one key a line
-  local a
+  local a l f x
   if a="$(tick_ask reader_q_asks)"; then
-    printf '%s\n' "$a" | awk -F'|' -v p="key=$1" '{ for (i = 2; i <= NF; i++) if (index($i, p) == 1) print substr($i, 5) }'
+    while IFS= read -r l; do
+      [ -n "$l" ] || continue
+      IFS='|' read -r -a f <<< "$l"
+      for x in "${f[@]:1}"; do case "$x" in "key=$1"*) printf '%s\n' "${x#key=}" ;; esac; done
+    done <<< "$a"
     return 0
   fi
   declare -F owed_list >/dev/null 2>&1 || return 0
@@ -369,7 +372,7 @@ tick_open_asks() {  # <prefix> -> one key a line
 
 # ---------------------------------------------------------------- why each row waits
 
-# A ROW WAITING ON THE USER'S APPROVAL ALONE IS THE PERSON'S BLOCK (wave-33 T35; AC-2.2, D2). A WAIT
+# A ROW WAITING ON THE USER'S APPROVAL ALONE IS THE PERSON'S BLOCK. A WAIT
 # whose every clause is `approval:<name>` (or its live read) opens `approve:<name>` on the person's
 # ledger (lib/owed.sh), the key the approve verb closes, carrying the WAIT line printed. A row that
 # also waits on other work is not yet blocked on the person and opens nothing; `approval:plan` is the
@@ -408,7 +411,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
   # the suites a standing debt declares red: the reader's debts admitted on a red verdict, each with an id, none voided
   bionic_need line.sh line_lines
   reds=" $(tick_ask reader_q_debts | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_kv("ev") == "admitted" { id = line_kv("id"); s = line_kv("suite")
-      sub(/.*\//, "", s); if (id != "" && s != "") print s }' | tr '\n' ' ') "
+      sub(/.*\//, "", s); if (id != "" && s != "") printf "%s ", s }') "
   while IFS='	' read -r st t m rd; do
     k="decide:goal:$(plan_goal_slug "$t")"
     if [ "$st" = reached ]; then
@@ -427,11 +430,11 @@ TOG
   return 0
 }
 
-# THE FINAL CARD'S EARLY FACTS, AS ADVICE (wave-38 T3; D20, AC-1.2). While the plan carries an open integrate row,
+# THE FINAL CARD'S EARLY FACTS, AS ADVICE. While the plan carries an open integrate row,
 # the tick asks payload/scripts/card.sh `early`, the one owner of the three facts the final card is refused on (an
 # open reader, a reading unregistered at the head, a red check of the advance to 6, 7 or 8), and says its line,
 # `CARD-EARLY — <reason>`, beside the WAIT lines. Advice only: the tick refuses nothing and writes nothing for it.
-# THE READINGS ARE THE TICK'S, ASKED ONCE (wave-36 T40; D9, AC-3.6): `sched_live_head` has already asked the judge
+# THE READINGS ARE THE TICK'S, ASKED ONCE: `sched_live_head` has already asked the judge
 # for this plan at the working head, so the card is handed that answer and the head it was asked at
 # (UNITS_READINGS_STATE, UNITS_LIVE_HEAD) and reads it rather than walking the commits a second time.
 tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EARLY line when one fact fails
@@ -455,7 +458,7 @@ tick_wait_report() {  # -> says the WAIT lines and the CHAIN line; reads SCHED_*
   waiting="$(units_waiting "$SCHED_PLAN" "$SCHED_STEP" 2>/dev/null)"
   all="${SCHED_READY_ALL:-}"
   offered="$(printf '%s' "${SCHED_READY:-}" | tr '\n' ' ')"
-  # THE ROWS A ROSTER HOLDS (wave-35 T28; AC-5.5, D14): a pending row open on any roster, this
+  # THE ROWS A ROSTER HOLDS: a pending row open on any roster, this
   # session's or another's, is left out of the ready set (`fill_held_ids`, lib/fill.sh), and its WAIT
   # names the writer and the roster's session: `WAIT <id> — <name> open on roster <sid, first 8>`.
   held="$(fill_held_ids "$SCHED_PLAN" "$(printf '%s\n' "$rows" | awk -F'\t' '$10 == "pending" { print $1 }')" 2>/dev/null)"
@@ -542,7 +545,7 @@ TICK_WAIT
   say "SPLIT $(clean "$sp_id") — ${sp_sz} min, ${sp_nf} files, ${sp_k} rows wait on it; width idles at ${SCHED_IDLE_AT}"
 }
 
-# THE PRIORITY A RECORD NEVER STATES (wave-28 T15; D19, AC-8.3). A rated reading writes the plan's
+# THE PRIORITY A RECORD NEVER STATES. A rated reading writes the plan's
 # `deferred:` lines at registration; the tick prints each such finding once, with the
 # priority the table gives its rating (lib/proof.sh `proof_findings_owed`, which `release-check`
 # prints too):
@@ -652,28 +655,50 @@ tick_plan_memoised() {
 # `row_quiet` (the tick's own liveness read) and `adopt`'s report (the ADOPT_SCHEMA block
 # below) — call it through this project-directory resolution.
 
-# A LIVE RUN IS NOT A QUIET ONE (wave-39 T22; REQ-16 AC-16.1; D21). A writer blocked in a foreground `ready --within`
+# A LIVE RUN IS NOT A QUIET ONE. A writer blocked in a foreground `ready --within`
 # touches neither its progress file nor its transcript for up to thirty minutes, so the two mtimes alone named every
 # such row on every tick. Before either NOTIFY arm reads an mtime the tick asks `row_live_run` whether the row has a
 # run that lives, by the two facts that say so and that no mtime can:
 #   - its LANDING CARRIER: an open entry of lib/line.sh's fold (an `ev=ready` of the plan's landing record with no later
-#     `published` or `returned`) whose name is the row's and whose `carrier=` process lives, by `_line_entries`'s
-#     presence rule (the pid-and-start rule of lib/slots.sh). `landing_carrier_names` is the one read of it;
+#     `published` or `returned`) whose name is the row's and that `_line_entries` reads present: an entry the
+#     drainer carries while it is open, an older one while its `carrier=` lives. `landing_carrier_names` is the one read of it;
 #   - the GATE's open request for the row's agent: a request of lib/gate.sh waiting or admitted whose `who=` is
 #     `<session>:<agent>` (`gate_asked`), the session being the one that launched the agent, the one that adopted it
 #     and this one. A suite or a landing's run in flight is a live run too.
 # Either one, and the row is ACTIVE: neither arm names it. Neither one, and the mtimes decide as they did, so a dead
 # silent row still NOTIFYs.
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
-landing_carrier_names() {  # <plan> -> the names of the entries whose landing carrier lives, one a line (read once a tick)
+# THE LINE'S DRAINER, REVIVED: an entry `ready` queued (carrier `-`, it names its session) is open and not stalled,
+# and no drainer holds the line's drain lock, so one is started detached (lib/line.sh `line_drain_ensure`), as a whole
+# run is: never waited on. It reads the entries `landing_carrier_names` reads, once a tick. A line with no drain log
+# never had a drainer asked for, and `ready` asks for one after every entry it queues, so it reads nothing then.
+tick_drain_revive() {
+  local rec ent="" r o c
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_drain_ensure || return 0
+  rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && line_held "$rec" || return 0
+  [ -f "$(_line_drain_log "$rec")" ] || return 0
+  _line_held_live "$(_line_drain_lock "$rec")" && return 0
+  tick_line_entries "$SCHED_PLAN"
+  while IFS=$'\t' read -r r _ _ _ _ _ o _ c _; do
+    [ "$c" = - ] && [ "$o" != stalled ] && { ent="$r"; break; }
+  done <<EOF
+$TICK_CARRIERS
+EOF
+  [ -n "$ent" ] || return 0
+  line_drain_ensure "$SCHED_PLAN" "$rec" && say "DRAIN ${ent} — no drainer carried the line's open entries; pid ${DETACH_PID} carries them now"
+}
+tick_line_entries() {  # <plan> -> TICK_CARRIERS, the line's present entries as `_line_entries` prints them, read once a tick
   local rec
-  [ "$TICK_CARRIERS_READ" = yes ] && { printf '%s' "$TICK_CARRIERS"; return 0; }
+  [ "$TICK_CARRIERS_READ" = yes ] && return 0
   TICK_CARRIERS_READ=yes
   bionic_need line.sh _line_entries || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$1" 2>/dev/null)" || rec=""
   [ -n "$rec" ] && line_held "$rec" || return 0
-  TICK_CARRIERS="$(_line_entries "$rec" "" 2>/dev/null | awk -F'\t' '$4 == "yes" && $2 != "" { print $2 }')"
-  printf '%s' "$TICK_CARRIERS"
+  TICK_CARRIERS="$(_line_entries "$rec" "" 2>/dev/null | awk -F'\t' '$4 == "yes"')"
+}
+landing_carrier_names() {  # <plan> -> the names of the entries the line holds present, one a line
+  tick_line_entries "$1"
+  [ -z "$TICK_CARRIERS" ] || printf '%s\n' "$TICK_CARRIERS" | awk -F'\t' '$2 != "" { print $2 }'
 }
 row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live landing carrier or an open gate request
   local row="$1" name who s names=""
@@ -728,7 +753,7 @@ row_quiet() {  # <roster-state row> <now epoch> -> 0 quiet, 1 alive, 2 nothing t
   tx=""
   id="$(line_field "$row" agent_id)"
   if [ -n "$id" ]; then
-    # THE NEWEST COPY, ANYWHERE IN THE PROJECT (D8, REQ-8) — never a this-session/
+    # THE NEWEST COPY, ANYWHERE IN THE PROJECT — never a this-session/
     # adopted_from CHAIN. The harness files an agent's transcript under whichever session
     # is talking to it NOW, and after a SECOND `/clear` that can be an intermediate adopter
     # `adopted_from=` never names (it always names the ORIGINAL launcher) — reading only
@@ -768,7 +793,7 @@ row_quiet() {  # <roster-state row> <now epoch> -> 0 quiet, 1 alive, 2 nothing t
 
 # ---------------------------------------------------------------- the decision line
 #
-# THE TICK'S LAST LINE, AND THE ONLY PLACE THIS SCHEMA IS PRINTED (REQ-10 AC-10.2/10.4; D5).
+# THE TICK'S LAST LINE, AND THE ONLY PLACE THIS SCHEMA IS PRINTED.
 # Four arms used to print it inline and three of them followed it with the sentence that
 # explained it, so the last thing an operator read was never reliably the answer. One printer
 # means one field order, one place a field is added, and a caller that cannot print its
@@ -784,7 +809,7 @@ row_quiet() {  # <roster-state row> <now epoch> -> 0 quiet, 1 alive, 2 nothing t
 # and the existing `decision=|total=|open=` run stays byte-adjacent for the readers that
 # match on it (tests/cross-gate-agreement.test.sh's `la6_open_tick`). `rows=`/`detail=` keep
 # their positions, which is why they are passed through this printer rather than appended by
-# the NOTIFY arm. `gate=` (wave-25 T5; D7) is the last of them: how many reserved requests this
+# the NOTIFY arm. `gate=` is the last of them: how many reserved requests this
 # tick raises and their categories, `gate=1:leaves-the-machine`.
 tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [tree paths] [gate]
   local line
@@ -806,25 +831,27 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
 # one, every one waiting on the person. rc 1 otherwise, with TICK_REST_WHY naming the first fact that keeps the run
 # moving.
 #
-# A REST ENDS THE WATCH, so it is only ever a state the person alone can end and already knows about. An ask open on
-# them is what says they were told; with none open nothing has put anything to them, and the run is not resting. An
-# open pull request is not the person's alone: the run watches for its merge. Doubt never rests: a fact that cannot be
-# read keeps the watch.
+# THE WATCH WAITS WITH THE PERSON on this answer, and each of its passes sends them what is due (`tick_watch_facts`),
+# so it is only ever a state the person alone can end. An ask open on them is what there is to send; with none open
+# nothing has put anything to them, and the run is not waiting on them. An open pull request is not the person's alone:
+# the run watches for its merge. Doubt never waits: a fact that cannot be read keeps the watch.
 #
-# THE ASKS ARE THE SITUATION REPORT'S, the ones the tick's own sitrep line has just counted (`sitrep_tick_line` gathers
-# them, `sitrep_waits_only_on_you` reads them), so the status line's `owed: <n> on you · 0 on events` and this predicate
-# cannot disagree. Called from the tick's exit, after that line; nothing here prints on stdout.
+# THE ASKS ARE THE SITUATION REPORT'S, gathered once a tick (`sitrep_tick_gather`) and read here by
+# `sitrep_waits_only_on_you`, so the status line's `owed: <n> on you · 0 on events` and this predicate cannot disagree:
+# the line prints from the same gather. Called by `tick_band` on a QUIET band, before the hash, so its answer is the
+# band ON-YOU; nothing here prints on stdout.
 tick_waits_only_on_person() {
   TICK_REST_WHY=""
   [ "${TICK_DECISION:-}" = QUIET ] || { TICK_REST_WHY=decision; return 1; }
   [ "${OPEN_ROSTER:-1}" = 0 ] || { TICK_REST_WHY=open-row; return 1; }
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
-  if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out; then TICK_REST_WHY=detached-run; return 1; fi
+  if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
   ! tick_run_delivered || { TICK_REST_WHY=delivered; return 1; }
   [ -n "${SCHED_PLAN:-}" ] || { TICK_REST_WHY=no-plan; return 1; }
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || { TICK_REST_WHY=plan-unreadable; return 1; }
   tick_run_pr_open "$SCHED_PLAN"
   [ $? -eq 1 ] || { TICK_REST_WHY=pull-request; return 1; }
+  sitrep_tick_gather "$SCHED_PLAN"
   sitrep_waits_only_on_you && return 0
   if [ "${SG_UNREAD+set}" != set ] || [ -n "$SG_UNREAD" ]; then TICK_REST_WHY=asks-unread
   else
@@ -849,6 +876,14 @@ tick_runs_out() (
   exit 1
 )
 
+# tick_drainer_out -> rc 0 when the bound plan's line has a live drainer: a landing being proved is work out.
+tick_drainer_out() {
+  local rec
+  [ -n "${SCHED_PLAN:-}" ] && bionic_need line.sh _line_drain_lock || return 1
+  rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && [ -n "$rec" ] || return 1
+  _line_held_live "$(_line_drain_lock "$rec")"
+}
+
 # tick_run_delivered -> rc 0 when the run reads delivered. Its state is read on the empty-roster arm
 # (RUN_STATE_RAW); the armed tick with no roster yet reads it here.
 # Read once a tick: the predicate and the pass's look both ask it at the tick's exit.
@@ -865,7 +900,7 @@ tick_run_delivered() {
 # once such a fetch has read it so (close-out's own check is one). The one place the predicate and the watcher's pass
 # ask whether the request is open.
 tick_run_pr_open() {
-  local pr rc asks
+  local pr rc asks l b=""
   [ -n "${1:-}" ] && [ -f "$1" ] || return 2
   bionic_need reader.sh reader_main || return 2
   bionic_need line.sh line_merge_ask_key || return 2
@@ -873,7 +908,8 @@ tick_run_pr_open() {
   [ "$rc" -ne 1 ] || return 1
   [ "$rc" -eq 0 ] || return 2
   asks="$(reader_main "$1" asks 2>/dev/null)" || return 2
-  /usr/bin/grep -qF "|key=$(line_merge_ask_key "$(printf '%s\n' "$pr" | sed -n 's/^branch=//p')")|" <<< "$asks" && return 1
+  while IFS= read -r l; do case "$l" in branch=*) b="${l#branch=}"; break ;; esac; done <<< "$pr"
+  case "$asks" in *"|key=$(line_merge_ask_key "$b")|"*) return 1 ;; esac
   return 0
 }
 
@@ -885,18 +921,27 @@ tick_pr_watched() {
   tick_run_pr_open "$SCHED_PLAN"
 }
 
-# tick_watch_facts <file> -> the predicate's answer written to <file> for the watcher's pass, one line:
-# `watch-facts/v1|rest=yes` or `watch-facts/v1|rest=no|why=<fact>`, and `|plan=unreadable` when the bound plan cannot be
-# read, `|pr=open` when the pass owes the request a look (`tick_pr_watched`), the root and plan it is to look from on
-# the next two lines, `pr-root=<path>` and `pr-plan=<path>`. Only the pass names the file (BIONIC_WATCH_FACTS), so a
-# tick the Patrol runs writes nothing and prints the same.
+# tick_watch_facts <file> -> the band's answer written to <file> for the watcher's pass, and on ON-YOU the asks the
+# sitrep read sent again as they fall due (lib/owed.sh `owed_resend`), one line:
+# `watch-facts/v1|rest=yes` when the band is ON-YOU, else `watch-facts/v1|rest=no|why=<fact>`, and `|plan=unreadable` when the bound plan cannot be
+# read, `|pr=open` when the pass owes the request a look (`tick_pr_watched`), `|still=yes` when no clock can move
+# this answer, and with either the root and plan to look from on the next two lines, `root=<path>` and `plan=<path>`.
+# Only the pass names the file (BIONIC_WATCH_FACTS), so a tick the Patrol runs writes nothing and prints the same.
+# STILL: nothing out or ready, so no clock is read, and the run waits on its request, nothing, an event, or the
+# person with no channel to resend on: a resend falls due by the clock alone.
 tick_watch_facts() {  # <file>
-  local f="${1:-}" line more=""
+  local f="${1:-}" line more="" still=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
-  if tick_waits_only_on_person; then line="watch-facts/v1|rest=yes"
-  else line="watch-facts/v1|rest=no|why=${TICK_REST_WHY:-unknown}"; fi
+  if [ "${TICK_DECIDED:-}" = ON-YOU ]; then line="watch-facts/v1|rest=yes"
+    ! declare -F owed_resend >/dev/null 2>&1 || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_resend "${SG_ASKS:-}"
+    declare -F notify_declared >/dev/null 2>&1 && ! notify_declared && still=1
+  else line="watch-facts/v1|rest=no|why=${TICK_REST_WHY:-unknown}"
+    case "${TICK_REST_WHY:-}" in pull-request|no-ask|ask-on-event) still=1 ;; esac
+  fi
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || line="${line}|plan=unreadable"
-  if tick_pr_watched; then line="${line}|pr=open"; more="pr-root=${REPO_REAL}"$'\n'"pr-plan=${SCHED_PLAN}"$'\n'; fi
+  tick_pr_watched && line="${line}|pr=open" && more=1
+  [ -z "$still" ] || line="${line}|still=yes"
+  [ -z "$more$still" ] || more="root=${REPO_REAL}"$'\n'"plan=${SCHED_PLAN}"$'\n'
   printf '%s\n%s' "$line" "$more" > "$f" 2>/dev/null || :
 }
 
@@ -908,7 +953,7 @@ tick_watch_facts() {  # <file>
       exit 3
     fi
 
-    # ---------- THE ENGAGEMENT GUARD (AC-10): is this session bionic's at all? ----------
+    # ---------- THE ENGAGEMENT GUARD: is this session bionic's at all? ----------
     #
     # BEFORE ANYTHING IS READ, DECIDED OR WRITTEN — above the roster,
     # above the sweeper. Chris, 2026-09-03: "all guardrails imposed by bionic should only
@@ -955,9 +1000,9 @@ tick_watch_facts() {  # <file>
       esac
     fi
 
-    # ---------- THE TICK SAYS WHAT CHANGED, OR "unchanged" (wave-24 T7, REQ-4; D4, D5) ----------
+    # ---------- THE TICK SAYS WHAT CHANGED, OR "unchanged" ----------
     #
-    # THE DEFECT (research-R1). Every tick printed its whole reading — the rung, the holds, the
+    # THE DEFECT. Every tick printed its whole reading — the rung, the holds, the
     # stand-downs, the fill — whether or not anything had moved since the last one, and the
     # Patrol prompt asked the model to answer each of them every time. A tick over the same
     # facts now prints one line: `poker: unchanged since <at> — decision=<band>`.
@@ -969,18 +1014,19 @@ tick_watch_facts() {  # <file>
     # the one line, and writes the file. A tick that exits on a refusal prints its buffer as it
     # always did and writes no digest. stderr is not held: a warning is a warning on every tick.
     TICK_BUF="$(mktemp "${TMPDIR:-/tmp}/bionic-poker-tick.XXXXXX" 2>/dev/null)" || TICK_BUF=""
-    # ONE REGRESSION STATE PER TICK (wave-26 T64). The schedule and the change fingerprint below each
+    # ONE REGRESSION STATE PER TICK. The schedule and the change fingerprint below each
     # parse the table under their own `units_memoised`; this names the one file both keep the
     # regression state in (lib/units.sh `_units_floor_state`), so a tick runs `proof_state` once.
     [ -z "$TICK_BUF" ] || _UNITS_MEMO_FLOOR="$TICK_BUF.floor"
     TICK_DIGEST=""; TICK_UNCHANGED=no; TICK_SINCE=""; TICK_DECIDED=""; TICK_DUTY=owed; TICK_CHANGE=""; TICK_CHANGE_STORE=""
+    TICK_REST_WHY=decision; TICK_ONYOU=""; TICK_ONYOU_KEY=""
     TICK_PLAN_CUR=""; TICK_PLAN_ROWS=""; TICK_PLAN_IDS=""
     TICK_GATE_KEYS=""; TICK_GATE_NEW=""; TICK_GATE_FIELD=""; TICK_LANDINGS=""; TICK_RUNS_LINES=""; TICK_RUNS_KEY=""
     TICK_DIGEST_FILE="$(tick_digest_file "$SESSION_ID")" || TICK_DIGEST_FILE=""
-    # ONE RESTART LINE, FROM DOCTOR'S READER (wave-35 T5; REQ-4 AC-4.5; D13). The CLI holds hooks.json,
+    # ONE RESTART LINE, FROM DOCTOR'S READER. The CLI holds hooks.json,
     # the skills, the role files and the commands as they were at its start; doctor.sh `--restart-lines`
     # is the one comparison, and the tick prints its own session's line, if any, above everything else
-    # on every tick, changed or unchanged. From wave-36 T2 (D7, AC-1.3) the comparison is content: the
+    # on every tick, changed or unchanged. The comparison is content: the
     # session's load record against the tree a restart loads, one line naming the classes that moved
     # (`<pid> <sid> <started> <classes> <reloaded-since|->`), and `or reloaded since <ISO>` when the
     # registry installed after the record was written.
@@ -1000,24 +1046,24 @@ tick_watch_facts() {  # <file>
       [ -n "$TICK_BUF" ] || { [ -z "$TICK_RUN_ROOT" ] || tick_run_release "$TICK_RUN_ROOT" "$SESSION_ID" "$$"; exit "$rc"; }
       exec 1>&3 3>&-
       [ -z "${TICK_RESTART:-}" ] || say "$TICK_RESTART"
-      [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK (wave-38 T11; D13)
+      [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       # The watcher's pass asks whether the run waits only on the person, after the asks the line above counted.
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # EVERY STANDING HOLD RIDES THE UNCHANGED TICK (wave-35 T5; REQ-4 AC-4.4; D13). The backstop runs
+        # EVERY STANDING HOLD, AND A LANDING SAID ONCE, RIDES THE UNCHANGED TICK. The backstop runs
         # on every tick and says its NOT-LANDED lines into the buffer; an equal digest means the world
         # did not move, not that the duty is paid, so the holds it re-found print above the one line.
-        /usr/bin/grep '^poker: NOT-LANDED ' "$TICK_BUF" 2>/dev/null
+        /usr/bin/grep -E '^poker: (NOT-)?LANDED ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
-        # THE RUN'S LANDING LINE PRINTS IN THE RE-ARM SLOT, ABOVE THE BUFFER (wave-28 T14, T62, T68; D18, AC-10.4):
+        # THE RUN'S LANDING LINE PRINTS IN THE RE-ARM SLOT, ABOVE THE BUFFER:
         # the buffer ends with the decision line, which is the tick's last line, so this line is printed before it
-        # and never after. A landing moves no decision (RP4), so it never makes a tick changed: the line shows on the
+        # and never after. A landing moves no decision, so it never makes a tick changed: the line shows on the
         # ticks that print in full for another reason, and an `unchanged` tick stays the one line the Patrol ends on.
         [ -z "$TICK_LANDINGS" ] || say "$TICK_LANDINGS"
         [ -z "${TICK_RUNS_LINES:-}" ] || printf '%s\n' "$TICK_RUNS_LINES"
         cat "$TICK_BUF" 2>/dev/null
-        # A START IS TOLD BY THE TICK THAT PRINTED ITS LINE (wave-27 T37; review pass 36 S1).
+        # A START IS TOLD BY THE TICK THAT PRINTED ITS LINE.
         [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
       fi
       rm -f "$TICK_BUF" "$TICK_BUF.floor" 2>/dev/null
@@ -1043,14 +1089,14 @@ tick_watch_facts() {  # <file>
     # DISARM is terminal and a tick over the share names what holds the memory, so both always
     # print in full.
     #
-    # THE GATE (wave-25 T5; D7). A pending gate request raises the band to NOTIFY unless it is
+    # THE GATE. A pending gate request raises the band to NOTIFY unless it is
     # DISARM, which outranks it; the caller passes the band it reached without the gate and reads
     # the answer back from TICK_DECIDED. The hash takes that band and the keys of every request in
     # the gate file, raised or not, so the tick after the one that raised a request hashes the
     # same and prints the unchanged line; a new request is a new key and prints in full. No file,
     # or one with no request in it, adds nothing to the hash.
     #
-    # THE DUTY (wave-26 T15, REQ-4 AC-4.5; D16, research-R2 §3 P4). The task-list refresh is
+    # THE DUTY. The task-list refresh is
     # owed only when a `## Tasks` row's status or the ready set moved since the last tick: that
     # is what the ledger can fall behind on. A tick whose news is a progress file's age, a load
     # band or a roster row's liveness prints in full and owes nothing. `TICK_CHANGE` is that
@@ -1058,11 +1104,11 @@ tick_watch_facts() {  # <file>
     # into it too, so a tick that says `unchanged` has, by construction, nothing to reconcile.
     # A QUIET tick owes no reconcile for a status move: with a row open it prints WAITING, which
     # asks for nothing, and with none open there is nothing running to reconcile against
-    # (A-orch-4). It does owe one when the plan MOVED (`tick_plan_moved`, below). The stop wall's
+    # It does owe one when the plan MOVED (`tick_plan_moved`, below). The stop wall's
     # collector reads this line, so a turn is not refused for a chore with nothing behind it.
     tick_change_rows() {  # -> the plan's id|status lines in table order, then its ready set
       units_rows "$SCHED_PLAN" 2>/dev/null | awk -F'\t' 'NF { print $1 "|" $10 }'
-      printf 'ready=%s\n' "$(fill_ready_set "$SCHED_PLAN" 99999 0 2>/dev/null | tr '\n' ' ')"
+      printf 'ready=%s\n' "$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
     }
     # THE TASK LIST IS BUILT AT PLAN APPROVAL (steps/3.md) AND ONLY APPENDED TO AFTER. This line is
     # advice, no wall reads it: it is owed when the plan's `current:` was 3 at the last digest and is
@@ -1097,7 +1143,7 @@ tick_watch_facts() {  # <file>
       say "RECONCILE — the ## Tasks table grew since the last tick: add the task-list $([ "$k" -gt 1 ] && echo entries || echo entry) $e at the end of the list"
     }
     tick_conclude() {  # <decision before the gate>
-      local cur="" prev=""
+      local cur="" prev="" rows a b l
       TICK_DECIDED="$1"
       if [ -n "$TICK_GATE_NEW" ] && [ "$1" != DISARM ]; then
         TICK_DECIDED=NOTIFY
@@ -1107,10 +1153,16 @@ tick_watch_facts() {  # <file>
       fi
       TICK_CHANGE="none"
       if [ -n "${SCHED_PLAN:-}" ] && [ -f "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-        TICK_CHANGE="$(tick_plan_memoised tick_change_rows | cksum | awk '{ print $1 "-" $2 }')"
+        # The rows and the ready set are worked out once, and the fingerprint, the count and the ids read from them.
+        rows="$(tick_plan_memoised tick_change_rows; printf x)"; rows="${rows%x}"
+        read -r a b _ < <(printf '%s' "$rows" | cksum); TICK_CHANGE="$a-$b"
         TICK_PLAN_CUR="$(sched_plan_current "$SCHED_PLAN")"
-        TICK_PLAN_ROWS="$(tick_plan_memoised tick_change_rows | grep -vc '^ready=')"
-        TICK_PLAN_IDS="$(tick_plan_memoised tick_change_rows | grep -v '^ready=' | cut -d'|' -f1 | paste -sd, -)"
+        TICK_PLAN_ROWS=0; TICK_PLAN_IDS=""
+        while IFS= read -r l || [ -n "$l" ]; do
+          case "$l" in ready=*) continue ;; esac
+          [ "$TICK_PLAN_ROWS" -eq 0 ] || TICK_PLAN_IDS="$TICK_PLAN_IDS,"
+          TICK_PLAN_IDS="$TICK_PLAN_IDS${l%%|*}"; TICK_PLAN_ROWS=$((TICK_PLAN_ROWS + 1))
+        done < <(printf '%s' "$rows")
       fi
       if [ -n "$TICK_BUF" ]; then
         TICK_DIGEST="$( {
@@ -1119,34 +1171,38 @@ tick_watch_facts() {  # <file>
             "${NOTIFY_ROWS:-}" "${SCHED_FILL:-}" "${LEASE_TREES:-}"
           printf 'room=%s|current=%s\n' "${SCHED_GATE_ROOM:-}" "$cur"
           [ -z "$TICK_GATE_KEYS" ] || printf 'gate=%s\n' "$TICK_GATE_KEYS"
-          # THE RUNS (wave-30 T12): the full-run count and each live run of this roster, by name and id.
+          # The ask an ON-YOU tick names is news when it changes; its age is not.
+          [ -z "$TICK_ONYOU_KEY" ] || printf 'on-you=%s\n' "$TICK_ONYOU_KEY"
+          # THE RUNS: the full-run count and each live run of this roster, by name and id.
           [ -z "${TICK_RUNS_KEY:-}" ] || printf '%s\n' "$TICK_RUNS_KEY"
           # Which arm names each NOTIFY row: a second arm naming a row already named is news.
           [ -z "${TICK_NOTIFY_ARMS:-}" ] || printf 'arms=%s\n' "$TICK_NOTIFY_ARMS"
           printf '%s\n' "$VERDICT_OUT" | awk -F'|' "$_LINE_FIELDS_AWK"'
             $1 == "landing-verdict/v1" { print line_kv("name") "|" line_kv("state") "|" line_kv("acked") }' | LC_ALL=C sort
-          # A reader started without its checks: the whole line, and the ids beside it (T37; S1).
+          # A reader started without its checks: the whole line, and the ids beside it.
           [ -z "${US_NOTIFY_IDS:-}" ] || printf 'unchecked=%s\n' "$US_NOTIFY_IDS"
           awk '
             $1 != "poker:" { next }
             $2 == "note:" { print $3, $4, $5; next }
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT)$/ { print $2, $3, $4 }
+            $2 == "RETURNED" { print $2, $3, $4, $5 }
             # A whole run the tick started, or one it is waiting to start, is news: its head is in the line.
             $2 == "regression-run" { print $2, $3, $4 }
-            # An open check is told once (wave-28 T41; D33): a new one, or one settled, moves the hash.
+            # An open check is told once: a new one, or one settled, moves the hash.
             $2 == "FINDING" && $6 == "check" { print $2, $3, $6 }
           ' "$TICK_BUF" | LC_ALL=C sort
-        } | cksum | awk '{ print $1 "-" $2 }' )"
+        } | cksum )"
+        read -r a b _ <<< "$TICK_DIGEST"; TICK_DIGEST="$a-$b"
       fi
-      # THE STORED FINGERPRINT IS THE LAST ONE A DUTY WAS JUDGED AGAINST (wave-26 T32; review-6
-      # F1). A QUIET tick owes nothing, so it writes back the value it read: a status move it saw
+      # THE STORED FINGERPRINT IS THE LAST ONE A DUTY WAS JUDGED AGAINST.
+      # A QUIET tick owes nothing, so it writes back the value it read: a status move it saw
       # first is still owed by the next tick that can owe it. Through T15 every tick wrote its own,
       # and a move first seen while the run WAITED was used up. The whole-decision hash above still
       # takes this tick's own fingerprint, so a QUIET tick over a move prints in full. With no
       # value stored yet (the first tick after an arm), the QUIET tick's own is the baseline.
       TICK_CHANGE_STORE="$TICK_CHANGE"
-      if [ "$TICK_DECIDED" = QUIET ]; then
+      if [ "$TICK_DECIDED" = QUIET ] || [ "$TICK_DECIDED" = ON-YOU ]; then
         prev="$(tick_digest_field "$TICK_DIGEST_FILE" change)"
         [ -n "$prev" ] && TICK_CHANGE_STORE="$prev"
       fi
@@ -1161,17 +1217,17 @@ tick_watch_facts() {  # <file>
       fi
       TICK_SINCE="$(iso_now)"
       TICK_DUTY=none
-      # THE DUTY IS PRINTED (wave-26 T32; review-6 F2). It used to live only in the digest
+      # THE DUTY IS PRINTED. It used to live only in the digest
       # file, so the Patrol prompt asked for the refresh on a change the model could not see.
       # The prompt and the stop wall's refusal both name this line. A plan move is asked first,
-      # in its own words (wave-27 T37): a status change beside it is covered by the rebuild.
+      # in its own words: a status change beside it is covered by the rebuild.
       if tick_plan_moved; then
         TICK_DUTY=owed
         case "$TICK_RECONCILE" in
           step4) say "RECONCILE — the plan moved from approval into Step 4 since the last tick: TaskList, and add an entry for each row the list lacks" ;;
           *)     tick_grown_entries ;;
         esac
-      elif [ "$TICK_DECIDED" != QUIET ] && [ "$TICK_CHANGE" != "$(tick_digest_field "$TICK_DIGEST_FILE" change)" ]; then
+      elif [ "$TICK_DECIDED" != QUIET ] && [ "$TICK_DECIDED" != ON-YOU ] && [ "$TICK_CHANGE" != "$(tick_digest_field "$TICK_DIGEST_FILE" change)" ]; then
         TICK_DUTY=owed
         say "RECONCILE — a ## Tasks status or the ready set changed since the last tick: TaskList, and bring the task list in line with the plan"
       fi
@@ -1179,7 +1235,7 @@ tick_watch_facts() {  # <file>
       return 0
     }
 
-    # THE RANKED BAND, ONE COPY FOR BOTH ARMS THAT DECIDE (REQ-10 AC-10.2, D5; wave-26 T59). The
+    # THE RANKED BAND, ONE COPY FOR BOTH ARMS THAT DECIDE. The
     # roster arm and the armed first tick both rank this tick's contributors here, so the
     # decision line agrees with what the tick printed whichever arm printed it: a first tick
     # that named a FILL decides FILL, with the same `fill=` field. The ranking and its reasons
@@ -1189,23 +1245,48 @@ tick_watch_facts() {  # <file>
       [ -n "$SD_ORDER_NAMES" ] && TICK_DECISION=STANDDOWN
       [ -n "${SCHED_FILL:-}" ] && TICK_DECISION=FILL
       [ -n "$NOTIFY_ROWS" ] && TICK_DECISION=NOTIFY
-      # A PENDING GATE REQUEST IS THE THIRD CONTRIBUTOR (wave-25 T5; D7): tick_conclude raises the
+      # ON-YOU IS QUIET THAT ONLY THE PERSON CAN END (`tick_waits_only_on_person`), decided before the hash so a wait
+      # that begins or ends moves it. A gate request raises the band to NOTIFY, so a tick holding one is never ON-YOU.
+      if [ "$TICK_DECISION" = QUIET ] && [ -z "$TICK_GATE_NEW" ] && tick_waits_only_on_person; then
+        TICK_DECISION=ON-YOU; tick_on_you_ask
+      fi
+      # A PENDING GATE REQUEST IS THE THIRD CONTRIBUTOR: tick_conclude raises the
       # band to NOTIFY for it, so the band is read back from there.
       tick_conclude "$TICK_DECISION"
       TICK_DECISION="$TICK_DECIDED"
+    }
+    # tick_on_you_ask -> TICK_ONYOU, the oldest ask on the person as `<key> open <age>, holds <what>` and how many more,
+    # and TICK_ONYOU_KEY its key, read from the gather the predicate just read.
+    tick_on_you_ask() {
+      local k h e n age=""
+      IFS=$'\t' read -r k h e n <<< "$(printf '%s\n' "${SG_ASKS:-}" | awk -F'\t' '
+        NF >= 2 && $1 != "" && ($5 == "" || $5 == "user") { n++
+          if (k == "" || ($6 ~ /^[0-9]+$/ && (e !~ /^[0-9]+$/ || $6 + 0 < e + 0))) { k = $1; h = $2; e = $6 } }
+        END { if (n) printf "%s\t%s\t%s\t%d\n", k, h, (e == "" ? "-" : e), n }')"
+      case "$e" in ''|*[!0-9]*) ;; *) age=" $(fmt_age "$(( $(time_now) - e ))")" ;; esac
+      TICK_ONYOU_KEY="$k"
+      TICK_ONYOU="${k} open${age}, holds ${h:-nothing}"
+      [ "${n:-1}" -le 1 ] || TICK_ONYOU="${TICK_ONYOU}; and $((n - 1)) more on you"
+    }
+    # tick_on_you_say -> the ON-YOU sentence, and the no-channel line when no channel is declared.
+    tick_on_you_say() {
+      local u
+      say "ON-YOU — the run waits only on you: ${TICK_ONYOU}"
+      declare -F owed_unheard >/dev/null 2>&1 && u="$(owed_unheard)" && say "$u"
+      return 0
     }
     # THE FILL BAND'S OWN SENTENCE. The `poker: FILL <ids>` line the duty wall reads was printed
     # by the scheduler where it was decided; this says what the decision line then says, so the
     # two channels agree on one tick (D5).
     #
-    # AND THE READY ROWS BEHIND THE GAP (wave-28 T74; A-orch-226). The rows the width parked (`WAIT <id> — ready; no
+    # AND THE READY ROWS BEHIND THE GAP. The rows the width parked (`WAIT <id> — ready; no
     # writer slot free`) are named too, because a FILL row made to wait frees its slot and the stop wall then asks
     # for them, in the same turn. The `poker: FILL <ids>` line keeps its own ids.
     tick_fill_sentence() {
       say "FILL — ${SCHED_FILL} named for dispatch; the decision line carries them${SCHED_BEHIND:+ · behind the gap: ${SCHED_BEHIND} — a FILL row made to wait frees its slot for them; dispatch them, or make each wait, in the same turn}."
     }
 
-    # THE STOP ORDERS THIS TICK OWES, written once the decision is known (wave-24 T7; D1, D4). An
+    # THE STOP ORDERS THIS TICK OWES, written once the decision is known. An
     # unchanged tick writes none: the stop wall reads its stand-down set off this tick's orders,
     # and a turn told only "unchanged" must not be refused for a STANDDOWN it was never shown.
     # The answer the last turn gave stands until a fact moves.
@@ -1226,7 +1307,8 @@ tick_watch_facts() {  # <file>
     }
 
     # The sweeper is this script's sibling — same resolution as hooks/landing-gate.sh's.
-    SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
+    case "$0" in */*) TICK_HERE="${0%/*}" ;; *) TICK_HERE=. ;; esac
+    SWEEPER="$(cd "$TICK_HERE" 2>/dev/null && pwd)/session-sweeper.sh"
     if [ ! -f "$SWEEPER" ]; then
       die "REFUSED — sibling hooks/session-sweeper.sh not found; nothing was read."
       exit 2
@@ -1235,12 +1317,12 @@ tick_watch_facts() {  # <file>
     # value is the reading it does from the roster; a missing sibling costs the stand-down
     # its order (and says so, once, on the row it was for) rather than costing the session
     # its tick. The sweeper above is required because nothing can be decided without it.
-    ORDERS="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/stop-orders.sh"
+    ORDERS="$(cd "$TICK_HERE" 2>/dev/null && pwd)/stop-orders.sh"
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
 
-    # ---------- THE LINE'S STANDING REDS AND STALLED ENTRIES, EACH TOLD ONCE (wave-28 T5; D8) ----------
+    # ---------- THE LINE'S STANDING REDS AND STALLED ENTRIES, EACH TOLD ONCE ----------
     #
     # `ready` (lib/line.sh) appends `standing` when a red fails at the accepted head too, so the
     # branch's and not a row's, and `stalled` when an entry's suite twice gave no verdict and `ready`
@@ -1272,30 +1354,44 @@ tick_watch_facts() {  # <file>
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || bionic_need line.sh line_lines
-    if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC" && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_value >/dev/null 2>&1; then
-      lt_f() { line_value "$LT_EV" "$1"; }   # <key> -> its value in the event
+    # One read of the record serves the notes and the landing line below: its standing, stalled and published events,
+    # and each return its row has not been ready again since, which is owed until it is; those told already are left
+    # out, and a last line `landed` says the record holds a landing.
+    LT_EVS=""; LT_SEED=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
+    if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
+      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' -v tf="$LT_TF" "${_LINE_FIELDS_AWK:-}"'
+        BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
+        { e = line_ev() } e == "published" { p = 1 }
+        (e == "standing" || e == "stalled" || e == "published") && !($0 in t)
+        e == "ready" || e == "published" || e == "returned" { o[line_kv("row")] = (e == "returned" ? $0 : "") }
+        END { for (r in o) if (o[r] != "" && !(o[r] in t)) print o[r]; if (p) print "landed" }' 2>/dev/null)"
+      # A session's first read of the line tells no landing that stood before it.
+      [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || : >> "$LT_TOLD"; }
+    fi
+    if [ -n "$LT_EVS" ] && [ -n "$LT_TF" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_field >/dev/null 2>&1; then
+      lt_f() { line_field "$LT_EV" "$1"; }   # <key> -> its value in the event
       while IFS= read -r LT_EV; do
-        [ -n "$LT_EV" ] || continue
-        [ -f "$LT_TOLD" ] && /usr/bin/grep -qxF -- "$LT_EV" "$LT_TOLD" && continue
-        case "$(lt_f ev)" in
+        line_field_v LT_E "$LT_EV" ev || continue
+        case "$LT_E" in
           standing) LT_H="$(lt_f head)"
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
-          *) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
+          stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
+          returned) say "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" ;;
+          *) line_field_v LT_E "$LT_EV" kind; [ "$LT_E" != queue ] || [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;;
         esac
         printf '%s\n' "$LT_EV" >> "$LT_TOLD"
       done <<EOF
-$(line_lines "$LT_REC" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'{ e = line_ev() } e == "standing" || e == "stalled"' 2>/dev/null)
+$LT_EVS
 EOF
     fi
-    # THE RUN'S LANDING LINE (wave-28 T14; D18): the report's first line, once the record holds a landing.
+    # THE RUN'S LANDING LINE: the report's first line, once the record holds a landing.
     # It is printed by the exit trap above the buffer, in the re-arm slot, so the decision stays the last line, and it enters no hash.
-    if [ -n "$LT_REC" ] && { line_lines "$LT_REC" 2>/dev/null | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "published" { f = 1 } END { exit !f }' 2>/dev/null \
-      || landing_unmeasured "$LT_REC"; }; then
-      TICK_LANDINGS="$(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null | head -1)"
+    if [ -n "$LT_REC" ] && { case "$LT_EVS" in landed|*$'\n'landed) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
+      IFS= read -r TICK_LANDINGS < <(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null)
     fi
     [ -z "$LT_REC" ] || tick_owed_goals "$POKER_RUN_PLAN" "$LT_REC"
 
-    # ---------- THE GATE REQUESTS, READ ONCE (wave-25 T5, REQ-4 AC-4.3; D7) ----------
+    # ---------- THE GATE REQUESTS, READ ONCE ----------
     #
     # Read here, above every arm that decides, so the armed tick before any dispatch and the
     # DISARM tick see the same requests as the full one. `gate_requests` (above) says which are
@@ -1313,7 +1409,7 @@ EOF
       TICK_GATE_KEYS="$(printf '%s\n' "$TICK_GATE_ROWS" | awk -F'\t' 'NF { printf "%s%s", (n++ ? "," : ""), $1 }')"
       TICK_GATE_NEW="$(printf '%s\n' "$TICK_GATE_ROWS" | awk -F'\t' '$2 == "new"')"
     fi
-    # THE GATE ITEM'S CLOSER (wave-33 T12; REQ-2 AC-2.3, D2): a `gate:<key>` item on the person's
+    # THE GATE ITEM'S CLOSER: a `gate:<key>` item on the person's
     # ledger is closed when the gate is no longer raised, which is when its key is not in the keys
     # just read (`gate_raised=` for the next digest). A request that left the gate file, or a gate
     # file that is gone, closes its item; a request still in the file keeps its item, and the
@@ -1340,7 +1436,7 @@ EOF
     # says what the turn owes, then one line per request this tick raises, asker, category and
     # command head. A request already raised prints nothing; the file still holds it.
     #
-    # EACH GATE LINE IS OWED TO THE PERSON (wave-33 T11; REQ-2 AC-2.3, D2): the request opens
+    # EACH GATE LINE IS OWED TO THE PERSON: the request opens
     # `gate:<key>` on the person's ledger, the key `gate_raised=` keeps, carrying the line printed,
     # and the tick sends the gate items it opened through the one sender, once each. The send is
     # silent and never fatal, so the lines above and the exit code are what they were.
@@ -1394,16 +1490,16 @@ EOF
 
     TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""
     # THE CADENCE HALF OF THE NOTIFY DETAIL, kept apart from the duration half so each gets
-    # the sentence that describes it and the machine line gets both (REQ-10 AC-10.1).
+    # the sentence that describes it and the machine line gets both.
     QUIET_DETAIL=""
-    # THE MET LINEAGES THIS SESSION HAS NOT CLOSED (T22, A-orch-33). `payload/scripts/lib/stop.sh`
+    # THE MET LINEAGES THIS SESSION HAS NOT CLOSED. `payload/scripts/lib/stop.sh`
     # used to refuse the end of a Patrol turn until the transcript showed a ListAgents call —
     # a chore demanded of the model before a gate would judge, which is the rule ADR-024
     # exists to end. The obligation behind it was real: eighteen finished agents once sat
     # idle on one panel because nobody stopped them. It is answered here instead, from the
     # roster, by the one process that already walks every row and every verdict.
     STANDDOWN_NAMES=""
-    # THE NAMES THIS SESSION HAS ALREADY CLOSED, carried out of the walk (T1, D2). Two
+    # THE NAMES THIS SESSION HAS ALREADY CLOSED, carried out of the walk. Two
     # readers below need it — the stand-down arm, which must not close a row twice, and the
     # DUPLICATE-START tell, which repeated for the life of the session because it applied no
     # ack filter at all. The verdict line this loop is already reading is the one place that
@@ -1438,9 +1534,9 @@ EOF
     # tick's own acks. So a MET row gone from a fresh panel is closed and not counted, and a
     # MET row still listed is counted until its ack.
     TICK_UNACKED_NAMES=""
-    # THE NAMES A GONE-AGENT REPORT CAN NAME (wave-19 audit V-2 delta review R2-6). An UNMET,
+    # THE NAMES A GONE-AGENT REPORT CAN NAME. An UNMET,
     # STILL-LIVE or AMBIGUOUS row that is unacked and whose agent a fresh panel does not list
-    # now holds a `TICK_OCCUPIED` slot (A-T2.13) with nothing pointing at the closer T1e
+    # now holds a `TICK_OCCUPIED` slot with nothing pointing at the closer T1e
     # built. This is the candidate set the stand-down arm below checks against the panel it
     # already warms for `$STANDDOWN_NAMES`; it names MET rows only, so the two sets never
     # overlap. The report never acks: the tick has no authority over an UNMET verdict (ADR-003),
@@ -1492,14 +1588,14 @@ EOF
 
       case "$RSTATE" in
         MET|WAIVED)
-          # EVERY MET ROW IS A CANDIDATE, SWEPT OR NOT (T10, A-orch-20). A `landing-swept/v1`
+          # EVERY MET ROW IS A CANDIDATE, SWEPT OR NOT. A `landing-swept/v1`
           # marker records that a landing was SEEN, not that the agent LEFT: for a teammate it
           # is written at its own SubagentStop — the moment it reports — while it is still on
           # the panel. Excluding a swept name here made the common shape at the end of a batch
           # (every writer landed, still idle on the panel) print nothing, which is the 1.7.1
           # pile-up this arm exists to end. Presence is the panel's fact alone (spec
           # §Assumptions), and the marker never closes a name either: only the ack does
-          # (wave-19 T1, ADR-034 d1), which the close below writes when a fresh panel shows
+          # which the close below writes when a fresh panel shows
           # the agent gone.
           if [ "$RSTATE" = "MET" ]; then
             STANDDOWN_NAMES="${STANDDOWN_NAMES}${STANDDOWN_NAMES:+ }$(clean "$RNAME")"
@@ -1535,7 +1631,7 @@ EOF
         | grep -F "|name=${RNAME}|" | tail -1)"
       [ -n "$ROW_LINE" ] || continue
 
-      # ---- A LIVE RUN COMES FIRST (wave-39 T22; REQ-16 AC-16.1; D21): a row whose landing carrier lives or for whose
+      # ---- A LIVE RUN COMES FIRST: a row whose landing carrier lives or for whose
       # agent the gate holds an open request is ACTIVE, and neither arm below reads its mtimes. Its row stays open above.
       row_live_run "$ROW_LINE" && continue
 
@@ -1558,7 +1654,7 @@ EOF
         fi
       fi
 
-      # ---- ARM 2: QUIETER THAN ITS OWN DECLARED CADENCE (REQ-10 AC-10.1; D9). The read the
+      # ---- ARM 2: QUIETER THAN ITS OWN DECLARED CADENCE. The read the
       # Patrol prompt has promised since wave-01 and no code took: the row's `progress=` and
       # `cadence=` through `observe_class`, with the mtime that decided it printed beside the
       # verdict so the reader can check it. A row is named ONCE however many arms found it.
@@ -1593,8 +1689,8 @@ EOF
           [ -n "$BS_ID" ] || continue
           case "$BS_WT" in *[A-Za-z0-9]*) tick_unlanded_tree "$BS_ID" "$BS_AGENT" "$BS_FILES" "$BS_WT"; continue ;; esac
           ! units_writes_head "$BS_FILES" || continue
-          # AN UNREAD RULING HOLDS THE ROW AND PAGES THE PERSON (wave-34 T4; REQ-3 AC-3.1, AC-3.2; D13, D4
-          # option 1). The writer has ended, so a ruling it never read is read by nobody here: the backstop
+          # AN UNREAD RULING HOLDS THE ROW AND PAGES THE PERSON.
+          # The writer has ended, so a ruling it never read is read by nobody here: the backstop
           # reads the rulings of the row's writer (`row_writer`, `ready`'s answer) without stamping them
           # (lib/roster.sh `ruling_unread`), lands nothing, and opens `ruling:<id>` on the person's ledger,
           # which an open item keeps as it is, so one item and one send per ruling however many ticks hold
@@ -1644,8 +1740,8 @@ BACKSTOP_ROWS
         # THE JUDGMENT BEFORE THE QUESTION: an integrate row's wait on the reviews is met only by the tick's judgment of
         # the run's facts at the working head (UNITS_FACTS_STATE), so the ready set is asked once that judgment is made.
         # `sched_budget_read` keeps it for the plan, and the scheduler below reads the same answer, so a tick judges once.
-        sched_budget_read "$REPO_REAL" "$SESSION_ID"
-        TICK_OWN_READY=" $(fill_ready_set "$POKER_RUN_PLAN" 99999 0 2>/dev/null | tr '\n' ' ') "
+        sched_budget_read "$REPO_REAL" "$SESSION_ID"; fill_merge_hold_keep "${SCHED_PLAN:-}"
+        TICK_OWN_READY=" $(tick_words fill_ready_set "$POKER_RUN_PLAN" 99999 0) "
         while IFS=$'\t' read -r BS_ID BS_KIND; do
           [ -n "$BS_ID" ] || continue
           case "$TICK_OWN_READY" in *" $BS_ID "*) : ;; *) continue ;; esac
@@ -1677,7 +1773,7 @@ BACKSTOP_ROWS
           fi
         done <<< "$(units_points "$POKER_RUN_PLAN" 2>/dev/null)"
       fi
-      # THE PAGE CLOSES WHEN NO ROW WAITS ON IT (wave-34 T4; REQ-3 AC-3.1, D13). An open `ruling:<id>`
+      # THE PAGE CLOSES WHEN NO ROW WAITS ON IT. An open `ruling:<id>`
       # stands while its ruling is unread and some active row's writer (`row_writer`, the backstop's own
       # answer) is the ruling's writer. A ruling shown closes its item where it is stamped (lib/roster.sh
       # `ruling_page_close`); this closes the rest at the next tick: the row re-dispatched to another
@@ -1717,7 +1813,7 @@ TICK_RULING_ROWS
     # that a gate would let the turn end — and never named a single thing to do about what
     # it saw.
     #
-    # THE ARM MOVED DOWN (T1, D1/D2). It used to print here, from the roster alone, and say
+    # THE ARM MOVED DOWN. It used to print here, from the roster alone, and say
     # `TASKSTOP <name>`. The roster alone cannot tell the two cases apart: a MET row whose
     # agent is STILL LISTED is somebody's TaskStop to make, and a MET row whose agent is GONE
     # is a row nothing will ever close — the adopted-MET case, named on every tick forever
@@ -1725,12 +1821,12 @@ TICK_RULING_ROWS
     # below, so the decision is taken there and `$STANDDOWN_NAMES` is what carries the
     # candidates to it.
 
-    # ---------- THE LIVE SET TRIMS `open=` AND THE FILL (S19, auditor F-14) ----------
+    # ---------- THE LIVE SET TRIMS `open=` AND THE FILL ----------
     #
     # THE DEFECT. The spec's ownership table names this tick a rendering surface of the LIVE
     # AGENT SET; it read no such thing. It counted roster rows by sweeper verdict, while the
     # dispatch wall counts a row open only while the harness still calls its agent live
-    # (AC-27). One row, two answers: a finished-but-unstopped teammate is NOT open to the
+    # One row, two answers: a finished-but-unstopped teammate is NOT open to the
     # wall and WAS open here, so the Patrol could print a FILL the wall was about to refuse
     # — or withhold one it would have allowed. The number below is now the wall's number,
     # because both sides ask the same function.
@@ -1814,11 +1910,11 @@ $OPEN_NAMES
 EOF
         [ -n "$TICK_LIVE_STATE" ] || OPEN="$TICK_OPEN_LIVE"
 
-        # ---------- THE DUPLICATE-SESSION TELL (AC-4.3, T21) ----------
+        # ---------- THE DUPLICATE-SESSION TELL ----------
         #
         # THE CLAIM WAS PROSE ONLY. skills/canonical-sdlc/dispatch.md promises "A listed agent
         # with NO ledger row is surfaced as a duplicate-session tell, never silently stopped",
-        # and nothing computed it. Chris, 2026-09-14 (A-orch-29): "Add a test" — the tell
+        # and nothing computed it. Chris, 2026-09-14: "Add a test" — the tell
         # becomes tick machinery, with its own test.
         #
         # THE QUESTION, for every name THIS session's ListAgents answer calls live: does ANY
@@ -1845,7 +1941,7 @@ EOF
         # (no tell, and still zero extra calls; S19I is not testing this feature).
         #
         # ONLY WHEN THE ANSWER CARRIES A SET. NONE reads as an empty set here exactly as it
-        # does for the trim above (AC-4.1: the tick never demands a ListAgents call), and a
+        # does for the trim above, and a
         # STALE answer still names a real — if possibly outdated — live set worth surfacing,
         # the same asymmetry `live_agents`'s own header documents.
         TICK_DUP_SET="$_LA_CACHE_OUT"
@@ -1886,7 +1982,7 @@ EOF
     # hooks/execution-recorder.sh journals `status=duplicate-start` when one agent id starts a
     # SECOND time in this session — a resumed copy working a contract the first process still
     # holds. That row was accepted as the answer BECAUSE a SubagentStart hook cannot block
-    # (A-T22.4): the door that closes is the dispatch wall, one event earlier, and the record
+    # the door that closes is the dispatch wall, one event earlier, and the record
     # exists so that somebody SEES the case the door was not asked about. Until this block
     # nothing read the field: the DUPLICATE-SESSION tell above asks a different question — a
     # live name NO roster of this project carries — and a duplicate start is carried by `name=`
@@ -1900,7 +1996,7 @@ EOF
     # would hide the second. It is a TELL and nothing else — no stop, no roster write, no
     # effect on FILL, QUIET, NOTIFY or `open=`.
     #
-    # THE TWO MARKS THAT CLOSE A ROW CLOSE THIS TELL TOO (T1, D2). Until 1.8.0 this loop
+    # THE TWO MARKS THAT CLOSE A ROW CLOSE THIS TELL TOO. Until 1.8.0 this loop
     # applied NO ack filter and NO swept filter, and the roster is append-only with nothing
     # that ever supersedes the row — so the tell repeated on every tick for the life of the
     # session, long after the duplicate process was gone, and no act available to the reader
@@ -1936,13 +2032,13 @@ EOF
     fi
     [ "$DUP_START_NAMES" = "|" ] && DUP_START_NAMES=""
 
-    # ---- BEGIN a reader started without its checks (wave-27 T38; review pass 31 F2) ----
+    # ---- BEGIN a reader started without its checks ----
     # hooks/execution-recorder.sh appends `start-unchecked/v1|event=start|…` to the roster when a
     # reader's start could not be placed and its candidates carry different `questions=`: no
     # checks file was pushed, and its own log line is stderr nobody reads. The tick says so ONCE
     # per agent id and writes `event=told` beside it, so the orchestrator stops that reader and
     # dispatches it again. Nothing else: no stop, no ack.
-    # THE LINE IS HASHED WHOLE, AND TOLD ONLY ONCE PRINTED (wave-27 T37; review pass 36 S1). Under
+    # THE LINE IS HASHED WHOLE, AND TOLD ONLY ONCE PRINTED. Under
     # its kind alone every such line hashed as `NOTIFY — a`, so a second reader's line on a later
     # tick left the decision unchanged, was dropped, and was still marked told. Now `tick_conclude`
     # hashes the whole line and the agent ids in US_NOTIFY_IDS (two readers of one role and one
@@ -1970,7 +2066,7 @@ EOF
     fi
     # ---- END a reader started without its checks ----
 
-    # ---------- THE STAND-DOWN: the tick names it, and writes the order (T1; D1, D2) ------
+    # ---------- THE STAND-DOWN: the tick names it, and writes the order ------
     #
     # THE DEFECT IT ENDS. `TASKSTOP <name>` was a tell and nothing else. The reader who acted
     # on it then met the stop gate, which refuses a stop of a live agent whose contract it
@@ -1982,7 +2078,7 @@ EOF
     # was named on every tick, forever, for an agent that had been gone for hours.
     #
     # THE PANEL IS WHAT SEPARATES THEM, and it is the fact this tick already holds — read
-    # alone, never stood in for by the `landing-swept/v1` marker (T10, A-orch-20): that marker
+    # alone, never stood in for by the `landing-swept/v1` marker: that marker
     # records a landing SEEN, and for a teammate it is written at its own SubagentStop while it
     # is still on the panel, so "swept" is not "gone".
     #
@@ -2010,7 +2106,7 @@ EOF
     # every session before its first ListAgents) the tick does NEITHER thing: it neither
     # names a row for a stop it cannot justify nor closes one on evidence it does not have.
     #
-    # FRESH ONLY (A-orch-31, T6). This arm used to take the same FRESH/STALE asymmetry the
+    # FRESH ONLY. This arm used to take the same FRESH/STALE asymmetry the
     # read-only DUPLICATE-SESSION tell above takes — "a stale answer still names a real, if
     # slightly old, set of agents" — but that reasoning does not survive contact with a WRITE.
     # Measured 20:55Z: a STALE reading (the panel's last-known answer, not a fresh one) still
@@ -2064,7 +2160,7 @@ EOF
         for SD_NAME in $STANDDOWN_NAMES; do
           case "$SD_PANEL" in
             *"|${SD_NAME}|"*)
-              # A HELD ROW IS ANSWERED ALREADY (wave-24 T7; D1, ADR-041 d1). Its latest row
+              # A HELD ROW IS ANSWERED ALREADY. Its latest row
               # carries the orchestrator's `held=<at> <reason> fp=<fingerprint>`; while the
               # fingerprint computed now is the one recorded, the tick prints the hold and writes
               # no order. A changed fingerprint falls through to the stand-down, writing nothing
@@ -2091,7 +2187,7 @@ EOF
               case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
               ! tick_panel_unseen "$SD_NAME" || continue
               SD_CLOSED="${SD_CLOSED}${SD_NAME}|"
-              # THE ACK IS THE CLOSE (wave-19 T1; D2, ADR-034 d1). Skipped only for a name the
+              # THE ACK IS THE CLOSE. Skipped only for a name the
               # ledger already closed — the verdict walk records those in TICK_ACKED_NAMES —
               # never for a `landing-swept/v1` marker: the marker says a landing was SEEN, and
               # skipping on it left every writer that declared an artifact and reported open for
@@ -2133,9 +2229,9 @@ EOF
           fi
         done
 
-        # THE GONE REPORT (wave-19 audit V-2 delta review R2-6). An unacked, not-MET/WAIVED
+        # THE GONE REPORT. An unacked, not-MET/WAIVED
         # row whose agent this fresh panel does not list now holds a `TICK_OCCUPIED` slot
-        # (A-T2.13) with nothing pointing at the fix: T1e's `stopped` close. This is a
+        # with nothing pointing at the fix: T1e's `stopped` close. This is a
         # NOTIFY-band report only — never an ack, never an order — because the tick has no
         # authority to decide an UNMET verdict is done (ADR-003); closing one is the human
         # verb's job alone. Printed in the same place the STANDDOWN lines print, so it never
@@ -2147,7 +2243,7 @@ EOF
         # refuses AMBIGUOUS unconditionally, and refuses a STILL-LIVE row whose own detail
         # names a claimed process pattern still matching a live process — a fact about a real
         # OS process the panel cannot speak to (hooks/stop-orders.sh:618-663, T1g/A-T1.13).
-        # `stopped` is not exposed as a sourceable predicate (A-T2.18), so its acceptance
+        # `stopped` is not exposed as a sourceable predicate, so its acceptance
         # rule is mirrored here rather than re-derived, kept beside this comment so the two
         # copies are found together. A row the verb WILL close prints the verdict it actually
         # holds (never a hardcoded "UNMET") and the runnable command; a row the verb WILL
@@ -2165,7 +2261,7 @@ EOF
               SD_VERDICT="UNMET"
               ;;
             FOLLOW-UP)
-              # MET, with a message the agent never answered (wave-20 T9, Δ8): gone from a
+              # MET, with a message the agent never answered: gone from a
               # fresh panel, the reply cannot come, and `stopped` closes it `landed`.
               SD_VERDICT="FOLLOW-UP (met; the follow-up went unanswered)"
               ;;
@@ -2199,7 +2295,7 @@ EOF
         # GONE report is sitting in the candidate sets above) but the panel reading is not
         # fresh enough to trust with a write or a report. One line, said once, never a
         # STANDDOWN, a GONE report, an order or an ack.
-        # NAMED, AND TRUTHFUL ABOUT WHY (wave-20 T9, REQ-4, AC-4.5; consumer report #11). The
+        # NAMED, AND TRUTHFUL ABOUT WHY. The
         # line names every row it held back — the union of the three candidate sets, once each
         # — so the operator knows which agent waits on a ListAgents. `stale` is a reading that
         # exists but predates the last prompt (`live_agents` rc 3); no answer at all (rc 4) or
@@ -2216,7 +2312,7 @@ EOF
     # ack that WROTE counts as a close: a refused `ack` left the row open, and the wall will
     # count it too.
     #
-    # THE WRITERS AMONG THEM (wave-24 T10, REQ-7 AC-7.1, D11). A read-only role holds no writer
+    # THE WRITERS AMONG THEM. A read-only role holds no writer
     # slot, so it is not occupancy: the names go through `budget_open_writers`
     # (payload/scripts/lib/roster.sh), the same function the dispatch wall counts its `open=`
     # with, and a Patrol that read a researcher as a full seat would hold a FILL the wall
@@ -2293,7 +2389,7 @@ EOF
     tick_point_start() {
       local plan="$1" head="$2" pt="" id pts h8 name hold wb co docs rel l row poker cmd out log
       declare -F units_points >/dev/null 2>&1 && declare -F proof_points >/dev/null 2>&1 || return 1
-      pts=" $(proof_points "$plan" 2>/dev/null | cut -f1 | tr '\n' ' ') "
+      pts=" "; while IFS=$'\t' read -r l _; do pts="$pts$l "; done < <(proof_points "$plan" 2>/dev/null)
       while IFS=$'\t' read -r id _; do
         [ -n "$id" ] || continue
         case " ${SCHED_READY_ALL:-} " in *" $id "*) : ;; *) continue ;; esac
@@ -2474,7 +2570,7 @@ EOF
 
     # ─────────────────────────────────────── the scheduler, defined once for two callers
     #
-    # ONE SITE, TWO ARMS (wave-26 T59; REQ-6 AC-6.6). The gate line, the budget and the
+    # ONE SITE, TWO ARMS. The gate line, the budget and the
     # scheduler's body below are what every tick that decides prints its
     # FILL, RANGE, WAIT and CHAIN lines from. The armed first tick (no roster yet, just below)
     # exits above the place this is called on every other tick, so it calls it too: the one tick
@@ -2488,39 +2584,41 @@ EOF
 
     # The plan and its budget, read once. Both may be absent — a project with no plan, or a
     # plan written before Step 0 ever probed — and the tick then fills nothing and says why.
-    # The budget is a MEASUREMENT Step 0 writes (wave-19 REQ-3, ADR-035): the governing-skill
+    # The budget is a MEASUREMENT Step 0 writes: the governing-skill
     # hook refuses a plan Write without it, so an absent key here is a backstop the note
     # below names, and the stop wall refuses the turn on the same absence.
     #
     # THE SAME RUN THE DECISION ABOVE WAS TAKEN ON. `resolve_run` answers once per tick, so
     # a session bound to its own plan fills from its own task table and quotes its own
     # ceiling — a tick that stood its ground correctly and then filled the neighbour's
-    # tasks would be worse than either failure alone (AC-1).
+    # tasks would be worse than either failure alone.
     sched_budget_read "$REPO_REAL" "$SESSION_ID"
+    # The tick writes no merge hold, so its register is asked once for every fill below.
+    fill_merge_hold_keep "${SCHED_PLAN:-}"
 
-    # THE SCHEDULER'S BODY, RUN UNDER ONE PARSE OF THE TABLE (wave-21 T13; review-bed/perf).
+    # THE SCHEDULER'S BODY, RUN UNDER ONE PARSE OF THE TABLE.
     # The holds, the findings and the ready set are three questions of one table; asked bare
     # they parsed it four times a tick. Defined here and called once, just below its body, so
     # every assignment it makes is this shell's — nothing in it runs in a subshell.
     tick_schedule() {
     # THE REPORT, AND THE CEILINGS IT IS TAKEN AGAINST — both in `gate_report` above, which
-    # the DISARM arm, exiting above this block, calls for itself (AC-17, Step-6 review C-5);
+    # the DISARM arm, exiting above this block, calls for itself;
     # the armed first tick calls this whole scheduler instead (T59).
     # The budget read is memoized, so reaching it a second time here costs one plan read.
     gate_report "$REPO_REAL" "$SESSION_ID"
 
-    # THE HOLDS AND THE LEDGER, BEFORE ANY ARM (wave-21 T13). Every arm below — no plan, an
+    # THE HOLDS AND THE LEDGER, BEFORE ANY ARM. Every arm below — no plan, an
     # unreadable `current:`, Step-3 approval pending, no budget, no room at the gate, a fill —
     # gets them once, here, and none prints them again.
     tick_plan_report
 
-    # THE UNTRIMMED READY SET, ASKED ONCE FOR EVERY ARM (wave-26 T13; review-6 F3). The WAIT
+    # THE UNTRIMMED READY SET, ASKED ONCE FOR EVERY ARM. The WAIT
     # lines read it, and so does the WAITING line below the decision: "nothing ready" is said
     # only when this is empty. A row that is ready and not offered — a full writer budget, a
     # machine HOLD — is not "nothing ready".
     SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_OWED=""; SCHED_IDLE_SLOTS=""
     if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-      SCHED_READY_ALL="$(fill_ready_set "$SCHED_PLAN" 99999 0 2>/dev/null | tr '\n' ' ')"
+      SCHED_READY_ALL="$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
     fi
 
     # ── FILL. gap = the GATE's width − RUNNING, ready = pending tasks whose deps all landed.
@@ -2530,7 +2628,7 @@ EOF
     # the loop's own count rather than a second walk, because two definitions of "running"
     # in one file is the drift the count exists to prevent.
     #
-    # THE APPROVAL GATE COMES FIRST, ahead of the budget/readiness checks below (AC-5). A
+    # THE APPROVAL GATE COMES FIRST, ahead of the budget/readiness checks below. A
     # plan below `current: 4` has not passed Step 3, and no reading of the budget or the
     # task table changes that — so this is a wall in front of the rest of the arm, not one
     # more branch beside them.
@@ -2545,13 +2643,13 @@ EOF
     # RUNG, which falls back to the ceiling — there is no safe fallback for "did Step 3
     # pass," only "no."
     #
-    # ONE LEDGER SHAPE (wave-31 T5; D2): `fill_step_token` answers the step number or nothing,
+    # ONE LEDGER SHAPE: `fill_step_token` answers the step number or nothing,
     # at every scale, and the withhold above is that empty answer.
     # ONE READ OF THE RUN'S FACTS FOR THE WHOLE TICK: `gate_report` loaded the step and the
     # approval from the reader in this shell, so every `$( )` reader below — the step, the
     # approval gate, the unreadable report, the ready set — inherits the one answer.
     #
-    # AN UNREADABLE BOUND PLAN FILLS NOTHING, AND SAYS WHICH PLAN (wave-20 T1, REQ-2). Its
+    # AN UNREADABLE BOUND PLAN FILLS NOTHING, AND SAYS WHICH PLAN. Its
     # `current:`, its approval and its task table are all unreadable, and no other plan is
     # read in its place; the three reads below are skipped so the line names the cause
     # rather than a symptom ("current: unreadable (none)").
@@ -2587,13 +2685,11 @@ EOF
     elif [ -z "$SCHED_PLAN" ]; then
       note "no FILL — this session's run has no plan to read a budget or a task table from; write its plan under the docs root's plans/ and bind it: session-poker.sh bind <plan>."
     else
-      # NO CAP IS NOT A FAULT (wave-28 T9; D15, REQ-2 AC-2.9). Until wave-28 a plan with no
-      # `parallel-budget: writers=<n>` took a note here telling Step 0 to write one. No plan owes
-      # the line now, and a probe's number is no cap: with no person's cap and no cap in the scale's
+      # NO CAP IS NOT A FAULT. No plan owes a `parallel-budget: writers=<n>` line, and a probe's number is no cap: with no person's cap and no cap in the scale's
       # profile the width below is the gate's alone (`fill_cap` answers nothing, so `fill_gate_width`
       # runs uncapped).
       # THE HOLDS AND THE LEDGER were printed by `tick_plan_report` above, and `SCHED_HOLDS`
-      # still carries the step holds for the no-FILL line below (wave-21 T13).
+      # still carries the step holds for the no-FILL line below.
       SCHED_CAP="$(fill_cap "$SCHED_PLAN")"
       # THE WIDTH IS THE GATE'S. The writer rows ready are offered one
       # at a time: `fill_gate_width` asks `gate_room` once per row, with the open writers not yet showing plus the rows already
@@ -2606,7 +2702,7 @@ EOF
       case "$SCHED_WIDTH" in ''|*[!0-9]*) SCHED_WIDTH="$TICK_OCCUPIED" ;; esac
       SCHED_GAP=$(( SCHED_WIDTH - TICK_OCCUPIED ))
       [ "$SCHED_GAP" -lt 0 ] && SCHED_GAP=0
-      # WIDTH MAY IDLE (wave-38 T7; D22, AC-6.5): the gate gave room, every ready writer row was offered, and the
+      # WIDTH MAY IDLE: the gate gave room, every ready writer row was offered, and the
       # cap is not reached. `tick_wait_report` then asks the gate once past the rows offered (SCHED_IDLE_OWED) and
       # prints the SPLIT decision only on its yes.
       if [ "${SCHED_GATE_ROOM:-}" = yes ] && [ "$SCHED_GAP" -ge "$SCHED_READY_W" ] \
@@ -2616,7 +2712,7 @@ EOF
         # named is the cap less the width; the FILL says so below, so the empty slots are not read as a hold.
         [ -z "$SCHED_CAP" ] || SCHED_IDLE_SLOTS=$(( SCHED_CAP - SCHED_WIDTH ))
       fi
-      # A FULL WRITER BUDGET STILL OFFERS THE READ-ONLY ROWS (wave-26 T13; D9): a verify or
+      # A FULL WRITER BUDGET STILL OFFERS THE READ-ONLY ROWS: a verify or
       # review row takes no writer slot, and `fill_ready_set` offers it whatever the gap. So
       # the set is asked at a closed gap too, and "the budget is full" is said only when it
       # offered nothing.
@@ -2630,8 +2726,8 @@ EOF
           say "no FILL — the gate gives no room (its line above); ${SCHED_READY_W} writer row(s) wait."
         fi
       else
-        # READY IS THE PREREQUISITE GRAPH (wave-20 REQ-5, Δ1, Δ6; ADR-036). Through
-        # 1.8.6 ready was asked at the step the plan is on (REQ-1e, AC-1e.4), and a
+        # READY IS THE PREREQUISITE GRAPH. Through
+        # 1.8.6 ready was asked at the step the plan is on, and a
         # Step-6 review whose deps had landed sat unfilled all through Verify. A work
         # row is now ready when it is pending and every dependency has landed, whatever
         # its step; only a gate act — an integrate or close row, or a doc row at Step 7
@@ -2641,8 +2737,8 @@ EOF
         # no second parse and no fallback: a `current:` that would not parse took the
         # withhold arm and never reached here.
         #
-        # AND THE SET IS THE LIBRARY'S, TRIM INCLUDED (wave-18 REQ-3, D2; ADR-033
-        # decision 2). `fill_ready_set` is what `payload/scripts/lib/stop.sh`'s fill
+        # AND THE SET IS THE LIBRARY'S, TRIM INCLUDED.
+        # `fill_ready_set` is what `payload/scripts/lib/stop.sh`'s fill
         # duty computes at the end of every turn, so the rows this tick ORDERS and the
         # rows that turn's end REFUSES to leave undispatched are one answer rather than
         # two. It takes the width and the occupancy this arm measured: the gate's width, and
@@ -2653,7 +2749,7 @@ EOF
         SCHED_IDS=""; SCHED_N=0; SCHED_OFFERED=""
         while IFS= read -r TASK_ID; do
           [ -n "$TASK_ID" ] || continue
-          # THE LINE PRINTS THE AGENT NAME, NOT THE TASK ID (T22, A-orch-33). They are the
+          # THE LINE PRINTS THE AGENT NAME, NOT THE TASK ID. They are the
           # same string for a task that has never run, which is why every fixture and every
           # doc example still reads `FILL T1 T2`. They diverge when the id is already spent,
           # and then the ONLY safe token to print is the free one: see `fill_name` for why
@@ -2673,19 +2769,19 @@ EOF
           SCHED_FILL="$SCHED_IDS"
           [ "${SCHED_IDLE_SLOTS:-0}" -gt 0 ] \
             && say "IDLE ${SCHED_IDLE_SLOTS} of ${SCHED_CAP} writer slots — FILL names ${SCHED_IDS}, every row that is ready"
-          # THE RANGE AN OFFERED REVIEW READS (wave-26 T32; T14, AC-6.5): one line per offered
+          # THE RANGE AN OFFERED REVIEW READS: one line per offered
           # row that reads `live:head`, naming the difference past the last review proof, from
           # the head this tick already read (UNITS_LIVE_HEAD; no git here). Before the first
           # review proof there is no range, and no line: the review reads all the landed work.
-          # THE RANGE IS THE ROW'S (wave-27 T10; D4): a read row's starts at the oldest last
+          # THE RANGE IS THE ROW'S: a read row's starts at the oldest last
           # reading among its own questions, so two rows offered at once can print two ranges;
           # a bare `live:head` row's is the one range 1.11.0 printed.
-          # WHAT MOVED INSIDE IT (wave-27 T43; D10; A-orch-48, A-orch-71): once every question
+          # WHAT MOVED INSIDE IT: once every question
           # the row reads has its whole reading, a `MOVED` line names each plan row whose landing
           # lies inside the range, with the matrix criteria it serves. A landing is a merge the
           # run's landing record (its log, lib/proof.sh `proof_debt_record`, written by land) gives a row.
-          # THE LIST IS PRINTED ONLY WHEN IT IS THE WHOLE RANGE (wave-27 T34; review pass 30
-          # should-fix 1 and 2, A-orch-86): this tick lists the range's first-parent commits with
+          # THE LIST IS PRINTED ONLY WHEN IT IS THE WHOLE RANGE:
+          # this tick lists the range's first-parent commits with
           # ONE `git rev-list` per offered row and hands them to the library, which runs no git.
           # When every one is the merge of a header naming a row (`units_unrecorded` prints
           # none), the rows are named (`units_rows_in_range`); otherwise one `MOVED unknown` line
@@ -2723,7 +2819,7 @@ EOF_MV
 $(units_live_rows "$SCHED_PLAN" 2>/dev/null)
 EOF
         else
-          # THE REASONS ARE PER ROW NOW (wave-26 T13; D9, AC-6.6). Through 1.10 this line
+          # THE REASONS ARE PER ROW NOW. Through 1.10 this line
           # carried one sentence for every waiting row and named only the step holds; each
           # waiting row is on its own WAIT line below, with the read it lacks and the row
           # that writes it, the step holds among them.
@@ -2734,6 +2830,7 @@ EOF
       tick_finding_report
       tick_regression_start
     fi
+    tick_drain_revive
 
     }
     tick_plan_memoised tick_schedule
@@ -2835,19 +2932,19 @@ EOF
       # there is QUIET with the scheduler's lines; any other answer is the refusal below, which
       # prints the walk. The walk is the one taken before the claim could create a `.bionic`.
       if [ "$TICK_ROOT_TAG" = "chosen" ]; then
-        # THE SCHEDULER, FROM ITS ONE SITE (wave-26 T59; REQ-6 AC-6.6), above the decision line.
-        # The rung (AC-17: on EVERY tick); the holds and the ledger (wave-21 T13: no roster yet
+        # THE SCHEDULER, FROM ITS ONE SITE, above the decision line.
+        # The rung; the holds and the ledger (no roster yet
         # is the reader's no-roster rule, the gate's own, so what prints is what the gate would
         # refuse a writer's first commit on); then the ready set, FILL, WAIT and CHAIN, or the
         # line saying why there is none, the approval gate first. This is the first tick of every
         # run, so it is the tick where the batch not yet sent is most worth naming. Through T58
         # this arm printed the first two and exited, and the batch went unnamed.
         tick_scheduler
-        # THE SENTENCE FIRST, THE DECISION LINE LAST (REQ-10 AC-10.4). Every band in this
+        # THE SENTENCE FIRST, THE DECISION LINE LAST. Every band in this
         # verb prints its explanation above its machine line, so the last line a tick prints
         # is always the answer — whichever arm answered.
         #
-        # THE BAND IS THE ROSTER ARM'S, FROM THE SAME `tick_band` (wave-26 T59; D5): a FILL this
+        # THE BAND IS THE ROSTER ARM'S, FROM THE SAME `tick_band`: a FILL this
         # tick printed makes it FILL, with its `fill=` field, exit 0; nothing ready, or approval
         # pending, leaves it QUIET, exit 0, stamp kept; a gate request raises it to NOTIFY.
         tick_band
@@ -2862,8 +2959,9 @@ EOF
           tick_decision_line FILL "$TOTAL" "$OPEN" "" "" "$SCHED_FILL"
           exit 0
         fi
-        say "QUIET — engaged, nothing dispatched yet on this session"
-        tick_decision_line QUIET "$TOTAL" "$OPEN"
+        if [ "$TICK_DECISION" = ON-YOU ]; then tick_on_you_say
+        else say "QUIET — engaged, nothing dispatched yet on this session"; fi
+        tick_decision_line "$TICK_DECISION" "$TOTAL" "$OPEN"
         exit 0
       fi
       die "REFUSED — no roster at $ROSTER_FILE; this is not the same as an empty one."
@@ -2919,12 +3017,12 @@ EOF
     # An empty roster on a run that has not delivered falls through to QUIET below, and the
     # watch keeps passing.
     if [ "$OPEN_ROSTER" -eq 0 ] && [ "$RUN_STATE" = delivered ]; then
-      # THE RUNG ON THE TERMINAL TICK TOO (AC-17). The number is moot to a Patrol that is
+      # THE RUNG ON THE TERMINAL TICK TOO. The number is moot to a Patrol that is
       # stopping, and that is not the point: the acceptance criterion is that every tick
       # reports it, and an operator reading the last tick of a run in a transcript should not
       # have to know which arm printed the line and which did not.
       gate_report "$REPO_REAL" "$SESSION_ID"
-      # …AND THE PLAN REPORT, for the same reason (wave-21 T13): a delivered run whose ledger
+      # …AND THE PLAN REPORT, for the same reason: a delivered run whose ledger
       # still carries a finding is one the gate would refuse, and this is the last tick to say so.
       tick_plan_memoised tick_plan_report
       tick_conclude DISARM
@@ -2961,7 +3059,7 @@ EOF
     # IT REMOVES NOTHING. `spawn-worktree.sh land` is the act and the orchestrator runs it;
     # the tick says the tree is standing and stops there.
     #
-    # AND IT IS A NOTE, NOT A BAND (REQ-10 AC-10.3; D5). This walk used to feed NOTIFY, so a
+    # AND IT IS A NOTE, NOT A BAND. This walk used to feed NOTIFY, so a
     # tree left standing after its row was discharged raised the NOTIFY band on EVERY tick
     # for the life of the tree — nothing here is remembered between ticks — and buried the
     # decision the roster had actually reached. A standing tree is a fact about disk: it
@@ -2998,15 +3096,15 @@ EOF
     #
     # PRESSURE FIRST, ALWAYS. See the block comment above `space_field` for why the order is
     # not negotiable and why nothing here re-derives the budget. The armed first tick exits
-    # above this line and calls the same `tick_scheduler` there (wave-26 T59).
+    # above this line and calls the same `tick_scheduler` there.
     tick_scheduler
 
-    # ─────────────────────────────────────── the ranked decision (REQ-10 AC-10.2; D5)
+    # ─────────────────────────────────────── the ranked decision
     #
     # ONE NOTIFY BAND, TWO CONTRIBUTORS, AND THEY ARE BOTH ABOUT A ROW: past its declared
     # duration, or quieter than its declared cadence. The standing worktree was the third
     # until this wave and is not one any more — it is a fact, printed as a note above and
-    # carried in `trees=` below (AC-10.3). The rows and details are concatenated rather than
+    # carried in `trees=` below. The rows and details are concatenated rather than
     # given a field each, so no consumer of this schema has to learn a new key to see them.
     #
     # THE BAND IS THE RANKED MAXIMUM, ascending: QUIET is the floor, a stand-down raises it to
@@ -3014,11 +3112,11 @@ EOF
     # already exited. Every lower band keeps its own field, so nothing this tick learned is lost
     # to the band that won — a NOTIFY tick still reports the fill it ordered.
     #
-    # STANDDOWN JOINS THE BAND (wave-24 T7, REQ-4 AC-4.2; D4). It fed none, so a tick that had
+    # STANDDOWN JOINS THE BAND. It fed none, so a tick that had
     # just named an agent to stop printed `decision=QUIET` under the line that named it.
     #
     # ONE COPY: `tick_band`, defined beside `tick_conclude` above, which the armed first tick
-    # calls too (wave-26 T59).
+    # calls too.
     tick_band
 
     if [ "$TICK_DECISION" = NOTIFY ]; then
@@ -3050,6 +3148,8 @@ EOF
       say "STANDDOWN — ${SD_ORDER_NAMES}: each line above says why; TaskStop each."
     elif [ "$TICK_DECISION" = STANDDOWN ]; then
       say "STANDDOWN — ${SD_ORDER_NAMES} met and still on the panel; TaskStop each, or hold it."
+    elif [ "$TICK_DECISION" = ON-YOU ]; then
+      tick_on_you_say
     elif [ "$OPEN_ROSTER" -eq 0 ]; then
       say "QUIET — no open row on this roster, but the run is not delivered (${RUN_STATE_WHY}); the watch goes on."
     else
@@ -3057,12 +3157,12 @@ EOF
       # and still have gone quiet, and a QUIET tick that named only the duration was the
       # sentence B5 reported as true-but-silent.
       say "QUIET — $OPEN_ROSTER open row(s) on this roster, none past their declared duration and none quieter than its declared cadence."
-      # THE RUN IS WAITING ON ITS AGENTS (wave-26 T15, REQ-4 AC-4.5; D16, research-R2 §3 P5).
+      # THE RUN IS WAITING ON ITS AGENTS.
       # Nothing filled, nothing stands down, nothing needs surfacing, and a row is open: every
       # writer slot is taken or no row is ready. The Patrol prompt asks for nothing after this
       # line, and the duty above is none, so the turn ends here.
       #
-      # ONLY WHEN NOTHING IS READY (wave-26 T13; review-6 F3). A QUIET tick can also be one
+      # ONLY WHEN NOTHING IS READY. A QUIET tick can also be one
       # where a row IS ready and not offered: the writer budget is full. "nothing ready" is
       # false there, and each such row already
       # has its WAIT line saying why, so the line is left out.
@@ -3108,18 +3208,16 @@ EOF
   # told, which the line leaves out and the pass rewrites with the causes this print holds (lib/patrol.sh
   # `watch_wake_line`). By hand, with no file, every cause in a full print is named.
   #
-  # A PASS OVER AN OPEN REQUEST ASKS ONE QUESTION when the watcher names BIONIC_WATCH_LOOK (`watch_look_still`): over a
-  # run that waits on its request alone and has not moved since the pass that ran the tick, the tick is not run again
-  # and the host is asked alone.
+  # A PASS OVER A STILL RUN RUNS NO TICK when the watcher names BIONIC_WATCH_LOOK (`watch_look_still`): over a run no
+  # clock can move (`tick_watch_facts`) and unmoved since the pass that ran the tick, it answers as that pass did.
   poker_verb_watch_pass() {
-    local out err facts rc line="" iv_rc rest=no pr=no pr_root pr_plan look="" root stamp="" tok=""
+    local out facts rc line="" iv_rc rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
-    root="$(tick_state_root)" || root=""
-    if [ -n "$look" ] && watch_look_still "$look" "$root"; then
-      pr=open; pr_root="$WL_PR_ROOT"; pr_plan="$WL_PR_PLAN"
+    if watch_pass_kept; then root="$WP_ROOT"
+      pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"
     else
+      root="$WP_ROOT"
       out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
-        && err="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
         && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" || {
         die "REFUSED — no scratch file for the tick's print; the pass did not run. Once the temporary directory takes a file, run again: bash $HOOK_DIR/session-poker.sh tick --watch"
         exit "$WATCH_RC_REFUSED"
@@ -3128,35 +3226,31 @@ EOF
       # the token is taken, and both before the tick reads anything, so a change made while it runs is a change seen.
       if [ -n "$look" ] && [ -n "$root" ]; then
         : > "$look" 2>/dev/null
-        stamp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" && tok="$(watch_look_token "$root")" || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
+        stamp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" && watch_look_token "$root" && tok="$WL_TOKEN" \
+          || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
       fi
-      BIONIC_WATCH_FACTS="$facts" bash "$HOOK_DIR/${0##*/}" tick > "$out" 2> "$err"
+      BIONIC_WATCH_FACTS="$facts" bash "$HOOK_DIR/${0##*/}" tick > "$out"
       rc=$?
-      cat "$err" >&2
       case "$rc" in
         0|1) ;;
-        *) rm -f "$out" "$err" "$facts" ${stamp:+"$stamp"}
+        *) rm -f "$out" "$facts" ${stamp:+"$stamp"}
            die "REFUSED — the tick refused (exit $rc); this pass decided nothing. Its refusal is printed above; mend what it names, then run again: bash $HOOK_DIR/session-poker.sh tick --watch"
            exit "$WATCH_RC_REFUSED" ;;
       esac
+      { IFS= read -r fl; while IFS='=' read -r k v; do case "$k" in root) pr_root="$v" ;; plan) pr_plan="$v" ;; esac; done; } < "$facts" 2>/dev/null
+      case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
+      case "$fl" in *'|rest=yes'*) rest=yes ;; esac
+      case "$fl" in *'|pr=open'*) pr=open ;; esac
       line="$(watch_wake_line "$out" "${BIONIC_WATCH_TOLD:-}")"
-      [ -n "$line" ] || line="$(watch_person_wake "$out" "$facts")"
-      /usr/bin/grep -q '^watch-facts/v[0-9]*|rest=yes' "$facts" 2>/dev/null && rest=yes
-      if /usr/bin/grep -q '^watch-facts/v[0-9]*|.*|pr=open' "$facts" 2>/dev/null; then
-        pr=open; pr_root="$(sed -n 's/^pr-root=//p' "$facts" | head -1)"; pr_plan="$(sed -n 's/^pr-plan=//p' "$facts" | head -1)"
+      [ -n "$line" ] || line="$(watch_person_wake "$out" "$fl")"
+      # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
+      if [ -n "$stamp" ] && [ -z "$line" ]; then
+        case "$fl" in *'|still=yes'*)
+          watch_look_token "$root" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$pr_plan" "$stamp" \
+            && watch_look_keep "$look" "$stamp" "$tok" "$root" "$pr_root" "$pr_plan" "${pr#no}" "$rest" ;;
+        esac
       fi
-      # KEPT ONLY over a tick that woke nothing and left the run waiting on its request alone (the band QUIET, no row out,
-      # nothing ready, no run detached: `tick_waits_only_on_person`), whose own writes moved nothing it reads. A row out
-      # is what the tick's clock reads (a writer quiet past its cadence, past its duration, gone), so no look is kept
-      # while one is.
-      if [ -n "$stamp" ]; then
-        if [ -z "$line" ] && [ "$pr" = open ] && /usr/bin/grep -q '^watch-facts/v[0-9]*|rest=no|why=pull-request|' "$facts" 2>/dev/null \
-           && [ "$(watch_look_token "$root")" = "$tok" ] && ! watch_look_docs_moved "$pr_plan" "$stamp"; then
-          watch_look_keep "$look" "$stamp" "$tok" "$root" "$pr_root" "$pr_plan"
-        fi
-        rm -f "$stamp"
-      fi
-      rm -f "$out" "$err" "$facts"
+      rm -f "$out" "$facts" ${stamp:+"$stamp"}
     fi
     if [ -n "${BIONIC_WATCH_PR:-}" ] && [ ! -L "$BIONIC_WATCH_PR" ]; then
       if [ "$pr" = open ]; then printf 'open\n' > "$BIONIC_WATCH_PR"; else : > "$BIONIC_WATCH_PR"; fi
@@ -3175,13 +3269,14 @@ EOF
     exit "$WATCH_RC_QUIET"
   }
 
-  # ---------------------------------------------------------------- the look a pass keeps over an open request
+  # ---------------------------------------------------------------- the look a pass keeps over a still run
   #
-  # WHILE THE RUN WAITS ON ITS REQUEST ALONE, ITS TICK CHANGES ONLY WHEN SOMETHING IT READS DOES, and a print that did
+  # WHILE NO CLOCK CAN MOVE THE RUN, ITS TICK CHANGES ONLY WHEN SOMETHING IT READS DOES, and a print that did
   # not change wakes nothing (lib/patrol.sh `watch_wake_line`). So the pass that ran the tick over such a run keeps a
   # look in the file BIONIC_WATCH_LOOK names (hooks/watch.sh makes it for the watcher's life): a token of what the
   # project holds, and the file's own mtime, set to the instant before the tick began. A later pass whose token is the
-  # same and under whose docs root nothing is newer runs no tick; anything else runs it. The merge is in neither, as the
+  # same and under whose docs root nothing is newer runs no tick and answers with the code that pass kept; anything
+  # else runs it. The merge is in neither, as the
   # host merging moves nothing here until the fetch, which `watch_merge_look` makes on every pass; the fetch that moves
   # the integration branch moves the token, so the pass after it runs the tick.
   #
@@ -3197,22 +3292,24 @@ EOF
   # second that runs no tick over a fixture whose tick writes the told file. The docs root is read by mtime alone, as it is the one tree too large to list
   # on every pass; its folders count, so a file removed or moved in is newer too. Doubt runs the tick: a look that
   # cannot be read, a root that moved, a plan gone or a docs root not found keeps nothing.
-  _watch_look_stat() {  # <find arguments> -> `<name>|<size>|<mtime>` of each file found
-    if stat -c %n / >/dev/null 2>&1; then find "$@" -exec stat -c '%n|%s|%y' {} + 2>/dev/null
-    else find "$@" -exec stat -f '%N|%z|%Fm' {} + 2>/dev/null; fi
-  }
-  watch_look_token() {  # <root> -> one token, `<cksum>-<bytes>`; rc 1 with no root
-    local root="${1:-}"
+  # Walked from inside .bionic, so the root's path is no pattern; its other folders are pruned. Unsorted: an order that
+  # moved costs one tick, never a stale look. Left in WL_TOKEN, so the stat probe runs once a pass.
+  _WL_STAT=""
+  watch_look_token() {  # <root> -> WL_TOKEN, `<cksum>-<bytes>`; rc 1 with no root
+    local root="${1:-}" a b
+    WL_TOKEN=""
     [ -d "$root" ] || return 1
-    {
-      git -C "$root" rev-parse HEAD 2>&1
+    [ -n "$_WL_STAT" ] || { _WL_STAT="-f %N|%z|%Fm"; ! stat -c %n / >/dev/null 2>&1 || _WL_STAT="-c %n|%s|%y"; }
+    set -- ${_WL_STAT%% *} "${_WL_STAT#* }"
+    read -r a b _ < <({
+      git -C "$root" status --porcelain=v2 --branch 2>&1
       git -C "$root" for-each-ref 2>&1
-      git -C "$root" status --porcelain 2>&1
       git -C "$root" diff --no-ext-diff --no-color HEAD 2>&1
-      [ ! -d "$root/.bionic/tmp" ] || _watch_look_stat "$root/.bionic/tmp" -maxdepth 2 -type f \
-        ! -name 'tick-digest-*' ! -name 'tick-run-*' ! -name 'line-told-*' ! -name 'watch-*' ! -name 'close-*'
-      _watch_look_stat "$root/.bionic" -maxdepth 1 -type f -name config.yaml
-    } | LC_ALL=C sort | cksum | awk '{ print $1 "-" $2 }'
+      cd "$root/.bionic" 2>/dev/null && find . -mindepth 1 -maxdepth 3 -type d ! -path ./tmp ! -path './tmp/*' -prune \
+        -o -type f \( -path ./config.yaml -o -path './tmp/*' ! -name 'tick-digest-*' ! -name 'tick-run-*' \
+        ! -name 'line-told-*' ! -name 'watch-*' ! -name 'close-*' \) -exec stat "$@" {} + 2>/dev/null
+    } | cksum)
+    WL_TOKEN="$a-$b"
   }
   # watch_look_docs_moved <plan> <reference file> -> rc 0 when anything under the plan's docs root
   # (<docs>/plans/<epic>/<wave>.plan.md) is newer than the reference, or no such root is found. The plan's own folder
@@ -3223,23 +3320,37 @@ EOF
     [ "${docs##*/}" = plans ] || return 0
     docs="${docs%/*}"
     [ -d "$docs" ] && [ -f "${2:-}" ] || return 0
-    [ -n "$(find -H "$docs" -newer "$2" -print 2>/dev/null | /usr/bin/grep -vxF -m1 -- "${1%/*}")" ]
+    case "$2" in /*) ;; *) return 0 ;; esac
+    set -- "${1%/*}" "$2"
+    [ -n "$(cd "$docs" && find -H . -newer "$2" ! -path "./${1#"$docs"/}" -print -quit 2>/dev/null)" ]
   }
-  watch_look_keep() {  # <look> <stamp> <token> <root> <pr root> <pr plan> -> the look written, its mtime the stamp's
-    { printf 'watch-look/v1\ntoken=%s\nroot=%s\npr-root=%s\npr-plan=%s\n' "$3" "$4" "$5" "$6" > "$1" \
+  watch_look_keep() {  # <look> <stamp> <token> <root> <repo> <plan> <pr> <rest> -> the look written, its mtime the stamp's
+    { printf 'watch-look/v2\ntoken=%s\nroot=%s\nrepo=%s\nplan=%s\npr=%s\nrest=%s\n' "$3" "$4" "$5" "$6" "$7" "$8" > "$1" \
       && touch -r "$2" "$1"; } 2>/dev/null || : > "$1" 2>/dev/null
   }
+  # watch_pass_kept -> rc 0 when the look BIONIC_WATCH_LOOK names still holds (`watch_look_still`, WL_* set), asked once a
+  # pass at the state root WP_ROOT. The command's hold prime asks it first, so a pass that runs no tick folds nothing.
+  watch_pass_kept() {
+    if [ -z "${WP_KEPT:-}" ]; then
+      WP_KEPT=1; WP_ROOT="$(tick_state_root)" || WP_ROOT=""
+      [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] \
+        && watch_look_still "$BIONIC_WATCH_LOOK" "$WP_ROOT" && WP_KEPT=0
+    fi
+    return "$WP_KEPT"
+  }
   # watch_look_still <look> <root> -> rc 0 when the look was kept at this root and nothing it covers has moved since,
-  # with WL_PR_ROOT and WL_PR_PLAN set from it
+  # with WL_REPO, WL_PLAN, WL_PR (`open` or `no`) and WL_REST (`yes` or `no`) set from it
   watch_look_still() {
-    local f="${1:-}" tok r
-    WL_PR_ROOT=""; WL_PR_PLAN=""
+    local f="${1:-}" tok="" r="" h="" k v
+    WL_REPO=""; WL_PLAN=""; WL_PR=""; WL_REST=""
     [ -s "$f" ] && [ ! -L "$f" ] && [ -n "${2:-}" ] || return 1
-    [ "$(head -1 "$f" 2>/dev/null)" = watch-look/v1 ] || return 1
-    tok="$(sed -n 's/^token=//p' "$f" | head -1)"; r="$(sed -n 's/^root=//p' "$f" | head -1)"
-    WL_PR_ROOT="$(sed -n 's/^pr-root=//p' "$f" | head -1)"; WL_PR_PLAN="$(sed -n 's/^pr-plan=//p' "$f" | head -1)"
-    [ -n "$tok" ] && [ "$r" = "$2" ] && [ -d "$WL_PR_ROOT" ] && [ -f "$WL_PR_PLAN" ] || return 1
-    [ "$(watch_look_token "$r")" = "$tok" ] && ! watch_look_docs_moved "$WL_PR_PLAN" "$f"
+    while IFS='=' read -r k v; do
+      case "$k" in watch-look/v2) h=1 ;; token) tok="$v" ;; root) r="$v" ;; repo) WL_REPO="$v" ;; plan) WL_PLAN="$v" ;;
+        pr) WL_PR="$v" ;; rest) WL_REST="$v" ;; esac
+    done < "$f"
+    WL_PR="${WL_PR:-no}"; WL_REST="${WL_REST:-no}"
+    [ -n "$h" ] && [ -n "$tok" ] && [ "$r" = "$2" ] && [ -d "$WL_REPO" ] && [ -f "$WL_PLAN" ] || return 1
+    watch_look_token "$r" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$WL_PLAN" "$f"
   }
 
   # watch_merge_look <root> <plan> -> the wake line once the merge of the run's open pull request can be reached, or
@@ -3320,10 +3431,10 @@ EOF
   WATCH_OUT_HEAD="bionic watch: MERGED - rows out: "
   WATCH_OUT_TAIL="; the close waits until each writer is gone"
 
-  # watch_person_wake <tick print> <watch facts> -> the wake line for a state the person alone can end and nobody has
-  # told them of, on the print that first holds it; nothing on an unchanged print, which was told before.
+  # watch_person_wake <tick print> <watch facts line> -> the wake line for a state the person alone can end and nobody
+  # has told them of, on the print that first holds it; nothing on an unchanged print, which was told before.
   watch_person_wake() {
+    case "$2" in *'|plan=unreadable'*) ;; *) return 0 ;; esac
     /usr/bin/grep -q '^poker: unchanged since ' "$1" 2>/dev/null && return 0
-    /usr/bin/grep -q '^watch-facts/v[0-9]*|.*|plan=unreadable' "$2" 2>/dev/null || return 0
     printf '%s\n' "bionic watch: PLAN unreadable - only the person can restore read access to the bound plan: tell them"
   }

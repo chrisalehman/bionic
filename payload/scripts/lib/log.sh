@@ -17,29 +17,24 @@
 #
 # THE CLOSED LIST. LOG_TYPES is every event type a line may carry: the 28 of the kernel map, `hand`
 # (any act taken by hand to keep the run going), `drop` (a row's work no longer owed, in the person's
-# words) and `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
-# lib/roster.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
+# words), `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
+# lib/roster.sh), `batch` (the rows the line proves together on one commit: lib/line.sh) and `drain` (the drainer's start and
+# its stop: lib/line.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
 # no question for.
 #
 # EXITS. 0 appended; 2 refused with the file untouched (no type, a type outside the list, a field that is
 # not `<name>=<value>`, no RUN_LOG, a LOG_AT off the shape); 1 the write failed. The write is the landing record's one append
 # (`_wt_proofs_put`: a private file copied by one write(2)), so two writers' lines never interleave.
 #
-# THE SEAL (lib/seal.sh). A line for a run's log is written inside `seal_write`: under the seal's short lock
-# the run is checked against its seal, the line is written, and the run is sealed again from its files on disk.
-# The check comes first so that an honest line written after a change made around the tool cannot vouch for
-# that change: whatever the check catches is kept in the seal as changed, the line is still appended, and no
-# later append clears it. The run is the plan the log is joined to by the record's name (`_log_plan`, the
-# inverse of lib/reader.sh `reader_log`, confirmed by it); a log no plan names, or one in no repository, takes
-# the line with nothing sealed. A lock that cannot be had in its wait (many writers at once) leaves the line
-# appended unsealed, a note of it left first beside the seal (`seal_owe`), so the next check reads that line,
-# and only that line, as the tool's own: an honest writer that met the lock is never a change caught, and a
-# line no note names is caught beside it. A call out of shape (64) leaves no note, and its line is caught.
-# A RUN FOUND WITH NO SEAL is sealed as it stands, and the sealing is written first, as one `hand` line,
-# `what=seal`, through the hand events' one writer, then the caller's line. Only a run that a fresh fold of its
-# log reads open is sealed so, never one a kept answer reads open, and never under a dry call (BIONIC_DRY_STEP),
-# whose step is not the run's: a closed run, or a dry call, takes its line with no seal made. A seal that
-# stands is checked and kept under a dry call as under any other, since the line it writes is real.
+# THE SEAL (lib/seal.sh). A line for a sealed run's log carries its tag (`seal_tag`), made before the write and
+# written in it, so the line is its own accounting: no lock is waited on and nothing is written after it. The run
+# is the plan the log is joined to by the record's name (`_log_plan`, the inverse of lib/reader.sh `reader_log`,
+# confirmed by it); a log no plan names, or one in no repository, takes the line untagged.
+# A RUN FOUND WITH NO SEAL, or with one of an earlier shape, is sealed as it stands, and the sealing is written
+# first, as one `hand` line, `what=seal`, through the hand events' one writer, then the caller's line. Only a run
+# that a fresh fold of its log reads open is sealed so, and never under a dry call (BIONIC_DRY_STEP), whose step is
+# not the run's: a closed run, or a dry call, takes its line with no seal made. A line to a seal that stands is
+# tagged under a dry call as under any other, since the line is real.
 #
 # bash 3.2 (ADR-001).
 
@@ -49,7 +44,7 @@ bionic_need worktree.sh _wt_proofs_put
 bionic_need seal.sh seal_write
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling batch drain "
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"
@@ -70,19 +65,21 @@ log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not 
   _log_put "$RUN_LOG" "${line}|at=${at}" || return 1
 }
 
-LOG_SEALED_WHY="no seal stood for this open run, so it was sealed as it was found"
+LOG_SEALED_WHY="no seal of this version stood for this open run, so it was sealed as it was found"
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log is a run's
-  local rc
+  local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
+  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$@"
   _log_put_line "$@"; rc=$?
   _log_moved
+  [ "$rc" -ne 0 ] || [ -z "$_PROOF_OWN" ] || _proof_own_post "$1" "$_LOG_PUT_TEXT"
   return "$rc"
 }
 _log_put_line() {
   local log plan
   log="$(_seal_canon "$1")"
-  _log_plan "$log" || { _wt_proofs_put "$1" "$2"; return; }
-  plan="$_LOG_PLAN"
+  # A run whose plan is gone is still the seal's: its log is the one the seal names.
+  if _log_plan "$log"; then plan="$_LOG_PLAN"; elif seal_plan_of "$log"; then plan="$SEAL_OF"; else _wt_proofs_put "$1" "$2"; return; fi
   seal_stands "$plan"
   case "$?" in
     0) ;;
@@ -93,17 +90,14 @@ _log_put_line() {
        fi ;;
     *) _wt_proofs_put "$1" "$2"; return ;;
   esac
-  seal_write "$plan" "$log" _wt_proofs_put "$1" "$2"
-  case "$?" in
-    75) seal_owe "$plan" "$2"; _wt_proofs_put "$1" "$2"; return ;;
-    64) _wt_proofs_put "$1" "$2"; return ;;
-  esac
-  return "$SEAL_RC"
+  seal_tag "$2" && _LOG_PUT_TEXT="$SEAL_TAGGED"
+  _wt_proofs_put "$1" "$_LOG_PUT_TEXT"
 }
 
 # _log_moved -> a log was written to. Inside a held command (lib/proof.sh `_proof_facts_held`) every key line the command
 # holds is removed, so the next ask in any of its processes sums the log again and folds what this line added; the
-# files folded under the old key stay, and serve again only if the sum finds it unchanged. Counted (`append`,
+# files folded under the old key stay, and serve again only if the sum finds it unchanged. A fold the append's own sums
+# prove it wrote alone onto is then keyed again with the line folded in (lib/proof.sh `_proof_own_post`). Counted (`append`,
 # tests/speed-counts.test.sh) when BIONIC_COUNT names a file.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :

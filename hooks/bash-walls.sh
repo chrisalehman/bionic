@@ -30,7 +30,7 @@
 # user out of the very commands that repair it. `jq` on the payload is the one read
 # that does not need the library.
 #
-# ── FAIL-CLOSED, AND WHOSE REACH IT IS (T23 ruling R4) ───────────────────────
+# ── FAIL-CLOSED, AND WHOSE REACH IT IS ───────────────────────
 #
 # The five disagree about a missing library, and they are right to: protect-main and
 # the evidence gate stand over IRREVERSIBLE actions and refuse rather than wave a
@@ -60,7 +60,7 @@
 # Only the seal's comparison runs ahead of it, because a changed run is refused whether or
 # not its engaged file still stands.
 #
-# THE LIBRARY IS WANTED ONLY AS WIDE AS THE FAIL-CLOSED ARM REACHES (A-56.1).
+# THE LIBRARY IS WANTED ONLY AS WIDE AS THE FAIL-CLOSED ARM REACHES.
 # `BIONIC_LIB_WANT` is the union of the two CLOSED walls' pre-fold lists — protect-main's
 # and the evidence gate's, readable back at `git show 60c528b:hooks/protect-main.sh` and
 # `git show 60c528b:hooks/canonical-sdlc-evidence-gate.sh` — plus fold.sh and walls.sh,
@@ -85,7 +85,9 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-BIONIC_INPUT=$(cat) || exit 0
+# Read in the shell on every Bash call, its trailing line ends cut as `$(cat)` cut them.
+IFS= read -r -d '' BIONIC_INPUT || :
+BIONIC_INPUT="${BIONIC_INPUT%"${BIONIC_INPUT##*[!$'\n']}"}"
 [ -n "$BIONIC_INPUT" ] || exit 0
 # `// empty` IS THE SPELLING FOUR OF THE FIVE USED. protect-main's own read had no
 # fallback and turned an absent field into the literal `null`; neither value is one of
@@ -129,7 +131,7 @@ fi
 . "$BIONIC_LIB/run.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/session.sh"
-# THE ONE READER OF `## Tasks` (REQ-1e, spec §2 D3), for the evidence gate's ledger
+# THE ONE READER OF `## Tasks`, for the evidence gate's ledger
 # and prototype-row arms.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/units.sh"
@@ -138,7 +140,7 @@ fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
 
-# THE EIGHT VALUES, ONCE (REQ-1h, lib/context.sh). All five functions read the root,
+# THE EIGHT VALUES, ONCE. All five functions read the root,
 # the session key, the engagement answer and the run verdict out of this one call — and
 # it ADOPTS the BIONIC_INPUT already read above rather than reaching for a stdin that is
 # spent. Five hooks each spelling the cwd ladder their own way could attribute one
@@ -159,7 +161,8 @@ BIONIC_BOUND_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || 
 # idempotent per key. owed.sh is not in BIONIC_LIB_WANT and is sourced only when there is an ask. The ledger is the run's register: the session's bound plan names it, or `OWED_PLAN` from a caller
 # that drives this wall for a plan under a stand-in session (close-out.sh `gate_ask`), passed through as it came.
 # A plan verb's dry commit (`planverb-<pid>`, hooks/session-poker.sh `plan_verb_dry`) is a synthetic session whose
-# ledger nobody reads: its refusal is printed to the verb's caller, and the real commit opens the item.
+# ledger nobody reads: its refusal is printed to the verb's caller, and the real commit opens the item. Below the
+# refusal, the no-channel line (lib/owed.sh `owed_unheard`) says when the asks it opened reach the person only here.
 bw_open_asks() {
   [ -n "$BIONIC_WALL_OWED" ] || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
@@ -168,30 +171,47 @@ bw_open_asks() {
     [ -n "$_bw_key" ] || continue
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_open "$_bw_key" "$_bw_title" "$_bw_reply" >/dev/null 2>&1
   done <<< "$BIONIC_WALL_OWED"
+  owed_unheard >&2 || :
 }
 
 # THE SEAL, FIRST. A commit of a bound run is compared with that run's seal before the
-# engagement test and before any costly read: the collector below derives readings and the
-# gate folds the log, and a hook that runs past its ten seconds admits the commit, so a run
-# changed around the tool is refused here or not at all. It costs one digest of the plan and
-# one of the log. On a change the seal's wall alone is folded, and nothing after it runs. A
-# commit placed in another repository is not this run's, as the gate itself judges it. A
-# session with no seal standing (a run the appender has not sealed yet) is not compared.
+# engagement test and before any costly read: a hook that runs past its ten seconds admits the
+# commit, so a run changed around the tool is refused here or not at all. On a change the seal's
+# wall alone is folded, and nothing after it runs, unless the commit is placed in a tree off the
+# working branch (lib/walls.sh `wall_seal_tree_free`), a writer's own, which is judged as any other.
+# A commit placed in another repository is not this run's, and a run with no seal is not compared.
 BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
+# A MERGE IS HELD AS A COMMIT THERE IS. A `git merge` moves the branch of the tree it runs in, so under a change one
+# placed on the working branch, or one the wall cannot place, is refused in the seal's words, and a writer's merge in
+# its own tree is free. The text screen only spares a command naming no git and no word `merge` the argv reader's
+# start; the reader decides. The seal is compared before the merge is placed, so a clean seal costs a merge no
+# placement; a held merge leaves SEAL_LINE changed, and the commit arm below is not asked.
 case "$COMMAND" in
+  *[Gg][Ii][Tt]*merge|*[Gg][Ii][Tt]*merge[!A-Za-z0-9_-]*)
+    if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
+       && git_argv_has_sub "$COMMAND" merge && _run_seal; then
+      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
+      case "$SEAL_LINE" in changed*|busy)
+        _EG_GIT_SUB=merge; { eg_commit_outside_root || wall_seal_tree_free "$BIONIC_BOUND_PLAN"; } && SEAL_LINE=""
+        _EG_GIT_SUB=""; _EG_COMMITS=0; _EG_COMMIT_NC=0 ;;
+      esac
+    fi ;;
+esac
+case "$SEAL_LINE|$COMMAND" in
+  changed*|busy\|*) ;;
   *commit*)
     # A plan this process cannot read has no digest to take, and that is not a change: the gate
     # refuses it in its own words, naming what cannot be opened.
     if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
        && git_argv_has_sub "$COMMAND" commit && ! eg_commit_outside_root && _run_seal; then
-      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
+      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1 || ! wall_seal_tree_free "$BIONIC_BOUND_PLAN" || SEAL_LINE=""
     fi ;;
 esac
 case "$SEAL_LINE" in
   changed*|busy)
     BIONIC_SEAL_LINE="$SEAL_LINE"; BIONIC_SEAL_PLAN="$BIONIC_BOUND_PLAN"; BIONIC_SEAL_LOG="$SEAL_LOG"
     EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-    bionic_fold "$EVENT" wall_run_seal_kept; _bw_rc=$?
+    bionic_fold "$EVENT" wall_run_seal; _bw_rc=$?
     bw_open_asks
     exit $_bw_rc ;;
 esac
@@ -280,7 +300,7 @@ if [ "$_bw_mem" = 1 ] && wall_libs memory-store cmd-class.sh; then
   BIONIC_MEM_PROJECTS="$_bw_ch/projects"
 fi
 
-# THE DECLARED DEBTS `land` WROTE, gathered for the evidence gate (wave-27 T67; A-orch-121). From
+# THE DECLARED DEBTS `land` WROTE, gathered for the evidence gate. From
 # Step 6 the gate holds a commit while a debt is open, and a wall reads only what it is handed: so
 # this block reads the landing record of the plan this session is bound to (lib/run.sh
 # `session_plan`, the binding field the gate's own run verdict starts from; this hook asks for no
@@ -288,7 +308,7 @@ fi
 # the plan they belong to. The gate reads it only when that is the plan it judges. Only for a call
 # that holds a commit (the word, no fork otherwise), so no other call pays for the read.
 #
-# JURISDICTION FIRST (T80; wave-19 AC-9.2). A commit that lands in another repository has no plan
+# JURISDICTION FIRST. A commit that lands in another repository has no plan
 # here, so the collector asks the gate's own predicate (lib/walls.sh `eg_commit_outside_root`)
 # before it resolves anything, and for such a commit reads neither the binding nor any record.
 # Nor for one placed outside that the gate refuses for the split (`_EG_JUR_UNPLACED`, wave-35 T4),
@@ -302,7 +322,7 @@ case "$COMMAND" in
       # A session is bound to the plan itself, so the plan whose landing record is read is the plan judged; lib/walls.sh
       # still reads this name in two places, and it is that plan.
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-      # THE READINGS' RESULTS AS THE JUDGE DERIVES THEM (wave-28 T60; D33, AC-8.6; A-orch-161). A
+      # THE READINGS' RESULTS AS THE JUDGE DERIVES THEM. A
       # reading re-rated by a `check:`, `deferred:` or `moved:` line is judged on its derived result,
       # which needs the record its findings are in; the gate reads no record, so the collector reads it
       # once, for the plan the gate judges, and hands the lines over beside `BIONIC_DEBTS_PLAN`
@@ -321,7 +341,7 @@ case "$COMMAND" in
     fi ;;
 esac
 
-# THE WRITER'S UNREAD RULINGS, gathered for `wall_ruling_unread` (wave-33 T10; REQ-1 AC-1.4, D1). A
+# THE WRITER'S UNREAD RULINGS, gathered for `wall_ruling_unread`. A
 # ruling the orchestrator recorded for a writer (`session-poker.sh rule`) is pushed with the writer's
 # next tool result, and a push is seen, not necessarily obeyed (record/wave-33-workhorse/
 # P1-additional-context.md); so no work lands against one unread. For a writer's call (the payload's
@@ -376,7 +396,7 @@ _bw_runs_ack() {  # <segment> -> 0 runs the verb · 1 does not
   [ "${1##*/}" = session-poker.sh ] && [ "${2:-}" = ruling-ack ]
 }
 
-# THE TWO FACTS OF AN ACKNOWLEDGEMENT, gathered for `wall_ruling_ack` (wave-34 T5; REQ-4 AC-4.3, D9 "1"). `ruling-ack
+# THE TWO FACTS OF AN ACKNOWLEDGEMENT, gathered for `wall_ruling_ack`. `ruling-ack
 # <id>` marks a ruling read, and only the writer it is addressed to has read it: an ack from the main thread or from
 # another writer would mark it shown while its writer never saw it (walk.md §8). The verb cannot see its caller, so
 # for a call that runs the verb (`_wall_poker_contract_verb`'s argv, asked for this one verb) this reads the ruling's

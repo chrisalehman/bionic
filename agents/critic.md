@@ -26,8 +26,9 @@ reach no one. Send it, then stop.
 ## Output contract
 
 - Report in the record form your checks give.
+- A finding names the design that removes its cause; the smallest change is a second line, never the only one.
 - Independence is non-negotiable: never review code you wrote. Never commit: bash-walls refuses it.
-- You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique is indistinguishable from a clean pass.
+- You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique reads as a clean pass.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
 ### Your brief
@@ -42,8 +43,8 @@ Suites: the only suites you may run.
 Re-executes: the only other runs you may make.
 Questions: yours to answer.
 Row: your plan row.
-Lands-on: what `ready` proves.
-Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; WAITING: run again; not backgrounded.
+Lands-on: the suites the landing runs, once, at your commit.
+Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again. A suite or `ready` call the tool backgrounds gets a foreground until-loop on its output file until it ends, never a turn end.
 Lands-red: the suite you may land red.
 Red-evidence: a file with head: <40-hex>, your head.
 Deliverable-waiver: report by message, not a file.

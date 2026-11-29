@@ -14,6 +14,7 @@
 #   §DUTY  an agent's refusal goes out as one fixed line, its whole reason kept for the duty verb.
 #   §NEEDS  a refusal that needs a person is an event on the bound plan's landing record.
 #   §ROW-VERBS  each refusal of start, rule, amend and the landing's returns ends on a line run: with a command.
+#   §ON-YOU  the tick's ordinary row and the poker's header both name the ON-YOU band.
 #
 # THE SHAPES ARE ASSERTED LITERALLY, NOT READ BACK OUT OF THE TABLE. §2's exit2 rows say
 # what the stream IS — a verdict line, then the detail behind it — as a literal
@@ -126,7 +127,7 @@ cp "$LIB_DIR/loader.sh" "$MUT_DIR/loader.sh"
 
 # mutant <name> <sed-expr> — sets MUT_PATH to a scratch copy of the shipped library with
 # one guard removed. EACH CALL IS PRECEDED BY ITS OWN `anchor file payload/scripts/lib/refuse.sh
-# '<text>'` (wave-35 T23; D16): a mutation whose pattern no longer matches would leave an
+# '<text>'`: a mutation whose pattern no longer matches would leave an
 # unmutated copy and an arm that passes over the shipped file while claiming to have broken it,
 # and the anchor's file and text are literals so `anchors check` confirms them at every
 # landing. It is not made here because a helper's anchor call has a variable for its text.
@@ -145,9 +146,7 @@ mutant() {
   MUT_PATH="$dst"
 }
 
-# ============================================================
 section "1 — the channel table is data, and every cell is the measurement's"
-# ============================================================
 #
 # WHY THE CELLS ARE PINNED BY VALUE. The table is the only thing in the tree that
 # says what a Claude Code hook emission mode does, and it is quoted from a
@@ -239,9 +238,7 @@ expect_eq "1r block does not, for the same reason" "no" "$(cell block detail_to_
 expect_false "1s an unknown mode exits 1" bash -c '. "$1"; refuse_channel nosuchmode refusal' _ "$LIB"
 expect_false "1t an unknown field exits 1" bash -c '. "$1"; refuse_channel exit2 nosuchfield' _ "$LIB"
 
-# ============================================================
 section "2 — AC-E1.3: the user stream is one line, in the criterion's shape"
-# ============================================================
 #
 # THE CRITERION: `bionic: <verb> refused — <fact> (<fix ≤ 6 words>)`, one line.
 # fails-when: two lines, or a fix over six words. Both halves are driven below, and
@@ -362,9 +359,7 @@ expect_ne "2ah MUTANT with the stream split removed, deny's user stream is no lo
   "1" "$DRV_ERR_LINES"
 expect_contains "2ai MUTANT …it is the detail that leaked onto it" "A path-qualified" "$DRV_ERR"
 
-# ============================================================
 section "3 — AC-E1.5: BIONIC_WALL_VERBOSE=1 shows the detail to the user"
-# ============================================================
 #
 # fails-when: the knob is ignored. The knob is asserted in every mode, including the
 # one whose user stream already carries the detail — a knob that silently does
@@ -400,9 +395,7 @@ drive_v 1 "$M_KNOB" deny "$FX_VERB" "$FX_FACT" "$FX_FIX" "$FX_DETAIL"
 expect_absent "3h MUTANT with the knob ignored the detail never reaches the user (the arm discriminates)" \
   "A path-qualified" "$DRV_ERR"
 
-# ============================================================
 section "4 — the model stream: one shape per mode, the three the measurement proved"
-# ============================================================
 #
 # The measurement (e1-measurement.md, modes 1/2/4) proved three channels deliver the
 # payload to the model in full. This section pins that the renderer puts `detail` on
@@ -474,8 +467,8 @@ expect_status "4q block: the same detail parses on the block wire" "0" "$?"
 expect_contains "4r block: …and the bytes survive there too" "$CTRL" "$CTRL_BACK"
 expect_absent "4s block: …and no raw control byte is on the wire" "$CTRL" "$DRV_OUT"
 
-# A MANY-LINE DETAIL ON THE `deny` WIRE (wave-12 T17). The dispatch gate's refusals ride
-# this field whatever their fault count (wave-19 T4, REQ-7): a lone fault's own detail, or
+# A MANY-LINE DETAIL ON THE `deny` WIRE. The dispatch gate's refusals ride
+# this field whatever their fault count: a lone fault's own detail, or
 # several faults' lines and a marked scaffold — tens of lines either way — because it is
 # the one the measurement proved reaches the model in full. The fixture below keeps the
 # older findings-list shape; the properties it pins do not depend on the shape. Three properties it depends on, pinned here rather than inferred from the
@@ -504,9 +497,7 @@ expect_status "4z deny: …and the status is still 0, because the verdict is the
 expect_absent "4t the escaper does not shell out to jq" "jq" \
   "$(sed -n '/^_refuse_json_escape()/,/^}/p' "$LIB")"
 
-# ============================================================
 section "5 — fail-closed: refuse exits, and no path out of it waves the action past"
-# ============================================================
 #
 # THE REGRESSION THIS FORBIDS. A wall that formats its refusal and returns leaves the
 # call site to remember `exit`. 62 refusal texts across 21 files is 62 chances to
@@ -538,9 +529,7 @@ expect_empty "5g sourcing refuse.sh alone prints nothing and needs no other libr
 expect_true "5h …and defines the whole interface" \
   bash -c '. "$1"; declare -F refuse >/dev/null && declare -F refuse_channel >/dev/null && declare -F refuse_modes >/dev/null' _ "$LIB"
 
-# ============================================================
 section "6 — ADR-030: an exit2 refusal prints the detail it computed, bounded"
-# ============================================================
 #
 # THE DEFECT THIS SECTION EXISTS FOR (seed A §8a, carry-over 8, research R2, ADR-030).
 # Field 9 shipped `no` for `exit2` under ruling D-1, and `exit2` has ONE wire: the evidence
@@ -555,7 +544,7 @@ section "6 — ADR-030: an exit2 refusal prints the detail it computed, bounded"
 # SET `BIONIC_WALL_VERBOSE`, so not one of them could express this. `drive` passes an empty
 # value, which also masks an inherited one from the environment.
 #
-# THE BOUND IS ON WHAT PRINTS, NOT ON WHAT THE MODEL READS (A-T4.1). Twelve is the number
+# THE BOUND IS ON WHAT PRINTS, NOT ON WHAT THE MODEL READS. Twelve is the number
 # the terminal paints before it folds the rest away — the `exit2` row's own field 6, measured
 # on CLI 2.1.263 — so the fold applies where `detail` lands on the USER stream. A channel
 # whose `detail` is model-only (`deny`, `block`) still carries its whole list to the model:
@@ -610,7 +599,7 @@ expect_eq "6p …whose twelfth line is the twelfth line in, unrewritten" "L12" \
 expect_eq "6q …and whose last line names the one it dropped" "+1 more" \
   "$(fold_detail "$FX_D13" | sed -n '13p')"
 
-# --- (c2) THE TRAILING-NEWLINE OFF-BY-ONE (wave-16 T21; walk-2c882be.md §2). A caller
+# --- (c2) THE TRAILING-NEWLINE OFF-BY-ONE (walk-2c882be.md §2). A caller
 # that builds `detail` by appending "…\n" per row hands the helper a string that already
 # ends in a newline; `printf '%s\n' "$1"` then adds a SECOND one, and `awk`'s NR sees the
 # resulting empty final record as one more line to count — twenty real lines read as
@@ -668,7 +657,7 @@ expect_eq "6y MUTANT …so the stream is the whole thirty-two lines the call sit
 # [REQ-2 AC-2.3 KNOB-UNSET SECTION: END]
 
 # --- (f) THE KNOB IS STILL PURE ADDITION, AND THESE TWO ROWS SIT OUTSIDE THE MARKED SPAN
-# BECAUSE OF IT (A-T4.2). Two readers reach `detail` on the user stream: one did not ask
+# BECAUSE OF IT. Two readers reach `detail` on the user stream: one did not ask
 # for it and gets the bounded twelve, because twelve is what that reader's terminal paints;
 # the other typed `BIONIC_WALL_VERBOSE=1` to see the facts, and bounding what they asked
 # for would delete diagnostics on the one path whose purpose is to show them (the
@@ -752,7 +741,7 @@ expect_absent "T47-c6 …and nothing is held back" "more" "$DRV_ERR"
 # --- (d) a long fact with a multi-byte character at the cut, under UTF-8 and under LC_ALL=C ---
 # THE CUT IS bionic_trunc's, which pins LC_ALL=C and drops a whole character by walking off its
 # continuation bytes, so the printed line holds no partial character under either locale
-# (A-T47.3). Both offsets are driven: the character straddling the cut (52 narrow columns then
+# Both offsets are driven: the character straddling the cut (52 narrow columns then
 # `é`, two bytes) and one ending exactly at it (51 then `é`).
 T47_UTF8="$(locale -a 2>/dev/null | grep -i 'utf-\{0,1\}8' | head -1)"
 expect_nonempty "T47-d0 a UTF-8 locale is installed to drive the UTF-8 half" "$T47_UTF8"
@@ -800,7 +789,7 @@ expect_contains "T47-f5 an empty fix" "the fix field is empty" "$DRV_ERR_1"
 t47_drive "" "" exit2 "$FX_VERB" "$(printf 'two\nlines')" "$FX_FIX" "$FX_DETAIL"
 t47_drive "" "" exit2 "$FX_VERB" "$FX_FACT" "$(printf 'two\nlines')" "$FX_DETAIL"
 # A verb so long that no fact budget is left is the caller's value, which the library cannot
-# cut, so the call is refused as today (A-T47.4).
+# cut, so the call is refused as today.
 T47_LONGVERB="$(printf 'v%.0s' $(seq 1 80))"
 t47_drive "" "" exit2 "$T47_LONGVERB" "$FX_FACT" "$FX_FIX" "$FX_DETAIL"
 expect_status "T47-f8 a verb that leaves no room for any fact is still refused" "2" "$DRV_RC"
@@ -862,9 +851,7 @@ DRV_STRICT=""; drive "$M_FIRST" exit2 "$FX_VERB" "$T47_ONE" "$FX_FIX" "$FX_DETAI
 expect_regex "T47-i3 MUTANT without the fact in the detail the line is still cut (the mutant runs)" "$USER_LINE_RE" "$DRV_ERR_1"
 expect_absent "T47-i4 MUTANT …but the whole fact is nowhere on the wire (the first-line rows discriminate)" "$T47_ONE" "$DRV_ERR"
 
-# ============================================================
 section "§DUTY — whose fix a refusal is: the agent's goes out as one fixed line, the whole reason kept for the duty verb"
-# ============================================================
 # THE WINDOW'S LINE. The platform paints a Stop hook's context as one grey line, `Stop hook says: <text>`, and the
 # whole window line keeps to 80 columns only when the text keeps to 61.
 for _m in exit2 block; do expect_eq "D1 $_m: its refusals are the person's to fix" "person" "$(cell "$_m" whose)"; done
@@ -1000,19 +987,27 @@ RX="$(ll_rworld)"; ll_redsuite "$RX" T1 a; rv_ready rv20 '^run: tail -n 40 .*/T1
 RC="$(ll_rworld)"; printf 'one\n' > "$RC/T1.txt"; git -C "$RC" add T1.txt; git -C "$RC" commit -qm "the branch writes T1.txt too"
 rv_ready rv21 "^run: git -C .*T1 merge [0-9a-f]{40}\$" "$RC"
 RO="$(ll_rworld)"; LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_order_event "$2" given "stop"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$RO")"
-rv_ready rv22 '^run: bash .*spawn-worktree\.sh ready$' "$RO"
+rv_ready rv22 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RO"
 RL="$(ll_rworld)"; mkdir -p "$RL/.worktrees/T1/payload"; printf '#!/bin/bash\n# from wave-39 T5\n' > "$RL/.worktrees/T1/payload/q.sh"
 git -C "$RL/.worktrees/T1" add payload/q.sh && git -C "$RL/.worktrees/T1" commit -qm "T1: a citing comment"
-rv_ready rv23 '^run: bash .*spawn-worktree\.sh ready$' "$RL"
+rv_ready rv23 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RL"
 expect_contains "(rv23) …after its LINT line" "LINT T1 payload/q.sh:2 wave" "$LL_OUT"
 RS="$(ll_world)"; RSP="$(ll_plan "$RS")"; ll_launch "$RS" T1 a.test.sh
 printf '# §RUN: one case\n' >> "$RS/tests/a.test.sh"; git -C "$RS" add -A && git -C "$RS" commit -qm "a section"
 git -C "$RS/.worktrees/T1" merge -q --no-edit wave/x && sed -i '' '/§RUN/d' "$RS/.worktrees/T1/tests/a.test.sh" && git -C "$RS/.worktrees/T1" commit -qam "T1: section gone"
 printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when | Task |\n|---|---|---|---|---|---|---|\n| REQ-1 | r | AC-9.1 | hermetic | `tests/run.sh --only a.test.sh` §RUN → one case | x | T1 |\n' >> "$RSP"
-( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^dispatch_event() {/,/^}/p' "$REPO/hooks/execution-recorder.sh")"
-  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$RS" BIONIC_SID="$WORLD_SID"
-  dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$RSP" )
-rv_ready rv24 '^run: bash .*spawn-worktree\.sh ready$' "$RS"
+( . "$REPO/payload/scripts/lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$REPO/payload/scripts/lib/roster.sh")"
+  BIONIC_LIB="$REPO/payload/scripts/lib" BIONIC_ROOT="$RS" BIONIC_SID="$WORLD_SID" _RULING_LIB_DIR="$REPO/payload/scripts/lib"
+  roster_dispatch_event "status=confirmed|row=T1|name=wx-T1|brief=.bionic/docs/record/wave-x/briefs/T1.md|brief_sum=s|plan=$RSP" )
+rv_ready rv24 '^run: cd .* && bash .*spawn-worktree\.sh ready$' "$RS"
 expect_contains "(rv24) …after its STALE line" "STALE T1 AC-9.1" "$LL_OUT"
+
+
+section "§ON-YOU — the tick's two lists of its decisions name ON-YOU in its printed words"
+OY="$(bash -c '. "$1" && refuse_ordinary' _ "$LIB" | awk -F'|' '$1 == "tick"')"
+expect_eq "(oy1) the tick's ordinary row keeps NOTIFY's word and names ON-YOU" "decision=NOTIFY|1" \
+  "$(printf '%s' "$OY" | cut -d'|' -f4)|$(printf '%s' "$OY" | grep -c 'decision=ON-YOU .*the run waits only on you')"
+expect_eq "(oy2) the poker's header lists QUIET and ON-YOU among its decisions" "QUIET ON-YOU" \
+  "$(sed -n '/^# DECISIONS/,/^# Exit codes/s/^#   \([A-Z][A-Z-]*\) .*/\1/p' "$REPO_ROOT/hooks/session-poker.sh" | tail -n 2 | paste -sd' ' -)"
 
 finish

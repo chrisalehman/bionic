@@ -1,5 +1,5 @@
 #!/bin/bash
-# SHELL LINT — what `bash -n` cannot see (epic-23 wave-28 T37; REQ-11, D28).
+# SHELL LINT — what `bash -n` cannot see.
 #
 # WHAT THIS SUITE OWNS. Every hook and payload script names `#!/bin/bash`, which on macOS is
 # bash 3.2, and a hook runs by its shebang. Three shapes parse clean under `/bin/bash -n`
@@ -8,7 +8,7 @@
 #
 #   CASE           a `case` arm with no opening paren inside `$( … )`, on one line or many,
 #                  quoted or not. In a double-quoted `"$( … )"` it parses, and the function
-#                  fails only when it runs (wave-27 T80: hooks/session-poker.sh's release-check).
+#                  fails only when it runs (hooks/session-poker.sh's release-check).
 #   HEREDOC-CASE   the same arm inside a `$( … )` in the body of a heredoc whose delimiter is
 #                  unquoted: the body is expanded at run time, and the arm fails then.
 #   HEREDOC-PAREN  a heredoc inside `$( … )` whose body holds a lone `)`: 3.2 ends the
@@ -120,7 +120,7 @@ LINT_TMP="$TMP"
 # shellcheck source=/dev/null
 . "$TESTS_DIR/lib/lint.sh" || { echo "shell-lint.test.sh: tests/lib/lint.sh does not load"; exit 1; }
 
-# ── the lexer ────────────────────────────────────────────────────────────────
+# ── the lexer
 LINT_AWK="$TMP/lint.awk"
 cat > "$LINT_AWK" <<'LINT_AWK_EOF'
 # A shell lexer for the three shapes bash 3.2 reads differently from a modern bash.
@@ -414,9 +414,7 @@ LINT_REL="$(rel $LINT_ABS)"
 LINT_RAW="$(cd "$REPO" && lint_raw $LINT_REL)"
 LINT_HITS="$(printf '%s\n' "$LINT_RAW" | LC_ALL=C awk -F'\t' '$1 == "H" { printf "%s: %s — %s\n", $2, $3, $4 }')"
 
-# ============================================================
 section "LEXER — the instrument reads every shipped file to its end"
-# ============================================================
 expect_eq "the lexer's roster holds hooks and payload scripts" "yes" \
   "$(LC_ALL=C grep -q '^hooks/.*\.sh$' <<< "$LINT_REL" \
      && LC_ALL=C grep -q '^payload/scripts/lib/.*\.sh$' <<< "$LINT_REL" \
@@ -434,7 +432,7 @@ EOF
 expect_contains "…while a planted file left open is named with the frames it ended in" \
   "$TMP/unclosed.sh	top/dq/cs" "$(lint_raw "$TMP/unclosed.sh")"
 
-# A lost brace depth is a lost place too (wave-28 T46). A form the lexer does not know leaves
+# A lost brace depth is a lost place too. A form the lexer does not know leaves
 # its count of `{` and `}` wrong, and from there it owes §LOAD no function, so a library
 # 3.2 leaves half loaded would pass. Two valid forms it does not know, one each way: an
 # arithmetic `for` with a brace body (depth below zero at its `}`), and a `}` straight after
@@ -478,11 +476,9 @@ expect_contains "…and a file whose brace depth ends above zero" "braces=1" \
 expect_absent "…while the esac control, read in the same call, is not named" "esac-bt.sh" \
   "$BRACE_RAW"
 
-# ============================================================
 section "PARSE — every shell file in the tree parses under the SYSTEM interpreter"
-# ============================================================
 #
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP (wave-28 T37), rows and mutant
+# MOVED HERE from tests/cross-gate-agreement.test.sh §BP, rows and mutant
 # unchanged. WHY IT EXISTS: cross-gate-agreement.test.sh once shipped a `case` inside a
 # `$( … )`. Its own shebang says `#!/bin/bash`, which on macOS is bash 3.2, and 3.2's parser
 # cannot read that construct, so the file was unparseable by the interpreter it names. It ran
@@ -553,9 +549,7 @@ PARSE_SWEPT="$(parse_sweep "$PARSE_MUT" "tests/bp-planted.test.sh")"
 expect_contains "…and the sweep reports it as a FAIL row naming the file" \
   "FAIL tests/bp-planted.test.sh" "$PARSE_SWEPT"
 
-# ============================================================
 section "LOAD — every library loads under /bin/bash with its functions defined"
-# ============================================================
 #
 # `-n` parses; it does not run what a library runs as it loads. A top-level `declare -A`
 # parses under 3.2 and fails when sourced, and a top-level test that returns early under 3.2
@@ -627,7 +621,7 @@ expect_eq "…and a function defined inside another is not owed at load" \
   "clean_fn helper " \
   "$(lint_raw "$TMP/lib-clean.sh" | LC_ALL=C awk -F'\t' '$1 == "D" { printf "%s ", $3 }')"
 
-# The keyword forms (wave-28 T46): `function name {` and `function name() {` open a body as
+# The keyword forms: `function name {` and `function name() {` open a body as
 # `name() {` does. A lexer that skips the keyword form's `{` reads its `}` as below zero and
 # owes nothing after it, so the early return above went green behind a keyword definition.
 cat > "$TMP/lib-kw.sh" <<'EOF'
@@ -651,9 +645,7 @@ expect_contains "…so the load sweep names the two the early return left undefi
   "FAIL $TMP/lib-kw.sh: not defined after loading: kw_fourth kw_third" \
   "$(lint_load "$TMP/lib-kw.sh" "$TMP/lib-clean.sh")"
 
-# ============================================================
 section "CASE — no case arm without its opening paren inside \$( )"
-# ============================================================
 #
 # 3.2 reads `y)` inside `$( … )` as the substitution's end. Unquoted, `-n` catches it; inside
 # double quotes it parses and fails only when the function runs — the T80 defect.
@@ -721,7 +713,7 @@ expect_contains "…and the one-line shape" \
   "case-inline.sh:$(mark_line "$TMP/case-inline.sh" MARK-inline): CASE" "$CASE_HITS"
 expect_absent "…while no control, read in the same call, is named" "case-ok.sh" "$CASE_HITS"
 
-# The keyword form inside "$( )" (wave-28 T46): the arm after `function g { case … in` is in a
+# The keyword form inside "$( )": the arm after `function g { case … in` is in a
 # body the lexer must see open. The control is the same function with paren-led arms.
 plant "$TMP/case-fn.sh" <<'EOF'
 #!/bin/bash
@@ -749,7 +741,7 @@ expect_contains "the lint names the arm after \`function g {\` by file and line"
 expect_absent "…while the control, read in the same call, is not named" "case-fn-ok.sh" \
   "$CASE_FN_HITS"
 
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP (wave-28 T37): the one-line grep, over
+# MOVED HERE from tests/cross-gate-agreement.test.sh §BP: the one-line grep, over
 # §PARSE's roster, which reaches tests/ where the lexer does not. A one-line `case` inside a
 # command substitution PARSES under 3.2 and then evaluates to the tail of its own source text —
 # two rows of cross-gate §S2 once read `expected 'no', got ' echo yes ;; *) echo no ;; esac)'`
@@ -774,9 +766,7 @@ expect_contains "…and at run time it leaks its own source text instead of answ
 expect_eq "…but the grep catches it" "yes" \
   "$([ -n "$(LC_ALL=C grep -nE "$BP_RE" "$BP_INLINE_PLANT")" ] && echo yes || echo no)"
 
-# ============================================================
 section "HEREDOC — review pass 73's two heredoc shapes"
-# ============================================================
 #
 # (i) A heredoc whose delimiter is unquoted is expanded when it runs, and a `$( )` in its
 # body is read then, by the same 3.2 reader: a paren-less arm there fails at run time.
@@ -849,7 +839,7 @@ expect_contains "…and shape (ii) by file and line" \
   "hd-paren.sh:$(mark_line "$TMP/hd-paren.sh" MARK-hdp): HEREDOC-PAREN" "$HD_HITS"
 expect_absent "…while neither control, read in the same call, is named" "hd-ok.sh" "$HD_HITS"
 
-# The comment 3.2's reader honours (wave-28 T46). A `#` at a word start (the line's start, or
+# The comment 3.2's reader honours. A `#` at a word start (the line's start, or
 # after a blank) comments out the rest of its line: no paren after it counts. So a `(` there
 # hides nothing and a `)` there closes nothing: the first body below leaks, the second prints
 # whole. (Measured under 3.2.57: a mid-word `#`, or one after `;`, `|`, `(`, is no comment.)
@@ -882,7 +872,7 @@ expect_contains "the lint names the ) that leaks, by file and line" \
   "hd-hash.sh:$(mark_line "$TMP/hd-hash.sh" MARK-hho): HEREDOC-PAREN" "$HD_HASH_HITS"
 expect_absent "…and not the ) behind the #, read in the same call" "hd-hash-ok.sh" "$HD_HASH_HITS"
 
-# What 3.2 does when the body RUNS (the plan's T46 ruling, A-orch-23): after the comment's `#`
+# What 3.2 does when the body RUNS (the plan's T46 ruling): after the comment's `#`
 # no quote pairs either, so a lone quote there leaves the next line's `)` lone; and a `#` is a
 # comment only at a line's start or after a blank, as each boundary below was measured.
 # hd_plant <file> <body> -> a script that captures a quoted heredoc holding <body> in "$( )"
@@ -933,9 +923,7 @@ for c in $HD_B_CASES; do
   fi
 done
 
-# ============================================================
 section "BP — no writer is piped into a reader that quits early where the status is read"
-# ============================================================
 #
 # fails-when: a hook or payload script pipes a writer into `grep -q`, `grep -l`, `grep -m`, `head` or an
 # awk that exits, under pipefail with the status read, and neither fixes it nor lists it with a reason; or
@@ -1102,9 +1090,7 @@ expect_eq "…while the comment, the blank line and the entry with its reason, r
 expect_eq "the real allow file has no refused line" "" \
   "$(printf '%s\n' "$BP_REAL" | LC_ALL=C awk -F'\t' '$1 == "A"')"
 
-# ============================================================
 section "BP-PIN — a writer of more than 64 KB into the fixed form returns 0 under pipefail"
-# ============================================================
 #
 # fails-when: the process scan in observe_claims_live is `ps | grep -qF` again, so a process listing larger than
 # the pipe buffer with the match near its top returns 141 under pipefail and the claim reads as dead.
@@ -1140,9 +1126,7 @@ expect_eq "observe_claims_live finds a listed process in a listing larger than t
 expect_eq "…and with the quitting scan restored in a scratch copy the same call returns 141" "141" \
   "$(pin_scan "$BP3/payload/scripts/lib/observe.sh")"
 
-# ============================================================
 section "EXIT — every refusal names its exit, and the ones that do not burn down from a ceiling per file"
-# ============================================================
 #
 # fails-when: a hook or payload script gains a refusal that names neither a verb nor a person and the file's
 # count rises past its line in tests/lib/refusal-exits.ceiling; a file's count falls and its ceiling line is
@@ -1268,7 +1252,7 @@ F	2	not <path> <count>
 F	4	hooks/plant.sh is named twice" "$(exit_judge "$EX2_OUT" "$EX2/bad.ceiling")"
 
 # EXIT-3: the three walls that stopped a run on its person's word each name their exit, and none is in the sweep.
-EXIT_CAP_LN="$(LC_ALL=C grep -nF 'die "task-add refused — review-born rows:' "$REPO/hooks/poker/plan.sh" | head -1 | cut -d: -f1)"
+EXIT_CAP_LN="$(LC_ALL=C grep -nF 'die "task-add refused — $LINE_CAP_COUNTS:' "$REPO/hooks/poker/plan.sh" | head -1 | cut -d: -f1)"
 expect_eq "EXIT-3a the cap refusal in hooks/poker/plan.sh is found, and names the cap's own exit" "yes" \
   "$([ -n "$EXIT_CAP_LN" ] && sed -n "${EXIT_CAP_LN}p" "$REPO/hooks/poker/plan.sh" | LC_ALL=C grep -qF 'set fix-cap=' && echo yes || echo no)"
 expect_absent "…and the sweep does not count it" "hooks/poker/plan.sh:${EXIT_CAP_LN:-none}	" "$EXIT_REAL"
@@ -1293,7 +1277,7 @@ EXIT_AUD="$(LC_ALL=C awk -v want='needs: the user — a waiver at the release ca
 expect_eq "EXIT-3c the gate's two auditor refusals the release card settles each name the user's waiver and the card's reply" \
   "2 2" "$EXIT_AUD"
 
-# ── the census ───────────────────────────────────────────────────────────────
+# ── the census
 # The census file holds one record line per section of every suite under tests/, under a heading per suite, in the
 # shape tests/RUBRIC.md §4 sets; this sweep refuses a tree it does not cover. A `section` call is found by the rubric's
 # own section-list command, extracted from the rubric and run here. A call inside a heredoc body is fixture text.
@@ -1385,9 +1369,7 @@ census_file() {
 CS_ONE='x.test.sh | §ONE | keep | lib/x.sh: the first arm deleted | none (searched x in tests/)'
 CS_TWO='x.test.sh | §TWO | prose pin | "the second" | carried by exit 1'
 
-# ============================================================
 section "CENSUS-COMPLETE-1: a section with no census line, a suite with no heading and a suite with no line are refused by name"
-# ============================================================
 # fails-when: a census missing a section's line, a suite's heading or a section-less suite's line passes.
 CC1="$TMP/cc1"; census_scratch "$CC1"
 expect_eq "the sweep reads the scratch tree: two sections of x, and nothing of the heredoc body in z" \
@@ -1414,9 +1396,7 @@ expect_eq "a suite with no section and no \`no section\` line is refused naming 
 expect_eq "a \`no section\` line beside a suite that has sections is refused" \
   "no section line on a suite with sections: x.test.sh" "$(census_refusals "$CC1/tests" "$CC1/wrongnosec.md")"
 
-# ============================================================
 section "CENSUS-COMPLETE-2: a verdict outside the five words, and a rule line marked as a cull, are refused"
-# ============================================================
 # fails-when: a record line with a word of its own for a verdict, or a rule: line that is not keep, passes.
 CC2="$TMP/cc2"; census_scratch "$CC2"
 census_file "$CC2/odd.md" "$CS_ONE" 'x.test.sh | §TWO | maybe | lib/x.sh: a line changed | none (searched x in tests/)'
@@ -1429,9 +1409,7 @@ census_file "$CC2/rulekeep.md" 'x.test.sh | §ONE | keep | rule: lint — a shap
 expect_eq "control: the same rule: line as keep, and a two-word verdict, are refused for nothing" "" \
   "$(census_refusals "$CC2/tests" "$CC2/rulekeep.md")"
 
-# ============================================================
 section "CENSUS-COMPLETE-3: the census covers every suite and every section of the tests tree"
-# ============================================================
 # fails-when: a suite under tests/ has no heading, a section call has no record line under its key, a verdict is
 # not one of the five words, or a rule: line is not keep.
 CC3_CALLS="$(census_calls "$TESTS_DIR")"
@@ -1443,9 +1421,7 @@ expect_eq "the census path comes from the registry constant: the product's names
   "$TESTS_DIR/CENSUS.md|tests/OTHER.md" "$CENSUS_MD|$(census_registry <(echo 'REGISTRY_FILES="tests/OTHER.md"'))"
 expect_eq "the real tests tree is covered by tests/CENSUS.md: no refusal" "" "$(census_refusals "$TESTS_DIR" "$CENSUS_MD")"
 
-# ============================================================
 section "CENSUS-ROWS: a row id the census cites that its suite does not hold is refused by suite, section and id"
-# ============================================================
 # fails-when: a record line cites a labelled row (NAME-n) that neither its suite nor a tests/lib file the suite names
 # holds, and the sweep over the real census prints nothing for it.
 CR="$TMP/cr"; census_scratch "$CR"
@@ -1467,7 +1443,7 @@ CR_REAL="$(census_row_refusals "$TESTS_DIR" "$CENSUS_MD")"
 expect_eq "the real census cites only rows its suites hold" "" "$CR_REAL"
 
 
-# ── the cut ──────────────────────────────────────────────────────────────────
+# ── the cut
 # The census is also the cut: a section whose verdict is a cull is deleted from its suite, a section it keeps stays, and
 # a key's calls in its suite must number its keep lines, so a culled section still called and a kept one gone are both
 # refused. `## Culled` lists the cull as `<suite> §<key> — <verdict>`, the verdict after the last ` — `. A line there
@@ -1542,9 +1518,7 @@ census_cull_refusals() {
 }
 CS_THREE='x.test.sh | §THREE | duplicate | lib/x.sh: the third arm deleted | x.test.sh §ONE'
 
-# ============================================================
 section "CENSUS-1: a section the census culls that is still in its suite is refused by suite and key"
-# ============================================================
 # fails-when: a suite still calls a section whose only census line is a cull, and the sweep passes.
 CN1="$TMP/cn1"; census_scratch "$CN1"
 printf '%s\n' 'section "THREE: the third"' 'expect_eq c 1 1' >> "$CN1/tests/x.test.sh"
@@ -1568,9 +1542,7 @@ printf '\n## Culled\n\nx.test.sh §TWO: twice — vacuous\n' >> "$CN1/twice.md"
 expect_eq "a shared key is read by whole title, and the culled one of the two is refused alone" \
   "culled section present: x.test.sh §TWO: twice" "$(census_cull_refusals "$CN1/tests" "$CN1/twice.md")"
 
-# ============================================================
 section "CENSUS-2: a section the census keeps that is gone from its suite is refused by suite and key"
-# ============================================================
 # fails-when: a section whose census line is a keep is deleted from its suite, or a baseline section is gone with no
 # culled line (its suite and census lines with it, or the half of a narrowed key), and the sweep passes.
 CN2="$TMP/cn2"; census_scratch "$CN2"
@@ -1600,9 +1572,7 @@ expect_eq "…so it stands with its suite, and a narrowed key is refused while t
 printf '\n## Culled\n\nx.test.sh §SIX — prose pin\n' >> "$CN2/left.md"
 expect_eq "…and with that half listed nothing is refused" "" "$(census_cull_refusals "$CN2/tests" "$CN2/left.md" "$CN2/narrow.md")"
 
-# ============================================================
 section "CENSUS-3: a culled-list line that culls a keep or a rule pin is refused"
-# ============================================================
 # fails-when: `## Culled` names a section whose verdict is keep, or whose record carries a door refusal, lint or
 # check pin, and the sweep passes.
 CN3="$TMP/cn3"; census_scratch "$CN3"
@@ -1619,9 +1589,7 @@ expect_contains "a culled-list line for the rule: record is refused naming the s
 expect_contains "a culled-list line whose verdict is keep is refused naming the suite and the key" \
   "keep in the culled list: x.test.sh §ONE" "$(census_cull_refusals "$CN3/tests" "$CN3/keep.md")"
 
-# ============================================================
 section "CENSUS-GONE: a cull gone with its code needs a listed name, and a culled duplicate rests only on standing, shown catchers"
-# ============================================================
 # fails-when: a section removed with its code cannot be culled by a name on the deletion list, a name off the list is
 # admitted, or a culled duplicate naming an (unverified) catcher, a culled one or one no suite calls passes, the
 # baseline census holding its line or not.
@@ -1644,9 +1612,7 @@ expect_eq "culled duplicates on a marked, a culled or an uncalled catcher are re
   "catcher stands in no suite: x.test.sh §FIVE names y.test.sh §ONE|culled catcher named: x.test.sh §FOUR names x.test.sh §TWO|unverified catcher culled: x.test.sh §THREE|unverified catcher culled: x.test.sh §TWO" \
   "$(census_cull_refusals "$CG/tests" "$CG/unv.md" "$CG/unv.md" "$CG_LIST" | paste -sd'|' -)"
 
-# ============================================================
 section "CENSUS-4: the tests tree is cut as tests/CENSUS.md says"
-# ============================================================
 # fails-when: a suite under tests/ still calls a section the census culls, a kept section or a baseline section is
 # gone with no culled line, the culled list holds a keep or a rule pin, or a culled duplicate names a catcher that is
 # marked unverified, culled or called by no suite.
@@ -1657,7 +1623,7 @@ expect_true "the baseline census is readable from history" [ -s "$CN4_BASE" ]
 expect_eq "the real tests tree: no culled section called, no kept section gone, no keep or rule pin culled, no cull on an unshown catcher" "" \
   "$(census_cull_refusals "$TESTS_DIR" "$CENSUS_MD" "$CN4_BASE" "$TESTS_DIR/fixtures/deletion-list.txt")"
 
-# ── the agreement checks ─────────────────────────────────────────────────────
+# ── the agreement checks
 # A document states a fact twice, once in a front matter or a header and once in the body that carries it, and
 # nothing reads the two against each other. Two sweeps do: an ADR's `status:` against its `## Status` section, and a
 # suite's header list of sections against the `section` calls of its body. The body is the fact and the header
@@ -1684,9 +1650,7 @@ adr_refusals() {
 }
 
 
-# ============================================================
 section "ADR: an ADR whose status: word differs from its ## Status word is refused by file, naming both words"
-# ============================================================
 # fails-when: an ADR's front matter says Accepted while its ## Status section still says Proposed, and the sweep passes.
 AD="$TMP/adr"; mkdir -p "$AD/hermetic" "$AD/own/epic/deep"
 adr_file() { # <path> <status: value or -> <body line or ->
@@ -1722,9 +1686,7 @@ expect_contains "the real sweep reads ADR-062 and finds its own ## Status word b
 expect_eq "every ADR of the real tree has the same state word in its status: and in its ## Status: no refusal" "" \
   "$(adr_refusals "$REPO/docs/adrs" "$REPO/.bionic/docs/adrs")"
 
-# ============================================================
 section "HEADER: a suite header that lists a section its body lacks, or misses one its body has, is refused by suite"
-# ============================================================
 # fails-when: a header lists a section no longer called in its body, or a body section is missing from the header's list,
 # and the sweep passes.
 HD="$TMP/hd"; mkdir -p "$HD/tests"
@@ -1775,9 +1737,7 @@ expect_eq "every suite header of the real tests tree lists only sections its bod
   "$(header_refusals "$TESTS_DIR")"
 
 
-# ============================================================
 section "INTEGRATION-REF: no product line merges into the integration branch or moves its ref"
-# ============================================================
 # The merge is the person's, made on the host, and read remotely: no product line may merge into the local integration
 # branch, move its ref, or fetch into a local branch. A line that merges or moves a ref is read for a name the
 # integration branch is held under (the reader `plan_integration_branch`, and the names its callers bind it to); a fetch
@@ -1821,9 +1781,7 @@ expect_eq "no product line in hooks/ or payload/scripts merges into the integrat
   "$(ir_refusals "$REPO/hooks" "$REPO/payload/scripts")"
 
 
-# ============================================================
 section "LINT — tests/lib/lint.sh, told the files a row changed, names each check's hit there by file and line"
-# ============================================================
 # The landing runs tests/lib/lint.sh over the paths a row changed. A planted tree holds one hit for each of EXIT, BP
 # and HEADER, each in a file of its own, and a clean file; told one path, the run names that file's hit and no other.
 LT="$TMP/lint-tree"; mkdir -p "$LT/hooks" "$LT/payload/scripts/lib" "$LT/tests/lib"
@@ -1851,9 +1809,7 @@ expect_eq "LINT-3 a check that cannot run exits 2 naming what it lacks" "2|lint.
   "$(printf '%s\n' tests/t.test.sh | bash "$TESTS_DIR/lib/lint.sh" "$LT" 2>"$TMP/lint3.err" >/dev/null; echo "$?|$(sed 's/, which.*//' "$TMP/lint3.err")")"
 
 
-# ============================================================
 section "SETUP — a shared setup that loads a helper on a line with no stop is refused by file and line"
-# ============================================================
 # A shared setup (tests/*.prelude.sh) that cannot load a helper goes on without its functions: a maker that is not
 # there leaves a fixture's path empty, and the next `git -C ""` acts on the repository the suite stands in. So every
 # load in a setup reads its own status: a `||` that exits or returns, a chain whose next command needs it, or an `if`
@@ -1903,9 +1859,7 @@ expect_eq "SETUP-3 the landing's run, told the bad setup, names its four loads a
 expect_eq "…told the stopped setup alone, none, and it exits 0" "|0" \
   "$(printf '%s\n' tests/good.prelude.sh | bash "$TESTS_DIR/lib/lint.sh" "$LT" 2>&1; echo "|$?")"
 
-# ============================================================
 section "STOP — a maker that fails stops the suite that asked, and a file that stops through maker_stop loads it"
-# ============================================================
 # A suite takes a maker's path as `R="$(make_repo x)"`, in a command substitution, so a maker's own exit ends only
 # that child: tests/lib/maker-stop.sh ends the shell that loaded it, and every process under that shell, from
 # wherever the maker runs. Each take below runs in a child bash that loads the real file, the way a row that tests a
@@ -1965,9 +1919,7 @@ cp "$ST/bad.prelude.sh" "$LT/tests/stopbad.prelude.sh" && mkdir -p "$LT/tests/li
 expect_eq "STOP-5 the landing's run, told a setup and a library that call it unloaded, names each as a STOP hit" \
   "STOP tests/lib/stopbad.sh:4|STOP tests/stopbad.prelude.sh:4" "$(lint_at "$LT" tests/stopbad.prelude.sh tests/lib/stopbad.sh | tr '|' '\n' | LC_ALL=C sort | paste -sd'|' -)"
 
-# ============================================================
 section "NO-BORROW — a suite that reads a function by name out of another suite's file is refused by file and line"
-# ============================================================
 # A helper one suite reads out of another's file by name has two homes: the file it is written in and every file
 # that cuts it out, and a change to the first reaches the second unseen. A shared helper lives in tests/lib, and
 # every suite that needs it loads it. The reader is an awk or sed program that prints from `<name>() {`; its file is
@@ -2086,9 +2038,7 @@ expect_true "the real sweep reads cuts: ${NB_REAL} in the suites, setups and lib
 expect_eq "NO-BORROW-2 no suite, setup or library under tests/ cuts a function out of another suite's file" "" \
   "$(borrow_refusals "$TESTS_DIR"/*.test.sh "$TESTS_DIR"/*.prelude.sh "$TESTS_DIR"/lib/*.sh)"
 
-# ============================================================
 section "NO-PLANT — a suite that writes a counting line into a copy of a library that already counts its reads is refused"
-# ============================================================
 # A library that counts its reads under BIONIC_COUNT already says how many it made, so a copy with a counting line
 # planted in it makes a second count that drifts from the first, and proves the copy, not the shipped code. A suite
 # reads the library's own count. The shape a suite wrote: a sed or awk program with an `echo … >> "$…MARK"` line, run

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for tests/lib/release-check.sh — this repo's `release-check:` command.
 #
-# THE CONTRACT THE DELETED PIN SUITE HELD THAT NO OTHER SUITE HOLDS: the CHANGELOG's newest
+# THE CONTRACT NO OTHER SUITE HOLDS: the CHANGELOG's newest
 # heading equals `.version` in payload/.claude-plugin/plugin.json. The release check runs the
 # name scan AND that pair, both read from the tree at BIONIC_CHECK_HEAD (default HEAD) with
 # `git show`, so a check run in a dirty working tree judges what a push would publish.
@@ -12,12 +12,10 @@
 #   §REFUSE         no list path, and a pair that cannot be read, are one-line refusals.
 #   §SCAN           the name scan still runs under it: a listed entry planted in a committed
 #                   file fails the check, beside the clean run on the same repository.
-#   §LIMITS         the Known limits of the release being shipped (wave-38 T20; REQ-11 AC-11.4, L8): for the
-#                   newest heading, the plan whose `release:` names it is read, and every open deferral's
-#                   `stated=` sentence must stand under that entry's `### Known limits`. One omitted sentence
-#                   exits 1 in one line naming it; all present is green; a sentence elsewhere in the entry or
-#                   only under an older entry is an omission; no stated deferral, and no plan naming the
-#                   release, each pass with one `known-limits:` line saying so.
+#   §LIMITS         the Known limits of the release being shipped: every open deferral's `stated=` sentence of the plan
+#                   whose `release:` names the newest heading must stand under that entry's `### Known limits`. An
+#                   omitted sentence, or one only elsewhere or under an older entry, exits 1 in one line naming it;
+#                   no stated deferral, and no plan naming the release, each pass with one `known-limits:` line.
 #   §LIMITS-2       a deferral rated `defer` whose `deferred:` line states no sentence, or a dash for one, refuses
 #                   the release in one line naming the finding; the same deferral stated and carried passes.
 #   §LIMITS-3       the deferral rule bites from a named floor release on: a plan naming 1.23.0 with an unstated or
@@ -26,8 +24,8 @@
 #   §FROM-REPORT    `release-note` renders the entry's landing numbers: `landing-report --rows` over the landing
 #                   record through the head's last landing. The check renders them again at the head the entry names
 #                   and refuses a number that disagrees, naming both; the gate's killed count is not held to it.
-#   §LAST           a landing the entry's head does not hold, other than the one that carried the entry, refuses it
-#                   until the entry is rendered again.
+#   §LAST           a landing the entry's head does not hold, other than the one that carried it or the plan's
+#                   integrate row's, refuses it until the entry is rendered again.
 #   §PROJECT        the check run from a tree that holds no plan reads the project's plan and record from
 #                   BIONIC_CHECK_PROJECT, so an unstated deferral refuses from that tree as it does from the project's own.
 #   §JOIN           the cap on tests reads the non-whitespace characters of the tracked, non-link shell files under
@@ -39,17 +37,17 @@
 #                   the base's; a head with no shell code outside tests/ is a refusal, never a pass.
 #   §LINE           a pass prints `test-ratio: <tests>/<code> chars · limit <n> · room <n>`, a refusal the same after
 #                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
-#   §CORR           the 1.19.0 entry against wave-36's REQ-8 and REQ-9 (AC-8.1, AC-8.3, AC-8.4, AC-9.1,
-#                   AC-9.2): the block exists at its own heading, dated; the Corrections
-#                   section names the two refusals 1.18.0 introduced, the text-only floor arm, D22's two
-#                   deferred sentences and the corrected fix count; Known limits states its own count;
-#                   Migration names every row that added a refusal; every
-#                   build row names its record; the 1.18.0 block is as released; help.md and version.md
-#                   read the version and `render.sh --check` is green. Each rule has a doctored copy.
-#   §REL-1.28.0     the release check run on a repository holding the real 1.28.0 entry and its run's own deferred
-#                   and moved lines, cut from the closed plan as finding events into tests/fixtures/release-check/: a
-#                   deferral the person later moved to fixed is not held, every other deferred sentence stands under
-#                   Known limits and the check passes; with its Known limits removed it fails one line for each.
+#   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
+#   §LEDGER         a tip above its ceiling that grows it past its base is refused; else it passes. v2.3.0's budget
+#                   raises its executable ceiling only.
+#   §CORR           the 1.19.0 entry: the block exists at its own heading, dated; Corrections names the two refusals
+#                   1.18.0 introduced, the text-only floor arm, two deferred sentences and the corrected fix count;
+#                   Known limits states its own count; Migration names every row that added a refusal; every build
+#                   row names its record; the 1.18.0 block is as released; help.md and version.md read the version
+#                   and `render.sh --check` is green. Each rule has a doctored copy.
+#   §REL-1.28.0     the check run on a repository holding the real 1.28.0 entry and its run's deferred and moved
+#                   lines (tests/fixtures/release-check/): a deferral later moved to fixed is not held, every other
+#                   sentence stands under Known limits and it passes; with them removed it fails one line each.
 #   §JUDGE          the person's word moves the judge: `check-from` refuses words no prompt holds and a commit the
 #                   working head does not hold; on their words a later landing that rewrites the check is run by the
 #                   judge's copy, and its line names the judge, the words and who typed them.
@@ -67,15 +65,17 @@
 #                   landing that writes the entry, a range spanning that change and a run with no base refuse it.
 #   §NUMBERS-FLOOR  from 2.3.0 an entry with no landing numbers fails, by hand and at the landing that writes it, and
 #                   is a note at a landing that leaves it as it was; the 2.2.0 entry with none passes.
+#   §COPIES         a risen six-line run or 60-character message is refused with its sites and copy:<id>;
+#                   one kept from the base, or moved, passes.
+#   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are not.
 #
-# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory with real
-# commits; nothing is a mock of git. The list file lives outside every checkout and holds one
-# made-up entry. The real tree is never written; §CORR reads its CHANGELOG.md and writes only
-# doctored copies under the scratch directory. SYNTHESIZED: the versions and the entry.
+# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory; nothing mocks git. The list file
+# lives outside every checkout and holds one made-up entry. The real tree is never written; §CORR reads its
+# CHANGELOG.md and writes only doctored copies under the scratch directory.
 #
 # Usage: bash tests/release-check.test.sh
 #
-# pins: tests/lib/release-check.sh tests/lib/name-scan.sh
+# pins: tests/lib/release-check.sh tests/lib/name-scan.sh tests/lib/copies.sh
 
 set -uo pipefail
 
@@ -414,10 +414,8 @@ expect_contains "(L3-4) MUTANT …by the line naming the finding" "no stated sen
 
 section "§FROM-REPORT — release-note renders the landing numbers at a head; the check holds the entry to them"
 
-# FIXTURE FIDELITY: the run's plan names 2.2.4, and its log holds, in the line's event shapes, a queue
-# landing at L1 and a hand landing at L2. The entry is rendered at L2 for 01:30 and committed as E, which a hand
-# landing carries at 02:00; a third row lands L3 on top at 03:00. The poker runs from the fixture as a user runs it.
-# SYNTHESIZED: the events.
+# FIXTURE FIDELITY: the plan names 2.2.4; its log holds a queue landing at L1 and a hand landing at L2. The entry is
+# rendered at L2 for 01:30 and committed as E, carried by a hand landing at 02:00; a third row lands L3 at 03:00.
 POKER="${BIONIC_SCRIPTS_DIR}/hooks/session-poker.sh"; RN_PLAN=".bionic/docs/plans/epic-01/wave-01.plan.md"
 rn_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=t|why=w|at=%s\n' "$@" >> "$RN_REC"; }
 rn_commit() {  # <file> -> commit a change to it, print the head
@@ -460,9 +458,18 @@ section "§LAST — the entry is written after the last landing it describes"
 rn_check HEAD
 expect_status "(t1) §LAST T3 landed after the entry's head, no rewrite: the check fails" 1 "$RC"
 expect_eq "(t1) …in one line" "1" "$(lines_of "$OUT")"
+PL="$R/$RN_PLAN"; cp "$PL" "$TMP/rn.plan"
+rn_rows() { { cat "$TMP/rn.plan"; printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T3 | 4 | %s | x | — | 30 | REQ-1 | a | — |\n' "$1"; } > "$PL"; }
+rn_rows build; rn_check HEAD
+expect_status "(t1b) a build row that landed after the numbers, read from the plan's table, is still refused" 1 "$RC"
+expect_contains "(t1b) …by the same line" "and T3 landed after them at" "$OUT"
+rn_rows integrate; rn_check HEAD
+expect_status "(t1c) the plan's integrate row landed after the numbers: the check passes" 0 "$RC"
+expect_contains "(t1c) …and the numbers agree" "landing-numbers: 2.2.4 agrees" "$OUT"
+cp "$TMP/rn.plan" "$PL"
 rn_check "$(rn_entry "$(rn_note --on 2026-01-02T03:30:00Z)")"
 expect_status "(t2) the entry rendered again at the new head: the check passes" 0 "$RC"
-# A real CHANGELOG runs past a pipe's buffer, so the carrier is read whole after its match; here the carrier is a merge.
+# A real CHANGELOG outruns a pipe's buffer: the carrier is a merge of a long one.
 RNL="$(rn_note --on 2026-01-02T04:30:00Z)"; git -C "$R" checkout -q -b carry
 { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n%s\n## 0.0.1 — 2026-01-01\n\n' "${RNL%rc=0}"
   awk 'BEGIN { for (i = 0; i < 20000; i++) print "- an older line" }'; } > "$R/CHANGELOG.md"
@@ -475,10 +482,9 @@ expect_contains "(t3) §LAST the merge that carried a long entry is the newest l
 
 section "§PROJECT — the check run from a tree with no plan reads the project's plan and record from BIONIC_CHECK_PROJECT"
 
-# FIXTURE FIDELITY: the judge runs in a landing tree, a detached worktree of the project with no `.bionic` beside it,
-# so the plan and the landing record are only where the project keeps them. Two projects: §LIMITS's world with one
-# unstated deferral of 2.2.4, and §LAST's world at the merge whose numbers agree. Each is judged from a tree of its
-# own, once with BIONIC_CHECK_PROJECT naming the project and once without it. SYNTHESIZED: as §LIMITS and §LAST.
+# FIXTURE FIDELITY: the judge runs in a detached worktree of the project with no `.bionic`. Two projects, §LIMITS's
+# world with one unstated deferral and §LAST's at the merge whose numbers agree, each judged from its own tree with
+# BIONIC_CHECK_PROJECT naming the project and without it.
 pj_tree() {  # <repo> <rev> -> a detached worktree of <repo> at <rev>, under its own ignored tmp, with no .bionic
   local t="$1/.bionic/tmp/landing/1"
   git -C "$1" worktree add -q --detach "$t" "$2" >/dev/null 2>&1 && printf '%s' "$(cd "$t" && pwd -P)"
@@ -543,18 +549,43 @@ expect_eq "(J-3) the head's tree is read, never the working files: an untracked 
 # (J-5) the count mode prints the two numbers the cap reads and stops: no list path, no scan, no pair.
 R="$TMP/join-split"
 run_check "$R" --count HEAD
-expect_eq "(J-5) --count HEAD prints the tests and the code the J-1 line reads, and nothing else" "16 40" "$OUT"
+expect_eq "(J-5) --count HEAD prints the tests and the code the J-1 line reads, then the code's executable and comment, and nothing else" "16 40 40 0" "$OUT"
 expect_status "(J-5b) …and exits 0" 0 "$RC"
 # (J-6) it reads the committed tree, as the cap does: files in the working directory change nothing.
 fx_lines 900 > "$R/tests/untracked.test.sh"; fx_lines 1 > "$R/code.sh"
 run_check "$R" --count HEAD
-expect_eq "(J-6) an untracked test file and edited code change nothing" "16 40" "$OUT"
+expect_eq "(J-6) an untracked test file and edited code change nothing" "16 40 40 0" "$OUT"
 # (J-7) a name that is no revision exits 1 and prints nothing on stdout.
 J7_OUT="$(cd "$R" && bash "$CHECK" --count no-such-rev 2>/dev/null)"; J7_RC=$?
 expect_status "(J-7) a name that is not a revision: exit 1" 1 "$J7_RC"
 expect_eq "(J-7b) …and nothing on stdout" "" "$J7_OUT"
 J7_OUT="$(cd "$R" && bash "$CHECK" --count 2>/dev/null)"; J7_RC=$?
 expect_status "(J-7c) no revision named: refused, exit 2" 2 "$J7_RC"
+
+section "§SPLIT — the count classes each code character as executable or comment, and the two sum to the code"
+
+# By hand: executable 11+3+15+10+3+4+8 = 54, comment 7+9+5+5+5 = 31; the tests 13+1, whole.
+fx_split() {  # <file> <tail> -> the code file, its fourth line ending in the comment `# <tail>`
+  printf '%s\n' '#!/bin/bash' '# one two' '  # indented' "x=1 # $2" "echo \"\$#\" '#q' a#b" "cat <<'EOF'" '# body' 'EOF' \
+    "awk '" '# prog' "{ print }'" > "$1"
+}
+R="$TMP/split"; fx_repo "$R" 2.2.4 2.2.4; mkdir -p "$R/tests"
+fx_split "$R/code.sh" tail; printf '# a test comment\n:\n' > "$R/tests/t.test.sh"; fx_commit "$R" "the split fixture"
+run_check "$R" --count HEAD
+expect_eq "(S-1) --count prints the tests, the code, the code's executable characters and its comment characters" \
+  "14 85 54 31" "$OUT"
+read -r S_T S_C S_X S_M <<EOF
+$OUT
+EOF
+expect_eq "(S-1b) …the last two summing to the second" "$S_C" "$(( ${S_X:-0} + ${S_M:-0} ))"
+fx_split "$R/code.sh" 'tail grown longer'; fx_commit "$R" "a longer trailing comment"
+run_check "$R" --count HEAD
+expect_eq "(S-2) a commit that changes only a trailing comment moves the comment number alone, and the code it sums to" \
+  "14 96 54 42" "$OUT"
+printf 'cat <<EOF\n' > "$R/a.sh"; fx_commit "$R" "an earlier file ending inside a heredoc"
+run_check "$R" --count HEAD
+expect_eq "(S-3) the lexer starts each file afresh: a heredoc left open in an earlier file hides no comment in the next" \
+  "14 104 62 42" "$OUT"
 
 # (J-4) a link is no blob of text, so a directory reached through one counts once, by its real files.
 R="$TMP/ratio-link"; fx_repo "$R" 2.2.4 2.2.4
@@ -624,6 +655,62 @@ expect_status "(L-2) one character past it: a refusal" 1 "$RC"
 expect_eq "(L-2b) …printing room -1" \
   "release-check: test-ratio: 52/41 chars · limit 51 · room -1 — tests pass 1.25 times the code at HEAD" "$(ratio_line)"
 
+section "§LEDGER — a tip above the release's number that grows it is refused, each number alone; one that does not, passes"
+
+# The release holds 40 executable characters and 20 of comment; each tip is judged against it and against its base.
+fx_code() {  # <dir> <executable> <comment> -> code.sh holding that many of each, committed; prints the commit
+  { fx_lines "$2"; awk -v n="$3" 'BEGIN { for (i = 0; i < n; i++) print "#" }'; } > "$1/code.sh"
+  fx_commit "$1" "code $2 $3" && git -C "$1" rev-parse HEAD
+}
+run_ledger() {  # <repo> <base> <head> -> OUT and RC of the check over that range, the release LG_R
+  OUT="$(cd "$1" && env BIONIC_CHECK_BASE="$2" BIONIC_CHECK_HEAD="$3" BIONIC_CHECK_RELEASE="$LG_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
+}
+size_lines() { printf '%s\n' "$OUT" | /usr/bin/grep 'size:'; }
+R="$TMP/ledger"; fx_repo "$R" 2.2.4 2.2.4
+LG_R="$(fx_code "$R" 40 20)"; LG_R12="${LG_R:0:12}"
+run_check "$R" --count "$LG_R"
+expect_eq "(LG-0) setup: the release counts 40 executable and 20 comment characters" "0 60 40 20" "$OUT"
+LG_A="$(fx_code "$R" 45 10)"
+run_ledger "$R" "$LG_R" "$LG_A"
+expect_status "(LG-1) a tip growing the executable number past the release's is refused, though the two summed fell" 1 "$RC"
+expect_eq "(LG-1b) …in one line naming the number and the excess, and none for the comment number under its own" \
+  "release-check: size: executable 45/40 · over 5 — the landing grows it past the release at $LG_R12" "$(size_lines)"
+LG_K="$(fx_code "$R" 30 25)"
+run_ledger "$R" "$LG_R" "$LG_K"
+expect_eq "(LG-1c) …and a tip growing the comment number past the release's is refused for it alone" \
+  "1|release-check: size: comment 25/20 · over 5 — the landing grows it past the release at $LG_R12" "$RC|$(size_lines)"
+LG_B0="$(fx_code "$R" 30 20)"; LG_B="$(fx_code "$R" 38 20)"
+run_ledger "$R" "$LG_B0" "$LG_B"
+expect_status "(LG-2) a tip growing the executable number to under the release's passes" 0 "$RC"
+expect_eq "(LG-2b) …printing each number's room" \
+  "size: executable 38/40 · room 2 · comment 20/20 · room 0 — against the release at $LG_R12" "$(size_lines)"
+LG_C0="$(fx_code "$R" 50 20)"; LG_C="$(fx_code "$R" 48 20)"
+run_ledger "$R" "$LG_C0" "$LG_C"
+expect_status "(LG-3) a tip above the release's number that removes from its base's passes" 0 "$RC"
+expect_eq "(LG-3b) …its room printed short" \
+  "size: executable 48/40 · room -8 · comment 20/20 · room 0 — against the release at $LG_R12" "$(size_lines)"
+LG_D="$(fx_code "$R" 51 20)"
+run_ledger "$R" "$LG_C0" "$LG_D"
+expect_eq "(LG-3c) CONTROL the same base, a tip that grows it: refused, the excess counted from the release's" \
+  "1|release-check: size: executable 51/40 · over 11 — the landing grows it past the release at $LG_R12" "$RC|$(size_lines)"
+OUT="$(cd "$R" && env -u BIONIC_CHECK_RELEASE BIONIC_CHECK_BASE="$LG_C0" BIONIC_CHECK_HEAD="$LG_D" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
+expect_eq "(LG-4) with no release named neither number is held, and the line says so" \
+  "0|size: executable 51 · comment 20 — no release named, so neither is held" "$RC|$(size_lines)"
+# v2.3.0 holds 200 of each, a budget of 3 on executable alone; O, 201 of executable, is another release.
+LG_O="$(fx_code "$R" 201 200)"; LG_V="$(fx_code "$R" 200 200)"; git -C "$R" tag v2.3.0 "$LG_V"; LG_R="$LG_V"
+run_ledger "$R" "$LG_V" "$(fx_code "$R" 203 200)"
+expect_eq "(LG-5) at v2.3.0 a tip inside the budget passes, its line naming the ceiling" \
+  "0|size: executable 203/200+3 · room 0 · comment 200/200 · room 0 — against the release at ${LG_V:0:12}" "$RC|$(size_lines)"
+LG_LAST="$(fx_code "$R" 204 200)"; run_ledger "$R" "$LG_V" "$LG_LAST"
+expect_eq "(LG-5b) …one character past it is refused" \
+  "1|release-check: size: executable 204/200+3 · over 1 — the landing grows it past the release at ${LG_V:0:12}" "$RC|$(size_lines)"
+run_ledger "$R" "$LG_V" "$(fx_code "$R" 200 201)"
+expect_eq "(LG-5c) …and comment growth takes nothing from it" \
+  "1|release-check: size: comment 201/200 · over 1 — the landing grows it past the release at ${LG_V:0:12}" "$RC|$(size_lines)"
+LG_R="$LG_O"; run_ledger "$R" "$LG_V" "$LG_LAST"
+expect_eq "(LG-5d) another release gives no budget" \
+  "1|release-check: size: executable 204/201 · over 3 — the landing grows it past the release at ${LG_O:0:12}" "$RC|$(size_lines)"
+
 section "§CORR — the 1.19.0 entry names the run and corrects 1.18.0 (REQ-8 AC-8.1, AC-8.3, AC-8.4; REQ-9 AC-9.1, AC-9.2)"
 
 CL="${BIONIC_SCRIPTS_DIR}/CHANGELOG.md"
@@ -642,8 +729,8 @@ cl_block() {
 # cl_cksum — the cksum of stdin, trailing blanks trimmed
 cl_cksum() { cksum | sed 's/[[:space:]]*$//'; }
 
-# The 1.18.0 block as released: its cksum at 3287c6a7, the commit before wave-36 (AC-8.4: the 1.19.0 entry
-# corrects it and the block itself is never edited).
+# The 1.18.0 block as released, its cksum at 3287c6a7: the 1.19.0 entry corrects it and the
+# block itself is never edited.
 BLOCK_1180_CKSUM="2015167781 19033"
 
 PLUGIN_JSON="${BIONIC_SCRIPTS_DIR}/payload/.claude-plugin/plugin.json"
@@ -659,7 +746,7 @@ T30:T30-start-hook-bash5.md T31:T31-fix-seen-by-asker.md T32:T32-one-width-fact.
 T34:T34-taking-lock-stale.md T35:T35-floor-is-a-fact.md T36:T36-stop-wall-pins.md T37:T37-shell-lint-reds.md
 T38:T38-one-roster-reader.md T39:T39-sp2-pins.md T40:T40-tick-asks-once.md T41:T41-$RC_TS-files.md
 T42:T42-born-floor-backed.md T43:T43-two-cd-chain.md T44:T44-walk-pointer.md T47:T47-adopt-lands-on-whole.md"
-# The rows that added a refusal; the Migration paragraph names each (AC-9.2)
+# The rows that added a refusal; the Migration paragraph names each
 MIG_ROWS="T4 T7 T8 T13 T14 T25 T27 T31 T32 T35 T42"
 
 # cl_part <file> <version> <heading> — the lines of the block's `### <heading>` part, up to the next `### ` or `## `
@@ -991,5 +1078,86 @@ expect_eq "(nf4) a landing that leaves the entry as it was passes, told of it as
 NF_FN="$(awk '/^NUMS_RULE_FROM=/' "$CHECK")"
 expect_eq "(nf5) the floor is the release after 2.2.0, compared as dotted integers by the Known limits' own comparison" \
   "NUMS_RULE_FROM=2.3.0" "$NF_FN"
+
+section "§COPIES — an added copy is refused by its sites and name; a kept or moved one passes"
+
+# The base's lib.sh holds a seven-line block and a long message; cp.block is the block as the rule reads it.
+COPIES="${BIONIC_SCRIPTS_DIR}/tests/lib/copies.sh"
+CP="$TMP/copies"; fx_repo "$CP" 2.2.4 2.2.4
+cat > "$TMP/cp.block" <<'EOF'
+cp_reader() {
+local a="$1" b="$2"
+printf '%s %s\n' "$a" "$b"
+case "$a" in x) b=1 ;; esac
+[ -n "$b" ] || return 1
+echo "read $a and $b"
+}
+EOF
+sed 's/cp_reader/cp_writer/; s/read /wrote /' "$TMP/cp.block" > "$TMP/cp.block2"
+CP_MSG='the fixture prints this message once at its base, and it is long enough to be counted'
+{ printf '#!/bin/bash\n'; cat "$TMP/cp.block"; printf 'echo "%s"\n' "$CP_MSG"; } > "$CP/lib.sh"
+fx_commit "$CP" "the block"; CP_B="$(git -C "$CP" rev-parse HEAD)"
+cp_id() { git hash-object --stdin | cut -c1-12; }   # <text on stdin> -> its copy name's twelve
+CP_ID="$(cp_id < "$TMP/cp.block")"; CP_ID2="$(cp_id < "$TMP/cp.block2")"; CP_MID="$(printf '%s\n' "$CP_MSG" | cp_id)"
+cp_tip() {  # <name> <text eval'd in the repository> [<from>] -> the commit of a branch off <from> (the base) it edits
+  git -C "$CP" checkout -q -B "cp-$1" "${3:-$CP_B}" && ( cd "$CP" && eval "$2" ) && fx_commit "$CP" "$1" && git -C "$CP" rev-parse HEAD
+}
+cp_check() { OUT="$(cd "$CP" && env BIONIC_CHECK_BASE="$1" BIONIC_CHECK_HEAD="$2" bash "$CHECK" "$LIST" 2>&1)"; RC=$?; }
+cp_said() { printf '%s\n' "$OUT" | /usr/bin/grep "^$1"; }   # <prefix> -> OUT's lines that open with it
+cp_ask() { printf "(copy:%s); call the one home, or ask the person: approve copy:%s '<their words>'" "$1" "$1"; }
+CP_ADD="$(cp_tip add "sed 's/^/    /' '$TMP/cp.block' > other.sh")"
+CP_TWICE="$(cp_tip twice "cp '$TMP/cp.block2' x.sh && cp '$TMP/cp.block2' y.sh")"
+CP_MSGT="$(cp_tip msg "printf 'say_it() { echo \"%s\"; }\n' '$CP_MSG' > m.sh")"
+CP_KEPT="$(cp_tip kept "printf '#!/bin/bash\n:\n:\n:\n' > code.sh" "$CP_ADD")"
+CP_FILL="$(cp_tip fill "awk 'BEGIN { for (i = 0; i < 10; i++) print \"one_filler_line\" }' > fill.sh")"
+CP_MOVE="$(cp_tip move "cp '$TMP/cp.block' moved.sh && { printf '#!/bin/bash\n'; printf 'echo \"%s\"\n' '$CP_MSG'; } > lib.sh")"
+git -C "$CP" checkout -q -B main "$CP_B"
+expect_eq "(cp0) setup: six tips, and the block read" "6|1" \
+  "$(printf '%s\n' "$CP_ADD" "$CP_TWICE" "$CP_MSGT" "$CP_KEPT" "$CP_MOVE" "$CP_FILL" | /usr/bin/grep -c '^[0-9a-f]\{40\}$')|$(/usr/bin/grep -c '^cp_reader() {$' "$TMP/cp.block")"
+cp_check "$CP_B" "$CP_ADD"
+expect_eq "(cp1) a block that stands elsewhere: one line naming both sites and the copy" \
+  "1|1|release-check: copy: 7 lines at lib.sh:2 also stand at other.sh:1 $(cp_ask "$CP_ID")" \
+  "$RC|$(lines_of "$OUT")|$(cp_said 'release-check: ')"
+cp_check "$CP_B" "$CP_TWICE"
+expect_eq "(cp2) a new block added twice is refused the same" \
+  "1|release-check: copy: 7 lines at x.sh:1 also stand at y.sh:1 $(cp_ask "$CP_ID2")" "$RC|$(cp_said 'release-check: ')"
+cp_check "$CP_B" "$CP_MSGT"
+expect_eq "(cp3) a long message another line prints is refused, naming both" \
+  "1|release-check: copy: the message at lib.sh:9 is also printed at m.sh:1 $(cp_ask "$CP_MID")" "$RC|$(cp_said 'release-check: ')"
+cp_check "$CP_ADD" "$CP_KEPT"
+expect_eq "(cp4) a copy that stood at the base passes" \
+  "0|0|copies: none added since ${CP_ADD:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+cp_check "$CP_B" "$CP_MOVE"
+expect_eq "(cp5) a moved block passes" \
+  "0|0|copies: none added since ${CP_B:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+cp_check "$CP_B" "$CP_FILL"
+expect_eq "(cp5b) one line ten times is one run at one site: it passes" \
+  "0|0|copies: none added since ${CP_B:0:8}" "$RC|$(lines_of "$OUT")|$(cp_said 'copies: ')"
+OUT="$(cd "$CP" && bash "$COPIES" "$CP_B" "$CP_ADD" 2>&1)"; RC=$?
+expect_eq "(cp6) the library by hand says the same, unprefixed" \
+  "1|copy: 7 lines at lib.sh:2 also stand at other.sh:1 $(cp_ask "$CP_ID")" "$RC|$OUT"
+
+section "§COPY-APPROVED — the person's typed approval admits a copy, and the pass line names it"
+
+# The release card's world, its run bound to this session; a piece adds the block twice.
+CA_T="$TMPROOT/ca-piece"; git -C "$RFC" worktree add -q -b ca-piece "$CA_T" HEAD; CA_B="$(git -C "$CA_T" rev-parse HEAD)"
+sed 's/^/  /' "$TMP/cp.block" > "$CA_T/lib/y.sh"; cp "$TMP/cp.block" "$CA_T/lib/z.sh"; fx_commit "$CA_T" "the copy"
+CA_H="$(git -C "$CA_T" rev-parse HEAD)"
+ca_copies() { OUT="$(cd "$RFC" && env BIONIC_CHECK_PROJECT="$RFC" bash "$COPIES" "$CA_B" "$CA_H" 2>&1)"; RC=$?; }
+ca_events() { /usr/bin/grep -c "^run/v1|ev=approval|key=copy:$CP_ID|by=Dana Fixture|" "$FC_REC/run.log"; }
+CA_PASS="copies: 1 added since ${CA_B:0:8}, each approved: copy:$CP_ID at lib/y.sh:1 = lib/z.sh:1"
+fc_plan "$FC_GOOD"
+ca_copies
+expect_eq "(ca0) unapproved, the copy is refused" "1|copy: 7 lines at lib/y.sh:1 also stand at lib/z.sh:1 $(cp_ask "$CP_ID")" "$RC|$OUT"
+poke "$RFC" approve "copy:$CP_ID" 'words nobody typed here'
+expect_eq "(ca1) untyped words are refused and write nothing" "1|0" "$RC|$(ca_events)"
+CA_W='yes, keep that copy of the reader'
+fc_typed "$CA_W"
+poke "$RFC" approve "copy:$CP_ID" "$CA_W"
+expect_eq "(ca2) typed words write one approval of the name" "0|1" "$RC|$(ca_events)"
+ca_copies
+expect_eq "(ca3) approved, it passes, the line naming it" "0|$CA_PASS" "$RC|$OUT"
+OUT="$(cd "$RFC" && env BIONIC_CHECK_PROJECT="$RFC" BIONIC_CHECK_BASE="$CA_B" BIONIC_CHECK_HEAD="$CA_H" bash "$CHECK" "$LIST" 2>&1)"
+expect_eq "(ca4) the check prints that line and no refusal" "$CA_PASS|" "$(cp_said 'copies: ')|$(cp_said 'release-check: copy')"
 
 finish

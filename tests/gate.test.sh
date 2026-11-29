@@ -18,14 +18,14 @@
 #                      unmoved reading; a dead holder's lock is taken over
 #   §NUMBER    AC-2.6  an ask whose time runs out exits 75 before --within, having run nothing;
 #                      its next ask resumes its number and is served before a later one
-#   §RESUME-KIND D8, AC-2.1 (wave-36 T11) a request is resumed only by its who, key and kind once
+#   §RESUME-KIND       a request is resumed only by its who, key and kind once
 #                      its holder cleared it; a dead holder's is ended (rc=gone) and the ask takes a
 #                      fresh number; gate_end on a never-admitted id is accepted only with --by
-#   §WIDTH-ASK AC-6.1  (wave-38 T5; D21, D22) gate_width_ask <landing> on 8 cores at share 92:
+#   §WIDTH-ASK         gate_width_ask <landing> on 8 cores at share 92:
 #                      load 2.0, nothing admitted, 3; load 6.0, 0 (the limit holds for it too);
 #                      a younger landing 0 until the older finishes. The promise is resources.sh's
 #                      suite cost, lifted. Mutation: resources.sh's cost set to 1.00 answers 5
-#   §LEASE     D22     (wave-38 T30; A-T6-10) a landing whose carrier holds a lease stays the oldest
+#   §LEASE             a landing whose carrier holds a lease stays the oldest
 #                      across its run gaps: a younger landing is answered 0 while the older has
 #                      nothing open; closed, the younger is answered by the count; a dead carrier's
 #                      lease is pruned; one left WAITING orders no one, keeps its age for the next
@@ -34,13 +34,19 @@
 #                      fresh one, an age given is set exactly, seq never repeats (A-orch-49).
 #                      Mutation: the lease unread answers 4 in the gap
 #   §REAPED            a killed landing run is ended rc=137 and written to its run's log as ev=run
-#   §TERM      AC-6.2  (wave-38 T5) a waiter killed with TERM hands its request back; the row's
+#   §TERM              a waiter killed with TERM hands its request back; the row's
 #                      next ask resumes its number and asked=. Mutation: the trap removed ends it
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
-#   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs
+#   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs;
+#                      a suite of it asked by its own name is admitted under that budget, a named budget refuses one outside it
+#   §CARRIED           a worker carrying a live admission keeps asking for a lock it missed; one that cannot confirm it
+#                      (the lock not had in its time, an empty ancestor walk) is refused at once, filing nothing, and
+#                      gate_budget prints its line; a landing's ask and an ended admission ask as before
 #   §COST              a booked run's cores ride its cost line's fourth field, capped at the machine and floored
 #                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
+#   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
+#                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
 #                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
 #                      this shell with the id read back through a file) and SS.1-SS.3 (the names a suite does not inherit
 #                      are one list); §WIDTH holds GC.1-GC.3 (`_gate_cores`, the one count of usable cores)
@@ -57,8 +63,8 @@
 # same request (its file exists, its asked line is read). Three mutation arms run on a copy
 # of payload/scripts/lib under the world's directory, each anchored first and each proved
 # to run (its own positive row) before its claim is read; §COST adds one more, and §REAPED,
-# §OWN and §CLEARED one each (T47). §OPEN adds four (T71); §SHARE-ROOM two (wave-33 T1);
-# §BUDGET-AT-ASK one (wave-33 T3); §RESUME-KIND one (wave-36 T11), and §OWN's arm reads its
+# §OWN and §CLEARED one each (T47). §OPEN adds four (T71); §SHARE-ROOM two;
+# §BUDGET-AT-ASK one; §RESUME-KIND one, and §OWN's arm reads its
 # mutant's new harm: blind to liveness, it ends the live waiter's request (rc=gone).
 #
 # FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
@@ -105,7 +111,7 @@ export CLAUDE_CODE_SESSION_ID="$WORLD_SID"
 export BIONIC_GATE_POLL=0.05
 export GATE_LIB="$GATE"
 
-# THE PROMISE, LIFTED (wave-38 T5; D21, AC-6.1; ADR-060). The cores the gate promises one work or
+# THE PROMISE, LIFTED. The cores the gate promises one work or
 # landing run is resources.sh's measured suite cost, read through its reader here and never
 # written as a literal in this suite: a remeasured cost moves every row below with it. `pr <n>`
 # prints n promises as the gate prints a sum of them (awk %g).
@@ -133,6 +139,12 @@ expect_regex "PR.0 resources.sh's reader names one suite's cost in cores, a posi
 #   CHILD=<n>  once admitted, run asker <n> for the same kind and key as a CHILD of this
 #              process, with BIONIC_GATE_ADMIT=<id>, before holding
 #   CHILD_ADMIT=<v>  the child's BIONIC_GATE_ADMIT is <v> instead of <id>; `-` leaves it unset
+#   CHILD_KIND=<k> CHILD_KEY=<k>  the child asks for <k> instead of the parent's kind or key
+#   CHILD_WITHIN=<s>  the child asks --within <s> instead of 0
+#   CHILD_WAIT=<f>  the child is started only once <f> exists
+#   CHILD_PS=<dir>  the child's PATH leads with <dir> (a `ps` there answers in place of the system's)
+#   RUNNER=1   ask as tests/run.sh asks (`gate_ask_here`, in this shell) and, after a 75, write what
+#              this shell's gate_budget then prints for the kind and key to <name>.budget
 #   ENDFIRST=1 once admitted, gate_end <id> 0 before running CHILD (the admission is over)
 #   WORK=<sh>  once admitted, run <sh> as a child before holding (processor time for `times`)
 #   PLANT_CPU=[<a>:]<s>  the children's processor time `times` reports at gate_end is <s> seconds (<a> at the ask)
@@ -147,7 +159,12 @@ export BIONIC_GATE_AGENT="${AGENT:-$n}"
 . "$GATE_LIB" 2>/dev/null
 [ -z "${BUSY_FILE:-}" ] || _res_busy_cores() { cat "$BUSY_FILE"; }   # BUSY_FILE=<f>: a load that can fall under a waiter
 case "${PLANT_CPU:-}" in *:*) times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU%%:*}"; } ;; esac
-id="$(gate_ask "$kind" "$key" --within "$within" ${CLASS:+--class "$CLASS"} 2>"$d/$n.err")"; rc=$?
+if [ "${RUNNER:-0}" = 1 ]; then
+  gate_ask_here gate-id "$kind" "$key" --within "$within" 2>"$d/$n.err"; rc=$?; id="$GATE_ASK_ID"
+  [ "$rc" != 75 ] || gate_budget "$kind" "$key" > "$d/$n.budget"
+else
+  id="$(gate_ask "$kind" "$key" --within "$within" ${CLASS:+--class "$CLASS"} 2>"$d/$n.err")"; rc=$?
+fi
 printf '%s\n' "$id" > "$d/$n.id"
 printf '%s\n' "$rc" > "$d/$n.rc.tmp" && mv "$d/$n.rc.tmp" "$d/$n.rc"
 if [ "$rc" != 0 ]; then
@@ -158,9 +175,13 @@ if [ "$rc" != 0 ]; then
 fi
 [ "${ENDFIRST:-0}" != 1 ] || gate_end "$id" 0
 if [ -n "${CHILD:-}" ]; then
-  ( kid="$CHILD"; adm="${CHILD_ADMIT-$id}"; unset CHILD CHILD_ADMIT ENDFIRST HOLD WORK
+  ( kid="$CHILD"; adm="${CHILD_ADMIT-$id}"; ck="${CHILD_KIND:-$kind}"; cy="${CHILD_KEY:-$key}"
+    cw="${CHILD_WITHIN:-0}"
+    i=0; while [ -n "${CHILD_WAIT:-}" ] && [ ! -f "$CHILD_WAIT" ] && [ "$i" -lt 1200 ]; do i=$((i + 1)); sleep 0.05; done
+    [ -z "${CHILD_PS:-}" ] || export PATH="$CHILD_PS:$PATH"
+    unset CHILD CHILD_ADMIT CHILD_KIND CHILD_KEY CHILD_WITHIN CHILD_WAIT CHILD_PS ENDFIRST HOLD WORK
     if [ "$adm" = - ]; then unset BIONIC_GATE_ADMIT; else export BIONIC_GATE_ADMIT="$adm"; fi
-    bash "$0" "$d" "$kid" "$kind" "$key" 0 )
+    bash "$0" "$d" "$kid" "$ck" "$cy" "$cw" )
 fi
 [ -z "${WORK:-}" ] || bash -c "$WORK"
 [ -z "${PLANT_CPU:-}" ] || times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU#*:}"; }
@@ -219,7 +240,7 @@ state() {  # gate_state in a child, so the suite's shell holds nothing
   ( . "$GATE_LIB" 2>/dev/null; gate_state 2>&1 )
 }
 glist() { ( . "$GATE_LIB" 2>/dev/null; gate_list 2>&1 ); }
-# The cost file a run asked from <dir> (default: here) writes for <key> (wave-33 T1; D4, AC-8.6):
+# The cost file a run asked from <dir> (default: here) writes for <key>:
 # cost/<project key>%<key>, the project key the gate's own (`_gate_project`), a `/` written `%`.
 pk_here() {  # [<dir>] — the gate's project key for <dir> (default: here)
   ( . "$GATE_LIB" 2>/dev/null; _gate_project "${1:-$(pwd -P)}" 2>/dev/null )
@@ -309,7 +330,7 @@ expect_eq "S.17 with BIONIC_CLAUDE_HOME set the verb's write and gate_share's re
 expect_eq "S.18 …and the other home's own share file was not written (33)" "33" "$(sed -n 1p "$BCH/bionic/share")"
 
 # ── §WIDTH ───────────────────────────────────────────────────────────────────
-# THE WIDTH THE SHARE ALLOWS (wave-32 T2; D1, AC-1.1). gate_width is the share's room as a
+# THE WIDTH THE SHARE ALLOWS. gate_width is the share's room as a
 # whole number of workers: floor(share × cores ÷ 100), at least 1. It is the one formula the
 # runner sizes a whole run's JOBS from, so the gate owns it beside gate_share. Driven over
 # planted share files on a planted 8-core probe (BIONIC_PROBE_CORES, the knob world_machine
@@ -341,7 +362,7 @@ expect_eq "GC.3 on 0 planted cores the share's room is 1, the floor" "1" \
   "$(printf '0\n' > "$CLAUDE_CONFIG_DIR/bionic/reserve"; printf '100\n' > "$CLAUDE_CONFIG_DIR/bionic/share"; env BIONIC_PROBE_CORES=0 bash -c '. "$1" 2>/dev/null; _gate_share_cores' _ "$GATE_LIB")"
 
 # ── §WIDTH-ASK ───────────────────────────────────────────────────────────────
-# THE GATE ANSWERS A LANDING'S WIDTH (wave-38 T5; D21, D22; AC-6.1; ADR-060). `gate_width_ask
+# THE GATE ANSWERS A LANDING'S WIDTH. `gate_width_ask
 # <landing>` prints how many runners that landing may start now, one integer: the gate's own
 # admission rule applied in sequence from the machine as it stands. b = load_1m plus the fading
 # promises of admitted runs and those of waiting landing requests; a run counts while b + PROMISE ≤
@@ -361,8 +382,8 @@ wa_seq() {
 fresh width-ask
 share92w
 world_machine 8 8192 30 2.0
-expect_eq "WA.1 the gate promises a run resources.sh's suite cost: gate_promise's cores are the lifted PROMISE" \
-  "$PROMISE" "$( . "$GATE_LIB" 2>/dev/null; gate_promise k 2>/dev/null | cut -d: -f2 )"
+expect_eq "WA.1 the gate promises a run resources.sh's suite cost: the promise's cores are the lifted PROMISE" \
+  "$PROMISE" "$( . "$GATE_LIB" 2>/dev/null; _gate_store && _gate_promise k 2>/dev/null | cut -d: -f2 )"
 expect_eq "WA.2 load 2.0, nothing admitted ($(wa_seq 2.0 4) against 7.36): answered 3 (answer|rc)" \
   "3|0" "$(wask LA)"
 world_machine 8 8192 30 6.0
@@ -398,7 +419,7 @@ world_machine 8 8192 30 2.0
 # shell already holds the shipped readers (world.sh), which gate.sh would otherwise keep.
 wask_fresh() { bash -c '. "$1" 2>/dev/null; o="$(gate_width_ask LA 2>/dev/null)"; printf "%s|%s" "$o" "$?"' _ "$1"; }
 expect_eq "WA.16 the mutant whose resources.sh says one core a suite runs and promises 1.00, as planted (positive)" "1.00" \
-  "$(bash -c '. "$1" 2>/dev/null; gate_promise k 2>/dev/null | cut -d: -f2' _ "$MWA")"
+  "$(bash -c '. "$1" 2>/dev/null; _gate_store && _gate_promise k 2>/dev/null | cut -d: -f2' _ "$MWA")"
 expect_eq "WA.17 …and answers 5 at load 2.0, not 3: the answer reads resources.sh's cost" "5|0" "$(wask_fresh "$MWA")"
 expect_eq "WA.17b the same fresh shell on the shipped gate answers 3 (the control)" "3|0" "$(wask_fresh "$GATE")"
 # NO NUMBER CAPS THE ANSWER: on a machine with room for thousands of runs it is that room, the share's cores over the
@@ -411,19 +432,16 @@ expect_eq "WA.18 share 100 on 8192 cores at load 0: answered the room, 8192 core
 
 
 # ── §LEASE ───────────────────────────────────────────────────────────────────
-# THE OLDEST LANDING KEEPS ITS PLACE ACROSS ITS RUN GAPS (wave-38 T30; D22; A-T6-10, A-orch-29).
-# A landing whose carrier opened a lease (`gate_landing_open <landing> <carrier> [<span>]`) is active
+# THE OLDEST LANDING KEEPS ITS PLACE ACROSS ITS RUN GAPS.
+# A landing whose carrier opened a lease (`gate_landing_open <landing> <carrier>`) is active
 # from that open until its carrier closes it (`gate_landing_close`), whether or not a request of its
 # own is open: between its runs, at a pass restart, while its red judge waits, a younger landing is
 # answered 0. Leases are ordered by their first-ask instant, ties by the order they were opened. A
-# lease whose carrier has died is pruned by the next scan. One its carrier left WAITING
-# (`gate_landing_leave`) is nobody's: it orders no one, keeps its first-ask instant for the next open
-# of its key, and is pruned once its declared span has passed. A landing with no lease is ordered by
+# lease whose carrier has died is pruned by the next scan. A landing with no lease is ordered by
 # its open requests, as T5 left it. Planted: 8 cores at share 92 and load 2.0, so a landing with the
 # gate to itself is answered 3 (WA.2). The carrier is the suite's own shell, alive for every row.
 section "§LEASE — the oldest landing keeps its place across its run gaps (D22; A-T6-10)"
 lopen() { ( . "$GATE_LIB" 2>/dev/null; gate_landing_open "$@" >/dev/null 2>&1; printf '%s' "$?" ); }
-lleave() { ( . "$GATE_LIB" 2>/dev/null; gate_landing_leave "$@" >/dev/null 2>&1; printf '%s' "$?" ); }
 lclose() { ( . "$GATE_LIB" 2>/dev/null; gate_landing_close "$@" >/dev/null 2>&1; printf '%s' "$?" ); }
 leasef() { printf '%s/leases/%s.lease\n' "$BIONIC_GATE_DIR" "$(printf '%s' "$1" | tr / %)"; }   # <landing> -> its lease file
 lfield() { sed -n "s/^$2=//p" "$(leasef "$1")" 2>/dev/null | tail -n 1; }   # <landing> <field>
@@ -438,7 +456,7 @@ fresh lease
 share92w
 world_machine 8 8192 30 2.0
 expect_eq "LE.1 LA's carrier opens its lease: rc 0; the lease names LA, its carrier and its first-ask instant (1000)" \
-  "0|LA|$LME|1000" "$(lopen LA "$LME" 600)|$(lfield LA landing)|$(lfield LA carrier)|$(lfield LA first)"
+  "0|LA|$LME|1000" "$(lopen LA "$LME")|$(lfield LA landing)|$(lfield LA carrier)|$(lfield LA first)"
 BIONIC_GATE_LANDING=LA HOLD=1 ask_bg le1 landing a.test.sh 0; wait_for 20 has le1.rc
 expect_eq "LE.2 precondition: LA's run is admitted; LA is answered 2, LB 0 (T5's rule, LA's run open)" "0 2|0 0|0" \
   "$(rc_of le1) $(wask LA) $(wask LB)"
@@ -450,7 +468,7 @@ expect_eq "LE.4 THE GAP: LA, between its runs with nothing of its own open, stil
 expect_eq "LE.5 …and LA, the oldest, is answered by the count (3)" "3|0" "$(wask LA)"
 world_tick 5
 expect_eq "LE.6 LB's carrier opens a lease of its own, later (first 1010); LB is still answered 0" "0|1010|0|0" \
-  "$(lopen LB "$LME" 600)|$(lfield LB first)|$(wask LB)"
+  "$(lopen LB "$LME")|$(lfield LB first)|$(wask LB)"
 expect_eq "LE.7 a close by a carrier that does not hold LA's lease changes nothing (rc 1, the lease kept)" "1|yes" \
   "$(lclose LA "$LGONE")|$(lhas LA)"
 expect_eq "LE.8 LA's carrier closes its lease (published, returned or stalled): rc 0, the file gone" "0|no" \
@@ -460,35 +478,14 @@ expect_eq "LE.10 …and LA, asking with no lease and nothing open, is answered 0
 fresh lease-dead
 share92w
 world_machine 8 8192 30 2.0
-lopen LA "$LGONE" 600 >/dev/null
+lopen LA "$LGONE" >/dev/null
 expect_eq "LE.11 precondition: a lease is on file for LA whose carrier has exited" "yes|$LGONE" "$(lhas LA)|$(lfield LA carrier)"
 expect_eq "LE.12 a dead carrier's lease holds nothing: LB is answered by the count" "3|0" "$(wask LB)"
 expect_eq "LE.13 …and the scan that answered pruned it" "no" "$(lhas LA)"
-fresh lease-wait
-share92w
-world_machine 8 8192 30 2.0
-lopen LA "$LME" 600 >/dev/null
-world_tick 10
-expect_eq "LE.14 LA's carrier leaves its lease WAITING: rc 0; kept, nobody's, left at 1010, first still 1000" "0|-|1010|1000" \
-  "$(lleave LA "$LME")|$(lfield LA carrier)|$(lfield LA left)|$(lfield LA first)"
-expect_eq "LE.15 a lease nobody carries orders no one: LB is answered by the count while LA is away" "3|0" "$(wask LB)"
-expect_eq "LE.16 …and the scan kept it, within its span" "yes" "$(lhas LA)"
-world_tick 10
-lopen LB "$LME" 600 >/dev/null
-world_tick 10
-expect_eq "LE.17 LA's next ready opens it again: rc 0, its carrier the new one, left cleared, first still 1000 (not 1030)" \
-  "0|$LME||1000" "$(lopen LA "$LME" 600)|$(lfield LA carrier)|$(lfield LA left)|$(lfield LA first)"
-expect_eq "LE.18 …so LA is the oldest again: LA 3, LB (first 1020) 0" "3|0 0|0" "$(wask LA) $(wask LB)"
-lleave LA "$LME" >/dev/null
-world_tick 601
-expect_eq "LE.19 a lease left WAITING longer than its declared span (600 s) frees its place: LB 3, LA's lease pruned" \
-  "3|0|no" "$(wask LB)|$(lhas LA)"
-expect_eq "LE.20 …so LA's next open takes a fresh first-ask instant (1631), behind LB, and is answered 0" "1631|0|0" \
-  "$(lopen LA "$LME" 600 >/dev/null; lfield LA first)|$(wask LA)"
 fresh lease-tie
 share92w
 world_machine 8 8192 30 2.0
-lopen LA "$LME" 600 >/dev/null; lopen LB "$LME" 600 >/dev/null
+lopen LA "$LME" >/dev/null; lopen LB "$LME" >/dev/null
 expect_eq "LE.21 two leases opened at one instant: the first opened is the older (order 1 then 2): LA 3, LB 0" \
   "1000 1000 1 2|3|0 0|0" "$(lfield LA first) $(lfield LB first) $(lfield LA seq) $(lfield LB seq)|$(wask LA) $(wask LB)"
 fresh lease-mixed
@@ -496,36 +493,28 @@ share92w
 world_machine 8 8192 30 2.0
 BIONIC_GATE_LANDING=LC HOLD=1 ask_bg lc1 landing c.test.sh 0; wait_for 20 has lc1.rc
 world_tick 5
-lopen LA "$LME" 600 >/dev/null
+lopen LA "$LME" >/dev/null
 expect_eq "LE.22 a landing with no lease is ordered by its open requests, as before: LC (asked 1000) answered 2, LA (lease 1005) 0" \
   "0 2|0 0|0" "$(rc_of lc1) $(wask LC) $(wask LA)"
 release lc1
 expect_eq "LE.23 …and once LC's request has ended, LC is not active: LA answered 3, LC 0" "3|0 0|0" "$(wask LA) $(wask LC)"
 reap
 fresh lease-usage
-expect_eq "LE.24 open with no carrier, open of a key that is not a landing key, close with no key: rc 2 each" "2 2 2" \
-  "$(lopen LA) $(lopen 'a b' "$LME") $(lclose)"
-# THE AGE (wave-38 T30, A-orch-49): the line hands the gate the age of its entry, so the gate's order
-# is the line's. `gate_landing_open` prints the age it gave, `<first>:<seq>`; `new` takes a fresh one
-# however a lease of the landing is kept; an age given is set exactly; seq comes from a counter that
-# never gives a number twice.
+expect_eq "LE.24 open with no carrier, with a third argument, of a key that is not a landing key, close with no key: rc 2 each" "2 2 2 2" \
+  "$(lopen LA) $(lopen LA "$LME" 600) $(lopen 'a b' "$LME") $(lclose)"
+# THE AGE: `gate_landing_open` prints the age it gave, `<first>:<seq>`; an open of a held lease takes its
+# age over; seq comes from a counter that never gives a number twice.
 lopen_out() { ( . "$GATE_LIB" 2>/dev/null; gate_landing_open "$@" 2>/dev/null ); }   # <args> -> the age printed
 fresh lease-age
 share92w
 world_machine 8 8192 30 2.0
-expect_eq "LE.28 open prints the lease's age, <first>:<seq>" "1000:1" "$(lopen_out LA "$LME" 600)"
+expect_eq "LE.28 open prints the lease's age, <first>:<seq>" "1000:1" "$(lopen_out LA "$LME")"
 world_tick 10
-lleave LA "$LME" >/dev/null
-world_tick 10
-expect_eq "LE.29 open with 'new' takes a fresh age though LA's lease is kept, nobody's: 1020:2, not 1000:1; carried, left cleared" \
-  "1020:2|$LME|" "$(lopen_out LA "$LME" 600 new)|$(lfield LA carrier)|$(lfield LA left)"
-expect_eq "LE.30 open with an age given sets exactly that age (a line entry's re-entry)" "1000:1|1000|1" \
-  "$(lopen_out LA "$LME" 600 1000:1)|$(lfield LA first)|$(lfield LA seq)"
+expect_eq "LE.29 an open of LA's held lease ten seconds on takes its age over: 1000:1, not 1010:2; still carried" \
+  "1000:1|$LME" "$(lopen_out LA "$LME")|$(lfield LA carrier)"
 lclose LA "$LME" >/dev/null
-expect_eq "LE.31 with every lease closed, a fresh open takes the next seq (3), never one given before" "1020:3" \
-  "$(lopen_out LB "$LME" 600)"
-expect_eq "LE.32 an age that is not <first>:<seq> or 'new' is a usage error (rc 2), and an empty span is the default" "2 0" \
-  "$(lopen LA "$LME" 600 1000) $(lopen LC "$LME" '' new)"
+expect_eq "LE.31 with every lease closed, a fresh open takes the next seq (2), never one given before" "1010:2" \
+  "$(lopen_out LB "$LME")"
 
 # MUTANT: the width ask reads no lease. The gap is open again: LB is answered by the count while LA is
 # between its runs, the harm A-T6-10 found.
@@ -536,7 +525,7 @@ fresh lease-mut
 share92w
 world_machine 8 8192 30 2.0
 wask_m() { bash -c '. "$1" 2>/dev/null; o="$(gate_width_ask "$2" 2>/dev/null)"; printf "%s|%s" "$o" "$?"' _ "$1" "$2"; }   # <gate.sh> <landing>
-lopen LA "$LME" 600 >/dev/null
+lopen LA "$LME" >/dev/null
 expect_eq "LE.26 the mutant still runs and answers: LA, alone, 3" "3|0" "$(wask_m "$MLE" LA)"
 expect_eq "LE.27 MUTANT the lease unread: LB is answered 3 in LA's gap, where the shipped gate answers 0 (the rows can fail)" \
   "3|0 0|0" "$(wask_m "$MLE" LB) $(wask_m "$GATE" LB)"
@@ -574,7 +563,7 @@ expect_eq "H.9 memory unreadable while one is admitted: rc 75" "75" "$(ask_fg m2
 release m1
 export BIONIC_PROBE_USED_PCT=30
 # Mutation arm: the share's ceiling lifted to 100. The same H.1 ask must then be admitted. The
-# gate promises no memory (wave-33 T1; Δ10), so the mutant's own refusal is shown on the
+# gate promises no memory, so the mutant's own refusal is shown on the
 # processor: 4.0 busy cores, one run held, a second ask (4.0 and two promises > 6.4).
 MG="$(mutant ceiling)"
 anchor file payload/scripts/lib/gate.sh 'if (r >= 0 && !fits(u, share)) exit 1'
@@ -618,7 +607,7 @@ reap
 # admissions <cores> <total_mb> — four asks on one machine, every reading a share of the
 # machine; sets ADM to the four rcs. (Rows that start background askers never run inside
 # `$( )`: a poller started in a subshell would outlive the row unreaped.) Each command is
-# promised the suite cost and no memory (wave-33 T1; Δ10), so the readings decide: w2 asks while the
+# promised the suite cost and no memory, so the readings decide: w2 asks while the
 # memory reads 85%, over the share of 80; w4 while the processor reads the share's whole room.
 # Expected: 0 75 0 75 (the second over memory, the fourth over the processor while two are
 # admitted) on any machine whose share holds a quarter of its cores busy and two promises (6 cores
@@ -664,7 +653,7 @@ expect_eq "C.4 and alike on the large one" "75 75" "$hlarge"
 # ── §TWO ─────────────────────────────────────────────────────────────────────
 section "§TWO — several commands never start on one reading (AC-2.4)"
 fresh two
-# THE ROOM FOR ONE (wave-33 T1; Δ10): every command is promised the suite cost and no memory, so the
+# THE ROOM FOR ONE: every command is promised the suite cost and no memory, so the
 # room is the live processor reading's: 4.0 busy cores of the 6.4 the share of 80 allows on 8.
 # The first ask (4.0 and one suite cost) is admitted; a second (4.0 and two > 6.4) waits.
 world_machine 8 8192 60 4.0
@@ -687,10 +676,10 @@ printf '%s\n' "$deadpid" > "$BIONIC_GATE_DIR/lock/pid"
 dead "$deadpid" || no "T.4 the planted lock's holder is dead" "pid $deadpid lives"
 expect_eq "T.5 a lock left by a dead holder is taken over: the ask is decided (rc 0)" "0" "$(ask_fg l1 work k 0)"
 expect_false "T.6 and the lock is given back" test -d "$BIONIC_GATE_DIR/lock"
-# wave-36 T34 (D8, AC-2.1): a lock with no pid is a claim in progress, stale past a few seconds. One
-# left by a claimer killed between its mkdir and its pid write (dated 2020 here) was never taken at
-# all at 67325f32: _gate_steal made its token INSIDE the lock, which set the lock's age to now, so
-# its own recheck read `taking` and the ask failed at the ten-second ceiling.
+# A lock with no pid is a claim in progress, stale past a few seconds. One left by a claimer
+# killed between its mkdir and its pid write (dated 2020 here) is taken over: a steal that made
+# its token INSIDE the lock would set the lock's age to now, read `taking` on its own recheck,
+# and fail the ask at the ten-second ceiling.
 fresh two-lock-taking
 world_machine 8 8192 30 1.0
 world_cost k 30
@@ -782,7 +771,7 @@ section "§RESUME-KIND — the gate ends what it cannot resume (wave-36 T11; D8,
 # A request is resumed only by the same who, key AND kind, and only one whose holder handed it
 # back (holder=-, a 75). A never-admitted request whose holder died (a shim killed in its wait) is
 # ended at that who's next ask for the key, `ended=<now> rc=gone`, and the ask gets a fresh
-# number: wave-35 saw request 2156 read kind=whole after a work ask resumed it. gate_end on a
+# number, so no ask of another kind resumes it. gate_end on a
 # never-admitted id is refused unless the end names who stopped it (`--by`, stop-run's call).
 newest_req() { ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | grep '^[0-9][0-9]*$' | sort -n | tail -n 1; }
 holder_was() {  # <id> <pid> — the request still names that (dead) pid as its holder
@@ -867,14 +856,14 @@ expect_eq "N.12r the mutant (no kind test on resume) still files the whole ask's
 expect_eq "N.12s the mutant hands the work ask the cleared whole request — the kind test is the rule" "2" "$CK_N1"
 
 # ── §TERM ────────────────────────────────────────────────────────────────────
-# A WAITER KILLED WITH TERM KEEPS ITS NUMBER (wave-38 T5; AC-6.2; ADR-060). The drain stops a
+# A WAITER KILLED WITH TERM KEEPS ITS NUMBER. The drain stops a
 # runner with TERM to it and to every descendant, the tree read first (line.sh `_line_kill_tree`).
-# A runner still in gate_ask's wait used to die with its holder line naming its dead pid, so its
-# who's next ask ended it rc=gone and took a fresh number, the youngest. gate_ask now traps TERM
-# while it waits: it hands the request back (holder=-, as a 75 does) and then dies of the TERM as
-# before, so the row's next ask under the same key and kind resumes the number and its asked=.
-# SIGKILL runs no trap: §RESUME-KIND's N.12 rows pin, unchanged, that such a request is ended
-# rc=gone. The mutant with the trap's line removed shows the old harm on the same fixture.
+# gate_ask traps TERM while it waits: it hands the request back (holder=-, as a 75 does) and
+# then dies of the TERM, so the row's next ask under the same key and kind resumes the number
+# and its asked=, where a holder line naming its dead pid would be ended rc=gone at the next
+# ask and take a fresh number, the youngest. SIGKILL runs no trap: §RESUME-KIND's N.12 rows
+# pin that such a request is ended rc=gone. The mutant with the trap's line removed shows
+# the harm on the same fixture.
 section "§TERM — a waiter killed with TERM keeps its number for the row's next ask (AC-6.2)"
 term_tree() {  # <pid> — TERM to the pid, then to every descendant, the tree read before the first kill
   local all="$1" front="$1" next p
@@ -988,7 +977,115 @@ AGENT=regression_89abcdef ask_fg wb whole tests/run.sh 0 >/dev/null
 expect_eq "WH.5 control: an object whose budget does not name run.sh is refused its whole run (75)" "75" "$(rc_of wb)"
 expect_contains "WH.5b …by the budget, naming the object as booked.sh spells it" \
   "a whole run is not on regression_89abcdef's budget" "$(cat "$D/wb.err" 2>/dev/null)"
+# A SUITE OF THE WHOLE RUN, ASKED BY ITS OWN NAME. Each worker of the whole run asks for its own suite,
+# `work <file name>`, and runs under the run's admission when the gate believes the id handed down. A
+# believe that cannot be made (the lock not had in its bound, an ancestor walk ps does not answer) leaves
+# the ask to the budget, which is read before the lineage that would find the run; so here the id is not
+# handed down (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the budget admits a
+# suite key only by its name, so the run's own budget, run.sh, refuses a suite of that run (rc 75).
+for WS in stop.test.sh runner-width.test.sh; do
+  WSN="ws-${WS%%.*}"
+  AGENT=regression_0123abcd HOLD=1 CHILD="$WSN" CHILD_KIND=work CHILD_KEY="$WS" CHILD_ADMIT=- \
+    ask_bg "$WSN-run" whole tests/run.sh 0
+  wait_for 20 has "$WSN.rc"
+  expect_eq "WH.6 $WS, asked by its name inside regression@<h8>'s whole run with no id believed, runs under the run's admission (run rc|suite rc|suite's id is the run's)" \
+    "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$([ -n "$(id_of "$WSN")" ] && [ "$(id_of "$WSN")" = "$(id_of "$WSN-run")" ] && echo yes || echo no)"
+  release "$WSN-run"
+done
+# The named budget still holds: a suite outside it is refused by the budget, and its own suite is admitted.
+AGENT=regression_89abcdef ask_fg wn work stop.test.sh 0 >/dev/null
+expect_eq "WH.7 control: an object whose budget names a.test.sh is refused stop.test.sh (75)" "75" "$(rc_of wn)"
+expect_contains "WH.7b …by the budget, naming the suite" \
+  "stop.test.sh is not on regression_89abcdef's budget" "$(cat "$D/wn.err" 2>/dev/null)"
+AGENT=regression_89abcdef ask_fg wa work a.test.sh 0 >/dev/null
+expect_eq "WH.7c …and is admitted its own a.test.sh (0)" "0" "$(rc_of wa)"
+( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wa)" 0 ) >/dev/null 2>&1
 cd "$WH_HERE" || exit 1
+reap
+
+section "§CARRIED — a worker that carries its run's admission never waits on its own run"
+# A worker of an admitted run carries the run's id in BIONIC_GATE_ADMIT. Two legs of its believe can
+# fail on a busy machine with the admission sound: the lock is not had in its bound, or the ancestor
+# walk's `ps` answers nothing. Either way a request of its own would wait for its own run to end.
+# FIXTURE FIDELITY: the run and its worker are real processes, parent and child, asking from inside the
+# repository whose roster holds regression@<h8>; the lock is the gate's own, taken by a third live process
+# through `_gate_lock`; the bound is shortened through its knob (BIONIC_GATE_LOCK_TRIES), never stubbed;
+# the empty walk is a `ps` on the worker's PATH that answers nothing, as a `ps` that cannot run does.
+# fails-when: a worker gives up on the lock after one bound, or one whose admission cannot be confirmed
+# files a request of its own (or is refused with a line that names no admission), or a landing's ask or
+# an ask carrying an ended admission is refused instead of asking as it did.
+fresh carried
+world_machine 8 8192 30 0.3
+CA_PS="$D/ps-empty"; mkdir -p "$CA_PS"; printf '#!/bin/sh\nexit 0\n' > "$CA_PS/ps"; chmod +x "$CA_PS/ps"
+expect_regex "CA.0 the system's ps answers this shell's parent (the walk's reader proved)" '^[0-9]+$' "$(ps -o ppid= -p "$$" | tr -d ' ')"
+expect_eq "CA.0b …and the planted ps answers nothing, rc 0 (the plant proved)" "|0" "$(PATH="$CA_PS:$PATH" ps -o ppid= -p "$$"; echo "|$?")"
+cat > "$WORLD_ROOT/locker.sh" <<'LOCKER'
+d="$1"; n="$2"
+. "$GATE_LIB" 2>/dev/null
+_gate_store && _gate_lock || exit 1
+: > "$d/$n.held"
+i=0; while [ ! -f "$d/$n.go" ] && [ "$i" -lt 1200 ]; do i=$((i + 1)); sleep 0.05; done
+_gate_unlock; : > "$d/$n.done"
+LOCKER
+lock_hold() {  # <name> — a live process takes the gate's lock and holds it until <name>.go
+  bash "$WORLD_ROOT/locker.sh" "$D" "$1" >/dev/null 2>&1 &
+  BG="$BG $!"
+  wait_for 20 has "$1.held"
+}
+ca_missed() { has "$1.rc" || grep -q 'lock was not had in its bound' "$D/$1.err" 2>/dev/null; }   # <name>: answered, or said it missed the bound
+CA_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
+
+# The lock missed: the worker keeps asking. Its run's agent has a named budget that does not hold the
+# worker's suite, so a worker that gave up on the lock and asked past it is refused by that budget.
+CA_N="$(nreq)"
+AGENT=regression_89abcdef BIONIC_GATE_LOCK_TRIES=25 HOLD=1 CHILD=ca1 CHILD_KEY=stop.test.sh CHILD_WITHIN=60 \
+  CHILD_WAIT="$D/lk1.held" ask_bg ca1-run work a.test.sh 0
+wait_for 20 has ca1-run.rc; lock_hold lk1
+wait_for 30 ca_missed ca1; touch "$D/lk1.go"; wait_for 30 has ca1.rc
+expect_eq "CA.1 a worker that misses the lock's bound keeps asking, and once it has the lock runs under its run's admission (run rc|suite rc|suite's id is the run's|requests filed)" \
+  "0|0|yes|$((CA_N + 1))" "$(rc_of ca1-run)|$(rc_of ca1)|$([ -n "$(id_of ca1)" ] && [ "$(id_of ca1)" = "$(id_of ca1-run)" ] && echo yes || echo no)|$(nreq)"
+expect_contains "CA.1b …having said once on stderr that it missed the bound" \
+  "admission $(id_of ca1-run): the gate's lock was not had in its bound" "$(cat "$D/ca1.err" 2>/dev/null)"
+release ca1-run
+
+# The lock not had within the worker's own time limit: refused at once, the line naming the leg.
+CA_N="$(nreq)"
+AGENT=regression_0123abcd BIONIC_GATE_LOCK_TRIES=25 RUNNER=1 HOLD=1 CHILD=ca2 CHILD_KIND=work CHILD_KEY=stop.test.sh \
+  CHILD_WAIT="$D/lk2.held" ask_bg ca2-run whole tests/run.sh 0
+wait_for 20 has ca2-run.rc; lock_hold lk2
+wait_for 40 has ca2.rc; touch "$D/lk2.go"; wait_for 20 has lk2.done
+CA_LINE="carries admission $(id_of ca2-run), admitted and not ended, and cannot confirm it: the gate's lock was not had within 0s"
+expect_eq "CA.2 a worker that cannot have the lock within its time limit is refused, filing nothing (run rc|suite rc|requests filed)" \
+  "0|75|$((CA_N + 1))" "$(rc_of ca2-run)|$(rc_of ca2)|$(nreq)"
+expect_contains "CA.2b …with one line naming the admission it carried and the leg that failed" "$CA_LINE" "$(cat "$D/ca2.err" 2>/dev/null)"
+expect_contains "CA.2c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca2.budget" 2>/dev/null)"
+release ca2-run
+
+# The ancestor walk reads nothing: refused at once, never a request its own run would have to end first.
+CA_N="$(nreq)"
+AGENT=regression_0123abcd RUNNER=1 HOLD=1 CHILD=ca3 CHILD_KIND=work CHILD_KEY=stop.test.sh CHILD_PS="$CA_PS" \
+  ask_bg ca3-run whole tests/run.sh 0
+wait_for 20 has ca3.rc
+CA_LINE="carries admission $(id_of ca3-run), admitted and not ended, and cannot confirm it: its holder $(cat "$D/ca3-run.pid" 2>/dev/null) is not this process ($(cat "$D/ca3.pid" 2>/dev/null)) or an ancestor: ps answered nothing"
+expect_eq "CA.3 a worker whose ancestor walk reads nothing is refused, filing nothing (run rc|suite rc|requests filed)" \
+  "0|75|$((CA_N + 1))" "$(rc_of ca3-run)|$(rc_of ca3)|$(nreq)"
+expect_contains "CA.3b …with one line naming the admission, its holder and the walk's empty answer" "$CA_LINE" "$(cat "$D/ca3.err" 2>/dev/null)"
+expect_contains "CA.3c …and the runner's gate_budget prints that line for the suite's verdict" "$CA_LINE" "$(cat "$D/ca3.budget" 2>/dev/null)"
+release ca3-run
+
+# Controls: a landing's ask carrying the same admission, and an ask carrying an ended one, ask as before.
+CA_N="$(nreq)"
+AGENT=regression_0123abcd HOLD=1 CHILD=ca5 CHILD_KIND=landing CHILD_KEY=k CHILD_PS="$CA_PS" ask_bg ca5-run whole tests/run.sh 0
+wait_for 20 has ca5.rc
+expect_eq "CA.4 control: a landing's ask whose walk reads nothing files its own request and waits its turn (run rc|landing rc|requests filed)" \
+  "0|75|$((CA_N + 2))" "$(rc_of ca5-run)|$(rc_of ca5)|$(nreq)"
+expect_contains "CA.4b …a wait that ran out, not a refusal" "not admitted within 0s" "$(cat "$D/ca5.err" 2>/dev/null)"
+release ca5-run
+AGENT=regression_0123abcd ENDFIRST=1 CHILD=ca6 CHILD_KIND=work CHILD_KEY=stop.test.sh CHILD_PS="$CA_PS" ask_bg ca6-run whole tests/run.sh 0
+wait_for 20 has ca6.rc
+expect_eq "CA.5 control: a worker carrying an ended admission asks as any other and is admitted on a request it holds itself (run rc|suite rc|not the run's id|held by the worker)" \
+  "0|0|yes|yes" "$(rc_of ca6-run)|$(rc_of ca6)|$([ -n "$(id_of ca6)" ] && [ "$(id_of ca6)" != "$(id_of ca6-run)" ] && echo yes || echo no)|$(resumed "$(id_of ca6)" ca6 && echo yes || echo no)"
+cd "$CA_HERE" || exit 1
 reap
 
 # ── §COST ───────────────────────────────────────────────────────────────────
@@ -1006,7 +1103,7 @@ expect_true "CO.1 booked.sh over a loop of about a processor-second, one second 
 world_cost_cores k 30 5.8 6.0 13.0
 printf '30:1000:1\n30:1001:1\n30:1002:1\n' > "$(costf old)"
 expect_eq "CO.2 kept cores 5.8, 6.0 and 13.0 promise 6.0, the largest at or under twice their median; three-field lines promise the prior, their seconds read" \
-  "0:6.0:30 0:$PROMISE:30" "$( . "$GATE_LIB" 2>/dev/null; echo "$(gate_promise k) $(gate_promise old)" )"
+  "0:6.0:30 0:$PROMISE:30" "$( . "$GATE_LIB" 2>/dev/null; _gate_store; echo "$(_gate_promise k) $(_gate_promise old)" )"
 world_clock 1000; for co in 400:p1 0.01:p2; do PLANT_CPU="${co%:*}" HOLD=1 ask_bg "${co#*:}" work "${co#*:}" 0; wait_for 20 has "${co#*:}.rc"; world_tick 10; release "${co#*:}"; done
 expect_eq "CO.3 a planted 400 s of processor over 10 s on 8 cores writes 8, the machine; 0.01 s writes 0.1, the floor" \
   "10:1010:0:8 10:1020:0:0.1" "$(cat "$(costf p1)") $(cat "$(costf p2)")"
@@ -1016,8 +1113,8 @@ printf '92\n' > "$CLAUDE_CONFIG_DIR/bionic/share"; printf '1\n' > "$CLAUDE_CONFI
 ask_fg c5a work hv 0 >/dev/null; ask_fg c5b work m3 0 >/dev/null; world_machine 8 8192 30 2.0; ask_fg c5c work hv 0 >/dev/null
 expect_eq "CO.5 kept 7.5 past share 92 reserve 1 (6.36) is admitted on the room free, 6 at busy 0 and 4 at busy 2.0; kept 3.0 promises 3.0 (rc|promise)" \
   "0|0:6:30 0|0:4:30 0|0:3.0:30" "$(for a in c5a c5c c5b; do printf '%s|%s ' "$(rc_of $a)" "$(field "$(id_of $a)" promise)"; done | sed 's/ $//')"
-world_machine 8 8192 30 0; sv() { ( set -u; . "$GATE_LIB" 2>/dev/null; gate_promise hv; [ -z "${1:-}" ] || echo "$1" >&2 ) 2>"$D/pr.err"; }   # a caller that never scanned
-expect_eq "CO.5b gate_promise under set -u on kept 7.5 prints the bounded promise and nothing on stderr (promise|stderr)" "0:6:30|" "$(sv)|$(cat "$D/pr.err")"
+world_machine 8 8192 30 0; sv() { ( set -u; . "$GATE_LIB" 2>/dev/null; _gate_store && _gate_promise hv; [ -z "${1:-}" ] || echo "$1" >&2 ) 2>"$D/pr.err"; }   # a caller that never scanned
+expect_eq "CO.5b the promise read under set -u on kept 7.5 prints the bounded promise and nothing on stderr (promise|stderr)" "0:6:30|" "$(sv)|$(cat "$D/pr.err")"
 expect_eq "CO.5c …and the stderr read is not vacuous: a planted line reads back (promise|stderr)" "0:6:30|planted" "$(sv planted)|$(cat "$D/pr.err")"
 world_machine 8 8192 30 0.5; HOLD=1 ask_bg c6h work hv 99999; wait_for 5 has c6h.rc; world_tick 120
 expect_eq "CO.6 a light key asked behind it while it holds, its promise a minute old, is admitted (heavy|light rc)" "0|0" "$(rc_of c6h)|$(ask_fg c6l work lt 0 | tail -n 1)"
@@ -1048,5 +1145,20 @@ mkdir -p "$BIONIC_GATE_DIR/requests"; for i in 1 2; do { printf 'key=a.test.sh\n
 expect_eq "RP.1 both killed requests are ended rc=137, and the record's log holds the one run line, rc=137, of the request naming it, no landing record beside it" \
   "137 137|run/v1|ev=run|rc=137|key=a.test.sh|kind=landing|tree=$D|landing=L1|request=1|run.log" \
   "$(field 1 rc) $(field 2 rc)|$(sed 's/|at=[^|]*$//' "${RP_REC%/*}/run.log" 2>/dev/null)|$(ls "${RP_REC%/*}" 2>/dev/null | paste -sd' ' -)"
+
+section "§PASS — a walk reads the store in one pass, each request's fields as its reader takes them"
+# fails-when: a walk reads each request's lines in the shell, or the pass takes a field otherwise than `_gate_read`.
+fresh pass; P="$BIONIC_GATE_DIR/requests"; mkdir -p "$P"
+for i in $(seq 1 30); do printf 'key=k%s\nkind=work\nwho=w:a\nasked=900\nholder=-\npeak=1\nended=950\nrc=0\nload=1' "$i" > "$P/$i"; done
+printf 'key=a\nkey=b\nwho=w:z\n' > "$P/31"
+PS_L="$( . "$GATE_LIB" 2>/dev/null; PS4='+ '; { set -x; gate_list; set +x; } 2>"$D/x" | wc -l )"
+PS_R="$(grep -c 'read -r' "$D/x")"
+expect_eq "PS.1 gate_list lists the 31 requests, reading at most three times a request ($PS_R reads)" "31 1" \
+  "$(echo $PS_L) $([ "$PS_R" -ge 31 ] && [ "$PS_R" -le 93 ] && echo 1)"
+ps_f() { printf '%s,' "$_R_key" "$_R_who" "$_R_ended" "$_R_load"; }
+expect_eq "PS.2 the pass takes the fields _gate_read takes, a later line winning and an unknown one ignored; a file gone is unread" \
+  "k1,w:a,950,1,b,w:z,,,|k1,w:a,950,1,b,w:z,,,|no 1" "$( . "$GATE_LIB" 2>/dev/null
+  for f in "$P/1" "$P/31"; do _gate_read "$f"; ps_f; done; printf '|'
+  _gate_pass "$P/1" "$P/31" "$P/no"; while IFS= read -r r; do _gate_take "$r" && ps_f || printf '|%s %s' "${_G_FILE##*/}" "$?"; done <<< "$_G_ROWS")"
 
 finish

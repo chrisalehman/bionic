@@ -60,9 +60,7 @@ sp_ask() {
 }
 sp_cell() { sp_ask "$1" "$2"; printf '%s' "$SP_OUT"; }
 
-# ============================================================================
 section "§CELL — one table, three rows, seven columns, one reader (D25)"
-# ============================================================================
 
 SP_COLUMNS="patrol rigor writers regression branch integrate dealing"
 SP_WANT_task="no single 3 no any pr piece"
@@ -89,9 +87,7 @@ sp_ask task colour
 expect_eq "C.u4 a column the table does not hold exits 1" "1" "$SP_RC"
 expect_empty "C.u5 …and prints no cell" "$SP_OUT"
 
-# ============================================================================
 section "§TASK — a task-scale fixture at every reader (AC-5.1)"
-# ============================================================================
 
 # (1) ENGAGEMENT BINDS THE RUN AT EITHER SCALE. A planless root holding one live run: the engagement
 # binds it.
@@ -205,9 +201,7 @@ expect_absent "T.c7 the pair: at wave scale fix/x is not refused for its shape e
 expect_contains "T.c8 …and the same check holds the merge the same way" "is not reachable from main (no pull request of fix/x against main is recorded)" "$SP_CO_OUT"
 expect_eq "T.c9 …and merges nothing" "$SP_MAINW" "$(git -C "$SP_CW" rev-parse main)"
 
-# ============================================================================
 section "§TABLE — the doctrine's scale table is the library's rows, and no route is a merge (AC-13.5)"
-# ============================================================================
 
 # sp_table <file> -> one line per table row, `<scale>\t<col>=<cell>\t…`, the header's labels
 # lowercased as the column names and backticks stripped from each cell.

@@ -303,7 +303,7 @@ whole_run_at_head() {
   #   approval  key=<name> by=<who> [head=<40-hex>] said=<the reply> [why=<why>]
   #
   # <who> is the project's git user name, the reply the user's own words; each is one field of the log, so a `|` is
-  # refused and the reply's line breaks are folded away (`poker_one_line`). Four kinds of name:
+  # refused and the reply's line breaks are folded away (`poker_one_line`). Five kinds of name:
   #   plan         the plan's approval at Step 3, keyed step3; given once, a
   #                placeholder refused. Its instant is the one the plan's and the step cards' asks close at: a step card
   #                left open until a later card or the Stop closed it would read as a stop the run made after its approval.
@@ -319,6 +319,7 @@ whole_run_at_head() {
   #                (lib/proof.sh `proof_branch_head`) moved past the one the standing approval names, so the newest is
   #                read. An approval of a decision D<n> is also its ruling, by the one ruling writer (sitrep.sh
   #                `decisions_rule`), before the approval's own ask closes; a ruling already in the ledger stands beside it.
+  #   copy:<id>    a copy the release check names (tests/lib/copies.sh), read like any other but needing no row.
   # Every kind is recorded only on words lib/said.sh `user_said` finds in a prompt the person typed in a session the run
   # recorded; nothing is appended on a miss.
   poker_verb_approve() {
@@ -371,7 +372,9 @@ whole_run_at_head() {
         exit 1
       fi
     else
-      AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')"
+      case "$AP_NAME" in copy:*) AP_READ="$AP_NAME" ;; *)
+        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')" ;;
+      esac
       case " $AP_READ " in *" release "*) AP_READ="$AP_READ merge-unproved" ;; esac
       case " $AP_READ " in
         *" $AP_NAME "*) : ;;
@@ -412,10 +415,20 @@ whole_run_at_head() {
     [ -z "$AP_AFTER" ] || { user_said "$AP_REPLY" "$PV_PLAN" "$AP_AFTER"; AP_SAID=$?; }
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
     [ "$AP_SAID" -eq 0 ] || { said_refuse "$AP_SAID" "$(said_fold "$AP_REPLY")" "$AP_ACT"; exit 1; }
+    # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
+    # refused, and the approval vouches for the plan at that sum.
+    AP_SUM=""
+    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)" ;; esac
+    if [ -n "$AP_SUM" ] && [ "$(cksum < "$PV_PLAN")" != "$AP_SUM" ]; then
+      die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."
+      exit 1
+    fi
     if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"}; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."
       exit 2
     fi
+    [ -z "$AP_SUM" ] || ! bionic_need seal.sh seal_write || { seal_owe_plan "$PV_PLAN" "$AP_SUM"
+      seal_write --vouch plan "$PV_PLAN" "$(owed_register "$PV_REPO" "$PV_PLAN")"; } || :
     AP_RC=-; AP_RULED=""
     case "$AP_NAME" in
       plan)

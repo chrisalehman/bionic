@@ -70,8 +70,11 @@
 #                                block's own filename upper-cased. Marker and source can
 #                                therefore never drift apart.
 #
-# ONE PLACEHOLDER, substituted INLINE wherever it appears in a template line:
+# TWO PLACEHOLDERS, substituted INLINE wherever they appear in a template line or a block:
 #
+#   @@PLAN_EDIT_HOW@@            the PLAN_EDIT_HOW constant of payload/scripts/lib/plan-read.sh, the one
+#                                phrase saying how the plan is changed, which the printed forms carry
+#                                too: the page and the forms say it in one string.
 #   @@PLUGIN_VERSION@@           the `.version` field of payload/.claude-plugin/plugin.json.
 #                                Unlike the two directives above it is not a line of its own:
 #                                the SENTENCE belongs to the template (help.md's opening line
@@ -190,6 +193,8 @@ ROLES="auditor critic implementor researcher senior-implementor test-runner"
 MANIFEST_REL="payload/integrity/rendered.sha256"
 PLUGIN_JSON_REL="payload/.claude-plugin/plugin.json"
 VERSION_PLACEHOLDER='@@PLUGIN_VERSION@@'
+HOW_PLACEHOLDER='@@PLAN_EDIT_HOW@@'
+PLAN_LIB_REL="payload/scripts/lib/plan-read.sh"
 
 # Every path either root decides, in one place, so that moving a root moves all of them.
 # Called once now (so nothing below is unset under `set -u`) and again after the argument
@@ -198,6 +203,7 @@ derive_roots() {
   SRC_DIR="$SRC_ROOT/agents-src"
   BLOCK_DIR="$SRC_DIR/blocks"
   PLUGIN_JSON="$SRC_ROOT/$PLUGIN_JSON_REL"
+  PLAN_LIB="$SRC_ROOT/$PLAN_LIB_REL"
   MANIFEST="$OUT_ROOT/$MANIFEST_REL"
 }
 derive_roots
@@ -227,6 +233,23 @@ plugin_version() {
   [ -n "$v" ] || { echo "render.sh: $PLUGIN_JSON_REL declares no non-empty .version" >&2; return 1; }
   PLUGIN_VERSION="$v"
   printf '%s' "$PLUGIN_VERSION"
+}
+
+# fill_line <text> -> FILLED, the text with each placeholder it holds replaced; nonzero when its source cannot answer.
+# Bash's own replacement rather than sed: a value is arbitrary text, and `&` or `|` in it would be a sed metacharacter.
+# The phrase is the constant's one-line single-quoted value, read as text: the library is not sourced to render a page.
+fill_line() {
+  local version how
+  FILLED="$1"
+  if [ "${FILLED#*$VERSION_PLACEHOLDER}" != "$FILLED" ]; then
+    version="$(plugin_version)" || return 1
+    FILLED="${FILLED//$VERSION_PLACEHOLDER/$version}"
+  fi
+  if [ "${FILLED#*$HOW_PLACEHOLDER}" != "$FILLED" ]; then
+    how="$(sed -n "s/^PLAN_EDIT_HOW='\([^']*\)'\$/\1/p" "$PLAN_LIB" 2>/dev/null | head -1)"
+    [ -n "$how" ] || { echo "render.sh: $PLAN_LIB_REL declares no PLAN_EDIT_HOW, and a page needs the phrase from it" >&2; return 1; }
+    FILLED="${FILLED//$HOW_PLACEHOLDER/$how}"
+  fi
 }
 
 # Digest one file. shasum is present on macOS and on any box with perl; sha256sum is the
@@ -328,7 +351,7 @@ render_one() {
   local tmpl="$1" tmpl_rel="$2"
   [ -f "$tmpl" ] || { echo "render.sh: no template at $tmpl" >&2; return 1; }
 
-  local line name upper block version saw_header=0
+  local line name upper block saw_header=0 FILLED
   local role role_tmpl role_model role_effort role_what
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
@@ -373,17 +396,13 @@ render_one() {
         printf '<!-- %s-BEGIN -->\n' "$upper"
         # Command substitution strips trailing newlines; the printf puts exactly one back,
         # so a block source with or without a trailing blank line renders the same bytes.
-        printf '%s\n' "$(cat "$block")"
+        fill_line "$(cat "$block")" || return 1
+        printf '%s\n' "$FILLED"
         printf '<!-- %s-END -->\n' "$upper"
         ;;
       *)
-        # Bash's own replacement rather than sed: a version string is arbitrary text, and
-        # `&` or `|` in it would be a sed metacharacter waiting for a release to trip over.
-        if [ "${line#*$VERSION_PLACEHOLDER}" != "$line" ]; then
-          version="$(plugin_version)" || return 1
-          line="${line//$VERSION_PLACEHOLDER/$version}"
-        fi
-        printf '%s\n' "$line"
+        fill_line "$line" || return 1
+        printf '%s\n' "$FILLED"
         ;;
     esac
   done < "$tmpl"

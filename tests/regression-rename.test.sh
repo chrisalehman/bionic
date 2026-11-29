@@ -14,7 +14,7 @@
 #     floor-run-<sha>.log       -> regression-run-<sha>.log   the whole-run log's name: the old one is not read, not refused
 #     rigor-floor:              -> rigor-minimum:             the rigor minimum, read by hooks/canonical-sdlc-governing-skill.sh
 #
-# What a 1.20.0 TOOL wrote into a plan is read as it always was, silently (D-w39-2; A-T8-1): a proof line's kind=floor,
+# What a 1.20.0 TOOL wrote into a plan is read as it always was, silently: a proof line's kind=floor,
 # a reads cell's proof:floor, a born marker's `born: floor … of=floor`. A plan is a record, and a rename never
 # invalidates a record already written.
 #
@@ -60,14 +60,16 @@ al() {
   bash -c '. "$1" || exit 9; shift; "$@"' _ "$ALIAS_SH" "$@" 2> "$TMPROOT/al.err"
 }
 al_err() { cat "$TMPROOT/al.err" 2>/dev/null; }
+# tok <kind> <value> -> ALIAS_TOKEN as alias_read sets it, the way proof.sh reads it; stderr to $TMPROOT/al.err
+tok() {
+  bash -c '. "$1" || exit 9; alias_read "$2" "$3"; printf "%s\n" "$ALIAS_TOKEN"' _ "$ALIAS_SH" "$1" "$2" 2> "$TMPROOT/al.err"
+}
 # gone <function> <args...> -> `gone|<the refusal's sentence>` when the library refuses the spelling, `kept|` when it does not
 gone() {
   bash -c '. "$1" || exit 9; fn="$2"; shift 2; if "$fn" "$@"; then printf "gone|%s" "$ALIAS_GONE_SAID"; else printf "kept|"; fi' _ "$ALIAS_SH" "$@" 2> "$TMPROOT/al.err"
 }
 
-# ============================================================
-section "§ALIAS-MAP: alias_token answers the four plan-read rows, the new spelling and the old one alike, both silently"
-# ============================================================
+section "§ALIAS-MAP: alias_read answers the four plan-read rows, the new spelling and the old one alike, both silently"
 expect_true "AM-0 lib/alias.sh exists and passes bash -n" bash -n "$ALIAS_SH"
 for am_pair in \
   "kind|floor|regression" \
@@ -75,13 +77,13 @@ for am_pair in \
   "born|floor|regression" \
   "born-of|floor|regression"; do
   IFS='|' read -r am_k am_old am_new <<< "$am_pair"
-  expect_eq "AM-$am_k-1 alias_token $am_k $am_new is $am_new" "$am_new" "$(al alias_token "$am_k" "$am_new")"
+  expect_eq "AM-$am_k-1 alias_read $am_k $am_new is $am_new" "$am_new" "$(tok "$am_k" "$am_new")"
   expect_eq "AM-$am_k-1b …and says nothing on stderr" "" "$(al_err)"
-  expect_eq "AM-$am_k-2 alias_token $am_k $am_old is $am_new" "$am_new" "$(al alias_token "$am_k" "$am_old")"
+  expect_eq "AM-$am_k-2 alias_read $am_k $am_old is $am_new" "$am_new" "$(tok "$am_k" "$am_old")"
   expect_eq "AM-$am_k-2b …and says nothing on stderr either: a plan's old token is read silently, nobody is told to edit a record" "" "$(al_err)"
 done
-expect_eq "AM-3 a word the map does not carry is answered as itself" "review" "$(al alias_token kind review)"
-expect_eq "AM-3b …a typed spelling is not in the map any more: the verb floor-run is answered as itself" "floor-run" "$(al alias_token verb floor-run)"
+expect_eq "AM-3 a word the map does not carry is answered as itself" "review" "$(tok kind review)"
+expect_eq "AM-3b …a typed spelling is not in the map any more: the verb floor-run is answered as itself" "floor-run" "$(tok verb floor-run)"
 expect_eq "AM-3c …silently" "" "$(al_err)"
 expect_eq "AM-5 alias_spellings born names the new spelling first, then the old (the born reader's alternation)" "regression floor" \
   "$(al alias_spellings born | paste -sd' ' -)"
@@ -89,9 +91,7 @@ expect_eq "AM-5b …and nothing for the verb, whose old spelling is gone" "" "$(
 expect_eq "AM-6 the removed readers are not defined: alias_cell, alias_config, alias_keyed, alias_spellings log" "0|0|0" \
   "$(bash -c '. "$1"; for f in alias_cell alias_config alias_keyed; do declare -F "$f" >/dev/null && c=$((c + 1)); done; printf "%s" "${c:-0}"' _ "$ALIAS_SH")|$(bash -c '. "$1"; alias_spellings log | grep -c .' _ "$ALIAS_SH" | tr -d ' ')|$(bash -c '. "$1"; declare -F alias_gone >/dev/null && echo 0' _ "$ALIAS_SH")"
 
-# ============================================================
 section "§GONE: the library refuses each typed and config spelling and names the new one; the new spelling is kept"
-# ============================================================
 # One row per typed spelling. The library answers `gone|<old as written> is gone; write <new as written>` for the old
 # spelling and `kept|` for the new one beside it, so a refusal is never the answer to every word.
 for go_row in \
@@ -112,15 +112,9 @@ expect_eq "GO-config-1d …and floor-attestation:, another key that begins with 
 expect_eq "GO-rigor-1 a text carrying rigor-floor: is refused, naming rigor-minimum:" "gone|rigor-floor: is gone; write rigor-minimum:" \
   "$(gone alias_gone_text rigor-key "$(printf 'x: 1\nrigor-floor: double \r\n')")"
 expect_eq "GO-rigor-1b …rigor-minimum: beside it is kept" "kept|" "$(gone alias_gone_text rigor-key "$(printf 'x: 1\nrigor-minimum: double\n')")"
-expect_eq "GO-log-1 the log's old prefix is floor-run-, one name" "floor-run-" "$(al alias_gone_names log)"
-expect_eq "GO-log-1b …and its refusal names the new log: floor-run-<sha>.log is gone; write regression-run-<sha>.log" \
-  "gone|floor-run-<sha>.log is gone; write regression-run-<sha>.log" \
-  "$(bash -c '. "$1"; alias_gone_say log && printf "gone|%s" "$ALIAS_GONE_SAID"' _ "$ALIAS_SH")"
 expect_eq "GO-silent-1 the refusals say it once, in their sentence: nothing reaches stderr" "" "$(al_err)"
 
-# ============================================================
 section "§GONE-VERB: floor-run, floor: and proof-add floor are refused by the real verb, naming the new spelling; regression-run, regression-command: and proof-add regression beside each work"
-# ============================================================
 # FIXTURE FIDELITY: session-poker-4 §FLOOR-DECLARED's shape. A plan bound to this session, its working branch checked
 # out in a linked worktree one commit ahead, no tests/ directory at the head, and a declared command that is a stub
 # script printing a runner's verdict. Each run is the real verb, each proof the real proof-add.
@@ -164,9 +158,7 @@ poke "$RAV" regression-run
 expect_eq "GV-4f the new key alone runs again (the refusals above were the old key's, not the verb's): second log, exit 0" "0|2" "$RC|$(av_logs)"
 POKE_BOUND="$AV_BOUND_WAS"
 
-# ============================================================
 section "§GONE-BORN: --born floor:<suite> is refused naming the new spelling; --born regression:<suite> writes its row"
-# ============================================================
 # FIXTURE FIDELITY: session-poker-3 §BORN-FLOOR's shape. The run's log carries a regression proof with
 # owed=a.test.sh,b.test.sh, which backs the marker; the old spelling a person types is refused.
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -184,9 +176,7 @@ expect_eq "GB-2 task-add --born floor:b.test.sh is refused (exit 1)" "1" "$RC"
 expect_contains "GB-2b …the refusal names the new operand" "--born floor: is gone; write --born regression:" "$OUT"
 POKE_BOUND="$AB_BOUND_WAS"
 
-# ============================================================
 section "§GONE-LOG: the one-run glob reads regression-run-<sha>.log; a floor-run-<sha>.log is not the head's whole run"
-# ============================================================
 # FIXTURE FIDELITY: session-poker-4 §FLOOR-RUN's shape: a stub tests/run.sh at the head, the plan's build rows landed, no
 # config key, no regression proof. The record holds a log opening as the verb's whole-run logs do, `head=` on line one
 # and `command: tests/run.sh` on line two. Under the new name it is the head's one whole run and refuses another; under
@@ -220,9 +210,7 @@ expect_eq "GL-3 the verb's own log refuses the next run at that head: exit 1, th
 POKE_BOUND="$GL_BOUND_WAS"
 
 
-# ============================================================
 section "§ALIAS-PLAN: a plan 1.20.0 wrote (kind=floor, proof:floor, born: floor … of=floor) judges as its renamed twin does, silently"
-# ============================================================
 # The two runs differ only by the old and new spellings of the tokens their logs hold: a page at 15 each, its rows in
 # their nine cells, and in its run's log the regression proof and the fix row's born event, spelled as 1.20.0 wrote them
 # beside their renamed twin. Every reader is the library's own, sourced as a hook sources it: proof_last and the owed
@@ -271,14 +259,10 @@ ap_both "AP-8 units_edges" units_edges
 expect_eq "AP-9 none of these readers printed a word on stderr for the on-disk tokens (the readers' positives are the answers above)" "0" "$(wc -c < "$TMPROOT/ap.err" | tr -d ' ')"
 
 
-# ============================================================
-# ============================================================
 SP_SH="$POKER"; PROOF_SH="$LIB/proof.sh"
 
 
-# ============================================================
 section "§AGREE-SCAN: no production line outside alias.sh spells an old token; a planted second copy goes red"
-# ============================================================
 # The patterns name the old spellings as a reader or writer would carry them: the verb, the typed kind, the config
 # key read by name, a proof line's field, a reads token, the born marker and its operand and backing, the log
 # prefix, the rigor key and the governing hook's finding ids, a comparison against the bare word or a case arm on
@@ -309,9 +293,7 @@ sed 's/PROOF_KIND == "regression" || PROOF_KIND == "task"/PROOF_KIND == "floor" 
 expect_true "AS-3 precondition: the planted proof library still parses" bash -n "$AS_MUT/proof.sh"
 
 
-# ============================================================
 section "§ALLOWLIST: the AC-9.3 grep over the tree under test prints nothing; a planted prose floor line is printed"
-# ============================================================
 # wave-38 T9 (REQ-9 AC-9.3, D6; spec §Eval design row 223). The grep runs EXACTLY as the eval row spells it, from the
 # root of the tree under test. tests/fixtures/floor-allowlist.txt holds grep -v -f patterns only, of two shapes: a
 # pattern anchored with ^ admits a whole class of line (lib/alias.sh's ALIAS_MAP arms; a shell comment, code-internal
@@ -371,13 +353,13 @@ expect_absent "AL-4g …and the comment class admits it: the grep does not print
 expect_eq "AL-5 AL-2c's reading prints all five planted prose lines beyond what the tree leaves" "5" \
   "$(( $(printf '%s' "$AL_MLEFT" | /usr/bin/grep -c . | tr -d ' ') - $(printf '%s' "$AL_LEFT" | /usr/bin/grep -c . | tr -d ' ') ))"
 expect_contains "AL-5b …the prose beside log_floor_finding, which the eval's grep admits" 'project floor single' "$AL_MLEFT"
-# THE COMMENT CLASS'S GUARD (A-orch-24, A-T9-4). The class admits a line by its shape, so a line that LOOKS like a
+# THE COMMENT CLASS'S GUARD. The class admits a line by its shape, so a line that LOOKS like a
 # comment but is printed would pass: one inside a heredoc body, or inside a double-quoted string an earlier line left
 # open (the shape every die/say message here takes). al_guard walks each file holding an admitted comment line with
 # a small quote and heredoc state machine and prints each admitted line that sits in either place. A single-quoted
 # string left open is not reported: in this tree those are awk programs (lib/units.sh's scheduler, printed by
 # printf '%s' and run by awk), whose comments are code.
-# THE STATE IS A STACK (wave-38 T33, A-T33-2): s single-quoted, d double-quoted, c a $( … ) body, p a ( … ) inside
+# THE STATE IS A STACK: s single-quoted, d double-quoted, c a $( … ) body, p a ( … ) inside
 # one. A $( inside a double-quoted string opens code again, so its quotes nest and do not close the outer string:
 # `v="$(K="$key" \` leaves one string open, not two closed and one open. Read flat, lib/gate.sh's budget verdict
 # (`verdict="$(GATE_BUDGET_KEY="$key" … awk '…')"`) turned the walk inside out from there on, and the comment

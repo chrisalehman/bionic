@@ -3,14 +3,14 @@
 #
 # WHAT IS UNDER TEST, and why these four facts belong on one page.
 #
-#   RESOURCES (AC-27). The live probe — what this machine is right now — and,
+#   RESOURCES. The live probe — what this machine is right now — and,
 #   per live session holding a preflight attestation in this project, the budget
 #   that session is dispatching under. A version-1 attestation is the honest
 #   record of a machine nobody measured (preflight-probe loads its resources
 #   library fail-open, L-RESOURCES/3) and prints as "no budget recorded", never
 #   as a budget of zeroes.
 #
-#   THE ACTIVE RUN (AC-8). `active_run` is the predicate every always-on hook
+#   THE ACTIVE RUN. `active_run` is the predicate every always-on hook
 #   gates its own work behind. Doctor prints what that predicate sees — the plan,
 #   its step, and how long since it was touched — so a person can tell a machine
 #   whose walls are armed from one whose walls are inert.
@@ -20,7 +20,7 @@
 #   Doctor lists them; the counting is doctor's own, through lib/patrol.sh's
 #   `patrol_roster_state`, and never through the tick's adopt verb.
 #
-#   LEGACY .bionic SYMLINKS (AC-11). spawn-worktree.sh used to plant
+#   LEGACY .bionic SYMLINKS. spawn-worktree.sh used to plant
 #   `<wt>/.bionic -> <main>/.bionic`; lib/root.sh now steps over such a link and
 #   never roots on it, so one left on disk is a silent second path to the same
 #   state. Doctor lists them.
@@ -89,7 +89,7 @@ write_attestation_v1() {  # <session-id>
   } > "${PROJ}/.bionic/tmp/preflight-$1.state"
 }
 
-# ─── The bin dir: real tools doctor legitimately needs, and nothing else ─────
+# ─── The bin dir: real tools doctor legitimately needs, and nothing else
 #
 # WHY PATH IS REPLACED, AND WHY THIS SUITE IS THE ONE THAT NEEDS IT. Doctor's
 # THIRD PARTY table asks the machine's package managers what is installed —
@@ -108,7 +108,7 @@ write_attestation_v1() {  # <session-id>
 # pattern and its reasoning are tests/fresh-home.test.sh's, which replaces PATH
 # with a shim dir for the same reason.
 #
-# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S (wave-01 S4, AC-7) ─
+# ─── THE TOOL DIRECTORY IS THE FIXTURE'S, NOT THE MACHINE'S ─
 #
 # WHAT THIS SUITE RENDERED USED TO DEPEND ON WHOSE LAPTOP RAN IT. doctor asks
 # `command -v` about the nine `brew-dep` rows of BIONIC_DEP_TABLE, and six of
@@ -175,7 +175,7 @@ run_doctor_no_claude() {  # the same machine with the CLI off PATH (AC-7)
 }
 
 # doctor_section <output> <SECTION NAME> -> the lines under that heading in
-# doctor's own rendered output. NOT the framework's section() banner (A-10c) --
+# doctor's own rendered output. NOT the framework's section() banner --
 # this is an output EXTRACTOR, renamed rather than deleted so every call site
 # keeps working once the framework owns the name `section`.
 doctor_section() {
@@ -250,7 +250,7 @@ OUT5="$(run_doctor)"
 expect_match "11: a closed run reads as no active run" "*active run*none*" "$OUT5"
 expect_no_match "12: and does not quote a step" "*active run*current: 9*" "$OUT5"
 
-# THE PERMISSION-ANSWERS ROW (wave-25-never-paused, REQ-7, AC-7.3, spec D8/D9). The hook's
+# THE PERMISSION-ANSWERS ROW. The hook's
 # off switch and its answer log, named in the project section: `on`/`off`, and the path
 # `answers_path` returns for this root. Doctor reads and creates nothing, so a missing
 # `.bionic/config.yaml`, a missing log directory and an unset HOME are all rows, not errors.
@@ -318,7 +318,7 @@ section "Section 5: predecessor rosters with open rows"
 # `_run_add` rather than through the live PATROL block that doctor-patrol.test.sh
 # Section 15 covers.
 #
-# RE-AUTHORED BY T17 (epic-23 wave-20, D10): W-ALPHA used to be closed by a MET
+# RE-AUTHORED BY T17: W-ALPHA used to be closed by a MET
 # marker. `patrol_roster_state` now asks `roster_open_names`, the predicate every
 # wall shares, which closes a name only on a sweeper ledger ack stamped after its
 # launch — so W-ALPHA is closed by an ack, and the rows carry a real launch stamp
@@ -377,7 +377,7 @@ section "Section 6: legacy .bionic symlinks under .worktrees/ (narrowed AC-11/AC
 # `alpha` resolves SOMEWHERE ELSE — a mis-pointed link, the genuine legacy shape.
 # `beta` is a real directory, never a symlink at all. `gamma` resolves to THIS
 # project's own `.bionic` — exactly what `spawn-worktree.sh create` plants on
-# purpose (D7) — so it must NOT be reported: worktree_legacy_links (lib/
+# purpose — so it must NOT be reported: worktree_legacy_links (lib/
 # worktree.sh) is the one predicate deciding this, the same one spawn-worktree.sh
 # itself reads back after planting the alias.
 mkdir -p "${PROJ}/.worktrees/alpha" "${PROJ}/.worktrees/beta" "${PROJ}/.worktrees/gamma"

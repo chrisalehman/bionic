@@ -108,12 +108,3 @@ scale_tier_awk() {
   done
   printf '%s\n' '  return ""' '}'
 }
-
-# tier_of_test_type <type> -> its tier on stdout, exit 0; nothing and exit 1 for a type the map does not hold.
-# It asks `tier_of`, so the shell's answer and the awk pass's are one rule.
-tier_of_test_type() {
-  local t
-  t="$(SCALE_TYPE="${1:-}" awk "$(scale_tier_awk)"'BEGIN { print tier_of(ENVIRON["SCALE_TYPE"]) }' </dev/null 2>/dev/null)" || return 1
-  [ -n "$t" ] || return 1
-  printf '%s\n' "$t"
-}

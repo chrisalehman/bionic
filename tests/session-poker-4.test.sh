@@ -88,7 +88,7 @@ s34_gate "$RSEV"
 expect_eq "SEV-0c precondition: the fixture's run at 15 is admitted by the real commit gate" "0" "$GATE_RC"
 [ "$GATE_RC" = 0 ] || printf '      the gate said: %s\n' "$GATE_ERR" | head -6
 
-# ---------- the push is read off the row by key, as questions= is (unit rows) ----------
+# the push is read off the row by key, as questions= is (unit rows)
 sev_pushed() {  # <pushed value> -> proof_pushed_severity's rc
   bash -c '. "$1"; proof_pushed_severity "$2"; echo "$?"' _ "$SEV_LIB" "$1" 2>/dev/null
 }
@@ -99,7 +99,7 @@ expect_eq "SEV-push2 …a list without severity (an evidence reader's): not push
 expect_eq "SEV-push3 …no key on the row (1.12.0's): not pushed" "1" "$(sev_pushed '')"
 expect_eq "SEV-push5 …a name that only contains the word is not it" "1" "$(sev_pushed severity-old)"
 
-# ---------- an amended, extended or held reader row keeps pushed= (row_copy_args; A-orch-9) ----------
+# ---------- an amended, extended or held reader row keeps pushed= (row_copy_args) ----------
 # The copy hands the key to `roster_row`, which writes it.
 RSEVA="$(make_repo sev-amend)"; new_roster "$RSEVA"
 s30_row "$RSEVA" subagent_type=bionic:critic suites_allowed=none questions=adversarial
@@ -115,7 +115,7 @@ poke "$RSEVA" extend w1 'more to read'
 expect_eq "SEV-copy3 extend's row carries pushed= too (exit 0)" "0|checks-adversarial,severity" \
   "$RC|$(s30_field "$(s30_last "$RSEVA")" pushed)"
 
-# ---------- the table: one definition, eight cells (unit rows on the library) ----------
+# the table: one definition, eight cells (unit rows on the library)
 sev_pri() { bash -c '. "$1"; proof_priority "$2" "$3"; echo " rc=$?"' _ "$SEV_LIB" "$1" "$2" 2>/dev/null; }
 SEV_CELLS="S1:on:fix S1:off:fix S2:on:fix S2:off:defer S3:on:defer S3:off:note S4:on:note S4:off:note"
 for c in $SEV_CELLS; do
@@ -127,7 +127,7 @@ done
 expect_eq "SEV-pri-x a severity outside the set has no cell (exit 1)" " rc=1" "$(sev_pri S5 on)"
 expect_eq "SEV-pri-y …nor a reach outside the set" " rc=1" "$(sev_pri S2 maybe)"
 
-# ---------- §FACT-rate (AC-8.1): a severity and a reach from the two sets, and the count ----------
+# ---------- §FACT-rate: a severity and a reach from the two sets, and the count ----------
 sev_rec r-ok flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag"
 s42_snap "$RSEV" "$PSEV"; sev_add r-ok
 expect_eq "SEV-rate0 §FACT-rate a pushed reader's record with one rated finding registers (exit 0)" "0" "$RC"
@@ -152,7 +152,7 @@ for c in "r-nosev@no severity@rates finding 1 'off'" "r-noreach@no reach@the rea
   expect_contains "SEV-rate …$f says why" "$want" "$OUT"
 done
 
-# ---------- §FACT-table (AC-8.3): each of the eight cells registers with its one outcome ----------
+# ---------- §FACT-table: each of the eight cells registers with its one outcome ----------
 for c in $SEV_CELLS; do
   IFS=: read -r s r p <<EOF
 $c
@@ -178,7 +178,7 @@ sev_rec r-pri-ok flag "findings: 1" "finding: 1 S2 off - written as the table wr
 sev_add r-pri-ok
 expect_eq "SEV-table4 …and one that writes the table's own priority registers (exit 0)" "0" "$RC"
 
-# ---------- §FACT-derive (AC-8.4): the verdict follows from the priorities ----------
+# ---------- §FACT-derive: the verdict follows from the priorities ----------
 sev_rec d-fix-flag flag "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose"
 sev_rec d-defer-fail fail "findings: 1" "finding: 1 S2 off - a side path broken"
 sev_rec d-none-flag flag "findings: 0"
@@ -195,7 +195,7 @@ sev_add d-none-pass
 expect_eq "SEV-derive2 …findings: 0 beside result: pass registers (exit 0)" "0" "$RC"
 expect_regex "SEV-derive3 …and the derived result is the one on the proof line" "evidence=record/wave-01-fixture/d-none-pass.md .* result=pass scope=piece$" "$(sev_last)"
 
-# ---------- the mutation arms: one cell flipped, and the result refusal taken out ----------
+# the mutation arms: one cell flipped, and the result refusal taken out
 # Each mutant is a COPY of the library in a directory of its own; each is shown to run (a positive
 # read through it) before its difference is read.
 sev_read() {  # <lib> <record> -> proof_reading's answer and exit, the scale pushed
@@ -214,7 +214,7 @@ expect_contains "SEV-mut2 the library refuses a finding to fix beside result: fl
 expect_regex "SEV-mut2b the result mutant runs, and admits that record as flag: §FACT-derive goes red without the refusal" \
   "^flag piece [0-9a-f]+ rc=0$" "$(sev_read "$SEV_MUT/result.sh" "$SEV_DIR/d-fix-flag.md")"
 
-# ---------- a structure reading's two derivations agree (A-orch-34) ----------
+# ---------- a structure reading's two derivations agree ----------
 # F6 holds a structure result to its worst check; the table holds it to the findings. A FAIL check
 # beside no finding to fix, or a finding to fix beside no FAIL check, is refused in one line naming
 # both. Read through the library against the SHIPPED checks file, the one `proof-add` resolves.
@@ -236,14 +236,14 @@ sev_st st-fixflag fail FLAG "findings: 1" "finding: 1 S1 off lib/a.sh:6 data los
 sev_st st-flagagree flag FLAG "findings: 1" "finding: 1 S3 on - only a side path"
 expect_regex "SEV-st4 control: a FLAG check beside a deferral reads as flag" "^flag piece [0-9a-f]+ rc=0$" "$(sev_stread st-flagagree)"
 
-# ---------- §FACT-shown (AC-8.6, the record half): a fix is shown; an unsure: line owes nothing (T32) ----------
+# ---------- §FACT-shown (the record half): a fix is shown; an unsure: line owes nothing (T32) ----------
 sev_rec sh-dash fail "findings: 1" "finding: 1 S2 on - no place named" "shown: 1 bash lib/a.sh"
 sev_rec sh-noshown fail "findings: 1" "finding: 1 S2 on lib/a.sh:4 no command"
 for f in sh-dash sh-noshown; do
   s42_snap "$RSEV" "$PSEV"; sev_add "$f"
   s42_unchanged "SEV-shown §FACT-shown AC-8.6 a finding to fix with no file, line and command ($f)" 1 "$PSEV"
 done
-# AN unsure: LINE SHOWS NOTHING (wave-31 T32; D6, AC-6.3): a finding to fix it stood in for is shown nowhere.
+# AN unsure: LINE SHOWS NOTHING: a finding to fix it stood in for is shown nowhere.
 sev_rec sh-unsure fail "findings: 1" "finding: 1 S1 off - cannot run it here" "unsure: 1 the race needs two machines"
 s42_snap "$RSEV" "$PSEV"; sev_add sh-unsure
 s42_unchanged "SEV-shown2 §FINAL-RATING a finding to fix carrying only an unsure: line (sh-unsure)" 1 "$PSEV"
@@ -273,17 +273,17 @@ sev_add f-said
 expect_eq "SEV-said3 …a deferral whose sentence the run already holds is not named, and its unstated sibling is" "0|0|1" \
   "$RC|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#1)|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#2)"
 
-# ---------- the priority a record never states: library, release-check and the tick ----------
+# the priority a record never states: library, release-check and the tick
 SEV_OWED="$(bash -c '. "$1"; proof_findings_owed "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null)"
 expect_contains "SEV-owed proof_findings_owed prints a deferral with the table's priority" \
   'record/wave-01-fixture/t-S2-off.md#1 S2 off defer "the S2 off cell"' "$SEV_OWED"
-# The rating is final (wave-31 T32): the finding beside the unsure: line is owed at the table's priority.
+# The rating is final: the finding beside the unsure: line is owed at the table's priority.
 expect_contains "SEV-owed2 …and the deferral beside an unsure: line at the table's priority, never as a check" \
   "record/wave-01-fixture/sh-defer-unsure.md#1 S3 on defer \"a 'quoted' word wrong\"" "$SEV_OWED"
 expect_eq "SEV-owed3 …each finding once" "1" \
   "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'sh-defer-unsure.md#1 ')"
 
-# ---------- §FACT-old (AC-8.8): a reader not pushed the scale registers as 1.12.0 did ----------
+# ---------- §FACT-old: a reader not pushed the scale registers as 1.12.0 did ----------
 sev_rec o-fail fail
 sev_add o-fail old-crit
 expect_eq "SEV-old §FACT-old AC-8.8 a record with a result and no findings, from a reader with no pushed= key, registers (exit 0)" "0" "$RC"
@@ -298,7 +298,7 @@ sev_rec o-nopush fail
 sev_add o-nopush nosev-crit
 expect_eq "SEV-old6 a reader whose pushed= names other files, not severity, registers the old form too (exit 0)" "0" "$RC"
 
-# ---------- release-check prints the derived priority ----------
+# release-check prints the derived priority
 printf '#!/bin/bash\necho "scan: entries=0 hits=0"\nexit 0\n' > "$TMPROOT/sev-check.sh"
 cp "$RSEV/.bionic/config.yaml" "$TMPROOT/sev-config" 2>/dev/null || : > "$TMPROOT/sev-config"
 printf 'release-check: bash %s\n' "$TMPROOT/sev-check.sh" >> "$RSEV/.bionic/config.yaml"
@@ -306,7 +306,7 @@ poke "$RSEV" release-check
 expect_eq "SEV-rc release-check over a plan with rated findings exits 0" "0" "$RC"
 cp "$TMPROOT/sev-config" "$RSEV/.bionic/config.yaml"
 
-# ---------- the tick prints the derived priority ----------
+# the tick prints the derived priority
 RSEVT="$(make_repo sev-tick)"; new_roster "$RSEVT"
 PSEVT="$(s47_plan "$RSEVT" 2 \
   "| T1 | 4 | build | ready | implementor | — | 30 | REQ-x | payload/x.sh | pending | |")"
@@ -314,7 +314,7 @@ printf 'run/v1|ev=finding|ref=record/w/rev.md#2|severity=S2|reach=off|to=deferre
 poke_pressure "$RSEVT" 8192 1.0 tick
 expect_contains "SEV-tick the tick fills the ready row (the path it prints FINDING on)" "poker: FILL T1" "$OUT"
 
-# ---------- §CUR8-sev (AC-8.5): the step into integration follows the derived verdict ----------
+# ---------- §CUR8-sev: the step into integration follows the derived verdict ----------
 # The plan moves to current: 7 and every other fact it owes is planted at C1 by the production
 # placer (§61's way); the adversarial piece fact is then a reading registered through the verb, so
 # what the judge reads is the result the findings derived.
@@ -345,7 +345,7 @@ poke "$RSEV" current 8
 s42_unchanged "SEV-cur §CUR8-sev AC-8.5 the newest adversarial fact holds a finding to fix: current 8" 1 "$PSEV"
 expect_contains "SEV-cur2 …naming that reading failing" \
   "$(printf 'review\tadversarial\tbionic:critic\tpiece\tfailing\trecord/wave-01-fixture/c-fix.md')" "$OUT"
-# ---------- §ASK-WAIVE: a failing question is the person's to waive, and opens one item ----------
+# §ASK-WAIVE: a failing question is the person's to waive, and opens one item
 # A failing reading's registration opens `waive:<question>`, the key the waive verb closes. A refusal keeps its one open
 # round and a second opens nothing; the waive verb closes it; a refusal after the waiver is taken back opens a new round;
 # once a passing reading holds the question, current 8 closes what is left. The sections above left closed rounds.
@@ -395,7 +395,7 @@ expect_eq "SEV-cur4 §CUR8-sev …and current 8 is admitted on it: deferrals and
 expect_contains "AW-5 T35 once the question holds again, current 8 closes its waiver item" \
   "|key=waive:adversarial|state=closed|by=no longer failing|" "$(sev_store)"
 expect_eq "AW-5a …and no waiver item is left open" "" "$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
-# ---------- §ASK-RULING: a ruling shown closes its ruling: item wherever the run keeps it ----------
+# §ASK-RULING: a ruling shown closes its ruling: item wherever the run keeps it
 # The tick's backstop opens `ruling:<id>` for a ruling a writer ended unread; showing the ruling closes it at once.
 # This fixture's session is bound to a plan, so the item lives in the run's register, not in the session's file; the
 # positive read of the open item comes first, through the extractor that then reads its absence.
@@ -457,7 +457,7 @@ expect_regex "DEBT-mut1 the debt mutant runs: it reads the S2 off record as flag
 expect_contains "DEBT-mut2 …and with the arm gone the debt-only pass is refused as one finding nothing, so DEBT-P1 goes red" \
   "its findings give pass" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/dbt-only.md")"
 
-# ---------- §DEBT-LEDGER (AC-11.2): the verb writes the ledger from a reading's debt lines ----------
+# ---------- §DEBT-LEDGER: the verb writes the ledger from a reading's debt lines ----------
 DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
 DBT_LOG="$RSEV/.bionic/docs/record/$DBT_SLUG/run.log"
 sev_rec dbt-rec flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" \
@@ -528,7 +528,7 @@ expect_eq "DEBT-S1 debt sites exits 0 naming the item's sites as they are and as
   "0|poker: debt sites — tree_count duplicate \"$DBT_NEW\", was \"lib/b.sh:2, lib/c.sh:5\"" "$RC|$OUT"
 expect_eq "DEBT-S1b …one event, the newest of the item: concept, kind, raising record and touches kept, the sites replaced" \
   "1|concept=tree_count|kind=duplicate|raised-by=record/wave-01-fixture/dbt-rec.md|sites=$DBT_NEW|touches=2" \
-  "$(( $(wc -l < "$DBT_LOG") - $(wc -l < "$TMPROOT/dbt-before") ))|$(/usr/bin/grep '|ev=debt|concept=tree_count|' "$DBT_LOG" | tail -1 | tr '|' '\n' | /usr/bin/grep -vE '^(run/v1|ev=debt|at=.*)$' | sort | paste -sd'|' -)"
+  "$(( $(wc -l < "$DBT_LOG") - $(wc -l < "$TMPROOT/dbt-before") ))|$(/usr/bin/grep '|ev=debt|concept=tree_count|' "$DBT_LOG" | tail -1 | log_untag | tr '|' '\n' | /usr/bin/grep -vE '^(run/v1|ev=debt|at=.*)$' | sort | paste -sd'|' -)"
 poke "$RSEV" debt list "$PSEV"
 expect_eq "DEBT-S1c …debt list prints the item once, at its new sites" \
   "tree_count duplicate \"$DBT_NEW\" touches=2 raised-by=record/wave-01-fixture/dbt-rec.md" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^tree_count ')"
@@ -544,7 +544,7 @@ rm -f "$DBT_LOG"
 # ---------- §DEBT-ADOPT (AC-11.2's read-back, wave-30 T32): the next run's ledger takes the carried debt lines ----------
 # Close-out wrote `debt: <concept> <kind> "<sites>" touches=<N> raised-by=<record> from=<wave>` under the
 # continuation's `## Deferrals`; `debt adopt <continuation>` writes each into the bound run's ledger, its
-# touches and raised-by kept, its last cell open, idempotent on concept and kind as `add` is (A-T22.5).
+# touches and raised-by kept, its last cell open, idempotent on concept and kind as `add` is.
 DBT_CONT="$TMPROOT/dbt-cont.md"
 DBT_CL1='debt: tree_count duplicate "lib/b.sh:2, lib/c.sh:5" touches=4 raised-by=record/wave-00-prior/critic-structure.md from=wave-00-prior'
 DBT_CL2='debt: log_shim one-case-abstraction "lib/a.sh:4" touches=2 raised-by=record/wave-00-prior/dbt-rec.md from=wave-00-prior'
@@ -582,7 +582,7 @@ poke "$RSEV" debt adopt
 expect_eq "DEBT-A7 debt adopt with no continuation is a usage error (exit 2)" "2" "$RC"
 rm -f "$DBT_LOG"
 
-# ---------- §DEBT (wave-36 T13; D13, REQ-7 AC-7.2, AC-7.3, AC-7.8; C24, C25, A-orch-1, A-orch-2) ----------
+# ---------- §DEBT ----------
 # `debt add` reads any record carrying grammar-true `debt:` lines, no `reviewed:` line required, so an `assumptions.md`
 # hole line reaches debt.md by verb, never by hand; each line is held to lib/debt.sh `debt_line_ok` before any write.
 # `debt adopt` with no plan named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
@@ -610,7 +610,7 @@ expect_true "DEBT-H3c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-bef
 rm -rf "$SEV_DIR/two words" "$SEV_DIR/asm-free.md" "$DBT_ASM"
 rm -f "$DBT_LOG"
 
-# The unbound adopt (C25, A-orch-2): an engaged session bound to no plan, in a root whose only plan is a
+# The unbound adopt: an engaged session bound to no plan, in a root whose only plan is a
 # CLOSED predecessor that keeps its own ledger. `resolve_run`'s `none` arm hands the tick the newest plan
 # by mtime so it can DISARM; the debt verb is a writer and takes no plan it was not given or bound to. The predecessor is a
 # run at 15: its page, and its log holding its delivered step 9 and its one debt.
@@ -673,7 +673,7 @@ printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=vg
   subagent_type=bionic:critic files=.bionic/docs/record/wave-01-fixture/past-waiver.md)" >> "$(roster_of "$RVG")"
 
 
-# ---------- §COPIED-LOG: a recorded run's log, copied under record/, is that run ----------
+# §COPIED-LOG: a recorded run's log, copied under record/, is that run
 # The run's log is written outside record/ (where a detached run keeps it), its run line naming that path; the
 # copy matches the line by its sha256. An edited copy matches no run.
 VG_RUN="$RVG/.bionic/tmp/runs/w-whole.log"
@@ -686,7 +686,7 @@ poke "$RVG" proof-add regression record/wave-01-fixture/whole-copy.log
 expect_eq "VG-3c AC-20.3 a byte copy of the recorded run's log registers (exit 0), naming the run it is" "0|1" \
   "$RC|$(s46_proved "$PVG" | /usr/bin/grep -c "^proved: kind=regression head=$VG_A .* evidence=record/wave-01-fixture/whole-copy.log run=[^ ]* head=$VG_A rc=0$")"
 
-# ---------- §REVIEW-RANGE: the user's waiver of a question is where its next reading starts ----------
+# §REVIEW-RANGE: the user's waiver of a question is where its next reading starts
 vg_waivers() { /usr/bin/grep -c "^run/v1|ev=waiver|question=[a-z]*|head=$1|" "$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${S46_LIB%/*}" "$PVG")"; }
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" waive all 'I waive the readings at A'
 expect_eq "VG-2a a question's waiver on words no prompt the person typed holds: refused (exit 1), no waiver written" "1|0" "$RC|$(vg_waivers "$VG_A")"
@@ -723,7 +723,7 @@ expect_eq "VG-2f a record carrying the scope the brief printed registers on its 
 # The review row served the one brief and is taken off the plan again, so the rows below read the plan they were written for.
 /usr/bin/grep -v '^| R9 |' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 
-# ---------- §CUR7-COVERED: prose landed past the whole run is green, code landed past it is unproved ----------
+# §CUR7-COVERED: prose landed past the whole run is green, code landed past it is unproved
 # The plan holds a whole-run row, a release row and an open integrate row reading the release; the user approves the
 # release at C2 and waives there, then two prose commits land: green, admitted with no word. A code commit after them
 # is unproved until the person's word at that head. fails-when: prose past the run reads unproved; code past it reads
@@ -815,7 +815,7 @@ poke "$RVG" reply 'all recommended'
 expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on each, in order (exit 0)" \
   "0|withheld: row:AC-9.1|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 
-# ---------- §REPLY-SEQ, a short reply after its card or its ask, and a reply quoted with its line breaks ----------
+# §REPLY-SEQ, a short reply after its card or its ask, and a reply quoted with its line breaks
 # The person writes around a short reply ("Re: release card: all default", "approved — and …"), so its words are not
 # their whole prompt. Typed after the card was drawn (its header's at=) or the ask was opened (its round's at=), they
 # are their word on it; the same words typed only before it are not (the controls). The transcript is begun again so no
@@ -1060,7 +1060,7 @@ printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 lau
 printf '%s\n' "$(roster_row_fixture session="$SID" name=w-T3 agent_id=a-w-T3 launched_at=2026-10-22T10:00:00Z row=T3 plan="$VC_P" files=lib/c.sh suites_allowed=c.test.sh suites_source=declared)" >> "$(roster_of "$VC")"
 s20_ack "$VC" w-T3 2026-10-22T11:00:00Z
 
-# ---------- §REVIEW-FILES: a review row's Files are its questions' records, its artifact the first ----------
+# §REVIEW-FILES: a review row's Files are its questions' records, its artifact the first
 VC_THREE="$VC_REC/critic-evidence.md, $VC_REC/critic-adversarial.md, $VC_REC/critic-structure.md"
 TA_PASTE=1 ta_add "$VC" T6 6 review "the critic's review. The critic reads the run once." critic — 30 REQ-1 — head
 expect_eq "RF-0 setup: task-add of a review row on the single-rigor plan exits 0" "0" "$RC"
@@ -1082,7 +1082,7 @@ TA_PASTE=1 ta_add "$VC" T8 5 verify "the floor. The regression runs once." test-
 expect_eq "RF-4 control: a verify row keeps the reader-row rule, one record named for the row, and no artifact cell written" \
   "0|$VC_REC/T8.md|—" "$RC|$(vc_cell T8 8)|$(vc_cell T8 9)"
 
-# ---------- §REVIEW-FILES, questions declared in the row's task cell (the records owed are the declared ones) ----------
+# §REVIEW-FILES, questions declared in the row's task cell (the records owed are the declared ones)
 # A re-read of fewer questions than the rigor deals declares them where the row is written. FIXTURE: the same plan at
 # `rigor: double`, where the auditor holds `evidence` and the critic `adversarial` and `structure`; the one at single
 # (VC) is the control that a critic holds all three. Every refusal leaves the plan byte-identical.
@@ -1149,7 +1149,7 @@ ta_add "$VD" T16 6 review "the audit. The auditor reads it." w01-audit — 30 RE
 s42_unchanged "RF-10e a declared question and a born rating outside the plan's fix-policy: refused by the policy" 1 "$VD_P"
 expect_contains "RF-10e2 …by the policy" "fix-policy" "$OUT"
 
-# ---------- §FILES-UNHELD: a closed contract is not amended; its row's Files are the plan's cell ----------
+# §FILES-UNHELD: a closed contract is not amended; its row's Files are the plan's cell
 s42_snap "$VC" "$VC_P"
 poke "$VC" amend w-T3 --files+ lib/c3.sh --reason 'the closed contract'
 VC_AREF="$OUT"
@@ -1333,9 +1333,9 @@ expect_eq "UL-6 a second tick over the same tree head names it again nowhere" "0
 poke "$UL" tick
 expect_contains "UL-7 a new commit is a new tree head: the writer is told again" "NOT-LANDED T31 — w-T31" "$(ul_said T31)"
 
-section "§STACK: the regression's health is the judge's rendering, and no verb writes it into the plan"
+section "§STACK: the regression's health is the judge's answer, and no verb writes it into the plan"
 # `proof-add regression` registers the whole run's proof and leaves the plan's text as it was; lib/proof.sh
-# `proof_health_line` renders the health the sheet and the card print: green only at a pass that left nothing owed.
+# `proof_state` answers it: covered only at a pass that left nothing owed, or once landings close what it owed.
 # FIXTURE FIDELITY. §COPIED-LOG's shape at Step 5, a run at 15; run lines from regression_fixture; every later write goes
 # through a real verb.
 VT_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -1353,44 +1353,30 @@ VT_A="$(s57_commit "$VT_WT" lib/a.sh A)"
 new_roster "$RVT"
 vt_rigor single
 
-# ---------- §STACK: the health line is the judge's rendering, written by one function ----------
-# The grammar: `green head=<F>` only when the whole run at F left nothing owed; otherwise `red head=<F> … owed=<the
-# suites still owed> [closed=<the suites later green landings closed>]`. A landing never turns the line green: green
-# means the full pass ran green at that head, so a red pass whose suites were all closed still reads red, owed= empty.
-vt_sh_line() {  # <green|red> <head> <pass> <total> <evidence> [<owed>] [<closed>] -> the line the function renders
-  local o=""; [ "$1" = green ] || o=" owed=${6:-}${7:+ closed=$7}"
-  printf 'stack-health: %s head=%s pass=%s total=%s%s evidence=%s' "$1" "$2" "$3" "$4" "$o" "$5"
+vt_state() {  # -> lib/proof.sh proof_state on the fixture plan, its fields joined by a space
+  bash -c '. "$1/roots.sh" >/dev/null 2>&1; . "$1/proof.sh" >/dev/null 2>&1 && proof_state "$2" "$3"' \
+    _ "${S46_LIB%/*}" "$PVT" "$RVT" | tr '\t' ' '
 }
-vt_health() {  # -> lib/proof.sh proof_health_line on the fixture plan, as `stack-health: <value>`
-  printf 'stack-health: %s' "$(bash -c '. "$1/roots.sh" >/dev/null 2>&1; . "$1/proof.sh" >/dev/null 2>&1 && proof_health_line "$2" "$3"' \
-    _ "${S46_LIB%/*}" "$PVT" "$RVT")"
-}
-expect_eq "VT-12a §STACK AC-5.2 a plan with no regression proof renders pending" "stack-health: pending" "$(vt_health)"
 VT_SH0="$(cksum < "$PVT")"
 VT_C="$(s57_commit "$VT_WT" lib/b.sh C)"
 printf 'Gating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\n' | regression_fixture "$PVT" "$VT_DIR/whole-red.log" "$VT_C" 0 1
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-red.log
-expect_eq "VT-12 §STACK AC-7.1 a red regression proof (exit 0) renders red, its pass having left c.test.sh owed, with its head, pass and total; the plan's bytes are unchanged" \
-  "0|$(vt_sh_line red "$VT_C" 2 3 record/wave-01-fixture/whole-red.log c.test.sh)|$VT_SH0" "$RC|$(vt_health)|$(cksum < "$PVT")"
+expect_eq "VT-12 §STACK AC-7.1 a red regression proof (exit 0) is owed, its pass having left c.test.sh red; the plan's bytes are unchanged" \
+  "0|owed c.test.sh|$VT_SH0" "$RC|$(vt_state)|$(cksum < "$PVT")"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 VT_E="$(s57_commit "$VT_WT" lib/d.sh E)"
 printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVT" "$VT_DIR/whole-na.log" "$VT_E" 0 0
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-na.log
-expect_eq "VT-15 AC-5.2 the function renders green at the head of a pass that left nothing owed" \
-  "$(vt_sh_line green "$VT_E" 3 3 record/wave-01-fixture/whole-na.log)" "$(vt_health)"
-# A red pass at G owing c.test.sh, then a landing H whose run greens c.test.sh: the judge covers H, the line stays red.
+expect_eq "VT-15 AC-5.2 the judge covers the head of a pass that left nothing owed" "covered $VT_E" "$(vt_state)"
+# A red pass at G owing c.test.sh, then a landing H whose run greens c.test.sh: the judge covers H.
 VT_G="$(s57_commit "$VT_WT" lib/e.sh G)"
 printf 'Gating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\n' | regression_fixture "$PVT" "$VT_DIR/whole-red2.log" "$VT_G" 0 1
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-red2.log
-expect_eq "VT-16 a red proof at G (exit 0): before any landing the function renders red, c.test.sh owed and nothing closed" \
-  "0|$(vt_sh_line red "$VT_G" 2 3 record/wave-01-fixture/whole-red2.log c.test.sh)" "$RC|$(vt_health)"
+expect_eq "VT-16 a red proof at G (exit 0): before any landing c.test.sh is owed" "0|owed c.test.sh" "$RC|$(vt_state)"
 VT_H="$(s57_commit "$VT_WT" lib/f.sh H)"
 bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_event "$2" verdict row=T2 "commit=$3" suite=c.test.sh result=green log=-' \
   _ "${S46_LIB%/*}" "$PVT" "$VT_H"
-expect_eq "VT-17 precondition: the judge covers H, the landing's green having closed the suite G owed" "covered" \
-  "$(bash -c '. "$1/roots.sh" >/dev/null 2>&1; . "$1/proof.sh" >/dev/null 2>&1 && proof_state "$2" "$3"' _ "${S46_LIB%/*}" "$PVT" "$RVT" | cut -f1)"
-expect_eq "VT-17b AC-5.2 …and the function still renders red at G, owed= empty and closed= naming the suite the landing closed" \
-  "$(vt_sh_line red "$VT_G" 2 3 record/wave-01-fixture/whole-red2.log "" c.test.sh)" "$(vt_health)"
+expect_eq "VT-17 the judge covers H, the landing's green having closed the suite G owed" "covered $VT_H" "$(vt_state)"
 POKE_BOUND="$VT_BOUND_WAS"
 
 section "§STARTER: the tick starts the whole run itself when nothing is ready, no writer is open and the head is past the last regression proof"
@@ -1651,7 +1637,7 @@ wk_cell() {  # <AC> -> `<state> <by> <evidence>` through the reader's one answer
   bash -c '. "$1/reader.sh" && reader_cells "$2"' _ "${S46_LIB%/*}" "$PWK" 2>/dev/null | awk -F'\037' -v c="$1" '$1 == c { print $2 " " $3 " " $5 }'
 }
 wk_recfile() { bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "${S46_LIB%/*}" "$PWK"; }
-wk_ev() { cat "$(wk_recfile)" 2>/dev/null | /usr/bin/grep -F "|ev=$1|"; }   # <ev> -> its lines in the record, the run's log
+wk_ev() { cat "$(wk_recfile)" 2>/dev/null | /usr/bin/grep -F "|ev=$1|" | log_untag; }   # <ev> -> its lines in the record, the run's log
 wk_rec() {  # <name> <verdict: line or -> [<head: line or ->] [<table row>...] -> a walk record
   local f="$WK_DIR/$1.md" v="$2" h="$3" r; shift 3
   { printf '# walk\n\nwalker: wk-walker\n'; [ "$h" = - ] || printf '%s\n' "$h"
@@ -1668,7 +1654,7 @@ WK_ROWS=('| AC-1.1 | CONFIRMED | the card printed whole |' '| AC-1.2 | CONFIRMED
 expect_eq "WK-0 precondition: the three criteria read pending" "pending  |pending  |pending  " "$(wk_cell AC-1.1)|$(wk_cell AC-1.2)|$(wk_cell AC-1.3)"
 WK_SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; sleep 1
 
-# ---------- the walk record is read by the critic's reader ----------
+# the walk record is read by the critic's reader
 wk_rec walk-notable 'verdict: CONFIRMED — the cards read the judge' -
 s42_snap "$RWK" "$PWK"; wk_add walk-notable
 s42_unchanged "WK-1 §WALK AC-8.1 a walk record with no AC | verdict table (prose sections only, wave 45's shape)" 1 "$PWK"
@@ -1678,7 +1664,7 @@ wk_add walk-noverdict
 s42_unchanged "WK-2 AC-8.1 a walk record with the table and no verdict: line" 1 "$PWK"
 expect_contains "WK-2b …refused naming the verdict: line" "verdict:" "$OUT"
 
-# ---------- one registration: the walk's proof and one proof per criterion it confirms, the plan unwritten ----------
+# one registration: the walk's proof and one proof per criterion it confirms, the plan unwritten
 wk_rec walk 'verdict: REFUTED — AC-1.3 is refuted' - "${WK_ROWS[@]}"
 WK_SUM="$(cksum < "$PWK")"; wk_add walk
 expect_eq "WK-3 §WALK AC-8.1 AC-8.2 the record with the table and one verdict: line registers (exit 0), the plan byte for byte as it was" "0|$WK_SUM" "$RC|$(cksum < "$PWK")"

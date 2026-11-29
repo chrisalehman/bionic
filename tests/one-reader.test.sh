@@ -43,6 +43,7 @@
 #                 suite's line are not counted. tests/lib/lint.sh over a changed file names a copy and its home only
 #                 while the check's list of refusing counts holds that idiom's count.
 #   §ONE-HOME     a merged concept's shape (the instant's too) planted outside its home is listed with the home and counted; in the home it is not.
+#   §NEW-SHAPES   a copy of each shape the copy pass added is listed by line with its home, counted and refused.
 #   §KEPT         each copy kept by name admits its line in the tree; an entry whose copy is gone is a finding and a
 #                 refusal, while a root that holds no file of an entry does not judge it.
 #   §UNRULED      a log writer of a type the log does not rule, by its call or a pass-through's, or spelt as no word, is refused.
@@ -187,7 +188,7 @@ expect_contains "a planted second finding appender is named beside the one findi
 expect_contains "a planted second proof appender is named beside the one proof writer" \
   "payload/scripts/lib/planted-writers.sh:planted_proof payload/scripts/lib/proof.sh:proof_event" "$(pair proof)"
 DSP="$(printf '%s\n' "$AFTER" | awk -F'\t' '$1 == "shared" && $2 == "dispatch" { print $3 }')"
-expect_contains "dispatch: the launch recorder's one writer" "hooks/execution-recorder.sh:dispatch_event" "$DSP"
+expect_contains "dispatch: the launch's one writer, in the shared library" "payload/scripts/lib/roster.sh:roster_dispatch_event" "$DSP"
 expect_contains "dispatch: the planted second writer beside it" "payload/scripts/lib/planted-writers.sh:planted_dispatch" "$DSP"
 BRN="$(printf '%s\n' "$AFTER" | awk -F'\t' '$1 == "shared" && $2 == "born" { print $3 }')"
 expect_contains "born: the units library's one writer" "payload/scripts/lib/units.sh:units_born_event" "$BRN"
@@ -398,7 +399,7 @@ expect_eq "a guard names its home" "guard: use bionic_need (payload/scripts/lib/
 expect_eq "a self-dir names itself and its home" "self-dir _c_self_dir: use bionic_need (payload/scripts/lib/loader.sh)" "$(home "$L1:11")"
 expect_eq "a lookup names its home" "lookup: use git_common_dir (payload/scripts/lib/root.sh)" "$(home "$L1:17")"
 expect_eq "an awk reader, a shell reader and a literal key's reader name their homes" \
-  "awk reader: use line_kv (payload/scripts/lib/fields.sh)|shell reader: use line_value (payload/scripts/lib/fields.sh)|awk reader: use line_kv (payload/scripts/lib/fields.sh)" \
+  "awk reader: use line_kv (payload/scripts/lib/fields.sh)|shell reader: use line_field (payload/scripts/lib/fields.sh)|awk reader: use line_kv (payload/scripts/lib/fields.sh)" \
   "$(home "$L1:19")|$(home "$L1:21")|$(home "$L1:23")"
 # The lint names a copy in a changed file with its home only while the check's list of refusing counts holds the idiom's
 # count; the same plant read by the check as it is, and by a copy whose list holds none of them.
@@ -417,6 +418,17 @@ section "ONE-HOME"
 expect_eq "a merged concept's shape outside its home is listed by line, and not in the home's own file" "$L1:26 $L1:27 $L1:28 $L1:29 $L1:32" "$(copies home)"
 expect_eq "…naming the home, and counted" "roster path: use roster_path (payload/scripts/lib/roster.sh)|5" "$(home "$L1:26")|$(count "$CO" homes)"
 expect_eq "the instant spelled by hand names its home; the comment quoting it is not listed" "instant: use iso_now (payload/scripts/lib/time.sh)|" "$(home "$L1:32")|$(home "$L1:31")"
+
+section "NEW-SHAPES"
+NS="$S/lone-new"; mkdir -p "$NS/hooks" "$NS/payload/scripts"
+printf '%s\n' 'k="duplicate unpinned-pair"' 'line_ask_key pr-closed "$b"' "printf 'no-working-branch plan=%s' \"\$p\"" 'c="$(sysctl -n hw.ncpu)"' \
+  'd="$(date -r "$e" +%F)"' 'm="$(stat -f %m "$f")"' "m=\"\$(stat -L -f '%Lp' \"\$f\")\"" 'git -C "$d" rev-parse --git-dir >/dev/null 2>&1' \
+  'if (n > 5) s = s " and " (n - 5) " more"' 'e="$(date -j -f %FT%TZ "$i" +%s)"' 'unset BIONIC_GATE_DIR' 's="${t%.jsonl}/subagents"' \
+  'gate_ask_into "$f" whole k' > "$NS/payload/scripts/n.sh"
+NO="$(bash "$CHECK" "$NS" 2>"$S/.nerr")"; NRC=$?
+expect_eq "a copy of each new shape is listed by line with its home, counted and refused" \
+  "1 debt.sh)|2 line.sh)|3 run.sh)|4 resources.sh)|5 time.sh)|6 time.sh)|7 markers.sh)|8 root.sh)|9 english.sh)|10 time.sh)|11 suite.sh)|12 stop.sh)|13 gate.sh)|homes=13|rc=1 13" \
+  "$(printf '%s\n' "$NO" | awk -F'\t' '$1 == "home" { sub(/.*:/, "", $2); sub(/.*\//, "", $3); printf "%s %s|", $2, $3 }')$(printf '%s\n' "$NO" | grep '^homes=')|rc=$NRC $(grep -c ' refused — home ' "$S/.nerr")"
 
 section "KEPT"
 KEPT="$(sed -n 's/^KEPT_COPIES="\(.*\)"$/\1/p' "$CHECK")"
@@ -517,7 +529,8 @@ printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n' "${B
 for sp in .bionic/docs/record/wave-01-fixture/x.md record/wave-01-fixture/x.md; do
   new_roster "$R"; roster_row_fixture session="$SID" name=implementor agent_id=a1 subagent_type=implementor >> "$(roster_of "$R")"
   printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=aud agent_id=a2 subagent_type=bionic:auditor files="$sp")" >> "$(roster_of "$R")"
-  OS=5f5f5f5f-0000-4000-8000-000000000055; roster_header > "$(roster_of "$R" "$OS")"
+  # The other session bound the run, as one that launched a row of it has: a bound adopt reads only the run's sessions.
+  OS=5f5f5f5f-0000-4000-8000-000000000055; bind_record_session "$P" "$OS" engage; roster_header > "$(roster_of "$R" "$OS")"
   mkrow session="$OS" name=w plan="$P" deliverable="${sp%x.md}a.md" >> "$(roster_of "$R" "$OS")"; poke "$R" adopt
   expect_contains "adopt finds a deliverable spelled $sp" "|deliverable_present=yes|" "$OUT"
   poke "$R" proof-add review record/wave-01-fixture/x.md --question evidence --reader aud

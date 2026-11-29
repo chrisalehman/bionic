@@ -86,16 +86,6 @@ bionic_lands_cmd() {
   v="${v//\%2A/*}"; v="${v//\%3F/?}"; v="${v//\%5B/[}"
   printf '%s' "${v//\%25/%}"
 }
-# bionic_lands_show <lands_on value> -> the value as a brief writes it: each command decoded in backticks, `, `-joined.
-bionic_lands_show() {
-  local e c out=""
-  for e in $(printf '%s' "${1:-}" | tr ',' ' '); do
-    if c="$(bionic_lands_cmd "$e")"; then e="\`${c}\`"; fi
-    out="${out:+${out}, }${e}"
-  done
-  printf '%s' "$out"
-}
-
 # THE FORK SPEAKS ON NOTHING (booked.sh, wave-26 T63): under `set -m` the parent and the child each
 # put the child in its own group, and under load one call can fail with `child setpgid … Operation not
 # permitted` on the stderr held at that moment. So the spawn's stderr is /dev/null, and the job gets
@@ -112,9 +102,11 @@ bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
   } 9>&2 2>/dev/null
 }
 
-# THE NAMES A SUITE DOES NOT INHERIT, blank-separated: unset below, and read by tests/run.sh, which spells them again only for a tree
-# with no copy of this library.
-BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD"
+# THE NAMES A SUITE DOES NOT INHERIT, blank-separated: the gate's store, and what a detached start drops (lib/detach.sh); unset
+# below, and read by tests/run.sh, which spells them again only for a tree with no copy of this library.
+# shellcheck source=/dev/null
+. "${BASH_SOURCE[0]%/*}/detach.sh"
+BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR $DETACH_SCRUB"
 
 # The suite's own process: the environment above, then the suite in place of this shell.
 _bionic_suite_env() {  # <admission | empty> <tree>

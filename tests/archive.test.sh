@@ -88,9 +88,7 @@ call_archive() {
   ( cd "$cwd" && /bin/bash -c '. "$1" || exit 1; archive_run "$2"' _ "$LIB" "$run_dir" ) 2>&1
 }
 
-# ============================================================
 section "1 — AC-C.1: a standalone run (no open sibling) moves; a RENAME, not a copy"
-# ============================================================
 
 P1="$(new_project p1)"
 fixture_plan "$P1/.bionic/docs/plans/epic-01/wave-01.plan.md" 9 yes
@@ -132,9 +130,7 @@ expect_eq "1j: the printed line names the moved path (what Step 9's archived: li
 expect_eq "1k: fails-when discriminates — a copy-not-move would leave 1g false; it is true" \
   "no" "$([ -d "$P1/.bionic/docs/plans/epic-01" ] && echo yes || echo no)"
 
-# ============================================================
 section "2 — AC-C.2: a wave inside an OPEN epic moves nothing"
-# ============================================================
 
 P2="$(new_project p2)"
 mkdir -p "$P2/.bionic/docs/plans/epic-02" "$P2/.bionic/docs/specs/epic-02" "$P2/.bionic/docs/adrs/epic-02"
@@ -166,9 +162,7 @@ call_archive "$P2" "$P2/.bionic/docs/plans/epic-02" >/dev/null 2>&1
 expect_eq "2f: the paired positive — remove the open sibling, the same call now moves it" \
   "no" "$([ -e "$P2/.bionic/docs/plans/epic-02" ] && echo yes || echo no)"
 
-# ============================================================
 section "3 — AC-C.3: an occupied destination slot refuses, source untouched"
-# ============================================================
 
 P3="$(new_project p3)"
 mkdir -p "$P3/.bionic/docs/plans/epic-03" "$P3/.bionic/docs/specs/epic-03" "$P3/.bionic/docs/adrs/epic-03"
@@ -191,9 +185,7 @@ expect_eq "3d: …and the sibling specs/epic-03 (unoccupied) ALSO stayed — all
 expect_eq "3e: the printed line names the occupied path" \
   "yes" "$(contains "$OUT3" "plans/epic-03")"
 
-# ============================================================
 section "3f — an unwritable archive root: the refusal is the ONLY line"
-# ============================================================
 #
 # Step-6 review F-6. `mkdir -p "$dest_base"` ran without redirecting its stderr, so the
 # reader got the shell's own diagnostic ahead of the library's one line:
@@ -234,9 +226,7 @@ else
 fi
 chmod 700 "$RO_BASE" 2>/dev/null || true
 
-# ============================================================
 section "binding — AC-4.2: the destination approval fixed at Step 0 binds the move"
-# ============================================================
 #
 # epic-23 wave-13-fixit-180, REQ-4 / AC-4.2, design ledger D6. `archive-root:` in the
 # PLAN's frontmatter is what Step 0's approval recorded; `archive-root:` in
@@ -317,9 +307,7 @@ expect_eq "b13: …and it moved to the live root" "yes" \
 expect_eq "b14: …with no binding refusal in the output" "no" \
   "$(contains "$OUTB3" "archive-root")"
 
-# ============================================================
 section "4 — AC-C.4: an origin-file mismatch (basename collision) refuses"
-# ============================================================
 
 P4="$(new_project p4)"
 mkdir -p "$P4/.bionic/docs/plans/epic-04"

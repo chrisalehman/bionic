@@ -1,5 +1,4 @@
-# payload/scripts/lib/notify.sh — THE ONE SENDER (epic-23 wave-33-workhorse, T11; REQ-2 AC-2.2,
-# AC-2.5; spec D2, ADR-052).
+# payload/scripts/lib/notify.sh — THE ONE SENDER.
 #
 # [WALL: tests/notify.test.sh]
 #
@@ -7,7 +6,7 @@
 # and the tick's GATE sentence told the orchestrator to use "the human's own notify channel",
 # which nothing defined. This is that channel, and the only code in bionic that sends anything
 # off the machine on the person's behalf. lib/owed.sh's `owed_send` is its one caller for the
-# person's ledger; T12's setup sends its one test through it.
+# person's ledger; setup sends its one test through it.
 #
 # THE CHANNEL IS DECLARED ONCE, AT USER LEVEL: `<claude home>/bionic/notify` (claude home is
 # `$CLAUDE_CONFIG_DIR`, else `~/.claude`, the same rule lib/roots.sh's `claude_home` keeps), lines
@@ -21,16 +20,17 @@
 # is letters, digits, `_` and `-`; anything else is refused as a failed send, never put in a URL.
 #
 # THE SEND. `curl -s -f --max-time 5 -H "Title: <prefix> <title>" --data-raw <body>
-# https://ntfy.sh/<topic>` — `--data-raw`, because `-d @x` would read a file named by the body.
+# https://ntfy.sh/<topic>` — `--data-raw`, because `-d @x` would read a file named by the body —
+# with `-H "Priority: <p>"` when the caller sets NOTIFY_PRIORITY to high or urgent.
 # Bounded at five seconds, so a dead network costs a Stop (ten seconds) at most one attempt.
 #
 # NEVER FATAL, NEVER LOUD. `notify_send` returns 0 whatever happens and prints nothing on stdout
-# or stderr, so a send can neither change a verb's exit code nor its output (AC-2.5). The outcome
+# or stderr, so a send can neither change a verb's exit code nor its output. The outcome
 # is in `NOTIFY_RC`: 0 sent, 1 no channel declared (a no-op), 2 failed. A failure is one line in
 # the project's audit stream (lib/root.sh's `audit_path`), `notify-failed`, naming why and the
 # ledger key the caller set in `NOTIFY_KEY`.
 #
-# AT LEAST ONCE, NOT EXACTLY ONCE (wave-34 T5; REQ-4 AC-4.4, D10 "1"). Any non-zero curl exit is a
+# AT LEAST ONCE, NOT EXACTLY ONCE. Any non-zero curl exit is a
 # failure, `--max-time` expiring after ntfy accepted the message (exit 28) among them: the sender
 # cannot tell a late acceptance from a loss, so its caller (lib/owed.sh `owed_send`) sends the item
 # again, and the person is told at least once, sometimes twice.
@@ -52,8 +52,9 @@ _notify_home() {
 # notify_file -> the channel file's path.
 notify_file() { printf '%s/bionic/notify\n' "$(_notify_home)"; }
 
-# notify_declared -> rc 0 when the channel file is there to read.
+# notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no and moves no path.
 notify_declared() {
+  [ "${BIONIC_NOTIFY:-}" = off ] && return 1
   local f; f="$(notify_file)"
   [ -f "$f" ] && [ -r "$f" ]
 }
@@ -105,7 +106,7 @@ _notify_fail() {  # <why> -> one line in the project's audit stream; nothing pri
 
 # notify_send <title> <body> -> rc 0, always; NOTIFY_RC says what happened (see the header).
 notify_send() {
-  local title body topic prefix t rc=0
+  local title body topic prefix t rc=0 pri=""
   title="$(printf '%s' "${1:-}" | tr '\r\n' '  ')"
   body="${2:-}"
   NOTIFY_RC=1
@@ -119,7 +120,8 @@ notify_send() {
   # The value's own line ending became a trailing space above; one space joins the prefix to the title.
   prefix="${prefix%"${prefix##*[![:space:]]}"}"
   t="${prefix:+$prefix }${title}"
-  curl -s -f --max-time 5 -o /dev/null -H "Title: ${t}" --data-raw "$body" \
+  case "${NOTIFY_PRIORITY:-}" in high|urgent) pri="$NOTIFY_PRIORITY" ;; esac
+  curl -s -f --max-time 5 -o /dev/null -H "Title: ${t}" ${pri:+-H "Priority: $pri"} --data-raw "$body" \
     "https://ntfy.sh/${topic}" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then
     NOTIFY_RC=0

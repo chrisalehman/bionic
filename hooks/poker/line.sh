@@ -12,7 +12,7 @@
 # which checks what the row owes (`deliver_check`) and appends one `published` event at the working head, of the
 # record kind, naming the row's writer and its record. No verb lands one, and nothing is written to the row's cells.
 #
-# THE ROW'S WRITER (wave-34 T4; burns debt row-writer-name): `ready`'s answer, lib/line.sh
+# THE ROW'S WRITER: `ready`'s answer, lib/line.sh
 # `line_row_writer`, loaded here the first time it is asked, so the tick's landing of a record row holds
 # it to the writer `ready` would. Sets ROW_WRITER (empty when the row names no one); 1 when the library
 # cannot be loaded.
@@ -90,9 +90,9 @@ deliver_check() {
 $(printf '%s\n' "$files" | tr ',' '\n')
 DELIVER_FILES
     if pv_header_cells "$PV_PLAN" tasks 2>/dev/null | /usr/bin/grep -ix artifact >/dev/null; then
-      fix="edit the artifact cell of $PV_ID in the plan to <path>"
+      fix="edit the artifact cell of $PV_ID in the plan to <path>, $PLAN_EDIT_HOW"
     else
-      fix="edit the Files cell of $PV_ID in the plan to name <path>"
+      fix="edit the Files cell of $PV_ID in the plan to name <path>, $PLAN_EDIT_HOW"
     fi
     if [ "$n" -eq 0 ]; then
       die "REFUSED — $PV_ID names no artifact: no artifact cell names one and its Files name no record under record/; name it: $fix; the next tick lands it."
@@ -147,7 +147,7 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  # THE HEAD IS THE WORKING BRANCH'S REF (wave-36 T12; D13, AC-7.4; C30): lib/proof.sh `proof_branch_head`, the
+  # THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, the
   # judge's one reading of the head, so a merged branch whose worktree is gone still lands its record rows.
   wb="$(plan_working_branch "$PV_PLAN")"
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
@@ -210,37 +210,37 @@ DELIVER_FILES
 
 # ---------------------------------------------------------------- the run's numbers
 #
-# THE RUN'S NUMBERS ARE FOLDED FROM THE TWO RECORDS, AND ONLY PRINTED (wave-28 T14; D18, REQ-4).
+# THE RUN'S NUMBERS ARE FOLDED FROM THE TWO RECORDS, AND ONLY PRINTED.
 # `landing_report` reads the landing record's `line/v1` events and the gate's request files, and prints
 #
-#   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> reused=<n> absent=<n> · waited median=<s>s · killed=<n>
+#   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> · waited median=<s>s · killed=<n>
 #
 # and with rows, one line per landed row in the record's order:
 #
-#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> waited=<s>s|- wait=<m|-> prove=<m|-> rework=<m|-> width=<J|->
+#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queue= gate= prove= probe= rework= nodrain=<m|-> width=<J|->
 #
-#   and under a row, one line per counted run whose verdict carries promised= or actual= (wave-39 T8; D11, AC-4.2):
+#   and under a row, one line per counted run whose verdict carries promised= or actual=:
 #
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
 #   indented two spaces, in the record's order, `-` for a field the verdict holds as `-` or lacks, and the ratio `-`
 #   then or over a promise of 0. A verdict written before wave 39 carries neither field and prints no line.
 #
-# THE REPORT READS ADMISSION (wave-38 T7; D22, REQ-6 AC-6.4; it replaces wave-37 T9's ready/candidate/verdict split,
-# whose prove carried the queue time between a candidate and its runs' admission). Over a queue landing's window, the
-# row's first `ready` since it last landed to its `published`, in minutes (%.1f):
-#   prove   the union of the row's counted runs' admitted time: each verdict's `admitted=` (the gate's own admission,
-#           which lib/line.sh writes after `log=`, wave-38 T6) to the verdict's `at=`, overlapping runs counted once;
-#   rework  each `returned` (red, conflict, guard) to the row's next `ready`, less any admitted time inside it (a run
-#           discarded after the return is still proving until it ends);
-#   wait    the rest: the window less prove and rework, the time no run of the row was admitted. So wait + prove + rework
-#           is minutes, and waited (wait in seconds) never exceeds it.
-# They are read from the landing record ALONE, never from the gate's requests (A-orch-43, A-orch-51): the store's
-# asked-to-admitted tallies, summed over a landing's parallel runs, printed waited above the row's wall time, and they are
-# pruned after BIONIC_GATE_KEEP. A counted verdict with no `admitted=` (written before 1.21.0) leaves the row's wait and
-# prove uncomputable, `-` and waited=-, its rework still read from its events; `admitted=-` (no admission on record: a
-# judged red) adds no admitted time. width is the `width=` on the row's verdict lines (the drain's, the last one
-# numeric), `-` for none: absent, never 0. A hand or a git landing, or a queue landing with no ready, prints `-` for all.
+# THE REPORT SPLITS THE WAIT, READ FROM THE RECORD AND NEVER INFERRED. Over a queue landing's window, the row's first
+# `ready` since it last landed to its `published`, in minutes (%.1f), each second goes to the first of these that holds it:
+#   prove    the row's counted runs: each verdict's `admitted=` (the gate's own admission) to its `at=`
+#   rework   each `returned` (red, conflict, guard) to the row's next `ready`
+#   probe    runs that judge a red and prove nothing for the row: a verdict naming `probe=`, or one at no commit of the
+#            row's own (the red judge's run at the accepted head), each from its admission to its `at=`
+#   gate     each verdict's `asked=` (when the drain first asked the gate room for the run) to its admission, or to its
+#            `at=` when it was never admitted; `behind=` on the verdict says what the last answer of 0 was for
+#   nodrain  a `drain state=stop` to the next `drain state=start`: no drainer lived to carry the line
+#   queue    the rest: in line, behind another batch, the candidate being built, or after green until published
+# So the six sum to minutes. They are read from the landing record ALONE, never from the gate's requests, which are
+# pruned after BIONIC_GATE_KEEP. A counted verdict with no `admitted=` (written before 1.21.0) leaves every part but
+# rework `-`; `admitted=-` (no admission on record: a judged red) adds no admitted time. width is the `width=` on the
+# row's verdict lines (the drain's, the last one numeric), `-` for none: absent, never 0. A hand or a git landing, or a
+# queue landing with no ready, prints `-` for all.
 #
 # NOTHING READS THESE NUMBERS TO DECIDE (D18). The tick prints the first line outside its digest, so a
 # landing moves no decision; no hook or wall library names the report (tests/docs-pins.test.sh §W28-46).
@@ -249,19 +249,18 @@ DELIVER_FILES
 # FIRST `ready` since the row last landed; a hand or a git landing prints `-` and joins no figure. Median
 # and p75 are linear interpolation over the sorted minutes, wave-27's baseline rule: an even set's median
 # is the mean of its middle two, a set of one is that value; an empty set prints 0. Runs count `verdict`
-# events by result, a ROW'S runs only, by INCLUSION (wave-28 T68): a verdict is the row's only at one of the
+# events by result, a ROW'S runs only, by INCLUSION: a verdict is the row's only at one of the
 # row's own commits since its last landing (a `ready` commit= or a `candidate` commit=). The accepted head's
 # own run, which `_line_red_owner` records under the row id at the head's commit, is at none of them and is
-# counted nowhere; a row that landed before starts its own set again at its next `ready`, and a row with no
+# counted nowhere, and nor is a verdict naming `probe=`; a row that landed before starts its own set again at its next `ready`, and a row with no
 # candidate since its last landing has no commit of its own to include by, so every verdict under its id counts
 # (T14's count). Red-then-green is a red then a green for one row,
 # one commit and one suite with no `ready` for that row between (an unchanged tree), counted once per such pair. Run
-# counts the record's `ev=run` lines, one per regression run floor-run or a detached booked.sh run recorded (wave-37
-# T4; D7, AC-6.2). Reused counts the record's `ev=reused` lines, each a suite a candidate did not run because another
-# candidate's verdict at the same read key proved it (lib/line.sh, wave-39 T1; a skip is one naming the head, T4): the
-# saving, beside the runs (wave-39 T2; D5, AC-1.4). Absent counts the verdicts `result=absent` by the inclusion rule, a
-# Lands-on suite the row removed (wave-39 T6): no run, so it adds nothing to a row's runs=, width= or promise lines, and
-# it is never malformed (A-orch-20). A reuse line lacking its suite= is malformed, as a verdict lacking one is. The waited median is the median of the rows' waits (THE REPORT READS ADMISSION, above), over the
+# counts the record's `ev=run` lines, one per regression run floor-run or a detached booked.sh run recorded.
+# Absent counts the verdicts `result=absent` by the inclusion rule, a
+# Lands-on suite the row removed: no run, so it adds nothing to a row's runs=, width= or promise lines, and
+# it is never malformed. The waited median is the median of the rows' time not proving and not in rework (THE REPORT
+# SPLITS THE WAIT, above), over the
 # rows that compute one, 0 when none does. Killed is the one figure read from the gate: a request admitted that ended
 # with an exit over 128 (a signal: 137 from the reaper, 143
 # from a TERMed suite) or whose holder is dead with no `ended` line, as D18 says (lib/gate.sh `_gate_open`'s
@@ -312,21 +311,37 @@ landing_unmeasured() {  # <plan or landing record> -> rc 0 when its run holds la
 _lr_unmeasured() {  # stdin: the run's lines -> rc 0 when a landing stands and no line of the landing line's own does
   awk -F'|' "$_READER_AWK"'
     { e = ev() } e == "published" && (line_kv("kind") == "" || line_kv("kind") == "record" || line_kv("kind") == "close") { l = 1; next }
-    e ~ /^(ready|candidate|verdict|returned|published|run|reused)$/ { m = 1 }
+    e ~ /^(ready|candidate|verdict|returned|published|run)$/ { m = 1 }
     END { exit !(l && !m) }'
 }
 landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0
-  local src="$1" root="$2" rows="$3" plan lines="" gd f dead reqs="" out mal
+  local plan="" out mal=""
   _lr_reader || { die "landing-report — the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB"; return 0; }
-  plan="$(_lr_plan "$src")" && lines="$(_lr_events "$plan" "${4:-}")"
-  gd="${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}"
-  for f in "$gd"/requests/*; do
-    case "${f##*/}" in ''|*[!0-9]*) continue ;; esac
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    # lib/gate.sh's reader and its one rule (`_gate_open`, T71), lock-free: a request is killed when it ended with
-    # an exit over 128 (D18: the reaper writes 137, a TERMed suite's 143 reaches `gate_end`) or was admitted,
-    # never ended and has no live holder. No gate library, no requests.
-    _gate_read "$f" 2>/dev/null || continue
+  plan="$(_lr_plan "$1")" || plan=""
+  # ONCE A COMMAND: inside a command that holds the bound run's fold, the report of that run is derived once for its
+  # facts (lib/proof.sh `_proof_derive`), the gate's requests as the command first read them.
+  if [ -n "$plan" ] && [ -n "${POKER_HELD_RUN:-}" ] && [ "$plan" -ef "$POKER_HELD_RUN" ] && _proof_derive_ready "$POKER_HELD_RUN"; then
+    out="$(_proof_derive landing_report "$POKER_HELD_RUN"$'\035'"$2"$'\035'"${4:-}" _lr_made "$POKER_HELD_RUN" "$2" "${4:-}")"
+  else
+    out="$(_lr_made "$plan" "$2" "${4:-}")"
+  fi
+  case "$out" in *$'\n#malformed '*) mal="${out##*$'\n#malformed '}"; out="${out%$'\n#malformed '*}" ;; esac
+  [ "$3" = yes ] || out="${out%%$'\n'*}"
+  printf '%s\n' "$out"
+  [ -z "$mal" ] || die "landing-report — $mal malformed landing line(s) skipped in the run of $1"
+  return 0
+}
+_lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
+  local root="$2" lines="" dead reqs="" row
+  [ -z "$1" ] || lines="$(_lr_events "$1" "${3:-}")"
+  # lib/gate.sh's reader and its one rule (`_gate_open`), lock-free: a request is killed when it ended with an exit over
+  # 128 (the reaper writes 137, a TERMed suite's 143 reaches `gate_end`) or was admitted, never ended and has no live
+  # holder. No gate library, no requests.
+  _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
+    || _gate_pass "${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}"/requests/[0-9]* 2>/dev/null
+  while IFS= read -r row <&3; do
+    _gate_take "$row" && [ ! -L "$_G_FILE" ] || continue
+    case "${_G_FILE##*/}" in *[!0-9]*) continue ;; esac
     _R_state=''; _gate_open 2>/dev/null
     dead=0
     case "$_R_state" in
@@ -335,37 +350,17 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
     esac
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
-  done
+  done 3<<< "$_G_ROWS"
   if [ -n "$lines" ] && printf '%s\n' "$lines" | _lr_unmeasured; then
     printf 'landings: unmeasured — the landing record holds no line/v1 events\n'; return 0
   fi
-  out="$(printf '%s' "$reqs" | awk -F'|' -v root="$root" -v rows="$rows" "$_PATROL_ISO_AWK${_READER_AWK:-}"'
+  printf '%s' "$reqs" | awk -F'|' -v root="$root" -v rows=yes "$_PATROL_ISO_AWK${_READER_AWK:-}"'
     function num(s) { return s ~ /^[0-9]+$/ }
-    # adm <row> <lo> <hi> -> how many intervals MS/ME now hold: the admitted runs of the row clipped to [lo, hi], merged.
-    function adm(rk, lo, hi,   i, j, m, s, t) {
-      m = 0
-      for (i = 1; i <= nad[rk]; i++) {
-        s = as[rk, i]; t = ae[rk, i]; if (s < lo) s = lo; if (t > hi) t = hi
-        if (t > s) { m++; MS[m] = s; ME[m] = t }
-      }
-      for (i = 2; i <= m; i++) {
-        s = MS[i]; t = ME[i]
-        for (j = i - 1; j >= 1 && MS[j] > s; j--) { MS[j + 1] = MS[j]; ME[j + 1] = ME[j] }
-        MS[j + 1] = s; ME[j + 1] = t
-      }
-      j = 0
-      for (i = 1; i <= m; i++) {
-        if (j && MS[i] <= ME[j]) { if (ME[i] > ME[j]) ME[j] = ME[i] }
-        else { j++; MS[j] = MS[i]; ME[j] = ME[i] }
-      }
-      return j
-    }
-    # cov <a> <b> <m> -> the seconds of [a, b] the m merged admitted intervals cover.
-    function cov(a, b, m,   i, s, t, c) {
-      c = 0
-      for (i = 1; i <= m; i++) { s = (MS[i] > a) ? MS[i] : a; t = (ME[i] < b) ? ME[i] : b; if (t > s) c += t - s }
-      return c
-    }
+    # put <part> <from> <to>: an interval of a part, clipped to the window [W0, W1]; its ends are bounds of the sweep.
+    function put(k, a, b) { if (a < W0) a = W0; if (b > W1) b = W1; if (b > a) { nI[k]++; IS[k, nI[k]] = a; IE[k, nI[k]] = b; B[++nb] = a; B[++nb] = b } }
+    # iv <part> <from> <to>: an interval of the row rk, part 1 its proof, 3 a probe, 4 the gate.
+    function iv(k, a, b) { VS[rk, k, ++NV[rk, k]] = a; VE[rk, k, NV[rk, k]] = b }
+    function held(k, x,   i) { for (i = 1; i <= nI[k]; i++) if (IS[k, i] <= x && x < IE[k, i]) return 1; return 0 }
     function sortn(a, n,   i, j, t) { for (i = 2; i <= n; i++) { t = a[i]; for (j = i - 1; j >= 1 && a[j] > t; j--) a[j + 1] = a[j]; a[j + 1] = t } }
     function pct(a, n, p,   pos, lo, fr) {
       if (n == 0) return 0
@@ -376,9 +371,13 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       qa[nq] = q[1]; qd[nq] = q[2]; qt[nq] = q[3]; qx[nq] = q[4]; next }
     (et = ev()) == "" { next }
     # the kinds the landing record holds alone: the first of them opens the window the gate requests are counted in
-    et !~ /^(ready|candidate|verdict|returned|published|run|reused|standing|stalled|walk|hand|admitted|void)$/ { next }
+    et !~ /^(ready|candidate|verdict|returned|published|run|drain|standing|stalled|walk|hand|admitted|void)$/ { next }
     # a landing no line ran, a record row or close-out or an older plan line, is no line landing
     et == "published" && (line_kv("kind") == "" || line_kv("kind") == "record" || line_kv("kind") == "close") { next }
+    # NO DRAINER: from the stop of a drainer to the start of the next, a gap of the line, not of one row.
+    et == "drain" { e = iso2epoch(line_kv("at")); if (e < 0) next
+      if (line_kv("state") == "stop") { ds[++nd] = e; de[nd] = "" } else if (nd && de[nd] == "") de[nd] = e
+      next }
     {
       rk = line_kv("row"); e = iso2epoch(line_kv("at"))
       g = rk SUBSEP (gen[rk] + 0)
@@ -387,17 +386,14 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       if ((et == "candidate" || et == "ready") && line_kv("commit") != "") ownc[g SUBSEP line_kv("commit")] = 1
       if (et == "candidate") hasc[g] = 1
       if (et == "candidate" && e >= 0 && !(rk in fc)) fc[rk] = e
-      if (et != "ready" && et != "verdict" && et != "returned" && et != "published" && et != "reused") { if (e >= 0 && t0 == "") t0 = e; next }
+      if (et != "ready" && et != "verdict" && et != "returned" && et != "published") { if (e >= 0 && t0 == "") t0 = e; next }
       if (rk == "" || e < 0) { mal++; next }
       if (et == "verdict" && (line_kv("suite") == "" || line_kv("result") !~ /^(green|red|none|discarded|absent)$/)) { mal++; next }
-      if (et == "reused" && line_kv("suite") == "") { mal++; next }
       if (et == "published" && line_kv("kind") !~ /^(queue|hand|git)$/) { mal++; next }
       if (t0 == "") t0 = e
       iso[e] = line_kv("at")
       if (et == "verdict" && line_kv("result") != "absent" && line_kv("width") ~ /^[0-9]+$/) wd[rk] = line_kv("width")
     }
-    # THE SAVING (wave-39 T2; D5, AC-1.4): a suite proved by the verdict of another candidate, no run of its own.
-    et == "reused" { nru++; next }
     et == "returned" { if (e >= 0) { nrw[rk]++; rs[rk, nrw[rk]] = e; re[rk, nrw[rk]] = "" }; next }
     et == "ready" {
       if (!(rk in rdy)) rdy[rk] = e
@@ -405,21 +401,26 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       span[rk]++; next
     }
     et == "verdict" {
-      if ((g in hasc) && !((g SUBSEP line_kv("commit")) in ownc)) next
+      # THE GATE: from the first ask of the drain for the run to its admission, or to the verdict when it was never admitted.
+      ad = line_kv("admitted")
+      if (num(line_kv("asked"))) iv(4, line_kv("asked") + 0, num(ad) ? ad + 0 : e)
+      # A PROBE judges a red and proves nothing for the row: one naming probe=, or a run at no commit of the row itself.
+      if (line_kv("probe") ~ /^[^-]/ || ((g in hasc) && !((g SUBSEP line_kv("commit")) in ownc))) {
+        if (num(ad)) iv(3, ad + 0, e)
+        next
+      }
       res = line_kv("result"); cnt[res]++
       if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only (A-orch-20)
       nrun[rk]++
-      # THE PROMISE AND THE ACTUAL (wave-39 T8; D11, AC-4.2): one line per counted run that carries either field.
+      # THE PROMISE AND THE ACTUAL: one line per counted run that carries either field.
       if (line_kv("promised") != "" || line_kv("actual") != "") {
         vp = (num(line_kv("promised")) ? line_kv("promised") : "-"); va = (num(line_kv("actual")) ? line_kv("actual") : "-")
         vr = ((vp != "-" && va != "-" && vp + 0 > 0) ? sprintf("%.2f", va / vp) : "-")
         sv[rk] = sv[rk] sprintf("  %s %s promised=%s actual=%s ratio=%s\n", line_kv("suite"), res, (vp == "-" ? "-" : vp "s"), (va == "-" ? "-" : va "s"), vr)
       }
-      # THE ADMISSION (wave-38 T7): the run was admitted from admitted= to this verdict; no field at all makes the row uncomputable.
+      # THE ADMISSION: the run was admitted from admitted= to this verdict; no field at all makes the row uncomputable.
       if (line_kv("admitted") == "") noad[rk] = 1
-      else if (num(line_kv("admitted"))) {
-        nad[rk]++; as[rk, nad[rk]] = line_kv("admitted") + 0; ae[rk, nad[rk]] = e
-      }
+      else if (num(ad)) iv(1, ad + 0, e)
       vk = rk SUBSEP span[rk] SUBSEP line_kv("commit") SUBSEP line_kv("suite")
       if (res == "red") red[vk] = 1
       else if (res == "green" && (vk in red)) { rtg++; delete red[vk] }
@@ -431,24 +432,25 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
       psv[n] = sv[rk]
       pfrom[n] = ((rk in rdy) ? rdy[rk] : "")
       if (k == "queue" && pfrom[n] != "") { pmin[n] = (e - pfrom[n]) / 60; mins[++nm2] = pmin[n] }
-      # THE REPORT READS ADMISSION (wave-38 T7; AC-6.4), over the window [first ready, published].
-      pws[n] = pw[n] = pp[n] = prw[n] = pwd[n] = "-"
+      # THE PARTS, over the window [first ready, published]: each second goes to the first part that holds it, proof,
+      # rework, probe, gate, no drainer, and the queue holds the rest.
+      pq[n] = pg[n] = pb[n] = pn[n] = prw[n] = pwd[n] = pp[n] = "-"
       if (k == "queue" && pfrom[n] != "") {
-        m = adm(rk, pfrom[n], e); pv = cov(pfrom[n], e, m); rw = 0; lt = pfrom[n]
-        for (i = 1; i <= nrw[rk]; i++) {
-          s = rs[rk, i]; t = (re[rk, i] == "") ? e : re[rk, i]
-          if (s < lt) s = lt; if (t > e) t = e
-          if (t > s) { rw += (t - s) - cov(s, t, m); lt = t }
-        }
-        prw[n] = sprintf("%.1f", rw / 60)
+        W0 = pfrom[n]; W1 = e; nb = 0; split("", nI); split("", P); B[++nb] = W0; B[++nb] = W1
+        for (pt = 1; pt <= 4; pt++) for (i = 1; i <= NV[rk, pt]; i++) put(pt, VS[rk, pt, i], VE[rk, pt, i])
+        for (i = 1; i <= nrw[rk]; i++) put(2, rs[rk, i], re[rk, i] == "" ? e : re[rk, i])
+        for (i = 1; i <= nd; i++) put(5, ds[i], de[i] == "" ? e : de[i])
+        sortn(B, nb)
+        for (i = 1; i < nb; i++) if (B[i + 1] > B[i]) { for (j = 1; j < 6 && !held(j, (B[i] + B[i + 1]) / 2); j++); P[j] += B[i + 1] - B[i] }
+        prw[n] = sprintf("%.1f", P[2] / 60)
         if (!(rk in noad)) {
-          ws = (e - pfrom[n]) - pv - rw; if (ws < 0) ws = 0
-          pws[n] = sprintf("%ds", ws); pw[n] = sprintf("%.1f", ws / 60); pp[n] = sprintf("%.1f", pv / 60)
-          wts[++nw] = ws
+          pp[n] = sprintf("%.1f", P[1] / 60); pb[n] = sprintf("%.1f", P[3] / 60); pg[n] = sprintf("%.1f", P[4] / 60)
+          pn[n] = sprintf("%.1f", P[5] / 60); pq[n] = sprintf("%.1f", P[6] / 60)
+          wts[++nw] = W1 - W0 - P[1] - P[2]
         }
         if (rk in wd) pwd[n] = wd[rk]
       }
-      delete rdy[rk]; nrun[rk] = 0; delete fc[rk]; delete wd[rk]; delete noad[rk]; nad[rk] = 0; nrw[rk] = 0
+      delete rdy[rk]; nrun[rk] = 0; delete fc[rk]; delete wd[rk]; delete noad[rk]; nrw[rk] = NV[rk, 1] = NV[rk, 3] = NV[rk, 4] = 0
       delete sv[rk]
       gen[rk]++
     }
@@ -458,22 +460,18 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
         if (inq[i] && num(qd[i]) && qx[i] == 1) killed++
       }
       wm = pct(wts, nw, 0.5)
-      printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d reused=%d absent=%d · waited median=%ds · killed=%d\n",
+      printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d · waited median=%ds · killed=%d\n",
         kinds["queue"], kinds["hand"], kinds["git"], pct(mins, nm2, 0.5), pct(mins, nm2, 0.75), pct(mins, nm2, 1),
-        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, nru, cnt["absent"], int(wm + 0.5), killed
+        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], int(wm + 0.5), killed
       if (rows == "yes") for (r = 1; r <= n; r++) {
         rd = "-"; mn = "-"
         if (r in pmin) { rd = iso[pfrom[r]]; mn = sprintf("%.1f", pmin[r]) }
-        printf "%s %s ready=%s landed=%s minutes=%s runs=%d waited=%s wait=%s prove=%s rework=%s width=%s\n",
-          prow[r], pk[r], rd, pat[r], mn, pruns[r], pws[r], pw[r], pp[r], prw[r], pwd[r]
+        printf "%s %s ready=%s landed=%s minutes=%s runs=%d queue=%s gate=%s prove=%s probe=%s rework=%s nodrain=%s width=%s\n",
+          prow[r], pk[r], rd, pat[r], mn, pruns[r], pq[r], pg[r], pp[r], pb[r], prw[r], pn[r], pwd[r]
         if (psv[r] != "") printf "%s", psv[r]
       }
       if (mal) printf "#malformed %d\n", mal
-    }' phase=0 - phase=1 /dev/fd/3 3<<< "$lines")"
-  mal="$(printf '%s\n' "$out" | sed -n 's/^#malformed //p')"
-  printf '%s\n' "$out" | /usr/bin/grep -v '^#malformed '
-  [ -z "$mal" ] || die "landing-report — $mal malformed landing line(s) skipped in the run of $src"
-  return 0
+    }' phase=0 - phase=1 /dev/fd/3 3<<< "$lines"
 }
 
 # ---------------------------------------------------------------- the run's hand-holds
@@ -489,7 +487,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
 #
 #   by-hand        the record's `ev=published|…|kind=hand|…` (lib/line.sh), one per landing.
 #   stop-runs      the run's log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a
-#                  gate request (wave-36 T11; D8, AC-2.3). A stop is a verb act: never counted as by-hand.
+#                  gate request. A stop is a verb act: never counted as by-hand.
 #   declines       the log's `stop` events with `state=decline` and `state=lift`, one per `decline` and per
 #   lifts          `decline lift`. No verb has written either since 1.24.0; the Stop hook's `stop` event carries `state=ok` or `state=hold` only,
 #                  so a `hold` there is the fill's wait and not the `hold` verb.
@@ -805,7 +803,7 @@ poker_verb_reviews_part() {
 # person's to every function that folds the log; only the seal (lib/seal.sh) tells the run the tool wrote from one
 # written around it. The commit gate would catch such a line at the next commit, after the branch is on origin, so the
 # bound run is compared with its seal here, before the approval is read, and judged by the gate's own function
-# (lib/walls.sh `wall_run_seal_kept`): a changed run is refused, exit 1, the catch kept in the seal and the gate's ask
+# (lib/walls.sh `wall_seal_words`): a changed run is refused, exit 1, and the gate's ask
 # `seal:changed` opened on the run's register, as hooks/bash-walls.sh does; a seal held past the wait is refused,
 # exit 2, to be run again. `none` and `nohome` are not compared, as the gate does not compare them. Unlike the gate,
 # which steps aside when the seal cannot be loaded, publish refuses then: no wall sees the push it makes.
@@ -831,20 +829,6 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-# publish_seal_words <seal line> <plan> <log> -> the commit gate's words for a changed or busy run, from the gate's own
-# function, asked in a subshell so nothing lib/walls.sh defines outlives it: its fact, then the ask it stages (an empty
-# line for busy), then its detail. rc 1 when the library cannot be had or the function judges nothing.
-publish_seal_words() {
-  ( for _ps_l in fold.sh walls.sh; do
-      # shellcheck source=/dev/null
-      . "$BIONIC_LIB/$_ps_l" >/dev/null 2>&1 || exit 1
-    done
-    declare -F wall_run_seal_kept >/dev/null 2>&1 || exit 1
-    BIONIC_SEAL_LINE="$1" BIONIC_SEAL_PLAN="$2" BIONIC_SEAL_LOG="$3" BIONIC_WALL_OWED=""
-    wall_run_seal_kept publish >/dev/null 2>&1
-    [ "$?" -eq 2 ] || exit 1
-    printf '%s\n%s\n%s\n' "$_BF_PEND_FACT" "$BIONIC_WALL_OWED" "$_BF_PEND_DETAIL" )
-}
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url sw fact ask detail key title reply body=""
   plan_verb_open publish
@@ -861,7 +845,8 @@ poker_verb_publish() {
   seal_verify "$PV_PLAN" >/dev/null 2>&1
   case "$SEAL_LINE" in
     changed*|busy)
-      if ! sw="$(publish_seal_words "$SEAL_LINE" "$PV_PLAN" "$SEAL_LOG")"; then
+      # shellcheck source=/dev/null
+      if ! sw="$(. "$BIONIC_LIB/fold.sh" && . "$BIONIC_LIB/walls.sh" && wall_seal_words "$SEAL_LINE" "$PV_PLAN" "$SEAL_LOG")"; then
         die "REFUSED — the run does not match its seal ($SEAL_LINE), and the commit gate's words for it (lib/walls.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
         exit 2
       fi
@@ -873,8 +858,9 @@ poker_verb_publish() {
       fi
       IFS=$'\t' read -r key title reply <<< "$ask"
       [ -z "$key" ] || proof_owed open "$key" "$title" "$reply"
-      die "REFUSED — $fact; publish leaves the machine only for a run that matches its seal. Nothing was pushed and no pull request was opened; needs: the person — their ruling on the change, as a plain message in the chat; you then run bash $HOOK_DIR/session-poker.sh accept '<their words>' or bash $HOOK_DIR/session-poker.sh abandon '<their words>' with those words, the person never."
+      die "REFUSED — $fact; nothing was pushed and no pull request was opened; needs: the person — their ruling on the change."
       die "$detail"
+      [ -z "$key" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
       exit 1 ;;
   esac
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"

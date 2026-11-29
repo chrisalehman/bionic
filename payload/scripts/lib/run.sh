@@ -110,18 +110,6 @@ _run_lines() {
   normalize_newlines "$1" 2>/dev/null
 }
 
-# plan_lines <plan> -> the plan's lines, CR TRANSLATED (`normalize_newlines`: CRLF and a lone CR both end a
-# line), nothing for a path that is no file (wave-36 T12; D13, AC-7.5; C34). THE ONE PLAN LINE READER for a
-# reader outside this file: lib/proof.sh `_proof_last_read`, behind every `proved:` reading, the wall's Step-7
-# arm (lib/walls.sh `_eg_refuse_floor_absent`, through `proof_floor_absent`) and the judge, reads the plan
-# through it, so a CR-only plan's floor line is one line to all of them (tests/canonical-sdlc-evidence-gate.test.sh
-# FL-5-cr). Through wave-35 that reader handed the raw file to awk, which saw a CR-only plan as ONE line: the
-# floor line was absent to the wall and the judge alike while this file's own readers saw it.
-plan_lines() {  # <plan>
-  [ -f "${1:-}" ] || return 0
-  _run_lines "$1"
-}
-
 # plan_frontmatter_get <plan> <key> -> the value of that leading-frontmatter key, one
 # quote layer stripped and surrounding whitespace trimmed; empty when the key is absent, the
 # plan has no frontmatter, or the file cannot be read. The status is 0 whatever the key's fate:
@@ -496,6 +484,40 @@ run_open() {
   step="${n%[ab]}"
   case "$step" in ''|*[!0-9]*) return 1 ;; esac
   [ "$((10#$step))" -le 9 ]
+}
+
+# run_open_member <root> <canonical plan path> -> 0 iff the plan is one open run `open_runs <root>`
+# would list, asked of that ONE plan with no walk of the others. The plan is a member when it is a
+# run candidate of the root — a `*.plan.md` at depth 1 or 2 under <docs_root>/plans or
+# <docs_root>/incidents whose header says 15 (`_run_page15`) — AND `run_open` holds for it. The two
+# predicates are `open_runs`' own: `_run_candidates` filters by `_run_page15`, then keeps the ones
+# `run_open` admits. The plan path is the caller's canonical spelling (lib/binding.sh `_bind_resolve`:
+# the directory resolved with `pwd -P`, the leaf kept), so the candidate dir is compared against the
+# tree's own `pwd -P`, as `find` would have reached it; a plan under a symlinked folder is no more a
+# member here than it is to the walk, which does not descend one either.
+#
+# WHY THIS AND NOT THE WALK. `bind_plan` asked `open_runs`, which reads and folds every
+# plan file the root holds, to learn whether the ONE plan it was handed is open. With a root carrying a
+# wave's worth of closed runs, binding and engaging folded all of them each time. The membership
+# question is a predicate over the one plan, so it is asked as one.
+run_open_member() {
+  local root="$1" want="$2" droot sub proot d rest base
+  base="${want##*/}"
+  case "$base" in *.plan.md) ;; *) return 1 ;; esac
+  droot=$(docs_root "$root") || return 1
+  d="${want%/*}"
+  for sub in plans incidents; do
+    proot=$(cd "$droot/$sub" 2>/dev/null && pwd -P) || continue
+    if [ "$d" = "$proot" ]; then
+      :
+    else
+      case "$d" in "$proot"/*) rest="${d#"$proot"/}"; case "$rest" in */*) continue ;; esac ;; *) continue ;; esac
+    fi
+    _run_page15 "$droot/$sub" "$droot" "$want" || return 1
+    run_open "$want"
+    return
+  done
+  return 1
 }
 
 # _run_place <plan> -> the reader's held answer of where the run stands (`n=`, `state=`, `approved=`), also left in

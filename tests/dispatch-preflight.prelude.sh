@@ -2,20 +2,18 @@
 #
 # NOT A SUITE. It matches no `tests/*.test.sh`, so the runner never launches it, and it
 # sits beside the shards rather than under tests/lib/, so an edit here reaches these four
-# suites and not the whole roster (wave-30 design ledger D8). A shard sources the framework
-# and the shared libraries first, then this file.
+# suites and not the whole roster. A shard sources resolve-roots.sh and the framework
+# first, then this file, which loads the shared libraries every shard calls.
 #
-# THE FIRST PART is the unsplit suite's own prelude, unchanged: the paths of the code under
-# test, the scaffold readers, the sandbox and its cleanup trap, the payload builders, run_gate,
-# the fixture-loss guard and its DEBUG trap, and the attestation writers.
+# THE FIRST PART is the shared prelude: the paths of the code under test, the scaffold
+# readers, the sandbox and its cleanup trap, the payload builders, run_gate, the
+# fixture-loss guard and its DEBUG trap, and the attestation writers.
 #
 # THE MAP FOLLOWS THIS FILE. tests/lib/impact.sh takes a `tests/*.prelude.sh` a suite sources
-# as a transitive hop, like a tests/lib helper (wave-30 T1, ruling A-orch-23), so every path
-# named here reaches each shard. An edit to this file reaches the four shards and no more.
+# as a transitive hop, like a tests/lib helper, so every path named here reaches each shard.
 #
-# THE SECOND PART holds what a section defined and a section in another shard reads:
-# helpers and constant strings, each block moved whole from the section named above it,
-# with a pointer left where it was.
+# THE SECOND PART holds what a section defines and a section in another shard reads:
+# helpers and constant strings, each block headed by the section it comes from.
 
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 DP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -24,6 +22,8 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$DP_HERE/lib/seal-fixture.sh"
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/seal-fixture.sh" >&2; exit 1; }
 [ -r "$DP_HERE/lib/maker-stop.sh" ] && . "$DP_HERE/lib/maker-stop.sh" \
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/maker-stop.sh" >&2; exit 1; }
+. "$DP_HERE/lib/plan-fixture.sh" && . "$DP_HERE/lib/bound-marker.sh" && . "$DP_HERE/lib/roster-row.sh" && . "$DP_HERE/lib/live-answer.sh" \
+  && . "$DP_HERE/lib/swept-marker.sh" || { echo "dispatch-preflight.prelude.sh: cannot load a shared library under $DP_HERE/lib" >&2; exit 1; }
 GATE="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 PROBE_SRC="${BIONIC_HOOKS_DIR}/preflight-probe.sh"
 # The rendered dispatch.md, whose fenced scaffold the suites read: the page the dispatch library's
@@ -32,7 +32,7 @@ DISPATCH_FILE="${BIONIC_SKILLS_DIR}/canonical-sdlc/dispatch.md"
 
 # scaffold_block <file> -> the fenced scaffold lines, one per line. Defined at the TOP of
 # this file, not beside the section that first needed it, because the several-fault wire's
-# marked scaffold (T2, D3/D11) is read out of the shipped file by sections throughout —
+# marked scaffold is read out of the shipped file by sections throughout —
 # every one of them needs the same extractor §scaffold-verbatim drives further down.
 scaffold_block() {
   /usr/bin/awk '
@@ -54,18 +54,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# HELPER-PRESENCE GUARD (spec AC-25). This file runs under `set -uo pipefail` — NO
+# HELPER-PRESENCE GUARD. This file runs under `set -uo pipefail` — NO
 # `-e` — so a call to an assertion helper that was never defined here is a silent
 # "command not found" on stderr: the row asserts nothing and the suite's own
-# pass/total never notices (r24e was exactly this defect: `expect_eq` was called at
-# :2835 with no definition anywhere in this file, caught by research-code-map §6.2).
-# `expect_eq` itself and `require_helpers` now come from tests/lib/assert.sh (S11) —
-# every helper this file calls is checked to exist as a function before the first
-# test runs, so a future undefined call fails the whole suite loudly instead of
-# vanishing.
+# pass/total never notices. Every helper this file calls is checked to exist as a
+# function before the first test runs, so an undefined call fails the whole suite
+# loudly instead of vanishing.
 require_helpers ok no expect_status expect_contains expect_absent expect_empty expect_eq
 
-# ---------- fixtures ----------
+# fixtures
 #
 # FIXTURE FIDELITY (declared per checklist §A / spec §Design / rule
 # .claude/rules/test-harness.md, "Fixture fidelity").
@@ -100,8 +97,7 @@ require_helpers ok no expect_status expect_contains expect_absent expect_empty e
 #     exemplar brief recorded verbatim at .bionic/docs/record/w2-ac3-run.md:25-40.
 #   * attestation record — FAITHFUL to hooks/preflight-probe.sh's own
 #     schema/comment block: `# comment` + `key=value` lines, read BY KEY
-#     (checklist A6), `session_id=` the field this gate keys on (Task 4/1
-#     resolution: spelled to match the payload field name).
+#     — `session_id=` is the field this gate keys on, spelled as the payload's field.
 #   * SYNTHESIZED and declared: session ids, agent ids, plan text, message
 #     text. None is a platform surface.
 
@@ -109,18 +105,18 @@ SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 
 # A realistic dispatch brief carrying all seven labeled contract fields in the
-# shipped grammar — plus, since S13 (spec AC-20), the eighth: the instrument the
+# shipped grammar, plus the eighth: the instrument the
 # task declares. `Suites:` is the DECLARED spelling, which is what a sandbox
 # repo with no `impact-command:` in its .bionic/config.yaml must use; the DERIVED
 # spelling (`Files:` plus a configured command) gets its own fixtures in S27,
 # where the config exists. A brief carrying neither refuses at dispatch, so
-# leaving the line off here would have put every case in this file on the
+# leaving the line off here would put every case in this file on the
 # refusal path instead of the one it means to test.
 # The DEFAULT for every payload below, because a brief that
 # carries its contract fields is the ordinary case — the roster's absence
 # warning must not fire on it (that is what keeps the §7 "positive pair: pass in
-# silence" row true), and a fixture that omitted them would have made every
-# pre-task-4/3 pass case silently exercise the absence path instead
+# silence" row true), and a fixture that omitted them would make every
+# pass case silently exercise the absence path instead
 # (.claude/rules/test-harness.md, "Fixture fidelity"). The absence path gets its
 # own bare-brief fixture in S10c, and both directions are asserted.
 BRIEF_FULL='Canonical-sdlc Step 4, task 4/9 of epic-99 wave-01; build · double · wave.
@@ -132,12 +128,11 @@ Expected duration: ~25 minutes.
 Progress artifact: .bionic/tmp/w99-widget.progress
 Suites: tests/widget.test.sh'
 
-# ---------- live_agents transcript fixtures (spec AC-6/AC-7/AC-8; task S5) ----------
+# ---------- live_agents transcript fixtures ----------
 #
 # Entry-shape helpers, copied from tests/live-agents.test.sh — the one file that owns
 # the real transcript entry shapes (assistant tool_use / user tool_result / user
-# plain-string prompt), per this task's brief ("build transcript fixtures by copying
-# the fixture helpers' shapes from tests/live-agents.test.sh").
+# plain-string prompt).
 
 json_str() { printf '%s' "$1" | jq -Rs .; }
 
@@ -156,12 +151,10 @@ entry_tool_result() {  # <ts> <tool_use_id> <body>
     "$1" "$2" "$(json_str "$3")"
 }
 
-# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh (S17, spec AC-27/AC-28): the self
-# line, the block header and every teammate row come out of the committed corpus with only
-# this suite's names and statuses substituted in place. With NO names it is the self line
-# alone — recognisable, carrying no teammates block at all, which is AC-6's "zero lines"
-# case. This suite's private builder was one of the two that truncated the recognition
-# anchor to its own spelling; the corpus's is now the only one in the tree.
+# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh: the self line, the block header and
+# every teammate row come out of the committed corpus with only this suite's names and
+# statuses substituted in place. With NO names it is the self line alone — recognisable,
+# carrying no teammates block at all: the "zero lines" case.
 #
 # A bare name is the corpus's own `running`. `name:idle` writes the OTHER status the real
 # harness emits: a teammate that finished its turn and was never TaskStop'd stays listed,
@@ -198,10 +191,9 @@ mk_transcript() {
 }
 
 # THE DEFAULT for every dispatch payload below (mk_agent_payload's 6th argument): a
-# FRESH answer naming every roster-row name this file's pre-existing S22/S25 fixtures
-# use (W-ONE..W-FOUR), so a row that is not otherwise made absent still reads as the
-# live agent it always represented — the one adaptation existing budget fixtures need
-# now that AC-7 retires the `landing-swept` marker as the closing signal. Tests that
+# FRESH answer naming every roster-row name the budget fixtures use (W-ONE..W-FOUR), so a
+# row that is not otherwise made absent reads as a live agent: the `landing-swept` marker
+# is no closing signal. Tests that
 # need a name ABSENT, or a STALE/NONE answer, build and pass their own transcript.
 S5_LIVE_TRANSCRIPT="$SANDBOX/.s5-live-default.jsonl"
 mk_transcript "$S5_LIVE_TRANSCRIPT" fresh W-ONE W-TWO W-THREE W-FOUR
@@ -256,11 +248,11 @@ mk_bash_payload() {  # <sid> <cwd>  — an irrelevant tool, for the A7 hoist tes
 }
 
 GATE_OUT=""; GATE_ERR=""; GATE_VERR=""; GATE_ST=0
-# THE DENY CHANNEL (wave-12 T17; every brief/state refusal since wave-19 T4). A refusal
+# THE DENY CHANNEL. A brief or state refusal
 # does not exit 2: it prints a PreToolUse deny verdict on STDOUT and exits 0, because
-# `permissionDecisionReason` is the one field the E1 measurement proved reaches the MODEL in full (refuse.sh's channel
-# table, `model_only=yes`). A driver that read the exit status alone would score that an
-# ALLOW. `$GATE_VERDICT` is what a refusal arm asks for now — `deny`, `exit2` or `allow` —
+# `permissionDecisionReason` is the one field measured to reach the MODEL in full (refuse.sh's
+# channel table, `model_only=yes`). A driver that read the exit status alone would score that an
+# ALLOW. `$GATE_VERDICT` is what a refusal arm asks for — `deny`, `exit2` or `allow` —
 # and `$GATE_REASON` is the model's own wire, parsed out of the JSON rather than grepped.
 GATE_DENY=""; GATE_REASON=""; GATE_VERDICT="allow"
 # Set to a directory to drive the gate with a sandboxed CLAUDE_CONFIG_DIR — the
@@ -268,20 +260,17 @@ GATE_DENY=""; GATE_REASON=""; GATE_VERDICT="allow"
 # the operator's REAL config dir would decide which fixtures survive otherwise.
 GATE_CONFIG_DIR=""
 # Extra `KEY=VALUE` assignments for the gate's own environment, applied unquoted so a
-# space-free list can carry several (none of the values below contain spaces). Added for
-# the combined preflight (S16): the gate now runs the real preflight-probe.sh inline, and
-# the probe reads a credential and a config dir out of the environment — which must be the
-# SANDBOX's, never the operator's.
+# space-free list can carry several (none of the values below contain spaces). The gate runs
+# the real preflight-probe.sh inline, and the probe reads a credential and a config dir out of
+# the environment — which must be the SANDBOX's, never the operator's.
 GATE_ENV=""
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does. Since
-# bionic 1.4.0 the wall takes its session id from lib/session.sh, where the ENV value
-# is primary and the payload is a witness (design §1, R-1) — so a driver that shipped
-# a fixture id in the payload while the runner's own CLAUDE_CODE_SESSION_ID sat in the
-# environment would be driving a DIVERGENCE, not a session. The probe that settled
-# this measured the two agreeing on a plain /clear (A-probe-2), and every fixture here
-# is a session, so the driver mirrors the payload into the environment. A payload with
-# no session key exports an empty one, which is what makes the no-session-key arms
-# still reach the fail direction they pin.
+# THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (a plain /clear was
+# measured with the two agreeing). The wall takes its session id from lib/session.sh, where the
+# ENV value is primary and the payload is a witness — so a driver that shipped a fixture id in
+# the payload while the runner's own CLAUDE_CODE_SESSION_ID sat in the environment would be
+# driving a DIVERGENCE, not a session. Every fixture here is a session, so the driver mirrors
+# the payload into the environment. A payload with no session key exports an empty one, which
+# is what makes the no-session-key arms reach the fail direction they pin.
 # THE COLUMN COUNTER, for the AC-E1.3 sweep in the driver below: the em dash is three
 # bytes and one column, so a byte count would pass a line that wraps.
 [ -r "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh" ] && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh" \
@@ -289,7 +278,7 @@ GATE_ENV=""
 GATE_TIME=0
 run_gate() {  # <payload-json>
   local _sid _t0; _sid=$(printf '%s' "$1" | jq -r '.session_id // ""' 2>/dev/null) || _sid=""
-  # T57: no wall runs on a fixture that was never made (fixture_drive_ok, beside make_repo).
+  # No wall runs on a fixture that was never made (fixture_drive_ok, beside make_repo).
   if ! fixture_drive_ok "$(printf '%s' "$1" | jq -r '.cwd // ""' 2>/dev/null)"; then
     GATE_OUT=""; GATE_ERR="fixture lost: $FIXTURE_LOST"; GATE_VERR=""; GATE_REASON=""; GATE_DENY=""
     GATE_ST=97; GATE_VERDICT="fixture-lost"; return 0
@@ -326,16 +315,15 @@ run_gate() {  # <payload-json>
       *) GATE_VERDICT="exit$GATE_ST" ;;
     esac
   fi
-  # §no-listagents SWEEP (wave-12 T1; spec D1, AC-4.1). NOT a per-arm assertion: the
+  # §no-listagents SWEEP. NOT a per-arm assertion: the
   # criterion is "no brief in ANY state", and an arm-by-arm check would only ever cover
   # the states somebody remembered to write. Every payload this suite drives passes
   # through here, allowed and refused alike, and the counter is read once in the
   # §no-listagents section at the end of the file.
   #
   # IT SITS ABOVE THE AC-E1.3 BLOCK ON PURPOSE. That block returns early for a refusal
-  # carrying no `bionic: ` line — which was precisely the shape of the live-agents
-  # freshness refusal this task retires. A sweep placed after it would have been blind to
-  # the one refusal it exists to hunt, and would have read empty for the wrong reason.
+  # carrying no `bionic: ` line, the shape of the live-agents freshness refusal this sweep
+  # hunts: placed after it, the sweep would read empty for the wrong reason.
   DP_NLA_SWEPT=$(( ${DP_NLA_SWEPT:-0} + 1 ))
   case "$GATE_ERR" in
     *"call ListAgents"*) DP_NLA_HITS="${DP_NLA_HITS:-}[$GATE_ERR] " ;;
@@ -344,16 +332,15 @@ run_gate() {  # <payload-json>
   # criterion's shape as it happens, so no site can be migrated without an eval and no
   # arm has to be written twice. The counters are read in the AC-E1.3 section at the end.
   # BOTH BLOCKING CHANNELS. A deny verdict exits 0, so a sweep gated on status 2 alone would
-  # stop reading the user line of every refusal T17 moved — the criterion is about the LINE,
+  # stop reading the user line of every refusal on the deny channel — the criterion is about the LINE,
   # and the line is on stderr in both modes.
   if [ "$GATE_ST" = "2" ] || [ -n "$GATE_DENY" ]; then
     _dp_line=$(printf '%s\n' "$GATE_ERR" | /usr/bin/grep '^bionic: ' || true)
     if [ -z "$_dp_line" ]; then
       # THE ONE REFUSAL SITE THE RULED WORDING TABLE DOES NOT COVER. `live-agents:` at
-      # dispatch-preflight.sh (the STALE/NONE roster answer) is a refusal the task-12
-      # table has no row for, so task 13 left its text alone rather than inventing
-      # wording for it. It is counted here by name so the gap is a fact on the record and
-      # a SECOND uncovered site would show up as an unnamed one.
+      # dispatch-preflight.sh (the STALE/NONE roster answer) has no row in the table, so
+      # its text stands as it is. It is counted here by name so the gap is a fact on the
+      # record and a SECOND uncovered site would show up as an unnamed one.
       DP_E1_UNCOVERED=$(( ${DP_E1_UNCOVERED:-0} + 1 ))
       case "$GATE_ERR" in
         *"live-agents: "*) : ;;
@@ -362,8 +349,7 @@ run_gate() {  # <payload-json>
       return 0
     fi
     DP_E1_SEEN=$(( ${DP_E1_SEEN:-0} + 1 ))
-    # refuse.sh REFUSING ITS OWN CALL fits the shape, but the author never sees the real fault
-    # (wave-22 T13; critic-3598752 I1).
+    # refuse.sh REFUSING ITS OWN CALL fits the shape, but the author never sees the real fault.
     case "$_dp_line" in "bionic: refuse-call refused"*) DP_E1_BAD_SHAPE="${DP_E1_BAD_SHAPE:-}[$_dp_line] " ;; esac
     printf '%s' "$_dp_line" | /usr/bin/grep -qE '^bionic: [a-z-]+ refused — .+ \(.{1,40}\)$' \
       || DP_E1_BAD_SHAPE="${DP_E1_BAD_SHAPE:-}[$_dp_line] "
@@ -371,19 +357,16 @@ run_gate() {  # <payload-json>
       || DP_E1_BAD_LINES="${DP_E1_BAD_LINES:-}[$_dp_line] "
     [ "$(bionic_cols "$_dp_line")" -le 100 ] || DP_E1_BAD_COLS="${DP_E1_BAD_COLS:-}[$_dp_line] "
   fi
-  # THE SAME CALL AGAIN, WITH THE KNOB (task 13, ruling D-1). This gate's refusal is
-  # now ONE line — `bionic: dispatch refused — <fact> (<fix>)` — and everything this
-  # suite reads out of the old frames (the probe output, the budget string, the plan
+  # THE SAME CALL AGAIN, WITH THE KNOB. This gate's refusal is
+  # ONE line — `bionic: dispatch refused — <fact> (<fix>)` — and everything else this
+  # suite reads (the probe output, the budget string, the plan
   # path, the pasteable Fix lines, the candidate list) is `detail`, which reaches a
   # reader only under BIONIC_WALL_VERBOSE=1. `$GATE_ERR` is the LINE; `$GATE_VERR` is
   # the line plus the detail.
-  # ONLY WHEN THE FIRST DRIVE REFUSED. An allowed dispatch JOURNALS a roster row, so a
-  # second drive of an accepted call would append a second row and every counting arm in
-  # this suite would read two where the gate wrote one. Measured, not guessed: an
-  # ungated second drive turned "exactly one row was appended" into two.
-  # ON A DENY TOO (T17). The gate exits 0 there, and the reason a second drive is gated at
-  # all is that an ALLOWED dispatch journals a roster row — a deny journals nothing, because
-  # the findings are spent above the journal.
+  # ONLY WHEN THE FIRST DRIVE REFUSED, on a deny too (the gate exits 0 there). An
+  # allowed dispatch JOURNALS a roster row, so a second drive of an accepted call would
+  # append a second row and every counting arm in this suite would read two where the
+  # gate wrote one; a deny journals nothing, because the findings are spent above the journal.
   GATE_VERR=""
   if [ "$GATE_ST" -ne 0 ] || [ -n "$GATE_DENY" ]; then
     if [ -n "$GATE_CONFIG_DIR" ]; then
@@ -395,11 +378,7 @@ run_gate() {  # <payload-json>
       GATE_VERR=$(printf '%s' "$1" | env $GATE_ENV BIONIC_WALL_VERBOSE=1 bash "$GATE" 2>&1 >/dev/null)
     fi
   fi
-  # §no-listagents SWEEP (wave-12 T1; spec D1, AC-4.1). NOT a per-arm assertion: the
-  # criterion is "no brief in ANY state", and an arm-by-arm check would only ever cover
-  # the states somebody remembered to write. Every payload this suite drives passes
-  # through here — allowed and refused alike, line and detail — and the counter is read
-  # once in the §no-listagents section at the end of the file.
+  # §no-listagents SWEEP again, over the line and the detail (as above).
   case "$GATE_VERR" in
     *"call ListAgents"*) DP_NLA_HITS="${DP_NLA_HITS:-}[detail: $GATE_VERR] " ;;
   esac
@@ -407,11 +386,11 @@ run_gate() {  # <payload-json>
   return 0
 }
 
-# ---------- the combined preflight's environment (epic-16 w2 S5) ----------
+# ---------- the combined preflight's environment ----------
 #
-# As of R5 the gate RUNS hooks/preflight-probe.sh inline whenever this session has no
-# attestation on disk, so most cases in this file now reach the real producer. Its
-# blocking probes read a credential and its D-5 pruning reads a config directory, and
+# The gate RUNS hooks/preflight-probe.sh inline whenever this session has no
+# attestation on disk, so most cases in this file reach the real producer. Its
+# blocking probes read a credential and its pruning reads a config directory, and
 # both of those are machine-global by default: the operator's login keychain answers the
 # credential probe no matter what a sandbox does, and the operator's own `~/.claude`
 # decides which fixture rosters look "live". Substituting the ENVIRONMENT (not the
@@ -432,24 +411,46 @@ probe_env_on() {
 }
 probe_env_on
 
-# ---------- roster readers (task 4/3) ----------
+# roster readers
 #
-# BY KEY, never by position — the same rule the attestation and the observation
-# record already follow (checklist A6), so an added field is inert here.
+# BY KEY, never by position, so an added field is inert here.
 # The roster's file is named by the production library's `roster_path`, which roster-row.sh has loaded.
 type -t roster_path >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" || exit 1
-roster_rows()  { grep -v '^#' "$1" 2>/dev/null | grep -c . ; }
-# NAMED FOR WHAT IT DOES, because `roster_row` is now the production WRITER's name and this
-# suite sources it (tests/lib/roster-row.sh, S14). Two functions, one name, one of them
-# shadowing the other from line 24 onwards is not a collision a test can survive quietly:
-# every fixture built through the writer would have silently been fed to this reader.
-roster_nth_row() { grep -v '^#' "$1" 2>/dev/null | sed -n "${2}p"; }   # <file> <n>
+# THE LIVE LAUNCH LINE, never the bookkeeping. The dispatch wall records a launch `launching` before it judges it
+# and closes it `refused` on a refusal (hooks/dispatch-preflight.sh THE RECORD); neither status is live, so no reader
+# reads it (payload/scripts/lib/roster.sh `_roster_live`). `roster_rows` and `roster_nth_row` read the same set a
+# reader does — the rows minus those two bookkeeping states — so an arm that counts launches or reads the launch line
+# sees the `intended` line the wall admits, not the `launching` line it recorded first. An arm that pins the
+# bookkeeping itself reads it through the named helpers below.
+roster_live_lines() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -vE '^roster-state/[^|]*\|status=(launching|refused)\|' ; }
+roster_rows()  { roster_live_lines "$1" | grep -c . ; }
+# NAMED FOR WHAT IT DOES, because `roster_row` is the production WRITER's name and this
+# suite sources it (tests/lib/roster-row.sh): a reader of the same name would shadow it, and
+# every fixture built through the writer would be silently fed to this reader.
+roster_nth_row() { roster_live_lines "$1" | sed -n "${2}p"; }   # <file> <n>
 roster_field() { printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
+# THE BOOKKEEPING, read on its own. `roster_raw_rows` counts every row, the two bookkeeping states included;
+# `roster_status_count` counts the rows of one status; `roster_statuses` lists the statuses in file order, so an
+# admitted arm pins `launching intended` and a refused arm pins that both its `launching` and its `refused` stand.
+roster_raw_rows()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -c . ; }
+roster_status_count() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -cE "^roster-state/[^|]*\|status=$2\|" ; }   # <file> <status>
+roster_statuses()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | sed -n 's/^roster-state\/[^|]*|status=\([a-z]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//' ; }   # <file>
+# A REFUSED LAUNCH, CLOSED. Prints `closed` when the roster carries no live launch line and every `launching` it
+# recorded is matched by a `refused` that closes it. The wall records a launch before it judges it, so a refusal
+# leaves both lines; a gate helper that runs the hook twice (one pass per stream) records the pair twice, so the
+# count, not the exact sequence, is what the two-line shape pins. A dangling `launching` (no `refused`), a missing
+# `launching`, or any live row fails it — a refusal that left its launching line open is caught.
+roster_refusal_closed() {  # <file> -> `closed`, or `open: launching=<l> refused=<r> live=<n>`
+  local l r live
+  l="$(roster_status_count "$1" launching)"; r="$(roster_status_count "$1" refused)"; live="$(roster_rows "$1")"
+  if [ "$live" = 0 ] && [ "${l:-0}" -ge 1 ] 2>/dev/null && [ "$l" = "$r" ]; then printf closed
+  else printf 'open: launching=%s refused=%s live=%s' "$l" "$r" "$live"; fi
+}
 
-# ONE STAGED SEED, COPIED (wave-28 T20). Every fixture repository starts as the same four steps
+# ONE STAGED SEED, COPIED. Every fixture repository starts as the same four steps
 # — init, two config lines, README.md staged — and this file builds a few hundred of them, so
 # the four are run once here into $MAKE_REPO_SEED and each make_repo copies the result. The
-# commit stays per repository, so each one's HEAD is made when its fixture is, as before. A
+# commit stays per repository, so each one's HEAD is made when its fixture is. A
 # name already holding a repository, or a seed that was not made, takes the four steps itself.
 MAKE_REPO_SEED="$SANDBOX/.make-repo-seed"
 make_repo_seed() {
@@ -503,7 +504,7 @@ make_repo() {
       # …AND A WATCH, rested on purpose: the dispatch wall admits a watch that is alive or that rested
       # (hooks/watch.sh writes this record), so §WATCH alone drives the watch's other states.
       watch_rested "$repo" "$_psid"
-      # A LIVE WAVE HAS AN ENGAGED SESSION (task-engaged-session). The gate asks
+      # A LIVE WAVE HAS AN ENGAGED SESSION. The gate asks
       # `engaged_session` before it asks anything else, so a fixture without this marker is
       # silent for a reason that has nothing to do with the wall under test — every
       # assertion in this file would pass over a hook that exits at its first line. The
@@ -518,10 +519,10 @@ make_repo() {
     printf 'run/v1|ev=%s|at=2026-09-07T19:0%sZ\n' 'step|n=1' 1:00 'step|n=2' 2:00 'step|n=3' 3:00 'step|n=4' 4:00 \
       'approval|key=step3|by=dana|said=approved' 5:00 > "$repo/.bionic/docs/record/wave-01-test/run.log"
     seal_fixture "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$repo/.bionic/docs/record/wave-01-test/run.log"
-    # A LIVE WAVE'S SESSIONS ARE BOUND TO IT (wave-23-fixit-1810, REQ-1, D1). An empty marker
+    # A LIVE WAVE'S SESSIONS ARE BOUND TO IT. An empty marker
     # beside an open plan is the UNBOUND state, whose `fallback` plan is announced and never
     # acted on — so a fixture that meant "this session is running this wave" and left the
-    # marker empty would now test the unbound arm in every case of the file. The binding is
+    # marker empty would test the unbound arm in every case of the file. The binding is
     # written through the real `bind_plan` (tests/lib/bound-marker.sh), which stores the
     # canonical path. Sections that drive the unbound state unbind explicitly (S25).
     local _pplan
@@ -536,9 +537,9 @@ make_repo() {
   printf '%s' "$repo"
 }
 
-# A FIXTURE WHOSE REPOSITORY WAS NOT MADE FAILS ITS ROWS BY NAME (wave-27 T57; review pass 35 N6).
-# Under fork pressure `REPO=$(make_repo …)` came back empty: the fixture then wrote toward `/`, the
-# wall ran inert and answered allow, and a row expecting allow passed having tested nothing. Three
+# A FIXTURE WHOSE REPOSITORY WAS NOT MADE FAILS ITS ROWS BY NAME. Under fork pressure
+# `REPO=$(make_repo …)` can come back empty: the fixture would then write toward `/`, the wall
+# run inert and answer allow, and a row expecting allow pass having tested nothing. Three
 # parts, each in one place:
 #   - the take: the guard is on the VALUE. A DEBUG trap notes each `<var>=$(make_repo …)` and,
 #     before the next command at that subshell level ($BASH_SUBSHELL: the suite runs under
@@ -581,7 +582,7 @@ fixture_drive_ok() {  # <payload cwd> -> 0 when the wall may run on it; else FIX
   esac
   [ -z "$FIXTURE_LOST" ]
 }
-# The rows' part is the framework's row guard (tests/lib/assert.sh, THE ROW GUARD; T80): ok()
+# The rows' part is the framework's row guard (tests/lib/assert.sh, THE ROW GUARD): ok()
 # asks this function first and records a named fail while it prints a reason.
 fixture_row_guard() {
   [ -z "$FIXTURE_LOST" ] || printf 'fixture lost: %s made no repository, so this row tested nothing' "$FIXTURE_LOST"
@@ -590,8 +591,8 @@ TF_ROW_GUARD=fixture_row_guard
 
 # write_attestation <repo> <session_id> [extra kv lines...]
 #
-# task 4/2 (D-5): writes to the PER-SESSION filename, preflight-<sid>.state — the
-# filename is now the primary key, matching hooks/preflight-probe.sh's own scheme.
+# Writes to the PER-SESSION filename, preflight-<sid>.state — the
+# filename is the primary key, matching hooks/preflight-probe.sh's own scheme.
 write_attestation() {
   local repo="$1" sid="$2"; shift 2
   mkdir -p "$repo/.bionic/tmp"
@@ -608,11 +609,9 @@ write_attestation() {
   chmod 600 "$repo/.bionic/tmp/preflight-$sid.state"
 }
 
-# ======================================================================================
-# HOISTED FROM THE SECTIONS (wave-30 T1). Read by sections in more than one shard.
-# ======================================================================================
+# HOISTED FROM THE SECTIONS. Read by sections in more than one shard.
 
-# ---- from S21: s21_backdate, s21_iso ----
+# from S21: s21_backdate, s21_iso
 
 s21_backdate() {  # <file> <seconds ago>
   local ts
@@ -625,9 +624,9 @@ s21_iso() {  # <seconds ago>
     || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# ---- from S21: s21_plant ----
+# from S21: s21_plant
 # A COPIED HOOK NEEDS THE LIBRARY BESIDE IT — the shape the plugin ships, `hooks/`
-# beside `scripts/lib` (bionic 1.4.0). Both the gate and the poker load through the
+# beside `scripts/lib`. Both the gate and the poker load through the
 # shared loader idiom, whose first candidate is `$(dirname "$0")/../scripts/lib`; a copy
 # dropped into a bare temp directory finds none, fails open, and every arm below would be
 # measuring the step-aside rather than the threshold. The library is LINKED rather than
@@ -642,7 +641,7 @@ s21_plant() {  # <tree root> -> plants hooks/ + scripts/lib and echoes the hooks
   printf '%s' "$root/hooks"
 }
 
-# ---- from S21: s22_set_budget, s22_roster_row, s22_sweep, S22_LEDGER_SCHEMA, s22_ack, s22_fake_tree ----
+# from S21: s22_set_budget, s22_roster_row, s22_sweep, S22_LEDGER_SCHEMA, s22_ack, s22_fake_tree
 # s22_set_budget <repo> <budget value> — insert `parallel-budget:` into the plan's
 # leading frontmatter block (the plan fixture's first line is the opening `---`).
 s22_set_budget() {
@@ -658,8 +657,8 @@ s22_roster_row() {
   local f; f="$(roster_path "$1" "$2")"
   mkdir -p "$(dirname "$f")"
   # No `plan=`: these rows are counted by the budget arm, which reads `status=` and
-  # `claims=` and nothing else, and `roster_row_no_plan` is the shape this fixture has
-  # always had (tests/lib/roster-row.sh, S14).
+  # `claims=` and nothing else, and `roster_row_no_plan` is this fixture's shape
+  # (tests/lib/roster-row.sh).
   roster_row_no_plan status=intended "session=$2" "name=$3" agent_id= \
     launched_at=2026-09-02T00:00:00Z "subagent_type=${5:-implementor}" model= \
     "deliverable=/tmp/d-$3" source=declared "duration=~10 minutes" progress= \
@@ -688,10 +687,10 @@ s22_fake_tree() {
   printf 'gitdir: %s/.git/worktrees/%s\n' "$1" "$2" > "$1/.worktrees/$2/.git"
 }
 
-# ---- from S28: PF_FULL_BRIEF, pf_repo, pf_plan_path, pf_tasks, pf_row, pf_plan ----
+# from S28: PF_FULL_BRIEF, pf_repo, pf_plan_path, pf_tasks, pf_row, pf_plan
 
-# The floor row lands no code, so its brief names no landing suite (wave-28 T7, ruling A-orch-73: a
-# writer brief that binds a row, as `w99-T12` binds T12, carries a Lands-on: line).
+# The floor row lands no code, so its brief names no landing suite (a writer brief that binds
+# a row carries a Lands-on: line).
 PF_FULL_BRIEF='Your task: run the full suite on the working head.
 Expected artifact: .bionic/docs/record/w28-floor.log
 Expected duration: ~40 minutes.
@@ -699,7 +698,7 @@ Lands-on: none the floor row proves the head with the full suite and lands no co
 Suites: tests/run.sh'
 
 # pf_repo <name> -> a wave fixture checked out on `wave/99-test`, five suites. It names no
-# impact command: the map is gone (wave-31 T2), and nothing the full-run wall reads is in config.
+# impact command: nothing the full-run wall reads is in config.
 pf_repo() {
   local repo s
   repo=$(make_repo "$1" yes) || return 1
@@ -717,7 +716,7 @@ pf_plan_path() { printf '%s/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md
 # cells a page at 15 holds.
 pf_tasks() {
   local p; p="$(pf_plan_path "$1")"; shift
-  { printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  { plan_fixture_head 1
     printf '%s\n' "$@"; } >> "$p"
 }
 # pf_row <id> <step> <status> <Files> [<kind> [<deps>]] -> one `## Tasks` data row (a build row
@@ -735,7 +734,7 @@ pf_plan() {
   printf 'run/v1|ev=step|n=5|at=2026-09-07T19:06:00Z\n' >> "$l"
   [ -z "$head" ] || printf 'run/v1|ev=proof|kind=floor|head=%s|evidence=record/w99-floor.txt|at=2026-10-04T00:00:00Z\n' "$head" >> "$l"
   if [ "$#" -gt 0 ]; then
-    { printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+    { plan_fixture_head 1
       printf '%s\n' "$@" | awk -F' *[|] *' -v lf="$l" '{ print "| " $2 " | " $3 " | " $4 " | " $5 " | " $7 " | " $8 " | " $9 " | " $10 " | — |"
         if ($12 == "active") print "run/v1|ev=dispatch|row=" $2 "|name=" $6 "|at=2026-09-07T19:07:00Z" >> lf }'; } >> "$(pf_plan_path "$repo")" || return
   fi

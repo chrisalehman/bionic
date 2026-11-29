@@ -1,13 +1,11 @@
 #!/bin/bash
 # tests/cmd-class.test.sh — payload/scripts/lib/cmd-class.sh and the two hooks that read it.
 #
-# THE DEFECT THIS SUITE EXISTS FOR (B-5, wave-bionic-1.3.2). farm-out-reminder.sh used to
-# grep one flattened string for tier-1 tokens with mid-string anchors, so `make( +[^ ]+)?`
-# after any space denied `git commit -m "make the row green"` as class=build, and a heredoc
-# body carrying `bash tests/run.sh` denied as class=suite. Research measured both
-# (record/wave-bionic-1.3.2-dogfood-fixes/research-b3-b5-b9-cmd-parsing.md §2). The cure is
-# to read argv POSITIONS instead of substrings: prose, quoted strings and heredoc bodies
-# are never argv[0] of anything, so they never classify.
+# THE DEFECT THIS SUITE EXISTS FOR. A reader that greps one flattened string for tier-1
+# tokens with mid-string anchors denies `git commit -m "make the row green"` as class=build
+# (`make( +[^ ]+)?` after any space), and a heredoc body carrying `bash tests/run.sh` as
+# class=suite. The cure is to read argv POSITIONS instead of substrings: prose, quoted
+# strings and heredoc bodies are never argv[0] of anything, so they never classify.
 #
 # AND THE ARM B-9 ADDS. hooks/background-suite-guard.sh refuses a subagent's
 # `run_in_background: true` Bash call when the same reader says the command is suite-class,
@@ -25,7 +23,7 @@
 #   * `run_in_background` — declared OPTIONAL on the Bash tool input by the shipped CLI
 #     schema (@anthropic-ai/claude-code 2.1.251, sdk-tools.d.ts:722). ABSENT, never
 #     `false`, when the caller did not set it — which is why the arm tests `== true`.
-#     NOT YET OBSERVED in a captured PreToolUse|Bash hook payload (A-3, s5-report.md):
+#     NOT YET OBSERVED in a captured PreToolUse|Bash hook payload (s5-report.md):
 #     these cases prove the hook's logic against the documented shape, not the transport.
 #   * roster stamp, attestation, session ids — SYNTHESIZED.
 #
@@ -81,7 +79,7 @@ case_is() {  # <expected class> <command> [label]
   expect_eq "${3:-$want: $cmd}" "$want" "$got"
 }
 
-# --- the classes that must still be caught (AC-16 at the library level) ---
+# --- the classes that must be caught, at the library level ---
 case_is suite 'bash tests/run.sh'
 case_is suite 'bash tests/run.sh --serial'
 case_is suite 'bash tests/cmd-class.test.sh'
@@ -103,7 +101,7 @@ case_is suite 'env nohup timeout 30 bash tests/run.sh'
 case_is suite "bash -c 'bash tests/run.sh'"
 case_is suite '/usr/local/bin/pytest tests/'
 
-# --- D8/REQ-6: setsid joins the suite wrappers (research row 6: was `none`) ---
+# --- setsid is a suite wrapper ---
 case_is suite 'setsid bash tests/run.sh'
 
 case_is build 'make'
@@ -133,11 +131,11 @@ case_is install 'brew install jq'
 case_is bootstrap 'bash claude-bootstrap.sh'
 case_is bootstrap './claude-bootstrap.sh'
 
-# --- R-12: the reading is a SUPERSET of the 1.3.1 string match (critic C-1) ---
+# --- the reading is a SUPERSET of a plain string match ---
 # A suite reached through a shell construct or a command-taking prefix lands at
-# argv[1..n], where the 1.3.2 reader did not look, so `sudo bash tests/run.sh`
-# and `( bash tests/run.sh )` walked past both the farm-out wall and the new
-# B-9 background wall that 1.3.1's `(^|[;&| ])bash +tests/run\.sh` refused.
+# argv[1..n], so a reader of argv[0] alone would let `sudo bash tests/run.sh` and
+# `( bash tests/run.sh )` walk past both the farm-out wall and the B-9 background wall
+# that the string match `(^|[;&| ])bash +tests/run\.sh` refuses.
 case_is suite 'sudo bash tests/run.sh'
 case_is suite 'sudo -u ci bash tests/run.sh'
 case_is suite '( bash tests/run.sh )'
@@ -156,12 +154,12 @@ case_is suite 'true & bash tests/run.sh'
 case_is suite 'eval "bash tests/run.sh"'
 case_is suite "sh -c 'sudo bash tests/run.sh'"
 
-# --- C-2: a DIRECTLY EXECUTED suite is a suite ---
+# --- a DIRECTLY EXECUTED suite is a suite ---
 # tests/run.sh is -rwxr-xr-x with a bash shebang, so `./tests/run.sh` is an
-# ordinary invocation; classify_argv only reached the suite arm when argv[0]
-# was bash/sh/zsh, so a script at argv[0] fell through every arm to `none`.
-# And the `bash run.sh` arm required a `/` in the name, which is exactly the
-# shape `cd <worktree>/tests && bash run.sh` does not have.
+# ordinary invocation; a classifier that reached the suite arm only when argv[0]
+# was bash/sh/zsh would let a script at argv[0] fall through every arm to `none`,
+# and a `bash run.sh` arm that required a `/` in the name misses
+# `cd <worktree>/tests && bash run.sh`.
 case_is suite './tests/run.sh'
 case_is suite 'tests/run.sh'
 case_is suite './tests/run.sh --serial'
@@ -186,9 +184,9 @@ case_is none 'bash run.sh'
 case_is none 'run.sh'
 case_is none 'sudo git status'
 
-# --- T24: only the PROJECT'S runner is the full-suite runner ---
-# The arms read the basename `run.sh` alone, so any script of that name — a scratch replay
-# harness, `scripts/run.sh` — was classed `suite` and refused as the full tree. The runner
+# --- only the PROJECT'S runner is the full-suite runner ---
+# A reader of the basename `run.sh` alone would class any script of that name — a scratch
+# replay harness, `scripts/run.sh` — `suite` and refuse it as the full tree. The runner
 # is `tests/run.sh`, `./tests/run.sh`, or a path ending `/tests/run.sh`.
 case_is none '/bin/bash /private/tmp/x/run.sh'
 case_is none 'bash scripts/run.sh'
@@ -221,7 +219,7 @@ expect_eq "head: one sh -c wrapper comes off"      'npx create-thing' "$(head_of
 expect_eq "head: eval comes off"                   'npx create-thing' "$(head_of _ 'eval "npx create-thing"')"
 expect_eq "head: bash <(cat F) collapses to the script" 'bash tests/run.sh' "$(head_of _ 'bash <(cat tests/run.sh)')"
 
-# --- prose, quoted strings and heredoc bodies NEVER classify (AC-15, B-5) ---
+# --- prose, quoted strings and heredoc bodies NEVER classify ---
 case_is none 'git commit -m "make the row green"'
 case_is none 'echo "npm install done"'
 case_is none "echo 'make sure the row is green'"
@@ -256,15 +254,13 @@ case_is suite "$HEREDOC_THEN_SUITE" "suite: a real command AFTER a heredoc still
 
 section "C4 — background-suite-guard inside the compound (AC-23, AC-24)"
 #
-# THE GUARD IS NOT IN FRONT ANY MORE, AND THE MANIFEST IS WHY (T23 ruling R2, A-54).
-# A guard script used to wrap this wall's registration; the fold could not
-# keep that wrapper, because a wrapper around the COMPOUND would silence protect-main,
-# protect-database, the evidence gate and farm-out-reminder on every main-thread call.
-# The guard's predicate is a FUNCTION-level gate inside `wall_background_suite_guard`
-# now, and hooks.json registers hooks/bash-walls.sh alone — so a fixture that still drove
-# the guard in front would be driving a registration that does not exist.
+# THE GUARD IS NOT IN FRONT, AND THE MANIFEST IS WHY. A wrapper around the COMPOUND
+# would silence protect-main, protect-database, the evidence gate and farm-out-reminder on
+# every main-thread call, so the guard's predicate is a FUNCTION-level gate inside
+# `wall_background_suite_guard`, and hooks.json registers hooks/bash-walls.sh alone — a
+# fixture that drove a guard in front would be driving a registration that does not exist.
 #
-# AND THE VERDICT IS COMPOSED (A-53, A-56.3). Every payload below is suite-class and, but
+# AND THE VERDICT IS COMPOSED. Every payload below is suite-class and, but
 # for the one main-thread cell, carries an agent's identity, `agent_id` AND `agent_type`,
 # as a dispatched agent's call does. farm-out-reminder leaves on a non-empty `agent_type`
 # (a payload without one is a main-thread payload by its rule, and it denies beside this
@@ -289,10 +285,10 @@ OUT=""; ERR=""; ST=0
 run_hook() {  # <payload> <hook> [args...]
   local payload="$1"; shift
   # BIONIC_PLUGINS_DIR is pointed at an empty sandbox for the same reason HOME is:
-  # since bionic 1.4.0 the loader HEALS before it fails, consulting the CLI's plugin
+  # the loader HEALS before it fails, consulting the CLI's plugin
   # registry and cache when the library is not beside the hook, and a fixture must never
   # load THIS machine's installed bionic.
-  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (A-probe-2).
+  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does.
   # The wall's arming check builds the roster filename from lib/session.sh's answer,
   # where the ENV value is primary — so a driver that left the runner's own session id in
   # the environment would have the guard looking for a roster this fixture never wrote,
@@ -333,7 +329,7 @@ make_repo() {  # <name> -> an armed repo of an ENGAGED session
   git -C "$repo" commit -qm seed 2>/dev/null
   {
     roster_header
-    # THE ROW CARRIES THE FULL-TREE BUDGET, and it has to (S13, spec AC-21). Every cell in
+    # THE ROW CARRIES THE FULL-TREE BUDGET, and it has to. Every cell in
     # C4 drives `bash tests/run.sh` from an agent context, and since the budget arm shipped
     # a full-tree run is refused unless this agent`s own row allows it — so a header-only
     # roster would put the BUDGET arm under test in the cells that exist to test the
@@ -357,7 +353,7 @@ run_compound() {  # <payload> — straight into hooks/bash-walls.sh, as hooks.js
 # arm blocking alone renders on that channel, so the refusal's detail is asserted where it
 # lands, in $ERR. The knob's own behaviour is driven in tests/background-suite-guard.test.sh.
 
-# --- AC-23: agent context + armed + run_in_background true + suite-class -> REFUSED
+# --- agent context + armed + run_in_background true + suite-class -> REFUSED
 run_compound "$(mk_bash_payload "$GREPO" 'bash tests/run.sh' "$AGENT_ID" true)"
 expect_contains "AC-23 a backgrounded suite in an agent context of an armed session is REFUSED" \
   "suite-run refused — a backgrounded suite's result is never read" "$ERR"
@@ -365,7 +361,7 @@ expect_eq "AC-23 …on the person's channel: exit 2 with nothing on stdout" "2|"
 expect_contains "AC-23 …and the refusal names the foreground tee form" "2>&1 | tee" "$ERR"
 expect_contains "AC-23 …quoting the command it refused" "bash tests/run.sh" "$ERR"
 
-# --- AC-24: the three cells that must stay silent ---
+# --- the three cells that must stay silent ---
 # THE THREE CELLS THE BACKGROUND ARM MUST STAY OUT OF. Each is suite-class; the row is the
 # ABSENCE of the background arm's own refusal, read as the call's exit status. The
 # main-thread cell is answered by farm-out-reminder's own deny, which is not the arm
@@ -380,10 +376,9 @@ run_compound "$(mk_bash_payload "$GREPO" 'bash tests/run.sh' "" true)"
 expect_eq "AC-24 a MAIN-THREAD payload (no agent_id) leaves the arm silent" 0 "$ST"
 
 # THE TWO THAT ARE SILENT ALL THE WAY DOWN: not suite-class, so neither wall speaks.
-# NO REWRITE IN ANY MODE (wave-34 T2; D11, REQ-1 AC-1.3). These payloads are in bypass mode and GREPO's
-# row states a budget; from wave-33 T36 the call came back as `export BIONIC_GATE_AGENT=guarded; <the
-# command>`. That carry is retired: the gate names the agent by its tree (lib/gate.sh THE PLACE), so the
-# call comes back as typed and "silently" means both streams empty, as it did before T36.
+# NO REWRITE IN ANY MODE. These payloads are in bypass mode and GREPO's
+# row states a budget; the gate names the agent by its tree (lib/gate.sh THE PLACE), so the
+# call comes back as typed and "silently" means both streams empty.
 expect_silent_as_typed() {  # <label> <command> — both streams empty: no deny, no advisory, no updatedInput
   expect_empty "$1" "$ERR$OUT"
   expect_eq "$1 …no updatedInput, so the harness runs [$2] byte-identical (AC-16's refusals are the positive)" "" \
@@ -397,7 +392,7 @@ run_compound "$(mk_bash_payload "$GREPO" 'git commit -m "make the row green"' "$
 expect_eq "AC-24 …and B-5's prose case is not a suite either" 0 "$ST"
 expect_silent_as_typed "AC-24 …silently, on both streams" 'git commit -m "make the row green"'
 
-# --- AC-16 (R-12/C-2): the B-9 wall refuses the same superset ---
+# --- the B-9 wall refuses the same superset ---
 for sc in "${SUPERSET_SUITES[@]}"; do
   run_compound "$(mk_bash_payload "$GREPO" "$sc" "$AGENT_ID" true)"
 done
@@ -408,11 +403,10 @@ expect_silent_as_typed "AC-16 …in silence, from both walls" 'echo "sudo bash t
 
 # --- the partition still holds, one level in: an UNARMED session is silent ---
 #
-# THE PARTITION MOVED, THE EXPERIMENT DID NOT. It used to be a guard script
-# in front; it is the first thing `wall_background_suite_guard` asks now (T23/R2). So the
+# THE PARTITION IS THE FIRST THING `wall_background_suite_guard` ASKS. So the
 # pair below is the same difference measured at the same fixture — unarmed, and armed —
 # with the verdict read by the arm's own sentence rather than by an exit code the
-# compound now shares with farm-out-reminder.
+# compound shares with farm-out-reminder.
 UREPO=$(make_repo unarmed)
 rm -f "$UREPO/.bionic/tmp/roster-$SID.state"
 run_compound "$(mk_bash_payload "$UREPO" 'bash tests/run.sh' "$AGENT_ID" true)"
@@ -429,14 +423,12 @@ section "C6 — every source in payload/hooks/*.sh resolves inside payload/"
 # handoff to a sibling SCRIPT) and "$(cd "$(dirname "$0")" … && pwd)/<name>.sh" (the
 # sweeper handoff every stop hook uses).
 #
-# THE LIBRARY IS NO LONGER ONE OF THEM, and that is the bionic 1.4.0 change (task
-# ADOPT, spec AC-16): the two class-(1) candidate spellings live inside the shared
-# loader block, computed from a variable, so no `$(dirname "$0")/...` literal names a
-# library any more. They are collected here explicitly, from the block itself, so this
-# section still covers the reference that matters most — and covers BOTH spellings,
-# which the old extractor never did (it only ever saw whichever one a hook wrote first).
+# THE LIBRARY IS NOT ONE OF THEM: the two class-(1) candidate spellings live inside the
+# shared loader block, computed from a variable, so no `$(dirname "$0")/...` literal names a
+# library. They are collected here explicitly, from the block itself, so this section
+# covers the reference that matters most — and covers BOTH spellings.
 #
-# AND A HOOK'S `BIONIC_LIB_WANT` IS NO LONGER THE WHOLE SET (T23, A-56.1/A-57). The five
+# AND A HOOK'S `BIONIC_LIB_WANT` IS NOT THE WHOLE SET. The five
 # PreToolUse|Bash walls share one process, and hooks/bash-walls.sh asks the loader only
 # for what the two FAIL-CLOSED walls need — otherwise a file that merely makes an
 # advisory wall step aside would refuse every Bash command on the machine. A library only
@@ -520,16 +512,15 @@ expect_eq "the installed-plugin reading of the cmd-class source lands on the shi
 # ANTI-VACUITY: the extractor must actually see every shape it claims to cover.
 expect_contains "…and the extractor sees the cmd-class library (shape A)" "cmd-class.sh" "$SRC_LITERALS"
 expect_contains "…and the sweeper handoff (shape B)" "session-sweeper.sh" "$SRC_LITERALS"
-# WHERE SHAPE A FINDS THE CLASSIFIER NOW, stated so the row above cannot pass on the
+# WHERE SHAPE A FINDS THE CLASSIFIER, stated so the row above cannot pass on the
 # wrong declaration: the Bash walls' process does not name cmd-class.sh on its WANT line,
 # and the per-wall table does — the two walls that read it source it there, below the
 # partition. If the sweep of that table were dropped, the Bash process's declaration would
-# be missing from the sweep, which is what happened when the fold moved the source site.
+# be missing from the sweep.
 #
-# SCOPED TO hooks/bash-walls.sh SINCE wave-20 T4 (REQ-7, D7). hooks/dispatch-preflight.sh
-# now declares cmd-class.sh on its own WANT line — its lift pastes the library's one run
-# normaliser into `collapse()` — so "no hook's WANT line names it" stopped being true by
-# design. What this row guards is the Bash process's declaration, and that is unchanged.
+# SCOPED TO hooks/bash-walls.sh. hooks/dispatch-preflight.sh declares cmd-class.sh on its
+# own WANT line — its lift pastes the library's one run normaliser into `collapse()` — so
+# what this row guards is the Bash process's declaration alone.
 expect_absent "…and the Bash walls' own WANT line does not name it, which is why the table is swept" \
   "cmd-class.sh" "$(/usr/bin/grep -hoE '^BIONIC_LIB_WANT="[^"]*"' "$PAYLOAD_HOOKS"/bash-walls.sh)"
 expect_nonempty "…(non-vacuity: the Bash walls do declare a WANT line to read)" \
@@ -537,10 +528,10 @@ expect_nonempty "…(non-vacuity: the Bash walls do declare a WANT line to read)
 expect_contains "…while the per-wall table declares it, for the two walls that read it" \
   "cmd-class.sh" "$(/usr/bin/grep -hoE '^BIONIC_WALL_LIBS_[A-Za-z0-9_]*="[^"]*"' "$WALLS_LIB")"
 
-section "C7 — cmd_suite_targets: WHICH suite a command runs (S13, AC-21)"
+section "C7 — the file claims: WHICH suite a command runs (S13, AC-21)"
 # The budget arm cannot compare a command to a set of suite basenames without knowing which
 # basenames the command names. That reading is here, beside the class, because it is the
-# same reading: `cmd_class` and `cmd_suite_targets` answer off the same argv positions, and
+# same reading: `cmd_class` and `cmd_suite_claims` answer off the same argv positions, and
 # a second matcher outside this library would have to re-implement strip_leading,
 # unwrap_runner and the quote-aware tokeniser to see them.
 #
@@ -549,11 +540,11 @@ section "C7 — cmd_suite_targets: WHICH suite a command runs (S13, AC-21)"
 # also NAME its suite, or the budget arm silently allows what the class arm caught; and no
 # spelling the class arm rejects may name one, or the budget arm refuses prose.
 
-targets_of() {  # <command> -> the library's targets, newline-joined
+targets_of() {  # <command> -> the basename of each file claim, newline-joined
   printf '%s' "$1" | bash -c '
     set -uo pipefail
     . "$1" || { echo "SOURCE-FAILED"; exit 1; }
-    cmd_suite_targets "$(cat)"
+    cmd_suite_claims "$(cat)" | awk -F"\t" "\$1 == \"file\" || \$1 == \"only\" { print \$2 }"
   ' _ "$LIB" 2>&1
 }
 

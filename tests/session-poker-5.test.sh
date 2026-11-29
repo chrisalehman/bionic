@@ -46,7 +46,7 @@ RCK="$(make_repo check)"
 git -C "$RCK" config user.email t@example.com; git -C "$RCK" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RCK/.gitignore"
 mkdir -p "$RCK/tests" "$RCK/lib" "$RCK/.bionic/docs/plans" "$RCK/.bionic/docs/record/w35"
-# a.test.sh READS lib/x.sh (wave-39 T24; D5, AC-18.1): a commit past the floor owes the suites that read what it changed,
+# a.test.sh READS lib/x.sh: a commit past the floor owes the suites that read what it changed,
 # so C, a change to lib/x.sh, is unproved until a.test.sh runs at it; a file no suite reads would owe nothing.
 printf '#!/bin/bash\n[ -s "$(dirname "$0")/../lib/x.sh" ]\n' > "$RCK/tests/a.test.sh"; printf '#!/bin/bash\nexit 0\n' > "$RCK/tests/b.test.sh"
 printf 'one\n' > "$RCK/lib/x.sh"
@@ -302,7 +302,7 @@ section "§ORDER: the tick orders dispatch — FILL offers the longest remaining
 # membership is unchanged: only its order, and so which rows the writer gap's trim keeps.
 # FIXTURE FIDELITY: s47_plan's table at 15, each link a dep: two chains, T1 (10) → T2 (10) = 20 and T3 (30) → T4 (40) → T5 (50)
 # = 120, and T6 (20) alone, tying T1 at 20. Table order offers T1 first; chain order offers T3. The leases are
-# opened by the gate's own writer (`gate_landing_open`), carried by this test's live process, at planted ages.
+# opened by the gate's own writer (`gate_landing_open`), carried by this test's live process, oldest first.
 # fails-when: FILL names T1 ahead of T3; the writer gap of one keeps T1; the gate line names no widths, names a
 # younger landing ahead of an older, or answers a younger landing more than 0; SPLIT? stays on the CHAIN line, or the
 # SPLIT line prints while the fill is full.
@@ -319,8 +319,8 @@ or_plan() {  # <writers> -> the fixture plan at 15, each chain's link a dep on t
 }
 or_gate() { s47_lines gate | sed -n 's/^.* widths: //p'; }   # -> the gate line's widths field
 or_fill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T'; }   # -> the FILL line, never its "FILL —" sentence
-or_lease() {  # <landing key> <first>:<seq> -> a lease the gate's writer opens, carried by this test's process
-  bash -c '. "$1/gate.sh" && gate_landing_open "$2" "$3" 3600 "$4"' _ "$OR_LIB" "$1" "$$" "$2" >/dev/null
+or_lease() {  # <landing key> -> a lease the gate's writer opens, carried by this test's process
+  bash -c '. "$1/gate.sh" && gate_landing_open "$2" "$3"' _ "$OR_LIB" "$1" "$$" >/dev/null
 }
 or_ask() { bash -c '. "$1/gate.sh" && gate_width_ask "$2"' _ "$OR_LIB" "$1"; }   # <landing key> -> the gate's answer
 
@@ -347,8 +347,8 @@ or_plan 8
 poke_pressure "$ROR" 8192 1.0 tick
 expect_nonempty "OR-6 precondition: the gate line is printed" "$(s47_lines gate)"
 expect_eq "OR-6b no lease open: the gate line ends widths: none" "none" "$(or_gate)"
-# Three leases, opened in name order with their ages reversed, so file order is not age order: LC is the oldest.
-or_lease or:w01:LA 1020:3; or_lease or:w01:LB 1010:2; or_lease or:w01:LC 1000:1
+# Three leases, opened in reverse name order, so file order is not age order: LC is the oldest.
+or_lease or:w01:LC; or_lease or:w01:LB; or_lease or:w01:LA
 # The widths are a gate reading, as the load is: they move no digest, so each tick below forgets it to print in full.
 expect_eq "OR-7 precondition: the gate's writer opened three lease files" "3" "$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 OR_N="$(or_ask or:w01:LC)"
@@ -363,11 +363,6 @@ expect_regex "OR-8b …on the one gate line, after room=" '^poker: gate share=.*
 OR_TAB="$( . "$OR_LIB/gate.sh" && IFS='	' read -r w <<< "$(gate_width_ask or:w01:LC)" && printf '%s' "$w" )"
 expect_eq "OR-8c a gate read under a tab IFS answers LC its width and keeps all three leases" \
   "2|3" "$OR_TAB|$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
-# LC's carrier leaves it WAITING: the lease is kept but orders no one, so LB is the oldest the gate answers.
-bash -c '. "$1/gate.sh" && gate_landing_leave "$2" "$3"' _ "$OR_LIB" or:w01:LC "$$"
-forget_digest "$ROR"; poke_pressure "$ROR" 8192 1.0 tick
-expect_eq "OR-9 a lease left WAITING drops off the line, and the next oldest, LB, is answered its width" \
-  "or:w01:LB=2,or:w01:LA=0" "$(or_gate)"
 rm -rf "$BIONIC_GATE_DIR/leases"
 
 section "§QUIET-LANDING: the quiet check reads the row's live landing carrier and the gate's open request for its agent before the mtimes (wave-39 T22; REQ-16 AC-16.1; D21)"
@@ -440,6 +435,25 @@ ql_sleeper; ql_ready w1 "$QL_CAR"
 ql_tick
 expect_eq "QL-5c the same overdue row with a live carrier: QUIET, no row named" "QUIET|" "$(ql_decision)|$(ql_rows)"
 expect_absent "QL-5d …and no overdue detail is printed" "past declared duration" "$OUT"
+
+# ---------- an entry `ready` queued: present while open, and the tick starts the line's drainer ----------
+QL_DLOG="${QL_REC%/*}/line/drain.log"
+ql_queued() {  # <name> [sid=<session>] -> the record's ev=ready of row T1 as `ready` writes it now: no carrier, and the drain log its ask leaves
+  bash -c '. "$1/line.sh" && line_event "$2" ready row=T1 "name=$3" "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T1 tree=/x/T1 suites=none debt=none ${4:+"$4"}' \
+    _ "$QL_LIB" "$QL_PLAN" "$1" "${2:-}"
+  mkdir -p "${QL_DLOG%/*}" && : >> "$QL_DLOG"
+}
+ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1 "sid=$SID"
+ql_tick
+expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \
+  "QUIET|" "$(ql_decision)|$(ql_rows)"
+QL_DP="$(cat "$QL_DLOG.pid" 2>/dev/null)"; QL_PIDS="$QL_PIDS $QL_DP"
+expect_contains "QL-8b …and with no drainer alive the tick started one for the open entry" "DRAIN T1 — no drainer carried the line's open entries; pid ${QL_DP:-none} carries them now" "$OUT"
+ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1
+ql_tick
+expect_eq "QL-8c an entry naming neither its session nor a carrier is no live run: NOTIFY, naming w1" \
+  "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
+expect_eq "QL-8d …and the tick starts no drainer for it" "0|" "$(printf '%s\n' "$OUT" | grep -c 'DRAIN T1 ')|$(cat "$QL_DLOG.pid" 2>/dev/null)"
 
 # ---------- an open gate request for the row's agent, no carrier ----------
 ql_clear
@@ -704,7 +718,7 @@ expect_eq "EX-5c …its born event says it was promoted" "born: review S3 on of=
 ex_add T11 lib/p2.sh "$EX_OWN#2"
 expect_eq "EX-6 a third counted row, promoted from S3 on, is refused at fix-cap: 2 (exit 1) (AC-1.2)" "1" "$RC"
 expect_contains "EX-6b …the refusal names the counted and exempt figures and its exit" \
-  "task-add refused — review-born rows: 2 of cap 2 are counted (3 exempt under fix-policy: S1,S2-on); T11 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=3 at the card." "$OUT"
+  "task-add refused — rows born of a review or of the orchestrator's own call: 2 of cap 2 are counted (3 exempt under fix-policy: S1,S2-on); T11 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=3 at the card." "$OUT"
 expect_eq "EX-6c …and the plan is unchanged across it" "$(cat "$TMPROOT/s42-before")" "$(cat "$PEX")"
 ex_add T11 lib/e11.sh 'review S1 off'
 expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands (exit 0): S1 is inside the policy at either reach" "0" "$RC"
@@ -734,7 +748,7 @@ section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the w
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init ); git -C "$RAB" config user.name "Dana Fixture"
 PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"
-ab_k() { /usr/bin/grep "^run/v1|ev=$1" "$RAB/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null; }
+ab_k() { log_untag < "$RAB/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }   # <text> <words> -> yes when the text holds them
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
 ab_at 3; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'TBD'; expect_eq "AB-0b approve plan refuses a placeholder for the user's words (exit 1), appending nothing" "1|0" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
@@ -777,7 +791,7 @@ PA_S1='The one limit the run defers, stated.'
 PA_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 pa_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$PA_LIB" "$@"; }   # <fn> [args…]
 pa_tip() { git -C "$RPA" rev-parse --verify -q "refs/heads/$1"; }   # <branch>
-pa_ev() { find "$RPA/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1; }   # <part>
+pa_ev() { find "$RPA/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }   # <part>
 pa_has() { /usr/bin/grep -c "^$2" "$1/CHANGELOG.md" 2>/dev/null | tr -d ' '; }   # <checkout> <line start> -> the count in its working tree
 RPA="$(make_repo parts)"; RPA="$(cd "$RPA" && pwd -P)"
 git -C "$RPA" config user.email t@example.com; git -C "$RPA" config user.name "Dana Fixture"

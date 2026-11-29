@@ -45,7 +45,7 @@ unset CLAUDE_CODE_SESSION_ID
 
 SID="5e4d3c2b-1a09-4876-9b5c-4d3e2f1a0b9c"
 
-# ---------- the driver ----------
+# the driver
 #
 # `set -u` inside the child on purpose: every caller of bind_plan is a hook that runs
 # under it, and an unbound `BIND_REFUSAL` there would take the hook down at the line that
@@ -90,9 +90,7 @@ make_repo() {  # <name> -> an engaged-looking root holding one OPEN plan
 
 marker_of() { printf '%s' "$1/.bionic/tmp/engaged-$SID.state"; }
 
-# ============================================================
 section "2 — the five refusal causes are told apart (AC-2.2)"
-# ============================================================
 
 # The root (a), (d) and (e) refuse on, holding one open plan.
 R1="$(make_repo r1)"
@@ -165,9 +163,7 @@ expect_eq "the five refusal causes answer five distinct names" "5" "$DISTINCT"
 expect_eq "…and none of them is empty" "0" \
   "$(printf '%s\n' "$WHY_SID" "$WHY_DIR" "$WHY_LINK" "$WHY_RES" "$WHY_SET" | grep -c '^$' | tr -d ' ')"
 
-# ============================================================
 section "3 — a broken tree is still a different answer from a refusal"
-# ============================================================
 #
 # Exit 2 is the write failing, not the caller being wrong, and hooks/session-poker.sh
 # reads `-ge 2` as exactly that. The reason still gets a name so an operator is not left
@@ -184,9 +180,7 @@ rmdir "$(marker_of "$R5")"
 call_bind "$R5" "$SID" "$P5"
 expect_eq "…paired: with the obstruction gone the same call writes (exit 0)" "0" "$BIND_ST"
 
-# ============================================================
 section "5 — bind_holders: which OTHER sessions' markers name a plan (wave-23 T13, critic C-3)"
-# ============================================================
 #
 # The reader engagement asks before it guesses a binding (hooks/engage.sh, THE HELD RUN).
 # Liveness is the caller's (the sweeper's predicate); this pins only the marker read: the
@@ -239,9 +233,7 @@ call_bind "$R6" "$TSID" "$P6"
 call_holders "$R6" "$SID" "$P6"
 expect_eq "…paired: the same id as a real marker holds it" "$TSID" "$HOLD_IDS"
 
-# ============================================================
 section "7 — the bind verb's act admits a delivered plan: the session reads it bound-closed (wave-36 T14; D13, AC-7.7; ruling r1791955629-34788)"
-# ============================================================
 #
 # A session reads a delivered plan bound-closed once it binds it, and after a close-out the session has no
 # marker, so `bind` must be able to reach that state. Only the bind VERB's act (`bind`) admits a delivered plan;
@@ -288,9 +280,7 @@ page15 "$OTHER7/.bionic/docs/plans/epic-01-demo/wave-02-delivered.plan.md" 9
 call_bind_act "$R7" "$SID" "$OTHER7/.bionic/docs/plans/epic-01-demo/wave-02-delivered.plan.md" bind
 expect_eq "7e a delivered plan of ANOTHER root is refused not-an-open-run" "1|not-an-open-run" "$BIND_ST|$BIND_WHY"
 
-# ============================================================
 section "8 — the run's sessions are events: a first engagement is one bind event, a session the run holds adds none, the plan is never written"
-# ============================================================
 #
 # `bind_record_session` asks the reader which sessions the run holds and appends a bind event, through the one writer,
 # for a session it lacks. FIXTURE FIDELITY: a fresh root's open plan bound by engagement's act twice; then a run whose
@@ -321,9 +311,7 @@ expect_eq "8c a session the run holds is present (exit 1) and appends nothing; o
 expect_eq "8d …one bind event of this session for the run that lacked it, none for the other; neither plan written" "0|1|$SZS" \
   "$(rlog "$SZ/.bionic/docs/record/with/run.log" bind)|$(rlog "$SZ/.bionic/docs/record/without/run.log" bind)|$(cksum < "$SZW")|$(cksum < "$SZO")"
 
-# ============================================================
 section "9 — a page at 15 is a run: the walk finds it, engagement binds it, an unbound session falls back to it"
-# ============================================================
 #
 # A plan at 15 holds no state section: its header says 15 and its run's log says where it stands. The walk keeps its
 # two protections at 15: a header inside a fenced block is prose, and a page whose lines end in a bare CR still has
@@ -363,9 +351,7 @@ expect_contains "…judged on the incident's own plan" "incidents/0002-db-outage
 expect_contains "…for a fact its step truly owes: the Step-3 approval that admits Step 4" "the log holds no Step-3 approval" "$G9"
 
 
-# ============================================================
 section "10 — the binding record beside the seal: written by bind_plan on every binding, to none too"
-# ============================================================
 #
 # Which plan a session is bound to is recorded in the seal's home — `<common git dir>/bionic-seal/`,
 # where the project's own tools do not reach — and `session_plan` believes it over the engaged file.
@@ -446,5 +432,35 @@ rm -f "$R10E/.bionic/tmp/engaged-s10e-none.state"
 engage_root "$R10E" "s10e-none"
 expect_eq "…a session recorded bound to none, its marker removed, engages again at none" \
   "plan=none" "$(sed -n 1p "$R10E/.bionic/tmp/engaged-s10e-none.state" 2>/dev/null)"
+
+section "11 — run_bind_lineage: the run's session set a BOUND command scopes its roster reads to (REQ-2, AC-2.1; T10)"
+#
+# A bound `adopt` (hooks/poker/roster.sh) and the launches read the forecast folds (hooks/poker/sitrep.sh)
+# scope their roster reads to this one set, so they walk the run's own rosters and no other run's. The set is
+# the sessions that bound the plan — its bind events, read by their PRESENCE not their time — plus self.
+# FIXTURE: a page at 15 whose log holds one bind event, for a predecessor P, written after a launch would have
+# been; and the no-plan call. fails-when: a session that bound the plan is left out (its launched rows would
+# then read as another run's and never be adopted), or an UNBOUND caller (no plan) is scoped at all (its adopt
+# must still see every roster, as it did before this wave — the `partition=all` path).
+rl_call() {  # <plan|""> <self> -> run_bind_lineage, one id per line, the reader loaded as the callers load it
+  bash -c 'set -uo pipefail; . "$1" || exit 9; . "$2" || exit 9; . "${1%/*}/reader.sh" || exit 9; run_bind_lineage "$3" "$4"' \
+    _ "$RUNLIB" "$BINDLIB" "$1" "$2" 2>/dev/null
+}
+RL_PRED="0a1b2c3d-1111-4222-8333-444455556666"
+RL_PLAN="$SANDBOX/rl/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
+page15 "$RL_PLAN" 4
+# A launch recorded before P's bind event; the lineage must hold P regardless, since bind_sessions reads the
+# event's presence, not its instant.
+printf 'run/v1|ev=dispatch|row=T1|name=w-T1|at=2026-10-06T10:00:00Z\n' >> "$SANDBOX/rl/.bionic/docs/record/wave-01/run.log"
+printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-10-06T12:00:00Z\n' "$RL_PRED" >> "$SANDBOX/rl/.bionic/docs/record/wave-01/run.log"
+RL_OUT="$(rl_call "$RL_PLAN" "$SID")"
+expect_eq "11a a predecessor that bound the plan after its launch is in the lineage (so its launched rows are still adopted), and self with it" \
+  "yes yes" \
+  "$(printf '%s\n' "$RL_OUT" | grep -qx "$RL_PRED" && echo yes) $(printf '%s\n' "$RL_OUT" | grep -qx "$SID" && echo yes)"
+expect_eq "11b an UNBOUND caller (no plan) is scoped to self alone — its adopt still reads every roster, as before the wave" \
+  "$SID" "$(rl_call "" "$SID")"
+# The positive beside the negative, on the SAME reader: with a plan that is not a file either, the lineage is self.
+expect_eq "11c a plan that is not a file here is no run to scope to: self alone" \
+  "$SID" "$(rl_call "$SANDBOX/rl/.bionic/docs/plans/epic-01-demo/gone.plan.md" "$SID")"
 
 finish

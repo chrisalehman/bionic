@@ -11,12 +11,12 @@
 #   grant_resolve <path>                 the real location of a path, or a mark that it has none
 #
 # One section per Eval-design row of the spec that names this suite, §G1 to §G10, each built
-# to go red on the planted defect its matrix block names under `fails-when:`. §G11 holds AC-2.2
-# and AC-2.7 where the run works in the main checkout itself: the project's shared directories
+# to go red on the planted defect its matrix block names under `fails-when:`. §G11 holds the
+# run that works in the main checkout itself: the project's shared directories
 # under the main root are no checkout's, and the main root is no one's to delete. §G12 holds
 # the device sinks: a write to /dev/null and its kin is no effect, a delete of one is judged.
-# §G13–§G15 are T11's and T13's (who a fix sends the asker to; which program a word runs).
-# §G16–§G21 are T17's, the review's place-not-spelling findings: every common credential store
+# §G13–§G15 hold who a fix sends the asker to and which program a word runs; §G16–§G21
+# judge by place, not spelling: every common credential store
 # by every spelling (§G16), read lines and the reserved reading of them (§G17), a reader's
 # report bounded by what the lead holds (§G18), the state classes agreeing with patrol.sh's
 # (§G19), no delete of a root itself (§G20), and the one-process resolver (§G21). §G0 is the
@@ -38,14 +38,14 @@
 #     `.bionic/docs/plans/<epic>/`, and the session scratch as the harness spells it
 #     (`/private/tmp/claude-<uid>/<project slug>/<sid>/scratchpad`, research-R2 §3).
 #   * The effect lines are SYNTHESIZED in the reader's interface shape (`W|D<TAB>path`,
-#     `?<TAB>reason<TAB>segment`, plan Interfaces "effects"); the reader itself is T2's and
+#     `?<TAB>reason<TAB>segment`, plan Interfaces "effects"); the reader itself
 #     is not called here, so §G8's table miss hands the decision the line the reader prints
 #     for a command off its pure-reader list.
-#   * The state-file names are the prefixes `.bionic/tmp` holds today (roster-, engaged-,
-#     patrol-) and the two this wave adds (workspaces-, gate-).
+#   * The state-file names are the prefixes `.bionic/tmp` holds (roster-, engaged-,
+#     patrol-, workspaces-, gate-).
 #   * The answer log's path is read from `lib/root.sh` (`answers_path` when present, else
-#     `audit_path`'s directory, where D9 places it), never retyped.
-#   * Every class is handed MORE facts than D4 gives it (`ALL_FACTS`), so a class that took a
+#     `audit_path`'s directory), never retyped.
+#   * Every class is handed MORE facts than its rule gives it (`ALL_FACTS`), so a class that took a
 #     fact meant for another would allow a row that must deny.
 #
 # ANTI-VACUITY (per .claude/rules/test-harness.md, "Anti-vacuity"): every deny row sits in a
@@ -125,7 +125,7 @@ REC=$P/.bionic/docs/record/wave-25-never-paused
 PLAN=$P/.bionic/docs/plans/epic-23/wave-25-never-paused.plan.md
 REPORT=$REC/R1-report.md
 
-# Every fact the hook could know, handed to every class: a class takes only what D4 gives it.
+# Every fact the hook could know, handed to every class: a class takes only what its rule gives it.
 ALL_FACTS="checkout=$WAVE${NL}tree=$T1${NL}tree=$T10${NL}own=$T1${NL}scratch=$S${NL}record=$REC${NL}plan=$PLAN${NL}report=$REPORT"
 LEAD_FACTS="checkout=$WAVE${NL}tree=$T1${NL}tree=$T10${NL}scratch=$S${NL}record=$REC${NL}plan=$PLAN"
 WRITER_FACTS="$ALL_FACTS"
@@ -471,9 +471,8 @@ expect_eq "G8.badcat an unknown category is malformed input, rc 2" "2" \
 
 section "§G10 the answer log is in no workspace"
 
-# The log's path is the project's log directory under the user's home (D9). It is read from
-# the lib that owns it: `answers_path` once the hook row has added it, else the directory of
-# `audit_path` beside which D9 places it.
+# The log's path is the project's log directory under the user's home. It is read from
+# the lib that owns it: `answers_path` when present, else the directory of `audit_path`.
 G10_HOME=$SANDBOX/home
 G10_LOG="$(HOME="$G10_HOME" bash -c '. "$1" >/dev/null 2>&1 || exit 127
 if declare -F answers_path >/dev/null; then answers_path "$2"; else a="$(audit_path "$2")" && printf "%s/permission-answers.log" "${a%/*}"; fi' _ "$ROOT_LIB" "$P")"
@@ -645,10 +644,9 @@ expect_no_regex "G12.20 …and counts no sink among the failing effects" 'more o
 
 section "§G13 a delete outside the delete roots: an agent is sent to the lead, the lead to the human"
 
-# Rule 6's delete fix used to tell every class to ask the lead, the lead included (T11's
-# concern 1). The lead and an unbound session ARE the lead session: there is no lead above
-# them to ask, so their next step is the human. An agent's is still the lead. Same target,
-# same rule, four classes.
+# The lead and an unbound session ARE the lead session: there is no lead above them to
+# ask, so rule 6's delete fix sends them to the human. An agent's is the lead. Same
+# target, same rule, four classes.
 G13_T="/elsewhere/old.txt"
 for cls in lead unbound; do
   case "$cls" in lead) f="$LEAD_FACTS" ;; unbound) f="$UNBOUND_FACTS" ;; esac
@@ -669,7 +667,7 @@ done
 
 section "§G14 which program a word runs is the shared reader's; a match made to refuse stays case-blind"
 
-# Two questions, two rules (wave-25 T13; Chris's Step-4 ruling and A-orch-29). WHICH PROGRAM
+# Two questions, two rules. WHICH PROGRAM
 # a word runs is git-argv.sh's `cmd_word_fold`, the one rule every reader asks: an external
 # program word folds, so `GH` runs gh. A path or an argument matched in order to REFUSE
 # (a credential store, a reserved subcommand) is matched without regard to case, looser
@@ -751,7 +749,7 @@ while IFS='|' read -r runs never; do
   expect_eq "G14.never.1 '$never' runs nothing (the reader does not fold it): no category" "" \
     "$(call grant_reserved Bash "$never")"
 done <<< "$G14_NEVER"
-# …and it is still denied, never allowed: the real effects reader (cmd-class.sh, T2's) marks
+# …and it is still denied, never allowed: the real effects reader (cmd-class.sh) marks
 # the unknown word `?`, and the decision denies it with a fix.
 CMD_LIB="$REPO_ROOT/payload/scripts/lib/cmd-class.sh"
 while IFS='|' read -r runs never; do
@@ -768,7 +766,7 @@ expect_no_regex "G14.src2 …and lower-cases no word itself" "tr '\\[:upper:\\]'
 
 section "§G15 every fix line sends the asker to the one above its own class"
 
-# A fix line never tells an asker to ask itself (T4's concern 2, wave-25 T13). A writer or a
+# A fix line never tells an asker to ask itself. A writer or a
 # read-only agent is sent to the lead. The lead and an unbound session have no lead above
 # them: they are sent to the human. Three fix lines, every class, each row keeping §G7's rule
 # (three fields, one next step).
@@ -797,7 +795,7 @@ done
 section "§G16 every common credential store is refused by any spelling of its path"
 
 # The stores a common tool keeps a secret in by default, at home spelled three ways and
-# capitalised (wave-25 T17, review B3b). The clean rows beside them are the same names one
+# capitalised. The clean rows beside them are the same names one
 # component or one suffix off, so a table that refused every dotted word is red there.
 G16_STORES=".npmrc
 .pypirc
@@ -852,10 +850,10 @@ done
 
 section "§G17 a read changes nothing about the roots; a read that reaches a credential store is reserved"
 
-# The reader's read lines (wave-25 T16's frozen interface): `R<TAB>path` for each file or
+# The reader's read lines: `R<TAB>path` for each file or
 # directory a pure reader reads, `RR<TAB>path` for a read that descends beneath it. The
 # decision accepts them and confines nothing by them; the reserved table reads them, every
-# spelling the hook hands it, with the home directory as a fact (T17, review B3c and S4).
+# spelling the hook hands it, with the home directory as a fact.
 R() { printf 'R\t%s' "$1"; }
 RR() { printf 'RR\t%s' "$1"; }
 expect_eq "G17.1 a read alone allows" "allow" "$(dec writer "$WRITER_FACTS" "$(R /elsewhere/a.txt)")"
@@ -907,7 +905,7 @@ section "§G18 a read-only agent's report is a root only inside what the lead ho
 
 # ADR-042 decision 1: a grant is never wider than its parent. A reader's report counts only
 # when it is strictly inside the run's record directory or the session scratch, the two
-# places the lead holds; anywhere else it contributes no root (T17, review S1).
+# places the lead holds; anywhere else it contributes no root.
 G18_IN="scratch=$S${NL}record=$REC${NL}report=$REC/R2.md"
 expect_eq "G18.1 a report in the record directory: a write to it allows" "allow" "$(dec reader "$G18_IN" "$(W "$REC/R2.md")")"
 expect_eq "G18.2 a report in the scratch: a write to it allows" "allow" "$(dec reader "scratch=$S${NL}report=$S/r.md" "$(W "$S/r.md")")"

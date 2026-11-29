@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/runner-width.test.sh — tests/run.sh takes its job width from the machine's own
-# pressure rung (wave-roster-lifecycle S9, spec AC-15, R4), read against the share's room,
-# gate_width = floor(share × cores ÷ 100) (wave-32 T2; D1, Section 6).
+# pressure rung, read against the share's room,
+# gate_width = floor(share × cores ÷ 100) (Section 6).
 #
 # WHAT CHANGED. `JOBS="${BIONIC_TEST_JOBS:-8}"` — a literal a caller had to notice and set —
 # became `pressure_sample` then `JOBS="$(pressure_level "${BIONIC_TEST_JOBS_CEILING:-8}")"`:
@@ -45,7 +45,7 @@ trap 'rm -rf "$TMPROOT"' EXIT
 
 NOW=1700000000
 
-# THE SHARE AND THE CORES ARE THIS SUITE'S OWN (wave-32 T2; D1). The width a run takes is now
+# THE SHARE AND THE CORES ARE THIS SUITE'S OWN. The width a run takes is now
 # the share's room, gate_width = floor(share × cores ÷ 100), read through the gate's one formula,
 # and the pressure rung reads against it (capped by BIONIC_TEST_JOBS_CEILING when one is named).
 # So every drive below runs under a planted home holding the share file (CLAUDE_CONFIG_DIR, which
@@ -75,7 +75,7 @@ ring_of() {
 # Runs the REAL tests/run.sh --dry-run with the ring, clock and probe pinned so its own
 # internal pressure_sample call agrees with the band the pre-seeded ring already carries.
 #
-# THE CEILING KNOB IS SCRUBBED FIRST, ALWAYS (A-71). Case (c) asserts the DEFAULT ceiling,
+# THE CEILING KNOB IS SCRUBBED FIRST, ALWAYS. Case (c) asserts the DEFAULT ceiling,
 # which is only the default when nothing in the environment names one — and this suite runs
 # under a floor that exports `BIONIC_TEST_JOBS_CEILING=1` to every child, which made 1c read
 # `JOBS=1` and call the runner broken. `env -u` deletes the inherited value; the optional
@@ -140,7 +140,7 @@ section "Section 2: --dry-run writes NOTHING (S25, critic K-4 option 2)"
 # byte-identical afterwards (count AND checksum — a rewrite that happened to keep the
 # same line count would slip past a bare `wc -l`). §2b is the paired POSITIVE: the
 # ORDINARY (non-dry) path this is an exception to must still sample exactly once, or the
-# exception would have quietly swallowed the rule (AC-15) along with the bug.
+# exception would have quietly swallowed the rule along with the bug.
 
 ring_fingerprint() {  # <ring> -> "<byte count> <sha256>", cheap non-vacuity for "unchanged"
   printf '%s %s' "$(wc -c < "$1" | tr -d ' ')" "$(shasum "$1" | awk '{print $1}')"

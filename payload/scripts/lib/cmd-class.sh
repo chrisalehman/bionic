@@ -63,14 +63,6 @@
 # EXPORTS (all take the command as $1; none write outside their own locals):
 #   cmd_strip_heredocs <cmd>  -> the command with every heredoc body removed
 #   cmd_class_lines    <cmd>  -> one "<class><TAB><segment>" line per non-empty segment
-#   cmd_suite_targets  <cmd> [<root>]
-#                             -> for each suite-class segment that names a suite FILE, its
-#                                basename, one per line, in position order and deduplicated.
-#                                `bash tests/a.test.sh && ./tests/run.sh` prints two lines;
-#                                `pytest` and `make test` are suite-class and print none,
-#                                because they name no file this repo budgets by. GIVEN A
-#                                REPO ROOT the answer is scoped to that repo's tests/ and a
-#                                `--dry-run` segment names nothing — see the function.
 #   cmd_suite_claims   <cmd> [<root>]
 #                             -> what each suite-class segment CLAIMS, one
 #                                `<kind>\t<target>\t<run>` line per segment: kind `file`
@@ -96,9 +88,7 @@
 #   cmd_run_norm       <cmd>  -> the RUN a command makes, with its trailing redirections,
 #                                `| tee <path>`, `|& tee <path>` and `|| true` removed and
 #                                its whitespace collapsed, quoted text kept whole (REQ-7, D7).
-#   cmd_runs_norm      <field>-> a `re_executes=` field with each backtick-marked run put
-#                                through the same rule inside its own marks.
-#   CMD_RUN_NORM_AWK          -> the awk text both of those, `classify_argv` below and
+#   CMD_RUN_NORM_AWK          -> the awk text cmd_run_norm, `classify_argv` below and
 #                                hooks/dispatch-preflight.sh's `collapse()` run: one rule,
 #                                pasted into each awk program that needs it, never re-typed.
 #   cmd_backgrounded   <cmd>  -> exit 0 when the TEXT backgrounds it (D8, REQ-6): a bare
@@ -149,11 +139,10 @@
 # word. It deliberately does not use `argv_tok`, which maps a token holding a quoted space to
 # one opaque marker — through it `jest -t 'a b'` and `jest -t 'c d'` would be the same run.
 #
-# ONE TEXT, THREE PROGRAMS. The rule is written once, here, as awk source. `_cmd_class_awk`
-# pastes it in front of its own program and builds LAST_RUN with it (the claim side);
-# `cmd_runs_norm` is what walls.sh runs at its one decode of the declared field; and
+# ONE TEXT, TWO PROGRAMS. The rule is written once, here, as awk source. `_cmd_class_awk`
+# pastes it in front of its own program and builds LAST_RUN with it (the claim side); and
 # hooks/dispatch-preflight.sh pastes it into the lift, whose `collapse()` calls it before a
-# declared run is stored. Three copies of a scanner would disagree the first time one moved.
+# declared run is stored. Two copies of a scanner would disagree the first time one moved.
 #
 # NO APOSTROPHE MAY APPEAR IN THIS TEXT: every program it is pasted into is one single-quoted
 # shell word. The quote characters are written as awk escapes for that reason.
@@ -378,13 +367,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
     }
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function base(p) { sub(/.*\//, "", p); return p }
-    # ONE RUN, ONE SPELLING (REQ-1 AC-1.5). The same collapse
-    # `hooks/dispatch-preflight.sh` applies to an author-marked run before it writes it onto
-    # the roster row (its `collapse()`), so a run typed with wider spacing here and a run
-    # declared with narrower spacing there are the same string when the budget arm compares
-    # them. Two collapses that disagreed would be a budget nobody could satisfy — which is
-    # why both now call `cmdnorm_ws` out of CMD_RUN_NORM_AWK above rather than each typing it.
-    function ws1(s) { return cmdnorm_ws(s) }
     # NON-EXECUTING RUNNER FLAGS (REQ-5, D13). A TABLE, because the difference between
     # reading a suite and running one is a property of the flag and of nothing else: `-n`
     # (and its long spelling) makes the shell parse the file and stop, `--help`/`--version`
@@ -1715,11 +1697,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
             } else
             if (cls == "suite" && LAST_TARGET != "" && !LAST_DRY && (LAST_KIND == "only" || !(tk in tgt_seen))) {
               if (LAST_KIND != "only") tgt_seen[tk] = 1
-              # KIND, TARGET, RUN AND PATH, tab-separated. The shell wrappers are the only
-              # callers: `cmd_suite_claims` scopes the path to a repository and drops it,
-              # `cmd_suite_targets` keeps the basename of the file claims. The path answers
-              # "whose suite is this?", which a basename cannot (critic K-2); the run answers
-              # "which run is this?", which a basename cannot either.
+              # KIND, TARGET, RUN AND PATH, tab-separated. The one shell caller, `cmd_suite_claims`,
+              # scopes the path to a repository and drops it. The path answers "whose suite is
+              # this?", which a basename cannot (critic K-2); the run answers "which run is this?",
+              # which a basename cannot either.
               #
               # THE PATH IS LAST BECAUSE IT IS THE ONLY ONE THAT CAN BE EMPTY, and a tab is an
               # IFS WHITESPACE character: bash `read` folds a run of them into one delimiter,
@@ -1797,39 +1778,6 @@ cmd_run_norm() {  # <command> -> the run it makes: trailing redirections, tee an
   printf '%s' "${1-}" | awk "$CMD_RUN_NORM_AWK"'
     { a[++n] = $0 }
     END { s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "\n" : "") a[i]; printf "%s", cmdnorm_run(s) }'
-}
-
-cmd_runs_norm() {  # <re_executes field, decoded> -> the same field, each marked run normalised
-  # THE DECLARED SIDE OF THE COMPARE (wave-20 T4; REQ-7, D7). walls.sh decodes the row`s
-  # `re_executes=` once per hook call and hands the result here, so the rule that built the
-  # claim is the rule that reads the declaration. The field keeps the author`s backtick
-  # marks, space-joined (A-T1.4), and that is what comes back: each run normalised INSIDE its
-  # own marks, marks kept, one space between. A mark that never closes is not a run, the
-  # same reading `_run_is_declared` gives it.
-  #
-  # THE FORK IS SKIPPED WHEN THE RULE HAS NOTHING TO DO. Every character the rule can act on
-  # is one of `>`, `|` or `&`, or a run of whitespace a collapse would shorten; a field with
-  # none of them is already normal, and the lift writes every field collapsed. The test is
-  # the crude one on purpose, in the posture `cmd_strip_heredocs` takes: when in doubt, ask awk.
-  case "${1-}" in
-    *'>'*|*'|'*|*'&'*|*'  '*|*$'\t'*|*$'\n'*|*$'\r'*) : ;;
-    *) printf '%s' "${1-}"; return 0 ;;
-  esac
-  printf '%s' "$1" | awk "$CMD_RUN_NORM_AWK"'
-    { a[++n] = $0 }
-    END {
-      s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "\n" : "") a[i]
-      out = ""
-      for (;;) {
-        j = index(s, "`"); if (j == 0) break
-        s = substr(s, j + 1)
-        j = index(s, "`"); if (j == 0) break
-        r = "`" cmdnorm_run(substr(s, 1, j - 1)) "`"
-        s = substr(s, j + 1)
-        out = (out == "" ? r : out " " r)
-      }
-      printf "%s", out
-    }'
 }
 
 # ---------- WHAT A COMMAND WRITES (wave-24 T12; REQ-3, D16) ----------
@@ -2925,40 +2873,6 @@ cmd_suite_loop_lines() {  # <command> -> one `bash <path>` line per suite a lite
   # loop pins, nor for a body that reassigns the variable, whose header is not what runs
   # (wave-24 T26). payload/scripts/lib/walls.sh prints this and never reads the loop itself.
   printf '%s' "${1-}" | _cmd_class_awk looplines
-}
-
-cmd_suite_targets() {  # <command> [<repo root>] -> the suite BASENAME each suite-class segment runs
-  # THE FILE HALF OF `cmd_suite_claims`, and nothing else. It is a projection rather than a
-  # second reading for the reason this whole file exists: the scoping rules above are the
-  # kind of thing that drifts the moment they are spelled twice. Callers that budget by
-  # suite FILE — `hooks/dispatch-preflight.sh`'s derivation round-trip, the full-tree arm —
-  # read this; a caller that also holds runner forms reads the claims.
-  local _k _b _r
-  cmd_suite_claims "${1-}" "${2-}" | while IFS=$'\t' read -r _k _b _r; do
-    [ "$_k" = "file" ] || [ "$_k" = "only" ] || continue
-    printf '%s\n' "$_b"
-  done
-  return 0
-}
-
-cmd_whole_run() {  # <command> [<repo root>] -> rc 0 when the command is a whole run of the runner, 1 otherwise
-  # THE ONE JUDGMENT "THIS COMMAND IS A WHOLE RUN" (wave-31 T21; D3, REQ-2; A-orch-51.2): rc 0
-  # exactly when `cmd_suite_targets` prints `run.sh`, the token a bare `tests/run.sh` (or
-  # `bash tests/run.sh`) claims. `--only <names>` claims each name it carries and `--dry-run`,
-  # `-h`, `--help` and `--list` claim nothing, by `cmd_suite_targets`' own arms, so none of the four
-  # is a whole run here, and nothing in this function reads a flag.
-  #
-  # It answers of the command a finished run ran whether that run was the whole runner. `run.sh` is also the token
-  # `payload/scripts/lib/brief.sh` emits for the path-qualified runner in a brief's suite set.
-  #
-  # With a root the script a shell runs is opened and read for what it runs (`bash red.sh`, wave-31
-  # T11), as `cmd_suite_claims` does; without one nothing is opened.
-  case "
-$(cmd_suite_targets "${1-}" "${2-}")
-" in
-    *$'\n'run.sh$'\n'*) return 0 ;;
-  esac
-  return 1
 }
 
 cmd_class() {  # <command> -> the class name, by priority (none when it has none)

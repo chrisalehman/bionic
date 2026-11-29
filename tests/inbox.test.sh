@@ -11,11 +11,11 @@
 # writer is unread, print it, and mark it shown, so the retry passes. `ruling-ack <id>` marks it
 # shown from the writer's side; `rulings <writer>` is the orchestrator's read of the state.
 #
-# SECTIONS. §PUSH (AC-1.1): the push carries the ruling once, on one call, whichever of several
+# SECTIONS. §PUSH: the push carries the ruling once, on one call, whichever of several
 # concurrent calls completes first; the orchestrator's own calls carry nothing and consume nothing.
-# §STATE (AC-1.2): `rulings` reads unread, pushed=, shown= off the roster. §SCOPE (AC-1.3): another
+# §STATE: `rulings` reads unread, pushed=, shown= off the roster. §SCOPE: another
 # writer's call carries nothing; a closed or unknown row is refused at once with the reason.
-# §GUARD (AC-1.4): the commit and `ready`, refused with the ruling unread and passing once shown.
+# §GUARD: the commit and `ready`, refused with the ruling unread and passing once shown.
 #
 # HERMETIC. One model world (tests/lib/world.sh): a throwaway repository with a bound plan, a roster
 # with rows wx-T1 and wx-T2, two row trees, a planted machine and clock, its own gate store. Every
@@ -54,6 +54,7 @@ SPAWN="$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 
 . "$(dirname "$0")/lib/world.sh"
+. "$(dirname "$0")/lib/carry.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
@@ -67,7 +68,7 @@ world_machine 8 8192 40 0.5
 world_clock 1000
 world_cost a.test.sh 5 0.5 5; world_cost b.test.sh 5 0.5 5
 
-# ---------------------------------------------------------------------------- helpers
+# helpers
 # The session every helper below speaks as: the world's, until §CLEAR clears it.
 IN_SID="$WORLD_SID"
 iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -133,9 +134,8 @@ in_walls() {  # <root> <agent_id> <command>
   IN_OUT="$( printf '%s' "$p" | env CLAUDE_PROJECT_DIR="" bash "$WALLS" 2>&1 )"; IN_RC=$?
 }
 
-# `ready` from a row's own tree -> IN_OUT (both streams), IN_RC.
-in_ready() {  # <root> <row>
-  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$SPAWN" ready 2>&1 )"; IN_RC=$?
+in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
+  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$1/.bionic/docs/record/wave-x/run.log")" 1200 bash "$SPAWN" ready )"; IN_RC=$?
 }
 
 W="$(in_world)"
@@ -386,6 +386,8 @@ X_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(x0) the cleared session records a ruling for wx-T2" "$X_ID"
 printf 'ruling/v1|id=r-legacy-1|writer=wx-T2|recorded=1|text=a ruling the roster held\n' >> "$ROSTER"
 SID_A="$WORLD_SID" SID_B="22222222-3333-4444-8555-666666666666"
+# The cleared session bound the run, as one that launched its rows has, by its writer: a bound adopt reads only the run's sessions.
+bind_record_session "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" "$SID_A" engage
 bound_marker "$W" "$SID_B" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md"
 IN_SID="$SID_B"; in_poker "$W" adopt
 expect_contains "(x1) the adopting session adopts wx-T2" "wx-T2 (implementor) from session $SID_A" "$IN_OUT"

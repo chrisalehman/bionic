@@ -28,19 +28,8 @@
 #
 # RENDERED SURFACES. A card prints facts the source does not spell (a task's name, an ask's title),
 # so the sitrep card, the handoff head and the Patrol line are also read as printed, over one
-# fixture run, every line whole (§RENDERED).
-#
-# A CHECK IS A TEST. The Step 2 and Step 3 cards, the Step 2 views and their refusals are drawn over a SYNTHESIZED
-# spec and plan, and every line of the hooks and scripts is read, for the old word "eval" naming a check; the shell
-# builtin of the same spelling and the old heading a page written before the rename still carries pass (§TEST-WORD).
-# The loaded pages define test and eval once each, teach the Test design and the reply words the cards print, and call
-# no check an eval (§TEST-WORD-PAGES).
-#
-# EXITS ON THE PAGES. No rendered page or role file names a non-zero exit code beside an answer that now exits 0
-# (the landing's WAITING, a gate that did not admit a run, a checked advance or the judge that would refuse, the
-# tick's NOTIFY, an early card, a close held before the merge); the record's codes stay. The suite line carries the
-# meant-to-fail word as an assignment leading the suite segment (§EXIT-PAGES). The dispatch page and each of the six
-# role files hold the rule that a check expecting no match ends with `|| true` (§NONE-EXITS-0).
+# fixture run, every line whole (§RENDERED). From §PAGES on, each section reads what the pages say; its comment says
+# what it refuses.
 #
 # FIXTURE FIDELITY (see .claude/rules/test-harness.md, "Fixture fidelity"). §TEXTS reads the
 # shipped files in place. §PLANT and §SENSE are SYNTHESIZED: each copies a shipped surface into
@@ -56,12 +45,13 @@
 #
 # Usage: bash tests/run.sh --only words.test.sh
 #
-# pins: agents-src/blocks/implementor-mechanics.md agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl
+# pins: agents-src/blocks/implementor-mechanics.md agents-src/blocks/plan-edit.md skills/canonical-sdlc/steps/4.md agents-src/templates/skills/canonical-sdlc/steps/4.md.tmpl agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl skills/decision/SKILL.md agents/critic.md agents-src/templates/critic.md.tmpl agents-src/templates/senior-implementor.md.tmpl
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 
@@ -76,7 +66,6 @@ trap 'rm -rf "$TMP"' EXIT
 # line, so an entry names both.
 WORDS_ALLOW="$TMP/allow"
 cat > "$WORDS_ALLOW" <<'WORDS_ALLOW_EOF'
-agents-src/blocks/implementor-mechanics.md agents/implementor.md agents/senior-implementor.md|so a reader can re-run the search|whoever reads the report, not a review
 skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl|a later reader meets a decision|whoever reads the plan later, not a review
 skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl|so every later reader sees a decision|whoever reads the plan later, not a review
 skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl|written for the next reader|whoever reads the spec next, not a review
@@ -299,7 +288,7 @@ wr_row() { printf '| %s | %s | build | %s · complexity: standard | %s | 30 | RE
 {
   printf -- '---\nwave: wave-02-fx\ncanonical_sdlc_version: 15\nrelease: 9.9.0\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n'
   printf 'goals: owed · the user says what they owe (record/owed-test.md)\n---\n# fixture plan\n'
-  printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
+  plan_fixture_head 1
   wr_row T1 4 "The first row" —; wr_row T2 4 "The second row" —
   wr_row T3 8 "Merge it" "approval:release"
   printf '\n## Not Doing\n\n- nothing\n'
@@ -416,13 +405,38 @@ PG_OPEN="$(/usr/bin/grep -F -- 'card.sh opening' "$PG_DIR/SKILL.md" | head -1)"
 expect_nonempty "PG6 the opening line is read from SKILL.md" "$PG_OPEN"
 expect_eq "PG6b …and it spells the rigor as optional, never as required" "1|0" "$(printf '%s\n' "$PG_OPEN" | /usr/bin/grep -c -F 'card.sh opening [<rigor>' || true)|$(printf '%s\n' "$PG_OPEN" | /usr/bin/grep -c -F 'card.sh opening <rigor>' || true)"
 
+section "§ONE-TEST: the decision skill names the orchestrator's own fix; the Step 6 page points to it and states no test of its own"
+
+# The case is one line of the skill's "Whose call it is" section naming the release approval, the working branch, the
+# plan's files, the cap and the verb. The Step 6 page's line on who makes a row names the skill and both marks, and the
+# page holds no sentence granting a row of its own. fails-when: the skill does not name the case, or the Step 6 page
+# states its own rule (a row "you may make alone") or names no pointer.
+OT_SKILL="$REPO/skills/decision/SKILL.md"; OT_S6="$REPO/skills/canonical-sdlc/steps/6.md"
+ot_case() {  # <skill file> -> the line of its "Whose call it is" section that names the orchestrator's own fix
+  awk '$0 == "## Whose call it is" { f = 1; next } f && /^## / { exit } f' "$1" | /usr/bin/grep -F -- '--born own' \
+    | /usr/bin/grep -F 'before the release approval' | /usr/bin/grep -F 'working branch' | /usr/bin/grep -F "plan's rows name" \
+    | /usr/bin/grep -F 'fix-cap:' || true
+}
+ot_points() {  # <step 6 page> -> yes when its row line points to the decision skill with both marks and no own rule stands
+  local l; l="$(/usr/bin/grep -F 'born: own' "$1" | /usr/bin/grep -F 'the `decision` skill' | /usr/bin/grep -F 'born: review S<n> <reach>' || true)"
+  [ -n "$l" ] && [ "$(/usr/bin/grep -c -E 'you may make alone|the one row you may' "$1" || true)" = 0 ] && echo yes
+}
+expect_nonempty "OT1 the decision skill names the case: a fix before the release approval, on the working branch, inside the plan's files and under fix-cap:" "$(ot_case "$OT_SKILL")"
+sed '/--born own/d' "$OT_SKILL" > "$TMP/ot-skill.md"
+expect_eq "OT1b …a copy with that line cut names no case, and the cut landed" "|differs" "$(ot_case "$TMP/ot-skill.md")|$(cmp -s "$OT_SKILL" "$TMP/ot-skill.md" || echo differs)"
+expect_eq "OT2 the Step 6 page points to the decision skill, names both marks, and states no rule of its own" "yes" "$(ot_points "$OT_S6")"
+{ cat "$OT_S6"; echo 'The one row you may make alone is an in-diff finding inside `fix-policy:` and under `fix-cap:`.'; } > "$TMP/ot-own.md"
+expect_eq "OT2b …a copy that states its own rule fails" "" "$(ot_points "$TMP/ot-own.md")"
+sed 's/the `decision` skill/another page/g' "$OT_S6" > "$TMP/ot-nopoint.md"
+expect_eq "OT2c …a copy with no pointer fails, and the plant landed" "|yes" "$(ot_points "$TMP/ot-nopoint.md")|$(/usr/bin/grep -q "another page" "$TMP/ot-nopoint.md" && echo yes)"
+
 # ── §TEST-WORD ───────────────────────────────────────────────────────────────
 section "§TEST-WORD: the cards, their views and refusals, and every line the hooks and scripts print call a check a test"
 
 # A check is a test: deterministic, it passes or it fails. "Eval" names a test of a model, which bionic does not write,
 # so no surface the tool prints may call a criterion's check one. The cards are drawn through the real verb over a
 # SYNTHESIZED spec and plan, each in the shipped shape, the spec written once in the new words and once in the old,
-# since a page written before the rename must draw the same card. The printed lines are read in place.
+# since a page in the old words must draw the same card. The printed lines are read in place.
 # fails-when: the card, a reply word, a refusal or a report prints the old word for a check.
 tw_word() { awk '{ l = tolower($0); if (l ~ /(^|[^a-z0-9_$-])evals?([^a-z0-9_=-]|$)/) print }'; }   # lines naming the old word
 tw_new() { awk '{ l = tolower($0); if (l ~ /(^|[^a-z0-9_$-])tests?([^a-z0-9_=.-]|$)/) print }'; }   # lines naming the new word
@@ -493,8 +507,8 @@ expect_empty "TW4b …and offers no view of the checks, by either word" "$(print
 
 # THE PRINTED LINES. Every shell file of the hooks and the scripts, read as §TEXTS reads one: a comment is cut, every
 # printed string and every line of code is read. The shell builtin is the same four letters, so `eval` as a command, the
-# word followed by a quoted or expanded argument, passes; a line naming it any other way, or reading the old heading of
-# a page written before the rename, is answered by an allow entry, which must still match its line (TW6).
+# word followed by a quoted or expanded argument, passes; a line naming it any other way, or reading an old page's
+# heading, is answered by an allow entry, which must still match its line (TW6).
 TW_ALLOW="$TMP/tw-allow"
 cat > "$TW_ALLOW" <<'TW_ALLOW_EOF'
 payload/scripts/lib/cmd-class.sh|exec|eval|source|if|the builtin, named among the words that move or replace the shell
@@ -610,8 +624,8 @@ printf '\nPLANT-2 a command the gate does not admit exits 75 with the line to ru
 expect_eq "EX0 the planted copies are refused at both plants (the control for EX1)" "2" "$(ex_hits "$EXP" | /usr/bin/grep -c 'PLANT-[12]' || true)"
 expect_empty "EX1 no shipped page or role file names a refused exit" "$(ex_hits "$REPO")"
 expect_nonempty "EX2 the pages are read: the dispatch page, every role file and the survival text are in the set" "$(words_surfaces "$REPO" | /usr/bin/grep -c -E '^(skills/canonical-sdlc/dispatch|payload/context/survival|agents/[a-z-]+)[.]md$' | /usr/bin/grep -x 8 || true)"
-expect_eq "EX3 the codes that are still true stay on the dispatch page: a red landing's 1 and a stall's 70" "1|1" \
-  "$(/usr/bin/grep -c -F '(exit 1, the row back' "$PG_DIR/dispatch.md" || true)|$(/usr/bin/grep -c -F '(exit 70)' "$PG_DIR/dispatch.md" || true)"
+expect_eq "EX3 the codes that are still true stay on the dispatch page: a queued row's 0 and a refusal's 1 or 2" "1|1" \
+  "$(/usr/bin/grep -c -F '(exit 0): the row is queued, not landed' "$PG_DIR/dispatch.md" || true)|$(/usr/bin/grep -c -F 'exit 1 or 2, nothing queued' "$PG_DIR/dispatch.md" || true)"
 EX_WORD='BIONIC_EXPECT=red tests/run.sh --only'
 for f in skills/canonical-sdlc/dispatch.md payload/context/survival.md agents/implementor.md agents/senior-implementor.md; do
   expect_eq "EX4 $f teaches the word on the suite segment itself, never on the cd" "1|0" \
@@ -630,6 +644,117 @@ NEP="$TMP/nep"
 for f in $NE_FILES; do
   mkdir -p "$NEP/${f%/*}"; /usr/bin/grep -v -E 'expects no match.*[|][|] true' "$REPO/$f" > "$NEP/$f"
   expect_eq "NE $f holds the rule, and the copy with its line cut holds none" "1|0" "$(ne_count "$REPO/$f")|$(ne_count "$NEP/$f")"
+done
+
+section "§READ-IN-PLACE: the skill page, the operational rules and the Step 2 and Step 3 pages say the criteria are read in the spec"
+# fails-when: one of the four pages does not say where the criteria are read, or a page teaches a copy of them into the
+# plan. The plant is a copy of the Step 3 page with the copy taught, which the same search refuses.
+RP_PAGES="SKILL.md operational-rules.md steps/2.md steps/3.md"
+rp_copy() { /usr/bin/grep -n -i -E '(copy|copies|copied)[^.]*(test design|criteria)[^.]*(into|in) the plan' "$@" /dev/null || true; }
+for f in $RP_PAGES; do
+  expect_eq "RP $f says the criteria are read in place in the spec" "1" \
+    "$(/usr/bin/grep -c -F 'read in place in the spec' "$PG_DIR/$f" | awk '{ print ($1 > 0) }')"
+done
+mkdir -p "$TMP/rp"; cp "$PG_DIR/steps/3.md" "$TMP/rp/3.md"; printf '\nPLANT copy the Test design table into the plan.\n' >> "$TMP/rp/3.md"
+expect_eq "RP-copy a page teaching a copy into the plan is refused, and no shipped page teaches one" "1|" \
+  "$(rp_copy "$TMP/rp/3.md" | /usr/bin/grep -c PLANT)|$(cd "$PG_DIR" && rp_copy $RP_PAGES)"
+
+section "§EDIT-TOOL: Steps 3 and 4 hold the rule, and every printed line that says to edit the plan carries the one phrase"
+# fails-when: a form prints "edit the deps cell" and names no tool, or a page of Steps 3 and 4 lacks the rule. A printed
+# line is a shell line not a comment; one saying edit, in any form, carries PLAN_EDIT_HOW, the one constant. The pages
+# carry its value, rendered into them from one block. The plant is a copy of walls.sh with a bare form added.
+ET_HOW="$( . "$REPO/payload/scripts/lib/plan-read.sh" >/dev/null 2>&1; printf '%s' "${PLAN_EDIT_HOW:-}")"
+expect_eq "ET-0 the phrase is one constant, naming the Write or Edit tool and the seal a shell write trips" "1|1" \
+  "$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'the Write or Edit tool')|$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'a shell write of the plan trips the seal')"
+ET_FORMS="hooks/poker/*.sh hooks/session-poker.sh payload/scripts/lib/stop.sh payload/scripts/lib/walls.sh payload/scripts/lib/write-gate.sh payload/scripts/lib/units.sh payload/scripts/card.sh"
+et_edits() { /usr/bin/grep -n -i -E '(^|[^A-Za-z_])edit(s|ed|ing)?([^A-Za-z_]|$)' "$@" /dev/null | /usr/bin/grep -v -E '^[^:]+:[0-9]+:[[:space:]]*#' || true; }
+et_bare() { et_edits "$@" | /usr/bin/grep -v -F 'PLAN_EDIT_HOW' || true; }
+ET_ALL="$(cd "$REPO" && et_edits $ET_FORMS)"
+expect_ne "ET-1 the forms are read: printed lines saying edit are found" "0" "$(printf '%s\n' "$ET_ALL" | /usr/bin/grep -c . || true)"
+expect_empty "ET-2 every printed line saying edit carries the phrase" "$(cd "$REPO" && et_bare $ET_FORMS)"
+mkdir -p "$TMP/et"; cp "$REPO/payload/scripts/lib/walls.sh" "$TMP/et/walls.sh"
+printf '\necho "PLANT edit the deps cell of T1 in the plan to: T2"\n' >> "$TMP/et/walls.sh"
+expect_eq "ET-3 a planted bare form is refused by the same search" "1" "$(et_bare "$TMP/et/walls.sh" | /usr/bin/grep -c PLANT)"
+for f in steps/3.md steps/4.md; do
+  expect_eq "ET-4 $f holds the rule from its one block, with the phrase" "1|1" \
+    "$(/usr/bin/grep -c -F 'PLAN-EDIT-BEGIN' "$PG_DIR/$f")|$(awk '/PLAN-EDIT-BEGIN/ { on = 1 } /PLAN-EDIT-END/ { on = 0 } on' "$PG_DIR/$f" | /usr/bin/grep -c -F -- "$ET_HOW")"
+done
+
+section "§CLEAN-FIRST: four pages put the clean design first"
+# fails-when: a page lacks its sentence, or the skill page's rule is not the paragraph after No ceremony.
+CF="$TMP/cf"; mkdir -p "$CF"
+cf_has() { /usr/bin/grep -c -F -- "$2" "$1" || true; }
+cf_cut() { /usr/bin/grep -v -F -- "$2" "$1" > "$CF/cut" || true; cf_has "$CF/cut" "$2"; }
+cf_next() { awk -v h="$2" 'f && NF { print; exit } index($0, h) == 1 { f = 1 }' "$1"; }   # <file> <start> -> next paragraph
+CF_RULE='**The clean design first.**'
+while IFS='|' read -r f p; do
+  expect_eq "CF $f holds \"$p\"; its cut copy none" "1|0" "$(cf_has "$REPO/$f" "$p")|$(cf_cut "$REPO/$f" "$p")"
+done <<'CF_EOF'
+skills/decision/SKILL.md|whether the thing should exist at all
+skills/decision/SKILL.md|is option 1 and the default recommendation
+skills/decision/SKILL.md|is labelled a fallback and says what it leaves in place
+skills/decision/SKILL.md|whose options are all patches says so in its first sentence
+skills/canonical-sdlc/SKILL.md|A patch on the existing design is a fallback, named as one
+agents/critic.md|names the design that removes its cause
+agents/senior-implementor.md|a cleaner design makes needless, say so by message before you build
+CF_EOF
+CF_NEXT="$(cf_next "$PG_DIR/SKILL.md" '**No ceremony.**')"
+expect_nonempty "CF-0 the paragraph after No ceremony is read" "$CF_NEXT"
+cf_rule() { [ "${1#"$CF_RULE"}" != "$1" ] && echo 1 || echo 0; }
+/usr/bin/grep -v -F -- "$CF_RULE" "$PG_DIR/SKILL.md" > "$CF/sk" || true
+expect_eq "CF-1 the rule is the paragraph after No ceremony; in the cut copy it is not" "1|0" \
+  "$(cf_rule "$CF_NEXT")|$(cf_rule "$(cf_next "$CF/sk" '**No ceremony.**')")"
+
+section "§LANDS-ONCE: the dispatch page, the scaffold, the six role files and a rendered brief say the landing is the run, ready answers QUEUED and ends the writer's work, and a return reaches the writer"
+# fails-when: a page, a role file or a rendered brief lacks one of its sentences (its copy with the line cut holds none), the
+# page's owed line is not the one the code prints, a backgrounded call is left without its foreground wait, or a page asks
+# for a landing suite green at the commit. The plant is a copy of the dispatch page with that ask appended, which the same
+# search finds, so an empty readback of the shipped pages is a result and not a search that reads nothing.
+LO="$TMP/lo"; mkdir -p "$LO"
+lo_has() { /usr/bin/grep -c -F -- "$2" "$1" || true; }   # <file> <phrase> -> lines holding it
+lo_cut() { /usr/bin/grep -v -F -- "$2" "$1" > "$LO/cut" || true; lo_has "$LO/cut" "$2"; }
+lo_ask() { /usr/bin/grep -n -i -E 'green at (your|the) commit' "$@" /dev/null || true; }
+LO_ROLES="agents/auditor.md agents/critic.md agents/implementor.md agents/researcher.md agents/senior-implementor.md agents/test-runner.md"
+for f in $LO_ROLES; do
+  for p in 'Lands-on: the suites the landing runs, once, at your commit' 'it answers QUEUED (queued, not landed): report, stop' 'a return comes by message with reason and log' 'a foreground until-loop on its output file until it ends, never a turn end'; do
+    expect_eq "LO $f holds \"${p:0:48}\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
+  done
+done
+for f in skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/SKILL.md; do
+  for p in '# the landing runs these once, within Suites:' 'ready --within <seconds>  # last act; answers QUEUED'; do
+    expect_eq "LO-scaffold $f holds \"${p:0:40}\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
+  done
+done
+while IFS='|' read -r p; do
+  expect_eq "LO-page the dispatch page holds \"${p:0:48}\"; its cut copy none" "1|0" "$(lo_has "$PG_DIR/dispatch.md" "$p")|$(lo_cut "$PG_DIR/dispatch.md" "$p")"
+done <<'LO_EOF'
+The landing is the run of the row's `Lands-on:` suites, once
+the writer does not run them at that commit first
+a call the tool moves to the background is waited on in a foreground until-loop on its output file until it ends, never by ending the turn
+prints `QUEUED <row> <commit> — …` (exit 0): the row is queued, not landed
+The tick says `LANDED <row> <commit>` once
+is `RETURNED <row> <why> <log>` and wakes the watch: SendMessage its writer the reason and the log
+LO_EOF
+LO_CODE="$(/usr/bin/grep -c -F 'owed="stop $5"' "$REPO/payload/scripts/lib/line.sh" || true)"
+expect_eq "LO-owed the code's owed line is \`stop <name>\`, and the page's is the same line, never the old \`complete task\` form" "1|1|0" \
+  "$LO_CODE|$(lo_has "$PG_DIR/dispatch.md" 'landed <row> <commit> — owed: stop <name>')|$(lo_has "$PG_DIR/dispatch.md" 'then stop <name>')"
+cp "$PG_DIR/dispatch.md" "$LO/dispatch-plant.md"; printf '\nPLANT run each Lands-on suite green at your commit, then say ready.\n' >> "$LO/dispatch-plant.md"
+expect_eq "LO-ask a page asking for a landing suite green at the commit is refused; no shipped page or role file asks" "1|" \
+  "$(lo_ask "$LO/dispatch-plant.md" | /usr/bin/grep -c PLANT)|$(cd "$REPO" && lo_ask skills/canonical-sdlc/*.md skills/canonical-sdlc/steps/*.md agents/*.md payload/context/*.md)"
+# A writer may read only its brief: the verb renders one over §RENDERED's run, and the wall's reader drops the note.
+printf '\n## T2 — The second row\n\nRulings: none.\n\nsuites: a.test.sh, b.test.sh\n' >> "$WR_P"
+wr_poke brief T2 lo-T2 > /dev/null; LO_BF="$WR_R/.bionic/docs/record/wave-02-fx/briefs/lo-T2.md"
+expect_eq "LO-brief a rendered brief's Lands-on line says the landing runs its suites once" "0|Lands-on: a.test.sh, b.test.sh  # the landing runs these once" \
+  "$WR_RC|$(/usr/bin/grep '^Lands-on:' "$LO_BF")"
+expect_eq "LO-brief-b …and the one reader lands on the suites alone" "lands_on=a.test.sh,b.test.sh" \
+  "$(. "$REPO/payload/scripts/lib/brief.sh" >/dev/null 2>&1; brief_contract "$(cat "$LO_BF")" | /usr/bin/grep '^lands_on=')"
+
+section "§COMMENT-RULE: both writer role files say a comment states the present rule and history goes in the commit message"
+# fails-when: a writer role file lacks either half (its copy with the line cut holds none).
+for f in agents/implementor.md agents/senior-implementor.md; do
+  for p in 'A comment states the present rule' 'history goes in the commit message'; do
+    expect_eq "CR $f holds \"$p\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
+  done
 done
 
 finish

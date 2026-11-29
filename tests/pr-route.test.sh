@@ -123,9 +123,7 @@ prr_reap() {
 # The suite's own trap, set after the world's, so it calls the world's cleanup itself once the strays are ended.
 trap 'prr_reap; ! declare -F _world_cleanup >/dev/null || _world_cleanup' EXIT
 
-# ============================================================
 section "§CONSENT: publish checks the release approval at the working head before any network"
-# ============================================================
 # fails-when: publish pushes or calls the host with no release approval, or with one at a head the working head moved
 # past with code.
 prr_case consent-none
@@ -182,9 +180,7 @@ expect_eq "CN-11 with the seal held past the wait publish exits 2, refused in th
 expect_eq "CN-12 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
-# ============================================================
 section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
-# ============================================================
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
 # head, the run's log holds no published event of part pr with its address, branch, head and base, the local main moves,
 # a second publish at one head pushes or opens anything, or a new approved head opens a second request.
@@ -200,7 +196,7 @@ expect_eq "OP-2 the bare remote holds the working branch at the working head" "$
 expect_eq "OP-3 the stand-in's log holds one create, against main from the working branch" "1|1" \
   "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_gh_log | /usr/bin/grep -c "^pr create --base main --head $DOOR_BRANCH " | tr -d ' ')"
 expect_contains "OP-4 the run's log holds the request as a published event of its own part" \
-  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(cat "$L")"
+  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 expect_eq "OP-5 the local integration branch points where it did before the route" "$OP_MAIN" \
   "$(git -C "$R" rev-parse --verify -q refs/heads/main)"
 # The second call meets an unreachable remote: a push or a call to the host would fail it.
@@ -216,11 +212,9 @@ prr_publish
 expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new head, the request is kept: no second create" \
   "0|$OP_H2|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
-  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L")"
+  "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
 
-# ============================================================
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
-# ============================================================
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the project, the
 # release and the plan's title, a count under Testing, Review, Known limits or Decision records differs from the
 # reader's, or a summary with an empty section or a count the facts do not state is opened.
@@ -270,9 +264,7 @@ prr_publish
 expect_eq "BD-7 a summary with an empty section is refused, naming it: exit 2, no push, no create, no request" \
   "2|yes|main||0" "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'What changed' && echo yes)|$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
-# ============================================================
 section "§FAIL: a failed push or request exits non-zero with the cause and leaves an ask for the person"
-# ============================================================
 # fails-when: publish exits 0 on a failed push or create, prints no cause, opens no ask, opens one that waits on an
 # event, writes a request into the run's log, or the sitrep reads delivered.
 prr_fail_reads() {  # <id> <the case> <cause> -> the failure's assertions on the case at hand
@@ -307,9 +299,7 @@ prr_publish
 expect_eq "FL-3 once the host answers, publish exits 0, records the request and closes the ask" "0|1|" \
   "$DOOR_RC|$(prr_pr_events)|$(bash "$PRR_READER" "$P" asks | /usr/bin/grep '|key=pr:wave:01-x|')"
 
-# ============================================================
 section "§STATE: the reader answers the run's request, and the stand-in answers its state and merges it three ways"
-# ============================================================
 # fails-when: `reader pr` answers before the publish or answers nothing after it; the stand-in answers a state the
 # request is not in, a merge commit with other parents, a squash that is not one commit holding the head's tree, a
 # close that moves the remote; or any of them moves the local integration branch.
@@ -348,9 +338,7 @@ prr_gh pr view "$PRR_URL1" --json state,mergeCommit
 expect_eq "ST-6 closed: CLOSED with no merge commit, the remote's main where it was" \
   '0|{"state":"CLOSED","mergeCommit":null}|'"$ST_MAIN" "$DOOR_RC|$DOOR_OUT|$(git -C "$B" rev-parse --verify -q refs/heads/main)"
 
-# ============================================================
 section "§SEEN: one reader says whether the working branch is merged, read on the remote and from the host"
-# ============================================================
 # fails-when: the reader answers merged while neither the working head nor the host's merge commit is on the fetched
 # remote branch; answers unmerged after a merge commit or a squash the remote holds; reads a closed request as open or
 # opens no ask for it; writes an ask or fetches without --fetch; or the local integration branch moves.
@@ -404,9 +392,7 @@ prr_seen --fetch
 expect_eq "SN-10 never fetched: unread (2), origin/main names no commit; with --fetch and no request, unmerged (1)" "2|yes|1|yes" \
   "$SN_RC|$DOOR_RC|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -q 'no pull request of' && echo yes)"
 
-# ============================================================
 section "§OPEN-ONLY: with the pull request open and unmerged, close-out holds and lands nothing (AC-14.3)"
-# ============================================================
 # fails-when: close-out's run exits 0, or the log gains a landing of the integrate row, while neither the working head
 # nor the host's merge commit is on the remote's integration branch; or check reads a merge the remote does not hold, or
 # misses one it does; or anything moves the local integration branch. No fetch is typed here: close-out makes its own.
@@ -445,9 +431,7 @@ prr_close run
 expect_eq "OO-6 closed unmerged: run holds naming it, lands nothing, and the person's ask is open" "2|yes|0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1 was closed unmerged" && echo yes)|$(prr_landed)|$([ -n "$(prr_ask pr-closed:wave:01-x)" ] && echo yes)"
 
-# ============================================================
 section "§GATE: step 8's gate asks the same reader of a landing it holds"
-# ============================================================
 # fails-when: at Step 8 a landing of the integrate row stands for a merge the remote does not hold and the gate owes
 # nothing, or it owes the merge once the remote holds it.
 # FIXTURE FIDELITY: §OPEN-ONLY's Step-8 fixture, given the facts the earlier steps owe at the working head (a passing
@@ -534,9 +518,7 @@ prr_log_step() {
 }
 prr_close_out() { cat "$R/.bionic/tmp/close-${WORLD_SID:0:8}.out" 2>/dev/null; }
 
-# ============================================================
 section "§WAIT: while the pull request is open each pass fetches and stays quiet, and the merge wakes it (AC-10.5)"
-# ============================================================
 # fails-when: a pass wakes or rests while the request is open and unmerged; a pass makes no fetch, so origin/main stays
 # behind the remote; the pass after the merge stays quiet; a request closed unmerged keeps the watch passing instead of
 # resting on the person's ask; or a pass fetches while the request is closed.
@@ -576,9 +558,7 @@ expect_eq "WT-6 …the next pass rests: the run waits only on the person, who ru
 expect_eq "WT-6b …and makes no fetch: origin/main stays where the last look left it, behind the remote's main" "$WT_SEEN|no" \
   "$(prr_origin)|$([ "$(prr_origin)" = "$(prr_bare_main)" ] && echo yes || echo no)"
 
-# ============================================================
 section "§MERGE: the pass that sees the merge lands the integrate row and the run reads delivered (AC-14.2)"
-# ============================================================
 # fails-when: after the stand-in merges into the bare remote, the next pass leaves the integrate row unlanded or the run
 # at step 8; lands it at a commit the remote's main does not hold; moves the local main; leaves close-out's account
 # unwritten; or, with the close held, wakes on every pass over the same hold.
@@ -610,9 +590,7 @@ expect_eq "MG-6b …nothing landed, the run still at step 8, close-out's refusal
 prr_pass
 expect_eq "MG-7 …the next pass over the same hold is quiet: the hold was told once" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
 
-# ============================================================
 section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and says once which rows are out (AC-8.1, AC-8.2)"
-# ============================================================
 # fails-when: the pass that sees the merge runs the close while the close row's writer is live (the integrate row lands,
 # the run reads delivered, or close-out's account is written); that pass wakes nobody, or its wake names no row; the
 # next pass over the same facts wakes again; or, the writer gone, the close writes into the continuation the close
@@ -657,9 +635,7 @@ expect_eq "MO-4 the writer gone: the next pass closes the run, the integrate row
 expect_eq "MO-5 …and the continuation the close row's writer wrote stands as written" "$MO_CK" \
   "$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 
-# ============================================================
 section "§MERGE-LOOK: a pass over an unchanged run with the request open asks the host alone, and the merge is still read (AC-5.2)"
-# ============================================================
 # fails-when: the pass after the host merges the request reads the run as open; the pass over an unchanged run runs the
 # tick again (the gate's judging passes are counted: none); a pass over an unchanged run makes no fetch, so the merge
 # is not reached; an input the tick reads moves and the pass does not run the tick (a denied request is not told); or
@@ -740,6 +716,7 @@ prr_watch_world lookfresh
 git -C "$R" fetch --quiet origin
 printf 'run/v1|ev=standing|head=%s|suite=a.test.sh|lines=3|log=/rec/line/T1-a-%s.log|at=2026-10-06T10:00:00Z\n' \
   "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
+seal_fixture "$P" "$L"
 LK_FR_BEFORE="$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^line-told-')"
 : > "$WORLD_ROOT/lookfresh.look"
 prr_look_pass lookfresh 1
@@ -749,15 +726,16 @@ expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its
 prr_look_pass lookfresh 2
 expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is quiet, and judges nothing, runs no status pass and no facts answer" \
   "$PRR_QUIET|0 0 0" "$PASS_RC|$(prr_look_n lookfresh 2 gate) $(prr_look_n lookfresh 2 status) $(prr_look_n lookfresh 2 facts)"
+# A red planted by hand after the seal is a change the seal does not cover, so the run's seal holds the close.
+printf 'run/v1|ev=standing|head=%s|suite=b.test.sh|lines=2|log=/rec/line/T1-b-%s.log|at=2026-10-06T11:00:00Z\n' \
+  "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
-# The red is planted by hand, so the run's seal holds the close; the merge is read all the same, and the wake says so.
+# The merge is read all the same, and the wake says the close is held.
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
   "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - close-out held' && echo yes)"
 
-# ============================================================
 section "§TAG: the close tags the merge once the release is approved, and never moves a tag (AC-21.1, AC-21.2)"
-# ============================================================
 # fails-when: the close of a merged, approved run leaves the remote with no tag, or one at a commit other than the
 # merge's; makes a tag with no release approval in the log, no release named, or the merge not seen; moves a tag that
 # stands elsewhere, here or on the remote, or says nothing of it; a refused push leaves a tag made, the run closed, or no
@@ -855,9 +833,7 @@ prr_pass
 expect_eq "TG-13 the push can be made: the next pass closes the run and the remote holds the tag at the merge commit" \
   "n=9 state=delivered|$TG_TIP" "$(prr_log_step)|$(prr_tag_there)"
 
-# ============================================================
 section "§WALL: publish is the orchestrator's verb"
-# ============================================================
 # fails-when: the Bash wall's reader of the verbs a writer may not call does not read publish as one, or reads a verb
 # the writer may call (rulings) as one.
 WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; r=$?; printf "%s|%s" "$r" "$_WALL_POKER_VERB"' \
@@ -867,9 +843,7 @@ expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb o
   "$(WL 'bash hooks/session-poker.sh publish')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
 
-# ============================================================
 section "§STRAY: nothing a world of this suite started outlives the suite"
-# ============================================================
 # fails-when: a regression run a world's tick started detached (§MERGE's merge-held world) is still alive when the
 # suite ends, waiting on a gate whose world is about to go.
 # A stand-in named as a world's regression run, so the reading is proved to see one before it is trusted to see none.

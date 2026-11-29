@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/roots.test.sh — payload/scripts/lib/roots.sh: one resolver per root, and the
-# consumers that move when a root moves (epic-22 wave-01, REQ-N1; AC-N1.1/N1.3; ADR-003).
+# consumers that move when a root moves.
 #
 # WHAT IT OWNS. Two questions the static pin in tests/cross-gate-agreement.test.sh §Roots
 # cannot answer. §Roots counts DEFINITIONS — it proves there is one `docs_root` in the tree
@@ -414,7 +414,7 @@ section "2c — the governing-skill hook SCAFFOLDS under docs-root: (the live de
 # missing one frontmatter flag proves nothing about the scaffold. The session id is pinned
 # in the environment as well as the payload because `session_id` prefers the environment,
 # and an unpinned call would engage against the id of whatever session is running the suite.
-# IT ALSO OPENS WITH `## Goal`, for the same reason: K5.4 (wave-01 task 21) made that the
+# IT ALSO OPENS WITH `## Goal`, for the same reason: K5.4 made that the
 # first section every canonical-sdlc artifact carries, and content without it meets this
 # hook's own write refusal before the scaffold at `exit 0` is ever reached.
 

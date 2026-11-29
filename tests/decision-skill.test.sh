@@ -48,7 +48,7 @@ LABELS='Goal Options Recommendation Significance'
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ── extractors and predicates ────────────────────────────────────────────────
+# ── extractors and predicates
 
 # layout <file> -> the body of the file's first ```text fence: the shape, as the skill shows it.
 layout() {
@@ -154,7 +154,7 @@ points_ok() {
   grep -q 'the `decision` skill' "$1" && ! grep -qiE 'strategic|tactical|share a turn|stop and surface|judgment call|reversible call' "$1"
 }
 
-section "§ONE-RULE — the rule stands in the decision skill; three pages point to it (AC-25.1, AC-25.2)"
+section "§ONE-RULE — the rule stands in the decision skill; four pages point to it (AC-25.1, AC-25.2, AC-21.1)"
 expect_nonempty "R0: the rule's section is read from the real skill" "$(sect "$SKILL" 'Whose call it is')"
 expect_true "R1: the skill names all seven acts" whose_ok "$SKILL"
 for w in 'push' 'tag' 'merge' 'rewrite of history' 'git identity' 'home config' 'waiver'; do
@@ -162,7 +162,7 @@ for w in 'push' 'tag' 'merge' 'rewrite of history' 'git identity' 'home config' 
   expect_true "R2: the copy without '$w' carries the plant" grep -q ZZZ "$TMP/no-$w.md"
   expect_false "R2: …and fails the seven-acts pin" whose_ok "$TMP/no-$w.md"
 done
-for pg in skills/canonical-sdlc/SKILL.md skills/canonical-sdlc/steps/2.md skills/canonical-sdlc/dispatch.md; do
+for pg in skills/canonical-sdlc/SKILL.md skills/canonical-sdlc/steps/2.md skills/canonical-sdlc/steps/6.md skills/canonical-sdlc/dispatch.md; do
   expect_true "R3: $pg points to the decision skill and holds no test of its own" points_ok "${REPO}/$pg"
   { cat "${REPO}/$pg"; echo 'A strategic choice gets a question.'; } > "$TMP/own.md"
   expect_false "R3: …a copy that states its own test fails" points_ok "$TMP/own.md"

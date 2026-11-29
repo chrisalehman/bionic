@@ -4,62 +4,23 @@
 #     . "$(dirname "$0")/lib/resolve-roots.sh"
 #     . "$(dirname "$0")/lib/assert.sh"      # from tests/*.test.sh
 #
-# WHAT IT OWNS.
-#
-#   section <name>        opens a section that MUST assert something
-#   setup_section <name>  opens a section exempt from that rule (fixture building)
-#   ok <msg>              record a pass (or a named fail, while TF_ROW_GUARD's
-#                         function prints a reason: THE ROW GUARD, beside ok() below)
-#   no <msg> [detail]     record a fail
-#   advise <msg> <reading> <cmd>...  record an ADVISORY row: it prints the
-#                         reading and the reference it is read against, and it
-#                         moves NO counter and NO verdict. See THE ADVISORY ROW
-#                         below for what belongs in one.
-#   THE GENERIC ASSERTION FAMILY — the thirteen names below are the framework's
-#   and no suite's (A-16, spec AC-12). Every one reports through ok/no, so the
-#   counters and the section floor see it.
-#
-#   expect_eq <msg> <expected> <actual>          string equality
-#   expect_ne <msg> <not-expected> <actual>      string inequality
-#   expect_true <msg> <cmd>...                   command exits 0 (output silenced)
-#   expect_false <msg> <cmd>...                  command exits non-zero (silenced)
-#   expect_contains <msg> <needle> <haystack>    literal substring present
-#   expect_absent <msg> <needle> <haystack>      literal substring absent
-#   expect_match <msg> <glob> <actual>           GLOB match (not a regex)
-#   expect_no_match <msg> <glob> <actual>        GLOB non-match
-#   expect_regex <msg> <ERE> <actual>            ERE match, unanchored
-#   expect_no_regex <msg> <ERE> <actual>         ERE non-match
-#   expect_status <msg> <expected> <actual>      exit status equality
-#   expect_empty <msg> <value>                   value is the empty string
-#   expect_nonempty <msg> <value>                value is not the empty string
-#   anchor [-E] <file> <pattern> <count>  the PRECONDITION of a mutation: the
-#                               pattern still matches exactly <count> lines of
-#                               <file>. Call it BEFORE the grep -v / sed that
-#                               builds the mutant.
-#   require_helpers <name>...   explicit presence guard (kept for the two suites
-#                               that already call it)
-#   finish                close the last section, fail every section that asserted
-#                         nothing, print the tally, exit by FAIL
+# WHAT IT OWNS: section, setup_section, ok, no <msg> [detail] (records a fail),
+# advise, the thirteen generic expect_* assertions, anchor, log_untag,
+# require_helpers and finish. Each one's usage is the comment above its
+# definition, and every assertion reports through ok/no, so the counters and the
+# section floor see it.
 #
 # THE COUNTERS AND ok/no ARE DEFINED HERE, UNCONDITIONALLY. This file is the ONE
-# definition of PASS/FAIL/TOTAL and of what counts as a result (D1). It does not
-# DEFER: a suite that defines its own `ok()`/`no()` or resets its own counters at
-# column 0 is REFUSED by the adoption wall (`_tf_adoption_wall`, below) and
-# never runs — as is a suite that does not adopt this file at all. The runner
-# asks it before launching a suite and this file asks it at load.
+# definition of PASS/FAIL/TOTAL and of what counts as a result. It does not
+# DEFER: a suite that shadows them, or does not adopt this file at all, is
+# refused (the adoption wall's rule, below).
 #
-# ── THE GENERIC FAMILY: SEMANTICS, ARGUMENT ORDER, AND THE OLD SPELLINGS ─────
+# ── THE GENERIC FAMILY: SEMANTICS, ARGUMENT ORDER, AND THE OLD SPELLINGS
 #
-# Before this file owned them, 53 suites carried 37 distinct private `expect_*`
-# spellings between them. Thirteen of those are GENERIC — they say nothing about
-# bionic, only about strings, commands, patterns and exit statuses — and those
-# thirteen are now defined here, once. Regex matching is on that list rather than
-# left private (A-S1b-2, resolved by the orchestrator 2026-09-06 as option 2):
-# eight suites need it, so leaving it out would have made the ownership boundary
-# a loophole for exactly the duplication this wave removes. The other 24 are
-# suite-specific (expect_finding,
-# expect_audit_line, expect_block, expect_allow, …); they are built on ok/no,
-# they stay local to the suite that needs them, and they stay legal.
+# Thirteen assertions are GENERIC — they say nothing about bionic, only about strings, commands,
+# patterns and exit statuses, regex matching among them — and they are defined here, once. A
+# suite-specific one (expect_finding, expect_audit_line, expect_block, expect_allow, …) is built
+# on ok/no, stays local to the suite that needs it, and stays legal.
 #
 # ARGUMENT ORDER is `<label> <expected> <actual>` throughout, which is what the
 # tree already did unanimously: expected-side first for eq/ne/status, needle
@@ -68,17 +29,14 @@
 # `<label> <actual> <ERE>`) were outvoted 11 to 2 and were renamed onto
 # `expect_regex` by S9b; no `expect_match` call survives in either file.
 #
-# SEMANTICS are the tree's most common definition of each name, measured:
+# SEMANTICS:
 #
 #   expect_true / expect_false SILENCE the command they run (stdout AND stderr).
-#     17 of 20 private definitions of expect_true do, and 6 of 9 of expect_false.
 #     A command whose output you want to assert on should be captured into a
 #     variable and asserted with expect_contains — not run through expect_true.
 #
 #   expect_contains / expect_absent take a LITERAL substring, implemented with a
-#     quoted `case` glob rather than `grep -F`. The tree is split almost evenly
-#     (10 `case` to 9 `grep -qF` for contains), and the two agree on every
-#     single-line needle. `case` is chosen because it is exact substring
+#     quoted `case` glob rather than `grep -F`, because `case` is exact substring
 #     semantics: `grep -F` reads a newline in the needle as pattern alternation,
 #     so a multi-line needle matches too eagerly under contains and, worse, too
 #     eagerly under absent. It also keeps expect_absent the exact complement of
@@ -86,44 +44,35 @@
 #     exits 141 under pipefail on a large producer).
 #
 #   expect_match / expect_no_match take a GLOB, not a regex — `[[ $actual == $pat ]]`
-#     with the pattern unquoted. 11 of 14 private definitions of expect_match are
-#     this, and all 8 of expect_no_match are; between them they carry 266 call
-#     sites against 75 for the regex spellings. Anchoring is implicit: the glob
-#     must match the WHOLE value, so a substring test needs `*needle*`.
+#     with the pattern unquoted. Anchoring is implicit: the glob must match the
+#     WHOLE value, so a substring test needs `*needle*`.
 #
 #   expect_regex / expect_no_regex take an EXTENDED regular expression and are
 #     UNANCHORED: `needle` matches "a needle here" with no `.*` on either side.
-#     This is the semantics of the tree's `expect_matches` (5 definitions, 25 call
-#     sites), and it is a genuinely different matcher from expect_match — a glob
-#     reads `[0-9]+` as a literal bracket expression followed by a literal plus.
-#     Pick expect_regex when the pattern needs a quantifier, alternation or an
-#     anchor; pick expect_match when a `*needle*` says it.
+#     It is a different matcher from expect_match — a glob reads `[0-9]+` as a
+#     literal bracket expression followed by a literal plus. Pick expect_regex
+#     when the pattern needs a quantifier, alternation or an anchor; pick
+#     expect_match when a `*needle*` says it.
 #
-#     The value is matched with a HERESTRING, never `printf ... | grep -q`. Two
-#     suites spell their private expect_matches as a pipeline, and under
-#     `pipefail` that reports FAILURE on a value the pattern matches, as soon as
-#     the value outgrows the 64 KiB pipe buffer: grep leaves early and the
-#     producer takes EPIPE. The status is 141 when the producer dies by SIGPIPE
-#     and 1 when bash reports the write error instead — it varies with the
-#     producer, the size and whether a trap is installed, so only "non-zero" is
-#     stable. Either way the assertion says FAIL and the code is fine.
-#     framework.test.sh §10 pins both halves. Capture the value, then match it.
+#     The value is matched with a HERESTRING, never `printf ... | grep -q`: under
+#     `pipefail` a pipeline reports FAILURE on a value the pattern matches as soon
+#     as the value outgrows the 64 KiB pipe buffer, because grep leaves early and
+#     the producer takes EPIPE (141 by SIGPIPE, or 1 by a write error, so only
+#     "non-zero" is stable). framework.test.sh §10 pins both halves. Capture the
+#     value, then match it.
 #
 #   expect_status compares two exit statuses as strings, expected first.
 #
 # THE OLD SPELLINGS — `old -> canonical`. No aliases are defined here.
-#   expect_equal -> expect_eq — pure rename (stop-check, 4 call sites; its
-#     failing arm also printed a diff, which is detail text, not semantics).
+#   expect_equal -> expect_eq — pure rename.
 #   expect_matches -> expect_regex — PURE rename, same ERE semantics, same
-#     argument order (execution-recorder, interpreter-pin, session-sweeper,
-#     stop-check, stop-guard; 25 call sites). The two pipeline spellings
-#     (interpreter-pin, session-sweeper) lose their 141 exposure in the move.
+#     argument order.
 #   expect_nomatch -> NOT a rename: it takes a FILE rather than a string
-#     (preflight-probe, 14 call sites). Stays local under its own name.
+#     (preflight-probe). Stays local under its own name.
 #   expect_absent_ug -> NOT a rename: it pins /usr/bin/grep on purpose, because
 #     the shell `grep` on this machine skips hidden directories (cross-gate).
 #
-# ── THE ANCHOR: THE PRECONDITION OF A MUTATION (AC-29, S19) ──────────────────
+# ── THE ANCHOR: THE PRECONDITION OF A MUTATION
 #
 # A suite that proves an assertion DISCRIMINATES builds a mutant: it strips or
 # rewrites one line of a shipped source file with `grep -v` or `sed`, drives the
@@ -133,10 +82,6 @@
 # a mutation whose anchor moved is byte-identical to the shipped file. The mutant
 # is then a control, the row below it goes green, and the suite reports that a
 # check discriminates when nothing was ever mutated.
-# That is the shape this helper makes free.
-#
-#   anchor <file> <pattern> <count>       <pattern> is a FIXED STRING
-#   anchor -E <file> <ERE> <count>        <pattern> is an EXTENDED regular expression
 #
 # THE DEFAULT IS FIXED-STRING because that is what a maintainer means by "this
 # line is still here": most anchors are a sentence or an assignment quoted out of
@@ -156,14 +101,14 @@
 # MATCHING USES THE SUITE'S OWN `grep`, the same binary the doctoring line uses,
 # so the anchor and the mutation cannot disagree about what the pattern means.
 #
-# THE ANCHOR MUST MATCH AT LEAST AS STRICTLY AS THE MUTATION (A-35a, S19c). A
+# THE ANCHOR MUST MATCH AT LEAST AS STRICTLY AS THE MUTATION. A
 # fixed-string anchor is a SUBSTRING test, so it still matches a line that has
 # drifted by one leading space — while a whole-line-anchored `sed 's/^exact$/…/'`
 # or `grep -vx` no-ops on that same line. Anchor a whole-line mutation with `-E`
 # and the mutation's own `^…$`, or the precondition is weaker than the thing it
 # is the precondition for and the green it gives is worth nothing.
 #
-# THE THREE SHAPES (wave-35 T3; D16). The form above is checked only when its
+# THE THREE SHAPES. The form above is checked only when its
 # suite runs, and a row that edits the anchored file lands without running that
 # suite. A shaped anchor names a file RELATIVE TO THE ROOT (the directory holding
 # tests/lib/) and a text, both LITERALS in the source, so
@@ -185,7 +130,7 @@
 # has shaped anchors: what anchors.sh extracts from the file equals what ran from
 # it, and a call with a variable for its file or text is named as NONLITERAL.
 #
-# EVERY MUTATION ANCHOR IN THE SUITES IS A SHAPED CALL (wave-35 T23; D16, AC-7.1, AC-7.3). The legacy
+# EVERY MUTATION ANCHOR IN THE SUITES IS A SHAPED CALL. The legacy
 # `anchor [-E] <file> <pattern> <count>` above is neither extracted, checked at a landing nor indexed,
 # and it stays for two things only: framework.test.sh's own tests of it against synthetic fixture files,
 # and a precondition on a value a suite derives at run time,
@@ -193,7 +138,7 @@
 # shell, once per declaration: not in a command substitution, not in a loop, not under an `if` whose
 # condition is the machine's, or `finish`'s agreement row reads a call that never ran or ran twice.
 #
-# ── ASSERTION DISCIPLINE ─────────────────────────────────────────────────────
+# ── ASSERTION DISCIPLINE
 #
 # PAIRED POSITIVE. A negative assertion — "this string is absent", "this set is
 # empty", "this file does not exist" — passes just as loudly when the mechanism
@@ -209,31 +154,27 @@
 # renderer was given, or against a non-truncating surface, and let the render
 # assertion pin only the framing.
 #
-# ── THE ADVISORY ROW: A READING, NOT A VERDICT (T24, wave-16 D13/Δ12) ─────────
+# ── THE ADVISORY ROW: A READING, NOT A VERDICT
 #
-# A SUITE MAKES TWO KINDS OF CLAIM AND THE TALLY USED TO WELD THEM INTO ONE
+# A SUITE MAKES TWO KINDS OF CLAIM, AND ONE TALLY WOULD WELD THEM INTO ONE
 # NUMBER. An ARTIFACT claim is about the code: deterministic, reproducible on any
 # machine, and the thing a gate exists to hold. An ENVIRONMENT claim is about the
 # machine that happened to run it — "this drive finished in under two seconds" —
 # and it is true or false about the hardware, the load and the hour, not about
 # the tree. Welded together, a FAIL cannot say which kind it is, so a human
 # adjudicates every red; and that is precisely the work the gate was built to
-# remove. Three waves of "red, but actually fine" taught the author to override
-# the gate, each override correct and the sum fatal.
+# remove.
 #
 # SO AN ENVIRONMENT CLAIM GETS ITS OWN LINE KIND. `advise` prints the reading it
 # took and the reference it was read against, says whether the reading was within
 # that reference, and stops there:
 #
-#   ADVISORY: within   16.2 the two report loops ... - 0.826s against AC-6.1's
-#                      ruled 2 seconds ...
+#   ADVISORY: within   16.2 the two report loops ... - 0.826s against a ruled 2s ...
 #   ADVISORY: exceeded 16.8 the whole hook ... - 17.623s against a 10s contract ...
 #
 # The kind is neither `PASS:` nor `FAIL:`, so `^ADVISORY: ` counts every advisory
 # row a suite took and `^ADVISORY: exceeded ` counts the ones that went past their
-# reference. That is the marker a later gate reads to report "N/N gating, M
-# advisory exceeded" (chartered, 1.8.4); nothing reads it yet, and the row is
-# already worth its line to the human who reads the output.
+# reference; tests/run.sh counts both into its `Advisory:` line.
 #
 # IT MOVES NOTHING. Not PASS, not FAIL, not TOTAL, not the suite's exit status.
 # An advisory row cannot turn a suite red and cannot turn one green.
@@ -263,7 +204,7 @@
 # else, and no suite's stdout carries a line starting `ADVISORY: ` from any other
 # source.
 #
-# ── HELPER DERIVATION (AC-14) ────────────────────────────────────────────────
+# ── HELPER DERIVATION
 #
 # Every suite here runs under `set -uo pipefail` with NO `-e`, so a call to an
 # assertion helper that was never defined is a silent `command not found` on
@@ -277,7 +218,7 @@
 # `require_helpers a b c` form stays for the two suites that call it, and for
 # names the derivation cannot see.
 
-# ── counters: the ONE definition ─────────────────────────────────────────────
+# ── counters: the ONE definition
 PASS=0
 FAIL=0
 TOTAL=0
@@ -298,7 +239,7 @@ case "$_TF_LIB" in
   *)  _TF_LIB="$(cd "$(dirname "$_TF_LIB")" 2>/dev/null && pwd)/$(basename "$_TF_LIB")" ;;
 esac
 
-# ── section state ────────────────────────────────────────────────────────────
+# ── section state
 _TF_SECTION=""        # name of the open section, empty when none
 _TF_SECTION_KIND=""   # assert | setup
 _TF_SECTION_ROWS=0    # assertions recorded since the section opened
@@ -317,7 +258,7 @@ _tf_close_section() {
   _TF_SECTION_ROWS=0
 }
 
-# _tf_progress <name> — THE RUN SEEN WHILE IT RUNS (wave-30 T8; Δ5a, AC-3.8). When tests/run.sh
+# _tf_progress <name> — THE RUN SEEN WHILE IT RUNS. When tests/run.sh
 # hands its workers a progress file (`_BIONIC_TEST_PROGRESS_FILE`, the private name it trades
 # BIONIC_TEST_PROGRESS for, so a nested run never writes to it), each section boundary appends one
 # line, `<UTC>TAB<suite file>TAB§<section>`, AS the section opens: a suite whose output the runner
@@ -358,8 +299,8 @@ setup_section() {
   echo "── $1 (setup)"
 }
 
-# ── assertions ───────────────────────────────────────────────────────────────
-# THE ROW GUARD (wave-27 T80). A suite whose rows can stand on a fixture that was never made
+# ── assertions
+# THE ROW GUARD. A suite whose rows can stand on a fixture that was never made
 # names a guard function in TF_ROW_GUARD, called with the row's label. While the guard prints a
 # reason, every row this file would record as a pass — ok and each expect_* through it — is
 # recorded as a fail by its own name, carrying the reason, so no row passes having tested
@@ -476,6 +417,9 @@ expect_empty() { if [ -z "${2:-}" ]; then ok "$1"; else no "$1" "expected no out
 # expect_nonempty <label> <value>
 expect_nonempty() { if [ -n "${2:-}" ]; then ok "$1"; else no "$1" "expected a non-empty value, got nothing"; fi; }
 
+# log_untag — its input with each line's seal tag (lib/seal.sh) dropped.
+log_untag() { sed -E 's/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/|/g'; }
+
 # anchor [-E] <file> <pattern> <expected-count> — the precondition of a mutation.
 # Call it immediately BEFORE the `grep -v` / `sed` that builds the mutant. See the
 # docblock above for why a mutation whose anchor moved proves nothing.
@@ -492,12 +436,9 @@ anchor() {
   _got="$(grep -c "$_mode" -- "$_pat" "$_file" 2>/dev/null)"
   _got="$(printf '%s' "${_got:-0}" | tr -cd '0-9')"
   [ -n "$_got" ] || _got=0
-  # THE DETAIL BRANCHES ON THE DIRECTION (review-c C-7). Fewer than declared is
-  # the moved anchor: the mutation is a no-op and everything under it reads the
-  # shipped file. MORE than declared is the opposite failure — `grep -v` strips
-  # two lines and `sed` rewrites both, which the COUNT, NOT PRESENCE paragraph
-  # above already says. One string covering both told the reader the wrong half
-  # of the time.
+  # THE DETAIL BRANCHES ON THE DIRECTION. Fewer than declared is the moved
+  # anchor: the mutation is a no-op. MORE than declared is the opposite failure
+  # (COUNT, NOT PRESENCE, above).
   if [ "$_got" = "$_want" ]; then
     ok "$_name"
   elif [ "${_got:-0}" -lt "${_want:-0}" ] 2>/dev/null; then
@@ -507,7 +448,7 @@ anchor() {
   fi
 }
 
-# THE SHAPED ANCHOR (wave-35 T3; D16) — see THE THREE SHAPES in the docblock above. The count is
+# THE SHAPED ANCHOR — see THE THREE SHAPES in the docblock above. The count is
 # payload/scripts/lib/anchors.sh `anchors_found`, the rule `anchors check` applies at a landing, so the
 # run and the landing cannot read one anchor two ways. Each call run from the suite's own file is
 # recorded for the agreement row `finish` prints.
@@ -560,7 +501,7 @@ _tf_anchor_shaped() {  # file|fn|insert <file> <text> … (the shapes above)
   esac
 }
 
-# THE AGREEMENT (D16): what anchors.sh extracts from this suite's file is what the suite ran from it.
+# THE AGREEMENT: what anchors.sh extracts from this suite's file is what the suite ran from it.
 # One row, only when either side is non-zero, so a suite with no shaped anchor prints its old tally.
 _tf_anchor_agree() {
   local rel ext lit run nl nx nr miss over
@@ -583,19 +524,17 @@ _tf_anchor_agree() {
 }
 _tf_anchor_say() { awk -F'\t' '{ printf "%s%s %s \047%s\047%s", s, $1, $2, $3, ($4 == "-" ? "" : " in " $4); s = "; " }'; }
 
-# ── the tally ────────────────────────────────────────────────────────────────
+# ── the tally
 #
 # finish — closes the open section, turns every section that asserted nothing
-# into a named FAIL (AC-13), fails a suite that asserted nothing AT ALL, prints
+# into a named FAIL, fails a suite that asserted nothing AT ALL, prints
 # the tally with `sections=N setup=M`, and exits by FAIL. Call it as the last
 # line of a suite instead of a hand-rolled `[ "$FAIL" -eq 0 ]`.
 #
-# THE WHOLE-SUITE FLOOR (review-a A-4). AC-13 closes lie class 3 per SECTION; it
-# said nothing about a suite that opens none. Such a suite has an empty
-# `_TF_EMPTY`, `FAIL=0`, and exits 0 — and tests/run.sh judges on rc and prints
-# `✓ PASS`, so `0/0 passed` counts toward `Gating: N passed`. A result that
-# covered nothing claimed a covered environment, which is the lie this wave
-# exists to close, one level up from the section. The reachable shape is not a
+# THE WHOLE-SUITE FLOOR. The section floor holds per SECTION; a suite that opens
+# none has an empty `_TF_EMPTY`, `FAIL=0`, and exits 0 — and tests/run.sh judges on rc
+# and prints `✓ PASS`, so `0/0 passed` counts toward `Gating: N passed`. A result that
+# covered nothing would claim a covered environment. The reachable shape is not a
 # hand-written empty suite: it is an early `exit 0` on a missing fixture tool,
 # or a migration that leaves a file with its sections stripped.
 #
@@ -605,11 +544,9 @@ _tf_anchor_say() { awk -F'\t' '{ printf "%s%s %s \047%s\047%s", s, $1, $2, $3, (
 # refuses. TOTAL is what a result is made of, so TOTAL is what is floored.
 #
 # THE ADVISORY FIELD IS CONDITIONAL, and that is not cosmetics. A suite that took
-# no advisory reading prints the tally it has always printed, byte for byte, so
-# nothing downstream that ever learned this line's shape has to be taught the new
-# one for a change it did not make. A suite that DID take readings says so, and
-# says how many went past their reference - which is the count the chartered
-# gate (1.8.4) will read.
+# no advisory reading prints the tally without it, byte for byte, so nothing
+# downstream that reads this line's shape has to learn a second one. A suite that
+# DID take readings says so, and says how many went past their reference.
 finish() {
   local name suite adv=""
   _tf_close_section
@@ -637,17 +574,13 @@ TF_EMPTY_SECTIONS
   exit 0
 }
 
-# ── helper presence ──────────────────────────────────────────────────────────
+# ── helper presence
 
 # require_helpers <name>... -> exit 1, naming every undefined one, if any name
 # passed is not a defined shell function. Call it once, after every assertion
 # helper the suite defines for itself has been defined.
 #
-# IT NEEDED NOTHING FOR `advise` (T24). It carries no list of its own — it tests
-# whatever names it is handed — so `require_helpers advise` already worked the day
-# the name existed. What DID need teaching is the derivation below, which owns a
-# name family rather than a list, and `_tf_owned_names`, which the adoption wall
-# reads.
+# It carries no list of its own: it tests whatever names it is handed.
 require_helpers() {
   local missing="" name
   for name in "$@"; do
@@ -667,21 +600,19 @@ require_helpers() {
 # line, or the first word after ; & | ( ) { } or then/else/elif/do/if/while/
 # until/!.
 #
-# IT ALSO PRINTS THE TWO RECORDS THE ADOPTION WALL READS (S10), because one
+# IT ALSO PRINTS THE TWO RECORDS THE ADOPTION WALL READS, because one
 # scanner is the point: a second one would skip heredocs differently on the day
 # it mattered.
 #
 #   TOPDEF <name>   a function definition at COLUMN 0 — the shadow that replaces
 #                   the framework's own for the rest of the suite. Every TOPDEF
 #                   is also a DEF; an indented or subshell-scoped definition is
-#                   a DEF and NOT a TOPDEF (A-29).
+#                   a DEF and NOT a TOPDEF.
 #   TOPSET <name>   a counter reset (`PASS=0`, `FAIL=0`, `TOTAL=0`) on a line
 #                   that BEGINS with one, including the `PASS=0; FAIL=0` form.
 #   SOURCES assert.sh   the suite sources this framework, outside a heredoc.
 #   USES finish     the suite calls `finish` in command position, outside a
-#                   heredoc. Together these two are the ADOPTION half of AC-12
-#                   (K-7): the wall used to enforce only that a suite may not
-#                   SHADOW the framework, never that it must adopt it.
+#                   heredoc. Together these two are the wall's ADOPTION half.
 _tf_scan() {
   awk '
     # hdtag(s) — THE HEREDOC TAG OPENED BY THIS LINE, or "". QUOTE- AND
@@ -831,16 +762,14 @@ _tf_scan() {
   ' "$1"
 }
 
-# ── the adoption wall's rule (S10, spec AC-12) ───────────────────────────────
+# ── the adoption wall's rule
 #
 # THE RULE. A suite is refused when its source carries, at COLUMN 0 and outside
 # any heredoc body, a definition of a name THIS FILE owns, or a counter reset
-# (`PASS=0` / `FAIL=0` / `TOTAL=0`). tests/run.sh asks `_tf_adoption_wall`
-# before it launches a suite, and this file asks it at load of the suite that
-# sourced it; the rule lives here, beside the scanner it reads and the names it
-# protects.
+# (`PASS=0` / `FAIL=0` / `TOTAL=0`). The rule lives here, beside the scanner it
+# reads and the names it protects.
 #
-# WHY COLUMN 0 (A-29). A top-level definition REPLACES the framework's function
+# WHY COLUMN 0. A top-level definition REPLACES the framework's function
 # for the whole suite; an indented or subshell-scoped one cannot. The standing
 # example is tests/dispatch-preflight.test.sh r24e, which redefines ok/no and the
 # counters inside a `( … )` to prove expect_eq's failure path is not vacuous —
@@ -848,23 +777,18 @@ _tf_scan() {
 # refuse.
 #
 # THE TWO EXEMPTIONS, therefore:
-#   - an INDENTED or SUBSHELL-SCOPED redefinition (r24e's probe);
-#   - a definition inside a HEREDOC BODY (A-10b) — tests/framework.test.sh
+#   - an INDENTED or SUBSHELL-SCOPED redefinition;
+#   - a definition inside a HEREDOC BODY — tests/framework.test.sh
 #     plants suites carrying `ok()`, `no()` and `PASS=0` through heredocs, so a
 #     scanner that read heredoc bodies would refuse the framework's own suite
 #     first.
 # A suite-specific helper under a name this file does NOT own is not shadowing
-# and stays legal (A-16): `expect_finding`, `expect_audit_line` and the other
-# 24 one-offs are built on ok/no and belong to the suite that needs them.
+# and stays legal (THE GENERIC FAMILY, above).
 #
-# AND THE OTHER HALF: A SUITE MUST ADOPT (critic K-7). Refusing a shadow is only
-# half of "one framework, adopted by every suite". Nothing required a roster
-# suite to source this file or to call `finish`, so a suite spelling its helpers
-# `t_ok`/`t_no` and its counters `P`/`F`, printing its own tally, passed the
-# wall untouched — the exact state AC-12 exists to make impossible, while §13's
-# `0 refused` read as proof it already was. That every suite adopted was once only
-# a measurement (the migration tasks' one-time greps), not a mechanism.
-# It is a mechanism now.
+# AND THE OTHER HALF: A SUITE MUST ADOPT. Refusing a shadow is only half of "one
+# framework, adopted by every suite": a suite spelling its helpers `t_ok`/`t_no` and its
+# counters `P`/`F`, printing its own tally, shadows nothing, so a roster suite must also
+# source this file and call `finish`.
 
 # _tf_owned_names — the names this framework owns. READ FROM THIS FILE at call
 # time, never hand-listed: every `expect_*` it defines at column 0, plus the six
@@ -895,7 +819,7 @@ _tf_adoption_refusal() {
       "$suite" "$bad" "$_TF_LIB"
     return 0
   fi
-  # THE ADOPTION HALF, ASKED SECOND (critic K-7). Shadowing is reported first
+  # THE ADOPTION HALF, ASKED SECOND. Shadowing is reported first
   # because it is the more specific finding and the one a reader fixes first; a
   # suite can be in both states and one line is enough to refuse it.
   case "$scan" in
@@ -913,7 +837,7 @@ _tf_adoption_refusal() {
     "$suite" "$unadopted" "$_TF_LIB"
 }
 
-# _tf_adoption_wall <suite> — THE WALL'S ONE LINE (wave-27 T81). Prints
+# _tf_adoption_wall <suite> — THE WALL'S ONE LINE. Prints
 # `adoption wall: <refusal>` and returns 1 when the rule above refuses <suite>;
 # prints nothing and returns 0 when it does not. Its two callers are tests/run.sh,
 # which asks it once per roster line before launching the suite, and this file at
@@ -927,26 +851,22 @@ _tf_adoption_wall() {
   return 1
 }
 
-# The load-time derivation (AC-14). Runs once, here, for whatever suite sourced
+# The load-time derivation. Runs once, here, for whatever suite sourced
 # this file. A suite the framework cannot read cannot be certified by it, so an
 # unreadable $0 is an error and not a silent skip.
 #
-# WHAT IT CAN AND CANNOT SEE (Step-5 audit §5.1, substance finding 1). It derives
+# WHAT IT CAN AND CANNOT SEE. It derives
 # the FRAMEWORK'S OWN name family and nothing else: `_tf_scan` records a CALL
 # only for `ok`, `no`, `advise`, `anchor` and `expect_[a-z_]+` — lower-case and
 # underscores,
 # so `expect_case2` is outside it too. A suite that calls a vanished helper under
-# any other name is invisible here. The walk demonstrated the consequence live:
-# an undefined `walk_vanished_helper` inserted above `finish` left
-# docs-pins.test.sh reporting `107/107 passed, 0 failed`, rc=0, with the
+# any other name is invisible here: the suite reports every row passed, rc=0, with the
 # diagnostic only on stderr.
 #
-# SO A HAND-RUN HAS INTERPRETER PARITY, NOT VERDICT PARITY. AC-2 makes the
-# hand-run a first-class path by re-executing it under /bin/bash
-# (tests/lib/resolve-roots.sh). What it does NOT give it is the runner's
-# stderr-strict arm, which is what catches that class at RUNTIME — under
-# `tests/run.sh` the suite above is red; typed at a prompt, nothing says so. That
-# is a boundary neither AC-2 nor AC-14 states, and a reader debugging by hand
+# SO A HAND-RUN HAS INTERPRETER PARITY, NOT VERDICT PARITY. A hand-run is re-executed
+# under /bin/bash (tests/lib/resolve-roots.sh), but it does not get the runner's
+# stderr-strict arm, which is what catches that class at RUNTIME — under `tests/run.sh`
+# the suite above is red; typed at a prompt, nothing says so. A reader debugging by hand
 # should know which half of the verdict they are getting.
 _tf_require_derived_helpers() {
   local src="$1" scan calls defs name missing=""
@@ -959,10 +879,7 @@ _tf_require_derived_helpers() {
   defs="$(echo "$scan" | sed -n 's/^DEF //p' | sort -u)"
   for name in $calls; do
     type -t "$name" >/dev/null 2>&1 && continue
-    # A HERESTRING, not `echo | grep -q` — the form this file bans twice, at :100
-    # and :332, and the form it was written in on the load path of every suite
-    # (review-a A-6). Harmless today, since $defs is a few hundred bytes of the
-    # suite's own function names, and wrong in the file that says so.
+    # A HERESTRING, not `echo | grep -q`: the form this file bans.
     grep -qx -- "$name" <<<"$defs" && continue
     missing="$missing $name"
   done
@@ -974,7 +891,7 @@ _tf_require_derived_helpers() {
 }
 
 # THE DERIVATION IS FOR SUITES. tests/run.sh sources this file too — for the
-# scanner the adoption wall reads (S10) — and it is not a suite: it has no
+# scanner the adoption wall reads — and it is not a suite: it has no
 # assertion calls to derive, and dying at its load would take the whole run with
 # it. The runner is the ONE exception, recognised by its own name, so nothing in
 # the environment can turn this off for a suite. The label is `run[.]sh`, the same match:
@@ -985,11 +902,8 @@ case "${0##*/}" in
   *)      _tf_require_derived_helpers "${0:-}" ;;
 esac
 
-# THE WALL AT LOAD (wave-27 T81). The adoption wall once lived in tests/run.sh
-# alone, so a suite typed at a prompt was never asked: a private `ok()` in a
-# suite was green at every hand-run and refused only in the full run. The suite
-# that sourced this file is now asked here, before its first row, and refused in
-# the runner's own line. ITS DOMAIN IS THE RUNNER'S: a roster suite is a
+# THE WALL AT LOAD. The suite that sourced this file is asked here, before its first row,
+# and refused in the runner's own line, as the full run would refuse it. ITS DOMAIN IS THE RUNNER'S: a roster suite is a
 # `*.test.sh`, so a driver script another suite writes to source this file for
 # its helpers (one that never calls `finish`, by design) is not a suite and is
 # not asked. It runs AFTER the derivation, so a suite that both shadows and calls

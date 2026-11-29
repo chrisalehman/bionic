@@ -8,14 +8,11 @@
 #            value and a caller's own `at=` are refused; LOG_AT stamps the line when in the shape, is refused
 #            when not, and only the files its list names set it, each for its reason.
 #   §LOAD    a shell already holding the field reader and the tree library still gets the landing library from log.sh.
-#   §TYPES   a hyphenated type no list holds and a retired word are refused; each of the 30 listed types is accepted,
-#            and the list holds those thirty and no more.
-#   §SEAL    each append is checked against the run's seal, written, and sealed again: an append to a sealed run
-#            leaves it clean; a hand change to the log or the plan is marked changed at the next append, whose line
-#            still lands, and no later append clears the mark; an open run with no seal is sealed as found, once,
-#            with one hand line `what=seal` ahead of the caller's; a closed run and a dry call seal nothing as found;
-#            an epic's log and a tree's linked spelling find their plan; a held lock leaves the line unsealed and
-#            owed beside the seal, so it reads clean; eight racing appends leave the run clean.
+#   §TYPES   a hyphenated type no list holds and a retired word are refused; each of the 33 listed types is accepted,
+#            and the list holds those thirty-three and no more.
+#   §SEAL    a tagged append leaves a sealed run clean; a hand change reads changed and appends clear nothing; an open
+#            run with no seal, or an earlier-shape one, is sealed as found once, with one `what=seal` line; a closed run
+#            and a dry call are not; an epic's log and a tree's link find their plan; a held lock costs nothing.
 #
 # FIXTURE FIDELITY. The log is a real file in a scratch directory; only its path is synthesized. §SEAL's world is a
 # real `git init` with a real linked worktree, and its hand changes are the shell writes a person would type.
@@ -66,13 +63,13 @@ refused "a retired type" settled row=T1
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
   approval proof finding waiver decision order bind handoff dispatch tree born ask stop debt \
-  abandon cancel hand drop ruling; do
+  abandon cancel hand drop ruling batch drain; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
-expect_eq "thirty-one types were driven" 31 "$n"
+expect_eq "thirty-three types were driven" 33 "$n"
 # shellcheck disable=SC2086
 set -- $LOG_TYPES
-expect_eq "the list is closed at thirty-one: the sealing adds no type" 31 "$#"
+expect_eq "the list is closed at thirty-three: the sealing adds no type" 33 "$#"
 
 section "SEAL"
 # A real repository: the plan in plans/e/, its log in record/w/, the seal in the repository's .git.
@@ -90,31 +87,29 @@ sealed() {  # an open run at step 4, sealed clean as it stands
 unsealed() {  # <log lines> -> the run with no seal
   seal_remove "$WP"; printf '# plan\n' > "$WP"; printf '%s\n' "$1" > "$WL"
 }
-mark() { grep -hE '^(state|what|how)=' "$SH/w.plan.md".*.seal 2>/dev/null | paste -sd' ' -; }
 sealings() { /usr/bin/grep -c '^run/v1|ev=hand|what=seal|' "$1"; }
 
 sealed
 RUN_LOG="$WL" log_append dispatch row=T1; rc=$?
 expect_status "an append to a sealed run exits 0" 0 "$rc"
-expect_regex "and lands" '^run/v1\|ev=dispatch\|row=T1\|at=' "$(tail -n 1 "$WL")"
-expect_eq "and is sealed with the run, which verifies clean" clean "$(seal_verify "$WP")"
-expect_eq "the seal holds the log's length after the append" "log_len=$(wc -c < "$WL" | tr -d ' ')" \
+expect_regex "and lands, its tag before its instant" '^run/v1\|ev=dispatch\|row=T1\|seal=[0-9.]+\|at=' "$(tail -n 1 "$WL")"
+expect_eq "and is the tool's, so the run verifies clean" clean "$(seal_verify "$WP")"
+expect_eq "and the check moved the vouched length over it" "log_len=$(wc -c < "$WL" | tr -d ' ')" \
   "$(grep -h '^log_len=' "$SH/w.plan.md".*.seal)"
 
 sealed; printf 'run/v1|ev=abandon|at=2026-11-01T00:00:01Z\n' >> "$WL"
 RUN_LOG="$WL" log_append dispatch row=T2; rc=$?
 expect_status "an append after a hand line exits 0" 0 "$rc"
 expect_regex "and its line still lands" 'row=T2\|' "$(tail -n 1 "$WL")"
-expect_eq "the hand line is caught at the check and marked in the seal" "state=changed what=log how=added" "$(mark)"
+expect_eq "the hand line is caught at the check" "changed what=log how=added" "$(seal_verify "$WP")"
 RUN_LOG="$WL" log_append dispatch row=T3
 expect_regex "a later honest append lands" 'row=T3\|' "$(tail -n 1 "$WL")"
-expect_eq "and does not clear the mark" "state=changed what=log how=added" "$(mark)"
-expect_eq "so the run reads changed though its files match the seal" "changed what=log how=added" "$(seal_verify "$WP")"
+expect_eq "and does not clear it" "changed what=log how=added" "$(seal_verify "$WP")"
 
 sealed; printf '| T9 | x |\n' >> "$WP"
 RUN_LOG="$WL" log_append dispatch row=T4
 expect_regex "an append after a hand edit of the plan lands" 'row=T4\|' "$(tail -n 1 "$WL")"
-expect_eq "and the plan's change is marked" "state=changed what=plan how=changed" "$(mark)"
+expect_eq "and the plan's change is caught at the check" "changed what=plan how=changed" "$(seal_verify "$WP")"
 
 unsealed 'run/v1|ev=step|n=3|at='
 expect_eq "an open run never sealed reads none" none "$(seal_verify "$WP")"
@@ -122,7 +117,7 @@ RUN_LOG="$WL" log_append dispatch row=T5; rc=$?
 expect_status "its first append exits 0" 0 "$rc"
 expect_eq "and seals it as found, the line no appender wrote with it" clean "$(seal_verify "$WP")"
 expect_regex "the sealing is logged as a hand act, ahead of the caller's line" \
-  '^run/v1\|ev=hand\|what=seal\|why=[^|]+\|at=' "$(tail -n 2 "$WL" | head -n 1)"
+  '^run/v1\|ev=hand\|what=seal\|why=[^|]+\|seal=[0-9.]+\|at=' "$(tail -n 2 "$WL" | head -n 1)"
 expect_regex "and the caller's line is last" 'row=T5\|' "$(tail -n 1 "$WL")"
 RUN_LOG="$WL" log_append dispatch row=T6
 expect_eq "a run is sealed as found once" 1 "$(sealings "$WL")"
@@ -155,6 +150,12 @@ mkdir -p "${EP%/*}" "${EL%/*}"; printf '# epic\n' > "$EP"; printf '%s\n' "$STEP4
 RUN_LOG="$EL" log_append dispatch row=T11
 expect_eq "an epic's log is joined to its plan by the folder, and sealed" clean "$(seal_verify "$EP")"
 
+unsealed "$STEP4"; seal_write "$WP" "$WL"; SF="$(ls "$SH"/w.plan.md.*.seal)"
+printf 'seal/v1\nplan=%s\nplan_sum=-\nlog=%s\nlog_len=0\nlog_sum=%s\nstate=changed\nwhat=plan\nhow=gone\n' "$WP" "$WL" "$_SEAL_EMPTY" > "$SF"
+RUN_LOG="$WL" log_append dispatch row=T14
+expect_eq "a seal of the earlier shape is vouched as found, once, with one hand line" "clean|1" "$(seal_verify "$WP")|$(sealings "$WL")"
+expect_regex "and the seal is of this shape" '^seal/v2$' "$(head -n 1 "$SF")"
+
 git -C "$SW" worktree add -q "$SW/tree" 2>/dev/null; ln -s "$SW/.bionic" "$SW/tree/.bionic"
 sealed
 RUN_LOG="$SW/tree/.bionic/docs/record/w/run.log" log_append dispatch row=T12
@@ -167,7 +168,9 @@ RUN_LOG="$WL" log_append dispatch row=T13; rc=$?
 expect_status "an append that meets a held lock exits 0" 0 "$rc"
 expect_regex "and lands" 'row=T13\|' "$(tail -n 1 "$WL")"
 rm -rf "$SH/.reap"
-expect_eq "unsealed, its line owed beside the seal, so the run reads clean" clean "$(seal_verify "$WP")"
+expect_eq "it needs no lock: its line carries its tag, so the run reads clean" clean "$(seal_verify "$WP")"
+expect_eq "and it left no note beside the seal" "" "$(ls "$SH" | /usr/bin/grep -F '.owed.')"
+expect_nonempty "where the seal and its key stand" "$(ls "$SH" | /usr/bin/grep -F -e '.seal' -e key)"
 
 sealed
 for i in 1 2 3 4 5 6 7 8; do RUN_LOG="$WL" log_append dispatch "row=R$i" & done

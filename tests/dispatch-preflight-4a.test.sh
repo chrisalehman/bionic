@@ -5,14 +5,6 @@
 # fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh; what the two parts of this shard
 # share, and why it is two, is in tests/dispatch-preflight-4.prelude.sh.
 #
-# THIS SHARD IS TWO PARTS (wave-39 T37; D1, D13, REQ-3 AC-3.3). One dispatch-preflight-4.test.sh promised more
-# than a landing window holds, so it runs as two suites cut at a section boundary:
-#
-#   dispatch-preflight-4a.test.sh   S10h … §AC-E1.3
-#   dispatch-preflight-4b.test.sh   §LANDS-ON … §RECORDER
-#
-# Each is a gating suite by location and each passes alone.
-#
 # Usage: bash tests/run.sh --only dispatch-preflight-4a.test.sh
 
 
@@ -20,10 +12,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 . "$(dirname "$0")/dispatch-preflight-4.prelude.sh"
@@ -78,7 +66,7 @@ Suites: tests/widget.test.sh" "w-e13b")"
 # AC-E1.5, the pair: the user stream LEADS with the verdict line, and the knob carries the
 # frame's Fix block.
 #
-# RE-AUTHORED FROM A LINE COUNT TO THE LINE (REQ-2, D2/ADR-030; A-orch-13/A-orch-14). This
+# RE-AUTHORED FROM A LINE COUNT TO THE LINE. This
 # assertion used to read "the Fix block is NOT on the user stream", which was the 1.8.2
 # reading of AC-E1.5: an `exit2` refusal rendered its one line and nothing else, so the
 # absence of any detail text WAS the criterion. D2 reverses that by Chris's own call — an
@@ -93,6 +81,5 @@ Suites: tests/widget.test.sh" "w-e13b")"
 expect_contains "E1.5 …and BIONIC_WALL_VERBOSE=1 puts it back" \
   "Then retry the dispatch" "$GATE_VERR"
 
-# ============================================================================
 
 finish

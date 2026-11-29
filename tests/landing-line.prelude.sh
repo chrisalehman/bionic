@@ -1,13 +1,12 @@
-# tests/landing-line.prelude.sh — THE HALF OF THE LANDING-LINE SUITE EVERY PART SHARES (wave-39 T35; D1, D13, REQ-3 AC-3.3).
+# tests/landing-line.prelude.sh — THE HALF OF THE LANDING-LINE SUITE EVERY PART SHARES.
 #
 # Sourced by tests/landing-line-1.test.sh and tests/landing-line-2.test.sh, after resolve-roots.sh and assert.sh. It is
 # not a suite: the runner launches `*.test.sh` only. It sits beside the parts rather than under tests/lib/ so the reads
 # index follows it from each part's `source` line, one hop, and an edit to it is answered with both parts.
 #
-# WHY TWO PARTS. One landing-line.test.sh promised 650 to 823 s on the gate, past the suite bar (lib/line.sh
-# LINE_SUITE_BAR, ten minutes of promise; D1), so no writer's `ready --within` could hold it. It is cut at a section
-# boundary into two suites of equal cost, every section kept whole and in its order: part 1 runs §EVENTS through §OWED,
-# part 2 §INPUTS through §LAND-RC-HAND. The cut is by the old suite's own section seconds (374 against 373).
+# WHY TWO PARTS. One landing-line.test.sh promised more than the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes
+# of promise). It is cut at a section boundary into two suites of equal cost, every section kept whole and in its
+# order: part 1 runs §EVENTS through §OWED, part 2 §INPUTS through §LAND-RC-HAND.
 # §OWED stays with part 1 because it reads what §ROW's ready run printed (LL_OUT_W1, KW, RW).
 #
 # WHAT IT HOLDS. The model world, the pins, the helpers every section uses, and each helper or constant a section of
@@ -24,16 +23,14 @@
 # a candidate is built in a landing tree the tool owns (lib/worktree.sh `landing_tree_take`,
 # `landing_tree_point`), and `line_publish` fast-forwards the working branch to it under one lock.
 # Every row runs in the model world (tests/lib/world.sh): a throwaway repository with the working
-# branch `wave/x` checked out at its root, a bound plan and two row trees, T1 and T2. A carrier is
-# a sleeping process whose `<pid>:<start>` the `ready` event names, so "present" is a live process.
+# branch `wave/x` checked out at its root, a bound plan and two row trees, T1 and T2. An entry `ready` wrote is
+# present while it is open; one whose event names a carrier (an older record's, or a hand landing's) is present
+# while that process lives, and the fixtures' carrier is a sleeping process (`ll_carrier`).
 # A publisher is its own process (`ll_pub`), so the lock's holder is never the suite's shell.
 #
-# The proof fact (wave-39 T1; D5, ADR-061): a verdict carries reads=, its suite's read key at the commit, and
-# the reuse test matches on it, never on the commit: §REUSE.
-# SECTIONS: §EVENTS, §FOLD, §TREES (the pieces); §SAME, §PAIR, §BUSY, §MOVED, §GIT, §GUARD (the
-# criteria). The carrier (wave-28 T4; AC-1.1, AC-1.2, AC-1.5 to AC-1.7, AC-3.1, AC-14.1 ready half):
-# §READY, §PROOF, §RED, §AHEAD-RED, §SIDE, §ALONE, §WITHIN, §GUARD (ready half); the anchor check at every landing (wave-35 T3): §ANCHORS. The drain (wave-37 T1; D3): §DRAIN, §GRAMMAR; the drain asks the gate (wave-38 T6; D21, D22): §ADMITTED, §ASK, §STALL; the oldest landing keeps its place (wave-38 T30; D22): §GAP, §ORDER; every WAITING says why (wave-38 T31; D21, D22): §WHY; a suite the row removed is not owed (wave-39 T6): §ABSENT; a suite whose narrowed reads miss the diff is skipped on the head's green, and planted reds inside and outside a narrowed read land RED (wave-39 T4): §SKIP, §PLANT; a line re-ordered under an entry keeps its verdicts across both rebuilds (wave-39 T2): §REORDER; land --by-hand meets the declared release check in line_publish, pinned by a mutant (wave-39 T13): §LAND-RC-HAND. Mutants run in the publisher's own process (`LL_MUTANT`, a sed over `declare -f
-# line_publish`), never on the tracked file, and stay as permanent guards that the rows can fail.
+# A verdict carries reads=, its suite's read key at the commit, and the reuse test matches on it, never on the
+# commit. Mutants run in their own process (`LL_MUTANT`, a sed over `declare -f <function>`), never on the tracked
+# file, and stay as permanent guards that the rows can fail.
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 LINE="${REPO}/payload/scripts/lib/line.sh"
@@ -41,9 +38,13 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 
-ll_cleanup() {  # every carrier and stand-in runner the suite started
+ll_cleanup() {  # every carrier, stand-in runner and drainer the suite started
   local p
-  [ -n "${WORLD_ROOT:-}" ] && [ -f "$WORLD_ROOT/pids" ] || return 0
+  [ -n "${WORLD_ROOT:-}" ] || return 0
+  for p in "$WORLD_ROOT"/repo.*/.bionic/docs/record/wave-x/line/drain.log.pid; do
+    [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null
+  done
+  [ -f "$WORLD_ROOT/pids" ] || return 0
   while IFS= read -r p; do kill "$p" 2>/dev/null; done < "$WORLD_ROOT/pids"
 }
 trap ll_cleanup EXIT
@@ -123,7 +124,7 @@ if [ "$LL_LOADED" != 1 ]; then
   no "line.sh is present and sources ($LINE)" "it is missing or fails to source"
 fi
 
-# ---------------------------------------------------------------------------- hoisted from part 1 (wave-39 T35)
+# ---------------------------------------------------------------------------- hoisted from part 1
 # §BUSY: the stand-in runner
 LL_RUNNER="$WORLD_ROOT/runner"; mkdir -p "$LL_RUNNER/tests"
 printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$LL_RUNNER/tests/run.sh"
@@ -159,35 +160,51 @@ ll_block_body() {  # <tag> <name> <green|red>
   printf 'git rev-parse HEAD >> "$LL_SIG/%s.runs"\ni=0; while [ ! -e "$LL_SIG/%s.go" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done\n%s' \
     "$1" "$1" "$end"
 }
+# THE WRITER'S CALL AND THE LINE'S CARRY (tests/lib/carry.sh): a drive reads the call's words into LL_READY and
+# LL_READY_RC, and its answer, the carry's or the call's, into LL_OUT and LL_RC.
+ll_drain_log() { carry_log "$(ll_log "$1")"; }   # <root>
+ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }   # <root>
+ll_answer() {  # <root> <row> <from byte> -> LL_OUT, LL_RC
+  carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; local rc=$?
+  LL_OUT="$CARRY_OUT"; LL_RC="$CARRY_RC"; return "$rc"
+}
 ll_verb() {  # <root> <row> [args] — the writer's one verb, logged, from its tree -> LL_OUT, LL_RC
-  local r="$1" t="$2"
+  local r="$1" t="$2" from
   shift 2
   printf 'ready\n' >> "$(world_verbs)"
-  LL_OUT="$( cd "$r/.worktrees/$t" && bash "$SPAWN" ready "$@" 2>&1 )"; LL_RC=$?
+  from="$(ll_drain_at "$r")"
+  LL_READY="$( cd "$r/.worktrees/$t" && bash "$SPAWN" ready "$@" 2>&1 )"; LL_READY_RC=$?
+  ll_answer "$r" "$t" "$from"
 }
-ll_verb_bg() {  # <root> <row> <out file> [args] — the same, in the background; rc in <out>.rc
+ll_verb_bg() {  # <root> <row> <out file> [args] — the same, in the background; its words in <out>, its code in <out>.rc
   local r="$1" t="$2" o="$3"
   shift 3
-  printf 'ready\n' >> "$(world_verbs)"
-  ( cd "$r/.worktrees/$t" && bash "$SPAWN" ready "$@" > "$o" 2>&1; echo $? > "$o.rc" ) &
+  ( ll_verb "$r" "$t" "$@"; printf '%s\n' "$LL_OUT" > "$o"; echo "$LL_RC" > "$o.rc" ) &
 }
 LL_RD="$WORLD_ROOT/ready-driver.sh"
 cat > "$LL_RD" <<'RD'
 #!/bin/bash
-# <lib dir> [within]: `ready` as spawn-worktree.sh calls it, in a process of its own; LL_MUTANT is a
-# sed over the function LL_MUTANT_FN. A function line.sh loads on first use (anchors.sh's reads_hashes) is loaded
-# first, so the mutant replaces it and line.sh finds it declared.
+# <lib dir> [drain <plan>]: `ready` as spawn-worktree.sh calls it, or the drainer it starts, in a process of its own;
+# LL_MUTANT is a sed over the function LL_MUTANT_FN, in both. A function line.sh loads on first use (anchors.sh's
+# reads_hashes) is loaded first, so the mutant replaces it and line.sh finds it declared.
 . "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
 if [ -n "${LL_MUTANT:-}" ]; then
   declare -F "$LL_MUTANT_FN" >/dev/null 2>&1 || . "$1/anchors.sh" || exit 99
   eval "$(declare -f "$LL_MUTANT_FN" | sed "$LL_MUTANT")"
 fi
+me="bash $(printf '%q' "$0") $(printf '%q' "$1") drain"
+if [ "${2:-}" = drain ]; then line_drain "$3" "$me $(printf '%q' "$3")"; exit $?; fi
 tree="$(git rev-parse --show-toplevel)"
-line_ready "$tree" "$(worktree_root "$tree")" "$(session_id)" "${2:-}" "again"
+line_ready "$tree" "$(worktree_root "$tree")" "$(session_id)" "" "$me"
 RD
-ll_drive() {  # <root> <row> <out file> [within] — the driver, in the background; rc in <out>.rc. LL_LIB names another library copy
-  ( cd "$1/.worktrees/$2" && bash "$LL_RD" "${LL_LIB:-$REPO/payload/scripts/lib}" "${4:-}" > "$3" 2>&1; echo $? > "$3.rc" ) &
+ll_drive() {  # <root> <row> <out file> — the driver, in the background; the row's answer in <out>, its code in <out>.rc. LL_LIB names another library copy
+  local from
+  from="$(ll_drain_at "$1")"
+  ( LL_READY="$( cd "$1/.worktrees/$2" && bash "$LL_RD" "${LL_LIB:-$REPO/payload/scripts/lib}" 2>&1 )"; LL_READY_RC=$?
+    ll_answer "$1" "$2" "$from"; printf '%s\n' "$LL_OUT" > "$3"; echo "$LL_RC" > "$3.rc" ) &
 }
+ll_drainer() { cat "$1/.bionic/docs/record/wave-x/line/drain.log.pid" 2>/dev/null; }   # <root> -> the pid the line's last drainer started as
+ll_kill_drain() { local p; p="$(ll_drainer "$1")"; [ -z "$p" ] || { _line_kill_tree "$p" 2>/dev/null; kill "$p" 2>/dev/null; }; }   # <root>
 ll_lines() { if [ -f "$1" ]; then awk 'END { print NR }' "$1"; else echo 0; fi; }   # <file>
 ll_wait_lines() {  # <file> <n> [tenths] -> 0 once the file has at least <n> lines
   local i=0
@@ -200,6 +217,8 @@ ll_field() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p" | head -1; } 
 ll_nth_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | sed -n "${3:-1}p")" commit; }   # <root> <row> [n | $]
 ll_has_cand() { [ "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r { n++ } END { print n + 0 }')" -ge "${3:-1}" ]; }   # <root> <row> [n]
 ll_wait_cand() { wait_ticks 300 0.1 ll_has_cand "$@"; }   # <root> <row> [n] -> 0 once <row> has at least <n> candidates (30 s at most)
+ll_has_ready() { ll_ev "$1" ready | grep -qF "|row=$2|"; }   # <root> <row>
+ll_wait_ready() { wait_ticks 300 0.1 ll_has_ready "$@"; }   # <root> <row> -> 0 once <row>'s ready is on the record (30 s at most)
 ll_has_lines() { [ "$(ll_lines "$1")" -ge "$2" ]; }   # <file> <n>
 ll_width_ask() { ( . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && gate_width_ask "$1" 2>/dev/null ); }   # <landing key> -> the gate's answer
 ll_lease() { printf '%s/leases/%s.lease' "$BIONIC_GATE_DIR" "$(printf '%s' "$1" | tr / %)"; }   # <landing key> -> its lease file (wave-38 T30)
@@ -215,7 +234,7 @@ ll_open_landing() {  # -> the landing= key of the first open landing request, ad
 }
 
 # §WITHIN: the gate's request reader
-# THE VERDICT CARRIES ITS PROMISE AND ITS ACTUAL (wave-39 T8; D11, AC-4.2): promised= is the seconds the gate
+# THE VERDICT CARRIES ITS PROMISE AND ITS ACTUAL: promised= is the seconds the gate
 # promised the run at its admission (its request's promise=), actual= the gate's own measure, ended less admitted.
 ll_req_last() {  # <suite> <field> -> that field on the newest landing request for the suite, `ended-admitted` for `actual`
   local f="" i
@@ -229,12 +248,13 @@ ll_req_last() {  # <suite> <field> -> that field on the newest landing request f
   esac
 }
 
-# §NOVERDICT/§STALLED (wave-28 T5): the verdict reader and the background killer
+# §NOVERDICT/§STALLED: the verdict reader and the background killer
 ll_results() {  # <root> <row> <commit> -> the results of the verdicts on <commit>, in record order
   ll_ev "$1" verdict | awk -F'|' -v r="row=$2" -v c="commit=$3" '$3 == r && $4 == c' \
     | sed 's/.*|result=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//'
 }
 ll_last_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | tail -1)" commit; }   # <root> <row>
-ll_kill_bg() {  # <pid> — a background drive and every process under it
+ll_kill_bg() {  # <pid> [<root>] — a background drive and every process under it, and the line's drainer in <root>
   _line_kill_tree "$1" 2>/dev/null; kill "$1" 2>/dev/null; wait "$1" 2>/dev/null
+  [ -z "${2:-}" ] || ll_kill_drain "$2"
 }

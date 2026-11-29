@@ -1,31 +1,9 @@
 #!/bin/bash
-# Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard of four:
+# Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard:
 # §combined-deny … §T22-name-in-flight.
 #
-# The suite's header (what it governs, how it stays hermetic) is in
-# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in
-# tests/dispatch-preflight.prelude.sh.
-#
-# FOUR SHARDS, ONE SUITE (wave-30 T1; design ledger Δ7, D8; AC-5.1). This suite ran for
-# 1,462 s at width 4, the longest in the roster, so it is split by section into four files
-# that the runner schedules side by side. Each is a gating suite by location, and each passes
-# alone:
-#
-#   dispatch-preflight.test.sh     §CAP … §role-class, then §no-listagents
-#   dispatch-preflight-2.test.sh   S1 … S22
-#   dispatch-preflight-3.test.sh   §combined … §two-deliverables
-#   dispatch-preflight-4a.test.sh  S10h … §LR       (two parts since wave-39 T37; the helpers they share
-#   dispatch-preflight-4b.test.sh  §T72 … §FILES     are in tests/dispatch-preflight-4.prelude.sh)
-#
-# What every shard needs and no section owns is in tests/dispatch-preflight.prelude.sh: the
-# fixtures, the sandbox and its traps, run_gate and the payload builders, and the helpers and
-# constant strings that a section defined and a section in another shard reads. Each shard
-# sources the framework and the shared libraries itself, then the prelude. The one fixture
-# that crosses sections, the decoy roster file S10h plants and §RECORDER reads, is kept in
-# one shard by moving S10h beside §RECORDER. §no-listagents reads a sweep that run_gate keeps
-# over every payload driven before it, so it closes the shard that drives the most; it sweeps
-# that shard's traffic, not the whole suite's. The sum of the four shards' checks is the
-# unsplit suite's count.
+# The suite's header (what it governs, how it stays hermetic, how its shards split) is in
+# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-3.test.sh
 
@@ -33,10 +11,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 
@@ -58,7 +32,11 @@ expect_eq "§combined-deny …one refusal line on the user stream" "1" "$(printf
 expect_contains "§combined-deny …the first fault is its line" "names no deliverable" "$GATE_ERR"
 expect_contains "§combined-deny …the second rides the detail as one line" "declares no Files: and no Suites: (declare Suites:)" "$GATE_REASON"
 expect_absent "§combined-deny …no lecture per fault (beside the second fault's line)" "Fix: " "$GATE_REASON"
-expect_status "§combined-deny …and journals no roster row" "0" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+# RECORD FIRST: the launch is recorded `launching` before the faults are judged, so a refusal leaves no live row but
+# does leave the record — the launching line and the refused line closing it both stand (hooks/dispatch-preflight.sh).
+CD_RP="$(roster_path "$REPO" "$SID_A")"
+expect_status "§combined-deny …and leaves no live roster row" "0" "$(roster_rows "$CD_RP")"
+expect_status "§combined-deny …but records the launch then closes it: every launching matched by its refused" "closed" "$(roster_refusal_closed "$CD_RP")"
 REPO=$(make_repo rcombdeny2 yes); write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build it.
 Expected duration: ~15 minutes.
@@ -81,7 +59,6 @@ expect_eq "§combined-deny the state fault beside brief faults refuses once" "de
 expect_contains "§combined-deny …the brief's faults ride its detail" "names no deliverable" "$GATE_REASON"
 
 section "§scaffold-verbatim — the shipped brief scaffold dispatches as written (AC-2.2)"
-# ============================================================================
 #
 # WHAT THIS PINS. `agents-src/blocks/brief-scaffold.md` renders into seven surfaces, one of
 # which is skills/canonical-sdlc/dispatch.md; an orchestrator writes its brief by filling
@@ -140,7 +117,7 @@ expect_absent "§scaffold …in either variant" "<" "$SCAFFOLD_FILES"
 expect_contains "§scaffold …and still spells the labels the way the file does" \
   "Expected artifact: .bionic/docs/record/" "$SCAFFOLD_SUITES"
 
-# ---- variant 1: the waiver form of the instrument line ----
+# variant 1: the waiver form of the instrument line
 REPO=$(make_repo rscaff1 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$SCAFFOLD_SUITES" "scaffoldbot1")"
@@ -149,10 +126,8 @@ expect_status "§scaffold …with the named artifact as the contract" \
   ".bionic/docs/record/w99-scaffold.md" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" deliverable)"
 
-# T17 (R6 finding 3, A-orch-36 walk item 2): a brief built strictly from the scaffold used to
-# warn "absent brief field(s): … progress" by construction, because the shipped block had no
-# `Progress artifact:`/`Cadence:` line to fill in. The scaffold now carries both, so the
-# filled brief leaves nothing absent and the roster row records both fields.
+# A brief built strictly from the scaffold fills `Progress artifact:` and `Cadence:`, so it
+# leaves nothing absent and the roster row records both fields.
 expect_absent "§scaffold …and prints no absent-field warning naming progress (T17)" \
   "absent brief field(s)" "$GATE_ERR"
 expect_status "§scaffold …the roster row's progress artifact is filled (T17)" \
@@ -162,7 +137,7 @@ expect_status "§scaffold …and its cadence is filled alongside it (T17)" \
   "15 min" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" cadence)"
 
-# ---- variant 2: the `Files:` form, its Suites: line beside it (Files: is scope, not a budget) ----
+# variant 2: the `Files:` form, its Suites: line beside it (Files: is scope, not a budget)
 REPO=$(make_repo rscaff2 yes)
 write_attestation "$REPO" "$SID_A"
 expect_contains "§scaffold the Files: variant carries the scaffold's Suites: line too" \
@@ -173,7 +148,7 @@ expect_status "§scaffold the Files: variant DISPATCHES" \
 expect_status "§scaffold …and the budget is the brief's own Suites: line" "none" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 
-# ---- the discriminator: the scaffold UNFILLED is refused ----
+# the discriminator: the scaffold UNFILLED is refused
 #
 # So "it dispatches" is a fact about the filling, not about a gate that waves anything
 # carrying the right labels through.
@@ -181,16 +156,15 @@ REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot3")"
-# T23 (review R1): the scaffold's own `Suites: none   # read-only brief; …` comment is no
-# longer read as a span of dropped suites, so the unfilled scaffold is once again refused
-# for its REAL fault — its deliverable is an unfilled `<…>` slot, which is one fault, which
-# is the exit-2 channel (task 12/T17's rule: one fault exits 2, several deny). T6 had
-# weakened this to `expect_ne allow` when the comment added a second fault; the channel is
-# pinned again, because a channel nobody pins is a channel that drifts.
+# The scaffold's own `Suites: none   # read-only brief; …` comment is not read as a span of
+# dropped suites, so the unfilled scaffold is refused for its REAL fault — its deliverable
+# is an unfilled `<…>` slot, which is one fault, which is the exit-2 channel (one fault
+# exits 2, several deny). The channel is pinned, because a channel nobody pins is a channel
+# that drifts.
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
-# ---- the SECOND home: SKILL.md carries the same scaffold, injected (T2, AC-2.2/AC-2.3) ----
+# ---- the SECOND home: SKILL.md carries the same scaffold, injected ----
 #
 # `SKILL.md.tmpl` gained its own `<!-- INJECT: brief-scaffold -->` beside the
 # dispatch-pointer sentence, so an orchestrator who never opens dispatch.md still meets a
@@ -215,12 +189,12 @@ REPO=$(make_repo rscaff5 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot5")"
-# T23 (review R1): as the dispatch.md variant above — the comment is no longer a drop, the
-# one remaining fault is the unfilled deliverable slot, and the exit-2 channel is pinned.
+# As the dispatch.md variant above — the comment is not a drop, the one remaining fault is
+# the unfilled deliverable slot, and the exit-2 channel is pinned.
 expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way" \
   "deny" "$GATE_VERDICT"
 
-# ======================== §T22-name-in-flight: A NAME IN FLIGHT IS REFUSED AT DISPATCH
+# §T22-name-in-flight: A NAME IN FLIGHT IS REFUSED AT DISPATCH
 #
 # THE ROSTER IS THE IDENTITY REGISTER. Two agents of one name in one session is the
 # condition every downstream ambiguity was built to survive: the stop gate carried a whole
@@ -229,11 +203,11 @@ expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way"
 # an OPEN row on THIS session's roster is not available, and the FILL line already names a
 # free one.
 #
-# OPEN IS A ROSTER-AND-LEDGER READING (P-A; wave-19 T4, D1, ADR-034; epic-23 wave-20 T2,
-# D10). `intended`, `confirmed` and `identified` are open; a name is free again only when a
+# OPEN IS A ROSTER-AND-LEDGER READING. `intended`, `confirmed` and `identified` are open; a
+# name is free again only when a
 # sweeper-ledger ack LATER than its last launch closes it — `roster_open_names`, the one
 # close predicate every reader calls. A `landing-swept/v1|…|state=MET` marker closes nothing
-# (it did here until wave-20, and nowhere else agreed). No transcript, no live set, no tool call: every fixture below leaves the transcript
+# No transcript, no live set, no tool call: every fixture below leaves the transcript
 # in the `none` state deliberately, so a gate that reached for an answer would refuse the
 # control rows too.
 

@@ -8,17 +8,17 @@
 # produced:
 #
 #   §1  a section that closes with zero assertions FAILS naming that section,
-#       and a section that asserted is NOT named (AC-13)
-#   §2  setup_section is exempt, and the tally counts it separately (AC-13)
+#       and a section that asserted is NOT named
+#   §2  setup_section is exempt, and the tally counts it separately
 #   §3  a called-but-undefined helper is red AT LOAD, naming it — the r24e shape,
-#       which the pre-framework harness reported as a green suite (AC-14)
+#       which the pre-framework harness reported as a green suite
 #   §4  the derivation does not over-fire: a helper the suite defines for itself
 #       is exempt, and a helper name inside a heredoc body is not a call site
 #   §5  finish exits by FAIL, and the tally line carries sections=N setup=M
 #   §6  the counters and the assertion helpers are defined by the framework
 #   §6b the head docblock describes the tree it heads
 #   §9  the thirteen generic expect_* helpers are the framework's, each in a
-#       passing and a failing arm (AC-12)
+#       passing and a failing arm
 #   §10 expect_regex is an ERE and is not a pipeline (the 141 false FAIL)
 #
 # HERMETIC. Every planted suite is written into a mktemp'd sandbox holding a COPY
@@ -40,7 +40,7 @@ trap 'rm -rf "$SB"' EXIT
 mkdir -p "$SB/tests/lib"
 cp "$FRAMEWORK" "$SB/tests/lib/assert.sh"
 
-# ---------- local, non-assertion helpers ----------
+# local, non-assertion helpers
 #
 # This suite deliberately defines NO ok/no/expect_* of its own: it is the
 # framework's first pure client, and the shape S5-S9 migrate the other suites
@@ -60,7 +60,7 @@ plant_run() {  # plant_run <suite-basename> -> sets P_OUT / P_RC
   P_RC=$?
 }
 
-# ---------- planted suites ----------
+# planted suites
 #
 # Written through heredocs. §4 asserts that the framework's own derivation does
 # NOT read a heredoc body as a call site — which is what lets this file mention
@@ -200,7 +200,7 @@ expect_empty "expect_empty fails on a non-empty value" "something"
 finish
 PLANT_NEGATIVES
 
-# THE ROW GUARD (wave-27 T80). A suite that cannot trust a row's fixture names a guard in
+# THE ROW GUARD. A suite that cannot trust a row's fixture names a guard in
 # TF_ROW_GUARD; while the guard prints a reason, ok() records the row as a named fail carrying
 # it, so an expect_* row that would have passed on a fixture never made fails by its own name.
 # Unset, naming no function, or silent, ok() is what it always was. The planted suite runs a
@@ -294,7 +294,7 @@ expect_false "false silences a noisy failure" noisy 1
 finish
 PLANT_FAMILY_SILENT
 
-# --- §11's plants (S19, AC-29/AC-31). The fixture lives beside the planted
+# --- §11's plants. The fixture lives beside the planted
 # suites so a quoted heredoc can name it without expanding anything here.
 cat > "$SB/anchor-fx.txt" <<'PLANT_ANCHOR_FX'
 a needle here
@@ -321,7 +321,7 @@ anchor    "$FX" 'line' 2
 finish
 PLANT_ANCHOR
 
-# The ORDER plant (AC-29: the anchor fails BEFORE the doctoring step). The
+# The ORDER plant (the anchor fails BEFORE the doctoring step). The
 # mutation here is a bare echo standing in for the `grep -v`/`sed` that would
 # follow it in a real suite; the row must already be on stdout when it runs.
 cat > "$SB/tests/p-anchor-order.test.sh" <<'PLANT_ANCHOR_ORDER'
@@ -339,7 +339,7 @@ ok "the suite kept going after the red anchor"
 finish
 PLANT_ANCHOR_ORDER
 
-# THE ANCHOR STRENGTH PLANT (A-35a, S19c). The drift fixture is anchor-fx.txt
+# THE ANCHOR STRENGTH PLANT. The drift fixture is anchor-fx.txt
 # with ONE leading space on the anchored line — the shape 61b8ca8 produced by
 # reindenting a call. A fixed-string anchor is a SUBSTRING test and still matches
 # it; a whole-line mutation does not touch it. The -E form, given the mutation's
@@ -374,9 +374,7 @@ fi
 finish
 PLANT_ANCHOR_STRENGTH
 
-# ============================================================
 section "1: a section that asserts nothing fails by name (AC-13)"
-# ============================================================
 
 plant_run p-empty.test.sh
 expect_eq "1: the planted suite exits 1" "1" "$P_RC"
@@ -389,9 +387,7 @@ expect_eq "1: the tally counts both sections and the planted failure" \
   "p-empty.test.sh: 1/2 passed, 1 failed  sections=2 setup=0" \
   "$(printf '%s\n' "$P_OUT" | sed -n 's/^\(p-empty\.test\.sh: .*\)$/\1/p')"
 
-# ============================================================
 section "2: setup_section is exempt and is counted apart (AC-13)"
-# ============================================================
 
 plant_run p-setup.test.sh
 expect_eq "2: the planted suite exits 0" "0" "$P_RC"
@@ -403,9 +399,7 @@ expect_eq "2: the tally separates sections from setup sections" \
   "p-setup.test.sh: 1/1 passed, 0 failed  sections=1 setup=1" \
   "$(printf '%s\n' "$P_OUT" | sed -n 's/^\(p-setup\.test\.sh: .*\)$/\1/p')"
 
-# ============================================================
 section "3: a called-but-undefined helper is red at load (AC-14)"
-# ============================================================
 
 plant_run p-undefined.test.sh
 expect_eq "3: the planted suite exits 1" "1" "$P_RC"
@@ -422,7 +416,7 @@ expect_eq "3: …before a single row is recorded" \
 expect_eq "3: …and before the suite prints its own tally" \
   "no" "$(contains "$P_OUT" "TOTAL=")"
 
-# --- THE BOUNDARY THE DOCBLOCK NOW STATES (Step-5 audit §5.1) --------------
+# --- THE BOUNDARY THE DOCBLOCK NOW STATES (Step-5 audit §5.1)
 # The derivation sees the framework's own name family and nothing else, so a
 # vanished helper under another name is caught at RUNTIME by the runner's
 # stderr-strict arm and not at load. Demonstrated, not asserted from the
@@ -457,9 +451,7 @@ expect_eq "3: …naming the helper" "yes"   "$(contains "$P_OUT" "helper called 
 FAMDOC="$(tr '\n' ' ' < "$FRAMEWORK" | sed 's/#//g' | tr -s ' ')"
 FAMDOC_STRIPPED="$(grep -v 'INTERPRETER PARITY, NOT VERDICT PARITY' "$FRAMEWORK" | tr '\n' ' ' | sed 's/#//g' | tr -s ' ')"
 
-# ============================================================
 section "4: the derivation does not over-fire"
-# ============================================================
 
 plant_run p-selfdef.test.sh
 expect_eq "4: a helper the suite defines for itself is exempt (exit 0)" "0" "$P_RC"
@@ -475,9 +467,7 @@ expect_eq "4: …and the suite below the heredoc ran" \
 expect_eq "4: …while an undefined name in the same sandbox still refuses" \
   "1" "$(cd "$SB" && bash tests/p-undefined.test.sh >/dev/null 2>&1; echo $?)"
 
-# ============================================================
 section "5: finish exits by FAIL and prints the tally"
-# ============================================================
 
 plant_run p-fail.test.sh
 expect_eq "5: a suite with one failing row exits 1" "1" "$P_RC"
@@ -501,9 +491,7 @@ expect_eq "5: …and both rows are counted as failures" \
   "p-negatives.test.sh: 0/2 passed, 2 failed  sections=1 setup=0" \
   "$(printf '%s\n' "$P_OUT" | sed -n 's/^\(p-negatives\.test\.sh: .*\)$/\1/p')"
 
-# ============================================================
 section "6: the framework owns the counters and the helpers"
-# ============================================================
 
 for _fn in section setup_section ok no advise finish require_helpers \
           expect_eq expect_ne expect_true expect_false expect_contains expect_absent \
@@ -525,9 +513,7 @@ expect_eq "6g: …and the tally counts the two guarded rows as failures, the thr
   "p-guard.test.sh: 3/5 passed, 2 failed  sections=1 setup=0" \
   "$(printf '%s\n' "$P_OUT" | sed -n 's/^\(p-guard\.test\.sh: .*\)$/\1/p')"
 
-# ============================================================
 section "6b: the head docblock describes the tree it heads (review-c C-1/C-2)"
-# ============================================================
 #
 # It is the first paragraph an author writing suite 56 reads about ownership, and
 # it said a private `ok()` was tolerated and that the wall was S10's future work.
@@ -561,9 +547,7 @@ expect_eq "6b: …and the stale claim that migration is still S5-S9's job is gon
 expect_eq "6b: …and the docblock records that S9b renamed them" "yes" \
   "$(contains "$C1_DOC" 'were renamed onto `expect_regex` by S9b')"
 
-# ============================================================
 section "9: the generic expect family is the framework's (AC-12, S1b)"
-# ============================================================
 #
 # A-16's decision: the framework OWNS the eleven generic assertion names, and a
 # suite-specific helper under a name the framework does NOT own stays local. The
@@ -632,9 +616,7 @@ FAMDOC_STRIPPED="$(grep -v 'expect_equal ->' "$FRAMEWORK" | tr '\n' ' ' | sed 's
 expect_eq "9: …and the pin discriminates on a copy with the row removed" "no" \
   "$(contains "$FAMDOC_STRIPPED" "expect_equal -> expect_eq")"
 
-# ============================================================
 section "10: expect_regex is an ERE, and it is not a pipeline (S1b phase 2)"
-# ============================================================
 #
 # A-S1b-2 resolved as option 2: regex matching is generic, so the framework owns
 # it rather than leaving eight suites to keep a private copy. Two things have to
@@ -675,7 +657,7 @@ expect_eq "10: the pipeline spelling is right on a small value" "0" "$PIPE_SMALL
 expect_ne "10: …and wrong on a large one, non-zero though the pattern matches" \
   "0" "$PIPE_BIG"
 
-# --- AND NOWHERE ELSE IN THE FILE (review-a A-6) ----------------------------
+# --- AND NOWHERE ELSE IN THE FILE
 # The ban is stated twice in the framework's own docblocks and was broken in the
 # framework's own load path — `echo "$defs" | grep -qx` inside the AC-14
 # derivation, on the path every suite crosses. A census, so a new one added
@@ -691,5 +673,4 @@ expect_eq "10: no producer-into-grep -q in the framework's code" "0" \
 expect_eq "10: …and the census can see one in code when there is one (not vacuous)" "1" \
   "$(printf 'echo "$x" %s -- "$y"\n' "$F10_BANNED" | grep -v '^[[:space:]]*#' | grep -c -- "$F10_BANNED" | tr -d ' ')"
 
-# ============================================================
 finish
