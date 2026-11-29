@@ -12,6 +12,7 @@
 #   fold    lib/reader.sh reader_facts      a fold of the log into facts
 #   overlay lib/reader.sh reader_facts -    pending lines laid over facts already folded (a judgment's pending step)
 #   parse   lib/plan-read.sh _plan_read_lines  a parse of the plan
+#   header  lib/plan-read.sh plan_read_header  a parse of the plan's header
 #   table   lib/units.sh _units_read        a read of the plan's Tasks table (a memo's answer is no read)
 #   status  lib/reader.sh reader_q_status   one row's status asked
 #           lib/reader.sh reader_q_statuses every row's status, in one pass
@@ -93,7 +94,7 @@ SC_NOW=1791324000     # 2026-10-06T22:00:00Z
 SC_AT=2026-10-06T12:00:00Z
 SC_N=5
 SC_CMDS="card check tick resume watch wall close"
-SC_KINDS="log fold overlay parse table status facts held libs gate pass matrix owing send sum append judge derive"
+SC_KINDS="log fold overlay parse header table status facts held libs gate pass matrix owing send sum append judge derive"
 WALLS="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 CLOSE="${BIONIC_SCRIPTS_DIR}/payload/scripts/close-out.sh"
 SC_OUT="$TMPROOT/out"; mkdir -p "$SC_OUT"
@@ -273,7 +274,7 @@ for SC_SIZE in n 2n; do
   done
   for SC_C in $SC_CMDS; do
     expect_regex "REP-2 ($SC_SIZE) $SC_C counts its reads, each line a known kind and its function" \
-      '^([0-9]+ (log reader_events|fold reader_facts|overlay reader_facts|parse _plan_read_lines|table _units_read|status reader_q_status|status reader_q_statuses|facts facts_state|held _proof_facts|libs _proof_facts|gate dispatch|pass wall_evidence_gate|pass wall_gate_judge_steps|matrix matrix_load|owing matrix_owing_step|owing matrix_owing_open|owing matrix_owing_load|send (_proof_facts|proof_held_facts|_units_facts_of|reader_main)|sum (_proof_facts|proof_step_held)|append _log_put|judge _proof_facts|log line_lines|derive [A-Za-z_]+ [^ ]+)( |$))+$' \
+      '^([0-9]+ (log reader_events|fold reader_facts|overlay reader_facts|parse _plan_read_lines|header plan_read_header|table _units_read|status reader_q_status|status reader_q_statuses|facts facts_state|held _proof_facts|libs _proof_facts|gate dispatch|pass wall_evidence_gate|pass wall_gate_judge_steps|matrix matrix_load|owing matrix_owing_step|owing matrix_owing_open|owing matrix_owing_load|send (_proof_facts|proof_held_facts|_units_facts_of|reader_main)|sum (_proof_facts|proof_step_held)|append _log_put|judge _proof_facts|log line_lines|derive [A-Za-z_]+ [^ ]+)( |$))+$' \
       "$(sort "$SC_OUT/$SC_SIZE.$SC_C.on.count" 2>/dev/null | uniq -c | awk '{ $1 = $1; print }' | paste -sd' ' -)"
   done
 done
@@ -666,6 +667,14 @@ fi
 [ -z "${SPEED_COUNTS_PRINTS:-}" ] || { mkdir -p "$SPEED_COUNTS_PRINTS"
   for SC_SIZE in n 2n; do for SC_C in $SC_CMDS; do sc_print "$SC_SIZE" "$SC_C" on > "$SPEED_COUNTS_PRINTS/$SC_SIZE.$SC_C.txt"; done; done
   cp "$SC_OUT"/*.judge-* "$SPEED_COUNTS_PRINTS/" 2>/dev/null; }
+
+section "§PARSE-ONCE: the commit wall parses its plan's header once and its lines once"
+# fails-when: a reader in the wall's judgment parses the plan for itself, the plan's hold (lib/plan-read.sh
+# `plan_read_hold`) not primed by the gate or not served to a subshell of its judgment, so a parse is counted once a reader.
+for SC_SIZE in n 2n; do
+  expect_eq "PO-1 ($SC_SIZE) the wall parses the plan's header once and its lines once" "1 1" \
+    "$(sc_count "$SC_SIZE" wall header) $(sc_count "$SC_SIZE" wall parse)"
+done
 
 section "§WATCH-ONE: with the request open and nothing the tick reads changed, the watcher's pass asks the host one question"
 # fails-when: a pass over an unchanged run, the request open, runs the tick again (a gate pass, a fold of the log, a

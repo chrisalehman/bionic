@@ -921,11 +921,15 @@ _eg_commit_cwd() {
 # _eg_outside_root <dir> -> 0 with _EG_JUR_TOP set to the repository's toplevel when git
 # places <dir> in a repository whose common dir is NOT the engaged root's; 1 for inside AND
 # for every failure (no git, no repository, an unreadable root) — the caller judges those.
-_EG_JUR_TOP=""
+# One commit asks it of one directory up to three times (the seal's and the debts' collectors, then the gate), so git's
+# verdict is held for the directory and the root it was judged for, in the shell that judged it.
+_EG_JUR_TOP=""; _EG_JUR_HELD=""
 _eg_outside_root() {
-  local _d="${1:-}" _common _main
+  local _d="${1:-}" _common _main _k
   _EG_JUR_TOP=""
   case "$_d" in /*) : ;; *) return 1 ;; esac
+  _k="$_d"$'\035'"$BIONIC_ROOT"$'\035'
+  case "$_EG_JUR_HELD" in "$_k"*) _EG_JUR_TOP="${_EG_JUR_HELD#"$_k"}"; [ -n "$_EG_JUR_TOP" ]; return ;; esac
   git_common_dir_and "$_d" --show-toplevel || return 1
   _common="$BIONIC_GIT_COMMON"; _EG_JUR_TOP="$BIONIC_GIT_ALSO"
   if [ -d "$BIONIC_ROOT/.git" ]; then
@@ -935,9 +939,9 @@ _eg_outside_root() {
   fi
   if [ -z "$_main" ] || [ "$_common" = "$_main" ] || [ "$_common" -ef "$_main" ]; then
     _EG_JUR_TOP=""
-    return 1
   fi
-  return 0
+  _EG_JUR_HELD="$_k$_EG_JUR_TOP"
+  [ -n "$_EG_JUR_TOP" ]
 }
 
 # _eg_commit_count -> sets _EG_COMMITS to the number of `git … commit` segments in the command
@@ -2404,7 +2408,9 @@ if [ ! -f "$PLAN" ]; then
 fi
 
 # The plan's header, read once by its one parser (`plan_read_header`, line ends translated) and asked for each key
-# from that reading: the version marker, the triple and the flags the checks below key off.
+# from that reading: the version marker, the triple and the flags the checks below key off. The plan is held for the
+# judgment (`plan_read_hold`), so each reader below is served this one parse.
+plan_read_hold "$PLAN" 2>/dev/null || :
 _EG_HEADER="$(plan_read_header "$PLAN")" || _EG_HEADER=""
 frontmatter_get() { plan_header_value "$_EG_HEADER" "$1" || :; }
 

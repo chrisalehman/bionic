@@ -78,6 +78,13 @@ _PLAN_READ_EOL='
 # than once (`goals:`) is read whole, while every other reader keeps the first line's answer.
 plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's order; 1 none, 2 no plan
   [ -f "${1:-}" ] || return 2
+  if [ "$1" = "$_PLAN_READ_HELD" ] && [ "${3:-}" != all ]; then
+    local v=$'\n'"$_PLAN_READ_HELD_HEAD"
+    [ -n "${2:-}" ] || { [ -n "$_PLAN_READ_HELD_HEAD" ] && printf '%s\n' "$_PLAN_READ_HELD_HEAD"; return; }
+    case "$v" in *$'\n'"$2="*) v="${v#*$'\n'"$2="}"; printf '%s=%s\n' "$2" "${v%%$'\n'*}" ;; *) return 1 ;; esac
+    return 0
+  fi
+  [ -z "${BIONIC_COUNT:-}" ] || printf 'header plan_read_header\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   awk -v want="${2:-}" -v every="${3:-}" "$_PLAN_READ_EOL"'
     function line(s,   e, k, v) {
       if (++ln == 1) return s != "---"
@@ -98,6 +105,7 @@ plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's 
 # names the two apart asks whether the page opens with the fence, its first line ended as the header reader ends it.
 plan_read_headed() {  # <plan> -> 0 when its first line is `---`; 1 when it is not or the page is empty, 2 no plan
   [ -f "${1:-}" ] || return 2
+  [ "$1" != "$_PLAN_READ_HELD" ] || { [ "${_PLAN_READ_HELD_LINES%%$'\n'*}" = --- ]; return; }
   awk "$_PLAN_READ_EOL"'
     { eol($0, L); h = (L[1] == "---"); exit }
     END { exit !h }' "$1"
@@ -106,8 +114,22 @@ plan_read_headed() {  # <plan> -> 0 when its first line is `---`; 1 when it is n
 # _plan_read_lines <file> -> its lines, a carriage return ending a line wherever it stands. A file saved
 # with CR alone is one awk record, which no later pass can split again, so this pass comes first.
 _plan_read_lines() {
+  [ -z "$1" ] || [ "$1" != "$_PLAN_READ_HELD" ] || { printf '%s' "$_PLAN_READ_HELD_LINES"; return; }
   [ -z "${BIONIC_COUNT:-}" ] || printf 'parse _plan_read_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   awk '{ sub(/\r$/, ""); gsub(/\r/, "\n"); print }' "$1"
+}
+
+# THE HOLD. A judgment that reads one plan many times parses it once: `plan_read_hold <plan>` reads its header (each
+# key's first line) and its lines into this shell, and every read of that path after it but a key's every line, here
+# and in each subshell started after, is served from them with no process. Only a reader that writes no plan holds one, inside the subshell its judgment
+# runs in, so the hold ends with the judgment and no writer is served a plan as it was. 1, nothing held, with no file.
+_PLAN_READ_HELD=""; _PLAN_READ_HELD_HEAD=""; _PLAN_READ_HELD_LINES=""
+plan_read_hold() {
+  _PLAN_READ_HELD=""
+  [ -f "${1:-}" ] || return 1
+  _PLAN_READ_HELD_HEAD="$(plan_read_header "$1")"
+  _PLAN_READ_HELD_LINES="$(_plan_read_lines "$1"; printf x)"; _PLAN_READ_HELD_LINES="${_PLAN_READ_HELD_LINES%x}"
+  _PLAN_READ_HELD="$1"
 }
 
 # The walk the table readers share, over `_plan_read_lines`: `cells` splits a row and returns how many
