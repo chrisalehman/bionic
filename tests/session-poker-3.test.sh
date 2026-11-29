@@ -648,7 +648,7 @@ s34_gate "$R58"
 expect_eq "58a0e precondition: the fixture's run at 15 is admitted by the real commit gate" "0" "$GATE_RC"
 [ "$GATE_RC" = 0 ] || printf '      the gate said: %s\n' "$GATE_ERR" | head -6
 
-# §ONE-PASS (F1): a reading record is one pass
+# §ONE-PASS: a reading record is one pass
 # The reviewer's reproduction: the newest pass on top wrote no result, no scope and one FAIL
 # check; the older pass below it wrote result: pass, scope: piece and seven PASS checks. From T45
 # (review pass 16) a reading record holds one pass, so a stacked record is refused whatever its
@@ -677,7 +677,7 @@ expect_contains "58a6 …with its head, result and scope" \
   "proved: kind=review head=${S58_C3} " "$(s46_proved "$P58" | tail -1)"
 expect_contains "58a7 …result=fail scope=piece" "reader=r-crit result=fail scope=piece" "$(s46_proved "$P58" | tail -1)"
 
-# §WHOLE-VALUE (F2): a value is its set's word, whole
+# §WHOLE-VALUE: a value is its set's word, whole
 s58_rec v-pipe.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass|whole"
 s58_rec v-two.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass flag" "scope: piece"
 s58_rec v-scope.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece whole"
@@ -689,7 +689,7 @@ s42_unchanged "58b3 F2 result: pass flag, two of the set's words" 1 "$P58"
 poke "$R58" proof-add review record/wave-01-fixture/v-scope.md --question evidence --reader r-aud
 s42_unchanged "58b5 F2 scope: piece whole" 1 "$P58"
 
-# §READER-NAME (F3): byte for byte, [A-Za-z0-9_-]
+# §READER-NAME: byte for byte, [A-Za-z0-9_-]
 s58_rec aud.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
 poke "$R58" proof-add review record/wave-01-fixture/aud.md --question evidence --reader 'r\055aud'
 s42_unchanged "58c F3 an escaped name that awk would decode to r-aud" 1 "$P58"
@@ -703,7 +703,7 @@ expect_eq "58c5 control: the row's own name registers its deliverable (exit 0)" 
 expect_contains "58c6 …and reader= is the row's name" "question=evidence reader=r-aud result=pass scope=piece" \
   "$(s46_proved "$P58" | tail -1)"
 
-# §READER-RECORD (F4): the reader's own record, from a row past intended
+# §READER-RECORD: the reader's own record, from a row past intended
 s58_rec stranger.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
 s58_rec aud-files.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: flag" "scope: piece"
 s58_rec int.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
@@ -721,13 +721,13 @@ expect_eq "58d6 control: a record among the row's files= registers (exit 0)" "0"
 expect_contains "58d7 …as that reader's reading" "evidence=record/wave-01-fixture/aud-files.md question=evidence reader=r-aud result=flag" \
   "$(s46_proved "$P58" | tail -1)"
 
-# §ROSTER-CLEAN (F8): a roster value reaches the terminal cleaned
+# §ROSTER-CLEAN: a roster value reaches the terminal cleaned
 s42_snap "$R58" "$P58"
 poke "$R58" proof-add review record/wave-01-fixture/tint.md --question evidence --reader r-tint
 s42_unchanged "58e F8 a reader name a writer row carries, its subagent_type holding an escape" 1 "$P58"
 expect_absent "58e3 …and the escape character never reaches the terminal" "$(printf '\033')" "$OUT"
 
-# §WHOLE-READ (F5): scope: whole starts at the plan's base or before it
+# §WHOLE-READ: scope: whole starts at the plan's base or before it
 # adversarial was read to C3 by stack-one.md above, so C3..C4 continues its chain.
 s58_rec w-tail.md "reviewed: ${S58_C3}..${S58_C4}" "question: adversarial" "result: pass" "scope: whole"
 s58_rec w-piece-tail.md "reviewed: ${S58_C3}..${S58_C4}" "question: adversarial" "result: pass" "scope: piece"
@@ -746,7 +746,7 @@ expect_contains "58f5 …as a whole reading" "evidence=record/wave-01-fixture/w-
 poke "$R58" proof-add review record/wave-01-fixture/w-anc.md --question adversarial --reader r-crit
 expect_eq "58f6 control: scope: whole from an ancestor of the base registers (exit 0)" "0" "$RC"
 
-# §RESULT-CHECKS (F6): a structure result the checks bear out
+# §RESULT-CHECKS: a structure result the checks bear out
 s58_rec rc-pass-flag.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "result: pass" "scope: piece" \
   "$(s56_checks reuse 'check: reuse FLAG a second copy')"
 s58_rec rc-pass-fail.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "result: pass" "scope: piece" \
