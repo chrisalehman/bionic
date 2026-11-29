@@ -155,15 +155,11 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 # wall on the ORCHESTRATOR, not an action taken here. A hook that dispatched agents or
 # stopped them would be a hook taking irreversible action off a reading it cannot confirm.
 
-# One field out of a space-separated `key=value` record (resources_probe's shape, and the
-# plan header's `parallel-budget:` value), BY KEY and never by position.
 # tick_words <command…> -> its lines joined by spaces, each followed by one, as `| tr '\n' ' '` gives them; its stderr dropped
 tick_words() { local x; x="$("$@" 2>/dev/null)"; x="${x//$'\n'/ }"; printf '%s' "${x:+$x }"; }
-space_field() {  # <record> <key> -> value on stdout, empty if absent
-  local w a
-  IFS=' ' read -r -a a <<< "$1"
-  for w in ${a[@]+"${a[@]}"}; do case "$w" in "$2="*) printf '%s\n' "${w#"$2="}"; return 0 ;; esac; done
-}
+# One field out of a space-separated `key=value` record (resources_probe's shape, and the
+# plan header's `parallel-budget:` value), BY KEY and never by position, through the one field reader.
+space_field() { line_field "${1// /|}" "$2"; }  # <record> <key> -> value on stdout, empty if absent
 
 # THE PLAN HEADER'S BUDGET IS READ BY run.sh. `plan_budget_line`
 # (the strict `parallel-budget:` line of the leading frontmatter) and `budget_field` (one
