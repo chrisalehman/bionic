@@ -163,9 +163,9 @@ export GIT_TERMINAL_PROMPT=0
 HOME_DEFAULT="$SANDBOX/home"
 
 section "1 — a git repo nested under a NON-GIT workspace holding .bionic"
-# The bug this library exists to kill (handoff §2.2): the old resolvers ask git
-# first, so the nested repo always answered itself and the workspace's plans
-# tree — the one carrying the active run — was invisible.
+# The bug this library exists to kill: resolvers that ask git first let the nested repo
+# always answer itself, and the workspace's plans tree — the one carrying the active run
+# — goes invisible.
 mkdir -p "$SANDBOX/t1/ws/.bionic/docs/plans"
 gitinit "$SANDBOX/t1/ws/repo"
 mkdir -p "$SANDBOX/t1/ws/repo/src"
@@ -187,7 +187,7 @@ expect_eq "1: the chosen line is the last line (the walk stops at the first hit)
 assert_agrees "1" "$SANDBOX/t1/ws/repo/src" "$HOME_DEFAULT"
 
 section "2 — a LINKED WORKTREE maps onto its main repository"
-# AC-9's shape: a worktree cwd must answer the MAIN repo's address space, or the
+# A worktree cwd must answer the MAIN repo's address space, or the
 # roster the writer appends and the roster the gate polls are two different files.
 mkdir -p "$SANDBOX/t2"
 gitinit "$SANDBOX/t2/main"
@@ -245,9 +245,8 @@ expect_eq "3b: with the phantom deleted the same cwd climbs to the repo root" \
   "$SANDBOX/t3/proj" "$(root_at "$SANDBOX/t3/proj/apps/inner/src" "$HOME_DEFAULT")"
 
 section "4 — a SYMLINKED .bionic is never a root (C2)"
-# spawn-worktree.sh used to plant <wt>/.bionic -> <main>/.bionic. C2 retired it
-# and made the skip a rule of the resolver, so a legacy link left on disk is
-# stepped over rather than followed to a second path to the same state.
+# A legacy <wt>/.bionic -> <main>/.bionic link left on disk is stepped over by a rule of
+# the resolver rather than followed to a second path to the same state.
 mkdir -p "$SANDBOX/t4/ws/.bionic/docs"
 gitinit "$SANDBOX/t4/ws/repo"
 ln -s "$SANDBOX/t4/ws/.bionic" "$SANDBOX/t4/ws/repo/.bionic"
@@ -330,15 +329,14 @@ expect_eq "7: the terminal line carries cwd-fallback" \
 assert_agrees "7" "$SANDBOX/t7/plain/deep" "$HOME_DEFAULT"
 
 section "8 — a WORKTREE OF A BARE REPOSITORY: the checkout is the only working tree"
-# critic-findings.md issue 2 (MEDIUM). Rule 1 maps a linked worktree onto
+# A BARE REPO'S WORKTREE. Rule 1 maps a linked worktree onto
 # dirname(--git-common-dir); for a worktree of a NON-bare repo that is the main
 # working root, but for a worktree of a BARE repo --git-common-dir is the bare
 # repo's own directory (…/bare.git), and dirname() of THAT is just the folder
-# holding bare.git — a path with no relationship to the checkout. The checkout's
-# own .bionic was never a candidate, so a bare-repo worktree walk landed on
-# cwd-fallback (or worse, adopted an unrelated sibling .bionic beside bare.git),
-# tripping session-poker.sh's `TICK_ROOT_TAG = chosen`-only QUIET guard and
-# reproducing the tick-#1 REFUSED wall AC-38 exists to prevent.
+# holding bare.git — a path with no relationship to the checkout. A walk that never
+# made the checkout's own .bionic a candidate would land on cwd-fallback (or adopt an
+# unrelated sibling .bionic beside bare.git), tripping session-poker.sh's
+# `TICK_ROOT_TAG = chosen`-only QUIET guard into the tick's REFUSED wall.
 gitinit_bare() { git -c init.defaultBranch=main init -q --bare "$1"; }
 
 mkdir -p "$SANDBOX/t8"
@@ -375,7 +373,7 @@ expect_eq "8b: the sibling directory is never reached — the walk already stopp
   "" "$(tag_of "$t8b_rep" "$SANDBOX/t8")"
 
 # 8b-2: remove the checkout's own .bionic, the sibling beside bare.git must now win
-# Proves the fix genuinely WALKS upward from the checkout (nearest-.bionic still governs)
+# Proves the resolver WALKS upward from the checkout (nearest-.bionic still governs)
 # rather than hard-pinning the answer to cwd unconditionally.
 rm -rf "$SANDBOX/t8/wt-of-bare/.bionic"
 expect_eq "8b-2: with the checkout's own .bionic gone, the sibling beside bare.git is chosen" \
@@ -396,15 +394,13 @@ expect_eq "8c: the report still begins at the main repo, not the worktree cwd" \
   "$SANDBOX/t8c/main${TAB}chosen" "$(printf '%s\n' "$t8c_rep" | head -1)"
 
 section "10 — the linked worktree's NAME is published as BIONIC_WORKTREE"
-# epic-23 wave-14 REQ-2 / REQ-4 (spec D1 and D5 cut 2, research R1 Q3(a)). Rule 1
-# already asks git for `--git-dir` and `--git-common-dir`; the tail of the git dir
-# IS the linked worktree's name, and the library computed it and threw it away. The
-# evidence gate needs it to find the plan row that owns a worktree writer's commit
-# (T3), and publishing it costs no fork.
+# Rule 1 asks git for `--git-dir` and `--git-common-dir`, and the tail of the git dir IS
+# the linked worktree's name. The evidence gate needs it to find the plan row that owns a
+# worktree writer's commit, and publishing it costs no fork.
 #
 # THE NAME IS A VALUE, NOT AN ACTION. It says which worktree the walk mapped FROM;
 # it never changes which root the walk answers. §1-§8 above are the other half of
-# that claim, and they are unchanged.
+# that claim.
 #
 # `<unset>` IS DISTINGUISHED FROM EMPTY on purpose. "The library never assigned it"
 # and "the library assigned the empty string" are different contract claims, and a
@@ -433,7 +429,7 @@ expect_eq "10: outside any repository at all, the name is empty" \
 # 10b differential: the name is the WORKTREE's, never the branch's
 # §2's fixture names its branch and its directory alike, so it cannot tell the two
 # apart. `spawn-worktree.sh` does not enforce that a branch name ends in a row id
-# (R1 Q3(b)), which is exactly why the key must be the worktree, and this fixture
+#, which is exactly why the key must be the worktree, and this fixture
 # is the shape where a branch-name reading would answer differently.
 mkdir -p "$SANDBOX/t10"
 gitinit "$SANDBOX/t10/main"
@@ -453,9 +449,9 @@ expect_ne "10b: and it is NOT the branch name" \
 expect_eq "10b: the root is still the main checkout — publishing the name moved no answer" \
   "$SANDBOX/t10/main" "$(root_at "$SANDBOX/t10/tree-dir/sub" "$HOME_DEFAULT")"
 
-# ---- 10c: rule 1 asks git ONCE (REQ-4, AC-4.3's first half, at the layer it lives) ----
-# R3 §5 measured the two `git rev-parse` calls at 22.5 ms together, 19% of the
-# bash-walls run. One combined `rev-parse --git-common-dir --git-dir` answers both.
+# ---- 10c: rule 1 asks git ONCE ----
+# Two separate `git rev-parse` calls cost a fifth of a bash-walls run; one combined
+# `rev-parse --git-common-dir --git-dir` answers both.
 # Counted with a `git` on PATH that logs its own invocation and execs the real one,
 # so this reads the forks the library actually makes rather than reading its source.
 GIT_SHIM="$SANDBOX/shim"
@@ -527,8 +523,8 @@ expect_eq "11g: neither wall folds a path with a loop of its own" "" \
 
 section "12 — a tree's lease and the paired lookup ask the one common directory"
 # Two walls refuse an orchestrator working from a writer's tree, and two more ask git
-# for the common directory beside a second path. Each asked git for itself; they ask
-# the library now, so the answers are pinned here, on the same real topologies.
+# for the common directory beside a second path. They ask the library, so the answers are
+# pinned here, on the same real topologies.
 
 # lease_at <dir> [<root>] -> "<rc>|<top>|<main>" after one git_tree_lease call
 lease_at() {

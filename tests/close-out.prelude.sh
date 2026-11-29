@@ -5,8 +5,8 @@
 # under tests/lib/ so the reads index follows it from each part's `source` line, one hop (lib/anchors.sh, the
 # prelude hop), and an edit to it is answered with these four suites, not the full run.
 #
-# WHY FOUR PARTS. One close-out.test.sh promised 1696 s on the gate, past the suite bar (lib/line.sh
-# LINE_SUITE_BAR, ten minutes of promise; D1), so no writer's `ready --within` could hold it. It is cut at
+# WHY FOUR PARTS. One close-out suite would promise past the suite bar (lib/line.sh LINE_SUITE_BAR), so no
+# writer's `ready --within` could hold it. It is cut at
 # section boundaries into four suites of about equal cost, every section kept whole and in its order.
 #
 # WHAT IT HOLDS. The sandbox and the pins, the drivers every section uses, and each helper or constant a section
@@ -23,11 +23,11 @@
 # WHY A GIT FIXTURE AND NOT A STUB. Two of the acts are git verdicts — `merge-base
 # --is-ancestor` and `git cherry` — and both are exactly the kind of answer a stub
 # would get subtly wrong in the safe direction (a stub that always says "reachable"
-# turns AC-4.3 into a test of the stub). Every fixture below is a real repository with
+# turns the act's check into a test of the stub). Every fixture below is a real repository with
 # a real merge and real branches, built by `git init` under the sandbox.
 #
 # THE ENGAGEMENT MARKER IS WIPED BY THE SCRIPT ITSELF (act 3 takes the whole of
-# `.bionic/tmp/`, Chris 2026-09-14), so every hook drive below arms its own marker for
+# `.bionic/tmp/`), so every hook drive below arms its own marker for
 # its own session id first. That is the same thing close-out.sh does around its own
 # dry-run, and it is why the dry-run is not silently inert.
 
@@ -94,10 +94,9 @@ add_unreached_branch() {
 }
 
 # add_foreign_unreached_branch <project> -> plants `wt/07-z`, a DIFFERENT wave's writer,
-# carrying one commit `main` never took. The census this task scopes to `wt/01-*` (this
-# fixture's own wave number) must never see it: not refused on, not deleted. Built off
-# `main` rather than `wave/01-fixture` so it exists independent of that branch entirely —
-# the shape of a foreign wave's leftover worktree, not a sibling of this wave's own.
+# carrying one commit `main` never took. The census scoped to `wt/01-*` (this fixture's
+# own wave number) must never see it: not refused on, not deleted. Built off `main`
+# rather than `wave/01-fixture`, the shape of a foreign wave's leftover worktree.
 add_foreign_unreached_branch() {
   (
     in_fixture "$1" || exit 1
@@ -143,7 +142,7 @@ AC-1:
   fi
   mkdir -p "$p/.bionic/docs/plans/epic-fx" "$p/.bionic/docs/record" "$p/.bionic/tmp" "$aroot"
   printf 'archive-root: %s\n' "$aroot" > "$p/.bionic/config.yaml"
-  # The dry-run now judges the OPEN plan (T16), so the matrix evidence file must exist.
+  # The dry-run judges the OPEN plan, so the matrix evidence file must exist.
   printf 'generic fixture proof — this suite tests the tail, not the artifact.\n' \
     > "$p/.bionic/docs/record/generic-evidence.md"
   cat > "$p/.bionic/docs/plans/epic-fx/wave-01-fixture.plan.md" <<PLAN_CENSUS
@@ -210,10 +209,9 @@ mk_census_branch() {
 }
 
 # mk_census_fixture_nowt <name> <working-branch> <tasks-rows> -> like mk_census_fixture,
-# but the `## Tasks` header carries NO `worktree` column at all (10 cells, not 11) — the
-# shape research R1 reports as every plan this repository shipped through wave-16, and
-# every consumer plan on 1.8.3 (critic C4). `units_has_column <plan> worktree` reads
-# false against this table, which is the fork `wt_unreached`'s C4 fix reads.
+# but the `## Tasks` header carries NO `worktree` column at all (10 cells, not 11) — an
+# older plan's shape. `units_has_column <plan> worktree` reads false against this table,
+# which is the fork `wt_unreached` reads.
 mk_census_fixture_nowt() { CO_NOWT=1 mk_census_fixture "$@"; }
 
 PLAN_REL=".bionic/docs/plans/epic-fx/wave-01-fixture.plan.md"
@@ -256,8 +254,8 @@ run_close() {
   # BIONIC_PLUGIN_ROOT is pinned to THIS checkout's payload, so the script's own
   # `plugin_root` (and therefore the hook it dry-runs and the version it attests) is the
   # copy under test rather than whatever the CLI happens to have installed on the machine
-  # running the suite. BIONIC_CLAUDE_HOME (REQ-1: close-out.sh now sources lib/patrol.sh,
-  # whose liveness reads land under claude_home()) is pinned the same way and for the
+  # running the suite. BIONIC_CLAUDE_HOME (close-out.sh sources lib/patrol.sh, whose
+  # liveness reads land under claude_home()) is pinned the same way and for the
   # same reason `tests/session-sweep.test.sh`'s `poke()` pins it rather than trusting
   # HOME alone — claude_home()'s own override chain reads CLAUDE_CONFIG_DIR BEFORE HOME,
   # and this suite's own session (this very shell) has that set, so HOME redirection on
@@ -387,8 +385,8 @@ adr_cell() {
 # after `walk:` ("-" inserts nothing).
 set_plan_keys() {
   local p="$1/$PLAN_REL" extra="" drop=""
-  # A KEY GIVEN REPLACES THE ONE THE FIXTURE CARRIES (wave-33 T8: the plan builder now says
-  # `adrs: none`, because close-out refuses to write an epic row from a plan that says nothing).
+  # A KEY GIVEN REPLACES THE ONE THE FIXTURE CARRIES (the plan builder says `adrs: none`,
+  # because close-out refuses to write an epic row from a plan that says nothing).
   [ "$2" = "-" ] || { extra="${extra}$2"$'\n'; drop="${drop}spec "; }
   [ "$3" = "-" ] || { extra="${extra}$3"$'\n'; drop="${drop}adrs "; }
   EXTRA="$extra" DROP="$drop" awk '

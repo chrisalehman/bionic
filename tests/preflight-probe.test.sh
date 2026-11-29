@@ -1,9 +1,8 @@
 #!/bin/bash
-# Tests for hooks/preflight-probe.sh — the epic-15 environment check (start-side PRODUCER).
+# Tests for hooks/preflight-probe.sh — the environment check (start-side PRODUCER).
 #
 # Governing design: design/orchestrator-subagent-coordination.md §4 "The environment check",
 # §7 (failure model), §8 (security), §9 (verification strategy).
-# Serves AC-1, and the task-4/1 share of AC-8 and AC-10.
 #
 # Hermetic: every run happens inside a throwaway sandbox git repo with HOME and
 # CLAUDE_CONFIG_DIR redirected into that sandbox. Nothing reads or writes the real
@@ -51,28 +50,19 @@ SESSION_C="9a2e5d18-4471-4c9e-9b3a-7412fa0e5c33"
 
 # assertion helpers
 #
-# ok, expect_eq, expect_contains are the framework's (tests/lib/assert.sh) —
-# identical semantics to the private definitions this suite carried; `bad`
-# was byte-for-byte the framework's `no` (A-S9-3 pattern), so every call site
-# above was renamed rather than kept as a distinct helper. expect_true/
-# expect_false here did NOT silence their command's output (the framework's
-# do) — verified latent, not manifest: every call site below wraps `[ ... ]`
-# or `grep -q`, neither of which ever produces stdout, so the difference is
-# a pure delete.
+# ok, expect_eq, expect_contains and expect_true/expect_false are the framework's
+# (tests/lib/assert.sh); every call site below wraps `[ ... ]` or `grep -q`, which print
+# nothing, so the framework's silencing of a command's output changes no row.
 #
-# expect_match/expect_nomatch here take a FILE (grep -qE against a path), a
-# genuinely different matcher from the framework's expect_match (a GLOB
-# against a value) — per A-18a the pair moves TOGETHER as a pure rename to
-# local, non-owned names, never split into one framework call plus one local
-# helper. Renamed to expect_file_regex/expect_file_no_regex, same argument
-# order, same "file absent: <path>" failure message, built on the
-# framework's ok/no.
+# expect_file_regex/expect_file_no_regex take a FILE (grep -qE against a path), a
+# different matcher from the framework's expect_match (a GLOB against a value), so they
+# are local names, a pair that moves together, built on the framework's ok/no.
 expect_file_regex() {  # <label> <regex> <file>
   if [ ! -f "$3" ]; then no "$1" "file absent: $3"; return; fi
   if grep -qE "$2" "$3"; then ok "$1"; else no "$1" "no match for /$2/ in $(basename "$3")"; fi
 }
 # A missing file must never satisfy a "must not contain" assertion — that is the
-# fixture-pins-away-the-test class this wave exists to avoid.
+# fixture-pins-away-the-test class.
 expect_file_no_regex() {  # <label> <regex> <file>
   if [ ! -f "$3" ]; then no "$1" "file absent: $3"; return; fi
   if grep -qE "$2" "$3"; then no "$1" "unexpected match for /$2/"; else ok "$1"; fi
@@ -96,10 +86,10 @@ mk_sandbox() {  # echoes the sandbox root
   printf '%s' "$d"
 }
 
-# task 4/2 (D-5): the attestation filename is per-session, not a shared single slot.
-# STATE_REL is kept as the SESSION_A-keyed path — the session run_probe() defaults to —
-# since nearly every existing case in this file operates as session A; STATE_REL_B and
-# LEGACY_STATE_REL exist for the cases that need a second or a pre-wave-03 filename.
+# The attestation filename is per-session, not a shared single slot.
+# STATE_REL is the SESSION_A-keyed path — the session run_probe() defaults to —
+# since nearly every case in this file operates as session A; STATE_REL_B and
+# LEGACY_STATE_REL exist for the cases that need a second or the legacy single-slot filename.
 STATE_REL=".bionic/tmp/preflight-${SESSION_A}.state"
 STATE_REL_B=".bionic/tmp/preflight-${SESSION_B}.state"
 LEGACY_STATE_REL=".bionic/tmp/preflight.state"
@@ -192,10 +182,9 @@ rc="$(run_probe "$SBX3" PATH="$(stub_dir "$SBX3" 0)")"
 expect_eq "credential satisfied by the keychain source alone" "0" "$rc"
 
 # re-run over an attestation carrying unknown extra fields in a different order (A6
-# forward-compatibility: the record must not be parsed positionally). task 4/2: the
-# stale record sits at THIS session's own per-session path — a foreign session's record
-# at MY filename is not a reachable case under D-5 (it would live at ITS OWN filename;
-# see "D-5 per-session attestation" section below for that scenario).
+# forward-compatibility: the record must not be parsed positionally). The stale record
+# sits at THIS session's own per-session path: a foreign session's record lives at ITS
+# OWN filename, the per-session attestation section below.
 SBX4="$(mk_sandbox)"
 mkdir -p "$SBX4/repo/.bionic/tmp"
 printf 'unknown_future_field=x\nsession_id=%s\nversion=1\nrepo=/somewhere\n' "$SESSION_A" \
@@ -343,10 +332,9 @@ expect_eq "a held lock yields exit 4, not a racing write" "4" "$rc"
 expect_false "a held lock leaves no attestation behind" [ -e "$SBX/repo/$STATE_REL" ]
 rmdir "$SBX/repo/.bionic/tmp/.preflight.lock"
 
-# two DIFFERENT sessions writing in parallel (task 4/2, D-5): each writes its OWN
-# per-session file, so both survive concurrently — this is the collision the shared
-# single-slot file used to produce (one writer's record clobbering the other's) and
-# per-session filenames structurally remove. A same-session race (a session probing
+# two DIFFERENT sessions writing in parallel: each writes its OWN per-session file, so
+# both survive concurrently, where a shared single-slot file would let one writer's record
+# clobber the other's. A same-session race (a session probing
 # twice at once) still serializes through the shared lock and is covered by the
 # single-writer interleaving pin below.
 SBX="$(mk_sandbox)"
@@ -403,7 +391,7 @@ expect_file_no_regex "own session never warned about" "WARN.*$SESSION_A" "$OUT"
 section "S6b — D-5: legacy single-slot pruning, dead-session pruning (task 4/2)"
 
 # (iii) the legacy single-slot file is pruned on every run and never honored — this
-# script no longer reads OR writes it, so its mere presence must not survive a run,
+# script never reads OR writes it, so its mere presence must not survive a run,
 # whatever session it claims to belong to.
 SBX="$(mk_sandbox)"
 mkdir -p "$SBX/repo/.bionic/tmp"
@@ -426,7 +414,7 @@ expect_false "the dead session's attestation (no running process) is pruned" \
   [ -e "$SBX/repo/.bionic/tmp/preflight-$SESSION_C.state" ]
 
 # (iv, other half) a LIVE foreign session's attestation — its process is running — is
-# NEVER pruned by another session's run. This is the whole point of D-5: two sessions
+# NEVER pruned by another session's run. This is the whole point of per-session files: two sessions
 # hold valid attestations concurrently.
 SBX="$(mk_sandbox)"
 live_b "$SBX"
@@ -511,7 +499,7 @@ section "S7 — mutation-and-restore proofs (design §9, checklist A5/A2)"
 
 ORIG_SUM="$(shasum "$PROBE" | awk '{print $1}')"
 
-# A MUTANT NEEDS THE LIBRARY BESIDE IT (bionic 1.4.0). The probe loads root.sh and
+# A MUTANT NEEDS THE LIBRARY BESIDE IT. The probe loads root.sh and
 # session.sh through the shared loader idiom, whose first candidate is
 # `$(dirname "$0")/../scripts/lib`; a copy alone in the temp root finds nothing there,
 # steps aside, and every arm below would be measuring the fail-open rather than the
@@ -729,7 +717,7 @@ expect_true "…attesting against the working directory, as it always has" \
 
 # the deletion stays deleted on this path too (S1 carry-check)
 #
-# The auto-probe path in the dispatch wall now REPRINTS this script's output verbatim
+# The auto-probe path in the dispatch wall REPRINTS this script's output verbatim
 # inside a refusal, so any advice left here reaches an operator through a second surface.
 
 section "S10 — attestation version 2 and its reader (AC-25, wave-bionic-1.4.0-update)"
