@@ -37,15 +37,9 @@ WRITER="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stop-check-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
-# The assertions are the framework's (tests/lib/assert.sh).
-#
-# expect_absent shadowed the framework's owned name but NOT its semantics
-# this suite's version is case-INSENSITIVE (`grep -qiF`) while the
-# framework's is case-sensitive. Deleting it outright would silently make every
-# call site below case-sensitive, changing what fifteen assertions check rather
-# than just where the check lives — so it is kept under a new, non-owned name
-# that says what it does and is built on the framework's expect_absent, and
-# every call site is renamed to match.
+# The assertions are the framework's (tests/lib/assert.sh). expect_absent_ci is this
+# suite's own: case-INSENSITIVE, where the framework's expect_absent is case-sensitive,
+# and built on it.
 expect_absent_ci() {  # <label> <needle> <haystack> — case-insensitive absence
   expect_absent "$1" "$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" \
     "$(printf '%s' "$3" | tr '[:upper:]' '[:lower:]')"
@@ -99,7 +93,7 @@ make_world() {
 
 # THE RECORDED ListAgents ANSWER — the live set
 #
-# Since this task a target resolves against the newest recorded ListAgents answer in the
+# A target resolves against the newest recorded ListAgents answer in the
 # OBSERVING session's transcript, not against agent-*.meta.json on disk. So every world needs
 # a transcript carrying a prompt, the assistant's ListAgents call and the harness's answer, in
 # that order — the order is what makes the answer FRESH.
@@ -292,8 +286,8 @@ expect_status "…and typed for the SECOND twin: also resolves" 0 "$ST"
 expect_contains "…records ITS OWN id, not the roster's last row" "target=$AIDB" "$M"
 expect_absent "…never the first twin's id" "$AIDA" "$M"
 
-# THE CONTROL: a bare name on a SINGLE-row roster is unaffected — this fix is an override for
-# the id-typed case only, and a bare name still resolves to the row the roster carries.
+# THE CONTROL: a bare name on a SINGLE-row roster is unaffected — the override is for the
+# id-typed case only, and a bare name still resolves to the row the roster carries.
 IFS='|' read -r H1D R1D S1D <<< "$(make_world w1d)"
 AIDSOLO="asoloagent-3333333333333333"
 make_agent "$H1D" "$S1D" "11111111-1111-1111-1111-111111111111" \
@@ -326,7 +320,6 @@ OUT=$(run_check "$H2" "$R2" "quiet-reviewer" "report.md" "missing-report.md")
 # Last message — the agent's own words, the third evidence channel (§2.2).
 expect_contains "last message from the agent printed" "I already completed this review" "$OUT"
 
-# Repo activity.
 expect_contains "repo activity printed" "seed commit" "$OUT"
 
 section "Section 4: no seam — the default projects root is derived, not injected"
@@ -417,7 +410,7 @@ expect_status "a missing progress artifact is not an error" 0 "$ST"
 # and a reader acting on it would stop an agent that was writing.
 #
 # THE RULE, THREE ARMS: `record/`-led resolves under the docs root, a bare relative path
-# against the project root (unchanged), absolute stands (unchanged). Each carries its
+# against the project root, and an absolute one stands. Each carries its
 # paired negative, because "it printed PRESENT" and "it stopped looking" render alike.
 mkdir -p "$R6/.bionic/docs/record/epic-17-w6"
 DOCS_PROG="$R6/.bionic/docs/record/epic-17-w6/w6.progress"
@@ -433,8 +426,7 @@ rm -f "$DOCS_PROG"
 OUT6_REC_GONE=$(run_check "$H6" "$R6" "long-runner" --progress "record/epic-17-w6/w6.progress")
 expect_contains "…machine line agrees" "progress_state=absent" "$OUT6_REC_GONE"
 
-# NOT the repo-root copy. `<repo>/record/…` is the placement the old resolution taught;
-# if it satisfied a record/-led path the fix would be an alias, not a correction.
+# NOT the repo-root copy: `<repo>/record/…` must not satisfy a record/-led path.
 mkdir -p "$R6/record/epic-17-w6"
 printf 'the appeasement copy\n' > "$R6/record/epic-17-w6/w6.progress"
 OUT6_REC_REPO=$(run_check "$H6" "$R6" "long-runner" --progress "record/epic-17-w6/w6.progress")
@@ -443,7 +435,7 @@ expect_regex "a repo-root copy does not answer for a record/-led path" \
 rm -rf "$R6/record"
 printf 'step 1 done\n' > "$DOCS_PROG"
 
-# A bare relative path is still the project root's — unchanged by the rule.
+# A bare relative path is the project root's.
 printf 'plain\n' > "$R6/plain.progress"
 OUT6_PLAIN=$(run_check "$H6" "$R6" "long-runner" --progress "plain.progress")
 expect_regex "a bare relative progress path still resolves against the project root" \
@@ -453,8 +445,8 @@ OUT6_PLAIN_GONE=$(run_check "$H6" "$R6" "long-runner" --progress "plain.progress
 expect_regex "…paired negative: removed, it reads ABSENT" \
   '^progress: plain\.progress  ABSENT' "$OUT6_PLAIN_GONE"
 
-# An absolute path is unchanged: (b) above already proves the positive; this is the pin
-# that the new rule did not reach it.
+# An absolute path stands: (b) above already proves the positive; this pins that the rule
+# does not reach it.
 expect_regex "an absolute progress path is untouched by the rule" \
   '^progress: .*w6\.progress  last-write' \
   "$(run_check "$H6" "$R6" "long-runner" --progress "$PROG")"
@@ -559,7 +551,6 @@ OUT7_SIZE=$(printf '%s\n' "$OUT7" | grep -E '^  size:' | grep -oE '[0-9]+' | hea
 expect_eq "the size printed for the reader is the size carried for the machine" \
   "$OUT7_SIZE" "$(printf '%s' "$M7" | tr '|' '\n' | grep '^size=' | cut -d= -f2)"
 
-# Contract state rides along, for the D-6 comparison tasks 4/5 and 4/6 make.
 OUT7B=$(run_check "$H7" "$R7" "machine" report7.md nosuch.md --progress "$PROG7")
 M7B=$(MLINE_OF "$OUT7B")
 expect_contains "each deliverable's state is carried, present" "present:report7.md" "$M7B"
@@ -723,11 +714,10 @@ printf 'version=v1\nsession_id=%s\n' "$OWN8" > "$R8/.bionic/tmp/preflight-${OWN8
 # …and a watch that rested on purpose, which the start gate admits as it admits a live one: this case
 # needs the gate to actually JOURNAL a row.
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$R8/.bionic/tmp/watch-${OWN8}.state"
-# …and this session's engagement marker, the fourth writer precondition (task-engaged-session):
-# the start gate asks `engaged_session` before it asks anything else, and this case needs it
-# to actually JOURNAL a row. A fixture of the writer's preconditions, never of the value
-# under test. BOUND to the fixture plan: an unbound
-# session's writer is refused with the bind instruction and journals nothing.
+# …and this session's engagement marker, the fourth writer precondition: the start gate asks
+# `engaged_session` before it asks anything else, and this case needs it to actually JOURNAL
+# a row. BOUND to the fixture plan: an unbound session's writer is refused with the bind
+# instruction and journals nothing.
 bound_marker "$R8" "$OWN8" "$R8/.bionic/docs/plans/epic-99/wave-01.plan.md"
 
 echo "progress line" > "$R8/prog-g.progress"

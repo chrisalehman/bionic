@@ -279,7 +279,6 @@ observe_roster_walk() {  # <key>
 # parsing them back out of a line would be the very seam D2 rejected.
 #
 #   OBS_OK              1 when the target resolved to an agent id, 0 otherwise
-#   OBS_FAIL            `no-id` when the register carries no id for the name
 #   OBS_NAME OBS_ID     the resolved name and transcript-form agent id
 #   OBS_ADOPTED_FROM    the session that LAUNCHED it, when this one adopted it
 #   OBS_SESSION         the session its working log is filed under
@@ -305,7 +304,7 @@ observe_agent() {  # <typed-target> [deliverable …]
   local target="$1"; shift
   local target_base typed_row aid dp d dsize dmtime pabs
 
-  OBS_OK=0; OBS_FAIL=""; OBS_ROW=""; OBS_NAME=""; OBS_ID=""; OBS_ADOPTED_FROM=""
+  OBS_OK=0; OBS_ROW=""; OBS_NAME=""; OBS_ID=""; OBS_ADOPTED_FROM=""
   OBS_SESSION=""; OBS_LOG=""; OBS_LOG_MTIME=0; OBS_LOG_SIZE=0; OBS_LOG_AGE=0
   OBS_DELIVERABLES=""; OBS_DELIV_PATHS=""; OBS_DELIV_STATE="none"; OBS_DELIV_SOURCE="none"
   OBS_DELIV_MISMATCH=""; OBS_PROGRESS=""; OBS_PROGRESS_ABS=""; OBS_PROGRESS_STATE="unnamed"
@@ -351,10 +350,7 @@ observe_agent() {  # <typed-target> [deliverable …]
 
   # A working log is filed under an agent's id, and a dispatch records that id on its roster
   # row when the agent starts. Without it there is no evidence tier to be had.
-  if [ -z "$OBS_ID" ]; then
-    OBS_FAIL="no-id"
-    return 1
-  fi
+  [ -n "$OBS_ID" ] || return 1
 
   # THE WORKING LOG, RESOLVED BY GLOB (D8; REQ-8), never by chasing `adopted_from` alone.
   # `adopted_from` names the session that LAUNCHED an agent this one took over after a
@@ -476,7 +472,6 @@ observe_agent() {  # <typed-target> [deliverable …]
         else
           OBS_DELIVERABLES="${OBS_DELIVERABLES:+$OBS_DELIVERABLES,}present:$(line_field_clean "$d" 400)"
         fi
-        OBS_DELIV_LAST_SIZE="$dsize"; OBS_DELIV_LAST_MTIME="$dmtime"
       elif [ -d "$dp" ]; then
         OBS_DELIVERABLES="${OBS_DELIVERABLES:+$OBS_DELIVERABLES,}dir:$(line_field_clean "$d" 400)"
       else

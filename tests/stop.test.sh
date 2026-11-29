@@ -41,10 +41,8 @@
 #   §RUNNING a tick of this session is running: its record is judged by the one alive rule, and a
 #            second tick exits at once
 #
-# §1 IS THE ONE THAT GOES RED AGAINST FIRST-BLOCK-WINS, which is the alternative
-# ADR-004 rejects by name, and against the pre-merge arrangement too: before the
-# merge these two verdicts were two processes producing two unreconciled outputs on
-# two different wires, and an operator saw whichever the platform surfaced.
+# §1 IS THE ONE THAT GOES RED AGAINST FIRST-BLOCK-WINS, and against two verdicts in two processes
+# on two wires, where an operator sees whichever the platform surfaces.
 #
 # EVERY FIXTURE IS A REAL TREE with a real roster, a real plan and a real stamp —
 # no stubs — because the claim is about the four functions, not about the fold.
@@ -142,7 +140,7 @@ STOP_ERR=""
 STOP_RC=0
 STOP_ERRFILE="$(mktemp)"
 
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD (A-probe-2), and CLAUDE_PROJECT_DIR is
+# THE ENVIRONMENT AGREES WITH THE PAYLOAD and CLAUDE_PROJECT_DIR is
 # blanked because it is rung 1 of the one cwd ladder and the runner's own value
 # would outrank the fixture's `.cwd`. HOME is the fixture's: context-spend's audit
 # stream is $HOME-rooted by incident 0001 and must not reach the real ~/.claude.
@@ -209,14 +207,13 @@ expect_eq "2f: …and the same fixture with no engagement marker: a bystander's 
 section "4: SubagentStop — only the landing arm has anything to say there"
 
 # THE OTHER THREE READ THE EVENT AND RETURN. A subagent has no Patrol duties and
-# arms no Patrol; the instrument was registered on Stop alone before the merge and
-# keeps that scope through its own guard. So a SubagentStop payload over a fixture
-# that would make all four speak on a Stop produces the LANDING answer and nothing
-# else — asserted from both sides, or it would pass on a hook that did nothing.
+# arms no Patrol; the instrument keeps its Stop-only scope through its own guard. So a SubagentStop
+# payload over a fixture that would make all four speak on a Stop produces the LANDING answer and
+# nothing else — asserted from both sides, or it would pass on a hook that did nothing.
 # THE STOP-ONLY ARMS' ADVISORY, on an UNBOUND copy of the fixture: the instrument, the duties
 # gate and the revive arm are the ones that announce the unbound state, and none of them runs
 # on SubagentStop — while the same unbound fixture on a Stop does announce it, so the absence
-# is the event's doing (the three used to carry their own prefixes).
+# is the event's doing.
 D3=$(mkfix); unmet_row "$D3"; unbound_marker "$D3" "$SID" empty
 fire "$D3" SubagentStop false "$(jq -nc --arg a "$AID" '{agent_id:$a,agent_type:"worker"}')"
 expect_absent "4b: nor does an unbound session's advisory, on SubagentStop" \
@@ -227,18 +224,10 @@ expect_contains "4c: …which the SAME unbound fixture on a Stop does print" \
 
 section "7: the real tick's turn, judged by the wall's own ready set (REQ-10 AC-10.2; D5; wave-20 Δ7)"
 
-# RE-POINTED AT WAVE-20 (ADR-036 decision 3). The wall no longer reads the printed
-# FILL at all: it computes the ready set and the pressure state itself and judges by count, so
-# the seam below is now "the real tick's turn ends refused on the same gap the tick named".
-# What this section still owns is that the whole channel — a real tick's output in the turn,
-# the real stop process — reaches that verdict, and that a real dispatch clears it.
-#
-# THE SEAM THIS SECTION OWNED. `decision=` became the ranked maximum DISARM > NOTIFY > FILL >
-# QUIET, with the fill ids carried in a `fill=` field on the `poker-tick/v1` line. The duty
-# wall does not read that line: it reads the PRINTED `poker: FILL <ids>` out of the tick's
-# tool result, cuts the ids at the first escaped newline, and refuses a turn that neither
-# dispatched nor declined them. Both halves changed in one wave — one in the tick, one
-# nowhere — and nothing between them would have said so.
+# The wall computes the ready set and the pressure state itself and judges by count, so the seam
+# below is "the real tick's turn ends refused on the same gap the tick named". This section owns
+# that the whole channel — a real tick's output in the turn, the real stop process — reaches that
+# verdict, and that a real dispatch clears it.
 #
 # THE FILL LINE IS THE REAL TICK'S, not a literal. tests/patrol-duties-gate.test.sh drives
 # every arm of the wall against synthesized text, which is right for a suite about the wall
@@ -348,12 +337,10 @@ expect_absent "7g: …nor for the retired printed-FILL arm" "Patrol fill unanswe
 
 section "8: an amended Files: is the one the landing reads (wave-20 T9, REQ-4, AC-4.1)"
 
-# THE DEFECT (consumer report #4). A writer's brief declared its Files:, the work turned out to
-# need one more file, and nothing but a re-dispatch could widen the row — so the landing's
-# Files: reconciliation refused the writer's stop for exactly the file the orchestrator had
-# asked for. `session-poker.sh amend <name> --files+ <p> --reason r` appends a successor row;
-# the landing reads the latest row's files=, so the SAME stop, the SAME tree and the SAME diff
-# pass once the row is amended. The pair below differs only by that one command.
+# A ROW'S Files: WIDENS BY AMEND. `session-poker.sh amend <name> --files+ <p> --reason r` appends a
+# successor row; the landing reads the latest row's files=, so the SAME stop, the SAME tree and the
+# SAME diff the landing refused pass once the row is amended. The pair below differs only by that
+# one command.
 S8_POKER="$(dirname "$HOOK")/session-poker.sh"
 s8_fixture() {  # -> a git project, on main, with a delivered row whose tree touched undeclared/two.sh
   local d wt
@@ -414,10 +401,9 @@ expect_absent "8d: AC-4.1 after the amend the same diff is inside Files: — no 
   "LANDING DIFF OUTSIDE" "$STOP_ERR$(reason_of)"
 expect_eq "8e: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
 
-# 8f (review pass 19 should-fix 1): a Files: path written in quotes is recorded without
-# them, so the stop wall counts the file INSIDE the contract. The row's files= is built by the real
-# reader (lib/brief.sh) from `Files: "lib/a.sh"`; the control carries the value the reader used to
-# record, quotes and all, and refuses the same diff.
+# 8f: a Files: path written in quotes is recorded without them, so the stop wall counts the file
+# INSIDE the contract. The row's files= is built by the real reader (lib/brief.sh) from
+# `Files: "lib/a.sh"`; the control carries the value with its quotes, and refuses the same diff.
 s8f_fixture() {  # <files= value> -> a project whose delivered tree touched only lib/a.sh
   local d wt
   d=$(mkfix)
@@ -456,12 +442,10 @@ expect_eq "8f: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
 
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
-# THE DEFECT (review R4, T12 F7). The headline said "rows are ready and this turn dispatched
-# none" beside a ledger line that named the turn's launches, and the refusal named the first
-# ready rows in table order, the launched one included. A launched row stays in the plan's
-# ready set until the orchestrator ledgers it `active`, so the naming subtracts the
-# turn's launches by dispatch name. Two ready rows, one launched under a wave-prefixed name
-# and still `pending`: the headline says 1 of 2 and names the other.
+# A launched row stays in the plan's ready set until the orchestrator ledgers it `active`, so the
+# refusal's naming subtracts the turn's launches by dispatch name, and its headline counts them. Two
+# ready rows, one launched under a wave-prefixed name and still `pending`: the headline says 1 of 2
+# and names the other.
 s9_fixture() {  # -> project dir; a page at 15 with T13 and T14 pending, writers=8
   local d
   d=$(cd "$(mktemp -d)" && pwd -P)
@@ -508,7 +492,7 @@ roster_row_fixture status=intended session="$SID" name=w9-T13 agent_id=aw9T13000
   >> "$S9_D/.bionic/tmp/roster-$SID.state"
 S9_TX="$(mktemp)"; s9_transcript "$S9_TX" w9-T13
 # THE TURN SETS ITS ENTRY IN PROGRESS, as the doctrine's dispatch turn does.
-# Since wave-31 T32 (D6) no wall counts it; the record is kept so the transcript stays that turn.
+# No wall counts it; the record is kept so the transcript stays that turn.
 jq -nc '{type:"assistant",isSidechain:false,agentId:null,timestamp:"2026-09-19T00:00:05Z",
   message:{role:"assistant",content:[{type:"tool_use",id:"toolu_s9up",name:"TaskUpdate",input:{taskId:"1",status:"in_progress"}}]}}' >> "$S9_TX"
 s7_fire "$S9_D" "$S9_TX"
@@ -557,7 +541,7 @@ expect_contains "9o: T16 the row this turn did not launch is idle, the one it la
 expect_contains "9p: T16 a turn that launched nothing leaves both ready rows idle" \
   "|idle=T13,T14|room=" "$S9_LED0"
 
-# THE LINE BUDGET (found while implementing, not at RED): the user line is width.sh's 100
+# THE LINE BUDGET: the user line is width.sh's 100
 # columns and refuse.sh refuses a longer one, which would turn this refusal into a refuse-call
 # error. Eight ready rows, nothing launched: the headline names what fits and counts the rest,
 # and the reason still names every row.
@@ -614,13 +598,11 @@ fi
 
 section "GAP: one width fact and one refusal — the wall asks the gate as the tick does, and names every unanswered row once (wave-36 T32; D13, AC-7.1)"
 
-# THE DEFECT (found in wave-36's own run; record/wave-36-zero-machine-errors/fill-ledger.log from
-# 2026-10-14T00:07Z). With one writer slot free and fourteen ready rows, the wall named only
-# `min(free, ready)` of them, one; the next turn named the next row, fourteen turns in all. Now the
-# wall's room is the gate's answer to the tick's own question, on one reading (`fill_gate_width`,
-# whose first ask is the tick's gate line, `gate_room --owed <owed>`), and a refusal names every
-# ready row in one line the user reads. The model's copy adds the rows comma-joined in one dispatch
-# line and the three forms that make a row wait: a dependency, a read of a ruling, an order.
+# THE WALL'S ROOM IS THE GATE'S answer to the tick's own question, on one reading (`fill_gate_width`,
+# whose first ask is the tick's gate line, `gate_room --owed <owed>`), and a refusal names every ready
+# row in one line the user reads, never `min(free, ready)` of them a turn. The model's copy adds the
+# rows comma-joined in one dispatch line and the three forms that make a row wait: a dependency, a
+# read of a ruling, an order.
 #
 # THE READING IS PINNED for the tick and the wall alike: 8 cores at the default share 92 less the
 # default reserve of one core (6.36 cores of room; HOME is a fresh directory, so no share or reserve
@@ -711,11 +693,10 @@ expect_eq "GAP3f the rows wait on the ruling: the turn passes" "" \
   "$(verdict_of)"
 
 # GAP4: A WAITING REQUEST ALONE LEAVES ROOM. The gate's room reads its
-# admitted runs and the owed count, never its queue: a landing run waiting at the gate used to answer
-# room=no and close FILL for every writer. Planted: a store holding one landing request that waits,
-# held by a live process, on the quiet reading (1.0 busy of 6.36). The tick counts it waiting and
-# still offers FILL. The holder is this suite's own shell, live for the whole case and never a sleep
-# (shell-lint's clock census), as gate.test.sh's held requests are.
+# admitted runs and the owed count, never its queue. Planted: a store holding one landing request
+# that waits, held by a live process, on the quiet reading (1.0 busy of 6.36). The tick counts it
+# waiting and still offers FILL. The holder is this suite's own shell, live for the whole case and
+# never a sleep (shell-lint's clock census), as gate.test.sh's held requests are.
 GAP4_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$GAP4_GATE/requests" "$GAP4_GATE/cost"
 GAP4_HOLDER=$$
 GAP4_START="$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" "$GAP4_HOLDER")"
@@ -818,13 +799,12 @@ kill "$LOAD4_HP" "$LOAD4_HA" 2>/dev/null
 
 section "UB: unbound means no run — two plans, two sessions, the real Stop per session (wave-23-fixit-1810, REQ-1, AC-1.1/AC-1.2)"
 
-# THE SEED, REPRODUCED (record/wave-23-fixit-1810/seed-bug-fill-gate-acts-on-fallback-plan-
-# 2026-10-02.md). One root, two open runs. Session A is bound to p1, whose ledger is live past
+# THE FALLBACK IS ANNOUNCED, NEVER ACTED ON. One root, two open runs.
+# Session A is bound to p1, whose ledger is live past
 # Step 3 with one ready row (T5, its dependency landed). Session B engaged with no plan yet,
 # so engagement wrote `plan=none`. p1 is the NEWEST open plan, which makes it B's
-# newest-plan fallback — the exact state in which the fill gate charged B with A's row on
-# every turn end ("launched 0 of 1 ready rows; not launched: T5"). The fallback is announced
-# and never acted on now: B's Stop passes and says why, once; A's Stop is refused as before.
+# newest-plan fallback, the state in which a gate acting on the fallback charges B with A's row
+# on every turn end. B's Stop passes and says why, once; A's Stop is refused.
 # p2 sits at Step 2 beside them so the root holds several runs, the shape that leaves a
 # session unbound in the first place.
 UB_SID_A="aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
@@ -899,8 +879,7 @@ unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
 
 section "WAIT: a row waits by a dependency, a read of a ruling or an order; the refusal names the three, and a waiting row is not ready, so the turn ends"
 
-# THE DEFECT. A ready row the run meant to hold was answered by a reason in prose, which the wall
-# read again on every turn end and the tick could not judge. A wait is a fact of the plan now: a
+# A WAIT IS A FACT OF THE PLAN, never a reason in prose: a
 # wait on a row still open, a read of a decision nobody has ruled, or the user's order in the run's
 # log. Each leaves the row not ready, so the wall has nothing to refuse and the turn
 # ends. Each wait has a control beside it, the same fixture with the wait removed, which is refused,

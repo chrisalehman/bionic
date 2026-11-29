@@ -649,7 +649,7 @@ row_still_live() {  # <claims> <progress> <cadence> <launched_at>
 # READ ONCE PER PROCESS, and only when a row reads MET — a verdict over rows none of which
 # landed never opens the transcript. `grep -F` on the envelope literals first: a session's
 # transcript is tens of megabytes and the records this asks about are a handful of lines.
-FOLLOWUP_READ=0; FOLLOWUP_OPEN=""; FOLLOWUP_AT=""
+FOLLOWUP_READ=0; FOLLOWUP_OPEN=""
 
 # The transcript of one session id, or nothing. The slug directory is the CLI's, so it is
 # scanned for, never derived (roots.sh `transcripts_dir`); a symlinked transcript is not read.

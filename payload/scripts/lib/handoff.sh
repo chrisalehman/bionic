@@ -18,8 +18,6 @@
 #     handoff_default_of <plan> [<root>]
 #                        the run's home file, handoff_home_file of the plan's own slug (lib/proof.sh `proof_plan_slug`,
 #                        the one slug reader). rc 1 when the plan's name leaves no slug.
-#     handoff_file_of <plan> [<root>]
-#                        the run's handoff file: the pointer's path, else the default.
 #     handoff_line <file> <label>
 #                        the first `<label>: ` line of a written document, its fold joined back.
 #     handoff_is_one <file> <no-link|link-ok>
@@ -88,13 +86,6 @@ handoff_default_of() {  # <plan> [<root>]
   root="$(_handoff_root "${1:-}" "${2:-}")"
   [ -n "$root" ] || return 1
   handoff_home_file "$root" "$slug"
-}
-
-handoff_file_of() {  # <plan> [<root>]
-  local f
-  f="$(handoff_pointer_of "$@")"
-  if [ -n "$f" ]; then printf '%s\n' "$f"; return 0; fi
-  handoff_default_of "$@"
 }
 
 # THE COMPOSED HALF. A session hands the verb the sections only it knows, in the document's own spelling: a heading

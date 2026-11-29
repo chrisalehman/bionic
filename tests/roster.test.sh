@@ -141,8 +141,8 @@ section "R5 — the two audit keys a successor row carries (wave-20 T9, REQ-4, A
 
 # `amend` records when and why a live contract widened (`amended=`), and `extend` records its
 # reason as data (`extended=`) rather than in `claims=`, which the sweeper hands to `pgrep -f`.
-# Both are PRESENT-IF-PASSED, like `adopted_from=`: a row that names neither is byte-identical
-# to the rows before this wave, and every captured fixture still reproduces.
+# Both are PRESENT-IF-PASSED, like `adopted_from=`: a row that names neither is the plain row,
+# byte for byte, and every captured fixture still reproduces.
 R5_BASE=(status=identified session=s1 name=w-t9 agent_id=a9 launched_at=2026-09-23T00:00:00Z
   subagent_type=bionic:implementor model=opus deliverable=rec/x.md source=declared duration=
   progress= claims=worker-proc cadence= absent= waiver= tool_use_id=toolu_x plan=none)
@@ -178,13 +178,11 @@ expect_status "R5h-f a near-miss key is still refused" "2" "$?"
 
 section "R6 — live_ids_of_name asks the one close predicate (epic-23 wave-20 T17, REQ-10; D10)"
 
-# THE DEFECT (T2's carry-over, research D3 §REQ-10). `live_ids_of_name` — the stop wall's
-# ambiguity refusal and `adopt_write_row`'s "is this name already live here" — discharged a
-# name's ids on a `landing-swept/v1|…|state=MET` marker and never read the sweeper's ledger.
-# Every other occupancy reader closes a name only on an ack taken after its latest launch
-# (`roster_open_names`), so after a /clear the two could disagree about the same file: a
-# MET-but-unacked agent that the dispatch wall, the sweeper and the stop wall all hold open
-# read as gone here, and an acked one read as still live.
+# `live_ids_of_name` — the stop wall's ambiguity refusal and `adopt_write_row`'s "is this name
+# already live here" — closes a name as every other occupancy reader does, only on an ack taken
+# after its latest launch (`roster_open_names`). Discharging a name's ids on a
+# `landing-swept/v1|…|state=MET` marker would, after a /clear, read a MET-but-unacked agent the
+# dispatch wall, the sweeper and the stop wall all hold open as gone, and an acked one as live.
 #
 # THE RULE HERE: nothing is live unless `roster_open_names` answers the name open, and within
 # an open name an id is discharged exactly as a name is — by an ack whose stamp is later than
@@ -258,13 +256,11 @@ expect_eq "R6f a symlinked ledger closes nothing" \
 
 section "R7 — roster_open_names takes the LATEST launch, not the last row in file order (epic-23 wave-20 T20b, C7)"
 
-# THE DEFECT (critic C7, roster.sh:374). `_roster_open_of`'s `born[nm]` was overwritten by
-# EVERY live row of a name, in file order — so the name's remembered launch was whichever row
-# happened to be LAST on disk, not the latest `launched_at`. Adoption
-# (`adopt_write_row`, hooks/session-poker.sh:1841) can append a PREDECESSOR's row, carrying
-# its own original — and OLDER — `launched_at`, after a fresher live row already on the file
-# for the same name. An ack taken between the two stamps then closed a name whose real latest
-# launch was still open.
+# A NAME'S LAUNCH IS ITS LATEST `launched_at`, NOT ITS LAST ROW ON DISK. Adoption
+# (`adopt_write_row`, hooks/session-poker.sh) can append a PREDECESSOR's row, carrying its own
+# original — and OLDER — `launched_at`, after a fresher live row already on the file for the
+# same name; a `born[nm]` taken from the last row would let an ack between the two stamps close
+# a name whose real latest launch is still open.
 R7_DIR="$(mktemp -d "${TMPDIR:-/tmp}/roster-r7.XXXXXX")"
 trap 'rm -rf "$R6_DIR" "$R7_DIR"' EXIT  # one trap for both: a second `trap … EXIT` replaces the first
 r7_open() {  # <case dir> -> the open names, space-joined
@@ -281,9 +277,8 @@ r6_ack "$R7_DIR/outoforder/sweeper-s1.state" 2026-09-01T02:00:00Z w-outoforder
 expect_eq "R7a the name stays open: the ack (02:00) is not later than the LATEST launch (05:00), whichever row is last on disk" \
   "w-outoforder" "$(r7_open "$R7_DIR/outoforder")"
 
-# THE PAIRED CONTROL: in FILE order (fresher last), the same two stamps and the same ack
-# already gave the right answer before this fix — the bug is order-dependent, not present on
-# every input, and this pins the direction that was never wrong.
+# THE PAIRED CONTROL: in FILE order (fresher last), the same two stamps and the same ack. The
+# fault is order-dependent, so both orders are pinned.
 mkdir -p "$R7_DIR/infileorder"
 r6_row "$R7_DIR/infileorder/roster-s1.state" w-infileorder a-infileorder-1 2026-09-01T01:00:00Z
 r6_row "$R7_DIR/infileorder/roster-s1.state" w-infileorder a-infileorder-2 2026-09-01T05:00:00Z
@@ -293,13 +288,12 @@ expect_eq "R7b …and stays open when the fresher launch is already last on disk
 
 section "R8 — an unreadable stamp on ANY live row of a name keeps it open, in either file order (epic-23 wave-20 T20c, review R2-2)"
 
-# THE DEFECT (review R2-2, INTRODUCED by T20b's max-stamp rule). `born[nm]` kept the maximum
-# WELL-FORMED stamp, and an unreadable candidate never displaced it — so an older well-formed
-# launch won over a later live row whose stamp could not be read, and an ack between them
-# closed the name. That is the predicate's own rule read backwards: "AN UNREADABLE STAMP ON
-# EITHER SIDE CLOSES NOTHING". The fix: an unreadable stamp on any live row makes `born`
-# unreadable, and that sticks, whatever order the rows sit in. The fixture is the review's:
-# `unread` launched 01:00Z, then a row with `launched_at=` empty, and an ack at 02:00Z.
+# AN UNREADABLE STAMP ON ANY LIVE ROW MAKES `born` UNREADABLE, and that sticks, whatever order
+# the rows sit in. A maximum over well-formed stamps alone would let an older well-formed launch
+# win over a later live row whose stamp cannot be read, and an ack between them would close the
+# name: the predicate's own rule, "AN UNREADABLE STAMP ON EITHER SIDE CLOSES NOTHING", read
+# backwards. The fixture: `unread` launched 01:00Z, then a row with `launched_at=` empty, and an
+# ack at 02:00Z.
 # bionic's own writers cannot produce the empty stamp (preflight and the recorder both stamp
 # `date -u`); a hand-edited or legacy row can.
 mkdir -p "$R7_DIR/unread"
@@ -330,10 +324,9 @@ expect_eq "R8c …while the same history with every stamp readable is closed by 
 section "R9 — a restart after an ack holds the name open by its restarted_at, not by moving launched_at (epic-23 wave-20 T20c, critic C2-2)"
 
 # OCCUPANCY AND THE CONTRACT ARE TWO QUESTIONS. A SubagentStart for an id whose lineage
-# an ack already closed is a restart: the agent is back on the panel and holds a slot. T20b
-# answered that by stamping the restart row's `launched_at` fresh — and `launched_at` is also
-# the clock the sweeper dates the deliverable against, so a contract met before the ack read
-# UNMET for good, and `stopped` closed it `abandoned` (critic C2-2). The recorder now keeps
+# an ack already closed is a restart: the agent is back on the panel and holds a slot. Its
+# `launched_at` is also the clock the sweeper dates the deliverable against, so a restart
+# stamped there would read a contract met before the ack UNMET for good. The recorder keeps
 # `launched_at` as the contract's launch and writes the restart's own time as `restarted_at=`;
 # this predicate — the one close predicate — takes a row's occupancy stamp from
 # `restarted_at` when the row carries one. The row is built the way the recorder builds it:
@@ -369,14 +362,12 @@ expect_eq "R9c …and an ack after the restart closes the restarted name (the cl
 
 section "R10 — live_ids_of_name discharges by the occupancy stamp, not launched_at alone (epic-23 wave-20 T20d, review R3-1)"
 
-# THE DEFECT (review R3-1). R9 above proved `roster_open_names` re-opens a restarted NAME by
-# its `restarted_at`. `live_ids_of_name` is the per-ID half of the same close predicate — the
-# stop wall's ambiguity refusal and `adopt_write_row`'s same-name guard both call it — and
-# until this fix it still discharged an id by `launched_at` alone, never `restarted_at`. So a
-# restarted id read discharged (not live) even while its own name read open: the stop wall's
-# ambiguity refusal and the adopt rename both went quiet for exactly the row R9 proves is
-# open. The row is the production shape again: `r9_restart_row`, with the SAME ack the R9
-# fixtures use.
+# `live_ids_of_name` is the per-ID half of the close predicate R9 above pins — the stop wall's
+# ambiguity refusal and `adopt_write_row`'s same-name guard both call it — so it discharges a
+# restarted id by its `restarted_at` too. An id read by `launched_at` alone would read
+# discharged while its own name read open, and both callers would go quiet for exactly the row
+# R9 proves is open. The row is the production shape again: `r9_restart_row`, with the SAME ack
+# the R9 fixtures use.
 mkdir -p "$R7_DIR/restartid"
 r6_row "$R7_DIR/restartid/roster-s1.state" w-restartid a-restartid-1 2026-09-01T01:00:00Z
 r6_ack "$R7_DIR/restartid/sweeper-s1.state" 2026-09-01T02:00:00Z w-restartid
@@ -412,7 +403,7 @@ section "R11 — roster_row_for_id is the wall's pick for an id: the last row ca
 # THE ONE READER OF "THE ROW THE WALL READS FOR THIS ID". The suite-budget arm
 # (payload/scripts/lib/walls.sh) and `session-poker.sh amend`'s self-check both call it, so
 # the verb's success line and the wall cannot read two different rows. The roster is the
-# teammate shape the wave-22 seed tripped on — intended (no id) -> identified (id) ->
+# teammate shape — intended (no id) -> identified (id) ->
 # confirmed (no id) — plus a later `duplicate-start` row for the same id, a second agent, and
 # a line that is not a roster row at all but carries the id.
 mkdir -p "$R7_DIR/r11"
@@ -467,8 +458,7 @@ expect_eq "R11g a roster-state/v2| row carrying the id is the pick" "$R11_V2" \
 section "R13 — a reader's questions are a row key (wave-27 T15; REQ-5 AC-5.1, D5)"
 # The dispatch wall records a reader brief's `Questions:` line as `questions=<q>[,<q>]`, and the
 # recorder pushes the checks files it names at agent start. PRESENT-IF-PASSED like `done=`: a row
-# that names none is the plain row, byte for byte. It TRAILS `plan=`, which is where the rows that
-# proof-add reads were synthesized before this key had a writer.
+# that names none is the plain row, byte for byte. It TRAILS `plan=`.
 R13_Q="$(lib roster_row "${R5_BASE[@]}" "questions=adversarial,structure")"
 expect_eq "R13a questions= is written when passed, after plan=" \
   "${R5_PLAIN}|questions=adversarial,structure" "$R13_Q"
@@ -718,5 +708,31 @@ lib roster_sessions_with_name "$R19_D" nobody >/dev/null
 expect_status "R19e2 …and is rc 0" "0" "$?"
 expect_eq "R19f an empty name prints nothing" "" "$(lib roster_sessions_with_name "$R19_D" "")"
 expect_eq "R19g a directory with no roster prints nothing" "" "$(lib roster_sessions_with_name "$R7_DIR/r19-none" ghost)"
+
+section "R20 — a roster row whose session has no bind event on the plan is not that run's to a bound caller (REQ-2, AC-2.1; T10)"
+#
+# The bound adoption reads the run's own sessions — the ones that bound the plan, `lib/binding.sh run_bind_lineage`
+# over the plan's `ev=bind` events — and scopes its roster walk to them, so it reads no other run's rosters.
+# The invariant that keeps it from losing agents: every session that dispatched a row under the plan bound it
+# first (the dispatch wall only writes a row for an engaged, bound session, which appends its bind event), so it
+# is among those events. This arm pins the other side: a session that left ONLY a roster row, with no bind event
+# on the plan, is not in the
+# lineage, so a BOUND caller does not adopt it — while an UNBOUND caller (no plan) scopes to nothing and still
+# reads every roster. fails-when: the lineage counts a roster-only session, drops one that bound the plan, or an
+# unbound call scopes at all. FIXTURE: a page at 15 and its log holding one bind event (BOUND-sid); UNROSTERED-sid
+# is only in a roster row.
+R20D="$(mktemp -d "${TMPDIR:-/tmp}/roster-lineage.XXXXXX")" && R20D="$(cd "$R20D" && pwd -P)" || R20D=""
+R20P="$R20D/.bionic/docs/plans/epic-x/wave-01-fx.plan.md"
+mkdir -p "${R20P%/*}" "$R20D/.bionic/docs/record/wave-01-fx" "$R20D/.bionic/tmp"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n' > "$R20P"
+printf 'run/v1|ev=bind|session=BOUND-sid|by=engage|at=2026-11-01T00:00:00Z\n' > "$R20D/.bionic/docs/record/wave-01-fx/run.log"
+# UNROSTERED-sid has a roster row for the plan but no bind event: the lineage reads the log, not this roster.
+{ printf '# bionic session roster — schema roster-state/v1\n'; lib roster_row status=confirmed session=UNROSTERED-sid name=w-x agent_id=ax "plan=$R20P"; } > "$R20D/.bionic/tmp/roster-UNROSTERED-sid.state"
+rl20() { bash -c '. "$1/run.sh" && . "$1/binding.sh" && . "$1/reader.sh" && shift && run_bind_lineage "$@"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$@" 2>/dev/null; }
+R20_L="$(rl20 "$R20P" SELF-sid)"
+expect_eq "R20a a session that bound the plan is in the lineage; a roster-only session is not; self is" "yes no yes" \
+  "$(printf '%s\n' "$R20_L" | grep -qx BOUND-sid && echo yes || echo no) $(printf '%s\n' "$R20_L" | grep -qx UNROSTERED-sid && echo yes || echo no) $(printf '%s\n' "$R20_L" | grep -qx SELF-sid && echo yes || echo no)"
+expect_eq "R20b an unbound caller (no plan) scopes to self alone, so its adopt reads every roster" "SELF-sid" "$(rl20 '' SELF-sid)"
+[ -z "$R20D" ] || rm -rf "$R20D"
 
 finish

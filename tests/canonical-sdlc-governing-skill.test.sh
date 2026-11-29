@@ -15,10 +15,8 @@ set -euo pipefail
 # The column counter for the AC-E1.3 sweep: the em dash is three bytes and one column,
 # so a byte count would pass a line that wraps.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh"
-# THE ONE BOUND-MARKER BUILDER. Two hand-written markers in this file survived that
-# consolidation — they happened to match `bind_plan`'s output byte for byte, which is exactly
-# the agreement a shared builder makes true by construction instead of by luck (Step-6
-# duplication review D-6).
+# THE ONE BOUND-MARKER BUILDER: a shared builder makes this file's markers agree with
+# `bind_plan`'s output by construction, never by luck.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
@@ -49,7 +47,7 @@ slug_for() { printf '%s-%s' "$(basename "$1" | sed 's/[^A-Za-z0-9._-]/-/g')" \
 # git init: the hook computes the project root from `git rev-parse
 # --git-common-dir`, so a bare temp directory would resolve to whatever repo
 # the runner's cwd sits in, not to the fixture. Real projects using this
-# lifecycle are git repos; the fixture now matches.
+# lifecycle are git repos, and so is the fixture.
 #
 # pwd -P: mktemp -d hands back /var/... on macOS, a symlink to /private/var/...,
 # and git answers with the PHYSICAL path. Comparing the hook's resolved
@@ -131,8 +129,8 @@ run_write() {
   fi
   HOOK_STDERR=$(cat "$tmp_err")
   gs_e1_sweep
-  # THE SAME WRITE AGAIN, WITH THE KNOB (task 13, ruling D-1). This wall's refusal is
-  # now ONE line — `bionic: write refused — <fact> (<fix>)` — and the artifact name, the
+  # THE SAME WRITE AGAIN, WITH THE KNOB. This wall's refusal is
+  # ONE line — `bionic: write refused — <fact> (<fix>)` — and the artifact name, the
   # path and the Fix block this suite reads are `detail`, which reaches a reader only
   # under BIONIC_WALL_VERBOSE=1. `$HOOK_STDERR` is the line; `$HOOK_VSTDERR` is the line
   # plus the detail. The hook writes no state, so a second drive changes nothing.
@@ -146,7 +144,7 @@ run_write() {
 
 # run_edit <file> <old_string> <new_string> [replace_all] [interp]
 #
-# `replace_all` defaults to false and is posted either way, because the hook now APPLIES the
+# `replace_all` defaults to false and is posted either way, because the hook APPLIES the
 # edit to decide and the flag is part of what it applies. The CLI posts the same three
 # keys verbatim (spec §5 assumption 6).
 #
@@ -175,11 +173,7 @@ run_edit() {
   fi
   HOOK_STDERR=$(cat "$tmp_err")
   gs_e1_sweep
-  # THE SAME WRITE AGAIN, WITH THE KNOB (task 13, ruling D-1). This wall's refusal is
-  # now ONE line — `bionic: write refused — <fact> (<fix>)` — and the artifact name, the
-  # path and the Fix block this suite reads are `detail`, which reaches a reader only
-  # under BIONIC_WALL_VERBOSE=1. `$HOOK_STDERR` is the line; `$HOOK_VSTDERR` is the line
-  # plus the detail. The hook writes no state, so a second drive changes nothing.
+  # THE SAME WRITE AGAIN, WITH THE KNOB, for the reason given above.
   HOOK_VSTDERR=""
   if [ "$HOOK_EXIT" -ne 0 ]; then
     HOOK_VSTDERR=$(HOME="$FAKE_HOME" CLAUDE_CODE_SESSION_ID="$GS_SID" BIONIC_WALL_VERBOSE=1 \
@@ -399,11 +393,9 @@ assert_eq "absent version blocks" 2 "$HOOK_EXIT"
 # Enums: intent ∈ {build,bugfix,refactor,tune,spike,incident-response};
 #        rigor ∈ {single,double,double}; scale ∈ {task,wave,epic}.
 #
-# No intent × scale cell is barred (T9, epic-18-w1): every combination that
-# clears the enum and flag checks writes cleanly, including the three
-# cells a prior version refused (bugfix·epic, spike·epic,
-# incident-response·epic) — the triple is the user's whole call, not a
-# derivable refusal.
+# No intent × scale cell is barred: every combination that clears the enum and flag checks
+# writes cleanly, bugfix·epic, spike·epic and incident-response·epic included — the triple
+# is the user's whole call, not a derivable refusal.
 
 project=$(make_project)
 
@@ -514,13 +506,10 @@ assert_eq "walk_absent exit 0" 0 "$HOOK_EXIT"
 
 # CRLF and CR-only line endings must parse
 #
-# CRLF (\r\n) previously defeated the hook's exact-match awk frontmatter
-# parser (`$0=="---"` never matches "---\r"), so a CRLF artifact's
-# frontmatter read as entirely absent — false-BLOCKed as "missing a YAML
-# frontmatter block" even with every required field present. The earlier fix
-# `tr -d '\r'` then broke CR-only (classic-Mac) artifacts by deleting every
-# line break, collapsing the file to ONE line. The parser now TRANSLATES \r
-# to \n, matching the evidence-gate hook's normalize_newlines.
+# The hook's frontmatter parser TRANSLATES \r to \n, matching the evidence-gate hook's
+# normalize_newlines: an exact-match awk (`$0=="---"` never matches "---\r") reads a CRLF
+# artifact's frontmatter as absent and false-BLOCKs it, and `tr -d '\r'` collapses a CR-only
+# (classic-Mac) artifact to ONE line.
 
 # Inserts a literal CR before each newline. Bash-3.2-safe ANSI-C quoting
 # embeds a real CR byte in the sed script itself (BSD sed's replacement text
@@ -754,7 +743,7 @@ engage "$ac10_nb"
 
 # 5 — outside any repository: cwd, and no error.
 
-# --- git < 2.31 (critic K2 / FIX 5)
+# --- git < 2.31
 #
 # `--path-format` landed in git 2.31. On anything older rev-parse rejects it as
 # an unknown option and exits 129 — indistinguishable, to the single-branch
@@ -804,17 +793,14 @@ run_write "$ac10_nb/.bionic/docs/plans/epic-01-demo/never-existed.plan.md" "$MIS
 # A worktree-local .bionic/ is NOT the project's tree: resolution answers with
 # main, so main's docs root does not contain this path.
 #
-# Task 1 left this as an exit-0 pass-through and flagged it as the exact
-# misplacement class task 3 was to close. It is now a BLOCK naming main's
-# docs root — every worktree of one repo shares one tree, so an
-# artifact written into a worktree-local .bionic/docs/ belongs in the parent
-# repo's tree and the hook says where.
+# The hook BLOCKS naming main's docs root — every worktree of one repo shares one tree, so an
+# artifact written into a worktree-local .bionic/docs/ belongs in the parent repo's tree and
+# the hook says where.
 #
-# The audit-file arm still stands and is now stronger: the write never
-# happens, so nothing can be keyed on the worktree. Paired with the presence
-# arm below, which writes the identical floor-violating plan under main and
-# DOES produce main's audit file; alone, the absence arm would pass if the
-# hook had written nothing at all.
+# The audit-file arm: the write never happens, so nothing can be keyed on the worktree.
+# Paired with the presence arm below, which writes the identical floor-violating plan under
+# main and DOES produce main's audit file; alone, the absence arm would pass if the hook had
+# written nothing at all.
 echo "e2e: floor-violating plan under a worktree-local .bionic/ → blocks as misplaced, naming main's tree"
 run_write "$ac10_wt/.bionic/docs/plans/epic-01-demo/wt-floor.plan.md" "$(build_plan intent=spike rigor=double)"
 assert_eq "ac10_e2e_worktree exit 2 (misplaced)" 2 "$HOOK_EXIT"
@@ -824,7 +810,7 @@ run_write "$ac10_main/.bionic/docs/plans/epic-01-demo/main-floor.plan.md" "$(bui
 assert_eq "ac10_e2e_worktree_pair exit 0" 0 "$HOOK_EXIT"
 assert_contains "ac10_e2e_worktree_pair finding keyed on the main repo" "spike-cap" "$(read_audit "$ac10_main")"
 
-# git < 2.31 at the CALL SITE (critic K2 / FIX 5). The unit arms above can only
+# git < 2.31 at the CALL SITE. The unit arms above can only
 # see what the function returns; this drives the hook through its real stdin
 # contract with the shim on PATH and the process cwd deliberately somewhere
 # else, which is the shape of the reproduction: a correctly-placed artifact was
@@ -842,8 +828,8 @@ run_write_oldgit() {  # like run_write, with the old-git shim first on PATH and 
     HOOK_EXIT=$?
   fi
   HOOK_STDERR=$(cat "$tmp_err")
-  # THE SAME CALL AGAIN, WITH THE KNOB (task 13, ruling D-1): the values this suite
-  # reads off the refusal are `detail` now. Guarded on the refusal and `|| true` because
+  # THE SAME CALL AGAIN, WITH THE KNOB: the values this suite
+  # reads off the refusal are `detail`. Guarded on the refusal and `|| true` because
   # the suite runs under `set -e` and the hook exits 2 when it refuses.
   HOOK_VSTDERR=""
   if [ "$HOOK_EXIT" -ne 0 ]; then

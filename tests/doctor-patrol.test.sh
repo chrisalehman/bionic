@@ -53,14 +53,12 @@ expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 # A live process this machine's `kill -0` will actually find, the same way a
 # real CLI session's pid does. SETS $LIVE_PID RATHER THAN PRINTING IT — a
 # `$(...)` command substitution runs in its own subshell, and on this machine
-# a background job started inside one dies the instant that subshell exits
-# (measured: `sleep 100 &` inside `$(...)` was already gone by the caller's
-# next line). Called plain, never captured.
+# a background job started inside one dies the instant that subshell exits.
+# Called plain, never captured.
 spawn_live_pid() {
   # 3600, not 100: the fixture must outlive the SUITE, not a case — under load this suite
-  # has taken 323 s (tests-floor3, 2026-09-07), and a fake session whose process has exited
-  # before the case that reads it is honestly reported dead (doctor-patrol case 44). The
-  # EXIT trap kills every one of these; nothing waits on them.
+  # runs for minutes, and a fake session whose process has exited before the case that reads
+  # it is honestly reported dead. The EXIT trap kills every one of these; nothing waits on them.
   sleep 3600 &
   LIVE_PID=$!
   LIVE_PIDS="${LIVE_PIDS} ${LIVE_PID}"
@@ -132,8 +130,7 @@ ack_write() {  # <ledger> <at> <sid> <name>
 # A repo whose session never wrote a roster at all — the state this suite's
 # Sections 7 and 9 are about, and the one lib/patrol.sh reports as
 # `present=no|rows=0|open=0`. `make_repo_with_roster` called with no names
-# produces the same tree, which is exactly how Section 3 acquired it by
-# accident; this builder says out loud what that fixture is.
+# produces the same tree; this builder names it.
 make_repo_without_roster() {  # -> repo dir on stdout
   local dir
   dir="$(mktemp -d -p "$TMP")"
@@ -427,9 +424,8 @@ first_over_budget() {  # <text> -> the first line wider than the budget, or empt
 }
 
 # TWO CAPTURES, SEPARATED BY A REAL NEWLINE. `$(...)` strips the trailing one,
-# so gluing the two captures together concatenated the two fix lines into a
-# single 152-column string and the budget check below failed on a line that does
-# not exist — caught by this suite's own first green run.
+# so two captures glued together would join the two fix lines into one string
+# and the budget check below would fail on a line that does not exist.
 NEW_FIX="$(lines_matching "$OUT7" '*launches unrostered*')
 $(lines_matching "$OUT8" '*launches unrostered*')"
 
@@ -581,9 +577,9 @@ section "Section 12: the wall-blind window is scoped to the roster's OWN birth"
 # every launch is DATED, on both sides of the roster's own creation instant, which is the
 # only fixture shape where the windowed answer and the lifetime answer differ.
 #
-# 12a is the false alarm itself: silent after the fix, and the RED before it. 12b is the
-# paired negative — a REAL gap INSIDE the window is still named, so 12a is not the fix
-# line being switched off. 12c pins the fallback 12a must not have disturbed.
+# 12a is the false alarm itself, silent. 12b is the paired negative — a REAL gap INSIDE
+# the window is still named, so 12a is not the fix line being switched off. 12c pins the
+# fallback 12a must not have disturbed.
 #
 # ASSERTION NUMBERS CONTINUE THE FILE'S SEQUENCE (75+) rather than the section's position:
 # the labels are identities a red line is looked up by, and renumbering 44-74 to make room
