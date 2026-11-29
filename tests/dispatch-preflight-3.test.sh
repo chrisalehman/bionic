@@ -1,8 +1,8 @@
 #!/bin/bash
-# Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard of four:
+# Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard:
 # §combined-deny … §T22-name-in-flight.
 #
-# The suite's header (what it governs, how it stays hermetic, how its four shards split) is in
+# The suite's header (what it governs, how it stays hermetic, how its shards split) is in
 # tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-3.test.sh
@@ -126,10 +126,8 @@ expect_status "§scaffold …with the named artifact as the contract" \
   ".bionic/docs/record/w99-scaffold.md" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" deliverable)"
 
-# T17 (R6 finding 3, A-orch-36 walk item 2): a brief built strictly from the scaffold used to
-# warn "absent brief field(s): … progress" by construction, because the shipped block had no
-# `Progress artifact:`/`Cadence:` line to fill in. The scaffold now carries both, so the
-# filled brief leaves nothing absent and the roster row records both fields.
+# A brief built strictly from the scaffold fills `Progress artifact:` and `Cadence:`, so it
+# leaves nothing absent and the roster row records both fields.
 expect_absent "§scaffold …and prints no absent-field warning naming progress (T17)" \
   "absent brief field(s)" "$GATE_ERR"
 expect_status "§scaffold …the roster row's progress artifact is filled (T17)" \
@@ -158,12 +156,11 @@ REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot3")"
-# T23 (review R1): the scaffold's own `Suites: none   # read-only brief; …` comment is no
-# longer read as a span of dropped suites, so the unfilled scaffold is once again refused
-# for its REAL fault — its deliverable is an unfilled `<…>` slot, which is one fault, which
-# is the exit-2 channel (task 12/T17's rule: one fault exits 2, several deny). T6 had
-# weakened this to `expect_ne allow` when the comment added a second fault; the channel is
-# pinned again, because a channel nobody pins is a channel that drifts.
+# The scaffold's own `Suites: none   # read-only brief; …` comment is not read as a span of
+# dropped suites, so the unfilled scaffold is refused for its REAL fault — its deliverable
+# is an unfilled `<…>` slot, which is one fault, which is the exit-2 channel (one fault
+# exits 2, several deny). The channel is pinned, because a channel nobody pins is a channel
+# that drifts.
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
@@ -192,8 +189,8 @@ REPO=$(make_repo rscaff5 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot5")"
-# T23 (review R1): as the dispatch.md variant above — the comment is no longer a drop, the
-# one remaining fault is the unfilled deliverable slot, and the exit-2 channel is pinned.
+# As the dispatch.md variant above — the comment is not a drop, the one remaining fault is
+# the unfilled deliverable slot, and the exit-2 channel is pinned.
 expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way" \
   "deny" "$GATE_VERDICT"
 
@@ -206,11 +203,11 @@ expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way"
 # an OPEN row on THIS session's roster is not available, and the FILL line already names a
 # free one.
 #
-# OPEN IS A ROSTER-AND-LEDGER READING (P-A; wave-19 T4, D1, ADR-034; epic-23 wave-20 T2,
-# D10). `intended`, `confirmed` and `identified` are open; a name is free again only when a
+# OPEN IS A ROSTER-AND-LEDGER READING. `intended`, `confirmed` and `identified` are open; a
+# name is free again only when a
 # sweeper-ledger ack LATER than its last launch closes it — `roster_open_names`, the one
 # close predicate every reader calls. A `landing-swept/v1|…|state=MET` marker closes nothing
-# (it did here until wave-20, and nowhere else agreed). No transcript, no live set, no tool call: every fixture below leaves the transcript
+# No transcript, no live set, no tool call: every fixture below leaves the transcript
 # in the `none` state deliberately, so a gate that reached for an answer would refuse the
 # control rows too.
 

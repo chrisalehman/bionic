@@ -1001,7 +1001,11 @@ _gate_marker() {  # the marker's name into _GATE_AGENT, spelled as booked.sh spe
 #
 # THE RULE. A whole run (the key `tests/run.sh`) is admitted only when `run.sh` is in the set, as
 # the wall's full-tree arm rules (a declared run never admits it). A suite key (`*.test.sh`) is
-# admitted when it is in the set, or when a declared run names it as a word. Any other key (booked
+# admitted when it is in the set, or when a declared run names it as a word, or when `run.sh` is in
+# the set and the key is not a suite run by a path: a budget that holds the whole run holds each of
+# its suites. Each worker of a whole run asks for its own suite by name, and reaches this rule
+# whenever the believe above it cannot be made (the lock not had in its bound, an ancestor walk `ps`
+# does not answer); the lineage that would place it under the run is read after. Any other key (booked
 # .sh's command key, a project's own runner) is not this rule's: the wall judged it. Compared
 # folded where the filesystem folds (lib/cmd-class.sh `cmd_case_blind`, asked of the project).
 #
@@ -1070,6 +1074,7 @@ _gate_budget_read() {  # <kind> <key> -> rc 0 admitted, 1 refused (_GATE_BUDGET_
       if (blind) { k = tolower(k); set = tolower(set); runs = tolower(runs) }
       if (whole == "yes") { print (index(set, " run.sh ") ? "ok" : "no"); exit }
       if (index(set, " " k " ")) { print "ok"; exit }
+      if (index(set, " run.sh ") && k !~ /^(bash|sh|zsh|dash|ksh)_/) { print "ok"; exit }
       gsub(/[`"\047]/, " ", runs); n = split(runs, W, /[ \t]+/)
       for (i = 1; i <= n; i++) { w = W[i]; sub(/.*\//, "", w); W[i] = w; if (w == k) { print "ok"; exit } }
       # A SUITE RUN BY A PATH (wave-34 T7; D23, AC-14.5): the wall names a suite file that is not the

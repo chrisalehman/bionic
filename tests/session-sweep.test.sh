@@ -109,8 +109,8 @@ live_home() {  # <label> <sid> -> sets $CLAUDE_HOME
 }
 
 # The six session-keyed classes, planted for one session id. `patrol` gets its `.armed`
-# sibling too — seven files per session, the full set the verb has to reach (AC-6.2,
-# `stop-orders` joined the list PATROL_STATE_CLASSES duplicates, patrol.sh:161).
+# sibling too — seven files per session, the full set the verb has to reach (the list
+# PATROL_STATE_CLASSES duplicates, patrol.sh:161).
 plant_session() {  # <repo> <sid> [class...]
   local r="$1" sid="$2" c; shift 2
   [ $# -gt 0 ] || set -- roster preflight engaged sweeper patrol stop-orders
@@ -150,8 +150,8 @@ expect_true "hooks/session-poker.sh exists" test -f "$POKER"
 
 section "1. --report-only lists exactly the dead sessions' files, and writes nothing"
 #
-# AC-9's first half. The fixture is the defect's own: several sessions' state in one
-# directory, one of them alive, plus the three unkeyed files.
+# The fixture: several sessions' state in one directory, one of them alive, plus the three
+# unkeyed files.
 
 R1="$(make_repo r1)"
 live_home 1 "$SID_LIVE"; H1="$CLAUDE_HOME"
@@ -175,8 +175,8 @@ expect_contains "1.9 …its patrol stamp is listed"               "$(f_of "$R1" 
 expect_contains "1.10 …and the stamp's .armed sibling is listed" "$(f_of "$R1" patrol "$SID_DEAD").armed" "$OUT"
 expect_contains "1.10b …and its stop-orders file is listed (AC-6.2)" "$(f_of "$R1" stop-orders "$SID_DEAD")" "$OUT"
 
-# NOTHING ELSE. The live session's files and the three unkeyed ones are the "and nothing
-# else" half of AC-9, and they are asserted as PATHS rather than as ids — the live session's
+# NOTHING ELSE. The live session's files and the three unkeyed ones are asserted as PATHS
+# rather than as ids — the live session's
 # id does appear in the report, on its own kept line, which is the point of that line.
 expect_absent "1.11 the live session's roster file is not listed"    "$(f_of "$R1" roster "$SID_LIVE")"    "$OUT"
 expect_absent "1.12 the live session's preflight file is not listed" "$(f_of "$R1" preflight "$SID_LIVE")" "$OUT"
@@ -199,8 +199,8 @@ expect_true "1.24 context-spend.state survives"              test -f "$R1/.bioni
 
 section "2. sweep removes the dead sessions' files and leaves everything else"
 #
-# AC-9's second half, over the identical fixture — so the two modes are compared on the same
-# directory rather than on two that merely look alike.
+# The same fixture, so the two modes are compared on one directory rather than on two that
+# merely look alike.
 
 R2="$(make_repo r2)"
 live_home 2 "$SID_LIVE"; H2="$CLAUDE_HOME"
@@ -250,7 +250,7 @@ expect_true "2.24 …having removed nothing on the second pass" test -f "$(f_of 
 
 section "3. a live session is refused: non-zero, nothing deleted, and it says why"
 #
-# AC-10's first half. The whole directory's state belongs to sessions the kernel says are
+# The whole directory's state belongs to sessions the kernel says are
 # alive, so there is nothing this verb may remove — the one answer that cannot be read off
 # "0 files removed", which an empty directory would print too.
 
@@ -294,7 +294,7 @@ expect_false "3.15 while the dead session beside it is swept" test -e "$(f_of "$
 
 section "4. a symlink at a target path is refused, not followed"
 #
-# AC-10's second half, and the sweeper's own hostile-repo posture: a link is not a file this
+# The sweeper's own hostile-repo posture: a link is not a file this
 # script wrote, so it is neither followed nor unlinked. The decoy lives OUTSIDE .bionic/tmp,
 # which is what makes "not followed" a claim about a file a link could reach.
 
@@ -382,10 +382,9 @@ poke "$R5C" "$H5" "$SID_SELF" sweep
 expect_eq "5.9 a project with no .bionic/tmp sweeps nothing (exit 0)" "0" "$RC"
 expect_contains "5.10 …and says which directory it did not find" "no .bionic/tmp" "$OUT"
 
-# THE stop-orders CLASS ON ITS OWN (AC-6.2, wave-13-fixit-180). REQ-6's own RED: a dead
-# session's order queue used to be one of the "unreachable" unkeyed files patrol.sh's own
-# header claimed (research R1 §6) — it is `<class>-<sid>.state` shaped like every other
-# class, so it belongs in PATROL_STATE_CLASSES rather than surviving every sweep forever.
+# THE stop-orders CLASS ON ITS OWN. A dead session's order queue is `<class>-<sid>.state`
+# shaped like every other class, so it belongs in PATROL_STATE_CLASSES rather than surviving
+# every sweep forever as an unkeyed file.
 R5D="$(make_repo r5d)"
 live_home 5d "$SID_LIVE"; H5D="$CLAUDE_HOME"
 plant_session "$R5D" "$SID_LIVE" stop-orders
@@ -694,22 +693,18 @@ expect_no_match "7f.3 …and nothing about a failure prints" \
 
 section "7g. the age gate's COST: one stat call for the whole gate, not one per file"
 #
-# Step-6 review F-4. The gate above ran `stat` once per state file per dead session,
-# and it ran BEFORE the bounded sweep rather than inside it — so its cost was neither
-# bounded nor small. Measured by the reviewer: 400 dead sessions took 13.8 s against
-# the 10-second timeout hooks/hooks.json registers for this hook, and
-# BIONIC_SWEEP_BOUND_SECONDS defaults to that same 10, so the internal guard could
-# never fire first. The user-visible consequence is not a slow sweep: the sweep is
-# invoked AFTER the predecessor report is built, so a CLI timeout discards the report
-# the hook exists to print, on exactly the residue-heavy project it is most useful on.
+# THE GATE'S COST IS BOUNDED. A gate that ran `stat` once per state file per dead session,
+# before the bounded sweep rather than inside it, would be neither bounded nor small: 400
+# dead sessions outlast the 10-second timeout hooks/hooks.json registers for this hook, and
+# BIONIC_SWEEP_BOUND_SECONDS defaults to that same 10, so the internal guard could never
+# fire first. The sweep runs AFTER the predecessor report is built, so a CLI timeout
+# discards the report the hook exists to print, on the residue-heavy project it is most
+# useful on.
 #
 # PROCESS COUNTS, NOT A CLOCK. A wall-clock assertion on a machine running sibling
 # agents measures the machine as much as the hook, and the margin between the two
 # shapes at a fixture size a hermetic suite can afford is inside that noise. The
-# `stat` execution count is deterministic, is the thing that actually changed, and is
-# what the wall clock was a proxy for. The before/after timings themselves are
-# measured and recorded in record/wave-01-plugin-only/s24-review-fixes.md rather than
-# asserted here.
+# `stat` execution count is deterministic and is what the wall clock is a proxy for.
 
 # A PATH SHIM that counts every `stat` the hook runs and then execs the real one.
 SS_SHIM="$TMPROOT/shim"; mkdir -p "$SS_SHIM"
@@ -748,17 +743,12 @@ expect_true "7g.0 the fixture really does carry hundreds of dead-session files" 
   test "$SS_FILE_COUNT" -ge 300
 
 : > "$SS_STAT_LOG"
-# THE BOUND HERE IS A HANG-CATCHER, NOT THE THING UNDER TEST. It used to be 2s,
-# and that made 7g.4 a wall-clock assertion in disguise — plan A-47 already ruled
-# those cannot hold. Measured on this machine at this fixture's exact size (60 dead
-# sessions x 5 classes): the bounded sweep completes in ~2s idle and 4-5s beside
-# eight busy siblings, so a 2-second bound killed it 3 times out of 3 under the
-# 8-wide floor and left `sweep-failed.state` carrying `rc=124` — the bound's own
-# timeout code, not a fault in anything this section measures. At 120s only a
-# genuine hang trips it, and the hang path already has its own arm at 7e with a
-# small bound, so nothing is given up. The `stat` COUNTS this section actually
-# asserts are unaffected either way: the gate runs before the sweep, and the count
-# was 61 with the sweep killed and 61 with it finishing.
+# THE BOUND HERE IS A HANG-CATCHER, NOT THE THING UNDER TEST. At this fixture's size (60
+# dead sessions x 5 classes) the bounded sweep takes seconds, more beside busy siblings, so
+# a small bound would kill it and leave `sweep-failed.state` carrying `rc=124` — the bound's
+# own timeout code, not a fault in anything this section measures. At 120s only a genuine
+# hang trips it, and the hang path has its own arm at 7e with a small bound. The `stat`
+# COUNTS this section asserts are unaffected either way: the gate runs before the sweep.
 ss_drive_start "$HOOK_SESSION_START" "$R7G" "$H7G" "$CUR_SELF" \
   "PATH=$SS_SHIM:$PATH" BIONIC_SWEEP_BOUND_SECONDS=120
 SS_STATS="$(wc -l < "$SS_STAT_LOG" | tr -d ' ')"
@@ -774,12 +764,11 @@ expect_eq "7g.1 session-start still exits 0" "0" "$RC"
 expect_true "7g.2 the gate spends no stat per state file: $SS_STATS calls over $SS_FILE_COUNT files, against $SS_STAMPS pre-existing stamp reads" \
   test "$SS_STATS" -le "$(( SS_STAMPS + 5 ))"
 
-# THE SAME SESSIONS, FEWER FILES EACH — the arm that names F-4's property directly and
+# THE SAME SESSIONS, FEWER FILES EACH — the arm that names the gate's cost directly and
 # needs no clock to do it. `roster patrol` gives every dead session two classes instead
-# of five, so the PATROL STAMP COUNT (the pre-existing per-stamp read) is identical and
-# the only thing that changed is how many state files the gate would have had to visit.
-# Before the fix that difference was ~180 processes; a gate that reads mtimes in one
-# call cannot notice the difference at all.
+# of five, so the PATROL STAMP COUNT (the per-stamp read) is identical and the only thing
+# that differs is how many state files the gate would have had to visit: ~180 processes
+# for a gate that stats per file, nothing for one that reads mtimes in one call.
 R7G2="$(ss_make_project r7g2 1s)"
 H7G2="$TMPROOT/home-r7g2"; mkdir -p "$H7G2/sessions"
 ss_plant_dead_many "$R7G2" 60 roster patrol
@@ -797,8 +786,7 @@ expect_true "7g.2b …and the gate costs the same on $SS_FILE_COUNT files as on 
 
 # THE MARKER IS THE SWEEP'S, NOT THE GATE'S — the gate is not inside the bound at
 # all — so this arm says that the hook, at this size, reaches the end of a sweep
-# instead of timing out of one. Under the old 2-second bound its old label ("the
-# gate finished") named something it never measured.
+# instead of timing out of one.
 expect_false "7g.4 …and no sweep-failure marker: the bounded sweep ran to the end, it was not killed" \
   test -e "$R7G/.bionic/tmp/sweep-failed.state"
 expect_false "7g.5 …and the dead residue is actually gone, so the gate still OPENED" \
@@ -818,16 +806,13 @@ expect_true "7h.2 one young file among 60 dead sessions still defers the whole b
 
 section "7i. the gate reads mtimes on a GNU machine too, not only on a BSD one"
 #
-# Step-6 critic, issue 1. The gate's mtime read chose its `stat` flavour by asking
-# whether the BSD form produced any output: `stat -f %m` first, and the GNU
-# `-c %Y` form only if that came back EMPTY. GNU `stat` does not leave it empty.
-# `-f` there is `--file-system`, so `%m` is read as a FILE operand: GNU complains
-# about `%m` on stderr, still prints a full file-system report for the real files
-# on STDOUT, and exits 1. The capture is therefore non-empty, the `-c %Y` arm is
-# never reached, every captured line fails the numeric test, and the gate decides
-# NOTHING IS YOUNG — so on Linux and WSL, both supported (README's install paths),
-# session state seconds old was deleted at the next session start. That is the one
-# failure mode the whole gate exists to prevent.
+# A GATE THAT PICKS ITS `stat` FLAVOUR BY EMPTINESS FAILS ON GNU. Asked `stat -f %m`
+# first, GNU reads `-f` as `--file-system` and `%m` as a FILE operand: it complains on
+# stderr, still prints a file-system report for the real files on STDOUT, and exits 1.
+# The capture is non-empty, the `-c %Y` arm is never reached, every line fails the
+# numeric test, and the gate decides NOTHING IS YOUNG — so on Linux and WSL, both
+# supported (README's install paths), session state seconds old would be deleted at the
+# next session start: the one failure mode the whole gate exists to prevent.
 #
 # THE SHIM, NOT A CONTAINER. This arm has to run on every machine the suite runs
 # on, so the GNU behaviour is planted on PATH rather than borrowed from a Linux

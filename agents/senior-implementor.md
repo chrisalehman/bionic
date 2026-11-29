@@ -56,7 +56,7 @@ Every resolution is logged: append one line to `record/<wave>/assumptions.md` pe
 <!-- SHARED-CORE-END -->
 
 <!-- COMMENT-RULE-BEGIN -->
-A comment states the reason and the invariant: why the code is shaped as it is and what must stay true. It never names a wave, an epic, a task, a criterion, a decision, an assumption or a `.bionic/` path: a run's history lives in its record, and a durable reason that needs a document cites a tracked path under `docs/`. The landing line refuses a new comment that carries one of those shapes.
+A comment states the present rule and its reason: why the code is shaped as it is and what must stay true. It never names a wave, an epic, a row, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a run's history lives in its record, and a reason that needs a document cites a tracked path under `docs/`. The landing line refuses a new comment that names one.
 <!-- COMMENT-RULE-END -->
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
