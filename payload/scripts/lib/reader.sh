@@ -267,16 +267,17 @@ reader_fold_load() {  # <facts file, empty for none> <key> -> 0 with READER_FOLD
 }
 # _reader_hot <facts as `$( )` hands them, or the index `reader_facts <plan> -` prints> -> _READER_HOT_STEP the last
 # step, _READER_HOT_GONE 1 when abandoned, _READER_HOT_KEYS the approvals' keys. Facts a caller handed as text are
-# answered from an index only when they equal the facts it indexes: the loaded fold's, or inside a held command the
-# facts file the hold made ready, compared as read, the index after it. Any other text is walked.
+# answered from an index only when they equal the facts it indexes: the loaded fold's, or the facts file a held
+# command made ready last (READER_HELD_FILE, made under READER_HELD_KEY: lib/proof.sh `_proof_out_at`), compared as
+# read, the index after it. Any other text is walked.
+READER_HELD_FILE=""; READER_HELD_KEY=""
 _reader_hot() {
   local c h
   [ -n "$1" ] || { _reader_hot_take ""; return 0; }
   case "$1" in "hot/v1"$'\n'*) _reader_hot_take "${1#hot/v1$'\n'}"; return 0 ;; esac
   if [ -n "$READER_FOLD_HOT" ] && [ "$1"$'\n' = "$READER_FOLD" ]; then _reader_hot_take "$READER_FOLD_HOT"; return 0; fi
-  if [ -n "${_PROOF_FACTS_KEY:-}" ] && [ -f "${_PROOF_FACTS_FILE:-}.hot" ] && declare -F _proof_held_dir >/dev/null 2>&1 \
-     && _proof_held_dir && c="$(<"$_PROOF_FACTS_FILE")" && [ "$1" = "$c" ] \
-     && { IFS= read -r -d '' h < "$_PROOF_FACTS_FILE.hot" || :; } && [ "${h%%$'\n'*}" = "$_PROOF_FACTS_KEY" ]; then
+  if [ -n "$READER_HELD_KEY" ] && [ -f "$READER_HELD_FILE.hot" ] && c="$(<"$READER_HELD_FILE")" && [ "$1" = "$c" ] \
+     && { IFS= read -r -d '' h < "$READER_HELD_FILE.hot" || :; } && [ "${h%%$'\n'*}" = "$READER_HELD_KEY" ]; then
     _reader_hot_take "${h#*$'\n'}"; return 0
   fi
   _reader_hot_walk "$1"
