@@ -931,7 +931,7 @@ section "FOLD-INDEX"
 # fails-when: the step and the approvals are not noted by the fold's own pass, or answer otherwise than the walk over its
 # facts; the held fold, a fold carried over the command's own append or an overlay has no index beside it under the key
 # it was made under; a loaded fold or a text equal to the hold's facts file is walked instead of read from its index;
-# an index under another key, or a text equal to no indexed facts, is believed.
+# an index under another key or cut short, or a text equal to no indexed facts, is believed.
 W=ix; plan ix <<EOF2
 run/v1|ev=step|n=3|at=2026-10-04T00:00:01Z
 run/v1|ev=approval|key=step3|by=Dana|at=2026-10-04T00:00:02Z
@@ -946,11 +946,12 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
   wk=_reader_hot; declare -F _reader_hot_walk >/dev/null && wk=_reader_hot_walk; "$wk" "$(reader_facts "$p")"; b="$(ans)"
   proof_facts_at "$p" || exit 3; f="$_PROOF_FACTS_FILE"; IFS= read -r m < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k < "$f.hot"
   IFS= read -r -d "" real < "$f.hot"
-  printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|planted|\n" "$m" > "$f.hot"
+  printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|planted|\nhot/v1\n" "$m" > "$f.hot"
   READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; c="$(ans)"
   READER_FOLD=""; READER_FOLD_HOT=""; READER_FOLD_SRC=""; d="$( reader_facts() { cat "$_PROOF_FACTS_FILE"; }; reader_q_step "$p" | head -1 )"
   e="$( reader_facts() { cat "$_PROOF_FACTS_FILE"; printf "run/v1|ev=note|at=x\n"; }; reader_q_step "$p" | head -1 )"
-  printf "other key\nrun/v1|ev=step|n=7|at=x\n\n|planted|\n" > "$f.hot"; READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; g="$(ans)"
+  printf "other key\nrun/v1|ev=step|n=7|at=x\n\n|planted|\nhot/v1\n" > "$f.hot"; READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; g="$(ans)"
+  printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|plan" "$m" > "$f.hot"; READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; j="$(ans)"
   printf "%s" "$real" > "$f.hot"
   export RUN_LOG="$(reader_log "$p")"; export BIONIC_COUNT="$TMPDIR/ix.count"; : > "$BIONIC_COUNT"
   LOG_AT=2026-10-04T00:00:06Z log_append step n=5 >/dev/null 2>&1 || exit 4
@@ -960,7 +961,7 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
   i="$(_PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" _proof_ask "$p" reader_q_step "$p" | head -1)"
   IFS= read -r ok < "$o.hot"
   printf "%s\n" "1=$a" "2=$b" "3=$([ -n "$m" ] && [ "$k" = "$m" ] && echo same)" "4=$c" "5=$d" "6=$e" "7=$g" \
-    "8=$([ "$m2" != "$m" ] && [ "$k2" = "$m2" ] && echo same) $cn" "9=$h" "10=${o##*/}" "11=$([ "$ok" = "$m2" ] && echo same)" "12=$i"
+    "8=$([ "$m2" != "$m" ] && [ "$k2" = "$m2" ] && echo same) $cn" "9=$h" "10=${o##*/}" "11=$([ "$ok" = "$m2" ] && echo same)" "12=$i" "13=$j"
   proof_hold_end' _ "${READER%/*}" "$D/plans/epic-x/ix.plan.md" 2>&1)"
 ix() { printf '%s\n' "$IX" | sed -n "s/^${1}=//p"; }  # <n> -> the probe's answer <n>; its errors are lines of no answer
 expect_eq "IX-0 meta: the walk over the fold reads its step and both approvals" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 2)"
@@ -970,6 +971,7 @@ expect_eq "IX-3 a fold loaded under its index's key is answered from the index, 
 expect_eq "IX-4 a text equal to the hold's facts file is answered from that file's index" "n=7" "$(ix 5)"
 expect_eq "IX-4b …and a text that differs from it by a line is walked: the fold's own step" "n=4" "$(ix 6)"
 expect_eq "IX-5 an index under another key is not believed: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 7)"
+expect_eq "IX-5b …nor one cut short of its last line, as one read while it is written is: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 13)"
 expect_eq "IX-6 an own append carries the index over with the fold, under the fold's new key, the log folded for none" "same 0 1" "$(ix 8)"
 expect_eq "IX-6b …and the step it appended is the one answered" "n=5" "$(ix 9)"
 expect_match "IX-7 a pending step is laid over the fold as an overlay of its own" "out-*" "$(ix 10)"
