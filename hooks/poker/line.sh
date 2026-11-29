@@ -256,8 +256,8 @@ DELIVER_FILES
 # candidate since its last landing has no commit of its own to include by, so every verdict under its id counts
 # (T14's count). Red-then-green is a red then a green for one row,
 # one commit and one suite with no `ready` for that row between (an unchanged tree), counted once per such pair. Run
-# counts the record's `ev=run` lines, one per regression run floor-run or a detached booked.sh run recorded (wave-37
-# T4; D7, AC-6.2). Absent counts the verdicts `result=absent` by the inclusion rule, a
+# counts the record's `ev=run` lines, one per regression run floor-run or a detached booked.sh run recorded.
+# Absent counts the verdicts `result=absent` by the inclusion rule, a
 # Lands-on suite the row removed: no run, so it adds nothing to a row's runs=, width= or promise lines, and
 # it is never malformed. The waited median is the median of the rows' time not proving and not in rework (THE REPORT
 # SPLITS THE WAIT, above), over the
