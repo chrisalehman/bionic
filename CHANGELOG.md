@@ -50,11 +50,11 @@ median `speed.sh` prints, 2.17, counts it. `record/wave-54-fast-unstalled/T17.md
 names what stands between each missed count and its design number; for `resume` it is chiefly the tick it contains.
 
 **The size.** `bash tests/lib/release-check.sh --count` prints four numbers now: tests, code, executable and comment,
-where code is the sum of the last two. At `f46b68e3` it prints `5586146 4470370 1901090 2569280`, against 2.3.0's
-`5558931 4473465 1877206 2596259`. Executable code is 23,884 characters over 2.3.0's, inside the 28,158 the person
-allowed this release (1.5% of 2.3.0's, a ceiling of 1,905,364). Comments are 26,979 under 2.3.0's, which is their
-ceiling. Tests are 27,215 over, under their limit of 5,591,831 (1.25 times 2.3.0's code) by 5,685. The code side as a
-whole is 3,095 smaller than 2.3.0's.
+where code is the sum of the last two. At `f6f64eb6` it prints `5589266 4471698 1901653 2570045`, against 2.3.0's
+`5558931 4473465 1877206 2596259`. Executable code is 24,447 characters over 2.3.0's, inside the 28,158 the person
+allowed this release (1.5% of 2.3.0's, a ceiling of 1,905,364) by 3,711. Comments are 26,214 under 2.3.0's, which is
+their ceiling. Tests are 30,335 over, under their limit of 5,591,831 (1.25 times 2.3.0's code) by 2,565. The code side
+as a whole is 1,767 smaller than 2.3.0's.
 
 **The plan** grew from 47 rows to 78. Seven rows were for the tests' cap (five prune rows and two dead-code rows), ten
 were fix rows for reds that landings had left on suites they did not run (most of them one change to how a plan is
@@ -161,8 +161,9 @@ the plan's integrate row.
 
 ### Known limits
 
-Stated first because they are what this release leaves on purpose, or could not reach. The person has not yet ruled on
-the missed criteria, and no criterion was waived.
+Stated first because they are what this release leaves on purpose, or could not reach. The person ruled to ship with the
+seven missed criteria stated here and carried to the next wave, and waived each by name: AC-1.1 to AC-1.5, AC-1.7 and
+AC-3.1.
 - **Seven criteria are missed: six of the eight time targets and the commit wall** (AC-1.1 to AC-1.5 and AC-1.7 by
   time, AC-3.1 the commit wall). `resume` takes 7.20 s against 5.00, the release card 8.27 against 3.00, the watcher's
   cold pass 6.36 against 3.00, `tick` 5.66 against 3.00 and `sitrep` 3.49 against 3.00, at `ea9b19b7`; the close's
@@ -192,7 +193,7 @@ the missed criteria, and no criterion was waived.
 - **The line's time from ready to landed is not measured for 2.4.0's line.** This run was driven by the installed
   2.3.0, so its rows did not land through the new drainer. The landing numbers below were rendered by the judge's
   report, which is the 2.3.0-era one (its rows print `waited=` and `reused=`, not the six parts the shipped report
-  prints), and put the median at 26.7 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
+  prints), and put the median at 26.3 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
   again with `release-note` when the judge is moved to the release head. The next run's report is the reading.
 - **Four suites read over the landing's 600-second bar under load:** pr-route, landing-line-1, landing-line-2 and sitrep.
 - **The landing line holds every landing while any suite runs under the project root** outside `.worktrees/`, a scratch
@@ -219,10 +220,10 @@ the missed criteria, and no criterion was waived.
 
 ### The landing numbers
 
-`landing-report --rows` at 1077bc3311e5e40550806ba7609b79c97a7562df on 2026-11-29T14:50:54Z:
+`landing-report --rows` at 75af68957f0125798863157ee14b9c99958dbb26 on 2026-11-29T15:21:09Z:
 
 ```
-landings: queue=73 hand=0 git=0 · ready-to-landed median=26.7m p75=71.6m max=423.5m · runs: green=247 red=23 none=0 discarded=44 red-then-green=0 run=688 reused=0 absent=0 · waited median=1096s · killed=52
+landings: queue=74 hand=0 git=0 · ready-to-landed median=26.3m p75=71.4m max=423.5m · runs: green=249 red=23 none=0 discarded=44 red-then-green=0 run=690 reused=0 absent=0 · waited median=1020s · killed=39
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -610,6 +611,9 @@ T45 queue ready=2026-11-29T14:34:49Z landed=2026-11-29T14:37:25Z minutes=2.6 run
   render.test.sh green promised=23s actual=37s ratio=1.61
   shell-lint.test.sh green promised=43s actual=53s ratio=1.23
   release-check.test.sh green promised=108s actual=115s ratio=1.06
+T83 queue ready=2026-11-29T14:55:12Z landed=2026-11-29T14:57:44Z minutes=2.5 runs=2 waited=37s wait=0.6 prove=1.9 rework=0.0 width=8
+  shell-lint.test.sh green promised=62s actual=54s ratio=0.87
+  release-check.test.sh green promised=123s actual=114s ratio=0.93
 ```
 
 ## 2.3.0 — 2026-11-27
