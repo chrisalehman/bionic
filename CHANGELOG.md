@@ -172,15 +172,16 @@ the missed criteria, and no criterion was waived.
   runs. `ready` before its suites (2.18 s) and the kept pass (0.63 s) are met.
 - **The reviews.** The review of the evidence failed the release on the missed criteria above. The adversarial review
   failed it on one finding: under a changed seal, a hand-typed merge onto the working branch walked past the hold. That
-  is mended as far as the next sentence says, and its three other findings are the last three sentences of this list,
-  which the person deferred. The structure review flagged three copies that share no text with their originals, which
-  the copy check cannot see: two readers of the hooks' registered limits, the three seconds a hook keeps for its own
-  work spelled in three places, and a hook's start budget that no test holds the same at its two sites. They stand as
-  debts.
+  is mended as far as the next sentence says, and its three other findings, with the two its second reading of the mend
+  left, are the last five items of this list, which the person deferred. The structure review flagged three copies that
+  share no text with their originals, which the copy check cannot see: two readers of the hooks' registered limits, the
+  three seconds a hook keeps for its own work spelled in three places, and a hook's start budget that no test holds the
+  same at its two sites. They stand as debts.
 - **Only a hand `git merge` onto the working branch is held by a changed seal.** The other ways to move the branch by
   hand still pass: `git update-ref`, `git branch -f`, a local `push` or `fetch` to it, `pull`, `reset`, `rebase`,
-  `cherry-pick`, and a merge reached through an alias or a subcommand split by quotes. Under a changed seal
-  `git merge --abort` and `--quit` on the working branch are refused with the merge.
+  `cherry-pick`, and a merge reached through an alias or a subcommand split by quotes. A merge inside a command
+  substitution (`$(...)` or backticks) is not read. Under a changed seal `git merge --abort` and `--quit` on the
+  working branch are refused with the merge.
 - **Eight program-start counts are over the design's number:** `resume` 758 against 500, the card 706 against 300,
   `tick` 582 against 300, the watcher's cold pass 647 against 300 and its kept pass 56 against 40, the close 1,018
   against 300, `sitrep` 452 against 300, and the commit wall 169 against 116, which at 60 ms a start overruns its
@@ -191,7 +192,7 @@ the missed criteria, and no criterion was waived.
 - **The line's time from ready to landed is not measured for 2.4.0's line.** This run was driven by the installed
   2.3.0, so its rows did not land through the new drainer. The landing numbers below were rendered by the judge's
   report, which is the 2.3.0-era one (its rows print `waited=` and `reused=`, not the six parts the shipped report
-  prints), and put the median at 26.8 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
+  prints), and put the median at 26.7 minutes beside wave 53's 35.1; that is the older line's. They are to be rendered
   again with `release-note` when the judge is moved to the release head. The next run's report is the reading.
 - **Four suites read over the landing's 600-second bar under load:** pr-route, landing-line-1, landing-line-2 and sitrep.
 - **The landing line holds every landing while any suite runs under the project root** outside `.worktrees/`, a scratch
@@ -213,13 +214,15 @@ the missed criteria, and no criterion was waived.
 - A landing that is held because the run was changed outside the tool runs the release check again about once a second until the person rules, with its place at the gate kept.
 - With sends switched off, the configuration card says no channel is declared where it should say that sends are silenced.
 - The line the watcher prints when it stops for the person says it sends again until they reply, even when no channel is declared or sends are switched off.
+- Under a changed seal, a merge typed in a writer's tree in the same command that first switches that tree to the working branch is not held: the wall places the merge by the branch the tree was on before the command ran. A commit typed the same way is not held either.
+- A merge onto the working branch is not held while the plan cannot be read: a commit in that state is refused by the gate, and nothing stands behind a merge.
 
 ### The landing numbers
 
-`landing-report --rows` at f86c9360c1a480b4d28ac0969e1a07acd12b997f on 2026-11-29T14:29:29Z:
+`landing-report --rows` at 1077bc3311e5e40550806ba7609b79c97a7562df on 2026-11-29T14:50:54Z:
 
 ```
-landings: queue=72 hand=0 git=0 · ready-to-landed median=26.8m p75=73.1m max=423.5m · runs: green=244 red=23 none=0 discarded=44 red-then-green=0 run=685 reused=0 absent=0 · waited median=1175s · killed=54
+landings: queue=73 hand=0 git=0 · ready-to-landed median=26.7m p75=71.6m max=423.5m · runs: green=247 red=23 none=0 discarded=44 red-then-green=0 run=688 reused=0 absent=0 · waited median=1096s · killed=52
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -603,6 +606,10 @@ T82 queue ready=2026-11-29T14:01:36Z landed=2026-11-29T14:15:39Z minutes=14.1 ru
   speed-ceiling.test.sh green promised=180s actual=194s ratio=1.08
   shell-lint.test.sh green promised=71s actual=81s ratio=1.14
   release-check.test.sh green promised=150s actual=165s ratio=1.10
+T45 queue ready=2026-11-29T14:34:49Z landed=2026-11-29T14:37:25Z minutes=2.6 runs=3 waited=39s wait=0.7 prove=1.9 rework=0.0 width=8
+  render.test.sh green promised=23s actual=37s ratio=1.61
+  shell-lint.test.sh green promised=43s actual=53s ratio=1.23
+  release-check.test.sh green promised=108s actual=115s ratio=1.06
 ```
 
 ## 2.3.0 — 2026-11-27
