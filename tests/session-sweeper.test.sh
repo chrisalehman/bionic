@@ -137,9 +137,9 @@ add_row() {  # <repo> <key=value>...
 # `bash tests/run.sh` rather than report the defect. So the runner is its own watchdog:
 # RC=124 on a run that overruns the bound, which fails whatever the case expected.
 SWEEP_BOUND=20
-sweep() {  # <repo> <args...> -> sets OUT, RC
+sweep() {  # <repo> <args...> -> sets OUT, RC; SWEEP_ERR=<file> sends stderr there apart
   local repo="$1"; shift
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
+  ( cd "$repo" && { [ -z "${SWEEP_ERR:-}" ] || exec 2> "$SWEEP_ERR"; } && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
     > "$TMPROOT/sweep.out" 2>&1 &
   local p=$! i=0
   BG_PIDS="$BG_PIDS $(own_pid $p)"
@@ -160,21 +160,7 @@ sweep() {  # <repo> <args...> -> sets OUT, RC
 # defect Section 8's live-caught case pins — so the cases that assert stderr SILENCE need
 # the streams separated. Same watchdog, same globals plus ERR.
 sweep_streams() {  # <repo> <args...> -> sets OUT, ERR, RC
-  local repo="$1"; shift
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
-    > "$TMPROOT/sweep.out" 2> "$TMPROOT/sweep.err" &
-  local p=$! i=0
-  BG_PIDS="$BG_PIDS $(own_pid $p)"
-  while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( SWEEP_BOUND * 10 )) ]; do
-    sleep 0.1; i=$((i+1))
-  done
-  if kill -0 "$p" 2>/dev/null; then
-    kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null
-    RC=124
-  else
-    wait "$p" 2>/dev/null; RC=$?
-  fi
-  OUT="$(cat "$TMPROOT/sweep.out")"; ERR="$(cat "$TMPROOT/sweep.err")"
+  SWEEP_ERR="$TMPROOT/sweep.err" sweep "$@"; ERR="$(cat "$TMPROOT/sweep.err")"
 }
 
 section "Section 1: surface — the two verbs, and the refusals"
