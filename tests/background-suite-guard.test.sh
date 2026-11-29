@@ -15,10 +15,10 @@
 # comes back rewritten into payload/scripts/booked.sh, and the wrapped command behaves as
 # the unwrapped one does when run the way the harness runs a Bash call.
 #
-# THE B-9 ARM IS NOT RE-TESTED HERE. The backgrounded-suite refusal this hook has carried
-# since bionic 1.3.2 belongs to tests/cmd-class.test.sh §C4, which drives it through
-# hooks/bash-walls.sh exactly as hooks.json registers it. What IS asserted here
-# is the one interaction between them: which arm speaks when both apply.
+# THE B-9 ARM IS NOT RE-TESTED HERE. The backgrounded-suite refusal belongs to
+# tests/cmd-class.test.sh §C4, which drives it through hooks/bash-walls.sh exactly as
+# hooks.json registers it. What IS asserted here is the one interaction between them:
+# which arm speaks when both apply.
 #
 # HERMETIC. Every payload is crafted and piped into the hook; repos are throwaway git
 # inits under a mktemp'd sandbox, and HOME / CLAUDE_CONFIG_DIR / BIONIC_PLUGINS_DIR are
@@ -50,13 +50,11 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 PAYLOAD_HOOKS="$REPO_ROOT/payload/hooks"
 # A run of this suite may itself be inside a booked command; §WRAP measures an unbooked caller.
 unset BIONIC_SLOT_HELD BIONIC_SLOT_PLACE BIONIC_SLOT_QUIET
-# THE SEAM IS hooks/bash-walls.sh, and there is no
-# longer a WRAPPER to drive through. This wall is `wall_background_suite_guard` in
-# payload/scripts/lib/walls.sh, and the partition a wrapper hook used to
-# apply in front of it — an agent context, an armed session — is the first thing that
-# function asks. A wrapper around the compound would have silenced protect-main,
-# protect-database, the evidence gate and farm-out-reminder on every main-thread call,
-# so the predicate moved inside and the wrapper is gone.
+# THE SEAM IS hooks/bash-walls.sh. This wall is `wall_background_suite_guard` in
+# payload/scripts/lib/walls.sh, and the partition — an agent context, an armed session — is
+# the first thing that function asks. A wrapper around the compound would silence
+# protect-main, protect-database, the evidence gate and farm-out-reminder on every
+# main-thread call, so the predicate lives inside.
 GUARD="$PAYLOAD_HOOKS/bash-walls.sh"
 
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/bg-suite-guard-test.XXXXXX")" && pwd -P)"
@@ -133,23 +131,20 @@ started() {  # <repo> <agent id> [agent type] — the agent's own start, through
         CLAUDE_PROJECT_DIR= bash "$REC" >/dev/null 2>&1
 }
 
-# `agent_type` TRAVELS WITH `agent_id` (T23). A dispatched agent's tool-class payload
+# `agent_type` TRAVELS WITH `agent_id`. A dispatched agent's tool-class payload
 # carries both — the type or the teammate name in `agent_type`
 # (record/session-20260815-landing-supervision/t1-probe-report.md §2.1) and the transcript
-# id in `agent_id` — and the fixture omitted the first because the wall it drove reads
-# only the second. Now that one process carries all five walls it matters:
+# id in `agent_id`. One process carries all five walls:
 # hooks/farm-out-reminder.sh's function leaves on a non-empty `agent_type`, and a payload
 # without it is a MAIN-THREAD payload by that wall's own rule, so every suite command
-# below would draw a farm-out deny beside this wall's verdict. The field is added rather
-# than the expectations changed, because an agent-context payload really does carry it.
-# A FIXED, HUGE `timeout` ON EVERY PAYLOAD. `wall_background_suite_guard`
-# gained a repair arm between ARM 1 and ARM 2 that rewrites ANY suite call whose timeout is
-# absent or below the harness maximum — and this file's fixtures never declared one, which
-# is exactly the shape that arm now repairs. This suite tests the BUDGET arm (ARM 2) and the
-# backgrounded-suite arm (ARM 1) only; a timeout the repair can never treat as "too low"
-# keeps its assertions reading the same verdict they always did — tests/bash-walls.test.sh
-# §14 is where the repair itself is proved. 86400000 (24h) is comfortably above any ceiling
-# this suite's environment could set (none of its rows touch `BASH_MAX_TIMEOUT_MS`).
+# below would draw a farm-out deny beside this wall's verdict.
+# A FIXED, HUGE `timeout` ON EVERY PAYLOAD. `wall_background_suite_guard` has a repair arm
+# between ARM 1 and ARM 2 that rewrites ANY suite call whose timeout is absent or below the
+# harness maximum. This suite tests the BUDGET arm (ARM 2) and the backgrounded-suite arm
+# (ARM 1) only; a timeout the repair can never treat as "too low" keeps their verdicts
+# unrepaired — tests/bash-walls.test.sh §14 is where the repair itself is proved. 86400000
+# (24h) is above any ceiling this suite's environment could set (none of its rows touch
+# `BASH_MAX_TIMEOUT_MS`).
 mk_payload() {  # <cwd> <command> [agent_id] [run_in_background:true|false|omit]
   local bg="${4:-omit}"
   jq -n --arg s "$SID" --arg c "$1" --arg cmd "$2" --arg a "${3:-}" --arg bg "$bg" \
@@ -165,7 +160,7 @@ mk_payload() {  # <cwd> <command> [agent_id] [run_in_background:true|false|omit]
 OUT=""; ERR=""; ST=0
 EXTRA_ENV=""
 # THE WRAP IS TAKEN OFF STDOUT INTO ITS OWN VARIABLES. An allowed suite
-# command now comes back rewritten into the booking shim: stdout carries one object whose
+# command comes back rewritten into the booking shim: stdout carries one object whose
 # only content is `updatedInput`. That is not a verdict and not an advisory, so the rows
 # above §WRAP, which read `$OUT$ERR` as "nothing was refused and nothing was said", keep
 # reading exactly that. The split takes ONLY that shape: an object whose hookSpecificOutput
@@ -173,11 +168,9 @@ EXTRA_ENV=""
 # other stdout (a deny, a nudge, a wrap beside a nudge) stays in `$OUT` whole. §WRAP reads
 # `$WRAP` (the rewritten command) and `$WRAP_INPUT` (the whole rewritten tool_input).
 #
-# NO CARRY TO TAKE OFF (wave-34 T2; D11, REQ-1 AC-1.3). Until wave-34 a budgeted agent's non-suite
-# call came back as `export BIONIC_GATE_AGENT=<row name>; <the command>` in bypass mode, and this
-# helper split that off stdout as `$CARRY`. No command is rewritten to name its agent now (the gate
-# reads the writer's tree, lib/gate.sh THE PLACE), so such a call leaves stdout empty and `$OUT$ERR`
-# means "nothing refused, nothing said, nothing rewritten".
+# NO CARRY TO TAKE OFF. No command is rewritten to name its agent (the gate reads the
+# writer's tree, lib/gate.sh THE PLACE), so a budgeted agent's non-suite call leaves stdout
+# empty and `$OUT$ERR` means "nothing refused, nothing said, nothing rewritten".
 WRAP=""; WRAP_INPUT=""
 run_hook() {  # <payload> <hook> [args...]
   local payload="$1"; shift
@@ -203,13 +196,11 @@ run_hook() {  # <payload> <hook> [args...]
 # and a wall proved only when driven straight is a wall nobody proved.
 VERR=""
 guarded() {  # <repo> <command> [agent_id] [bg]
-  # TWO DRIVES OF THE SAME CALL, and the pair is what task 13's ruling D-1 made
-  # necessary. The user stream is ONE line now — `bionic: <verb> refused — <fact>
-  # (<fix>)` — and everything this suite used to read off it (the suite asked for, the
-  # recorded set, the word BUDGET, the standing ruling) is `detail`, which reaches a
-  # reader only under BIONIC_WALL_VERBOSE=1. So `$ERR` is asserted for the LINE and
-  # `$VERR` for the detail; asserting the detail on `$ERR` would now be asserting that
-  # the wall leaks it.
+  # TWO DRIVES OF THE SAME CALL. The user stream is ONE line — `bionic: <verb> refused —
+  # <fact> (<fix>)` — and what this suite reads (the suite asked for, the recorded set, the
+  # word BUDGET, the standing ruling) is `detail`, which reaches a reader only under
+  # BIONIC_WALL_VERBOSE=1. So `$ERR` is asserted for the LINE and `$VERR` for the detail;
+  # asserting the detail on `$ERR` would be asserting that the wall leaks it.
   run_hook "$(mk_payload "$1" "$2" "${3-$ACTOR}" "${4:-omit}")" "$GUARD"
   local _st="$ST" _out="$OUT" _err="$ERR" _saved="$EXTRA_ENV"
   VERR=""
@@ -275,13 +266,12 @@ run_hook "$(mk_payload "$R1" 'git status --short' "")" "$GUARD"
 expect_eq "B1g3 the main thread's git status is allowed" "0" "$ST"
 expect_empty "B1g3 …and comes back as typed: the gate's who is main (B1a2 is the positive)" "$WRAP$OUT"
 
-# SUITE-CLASS AND FILELESS, AND NOW HELD. Until this wave `pytest`
-# ran a suite and named no file this row could speak about, so it passed in silence — and a
-# writer in a repository whose tests are not shell suites had a budget in name only
-# (research R1 Q2). The classifier now names the RUN a runner form makes, so the row's
-# recorded set is a statement about the whole instrument: a runner form the brief did not
-# declare is refused with the same budget refusal a suite file draws. R1's row declares no
-# runs, so `pytest` is outside its set.
+# SUITE-CLASS AND FILELESS, AND HELD. `pytest` runs a suite and names no file this row
+# could speak about; passed in silence, a writer in a repository whose tests are not shell
+# suites would have a budget in name only. The classifier names the RUN a runner form makes,
+# so the row's recorded set is a statement about the whole instrument: a runner form the
+# brief did not declare is refused with the same budget refusal a suite file draws. R1's
+# row declares no runs, so `pytest` is outside its set.
 guarded "$R1" 'pytest'
 expect_eq "B1h a suite-class runner form outside the row's set is REFUSED" "2" "$ST"
 expect_contains "B1h …naming the run that was asked for" "pytest" "$VERR"
@@ -306,9 +296,9 @@ expect_eq "B2c …but its row does not license a suite it does not name" "2" "$S
 section "B4 — the three states of suites_allowed, and no row at all"
 # `none` is a DECLARED empty set (the `Suites: none` waiver); an empty value is a budget
 # that was stated and came out empty; an absent key is a row written before the wall; no row
-# is an agent whose id never reached the roster. The last three record NO SET, and since
-# wave-27 T5 (D15) a suite command from an agent with no recorded set is REFUSED, naming why:
-# admitted, it ran unbudgeted and stamped `?` (walk-triage-3 §1).
+# is an agent whose id never reached the roster. The last three record NO SET, and a suite
+# command from an agent with no recorded set is REFUSED, naming why: admitted, it would run
+# unbudgeted and stamp `?`.
 
 R4A=$(mk_repo b4a)
 dispatched "$R4A" "$ACTOR" name=w-b4a suites_allowed=none suites_source=declared files=
@@ -368,8 +358,7 @@ expect_contains "B4d control: …the set its start joined" "alpha.test.sh" "$VER
 # B4e — AN AGENT ITS START COULD NOT PLACE IS NOT REFUSED FOR LIFE.
 # A type that is not a bionic: role is never joined at its start (the recorder takes bionic roles
 # only), so until its launch call returns it has no row, and a foreground call returns when the
-# agent has finished. 1.11.0 let its named suites run unbudgeted; T5 refused them with a remedy
-# that named an act no verb performed. The refusal now says why, and prints an `amend` line for the
+# agent has finished. The refusal says why, and prints an `amend` line for the
 # agent's id. The orchestrator runs that line EXACTLY AS PRINTED, and the suite then runs.
 # fails-when: the reason is missing; the printed line does not run; it runs and the suite is still
 # refused; the set it records reaches past the suite it named.
@@ -409,8 +398,8 @@ expect_contains "B4e10 …against the set it recorded" "alpha.test.sh" "$VERR"
 expect_contains "B4e11 …and its remedy names the same id" "amend $ACTOR --suites+ gamma.test.sh" "$VERR"
 
 section "B5c — a successor row carrying re_executes= admits the run (T6, AC-5.3)"
-# The remedy the refusal now names is `amend --reexec+`, which appends a successor row with
-# `re_executes=`. The round trip is green today; this pins it so the remedy cannot rot into
+# The remedy the refusal names is `amend --reexec+`, which appends a successor row with
+# `re_executes=`. This pins the round trip so the remedy cannot rot into
 # a command that is accepted and then does nothing. The positive and its refused control sit
 # together: a pin on the admit alone would also pass a wall that admitted everything.
 R5C=$(mk_repo b5c)
@@ -451,7 +440,7 @@ section "B6 — scope: the arm is the AGENT's, and the session must be engaged"
 # A main-thread payload has no top-level agent_id (t1-probe-report.md §3). The
 # orchestrator's own thread is hooks/farm-out-reminder.sh's, which answers the same
 # question differently, so this arm never speaks there.
-# SILENT FOR THIS WALL, WHICH IS NOT THE SAME AS AN EMPTY STREAM (T23). A main-thread
+# SILENT FOR THIS WALL, WHICH IS NOT THE SAME AS AN EMPTY STREAM. A main-thread
 # suite command is hooks/farm-out-reminder.sh's business and it denies it — that is the
 # sentence below about the orchestrator's own thread, and in one process its answer shares
 # these streams. So the assertion is that THIS wall said nothing, by its own words, rather
@@ -465,9 +454,7 @@ expect_absent "B6a …and no backgrounded-suite refusal either" "never read" "$E
 guarded "$R1" 'tests/run.sh --only gamma.test.sh'
 expect_eq "B6a control: the same command from an agent context REFUSES" "2" "$ST"
 
-# THE SAME PAYLOAD BACKGROUNDED, which is the arm the wrapper used to scope. Driven
-# straight into the wall before T23 this refused on the main thread and only the wrapper
-# in front stopped it; the predicate is inside the function now, so the main thread is
+# THE SAME PAYLOAD BACKGROUNDED. The predicate is inside the function, so the main thread is
 # silent here and the control below shows the arm is alive in an agent context.
 run_hook "$(mk_payload "$R1" 'bash tests/gamma.test.sh' "" true)" "$GUARD"
 expect_eq "B6b …and a MAIN-THREAD backgrounded suite is silent too" "0" "$ST"
@@ -493,10 +480,9 @@ guarded "$R6" 'tests/run.sh --only gamma.test.sh'
 expect_eq "B6d an unarmed session is silent (the guard in front never runs the wall)" "0" "$ST"
 
 section "B8 — the arm is scoped to THIS repo, and a mode that runs nothing spends nothing"
-# THE THREE FALSE REFUSALS (critic K-2, review-a A-7, the walk A-36a). The reading behind
-# this arm used to answer with a bare basename, so any file on the machine ending
-# `.test.sh` was judged against this row's budget, and `--dry-run` — documented as "run
-# nothing" — was refused on the same terms as a forty-minute run.
+# THE THREE FALSE REFUSALS. A reading that answered with a bare basename would judge any
+# file on the machine ending `.test.sh` against this row's budget, and refuse `--dry-run`
+# — documented as "run nothing" — on the same terms as a forty-minute run.
 
 guarded "$R1" 'bash tests/run.sh --dry-run'
 expect_eq "B8a the runner's --dry-run mode is ALLOWED against a narrow budget" "0" "$ST"
@@ -538,7 +524,7 @@ guarded_from() {  # <cwd for the hook process> <repo> <command>
           bash "$GUARD" 2>"$SANDBOX/.err")
   ST=$?
   ERR=$(cat "$SANDBOX/.err")
-  # The same call again with the knob, for the arms that read `detail` (task 13, D-1).
+  # The same call again with the knob, for the arms that read `detail`.
   VERR=$(cd "$_dir" && printf '%s' "$_payload" | env HOME="$FAKE_HOME" \
           CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude" BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" \
           CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= BIONIC_WALL_VERBOSE=1 \
@@ -558,14 +544,11 @@ section "B9 — a suite named by a shell VARIABLE is a different refusal (C-5, A
 # 10(b), a fresh agent on its first attempt). The correct behaviour is still to refuse;
 # the wrong thing was the sentence.
 
-# Re-spelled (wave-14 T8 c088189 → T18 fcd5a16 → T25): the label "unexpanded name; budget: "
-# read as if the SET named the budget rather than the set of what is ALLOWED; renamed to
-# "unexpanded name; allowed: ".
-# A LITERAL LOOP IS NO LONGER THIS STATE. The reading resolves
+# A LITERAL LOOP IS NOT THIS STATE. The reading resolves
 # `for s in alpha beta` into the two suites it names before the arm compares, so the loop
 # over two on-budget suites passes, and the same loop carrying an off-budget word draws the
 # ORDINARY refusal naming it. The unexpanded refusal is kept for a body that reassigns the
-# variable, which is the shape B9a now drives.
+# variable, which is the shape B9a drives.
 guarded "$R1" 'for s in alpha beta; do tests/run.sh --only "$s.test.sh"; done'
 expect_eq "B9a0 a loop over a literal list of on-budget suites is ALLOWED" "0" "$ST"
 expect_empty "B9a0 …silently" "$OUT$ERR"
@@ -599,20 +582,19 @@ guarded "$R1" 'tests/run.sh --only alpha.test.sh'
 expect_eq "B9e control: the literal spelling of an on-budget suite passes" "0" "$ST"
 expect_empty "B9e …silently" "$OUT$ERR"
 
-# THE ORDINARY REFUSAL'S OWN ALIGNMENT. `You asked for : x` carried a space before the
-# colon — column alignment against the line above it, and a typo to everyone who did not
-# notice. Both labels now end at the colon and the values align on the padding.
+# THE ORDINARY REFUSAL'S OWN ALIGNMENT. Both labels end at the colon and the values align on
+# the padding: a space before the colon reads as a typo.
 guarded "$R1" 'tests/run.sh --only gamma.test.sh'
 expect_eq "B9f control: an ordinary off-budget suite still refuses" "2" "$ST"
 expect_contains "B9f …and its label carries no space before the colon" "You asked for:" "$VERR"
 expect_absent "B9f …the stray space is gone" "You asked for :" "$ERR"
 
 section "B12 — a shell-backgrounded suite is caught like a tool-backgrounded one (D8, REQ-6)"
-# THE GAP RESEARCH ROW 6 MEASURED. ARM 1 used to read only the Bash tool's
-# `run_in_background` flag; every one of these six forms backgrounds the suite through
-# ordinary shell syntax instead, with the flag left UNSET (never declared false — the CLI
-# omits the key, and `guarded`'s default bg arg is "omit", the same shape). ARM 1 fires
-# regardless of budget (B7), so R1's off-budget row is reused rather than a fresh repo.
+# BACKGROUNDING BY SHELL SYNTAX. Every one of these six forms backgrounds the suite through
+# ordinary shell syntax with the Bash tool's `run_in_background` flag left UNSET (never
+# declared false — the CLI omits the key, and `guarded`'s default bg arg is "omit", the same
+# shape). ARM 1 fires regardless of budget (B7), so R1's off-budget row is reused rather than
+# a fresh repo.
 for sp in 'bash tests/run.sh &' \
           'nohup bash tests/run.sh &' \
           'while :; do bash tests/run.sh; done &' \
