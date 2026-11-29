@@ -155,11 +155,11 @@ gate_requests() {  # <gate file> <session id> <raised keys, comma-separated>
 # wall on the ORCHESTRATOR, not an action taken here. A hook that dispatched agents or
 # stopped them would be a hook taking irreversible action off a reading it cannot confirm.
 
+# tick_words <command…> -> its lines joined by spaces, each followed by one, as `| tr '\n' ' '` gives them; its stderr dropped
+tick_words() { local x; x="$("$@" 2>/dev/null)"; x="${x//$'\n'/ }"; printf '%s' "${x:+$x }"; }
 # One field out of a space-separated `key=value` record (resources_probe's shape, and the
-# plan header's `parallel-budget:` value), BY KEY and never by position.
-space_field() {  # <record> <key> -> value on stdout, empty if absent
-  printf '%s' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -1
-}
+# plan header's `parallel-budget:` value), BY KEY and never by position, through the one field reader.
+space_field() { line_field "${1// /|}" "$2"; }  # <record> <key> -> value on stdout, empty if absent
 
 # THE PLAN HEADER'S BUDGET IS READ BY run.sh. `plan_budget_line`
 # (the strict `parallel-budget:` line of the leading frontmatter) and `budget_field` (one
@@ -357,9 +357,13 @@ tick_ask() {  # <reader question's function> [args] -> its answer over the bound
 # The keys of the open asks that begin with <prefix>: the bound run's from the reader; a session acting for no run keeps
 # its asks in its own file (lib/owed.sh `owed_file`), which is no run's, so that file is read for it.
 tick_open_asks() {  # <prefix> -> one key a line
-  local a
+  local a l f x
   if a="$(tick_ask reader_q_asks)"; then
-    printf '%s\n' "$a" | awk -F'|' -v p="key=$1" '{ for (i = 2; i <= NF; i++) if (index($i, p) == 1) print substr($i, 5) }'
+    while IFS= read -r l; do
+      [ -n "$l" ] || continue
+      IFS='|' read -r -a f <<< "$l"
+      for x in "${f[@]:1}"; do case "$x" in "key=$1"*) printf '%s\n' "${x#key=}" ;; esac; done
+    done <<< "$a"
     return 0
   fi
   declare -F owed_list >/dev/null 2>&1 || return 0
@@ -407,7 +411,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
   # the suites a standing debt declares red: the reader's debts admitted on a red verdict, each with an id, none voided
   bionic_need line.sh line_lines
   reds=" $(tick_ask reader_q_debts | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_kv("ev") == "admitted" { id = line_kv("id"); s = line_kv("suite")
-      sub(/.*\//, "", s); if (id != "" && s != "") print s }' | tr '\n' ' ') "
+      sub(/.*\//, "", s); if (id != "" && s != "") printf "%s ", s }') "
   while IFS='	' read -r st t m rd; do
     k="decide:goal:$(plan_goal_slug "$t")"
     if [ "$st" = reached ]; then
@@ -896,7 +900,7 @@ tick_run_delivered() {
 # once such a fetch has read it so (close-out's own check is one). The one place the predicate and the watcher's pass
 # ask whether the request is open.
 tick_run_pr_open() {
-  local pr rc asks
+  local pr rc asks l b=""
   [ -n "${1:-}" ] && [ -f "$1" ] || return 2
   bionic_need reader.sh reader_main || return 2
   bionic_need line.sh line_merge_ask_key || return 2
@@ -904,7 +908,8 @@ tick_run_pr_open() {
   [ "$rc" -ne 1 ] || return 1
   [ "$rc" -eq 0 ] || return 2
   asks="$(reader_main "$1" asks 2>/dev/null)" || return 2
-  /usr/bin/grep -qF "|key=$(line_merge_ask_key "$(printf '%s\n' "$pr" | sed -n 's/^branch=//p')")|" <<< "$asks" && return 1
+  while IFS= read -r l; do case "$l" in branch=*) b="${l#branch=}"; break ;; esac; done <<< "$pr"
+  case "$asks" in *"|key=$(line_merge_ask_key "$b")|"*) return 1 ;; esac
   return 0
 }
 
@@ -919,17 +924,24 @@ tick_pr_watched() {
 # tick_watch_facts <file> -> the band's answer written to <file> for the watcher's pass, and on ON-YOU the asks the
 # sitrep read sent again as they fall due (lib/owed.sh `owed_resend`), one line:
 # `watch-facts/v1|rest=yes` when the band is ON-YOU, else `watch-facts/v1|rest=no|why=<fact>`, and `|plan=unreadable` when the bound plan cannot be
-# read, `|pr=open` when the pass owes the request a look (`tick_pr_watched`), the root and plan it is to look from on
-# the next two lines, `pr-root=<path>` and `pr-plan=<path>`. Only the pass names the file (BIONIC_WATCH_FACTS), so a
-# tick the Patrol runs writes nothing and prints the same.
+# read, `|pr=open` when the pass owes the request a look (`tick_pr_watched`), `|still=yes` when no clock can move
+# this answer, and with either the root and plan to look from on the next two lines, `root=<path>` and `plan=<path>`.
+# Only the pass names the file (BIONIC_WATCH_FACTS), so a tick the Patrol runs writes nothing and prints the same.
+# STILL: nothing out or ready, so no clock is read, and the run waits on its request, nothing, an event, or the
+# person with no channel to resend on: a resend falls due by the clock alone.
 tick_watch_facts() {  # <file>
-  local f="${1:-}" line more=""
+  local f="${1:-}" line more="" still=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
   if [ "${TICK_DECIDED:-}" = ON-YOU ]; then line="watch-facts/v1|rest=yes"
     ! declare -F owed_resend >/dev/null 2>&1 || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_resend "${SG_ASKS:-}"
-  else line="watch-facts/v1|rest=no|why=${TICK_REST_WHY:-unknown}"; fi
+    declare -F notify_declared >/dev/null 2>&1 && ! notify_declared && still=1
+  else line="watch-facts/v1|rest=no|why=${TICK_REST_WHY:-unknown}"
+    case "${TICK_REST_WHY:-}" in pull-request|no-ask|ask-on-event) still=1 ;; esac
+  fi
   [ "${POKER_RUN_OPEN:-}" != unreadable ] || line="${line}|plan=unreadable"
-  if tick_pr_watched; then line="${line}|pr=open"; more="pr-root=${REPO_REAL}"$'\n'"pr-plan=${SCHED_PLAN}"$'\n'; fi
+  tick_pr_watched && line="${line}|pr=open" && more=1
+  [ -z "$still" ] || line="${line}|still=yes"
+  [ -z "$more$still" ] || more="root=${REPO_REAL}"$'\n'"plan=${SCHED_PLAN}"$'\n'
   printf '%s\n%s' "$line" "$more" > "$f" 2>/dev/null || :
 }
 
@@ -1096,7 +1108,7 @@ tick_watch_facts() {  # <file>
     # collector reads this line, so a turn is not refused for a chore with nothing behind it.
     tick_change_rows() {  # -> the plan's id|status lines in table order, then its ready set
       units_rows "$SCHED_PLAN" 2>/dev/null | awk -F'\t' 'NF { print $1 "|" $10 }'
-      printf 'ready=%s\n' "$(fill_ready_set "$SCHED_PLAN" 99999 0 2>/dev/null | tr '\n' ' ')"
+      printf 'ready=%s\n' "$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
     }
     # THE TASK LIST IS BUILT AT PLAN APPROVAL (steps/3.md) AND ONLY APPENDED TO AFTER. This line is
     # advice, no wall reads it: it is owed when the plan's `current:` was 3 at the last digest and is
@@ -1131,7 +1143,7 @@ tick_watch_facts() {  # <file>
       say "RECONCILE — the ## Tasks table grew since the last tick: add the task-list $([ "$k" -gt 1 ] && echo entries || echo entry) $e at the end of the list"
     }
     tick_conclude() {  # <decision before the gate>
-      local cur="" prev="" rows
+      local cur="" prev="" rows a b l
       TICK_DECIDED="$1"
       if [ -n "$TICK_GATE_NEW" ] && [ "$1" != DISARM ]; then
         TICK_DECIDED=NOTIFY
@@ -1143,10 +1155,14 @@ tick_watch_facts() {  # <file>
       if [ -n "${SCHED_PLAN:-}" ] && [ -f "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
         # The rows and the ready set are worked out once, and the fingerprint, the count and the ids read from them.
         rows="$(tick_plan_memoised tick_change_rows; printf x)"; rows="${rows%x}"
-        TICK_CHANGE="$(printf '%s' "$rows" | cksum | awk '{ print $1 "-" $2 }')"
+        read -r a b _ < <(printf '%s' "$rows" | cksum); TICK_CHANGE="$a-$b"
         TICK_PLAN_CUR="$(sched_plan_current "$SCHED_PLAN")"
-        TICK_PLAN_ROWS="$(printf '%s' "$rows" | grep -vc '^ready=')"
-        TICK_PLAN_IDS="$(printf '%s' "$rows" | grep -v '^ready=' | cut -d'|' -f1 | paste -sd, -)"
+        TICK_PLAN_ROWS=0; TICK_PLAN_IDS=""
+        while IFS= read -r l || [ -n "$l" ]; do
+          case "$l" in ready=*) continue ;; esac
+          [ "$TICK_PLAN_ROWS" -eq 0 ] || TICK_PLAN_IDS="$TICK_PLAN_IDS,"
+          TICK_PLAN_IDS="$TICK_PLAN_IDS${l%%|*}"; TICK_PLAN_ROWS=$((TICK_PLAN_ROWS + 1))
+        done < <(printf '%s' "$rows")
       fi
       if [ -n "$TICK_BUF" ]; then
         TICK_DIGEST="$( {
@@ -1176,7 +1192,8 @@ tick_watch_facts() {  # <file>
             # An open check is told once: a new one, or one settled, moves the hash.
             $2 == "FINDING" && $6 == "check" { print $2, $3, $6 }
           ' "$TICK_BUF" | LC_ALL=C sort
-        } | cksum | awk '{ print $1 "-" $2 }' )"
+        } | cksum )"
+        read -r a b _ <<< "$TICK_DIGEST"; TICK_DIGEST="$a-$b"
       fi
       # THE STORED FINGERPRINT IS THE LAST ONE A DUTY WAS JUDGED AGAINST.
       # A QUIET tick owes nothing, so it writes back the value it read: a status move it saw
@@ -1290,7 +1307,8 @@ tick_watch_facts() {  # <file>
     }
 
     # The sweeper is this script's sibling — same resolution as hooks/landing-gate.sh's.
-    SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
+    case "$0" in */*) TICK_HERE="${0%/*}" ;; *) TICK_HERE=. ;; esac
+    SWEEPER="$(cd "$TICK_HERE" 2>/dev/null && pwd)/session-sweeper.sh"
     if [ ! -f "$SWEEPER" ]; then
       die "REFUSED — sibling hooks/session-sweeper.sh not found; nothing was read."
       exit 2
@@ -1299,7 +1317,7 @@ tick_watch_facts() {  # <file>
     # value is the reading it does from the roster; a missing sibling costs the stand-down
     # its order (and says so, once, on the row it was for) rather than costing the session
     # its tick. The sweeper above is required because nothing can be decided without it.
-    ORDERS="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/stop-orders.sh"
+    ORDERS="$(cd "$TICK_HERE" 2>/dev/null && pwd)/stop-orders.sh"
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
@@ -1369,7 +1387,7 @@ EOF
     # THE RUN'S LANDING LINE: the report's first line, once the record holds a landing.
     # It is printed by the exit trap above the buffer, in the re-arm slot, so the decision stays the last line, and it enters no hash.
     if [ -n "$LT_REC" ] && { case "$LT_EVS" in landed|*$'\n'landed) true ;; *) false ;; esac || landing_unmeasured "$LT_REC"; }; then
-      TICK_LANDINGS="$(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null | head -1)"
+      IFS= read -r TICK_LANDINGS < <(landing_report "$LT_REC" "$REPO_REAL" no 2>/dev/null)
     fi
     [ -z "$LT_REC" ] || tick_owed_goals "$POKER_RUN_PLAN" "$LT_REC"
 
@@ -1722,8 +1740,8 @@ BACKSTOP_ROWS
         # THE JUDGMENT BEFORE THE QUESTION: an integrate row's wait on the reviews is met only by the tick's judgment of
         # the run's facts at the working head (UNITS_FACTS_STATE), so the ready set is asked once that judgment is made.
         # `sched_budget_read` keeps it for the plan, and the scheduler below reads the same answer, so a tick judges once.
-        sched_budget_read "$REPO_REAL" "$SESSION_ID"
-        TICK_OWN_READY=" $(fill_ready_set "$POKER_RUN_PLAN" 99999 0 2>/dev/null | tr '\n' ' ') "
+        sched_budget_read "$REPO_REAL" "$SESSION_ID"; fill_merge_hold_keep "${SCHED_PLAN:-}"
+        TICK_OWN_READY=" $(tick_words fill_ready_set "$POKER_RUN_PLAN" 99999 0) "
         while IFS=$'\t' read -r BS_ID BS_KIND; do
           [ -n "$BS_ID" ] || continue
           case "$TICK_OWN_READY" in *" $BS_ID "*) : ;; *) continue ;; esac
@@ -2371,7 +2389,7 @@ EOF
     tick_point_start() {
       local plan="$1" head="$2" pt="" id pts h8 name hold wb co docs rel l row poker cmd out log
       declare -F units_points >/dev/null 2>&1 && declare -F proof_points >/dev/null 2>&1 || return 1
-      pts=" $(proof_points "$plan" 2>/dev/null | cut -f1 | tr '\n' ' ') "
+      pts=" "; while IFS=$'\t' read -r l _; do pts="$pts$l "; done < <(proof_points "$plan" 2>/dev/null)
       while IFS=$'\t' read -r id _; do
         [ -n "$id" ] || continue
         case " ${SCHED_READY_ALL:-} " in *" $id "*) : ;; *) continue ;; esac
@@ -2575,6 +2593,8 @@ EOF
     # ceiling — a tick that stood its ground correctly and then filled the neighbour's
     # tasks would be worse than either failure alone.
     sched_budget_read "$REPO_REAL" "$SESSION_ID"
+    # The tick writes no merge hold, so its register is asked once for every fill below.
+    fill_merge_hold_keep "${SCHED_PLAN:-}"
 
     # THE SCHEDULER'S BODY, RUN UNDER ONE PARSE OF THE TABLE.
     # The holds, the findings and the ready set are three questions of one table; asked bare
@@ -2598,7 +2618,7 @@ EOF
     # machine HOLD — is not "nothing ready".
     SCHED_READY_ALL=""; SCHED_IDLE_AT=""; SCHED_IDLE_OWED=""; SCHED_IDLE_SLOTS=""
     if [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
-      SCHED_READY_ALL="$(fill_ready_set "$SCHED_PLAN" 99999 0 2>/dev/null | tr '\n' ' ')"
+      SCHED_READY_ALL="$(tick_words fill_ready_set "$SCHED_PLAN" 99999 0)"
     fi
 
     # ── FILL. gap = the GATE's width − RUNNING, ready = pending tasks whose deps all landed.
@@ -3188,18 +3208,16 @@ EOF
   # told, which the line leaves out and the pass rewrites with the causes this print holds (lib/patrol.sh
   # `watch_wake_line`). By hand, with no file, every cause in a full print is named.
   #
-  # A PASS OVER AN OPEN REQUEST ASKS ONE QUESTION when the watcher names BIONIC_WATCH_LOOK (`watch_look_still`): over a
-  # run that waits on its request alone and has not moved since the pass that ran the tick, the tick is not run again
-  # and the host is asked alone.
+  # A PASS OVER A STILL RUN RUNS NO TICK when the watcher names BIONIC_WATCH_LOOK (`watch_look_still`): over a run no
+  # clock can move (`tick_watch_facts`) and unmoved since the pass that ran the tick, it answers as that pass did.
   poker_verb_watch_pass() {
-    local out err facts rc line="" iv_rc rest=no pr=no pr_root pr_plan look="" root stamp="" tok=""
+    local out facts rc line="" iv_rc rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
-    root="$(tick_state_root)" || root=""
-    if [ -n "$look" ] && watch_look_still "$look" "$root"; then
-      pr=open; pr_root="$WL_PR_ROOT"; pr_plan="$WL_PR_PLAN"
+    if watch_pass_kept; then root="$WP_ROOT"
+      pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"
     else
+      root="$WP_ROOT"
       out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
-        && err="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
         && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" || {
         die "REFUSED — no scratch file for the tick's print; the pass did not run. Once the temporary directory takes a file, run again: bash $HOOK_DIR/session-poker.sh tick --watch"
         exit "$WATCH_RC_REFUSED"
@@ -3208,35 +3226,31 @@ EOF
       # the token is taken, and both before the tick reads anything, so a change made while it runs is a change seen.
       if [ -n "$look" ] && [ -n "$root" ]; then
         : > "$look" 2>/dev/null
-        stamp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" && tok="$(watch_look_token "$root")" || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
+        stamp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" && watch_look_token "$root" && tok="$WL_TOKEN" \
+          || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
       fi
-      BIONIC_WATCH_FACTS="$facts" bash "$HOOK_DIR/${0##*/}" tick > "$out" 2> "$err"
+      BIONIC_WATCH_FACTS="$facts" bash "$HOOK_DIR/${0##*/}" tick > "$out"
       rc=$?
-      cat "$err" >&2
       case "$rc" in
         0|1) ;;
-        *) rm -f "$out" "$err" "$facts" ${stamp:+"$stamp"}
+        *) rm -f "$out" "$facts" ${stamp:+"$stamp"}
            die "REFUSED — the tick refused (exit $rc); this pass decided nothing. Its refusal is printed above; mend what it names, then run again: bash $HOOK_DIR/session-poker.sh tick --watch"
            exit "$WATCH_RC_REFUSED" ;;
       esac
+      { IFS= read -r fl; while IFS='=' read -r k v; do case "$k" in root) pr_root="$v" ;; plan) pr_plan="$v" ;; esac; done; } < "$facts" 2>/dev/null
+      case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
+      case "$fl" in *'|rest=yes'*) rest=yes ;; esac
+      case "$fl" in *'|pr=open'*) pr=open ;; esac
       line="$(watch_wake_line "$out" "${BIONIC_WATCH_TOLD:-}")"
-      [ -n "$line" ] || line="$(watch_person_wake "$out" "$facts")"
-      /usr/bin/grep -q '^watch-facts/v[0-9]*|rest=yes' "$facts" 2>/dev/null && rest=yes
-      if /usr/bin/grep -q '^watch-facts/v[0-9]*|.*|pr=open' "$facts" 2>/dev/null; then
-        pr=open; pr_root="$(sed -n 's/^pr-root=//p' "$facts" | head -1)"; pr_plan="$(sed -n 's/^pr-plan=//p' "$facts" | head -1)"
+      [ -n "$line" ] || line="$(watch_person_wake "$out" "$fl")"
+      # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
+      if [ -n "$stamp" ] && [ -z "$line" ]; then
+        case "$fl" in *'|still=yes'*)
+          watch_look_token "$root" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$pr_plan" "$stamp" \
+            && watch_look_keep "$look" "$stamp" "$tok" "$root" "$pr_root" "$pr_plan" "${pr#no}" "$rest" ;;
+        esac
       fi
-      # KEPT ONLY over a tick that woke nothing and left the run waiting on its request alone (the band QUIET, no row out,
-      # nothing ready, no run detached: `tick_waits_only_on_person`), whose own writes moved nothing it reads. A row out
-      # is what the tick's clock reads (a writer quiet past its cadence, past its duration, gone), so no look is kept
-      # while one is.
-      if [ -n "$stamp" ]; then
-        if [ -z "$line" ] && [ "$pr" = open ] && /usr/bin/grep -q '^watch-facts/v[0-9]*|rest=no|why=pull-request|' "$facts" 2>/dev/null \
-           && [ "$(watch_look_token "$root")" = "$tok" ] && ! watch_look_docs_moved "$pr_plan" "$stamp"; then
-          watch_look_keep "$look" "$stamp" "$tok" "$root" "$pr_root" "$pr_plan"
-        fi
-        rm -f "$stamp"
-      fi
-      rm -f "$out" "$err" "$facts"
+      rm -f "$out" "$facts" ${stamp:+"$stamp"}
     fi
     if [ -n "${BIONIC_WATCH_PR:-}" ] && [ ! -L "$BIONIC_WATCH_PR" ]; then
       if [ "$pr" = open ]; then printf 'open\n' > "$BIONIC_WATCH_PR"; else : > "$BIONIC_WATCH_PR"; fi
@@ -3255,13 +3269,14 @@ EOF
     exit "$WATCH_RC_QUIET"
   }
 
-  # ---------------------------------------------------------------- the look a pass keeps over an open request
+  # ---------------------------------------------------------------- the look a pass keeps over a still run
   #
-  # WHILE THE RUN WAITS ON ITS REQUEST ALONE, ITS TICK CHANGES ONLY WHEN SOMETHING IT READS DOES, and a print that did
+  # WHILE NO CLOCK CAN MOVE THE RUN, ITS TICK CHANGES ONLY WHEN SOMETHING IT READS DOES, and a print that did
   # not change wakes nothing (lib/patrol.sh `watch_wake_line`). So the pass that ran the tick over such a run keeps a
   # look in the file BIONIC_WATCH_LOOK names (hooks/watch.sh makes it for the watcher's life): a token of what the
   # project holds, and the file's own mtime, set to the instant before the tick began. A later pass whose token is the
-  # same and under whose docs root nothing is newer runs no tick; anything else runs it. The merge is in neither, as the
+  # same and under whose docs root nothing is newer runs no tick and answers with the code that pass kept; anything
+  # else runs it. The merge is in neither, as the
   # host merging moves nothing here until the fetch, which `watch_merge_look` makes on every pass; the fetch that moves
   # the integration branch moves the token, so the pass after it runs the tick.
   #
@@ -3277,22 +3292,24 @@ EOF
   # second that runs no tick over a fixture whose tick writes the told file. The docs root is read by mtime alone, as it is the one tree too large to list
   # on every pass; its folders count, so a file removed or moved in is newer too. Doubt runs the tick: a look that
   # cannot be read, a root that moved, a plan gone or a docs root not found keeps nothing.
-  _watch_look_stat() {  # <find arguments> -> `<name>|<size>|<mtime>` of each file found
-    if stat -c %n / >/dev/null 2>&1; then find "$@" -exec stat -c '%n|%s|%y' {} + 2>/dev/null
-    else find "$@" -exec stat -f '%N|%z|%Fm' {} + 2>/dev/null; fi
-  }
-  watch_look_token() {  # <root> -> one token, `<cksum>-<bytes>`; rc 1 with no root
-    local root="${1:-}"
+  # Walked from inside .bionic, so the root's path is no pattern; its other folders are pruned. Unsorted: an order that
+  # moved costs one tick, never a stale look. Left in WL_TOKEN, so the stat probe runs once a pass.
+  _WL_STAT=""
+  watch_look_token() {  # <root> -> WL_TOKEN, `<cksum>-<bytes>`; rc 1 with no root
+    local root="${1:-}" a b
+    WL_TOKEN=""
     [ -d "$root" ] || return 1
-    {
-      git -C "$root" rev-parse HEAD 2>&1
+    [ -n "$_WL_STAT" ] || { _WL_STAT="-f %N|%z|%Fm"; ! stat -c %n / >/dev/null 2>&1 || _WL_STAT="-c %n|%s|%y"; }
+    set -- ${_WL_STAT%% *} "${_WL_STAT#* }"
+    read -r a b _ < <({
+      git -C "$root" status --porcelain=v2 --branch 2>&1
       git -C "$root" for-each-ref 2>&1
-      git -C "$root" status --porcelain 2>&1
       git -C "$root" diff --no-ext-diff --no-color HEAD 2>&1
-      [ ! -d "$root/.bionic/tmp" ] || _watch_look_stat "$root/.bionic/tmp" -maxdepth 2 -type f \
-        ! -name 'tick-digest-*' ! -name 'tick-run-*' ! -name 'line-told-*' ! -name 'watch-*' ! -name 'close-*'
-      _watch_look_stat "$root/.bionic" -maxdepth 1 -type f -name config.yaml
-    } | LC_ALL=C sort | cksum | awk '{ print $1 "-" $2 }'
+      cd "$root/.bionic" 2>/dev/null && find . -mindepth 1 -maxdepth 3 -type d ! -path ./tmp ! -path './tmp/*' -prune \
+        -o -type f \( -path ./config.yaml -o -path './tmp/*' ! -name 'tick-digest-*' ! -name 'tick-run-*' \
+        ! -name 'line-told-*' ! -name 'watch-*' ! -name 'close-*' \) -exec stat "$@" {} + 2>/dev/null
+    } | cksum)
+    WL_TOKEN="$a-$b"
   }
   # watch_look_docs_moved <plan> <reference file> -> rc 0 when anything under the plan's docs root
   # (<docs>/plans/<epic>/<wave>.plan.md) is newer than the reference, or no such root is found. The plan's own folder
@@ -3303,23 +3320,37 @@ EOF
     [ "${docs##*/}" = plans ] || return 0
     docs="${docs%/*}"
     [ -d "$docs" ] && [ -f "${2:-}" ] || return 0
-    [ -n "$(find -H "$docs" -newer "$2" -print 2>/dev/null | /usr/bin/grep -vxF -m1 -- "${1%/*}")" ]
+    case "$2" in /*) ;; *) return 0 ;; esac
+    set -- "${1%/*}" "$2"
+    [ -n "$(cd "$docs" && find -H . -newer "$2" ! -path "./${1#"$docs"/}" -print -quit 2>/dev/null)" ]
   }
-  watch_look_keep() {  # <look> <stamp> <token> <root> <pr root> <pr plan> -> the look written, its mtime the stamp's
-    { printf 'watch-look/v1\ntoken=%s\nroot=%s\npr-root=%s\npr-plan=%s\n' "$3" "$4" "$5" "$6" > "$1" \
+  watch_look_keep() {  # <look> <stamp> <token> <root> <repo> <plan> <pr> <rest> -> the look written, its mtime the stamp's
+    { printf 'watch-look/v2\ntoken=%s\nroot=%s\nrepo=%s\nplan=%s\npr=%s\nrest=%s\n' "$3" "$4" "$5" "$6" "$7" "$8" > "$1" \
       && touch -r "$2" "$1"; } 2>/dev/null || : > "$1" 2>/dev/null
   }
+  # watch_pass_kept -> rc 0 when the look BIONIC_WATCH_LOOK names still holds (`watch_look_still`, WL_* set), asked once a
+  # pass at the state root WP_ROOT. The command's hold prime asks it first, so a pass that runs no tick folds nothing.
+  watch_pass_kept() {
+    if [ -z "${WP_KEPT:-}" ]; then
+      WP_KEPT=1; WP_ROOT="$(tick_state_root)" || WP_ROOT=""
+      [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] \
+        && watch_look_still "$BIONIC_WATCH_LOOK" "$WP_ROOT" && WP_KEPT=0
+    fi
+    return "$WP_KEPT"
+  }
   # watch_look_still <look> <root> -> rc 0 when the look was kept at this root and nothing it covers has moved since,
-  # with WL_PR_ROOT and WL_PR_PLAN set from it
+  # with WL_REPO, WL_PLAN, WL_PR (`open` or `no`) and WL_REST (`yes` or `no`) set from it
   watch_look_still() {
-    local f="${1:-}" tok r
-    WL_PR_ROOT=""; WL_PR_PLAN=""
+    local f="${1:-}" tok="" r="" h="" k v
+    WL_REPO=""; WL_PLAN=""; WL_PR=""; WL_REST=""
     [ -s "$f" ] && [ ! -L "$f" ] && [ -n "${2:-}" ] || return 1
-    [ "$(head -1 "$f" 2>/dev/null)" = watch-look/v1 ] || return 1
-    tok="$(sed -n 's/^token=//p' "$f" | head -1)"; r="$(sed -n 's/^root=//p' "$f" | head -1)"
-    WL_PR_ROOT="$(sed -n 's/^pr-root=//p' "$f" | head -1)"; WL_PR_PLAN="$(sed -n 's/^pr-plan=//p' "$f" | head -1)"
-    [ -n "$tok" ] && [ "$r" = "$2" ] && [ -d "$WL_PR_ROOT" ] && [ -f "$WL_PR_PLAN" ] || return 1
-    [ "$(watch_look_token "$r")" = "$tok" ] && ! watch_look_docs_moved "$WL_PR_PLAN" "$f"
+    while IFS='=' read -r k v; do
+      case "$k" in watch-look/v2) h=1 ;; token) tok="$v" ;; root) r="$v" ;; repo) WL_REPO="$v" ;; plan) WL_PLAN="$v" ;;
+        pr) WL_PR="$v" ;; rest) WL_REST="$v" ;; esac
+    done < "$f"
+    WL_PR="${WL_PR:-no}"; WL_REST="${WL_REST:-no}"
+    [ -n "$h" ] && [ -n "$tok" ] && [ "$r" = "$2" ] && [ -d "$WL_REPO" ] && [ -f "$WL_PLAN" ] || return 1
+    watch_look_token "$r" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$WL_PLAN" "$f"
   }
 
   # watch_merge_look <root> <plan> -> the wake line once the merge of the run's open pull request can be reached, or
@@ -3400,10 +3431,10 @@ EOF
   WATCH_OUT_HEAD="bionic watch: MERGED - rows out: "
   WATCH_OUT_TAIL="; the close waits until each writer is gone"
 
-  # watch_person_wake <tick print> <watch facts> -> the wake line for a state the person alone can end and nobody has
-  # told them of, on the print that first holds it; nothing on an unchanged print, which was told before.
+  # watch_person_wake <tick print> <watch facts line> -> the wake line for a state the person alone can end and nobody
+  # has told them of, on the print that first holds it; nothing on an unchanged print, which was told before.
   watch_person_wake() {
+    case "$2" in *'|plan=unreadable'*) ;; *) return 0 ;; esac
     /usr/bin/grep -q '^poker: unchanged since ' "$1" 2>/dev/null && return 0
-    /usr/bin/grep -q '^watch-facts/v[0-9]*|.*|plan=unreadable' "$2" 2>/dev/null || return 0
     printf '%s\n' "bionic watch: PLAN unreadable - only the person can restore read access to the bound plan: tell them"
   }

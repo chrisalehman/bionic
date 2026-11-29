@@ -169,14 +169,15 @@ fill_current_forget() {  # -> drops the memo; the next reader parses whatever pa
 # through `fill_order_open`, and the newest review proof's instant through `fill_review_at`. The facts are
 # lib/proof.sh's kept fold, one fold however many callers ask, so the tick and the stop wall load them alike.
 fill_facts_load() {
-  local plan="${1:-}" got
+  local plan="${1:-}" got l
   if [ -z "$plan" ] || [ ! -f "$plan" ]; then fill_current_forget; return 0; fi
   bionic_need proof.sh _proof_ask || return 1
   got="$(_proof_ask "$plan" _fill_facts "$plan")" || return 1
-  _FILL_CURRENT_VALUE="$(printf '%s\n' "$got" | sed -n 's/^n=//p')"
-  _FILL_APPROVED="$(printf '%s\n' "$got" | sed -n 's/^approved=//p')"
-  _FILL_ORDER="$(printf '%s\n' "$got" | sed -n 's/^given=//p')"
-  _FILL_REVIEW_AT="$(printf '%s\n' "$got" | sed -n 's/^review_at=//p')"
+  _FILL_CURRENT_VALUE=""; _FILL_APPROVED=""; _FILL_ORDER=""; _FILL_REVIEW_AT=""
+  while IFS= read -r l; do
+    case "$l" in n=*) _FILL_CURRENT_VALUE="${l#n=}" ;; approved=*) _FILL_APPROVED="${l#approved=}" ;;
+      given=*) _FILL_ORDER="${l#given=}" ;; review_at=*) _FILL_REVIEW_AT="${l#review_at=}" ;; esac
+  done <<< "$got"
   _FILL_CURRENT_PLAN="$plan"; _FILL_ORDER_PLAN="$plan"
 }
 _fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan prints it> while an order stands, review_at=
@@ -338,7 +339,8 @@ _fill_ready_rows() {  # <plan> <gap> [tagged]
   # .bionic/tmp, this session's included (`fill_held_ids`, below). It is left out before the trim, so
   # it takes no slot. `units_ready`'s own roster operand reads one roster with one ledger, so the set of
   # every roster is subtracted here, by the same id-to-name rule (`fill_row_launched`).
-  held=" $(fill_held_ids "$plan" "$ready" | cut -f1 | tr '\n' ' ') "
+  held=" "
+  while IFS=$'\t' read -r id _; do held="$held$id "; done < <(fill_held_ids "$plan" "$ready")
   ro=" $(fill_readonly_ids "$plan") "
   # A MERGE THE RUN HOLDS IS NOT OFFERED: while `hold:merge` is open on the run's register the integrate row is left
   # out, whatever else it reads (`fill_merge_hold`, below). The tick and the stop wall both take their set from this
@@ -895,10 +897,18 @@ fill_integrate_ids() {  # <plan> -> ids, space-joined
 # readiness question never fails on a register nobody can read.
 fill_merge_hold() {  # <plan> -> rc 0 and the title while held
   local plan="${1:-}" root t
+  if [ -n "$plan" ] && [ "${_FILL_MH_PLAN:-}" = "$plan" ]; then [ "$_FILL_MH_RC" = 0 ] && printf '%s\n' "$_FILL_MH"; return; fi
   [ -n "$plan" ] && declare -F owed_list_plan >/dev/null 2>&1 || return 1
   root="$(project_root "${plan%/*}" 2>/dev/null)" && [ -n "$root" ] || return 1
   t="$(owed_list_plan "$plan" "$root" 2>/dev/null | awk -F'\t' '$1 == "hold:merge" { print $3; f = 1; exit } END { exit !f }')" || return 1
   printf '%s\n' "$t"
+}
+# fill_merge_hold_keep <plan> -> the hold asked once and kept for every later ask of <plan> in this shell and its
+# subshells. Only a command that writes no hold keeps one (the tick): a child process asks the register again.
+fill_merge_hold_keep() {
+  [ -n "${1:-}" ] && [ "${_FILL_MH_PLAN:-}" != "$1" ] || return 0
+  _FILL_MH_RC=1; _FILL_MH="$(fill_merge_hold "$1")" && _FILL_MH_RC=0
+  _FILL_MH_PLAN="$1"
 }
 
 # fill_held_ids <plan> <ids, one per line> -> id TAB name TAB sid, for each id a roster holds open
