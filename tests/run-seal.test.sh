@@ -53,7 +53,7 @@
 #   §AFTER    a later change is caught.
 #   §JUDGE    the one judgment of a changed seal: refused, the ask staged, nothing kept; both callers ask it.
 #   §WRITER-COMMIT  under a changed seal a writer's tree commits; the working branch and an unplaced commit do not.
-#   §HELD-ACTS  the close, current, publish and the landing are held, naming the ask,
+#   §HELD-ACTS  the close, current, publish, the landing and a merge onto the working branch are held, naming the ask,
 #   §HELD-WORDS  each in the one wording of what is held and what still moves.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
@@ -790,6 +790,10 @@ HO+=("$(. "$LIB/line.sh"; _line_seal_held "$GP" "$G" T1; echo "rc=$?")")
 n=(commit close current publish landing); for i in 0 1 2 3 4; do expect_contains "the ${n[i]} is held, naming the ask" seal:changed "${HO[i]}"; done
 expect_match "the landing answers HELD, its row kept queued" 'HELD T1 — the run*rc=4' "${HO[4]}"
 expect_ne "the landing's publish asks it" 0 "$(/usr/bin/grep -c '_line_seal_held "$plan"' "$LIB/line.sh")"
+# fails-when: the seal is read for a commit alone, so a merge moves the working branch past the hold.
+git -C "$SB/wt" -c user.email=t@e -c user.name=T commit -qm w --allow-empty; gate "git merge --ff-only wt/T1"; MG="$GRC|$(cat "$SB/gate.err")"
+gate "cd $SB/wt || exit 1; git merge wave/01-fixture"; MW=$GRC; seal_fixture "$GP" "$GL"; gate "git merge --ff-only wt/T1"
+expect_match "a writer's merge in its tree, and one under a clean seal, exit 0; a merge onto the working branch is held, naming the ask" '0|0|2|*seal:changed*' "$MW|$GRC|$MG"
 section "HELD-WORDS"
 HW="$(. "$LIB/fold.sh"; . "$LIB/walls.sh"; wall_seal_held)"
 expect_regex "the words name what is held and what still moves" '^Held .*landing.*step advance.*publish.*close.*Still moving: a writer' "$HW"
