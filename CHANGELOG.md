@@ -50,11 +50,11 @@ median `speed.sh` prints, 2.17, counts it. `record/wave-54-fast-unstalled/T17.md
 names what stands between each missed count and its design number; for `resume` it is chiefly the tick it contains.
 
 **The size.** `bash tests/lib/release-check.sh --count` prints four numbers now: tests, code, executable and comment,
-where code is the sum of the last two. At `f46b68e3` it prints `5586146 4470370 1901090 2569280`, against 2.3.0's
-`5558931 4473465 1877206 2596259`. Executable code is 23,884 characters over 2.3.0's, inside the 28,158 the person
-allowed this release (1.5% of 2.3.0's, a ceiling of 1,905,364). Comments are 26,979 under 2.3.0's, which is their
-ceiling. Tests are 27,215 over, under their limit of 5,591,831 (1.25 times 2.3.0's code) by 5,685. The code side as a
-whole is 3,095 smaller than 2.3.0's.
+where code is the sum of the last two. At `f6f64eb6` it prints `5589266 4471698 1901653 2570045`, against 2.3.0's
+`5558931 4473465 1877206 2596259`. Executable code is 24,447 characters over 2.3.0's, inside the 28,158 the person
+allowed this release (1.5% of 2.3.0's, a ceiling of 1,905,364) by 3,711. Comments are 26,214 under 2.3.0's, which is
+their ceiling. Tests are 30,335 over, under their limit of 5,591,831 (1.25 times 2.3.0's code) by 2,565. The code side
+as a whole is 1,767 smaller than 2.3.0's.
 
 **The plan** grew from 47 rows to 78. Seven rows were for the tests' cap (five prune rows and two dead-code rows), ten
 were fix rows for reds that landings had left on suites they did not run (most of them one change to how a plan is
@@ -161,8 +161,9 @@ the plan's integrate row.
 
 ### Known limits
 
-Stated first because they are what this release leaves on purpose, or could not reach. The person has not yet ruled on
-the missed criteria, and no criterion was waived.
+Stated first because they are what this release leaves on purpose, or could not reach. The person ruled to ship with the
+seven missed criteria stated here and carried to the next wave, and waived each by name: AC-1.1 to AC-1.5, AC-1.7 and
+AC-3.1.
 - **Seven criteria are missed: six of the eight time targets and the commit wall** (AC-1.1 to AC-1.5 and AC-1.7 by
   time, AC-3.1 the commit wall). `resume` takes 7.20 s against 5.00, the release card 8.27 against 3.00, the watcher's
   cold pass 6.36 against 3.00, `tick` 5.66 against 3.00 and `sitrep` 3.49 against 3.00, at `ea9b19b7`; the close's
