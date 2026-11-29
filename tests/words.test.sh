@@ -28,22 +28,8 @@
 #
 # RENDERED SURFACES. A card prints facts the source does not spell (a task's name, an ask's title),
 # so the sitrep card, the handoff head and the Patrol line are also read as printed, over one
-# fixture run, every line whole (§RENDERED).
-#
-# A CHECK IS A TEST. The Step 2 and Step 3 cards, the Step 2 views and their refusals are drawn over a SYNTHESIZED
-# spec and plan, and every line of the hooks and scripts is read, for the old word "eval" naming a check; the shell
-# builtin of the same spelling and the old heading a page written before the rename still carries pass (§TEST-WORD).
-# The loaded pages define test and eval once each, teach the Test design and the reply words the cards print, and call
-# no check an eval (§TEST-WORD-PAGES).
-#
-# EXITS ON THE PAGES. No rendered page or role file names a non-zero exit code beside an answer that now exits 0
-# (the landing's WAITING, a gate that did not admit a run, a checked advance or the judge that would refuse, the
-# tick's NOTIFY, an early card, a close held before the merge); the record's codes stay. The suite line carries the
-# meant-to-fail word as an assignment leading the suite segment (§EXIT-PAGES). The dispatch page and each of the six
-# role files hold the rule that a check expecting no match ends with `|| true` (§NONE-EXITS-0).
-#
-# ONE TEST. The decision skill names the orchestrator's own fix, and the Step 6 page points to it and states no test of
-# its own (§ONE-TEST).
+# fixture run, every line whole (§RENDERED). From §PAGES on, each section reads what the pages say; its comment says
+# what it refuses.
 #
 # FIXTURE FIDELITY (see .claude/rules/test-harness.md, "Fixture fidelity"). §TEXTS reads the
 # shipped files in place. §PLANT and §SENSE are SYNTHESIZED: each copies a shipped surface into
@@ -56,11 +42,6 @@
 # and the extractor non-empty on every file before any absence is read (§TEXTS); the clean
 # readback of each file in §TEXTS has the red readback of its planted copy beside it in §PLANT,
 # and §SENSE pairs each passing sense with a refused one in the same copies.
-#
-# WHERE THE CRITERIA ARE READ, AND HOW THE PLAN IS CHANGED. The four pages that place the criteria say they are read
-# in place in the spec, and none teaches a copy into the plan (§READ-IN-PLACE). Every printed line that says to edit
-# the plan carries the one phrase naming the tool, and Steps 3 and 4 carry it from one block (§EDIT-TOOL).
-# Four pages hold the clean-design sentences, and a copy with the line cut holds none (§CLEAN-FIRST).
 #
 # Usage: bash tests/run.sh --only words.test.sh
 #
@@ -455,7 +436,7 @@ section "§TEST-WORD: the cards, their views and refusals, and every line the ho
 # A check is a test: deterministic, it passes or it fails. "Eval" names a test of a model, which bionic does not write,
 # so no surface the tool prints may call a criterion's check one. The cards are drawn through the real verb over a
 # SYNTHESIZED spec and plan, each in the shipped shape, the spec written once in the new words and once in the old,
-# since a page written before the rename must draw the same card. The printed lines are read in place.
+# since a page in the old words must draw the same card. The printed lines are read in place.
 # fails-when: the card, a reply word, a refusal or a report prints the old word for a check.
 tw_word() { awk '{ l = tolower($0); if (l ~ /(^|[^a-z0-9_$-])evals?([^a-z0-9_=-]|$)/) print }'; }   # lines naming the old word
 tw_new() { awk '{ l = tolower($0); if (l ~ /(^|[^a-z0-9_$-])tests?([^a-z0-9_=.-]|$)/) print }'; }   # lines naming the new word
@@ -526,8 +507,8 @@ expect_empty "TW4b …and offers no view of the checks, by either word" "$(print
 
 # THE PRINTED LINES. Every shell file of the hooks and the scripts, read as §TEXTS reads one: a comment is cut, every
 # printed string and every line of code is read. The shell builtin is the same four letters, so `eval` as a command, the
-# word followed by a quoted or expanded argument, passes; a line naming it any other way, or reading the old heading of
-# a page written before the rename, is answered by an allow entry, which must still match its line (TW6).
+# word followed by a quoted or expanded argument, passes; a line naming it any other way, or reading an old page's
+# heading, is answered by an allow entry, which must still match its line (TW6).
 TW_ALLOW="$TMP/tw-allow"
 cat > "$TW_ALLOW" <<'TW_ALLOW_EOF'
 payload/scripts/lib/cmd-class.sh|exec|eval|source|if|the builtin, named among the words that move or replace the shell
@@ -724,8 +705,8 @@ cf_rule() { [ "${1#"$CF_RULE"}" != "$1" ] && echo 1 || echo 0; }
 expect_eq "CF-1 the rule is the paragraph after No ceremony; in the cut copy it is not" "1|0" \
   "$(cf_rule "$CF_NEXT")|$(cf_rule "$(cf_next "$CF/sk" '**No ceremony.**')")"
 
-section "§LANDS-ONCE: the dispatch page, the scaffold and the six role files say the landing is the run, ready answers QUEUED and ends the writer's work, and a return reaches the writer"
-# fails-when: a page or role file lacks one of its sentences (its copy with the line cut holds none of the phrase), the
+section "§LANDS-ONCE: the dispatch page, the scaffold, the six role files and a rendered brief say the landing is the run, ready answers QUEUED and ends the writer's work, and a return reaches the writer"
+# fails-when: a page, a role file or a rendered brief lacks one of its sentences (its copy with the line cut holds none), the
 # page's owed line is not the one the code prints, a backgrounded call is left without its foreground wait, or a page asks
 # for a landing suite green at the commit. The plant is a copy of the dispatch page with that ask appended, which the same
 # search finds, so an empty readback of the shipped pages is a result and not a search that reads nothing.
@@ -760,5 +741,20 @@ expect_eq "LO-owed the code's owed line is \`stop <name>\`, and the page's is th
 cp "$PG_DIR/dispatch.md" "$LO/dispatch-plant.md"; printf '\nPLANT run each Lands-on suite green at your commit, then say ready.\n' >> "$LO/dispatch-plant.md"
 expect_eq "LO-ask a page asking for a landing suite green at the commit is refused; no shipped page or role file asks" "1|" \
   "$(lo_ask "$LO/dispatch-plant.md" | /usr/bin/grep -c PLANT)|$(cd "$REPO" && lo_ask skills/canonical-sdlc/*.md skills/canonical-sdlc/steps/*.md agents/*.md payload/context/*.md)"
+# A writer may read only its brief: the verb renders one over §RENDERED's run, and the wall's reader drops the note.
+printf '\n## T2 — The second row\n\nRulings: none.\n\nsuites: a.test.sh, b.test.sh\n' >> "$WR_P"
+wr_poke brief T2 lo-T2 > /dev/null; LO_BF="$WR_R/.bionic/docs/record/wave-02-fx/briefs/lo-T2.md"
+expect_eq "LO-brief a rendered brief's Lands-on line says the landing runs its suites once" "0|Lands-on: a.test.sh, b.test.sh  # the landing runs these once" \
+  "$WR_RC|$(/usr/bin/grep '^Lands-on:' "$LO_BF")"
+expect_eq "LO-brief-b …and the one reader lands on the suites alone" "lands_on=a.test.sh,b.test.sh" \
+  "$(. "$REPO/payload/scripts/lib/brief.sh" >/dev/null 2>&1; brief_contract "$(cat "$LO_BF")" | /usr/bin/grep '^lands_on=')"
+
+section "§COMMENT-RULE: both writer role files say a comment states the present rule and history goes in the commit message"
+# fails-when: a writer role file lacks either half (its copy with the line cut holds none).
+for f in agents/implementor.md agents/senior-implementor.md; do
+  for p in 'A comment states the present rule' 'history goes in the commit message'; do
+    expect_eq "CR $f holds \"$p\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
+  done
+done
 
 finish
