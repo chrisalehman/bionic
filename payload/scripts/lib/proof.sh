@@ -1832,7 +1832,7 @@ _proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empt
   ev=""
   if bionic_need root.sh bionic_new && bionic_new "$d/.events-$id"; then ev="$BIONIC_NEW"; else rc=2; fi
   if [ "$rc" -ne 0 ]; then :; elif [ -n "$log" ]; then reader_events "$plan" >| "$ev" 2>/dev/null || rc=$?; else : >| "$ev"; fi
-  [ "$rc" -ne 0 ] || ( set -o pipefail; reader_events() { cat "$ev"; }; reader_facts "$plan" ) > "$ev.f" || rc=$?
+  [ "$rc" -ne 0 ] || ( set -o pipefail; reader_events() { cat "$ev"; }; reader_facts "$plan" "$d/fold-$id.hot" "$key" ) > "$ev.f" || rc=$?
   [ "$rc" -ne 0 ] || { : > "$ev.n"; : > "$ev.i"; }
   [ "$rc" -ne 0 ] || awk -v fo="$ev.n" -v io="$ev.i" 'index($0, "run/v1|ev=finding|") == 1 { print > fo }
     index($0, "run/v1|ev=proof|kind=inherited|") == 1 { print > io }' "$ev" || rc=$?
@@ -1889,7 +1889,7 @@ _proof_own_post() {  # <log> <the line written> -> each fold _PROOF_OWN names ca
   while IFS=" " read -r id n m; do
     _proof_own_key "$id" "$1" && [ "$_PROOF_KEY_LEN" = "$((n + ${#e} + 1))" ] && bionic_new "$d/.own-$id" || continue
     f=""; IFS= read -r -d '' f < "$d/fold-$id"
-    if ( reader_events() { printf '%s%s\n' "$f" "$e"; }; reader_facts - ) > "$BIONIC_NEW" && IFS= read -r f < "$d/made-$id" \
+    if ( reader_events() { printf '%s%s\n' "$f" "$e"; }; reader_facts - "$d/fold-$id.hot" "$_PROOF_KEY" ) > "$BIONIC_NEW" && IFS= read -r f < "$d/made-$id" \
        && [ "$f" = "$m" ] && mv -f "$BIONIC_NEW" "$d/fold-$id"; then
       printf '%s\n' "$_PROOF_KEY" > "$d/made-$id"; printf '%s\n' "$_PROOF_KEY" > "$d/key-$id"
     else rm -f "$BIONIC_NEW"; fi
@@ -2130,7 +2130,8 @@ _proof_facts_out() {
   printf '%s' "$f"
 }
 # _proof_out_at -> 0 with _PROOF_FACTS_FILE the file a reader of the held fold (`_proof_facts_held`) reads: the fold
-# itself, or the fold with the pending lines laid over it as `_proof_facts_out` lays them. Inside a held command the
+# itself, or the fold with the pending lines laid over it as `_proof_facts_out` lays them, handed to the reader with
+# its key (lib/reader.sh READER_HELD_FILE), so a question asked over its text reads the index beside it. Inside a held command the
 # overlay is folded once per fold and pending lines, kept in this shell for its subshells and in the command's
 # directory for its other processes, its key whole in a file beside it; 2 when the pending lines are refused or the
 # overlay fails.
@@ -2141,9 +2142,11 @@ _proof_out_at() {
   ! _proof_dry_refused || return 2
   [ -n "$_PROOF_HELD_FOLD" ] || return 0
   p="${_PROOF_PENDING:-}"; [ -z "$_PROOF_DRY" ] || p="${p:+$p$'\n'}$_PROOF_DRY"
-  [ -n "$p" ] || { _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"; return 0; }
+  [ -n "$p" ] || { _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"; READER_HELD_FILE="$_PROOF_FACTS_FILE" READER_HELD_KEY="$_PROOF_FACTS_KEY"; return 0; }
   k="$_PROOF_FACTS_KEY log=1"$'\n'"$p"$'\n'$'\035'
-  if [ "$_PROOF_OUT_KEY" = "$k" ] && [ -f "$_PROOF_OUT_FILE" ]; then _PROOF_FACTS_FILE="$_PROOF_OUT_FILE"; return 0; fi
+  if [ "$_PROOF_OUT_KEY" = "$k" ] && [ -f "$_PROOF_OUT_FILE" ]; then
+    _PROOF_FACTS_FILE="$_PROOF_OUT_FILE"; READER_HELD_FILE="$_PROOF_FACTS_FILE" READER_HELD_KEY="$_PROOF_FACTS_KEY"; return 0
+  fi
   o="$_PROOF_HELD_DIR/out-$(printf '%s' "$k" | cksum | tr -c '0-9\n' '-')"
   [ ! -f "$o.key" ] || IFS= read -r -d '' got < "$o.key" || :
   if [ "$got" != "$k" ] || [ ! -f "$o" ]; then
@@ -2151,11 +2154,11 @@ _proof_out_at() {
     _proof_reader_load || return 2
     tmp="$(mktemp "$o.XXXXXX" 2>/dev/null)" || return 2
     ( set -o pipefail; _PROOF_READ_FILE="$_PROOF_HELD_FOLD" _PROOF_READ_PENDING="$p"
-      reader_events() { cat "$_PROOF_READ_FILE"; printf '%s\n' "$_PROOF_READ_PENDING"; }; reader_facts - ) > "$tmp" \
+      reader_events() { cat "$_PROOF_READ_FILE"; printf '%s\n' "$_PROOF_READ_PENDING"; }; reader_facts - "$o.hot" "$_PROOF_FACTS_KEY" ) > "$tmp" \
       || { rm -f "$tmp"; return 2; }
     mv -f "$tmp" "$o" 2>/dev/null && printf '%s' "$k" > "$o.key" 2>/dev/null || { rm -f "$tmp"; return 2; }
   fi
-  _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"
+  _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
 # _proof_facts_send -> the held facts, the pending lines laid over them, printed for a caller that takes them as a
 # string; to a caller that sends them to /dev/null, nothing: the ask has made them ready, and that is all it wanted.
@@ -2198,7 +2201,8 @@ _proof_held_facts_at() {
   _proof_dry_step
   [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "${1:-}" ] && [ -z "${_PROOF_PENDING:-}$_PROOF_DRY$_PROOF_DRY_BAD" ] || return 1
   _PROOF_FACTS_FILE="${_PROOF_HELD_FACTS_FILE:-}"; _PROOF_FACTS_TEXT=""
-  [ -n "$_PROOF_FACTS_FILE" ] || _PROOF_FACTS_TEXT="${_PROOF_HELD_FACTS:-}"
+  if [ -n "$_PROOF_FACTS_FILE" ]; then READER_HELD_FILE="$_PROOF_FACTS_FILE" READER_HELD_KEY="$_PROOF_FACTS_KEY"
+  else _PROOF_FACTS_TEXT="${_PROOF_HELD_FACTS:-}"; fi
 }
 
 _proof_keep_sweep() {  # <dir> <n> -> the newest <n> files of <dir> are left, the rest removed; a directory is no file
