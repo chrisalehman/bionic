@@ -435,7 +435,7 @@ expect_eq "BR-2 AC-6.1 the run close appends exactly one run line to the bound p
   "$(rl_runs | awk 'END { print NR + 0 }')"
 expect_regex "BR-2b …in the grammar: the log from the project root, T1's head, dirty=0, rc=0, the log's sha256, the orchestrator as its starter (the command names none), when" \
   "^run/v1[|]ev=run[|]log=${RL_LOG#"$RL_WR"/}[|]head=${RL_H}[|]dirty=0[|]rc=0[|]sha256=${RL_SHA}[|]starter=orchestrator[|]at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\$" \
-  "$(rl_runs | tail -n 1)"
+  "$(rl_runs | tail -n 1 | log_untag)"
 RL_AT="$(rl_runs | tail -n 1 | tr '|' '\n' | sed -n 's/^at=//p')"
 
 # ONE READER: the floor's judge reads booked's line, in place and as a copy under record/.
