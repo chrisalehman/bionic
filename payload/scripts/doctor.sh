@@ -1202,7 +1202,7 @@ while IFS= read -r dep_name; do
 
   DEP_VERSIONS="${DEP_VERSIONS}${dep_name}	${dep_version}"$'\n'
 
-  # THE SYMBOL IS THE VERDICT COLUMN (AC-15 rule 1): ✓/✗/– in column one of the
+  # THE SYMBOL IS THE VERDICT COLUMN (rule 1 of the page's shape): ✓/✗/– in column one of the
   # THIRD PARTY row, where a reader scanning twenty rows for the one that is wrong
   # is already looking.
   case "$present" in
