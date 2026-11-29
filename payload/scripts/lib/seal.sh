@@ -390,28 +390,29 @@ seal_vouched() {  # <plan> -> the log as vouched for and the tool's lines after 
 # temporary file and moved, so a reader never sees half of one; the seals' lock is not waited on.
 #
 # THE HOME IS RESOLVED ONCE A SHELL. `git_common_dir` is a git fork; the hooks ask this question
-# several times a call, so the answer for the last root asked is kept in _SB_ROOT/_SB_COMMON/_SB_STATE
-# and `seal_binding_warm` fills it where command substitutions below inherit it.
+# several times a call, so the answer for the last root asked is kept in _SB_ROOT/_SB_COMMON/_SB_STATE, with the
+# state folder's sum in _SB_SUM, and `seal_binding_warm` fills it where command substitutions below inherit it.
 
 seal_binding_warm() {  # <root> -> 0 when the root has a home; the cache filled in this shell
-  local root="${1:-}" c s
+  local root="${1:-}" c s sum=""
   [ -n "$root" ] || return 1
   # Only a found home that still stands is kept: a root asked before its repository exists, or
   # made again without one, is asked again.
   [ "${_SB_ROOT:-}" = "$root" ] && [ -n "${_SB_COMMON:-}" ] && [ -d "$_SB_COMMON" ] && return 0
-  c="$(git_common_dir "$root")" || c=""
+  # The root's walk asked git for this directory's common one already (lib/root.sh `_bionic_root_start`).
+  case "${_BIONIC_ROOT_GIT:-}" in "$root"$'\035'?*) c="${_BIONIC_ROOT_GIT#*$'\035'}"; [ -d "$c" ] || c="" ;; *) c="" ;; esac
+  [ -n "$c" ] || c="$(git_common_dir "$root")" || c=""
   s="$(cd "$root/.bionic" 2>/dev/null && pwd -P)" \
     || s="$(cd "$root" 2>/dev/null && pwd -P)/.bionic" || s="$root/.bionic"
-  _SB_ROOT="$root" _SB_COMMON="$c" _SB_STATE="$s"
+  [ -z "$c" ] || sum="$(printf '%s' "$s" | cksum)"
+  _SB_ROOT="$root" _SB_COMMON="$c" _SB_STATE="$s" _SB_SUM="${sum// /-}"
   [ -n "$c" ]
 }
 
 _seal_binding_place() {  # <root> <sid> -> _SB_FILE (and the warm cache); 1 no home, 64 a sid out of shape
-  local sum
   case "${2:-}" in ''|unknown|*[!A-Za-z0-9_-]*) return 64 ;; esac
   seal_binding_warm "$1" || return 1
-  sum="$(printf '%s' "$_SB_STATE" | cksum)"
-  _SB_FILE="$_SB_COMMON/$SEAL_HOME_NAME/$2.${sum// /-}.binding"
+  _SB_FILE="$_SB_COMMON/$SEAL_HOME_NAME/$2.$_SB_SUM.binding"
 }
 
 seal_binding_put() {  # <root> <sid> <plan|none>
