@@ -776,7 +776,10 @@ expect_ne "the seal is written by the verbs that vouch" 0 "$(/usr/bin/grep -cE "
 expect_eq "and never by the judgment or its callers" 0 "$(cat "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/walls.sh" "$BIONIC_HOOKS_DIR/bash-walls.sh" "$BIONIC_HOOKS_DIR/poker/line.sh" | /usr/bin/grep -cE "$CW")"
 
 section "WRITER-COMMIT"
-world; git -C "$G" worktree add -q -b wt/T1 "$SB/wt"; bound_marker "$G" closeout-1 "$GP"; echo x >> "$GL"
+# fails-when: the hold is keyed on the session, not the branch, so the writer's commit at step 4, which owes nothing, is held.
+world 4; git -C "$G" worktree add -q -b wt/T1 "$SB/wt4"; echo x >> "$GL"; gate "cd $SB/wt4 || exit 1; git commit -m x"; W4="$GRC|$GLINE"
+gate "git commit -m x"; expect_eq "under a changed seal at a step owing a commit nothing, a writer's commit in its tree exits 0; the working branch's is held" "0||2|$LA" "$W4|$GRC|$GLINE"
+world;git -C "$G" worktree add -q -b wt/T1 "$SB/wt"; bound_marker "$G" closeout-1 "$GP"; echo x >> "$GL"
 gate "cd $SB/wt || exit 1; git commit -m x"; expect_eq "a writer's commit in its own tree is judged by its step" "$OWED" "$GLINE"
 gate "git commit -m x"; expect_eq "one on the working branch is held" "$LA" "$GLINE"; HO=("$(cat "$SB/gate.err")")
 gate "cd $SB/wt; git commit -m x; git commit -m y"; expect_eq "and one the wall cannot place" "$LA" "$GLINE"
