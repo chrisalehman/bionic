@@ -1365,8 +1365,8 @@ KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 expect_eq "(k11) a deferral with no stated sentence is refused, the branch unmoved" "1|$KL_T" "$([ "$KL_RC" -ne 0 ] && echo 1)|$(kl_tip "$RK")"
 expect_contains "(k11b) …naming the finding and the verb that states it" "finding-move record/wave-x/critic.md#4 defer" "$KL_OUT"
 
-section "§HEALTH: a landing writes nothing of its row, and the rendering of the run's health moves with it"
-# fails-when: a landing writes its row, or the rendering misses a suite it greened.
+section "§HEALTH: a landing writes nothing of its row, and the judge's owed set moves with it"
+# fails-when: a landing writes its row, or the judge misses a suite it greened.
 # THE WORLD. The working branch's head F carries a whole run's proof in the run's log that left a.test.sh and b.test.sh
 # red. T1 lands on a.test.sh through ready, its run green.
 hl_lib() { ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/payload/scripts/lib/proof.sh" >/dev/null 2>&1 && "$@" ) 2>/dev/null; }
@@ -1374,8 +1374,8 @@ HL="$(ll_world)"; HLP="$(ll_plan "$HL")"; HL_F="$(ll_head "$HL")"
 mkdir -p "$HL/.bionic/docs/record/wave-x"
 printf 'head=%s dirty=0\nGating: 3 passed, 2 failed\nFailed:\n    - a.test.sh\n    - b.test.sh\nrc=1\n' "$HL_F" > "$HL/.bionic/docs/record/wave-x/whole.log"
 hl_lib proof_event "$HLP" kind=regression "head=$HL_F" evidence=record/wave-x/whole.log owed=a.test.sh,b.test.sh
-expect_eq "(hl0) precondition: before the landing the rendering is red at F, both suites owed, nothing closed" \
-  "red head=$HL_F pass=3 total=5 owed=a.test.sh,b.test.sh evidence=record/wave-x/whole.log" "$(hl_lib proof_health_line "$HLP" "$HL")"
+expect_eq "(hl0) precondition: before the landing the judge owes both suites at F" \
+  "owed a.test.sh,b.test.sh" "$(hl_lib proof_state "$HLP" "$HL" | tr '\t' ' ')"
 hl_own() { awk '/^## / { s = $0 } s == "## Tasks" && /^\| T1 \|/' "$1"; }   # <plan> -> T1's row
 HL_OWN="$(hl_own "$HLP")"
 ll_launch "$HL" T1 a.test.sh
@@ -1386,8 +1386,8 @@ expect_eq "(hl1c) the landing writes nothing of its row: its Tasks row stands as
 [ "$LL_RC" = 0 ] || printf '      ready said: %s\n' "$LL_OUT" | head -20
 expect_contains "(hl1b) …the landing record holds its green verdict for a.test.sh, the close the judge reads" "|suite=a.test.sh|result=green|" \
   "$(ll_ev "$HL" verdict | /usr/bin/grep '|row=T1|')"
-expect_eq "(hl2) after the landing the rendering still reads red at F, owed= dropping a.test.sh, closed= naming it" \
-  "red head=$HL_F pass=3 total=5 owed=b.test.sh closed=a.test.sh evidence=record/wave-x/whole.log" "$(hl_lib proof_health_line "$HLP" "$HL")"
+expect_eq "(hl2) after the landing the judge owes b.test.sh alone, the landing having closed a.test.sh" \
+  "owed b.test.sh" "$(hl_lib proof_state "$HLP" "$HL" | tr '\t' ' ')"
 
 section "§LOG: ready writes its acts to the run's log, and no landing record; a part is no landing"
 # fails-when: §READY leaves no ready of T1 in run.log or a second file of events beside it; a row-less part reads as a landing.

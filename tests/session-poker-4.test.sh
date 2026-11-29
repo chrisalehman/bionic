@@ -1333,9 +1333,9 @@ expect_eq "UL-6 a second tick over the same tree head names it again nowhere" "0
 poke "$UL" tick
 expect_contains "UL-7 a new commit is a new tree head: the writer is told again" "NOT-LANDED T31 — w-T31" "$(ul_said T31)"
 
-section "§STACK: the regression's health is the judge's rendering, and no verb writes it into the plan"
+section "§STACK: the regression's health is the judge's answer, and no verb writes it into the plan"
 # `proof-add regression` registers the whole run's proof and leaves the plan's text as it was; lib/proof.sh
-# `proof_health_line` renders the health the sheet and the card print: green only at a pass that left nothing owed.
+# `proof_state` answers it: covered only at a pass that left nothing owed, or once landings close what it owed.
 # FIXTURE FIDELITY. §COPIED-LOG's shape at Step 5, a run at 15; run lines from regression_fixture; every later write goes
 # through a real verb.
 VT_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -1353,44 +1353,30 @@ VT_A="$(s57_commit "$VT_WT" lib/a.sh A)"
 new_roster "$RVT"
 vt_rigor single
 
-# §STACK: the health line is the judge's rendering, written by one function
-# The grammar: `green head=<F>` only when the whole run at F left nothing owed; otherwise `red head=<F> … owed=<the
-# suites still owed> [closed=<the suites later green landings closed>]`. A landing never turns the line green: green
-# means the full pass ran green at that head, so a red pass whose suites were all closed still reads red, owed= empty.
-vt_sh_line() {  # <green|red> <head> <pass> <total> <evidence> [<owed>] [<closed>] -> the line the function renders
-  local o=""; [ "$1" = green ] || o=" owed=${6:-}${7:+ closed=$7}"
-  printf 'stack-health: %s head=%s pass=%s total=%s%s evidence=%s' "$1" "$2" "$3" "$4" "$o" "$5"
+vt_state() {  # -> lib/proof.sh proof_state on the fixture plan, its fields joined by a space
+  bash -c '. "$1/roots.sh" >/dev/null 2>&1; . "$1/proof.sh" >/dev/null 2>&1 && proof_state "$2" "$3"' \
+    _ "${S46_LIB%/*}" "$PVT" "$RVT" | tr '\t' ' '
 }
-vt_health() {  # -> lib/proof.sh proof_health_line on the fixture plan, as `stack-health: <value>`
-  printf 'stack-health: %s' "$(bash -c '. "$1/roots.sh" >/dev/null 2>&1; . "$1/proof.sh" >/dev/null 2>&1 && proof_health_line "$2" "$3"' \
-    _ "${S46_LIB%/*}" "$PVT" "$RVT")"
-}
-expect_eq "VT-12a §STACK AC-5.2 a plan with no regression proof renders pending" "stack-health: pending" "$(vt_health)"
 VT_SH0="$(cksum < "$PVT")"
 VT_C="$(s57_commit "$VT_WT" lib/b.sh C)"
 printf 'Gating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\n' | regression_fixture "$PVT" "$VT_DIR/whole-red.log" "$VT_C" 0 1
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-red.log
-expect_eq "VT-12 §STACK AC-7.1 a red regression proof (exit 0) renders red, its pass having left c.test.sh owed, with its head, pass and total; the plan's bytes are unchanged" \
-  "0|$(vt_sh_line red "$VT_C" 2 3 record/wave-01-fixture/whole-red.log c.test.sh)|$VT_SH0" "$RC|$(vt_health)|$(cksum < "$PVT")"
+expect_eq "VT-12 §STACK AC-7.1 a red regression proof (exit 0) is owed, its pass having left c.test.sh red; the plan's bytes are unchanged" \
+  "0|owed c.test.sh|$VT_SH0" "$RC|$(vt_state)|$(cksum < "$PVT")"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 VT_E="$(s57_commit "$VT_WT" lib/d.sh E)"
 printf 'Gating: 3 passed, 0 failed\n' | regression_fixture "$PVT" "$VT_DIR/whole-na.log" "$VT_E" 0 0
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-na.log
-expect_eq "VT-15 AC-5.2 the function renders green at the head of a pass that left nothing owed" \
-  "$(vt_sh_line green "$VT_E" 3 3 record/wave-01-fixture/whole-na.log)" "$(vt_health)"
-# A red pass at G owing c.test.sh, then a landing H whose run greens c.test.sh: the judge covers H, the line stays red.
+expect_eq "VT-15 AC-5.2 the judge covers the head of a pass that left nothing owed" "covered $VT_E" "$(vt_state)"
+# A red pass at G owing c.test.sh, then a landing H whose run greens c.test.sh: the judge covers H.
 VT_G="$(s57_commit "$VT_WT" lib/e.sh G)"
 printf 'Gating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\n' | regression_fixture "$PVT" "$VT_DIR/whole-red2.log" "$VT_G" 0 1
 poke "$RVT" proof-add regression record/wave-01-fixture/whole-red2.log
-expect_eq "VT-16 a red proof at G (exit 0): before any landing the function renders red, c.test.sh owed and nothing closed" \
-  "0|$(vt_sh_line red "$VT_G" 2 3 record/wave-01-fixture/whole-red2.log c.test.sh)" "$RC|$(vt_health)"
+expect_eq "VT-16 a red proof at G (exit 0): before any landing c.test.sh is owed" "0|owed c.test.sh" "$RC|$(vt_state)"
 VT_H="$(s57_commit "$VT_WT" lib/f.sh H)"
 bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_event "$2" verdict row=T2 "commit=$3" suite=c.test.sh result=green log=-' \
   _ "${S46_LIB%/*}" "$PVT" "$VT_H"
-expect_eq "VT-17 precondition: the judge covers H, the landing's green having closed the suite G owed" "covered" \
-  "$(bash -c '. "$1/roots.sh" >/dev/null 2>&1; . "$1/proof.sh" >/dev/null 2>&1 && proof_state "$2" "$3"' _ "${S46_LIB%/*}" "$PVT" "$RVT" | cut -f1)"
-expect_eq "VT-17b AC-5.2 …and the function still renders red at G, owed= empty and closed= naming the suite the landing closed" \
-  "$(vt_sh_line red "$VT_G" 2 3 record/wave-01-fixture/whole-red2.log "" c.test.sh)" "$(vt_health)"
+expect_eq "VT-17 the judge covers H, the landing's green having closed the suite G owed" "covered $VT_H" "$(vt_state)"
 POKE_BOUND="$VT_BOUND_WAS"
 
 section "§STARTER: the tick starts the whole run itself when nothing is ready, no writer is open and the head is past the last regression proof"

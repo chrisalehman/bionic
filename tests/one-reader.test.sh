@@ -517,7 +517,8 @@ printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n' "${B
 for sp in .bionic/docs/record/wave-01-fixture/x.md record/wave-01-fixture/x.md; do
   new_roster "$R"; roster_row_fixture session="$SID" name=implementor agent_id=a1 subagent_type=implementor >> "$(roster_of "$R")"
   printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=aud agent_id=a2 subagent_type=bionic:auditor files="$sp")" >> "$(roster_of "$R")"
-  OS=5f5f5f5f-0000-4000-8000-000000000055; roster_header > "$(roster_of "$R" "$OS")"
+  # The other session bound the run, as one that launched a row of it has: a bound adopt reads only the run's sessions.
+  OS=5f5f5f5f-0000-4000-8000-000000000055; bind_record_session "$P" "$OS" engage; roster_header > "$(roster_of "$R" "$OS")"
   mkrow session="$OS" name=w plan="$P" deliverable="${sp%x.md}a.md" >> "$(roster_of "$R" "$OS")"; poke "$R" adopt
   expect_contains "adopt finds a deliverable spelled $sp" "|deliverable_present=yes|" "$OUT"
   poke "$R" proof-add review record/wave-01-fixture/x.md --question evidence --reader aud
