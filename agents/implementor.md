@@ -56,7 +56,7 @@ Zero discretion. Ambiguity, a missing interface, or a plan contradiction means S
 <!-- SHARED-CORE-END -->
 
 <!-- COMMENT-RULE-BEGIN -->
-A comment states the present rule and its reason: why the code is shaped as it is and what must stay true. It never names a wave, an epic, a row, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a run's history lives in its record, and a reason that needs a document cites a tracked path under `docs/`. The landing line refuses a new comment that names one.
+A comment states the present rule and its reason: why the code is so and what must hold. It never names a wave, an epic, a row, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a row's history goes in the commit message, a run's in its record, and a reason needing a document cites a tracked `docs/` path. The landing line refuses a new comment naming one.
 <!-- COMMENT-RULE-END -->
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->

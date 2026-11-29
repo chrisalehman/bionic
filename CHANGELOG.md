@@ -192,10 +192,10 @@ the missed criteria, and no sentence here says one was waived.
 
 ### The landing numbers
 
-`landing-report --rows` at ea9b19b720fa94c1d82428fcf2b9936edd37a3f5 on 2026-11-29T11:27:03Z:
+`landing-report --rows` at a4a5e877c2477b706e087c7ea02c4ddb027132e0 on 2026-11-29T12:17:10Z:
 
 ```
-landings: queue=68 hand=0 git=0 · ready-to-landed median=28.0m p75=78.4m max=423.5m · runs: green=222 red=23 none=0 discarded=44 red-then-green=0 run=641 reused=0 absent=0 · waited median=1290s · killed=56
+landings: queue=69 hand=0 git=0 · ready-to-landed median=27.4m p75=77.7m max=423.5m · runs: green=226 red=23 none=0 discarded=44 red-then-green=0 run=652 reused=0 absent=0 · waited median=1270s · killed=56
 T2 queue ready=2026-11-28T01:19:15Z landed=2026-11-28T01:48:03Z minutes=28.8 runs=6 waited=1385s wait=23.1 prove=5.6 rework=0.1 width=1
   shell-lint.test.sh green promised=55s actual=56s ratio=1.02
   one-reader.test.sh green promised=61s actual=61s ratio=1.00
@@ -553,6 +553,11 @@ T37 queue ready=2026-11-29T09:35:59Z landed=2026-11-29T09:42:25Z minutes=6.4 run
   render.test.sh green promised=49s actual=40s ratio=0.82
   doctor-version.test.sh green promised=48s actual=67s ratio=1.40
   commands.test.sh green promised=9s actual=6s ratio=0.67
+T79 queue ready=2026-11-29T11:38:01Z landed=2026-11-29T11:42:05Z minutes=4.1 runs=4 waited=35s wait=0.6 prove=3.5 rework=0.0 width=7
+  session-poker-3.test.sh green promised=181s actual=208s ratio=1.15
+  shell-lint.test.sh green promised=66s actual=58s ratio=0.88
+  one-reader.test.sh green promised=49s actual=67s ratio=1.37
+  release-check.test.sh green promised=119s actual=117s ratio=0.98
 ```
 
 ## 2.3.0 — 2026-11-27
