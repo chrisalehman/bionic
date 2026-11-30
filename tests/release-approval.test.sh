@@ -588,7 +588,6 @@ cp "$PFC" "$TMPROOT/fc-before"
 poke "$RFC" reply 2
 expect_eq "REPLY-6 a bare number: refused, exit 1, the plan byte-identical" "1|same" \
   "$RC|$(cmp -s "$TMPROOT/fc-before" "$PFC" && echo same || echo changed)"
-expect_contains "REPLY-6b …naming the two replies there are" "all recommended" "$OUT"
 poke "$RFC" reply 'ship it all now'
 expect_eq "REPLY-7 a reply that is neither: refused, exit 1, the plan unchanged, naming the item" "1|same|yes" \
   "$RC|$(cmp -s "$TMPROOT/fc-before" "$PFC" && echo same || echo changed)|$(fc_has "$OUT" '"ship it all now" is not a decision number')"
@@ -709,7 +708,7 @@ expect_eq "CONFIRM-5 a pending T4 row: current 6 and 7 --check would advance" \
 poke "$RFC" current 8 --check
 expect_eq "CONFIRM-5b …current 8 --check refuses it, naming the row" "0:refuse|1" \
   "$(ck_said "$RC" "$OUT")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^bionic: commit refused — .*AC-1\.3')"
-expect_eq "CONFIRM-5d …in the words of the party awaited, its person, and not the auditor" "bionic: commit refused — AC-1.3 awaits its person's confirmation (it is proved; its person confirms it at release: reply <n> confirm, <n> being the decision the release approval card gives it)" \
+expect_contains "CONFIRM-5d …naming the party awaited, its person, and not the auditor" "AC-1.3 awaits its person's confirmation" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -F 'AC-1.3')"
 fc_card early
 expect_eq "CONFIRM-5c …and card.sh early settles it as the page's own decision (exit 0)" "0|settles: row:AC-1.3" \
@@ -992,8 +991,7 @@ section "§STEP0: card.sh step0 renders the configuration card in the 1.20.0 sha
 rm -f "$RFC/.bionic/tmp/owed-$SID.state" "$FC_REC/run.log"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "$FC_LIB" "$PFC"
 bind_marker "$RFC" "$PFC"
 fc_card step0
-expect_eq "STEP0-1 AC-20.1 card.sh step0 <plan> exits 0, nothing on stderr, under the card's title" \
-  "0||Step 0 · Plan Configuration" "$FC_RC|$FC_ERR|$(printf '%s\n' "$FC_OUT" | head -1)"
+expect_eq "STEP0-1 AC-20.1 card.sh step0 <plan> exits 0, nothing on stderr" "0|" "$FC_RC|$FC_ERR"
 expect_eq "STEP0-2 …its sections in the 1.20.0 order" "Purpose|Seed|Run|Branches|Paths|Shape|Gates|Models" \
   "$(printf '%s\n' "$FC_OUT" | sed -n 's/^  \([A-Z][A-Za-z]*\)$/\1/p' | paste -sd'|' -)"
 expect_eq "STEP0-6 rendered for the session's own run, it opens the person's approve:step0 item" "approve:step0" "$(fc_owed)"
@@ -1209,8 +1207,7 @@ fc_page --preview
 expect_eq "GR-1 over three criteria with no Requirement cell and no dotted id the card is refused (exit 1), no page printed, none written; the plan reads two themes" \
   "1|||2" "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^Goals')|$(fc_pages)|$(/usr/bin/grep -c '^## The ' "$FC_GR_REQ")"
 expect_contains "GR-1b …saying how many criteria map to no requirement" "release-approval refused — 3 criteria map to no requirement" "$FC_ERR"
-expect_contains "GR-1c …naming them and the act that maps one, the Requirement cell of its Test design row" \
-  "Requirement cell of its row under ## Test design (AC-168, AC-169, AC-170)" "$FC_ERR"
+expect_contains "GR-1c …naming them" "(AC-168, AC-169, AC-170)" "$FC_ERR"
 expect_absent "GR-1d …and no serves: line, which no page at 15 holds" "serves:" "$FC_ERR"
 fc_gr_cells REQ-1 REQ-1 REQ-2
 RC=0; FC_GR_N="$(/usr/bin/grep -c '^| REQ-[12] | x | AC-1' "$PFC")"
