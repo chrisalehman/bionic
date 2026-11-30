@@ -2164,4 +2164,40 @@ ur_poke "$OC_E" release-approval "$OC_E/$PLAN_REL"
 expect_eq "OWN-4 at single the run reaches 8, and the card there offers the criterion as the person's own check" "0|n=8|key=row:AC-1" \
   "$UR_RC|$(bash "$REPO/payload/scripts/reader.sh" "$OC_E/$PLAN_REL" step 2>/dev/null | head -1)|$(ur_dec "$OC_E" row:AC-1 | /usr/bin/grep -oF "$OC_OFFER" | cut -d'|' -f1)"
 
+section "§SIZE: the Step-3 card sums what its rows say they add and remove against the room the person's approval names"
+# fails-when: the card draws no size row, sums a tag as written and not as a number, counts an unsized row as sized,
+# reads the room from another key or an earlier approval, or the card and `card.sh size-room` read two rooms.
+. "$(dirname "$0")/lib/plan-fixture.sh"
+SZ_P="$(plan_fixture "${CARD_SANDBOX}/sz/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the first task. A sentence. complexity: standard · adds: 3,000 | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |" \
+  "| T2 | 4 | build | REQ-1: the second task. A sentence. · removes: 5,000 | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |" \
+  "| T3 | 4 | build | REQ-1: the third task. A sentence. | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |")"
+SZ_LOG="$(plan_fixture_log "$SZ_P")"
+sz_card() { env -u CLAUDE_CODE_SESSION_ID bash "$CARD_SH" step3 "$1" 2>&1 0<&- | /usr/bin/grep -F 'rows +'; }
+sz_room() { env -u CLAUDE_CODE_SESSION_ID bash "$CARD_SH" size-room "$SZ_P" 2>&1; }
+sz_approve() { printf 'run/v1|ev=approval|key=%s|by=Dana Fixture|said=%s|at=2026-10-04T01:%s:00Z\n' "$1" "$2" "$3" >> "$SZ_LOG"; seal_fixture "$SZ_P" "$SZ_LOG"; }
+expect_eq "SZ-1 two sized rows of three and no approval: the sum, room 0" \
+  "    rows +3,000 -5,000 · net -2,000 · room 0 · 2 of 3 rows state a size" "$(sz_card "$SZ_P")"
+sz_approve size-room-not 'room 99,999' 10
+sz_approve step3 'room 88,888' 11
+expect_eq "SZ-2 CONTROL approvals under other keys name no room" "0 " "$(sz_room)"
+sz_approve size-room 'room 12,500 not 99' 12
+expect_eq "SZ-3 the first number in the words of a size-room approval is the room, on the card" \
+  "    rows +3,000 -5,000 · net -2,000 · room 12,500 · 2 of 3 rows state a size" "$(sz_card "$SZ_P")"
+expect_eq "SZ-3b …and the verb prints the same number plain, then whose words they were, for the release check" \
+  "12500 Dana Fixture" "$(sz_room)"
+sz_approve size-room 'make it 4000' 13
+expect_eq "SZ-4 the latest approval rules" "4000 Dana Fixture" "$(sz_room)"
+SZ_N="$(plan_fixture "${CARD_SANDBOX}/sz/.bionic/docs/plans/epic-99-fixture/wave-02-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the only task. A sentence. | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |")"
+expect_eq "SZ-5 a plan stating no size reads as unsized, not as growth" \
+  "    rows +0 -0 · net 0 · room 0 · 0 of 1 rows state a size" "$(sz_card "$SZ_N")"
+SZ_B="$(plan_fixture "${CARD_SANDBOX}/sz/.bionic/docs/plans/epic-99-fixture/wave-03-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the first task. A sentence. complexity: standard · adds: 3,000 | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |" \
+  "| T2 | 4 | build | REQ-1: the second task. A sentence. · removes: 5,000 | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |" \
+  "| T3 | 4 | bogus | REQ-1: the third task. A sentence. | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |")"
+expect_eq "SZ-6 the plan's shape check faults the bogus kind of T3 and admits the size tags of T1 and T2" "tasks-invalid|T3" \
+  "$(bash -c '. "$1/loader.sh" && bionic_need plan-read.sh plan_shape_faults && plan_shape_faults "$2"' _ "$REPO/payload/scripts/lib" "$SZ_B" \
+    | awk -F'\t' '{ split($2, a, ":"); printf "%s%s|%s", (NR > 1 ? "\n" : ""), $1, a[1] }')"
+
 finish
