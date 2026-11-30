@@ -1,63 +1,35 @@
 #!/bin/bash
-# payload/scripts/card.sh — THE CARD ROW RENDERER, and the one owner of every
-# card row width bionic prints.
+# payload/scripts/card.sh — the card renderer, the one owner of every card row width bionic prints.
 #
 # [WALL: tests/card.test.sh]
 #
-# WHAT IT OWNS. The six row shapes the Step-1, Step-2 and Step-3 approval cards are
-# made of — the requirement row, the decision row, the ownership row, the
-# test-design row and the task row — their column widths, their column headers, and
-# what happens to a cell too wide for its column.
-#
-# WHY IT EXISTS. A row's widths are code here, never a printf format the model pads by hand:
-#
-#   A PRINTF FORMAT CANNOT WRAP. `%-44s` pads a short value and prints a long one
-#   WHOLE — it neither folds nor truncates — so a decision one sentence too long
-#   pushes `serves` and `ADR` right off their columns and the table stops being a
-#   table. A better width only moves the overflow; the fix is a renderer that folds.
-#
-#   PRINTF PADS BYTES, A TERMINAL LAYS OUT COLUMNS. An em dash is three
-#   bytes and one column, so `%-13s` holding one comes out two columns short and
-#   every row under it steps left. That is `lib/width.sh`'s founding note, one
-#   layer up: this file pads through `bionic_cols` and never through printf's own
-#   `%-Ns`, which is why the formats below are PARSED here rather than handed to
-#   printf.
-#
-# THE SHAPE IS WRAPPED, the person's choice over overflow and a staggered row:
+# A format is parsed and padded in columns through `bionic_cols`, never handed to printf, which neither folds a
+# long value nor counts columns (an em dash is three bytes, one column). The shape is wrapped:
 #
 #     D2   A decision whose text runs well past the     REQ-2, REQ-3   none
 #          forty-four column limit
 #
-# One free-text cell per row folds inside its own column; the trailing columns stay
-# on the row's FIRST line; continuation lines are indented to the free cell's start
-# column and carry nothing else. Every emitted line fits BIONIC_LINE_WIDTH.
+# One free cell per row folds inside its column; the trailing columns stay on the first line. Every line fits
+# BIONIC_LINE_WIDTH.
 #
 # USAGE
 #     bash card.sh <requirement|decision|ownership|test-design|task>  < rows.tsv
 #     bash card.sh <step0|step1|step2|step3> <artifact> (the whole card; no stdin)
 #     bash card.sh rigor <word>                         (a rigor level, printed with its meaning)
-#     bash card.sh opening [<rigor> [<intent> <scale>]]   (the method's opening: the version line, the engaged line, the rigor line; with no rigor, the version line and that the triple is not yet declared)
+#     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines; with no rigor, the version line and that the triple is not yet declared)
 #     bash card.sh regression <scale> [<plan>]          (the regression line the Step-0 card prints)
 #     bash card.sh inherited <requirements file>       (the inherited deferrals, tagged; close-out's)
 #     bash card.sh inherited-debt <requirements file>  (its open debt: lines, which inherited withholds; close-out's)
 #     bash card.sh early <plan>                         (the CARD-EARLY line, or what the release approval card settles)
-#     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (a Tasks cell judged by the Step-3 card's title cap and sentence rule; task-add's)
+#     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release                 < facts      (the release approval card, from the facts its verb gathers)
 #     bash card.sh sitrep <sheet>          < judgment   (the sitrep card, from the sheet and the model's judgment)
 #     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone, over a card drawn elsewhere)
 #     bash card.sh fold                    < lines      (each `<hang> TAB <text>` folded at the shared width)
 #
-# One row per input line, cells separated by TABS, in the card's own column order.
-# A missing trailing cell renders empty rather than refusing: a card is a display,
-# and half a row beats an error at an approval gate. An unknown kind, or no kind at
-# all, is a usage error — one line on stderr, exit 64.
-#
-# THE LOCALE IS PINNED, AND THAT IS A MEASUREMENT DECISION. `lib/width.sh` reads a
-# glyph outside its closed set CONSERVATIVELY (at its bytes) and pins `LC_ALL=C`
-# inside its own functions to make that reading the same everywhere — the ruling
-# tests/width.test.sh:7n holds the truncator to. This script pins the same locale
-# for the padding it does itself, so the pad and the fold cannot disagree about the
-# width of the same cell in a hook's stripped environment.
+# One row per input line, cells separated by tabs. A missing trailing cell renders empty. An unknown kind, or
+# none, is a usage error: one stderr line, exit 64. The locale is C, as lib/width.sh pins it, so the pad and the
+# fold agree on a width.
 LC_ALL=C
 
 set -u
@@ -67,43 +39,25 @@ CARD_SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${CARD_SELF_DIR}/lib/width.sh"
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/loader.sh"
-# THE ONE ENGLISH LIST AND PLURAL (lib/english.sh): a card names its rows as prose and counts them with the noun's own number.
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/english.sh"
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/root.sh"
-# THE TWO LIBRARIES THE STEP-3 CARD ASKS ITS LAST TWO QUESTIONS OF (epic-23
-# wave-18-fixit-185, T10; REQ-4 D9, REQ-3 AC-3.4). `roots.sh` owns the ONE reading of
-# `.bionic/config.yaml`, so the regression line names what the dispatch wall and the landing
-# gate name; `fill.sh` owns the ONE computation of "which rows may run now", so a
-# per-batch width on the approval card is the same answer the tick will give when the
-# batch comes up. Neither is re-implemented here: a card that counted rows its own way
-# would be a second opinion at the gate where the first one is being ratified.
+# roots.sh and fill.sh answer the regression line and the batch widths as the gates and the tick do.
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/roots.sh"
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/fill.sh"
-# THE ONE READING OF A RIGOR WORD. A card prints a level with its
-# meaning, `rigor_print`; a word that is no level is printed as such, never read as one.
-# And `budget_cap`, the one reader of a person's writer cap.
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/run.sh"
-# The integration branch is lib/plan.sh `plan_integration_branch`'s answer, the reader close-out and the gate ask too.
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/plan.sh"
-# THE ONE DEBT-LINE GRAMMAR: a carried `debt:` line is read by `DEBT_LINE_ERE`,
-# the regex `debt add` holds each line to and close-out carries by, never a third copy of it here.
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/debt.sh"
-# THE SCALE PROFILE: the Step 0 regression line's default is the scale's regression cell.
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/scale.sh"
 
-# THE SCALE, WHICH IS A PROPERTY OF THE ARTIFACT AND NOT OF THE ROW KIND (D8). The scales
-# differ in their artifacts and never in the `## Tasks` ledger: a task-scale
-# run writes its design as a paragraph in its plan, so the Step-2 card reads it there. The
-# whole-card verbs set this from the artifact's own `scale:` frontmatter; a hand-fed TSV row
-# leaves it at `wave`.
+# A task-scale run writes its design in its plan; the whole-card verbs set this from the artifact's `scale:`.
 CARD_SCALE="wave"
 
 _card_usage() {  # <message>
@@ -112,72 +66,41 @@ _card_usage() {  # <message>
   exit 64
 }
 
-# ── THE SIX FORMATS, WHICH LIVED IN THE THREE CARDS UNTIL THIS FILE ──────────
-#
-# Held exactly as steps/1.md, steps/2.md and steps/3.md stated them at 89f6944,
-# widths included (T31 fitted them to the 100-column rule and nothing here moves
-# them). `CARD_FOLD_n` is the ZERO-BASED index, within that line's own fields, of
-# the one free-text cell that folds; every other cell is structured — an id, a
-# count, a filename, an agent name — and is printed as given.
-#
-# A KIND IS A CASE, NOT A TABLE, because /bin/bash on this platform is 3.2 and has
-# no associative arrays. The same reason there is no `mapfile` and no `${var,,}`
-# anywhere in this file.
+# ── The formats
+# `CARD_FOLD_n` is the zero-based index of the one free cell that folds; every other cell prints as given.
+# bash 3.2: no associative arrays, `mapfile` or `${var,,}`.
 _card_spec() {  # <kind> -> 0 and the spec globals, or 1 for an unknown kind
   CARD_LINES=1; CARD_FMT_1=""; CARD_FOLD_1=0; CARD_NF_1=0
   CARD_FMT_2=""; CARD_FOLD_2=0; CARD_NF_2=0
   CARD_SECTION=""; CARD_HDRCOLS=""
-  # THE LABEL, WHEN A FOLDING CELL HAS ONE (epic-23 wave-15 T23; Chris's AC-10.1
-  # read, 2026-09-17). `provenance ` on the requirement row's second line and
-  # `surfaces ` on the ownership row are literal WORDS printed before the
-  # folding cell, not alignment spacing — and until this task they lived in the
-  # format's own pre-field literal, which meant a continuation line (which
-  # reprints that literal as blank spaces, per the WRAPPED shape) indented under
-  # the TEXT after the label rather than under the label itself, wasting exactly
-  # the label's own width on every line the fold produces. Moving the label into
-  # the cell's VALUE instead — and shrinking the literal to the bare separator
-  # that is left — makes the label print once, on the row's own first line
-  # exactly as before, and lets a continuation line start where the label
-  # started and use the label's own width too. See `_card_emit`'s use of these.
+  # A label (`surfaces `) is part of the folding cell's value, so a continuation line starts under it.
   CARD_LABEL_1=""; CARD_LABEL_2=""
   case "${1:-}" in
     requirement)
       CARD_SECTION="Requirements"
-      # THE ROW IS THE ID, THE TITLE AND THE CRITERIA COUNT ON ONE LINE. The title is at most 30
-      # characters, so its column is 30 wide and `ACs n` trails it; a hand-fed row with a longer
-      # title folds inside the column, as every folding cell does. The fourth cell is the
-      # requirement's sentence, drawn under the row (`_card_sentence_line`). The provenance and
-      # the criteria are the requirement's `explain`, never the card's.
+      # The fourth cell is the requirement's sentence, drawn under the row.
       CARD_FMT_1='    %-7s %-30s  ACs %s'; CARD_NF_1=3; CARD_FOLD_1=1
       _card_sentence_line ;;
     decision)
       CARD_SECTION="Decisions"
       CARD_HDRCOLS="2:serves 3:ADR"
-      # The fifth cell is the decision's sentence, drawn under the row as a requirement's is.
       CARD_FMT_1='    %-4s %-30s %-14s %s';            CARD_NF_1=4; CARD_FOLD_1=1
       _card_sentence_line ;;
     ownership)
       CARD_SECTION="Ownership"
-      # `surfaces ` moves out of the literal and into the folding cell's value
-      # (see CARD_LABEL_1 above); the one space left in the literal is the
-      # separator the `owner` column already printed before it.
       CARD_FMT_1='    %-12s owner %-14s %-22s test %s'; CARD_NF_1=4; CARD_FOLD_1=2
       CARD_LABEL_1="surfaces " ;;
     ownership-reuses)
-      # The ownership row, then a second line for the reuses cell: the format of
-      # line 1 is `ownership`'s own, so the two kinds never disagree about a column.
       _card_spec ownership || return 1
       CARD_LINES=2; CARD_FMT_2='    reuses %s'; CARD_NF_2=1; CARD_FOLD_2=0 ;;
     test-design)
       CARD_SECTION="Test design"
       CARD_HDRCOLS="2:static 3:unit 4:hermetic 5:live 6:human"
-      # A COUNT STARTS UNDER ITS LABEL: the header puts each label at its field's first column,
-      # so a count padded on the left would end under the label's end and read as off by its own width.
+      # A count starts under its label, so it is padded on the right.
       CARD_FMT_1='    %-8s %-36s %-6s %-5s %-9s %-5s %-6s';  CARD_NF_1=7; CARD_FOLD_1=1 ;;
     task)
       CARD_SECTION="Tasks"
       CARD_HDRCOLS="2:serves 3:kind 4:depends 5:agent"
-      # The seventh cell is the task's sentence, drawn under the row as a requirement's is.
       CARD_FMT_1='    %-5s %-30s %-12s %-9s %-12s %s';  CARD_NF_1=6; CARD_FOLD_1=1
       _card_sentence_line ;;
     *) return 1 ;;
@@ -185,14 +108,8 @@ _card_spec() {  # <kind> -> 0 and the spec globals, or 1 for an unknown kind
   return 0
 }
 
-# THE SENTENCE LINE, ONE PIECE FOR EVERY ROW KIND WHOSE ITEM OPENS ON A PLAIN SENTENCE. The row
-# stays exactly as its kind draws it, and the cell after the row's own cells is the item's sentence,
-# printed on the line under the row: it starts where the title column starts, so it reads as indented
-# past the id, and it runs to the card's right edge and folds there, every continuation line at the
-# same indent. Nothing prints under a trailing column on the row's OWN lines; the sentence line is not
-# one of them. A row that hands no sentence (a hand-fed row of the row's own cells only) draws its one
-# line and nothing under it: `_card_render_batch` never prints a second line that would be blank.
-# Call it from a kind's `_card_spec` arm after CARD_FMT_1 and CARD_FOLD_1 are set.
+# The sentence line: the cell after the row's own prints under the row from the title column, folding there; a row
+# with no sentence draws one line. Call it from a `_card_spec` arm after CARD_FMT_1 and CARD_FOLD_1 are set.
 _card_sentence_line() {  # -> the kind's second line is the item's sentence
   local i=0 ind=0
   _card_parse "$CARD_FMT_1"
@@ -204,12 +121,7 @@ _card_sentence_line() {  # -> the kind's second line is the item's sentence
   CARD_LINES=2; CARD_FMT_2="$(_card_spaces "$ind")%s"; CARD_NF_2=1; CARD_FOLD_2=0
 }
 
-# ── PARSING A FORMAT ─────────────────────────────────────────────────────────
-#
-# The format is read, never executed: each `%[-][width]s` becomes a literal, an
-# alignment and a width, and the row is built field by field with padding counted
-# in COLUMNS. Handing the same format to printf would undo the whole point of the
-# file on the first em dash.
+# ── Parsing a format: each `%[-][width]s` becomes a literal, an alignment and a width.
 _card_parse() {  # <fmt> — sets CARD_LIT[] CARD_DASH[] CARD_W[] CARD_TAIL
   local rest="${1:-}"
   CARD_LIT=(); CARD_DASH=(); CARD_W=()
@@ -233,12 +145,7 @@ _card_rstrip() {  # <string> -> the string with its trailing spaces removed
   printf '%s' "${s%"${s##*[! ]}"}"
 }
 
-# ── THE HEADER ───────────────────────────────────────────────────────────────
-#
-# The section label at two spaces, and each column label at the exact column its
-# own field starts at — computed from the format, never typed. The drift this
-# closes is the one T31 found: a Decisions header saying serves@57 over a format
-# putting it at @77. With one owner there is no second number to disagree with.
+# ── The header: each column label at the column its field starts at, computed from the format.
 _card_header() {
   local line="  ${CARD_SECTION}" pair idx lbl col i want
   if [ -n "$CARD_HDRCOLS" ]; then
@@ -248,9 +155,6 @@ _card_header() {
       col=1; i=0
       while [ "$i" -lt "$idx" ]; do
         _bionic_cols_into "${CARD_LIT[$i]}"; col=$(( col + BIONIC_COLS ))
-        # THE BATCH WIDTH, same one _card_emit applies to the rows —
-        # a header built from the format's own width alone would label a
-        # column the rows no longer start there.
         want="${CARD_BW1[$i]:-}"; [ -n "$want" ] || want="${CARD_W[$i]:-}"
         [ -n "$want" ] || want=0
         col=$(( col + want ))
@@ -265,30 +169,8 @@ _card_header() {
   printf '\n'
 }
 
-# ── PER-BATCH COLUMN WIDTHS ─────────────────────────────────────────
-#
-# WHY A BATCH AND NOT A ROW. Every width above this point is either the
-# format's own declared width or that ONE row's own cell — so a structured
-# (non-folding) cell wider than its column, an owner such as
-# `payload/scripts/lib/proof.sh` against the ownership format's 14-column `owner`
-# field, pushed every trailing column on ITS OWN row right, and left every
-# OTHER row's trailing columns exactly where the format put them. Two
-# ownership rows in the same card then disagreed about where `surfaces` and
-# `test` start — not a fold problem (WRAPPED already handles a cell too long
-# for ITS OWN column) but a CROSS-ROW one: the same visual column meaning two
-# different things on two lines of one table. Chris "approved" 2026-09-16 on
-# the stated default: a structured column's width is the greater of the
-# format's own width and the widest cell that column holds ANYWHERE in this
-# card, so every row pads to the one number rather than to its own guess.
-#
-# THE FOLD COLUMN IS EXCLUDED ON PURPOSE. It already self-normalizes to its
-# own declared width every row (`bionic_wrap` plus the pad below never let it
-# render narrower OR wider than its budget), so batching it would only widen
-# it past that budget for no reason. The one field with NO declared width
-# (the row's own last cell — `ADR`, `test`, `agent`, `ACs`) is excluded too:
-# nothing trails it, so there is no column left of anything to keep constant,
-# and giving it a batch width would right-justify what a caller wrote to be
-# read left-aligned.
+# ── Per-batch widths: a structured column is as wide as its widest cell in the card, so trailing columns align.
+# The fold column (held by wrap) and the last field (nothing trails it) are excluded.
 CARD_BW1=(); CARD_BW2=()
 CARD_FOLDSET1=(); CARD_FOLDSET2=()
 _card_compute_batch_widths() {  # reads CARD_ROWS[] — sets CARD_BW1[] CARD_BW2[] CARD_FOLDSET1[] CARD_FOLDSET2[]
@@ -348,39 +230,11 @@ _card_compute_batch_widths() {  # reads CARD_ROWS[] — sets CARD_BW1[] CARD_BW2
   return 0
 }
 
-# ── THE LINE-WIDTH INVARIANT, WHICH OUTRANKS THE WIDENING ───────────
-#
-# WHY A SHRINK EXISTS AT ALL. The widening above keeps a card's trailing columns
-# on one column by making every structured column as wide as the widest cell it
-# holds anywhere in the batch. On this wave's own Step-2 card that is a 38-column
-# `concept` beside a 46-column `owner`, and they push `test` — the row's last
-# cell, the one field the format gives no width at all — out to column 134, where
-# a 160-column suite list then runs to column 297. A wrapped line is one row
-# turned into two and the table stops being a table: lib/width.sh's founding note,
-# and the reason AC-9.4 is the harder of the two rules. So the widening may widen
-# only as far as the budget allows (A-T11.5, A-orch-20 (2); Chris may reverse the
-# rule at the Step-5 read).
-#
-# WHAT SHRINKS, AND ONLY WHEN. Nothing at all, unless the batch's widest row
-# actually overflows — a card that already fits renders byte for byte what it
-# rendered before, so the invariant costs the cards that never had the problem
-# nothing, and the AC-9.5 pair this suite pins (rows 40/41) does not move. When a
-# batch does overflow, the widest structured column gives up ONE column at a time
-# — so the next-widest takes its turn as soon as it is the widest, and they
-# converge rather than one of them collapsing alone — until the trailing cell has
-# CARD_MIN_TRAIL columns to fold inside. A column left narrower than a cell it
-# holds then FOLDS that cell inside itself: the D4 WRAPPED shape, applied to a
-# structured cell, with the trailing columns still on the row's first line and
-# still starting on one column across the card. AC-9.5 kept, AC-9.4 held.
-#
-# THE FLOOR IS THE FORMAT'S OWN DECLARED WIDTH, dropped to a single column only if
-# the trailing cell would otherwise have no room whatever. No format shipped here
-# needs that second pass; it is here so the invariant cannot be defeated by a
-# format added later with wider columns than the budget can hold.
+# ── The line width outranks the widening: only when the batch overflows, the widest structured column gives up
+# one column at a time until the trailing cell has CARD_MIN_TRAIL columns, and a column narrower than a cell it
+# holds folds it. The floor is the format's width, dropped to one only if the trailing cell has no room.
 CARD_MIN_TRAIL=24
 
-# The widest cell each field holds in this batch — what the shrink needs in order
-# to know which columns will have to fold once they are narrowed.
 CARD_MAX=()
 _card_widest_cells() {  # <line 1|2> — sets CARD_MAX[] over CARD_ROWS[]
   local nf off i line
@@ -400,25 +254,8 @@ _card_widest_cells() {  # <line 1|2> — sets CARD_MAX[] over CARD_ROWS[]
   done
 }
 
-# THE LABEL'S WIDTH JOINS THE FOLD FIELD'S OWN, BUT ONLY WHEN SOMETHING
-# TRAILS IT (T23) — wherever CARD_W[] has just been parsed fresh from a format
-# string, for a fold field that carries a label (CARD_LABEL_1/2; see
-# `_card_spec`). This is called identically here and in `_card_emit`, which
-# each parse the format independently and would otherwise disagree about the
-# same field's width: `_card_shrink_line` deciding how much room a row needs
-# using the UNEXTENDED width while `_card_emit` rendered the EXTENDED one is
-# exactly the bug that shrinking the wrong candidate, or not enough of it,
-# would reproduce.
-#
-# WHEN THE FOLD FIELD IS THE LAST FIELD ON ITS LINE (requirement's
-# provenance), there is nothing downstream to protect a position for, and the
-# label is not free extra room — it is content, spending the SAME budget the
-# text does, because that budget is what rule 4 pins to the title field's own
-# right edge (Chris's second read: nothing may print under the `ACs n`
-# column). Extending it here would push provenance's right edge past the
-# title's, undoing rule 4 for the sake of a label. So the extension applies
-# only when `fold` is NOT the last field (`nf`) — ownership's `surfaces`,
-# which `test` trails, keeps it; provenance, which nothing trails, does not.
+# The label's width joins the fold field's only when something trails it (`surfaces`); a field that ends its line
+# spends the label from its own budget. `_card_shrink_line` and `_card_emit` both call this, so they agree.
 _card_extend_fold_for_label() {  # <fold index> <line 1|2> <field count on this line>
   local fold="$1" lineno="$2" nf="$3" label=""
   [ "$fold" -lt "$(( nf - 1 ))" ] || return 0
@@ -437,9 +274,7 @@ _card_shrink_line() {  # <line 1|2> — narrows CARD_BW[] and sets CARD_FOLDSET[
   [ "$nfields" -gt 0 ] || return 0
   _card_widest_cells "$lineno"
 
-  # THE WIDTH IN FORCE for every field, and the one field that has none. `tf` is
-  # the row's trailing cell — the last field the format declares no width for —
-  # which is the cell that runs off the line, because nothing bounds it.
+  # `tf` is the trailing cell, the last field with no declared width.
   local w=() floor=() litw=() start=() tf=-1
   i=0
   while [ "$i" -lt "$nfields" ]; do
@@ -451,8 +286,6 @@ _card_shrink_line() {  # <line 1|2> — narrows CARD_BW[] and sets CARD_FOLDSET[
     i=$(( i + 1 ))
   done
 
-  # Where every field starts, and how wide the batch's widest FIRST line comes
-  # out, given the widths in force. Recomputed after every column given up.
   local col over
   _card_line_extent() {
     col=1; i=0
@@ -473,7 +306,7 @@ _card_shrink_line() {  # <line 1|2> — narrows CARD_BW[] and sets CARD_FOLDSET[
     if [ "$lineno" = "2" ]; then CARD_FOLDSET2[$i]=0; else CARD_FOLDSET1[$i]=0; fi
     i=$(( i + 1 ))
   done
-  # NOTHING OVERFLOWS, NOTHING MOVES.
+  # Nothing overflows, nothing moves.
   [ "$over" -gt "$BIONIC_LINE_WIDTH" ] || { unset -f _card_line_extent; return 0; }
 
   local phase=1 want widest widx floorv
@@ -510,9 +343,7 @@ _card_shrink_line() {  # <line 1|2> — narrows CARD_BW[] and sets CARD_FOLDSET[
   done
   unset -f _card_line_extent
 
-  # The narrowed widths go back, and every column now narrower than a cell it
-  # holds — plus the trailing cell, which is what all of this was for — is marked
-  # to fold inside itself.
+  # The narrowed widths go back; a column narrower than a cell it holds, and the trailing cell, fold.
   i=0
   while [ "$i" -lt "$nfields" ]; do
     if [ "$i" -ne "$fold" ] && [ -n "${floor[$i]}" ]; then
@@ -529,7 +360,7 @@ _card_shrink_line() {  # <line 1|2> — narrows CARD_BW[] and sets CARD_FOLDSET[
   return 0
 }
 
-# ── ONE ROW, WHICH MAY BE MORE THAN ONE LINE ─────────────────────────────────
+# ── One row, which may be more than one line
 _card_emit() {  # <fmt> <fold index> <line 1|2> <cell>...
   local fmt="$1" fold="$2" lineno="$3"; shift 3
   local vals=("$@")
@@ -538,11 +369,7 @@ _card_emit() {  # <fmt> <fold index> <line 1|2> <cell>...
   local i col=1 val w eff bw budget chunk
   local startcol=() effw=() folds=()
 
-  # THE BATCH WIDTH WINS OVER THE FORMAT'S OWN, for every field this card's
-  # rows actually widened — or, where the batch overflowed the budget, the
-  # NARROWED width _card_shrink_line left behind (never less than the format's
-  # declared width unless the trailing cell had no room at all). The same pass
-  # says which fields fold; the format's own free cell always does.
+  # The batch width wins over the format's; the format's free cell always folds.
   i=0
   while [ "$i" -lt "$nf" ]; do
     if [ "$lineno" = "2" ]; then bw="${CARD_BW2[$i]:-}"; folds[$i]="${CARD_FOLDSET2[$i]:-0}"
@@ -552,35 +379,13 @@ _card_emit() {  # <fmt> <fold index> <line 1|2> <cell>...
     i=$(( i + 1 ))
   done
 
-  # THE LABEL MOVES FROM THE LITERAL INTO THE VALUE. `_card_spec`
-  # already shrank the pre-field literal down to its bare separator, so the
-  # label word itself has to be printed some other way — as the FRONT of the
-  # folding cell's own value, wrapped and folded exactly like the rest of it.
-  # That is what lets a continuation line start under the label rather than
-  # under the text after it: the literal a continuation line reprints as blank
-  # is now just the separator, not the separator-plus-label.
-  #
-  # A FIELD WITH SOMETHING TRAILING IT (ownership's `surfaces`, which `test`
-  # follows) gets its width WIDENED by the label's own column count, so the
-  # text half of the cell keeps exactly the room it had before — the row's
-  # first line, and every downstream column's start, comes out byte for byte
-  # what it always did (proved by hand before this task's commit: literal
-  # shrinks by the label's width, the field's effective width grows by the
-  # same amount, and the two cancel for anything printed after it). A field
-  # that is the LAST on its line (requirement's `provenance`) gets no such
-  # widening — its declared width is rule 4's right-edge bound (Chris's second
-  # read: nothing prints under the `ACs n` column), and the label spends that
-  # same budget rather than adding to it (`_card_extend_fold_for_label`).
+  # The label prints at the front of the folding cell's value.
   local label=""
   [ "$lineno" = "2" ] && label="$CARD_LABEL_2" || label="$CARD_LABEL_1"
   [ -n "$label" ] && vals[$fold]="${label}${vals[$fold]:-}"
   _card_extend_fold_for_label "$fold" "$lineno" "$nf"
 
-  # PASS ONE: where each cell starts, and how many columns it occupies. The start
-  # is computed against the ACTUAL values of the cells BEFORE it — a preceding
-  # cell wider than its column pushes this one right, and the continuation lines
-  # have to land under wherever it really is. A cell that FOLDS occupies its own
-  # column and no more, because folding is exactly what keeps it there.
+  # Pass one: each cell's start, against the actual values before it, and the columns it occupies.
   i=0
   while [ "$i" -lt "$nf" ]; do
     _bionic_cols_into "${CARD_LIT[$i]}"; col=$(( col + BIONIC_COLS ))
@@ -597,12 +402,7 @@ _card_emit() {  # <fmt> <fold index> <line 1|2> <cell>...
     i=$(( i + 1 ))
   done
 
-  # THE CHUNKS. A folding cell is broken inside its own column — and for a free
-  # cell that ends the row (the requirement text, which has no trailing column at
-  # all) that column is whatever is left of the line. Either way the fold, not
-  # the terminal, decides where the text breaks. Every other cell is one chunk,
-  # the value exactly as given: a cell that FITS is never passed through the fold,
-  # so a batch inside the budget comes out byte for byte what it always did.
+  # The chunks: a folding cell breaks inside its column, or at the line's end when nothing trails it.
   local chflat=() choff=() chcnt=() maxc=1
   i=0
   while [ "$i" -lt "$nf" ]; do
@@ -626,11 +426,8 @@ _card_emit() {  # <fmt> <fold index> <line 1|2> <cell>...
     i=$(( i + 1 ))
   done
 
-  # PASS TWO: the row's own first line carries every cell's first chunk and every
-  # trailing column; each further line carries the next chunk of whatever is still
-  # folding, each under its own column, and nothing else — the literals that label
-  # a column are printed as the spaces they occupy, so a continuation line never
-  # reads as a row of its own.
+  # Pass two: the first line carries every first chunk and the trailing columns; each further line the next chunk
+  # of what still folds, literals printed as spaces.
   local out pad dash k=0
   while [ "$k" -lt "$maxc" ]; do
     out=""
@@ -652,9 +449,7 @@ _card_emit() {  # <fmt> <fold index> <line 1|2> <cell>...
     k=$(( k + 1 ))
   done
 }
-# A row's cells, split on TABS — and on tabs only. `read -a` with IFS set to a tab
-# drops an empty field, and an empty free cell is a real row (a decision with no
-# ADR yet), so the split is done here by hand where it can keep one.
+# Split on tabs by hand: `read -a` drops an empty field, and an empty cell is a real row.
 CARD_TAB="$(printf '\t')"
 _card_split() {  # <line> — sets CARD_CELLS[]
   local rest="${1:-}" cell
@@ -668,51 +463,16 @@ _card_split() {  # <line> — sets CARD_CELLS[]
   done
 }
 
-# ── THE WHOLE CARD ──────────────────────────────────────────────────
-#
-# WHY THE VERB EXISTS, WHICH IS NOT "FEWER KEYSTROKES". Above this line card.sh
-# owns the WIDTHS and the caller still owns the CONTENT: the model read the step
-# file's picture, lifted the rows out of the artifact by eye, and fed them back
-# one TSV line at a time. So every card was a TRANSCRIPTION of its artifact, and
-# a transcription can differ from its source without anything going red — a REQ
-# text shortened in the retelling, an AC count off by one, a provenance dropped.
-# The card is what an approval BINDS (steps/1.md: "Approval is against the card,
-# and the card's own question is the gate"), so a card that is a retelling is a
-# correctness problem, not an untidiness. Chris 2026-09-16: "I do want the AI to
-# use the card.sh script" — lever 1, A-orch-3.
-#
-# THE ARTIFACT IS THE SSoT (spec §3, "Card content"). `step1 <requirements.md>`,
-# `step2 <spec.md>` and `step3 <plan.md>` read the artifact and render the whole
-# card; nothing is read from stdin, because a second input is a second place the
-# content could come from and the whole point is that there is one.
-#
-# THE ROWS GO THROUGH THE ROW KINDS, unchanged. The awk pass below
-# produces TSV — the very same TSV a caller would have typed — and hands it to
-# `_card_render_batch`, so a whole card's row and a hand-fed row of the same
-# content are byte-identical by construction rather than by agreement. There is
-# one fold and one pad in this file, not two.
-#
-# A DEFECTIVE ARTIFACT IS A USAGE ERROR, NEVER HALF A CARD. The parse
-# completes before anything prints: an artifact with no `## Goal`, or a `### REQ-`
-# heading with no `provenance:` line, names the missing piece on stderr and exits
-# 64 with an empty stdout. Half a card at an approval gate is worse than none,
-# because it is the half that looks finished.
-#
-# MARKDOWN MARKUP IS NOT CONTENT. Backticks come off every cell: the artifact
-# writes `lib/first.sh` for a reader of Markdown and the card is read in a
-# terminal, where the backticks are three characters of noise inside a column
-# budget. Nothing else is rewritten — the text, the provenance and the counts are
-# the artifact's own.
+# ── The whole card: `step1 <requirements.md>`, `step2 <spec.md>` and `step3 <plan.md>` read the artifact, never
+# stdin, and hand the parse's TSV to `_card_render_batch`, so a whole card's row is a hand-fed row's bytes. A
+# defective artifact (no `## Goal`, a `### REQ-` with no `provenance:`) is a usage error before anything prints,
+# exit 64. Backticks come off every cell.
 
-# The words a decision row is drawn from, once its title and the text after it are known: the leading label and a
-# closing period off the title, the opening punctuation off the rest, whose first sentence is the concept and the
-# remainder the detail `explain` prints. Shared by the parse and by the loader, which cuts an untitled bullet.
+# A decision row's words: the label and closing period off the title, then the concept (first sentence) and the
+# detail. Shared by the parse and the loader.
 _CARD_DEC_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function clean(s) { gsub(/`/, "", s); gsub(/\t/, " ", s); return trim(s) }
-# The first sentence of a cell the card shows on one line. A ledger cell and a
-# design bullet each carry their whole story; the card carries the opening of it
-# and the artifact path is the depth (steps/1.md: "never a paragraph").
 function firstsent(s) { if (match(s, /\. /)) return substr(s, 1, RSTART); return s }
 function dec_out(id, serves, title, detail,   sent) {
   gsub(/\*\*/, "", detail)
@@ -737,10 +497,7 @@ function cells(line, arr,   n, i) {
 function err(m) { if (ERRMSG == "") ERRMSG = m }
 function flush_nd() { if (ndbuf != "") { print "ND" OFS clean(ndbuf); ndbuf = "" } }
 function crit_close() { if (rcur != "") { rcrit = rcrit (rcrit == "" ? "" : "\037") rcur; rcur = "" } }
-# A requirement is three cells on the card row (id, title, criteria count) and its sentence, the fourth
-# cell, on the line under it; its provenance and criteria travel beside it for `explain`. The heading text
-# is the title as written: the card measures it. The sentence keeps its backticks, because a backtick is
-# what the card refuses in it, and a cell cleaned of them could no longer be refused.
+# A requirement row: id, title, criteria count, and the sentence, which keeps its backticks so they can be refused.
 function flush_req() {
   if (rid == "") return
   crit_close()
@@ -749,13 +506,8 @@ function flush_req() {
   print "RDET" OFS "REQ-" rid OFS rprov OFS rcrit
   rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0
 }
-# THE TITLE OF A DECISION IS ITS LEADING BOLD SPAN, `**D<n> — <title>**` (a bold span without the label
-# is the title as it stands); a bullet with no bold span opens on its first sentence, which is its title.
-# The first sentence after the title is the decision\047s concept, the row\047s fifth cell, drawn under the
-# row; the rest of the bullet is the detail `explain` prints, written before the (D<n>; REQ-...) group or after
-# it: a spec writes the group beside the title and the detail behind it, so the group is lifted out of the
-# bullet and the text on both sides is read as one. The sentence keeps its backticks, because a backtick is
-# what the card refuses in it.
+# A decision title is its leading bold span, else its first sentence; the (D<n>; REQ-...) group is lifted out and
+# the text on both sides read as one. The concept keeps its backticks.
 function decl_splice(line,   before, after) {
   match(line, /\(D[0-9]+;[^)]*\)/)
   before = trim(substr(line, 1, RSTART - 1)); after = trim(substr(line, RSTART + RLENGTH))
@@ -773,26 +525,20 @@ function flush_dec(   line, id, serves, title, detail, sent) {
     line = decl_splice(line)
     if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4), substr(line, RLENGTH + 1))
     else {
-      # A bullet with no bold span is titled by its first sentence, which lib/plan.sh plan_cut ends: the loader
-      # cuts it, so the rule has one home.
       gsub(/\*\*/, "", line); gsub(/\t/, " ", line)
       print "DCUT" OFS id OFS serves OFS line
     }
     return
   }
-  # AN UNTAGGED BULLET IS THE ARTIFACT\047S DEFECT: the section parses one shape, and a bullet out of it
-  # was dropped in silence, so a spec of untagged decisions rendered an empty Decisions table at exit 0.
-  # Refused as a requirement with no provenance is, naming the bullet.
+  # An untagged bullet is refused, naming it.
   gsub(/\*\*/, "", line)
   err("decision bullet carries no (D<n>; REQ-…) tag: " words(clean(line), 10))
 }
-# words(s, n) -> the first n blank-separated words of s, re-joined by one space.
 function words(s, n,   a, m, k, o) {
   m = split(s, a, /[ \t]+/); o = ""
   for (k = 1; k <= m && k <= n; k++) o = o (o == "" ? "" : " ") a[k]
   return o
 }
-# A `Worth your eye` bullet: one entry, its continuation lines joined, markup off.
 function flush_worth(   t) {
   if (wbuf == "") return
   t = wbuf; wbuf = ""
@@ -805,11 +551,7 @@ function flush_adr(   line, path, rest, id) {
   if (!match(line, /`[^`]*adr-[^`]*`/)) return
   path = substr(line, RSTART + 1, RLENGTH - 2)
   rest = line
-  # AN ADR LINE CARRIES ITS GROUP: a backticked adr- path with no (D<n>) group beside it
-  # names an ADR no decision cites, and the ADR column would leave it out in silence.
   if (rest !~ /\(D[0-9]+[^)]*\)/) { err("ADR line names " path " with no (D<n>) group"); return }
-  # EVERY DECISION A GROUP NAMES IS CREDITED: `` records the ADR
-  # against D3 and D4 both. Reading the first id alone left the cell of D4 as none beside the ADR that records it.
   while (match(rest, /\(D[0-9]+[^)]*\)/)) {
     gs = RSTART; gl = RLENGTH
     grp = substr(rest, gs + 1, gl - 2)
@@ -851,32 +593,19 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
   else sub2 = ""
   next
 }
-# THE GOAL TEXT IS READ BY lib/plan.sh plan_goal_paragraph AFTER THIS PARSE; the section only has to exist here.
 sec == "goal" { next }
-# THE APPROACH AND THE RISKS. Both are `###` sections of `## Design`; they are read BEFORE the
-# design-paragraph arm below, which would otherwise take an Approach that happens to be the first
-# text under the heading for the design paragraph. A spec written before the Risks section was
-# renamed carries `### Worth your eye`, and the same arm reads it.
+# Read before the design-paragraph arm. `### Worth your eye` is the older name of Risks.
 sub2 == "approach" {
   if (trim($0) != "") APPROACH = APPROACH (APPROACH == "" ? "" : " ") clean($0)
   next
 }
 sub2 == "worth" {
-  # ANY NON-BLANK LINE CONTINUES THE OPEN BULLET, indented or not: Markdown reads an
-  # unindented line under a list item as part of it, and the card must not drop it.
   if (/^- /) { flush_worth(); wbuf = substr($0, 3) }
   else if (trim($0) != "" && wbuf != "") wbuf = wbuf " " trim($0)
   else if (trim($0) == "") flush_worth()
   next
 }
-# THE DESIGN PARAGRAPH (D8). A task-scale run writes its design as a PARAGRAPH in the
-# session plan and owes no `## Design` heading at all (steps/2.md:60, "no wall at task
-# scale at all") — so this reads the first paragraph under the heading WHEN THERE IS ONE
-# and the Step-2 card falls back to the Goal of the plan when there is not. The first
-# paragraph only: a design section is a document, the card is a line, and the artifact
-# path is the depth. A wave-scale spec runs through here too and nothing reads DESIGN on
-# that card, because the wave card already renders the decisions, the ownership and the
-# test design the wave design is MADE of.
+# A task-scale design paragraph: the first paragraph under `## Design`, else the Goal.
 sec == "design" && designdone != 1 {
   if (trim($0) == "") { if (DESIGN != "") designdone = 1 }
   else DESIGN = DESIGN (DESIGN == "" ? "" : " ") clean($0)
@@ -888,9 +617,7 @@ sec == "nd" {
   else if (trim($0) == "") flush_nd()
   next
 }
-# THE SENTENCE IS THE FIRST PARAGRAPH UNDER THE HEADING, BEFORE `provenance:`: its source lines join
-# with one space, and the blank line, the provenance line or a criterion ends it. A paragraph that
-# comes after the provenance line does not open the requirement, so it is not taken for one.
+# The sentence is the first paragraph under the heading, before `provenance:`.
 sec == "reqs" && rid != "" {
   if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1 }
   else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1 }
@@ -899,11 +626,7 @@ sec == "reqs" && rid != "" {
   else if (rsentdone != 1) { sline = $0; gsub(/\t/, " ", sline); rsent = rsent (rsent == "" ? "" : " ") trim(sline) }
   next
 }
-# THE APPROACH CELL IS THE REQUIREMENT\047S PROOF IN ONE PLAIN LINE, the same on every row of the requirement:
-# the card prints it once per requirement, so a second approach on a later row would never reach the card, and
-# a backticked token is an identifier where the cell is the proof said in plain words. Both are refused here,
-# naming the row by its requirement and criterion; the width is measured in columns by the loader, which owns
-# the width library, from the first row of each requirement (`EAPP`).
+# The Approach cell is said once per requirement, in plain words: a second approach or a backtick is refused.
 sec == "test" && /^[ \t]*\|/ {
   erow++
   if (erow <= 2) next
@@ -930,9 +653,7 @@ sub2 == "dec" {
 }
 sub2 == "own" && /^[ \t]*\|/ {
   orow++
-  # THE REUSES COLUMN: a header whose third cell reads `reuses` makes a five-cell
-  # table, `concept | owner | reuses | surfaces | test`. Its row goes out as the four cells every
-  # table has always sent, then the reuses cell fifth; a table without the column is untouched.
+  # A `reuses` third header cell makes a five-cell table; the reuses cell goes out fifth.
   if (orow == 1) { n = cells($0, c); own5 = (n >= 5 && tolower(trim(c[3])) == "reuses"); next }
   if (orow == 2) next
   n = cells($0, c)
@@ -951,9 +672,6 @@ END {
   flush_all()
   if (!sawgoal) err("the artifact has no ## Goal section")
   if (verb == "step3" && !sawtasks) err("the plan has no ## Tasks ledger")
-  # THE TEST TABLE IS A WAVE OBLIGATION. At task scale the design is a paragraph in
-  # the session plan and there is no test-design wall at all, so demanding the table here
-  # refused the very artifact the arm exists to render.
   if (verb == "step2" && !sawtest && scale != "task") err("the spec has no ## Test design table")
   if (ERRMSG != "") { print "ERR" OFS ERRMSG; exit 0 }
   print "META" OFS "design" OFS DESIGN
@@ -981,8 +699,6 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   WCARD_RDET=(); WCARD_DDET=()
   WCARD_ADRK=(); WCARD_ADRV=()
   local out line key rest k v wide="" _wc_rc
-  # THE HEADER IS THE READER-OWNED PARSER'S (lib/plan-read.sh `plan_read_header`), one read of every key: what the
-  # artifact points at, its scale, rigor and walk. The scale goes to the parse, which owes a Test design unless it is task.
   while IFS= read -r line; do
     k="${line%%=*}"; v="${line#*=}"
     case "$k" in
@@ -995,8 +711,6 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   done < <(plan_read_header "$2" 2>/dev/null)
   out="$(awk -v verb="$1" -v scale="$WCARD_SCALE" "$_CARD_AWK" "$2" 2>/dev/null)" || {
     WCARD_ERR="the artifact could not be parsed"; return 1; }
-  # A decision with no bold span is titled by its first sentence: plan_cut ends it, the one home of that rule, and the
-  # words after the cut are drawn as every other decision's are.
   case "$out" in *"DCUT$CARD_TAB"*)
     out="$(while IFS= read -r line; do
         case "$line" in
@@ -1039,14 +753,8 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
             WCARD_ADRV[${#WCARD_ADRV[@]}]="${rest#*"$CARD_TAB"}" ;;
     esac
   done < <(printf '%s\n' "$out")
-  # AN APPROACH OVER THE CAP IS THE ARTIFACT'S DEFECT, refused as the parse's own are; a parse error the awk
-  # found was returned above, so it is the one named when the spec carries both.
   [ -z "$wide" ] || { WCARD_ERR="$wide"; return 1; }
-  # THE TASKS ROWS AND THE MATRIX'S ARE THE PLAN'S TABLES AS THE SCHEDULER AND THE READER READ THEM: `units_rows`, the
-  # by-name map over lib/plan-read.sh's table walk, whose rows the chain and the batches below are drawn from too, and
-  # the criteria the reader lists (`reader_cells`), counted. A row is
-  # `id, task, kind, deps, role, serves, the task cell as written`, its backticks off all but the last; the role is
-  # left empty here, since a page holds no agent cell, and `_card_task_rows` reads it from the cell's tag.
+  # The Tasks rows are `units_rows`; the role is read from the cell's tag in `_card_task_rows`.
   if [ "$1" = step3 ]; then
     _card_units_rows "$2"
     while IFS= read -r line; do
@@ -1055,25 +763,15 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
       function clean(s) { gsub(/`/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
       $1 != "" { sv = clean($8); if (sv !~ /[A-Za-z0-9]/) sv = ""
         print clean($1) "\t" clean($4) "\t" clean($3) "\t" clean($6) "\t\t" sv "\t" $4 }')
-    # the criteria are the reader's list, one fold; a run whose facts could not be read is no count of them
     WCARD_MROWS="$(_proof_ask "$2" reader_cells "$2")"; _wc_rc=$?
     case "$_wc_rc" in 0) WCARD_MROWS="$(printf '%s\n' "$WCARD_MROWS" | grep -c .)" ;; 1) WCARD_MROWS=0 ;;
       *) WCARD_ERR="the run's facts could not be read, so its criteria are not counted"; return 1 ;; esac
   fi
-  # THE WRITERS ARE A PERSON'S CAP, READ BY FIELD: `budget_cap` (lib/run.sh)
-  # answers from a `parallel-budget:` line whose `source=` is `user` or `override`, one whole
-  # `writers=` field. The card's own awk used to cut the first SUBSTRING `writers=`, so
-  # `max_writers=9 writers=3` read 9 here and 3 to every other reader, and it took a probe's
-  # number for a ceiling. With no cap the card says the writers are not declared.
+  # The person's writer cap, a whole `writers=` field, or not declared.
   WCARD_WRITERS="$(budget_cap "$2")"; WCARD_WRITERS="${WCARD_WRITERS#writers=}"
-  # WHAT THE ARTIFACT IS FOR is the one reader's, the one the sitrep's sheet carries as run.goal.
   WCARD_GOAL="$(plan_goal_paragraph "$2")"
-  # THE WORKING BRANCH IS THE ANSWER OF lib/run.sh `plan_working_branch`, the one reader `ready`, the walls and the
-  # judge ask, so the card never shows `not declared` for a branch `ready` lands on.
   WCARD_WB="$(plan_working_branch "$2")"
   WCARD_IB="$(plan_integration_branch "$2")"
-  # THE ONE ASSIGNMENT OF THE SCALE: the Step-2 card's artifact arms read it, and a whole
-  # card is the only caller that can know it.
   case "$WCARD_SCALE" in
     task) CARD_SCALE="task" ;;
     *)    CARD_SCALE="wave" ;;
@@ -1081,23 +779,10 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   return 0
 }
 
-# ── THE TITLE RULE, ONE FUNCTION (all three cards) ───────────────────────────
-#
-# An item on a step card opens on a title of at most CARD_TITLE_CAP characters. The card prints
-# the title and nothing else of the item; `explain` (or `show task`) prints the rest. A title
-# over the cap is REFUSED, never cut: a cut title is a different sentence that the person then
-# approves, and an ellipsis is the same cut with a mark on it.
-#
-# THE TITLE OF EACH KIND OF ITEM. A Tasks cell: the text before the period that ends its first sentence
-# (a period followed by a space and a capital, lib/plan.sh `plan_task_title`), or all of it when it ends on its one period. A Not Doing item: the text before its first `: `, or all of it. A
-# requirement heading and a decision are titled by their heading, so their text is the title as
-# the parse hands it over.
-#
-# A TASKS CELL'S SENTENCE is what follows its title's period, through its own: the cell's next
-# sentence end, or its first ` · `, where a tag (` · complexity:`, ` · born:`) begins, or the cell's end. A
-# cell that is its title alone, or its title and a tag, has none.
+# ── The title rule: an item opens on a title of at most CARD_TITLE_CAP characters; the card prints the title, and
+# a longer one is refused, never cut. A Tasks cell's title is `plan_task_title`'s, its sentence what follows up to
+# its own end or ` · `; a Not Doing item's title is the text before `: `.
 CARD_TITLE_CAP=30
-# The Test design's Approach cell is one line on the card, so its cap is a width, in columns (see the test arm).
 CARD_APPROACH_CAP=60
 
 _card_title() {  # <cell|item|heading> <text> -> the title, on stdout
@@ -1120,9 +805,7 @@ _card_cell_sentence() {  # <Tasks cell> -> its sentence, on stdout, or nothing
   printf '%s' "$t"
 }
 
-# Every title the verb draws is measured before anything prints, in columns through the width
-# library (characters, never bytes), and EVERY offender is named in the one refusal. The ids of
-# a Not Doing item are its place in the section, since the item has no other name.
+# Every title over the cap is named in one refusal; a Not Doing item's id is its place.
 CARD_TITLE_BAD=""
 _card_title_refusals() {  # <step1|step2|step3> — sets CARD_TITLE_BAD to one REFUSED line per title over the cap
   local row i=0
@@ -1159,10 +842,7 @@ _card_title_check() {  # <kind> <id> <title> — appends the REFUSED line to CAR
   CARD_TITLE_BAD="${CARD_TITLE_BAD}REFUSED — $1 $2: title is ${BIONIC_COLS} characters, the cap is ${CARD_TITLE_CAP}: $3"$'\n'
 }
 
-# THE SENTENCE RULE, IN THE TITLE'S CHANNEL. An item that opens on a plain sentence is refused when
-# it has none, or when the sentence carries a backtick: a backticked token is an identifier, and the
-# sentence is the item said in plain words. The refusal names the item and, for a backtick, prints
-# the sentence whole; the sentence is never cut or cleaned to make it pass.
+# A missing sentence, or one carrying a backtick, is refused, never cleaned.
 _card_sentence_check() {  # <kind> <id> <sentence> <where the sentence belongs> — appends the REFUSED line to CARD_TITLE_BAD
   case "$3" in
     '')    CARD_TITLE_BAD="${CARD_TITLE_BAD}REFUSED — $1 $2: no sentence $4"$'\n' ;;
@@ -1171,7 +851,6 @@ _card_sentence_check() {  # <kind> <id> <sentence> <where the sentence belongs> 
   return 0
 }
 
-# THE REFUSAL IS EXIT 1 WITH NOTHING ON STDOUT: the artifact parsed, and what it says is not a card.
 _card_titles_or_refuse() {  # <step1|step2|step3> — returns when every title fits, else exits 1
   _card_title_refusals "$1"
   [ -z "$CARD_TITLE_BAD" ] || { printf '%s' "$CARD_TITLE_BAD" >&2; exit 1; }
@@ -1187,9 +866,6 @@ _card_adr_for() {  # <D-id> -> the ADR file name that names it, or the word none
   printf 'none'
 }
 
-# A fixed section's free text, folded at an indent through the SAME bionic_wrap
-# the rows fold through — so a Purpose paragraph and a requirement cell break at
-# the same kind of boundary and neither can exceed BIONIC_LINE_WIDTH.
 _card_fold_at() {  # <indent> <text>
   local ind="${1:-4}" line
   while IFS= read -r line; do
@@ -1203,31 +879,7 @@ _card_pad() {  # <string> <width> -> the string padded to width IN COLUMNS
   printf '%s%s' "$s" "$(_card_spaces $(( ${2:-0} - BIONIC_COLS )))"
 }
 
-# THE ARTIFACTS PATH, PROJECT-ROOT-RELATIVE (epic-23 wave-15 T17; REQ-9 AC-9.4,
-# audit F2 — the absolute path this used to print WHOLE was 134 columns against
-# BIONIC_LINE_WIDTH=100, so the Artifacts block was exempted from the width
-# check; the exemption is retired here rather than kept, because it was hiding
-# a real overflow on the ordinary case, not a rare one).
-#
-# THIS IS A CITATION, NOT A FILESYSTEM OPERATION. It never checks the path
-# exists (the caller already did, at `-f "$2"`) and it never changes what gets
-# opened — a reader still opens the SAME file, spelled the way this repo's own
-# docs already spell one another (`.bionic/docs/specs/…`, per-wave record files
-# throughout). Only the SPELLING changes: absolute becomes root-relative when
-# the artifact resolves under the project, and is left untouched otherwise.
-#
-# NO realpath (root.sh's own finding: absent or flagless on some targets this
-# ships to). The directory half is resolved through `pwd -P`, the same idiom
-# lib/binding.sh's `_bind_resolve` and lib/root.sh's own walk use — collapsing
-# symlinks and `..` — and the final component is left alone, exactly as
-# `_bind_resolve` does and for the same reason: only the directory needs
-# canonicalising to decide whether the artifact is under the project.
-#
-# A PATH THAT RESOLVES OUTSIDE THE PROJECT PRINTS AS GIVEN. Folding or eliding a
-# path defeats the one thing an Artifacts line is for — being opened — so the
-# old exemption's rationale survives for exactly this case; the width invariant
-# does not bind it. A directory that fails to resolve (already gone, an
-# unreadable parent) prints the given path too, rather than guessing.
+# The path root-relative when under the project, else as given. No realpath: the directory resolves by `pwd -P`.
 _card_artifact_rel() {  # <path as given by the caller>
   local given="${1:-}" abs d b root
   case "$given" in
@@ -1247,11 +899,7 @@ _card_artifact_rel() {  # <path as given by the caller>
   printf '%s' "$given"
 }
 
-# THE BRANCH BLOCK, WHICH SAYS "not declared" RATHER THAN GUESSING. The two
-# branches are the plan readers' answers and the base its frontmatter, or they are absent; an absent branch is a real state
-# (a task-scale run, a spec written before the tree existed) and the card's job
-# is to show it as one, not to infer a branch from the checkout the renderer
-# happens to be standing in.
+# An absent branch prints `not declared`, never inferred from the checkout.
 _card_branches() {  # [<indent of the heading, 2 by default>]
   local wb="$WCARD_WB" ib="$WCARD_IB" from="" ind="${1:-2}"
   [ -n "$wb" ] || wb="not declared"
@@ -1263,19 +911,7 @@ _card_branches() {  # [<indent of the heading, 2 by default>]
   _card_rstrip "${ind}$(_card_pad integration 14)$(_card_pad "$ib" 22)(Step 8 merges here)"; printf '\n'
 }
 
-# ── THE REGRESSION LINE PRINTS THE PLAN'S VALUE ─────────────
-#
-# THE LINE USED TO BE A LITERAL. `floor tests/run.sh` was typed into the Verification
-# line's format string, so the card asserted a fact about a project it had never asked.
-# Through 1.14.0 it printed the map's configured command; the file-to-suite map is deleted
-# and the line printed an em dash. Now the line prints the
-# plan's own `regression:` key, `yes` or `no`, as Step 0 wrote it with
-# `session-poker.sh regression`; a plan that declares no key prints `not declared`, the
-# spelling the walk and rigor lines use. The Step 0 card's line is `card.sh regression`.
-#
-# `_card_plan_root` resolves a plan to its project root, UNDER THE PLAN'S ROOT, NOT THE
-# RENDERER'S: a card is often rendered from a worktree or from an orchestrator standing
-# somewhere else entirely.
+# ── The regression line. A plan resolves to its own project root, never the renderer's.
 _card_plan_root() {  # <plan path> -> the project root it resolves under, or ""
   local d
   d="$(dirname "${1:-.}")"
@@ -1283,18 +919,14 @@ _card_plan_root() {  # <plan path> -> the project root it resolves under, or ""
   project_root "$d" 2>/dev/null
 }
 
-_card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared" (the name keeps the
-  # word floor, an identifier, wave-30 T23)
+_card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
   local v
   v="$(plan_regression "${1:-}")"
   printf '%s' "${v:-not declared}"
 }
 
-# THE STEP 0 CARD'S REGRESSION LINE. `card.sh regression <scale> [<plan>]` prints one line:
-# the scale's default, its regression cell in lib/scale.sh, marked `(scale default)`; or, when the plan carries a
-# `regression-override:` line, the plan's own `regression:` value marked `(overridden)`. The override line
-# is presence-only: its fields are never parsed. An absent key, or any value but the exact `no`, reads
-# `yes`, as walls.sh and proof.sh read it.
+# One line: the scale's regression cell `(scale default)`, or with a `regression-override:` line the plan's value
+# `(overridden)`, anything but `no` reading `yes`.
 _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word that is no scale
   local scale="$1" plan="${2:-}" d v
   d="$(scale_cell "$scale" regression 2>/dev/null)" || return 1
@@ -1307,39 +939,8 @@ _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word t
   fi
 }
 
-# ── PER-BATCH WIDTH AGAINST THE RUNG ────────────────────────────────
-#
-# WHAT A BATCH IS: the rows at one DEPENDENCY DEPTH. Depth 0 rows depend on nothing and
-# run together; a row whose deps are all depth 0 runs in batch 2; and so on. The card
-# used to print ONE number — the writer budget — which says how wide the machine is and
-# nothing about whether the plan can use it. A plan of twelve rows in six batches of two
-# against a rung of eight is a plan that will run two at a time for six rounds, and the
-# Step-3 gate is the last moment where re-threading the dependencies is cheap.
-#
-# THE READY COUNT COMES FROM `fill_ready_set`, NOT FROM COUNTING ROWS HERE. That library
-# is the one computation of "which rows may be dispatched now" — status,
-# step cell, dependency word, scale, and the trim to the gap, all of it — and a card
-# that counted its own way would be a second opinion displayed at the gate where the
-# first one is being ratified. The card's number is therefore the number the tick will
-# print when that batch comes up.
-#
-# WHICH MEANS A PROJECTION, because `fill_ready_set` answers about NOW and a batch past
-# the first is a hypothesis: "when the batches before it are in, what runs together?" So
-# each batch is asked of a copy of the plan with the earlier batches' rows carrying the
-# terminal word `landed` and `current:` naming the batch's highest step (never below 4). The copy is
-# read and deleted; nothing under the project is written.
-#
-# A ROW THAT IS ALREADY LANDED IS NOT READY, and that is deliberate: a plan mid-run
-# renders the widths that are LEFT, which is what a reader of a live plan wants, and a
-# plan at its Step-3 gate — every row pending — renders the widths it was planned at.
-#
-# NO TABLE, NO RUNG, OR NO BATCH: no batch line is printed and the lines above it stand
-# alone. A width this file could not compute is not a width it may guess.
-#
-# THE DEPTH IS READ OFF THE DERIVED GRAPH: `units_edges`, the edges the tick
-# itself waits on — a read of what another row writes as much as a deps id — so the batches
-# and the chain below are one graph, not a second walk over the deps cell.
-# The plan's rows, read once per plan in this process: the Tasks block, the chain and the batches are one reading.
+# ── Per-batch width against the rung: a batch is the rows at one depth of `units_edges`; its count is
+# `fill_ready_set`'s, asked of a copy of the plan with the earlier batches landed. No width it cannot compute.
 CARD_UROWS=""; CARD_UROWS_OF=""
 _card_units_rows() {  # <plan> -> sets CARD_UROWS to its `units_rows` answer; 1 when it has no table
   if [ "$CARD_UROWS_OF" != "${1:-}" ]; then
@@ -1361,8 +962,6 @@ _card_batch_rows() {  # <plan> -> `<batch>\t<step>\t<id>` per row, in table orde
     $1 == "E" { ne++; ef[ne] = $2; et[ne] = $3; next }
     END {
       if (n == 0) exit 1
-      # RELAXATION, BOUNDED BY THE ROW COUNT, so a cycle — which units_validate refuses but
-      # this file may still be handed — terminates instead of spinning.
       for (pass = 1; pass <= n; pass++) {
         changed = 0
         for (e = 1; e <= ne; e++) {
@@ -1376,21 +975,12 @@ _card_batch_rows() {  # <plan> -> `<batch>\t<step>\t<id>` per row, in table orde
     }'
 }
 
-# _card_project_open <plan> <temporary directory> -> the copy's path, its run approved; 1 when it cannot be written
-# _card_project <copy> <step> <ids> -> 0 once the copy's run stands at <step> with <ids> landed besides what it held
-#
-# THE COPY IS A RUN OF ITS OWN: the page as written, in a project of its own that the card's temporary directory
-# holds, so the reader joins it to a record of its own beside it (lib/reader.sh `reader_record`) and never to the real
-# run's, and nothing is written beside the plan or into its record. Its log is written by the run's own writers alone,
-# one for each event type: the approval and the step by lib/proof.sh's, a landing by the line's
-# (lib/line.sh `line_published_event`). The line's writer finds a run's log through the project's git root, so the
-# temporary directory is made one.
+# _card_project_open <plan> <tmpdir> -> the approved copy's path, a run of its own in a git repository there
+# _card_project <copy> <step> <ids> -> 0 once the copy stands at <step> with <ids> landed
 _card_project_open() {
   local copy="${2:-}/.bionic/docs/plans/run/${1##*/}"
   git init -q "${2:-}" >/dev/null 2>&1 && mkdir -p "${copy%/*}" && cp "${1:-}" "$copy" || return 1
   bionic_need proof.sh proof_approval_event && bionic_need line.sh line_log || return 1
-  # THE PROJECTION IS OF AN APPROVED PLAN. The card is shown at the approval gate, and the fill offers nothing to a run
-  # whose plan stands unapproved, so a copy without the approval would answer every batch with nothing.
   proof_approval_event "$copy" step3 by=card said=projected || return 1
   printf '%s' "$copy"
 }
@@ -1398,8 +988,7 @@ _card_project() {
   local copy="${1:-}" id
   for id in ${3:-}; do line_published_event "$copy" "row=$id" kind=projection by=card why=projected || return 1; done
   proof_step_event "$copy" "${2:-}" || return 1
-  # THE COPY'S PATH STANDS WHILE ITS RUN MOVES, and fill.sh memoises the run's place per process by path, so the writer
-  # forgets it.
+  # fill.sh memoises the run's place by path.
   fill_current_forget
 }
 
@@ -1417,47 +1006,28 @@ _card_batch_widths() {  # <plan> <rung> -> one `batch <k> · <n> of <rung>` per 
   copy="$(_card_project_open "$plan" "$tmpd")" || { rm -rf "$tmpd"; return 1; }
   k=1
   while [ "$k" -le "$maxk" ]; do
-    # THE COPY'S RUN GOES FORWARD ONE BATCH AT A TIME: the rows of the batch before this one land, so every earlier
-    # batch stands landed when this one is asked.
     landed="$(printf '%s\n' "$rows" | awk -F'\t' -v k="$k" '$1 + 0 == k - 1 { printf "%s ", $3 }')"
     : > "$idsf"
-    # ONE PROJECTION PER BATCH, AT THE STEP THE RUN WILL BE ON WHEN IT COMES UP. Readiness is the prerequisite graph,
-    # so a work row in batch k is ready at any step once batches 1..k-1 have landed. What the step still decides is
-    # the gate acts: an `integrate` or `close` row waits for the run to reach its own step, so the batch is asked at
-    # its HIGHEST step cell — every gate act in it is then reached — and never below 4, where nothing fills (the tick
-    # never runs a batch there).
+    # At the batch's highest step cell, never below 4.
     step="$(printf '%s\n' "$rows" | awk -F'\t' -v k="$k" '
       BEGIN { m = 4 }
       $1 + 0 == k && $2 ~ /^[0-9]+$/ && $2 + 0 > m { m = $2 + 0 }
       END { print m }')"
     _card_project "$copy" "$step" "$landed" || { rm -rf "$tmpd"; return 1; }
     fill_ready_set "$copy" "$rung" 0 >> "$idsf"
-    # DISTINCT IDS, counted with a counter rather than `length(array)`: this platform's
-    # awk is the 2007 one-true-awk and does not answer that for an array.
+    # Distinct ids: this awk has no `length(array)`.
     n="$(awk 'NF && !($1 in seen) { seen[$1] = 1; c++ } END { print c + 0 }' "$idsf")"
     [ "$n" -le "$rung" ] || n="$rung"
     out="${out}$(printf '    batch %s · %s of %s' "$k" "$n" "$rung")"$'\n'
     k=$(( k + 1 ))
   done
   rm -rf "$tmpd"
-  # A BATCH WHOSE PROJECTION COULD NOT BE WRITTEN IS NO COUNT, so the lines are printed only once every batch's was.
   printf '%s' "$out"
 }
 
-# ── THE LONGEST CHAIN AND THE PEAK WIDTH ───────────────
-#
-# Both are `units_chain`'s answer over the plan's derived graph: the open rows (pending or
-# active) are the nodes, weighted by their `size` minutes, and `units_edges` is the edges — the
-# same graph the tick schedules from. A size cell that is not a number of minutes counts 0
-# (`30m` counts 30), because a row the planner did not size still sits on the graph.
-#
-# Sets CARD_CHAIN (ids joined by commas), CARD_CHAIN_MIN, CARD_PEAK and CARD_EDGES (the
-# `units_edges` lines, kept for the depends column); returns 1 with the library's own message
-# in CARD_CHAIN_ERR when it refuses (a cycle, say).
-#
-# THE ANSWER IS SPLIT BY PARAMETER EXPANSION, NOT `IFS=<TAB> read`. A tab is IFS
-# whitespace, so `read` folds a run of tabs into one delimiter, and the empty chain's
-# `chain<TAB><TAB>0` put the minutes in the ids field: `no open task` could never print.
+# ── The longest chain and peak width, `units_chain` over the open rows weighted by `size` minutes. Sets
+# CARD_CHAIN, CARD_CHAIN_MIN, CARD_PEAK and CARD_EDGES, or returns 1 with CARD_CHAIN_ERR. Split by expansion,
+# since `read` folds a run of tabs.
 _card_chain() {  # <plan> <writer ceiling>
   local rows out line rest
   CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_PEAK=0; CARD_CHAIN_ERR=""
@@ -1484,14 +1054,8 @@ _card_chain() {  # <plan> <writer ceiling>
   return 0
 }
 
-# THE DEPENDS COLUMN IS WHAT A ROW WAITS ON, not its deps cell as typed, on a table with a `reads` column
-# and on a page at 15. There the cell names only some of a row's waits: a row waits on what it reads, or
-# at 15 on what its kind waits on by default (a regression on the builds), so the cell alone shows a dash
-# for a row that waits on three. Each task row's depends becomes the ids `units_edges` puts before it
-# (the edges `_card_chain` already fetched), once each and in table order, then the deps cell's own
-# `approval:` and `ext:` tokens, which are waits no edge carries; a row with none keeps a dash. The edges
-# join open rows only, so a predecessor that has landed no longer shows: what remains is what it waits
-# for. A table whose deps cells hold every edge is left as the plan wrote it.
+# On a table with a `reads` column or a page at 15, depends is what a row waits on: the ids `units_edges` puts
+# before it, then the cell's `approval:` and `ext:` tokens; a dash when none.
 _card_edge_depends() {  # <plan> — rewrites field 4 of every WCARD_TROW entry
   local out line
   units_has_column "${1:-}" reads \
@@ -1526,8 +1090,7 @@ _card_edge_depends() {  # <plan> — rewrites field 4 of every WCARD_TROW entry
   done < <(printf '%s\n' "$out")
 }
 
-# The writer ceiling the chain is scheduled under: the plan's writer budget, or with none
-# declared the row count, so the schedule is not capped.
+# The writer budget, or with none the row count.
 _card_chain_ceil() {  # <plan>
   local ceil="$WCARD_WRITERS"
   case "$ceil" in ''|*[!0-9]*|0) _card_units_rows "${1:-}"; ceil="$(printf '%s' "$CARD_UROWS" | grep -c .)" ;; esac
@@ -1535,10 +1098,7 @@ _card_chain_ceil() {  # <plan>
   printf '%s' "$ceil"
 }
 
-# The wave card's width block: the chain, its minutes, the peak width against the writer
-# budget, and the per-batch widths, all from the one derived graph. With no writer budget the
-# line says the budget is absent. `_card_chain` has run already (its edges fill the Tasks
-# block's depends column, printed above this one) and left its status in CARD_CHAIN_RC.
+# The chain, its minutes, the peak against the writer budget, and the batch widths; `_card_chain` has run.
 _card_chain_block() {  # <plan>
   local plan="$1" w="$WCARD_WRITERS" chain peak
   printf '  Chain and width\n'
@@ -1560,32 +1120,17 @@ _card_chain_block() {  # <plan>
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
-# ── INHERITED DEFERRALS ─────────────
-#
-# A DEFERRAL IS FACED AGAIN. Close-out writes every open deferral under `## Deferrals` of the run's
-# continuation, `record/<wave slug>/continuation.md` under the docs root (a tree `archive_run`
-# never moves), one line each:
+# ── Inherited deferrals. Close-out writes each open deferral under `## Deferrals` of
+# `record/<wave slug>/continuation.md`:
 #
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 #
-# The next wave's Step 1 card lists every one until the requirements file's `## Inherited
-# deferrals` section disposes of it with exactly one of three lines, `<id>` being `<record>#<n>`:
+# The requirements file's `## Inherited deferrals` disposes of one, `<id>` being `<record>#<n>`, by:
 #
 #     adopted: <id> as REQ-<n>   ·   again: <id>   ·   closed: <id> <reason>
 #
-# Any other line there disposes of nothing, so its deferral stays on the card. A disposal naming an
-# id the continuation does not carry disposed of nothing either, and the card refuses rather than
-# let the user believe a debt was settled.
-#
-# THE PREDECESSOR IS THE NEWEST CONTINUATION under the docs root, by mtime ("the next wave's Step 1
-# card reads the newest continuation", D21), and never the run's own. A requirements file is named
-# `<wave slug>.requirements.md`, so the run's own continuation is `record/<that slug>/continuation.md`;
-# it is skipped however new it is, because close-out reads through this same function and the
-# run's own continuation may already be written when it does.
-#
-# ONE READER, TWO CALLERS. `step1` counts the lines by disposal; close-out calls `card.sh inherited
-# <requirements file>` and carries the `again` and `open` ones into the new continuation. The card
-# and the carry cannot disagree about what was left open, because they are one reading.
+# A disposal naming an id not carried is refused. The predecessor is the newest continuation by mtime, never the
+# run's own. `step1` and close-out's `card.sh inherited` read through one function, so they agree.
 _card_predecessor() {  # <docs root> <own wave slug> -> the newest other continuation, or nothing
   local f best=""
   for f in "$1"/record/*/continuation.md; do
@@ -1607,15 +1152,9 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
     /^closed:[ \t]+[^ \t]+#[0-9]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0 }' "$1"
 }
 
-# _card_inherited <requirements file> -> one `<open|adopted|again|closed>\t<deferred line>` per line of
-# the predecessor's `## Deferrals`, in its order and as written, then one `unknown\t<disposal line>`
-# per disposal naming none of them. The first disposal of an id is the one that counts.
-#
-# A CARRIED DEBT LINE is read beside them: `debt: <concept> <kind> "<sites>"
-# touches=<N> raised-by=<record> from=<wave>`, close-out's co_debts form, prints `open\t<line>`, so the
-# Step 1 card counts it. One that does not parse (lib/debt.sh `DEBT_LINE_ERE`, wave-36 T13) prints
-# `unknown\t<line>`. No disposal reaches it: it names
-# no id, and it is faced by `session-poker.sh debt adopt`, which writes it into the run's ledger.
+# _card_inherited <requirements file> -> `<open|adopted|again|closed>\t<deferred line>` per predecessor line, then
+# `unknown\t<disposal line>` per disposal naming none (the first disposal of an id counts). A `debt:` line prints
+# `open`, or `unknown` when `DEBT_LINE_ERE` refuses it.
 _card_inherit_from() {  # <requirements file> -> the continuation its run inherits from, or nothing
   local root slug
   root="$(_card_plan_root "$1")"
@@ -1651,7 +1190,6 @@ _card_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-# THE REFUSAL IS EXIT 2 WITH NOTHING ON STDOUT: the disposal is checked before the card's first line.
 _card_inherit_refuse() {  # <the disposal line>
   printf 'card.sh: step1 refused — a disposal names a deferral the newest continuation does not carry\n  %s\n' \
     "$1" >&2
@@ -1664,19 +1202,8 @@ _card_debt_refuse() {  # <the debt line>
   exit 2
 }
 
-# ── THE CONFIGURATION CARD, STEP 0'S OWN STOP ──────
-#
-# TWO STOPS, BECAUSE THEY ARE TWO DECISIONS. Wave 38 folded Step 0's settings into the requirements
-# card as its first section, so one reply approved both. The user reopened it: "I didn't want to
-# eliminate step 0 configuration card. That's different than requirements. It doesn't make sense to combine
-# them." `step0 <plan>` renders the card in the 1.20.0 shape (Purpose, Seed, Run, Branches, Paths, Shape, Gates,
-# Models, the question), and what the fold kept stays: it is RENDERED from the plan's frontmatter, never typed by
-# the model, so what is shown is what was written. Every row folds through `_card_labelled` when it does not
-# fit, and an absent value prints `unknown` rather than dropping its line. `step1` prints none of it.
-#
-# THE SOURCE IS THE PLAN BESIDE THE REQUIREMENTS FILE: `<docs root>/plans/<the requirements
-# file's directory name>/<stem>.plan.md`, the file Step 0 wrote. A plan given as the artifact (task scale)
-# is its own source; with no such plan the artifact's own frontmatter answers.
+# ── The Step 0 configuration card, from the frontmatter of the plan beside the requirements file
+# (`<docs root>/plans/<its directory name>/<stem>.plan.md`), or of the artifact itself.
 _card_config_src() {  # <artifact path as given> -> the file whose frontmatter the settings are read from
   local a="$1" root d cand
   case "$a" in *.plan.md) printf '%s' "$a"; return 0 ;; esac
@@ -1689,8 +1216,7 @@ _card_config_src() {  # <artifact path as given> -> the file whose frontmatter t
   printf '%s' "$a"
 }
 
-# A CONFIGURATION ROW KEEPS ITS TWO-SPACE SEPARATORS while it fits (`value  (scale default)`, the Step 0
-# layout), and folds through `_card_labelled`, which joins words by one space, only when it does not.
+# Two-space separators while it fits, else `_card_labelled`.
 _card_cfg_row() {  # <indent> <label> <text> <label width>
   _bionic_cols_into "$3"
   if [ $(( $1 + $4 + BIONIC_COLS )) -le "$BIONIC_LINE_WIDTH" ]; then
@@ -1706,8 +1232,7 @@ _card_fm() {  # <key> -> the settings source's value, or `unknown`
   printf '%s' "${v:-unknown}"
 }
 
-# A REVIEW FIELD IS `(from rigor)` WHILE IT HOLDS ITS LEVEL'S DEFAULT (lib/run.sh holds the defaults), and
-# `(set)` once the user set another; an absent field reads as the default, as every reader reads it.
+# `(from rigor)` while the field holds its level's default, `(set)` otherwise.
 _card_review_field() {  # <label> <value as written, or empty> <the level's default, or empty>
   local v="$2"
   [ -n "$v" ] || v="$3"
@@ -1728,7 +1253,6 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   scale="$(plan_frontmatter_get "$CARD_CFG" scale)"
   rig="$(plan_frontmatter_get "$CARD_CFG" rigor)"
   lvl="$(rigor_level "$rig" 2>/dev/null)"
-  # The branches are the plan's when it names them (`ready` and the walls read the plan).
   if [ "$CARD_CFG" != "$1" ]; then
     v="$(plan_working_branch "$CARD_CFG")"; [ -z "$v" ] || WCARD_WB="$v"
     v="$(plan_integration_branch "$CARD_CFG")"; [ -z "$v" ] || WCARD_IB="$v"
@@ -1749,7 +1273,6 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   _card_review_field fix-policy "$(plan_frontmatter_get "$CARD_CFG" fix-policy)" \
     "$([ -n "$lvl" ] && printf '%s' "$FIX_POLICY_DEFAULT")"
   _card_review_field fix-cap "$(plan_frontmatter_get "$CARD_CFG" fix-cap)" "$(fix_cap_default "$lvl" 2>/dev/null)"
-  # THE SCALE CARRIES ITS RECOMMENDATION: two sentences Step 0 wrote as `scale-recommendation:`.
   rec="$(plan_frontmatter_get "$CARD_CFG" scale-recommendation)"
   _card_cfg_row 4 scale "${scale:-unknown} — ${rec:-(no recommendation recorded)}" 16
   _card_cfg_row 4 name "$(_card_stem "$CARD_CFG")" 16
@@ -1791,11 +1314,9 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   v="answered from the run's workspace"
   [ -z "$root" ] || [ "$(config_value "$root" permission-answers "")" != false ] || v=off
   _card_cfg_row 4 permissions "$v" 14
-  # WHETHER A SEND CAN REACH THE PERSON, in the words every printer of an ask uses (lib/owed.sh `owed_unheard`).
   if bionic_need owed.sh owed_unheard && ! owed_unheard >/dev/null; then v=declared; else v="${OWED_UNHEARD:-none}"; fi
   _card_cfg_row 4 notify "$v" 14
-  # THE MODELS ARE model_plan's, AND A ROLE IT DOES NOT NAME RUNS AT ITS ROLE FILE'S MODEL (steps/0.md):
-  # each role file beside this script answers for the role model_plan leaves out, marked so.
+  # A role model_plan does not name shows its role file's model.
   printf '\n  Models\n'
   mp="$(plan_frontmatter_get "$CARD_CFG" model_plan)"
   v="$(_card_model_of "$mp" orchestrator)"
@@ -1812,12 +1333,7 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   done
 }
 
-# ── THE INHERITED LEFTOVERS, ONE LINE OF COUNTS ─────────────────────────────
-#
-# The card used to print every open line, 68 lines on wave-37's card. It counts them instead: every line
-# the newest continuation carries, then the adopted, carried (`again:`) and closed ones, and names the
-# section that holds the list, the continuation's `## Deferrals`. No line is printed; close-out's
-# readers (`card.sh inherited`, `inherited-debt`) are unchanged.
+# ── The inherited line: counts of the carried, adopted, again and closed lines, and where they are listed.
 _card_inherited_line() {  # <the _card_inherited reading> <artifact path as given>
   local root cont counts
   root="$(_card_plan_root "$2")"
@@ -1862,9 +1378,7 @@ _card_step1() {  # <citation path> <artifact path as given>
   printf 'explain <requirement> · explain not-doing · set <flag>=<value>\n'
 }
 
-# THE VIEWS OF THE REQUIREMENTS CARD: `explain <requirement>` prints what the card leaves out of
-# one requirement (its provenance and every criterion), `explain not-doing` the excluded items
-# whole. The requirement is named by its id or by the bare number.
+# `explain <requirement>` (id or bare number) or `explain not-doing`.
 _card_step1_view() {  # <artifact path as given> <args...>
   shift
   local key row id title
@@ -1902,17 +1416,7 @@ _card_step1_view() {  # <artifact path as given> <args...>
   _card_view_refuse "no requirement '$2' in the file" "step1 <requirements> explain <REQ-id> (REQ-id: ${id}) · step1 <requirements> explain not-doing"
 }
 
-# THE PARAGRAPH CARD IS FOR A DESIGN THAT IS ONE (D8), AND THE SHAPE FOLLOWS THE SPEC, NEVER
-# THE SCALE. A wave design is a document with decisions, an ownership
-# table and a test-design table, and the card renders those three batches. A task run may write
-# "a design paragraph per non-trivial task, in the session plan" (steps/2.md:60), and for that
-# spec there are no decisions to tabulate and no test design to count: the card shows the
-# paragraph, names the artifact, and asks its question, and does NOT offer `show tests` or
-# `explain <decision>`, because a card that offers an affordance over content it is not carrying
-# is the same lying surface the regression line was. But a task-scale run that writes the full
-# spec (waves 42 and 43 did) gets the full card: keying the shape on `scale:` alone drew the
-# paragraph over nine decisions and 37 tests, and the decisions reached the user by hand.
-# `_card_step2_paragraph` is the one test: no decision row and no test row.
+# The paragraph card, for a design with no decision and no test row: it offers no sub-view.
 _card_step2_paragraph() { [ "${#WCARD_DROW[@]}" -eq 0 ] && [ "${#WCARD_EROW[@]}" -eq 0 ]; }
 
 _card_step2_task() {  # <citation path>
@@ -1926,12 +1430,7 @@ _card_step2_task() {  # <citation path>
   printf '\n%s\n' "$CARD_Q_STEP2"
 }
 
-# THE DOCS ROOT, SPELLED THE WAY THE SPEC'S OWN PATH LINE IS. A frontmatter
-# `adrs:`, `design-ledger:` or `requirements:` value is written under the docs root
-# (`adrs/…`, `record/…`, `specs/…`), and the card prints every artifact by the path a reader
-# opens — project-relative, `.bionic/docs/…` by default. The root is the configured one
-# (`docs_root`, the reading every other caller uses), made relative to the project when it
-# sits under it and printed whole when it does not.
+# The docs root as a reader opens it: project-relative when under the project.
 _card_docs_prefix() {
   local root d
   root="$(project_root "$PWD" 2>/dev/null)"
@@ -1942,9 +1441,7 @@ _card_docs_prefix() {
   esac
 }
 
-# One frontmatter path, in full. Only a value that starts `specs/`, `adrs/` or `record/` gets
-# the root in front; anything else (already in full, or not under the docs root) is printed as
-# written, because a path the card rewrites by guess is a path nobody can open.
+# Only `specs/`, `adrs/` and `record/` values get the root in front; others print as written.
 _card_full_path() {  # <value> <docs prefix>
   case "$1" in
     specs/*|adrs/*|record/*) printf '%s/%s' "$2" "$1" ;;
@@ -1952,8 +1449,6 @@ _card_full_path() {  # <value> <docs prefix>
   esac
 }
 
-# A frontmatter value that names several paths joins them with " · "; each prints on a line of
-# its own under the label.
 _card_artifact_lines() {  # <label> <value> <docs prefix>
   local label="$1" v="$2" p
   [ -n "$v" ] || return 0
@@ -1964,11 +1459,7 @@ _card_artifact_lines() {  # <label> <value> <docs prefix>
   done < <(printf '%s\n' "${v// · /$'\n'}")
 }
 
-# ONE ARTIFACT LINE, HELD TO THE BUDGET. A path that fits prints whole after its
-# label. One that does not is cut after a `/` — the last one that still fits — and goes on under
-# the path's first column, so every piece is a whole directory name and the path reads off
-# top to bottom; a single name longer than the column is cut where the column ends. Paths are
-# measured in bytes, which is never less than their columns.
+# A path too long breaks after its last `/` that fits, continuing under its first column.
 _card_path_line() {  # <label> <path>
   local label="$1" rest="$2" ind avail head cut first=1
   ind=$(( 4 + ${#label} + 2 ))
@@ -1994,11 +1485,6 @@ _card_path_line() {  # <label> <path>
   done
 }
 
-# ONE CARD THE DESIGN IS APPROVED ON. The head says what is being built and why
-# it is shaped so (Goal, Approach, Risks); the tables below it say what is decided and
-# how each criterion is proven; the Artifacts say where each piece lives, by the path a reader
-# opens. Ownership and one requirement's tests are not on it — they are asked for, as the
-# sub-views the last line offers.
 _card_step2() {  # <artifact path>
   if [ "$CARD_SCALE" = "task" ] && _card_step2_paragraph; then _card_step2_task "$1"; return 0; fi
   local e dp
@@ -2037,10 +1523,7 @@ _card_step2() {  # <artifact path>
   printf 'show tests <req> · explain <decision> · show ownership\n'
 }
 
-# One entry of a block (a risk, a Not Doing item, a criterion): its first line flush at the block's
-# indent, every continuation line two columns further in, so one entry is one visible unit. It is
-# drawn whole, with no cap on its length. The fold budget is the continuation's (the narrower),
-# which leaves the first line two columns of slack.
+# One entry: its first line at the indent, continuations two columns in, drawn whole.
 _card_entry() {  # <text>
   local line first=1
   while IFS= read -r line; do
@@ -2053,22 +1536,15 @@ _card_entry() {  # <text>
   done < <(bionic_wrap "${1:-}" $(( BIONIC_LINE_WIDTH - 6 )))
 }
 
-# ── THE STEP-2 SUB-VIEWS ───────────────────────────────────────
-# `card.sh step2 <spec> ownership` is the Ownership table and nothing else; `… tests <REQ>` is
-# one requirement's Test design rows. Both read the same parse the whole card reads, and the
-# table goes through the same row kind it always did.
+# ── The Step-2 sub-views, over the whole card's parse.
 _card_step2_ownership() {
   CARD_ROWS=( ${WCARD_OROW[@]+"${WCARD_OROW[@]}"} )
-  # A table with the `reuses` column sends five cells a row (see the awk's own-table arm): the
-  # reuses cell goes on a second line under its row, in the kind that carries one.
   case "${CARD_ROWS[0]:-}" in
     *"$CARD_TAB"*"$CARD_TAB"*"$CARD_TAB"*"$CARD_TAB"*) _card_render_batch ownership-reuses ;;
     *) _card_render_batch ownership ;;
   esac
 }
 
-# A labelled line at an indent: the label once, padded, then the text folded in the column
-# that is left, continuation lines under the text.
 _card_labelled() {  # <indent> <label> <text> [<label width, 12 by default>]
   local ind="$1" label="$2" text="$3" line first=1 lw="${4:-12}"
   while IFS= read -r line; do
@@ -2095,14 +1571,12 @@ _card_step2_tests() {  # <REQ id>
   done
 }
 
-# A SUB-VIEW THE CARD DOES NOT HAVE is one line on stderr and exit 2 (not 64: the artifact was fine,
-# the request was not), with the forms the card does offer.
+# Exit 2, not 64: the artifact was fine, the request was not.
 _card_view_refuse() {  # <what was wrong> <valid forms>
   printf 'card.sh: %s — valid forms: %s\n' "$1" "$2" >&2
   exit 2
 }
 
-# THE REFUSAL IS ONE LINE AND EXIT 2 (not 64: the artifact was fine, the request was not).
 _card_step2_refuse() {  # <what was wrong>
   local ids="" row r
   for row in ${WCARD_EROW[@]+"${WCARD_EROW[@]}"}; do
@@ -2113,8 +1587,7 @@ _card_step2_refuse() {  # <what was wrong>
   _card_view_refuse "$1" "step2 <spec> · step2 <spec> ownership · step2 <spec> tests <REQ-id>${ids:+ (REQ-id: ${ids})} · step2 <spec> explain <D-id>"
 }
 
-# `step2 <spec> [ownership | tests <REQ-id>]`, the arguments after the artifact. The paragraph
-# card offers neither view, so it refuses both; a task-scale spec holding the tables has them.
+# A paragraph card refuses every view.
 _card_step2_view() {  # <artifact path as given> <args...>
   shift
   local view="${1:-}" known=0 row r
@@ -2138,8 +1611,6 @@ _card_step2_view() {  # <artifact path as given> <args...>
   esac
 }
 
-# `explain <decision>`: the title, the detail the card leaves out, and the two columns the card
-# prints beside it. The decision is named by its id or by the bare number.
 _card_step2_explain() {  # <D-id or number>
   local key="$1" row
   case "$key" in D*) ;; *) key="D${key}" ;; esac
@@ -2160,19 +1631,9 @@ _card_step2_explain() {  # <D-id or number>
   _card_step2_refuse "no decision '$1' in the Decisions"
 }
 
-# TWO PATHS, AND THEY ARE NOT THE SAME PATH. `$1` is the CITATION — the
-# project-root-relative spelling the Artifacts block prints — and `$2` is the path as
-# the caller gave it, which is what the regression and the batch widths must be read from:
-# a citation is for a reader to open, and `.bionic/docs/plans/…` resolves against the
-# renderer's own cwd rather than against the plan.
-#
-# STEP 3 APPROVES THE PLAN AND THE MATRIX ONLY. The design was approved on the
-# Step-2 card, so this card cites it by path and repeats neither its purpose (the Goal paragraph)
-# nor its test counts. What it adds is the plan's own shape: each task with the criteria it
-# serves, and the longest chain and the peak width the derived graph gives, at every scale.
+# `$1` is the citation printed; `$2` the path as given, which the plan readers resolve.
 _card_step3() {  # <citation path> <artifact path as given>
-  # THE CHAIN IS ASKED BEFORE THE TASKS ARE RENDERED: its edges are the depends column, and the
-  # graph is fetched once for both.
+  # The chain first: its edges are the depends column.
   CARD_CHAIN_RC=0
   _card_chain "$2" "$(_card_chain_ceil "$2")" || CARD_CHAIN_RC=1
   _card_edge_depends "$2"
@@ -2183,8 +1644,6 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_render_batch task
   printf '\n'
   _card_chain_block "$2"
-  # THE RIGOR HAS A LINE OF ITS OWN: its label and meaning do not fit beside a configured regression
-  # inside the line budget, and the level is what the approval reads at a glance.
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
@@ -2193,9 +1652,6 @@ _card_step3() {  # <citation path> <artifact path as given>
   printf 'show task <n> · explain <decision>\n'
 }
 
-# THE TASK ROWS: the title alone, `serves` in a column of its own, the depends cell with each run of
-# three or more consecutive ids folded to a range, and the role the task asks for; the task's sentence
-# goes under the row. The whole cell is `show task`'s.
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
   local row serves
   CARD_ROWS=()
@@ -2206,21 +1662,14 @@ _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
   done
 }
 
-# THE ROLE A TASK ASKS FOR is the one its cell's complexity tag names: the plan step tags every step-four task
-# `complexity: complex` or `complexity: standard`, and the agent column says who is asked, so the person approving a
-# plan sees it before anything launches. Which kinds draw a role from the tag, and the role each tag names, are
-# lib/units.sh `units_kind_role`'s, which the start verb reads too; every other kind, a cell with no tag, or a word
-# the step does not define draws the dash: no role is guessed. A launch in the log names the writer that came, not
-# the role, and is not read here.
+# The role is `units_kind_role`'s; no role is guessed.
 _card_task_role() {  # <kind> <Tasks cell> -> senior-implementor, implementor or —, on stdout
   local r
   r="$(units_kind_role "${1:-}" "${2:-}")"
   printf '%s' "${r:-—}"
 }
 
-# Consecutive ids in a depends cell are one range: four ids in a row print as the first and the last
-# joined by an en dash. A run of two stays two ids, and ids that skip stay as written, so the cell
-# never says a task is depended on that is not.
+# Three or more consecutive ids fold to `first–last`; two stay two, gaps stay as written.
 _card_range() {  # <depends cell> -> the cell, runs of three or more folded
   local cell="$1" re='^([A-Za-z]+)([0-9]+)$' rest tok i=0 j k n m out="" part
   local -a t=()
@@ -2249,8 +1698,6 @@ _card_range() {  # <depends cell> -> the cell, runs of three or more folded
   printf '%s' "$out"
 }
 
-# `show task <n>`: the whole Tasks cell, folded, under the task's id. The task is named by its id
-# or by the bare number.
 _card_step3_view() {  # <artifact path as given> <args...>
   shift
   local key row
@@ -2271,19 +1718,13 @@ _card_step3_view() {  # <artifact path as given> <args...>
   _card_view_refuse "no task '$2' in the plan" "step3 <plan> task <n> (task: ${row})"
 }
 
-# ── THE REVIEW RIGOR, PRINTED ─────────────────────────
-#
-# A level prints as `review rigor: <level> (<one|two> independent mind[s])`, `single` or `double`.
-# A plan that declares no rigor, or a word that is no level (a word before 1.14.0 among them), says
-# so in place of the level.
+# ── The review rigor: `review rigor: <level> (<one|two> independent mind[s])`, or what the word is not.
 _card_rigor_line() {  # <rigor word, as the plan carries it> -> the Verification block's rigor phrase
   [ -n "${1:-}" ] || { printf 'review rigor: not declared'; return 0; }
   rigor_print "$1" 2>/dev/null || printf "review rigor: '%s' is no level (%s)" "$1" "$(write_gate_or "$WRITE_GATE_RIGORS")"
 }
 
-# A SECOND LINE WITH NO CELL AND NO LABEL WOULD PRINT AS A BLANK LINE, and a blank line inside a
-# section reads as the section's end; so it is not drawn. A labelled second line (`reuses`) is
-# never blank and draws as it always did.
+# A blank second line reads as the section's end, so it is not drawn.
 _card_line2_blank() {  # reads _card_b[] and CARD_FMT_2 -> 0 when the row's second line would be blank
   local c lit
   for c in ${_card_b[@]+"${_card_b[@]}"}; do [ -z "$c" ] || return 1; done
@@ -2292,14 +1733,7 @@ _card_line2_blank() {  # reads _card_b[] and CARD_FMT_2 -> 0 when the row's seco
   [ -z "${lit//[[:space:]]/}" ]
 }
 
-# ── ONE BATCH, RENDERED ──────────────────────────────────────────────────────
-#
-# EVERY ROW IS READ BEFORE ANY ROW IS RENDERED. A batch's per-column
-# widths cannot be known until the LAST row has been seen, so the first row
-# cannot be padded — or its header labelled — until then either. Both callers
-# (the TSV verb and the three whole-card verbs) come through here, which is what
-# makes AC-10.3's byte-identity structural rather than a coincidence two code
-# paths have to keep agreeing on.
+# ── One batch: every row is read before any renders, since the widths need the last row.
 _card_render_batch() {  # <kind> — renders CARD_ROWS[], already set
   _card_spec "$1" || return 1
   _card_compute_batch_widths
@@ -2323,21 +1757,9 @@ _card_render_batch() {  # <kind> — renders CARD_ROWS[], already set
   return 0
 }
 
-# ── WHAT THE PERSON OWES ─────────────
-#
-# A STEP CARD LEAVES THE PERSON A DECISION, so the card is where the need is declared: a whole
-# card rendered for the session's own run opens `approve:step<n>` on the person's ledger
-# (lib/owed.sh), titled for a push and carrying the one question the card printed, and the Stop
-# that ends the turn sends it at least once (lib/stop.sh). Rendering a card closes the earlier steps'
-# items, since a later card is shown only once the earlier one was answered; the Stop closes
-# them all once the plan carries `approved-by:`. The question strings live here, once, and are
-# what both the card and the item print.
-#
-# ONLY THE SESSION'S OWN RUN. The artifact must be the plan the session is bound to, or share
-# its stem (`wave-01-x.requirements.md` and `wave-01-x.spec.md` beside `wave-01-x.plan.md`), so a
-# card rendered over another run's artifacts (a suite's fixtures, a reader comparing waves)
-# opens nothing. No session id, no binding, no library: nothing is opened, and in every case the
-# card prints exactly what it printed before and exits as it did; the ledger is written silently.
+# ── What the person owes: a whole card for the session's own run (the bound plan, or its stem) opens
+# `approve:step<n>` on the person's ledger with the card's question, closing the earlier steps' items; nothing else
+# changes what the card prints.
 CARD_Q_STEP0='Do you approve this configuration? Reply "approved" to approve it.'
 CARD_Q_STEP1='Do you approve these requirements? Reply "approved" to approve it.'
 CARD_Q_STEP2='Do you approve this design? Reply "approved" to approve it.'
@@ -2354,17 +1776,9 @@ _card_stem() {  # <path> -> the name without `.<kind>.md`: wave-01-x.plan.md -> 
   printf '%s' "${b%.*}"
 }
 
-# WHETHER THE APPROVAL IS ALREADY RECORDED. A card is a question only while its answer is owed, and the run's log
-# says whether it is, as the reader answers it over the proof library's kept fold: a step below the reader's step
-# was answered to get past it, and an approval of this step or a later one standing answers this one (the plan's
-# approval is Step 3's, which the Stop's sweep takes for every step). A cancelled approval stands no more, so the
-# card asks again whatever the plan's own text still says. A dispatched writer checking its exit asks nobody
-# anything, so a render under a writer's name owes nothing either. The writer is told where the renderer
-# stands, as the gate tells it: the `bionic-agent` marker in the git directory of the linked tree it runs
-# in. The artifact's directory is not asked, because a bound plan resolves under the project's root and a
-# writer's tree never holds it. The agent name in the environment is not asked either: a suite run through
-# the runner inherits it, and a fixture's card would then open nothing for any writer who ran that suite.
-# A render that reopened any of these put "Blocked on you" on the sitrep for an answer already given.
+# Settled when the reader holds this step's or a later approval, or a later step; a render in a dispatched writer's
+# linked tree (its `bionic-agent` marker) owes nothing; the environment's agent name is not asked, since a suite
+# run inherits it.
 _card_writer() {  # -> 0 when the working tree is a linked tree marked with a dispatched writer's name
   local gitdir
   gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
@@ -2418,22 +1832,10 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
   return 0
 }
 
-# ── WHETHER THE RELEASE APPROVAL CARD MAY RENDER ───────────────────────────────
-#
-# The page itself is `session-poker.sh release-approval`; this file keeps the one owner of the three facts it is
-# refused on, because the tick asks them too. `early <plan>` asks, cheapest first: an open reader row on the
-# session's roster (an auditor or a critic, not acked) or a reader row past the landed release whose reading is not
-# registered, an owed reading unregistered at the working head
-# (lib/units.sh `_units_readings_state`, the tick's own reading), and the check-only advance to 6, 7 and 8, asked of the
-# advance's own judge once for the three (`session-poker.sh judge 6 7 8`, each answer what `current <N> --check` prints;
-# each step's code is read from the judge's closing line and its verdict line is the reason, never a second judgment
-# here). On the first that fails it prints `CARD-EARLY — <reason>` on stderr and exits 0, an ordinary answer a caller
-# reads by that line. When all three hold it exits 0 and prints,
-# on stdout, one `settles: <key>` line per item a red check owes that the page settles with a decision of the
-# user's (`waive:<question>` or `row:<AC>`), so the page opens each on the person's ledger.
-#
-# THE SESSION'S OWN RUN. The checks act on the run the session is bound to, so a plan that is not that run is
-# refused by name rather than judged against another run's advances.
+# ── Whether the release approval card may render. `early <plan>`, for the session's bound run, asks cheapest first:
+# (1) an open auditor or critic, or a reader row past the release unregistered; (2) an owed reading unregistered at
+# the head; (3) the advances to 6, 7 and 8, one ask of the judge. The first that fails prints `CARD-EARLY —
+# <reason>` on stderr, exit 0; else one `settles: <key>` line per item the page settles with the person's decision.
 _card_early_ctx() {  # <plan as given> -> 0 and the CF_* context, or 1 and CF_ERR
   local bound=""
   CF_ERR=""
@@ -2459,14 +1861,12 @@ _card_early_ctx() {  # <plan as given> -> 0 and the CF_* context, or 1 and CF_ER
 }
 
 _card_poke() {  # <verb> <args...> -> the poker's output, stdout and stderr, run as this session in the run's root; its rc
-  # The readings a tick handed this check are its alone: each advance's check judges for itself.
   ( cd "$CF_ROOT" && exec env -u UNITS_LIVE_HEAD -u UNITS_READINGS_STATE CLAUDE_CODE_SESSION_ID="$CF_SID" "${BASH:-bash}" "$CF_POKER" "$@" ) 2>&1
 }
 
 _card_early() {  # -> 0 when the page may render; 1 and CARD_EARLY_WHY on the first of the three facts that fails
   local roster ledger names n type st q head8 out rc line
   CARD_EARLY_WHY=""
-  # (1) AN OPEN READER: the roster's open names (lib/roster.sh, the one closing rule), each read by its latest row's role.
   roster="$(roster_path "$CF_ROOT" "$CF_SID")"
   if [ -f "$roster" ] && [ ! -L "$roster" ]; then
     ledger="$(roster_ack_ledger "$roster")"
@@ -2489,9 +1889,6 @@ _card_early() {  # -> 0 when the page may render; 1 and CARD_EARLY_WHY on the fi
 $names
 CF_OPEN
   fi
-  # A READER ROW PAST THE LANDED RELEASE (lib/units.sh `units_post_readers`), pending or active, holds the page until
-  # its reading is registered, even before it is dispatched: what landed after the release is read before the person
-  # is asked. Once registered, the piece reading carries its question's chain to the head, so no waiver is put for it.
   while IFS='	' read -r n st q; do
     case "$st:$q" in
       pending:unread|active:unread) CARD_EARLY_WHY="review row $n reads what landed after the release, and its review is not registered"; return 1 ;;
@@ -2499,10 +1896,7 @@ CF_OPEN
   done <<CF_POST
 $(units_post_readers "$CF_PLAN" 2>/dev/null)
 CF_POST
-  # (2) A READING UNREGISTERED AT THE HEAD: facts_state's review lines at the branch ref, as the tick reads them.
-  # A failing reading is registered; the advance's check below is what refuses it. The tick hands the answer its
-  # `sched_live_head` already got, with the head it was asked at; this reads it when that head is this one, and
-  # asks the judge itself otherwise.
+  # A failing reading is registered; its advance refuses it. The tick's answer is reused at this head.
   head8="$CF_HEAD8"
   if [ -n "${UNITS_READINGS_STATE:-}" ] && [ "${UNITS_LIVE_HEAD:-}" = "$CF_HEAD" ]; then
     st="$UNITS_READINGS_STATE"
@@ -2518,13 +1912,7 @@ CF_POST
       *) CARD_EARLY_WHY="the reviews cannot be judged at $head8: $st"; return 1 ;;
     esac
   fi
-  # (3) THE ADVANCES TO 6, 7 AND 8, CHECKED BY THE ADVANCE'S OWN JUDGE. One ask of the judge (`judge 6 7 8`,
-  # hooks/poker/judge.sh `advance_judge`) answers the three in one process, each step's answer the lines its checked
-  # advance prints, closed by `judged <N> exit <rc>`. A red check is early unless every refusal it prints is one the
-  # page settles with a decision (`_card_settles`): its lines are read as the judge printed them, never judged again
-  # here. The card reads the judge's text alone, never its exit: the judge exits 0 for a step that would refuse, as
-  # that is an answer, so only the closing line carries the step's code. A step the ask did not close is no answer and
-  # reads as one the judge could not deal (2), its whole output the reason.
+  # Only the closing `judged <N> exit <rc>` line carries a step's code; a step not closed reads as 2.
   CF_SETTLE=""
   local judged
   judged="$(_card_poke judge 6 7 8)"
@@ -2543,27 +1931,19 @@ CF_POST
   return 0
 }
 
-# _card_t4_confirm_key -> the key a T4 row's block carries beside `evidence:`, the user's confirmation of the row's own
-# check, as walls.sh `keys_for_tier` names it; nothing when walls.sh cannot be loaded, so the refusal stays early.
+# The confirmation key of a tier-4 row, as walls.sh `keys_for_tier` names it.
 _card_t4_confirm_key() {
   ( bionic_need walls.sh keys_for_tier || exit 1
     for _ck in $(keys_for_tier T4); do [ "$_ck" = evidence ] || { printf '%s' "$_ck"; break; }; done )
 }
 
-# _card_judge_line <function> -> the format of a refusal `current 8` prints about the release approval, as the judge
-# spells it (hooks/poker/judge.sh `cur8_unapproved_line` while it is missing, `cur8_stale_line` while the head has
-# moved past it), read from the judge beside CF_POKER. judge.sh defines functions only, so sourcing it in a subshell
-# runs nothing and defines nothing here. Nothing when the judge cannot be read, and then no line is settled as that
-# refusal, so the page stays early.
+# A release-approval refusal's format, from judge.sh in a subshell.
 _card_judge_line() {
   ( . "${CF_POKER%/*}/poker/judge.sh" >/dev/null 2>&1 && declare -F "$1" >/dev/null 2>&1 || exit 1
     "$1" )
 }
 
-# _card_review_fact, _card_review_failing -> the fact of the evidence gate's refusal while an owed review question is
-# unanswered, and the printf format of its line for a question whose newest review fails, as the wall spells them
-# (payload/scripts/lib/walls.sh `eg_review_unanswered_fact`, `eg_review_failing_line`), read in a subshell. Nothing
-# when walls.sh cannot be loaded, and then no line is settled as that refusal, so the page stays early.
+# The evidence gate's spellings for an unanswered and a failing review, from walls.sh.
 _card_review_fact() {
   ( bionic_need walls.sh eg_review_unanswered_fact || exit 1
     eg_review_unanswered_fact )
@@ -2573,17 +1953,13 @@ _card_review_failing() {
     eg_review_failing_line )
 }
 
-# _card_live_exit -> the repair the evidence gate gives a criterion live past the step that owes it, pending or blocked
-# and owed now, as the wall spells it (payload/scripts/lib/walls.sh `matrix_live_row_exit`), with %s where it names
-# the criterion. Nothing when walls.sh cannot be loaded, and then no refusal is settled as that one, so the page stays
-# early.
+# The evidence gate's repair for a live criterion, %s the criterion, from walls.sh.
 _card_live_exit() {
   ( bionic_need walls.sh matrix_live_row_exit || exit 1
     matrix_live_row_exit '%s' )
 }
 
-# _card_fmt_is <format> <line> -> 0 when <line> is <format> with each %s standing for any text. Each piece between the
-# placeholders is matched as a literal, so no character of the judge's words is read as a pattern.
+# 0 when <line> is <format>, each %s any text and every other piece a literal.
 _card_fmt_is() {
   local f="$1" l="$2" m='%s' p
   [ -n "$f" ] || return 1
@@ -2603,29 +1979,11 @@ _card_fmt_is() {
   [ -z "$l" ]
 }
 
-# _card_settles <a red check's output> -> 0 when each refusal it prints is settled by a decision the page puts, the
-# items appended to CF_SETTLE (`waive:<q>`, `row:<AC>`); 1 at the first refusal none settles. THE PAGE'S OWN
-# DEFAULTS: a matrix row the auditor has not confirmed, or one that awaits its person's confirmation, the judge's two lines
-# (`cur8_unruled_line`; waived with the user's words, `waive <AC>`), a T4 row whose
-# user has not yet confirmed its check, its block's confirmation still a placeholder (confirmed, `approve <AC>`, or
-# waived), a criterion owed now that nothing discharged, which the dry commit refuses with the wall's repair for a
-# live row on the line after its refusal (`_card_live_exit`; waived with the user's words, `waive <AC>`, or run), and
-# a question whose newest reading fails (`waive <q>`). A placeholder of any other key is early: it is
-# evidence that was never recorded. The judge's unproved regression, a head with no pass at it whose floor its
-# landings cover or no run reaches, is the page's own decision too (`approve:merge-unproved`, lib/proof.sh
-# `proof_merge_ask`); an owed floor is no decision and stays early. Anything else the check prints is
-# early: a missing or red whole run (the regression is run before review and is never waived), a missing proof, another refused dry commit, an uncovered or
-# absent reading, a declared check or debt not held, a judge that could not deal the plan. The dry commit stops at
-# its first refusal, so a check names one wall at a time; the judge at 8 runs no dry commit and names every fact it
-# finds, and the rows are read from the matrix, so the page puts each of them whichever refusal the dry commit
-# stopped on. In the release order the advance to 8 refuses first on the missing release approval (no `approved:
-# release` line, or one naming no head) or on a stale one (its head moved past by code or a release-set file), before
-# it reads any other fact: that approval is the page's own decision, given again at the new head when it is stale, so
-# either refusal is settled (`approve:release`) and the page is early only for what the advances to 6 and 7 print.
-# Each refusal is known by the judge's own format (`_card_judge_line`), never by a second spelling of its words here. The advance
-# prints no refusal for the merge approval, so none is read here. The wall's refusal for an unanswered review question,
-# and its line for a failing one, are known the same way, by the wall's own spellings (`_card_review_fact`,
-# `_card_review_failing`).
+# _card_settles <a red check's output> -> 0 when every refusal is one the page settles, the items appended to
+# CF_SETTLE: an unconfirmed or awaiting matrix row, a tier-4 row whose confirmation is a placeholder, a live criterion
+# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); the unproved regression
+# (`approve:merge-unproved`); a missing or stale release approval (`approve:release`). 1 on anything else. Each
+# refusal is known by its owner's format.
 _card_settles() {
   local l q k judge=0 reading=0 any=0 held=0 unap stale rfact rfail live await
   local -a _cs_f=()
@@ -2652,8 +2010,6 @@ _card_settles() {
         q="${l#bionic: commit refused — }"; k="${q#* has placeholder }"; k="${k%% evidence (*}"; q="${q%% *}"
         [ "$k" = "$(_card_t4_confirm_key)" ] || return 1
         CF_SETTLE="${CF_SETTLE}row:$q"$'\n'; any=1 ;;
-      # Any other refusal of the dry commit is held, and is the page's only when the repair it prints is the wall's for
-      # a live row: the person waives that criterion or it is run, the decision the page puts for a row not run.
       "bionic: commit refused — "*) [ -n "$live" ] || return 1; held=1 ;;
       "Fix: "*)
         [ "$held" = 1 ] || continue
@@ -2686,37 +2042,20 @@ CF_CHECKED
   [ "$held" = 0 ] && [ "$any" = 1 ]
 }
 
-# ── THE RELEASE APPROVAL CARD ────────────────────────────────────────────────
-#
-# The release-approval verb (hooks/poker/plan.sh) gathers what the run reached and what is the user's; this file
-# draws it, so the release card folds at the width every other card folds at and no second renderer drifts from it.
-# The facts come on stdin, one per line, a tag then its fields, every field separated by a tab:
+# ── The release approval card, from the facts hooks/poker/plan.sh gathers, one per line on stdin, tab-separated:
 #
 #   title       <project> <release> <clock> <head8> <tasks landed> <tasks>
-#   early       <why the card is early>          preview          (a fact each, at most once)
-#   criteria    <in the matrix> <waived by you>  miss <AC>        (a miss per criterion not proved)
-#   owed        <AC> <close|later>               (one per criterion owed by the close or at a later step: pending,
-#               neither proved nor a decision)
-#   check       <path>                           (one per file of the declared release check the release changes)
-#   aside       <an item of the user's outside the run>
+#   early       <why>    preview    criteria <in the matrix> <waived>    miss <AC>    owed <AC> <close|later>
+#   check       <path>   aside <item>    reply <word for the first decision's other choice>
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
-#               (kind `unproved`, the merge without a pass at this head, draws its default as none: taking it records
-#               nothing)
-#   reply       <the word a reply names the first decision's other choice by>
 #   goal        <status> <mark> <name> <reading> <evidence>
-#   sofar | handholds | ratio | acceptance | regression | review   <the line, as the verb words it>
-#               (ratio may come more than once: each is one line the release check printed, drawn in order)
-#   findings    <n> <fixed> <awaiting your decision> <carried> <the rows that fix them, space-separated>
-#               [<the carried findings no deferral in the run's log holds, `<question> #<n>`, `;`-separated>]
-#   finding     <F|A|C|R> <severity> <sentence>          (R: carried by its record alone)
+#   sofar | handholds | ratio | acceptance | regression | review   <the line>
+#   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
+#   finding     <F|A|C|R> <severity> <sentence>
 #
-# Decisions, misses, goals, reviews and findings print in the order they came. A fact the renderer does not know,
-# or no title, refuses the card (64, nothing drawn): a card that silently dropped a fact would ask the user to
-# approve less than the record holds.
+# Lists print in the order they came. An unknown fact, or no title, refuses the card (64).
 
-# A line folded at BIONIC_LINE_WIDTH: a wider one breaks at its last space that fits, each continuation opening on
-# <hang> spaces. Unlike bionic_wrap it keeps the spaces inside the line, which align a finding under its severity
-# code. A word wider than the room prints whole.
+# Folded at BIONIC_LINE_WIDTH, continuations on <hang> spaces, the line's own spaces kept.
 _card_hang() {  # <hang> <text>
   local text="${2:-}" pad lead rest word line more=1
   _bionic_cols_into "$text"
@@ -2789,9 +2128,6 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
   [ "$title" = 1 ] || { printf 'card.sh: release: no title fact, so there is no card to draw\n' >&2; return 64; }
 }
 
-# The Bottom line: whether every check holds, what the release changes of its own check, the criteria not proved,
-# what is owed, the recommendation. One phrase per decision, the rows' said once per choice over their criteria, the
-# approvals given last.
 _card_release_bottom() {
   local i p l n
   local -a ph=() ap=() cf=() wv=() rn=() nums=()
@@ -2802,7 +2138,6 @@ _card_release_bottom() {
   if [ "${#RL_MISS[@]}" -gt 0 ]; then
     l="$(english_plural "${#RL_MISS[@]}" criterion criteria) not proved: $(english_list 6 "${RL_MISS[@]}")"
     for p in "${RL_MISS[@]}"; do n="$(_card_release_dec_of "row:$p")" && nums[${#nums[@]}]="$n"; done
-    # A run of decision numbers is said as a range.
     if [ "${#nums[@]}" -eq 1 ]; then l="$l (decision ${nums[0]})"
     elif [ "${#nums[@]}" -gt 1 ]; then
       n="${nums[$(( ${#nums[@]} - 1 ))]}"
@@ -2811,8 +2146,7 @@ _card_release_bottom() {
     fi
     _card_hang 2 "- $l."
   fi
-  # A CRITERION OWED BY THE CLOSE OR AT A LATER STEP IS PENDING: it is named as owed, and the line that says the
-  # criteria are proved speaks of the others alone, so the card never says all are while the reader answers one pending.
+  # A criterion owed later is named as owed, apart from the proved line.
   [ "${#RL_OWC[@]}" -eq 0 ] || _card_hang 2 "- $(english_plural "${#RL_OWC[@]}" criterion criteria) owed by the close: $(english_list 6 "${RL_OWC[@]}")."
   [ "${#RL_OWL[@]}" -eq 0 ] || _card_hang 2 "- $(english_plural "${#RL_OWL[@]}" criterion criteria) owed at a later step: $(english_list 6 "${RL_OWL[@]}")."
   n=$(( ${#RL_OWC[@]} + ${#RL_OWL[@]} )); l=""; [ "$n" -eq 0 ] || l=" other"
@@ -2821,8 +2155,6 @@ _card_release_bottom() {
   elif [ "$RL_ACW" -gt 0 ]; then _card_hang 2 "- Every$l criterion is proved or waived by you."
   elif [ "$RL_ACT" -gt 0 ]; then _card_hang 2 "- Every$l criterion is proved."
   else _card_hang 2 "- The matrix holds no criterion."; fi
-  # An early run puts no decision: the acting render refuses it, so a preview says what the user will owe, never that
-  # they owe it now, and the card says one thing.
   if [ "$RL_N" -gt 0 ] && [ -n "$RL_EARLY" ]; then
     _card_hang 2 "- Once the run is ready, you will owe $(english_plural "$RL_N" decision decisions), listed below. Everything else has a default the record supports."
   elif [ "$RL_N" -gt 0 ]; then
@@ -2907,7 +2239,6 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
            [ -z "$RL_FROWS" ] || lab="Fixed by $(english_list 6 $RL_FROWS)" ;;
         A) lab="Awaiting your decision" ;;
         C) lab="Carried as known limits" ;;
-        # THE CARRIED COUNT IS THE LOG'S: the findings no deferral in the log holds are named in one line, apart.
         R) lab="Carried by their records alone, with no deferral in the run's log: $(english_list 6 "${RL_FUNL[@]}")" ;;
       esac
       _card_hang 0 "$lab"
@@ -2920,8 +2251,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
   else
     for ((i = 0; i < RL_N; i++)); do
       if [ "${RL_DPICK[$i]}" = default ]; then lab="${RL_DLAB[$i]}"; else lab="${RL_OLAB[$i]}"; fi
-      # THE MERGE WITHOUT A PASS has no default that acts: taking it records nothing, so the line says none, and its
-      # subject already carries the whole suite's state after its own dash.
+      # The merge without a pass has no default that acts.
       if [ "${RL_DKIND[$i]}" = unproved ]; then
         _card_hang 3 "$((i + 1)). ${RL_DSUBJ[$i]} · recommended: $lab · default: none"
         continue
@@ -2937,64 +2267,28 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
   fi
 }
 
-# ── THE SITREP CARD ──────────────────────────────────────────────────────────
+# ── The sitrep card. The sheet (hooks/poker/sitrep.sh) gives every fact row; the model writes the judgment, one
+# tagged line each on stdin:
 #
-# The sitrep verb (hooks/poker/sitrep.sh) gathers the run's facts into the sheet and names its file. Three owners:
-# code decides the structure, the model decides the words, and the check decides the truth.
+#   purpose: <row>      one: what the wave is for and whether it is on course
+#   call: <row>         one or more: what the person should do now
+#   grade: <A-F>        one
+#   point: <row>        one to three
+#   ask <key>[, <key>...]: <what> — recommend <answer>   for an ask that waits on the person
+#   close: <row>        one or more: what the predicted close depends on
 #
-# CODE DRAWS EVERY ROW THAT IS A FACT, from the sheet: the head; the Task list, every step and task row from the
-# step: and task: lines; the Metrics, a five-line table of the measured values; Blocked on you, the asks that wait
-# on the user and hold a task, the release or the merge, or None and the next event the run waits on; one counted
-# line under the Assessment for the asks that wait on events; and the first two rows of Predicted close, the
-# predicted time against the forecast end and the chain it is reckoned from. Nobody types a fact row, so none can be
-# refused.
-#
-# THE MODEL WRITES THE JUDGMENT, on stdin, one tagged line each:
-#
-#   purpose: <row>                                    one: what the wave is for and whether it is on course, drawn
-#                                                     first under the Assessment
-#   call: <row>                                       one or more: what the user should do now
-#   grade: <A-F>                                      one
-#   point: <row>                                      one to three: the Assessment's rows after the purpose
-#   ask <key>[, <key>...]: <what> — recommend <answer>   for an ask that waits on the user; one row may answer several
-#                                                     keys that are one decision
-#   close: <row>                                      one or more: what the predicted close depends on
-#
-# A task row is the step's label and name when the step is done with no open task; otherwise each open task is a
-# row of its own, `<step>/<id without T>: <description>, <note>`, and the step's done tasks fold into ranges
-# `<step>/<a>–<step>/<b>` that hold no open task's number. A Metrics row is its label and two groups of the sheet's
-# own values; every other row opens on a bullet. A row too wide folds under its own text, a word too wide is broken.
-#
-# WHERE AN ASK IS DRAWN IS THE SHEET'S FACT, NEVER THE MODEL'S. An ask line's last field says whom it waits on, the
-# user or an event (a sheet without the field reads the user); its blocks field says whether it waits on the user
-# and holds something. An ask that waits on an event is counted on the one line, by kind, and never drawn as a row;
-# an ask line the judgment writes for one is set aside with a note. An ask that blocks is under Blocked on you, one
-# that waits on the user and holds nothing is the Assessment's, after the points, under "Open, blocking nothing:";
-# each is the model's row when the judgment answers it, else the ask alone, its title and what it holds.
-#
-# THE CHECK REFUSES ONLY WHAT WOULD MAKE THE CARD FALSE, and repairs everything else. It refuses a judgment with no
-# purpose, call, grade or close, a grade outside A to F or two of them, a tag outside the six kinds above (a task:
-# or metric: line among them, since those rows are drawn); a number no measured sheet value holds, or one set beside
-# a word the sheet sets beside other numbers (`_card_bind`); a task called landed that the sheet holds open, or
-# called running that it holds done; a call saying nothing is owed while an ask blocks; an ask line naming a key the
-# register lacks; and a refused word (reader, readers, reading, readings, unmeasured). It repairs a long line by
-# folding it, a fourth point by drawing it with a note, an ask row that leaves out a task its ask holds by adding
-# it, and an ask the judgment leaves out by drawing it alone. The drawn text is then held to its shape
-# (`_card_sitrep_check`, also `card.sh sitrep-check`, so a planted card can prove each test): no line over
-# BIONIC_LINE_WIDTH, a bullet or icon on every row outside the Metrics, the sections in their order each with a row,
-# no step row above its own tasks, and every open task one row. A refusal prints every reason on stderr and nothing
-# on stdout; a repair prints the card and its note on stderr.
+# Where an ask is drawn is the sheet's fact: one waiting on an event is counted; one that blocks is under Blocked on
+# you; one that holds nothing goes under "Open, blocking nothing:". The check refuses only what makes the card
+# false: a missing purpose, call, grade or close; an unknown tag; a number the sheet does not vouch for
+# (`_card_bind`); a task's state the sheet denies; a call saying nothing is owed while an ask blocks; an unknown ask
+# key; a refused word. It repairs the rest, and holds the drawn text to its shape (`_card_sitrep_check`). A refusal
+# prints every reason on stderr and nothing on stdout.
 CARD_SITREP_NOTHING="None"
 CARD_SITREP_UNHELD="Open, blocking nothing:"
 CARD_SITREP_SECTIONS="Call to action|Task list|Metrics|Assessment|Blocked on you|Predicted close"
 CARD_SITREP_TAGS="purpose:, call:, grade:, point:, ask <key>: and close:"
 CARD_SITREP_POINTS=3
-# The words that name a sheet line in a judgment row, `<word>=<key>,<key>...`, matched whole in lower case. A number
-# beside one of them is a value one of its lines holds. Only words that name a measure belong here: a word as common
-# as open, time or running would bind a count of tasks to a count of findings. `goals` is the goal: lines' counts by
-# status, `asks` the counted line, `steps` the step numbers and `run.wave` the wave, each a value the sheet holds.
-# `criteria` and `discharged` name the criteria counts of any goal (`goal.*`), and a goal name set beside a number names
-# that goal alone (`goal.<name>`); `open` is left out, since it stands beside findings and asks as often.
+# The words that name a sheet line, `<word>=<key>,...`: only words that name a measure.
 CARD_SITREP_WORDS="landed=work.landed,pace.work-landed left=work.left remaining=work.left added=work.added \
 dropped=waste.dropped,work.dropped work=pace.work-landed forecast=pace.time-used,clock.forecast \
 elapsed=clock.elapsed,pace.time-used h=clock.forecast,clock.elapsed hours=clock.forecast,clock.elapsed \
@@ -3004,17 +2298,12 @@ findings=findings.open,asks finding=findings.open,asks discarded=waste.runs-disc
 waiting=waste.waiting-on-you,asks chain=close.chain goals=goals goal=goals met=goals notmet=goals \
 notmeasured=goals oncourse=goals items=asks item=asks carried=asks rulings=asks step=steps steps=steps wave=run.wave \
 criteria=goal.* discharged=goal.*"
-# The words the sheet itself sets after its numbers, so a number set before one is that number: 11 green, 1 red; 4
-# passed, 2 failed, 1 not passed; 0 of 4 met, 4 on course; 14 items, 8 carried findings, 6 rulings given.
+# The words the sheet sets after its numbers.
 CARD_SITREP_PLACED="green red passed failed notpassed met notmet notmeasured oncourse items carried rulings"
 
-# _card_sitrep_sheet <sheet file> -> its facts as tab-separated records, in the sheet's order: `R <key> <value>` per
-# run. and close. fact; `S <n> <name> <state> <tasks>` per step; `T <id> <step> <state> <desc> <note>` per
-# task; `A <key> <holds> <title> <raised> <blocks> <waits>` per ask; `G <name> <status> <k> <n> <waived> <open>
-# <more>` per goal, the criteria discharged k of n, the waived count, the open REQs named and the count of those left
-# unnamed, each empty when the goal's measure does not hold it. A list line's value runs to the next field's
-# ` <name>=`, the last field to the end of the line. A measured line names what it measures after its value,
-# `<value> — <what it measures> · unit: …`; its value is the part before.
+# _card_sitrep_sheet <sheet> -> tab-separated records: `R <key> <value>`, `S <n> <name> <state> <tasks>`,
+# `T <id> <step> <state> <desc> <note>`, `A <key> <holds> <title> <raised> <blocks> <waits>` and `G <name>
+# <status> <k> <n> <waived> <open> <more>`.
 _card_sitrep_sheet() {
   awk '
     function fv(b, f, nxt,   s, r, e) {
@@ -3036,18 +2325,17 @@ _card_sitrep_sheet() {
   plan_goal_sheet "$1"
 }
 
-# _card_sitrep_fact <key> -> the sheet's value for a run. or close. key in SR_RECS, `-` when it has none
+# The sheet's value for a run. or close. key, `-` when none.
 _card_sitrep_fact() {
   printf '%s\n' "$SR_RECS" | awk -F'\t' -v k="$1" '$1 == "R" && $2 == k { v = $3; f = 1; exit } END { print (f && v != "") ? v : "-" }'
 }
 
-# _card_sitrep_val <key> -> the measured value of a sheet line in SR_VALS, `-` when it has none
+# A sheet line's measured value, `-` when none.
 _card_sitrep_val() {
   printf '%s\n' "$SR_VALS" | awk -F'\t' -v k="$1" '$1 == "V" && $2 == k { v = $3; f = 1; exit } END { print (f && v != "") ? v : "-" }'
 }
 
-# _card_sitrep_names <text> <id>... -> 0 when the text names one of the ids as a whole word: no letter, digit or _ on
-# either side, so 4/80 never names 4/8
+# 0 when the text names an id as a whole word, so 4/80 never names 4/8.
 _card_sitrep_names() {
   local text="$1"; shift
   printf '%s\n' "$text" | awk -v ids="$*" '
@@ -3065,8 +2353,7 @@ _card_sitrep_names() {
       exit 1 }'
 }
 
-# _card_sitrep_cap <text> -> the text, its first letter capitalized when it is a to z. The letters are spelled out,
-# never a range, so a locale that collates A inside a-z cannot drop a capital.
+# The first letter capitalized, the letters spelled out so no collation drops one.
 _card_sitrep_cap() {
   local lo=abcdefghijklmnopqrstuvwxyz up=ABCDEFGHIJKLMNOPQRSTUVWXYZ c="${1:0:1}" p
   case "$c" in ''|*[!abcdefghijklmnopqrstuvwxyz]*) printf '%s' "$1"; return 0 ;; esac
@@ -3074,8 +2361,7 @@ _card_sitrep_cap() {
   printf '%s%s' "${up:${#p}:1}" "${1:1}"
 }
 
-# _card_sitrep_break <text> -> the text with every word wider than a row's room broken into pieces that fit, so a
-# row folds within the width however the model wrote it. A text shorter than the room has no such word.
+# Every word wider than a row's room broken into pieces that fit.
 _card_sitrep_break() {
   local room=$((BIONIC_LINE_WIDTH - 6))
   if [ "${#1}" -le "$room" ]; then printf '%s' "$1"; return 0; fi
@@ -3086,21 +2372,12 @@ _card_sitrep_break() {
     printf "%s", s }'
 }
 
-# _card_bind -> on stdin `V <key> <value>` per measured sheet value, `J <tag> <text>` per judgment line; prints one
-# refusal per number a judgment line states that the sheet does not vouch for. A number is a run of digits standing
-# alone: one touching a letter, a slash, or a dot, colon, comma or hyphen with another digit beyond is a label, an
-# id, a clock, a version or a date, and is no count. Each number must be:
-#   held      some measured value holds it;
-#   placed    when a word the sheet sets after its own numbers (CARD_SITREP_PLACED) stands in the words after it,
-#             one of the numbers the sheet sets before that word, an `N of M` count's M before `of <word>`;
-#   named     when a word of CARD_SITREP_WORDS stands in the words after it, or else is the nearest such word before
-#             it in its clause, a value of one of the lines that word names. The name of a goal, which the sheet
-#             holds as `goal.<name>`, is such a word; a count of criteria beside it is that goal's, and `k of n`
-#             criteria are one count: the goal that holds k holds n with it.
-# A number gets one reason, the first rule it breaks.
+# _card_bind -> on stdin `V <key> <value>` and `J <tag> <text>` lines; one refusal per judgment number the sheet does
+# not vouch for. A number touching a letter, a slash, or a separator with a digit beyond is an id, a clock or a
+# date, and no count. Each count must be held by some value; beside a placed word, one the sheet sets before it;
+# beside a named word (or the nearest before it in its clause), a value of a line that word names. `k of n` is one.
 _card_bind() {
-  # The scan is byte by byte in the C locale: every class it tests is ASCII, and macOS awk mis-reads a glyph such
-  # as an arrow when it scans one character at a time in a UTF-8 locale.
+  # The C locale: macOS awk mis-scans a glyph one character at a time under UTF-8.
   LC_ALL=C awk -F'\t' -v words="$CARD_SITREP_WORDS" -v placed="$CARD_SITREP_PLACED" '
     function strip(x) { sub(/^0+/, "", x); return (x == "") ? "0" : x }
     # the text as tokens: N a count, W a word (a label or id is the word #), C a comma, B a clause end
@@ -3126,8 +2403,7 @@ _card_bind() {
         i++
       }
     }
-    # the text with each goal name that holds a character other than a letter set as the letters alone, so the name is
-    # one word to the scan: sign-up is signup
+    # goal names reduced to their letters, so sign-up is one word
     function names(s,   i, from, to, out, p, b, a) {
       for (i = 1; i <= ng; i++) {
         from = gtxt[i]; to = gsig[i]; if (from == to) continue
@@ -3142,9 +2418,7 @@ _card_bind() {
       }
       return s
     }
-    # the token an N at i counts through: an N of M count is read as one, its last number at the returned index
     function span(i) { return (tt[i + 1] == "W" && tv[i + 1] == "of" && tt[i + 2] == "N") ? i + 2 : i }
-    # the first placed word in the run of words after token k, or ""
     function placedafter(k,   e) { for (e = k + 1; e <= nt && tt[e] == "W"; e++) if (tv[e] in pw) return tv[e]; return "" }
     BEGIN {
       n = split(words, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); wl[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) }
@@ -3152,7 +2426,6 @@ _card_bind() {
     }
     $1 == "V" { tokenize($3); gk = ($2 ~ /^goal\./) ? "goal.*" : ""
       if (gk != "") {
-        # the goal named by the key: the name as written, and as one word of letters
         ng++; gtxt[ng] = tolower(substr($2, 6)); gsig[ng] = gtxt[ng]; gsub(/[^a-z]/, "", gsig[ng])
         if (gsig[ng] != "" && !(gsig[ng] in wl)) wl[gsig[ng]] = $2
         gw[gsig[ng]] = $2
@@ -3189,9 +2462,7 @@ _card_bind() {
           for (e = k + 1; e <= nt && tt[e] == "W"; e++) if (tv[e] in wl) { w = tv[e]; ln = wl[w]; break }
           if (ln == "") for (e = i - 1; e >= 1 && tt[e] != "B"; e--) if (tt[e] == "W" && (tv[e] in wl)) { w = tv[e]; ln = wl[w]; break }
           if (ln == "") continue
-          # criteria and discharged name every goal; a goal name before the count narrows them to that goal
           if (ln == "goal.*") for (e = i - 1; e >= 1 && tt[e] != "B"; e--) if (tt[e] == "W" && (tv[e] in gw)) { w = tv[e]; ln = gw[w]; break }
-          # a count of criteria is one pair, k of n: the goal that holds k must hold n with it
           if (k > i && ln ~ /^goal\./) {
             if (x == i && (tv[k] in held) && !((ln SUBSEP tv[i] SUBSEP tv[k]) in gp))
               printf "%s: says %s of %s beside \"%s\", and %s holds %s: a count of criteria is the k of n a goal measures\n", tag, tv[i], tv[k], w, ln, ((ln in gs) ? gs[ln] : "nothing")
@@ -3205,10 +2476,8 @@ _card_bind() {
       } }'
 }
 
-# _card_sitrep_states -> on stdin the T records and `J <tag> <text>` per judgment line; prints one refusal per task a
-# line calls landed, done, finished, merged or green while the sheet holds it open, or building, running, held or
-# waiting while the sheet holds it done. A task is named by its card label, <step>/<n>, or its id, T<n>; its words
-# are the few after it up to a clause end or the next task, and a word after not or never is no claim.
+# One refusal per task a judgment calls landed, done, finished, merged or green while the sheet holds it open, or
+# building, running, held or waiting while it holds it done; a word after not or never is no claim.
 _card_sitrep_states() {
   LC_ALL=C awk -F'\t' '
     function lab(id) { return (substr(id, 1, 1) == "T") ? substr(id, 2) : id }
@@ -3234,18 +2503,14 @@ _card_sitrep_states() {
       } }'
 }
 
-# _card_sitrep_tasklist -> one record per Task list row from SR_RECS, `<D|O> TAB <label> TAB <text>`, D when the row
-# is done. A step done with no open task, or open with no task, is its step row; otherwise its done tasks fold into
-# runs no open task of the step falls inside, by number when every label is one, else by the sheet's order, and its
-# open tasks follow, one row each in the sheet's order. A run of one is the task's own row; a longer run lists its
-# descriptions as far as the width allows and counts the rest.
+# The Task list rows, `<D|O> TAB <label> TAB <text>`: a step's done tasks fold into runs no open task falls inside,
+# then each open task.
 _card_sitrep_tasklist() {
   printf '%s\n' "$SR_RECS" | awk -F'\t' -v dash="–" -v width="$BIONIC_LINE_WIDTH" "$_ENGLISH_AWK"'
     function lab(id) { return (substr(id, 1, 1) == "T") ? substr(id, 2) : id }
     function cap(s) { return toupper(substr(s, 1, 1)) substr(s, 2) }
     function low(s) { return (substr(s, 2, 1) ~ /[a-z]/) ? tolower(substr(s, 1, 1)) substr(s, 2) : s }
     function own(j) { return cap(td[j]) ((tn[j] == "-" || tn[j] == "") ? "" : ", " tn[j]) }
-    # the descriptions of run r, first to last, as many as fit in room, the rest counted
     function listed(r, room,   k, x, s, c, wd) {
       for (x = 1; x <= rn[r]; x++) wd[x] = (x == 1) ? cap(td[ri[r, x]]) : low(td[ri[r, x]])
       for (k = rn[r]; k >= 1; k--) {
@@ -3284,9 +2549,7 @@ _card_sitrep_tasklist() {
     }'
 }
 
-# _card_sitrep_cells -> the five Metrics rows from SR_VALS and the goal lines, `<Label> TAB <values> TAB <values>`:
-# each group the sheet's own measured values, reworded only by the words that say which value is which, the pace
-# comparison first in its row. A value the sheet lacks prints as -.
+# The five Metrics rows, `<Label> TAB <values> TAB <values>`, from the sheet's values; `-` when missing.
 _card_sitrep_cells() {
   printf '%s\n' "$SR_VALS" | awk -F'\t' '
     function has(k) { return (k in v) && v[k] != "" && v[k] != "-" }
@@ -3312,11 +2575,7 @@ _card_sitrep_cells() {
   printf 'Goals\t%s\t\n' "$(_card_goals_cell)"
 }
 
-# _card_goals_cell -> the Goals cell, one entry per goal in the sheet's order joined by ` · `: the goal's name and its
-# standing, the sheet's own status word, `<name> <status>`, then `, <k> of <n>` criteria discharged and `, <REQ-a>,
-# <REQ-b> open and <N> more` for the open REQs its measure names; a goal whose measure holds no count prints
-# `<name> <status>` alone; a sheet with no goal prints `no goals`. The standing is drawn beside the count because a
-# theme that is not met and one on course can hold the same k of n: the count alone would draw them alike.
+# The Goals cell: `<name> <status>[, <k> of <n>[, <REQs> open]]` per goal, or `no goals`.
 _card_goals_cell() {
   printf '%s\n' "$SR_RECS" | awk -F'\t' '
     $1 == "G" { e = $2 " " $3
@@ -3325,15 +2584,13 @@ _card_goals_cell() {
     END { print (s == "") ? "no goals" : s }'
 }
 
-# _card_sitrep_metrics -> the Metrics table: each label at 4 columns in a 13-column field, its first group after it,
-# its second group in a column of its own where every row fits, else three spaces after the first group
+# The Metrics table: labels at 4 in a 13-column field, the second group in its own column where every row fits.
 _card_sitrep_metrics() {
   local lab a b i n=0 wa maxa=0 maxb=0 col start
   local -a L A B WA; L=(); A=(); B=(); WA=()
   while IFS="$CARD_TAB" read -r lab a b; do
     [ -n "$lab" ] || continue
     L[$n]="$lab"; A[$n]="$a"; B[$n]="$b"
-    # a row with no second group is not a column: the Goals row runs as long as its themes need
     _bionic_cols_into "$a"; WA[$n]="$BIONIC_COLS"; [ "$BIONIC_COLS" -le "$maxa" ] || [ -z "$b" ] || maxa="$BIONIC_COLS"
     _bionic_cols_into "$b"; [ "$BIONIC_COLS" -le "$maxb" ] || maxb="$BIONIC_COLS"
     n=$((n + 1))
@@ -3346,8 +2603,7 @@ _card_sitrep_metrics() {
   done
 }
 
-# _card_sitrep_judge -> the judgment on stdin read into SJ_*, every refusal one line in SJ_WHY, every repair one line
-# in SJ_NOTE. Reads the open asks from SR_A*, the measured values from SR_VALS, the tasks from SR_RECS.
+# The judgment on stdin into SJ_*, refusals in SJ_WHY, repairs in SJ_NOTE.
 _card_sitrep_judge() {
   local l v t key k ks i j m miss lb held text="" seen=" " lines=""
   SJ_PURPOSE=""; SJ_NP=0; SJ_CALL=(); SJ_POINT=(); SJ_GRADE=""; SJ_NG=0; SJ_CLOSE=()
@@ -3393,8 +2649,6 @@ _card_sitrep_judge() {
   [ "${#SJ_POINT[@]}" -le "$CARD_SITREP_POINTS" ] \
     || SJ_NOTE="${SJ_NOTE}${#SJ_POINT[@]} point: lines: the Assessment takes three points, and every one is drawn"$'\n'
   _card_sitrep_call_judge
-  # The asks the judgment answers: a key the register lacks is a falsehood; a key that waits on an event, or one
-  # answered twice, is set aside, since the counted line or the first row already carries it.
   for ((j = 0; j < ${#rows[@]}; j++)); do
     ks=""; held=0; miss=""
     for k in ${rkeys[$j]}; do
@@ -3416,7 +2670,6 @@ _card_sitrep_judge() {
     [ -n "$ks" ] || continue
     SJ_ASK[${#SJ_ASK[@]}]="${rows[$j]}${miss:+ · holds $miss}"; SJ_AHELD[${#SJ_AHELD[@]}]="$held"
   done
-  # The asks that wait on the user and that no row answers are drawn as the ask alone.
   for ((i = 0; i < ${#SR_AKEY[@]}; i++)); do
     case "${SR_AWAIT[$i]}" in event*) continue ;; esac
     case "$seen" in *" ${SR_AKEY[$i]} "*) continue ;; esac
@@ -3425,8 +2678,6 @@ _card_sitrep_judge() {
   done
   SJ_WHY="$SJ_WHY$( { printf '%s\n' "$SR_VALS"; printf '%s' "$lines"; } | _card_bind)"$'\n'
   SJ_WHY="$SJ_WHY$( { printf '%s\n' "$SR_RECS" | awk -F'\t' '$1 == "T"'; printf '%s' "$lines"; } | _card_sitrep_states)"$'\n'
-  # The card says review, never reading or reader, in the review sense or any other, and a goal nobody measures is
-  # not measured, never unmeasured: the words are refused whole, each one on a line named with its own rule.
   SJ_WHY="$SJ_WHY$(printf '%s' "$text" | awk '{ l = " " tolower($0) " "
       while (match(l, /[^a-z](readers?|readings?|unmeasured)[^a-z]/)) {
         w = substr(l, RSTART + 1, RLENGTH - 2); l = substr(l, RSTART + RLENGTH - 1)
@@ -3434,9 +2685,7 @@ _card_sitrep_judge() {
         printf "the judgment says \"%s\" (in: %s): the card says %s\n", w, substr($0, 1, 60), r } }')"
 }
 
-# _card_sitrep_call_judge -> every refusal of the call rows in SJ_WHY. With an ask that blocks the user open, a call
-# that says nothing is owed, in plain words, tells the user the opposite of the register. An ask that waits on an
-# event, or holds nothing, is owed nothing now, so the call may say so over it.
+# A call that says nothing is owed while a blocking ask is open is refused.
 _card_sitrep_call_judge() {
   local i open="" k
   for ((i = 0; i < ${#SR_AKEY[@]}; i++)); do [ "${SR_ABLOCK[$i]}" != yes ] || open="${open:+$open, }${SR_AKEY[$i]}"; done
@@ -3453,7 +2702,6 @@ _card_sitrep_row() {  # <text> -> the row at 4 columns on a bullet, folded under
   _card_hang 6 "    • $(_card_sitrep_cap "$(_card_sitrep_break "$1")")"
 }
 
-# _card_sitrep_draw -> the card from SR_* and SJ_*: every fact row from the sheet, the judgment in its places
 _card_sitrep_draw() {
   local i h rel wave icon lab text held pred end chain unsc
   rel="$(_card_sitrep_fact run.release)"; wave="$(_card_sitrep_fact run.wave)"
@@ -3496,8 +2744,6 @@ _card_sitrep_draw() {
   for ((i = 0; i < ${#SJ_CLOSE[@]}; i++)); do _card_sitrep_row "${SJ_CLOSE[$i]}"; done
 }
 
-# _card_sitrep_check <card> -> one line per way the drawn card breaks its shape (THE CHECK, above), nothing when it
-# holds. The open tasks are SR_RECS'.
 _card_sitrep_check() {
   local l n=0 open
   while IFS= read -r l; do
@@ -3549,17 +2795,13 @@ _card_sitrep_check() {
     }'
 }
 
-# _card_sitrep_load <sheet file> -> SR_RECS; the open asks SR_AKEY, SR_AHOLDS, SR_ATITLE, SR_ABLOCK (yes only when the
-# ask's blocks field says yes: the sheet's one function, `sitrep_ask_lines`, already holds an ask that waits on an event
-# to no, so the card decides nothing again from what it holds or waits on) and SR_AWAIT (`user` or
-# `event <what>`); SR_VALS, `V <key> <value>` per measured sheet line (the text before ` — `), the wave, the step
-# numbers, the goal counts by status, each theme's criteria discharged under its name and the counted line;
-# SR_COUNTED, the counted line of the asks that wait on events; SR_NEXT, the next event the run waits on.
+# _card_sitrep_load <sheet> -> SR_RECS, the asks (SR_AKEY, SR_AHOLDS, SR_ATITLE, SR_ABLOCK, SR_AWAIT), SR_VALS,
+# SR_COUNTED and SR_NEXT.
 _card_sitrep_load() {
   local k h t b w i first="" lead="" kinds="" chain
   SR_RECS="$(_card_sitrep_sheet "$1")"; SR_AKEY=(); SR_AHOLDS=(); SR_ATITLE=(); SR_ABLOCK=(); SR_AWAIT=()
   SR_COUNTED=""; SR_NEXT=""
-  # a placeholder for each empty field, so the tab-split read cannot close a gap up and shift the ones after it
+  # a placeholder per empty field, so the tab-split read keeps its place
   while IFS="$CARD_TAB" read -r k h t b w; do
     [ -n "$k" ] || continue
     SR_AKEY[${#SR_AKEY[@]}]="$k"; SR_AHOLDS[${#SR_AHOLDS[@]}]="$h"; SR_ATITLE[${#SR_ATITLE[@]}]="$t"; SR_AWAIT[${#SR_AWAIT[@]}]="$w"
@@ -3594,8 +2836,6 @@ _card_sitrep_load() {
     END {
       print "V\tsteps\t" st
       if (counted != "") print "V\tasks\t" counted }' "$1")"
-  # the goals: the counts by status the word goals names, and each theme's criteria discharged under its own name
-  # the word a met goal reads and the measure's words are lib/plan.sh's, never a copy here
   SR_VALS="$SR_VALS"$'\n'"$(printf '%s\n' "$SR_RECS" | awk -F'\t' -v met="$(plan_goal_status reached)" "$_PLAN_GOAL_MEASURE_AWK"'
     $1 == "G" { if (!($3 in gc)) go[++ng] = $3; gc[$3]++; gt++
       if ($4 != "") print "V\tgoal." $2 "\t" goal_measure($4, $5, $6) ($8 != "" ? ", " $8 " more open" : "") }
@@ -3610,7 +2850,6 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
   _card_sitrep_load "$1"
   _card_sitrep_judge
   card="$(_card_sitrep_draw)"
-  # the two lists joined on a line break, since a command substitution drops the last one of the first
   why="$SJ_WHY"$'\n'"$(_card_sitrep_check "$card")"
   if [ -n "${why//[[:space:]]/}" ]; then
     printf '%s\n' "$why" | awk 'NF { print "card.sh: sitrep card refused: " $0 }' >&2
@@ -3620,7 +2859,7 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
   [ -z "$SJ_NOTE" ] || printf '%s' "$SJ_NOTE" | awk 'NF { print "card.sh: sitrep note: " $0 }' >&2
 }
 
-# ── THE COMMAND LINE ─────────────────────────────────────────────────────────
+# ── The command line
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
 case "$1" in
@@ -3630,10 +2869,7 @@ case "$1" in
     printf "card.sh: '%s' is no review rigor — use %s\n" "$2" "$(write_gate_or "$WRITE_GATE_RIGORS")" >&2
     exit 1 ;;
   opening)
-    # The version line is the version command's own print and has no second source here: a line composed in
-    # this file would drift from the one the command prints. It comes first whatever the opening is given, a
-    # refusal included, so the person's first sight is the version. A triple not yet known is said so, never
-    # printed as a placeholder: a caller that knows no triple passes no rigor.
+    # The version command's own line comes first, whatever follows.
     _card_open_version="$(bash "${CARD_SELF_DIR}/version.sh" 2>/dev/null </dev/null | sed -n 1p)"
     [ -n "$_card_open_version" ] || { echo "card.sh: the version command printed no line" >&2; exit 1; }
     printf '%s\n' "$_card_open_version"
@@ -3654,32 +2890,21 @@ case "$1" in
   regression)
     [ "$#" -ge 2 ] && [ "$#" -le 3 ] || _card_usage "regression takes a scale and an optional plan (got $(( $# - 1 )) arguments)"
     if _card_regression_line "$2" "${3:-}"; then
-      # The Step-0 card's regression line names the plan the run was configured into: that card
-      # leaves the person the configuration to approve. Without a plan it opens nothing.
       _card_owe 0 "${3:-}"
       exit 0
     fi
     printf "card.sh: '%s' is no scale — use %s\n" "$2" "$(write_gate_or "$WRITE_GATE_SCALES")" >&2
     exit 1 ;;
   inherited)
-    # THE READING CLOSE-OUT CARRIES FROM (T43): `card.sh inherited <requirements file>`. A path that
-    # names no file disposes of nothing; its name still says whose run it is.
     [ "$#" -eq 2 ] || _card_usage "inherited takes exactly one requirements file path (got $(( $# - 1 )))"
-    # The carry of a debt is the ledger's (close-out's co_debts), so a debt line read from here would be
-    # carried twice: the card lists it, this reading withholds it.
+    # close-out carries debt lines itself, so they are withheld here.
     _card_inherited "$2" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^open${CARD_TAB}debt: "
     exit 0 ;;
   inherited-debt)
-    # THE DEBT LINES THE READING ABOVE WITHHOLDS: `card.sh inherited-debt
-    # <requirements file>` prints each open `debt:` line of the newest continuation, as written. An item
-    # nobody ran `debt adopt` on is in no ledger, so close-out re-carries it from here unless its run's
-    # ledger holds the concept and kind; withheld above, it was dropped at the next close-out.
     [ "$#" -eq 2 ] || _card_usage "inherited-debt takes exactly one requirements file path (got $(( $# - 1 )))"
     _card_inherited "$2" | awk -F '\t' '$1 == "open" && index($2, "debt: ") == 1 { print substr($0, 6) }'
     exit 0 ;;
   sitrep|sitrep-check)
-    # The sitrep card, from the sheet the sitrep verb names and the judgment on stdin; or, for a planted card on stdin,
-    # its check alone, the one the card is held to before it prints.
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one sheet file; the $([ "$1" = sitrep ] && echo judgment || echo card) comes on stdin (got $(( $# - 1 )))"
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable sheet at '$2'"
     if [ "$1" = sitrep ]; then _card_sitrep "$2" || exit 1; exit 0; fi
@@ -3688,8 +2913,6 @@ case "$1" in
     [ -z "$_card_sitrep_why" ] || { printf '%s\n' "$_card_sitrep_why" | sed 's/^/card.sh: sitrep card refused: /' >&2; exit 1; }
     exit 0 ;;
   fold)
-    # A page's lines folded at the shared width, each `<hang> TAB <text>` on stdin: a line wider than BIONIC_LINE_WIDTH
-    # breaks at its last space that fits, every continuation opening on <hang> spaces. The handoff folds through it.
     [ "$#" -eq 1 ] || _card_usage "fold takes no argument; its lines come on stdin (got $(( $# - 1 )))"
     while IFS= read -r _card_l || [ -n "${_card_l:-}" ]; do
       case "$_card_l" in
@@ -3701,8 +2924,6 @@ case "$1" in
     done
     exit 0 ;;
   task-cell)
-    # A TASKS CELL, JUDGED BY THE STEP-3 CARD'S OWN TITLE CAP AND SENTENCE RULE where a verb writes it
-    # (task-add): the refusal is the card's, word for word, every refused cell named in it, exit 1.
     [ "$#" -ge 3 ] && [ $(( ($# - 1) % 2 )) -eq 0 ] || _card_usage "task-cell takes <id> <cell> pairs (got $(( $# - 1 )) arguments)"
     shift
     CARD_TITLE_BAD=""
@@ -3714,21 +2935,16 @@ case "$1" in
     [ -z "$CARD_TITLE_BAD" ] || { printf '%s' "$CARD_TITLE_BAD" >&2; exit 1; }
     exit 0 ;;
   release)
-    # The release approval card, drawn from the facts the release-approval verb gathers, on stdin.
     [ "$#" -eq 1 ] || _card_usage "release takes no argument; its facts come on stdin (got $(( $# - 1 )))"
     _card_release || exit 64
     exit 0 ;;
   early)
-    # Whether the release approval card may render: the three facts, and what a red check owes that the page settles.
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one plan path (got $(( $# - 1 )))"
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable plan at '$2'"
     bionic_need owed.sh owed_list && bionic_need roster.sh roster_open_names && bionic_need refuse.sh refuse_ordinary_exit \
       || { printf 'card.sh: %s: lib/owed.sh, lib/roster.sh and lib/refuse.sh cannot be loaded beside this file\n' "$1" >&2; exit 1; }
     _card_early_ctx "$2" || { printf 'card.sh: %s: %s\n' "$1" "$CF_ERR" >&2; exit 1; }
-    # THE RUN'S FACTS ARE READ ONCE, IN THIS SHELL, before any subshell asks: inside the command's hold the held fold
-    # is read here and inherited, so no subshell below reads it again; outside one this shell folds once for them all.
     if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; fi
-    # Early is the card's answer, not a failure (lib/refuse.sh, the list): exit 0, the CARD-EARLY line its words.
     if ! _card_early; then printf 'CARD-EARLY — %s\n' "$CARD_EARLY_WHY" >&2; exit "$(refuse_ordinary_exit card-early 1)"; fi
     printf '%s' "$CF_SETTLE" | awk 'NF && !seen[$0]++ { print "settles: " $0 }'
     exit 0 ;;
@@ -3739,7 +2955,6 @@ case "$1" in
     esac
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
-    # A TITLE OVER THE CAP REFUSES THE CARD AND EVERY VIEW OF IT, before anything prints.
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
     if [ "$#" -gt 2 ]; then
       case "$1" in
@@ -3758,7 +2973,6 @@ case "$1" in
     esac
     _card_owe "${1#step}" "$2"
     [ -z "${CARD_SEAL:-}" ] || printf '%s\n' "$CARD_SEAL"
-    # The Step 0 card's notify row already says it; a later card that put its ask says it under the question.
     [ "${CARD_OWED:-}" != yes ] || [ "$1" = step0 ] || owed_unheard >&2 || :
     exit 0 ;;
 esac
