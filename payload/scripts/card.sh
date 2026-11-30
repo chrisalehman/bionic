@@ -1195,7 +1195,7 @@ _card_inherit_refuse() {  # <the line> [<why>]
   exit 2
 }
 
-# A deferral whose `from=` is not the predecessor's own wave was carried once already. Carrying it again takes the
+# A deferral whose `from=` is not the predecessor's own run was carried once already. Carrying it again takes the
 # person's words, held to a prompt they typed by `user_said`, the reader the verbs' check calls.
 _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
   local cont prev k l f id plan dl w

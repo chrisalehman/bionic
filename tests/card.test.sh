@@ -2172,9 +2172,9 @@ expect_eq "OWN-4 at single the run reaches 8, and the card there offers the crit
   "$UR_RC|$(bash "$REPO/payload/scripts/reader.sh" "$OC_E/$PLAN_REL" step 2>/dev/null | head -1)|$(ur_dec "$OC_E" row:AC-1 | /usr/bin/grep -oF "$OC_OFFER" | cut -d'|' -f1)"
 
 section "§TWICE: a deferral carried once already is carried again only on the person's typed words"
-# fails-when: step1 draws over a line whose from= is not the predecessor's own wave when it is undisposed, or its again: has no said=,
+# fails-when: step1 draws over a line whose from= is not the predecessor's own run when it is undisposed, or its again: has no said=,
 # or words no prompt holds; or it refuses a line carried once, or a twice-carried one closed or carried on the person's typed words.
-tw_world() {  # <label> <requirements line>... -> TW_P: a project whose predecessor wave-02-b holds a twice and a once carried line
+tw_world() {  # <label> <requirements line>... -> TW_P: a project whose predecessor holds a line carried twice and a line carried once
   local p r
   p="$(mk_fixture "$1")" || return 1; shift
   r="$p/.bionic/docs/record/wave-02-b"; mkdir -p "$r"
