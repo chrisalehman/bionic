@@ -50,9 +50,10 @@ poker_additions_judged() {
   [ -z "$POKER_BRIEF_WORDS" ]
 }
 
-# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`regression`, `point@<12-hex>`, `standing@<12-hex>` or
-# `run@<12-hex>`) and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with
-# BFB_OWED and BFB_BRANCH set for the refusal. Asked in order: (a) the newest regression proof owes the suite; (a2) the
+# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@<12-hex>`, `regression`, `point@<12-hex>`,
+# `standing@<12-hex>` or `run@<12-hex>`) and rc 0 when a red the machine recorded backs a floor-born marker for <suite>;
+# rc 1 otherwise, with BFB_OWED and BFB_BRANCH set for the refusal. Asked in order: (a0) a whole run's red bisected to a
+# landing on the working branch (`line_whole_red`), BFB_ROWS its row; (a) the newest regression proof owes the suite; (a2) the
 # newest point proof owes it, setting BFB_POINT and BFB_ROWS, the rows it follows; (b) the landing record holds an
 # `ev=standing` event for it at a commit on the working branch, newest first; (c) it holds the
 # `ev=verdict row=regression result=red` line a whole run left for it at such a commit. `_bfb_newest` reads the record
@@ -61,6 +62,10 @@ born_floor_backing() {
   local plan="$1" repo="$2" suite="$3" rec bh h
   BFB_OF=""; BFB_OWED="$(_proof_last_read "$plan" regression owed)"; BFB_BRANCH="$(plan_working_branch "$plan" 2>/dev/null)"
   BFB_POINT=""; BFB_ROWS=""
+  bionic_need line.sh line_held
+  rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" && line_held "$rec" 2>/dev/null && bh="$(proof_branch_head "$plan" "$repo")" || rec=""
+  [ -z "$rec" ] || ! h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" verdict commit whole)" \
+    || { BFB_OF="landing@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; return 0; }
   case ",$BFB_OWED," in *",$suite,"*) BFB_OF=regression; return 0 ;; esac
   h="$(proof_points "$plan" 2>/dev/null | awk -F'\t' -v s="$suite" 'index("," $4 ",", "," s ",") { r = $1; h = $2 } END { if (r != "") print r "\t" h }')"
   if [ -n "$h" ]; then
@@ -68,28 +73,27 @@ born_floor_backing() {
     BFB_ROWS="$(units_point_rows "$plan" "$BFB_POINT")"
     return 0
   fi
-  bionic_need line.sh line_held
-  rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" && line_held "$rec" 2>/dev/null || return 1
-  bh="$(proof_branch_head "$plan" "$repo")" || return 1
+  [ -n "$rec" ] || return 1
   h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" standing head)" && { BFB_OF="standing@${h:0:12}"; return 0; }
   h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" verdict commit)" && { BFB_OF="run@${h:0:12}"; return 0; }
   return 1
 }
 
-# _bfb_newest <record> <repo> <branch head> <suite> <ev> <field> -> the newest commit <field> names on an <ev> line
-# for <suite> that is an ancestor of the branch head, rc 0; rc 1 and nothing when none. A verdict counts only as the
-# regression's own, red; the newest line is the last.
+# _bfb_newest <record> <repo> <branch head> <suite> <ev> <field> [<mark>] -> `<commit>\t<row>`, the newest commit
+# <field> names on an <ev> line for <suite> that is an ancestor of the branch head, rc 0; rc 1 and nothing when none. A
+# verdict counts only red, and only as the regression's own or, with <mark>, as one carrying that key; the newest line
+# is the last.
 _bfb_newest() {
-  local rec="$1" repo="$2" bh="$3" suite="$4" ev="$5" field="$6" h
-  while IFS= read -r h; do
+  local rec="$1" repo="$2" bh="$3" suite="$4" ev="$5" field="$6" h r
+  while IFS=$'\t' read -r h r; do
     [ -n "$h" ] || continue
     h="$(git -C "$repo" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || continue
     git -C "$repo" merge-base --is-ancestor "$h" "$bh" 2>/dev/null || continue
-    printf '%s' "$h"; return 0
+    printf '%s\t%s' "$h" "$r"; return 0
   done <<BFB_EVENTS
-$(line_lines "$rec" | awk -F'|' -v want="$suite" -v ev="$ev" -v fld="$field" "${_LINE_FIELDS_AWK:-}"'
-    line_ev() == ev && (ev != "verdict" || (line_kv("row") == "regression" && line_kv("result") == "red")) {
-      s = line_kv("suite"); sub(/.*\//, "", s); if (s == want && line_kv(fld) != "") h[++n] = line_kv(fld) }
+$(line_lines "$rec" | awk -F'|' -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" "${_LINE_FIELDS_AWK:-}"'
+    line_ev() == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
+      s = line_kv("suite"); sub(/.*\//, "", s); if (s == want && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
     END { for (i = n; i >= 1; i--) print h[i] }' 2>/dev/null)
 BFB_EVENTS
   return 1
