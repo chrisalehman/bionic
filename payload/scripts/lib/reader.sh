@@ -507,7 +507,7 @@ reader_q_order() {  # <plan> -> order=given with said= and at=, else order=none
 }
 
 reader_question instructions list reader_q_instructions
-reader_q_instructions() {  # <plan> [undisposed|all] -> each standing instruction, given and not lifted; undisposed: with no disposal; all: every instruct event
+reader_q_instructions() {  # <plan> [undisposed|all] -> the standing ones (undisposed: with no home); all: every event
   reader_facts "$1" | awk -F'|' -v m="${2:-}" "$_READER_AWK"'
     ev() != "instruct" { next }
     m == "all" { print; next }
@@ -517,8 +517,7 @@ reader_q_instructions() {  # <plan> [undisposed|all] -> each standing instructio
     a == "disposed" { d[i] = 1 }
     END { for (k = 1; k <= n; k++) if ((o[k] in g) && !(m == "undisposed" && (o[k] in d))) print g[o[k]] }'
 }
-# The one form of a standing instruction, the start's push and resume print it alike.
-reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <their words>` per standing instruction
+reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <words>` each, as the push and resume print it
   reader_q_instructions "$1" | awk -F'|' "$_READER_AWK"'{ print "instruction: " line_kv("id") " — " line_kv("said") }'
 }
 
