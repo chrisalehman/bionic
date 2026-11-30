@@ -1,10 +1,5 @@
 #!/bin/bash
-# tests/close-out-6.test.sh — payload/scripts/close-out.sh, part 6 of 6: sections RUNS through §OWN.
-#
-# The close-out suite runs as parts cut at section boundaries, each under the suite bar.
-# Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
-#
-# Usage: bash tests/close-out-6.test.sh
+# tests/close-out-6.test.sh — payload/scripts/close-out.sh, part 6: RUNS to §OWN. Helpers: tests/close-out.prelude.sh.
 
 set -uo pipefail
 
@@ -15,12 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "RUNS: the Step-8 sweep stops every orphan run"
-#
-# The sweep: a detached run (booked.sh --detach) whose pid is alive and that wrote no end, left by a closing run, is
-# an orphan; `run` stops it through `session-poker.sh stop-run` and names it with its last progress line, then the
-# wipe takes its files; `check` names it and sends nothing. The roster row is a run record in the shim's shape; the
-# orphan is a stand-in shim (a loop that dies on TERM, under the real perl setsid, its pid file and progress line
-# beside its log), because a closing run's orphan is a process nobody is waiting on and the sweep reads nothing else.
+# The orphan is a stand-in shim under the real perl setsid: the sweep reads only its pid file, progress line and log.
 PR="$(mk_fixture pruns)"; advance_to "$PR" 8
 PR_RUNS="$PR/.bionic/tmp/runs"; mkdir -p "$PR_RUNS" "$SANDBOX/fake-shim"
 roster_row_fixture status=identified session=fixture name=w-reg agent_id=areg \
@@ -37,8 +27,7 @@ PR_LOG="$PR_RUNS/w-orph-o.test.sh.log"; PR_PID="$(pr_shim "$PR_LOG")"
 printf '2026-10-08T00:00:02Z\to.test.sh\t§sec-orph\n' > "$PR_LOG.progress.tsv"
 TS_LIVE_PIDS="$TS_LIVE_PIDS $(own_pid "${PR_PID:-}")"
 expect_true "RUNS.0 precondition: the orphan's shim is alive" kill -0 "${PR_PID:-0}"
-# The session closing the run is bound to it, so a hand act would reach its log: a person's stop of a second run, with
-# its reason, is one hand event there; the close's own sweep, the tool working, adds none.
+# The closing session is bound to the run, so a person's stop is one hand event there and the sweep's own adds none.
 printf 'plan=%s\nengaged_at=2026-10-08T00:00:00Z\n' "$PR/$PLAN_REL" > "$PR/.bionic/tmp/engaged-fixture.state"
 PR_HAND="$PR_RUNS/w-hand-h.test.sh.log"; TS_LIVE_PIDS="$TS_LIVE_PIDS $(own_pid "$(pr_shim "$PR_HAND")")"
 ( cd "$PR" && HOME="$SB_HOME" CLAUDE_CODE_SESSION_ID=fixture bash "$REPO_ROOT/hooks/session-poker.sh" stop-run "$PR_HAND" --why 'a person stopped it' ) >/dev/null 2>&1
@@ -58,10 +47,6 @@ expect_eq "RUNS.9 one orphan, one line" "1" "$(printf '%s\n' "$CO_OUT" | grep -c
 expect_eq "RUNS.10 …and the close's sweep of it is no hand event: the person's stop is still the only one" "a person stopped it" "$(pr_hands)"
 
 section "FILL — wave-33 T8 (REQ-3 AC-3.3, D8): the epic row and the continuation are written whole"
-#
-# The epic row's ADR cell: close-out writes every field it can derive, refuses the row when the plan says nothing
-# about its ADRs, and leaves a mark only where a person must decide, naming each in its output. The row is read from
-# the close's output: the close writes no plan.
 printed_row() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: //p'; }
 printed_adr_cell() { printed_row | awk -F'|' '{ c = $6; gsub(/^[ \t]+|[ \t]+$/, "", c); print c }'; }
 
@@ -77,7 +62,6 @@ expect_contains "FILL.4 the continuation states the task count from the plan (th
 expect_contains "FILL.7 …and the commit it closed at, written whole" "main at $FA_MAIN." "$FA_CONT"
 expect_absent "FILL.8 no Patrol sentence when no job is known (this session has no transcript) and no mark for it" "Patrol" "$FA_CONT"
 
-# THE ROW IS REFUSED, NOT MARKED, when the plan says nothing about its ADRs.
 FB="$(mk_fixture fill-b)"; advance_to "$FB" 8
 /usr/bin/grep -v '^adrs:' "$FB/$PLAN_REL" > "$FB/plan.tmp" && mv "$FB/plan.tmp" "$FB/$PLAN_REL"
 FB_STATE="$(presence_state "$FB")/$(sha_of "$FB/$PLAN_REL")/$(sha_of "$FB/$EPIC_REL")"
@@ -88,13 +72,11 @@ run_close "$FB" run
 expect_eq "FILL.13 run refuses (rc 2) naming the field, before any act" "2/yes/no" "$CO_RC/$(contains "$CO_OUT" "adrs:")/$(contains "$CO_OUT" "worktree-removed:")"
 expect_eq "FILL.14 …branch, tmp, continuation, plan and epic plan untouched" "$FB_STATE" \
   "$(presence_state "$FB")/$(sha_of "$FB/$PLAN_REL")/$(sha_of "$FB/$EPIC_REL")"
-# …AND A PLAN THAT SAYS WHICH ADRS (paired with FILL.12–14: the same fixture with the line written closes).
 set_plan_keys "$FB" "-" "adrs: adrs/epic-fx/adr-052-the-workhorse.md"
 run_close "$FB" run
 expect_eq "FILL.15 the same plan with an adrs: line closes (rc 0) and the cell and the continuation name the ADR" "0/052/yes" \
   "$CO_RC/$(printed_adr_cell)/$(contains "$(cat "$FB/$CONT_REL")" "ADRs: 052.")"
 
-# A LANDING REPORT THAT CANNOT BE READ is a sentence, not a mark: the plugin root's poker is a stub that fails.
 FQ="$(mk_fixture fill-q)"; advance_to "$FQ" 8
 FQ_PLUG="$SANDBOX/fill-q-plugin"
 mkdir -p "$FQ_PLUG"
@@ -109,13 +91,7 @@ FQ_RC=$?
 expect_eq "FILL.18 with a poker that cannot report landings the close still finishes (rc 0)" "0" "$FQ_RC"
 
 section "§REF — wave-35 T10 (REQ-1 AC-1.7, D10): the facts judge reads the working branch's ref through the one reader; a branch that names no commit stays uncovered"
-# close-out's facts judge (`facts_judge`) hands lib/proof.sh `facts_state` the head of the working branch, read
-# through lib/proof.sh `proof_branch_head` (`refs/heads/<branch>`), the reader `current 7`, `current 8` and the floor
-# judge share, never a checkout's and never whatever else git would resolve the bare name to. The branch name is read
-# through lib/run.sh `plan_working_branch` (SDLC State, then frontmatter), so close-out has no second reader of it.
-# FIXTURE FIDELITY: mk_fixture's run at Step 8: wave/01-fixture merged into main, every fact planted at its head by
-# the product's pair, the branch checked out in `<project>-wave`. Each row then takes away one thing a run that has
-# merged takes away: the worktree, the branch, the SDLC-State key.
+# FIXTURE FIDELITY: each row takes away one thing a merged run takes away: the worktree, the branch, the SDLC-State key.
 # fails-when: the judge reads the checkout's head, or a ref other than the branch; a deleted branch reads covered;
 # a plan whose working-branch: is in its frontmatter alone is refused for naming none.
 ref_head() { fixture_git "$1" rev-parse --verify -q "refs/heads/wave/01-fixture" 2>/dev/null; }
@@ -134,8 +110,7 @@ fixture_git "$PREFD" branch -D wave/01-fixture >/dev/null 2>&1
 expect_eq "REF-3 precondition: the working branch is deleted (no ref names it)" "" "$(ref_head "$PREFD")"
 run_close "$PREFD" check
 expect_contains "REF-3b AC-1.7 a deleted branch: check says the facts would be refused" "facts: WOULD REFUSE" "$CO_OUT"
-# A TAG OF THE SAME NAME IS NOT THE BRANCH. `git rev-parse <name>` resolves refs/tags/<name> before refs/heads/<name>, so a
-# judge that asks git for the bare name reads a tag where the branch is gone; the branch's ref reader does not.
+# `git rev-parse <name>` reads refs/tags/<name> before refs/heads/<name>.
 fixture_git "$PREFD" tag wave/01-fixture main >/dev/null 2>&1
 expect_nonempty "REF-4 precondition: a tag of the branch's name names a commit" \
   "$(fixture_git "$PREFD" rev-parse --verify -q 'refs/tags/wave/01-fixture^{commit}' 2>/dev/null)"
@@ -147,15 +122,8 @@ expect_absent "REF-5b A-orch-16 close-out reads the branch through the one reade
   "names no working-branch" "$CO_OUT"
 
 section "§ORDER — close-out publishes the reviews part before its merge readback, so the readback reads the branch the part is on"
-# close-out merges nothing: its merge act is a readback that the working branch is reachable from the
-# integration branch, and the person's merge came first. When close-out itself renders the part (no integrate row did), it
-# publishes it BEFORE that readback, so the readback reads the branch the part is on, and holds until that tip is merged.
-# FIXTURE FIDELITY: mk_fixture's wave-scale plan (integrate cell `merge`) at Step 8 with the release entry committed on the
-# working branch and merged into main, as the release row's landing and the person's merge leave it; the part is not yet
-# listed, as a run with no integrate row leaves it.
 # fails-when: the reviews line comes after the merge line; the branch is not at the part's commit when the readback reads it;
-#   the run closes with the part on no branch main holds; or the second run, after the person merges the published tip,
-#   renders a second part.
+#   the run closes with the part on no branch main holds; or the second run renders a second part.
 ord_fixture() {  # <name> -> a wave-scale project at Step 8 whose release entry has no ### The reviews part, merged into main
   local p wt
   p="$(mk_fixture "$1")" && advance_to "$p" 8 || return 1
@@ -192,20 +160,13 @@ expect_eq "ORDER-9b …and rendered no second part: the branch is where the firs
   "$(fixture_git "$PMO" rev-parse --verify -q refs/heads/wave/01-fixture)"
 
 section "§ADRS — close-out's epic row writes an ADR named by a path with no adr-<n> as the path (REQ-9 AC-9.1)"
-# The document step's pointer is the plan's `adrs:` header line, written by the orchestrator. An ADR path with no
-# `adr-<n>` gives no number, so the row carries the path as written. FIXTURE FIDELITY: mk_fixture's plan with its
-# `adrs:` line naming a record by path, as set_plan_keys writes a header key.
 # fails-when: a value with no adr-<n> is refused by `epic_row_missing` or written as no ADR.
 PAP="$(mk_fixture adrs-path)"; set_plan_keys "$PAP" - "adrs: record/wave-01-fixture/adr.md"; advance_to "$PAP" 8
 run_close "$PAP" run
 expect_eq "AD-5 a path with no adr-<n>: the epic row is written, its ADR cell the path, never refused" "0|record/wave-01-fixture/adr.md" "$CO_RC|$(printed_adr_cell)"
 
 section "§REG: the continuation's regression line prints the full pass's state at this head from the one printer"
-# fails-when: the continuation reads the proof line alone, so over a whole run red at F whose reds two later landings
-# greened it says the whole run holds, or green, or leaves the landings since it uncounted.
-# FIXTURE FIDELITY: the run is tests/proof-at-head.test.sh's (`pah_world`, from tests/lib/proof-at-head-world.sh), laid on
-# this suite's own fixture; the continuation is the one `close-out.sh run` writes.
-# ANTI-VACUITY: REG-1 reads the line before REG-2 reads its state through the extractor REG-1 proved non-empty.
+# fails-when: over a whole run red at F whose reds two later landings greened, the continuation says it holds, or green.
 . "$(dirname "$0")/lib/proof-at-head-world.sh" || { echo "close-out-6.test.sh: cannot load lib/proof-at-head-world.sh"; exit 1; }
 PAH_LIB="$REPO_ROOT/payload/scripts/lib"
 pah_world reg-red "notify.test.sh,rehearsal-failed-review.test.sh,shell-lint.test.sh,sitrep.test.sh" 2
