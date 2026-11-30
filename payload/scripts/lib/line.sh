@@ -1560,13 +1560,9 @@ LINE_DEBT_ROWS
   set -- $(proof_debt_row_counts "$1" "$2" "$cell")
   printf 'debt: burned %s, touched %s\n' "${1:-0}" "${2:-0}"
 }
-# The phrase the fix-cap refusal names its count in.
 LINE_CAP_COUNTS="rows born of a review or of the orchestrator's own call"
-# The plan's growth, from `units_growth`, the one reader the situation report shares:
-#   rows: <P> planned · <A> added of <F> forecast · <c> of cap <C> counted (<e> exempt)
-#   added: T81 · <cause> ; T82 · regression x.test.sh
-# the forecast part says so when the plan states none, the cap part is left out when it states no cap; nothing when
-# its rows cannot be read. One awk prints both lines, so a landing starts no program per row.
+# `rows: <P> planned · <A> added of <F> forecast · <c> of cap <C> counted (<e> exempt)`, then `added: <id> · <cause> ; …`,
+# from `units_growth`, the reader the situation report shares; nothing when the rows cannot be read.
 _line_growth() {  # <plan>
   local g f cap="" counted=""
   bionic_need units.sh units_growth || return 0

@@ -850,10 +850,8 @@ EOF
         die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<suite>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
-    # A row born of anything, or added to the plan after its approval, states its cause first, in a `cause:` line: the
-    # cause, the design that removes it, and why the smaller fix when that is what it builds. A regression-born row's
-    # cause is its suite. The birth `start` makes of a row the plan holds as approved is no addition; it is held to a
-    # cause only when the approved text stands and does not hold the row.
+    # A row born of anything but a regression (its suite is its cause), or added after the approval, states its cause:
+    # line first. start's birth is held to it only for a row the kept approved text lacks.
     TA_OF=""
     if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
     elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"

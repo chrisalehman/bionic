@@ -2026,8 +2026,7 @@ units_fix_cap() {
 }
 
 
-# units_fix_forecast <plan> -> the header's `fix-forecast:`, the fix rows the plan expects, as a whole number; rc 1
-# when it is absent or no number.
+# units_fix_forecast <plan> -> the header's `fix-forecast:` as a whole number; rc 1 when absent or no number.
 units_fix_forecast() {
   local v
   bionic_need run.sh plan_frontmatter_get || return 1
@@ -2036,12 +2035,9 @@ units_fix_forecast() {
   printf '%s' "$v"
 }
 
-# units_growth <plan> -> `<id>\t<planned|added>\t<cause>` per `## Tasks` row in table order; rc 1 when the plan or its
-# rows cannot be read. Where the approved text of the plan is kept, a row is added when that text lacks its id
-# (lib/owed.sh `owed_plan_rows`); where none is, a row is added when its first born event carries a reason, a bare
-# one being `start`'s birth of a planned row. The cause of an added row is its suite for a regression-born row, else
-# the `cause:` of its section, read as lib/plan-read.sh `plan_read_section` reads it; planned rows carry none. One awk
-# reads the parts and the plan, so the report that calls it starts no program per row.
+# units_growth <plan> -> `<id>\t<planned|added>\t<cause>` per `## Tasks` row; rc 1 when its rows cannot be read. Added:
+# a row the kept approved text lacks (`owed_plan_rows`), else one whose first born event has a reason (a bare one is
+# start's birth of a planned row). Its cause: a regression's suite, else its section's `cause:`.
 units_growth() {
   local plan="${1:-}" rows born kept="" added=""
   [ -n "$plan" ] && [ -r "$plan" ] || return 1
@@ -2062,7 +2058,7 @@ units_growth() {
       if (a) printf "%s\tadded\t%s\n", id, c; else printf "%s\tplanned\t\n", id } }' - "$plan"
 }
 
-# _units_born_firsts <plan> -> `<row>\t<reason or empty>` of each row's first born event, in fact order; 2 a failed fold.
+# _units_born_firsts <plan> -> `<row>\t<reason>` of each row's first born event; 2 a failed fold.
 _units_born_firsts() {
   local plan
   plan="$(_units_origin "${1:-}")"
