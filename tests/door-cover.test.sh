@@ -1,15 +1,14 @@
 #!/bin/bash
-# Tests for the judge's cover of this repository's own release merges: each release the project shipped, read by
-# `facts_cover` (payload/scripts/lib/proof.sh) with a check passing at its merge, reads `release`.
+# Tests for the judge's cover of this repository's own release merges: `facts_cover` (payload/scripts/lib/proof.sh)
+# reads each shipped release `release` when a check passes at its merge.
 #
-#   §REAL    1.23.0, 1.22.0 and 1.21.0 by their merge commits: `cover <merge> release`, rc 0. A merge this
+#   §REAL    1.23.0, 1.22.0 and 1.21.0 by their merge commits: `cover <merge> release`, rc 0; a merge this
 #            repository does not hold is skipped by version and hash, never faked.
-#   §MUTANT  the release set with one arm taken out of a copy of proof.sh: without the check suite's arm every
-#            merge owes; without the promoted records' arm only the 1.23.0 merge does.
+#   §MUTANT  one arm taken out of a copy of proof.sh: without the check suite's arm every merge owes; without the
+#            promoted records' arm only the 1.23.0 merge does.
 #
-# Real merges carry every path a release really touched; a commit built from the code's own list shares its
-# omissions and cannot fail. Live tier, read-only: a scratch repository borrows this one's objects by alternates.
-# Each mutant row first proves the copy differs by exactly its one arm and still runs.
+# Real merges carry every path a release touched, which a commit built from the code's own list cannot. Live tier,
+# read-only: a scratch repository borrows this one's objects by alternates.
 #
 # Usage: bash tests/door-cover.test.sh
 
@@ -31,7 +30,6 @@ DC_MERGES="1.23.0 f75f8bbc7cd78a963f6b9f922bb2fd1af2933335
 setup_section "the reader: a scratch repository that borrows this one's objects, and a plan with a check at each merge"
 
 DC_R="$WORLD_ROOT/cover"
-# git prints the common directory relative to where it ran.
 DC_OBJ="$(cd "$BIONIC_SCRIPTS_DIR" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P)/objects"
 DC_HEAD="$(git -C "$BIONIC_SCRIPTS_DIR" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null)"
 git init -q "$DC_R" && printf '%s\n' "$DC_OBJ" > "$DC_R/.git/objects/info/alternates"
@@ -80,14 +78,14 @@ expect_contains "(r0b) …the skip printing the whole hash" "the merge $DC_ABSEN
 
 section "§MUTANT: a release set missing an arm the real merges need turns their cover to owes"
 
-# dc_mutant <name> <sed> -> the path of a copy of proof.sh with the sed applied; nothing when the sed changed nothing.
+# dc_mutant <name> <sed> -> the path of a copy of proof.sh with the sed applied; nothing when it changed nothing.
 dc_mutant() {
   local out="$WORLD_ROOT/lib-$1/proof.sh"
   cp -R "${DC_PROOF%/*}" "${out%/*}" && sed "$2" "$DC_PROOF" > "$out" && ! cmp -s "$DC_PROOF" "$out" && printf '%s' "$out"
 }
-# dc_changed <copy> -> the number of lines the copy adds against proof.sh. diff exits 1 on a difference.
+# dc_changed <copy> -> the number of lines the copy adds against proof.sh (diff exits 1 on a difference).
 dc_changed() { diff "$DC_PROOF" "$1" | /usr/bin/grep -c '^>'; return 0; }
-# dc_classes <copy> <path> -> `in` or `out`: the copy's release set, asked directly.
+# dc_classes <copy> <path> -> `in` or `out`: the copy's release set.
 dc_classes() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_release_path "$2" && echo in || echo out' _ "$1" "$2"; }
 
 DC_NOCHECK="$(dc_mutant nocheck 's#|tests/release-check.test.sh) return 0#) return 0#')"

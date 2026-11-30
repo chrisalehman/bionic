@@ -1,12 +1,8 @@
 #!/bin/bash
 # Tests for what /bionic:version and /bionic:doctor say runs.
 # §LOADED.
-#
-# A session started in a checkout through bionic's rc line runs the checkout, and the registry still names
-# the installed release. version.sh and doctor read a LIVE session's record before the registry and print
-# `bionic <v> (in place) · <commit> · <root>`; with no record, the registry's line. Liveness is the fixture
-# claude-home's own sessions directory, never the session that runs the suite.
-#
+# A session started through bionic's rc line runs the checkout while the registry names the installed release;
+# both read a live session's record first and print `bionic <v> (in place) · <commit> · <root>`.
 # Usage: bash tests/doctor.test.sh
 
 set -uo pipefail
@@ -25,8 +21,7 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 SID="11111111-2222-3333-4444-555555555555"
 
-# PATH is replaced: every program doctor runs is linked from the real one and `claude` is a stub that
-# answers nothing, so no row reaches this machine's CLI.
+# PATH is replaced and `claude` stubbed, so no row reaches this machine's CLI.
 BIN="$TMP/bin"; mkdir -p "$BIN"
 for t in bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail sort uniq wc cut \
          jq mktemp find xargs shasum uname date touch diff cmp printf true false sleep dirname basename \
@@ -41,7 +36,6 @@ printf '{"name":"bionic","version":"9.9.9"}\n' > "$CO/payload/.claude-plugin/plu
 git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" -c user.email=t@t -c user.name=t commit -qm co
 C="$(git -C "$CO" rev-parse HEAD)"; R="$CO/payload"
 
-# The registry: a GitHub install at a cache path that is not R.
 REG_SHA="0123456789abcdef0123456789abcdef01234567"
 H="$TMP/home"; mkdir -p "$H/plugins" "$H/sessions" "$TMP/cache"
 jq -nc '{bionic:{source:{source:"github",repo:"example/bionic"},installLocation:"/nowhere"}}' > "$H/plugins/known_marketplaces.json"
