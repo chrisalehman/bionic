@@ -1,127 +1,31 @@
-# payload/scripts/lib/run.sh — ONE READER FOR "is there a run to protect", and for
-# "WHICH run answers for THIS session".
-#
-# WHAT IT OWNS (L-RUN, wave-bionic-1.4.0-update, spec AC-8; design-ledger S1). Pure
-# functions of disk, no writes:
-#   active_plan <root> -> the newest *.md (by mtime, to the SECOND under bash 3.2 — see
-#                         the compare site) under <docs_root>/plans (depth <= 2)
-#                         and <docs_root>/incidents (depth <= 2) that carries a flush-left
-#                         `## SDLC State` heading; exit 1 and silent if none.
-#   run_open <plan>    -> exit 0 iff THAT ONE FILE reads as an open run: the step its run's
-#                         reader holds is 0-8, or 9 not delivered, and the run is not
-#                         abandoned; else exit 1 (3 when its place cannot be read). A step
-#                         that is no number is no open run. Silent both ways: the caller
-#                         already holds the path.
-#   active_run <root>  -> exit 0 + the plan path iff active_plan finds a file and run_open
-#                         holds on it; else exit 1, silent.
-#   open_runs <root>   -> every file _run_candidates finds for which run_open holds, one
-#                         absolute path per line, NEWEST MTIME FIRST; exit 1 if none.
-#
-# AND, SINCE wave-roster-lifecycle (2026-09-05, spec AC-1/AC-22), the candidate walk both
-# readers share and the LIVE subset engagement binds on:
-#   _run_candidates <droot> -> every qualifying candidate under <droot>, NUL-separated, in
-#                         walk order. The ONE fence-aware walk; active_plan and open_runs
-#                         are now a selection and a filter over it and nothing else.
-#                         A candidate it cannot read is named on stderr as
-#                         `bound-unreadable <path>` and skipped, never dropped silently.
-#   live_runs <root>   -> the subset of open_runs whose plan mtime is within the
-#                         `live-window:` config value (default 7d) of now, same order.
-#                         `BIONIC_NOW_EPOCH` overrides now, so a suite can backdate a plan
-#                         without touching the clock.
-#
-# AND, SINCE wave-session-bound-run (2026-09-04, spec AC-1/AC-3/AC-6), the session's own
-# answer — see the ENGAGEMENT section below for why the root-keyed answer was not enough:
-#   session_plan <root> <sid> -> the session's bound plan: the binding recorded beside the
-#                                seal when one stands, else the marker's `plan=` value; exit 1
-#                                when there is no binding.
-#   session_binding <root> <sid> -> the recorded binding alone (a plan or `none`); exit 1 when
-#                                no record stands.
-#   session_run <root> <sid>  -> one of `bound-open <p>` (0), `bound-closed <p>` (2),
-#                                `fallback <p>` (0), `none` (1).
-#
-# WHY A DEDICATED FUNCTION (design-ledger S1, rejecting a time-bounded or stamp-keyed
-# "active"). A run stays active until CLOSED (current: 9 with delivered:) or ABANDONED
-# (frontmatter abandoned:) explicitly — never by a clock or a day-N silent disarm, because
-# the thing walls check must be the thing that can arm them. Every always-on hook (ADOPT,
-# Batch 1) calls `active_run "$ROOT"` and does its own work only when it succeeds.
-#
-# DELIBERATELY SIMPLER than hooks/canonical-sdlc-evidence-gate.sh's plan search (read for
-# shape, not copied): no fence-awareness, no misplacement sweep, no task-ledger validation.
-# Those exist there to keep a COMMIT gate from mis-firing on a documentation example; this
-# predicate answers a narrower question for a WALL that fails open on any doubt, so a false
-# "active" here costs nothing a fail-open hook cannot already absorb, and a false "inactive"
-# is caught the same way every hook's own always-on fixture catches it.
-#
-# BASH 3.2. No associative arrays, no `${var^^}`, no `mapfile`.
-#
-# WHERE THE ROOTS WENT (epic-22 wave-01, N1). `docs_root` and `config_value` were defined
-# here; they are lib/roots.sh's now, with every other root resolver in the tree, and this
-# file is one of their callers. The soft source below is the only top-level command in this
-# file — it defines functions, reads nothing and prints nothing — and it is what keeps
-# `. lib/run.sh` on its own a complete thing, for tests/run-predicate.test.sh and for any
-# caller that has not declared roots.sh through the loader idiom.
-#
-# FUNCTIONS ONLY OTHERWISE — nothing else here runs at source time and nothing here prints.
+# payload/scripts/lib/run.sh — one reader for "is there a run to protect", and for "which run answers for this
+# session". Pure functions of disk, no writes; each states its contract where it is defined. A run stays active until
+# closed or abandoned, never by a clock, because the thing walls check must be the thing that can arm them. Bash 3.2.
+# Nothing runs at source time but the soft sources, which keep `. lib/run.sh` complete on its own.
 #
 # [WALL: tests/run-predicate.test.sh]
 
-# roots.sh, THE SOFT SOURCE — the idiom lib/detect.sh uses for lib/deps.sh and lib/checks.sh
-# for lib/patrol.sh. Guarded on the function, so a caller that already has it pays nothing.
+# The soft sources, guarded on the function, so a caller that already has one pays nothing.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need roots.sh docs_root
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
+# time.sh is soft: a copy of this file read away from its directory finds none and still loads.
 bionic_need time.sh _time_epoch || :
 # plan-read.sh, the same way: the plan's header has one parser, and `plan_frontmatter_get` asks it.
 bionic_need plan-read.sh plan_read_header
-# normalize_newlines [file] -> that document with its line endings TRANSLATED to \n, never
-# deleted. A trailing \r is stripped from each record (CRLF: \r\n → \n) and any remaining
-# lone \r becomes a real newline (classic-Mac CR-only). Called with NO argument it reads
-# STDIN, which is the shape hooks/canonical-sdlc-governing-skill.sh needs; awk's own
-# no-file-operand behaviour is what lets one body serve both callers.
-#
-# ONE DEFINITION, HERE, SINCE epic-23 wave-12-fixit-171 (REQ-8, spec D6). There were three.
-# payload/scripts/lib/walls.sh and hooks/session-poker.sh each took a file argument; the
-# governing-skill hook defined a nested STDIN twin inside one arm. That difference in SHAPE
-# is why the three were never compared the way the audit_path copies at least were, and
-# `"$@"` is what removes it rather than picking a winner and migrating callers.
-#
-# WHY run.sh AND NOT walls.sh, which the ownership table named: this is a plan/document
-# read, `_run_lines` directly below was already a private fourth copy of the same awk, and
-# run.sh is already in the `BIONIC_LIB_WANT` of all four processes that carried or wanted a
-# copy — where walls.sh, at 3,461 lines, is in none of theirs.
-#
-# WHY IT TRANSLATES AND NEVER DELETES. Every read in this file is line-anchored, so
-# `tr -d '\r'` would collapse a CR-only plan to ONE line, every match would miss, and the
-# run would read as CLOSED while it was live — the fail-dangerous direction
-# (.claude/rules/hook-authoring.md). The evidence gate carried the same bug for the same
-# reason: a CR-only plan parsed as "not a canonical-sdlc plan" and every commit passed
-# ungated. awk splits on \n by default, so a CR-only file arrives as a single record that
-# gsub re-splits into real lines; LF and CRLF files are unaffected either way.
+# normalize_newlines [file] -> the document with \r\n and a lone \r translated to \n, never deleted: every read here is
+# line-anchored, and a CR-only plan collapsed to one line would read a live run as closed. No argument reads stdin.
 normalize_newlines() {  # [file] -> LF-split text on stdout; no argument reads stdin
   awk '{ sub(/\r$/, ""); gsub(/\r/, "\n"); print }' "$@"
 }
 
-# _run_lines <file> -> the same read, with an unreadable file kept SILENT. The readers below
-# walk candidate paths that can vanish between the find and the read, so this caller
-# swallows awk's complaint. The shared function above does not, because its stdin caller has
-# no file to fail on and would only be hiding a real error.
+# _run_lines <file> -> the same read with an unreadable file kept silent: the readers walk paths that can vanish
+# between the find and the read.
 _run_lines() {
   normalize_newlines "$1" 2>/dev/null
 }
 
-# plan_frontmatter_get <plan> <key> -> the value of that leading-frontmatter key, one
-# quote layer stripped and surrounding whitespace trimmed; empty when the key is absent, the
-# plan has no frontmatter, or the file cannot be read. The status is 0 whatever the key's fate:
-# an absent key is an empty value, not a failure.
-#
-# THE READER'S HEADER PARSER ANSWERS IT: `plan_read_header` (lib/plan-read.sh) is the one parser
-# of a plan's header, the one `reader <plan> header` asks, so the twenty callers of this function
-# and the reader cannot read one key two ways. It is asked directly, not through `reader_main`,
-# because a header needs no run: the reader refuses a plan outside `plans/<epic>/<wave>.plan.md`,
-# and callers of this function read incident files and planted plans anywhere. No translation is
-# started, so the cost is the parser's own read. LEADING BLOCK ONLY, line ends translated (a
-# CR-only plan reads key by key), first line of a key answers.
+# plan_frontmatter_get <plan> <key> -> that leading-frontmatter key's value, one quote layer stripped, trimmed; empty
+# when absent; status 0 either way. Asks lib/plan-read.sh `plan_read_header` directly: a header needs no run.
 plan_frontmatter_get() {
   local plan="$1" key="$2" v
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -130,31 +34,16 @@ plan_frontmatter_get() {
   return 0
 }
 
-# plan_header_value <header> <key> -> the value of <key> and rc 0, or nothing and rc 1 when no line names it. The
-# header is the `key=value` lines `plan_read_header` printed, already read: a gate that asks for many keys reads the
-# plan once and answers each from that reading in builtins, and the governing hook's text, which no file holds until
-# it writes one, is read the same way. The parser printed each key once, so the one line that names it answers.
+# plan_header_value <header> <key> -> the value of <key> and rc 0, or nothing and rc 1. <header> is the `key=value`
+# lines `plan_read_header` printed, so a gate that asks many keys reads the plan once.
 plan_header_value() {
   local v=$'\n'"$1"
   case "$v" in *$'\n'"$2="*) ;; *) return 1 ;; esac
   v="${v#*$'\n'"$2="}"; printf '%s\n' "${v%%$'\n'*}"
 }
 
-# plan_regression <plan> -> `no` when the plan's leading frontmatter says exactly `regression: no`,
-# `yes` for any other value it declares, and nothing at all when it declares none; always exit 0
-# (wave-33 T15, D10; the Step-0 regression setting of wave-31 T27, REQ-12 AC-12.2).
-#
-# THE ONE READING OF THE KEY. Four places each took the plan's `regression:` out of its frontmatter and
-# judged it their own way: the proof library's `proof_regression`, the evidence gate's Step-5 arm
-# (walls.sh), dispatch preflight's full-run rule and the card's two regression lines. They agreed by
-# accident, as the budget's four readers once did (below). They call this now, and it is the only
-# function that names the key. AN ABSENT KEY, AN EMPTY VALUE, OR ANY VALUE BUT `no` IS NOT `no`: only
-# the explicit word relaxes anything (fail-closed, as an absent `walk:` reads `required`), so a caller
-# asks `[ "$(plan_regression "$plan")" = no ]` and treats everything else as the floor owed. The
-# empty answer is kept apart from `yes` for the card, which prints `not declared` for a plan that
-# declared nothing. The key's sibling `regression-override:` records who chose against the scale
-# default and is never read here. The grammar is `plan_frontmatter_get`'s: the leading block only,
-# line endings normalised, one quote layer stripped.
+# plan_regression <plan> -> `no` when the frontmatter says exactly `regression: no`, `yes` for any other value, nothing
+# when it declares none (the card prints `not declared`); exit 0. Only the explicit word relaxes anything.
 plan_regression() {
   local v
   v="$(plan_frontmatter_get "${1:-}" regression)"
@@ -166,35 +55,14 @@ plan_regression() {
   return 0
 }
 
-# ---------- THE BUDGET, READ ONE WAY (epic-23 wave-20 T2, REQ-10, D10; ADR-035) ----------
+# ---------- The budget, read one way ----------
 #
-# FOUR READERS, THREE READINGS. Step 0 writes one line into the plan's frontmatter —
-# `parallel-budget: writers=N suites=N worktrees=N test_jobs=N source=…` — and four readers
-# took `writers=` out of it: the governing-skill hook (at Write, over the text being
-# written), the stop wall, the Patrol tick and dispatch preflight. Driven over one plan
-# (research D3 §REQ-10), `max_writers=9 writers=3` read 9 to the hook and the stop wall and 3
-# to the other two, because the first two cut at the first SUBSTRING `writers=`; and the stop
-# wall read `  parallel-budget:` and `parallel-budget :` where every other reader read no line
-# at all. One run sized three ways is the fill disagreeing with the dispatch wall about the
-# same slot. These three functions are the one reading, and every reader calls them.
-#
-# THE KEY IS STRICT: `parallel-budget:` at column 0, the colon directly after it. That is the
-# spelling the governing-skill hook admits at Write (wave-19 C5), so a line any other
-# spelling carries arrived by a later hand edit, and it reads as no line — which every reader
-# answers with ADR-035's named backstop rather than with a number.
-#
-# THE FIELD IS WHOLE: `writers=` preceded by the start of the value or by whitespace, so
-# `max_writers=9` is not a writers field. Its value must be decimal digits, and it is returned
-# as the integer it names — `08` is 8, not an octal error in the next `$(( ))` and not a
-# string that compares unequal to 8 — or empty when it is absent, empty, not digits, or
-# longer than nine digits (a number no machine budget reaches, and one shell arithmetic would
-# wrap). Empty means UNMEASURED, and each caller says so in its own words.
+# `parallel-budget: writers=N … source=…` in the plan's frontmatter, read only by these functions. The key is
+# `parallel-budget:` at column 0, the spelling the governing-skill hook admits at Write; a field is whole
+# (`max_writers=9` is none); a value is decimal digits as an integer (`08` is 8), else empty, which means unmeasured.
 
-# budget_line_of <frontmatter text> -> the value after `parallel-budget:`, or empty.
-#
-# TEXT, NOT A FILE, because one reader has no file: the governing-skill hook judges the
-# content of a Write before it lands. The text is the frontmatter block's lines, without the
-# `---` delimiters.
+# budget_line_of <frontmatter text> -> the value after `parallel-budget:`, or empty. Text, since the governing-skill
+# hook judges a Write's content before it lands.
 budget_line_of() {  # <frontmatter text> -> the budget line's value, or empty
   awk '
     /^parallel-budget:/ { sub(/^parallel-budget:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }
@@ -202,11 +70,7 @@ budget_line_of() {  # <frontmatter text> -> the budget line's value, or empty
   return 0
 }
 
-# plan_budget_line <plan> -> the value after `parallel-budget:` in the plan's LEADING
-# frontmatter block, or empty. A `parallel-budget:` in the plan body is prose (a plan quoting
-# its own header in a task description), and reading it would take a quotation for
-# configuration. The file goes through `_run_lines`, so a CRLF plan reads as an LF one — the
-# line-ending rule every other reader of the plan here already applies.
+# plan_budget_line <plan> -> the value in the plan's leading frontmatter block, or empty; a line in the body is prose.
 plan_budget_line() {  # <plan> -> the budget line's value, or empty
   local plan="${1:-}" fm
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -217,12 +81,8 @@ plan_budget_line() {  # <plan> -> the budget line's value, or empty
   budget_line_of "$fm"
 }
 
-# budget_field <budget line> <key> -> that key's value as a decimal integer, or empty.
-#
-# PARAMETER EXPANSION, NO PROCESS: this runs on the dispatch path and at every turn end.
-# Tabs are folded to spaces and the value is padded with one space each side, so " <key>="
-# matches a whole field only, wherever it sits; the FIRST such field wins, as every by-key
-# reader in this tree takes the first match.
+# budget_field <budget line> <key> -> that key's value, or empty; the first field wins. No process: it runs on the
+# dispatch path and at every turn end.
 budget_field() {  # <budget line> <key> -> a non-negative integer, or empty
   local s=" ${1:-} " key="${2:-}" v
   [ -n "$key" ] || return 0
@@ -237,16 +97,8 @@ budget_field() {  # <budget line> <key> -> a non-negative integer, or empty
   return 0
 }
 
-# budget_cap <plan> -> `writers=<n>` from a `parallel-budget:` line whose `source=` is `user`
-# or `override`, else nothing (wave-28 T9; D15, REQ-2 AC-2.9/AC-2.10).
-#
-# A CAP IS A PERSON'S WORD. The line used to be a measurement Step 0 copied from the machine
-# probe, and every reader obeyed it; a probe's number now caps nothing, because the width comes
-# from the machine as it is (the gate), not from a figure taken once at Step 0. `source=user`
-# is what the hand cap verb writes, `source=override` what a person typed when the probe could
-# not read the machine. A line with no `source=`, or `source=probe`, or any other source,
-# answers nothing, so a plan written under 1.12.0 keeps working and its probe number caps
-# nothing. The FIRST `source=` field decides, as `budget_field` takes the first `writers=`.
+# budget_cap <plan> -> `writers=<n>` when the line's first `source=` is `user` or `override`, a person's word, else
+# nothing: a probe's number caps nothing, since the gate reads the machine as it is.
 budget_cap() {  # <plan> -> `writers=<n>`, or nothing
   local line w s
   line="$(plan_budget_line "${1:-}")"
@@ -259,45 +111,9 @@ budget_cap() {  # <plan> -> `writers=<n>`, or nothing
   return 0
 }
 
-# _run_candidates <droot> -> every file under <droot>/plans and <droot>/incidents (each
-# walked to depth <= 2) that carries a flush-left `## SDLC State`, or is a plan page at 15
-# (`_run_page15`), NUL-separated, in walk
-# order: plans/ then incidents/, and within each whatever order `find` produced. Prints
-# nothing and exits 0 when there is no candidate; the caller counts.
-#
-# ONE WALK, TWO READERS (wave-roster-lifecycle S1, spec AC-22, R7 "one site per concept").
-# This block ran twice — once inside `active_plan`, once inside `open_runs` — and the copy
-# was deliberate for exactly one wave, because tests/cross-gate-agreement.test.sh §S.2
-# pinned `active_plan`'s body BY SUBSTRING and factoring the walk out would have emptied
-# the pins rather than failed them. §S.2 is behavioural now (it drives both readers over one
-# fixture and raises the depth bound on a copy to prove it discriminates), so the copy has
-# no reason left to exist. `active_plan` is a SELECTION over this list and `open_runs` is a
-# FILTER over it; neither carries a walk of its own any more, and neither can drift from the
-# other because there is nothing left to drift.
-#
-# NUL-SEPARATED, because a plan path may contain anything but NUL — run-predicate R6g builds
-# its fixtures with spaces in every filename for this reason.
-#
-# DEPTH 2, AND IT IS THE FLEET'S ONLY BOUND (POKER/2, ratified 2026-09-03). This walk shipped
-# at 3 and the readers it replaced walked 2, which is the bionic layout's own depth:
-# `plans/<epic>/<wave>.plan.md`. For one wave the two bounds ran side by side and
-# tests/cross-gate-agreement.test.sh §S.3d PINNED the disagreement rather than papering over
-# it. It is resolved here, at 2, on the layout's own terms — a file three levels down under
-# plans/ is a note, a fixture or a scratch draft, and admitting it re-opens the newest-race
-# the `## SDLC State` filter exists to close. Every hook reads this one walk now, so the
-# bound is stated once and pinned by number in three suites (run-predicate §R3,
-# cross-gate §S.2, and the fixture battery's `nested-three-deep`).
-#
-# AN UNREADABLE CANDIDATE IS NAMED, NEVER DROPPED (wave-20 T18, REQ-2, D2; T1's carry-over).
-# A mode-000 plan read as empty text here, carried no `## SDLC State`, and vanished from both
-# readers without a word — so `active_plan` moved on to the next-newest run and `open_runs`
-# answered without it, while the run may be mid-flight. Each one now prints
-# `bound-unreadable <path>` on STDERR and is skipped: it is not a member of the open set and
-# it is never read as closed. The word is `session_run`'s, so a bound and an unbound reader
-# say one thing about one plan (cross-gate §S.4g). A FOLDER in the walk that cannot be opened
-# is named the same way — `find` cannot list it, so the folder is the only thing that can be —
-# which is `plan_unreadable`'s rule for a bound path. Stdout is unchanged: every caller that
-# parses the set still gets exactly the runs it can read.
+# _run_candidates <droot> -> every plan page at 15 (`_run_page15`) under <droot>/plans then <droot>/incidents, to depth
+# 2, NUL-separated, in `find`'s order; nothing and exit 0 when none. Depth 2 is the layout's `plans/<epic>/<wave>`.
+# An unreadable candidate or folder prints `bound-unreadable <path>` on stderr and is skipped, never read as closed.
 _run_candidates() {
   local droot="$1"
   local f d
@@ -307,13 +123,8 @@ _run_candidates() {
       printf 'bound-unreadable %s\n' "$d" >&2
       continue
     fi
-    # THE FOLDERS AT DEPTH 1, asked only whether they open: a plan under one that does not is
-    # invisible to the file walk below. Depth-2 folders hold depth-3 files, out of bound.
-    # A SHELL GLOB, NOT A SECOND `find`: this walk costs one `find` fork, and the file walk's
-    # `find` line stays the one line cross-gate §S.2 and the fixture battery's `depth-1` mutation
-    # anchor on. The hidden-name pattern is there because
-    # `find` descends dot-folders too; a symlink is skipped because `find` does not follow it,
-    # and an unmatched pattern stays literal and fails `-d`.
+    # Each depth-1 folder is asked whether it opens, by glob, not a second `find` fork: a plan under one that does
+    # not is invisible to the walk. Dot-folders too, since `find` descends them; links not, since it does not.
     for f in "$d"/*/ "$d"/.[!.]*/; do
       f="${f%/}"
       [ -d "$f" ] && [ ! -L "$f" ] || continue
@@ -330,53 +141,23 @@ _run_candidates() {
   done
 }
 
-# _run_page15 <walked dir> <droot> <file> -> 0 when the file is a plan page at 15: a `*.plan.md` under <droot>/plans
-# or <droot>/incidents whose header says `canonical_sdlc_version: 15`. Such a page holds no state section, since its
-# run's state is its log, which run_open reads; so the walk finds it by its header, read by the header's one parser,
-# which reads the leading `---` block alone (a header inside a fenced block is prose) and ends a line at a bare CR. A
-# page whose header says anything else is no run's plan. The name is what joins a page to its record
-# (lib/reader.sh `reader_record`), so an incident's plan is a run at 15 when named as a plan, as the skill lays it out
-# (`incidents/<d>/<d>.plan.md`), and a plain `plan.md`, whose record every incident would share, is none.
+# _run_page15 <walked dir> <droot> <file> -> 0 when the file is a `*.plan.md` under <droot>/plans or <droot>/incidents
+# whose header says `canonical_sdlc_version: 15`; its run's state is its log. A plain `plan.md`, whose record
+# (lib/reader.sh `reader_record`) every incident would share, is none.
 _run_page15() {
   case "$1" in "$2/plans"|"$2/incidents") ;; *) return 1 ;; esac
   case "$3" in *.plan.md) [ "$(plan_read_header "$3" canonical_sdlc_version)" = canonical_sdlc_version=15 ] ;; *) return 1 ;; esac
 }
 
-# active_plan <root> -> the newest *.md by mtime under <docs_root>/plans and
-# <docs_root>/incidents (each walked to depth <= 2) that contains a flush-left
-# `## SDLC State` line; exit 1 and print nothing when no candidate qualifies.
-#
-# The walk, its depth bound and the reasons for both are `_run_candidates`' (above). This
-# function walks nothing: it is a SELECTION over that list. The paragraph used to be copied
-# here in full and, once the walk moved, argued with its own code — "this function shipped at
-# 3", "every hook reads this one walk now" — about a body that no longer contains a `find`.
+# active_plan <root> -> the newest candidate of `_run_candidates` by mtime; exit 1 and nothing when none qualifies.
 active_plan() {
   local root="$1"
   local droot
   droot=$(docs_root "$root")
   local plan="" f
   while IFS= read -r -d '' f; do
-    # THE COMPARATOR IS THE SHELL'S, AND UNDER BASH 3.2 THAT IS WHOLE SECONDS
-    # (wave-01 S4, AC-9 — the documented outcome, not the portable one). `-nt`
-    # compares `st_mtime` to the second under /bin/bash 3.2, the interpreter
-    # ADR-001 pins the hooks to, and to the full timespec under bash 4.2+. So
-    # two plans written inside ONE SECOND tie here, and a tie keeps the first
-    # candidate the walk produced — directory order, which is not a fact about
-    # the plans. tests/patrol-revive.test.sh rows 33/34 are the fixture that
-    # meets it; a fixture that sets its mtimes with `touch -t` never can.
-    #
-    # WHY IT IS NOT FIXED WITH `stat`, WHICH BOTH PLATFORMS CAN ANSWER
-    # SUB-SECOND (`stat -f %Fm` / `stat -c %Y.%N`): `open_runs` below orders the
-    # same candidates with the same `-nt`, and "line 1 is `active_run`'s answer"
-    # is the invariant run-predicate R6 and cross-gate §OR.1 pin. A finer
-    # comparator HERE and the shell's THERE disagree for exactly the candidates
-    # that share a second, which is the failure the block under `open_runs`
-    # records as measured — identical set, 21 lines in a different order — when
-    # a `stat`-keyed sort was built and rejected there. Making both finer costs
-    # a `stat` pair per comparison in a loop that was deliberately taken from
-    # 125,000 stat pairs down to ~9. So the two stay wrong in the same
-    # direction, which is what makes them agree, and the ambiguity is a
-    # documented property of the selection rather than a defect in one caller.
+    # The shell's `-nt`: whole seconds under bash 3.2, a tie keeping walk order. `open_runs` orders with the same
+    # comparator, so its line 1 is this answer.
     if [ -z "$plan" ] || [ "$f" -nt "$plan" ]; then
       plan="$f"
     fi
@@ -385,18 +166,12 @@ active_plan() {
   printf '%s\n' "$plan"
 }
 
-# plan_unreadable <path> -> exit 0 iff the path names a plan that is THERE and cannot be
-# read, and prints the component that cannot be opened; exit 1, silent, otherwise.
-#
-# (wave-20 T1, REQ-2, D2; research D3 N1.) Two shapes, and `-e`/`-f`/`-r` see only the first:
+# plan_unreadable <path> -> exit 0 iff the path names a plan that is there and cannot be read, printing the component
+# that cannot be opened; exit 1, silent, otherwise. Two shapes, and `-e`/`-f`/`-r` see only the first:
 #   - the path exists and is not a readable regular file (mode 000, a directory, …) -> itself
-#   - the path does not exist as far as this process can tell, and its NEAREST EXISTING
-#     ancestor is a folder that cannot be searched -> that folder. A plan inside a mode-000
-#     folder answers `-e` false exactly as a deleted plan does; only the ancestor can tell the
-#     two apart. `-e` on that ancestor being true means every folder above it is searchable,
-#     so the walk stops at the first one that exists.
-# A genuinely missing plan — absent under folders that open — is exit 1: gone, not unreadable.
-# A symlink whose target is gone reads `-e` false under searchable folders and stays gone.
+#   - the path does not exist as far as this process can tell, and its nearest existing ancestor is a folder that
+#     cannot be searched -> that folder: a plan in a mode-000 folder answers `-e` false as a deleted plan does.
+# A plan absent under folders that open is exit 1: gone, not unreadable; so is a link whose target is gone.
 plan_unreadable() {
   local p="${1:-}" d
   [ -n "$p" ] || return 1
@@ -420,15 +195,10 @@ plan_unreadable() {
   done
 }
 
-# run_open <plan-path> -> exit 0 iff THAT ONE FILE reads as an open run. Silent both ways.
-#
-# A PARKED RUN (wave-38 T15; D17, REQ-4 AC-4.3). Parking requires an explicit `## Wake Note` (steps/8.md): a plan is
-# parked when it carries a flush-left `## Wake Note` whose first non-blank body line is not `(none)` (with no body,
-# when its heading carries a title). Fenced text is skipped. The
-# template's empty section (`## Wake Note` / `(none)`) parks nothing. The one reader: close-out.sh
+# plan_parked_why <plan> -> the reason the plan is parked, rc 0: the first non-blank body line of a flush-left
+# `## Wake Note`, else its heading's title; rc 1, nothing printed, when the plan is not parked. Fenced text is
+# skipped, and the template's `(none)` parks nothing. A `|` is folded to `/` so it fits a table cell. close-out.sh
 # closes a parked plan without the merge act.
-# plan_parked_why <plan> -> the reason (the Wake Note's first body line, else its heading's title), rc 0; rc 1,
-# nothing printed, when the plan is not parked. A `|` is folded to `/` so it fits a table cell.
 plan_parked_why() {
   [ -f "${1:-}" ] || return 1
   local r h b
@@ -444,34 +214,10 @@ plan_parked_why() {
   printf '%s\n' "$r"
 }
 
-# THE VERDICT MOVED HERE, UNCHANGED (wave-session-bound-run S1, 2026-09-04). Until this wave
-# the open/closed decision was reachable only through `active_run <root>`, which picks the
-# file for you: the newest plan in the root. Two engaged sessions in one repository therefore
-# shared one run identity — the bug this wave exists to fix. A session bound to a plan needs
-# the verdict on THAT file, and `open_runs` needs it on every candidate, so the body below is
-# lifted out of `active_run` row for row and `active_run` is now `active_plan` + `run_open`.
-# tests/run-predicate.test.sh R5 pins every row of the table AND the agreement between the
-# two, so a verdict that drifted in either direction goes red on both sides.
-#
-# A PATH THAT IS NOT A READABLE FILE IS NOT AN OPEN RUN. `active_run` never asked, because
-# `active_plan` only ever hands it a file `find -type f` just produced; `session_run` asks
-# constantly, because a binding outlives the file it names (the plan is deleted, moved, or
-# was written into a worktree that is now gone). Closed is the right answer there and the
-# safe one: a session whose bound plan has vanished has no run to protect, and AC-6 forbids
-# falling through to somebody else's.
-#
-# GONE AND UNREADABLE ARE TWO ANSWERS, NOT ONE (wave-20 T1, REQ-2, D2). Both are "not open",
-# so every boolean caller (`if run_open …`) is unchanged; the STATUS tells them apart: 1 is
-# closed or gone, 3 is a plan that is there and cannot be read (`plan_unreadable`, below).
-# Closed was the wrong answer for the second: the run may be mid-flight, and a reader that
-# calls it closed stops protecting it — the evidence gate admitted every commit against it.
-#
-# THE RUN'S STATE IS THE READER'S, for every run (lib/proof.sh `proof_step_held`): its step, and whether it is open,
-# delivered or abandoned, folded from the homes that write those facts and held between asks, so a step the run's log
-# alone holds closes or opens the run as the plan's current: line would. A run whose place cannot be read is 3, the
-# answer a plan that cannot be read gives: closed would stop protecting a run that may be mid-flight.
-# What decides is the step's number: a sub-step letter (`8a`, `8b`) is stripped, 0 to 8 are open, 9 is open until it
-# is delivered, and any other value is no step this lifecycle has.
+# run_open <plan-path> -> exit 0 iff that one file reads as an open run, silent; 1 closed or gone (a binding outlives
+# its file); 3 a plan there and unreadable, or a place that cannot be read, since closed would stop protecting a run
+# mid-flight. The state is the reader's (lib/proof.sh `proof_step_held`): a sub-step letter is stripped, 0 to 8 are
+# open, 9 is open until delivered, any other value is no step.
 run_open() {
   local plan="$1" place n step
   [ -n "$plan" ] || return 1
@@ -486,20 +232,9 @@ run_open() {
   [ "$((10#$step))" -le 9 ]
 }
 
-# run_open_member <root> <canonical plan path> -> 0 iff the plan is one open run `open_runs <root>`
-# would list, asked of that ONE plan with no walk of the others. The plan is a member when it is a
-# run candidate of the root — a `*.plan.md` at depth 1 or 2 under <docs_root>/plans or
-# <docs_root>/incidents whose header says 15 (`_run_page15`) — AND `run_open` holds for it. The two
-# predicates are `open_runs`' own: `_run_candidates` filters by `_run_page15`, then keeps the ones
-# `run_open` admits. The plan path is the caller's canonical spelling (lib/binding.sh `_bind_resolve`:
-# the directory resolved with `pwd -P`, the leaf kept), so the candidate dir is compared against the
-# tree's own `pwd -P`, as `find` would have reached it; a plan under a symlinked folder is no more a
-# member here than it is to the walk, which does not descend one either.
-#
-# WHY THIS AND NOT THE WALK. `bind_plan` asked `open_runs`, which reads and folds every
-# plan file the root holds, to learn whether the ONE plan it was handed is open. With a root carrying a
-# wave's worth of closed runs, binding and engaging folded all of them each time. The membership
-# question is a predicate over the one plan, so it is asked as one.
+# run_open_member <root> <canonical plan path> -> 0 iff `open_runs <root>` would list the plan, asked of it alone: a
+# `*.plan.md` at depth 1 or 2 under plans/ or incidents/ that `_run_page15` and `run_open` admit. The folder is compared
+# with the tree's `pwd -P`, as `find` reaches it, so a plan under a symlinked folder is no member.
 run_open_member() {
   local root="$1" want="$2" droot sub proot d rest base
   base="${want##*/}"
@@ -529,17 +264,13 @@ _run_place() {
 
 _run_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh, beside this file, is loaded in this shell
 
-# run_step <plan> -> the reader's `step` answer for the plan's run: `n=<step>` when one stands, then
-# `state=open|delivered|abandoned`, read from its log. A caller that prints a run's step or tells a delivered run
-# apart asks this.
+# run_step <plan> -> the reader's `step` answer: `n=<step>` when one stands, then `state=open|delivered|abandoned`.
 run_step() {
   _run_reader || return 1
   reader_main "${1:-}" step
 }
 
-# active_run <root> -> exit 0 + the plan path iff active_plan succeeds and that plan's state
-# is open; else exit 1, silent. Its verdict is run_open's, byte for byte — this function now
-# only chooses WHICH file the verdict is asked about.
+# active_run <root> -> exit 0 + the plan path iff active_plan succeeds and run_open holds on it; else exit 1, silent.
 active_run() {
   local root="$1"
   local plan
@@ -548,39 +279,8 @@ active_run() {
   printf '%s\n' "$plan"
 }
 
-# open_runs <root> -> every candidate of active_plan's walk for which run_open holds, one
-# absolute path per line, NEWEST MTIME FIRST; exit 1 and silent when the set is empty.
-#
-# WHY A SET AND NOT A WINNER (wave-session-bound-run, spec §Design "Open-run set"). Three
-# callers need the whole set, and none of them can be served by `active_run`'s single
-# answer: engagement binds a session only when the set has exactly one member, session-start
-# lists every member when it has several, and poker's `bind` verb refuses a plan that is not
-# a member. Nothing in the fleet could name the set before this wave.
-#
-# LINE 1 IS active_run's ANSWER whenever active_run has one. Ordering is newest-mtime-first
-# with ties keeping discovery order, which is exactly `active_plan`'s own `-nt` tie-break, so
-# the two agree by construction. They part company in one case and it is deliberate: when the
-# NEWEST plan is closed, `active_run` has no answer at all while the set is non-empty. That
-# is the state a session-keyed reader exists to survive — the run that just closed is still
-# the newest file in the root (run-predicate R6d).
-#
-# THE WALK IS SHARED NOW (wave-roster-lifecycle S1, spec AC-22). It was restated here for one
-# wave, because tests/cross-gate-agreement.test.sh §S.2 pinned `active_plan`'s body by
-# substring and the extraction would have emptied those pins rather than failed them. §S.2 is
-# behavioural as of this task, so `_run_candidates` above is the only walk in this file and
-# this function is a filter over its output. run-predicate R6e still drives the three
-# properties — two trees, depth 2, fence-aware — through `open_runs` and checks the answer
-# against `active_plan`'s, which is now an agreement between two callers of one walk rather
-# than between two copies of one block.
-#
-# EACH CANDIDATE IS READ TWICE AND THAT WAS MEASURED, NOT ASSUMED (S10a, review P2a). The
-# `## SDLC State` filter and `run_open` each run `_run_lines` on the same file. Collapsing
-# them — capture once, hand the text to the verdict — was built and timed against this tree
-# and is NOT taken: it moves 500 small plans from 8.4s to 8.1s and moves THIS repository's
-# 104 candidates from 1.33s to 1.45s, because bash copies a 46 KB plan through the capture,
-# the argument and the callee's local where the streamed pipe copies it none. The read that
-# is actually worth removing is the one inside `run_open`, which reads its own text four
-# more times through here-strings; that is the awk-rewrite promoted out of this task.
+# open_runs <root> -> every candidate run_open holds on, one path per line, newest mtime first, ties in discovery
+# order; exit 1 and silent when none. Line 1 is active_run's answer whenever active_run has one.
 open_runs() {
   local root="$1"
   local droot
@@ -590,19 +290,8 @@ open_runs() {
   local -a ord
   while IFS= read -r -d '' f; do
     run_open "$f" || continue
-    # BINARY INSERTION, newest first (S10a, review P2c). The comparator is `-nt`, which is
-    # `active_plan`'s own and the whole reason this is not a `stat`-and-`sort` pass — see
-    # the block below the loop. What changed is only HOW MANY times it is asked: the linear
-    # scan this replaces did one compare per element already placed — 125,000 stat pairs at
-    # 500 open runs, measured at 1.15s standalone — and the binary search does ~9.
-    #
-    # IT FINDS THE SAME INDEX THE LINEAR SCAN DID, so the output is unchanged byte for byte.
-    # `ord` is ordered newest-first, so `[ "$f" -nt "${ord[$i]}" ]` is FALSE for a prefix
-    # and TRUE for the rest — monotone in `i` — and the boundary is exactly where the
-    # linear scan broke. Ties keep discovery order, because `-nt` is STRICTLY newer.
-    #
-    # Bash 3.2: element-wise reads and writes only — `"${ord[@]}"` is an unbound-variable
-    # error on an EMPTY array under the `set -u` every calling hook runs with.
+    # Binary insertion with `active_plan`'s `-nt`: false for a prefix of the newest-first `ord`, true for the rest.
+    # Element-wise reads only: `"${ord[@]}"` of an empty array is unbound under bash 3.2 `set -u`.
     lo=0; hi="$cnt"
     while [ "$lo" -lt "$hi" ]; do
       mid=$(( (lo + hi) / 2 ))
@@ -618,24 +307,7 @@ open_runs() {
   done < <(_run_candidates "$droot")
   [ "$cnt" -gt 0 ] || return 1
 
-  # WHY NOT ONE `stat` AND ONE `sort`, which is the obvious O(n log n) rewrite and was
-  # BUILT AND MEASURED BEFORE IT WAS REJECTED (S10a, review P2c). Keying on `stat`'s
-  # nanosecond mtime and sorting once takes 500 open runs from 10.3s to 8.3s, against 9.2s
-  # for the binary insertion above — and it silently breaks the one invariant this function
-  # is held to.
-  #
-  # `-nt` IS NOT A TIMESTAMP COMPARISON, IT IS THE SHELL'S. Measured on this machine: bash
-  # 3.2 (`/bin/bash` on macOS, the interpreter the hooks are written for) compares WHOLE
-  # SECONDS, while bash 5.3 compares the full timespec. `active_plan` selects with `-nt`, so
-  # any key of our own that is finer or coarser than the running shell's disagrees with it
-  # for candidates sharing a second — and "LINE 1 IS active_run's ANSWER" is exactly what
-  # run-predicate R6 and cross-gate §OR.1 pin. The disagreement is invisible to every fixture
-  # that sets mtimes with `touch -t`, and it showed up only on a 500-plan tree built in one
-  # burst: identical SET, 21 lines in a different order.
-  #
-  # So the comparator stays the shell's. The cost that was actually worth removing is the
-  # NUMBER of comparisons, which the binary search takes from O(n²) to O(n log n) without
-  # introducing a second opinion about which of two files is newer.
+  # Not `stat` and `sort`: a key finer or coarser than the shell's `-nt` would disagree with active_plan.
   i=0
   while [ "$i" -lt "$cnt" ]; do
     printf '%s\n' "${ord[$i]}"
@@ -644,41 +316,10 @@ open_runs() {
   return 0
 }
 
-# live_runs <root> -> the subset of `open_runs <root>` whose plan mtime is within the
-# `live-window:` config value of now, one absolute path per line, in open_runs' own
-# newest-first order; exit 1 and print nothing when the subset is empty.
-#
-# LIVE ⊆ OPEN, ALWAYS (spec AC-1, R1; design §1 "Run"). This is a FILTER over `open_runs`'
-# answer, not a second walk with a second predicate. That is the whole safety property: no
-# gate that measures against the open rule can be loosened by anything decided here, because
-# a file that is not open never reaches this function. `open_runs` is unchanged and no gate
-# calls this one — `engage.sh` binds on it and `session-start.sh` counts the difference.
-#
-# WHY THE DISTINCTION EXISTS AT ALL. `open_runs` answers "not finished", and a repository
-# accumulates those: a wave abandoned in spirit but never marked, a plan parked for a month
-# behind the one being worked. Engagement needs "not finished AND being worked" so it can
-# bind when exactly one run answers that, and session-start needs the difference so it can
-# COUNT the quiet ones instead of listing them. Neither question is answerable from the open
-# set alone, and neither is a good enough reason to start writing a liveness fact down.
-#
-# THE CLOCK IS AN INPUT. `BIONIC_NOW_EPOCH` overrides "now" so a suite can put a plan eight
-# days in the past with `touch -t` and read the window from a fixed instant, rather than
-# racing the machine's date (fixtures go inert by env pin — resources.sh's `BIONIC_PROBE_*`
-# idiom). An empty or non-numeric pin is ignored rather than trusted: the wall-clock read is
-# the safe default, and a fixture that meant to set it will fail loudly on its own assertion.
-#
-# THE WINDOW IS PROSE, AND AN UNREADABLE ONE IS THE DEFAULT RATHER THAN A GUESS. The grammar
-# is the poker's `parse_seconds` widened by one unit — `Nd|Nh|Nm|Ns` — because days are what
-# the key is written in and the unit that grammar lacks. It is restated here rather than
-# shared because `parse_seconds` lives in two HOOKS (session-poker.sh:445,
-# session-sweeper.sh:439) and a library cannot source a hook; §O already holds those two
-# copies to each other. Both failure directions are silent if guessed at — a window of zero
-# empties the live set and an unbounded one makes `live` mean `open` — so an unparseable
-# value falls back to the same default an absent one gets.
-#
-# THE OPEN SET MAY BE HANDED IN. `live_runs <root> <open set>` filters the set its caller already read from
-# `open_runs <root>` instead of walking again: a process that prints both reads every candidate once, where the
-# second walk asked `run_open` of every plan a second time, and once runs write logs each ask folds one.
+# live_runs <root> [<open set>] -> the subset of open_runs (or of the set handed in) whose mtime is within the
+# `live-window:` config value of now (`BIONIC_NOW_EPOCH` overrides it), in order; exit 1 and nothing when empty. A
+# filter, never a second walk, so it cannot loosen a gate that measures against the open rule. The window is
+# `Nd|Nh|Nm|Ns`; an unparseable one falls back to the default, since zero empties the set and unbounded means open.
 live_runs() {
   local root="$1"
   local open_set raw try n u mult secs="" now cutoff f mt cnt=0
@@ -699,8 +340,7 @@ live_runs() {
       s) mult=1 ;;
       *) continue ;;
     esac
-    # BASE 10 EXPLICITLY: bash reads a leading zero as octal, so an `08d` window would be an
-    # arithmetic error and `07d` would silently work for the wrong reason.
+    # Base 10 explicitly: bash reads a leading zero as octal.
     secs=$(( 10#$n * mult ))
     break
   done
@@ -709,14 +349,7 @@ live_runs() {
   now="$(time_now)"
   cutoff=$(( now - secs ))
 
-  # THE MTIME READ IS lib/time.sh's `file_mtime`. A path this cannot stat is NOT live — the fail-closed direction,
-  # because the cost of dropping it is `plan=none` and a bind the model makes by hand, while
-  # the cost of admitting it is a session bound to a file nothing can read.
-  #
-  # WHOLE SECONDS, AND THAT IS FINE HERE. `open_runs` ORDERS with the shell's own `-nt`
-  # precisely because a stat-derived key disagrees with it for candidates sharing a second;
-  # this function does not order anything, it compares each mtime against a cutoff days away,
-  # and it preserves the order it was handed line for line.
+  # A path that cannot be stat'ed is not live: admitting it would bind a session to a file nothing can read.
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     mt=$(file_mtime "$f") || mt=""
@@ -724,55 +357,19 @@ live_runs() {
     [ "$mt" -ge "$cutoff" ] || continue
     printf '%s\n' "$f"
     cnt=$((cnt + 1))
-    # A HERE-STRING, NOT A HERE-DOC: `<<EOF` would expand `$` and backticks in a plan PATH,
-    # and a pipe would put `cnt` in a subshell where the count never comes back.
+    # A here-string: a here-doc would expand `$` and backticks in a path, and a pipe would lose `cnt` in a subshell.
   done <<<"$open_set"
 
   [ "$cnt" -gt 0 ] || return 1
   return 0
 }
 
-# ---------- ENGAGEMENT: the single switch every bionic hook reads FIRST ----------
+# ---------- Engagement: the single switch every bionic hook reads first ----------
 #
-# task-engaged-session (Chris, 2026-09-03): "all guardrails imposed by bionic should only
-# apply when exercising bionic. Nothing should apply until bionic is triggered" — and the
-# trigger is the canonical-sdlc skill, nothing else. `hooks/engage.sh` writes the marker at
-# the instant of invocation; every hook asks this before it asks anything else, and exits
-# silently when it is false. Engagement decides WHETHER a hook acts; a hook that finds the
-# marker and no run at all runs its plan-free walls and skips the plan-bound ones. The
-# marker is never removed during the session: `disarm` removes the Patrol stamp only, and a
-# session that invoked the skill is bionic's for its whole life.
-#
-# WHAT DECIDES *WHAT* CHANGED IN wave-session-bound-run (2026-09-04, spec AC-1/AC-3/AC-6).
-# This header used to read "the plan (`active_run`, above) decides WHAT", and that sentence
-# was the bug in the codebase's own words: WHETHER was session-keyed and WHAT was
-# ROOT-keyed. Two engaged sessions in one repository shared one run identity, so the
-# evidence gate validated the wrong plan, `adopt` offered another run's agents, and
-# session-start steered a new session at the existing run. The rule now:
-#
-#   THE SESSION'S BINDING DECIDES WHAT. `engaged-<sid>.state` has carried a `plan=` field
-#   since 1.4.1 and nothing read it; `session_plan` reads it and `session_run` rules on it.
-#   A bound session gets its OWN plan's verdict and never another's — a binding whose plan
-#   is delivered, abandoned or gone answers `bound-closed`, which is engaged-with-no-run,
-#   NOT a licence to fall through to whatever is newest (AC-6: a binding is a commitment).
-#
-#   NEWEST-PLAN IS AN ANNOUNCED FALLBACK, NEVER A RUN. A session with no binding — never
-#   engaged, or `plan=none`, which is what engagement writes when the root holds zero or
-#   several open runs — still resolves by `active_run`, and the answer comes back as
-#   `fallback <plan>` so that every consumer can say which plan the root would have handed
-#   it. Since wave-23 (REQ-1, D1) that answer is announced and never acted on: no consumer
-#   measures, refuses, revives or dispatches against it — see `session_run` below. Two
-#   callers announce nothing and are right not to: `hooks/engage.sh` is deciding a binding
-#   rather than acting on a verdict, and `hooks/session-start.sh` prints its own listing.
-#
-# The marker is still never written from here: this file reads disk and nothing else. The
-# one writer is `payload/scripts/lib/binding.sh`.
-#
-# FAIL DIRECTION IS INVERTED HERE, deliberately: this is the one artifact whose PRESENCE
-# opens walls. Every unreadable state — absent, symlink, foreign sid, empty sid, the
-# `unknown` fallback two advisories use — reads as NOT engaged, because the arming
-# partition is the consent boundary (1.3.2 close-out ruling) and a wall that binds a
-# session which never consented is the bug this exists to fix.
+# `hooks/engage.sh` writes the marker when the canonical-sdlc skill is invoked; every hook asks `engaged_session`
+# first and exits silently when it is false. The marker is never removed during the session. lib/binding.sh is its
+# one writer. Its presence opens walls, so every unreadable state (absent, a link, a foreign or empty sid, `unknown`)
+# reads as not engaged: the arming partition is the consent boundary.
 
 # engaged_marker_path <root> <sid> -> the marker path, or exit 1 on a sid that is empty,
 # `unknown`, or carries any character outside [A-Za-z0-9_-] (the stamp's own shape rule).
@@ -795,10 +392,8 @@ engaged_session() {
 
 # ---------- THE SESSION'S OWN RUN ----------
 
-# session_binding <root> <sid> -> the plan the session's binding record names, or `none`, on
-# stdout, exit 0; exit 1 and silent when no record stands: a root in no repository, a session
-# that never bound through `bind_plan`, or a record out of shape. The record lives in the seal's
-# home (lib/seal.sh, THE BINDING), which is loaded, beside this file, the first time.
+# session_binding <root> <sid> -> the plan the session's binding record names, or `none`, exit 0; exit 1 and silent
+# when no record stands. The record lives in the seal's home (lib/seal.sh), loaded the first time.
 session_binding() {
   engaged_marker_path "$1" "$2" >/dev/null || return 1
   _run_seal && seal_binding_warm "$1" || return 1
@@ -807,33 +402,9 @@ session_binding() {
 
 _run_seal() { bionic_need seal.sh seal_binding_get; }  # -> 0 once lib/seal.sh, beside this file, is loaded in this shell
 
-# session_plan <root> <sid> -> the session's bound plan on stdout, exit 0; exit 1 and silent
-# when there is no binding to report.
-#
-# THE RECORD BESIDE THE SEAL IS BELIEVED OVER THE MARKER (the seal holds the binding). The
-# marker sits in the project's state folder, where a tool can remove it, replace it with a link
-# or rewrite it; the record `bind_plan` keeps in the seal's home cannot be reached that way. So
-# when a record stands it is the answer, `none` included, whatever the marker says, and a marker
-# that disagrees is not believed and is not a changed run. When no record stands (a root in no
-# repository, a synthetic dry session that writes its marker by hand, every fixture that plants
-# one) the marker answers exactly as below. The marker stays the engagement switch
-# (`engaged_session`): only which run, never whether, is taken from the record.
-#
-# NOT A VERDICT, DELIBERATELY. It reports what the marker says and stops; `session_run`
-# decides what that means. FOUR SHAPES ARE "NO BINDING", and all four are states the fleet
-# actually produces: the file is ABSENT (a session that never engaged), EMPTY (which is what
-# tests/session-poker.test.sh:82 plants — `: > .../engaged-$SID.state` — so a reader that
-# treated it as anything else would break that suite's entire fixture set), carries no
-# `plan=` line, or carries the literal `plan=none`, which is what engagement writes when the
-# root holds zero or several open runs.
-#
-# THE MARKER-PATH GUARDS ARE `engaged_session`'s, RESTATED: the sid shape rule via
-# `engaged_marker_path`, and a symlink refused BEFORE it is followed, so a planted link
-# cannot make a session read its `plan=` out of a file outside the tree.
-#
-# LINE ENDINGS TRANSLATED, NEVER DELETED — `_run_lines`, for the reason stated at its
-# definition. A marker written through a CRLF-normalising tool must not yield a plan path
-# with a trailing CR: every consumer compares that value against a path.
+# session_plan <root> <sid> -> the session's bound plan, exit 0; exit 1 and silent when there is no binding. The record
+# beside the seal answers when it stands, `none` included, since the marker sits where a tool can rewrite it; else the
+# marker does. Absent, empty, no `plan=` line and `plan=none` are no binding.
 session_plan() {
   local root="$1" sid="$2"
   local f rec
@@ -855,47 +426,16 @@ session_plan() {
   printf '%s\n' "$val"
 }
 
-# session_run <root> <sid> -> ONE line naming the verdict, and an exit status per verdict:
+# session_run <root> <sid> -> one line naming the verdict, and an exit status per verdict:
 #
 #   bound-open <path>        0   the session's own plan, and it is open
 #   bound-closed <path>      2   the session's own plan: delivered, abandoned, or gone
-#   bound-unreadable <path>  3   the session's own plan is THERE and cannot be read
+#   bound-unreadable <path>  3   the session's own plan is there and cannot be read
 #   fallback <path>          0   no binding; the root's newest open run, announced and never acted on
 #   none                     1   no binding and no open run in the root
 #
-# FALLBACK IS SAID, NEVER ACTED ON (wave-23-fixit-1810, REQ-1, D1; Chris 2026-10-02). The
-# newest open run in the root is somebody's run, and it is never this unbound session's. So
-# `fallback <plan>` is announced and never acted on: every consumer prints the ONE advisory
-# `run_unbound_advisory` below builds, then takes the same path its `none` arm takes —
-# context-spend records nothing, the landing guard reads no row and no `working-branch:`,
-# the patrol-duties and fill gates judge the turn with no plan, patrol-revive returns, and
-# the dispatch wall judges the dispatch with no plan and refuses a writer with the bind
-# instruction. The word stays in the vocabulary because the advisory needs the plan it
-# names: the bind verb takes exactly that path. The defect it closed: the fill gate charged
-# an unbound session for another live session's ready rows on every turn end,
-# naming a row it had no standing to launch.
-#
-# BOUND-UNREADABLE IS NOT CLOSED (wave-20 T1, REQ-2, D2). A plan at mode 000, or inside a
-# folder that cannot be opened (`plan_unreadable`), may be a run mid-flight; nothing can be
-# validated against it and nothing may be resolved in its place. Every consumer names it in
-# an arm of its own — the evidence gate refuses the commit — and none says "no open run".
-# It is asked AFTER `run_open` fails as well as inside it, so a plan whose mode changes
-# between the test and the read still answers unreadable rather than closed.
-#
-# THE INVARIANT (spec §Design "Run verdict"; AC-6): A BOUND SESSION NEVER YIELDS `fallback`.
-# `bound-closed` is a terminal answer, not a miss to recover from — the moment a run closes
-# is exactly the moment a scan would hand its session somebody else's run, which is the
-# failure this wave was opened on. Consumers take `bound-closed` and `none` through the same
-# engaged-with-no-run branch they already have.
-#
-# IT DOES NOT ASK WHETHER THE SESSION IS ENGAGED. An unengaged caller is simply unbound and
-# gets the fallback, to announce; `engaged_session` answers the other question, and every hook asks it
-# first and separately. Two readers, two questions, no coupling.
-#
-# EXIT 2 IS A THIRD VALUE ON PURPOSE. `bound-closed` is neither "here is your run" (0) nor
-# "this root has none" (1), and a consumer that only ever tests `if session_run …` would
-# read a 2 as false and land in the no-run branch — which is the correct branch. The
-# distinct status is there for the consumers that print the reason.
+# A bound session never yields `fallback`: the moment its run closes is the moment a scan would hand it somebody
+# else's. Every consumer of `fallback` prints `run_unbound_advisory` and takes its `none` path.
 session_run() {
   local root="$1" sid="$2"
   local plan
@@ -921,45 +461,20 @@ session_run() {
   return 1
 }
 
-# run_unbound_advisory <plan> -> THE ONE SENTENCE an unbound session is told, on stdout.
-#
-# ONE STRING, ONE OWNER (wave-23-fixit-1810, REQ-1, D1). Every consumer that meets
-# `fallback <plan>` prints exactly this and nothing of its own: five arms of
-# payload/scripts/lib/stop.sh and the dispatch wall. Six hand-typed copies would be six
-# chances for one to drift, and tests/cross-gate-agreement.test.sh §UB pins the six
-# byte-identical. It names the plan the root would have handed the session, because that is
-# the path the bind verb takes, and it names the other way out — writing this session's own
-# plan binds it (the governing-skill hook binds on first write).
-#
-# A STRING BUILDER, NOT A VERDICT. It decides nothing and reads nothing; the consumer has
-# already decided to act as under `none`.
-#
-# The poker's name goes in as an argument: spelled whole in this source, the name scan
-# (lib/anchors.sh) would read the message as a run of the poker, and every suite that
-# loads this file would reach the poker's whole closure. The sentence printed is the same.
+# run_unbound_advisory <plan> -> the one sentence an unbound session is told (tests/cross-gate-agreement.test.sh holds
+# its consumers to it). The poker's name goes in as an argument, so the name scan (lib/anchors.sh) reads no run of it.
 run_unbound_advisory() {  # <plan>
   printf "run resolved by newest-plan fallback (session unbound) — %s; bind with %s.sh bind %s, or write this session's plan\n" \
     "${1:-}" session-poker "${1:-}"
 }
 
-# session_working_branch <root> <sid> -> the bound plan's `working-branch:` on stdout, exit 0;
-# otherwise ONE refusal line on stdout — `<reason> key=value…` — and a status per reason:
+# session_working_branch <root> <sid> -> the bound plan's `working-branch:` on stdout, exit 0, open or closed; otherwise
+# one refusal line on stdout and a status:
 #
 #   no-bound-plan state=none                 1   no binding, and the root has no open run
-#   no-bound-plan state=fallback plan=<p>    1   no binding; the root's newest open run is
-#                                                somebody's, never this session's target
-#   bound-unreadable plan=<p>                3   the bound plan is THERE and cannot be read
+#   no-bound-plan state=fallback plan=<p>    1   no binding; the root's newest run is never this session's target
+#   bound-unreadable plan=<p>                3   the bound plan is there and cannot be read
 #   no-working-branch plan=<p>               4   the bound plan is gone, or names no branch
-#
-# (wave-20 T8, REQ-1, D1.) THE ONE PLACE THE PLAN-TO-BRANCH RULE IS WRITTEN: a land merges
-# into the plan's working branch and nowhere else, and this is where "the plan's working
-# branch" is read. `bound-open` and `bound-closed` both answer — a closed run's plan still
-# names its branch, and the last land of a run happens as it closes. The verdict is
-# `session_run`'s, so `bound-unreadable` is T1's answer and never a plan read in its place.
-#
-# THE REFUSAL LINE IS THE REASON, written here once, so the land that prints it and the
-# suite that pins it read the same words. It asks nothing of git: whether the branch is a ref
-# and which checkout holds it are the land's questions (lib/worktree.sh), not the plan's.
 session_working_branch() {
   local root="$1" sid="$2" verdict plan wb
   verdict=$(session_run "$root" "$sid") || :
@@ -981,13 +496,7 @@ session_working_branch() {
 # run_no_branch_why <plan> -> the no-working-branch reason, no newline, as the landing prints it too
 run_no_branch_why() { printf 'no-working-branch plan=%s' "$1"; }
 
-# plan_working_branch <plan> -> the plan's `working-branch:`, or nothing (wave-35 T7; REQ-5 AC-5.3, D14).
-# THE ONE READER OF THE WORKING BRANCH. The frontmatter key, which a plan written by Step 0 carries, read by the
-# header's one parser (`plan_read_header`); the value is its first word, quotes off. `ready` (through
-# `session_working_branch`), the stop wall (lib/stop.sh's landing gate), the card (card.sh), `current 4`
-# (hooks/session-poker.sh), the proof judge (lib/proof.sh `proof_state`) and the evidence gate
-# (lib/walls.sh `validate_tests_head`) each call it, so a plan that names its branch in one place is read
-# by all six (tests/units.test.sh §BRANCH).
+# plan_working_branch <plan> -> the `working-branch:` key's first word, quotes off, or nothing: its one reader.
 plan_working_branch() {  # <plan>
   local plan="${1:-}" wb
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -998,22 +507,12 @@ plan_working_branch() {  # <plan>
   printf '%s' "$wb"
 }
 
-# ─── THE REVIEW RIGOR LEVEL (wave-28 T44; wave-30 T11: REQ-1, D1) ──────────────
+# ─── The review rigor level ──────────────
 #
-# rigor_level <word> -> `single` or `double` for that word; nothing and rc 1 for any other word,
-#                       the empty one included.
-# rigor_print <word> -> `review rigor: <level> (<one|two> independent mind[s])`, the one printed
-#                       form of a level; nothing and rc 1 where rigor_level refuses.
-#
-# A LEVEL IS THE COUNT OF INDEPENDENT MINDS that read the run: `single`, the critic holds every
-# question; `double`, the auditor takes `evidence` and the critic the rest (lib/proof.sh
-# PROOF_DEALING). There is no third level and no alias: a word before 1.14.0 is refused like any
-# other bad value, and a project migrates its files by the CHANGELOG's one line.
-#
-# ONE DEFINITION, AND EVERY SITE THAT TESTS THE WORD CALLS IT: the plan-write hook's closed set
-# and floor rank, card.sh, lib/proof.sh's dealing, and in lib/walls.sh the task-row check, the
-# floor rank and each arm that asks for the double level (tests/cross-gate-agreement.test.sh
-# §RIGOR counts the sites).
+# rigor_level <word> -> `single` or `double`; nothing and rc 1 for any other word, the empty one included.
+# rigor_print <word> -> `review rigor: <level> (<one|two> independent mind[s])`; rc 1 where rigor_level refuses.
+# A level is the count of independent minds: `single`, the critic holds every question; `double`, the auditor takes
+# `evidence` (lib/proof.sh PROOF_DEALING). Every site that tests the word calls it.
 rigor_level() {
   case "${1:-}" in
     single) echo single ;;
@@ -1030,31 +529,23 @@ rigor_print() {
   esac
 }
 
-# ─── WHAT REVIEW MAY DO UNASKED (wave-30 T21; REQ-10 AC-10.1, REQ-1, D4, Δ3) ─────────────────────
+# ─── What review may do unasked ─────────────────────
 #
-# THREE HEADER FIELDS THE USER OWNS, written by Step 0 beside `rigor:`. Their vocabulary and their
-# per-level defaults are held HERE, once, beside `rigor_level`, because the defaults are the
-# level's; the plan-write hook (the closed sets), the poker's `task-add --born` (the policy and the
-# cap) and the landing line (the cap) all call these:
+# Three header fields the user owns, written by Step 0 beside `rigor:`, with their per-level defaults:
 #
 #   review-cadence:  once                                       both levels
 #   fix-policy:      a comma-joined set over FIX_POLICY_VOCAB    S1,S2-on at both levels
 #   fix-cap:         a whole number, or <n>% of the ## Tasks rows  2 at single, 10% at double
 #
-# A plan with `rigor:` and none of the three is read with these defaults and never refused for
-# them. The core's rigor table shows the same defaults; tests/units.test.sh §DEBT holds the two to one.
-# The field is read verbatim and never widened: `S1` names both reaches, `S1-on` one; an agent has no
-# verb that writes the field.
+# A plan with none of the three reads the defaults. A field is read verbatim: `S1` names both reaches, `S1-on` one.
 #
 # review_cadence_level <word>  -> `once`; nothing and rc 1 for any other word.
-# fix_policy_bad <set>         -> nothing, rc 0, when every comma-joined word (blanks around a comma
-#                                 trimmed) is in the vocabulary and there is at least one; else rc 1,
-#                                 printing the first word outside it (empty for an empty word or set).
+# fix_policy_bad <set>         -> nothing, rc 0, when every comma-joined word is in the vocabulary and there is one;
+#                                 else rc 1, printing the first word outside it (empty for an empty word or set).
 # fix_policy_covers <set> <S<n>> <on|off> -> rc 0 when the set names the severity whole or at that reach.
 # fix_cap_default <level>      -> `2` at single, `10%` at double; rc 1 for no level.
-# fix_cap_render <field> <level> <rows> -> the cap as a number: the field's number, or its percent of
-#                                 <rows> rounded up; the level's default when the field is empty.
-#                                 Nothing and rc 1 for a field that is no count, or no field and no level.
+# fix_cap_render <field> <level> <rows> -> the field's number, or its percent of <rows> rounded up, or the level's
+#                                 default; nothing and rc 1 for a field that is no count, or no field and no level.
 REVIEW_CADENCE_DEFAULT="once"
 FIX_POLICY_VOCAB="S1 S1-on S1-off S2 S2-on S2-off S3 S4"
 FIX_POLICY_DEFAULT="S1,S2-on"
