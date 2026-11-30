@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §START.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §START, §STANDING.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -790,5 +790,22 @@ GR2_LINE="$(printf '%s\n' "$OUT" | /usr/bin/grep 'poker: RECONCILE' || :)"
 expect_eq "GREW-2b the tick names the row put above the table's end, and not the last row" \
   "poker: RECONCILE — the ## Tasks table grew since the last tick: add the task-list entry 4/T9: Put the row above at the end of the list" "$GR2_LINE"
 POKE_BOUND="$GR_BOUND_WAS"
+
+
+section "§STANDING: instruct '<words>' records a standing instruction in the person's typed words as one event of the run (REQ-6 AC-6.1)"
+# fails-when: the verb writes its event without the check of typed words, or writes none, or numbers a second one I1.
+RST="$(make_repo standing)"; s34_plan "$RST" 4 >/dev/null; git -C "$RST" config user.name "Dana Fixture"
+ST_LOG="$RST/.bionic/docs/record/wave-01-fixture/run.log"
+st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
+said_as typed "$RST" 'push as the named account only' 'keep each reply under ten lines'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'push as the named account only'
+expect_eq "ST-1 the words the person typed are given (exit 0): one instruct event, I1, carrying them" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I1|said=push as the named account only|' "$ST_LOG")"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'words nobody typed'
+expect_eq "ST-2 words no prompt holds are refused (exit 1), naming the miss, and no event is written" "1|1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'stand in no prompt the user typed')|$(st_ev)"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten lines'
+expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
+  "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 
 finish

@@ -145,9 +145,10 @@ sr_run() {
   OUT="$(cat "$TMPROOT/sr.out")"; ERR="$(cat "$TMPROOT/sr.err")"
 }
 sr_poke() { sr_poke_with "$POKER" "$@"; }
+# sr_typed <prompt>... -> each a typed prompt of this session, stamped after every ask the suite opens, as a reply to one is.
 sr_typed() {
   local t="$CLAUDE_CONFIG_DIR/projects/$(cd "$SR_REPO" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl" w; mkdir -p "${t%/*}"; [ -f "$SR_REPO/.bionic/tmp/loaded-$SID.state" ] || : > "$SR_REPO/.bionic/tmp/loaded-$SID.state"
-  for w; do jq -c --arg t "$w" '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$t"; done
+  for w; do jq -c --arg t "$w" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$t"; done
 }
 sr_poke_with() {
   local pk="$1"; shift

@@ -1844,6 +1844,19 @@ co_owed_other() {
   [ -z "$rows" ] || CO_OWED_WHY="owed at step 9 and still unproved: $rows — prove each, or have the user waive it, then say the same close again"
 }
 
+# co_instructions -> CO_INSTRUCT_WHY, the sentence naming each standing instruction with no home, or empty: the
+# close delivers no run while one stands with no disposal (lib/reader.sh `reader_q_instructions`).
+CO_INSTRUCT_WHY=""
+co_instructions() {
+  local rows
+  CO_INSTRUCT_WHY=""
+  if ! bionic_need reader.sh reader_q_instructions || ! rows="$(reader_q_instructions "$PLAN" undisposed)"; then
+    CO_INSTRUCT_WHY="the run's standing instructions cannot be read through lib/reader.sh"; return 0
+  fi
+  rows="$(printf '%s\n' "$rows" | awk -F'|' "$_READER_AWK"'NF { printf "%s%s (\"%s\")", (n++ ? ", " : ""), line_kv("id"), line_kv("said") }')"
+  [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one with session-poker.sh instruct dispose <id> mechanism T<n>, requirement REQ-<n> or file '<the person's words>', then say the same close again"
+}
+
 gate_preflight() {
   PREFLIGHT_RC=9; PREFLIGHT_LINE=""; PREFLIGHT_ERR=""
   { bionic_need root.sh bionic_id && bionic_id; } || { PREFLIGHT_LINE="no id could be made for the pre-flight's session"; return 0; }
@@ -1913,6 +1926,9 @@ do_check() {
   co_owed_other
   if [ -z "$CO_OWED_WHY" ]; then say "owed: no criterion owed at step 9 is left unproved"
   else co_would "owed: WOULD REFUSE — $CO_OWED_WHY" "a criterion owed at step 9 is unproved"; fi
+  co_instructions
+  if [ -z "$CO_INSTRUCT_WHY" ]; then say "instructions: none stands with no home"
+  else co_would "instructions: WOULD REFUSE — $CO_INSTRUCT_WHY" "a standing instruction has no home"; fi
   facts_judge
   if [ "$FACTS_RC" -eq 0 ]; then
     say "facts: every fact the run owes holds at $FACTS_HEAD"
@@ -2051,7 +2067,7 @@ do_check() {
 
 do_run() {
   # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the debt lines, the
-  # session's binding, the merge, the census, the facts and the gate's pre-flight.
+  # owed criteria, the standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
   [ "$CURRENT" = 8 ] || _co_refuse "$STEP_REFUSAL"
   co_rows_out
   co_deploy_judge
@@ -2062,6 +2078,8 @@ do_run() {
   [ -z "$CO_DEBT_BAD" ] || _co_held "a carried debt line does not parse" "$CO_DEBT_BAD — nothing was done"
   co_owed_other
   [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
+  co_instructions
+  [ -z "$CO_INSTRUCT_WHY" ] || _co_held "a standing instruction has no home" "$CO_INSTRUCT_WHY — nothing was done"
   # A parked plan has no landing, merge readback or census.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then

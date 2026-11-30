@@ -856,7 +856,7 @@ POKE_BOUND="$LR_BOUND_WAS"
 
 section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled; one found nowhere is refused, and the orchestrator's own ruling has its own form"
 # fails-when: a reply typed after puts made in a loop is refused, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is recorded under anyone's name; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
-RWHO="$(make_repo who)"; s34_plan "$RWHO" 4 >/dev/null; git -C "$RWHO" config user.name "Dana Fixture"; said_as typed "$RWHO"
+RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; git -C "$RWHO" config user.name "Dana Fixture"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
 who_tx() {
   jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" '.timestamp = $at | if .type == "user" then .message.content = $t
@@ -874,5 +874,17 @@ expect_contains "WHO-2 …as is a reply typed before its put, when nothing else 
 expect_eq "WHO-3 AC-5.2 …and one typed while another decision stood open, before this one's put, is refused (exit 1), naming the session read" "1|1" "$WHO_D6"
 expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
 expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
+# fails-when: `approve D<n>` takes a whole prompt typed before the put and writes the approval while its ruling is refused, or
+# checks the words by another instant than the ruling's, so one of the two is written alone.
+sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
+who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$RWHO/.bionic/docs/record/wave-01-fixture/run.log"; }
+who_tx typed 29 yes; who_act 30:00 put D8 'the eighth'
+LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes
+WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'typed before its ask')|$(who_appr)"
+poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
+expect_eq "WHO-5 D55 approve D8 on a whole prompt typed before D8 was put is refused for its time (exit 1): no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
+who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes; WHO_D8="$RC|$(who_appr)"
+poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
+expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|Dana Fixture" "$WHO_D8"
 
 finish
