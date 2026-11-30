@@ -214,7 +214,7 @@ expect_eq "NW-4 a whole run that left a suite red: early too, on the advance to 
 expect_absent "NW-4b …offering no waiver" "waive regression" "$FC_OUT$FC_ERR"
 
 section "§EARLY: the page refuses CARD-EARLY on each of the three facts, and the tick says the same line (AC-1.2; D20)"
-# fails-when: the page renders while a reader row is open, an owed reading is unregistered at the head, or the advance to 6, 7 or 8 checks red; the refusal names another reason; a writer row or an acked reader trips it.
+# fails-when: the page renders while a reader row is open, an owed reading is unregistered at the head, or the advance to 6, 7 or 8 checks red; the refusal names another reason; a writer row or an acked reader trips it; the card spells the judge's refusal itself, so a rewording made in the judge alone leaves the card early.
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 add_row "$RFC" name=w38-T13 agent_id=a013 subagent_type=bionic:critic
@@ -316,6 +316,24 @@ fc_page
 expect_eq "EARLY-9b …and the page renders (exit 0, no refusal, a page written)" "0||release-approval-$FC_H8.md" "$FC_RC|$FC_ERR|$(fc_pages)"
 expect_eq "EARLY-9c …putting the release approval and the merge approval" "approve:release approve:merge" \
   "$(fc_keys | /usr/bin/grep '^approve:' | tr '\n' ' ' | sed 's/ $//')"
+# The card reads the refusal it settles from the judge, so the judge's words reworded in a copy of the tree, and only
+# there, still leave that copy's card settling the release approval on the same run.
+FC_RW="$TMPROOT/tree-reworded"
+mkdir -p "$FC_RW/payload" && cp -R "$BIONIC_SCRIPTS_DIR/hooks" "$FC_RW/hooks" \
+  && cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$BIONIC_SCRIPTS_DIR/payload/context" "$FC_RW/payload/" \
+  && ln -s ../hooks "$FC_RW/payload/hooks"
+sed -i.orig 's/current: 8%s is admitted at the head/current: 8%s waits, admitted at the head/' "$FC_RW/hooks/poker/judge.sh"
+expect_eq "EARLY-10 the mutant rewords the judge's refusal in its copy of the tree" "yes" \
+  "$(cmp -s "$FC_RW/hooks/poker/judge.sh" "$FC_RW/hooks/poker/judge.sh.orig" && echo no || echo yes)"
+FC_POKER="$POKER"; POKER="$FC_RW/hooks/session-poker.sh"
+poke "$RFC" current 8 --check
+expect_contains "EARLY-10b the reworded judge refuses in its new words" "waits, admitted at the head the user approved for release" "$OUT"
+rm -f "$FC_REC"/release-approval-*.md
+fc_page
+expect_eq "EARLY-10c …and its card still renders, settling the release approval beside the merge" \
+  "0||release-approval-$FC_H8.md|approve:release approve:merge" \
+  "$FC_RC|$FC_ERR|$(fc_pages)|$(fc_keys | /usr/bin/grep '^approve:' | tr '\n' ' ' | sed 's/ $//')"
+POKER="$FC_POKER"
 
 section "§PREVIEW: --preview renders an early run's page and records nothing"
 # fails-when: the preview refuses, records a page or opens an approval item, or does not say why the run is early.
