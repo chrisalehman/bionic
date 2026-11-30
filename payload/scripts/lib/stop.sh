@@ -1,10 +1,9 @@
 #!/bin/bash
-# payload/scripts/lib/stop.sh — the turn-end verdicts hooks/stop.sh runs through lib/fold.sh, one function each
-# (stop_context_spend, stop_landing_gate, stop_patrol_duties, stop_patrol_revive), and the TaskStop guard. A verdict
-# stages with fold_block and returns 2, with fold_advise and returns 1, or returns 0; it never exits or renders. They
-# share one shell, so each value they assign is local. Each takes the event name and reads the caller's one
-# bionic_context. A session that never engaged canonical-sdlc sees nothing, and an unbound session's plan is announced
-# and never acted on. Sourced, silent at source. bash 3.2.
+# payload/scripts/lib/stop.sh — the turn-end verdicts hooks/stop.sh runs through lib/fold.sh, one function each, and
+# the TaskStop guard. A verdict stages with fold_block and returns 2, with fold_advise and returns 1, or returns 0; it
+# never exits or renders. They share one shell, so each value they assign is local. Each takes the event name and
+# reads the caller's one bionic_context. A session that never engaged canonical-sdlc sees nothing, and an unbound
+# session's plan is announced and never acted on. Sourced, silent at source. bash 3.2.
 #
 # [WALL: tests/stop.test.sh]
 # [WALL: tests/context-spend.test.sh]
@@ -13,13 +12,13 @@
 # [WALL: tests/patrol-revive.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# A library loads unless the caller has it; one needed with `|| :` is soft.
+# A library needed with `|| :` is soft.
 bionic_need time.sh _time_epoch || :
 bionic_need fold.sh bionic_fold
 bionic_need resources.sh _res_used_pct
 bionic_need root.sh audit_path
 
-# The unbound advisory, said once per process: the verdicts share one turn end.
+# Said once per process: the verdicts share one turn end.
 bionic_need run.sh run_unbound_advisory
 stop_unbound_advise() {  # <plan> -> 0 staged · 1 already said in this process
   [ -z "${_STOP_UNBOUND_SAID:-}" ] || return 1
@@ -40,8 +39,7 @@ stop_facts_load() {  # -> always 0
 bionic_need patrol.sh tick_digest_path
 bionic_need owed.sh owed_send || :
 
-# The hook's directory, once and without a fork: _ABS is `cd && pwd`'s answer, empty when it cannot be entered;
-# _RAW is dirname's.
+# The hook's directory, once: _ABS is `cd && pwd`'s answer, empty when it cannot be entered; _RAW is dirname's.
 _stop_hook_dirname() {  # -> _STOP_HOOK_DIR_RAW, dirname "$0" without the fork
   case "$0" in
     */*) _STOP_HOOK_DIR_RAW="${0%/*}"; [ -n "$_STOP_HOOK_DIR_RAW" ] || _STOP_HOOK_DIR_RAW="/" ;;
@@ -85,8 +83,8 @@ _lg_worktree_for_name() {  # <repo> <row name> -> abs worktree path on stdout, o
   return 1
 }
 
-# The `## Tasks` row whose worktree cell names this tree, by basename, case-folded, as `_eg_row_for_worktree`
-# (lib/walls.sh) matches it. A cell naming no commit declares no origin; two rows naming the tree return 3.
+# The row whose worktree cell names this tree, matched as `_eg_row_for_worktree` (lib/walls.sh) does; 3 when two do.
+# A cell naming no commit declares no origin.
 _lg_row_for_tree() {  # <plan> <tree basename> -> assigns _LG_ROW_ID, _LG_ROW_BASE; 3 = collision
   local _plan="${1:-}" _want="${2:-}" _rows _line _cell
   _LG_ROW_ID=""; _LG_ROW_BASE=""
@@ -194,7 +192,7 @@ if [ -f "$STATE" ]; then
   IFS='	' read -r s_plan s_sess s_step s_occ < "$STATE" 2>/dev/null || true
 fi
 
-# First seen, or a new plan or session: seed silently, so two sessions never diff against each other's occupancy.
+# First seen, or a new plan or session: seed silently, so two sessions never diff against each other.
 if [ "$s_plan" != "$PLAN" ] || [ "$s_sess" != "$BIONIC_SID" ] || [ -z "$s_step" ]; then
   printf '%s\t%s\t%s\t%s\n' "$PLAN" "$BIONIC_SID" "$STEP" "$OCCUPIED" > "$STATE" 2>/dev/null || true
   return "$_adv"
@@ -243,7 +241,7 @@ STOP_AGENT_NAME=""
 LIVE_IDS=""
 
 if [ "$MODE" = "sweep" ]; then
-  # The live set. A missing key is not an empty set: that payload cannot tell landed from live.
+  # A missing key is no empty set: that payload cannot tell landed from live.
   [ "$(bionic_jq 'if has("background_tasks") then "yes" else empty end')" = "yes" ] || return "$_adv"
   LIVE_IDS=$(bionic_jq '[.background_tasks[]?.id // empty] | join("|")')
   LIVE_IDS="|${LIVE_IDS//$'\n'/}|"
@@ -267,9 +265,8 @@ ROSTER_FILE="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")"
 [ -L "$BIONIC_ROOT/.bionic/tmp" ] && return "$_adv"
 [ -L "$ROSTER_FILE" ] && return "$_adv"
 
-# No run predicate: a contract is owed for every agent this session launched, plan or none.
+# No run predicate: a contract is owed for every agent this session launched.
 
-# The sweeper beside this hook, never one found through PATH.
 SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 [ -f "$SWEEPER" ] || return "$_adv"
 
@@ -364,7 +361,7 @@ _field() {  # <key> — by key, never by position, as every reader of these line
 }
 
 REFUSALS=""
-# The first kind of refusal found names the one line; every row's paragraph rides the detail.
+# The first kind found names the one line; every row's paragraph rides the detail.
 REFUSE_KIND=""
 
 NOW=$(iso_now)
@@ -420,7 +417,7 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
         LG_FALLBACK_WHY="two rows of the plan name this tree"
       elif [ -n "$LG_ROW_BASE" ]; then
         LG_BASE=$(git -C "$LG_WT" merge-base "$LG_ROW_BASE" HEAD 2>/dev/null)
-        # No apostrophe in this string: a bare quote would swallow the rest of the function and still parse.
+        # No apostrophe here: a bare quote would swallow the rest of the function and still parse.
         [ -n "$LG_BASE" ] || LG_FALLBACK_WHY="row ${LG_ROW_ID} declares base ${LG_ROW_BASE}, which is not a commit this tree holds"
       elif [ -n "$LG_ROW_ID" ]; then
         LG_FALLBACK_WHY="row ${LG_ROW_ID} declares no base"
@@ -436,7 +433,7 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
         LG_BASE_SRC=working-branch
       else
         LG_MAIN_BRANCH=$(git -C "$BIONIC_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null)
-        # A detached checkout prints HEAD, which resolves inside the tree to its own tip, and the diff would read empty.
+        # Detached, rev-parse prints HEAD, the tree's own tip, and the diff would read empty.
         case "$LG_MAIN_BRANCH" in HEAD) LG_MAIN_BRANCH="" ;; esac
         [ -n "$LG_MAIN_BRANCH" ] && LG_BASE_SRC=checkout
       fi
@@ -492,7 +489,7 @@ LGDIFF
 
   [ "$(_field acked)" = "yes" ] && continue
 
-  # The verb's detail, prefixed by the row: a sweep answers about contracts, not about whoever stops.
+  # Prefixed by the row: a sweep answers about contracts, not about whoever stops.
   [ -n "$REFUSE_KIND" ] || REFUSE_KIND=unmet
   REFUSALS="${REFUSALS}LANDING CONTRACT UNMET — ${NAME}: $(_field detail). Land the contract (write the named artifacts), or stop again to pass — this gate blocks once.
 "
@@ -575,13 +572,12 @@ esac
 PLAN_NAME=""
 [ -n "$PLAN" ] && [ -f "$PLAN" ] && PLAN_NAME="${PLAN##*/}"
 
-# The turn's facts, computed once per Stop (`stop_turn_facts`).
 stop_turn_facts || return "$_adv"
 STREAM="$_ST_STREAM"
 [ -n "$STREAM" ] || return "$_adv"
 
-# The fill duty: the ready set is the plan's, the occupancy the roster's, the width the gate's; the one transcript fact
-# is the turn's launches, so no printed line answers a row.
+# The fill duty: the plan's ready set, the roster's occupancy, the gate's width. The one transcript fact is the turn's
+# launches.
 FILL_SRC=""
 FILL_MISSING=""
 if [ "${_ST_GAP:-0}" -gt 0 ] 2>/dev/null && [ "$_ST_STATE" = ok ]; then
@@ -624,9 +620,8 @@ else
   FILL_REASON=""
 fi
 
-# The stand-down duty: the set is what the tick wrote to disk since the previous turn end (`stop_standdown_set`). A
-# name is answered by an unrefused main-thread TaskStop of it, an ack, a hold, or `standdown-declined: <name> <reason>`
-# in the reply's own text.
+# The stand-down duty: the set is what the tick wrote to disk since the previous turn end. A name is answered by an
+# unrefused main-thread TaskStop of it, an ack, a hold, or `standdown-declined: <name> <reason>` in the reply.
 STANDDOWN_MISSING=""
 _SD_BOUND="$_ST_PREV_END"
 _SD_SET="$(stop_standdown_set "$_SD_BOUND")"
@@ -671,7 +666,7 @@ if [ -n "$_SD_SET" ] && [ -f "${HOOK_DIR}/session-poker.sh" ]; then
 fi
 
 if [ -n "$STANDDOWN_MISSING" ]; then
-  # One hold command per name, each pasteable: the poker path one shell word, the reason a quoted placeholder.
+  # Each hold command pastes whole: the poker path one shell word, the reason a quoted placeholder.
   STANDDOWN_HOLDS=""
   _sd_poker="$(refuse_shell_word "${HOOK_DIR}/session-poker.sh")"
   for _sd_hold in $STANDDOWN_MISSING; do
@@ -686,7 +681,6 @@ fi
 TELL_REASON="$FILL_REASON"
 [ -n "$STANDDOWN_REASON" ] && TELL_REASON="${TELL_REASON}${TELL_REASON:+ }${STANDDOWN_REASON}"
 if [ -n "$TELL_REASON" ]; then
-    # refuse.sh caps the line at 100 columns and the fix at six words.
   if [ -n "$FILL_REASON" ] && [ -n "$STANDDOWN_REASON" ]; then
     fold_block duty stop "a FILL and a STANDDOWN went unanswered" \
       "dispatch, make wait, stop, or hold" "$TELL_REASON"
@@ -704,19 +698,19 @@ return "$_adv"
 
 # ─── stop_turn_facts and stop_fill_ledger ───
 #
-# One computation of a turn's facts, shared by the fill duty and the stop event, so the two cannot disagree; once per
+# One computation of a turn's facts for the fill duty and the stop event, so the two cannot disagree; once per
 # process. `stop_turn_facts` returns 0 when the turn could be read, else 1, and sets:
 #   _ST_STREAM      the records below; _ST_PLAN the bound open plan or empty; _ST_LIVE 1 past Step 3
 #   _ST_PREV_END    the last turn end before this turn's prompt, else the epoch's start
-#   _ST_TURN _ST_MARK_TS   the prompt's uuid (else its timestamp) and its timestamp
-#   _ST_LAUNCHED    this turn's main-thread Agent names not refused, a row's id where its roster row has row=
+#   _ST_TURN _ST_MARK_TS   the prompt's uuid (else timestamp) and timestamp
+#   _ST_LAUNCHED    this turn's unrefused main-thread Agent names, a row's id where its roster row has row=
 #   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the ledger's numbers
 #   _ST_READY _ST_READY_N _ST_SENT   every ready id, untrimmed; their count; how many this turn launched
-#   _ST_MISSED      min(free, ready writers not launched) + the ready read-only rows not launched
+#   _ST_MISSED      min(free, ready writers not launched) + ready read-only rows not launched
 #   _ST_GAP _ST_NAMED   the ready rows not launched, writers only while a slot is free, and their ids
 # The records, reset at every prompt, tab-separated, values squashed of tabs and newlines:
 #   USER <text> <ts> <uuid>   a user text record, less the fed-back Stop refusal (isMeta or isSynthetic, "Stop hook
-#                             feedback:") and a turnCompanion record; isMeta alone is a scheduled prompt, a turn
+#                             feedback:") and a turnCompanion record; isMeta alone is a scheduled prompt
 #   TOOL <name> <path/cmd> <fields> · AGENT <name> <id> · STOP <task words> <id>   main-thread tool_uses
 #   AGENTERR <id>             an is_error tool_result: a refused dispatch or TaskStop
 #   END <ts>                  a turn end (stop_hook_summary)
@@ -810,8 +804,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   [ -n "$_ST_STREAM" ] || return 1
   _ST_RC=0
 
-  # THE TURN, FOLDED ONCE. One output line, its fields joined by the unit separator (0x1f):
-  # a tab is whitespace to `read`, so two empty fields in a row would collapse into one.
+  # One line, its fields joined by 0x1f: a tab is whitespace to `read`, so empty fields would collapse.
   fold="$(printf '%s\n' "$_ST_STREAM" | awk -F'\t' '
     $1 == "END"  { if ($2 != "") lastend = $2; next }
     $1 == "USER" {
@@ -873,7 +866,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   case "$FILL_OPEN" in ''|*[!0-9]*) FILL_OPEN=0 ;; esac
   _ST_OPEN="$FILL_OPEN"
 
-  # Every ready row, untrimmed, read-only ones included; the trim to the free slots is below.
+  # Every ready row, read-only ones included; the trim to the free slots is below.
   ready="$(UNITS_LIVE_HEAD="$_ST_LIVE_HEAD" UNITS_FACTS_STATE="$_ST_FACTS" fill_ready_tagged "$_ST_PLAN" 2>/dev/null)"
 
   # The width, asked as the tick asks it, so both name the same rows. Counted in this shell, never in $( ): bash 3.2
@@ -930,7 +923,7 @@ stop_owed_send() {  # <event> -> always 0
   stop_facts_load
   if [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
      && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1; then
-    # The open items are listed once and only an open step item is closed: a close reads the store whole.
+    # Listed once: a close reads the store whole.
     open=$'\n'"$(owed_list 2>/dev/null)"
     for k in approve:step0 approve:step1 approve:step2 approve:step3; do
       case "$open" in *$'\n'"$k"$'\t'*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
@@ -963,7 +956,7 @@ stop_fill_ledger() {  # <event> -> always 0
       idle="${idle}${idle:+,}${id}"
     done
   fi
-  # Every value is a number this function computed or is squashed here of a bar and a line break.
+  # Every value is a computed number or squashed of bars and line breaks.
   turn="${_ST_TURN//[|$'\r\n']/ }"; current="${_ST_CURRENT//[|$'\r\n']/ }"
   launched="${launched//[|$'\r\n']/_}"; idle="${idle//[|$'\r\n']/_}"; ready="${ready//[|$'\r\n']/_}"
   line_event "$_ST_PLAN" stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${turn}" "current=${current}" "state=${_ST_STATE}" "ceiling=${_ST_CEILING}" "width=${_ST_WIDTH}" "open=${_ST_OPEN}" "free=${_ST_FREE}" "ready=${ready}" "launched=${launched}" "declined=" "missed=${_ST_MISSED}" "idle=${idle}" "room=${_ST_FREE}" >/dev/null 2>&1
@@ -1001,7 +994,7 @@ stop_standdown_set() {  # <lower bound ISO, or empty> -> the names, space-joined
     NF == 2 && !(($1 in h) && h[$1] >= $2) { printf "%s ", $1 }')"
   [ -n "$targets" ] || return 0
   [ -f "${_STOP_HOOK_DIR_ABS}/session-sweeper.sh" ] || return 0
-  # From the root with the session key; a failed cd exits 9, out of the verb's exit-1 band.
+  # A failed cd exits 9, out of the verb's exit-1 band.
   vout=$( cd "$BIONIC_ROOT" 2>/dev/null || exit 9
           CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "${_STOP_HOOK_DIR_ABS}/session-sweeper.sh" verdict 2>/dev/null )
   case "$?" in 0|1) : ;; *) return 0 ;; esac
@@ -1053,14 +1046,13 @@ case "$BIONIC_RUN_WORD" in
     ;;
 esac
 
-# A scale with no Patrol (lib/scale.sh `scale_patrol`) has none to be dead; an unreadable scale assumes one.
+# A scale with no Patrol has none to be dead; an unreadable scale assumes one.
 bionic_need scale.sh scale_patrol || :
 if declare -F scale_patrol >/dev/null 2>&1 && [ "$(scale_patrol "$_RUN_PLAN")" = no ]; then
   return "$_adv"
 fi
 
-# One line, once, no block: hooks/watch.sh starts a new watcher at this turn end. The dead watcher is read from the
-# record whichever hook ran first, and said= keeps a later turn end quiet.
+# One line, once, no block: hooks/watch.sh starts a new watcher at this turn end; said= keeps a later one quiet.
 bionic_need patrol.sh watch_lost || :
 if declare -F watch_lost >/dev/null 2>&1 && _lost="$(watch_lost "$BIONIC_ROOT" "$BIONIC_SID")"; then
   fold_advise "bionic watch: stopped — the watcher (pid ${_lost}) died without a word; this turn's end starts another"
@@ -1073,9 +1065,9 @@ return "$_adv"
 
 # ─── the stop line: a turn end that leaves the run waiting only on the person says so, once ───
 #
-# On `fold_say`'s quiet channel, within 66 columns after the `Stop says: ` prefix. The watcher starts with this hook, so
-# the hook waits, inside its timeout, for that watcher's first pass. Once per digest key; it runs last in the fold, so
-# a refused turn marks nothing.
+# On `fold_say`'s quiet channel, within 66 columns after its `Stop says: ` prefix. The watcher starts with this hook,
+# which waits, inside its timeout, for that watcher's first pass. Once per digest key; last in the fold, so a refused
+# turn marks nothing.
 STOP_WATCH_LINE="bionic watch: waiting on you - it sends again until you reply"
 STOP_WATCH_WAIT_DEFAULT=6
 STOP_WATCH_CLAIM_GRACE=3
@@ -1145,15 +1137,8 @@ stop_watch_line() {  # <event> -> 0 nothing · 1 the line staged
 # hooks/stop.sh's TaskStop arm calls it with its directory, from which every printed fix path comes. A stop is
 # irreversible: once engaged, the guard is closed and loud, and the person's order is the one override.
 #
-#   stop_guard <hook-dir>                 judges the stop in BIONIC_INPUT; 0 admits, a refusal exits 2
-#   stop_guard_keys                       every refusal's key, one per line
-#   stop_guard_say <key> [facts...]       sets SG_FACT, SG_FIX and SG_DETAIL; 2 with all three empty
-#                                         for a key it does not know
-#   stop_guard_refuse <key> [facts...]    says the key and refuses on exit2; never returns
-#   stop_guard_unrostered_write <roster> <sid> <name> <why>   the closed row of an unrostered stop
-#   stop_guard_reason_write <roster> <agent-id> <why>         the agent's latest row again, reason=<why>
-#   stop_verdict_line <root> <sid> <sweeper> <name>           the landing verdict's line for one name
-#   stop_agent_armed                      whether an agent's stop is one this session's walls judge
+# stop_guard_keys prints every refusal's key; stop_guard_say leaves SG_FACT, SG_FIX and SG_DETAIL empty and returns 2
+# for a key it does not know. Every other verb's contract is at its definition.
 
 SG_FACT=""; SG_FIX=""; SG_DETAIL=""
 
@@ -1161,8 +1146,7 @@ stop_guard_keys() {
   printf '%s\n' deadline no-target no-transcript state-link unrecorded no-row ambiguous alias no-id
 }
 
-# The frame every refusal about the target shares: <fact> <fix> <hook-dir> <typed target> <reason line>...
-# The fix it prints stays runnable as printed, so an empty target prints the placeholder.
+# The frame of every refusal about the target; an empty target prints the placeholder, so the fix stays runnable.
 _sg_frame() {
   local fact="$1" fix="$2" hook="$3" target="${4:-<agent-name-or-id>}" reasons="" line
   shift 4
@@ -1253,8 +1237,8 @@ stop_guard_refuse() {  # <key> [facts...] -> never returns; an unknown key refus
   refuse exit2 stop "$SG_FACT" "$SG_FIX" "$SG_DETAIL"
 }
 
-# An orchestrator's recorded stop of an agent no roster saw, written as a closed row with reason= (waiver= would be a
-# waived contract to the sweeper), so a second stop of the name meets the ordinary refusal. A new roster is mode 600.
+# An orchestrator's recorded stop of an agent no roster saw: a closed row with reason=, so a second stop of the name
+# meets the ordinary refusal.
 stop_guard_unrostered_write() {  # <roster> <sid> <name> <why> -> 0 written; 1 not
   local roster="$1" row
   row=$(roster_row status=closed "session=$2" "name=$3" agent_id= \
@@ -1266,8 +1250,7 @@ stop_guard_unrostered_write() {  # <roster> <sid> <name> <why> -> 0 written; 1 n
   { printf '%s\n' "$row" >> "$roster"; } 2>/dev/null
 }
 
-# The verdict on a live agent's stop, its contract undelivered: its latest row again, reason= replaced and placed before
-# tool_use_id= as `roster_row` writes it, in one append.
+# A live agent's stop with its contract undelivered: its latest row again, reason= replaced, in one append.
 stop_guard_reason_write() {  # <roster> <agent-id> <why> -> 0 written; 1 not
   local roster="$1" row
   [ -f "$roster" ] && [ ! -L "$roster" ] && [ -w "$roster" ] || return 1
@@ -1294,8 +1277,7 @@ stop_verdict_line() {  # <root> <sid> <sweeper> <name> -> the line, or nothing
   printf '%s\n' "$out" | grep -F 'landing-verdict/v1|' | head -1
 }
 
-# Judged only in an engaged session that has dispatched. A link on the roster's path is not followed: a repo would be
-# choosing which session it belongs to.
+# Only an engaged session that has dispatched; a link on the roster's path is not followed.
 stop_agent_armed() {  # -> 0 armed; 1 not
   [ -d "${BIONIC_ROOT:-}" ] || return 1
   [ "${BIONIC_ENGAGED:-}" = 1 ] || return 1
@@ -1342,9 +1324,8 @@ _sg_subagents_dir() {  # <transcript-path>
   printf '%s/subagents\n' "${tr%.jsonl}"
 }
 
-# A spawned tree's .bionic links to the main checkout's so a wave shares one plan tree; that one link
-# is trusted when its target resolves under the parent of the git common dir, which a hostile repo
-# cannot point at another repository's tree.
+# A spawned tree's .bionic link is trusted when it resolves under the git common dir's parent, which a hostile repo
+# cannot point elsewhere.
 _sg_symlink_in_repo() {  # <repo> -> 0 iff $repo/.bionic resolves under this repo's own root
   local repo="$1" target common root
   target="$(cd "$repo/.bionic" 2>/dev/null && pwd -P)" || return 1
@@ -1353,8 +1334,7 @@ _sg_symlink_in_repo() {  # <repo> -> 0 iff $repo/.bionic resolves under this rep
   case "$target/" in "$root"/*) return 0 ;; *) return 1 ;; esac
 }
 
-# A repo controls its own .bionic contents, and a link at either level would let it choose which roster,
-# orders and contracts this guard reads: refused, the stop with it, except the in-repo tree link above.
+# A link at either level would let a repo choose which roster, orders and contracts this guard reads.
 _sg_state_dir() {  # <repo> -> the state directory; nonzero if unsafe
   local repo="$1"
   if [ -L "$repo/.bionic" ]; then
@@ -1364,9 +1344,8 @@ _sg_state_dir() {  # <repo> -> the state directory; nonzero if unsafe
   printf '%s\n' "$repo/.bionic/tmp"
 }
 
-# One pass over this session's roster, by both keys: a name's last row is its current statement, while its id may sit
-# on an earlier row. Only a confirmed or identified row lends an id. An unreadable roster is not read; ROSTER_UNREADABLE
-# carries it to the closed side.
+# One pass over this session's roster by both keys: a name's last row is its current statement, but its id may sit on
+# an earlier one. Only a confirmed or identified row lends an id.
 _sg_roster_walk() {  # <key-name>
   local key="$1" rows
   ROW_BY_ID=""; ROW_BY_NAME=""; ROW_WITH_ID=""
@@ -1389,8 +1368,7 @@ _sg_roster_walk() {  # <key-name>
   return 0
 }
 
-# The contract's verdict, read once: a name that cleans to nothing would scope the sweeper to every
-# row, so it is not asked.
+# The contract's verdict, read once; a name that cleans to nothing is not asked: it would scope every row.
 _sg_take_verdict() {
   [ "$V_TAKEN" -eq 1 ] && return 0
   V_TAKEN=1
@@ -1479,9 +1457,8 @@ _sg_accepted_addresses() {  # -> "    <name>@session-xxxxxxxx" per launcher, new
   printf '%s' "$out"
 }
 
-# Standing is either fact, and neither needs a transcript: an agent-address shape, or a row of this
-# session's roster. An unreadable roster grants standing and leaves the id unestablished, which lands
-# on the closed side with the fact named.
+# Standing: an agent-address shape or a row of this session's roster. An unreadable roster grants it and leaves the id
+# unestablished, which lands on the closed side.
 _sg_has_standing() {
   _sg_address_shaped "$RAW" && return 0
   [ -n "$ROW_BY_NAME" ] && return 0
@@ -1524,8 +1501,7 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
   [ -e "$ROSTER_FILE" ] && [ ! -r "$ROSTER_FILE" ] && ROSTER_UNREADABLE=1
   _sg_roster_walk "$BASE"
 
-  # An id becomes the name its row carries, and the second walk is by that name. The row the id names
-  # is kept: it is that row, and not the last row of its name, that the look and the contract read.
+  # An id becomes its row's name for the second walk; the id's own row is what the look and the contract read.
   TYPED_AS_ID=""
   TYPED_ROW=""
   if [ -n "$ROW_BY_ID" ]; then
@@ -1562,8 +1538,8 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
     return 0
   fi
 
-  # THE ORCHESTRATOR'S UNROSTERED RECORD, only over a roster it can read and write. The deadline is
-  # spent before the write, so a late alarm cannot refuse a stop whose row is on disk.
+  # The orchestrator's unrostered record. The deadline is spent before the write, so a late alarm cannot refuse a stop
+  # whose row is on disk.
   if [ -z "$ROW_BY_NAME" ] && [ -z "$ROSTER_UNREADABLE" ] && [ -z "$TYPED_AS_ID" ] && _sg_unrostered_current && _sg_unrostered_anywhere; then
     SG_DEADLINE_LIVE=0
     stop_guard_unrostered_write "$ROSTER_FILE" "$BIONIC_SID" "$BASE" "$UNROSTERED_WHY" \
@@ -1589,9 +1565,8 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
     stop_guard_refuse ambiguous "$SG_HOOK_DIR" "$RAW" "$AMBIG_N" "$BASE" "$AMBIG_IDS"
   fi
 
-  # `name@session-<launcher>` IS AN ALIAS AND ONLY THAT: accepted when it is the row's recorded
-  # teammate address, or when the launcher's own roster (matched by the printed eight-character prefix)
-  # carries a row of the name.
+  # An alias is accepted when it is the row's teammate address, or the launcher's roster (by its eight-character
+  # prefix) carries the name.
   if [ -n "$ALIAS_SUFFIX" ]; then
     local teammate alias_ok=0 want af accepted
     teammate=$(line_field "$ROSTER_ROW" teammate_id)
@@ -1637,7 +1612,6 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
   # The look needs the agent id, and only a confirmed or identified row carries it.
   [ -n "$AGENT_ID" ] || stop_guard_refuse no-id "$SG_HOOK_DIR" "$RAW" "$AGENT_NAME"
 
-  # THE LOOK, in process and by the agent id, so it lands on the row this guard resolved.
   OBSERVE_ROOT="$BIONIC_ROOT"
   OBSERVE_SESSION="$BIONIC_SID"
   OBSERVE_TRANSCRIPT="$TRANSCRIPT"
@@ -1649,8 +1623,7 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
   LOOK="$(observe_look_line)"
 
   if [ "$OBS_CLASS" = "alive" ]; then
-    # Allowed, and the verdict is the guard's own, never a word the caller supplied. A roster that
-    # cannot take the row does not bring the refusal back: stderr says the verdict was not written.
+    # Allowed, on the guard's own verdict; a roster that cannot take the row leaves the stop allowed, and says so.
     SG_DEADLINE_LIVE=0
     local why said
     why="unmet: deliverable ${OBS_DELIV_STATE}${OBS_DELIV_PATHS:+ — ${OBS_DELIV_PATHS}}; progress ${OBS_PROGRESS_STATE}"
