@@ -1,10 +1,5 @@
 #!/bin/bash
-# tests/replay-bed.test.sh — the replay bed: closed runs replayed from tracked, scrubbed recordings.
-#
-# The bed reads tests/fixtures/replay alone: recordings at version 15 of two closed runs and of one cut mid-run, each
-# its page, its run log and its gaps list (the facts its older files never held) beside its review and check files,
-# and one expected key=value file per release card with the facts the record lost listed in `gaps`.
-#
+# The bed reads tests/fixtures/replay alone: two closed runs and one cut mid-run, and one expected key=value file per release card.
 #   §TRACKED  every fixture is a tracked file, every page reads 15 and none holds an old home, the bed names not the
 #             project's own record store, and the private-name scan passes over the fixtures.
 #   §CARDS    for each card, the reader's answers over its run's log cut at the card's instant equal its expected
@@ -21,14 +16,7 @@
 #   §FOLLOWS-CONTINUATION  close-out's check reads a debt only the run's log holds into its debt line and Deferrals.
 #   §AGREE    in each card's world, the release card's Reviews lines and the sheet's reviews line count alike, and
 #             both print the reader's acts taken by hand and open asks at the log the card read.
-#
-# A CARD'S INSTANT. The reader answers a run as it stands, so a card's world holds as its run log the recording cut
-# at the card's instant, in the log's order: a line with no instant of its own stands where the log put it.
-#
-# FIXTURE FIDELITY. Each recording was made once from its run's version-14 page and record files, which stand in
-# git at commit 1d09c8990: its log holds every fact those files held that a line can carry, in the order they
-# happened, its gaps list the rest, and its page what a person wrote. The fixtures are real files but hand-written.log: the lines of the event types no
-# closed run holds, each marked fixture=hand-written. They join the cut run only.
+# A card's world holds its run's recording cut at the card's instant; the fixtures are real files, hand-written from version-14 pages.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -50,8 +38,6 @@ expect_eq "four card files, every expected line key=value, none empty" "4 0 0" \
   "$(ls "$X"/release-approval-*.facts | wc -l | tr -d ' ') $(cat "$X"/*.facts | grep -vc '^[A-Za-z][A-Za-z0-9.:_-]*=') $(find "$X" -name '*.facts' -size 0 | wc -l | tr -d ' ')"
 expect_empty "no fixture file is untracked" "$($GIT ls-files --others "$F")"
 expect_empty "the bed names not the project's own record store" "$(grep -n "$B" "$R/tests/replay-bed.test.sh")"
-# The list's path comes from the environment alone: the project's config sits in its own store, which the bed
-# never reads, and the release check's declared scan admits the fixtures at every landing either way.
 L="${BIONIC_NAME_LIST:-}"
 if [ -r "$L" ]; then
   S="$(mktemp -d)"; cp -R "$X" "$S/"
@@ -67,9 +53,7 @@ fi
 RD="$R/payload/scripts"   # the reader under test; §CATCH points it at a planted copy
 ask() { bash "$RD/reader.sh" "$@"; }
 rec() { printf '%s/record/%s' "${1%/plans/*}" "$(basename "$1" .plan.md)"; }  # <plan> -> its record directory
-events() { cat "$(rec "$1")/run.log"; }  # <plan> -> its run's log, as recorded
-# A reader answer as the expected files' keys, by question: a value names its fact, a count stands for a list
-# whose items the cards only count.
+events() { cat "$(rec "$1")/run.log"; }  # <plan> -> its run's log
 _PROJ='function f(k,   i, n, p) { n = split($0, p, "|"); for (i = 2; i <= n; i++) if (index(p[i], k "=") == 1) return substr(p[i], length(k) + 2); return "" }
   function ref(s) { sub(/^record\/[^\/]*\//, "", s); sub(/#/, ":", s); return s }
   { e = f("ev"); k = f("kind") }
@@ -84,7 +68,7 @@ _PROJ='function f(k,   i, n, p) { n = split($0, p, "|"); for (i = 2; i <= n; i++
   q == "verdicts" { c["verdicts." f("row") "." f("result")]++ }
   q == "hands" { c["hands." (e == "hand" ? f("what") : "by-hand")]++ }
   END { for (k in c) print k "=" c[k] }'
-facts() {  # <plan> <expected file> -> the reader's answers over the plan's run, as the expected file's keys
+facts() {  # <plan> <expected file> -> the reader's answers over the plan's run
   local p="$1" x="$2" k q
   { ask "$p" step | sed 's/^/step./'
     for q in approved green ready; do
@@ -96,20 +80,18 @@ facts() {  # <plan> <expected file> -> the reader's answers over the plan's run,
     ask "$p" order | sed '1!s/^/order./'; ask "$p" handoff | sed 's/^/handoff./'; ask "$p" stop | sed 's/^/stop./'
   } | LC_ALL=C sort
 }
-less() {  # <name> <run> -> stdin's key=value lines less each key the gaps list names for all, the run or the name
+less() {  # <name> <run> -> stdin's key=value lines less the keys the gaps list names
   awk -v n="$1" -v w="$2" 'NR == FNR { k = substr($0, 1, index($0, "=") - 1); s = substr(k, 1, index(k, ".") - 1)
       if (s == "all" || s == n || s == w) g[substr(k, length(s) + 2)] = 1; next }
     /^(card|cut)\.(at|head)=/ { next }
     { k = substr($0, 1, index($0, "=") - 1); for (p in g) if (k == p || index(k, p ".") == 1) next; print }' "$X/gaps" - | LC_ALL=C sort
 }
-cut_at() {  # <instant> -> stdin's events up to the first one timed after it, then each untimed one placed after every timed one
-  # An untimed line among the timed ones follows the fact before it, past the instant when that fact is; one placed after
-  # every timed line has no place in time, so it is no later than any instant.
+cut_at() {  # <instant> -> stdin's events up to the first one timed after it
   awk -F'|' -v c="$1" '{ t = substr($NF, 4); if (t ~ /T[0-9][0-9]:[0-9][0-9]Z$/) t = substr(t, 1, 16) ":00Z"; l[NR] = $0; u[NR] = (t == "")
       if (t ~ /^[0-9-]+T[0-9:]+Z$/) { last = NR; if (t > c && !cut) cut = NR } }
     END { for (i = 1; i <= NR; i++) if (!cut || i < cut || (u[i] && i > last)) print l[i] }'
 }
-disagree() {  # -> `<name> <|> <key=value>` for each fact a world's expected file and the reader part on
+disagree() {  # -> `<name> <|> <key=value>` per fact the expected file and the reader part on
   local e n w p
   for e in $WORLDS; do n=${e%%:*}; w=${e#*:}; p=${w#*:}; w=${w%%:*}
     diff <(less "$n" "$w" < "$X/$n.facts") <(facts "$p" "$X/$n.facts" | less "$n" "$w") | sed -n "s/^\([<>]\) /$n \1 /p"
@@ -133,17 +115,11 @@ for e in $WORLDS; do n=${e%%:*}; w=${e#*:}; p=${w#*:}; w=${w%%:*}
 done
 
 section "PAGES"
-# A card's world is its recording cut to the instant (its log, its pages and the rows born after it), on this
-# project's objects at the card's head (every fixture head is a commit here). A file the record lost is a stand-in:
-# the advances ask only that it exists.
 PS=fe11a5e0-0000-4000-8000-0000000000a1; . "$(dirname "$0")/lib/bound-marker.sh"
-page() {  # <page file> -> its replay table as key=value: each decision by its key, each carry by its finding
+page() {  # <page file> -> its replay table as key=value
   sed -n -e 's/^carried: \(.*\)/card.carried.\1=yes/p' -e 's/^release-approval\/v1|dec=[0-9]*|key=\([^|]*\)|/card.decision.\1=/p' "$1" 2>/dev/null; }
 born() { sed -n 's/^run\/v1|ev=born|row=\([^|]*\)|.*/\1/p' | tr '\n' ' '; }  # stdin's events -> the rows born
 render() {  # <world> <plan> [arg…] -> the card rendered as the bound session, the page its record holds, as key=value;
-  # the log the render read is kept beside its output, so a later read stands at that log and not at one the render moved.
-  # A carry states its Known-limits sentence before the card now, and these runs stated theirs after it or never: each
-  # carry the card refuses on is given a stand-in first, the step the run takes today, which moves no decision.
   while ( cd "$1" && CLAUDE_CODE_SESSION_ID=$PS bash "$R/hooks/session-poker.sh" release-approval --preview "$2" 2>&1 >/dev/null ) \
       | sed -n 's/^REFUSED — \(.*\) is carried with no Known-limits sentence.*/\1/p' | grep -m1 . > "$1.gap"; do
     ( cd "$1" && git config user.name fixture && CLAUDE_CODE_SESSION_ID=$PS bash "$R/hooks/session-poker.sh" finding-move "$(cat "$1.gap")" stated \
@@ -158,7 +134,6 @@ for x in "$X"/release-approval-*.facts; do
   at="$(sed -n 's/^card\.at=//p' "$x")"; h="$(sed -n 's/^card\.head=//p' "$x")"; d="$WORLD_ROOT/pages/release-approval-${h:0:8}"
   mkdir -p "$d/.bio""nic"; cp -R "$X/$w" "$d/.bio""nic/docs"; p="$(ls "$d"/.bio*/docs/plans/*/*.plan.md)"; c="${p%/plans/*}/record/$(basename "$p" .plan.md)"
   for f in "$c"/release-approval-*.md; do [ "$(sed -n 's/^release-approval\/v1|plan=.*|at=\([^|]*\)|.*/\1/p' "$f")" \< "$at" ] || rm -f "$f"; done
-  # A Tasks row born after the instant was not yet in the plan then, and no row waited on it.
   cut_at "$at" < "$c/run.log" > "$d.log"; mv "$d.log" "$c/run.log"
   awk -F'|' -v o=" $(born < "$c/run.log") " -v g=" $(born < "$X/$w/record/${c##*/}/run.log") " 'function late(r) { return index(g, " " r " ") && !index(o, " " r " ") }
     /^## /{ t = ($0 == "## Tasks"); s = 0 } t && /^\| id \|/ { for (i = 2; i < NF; i++) if ($i ~ /^ *deps *$/) s = i }
@@ -169,7 +144,6 @@ for x in "$X"/release-approval-*.facts; do
   b="$(sed -n 's/^working-branch: //p' "$p" | head -1)"
   ( cd "$d" && git init -q && echo "$($GIT rev-parse --path-format=absolute --git-common-dir)/objects" > .git/objects/info/alternates \
     && git update-ref "refs/heads/$b" "$h" && git symbolic-ref HEAD "refs/heads/$b" && git reset -q --hard "$h" )
-  # The requirements are owed at the path the header's epic: and wave: name, which no line of the run spells.
   for f in $(grep -ohE '(record|specs)/[A-Za-z0-9._/-]+\.(log|md|txt)' "$p" "$c/run.log" | sort -u) "specs/$(sed -n 's/^epic: //p' "$p" | head -1)/$(sed -n 's/^wave: //p' "$p" | head -1).requirements.md"; do f="${p%/plans/*}/$f"
     [ -e "$f" ] || { mkdir -p "${f%/*}"; echo "a stand-in for a file the record lost" > "$f"; }; done
   bound_marker "$d" "$PS" "$p" >/dev/null 2>&1
@@ -178,8 +152,6 @@ for x in "$X"/release-approval-*.facts; do
   G="$(render "$d" "$p" $a | less "$n" "$w")"
   expect_eq "$n: the card rendered at its instant equals the card printed, less the gaps" "$W" "$G"
   [ "$W" = "$G" ] || sed 's/^/      render said: /' "$d.err"
-  # A criterion pending at the instant with an evidence and a verdict written into its cells by hand, waived after it: the
-  # card puts it as a decision, as the run's did (the gaps list holds that decision out of the table above).
   [ "$n" != release-approval-fcbb975f ] || expect_eq "$n: AC-7.3, its cells set by hand and waived after the instant, reads pending" "state=pending" "$(ask "$p" cell AC-7.3)"
   [ "$n" != release-approval-31da41f7 ] || { PG="$G"; PD="$d"; PP="$p"; PH="$h"; PA="$at"; }
 done
@@ -224,9 +196,6 @@ expect_eq "every hand-written line is marked, and one is a dispatch" "$(grep -c 
   "$(grep -c '[| ]fixture=hand-written[| ]' "$X/hand-written.log") $(grep -c '^run/v1|ev=dispatch|' "$X/hand-written.log")"
 
 section "FOLLOWS"
-# The brief follows the reader: over the closed run, a review row's rendered range starts where the reader's last
-# review proof of its questions stands, and each row's Questions are its own. The run is a project's docs root here,
-# its close cancelled in the copy's log: the verb renders for an open run only, and the range reads no step.
 . "$(dirname "$0")/lib/bound-marker.sh"
 FW="$WORLD_ROOT/brief"; FB="$FW/.bio""nic"; mkdir -p "$FB"; cp -R "$X/wave-49-what-a-run-costs" "$FB/docs"; git -C "$FW" init -q
 FP="$(ls "$FB"/docs/plans/*/*.plan.md)"; FS=fe11a5e0-0000-4000-8000-000000000001; bound_marker "$FW" "$FS" "$FP"
@@ -240,8 +209,6 @@ for r in T23:evidence T24:adversarial,structure; do id=${r%%:*}; q=${r#*:}
   expect_regex "$id: its range starts at that proof's head" "^Reviewed range: $h\\.\\." "$(grep '^Reviewed range' "$f")"
   expect_eq "$id: its Questions are the row's" "Questions: ${q//,/, }" "$(grep '^Questions:' "$f")"
 done
-# The sheet follows the reader: a copy of the closed run whose log is its recording and three facts the run never
-# held, its Step 9 retracted, a decision put and a review read; the sheet prints all three.
 SW="$WORLD_ROOT/sheet"; mkdir -p "$SW/.bio""nic"; cp -R "$X/wave-49-what-a-run-costs" "$SW/.bio""nic/docs"; git -C "$SW" init -q
 SP="$(ls "$SW"/.bio*/docs/plans/*/*.plan.md)"; SL="${SP%/plans/*}/record/wave-49-what-a-run-costs/run.log"
 printf 'run/v1|ev=%s|at=2026-11-08T00:0%dZ\n' "cancel|of=step|n=9" 0 "decision|d=D90|verb=put|by=orchestrator|title=Only the log holds it" 1 \
@@ -255,8 +222,6 @@ sheeted() { ( cd "$SW" && TZ=America/Los_Angeles BIONIC_NOW_EPOCH=1794300000 bas
 expect_regex "the sheet's Step-3 approval is the log's" '^clock\.approved: [0-9]' "$(sheeted)"
 printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-08T00:03Z\n' >> "$SL"
 expect_regex "…and a cancel the log appends takes it off the sheet" '^clock\.approved: - ' "$(sheeted)"
-# The tick follows it too: in the same run, a fact the log alone holds changes the tick's fill line.
-# Each tick forgets the last one's digest, which would otherwise print only that nothing changed.
 nofill() { rm -f "$FB"/tmp/tick-digest-*; ( cd "$FW" && CLAUDE_CODE_SESSION_ID=$FS bash "$R/hooks/session-poker.sh" tick 2>&1 ) | grep -m1 '^poker: no FILL — '; }
 expect_regex "the tick over the logged run fills nothing, every row landed" '^poker: no FILL — width=' "$(nofill)"
 printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-09T00:00:00Z\n' >> "$FL"
@@ -265,8 +230,6 @@ grep '|ev=approval|key=step3|' "$FL" | sed 's/|at=[^|]*$/|at=2026-11-09T00:00:01
 printf 'run/v1|ev=order|act=given|said=hold the run|at=2026-11-10T00:00:00Z\n' >> "$FL"
 expect_eq "an order only the log holds holds the tick's fill" \
   'poker: no FILL — an order of the user stands: given 2026-11-10T00:00:00Z "hold the run"; order lift ends it' "$(nofill)"
-# The step card follows the reader: a render opens the step's approval on the run's register only while the log holds
-# no approval of it, so a cancel appended to the log reopens it.
 CW="$WORLD_ROOT/card"; CS=fe11a5e0-0000-4000-8000-000000000002; CP="$CW/.bio""nic/docs/plans/e/wave-98-cancel.plan.md"
 mkdir -p "${CP%/*}" "$CW/.bio""nic/tmp"; git -C "$CW" init -q
 printf -- '---\ncanonical_sdlc_version: 15\nscale: wave\n---\n\n## Goal\n\nThe card follows the log.\n' > "$CP"
@@ -281,8 +244,6 @@ expect_empty "card: while the log holds the approval, the render opens nothing" 
 logged cancel of=approval key=step0
 expect_false "card: the cancel retracts the approval in the reader" ask "$CP" approved step0
 expect_eq "card: after the cancel the render opens the approval again" "approve:step0" "$(carded)"
-# The landing report and the release note follow the reader: a landing only a run's log holds, with no landing
-# record beside it, is counted by the report and rendered in the note, and the note's cut drops a later landing.
 NW="$WORLD_ROOT/note"; NP="$NW/.bio""nic/docs/plans/e/w9.plan.md"; NR="$NW/.bio""nic/docs/record/w9"; mkdir -p "${NP%/*}" "$NR"
 printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# w9\n' > "$NP"; git -C "$NW" init -q
 git -C "$NW" -c user.name=fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m w9; NC="$(git -C "$NW" rev-parse HEAD)"
@@ -294,7 +255,6 @@ expect_contains "…and prints the queue landing's row" "T1 queue ready=2026-11-
 NN="$(note release-note --at "$NC" --on 2026-11-01T00:05:00Z)"
 expect_contains "the note at an instant renders the landing the log holds before it" "landings: queue=1 hand=0 git=0" "$NN"
 expect_eq "…and not the one after it" "0" "$(printf '%s\n' "$NN" | grep -c '^T2 ')"
-# The release card follows the log: an approval of the release appended to it alone ends the release's decision.
 expect_contains "the release card at 31da41f7 puts the release" "card.decision.approve:release=" "${PG:-}"
 printf 'run/v1|ev=approval|key=release|by=fixture|head=%s|said=approve|at=%s\n' "${PH:-}" "${PA:-}" >> "${PP%/plans/*}/record/$(basename "${PP:-x}" .plan.md)/run.log"
 seal_fixture "${PP:-/nonexistent}"
@@ -322,7 +282,6 @@ expect_eq "a run whose log holds an abandon is closed" 1 \
 expect_eq "the closed fixture runs read closed and the cut run open" "1 1 0" "$(opened "$P49") $(opened "$(ls "$X"/wave-46-asks-nothing/plans/*/*.plan.md)") $(opened "$(ls "$X"/wave-49-mid/plans/*/*.plan.md)")"
 
 section "FOLLOWS-CONTINUATION"
-# The second closed fixture run reopened at Step 8 by its log, then that log and a debt only the log holds.
 CW="$WORLD_ROOT/close"; CB="$CW/.bio""nic"; mkdir -p "$CB/tmp"; cp -R "$X/wave-49-what-a-run-costs" "$CB/docs"; git -C "$CW" init -q
 CP="$(ls "$CB"/docs/plans/*/*.plan.md)"; CR="$CB/docs/record/$(basename "$CP" .plan.md)"
 printf 'archive-root: %s\n' "$(sed -n 's/^archive-root: *//p' "$CP" | head -1)" > "$CB/config.yaml"
