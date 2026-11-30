@@ -42,6 +42,7 @@
 #   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
 #   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
+#   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
 #   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
 #   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
 #              and the facts, in a memo or a later one, and again after an append or an edit
@@ -1092,6 +1093,19 @@ expect_eq "RW-2 with T2 and T3 out, the review T4 is not ready and waits on both
 printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' T2 2 4 T3 3 5 >> "$PT_LOG"
 expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
+section "§LIVE-BUILD — a review reading the live head waits on a build row that is still open, however late the row was born"
+# fails-when: `live_sat` asks the judge for the head without first asking the rows plan_read_waits names as its writers.
+lb_plan() {  # <T9 status> -> the plan: build T1 landed, review T5 pending, build T9 born after it
+  plan_fixture --current 4 "$SANDBOX/lb/plans/e/lb.plan.md" task \
+    '| T1 | 4 | build | one | implementor | — | — | 15m | R | src/a.sh | — | — | landed |' \
+    '| T5 | 6 | review | the read | critic | — | — | 15m | R | .bionic/docs/record/e/r.md | — | — | pending |' \
+    "| T9 | 4 | build | born late | implementor | — | — | 15m | R | src/b.sh | — | — | $1 |"
+}
+LB="$(lb_plan pending)"
+expect_eq "LB-1 build T9 pending: the review is not ready, and its wait names T9" "T9|T5	live:head: build T9 is open	-	-" \
+  "$(call units_ready "$LB" 6 | paste -sd, -)|$(call units_waiting "$LB" 6 | awk -F'\t' '$1 == "T5"')"
+LB="$(lb_plan landed)"
+expect_eq "LB-2 …and with T9 landed the same review is ready" "T5" "$(call units_ready "$LB" 6)"
 
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a

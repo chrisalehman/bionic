@@ -1681,6 +1681,10 @@ DSP_READINGS
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<suite>)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add point $FR_REL"
         else
+          # Each red suite is traced to its landing before the run is recorded, while its landings are still past the
+          # last whole run.
+          for FR_S in $([ "$FR_RC" -eq 0 ] || proof_floor_owed "$FR_LOG" | tr , ' '); do
+            FR_B="$(line_whole_red "$PV_PLAN" "$FR_S" "$FR_HEAD")" && say "regression-run — $FR_B"; done
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red whole run is the regression's candidate: proof-add regression records it with its red suites owed, each closed by a later landing that runs it green (a fix row)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add regression $FR_REL"
         fi

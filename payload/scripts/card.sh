@@ -1674,6 +1674,7 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_render_batch task
   printf '\n'
   _card_chain_block "$2"
+  _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")"
   _card_whole_runs "$2"
@@ -1681,6 +1682,27 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
   printf '\n%s\n' "$CARD_Q_STEP3"
   printf 'show task <n> · explain <decision>\n'
+}
+
+_card_num() {  # <n> -> CARD_NUM: n with a comma before each group of three digits
+  local n="$1" o=""
+  while [ "${#n}" -gt 3 ]; do o=",${n: -3}$o"; n="${n%???}"; done
+  CARD_NUM="$n$o"
+}
+# The ` adds: <n>` and ` removes: <n>` tags of the task cells, summed against the room.
+_card_size() {  # <plan>
+  local row t v a=0 r=0 k=0 s room ra='(^|[[:space:]])adds:[[:space:]]*([0-9][0-9,]*)' rr='(^|[[:space:]])removes:[[:space:]]*([0-9][0-9,]*)'
+  for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do
+    _card_split "$row"; t="${CARD_CELLS[6]:-}"; s=0
+    [[ $t =~ $ra ]] && { v="${BASH_REMATCH[2]//,/}"; a=$((a + 10#$v)); s=1; }
+    [[ $t =~ $rr ]] && { v="${BASH_REMATCH[2]//,/}"; r=$((r + 10#$v)); s=1; }
+    k=$((k + s))
+  done
+  room="$(_card_size_room "$1")" || room=0
+  _card_num "${room%% *}"; room="$CARD_NUM"
+  v=$((a - r)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
+  _card_num "$a"; a="$CARD_NUM"; _card_num "$r"
+  printf '\n  Size\n    rows +%s -%s · net %s · room %s · %s of %s rows state a size\n' "$a" "$CARD_NUM" "$v" "$room" "$k" "${#WCARD_TROW[@]}"
 }
 
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
@@ -1826,6 +1848,15 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
     case "$s" in ''|*[!0-9]*) exit 1 ;; esac
     [ "$1" -lt "$s" ] )
+}
+
+# The room: the first number in the words of the latest size-room approval, then who gave them; 0 with none. The
+# card and tests/lib/release-check.sh both read it here, so they read one room.
+_card_size_room() {  # <plan> -> `<n> <who>`; 2 when the log cannot be read
+  proof_facts_at "$1" || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
+    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
 }
 
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
@@ -2897,6 +2928,7 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
 case "$1" in
+  size-room) _card_size_room "${2:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0
