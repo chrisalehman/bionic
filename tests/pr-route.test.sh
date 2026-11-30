@@ -1,10 +1,9 @@
 #!/bin/bash
 # tests/pr-route.test.sh — the pull request route: `session-poker.sh publish` against a bare remote and a stand-in host.
 #
-#   §CONSENT  with no release approval, with one at an older head, with one appended by hand to a sealed run, and with
-#             the seal held past the wait, publish exits non-zero before any network: the bare remote holds no working
-#             branch and the stand-in's log is empty; the hand-written one is refused in the commit gate's words and
-#             opens its ask.
+#   §CONSENT  with no release approval, or with one at an older head, publish exits non-zero before any network: the
+#             bare remote holds no working branch and the stand-in's log is empty; a run changed by hand, approved at its
+#             head, publishes and opens no ask.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept.
@@ -109,7 +108,7 @@ trap 'prr_reap; ! declare -F _world_cleanup >/dev/null || _world_cleanup' EXIT
 
 section "§CONSENT: publish checks the release approval at the working head before any network"
 # fails-when: publish pushes or calls the host with no release approval, or with one at a head the working head moved
-# past with code.
+# past with code; or it holds a run changed by hand.
 prr_case consent-none
 expect_eq "CN-0 precondition: the bare remote holds main alone, the plan names the integration branch, no approval stands" \
   "main|main|1" "$(prr_remote_heads)|$(bash "$PRR_READER" "$P" header integration-branch | sed 's/^integration-branch=//')|$(bash "$PRR_READER" "$P" approved release; echo $?)"
@@ -129,37 +128,19 @@ expect_eq "CN-4 with the approval at an older head publish exits 1, refused, nam
 expect_eq "CN-5 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
-# A release approval appended by hand after the run was sealed: only the seal tells it from the person's.
-prr_case consent-forged
-seal_fixture "$P" "$L"
-CN_SEAL0="$(prr_seal)"
-CN_H="$(prr_head)"
-printf 'run/v1|ev=approval|key=release|head=%s|by=x|said=y|at=%s\n' "$CN_H" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$L"
-expect_eq "CN-6 precondition: the run was sealed clean, the hand line reads as the release approved at the working head, and the seal reads the log added to" \
-  "clean|$CN_H|changed what=log how=added" \
-  "$CN_SEAL0|$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(prr_seal)"
-prr_publish
-expect_eq "CN-7 with the approval written by hand publish exits 1, refused in the commit gate's words for the change" "1|yes" \
-  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "REFUSED — the run's log was added to outside the tool" && echo yes)"
-[ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
-expect_eq "CN-8 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request" \
-  "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
-expect_eq "CN-9 …the change is the gate's ask seal:changed on the run's register, and the seal keeps it caught" \
-  "yes|changed what=log how=added" "$(prr_ask seal:changed >/dev/null && echo yes)|$(prr_seal)"
-
-prr_case consent-busy
-CN_H="$(prr_head)"; prr_approve "$CN_H"
-CN_LOCK="$(cd "$R" && cd "$(git rev-parse --git-common-dir)" && pwd -P)/bionic-seal/.reap"
-mkdir "$CN_LOCK" && printf '%s\n' "$$" > "$CN_LOCK/pid"
-expect_eq "CN-10 precondition: the person approved the working head, and the seal's lock is held by a live writer" "$CN_H|busy" \
+# A run changed by hand holds no publish: the person's approval at the head pushes it.
+prr_case consent-changed
+CN_H="$(prr_head)"; prr_approve "$CN_H"; seal_fixture "$P" "$L"
+printf 'run/v1|ev=hand|what=note|why=by hand|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$L"
+expect_eq "CN-6 precondition: the person approved the working head, and the seal reads the log added to" \
+  "$CN_H|changed what=log how=added" \
   "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(prr_seal)"
 prr_publish
-rm -rf "$CN_LOCK"
-expect_eq "CN-11 with the seal held past the wait publish exits 2, refused in the commit gate's words" "2|yes" \
-  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "REFUSED — the run's seal could not be read" && echo yes)"
-[ "$DOOR_RC" = 2 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
-expect_eq "CN-12 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request" \
-  "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote holding the working head" "0|$CN_H" \
+  "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "CN-8 …the run's log holds the request, and no ask was opened" "1|0" \
+  "$(prr_pr_events)|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$L" | tr -d ' ')"
 
 section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
@@ -680,7 +661,7 @@ printf 'run/v1|ev=standing|head=%s|suite=b.test.sh|lines=2|log=/rec/line/T1-b-%s
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - close-out held' && echo yes)"
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: DELIVERED - merged' && echo yes)"
 
 section "§TAG: the close tags the merge once the release is approved, and never moves a tag (AC-21.1, AC-21.2)"
 # fails-when: the close of a merged, approved run leaves the remote with no tag, or one at a commit other than the

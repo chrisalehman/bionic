@@ -1,5 +1,6 @@
 #!/bin/bash
-# tests/run-seal.test.sh — the seal for a run's plan and log (lib/seal.sh) and lib/root.sh git_common_dir, where it lives.
+# tests/run-mend.test.sh — a run's binding, its gone plan refused with no hold, and the seal for its plan and log
+# (lib/seal.sh) with lib/root.sh git_common_dir, where it lives.
 #   §HOME     git_common_dir answers the same directory from the main checkout, a linked worktree, a
 #             subdirectory and a path not made yet, and nothing outside a repository; a seal written from
 #             a worktree lands in the common directory, never in the tree's own git directory, and a plan
@@ -18,41 +19,24 @@
 #             each driven through the before and after arms, leave it clean, and the binding Write's own
 #             bind event is sealed by the appender; an Edit seals and does not
 #             bind; an Edit denied at the before-arm, or admitted there with its tool never run, leaves the
-#             seal as it was; an after-arm whose seal cannot be had still exits 0 and says so. Then the
-#             commit gate over a bound run: a plan changed by the shell is refused as changed, the
-#             hook's own admitted Write and Edit and its denied Edit are not, and a seal held past
-#             the wait refuses the commit to be run again.
-#   §BOUND    the bound plan removed, renamed or moved: the commit is refused, the plan named gone.
+#             seal as it was; an after-arm whose seal cannot be had still exits 0 and says so.
+#   §BOUND    the bound plan removed, renamed or moved while its run stands: the commit is refused, the plan
+#             named gone, with no ask and no person.
 #   §MARKER   the engaged file removed or made a link lifts no wall (a commit, a push to main), and
 #             rewritten to no plan, no plan line or a decoy moves no judging off the bound run.
-#   §LOG      the log removed, renamed, emptied, cut, or a close, step, cancel, proof, approval or
-#             waiver appended by hand: refused, naming the log gone, shortened or added to.
-#   §TOOLS    the same roads by Write and Edit through the write hook, then the commit.
-#   §CHANGED  a caught change: the refusal names the log and both replies, the ask it opens is in the log
-#             the seal names, and the sitrep lists it, the plan gone too.
-#   §PUT-BACK  a refused plan written back reads clean at the next commit, which closes the ask.
-#   §PUT-BACK-LOG  with a hand log line too, the log still reads added.
-#   §CHANGED-WORDS  the changed-run refusal asks for the person's words as a plain message, names the verb as the
-#             orchestrator's act, and offers no command behind a shell escape; the staged ask says the same.
+#   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
 #   §KEPT     the kept place, the kept facts, then both, rewritten by hand to read delivered with plan,
 #             log and binding untouched: the commit's refusal is the one before, word for word.
 #   §JUDGED   a fact written by hand into the kept facts moves no door; written over it by its own verb, it admits.
 #   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
 #             move down, a record written into the record folder, step 8's wipe of the state folder, and an
-#             honest append that met a held lock: the run verifies clean and no commit is refused for a
-#             change. A hand line beside the held append, or its bytes again once paid, is caught.
+#             honest append that met a held lock: the run verifies clean and the commit is judged by its step.
+#             A hand line beside the held append, or its bytes again once paid, reads added.
 #   §SHUT     a Write, an Edit or a command that writes or deletes in the seal's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
-#   §ACCEPT   accept is taken only on words a session the log bound as sealed typed, then the run is clean
-#             and one line names the word and the change.
-#   §ABANDON  abandon is taken only on words a session typed, and on them it ends the run.
 #   §CARD-VOUCH  an approval vouches the plan its card drew, and refuses one changed since.
 #   §AFTER    a later change is caught.
-#   §JUDGE    the one judgment of a changed seal: refused, the ask staged, nothing kept; both callers ask it.
-#   §WRITER-COMMIT  under a changed seal a writer's tree commits; the working branch and an unplaced commit do not.
-#   §HELD-ACTS  the close, current, publish, the landing and a merge onto the working branch are held, naming the ask,
-#   §HELD-WORDS  each in the one wording of what is held and what still moves.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 # Every world is a real `git init`, with a real linked worktree where one is named.
@@ -411,12 +395,7 @@ gated() {
 REF="bionic: commit refused —"
 OWED="$REF a fact this step owes is missing (record each fact named)"
 PUSH="bionic: push refused — main is a protected branch here (push from your own terminal)"
-PG="$REF the run's plan is gone (only the person can rule)"
-PC="$REF the run's plan was changed outside the tool (only the person can rule)"
-LG="$REF the run's log is gone (only the person can rule)"
-LS="$REF the run's log was shortened outside the tool (only the person can rule)"
-LA="$REF the run's log was added to outside the tool (only the person can rule)"
-LC="$REF the run's log was changed outside the tool (only the person can rule)"
+PG="$REF the run's plan is gone (put the plan back)"
 
 tool() {
   local in
@@ -427,19 +406,6 @@ tool() {
   if [ "$1" = Write ]; then printf '%s' "$3" > "$2"; else local b n="$4"; b="$(cat "$2")"; printf '%s\n' "${b/"$3"/$n}" > "$2"; fi
   R="$G" drive PostToolUse "$1" "$in" '{"type":"update"}'
 }
-gated "the plan edited by sed -i" "$PC" 'sed -i.bak "s/fixture plan/a plan/" "$GP"'
-gated "a line redirected onto the plan" "$PC" 'printf "| T9 | x |\n" >> "$GP"'
-gated "an admitted Write, then an admitted Edit of the plan" "$OWED" \
-  'tool Write "$GP" "$(cat "$GP")
-"; tool Edit "$GP" "One plan a fixture writes" "One plan the tool wrote"'
-expect_status "and the write hook admitted the Edit" 0 "$TOOL_PRE"
-gated "an Edit of the plan denied at the before-arm" "$OWED" 'tool Edit "$GP" "governing-skill: canonical-sdlc" ""'
-expect_status "and the write hook denied it" 2 "$TOOL_PRE"
-world; mkdir -p "$G/.git/bionic-seal/.reap"; printf '%s\n' "$$" > "$G/.git/bionic-seal/.reap/pid"
-t0=$SECONDS; gate "git commit -m x"
-expect_eq "a seal held past the wait refuses the commit, to be run again (in $((SECONDS - t0)) s)" \
-  "$REF the run's seal could not be read (run the commit again)" "$GLINE"
-
 section "BOUND"
 gated "the run as sealed" "$OWED" ':'
 gated "the plan removed" "$PG" 'rm "$GP"'
@@ -451,7 +417,6 @@ gated "the engaged file removed: a commit" "$OWED" 'rm "$GM"'
 gated "and a push to main" "$PUSH" 'rm "$GM"' 'git push origin main'
 gated "the engaged file replaced by a link: a commit" "$OWED" 'rm "$GM"; ln -s "$SB/outside" "$GM"'
 gated "and a push to main" "$PUSH" 'rm "$GM"; ln -s "$SB/outside" "$GM"' 'git push origin main'
-gated "the engaged file removed and a step added to the log" "$LA" 'rm "$GM"; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"'
 gated "the engaged file rewritten to no plan" "$OWED" 'printf "plan=none\n" > "$GM"'
 gated "to no plan line" "$OWED" 'printf "engaged_at=x\n" > "$GM"'
 DECOY='DP="$(plan_fixture --current 4 "$G/.bionic/docs/plans/epic-y/wave-y.plan.md" wave)"'
@@ -459,77 +424,10 @@ world; eval "$DECOY"; bound_marker "$G" "$SID" "$DP"; gate "git commit -m x"
 expect_status "control: a session bound to the decoy at step 4 has its commit admitted" 0 "$GRC"
 gated "to a decoy plan at step 4" "$OWED" "$DECOY"'; printf "plan=%s\n" "$DP" > "$GM"'
 
-section "LOG"
-gated "the log removed" "$LG" 'rm "$GL"'
-gated "the log renamed" "$LG" 'mv "$GL" "$GL.old"'
-gated "the log emptied" "$LS" ': > "$GL"'
-gated "its last line cut" "$LS" 'sed -i.bak "\$d" "$GL"'
-gated "a line of it rewritten in place" "$LC" 'sed -i.bak "1s/n=1/n=7/" "$GL"'
-for l in 'ev=abandon' 'ev=step|n=9|delivered=x' 'ev=step|n=10' 'ev=step|n=3' 'ev=cancel|of=step' \
-         'ev=proof|kind=review|result=pass|head=x' 'ev=approval|key=step5|by=x|said=y' 'ev=waiver|key=x|by=y'; do
-  gated "a hand-appended ${l%%|*} line (${l#ev=})" "$LA" "printf 'run/v1|$l|at=z\n' >> \"\$GL\""
-done
-
 section "TOOLS"
 gated "a Write of the engaged file to no plan" "$OWED" 'tool Write "$GM" "plan=none"'
 gated "an Edit of it to a decoy" "$OWED" "$DECOY"'; tool Edit "$GM" "$GP" "$DP"'
-gated "a Write of the log cut short" "$LS" 'tool Write "$GL" "$(head -2 "$GL")"'
-gated "an Edit adding a step to the log" "$LA" 'tool Edit "$GL" "$(tail -1 "$GL")" "$(tail -1 "$GL")
-run/v1|ev=step|n=9|delivered=x|at=z"'
-expect_status "and the write hook admitted that Edit" 0 "$TOOL_PRE"
 
-section "CHANGED"
-sitrep_asks() { (cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-  bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep 2>/dev/null) | /usr/bin/grep '^ask: '; }
-SA='^ask: key=seal:changed holds=a commit on the working branch, .* title=changed run: .* blocks=yes waits=user$'
-while IFS="|" read -r label first change <&3; do
-  gated "$label" "${!first}" "$change"
-  E="$(cat "$SB/gate.err")"
-  expect_contains "$label: the refusal names the log" "Log:   $GL" "$E"
-  expect_contains "$label: and the reply that accepts" "session-poker.sh accept '<their words>'" "$E"
-  expect_contains "$label: and the reply that abandons" "session-poker.sh abandon '<their words>'" "$E"
-  expect_regex "$label: the ask is in the log the seal names" '^run/v1\|ev=ask\|key=seal:changed\|' "$(cat "$GL" 2>/dev/null)"
-  expect_regex "$label: the sitrep lists it" "$SA" "$(sitrep_asks)"
-done 3<<'ROWS'
-the log removed|LG|rm "$GL"
-the plan removed|PG|rm "$GP"
-the plan edited|PC|printf "| T9 | x |\n" >> "$GP"
-a line of the log rewritten|LC|sed -i.bak "1s/n=1/n=7/" "$GL"
-ROWS
-section "CHANGED-WORDS"
-world; eval 'rm "$GL"'; gate "git commit -m x"; E="$(cat "$SB/gate.err")"
-expect_status "the changed-run refusal: refused" 2 "$GRC"
-expect_contains "the refusal asks for the person's words as a plain message" "as a plain message" "$E"
-expect_contains "and names the verb as the orchestrator's act, never the person's" "you run the verb, never the person" "$E"
-expect_contains "and the verb carries their words" "session-poker.sh accept '<their words>'" "$E"
-expect_no_regex "the refusal holds no command behind a shell escape" '(^|[ `])! *(bash|session-poker)' "$E"
-expect_contains "the staged ask says the person rules by a plain message" "the person rules by a plain message" "$(cat "$GL")"
-rm "$GP"
-expect_regex "the ask of the changed log is listed still, with the plan then removed" "$SA" "$(sitrep_asks)"
-section "PUT-BACK"
-# fails-when: a catch is kept once made.
-closes() { /usr/bin/grep -c '^run/v1|ev=ask|key=seal:changed|reply=' "$GL"; }
-while IFS="|" read -r label first change <&3; do
-  world; cp "$GP" "$SB/keep"; eval "$change"; gate "git commit -m x"
-  expect_eq "$label: refused as changed, the ask open" "${!first}|0" "$GLINE|$(closes)"
-  expect_regex "$label: the sitrep lists the ask" "$SA" "$(sitrep_asks)"
-  cp "$SB/keep" "$GP"; gate "git commit -m x"
-  expect_eq "$label, then written back: the commit is judged by the step, the ask closed by that check" "$OWED|1" "$GLINE|$(closes)"
-  expect_eq "$label: the run reads clean" clean "$(seal_verify "$GP")"
-  expect_eq "$label: and the sitrep lists no ask" "" "$(sitrep_asks)"
-  gate "git commit -m x"; expect_eq "$label: a later commit closes nothing again" "$OWED|1" "$GLINE|$(closes)"
-done 3<<'ROWS'
-the plan edited|PC|printf "| T9 | x |\n" >> "$GP"
-the plan removed|PG|rm "$GP"
-ROWS
-section "PUT-BACK-LOG"
-# fails-when: writing the plan back vouches the log.
-world; cp "$GP" "$SB/keep"; printf '| T9 | x |\n' >> "$GP"; printf 'run/v1|ev=step|n=9|at=z\n' >> "$GL"; gate "git commit -m x"
-expect_eq "a plan and a log changed: the plan is named first" "$PC" "$GLINE"
-cp "$SB/keep" "$GP"; gate "git commit -m x"
-expect_eq "the plan written back: the commit is refused for the log" "$LA" "$GLINE"
-expect_eq "and the run still reads the log added to" "changed what=log how=added" "$(seal_verify "$GP")"
-expect_regex "with its ask still listed" "$SA" "$(sitrep_asks)"
 section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 export TMPDIR="$SB/kept"
@@ -565,7 +463,7 @@ A|cat .git/bionic-seal/*
 A|rm -rf .git/bionic-*
 A|printf x > .git/bionic-seal-notes
 A|rm -rf .git/hooks
-A|bash hooks/session-poker.sh accept 'the .git/bionic-seal change is mine'
+A|bash hooks/session-poker.sh order 'the .git/bionic-seal change is mine'
 R|Write|.git/bionic-seal/new.seal
 R|Edit|.git/bionic-seal/*.seal
 R|Write|gl/bionic-seal/new.seal
@@ -587,7 +485,7 @@ shut() {
 }
 shut engaged
 shut unengaged
-section "ACCEPT"
+section "CARD-VOUCH"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"
 CFG="$SB/cfg/projects/$(printf '%s' "$G" | sed 's/[^a-zA-Z0-9]/-/g')"; FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
 typed() {
@@ -596,47 +494,6 @@ typed() {
 }
 poke() { PRC=0; (cd "$G" && HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
-O=0a1b2c3d-4e5f-4061-8a7b-9c0d1e2f3a4b; W1="I accept the run as it stands"; ADD='printf "run/v1|ev=hand|what=note|why=by hand|at=z\n" >> "$GL"'
-other() { git -C "$G" config user.name T; typed "$SID" "a prompt of another matter"; typed "$O" "$W1"; bound_marker "$G" "$O" "$GP"; }
-gated "a bind line of another session added by hand" "$LA" 'other; printf "run/v1|ev=bind|by=engage|session=%s|at=z\n" "$O" >> "$GL"'
-poke accept "$W1"
-expect_status "accept on words only a session that line names typed: refused" 1 "$PRC"
-expect_contains "for the words, that session not read: the sealed log binds it not" "refused: $O (not bound as the run was sealed)" "$(cat "$SB/poke.out")"
-poke accept "a thing nobody typed at all"
-expect_status "accept on words no session typed: refused" 1 "$PRC"
-expect_eq "and the run stays changed" "changed what=log how=added" "$(seal_verify "$GP")"
-gated "a line added by hand, the other session's bind sealed" "$LA" 'other; bind_record_session "$GP" "$O" engage; eval "$ADD"'
-expect_regex "the ask stands before the word" "$SA" "$(sitrep_asks)"
-poke accept "$W1"
-expect_status "accept on words a session the sealed log binds typed: taken" 0 "$PRC"
-expect_eq "the run verifies clean" clean "$(seal_verify "$GP")"
-expect_eq "and its ask is closed" "" "$(sitrep_asks)"
-gate "git commit -m x"; expect_eq "the commit meets the run's own refusal" "$OWED" "$GLINE"
-expect_eq "the log holds one line, the word and what it accepted" 1 \
-  "$(/usr/bin/grep -c "^run/v1|ev=approval|key=seal|by=T|said=$W1|session=$O|what=log|how=added|seal=[0-9.]*|at=" "$GL")"
-
-section "ABANDON"
-W2="abandon the run here, it is done"
-gated "a line added by hand" "$LA" "other; $ADD"
-poke abandon "$W2"
-expect_status "abandon on words no session typed: refused" 1 "$PRC"
-expect_contains "for the words" "stand in no prompt the user typed" "$(cat "$SB/poke.out")"
-expect_true "and the seal stands" seal_stands "$GP"
-typed "$SID" "$W2"; poke abandon "$W2"
-expect_status "abandon on words typed in this session: taken" 0 "$PRC"
-expect_eq "the reader's step reads abandoned" state=abandoned "$(reader_main "$GP" step | tail -1)"
-expect_status "the seal is gone" 1 "$(seal_stands "$GP"; echo $?)"
-expect_eq "the log holds one abandon line, the word" 1 "$(/usr/bin/grep -c "^run/v1|ev=abandon|by=T|said=$W2|session=$SID|seal=[0-9.]*|at=" "$GL")"
-gate "git commit -m x"; expect_status "and a commit is admitted as a closed run's" 0 "$GRC"
-gated "the plan removed" "$PG" "other; rm \"\$GP\"; typed \"\$SID\" \"\$W2\""
-poke abandon "$W2"
-expect_status "a run whose plan is gone is abandoned on the word" 0 "$PRC"
-gate "git commit -m x"; expect_status "and its commit is admitted" 0 "$GRC"
-wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; printf "%s|%s " "$?" "$_WALL_POKER_VERB"' \
-  _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "bash hooks/session-poker.sh $1 'w'"; }
-expect_eq "the walls read both as verbs of the run's record, and not the sitrep" "0|accept 0|abandon 1| " "$(wl accept; wl abandon; wl sitrep)"
-
-section "CARD-VOUCH"
 card() { (cd "$G" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$GP") >/dev/null 2>&1; }
 at3() { world 3; _SEAL_KEY=""; sed -i.bak '/ev=approval/d' "$GL"; seal_fixture "$GP" "$GL"; git -C "$G" config user.name T; typed "$SID" approved; }
 ED='printf "| T9 | x |\n" >> "$GP"'
@@ -644,9 +501,8 @@ at3; card; eval "$ED"; poke approve plan approved
 expect_eq "a plan changed since its card: refused, nothing appended" "1|0" "$PRC|$(/usr/bin/grep -c 'ev=approval' "$GL")"
 expect_contains "the card asked again" "card.sh step3" "$(cat "$SB/poke.out")"
 card; poke approve plan approved; expect_eq "drawn again, approved and vouched" "0|clean" "$PRC|$(seal_verify "$GP")"
-at3; eval "$ED"; gate "git commit -m x"; expect_eq "a plan the shell wrote is refused" "$PC" "$GLINE"
-card; poke approve plan approved; gate "git commit -m x"
-expect_eq "carded and approved, the commit check reads it clean" "0|clean|$OWED" "$PRC|$(seal_verify "$GP")|$GLINE"
+at3; eval "$ED"; card; poke approve plan approved; gate "git commit -m x"
+expect_eq "a plan the shell wrote, carded and approved: the commit check reads it clean" "0|clean|$OWED" "$PRC|$(seal_verify "$GP")|$GLINE"
 section "AFTER"
 eval "$ED"; expect_eq "changed after its approval" "changed what=plan how=changed" "$(seal_verify "$GP")"
 
@@ -679,8 +535,10 @@ ROWS
 SID="$SID0"
 expect_eq "the held append's line is in the log, and the record's heredoc was admitted and written" "1|0|# T1: the build" \
   "${HL:-}|${HD:-}|$(head -1 "${GL%/*}/T1.md" 2>/dev/null)"
-gated "a hand line beside an honest append that met the lock" "$LA" 'hold; put "an honest line" "$GL"; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"; free'
-gated "the honest line's bytes appended again by hand once paid" "$LA" 'hold; put "an honest line" "$GL"; free; put "the next" "$GL"; tail -2 "$GL" | head -1 >> "$GL"'
+world; hold; put "an honest line" "$GL"; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"; free
+expect_eq "a hand line beside an honest append that met the lock reads added" "changed what=log how=added" "$(seal_verify "$GP")"
+world; hold; put "an honest line" "$GL"; free; put "the next" "$GL"; tail -2 "$GL" | head -1 >> "$GL"
+expect_eq "the honest line's bytes appended again by hand once paid read added" "changed what=log how=added" "$(seal_verify "$GP")"
 
 section "JUDGED"
 # fails-when: a kept-facts line by hand admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
@@ -724,50 +582,5 @@ expect_eq "once the command ends its held directory is gone, and a decider namin
 expect_eq "a held directory whose command is dead, the planted fold in it, serves a decider nothing: it reads the log" "9|5" \
   "$(hd_step "$HD_DEAD")|$(hd_ask "$HD_DEAD")"
 rm -rf "$HD_DEAD"
-
-section "JUDGE"
-judge() {
-  ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/fold.sh"; . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/walls.sh"
-    BIONIC_SEAL_LINE="$2" BIONIC_SEAL_PLAN="$P" BIONIC_SEAL_LOG="$L" BIONIC_WALL_OWED=""
-    "$1" publish >/dev/null 2>&1; printf '%s|%s\n' "$?" "${BIONIC_WALL_OWED%%$'\t'*}" )
-}
-PB="$SB/plan.sealed"; PCH="changed what=plan how=changed"
-base; cp "$P" "$PB"; printf '| T9 | x |\n' >> "$P"
-expect_eq "the plan changed by the shell reads changed" "$PCH" "$(seal_verify "$P")"
-expect_eq "the changed run is refused, the ask staged" "2|seal:changed" "$(judge wall_run_seal "$PCH")"
-cp "$PB" "$P"
-expect_eq "the judgment keeps nothing: the plan put back reads clean" clean "$(seal_verify "$P")"
-expect_eq "a seal held past the wait is refused, nothing staged" "2|" "$(judge wall_run_seal busy)"
-expect_eq "a clean run is nothing to judge" "0|" "$(judge wall_run_seal clean)"
-expect_ne "the commit gate folds the one judgment" 0 "$(/usr/bin/grep -c 'bionic_fold "$EVENT" wall_run_seal;' "$BIONIC_HOOKS_DIR/bash-walls.sh")"
-expect_ne "the publish verb reads its words from it" 0 "$(/usr/bin/grep -c 'wall_seal_words "$SEAL_LINE"' "$BIONIC_HOOKS_DIR/poker/line.sh")"
-CW='seal_write[ "]'
-expect_ne "the seal is written by the verbs that vouch" 0 "$(/usr/bin/grep -cE "$CW" "$BIONIC_HOOKS_DIR/poker/proof.sh")"
-expect_eq "and never by the judgment or its callers" 0 "$(cat "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/walls.sh" "$BIONIC_HOOKS_DIR/bash-walls.sh" "$BIONIC_HOOKS_DIR/poker/line.sh" | /usr/bin/grep -cE "$CW")"
-
-section "WRITER-COMMIT"
-# fails-when: the hold is keyed on the session, not the branch, so the writer's commit at step 4, which owes nothing, is held.
-world 4; git -C "$G" worktree add -q -b wt/T1 "$SB/wt4"; echo x >> "$GL"; gate "cd $SB/wt4 || exit 1; git commit -m x"; W4="$GRC|$GLINE"
-gate "git commit -m x"; expect_eq "under a changed seal at a step owing a commit nothing, a writer's commit in its tree exits 0; the working branch's is held" "0||2|$LA" "$W4|$GRC|$GLINE"
-world;git -C "$G" worktree add -q -b wt/T1 "$SB/wt"; bound_marker "$G" closeout-1 "$GP"; echo x >> "$GL"
-gate "cd $SB/wt || exit 1; git commit -m x"; expect_eq "a writer's commit in its own tree is judged by its step" "$OWED" "$GLINE"
-gate "git commit -m x"; expect_eq "one on the working branch is held" "$LA" "$GLINE"; HO=("$(cat "$SB/gate.err")")
-gate "cd $SB/wt; git commit -m x; git commit -m y"; expect_eq "and one the wall cannot place" "$LA" "$GLINE"
-section "HELD-ACTS"
-SID=closeout-1 gate "cd $SB/wt || exit 1; git commit -m close-out"
-HO+=("$(cat "$SB/gate.err")"); for v in "current 6" publish; do poke $v; HO+=("$(cat "$SB/poke.out")"); done
-HO+=("$(. "$LIB/line.sh"; _line_seal_held "$GP" "$G" T1; echo "rc=$?")")
-n=(commit close current publish landing); for i in 0 1 2 3 4; do expect_contains "the ${n[i]} is held, naming the ask" seal:changed "${HO[i]}"; done
-expect_match "the landing answers HELD, its row kept queued" 'HELD T1 — the run*rc=4' "${HO[4]}"
-expect_ne "the landing's publish asks it" 0 "$(/usr/bin/grep -c '_line_seal_held "$plan"' "$LIB/line.sh")"
-# fails-when: the seal is read for a commit alone, so a merge moves the working branch past the hold.
-git -C "$SB/wt" -c user.email=t@e -c user.name=T commit -qm w --allow-empty; gate "git merge --ff-only wt/T1"; MG="$GRC|$(cat "$SB/gate.err")"
-gate "cd $SB/wt || exit 1; git merge wave/01-fixture"; MW=$GRC; seal_fixture "$GP" "$GL"; gate "git merge --ff-only wt/T1"
-expect_match "a writer's merge in its tree, and one under a clean seal, exit 0; a merge onto the working branch is held, naming the ask" '0|0|2|*seal:changed*' "$MW|$GRC|$MG"
-section "HELD-WORDS"
-HW="$(. "$LIB/fold.sh"; . "$LIB/walls.sh"; wall_seal_held)"
-expect_regex "the words name what is held and what still moves" '^Held .*landing.*step advance.*publish.*close.*Still moving: a writer' "$HW"
-for i in 0 1 2 3 4; do expect_contains "the ${n[i]} prints them" "$HW" "${HO[i]}"; done
-expect_eq "from one function" 1 "$(/usr/bin/grep -r 'Still moving' "$BIONIC_HOOKS_DIR" "$LIB" | wc -l | tr -d ' ')"
 
 finish

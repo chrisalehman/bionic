@@ -82,38 +82,14 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# THE SEAL, FIRST: past its ten seconds the hook admits a commit, so a bound run changed
-# around the tool is refused here, before any costly read, or not at all. A writer's commit
-# or merge in its own tree off the working branch is free (`wall_seal_tree_free`); one in
-# another repository, or of a run with no seal, is not compared.
-BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
+# A BOUND PLAN GONE while its seal stands is refused, as the evidence gate admits it; a close lifts the seal first.
 case "$COMMAND" in
-  *[Gg][Ii][Tt]*merge|*[Gg][Ii][Tt]*merge[!A-Za-z0-9_-]*)
-    if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
-       && git_argv_has_sub "$COMMAND" merge && _run_seal; then
-      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
-      case "$SEAL_LINE" in changed*|busy)
-        _EG_GIT_SUB=merge; { eg_commit_outside_root || wall_seal_tree_free "$BIONIC_BOUND_PLAN"; } && SEAL_LINE=""
-        _EG_GIT_SUB=""; _EG_COMMITS=0; _EG_COMMIT_NC=0 ;;
-      esac
-    fi ;;
-esac
-case "$SEAL_LINE|$COMMAND" in
-  changed*|busy\|*) ;;
   *commit*)
-    # An unreadable plan is no change; the gate refuses it in its own words.
-    if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
-       && git_argv_has_sub "$COMMAND" commit && ! eg_commit_outside_root && _run_seal; then
-      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1 || ! wall_seal_tree_free "$BIONIC_BOUND_PLAN" || SEAL_LINE=""
+    if [ -n "$BIONIC_BOUND_PLAN" ] && [ ! -e "$BIONIC_BOUND_PLAN" ] && git_argv_has_sub "$COMMAND" commit \
+       && ! eg_commit_outside_root && _run_seal && seal_stands "$BIONIC_BOUND_PLAN"; then
+      EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
+      bionic_fold "$EVENT" wall_plan_gone; exit $?
     fi ;;
-esac
-case "$SEAL_LINE" in
-  changed*|busy)
-    BIONIC_SEAL_LINE="$SEAL_LINE"; BIONIC_SEAL_PLAN="$BIONIC_BOUND_PLAN"; BIONIC_SEAL_LOG="$SEAL_LOG"
-    EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-    bionic_fold "$EVENT" wall_run_seal; _bw_rc=$?
-    bw_open_asks
-    exit $_bw_rc ;;
 esac
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
@@ -137,11 +113,11 @@ if [ -n "$BIONIC_SEAL_HIT" ]; then
   bionic_fold "$EVENT" wall_seal_home; exit $?
 fi
 
-# THE ENGAGEMENT GUARD, once for all walls: anything unreadable reads as not engaged.
+# THE ENGAGEMENT GUARD, once for all walls: the unreadable reads as not engaged.
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
-# An absent event reads as the one this hook is registered on.
+# No event reads as this hook's own.
 EVENT=$(bionic_jq .hook_event_name)
 [ -n "$EVENT" ] || EVENT="PreToolUse"
 
@@ -179,8 +155,7 @@ case "$COMMAND" in
     if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
       BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-      # The readings' derived results, which the gate cannot read itself; only from the
-      # step it reads them at, within the hook's 10 s.
+      # The readings' results, which the gate cannot read itself; only from their step, within the hook's 10 s.
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_readings_derived >/dev/null 2>&1 && eg_plan_reads_readings "$BIONIC_DEBTS_PLAN"; then
         BIONIC_READINGS="$(proof_readings_derived "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT" 2>/dev/null)" || BIONIC_READINGS=""
       fi
@@ -254,7 +229,6 @@ case "$COMMAND" in
       while IFS= read -r _bw_l; do
         [ -z "$_bw_l" ] || ! _bw_runs_ack "$_bw_l" || BIONIC_ACK_COUNT=$((BIONIC_ACK_COUNT + 1))
       done <<< "$(git_argv_expand "$COMMAND")"
-      # The whole-call match found one.
       [ "$BIONIC_ACK_COUNT" -ge 1 ] || BIONIC_ACK_COUNT=1
     fi ;;
 esac

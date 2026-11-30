@@ -932,22 +932,6 @@ line_settled_by() {
   } | awk 'END { if (NR == 0) exit 1; print }'
 }
 
-# _line_seal_held <plan> <root> <row> -> 4, HELD in the commit gate's words with its ask opened, when the run does not
-# match its seal; 0 when it does or no seal can be read.
-_line_seal_held() {
-  local w a k t r
-  bionic_need seal.sh seal_verify || return 0
-  seal_verify "$1" >/dev/null 2>&1
-  case "$SEAL_LINE" in changed*|busy) ;; *) return 0 ;; esac
-  # shellcheck source=/dev/null
-  w="$(. "$_LINE_LIB_DIR/fold.sh" && . "$_LINE_LIB_DIR/walls.sh" && wall_seal_words "$SEAL_LINE" "$1" "$SEAL_LOG")" || return 0
-  a="${w#*$'\n'}"; IFS=$'\t' read -r k t r <<< "${a%%$'\n'*}"
-  [ -z "$k" ] || ! bionic_need owed.sh owed_open \
-    || OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="${LINE_SID:-line}" owed_open "$k" "$t" "$r" >/dev/null 2>&1
-  printf 'HELD %s — %s\n%s\n' "$3" "${w%%$'\n'*}" "${a#*$'\n'}"
-  return 4
-}
-
 # <row> is the top of the drainer's batch (_LINE_BATCH), else alone: the branch moves once, to the top, and each row
 # of the batch is published at it, in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
@@ -996,8 +980,6 @@ EOF
   # 5. The release check, the accepted head to the tip.
   _wt_release_check "$root" "$plan" "$head" "$tip" "$tr" "$br" "$branch" "$row"; rc=$?
   [ "$rc" -eq 0 ] || { _line_lock_drop "$lk"; return 2; }
-  # 5b. The seal, the last read before the writes (else 4).
-  _line_seal_held "$plan" "$root" "$row" || { _line_lock_drop "$lk"; return 4; }
   # 6. A declared red's debt, before the fast-forward (else 2).
   at="$(_line_now)"
   _line_debt_write "$rec" "$row" "$com" "$cand" "$br" "$at" || { _line_lock_drop "$lk"; return 2; }

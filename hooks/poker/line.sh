@@ -689,18 +689,12 @@ poker_verb_reviews_part() {
   exit 0
 }
 
-# publish pushes the bound run's working branch to `origin`, opens the pull request against its integration branch
-# with gh, and records `part=pr url=<address> branch=<working> commit=<head pushed> base=<integration> by=publish`
-# in the run's log (`reader <plan> pr`).
-# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`): no wall sees a
-# push made in this script, so this check is the whole of it. Refused, exit 1, nothing pushed.
-# The seal comes before the consent: a hand-appended approval reads as the person's to every fold, and the commit gate
-# would catch it only after the push. Judged by the gate's `wall_seal_words`: changed, exit 1 and `seal:changed`
-# opened; a seal held past the wait, exit 2. `none` and `nohome` are not compared. A seal that cannot be loaded
-# refuses, unlike at the gate.
-# The title and seven sections are `pr_title`'s and `pr_body`'s; a refused summary exits 2 before the push.
-# Once a head: a request the log holds at this head, branch and base exits 0. At a new head the branch is pushed and
-# the request kept (a host's request follows its branch): a new event, the same address.
+# publish pushes the bound run's working branch to `origin`, opens its pull request against the integration branch
+# with gh, and records `part=pr url= branch= commit= base= by=publish` in the run's log (`reader <plan> pr`).
+# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`), the only
+# check its push meets: refused, exit 1, nothing pushed. `pr_title` and `pr_body` make it; a refused summary exits 2
+# before the push. A request the log holds at this head, branch and base exits 0; at a new head the branch is pushed
+# and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 PUBLISH_EXIT_OUTWARD=4
@@ -713,39 +707,13 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   exit "$PUBLISH_EXIT_OUTWARD"
 }
 poker_verb_publish() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url sw fact ask detail key title reply body=""
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
   plan_verb_open publish
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
      || ! declare -F reader_q_pr >/dev/null 2>&1; then
     die "REFUSED — the proof record (lib/proof.sh) or the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
-  # The seal, before the consent: the approval is read only from a run that matches its seal.
-  if ! { declare -F seal_verify >/dev/null 2>&1 || _run_seal; } || ! declare -F seal_verify >/dev/null 2>&1; then
-    die "REFUSED — the seal (lib/seal.sh) cannot be loaded from $BIONIC_LIB, so the run cannot be compared with it; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
-  seal_verify "$PV_PLAN" >/dev/null 2>&1
-  case "$SEAL_LINE" in
-    changed*|busy)
-      # shellcheck source=/dev/null
-      if ! sw="$(. "$BIONIC_LIB/fold.sh" && . "$BIONIC_LIB/walls.sh" && wall_seal_words "$SEAL_LINE" "$PV_PLAN" "$SEAL_LOG")"; then
-        die "REFUSED — the run does not match its seal ($SEAL_LINE), and the commit gate's words for it (lib/walls.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
-        exit 2
-      fi
-      fact="$(printf '%s\n' "$sw" | sed -n 1p)"; ask="$(printf '%s\n' "$sw" | sed -n 2p)"; detail="$(printf '%s\n' "$sw" | sed '1,2d')"
-      if [ "$SEAL_LINE" = busy ]; then
-        die "REFUSED — $fact, so the run was not compared with it; nothing was pushed and no pull request was opened. Run again: bash $HOOK_DIR/session-poker.sh publish"
-        die "$detail"
-        exit 2
-      fi
-      IFS=$'\t' read -r key title reply <<< "$ask"
-      [ -z "$key" ] || proof_owed open "$key" "$title" "$reply"
-      die "REFUSED — $fact; nothing was pushed and no pull request was opened; needs: the person — their ruling on the change."
-      die "$detail"
-      [ -z "$key" ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard >&2
-      exit 1 ;;
-  esac
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
     die "REFUSED — the plan's header names no working-branch:, and publish opens the working branch's request against the integration branch. Nothing was pushed. Add it to the header, then run again: bash $HOOK_DIR/session-poker.sh publish"

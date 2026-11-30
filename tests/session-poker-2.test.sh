@@ -33,6 +33,22 @@ expect_nonempty "36c the search reads the product: the watch pass is found" \
 expect_eq "36d …and no product line names a timed job or its verbs" "" \
   "$(/usr/bin/grep -rnE "$S36_PAT" "${S36_DIRS[@]}")"
 
+section "GONE-VERBS: a changed run is not held — accept and abandon answer unknown, and no product line holds it"
+# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/.
+RGV="$(make_repo sgv)"
+for gv_verb in accept abandon; do
+  poke "$RGV" "$gv_verb" "I accept the run"
+  expect_eq "GV-1 $gv_verb answers as no verb (exit 2)" "2" "$RC"
+  expect_contains "GV-2 $gv_verb …naming itself unknown" "unknown verb: $gv_verb" "$OUT"
+done
+GV_PAT='poker_verb_(accept|abandon)|wall_run_seal|wall_seal_(held|words|tree_free)|_wg_seal|_line_seal_held|CARD_SEAL|seal_word_(open|said)'
+expect_nonempty "GV-3 the search reads the product: the approve verb is found" \
+  "$(/usr/bin/grep -rlE 'poker_verb_(approve|accept)' "${S36_DIRS[@]}")"
+expect_eq "GV-4 …and no product line names the hold or its verbs" "" "$(/usr/bin/grep -rnE "$GV_PAT" "${S36_DIRS[@]}")"
+# The seal's own record still reads its ask until the record itself goes; no other line opens or names it.
+expect_eq "GV-5 …and none outside the seal's record names its ask" "" \
+  "$(/usr/bin/grep -rn --exclude=seal.sh 'seal:changed' "${S36_DIRS[@]}")"
+
 
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
 R37A="$(make_repo s37-held)"; new_roster "$R37A"

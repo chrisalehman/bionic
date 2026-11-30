@@ -1048,4 +1048,19 @@ wait_for 30 rp_stopped
 expect_eq "(rp5) the drainer recorded its start and its stop" "start: stop:idle" \
   "$(ll_ev "$RK" drain | while IFS= read -r v; do printf '%s:%s ' "$(ll_field "$v" state)" "$(ll_field "$v" why)"; done | sed 's/ $//')"
 
+section "§NO-HOLD: a run changed by hand holds no landing: it publishes, the release check run once (AC-11.8)"
+# fails-when: the landing holds a run that does not match its seal, so it answers HELD at rc 4, opens an ask and runs the release check again.
+NH="$(ll_world)"; NHP="$(ll_plan "$NH")"; NHL="$(ll_log "$NH")"; NHC="$WORLD_ROOT/nh.count"; : > "$NHC"
+printf '#!/bin/bash\nprintf "check release\\n" >> "$BIONIC_COUNT"\n' > "$WORLD_ROOT/nh-check.sh"
+printf 'release-check: bash %s\n' "$WORLD_ROOT/nh-check.sh" >> "$NH/.bionic/config.yaml"
+HN="$(ll_head "$NH")"; ll_ready "$NH" T1 "$(ll_carrier)" >/dev/null; KN="$(ll_cand "$NH" T1 "$HN")"; ll_green "$NH" T1 "$KN"
+seal_fixture "$NHP" "$NHL"; printf 'run/v1|ev=hand|what=note|why=by hand|at=2026-10-04T00:00:00Z\n' >> "$NHL"
+expect_eq "(nh0-pre) the run reads changed: a line added to its log by hand" "changed what=log how=added" \
+  "$(bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$REPO/payload/scripts/lib" "$NHP")"
+export BIONIC_COUNT="$NHC"; ll_pub "$NH" T1; unset BIONIC_COUNT
+expect_eq "(nh1) the landing publishes at rc 0" "0:$KN" "$LL_RC:$(ll_head "$NH")"
+expect_eq "(nh2) …with the release check run once" "1" "$(/usr/bin/grep -c '^check release$' "$NHC")"
+expect_eq "(nh3) …its publish logged, and no ask opened" "1|0" \
+  "$(/usr/bin/grep -c '^run/v1|ev=published|row=T1|' "$NHL")|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$NHL")"
+
 finish
