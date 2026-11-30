@@ -48,16 +48,11 @@
 #   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
 #              rule and the kind words are spelt in that library alone
 #   §LISTS     the measured keys and the debt kinds follow their sources
-# Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical.
-# Fixture provenance: the table in `tasks_table` was spliced verbatim out of a live plan's `## Tasks` (header,
-# separator and all 22 data rows, in table order) and cut to the nine cells of a page at 15, because the plan tree is
-# absent from a worktree and a hand-copied specimen tests its own typing. Every other fixture is built from it by a
-# name-blind transform (§2 reverses cell order, §3 wraps it in decoys) or is a small purpose-built table (§4).
-# The reversal is name-blind on purpose: a permuter that reordered columns by name would be a second implementation of
-# the thing under test, and a shared misreading of a header cell would cancel out and show green.
-# Hermetic: every fixture is a file under one mktemp sandbox, and the library is sourced in a child shell per call so
-# no row is answered by a function an earlier row left defined. §WALK alone is live tier: it reads this repository's
-# own release merges, read-only, and skips one its history lacks.
+# Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
+# `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
+# tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
+# permuter keyed on names would be a second implementation of the thing under test. §WALK alone is live tier: it reads
+# this repository's own release merges, read-only.
 # Usage: bash tests/units.test.sh
 
 set -uo pipefail
@@ -75,8 +70,6 @@ SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/units-test.XXXXXX")" && pwd -P)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
 
-# call <fn> <args...> — the library in a child shell. Prints the function's stdout; its exit status is left in CALL_RC.
-# A missing or unparsable library yields empty output and a non-zero CALL_RC, so a red run is red for the right reason.
 CALL_RC=0
 call() {
   local fn="$1" out; shift
@@ -146,8 +139,6 @@ reverse_cells "$SANDBOX/tasks-table.md" > "$SANDBOX/tasks-table-reversed.md"
   printf -- '\n## Verification Matrix\n'
 } > "$SANDBOX/reordered.md"
 
-# decoys.md — a table under the RETIRED section heading before the real one, and a fenced example table after it; a reader
-# keyed on header names alone, or ignoring fences, would take one for the table.
 # literal below is the retired word, kept on purpose: this fixture is what proves the
 # reader refuses it.  # retired: slice
 {
@@ -171,7 +162,6 @@ R4A="$(plan_fixture --current 4 "$SANDBOX/ready/plans/e/ready-a.plan.md" task \
   '| T4 | 4 | build | blocked behind T3 | implementor | T3 | — | 15m | REQ-x | c.sh | — | — | pending |' \
   '| T5 | 4 | build | free to go | implementor | T2 | — | 15m | REQ-x | d.sh | — | — | pending |')"
 
-# ready-b — written OUT OF ID ORDER so that table order differs from sorted by id; T6 names a dependency the table does not carry.
 R4B="$(plan_fixture --current 5 "$SANDBOX/ready/plans/e/ready-b.plan.md" task \
   '| T1 | 3 | doc | plan written | orchestrator | — | — | 30m | all | plan | — | — | landed |' \
   '| T2 | 4 | build | landed | implementor | T1 | — | 15m | REQ-x | a.sh | — | — | landed |' \
@@ -219,8 +209,6 @@ section "1 — units_rows: the live table, thirteen fields per row, in the fixed
 
 expect_eq "the live specimen yields one line per data row (22)" "22" "$(nlines "$ROWS_LIVE")"
 
-# The specimen carries neither the `worktree` nor the `base` column, so every line ends in two empty fields: a record whose
-# width depended on the columns present would put every caller back to counting cells.
 expect_eq "every line carries exactly thirteen tab-separated fields" "22" \
   "$(printf '%s\n' "$ROWS_LIVE" | awk -F'\t' 'NF == 13 { n++ } END { print n + 0 }')"
 
@@ -229,7 +217,6 @@ expect_eq "T2 field 6 is deps"   "T1"     "$(printf '%s\n' "$T2_LINE" | cut -f6)
 expect_eq "T2 field 2 is the step" "4"     "$(printf '%s\n' "$T2_LINE" | cut -f2)"
 expect_eq "T2 field 3 is the kind" "build" "$(printf '%s\n' "$T2_LINE" | cut -f3)"
 
-# `Files` is the one capitalised header in the shipped table; a case-sensitive reader drops the column silently.
 expect_contains "T2 field 9 is the Files cell, matched case-insensitively on the header" \
   "payload/integrity/rendered.sha256" "$(printf '%s\n' "$T2_LINE" | cut -f9)"
 
@@ -242,8 +229,6 @@ expect_eq "rows come out in TABLE order — T22 is 21st and T21 is 22nd" "T22 T2
 expect_eq "no separator or prose line is emitted as a row" "" \
   "$(printf '%s\n' "$ROWS_LIVE" | awk -F'\t' '$1 ~ /^[-: ]*$/ || $1 ~ /Parallel/')"
 
-# Sourced by itself in a clean shell, units.sh brings lib/loader.sh's `bionic_need` and carries no loader of its own; one
-# extractor, the shell's list of defined functions, answers both halves.
 UL_FNS="$(bash -c '. "$1" >/dev/null 2>&1; declare -F | awk "{ print \$3 }"' _ "$LIB" \
   | /usr/bin/grep -xE 'bionic_need|units_rows|_units_lib|_units_proof_lib|_units_plan_read' | LC_ALL=C sort | paste -sd' ' -)"
 expect_eq "units.sh sourced alone defines the loader's bionic_need and units_rows, and no private loader" \
@@ -410,8 +395,6 @@ expect_eq "…and the escape changes NOTHING about that answer: the same page wi
 # open that row waits on the head and every build row waits on it, so the same page with an empty log is a read cycle.
 T23_ROW='| T23 | 4 | build | 1f-e: the five PreToolUse\|Bash walls fold by the same bionic_fold into one process (hooks/bash-walls.sh); differential vs the five originals incl. stdout JSON merge; hooks.json 16 → 12 (AC-1f.5) | T12 | 90m | REQ-1f | payload/scripts/lib/walls.sh, hooks/bash-walls.sh, hooks/hooks.json | — |'
 
-# The row travels by file, never `awk -v`: an assignment on the command line is scanned for escape sequences, so `\|`
-# would reach the program as a bare `|`.
 printf '%s\n' "$T23_ROW" > "$SANDBOX/t23-row.md"
 
 EL="$SANDBOX/esc/plans/e/esc-live.plan.md"; mkdir -p "$SANDBOX/esc/record/esc-live"
@@ -461,9 +444,6 @@ o5 $O5_REG $O5_REV
 expect_eq "ORD-7 no release row: no order to read (rc 1)" "|1" "$(call units_order "$O5")|$(call_rc units_order "$O5")"
 
 section "§AFTER-PUBLISH — after the release is the order the landing record published in, not the plan's step and table position"
-# A fix row born at step 4 stands ahead of the release row in the plan's order and publishes after it; the question "was
-# this written after the release" has one answer, the record's order, with the plan's order only where no record names the
-# release row. The plan sits in a repository of its own so the record is found by the plan's name.
 AP_REPO="$SANDBOX/ap-repo"
 git init -q "$AP_REPO" && mkdir -p "$AP_REPO/.bionic/docs/plans" "$AP_REPO/.bionic/docs/record/ap"
 AP_P="$AP_REPO/.bionic/docs/plans/ap.plan.md"
@@ -555,9 +535,6 @@ expect_eq "a release commit with the check suite and a promoted ADR, a check and
 
 section "§WALK — the regression walk excuses a real release merge whose check passed, as the judge's cover reads it"
 
-# A path's place in the release set is asked apart from its place in the docs (CHANGELOG.md is in both): a release merge
-# whose every path is in the set is excused by the check that passed at it. Live tier, read-only: this repository's own
-# release merges, skipped when absent.
 WK_NONE="$(plan_fixture --current 5 "$SANDBOX/walk/plans/walk-none.plan.md" task)"
 WK_PASS="$(plan_fixture --current 5 "$SANDBOX/walk/plans/walk-pass.plan.md" task)"
 walk() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_past_f "$2" "$3" "$4^1" "$4" ""; echo "rc=$?"' _ "$PROOF_LIB" "$1" "$REPO_ROOT" "$2" </dev/null; }
