@@ -13,6 +13,8 @@ unset _BIONIC_RUN_SIGDFL
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
+# Git starts no maintenance and no gc in a repository a suite makes: a detached repack rewrites a fixture's store while the suite copies or reads it. Git's environment carries it, since it outranks a repository's config and survives a suite's own GIT_CONFIG_GLOBAL; lib/suite.sh is shipped and leaves other projects' git alone.
+export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
 
 # THE GATE. A whole run asks the machine's one gate (lib/gate.sh) once and holds it for its batch; --only and --serial ask per suite and the runner holds nothing, since a writer's door must never take the machine. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
 _GATE_LOADED=""; _GATE_ID=""; _GATE_OWN=0

@@ -46,6 +46,8 @@
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
 #   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
 #                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
+#   §GIT-QUIET         a commit of 303 loose objects in a suite under tests/run.sh starts no git maintenance; the
+#                      runner without its setting line starts one
 #                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
 #                      this shell with the id read back through a file) and SS.1-SS.3 (the names a suite does not inherit
 #                      are one list); §WIDTH holds GC.1-GC.3 (`_gate_cores`, the one count of usable cores)
@@ -996,5 +998,48 @@ expect_eq "PS.2 the pass takes the fields _gate_read takes, a later line winning
   "k1,w:a,950,1,b,w:z,,,|k1,w:a,950,1,b,w:z,,,|no 1" "$( . "$GATE_LIB" 2>/dev/null
   for f in "$P/1" "$P/31"; do _gate_read "$f"; ps_f; done; printf '|'
   _gate_pass "$P/1" "$P/31" "$P/no"; while IFS= read -r r; do _gate_take "$r" && ps_f || printf '|%s %s' "${_G_FILE##*/}" "$?"; done <<< "$_G_ROWS")"
+
+section "§GIT-QUIET — a repository a suite makes under tests/run.sh starts no git maintenance"
+# fails-when: the runner hands a suite an environment in which a commit past git's loose-object threshold starts `git maintenance run --auto`.
+# The nested tree has no gate.sh, so its run asks no gate; the suite's commit writes 303 loose objects under trace2.
+gq_tree() {  # <dir> <runner> — a scratch tree whose one suite records loose objects, commit starts and maintenance starts
+  mkdir -p "$1/tests/lib" "$1/payload/scripts/lib"
+  cp "$2" "$1/tests/run.sh" && cp "$REPO_ROOT/tests/lib/resolve-roots.sh" "$REPO_ROOT/tests/lib/assert.sh" "$1/tests/lib/" \
+    && cp "$REPO_ROOT"/payload/scripts/lib/*.sh "$1/payload/scripts/lib/" && rm "$1/payload/scripts/lib/gate.sh"
+  cat > "$1/tests/gq.test.sh" <<'SUITE'
+#!/bin/bash
+set -uo pipefail
+. "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/assert.sh"
+R="$(cd "$(dirname "$0")/.." && pwd -P)/repo"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+git init -q "$R" && mkdir "$R/w" && for i in $(seq 1 300); do echo "$i" > "$R/w/f$i"; done
+git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" -c user.name=gq -c user.email=gq@example.invalid \
+  -c commit.gpgsign=false commit -qm gq
+L="$(git -C "$R" count-objects -v | sed -n 's/^count: //p')"
+T="$(awk '/"event":"start"/ && /"argv":\["git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["git","maintenance"/ { m++ }
+  END { printf "%d %d", c, m }' "$R.trace")"
+case "$T" in *' 0') ;; *) n=0; until [ -n "$(ls "$R/.git/objects/pack/" 2>/dev/null)" ] && [ ! -e "$R/.git/objects/maintenance.lock" ] \
+  || [ "$n" -ge 100 ]; do sleep 0.1; n=$((n+1)); done ;; esac
+printf '%s %s\n' "$L" "$T" > "$R.seen"
+expect_eq "the commit ran" 0 0
+finish
+SUITE
+}
+gq_run() {  # <dir> — the nested runner over its one suite, git's own environment cleared first; prints rc|loose commits maintenances
+  ( cd "$1" && env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u BIONIC_GATE_ADMIT -u BIONIC_GATE_DIR \
+      BIONIC_PRESSURE_RING="$1/ring" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
+  printf '%s|%s' "$rc" "$(cat "$1/repo.seen" 2>/dev/null)"
+}
+GQ_LINE='export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0'
+gq_tree "$WORLD_ROOT/gq" "$REPO_ROOT/tests/run.sh"
+expect_eq "GQ.1 under the runner a suite's commit writes 303 loose objects, past git's threshold, and starts no maintenance (rc|loose commits maintenances)" \
+  "0|303 1 0" "$(gq_run "$WORLD_ROOT/gq")"
+grep -vxF "$GQ_LINE" "$REPO_ROOT/tests/run.sh" > "$WORLD_ROOT/run.mutant.sh"
+expect_eq "GQ.2 anchor: the runner states the setting on one line, which the mutant lacks (runner|mutant)" "1|0" \
+  "$(grep -cxF "$GQ_LINE" "$REPO_ROOT/tests/run.sh")|$(grep -cxF "$GQ_LINE" "$WORLD_ROOT/run.mutant.sh")"
+gq_tree "$WORLD_ROOT/gq-mutant" "$WORLD_ROOT/run.mutant.sh"
+expect_eq "GQ.3 mutant: the runner without that line runs the suite, and its commit starts git maintenance (rc|commits maintenances)" \
+  "0|1 1" "$(gq_run "$WORLD_ROOT/gq-mutant" | sed 's/|[0-9]* /|/')"
 
 finish
