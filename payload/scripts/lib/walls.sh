@@ -1493,7 +1493,7 @@ _eg_refuse_floor_absent() {
   fi
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step ${from} the regression is owed: ${why}.
 Plan: $PLAN
-Fix: run the whole run with 'session-poker.sh regression-run' and record its log with 'session-poker.sh proof-add regression <log>'. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
+Fix: run the whole run with 'session-poker.sh regression-run --for <row>' and record its log with 'session-poker.sh proof-add regression <log>'. Whether that regression is covered, owed or uncovered at the working head is the judge's, asked by 'current 7' and 'current 8'."
   refuse exit2 commit "no regression proof on this plan yet" "record it with proof-add regression" "$_eg_detail"
 }
 
@@ -3561,7 +3561,7 @@ $_how"
 # The remedy line: --suites+ <suite> for a suite file, --reexec+ for a run, placeholders quoted; a whole-tree
 # run is sent to session-poker.sh regression-run, built by _budget_whole_run_cmd.
 _budget_whole_run_cmd() {
-  printf 'bash %s regression-run' "$(refuse_shell_word "$(refuse_plugin_root)/hooks/session-poker.sh")"
+  printf 'bash %s regression-run --for <row>' "$(refuse_shell_word "$(refuse_plugin_root)/hooks/session-poker.sh")"
 }
 _budget_is_whole_run() {  # <the refused suite or run> -> 0 when it is the whole tree's runner, run whole
   case " ${1:-} " in

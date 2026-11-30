@@ -552,6 +552,7 @@ rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 section "§ONLY-PERSON (the stop line): the turn-end hook says once, in one line, that the watch waits on the person and sends until they reply (AC-10.2)"
 WS_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 WS_LINE_WANT="bionic watch: waiting on you - it sends again until you reply"
+printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"
 # ws_tx <repo> <prompt time> -> a transcript of one person's prompt, kept outside the repo as the platform keeps it
 ws_tx() {
   jq -nc --arg t "$2" '{type:"user",uuid:"u-ws",isSidechain:false,userType:"external",timestamp:$t,
@@ -651,6 +652,16 @@ ws_watching "$RWR" "$WS_LIVE" 60
 WS_T0=$(date +%s); ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=12; WS_T1=$(date +%s)
 expect_eq "OPL7.a a watcher an earlier turn end started, still watching: nothing" "" "$(ws_line)"
 expect_true "OPL7.b …and the hook does not wait out its bound for it" test $((WS_T1 - WS_T0)) -lt 8
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 2)" d6; rm -f "$WP_CFG/bionic/notify"; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0
+expect_regex "OPL9 no channel is declared: the line promises no send, and says so" \
+  '^bionic watch: waiting on you - none — no channel is declared' "$(ws_line)"
+expect_true "OPL9.b …and it keeps to the watch's own line maximum" \
+  test "$(printf '%s' "$(ws_line)" | LC_ALL=en_US.UTF-8 wc -m | tr -d ' ')" -le "$WP_MAX"
+printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"
+ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 2)" d7; ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0 BIONIC_NOTIFY=off
+expect_regex "OPL9.a a channel with sends off: the line says sends are silenced" \
+  '^bionic watch: waiting on you - off — sends are silenced' "$(ws_line)"
+rm -f "$WP_CFG/bionic/notify"
 ws_wait "$RWR" "$WS_LIVE" "$(ws_iso 2)" d5
 add_row "$RWR" name=busy agent_id=abusy-1111111111111111 deliverable="$RWR/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 WS_BG='[{"id":"abusy-1111111111111111","status":"running"}]' ws_stop "$RWR" "$WR_TX" BIONIC_STOP_WATCH_WAIT=0

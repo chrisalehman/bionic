@@ -301,7 +301,7 @@ if [ -n "$IS_START" ]; then
   # nothing. They run in any order, at once; each string names itself on line one. A string over
   # BIONIC_START_PUSH_MAX, counted in UTF-16 code units as the harness counts, is replaced by one line naming the file.
   BIONIC_START_PUSH_MAX=9500
-  push_string() {  # <the file the string came from> — the string on stdin; prints one line
+  push_string() {  # <the file the string came from> [<the string pushed in its place when over>] — the string on stdin; prints one line
     local _ps_json _ps_n
     _ps_json=$(jq -Rsc --argjson max "$BIONIC_START_PUSH_MAX" '
       ([explode[] | if . > 65535 then 2 else 1 end] | add // 0) as $n
@@ -310,6 +310,11 @@ if [ -n "$IS_START" ]; then
     case "$_ps_json" in
       '{"over":'*)
         _ps_n="${_ps_json#\{\"over\":}"; _ps_n="${_ps_n%\}}"
+        if [ -n "${2:-}" ]; then
+          echo "execution-recorder: the start push of $1 is $_ps_n characters, over BIONIC_START_PUSH_MAX=$BIONIC_START_PUSH_MAX — pushed the shorter form instead" >&2
+          printf '%s\n' "$2" | push_string "$1"
+          return
+        fi
         echo "execution-recorder: the start push of $1 is $_ps_n characters, over BIONIC_START_PUSH_MAX=$BIONIC_START_PUSH_MAX — pushed one line naming the file instead" >&2
         jq -nc --arg p "$1" \
           '{hookSpecificOutput:{hookEventName:"SubagentStart",additionalContext:("Read this file before anything else: " + $p)}}' \
@@ -574,20 +579,41 @@ if [ -n "$IS_START" ]; then
     fi
     printf 'Your scratch directory is %s/ — nothing outside it is yours to write as scratch.\n' "$_sl_dir"
   }
+  # The run's standing instructions ride every start, whatever its type, after the terms when it is owed them
+  # (lib/reader.sh `reader_instruct_lines`, the lines resume prints); over the cap, the reader's question replaces them.
+  START_IN=""; START_IN_Q=""
+  start_instructions() {
+    local _si_plan _si_l
+    _si_plan=$(session_run "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null) || return 0
+    case "$_si_plan" in 'bound-open '*) _si_plan="${_si_plan#bound-open }" ;; *) return 0 ;; esac
+    bionic_need reader.sh reader_instruct_lines && _si_l=$(reader_instruct_lines "$_si_plan" 2>/dev/null) || return 0
+    [ -n "$_si_l" ] || return 0
+    START_IN="Standing instructions the person gave in this run, in their words; each binds you until they lift it:
+$_si_l"
+    START_IN_Q="Standing instructions the person gave in this run bind you, and they are over this push's size: read them before anything else with bash ${BIONIC_LIB%/lib}/reader.sh $_si_plan instructions"
+  }
   deliver_terms() {
-    local _dt_f="$START_CONTEXT_DIR/survival.md" _dt_line
+    local _dt_f="$START_CONTEXT_DIR/survival.md" _dt_line _dt_t
     if [ ! -r "$_dt_f" ]; then
       echo "execution-recorder: survival terms not found at $_dt_f — printing nothing" >&2
       return 0
     fi
     _dt_line=$(scratch_line)
-    { cat "$_dt_f"; [ -z "$_dt_line" ] || printf '%s\n' "$_dt_line"; } \
-      | push_string "$_dt_f" && TERMS_DELIVERED=1
+    _dt_t="$(<"$_dt_f")${_dt_line:+
+$_dt_line}"
+    printf '%s\n%s' "$_dt_t" "${START_IN:+$START_IN
+}" | push_string "$_dt_f" "${START_IN:+$_dt_t
+$START_IN_Q}" && TERMS_DELIVERED=1
+  }
+  deliver_instructions() {
+    [ -n "$START_IN" ] || return 0
+    printf '%s\n' "$START_IN" | push_string "the run's standing instructions" "$START_IN_Q" && TERMS_DELIVERED=1
   }
   case "$(line_field_clean "$START_TYPE" 200)" in
     bionic:*) TERMS_OWED=1 ;;
   esac
-  trap '[ -n "$TERMS_OWED" ] && [ -z "$TERMS_DELIVERED" ] && deliver_terms' EXIT
+  start_instructions
+  trap '[ -z "$TERMS_DELIVERED" ] && if [ -n "$TERMS_OWED" ]; then deliver_terms; else deliver_instructions; fi' EXIT
 
   [ -f "$ROSTER_FILE" ] || exit 0
   [ -L "$ROSTER_FILE" ] && exit 0

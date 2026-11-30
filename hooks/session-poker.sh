@@ -148,6 +148,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
+  die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<their words>'   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -156,14 +157,14 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh publish   the bound run's pull request, on the release approval at the working head and nothing else: the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; at a head already published it does nothing, at a new head it pushes and keeps the request; a failed push or request exits 4 with the cause and opens an ask for the user"
   die "  bash ${HOOK_DIR}/session-poker.sh pr-facts   the bound run's pull request facts, printed from the reader and never typed: ## Testing, ## Review, ## Known limits and ## Decision records, the four sections publish puts after the orchestrator's ## Summary, ## What changed and ## Upgrade notes from record/<wave>/pr-summary.md (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed)"
-  die "  bash ${HOOK_DIR}/session-poker.sh proof-add <regression|point|review|task|walk> <evidence>   record a proof in the run's log, naming the head its evidence read; proof-add regression <log> [<log>…] takes one log or several, each opening head=<40-hex> dirty=0 and ending rc=0; proof-add point <log> records the run regression-run --point wrote, a proof of its own kind that never proves the head"
+  die "  bash ${HOOK_DIR}/session-poker.sh proof-add <regression|point|review|task|walk> <evidence>   record a proof in the run's log, naming the head its evidence read; proof-add regression <log> [<log>…] takes one log or several, each opening head=<40-hex> dirty=0 and ending rc=0; proof-add point <log> records the run regression-run --for wrote, a proof of its own kind that never proves the head"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add inherited <suite>   run that suite file, red in the regression's whole run, at the plan's base in a scratch tree: red there too is inherited debt, written as an inherited: line; green there is a regression, refused"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> '<reply>'   record the user's waiver of that question, or of all three, at the working head, one waiver event each in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> '<the user's words>' ['<why>']   record the user's waiver of that criterion, on words they typed in this session: one waiver event naming it in the run's log, which discharges it"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
-  die "  bash ${HOOK_DIR}/session-poker.sh regression-run [--starter tick|orchestrator|person] [--reason '<why>'] [--point <row>]   run the regression in the working branch's checkout, .bionic/config.yaml's regression-command: command, else tests/run.sh whole (held to the full-run rules); write its log, opening head=<40-hex> dirty=<n> and closing rc=<n>, for proof-add regression to cite; --starter names who started it, written as starter= on its run line (orchestrator by default), and person needs --reason; --point <row> runs it for a whole-run point, held by that point's own rows alone, its log point-run-<row>-<head>.log for proof-add point"
+  die "  bash ${HOOK_DIR}/session-poker.sh regression-run --for <row> | --starter person --reason '<why>' [--detach]   run the regression in the working branch's checkout, .bionic/config.yaml's regression-command: command, else tests/run.sh whole (held to the full-run rules); write its log, opening head=<40-hex> dirty=<n> and closing rc=<n>, for proof-add regression to cite; --for names the planned whole run it answers, written as answers= on its run line, and a point's run is held by that point's own rows alone, its log point-run-<row>-<head>.log for proof-add point; --starter names who started it, written as starter= (orchestrator by default), and person needs --reason; --detach starts it and returns"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <defer|fix> '<the user's words>' '<why>' ['<changelog sentence>']   move a finding across the line on words the user typed in this session, a deferral with its one changelog sentence, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, landed before the review or after it, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report [--rows] [--hand-holds [--since <ISO>] [--until <ISO>]] [<plan>]   the run's landings, waits and runs, folded from its landing record and the gate's requests; --rows adds a line per landed row; --hand-holds adds the count of escape-hatch uses by kind, folded from the lines their verbs wrote, over the window from the last build landing to the release approval card, or the window --since and --until name, and the window's two ends"
@@ -487,6 +488,23 @@ case "$VERB" in
   check-from)
     [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "${1//[[:space:]]/}" ] || usage "check-from takes the person's words, quoted, as they typed them, and optionally a commit the working head holds."
     CF_WORDS="$1"; CF_AT="${2:-}"
+    ;;
+  # instruct '<words>' | lift I<n> '<words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<words>'
+  instruct)
+    IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_WORDS=""
+    case "${1:-}" in
+      lift) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] || usage "instruct lift takes the instruction's id and the person's words, as in: instruct lift I1 'drop the account rule'."
+        IN_ACT=lifted; IN_ID="$2"; IN_WORDS="$3" ;;
+      dispose) [ $# -eq 4 ] && [ -n "${4//[[:space:]]/}" ] || usage "instruct dispose takes the id, then mechanism T<n>, requirement REQ-<n> or file '<the person's words>'."
+        IN_ACT=disposed; IN_ID="$2"; IN_TO="$3"; IN_REF="$4"
+        case "$IN_TO:$IN_REF" in mechanism:T[0-9]*|requirement:REQ-[0-9]*) ;; file:*) IN_WORDS="$IN_REF"; IN_REF="" ;;
+          *) usage "instruct dispose names its home: mechanism T<n>, requirement REQ-<n> or file '<the person's words>'." ;; esac ;;
+      *) [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "instruct takes the person's words, quoted, or lift or dispose."
+        IN_WORDS="$1" ;;
+    esac
+    case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
+    case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
+    case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
@@ -1311,20 +1329,15 @@ said_load() {
   return 2
 }
 
-# said_check: the one check that words are the person's own. --after holds a short quote to a prompt typed after the
-# instant; --short-after asks at the instant only when the quote is too short without it, so a whole prompt typed
-# before the ask still counts. 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
-said_check() {  # [--after|--short-after <iso>] <words> <plan> <act>
-  local how="" at="" rc
-  case "${1:-}" in --after|--short-after) how="$1"; at="${2:-}"; shift 2 ;; esac
+# said_check: the one check that words are the person's own. --after names the ask's instant (ISO UTC, else none
+# known): a short quote counts only in a prompt typed after it; with none, a whole prompt counts. 0 found, SAID_SESSION naming where; else the refusal said, 1
+# (2: said.sh unloaded).
+said_check() {  # [--after <iso>] <words> <plan> <act>
+  local at="" rc
+  [ "${1:-}" != --after ] || { at="${2:-}"; shift 2; }
+  case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
   said_load || return 2
-  if [ "$how" = --after ]; then
-    user_said "$1" "$2" "$at"; rc=$?
-  else
-    case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) at="" ;; esac
-    user_said "$1" "$2"; rc=$?
-    [ "$rc" -ne 3 ] || [ -z "$at" ] || { user_said "$1" "$2" "$at"; rc=$?; }
-  fi
+  user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
   said_refuse "$rc" "$(said_fold "$1")" "$3"
   return 1
@@ -1730,6 +1743,7 @@ case "$VERB" in
   bypass) poker_verb_bypass ;;
   end) poker_verb_end ;;
   order) poker_verb_order "$@" ;;
+  instruct) poker_verb_instruct ;;
   proof-add) poker_verb_proof_add "$@" ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
