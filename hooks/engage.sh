@@ -219,11 +219,7 @@ if [ "$ROOT_MODE" -eq 0 ]; then
   case "$ENGAGE_ARG" in *[[:cntrl:]]*) ENGAGE_ARG="" ;; esac
   ENGAGE_ARG="${ENGAGE_ARG#"${ENGAGE_ARG%%[![:space:]]*}"}"
   ENGAGE_ARG="${ENGAGE_ARG%"${ENGAGE_ARG##*[![:space:]]}"}"
-  case "$ENGAGE_ARG" in
-    '') ENGAGE_FILE="" ;;
-    /*) ENGAGE_FILE="$ENGAGE_ARG" ;;
-    *)  ENGAGE_FILE="$REPO/${ENGAGE_ARG#./}" ;;
-  esac
+  ENGAGE_FILE=""; [ -z "$ENGAGE_ARG" ] || ENGAGE_FILE="$(docs_path "$REPO" "$ENGAGE_ARG")"
   ENGAGE_POKER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-poker.sh" || ENGAGE_POKER=""
   if [ -n "$ENGAGE_FILE" ] && bionic_need handoff.sh handoff_is_one && handoff_is_one "$ENGAGE_FILE" no-link \
      && [ -n "$ENGAGE_POKER" ] && [ -f "$ENGAGE_POKER" ]; then
