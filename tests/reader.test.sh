@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/reader.test.sh — payload/scripts/reader.sh: `reader <plan> <question> [args]` folds a run's log and answers one question of a closed list.
+# tests/reader.test.sh — payload/scripts/reader.sh: `reader <plan> <question>` folds a run's log and answers one question.
 #
 #   §FOLD     a repeated line counts once, a later value answers, a cancelled line is absent, a step written again answers;
 #             an act by hand taken again at another time counts again.
@@ -97,7 +97,7 @@ expect_eq "an approval the one writer appends is the reader's yes, at the head i
 W=again; printf 'run/v1|ev=%s\n' 'ask|key=approve:release|sent=s|at=2026-11-01T00:00:01Z' 'approval|key=release|by=me|at=2026-11-01T00:00:02Z' | plan again
 AG="$(keys asks)"; printf 'run/v1|ev=ask|key=approve:release|reply=approve|at=2026-11-01T00:00:03Z\n' >> "$D/record/again/run.log"
 expect_eq "an approval alone closes no ask, and the reply on its round closes it" "approve:release |" "$AG|$(keys asks)"
-# fails-when: a proof is identified without its scope, so a piece reading replaces a whole one.
+# fails-when: a proof's identity lacks its scope, so a piece replaces a whole reading.
 W=scope; plan scope <<EOF
 run/v1|ev=proof|kind=review|head=$H|question=adversarial|result=pass|scope=whole|at=2026-11-01T00:00:01Z
 run/v1|ev=proof|kind=review|head=$H|question=adversarial|result=pass|scope=piece|at=2026-11-01T00:00:02Z
@@ -105,7 +105,7 @@ run/v1|ev=proof|kind=review|head=$H|question=adversarial|result=fail|scope=piece
 EOF
 expect_eq "a whole and a piece reading at one head are two facts, the later piece replacing the earlier" "whole/pass piece/fail " \
   "$(ask reviews "$H" | awk -F'|' '{ for (i = 2; i <= NF; i++) { if ($i ~ /^scope=/) s = substr($i, 7); if ($i ~ /^result=/) r = substr($i, 8) } printf "%s/%s ", s, r }')"
-# fails-when: a review proof is identified without its record, or a check is, so a second replaces the first.
+# fails-when: a review proof's identity lacks its record, or a check's lets a rerun replace it.
 W=records; plan records <<EOF
 run/v1|ev=proof|kind=review|head=$H|question=structure|result=fail|scope=piece|evidence=r/b.md|at=2026-11-01T00:00:01Z
 run/v1|ev=proof|kind=review|head=$H|question=structure|result=fail|scope=piece|evidence=r/c.md|at=2026-11-01T00:00:02Z
@@ -115,7 +115,7 @@ EOF
 expect_eq "two review records of one question at one head and scope both stand, and a check's rerun replaces it" "r/b.md r/c.md r/2.log " \
   "$(ask proof "$H" | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^evidence=/) printf "%s ", substr($i, 10) }')"
 
-# fails-when: two open debts are one fact; a burned debt closes another kind; a writer writes a file but the log.
+# fails-when: two open debts are one fact; a burned debt closes another kind; a writer skips the log.
 W=debtkind; plan debtkind < /dev/null
 dk() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh" && "$@" ); }; DK="$D/plans/epic-x/debtkind.plan.md"
 dkinds() { ask debts | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^kind=/) printf "%s ", substr($i, 6) }'; }
@@ -127,7 +127,7 @@ dk proof_decision_event "$DK" d=D4 verb=ruled said=1 by=Dana "title=the fourth";
 expect_eq "a decision ruled and put again by its writer: the ledger answers each round, numbered in order, and the log is the record's one file" \
   "Δ0/ruled Δ1/put |run.log" "$(ask ledger D4 | sed -n 's/.*|entry=\([^|]*\)|.*|verb=\([a-z]*\)|.*/\1\/\2/p' | tr '\n' ' ')|$(ls "$D/record/debtkind")"
 
-# fails-when: two acts by hand equal but for time are one fact; two equal untimed lines are not two; a cancel misses one.
+# fails-when: two hand acts equal but for time are one fact; two untimed equal lines are not two; a cancel misses one.
 W=twice; plan twice <<EOF
 run/v1|ev=hand|what=amend|name=w1|by=s|why=the brief missed a.sh|at=2026-11-01T00:00:01Z
 run/v1|ev=hand|what=amend|name=w1|by=s|why=the brief missed a.sh|at=2026-11-01T00:00:02Z
@@ -247,7 +247,7 @@ ask status 2>/dev/null; expect_status "status with no row exits 2" 2 "$?"
 ask ready 2>/dev/null; expect_status "ready with no row exits 2" 2 "$?"
 
 section "STATUSES"
-# fails-when: the one pass answers a row otherwise than its status ask, or the ledger's findings over it move.
+# fails-when: the one pass differs from a row's status ask, or the ledger's findings move.
 W=sts; t=2026-11-03T00:00; plan sts <<EOF
 run/v1|ev=verdict|row=T1|commit=c1|suite=s.test.sh|result=green|at=${t}:01Z
 run/v1|ev=dispatch|row=T2|name=w2|files=f|suites=a.test.sh|at=${t}:02Z
@@ -444,7 +444,7 @@ WORDS_NEW="$(words words-new)"; WORDS_OLD="$(words words-old)"
 word() { printf '%s\n' "$2" | sed -n "s/^$1 //p" | paste -sd'|' -; }
 
 section "NEW-WORDS"
-# fails-when: a plan headed Test design reads as no criteria, an empty type, no rows for a wall, or a refused Step 2 card.
+# fails-when: a Test design plan reads as no criteria, an empty type, no rows for a wall, or a refused Step 2 card.
 expect_eq "NW-1 a criterion under Test design is its row, its type and its test under the keys test-type and test" \
   "requirement=REQ-1 approach=a suite criterion=AC-1.1 test-type=unit test=\`tests/x.test.sh §ONE\` fails-when=it reds task=T1" \
   "$(W=words-new flat criterion AC-1.1)"
@@ -459,7 +459,7 @@ expect_eq "NW-6 the Step 2 card draws a spec headed Test design, its two criteri
   "$(printf '%s\n' "$WC_NEW" | tail -1)|$(printf '%s\n' "$WC_NEW" | awk '$1 == "REQ-1" && $(NF - 1) == 1 && $(NF - 3) == 1 { n++ } END { print n + 0 }')"
 
 section "OLD-WORDS"
-# fails-when: the same plan under the old heading answers otherwise from any reader, gives a wall no rows, or is refused by the card.
+# fails-when: the same plan under the old heading answers otherwise, gives a wall no rows, or the card refuses it.
 expect_eq "OW-1 the old plan's criterion reads its type and its test under the same keys" "test-type=unit|test=\`tests/x.test.sh §ONE\`" \
   "$(W=words-old ask criterion AC-1.1 | /usr/bin/grep -e '^test-type=' -e '^test=' | paste -sd'|' -)"
 expect_eq "OW-2 each reader answers the old plan as it answers the new: the reader, its tiers, the fails-when wall, the sums, the close's row" \
@@ -469,7 +469,7 @@ expect_eq "OW-4 the old row sums as it did before the new words, so a sum a disp
   "AC-1.1:3503496114:" "$(word sums "$WORDS_OLD" | cut -d';' -f1 | cut -d: -f1-2):"
 
 section "IN-PLACE"
-# fails-when: a plan with no table reads none though its spec holds them; its own table is ignored; a task is not read from serves cells.
+# fails-when: a plan with no table reads none though its spec has them; its own table is ignored; serves cells are not read.
 inplace_plan() {
   mkdir -p "$D/plans/epic-x" "$D/record/$1"; : > "$D/record/$1/run.log"
   { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nspec: %s\n---\n\n## Goal\n\nRead in place.\n\n' "$2"
@@ -705,7 +705,7 @@ expect_eq "the library's open list and the reader's open asks agree, an approval
   "$(ao "$T0" owed_list | cut -f1 | paste -sd' ' -)|$(W=askl; D="$AR/.bionic/docs"; keys asks)"
 
 section "ASK-DOORS"
-# fails-when: a passing reading leaves its waiver open, or the Stop leaves step asks open or closes those of an unapproved plan.
+# fails-when: a passing reading leaves its waiver open; the Stop leaves step asks open or closes an unapproved plan's.
 . "$(dirname "$0")/lib/bound-marker.sh"; . "$(dirname "$0")/lib/roster-row.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"; . "$(dirname "$0")/session-poker.prelude.sh"
 AL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; POKE_BOUND=180
@@ -748,7 +748,7 @@ expect_eq "the Stop over a plan with no approved-by: closes no step ask; over on
   "0:$SW_KEYS>$SW_KEYS>0 1:$SW_KEYS>>4 " "$SWEPT"
 
 section "HANDS"
-# fails-when: a hand act leaves no event or one with no reason; the writer accepts none; the tick's load-request withdrawal counts.
+# fails-when: a hand act leaves no event or one with no reason; the writer accepts none; the tick's withdrawal counts.
 HR="$(make_repo hands)"; HP="$(s34_plan "$HR" 4)"; new_roster "$HR"; HD="$HR/.bionic/docs/record/wave-01-fixture"
 hw() {
   bash "$READER" "$HP" hands | awk -F'|' -v w="$1" '{ a = ""; y = ""; for (i = 2; i <= NF; i++) { if ($i == "what=" w) a = w
@@ -805,7 +805,7 @@ seal_fixture "$LP"
 expect_eq "a by-hand landing is one published landing of the hand kind with its reason, answered by hands (exit)" \
   "0|hand|no Lands-on could be read" "$LH_RC|$(bash "$READER" "$LP" hands | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^(kind|why)=/) printf "|%s", substr($i, index($i, "=") + 1) }' | cut -c2-)"
 section "SESSION"
-# fails-when: a later bind of a session counts it again or replaces its first act.
+# fails-when: a later bind counts a session again or replaces its first act.
 E=1793606400; ut() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
 W=sesspast; plan sesspast <<EOF2
 run/v1|ev=order|act=given|said=stop|at=$(ut "$E")
@@ -864,7 +864,7 @@ expect_eq "FS-2 a fold loaded for a path and key is served from the shell; anoth
   "n=2 state=open/n=3 state=open " "${FS#*|}"
 
 section "FOLD-INDEX"
-# fails-when: the step and approvals are not noted by the fold's pass; a fold has no index under its key; a loaded fold is walked; a bad index is believed.
+# fails-when: the fold's pass does not note the step and approvals; a fold lacks its index; a loaded fold is walked; a bad index is believed.
 W=ix; plan ix <<EOF2
 run/v1|ev=step|n=3|at=2026-10-04T00:00:01Z
 run/v1|ev=approval|key=step3|by=Dana|at=2026-10-04T00:00:02Z
@@ -912,7 +912,7 @@ expect_eq "IX-7b …with an index beside it under the fold's key" "same" "$(ix 1
 expect_eq "IX-7c …and the pending step is the one answered" "n=6" "$(ix 12)"
 
 section "IDENTITY"
-# fails-when: the reader declares a type's identity twice, or the proof's lacks a field that tells two proofs apart.
+# fails-when: a type's identity is declared twice, or the proof's lacks a field.
 RL="${READER%/*}/lib/reader.sh"
 id_decl() { awk '$1 == "reader_identity" { print $2 }' "$1"; }
 id_dups() { id_decl "$1" | sort | uniq -d | paste -sd' ' -; }
@@ -924,7 +924,7 @@ ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
 
 section "PR"
-# fails-when: `pr` answers a request the log lacks, an older one over the newest, or a request at the reviews commit replaces that part's fact.
+# fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.
 W=pr; plan pr <<EOF
 run/v1|ev=published|row=T1|commit=$G|kind=queue|at=2026-11-03T00:00:01Z
 run/v1|ev=published|part=reviews|commit=$H|branch=wave/x|by=T4|at=2026-11-03T00:00:02Z
