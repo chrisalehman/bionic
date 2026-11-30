@@ -20,7 +20,6 @@ base="${revs% *}" tip="${revs#* }"
 T="$(mktemp -d "${TMPDIR:-/tmp}/copies.XXXXXX")" || cp_refuse "no scratch directory"
 trap 'rm -rf "$T"' EXIT
 
-# cp_list <commit> <B|C> -> `<object> <side> <path>` for each tracked shell file that is a blob of text
 cp_list() {
   git ls-tree -r -z "$1" | tr '\0' '\n' | LC_ALL=C awk -F'\t' -v s="$2" '
     { split($1, m, " "); p = substr($0, length($1) + 2)
@@ -28,7 +27,6 @@ cp_list() {
 }
 { cp_list "$base" B && cp_list "$tip" C; } > "$T/list" || cp_refuse "the trees at ${base:0:8} and ${tip:0:8} cannot be listed"
 
-# One line per copy: `<run|msg> <lines> <text file> <site>…`.
 LC_ALL=C awk '!seen[$1]++ { print $1 }' "$T/list" | git cat-file --batch='%(objectname) %(objectsize)' 2>/dev/null \
   | LC_ALL=C awk -v LST="$T/list" -v OUT="$T" '
   BEGIN {
@@ -120,7 +118,6 @@ LC_ALL=C awk '!seen[$1]++ { print $1 }' "$T/list" | git cat-file --batch='%(obje
 if [ ! -s "$T/found" ]; then echo "copies: none added since ${base:0:8}"; exit 0; fi
 cut -d' ' -f3 "$T/found" | git hash-object --stdin-paths > "$T/ids" 2>/dev/null || cp_refuse "the copies found cannot be named"
 
-# The approvals, from the open runs, through the libraries beside this checkout.
 lib="$HERE/../../payload/scripts/lib"
 for f in run.sh proof.sh; do
   # shellcheck source=/dev/null

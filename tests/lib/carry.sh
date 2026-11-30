@@ -1,5 +1,4 @@
 # tests/lib/carry.sh — the wait for the line's carry, which every driver of `ready` reads a landing through. The
-# drainer writes a row's words to the drain log between `carry <row> <commit>` and `carried <row> rc=<n>`.
 
 carry_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <run log> -> the line's drain log beside it
 carry_at() { if [ -f "$1" ]; then wc -c < "$1" | tr -d ' '; else echo 0; fi; }   # <drain log> -> its length now

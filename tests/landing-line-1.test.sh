@@ -1,10 +1,5 @@
 #!/bin/bash
 # tests/landing-line-1.test.sh — the landing line, part 1 of 2: §EVENTS through §OWED.
-#
-# THE SUITE IS TWO PARTS. One landing-line.test.sh promised more than the suite
-# bar, ten minutes of the gate's promise, so it runs as two suites cut at a section boundary. Its governing header, its
-# model world and the helpers both parts share are in tests/landing-line.prelude.sh, sourced below after the framework.
-#
 # Usage: bash tests/landing-line-1.test.sh
 
 set -uo pipefail
@@ -15,7 +10,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
 section "§EVENTS: each event is one line, appended by one write, to the landing record"
-#
 # The record is the run's log under the bound plan's record directory; a landing line separates its
 # fields with `|`, so a value holding `|` or a line break is refused unwritten.
 RE="$(ll_world)"
@@ -31,10 +25,7 @@ expect_regex "(e2) …as one line in the interface's shape, at= ISO-UTC last" \
 line_event "$PE" verdict row=T1 "commit=$(ll_head "$RE")" "suite=a|b" result=green log=- >/dev/null 2>&1; RCB=$?
 expect_ne "(e4) a value holding | is refused" "0" "$RCB"
 expect_eq "(e5) line_head prints the working branch's head" "$(ll_head "$RE")" "$(line_head "$PE")"
-# THE LANDING LIBRARIES LOAD THROUGH THE LOADER. Each, sourced by itself in a clean shell, brings lib/loader.sh's
-# `bionic_need` and its own entry point, and none keeps a private loader or a function that only names its own folder:
-# a second copy of the loading rule is a second home for it. One extractor, the shell's list of defined functions.
-ll_alone() {  # <lib file> <names, a grep -x alternation> -> those of the names the library defines alone, sorted
+ll_alone() {
   bash -c '. "$1" >/dev/null 2>&1; declare -F | awk "{ print \$3 }"' _ "$REPO/payload/scripts/lib/$1" \
     | /usr/bin/grep -xE "$2" | LC_ALL=C sort | paste -sd' ' -
 }
@@ -47,7 +38,6 @@ expect_eq "(e8) gate.sh alone: bionic_need and gate_ask, and no private loader" 
   "$(ll_alone gate.sh 'bionic_need|gate_ask|_gate_self_dir|_gate_load_line')"
 
 section "§FOLD: line_state prints each open entry in record order, and the base rule"
-#
 # `<row> <name> <commit> <present> <base> <candidate> <outcome> <suites>`, tab-separated; an entry's
 # base is the candidate of the nearest earlier entry that is present and not returned or stalled,
 # else the accepted head; an absent entry is skipped and holds nothing.
@@ -77,9 +67,8 @@ line_event "$PF2" returned row=T1 why=red detail=- >/dev/null
 expect_eq "(f5) a returned entry leaves the fold" "T2" "$(line_state "$PF2" | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
 section "§ONE-READER: every reader reads a landing line's fields by name, through lib/line.sh line_kv"
-# Every line here carries a field ahead of its own, as a writer that adds one writes it. fails-when: a reader reads a
-# field by its place, or a grep of hooks/ and payload/scripts/ finds a second parser beside the planted one. The reader's own
-# files print and parse run/v1 lines by design; they are named once, in one-reader-check.sh READER_FILES, and read from there.
+# Every line here carries a field ahead of its own, as a writer that adds one writes it.
+# fails-when: a reader reads a field by its place, or a grep of hooks/ and payload/scripts/ finds a second parser beside the planted one.
 OD="$WORLD_ROOT/one-reader"; ORC="$OD/run.log"; OC=0123456789abcdef0123456789abcdef01234567; mkdir -p "$OD/t/payload"
 printf 'line/v1|ev=%s|x=-|row=T1|commit=%s|%s|at=2026-10-20T00:00:00Z\n' ready "$OC" debt=a.test.sh verdict "$OC" 'suite=a.test.sh|result=red|log=/r.log' \
   verdict "$OC" 'suite=b.test.sh|result=none|log=/n.log' verdict "$OC" 'suite=c.test.sh|result=green|log=/g.log' > "$ORC"
@@ -134,12 +123,7 @@ expect_contains "(s2) …saying so" "REBUILD T2" "$LL_OUT"
 expect_eq "(s2) …nothing is published" "$HS2" "$(ll_head "$RS")"
 
 section "§PAIR: two publishes never interleave (AC-3.8)"
-#
-# The pause seam holds a publisher just before its fast-forward, inside the lock. Order one: T1
-# (first in line) reaches the seam; T2 starts and cannot reach it while T1 holds the lock; both
-# are released and both land, in order. Order two: T2 asks first and is told to rebuild; T1
-# publishes; T2 then publishes. Then the hand landing as the second.
-ll_pair_world() {  # -> root; T1 and T2 green, T2's candidate built on T1's
+ll_pair_world() {
   local r h k1 k2
   r="$(ll_world)" || return 1; h="$(ll_head "$r")"
   ll_ready "$r" T1 "$(ll_carrier)" >/dev/null; ll_ready "$r" T2 "$(ll_carrier)" >/dev/null
@@ -172,7 +156,6 @@ expect_eq "(p2) then T1 publishes, then T2" "0 0" "$RCP21 $LL_RC"
 expect_eq "(p2) published in order: T1, then T2" "T1 T2" \
   "$(ll_ev "$RP2" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
 
-# THE FIRST-IN-LINE CHECK, ALONE: T1 present and waiting, T2's candidate built on the accepted head.
 RP3="$(ll_world)"; HP3="$(ll_head "$RP3")"
 ll_ready "$RP3" T1 "$(ll_carrier)" >/dev/null; ll_ready "$RP3" T2 "$(ll_carrier)" >/dev/null
 KP3="$(ll_cand "$RP3" T2 "$HP3")"; ll_green "$RP3" T2 "$KP3"
@@ -185,10 +168,7 @@ ll_pub "$RP3" T2
 expect_eq "(p3m) MUTANT first-in-line skipped: T2 publishes ahead of T1 (the row can fail)" "0:$KP3" "$LL_RC:$(ll_head "$RP3")"
 unset LL_MUTANT
 
-# THE LOCK: two publishers of one row. The second waits on the lock, and once the first has
-# published the row is no longer in line, so it is told to rebuild. Mutated (the lock skipped),
-# the second passes every check while the first is paused at the seam, and both publish.
-ll_p4() {  # <out prefix> -> two publishers of T1, the second started while the first is paused
+ll_p4() {
   local r="$1" pause="$2"
   export BIONIC_LINE_PAUSE_BEFORE_PUBLISH="$pause"
   ll_pub_bg "$r" T1 "$3-a.out" >/dev/null
@@ -206,14 +186,11 @@ RP5="$(ll_pair_world)"; mkdir -p "$WORLD_ROOT/pause-p5"
 export LL_MUTANT='/_line_lock_take /d'
 ll_p4 "$RP5" "$WORLD_ROOT/pause-p5" "$WORLD_ROOT/p5"
 unset LL_MUTANT
-# Both mutant publishers are released by the one `T1.go` at the same instant, so their fast-forwards
-# race on the checkout's index lock and either may be refused. What
-# the lock decides is whether the second is told to rebuild; that is what the mutant row reads.
+# Both mutant publishers are released at the same instant, so their fast-forwards race on the index lock and either may be refused;
+# the lock decides only whether the second is told to rebuild.
 expect_ne "(p5m) MUTANT lock skipped: the second publisher of the row is not told to rebuild (the row can fail)" "3" \
   "$(cat "$WORLD_ROOT/p5-b.out.rc" 2>/dev/null)"
 
-# THE HAND LANDING AS THE SECOND: it enters the line behind T1, builds on T1's candidate, waits
-# for the lock, and publishes after it under the same lock.
 RH="$(ll_world)"; HH="$(ll_head "$RH")"
 ll_ready "$RH" T1 "$(ll_carrier)" >/dev/null
 KH1="$(ll_cand "$RH" T1 "$HH")"; ll_green "$RH" T1 "$KH1"
@@ -247,7 +224,6 @@ expect_match "(b1) …printing HELD and naming the run" "HELD T1 — *41*a.test.
 expect_eq "(b1) …and the branch did not move" "$HB" "$(ll_head "$RB")"
 printf 'key=a.test.sh\nkind=work\nwho=%s:main\ntree=%s\nasked=1\nholder=%s\nadmitted=2\npromise=1:1:1\n' \
   "$WORLD_SID" "$RB/.worktrees/T2" "$(ll_carrier)" > "$BIONIC_GATE_DIR/requests/41"
-# LL_RUNNER and ll_runner: hoisted to tests/landing-line.prelude.sh (§REORDER and §ABSENT in part 2 call it)
 expect_true "(b2-pre) a stand-in runner started in the checkout that holds the branch" ll_runner "$RB"
 ll_pub "$RB" T1
 expect_eq "(b2) an unadmitted suite process there holds the publish too (rc 4)" "4" "$LL_RC"
@@ -265,7 +241,6 @@ RM="$(ll_world)"; HM="$(ll_head "$RM")"
 ll_ready "$RM" T1 "$(ll_carrier)" >/dev/null
 KM="$(ll_cand "$RM" T1 "$HM")"
 sleep 1
-# The run: a suite in the landing tree that reaches out and moves the main checkout's branch.
 LTM="$(landing_tree_take "$RM")"; landing_tree_point "$LTM" "$KM"
 printf '#!/bin/bash\ngit -C %s checkout -q -b moved-by-a-suite\n' "$RM" > "$WORLD_ROOT/mover.sh"
 ( cd "$LTM" && bash "$WORLD_ROOT/mover.sh" )
@@ -291,10 +266,7 @@ git -C "$RG" merge -q --no-ff -m "and T2, never on the line" wt/T2
 line_state "$PG" >/dev/null
 expect_regex "(g3) a plan row never on the line is marked landed by git too" \
   "^run/v1\\|ev=published\\|row=T2\\|commit=$(ll_head "$RG")\\|kind=git\\|" "$(ll_ev "$RG" published | sed -n 2p)"
-# A TREE CUT AT THE HEAD WITH NO COMMIT YET (ruling A-orch-39, read-adversarial-p8 #1): it has landed
-# nothing, so the first read does not count it, and its real plain merge later is counted. The world
-# gives every row tree a commit, so this tree is cut by hand.
-ll_t3_world() {  # -> a world whose plan has a row T3, its tree cut at wave/x with no commit
+ll_t3_world() {
   local r
   r="$(ll_world)" || return 1
   git -C "$r" worktree add -q -b wt/T3 "$r/.worktrees/T3" wave/x >/dev/null 2>&1 || return 1
@@ -303,7 +275,7 @@ ll_t3_world() {  # -> a world whose plan has a row T3, its tree cut at wave/x wi
   printf '%s' "$r"
 }
 RG4="$(ll_t3_world)"; PG4="$(ll_plan "$RG4")"
-ll_ready "$RG4" T1 "$(ll_carrier)" >/dev/null   # a record to read: the count reads none without one
+ll_ready "$RG4" T1 "$(ll_carrier)" >/dev/null
 expect_eq "(g4-pre) T3's tree is at the accepted head" "$(ll_head "$RG4")" "$(git -C "$RG4/.worktrees/T3" rev-parse HEAD)"
 line_state "$PG4" >/dev/null
 expect_eq "(g4) a row tree with no commit of its own is not counted landed by git" "" "$(ll_ev "$RG4" published)"
@@ -341,21 +313,9 @@ ll_pub "$RD2" T1
 unset LL_MUTANT
 expect_eq "(d2m) MUTANT guard call removed: the link is published (the row can fail)" "0:$KD2" "$LL_RC:$(ll_head "$RD2")"
 
-# ============================================================================ the carrier
-#
-# `spawn-worktree.sh ready` from a row's own tree. Each row below builds its own world, plants the
-# row's launch line on the roster (`lands_on=`, the suites it lands on; T7 lifts it from the brief),
-# and drives the verb or, for a mutant, `line_ready` in a driver process of its own (`LL_RD`, the
-# verb's own call, with LL_MUTANT a sed over the function LL_MUTANT_FN). Suites run through the real
-# gate on the world's planted machine: room for two runs at once, a clock that moves only when told.
-ll_carrier_env   # the carrier's environment: roster, config dir, machine, clock, signal dir (tests/landing-line.prelude.sh; part 2 calls it as well)
-
-# ll_launch to ll_field (the carrier driver and its verbs): hoisted to tests/landing-line.prelude.sh (part 2 calls them)
+ll_carrier_env
 
 section "§READY: ready is one verb and the writer's last act (AC-1.1)"
-#
-# From the row's tree, `ready` appends the entry (with its time), proves the candidate, publishes,
-# and prints LANDED and the acts still owed; the fixture's verb log holds no other verb.
 world_cost a.test.sh 5 0.5 5; world_cost b.test.sh 5 0.5 5
 RR="$(ll_rworld)"; HR="$(ll_head "$RR")"; T1R="$(git -C "$RR/.worktrees/T1" rev-parse HEAD)"
 : > "$(world_verbs)"
@@ -425,24 +385,20 @@ ll_verb "$RR6b" T1
 expect_eq "(r6d3) …while the same tree, lands_on=none <why> (a declared waiver) publishes with no run (the one parser, the key's meaning)" "0 none 0" \
   "$LL_RC $(ll_field "$(ll_ev "$RR6b" ready)" suites) $(ll_ev "$RR6b" verdict | awk 'END { print NR }')"
 
-# THE ROW THE WALL READS. `ready` takes a row's suites from the
-# roster row the walls read for its agent (`roster_row_for_id`: the latest row carrying the agent's id, the
-# successors `amend`, `hold`, `extend`, the landed mark and `adopt` write included), never from the launch row alone.
-# Rows are the 1.12.0 shape (no `row=`, no `lands_on=`): the plan row's agent cell, `wx-T1`, finds them.
 ll_roster() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$WORLD_SID"; }
-ll_wrow() {  # <root> <key=value>... — one row of wx-T1 on the roster, through the production writer
+ll_wrow() {
   local r="$1"
   shift
   printf '%s\n' "$(roster_row_fixture session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$r")" \
     suites_source=declared "$@")" >> "$(ll_roster "$r")"
 }
-ll_wide() {  # <root> <suites> [more] — the launch, its identification, then an amend widening to <suites>
+ll_wide() {
   ll_wrow "$1" status=intended suites_allowed=a.test.sh
   ll_wrow "$1" status=identified suites_allowed=a.test.sh
   [ -z "${3:-}" ] || ll_wrow "$1" status=identified suites_allowed=a.test.sh "$3"
   ll_wrow "$1" status=identified suites_allowed="$2" amended='2026-10-07T00:00:00Z widened'
 }
-ll_verdicts() {  # <root> -> `suite:result` of each verdict on the row's candidate (a red is asked once more at the head, and seen twice on it before it returns)
+ll_verdicts() {
   local k
   k="$(ll_field "$(ll_ev "$1" candidate | head -1)" commit)"
   ll_ev "$1" verdict | grep -F "|commit=${k}|" | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'
@@ -482,10 +438,8 @@ expect_nonempty "(r6g2-pre) the adopted row's landing was published" "$K3B"
 expect_contains "(r6g2) the adopted-only row's landing is marked on its roster row (the mark reads the row the wall reads)" "|landed=${K3B}|" \
   "$(grep '|name=wx-T1|' "$(ll_roster "$RM3b")" | tail -1)"
 expect_contains "(r6g2) …and the owed line is printed, naming the agent" "owed: stop wx-T1" "$LL_OUT"
-# THE MARK GOES TO THE WRITER `ready` HELD THE LANDING TO. The
-# launch line is wx-T1; the agent's latest row carries the same id under another name, wx-T1b, so
-# `line_row_writer` answers wx-T1b. `_line_roster_mark` asks it too, and marks wx-T1b's row, never the
-# launch line's name.
+# The launch line is wx-T1; the agent's latest row carries the same id as wx-T1b, so the mark goes to wx-T1b's row, never the launch
+# line's name.
 # fails-when: the landing is marked on wx-T1 while wx-T1b, the writer the landing was held to, carries none.
 RM3c="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3c")" > "$(ll_roster "$RM3c").n" && mv "$(ll_roster "$RM3c").n" "$(ll_roster "$RM3c")"
@@ -548,12 +502,9 @@ ll_launch "$RM6" T1 'tests/a.test.sh a'
 ll_verb "$RM6" T1
 expect_eq "(r6j) …while the same tree, its row naming a path and a bare name, lands on each as named, the path kept (exit 0)" "0 tests/a.test.sh,a.test.sh" \
   "$LL_RC $(ll_field "$(ll_ev "$RM6" ready)" suites)"
-# THE MUTANTS: the launch-row read restored (the amend row lands with b unrun), and the fallback winning over lands_on=.
 RM7="$(ll_world)"; HM7="$(ll_head "$RM7")"
 ll_wide "$RM7" 'a.test.sh b.test.sh'
 ll_redsuite "$RM7" T1 b
-# The anchor is the mutant's precondition and its sed: `anchors check` names this line
-# at any landing that moves the call out of line_row_writer (b86a4b6d did, and nothing said so).
 anchor fn payload/scripts/lib/line.sh '_line_current_row ' line_row_writer 'false '
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=line_row_writer ll_drive "$RM7" T1 "$WORLD_ROOT/m7-T1.out"
 ll_wait_file "$WORLD_ROOT/m7-T1.out.rc" 300
@@ -575,7 +526,6 @@ LL_MUTANT='s/\[ "\$key" = lands_on \] || return 3/:/' LL_MUTANT_FN=_line_lands l
 ll_wait_file "$WORLD_ROOT/m9-T1.out.rc" 300
 expect_eq "(r6dm) MUTANT the absence arm removed: suites_allowed=none lands with no run (the row can fail)" "0 none" \
   "$(cat "$WORLD_ROOT/m9-T1.out.rc" 2>/dev/null) $(ll_field "$(ll_ev "$RM9" ready)" suites)"
-# The parser, asked directly: the label's grammar.
 expect_eq "(r6k) the suite-name parser: names, paths, run.sh, none" \
   "a.test.sh|a.test.sh,b.test.sh|tests/a.test.sh|none|FAIL|FAIL|FAIL" \
   "$(_line_suites a)|$(_line_suites 'a.test.sh, b')|$(_line_suites tests/a.test.sh)|$(_line_suites 'none docs')|$(_line_suites run.sh || echo FAIL)|$(_line_suites 'a.b' || echo FAIL)|$(_line_suites -x || echo FAIL)"
@@ -605,7 +555,6 @@ _line_close_assumptions "$(ll_log "$RCL")" T1 >/dev/null
 expect_eq "(cl5) …and a second close appends none: each stands once" "2" "$(cl_items)"
 
 section "§GATE: the line runs the suites the brief names, asks the gate before each start, and holds no width of its own"
-#
 # A fixture gate answers 2, then 5; seven named suites log their start and wait for a go file. x, named by no brief, is
 # the project's declared floor, the old background switch on. A width of the line's own would start more or fewer.
 GT_FIX='s|_gate_width "\$1"|bash "$LL_SIG/gate-fix.sh"|'
@@ -635,7 +584,6 @@ expect_eq "(g4) n1's verdict carries the gate's first answer as its width; one w
 world_machine 8 8192 40 0.5
 
 section "§HOLDER: the landing runner asks the gate in its own shell, so the run's baseline holds what that shell had reaped"
-#
 # gate_ask writes cpu0= from `times` in the shell that runs it and gate_end subtracts it from the same shell's count, so an
 # ask inside `$( )` baselines only the subshell's children: what the runner reaped before (a planted burn here) and the
 # subshell's own scans are charged to the run. Another process holds the gate until the runner's request is filed.
@@ -658,10 +606,9 @@ expect_eq "(h1) its cpu0= is at least the children seconds the asking shell had 
      END { print (c != "" && c + 0.005 >= b) ? "yes" : "no: cpu0=" c " before=" b }' "$HD/t0")"
 
 section "§PROOF: the tool makes the proof; no stamp is read (AC-1.2)"
-#
 # A stamp is what 1.12.0's land judged: a line in the tree's `bionic-stamps`. Each world plants one
 # that contradicts the candidate's own run; the run decides.
-ll_stamp() {  # <root> <row> <rc> — a clean stamp at the row's head naming a.test.sh
+ll_stamp() {
   local t="$1/.worktrees/$2"
   printf 'stamp/v1|head=%s|dirty=0|rc=%s|at=2026-10-06T00:00:00Z|suites=a.test.sh|cmd=bash tests/a.test.sh\n' \
     "$(git -C "$t" rev-parse HEAD)" "$3" >> "$(git -C "$t" rev-parse --absolute-git-dir)/bionic-stamps"
@@ -703,8 +650,7 @@ expect_eq "(x4) …printing CONFLICT and the files, then the merge that settles 
   "CONFLICT T1 T1.txt"$'\n'"run: git -C $RC1/.worktrees/T1 merge $HC1" "$LL_OUT"
 expect_regex "(x4) …returned why=conflict" "^run/v1\\|ev=returned\\|row=T1\\|why=conflict\\|detail=T1.txt\\|" "$(ll_ev "$RC1" returned)"
 expect_eq "(x4) …nothing published" "$HC1" "$(ll_head "$RC1")"
-# THE USER'S ORDER: while one stands the line starts no suite and returns the entry with the user's words; lifted, the same ready runs it.
-ll_order() { LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_order_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:3}"; }   # <root> <at> <given|lifted> <words>
+ll_order() { LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_order_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:3}"; }
 RO="$(ll_rworld)"; HO="$(ll_head "$RO")"
 ll_order "$RO" 2026-10-20T00:00:00Z given "no suites, I said"; ll_verb "$RO" T1
 expect_eq "(x5) an order standing: ready exits 1" "1" "$LL_RC"
@@ -714,15 +660,7 @@ ll_order "$RO" 2026-10-20T00:01:00Z lifted "go on"; ll_verb "$RO" T1
 expect_eq "(x6) once lifted, the same ready runs the suite and lands (exit 0, a green verdict)" "0 green" "$LL_RC $(ll_field "$(ll_ev "$RO" verdict)" result)"
 
 section "§AHEAD-RED: a refused row holds nothing behind it (AC-1.6)"
-#
-# T1 lands on a.test.sh, which its commit makes red once released; T2 lands on b.test.sh, which
-# records each run's head and waits. The line's one drainer carries the entries in line order, so T2 has
-# no candidate and no run while T1's run is open, and only T1's landing holds a lease. T1 turns red and is
-# returned; T2 is then built on the accepted head, proved and published without T1. T2's go file is planted
-# before T1's, so the outcome never depends on which landing runs first. Each lease is closed when its
-# landing is returned or published.
-# ll_nth_cand to ll_open_landing: hoisted to tests/landing-line.prelude.sh (part 2 calls them)
-ll_ahead_world() {  # <tag> -> root
+ll_ahead_world() {
   local r
   r="$(ll_rworld)" || return 1
   ll_commit_suite "$r" T1 a "$(ll_block_body "$1-T1" a red)"
@@ -755,10 +693,7 @@ expect_regex "(a3) T1 stays returned, red" "^run/v1\\|ev=returned\\|row=T1\\|why
 expect_eq "(a3) …and only T2 is published" "T2" "$(ll_ev "$RA" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "(a5) both leases are closed: T1's at its return, T2's at its publish (wave-38 T30)" "no no" \
   "$(ll_lease_has "$RA_K1") $(ll_lease_has "$RA_K2")"
-# THE DISCARD (D5): a run whose base is replaced while it runs is stopped, written `discarded`, and the
-# candidate rebuilt. Under D22 a row behind never runs while the row ahead runs, so the base is moved here
-# by a plain commit on the working branch under one landing's live run.
-ll_move_head() {  # <root> <tag> — a plain commit on the working branch, at its root
+ll_move_head() {
   printf '%s\n' "$2" > "$1/moved-$2.txt" && git -C "$1" add "moved-$2.txt" && git -C "$1" commit -qm "a plain commit on the working branch ($2)"
 }
 RA3="$(ll_rworld)"; ll_commit_suite "$RA3" T1 a "$(ll_block_body d-T1 a green)"
@@ -771,10 +706,7 @@ expect_regex "(a4) …its first run discarded" \
 expect_eq "(a4) …the second candidate built on the moved head" "$HA3" "$(git -C "$RA3" rev-parse "$(sed -n 2p "$LL_SIG/d-T1.runs")^1")"
 touch "$LL_SIG/d-T1.go"; ll_wait_file "$WORLD_ROOT/d-T1.out.rc" 300
 expect_eq "(a4) T1 publishes its second candidate: exit 0" "0 $(sed -n 2p "$LL_SIG/d-T1.runs")" "$(cat "$WORLD_ROOT/d-T1.out.rc" 2>/dev/null) $(ll_head "$RA3")"
-# MUTANT: the discard removed. T1's first run is never stopped when its base is replaced: no second
-# run starts while the first waits, and no `discarded` verdict is appended.
 RA2="$(ll_rworld)"; ll_commit_suite "$RA2" T1 a "$(ll_block_body m-T1 a green)"
-# The watch over every live runner is the drain's: `_line_drain_next` starts and watches them.
 LL_MUTANT='s/_line_replaced "\$2" "\$1" "\$3" "\$5"/false/' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
 expect_true "(a4m-pre) the mutant ran: T1's first run started" ll_wait_lines "$LL_SIG/m-T1.runs" 1
 ll_move_head "$RA2" m
@@ -784,10 +716,6 @@ expect_eq "(a4m) …and no discarded verdict" "" "$(ll_ev "$RA2" verdict | grep 
 touch "$LL_SIG/m-T1.go"; ll_wait_file "$WORLD_ROOT/m-T1.out.rc" 300
 
 section "§SIDE: one drainer carries two landings in line order, the younger built on the elder's landing"
-#
-# The line's drainer carries one entry at a time, in the order the rows said ready, so T2 has no candidate
-# while T1's run holds; once T1 lands, T2 is built on the branch T1 moved and proved there. Both publish, in
-# order, one run each, and one drainer carried both.
 RW="$(ll_rworld)"
 ll_commit_suite "$RW" T1 a "$(ll_block_body s-T1 a green)"
 ll_commit_suite "$RW" T2 b "$(ll_block_body s-T2 b green)"
@@ -824,7 +752,6 @@ expect_eq "(n1) a suite promising 600 s and a call given 60 s: the call says QUE
   "$LL_READY_RC|$(printf '%s\n' "$LL_READY" | head -1 | cut -d' ' -f1-2)"
 expect_eq "(n2) …and the line carries the row to its landing" "0|LANDED T1" \
   "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)"
-# ll_req_last: hoisted to tests/landing-line.prelude.sh (part 2 calls it)
 N2V="$(ll_ev "$RN" verdict | log_untag)"
 expect_regex "(n2f-pre) the gate's request for the run holds its promise and its admission and end" '^600 [0-9]+$' \
   "$(ll_req_last c.test.sh promise) $(ll_req_last c.test.sh actual)"
@@ -837,16 +764,12 @@ RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_c
 expect_eq "(tl1) a command promising 700 s: refused, exit 1, nothing entered the line" "1 too-long 0" "$LL_RC $(printf '%s\n' "$LL_OUT" | awk '/^too-long /{ print $1 }') $(ll_ev "$RL" ready | awk 'END { print NR }')"
 
 section "§BAR-LOAD: the bar is judged at a quiet load, so the verdict is the same at any load now"
-#
-# The promise is scaled by the load at the moment of asking; the bar's verdict is not. Three kept lines, `<seconds>:<epoch>:<load>`.
-# 400, 400 and 700 under load 1, 1 and 4 promise 400 at a quiet load and 700 (the largest kept) at load 5, so a bar read
-# at the load now would refuse it only on a busy machine. 1000 under load 1 three times is over the bar at every load.
-bl_cost() {  # <key> <seconds:load>... -> the key's cost file, three loaded lines
+bl_cost() {
   local k="$1" f pk; shift
   pk="$( cd "$RL" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )"; f="$BIONIC_GATE_DIR/cost/${pk}%${k}"; : > "$f"
   for s in "$@"; do printf '%s:%s:%s\n' "${s%%:*}" "$(date +%s)" "${s##*:}" >> "$f"; done
 }
-bl_ask() {  # <busy now> <entry> -> what `_line_too_long` and `_line_bar_seconds` print, one line each
+bl_ask() {
   ( cd "$WORLD_ROOT" && export BIONIC_PROBE_BUSY_CORES="$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null \
       && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
       && { _line_too_long "$2" "$RL" "$RL" "" ""; echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
@@ -880,11 +803,10 @@ expect_eq "(u2m) …and the publish's own guard still refuses it, GUARD first, n
   "$(cat "$WORLD_ROOT/u-T1.out.rc" 2>/dev/null) $(head -1 "$WORLD_ROOT/u-T1.out") $(ll_head "$RU2")"
 
 section "§ANCHORS: ready checks every anchor on the candidate and refuses a moved one (wave-35 T3; D16, AC-7.2)"
-#
 # The accepted head carries lib/line.sh and tests/c.test.sh, whose anchor inserts before a comment in it.
 # T1 takes the head, then rewords (or leaves) that comment, and lands on a.test.sh alone: c.test.sh is
 # never run, so only the check over every suite in the tree can see the anchor it moved.
-ll_anchor_world() {  # <comment T1 commits> -> root; the head anchored, T1's row on a.test.sh
+ll_anchor_world() {
   local r t
   r="$(ll_rworld)" || return 1
   t="$r/.worktrees/T1"
@@ -914,21 +836,12 @@ expect_eq "(an1) …the entry is returned, why=anchor-moved" "anchor-moved" \
 expect_eq "(an1) …before any suite ran on the candidate" "" "$(ll_ev "$RAM" verdict)"
 expect_nonempty "(an1) …over a candidate that was built" "$(ll_ev "$RAM" candidate)"
 
-# ============================================================================ what a red means
-#
-# REQ-9, D8: a run with no verdict (a signal, a failed start, no end line) keeps the entry's place
-# and the suite is asked again; a second sets the entry `stalled` (exit 70). A red is the row's only
-# when it is new: the suite is run once at the accepted head in the landing tree, remembered per head,
-# and a candidate whose failing lines all fail there too is `standing`, not the row's. The declared
-# debt is §LAND-DEBT's (tests/worktree.test.sh). Each suite below ends as the harness ends one: `PASS:`
-# and `FAIL:` lines, then the verdict line `<file>: <p>/<t> passed, <f> failed …`.
-ll_flaky_body() {  # <tag> <name> <runs with no verdict> <kill|none> — later runs are green
+ll_flaky_body() {
   local cut="kill -9 \$\$"
   [ "$4" = none ] && cut="exit 0"
   printf 'n=$(cat "$LL_SIG/%s.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$LL_SIG/%s.n"\necho "PASS: run $n"\nif [ "$n" -le %s ]; then %s; fi\necho; echo "%s.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"; exit 0\n' \
     "$1" "$1" "$3" "$cut" "$2"
 }
-# ll_results, ll_last_cand and ll_kill_bg: hoisted to tests/landing-line.prelude.sh (part 2 calls them)
 
 section "§NOVERDICT: a run with no verdict sends nothing back; the suite is asked again (AC-9.1)"
 RV="$(ll_rworld)"
@@ -971,7 +884,6 @@ RT3="$(ll_world)"; ll_launch "$RT3" T1 z
 ll_verb "$RT3" T1
 expect_eq "(t3) a suite that cannot start (the candidate has no tests/z.test.sh): exit 70, two none verdicts" "70 none none" \
   "$LL_RC $(ll_results "$RT3" T1 "$(ll_last_cand "$RT3" T1)")"
-# (t4) the publish passes over a stalled entry ahead, as the base rule does (read-adversarial-p8 #3).
 RT4="$(ll_world)"; HT4="$(ll_head "$RT4")"
 ll_ready "$RT4" T1 "$(ll_carrier)" >/dev/null; ll_cand "$RT4" T1 "$HT4" >/dev/null
 line_event "$(ll_plan "$RT4")" stalled row=T1 logs=x.log,y.log >/dev/null
@@ -981,7 +893,6 @@ expect_eq "(t4-pre) T1 is present and stalled ahead of T2, whose base the base r
   "$(line_state "$(ll_plan "$RT4")" | awk -F'\t' '$1 == "T1" { a = $1 " " $4 " " $7 } $1 == "T2" { b = $1 " " $4 " " $5 } END { print a "|" b }')"
 ll_pub "$RT4" T2
 expect_eq "(t4) the publish passes over the stalled entry: T2 is published (rc 0)" "0 $KT4" "$LL_RC $(ll_head "$RT4")"
-# (t5) the writer says ready again after STALLED: the entry is carried again, and lands.
 RT5="$(ll_rworld)"
 ll_commit_suite "$RT5" T1 a "$(ll_flaky_body t5 a 2 kill)"
 ll_verb "$RT5" T1
@@ -990,7 +901,6 @@ ll_verb_bg "$RT5" T1 "$WORLD_ROOT/t5.out"; T5_BG=$!
 ll_wait_file "$WORLD_ROOT/t5.out.rc" 1200 || ll_kill_bg "$T5_BG" "$RT5"
 expect_eq "(t5) ready again after STALLED carries the entry and lands it (a third run, asked for)" "0 none none green" \
   "$(cat "$WORLD_ROOT/t5.out.rc" 2>/dev/null) $(ll_results "$RT5" T1 "$(ll_last_cand "$RT5" T1)")"
-# MUTANT: the second-none branch removed. The suite is asked a third time.
 RT6="$(ll_rworld)"
 ( cd "$RT6/.worktrees/T1" && world_suite a none >/dev/null ) && git -C "$RT6/.worktrees/T1" commit -qam "T1: a ends early"
 LL_MUTANT='s/-ge 2 \]/-ge 99 ]/' LL_MUTANT_FN=_line_carry ll_drive "$RT6" T1 "$WORLD_ROOT/t6.out"; T6_BG=$!
@@ -1000,7 +910,6 @@ expect_eq "(t6m) …and no stalled event" "" "$(ll_ev "$RT6" stalled)"
 
 section "§STALL-LINE: a stall says which end line the suite's log lacks (AC-25.1)"
 # A suite that exits 0 and prints no end line is no verdict, so the entry stalls on its second run.
-# The line names the end line `ready` reads, `<suite>: <p>/<t> passed, <f> failed`, and the suite it read it for.
 RSL="$(ll_rworld)"
 ( cd "$RSL/.worktrees/T1" && world_suite a none >/dev/null ) && git -C "$RSL/.worktrees/T1" commit -qam "T1: a prints no end line"
 ll_verb "$RSL" T1
@@ -1013,33 +922,24 @@ expect_contains "(sl2) …in the shape the harness prints it, for the suite that
 expect_contains "(sl3) …and still names both logs, as a writer reads them first" "${LSL1},${LSL2}" "$LL_OUT"
 
 section "§WINDOW: the hand-holds count is read over a window, every source by its own time"
-#
-# `landing-report --hand-holds [--since <ISO>] [--until <ISO>]` counts a hand-hold only when its line's own time falls
-# after the window's start and at or before its end. A line with no time of its own cannot be placed inside a window
-# with an end: it is not counted, and the line's last count, `unplaced=`, says how many there were. With no flags the
-# two ends are read from records: the start is the newest published landing of a row of kind build, the end the
-# plan's `delivered:` time; before the run is delivered the window runs to now and the report says so. Every source
-# is planted in its writer's shape: the run's log's events through their writers (lib/proof.sh), a decline's and a
-# lift's stop events, the roster through the one production row writer.
-ww_report() {  # <root> [flags…] -> landing-report --hand-holds over the root's plan, stdout only
+ww_report() {
   local root="$1"; shift
   ( cd "$root" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
       bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --hand-holds "$@" "$(ll_plan "$root")" 2>/dev/null )
 }
-ww_hh() { ww_report "$@" | grep '^hand-holds: '; }   # <root> [flags…] -> the counts line
-ww_ends() { ww_report "$@" | grep '^hand-holds window: '; }   # <root> [flags…] -> the ends line
-ww_put() { LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && "${@:2}"' _ "$REPO/payload/scripts/lib" "$3" "$(ll_plan "$1")" "${@:4}"; }   # <root> <at> <lib/proof.sh writer> <field>=<value>…
-ww_poke() {  # <root> <verb> [args…] -> the poker run as the world's session, from the root; stdout and stderr
+ww_hh() { ww_report "$@" | grep '^hand-holds: '; }
+ww_ends() { ww_report "$@" | grep '^hand-holds window: '; }
+ww_put() { LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && "${@:2}"' _ "$REPO/payload/scripts/lib" "$3" "$(ll_plan "$1")" "${@:4}"; }
+ww_poke() {
   local root="$1"; shift
   ( cd "$root" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
       bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1 )
 }
 WW_C="$(printf 'c%.0s' $(seq 40))"
 WW_D="$(printf 'd%.0s' $(seq 40))"
-ww_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=-|why=-|at=%s\n' "$1" "$WW_C" "$2" "$3"; }   # <row> <kind> <at>
-ww_dec() { printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=%s|ceiling=6|width=|open=|free=|ready=T1|launched=|declined=no room|missed=0|idle=|room=|at=%s\n' "$2" "$1"; }   # <at> <state> -> the stop event of a decline or a lift
+ww_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=-|why=-|at=%s\n' "$1" "$WW_C" "$2" "$3"; }
+ww_dec() { printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=%s|ceiling=6|width=|open=|free=|ready=T1|launched=|declined=no room|missed=0|idle=|room=|at=%s\n' "$2" "$1"; }
 
-# (w1) one hand landing before the window, one decline inside it.
 RW1="$(ll_world)"
 ww_pub T1 hand 2026-10-20T10:00:00Z >> "$(ll_log "$RW1")"
 ww_dec 2026-10-20T12:00:00Z decline >> "$(ll_log "$RW1")"
@@ -1051,20 +951,15 @@ expect_contains "WINDOW-1a …and a window that opens before the landing counts 
 expect_contains "WINDOW-1b …and one that closes before the decline drops it" \
   "hand-holds: total=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
-# (w1c) every source by its own time: each planted before, inside and after the window 11:00 to 13:00.
 RW2="$(ll_world)"; WW_RD="$(dirname "$(ll_log "$RW2")")"; mkdir -p "$WW_RD"
 WW_PL="$(ll_plan "$RW2")"; WW_RO="$RW2/.bionic/tmp/roster-$WORLD_SID.state"
-# Each act is its own: a hand landing is one landing of its row and commit, and a line repeated is one fact, so the
-# three hand landings are three rows and the three stops three requests.
 for t in 10:30 12:30 14:30; do
   ww_pub "T9${t%%:*}" hand "2026-10-20T$t:00Z"
   printf 'run/v1|ev=hand|what=stop-run|request=2%s|who=fixture:w-T3|kind=whole|key=tests/run.sh|by=fixture|why=parked|at=2026-10-20T%s:00Z\n' "${t%%:*}" "$t"
 done >> "$(ll_log "$RW2")"
-ww_pub T1 queue 2026-10-20T10:00:00Z >> "$(ll_log "$RW2")"   # the landing the moves name, before each of them
+ww_pub T1 queue 2026-10-20T10:00:00Z >> "$(ll_log "$RW2")"
 for t in 10:30 12:30 14:30; do ww_dec "2026-10-20T$t:00Z" decline; ww_dec "2026-10-20T$t:05Z" lift; done >> "$WW_RD/run.log"
-# An amend, a hold, an extension and an adoption are each the one hand event its verb wrote to the run's log, each
-# of its own agent here; one agent's act taken again is WINDOW-1f's.
-ww_hand() { printf 'run/v1|ev=hand|by=fixture|name=%s|what=%s|why=%s|at=%s\n' "$2${t%%:*}" "$1" "$3" "2026-10-20T$t:00Z"; }   # <what> <name> <why>
+ww_hand() { printf 'run/v1|ev=hand|by=fixture|name=%s|what=%s|why=%s|at=%s\n' "$2${t%%:*}" "$1" "$3" "2026-10-20T$t:00Z"; }
 for t in 10:30 12:30 14:30; do
   ww_hand amend w-a "widen the files"; ww_hand hold w-b "waiting on the reader"
   ww_hand extend w-c "more work"; ww_hand adopt w-d "the session was cleared"
@@ -1091,18 +986,14 @@ expect_eq "WINDOW-1d …and the window 11:00 to 13:00 reads one of each, every s
 rm -f "$WW_RO"
 expect_eq "WINDOW-1e …and with the rosters gone, as a close leaves them, the line is the same: each of the four kinds is read from its event" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
-# the agent's name takes its hour, so at 12:45 this is the 12:30 amend's agent and reason again
 t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"
 expect_eq "WINDOW-1f …and a second amend of one agent for one reason at another time is a second act" \
   "$(printf '%s\n' "$WW_1D" | sed 's/total=12/total=13/; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 
-# (w3) the ends from records. The start is the last build row's landing; the end is the plan's `delivered:` time, and
-# before the run is delivered the window runs to now. A release approval page ends nothing: what is done after the
-# card, close-out's own acts among them, is inside the window.
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
 { ww_pub T1 queue 2026-10-20T11:00:00Z; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
 ww_dec 2026-10-20T10:00:00Z decline >> "$WW_RD4/run.log"
-ww_times() { printf '%s\n' "$1" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z' | paste -sd' ' -; }   # <ends line> -> its times
+ww_times() { printf '%s\n' "$1" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z' | paste -sd' ' -; }
 WW_E4="$(ww_ends "$RW4")"
 expect_contains "WINDOW-3 with no delivered: time the ends line runs the window to now" "until now: the run's log holds no delivery yet" "$WW_E4"
 expect_eq "WINDOW-3a …and prints one time, the start: the last build row's landing, never an end" \
@@ -1115,7 +1006,6 @@ expect_eq "WINDOW-3c a release approval page is no end: the ends line still prin
   "2026-10-20T11:00:00Z|1" "$(ww_times "$WW_E4")|$(printf '%s\n' "$WW_E4" | grep -c 'until now')"
 expect_contains "WINDOW-3d …and the hand landing after the page is counted: the card does not stop the count" \
   "hand-holds: total=1 · by-hand=1 · " "$(ww_hh "$RW4")"
-# delivered as close-out writes it: step 9's event, its words the minute and the run, at that minute
 LOG_AT=2026-10-20T11:40:00Z bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_step_event "$2" 9 "delivered=2026-10-20T11:40Z wave-x"' _ \
   "$REPO/payload/scripts/lib" "$(ll_plan "$RW4")"
 ww_pub T10 hand 2026-10-20T11:40:30Z >> "$(ll_log "$RW4")"
@@ -1126,9 +1016,8 @@ expect_eq "WINDOW-3e with a delivered: time the ends line prints both ends, the 
 expect_contains "WINDOW-3f …and the count reaches through the delivered minute: the act at 11:40:30 counts, the one at 11:41 does not" \
   "hand-holds: total=2 · by-hand=2 · " "$(ww_hh "$RW4")"
 section "§MOVED: a finding moved to fixed is placed by its time against the landing it names"
-# A move to fixed (`finding-move … fixed <T>`'s event) written before <T> lands is the landing's own business, outside the
-# count; one written after <T> landed is a hand marking a fix, inside it. A move naming a row that has not landed cannot
-# be placed, and says so in `unplaced=`. The events stand after-first in the log, so a placement by line order reads them wrong.
+# A move to fixed written before <T> lands is the landing's own business, outside the count; one written after <T> landed is a hand
+# marking a fix, inside it. The events stand after-first in the log, so a placement by line order reads them wrong.
 # fails-when: a move a minute before its landing counts, or one a minute after does not.
 RW6="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW6")"
@@ -1154,15 +1043,12 @@ expect_contains "MOVED-3 a move the landing wrote (by=landing) is its settlement
   "fixed=1 · needs-you=0 · unplaced=0" "$(ww_hh "$RW9" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 
 section "§ORDER: the reader rule and the numbers re-renderer read one publish order"
-# Whether a row was written after the release is publish order: lib/units.sh `_units_publish_order` places each landed
-# row at its last landing line, and lib/line.sh `_line_release_landed` names the release row the numbers re-renderer
-# reads as landed. Both read the run's log through one parser, and the log here holds two landings alone: the release
-# row D7's and T2's, each its `published` event. fails-when: one reader is changed and
-# the other is not: the two disagree on the release row, or on which line came first.
+# The log here holds two landings alone: the release row's and T2's.
+# fails-when: one reader is changed and the other is not: the two disagree on the release row, or on which line came first.
 RW8="$(ll_world)"; WW_P8="$(ll_plan "$RW8")"
 awk '{ print } /^\| T2 \| 4 \| build / { print "| D7 | 7 | doc | the release | — | 10 | REQ-1 | CHANGELOG.md | — |" }' \
   "$WW_P8" > "$WW_P8.o" && mv "$WW_P8.o" "$WW_P8"
-ww_order() {  # <root> -> `<units' order, sorted>|<line's landed release row>`
+ww_order() {
   ( bionic_need units.sh units_rows || exit 9
     printf '%s|%s' "$(_units_publish_order "$(ll_plan "$1")" "$(units_rows "$(ll_plan "$1")")" | tr ' ' '\n' | LC_ALL=C sort | paste -sd' ' -)" \
       "$(_line_release_landed "$(ll_plan "$1")" "$(ll_log "$1")" 2>/dev/null)" )
@@ -1176,12 +1062,10 @@ expect_eq "ORDER-1 both readers read the release row's event as its landing, and
 expect_eq "ORDER-2 …and with the two lines swapped, T2 first, both still name D7 and units places T2 first" \
   "D7=2 T2=1|D7" "$(ww_order "$RW8")"
 section "§NUMBERS-JUDGE: the release numbers a landing past the release writes are the judge copy's release-note"
-# The judge is the commit the plan's release range starts from (here its `base-sha:`, the world having no tag). It
-# holds a release-note that prints the block one way; the accepted head's own copy prints one field more. A row landing
-# past the published release row has its numbers rendered by the judge's copy, the copy its release check compares
-# with, so the entry's block is the judge's output and never carries the head's field. fails-when: the renderer is
-# the plugin root's or the head's, so the landing is refused in the renderer's words or the block carries extra=1.
-nj_stub() {  # <extra field> -> a release-note stand-in: the heading, the head and instant line, one fenced line
+# The judge's copy of release-note prints the block one way and the accepted head's own copy one field more; a row landing past the
+# published release row has its numbers rendered by the judge's copy.
+# fails-when: the renderer is the plugin root's or the head's, so the landing is refused in the renderer's words or the block carries extra=1.
+nj_stub() {
   printf '%s\n' '#!/bin/bash' '[ "$1" = release-note ] || exit 2' \
     "printf '### The landing numbers\\n\\n\`landing-report --rows\` at %s on %s:\\n\\n\`\`\`\\nlandings: judge=1$1\\n\`\`\`\\n' \"\$3\" \"\$5\""
 }
@@ -1216,17 +1100,10 @@ expect_eq "(nj2) …and equals, line for line, what the judge's copy prints for 
 expect_absent "(nj2b) …never the head's field" "extra=1" "$NJ_BLOCK"
 
 section "§BORN-AT-8: past judgment only a fix born of a failing review lands; any other row is refused past-judgment"
-#
-# A run at step 8 that the judge can answer (rigor, scale, base-sha) carries a registered structure reading whose
-# newest result is fail, its record holding one finding to fix. T1 is born of that finding by the event task-add
-# writes; T2 is unborn, then regression-born; T3 is born of the same finding once T1 has answered it (a row's first
-# born event is its marker, so each marker is a row of its own).
-# FIXTURE FIDELITY: the reading and the markers are planted in the shapes `proof-add review` and `task-add --born` write
-# them (the replay drives the verbs themselves: tests/close-replay.test.sh §CLOSE); the landing is the writer's `ready`.
-# fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row
-# the born rule does not name: unborn (ba1), regression-born (ba2), born of a review no longer failing (ba4).
-ba_born() { LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/units.sh" && units_born_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:2}"; }   # <root> <row> <reason> <finding>, as task-add --born writes it
-ba_world() {  # -> a world at step 8: T1 born of rev.md#1, a failing structure reading of it newest
+# The reading and the markers are planted in the shapes `proof-add review` and `task-add --born` write them.
+# fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row the born rule does not name: unborn (ba1), regression-born (ba2), born of a review no longer failing (ba4).
+ba_born() { LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/units.sh" && units_born_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:2}"; }
+ba_world() {
   local r p h b
   r="$(ll_rworld)" || return 1
   p="$(ll_plan "$r")"; h="$(ll_head "$r")"; b="$(git -C "$r" rev-parse main)"
@@ -1239,8 +1116,8 @@ ba_world() {  # -> a world at step 8: T1 born of rev.md#1, a failing structure r
   seal_fixture "$p" "$(ll_log "$r")"; ba_born "$r" T1 "review S1 off" record/wave-x/rev.md#1 || return 1
   printf '%s' "$r"
 }
-ba_step() { bash "$REPO/payload/scripts/reader.sh" "$1" step 2>/dev/null | sed -n 's/^n=//p'; }   # <plan> -> the run's step
-ba_ready_rows() { ll_ev "$1" ready | sed -n 's/^[a-z]*\/v1|ev=ready|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//'; }   # <root>
+ba_step() { bash "$REPO/payload/scripts/reader.sh" "$1" step 2>/dev/null | sed -n 's/^n=//p'; }
+ba_ready_rows() { ll_ev "$1" ready | sed -n 's/^[a-z]*\/v1|ev=ready|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//'; }
 RB="$(ba_world)"; PB="$(ll_plan "$RB")"
 expect_eq "(ba0) precondition: the run reads step 8 and the judge reads structure failing on rev.md" "8|failing	record/wave-x/rev.md" \
   "$(ba_step "$PB")|$(bash -c '. "$1/proof.sh" && facts_state "$2" "$3"' _ "$REPO/payload/scripts/lib" "$PB" "$(ll_head "$RB")" 2>/dev/null \
@@ -1271,8 +1148,7 @@ expect_eq "(ba4) once T1 answered the review, a row born of the same finding is 
   "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'REFUSED reason=past-judgment why=current-8' && echo yes || echo no)"
 
 section "§INTEGRATE: an integrate row is told its own route, and a removed tree lets the tick land its record"
-# §BORN-AT-8's world at step 8, its tree row T3 made the integrate row. The tick lands a launched row only while the
-# fill's tree cell for it is empty (hooks/poker/tick.sh), so that cell is the tick's answer.
+# The tick lands a launched row only while the fill's tree cell for it is empty (hooks/poker/tick.sh), so that cell is the tick's answer.
 # fails-when: ready tells the integrate row to set the step back, or the tree cell outlives the tree's removal.
 awk '/^\| T3 \|/ { sub(/\| 4 \| build \|/, "| 8 | integrate |") } { print }' "$PB" > "$PB.n" && mv "$PB.n" "$PB"
 ll_verb "$RB" T3
@@ -1284,17 +1160,9 @@ expect_eq "(in3) the fill reads T3's tree while it stands" "integrate|.worktrees
 ( cd "$RB" && bash "$SPAWN" remove "$RB/.worktrees/T3" >/dev/null 2>&1 )
 expect_eq "(in4) …and none once it is removed, so the tick lands the row's record" "integrate|" "$(in_cell)"
 
-
 section "§KNOWN: the entry's Known limits are rendered from the plan's deferrals, by the verb, on the working branch"
-#
-# `known-limits-part <row>` renders the release entry's `### Known limits` from the plan's open deferrals: one bullet
-# per `deferred:` line whose priority is defer, its `stated=` sentence unescaped, in the order the lines were written.
-# The part replaces the entry's own and is committed on the working branch under the line's author, and the landing
-# record names the commit, so the release check's sentence scan reads it on the branch it judges.
-# FIXTURE FIDELITY: the plan names its release in frontmatter, as Step 0 writes it; the doc row is a person's edit that
-# task-add admits; each deferral is lib/proof.sh `proof_finding_event`'s for a rated finding, its sentence on it
-# (`\` and `"` escaped), as `finding-move … defer` writes it; the entry and the hand edit are
-# plain commits on the working branch, as a writer's landing and a person's edit make them.
+# `known-limits-part <row>` renders the release entry's `### Known limits` from the plan's open deferrals, one bullet per `deferred:`
+# line whose priority is defer, its `stated=` sentence unescaped, in the order written.
 # fails-when: a stated sentence is absent from the part, out of order, still escaped; a hand bullet survives, or
 # another entry's part changes; the part lands after The landing numbers; the commit is
 # not the line's, touches more than CHANGELOG.md, or no record line names it; a second render makes a commit; a
@@ -1302,8 +1170,8 @@ section "§KNOWN: the entry's Known limits are rendered from the plan's deferral
 KL_V=9.9.9
 KL_S1='The first limit says "quoted" words, unescaped.'
 KL_S2='The second limit is the one registered after it.'
-kl_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$REPO/payload/scripts/lib" "$@"; }   # <fn> [args…]
-kl_tip() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }   # <root>
+kl_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$REPO/payload/scripts/lib" "$@"; }
+kl_tip() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }
 # kl_part <root> -> the lines of the ## 9.9.9 entry's ### Known limits on the branch tip, heading excluded
 kl_part() {
   git -C "$1" show "$(kl_tip "$1"):CHANGELOG.md" 2>/dev/null | awk -v v="## $KL_V " '
@@ -1311,9 +1179,9 @@ kl_part() {
     inb && /^### / { inp = ($0 == "### Known limits"); next }
     inb && inp'
 }
-kl_heads() { git -C "$1" show "$(kl_tip "$1"):CHANGELOG.md" 2>/dev/null | awk -v v="## $KL_V " '/^## / { inb = (index($0, v) == 1); next } inb && /^### / { printf "%s%s", s, $0; s = "|" } END { print "" }'; }   # <root>
-kl_old() { git -C "$1" show "$(kl_tip "$1"):CHANGELOG.md" 2>/dev/null | awk '/^## 9\.9\.8 /, 0'; }   # <root> -> the older entry, whole
-kl_world() {  # -> root: release 9.9.9, its entry on wave/x, the doc row T3, two stated deferrals
+kl_heads() { git -C "$1" show "$(kl_tip "$1"):CHANGELOG.md" 2>/dev/null | awk -v v="## $KL_V " '/^## / { inb = (index($0, v) == 1); next } inb && /^### / { printf "%s%s", s, $0; s = "|" } END { print "" }'; }
+kl_old() { git -C "$1" show "$(kl_tip "$1"):CHANGELOG.md" 2>/dev/null | awk '/^## 9\.9\.8 /, 0'; }
+kl_world() {
   local r p
   r="$(ll_world)" || return 1; p="$(ll_plan "$r")"
   awk '{ print } /^working-branch: / && !d { print "release: '"$KL_V"'"; d = 1 }' "$p" > "$p.n" && mv "$p.n" "$p"
@@ -1376,7 +1244,7 @@ printf 'head=%s dirty=0\nGating: 3 passed, 2 failed\nFailed:\n    - a.test.sh\n 
 hl_lib proof_event "$HLP" kind=regression "head=$HL_F" evidence=record/wave-x/whole.log owed=a.test.sh,b.test.sh
 expect_eq "(hl0) precondition: before the landing the judge owes both suites at F" \
   "owed a.test.sh,b.test.sh" "$(hl_lib proof_state "$HLP" "$HL" | tr '\t' ' ')"
-hl_own() { awk '/^## / { s = $0 } s == "## Tasks" && /^\| T1 \|/' "$1"; }   # <plan> -> T1's row
+hl_own() { awk '/^## / { s = $0 } s == "## Tasks" && /^\| T1 \|/' "$1"; }
 HL_OWN="$(hl_own "$HLP")"
 ll_launch "$HL" T1 a.test.sh
 ll_verb "$HL" T1
@@ -1411,7 +1279,7 @@ awk '!/^working-branch: /' "$NBP" > "$NBP.n" && mv "$NBP.n" "$NBP"
 printf 'tree/v1|path=%s|plan=%s|row=T1|worker=wx-T1|spawned-by=%s|at=2026-10-04T00:06:00Z\n' "$NB/.worktrees/T1" "$NBP" "$WORLD_SID" \
   > "$(git -C "$NB/.worktrees/T1" rev-parse --absolute-git-dir)/bionic-tree"
 nb_run() { ( bionic_need run.sh plan_working_branch || exit 9; line_tree_run "$NB/.worktrees/$1" "$NB" "$WORLD_SID"
-  printf '%s|%s|%s' "$?" "$LINE_RUN_WHY" "$(run_no_branch_why "$NBP")" ) 2>&1; }   # <row> -> rc|the landing's words|run.sh's
+  printf '%s|%s|%s' "$?" "$LINE_RUN_WHY" "$(run_no_branch_why "$NBP")" ) 2>&1; }
 expect_eq "(nb0) precondition: the plan names no working branch and T1's tree has its own record naming the plan" "0|$NBP" \
   "$(/usr/bin/grep -c '^working-branch: ' "$NBP")|$(line_field "$(worktree_tree_record "$NB/.worktrees/T1")" plan)"
 expect_eq "(nb1) a tree with its own record is refused in the run library's words, the bytes the refusal has carried" \
@@ -1423,9 +1291,6 @@ expect_eq "(nb3) the publish ask and the closed-unmerged ask are made by one mak
   "$(line_ask_key pr 'wave/x-1.a_b c')|$(line_ask_key pr-closed 'wave/x-1.a_b c')|$(line_merge_ask_key 'wave/x-1.a_b c')"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
-# The world refuses a directory inside a checkout so that no fixture's git acts on a real repository. A suite that went
-# on past that refusal names its world by an empty path, and a git call on an empty -C path runs in the directory the
-# suite started in: there a commit of every tracked change is a commit to the checkout. So the refusal ends the suite.
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
 git -C "$WL_CO" init -q && printf 'a\n' > "$WL_CO/f" && git -C "$WL_CO" add f \

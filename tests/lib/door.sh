@@ -1,72 +1,20 @@
 # tests/lib/door.sh — the door fixture: a repository that carries the declared release check's whole closure,
 # so a test pushes a landing through the real door and the check that judges it is the repository's own copy.
-#
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR names the tree under test
 #     . "$(dirname "$0")/lib/assert.sh"
 #     . "$(dirname "$0")/lib/door.sh"               # sources tests/lib/world.sh when no world is open
-#
-# THE INTERFACE (every door suite builds on these; their names, arguments and output are the contract):
-#
-#   door_world <dir>               builds the fixture repository at <dir> (absent or empty, under WORLD_ROOT) and
-#                                  prints one line, `<root> <accepted head>`: the physical path and the 40-hex head
-#                                  of the working branch `wave/x`, checked out at <root>. Build it once per suite.
-#   door_world_single <dir>        the same fixture, its plan at `rigor: single`: the run a single-rigor review reads,
-#                                  where one critic answers the evidence question and no auditor is dealt.
-#   door_project <dir>             the same repository, its config and record directory, with no plan and no session
-#                                  bound: the project a fresh run starts in, before its planner writes a page.
-#   door_copy <root> <dir>         copies a built fixture to <dir>, binds the copy's own plan, and prints the same
-#                                  line for the copy. A section that changes the fixture changes a copy.
-#   door_piece <root> <row>        cuts the tree <root>/.worktrees/<row> on `wt/<row>` off the accepted head, with
-#                                  its `.bionic` link, records its tree event in the run's log through the writer the
-#                                  create verb records it with (lib/worktree.sh `worktree_tree_event`, by `dw-<row>`), and
-#                                  prints its path. The plan's rows are T1 and T2.
-#   door_release <root> <tree>     commits the release in <tree>: CHANGELOG.md gains the DOOR_VERSION entry whose
-#                                  landing numbers `release-note` renders at the accepted head, and plugin.json
-#                                  carries DOOR_VERSION. Prints the instant the numbers were rendered for. DOOR_RUNNER
-#                                  names the function that runs release-note, door_run's arguments and results.
-#   door_run <root> <cmd> [args]   runs <cmd> from <root> as the bound session, with every exported variable that
-#                                  names the tree under test unset and PATH stripped of it. Sets DOOR_OUT
-#                                  (stdout and stderr) and DOOR_RC.
-#   door_land <root> <tree> [why]  lands <tree> by hand through the tree under test's door, as door_run runs it:
-#                                  `spawn-worktree.sh land <tree> --by-hand --reason <why>`. Sets DOOR_OUT and DOOR_RC.
-#   door_readers <root> <commit>   writes a green verdict for each reader of the release set (lib/proof.sh
-#                                  `_proof_release_readers`) at <commit> through lib/line.sh's writer, as the release
-#                                  row's ready over them records them: the fixture holds none of those suites.
-#   door_seen                      prints the sentinel file's lines, one per run of the fixture's check:
-#                                  `pwd=<physical cwd> script=<physical path of the script that ran>`.
-#
-#   DOOR_VERSION, DOOR_NAME, DOOR_SEEN, DOOR_PLAN_REL: the release the plan names, the one entry in the names list,
-#   the sentinel file, and the plan's path under <root>. DOOR_BRANCH, the working branch, is `wave/x` unless a caller
-#   sets it before sourcing this file.
-#
-#   DOOR_LIVE_ROW=1, set for a door_world call, gives the plan the one live criterion a planner writes for a run's close:
-#   a close row T9 at step 9 and an Eval design row of a second requirement whose eval is `landing-report --hand-holds`
-#   at the close, of live type. It is owed at the close, which proves it. Unset, the plan is as before.
-#
-# WHAT THE FIXTURE HOLDS, at its accepted head, committed: hooks/ and payload/scripts/ copied whole from the tree
-# under test, with the payload/hooks link; tests/run.sh and tests/lib/ whole, so the check and the name scan are
-# the copies a relative `bash tests/lib/release-check.sh` opens there; tests/RUBRIC.md, which the landing's copy of
-# tests/lib/lint.sh reads to judge a changed suite's header, and without which it refuses to judge; CHANGELOG.md as the tree under test's HEAD
-# commits it, the real file of more than a pipe's buffer, never a filler; payload/.claude-plugin/plugin.json.
-# THE RELEASE HAS ROOM: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment
-# characters), which the accepted head removes, so a piece may grow either size by up to 400 and land.
-# Ignored and so never landed: .bionic/config.yaml declaring `release-check: bash tests/lib/release-check.sh
-# <list>`, the list a file beside <dir>, outside every checkout, and the check's files as bionic declares its own,
-# `release-check-files:`; the bound plan, a page at version 15, with `release: DOOR_VERSION`,
-# `working-branch: wave/x`, `base-sha:` the release (the release range is what lands after it), and rows T1
-# (build) and T2 (the release) in nine cells. The plan is a planner's Step-3 state, so it also carries what only the
-# planner writes and no verb creates: `rigor: double` (`single` from door_world_single) and `scale: wave`, without
-# which the judge cannot deal the readings a run owes, and one `## Eval design` row, whose criterion the walk's proof
-# and the evidence review discharge. The run's log, beside the record, holds steps 1 to 4, the plan's approval and
-# each row's dispatch. Every later state of the run is a verb's.
-#
-# WHICH COPY RAN. The fixture's committed release-check.sh carries one line more than the tree under test's, after
-# its shebang: when DOOR_SEEN names a file, it appends where it ran and which script it is. A run of the tree
-# under test's copy, or of a piece's rewritten copy, appends nothing, so a test that reads the sentinel tells the
-# copies apart. The door itself, spawn-worktree.sh and session-poker.sh, is the tree under test's: it is the code
-# under test, as an installed plugin is to a project.
-#
-# bash 3.2 (ADR-001).
+# door_world <dir> builds the fixture repository at <dir> and prints `<root> <accepted head>`, the physical path and 40-hex head of the
+# working branch `wave/x`; door_world_single: its plan at `rigor: single`; door_project: no plan, no session bound; door_copy <root>
+# <dir>: a built fixture copied, its own plan bound. door_piece <root> <row> cuts <root>/.worktrees/<row> on `wt/<row>` off the
+# accepted head and prints its path (rows T1, T2); door_run <root> <cmd> [args] runs <cmd> as the bound session with the variables
+# naming the tree under test unset and PATH stripped of it, setting DOOR_OUT and DOOR_RC; door_land <root> <tree> [why] lands by hand
+# through the door. DOOR_VERSION, DOOR_NAME, DOOR_SEEN, DOOR_PLAN_REL, DOOR_RUNNER, DOOR_BRANCH and DOOR_LIVE_ROW=1 are the knobs.
+# The fixture commits hooks/, payload/scripts/, tests/run.sh, tests/lib/ and tests/RUBRIC.md from the tree under test, so a relative
+# `bash tests/lib/release-check.sh` opens the fixture's own copy, which carries one line more after the shebang: it appends where it
+# ran when DOOR_SEEN names a file. The door itself, spawn-worktree.sh and session-poker.sh are the tree under test's. The release has
+# room: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment characters), which the accepted head
+# removes. Never landed: .bionic/config.yaml declaring `release-check:` and the bound plan (version 15, rows T1 build and T2
+# release, one `## Eval design` row).
 
 if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
   echo "door.sh: BIONIC_SCRIPTS_DIR is unset — source tests/lib/resolve-roots.sh first" >&2
@@ -81,7 +29,6 @@ if ! type -t bound_marker >/dev/null 2>&1; then
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh" || return 1
 fi
 
-# A maker here that cannot make its fixture stops the suite that asked for it (tests/lib/maker-stop.sh).
 [ -r "${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" ] && . "${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" \
   || { echo "door.sh: cannot load ${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" >&2; return 1 2>/dev/null || exit 1; }
 
@@ -104,12 +51,10 @@ _door_inside() {  # <path> -> 0 when it lies under WORLD_ROOT
   return 1
 }
 
-# A fixture that cannot be built stops the suite, with one line naming the maker the suite called.
 door_world() { _door_world door_world double "${1:-}" || maker_stop door_world "no fixture at '${1:-}'"; }          # <dir> -> `<root> <accepted head>`
 door_project() { _door_world door_project none "${1:-}" || maker_stop door_project "no fixture at '${1:-}'"; }        # <dir> -> the same, with no plan and no binding
 door_world_single() { _door_world door_world_single single "${1:-}" || maker_stop door_world_single "no fixture at '${1:-}'"; }   # <dir> -> the same, at `rigor: single`
 
-# _door_world <name> <rigor> <dir> -> the fixture at <dir>, its plan at <rigor>; <name> heads every refusal
 _door_world() (
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
   local src="$BIONIC_SCRIPTS_DIR" me="$1" rigor="$2" dir="${3:-}" root list head rel plan
@@ -121,7 +66,6 @@ _door_world() (
   [ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" = "$root" ] \
     || maker_stop "$me" "git's toplevel is not $root"
   git -C "$root" symbolic-ref HEAD refs/heads/main || exit 1
-  # The repository's own identity: a hand landing records `by=` from it, so no person's name reaches the record.
   git -C "$root" config user.name door && git -C "$root" config user.email door@example.invalid \
     && git -C "$root" config commit.gpgsign false || exit 1
 
@@ -132,7 +76,6 @@ _door_world() (
     && cp "$src/payload/.claude-plugin/plugin.json" "$root/payload/.claude-plugin/plugin.json" \
     && ln -s ../hooks "$root/payload/hooks" || exit 1
   git -C "$src" show HEAD:CHANGELOG.md > "$root/CHANGELOG.md" || exit 1
-  # The sentinel, one line after the shebang: it runs before the check can exit, and only when DOOR_SEEN is set.
   awk 'NR == 1 { print; print "[ -z \"${DOOR_SEEN:-}\" ] || printf '\''pwd=%s script=%s\\n'\'' \"$(pwd -P)\" \"$(cd \"$(dirname \"$0\")\" && pwd -P)/${0##*/}\" >> \"$DOOR_SEEN\""; next } { print }' \
     "$src/tests/lib/release-check.sh" > "$root/tests/lib/release-check.sh" || exit 1
   printf '.bionic\n.bionic/\n.worktrees/\n' > "$root/.gitignore"
@@ -158,8 +101,6 @@ _door_world() (
 )
 
 # _door_page15 <plan> <head> <rigor> -> the run's page at 15: the header, its rows in nine cells and the Eval design,
-# no state or matrix section; what those held is its log's, beside the record (steps 1 to 4, the plan's approval, each
-# row's dispatch). DOOR_LIVE_ROW's close row is a row of the page, and its criterion an Eval design row of live type.
 _door_page15() {
   local lr="" le=""
   [ "${DOOR_LIVE_ROW:-}" != 1 ] || { lr='
@@ -260,7 +201,7 @@ door_land() {  # <root> <tree> -> DOOR_OUT, DOOR_RC: the tree landed by hand thr
   door_run "$1" bash "$DOOR_SPAWN" land "$2" --by-hand --reason "${3:-door fixture}"
 }
 
-door_readers() {  # <root> <commit>
+door_readers() {
   bash -c '. "$1/line.sh" && . "$1/proof.sh" || exit 1; for s in $(_proof_release_readers); do line_event "$2" verdict row=T2 "commit=$3" "suite=$s" result=green log=- admitted=1000 width=- || exit 1; done' \
     _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1/$DOOR_PLAN_REL" "$2"
 }
