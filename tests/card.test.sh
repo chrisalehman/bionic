@@ -1289,7 +1289,7 @@ section "§WHOLE-RUNS: the Step-3 card shows each planned whole run, their count
 # naming no whole run draws its card.
 WR_PLAN="${CARD_SANDBOX}/wave-05-flock.plan.md"
 wr_plan() {  # <header lines> <marks: ' · point' or ''> -> WR_PLAN
-  printf -- '---\nworking-branch: wave/05-flock\nintegration-branch: main\ncanonical_sdlc_version: 15\nbase-sha: abc1234\n%s---\n\n# flock wave 5 · plan\n\n## Goal\n\nTwo whole runs.\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' "$1" > "$WR_PLAN"
+  printf -- '---\nworking-branch: wave/05-flock\nintegration-branch: main\ncanonical_sdlc_version: 15\nbase-sha: abc1234\nfix-forecast: 3\n%s---\n\n# flock wave 5 · plan\n\n## Goal\n\nTwo whole runs.\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' "$1" > "$WR_PLAN"
   printf '| %s | 4 | %s | %s. %s | %s | %s | REQ-1 | %s | — |\n' \
     T1 build 'Parse the ledger' 'It is parsed.' — 30 lib/a.sh  T2 build 'Join the rows' 'They join.' — 30 lib/b.sh \
     T5 test 'The first run' "It runs whole.$2" 'T1, T2' 45 record/T5.md  T6 build 'Fold the rows' 'They fold.' T5 30 lib/c.sh \
