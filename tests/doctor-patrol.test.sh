@@ -1,27 +1,11 @@
 #!/bin/bash
 # tests/doctor-patrol.test.sh — doctor.sh's PATROL section.
 #
-# THE CONTRACT UNDER TEST. Doctor's Patrol section shows each live session of
-# this project: its watch row, then `✓ session <short> · <n> open dispatches`,
-# or the launches its roster never saw — and `– none running` when there is none.
-#
-# EXECUTED, NOT SOURCED — doctor.sh's own header states this is the only
-# supported mode ("Executed, never sourced"), so this suite drives the real
-# script exactly the way a user's shell would, through the one seam
-# lib/patrol.sh already offers every caller: BIONIC_CLAUDE_HOME. A fixture
-# claude-home carries a `sessions/<id>.json` naming a REAL live process (a
-# spawned `sleep`, so `kill -0` succeeds the way it would for an actual CLI)
-# and that session's own transcript, where each launch is a recorded tool_use. A fixture repo
-# supplies the roster file patrol_roster_state reads directly off disk — no
-# session-poker, no cron table, nothing that needs a live CLI.
-#
-# This suite covers only the Patrol section, scoped the way tests/rc-item.test.sh scopes
-# to one setup-managed item rather than re-fingerprinting the world.
-#
-# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below
-# (tests/assert-helper-race.test.sh): containment is bash `[[ == * ]]`
-# in-process, and the one `awk` extraction below reads to EOF rather than
-# closing early.
+# Each live session of this project: its watch row, then `✓ session <short> · <n> open dispatches`, or the launches its
+# roster never saw, and `– none running` when none. Executed, not sourced, through lib/patrol.sh's seam
+# BIONIC_CLAUDE_HOME: a fixture claude-home carries a `sessions/<id>.json` naming a real live process (a spawned
+# `sleep`) and that session's transcript, where each launch is a recorded tool_use; a fixture repo supplies the roster.
+# No `printf | grep -q` below (tests/assert-helper-race.test.sh).
 #
 # Usage: bash tests/doctor-patrol.test.sh
 
@@ -48,23 +32,15 @@ trap cleanup EXIT
 
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 
-# fixture builders
 
-# A live process this machine's `kill -0` will actually find, the same way a
-# real CLI session's pid does. SETS $LIVE_PID RATHER THAN PRINTING IT — a
-# `$(...)` command substitution runs in its own subshell, and on this machine
-# a background job started inside one dies the instant that subshell exits.
-# Called plain, never captured.
+# Sets $LIVE_PID rather than printing it: a background job started inside `$(...)` dies with the subshell. Call it plain.
 spawn_live_pid() {
-  # 3600, not 100: the fixture must outlive the SUITE, not a case — under load this suite
-  # runs for minutes, and a fake session whose process has exited before the case that reads
-  # it is honestly reported dead. The EXIT trap kills every one of these; nothing waits on them.
+                # 3600, not 100: the fixture must outlive the suite, not a case.
   sleep 3600 &
   LIVE_PID=$!
   LIVE_PIDS="${LIVE_PIDS} ${LIVE_PID}"
 }
 
-# A claude-home with one live session named in sessions/<sid>.json.
 make_claude_home() {  # <sid> <pid> <cwd> -> claude-home dir on stdout
   local sid="$1" pid="$2" cwd="$3" dir
   dir="$(mktemp -d -p "$TMP")"
@@ -75,8 +51,6 @@ make_claude_home() {  # <sid> <pid> <cwd> -> claude-home dir on stdout
   printf '%s' "$dir"
 }
 
-# A claude-home with no live sessions at all — patrol_live_sessions() returns
-# nothing without even a `sessions/` directory to look in.
 make_empty_claude_home() {
   mktemp -d -p "$TMP"
 }
@@ -85,8 +59,6 @@ transcript_of() {  # <claude-home> <sid>
   printf '%s/projects/-fixture-proj/%s.jsonl' "$1" "$2"
 }
 
-# The roster file patrol_roster_state() reads straight off disk — no session-
-# poker, no live process, just the append-only shape the wall itself writes.
 make_repo_with_roster() {  # <sid> <open-names...> -- <closed-names...> -> repo dir on stdout
   local sid="$1" dir nm; shift
   dir="$(mktemp -d -p "$TMP")"
@@ -95,23 +67,10 @@ make_repo_with_roster() {  # <sid> <open-names...> -- <closed-names...> -> repo 
   local mode=open
   for nm in "$@"; do
     if [ "$nm" = "--" ]; then mode=closed; continue; fi
-    # NO INVENTED FIELD: `roster_row` refuses a key no production writer emits, so a
-    # fixture cannot invent a field the fleet has no reader for.
     roster_row_fixture status=intended session="$sid" name="$nm" >> "$f"
-    # THE MARKER IN THE SHAPE ITS ONE ORIGINATOR WRITES IT, `state=` and all
-    # (hooks/landing-gate.sh's `SWEPT_SCHEMA` printf). A closing marker says
-    # `state=MET`; a marker that says anything else is a contract the sweep
-    # judged UNMET, and those travel — `adopt_copy_marker` copies a
-    # predecessor's verdict verbatim onto a successor's roster. A fixture that
-    # wrote no `state=` at all could not tell the two apart, which is precisely
-    # the distinction `patrol_roster_state` makes.
-    #
-    # AND THE ACK THAT ACTUALLY CLOSES IT. A MET marker records that
-    # a landing was seen, not that the agent left, so it closes nothing on its own:
-    # `patrol_roster_state` asks `roster_open_names`, which closes a name only on a sweeper
-    # ledger ack stamped after the row's `launched_at=` (the fixture writer's default,
-    # 2026-09-02T00:00:00Z). The marker stays because it is what a landed row carries; the ack
-    # is what a closed one carries.
+                                # `state=MET` closes (hooks/landing-gate.sh `SWEPT_SCHEMA`); anything else is UNMET and travels
+                                # (`adopt_copy_marker`). A MET marker records a landing, not that the agent left: `roster_open_names` closes a
+                                # name only on a sweeper ledger ack stamped after the row's `launched_at=`.
     if [ "$mode" = "closed" ]; then
       swept_marker_write "$f" 2026-08-27T00:00:01Z "$sid" "$nm" a000 MET
       ack_write "$dir/.bionic/tmp/sweeper-${sid}.state" 2026-09-02T01:00:00Z "$sid" "$nm"
@@ -120,17 +79,12 @@ make_repo_with_roster() {  # <sid> <open-names...> -- <closed-names...> -> repo 
   printf '%s' "$dir"
 }
 
-# THE SWEEPER LEDGER'S ACK LINE, in its writer's shape (hooks/session-sweeper.sh `ack`).
 ack_write() {  # <ledger> <at> <sid> <name>
   [ -f "$1" ] || printf '# bionic session sweeper ledger — schema sweeper-ledger/v1 — machine-local, safe to delete\n' > "$1"
   printf 'sweeper-ledger/v1|event=ack|at=%s|epoch=0|pid=1|session=%s|name=%s|by=patrol|reason=landed\n' \
     "$2" "$3" "$4" >> "$1"
 }
 
-# A repo whose session never wrote a roster at all — the state this suite's
-# Sections 7 and 9 are about, and the one lib/patrol.sh reports as
-# `present=no|rows=0|open=0`. `make_repo_with_roster` called with no names
-# produces the same tree; this builder names it.
 make_repo_without_roster() {  # -> repo dir on stdout
   local dir
   dir="$(mktemp -d -p "$TMP")"
@@ -138,19 +92,9 @@ make_repo_without_roster() {  # -> repo dir on stdout
   printf '%s' "$dir"
 }
 
-# ONE LAUNCH, AS THE TRANSCRIPT RECORDS IT: the `Agent` tool_use lib/patrol.sh's
-# scan counts (`_patrol_scan_jq`, the `A` record) plus the ordinary tool_result
-# it joins to.
-#
-# THE RESULT IS BENIGN ON PURPOSE. A refusal is credited only when a tool_result
-# carrying `PreToolUse:Agent hook error:` joins BY tool_use_id to an `Agent`
-# tool_use (`_patrol_join_awk`) — the join, not the marker, is the rule — so
-# these launches land in `dispatched=` and none of them in `refused=`, and the
-# `blind=` arithmetic under test is `agents - rostered - 0`.
-#
-# `isSidechain:false` and no `agent_id` key anywhere in the entry: both are what
-# the scan's two main-thread filters test, and a fixture that failed either would
-# be counted as somebody else's turn and vanish from the tally.
+# One launch as the transcript records it: the `Agent` tool_use the scan counts (`_patrol_scan_jq`) plus a benign
+# tool_result (a refusal needs `PreToolUse:Agent hook error:` joined by tool_use_id), so these land in `dispatched=`,
+# none in `refused=`. `isSidechain:false` and no `agent_id` are what the main-thread filters test.
 plant_agent_dispatch() {  # <transcript> <tool_use_id>
   local t="$1" tid="$2"
   jq -nc --arg id "$tid" \
@@ -166,20 +110,9 @@ plant_agent_dispatch() {  # <transcript> <tool_use_id>
     >> "$t"
 }
 
-# the tool directory: the fixture's, not the machine's
 
-# A HERMETIC SUITE MUST NOT READ THE MACHINE IT RUNS ON. Doctor asks `claude plugin list`, `claude mcp get`,
-# `npm list -g`, `pnpm store path`, `uv --version` and `notebooklm --version`; on the runner's PATH each would run
-# the real tool, what the page prints would depend on what the developer has installed, and each launch would pay
-# for those tools' start-up. So, as in the two sister suites (doctor-version, doctor-reads), the doctor is launched
-# on a PATH replaced by a fixture directory.
-#
-# WHAT IS IN IT. Only programs doctor itself RUNS (and the ones this suite's fixtures rely on under it),
-# symlinked from the real ones, the list the sister suites carry. NOTHING doctor only ASKS ABOUT is in it:
-# not `claude`, `npm`, `brew`, `notebooklm`, `pnpm`, `uv`, and no stub for them either. Every one is simply
-# absent, which is a state doctor renders (a missing dependency, "claude CLI is not on PATH"), and which no
-# row below reads except T37. PATH is REPLACED, never prepended: a prefixed PATH still finds the real tools
-# for anything the directory lacks.
+# Doctor runs on a PATH replaced by a fixture directory holding only programs it RUNS, so the real `claude`, `npm`, `brew`,
+# `notebooklm`, `pnpm` and `uv` are never reached (doctor renders them missing).
 _TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
 sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
 sleep dirname basename realpath id ps df sysctl vm_stat git strings"
@@ -193,54 +126,25 @@ for _t in $_TOOLS_REAL; do
   else _TOOLS_MISSING="${_TOOLS_MISSING}${_TOOLS_MISSING:+ }${_t}"; fi
 done
 
-# THE SHELL RC AND HOME ARE FIXTURES, NOT THE MACHINE'S: the host's would print host-derived lines (the shell
-# proxy row, the renderer and browser rows) that no row here reads. An empty rc, as the sister suites carry.
 FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
-# driving doctor
 
-# THE PROBE BOUND IS 15 SECONDS, THE DOCTOR'S OWN DEFAULT, ON EVERY LAUNCH. No row here is about a probe that
-# hangs: `_patrol_scan` (lib/patrol.sh) runs its jq over the session's transcript under `detect_bounded` at this
-# bound, and a scan cut short returns nothing, so the session has no Patrol job and the page drops it whole. A
-# fixture's bound must not decide a row that is not about the bound, and `detect_bounded` returns within a tenth
-# of a second of the probe ending, so a generous bound costs a fast probe nothing.
-#
-# DOCTOR IS ALWAYS RUN FROM INSIDE THE PROJECT IT IS DIAGNOSING, because that is
-# the only thing that makes its answer addressable: `project_root "$PWD"` is
-# doctor's `DOCTOR_ROOT`, and the Patrol section reports on the sessions belonging
-# to THAT root. So the cwd is an argument, the fixture repo the session under test lives in: a
-# doctor inheriting the runner's own cwd, while every fixture session names a `/var/folders/...`
-# project, would pass only by filtering on nothing.
+# The probe bound is 15 seconds, doctor's default: a scan cut short makes the page drop the session whole. Doctor runs
+# inside the project it diagnoses (`project_root "$PWD"` is `DOCTOR_ROOT`), so the cwd is the fixture repo.
 run_doctor() {  # <claude-home> <project-cwd>
   ( cd "$2" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" \
       BIONIC_CLAUDE_HOME="$1" BIONIC_PLUGIN_ROOT="$PAYLOAD" BIONIC_DOCTOR_PROBE_SECONDS=15 \
       bash "$DOCTOR_SH" < /dev/null 2>&1 )
 }
 
-# The PATROL section alone — from its bare header to end of output, which is
-# where the default (no --updates) run ends.
 patrol_block() {  # <full-output>
   printf '%s\n' "$1" | awk '/^PATROL$/{f=1} f'
 }
 
-# THE FILTERED RUN (BIONIC_DOCTOR_ONLY, doctor.sh's test seam). Same fixture, same environment, but the
-# doctor gathers and prints only the sections this suite reads: the "→" fix lines the Patrol and project
-# gathers raise, PATROL, and PROJECT. It skips the dependency sweep and the CLI's plugin listing, which
-# are most of a whole run (measured at about 7 s of 12) and read nothing from the project.
-#
-# A ROW MAY USE IT ONLY IF every line it asserts on is one of those three. The header verdict and its
-# problem count, the three tables, RESOURCES and the "Nothing to do" line are NOT printed by a filtered
-# run, so a row on any of them (57-78's count and attestation rows, 67-71) runs the whole doctor. A row
-# that asserts a fix line ABSENT may use it only because that line has one producer in doctor.sh, a single
-# `fix` call; a line a filtered run could not produce would turn the absence into a pass over air. Section
-# 9 below checks the other half: that the filtered page's PATROL..end block is the whole page's.
-#
-# EVERY SECTION KEEPS A WHOLE RUN, `run_doctor`, because a defect at the doctor's entry point (option
-# parsing, the library sourcing, the address resolution) is only seen by a row that executes the real
-# page: Sections 1-11 and 16 run it for every fixture; in 12 the first of three, in 13 the first of
-# three, in 14 the first of three, in 15 the first of four and in 17 the first of five do, and the rest of
-# each use this.
+# BIONIC_DOCTOR_ONLY, doctor.sh's test seam: prints only the Patrol and project fix lines, PATROL and PROJECT, skipping
+# the dependency sweep (about 7 s of 12). A row may use it only if every line it asserts on is one of those, or asserts
+# a fix line ABSENT whose producer is a single `fix` call. Every section keeps one whole run, `run_doctor`.
 run_doctor_only() {  # <claude-home> <project-cwd>
   ( cd "$2" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" BIONIC_DOCTOR_ONLY="PATROL,PROJECT,FIXES" \
       BIONIC_CLAUDE_HOME="$1" BIONIC_PLUGIN_ROOT="$PAYLOAD" \
@@ -257,13 +161,8 @@ PB1="$(patrol_block "$OUT1")"
 expect_match    "1: the fallback line prints" "*none running*" "$PB1"
 expect_no_match "2: no session line prints alongside the fallback" "*session*" "$PB1"
 
-# T37: THE POINT OF THE TOOL DIRECTORY ABOVE. OUT1 is a whole run, so it ran the dependency sweep and the
-# CLI's plugin listing, the part that asks the six host tools. It is read for each tool's absence rather than
-# its presence: a tool reached through the host's PATH prints as installed (a version, `present`), a tool the
-# directory withholds prints as absent or as the PATH cause doctor names. `brew` is asked only by the
-# `--updates` page, so it is read from the directory itself, as the sister suites' T0b reads it. The row is
-# built so that it cannot pass over air: a directory missing a real program it must carry, or a page with no
-# THIRD PARTY table to read, is itself a leak.
+# T37: OUT1 is read for each host tool's absence; `brew` is asked only by the `--updates` page, so it is read from the
+# directory itself. A directory missing a real program, or a page with no THIRD PARTY table, is itself a leak.
 _dep_row() {  # <name> <page> — the THIRD PARTY row that names it
   printf '%s\n' "$2" | awk -v n="$1" '$2 == n'
 }
@@ -288,9 +187,6 @@ section "Section 2: one live Patrol, one open dispatch (singular)"
 SID2="cccccccc-1111-2222-3333-444455556666"
 SHORT2="${SID2%%-*}"
 spawn_live_pid; PID2="$LIVE_PID"
-# THE SESSION'S cwd MUST BE THE FIXTURE REPO, not a decorative path — it is
-# what patrol_roster_state() resolves the roster file's location from
-# (lib/patrol.sh:369, _patrol_repo_root on the session's own cwd).
 REPO2="$(make_repo_with_roster "$SID2" beta -- alpha)"
 HOME2="$(make_claude_home "$SID2" "$PID2" "$REPO2")"
 TR2="$(transcript_of "$HOME2" "$SID2")"
@@ -304,11 +200,6 @@ expect_match "3: the running Patrol prints session · singular open dispatch" \
 expect_no_match "4: 'dispatches' (plural) does not also appear on that line" \
   "*1 open dispatches*" "$PB2"
 
-# The five deleted detail classes, checked as absences BESIDE the positive
-# assertions above on the SAME fixture and the SAME extractor
-# (.claude/rules/test-harness.md, "Anti-vacuity") — this is not an empty-fixture
-# vacuous negative, it is a section proven non-empty (3/4 above) that must not
-# also carry the retired detail.
 expect_no_match "5: the reconstruction narrative header is gone" \
   "*reconstructed from the transcript*" "$PB2"
 expect_no_match "9: the interval-provenance detail is gone" "*came from the poker*" "$PB2"
@@ -317,14 +208,9 @@ expect_no_match "11: the this-repo cwd detail is gone" "*this repo*" "$PB2"
 
 section "Section 7: a firing Patrol with NO roster file and launches in the transcript"
 
-# THE DEFECT THIS SECTION OWNS: a session whose launch-time hook was never registered — hooks do
-# not survive a continue, a /clear+resume or a /reload-plugins — writes no roster file, and a
-# doctor that renders the ABSENCE of the record as the NUMBER zero prints `✓ session … · 0 open
-# dispatches` while agents run. lib/patrol.sh has both facts (`patrol-roster/v1 … present=no`,
-# `patrol-wall/v1 … blind=N`), and the renderer must read them.
-#
-# THE ROW KEEPS ITS ✓. The session is live; the roster is the thing that is missing,
-# and that is what the text says.
+# A session whose launch-time hook never registered (hooks do not survive a continue, /clear+resume or /reload-plugins)
+# writes no roster, and a doctor rendering that absence as zero prints `✓ session … · 0 open dispatches` while agents
+# run. The renderer must read `patrol-roster/v1 … present=no` and `patrol-wall/v1 … blind=N`; the row keeps its ✓.
 
 SID7="ffffffff-1111-2222-3333-444455556666"
 SHORT7="${SID7%%-*}"
@@ -342,24 +228,15 @@ PB7="$(patrol_block "$OUT7")"
 
 expect_match "27: an absent roster is rendered as absent, not as a count" \
   "*✓ session ${SHORT7} · roster absent — launches unrecorded*" "$PB7"
-# THE LIE, WALLED. Not "the number is right" — the claim itself is
-# withdrawn, because a session with no roster has no open-dispatch count to make.
 expect_no_match "28: and the row makes no open-dispatch claim at all" \
   "*open dispatch*" "$PB7"
-# ALL THREE, AND THE WINDOW IS WHY THAT IS STILL THE RIGHT NUMBER. `blind` is counted
-# from the roster's own birth — and with no roster on disk there is no window. These launches
-# carry no `timestamp` field at all, which both readers treat as in-window (the
-# alternative, dropping undatable entries, would silently shrink every count on a
-# transcript shape neither reader has seen). Section 12 is where a DATED transcript
-# separates the two behaviours; here the count is the whole transcript because the
-# transcript has nothing to scope by, and that is the fallback the window must not disturb.
+# All three: `blind` counts from the roster's birth, and these launches carry no `timestamp`, which both readers treat
+# as in-window; Section 12 separates the two with dated launches.
 expect_match "29: an undatable transcript is counted whole — the fix line names all three" \
   "*session ${SHORT7}: 3 launches unrostered → re-invoke /bionic:canonical-sdlc*" "$OUT7"
 
 section "Section 9: one cure, two surfaces — and the column budget"
 
-# The second surface: a firing Patrol whose roster is present and holds one of three launches, so
-# its fix line counts two unrostered.
 SID8="aaaaaaaa-9999-2222-3333-444455556666"
 spawn_live_pid; PID8="$LIVE_PID"
 REPO8="$(make_repo_with_roster "$SID8" beta)"
@@ -373,10 +250,7 @@ plant_agent_dispatch "$TR8" "toolu_a3"
 OUT8="$(run_doctor "$HOME8" "$REPO8")"
 PB8="$(patrol_block "$OUT8")"
 
-# ONE CURE, ONE SURFACE: the cure doctor prints and the row it prints
-# it beside come from ONE record, `patrol-wall/v1`, whose schema token lives in
-# lib/patrol.sh. Both halves are asserted, so a doctor that stopped reading that record
-# or a library that renamed it goes red.
+# One cure, one surface: the fix line and the row beside it come from one record, `patrol-wall/v1`.
 lines_matching() {  # <text> <glob> -> the matching lines
   local line out=""
   while IFS= read -r line || [ -n "$line" ]; do
@@ -389,9 +263,6 @@ lines_matching() {  # <text> <glob> -> the matching lines
 CURE='re-invoke /bionic:canonical-sdlc'
 PATROL_LIB_TEXT="$(cat "${PAYLOAD}/scripts/lib/patrol.sh")"
 DOCTOR_TEXT="$(cat "$DOCTOR_SH")"
-# PINNED TO THE RECORD DOCTOR READS, not merely to the file that contains the phrase.
-# An extraction that found nothing fails the match rather than passing it, which is what
-# keeps this from becoming a pin over air.
 DOCTOR_WALL_LINE="$(lines_matching "$DOCTOR_TEXT" '*patrol-wall/v1*')"
 expect_match "33: payload/scripts/doctor.sh reads the patrol-wall/v1 record" \
   "*patrol-wall/v1*" "$DOCTOR_WALL_LINE"
@@ -399,18 +270,8 @@ expect_match "33b: …and lib/patrol.sh is where that schema token is defined" \
   "*PATROL_WALL_SCHEMA=\"patrol-wall/v1\"*" "$PATROL_LIB_TEXT"
 expect_match "34: payload/scripts/doctor.sh spells the cure" "*${CURE}*" "$DOCTOR_TEXT"
 
-# THE BUDGET, MEASURED WITH THE PRODUCT'S OWN RULER rather than by eye
-# (lib/width.sh — `bionic_cols` counts COLUMNS, and every glyph on these rows is
-# three bytes and one column wide). Sections 7 and 8 print the only rows and fix
-# lines in the product that this suite is the first to produce;
-# tests/doctor-version.test.sh walls the rest of the page but never drives a live
-# Patrol, so nothing else measures these.
-#
-# THE RULER OVER-COUNTS `→` AND THAT IS THE SAFE DIRECTION. The arrow is not in
-# lib/width.sh's closed glyph set, so each one measures three columns instead of
-# one and a fix line carrying two of them is scored four columns wide. The
-# effect is a wall that is stricter than the terminal, never looser — which is
-# what that file's own header says the omission costs.
+# Measured with the product's own ruler (lib/width.sh `bionic_cols`), which over-counts `→` as three columns: stricter
+# than the terminal, never looser.
 # shellcheck source=/dev/null
 . "${PAYLOAD}/scripts/lib/width.sh"
 
@@ -423,14 +284,10 @@ first_over_budget() {  # <text> -> the first line wider than the budget, or empt
   return 0
 }
 
-# TWO CAPTURES, SEPARATED BY A REAL NEWLINE. `$(...)` strips the trailing one,
-# so two captures glued together would join the two fix lines into one string
-# and the budget check below would fail on a line that does not exist.
+# Two captures separated by a real newline: `$(...)` strips the trailing one and would glue the two fix lines.
 NEW_FIX="$(lines_matching "$OUT7" '*launches unrostered*')
 $(lines_matching "$OUT8" '*launches unrostered*')"
 
-# THE POSITIVE THE WALL IS WORTHLESS WITHOUT: both fix lines really were
-# produced, so the width check below is measuring text and not an empty string.
 expect_match "35: both new fix lines were extracted for measurement" \
   "*3 launches unrostered*2 launches unrostered*" "$(printf '%s' "$NEW_FIX" | tr '\n' ' ')"
 
@@ -444,11 +301,7 @@ else
      "$(bionic_cols "$WIDE") columns: ${WIDE}"
 fi
 
-# THE FILTER SEAM, KEPT HONEST (BIONIC_DOCTOR_ONLY; see `run_doctor_only` above). The rows that use it
-# are only as good as the claim that a filtered page carries the same lines as the whole one, so the
-# claim is a row here, on a fixture that has a fix line, a Patrol row and a project section (Section 7's).
-# The whole page's PATROL..end block and its launches-unrostered line are the control: each filtered
-# assertion below sits beside the same assertion on the whole page.
+# A filtered page must carry the same lines as the whole one, on Section 7's fixture.
 ONLY7="$(run_doctor_only "$HOME7" "$REPO7")"
 expect_nonempty "36b: the filtered run prints a PATROL block (the equality below is not over air)" \
   "$(patrol_block "$ONLY7")"
@@ -460,9 +313,6 @@ expect_match "36e: the whole page has the tables the filtered page leaves out" "
 expect_no_match "36f: …and the filtered page has neither a table nor the header" "*THIRD PARTY*" "$ONLY7"
 expect_no_match "36g: …nor the verdict line" "*→ * problem*" "$ONLY7"
 
-# AN UNKNOWN SECTION NAME IS REFUSED BEFORE ANYTHING IS GATHERED: one line on stderr, status 2, nothing
-# on stdout. Beside it, the same call with the known names succeeds (36b above), so a refusal that
-# fired on every name would not pass.
 KNOWN_OUT="$( cd "$EMPTY_PROJ" && PATH="$BIN" BIONIC_DOCTOR_ONLY="PATROL" BIONIC_CLAUDE_HOME="$EMPTY_HOME" \
   BIONIC_PLUGIN_ROOT="$PAYLOAD" bash "$DOCTOR_SH" 2>/dev/null < /dev/null )"
 expect_match "36g2: the same call with only a known name prints that section" "*none running*" "$KNOWN_OUT"
@@ -478,20 +328,9 @@ expect_eq "36k: …and nothing on stdout" "" "$UNK_OUT"
 
 section "Section 10: a firing Patrol with NO roster file and NOTHING dispatched"
 
-# THE HEALTHY HALF OF `present=no`, and the reason Section 7's row is gated on a
-# COUNT rather than on the file. The roster file is written by the FIRST
-# dispatch — hooks/dispatch-preflight.sh appends its header and the first row
-# together and nothing pre-creates it at session start — so a perfectly healthy
-# session that has not dispatched anything yet has no roster file either. This
-# fixture is Section 7's with exactly one thing removed: the three `Agent`
-# tool_uses. `blind` is the field that separates the two (`agents - rostered -
-# refused`), and a session with no launches has nothing unrecorded.
-#
-# Here `0 open dispatches` is TRUE. Doctor must not claim a count nobody dispatched, and
-# saying "launches unrecorded" over a session that launched nothing is the same error pointed the
-# other way. This section is the control that keeps the fix from overshooting,
-# and it is why the absent row is gated on `blind > 0` rather than on
-# `present = no`.
+# The healthy half of `present=no`: the roster is written by the first dispatch (hooks/dispatch-preflight.sh), so a
+# session that has not dispatched has none. Section 7's fixture with the three `Agent` tool_uses removed: `0 open
+# dispatches` is true here, and `blind` separates the two.
 
 SID10="bbbbbbbb-7777-2222-3333-444455556666"
 SHORT10="${SID10%%-*}"
@@ -500,7 +339,6 @@ REPO10="$(make_repo_without_roster)"
 HOME10="$(make_claude_home "$SID10" "$PID10" "$REPO10")"
 TR10="$(transcript_of "$HOME10" "$SID10")"
 : >> "$TR10"
-# No plant_agent_dispatch call — the absence IS the variable under test.
 
 OUT10="$(run_doctor "$HOME10" "$REPO10")"
 PB10="$(patrol_block "$OUT10")"
@@ -514,18 +352,9 @@ expect_no_match "39: nor earns an unrostered-launch fix line it cannot have" \
 
 section "Section 11: two projects on one machine — doctor answers about ONE"
 
-# THE DEFECT THIS SECTION OWNS: a PATROL section naming sessions that belong to OTHER projects
-# while the `active run` row three lines below it resolves the caller's own plan — the page
-# contradicting itself about which machine it describes. `patrol_report` (lib/patrol.sh) walks
-# every live session on the machine and emits `here=yes|no` for each, so doctor.sh's parse loop
-# reads `here=` beside `session=`, `open=`, `present=`, `blind=` and `state=`.
-#
-# THE ADDRESS IS `project_root`, NOT A STRING COMPARE. `lib/root.sh` is the SSoT
-# every reader in this payload resolves a cwd through, and a session's recorded
-# cwd is routinely a SUBDIRECTORY of its project — so session A below stands in
-# `${REPO_A}/sub/deeper`, which only resolves onto the project doctor is
-# diagnosing if the comparison goes through the library. A literal `cwd = root`
-# test passes every other case in this file and fails this one.
+# A PATROL section naming sessions of OTHER projects while the `active run` row resolves the caller's own plan would
+# contradict itself: `patrol_report` emits `here=yes|no` per session. The address is `project_root`, not a string
+# compare: session A stands in `${REPO_A}/sub/deeper`, which a literal `cwd = root` test fails.
 
 SID_A="11111111-aaaa-2222-3333-444455556666"
 SHORT_A="${SID_A%%-*}"
@@ -535,17 +364,13 @@ SHORT_B="${SID_B%%-*}"
 spawn_live_pid; PID_A="$LIVE_PID"
 spawn_live_pid; PID_B="$LIVE_PID"
 
-# Project A — the one doctor is pointed at. One open dispatch, and the session
-# sits two directories below the root.
 REPO_A="$(make_repo_with_roster "$SID_A" beta -- alpha)"
 mkdir -p "${REPO_A}/sub/deeper"
 HOME_AB="$(make_claude_home "$SID_A" "$PID_A" "${REPO_A}/sub/deeper")"
 TR_A="$(transcript_of "$HOME_AB" "$SID_A")"
 : >> "$TR_A"
 
-# Project B — a second, entirely unrelated project on the same machine, with its
-# own live session, its own firing Patrol, its own roster, and TWO Patrol jobs so
-# that it would also emit a duplicate-Patrol fix line if doctor were listening.
+# Project B: unrelated, with a live session and two Patrol jobs, so a doctor that listened would emit a duplicate-Patrol fix.
 REPO_B="$(make_repo_with_roster "$SID_B" gamma delta)"
 jq -nc --arg sid "$SID_B" --argjson pid "$PID_B" --arg cwd "$REPO_B" \
   '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "${HOME_AB}/sessions/${SID_B}.json"
@@ -566,24 +391,10 @@ expect_no_match "43: and no row is attributed to the other project's roster" \
 
 section "Section 12: the wall-blind window is scoped to the roster's OWN birth"
 #
-# THE FALSE ALARM THIS CLOSES. Counted over the transcript's WHOLE LIFE, `agents` and `refused`
-# would read a session's earlier wave, run BEFORE `.bionic/tmp` was last wiped, against a roster
-# that only began at the wipe — and doctor would print `N launches unrostered → re-invoke
-# /bionic:canonical-sdlc` at a wall that had rostered everything asked of it since. The cure it
-# names clears nothing, which is the worst shape a fix line can take.
-#
-# WHY IT NEEDS ITS OWN FIXTURE. Sections 7 and 8 plant launches with no `timestamp` field,
-# so no window can move their counts — they pin the undatable fallback and say so. Here
-# every launch is DATED, on both sides of the roster's own creation instant, which is the
-# only fixture shape where the windowed answer and the lifetime answer differ.
-#
-# 12a is the false alarm itself, silent. 12b is the paired negative — a REAL gap INSIDE
-# the window is still named, so 12a is not the fix line being switched off. 12c pins the
-# fallback 12a must not have disturbed.
-#
-# ASSERTION NUMBERS CONTINUE THE FILE'S SEQUENCE (75+) rather than the section's position:
-# the labels are identities a red line is looked up by, and renumbering 44-74 to make room
-# would rewrite the identity of every assertion below this one.
+# Counted over the transcript's whole life, `agents` and `refused` would read a session's earlier wave, from before
+# `.bionic/tmp` was wiped, against a roster that began at the wipe, and doctor would print `N launches unrostered` at a
+# wall that rostered everything since. Every launch here is dated on both sides of the roster's birth: 12a the false alarm,
+# silent; 12b a real gap inside the window, still named; 12c the fallback. Assertion numbers continue the file's sequence.
 
 plant_agent_dispatch_at() {  # <transcript> <tool_use_id> <iso ts>
   local t="$1" tid="$2" ts="$3"
@@ -600,19 +411,12 @@ plant_agent_dispatch_at() {  # <transcript> <tool_use_id> <iso ts>
     >> "$t"
 }
 
-# CLOCK DISCIPLINE, the house rule: nothing here sleeps. "Before the roster" is a
-# timestamp a day old and "inside the window" is now — the roster file is created by
-# `make_repo_with_roster` on the line above the planting, so its birth instant is already
-# past by the time these entries are written.
 iso_ago() {  # <seconds ago> -> UTC ISO-8601
   date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
     || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# THE WINDOW NEEDS A FILESYSTEM THAT KEEPS CREATION TIMES. `patrol_window` reads `stat %B`
-# / `%W`, and a filesystem answering 0 means "no birth recorded" — the window then falls
-# back to empty and every arm below would read the whole transcript. That is a correct
-# fallback and a useless test, so it is named out loud rather than passed over.
+# `patrol_window` reads `stat %B` / `%W`; a filesystem answering 0 records no birth, so every arm would read the whole transcript.
 S12_BIRTH_OK=yes
 S12_PROBE="$TMP/birth-probe"; : > "$S12_PROBE"
 S12_B="$(stat -f %B "$S12_PROBE" 2>/dev/null || stat -c %W "$S12_PROBE" 2>/dev/null)"
@@ -623,7 +427,6 @@ if [ "$S12_BIRTH_OK" = no ]; then
      "stat %B/%W returned '${S12_B:-}' for $S12_PROBE"
 else
 
-# --- 12a: a wave BEFORE this roster's birth, one rostered dispatch inside the window ---
 SID12A="12aaaaaa-1111-2222-3333-444455556666"
 SHORT12A="${SID12A%%-*}"
 spawn_live_pid; PID12A="$LIVE_PID"
@@ -645,7 +448,6 @@ expect_match "75: a live wall's row prints its true, in-window open count (1)" \
 expect_no_match "76: …and earns NO fix line — the earlier wave is not this roster's blind spot" \
   "*session ${SHORT12A}: * unrostered*" "$OUT12A"
 
-# --- 12b: the paired negative — a REAL gap INSIDE the window still fires ---
 SID12B="12bbbbbb-1111-2222-3333-444455556666"
 SHORT12B="${SID12B%%-*}"
 spawn_live_pid; PID12B="$LIVE_PID"
@@ -669,7 +471,6 @@ expect_match "77: …and a wall that missed a dispatch INSIDE the window is stil
 expect_match "78: the fix line counts the window's own gap (2), not the transcript's lifetime (6)" \
   "*session ${SHORT12B}: 2 launches unrostered → re-invoke /bionic:canonical-sdlc*" "$OUT12B"
 
-# --- 12c: the fallback the fix must not disturb — no roster at all, undatable launches ---
 SID12C="12cccccc-1111-2222-3333-444455556666"
 SHORT12C="${SID12C%%-*}"
 spawn_live_pid; PID12C="$LIVE_PID"
@@ -688,9 +489,7 @@ expect_match "79: no roster to scope a window by — the row still says the reco
 expect_match "80: …with a fix line for both unrostered launches" \
   "*session ${SHORT12C}: 2 launches unrostered → re-invoke /bionic:canonical-sdlc*" "$OUT12C"
 
-# THE WINDOW ITSELF, ASKED DIRECTLY. 75-80 read doctor's rendering; this reads the
-# instant the whole cluster turns on, so a section that went green because the window
-# came back EMPTY (every count falling back to the lifetime) cannot pass unnoticed.
+# The window asked directly, so a section green because the window came back empty cannot pass.
 S12_WIN="$(bash -c '. "$1"; patrol_window "$2" "$3"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib/patrol.sh" "$REPO12A" "$SID12A" 2>/dev/null)"
 expect_regex "81: the Patrol library dates 12a's roster — the window is a real instant, not empty" \
   '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$S12_WIN"
@@ -700,12 +499,9 @@ fi
 
 section "Section 18: the watch, one row per engaged session of this project"
 
-# THE CONTRACT. hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory and doctor reads it through `watch_verdict`, the
-# reading the dispatch wall refuses on: a live watcher and a rested watch are rows; a watcher that died without a word,
-# and a session that has ended a turn since it engaged with no watch at all, are each a fix line.
-# FIXTURE FIDELITY: a live session in a fixture claude-home whose cwd is a fixture repo carrying the engagement marker
-# and a watch record in the shape hooks/watch.sh writes; the turn end is the transcript's `stop_hook_summary` record.
-# ANTI-VACUITY: the same session, unengaged, gets no watch row, beside the rows that find one.
+# hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory and doctor reads it through `watch_verdict`: a
+# live watcher and a rested watch are rows; a watcher that died, and a session that ended a turn since it engaged with no
+# watch at all, are each a fix line. The same session, unengaged, gets no watch row.
 # fails-when: a dead watcher or a session never watched reads clean, or a live or rested watch earns a fix.
 SID18="cccccccc-1818-2222-3333-444455556666"; SHORT18="${SID18%%-*}"
 spawn_live_pid; PID18="$LIVE_PID"
