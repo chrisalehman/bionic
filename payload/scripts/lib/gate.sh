@@ -339,7 +339,7 @@ _gate_promise() {
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
-#   _G_LAND  open landing requests, "L <landing> <asked> <id>"   _G_LEASE "S <landing> <first> <seq>"
+#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 when admitted>"   _G_LEASE "S <landing> <first> <seq>"
 # It removes spent leases, reaps, ends finished landing requests, and prunes closed ones past the keep.
 _gate_scan() {
   local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
@@ -385,7 +385,7 @@ _gate_scan() {
       [ "$((now - born))" -le "$keep" ] || old[${#old[@]}]="$f"
       continue
     fi
-    [ -z "$_R_landing" ] || _G_LAND="${_G_LAND}L ${_R_landing} ${_R_asked} ${id}
+    [ -z "$_R_landing" ] || _G_LAND="${_G_LAND}L ${_R_landing} ${_R_asked} ${id} ${_R_admitted:+1}
 "
     if [ -n "$_R_admitted" ]; then
       _G_UNF=$((_G_UNF + 1))
@@ -1192,7 +1192,7 @@ gate_width_ask() {
   printf '%s\n' "${out%% *}"
 }
 
-# _gate_width <landing> — "<answer> <older landing, or ->", rc 0; rc 2 the store, rc 1 the lock.
+# _gate_width <landing> — "<answer> <older landing, or -> <its open admitted requests>", rc 0; rc 2 the store, rc 1 the lock.
 _gate_width() {
   local land="$1" reading busy
   _gate_store || return 2
@@ -1214,6 +1214,7 @@ _gate_width() {
     $1 == "S" { S[$2] = 1; SF[$2] = $3 + 0; SQ[$2] = $4 + 0; next }
     $1 == "L" {
       k = $2; a = $3 + 0; i = $4 + 0
+      if (k == land && $5 == 1) held++
       if (!(k in A) || a < A[k] || (a == A[k] && i < I[k])) { A[k] = a; I[k] = i }
       next
     }
@@ -1227,13 +1228,13 @@ _gate_width() {
         if (k == land) continue
         if (!me || older(k, land)) { if (ol == "" || older(k, ol)) ol = k }
       }
-      if (ol != "") { print 0, ol; exit }
+      if (ol != "") { print 0, ol, held + 0; exit }
       n = 0; p += 0
       if (!whole && r >= 0 && fits(u, share) && p > 0) {
         s = f + lwait * p
         while (busy + s + p <= lim) { n++; s += p }
       }
-      print n, "-"
+      print n, "-", held + 0
     }'
 }
 

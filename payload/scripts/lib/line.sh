@@ -2439,28 +2439,29 @@ landing_key_ok() {  # <key>
   [ "$_lk_k" = "$1" ]
 }
 # How many more runners this landing may start, and what a 0 is for. rc 1 not answered now; rc 2 cannot answer.
-_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load>`
+_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load> <its open admitted requests>`
   local n rc w
   bionic_need gate.sh gate_ask && _gate_landing_ok "${1:-}" || return 2
   n="$(_gate_width "$1" 2>/dev/null && printf ' %s' "$_G_WHOLE")"; rc=$?
   [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && return 1; return 2; }
   set -- $n
   case "${1:-}" in ''|*[!0-9]*) return 2 ;; esac
-  w="${2:--}"; [ "$w" != - ] || { w=load; [ "${3:-0}" = 0 ] || w=whole; }
-  printf '%s %s\n' "$1" "$w"
+  w="${2:--}"; [ "$w" != - ] || { w=load; [ "${4:-0}" = 0 ] || w=whole; }
+  printf '%s %s %s\n' "$1" "$w" "${3:-0}"
 }
 # THE ASK, once every runner of the pass is admitted or ended, so the gate's store holds each: sets _LINE_GRANT and
-# LINE_WIDTH (live runners plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
+# LINE_WIDTH (the gate's open admitted requests of this landing plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
 # was for. rc 1 not asked now; rc 2 the gate cannot answer.
 _line_ask() {
-  local n rc live
+  local n rc live g w h
   _line_drain_asking && return 1
   [ -n "${_LINE_FIRST:-}" ] || _LINE_FIRST="$(_res_now)"
   n="$(_line_width_ask "${_LINE_KEY:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   live="$(_line_drain_live)"
-  _LINE_GRANT="${n%% *}"; _LINE_LIVE="$live"; LINE_WIDTH=$((live + _LINE_GRANT))
-  [ "$_LINE_GRANT" -gt 0 ] || _LINE_WHY="${n#* }"
+  read -r g w h <<< "$n"
+  _LINE_GRANT="$g"; _LINE_LIVE="$live"; LINE_WIDTH=$((h + g))
+  [ "$g" -gt 0 ] || _LINE_WHY="$w"
 }
 # Asks until the gate grants at least 1; else rc 1, LINE_RESULT replaced (the base moved) or gate.
 _line_room_one() {  # <plan> <rec> <row> <cbase>
