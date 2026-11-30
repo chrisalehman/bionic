@@ -2,44 +2,23 @@
 #
 # [WALL: tests/notify.test.sh]
 #
-# WHY IT EXISTS. The harness's own push reaches a phone only while Remote Control is connected,
-# and the tick's GATE sentence told the orchestrator to use "the human's own notify channel",
-# which nothing defined. This is that channel, and the only code in bionic that sends anything
-# off the machine on the person's behalf. lib/owed.sh's `owed_send` is its one caller for the
-# person's ledger; setup sends its one test through it.
-#
-# THE CHANNEL IS DECLARED ONCE, AT USER LEVEL: `<claude home>/bionic/notify` (claude home is
-# `$CLAUDE_CONFIG_DIR`, else `~/.claude`, the same rule lib/roots.sh's `claude_home` keeps), lines
+# The only code that sends anything off the machine on the person's behalf (to ntfy.sh). The channel
+# is declared once, in `<claude home>/bionic/notify`:
 #
 #   topic-from=cron.env:BIONIC_NTFY_TOPIC
 #   title-prefix=<a word or two>
 #
-# THE TOPIC IS NEVER STORED HERE. `topic-from=<file>:<VAR>` names a file in the claude home and a
-# variable in it; the value is read at send time (`VAR=…` or `export VAR=…`, quotes stripped,
-# the file never sourced), so the user's one copy of the topic stays where it already is. A topic
-# is letters, digits, `_` and `-`; anything else is refused as a failed send, never put in a URL.
+# The topic is never stored here: `topic-from=<file>:<VAR>` names a file in the claude home, read at
+# send time and never sourced. A topic is letters, digits, `_` and `-`, or the send fails.
 #
-# THE SEND. `curl -s -f --max-time 5 -H "Title: <prefix> <title>" --data-raw <body>
-# https://ntfy.sh/<topic>` — `--data-raw`, because `-d @x` would read a file named by the body —
-# with `-H "Priority: <p>"` when the caller sets NOTIFY_PRIORITY to high or urgent.
-# Bounded at five seconds, so a dead network costs a Stop (ten seconds) at most one attempt.
+# notify_send never fails and prints nothing, so it changes no verb's exit or output. NOTIFY_RC: 0 sent,
+# 1 no channel declared, 2 failed; a failure is one `notify-failed` line in the project's audit stream
+# naming NOTIFY_KEY. curl is bounded at five seconds and `--data-raw` (`-d @x` would read a file). Any
+# nonzero exit is a failure, a late acceptance included, so delivery is at least once.
 #
-# NEVER FATAL, NEVER LOUD. `notify_send` returns 0 whatever happens and prints nothing on stdout
-# or stderr, so a send can neither change a verb's exit code nor its output. The outcome
-# is in `NOTIFY_RC`: 0 sent, 1 no channel declared (a no-op), 2 failed. A failure is one line in
-# the project's audit stream (lib/root.sh's `audit_path`), `notify-failed`, naming why and the
-# ledger key the caller set in `NOTIFY_KEY`.
-#
-# AT LEAST ONCE, NOT EXACTLY ONCE. Any non-zero curl exit is a
-# failure, `--max-time` expiring after ntfy accepted the message (exit 28) among them: the sender
-# cannot tell a late acceptance from a loss, so its caller (lib/owed.sh `owed_send`) sends the item
-# again, and the person is told at least once, sometimes twice.
-#
-# SOURCED, NEVER EXECUTED, AND SILENT AT SOURCE TIME. BASH 3.2.
+# Sourced, never executed, silent at source time. bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
 bionic_need time.sh _time_epoch || :
 
 NOTIFY_RC=1
@@ -104,7 +83,7 @@ _notify_fail() {  # <why> -> one line in the project's audit stream; nothing pri
   return 0
 }
 
-# notify_send <title> <body> -> rc 0, always; NOTIFY_RC says what happened (see the header).
+# notify_send <title> <body> -> rc 0, always; NOTIFY_RC says what happened. NOTIFY_PRIORITY: high|urgent.
 notify_send() {
   local title body topic prefix t rc=0 pri=""
   title="$(printf '%s' "${1:-}" | tr '\r\n' '  ')"

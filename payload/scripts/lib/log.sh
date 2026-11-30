@@ -1,40 +1,20 @@
 #!/bin/bash
-# payload/scripts/lib/log.sh — THE ONE APPENDER OF A RUN'S LOG.
+# payload/scripts/lib/log.sh — the one appender of a run's log.
 #
-#   log_append <event type> <key>=<value>…   appends one line to the file RUN_LOG names:
-#
+#   log_append <event type> <key>=<value>…   appends to the file RUN_LOG names:
 #       run/v1|ev=<event type>|<key>=<value>|…|at=<UTC seconds>
 #
-# THE SHAPE. A line is `|`-separated, every field is `<key>=<value>`, and it is read by field name
-# (lib/line.sh's `line_value`, `line_kv`), never by place. `ev=` comes first and is set here, `at=` comes
-# last and is stamped here; a caller's field named either is refused, so no line lacks one or holds two.
-# THE INSTANT is this clock's, save for one caller: the asks library stamps an ask by its own clock, which
-# honours the fixed instant a suite sets and which the sheet, the card and the handoff count an ask's minutes
-# on, so it hands that instant in LOG_AT for its call; a LOG_AT not in the one shape `at=` is written in is
-# refused. Every other event keeps this clock: the landing line's instants stand beside real process start
-# times, which no fixed clock moves.
-# A value holding `|` or a line break would split a field or a line, so it is refused unwritten.
+# Fields are read by name, never by place. `ev=` and `at=` are set here, so a caller's field named either
+# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock for
+# the asks library, whose ask instants honour a suite's fixed clock; every other event keeps this clock.
+# LOG_TYPES is the closed list of event types; a type outside it is refused.
 #
-# THE CLOSED LIST. LOG_TYPES is every event type a line may carry: the 28 of the kernel map, `hand`
-# (any act taken by hand to keep the run going), `drop` (a row's work no longer owed, in the person's
-# words), `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
-# lib/roster.sh), `batch` (the rows the line proves together on one commit: lib/line.sh) and `drain` (the drainer's start and
-# its stop: lib/line.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
-# no question for.
+# EXITS. 0 appended; 2 refused with the file untouched; 1 the write failed. The write is one write(2) of a
+# private copy (`_wt_proofs_put`), so two writers' lines never interleave.
 #
-# EXITS. 0 appended; 2 refused with the file untouched (no type, a type outside the list, a field that is
-# not `<name>=<value>`, no RUN_LOG, a LOG_AT off the shape); 1 the write failed. The write is the landing record's one append
-# (`_wt_proofs_put`: a private file copied by one write(2)), so two writers' lines never interleave.
-#
-# THE SEAL (lib/seal.sh). A line for a sealed run's log carries its tag (`seal_tag`), made before the write and
-# written in it, so the line is its own accounting: no lock is waited on and nothing is written after it. The run
-# is the plan the log is joined to by the record's name (`_log_plan`, the inverse of lib/reader.sh `reader_log`,
-# confirmed by it); a log no plan names, or one in no repository, takes the line untagged.
-# A RUN FOUND WITH NO SEAL, or with one of an earlier shape, is sealed as it stands, and the sealing is written
-# first, as one `hand` line, `what=seal`, through the hand events' one writer, then the caller's line. Only a run
-# that a fresh fold of its log reads open is sealed so, and never under a dry call (BIONIC_DRY_STEP), whose step is
-# not the run's: a closed run, or a dry call, takes its line with no seal made. A line to a seal that stands is
-# tagged under a dry call as under any other, since the line is real.
+# THE SEAL (lib/seal.sh). A line for a sealed run's log carries its `seal_tag`, made before the write. An
+# open run found with no seal of this version is sealed first, with one `hand` line `what=seal`, except
+# under a dry call (BIONIC_DRY_STEP); a log no plan names takes its line untagged.
 #
 # bash 3.2 (ADR-001).
 
@@ -94,16 +74,12 @@ _log_put_line() {
   _wt_proofs_put "$1" "$_LOG_PUT_TEXT"
 }
 
-# _log_moved -> a log was written to. Inside a held command (lib/proof.sh `_proof_facts_held`) every key line the command
-# holds is removed, so the next ask in any of its processes sums the log again and folds what this line added; the
-# files folded under the old key stay, and serve again only if the sum finds it unchanged. A fold the append's own sums
-# prove it wrote alone onto is then keyed again with the line folded in (lib/proof.sh `_proof_own_post`). Counted (`append`,
-# tests/speed-counts.test.sh) when BIONIC_COUNT names a file.
+# _log_moved -> inside a held command (lib/proof.sh `_proof_facts_held`) every key line is removed, so the next
+# ask sums the log again. Counted (`append`) when BIONIC_COUNT names a file.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  # A hold is trusted here exactly as lib/proof.sh `_proof_held_dir` trusts it, which this library cannot load: this
-  # user's directory, no link, writable by neither group nor other, named by a live pid. tests/speed-counts.test.sh
-  # §TRUST holds the two equal.
+  # A hold is trusted exactly as lib/proof.sh `_proof_held_dir` trusts it: this user's directory, no link,
+  # writable by neither group nor other, named by a live pid.
   local d="${BIONIC_HELD:-}" pid
   case "$d" in */bionic-held-*) ;; *) return 0 ;; esac
   [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || return 0
@@ -116,10 +92,8 @@ _log_moved() {
   return 0
 }
 
-# _log_plan <canonical log> -> _LOG_PLAN, the plan of the run whose log it is; rc 1 when no plan is. The record is
-# `<docs>/record/<name>/run.log`, and a plan is joined to it at the places the run walk admits one: <name>.plan.md
-# in plans/ or incidents/ or one folder below, or an epic's epic.plan.md in the folder <name>. Each place is
-# confirmed by the reader's own join, so this never names a plan the reader would not.
+# _log_plan <canonical log> -> _LOG_PLAN, the plan whose log `<docs>/record/<name>/run.log` is, at each place
+# the run walk admits one and confirmed by the reader's own join; rc 1 when none is.
 _log_plan() {
   local log="$1" rec name docs c
   _LOG_PLAN=""
@@ -137,9 +111,7 @@ _log_plan() {
 
 _log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh, beside this file, is loaded
 
-# _log_open <plan> -> 0 when the run is open, by lib/run.sh `run_open`'s rule (state open, at a step 0 to 9) over a
-# fresh fold of the log: the kept answer `run_open` serves is a fact kept between asks, and a seal is made from the
-# files alone.
+# _log_open <plan> -> 0 when a fresh fold reads the run open at a step 0 to 9 (lib/run.sh `run_open`'s rule).
 _log_open() {
   local place n
   place="$(reader_main "$1" step 2>/dev/null)" || return 1
