@@ -1,24 +1,7 @@
-# tests/canonical-sdlc-evidence-gate.prelude.sh — the shared half of the two evidence-gate shards. Not a suite: the
-# name does not end in `.test.sh`, so the roster glob never launches it.
-#
-# tests/canonical-sdlc-evidence-gate.test.sh (Sections 1-28) and tests/canonical-sdlc-evidence-gate-2.test.sh (Section
-# 29 onward) each source this file. It holds what both halves read: the fixture runners and assertion helpers, then
-# the plan strings and plan builders that Section 17 and a few later sections of the first half define and the second
-# half reads.
-#
-# It is sourced before tests/lib/assert.sh, not after: assert.sh derives at its own load every `expect_*` the suite's
-# file calls and refuses a name defined neither yet nor in that file, so a helper living here would be "called but
-# never defined" if this file came second. Nothing below calls `ok`/`no` at load time, only inside function bodies.
-#
-# Every runner pins HOME to a temp sandbox and the hook's project to a temp fixture, so no case reaches the developer's
-# real ~/.claude/ or any real plan file. make_home() doubles as the simplest project fixture: the single-argument
-# runner (run_hook) posts cwd=$home_dir, so the hook resolves PROJECT_DIR to the sandbox HOME and its docs root to
-# $home_dir/.bionic/docs, where write_plan() puts plans. The sandbox also carries an empty ~/.claude/plans/, the
-# directory this gate deliberately does not search; the cases that plant something there use write_global_note().
+# tests/canonical-sdlc-evidence-gate.prelude.sh — the runners, helpers and plan builders both evidence-gate shards
+# share. It is sourced before tests/lib/assert.sh, which refuses an `expect_*` the suite calls that is not yet defined.
+# Every runner pins HOME and the hook's project to temp fixtures, so no case reaches the real ~/.claude/ or a real plan.
 
-# helpers
-
-# A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 EG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 [ -r "$EG_HERE/lib/plan-fixture.sh" ] && . "$EG_HERE/lib/plan-fixture.sh" \
   || { echo "canonical-sdlc-evidence-gate.prelude.sh: cannot load $EG_HERE/lib/plan-fixture.sh" >&2; exit 1; }
@@ -34,11 +17,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Creates an isolated $HOME-equivalent that is also usable as the project the single-argument runners gate against: an
-# empty ~/.claude/plans/ (never searched) plus an empty .bionic/docs/plans/ (searched). It also seeds the one shared
-# proof file every fixture matrix's `evidence: record/generic-evidence.md` line resolves to (write_generic_evidence is
-# the single writer, so a fixture needing a different evidence path overrides it only when the case is about the
-# evidence arm itself).
+# make_home -> a sandbox HOME that is also a project: an empty ~/.claude/plans/ (never searched), .bionic/docs/plans/,
+# and the shared evidence file.
 make_home() {
   local dir
   dir=$(mktemp -d) && [ -n "$dir" ] && [ -d "$dir" ] || maker_stop make_home "no folder under ${TMPDIR:-/tmp}"
@@ -49,9 +29,7 @@ make_home() {
   echo "$dir"
 }
 
-# The default proof file every 'evidence: record/generic-evidence.md' fixture
-# line resolves to — non-empty, so it also clears the file-existence
-# check, never the file-content check (this gate demands no content shape).
+# The proof file every `evidence: record/generic-evidence.md` line resolves to; the gate demands no content shape.
 write_generic_evidence() {
   local dir="$1"
   mkdir -p "$dir/.bionic/docs/record"
@@ -59,15 +37,10 @@ write_generic_evidence() {
     > "$dir/.bionic/docs/record/generic-evidence.md"
 }
 
-# The fixture head. Step-5 evidence names the head its run read, and the gate refuses a `head:` that is not a commit or
-# that the release head does not contain, so every green Step-5 block carries `head: ${EG_HEAD}` and the directory its
-# commit is driven from must be a repository holding that commit. `eg_head_repo` makes one: an empty commit with a
-# fixed author, committer, date and message, so every fixture repository has the same head and one constant serves
-# every block. `write_plan` and `write_project_plan` plant it for any plan that carries the line; a fixture whose plan
-# does not is left a plain directory.
+# The gate refuses a Step-5 `head:` that is no commit of the release head, so every fixture repository gets the same
+# fixed empty commit, EG_HEAD.
 eg_head_repo() {  # <dir> — makes <dir> a repository whose HEAD is $EG_HEAD (idempotent)
-  # `git -C ""` acts where the suite stands, and a directory inside another repository answers for that one: the
-  # commit is made only in a repository whose top is <dir> itself.
+  # `git -C ""` acts where the suite stands, so the commit is made only in a repository whose top is <dir>.
   [ -n "$1" ] && [ -d "$1" ] || maker_stop eg_head_repo "no directory at '$1'"
   [ -e "$1/.git" ] && return 0
   git -C "$1" init -q 2>/dev/null && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ] \
@@ -84,12 +57,8 @@ eg_head_plant() {  # <dir> <plan content> — a plan naming the fixture head get
   return 0
 }
 
-# The readings a run at Step 6 or later owes. From `current: 6` the gate admits a commit only when the section holds,
-# for each reading question the dealing owes, a `proved: kind=review … question=<q>` line whose newest is not
-# `result=fail`, or a later waiver. The two plan writers below hand a fixture at Step 6..9 one passing reading of each
-# question, in the product writer's shape (lib/proof.sh `proof_line`), placed after `current:`. A plan that already
-# carries a `proved:` or `waived:` line, or one below Step 6, is written as given; EG_NO_READINGS=1 writes every plan as
-# given, for the rows about the readings themselves (25gT, and bash-walls §EG-6).
+# From `current: 6` a commit needs a passing reading of each question the dealing owes; a Step 6..9 plan gets one each,
+# unless it carries its own `proved:` or `waived:` line or EG_NO_READINGS=1.
 eg_readings() {  # <plan content> -> the content, with the readings a Step-6+ run owes
   if [ -n "${EG_NO_READINGS:-}" ] || printf '%s\n' "$1" | grep -qE '^(proved|waived):'; then
     printf '%s' "$1"; return 0
@@ -105,31 +74,18 @@ eg_readings() {  # <plan content> -> the content, with the readings a Step-6+ ru
     }'
 }
 
-# ---------- engagement ----------
-#
-# This gate asks one question before anything else: did this session invoke the canonical-sdlc skill?
-# hooks/engage.sh answers it by writing `.bionic/tmp/engaged-<sid>.state` under the project root at the instant of
-# invocation, and lib/run.sh's `engaged_session` is the only reader. Every fixture below is an engaged session, because
-# every assertion is about what this gate does to a commit inside a canonical-sdlc run; the unengaged world is its own
-# section at the bottom of the file, driven on the same plans and commands, and is where the marker's absence is proved.
+# Every fixture is an engaged session; the unengaged world is its own section.
 EG_SID="4c3b2a19-8e7d-4f65-9a0b-1c2d3e4f5061"
-# ENGAGED AND UNBOUND, whatever was bound before: the session's binding record beside the seal
-# is dropped (tests/lib/bound-marker.sh), or it would be believed over the empty marker.
+# engage drops the binding record beside the seal, or it would be believed over the empty marker.
 engage()   { mkdir -p "$1/.bionic/tmp" && { ! declare -F bound_marker_unrecord >/dev/null || bound_marker_unrecord "$1" "$EG_SID"; } && : > "$1/.bionic/tmp/engaged-$EG_SID.state"; }
 unengage() { rm -f "$1/.bionic/tmp/engaged-$EG_SID.state"; }
 
-# The engaged session is bound to the run it is in. `engage` plants an empty marker (engaged and unbound), and an
-# unbound session's newest-plan fallback is announced and never acted on: the gate judges no commit for it. Every case
-# here is a commit inside a run, so the three runners below bind this suite's session to the root's newest open run
-# right before each drive, and re-take that answer on every drive because cases rewrite and add plans between drives. A
-# root with no open run gets its empty marker back (the `none` path). A marker a case wrote itself is left alone, and
-# so is a root a case unengaged or planted a symlink in. §35 drives the unbound session on purpose, under its own
-# session ids and runner, which this never touches.
+# An unbound session's fallback judges no commit, so each runner binds the session to the root's newest open run
+# before every drive; a marker a case wrote, an unengaged root and a planted symlink are left alone.
 EG_AUTOBOUND=""
 eg_autobind() {  # <dir> — a project dir, or a linked worktree of one
   local r m p
-  # The root the gate resolves: a linked worktree maps back onto its main repository, where the marker lives
-  # (`project_root`).
+  # A linked worktree maps back onto its main repository, where the marker lives.
   r=$(project_root "$1" 2>/dev/null); [ -n "$r" ] || r="$1"
   set -- "$r"
   m="$1/.bionic/tmp/engaged-$EG_SID.state"
@@ -146,28 +102,18 @@ $1"
   fi
 }
 
-# Writes $2 as the content of a plan file in the sandbox HOME's own docs root ($1/.bionic/docs/plans/), the directory
-# the single-argument runners (run_hook, which posts cwd=$home_dir) make the hook search; mtime is touched to now so it
-# is the newest.
+# write_plan <home> <content> [name] -> the path of the newest plan in <home>'s docs root.
 write_plan() {
   local home_dir="$1" content="$2" name="${3:-active.md}"
   local path="$home_dir/.bionic/docs/plans/$name"
   eg_head_plant "$home_dir" "$content"
   printf '%s\n' "$(eg_readings "$content")" > "$path"
-  # Ensure mtime > any prior plan in this test by nudging forward.
   touch "$path"
   echo "$path"
 }
 
-# Runs hook with HOME set to $1 and the given bash-tool-call command $2. Sets globals HOOK_EXIT and HOOK_STDERR; the
-# hook is stderr-only on block, silent on allow.
-# The resolution announcement is its own channel: the gate says which run it resolved and how (one line when an unbound
-# session fell back to the newest plan, one when a bound session's plan is closed). Those lines are a report, not a
-# refusal, and ride the only channel a hook has, so every `expect_allow` here (which asserts stderr is empty) would
-# fail on a fixture whose marker carries no binding, which is every fixture because `engage` plants an empty marker.
-# So the runners split the stream instead of loosening the assertion: HOOK_RESOLUTION holds the announcements and
-# HOOK_STDERR everything else, still asserted empty on an allow. Section 35 reads the announcements on a whole stream
-# of its own (`s35_run`). The unbound advisory is lib/run.sh's one sentence, unprefixed.
+# run_hook <home> <command> -> HOOK_EXIT and HOOK_STDERR; the resolution announcements go to HOOK_RESOLUTION, so an
+# allow still asserts an empty HOOK_STDERR.
 EG_RESOLUTION_RE='^(evidence-gate: bound plan closed|run resolved by newest-plan fallback)'
 split_stderr() {  # <file> -> HOOK_RESOLUTION + HOOK_STDERR
   local raw
@@ -176,11 +122,7 @@ split_stderr() {  # <file> -> HOOK_RESOLUTION + HOOK_STDERR
   HOOK_STDERR=$(printf '%s\n' "$raw" | grep -v -E "$EG_RESOLUTION_RE" || true)
 }
 
-# The verbose stream: this gate's refusal is one line, `bionic: commit refused — <fact> (<fix>)`, and everything this
-# suite reads off a refusal (the task id, the rigor values, the matrix row, the evidence key, the walk path, the
-# missing fields, the plan path, the Fix prose) is `detail`, which reaches a reader only under BIONIC_WALL_VERBOSE=1.
-# `$HOOK_STDERR` is the line; `$HOOK_VSTDERR` is the line plus the detail, with the resolution announcements split off
-# the same way.
+# $HOOK_VSTDERR is the line plus the detail, which reaches a reader only under BIONIC_WALL_VERBOSE=1.
 HOOK_VSTDERR=""
 eg_knob() {  # <raw verbose stderr>
   HOOK_VSTDERR=$(printf '%s\n' "$1" | grep -v -E "$EG_RESOLUTION_RE" || true)
@@ -189,18 +131,12 @@ eg_knob() {  # <raw verbose stderr>
 run_hook() {
   local home_dir="$1" command="$2"
   local input
-  # Pin the hook's cwd to the sandbox HOME so PROJECT_DIR resolves via the documented input-cwd path and not the
-  # runner's real pwd, which would make verdicts depend on ambient plan files.
-  # The environment agrees with the payload, as on the machine: lib/session.sh takes the env value as primary and the
-  # payload as a witness, so a runner leaving the real session id in the environment would look for an engagement
-  # marker no fixture wrote, and every allow would pass for the wrong reason.
+  # The cwd and the session id agree with the payload, so no verdict reads ambient plans or the real session's marker.
   input=$(jq -n --arg c "$command" --arg cwd "$home_dir" --arg s "$EG_SID" \
             '{session_id: $s, tool_input: {command: $c}, cwd: $cwd}')
   local tmp_err
   tmp_err=$(mktemp)
   eg_autobind "$home_dir"
-  # Capture exit code without letting errexit kill the test runner, and
-  # without the `|| true` trick (which replaces $? with 0).
   if HOME="$home_dir" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$EG_SID" bash "$HOOK" <<< "$input" >/dev/null 2>"$tmp_err"; then
     HOOK_EXIT=0
   else
@@ -208,8 +144,7 @@ run_hook() {
   fi
   split_stderr "$tmp_err"
   HOOK_VSTDERR=""
-  # Gated on the refusal: an ALLOWED commit can write a findings log, and a second
-  # drive of one would double every line in it.
+  # Only a refusal is driven again: an allowed commit can write a findings log.
   if [ "$HOOK_EXIT" -ne 0 ]; then
     eg_knob "$(HOME="$home_dir" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$EG_SID" \
       BIONIC_WALL_VERBOSE=1 bash "$HOOK" <<< "$input" 2>&1 >/dev/null || true)"
@@ -217,13 +152,10 @@ run_hook() {
   rm -f "$tmp_err"
 }
 
-# Like run_hook but also sets CLAUDE_PROJECT_DIR so the hook will scan
-# project-local plan directories (.bionic/docs/plans/, docs/superpowers/plans/).
+# run_hook_with_project <home> <project> <command> — run_hook with CLAUDE_PROJECT_DIR set.
 run_hook_with_project() {
   local home_dir="$1" project_dir="$2" command="$3"
   local input
-  # CLAUDE_PROJECT_DIR (set below) already wins over cwd in the hook's resolution, but cwd is pinned to the project
-  # sandbox anyway so the input never consults the runner's real pwd.
   input=$(jq -n --arg c "$command" --arg cwd "$project_dir" --arg s "$EG_SID" \
             '{session_id: $s, tool_input: {command: $c}, cwd: $cwd}')
   local tmp_err
@@ -253,11 +185,7 @@ expect_allow() {
   fi
 }
 
-# The two streams, and which one each half reads: a refusal is one line on the user stream, `bionic: commit refused —
-# <fact> (<fix>)`, and every value a caller names (task id, rigor cell, matrix row, evidence key, walk path, missing
-# field) is `detail`, travelling only under BIONIC_WALL_VERBOSE=1. So the shape is asserted on `$HOOK_STDERR` on every
-# call, which makes AC-E1.3 hold for all thirty-one direct sites and both frames without an arm per site, while the
-# caller's substring is looked for in `$HOOK_VSTDERR`. The default substring is the rendered prefix.
+# The shape is asserted on $HOOK_STDERR on every refusal; the caller's substring is looked for in $HOOK_VSTDERR.
 EG_LINE_RE='^bionic: [a-z-]+ refused — .+ \(.{1,40}\)$'
 EG_E1_SEEN=0; EG_E1_BAD_SHAPE=""; EG_E1_BAD_LINES=""
 eg_e1_check() {  # -> 0 iff the user stream is one rendered refusal in the criterion's shape
@@ -284,8 +212,7 @@ expect_block() {
   fi
 }
 
-# Minimal valid frontmatter for fixtures whose subject is not the frontmatter: scale: wave + rigor: single keeps the
-# wave-lane machinery (dispatch ledger, rigor lanes) out of the way.
+# Minimal frontmatter: scale: wave and rigor: single keep the wave-lane machinery out of the way.
 FM='---
 governing-skill: canonical-sdlc
 canonical_sdlc_version: 14
@@ -297,13 +224,11 @@ use_worktree: false
 has_ui: false
 ---'
 
-# One table at either scale: a task-scale plan is tests/lib/plan-fixture.sh's, the one helper the shards share (loaded
-# at the top of this file, before anything runs).
 EG_PF_DIR="$(mktemp -d)" && [ -d "$EG_PF_DIR" ] \
   || { echo "canonical-sdlc-evidence-gate.prelude.sh: no directory for the plan fixtures" >&2; exit 1; }
 cleanup_dirs+=("$EG_PF_DIR")
-# eg_page <dir> <step> [<log line>...] -> the page a run at 15 holds at <step>, under <dir>'s docs root, its log the
-#   fixture's events and then each line given; prints its path. The gate reads the run from the log, never the page.
+# eg_page <dir> <step> [<log line>...] -> the path of a run at 15's page at <step>, its log the fixture's events then
+#   each line given.
 eg_page() {
   local p; p="$(plan_fixture --current "$2" "$1/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)" || return 1
   shift 2; [ "$#" -eq 0 ] || { printf '%s\n' "$@" >> "$(plan_fixture_log "$p")" && seal_fixture "$p" "$(plan_fixture_log "$p")"; }

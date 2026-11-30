@@ -1,44 +1,10 @@
 #!/bin/bash
-# Tests for payload/scripts/lib/fold.sh — THE ONE COMPOSITION RULE
-#
-# THE MECHANISM UNDER TEST, AND NOTHING ELSE. `bionic_fold <event> <fn>...` runs
-# every named function, in order, in the CURRENT SHELL, with no short-circuit,
-# and composes their verdicts by one rule:
-#
-#     any block is a block · all reasons print · blocks before advisories
-#
-# It is EVENT-AGNOSTIC by construction and this suite proves it that way: every
-# function here is a stub, no hook is involved, and the event is an opaque string
-# the fold only ever hands on. T23 applies the same function to the five
-# PreToolUse|Bash walls, so a fold that knew anything about Stop would have to be
-# rewritten to get there.
-#
-# WHY THE CURRENT SHELL, SAID OUT LOUD (R3). A subshell would give each function a
-# private copy of the environment, and three things would break at once: state one
-# function sets could not be read by the next, the fold could not see a staged
-# refusal at all, and `exit` inside a function would look like a clean `return`
-# instead of the contract violation it is. §5 drives the state visibility directly
-# and §6 drives the violation.
-#
-# THE STAGING VERBS. A folded function never renders and never exits — it stages
-# its verdict and returns a code:
-#
-#     fold_block <mode> <verb> <fact> <fix> <detail>   … then `return 2`
-#     fold_advise <text>                               … then `return 1`
-#     (nothing)                                        … then `return 0`
-#
-# THE RETURN CODE IS THE VERDICT; the staged text is only the words for it. A
-# function that stages a block and returns 0 has said nothing, and §7 asserts that
-# rather than leaving it to be discovered.
-#
-# WHAT `bionic_fold` RETURNS is the status the PROCESS should exit with, which is
-# the status the chosen refusal channel exits with — 2 for `exit2`, 0 for `block`
-# and `deny`, 0 when nothing blocked. It is deliberately NOT a fixed 2: on Stop the
-# `block` channel blocks the turn with status 0 by the platform's own design
-# (payload/scripts/lib/refuse.sh's channel table, measured on CLI 2.1.263), so a
-# fold that forced a 2 would change the wire for every wall that uses it.
-#
-# Usage: bash tests/fold.test.sh
+# tests/fold.test.sh — payload/scripts/lib/fold.sh: `bionic_fold <event> <fn>...` runs every named function in order,
+# in the CURRENT shell (a subshell would hide state and make `exit` look like `return`), with no short-circuit:
+# any block is a block, all reasons print, blocks before advisories. Every function is a stub; the event is opaque.
+# A folded function stages its verdict and returns the code: `fold_block <mode> <verb> <fact> <fix> <detail>` + 2,
+# `fold_advise <text>` + 1, nothing + 0. `bionic_fold` returns the status the chosen channel exits with (the Stop
+# `block` channel is 0, not a fixed 2).
 
 set -uo pipefail
 
@@ -49,22 +15,15 @@ LIB="${BIONIC_FOLD_LIB_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib}"
 
 command -v jq >/dev/null 2>&1 || { echo "fold: jq absent — suite cannot run"; exit 1; }
 
-# NOT VACUOUS. Most assertions below read "rc 0 and nothing printed", which a
-# MISSING library also produces once the shell's own 127 is discarded.
 [ -f "$LIB/fold.sh" ] || { echo "fold: no library at $LIB/fold.sh — suite refuses to run"; exit 1; }
 bash -n "$LIB/fold.sh" || { echo "fold: $LIB/fold.sh does not parse — suite refuses to run"; exit 1; }
 
-# driving the fold
 
 FOLD_OUT=""
 FOLD_ERR=""
 FOLD_RC=0
 FOLD_ERRFILE="$(mktemp)"
 
-# drive <stub-definitions> <event> <fn>... — writes a scratch driver that sources
-# the real library, defines the stubs given, and folds. A SCRATCH FILE and not an
-# inline `bash -c`, so a stub body may contain any quoting it likes and the suite
-# reads back exactly what a hook would produce.
 drive() {  # <stub script text> <event> <fn>...
   local body="$1" event="$2"; shift 2
   local d; d=$(mktemp -d)
@@ -84,24 +43,17 @@ drive() {  # <stub script text> <event> <fn>...
   rm -rf "$d"
 }
 
-# reason_of — the model's half of a `block` or `deny` verdict, which is where the
-# composed detail rides. Read through jq, never by substring, so a test that passes
-# on malformed JSON is not possible.
 reason_of() {
   printf '%s' "$FOLD_OUT" | jq -r '(.reason // .hookSpecificOutput.permissionDecisionReason) // ""' 2>/dev/null
 }
 
-# index_of <needle> — the byte offset of <needle> in the composed reason, or -1.
-# ORDERING IS ASSERTED BY OFFSET rather than by a regex over the whole text,
-# because "blocks before advisories" is a claim about position and nothing else.
+# index_of <needle>: the byte offset in the composed reason, or -1; ordering is a claim about position.
 index_of() {
   local hay; hay=$(reason_of)
   local pre="${hay%%$1*}"
   if [ "$pre" = "$hay" ]; then printf '%s' "-1"; else printf '%s' "${#pre}"; fi
 }
 
-# The three stub families every section below composes from. Each is a complete
-# function definition; `drive` concatenates the ones a case needs.
 STUB_QUIET='q1() { return 0; }
 q2() { return 0; }
 q3() { return 0; }'
@@ -126,10 +78,7 @@ STUB_BLOCK_EXIT2_B='blockE2() {
   return 2
 }'
 
-# A FOURTEEN-LINE DETAIL, for the one interaction ADR-030 introduced: `refuse` bounds what
-# it prints at twelve lines plus a `+N more` count, so a later blocker's sentence sitting
-# past that bound is folded behind the count. §13's last rows measure that rather than
-# leaving it to be found in the field.
+# A fourteen-line detail: `refuse` bounds what it prints at twelve lines plus `+N more`.
 STUB_BLOCK_EXIT2_LONG='blockELong() {
   fold_block exit2 stop "the long exit2 fact" "fix the long one" "LONG-01
 LONG-02
@@ -158,9 +107,6 @@ STUB_ADVISE_B='adviseB() {
   return 1
 }'
 
-# A witness: every function the fold runs appends its own name to a file, so "every
-# function always runs, in order" is read off the file rather than inferred from the
-# output of the ones that happened to speak.
 stub_witness() {  # <file> <name> <return code>
   printf 'w_%s() { printf %s%s%s >> "%s"; return %s; }\n' \
     "$2" "'" "$2 " "'" "$1" "$3"
@@ -182,9 +128,6 @@ $STUB_BLOCK_A" Stop adviseA blockA
 expect_contains "3a: the block's reason is rendered" "REASON-ALPHA" "$(reason_of)"
 expect_contains "3b: the advisory reaches the stream too — it is not dropped" \
   "ADVISORY-ONE" "$FOLD_ERR"
-# THE ORDERING CLAIM. The advisory function ran FIRST and still prints after the
-# block, which is the whole content of "blocks before advisories": it is a rule
-# about the OUTPUT order, not about the run order.
 expect_true "3c: the refusal line precedes the advisory on the user stream" \
   test "$(awk '/^bionic: /{print NR; exit}' <<<"$FOLD_ERR")" -lt \
        "$(awk '/ADVISORY-ONE/{print NR; exit}' <<<"$FOLD_ERR")"
@@ -201,12 +144,9 @@ expect_absent "7b: …and its staged text is discarded, not leaked into a later 
 
 section "9: mixed channels — the composed verdict rides the one that carries detail"
 
-# `exit2` has ONE wire and it is the user's: `model_only=no`, so what it gives the model it
-# gives the reader, bounded at twelve lines since ADR-030. Composing onto it would put every
-# reason the fold exists to keep behind that bound and behind a terminal's own fold, while
-# `deny` and `block` were measured to deliver the whole payload to the model. The rule is
-# data-driven — the first blocker's mode whose `model_only` cell says yes — and not a
-# hardcoded preference, so T23's `deny` walls compose by the same sentence.
+# `exit2` has one wire and it is the user's, bounded at twelve lines; composing onto it would put every reason behind
+# that bound, while `deny` and `block` deliver the whole payload to the model. The rule is data-driven: the first
+# blocker's mode whose `model_only` cell says yes.
 drive "$STUB_BLOCK_EXIT2
 $STUB_BLOCK_A" Stop blockE blockA
 expect_contains "9a: the exit2 blocker's reason survives the mixed fold" \
@@ -215,7 +155,6 @@ expect_contains "9b: …and so does the block blocker's" "REASON-ALPHA" "$(reaso
 expect_true "9c: …in the order the functions were named" \
   test "$(index_of REASON-EXIT2)" -lt "$(index_of REASON-ALPHA)"
 
-# THE PERSON'S CHANNEL WINS, in either order: refuse.sh's `whose` cell, read through the composed wire.
 FD_ROOT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$FD_ROOT/.bionic/tmp"
 FD_FILE="$FD_ROOT/.bionic/tmp/duty-fs.state"
 FD_ENV="BIONIC_ROOT='$FD_ROOT'; BIONIC_SID=fs"
@@ -304,9 +243,6 @@ expect_true "10e: …in the order the functions were named" \
 
 section "11: the event is handed on, and the fold reads nothing in it"
 
-# EVENT-AGNOSTIC, ASSERTED (R3, and T23's precondition). The fold passes its first
-# argument to every function and makes no decision on it — so an event name this
-# repository has never heard of behaves exactly like `Stop`.
 drive 'echoer() { fold_advise "EVENT=[$1]"; return 1; }' NotAnEventAnyoneRegistered echoer
 expect_contains "11a: the event reaches the function verbatim" \
   "EVENT=[NotAnEventAnyoneRegistered]" "$FOLD_ERR"
@@ -317,17 +253,9 @@ expect_contains "11c: a block on any event composes the same way" \
   "REASON-ALPHA" "$(reason_of)"
 
 section "12: the model-facing advisory — one hookSpecificOutput object, merged"
-#
-# THE SECOND ADVISORY CHANNEL, and the one T23 needs (ruling R3). `fold_advise`
-# puts words on the USER's stream; `hooks/farm-out-reminder.sh` has always put its
-# nudge somewhere else entirely — `hookSpecificOutput.additionalContext` on stdout,
-# which the user never sees and the model reads. Folding five walls into one
-# process merges two streams that were never in one process before, so the fold has
-# to own that channel the way it already owns the refusal: ONE object, whatever the
-# number of speakers, with their strings joined by a blank line.
-#
-# ONE EMITTER EXISTS TODAY, so the merge is proven here by two stubs rather than by
-# production — the case a second emitter would reach on its first day.
+# The second advisory channel: `fold_advise` puts words on the user's stream, while `hooks/farm-out-reminder.sh` puts
+# its nudge in `hookSpecificOutput.additionalContext` on stdout, which the model reads. The fold owns that channel as
+# it owns the refusal: one object, whatever the number of speakers, strings joined by a blank line; proven by two stubs.
 
 STUB_CONTEXT_A='ctxA() {
   fold_context "CONTEXT-ONE from the first speaker"
@@ -354,8 +282,6 @@ expect_eq "12b: …it rides hookSpecificOutput on the event it was folded for" \
 expect_eq "12c: …carrying the text verbatim" "CONTEXT-ONE from the first speaker" "$(context_of)"
 expect_empty "12d: …and saying nothing on the user's stream" "$FOLD_ERR"
 
-# THE MERGE. Two speakers, ONE object — never two JSON documents on one stdout,
-# which is not a wire any reader parses.
 drive "$STUB_CONTEXT_A
 $STUB_CONTEXT_B" PreToolUse ctxA ctxB
 expect_eq "12e: two model-facing advisories produce exactly one JSON document" "1" \
@@ -365,15 +291,10 @@ expect_contains "12g: …and the second's" "CONTEXT-TWO" "$(context_of)"
 expect_true "12h: …in the order the functions were named" \
   test "$(awk '/CONTEXT-ONE/{print NR; exit}' <<<"$(context_of)")" -lt \
        "$(awk '/CONTEXT-TWO/{print NR; exit}' <<<"$(context_of)")"
-# SEPARATED BY A BLANK LINE, asserted as the whole merged value rather than by a
-# pattern: each nudge is a paragraph, and run together they read as one speaker's.
 
-# THE RETURN CODE IS STILL THE VERDICT (§7's rule, on this channel too).
 drive "$STUB_CONTEXT_MUTE" PreToolUse ctxM
 expect_empty "12j: a function that stages context and returns 0 has said nothing" "$FOLD_OUT"
 
-# THE TWO ADVISORY CHANNELS DO NOT COLLIDE: one is the user's stream, one is the
-# model's, and a fold carrying both puts each where it belongs.
 drive "$STUB_CONTEXT_A
 $STUB_ADVISE" PreToolUse ctxA adviseA
 expect_contains "12k: a user advisory still reaches stderr alongside a model one" \
@@ -381,9 +302,6 @@ expect_contains "12k: a user advisory still reaches stderr alongside a model one
 expect_contains "12l: …and the model one still reaches stdout" "CONTEXT-ONE" "$(context_of)"
 expect_absent "12m: …neither leaking onto the other's stream" "CONTEXT-ONE" "$FOLD_ERR"
 
-# A BLOCK ON THE exit2 CHANNEL LEAVES STDOUT FREE, so the context object rides it
-# and the refusal rides stderr — the production shape when a push is refused on the
-# same command a nudge fired for.
 drive "$STUB_BLOCK_EXIT2
 $STUB_CONTEXT_A" PreToolUse blockE ctxA
 expect_status "12n: an exit2 block still exits 2 with a model advisory beside it" "2" "$FOLD_RC"
@@ -391,11 +309,8 @@ expect_contains "12o: …the refusal on the user's stream" "the exit2 fact" "$FO
 expect_eq "12p: …and the advisory as the one object on stdout" \
   "CONTEXT-ONE from the first speaker" "$(context_of)"
 
-# A BLOCK THAT ALREADY OWNS STDOUT. `deny` and `block` render their own JSON there,
-# and a second document beside it would make the whole wire unparseable — which is
-# the fail-OPEN direction, since an unreadable deny is no deny. The refusal keeps
-# the channel and the advisory degrades to the user's stream rather than being
-# dropped or corrupting it.
+# A block that already owns stdout (`deny`, `block`): a second JSON document beside it would make the wire unparseable,
+# the fail-open direction. The refusal keeps the channel and the advisory degrades to the user's stream.
 drive "$STUB_BLOCK_A
 $STUB_CONTEXT_A" PreToolUse blockA ctxA
 expect_eq "12q: a JSON refusal keeps stdout to itself — one document" "1" \
@@ -405,27 +320,11 @@ expect_contains "12s: …the displaced advisory is not lost, it degrades to stde
   "CONTEXT-ONE" "$FOLD_ERR"
 
 section "13: two blockers on a channel that carries no detail — no reason is deleted"
-#
-# THE DEFECT THIS PINS, found by tests/bash-walls.test.sh section 3 and repaired here.
-# The composed object keeps the FIRST blocker's verb, fact and fix; every other
-# blocker's words used to live only in `detail`. On `exit2` there is one wire and
-# ruling D-1 spends it on the headline, so `detail` is never emitted — which meant that
-# when two `exit2` walls refused one command, the second wall's SENTENCE disappeared.
-# The two processes this fold replaced each printed their own line and a reader saw
-# both. "All reasons print" is the rule; deleting one of them is not a way to keep it.
-#
-# THE FIX, on both halves of the wire: every blocker after the first leads its own
-# `detail` with its own rendered line (so a channel that carries detail carries the
-# sentence too), and where the channel carries detail to NOBODY the extra lines follow the
-# headline on the user's stream. One line per blocker, in the order the functions were
-# named, and nothing that was not on that stream before the merge.
-#
-# ADR-030 CLOSED THE SECOND HALF OF THAT FIX AND OPENED A WAY TO DOUBLE IT.
-# `exit2` carries `detail` to the reader now, so the sentence arrives inside
-# the composed detail — and the extra-lines branch, still printing, put it on the stream
-# TWICE. A refusal prints its detail once: the branch stands down wherever the detail
-# already reached a reader, and the rows below pin ONE occurrence per sentence rather than
-# merely "not deleted".
+# The composed object keeps the first blocker's verb, fact and fix; every other blocker's words live in `detail`,
+# which `exit2` never emitted, so a second `exit2` wall's sentence disappeared. Every blocker after the first leads its
+# `detail` with its own rendered line, and where the channel carries detail to nobody the extra lines follow the
+# headline on the user's stream. Where the detail already reached a reader the extra-lines branch stands down: a
+# refusal prints its detail once, and the rows pin one occurrence per sentence.
 
 drive "$STUB_BLOCK_EXIT2
 $STUB_BLOCK_EXIT2_B" Stop blockE blockE2
@@ -435,9 +334,6 @@ expect_eq "13d: one line per blocker — two blockers, two lines" "2" \
 expect_true "13e: …in the order the functions were named" \
   test "$(awk '/the exit2 fact/{print NR; exit}' <<<"$FOLD_ERR")" -lt \
        "$(awk '/the second exit2 fact/{print NR; exit}' <<<"$FOLD_ERR")"
-# THE CHANNEL HAS ROOM NOW (ADR-030), so the detail is there — and each sentence is there
-# ONCE. The count is the assertion that matters: 13c says the second sentence was not
-# deleted, and 13f1 says the fold did not answer that by printing it twice.
 expect_contains "13f: …and the detail is on the stream too, both blockers' (ADR-030)" \
   "REASON-EXIT2 for the model" "$FOLD_ERR"
 expect_contains "13f0: …the second blocker's as well" "REASON-EXIT2-B for the model" "$FOLD_ERR"
@@ -446,21 +342,15 @@ expect_eq "13f1: …with the second blocker's SENTENCE printed exactly once, not
 expect_eq "13f2: …and the first's once as well" "1" \
   "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c 'the exit2 fact')"
 
-# ONE BLOCKER IS UNTOUCHED — the verbatim case the whole merge rests on.
 drive "$STUB_BLOCK_EXIT2" Stop blockE
 expect_eq "13g: a lone exit2 blocker still prints exactly one line" "1" \
   "$(printf '%s\n' "$FOLD_ERR" | /usr/bin/grep -c '^bionic: ')"
 
-# ON A CHANNEL THAT DOES CARRY DETAIL the extra sentence rides the model's wire with
-# its own reason behind it, and the user's stream keeps one line per blocker as above.
 drive "$STUB_BLOCK_A
 $STUB_BLOCK_B" Stop blockA blockB
 expect_true "13j: …ahead of that blocker's own detail" \
   test "$(index_of 'the second fact')" -lt "$(index_of REASON-BETA)"
 
-# THE KNOB DOES NOT DOUBLE THE LINES. Under BIONIC_WALL_VERBOSE=1 `refuse` puts the
-# whole composed detail on the user stream, extra sentences and all, so the fold must
-# not append them a second time.
 FOLD_VERBOSE_ERR=""
 drive_verbose() {  # <stub text> <event> <fn>...
   local body="$1" event="$2"; shift 2
@@ -485,19 +375,9 @@ $STUB_BLOCK_EXIT2_B" Stop blockE blockE2
 expect_eq "13k: under the verbose knob the second sentence appears once, not twice" "1" \
   "$(printf '%s\n' "$FOLD_VERBOSE_ERR" | /usr/bin/grep -c 'the second exit2 fact')"
 
-# THE RESIDUAL ADR-030 LEAVES, MEASURED RATHER THAN ASSUMED. `refuse` bounds what
-# it prints at BIONIC_REFUSE_DETAIL_LINES lines plus one `+N more` count, and the composed
-# detail puts each later blocker's sentence AFTER the previous blockers' details. So a first
-# blocker whose own detail is longer than the bound pushes the second blocker's sentence
-# behind the count: the reader is told something was held back, and is not told what.
-#
-# WHY IT IS PINNED AND NOT REPAIRED HERE. It is a bounded, ANNOUNCED fold and not T23's
-# silent deletion — the count is on the stream, `exit 2` still blocks, and the knob shows
-# everything (13n). Twelve lines is a measurement of the terminal, so raising it for this
-# case would print lines the terminal folds away anyway. A repair that re-ordered the
-# composed detail to put every sentence first would change the model's payload shape on
-# `deny` and `block` too, which is a decision and not an implementor's call. The row exists
-# so the next reader meets this as a known cost with a name.
+# A first blocker whose detail is longer than BIONIC_REFUSE_DETAIL_LINES pushes the second blocker's sentence behind
+# the `+N more` count: announced, `exit 2` still blocks and the knob shows everything (13n). Pinned, not repaired:
+# re-ordering the composed detail would change the model's payload shape on `deny` and `block`.
 drive "$STUB_BLOCK_EXIT2_LONG
 $STUB_BLOCK_EXIT2_B" Stop blockELong blockE2
 expect_status "13l: two exit2 blockers, the first with a fourteen-line detail, still exit 2" \
@@ -518,18 +398,10 @@ expect_contains "13n: …and the knob still shows the second blocker's sentence 
 expect_contains "13n2: …with its detail behind it" "REASON-EXIT2-B for the model" "$FOLD_VERBOSE_ERR"
 
 section "14: the stderr capture is private — a planted symlink at its old name is not truncated (security F-2)"
-#
-# `bionic_fold` runs the ONE render in a subshell and captures its stderr to a file, because
-# `refuse` does not return and its two streams have to be replayed in order. T12 named that
-# file `$TMPDIR/bionic-fold-$$-$RANDOM.err` and let the shell's own `2>` create it — which
-# follows a symlink already sitting there and truncates whatever it points at. Every composed
-# refusal on this machine goes through that line, on PreToolUse|Bash and at turn end alike.
-#
-# THE PLANT IS EXACT, not approximate. The old name needs the rendering process's pid and its
-# first `$RANDOM` draw; the driver IS that process, so it has both — `$$` is its own, and
-# seeding `RANDOM` makes the next draw predictable (`a=$( RANDOM=n; echo $RANDOM )` gives the
-# value the next in-process read returns). The body plants at that exact path, re-seeds, and
-# folds. Section 8 already owns what the render says; this owns where it writes.
+# `bionic_fold` runs the one render in a subshell and captures its stderr to a file, because `refuse` does not return.
+# The old name `$TMPDIR/bionic-fold-$$-$RANDOM.err` was created by the shell's own `2>`, which follows a symlink sitting
+# there. The plant is exact: the driver is the rendering process, so `$$` is its own and a seeded `RANDOM` makes the
+# next draw predictable (`a=$( RANDOM=n; echo $RANDOM )`).
 
 T20_TMPC="$(mktemp -d "${TMPDIR:-/tmp}/fold-t20.XXXXXX")"
 T20_VICTIM="$T20_TMPC/victim.txt"
@@ -546,12 +418,10 @@ blockT20() {
 }" \
   PreToolUse blockT20
 
-# --- the control first: the render really ran, or "the victim survived" proves nothing ---
 expect_eq "14a: the fold rendered a blocking verdict" "2" "$FOLD_RC"
 expect_contains "14b: …putting the staged fact on the user's stream" \
   "the t20 fold fact" "$FOLD_ERR"
 
-# --- and the trap laid at the old path was not sprung ---
 expect_eq "14c: a symlink planted at the capture's old name is NOT followed" \
   "ORIGINAL FOLD VICTIM" "$(cat "$T20_VICTIM" 2>/dev/null)"
 expect_eq "14d: …and the capture the fold made for itself is cleaned up" "0" \
@@ -559,12 +429,9 @@ expect_eq "14d: …and the capture the fold made for itself is cleaned up" "0" \
 rm -rf "$T20_TMPC"
 
 section "15: no capture file, no lost line — the user line reaches stderr when mktemp cannot run (wave-27 T71, S1)"
-#
-# §14's private capture needs a writable TMPDIR. When `mktemp` fails the fold used to point
-# the renderer's stderr at /dev/null, and on `exit2` that stderr IS the user's line: every
-# refusal of every wall exited 2 with nothing printed. A TMPDIR that does not exist and one of
-# mode 500 are the two ways a machine gets there. The deny stub is the JSON-wire half: its
-# stdout under a broken TMPDIR is compared byte for byte with the same fold's under a good one.
+# §14's private capture needs a writable TMPDIR; when `mktemp` fails, exit2's stderr IS the user's line. A TMPDIR that
+# does not exist and one of mode 500 are the two ways there. The deny stub's stdout under a broken TMPDIR is compared
+# byte for byte with the same fold's under a good one.
 
 STUB_DENY='denyD() {
   fold_block deny dispatch "the t71 deny fact" "fix the t71 deny" "the t71 deny detail"

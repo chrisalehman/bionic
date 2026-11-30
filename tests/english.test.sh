@@ -1,11 +1,5 @@
 #!/bin/bash
-# tests/english.test.sh — payload/scripts/lib/english.sh, the one home of the English a page prints: a list of
-# words as prose and a count that agrees with its noun.
-#
-# WHAT THIS SUITE OWNS. Four renderers each page that names things in a sentence used to carry its own copy of:
-# the situation report's `sitrep_list` and `sitrep_noun`, the release card's `_card_list` and `_card_plural`, the
-# release approval's `rr_plural`, and the doctor's `_doctor_plural`. The library holds them once, and the two awk
-# programs that joined a list inline read its awk function, not a join of their own.
+# tests/english.test.sh — payload/scripts/lib/english.sh.
 #
 #   §LIST    english_list: nothing for no word; `A`, `A and B`, `A, B and C`; the first <cap> named and the rest
 #            counted (`A, B and 2 more`); a cap equal to the count names all; words keep their spaces and quotes.
@@ -16,12 +10,7 @@
 #   §HOMES   each retired copy is gone from the file that carried it, and the file reads the library (or, for the
 #            two helpers that live in an older library, that library's function) in its place.
 #
-# ANTI-VACUITY. Every empty answer sits in a table beside answers read through the same door (`lib_call`, which
-# joins the exit code to the output so an absent function reads `|127`, never a pass). §HOMES asserts the
-# absence of a definition only in the same fixture that asserts the home's presence and the caller's use of it.
-# The expected strings were measured by running the retired copies over these same arguments.
-#
-# Usage: bash tests/english.test.sh
+# `lib_call` joins the exit code to the output, so an absent function reads `|127`, never a pass.
 
 set -uo pipefail
 
@@ -61,7 +50,6 @@ expect_eq "NN.3 zero is the plural" "tasks|0" "$(lib_call english_noun 0 task ta
 expect_eq "NN.4 an empty count is the plural" "tasks|0" "$(lib_call english_noun "" task tasks)"
 expect_eq "NN.5 is and are, the doctor's use" "are|0" "$(lib_call english_noun 3 is are)"
 expect_eq "NN.6 a count with a blank before it is not the string 1" "files|0" "$(lib_call english_noun " 1" file files)"
-# The word alone carries no newline, so a caller's `$n $(english_noun ...)` is one line: measure the bytes.
 expect_eq "NN.7 english_noun prints the word and no byte more" "4" "$(bash -c '. "$1/english.sh" 2>/dev/null; english_noun 1 task tasks | wc -c | tr -d " "' _ "$LIB")"
 
 section "§JOIN — the awk function reads as the shell renderer does"
@@ -85,7 +73,6 @@ expect_eq "JN.7 the awk join answers a measured string" "A, B, C and 1 more" "$(
 expect_eq "JN.8 the awk join of no word is empty" "" "$(awk_join 3)"
 
 section "§HOMES — the retired copies are gone and each file reads its home"
-# <file>|<retired definition>|<what the file reads in its place>
 while IFS='|' read -r id file fn home; do
   [ -n "$id" ] || continue
   path="$BIONIC_SCRIPTS_DIR/$file"

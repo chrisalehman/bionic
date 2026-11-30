@@ -1,11 +1,6 @@
 #!/bin/bash
 # tests/brief-file.test.sh — `session-poker.sh brief <row> [<name>]`: the dispatch brief rendered whole.
 #
-# The brief is one file per dispatch, record/<wave>/briefs/<name>.md, rendered from the row, the task's own
-# section of the plan (a heading whose first word is the row id) and the reader's answers. Nothing in it is
-# typed into the brief: the judgment is the section's, the review range, the Questions and Lands-red are the
-# reader's, and every verb the file names is one the verb listing holds.
-#
 #   §RENDER  a review brief's range starts at the last proof's head; the Questions and Lands-red are rendered;
 #            a row's section is its judgment, and a row with none is marked absent in words; every verb the
 #            file names is listed; a section naming no verb, or typing a contract label, is refused with
@@ -24,14 +19,6 @@
 #   §LIFT    the library carries one reader and no lift; a row dispatch's roster contract is its brief file's
 #            as that reader reads it, and a label typed only in the prompt's prose changes nothing; amend,
 #            hold and extend keep the row's brief path and sum.
-#
-# FIXTURE FIDELITY: the session-poker prelude's sandbox (an engaged, bound session in a scratch repository), a page at
-# version 15 whose Tasks rows are their nine authored cells, real commits on the working branch for the proof heads,
-# and a planted run log the reader reads alone, its step among its facts. Synthesized: the sections and the log lines.
-# §NAMES to §SUM drive the real dispatch wall on a real-shaped Agent payload in an approved, bound and armed session;
-# the attestation and the Patrol stamp are written in their writers' shapes, and each drive starts on an empty roster.
-#
-# ANTI-VACUITY: every absence sits beside a positive read through the same extractor on the same file.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -81,8 +68,6 @@ expect_eq "R1 AC-6.3 its range starts at the last proof's head of its questions 
 expect_eq "R1b a range that starts past the base prints scope: piece beside it, which a record of it registers on" \
   "Reviewed range: $A..$HD (scope: piece)" "$(grep '^Reviewed range:' "$BD/w01-R1.md")"
 expect_eq "R2 its Questions are the row's, rendered" "Questions: adversarial, structure" "$(grep '^Questions:' "$BD/w01-R1.md")"
-# A first reading starts at the base, and a record of it may say scope: whole; with the proofs gone the same brief
-# prints that, beside the piece above (the same extractor reads both).
 cp "$REC/run.log" "$TMPROOT/run.log.proofs"; printf 'run/v1|ev=step|n=4|at=%s:00Z\n' "$t" > "$REC/run.log"
 poke "$BR" brief R1 first-R1
 expect_eq "R2b with no proof held, the range starts at the base and prints scope: whole" \
@@ -128,9 +113,7 @@ poke "$BR" brief T1 w01-T2
 expect_eq "R10 a name another row's dispatch carries is refused (exit 1)" "1" "$RC"
 expect_true "R10b …and the row's own file stands" test -s "$BD/w01-T1.md"
 
-# The brief says how to land: its Lands-by line gives the landing command with the script that holds the verb, for a
-# build row and a review row alike, and the script is a file that exists. The verb alone, with no script before it, is
-# a command a writer cannot run.
+# A verb with no script before it is a command a writer cannot run.
 lands_by() { grep '^Lands-by:' "$BD/$1.md"; }
 land_sh() { lands_by "$1" | sed -n 's/^Lands-by: bash \(\/[^ ]*\/spawn-worktree\.sh\) ready --within <seconds under your Bash timeout>$/\1/p'; }
 expect_true "R11 setup: the build brief carries a Lands-by line" test -n "$(lands_by w01-T1)"
@@ -147,7 +130,7 @@ expect_eq "R12 setup: the six role files are read" "6" "$ROLE_N"
 expect_eq "R12b each role file that names the landing verb has the script before it (and each names it)" "" "$ROLE_BAD"
 
 section "§BAR: a suite promised over the landing bar is left out of Lands-on, kept in Suites, and named (AC-23.1)"
-# The gate store is the prelude's fixture store; a cost line is keyed by the fixture repository's project.
+# A cost line is keyed by the fixture repository's project.
 BPK="$(cd "$BR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project)"
 bar_cost() { printf '%s:%s\n' "$2" "$(date +%s)" > "$BIONIC_GATE_DIR/cost/${BPK}%$1"; }
 bar_cost shared.test.sh 700; bar_cost a.test.sh 5
@@ -164,9 +147,7 @@ expect_eq "B5 a row whose suites are all under the bar lands on them all (beside
 expect_absent "B5b …and no line names a bar" "landing bar" "$(cat "$BD/bar-T2.md")"
 bar_cost b.test.sh 700; poke "$BR" brief T2 bar-T2
 expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
-# The bar is judged quiet: the same kept lines print the same verdict at a busy load and at a quiet one. 400, 400 and
-# 700 seconds under load 1, 1 and 4 promise 400 at a quiet load and 700 (the largest kept) at load 5; three 1000s under
-# load 1 are over the bar at every load.
+# The bar is judged at a quiet load, so the same kept lines print one verdict at any load.
 bar_loaded() {  # <suite> <seconds:load>... -> the suite's three kept lines, each with its load
   local f="$BIONIC_GATE_DIR/cost/${BPK}%$1" l; shift; : > "$f"
   for l in "$@"; do printf '%s:%s:%s\n' "${l%%:*}" "$(date +%s)" "${l##*:}" >> "$f"; done
@@ -188,8 +169,6 @@ expect_contains "B8c …named with its promise at load 5" "shared.test.sh promis
 expect_contains "B8d …and at load 0 the same line" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-calmo-T1.md")"
 
 section "§LANDS-ONE: a review-born row is born naming the suites its brief lands on (AC-3.1)"
-# One reader of a row's suites answers both prints. The fixture is a version-15 table, which has no lands-on column, so the
-# birth's old read of one was always empty and every review-born row was born saying it lands none.
 LR="$(make_repo lands-one)"; git -C "$LR" config user.name "Dana Fixture"; git -C "$LR" config user.email d@example.com
 ( cd "$LR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 LREC="$LR/.bionic/docs/record/wave-01-fixture"; LBD="$LREC/briefs"; mkdir -p "$LBD"
@@ -210,7 +189,6 @@ lo_cost() { printf '%s:%s\n' "$2" "$(date +%s)" > "$BIONIC_GATE_DIR/cost/${LPK}%
 lo_born() { printf '%s\n' "$LO_OUT" | /usr/bin/grep "task-add — $1 lands" | sed 's/^poker: //' || :; }
 lo_lands() { grep '^Lands-on:' "$LBD/$1.md"; }
 lo_cost x.test.sh 5; lo_cost y.test.sh 5
-# The findings a row is born of: a review's record, one finding for each row (a rating alone prints no landing line).
 LO_REC="record/wave-01-fixture/critic.md"; LH="$(git -C "$LR" rev-parse HEAD)"
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 4\n' "$LH" "$LH" > "$LR/.bionic/docs/$LO_REC"
 for n in "1 1" "2 4" "3 2" "4 3"; do set -- $n; printf 'finding: %s S2 on lib/l%s.sh:1 a defect\n' "$1" "$2" >> "$LR/.bionic/docs/$LO_REC"; done
@@ -245,7 +223,6 @@ LO_OUT="$OUT"
 expect_contains "LO4 a code row that names no suite anywhere is still born saying it lands none" "task-add — T13 lands none — counts on the next green regression" "$(lo_born T13)"
 
 section "§NAMES: a dispatch that binds a plan row names its row's rendered brief file (AC-6.1)"
-# The real dispatch wall over a bound, approved, armed session; each drive starts on an empty roster.
 NR="$(make_repo wall-names)"; git -C "$NR" config user.name "Dana Fixture"; git -C "$NR" config user.email d@example.com
 ( cd "$NR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 mkdir -p "$NR/tests" "$NR/lib"; printf '#!/bin/bash\n' > "$NR/tests/n.test.sh"
@@ -261,12 +238,10 @@ for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n
 printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$NREC/run.log"
 printf 'version=1\nkind=preflight-attestation\nsession_id=%s\nwritten_at=1785790000\nrepo=%s\n' "$SID" "$NR" > "$NR/.bionic/tmp/preflight-$SID.state"
 chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
-# A watch that rested on purpose, which the wall admits as it admits a live one.
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"
 : > "$TMPROOT/wall.jsonl"
 WALL="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
-# WROW is the live launch line: the wall records a launch `launching` before it judges it and closes a refusal `refused`,
-# and neither is a row any reader counts, so both are read past.
+# No reader counts the wall's `launching` and `refused` lines, so WROW reads past them.
 wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny reason), WROW (the live roster row, its clock off)
   local p; rm -f "$(roster_of "$NR")"
   p="$(jq -n --arg s "$SID" --arg c "$NR" --arg t "$TMPROOT/wall.jsonl" --arg n "$1" --arg y "$2" --arg pr "$3" \
@@ -349,7 +324,7 @@ expect_eq "S6 hold on such a row is not refused" "0" "$(rc_said)"
 
 section "§LIFT: the brief file is a row dispatch's contract, and no prose is lifted"
 BLIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/brief.sh"
-# the lift's removed functions, read from the deletion list so that no line of this suite spells one
+# read from the deletion list, so no line of this suite spells a removed function
 BLIFT="$(/usr/bin/grep -o '`[a-z_]*`' "${BIONIC_SCRIPTS_DIR}/tests/fixtures/deletion-list.txt" | tr -d '`' | /usr/bin/grep -E '^(lift|brief)_' | paste -sd' ' -)"
 expect_eq "L1 the library keeps the one reader and the file check, and defines no lift, grammar or advisory" \
   "3|brief_contract brief_file_read" "$(printf '%s\n' $BLIFT | grep -c .)|$(bash -c '. "$1" >/dev/null 2>&1 || exit 9

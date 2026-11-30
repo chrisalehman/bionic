@@ -1,19 +1,13 @@
 #!/bin/bash
-# tests/hooks-closed.test.sh — §CLOSED: each blocking hook with no library exits 2 and says it cannot
-# load; beside its library it lets a quiet payload through. Stop and SubagentStop refuse once, since
-# exit 2 holds the turn open: the re-entry, no field, a payload that is not JSON and no jq all end it.
-# §OPEN: each advisory hook alone passes, saying it steps aside. §REPAIR: the Bash wall alone admits the four
-# commands that mend an install, and the four its verbose refusal names are the four it admits. Every hook holds
-# the loader's stub, so a hook alone is a hook with no loader beside it. §STUB-WHOLE holds the whole stub, all eight
-# lines of it, equal to the loader's own text in each of the fourteen.
-# FIXTURE FIDELITY. The shipped hooks, copied; HOME and BIONIC_PLUGINS_DIR in a sandbox, so no healing
-# candidate exists. Only the payloads are synthesized.
+# tests/hooks-closed.test.sh — §CLOSED: a hook with no library exits 2 and says so. §OPEN: an advisory hook steps aside.
+# §REPAIR: the Bash wall admits the four repair commands. §STUB-WHOLE: the loader's stub is equal in all fourteen hooks.
+# HOME and BIONIC_PLUGINS_DIR are sandboxed so no healing candidate exists.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
 S="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$S/hooks" "$S/home" "$S/plugins" "$S/nojq"
-hc() {  # <hook file> <event> <tool> <stop_hook_active: true|false|null (absent)|raw (not JSON)> [PATH] -> exit status
+hc() {  # <hook file> <event> <tool> <stop_hook_active: true|false|null|raw> [PATH] -> exit status
   { if [ "$4" = raw ]; then printf 'not json'; else jq -nc --arg d "$S" --arg e "$2" --arg t "$3" --argjson a "$4" \
       '{session_id:"hc",cwd:$d,hook_event_name:$e,tool_name:$t,tool_input:{command:"ls",file_path:"\($d)/x.md"},
         agent_id:"a1",stop_hook_active:$a} | if $a == null then del(.stop_hook_active) else . end'; fi; } \
@@ -35,7 +29,6 @@ permission-answer PermissionRequest Bash  exit 2 is not honoured on this event: 
 stop Stop -
 stop SubagentStop -
 EOF
-# THE PERSON'S REFUSAL KEEPS ITS CHANNEL: the broken install's words on the person's stream (its exit 2 is above).
 hc "$S/hooks/stop.sh" Stop - false >/dev/null
 expect_eq "stop on Stop, no library: the person's line, whole, on the person's stream" \
   "bionic: load refused — stop cannot load the bionic library (run /bionic:doctor)" "$(cat "$S/err")"
@@ -52,13 +45,11 @@ ha() {
     /bin/bash "$f" "$@" >"$S/out" 2>"$S/err"); echo $?
 }
 section "STUB-WHOLE"
-# The stub is a copy by design: it must find the library before any library exists. So the whole block, not one
-# line of it, is held equal to the loader's own text in every hook that carries a WANT line.
+# The stub is a copy by design: it must find the library before any library exists.
 PIN="$( . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/loader.sh" && bionic_loader_pin)"
 NPIN="$(printf '%s\n' "$PIN" | wc -l | tr -d ' ')"
 expect_contains "the stub's line that sources the loader is read" '. "$_bl_l"; bionic_load' "$PIN"
 expect_nonempty "the pin is a block of lines" "$PIN"
-# stub_under <hook file> -> the pin's count of lines directly under the hook's WANT line
 stub_under() { awk -v n="$NPIN" 'f && c < n { print; c++ } /^BIONIC_LIB_WANT=/ && !f { f = 1 }' "$1"; }
 HOOKS_WITH_STUB="$(cd "$BIONIC_HOOKS_DIR" && /usr/bin/grep -lE '^BIONIC_LIB_WANT=' ./*.sh | sed 's|^\./||' | sort)"
 expect_eq "fourteen hooks carry a WANT line" 14 "$(printf '%s\n' "$HOOKS_WITH_STUB" | /usr/bin/grep -c .)"
@@ -67,7 +58,6 @@ while IFS= read -r h; do
 done <<EOF2
 $HOOKS_WITH_STUB
 EOF2
-# The pin can fail: one line of a copy of the stub, other than the fourth, changed.
 awk -v n="$NPIN" 'f && c < n { c++; if (c == 6) $0 = $0 " " } { print } /^BIONIC_LIB_WANT=/ && !f { f = 1 }' \
   "$BIONIC_HOOKS_DIR/session-poker.sh" > "$S/hooks/poker-mutant.sh"
 expect_nonempty "the mutant stub reads out of the copy" "$(stub_under "$S/hooks/poker-mutant.sh")"
@@ -100,7 +90,6 @@ for c in "claude plugin update bionic@bionic" "claude plugin install bionic@bion
   expect_eq "…in silence" "" "$(cat "$S/err")"
 done
 expect_eq "bash-walls, no library: a repair with a push chained after it is refused" 2 "$(bw "$S/hooks/bash-walls.sh" "bash $S/scripts/doctor.sh; git push origin main")"
-# Beside a lib/ holding only the loader, the verbose refusal names the commands; each named one passes.
 mkdir -p "$S/lo/hooks" "$S/lo/scripts/lib"; cp "$BIONIC_HOOKS_DIR/bash-walls.sh" "$S/lo/hooks/"; cp "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/loader.sh" "$S/lo/scripts/lib/"
 NAMED="$(BIONIC_WALL_VERBOSE=1 bw "$S/lo/hooks/bash-walls.sh" ls >/dev/null; sed -n 's/^    \(.*[a-z]\)$/\1/p' "$S/err")"
 expect_eq "bash-walls, loader alone: the verbose refusal names four commands" 4 "$(printf '%s\n' "$NAMED" | grep -c .)"

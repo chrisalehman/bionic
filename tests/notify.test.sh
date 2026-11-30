@@ -12,6 +12,7 @@
 #   §PRIORITY high priority at an hour's hold, urgent at two
 #   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
 #   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
+#   §WATCHER  a watcher's facts file in the run's environment reaches no tick the suite starts
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
 # built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
@@ -778,5 +779,19 @@ POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_absent "W3a …and the approval's item is closed by it" "approve:release" "$(nt_owed "$RW" owed_list | cut -f1)"
+
+section "§WATCHER: a watcher's facts file in the run's environment reaches no tick the suite starts"
+# fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries: a
+# run the watcher's pass started hands the pass's facts file to every fixture tick, which writes it and resends the ask.
+channel_on "$CLAUDE_CONFIG_DIR"
+NX_F="$TMPROOT/watcher.facts"; : > "$NX_F"
+NX_IN="$(BIONIC_WATCH_FACTS="$NX_F" bash -c '. "$1/suite.sh" && _bionic_suite_env "" "$2" && printf %s "${BIONIC_WATCH_FACTS-}"' _ "$NT_LIB" "$TMPROOT")"
+RX="$(nk_world nt-watcher)"; : > "$NT_CALLS"
+BIONIC_WATCH_FACTS="$NX_IN" poke_pressure "$RX" 8192 1.0 tick
+expect_eq "WF1 under what the suite's scrub passes of a watcher's facts file, the tick sends nothing by itself" "0" "$(nt_calls)"
+expect_eq "WF1a …and leaves the watcher's file empty" "" "$(cat "$NX_F")"
+BIONIC_WATCH_FACTS="$NX_F" poke_pressure "$RX" 8192 1.0 tick
+expect_eq "WF2 beside it, the same tick handed the file itself sends the ask (the plant proved)" "1" "$(nt_calls)"
+expect_contains "WF2a …and writes the watcher's file" "watch-facts/v1" "$(cat "$NX_F")"
 
 finish

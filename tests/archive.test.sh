@@ -1,23 +1,6 @@
 #!/bin/bash
-# tests/archive.test.sh — payload/scripts/lib/archive.sh: Step 9 archives a closed run
-#
-# Seven acceptance criteria, each hermetic: a fixture project under a mktemp sandbox with HOME redirected into it,
-# never the real ~/bionic-archive:
-#
-#   C.1  a standalone run (no open sibling under the same epic slug) moves.
-#   C.2  a wave inside an open epic (an open sibling under the same slug) moves nothing.
-#   C.3  an occupied destination slot refuses, source untouched.
-#   C.4  an origin-file mismatch (a different project sharing a basename) refuses.
-#   C.5  `archive-on-close: false` moves nothing.
-#   C.6  the default archive root, unit-level, straight off lib/roots.sh.
-#   C.7  the rendered SKILL.md's Step-9 span names the call and the `archived:` line (also pinned in
-#        tests/docs-pins.test.sh §Archive).
-#
-# A successful move is a rename: the source directories are gone, not duplicated. A run owns three trees —
-# specs/<slug>, plans/<slug>, adrs/<slug> — and never record/<anything>; every fixture plants all four and asserts
-# record/ survives.
-#
-# Usage: bash tests/archive.test.sh
+# tests/archive.test.sh — payload/scripts/lib/archive.sh: Step 9 archives a closed run.
+# Each case sets HOME to its own sandbox directory, so none touches the real ~/bionic-archive.
 
 set -uo pipefail
 
@@ -26,15 +9,13 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 LIB="$REPO_ROOT/payload/scripts/lib/archive.sh"
-# §7 reads the Step-9 span alone, so it names the step file; the extractor starts at `### Step 9 —`.
 SKILL_MD="$REPO_ROOT/skills/canonical-sdlc/steps/9.md"
 
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/archive-test.XXXXXX")" && pwd -P)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
 
-# contains <haystack> <needle> -> yes|no. A function, not a `case` in a command substitution: bash 3.2 truncates
-# that at the first `)`.
+# contains <haystack> <needle> -> yes|no; a function because bash 3.2 ends a `case` in `$( )` at its first `)`.
 contains() {
   case "$1" in
     *"$2"*) printf 'yes' ;;
@@ -42,9 +23,7 @@ contains() {
   esac
 }
 
-# fixture_plan <plan-file> <current> [delivered] [header line] -> a minimal plan at 15, its parent created here (a
-# caller-side `>` opens before the body runs), and its run's log, whose run_open verdict is as asked: step 9
-# delivered is CLOSED, anything else (or 9 written as not delivered) is OPEN.
+# fixture_plan <plan> <current> [delivered] [header line]: a plan and its run's log; 9 delivered is CLOSED, else OPEN.
 fixture_plan() {
   local file="$1" current="$2" log="${1%/plans/*}/record/$(basename "$1" .plan.md)/run.log" held=""
   [ "$current" = 9 ] && [ "${3:-}" != yes ] && held="|delivered=no"
@@ -53,8 +32,6 @@ fixture_plan() {
   printf 'run/v1|ev=step|n=%s%s|at=2026-10-04T00:00:00Z\n' "$current" "$held" > "$log"
 }
 
-# new_project <name> -> a fresh sandbox project dir with the four owned/spared trees under .bionic/docs; echoes its
-# absolute path.
 new_project() {
   local name="$1" p
   p="$SANDBOX/$name"
@@ -63,8 +40,6 @@ new_project() {
   printf '%s\n' "$p"
 }
 
-# call_archive <cwd> <run-dir> -> stdout+stderr of one call, HOME already exported by the caller; a subshell keeps
-# the cwd from leaking.
 call_archive() {
   local cwd="$1" run_dir="$2"
   ( cd "$cwd" && /bin/bash -c '. "$1" || exit 1; archive_run "$2"' _ "$LIB" "$run_dir" ) 2>&1
@@ -115,7 +90,6 @@ section "2 — AC-C.2: a wave inside an OPEN epic moves nothing"
 P2="$(new_project p2)"
 mkdir -p "$P2/.bionic/docs/plans/epic-02" "$P2/.bionic/docs/specs/epic-02" "$P2/.bionic/docs/adrs/epic-02"
 fixture_plan "$P2/.bionic/docs/plans/epic-02/wave-01.plan.md" 9 yes
-# The open sibling: a second wave under the same epic slug, current: 4.
 fixture_plan "$P2/.bionic/docs/plans/epic-02/wave-02.plan.md" 4
 printf 'a spec\n' > "$P2/.bionic/docs/specs/epic-02/w.spec.md"
 printf 'an adr\n' > "$P2/.bionic/docs/adrs/epic-02/adr-001.md"
@@ -134,7 +108,6 @@ expect_eq "2d: …and no archive directory was created for p2 at all" \
 expect_eq "2e: the printed line names the open sibling (why nothing moved)" \
   "yes" "$(contains "$OUT2" "wave-02.plan.md")"
 
-# The paired positive for 2b/2d: the same fixture without the open sibling lets the identical call move it.
 rm -f "$P2/.bionic/docs/plans/epic-02/wave-02.plan.md"
 call_archive "$P2" "$P2/.bionic/docs/plans/epic-02" >/dev/null 2>&1
 expect_eq "2f: the paired positive — remove the open sibling, the same call now moves it" \
@@ -164,9 +137,7 @@ expect_eq "3e: the printed line names the occupied path" \
   "yes" "$(contains "$OUT3" "plans/epic-03")"
 
 section "3f — an unwritable archive root: the refusal is the ONLY line"
-# `mkdir -p "$dest_base"` must not leak its own diagnostic ahead of the library's one line: archive_run keeps its own
-# voice and exit codes, but a refusal says one thing once. A read-only parent (chmod 500) reaches that branch without
-# root; skipped when run as root, where the chmod does not bind.
+# A read-only parent (chmod 500) makes `mkdir -p` fail without root; root ignores the mode, so the case skips.
 P3F="$(new_project p3f)"
 mkdir -p "$P3F/.bionic/docs/plans/epic-3f"
 fixture_plan "$P3F/.bionic/docs/plans/epic-3f/wave-01.plan.md" 9 yes
@@ -191,14 +162,9 @@ fi
 chmod 700 "$RO_BASE" 2>/dev/null || true
 
 section "binding — AC-4.2: the destination approval fixed at Step 0 binds the move"
-# `archive-root:` in the plan's frontmatter is what Step 0's approval fixed; in `.bionic/config.yaml`, what the
-# machine says today. When they disagree archive_run refuses in one line naming both values and moves nothing; the
-# check is inside archive_run so every caller gets it. A plan with no `archive-root:` line is silent, not drifted.
-#
-# fixture_binding_plan <file> <archive-root> — fixture_plan's shape plus that key, as a CLOSED run.
+# The plan's `archive-root:` is the root Step 0 approved; `.bionic/config.yaml` holds the machine's today.
 fixture_binding_plan() { fixture_plan "$1" 9 yes "archive-root: $2"; }
 
-# --- drifted: the plan names one root, the live config another ---
 PB1="$(new_project pbind1)"
 export HOME="$SANDBOX/home-pbind1"; mkdir -p "$HOME"
 BIND_APPROVED="$SANDBOX/bind-approved"
@@ -223,7 +189,6 @@ expect_eq "b6: …and neither did its spec sibling" "yes" \
 expect_eq "b7: …nothing was created under either root" "no" \
   "$([ -e "$BIND_LIVE/pbind1" ] || [ -e "$BIND_APPROVED/pbind1" ] && echo yes || echo no)"
 
-# --- agreed: the same value on both sides moves, exactly as it always did ---
 PB2="$(new_project pbind2)"
 export HOME="$SANDBOX/home-pbind2"; mkdir -p "$HOME"
 BIND_OK="$SANDBOX/bind-ok"
@@ -242,7 +207,6 @@ expect_eq "b10: …and it landed under the approved root" "yes" \
   "$([ -f "$BIND_OK/pbind2/.bionic/docs/plans/epic-bind/wave-01.plan.md" ] && echo yes || echo no)"
 expect_eq "b11: …with the line naming the move" "yes" "$(contains "$OUTB2" "bionic: archived ")"
 
-# --- a plan that never carried the key is not drifted (older runs keep working) ---
 PB3="$(new_project pbind3)"
 export HOME="$SANDBOX/home-pbind3"; mkdir -p "$HOME"
 BIND_SILENT="$SANDBOX/bind-silent"

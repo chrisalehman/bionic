@@ -1,23 +1,8 @@
 #!/bin/bash
-# Tests for hooks/execution-recorder.sh — ONE script, TWO arms.
-#
-#   PostToolUse|Bash  — the OBSERVATION arm. Turns hooks/stop-check.sh's printed
-#                       machine line into the record a stop spends. Never blocks.
-#   PostToolUse|Agent — the ROSTER arm. Completes the `intended` row a dispatch
-#                       wrote at launch with the spawned agent's full id.
-#
-# Serves AC-3 (an observation exists only if one ran, and carries the observer)
-# and AC-1's confirmation half.
-#
-# HERMETIC. Every payload is crafted and piped straight into the script under
-# test; nothing here invokes a tool, touches the installed hooks under
-# ~/.claude/hooks/, or writes outside a mktemp'd sandbox. The observation arm is
-# driven with the REAL producer's REAL stdout — hooks/stop-check.sh is executed
-# against the fixture world and its output becomes the payload — because the
-# whole thesis of this task is that one program's output is the other's input,
-# and a synthesized machine line would test the two halves apart.
-#
-# Usage: bash tests/execution-recorder.test.sh
+# tests/execution-recorder.test.sh — hooks/execution-recorder.sh, one script with two PostToolUse arms: Bash (the
+# observation arm) and Agent (the roster arm, which completes the `intended` row a dispatch wrote at launch with the
+# spawned agent's full id). Hermetic: every payload is crafted and piped into the script; nothing touches the
+# installed hooks or writes outside a mktemp'd sandbox.
 
 set -uo pipefail
 
@@ -30,40 +15,14 @@ set -uo pipefail
 HERE="${BIONIC_HOOKS_DIR}"
 REC="$HERE/execution-recorder.sh"
 
-# `cd … && pwd` normalizes the path: $TMPDIR carries a trailing slash on macOS,
-# and a doubled separator would slugify differently from the cwd the scripts
-# under test actually see.
+# `cd … && pwd` normalizes the path: $TMPDIR carries a trailing slash on macOS that would slugify differently.
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/exec-recorder-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
-# assertions
-#
-# ok/no/expect_status/expect_eq/expect_empty/expect_contains/expect_absent are
-# the framework's (tests/lib/assert.sh) — byte-identical semantics, verified by
-# a scratch-copy before/after run under the pin (119/119 both ways, zero fails
-# either side; S6 report). expect_matches was a pure rename onto expect_regex
-# (same ERE-via-herestring semantics, same argument order — S1b/A-17 mapping
-# table).
 
-# fixtures
-#
-# FIXTURE FIDELITY (declared per checklist §A / spec §Design).
-#
-# Source: .bionic/docs/record/w3-slice1-posttooluse-probe.md §2, the verbatim
-# PostToolUse payloads captured live on CLI 2.1.222 for this task. Every payload
-# builder below DERIVES from those captures:
-#
-#   * PostToolUse|Agent — FAITHFUL to capture E (the background dispatch this
-#     repo actually uses): tool_input {description, prompt, subagent_type,
-#     run_in_background, name} and tool_response {isAsync, status, agentId,
-#     description, resolvedModel, prompt, outputFile, canReadOutputFile}, plus
-#     tool_use_id. Capture D (synchronous) differs only in the response shape and
-#     is exercised by the `status: completed` row below.
-#   * transcript_path → session directory — FAITHFUL to §2.5 of
-#     record/epic-15-kill-interception-experiment.md, which captures
-#     `agent_transcript_path` as "<transcript-dir>/<session-id>/subagents/agent-<id>.jsonl".
-#   * SYNTHESIZED and declared: session ids, agent ids, plan text, repo contents,
-#     stdout bodies in the forgery rows. None is a platform surface.
+# fixtures. The payload builders derive from payloads captured live on CLI 2.1.222 (PostToolUse|Agent: the background
+# dispatch this repo uses; the synchronous shape differs only in its response and is the `status: completed` row).
+# Session ids, agent ids, plan text, repo contents and the forgery rows' stdout bodies are synthesized.
 
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="11111111-2222-3333-4444-555555555555"
@@ -84,7 +43,7 @@ mk_agent_post() {  # <sid> <transcript> <cwd> <name> <agentId> <tool_use_id>
 }
 
 REC_OUT=""; REC_ERR=""; REC_ST=0
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD, for the reason tests/landing-gate.test.sh's run_gate gives.
+# The environment agrees with the payload, for the reason tests/landing-gate.test.sh's run_gate gives.
 run_rec() {  # <payload-json>
   local _sid; _sid=$(printf '%s' "$1" | jq -r '.session_id // ""' 2>/dev/null) || _sid=""
   REC_OUT=$(printf '%s' "$1" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$REC" 2>"$SANDBOX/.err"); REC_ST=$?
@@ -106,14 +65,9 @@ make_world() {
   git -C "$repo" add README.md
   git -C "$repo" commit -qm seed 2>/dev/null
   if [ "$wave" = "yes" ]; then
-    # ENGAGED (task-engaged-session). Since this wave the hook asks `engaged_session`
-    # before anything else, so a fixture without the marker is silent for a reason that has
-    # nothing to do with the wall under test. Planted for both fixture sessions, beside the
-    # plan, because an engaged session is what a live wave IS.
     mkdir -p "$repo/.bionic/tmp"
     : > "$repo/.bionic/tmp/engaged-$SID_A.state"
     : > "$repo/.bionic/tmp/engaged-$SID_B.state"
-    # The live wave is a run at 15: its page in nine cells, its step and approval events in its log.
     plan_fixture "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" wave >/dev/null
   fi
   printf '%s|%s|%s|%s\n' "$repo" "$proj/$SID_A.jsonl" "$proj/$SID_A/subagents" "$home/.claude"
@@ -126,8 +80,7 @@ section "Section 6: the roster arm — intended → confirmed (AC-1, confirmatio
 TUID="toolu_01QhBXwHyZfMQNmS571fqmg8"
 NEW_AID="a26bd30bf8616411b"
 
-# The intended row EXACTLY as hooks/dispatch-preflight.sh writes it (task 4/3,
-# schema roster-state/v1 — the field order and header are that script's).
+# The intended row exactly as hooks/dispatch-preflight.sh writes it (roster-state/v1).
 seed_roster() {  # <repo> <sid> <name> <tool_use_id>
   local repo="$1" sid="$2" name="$3" tuid="$4"
   mkdir -p "$repo/.bionic/tmp"
@@ -154,16 +107,10 @@ expect_contains "the completed row keeps the launch timestamp" \
 expect_contains "the completed row keeps the contract state the brief carried" \
   "deliverable=.bionic/docs/record/w99.txt" "$CONFIRMED"
 expect_contains "the completed row keeps the correlation key" "tool_use_id=$TUID" "$CONFIRMED"
-# The async shape carries no addressing id, so the completed row gains no
-# `teammate_id` field. The field is teammate-mode's alone: a reader that
-# finds it knows which namespace the row's id is in without parsing the id.
+# The async shape carries no addressing id, so the completed row gains no `teammate_id` field.
 
-# THE NAME COMES OFF THE DISPATCH ITSELF. `tool_input.name`
-# is the one place the harness spells the dispatch name, and this event carries it
-# beside the agent id — the single payload that holds both (T4b §3). Recording it
-# here makes the confirmed row self-sufficient for the name AND the id, so nothing
-# downstream has to recover a name from `agent_type`, which carries the subagent
-# TYPE and never the name (t4-probes-report.md §5.1).
+# The name comes off the dispatch itself: `tool_input.name` is the one place the harness spells it, beside the agent
+# id, and `agent_type` carries the subagent type, never the name.
 IFS='|' read -r RN_REPO RN_TR RN_SUB RN_CFG <<< "$(make_world rostername yes)"
 seed_roster "$RN_REPO" "$SID_A" "stale-name" "$TUID"
 RN_ROSTER="$RN_REPO/.bionic/tmp/roster-${SID_A}.state"
@@ -174,9 +121,7 @@ expect_contains "the confirmed row takes its name from tool_input.name" \
 expect_contains "…beside the agent id from the same payload" \
   "agent_id=$NEW_AID" "$RN_CONFIRMED"
 
-# An UNNAMED dispatch carries no `tool_input.name` at all, and the launch row's own
-# (empty) name must survive rather than being overwritten by an empty read that
-# looks the same but is not the same decision.
+# An unnamed dispatch has no `tool_input.name`: the launch row's own empty name must survive an empty read.
 IFS='|' read -r RU_REPO RU_TR RU_SUB RU_CFG <<< "$(make_world rosterunnamed yes)"
 seed_roster "$RU_REPO" "$SID_A" "" "$TUID"
 RU_ROSTER="$RU_REPO/.bionic/tmp/roster-${SID_A}.state"
@@ -194,8 +139,7 @@ expect_contains "…and is confirmed by its id, with the name left empty" \
 expect_contains "…which is the row the landing sweep joins on" \
   "agent_id=$NEW_AID" "$(grep 'status=confirmed' "$RU_ROSTER" 2>/dev/null)"
 
-# The synchronous dispatch shape (capture D): a different tool_response, the same
-# agentId key, so the same completion.
+# The synchronous dispatch shape: a different tool_response, the same agentId key.
 IFS='|' read -r RS_REPO RS_TR RS_SUB RS_CFG <<< "$(make_world rostersync yes)"
 seed_roster "$RS_REPO" "$SID_A" "sync-child" "$TUID"
 run_rec "$(jq -n --arg s "$SID_A" --arg t "$RS_TR" --arg c "$RS_REPO" --arg u "$TUID" \
@@ -210,14 +154,10 @@ run_rec "$(jq -n --arg s "$SID_A" --arg t "$RS_TR" --arg c "$RS_REPO" --arg u "$
 expect_contains "a synchronous dispatch confirms the same way (capture D shape)" \
   "agent_id=a6bc0caf11962bbb6" "$(grep 'status=confirmed' "$RS_REPO/.bionic/tmp/roster-${SID_A}.state")"
 
-# A LAUNCH IS ONE EVENT IN THE RUN'S LOG, AND THE DISPATCH WALL WRITES IT (lib/roster.sh `roster_dispatch_event`),
-# not the recorder. The recorder, confirming a launch, appends NO second dispatch line. The session is bound to a
-# plan whose row T1 is pending and needs no tree of its own; the intended row carries the row and its brief as the
-# wall wrote them, and the dispatch event seeded below is the wall's own, written by the one writer the wall calls.
-# The plan's bytes stand across the confirmation.
-# er_dispatch_event <repo> <sid> <row line> — the wall's dispatch event, written as `roster_dispatch_event` does. The
-# library is the source checkout's (make_world's repo carries no payload tree); BIONIC_ROOT is the fixture repo, so
-# the brief and the run's log resolve inside it. The row line carries its own `plan=`, which the writer reads.
+# A launch is one event in the run's log and the dispatch wall writes it (lib/roster.sh `roster_dispatch_event`); the
+# recorder appends no second dispatch line. The plan's bytes stand across the confirmation.
+# er_dispatch_event <repo> <sid> <row line> — the wall's dispatch event, written as `roster_dispatch_event` does, from
+# the source checkout's library; BIONIC_ROOT is the fixture repo.
 er_dispatch_event() {
   local lib="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
   ( . "$lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$lib/roster.sh")"
@@ -242,11 +182,8 @@ expect_contains "…and the launch is confirmed, by the id off the dispatch payl
   "$(grep 'status=confirmed' "$RD_REPO/.bionic/tmp/roster-${SID_A}.state")"
 expect_eq "…and the plan is not written" "$RD_SUM" "$(shasum < "$RD_PLAN")"
 
-# THE CUT-OFF WALL (lib/roster.sh; hooks/dispatch-preflight.sh THE RECORD). A wall the host cut off after it recorded
-# the launch leaves a `launching` row and its dispatch event, no intended line. The recorder, handed the call's
-# return, writes the intended line first, then confirms, and still appends no dispatch event — the wall's one stands.
-# The event-field assertions live here: the dispatch event the wall wrote names the row, the agent, the brief and its
-# sum, as it did before the writer moved.
+# The cut-off wall: a wall the host cut off after it recorded the launch leaves a `launching` row and its dispatch
+# event, no intended line. The recorder writes the intended line first, then confirms, and appends no dispatch event.
 IFS='|' read -r RK_REPO RK_TR RK_SUB RK_CFG <<< "$(make_world rostercutoff yes)"
 RK_PLAN="$(plan_fixture "$RK_REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" wave \
   "| T1 | 4 | build | the build | — | — | — | 30 | REQ-1 | .bionic/docs/record/wave-01-test/T1.md | — | — | pending |")"
@@ -268,30 +205,12 @@ expect_eq "the wall's one dispatch event names the row, the agent, the brief's p
 expect_eq "…and the recorder confirming it appended no second dispatch event" "1" "$(er_dispatch_count "$RK_REPO")"
 
 # ---------- the TEAMMATE payload shape ----------
-#
-# FIXTURE FIDELITY: transcribed field for field from
-# .bionic/docs/record/landing-wave-capture-probe.md §3-A — the verbatim
-# PostToolUse|Agent payload captured live on CLI 2.1.226 from a pty-driven
-# interactive session with CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1. Only the
-# session id, transcript, cwd, name and tool_use_id are re-pointed at this
-# suite's sandbox; every tool_response key, its spelling and its value form are
-# the capture's own. This is the shape EVERY interactive dispatch on this machine
-# has produced since 07-12 (payload probe §Task 1(c)), and the shape the
-# recorder read straight past: it looked for `agentId` and the payload spells it
-# `agent_id`, so the guard at :140 exited before any roster work and no row on
-# any live session ever reached `confirmed`.
-#
-# THE TWO IDS ARE NOT THE SAME VALUE, which is why this is not a one-line
-# spelling fix. `tool_response.agent_id` here is the ADDRESSING form
-# `probemate@session-3b51bef0`; every later payload for the same teammate —
-# SubagentStart, SubagentStop, its own tool calls — carries the TRANSCRIPT form
-# `aprobemate-4da9be517e8f90bd` in top-level `agent_id`, and no payload contains
-# both (capture probe §3 conclusion 3). Writing the addressing form into
-# `agent_id=` would turn every by-id wall's input from EMPTY into WRONG — the
-# roster would assert an identity no observation can ever match. So the
-# addressing id lands in its own field and `agent_id=` stays empty here; the
-# transcript-form id arrives later, from SubagentStart (task 1's `identified`
-# row). A confirmed row never carries a wrong-namespace id.
+# Transcribed field for field from a PostToolUse|Agent payload captured live on CLI 2.1.226 with
+# CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1; only the session id, transcript, cwd, name and tool_use_id are re-pointed.
+# The payload spells the id `agent_id` where the recorder looked for `agentId`, and the two ids differ: this one is
+# the addressing form `probemate@session-3b51bef0`, later payloads carry the transcript form in top-level `agent_id`.
+# The addressing id lands in its own field and `agent_id=` stays empty, so a confirmed row never carries a
+# wrong-namespace id.
 mk_agent_post_teammate() {  # <sid> <transcript> <cwd> <name> <addressing-id> <tool_use_id>
   jq -n --arg s "$1" --arg t "$2" --arg c "$3" --arg n "$4" --arg a "$5" --arg u "$6" \
     '{session_id:$s, transcript_path:$t, cwd:$c,
@@ -322,9 +241,7 @@ expect_contains "the teammate payload completes the row to confirmed" \
   "status=confirmed" "$RT_CONFIRMED"
 expect_contains "the addressing id is recorded in its own teammate_id field" \
   "teammate_id=$TEAM_ID" "$RT_CONFIRMED"
-# The `@` is why this needs saying: the sanitizer strips `|`, newlines and
-# control characters, and an over-eager one would silently truncate the id at
-# the separator that makes it addressable.
+# The `@` needs saying: an over-eager sanitizer would truncate the id at the separator that makes it addressable.
 expect_contains "the addressing form survives the sanitizer intact" \
   "@session-3b51bef0" "$RT_CONFIRMED"
 expect_contains "agent_id stays EMPTY — a confirmed row never carries a wrong-namespace id" \
@@ -335,51 +252,32 @@ expect_contains "the completed teammate row keeps the contract state" \
 expect_contains "the completed teammate row keeps the correlation key" \
   "tool_use_id=$TUID" "$RT_CONFIRMED"
 
-# A ROW NEVER CONFIRMED IS LEFT AS IS. That absence is the signal — the live
-# exhibit is a dispatch that returned "spawned successfully" and never produced an
-# agent (plan §Tasks T7). Nothing is fabricated in its place.
+# A row never confirmed is left as is: that absence is the signal, nothing is fabricated in its place.
 IFS='|' read -r RN_REPO RN_TR RN_SUB RN_CFG <<< "$(make_world rosternone yes)"
 seed_roster "$RN_REPO" "$SID_A" "never-born" "$TUID"
 RN_ROSTER="$RN_REPO/.bionic/tmp/roster-${SID_A}.state"
 
 run_rec "$(mk_agent_post "$SID_A" "$RN_TR" "$RN_REPO" "other" "$NEW_AID" "toolu_SOMEOTHERCALL")"
 
-# A response carrying no agentId — nothing to fill the row with — writes nothing.
 run_rec "$(jq -n --arg s "$SID_A" --arg t "$RN_TR" --arg c "$RN_REPO" --arg u "$TUID" \
   '{session_id:$s, transcript_path:$t, cwd:$c, hook_event_name:"PostToolUse",
     tool_name:"Agent", tool_input:{description:"d", prompt:"go"},
     tool_response:{status:"error", error:"spawn failed"}, tool_use_id:$u}')"
 
-# The roster is per-session (D-5): another session's confirmation never completes
-# this session's row, and never writes to this session's file.
+# The roster is per-session: another session's confirmation never completes this session's row.
 run_rec "$(mk_agent_post "$SID_B" "$RN_TR" "$RN_REPO" "never-born" "$NEW_AID" "$TUID")"
 
-# No roster at all — a dispatch the start gate never journalled — writes nothing
-# rather than inventing a launch record.
 IFS='|' read -r RX_REPO RX_TR RX_SUB RX_CFG <<< "$(make_world rosterabsent yes)"
 run_rec "$(mk_agent_post "$SID_A" "$RX_TR" "$RX_REPO" "orphan" "$NEW_AID" "$TUID")"
 
 section "Section 7: hostile repo (AC-8, TDD §8, checklist A2/A3)"
 
-# Predictable temp names + symlink-following writes were a PROVEN arbitrary-file
-# overwrite in the discarded run (corr-sec S1/S2). Every level is replanted.
-# THE CONTROL WORLD FIRST. Every assertion in this section is an
-# ABSENCE — a file outside the repo that still holds its original bytes, a
-# directory outside the repo that stayed empty — and an absence over a drive that
-# resolved nothing is not a guard, it is silence. This world is the hostile ones
-# with the hostile part left out: same builder, same agent, same observation, a
-# real `.bionic/tmp`. It has to record, or none of the refusals below mean
-# anything.
+# Every level of the write path is replanted (predictable temp names and symlink-following writes were an arbitrary
+# file overwrite). The control world comes first: each assertion here is an absence, and an absence over a drive that
+# resolved nothing is silence; it has to record, or none of the refusals mean anything.
 #
-# THE HOSTILE WORLDS THAT GUARDED THE OBSERVATION RECORD ARE GONE WITH IT.
-# Three of them stood here — a control that recorded, a symlinked state FILE and a
-# symlinked state DIRECTORY, each asserting that a repo cannot redirect this script's write
-# outside itself. The write they guarded does not happen any more. What this script still
-# writes is the ROSTER row, and the two levels of that path — the state directory and the
-# roster file itself — are what the worlds below drive.
-#
-# THE DIRECTORY LEVEL, on the arm that still writes. A repo that points `.bionic/tmp` at a
-# directory outside itself must not have this script append a confirmation row there.
+# The state directory and the roster file are the two levels this script still writes. A repo that points `.bionic/tmp`
+# at a directory outside itself must not have a confirmation row appended there.
 IFS='|' read -r S2_REPO S2_TR S2_SUB S2_CFG <<< "$(make_world sec2 yes)"
 OUTSIDE_DIR="$SANDBOX/sec2-outside-dir"
 mkdir -p "$OUTSIDE_DIR"
@@ -394,15 +292,9 @@ expect_eq "a symlinked state DIRECTORY is not written through — the roster out
   "$OUTSIDE_BEFORE" "$(cat "$OUTSIDE_DIR/roster-${SID_A}.state" 2>/dev/null)"
 expect_status "…and the arm still exits 0 rather than failing loudly" "0" "$REC_ST"
 
-# The roster path gets the same treatment: a symlinked roster is never appended# The roster path gets the same treatment: a symlinked roster is never appended
-# through, so a hostile repo cannot turn a dispatch into a write anywhere it likes.
-# THE FILE OUTSIDE IS A PLAUSIBLE ROSTER, not a line of prose (S11). It used to
-# hold `ROSTER ORIGINAL`, which carries no row this dispatch could complete — so
-# the fold found nothing to write and the assertion below would have held with
-# every symlink guard in this script removed. A hostile repo pointing its roster
-# at a file outside the repo points it at something that looks like a roster; the
-# victim is seeded with the very `intended` row this payload confirms, so
-# "not appended through" is a claim about the guard and not about the join.
+# A symlinked roster is never appended through.
+# The file outside is a plausible roster: the victim is seeded with the very `intended` row this payload confirms, so
+# "not appended through" is a claim about the guard, not the join.
 IFS='|' read -r S3_REPO S3_TR S3_SUB S3_CFG <<< "$(make_world sec3 yes)"
 mkdir -p "$S3_REPO/.bionic/tmp" "$SANDBOX/sec3-victim-seed"
 seed_roster "$SANDBOX/sec3-victim-seed" "$SID_A" "w99-impl" "$TUID"
@@ -415,41 +307,19 @@ expect_eq "a symlinked ROSTER is not appended through — the file outside keeps
 expect_absent "…so no confirmation row reaches it" "status=confirmed" "$(cat "$ROSTER_VICTIM" 2>/dev/null)"
 expect_status "…and the roster arm still exits 0 rather than failing loudly" "0" "$REC_ST"
 
-# The control for that absence: the SAME dispatch payload against a repo whose
-# roster is a real file writes the row. Without this the assertion above passes
-# on any recorder that has stopped writing rosters entirely.
+# The control: the same payload against a real roster file writes the row.
 IFS='|' read -r S3OK_REPO S3OK_TR S3OK_SUB S3OK_CFG <<< "$(make_world sec3ok yes)"
 seed_roster "$S3OK_REPO" "$SID_A" "w99-impl" "$TUID"
 run_rec "$(mk_agent_post "$SID_A" "$S3OK_TR" "$S3OK_REPO" "w99-impl" "$NEW_AID" "$TUID")"
 expect_contains "the control: a REAL roster does get the confirmation row appended" \
   "status=confirmed" "$(cat "$S3OK_REPO/.bionic/tmp/roster-${SID_A}.state" 2>/dev/null)"
 
-# THE FORGED-MACHINE-LINE WORLD IS GONE WITH THE ARM THAT READ ONE.
-# Four cases stood here: a well-formed line was stored, a non-numeric mtime was not, a log
-# outside this session's subagents directory was not, and neither was the id that came with
-# it. All four were about a record this script no longer writes, and the residual they
-# managed — stdout is not a trusted channel — is closed at its root rather than narrowed,
-# because nothing reads stdout any more.
 
 section "Section 8: it never blocks, whatever happens (PostToolUse invariant)"
-#
-# PostToolUse cannot block — the tool has already run — so every path must exit
-# 0. The lock is the one place a naive implementation spins forever: `mkdir`
-# fails for reasons no reclaim can fix (an unwritable state directory is
-# repo-controlled) and `rm -rf` of an ABSENT path SUCCEEDS.
+# PostToolUse cannot block, so every path must exit 0.
 
-# THE LOCK IS GONE WITH THE RECORD IT SERIALIZED. This world drove
-# the one place a naive implementation spins forever — `mkdir` fails for reasons no reclaim
-# can fix, and `rm -rf` of an absent path succeeds — and the read-modify-write it protected
-# was the observation record's. The roster arm has never taken a lock (a single O_APPEND
-# write of well under a pipe buffer), so there is no wait left in this script to bound. The
-# bounded driver above stays: the malformed-payload rows below still use it, and it is what
-# proves this hook terminates on a payload shape nobody planned for.
 
-# Malformed payloads: this script is fed by the platform, and a shape it does not
-# expect must be inert rather than fatal. Each one is asserted: PostToolUse cannot
-# block, so the exit status IS the invariant, and five drives that nobody looked
-# at were five chances for this script to start exiting non-zero unnoticed.
+# Malformed payloads must be inert, not fatal: the exit status IS the invariant.
 for bad_payload in \
   '{}' \
   '{"tool_name":"Bash"}' \
@@ -463,67 +333,30 @@ do
 done
 
 section "Section 9: six-axis review remediations (S-1 sanitizer parity, S-2 log existence, P roster bound)"
-#
-# S-1. The writer these values land beside — hooks/dispatch-preflight.sh's
-# sanitize() — translates `\n\r\t|` and control characters out of every value,
-# because a pipe-delimited one-line record treats either as a field or a row
-# boundary. This script checked for `|` ALONE, forty lines from the sibling that
-# strips both.
-#
-# WHAT THE PIPE CHECK ALREADY BUYS, stated so the fix is not sold as more than it
-# is: a fully-shaped forged row needs pipes of its own, so it never got past the
-# existing guard, and neither value is repo-supplied anyway (§8's adversary never
-# reaches them). What a NEWLINE still does is split one record across two physical
-# lines — the tail of the real row becoming a second line the readers must
-# recognise and skip, one of which begins with the schema token itself. An
-# artifact whose line count depends on a platform value is the finding; parity
-# with the writer's own pipeline is the fix.
+# The writer, hooks/dispatch-preflight.sh's sanitize(), translates `\n\r\t|` and control characters out of every
+# value; a newline would split one record across two physical lines, so parity with the writer is the fix.
 
 IFS='|' read -r S1_REPO S1_TR S1_SUB S1_CFG <<< "$(make_world sanparity yes)"
 seed_roster "$S1_REPO" "$SID_A" "w99-impl" "$TUID"
 S1_ROSTER="$S1_REPO/.bionic/tmp/roster-${SID_A}.state"
-# No pipe of its own: everything after the newline is supplied by the REAL row's
-# own remaining fields, which is what makes the split line schema-shaped.
+# No pipe of its own: the schema-shaped tail comes from the real row's remaining fields.
 S1_EVIL="aevil-3333333333333333
 ${ROSTER_ROW_SCHEMA}"
 run_rec "$(mk_agent_post "$SID_A" "$S1_TR" "$S1_REPO" "w99-impl" "$S1_EVIL" "$TUID")"
 expect_contains "…the id is normalized into the row instead, as the writer would" \
   "agent_id=aevil-3333333333333333 ${ROSTER_ROW_SCHEMA}|" "$(cat "$S1_ROSTER" 2>/dev/null)"
 
-# S-1's OBSERVATION HALF AND S-2 ARE GONE WITH THE RECORD. The
-# sanitizer parity above was asserted twice, once per artifact this script wrote: the roster
-# row (immediately above, and still driven) and the observation record. S-2 was the
-# log-existence guard that closed the match-by-zero forgery — a line carrying `mtime=0|size=0`
-# matched a gate reading a log that was not on disk. Neither artifact exists; the gate stats
-# the log itself now, so there is no line to forge and no zero to match.
 
-# P (performance). This arm rescans the whole roster on every dispatch, and the
-# roster grows two rows per dispatch for the life of the session. The cost was
-# real: `line_field` is four processes, the loop ran three of them PER ROW, and a
-# single completion measured 696 ms at 200 rows, 3180 ms at 1000 and 9260 ms at
-# 3000 — against the 10 s hook timeout the registration declares. Past that
-# the completion arm times out, rows silently stop reaching `confirmed`, and the
-# operator's only symptom is by-name stops beginning to refuse.
+# P (performance). This arm rescans the whole roster on every dispatch; the cost was 9260 ms at 3000 rows against the
+# 10 s hook timeout. The fix is the prefilter, not a cap: a cap evicted by recency and disarmed the staleness wall for
+# live agents. Pinned here: the ledger is never truncated, and the scan stays cheap.
 #
-# THE FIX IS THE PREFILTER, NOT A CAP, and the difference matters enough to say
-# here (Step-6 critic F-1). The first remediation capped the file at MAX_RECORDS
-# and evicted by recency — which disarmed the D-6 staleness wall for exactly the
-# agents it exists for, because a live agent's roster row is the only copy of its
-# contract and eviction cannot tell a running agent from a finished one. That
-# whole chain is driven in tests/cross-gate-agreement.test.sh §F; what is pinned
-# HERE is the two properties this file owns: the ledger is never truncated, and
-# the scan stays cheap enough that it does not have to be.
-#
-# Haystacks stay ROW-SCOPED below, never the file: `expect_contains` is
-# `printf | grep -qF` under `pipefail`, and on a multi-megabyte haystack whose
-# match is near the top, grep exits first, printf takes SIGPIPE and the pipeline
-# returns 141 — a false FAIL on a string that is present.
+# Haystacks stay row-scoped: `expect_contains` is `printf | grep -qF` under pipefail, and on a multi-megabyte haystack
+# grep exits first and printf takes SIGPIPE, a false FAIL.
 IFS='|' read -r PR_REPO PR_TR PR_SUB PR_CFG <<< "$(make_world rosterbound yes)"
 seed_roster "$PR_REPO" "$SID_A" "w99-impl" "$TUID"
 PR_ROSTER="$PR_REPO/.bionic/tmp/roster-${SID_A}.state"
-# A SECOND agent, still running, whose brief declared a progress path. It is the
-# OLDEST row in the file after the seed — the first thing eviction-by-recency
-# takes, and the row the stop guard (lib/stop.sh) takes its look from and writes its verdict on.
+# A second, still running agent whose brief declared a progress path: the oldest row after the seed.
 roster_row_fixture status=intended session="$SID_A" name=live-one agent_id= \
   launched_at=2026-08-05T12:00:00Z model= progress=.bionic/tmp/live-one.progress \
   cadence='~6m.' tool_use_id=toolu_LIVEONE >> "$PR_ROSTER"
@@ -537,10 +370,7 @@ roster_row_fixture status=intended session="$SID_A" name=live-one agent_id= \
 } >> "$PR_ROSTER"
 PR_BEFORE=$(grep -c "^${ROSTER_ROW_SCHEMA}|" "$PR_ROSTER" 2>/dev/null || echo 0)
 
-# Seconds, not milliseconds, and deliberately: `date +%s` is the one clock every
-# platform this suite runs on has. The budget it has to discriminate is 0.1 s
-# against 9.3 s, so whole seconds are ample and nothing here can flake on
-# resolution.
+# Whole seconds, deliberately: `date +%s` is on every platform, and the budget separates 0.1 s from 9.3 s.
 PR_T0=$(date -u +%s)
 run_rec "$(mk_agent_post "$SID_A" "$PR_TR" "$PR_REPO" "w99-impl" "$NEW_AID" "$TUID")"
 PR_ELAPSED=$(( $(date -u +%s) - PR_T0 ))
@@ -556,7 +386,6 @@ expect_eq "the ledger is NOT truncated: the completion is a pure append" \
 expect_contains "the row this event confirmed is appended" \
   "agent_id=$NEW_AID" "$(grep 'status=confirmed|.*name=w99-impl|' "$PR_ROSTER" 2>/dev/null)"
 PR_LIVE=$(grep 'name=live-one|' "$PR_ROSTER" 2>/dev/null)
-# A roster under the bound is still append-only: nothing is rewritten, and the
-# intended row it completes stays exactly where the launch put it.
+# A roster under the bound is append-only: the intended row stays where the launch put it.
 
 finish

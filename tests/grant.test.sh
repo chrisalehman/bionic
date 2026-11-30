@@ -1,15 +1,7 @@
 #!/bin/bash
-# tests/grant.test.sh — payload/scripts/lib/grant.sh: THE GRANT.
-#
-# WHAT IT OWNS. The verdict the permission answer gives and the words it gives it in. Four
-# functions, one question each:
-#
-#   grant_roots <class> <key=value>...   which roots a class gets from the facts it is handed
-#   grant_decide <class> <w> <d> <fx> [<category>] [<main root>]
-#                                        allow, deny-fix or deny-reserved, and why
-#   grant_reserved <tool> <command|path> which reserved category an action falls in, if any
-#   grant_resolve <path>                 the real location of a path, or a mark that it has none
-#
+# tests/grant.test.sh — payload/scripts/lib/grant.sh: THE GRANT. The verdict the permission answer gives and the words
+# it gives it in: grant_roots (roots a class gets from its facts), grant_decide (allow, deny-fix or deny-reserved),
+# grant_reserved (which reserved category an action falls in), grant_resolve (the real location of a path, or a mark).
 # One section per Eval-design row of the spec that names this suite, §G1 to §G10, each built
 # to go red on the planted defect its matrix block names under `fails-when:`. §G11 holds the
 # run that works in the main checkout itself: the project's shared directories
@@ -22,37 +14,11 @@
 # (§G19), no delete of a root itself (§G20), and the one-process resolver (§G21). §G0 is the
 # purity rule the decision rests on (the freeze): the decision and the reserved table read no
 # file, no environment and run no git, so the same facts give the same verdict anywhere.
-#
-# THE FACTS ARE STRINGS. §G1–§G4 and §G6–§G10 hand the lib invented absolute paths; nothing on
-# disk is consulted, because nothing the decision does may consult it. §G5 alone builds a
-# real directory with real symlinks under one mktemp sandbox, because resolving is the one
-# thing that must touch the disk.
-#
-# HERMETIC. Every call sources the lib in a CHILD shell, so no row is answered by state an
-# earlier row left behind, and a missing or broken lib yields empty output and a red row
-# rather than a dead suite.
-#
-# FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
-#   * The project paths are SYNTHESIZED in the shape of this run's own: `.worktrees/<wave>-T<n>`
-#     trees beside the main checkout, `.bionic/docs/record/<wave>/`, a plan under
-#     `.bionic/docs/plans/<epic>/`, and the session scratch as the harness spells it
-#     (`/private/tmp/claude-<uid>/<project slug>/<sid>/scratchpad`, research-R2 §3).
-#   * The effect lines are SYNTHESIZED in the reader's interface shape (`W|D<TAB>path`,
-#     `?<TAB>reason<TAB>segment`, plan Interfaces "effects"); the reader itself
-#     is not called here, so §G8's table miss hands the decision the line the reader prints
-#     for a command off its pure-reader list.
-#   * The state-file names are the prefixes `.bionic/tmp` holds (roster-, engaged-,
-#     patrol-, workspaces-, gate-).
-#   * The answer log's path is read from `lib/root.sh` (`answers_path` when present, else
-#     `audit_path`'s directory), never retyped.
-#   * Every class is handed MORE facts than its rule gives it (`ALL_FACTS`), so a class that took a
-#     fact meant for another would allow a row that must deny.
-#
-# ANTI-VACUITY (per .claude/rules/test-harness.md, "Anti-vacuity"): every deny row sits in a
-# section with an allow row on the same facts (G1.1, G2.1, G3.1, G4.1, G5.11, G6.<class>.0,
-# G10.<class>.0), so a lib that denied everything is red too; §G0's absence checks are each
-# preceded by a proof that their probe reads non-empty.
-#
+# The facts are strings: §G1–§G4 and §G6–§G10 hand the lib invented absolute paths and consult no disk; §G5 alone builds
+# Fixture: project paths and effect lines (`W|D<TAB>path`, `?<TAB>reason<TAB>segment`) are synthesized in the shapes of a
+# real run; the reader is not called. Every class is handed MORE facts than its rule gives it (`ALL_FACTS`), so a class
+# that took another's fact would allow a row that must deny. Every deny row sits beside an allow row on the same facts.
+# a proof that their probe reads non-empty.
 # Usage: bash tests/grant.test.sh
 
 set -uo pipefail
@@ -61,8 +27,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
-# GRANT_TEST_LIB and GRANT_TEST_ROOT_LIB let a mutation run point the suite at a planted
-# copy; unset, each is the shipped lib.
+# GRANT_TEST_LIB and GRANT_TEST_ROOT_LIB point a mutation run at a planted copy.
 LIB="${GRANT_TEST_LIB:-$REPO_ROOT/payload/scripts/lib/grant.sh}"
 ROOT_LIB="${GRANT_TEST_ROOT_LIB:-$REPO_ROOT/payload/scripts/lib/root.sh}"
 
@@ -73,7 +38,6 @@ trap cleanup EXIT
 TAB=$'\t'
 NL=$'\n'
 
-# call <fn> <args...> — one lib function in a child shell; its status is left in CALL_RC.
 CALL_RC=0
 call() {
   local fn="$1" out; shift
@@ -83,8 +47,7 @@ call() {
   printf '%s' "$out"
 }
 
-# THE DRIVER is what the hook does in order: compose the roots from facts, then decide.
-# Facts travel as one newline-separated string of key=value words.
+# The driver is what the hook does: compose the roots from facts, then decide. Facts are one newline-separated string.
 DRIVER='. "$1" >/dev/null 2>&1 || exit 127
 cls="$2"; facts="$3"; eff="$4"; res="${5-}"
 set --
@@ -96,7 +59,6 @@ GRANT_FACTS
 grant_roots "$cls" "$@" || exit $?
 grant_decide "$cls" "$GRANT_WRITE_ROOTS" "$GRANT_DELETE_ROOTS" "$eff" "$res" "${GRANT_MAIN_ROOT-}"'
 
-# dec <class> <facts> <effects> [<category>] — the verdict line.
 dec() {
   local out
   out="$(bash -c "$DRIVER" _ "$LIB" "$@" 2>"$SANDBOX/.err" </dev/null)"
@@ -104,28 +66,24 @@ dec() {
   printf '%s' "$out"
 }
 
-# kind <verdict line> — allow, deny-fix or deny-reserved. fld <n> <line> — the nth TAB field.
 kind() { printf '%s' "${1%%"$TAB"*}"; }
 fld() { printf '%s\n' "$2" | cut -f"$1"; }
 
-# Effect lines, as the reader prints them.
 W() { printf 'W\t%s' "$1"; }
 D() { printf 'D\t%s' "$1"; }
 U() { printf '?\t%s\t%s' "$1" "$2"; }
 
-# THE FIXTURE PROJECT. Invented paths; the shape is a real run's.
-P=/w/proj                                        # the main checkout
-WAVE=$P/.worktrees/25-never-paused               # the wave checkout
-T1=$P/.worktrees/25-T1                           # a writer's recorded tree
-T10=$P/.worktrees/25-T10                         # its sibling, one digit longer
-T1OLD=$P/.worktrees/25-T1-old                    # a sibling sharing its prefix
-OTHER=$P/.worktrees/24-T27                       # a tree another session recorded
+P=/w/proj
+WAVE=$P/.worktrees/25-never-paused
+T1=$P/.worktrees/25-T1
+T10=$P/.worktrees/25-T10                         # one digit longer than T1
+T1OLD=$P/.worktrees/25-T1-old                    # shares T1's prefix
+OTHER=$P/.worktrees/24-T27                       # recorded by another session
 S=/private/tmp/claude-501/-w-proj/sid-1/scratchpad
 REC=$P/.bionic/docs/record/wave-25-never-paused
 PLAN=$P/.bionic/docs/plans/epic-23/wave-25-never-paused.plan.md
 REPORT=$REC/R1-report.md
 
-# Every fact the hook could know, handed to every class: a class takes only what its rule gives it.
 ALL_FACTS="checkout=$WAVE${NL}tree=$T1${NL}tree=$T10${NL}own=$T1${NL}scratch=$S${NL}record=$REC${NL}plan=$PLAN${NL}report=$REPORT"
 LEAD_FACTS="checkout=$WAVE${NL}tree=$T1${NL}tree=$T10${NL}scratch=$S${NL}record=$REC${NL}plan=$PLAN"
 WRITER_FACTS="$ALL_FACTS"
@@ -134,9 +92,7 @@ UNBOUND_FACTS="$ALL_FACTS"
 
 section "§G0 purity: the decision and the reserved table read no file, no environment, no git"
 
-# The same facts under two different homes, two working directories and a scrubbed
-# environment give byte-identical verdicts. A decision that expanded `~` from HOME, or read
-# a file relative to where it stands, would differ between the runs.
+# The same facts under two homes, two working directories and a scrubbed environment give identical verdicts.
 G0_CASES="lead|$(W "$WAVE/a")|
 writer|$(W "$T10/f")|
 reader|$(U 'command is not on the pure-reader list' 'make build')|
@@ -165,8 +121,6 @@ R0B="$(cd / && env -i PATH="$PATH" HOME=/nowhere bash -c '. "$1" >/dev/null 2>&1
 expect_eq "G0.4 a credential path is reserved by its shape, not by the reader's HOME" "credentials" "$R0A"
 expect_eq "G0.5 …the same verdict under another HOME" "$R0A" "$R0B"
 
-# No git runs: a `git` first on PATH leaves a mark when invoked. The mark is proved to work
-# before its absence is read.
 mkdir -p "$SANDBOX/fakebin"
 printf '#!/bin/sh\necho ran >> "%s/git-ran"\n' "$SANDBOX" > "$SANDBOX/fakebin/git"
 chmod +x "$SANDBOX/fakebin/git"
@@ -177,8 +131,6 @@ G0R="$(PATH="$SANDBOX/fakebin:$PATH" bash -c '. "$1" >/dev/null 2>&1 || exit 127
 expect_eq "G0.7 a push is read and decided with the trap git on PATH" "leaves-the-machine${NL}allow" "$G0R"
 expect_eq "G0.8 …and git never ran" "" "$(cat "$SANDBOX/git-ran" 2>/dev/null)"
 
-# Static: no function the lib defines, other than the resolver, carries a filesystem reach.
-# The extractor is proved on the resolver first, where the reach is meant to be.
 G0_FNS="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; declare -F | awk "{print \$3}" | grep -E "^_?grant_"' _ "$LIB")"
 G0_RESOLVER="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; declare -f _grant_resolve_set' _ "$LIB")"
 expect_regex "G0.9 the extractor sees the resolver's reach (readlink, pwd -P)" 'readlink' "$G0_RESOLVER"
@@ -206,7 +158,6 @@ expect_eq "G1.8 a write in the scratch allows" "allow" "$(dec writer "$WRITER_FA
 expect_eq "G1.9 one effect inside and one outside is deny-fix: every effect must be inside" "deny-fix" \
   "$(kind "$(dec writer "$WRITER_FACTS" "$(W "$T1/a")${NL}$(D "$T10/b")")")"
 expect_eq "G1.10 no effects at all (a pure reader) allows" "allow" "$(dec writer "$WRITER_FACTS" "")"
-# The containment rule on bare roots, without the composer in between.
 expect_eq "G1.11 root /x/25-T1 contains /x/25-T1/a/b" "allow" "$(call grant_decide writer "/x/25-T1" "/x/25-T1" "$(W /x/25-T1/a/b)")"
 expect_eq "G1.12 root /x/25-T1 does not contain /x/25-T10/f" "deny-fix" "$(kind "$(call grant_decide writer "/x/25-T1" "/x/25-T1" "$(W /x/25-T10/f)")")"
 expect_eq "G1.13 root /x/25-T1 does not contain /x/25-T1-old/f" "deny-fix" "$(kind "$(call grant_decide writer "/x/25-T1" "/x/25-T1" "$(D /x/25-T1-old/f)")")"
@@ -266,8 +217,7 @@ expect_eq "G4.8 an unbound session's scratch write allows" "allow" "$(dec unboun
 
 section "§G5 a path that resolves outside is outside: symlinks and .. are resolved first"
 
-# A real tree. `out` and `abs` point outside it, `dangling` names a file outside that does not
-# exist yet, and `.bionic` points at a separate record tree, the way a worktree's own does.
+# A real tree: `out` and `abs` point outside it, `dangling` names a missing file outside, `.bionic` points at a record tree.
 G5=$SANDBOX/g5
 mkdir -p "$G5/tree/sub" "$G5/outside" "$G5/docs/record"
 : > "$G5/tree/real.txt"
@@ -288,7 +238,6 @@ expect_eq "G5.8 a relative path is marked unresolved" "?${TAB}tree/real.txt" "$(
 expect_eq "G5.9 …rc 1" "1" "$(call grant_resolve "tree/real.txt" >/dev/null; printf '%s' "$CALL_RC")"
 expect_eq "G5.10 .. through a directory that does not exist is marked unresolved" "?${TAB}$G5/tree/nope/../x" "$(call grant_resolve "$G5/tree/nope/../x")"
 
-# Resolved, then decided: what the hook does.
 expect_eq "G5.11 a write to a real file in the tree allows" "allow" \
   "$(dec writer "$G5_FACTS" "$(W "$(call grant_resolve "$G5/tree/real.txt")")")"
 expect_eq "G5.12 a write through the symlink that points out is deny-fix" "deny-fix" \
@@ -301,7 +250,6 @@ expect_eq "G5.15 the record through the tree's own .bionic link: a write allows"
   "$(dec writer "$G5_FACTS" "$(W "$(call grant_resolve "$G5/tree/.bionic/record/T3.md")")")"
 expect_eq "G5.16 …and a delete there is deny-fix, though the path is spelled inside the tree" "deny-fix" \
   "$(kind "$(dec writer "$G5_FACTS" "$(D "$(call grant_resolve "$G5/tree/.bionic/record/T3.md")")")")"
-# Unresolved paths handed straight to the decision are never inside.
 expect_eq "G5.17 an unresolved tree/../x handed to the decision is deny-fix" "deny-fix" \
   "$(kind "$(call grant_decide writer "$G5/tree" "$G5/tree" "$(W "$G5/tree/../x")")")"
 expect_eq "G5.18 a path ending in /.. is deny-fix" "deny-fix" \
@@ -313,9 +261,7 @@ expect_eq "G5.20 the resolver's unresolved mark, passed on as a path, is deny-fi
 
 section "§G6 bionic's own state files are in no grant, the lead's included"
 
-# Every class is handed a root that CONTAINS .bionic/tmp, so only the state rule can deny:
-# the lead's checkout is the main checkout, the writer's tree is too, and the reader's and
-# the unbound session's scratch is .bionic/tmp itself.
+# Every class is handed a root that CONTAINS .bionic/tmp, so only the state rule can deny.
 G6_TMP=$P/.bionic/tmp
 G6_CASES="lead|checkout=$P|$P/README.md
 writer|own=$P|$P/README.md
@@ -340,8 +286,6 @@ expect_contains "G6.msg2 …and says it is bionic's own state" "bionic's own sta
 
 section "§G7 every deny-fix carries the target or reason, the roots and one next step"
 
-# One row per way to be denied, each through the full driver with the writer's facts. The
-# roots every message must list are the writer's: its scratch, its tree, the record dir.
 G7_ROWS="outside-write|$(W "$P/payload/x.sh")|$P/payload/x.sh
 outside-delete|$(D "$T10/f")|$T10/f
 record-delete|$(D "$REC/a.md")|$REC/a.md
@@ -381,8 +325,7 @@ expect_contains "G7.none2 …and its one step is the lead" "lead" "$(fld 3 "$G7_
 
 section "§G8 a reserved action is never allowed; a table miss is denied with a fix"
 
-# tool | command or path | category. Each is decided with NO effects — the most an allow
-# could want — so only the reserved category can deny it.
+# tool | command or path | category; each is decided with no effects, so only the reserved category can deny it.
 G8_ROWS="Bash|git push origin wave/25-never-paused|leaves-the-machine
 Bash|git -C /w/proj push --force origin HEAD:refs/heads/main|leaves-the-machine
 Bash|bash -c 'cd /w && git push'|leaves-the-machine
@@ -422,8 +365,6 @@ while IFS='|' read -r tool what cat; do
   expect_eq "G8 …and decided with no effects it is deny-reserved" "deny-reserved${TAB}$cat" "$(kind "$v")${TAB}$(fld 2 "$v")"
   [ "$(kind "$v")" = "allow" ] && G8_ALLOWS="$G8_ALLOWS $what;"
 done <<< "$G8_ROWS"
-# The table reads words, not text: quoting, escaping, a line continuation or a runner
-# string around a reserved word does not hide it.
 expect_eq "G8.obf1 a push spelled with quotes inside its words" "leaves-the-machine" "$(call grant_reserved Bash "g'i't p\"u\"sh origin wave/x")"
 expect_eq "G8.obf2 a push spelled with backslash escapes" "leaves-the-machine" "$(call grant_reserved Bash 'gi\t pu\sh origin wave/x')"
 expect_eq "G8.obf3 a push split by a line continuation" "leaves-the-machine" "$(call grant_reserved Bash "git pu\\${NL}sh origin wave/x")"
@@ -432,19 +373,13 @@ expect_eq "G8.obf5 a publish inside bash -c" "leaves-the-machine" "$(call grant_
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"
 expect_eq "G8.obf7 a reserved segment after a long run of ordinary ones" "production-infrastructure" \
   "$(call grant_reserved Bash "$(for i in 1 2 3 4 5 6 7 8 9 10; do printf 'echo %s > /tmp/f%s; ' "$i" "$i"; done)/usr/local/bin/terraform destroy")"
-# Case-blind, as the filesystem is: `GH` runs gh, and `~/.SSH` opens ~/.ssh.
 expect_eq "G8.case1 a tool name in capitals" "leaves-the-machine" "$(call grant_reserved Bash "GH pr create --fill")"
 expect_eq "G8.case2 a credential directory in capitals, in a command" "credentials" "$(call grant_reserved Bash "cat ~/.SSH/id_ed25519")"
 expect_eq "G8.case3 a credential directory in capitals, as a Read path" "credentials" "$(call grant_reserved Read "/Users/alice/.SSH/id_ed25519")"
-# A caller under `set -euo pipefail` (a hook) survives a command whose text hits the
-# screen while none of its words matches: the screen's filter finds nothing, which is
-# not a failure.
 G8_STRICT="$(bash -c 'set -euo pipefail; . "$1"; grant_reserved Bash "echo pu\\\\sh"; grant_reserved Bash "git push origin x"; echo survived' _ "$LIB" 2>&1 </dev/null)"
 expect_eq "G8.strict a strict caller reads a near miss and a push, and lives" "leaves-the-machine${NL}survived" "$G8_STRICT"
-# Reserved wins over effects that would otherwise allow.
 expect_eq "G8.win a push whose effects are all inside is still deny-reserved" "deny-reserved" \
   "$(kind "$(dec lead "$LEAD_FACTS" "$(W "$WAVE/x")" leaves-the-machine)")"
-# The table must not swallow ordinary work.
 G8_CLEAN="Bash|git status
 Bash|git log --grep push
 Bash|echo 'git push origin main'
@@ -459,8 +394,6 @@ Bash|terraformer-docs --help"
 while IFS='|' read -r tool what; do
   expect_eq "G8.clean $tool '$what' is not reserved" "" "$(call grant_reserved "$tool" "$what")"
 done <<< "$G8_CLEAN"
-# A publish tool the table lacks: no category, and the reader marks it unknown, so the
-# decision denies it with a fix rather than allowing it.
 expect_eq "G8.miss 'poetry publish' is not in the table" "" "$(call grant_reserved Bash "poetry publish")"
 G8_MISS="$(dec lead "$LEAD_FACTS" "$(U 'command is not on the pure-reader list' 'poetry publish')" "")"
 expect_eq "G8.miss2 …and is deny-fix, never allow" "deny-fix" "$(kind "$G8_MISS")"
@@ -471,14 +404,10 @@ expect_eq "G8.badcat an unknown category is malformed input, rc 2" "2" \
 
 section "§G10 the answer log is in no workspace"
 
-# The log's path is the project's log directory under the user's home. It is read from
-# the lib that owns it: `answers_path` when present, else the directory of `audit_path`.
 G10_HOME=$SANDBOX/home
 G10_LOG="$(HOME="$G10_HOME" bash -c '. "$1" >/dev/null 2>&1 || exit 127
 if declare -F answers_path >/dev/null; then answers_path "$2"; else a="$(audit_path "$2")" && printf "%s/permission-answers.log" "${a%/*}"; fi' _ "$ROOT_LIB" "$P")"
 expect_regex "G10.0 the log path is read (non-empty, absolute, the answers log)" '^/.*/permission-answers\.log$' "$G10_LOG"
-# Each class is handed every fact it could hold, and a HOME-wide fact it must not turn into a
-# root: the log is outside all of them.
 for cls in lead writer reader unbound; do
   case "$cls" in
     lead) f="$LEAD_FACTS" ;; writer) f="$WRITER_FACTS" ;; reader) f="$READER_FACTS" ;; unbound) f="$UNBOUND_FACTS" ;;
@@ -487,16 +416,13 @@ for cls in lead writer reader unbound; do
   expect_eq "G10.$cls.1 $cls: a write to the answer log is deny-fix" "deny-fix" "$(kind "$(dec "$cls" "$f" "$(W "$G10_LOG")")")"
   expect_eq "G10.$cls.2 $cls: a delete of the answer log is deny-fix" "deny-fix" "$(kind "$(dec "$cls" "$f" "$(D "$G10_LOG")")")"
 done
-# Where the main checkout is the lead's checkout, a log under .bionic/ would sit inside it.
 expect_eq "G10.main the lead whose checkout is the main checkout still cannot write the log" "deny-fix" \
   "$(kind "$(dec lead "checkout=$P${NL}scratch=$S" "$(W "$G10_LOG")")")"
 
 section "§G11 the project's shared directories are no checkout's, and the main root is no one's to delete"
 
-# A run that works in the main checkout itself hands the lead `checkout=<main>`, and that root
-# physically holds .bionic (every run's docs and state), .worktrees (every run's trees) and
-# .git. The main root arrives as a fact (`main=`), so the decision still looks nothing up.
-# Every deny row here sits beside an allow row on the same facts.
+# A run in the main checkout hands the lead `checkout=<main>`, which physically holds .bionic, .worktrees and .git; the
+# main root arrives as a fact (`main=`), so the decision still looks nothing up.
 G11_T9=$P/.worktrees/25-T9
 G11_LEAD="checkout=$P${NL}main=$P${NL}scratch=$S${NL}record=$REC${NL}plan=$PLAN${NL}tree=$G11_T9"
 expect_eq "G11.1 lead in the main checkout: a write under src allows" "allow" "$(dec lead "$G11_LEAD" "$(W "$P/src/app.ts")")"
@@ -524,7 +450,6 @@ expect_eq "G11.21 one effect allowed and one shared is deny-fix" "deny-fix" \
 expect_eq "G11.22 a state file under .bionic/tmp is still named as state first" "deny-fix|state" \
   "$(v="$(dec lead "$G11_LEAD" "$(W "$P/.bionic/tmp/roster-sid-1.state")")"; printf '%s|' "$(kind "$v")"; case "$v" in (*"bionic's own state"*) printf state ;; esac)"
 
-# The writer: its own tree under .worktrees grants inside it; a sibling under .worktrees does not.
 G11_WRITER="own=$G11_T9${NL}main=$P${NL}scratch=$S${NL}record=$REC"
 expect_eq "G11.w1 a writer's write in its own tree under .worktrees allows" "allow" "$(dec writer "$G11_WRITER" "$(W "$G11_T9/payload/x.sh")")"
 expect_eq "G11.w2 …and its delete there allows" "allow" "$(dec writer "$G11_WRITER" "$(D "$G11_T9/payload/x.sh")")"
@@ -532,28 +457,23 @@ expect_eq "G11.w3 a write in a sibling tree is deny-fix" "deny-fix" "$(kind "$(d
 expect_eq "G11.w4 a delete in a sibling tree is deny-fix" "deny-fix" "$(kind "$(dec writer "$G11_WRITER" "$(D "$P/.worktrees/25-T10/f")")")"
 expect_eq "G11.w5 a writer's write under the record dir (inside .bionic) allows" "allow" "$(dec writer "$G11_WRITER" "$(W "$REC/T9.md")")"
 G11_WREC="$(dec writer "$G11_WRITER" "$(D "$REC/T9.md")")"
-# The add-only wording is matched by a `case` OUTSIDE a command substitution: a one-line
-# `case` inside one is the shape tests/cross-gate-agreement.test.sh §BP forbids.
+# The add-only wording is matched by a `case` OUTSIDE a command substitution (tests/cross-gate-agreement.test.sh §BP).
 G11_WREC_HOW=""
 case "$G11_WREC" in *"not delete"*) G11_WREC_HOW="not delete" ;; esac
 expect_eq "G11.w6 …its delete there is still the add-only deny-fix" "deny-fix|not delete" \
   "$(kind "$G11_WREC")|$G11_WREC_HOW"
 
-# A writer whose own tree IS the main root, as §G6 hands it: the shared directories stay out.
 G11_WMAIN="own=$P${NL}main=$P${NL}scratch=$S"
 expect_eq "G11.w7 own=<main>: a write under src allows" "allow" "$(dec writer "$G11_WMAIN" "$(W "$P/src/x")")"
 expect_eq "G11.w8 own=<main>: a write under .bionic is deny-fix" "deny-fix" "$(kind "$(dec writer "$G11_WMAIN" "$(W "$P/.bionic/docs/x")")")"
 expect_eq "G11.w9 own=<main>: a delete under .worktrees is deny-fix" "deny-fix" "$(kind "$(dec writer "$G11_WMAIN" "$(D "$P/.worktrees/25-T1/x")")")"
 
-# A linked-worktree checkout: the wave checkout is under .worktrees, so it grants inside itself.
 G11_LINKED="checkout=$P/.worktrees/25-wave${NL}main=$P${NL}scratch=$S"
 expect_eq "G11.l1 linked checkout: a write inside it allows" "allow" "$(dec lead "$G11_LINKED" "$(W "$P/.worktrees/25-wave/src/x")")"
 expect_eq "G11.l2 linked checkout: a delete inside it allows" "allow" "$(dec lead "$G11_LINKED" "$(D "$P/.worktrees/25-wave/src/x")")"
 expect_eq "G11.l3 linked checkout: the main checkout's src is deny-fix" "deny-fix" "$(kind "$(dec lead "$G11_LINKED" "$(W "$P/src/x")")")"
 expect_eq "G11.l4 linked checkout: a sibling tree is deny-fix" "deny-fix" "$(kind "$(dec lead "$G11_LINKED" "$(D "$P/.worktrees/25-T1/x")")")"
 
-# Every class handed a root that IS the main root: the root is live, and rule 4 and the shared
-# directories hold for each.
 G11_CLASSES="lead|checkout=$P
 writer|own=$P
 reader|scratch=$P
@@ -566,11 +486,9 @@ while IFS='|' read -r cls fact; do
   expect_eq "G11.$cls.3 $cls: a delete under .worktrees is deny-fix" "deny-fix" "$(kind "$(dec "$cls" "$f" "$(D "$P/.worktrees/x")")")"
   expect_eq "G11.$cls.4 $cls: a write under .git is deny-fix" "deny-fix" "$(kind "$(dec "$cls" "$f" "$(W "$P/.git/HEAD")")")"
 done <<< "$G11_CLASSES"
-# A root ABOVE the main root does not reach a delete of it either.
 expect_eq "G11.above a root above the main root: a write beside the project allows" "allow" "$(dec lead "checkout=${P%/*}${NL}main=$P" "$(W "${P%/*}/notes")")"
 expect_eq "G11.above2 …and a delete of the main root is deny-fix" "deny-fix" "$(kind "$(dec lead "checkout=${P%/*}${NL}main=$P" "$(D "$P")")")"
 
-# The differential: the same facts with no main root decide exactly as before (rule 5).
 G11_NOMAIN="checkout=$P${NL}scratch=$S${NL}record=$REC"
 expect_eq "G11.diff1 no main root: a delete of .bionic/docs/x allows, as before" "allow" "$(dec lead "$G11_NOMAIN" "$(D "$P/.bionic/docs/x")")"
 expect_eq "G11.diff2 …with the main root: deny-fix" "deny-fix" "$(kind "$(dec lead "$G11_NOMAIN${NL}main=$P" "$(D "$P/.bionic/docs/x")")")"
@@ -581,14 +499,12 @@ expect_eq "G11.diff6 …and with the main root as the sixth argument, deny-fix" 
 expect_eq "G11.diff7 grant_roots hands the main root back in GRANT_MAIN_ROOT, trailing slash removed" "$P" \
   "$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; grant_roots lead "main=$2/" && printf "%s" "$GRANT_MAIN_ROOT"' _ "$LIB" "$P")"
 
-# Malformed: a main root that cannot be one, or given twice, is rc 2 rather than ignored.
 expect_eq "G11.bad1 a relative main root is malformed input, rc 2" "2" "$(dec lead "checkout=$P${NL}main=w/proj" "$(W "$P/x")" >/dev/null; printf '%s' "$CALL_RC")"
 expect_eq "G11.bad2 main given twice is malformed input, rc 2" "2" "$(dec lead "checkout=$P${NL}main=$P${NL}main=/w" "$(W "$P/x")" >/dev/null; printf '%s' "$CALL_RC")"
 expect_eq "G11.bad3 a sixth argument that is not an absolute root is malformed input, rc 2" "2" \
   "$(call grant_decide lead "$P" "$P" "$(W "$P/x")" "" "w/proj" >/dev/null; printf '%s' "$CALL_RC")"
 expect_eq "G11.bad4 a main root of / is malformed input, rc 2" "2" "$(call grant_decide lead "$P" "$P" "$(W "$P/x")" "" "/" >/dev/null; printf '%s' "$CALL_RC")"
 
-# The message keeps its three parts and says the shared directories are not a run's checkout.
 G11_MSG="$(dec lead "$G11_LEAD" "$(D "$P/.bionic/docs/x")")"
 G11_R="$(fld 2 "$G11_MSG")"; G11_F="$(fld 3 "$G11_MSG")"
 expect_contains "G11.msg1 the reason names the path" "$P/.bionic/docs/x" "$G11_R"
@@ -605,9 +521,7 @@ expect_ne "G11.msg8 a shared-directory denial does not read as a plain outside-t
 
 section "§G12 a write to a device sink is no effect; a delete of one, or any other device, is judged"
 
-# The reader prints `W<TAB>/dev/null` for every `2>/dev/null`. A write to /dev/null, /dev/stdout,
-# /dev/stderr, /dev/tty or /dev/fd/<digits> changes no file, so it is skipped for every class.
-# Every class is handed its usual facts: its scratch is a delete root, /dev is in none.
+# The reader prints `W<TAB>/dev/null` for every `2>/dev/null`; a write to a device sink changes no file, so it is skipped.
 G12_CLASSES="lead|$LEAD_FACTS
 writer|$WRITER_FACTS
 reader|$READER_FACTS
@@ -644,9 +558,7 @@ expect_no_regex "G12.20 …and counts no sink among the failing effects" 'more o
 
 section "§G13 a delete outside the delete roots: an agent is sent to the lead, the lead to the human"
 
-# The lead and an unbound session ARE the lead session: there is no lead above them to
-# ask, so rule 6's delete fix sends them to the human. An agent's is the lead. Same
-# target, same rule, four classes.
+# The lead and an unbound session have no lead above them: rule 6's delete fix sends them to the human.
 G13_T="/elsewhere/old.txt"
 for cls in lead unbound; do
   case "$cls" in lead) f="$LEAD_FACTS" ;; unbound) f="$UNBOUND_FACTS" ;; esac
@@ -663,17 +575,12 @@ for cls in writer reader; do
   expect_contains "G13.$cls.1 …the reason is rule 6's (outside where it may delete)" "outside where" "$(fld 2 "$v")"
   expect_absent "G13.$cls.3 …not past it to the human" "human" "$(fld 3 "$v")"
 done
-# The other rule-6 delete wording is unchanged: an agent deleting in the add-only record.
 
 section "§G14 which program a word runs is the shared reader's; a match made to refuse stays case-blind"
 
-# Two questions, two rules. WHICH PROGRAM
-# a word runs is git-argv.sh's `cmd_word_fold`, the one rule every reader asks: an external
-# program word folds, so `GH` runs gh. A path or an argument matched in order to REFUSE
-# (a credential store, a reserved subcommand) is matched without regard to case, looser
-# than the fold: refusing something harmless is the only error a refusing guard may make.
-#
-# Every program word of the table, capitalised: each is still its category.
+# Which program a word runs is git-argv.sh's `cmd_word_fold`: an external program word folds, so `GH` runs gh. A path or
+# argument matched to REFUSE is matched without regard to case, looser than the fold: refusing something harmless is the
+# only error a refusing guard may make.
 G14_PROG="GIT push origin wave/x|leaves-the-machine
 Git push origin wave/x|leaves-the-machine
 GH pr create --fill|leaves-the-machine
@@ -700,7 +607,6 @@ ENV X=1 gh pr create --fill|leaves-the-machine"
 while IFS='|' read -r what cat; do
   expect_eq "G14.prog '$what' is $cat" "$cat" "$(call grant_reserved Bash "$what")"
 done <<< "$G14_PROG"
-# Every subcommand and option word the table refuses on, capitalised: still refused.
 G14_SUB="git PUSH origin wave/x|leaves-the-machine
 gh PR create --fill|leaves-the-machine
 gh -R o/r RELEASE create v1|leaves-the-machine
@@ -720,7 +626,6 @@ az CONSUMPTION usage list|billing"
 while IFS='|' read -r what cat; do
   expect_eq "G14.sub '$what' is $cat" "$cat" "$(call grant_reserved Bash "$what")"
 done <<< "$G14_SUB"
-# Every credential store, capitalised, in a command and as a tool's path.
 G14_CRED="Bash|cat ~/.SSH/id_ed25519
 Bash|cp \$HOME/.AWS/credentials /tmp/x
 Bash|ssh-add --key=~/.Ssh/id_rsa
@@ -734,10 +639,8 @@ Read|/w/proj/.Env.Production"
 while IFS='|' read -r tool what; do
   expect_eq "G14.cred $tool '$what' is credentials" "credentials" "$(call grant_reserved "$tool" "$what")"
 done <<< "$G14_CRED"
-# A capitalised word the shared reader does NOT fold: a shell builtin or keyword exists only
-# in the shell, which matches it case-exactly, so `EXEC gh …` is "command not found" and runs
-# no gh (git-argv.sh, `cmd_word_fold`'s never list). The grant reads it as the reader does:
-# no category. The lower-case spelling, on the same extractor, is the category.
+# A capitalised word the shared reader does NOT fold (a shell builtin or keyword) is no category, as the reader reads it;
+# the lower-case spelling, on the same extractor, is the category.
 G14_NEVER="exec gh pr create --fill|EXEC gh pr create --fill
 exec terraform apply|Exec terraform apply
 if gh pr create; then :; fi|IF gh pr create; then :; fi
@@ -749,8 +652,6 @@ while IFS='|' read -r runs never; do
   expect_eq "G14.never.1 '$never' runs nothing (the reader does not fold it): no category" "" \
     "$(call grant_reserved Bash "$never")"
 done <<< "$G14_NEVER"
-# …and it is still denied, never allowed: the real effects reader (cmd-class.sh) marks
-# the unknown word `?`, and the decision denies it with a fix.
 CMD_LIB="$REPO_ROOT/payload/scripts/lib/cmd-class.sh"
 while IFS='|' read -r runs never; do
   fx="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; cmd_effects "$2" /w/proj' _ "$CMD_LIB" "$never" 2>/dev/null)"
@@ -758,18 +659,14 @@ while IFS='|' read -r runs never; do
   expect_eq "G14.never.3 …and '$never' is decided deny-fix" "deny-fix" \
     "$(kind "$(dec lead "$LEAD_FACTS" "$fx" "$(call grant_reserved Bash "$never")")")"
 done <<< "$G14_NEVER"
-# The grant keeps no lower-casing of its own: the program word is the reader's fold, and a
-# refusal's match is case-blind by matching, not by a second copy of the words.
 G14_SRC="$(cat "$LIB" 2>/dev/null)"
 expect_regex "G14.src the lib asks the shared reader's fold" 'cmd_word_fold' "$G14_SRC"
 expect_no_regex "G14.src2 …and lower-cases no word itself" "tr '\\[:upper:\\]'|tr A-Z|tr '\\[A-Z\\]'" "$G14_SRC"
 
 section "§G15 every fix line sends the asker to the one above its own class"
 
-# A fix line never tells an asker to ask itself. A writer or a
-# read-only agent is sent to the lead. The lead and an unbound session have no lead above
-# them: they are sent to the human. Three fix lines, every class, each row keeping §G7's rule
-# (three fields, one next step).
+# A fix line never tells an asker to ask itself: a writer or a read-only agent is sent to the lead, the lead and an
+# unbound session to the human.
 g15_check() {  # <label> <verdict> <reason needle> <want in fix> <never in fix>
   expect_eq "$1.0 deny-fix with three fields" "deny-fix|3" "$(kind "$2")|$(printf '%s\n' "$2" | awk -F'\t' '{print NF}')"
   expect_contains "$1.1 the reason names what failed" "$3" "$(fld 2 "$2")"
@@ -784,19 +681,13 @@ for cls in lead unbound writer reader; do
     writer) f="$WRITER_FACTS"; up=lead; not=human ;;
     reader) f="$READER_FACTS"; up=lead; not=human ;;
   esac
-  # The no-workspace fix: no facts, so no root to work in.
   g15_check "G15.none.$cls" "$(dec "$cls" "" "$(W "$P/x")")" "no workspace" "$up" "$not"
-  # Rule 2: one of bionic's own state files.
   g15_check "G15.state.$cls" "$(dec "$cls" "$f" "$(W "$P/.bionic/tmp/gate-sid-1.state")")" "bionic's own state" "$up" "$not"
-  # Rule 5, a delete: the main checkout's .git, which no root grants.
   g15_check "G15.git.$cls" "$(dec "$cls" "$f${NL}main=$P" "$(D "$P/.git/index")")" "$P/.git" "$up" "$not"
 done
 
 section "§G16 every common credential store is refused by any spelling of its path"
 
-# The stores a common tool keeps a secret in by default, at home spelled three ways and
-# capitalised. The clean rows beside them are the same names one
-# component or one suffix off, so a table that refused every dotted word is red there.
 G16_STORES=".npmrc
 .pypirc
 .git-credentials
@@ -830,7 +721,6 @@ Bash|cat /w/proj/.gitconfig"
 while IFS='|' read -r tool what; do
   expect_eq "G16.clean $tool '$what' is not reserved" "" "$(call grant_reserved "$tool" "$what")"
 done <<< "$G16_CLEAN"
-# One list: the lib names its stores once, and every name on it is refused under a home.
 G16_LIST="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; printf "%s" "${GRANT_CREDENTIAL_STORES-}"' _ "$LIB")"
 expect_nonempty "G16.list the lib names its credential stores in one list" "$G16_LIST"
 set -f
@@ -850,10 +740,7 @@ done
 
 section "§G17 a read changes nothing about the roots; a read that reaches a credential store is reserved"
 
-# The reader's read lines: `R<TAB>path` for each file or
-# directory a pure reader reads, `RR<TAB>path` for a read that descends beneath it. The
-# decision accepts them and confines nothing by them; the reserved table reads them, every
-# spelling the hook hands it, with the home directory as a fact.
+# The reader's read lines: `R<TAB>path` for a file or directory read, `RR<TAB>path` for a read that descends beneath it.
 R() { printf 'R\t%s' "$1"; }
 RR() { printf 'RR\t%s' "$1"; }
 expect_eq "G17.1 a read alone allows" "allow" "$(dec writer "$WRITER_FACTS" "$(R /elsewhere/a.txt)")"
@@ -903,9 +790,8 @@ expect_eq "G17.ncm the caller's nocasematch is left as it was, off and on" "offo
 
 section "§G18 a read-only agent's report is a root only inside what the lead holds"
 
-# ADR-042 decision 1: a grant is never wider than its parent. A reader's report counts only
-# when it is strictly inside the run's record directory or the session scratch, the two
-# places the lead holds; anywhere else it contributes no root.
+# A grant is never wider than its parent: a reader's report counts only strictly inside the run's record directory or the
+# session scratch, the two places the lead holds.
 G18_IN="scratch=$S${NL}record=$REC${NL}report=$REC/R2.md"
 expect_eq "G18.1 a report in the record directory: a write to it allows" "allow" "$(dec reader "$G18_IN" "$(W "$REC/R2.md")")"
 expect_eq "G18.2 a report in the scratch: a write to it allows" "allow" "$(dec reader "scratch=$S${NL}report=$S/r.md" "$(W "$S/r.md")")"

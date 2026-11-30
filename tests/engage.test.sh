@@ -1,27 +1,10 @@
 #!/bin/bash
-# tests/engage.test.sh — hooks/engage.sh, the ENGAGEMENT TRIGGER.
-#
-# WHAT IT OWNS. The one act that puts a session inside bionic: invoking the
-# canonical-sdlc skill. The hook fires on the two paths that invocation can take —
-# a model-issued `Skill` tool call (PreToolUse, `tool_input.skill`) and a user-typed
-# slash command (UserPromptExpansion, `command_name`) — and writes
-# `<root>/.bionic/tmp/engaged-<sid>.state`. Every other bionic wall reads that file
-# through `engaged_session` in payload/scripts/lib/run.sh and stays silent without it.
-#
-# THE FAIL DIRECTION IS INVERTED HERE and that is the whole reason this suite is
-# adversarial about the negative arms. Everywhere else in this tree, an unreadable
-# state CLOSES a wall; here PRESENCE opens them. So a false positive — a marker
-# written for a skill that is not canonical-sdlc, for a foreign session id, for the
-# `unknown` fallback two advisories use, or through a symlink somebody planted — arms
-# every wall in the fleet against a session that never consented. Each negative below
-# is therefore PAIRED with the positive on the SAME fixture, so a negative that passes
-# because the hook is inert cannot pass at all.
-#
-# HERMETIC. Every project is a fixture under a mktemp sandbox; no real .bionic tree,
-# no real plan, no ~/.claude read. The hook is driven as a subprocess with JSON on
-# stdin, exactly as the harness delivers it.
-#
-# Usage: bash tests/engage.test.sh
+# tests/engage.test.sh — hooks/engage.sh, the engagement trigger: invoking the canonical-sdlc skill, by a `Skill` tool
+# call (PreToolUse, `tool_input.skill`) or a typed slash command (UserPromptExpansion, `command_name`), writes
+# `<root>/.bionic/tmp/engaged-<sid>.state`, which every other wall reads through `engaged_session`.
+# The fail direction is inverted here: presence opens the walls, so a false positive (another skill, a foreign sid,
+# the `unknown` fallback, a planted symlink) arms the fleet against a session that never consented. Each negative is
+# paired with the positive on the SAME fixture. Hermetic: every project is a fixture under a mktemp sandbox.
 
 set -uo pipefail
 
@@ -43,10 +26,7 @@ trap cleanup EXIT
 SID="e40aged1-2222-3333-4444-555555555555"
 OTHER_SID="0ther999-8888-7777-6666-555555555555"
 
-# fixture builders
 
-# A project with a .bionic tree and an OPEN plan. `project_root` answers at the
-# nearest ancestor carrying `.bionic/`, which is this directory itself.
 make_repo() {  # [name] -> project dir on stdout
   local dir
   dir="$(cd "$(mktemp -d "$SANDBOX/${1:-repo}.XXXXXX")" && pwd -P)"
@@ -55,7 +35,6 @@ make_repo() {  # [name] -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# A project with a .bionic tree and NO plan at all: Step 0 of a new run precedes its plan file.
 make_repo_planless() {  # -> project dir on stdout
   local dir
   dir="$(cd "$(mktemp -d "$SANDBOX/planless.XXXXXX")" && pwd -P)"
@@ -63,10 +42,7 @@ make_repo_planless() {  # -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# A project with NO .bionic AT ALL. Nothing in the payload owns tree creation, so a fresh
-# project would otherwise engage and stay unwalled.
-# git-init'd so `project_root` lands on this directory by the git-toplevel fallback
-# rather than on whatever ancestor of $TMPDIR happens to exist.
+# A project with NO .bionic at all, git-init'd so `project_root` lands here and not on an ancestor of $TMPDIR.
 make_repo_fresh() {  # -> project dir on stdout
   local dir
   dir="$(cd "$(mktemp -d "$SANDBOX/fresh.XXXXXX")" && pwd -P)"
@@ -80,7 +56,6 @@ mode_of() {  # <file> -> octal permission bits
   stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1" 2>/dev/null
 }
 
-# payload builders (field names: code.claude.com/docs/en/hooks)
 
 skill_payload() {  # <sid> <cwd> <skill>
   jq -nc --arg s "$1" --arg c "$2" --arg k "$3" \
@@ -97,13 +72,7 @@ expansion_payload() {  # <sid> <cwd> <command_name>
       command_source:"plugin",prompt:"# Canonical SDLC"}'
 }
 
-# driving the hook
-#
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does. The hook
-# takes its session key from lib/session.sh — env first, payload as witness — and the
-# marker filename is built from the answer, so a driver that left the runner's own id
-# in the environment would have the hook writing a file the assertions never look at.
-# CLAUDE_PROJECT_DIR is removed so the payload's `cwd` is what resolves the root.
+# The environment agrees with the payload; CLAUDE_PROJECT_DIR is removed so the payload's `cwd` resolves the root.
 HOOK_OUT=""; HOOK_ERR=""; HOOK_RC=0
 fire() {  # <sid> <json>
   HOOK_OUT=$(env -u CLAUDE_PROJECT_DIR CLAUDE_CODE_SESSION_ID="$1" \
@@ -112,7 +81,6 @@ fire() {  # <sid> <json>
   HOOK_ERR=$(cat "$SANDBOX/.err" 2>/dev/null)
 }
 
-# driving the library predicate
 
 ES_ST=0
 call_engaged() {  # <root> <sid> -> sets ES_ST
@@ -120,13 +88,6 @@ call_engaged() {  # <root> <sid> -> sets ES_ST
   ES_ST=$?
 }
 
-# wave-session-bound-run: plan fixtures for the BINDING arms
-#
-# `open_runs` decides membership, so these builders exist to move a fixture across
-# that boundary and back: an OPEN plan is a member, a CLOSED one is not, and a
-# markdown file that is neither a page at 15 nor carries a state section is not a plan at
-# all. Every negative arm below pairs with a positive built by the sibling function on the
-# SAME root, so a refusal can never pass because the root was empty.
 
 # mk_page <plan> <step> -> a plan page at 15 and its run's log (plan_fixture_log), at <step>: 9 is delivered.
 mk_page() {
@@ -153,22 +114,12 @@ mk_nonplan() {  # <root> <relname> -> abs path on stdout
 plan_of()   { grep -m1 '^plan=' "$1" 2>/dev/null | sed 's/^plan=//'; }
 engat_of()  { grep -m1 '^engaged_at=' "$1" 2>/dev/null | sed 's/^engaged_at=//'; }
 
-# rel_stamp <seconds ago> -> a `touch -t` stamp for "seconds ago" from the REAL wall clock
-# (BSD `date -r` first, GNU `date -d @…` second — both render LOCAL time, which is what
-# `touch -t` reads). Used where a fixture needs one open plan OLDER than another WHILE BOTH
-# STAY LIVE (`live_runs` filters real mtime against real "now" in
-# every fixture below that does not pin `BIONIC_NOW_EPOCH`), rather than a fixed calendar
-# date that drifts more than a `live-window:` out of date as real time passes it by.
+# rel_stamp <seconds ago> -> a `touch -t` stamp relative to the real clock, since `live_runs` reads real mtime.
 rel_stamp() {
   local at=$(( $(date +%s) - $1 ))
   date -r "$at" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$at" +%Y%m%d%H%M.%S
 }
 
-# driving the binding writer
-#
-# `set -u` inside the driver on purpose: every caller of bind_plan is a hook that runs
-# under it, and an unbound-variable error there would be a silent exit 1 that reads as
-# a refusal.
 BIND_ST=0; BIND_OUT=""; BIND_ERR=""
 call_bind() {  # <root> <sid> <plan|none> -> sets BIND_ST/BIND_OUT/BIND_ERR
   BIND_OUT=$(bash -c 'set -u; . "$1" || exit 9; . "$2" || exit 9; bind_plan "$3" "$4" "$5"' \
@@ -189,8 +140,6 @@ if [ -f "$HOOK" ]; then ok "hooks/engage.sh is on disk"; else no "hooks/engage.s
 if bash -n "$HOOK" 2>"$SANDBOX/.syn"; then ok "engage.sh parses (bash -n)"; else
   no "engage.sh parses (bash -n)" "$(cat "$SANDBOX/.syn")"
 fi
-# §EXEC in hook-adoption pins this too; a hook that lost its bit is `Permission denied`
-# on every event, and the trigger is silently gone.
 if [ -x "$HOOK" ]; then ok "engage.sh carries the exec bit"; else no "engage.sh carries the exec bit"; fi
 
 section "E1 (AC-1) — a Skill call for canonical-sdlc engages the session"
@@ -214,14 +163,12 @@ else
 fi
 expect_eq "the marker is mode 0600" "600" "$(mode_of "$M1")"
 
-# The bare (unqualified) spelling the Skill tool also emits.
 rm -f "$M1"
 fire "$SID" "$(skill_payload "$SID" "$R1" "canonical-sdlc")"
 if [ -f "$M1" ]; then ok "the bare 'canonical-sdlc' Skill call engages too"; else
   no "the bare 'canonical-sdlc' Skill call engages too" "no file at $M1"
 fi
 
-# Overwrite is idempotent, not an error: a session may invoke the skill many times.
 BEFORE=$(cat "$M1")
 fire "$SID" "$(skill_payload "$SID" "$R1" "canonical-sdlc")"
 expect_eq "a second invocation exits 0 (the write is idempotent)" "0" "$HOOK_RC"
@@ -230,11 +177,6 @@ expect_contains "…and still names the plan" "plan=" "$(cat "$M1")"
 [ -n "$BEFORE" ] || no "the first marker was non-empty (non-vacuity)" "empty"
 
 section "E2 (AC-2) — no other skill engages anything"
-#
-# EACH NEGATIVE IS PAIRED WITH THE POSITIVE ON THE SAME FIXTURE. A negative arm that
-# passed because the hook could not find the root, could not resolve the sid, or was
-# not executable would be a vacuous pass, and this is the arm where a vacuous pass
-# costs the most: it is the one asserting that bionic's walls stay off.
 
 R2="$(make_repo e2)"
 M2="$(marker_path "$R2" "$SID")"
@@ -247,14 +189,12 @@ for other in bionic:map-instrument-narrow bionic:doctor bionic:browser-verify bi
   if [ -e "$M2" ]; then no "Skill '$other' writes NO marker" "marker appeared at $M2"; else
     ok "Skill '$other' writes NO marker"
   fi
-  # the pair: the same fixture, the same driver, one skill name apart
   fire "$SID" "$(skill_payload "$SID" "$R2" "bionic:canonical-sdlc")"
   if [ -f "$M2" ]; then ok "…paired: canonical-sdlc on the same fixture DOES engage"; else
     no "…paired: canonical-sdlc on the same fixture DOES engage" "no file at $M2 — the negative above was vacuous"
   fi
 done
 
-# Near-misses on the name itself. `^(bionic:)?canonical-sdlc$` is anchored at both ends.
 for near in canonical-sdlc-v2 xcanonical-sdlc bionic:canonical-sdlc-helper \
             other:canonical-sdlc "canonical-sdlc " ""; do
   rm -f "$M2"
@@ -269,7 +209,6 @@ if [ -f "$M2" ]; then ok "…paired: the exact name on the same fixture still en
   no "…paired: the exact name on the same fixture still engages" "no file at $M2"
 fi
 
-# A PreToolUse for any OTHER tool is not the trigger, whatever its input carries.
 rm -f "$M2"
 OTHER_TOOL=$(jq -nc --arg s "$SID" --arg c "$R2" \
   '{session_id:$s,transcript_path:"/dev/null",cwd:$c,hook_event_name:"PreToolUse",
@@ -279,7 +218,6 @@ if [ -e "$M2" ]; then no "a Bash PreToolUse naming the skill writes NO marker" "
   ok "a Bash PreToolUse naming the skill writes NO marker"
 fi
 
-# An unrelated event is not the trigger either.
 rm -f "$M2"
 STOP_EV=$(jq -nc --arg s "$SID" --arg c "$R2" \
   '{session_id:$s,transcript_path:"/dev/null",cwd:$c,hook_event_name:"Stop",stop_hook_active:false}')
@@ -288,11 +226,6 @@ expect_eq "an unrelated event (Stop) exits 0" "0" "$HOOK_RC"
 if [ -e "$M2" ]; then no "…and writes NO marker" "marker appeared"; else ok "…and writes NO marker"; fi
 
 section "E3 (AC-3) — the TYPED path: UserPromptExpansion by command name"
-#
-# R-A §5.2 proved a typed /bionic:canonical-sdlc is NOT a Skill tool call and NOT a
-# plain UserPromptSubmit prompt: it arrives as a command expansion whose `command_name`
-# is the match key. The docs' matcher table says as much — `UserPromptExpansion` |
-# command name | your skill or command names.
 
 R3="$(make_repo e3)"
 M3="$(marker_path "$R3" "$SID")"
@@ -345,9 +278,6 @@ SOURCED=$(/usr/bin/grep -oE '^\. "\$BIONIC_LIB/[a-z.-]+\.sh"' "$HOOK" \
 expect_eq "engage.sh sources exactly the libraries it wants" \
   "$(printf '%s' "$WANTS" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')" "$SOURCED"
 
-# The trigger must never block an invocation: it fails OPEN on a missing library.
-
-# It resolves its root and its session id through the library, like every other reader.
 expect_eq "engage.sh resolves its root through the library" "yes" \
   "$(/usr/bin/grep -q 'project_root "' "$HOOK" && echo yes || echo no)"
 expect_eq "engage.sh takes its session id from lib/session.sh" "yes" \
@@ -357,8 +287,6 @@ expect_eq "engage.sh defines no private root resolver" "" \
 
 section "E6 (AC-18) — engagement precedes the plan, and precedes the tree"
 
-# (a) A run's Step 0 happens BEFORE its plan file exists. The marker is still written,
-# with plan=none, and the walls bind once the plan lands — without re-invocation.
 R6="$(make_repo_planless)"
 M6="$(marker_path "$R6" "$SID")"
 fire "$SID" "$(skill_payload "$SID" "$R6" "bionic:canonical-sdlc")"
@@ -368,8 +296,6 @@ expect_eq "…whose plan field reads none" "plan=none" "$(head -1 "$M6" 2>/dev/n
 call_engaged "$R6" "$SID"
 expect_eq "…and engaged_session is TRUE with no run open" "0" "$ES_ST"
 
-# (b) A FRESH project with no .bionic at all. Nothing else in the payload owns tree
-# creation, so without this the first engagement of a new project runs unwalled.
 R7="$(make_repo_fresh)"
 M7="$(marker_path "$R7" "$SID")"
 if [ -e "$R7/.bionic" ]; then no "the fresh fixture starts with no .bionic (non-vacuity)" "it has one"; else
@@ -385,14 +311,11 @@ if [ -f "$M7" ]; then ok "…and the marker lands in the new tree"; else
   no "…and the marker lands in the new tree" "no file at $M7"
 fi
 
-# The tree is created ONCE and an existing .gitignore is never rewritten.
 printf 'kept-by-the-project\n' > "$R7/.bionic/.gitignore"
 fire "$SID" "$(skill_payload "$SID" "$R7" "bionic:canonical-sdlc")"
 expect_eq "a second engagement leaves an existing .bionic/.gitignore alone" \
   "kept-by-the-project" "$(cat "$R7/.bionic/.gitignore" 2>/dev/null)"
 
-# (c) A .bionic that is a SYMLINK is refused outright: the hook neither follows it nor
-# writes into whatever it points at.
 R8="$(make_repo_fresh)"
 mkdir -p "$SANDBOX/elsewhere/tmp"
 ln -s "$SANDBOX/elsewhere" "$R8/.bionic"
@@ -404,7 +327,6 @@ else
   ok "…and nothing is written through the symlink"
 fi
 
-# (d) A .bionic/tmp that is a FILE, not a directory: report, never block.
 R9="$(make_repo_fresh)"
 mkdir -p "$R9/.bionic"
 printf 'not a directory\n' > "$R9/.bionic/tmp"
@@ -414,23 +336,14 @@ expect_empty "…and prints nothing on stdout" "$HOOK_OUT"
 expect_eq "…and leaves the file alone" "not a directory" "$(cat "$R9/.bionic/tmp" 2>/dev/null)"
 
 section "E8 (wave-session-bound-run, AC-7/AC-8/AC-9) — bind_plan, the single writer"
-#
-# `payload/scripts/lib/binding.sh` is the ONE function allowed to write the marker.
-# Three callers land here — this hook, poker's `bind` verb, the governing skill's
-# bind-on-first-write — and the whole point of one writer is that the invariants are
-# asserted ONCE, here: the two-line shape, mode 600, the symlink refusal, and
-# membership in `open_runs` at the instant of the write.
-#
-# THE FAIL DIRECTION IS STILL INVERTED. A binding is what makes a session's walls
-# read a PARTICULAR plan, so a wrong binding is worse than no binding: it points a
-# gate at somebody else's run. Every refusal arm below therefore sits beside a
-# positive on the SAME root, one argument apart.
+# `payload/scripts/lib/binding.sh` is the ONE writer of the marker (this hook, poker's `bind` verb, the skill's
+# bind-on-first-write), so its invariants are asserted once here: the two-line shape, mode 600, the symlink refusal,
+# and membership in `open_runs` at the instant of the write. The fail direction is still inverted: a wrong binding
+# points a gate at somebody else's run, so every refusal sits beside a positive on the SAME root.
 
 R10="$(make_repo e8)"
 P10A="$R10/.bionic/docs/plans/wave-01.plan.md"
 
-# (a) THE SHAPE, byte for byte. Not "contains plan=" — the file is exactly two lines,
-# in this order, newline-terminated, and nothing else.
 M10="$(marker_path "$R10" "$SID")"
 rm -f "$M10"
 call_bind "$R10" "$SID" "$P10A"
@@ -454,9 +367,7 @@ else
   no "…and engaged_at is an ISO-8601 UTC stamp" "engaged_at was [$ST10]"
 fi
 
-# (b) MODE 600 OVER A PRE-EXISTING 0644 MARKER. `>` keeps the old mode, so the umask
-# in the writer is not enough on its own — this is the arm that catches a writer that
-# dropped the explicit chmod.
+# (b) Mode 600 over a pre-existing 0644 marker: `>` keeps the old mode, so this catches a writer that dropped chmod.
 printf 'plan=none\nengaged_at=2020-01-01T00:00:00Z\n' > "$M10"
 chmod 644 "$M10"
 expect_eq "the pre-existing marker really is 0644 (non-vacuity)" "644" "$(mode_of "$M10")"
@@ -465,13 +376,10 @@ expect_eq "…a rewrite over it exits 0" "0" "$BIND_ST"
 expect_eq "…and the marker is mode 0600 afterwards" "600" "$(mode_of "$M10")"
 expect_eq "…and the plan field was actually rewritten (non-vacuity)" "$P10A" "$(plan_of "$M10")"
 
-# (c) ENGAGED_AT IS PRESERVED across a rewrite — a session engages once, and the
-# stamp is the answer to "since when", not "most recently touched".
 printf 'plan=none\nengaged_at=2019-03-04T05:06:07Z\n' > "$M10"
 call_bind "$R10" "$SID" "$P10A"
 expect_eq "a rewrite preserves the existing engaged_at" "2019-03-04T05:06:07Z" "$(engat_of "$M10")"
 expect_eq "…while the plan field moves (the paired positive)" "$P10A" "$(plan_of "$M10")"
-# …and a marker with NO engaged_at line gets a fresh one rather than an empty field.
 printf 'plan=none\n' > "$M10"
 call_bind "$R10" "$SID" "$P10A"
 if printf '%s' "$(engat_of "$M10")" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'; then
@@ -480,9 +388,6 @@ else
   no "a marker with no engaged_at line gets a fresh stamp" "engaged_at was [$(engat_of "$M10")]"
 fi
 
-# (d) CRLF-TOLERANT READ of the old marker. A marker that went through a
-# CRLF-normalising tool must not yield a preserved stamp with a trailing CR — every
-# consumer compares that value as text, and the writer would bake the CR in forever.
 printf 'plan=none\r\nengaged_at=2018-07-08T09:10:11Z\r\n' > "$M10"
 call_bind "$R10" "$SID" "$P10A"
 expect_eq "a CRLF marker's engaged_at is preserved without its CR" "2018-07-08T09:10:11Z" "$(engat_of "$M10")"
@@ -491,17 +396,13 @@ if cmp -s "$SANDBOX/expect10c.state" "$M10"; then ok "…and is byte-for-byte th
   no "…and is byte-for-byte the two-line shape" "got: $(od -An -c "$M10" 2>/dev/null | tr -s ' ')"
 fi
 
-# (e) `none` IS ALWAYS ACCEPTED. It is what engagement writes when the root holds zero
-# or several open runs, so a writer that validated it as a path would make the
-# commonest engagement impossible.
 call_bind "$R10" "$SID" "none"
 expect_eq "bind_plan … none exits 0" "0" "$BIND_ST"
 expect_eq "…and writes plan=none" "none" "$(plan_of "$M10")"
 expect_eq "…and still preserves engaged_at" "2018-07-08T09:10:11Z" "$(engat_of "$M10")"
 expect_eq "…and is still mode 0600" "600" "$(mode_of "$M10")"
 
-# (f) A PLAN THAT IS NOT AN OPEN RUN OF THIS ROOT IS REFUSED — four ways, each paired
-# with the open plan of the same root on the same call shape.
+# (f) A plan that is not an open run of this root is refused, four ways, each paired with the open plan.
 R10B="$(make_repo e8b)"
 P10B="$R10B/.bionic/docs/plans/wave-01.plan.md"
 CLOSED10="$(mk_closed_plan "$R10" "wave-09-closed.plan.md")"
@@ -515,24 +416,18 @@ for bad_pair in "outside-this-root|$P10B" "closed|$CLOSED10" "not-a-plan|$NOTPLA
   expect_eq "bind_plan refuses a $why plan (exit 1)" "1" "$BIND_ST"
   expect_eq "…and leaves the marker untouched" "sentinel" "$(plan_of "$M10")"
   expect_empty "…and prints nothing" "$BIND_OUT"
-  # the pair: same root, same marker, one argument apart
   call_bind "$R10" "$SID" "$P10A"
   expect_eq "…paired: the root's open plan on the same fixture is ACCEPTED" "0" "$BIND_ST"
   expect_eq "…paired: and the marker now names it" "$P10A" "$(plan_of "$M10")"
 done
 
-# A closed plan re-opened in place is accepted — the refusal above was about STATE,
-# not about the file, and this is what proves it.
 mk_open_plan "$R10" "wave-09-closed.plan.md" >/dev/null
 call_bind "$R10" "$SID" "$CLOSED10"
 expect_eq "the same path re-opened in place is now ACCEPTED" "0" "$BIND_ST"
 expect_eq "…and the marker names it" "$CLOSED10" "$(plan_of "$M10")"
 mk_closed_plan "$R10" "wave-09-closed.plan.md" >/dev/null
 
-# (g) A SYMLINK AT THE MARKER PATH IS REFUSED BEFORE IT IS FOLLOWED. The writer is the
-# only thing in the fleet that opens this path for WRITING, so this guard is the one
-# that decides whether a planted link lets a hostile repo clobber a file outside the
-# tree at the instant the user invokes the skill.
+# (g) A symlink at the marker path is refused before it is followed, so a planted link cannot clobber a file outside.
 rm -f "$M10"
 printf 'plan=none\nengaged_at=2016-01-01T00:00:00Z\n' > "$SANDBOX/bindtarget.state"
 ln -s "$SANDBOX/bindtarget.state" "$M10"
@@ -547,12 +442,7 @@ call_bind "$R10" "$SID" "$P10A"
 expect_eq "…paired: with the link removed the same call WRITES (exit 0)" "0" "$BIND_ST"
 expect_eq "…paired: and the marker is a real file naming the plan" "$P10A" "$(plan_of "$M10")"
 
-# (g2) A SYMLINK ON THE MARKER'S *DIRECTORY* IS REFUSED TOO, beside (g)'s test of the leaf: a
-# tree shipping `.bionic/tmp` — or `.bionic` — as a symlink would have the writer create a file
-# outside the root with every other guard satisfied. Two arms, one per
-# ancestor, each paired with the same call after the link is undone. The assertion is not
-# only the exit status: it is that NOTHING landed at the link's target, which is the actual
-# harm.
+# (g2) A symlink on the marker's directory is refused too, and NOTHING lands at the link's target.
 for depth in tmp bionic; do
   R10G="$(make_repo "e8g2$depth")"
   P10G="$R10G/.bionic/docs/plans/wave-01.plan.md"
@@ -571,7 +461,6 @@ for depth in tmp bionic; do
   expect_empty "…and prints nothing" "$BIND_OUT"
   expect_eq "…and NOTHING was written outside the root through the link" "0" \
     "$(find "$ELSEWHERE" -name 'engaged-*.state' 2>/dev/null | wc -l | tr -d ' ')"
-  # the pair: undo the link, leave everything else identical, and the same call writes
   rm -f "$LINKED"
   mv "$ELSEWHERE" "$LINKED"
   call_bind "$R10G" "$SID" "$P10G"
@@ -580,10 +469,6 @@ for depth in tmp bionic; do
     "$(plan_of "$(marker_path "$R10G" "$SID")")"
 done
 
-# (j) THE MARKER HOLDS THE CANONICAL SPELLING, NOT THE ARGUMENT. A marker written from the raw
-# argument after the resolved path was checked would let a caller spelling the plan with a `..`
-# leave a marker whose text does not share the docs-root prefix it was checked against. The
-# value written is `_bind_resolve`'s.
 rm -f "$M10"
 call_bind "$R10" "$SID" "$R10/.bionic/docs/plans/../plans/wave-01.plan.md"
 expect_eq "a dot-dot spelling that lands back inside is still ACCEPTED (exit 0)" "0" "$BIND_ST"
@@ -591,8 +476,6 @@ expect_eq "…and the marker holds the CANONICAL path, not the argument" "$P10A"
 call_bind "$R10" "$SID" "none"
 expect_eq "…and the literal none is still stored verbatim, never resolved" "none" "$(plan_of "$M10")"
 
-# (h) THE SID SHAPE RULE IS `engaged_marker_path`'s, NOT RESTATED. A sid the reader
-# refuses must be a sid the writer refuses, or the fleet grows a file nobody reads.
 for bad_sid in "" "unknown" "../../../escape" "a b"; do
   call_bind "$R10" "$bad_sid" "$P10A"
   expect_eq "bind_plan refuses the sid [$bad_sid] (exit 1)" "1" "$BIND_ST"
@@ -603,8 +486,6 @@ expect_eq "…and no stray marker was created by any of them" "1" \
 call_bind "$R10" "$SID" "$P10A"
 expect_eq "…paired: the well-formed sid on the same root still writes" "0" "$BIND_ST"
 
-# (i) A WRITE THAT CANNOT LAND IS EXIT 2, not exit 1: a refusal and a broken tree are
-# different answers, and only one of them is the caller's fault.
 R10C="$(make_repo e8c)"
 M10C="$(marker_path "$R10C" "$SID")"
 P10C="$R10C/.bionic/docs/plans/wave-01.plan.md"
@@ -616,23 +497,9 @@ call_bind "$R10C" "$SID" "$P10C"
 expect_eq "…paired: with the directory gone the same call writes (exit 0)" "0" "$BIND_ST"
 
 section "E9 (AC-7) — engagement binds the SOLE open run, and a binding survives"
-#
-# THE RULE THIS SUITE OWNS:
-#
-#   the marker already names a plan            -> LEAVE IT, open or closed
-#   otherwise, exactly one open run in the root -> bind to it
-#   otherwise (zero, or two and up)             -> bind to `none`
-#
-# A second, newer plan must NOT steal a live binding, and two open plans must produce no
-# binding at all rather than a coin-flip on mtime.
-#
-# A CLOSED BINDING IS KEPT TOO. When the root holds exactly one open run, that run belongs to
-# ANOTHER SESSION, so falling to the count rule would re-point a session whose own wave had
-# closed at the neighbour's plan by the act of re-invoking the skill. (e) pins the
-# preservation and pairs it with the count rule firing for a session that is genuinely
-# unbound on the same root, one line apart.
+# The rule: the marker already names a plan -> leave it; else exactly one open run -> bind to it; else (zero, or two
+# and up) -> `none`. A newer plan must not steal a live binding, and a closed binding is kept too.
 
-# (a) Exactly one open run: the marker names it, exactly.
 R11="$(make_repo e9a)"
 M11="$(marker_path "$R11" "$SID")"
 P11="$R11/.bionic/docs/plans/wave-01.plan.md"
@@ -643,10 +510,6 @@ fire "$SID" "$(skill_payload "$SID" "$R11" "bionic:canonical-sdlc")"
 expect_eq "engaging a root with one open run exits 0" "0" "$HOOK_RC"
 expect_eq "…and the marker's plan field is exactly that plan" "$P11" "$(plan_of "$M11")"
 
-# (b) TWO open runs: no binding at all.
-# Both stamps are RELATIVE to real "now" (`live_runs` reads real mtime-vs-now here,
-# no `BIONIC_NOW_EPOCH` pin), one hour apart, so each plan stays inside the default
-# live-window while `-nt` ordering between them is unchanged.
 P11B="$(mk_open_plan "$R11" "wave-02.plan.md" "$(rel_stamp 60)")"
 touch -t "$(rel_stamp 3600)" "$P11"
 call_open_runs "$R11"
@@ -663,15 +526,10 @@ case "$(cat "$M11" 2>/dev/null)" in
   *"$P11"*)  no "…and neither plan's path appears in the marker" "the older plan's path is in the marker" ;;
   *) ok "…and neither plan's path appears in the marker" ;;
 esac
-# the pair: drop back to one open run on the SAME root and the binding returns. The marker is
-# removed first so this is a FIRST engagement, like the two-run fire above: a re-engagement
-# keeps `plan=none` and never re-runs the count rule (E13d pins that side), so this pair
-# measures the count alone.
 rm -f "$P11B" "$M11"
 fire "$SID" "$(skill_payload "$SID" "$R11" "bionic:canonical-sdlc")"
 expect_eq "…paired: with one open run again the same root binds to it" "$P11" "$(plan_of "$M11")"
 
-# (c) NO open run at all: plan=none, and the count rule is what says so.
 R12="$(make_repo_planless)"
 M12="$(marker_path "$R12" "$SID")"
 call_open_runs "$R12"
@@ -679,14 +537,9 @@ expect_eq "the planless fixture really holds no open run (non-vacuity)" "1" "$OR
 fire "$SID" "$(skill_payload "$SID" "$R12" "bionic:canonical-sdlc")"
 expect_eq "engaging a planless root writes plan=none" "none" "$(plan_of "$M12")"
 
-# (d) A LIVE BINDING SURVIVES RE-ENGAGEMENT even when a NEWER open plan has landed.
-# This is the wave's own claim: the session's binding decides WHAT, and newest-plan is
-# a fallback for the unbound, not a rule that outranks a commitment already made.
 R13="$(make_repo e9d)"
 M13="$(marker_path "$R13" "$SID")"
 P13A="$R13/.bionic/docs/plans/wave-01.plan.md"
-# RELATIVE to real "now" (`live_runs` reads real mtime-vs-now here, no
-# `BIONIC_NOW_EPOCH` pin), so the first engagement still finds it live.
 touch -t "$(rel_stamp 7200)" "$P13A"
 fire "$SID" "$(skill_payload "$SID" "$R13" "bionic:canonical-sdlc")"
 expect_eq "the session binds to the only plan there is (non-vacuity)" "$P13A" "$(plan_of "$M13")"
@@ -704,14 +557,8 @@ case "$(cat "$M13" 2>/dev/null)" in
 esac
 expect_eq "…and engaged_at is unchanged across re-engagement" "$AT13" "$(engat_of "$M13")"
 
-# (e) A binding whose plan has CLOSED IS STILL PRESERVED, reached through the engagement door: the
-# session's own wave is delivered, ONE other run is open in the root, and that run is
-# somebody else's. Falling to the count rule here hands this session the neighbour's plan
-# and its evidence gate then gates on it.
-#
-# THE PAIR IS ON THE SAME ROOT, one field apart: a session with NO binding at all engages
-# against the identical tree and the count rule fires normally. Without it this row would
-# pass on a hook that had stopped writing markers at all.
+# (e) A binding whose plan has CLOSED is still preserved: the one other open run is somebody else's, and the count rule
+# would hand this session the neighbour's plan. The pair on the same root: an unbound session gets the count rule.
 R14="$(make_repo e9e)"
 M14="$(marker_path "$R14" "$SID")"
 P14A="$R14/.bionic/docs/plans/wave-01.plan.md"
@@ -731,7 +578,6 @@ case "$(cat "$M14" 2>/dev/null)" in
   *) ok "…and the neighbour's plan appears nowhere in the marker" ;;
 esac
 expect_eq "…and engaged_at is untouched by the refused rewrite" "$AT14" "$(engat_of "$M14")"
-# the pair: an UNBOUND session on the SAME tree still gets the count rule
 M14B="$(marker_path "$R14" "$OTHER_SID")"
 rm -f "$M14B"
 fire "$OTHER_SID" "$(skill_payload "$OTHER_SID" "$R14" "bionic:canonical-sdlc")"
@@ -740,18 +586,9 @@ expect_eq "…paired: a session with no binding on the same root binds to the so
 expect_eq "…paired: and the first session's marker is still its own closed plan" \
   "$P14A" "$(plan_of "$M14")"
 
-# (e2) A REFUSED BIND ON THE UNBOUND ARM STILL LEAVES A MARKER. `PLAN` is
-# chosen from a walk that has finished; `bind_plan` walks AGAIN for its own membership check,
-# so a run closing inside that window makes the one write refuse, and a session left with no
-# marker at all is unengaged, and therefore unwalled, which is the direction this hook's
-# own fail-direction argument forbids.
-#
-# THE RACE IS FORCED, NOT WAITED FOR. A throwaway plugin tree (hooks/ beside scripts/lib/,
-# the shape the loader's first candidate finds — the pattern
-# tests/cross-gate-agreement.test.sh §A2 uses) carries a `bind_plan` doctored to refuse every
-# argument but `none`, which is exactly what the losing side of the race sees. The shipped
-# library is not touched. The seam is the writer, and the writer is not what is under test
-# here: what is under test is whether the HOOK still leaves a marker when the writer says no.
+# (e2) A refused bind on the unbound arm still leaves a marker: `bind_plan` walks again, so a run closing between the
+# two walks makes the write refuse, and a session with no marker is unwalled. The race is forced by a throwaway plugin
+# tree carrying a `bind_plan` doctored to refuse every argument but `none`; the shipped library is untouched.
 E9F_TREE="$SANDBOX/e9f-tree"
 mkdir -p "$E9F_TREE/hooks" "$E9F_TREE/scripts/lib"
 cp "$REPO_ROOT"/payload/scripts/lib/*.sh "$E9F_TREE/scripts/lib/"
@@ -779,31 +616,16 @@ if [ -f "$M15" ]; then ok "…and a marker EXISTS: the session is engaged, not s
   no "…and a marker EXISTS: the session is engaged, not silently unwalled" "no file at $M15"; fi
 expect_eq "…and it says plan=none, the answer the count rule would have given" "none" "$(plan_of "$M15")"
 
-# (f) The hook writes through the one writer, and nowhere else. A second `>` onto the
-# marker path anywhere in the hook is the regression this pins.
 expect_eq "engage.sh calls bind_plan" "yes" \
   "$(/usr/bin/grep -q 'bind_plan ' "$HOOK" && echo yes || echo no)"
 
 section "E10 — a handoff argument: the resume command is said whole and absolute"
-#
-# THE FAULT. The method's page names the resume command with no folder, and nothing a session
-# is shown after a /clear carries the plugin's root. A model resuming from a handoff therefore
-# searched for session-poker.sh and ran what it found through a variable, `bash "$S" resume …`,
-# which the farm-out wall reads as a suite (payload/scripts/lib/cmd-class.sh, reading 4 of its
-# header: a shell whose script is a bare variable) and refuses on the main thread. The hook
-# knows its own folder; the model does not. So when the invocation's argument is a handoff file,
-# the hook says, on the model's channel, the one command to run, whole: its own hooks folder
-# absolute, and the file absolute.
-#
-# BOTH PATHS CARRY THE ARGUMENT (read off the CLI 2.1.329 bundle): the Skill tool's input is
-# `{skill, args?}`, so PreToolUse carries `tool_input.args`; UserPromptExpansion carries
-# `command_args`, the text typed after the command's name.
-#
-# IS A HANDOFF is the door's reading in hooks/session-start.sh: a regular file, not a symlink,
-# whose first line is `bionic-handoff/v1`; a relative path is read against the project root.
-#
-# EVERY ABSENCE HERE SITS BESIDE ITS POSITIVE on the same root and through the same extractor
-# (`e10_line`), and the extractor is proved non-empty on real output first.
+# The fault: the method's page names the resume command with no folder, so a model resuming from a handoff ran
+# `bash "$S" resume …` through a variable, which the farm-out wall reads as a suite and refuses. The hook knows its own
+# folder: when the argument is a handoff file it says, on the model's channel, the one command to run, whole.
+# Both paths carry the argument: `tool_input.args` on PreToolUse, `command_args` on UserPromptExpansion. A handoff is
+# a regular file, not a symlink, whose first line is `bionic-handoff/v1`; a relative path reads against the root.
+# Every absence sits beside its positive through the same extractor (`e10_line`), proved non-empty first.
 E10_LEAD='bionic: resume this run with this one command, as written: '
 E10_CMDLIB="$REPO_ROOT/payload/scripts/lib/cmd-class.sh"
 
@@ -840,8 +662,6 @@ e10_class() {  # <command> -> its class; `no command` for an empty one, so a sil
   [ -n "$1" ] || { printf "no command"; return; }
   bash -c '. "$1" || exit 9; cmd_class "$2"' _ "$E10_CMDLIB" "$1" 2>/dev/null; }
 
-# Each fire is a FIRST engagement under its own id; set here, never in a $(…) subshell, which would
-# drop the count and hand every fire the same id.
 E10_N=0; S=""
 e10_sid() { E10_N=$((E10_N + 1)); S="$(printf "e10e10e1-0000-4000-8000-%012d" "$E10_N")"; }
 
@@ -851,7 +671,6 @@ H16="$R16/$H16REL"
 e10_handoff "$H16"
 POKER_ABS="$(cd "$BIONIC_HOOKS_DIR" && pwd -P)/session-poker.sh"
 
-# (a) THE MODEL'S PATH: a Skill call whose args name the handoff, relative to the root.
 e10_sid
 e10_fire "$HOOK" "$S" "$(e10_skill "$S" "$R16" "$H16REL")"
 expect_eq "E10a a Skill call with a handoff argument exits 0" "0" "$HOOK_RC"
@@ -870,7 +689,6 @@ expect_eq "E10a …and the wall reads the line as no suite (the refused call rea
 expect_eq "E10a …and the session is engaged as before" "$R16/.bionic/docs/plans/wave-01.plan.md" \
   "$(plan_of "$(marker_path "$R16" "$S")")"
 
-# (b) THE TYPED PATH: the same argument as command_args, here absolute.
 e10_sid
 e10_fire "$HOOK" "$S" "$(e10_typed "$S" "$R16" "$H16")"
 expect_eq "E10b a typed invocation with a handoff argument exits 0" "0" "$HOOK_RC"
@@ -881,9 +699,7 @@ expect_eq "E10b …the same four words: bash, the script, resume, the file" \
   "4|bash|$POKER_ABS|resume|$H16" "$(e10_argv "$CMD" | paste -sd'|' -)"
 expect_eq "E10b …and the wall reads it as no suite" "none" "$(e10_class "$CMD")"
 
-# (c) THE ABSENCES, on the same root, through the same extractor, on both paths: no argument,
-# `help`, a path to no file, a file with no kind line, a symlink to the real handoff. Each fire
-# is checked to have run (exit 0 and the session engaged) before its silence is read.
+# (c) The absences, on both paths: no argument, `help`, a path to no file, no kind line, a symlink to the handoff.
 printf 'notes, not a handoff\nbionic-handoff/v1\n' > "$R16/.bionic/docs/record/handoffs/notes.md"
 ln -s "$H16" "$R16/.bionic/docs/record/handoffs/link.md"
 for e10_path in skill typed; do
@@ -897,7 +713,6 @@ for e10_path in skill typed; do
     expect_empty "E10c [$e10_path '$e10_arg'] …and says nothing new" "$(e10_line)"
   done
 done
-# the pair, last, on the same root: the real file still yields the line on both paths.
 for e10_path in skill typed; do
   e10_sid
   e10_fire "$HOOK" "$S" "$("e10_$e10_path" "$S" "$R16" "$H16REL")"
@@ -905,10 +720,6 @@ for e10_path in skill typed; do
     "$H16" "$(e10_argv "$(e10_cmd)" | sed -n 5p)"
 done
 
-# (d) A ROOT AND A FILE NAME HOLDING A SPACE are printed so the pasted line is one command. The
-# plugin tree is a throwaway copy under a folder with a space (hooks/ beside scripts/lib/, the
-# shape the loader finds first), so the hook's own folder carries the space and is a link, as a
-# plugin loaded through links is: the command names the link's path, never the target's.
 E10_PLUG="$SANDBOX/plug in/bionic"
 mkdir -p "$E10_PLUG/hooks.real" "$E10_PLUG/scripts/lib"; ln -s hooks.real "$E10_PLUG/hooks"
 cp "$REPO_ROOT"/payload/scripts/lib/*.sh "$E10_PLUG/scripts/lib/"
@@ -927,9 +738,6 @@ expect_eq "E10d …and the pasted line is one command of four words, each whole"
   "4|bash|$E10_PLUG/hooks/session-poker.sh|resume|$H17" "$(e10_argv "$CMD" | paste -sd'|' -)"
 expect_eq "E10d …and the wall reads it as no suite" "none" "$(e10_class "$CMD")"
 
-# (e) THE HELD-RUN SENTENCE AND THIS LINE AT ONE INVOCATION LEAVE AS ONE OBJECT. The root's one
-# live run is bound to another session that is live in the fixture home (its pid file names this
-# suite's own pid, alive for the whole run), so a first engagement is left unbound and told why.
 R18="$(make_repo e10e)"
 P18="$R18/.bionic/docs/plans/wave-01.plan.md"
 H18="$R18/.bionic/docs/record/handoffs/h.md"
