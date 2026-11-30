@@ -1,25 +1,11 @@
 #!/bin/bash
-# tests/doctor-reads.test.sh — the facts doctor gathers and must print, the
-# pnpm-store diagnosis, and the problem count those facts feed.
+# tests/doctor-reads.test.sh — the facts doctor gathers and must print, the pnpm-store diagnosis, and the problem
+# count those facts feed.
 #
-# THE TWO CONTRACTS UNDER TEST.
-#
-#   (a) pnpm-store, UNREADABLE-INDEX DIAGNOSIS. `_dep_check_pnpm_store` answers
-#       `unknown` in exactly three situations — pnpm is not on PATH, the store
-#       path did not resolve, or the store holds no `index.db` — and doctor
-#       answered all three with one sentence: "a cache, no presence surface".
-#       That sentence stopped being true at the commit that gave the store a
-#       surface (its index names every cached `<name>@<version>`), and a reader
-#       told a cache has no surface cannot act, while a reader told which file
-#       could not be read can.
-#
-#   (b) COMPUTED, NEVER PRINTED. Four probes ran on every doctor invocation and
-#       reached no reader: the installed agent copies and their drift, the
-#       legacy hook files on disk, the duplicate-registry scan, and the path of
-#       the legacy installed skill copy. A probe nobody renders is a cost with no
-#       benefit and, worse, a fact this machine HAD and did not tell anyone.
-#
-# SECTIONS.
+# pnpm-store: `_dep_check_pnpm_store` answers `unknown` when pnpm is not on PATH, the store path did not resolve, or the
+# store holds no `index.db`; the row must name which file could not be read. Four probes once ran and reached no
+# reader (agent-copy drift, legacy hook files, the duplicate-registry scan, the legacy skill copy path): each is
+# rendered, since a probe nobody renders is a fact this machine had and did not tell anyone.
 #
 #   Section 1   pnpm-store: an index that cannot be read names the file.
 #   Section 2   pnpm-store: a readable index reports the cached version, nothing extra.
@@ -27,27 +13,20 @@
 #   Section 4   legacy hook files in the claude-home are counted, with a repair.
 #   Section 5   the legacy installed skill copy is named by its home-relative path.
 #   Section 6   a plugin registered twice is named, with the consolidation command.
-#   Section 6b  a renderer venv stale against uv.lock renders as a re-sync; a matching
-#               hash does not.
+#   Section 6b  a renderer venv stale against uv.lock renders as a re-sync; a matching hash does not.
 #   Section 6c  setup's stale arm re-syncs without asking the install question again.
-#   Section 6d  a statusLine command still naming npx is flagged, and both of doctor's
-#               tables say so; the installed-binary form is not flagged.
-#   Section 6f  an absent core dependency routes to the CLI, never /bionic:setup; the
-#               headline counts rows, not lines; a re-pointed catalog reaches both
-#               surfaces and the headline still fits 100 columns.
+#   Section 6d  a statusLine command still naming npx is flagged by both of doctor's tables; the installed-binary
+#               form is not.
+#   Section 6f  an absent core dependency routes to the CLI, never /bionic:setup; the headline counts rows, not
+#               lines; a re-pointed catalog reaches both surfaces and the headline still fits 100 columns.
 #   Section 7   every top-level fact doctor.sh assigns is read, beside a named allow-list.
-#   Section 8   every line of the fullest run, and a changed claude() row at a long rc
-#               path, fits 100 columns.
+#   Section 8   every line of the fullest run, and a changed claude() row at a long rc path, fits 100 columns.
 #   Section 10  the headline moves by the rows the environment collapse stands for.
-#   Section 19  the dead-session fix line follows the auto-sweep's own failure marker,
-#               never residue alone; the filtered page matches the whole one.
+#   Section 19  the dead-session fix line follows the auto-sweep's own failure marker, never residue alone; the
+#               filtered page matches the whole one.
 #
-# HERMETIC. Every fixture is built under one mktemp root: a claude-home whose
-# `agents/`, `hooks/` and `skills/` hold planted leftovers, a plugin registry
-# written by hand, and a pnpm shim on a prepended PATH so the store branch can be
-# driven without this machine's own pnpm.
-#
-# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below.
+# Hermetic: every fixture is under one mktemp root (a claude-home with planted leftovers, a hand-written registry, a
+# pnpm shim on a prepended PATH). No `printf | grep -q` below.
 #
 # Usage: bash tests/doctor-reads.test.sh
 
@@ -59,11 +38,8 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || { echo "doctor-reads.test.sh: jq is required"; exit 1; }
 
-# THE 100-COLUMN RULE, MEASURED THE WAY width.sh MEASURES IT — every glyph in
-# `_bionic_cols_into`'s closed set substituted for one ASCII character before the
-# length is taken. Defined here rather than beside its first caller because two
-# sections use it now: Section 8's sweep over the fullest run, and Section 6f's
-# pin on the one line whose fixed part grows with the catalog name.
+# The 100-column rule as width.sh measures it: every glyph in `_bionic_cols_into`'s closed set becomes one ASCII
+# character before the length is taken.
 too_wide() {  # <text> -> the offending lines, empty when every line fits
   printf '%s\n' "$1" | awk '
     { s = $0
@@ -71,10 +47,8 @@ too_wide() {  # <text> -> the offending lines, empty when every line fits
       if (length(s) > 100) print length(s) ": " $0 }'
 }
 
-# A SHORT ROOT ON PURPOSE. macOS hands `mktemp -d` a ~50-character path under
-# /var/folders, and two of the rows below print a PATH inside a 100-column row —
-# a fixture path half again longer than a real `~/.claude` would be measures the
-# truncator rather than the row. `/tmp/...` is the shape a real machine has.
+# A short root on purpose: macOS's ~50-character `mktemp -d` path would make the truncator, not the row, what two
+# rows that print a PATH inside a 100-column row measure.
 TMP="$(mktemp -d /tmp/bionic-doctor-reads.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -91,11 +65,9 @@ _TOOLS_MISSING="$(make_tool_dir "$BIN" yes)"
 if [ -z "$_TOOLS_MISSING" ]; then ok "T0: the fixture's tool directory carries every program doctor runs"
 else no "T0: a program doctor runs is missing from the fixture's tool directory" "$_TOOLS_MISSING"; fi
 
-# NO REAL HOST CLI IS REACHABLE FROM ANY LAUNCH IN THIS FILE. Every launch below sets PATH to the toolbox
-# directory and nothing else, so `claude`, `npm`, `brew`, `notebooklm`, `pnpm` and `uv` resolve to the fixture's
-# own answer: absent (`brew`, `npm`, `notebooklm` are not in the directory) or an inert stub (`pnpm`, `uv`, and
-# `claude`, which exits 1). The positive half is that each stub is a regular file the fixture wrote, never a
-# symlink out to an installed tool; the negative half is the three that are not there at all.
+# No real host CLI is reachable: PATH is the toolbox directory alone, so `claude`, `npm`, `brew`, `notebooklm`, `pnpm`
+# and `uv` are absent (`brew`, `npm`, `notebooklm`) or inert stubs (`pnpm`, `uv`, `claude` exiting 1), each a regular
+# file the fixture wrote, never a symlink out.
 _host_leaks=""
 for _t in claude pnpm uv; do
   { [ -f "${BIN}/${_t}" ] && [ ! -L "${BIN}/${_t}" ]; } || _host_leaks="${_host_leaks} ${_t}"
@@ -116,8 +88,6 @@ run_doctor() {  # [extra env assignments as NAME=VALUE ...]
 
 section "Section 1: pnpm-store — the cause names the file that could not be read"
 
-# A store directory with no index.db. `_dep_check_pnpm_store` answers `unknown`
-# here, and the row's cause is what this section is about.
 EMPTY_STORE="${TMP}/pnpm-store-empty"
 mkdir -p "$EMPTY_STORE"
 
@@ -133,8 +103,6 @@ section "Section 2: pnpm-store — a readable index answers, and says nothing ex
 
 FULL_STORE="${TMP}/pnpm-store-full"
 mkdir -p "$FULL_STORE"
-# `_dep_check_pnpm_store` runs `strings` over the index and matches
-# `<name>@<version>`; a plain file carrying that token is enough of an index.
 printf 'some binary-ish preamble\nmotion@12.3.4\nmore\n' > "${FULL_STORE}/index.db"
 
 OUT2="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}")"
@@ -145,8 +113,6 @@ expect_no_match "4: and carries no unreadable-index cause" "*index.db*" "$ROW2"
 
 section "Section 3: the installed agent copies, and their drift, reach the page"
 
-# A payload agent copied into the claude-home and then EDITED: the probe's
-# `drift` count is exactly this, and nothing rendered it.
 mkdir -p "${CHOME}/agents"
 _first_agent="$(ls "${PAYLOAD}/agents/"*.md 2>/dev/null | head -1)"
 expect_true "5: the payload ships agents to compare against" test -n "$_first_agent"
@@ -178,16 +144,12 @@ printf -- "---\nname: canonical-sdlc\n---\n" > "${CHOME}/skills/canonical-sdlc/S
 
 OUT5="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}")"
 
-# HOME-RELATIVE, which is both what fits the row and what a reader would type.
-# `run_doctor` sets HOME=$TMP and the claude-home under it, so the row reads
-# `~/claude-home/skills/canonical-sdlc`.
+# Home-relative: `run_doctor` sets HOME=$TMP, so the row reads `~/claude-home/skills/canonical-sdlc`.
 expect_match "10: the row names the directory a reader has to go to" \
   "*legacy installed skill copy*~/claude-home/skills/canonical-sdlc*" "$OUT5"
 
 section "Section 6: the duplicate-registry scan reaches the page"
 
-# One plugin registered twice under two marketplaces — the state the probe was
-# written for, and whose consolidation command it already computes.
 jq -nc '{plugins:{
     "bionic@bionic":[{installPath:"/nonexistent/a", gitCommitSha:"deadbeef"}],
     "bionic@my-fork":[{installPath:"/nonexistent/b", gitCommitSha:"cafebabe"}]
@@ -201,16 +163,10 @@ expect_match "12: with the consolidation command the probe computed" \
 
 section "Section 6b: a renderer venv stale against uv.lock renders as a re-sync"
 
-# THE VENV FINDING. `_dep_check_uv_project` has a third state — `stale`, a venv
-# built against a DIFFERENT `uv.lock` than the one now shipped — and doctor's
-# three `case "$present"` sites once folded it into their catch-all, so a stale
-# venv rendered like `unknown` with a cause about a mechanism that keeps no
-# presence surface. A stale venv is REPAIRED and not re-offered, which it cannot
-# be while nothing names it.
-#
-# The fixture is the shape the probe reads: a venv at the stable machine-local
-# path with a python in it, a shipped `uv.lock` beside the references, and a
-# recorded hash that does not match it.
+# `_dep_check_uv_project` has a third state, `stale` (a venv built against a different `uv.lock` than the one shipped),
+# which doctor's three `case "$present"` sites once folded into their catch-all, rendering like `unknown`. A stale venv
+# is repaired and not re-offered. The fixture: a venv with a python in it, a shipped `uv.lock` beside the references,
+# and a recorded hash that does not match.
 VENV_DIR="${TMP}/.local/share/bionic/excalidraw-venv"
 mkdir -p "${VENV_DIR}/bin"
 printf '#!/bin/sh\nexit 0\n' > "${VENV_DIR}/bin/python"
@@ -230,7 +186,6 @@ expect_no_match "12b3: never the no-presence-surface catch-all" \
 expect_no_match "12b4: and never 'not installed', which is a different machine" \
   "*excalidraw-renderer*not installed*" "$ROW6B"
 
-# A matching hash is not stale, and says nothing extra.
 if command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1; then
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "${REFS}/uv.lock" | awk '{print $1}' > "${VENV_DIR}.lock.sha256"
@@ -246,12 +201,8 @@ fi
 
 section "Section 6c: setup treats stale as a re-sync, never as a fresh offer"
 
-# STRUCTURAL, AND PINNED TO THE MECHANISM RATHER THAN TO A SENTENCE. A stale
-# venv is "re-synced, not re-offered", and the thing that decides whether a
-# question is asked is `SETUP_ALL` — `install_dep` skips its `_dep_consent` call
-# under it. So the assertion is that `_setup_install_class` has a `stale` arm and
-# that the arm raises SETUP_ALL around the install rather than falling into the
-# catch-all that offers the row like a fresh one.
+# Pinned to the mechanism: `SETUP_ALL` decides whether a question is asked (`install_dep` skips `_dep_consent` under
+# it), so `_setup_install_class` must have a `stale` arm raising SETUP_ALL around the install.
 SETUP_SH="${PAYLOAD}/scripts/setup.sh"
 STALE_ARM="$(awk '/^_setup_install_class\(\)/{f=1} f' "$SETUP_SH" | awk '/^}/{exit} {print}' | awk '/stale\)/{f=1} f' | awk '/;;/{print; exit} {print}')"
 if [ -n "$STALE_ARM" ]; then ok "12c1: _setup_install_class has a stale arm"
@@ -267,12 +218,8 @@ esac
 
 section "Section 6d: a settings.json still naming npx flags a defect"
 
-# THE NETWORK-PER-RENDER DEFECT. A
-# `statusLine.command` that still starts with `npx ` is the pre-fix shape: Claude Code
-# runs that command on every render, and `npx pkg@latest` resolves a registry lookup
-# before it can print anything. Nothing rewrites settings.json on its own, so a machine
-# written before this fix stays broken until a person re-runs setup — which is exactly
-# what doctor has to tell them.
+# A `statusLine.command` still starting with `npx ` is the pre-fix shape: Claude Code runs it on every render and
+# `npx pkg@latest` does a registry lookup first. Nothing rewrites settings.json on its own, so doctor has to say so.
 cat > "${CHOME}/settings.json" <<'JSON'
 {
   "statusLine": {
@@ -282,12 +229,8 @@ cat > "${CHOME}/settings.json" <<'JSON'
 }
 JSON
 
-# THE WHOLE PRE-1.4.4 MACHINE, NOT HALF OF IT. `_dep_check_statusline` reads two
-# halves — the recorded command and the layout file under ~/.config/ccstatusline — and a
-# fixture with only the first would report the row absent for the LAYOUT's sake, which is a
-# different fact from the one this section is about. Copying the shipped layout in makes the
-# recorded command the only thing wrong on this machine, which is the state every machine
-# that ran setup before 1.4.4 is actually in.
+# The whole pre-1.4.4 machine: `_dep_check_statusline` reads the recorded command and the layout file under
+# ~/.config/ccstatusline; with the shipped layout copied in, the recorded command is the only thing wrong.
 mkdir -p "${TMP}/.config/ccstatusline"
 cp "${PAYLOAD}/ccstatusline/settings.json" "${TMP}/.config/ccstatusline/settings.json"
 
@@ -295,19 +238,13 @@ OUT6D="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}")"
 
 expect_match "12d1: the npx statusLine command is flagged as a defect" \
   "*statusLine command*npx*" "$OUT6D"
-# THE HINT IS A PROMISE, AND IT IS KEPT NOW. This row used to pin a
-# false promise: `_dep_check_statusline` accepted the npx string as proof the dependency was
-# present, so `tool:ccstatusline` was never pending and the setup run doctor names here
-# reported "nothing left to do" with the ✗ still on the screen. The presence check rejects
-# the npx form now, which is what puts an item behind the hint.
+# The presence check rejects the npx form, so `tool:ccstatusline` is pending and the setup run doctor names does not
+# report "nothing left to do" with the ✗ still on the screen.
 expect_match "12d2: and the row names re-running setup" \
   "*statusLine command*npx*/bionic:setup*" "$OUT6D"
 
-# ONE MACHINE, ONE ANSWER. Doctor's THIRD PARTY table and its
-# ENVIRONMENT table are two renderings of the same machine, and on this fixture they used to
-# contradict each other seventeen lines apart: `✓ ccstatusline … command set, layout file in
-# place` above, `✗ statusLine command … still uses npx` below. A reader cannot act on a
-# report that says the thing is fine and broken at once.
+# One machine, one answer: THIRD PARTY and ENVIRONMENT must not say `✓ ccstatusline … command set` above and
+# `✗ statusLine command … still uses npx` below.
 ROW6D="$(printf '%s\n' "$OUT6D" | grep -E '^  . +ccstatusline ' | head -1)"
 expect_true "12d4: doctor renders a THIRD PARTY row for ccstatusline (the two rows below are not vacuous)" \
   test -n "$ROW6D"
@@ -316,8 +253,7 @@ expect_no_match "12d5: the THIRD PARTY row does not call the npx machine's statu
 expect_match "12d6: it agrees with the ENVIRONMENT row and sends the reader to the same place" \
   "*not installed → /bionic:setup*" "$ROW6D"
 
-# THE FIXED FORM MUST NOT BE FLAGGED — a bare binary name never blocks on the
-# network, so this is not a defect and the row must stay silent (format rule 4).
+# The fixed form must not be flagged: a bare binary name never blocks on the network (format rule 4).
 cat > "${CHOME}/settings.json" <<'JSON'
 {
   "statusLine": {
@@ -333,32 +269,19 @@ expect_no_match "12d3: the installed-binary command form is never flagged" \
 echo ""
 section "Section 6f: an absent CORE dependency routes to the CLI, not /bionic:setup"
 
-# A CORE DEPENDENCY IS BIONIC'S OWN. `payload/.claude-plugin/plugin.json` declares
-# superpowers and agent-skills as bionic's dependencies and the CLI installs them alongside
-# bionic itself (`"auto": true` in the registry) — no setup item installs one, and deps.sh
-# says setup never installs a native row. So a machine missing one is not a `/bionic:setup`
-# repair, and a row that ended that way would send the reader to a command that plans
-# nothing for it. The repair is the CLI's own verb.
-#
-# A REGISTRY THAT KNOWS BIONIC AND NEITHER DEPENDENCY is the shape of an install that came
-# in incomplete, where `claude plugin list` prints `✘ failed to load` and names the missing
-# dependency.
+# A core dependency is bionic's own: `payload/.claude-plugin/plugin.json` declares superpowers and agent-skills and the
+# CLI installs them with bionic (`"auto": true`); no setup item installs one (deps.sh), so the repair is the CLI's own
+# verb, not `/bionic:setup`. A registry that knows bionic and neither dependency is an incomplete install, where
+# `claude plugin list` prints `✘ failed to load` and names the missing dependency.
 jq -nc '{plugins:{"bionic@bionic":[{installPath:"/nonexistent/a", gitCommitSha:"deadbeef", version:"1.4.4"}]}}' \
   > "${CHOME}/plugins/installed_plugins.json"
 
-# AND THE LEFTOVERS SECTIONS 3-5 PLANTED ARE SWEPT BACK OFF, so the only thing wrong with
-# this machine is its dependencies. That is the machine the fixit is about, and it is also
-# what makes the two headline rows below load-bearing: the verdict line is truncated at 100
-# columns, so while the fixture carries leftover hook files and drifted agent copies those
-# names lead the line and the collapsed dependency list is cut off the end of it — an
-# assertion about which names reach that line would then pass on a doctor nobody had fixed.
+# The leftovers of Sections 3-5 are swept off: the verdict line is truncated at 100 columns, so leftover hook files and
+# drifted agent copies would lead it and cut the dependency list off, and the assertion would pass on an unfixed doctor.
 rm -rf "${CHOME}/hooks" "${CHOME}/agents" "${CHOME}/skills"
 
-# THE RENDERER REFS ARE PASSED, and that is what makes the headline rows below
-# load-bearing. Section 6b left `${VENV_DIR}.lock.sha256` matching `${REFS}/uv.lock`, so this
-# run has no stale-venv fix line — without it that line leads the verdict and the collapsed
-# absence list is cut off the end of it before any dependency name is reached, which would
-# let 12f5b pass on a doctor that had never been fixed.
+# The renderer refs are passed: Section 6b left `${VENV_DIR}.lock.sha256` matching `${REFS}/uv.lock`, so no stale-venv
+# fix line leads the verdict and cuts the absence list off before a dependency name.
 OUT6F="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}" "BIONIC_EXCALIDRAW_REFS=${REFS}")"
 ROW6F="$(printf '%s\n' "$OUT6F" | grep -E '^  . +superpowers ' | head -1)"
 ROW6F2="$(printf '%s\n' "$OUT6F" | grep -E '^  . +agent-skills ' | head -1)"
@@ -372,14 +295,11 @@ expect_no_match "12f3: …and never /bionic:setup, which installs nothing for a 
 expect_match "12f4: the second core dependency's row carries the same route" \
   "*agent-skills*absent → claude plugin install bionic@bionic*" "$ROW6F2"
 
-# THE HEADLINE IS THE SAME PROMISE, ONE LINE HIGHER. The collapsed
-# `N dependencies absent (…) → run /bionic:setup` verdict is the line a reader acts on
-# first, so a core absence folded into it is the same broken remedy in the place it is most
-# likely to be read.
+# The collapsed `N dependencies absent (…) → run /bionic:setup` verdict is the line a reader acts on first, so a core
+# absence folded into it would be the same broken remedy.
 VERDICT6F="$(printf '%s\n' "$OUT6F" | grep -F 'Run /bionic:setup to fix:' | head -1)"
-# The line is TRUNCATED at 100 columns — it is the one place doctor cuts names rather than
-# wrapping them — so the anchor is the FIRST absent name on it, which is the first one setup
-# actually installs.
+# Truncated at 100 columns (doctor cuts names here rather than wrapping), so the anchor is the first absent name on
+# it, the first one setup installs.
 expect_match "12f5a: the collapsed setup verdict is on the page and names what setup DOES install" \
   "*Run /bionic:setup to fix:*dependencies absent (impeccable*" "$VERDICT6F"
 expect_no_match "12f5b: …and it never names an absent core dependency, which setup cannot install" \
@@ -388,26 +308,15 @@ expect_match "12f6: the core absences get their own line, with the route on it" 
   "*core dependencies absent (superpowers, agent-skills) → claude plugin install bionic@bionic*" \
   "$OUT6F"
 
-# THE PROBLEM COUNT IS ROWS, NOT CATEGORIES (doctor.sh's own comment at the swap), and
-# adding a class of absence must not change what that sentence means. The
-# verdict collapses the setup-fixable absences into one fix line and swaps that line for the
-# number of ✗ dependency rows it stands for; the core absences are a SECOND collapsed line
-# over rows the same tally already counts, so counting both lines AND all the rows counts
-# the core rows twice.
-#
-# MEASURED AGAINST A SECOND RENDER, NEVER A HARDCODED TOTAL. The expected count depends on
-# how many other things are wrong with the fixture — the unwritten environment settings here
-# — and writing that total down would pin the fixture instead of the rule. So the same
-# machine is rendered twice, once with the two core dependencies in the registry and once
-# without, and the rule is the difference: putting two absent core rows on the page adds
-# exactly two problems. Everything else about the two machines is identical, so every
-# non-dependency fix line cancels out of the subtraction. Before the fix the difference was
-# three.
+# The problem count is rows, not categories: the verdict collapses the setup-fixable absences into one fix line swapped
+# for the number of ✗ dependency rows it stands for, and the core absences are a second collapsed line over rows the
+# tally already counts, so counting both lines and all the rows counts them twice. Measured against a second render,
+# never a hardcoded total: the same machine with and without the two core dependencies in the registry differs by
+# exactly two problems.
 d6f_problems() {  # <doctor report> -> the N in "→ N problems."
   sed -n 's/^→ \([0-9][0-9]*\) problem.*/\1/p' <<<"$1" | head -1
 }
-# EVERY ✗ ON THE PAGE, whichever table it is in — the unit doctor's own comment
-# says the headline is counted in ("THE PROBLEM COUNT IS ROWS, NOT CATEGORIES").
+# Every ✗ on the page, whichever table: the unit the headline is counted in.
 page_bad_rows() {  # <doctor report> -> the count of ✗ rows anywhere in it
   grep -c '^  ✗' <<<"$1" || true
 }
@@ -419,8 +328,6 @@ d6f_bad_dep_rows() {  # <doctor report> -> the count of ✗ rows in the THIRD PA
        END { print n + 0 }' <<<"$1"
 }
 
-# The same fixture with both core dependencies present — the only difference between the two
-# machines.
 jq -nc '{plugins:{
     "bionic@bionic":       [{installPath:"/nonexistent/a", gitCommitSha:"deadbeef", version:"1.4.4"}],
     "superpowers@bionic":  [{installPath:"/nonexistent/s", version:"6.3.0"}],
@@ -431,56 +338,34 @@ OUT6FOK="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}" "BIONIC_EXCALIDRAW_REFS=
 D6F_N_BAD="$(d6f_problems "$OUT6F")";  D6F_ROWS_BAD="$(d6f_bad_dep_rows "$OUT6F")"
 D6F_N_OK="$(d6f_problems "$OUT6FOK")"; D6F_ROWS_OK="$(d6f_bad_dep_rows "$OUT6FOK")"
 
-# Anti-vacuity: both renders produced a count, and the core-absent one really does carry the
-# two extra rows. Without these the subtraction below could be 0 = 0 over two empty strings.
+# Anti-vacuity: both renders produced a count and the core-absent one carries the two extra rows (not 0 = 0).
 expect_match "12f9: both renders report a problem count" \
   "[0-9]*|[0-9]*" "${D6F_N_BAD}|${D6F_N_OK}"
 expect_eq "12f10: …and the core-absent machine carries exactly two more ✗ dependency rows" \
   "2" "$(( D6F_ROWS_BAD - D6F_ROWS_OK ))"
-# THE HEADLINE COUNT AGAINST THE ROWS IT STANDS FOR. A walk once measured a
-# machine whose headline said 21 while 24 ✗ rows were printed under it — the
-# collapse arithmetic subtracting one line per collapsed CLASS while the rows it
-# stood for were counted somewhere else. Two numbers on one page, disagreeing,
-# and nothing said so.
-#
-# THE GENERAL RULE IS `count >= rows`: every ✗ row is a problem, so the headline
-# can never be the smaller number, and the defect measured there is exactly that
-# inequality broken. ON THIS FIXTURE IT IS EQUALITY, which is the sharper pin
-# and the one taken here, because every problem this machine has renders as a
-# row — no stale proxy, no legacy block, no degraded plugin, none of the states
-# that earn a fix line without a table row. A fixture change that adds one of
-# those turns this into a legitimate inequality and this assertion into the
-# place to say so.
+# The headline count against the rows it stands for: every ✗ row is a problem, so `count >= rows`; on this fixture it
+# is equality, the sharper pin, since every problem renders as a row. A fixture change adding a fix line without a row
+# makes it a legitimate inequality.
 expect_eq "12f18: the headline count agrees with the ✗ rows it stands for" \
   "$(page_bad_rows "$OUT6F")" "$D6F_N_BAD"
 
 expect_eq "12f11: …so it reports exactly two more problems, not three" \
   "$(( D6F_ROWS_BAD - D6F_ROWS_OK ))" "$(( D6F_N_BAD - D6F_N_OK ))"
 
-# Back to the core-absent registry, which is what the rows below read.
 jq -nc '{plugins:{"bionic@bionic":[{installPath:"/nonexistent/a", gitCommitSha:"deadbeef", version:"1.4.4"}]}}' \
   > "${CHOME}/plugins/installed_plugins.json"
 
-# THE PAIRED POSITIVE, so neither scan above is a constant: `impeccable` is an `extra` native
-# row, absent from the same registry, and setup's install arms DO install it — so its row
-# still ends where it always did.
+# The paired positive: `impeccable` is an `extra` native row, absent from the same registry, and setup installs it.
 ROW6FX="$(printf '%s\n' "$OUT6F" | grep -E '^  . +impeccable ' | head -1)"
 expect_true "12f7: doctor renders a THIRD PARTY row for the absent extra dependency too" \
   test -n "$ROW6FX"
 expect_match "12f8: a basic/extra absence still routes to /bionic:setup on the same fixture" \
   "*impeccable*not installed → /bionic:setup*" "$ROW6FX"
 
-# THE CATALOG IS DERIVED ON EVERY SURFACE, NEVER SPELLED. Three files compose the plugin id this route names — deps.sh's `dep_plugin_id`,
-# doctor.sh's `BIONIC_PLUGIN_ID`, setup.sh's `SETUP_PLUGIN_ID` — and every assertion above
-# pins the rendered default `bionic@bionic`. Nothing in the tree re-pointed the catalog, so
-# any one of those three could have been edited back to a literal and the whole suite stayed
-# green. This render moves the catalog and asserts the moved name reaches both of doctor's
-# surfaces, which is the one thing a literal cannot do.
-#
-# NINETEEN CHARACTERS ON PURPOSE. The headline's fixed part grows with the route, so the
-# name length is what decides whether that line obeys the report's own 100-column rule — and
-# a cap copied from another line's budget passes at `bionic` and overflows here. The row
-# is a different story and is asserted differently below.
+# The catalog is derived on every surface, never spelled: three files compose the plugin id (deps.sh `dep_plugin_id`,
+# doctor.sh `BIONIC_PLUGIN_ID`, setup.sh `SETUP_PLUGIN_ID`), so one edited back to a literal would pass every assertion
+# pinning `bionic@bionic`. This render moves the catalog and asserts the moved name reaches both surfaces. Nineteen
+# characters on purpose: the headline's fixed part grows with the route, which a cap copied from another budget misses.
 OUT6FMK="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}" "BIONIC_EXCALIDRAW_REFS=${REFS}" \
   "BIONIC_DEP_MARKETPLACE=chrisalehman-bionic")"
 ROW6FMK="$(printf '%s\n' "$OUT6FMK" | grep -E '^  . +superpowers ' | head -1)"
@@ -491,30 +376,22 @@ expect_true "12f12: the re-pointed catalog still renders a core row (the rows be
 expect_true "12f13: …and a headline core line (the rows below are not vacuous)" \
   test -n "$HEAD6FMK"
 
-# THE ROW carries the moved catalog, and only its first thirteen columns: at this name
-# length `bionic_line` has no budget left for the instruction slot and truncates the route
-# with the rest of the tail (the row still tells the truth about which catalog it means,
-# and the headline below carries the command whole). What this row pins is the derivation.
+# The row carries the moved catalog and only its first thirteen columns: `bionic_line` has no budget left for the
+# instruction slot. What this row pins is the derivation.
 expect_match "12f14: the row's route names the re-pointed catalog" \
   "*claude plugin install bionic@chris*" "$ROW6FMK"
 expect_no_match "12f15: …and never the default one, which is what a literal would still have printed" \
   "*bionic@bionic*" "$ROW6FMK"
-# THE HEADLINE carries it whole, and the pattern ends where the line does: the route is the
-# last thing on it, so a cap that ate the command instead of the names would fail here.
+# The headline carries the route whole, last on the line, so a cap that ate the command instead of the names fails.
 expect_match "12f16: the headline core line ends with the re-pointed catalog, whole" \
   "*core dependencies absent (*) → claude plugin install bionic@chrisalehman-bionic" "$HEAD6FMK"
-# AND IT STILL FITS. The names on this line are capped, and the cap has to be THIS line's
-# budget — 100 columns less its own fixed part, which the route is part of — not the 44 the
-# THIRD PARTY row's state cell is worth. Both numbers leave the line whole at `bionic`; at
-# this catalog the 44 overflows by seven columns.
+# The names are capped by this line's budget (100 columns less its fixed part, route included), not the THIRD PARTY
+# row's 44, which overflows by 7 at this catalog.
 expect_eq "12f17: …and the whole line still fits 100 columns" "" "$(too_wide "$HEAD6FMK")"
 
 section "Section 7: nothing this file gathers is left unrendered"
 
-# THE STRUCTURAL HALF, and it is the one that keeps this class of defect from
-# coming back: a top-level assignment in doctor.sh whose name is never read
-# anywhere else in the file is a probe that ran for nobody. The assertion is that
-# there are none: every name the file assigns at top level is read.
+# The structural half: a top-level assignment in doctor.sh never read elsewhere is a probe that ran for nobody.
 if ! command -v python3 >/dev/null 2>&1; then
   no "13: python3 is needed for the never-read sweep"
 else
@@ -552,17 +429,14 @@ fi
 
 section "Section 8: the column budget"
 
-# THE POSITIVE BESIDE THE NEGATIVE. `too_wide` of an EMPTY page is empty, so with a defect planted
-# at the doctor's entry point, where the run prints nothing, row 15 alone still passed.
 expect_match "15a: the page measured is the fullest run's, not an empty one (it prints the THIRD PARTY table)" \
   "*THIRD PARTY*" "$OUT6"
 _over="$(too_wide "$OUT6")"
 if [ -z "$_over" ]; then ok "15: every line of the fullest run fits 100 columns"
 else no "15: a line exceeds 100 columns" "$_over"; fi
 
-# A claude() block the user changed at an rc path far longer than the row:
-# the row names the lines and keeps its instruction, and still fits. The path is what
-# the cut takes.
+# A claude() block changed at an rc path far longer than the row: the row names the lines, keeps its instruction and
+# fits; the path is what the cut takes.
 _LONG_SAVED_RC="$FIXTURE_RC"
 FIXTURE_RC="${TMP}/$(printf 'd%.0s' {1..70})/$(printf 'e%.0s' {1..70})/dot.zshrc"
 mkdir -p "$(dirname "$FIXTURE_RC")"
@@ -581,29 +455,17 @@ expect_eq "15b: …and fits 100 columns with that path" "" "$(too_wide "$ROW_LON
 
 section "Section 10: the headline moves by the rows a collapse stands for"
 
-# A WALK'S DRIVE, TURNED INTO A WALL. A verification walk rendered a machine
-# whose headline said 17 over 19 lines carrying ✗, wrote the three environment
-# names into settings.json, and watched three ✗ rows disappear while the headline
-# moved by ONE. Two collapsed lines on that page were swapped for the rows they
-# stood for and the third — `N of bionic's environment settings … → run
-# /bionic:setup` — was not, so it counted as one problem over three rendered
-# rows.
+# Writing the three environment names into settings.json once removed three ✗ rows while the headline moved by one,
+# because the environment line was not swapped for the rows it stood for.
 #
-# WHY THIS IS A DELTA AND NOT A TOTAL. Section 6f already pins headline against
-# ✗ rows on its own fixture, and equality held there while this defect was live:
-# the same page carried two `presence is unknown` fix lines whose ✗ dependency
-# rows were counted a second time by the dependency tally, and +2 cancelled the
-# environment line's -2 exactly. A page-total assertion cannot see a pair of
-# errors that sum to zero. The DIFFERENCE between two renders of one machine
-# can: everything that is not the environment block is identical across the two,
-# so it subtracts out, and what is left is the question this section asks.
+# A delta, not a total: Section 6f's page-total equality held while this defect was live, since two `presence is
+# unknown` lines counted a second time cancelled the environment line's -2; errors that sum to zero show only in the
+# difference between two renders of one machine.
 _env_settings="${CHOME}/settings.json"
 D10_BEFORE="$(run_doctor "BIONIC_PNPM_STORE=${FULL_STORE}")"
 
-# The four names written with bionic's OWN values — `env_default`'s, which is
-# what `bionic_check_env_unwritten` compares against — merged into whatever
-# settings.json already holds, so the statusLine row above is untouched and the
-# environment block is the only difference between the two machines.
+# The four names written with `env_default`'s values (what `bionic_check_env_unwritten` compares against), merged into
+# settings.json so the statusLine row is untouched and the environment block is the only difference.
 jq '.env = ((.env // {}) + {
       "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
       "BASH_MAX_TIMEOUT_MS": "1800000",
@@ -623,9 +485,7 @@ D10_ROWS_AFTER="$(page_bad_rows "$D10_AFTER")"
 D10_N_BEFORE="$(d6f_problems "$D10_BEFORE")"
 D10_N_AFTER="$(d6f_problems "$D10_AFTER")"
 
-# ANTI-VACUITY, THREE WAYS: the environment rows really were ✗ before, really are
-# not after, and the whole-page ✗ count moved by exactly those four. Without
-# these the delta assertion below could be 0 = 0 over two identical pages.
+# Anti-vacuity: the environment rows were ✗ before, are not after, and the whole-page ✗ count moved by exactly those four.
 expect_eq "18.1: the four environment names render ✗ before they are written" \
   "4" "$D10_ENV_BEFORE"
 expect_eq "18.2: …and none of them after" "0" "$D10_ENV_AFTER"
@@ -634,34 +494,19 @@ expect_eq "18.3: …so the page carries exactly four fewer ✗ rows" \
 expect_match "18.4: both renders report a problem count" \
   "[0-9]*|[0-9]*" "${D10_N_BEFORE}|${D10_N_AFTER}"
 
-# THE ASSERTION. The environment line is a collapse like the dependency lines and
-# the dead-session line, so it is worth the rows it stands for and the headline
-# moves with them. Before the fix this read 1 against 3.
+# The environment line is a collapse like the dependency and dead-session lines: worth the rows it stands for.
 expect_eq "18.5: the headline moves by the number of ✗ rows the collapse stands for" \
   "$(( D10_ROWS_BEFORE - D10_ROWS_AFTER ))" "$(( D10_N_BEFORE - D10_N_AFTER ))"
 
-# AND THE TOTAL, ON A FIXTURE WHERE IT IS AN EQUALITY. Section 6f takes this over
-# a page whose two errors cancelled; here the same rule is asked of a page where
-# the environment block is the only collapse left with anything to collapse.
 expect_eq "18.6: the headline agrees with the ✗ rows it stands for, before" \
   "$D10_ROWS_BEFORE" "$D10_N_BEFORE"
 expect_eq "18.7: …and after" "$D10_ROWS_AFTER" "$D10_N_AFTER"
 
 section "Section 19: dead-session state — the fix line follows the auto-sweep's OWN failure, not mere residue"
 
-# THIS ROW'S TEST LIVES HERE, beside the N_FIX/headline mechanics the row takes
-# part in — Section 10's comment names "the dead-session line" as one of the
-# collapses that mechanic covers — rather than in doctor-walls.test.sh, which is
-# scoped to the Bash walls and carries no dead-session fixture machinery at all.
-#
-# A PRIVATE PROJECT ROOT, NOT $REPO. Every other section in this file drives
-# doctor from inside the real bionic checkout ($REPO) because none of them reads
-# anything project-scoped; this row does — its detector resolves
-# `_patrol_repo_root "$PWD"` — so driving it from $REPO would plant a marker file
-# inside THIS checkout's own .bionic/tmp and contaminate every other section's
-# read of the same tree, this run and the next. A throwaway repo, `git init`-ed
-# the way tests/session-sweep.test.sh's own fixtures are, keeps this section's
-# one write off the checkout entirely.
+# Beside the N_FIX/headline mechanics it takes part in, not in doctor-walls.test.sh (no dead-session fixture machinery).
+# A private project root, not $REPO: this row's detector resolves `_patrol_repo_root "$PWD"`, so driving it from $REPO
+# would plant a marker in this checkout's own .bionic/tmp and contaminate every other section's read of it.
 ds_r2_repo() {  # -> a fresh, hermetic project dir with .bionic/tmp
   local r; r="$(mktemp -d "${TMP}/dsr2-repo.XXXXXX")"
   mkdir -p "$r/.bionic/tmp"
@@ -669,23 +514,17 @@ ds_r2_repo() {  # -> a fresh, hermetic project dir with .bionic/tmp
   printf '%s' "$r"
 }
 
-# ONE ENVIRONMENT FOR EVERY DELTA READ. `run_doctor`'s own — the fixture's tool
-# directory as the whole PATH, HOME under $TMP, the fixture shell rc — with the project cwd and the
-# claude-home as the two arguments. The sections that compare a page's problem count against a
-# sibling baseline (19.6, 19.13) run doctor through this and nothing else, so no runner-side
-# `claude`, `npm` or HOME reaches either page.
+# One environment for every delta read: `run_doctor`'s own (tool directory as PATH, HOME under $TMP, the fixture rc) with
+# the project cwd and claude-home as arguments, so no runner-side `claude`, `npm` or HOME reaches a comparison page.
 doctor_in() {  # <cwd> <claude-home> -> doctor's whole report
   ( cd "$1" && PATH="$BIN" HOME="$TMP" BIONIC_SHELL_RC="$FIXTURE_RC" \
       BIONIC_CLAUDE_HOME="$2" BIONIC_PLUGIN_ROOT="$PAYLOAD" \
       BIONIC_DOCTOR_PROBE_SECONDS=15 bash "$DOCTOR_SH" < /dev/null 2>&1 )
 }
 
-# THE FILTERED LAUNCH. Same environment as `doctor_in`, plus BIONIC_DOCTOR_ONLY, the test seam
-# doctor.sh describes at its definition: the named sections only, and none of the dependency sweep, the CLI's
-# plugin listing or the tables. A row uses it only when every line it reads is printed by a section in the
-# filter, when an absence it asserts has ONE producer in doctor.sh (so absence on the subset is absence on the
-# page), when it reads no header, no problem count, no table and no RESOURCES, and when its section keeps a
-# whole-doctor row of its own. The pin rows in Section 19 compare one filtered page to the whole page's.
+# The filtered launch: `doctor_in` plus BIONIC_DOCTOR_ONLY (doctor.sh's test seam): the named sections only. A row uses
+# it only when every line it reads is in the filter, an absence it asserts has one producer in doctor.sh, it reads no
+# header, count, table or RESOURCES, and its section keeps a whole-doctor row.
 doctor_only_in() {  # <sections> <cwd> <claude-home> -> the filtered report
   ( cd "$2" && BIONIC_DOCTOR_ONLY="$1" PATH="$BIN" HOME="$TMP" BIONIC_SHELL_RC="$FIXTURE_RC" \
       BIONIC_CLAUDE_HOME="$3" BIONIC_PLUGIN_ROOT="$PAYLOAD" \
@@ -708,9 +547,8 @@ ds_r2_problems() {  # <doctor output> -> the header's problem count, or "0" on "
   printf '%s' "${n:-0}"
 }
 
-# <label> <want> <baseline page> <fixture page> — the fixture's problem count minus the baseline's
-# must equal <want>. A mismatch prints BOTH pages' ✗ rows: the delta alone names no row, and the
-# row that moved is the only thing a reader can act on.
+# <label> <want> <baseline page> <fixture page> — the fixture's problem count minus the baseline's must equal <want>;
+# a mismatch prints both pages' ✗ rows.
 ds_delta_eq() {
   local label="$1" want="$2" a="$3" b="$4" got
   got="$(( $(ds_r2_problems "$b") - $(ds_r2_problems "$a") ))"
@@ -730,15 +568,10 @@ expect_no_match "19.1: no failure marker → no fix line naming the auto-sweep" 
 expect_no_match "19.2: …and the old unconditional line is gone too" \
   "*dead session* left state under .bionic/tmp*" "$OUT19A"
 
-# dead-session RESIDUE alone, no failure marker, must NOT earn a fix
-# line either: a detector that fired on residue (`[ -n "$(patrol_dead_sessions …)" ]`)
-# kept "N problems" from ever reaching zero between one `/clear` and the next
-# session start. The per-session PATROL `predecessor …` line still renders, but
-# not as a ✗ row: 12f18/18.6/18.7 above pin "every ✗ row is a problem, count >=
-# rows on the whole page", and a predecessor line marked ✗ while adding nothing
-# to N_FIX is the count-less-than-rows shape that rule forbids. `$DOCTOR_NIL`
-# (the glyph `active run: none` uses) marks it: a true fact about this project
-# that names no action is informational, not a ✗.
+# Dead-session residue alone, no failure marker, must NOT earn a fix line: a detector firing on residue
+# (`[ -n "$(patrol_dead_sessions …)" ]`) kept "N problems" from reaching zero between a `/clear` and the next session
+# start. The PATROL `predecessor …` line still renders, not as a ✗ row (a ✗ adding nothing to N_FIX is the
+# count-less-than-rows shape 12f18/18.6/18.7 forbid) but with `$DOCTOR_NIL`: a true fact naming no action.
 DS_R2_D="$(ds_r2_repo)"
 DS_R2_D_SID="018c3ea1-1111-4111-8111-111111111111"
 printf '# bionic session roster — schema roster-state/v1\n' > "$DS_R2_D/.bionic/tmp/roster-${DS_R2_D_SID}.state"
@@ -752,16 +585,12 @@ expect_no_match "19.10: …nor the new-style line — nothing failed here" \
 expect_no_match "19.11: …and the predecessor line itself is not a ✗ row (count >= rows, 12f18)" \
   "*✗ predecessor*" "$OUT19D"
 
-# The two halves 19.9-19.11 leave implicit, said out loud, because the reading of the stamp
-# right beside this row may change and the row itself must not move with it: the residue line carries the NIL glyph — a true fact about this
-# project that names no action — and it costs the page NOTHING in its problem count. The
-# measured shape (2026-09-19, this repo): `– predecessor 3fd4eb96 · 3 leftover files —
-# nothing open`.
+# The residue line carries the NIL glyph and costs the page nothing in its problem count (`– predecessor 3fd4eb96 · 3
+# leftover files — nothing open`).
 expect_match "19.12: the residue row carries the informational glyph" \
   "*– predecessor 018c3ea1*" "$OUT19D"
-# THE DELTA AGAIN, against the same sibling baseline 19.6 uses: this machine's own toolchain
-# gaps are ✗ rows on every fixture here, so "unchanged" is a difference of zero and never an
-# absolute of zero.
+# The delta against the sibling baseline 19.6 uses: this machine's own toolchain gaps are ✗ rows on every fixture, so
+# "unchanged" is a difference of zero, never an absolute zero.
 ds_delta_eq "19.13: …and residue alone changes the page's problem count by nothing" \
   "0" "$OUT19A" "$OUT19D"
 
@@ -776,11 +605,8 @@ expect_match "19.4: …with the session-start auto-sweep as the hint, not a raw 
 DS_R2_B_HITS="$(printf '%s\n' "$OUT19B" | grep -c 'automatic dead-session sweep failed')"
 expect_eq "19.5: …and only once on the page" "1" "$DS_R2_B_HITS"
 
-# THE DELTA, NOT AN ABSOLUTE (the same shape as 12f11/18.5 above). This
-# machine's own toolchain gaps show up as ✗ rows on EVERY fixture in this file —
-# an empty claude-home is not a clean page — so the baseline is read off a
-# sibling fixture built the identical way (19A, no marker) rather than assumed
-# to be zero. One row, one fix() call, so the delta must be exactly 1.
+# The delta, not an absolute (as 12f11/18.5): the baseline is read off a sibling fixture built identically (19A, no
+# marker). One row, one fix() call: exactly 1.
 ds_delta_eq "19.6: …and it raises the problem count by exactly one over the same baseline" \
   "1" "$OUT19A" "$OUT19B"
 
@@ -788,19 +614,17 @@ ds_delta_eq "19.6: …and it raises the problem count by exactly one over the sa
 DS_R2_C="$(ds_r2_repo)"
 printf 'not a real marker\n' > "${TMP}/dsr2-decoy.state"
 ln -sf "${TMP}/dsr2-decoy.state" "$DS_R2_C/.bionic/tmp/sweep-failed.state"
-# FILTERED, NOT WHOLE: the line it reads is printed by one `fix` call in doctor.sh's PROJECT gather
-# (grep -c of the sentence in payload/scripts/doctor.sh is 1), so its absence from the subset is its absence from
-# the page, and 19.7a is the positive beside it on the same page text. Section 19 keeps whole runs on A, B and D.
+# Filtered, not whole: the line has one producer, a `fix` call in doctor.sh's PROJECT gather, so its absence from the
+# subset is its absence from the page; 19.7a is the positive beside it. Section 19 keeps whole runs on A, B and D.
 OUT19C="$(ds_r2_only "$DS_R2_C")"
 expect_eq "19.7a: …the filtered page for that fixture is live (it prints the PROJECT section)" \
   "PROJECT" "$(printf '%s\n' "$OUT19C" | grep -x 'PROJECT')"
 expect_no_match "19.7: a symlinked marker is refused, not followed into a row" \
   "*automatic dead-session sweep failed*" "$OUT19C"
 
-# THE FILTER AGAINST THE WHOLE PAGE, on fixture B (the one that raises the fix line). 19.14 is the producer
-# reached: the subset prints the line 19.7 reads the absence of. 19.15 is the block equal to the whole page's, from
-# the PATROL header to the end (non-empty first, so the equality cannot pass over two empty strings). 19.16 is
-# what a filtered page leaves out: the header and the verdict line, with 19.14 the positive on the same page.
+# The filter against the whole page, on fixture B: 19.14 the subset prints the line 19.7 reads the absence of; 19.15 the
+# block from the PATROL header to the end equals the whole page's (non-empty first); 19.16 the header and verdict line
+# a filtered page leaves out, with 19.14 the positive on the same page.
 OUT19B_ONLY="$(ds_r2_only "$DS_R2_B")"
 expect_match "19.14: the filtered page prints the failure marker's fix line the whole page prints" \
   "*the automatic dead-session sweep failed (rc=2) → start a new session*" "$OUT19B_ONLY"
