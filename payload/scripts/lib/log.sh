@@ -116,10 +116,11 @@ _log_copy_put() {
     : > "$tok"; n=$((n + 1)); sleep 0.02
   done
   [ -s "$tok" ] || return 1
-  # A builtin printf is one write up to its 1024-byte buffer, so a longer line takes the one-write appender.
+  # One write a line: a builtin printf's buffer holds 1024 bytes and cat's 64 KB; past that, the one-write appender.
   _log_bytes "$3"
-  if [ "$_LB" -lt 1000 ]; then { printf '%s\n' "$3" >> "$1"; } 2>/dev/null; else _wt_proofs_put "$1" "$3"; fi \
-    || { : > "$tok"; return 1; }
+  if [ "$_LB" -lt 1000 ]; then { printf '%s\n' "$3" >> "$1"; } 2>/dev/null
+  elif [ "$_LB" -lt 65000 ]; then cat <<< "$3" 2>/dev/null >> "$1"
+  else _wt_proofs_put "$1" "$3"; fi || { : > "$tok"; return 1; }
   _wt_proofs_put "$2" "$3"; rc=$?
   : > "$tok"
   return "$rc"
