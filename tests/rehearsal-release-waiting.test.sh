@@ -1,14 +1,10 @@
 #!/bin/bash
-# Tests for the release-waiting run state the sitrep card is read in, reached by playing a small run forward through the
-# real commands, as tests/rehearsal.test.sh's header says; its shape, fixture and floor hold here unchanged.
-#
+# The release-waiting run state, as rehearsal.test.sh's header says.
 #   §RELEASE-WAITING  the release approval card rendered and waiting on its reply: the sheet
 #                     owes what the card put
 #   §TRUE             rehearsal.test.sh §TRUE's checks over this state's sheet
 #   §FACTS            rehearsal.test.sh §FACTS' checks over this state's sheet; and
 #                     a held task naming every read it waits on
-#
-# Usage: bash tests/rehearsal-release-waiting.test.sh
 
 set -uo pipefail
 
@@ -25,27 +21,21 @@ RH_LOADED=0
 . "$(dirname "$0")/lib/rehearsal-read.sh"
 
 section "§RELEASE-WAITING: the release approval card rendered and waiting on its reply"
-# fails-when: the state is not reached through the commands, its sheet lacks the release approval, or the card drawn
-# from it fails its check.
+# fails-when: the state is not reached through the commands, its sheet lacks the release approval, or its card fails its check.
 rt_state release-waiting
 expect_eq "RW-1 rehearse reaches the state and prints the sandbox's plan (exit 0)" "0|yes" \
   "$RT_RC|$([ -f "$RT_PLAN" ] && echo yes)"
 if [ "$RT_RC" = 0 ]; then
   expect_eq "RW-1b …through the door's landing, the regression run and the release approval card's own verb" \
     "yes|yes|yes" "$([ "$(rt_ran 'spawn-worktree.sh land')" -ge 1 ] && echo yes)|$([ "$(rt_ran 'regression-run')" -ge 1 ] && echo yes)|$([ "$(rt_ran 'release-approval')" -ge 1 ] && echo yes)"
-  # The release landed past the whole run with its check passing, so it moved no code: no merge without a pass is asked.
-  # The goal the rehearsal writes as not met owes its decision from the first tick that reads it, holding nothing.
-  # The integrate row waits on the release's approval by its kind and the release row beside it, so the release's ask
-  # holds the merge row, as that row's own line on the sheet says (FA-6); no merge is asked.
+  # The release landed past the whole run with its check passing, so it moved no code and no merge is asked.
   rt_sheet_and_card RW "approve:release decide:goal:asks" "approve:release>8/4 decide:goal:asks>nothing" ""
 fi
 
 section "§TRUE: the sheet of the release-waiting state reads true to the person who accepts the release on it"
-# The sandbox, its approval and what fails it are rehearsal.test.sh §TRUE's.
 rt_true_state release-waiting
 
 section "§FACTS: the sheet's facts read true: every line a measurement naming what it measures, its unit and its source; every goal the plan declares, a close not scaled by fewer than three landed tasks, the suites and the whole run named"
-# The sandbox, its goals and what fails it are rehearsal.test.sh §FACTS'.
 rt_facts_state release-waiting
 RT_ROOT="$WORLD_ROOT/release-waiting/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
 if [ -f "$RT_PLAN" ]; then
@@ -53,8 +43,6 @@ if [ -f "$RT_PLAN" ]; then
   expect_eq "FA-6 release-waiting: the merge row names what it waits on, in words: its step, the reviews and the release's approval" \
     "note=waits on step 8, the reviews and your approval of the release" \
     "$(rt_taskline "$RT_OUT" T4 | /usr/bin/grep -o 'note=.*$')"
-  # The whole run's head F, read off the plan's regression proof, and the working head H, off the branch's ref; the
-  # count between them is git's, so the line is held to the history and not to the printer's own arithmetic.
   RT_F="$(bash -c '. "$1/proof.sh" && proof_last "$2" regression' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RT_PLAN" 2>/dev/null)"
   RT_H="$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_branch_head "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RT_PLAN" "$RT_ROOT" 2>/dev/null)"
   RT_N="$(git -C "$RT_ROOT" rev-list --first-parent --count "$RT_F..$RT_H" 2>/dev/null)"
