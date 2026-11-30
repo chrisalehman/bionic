@@ -1,48 +1,27 @@
 #!/bin/bash
 # payload/scripts/lib/loader.sh — the one loader: how a hook finds the bionic library.
 #
-# Every hook sources this file through the stub `bionic_loader_pin` prints, pasted on the line under the
-# hook's BIONIC_LIB_WANT, and then calls `loader_fail_closed` or `loader_fail_open` when nothing was
-# found. Sourcing it defines functions, notes its own folder and runs nothing else, so doctor and the
-# check table source it too and drive the stub against a hook's own path: a probe that re-derived where
-# a hook looks could disagree with where it does look.
+# Every hook carries the stub `bionic_loader_pin` prints, under its BIONIC_LIB_WANT line, and calls
+# `loader_fail_closed` or `loader_fail_open` when nothing was found. Sourcing this file defines functions
+# and notes its own folder, nothing more, so doctor and the check table source it and drive the stub
+# against a hook's own path instead of re-deriving where a hook looks.
 #
-# THE STUB KNOWS TWO PLACES, both beside the hook: scripts/lib, where an install lays hooks/ and scripts/
-# as siblings, and payload/scripts/lib, where the repository lays them, payload/hooks being a link to the
-# top-level hooks/ ("$0" is textual and `..` is resolved after the link). A hook with this file in
-# neither is a broken install: the stub finds nothing, says so in the words below, and the hook's own
-# call takes its direction, so a stop that refuses only once still refuses only once.
+# THE CANDIDATES, each tried only when the earlier ones fail, so a healthy hook pays for no jq:
+#  (1) beside the hook: ../scripts/lib (an install) or ../payload/scripts/lib (the repository, where
+#      payload/hooks links to hooks/ and "$0" is textual);
+#  (2) the marketplace source tree: installed_plugins.json names the marketplace (a fork installs under
+#      its own name) and known_marketplaces.json gives its source.path; jq runs with stderr closed;
+#  (3) the newest version in that marketplace's cache, by a three-integer compare (1.10.0 beats 1.3.2).
+# BIONIC_PLUGINS_DIR (default "$HOME/.claude/plugins") is the only door to the registry and the cache.
 #
-# THE CANDIDATES, each class reached only when the earlier one fails, so a healthy hook pays for no jq
-# and no registry read:
-#  (1) beside the hook, in the two spellings above;
-#  (2) the marketplace source tree. installed_plugins.json names the marketplace this plugin came from
-#      and known_marketplaces.json gives its source.path; it is read, never assumed, since a fork
-#      installs under its own name. jq runs with stderr closed, so a machine without jq finds nothing
-#      in silence rather than printing a shell diagnostic;
-#  (3) the newest version directory in that marketplace's cache, by a three-integer compare: 1.10.0
-#      beats 1.3.2, which a lexical sort gets backwards.
-# (2) and (3) heal a partly damaged install whose loader survived: one damaged location, a sibling
-# intact. A publish broken upstream breaks every location alike and is not covered. Tests override the
-# machine, never the reverse: BIONIC_PLUGINS_DIR (default "$HOME/.claude/plugins") is the only door to
-# the registry and the cache.
+# THE CONTRACT. BIONIC_LIB_WANT names the basenames wanted. Afterwards exactly one is non-empty:
+# BIONIC_LIB, a directory holding every wanted name, or BIONIC_LIB_MISSING, the first wanted name.
+# BIONIC_LIB_CANDS lists every location tried, in order.
 #
-# THE CONTRACT. BIONIC_LIB_WANT names the basenames the hook sources. Afterwards exactly one of these is
-# non-empty: BIONIC_LIB, a readable directory holding every wanted basename, or BIONIC_LIB_MISSING, the
-# library wanted and not got. BIONIC_LIB_CANDS lists every location tried, in order. A candidate
-# qualifies only by holding all the wanted names, so with none qualifying the first wanted name is the
-# honest one to report. A verb that loads a library late takes it from the same BIONIC_LIB.
-#
-# THE TWO POLICIES. The failure direction is chosen by the cost of the mistake: a wall over an action
-# that cannot be taken back calls `loader_fail_closed` and refuses; every other hook calls
-# `loader_fail_open`, prints one line and steps aside, since blocking reversible work buys no safety.
-# The Bash wall admits the four commands that mend the install before it refuses, matched in its own
-# file, the one place that survives this file going missing.
-#
-# THE REFUSAL IS SPELLED BY HAND, in the renderer's one-line format, because refuse.sh is in the library
-# this refusal reports missing; the name is bounded in pure bash for the same reason, 25 columns with the
-# ellipsis spent from inside the budget as bionic_trunc spends it. The detail behind BIONIC_WALL_VERBOSE
-# is for whoever asks; there is no hook log to write, since the library that owns logging did not load.
+# THE TWO POLICIES. A wall over an action that cannot be taken back calls `loader_fail_closed` and
+# refuses; every other hook calls `loader_fail_open`, prints one line and steps aside. The refusal is
+# spelled by hand and the name bounded to 25 columns in pure bash, since refuse.sh is in the library
+# this refusal reports missing.
 
 # --- bionic-loader/v2 BEGIN
 _bl_try() {
@@ -125,22 +104,16 @@ BIONIC_LOADER_REFUSE
 }
 # --- bionic-loader/v2 END
 
-# This file's own folder, as an absolute path, noted once while it is being sourced and with shell builtins only:
-# a caller may run under a PATH with no dirname, and a relative path kept for later would be read against whatever
-# folder the caller has moved to since. A bare name was found in the current folder, the place `.` falls back to.
-# It is assigned on every source and never inherited, because a value an outer shell set, or an earlier copy noted,
-# names another copy, while the copy sourced last is the one whose bionic_need is defined. Empty when the folder
-# cannot be entered; bionic_need then has only BIONIC_LIB. Apart from this one assignment sourcing runs nothing.
+# This file's own folder, absolute, noted on every source with builtins only (a caller's PATH may lack
+# dirname) and never inherited, since another copy's value names another copy. Empty when it cannot be entered.
 case "${BASH_SOURCE[0]:-}" in
   ('') _bionic_loader_dir="" ;;
   (*/*) _bionic_loader_dir="$(CDPATH='' cd -P -- "${BASH_SOURCE[0]%/*}/" >/dev/null 2>&1 && pwd -P)" || _bionic_loader_dir="" ;;
   (*) _bionic_loader_dir="$(pwd -P)" || _bionic_loader_dir="" ;;
 esac
 
-# bionic_need <lib> <marker> -> 0 once the function <marker> is defined, sourcing <lib> if it is not. The library
-# folder a hook resolved (BIONIC_LIB) is tried first and this file's own folder second, so a library loaded late takes
-# the folder its hook found and a caller with no hook still finds its siblings. It returns a status and prints
-# nothing: each caller keeps its own way of failing.
+# bionic_need <lib> <marker> -> 0 once the function <marker> is defined, sourcing <lib> if it is not, from
+# BIONIC_LIB first and this file's own folder second. Prints nothing; each caller keeps its own way of failing.
 bionic_need() {
   local _bn_d
   declare -F "$2" >/dev/null 2>&1 && return 0
@@ -154,8 +127,7 @@ bionic_need() {
 }
 
 # The stub, printed for a hook to carry and for a probe to run with "$0" set to a hook's path. Without
-# this file beside the hook the stub sets what the loader would have set with nothing found, and defines
-# the two calls with the loader's own words, so a hook alone answers as one whose library is gone.
+# this file beside the hook it defines the two calls in the loader's own words.
 bionic_loader_pin() {
   cat <<'BIONIC_LOADER_PIN_EOF'
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
