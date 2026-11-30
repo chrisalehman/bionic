@@ -1,139 +1,52 @@
 #!/bin/bash
-# ENVIRONMENT CHECK — the start-side PRODUCER of epic-15's dispatch resilience.
-# Design: design/orchestrator-subagent-coordination.md §4 "The environment check", §7, §8.
+# hooks/preflight-probe.sh — the environment check, run by hand once per session before a dispatch;
+# registered on no channel. Only when every blocking probe passes does it write this session's
+# attestation, whose existence is the start gate's whole verdict.
+#   blocking: a credential is present (presence, not validity), the repo and state directory
+#     are writable. Any failure leaves no attestation and removes an earlier one.
+#   context, never blocking: git baseline, other live sessions on this project, the machine.
 # [WALL: tests/preflight-probe.test.sh]
 #
-# This is NOT a hook. It lives in hooks/ for test-harness pairing only; the component
-# boundary is the registration list, and this script is never registered. It is run by
-# hand, once per session, before dispatching subagents:
-#
-#     bash ~/.claude/hooks/preflight-probe.sh
-#
-# It verifies what a fleet dies without, and — only if those checks pass — writes an
-# attestation keyed to THIS session. The start gate later reads that file's existence as
-# the whole verdict; it parses no check detail, so the contract kept here is the only
-# thing standing behind it:
-#
-#   * blocking probes (any failure => no attestation, and any earlier one destroyed):
-#       - a credential is present    (presence, NOT validity — see "Named limit" below)
-#       - the repo is writable
-#       - the state directory is writable
-#   * context probes (recorded, never blocking): git baseline; a warn-only scan for other
-#     live sessions working in this same project.
-#
-# Named limit: this proves a credential is PRESENT, not that it is valid or unexpired —
-# expiry detection needs a live API call (backlog, design §4).
-#
-# Session key: taken from CLAUDE_CODE_SESSION_ID, which Claude Code exports into every
-# Bash subprocess and which equals the `session_id` field hook payloads carry (record
-# §2.2). Every actor in a fleet shares one session key — that is a known, ratified
-# exposure (design D-3), not a defect here.
-#
-# Attestation record — this script OWNS the schema (spec §Design ownership table); the
-# start gate carries its own reader copy, and the two are held together by the agreement
-# tests in task 4/6. Format: `# comment` lines plus `key=value` lines in any order, read
-# BY KEY and never by position (checklist A6). A version line is always present so a
-# future field addition is a readable change rather than a silent parse break.
-#
+# The record, .bionic/tmp/preflight-<session_id>.state, is `key=value` lines read by key, never by
+# position; this file owns its schema. With no budget measured it is version 1.
 #     version=2                       kind=preflight-attestation
 #     session_id=<session key>        written_at=<epoch>   written_at_iso=<UTC>
 #     repo=<resolved repo root>       git_branch= git_head= git_dirty=
 #     credential_source=<where the credential was found, never the credential>
 #     other_sessions=<count seen by the warn-only scan>
-#     cores= mem_gb= disk_free_gb= load_1m= os=        (v2, AC-24's five probe fields)
-#     budget=writers=N suites=N worktrees=N test_jobs=N source=probe    (v2)
+#     cores= mem_gb= disk_free_gb= load_1m= os=                          (v2)
+#     budget=writers=N suites=N worktrees=N test_jobs=N source=probe    (v2; caps nothing)
+# The key is `session_id`, the payload field the gate reads. `--read <file>` prints the key lines
+# of an attestation of a supported version, and writes nothing.
 #
-# VERSION 2 (AC-25, wave-bionic-1.4.0-update). The attestation is the only record written
-# once per session, before any dispatch, keyed to the session and to the repo — which makes
-# it the right place for the machine the fleet is about to run on and the parallel budget
-# derived from it. The five probe fields and the budget line come from
-# payload/scripts/lib/resources.sh; nothing here re-derives them.
-#
-#   * The budget VALUE is the whole `parallel-budget:`-shaped string `resources_budget` derives,
-#     labelled `source=probe`. It is THE PROBE'S ESTIMATE AND CAPS NOTHING (wave-28 T9; D15):
-#     a plan's line caps a run only when a person wrote it (`budget_cap` in lib/run.sh,
-#     `source=user` or `source=override`), and Step 0 no longer copies this string into the
-#     plan. The field keeps its key and its value, so doctor and every reader of an
-#     attestation on disk read it as before; what changed is what it is called.
-#   * A machine where the library cannot be read still takes an attestation, and it is a
-#     VERSION 1 one. Resources are a context probe, never a blocking one (§4): a missing
-#     library must not stop a dispatch, and an empty-fielded v2 would be a lie about a
-#     machine nobody measured. v1 is the honest record of "no budget recorded", which is
-#     exactly what doctor prints for it (AC-27).
-#
-# READING an attestation (`--read <file>`, AC-25). Versions 1 AND 2 are accepted: a v1
-# record on disk when a v2 writer lands is the ordinary mid-upgrade state, and refusing it
-# would block every session until each repo took a fresh attestation. An UNRECOGNISED
-# version is refused, because a record whose schema this script does not know cannot be
-# read by key with any confidence. The dispatch wall does not use this path and still reads
-# only the record's existence and session key (its own comment at :265 explains why).
-#
-# The key is spelled `session_id` deliberately: it is the payload field name the reading
-# gate receives, and it is what the CURRENTLY INSTALLED old-name gate greps for. Until
-# the user's bootstrap replaces that install, a run of this script must not silently
-# disarm the live gate by renaming the one field it reads.
-#
-# State filename — per-session (design D-5, task 4/2): the attestation is written to
-#     .bionic/tmp/preflight-<session_id>.state
-# never to the old shared .bionic/tmp/preflight.state slot, so two sessions working the
-# same repo hold valid attestations concurrently instead of racing to overwrite a single
-# shared file. Every run also prunes: the legacy single-slot file if one is still on
-# disk (this script neither writes nor reads it any more), and any per-session
-# attestation whose owning session no longer has a live working log (no transcript file
-# left anywhere under CLAUDE_CONFIG_DIR/projects). A LIVE foreign session's attestation
-# is never touched by another session's run — that is the whole point of D-5.
-#
-# Exit codes — this list is pinned against the code by preflight-probe.test.sh, because a
-# doc/behavior split on exactly this point (checklist A5) is what let a stale pass survive
-# a failed write in the discarded run:
-#   exit 0 — the attestation for THIS session is present on disk
-#   exit 1 — a blocking probe failed; no usable attestation on disk (any prior one was
-#            deleted, or emptied where the directory forbade deleting it; if even that
-#            failed the message says so and names the file to remove by hand)
-#   exit 2 — refused or could not complete; no attestation on disk (prior one deleted)
-#   exit 3 — no session key; REFUSED, state left untouched
+#   exit 0 — the attestation for this session is present on disk
+#   exit 1 — a blocking probe failed; no usable attestation on disk (a prior one was deleted or
+#            emptied; if neither, the message names the file to remove by hand)
+#   exit 2 — refused or could not complete; no attestation on disk
+#   exit 3 — no session key; state left untouched
 #   exit 4 — the state lock is held by another writer; state left untouched
-#   exit 5 — `--read <file>` only: the named file is not a readable attestation this
-#            script's reader recognises (absent, a symlink, no version line, or a version
-#            outside the supported set). Nothing is ever written on this path.
+#   exit 5 — `--read` only: the file is not a readable attestation of a supported version
 #
-# Hostile-repo posture (design §8): a repo controls its own .bionic/ contents, so every
-# path this script writes is checked for symlink redirection first and the record is
-# installed through mktemp + rename. A hostile repo can make this check REFUSE; it cannot
-# make it attest.
-# Registered on no channel — invoked on demand from the mounted plugin payload.
+# A repo controls its own .bionic/, so each path written is checked for a symlink first and the
+# record goes in by mktemp and rename: a hostile repo can make this refuse, never attest.
 
 set -u
 
-# THIS SCRIPT'S OWN PATH, so the re-run line it prints names the copy the operator actually
-# invoked — identical in a repo checkout, in a bootstrap-installed ~/.claude/hooks/, and in
-# an installed plugin payload. Deliberately NOT ${CLAUDE_PLUGIN_ROOT}: this probe is run by
-# hand, by hooks/dispatch-preflight.sh, and by the harness outside any plugin context, where
-# that variable does not exist. Absolute, so the line runs from any cwd (checklist A1).
+# Absolute, so the re-run line it prints works from any cwd.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 [ -n "$HOOK_DIR" ] || HOOK_DIR="$(dirname "$0")"
 
-# The version a fresh attestation is written AS, and the set a reader ACCEPTS. They differ
-# on purpose: a writer emits one schema, a reader must tolerate every schema still on disk.
+# Written as one version; read as any still on disk.
 ATTESTATION_VERSION=2
 ATTESTATION_VERSIONS_SUPPORTED="1 2"
-# Payload-shape canary: hooks/ruling-push.sh and the partition in payload/scripts/lib/walls.sh
-# read the caller's identity from the undocumented top-level `agent_id` field of subagent-invoked
-# PostToolUse|Bash payloads (validated .bionic/docs/record/w3-slice1-posttooluse-probe.md,
-# CLI 2.1.222, and re-validated .bionic/docs/record/w3-canary-validation.md, CLI 2.1.223). The
-# CLI auto-updates and shape drift on that field would blind both readers silently, so every run compares
-# the pinned validated version against the installed `claude --version` and warns — never
-# blocks, never touches the attestation — on drift. Move this pin only after re-running the
-# 4/1 probe method and confirming the field's shape on the new version.
+# The CLI version whose subagent PostToolUse payload was last seen to carry a top-level `agent_id`
+# (read by hooks/ruling-push.sh and lib/walls.sh); another version warns. Move it after a fresh check.
 PAYLOAD_SHAPE_VALIDATED_CLI="2.1.223"
 STATE_BASENAME_PREFIX="preflight-"
 STATE_BASENAME_SUFFIX=".state"
 LEGACY_STATE_BASENAME="preflight.state"
 LOCK_BASENAME=".preflight.lock"
-# Reader copy of hooks/dispatch-preflight.sh's roster filename constants (task
-# 4/7). This script only reads roster files, byte for byte, so a real prefix
-# mismatch is a mislabeled scan, never a write hazard — kept as a copy per TDD
-# §9 rather than a source, same precedent as the other cross-script duplicates.
+# A reader copy of hooks/dispatch-preflight.sh's roster filename constants.
 ROSTER_PREFIX="roster-"
 ROSTER_SUFFIX=".state"
 
@@ -141,19 +54,6 @@ say()  { printf 'preflight: %s\n' "$1"; }
 warn() { printf 'preflight: WARN %s\n' "$1"; }
 die()  { printf 'preflight: %s\n' "$1" >&2; }
 
-# ---------------------------------------------------------------- read mode (AC-25)
-#
-# `bash preflight-probe.sh --read <file>` validates an attestation and echoes its record
-# lines (comments stripped) on stdout. STRICTLY READ-ONLY: it takes no lock, prunes
-# nothing, writes nothing, and needs no session key — which is why it is handled here,
-# before the session-key refusal and every path below it.
-#
-# It exists because the schema lives in THIS file (ownership table), so the acceptance
-# rule "versions 1 and 2" belongs beside the writer that produces them, not copied into
-# each of doctor, the Step 0 display and the tick.
-#
-# A symlink is not followed, for the same reason no other path here follows one: the
-# attestation sits inside a repo, and a repo controls its own `.bionic/` contents.
 attestation_version_supported() {  # <version string>
   local v
   for v in $ATTESTATION_VERSIONS_SUPPORTED; do
@@ -176,7 +76,7 @@ if [ "${1:-}" = "--read" ]; then
     die "REFUSED — no readable attestation at $_read_target."
     exit 5
   fi
-  # By key, never by position (checklist A6).
+  # By key, never by position.
   _read_version="$(grep -m1 '^version=' "$_read_target" 2>/dev/null | cut -d= -f2-)"
   if [ -z "$_read_version" ]; then
     die "REFUSED — $_read_target carries no version= line; it is not an attestation record."
@@ -192,18 +92,7 @@ if [ "${1:-}" = "--read" ]; then
   exit 0
 fi
 
-# ---------------------------------------------------------------- the resources library
-#
-# FAIL-OPEN, deliberately, and the only load in this script that is (design D1 fail-closed
-# applies to WALLS, not to context probes). A machine whose library is missing must still
-# be able to attest and dispatch; what it loses is the budget line, and the record says so
-# by staying at version 1 rather than carrying five empty fields.
-#
-# TWO SPELLINGS OF ONE DIRECTORY, the same pair hooks/farm-out-reminder.sh resolves:
-# payload/hooks is a symlink to <repo>/hooks and `$0` is textual, so "../scripts/lib"
-# resolves only when this file was reached through ${CLAUDE_PLUGIN_ROOT}/hooks/; the repo
-# spelling is the second candidate. -r, not -f: readability is what predicts whether `.`
-# succeeds.
+# Fail open: without the resources library a machine still attests, at version 1.
 RESOURCES_LIB=""
 for _cand in "$HOOK_DIR/../scripts/lib/resources.sh" \
              "$HOOK_DIR/../payload/scripts/lib/resources.sh"; do
@@ -216,14 +105,6 @@ if [ -n "$RESOURCES_LIB" ]; then
   . "$RESOURCES_LIB" 2>/dev/null || RESOURCES_LIB=""
 fi
 
-# ---------------------------------------------------------------- session key (design §7)
-
-# ---------- the library ----------
-#
-# The stub below sources the one loader, whose stub and walk both live in
-# payload/scripts/lib/loader.sh. FAIL OPEN: nothing this script does is irreversible,
-# and a reporting verb that refused because a file was missing would take the
-# diagnosis down with the thing being diagnosed.
 BIONIC_LIB_WANT="root.sh session.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
@@ -238,17 +119,13 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_open "preflight-probe"; fi
 . "$BIONIC_LIB/root.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/session.sh"
-# The clock's one home, asked by name: no hook lists it among the libraries it wants.
+# Asked by name: no hook lists time.sh.
 bionic_need time.sh _time_epoch
-# Whether another session is alive is lib/alive.sh's one rule. Soft: a library directory without it
-# (an older checkout) prunes nothing and reports no other session, the direction that loses nothing.
+# Soft: without alive.sh nothing is pruned and no other session is reported.
 # shellcheck source=/dev/null
 [ -r "$BIONIC_LIB/alive.sh" ] && . "$BIONIC_LIB/alive.sh"
 
-# THE SESSION KEY, from the library (design §1): the environment value is primary. The
-# attestation filename is built from it and the dispatch wall reconstructs that filename
-# from its own reading, so both sides have to ask the same reader or the wall re-takes an
-# attestation that was already good.
+# The dispatch wall rebuilds the attestation's filename from this same reader.
 SESSION_ID=$(session_id "" 2>/dev/null) || SESSION_ID=""
 if [ -z "$SESSION_ID" ]; then
   die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
@@ -257,22 +134,9 @@ if [ -z "$SESSION_ID" ]; then
   exit 3
 fi
 
-# The config directory whose projects/ holds this session's transcript, read by the
-# other-sessions scan below.
 CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 
-# ---------------------------------------------------------------- where state lives
-
-# THE PINNED ROOT (epic-16 wave-02, R5/AC-4).
-#
-# DELIBERATELY DUPLICATED, byte for byte, from hooks/canonical-sdlc-governing-skill.sh —
-
-# THE ROOT (spec AC-10, lib/root.sh). `rev-parse --show-toplevel` answers with whatever
-# tree the SHELL stands in; inside a linked worktree that is not where the state lives,
-# and the reader and the writer then disagree about which `.bionic` is real. This was a
-# byte-identical private copy — one of eight — held together by an agreement suite;
-# there is one answer now, and it maps a worktree onto its main repository before it
-# walks for the nearest real `.bionic`.
+# State lives under the main repository's .bionic, even from a linked worktree (lib/root.sh).
 REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
 
 BIONIC_DIR="$REPO_REAL/.bionic"
@@ -281,8 +145,7 @@ STATE_FILE="$STATE_DIR/${STATE_BASENAME_PREFIX}${SESSION_ID}${STATE_BASENAME_SUF
 LEGACY_STATE_FILE="$STATE_DIR/$LEGACY_STATE_BASENAME"
 LOCK_DIR="$STATE_DIR/$LOCK_BASENAME"
 
-# Path safety BEFORE anything is created or written: a planted symlink anywhere on the
-# way to the state directory redirects every later write out of the repo.
+# Refuse a symlink on the way to the state directory before any write.
 for _component in "$BIONIC_DIR" "$STATE_DIR"; do
   if [ -L "$_component" ]; then
     die "REFUSED — $_component is a symbolic link."
@@ -291,8 +154,6 @@ for _component in "$BIONIC_DIR" "$STATE_DIR"; do
     exit 2
   fi
 done
-
-# ---------------------------------------------------------------- blocking probes
 
 BLOCKING_FAILED=0
 STATE_DIR_OK=1
@@ -303,8 +164,7 @@ fail_probe() {  # <message>
 }
 pass_probe() { printf 'preflight: ok    %s\n' "$1"; }
 
-# 1. credential present (presence only). Four sources, cheapest first. Nothing here ever
-#    reads or prints credential material — only its existence.
+# 1. credential present: only its existence is read, never the credential.
 CRED_SOURCE=""
 if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
   CRED_SOURCE="environment"
@@ -347,11 +207,7 @@ else
   fail_probe "state dir could not be created ($STATE_DIR)"
 fi
 
-# Containment backstop. This deliberately OVERLAPS the component checks above: with those
-# present, no reachable input makes this fire, so it carries no RED of its own in the
-# suite. It is kept as the second layer that still refuses an out-of-repo redirect if a
-# future edit weakens the first — mutation-proven: removing the -L loop leaves the
-# out-of-repo cases refused by this check alone.
+# A second layer: refuses a state directory outside the repo should the symlink checks weaken.
 if [ "$STATE_DIR_OK" -eq 1 ]; then
   STATE_DIR_REAL="$(cd "$STATE_DIR" 2>/dev/null && pwd -P)"
   case "${STATE_DIR_REAL:-}/" in
@@ -363,17 +219,8 @@ if [ "$STATE_DIR_OK" -eq 1 ]; then
   esac
 fi
 
-# ---------------------------------------------------------------- D-5 pruning (task 4/2)
-#
-# On every run where the state directory is usable — independent of whether THIS
-# session's own blocking probes above passed — remove: (a) the legacy single-slot file,
-# which this script no longer writes or reads, so a repo mid-transition to per-session
-# filenames must not go on trusting a stale shared record; (b) any per-session
-# attestation whose owning session is dead by lib/alive.sh's rule (its process is not running
-# with the start its record names). A transcript outlives its session, so its presence says
-# nothing. A LIVE foreign session's attestation is never touched here or by any other session's
-# run; that concurrency is the entire point of D-5.
-
+# Prune on every run with a usable state directory: the legacy single-slot file, and each
+# attestation whose session is dead by lib/alive.sh's rule (a transcript outlives its session).
 prune_stale_attestations() {
   [ -e "$LEGACY_STATE_FILE" ] && rm -f "$LEGACY_STATE_FILE" 2>/dev/null
   local f base sid
@@ -389,8 +236,6 @@ prune_stale_attestations() {
 
 [ "$STATE_DIR_OK" -eq 1 ] && declare -F alive_session >/dev/null 2>&1 && prune_stale_attestations
 
-# ---------------------------------------------------------------- context probes
-
 GIT_BRANCH="-"; GIT_HEAD="-"; GIT_DIRTY="-"
 if is_repo .; then
   GIT_BRANCH="$(git symbolic-ref --short -q HEAD 2>/dev/null)"; [ -n "$GIT_BRANCH" ] || GIT_BRANCH="-"
@@ -401,10 +246,7 @@ else
   say "git baseline: not a git working tree (context only, not blocking)"
 fi
 
-# Other live sessions in this project. Warn-only by design (§4, UC-6): detection, never
-# prevention. The project directory is located by finding the one that holds THIS
-# session's own transcript, so no filename-encoding scheme has to be guessed; a session found there
-# is reported only while it is alive by lib/alive.sh's rule, never by its transcript's age.
+# Other live sessions on this project, found beside this session's transcript: warn only.
 OTHER_SESSIONS=0
 PROJ_DIR=""
 if [ -d "$CONFIG_DIR/projects" ]; then
@@ -413,15 +255,7 @@ if [ -d "$CONFIG_DIR/projects" ]; then
     if [ -f "$_d$SESSION_ID.jsonl" ]; then PROJ_DIR="${_d%/}"; break; fi
   done
 fi
-# Rostered-vs-unrostered (spec Design: "its other-live-session scan reports
-# rostered-vs-unrostered"). Two additions per detected live foreign session,
-# both display/warn only — this is a context probe, never a blocking one, and
-# starts stay fail open whatever it finds:
-#   (a) whether that session carries a roster file at .bionic/tmp/roster-<sid>.state;
-#   (b) any agent-*.meta.json under that session's OWN subagents directory whose
-#       id no roster file on disk names (by `agent_id=` field) is UNROSTERED.
-# The roster file is the ONE covering fact (design ownership table); this reads
-# it, never writes it.
+# For a live foreign session: whether it has a roster, and each subagent no roster names.
 report_roster_coverage() {  # <foreign session id> <that session's transcript dir>
   local sid="$1" tdir="$2" has_roster="absent"
   [ -f "$STATE_DIR/${ROSTER_PREFIX}${sid}${ROSTER_SUFFIX}" ] && has_roster="present"
@@ -458,12 +292,10 @@ else
   say "session roster: this session's transcript directory was not found (context only)"
 fi
 
-# The machine, and the budget derived from it (AC-24, AC-25). A CONTEXT probe: it records,
-# it never blocks. The probe runs FROM THE REPO ROOT because its disk term bounds worktrees
-# and worktrees are cut beside the repo, not beside whatever directory the operator stood in.
+# Probed from the repo root: the disk term bounds worktrees, which are cut beside the repo.
 if [ -n "$RESOURCES_LIB" ]; then
   _probe_line="$( cd "$REPO_REAL" 2>/dev/null && resources_probe 2>/dev/null )"
-  # Read by key, never by position — the same rule the attestation itself is read under.
+  # By key, never by position.
   _pf() { printf '%s\n' "$_probe_line" | tr ' ' '\n' | grep "^$1=" | head -1 | cut -d= -f2-; }
   PROBE_CORES="$(_pf cores)"; PROBE_MEM_GB="$(_pf mem_gb)"
   PROBE_DISK_GB="$(_pf disk_free_gb)"; PROBE_LOAD_1M="$(_pf load_1m)"; PROBE_OS="$(_pf os)"
@@ -476,40 +308,20 @@ if [ -n "$RESOURCES_LIB" ]; then
       say "probe estimate (caps nothing; a cap is a person's): $PROBE_BUDGET"
     fi
   fi
-  # Any gap in the five fields or the budget leaves PROBE_BUDGET empty, and the write below
-  # falls back to a version 1 record rather than attesting to a half-measured machine.
+  # Any gap leaves PROBE_BUDGET empty, and the record falls back to version 1.
   [ -n "$PROBE_BUDGET" ] || say "resources: not measured on this run (attestation stays at version 1)"
 else
   say "resources: library not found beside this script (attestation stays at version 1)"
 fi
 
-# D-3 payload-shape canary (w3 task 4/4): compare the pinned validated CLI version against
-# what's actually installed. Warn only — never blocking, never written into the attestation —
-# because the last-known-good behavior (the discriminator holding) is what the pin records,
-# not a live re-check of the discriminator itself (that needs a full probe run, not a version
-# string compare).
+# The payload-shape canary: warn only, never written into the attestation.
 _installed_cli_version="$(claude --version 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
 if [ -n "$_installed_cli_version" ] && [ "$_installed_cli_version" != "$PAYLOAD_SHAPE_VALIDATED_CLI" ]; then
   warn "payload shape (agent_id/D-3 discriminator) unvalidated on $_installed_cli_version; re-run the 4/1 probe method — record/w3-slice1-posttooluse-probe.md — and move the pin"
 fi
 
-# An END-OF-RUN ACTION LINE naming the command that arms this session's watcher stood here
-# until epic-16 wave-02. The watcher is deleted: supervision reads facts off disk at the
-# moment a decision needs them, so there is no process for this probe to point an operator
-# at, and nothing here to keep alive.
-
-# ---------------------------------------------------------------- state mutation
-
-# An unusable state directory does NOT mean the directory is empty: it can be readable
-# and non-writable (or full) while holding a perfectly readable prior attestation, and the
-# start gate would read that file and pass — a stale pass outliving the environment it
-# described (§7 row 5, checklist A5). So the delete-on-fail obligation holds on THIS path
-# too, even though the lock below is unreachable from here.
-#
-# `rm` needs write permission on the DIRECTORY and can fail here; truncation needs it only
-# on the FILE, and an emptied attestation carries no `session_id=` line, which the start
-# gate refuses as "not a valid attestation record". A symlink is never truncated — that
-# would write through the redirect a hostile repo planted (§8) — only unlinked.
+# A failed state directory may still hold a prior attestation the gate would pass: delete it, or
+# empty it where deleting is forbidden (no session_id=, so refused). A symlink is only unlinked.
 if [ "$STATE_DIR_OK" -eq 0 ]; then
   if [ -L "$STATE_FILE" ]; then
     rm -f "$STATE_FILE" 2>/dev/null
@@ -529,13 +341,12 @@ if [ "$STATE_DIR_OK" -eq 0 ]; then
   exit 1
 fi
 
-# Lock before any read-modify-write, so two sessions racing on the single-slot state file
-# (design D-5) serialize instead of interleaving.
+# Lock before any read-modify-write, so two writers serialize.
 LOCK_HELD=0
 release_lock() { [ "$LOCK_HELD" -eq 1 ] && rmdir "$LOCK_DIR" 2>/dev/null; LOCK_HELD=0; }
 trap release_lock EXIT
 
-# A lock left behind by a killed run would wedge every later run; break clearly stale ones.
+# Break a stale lock a killed run left behind, which would wedge every later run.
 if [ -d "$LOCK_DIR" ] && [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +2 2>/dev/null)" ]; then
   rmdir "$LOCK_DIR" 2>/dev/null
 fi
@@ -550,7 +361,6 @@ while ! mkdir "$LOCK_DIR" 2>/dev/null; do
 done
 LOCK_HELD=1
 
-# The attestation path itself, now that the write is imminent.
 if [ -L "$STATE_FILE" ]; then
   rm -f "$STATE_FILE"
   die "REFUSED — the attestation path was a symbolic link; it was removed, not followed."
@@ -564,7 +374,7 @@ if [ -d "$STATE_FILE" ]; then
 fi
 
 if [ "$BLOCKING_FAILED" -eq 1 ]; then
-  # A stale pass must not outlive the environment it described (design §7).
+  # A stale pass must not outlive the environment it described.
   rm -f "$STATE_FILE"
   die "BLOCKED — a blocking probe failed. No attestation was written, and any earlier"
   die "attestation has been deleted. Fix the failure above and re-run:"
@@ -581,17 +391,14 @@ abort_write() {  # <message> — leaves no attestation of any kind behind
   exit 2
 }
 
-# Delete first, then install atomically. The ordering is the point: every failure after
-# this line leaves NO attestation rather than a surviving stale one (checklist A5).
+# Delete first, then install atomically: every later failure leaves no attestation.
 rm -f "$STATE_FILE" 2>/dev/null
 
 tmp="$(mktemp "$STATE_FILE.XXXXXX" 2>/dev/null)"
 [ -n "$tmp" ] && [ -f "$tmp" ] || abort_write "could not create a temporary file in $STATE_DIR"
 chmod 600 "$tmp" 2>/dev/null || abort_write "could not restrict permissions on the temporary file"
 
-# A record is version 2 only when it can actually carry what version 2 promises. With no
-# budget measured, the honest record is the version 1 schema — which the reader above still
-# accepts and doctor renders as "no budget recorded" (AC-27).
+# Version 2 only when the budget was measured.
 if [ -n "$PROBE_BUDGET" ]; then
   RECORD_VERSION="$ATTESTATION_VERSION"
 else
@@ -612,9 +419,7 @@ fi
   printf 'credential_source=%s\n' "$CRED_SOURCE"
   printf 'other_sessions=%s\n'    "$OTHER_SESSIONS"
   if [ "$RECORD_VERSION" -ge 2 ]; then
-    # The five probe fields (AC-24), then the budget as ONE string in exactly the shape the
-    # plan header's `parallel-budget:` carries, so every reader takes a string rather than
-    # re-deriving a formula (spec Design §3, ownership table).
+    # The budget is one string in the plan header's `parallel-budget:` shape.
     printf 'cores=%s\n'        "$PROBE_CORES"
     printf 'mem_gb=%s\n'       "$PROBE_MEM_GB"
     printf 'disk_free_gb=%s\n' "$PROBE_DISK_GB"
@@ -627,8 +432,7 @@ fi
 mv -f "$tmp" "$STATE_FILE" 2>/dev/null || abort_write "could not install the attestation at $STATE_FILE"
 tmp=""
 
-# Read back what was installed: the file must exist and carry THIS session's key, looked
-# up by key rather than by position (checklist A6).
+# Read back what was installed, by key.
 _readback="$(grep -m1 '^session_id=' "$STATE_FILE" 2>/dev/null | cut -d= -f2-)"
 [ "$_readback" = "$SESSION_ID" ] || abort_write "the installed attestation did not read back correctly"
 
