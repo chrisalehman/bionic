@@ -7,6 +7,7 @@
 #   §PROOF-NAMES each landed row's published line, and each verdict, names the batch, the commit and its tree.
 #   §BISECT     a red row of four is found over the prefixes and returned alone on a red seen twice; one red returns none.
 #   §STANDING   a batch over a red the head holds lands, the red written once as standing.
+#   §WHOLE-RED  a whole run's red is bisected from F over the landings since; red at F too is standing, naming no row.
 #   §GREEN-ONE  an unadmitted run and a log with no end line are green to no reader; a hand landing asks the whole run.
 #   §DOOR       the landing runs a suite through the project's door, which runs under the runner's one admission.
 #   §RETURNED   a return carries its log and wakes the watch through the tick; a landing is said and wakes nothing.
@@ -130,6 +131,24 @@ section "§STANDING: a batch over a red the head holds lands, the red written on
 LB="$(ll_world)"; lb_rows "$LB" T1 T2; ( cd "$LB" && world_suite a red >/dev/null ) && git -C "$LB" commit -qam "a red"; lb_go "$LB" T1 T2
 expect_true "(sd0-pre) the line lands the second row" wait_ticks 900 0.1 lb_published "$LB" T2
 expect_eq "(sd1) both land, none is returned, one standing line" "T1 T2 ||1" "$(lb_kv published row)|$(lb_kv returned row)|$(ll_ev "$LB" standing | wc -l | tr -d ' ')"
+
+section "§WHOLE-RED: a whole run's red runs alone at F, then over the landings since; a red at F too is standing (AC-19.1, AC-19.3)"
+# fails-when: the range starts at the newest landing, so T3 is named; or the run at F is skipped, so a red there is charged to T1.
+WR="$(ll_world)"; WR_P="$(ll_plan "$WR")"
+printf '#!/bin/bash\n[ -e "$LL_SIG/wr-f" ] && { %s; }\necho; echo "a.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"\n' "$LB_RED" > "$WR/tests/a.test.sh"
+git -C "$WR" commit -qam F; WR_F="$(ll_head "$WR")"
+( _line_load_proof && proof_event "$WR_P" kind=regression "head=$WR_F" evidence=record/wave-x/f.log >/dev/null )
+for t in T1 T2 T3; do [ "$t" != T2 ] || printf '#!/bin/bash\n%s\n' "$LB_RED" > "$WR/tests/a.test.sh"
+  echo "$t" > "$WR/$t.txt"; git -C "$WR" add -A && git -C "$WR" commit -qm "$t"; line_event "$WR_P" published "row=$t" "commit=$(ll_head "$WR")" >/dev/null; done
+WR_H="$(ll_head "$WR")"; WR_L2="$(git -C "$WR" rev-parse "$WR_H~1")"; LB="$WR"
+WR_OUT="$( cd "$WR" && line_whole_red "$WR_P" a.test.sh "$WR_H" )"
+expect_eq "(wr1) it names T2 at its landing, and the record's verdict of the whole run's red says so" "a.test.sh red at T2 $WR_L2|T2 $WR_L2 " \
+  "$WR_OUT|$(ll_ev "$WR" verdict | grep -F "|whole=$WR_H|" | while IFS= read -r l; do printf '%s %s ' "$(ll_field "$l" row)" "$(ll_field "$l" commit)"; done)"
+expect_eq "(wr2) only the red suite ran: at F, then at T1's landing and T2's" "a.test.sh $WR_F $(git -C "$WR" rev-parse "$WR_H~2") $WR_L2 " \
+  "$(lb_kv verdict suite | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/^ //')$(lb_kv verdict commit | tr ' ' '\n' | awk 'NF && !s[$0]++' | tr '\n' ' ')"
+touch "$LL_SIG/wr-f"; WR_OUT="$( cd "$WR" && line_whole_red "$WR_P" a.test.sh "$WR_H" )"
+expect_eq "(wr3) red at F too: standing, its event at the head naming no row, and no second culprit" "standing a.test.sh|$WR_H |0|1" \
+  "$WR_OUT|$(lb_kv standing head)|$(ll_ev "$WR" standing | grep -c '|row=')|$(ll_ev "$WR" verdict | grep -cF '|whole=')"
 
 section "§GREEN-ONE: an unadmitted run and a log with no end line are green to none of the three readers (AC-11.2)"
 # fails-when: an exit of 0, or a green no admission stands behind, is read as green.
