@@ -5,11 +5,9 @@
 # seal_fixture [--found] <plan> [<log>] -> seals <plan> and its run's log as they stand, through the product's own
 #   `seal_write --vouch run`. <log> defaults to the log lib/reader.sh `reader_log` joins to the plan. Call it after the
 #   last hand write of a step, never after a write the test means the product to catch.
-#   `--found` is for a fixture that writes neither file (it binds a session): plain `seal_write`, which only checks a
-#   run that already has a seal.
-# Prints nothing and returns 0 whatever the library answers, so a `set -e` caller is unchanged. The library runs in a
-# subshell under neither `-e` nor `-u`, with GIT_DIR and its kin unset, so the seal lands in the repository holding
-# the plan and the test's own namespace (`project_root`) is never overwritten.
+#   `--found` is for a fixture that writes neither file (it binds a session): plain `seal_write`.
+# Prints nothing and returns 0 whatever the library answers. The library runs in a subshell under neither `-e` nor `-u`,
+# with GIT_DIR and its kin unset, so the seal lands in the repository holding the plan.
 seal_fixture() {  # [--found] <plan> [<log>]
   local found=""
   if [ "${1:-}" = --found ]; then found=1; shift; fi

@@ -1,6 +1,5 @@
 #!/bin/bash
 # tests/names.test.sh — two processes that make a name at once never make one name.
-# Under bash 3.2 sibling children of a subshell that drew $RANDOM draw the same value; lib/root.sh's `bionic_new` and `bionic_id` avoid it.
 #   §SIBLINGS   under /bin/bash 3.2, two children of a subshell that drew $RANDOM each make a name with each maker, and the names differ
 #   §SITES      no shipped shell file but the maker draws $RANDOM for a name
 #   §PIDS       no shipped shell file but the maker makes a name from $$ (a counter beside it changes nothing), and none
