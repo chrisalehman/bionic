@@ -257,6 +257,7 @@ close-out-6.test.sh | §REF | keep | payload/scripts/close-out.sh: the working b
 close-out-6.test.sh | §ADRS | keep | payload/scripts/close-out.sh epic_adrs_cell: an adrs: value naming no adr-<n> treated as saying nothing, so the epic row is refused, or written with no ADR (AD-5) | none (searched 'adrs:' and 'epic_row_missing' in tests/)
 close-out-6.test.sh | §ORDER | keep | payload/scripts/close-out.sh run: the reviews part published after the merge readback instead of before it, so the run closes with the part on no branch main holds (ORDER-6, ORDER-7, ORDER-8), or a second part rendered after the person merges the published tip (ORDER-9b) | none (searched 'co_reviews_publish' and 'already lists' in tests/; close-replay.test.sh §ENTRY reads the part an integrate row published, never close-out's own)
 close-out-6.test.sh | §REG | keep | payload/scripts/close-out.sh continuation_template: the regression line read off the proof line alone, so over a whole run red at F whose reds two landings greened the continuation says the whole run holds (REG-2, REG-3); or the proof's instant and log dropped from it (REG-2) | proof-at-head.test.sh §ONE (the same line over the same world)
+close-out-6.test.sh | §OWN | keep | tests/lib/own-pid.sh own_end: the old loop (`kill -9` each recorded pid) restored, so a record whose pid is now another live process, one the suite does not own, is killed (OWN-1) | none (searched 'own_end' and 'own_pid' in tests/: the other callers use the helper, only §OWN gives it a record of another start)
 
 ## close-out-7.test.sh
 
