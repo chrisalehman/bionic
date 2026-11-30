@@ -1443,34 +1443,50 @@ DSP_READINGS
   # Three rules refuse a whole run: `regression: no`; a row the regression waits on still writes the head
   # (`units_floor_holds`); the head already has a whole-run log. A head past the last run is run again.
   # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
-  # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line; a
-  # run naming none is refused unless the person starts it. A point's run is held by the point's own rows alone; rule 3
-  # asks only that no whole run is running and no run of this point has its log at this head. Its log is
+  # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
+  # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
+  # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). A point's run is held by the
+  # point's own rows alone; rule 3 asks only that no whole run is running and no run of this point has its log at this
+  # head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
-    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""
+    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
           FR_STARTER="$2"; shift 2 ;;
         --reason) [ $# -ge 2 ] || usage "regression-run --reason takes the person's reason, in quotes."
           FR_REASON="$2"; shift 2 ;;
-        --for) [ $# -ge 2 ] && plan_verb_id_ok "$2" || usage "regression-run --for takes one row id, the planned whole run's."
-          FR_FOR="$2"; shift 2 ;;
+        --for) IFS=, read -r -a _fr_ids <<< "${2:-}"; FR_FOR=""
+          for _fr_r in "${_fr_ids[@]}"; do plan_verb_id_ok "$_fr_r" || FR_FOR=","; FR_FOR="$FR_FOR${FR_FOR:+,}$_fr_r"; done
+          [ $# -ge 2 ] && [ -n "$FR_FOR" ] && [ "${FR_FOR#,}" = "$FR_FOR" ] || usage "regression-run --for takes the planned whole runs' row ids, comma-joined."
+          shift 2 ;;
+        --unplanned|--why) [ $# -ge 2 ] || usage "regression-run $1 takes its reason, in quotes."
+          if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
-        *) usage "regression-run takes only --for <row>, --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
+    [ -z "$FR_UNPL" ] || [ -z "$FR_FOR" ] && [ "$FR_STARTER$FR_UNPL" != personyes ] && [ -z "$FR_WHY$FR_FOR" -o -n "$FR_FOR" ] \
+      || usage "regression-run: --unplanned is the orchestrator's run that answers no planned row, and --why goes with --for; name one act."
     # The reason rides on one landing-record field, so it holds no field separator and no line break.
-    case "$FR_REASON" in
+    case "$FR_REASON$FR_WHY" in
       *'|'*|*$'\n'*|*$'\r'*)
-        die "REFUSED — --reason holds a '|' or a line break, and the run line keeps it as one field; say it on one line without '|'. Nothing was run."
+        die "REFUSED — a reason holds a '|' or a line break, and the run line keeps it as one field; say it on one line without '|'. Nothing was run."
         exit 1 ;;
     esac
     if [ "$FR_STARTER" = person ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
       die "REFUSED — --starter person needs --reason '<why>': a person's whole run is a hand-hold, and its reason is kept on its run line. Nothing was run."
       exit 1
     fi
+    if [ -n "$FR_UNPL" ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
+      die "REFUSED — --unplanned needs its reason: a whole run the plan did not foresee starts on the reason the orchestrator states, kept on its run line. Nothing was run."
+      exit 1
+    fi
+    case "$FR_FOR:${FR_WHY//[[:space:]]/}" in *,*:)
+      die "REFUSED — --for $FR_FOR answers several planned runs with one, and a merged or moved run records why; run again: regression-run --for $FR_FOR --why '<why>'. Nothing was run."
+      exit 1 ;;
+    esac
     FR_ROOT="$(project_root "$PWD")"
     # The command's key is regression-command:; the old key is refused by name (`alias_gone_text`), even beside it.
     if declare -F alias_gone_text >/dev/null 2>&1 && alias_gone_text config "$(cat "$FR_ROOT/.bionic/config.yaml" 2>/dev/null)"; then
@@ -1488,21 +1504,41 @@ DSP_READINGS
       exit 1
     fi
     plan_verb_open regression-run
-    FR_RUNS="$(units_whole_runs "$PV_PLAN" 2>/dev/null | cut -f1 | paste -sd' ' -)"
-    if [ -z "$FR_FOR" ] && [ "$FR_STARTER" != person ]; then
+    [ "$FR_STARTER" != person ] || said_check "$FR_REASON" "$PV_PLAN" "a whole run on the person's word" || exit $?
+    FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
+    if [ -n "$FR_UNPL" ]; then
+      read -r FR_N FR_M _ <<< "$(proof_runs "$PV_PLAN")"
+      case "$FR_N:$FR_M" in
+        *[!0-9:]*|:*|*:)
+          die "REFUSED — the budget of unplanned whole runs cannot be counted: the run's facts could not be read, or the plan's unplanned-runs: reads ${FR_M:-nothing}, which is no whole number. Nothing was run."
+          exit 1 ;;
+      esac
+      if [ "$FR_N" -ge "$FR_M" ]; then
+        die "REFUSED — the plan's budget of unplanned whole runs is $FR_M, and $FR_N ran; past it the person rules: put it with decisions put D<n> '<title>', and on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
+        exit 1
+      fi
+      FR_N=$((FR_N + 1))
+    fi
+    if [ -z "$FR_FOR$FR_UNPL" ] && [ "$FR_STARTER" != person ]; then
       die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, or --starter person --reason '<why>' on the person's word. Nothing was run."
       exit 1
     fi
-    FR_AGAIN="--for $FR_FOR"; [ -n "$FR_FOR" ] || FR_AGAIN="--starter person --reason $(printf '%q' "$FR_REASON")"
+    printf -v FR_AGAIN '%q' "$FR_REASON"
+    if [ -n "$FR_UNPL" ]; then FR_AGAIN="--unplanned $FR_AGAIN"
+    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_FOR:+--for $FR_FOR }--starter person --reason $FR_AGAIN"
+    else FR_AGAIN="--for $FR_FOR"; fi
+    [ -z "$FR_WHY" ] || FR_AGAIN="$FR_AGAIN --why $(printf '%q' "$FR_WHY")"
     FR_UNADMITTED="regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
-    if [ -n "$FR_FOR" ]; then
-      case "$(units_whole_runs "$PV_PLAN" "$FR_FOR" 2>/dev/null | cut -f3)" in
-        point) FR_POINT="$FR_FOR" ;;
-        regression) : ;;
-        *) die "REFUSED — $FR_FOR is no planned whole run of $PV_PLAN, which names ${FR_RUNS:-none}: a planned run is a test row whose task cell carries ' · point', or the regression row; run again: regression-run --for <row> naming one of them. Nothing was run."
+    # One run answering a point and the regression row is the whole run; one answering points alone is the first's.
+    for _fr_r in ${FR_FOR//,/ }; do
+      case $'\n'"$FR_WR" in
+        *$'\n'"$_fr_r"$'\t'*) _fr_k="$(printf '%s\n' "$FR_WR" | awk -F'\t' -v r="$_fr_r" '$1 == r { print $3 }')"
+          if [ "$_fr_k" = point ]; then FR_POINT="${FR_POINT:-$_fr_r}"; else FR_REG=yes; fi ;;
+        *) die "REFUSED — $_fr_r is no planned whole run of $PV_PLAN, which names ${FR_RUNS:-none}: a planned run is a test row whose task cell carries ' · point', or the regression row; run again: regression-run --for <row> naming one of them. Nothing was run."
            exit 1 ;;
       esac
-    fi
+    done
+    [ -z "$FR_REG" ] || FR_POINT=""
     FR_WB="$(plan_working_branch "$PV_PLAN")"
     FR_CO=""; [ -z "$FR_WB" ] || FR_CO="$(proof_checkout "$PV_REPO" "$FR_WB")" || FR_CO=""
     FR_HEAD=""; [ -z "$FR_CO" ] || FR_HEAD="$(git -C "$FR_CO" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null)"
@@ -1617,7 +1653,7 @@ DSP_READINGS
         die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN. Nothing was run."
         exit 1
       }
-      FR_ARGS="${FR_FOR:+--for $(printf '%q' "$FR_FOR") }--starter $FR_STARTER${FR_REASON:+ --reason $(printf '%q' "$FR_REASON")}"
+      FR_ARGS="$FR_AGAIN"
       FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
         --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
         -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"
@@ -1715,7 +1751,8 @@ DSP_READINGS
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
-              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} 2>/dev/null; then
+              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} \
+              ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
     fi
     # A clean whole run folds into one verdict per suite at its head (`proof_regression_fold`); a dirty run folds nothing.

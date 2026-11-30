@@ -521,4 +521,49 @@ expect_eq "SB-1 a red log with the byte before its Failed: block: the owed suite
 expect_eq "SB-1b …and the same log names the same suite in a UTF-8 locale" "a.test.sh" "$(sb_read en_US.UTF-8 proof_floor_owed)"
 expect_eq "SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale" "$(sb_read C _proof_floor_ends | paste -sd'|' -)" "$(sb_read en_US.UTF-8 _proof_floor_ends | paste -sd'|' -)"
 
+section "§UNPLANNED — an unplanned run and its budget, a merged run, and a red traced to its landing, through regression-run"
+# An unplanned run starts on its reason inside the budget; past it the person's typed words start one; one run for two
+# planned rows says why; a red over an earlier green whole run is traced to the landing between.
+# fails-when: the run line drops reason= or its count; the budget admits a second run on a budget of 1; --why goes
+# unasked for two rows; or regression-run records a red without the bisect's verdict.
+for od_s in a b; do printf 'cd "$(dirname "$0")"; grep -qx %s.test.sh red && { echo "%s.test.sh: 0/1 passed, 1 failed"; exit 1; }; echo "%s.test.sh: 1/1 passed, 0 failed"\n' $od_s $od_s $od_s > "$OD/tests/$od_s.test.sh"; done
+od_git commit -qam 'suites that print their verdict'
+od_plan 5 '' "$(od_rows landed pending pending; od_row T9 4 test 'the whole run after T1 · point' test-runner — pending T1)"
+od_run() { od_lall | /usr/bin/grep -F "|ev=run|log=$OD_RL/regression-run-$(od_git rev-parse HEAD).log|" || :; }
+od_said() {  # <words> -> typed by the person in this session's transcript
+  local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move" d
+  d="$OD_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$OD_LIB" "$OD")"; mkdir -p "$d"
+  [ -f "$OD/.bionic/tmp/loaded-$OD_SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$OD" > "$OD/.bionic/tmp/loaded-$OD_SID.state"
+  { [ -s "$d/$OD_SID.jsonl" ] || cat "$fx/frame.jsonl"; jq -c --arg t "$1" '.message.content = $t' "$fx/typed.jsonl"; } >> "$d/$OD_SID.jsonl"
+}
+od_poke regression-run --unplanned ''
+expect_eq "UN-1 AC-3.1 an unplanned run with no reason is refused (exit 1), naming the reason" "1|yes" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF -- '--unplanned needs its reason' && echo yes)"
+od_poke regression-run --unplanned 'T7 changed tests/run.sh'
+expect_eq "UN-2 AC-3.1 inside the budget it runs (exit 0), its run line holding the reason and the count" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qF '|reason=T7 changed tests/run.sh|answers=unplanned|unplanned=1/1|' && echo yes)"
+od_git commit -q --allow-empty -m 'a second head'
+od_poke regression-run --unplanned 'a second look'
+expect_eq "UN-3 AC-3.2 a second unplanned run on a budget of 1 is refused (exit 1), no run, naming the decision to put" "1||yes" \
+  "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF 'decisions put' && echo yes)"
+od_poke regression-run --starter person --reason 'run the whole suite once more'
+expect_eq "UN-4 AC-3.2 the person's start on words the session never typed is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
+od_said 'run the whole suite once more'; od_poke regression-run --starter person --reason 'run the whole suite once more'
+expect_eq "UN-4b …and on the words typed it starts past the budget (exit 0), the person its starter" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qF '|starter=person|reason=run the whole suite once more|' && echo yes)"
+od_git commit -q --allow-empty -m 'a third head'
+od_poke regression-run --for T2,T9
+expect_eq "MV-1 AC-3.4 one run for two planned rows with no --why is refused (exit 1), naming --why" "1|yes" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF -- "--for T2,T9 --why" && echo yes)"
+od_poke regression-run --for T2,T9 --why 'one run serves both'
+expect_eq "MV-2 AC-3.4 …and with --why it runs (exit 0), its run line naming both rows and why" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qF '|answers=T2,T9|why=one run serves both|' && echo yes)"
+od_poke proof-add regression "$OD_RL/regression-run-$(od_git rev-parse HEAD).log"
+printf 'b.test.sh\n' > "$OD/tests/red"; od_git commit -qam 'T6: b breaks'; OD_L="$(od_git rev-parse HEAD)"
+printf 'line/v1|ev=published|row=T6|commit=%s|at=2026-10-12T13:00:00Z\n' "$OD_L" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
+od_poke regression-run --for T2
+expect_eq "BI-1 AC-19.1 red over the green whole run with one landing between (exit 1): the record's verdict names its row, and the verb says so" \
+  "1|1|yes" "$OD_RC|$(od_lall | /usr/bin/grep -c "|ev=verdict|row=T6|commit=$OD_L|suite=b.test.sh|result=red|.*|whole=$OD_L|" || :)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF "b.test.sh red at T6 $OD_L" && echo yes)"
+[ "$OD_RC" = 1 ] || printf '      the verb said: %s\n' "$OD_OUT" | tail -5
+
 finish

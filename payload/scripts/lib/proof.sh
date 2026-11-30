@@ -2381,6 +2381,20 @@ proof_regression() {
   if [ "$(plan_regression "${1:-}")" = no ]; then printf 'no\n'; else printf 'yes\n'; fi
 }
 
+# proof_runs <plan> -> `<n> <m> <rows>`: the unplanned whole runs on the record, the budget of them (`unplanned-runs:`,
+# 1 when absent, as written), and each row a run line answers or ran as its point or a drop names, comma-joined, `-` for
+# none. 2 when the facts cannot be read.
+proof_runs() {
+  local m
+  _proof_reader_load || return 2
+  m="$(reader_q_header "$1" unplanned-runs 2>/dev/null)"; m="${m#unplanned-runs=}"
+  proof_facts_at "$1" || return 2
+  _proof_facts_awk -F'|' -v m="${m:-1}" "$(proof_fact_awk)"'
+    ev() == "run" || ev() == "drop" { k = split(line_kv("answers") "," line_kv("point") "," (ev() == "drop" ? line_kv("row") : ""), w, ",")
+      for (i = 1; i <= k; i++) if (w[i] == "unplanned") n++; else if (w[i] != "" && !(w[i] in s)) { s[w[i]] = 1; r = r (r == "" ? "" : ",") w[i] } }
+    END { print n + 0, m, (r == "" ? "-" : r) }'
+}
+
 # facts_owed <rigor> <scale> [<tree>] [<plan>] -> one line per fact a run owes, the one dealing; exit 1 for an unknown
 # rigor or scale:
 #
@@ -2389,9 +2403,10 @@ proof_regression() {
 #     review<TAB><question><TAB><role><TAB>whole     one more per code question where the scale's cell is piece+whole
 #     check                                          when <tree>'s config names a release-check: command
 #     debt<TAB><suite><TAB><token>                   per debt the landing record owes (`proof_debts`)
+#     planned<TAB><row>                              per whole-run point of <plan>, dropped or not (`units_points`)
 #
 facts_owed() {
-  local owed r="" floor=1 dealing
+  local owed r="" floor=1 dealing x
   # The word is read through lib/run.sh `rigor_level`; without run.sh, as written.
   bionic_need run.sh rigor_level
   if ! declare -F rigor_level >/dev/null 2>&1; then
@@ -2424,6 +2439,8 @@ facts_owed() {
   _proof_roots_load
   [ -z "$(config_value "$3" release-check "" 2>/dev/null)" ] || printf 'check\n'
   [ -z "${4:-}" ] || proof_debts "$4" "$3"
+  [ -n "${4:-}" ] && bionic_need units.sh units_points || return 0
+  while IFS=$'\t' read -r x _; do [ -z "$x" ] || printf 'planned\t%s\n' "$x"; done <<< "$(units_points "$4" 2>/dev/null)"
   return 0
 }
 
@@ -2571,7 +2588,7 @@ _facts_state_replay() {  # <exit, a newline, the print, \036, the words on stder
 }
 _facts_state_judge() {
   local plan="${1:-}" head="${2:-}" rigor scale owed tree droot="" pfx chains fact kind q role scope st rc=0
-  local x pt pr ph pe wt wr we wh cb ws fixed="" born="" chk="" walked="|"
+  local x pt pr ph pe wt wr we wh cb ws fixed="" born="" chk="" walked="|" runs=""
   [ -f "$plan" ] || { printf 'facts_state: %s is not a plan file\n' "$plan" >&2; return 2; }
   bionic_need run.sh plan_frontmatter_get
   _proof_roots_load
@@ -2688,6 +2705,9 @@ PROOF_CHAIN
           '') st=absent ;;
           *) st="uncovered	$x..$head" ;;
         esac ;;
+      planned"	"*)
+        [ -n "$runs" ] || runs="$(proof_runs "$plan")" || { _facts_unread "$plan"; return; }
+        case ",${runs##* }," in *",${fact#planned	},"*) st=covered ;; *) st="absent	run it: regression-run --for ${fact#planned	}, or the person drops it: task-add ${fact#planned	} --drop '<their words>'" ;; esac ;;
       debt"	"*)
         IFS='	' read -r kind q x <<PROOF_DEBT
 $fact

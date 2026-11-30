@@ -595,6 +595,9 @@ expect_contains "RV-8c: …naming the verb it refused" "session-poker.sh end" "$
 run_hook "$(mk_payload "$R_RV" "$RV_EN")"
 expect_status "RV-9: the orchestrator's own end passes the wall" 0 "$ST"
 expect_absent "RV-9b: …and that arm's line is absent on the same stream RV-8b read" "$RV_ARM" "$ERR"
+run_hook "$(mk_payload "$R_RV" "bash ${BIONIC_HOOKS_DIR}/session-poker.sh instruct dispose I1 mechanism T5" "$ACTOR" "" Bash test-runner)"
+expect_status "RV-10: a dispatched agent's instruct, a disposal that takes no typed words, is refused" 2 "$ST"
+expect_contains "RV-10b: …naming the verb it refused" "session-poker.sh instruct" "$ERR"
 
 section "§PART — reviews-part is the main thread's and the integrate row's own writer's; any other writer is refused with the row named"
 # fails-when: the verb leaves the wall's list and a build row's writer runs it; the integrate row's writer is refused for
