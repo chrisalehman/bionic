@@ -1,7 +1,5 @@
 #!/bin/bash
-# tests/alive.test.sh — payload/scripts/lib/alive.sh, the one rule for alive: a session or a run is
-# alive while the process its record names is running and started when the record says; an agent is
-# alive while its session is and the session's transcript does not show it finished.
+# tests/alive.test.sh — payload/scripts/lib/alive.sh: alive is a running process with its recorded start.
 #
 #   §ONE    a session whose pid answers but whose recorded start differs reads dead to every library
 #           caller (the rule, the Patrol's live and dead sets, the agent rule), and one whose start
@@ -9,12 +7,6 @@
 #   §CLEAR  after a cleared conversation the CLI's file names the successor, and the predecessor reads
 #           alive for as long as the process it ran in does: the answer keys on the process, not on
 #           the conversation id. Once the process ends, the predecessor reads dead.
-#
-# Fixtures: the CLI's session file as a live one writes it (`pid`, `sessionId`, `procStart`, `cwd`) and the
-# transcript of tests/lib/live-answer.sh, in a sandboxed BIONIC_CLAUDE_HOME; the processes are `sleep`s.
-# Each dead reading sits beside an alive one on the same caller and fixture.
-#
-# Usage: bash tests/alive.test.sh
 
 set -uo pipefail
 
@@ -33,7 +25,7 @@ ROOT="$SANDBOX/repo"; mkdir -p "$BIONIC_CLAUDE_HOME/sessions" "$ROOT/.bionic/tmp
 # shellcheck disable=SC1091
 . "$LIB/alive.sh"; . "$LIB/patrol.sh"; . "$LIB/agents.sh"
 
-# <pid> <sid> <procStart> — the CLI's own file for a process, in the shape it writes.
+# cli_file <pid> <sid> <procStart>: the CLI's session file, in its own shape.
 cli_file() {
   jq -n --argjson p "$1" --arg s "$2" --arg t "$3" --arg c "$ROOT" \
     '{pid:$p, sessionId:$s, procStart:$t, cwd:$c, kind:"interactive"}' > "$BIONIC_CLAUDE_HOME/sessions/$1.json"

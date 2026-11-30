@@ -1,11 +1,6 @@
 #!/bin/bash
-# tests/booked.test.sh — THE DETACHED SHIM.
-#
-# `payload/scripts/booked.sh --detach` forks its whole tail (ask → run → end → stamp) into a session of its own, so a
-# run outlives the call that started it. The caller prints one line, `booked: started pid=<pid> log=<path> run=<id>`,
-# and exits 0. These rows kill the caller's whole process group with SIGKILL, which runs no trap, and then read what
-# the run left behind: a log whose last line is `rc=<n>`, the `.pid` written at start, the stamp in the tree's own git
-# dir, the gate's request ended by the run itself, and the run record on the roster.
+# tests/booked.test.sh — payload/scripts/booked.sh --detach: the run outlives its caller, whose whole group a SIGKILL
+# ends, and leaves its log, its `.pid`, the stamp, the gate's end and the roster record.
 #
 #   §DETACH  the run survives its caller's group and ends `rc=<n>`; its
 #            place is held by the detached pid until the end; the stamp, the end and the roster
@@ -26,23 +21,8 @@
 #   §EXPECT-RED  a run declared meant to fail exits 0 when its suite fails and 1 when it passes, while the
 #            stamp, the run log and the proof reader keep the suite's own code.
 #
-# The gate (gate.test.sh, slots.test.sh) owns the foreground shim; nothing here re-proves it.
-#
-# FIXTURE FIDELITY (.claude/rules/test-harness.md): the caller is a real process group leader killed by a real SIGKILL
-# to the whole group, the shape a harness gives a Bash call and takes away at a /clear; the detached side is the real
-# shim under the real perl; the tree is a real git worktree with the `.bionic` link spawn-worktree plants; the roster
-# is world.sh's, written by the real roster_row. Synthesized: the commands run (a mark, a hold on a go-file, an
-# `exit 3`), which stand for a suite.
-#
-# ANTI-VACUITY: DT.0 is the control the whole section stands on: the same kill over a command left in the caller's
-# group takes the command with it, so a later rc line is a run that escaped, not a kill that missed. Every empty
-# readback (DT.0, DT.9, DT.23) sits beside a positive on the same file (DT.0a, DT.9b, DT.18).
-#
-# HERMETIC: every run happens in the model world (tests/lib/world.sh): its own gate store, its own fixture repository
-# with row trees T1 and T2 and a roster naming wx-T1 and wx-T2 under WORLD_SID.
-#
-#
-# Usage: bash tests/booked.test.sh
+# The caller is a real group leader killed by a real SIGKILL; the commands (a mark, a hold on a go-file, an `exit 3`)
+# stand for a suite. Every run is in the model world (tests/lib/world.sh).
 
 set -uo pipefail
 
@@ -76,9 +56,8 @@ bk_grep() { grep -q "$1" "$2"; }
 bk_last_rc() { tail -n 1 "$1" 2>/dev/null | grep -q '^rc=[0-9][0-9]*$'; }
 bk_dead() { ! kill -0 "$1"; }
 
-# bk_caller <name> <dir> <booked args...> — the caller, in a process group of its own (`set -m`) as a harness Bash call
-# is: it runs the shim, then lingers, so the kill lands on a live caller. Sets BK_PG to the group's id; output goes to
-# $D/<name>.out.
+# bk_caller <name> <dir> <booked args...> — the shim in a group of its own (`set -m`), lingering so the kill lands on a
+# live caller; sets BK_PG, output in $D/<name>.out.
 BK_PG=""
 bk_caller() {
   local name="$1" dir="$2"
@@ -99,11 +78,7 @@ ROSTER="$WR/.bionic/tmp/roster-$WORLD_SID.state"
 expect_true "(fixture) the world's roster exists and names wx-T1" grep -q '|name=wx-T1|' "$ROSTER"
 
 section "§DETACH — the run outlives its caller's process group and ends rc=<n> (AC-3.1, AC-3.6, AC-3.8)"
-#
-# The control first: the same SIGKILL of the same kind of group, over a command that is not detached, takes the command
-# with it, so "the detached run wrote its rc" is a run that escaped the kill, not a kill that missed. The command
-# waits on a go-file the test makes only after the kill, never on a clock (a mark on a timer races the kill on a
-# loaded machine); its wait is bounded so an escaped command cannot linger, and at the bound it leaves no mark.
+# The command waits on a go-file made after the kill, never on a clock, which races the kill on a loaded machine.
 set -m
 ( cd "$T1" && bash -c ": > '$D/ctl.up'; i=0; while [ ! -f '$D/ctl.go' ] && [ \$i -lt 600 ]; do i=\$((i+1)); sleep 0.05; done; [ -f '$D/ctl.go' ] && : > '$D/ctl.ran'"; sleep 60 ) >/dev/null 2>&1 &
 CTL_PG=$!
@@ -122,8 +97,6 @@ bk_wait 10 bk_grep '^booked: started ' "$D/dt.out"
 DT_PID="$(bk_started dt pid)"; DT_LOG="$(bk_started dt log)"; DT_RUN="$(bk_started dt run)"
 expect_regex "DT.1 the caller prints one started line naming the pid, the log and the run" \
   '^booked: started pid=[0-9]+ log=/.+\.log run=[^ ]+$' "$(grep '^booked: started ' "$D/dt.out" 2>/dev/null)"
-# Detach and wait: the caller waits on the run from inside the caller's group, so the kill lands on a caller still
-# there.
 expect_nonempty "DT.2 …and does not exit: the caller is still waiting on the run in the caller's group" \
   "$(pgrep -g "$BK_PG" -f 'booked\.sh' 2>/dev/null)"
 expect_true "DT.3 the command started" bk_wait 10 test -e "$D/dt.ran"
@@ -139,7 +112,6 @@ expect_eq "DT.6 the place is held by the detached pid, not the caller" "${DT_PID
   "$(sed -n 's/^holder=//p' "$DT_REQ" 2>/dev/null | tail -n 1 | cut -d: -f1)"
 expect_eq "DT.7 …and the command runs under that admission" "${DT_REQ_ID:-<none>}" "$(cat "$D/dt.admit" 2>/dev/null)"
 
-# THE KILL: the caller's whole group, SIGKILL, no trap anywhere.
 bk_kill_group "$BK_PG"
 expect_true "DT.8 the caller's group is dead" bk_dead "$BK_PG"
 expect_eq "DT.9 the place stays booked after the caller died (no ended= yet)" "" \
@@ -151,7 +123,6 @@ expect_eq "DT.11 the log's last line is rc=0" "rc=0" "$(tail -n 1 "$DT_LOG" 2>/d
 expect_contains "DT.12 …and the log carries the command's own output" "detached-body" "$(cat "$DT_LOG" 2>/dev/null)"
 expect_eq "DT.13 the run's id is the log's name" "${DT_RUN:-<none>}" "$(basename "$DT_LOG" .log)"
 
-# the end and the stamp, by the detached side.
 bk_wait 5 bk_grep '^ended=' "$DT_REQ"
 expect_eq "DT.14 the gate's request was ended by the run, with its rc" "0" \
   "$(sed -n 's/^rc=//p' "$DT_REQ" 2>/dev/null | tail -n 1)"
@@ -161,12 +132,10 @@ expect_regex "DT.15 the stamp is in T1's own git dir: its head, clean, rc 0, its
   "^stamp/v1[|]head=$T1_HEAD[|]dirty=0[|]rc=0[|]at=[0-9TZ:-]+[|]suites=probe\\.test\\.sh[|]cmd=" \
   "$(tail -n 1 "$T1_STAMPS" 2>/dev/null)"
 
-# the progress file the run owns.
 expect_eq "DT.16 the detached run exported BIONIC_TEST_PROGRESS=<log>.progress.tsv" \
   "$DT_LOG.progress.tsv" "$(cat "$D/dt.prog" 2>/dev/null)"
 expect_true "DT.17 …and the progress file exists" test -f "$DT_LOG.progress.tsv"
 
-# The run record on the roster: the name's latest row.
 DT_ROW="$(grep '|name=wx-T1|' "$ROSTER" | tail -n 1)"
 expect_contains "DT.18 the roster row carries the run's pid" "|run_pid=$DT_PID|" "$DT_ROW|"
 expect_contains "DT.19 …its log" "|run_log=$DT_LOG|" "$DT_ROW|"
@@ -176,7 +145,6 @@ expect_regex "DT.22 …and, at the end, its rc and when" '[|]run_rc=0[|]run_ende
 expect_eq "DT.23 every row of wx-T1 still carries its contract (name, session)" "" \
   "$(grep '|name=wx-T1|' "$ROSTER" | grep -v "|session=$WORLD_SID|")"
 
-# An exit code that is not 0 is the log's too, through a command that ends in `exit`.
 bk_caller dx "$T1" --detach --agent wx-T2 --suites probe-x.test.sh -- "echo before; exit 3"
 bk_wait 10 bk_grep '^booked: started ' "$D/dx.out"
 DX_LOG="$(bk_started dx log)"
@@ -184,11 +152,8 @@ bk_kill_group "$BK_PG"
 expect_true "DT.24 a command that exits 3 still ends its log with an rc line" bk_wait 20 bk_last_rc "$DX_LOG"
 expect_eq "DT.25 …and that line is rc=3" "rc=3" "$(tail -n 1 "$DX_LOG" 2>/dev/null)"
 
-# A detached run outlives the command that started it, and that command removes its hold (lib/proof.sh
-# `proof_hold_end`) when it ends, so the run never shares it; and the starter's project and plugin roots, which a
-# hook's environment sets, would make the run's commands judge the hook's roots and not their own tree. None of the
-# three is in the run's environment, while a variable exported beside them is. The roots name paths that do not
-# exist, so the caller's own reads of them find nothing.
+# The starter's hold and its project and plugin roots would point the run away from its own tree, so none reaches it;
+# the roots name paths that do not exist.
 BK_SAW="\${BK_KEPT-unset}|\${CLAUDE_PROJECT_DIR-unset}|\${CLAUDE_PLUGIN_ROOT-unset}|\${BIONIC_HELD-unset}"
 export BIONIC_HELD="$D/bionic-held-$$.fixture" BK_KEPT=kept \
   CLAUDE_PROJECT_DIR="$D/starter-project" CLAUDE_PLUGIN_ROOT="$D/starter-plugin"
@@ -203,9 +168,6 @@ expect_eq "DT.27 …and did not see the caller's project root, plugin root or ho
   "$(cat "$D/hd.saw" 2>/dev/null)"
 
 section "§DETACH-START — lib/detach.sh starts its command in a session of its own, scrubbed, its output in the log"
-# The one detached start, driven without booked.sh, as any other starter calls it: the pid it answers is the
-# command's own (the exec keeps it), that pid leads its own process group, the log takes the command's output, and
-# the scrub holds as it does through the shim.
 DS_LOG="$D/ds.log"; : > "$DS_LOG"
 DS_CMD="printf '%s\n' \"\$\$|\$(ps -o pgid= -p \$\$ | tr -d ' ')|$BK_SAW\"; echo ds-body"
 (
@@ -249,11 +211,6 @@ expect_eq "L2.7 …and the roster's latest wx-T1 row names that third run" "${L3
   "$(grep '|name=wx-T1|' "$ROSTER" | tail -n 1 | tr '|' '\n' | sed -n 's/^run_log=//p')"
 
 section "§WAIT-CALLER — the caller waits on its run, streams it, and a re-run attaches (T12; A-orch-7; AC-3.2, AC-3.3, AC-3.8)"
-#
-# DETACH AND WAIT. The caller of --detach polls the run's log every BIONIC_RUN_POLL seconds until
-# its last line is `rc=<n>`, copies each new whole line of the log to its stdout, prints the run's
-# last progress line on stderr when it changes, and exits with the run's own code. A caller that
-# finds a LIVE run of the same id, tree and command attaches to it and never starts a second.
 export BIONIC_RUN_POLL=0.1
 AW_CMD="echo aw-body; printf '%s\\t%s\\t§%s\\n' 2026-10-08T00:00:00Z aw.test.sh one >> \"\$BIONIC_TEST_PROGRESS\"; sleep 0.6; echo aw-last; exit 4"
 AW_OUT="$(cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites aw.test.sh -- "$AW_CMD" 2>"$D/aw.err")"; AW_RC=$?
@@ -264,14 +221,12 @@ expect_eq "AW.3 …up to the command's last line, and not the log's rc line afte
 expect_contains "AW.4 …and the run's progress line was printed on stderr while it ran" \
   "booked: progress 2026-10-08T00:00:00Z aw.test.sh §one" "$(cat "$D/aw.err" 2>/dev/null)"
 
-# A COMMAND WHOSE OWN LAST LINE IS `rc=<n>` (a door command's `echo "rc=$rc"`) is not the run's end:
-# the caller waits for the shim's own end and exits with the run's code.
+# A command whose own last line is `rc=<n>` is not the run's end.
 RL_OUT="$(cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites rl.test.sh -- 'echo rc=3; sleep 0.4; exit 0' 2>/dev/null)"; RL_RC=$?
 expect_eq "AW.5 a command that prints rc=3 and exits 0: the caller exits 0, the run's own code" "0" "$RL_RC"
 expect_eq "AW.6 …and the command's rc=3 line is output, printed as its last line" "rc=3" \
   "$(printf '%s\n' "$RL_OUT" | tail -n 1)"
 
-# THE ATTACH: a held run, its first caller's group killed, then the same command again.
 AT_CMD="echo x >> '$D/at.count'; i=0; while [ ! -f '$D/at.go' ] && [ \$i -lt 300 ]; do i=\$((i+1)); sleep 0.05; done; echo at-body; exit 5"
 bk_caller at1 "$T1" --detach --agent wx-T2 --suites at.test.sh -- "$AT_CMD"
 bk_wait 10 bk_grep '^booked: started ' "$D/at1.out"
@@ -292,7 +247,6 @@ expect_true "AT.4a the run's own log is there" test -f "$AT_LOG"
 expect_false "AT.4 …and no second log was claimed for it" test -e "${AT_LOG%.log}-2.log"
 expect_contains "AT.5 the attached caller streamed the run's output" "at-body" "$(cat "$D/at2.out" 2>/dev/null)"
 
-# A DIFFERENT COMMAND UNDER THE SAME ID never attaches: it is a run of its own.
 AD_CMD="i=0; while [ ! -f '$D/ad.go' ] && [ \$i -lt 300 ]; do i=\$((i+1)); sleep 0.05; done; exit 0"
 bk_caller ad1 "$T1" --detach --agent wx-T2 --suites ad.test.sh -- "$AD_CMD"
 bk_wait 10 bk_grep '^booked: started ' "$D/ad1.out"
@@ -304,7 +258,6 @@ expect_eq "AT.6 a different command under a live id starts a run of its own, on 
 touch "$D/ad.go"
 bk_kill_group "$BK_PG"
 
-# LOST: the detached side itself SIGKILLed (no trap, no rc line) while a caller waits on it.
 LS_CMD="i=0; while [ ! -f '$D/ls.go' ] && [ \$i -lt 300 ]; do i=\$((i+1)); sleep 0.05; done; exit 0"
 ( cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites ls.test.sh -- "$LS_CMD" > "$D/ls.out" 2>&1; echo "rc=$?" > "$D/ls.rc" ) &
 LS_W=$!
@@ -321,19 +274,8 @@ expect_eq "LS.3 …and never the word timeout (beside LS.2 on the same output)" 
   "$(grep -ci 'timeout' "$D/ls.out" 2>/dev/null)"
 
 section "§DETACH-CEILING — a detached run the gate has not admitted within the bound ends 75 with one line (T12; D10; AC-9.4)"
-#
-# A detached run's wait is inside no call, so the detached side asks the gate with --within BIONIC_SETTLE_MAX_WAIT
-# (1200 s by default; 3 here), and a run not admitted inside it ends through the shim's one not-admitted path: exit 75,
-# the line in the log (stderr is the log in the detached side), `rc=75` on the log's last line, `75` in `<log>.rc`,
-# `run_rc=75` on the roster row. The caller follows the log, copies the line and exits 0: not admitted is an ordinary
-# answer at the console, and the records alone say the run never ran.
-#
-# FIXTURE FIDELITY: gate.test.sh's held gate (B.7): the share is 80 on 8 cores (6.4, less the reserve of 1: 5.4), the
-# machine reads 3.0 busy cores, a real background process holds an admission of one suite's prior (1.61), and the
-# request the detached run makes would add another (3.0 + 1.61 + 1.61 > 5.4; a lone request is not admitted past the
-# room either, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are synthesized (the world's pins);
-# the holder, the shim, the perl detach and the roster write are real. The share is pinned here, so the default never
-# decides it.
+# The share is pinned (80 on 8 cores, 5.4 after the reserve), 3.0 cores are busy and a real holder of 1.61 is admitted,
+# so the run's request for another 1.61 never fits; only the machine and the clock are synthesized.
 CE_HOME="$D/ce-home"; mkdir -p "$CE_HOME/bionic"; printf '80\n' > "$CE_HOME/bionic/share"
 CE_CFG_WAS="${CLAUDE_CONFIG_DIR:-}"; export CLAUDE_CONFIG_DIR="$CE_HOME"
 export BIONIC_GATE_DIR="$D/ce-gate"
@@ -384,20 +326,8 @@ export BIONIC_GATE_DIR="$WORLD_ROOT/gate"
 world_machine 8 8192 10 0.5
 
 section "§RUNLINE — the run close writes the run's line to the bound plan's landing record, and the floor's one reader reads it (wave-37 T4; D7; REQ-6 AC-6.1, AC-6.2; ADR-057)"
-#
-# floor-run is one writer (session-poker-4 §RUNLINE); booked.sh's run close is the other: a detached run whose session
-# is bound to a plan appends, after the log's rc line and before `<log>.rc`,
-#   run/v1|ev=run|log=<rel path>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>|at=<ISO>
-# to that plan's run log. The starter is the command's own `--starter <tick|orchestrator|person>`, else orchestrator,
-# so the hand-holds count reads a person's run alone. The log lies under the project's .bionic/tmp/runs, so `log=` is
-# the path from the project root. One reader: lib/proof.sh `proof_attested floor` (what `proof-add floor` runs) reads
-# booked's line as it reads floor-run's: the log in place, and a byte copy of it under record/ (the only place
-# proof-add cites from), known by its hash. The mutant: the reader with its hash comparison dropped accepts the log
-# edited after its run.
-#
-# FIXTURE FIDELITY: a fresh world repository (earlier sections dirtied T1 and emptied the engaged marker): its plan
-# bound to WORLD_SID, T1 clean. The command is synthesized: it prints the floor grammar's header for the head it stands
-# on, a body, and exits 0, as a project's own runner run detached would.
+# `log=` is the path from the project root. The mutant reader drops the hash comparison and accepts a log edited after
+# its run. The world repository is fresh because earlier sections dirtied T1.
 RL_WR="$(world_repo)"
 RL_T="$RL_WR/.worktrees/T1"
 RL_PLAN="$RL_WR/.bionic/docs/plans/epic-x/wave-x.plan.md"
@@ -432,14 +362,12 @@ expect_regex "BR-2b …in the grammar: the log from the project root, T1's head,
   "$(rl_runs | tail -n 1 | log_untag)"
 RL_AT="$(rl_runs | tail -n 1 | tr '|' '\n' | sed -n 's/^at=//p')"
 
-# ONE READER: the floor's judge reads booked's line, in place and as a copy under record/.
 expect_eq "BR-3 AC-6.2 the floor's one reader accepts booked's log by its run line, and names the run (at, head, rc)" \
   "0|$RL_H|$RL_AT $RL_H 0" "$(rl_judge "$RL_PROOF" "$RL_LOG")"
 mkdir -p "${RL_RECORD%/*}"; cp "$RL_LOG" "${RL_RECORD%/*}/booked-floor.log"
 expect_eq "BR-4 …and a byte copy under record/, where proof-add cites from, is the same run by its hash" \
   "0|$RL_H|$RL_AT $RL_H 0" "$(rl_judge "$RL_PROOF" "${RL_RECORD%/*}/booked-floor.log")"
 
-# THE HASH BINDS THE LOG: edited after its run, refused; the mutant that drops the comparison accepts it.
 sed 's/floor-body/floor-body-edited/' "$RL_LOG" > "$RL_LOG.tmp" && mv "$RL_LOG.tmp" "$RL_LOG"
 RL_EDIT="$(rl_judge "$RL_PROOF" "$RL_LOG")"
 expect_contains "BR-5 AC-6.1 the log edited after its run is refused (exit 1)…" "1|" "${RL_EDIT%%|*}|"
@@ -451,8 +379,6 @@ expect_eq "BR-mut1 …and still runs: it accepts the unedited copy as the reader
 expect_eq "BR-mut2 MUTANT: a hash mismatch accepted — the edited log passes the mutant, which BR-5 refuses" \
   "0|$RL_H" "$(rl_judge "$RL_MUT/proof.sh" "$RL_LOG" | cut -d'|' -f1-2)"
 
-# WHO STARTED IT: a command carrying `--starter <orchestrator|person>` names it on its run line; any other word reads as
-# the orchestrator. Each run is a detached run of its own, read by its own log.
 rl_starter() {  # <name> <command> -> the starter= its run line carries, once the run has ended
   local lg
   bk_caller "$1" "$RL_T" --detach --agent "wx-$1" --suites rl.test.sh -- "$2"
@@ -470,24 +396,9 @@ expect_eq "BR-6c …a word that names no starter reads as the orchestrator" "orc
   "$(rl_starter rlx "echo a stray word; : regression-run --starter someone; exit 0")"
 
 section "§SIGNALS — a launcher started with HUP, INT and QUIT ignored hands what it launches all three at their defaults (wave-39 T14; D17; AC-10.1)"
-#
-# A shell that starts with a signal ignored cannot trap it and cannot be ended by it, and the ignored state is
-# inherited by everything below (a background job of a script, a nohup'd one): a run started with HUP, INT and QUIT
-# ignored never ended by HUP. The reset belongs to the launcher: --detach starts the detached side through a perl that
-# resets the three before it execs, and tests/run.sh re-execs itself through the same reset at entry.
-#
-# The drive: `bash -c 'trap "" HUP INT QUIT; <launcher>'` starts the launcher with all three ignored, as a nohup'd
-# background job does. The command it launches traps HUP, INT and QUIT, writes its pid, marks itself up, and waits;
-# this suite sends it each signal and reads what it saw. A command that never saw a signal ends by itself after 10 s
-# (it waits on a timed read of a fifo nobody writes, which a trapped signal interrupts, so no poll or sleep stands in
-# for the signal), so a regression fails in seconds and never hangs.
-# The control: the same command under the same ignored start with no launcher between (a bash started with the three
-# ignored, run by a bash that ignores them) sees none, so the fixture can fail; through a perl reset it sees all
-# three, so the signals are really delivered.
-#
-# FIXTURE FIDELITY: the shim is the real booked.sh under the real perl; the runner is a byte copy of tests/run.sh in a
-# scratch tree with one suite, as tests/runner-roster.test.sh drives it. Synthesized: the command and the one suite,
-# whose body is that command.
+# A shell started with a signal ignored cannot trap it, and its children inherit that, so the launcher resets HUP, INT
+# and QUIT. The command waits on a timed read of an unwritten fifo, which a trapped signal interrupts, so a regression
+# fails in 10 s and never hangs.
 
 sg_cmd() {  # <name> — writes the command's script and prints the line that runs it
   local n="$1"
@@ -528,7 +439,6 @@ sg_drive() {
 }
 SG_ALL="trapped-HUP trapped-INT trapped-QUIT "
 
-# the control, both ways
 SG_C="$(sg_cmd ctl0)"
 sg_drive ctl0 bash -c "$SG_C"
 expect_eq "SG-C0 control: a command started with the three ignored and no launcher between sees none of them (the fixture can fail)" "" "$SG_SAW"
@@ -536,12 +446,10 @@ SG_C="$(sg_cmd ctl1)"
 sg_drive ctl1 perl -e '$SIG{$_} = "DEFAULT" for qw(HUP INT QUIT); exec @ARGV or exit 126' bash -c "$SG_C"
 expect_eq "SG-C1 control: …and through a perl reset it sees HUP, INT and QUIT (the signals are delivered)" "$SG_ALL" "$SG_SAW"
 
-# booked.sh --detach
 SG_C="$(sg_cmd det)"
 sg_drive det bash -c "cd '$T1' && exec bash '$BOOKED' --detach --agent wx-T1 --suites sg.test.sh -- \"\$1\"" _ "$SG_C"
 expect_eq "SG-1 AC-10.1 booked.sh --detach started with the three ignored: its command sees HUP, INT and QUIT" "$SG_ALL" "$SG_SAW"
 
-# tests/run.sh, a byte copy in a scratch tree with one suite whose body is the command
 SGR="$D/sg-run"; rm -rf "$SGR"; mkdir -p "$SGR/tests/lib" "$SGR/payload/scripts/lib"
 cp "$REPO/tests/run.sh" "$SGR/tests/run.sh"
 cp "$REPO/tests/lib/resolve-roots.sh" "$REPO/tests/lib/assert.sh" "$SGR/tests/lib/"
@@ -555,8 +463,7 @@ sg_drive run bash -c "cd '$SGR' && exec env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_
 expect_eq "SG-2 AC-10.1 tests/run.sh started with the three ignored: the suite it runs sees HUP, INT and QUIT" "$SG_ALL" "$SG_SAW"
 
 section "§CLASS — a browser or compile run is asked as work with its class on the request, and a bad class asks nothing"
-# The wall wraps such a run as `booked.sh --class <c> --suites <key> -- <cmd>`; the request carries class=<c> and the room
-# free as its promise. A store per case; the machine reads no busy cores, so the room is the whole width.
+# A store per case; the machine reads no busy cores, so the room is the whole width.
 cl_run() { CL_GD="$D/cl-$1"; rm -rf "$CL_GD"; shift; ( cd "$T1" && BIONIC_GATE_DIR="$CL_GD" bash "$BOOKED" --agent wx-T1 --suites cl.test.sh "$@" -- true ) > "$CL_GD.out" 2>&1; CL_RC=$?; }
 cl_req() { cat "$CL_GD"/requests/[0-9]* 2>/dev/null | grep -E '^(class|promise)=' | tr '\n' ' '; }
 world_machine 8 8192 10 0
@@ -570,10 +477,7 @@ expect_true "CL.3b …and its usage line names the option" grep -q 'usage:.*--cl
 world_machine 8 8192 10 0.5
 
 section "§EXPECT-RED — a run declared meant to fail: the console's code inverts, the record keeps the suite's own"
-# The wall reads `BIONIC_EXPECT=red` on a suite segment and hands the shim `--expect red`. The console then exits 0
-# when the suite failed and non-zero when it passed, while the stamp, the run log and the proof reader keep the
-# suite's own code, so a meant-to-fail run is never read as a green run of that suite. The suite is a stand-in
-# that prints the door's failing count and exits 1, run in the doctrine's shape: tee to a log, `rc=` appended, `exit $rc`.
+# The stand-in suite prints the door's failing count and exits 1, teed to a log with `rc=` appended.
 ER_STAMPS="$(git -C "$T1" rev-parse --absolute-git-dir 2>/dev/null)/bionic-stamps"
 printf '#!/bin/bash\necho "Gating: 0 passed, 1 failed"\necho "Failed: er-red.test.sh"\nexit 1\n' > "$D/er-red.sh"
 printf '#!/bin/bash\necho "Gating: 1 passed, 0 failed"\nexit 0\n' > "$D/er-green.sh"
