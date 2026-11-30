@@ -104,24 +104,27 @@ log_copy_take() {
   bionic_new "$_LC_HOME/.new" && { [ ! -f "$log" ] || cat "$log"; } >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$copy" || { rm -f "$BIONIC_NEW"; return 1; }
 }
 
-# _log_copy_put <copy> <log> <line> -> the line to the copy, then the log, under a token `<copy>.w.<pid>.…` that a
-# mend waits on; a mend holding the home's lock is waited for first. 1 when the copy could not take it.
+# _log_copy_put <copy> <log> <line> -> the line to the copy, then the log, while its writer's token `<copy>.w.<pid>`
+# holds a byte, which a mend waits on; a mend holding the home's lock is waited for first. 1 when the copy could not
+# take it. Only a subshell asks its pid of a program.
 _log_copy_put() {
-  local tok n=0 rc
-  bionic_need root.sh bionic_id && bionic_id || return 1
-  tok="$1.w.$BIONIC_ID"
-  while { : > "$tok"; } 2>/dev/null; do
+  local tok n=0 rc p="$$"
+  [ "${BASH_SUBSHELL:-0}" = 0 ] || { bionic_need root.sh bionic_id && bionic_id && p="${BIONIC_ID%%.*}"; } || return 1
+  tok="$1.w.$p"
+  while { printf 'w\n' > "$tok"; } 2>/dev/null; do
     [ -d "${1%/*}/.reap" ] && [ "$n" -lt 100 ] && _slots_alive "$(_slots_pid_of "${1%/*}/.reap")" || break
-    rm -f "$tok"; n=$((n + 1)); sleep 0.02
+    : > "$tok"; n=$((n + 1)); sleep 0.02
   done
-  [ -f "$tok" ] || return 1
+  [ -s "$tok" ] || return 1
   # A builtin printf is one write up to its 1024-byte buffer, so a longer line takes the one-write appender.
-  if [ "${#3}" -lt 250 ]; then { printf '%s\n' "$3" >> "$1"; } 2>/dev/null; else _wt_proofs_put "$1" "$3"; fi \
-    || { rm -f "$tok"; return 1; }
+  _log_bytes "$3"
+  if [ "$_LB" -lt 1000 ]; then { printf '%s\n' "$3" >> "$1"; } 2>/dev/null; else _wt_proofs_put "$1" "$3"; fi \
+    || { : > "$tok"; return 1; }
   _wt_proofs_put "$2" "$3"; rc=$?
-  rm -f "$tok"
+  : > "$tok"
   return "$rc"
 }
+_log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in bytes
 
 # _log_same <file> <file> -> 0 when both hold the same bytes, read with builtins as a read asks it on every call; a NUL
 # in either reads as a difference, since the read stops there.
@@ -146,8 +149,7 @@ log_mend() {
     live=""
     for t in "$copy".w.*; do
       [ -e "$t" ] || continue
-      l="${t##*.w.}"
-      if _slots_alive "${l%%.*}"; then live=1; else rm -f "$t"; fi
+      if ! _slots_alive "${t##*.w.}"; then rm -f "$t"; elif [ -s "$t" ]; then live=1; fi
     done
     [ -n "$live" ] && [ "$n" -lt 100 ] || break
     n=$((n + 1)); sleep 0.02
