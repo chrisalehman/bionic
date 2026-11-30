@@ -22,6 +22,7 @@ SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/close-out-test.XXXXXX")" && cd "$d" &
 TS_LIVE_PIDS=""
 cleanup() {
   own_end $TS_LIVE_PIDS
+  chmod -R u+w "$SANDBOX" 2>/dev/null
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT
@@ -361,7 +362,7 @@ debt_plant() {  # <project> -> the run's debts, as the debt verb's events: three
   seal_fixture "$1/$PLAN_REL" "$d/run.log"
 }
 
-require_helpers in_fixture fixture_git contains fixture_plan_text fixture_epic_text mk_fixture \
+require_helpers in_fixture fixture_git contains fixture_plan_text fixture_epic_text mk_fixture co_fixture \
                 add_unreached_branch add_foreign_unreached_branch run_close run_close_as gate_rc \
                 run_open_rc tmp_entries sha_of branch_exists plant_tmp_session tmp_file_exists \
                 mk_census_fixture mk_census_branch mk_census_fixture_nowt advance_to \

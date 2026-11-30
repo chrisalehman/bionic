@@ -32,16 +32,15 @@ CR_LOADED=0
 . "$(dirname "$0")/lib/rehearsal.sh" && CR_LOADED=1
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
 
-CR_DIR="$WORLD_ROOT/delivered"; CR_ROOT="$CR_DIR/project"; CR_LOG="$CR_DIR/rehearsal.log"
+CR_DIR=""; CR_ROOT="$CR_DIR/project"; CR_LOG="$CR_DIR/rehearsal.log"
 CR_REC="$CR_ROOT/.bionic/docs/record/wave-x"
 CR_RC=0; CR_PLAN=""
 if [ "$CR_LOADED" = 1 ]; then
-  CR_PLAN="$(DOOR_LIVE_ROW=1 rehearse delivered "$CR_DIR" 2> "$WORLD_ROOT/delivered.err")" || CR_RC=$?
+  CR_DIR="$(world_get rh-delivered rh_world delivered 2> "$WORLD_ROOT/delivered.err")/delivered" && CR_PLAN="$(cat "$CR_DIR/plan")" || CR_RC=1
 else
   CR_RC=127
 fi
-# physical, as the rehearsal and the check record them
-[ -d "$CR_DIR" ] && CR_DIR="$(cd "$CR_DIR" && pwd -P)" && CR_ROOT="$CR_DIR/project" && CR_LOG="$CR_DIR/rehearsal.log" \
+[ -d "$CR_DIR" ] && CR_ROOT="$CR_DIR/project" && CR_LOG="$CR_DIR/rehearsal.log" \
   && CR_REC="$CR_ROOT/.bionic/docs/record/wave-x"
 
 cr_ev_files() { (cd "$CR_REC" 2>/dev/null && for f in *; do case "$f" in *.md) ;; *) [ -f "$f" ] && /usr/bin/grep -qE '^(line|owed|run)/v1[|]' "$f" && printf '%s\n' "$f" ;; esac; done | paste -sd' ' -); }
@@ -105,10 +104,15 @@ cr_entry_part() {
     /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = inb && (t == "### The reviews") }
     inp { print }'
 }
-cr_proofs() { bash -c '. "$1/payload/scripts/lib/proof.sh" && proof_lines "$2" && { [ -z "$3" ] || awk -F"|" "$(proof_fact_awk)"'"'"'proof_fact() { print proof_fact_line() }'"'"' "$3"; }' \
-  _ "$BIONIC_SCRIPTS_DIR" "$1" "${2:-}" 2>/dev/null; }
+# cr_proofs <plan> -> its proof lines, its run's log read by the proof library, an archived plan's through its origin.
+# Written in one write, so a reader that stops at its first match (grep -q) never leaves a write unread under pipefail.
+cr_proofs() {
+  local o
+  o="$(bash -c '. "$1/payload/scripts/lib/proof.sh" && proof_lines "$2"' _ "$BIONIC_SCRIPTS_DIR" "$1" 2>/dev/null)"
+  [ -z "$o" ] || printf '%s\n' "$o"
+}
 cr_review_bullet() {
-  cr_proofs "$1" "$CR_REC/run.log" | awk -v r="$2" '
+  cr_proofs "$1" | awk -v r="$2" '
     /^proved: kind=review / {
       q = ""; rd = ""; res = ""; sc = ""; h = ""; at = ""; ev = ""
       for (i = 2; i <= NF; i++) {
@@ -180,7 +184,7 @@ if [ "$CR_RC" = 0 ] && [ -f "$CR_PLAN" ]; then
   expect_eq "CL-4 the release lands with the fix: its published event carries the line's release numbers commit" "yes" \
     "$(awk -F'|' '$2 == "ev=published" && $3 == "row=T5" && /\|numbers=[0-9a-f]{40}\|/ { f = 1 } END { if (f) print "yes" }' <(cr_lines))"
   expect_eq "CL-4b …and main merged the reviews part's commit, on the head the release check held (a kind=check line there, not result=fail)" "yes|yes|no" \
-    "$([ -n "$CL_PART" ] && [ "$CL_PART" = "$CL_MAIN" ] && echo yes)|$([ -n "$CL_REL" ] && cr_proofs "$CR_PLAN" "$CR_REC/run.log" | /usr/bin/grep -q "^proved: kind=check head=$CL_REL " && echo yes)|$(cr_proofs "$CR_PLAN" "$CR_REC/run.log" | /usr/bin/grep "^proved: kind=check head=${CL_REL:-none} " | tail -1 | /usr/bin/grep -q 'result=fail' && echo yes || echo no)"
+    "$([ -n "$CL_PART" ] && [ "$CL_PART" = "$CL_MAIN" ] && echo yes)|$([ -n "$CL_REL" ] && cr_proofs "$CR_PLAN" | /usr/bin/grep -q "^proved: kind=check head=$CL_REL " && echo yes)|$(cr_proofs "$CR_PLAN" | /usr/bin/grep "^proved: kind=check head=${CL_REL:-none} " | tail -1 | /usr/bin/grep -q 'result=fail' && echo yes || echo no)"
   expect_eq "CL-5 the user's reply approves that head: reply exit 0, and the run's approvals of release and merge-unproved (the fix landed past the whole run), asked of the proof library, name it" "0|$CL_REL|$CL_REL" \
     "$(cr_rc "the user's reply to the card at the fix's head" | tail -1)|$(for k in release merge-unproved; do cr_back cr_approved_head "$k"; done | paste -sd'|' -)"
   expect_eq "CL-6 close-out runs (exit 0) and lands the integrate row by one published event of the close kind, its row holding no status cell" "0|1|9|0" \
@@ -225,7 +229,7 @@ if cr_reached "SR-0"; then
   SR_A="$(/usr/bin/grep '^finding: 1 ' "$CR_REC/w-structure-whole-2.md" 2>/dev/null | awk '{ print $5 }')"
   SR_B="$(/usr/bin/grep '^finding: 1 ' "$CR_REC/w-adversarial-whole-2.md" 2>/dev/null | awk '{ print $5 }')"
   expect_eq "SR-1 the replay plants a second review, registered under adversarial, naming the fix row's site" "yes|$SR_A" \
-    "$(cr_proofs "$CR_PLAN" "$CR_REC/run.log" | /usr/bin/grep -q '^proved: kind=review .*evidence=record/wave-x/w-adversarial-whole-2.md question=adversarial ' && echo yes)|$SR_B"
+    "$(cr_proofs "$CR_PLAN" | /usr/bin/grep -q '^proved: kind=review .*evidence=record/wave-x/w-adversarial-whole-2.md question=adversarial ' && echo yes)|$SR_B"
   expect_contains "SR-1b …the site is a line of the library the fix answers" "payload/scripts/lib/said.sh:" "$SR_A"
   SR_AFTER="$(cr_part | awk '/^\$ / { c = $0; next } /^  rc=[0-9]+  \(the fix row says ready, / { f = 1; next } f && /^  rc=/ { print c }')"
   expect_contains "SR-2 commands follow the fix row's landing in the replay's log (read beside the moves)" "close-out.sh" "$SR_AFTER"
@@ -253,7 +257,7 @@ if [ -n "$(cr_rc 'the integrate row publishes the pull request')" ]; then
     "https://example.invalid/pull/1|$DOOR_BRANCH|main|publish|$PR_HEAD|$PR_HEAD|$PR_HEAD" \
     "$(cr_field "$PR_EV" url)|$(cr_field "$PR_EV" branch)|$(cr_field "$PR_EV" base)|$(cr_field "$PR_EV" by)|$(cr_field "$PR_EV" commit)|$(git -C "$CR_DIR/remote.git" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(cr_field "$(cr_part_event)" commit)"
   expect_eq "PR-5 the person's merge through it leaves main a merge commit of the reviews part's commit, whose parent is the head the release check held" "0|yes|yes" \
-    "$(cr_rc 'the person merges the pull request' | tail -1)|$([ "$(cr_field "$(cr_part_event)" commit)" = "$(git -C "$CR_ROOT" rev-parse --verify -q 'refs/heads/main^2' 2>/dev/null)" ] && echo yes)|$(cr_proofs "$CR_PLAN" "$CR_REC/run.log" | /usr/bin/grep -q "^proved: kind=check head=$(git -C "$CR_ROOT" rev-parse --verify -q 'refs/heads/main^2^1' 2>/dev/null) " && echo yes)"
+    "$(cr_rc 'the person merges the pull request' | tail -1)|$([ "$(cr_field "$(cr_part_event)" commit)" = "$(git -C "$CR_ROOT" rev-parse --verify -q 'refs/heads/main^2' 2>/dev/null)" ] && echo yes)|$(cr_proofs "$CR_PLAN" | /usr/bin/grep -q "^proved: kind=check head=$(git -C "$CR_ROOT" rev-parse --verify -q 'refs/heads/main^2^1' 2>/dev/null) " && echo yes)"
   PR_SUM="$(awk 'p && /[^[:space:]]/ { print; exit } $0 == "## Summary" { p = 1 }' "$CR_REC/pr-summary.md" 2>/dev/null)"
   PR_FACT="$(cr_out "the integrate row reads the pull request's facts" | awk 'p && /^- / { print; exit } $0 == "## Testing" { p = 1 }')"
   expect_eq "PR-7 the request's body holds the summary the orchestrator wrote beside the run's log and the facts pr-facts printed" "yes|yes" \
@@ -282,7 +286,7 @@ if cr_reached "EN-0"; then
     "$(printf '%s\n' "$EN_PART" | sed -n 1p)"
   expect_eq "EN-3 …and lists the failed review exactly as the plan registered it" "$EN_WANT" \
     "$([ -n "$EN_WANT" ] && printf '%s\n' "$EN_PART" | /usr/bin/grep -x -F -- "$EN_WANT")"
-  EN_PLAN_N="$(cr_proofs "$CR_PLAN" "$CR_REC/run.log" | /usr/bin/grep -c '^proved: kind=review ')"
+  EN_PLAN_N="$(cr_proofs "$CR_PLAN" | /usr/bin/grep -c '^proved: kind=review ')"
   EN_PLAN_N=$((EN_PLAN_N + $(cat "$CR_REC/run.log" 2>/dev/null | /usr/bin/grep -c '^run/v1|ev=waiver|')))
   expect_eq "EN-4 the part lists as many reviews and waivers as the run registers, its reviews and its waivers both in its log (it registers some)" "$EN_PLAN_N|yes" \
     "$(printf '%s\n' "$EN_PART" | /usr/bin/grep -c '^- ')|$([ "$EN_PLAN_N" -ge 1 ] && echo yes)"
@@ -318,7 +322,7 @@ if [ -f "$CR_ROOT/.bionic/config.yaml" ] && [ -s "$CR_LOG" ]; then
   expect_eq "RE-1 the config declares the sandbox's release check, the file its repository commits" \
     "bash tests/lib/release-check.sh|tests/lib/release-check.sh" \
     "${RE_CMD% *}|$(git -C "$CR_ROOT" ls-files tests/lib/release-check.sh)"
-  RE_SEEN="$(door_seen | /usr/bin/grep -F "script=$CR_DIR/" | /usr/bin/grep -c '/tests/lib/release-check\.sh$')"
+  RE_SEEN="$(cat "$CR_DIR/door-seen" 2>/dev/null | /usr/bin/grep -F "script=$CR_DIR/" | /usr/bin/grep -c '/tests/lib/release-check\.sh$')"
   expect_eq "RE-2 the sandbox's own copy of the check ran (its sentinel holds a run of it)" "yes" \
     "$([ "${RE_SEEN:-0}" -ge 1 ] && echo yes)"
   RE_LOGS="$(cat "$CR_REC"/release-check-*.log 2>/dev/null | /usr/bin/grep '^command: ')"
@@ -429,11 +433,11 @@ fi
 section "§SINGLE: the single-rigor run reaches the Verify gate, its criterion discharged by the walk"
 # fails-when: the single-rigor state does not build, is not rigor: single at current: 5 with the build's criterion
 # discharged by the walk under the critic's verdict, or the evidence review is registered on another row than the critic's.
-SG_DIR="$WORLD_ROOT/single-verify"; SG_RC=0; SG_PLAN=""
+SG_DIR=""; SG_RC=0; SG_PLAN=""
 if [ "$CR_LOADED" = 1 ]; then
   # planted busy (load 14 on 8 cores): a rehearsed landing's verdict never turns on the load
-  SG_PLAN="$(BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES=14 BIONIC_PROBE_BUSY_CORES_5M=14 \
-    rehearse single-verify "$SG_DIR" 2> "$WORLD_ROOT/single-verify.err")" || SG_RC=$?
+  SG_DIR="$(BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES=14 BIONIC_PROBE_BUSY_CORES_5M=14 \
+    world_get rh-single-verify rh_world single-verify 2> "$WORLD_ROOT/single-verify.err")/single-verify" && SG_PLAN="$(cat "$SG_DIR/plan")" || SG_RC=1
 else
   SG_RC=127
 fi

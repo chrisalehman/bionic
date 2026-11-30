@@ -44,7 +44,7 @@ row_whole() {
   case "$(printed_row)" in '| 01 | — | `wave-01-fixture.plan.md` | `wave-01-fixture.spec.md`, `.requirements.md` | — | '*", main @ $(fixture_git "$1" rev-parse --short main) |") echo yes ;; *) echo no ;; esac
 }
 
-T78="$(mk_fixture t78a)"; advance_to "$T78" 8
+T78="$(co_fixture t78a)"; advance_to "$T78" 8
 epic_planned_first > "$T78/$EPIC_REL"
 EPIC_SUM78="$(sha_of "$T78/$EPIC_REL")"
 expect_eq "78.0: the extractor reads both tables: wave 00 is one shipped row and no planned one, wave 01 one planned row and no shipped one" "1/0/1/0" \
@@ -61,7 +61,7 @@ run_close "$T78" run
 expect_eq "78.2e: a second run prints no second row and leaves the epic plan as it was" "0/$EPIC_SUM78" "$(printed_row | wc -l | tr -d ' ')/$(sha_of "$T78/$EPIC_REL")"
 
 # fails-when: the epic row names the local main, which the remote's merge has moved past.
-T89R="$(mk_fixture t89r)"; advance_to "$T89R" 8
+T89R="$(co_fixture t89r)"; advance_to "$T89R" 8
 git init -q --bare "$SANDBOX/t89r-remote.git" && fixture_git "$T89R" remote add origin "$SANDBOX/t89r-remote.git" \
   && fixture_git "$T89R" push -q origin main wave/01-fixture >/dev/null 2>&1 \
   && git clone -q -b main "$SANDBOX/t89r-remote.git" "$SANDBOX/t89r-clone" >/dev/null 2>&1 \
@@ -72,7 +72,7 @@ run_close "$T89R" run
 expect_eq "89.1: with local main one commit behind the remote's merge, the epic row names the remote's commit, not the local one" "0|yes|no" \
   "$CO_RC|$(contains "$(printed_row)" ", main @ $T89R_REMOTE |")|$(contains "$(printed_row)" "@ $T89R_LOCAL |")"
 
-T78C="$(mk_fixture t78c)"; advance_to "$T78C" 8
+T78C="$(co_fixture t78c)"; advance_to "$T78C" 8
 epic_planned_first | awk '/^## Waves — shipped/ { exit } { print }' > "$T78C/$EPIC_REL"
 EPIC_C_SHA="$(sha_of "$T78C/$EPIC_REL")"
 run_close "$T78C" run
@@ -81,7 +81,7 @@ expect_eq "78.3b: run closes rc 0, the plan reads closed, and the epic plan is w
 expect_eq "78.3e: …the output holds the row, and the header of the table to add it to" "yes/yes" \
   "$(row_whole "$T78C")/$(contains "$CO_OUT" "| wave | version | plan | spec / requirements | ADRs | shipped |")"
 
-T78D="$(mk_fixture t78d)"; advance_to "$T78D" 8
+T78D="$(co_fixture t78d)"; advance_to "$T78D" 8
 awk '$0 == "canonical_sdlc_version: 14" { $0 = "canonical_sdlc_version: 15" } /^## / { s = ($0 == "## SDLC State") } !s' \
   "$T78D/$EPIC_REL" > "$T78D/epic.15" && mv "$T78D/epic.15" "$T78D/$EPIC_REL"
 mkdir -p "$T78D/.bionic/docs/record/epic-fx"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' > "$T78D/.bionic/docs/record/epic-fx/run.log"
@@ -103,14 +103,14 @@ mk_spec() {
 }
 SPEC_KEY="spec: specs/epic-fx/wave-01-fixture.spec.md"
 
-T86="$(mk_fixture t86a)"; advance_to "$T86" 8
+T86="$(co_fixture t86a)"; advance_to "$T86" 8
 set_plan_keys "$T86" "$SPEC_KEY" "-"
 mk_spec "$T86" "adrs: adrs/epic-fx/adr-040-first-thing.md · adrs/epic-fx/adr-041-second-thing.md"
 run_close "$T86" run
 expect_eq "86.0: run exits 0" "0" "$CO_RC"
 expect_eq "86.1: the ADRs cell reads the spec's two ADRs, numbers joined by a comma" "040, 041" "$(printed_adr_cell)"
 
-T86B="$(mk_fixture t86b)"; advance_to "$T86B" 8
+T86B="$(co_fixture t86b)"; advance_to "$T86B" 8
 set_plan_keys "$T86B" "$SPEC_KEY" "-"
 mk_spec "$T86B" "-"
 /usr/bin/grep -v '^adrs:' "$T86B/$PLAN_REL" > "$T86B/plan.tmp" && mv "$T86B/plan.tmp" "$T86B/$PLAN_REL"
@@ -121,13 +121,13 @@ expect_eq "86.2a: a wave with no adrs: in spec or plan is refused (rc 2), naming
 expect_eq "86.2b: …no placeholder was written: the epic table carries no wave 01 row, and nothing else changed" "0/yes" \
   "$(printed_row | wc -l | tr -d ' ')/$([ "$PRE_86B" = "$(presence_state "$T86B")/$(sha_of "$T86B/$PLAN_REL")/$(sha_of "$T86B/$EPIC_REL")" ] && echo yes || echo no)"
 
-T86C="$(mk_fixture t86c)"; advance_to "$T86C" 8
+T86C="$(co_fixture t86c)"; advance_to "$T86C" 8
 set_plan_keys "$T86C" "$SPEC_KEY" "adrs: adrs/epic-fx/adr-039-from-the-plan.md"
 mk_spec "$T86C" "-"
 run_close "$T86C" run
 expect_eq "86.3: a spec without adrs: falls back to the plan's adrs:" "039" "$(printed_adr_cell)"
 
-T86D="$(mk_fixture t86d)"; advance_to "$T86D" 8
+T86D="$(co_fixture t86d)"; advance_to "$T86D" 8
 set_plan_keys "$T86D" "-" "adrs: adrs/epic-fx/adr-038-from-the-plan.md"
 run_close "$T86D" run
 expect_eq "86.4: a plan whose spec file is not on disk falls back to the plan's adrs:" "038" "$(printed_adr_cell)"
@@ -139,7 +139,7 @@ TS_SID_A="closeout-suite-session-a1a1a1a1"
 TS_SID_B="closeout-suite-session-b2b2b2b2"
 
 
-P5="$(mk_fixture p5)"; advance_to "$P5" 8
+P5="$(co_fixture p5)"; advance_to "$P5" 8
 plant_tmp_session "$P5" "$TS_SID_A"
 plant_tmp_session "$P5" "$TS_SID_B"
 
@@ -170,7 +170,7 @@ expect_eq "5.5: tmp-wiped: names the total scanned" "yes" \
 
 
 TS_SID_D="closeout-suite-session-d4d4d4d4"
-P6="$(mk_fixture p6)"; advance_to "$P6" 8
+P6="$(co_fixture p6)"; advance_to "$P6" 8
 plant_tmp_session "$P6" "$TS_SID_A"
 plant_tmp_session "$P6" "$TS_SID_D"
 # TS_SID_D is never registered, so it reads dead.
@@ -184,7 +184,7 @@ done
 expect_eq "5.9: .bionic/tmp/ is empty afterwards — nothing here is live" "0" "$(tmp_entries "$P6")"
 
 
-P7="$(mk_fixture p7)"; advance_to "$P7" 8
+P7="$(co_fixture p7)"; advance_to "$P7" 8
 for c in workspaces gate; do
   for s in "$TS_SID_A" "$TS_SID_B" "$TS_SID_D"; do
     printf '%s state for %s\n' "$c" "$s" > "$P7/.bionic/tmp/$c-$s.state"
@@ -206,7 +206,7 @@ section "§SCRATCH — REQ-8 (AC-8.4): the wipe removes nothing a live agent own
 # The scratch folders are keyed by no state class; C is live as §5's B, D unregistered and dead.
 # fails-when: after the wipe, a file under a live session's scratch folder, or under a live agent of A's, is gone.
 TS_SID_C="closeout-suite-session-c3c3c3c3"
-P8="$(mk_fixture p8)"; advance_to "$P8" 8
+P8="$(co_fixture p8)"; advance_to "$P8" 8
 for sc in "$TS_SID_C/w-c/keep.txt" "$TS_SID_A/w-live/notes.txt" "$TS_SID_A/w-gone/old.txt" "$TS_SID_D/w-d/old.txt"; do
   mkdir -p "$P8/.bionic/tmp/scratch/${sc%/*}" && printf 'scratch of %s\n' "$sc" > "$P8/.bionic/tmp/scratch/$sc"
 done
@@ -246,19 +246,19 @@ land_plant() {  # <project> -> a ready and a queue landing for T1, a git landing
   printf 'run/v1|ev=published|row=T2|commit=%s|kind=git|by=-|why=-|at=2026-10-06T10:40:00Z\n' "$LAND_C" >> "$rec"
   seal_fixture "$1/$PLAN_REL" "$rec"
 }
-PLD="$(mk_fixture landings1)"; advance_to "$PLD" 8
+PLD="$(co_fixture landings1)"; advance_to "$PLD" 8
 land_plant "$PLD"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PLD" run
 expect_eq "LAND-1 run exits 0 over a run whose landing record holds two landings" "0" "$CO_RC"
 expect_nonempty "LAND-3 precondition: the extractor finds lines under the heading" "$(land_section "$PLD/$CONT_REL")"
 expect_eq "LAND-5 …and the heading sits after ## Deferrals and before the Resume instruction" "yes" \
   "$(awk '/^## Deferrals$/ { a = NR } /^## Landings$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PLD/$CONT_REL")"
-PLZ="$(mk_fixture landings2)"; advance_to "$PLZ" 8
+PLZ="$(co_fixture landings2)"; advance_to "$PLZ" 8
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PLZ" run
 expect_eq "LAND-7 a run whose plan lands rows and holds no landing record exits 0, its continuation the unmeasured line and no row" \
   "0|landings: unmeasured — the landing record holds no line/v1 events" \
   "$CO_RC|$(land_section "$PLZ/$CONT_REL")"
-PLE="$(mk_fixture landings3)"; advance_to "$PLE" 8
+PLE="$(co_fixture landings3)"; advance_to "$PLE" 8
 land_plant "$PLE"
 mkdir -p "$PLE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Resume instruction\n\nedited by a person\n' > "$PLE/$CONT_REL"
@@ -269,7 +269,7 @@ ln -s "$REPO_ROOT/payload/scripts/card.sh" "$LAND_MUT/scripts/card.sh"
 sed 's/^\$(co_landings_section)$//' "$SCRIPT" > "$LAND_MUT/scripts/close-out.sh"
 expect_eq "LAND-mut0 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
   "$(diff "$SCRIPT" "$LAND_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-PLM="$(mk_fixture landings4)"; advance_to "$PLM" 8
+PLM="$(co_fixture landings4)"; advance_to "$PLM" 8
 land_plant "$PLM"
 ( cd "$PLM" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
     BIONIC_GATE_DIR="$LAND_GATE" bash "$LAND_MUT/scripts/close-out.sh" "$PLM/$PLAN_REL" run ) > "$SANDBOX/land-mut.out" 2>&1
@@ -283,7 +283,7 @@ cf_branch() {  # <project> -> the branch: line close-out's closed-form prints
   run_close "$1" closed-form
   printf '%s\n' "$CO_OUT" | /usr/bin/grep -m1 '^branch: '
 }
-PCW="$(mk_fixture closed-wave)"
+PCW="$(co_fixture closed-wave)"
 expect_eq "CLOSED-0 precondition: the wave branch is merged into main" "yes" \
   "$(git -C "$PCW" merge-base --is-ancestor wave/01-fixture main && echo yes || echo no)"
 expect_eq "CLOSED-1 a merged wave: the closed form says merged into main" "branch: wave/01-fixture merged into main." "$(cf_branch "$PCW")"

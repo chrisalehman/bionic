@@ -49,7 +49,7 @@ rt_facts_state clean
 
 section "§SEALED: every verb and landing of the rehearsed run leaves its log the tool's copy, and its gate reads no change"
 # fails-when: a writer of the run's log, a verb or a landing, writes a line outside the appender, so the log is not its copy.
-SE="$WORLD_ROOT/clean/copies"; SE_GATE() { jq -n --arg s "$WORLD_SID" --arg c "$RT_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse",
+SE="$RT_DIR/copies"; SE_GATE() { jq -n --arg s "$WORLD_SID" --arg c "$RT_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse",
   tool_name:"Bash", tool_input:{command:"git commit -m x"}}' | (cd "$RT_ROOT" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR= \
   bash "$RT_ROOT/hooks/bash-walls.sh" 2>&1 >/dev/null) | head -1; }
 expect_eq "SE-1 the build row's landing left the run's log its copy" "the build row says ready|same" "$(/usr/bin/grep '^the build row says ready|' "$SE")"
@@ -67,7 +67,7 @@ expect_eq "GA-1 a share of 1% under 30% used admits nothing: rehearse stops (exi
 expect_contains "GA-1b …at the build row's ready, whose carry never ended, read from its line, not its exit" "the build row says ready did not land: UNCARRIED T1 " "$(cat "$WORLD_ROOT/full.err")"
 
 section "§WORLDS: a world is built once a run, read-only, and each asker's copy reads as the build does"
-# fails-when: world_relocate leaves out the worktree repair, so the copy's tree is the store's; world_get's lock is dropped, so two askers build one name twice; a failed build is built again; the runner hands its suites no store or cannot remove it.
+# fails-when: world_relocate leaves out the worktree repair, so the copy's tree is the store's; a worktree whose folder is gone stops the copy; world_get's lock is dropped, so two askers build one name twice; a failed build is built again; the runner hands its suites no store or cannot remove it.
 . "$(dirname "$0")/lib/worlds.sh"
 WD_COUNT="$WORLD_ROOT/wd-built"; export WD_COUNT
 wd_slow() { printf 'x\n' >> "$WD_COUNT"; sleep 1; git init -q "$1/r"; }
@@ -96,6 +96,10 @@ expect_eq "WO-3 the door world with a row's tree is built and copied (exit 0)" "
 expect_contains "WO-3b the build reads its row's tree at its own root, on the row's branch" "<W>/door/.worktrees/T1 rc=0" "$WD_FRESH"
 expect_contains "WO-3c …and the row's status from its log" "branch=wt/T1" "$WD_FRESH"
 expect_eq "WO-3d the copy reads the same through the same reader, its own root for the build's" "$WD_FRESH" "$(wd_read "$WD_C")"
+wd_gone() { wd_door "$1" && rm -rf "$1/door/.worktrees/T1"; }
+WD_G="$(BIONIC_TEST_WORLDS="$WD_S" world_get gone wd_gone 2>&1)"; WD_GR=$?
+expect_eq "WO-3e a world holding a row tree git lists with its folder gone is copied (exit 0) and reads as its build" \
+  "0|$(wd_read "$(echo "$WD_S"/gone.*/world)")" "$WD_GR|$(wd_read "$WD_G")"
 
 wd_store fail
 WD_F1="$(BIONIC_TEST_WORLDS="$WD_S" world_get broken wd_fail 2>&1)"; WD_F1R=$?

@@ -25,10 +25,10 @@ setup_section "the door fixture, built once"
 
 DC=""; DC_BASE=""
 if [ "$DC_LOADED" = 1 ]; then read -r DC DC_BASE <<EOF
-$(door_world "$WORLD_ROOT/door")
+$(door_get)
 EOF
 fi
-echo "door_world: ${DC:-<nothing>} at ${DC_BASE:-<none>}"
+echo "door_get: ${DC:-<nothing>} at ${DC_BASE:-<none>}"
 if [ "$DC_LOADED" != 1 ] || [ -z "$DC" ] || [ ! -d "$DC/.git" ]; then
   finish
 fi
