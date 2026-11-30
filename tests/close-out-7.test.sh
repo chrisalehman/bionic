@@ -1,9 +1,5 @@
 #!/bin/bash
-# tests/close-out-7.test.sh — payload/scripts/close-out.sh, part 7: §NEIGHBOUR.
-#
-# Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
-#
-# Usage: bash tests/close-out-7.test.sh
+# tests/close-out-7.test.sh — payload/scripts/close-out.sh, part 7: §NEIGHBOUR. Helpers: tests/close-out.prelude.sh.
 
 set -uo pipefail
 
@@ -12,9 +8,6 @@ set -uo pipefail
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "§NEIGHBOUR — a live neighbour's load record outlives a close-out, counted among the spared, and its typed words are still taken"
-# Two sessions share one root, each with a load record and a roster. A closes out; B is live the way close-out-2 §5
-# proves a neighbour live (a real process named in a session file under the sandboxed home) and typed words in its
-# transcript, which lib/said.sh `user_said` reads only while B's load record stands.
 # fails-when: the load record is in no owned class, so the wipe removes B's and counts it nowhere.
 NB_A="closeout-suite-session-a5a5a5a5"; NB_B="closeout-suite-session-b6b6b6b6"
 PNB="$(mk_fixture neighbour)"; advance_to "$PNB" 8
@@ -27,7 +20,7 @@ mkdir -p "$SB_HOME/.claude/sessions"
 jq -nc --arg sid "$NB_B" --argjson pid "$NB_PID" --arg cwd "$PNB" '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "$SB_HOME/.claude/sessions/$NB_B.json"
 NB_T="$SB_HOME/.claude/projects/$(cd "$PNB" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$NB_B.jsonl"; mkdir -p "${NB_T%/*}"
 jq -c '.message.content = "keep the neighbour running please"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" > "$NB_T"
-nb_said() {  # <words> -> user_said's status and SAID_SESSION, asked as B in B's root
+nb_said() {  # <words> -> user_said status and SAID_SESSION, as B
   ( cd "$PNB" && CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$NB_B" \
       bash -c '. "$1/said.sh" || exit 9; user_said "$2"; printf "%s|%s" "$?" "$SAID_SESSION"' _ "$REPO_ROOT/payload/scripts/lib" "$1" )
 }
