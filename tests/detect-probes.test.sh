@@ -33,13 +33,11 @@ FIX_DUP="${FIX_DIR}/installed-plugins-dup.json"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home"
 
-# PATH is REPLACED (never prefixed), so the real `claude` is unreachable.
 BASE_BIN="$TMP/base-bin"
 mkdir -p "$BASE_BIN"
 for real in bash sh env cat grep sed awk mkdir rm cp mv chmod ls tr head tail sort uniq wc jq; do
   p="$(command -v "$real" 2>/dev/null)" && ln -sf "$p" "${BASE_BIN}/${real}" 2>/dev/null
 done
-# The same bin dir minus jq, built by deleting one link, so the two lanes cannot drift.
 NOJQ_BIN="$TMP/nojq-bin"
 mkdir -p "$NOJQ_BIN"
 for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${NOJQ_BIN}/${f##*/}" 2>/dev/null; done
@@ -59,7 +57,6 @@ probe_run() {
     bash -c '. "$1"; shift; "$@"' _ "$DETECT_SH" "$@" 2>/dev/null
 }
 
-# Same, but keeps the exit status in P_ST and stderr in P_ERR.
 probe_run_st() {
   local -a envs=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
@@ -83,13 +80,11 @@ expect_eq "…and so is a dependency in the same listing (not a bionic-only pars
   "load-state=loaded error=-" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $FIX_HEALTHY" -- detect_plugin_load_state superpowers@bionic)"
 
-# THE ROW THIS SUITE EXISTS FOR: installed, green, and loading nothing.
 
 expect_eq "a plugin the listing does not name is absent, not unknown" \
   "load-state=absent error=-" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $FIX_HEALTHY" -- detect_plugin_load_state nosuch@bionic)"
 
-# Whole-token match: a longer id that CONTAINS a listed one is still absent.
 expect_eq "'bionic@bionic-extras' is not 'bionic@bionic' (id matched whole, not by prefix)" \
   "load-state=absent error=-" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $FIX_HEALTHY" -- detect_plugin_load_state bionic@bionic-extras)"
@@ -107,7 +102,6 @@ expect_eq "one-line rendering: a plugin it does not name is absent" \
   "load-state=absent error=-" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $FIX_F12_HEALTHY" -- detect_plugin_load_state nosuch@bionic)"
 
-# A listing with no `❯` glyph is still a listing.
 sed 's/❯ //' "$FIX_F12_HEALTHY" > "$TMP/noglyph.txt"
 expect_eq "a glyphless one-line listing is still read, not called garbage" \
   "load-state=loaded error=-" \
@@ -146,17 +140,14 @@ expect_match "an unrecognized status word is unknown, never loaded" \
   "load-state=unknown *" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/oddstatus.txt" -- detect_plugin_load_state bionic@bionic)"
 
-# Installed and switched off: not a failure, not loaded, so unknown.
 printf '  ❯ bionic@bionic  0.1.0  user  Status: ✘ disabled\n' > "$TMP/disabled.txt"
 DIS="$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/disabled.txt" -- detect_plugin_load_state bionic@bionic)"
 expect_match "an installed-but-disabled plugin is unknown, never loaded" "load-state=unknown *" "$DIS"
 
-# Named but statusless (truncated output) is not the same as enabled.
 printf 'Installed plugins:\n\n  ❯ bionic@bionic\n    Version: 0.1.0\n' > "$TMP/nostatus.txt"
 NOSTATUS="$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/nostatus.txt" -- detect_plugin_load_state bionic@bionic)"
 expect_match "an entry with no Status line is unknown, never loaded" "load-state=unknown *" "$NOSTATUS"
 
-# A neighbouring block's status must not be read as ours (block format).
 { printf 'Installed plugins:\n\n  ❯ bionic@bionic\n    Status: ✔ enabled\n\n'
   printf '  ❯ other@elsewhere\n    Status: ✘ failed to load\n'
   printf '    Error: Dependency "nope@nope" is not installed\n'; } > "$TMP/twoblocks.txt"
@@ -167,13 +158,11 @@ expect_eq "block format: …and the neighbour keeps its own status and error" \
   'load-state=failed error=Dependency "nope@nope" is not installed' \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/twoblocks.txt" -- detect_plugin_load_state other@elsewhere)"
 
-# `failed to load` with no Error: line beneath it — the state is still known.
 printf '  ❯ bionic@bionic  0.1.0  user  Status: ✘ failed to load\n' > "$TMP/failed-bare.txt"
 expect_eq "a failure with no Error line beneath it still reports failed, error=-" \
   "load-state=failed error=-" \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/failed-bare.txt" -- detect_plugin_load_state bionic@bionic)"
 
-# An Error line belonging to the NEXT plugin must not be attributed to ours.
 { printf '  ❯ bionic@bionic  0.1.0  user  Status: ✔ enabled\n'
   printf '  ❯ other@elsewhere  1.0.0  user  Status: ✘ failed to load\n'
   printf '    Error: Dependency "nope@nope" is not installed\n'; } > "$TMP/twoplugins.txt"
@@ -196,7 +185,6 @@ expect_true "detect.sh names 'claude plugin list' as the seam's default" \
 EMPTY_SEAM="$(probe_run BIONIC_PLUGIN_LIST_CMD="" -- detect_plugin_load_state bionic@bionic)"
 expect_match "an explicitly-empty seam reaches the empty-command guard" \
   "load-state=unknown *" "$EMPTY_SEAM"
-# An empty seam must not fall back to the real listing.
 expect_no_match "…and never falls back to the shipped default command" \
   "*claude plugin list*" "$EMPTY_SEAM"
 
@@ -280,11 +268,9 @@ section "Group 6b: detect_plugin_duplicates is BOUNDED, by the same runner (A-6.
 SLOWJQ_BIN="$TMP/slowjq-bin"
 mkdir -p "$SLOWJQ_BIN"
 for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${SLOWJQ_BIN}/${f##*/}" 2>/dev/null; done
-# `sleep` is what the bound polls with; without it `detect_bounded` degrades to an unbounded `wait`.
 SLEEP_REAL="$(command -v sleep 2>/dev/null)"
 [ -n "$SLEEP_REAL" ] && ln -sf "$SLEEP_REAL" "${SLOWJQ_BIN}/sleep"
 
-# A jq that stalls on the duplicates program only; every other jq call is the real one.
 JQ_REAL="$(command -v jq 2>/dev/null)"
 rm -f "${SLOWJQ_BIN}/jq"
 cat > "${SLOWJQ_BIN}/jq" <<STUB
@@ -348,7 +334,6 @@ expect_eq "the fork fixture's directory-source path comes back verbatim" \
 probe_run_st BIONIC_INSTALLED_PLUGINS_FILE="$FORK_REG" BIONIC_KNOWN_MARKETPLACES_FILE="$FORK_MP" -- detect_marketplace_source_path
 expect_eq "…and exits 0 when registered" "0" "$P_ST"
 
-# A git-source entry has no `path` at all — `source.repo` is what comes back.
 GIT_MP="$TMP/mp-source-git-known.json"
 jq -n --arg name "$FORK_NAME" \
   '{($name): {source: {source: "github", repo: "example/bionic"}}}' > "$GIT_MP"
@@ -356,7 +341,6 @@ expect_eq "a git feed with no path hands back the repo slug instead" \
   "example/bionic" \
   "$(probe_run BIONIC_INSTALLED_PLUGINS_FILE="$FORK_REG" BIONIC_KNOWN_MARKETPLACES_FILE="$GIT_MP" -- detect_marketplace_source_path)"
 
-# UNREGISTERED, every way that can be true: absent file, no matching entry, no jq.
 probe_run_st BIONIC_INSTALLED_PLUGINS_FILE="$FORK_REG" BIONIC_KNOWN_MARKETPLACES_FILE="$TMP/no-such-mp-registry.json" -- detect_marketplace_source_path
 expect_eq "an absent registry is unregistered: empty stdout" "" "$P_OUT"
 expect_eq "…and exit 1" "1" "$P_ST"
@@ -398,7 +382,6 @@ section "Group 6d: the bound's own noise, and the bound without a group (T22)"
 T22_BIN="$TMP/t22-bin"
 mkdir -p "$T22_BIN"
 for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${T22_BIN}/${f##*/}" 2>/dev/null; done
-# The bound polls with `sleep`, reads the job's group with `ps`, and the arms time themselves with `date`.
 for _t22_extra in sleep ps date; do
   _t22_p="$(command -v "$_t22_extra" 2>/dev/null)" \
     && ln -sf "$_t22_p" "${T22_BIN}/${_t22_extra}" 2>/dev/null
@@ -585,7 +568,6 @@ am_fixture both yes yes
 expect_eq "both: the override and the directory on one line" \
   "env:auto-memory override=.claude/settings.json dir=$AM_HOME/projects/$(am_slug "$AM_ROOT")/memory files=2" "$(am_probe)"
 
-# The local file outranks the shared one.
 am_fixture local-wins yes no
 printf '{"env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}}\n' > "$AM_ROOT/.claude/settings.local.json"
 expect_eq "a local \"1\" over a shared \"0\" is no override" \
