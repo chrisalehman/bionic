@@ -103,10 +103,10 @@ printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}
 export CLAUDE_CONFIG_DIR="$FC_CFG"; SAID_CFG="$FC_CFG"
 FC_TX="$FC_PROJ/$SID.jsonl"
 FC_FX="${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move"
-fc_typed() {  # <prompt>... -> the transcript holds each as a typed prompt of this session
+fc_typed() {  # <prompt>... -> the transcript holds each as a typed prompt of this session, stamped after every card and ask the suite draws, as a reply to one is
   local t
   cat "$FC_FX/frame.jsonl" > "$FC_TX"
-  for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$FC_FX/typed.jsonl" >> "$FC_TX"; done
+  for t in "$@"; do jq -c --arg t "$t" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z"' "$FC_FX/typed.jsonl" >> "$FC_TX"; done
 }
 FC_WD='all default'
 FC_WR='all recommended'
