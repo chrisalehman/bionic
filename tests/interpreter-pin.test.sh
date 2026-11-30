@@ -1,47 +1,14 @@
 #!/bin/bash
-# tests/interpreter-pin.test.sh — the interpreter pin, the environment stamp, and the
-# runner's stderr-strict arm.
-#
-# WHAT THE PIN IS. Every payload script and hook pins `#!/bin/bash` — bash 3.2 on a Mac —
-# and the CLI runs a hook by path, so the shebang chooses the interpreter. The suites,
-# though, type `bash "$HOOK"`, which picks up whatever `bash` is first on PATH: Homebrew
-# 5.3 on this machine. A green run the default way therefore proved the payload under an
-# interpreter it is never executed with (ADR-001, "one interpreter: the shebang is the
-# contract"). `tests/run.sh` now launches every child with a one-entry LAUNCH DIRECTORY
-# first on PATH whose only entry is `bash -> /bin/bash`; the rest of PATH is the caller's
-# own, so `jq`, `git` and `claude` still resolve exactly where they did.
-#
-# ITS NAME IS "THE INTERPRETER PIN", never "the PATH shim" (design ledger now-4: v1 wave 0
-# deletes an unrelated omnigent piece by that name, and two mechanisms sharing one name is
-# how a reader ends up reading the wrong file).
-#
-# WHY A SUITE OF ITS OWN. A verification instrument must be proven to CATCH what it exists
-# to catch. §3 plants two constructs that are MEASURED divergences between 3.2 and 5.x —
-# not guesses:
-#
-#   (a) the quoted-`$( )`-inside-`case` leak: 3.2's parser ends the command substitution at
-#       the first `)` of a `case` pattern and leaks the remainder as literal text, so the
-#       function returns garbage and exits 0 — a green for the wrong reason;
-#   (b) the here-string temporary-assignment divergence (research-code-map §4.e, measured
-#       there for the first time): in `VAR=x cmd <<< "$(f)"` the temporary assignment IS in
-#       effect while the here-string's command substitution expands under 3.2 and is NOT
-#       under 5.3, so `f` runs under the stripped PATH and the here-string arrives empty.
-#
-# Each planted suite asserts the 5.x answer. Driven through the pinned runner both go RED;
-# run directly under the machine's other interpreter both go GREEN. A pin that stopped
-# pinning would show up here as two suites that quietly started passing.
-#
-# THE SECOND INTERPRETER IS DISCOVERED, NOT ASSUMED. Rows that need a bash whose version
-# differs from /bin/bash's are SKIPPED, loudly and by name, on a host that has only one —
-# a Linux box where /bin/bash is 5.x has nothing to compare against, and a row that cannot
-# be driven must say so rather than pass.
-#
-# HERMETIC. Every runner drive below is against a SCRATCH TREE (the shipped tests/run.sh,
-# byte for byte, over a tests/ directory holding only this suite's own probe files — the
-# roster is derived from the directory, so nothing needs rewriting) under this suite's own
-# mktemp root, with the pressure ring and clock pinned. Nothing here runs the real roster —
-# that would recurse into this very file.
-#
+# tests/interpreter-pin.test.sh — the interpreter pin, the environment stamp, and the runner's stderr-strict arm.
+# Every payload script pins `#!/bin/bash` (3.2 on a Mac) and a hook runs by path, but suites type `bash "$HOOK"`, which
+# takes whatever bash is first on PATH. `tests/run.sh` launches every child with a one-entry directory first on PATH
+# (`bash -> /bin/bash`) and leaves the rest of PATH as the caller's.
+# §3 plants two measured 3.2-vs-5.x divergences, each asserting the 5.x answer: red through the pinned runner, green
+# under the other interpreter: (a) a quoted `$( )` inside `case`, where 3.2 ends the substitution at the first `)`;
+# (b) `VAR=x cmd <<< "$(f)"`, where 3.2 applies the temporary assignment while the here-string expands and 5.3 does not.
+# The second interpreter is discovered: rows needing a bash whose version differs from /bin/bash's skip, by name, on a
+# host with one bash. Hermetic: every runner drive is over a scratch tree holding the shipped tests/run.sh and this
+# suite's own probe files, so nothing runs the real roster.
 # Usage: bash tests/interpreter-pin.test.sh
 
 set -uo pipefail
@@ -54,14 +21,12 @@ SKIPPED=0
 skip() { SKIPPED=$((SKIPPED + 1)); echo "SKIP: $1"; [ -n "${2:-}" ] && echo "      $2"; return 0; }
 
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/interpreter-pin-test.XXXXXX")"
-trap 'chmod -R -N "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"' EXIT   # an ACL row's entry never outlives the run (T57)
+trap 'chmod -R -N "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"' EXIT
 
 SYS_BASH="/bin/bash"
 SYS_VER="$("$SYS_BASH" -c 'echo "$BASH_VERSION"' 2>/dev/null)"
 
-# The other interpreter, if this host has one: any bash whose $BASH_VERSION differs from
-# /bin/bash's. Homebrew's is looked at first because that is what this machine has; the
-# rest of the search is whatever `type -ap` can see.
+# The other interpreter: any bash whose $BASH_VERSION differs from /bin/bash's, Homebrew's first.
 find_alt_bash() {
   local c v
   for c in /opt/homebrew/bin/bash /usr/local/bin/bash $(type -ap bash 2>/dev/null); do
@@ -84,17 +49,8 @@ fi
 echo "=== interpreter-pin: /bin/bash is ${SYS_VER:-unknown}; other interpreter: ${ALT_BASH:-none} ${ALT_VER}"
 echo ""
 
-# ── the scratch tree
-# The shipped runner, byte for byte. Same layout the runner resolves against: it derives
-# $REPO from its own path and sources $REPO/payload/scripts/lib/resources.sh, and
-# tests/lib/resolve-roots.sh sits beside it.
-#
-# THE ROSTER IS THE TREE (fixit 1.5.1). The runner derives its roster from the tests/
-# directory it is run in, so a drive's roster is exactly the probe files planted below
-# and no rewrite is needed — the copy is the shipped file, unedited. These trees carry
-# no tests/lib/assert.sh, so the roster wall's framework half is inert here and the
-# probes are raw interpreter probes rather than framework clients, which is what they
-# have to be: §3 runs two of them directly under a second interpreter.
+# ── the scratch tree: the shipped runner byte for byte; its roster is the tests/ directory, and no framework half is
+# present, so the probes are raw interpreter probes.
 mk_tree() {  # mk_tree <dir>
   local dir="$1"
   mkdir -p "$dir/tests/lib" "$dir/payload/scripts/lib"
@@ -103,11 +59,8 @@ mk_tree() {  # mk_tree <dir>
   cp "$REPO"/payload/scripts/lib/*.sh "$dir/payload/scripts/lib/" 2>/dev/null
 }
 
-# drive <tree> <mode|""> — run the scratch runner with the ALTERNATE interpreter first on
-# PATH (the hostile case: a foreign `bash` is what `bash tests/…` would otherwise pick),
-# leaving DRV_OUT and DRV_RC behind. The pin marker is unset first: this very suite may be
-# running under the real runner, which exports it, and an inherited marker would make the
-# hand-run rows below vacuous.
+# drive <tree> <mode|""> — run the scratch runner with the ALTERNATE interpreter first on PATH, leaving DRV_OUT and
+# DRV_RC. The pin marker is unset first: an inherited one would make the hand-run rows vacuous.
 DRV_OUT=""; DRV_RC=0
 drive() {
   local tree="$1" mode="${2:-}"
@@ -123,10 +76,7 @@ drive() {
 }
 
 section "§1 the pin: every child of the runner is /bin/bash, and the rest of PATH is intact (AC-1)"
-#
-# The probe is a real suite in the roster. It cannot report through stdout — the runner
-# prints a passing suite's captured output nowhere — so it writes the facts it reads to
-# $BIONIC_PROBE_OUT, which the runner passes through by inheriting this suite's environment.
+# The probe cannot report through stdout, so it writes what it reads to $BIONIC_PROBE_OUT.
 
 PROBE_TREE="$TMPROOT/probe-tree"
 mk_tree "$PROBE_TREE"
@@ -167,8 +117,7 @@ for MODE in "--serial" ""; do
     "$(printf '%s\n' "$P_OUT" | sed -n 's/^bash_target=//p')"
   expect_eq "1.5 ($MODE_NAME) the rest of PATH is the caller's own: git resolves where it did" \
     "$HOST_GIT" "$P_GIT"
-  # NON-VACUITY: the drive really did put a foreign interpreter first, so 1.2 is the pin
-  # answering and not "there is only one bash on this machine".
+  # Non-vacuity: a foreign interpreter was offered, so 1.2 is the pin answering.
   if [ -n "$ALT_BASH" ]; then
     expect_ne "1.6 ($MODE_NAME) …and the interpreter the drive offered was NOT the system one" \
       "$SYS_VER" "$ALT_VER"
@@ -179,18 +128,11 @@ done
 echo ""
 
 section "§2 hand-run parity: a suite invoked by hand re-execs once under /bin/bash (AC-2)"
-#
-# The seam every suite already sources does the work, so a suite typed at a prompt under
-# another interpreter lands on the same one the runner would have given it. The guard is the
-# RUNNING INTERPRETER, not a marker: after `exec /bin/bash "$0"`, `$BASH` is `/bin/bash`, so
-# the re-exec happens exactly once and can never loop (critic K-4, Step 6).
+# The guard is the running interpreter, not a marker: after `exec /bin/bash "$0"`, `$BASH` is `/bin/bash`, so the
+# re-exec happens once.
 
-# THE CHILDREN, NOT ONLY THE SUITE. The seam once re-executed the suite and
-# pinned nothing for what it starts, so a hand-run suite was 3.2 while every `bash "$HOOK"`
-# it ran took PATH's 5.3 — the world tests/run.sh never gives a suite. The probe therefore
-# also records what a child `bash -c` and a child `bash <a hook copy>` report, and the PATH
-# its children are handed. The hook copy is a real hook with one line put after its shebang
-# that prints the interpreter and exits.
+# The children too: the probe records what a child `bash -c` and a child `bash <hook copy>` report, and the PATH they
+# are handed. The hook copy is a real hook with one line after its shebang that prints the interpreter and exits.
 HOOK_COPY="$TMPROOT/hook-copy.sh"
 { head -1 "$BIONIC_HOOKS_DIR/session-poker.sh"
   printf 'printf "%%s\\n" "$BASH_VERSION"; exit 0\n'
@@ -218,7 +160,6 @@ HAND_EOF
 HAND="$TMPROOT/hand.test.sh"
 mk_hand "$REPO/tests/lib/resolve-roots.sh" "$HAND"
 
-# The PATH a hand-run is given: the foreign interpreter first, then this suite's own.
 HAND_GIVEN_PATH="$ALT_DIR:$PATH"
 
 hand_run() {  # hand_run <interpreter> [marker] [suite] — leaves HAND_VER / HAND_STARTS / HAND_ARGV / HAND_CHILD …
@@ -243,7 +184,6 @@ hand_run() {  # hand_run <interpreter> [marker] [suite] — leaves HAND_VER / HA
   HAND_STARTS="$(wc -l < "$TMPROOT/hand.count" | tr -d ' ')"
 }
 
-# The hook copy is a real reader of its interpreter, proved under each before any row uses it.
 expect_eq "2.0 the hook copy reports the interpreter it is run with (/bin/bash)" \
   "$SYS_VER" "$("$SYS_BASH" "$HOOK_COPY" 2>/dev/null)"
 if [ -n "$ALT_BASH" ]; then
@@ -262,18 +202,12 @@ if [ -n "$ALT_BASH" ]; then
   expect_eq "2.4 …and the seam still answers the question it exists for" \
     "$REPO/hooks" "$HAND_ROOTS"
 
-  # --- THE MARKER IS NOT THE TEST (critic K-4)
-  # `tests/run.sh` exports BIONIC_TEST_INTERPRETER_PINNED to every descendant of
-  # a run, so a hand-run started from inside a suite, a debugger, or a shell that
-  # had once run the runner INHERITS it. While the guard trusted that marker the
-  # pin was skipped and nothing said so: the suite reported bash 5.3 and there is
-  # no stamp on the hand-run path to record which interpreter made the log.
+  # The marker is not the test: a hand-run inheriting BIONIC_TEST_INTERPRETER_PINNED must still be pinned.
   hand_run "$ALT_BASH" "1"
   expect_eq "2.4a an inherited pin marker does not defeat the pin" "$SYS_VER" "$HAND_VER"
   expect_eq "2.4b …and the re-exec still happens exactly once" "2" "$HAND_STARTS"
   expect_eq "2.4c …with its arguments still intact" "one two" "$HAND_ARGV"
-  # PAIRED, so 2.4a is not a row that would pass under any interpreter: the same
-  # marker with the SYSTEM bash must not provoke a second start.
+  # Paired: the same marker with the SYSTEM bash must not provoke a second start.
   hand_run "$SYS_BASH" "1"
   expect_eq "2.4d …and a suite already under /bin/bash still does not re-exec" "1" "$HAND_STARTS"
 else
@@ -286,13 +220,8 @@ expect_eq "2.6 …and reports the system version" "$SYS_VER" "$HAND_VER"
 echo ""
 
 section "§2b hand-run parity reaches the children: the suite and all it starts get /bin/bash (T81)"
-#
-# The world tests/run.sh gives a suite is the pin first on PATH for the suite AND every process
-# it starts. A suite typed at a prompt now gets the same world from the same function, which the
-# seam calls on the hand-run path. Both ways a suite starts by hand are driven: under the other
-# interpreter (the seam re-executes it) and already under /bin/bash (no re-exec; this second
-# shape is the one that hid a 5.x-only `case` arm for weeks — the suite was 3.2 and every hook it
-# spawned was not).
+# A suite typed at a prompt gets the same world from the same function; both shapes are driven, under the other
+# interpreter (the seam re-executes) and already under /bin/bash (no re-exec).
 HAND_EXP_GIT="$(PATH="$HAND_GIVEN_PATH" command -v git 2>/dev/null || echo MISSING)"
 HAND_EXP_JQ="$(PATH="$HAND_GIVEN_PATH" command -v jq 2>/dev/null || echo MISSING)"
 for HAND_IN in "$ALT_BASH" "$SYS_BASH"; do
@@ -314,14 +243,11 @@ for HAND_IN in "$ALT_BASH" "$SYS_BASH"; do
   expect_eq "2.12 ($HAND_SHAPE) git resolves where it did" "$HAND_EXP_GIT" "$HAND_GIT"
   expect_eq "2.13 ($HAND_SHAPE) jq resolves where it did" "$HAND_EXP_JQ" "$HAND_JQ"
 done
-# NOT VACUOUS: git is on this host, so 2.12 compared two real paths.
 expect_ne "2.14 git was found at all on the PATH the hand-run was given" "MISSING" "$HAND_EXP_GIT"
 echo ""
 
 section "§4 the environment stamp: the run says which environment it ran in (AC-3)"
-#
-# One line, twice: in the header, where a reader meets the run, and beside `Gating:`, where
-# they read its verdict — a tail -5 of a captured log carries the environment with it.
+# One line, twice: in the header and beside `Gating:`.
 
 drive "$PROBE_TREE" "--serial"
 STAMPS="$(printf '%s\n' "$DRV_OUT" | grep -c '^env: ')"
@@ -340,29 +266,16 @@ expect_eq "4.5 the os field is this machine's" \
 expect_eq "4.6 the locale field is the one the run inherited" \
   "${LC_ALL:-${LANG:-unset}}" \
   "$(printf '%s\n' "$STAMP_LINE" | sed -n 's/.* locale=\([^ ]*\).*/\1/p')"
-# The path field names the launch directory the pin was built in — the same directory the
-# probe suite saw first on its own PATH, so the stamp is reporting the mechanism and not a
-# label somebody typed.
 STAMP_PATH="$(printf '%s\n' "$STAMP_LINE" | sed -n 's/.* path=\(.*\)$/\1/p')"
 expect_eq "4.7 the path field is the launch directory the suites were given" \
   "$(sed -n 's/^first_path_entry=//p' "$TMPROOT/probe.out")" "$STAMP_PATH"
-# The Gating line still says what it always said, in the shape every reader and every
-# close-out log greps for.
 expect_contains "4.8 the Gating line is unchanged in shape" "Gating: 1 passed, 0 failed" "$DRV_OUT"
 echo ""
 
 section "§5 stderr-strict: a green suite that lost a command is red (the runner half of AC-14)"
-#
-# `set -uo pipefail` with no `-e` is this repo's suite convention, so a call to a helper
-# that vanished is a `command not found` on stderr and nothing else — the suite finishes,
-# its own tally never notices, and the runner prints ✓ PASS. The runner now reads the
-# captured output of a suite that exited 0 and refuses it if the interpreter told it a
-# command was missing.
-#
-# THE FALSE-POSITIVE GUARD is the second suite: several suites in the real roster PRINT the
-# phrase in an assertion label (tests/dispatch-preflight.test.sh:771 asserts a fix command
-# produces no 'command not found'). The arm matches the interpreter's own diagnostic shape,
-# not the words, so a suite that merely quotes them stays green.
+# `set -uo pipefail` with no `-e` lets a vanished helper print `command not found` while the suite passes, so the
+# runner refuses a green suite whose output holds the interpreter's own diagnostic shape. A suite that merely quotes
+# the words stays green.
 
 STRICT_TREE="$TMPROOT/strict-tree"
 mk_tree "$STRICT_TREE"

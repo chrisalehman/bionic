@@ -1,80 +1,25 @@
 #!/bin/bash
 # FRESH HOME — the pristine-install suite.
-#
-# WHAT THIS SUITE OWNS, AND WHY IT EXISTS. Every other suite here drives ONE
-# script against a fixture built to exercise that script's own branches. None of
-# them ever asked the whole-product question: take a machine with NOTHING on it,
-# run `/bionic:setup` and answer yes to everything, and is the machine then in
-# the state the plugin claims to leave it in? A doctor whose every probe asks "is
-# this registered" rather than "is this in the state setup leaves it in" says
-# "nothing to do" over a layout file never copied or a skill never installed, and
-# only a suite that starts from an empty $HOME can see it.
-#
-# So this suite runs: empty $HOME → `setup.sh --all` all-yes →
-# `doctor.sh` → assert against a MANIFEST of files, not against a report's own
-# summary line → `remove.sh --all` all-yes → assert the manifest is gone.
-#
-# THE MANIFEST IS THE POINT. A report that says "present" is the thing under
-# test, so it cannot also be the evidence. Every claim below that matters is a
-# claim about BYTES on the fixture filesystem — the ccstatusline layout is
-# compared to the shipped file with `cmp`, the notebooklm SKILL.md is a file test,
-# settings.json's three blocks are read back with jq. Doctor's own rows are
-# asserted too, but as a SECOND question ("does the report agree with the
-# machine"), never as the first.
-#
-# `~/.claude/CLAUDE.md` IS THE USER'S OWN FILE, AND SETUP OFFERS ONE THING FOR IT:
-# bionic's working principles, between markers, written only on a yes. The all-yes
-# run creates it, so the manifest asserts it holds EXACTLY bionic's block and nothing
-# else, and Group 5 asserts remove takes it back to no file at all. The negative
-# beside the positive is `$HOME/CLAUDE.md`, a file no item names.
-#
-# HERMETIC, AND WHAT THAT COSTS. `$HOME` is a fixture directory and PATH is
-# REPLACED (not prefixed) by a bin dir this suite builds, so a real brew, npm, uv
-# or claude on this machine can never be reached by accident. Nothing here
-# touches the network and nothing here touches the real $HOME. The roots the
-# payload reads are NOT overridden one by one — HOME is set and every default
-# hangs off it, which is the whole point: the production path is what resolves
-# `~/.claude/settings.json`, `~/.config/ccstatusline/settings.json` and
-# `~/.claude/skills/`, and a suite that pointed each of them somewhere by hand
-# would be testing its own env block instead of the product's path resolution.
-#
-# THE SHIMS ARE PACKAGE MANAGERS, NOT SEAMS. `brew`, `npm`, `uv`, `npx` and
-# `claude` are faked, because installing nine Homebrew formulae is not what this
-# suite is measuring and because a suite that reached the network would not be a
-# suite. What is NOT faked is anything inside the payload: setup.sh, doctor.sh,
-# remove.sh and every library run exactly as shipped, `check_dep` really probes
-# the fixture machine, and the answers are read out of the fixture's own files.
-# The fakes are STATEFUL — `brew install ripgrep` really puts an `rg` on the
-# fixture PATH, `npm install -g` is visible to a later `npm list -g`, `claude
-# plugin install` writes the registry a later `plugin list` renders — because a
-# stateless stub would make every "then doctor reports it present" assertion
-# vacuous.
-#
-# THE PACKAGE→BINARY MAP IS READ FROM THE DEPENDENCY TABLE, never restated. The
-# table says `rg` installs from `brew:ripgrep` and `notebooklm` from
-# `uv:notebooklm-py`; the shims resolve a target back to the name doctor will
-# probe by reading that table. A row added to deps.sh therefore arrives here with
-# no edit, as long as its KIND is one the shims below already speak. A row of a
-# NEW kind (a github-skill, a marketplace plugin) needs a new arm in the shim
-# block — that is the one place this suite has to be extended by hand.
-#
-# Every negative has a positive on the same extractor and the same fixture, and no
-# extractor's empty return is read as an answer before that extractor has been
-# seen to return something (.claude/rules/test-harness.md, "Anti-vacuity"). The
-# manifest carries the rc item — the `claude()` shell function setup's roster
-# writes — because a pristine-install manifest must carry every target setup writes.
-#
-# WHY THE FIXTURE $HOME IS NOT QUITE EMPTY. It starts empty, and that is asserted;
-# then exactly ONE file is planted, a `.zshrc` holding three lines
-# that are not bionic's. An rc item cannot be measured on a machine with no rc,
-# and a machine with no rc is not the pristine case anyway — a zsh user has a
-# .zshrc before they have bionic. The plant is the USER'S file, and every rc
-# assertion below is about what bionic did, and did not do, to it.
-#
-# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below
-# (tests/assert-helper-race.test.sh): containment is bash `[[ == * ]]` in-process,
-# and grep runs against FILE arguments only.
-#
+# Every other suite drives one script against a fixture for that script's branches. This one asks the whole-product
+# question: empty $HOME → `setup.sh --all` all-yes → `doctor.sh` → assert against a MANIFEST of files, not a report's
+# own summary → `remove.sh --all` all-yes → assert the manifest is gone. A report that says "present" is the thing under
+# test, so the evidence is bytes on the fixture filesystem (`cmp` of the ccstatusline layout, a file test of the
+# notebooklm SKILL.md, jq reads of settings.json); doctor's rows are a second question, "does the report agree".
+# `~/.claude/CLAUDE.md` is the user's own file: setup offers one thing for it, bionic's principles between markers, on a
+# yes; the manifest asserts it holds exactly that block, and Group 5 asserts remove takes it back to no file.
+# Hermetic: `$HOME` is a fixture and PATH is REPLACED (not prefixed) by a bin dir built here, so no real brew, npm, uv or
+# claude is reachable. No root the payload reads is overridden: HOME is set and every default hangs off it, so the
+# product's own path resolution is under test, not this suite's env block.
+# The shims are package managers, not seams: `brew`, `npm`, `uv`, `npx` and `claude` are faked and STATEFUL (a
+# `brew install ripgrep` puts an `rg` on PATH, `claude plugin install` writes the registry `plugin list` renders), so a
+# "doctor reports it present" assertion is not vacuous. Everything in the payload runs as shipped.
+# The package→binary map is read from the dependency table, never restated; a row of a new KIND (a github-skill, a
+# marketplace plugin) needs a new arm in the shim block, the one place this suite is extended by hand.
+# Every negative has a positive on the same extractor and fixture. The manifest carries the rc item (the `claude()`
+# shell function setup's roster writes).
+# The fixture $HOME starts empty (asserted), then exactly one file is planted: a `.zshrc` of three lines that are not
+# bionic's, because an rc item cannot be measured with no rc and a zsh user has one before bionic.
+# No `printf | grep -q` (tests/assert-helper-race.test.sh): containment is bash `[[ == * ]]`, grep runs on files only.
 # Usage: bash tests/fresh-home.test.sh
 
 set -uo pipefail
@@ -92,40 +37,27 @@ CCSTATUSLINE_SHIPPED="${PAYLOAD}/ccstatusline/settings.json"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# HARD REQUIREMENTS, NOT ASSERTIONS. A machine without these cannot answer the
-# suite's questions at all, and a red row would report a missing tool as a defect
-# in the product. Same guard shape as tests/rc-item.test.sh, which needs zsh for
-# the same reason: the rc rows ask the shell's own parser whether the file it
-# would source is still a shell script.
+# HARD REQUIREMENTS, NOT ASSERTIONS: a machine without these would report a missing tool as a product defect. Same
+# guard shape as tests/rc-item.test.sh, which needs zsh to ask the shell's own parser about the rc.
 command -v jq  >/dev/null 2>&1 || { echo "fresh-home.test.sh: jq is required"; exit 1; }
 command -v zsh >/dev/null 2>&1 || { echo "fresh-home.test.sh: zsh is required — the rc rows run the shell's parser"; exit 1; }
 
 HOME_FIX="$TMP/home"
 BIN="$TMP/bin"
 SHIMSRC="$TMP/shimsrc"
-STATE="$TMP/state"          # OUTSIDE the fixture HOME: never part of the manifest
+STATE="$TMP/state"          # outside the fixture HOME
 CALLS="$TMP/calls.log"
 TMPDIR_FIX="$TMP/tmpdir"
 mkdir -p "$BIN" "$SHIMSRC" "$STATE" "$TMPDIR_FIX"
 
-# The bin dir: real tools the payload legitimately needs, then the fakes.
-#
-# PATH is REPLACED by this directory for every run below, so this list is the
-# complete set of programs the payload can reach. `sleep` earns its place because
-# `detect_bounded` degrades to an unbounded wait without it; `readlink` because
-# every writer resolves a symlinked target before staging, and a PATH without it
-# would measure the degradation rather than the behaviour.
+# The bin dir: PATH is REPLACED by it, so this list is the complete set of programs the payload can reach. `sleep`
+# because `detect_bounded` degrades without it; `readlink` because writers resolve a symlinked target before staging.
 for real in bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail sort uniq wc \
             jq mktemp find xargs shasum uname date touch diff cmp printf true false sleep dirname; do
   p="$(command -v "$real" 2>/dev/null)" && ln -sf "$p" "${BIN}/${real}" 2>/dev/null
 done
 
-# ─── The package→binary map, read from the dependency table
-#
-# One `<install-target> <probe-name>` line per installable row. `brew:ripgrep`
-# installs the binary doctor probes as `rg`; `uv:notebooklm-py` installs the one
-# probed as `notebooklm`. The shims resolve through this file rather than
-# carrying a second copy of the roster.
+# ─── The package→binary map, read from the dependency table: one `<install-target> <probe-name>` line per row.
 PKG_MAP="$TMP/pkg-map"
 build_pkg_map() {
   : > "$PKG_MAP"
@@ -139,23 +71,13 @@ build_pkg_map() {
   done <<< "$( { dep_query dep_names_class basic; dep_query dep_names_class extra; } )"
 }
 
-# Read one fact back out of the dependency table, with the fixture's own roots.
 dep_query() {
   env -i HOME="$HOME_FIX" PATH="$BIN" \
     bash -c '. "$1"; shift; "$@"' _ "${LIB_DIR}/deps.sh" "$@" 2>/dev/null
 }
 
-# ─── The fake-binary factory
-#
-# `_mkfake <install-target>` materialises the binary that target installs, and
-# `_rmfake <install-target>` takes it away. Both are on the fixture PATH because
-# the package-manager shims call them; nothing in the payload can reach them by
-# accident, since nothing in the payload knows the names.
-#
-# A target with a hand-written shim in $BIONIC_TEST_SHIMSRC gets that shim (the
-# tools whose sub-commands matter: `uv`, `notebooklm`). Everything else gets a
-# recorder that answers `--version` and exits 0, which is all `_dep_check_brew_dep`
-# and `_dep_version_from_probe` ever ask of it.
+# ─── The fake-binary factory: `_mkfake <install-target>` materialises the binary a target installs, `_rmfake` removes
+# it. A target with a hand-written shim in $BIONIC_TEST_SHIMSRC gets that; the rest get a recorder answering `--version`.
 cat > "${BIN}/_mkfake" <<'MKFAKE'
 #!/bin/bash
 target="${1:-}"; [ -n "$target" ] || exit 1
@@ -185,12 +107,7 @@ exit 0
 RMFAKE
 chmod +x "${BIN}/_rmfake"
 
-# ─── uv, and why it is hand-written
-#
-# `uv` is installed by brew (a `basic` row) AND is the mechanism the notebooklm
-# extra installs through, so the binary brew materialises has to know `tool
-# install`. It is written into the shim source rather than generated, and
-# `_mkfake uv` copies it.
+# ─── uv: installed by brew and the mechanism the notebooklm extra installs through, so the fake knows `tool install`.
 cat > "${SHIMSRC}/uv" <<'UVSHIM'
 #!/bin/bash
 echo "uv $*" >> "$BIONIC_TEST_CALLS"
@@ -237,19 +154,9 @@ exit 0
 UVSHIM
 chmod +x "${SHIMSRC}/uv"
 
-# A dep `kind` with no shim arm here (a `github-skill`, a `marketplace-plugin`) reds
-# this suite on a row of that kind: add its arm the same way `sync` was added above —
-# that is the one place this suite is extended by hand (see the file header).
 
-# ─── notebooklm, and the one thing it does that matters here
-#
-# THE SECOND HALF OF THE INSTALL. `uv tool install notebooklm-py` puts a CLI on
-# PATH; `notebooklm skill install` is what writes `~/.claude/skills/notebooklm/SKILL.md`,
-# and this shim implements it — writing a real file into the
-# fixture HOME — so the assertion "the SKILL.md is there after setup" measures
-# whether SETUP RAN THE COMMAND, and nothing else. It is the same reason the brew
-# shim really creates binaries: a stub that wrote nothing would make the
-# assertion unfalsifiable in the wrong direction.
+# ─── notebooklm: `notebooklm skill install` writes `~/.claude/skills/notebooklm/SKILL.md`, and this shim really writes it
+# into the fixture HOME, so "the SKILL.md is there" measures whether setup ran the command.
 cat > "${SHIMSRC}/notebooklm" <<'NBSHIM'
 #!/bin/bash
 echo "notebooklm $*" >> "$BIONIC_TEST_CALLS"
@@ -274,7 +181,6 @@ exit 0
 NBSHIM
 chmod +x "${SHIMSRC}/notebooklm"
 
-# ─── brew
 cat > "${BIN}/brew" <<'BREWSHIM'
 #!/bin/bash
 echo "brew $*" >> "$BIONIC_TEST_CALLS"
@@ -291,11 +197,7 @@ exit 0
 BREWSHIM
 chmod +x "${BIN}/brew"
 
-# ─── npm
-#
-# Stateful, because `_dep_check_npm_global` reads `npm list -g`'s EXIT CODE as
-# the presence answer: a recorder that exited 0 with no output would report every
-# npm package as already installed and skip the arm that proves they install.
+# ─── npm: stateful, because `_dep_check_npm_global` reads `npm list -g`'s exit code as the presence answer.
 cat > "${BIN}/npm" <<'NPMSHIM'
 #!/bin/bash
 echo "npm $*" >> "$BIONIC_TEST_CALLS"
@@ -336,27 +238,15 @@ exit 0
 NPMSHIM
 chmod +x "${BIN}/npm"
 
-# ─── pnpm: a plain recorder
-#
-# The probe reads `pnpm store path` and then index.db, and answers a real yes/no
-# like every other row. In THIS FIXTURE the shim is a recorder, so `pnpm store path`
-# prints nothing, the probe stops at its "no store to read" guard, and the `motion`
-# row renders `–`. Group 4 expects `unknown` for that one row for this reason and no
-# other. A shim that faked a store would be building an index.db, not a fake surface.
+# ─── pnpm: a plain recorder. `pnpm store path` prints nothing, so the `motion` row renders `–` and Group 4 expects
+# `unknown` for that one row.
 { printf '#!/bin/bash\n'
   printf 'echo "pnpm $*" >> "$BIONIC_TEST_CALLS"\n'
   printf 'exit 0\n'
 } > "${BIN}/pnpm"
 chmod +x "${BIN}/pnpm"
 
-# ─── npx, which has one machine effect the report reads back
-#
-# `npx --yes playwright@latest install chromium` is the `playwright-chromium`
-# row's install, and its probe is a filesystem marker under the browser cache —
-# so a pure recorder would leave that row absent after an all-yes setup and make
-# "present" unprovable in the wrong direction. The marker this writes is the same
-# one `_dep_check_playwright_browser` looks for, at the cache root the payload
-# resolves (overridden below so the path does not depend on the runner's OS).
+# ─── npx: `playwright-chromium`'s probe is a filesystem marker under the browser cache, so this shim writes it.
 cat > "${BIN}/npx" <<'NPXSHIM'
 #!/bin/bash
 echo "npx $*" >> "$BIONIC_TEST_CALLS"
@@ -370,24 +260,10 @@ exit 0
 NPXSHIM
 chmod +x "${BIN}/npx"
 
-# ─── claude
-#
-# The stateful CLI fake. Three pieces of state, all outside the fixture HOME
-# except the one the CLI genuinely owns there:
-#
-#   $BIONIC_TEST_STATE/plugins   one `<id> <enabled>` line per installed plugin —
-#                                what `plugin list` renders, in both shapes
-#   $BIONIC_TEST_STATE/mcp       one server name per line
-#   ~/.claude/plugins/installed_plugins.json
-#                                the registry the payload's own probes read. The
-#                                real CLI writes it, so the fake writes it too —
-#                                and it is inside HOME on purpose, because that
-#                                is where `_dep_installed_json` looks.
-#
-# INSTALLING BIONIC BRINGS ITS DECLARED DEPENDENCIES, because that is what the
-# harness does: the two `core` rows are resolved by the CLI, not by setup. The
-# versions are chosen to satisfy the table's own constraints, so a `violation`
-# verdict in the report would be a real finding rather than a fixture artefact.
+# ─── claude: the stateful CLI fake. $BIONIC_TEST_STATE/plugins holds one `<id> <enabled>` line per plugin,
+# $BIONIC_TEST_STATE/mcp one server per line; ~/.claude/plugins/installed_plugins.json is inside HOME because that is
+# where `_dep_installed_json` looks. Installing bionic brings its declared `core` dependencies, at versions satisfying
+# the table's own constraints.
 cat > "${BIN}/claude" <<'CLAUDESHIM'
 #!/bin/bash
 echo "claude $*" >> "$BIONIC_TEST_CALLS"
@@ -534,11 +410,6 @@ exit 0
 CLAUDESHIM
 chmod +x "${BIN}/claude"
 
-# The fixture, and the one way anything is run against it.
-#
-# `fresh_home` is the whole premise: a directory with NOTHING in it. No
-# `.claude`, no `.config`, no rc file, no CLAUDE.md. Every path the payload
-# touches below is one it created itself.
 
 fresh_home() {
   rm -rf "$HOME_FIX" "$STATE" "$TMPDIR_FIX"
@@ -546,20 +417,9 @@ fresh_home() {
   : > "$CALLS"
 }
 
-# ONE ENV BLOCK FOR ALL THREE SCRIPTS, and it deliberately overrides no root.
-# `HOME` is the fixture and everything else defaults off it, as on a real machine.
-# `CLAUDE_PLUGIN_ROOT` and its BIONIC_
-# twin name the real payload, because that is what an installed plugin's scripts
-# see and what the ccstatusline layout is copied FROM.
-#
-# `SHELL` IS SET AND `BIONIC_SHELL_RC` IS NOT. env.sh's `rc_file` and remove.sh's
-# `_rm_shell_rc` each pick the rc file off `$SHELL`, and each takes a
-# `BIONIC_SHELL_RC` override — which this suite refuses for the same reason it
-# overrides no other root: pointing the door straight at a fixture path would
-# test this env block instead of the resolution a real machine performs. `env -i`
-# means the value below is the only one the payload can see, so `/bin/zsh` makes
-# it resolve `$HOME_FIX/.zshrc` exactly the way a zsh user's machine resolves
-# theirs.
+# One env block for all three scripts; it overrides no root. `CLAUDE_PLUGIN_ROOT` and its BIONIC_ twin name the real
+# payload. `SHELL` is set and `BIONIC_SHELL_RC` is not: pointing the door at a fixture path would test this block, not
+# the resolution a real machine performs, and `env -i` makes `/bin/zsh` resolve `$HOME_FIX/.zshrc`.
 run_payload() {  # <script> [args...] — stdin carries the answers
   local script="$1"; shift
   env -i \
@@ -584,12 +444,8 @@ YES="$(for _ in $(seq 1 80); do printf 'y\n'; done)"
 
 RC_FILE_FIX="${HOME_FIX}/.zshrc"
 
-# --- The verdict glyphs, read from doctor.sh rather than restated
-#
-# A single-quoted shell constant's contents, in pure bash. These values are
-# box-drawing and check glyphs, and neither awk nor sed may be asked to compare
-# them: macOS /usr/bin/awk compares multibyte glyphs byte-blind, which would make
-# Group 4's rows vacuous.
+# --- The verdict glyphs, read from doctor.sh. awk and sed are never asked to compare them: macOS awk compares multibyte
+# glyphs byte-blind, which would make Group 4's rows vacuous.
 const_from() {  # <file> <name>
   local file="$1" name="$2" line v
   while IFS= read -r line || [ -n "$line" ]; do
@@ -604,17 +460,8 @@ const_from() {  # <file> <name>
 DOCTOR_OK_GLYPH="$(const_from "$DOCTOR_SH" DOCTOR_OK)"   || DOCTOR_OK_GLYPH=""
 DOCTOR_NIL_GLYPH="$(const_from "$DOCTOR_SH" DOCTOR_NIL)" || DOCTOR_NIL_GLYPH=""
 
-# --- The rc item's extractors
-#
-# REUSED FROM tests/rc-item.test.sh, deliberately and without variation. That
-# suite owns the rc item's BEHAVIOUR under a driven $HOME; this one owns whether
-# an all-yes setup on a pristine machine leaves the block behind and a
-# `remove --all` takes it back off. Same walk, same in-process comparisons, so a
-# reader who knows one file knows the other.
-#
-# The marker literals are READ FROM env.sh, never restated here: rc-item.test.sh
-# is where they are pinned to the spec's text, and this suite only needs to know
-# what the payload will write.
+# --- The rc item's extractors, reused from tests/rc-item.test.sh without variation; the marker literals are read from
+# env.sh, never restated.
 env_sh() {  # <function> [args...] — one env.sh call against the fixture machine
   env -i HOME="$HOME_FIX" PATH="$BIN" SHELL=/bin/zsh \
     bash -c '. "$1"; shift; "$@"' _ "${LIB_DIR}/env.sh" "$@" 2>/dev/null
@@ -627,8 +474,7 @@ RC_START_LIT="$(env_sh_var RC_START)"
 RC_END_LIT="$(env_sh_var RC_END)"
 RC_PROXY_LINE="$(env_sh rc_default claude-proxy)"
 
-# The lines BETWEEN bionic's markers, in order. Not "does the file contain the
-# proxy line": a proxy line outside the markers is a line bionic does not own.
+# The lines BETWEEN bionic's markers, in order: a proxy line outside them is not bionic's.
 rc_block_lines() {  # <file>
   local file="$1" line inside=0 out=""
   [ -f "$file" ] || return 0
@@ -640,7 +486,6 @@ rc_block_lines() {  # <file>
   printf '%s' "$out"
 }
 
-# How many whole lines equal <literal>.
 count_lines_equal() {  # <file> <literal>
   local file="$1" want="$2" line n=0
   [ -f "$file" ] || { printf '0'; return 0; }
@@ -650,19 +495,13 @@ count_lines_equal() {  # <file> <literal>
   printf '%s' "$n"
 }
 
-# Does the SHELL agree the file is still a shell script — `ok`, or the parser's
-# own complaint. An rc that no longer parses is the failure mode that locks a
-# user out of their login shell, and no assertion about bytes or blocks sees it.
-# This runs the REAL zsh, outside the fixture PATH, because it is a question
-# about the file rather than about the payload.
+# Does the SHELL agree the file is still a shell script — `ok`, or the parser's complaint. The real zsh, outside the
+# fixture PATH.
 zsh_syntax_rc() {  # <file>
   local out
   if out="$(zsh -n "$1" 2>&1)"; then printf 'ok'; else printf '%s' "${out:-nonzero}"; fi
 }
 
-# The rc the fixture machine starts with: three lines that are not bionic's, the
-# same shape tests/rc-item.test.sh plants, so a reader comparing the two suites
-# is not also reconciling two fixtures.
 plant_rc() {  # <file>
   cat > "$1" <<'RC'
 # a line that was here before bionic
@@ -671,7 +510,6 @@ alias ll='ls -la'
 RC
 }
 
-# Group 1 — the suite's own preconditions.
 
 section "Group 1: preconditions"
 
@@ -679,10 +517,6 @@ expect_true "payload/scripts/setup.sh exists"  test -f "$SETUP_SH"
 expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 expect_true "payload/scripts/remove.sh exists" test -f "$REMOVE_SH"
 expect_true "the shipped ccstatusline layout exists" test -f "$CCSTATUSLINE_SHIPPED"
-# No row asserts `command -v jq`: the hard guard above the fixture block exits the
-# suite when jq is missing, so such a row could not fail. Each of the four rows here
-# goes red with its file removed from a copy of the checkout
-# (captures/freshhome--payload-files-missing.txt).
 
 fresh_home
 build_pkg_map
@@ -692,52 +526,34 @@ expect_eq "the map resolves brew:ripgrep to the name doctor probes" "rg" \
 expect_eq "the map resolves uv:notebooklm-py to the name doctor probes" "notebooklm" \
   "$(awk '$1 == "notebooklm-py" { print $2 }' "$PKG_MAP")"
 
-# The premise, asserted rather than assumed: a $HOME with nothing in it.
 expect_eq "the fixture HOME starts empty" "" \
   "$(find "$HOME_FIX" -mindepth 1 2>/dev/null)"
 
-# ...and then exactly ONE thing in it, read back through the same walk that just
-# reported the directory empty — so "empty" is a reading this fixture can change
-# rather than a fact about a `find` call that never returns anything.
 plant_rc "$RC_FILE_FIX"
 cp "$RC_FILE_FIX" "$TMP/rc-planted.zshrc"
 expect_eq "the planted shell rc is the only thing in the fixture HOME" \
   "$RC_FILE_FIX" "$(find "$HOME_FIX" -mindepth 1 2>/dev/null)"
 
-# The rc literals, taken from the payload rather than restated here, and proven
-# non-empty before one assertion reads through them: an empty RC_START would make
-# `rc_block_lines` walk straight past every marker and hand back an answer no
-# later row could tell from the truth.
 expect_ne "env.sh names a start marker" "" "$RC_START_LIT"
 expect_ne "env.sh names an end marker"  "" "$RC_END_LIT"
 expect_ne "env.sh names a body for the claude-proxy item" "" "$RC_PROXY_LINE"
 
-# The verdict glyphs doctor's rows are read by, likewise: read out of doctor.sh,
-# proven present, and proven to be different characters — an `env_row_state` whose
-# three cases all held the same string would answer `yes` to every row, which is
-# the exact shape of the defect that made 23 of Group 4's rows vacuous once.
+# The verdict glyphs, read from doctor.sh and proven present and different: an `env_row_state` whose three cases held
+# one string would answer `yes` to every row.
 expect_ne "doctor.sh's OK verdict glyph was read out of the script"  "" "$DOCTOR_OK_GLYPH"
 expect_ne "doctor.sh's NIL verdict glyph was read out of the script" "" "$DOCTOR_NIL_GLYPH"
 expect_ne "the OK and NIL verdict glyphs are different characters" \
   "$DOCTOR_OK_GLYPH" "$DOCTOR_NIL_GLYPH"
 
-# And the shell's parser is proven to discriminate before the rc is handed to it:
-# it calls the planted file well-formed and a deliberately broken one broken,
-# through the same function.
 printf '%s\n' 'if [ 1 = 1 ]' > "$TMP/broken.zshrc"
 expect_eq "zsh -n calls the planted rc well-formed" "ok" \
   "$(zsh_syntax_rc "$TMP/rc-planted.zshrc")"
 expect_ne "zsh -n calls a deliberately broken rc broken" "ok" \
   "$(zsh_syntax_rc "$TMP/broken.zshrc")"
 
-# The rc's state before setup ever runs, captured through the extractors the
-# manifest will use afterwards. These are the negative half of Group 3's rc rows,
-# and they are read HERE so the positive half is measured against a fixture whose
-# starting state was seen rather than assumed.
 RC_BLOCK_BEFORE="$(rc_block_lines "$RC_FILE_FIX")"
 RC_STARTS_BEFORE="$(count_lines_equal "$RC_FILE_FIX" "$RC_START_LIT")"
 
-# Group 2 — setup --all against an empty $HOME.
 
 section "Group 2: setup --all on a pristine machine"
 
@@ -747,22 +563,9 @@ SETUP_RC=$?
 
 expect_eq "setup exits 0" "0" "$SETUP_RC"
 
-# The consented plan reached the package managers, which is what makes every
-# "present" below a measurement rather than a fixture that was already true.
 expect_match "the plugin install reached the CLI" \
   '*plugin install bionic@bionic*' "$(cat "$CALLS")"
 expect_match "the substrate install reached brew" '*brew install*' "$(cat "$CALLS")"
 
-# Group 3 — THE MANIFEST.
-#
-# THE TWO ROWS THIS SUITE WAS WRITTEN FOR carry their incident tags in their labels:
-# the statusLine layout copied, and `notebooklm skill install` run. The tags stay so
-# that a future red on either is recognisable as the same defect coming back rather
-# than as a new one.
-#
-# THE RC ITEM is the only write target that is a file the USER
-# already owned, which makes it two claims rather than one: bionic's block holds
-# what env.sh says it holds, AND every byte that was not bionic's is still where
-# the user left it.
 
 finish

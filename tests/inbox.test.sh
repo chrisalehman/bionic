@@ -1,40 +1,15 @@
 #!/bin/bash
 # tests/inbox.test.sh — a ruling reaches the writer it is for.
-#
-# A ruling is the orchestrator's binding instruction to one live writer, recorded with
-# `session-poker.sh rule <writer> '<text>'` as `ruling/v1` lines on the session's roster. It is
-# PUSHED for speed: hooks/ruling-push.sh, a PostToolUse hook on every tool, maps the payload's
-# `agent_id` to the roster name and hands an unpushed ruling of that name to the writer's model as
-# `additionalContext` headed `bionic ruling`, once. It is GUARDED for truth: a push is visible but
-# not necessarily obeyed (record/wave-33-workhorse/P1-additional-context.md), so the writer's commit
-# (hooks/bash-walls.sh) and its `spawn-worktree.sh ready` (lib/line.sh) refuse while a ruling of that
-# writer is unread, print it, and mark it shown, so the retry passes. `ruling-ack <id>` marks it
-# shown from the writer's side; `rulings <writer>` is the orchestrator's read of the state.
-#
+# `session-poker.sh rule <writer> '<text>'` records a `ruling/v1` line; hooks/ruling-push.sh pushes it once as
+# `additionalContext` headed `bionic ruling`. The writer's commit and `ready` refuse while it is unread, print it and
+# mark it shown; `ruling-ack <id>` also marks it shown.
 # SECTIONS. §PUSH: the push carries the ruling once, on one call, whichever of several
 # concurrent calls completes first; the orchestrator's own calls carry nothing and consume nothing.
 # §STATE: `rulings` reads unread, pushed=, shown= off the roster. §SCOPE: another
 # writer's call carries nothing; a closed or unknown row is refused at once with the reason.
 # §GUARD: the commit and `ready`, refused with the ruling unread and passing once shown.
-#
-# HERMETIC. One model world (tests/lib/world.sh): a throwaway repository with a bound plan, a roster
-# with rows wx-T1 and wx-T2, two row trees, a planted machine and clock, its own gate store. Every
-# hook and verb is the tree's own file, run under the world's session id with an empty plugin
-# registry, a config dir under the world, and no real ~/.claude read or written.
-#
-# FIXTURE FIDELITY. The hook payloads are the PostToolUse and PreToolUse|Bash shapes measured in
-# record/wave-33-workhorse/P1-additional-context.md (a subagent call carries a top-level `agent_id`;
-# the orchestrator's carries none). The roster rows come from the production writer (`roster_row`,
-# through tests/lib/roster-row.sh); the closed row is closed the way the fleet closes one, an ack in
-# the sweeper ledger after its launch. Nothing the criteria depend on is pinned away: the hook maps
-# the id through the roster itself, and `ready` runs the real line on the world's planted machine.
-#
-# ANTI-VACUITY. Every empty readback sits beside a positive on the same extractor in the same world:
-# (p2)/(p4) beside (p3), (c1)'s absences beside wx-T1's carry, (c2)'s absent line beside the live
-# writer's, (g5) beside (g3), (w2) beside (w1), (w3)/(w8) beside (w4), each on one fold of one call.
-# The commit control (g0) proves the world admits a commit at all, so (g3)'s refusal is the
-# ruling's and (g5)'s pass is the shown mark's.
-#
+# Hermetic: one world (tests/lib/world.sh), its own roster, clock and gate store; no real ~/.claude is touched. Every
+# empty readback sits beside a positive on the same extractor, and (g0) proves the world admits a commit at all.
 # Usage: bash tests/inbox.test.sh
 
 set -uo pipefail
@@ -68,20 +43,15 @@ world_machine 8 8192 40 0.5
 world_clock 1000
 world_cost a.test.sh 5 0.5 5; world_cost b.test.sh 5 0.5 5
 
-# helpers
-# The session every helper below speaks as: the world's, until §CLEAR clears it.
 IN_SID="$WORLD_SID"
 iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-# A world whose plan the commit gate admits (tests/lib/world.sh's, as `ll_world` of tests/landing-line.prelude.sh takes it),
-# its two rows' launch lines on the roster with ids and the suite they land on, and a third writer,
-# wx-T3, whose row is closed: acked in the sweeper ledger after its launch.
+# A world whose plan the commit gate admits, with wx-T3's row closed (acked in the sweeper ledger after its launch).
 in_world() {  # -> the world root
   local r p
   r="$(world_repo)" || return 1
   [ -n "$r" ] && [ "$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" = "$r" ] || return 1
   p="$r/.bionic/docs/plans/epic-x/wave-x.plan.md"
-  # The base Step 4 owes joins the header of the world's page at 15.
   awk -v b="$(git -C "$r" rev-parse main)" '{ print } /^working-branch: / { print "base-sha: " b }' "$p" > "$p.n" && mv "$p.n" "$p" || return 1
   seal_fixture "$p"
   for t in T1 T2; do
@@ -97,27 +67,21 @@ in_world() {  # -> the world root
 }
 in_roster() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$WORLD_SID"; }
 
-# The orchestrator's verbs, from the world's root -> IN_OUT (both streams), IN_RC.
 in_poker() {  # <root> <verb> [args...]
   local r="$1"; shift
   IN_OUT="$( cd "$r" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$POKER" "$@" 2>&1 )"; IN_RC=$?
 }
-# The id a `rule` call printed (`poker: ruling <id> recorded for <writer> …`).
 in_rid() { printf '%s\n' "$1" | sed -n 's/^poker: ruling \([^ ]*\) recorded for .*/\1/p' | head -1; }
-# One line of `rulings <writer>` for <id>.
 in_state() {  # <root> <writer> <id>
   ( cd "$1" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$POKER" rulings "$2" 2>&1 ) | /usr/bin/grep -F "ruling $3 " | head -1
 }
 
-# The PostToolUse payload of one tool call -> its stdout. agent_id `-` is the orchestrator's own call.
 in_payload() {  # <root> <agent_id|-> <tool_use_id>
   jq -nc --arg s "$IN_SID" --arg c "$1" --arg a "$2" --arg u "$3" \
     '{session_id:$s, cwd:$c, hook_event_name:"PostToolUse", tool_name:"Read",
       tool_input:{file_path:"/dev/null"}, tool_response:{}, tool_use_id:$u}
      + (if $a == "-" then {} else {agent_id:$a, agent_type:"bionic:implementor"} end)'
 }
-# IN_RC is the hook's own: the payload is a here-string, not a pipe, so a fast path that never reads
-# its stdin cannot fail the writer of the payload with SIGPIPE under pipefail.
 in_push() {  # <root> <agent_id|-> <tool_use_id> -> IN_OUT (stdout), IN_RC
   local p
   p="$(in_payload "$1" "$2" "$3")"
@@ -125,7 +89,6 @@ in_push() {  # <root> <agent_id|-> <tool_use_id> -> IN_OUT (stdout), IN_RC
 }
 in_ctx() { printf '%s' "$1" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null; }
 
-# The PreToolUse|Bash walls on <command> from <agent_id> -> IN_OUT (both streams), IN_RC.
 in_walls() {  # <root> <agent_id> <command>
   local p
   p="$(jq -nc --arg s "$IN_SID" --arg c "$1" --arg a "$2" --arg k "$3" \
@@ -170,7 +133,6 @@ expect_eq "(p4) …and carries none: the ruling was shown once" "" "$P_CTX2"
 expect_eq "(p4) across both calls the ruling appears exactly once" "1" \
   "$(printf '%s\n%s\n' "$P_CTX1" "$P_CTX2" | /usr/bin/grep -c "bionic ruling $P_ID ")"
 
-# Concurrent calls (a writer's parallel tool calls run their PostToolUse hooks at once): one carries it.
 in_poker "$W" rule wx-T1 'stop after the parser lands'
 P_ID2="$(in_rid "$IN_OUT")"
 expect_nonempty "(p5) a second ruling is recorded" "$P_ID2"
@@ -236,10 +198,6 @@ expect_eq "(c4) a ruling with no text is a usage error (exit 2)" "2" "$IN_RC"
 
 section "§ACK: a ruling acknowledged before its push is never pushed; the flag follows (T31)"
 
-# The walk's sequence (record/wave-33-workhorse/walk.md §2, §8): record, ruling-ack, the writer's
-# next call. Every ruling before this section is pushed, so the flag reads only these two. The flag
-# is up while either is unacknowledged ((k1), (k2) up beside (k3) down, one extractor) and the push
-# carries nothing for an acknowledged one ((k4) beside (k5), a fresh ruling the same call shape carries).
 FLAG="$W/.bionic/tmp/ruling-pending-$WORLD_SID.state"
 in_poker "$W" rule wx-T1 'acknowledged before any push'
 K_ID1="$(in_rid "$IN_OUT")"
@@ -266,7 +224,6 @@ expect_false "(k5) …and once it is pushed the flag is down" test -e "$FLAG"
 
 section "§GUARD: no commit and no ready against an unread ruling (AC-1.4)"
 
-# The control: a writer with nothing unread commits in this world.
 in_walls "$W" b00T2 'git commit -m "T2: work"'
 expect_eq "(g0) control: wx-T2, nothing unread, commits (exit 0)" "0" "$IN_RC"
 [ "$IN_RC" = 0 ] || printf '      the walls said: %s\n' "$IN_OUT" | head -6
@@ -303,8 +260,7 @@ expect_contains "(g8) …and its ready entered the line, read by the extractor (
 
 section "§WORDS: the ruling walls' refusals, said by the library the wall calls"
 
-# Each refusal's words and the decision that reaches them, called with the facts the wall gathers and folded as the
-# wall folds them, in a shell that loaded only the fold and the roster library -> IN_OUT (both streams), IN_RC.
+# Each refusal's wording and its decision, folded as the wall folds them, in a shell holding only the fold and roster.
 in_say() {  # <function> [args...]
   IN_OUT="$(bash -c 'L="$1"; shift; . "$L/fold.sh" && . "$L/roster.sh" || exit 9; A=("$@"); _w() { "${A[@]}"; }
     bionic_fold PreToolUse _w' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$@" 2>&1)"; IN_RC=$?
@@ -334,10 +290,6 @@ expect_eq "(w8) an id no ruling carries has no writer, and the verb refuses it, 
 
 section "§ROOT: one plugin root in every ruling's acknowledgement call (wave-34 T4; debt ruling-plugin-root)"
 
-# The push, the commit wall and `ready` each print the ruling in the one wording, whose last words are
-# the call that acknowledges it. Each caller used to find the plugin root its own way (the push from its
-# own path, the wall from its library dir, `ready` from its own), and two of them spelled it differently.
-# The root is the library's, found once: the plugin that holds lib/roster.sh.
 in_root() { printf '%s\n' "$1" | sed -n 's/.*acknowledge with: bash \(.*\)\/hooks\/session-poker\.sh ruling-ack .*/\1/p' | head -1; }
 RT_WANT="$(cd "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/../.." && pwd -P)"
 expect_nonempty "(rt0) precondition: the push's ruling names a root" "$(in_root "$P_CTX1")"
@@ -347,8 +299,6 @@ expect_eq "(rt3) ready's refusal names the same root" "$RT_WANT" "$(in_root "$G_
 
 section "§ONE: a call holding exactly one acknowledgement is admitted, whatever else it runs; one holding two is refused (AC-15.1)"
 
-# The wall as the writer meets it: the real hook, over a call typed the way the role files teach (`cd <tree> || exit 1`
-# first) and the shapes writers joined to an ack. The same call is the positive beside each refusal.
 in_poker "$W" rule wx-T2 'first ruling for the call tests'
 O_ID1="$(in_rid "$IN_OUT")"
 in_poker "$W" rule wx-T2 'second ruling for the call tests'
@@ -370,23 +320,19 @@ expect_eq "(o6) AC-15.1 …two inside a bash -c string too (exit 2)" "2" "$IN_RC
 in_walls "$W" b00T1 "cd $W || exit 1; bash $POKER ruling-ack $O_ID1"
 expect_eq "(o7) one acknowledgement is still checked as before: another writer's is refused (exit 2)" "2" "$IN_RC"
 expect_contains "(o7) …naming the writer it needs" "addressed to wx-T2, not to wx-T1." "$IN_OUT"
-# The wall only judges the call; the two rulings are read for the sections below, which count what is unread.
 in_poker "$W" ruling-ack "$O_ID1"; in_poker "$W" ruling-ack "$O_ID2"
 expect_regex "(o8) …and both are read, so the sections below start from none unread of these" "shown=[0-9]+" "$(in_state "$W" wx-T2 "$O_ID2")"
 
 section "§CLEAR: a ruling crosses a /clear in both orders, and one a roster held still reaches its writer (AC-12.1, AC-12.2)"
 
-# The clear is the fleet's: a new session bound to the same plan runs the real `adopt`, which carries the writer's row to
-# its own roster under the same agent id. A ruling the old roster held as a line, as the writer before this change
-# kept it, is planted there first. Whichever session the writer's hooks key is driven: the old one (A) and the
-# adopting one (B).
+# A new session bound to the same plan runs `adopt`, which carries the writer's row to its own roster; both the old (A)
+# and the adopting (B) session are driven.
 . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh"
 in_poker "$W" rule wx-T2 'carried across the clear'
 X_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(x0) the cleared session records a ruling for wx-T2" "$X_ID"
 printf 'ruling/v1|id=r-legacy-1|writer=wx-T2|recorded=1|text=a ruling the roster held\n' >> "$ROSTER"
 SID_A="$WORLD_SID" SID_B="22222222-3333-4444-8555-666666666666"
-# The cleared session bound the run, as one that launched its rows has, by its writer: a bound adopt reads only the run's sessions.
 bind_record_session "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" "$SID_A" engage
 bound_marker "$W" "$SID_B" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md"
 IN_SID="$SID_B"; in_poker "$W" adopt
@@ -429,7 +375,6 @@ expect_eq "(y6) …the run's log holds each" "3" "$(/usr/bin/grep -c -E "^run/v1
 section "§GRANT: one rule call grants a file and a suite; a successor of the row is born holding both (AC-24.1, AC-24.2)"
 
 # fails-when: a second command is needed for the grant, or the successor's brief, the contract its row is born from, lacks either.
-# gx-T1 is row T1's writer with its row's contract: T1.txt, running and landing a.test.sh only.
 printf '%s|row=T1|lands_on=a.test.sh\n' "$(roster_row_fixture status=identified session="$WORLD_SID" name=gx-T1 agent_id=g00T1 \
   plan="$W/.bionic/docs/plans/epic-x/wave-x.plan.md" files=T1.txt suites_allowed=a.test.sh suites_source=declared)" >> "$ROSTER"
 in_walls "$W" g00T1 'bash tests/b.test.sh'
