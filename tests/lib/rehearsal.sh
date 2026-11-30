@@ -136,9 +136,12 @@ _rh_transcript() {
     && printf '%s' "$proj/$WORLD_SID.jsonl"
 }
 _rh_typed() {
-  local tr
+  local tr at
   tr="$(_rh_transcript)" || return 1
-  jq -c --arg t "$1" --arg s "$WORLD_SID" '.message.content = $t | .sessionId = $s' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
+  # Stamped the next whole second: after the ask it answers, which said.sh compares as text (an ask's `…SSZ` sorts after
+  # a prompt's `…SS.000Z` in the same second), and before the panel _rh_stopped writes later, which must read fresh.
+  at="$(s=$(( $(date +%s) + 1 )); date -u -r "$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$s" +%Y-%m-%dT%H:%M:%S.000Z)" || return 1
+  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" '.message.content = $t | .sessionId = $s | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
     >> "$tr" || return 1
   [ -f "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" ] \
     || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_ROOT/hooks" "$RH_ROOT" \
