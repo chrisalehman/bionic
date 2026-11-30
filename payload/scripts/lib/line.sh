@@ -1402,8 +1402,7 @@ _line_ended() {  # <row> <rc> -> its last line; it leaves the batch
   _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$1" '$1 != r')"
 }
 
-# Each row of the batch taken: `carry <row> <commit>` to the drain log and its `carry` event to the run's log.
-_line_taken() {  # <plan> -> 0; reads _LINE_BATCH
+_line_taken() {  # <plan>: each row of _LINE_BATCH to both logs
   local row com
   while IFS=$'\t' read -r row _ com _; do
     [ -z "$row" ] || { printf 'carry %s %s\n' "$row" "$com"; line_event "$1" carry "row=${row}" "commit=${com}" >/dev/null; }

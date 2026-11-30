@@ -329,7 +329,6 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       if ((et == "candidate" || et == "ready") && line_kv("commit") != "") ownc[g SUBSEP line_kv("commit")] = 1
       if (et == "candidate") hasc[g] = 1
       if (et == "candidate" && e >= 0 && !(rk in fc)) fc[rk] = e
-      # THE BUILD: from the carry of the row, or the candidate of a rebuild, to the next batch that holds the row.
       if ((et == "carry" || et == "candidate") && e >= 0 && !(rk in bs)) bs[rk] = e
       if (et == "batch") { brw[line_kv("id")] = line_kv("rows"); nr = split(line_kv("rows"), br, ",")
         for (i = 1; i <= nr; i++) if (br[i] in bs) { if (e >= 0) iv(br[i], 4, bs[br[i]], e); delete bs[br[i]] } }
@@ -348,8 +347,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       span[rk]++; next
     }
     et == "verdict" {
-      # THE SUITES: each run from its ask, else its admission, to its verdict, for every row of its batch; the gate is
-      # the ask to the admission, or to the verdict when it was never admitted.
+      # THE SUITES and the gate inside them, for every row of the batch.
       ad = line_kv("admitted"); as = line_kv("asked"); s0 = (num(as) ? as : ad)
       nr = split((line_kv("batch") in brw) ? brw[line_kv("batch")] : rk, br, ",")
       for (i = 1; i <= nr; i++) { if (num(s0)) iv(br[i], 3, s0 + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
