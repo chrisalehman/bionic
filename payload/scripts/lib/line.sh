@@ -2222,7 +2222,28 @@ _line_bisect() {  # <plan> <rec> <head> <suite> <rows, comma-joined> <their cand
     [ "$LINE_RESULT" = green ] || _LINE_BATCH="${_LINE_BATCH%%$'\n'*}"
     return 1
   fi
-  LINE_CULPRIT="${R[hi]}"; LINE_LOG="${l#*$'\t'}"
+  LINE_CULPRIT="${R[hi]}"; LINE_CC="${C[hi]}"; LINE_LOG="${l#*$'\t'}"
+}
+# A WHOLE RUN'S RED: <suite>, red in the whole run at <head>, runs alone at the last whole run's head F and, green
+# there, over `proof_head`'s landings since by the bisect. Prints and records `<suite> red at <row> <landing>` (a red
+# verdict with whole=<head>) or `standing <suite>` (a standing event naming no row). rc 1 none named, 2 refused.
+line_whole_red() {  # <plan> <suite> <head>
+  local rec root f="" rows="" cands="" w c r rc=1
+  rec="$(line_log "$1")" && root="$(_line_root "$1")" && bionic_need proof.sh proof_head || return 2
+  while read -r w c r _; do
+    case "$w" in whole) f="$c" ;; landing) rows="$rows,${r#row=}"; cands="$cands,$c" ;; esac
+  done <<< "$(proof_head "$1" "$root" "$3")"
+  [ -n "$cands" ] && _LINE_LT="$(landing_tree_take "$root")" || return 1
+  _LINE_WHOLE=1; _LINE_KEY="$(_line_landing_key "$root" "$1" whole)"; _line_me; _line_drain_init
+  _line_probe "$1" "$rec" - "$f" "$2" "$f" || rc=2
+  case "$rc$LINE_RESULT" in
+    1red) line_event "$1" standing "head=$3" "suite=$2" "log=$LINE_LOG" cause=code against=- >/dev/null && echo "standing $2" && rc=0 ;;
+    1green) _line_bisect "$1" "$rec" "$f" "$2" "${rows#,}" "${cands#,}" "$f"; rc=$?
+      [ "$rc" != 0 ] || { line_verdict_event "$1" "row=$LINE_CULPRIT" "commit=$LINE_CC" "suite=$2" result=red "log=$LINE_LOG" \
+        "whole=$3" >/dev/null && echo "$2 red at $LINE_CULPRIT $LINE_CC"; } ;;
+  esac
+  landing_tree_free "$_LINE_LT"; _LINE_LT=""; _LINE_WHOLE=""
+  return "$rc"
 }
 # One run of <suite> at <row>'s candidate in the batch's tree, its verdict written for <row>. rc 0 written; 1 the base
 # moved; 2 refused.
@@ -2329,6 +2350,7 @@ _line_verdict() {  # <rc> <log> [<lands_on entry>]
 
 _line_replaced() {  # <rec> <plan> <row> <cbase> -> 0 when the entry's base is no longer <cbase>, or it is gone
   local b
+  [ -z "${_LINE_WHOLE:-}" ] || return 1   # a whole run's bisect runs over landed rows, which have no entry
   b="$(_line_entries "$1" "$(line_head "$2")" | awk -F'\t' -v r="$3" '$1 == r { print $5; f = 1; exit } END { if (!f) print "-closed-" }')"
   [ "$b" != "$4" ]
 }
