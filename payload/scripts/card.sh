@@ -1797,6 +1797,15 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     [ "$1" -lt "$s" ] )
 }
 
+# The room: the first number in the words of the latest size-room approval, then who gave them; 0 with none. The
+# card and tests/lib/release-check.sh both read it here, so they read one room.
+_card_size_room() {  # <plan> -> `<n> <who>`; 2 when the log cannot be read
+  proof_facts_at "$1" || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
+    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
+}
+
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
   local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan m q t
   [ -n "$sid" ] && [ -n "${2:-}" ] || return 0
@@ -2866,6 +2875,7 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
 case "$1" in
+  size-room) _card_size_room "${2:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0
