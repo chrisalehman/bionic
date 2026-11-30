@@ -1,8 +1,7 @@
 #!/bin/bash
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard: §combined-deny … §scaffold-verbatim.
 #
-# The suite's header (what it governs, how it stays hermetic, how its shards split) is in
-# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
+# The suite's header and fixtures are in tests/dispatch-preflight.test.sh and tests/dispatch-preflight.prelude.sh.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-3.test.sh
 
@@ -14,10 +13,9 @@ set -uo pipefail
 
 
 section "§combined-deny — every fault one refusal on the deny wire, the first its line and the rest one line each"
-# The pool refuses once for every fault its arms found, on `deny`: exit 0, one verdict on stdout, one line on the
-# user stream. A lone fault keeps its arm's own detail; several put each fault after the first on a line of its
-# own, `<fact> (<fix>)`, and a pointer. A state fault rides the same wire. FIXTURES: make_repo's approved, bound,
-# watched session; a watch record over a dead watcher for the state fault. SYNTHESIZED.
+# The pool refuses once for every fault its arms found, on `deny`: exit 0, one verdict on stdout, one line on the user
+# stream; a lone fault keeps its arm's own detail, several list each fault after the first. FIXTURES: make_repo's
+# approved, bound, watched session; a watch record over a dead watcher for the state fault. SYNTHESIZED.
 # fails-when: a refusal exits non-zero, prints a second line or object, journals a row, drops a fault from the
 # several-fault detail, or a lone fault loses its own Fix: block.
 expect_empty "§combined-deny the verbose knob is UNSET for every arm here" "${BIONIC_WALL_VERBOSE:-}"
@@ -31,8 +29,7 @@ expect_eq "§combined-deny …one refusal line on the user stream" "1" "$(printf
 expect_contains "§combined-deny …the first fault is its line" "names no deliverable" "$GATE_ERR"
 expect_contains "§combined-deny …the second rides the detail as one line" "declares no Files: and no Suites: (declare Suites:)" "$GATE_REASON"
 expect_absent "§combined-deny …no lecture per fault (beside the second fault's line)" "Fix: " "$GATE_REASON"
-# RECORD FIRST: the launch is recorded `launching` before the faults are judged, so a refusal leaves no live row but
-# does leave the record — the launching line and the refused line closing it both stand (hooks/dispatch-preflight.sh).
+# RECORD FIRST: a refusal leaves no live row, but the launching line and the refused line closing it both stand.
 CD_RP="$(roster_path "$REPO" "$SID_A")"
 expect_status "§combined-deny …and leaves no live roster row" "0" "$(roster_rows "$CD_RP")"
 expect_status "§combined-deny …but records the launch then closes it: every launching matched by its refused" "closed" "$(roster_refusal_closed "$CD_RP")"
@@ -58,18 +55,16 @@ expect_eq "§combined-deny the state fault beside brief faults refuses once" "de
 expect_contains "§combined-deny …the brief's faults ride its detail" "names no deliverable" "$GATE_REASON"
 
 section "§scaffold-verbatim — the shipped brief scaffold dispatches as written (AC-2.2)"
-# `agents-src/blocks/brief-scaffold.md` renders into seven surfaces, one of which is skills/canonical-sdlc/dispatch.md;
-# an orchestrator writes its brief by filling that block in. A scaffold whose filled form the gate refuses teaches
-# the wrong grammar to every dispatch, and only a drive tells which. The block is read out of the shipped file,
-# never transcribed here, so a copy cannot go on passing after the source drifts. Two things are done to it: the
-# trailing `  # …` annotations are stripped (guidance to the author, not brief text) and each `<placeholder>` span
-# is replaced with a real value.
+# `agents-src/blocks/brief-scaffold.md` renders into dispatch.md and six other surfaces, and an orchestrator writes
+# its brief by filling the block in: a scaffold whose filled form the gate refuses teaches the wrong grammar to every
+# dispatch. The block is read from the shipped file, never transcribed; only the trailing `  # …` annotations are
+# stripped and each `<placeholder>` replaced.
 # fails-when: the rendered scaffold, filled in, is refused by the gate it is written for.
 
 SCAFFOLD_FILE="$DISPATCH_FILE"
 
-# scaffold_block is defined in tests/dispatch-preflight.prelude.sh. Both it and scaffold_fill below read
-# the file named by $SCAFFOLD_FILE, reassigned for the SKILL.md second pass further down.
+# scaffold_block is in tests/dispatch-preflight.prelude.sh; it and scaffold_fill read $SCAFFOLD_FILE, reassigned for
+# the SKILL.md pass.
 
 scaffold_fill() {  # <suites|files> -> the scaffold as a brief, placeholders filled
   local mode="$1" line label value
@@ -99,7 +94,6 @@ scaffold_fill() {  # <suites|files> -> the scaffold as a brief, placeholders fil
   done < <(scaffold_block "$SCAFFOLD_FILE")
 }
 
-# A block that could not be found would make every drive below a drive of the two lines this helper prepends.
 SCAFFOLD_RAW="$(scaffold_block "$SCAFFOLD_FILE")"
 
 SCAFFOLD_SUITES="$(scaffold_fill suites)"
@@ -109,7 +103,6 @@ expect_absent "§scaffold …in either variant" "<" "$SCAFFOLD_FILES"
 expect_contains "§scaffold …and still spells the labels the way the file does" \
   "Expected artifact: .bionic/docs/record/" "$SCAFFOLD_SUITES"
 
-# variant 1: the waiver form of the instrument line
 REPO=$(make_repo rscaff1 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$SCAFFOLD_SUITES" "scaffoldbot1")"
@@ -118,8 +111,7 @@ expect_status "§scaffold …with the named artifact as the contract" \
   ".bionic/docs/record/w99-scaffold.md" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" deliverable)"
 
-# A brief built strictly from the scaffold fills `Progress artifact:` and `Cadence:`, so it
-# leaves nothing absent and the roster row records both fields.
+# A brief built from the scaffold leaves no absent field, and the row records both.
 expect_absent "§scaffold …and prints no absent-field warning naming progress (T17)" \
   "absent brief field(s)" "$GATE_ERR"
 expect_status "§scaffold …the roster row's progress artifact is filled (T17)" \
@@ -140,21 +132,16 @@ expect_status "§scaffold the Files: variant DISPATCHES" \
 expect_status "§scaffold …and the budget is the brief's own Suites: line" "none" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 
-# The discriminator: the scaffold UNFILLED is refused, so "it dispatches" is a fact about the filling, not about a
-# gate that waves anything carrying the right labels through.
 REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot3")"
-# The scaffold's own `Suites: none   # read-only brief; …` comment is not read as a span of dropped suites, so the
-# unfilled scaffold is refused for its one real fault, the unfilled `<…>` deliverable slot, on the exit-2 channel
-# (one fault exits 2, several deny).
+# The scaffold's own `Suites: none   # …` comment is not a span of dropped suites: the unfilled scaffold is refused for
+# its one real fault, the unfilled `<…>` deliverable slot, on the exit-2 channel.
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
 # ---- the SECOND home: SKILL.md carries the same scaffold, injected ----
-#
-# Same drives and extractor, a different file: the second copy dispatches, not merely is present.
 SCAFFOLD_FILE="${BIONIC_SKILLS_DIR}/canonical-sdlc/SKILL.md"
 
 SCAFFOLD_RAW="$(scaffold_block "$SCAFFOLD_FILE")"
@@ -173,7 +160,6 @@ REPO=$(make_repo rscaff5 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot5")"
-# As above: the one remaining fault is the unfilled deliverable slot, on the exit-2 channel.
 expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way" \
   "deny" "$GATE_VERDICT"
 

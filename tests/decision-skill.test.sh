@@ -1,21 +1,11 @@
 #!/bin/bash
 # tests/decision-skill.test.sh — the decision skill's text, pinned.
 #
-# `skills/decision/SKILL.md` carries one fixed shape for a decision put to the user: four bold labels in order
-# (Goal, Options, Recommendation, Significance), a numbered Options list, and one reply line last. The labels and
-# the reply line are an interface: a script reads decisions back out of the transcripts by them, so they are fixed
-# strings, and this suite fixes them. A put during a run is one verb of the run's script.
-#
-# Every check is a predicate over a file. The shipped skill must pass each one, and §PIN hands the same predicates
-# doctored copies (a renamed label, a dropped altitude clause, text after the reply line, a forbidden word), each
-# of which must fail: a predicate a doctored copy passes pins nothing. Sections: §PIN, §ONE-RULE (the asking rule
-# stands in one page), §SHORT (the short form is the default). Static: reads files, runs nothing.
-#
-# The exact spelling of the labels and the reply line is the behaviour, so they are pinned as text; everything else
-# is pinned as a relation over spans (a label set in order, a list shape, a phrase per clause), never as a byte
-# image. The subject is the shipped skill read in place; each doctored copy is synthesized from it by one sed or awk
-# edit and proves its plant landed. The layout extractor is proved non-empty on the real file before any predicate
-# reads it, and each negative sits beside a positive on the same file.
+# `skills/decision/SKILL.md` carries one fixed shape for a decision put to the user: four bold labels in order (Goal,
+# Options, Recommendation, Significance), a numbered Options list, one reply line last. The labels and the reply line
+# are an interface a script reads transcripts by, so their exact spelling is pinned as text; everything else is a
+# relation over spans. Every check is a predicate over a file: the shipped skill passes each, and §PIN hands them
+# doctored copies that must fail.
 #
 # Usage: bash tests/decision-skill.test.sh
 
@@ -32,7 +22,6 @@ LABELS='Goal Options Recommendation Significance'
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ── extractors and predicates
 
 # layout <file> -> the body of the file's first ```text fence: the shape, as the skill shows it.
 layout() {
@@ -61,7 +50,6 @@ altitude_ok() {
   ! grep -qi 'delineate the choices' "$1"
 }
 
-# reply_tail <file> -> the layout's last non-blank line: where a brief ends.
 reply_tail() { layout "$1" | sed '/^[[:space:]]*$/d' | tail -1; }
 
 # reply_last_ok <file> — the layout's last non-blank line is the reply line, byte for byte.
@@ -78,7 +66,6 @@ words_ok() {
   ! grep -qiwE 'climb|climbs|climbing|ladder|rung|rungs' "$1"
 }
 
-# doctor <src> <dst> <sed-expr> — a doctored copy of the skill.
 doctor() { sed -E "$3" "$1" > "$2"; }
 
 expect_true "0: skills/decision/SKILL.md exists" test -f "$SKILL"
@@ -86,8 +73,7 @@ expect_true "0: skills/decision/SKILL.md exists" test -f "$SKILL"
 
 section "§PIN — a doctored copy fails the pin; nothing runs per decision (AC-11.6)"
 
-# Each doctored copy is proved to differ from the shipped file and to carry the plant before its failure is read:
-# a sed that matched nothing would leave a copy that fails for no reason.
+# Each doctored copy is proved to carry its plant before its failure is read.
 doctor "$SKILL" "$TMP/renamed.md" 's/^\*\*Recommendation:\*\*/**Rationale:**/'
 expect_true "12a: the renamed copy carries the plant" grep -q '^\*\*Rationale:\*\*' "$TMP/renamed.md"
 expect_false "12b: a copy renaming Recommendation to Rationale fails the labels pin" labels_ok "$TMP/renamed.md"
@@ -110,7 +96,6 @@ doctor "$SKILL" "$TMP/climb.md" 's/^(\*\*Goal:\*\*)/\1 climb/'
 expect_true "16a: the forbidden-word copy carries the plant" grep -qw 'climb' "$TMP/climb.md"
 expect_false "16b: a copy naming climb fails the words pin" words_ok "$TMP/climb.md"
 
-# The skill directory is text only: markdown may join SKILL.md later; a script, a hook or a store may not.
 expect_true "17a: the skill directory holds SKILL.md" test -f "${REPO}/skills/decision/SKILL.md"
 expect_empty "17b: …and nothing that is not markdown (no script, hook or store runs per decision)" \
   "$(find "${REPO}/skills/decision" -type f ! -name '*.md')"
