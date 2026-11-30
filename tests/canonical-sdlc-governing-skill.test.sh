@@ -707,7 +707,7 @@ section "WINDOW: a plan write the hook admitted is the tool's from before the fi
 . "$(dirname "$0")/lib/plan-fixture.sh"
 WN_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; WN_SB=$(cd "$(mktemp -d)" && pwd -P); cleanup_dirs+=("$WN_SB"); WN_N=0
 WN_OWED="bionic: commit refused — a fact this step owes is missing (record each fact named)"
-WN_PC="bionic: commit refused — the run's plan was changed outside the tool (only the person can rule)"
+WN_PC="changed what=plan how=changed"
 wn_world() {  # a fresh world: a run at step 5 bound to the session, its plan WN_P and log WN_L sealed
   WN_N=$((WN_N + 1)); WN_G="$WN_SB/g$WN_N"; mkdir -p "$WN_G/.bionic/tmp"; git -C "$WN_G" init -q
   git -C "$WN_G" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed; git -C "$WN_G" checkout -q -b wave/01-fixture
@@ -731,10 +731,10 @@ wn_gate() {  # -> WN_GLINE: a commit's gate, its first line
   WN_GLINE="$(head -1 "$WN_SB/gate.err")"
 }
 wn_verify() { ( . "$WN_LIB/seal.sh"; seal_verify "$WN_P" ) 2>/dev/null || :; }
-wn_edit() {  # <old> <new> <check in the window: append|gate|none> [hand] — one admitted Edit, whole
+wn_edit() {  # <old> <new> <check in the window: append|verify|none> [hand] — one admitted Edit, whole
   local in; in="$(wn_edit_in "$1" "$2")"; wn_arm PreToolUse Edit "$in"; WN_PRE="$WN_RC"; wn_made_edit "$1" "$2"
   [ -z "${4:-}" ] || printf '| a hand line |\n' >> "$WN_P"
-  case "$3" in append) wn_append ;; gate) wn_gate; WN_MID="$WN_GLINE" ;; esac; wn_arm PostToolUse Edit "$in"
+  case "$3" in append) wn_append ;; verify) WN_MID="$(wn_verify)" ;; esac; wn_arm PostToolUse Edit "$in"
 }
 wn_world; wn_gate
 assert_eq "WN-0 the world is honest before any tool call" "$WN_OWED|clean" "$WN_GLINE|$(wn_verify)"
@@ -743,8 +743,8 @@ expect_nonempty "WN-1 the log took the window's line" "$(/usr/bin/grep -F "log=.
 wn_gate
 assert_eq "WN-1 an admitted Edit with an append in its window verifies clean, its commit refused only for the fact owed" \
   "0|clean|$WN_OWED" "$WN_PRE|$(wn_verify)|$WN_GLINE"
-wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" gate; wn_gate
-assert_eq "WN-2 a commit's gate in the window reads the plan as the tool's, and so does the next" "$WN_OWED|$WN_OWED" "$WN_MID|$WN_GLINE"
+wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" verify
+assert_eq "WN-2 a check of the run in the window reads the plan as the tool's, and so does the next" "clean|clean" "$WN_MID|$(wn_verify)"
 wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" append; wn_edit "a ruling added" "a ruling added at 9:36" append
 WN_BODY="$(cat "$WN_P"; printf x)"; WN_BODY="${WN_BODY%x}| a line the orchestrator wrote |
 "
@@ -752,19 +752,19 @@ WN_IN="$(jq -n --arg p "$WN_P" --arg c "$WN_BODY" '{file_path:$p, content:$c}')"
 wn_arm PreToolUse Write "$WN_IN"; WN_PRE="$WN_RC"; printf '%s' "$WN_BODY" > "$WN_P"; wn_append; wn_arm PostToolUse Write "$WN_IN"; wn_gate
 assert_eq "WN-3 two Edits back to back and a Write, each with an append in its window, verify clean; the commit is not refused for them" \
   "0|clean|$WN_OWED" "$WN_PRE|$(wn_verify)|$WN_GLINE"
-wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" append hand; wn_gate
-assert_eq "WN-4 a hand line beside the admitted Edit, in its window, is caught" "0|$WN_PC" "$WN_PRE|$WN_GLINE"
+wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" append hand
+assert_eq "WN-4 a hand line beside the admitted Edit, in its window, is caught" "0|$WN_PC" "$WN_PRE|$(wn_verify)"
 wn_world; wn_edit "fixture plan" "fixture plan, a first ruling" none; cp "$WN_P" "$WN_SB/first.plan"
-wn_edit "a first ruling" "a second ruling" none; WN_V="$(wn_verify)"; cp "$WN_SB/first.plan" "$WN_P"; wn_gate
+wn_edit "a first ruling" "a second ruling" none; WN_V="$(wn_verify)"; cp "$WN_SB/first.plan" "$WN_P"
 assert_eq "WN-5 two admitted Edits verify clean; the first one's text put back by hand after the second is caught" \
-  "clean|$WN_PC" "$WN_V|$WN_GLINE"
-wn_world; printf '| a hand line |\n' >> "$WN_P"; wn_gate
-assert_eq "WN-5 a hand line with no tool call near it is caught" "$WN_PC" "$WN_GLINE"
+  "clean|$WN_PC" "$WN_V|$(wn_verify)"
+wn_world; printf '| a hand line |\n' >> "$WN_P"
+assert_eq "WN-5 a hand line with no tool call near it is caught" "$WN_PC" "$(wn_verify)"
 wn_world; WN_BAD="$(sed 's/^governing-skill: .*$//' "$WN_P")"
 wn_arm PreToolUse Write "$(jq -n --arg p "$WN_P" --arg c "$WN_BAD" '{file_path:$p, content:$c}')"
-printf '%s' "$WN_BAD" > "$WN_P"; wn_append; wn_gate
-assert_eq "WN-6 a Write the before-arm refused leaves nothing standing: its bytes, written by hand, are caught" "2|$WN_PC" "$WN_RC|$WN_GLINE"
+printf '%s' "$WN_BAD" > "$WN_P"; wn_append
+assert_eq "WN-6 a Write the before-arm refused leaves nothing standing: its bytes, written by hand, are caught" "2|$WN_PC" "$WN_RC|$(wn_verify)"
 wn_world; wn_arm PreToolUse Edit "$(wn_edit_in "fixture plan" "fixture plan, never written")"
-printf '| a hand line |\n' >> "$WN_P"; wn_append; wn_gate
-assert_eq "WN-7 an Edit admitted whose tool then fails vouches for no other bytes: a hand change is caught" "0|$WN_PC" "$WN_RC|$WN_GLINE"
+printf '| a hand line |\n' >> "$WN_P"; wn_append
+assert_eq "WN-7 an Edit admitted whose tool then fails vouches for no other bytes: a hand change is caught" "0|$WN_PC" "$WN_RC|$(wn_verify)"
 finish

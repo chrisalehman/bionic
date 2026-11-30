@@ -82,38 +82,15 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# THE SEAL, FIRST: past its ten seconds the hook admits a commit, so a bound run changed
-# around the tool is refused here, before any costly read, or not at all. A writer's commit
-# or merge in its own tree off the working branch is free (`wall_seal_tree_free`); one in
-# another repository, or of a run with no seal, is not compared.
-BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
+# A BOUND PLAN GONE: the evidence gate admits a commit whose plan it cannot find, so a run that stands with its plan
+# removed, renamed or moved is refused here. A closed run's seal is lifted before its plan is archived.
 case "$COMMAND" in
-  *[Gg][Ii][Tt]*merge|*[Gg][Ii][Tt]*merge[!A-Za-z0-9_-]*)
-    if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
-       && git_argv_has_sub "$COMMAND" merge && _run_seal; then
-      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1
-      case "$SEAL_LINE" in changed*|busy)
-        _EG_GIT_SUB=merge; { eg_commit_outside_root || wall_seal_tree_free "$BIONIC_BOUND_PLAN"; } && SEAL_LINE=""
-        _EG_GIT_SUB=""; _EG_COMMITS=0; _EG_COMMIT_NC=0 ;;
-      esac
-    fi ;;
-esac
-case "$SEAL_LINE|$COMMAND" in
-  changed*|busy\|*) ;;
   *commit*)
-    # An unreadable plan is no change; the gate refuses it in its own words.
-    if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
-       && git_argv_has_sub "$COMMAND" commit && ! eg_commit_outside_root && _run_seal; then
-      seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1 || ! wall_seal_tree_free "$BIONIC_BOUND_PLAN" || SEAL_LINE=""
+    if [ -n "$BIONIC_BOUND_PLAN" ] && [ ! -e "$BIONIC_BOUND_PLAN" ] && git_argv_has_sub "$COMMAND" commit \
+       && ! eg_commit_outside_root && _run_seal && seal_stands "$BIONIC_BOUND_PLAN"; then
+      EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
+      bionic_fold "$EVENT" wall_plan_gone; exit $?
     fi ;;
-esac
-case "$SEAL_LINE" in
-  changed*|busy)
-    BIONIC_SEAL_LINE="$SEAL_LINE"; BIONIC_SEAL_PLAN="$BIONIC_BOUND_PLAN"; BIONIC_SEAL_LOG="$SEAL_LOG"
-    EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-    bionic_fold "$EVENT" wall_run_seal; _bw_rc=$?
-    bw_open_asks
-    exit $_bw_rc ;;
 esac
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:

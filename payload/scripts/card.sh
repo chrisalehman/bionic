@@ -1797,8 +1797,7 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     [ "$1" -lt "$s" ] )
 }
 
-_card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask,
-  # CARD_SEAL the line to print under the question when the run reads changed
+_card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
   local n="$1" sid="${CLAUDE_CODE_SESSION_ID:-}" art root plan m q t
   [ -n "$sid" ] && [ -n "${2:-}" ] || return 0
   [ -r "${CARD_SELF_DIR}/lib/owed.sh" ] || return 0
@@ -1810,9 +1809,6 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
   plan="$(_card_phys "$plan")" || return 0
   if [ "$art" != "$plan" ]; then
     case "$n" in 1|2) [ "$(_card_stem "$art")" = "$(_card_stem "$plan")" ] || return 0 ;; *) return 0 ;; esac
-  fi
-  if bionic_need seal.sh seal_verify && ! seal_verify "$plan" >/dev/null && [ "${SEAL_LINE%% *}" = changed ]; then
-    CARD_SEAL="seal: $SEAL_LINE — an approval vouches for the plan as drawn, never the log"
   fi
   _card_settled "$n" "$plan" && return 0
   bionic_need owed.sh owed_open || return 0
@@ -2972,7 +2968,6 @@ case "$1" in
       step3) _card_step3 "$_card_art" "$2" ;;
     esac
     _card_owe "${1#step}" "$2"
-    [ -z "${CARD_SEAL:-}" ] || printf '%s\n' "$CARD_SEAL"
     [ "${CARD_OWED:-}" != yes ] || [ "$1" = step0 ] || owed_unheard >&2 || :
     exit 0 ;;
 esac

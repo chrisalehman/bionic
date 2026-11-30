@@ -679,7 +679,7 @@ _wg_own() {
 }
 
 # _wg_env <repo> <session> <step> <command> -> sets the collector facts · 0 set · 1 nothing to judge · 2 the call
-# cannot be made, or the run does not match its seal.
+# cannot be made.
 _wg_env() {
   cd "$1" 2>/dev/null || return 2
   export BIONIC_DRY_STEP="$3" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$2" BIONIC_WALL_VERBOSE=1
@@ -700,18 +700,9 @@ _wg_env() {
         _WG_COLLECT=1
         BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
         BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-        _wg_seal || return 2
       fi ;;
   esac
   return 0
-}
-
-# _wg_seal -> 2, the seal refusal on stderr, when the run of the debts plan does not match its seal.
-_wg_seal() {
-  _run_seal || return 0
-  seal_verify "$BIONIC_DEBTS_PLAN" >/dev/null 2>&1 && return 0
-  BIONIC_SEAL_LINE="$SEAL_LINE" BIONIC_SEAL_PLAN="$BIONIC_DEBTS_PLAN" BIONIC_SEAL_LOG="$SEAL_LOG"
-  bionic_fold "$EVENT" wall_run_seal >/dev/null
 }
 
 # _wg_readings -> BIONIC_READINGS at the step in BIONIC_DRY_STEP, derived once a step.
@@ -2733,7 +2724,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
           return 0
         fi
         case "$_next" in
-          amend|extend|task-add|hold|current|proof-add|approve|accept|abandon|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions)
+          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
             _WALL_POKER_CALL="$GIT_ARGV_REST"
             _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
@@ -3745,68 +3736,11 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
-# wall_run_seal: when the plan and log of a run no longer match their seal (lib/seal.sh), every act that moves
-# the working branch (wall_seal_held) is refused until the person rules; an unread seal is refused too. It reads
-# BIONIC_SEAL_LINE, BIONIC_SEAL_PLAN and BIONIC_SEAL_LOG; only changed and busy judge. It stages the ask
-# seal:changed, one a run.
-wall_run_seal() {  # <event> -> 0 nothing · 2 block
-  local _w _h _fact _r
-  case "${BIONIC_SEAL_LINE:-}" in
-    busy)
-      fold_block exit2 commit "the run's seal could not be read" "run the commit again" \
-"The seal of the run this session is bound to was held by another writer for longer than the
-check waits, so the run could not be compared with it, and a run not compared is not judged.
-Plan:  ${BIONIC_SEAL_PLAN:-}"
-      return 2 ;;
-    changed*) ;;
-    *) return 0 ;;
-  esac
-  _w="${BIONIC_SEAL_LINE#*what=}"; _w="${_w%% *}"; _h="${BIONIC_SEAL_LINE##*how=}"
-  case "$_h" in
-    gone)  _fact="the run's $_w is gone" ;;
-    added) _fact="the run's $_w was added to outside the tool" ;;
-    *)     _fact="the run's $_w was $_h outside the tool" ;;
-  esac
-  _r="session-poker.sh accept '<their words>' or session-poker.sh abandon '<their words>'"
-  BIONIC_WALL_OWED="seal:changed"$'\t'"changed run: $_w $_h"$'\t'"$_fact: the person rules by a plain message, and the orchestrator then runs $_r"
-  fold_block exit2 commit "$_fact" "only the person can rule" \
-"The run this session is bound to no longer matches its seal: $_fact.
-Plan:  ${BIONIC_SEAL_PLAN:-}
-Log:   ${BIONIC_SEAL_LOG:-}
-Seal:  $BIONIC_SEAL_LINE
-$(wall_seal_held)
-A line written by hand, or a file moved, cut or removed, is not the run's own work. The change is
-the ask seal:changed on the run's register, in the log above. Tell the person what changed and ask
-for their word as a plain message in the chat, for instance \"I accept the run as it now stands\"
-or \"abandon the run\": a verb takes only words the person typed, so what they type is the ruling.
-Then you run the verb, never the person, with their words quoted as they wrote them:
-  session-poker.sh accept '<their words>'    the run as it now stands is theirs, sealed again
-  session-poker.sh abandon '<their words>'   the run ends here"
+# wall_plan_gone -> 2, the commit refused: the plan of the run this session is bound to is not on disk while the run
+# stands. It reads BIONIC_BOUND_PLAN.
+wall_plan_gone() {  # <event> -> 2 block
+  fold_block exit2 commit "the run's plan is gone" "put the plan back" \
+"The run this session is bound to stands, and its plan is not on disk, so this commit cannot be judged.
+Plan:  ${BIONIC_BOUND_PLAN:-}"
   return 2
-}
-
-# wall_seal_held [holds] -> the one wording of what a changed run holds; holds prints the held acts alone. A
-# writer tree is off the working branch, so its commits still move.
-wall_seal_held() {
-  local h="a commit on the working branch, the landing, the step advance, the publish of the release and the close"
-  [ "${1:-}" = holds ] && { printf '%s\n' "$h"; return 0; }
-  printf "Held until the person rules: %s. Still moving: a writer's commit in its own tree, and its ready, which waits queued.\n" "$h"
-}
-
-# wall_seal_words <seal line> <plan> <log> -> the fact, the ask (empty for busy) and the detail of wall_run_seal,
-# for a caller that prints them · 1 judges nothing. Ask it in a subshell that loaded lib/fold.sh.
-wall_seal_words() {
-  BIONIC_SEAL_LINE="$1" BIONIC_SEAL_PLAN="$2" BIONIC_SEAL_LOG="$3" BIONIC_WALL_OWED=""
-  wall_run_seal publish >/dev/null 2>&1
-  [ "$?" -eq 2 ] && printf '%s\n%s\n%s\n' "$_BF_PEND_FACT" "$BIONIC_WALL_OWED" "$_BF_PEND_DETAIL"
-}
-
-# wall_seal_tree_free <plan> -> 0 when the one commit (or merge) of COMMAND, placed exactly after
-# eg_commit_outside_root, is in a tree on a branch that is not the working branch. Else held.
-wall_seal_tree_free() {
-  local b w
-  case "${BIONIC_SID:-}" in closeout-*) return 1 ;; esac
-  [ "${_EG_COMMITS:-0}" = 1 ] && _eg_placed \
-    && b="$(git -C "$_EG_CWD" symbolic-ref -q --short HEAD 2>/dev/null)" && w="$(plan_working_branch "$1")" \
-    && [ -n "$w" ] && [ "$b" != "$w" ]
 }

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# hooks/poker/proof.sh — the proof verbs: approve, accept, abandon, proof-add, waive, finding-move, release-check,
+# hooks/poker/proof.sh — the proof verbs: approve, proof-add, waive, finding-move, release-check,
 # regression-run and debt. A part of hooks/session-poker.sh, which sets every global and loads it: functions only.
 
 # A deferred finding's changelog sentence rides its deferral as `stated=`, folded to one line by `deferral_fold` and
@@ -405,112 +405,6 @@ whole_run_at_head() {
       *) die "approve — $AP_NAME is approved in the run's log, but its ruling is not in the design ledger: ${AP_RULED#poker: }; rule it with: bash ${HOOK_DIR}/session-poker.sh decisions rule $AP_NAME '<the reply>'."
          exit 1 ;;
     esac
-    exit 0
-  }
-
-  # A run whose plan or log no longer matches its seal (lib/seal.sh) admits no commit until the person rules, on
-  # words they typed:
-  #   accept '<words>'   one `key=seal` approval line naming the words, the session and what changed (`what=`,
-  #                      `how=`); the ask closes and the run is sealed again. A matching seal has nothing to accept;
-  #                      a run whose plan is gone cannot be sealed.
-  #   abandon '<words>'  one abandon line; the ask closes and the seal goes. Any open bound run; with its plan gone
-  #                      the line goes to the log the seal names.
-  # The sessions whose words count are those the log bound when last sealed (`seal_vouched`, handed in SAID_BOUND);
-  # when those bytes no longer stand, only this session's transcript counts.
-  seal_word_open() {  # <verb> -> SW_ROOT SW_PLAN SW_LOG SW_SEAL SW_WHO, or the refusal and its exit
-    local sid rc
-    case "$SW_WORDS" in *$'\n'*|*$'\r'*|*'|'*)
-      die "REFUSED — the words are one field of the run's log, and they carry a line break or a '|'; nothing was written. Fix: give them without one."
-      exit 1 ;;
-    esac
-    sid="$(session_id)" || sid=""
-    SW_ROOT="$(cd "$(project_root "$PWD")" 2>/dev/null && pwd -P)"
-    SW_PLAN=""; [ -z "$sid" ] || [ -z "$SW_ROOT" ] || SW_PLAN="$(session_plan "$SW_ROOT" "$sid" 2>/dev/null)" || SW_PLAN=""
-    if [ -z "$SW_PLAN" ]; then
-      die "REFUSED — this session (${sid:-no session key}) is bound to no run, so there is none to $1; nothing was written. Fix: run it in the session bound to the run."
-      exit 1
-    fi
-    if ! bionic_need seal.sh seal_vouched || ! _proof_event_load || ! bionic_need said.sh user_said; then
-      die "REFUSED — the seal, lib/reader.sh, the appender or lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin."
-      exit 2
-    fi
-    seal_verify "$SW_PLAN" >/dev/null; rc=$?
-    SW_SEAL="$SEAL_LINE"; SW_LOG="$SEAL_LOG"
-    if [ "$rc" -eq 75 ]; then
-      die "REFUSED — the run's seal was held by another writer past the wait; nothing was written. run again: the same call."
-      exit 75
-    fi
-    [ -n "$SW_LOG" ] || SW_LOG="$(reader_log "$SW_PLAN" 2>/dev/null)" || SW_LOG=""
-    SW_WHO="$(git -C "$SW_ROOT" config user.name 2>/dev/null)"
-    if [ -z "$SW_WHO" ] || ! plan_verb_value_ok "$SW_WHO"; then
-      die "REFUSED — the project has no usable git user name to record as the one who ruled; nothing was written. Fix: git config user.name '<name>'."
-      exit 1
-    fi
-  }
-  seal_word_said() {  # <act> -> 0 when the words stand in a session the sealed log binds, or this one; else the refusal, exit 1
-    local tmp stub rec ans rc
-    SAID_BOUND=""
-    tmp="$(mktemp -d 2>/dev/null)" || tmp=""
-    if [ -n "$tmp" ]; then
-      stub="$tmp/plans/${SW_PLAN##*/}"; mkdir -p "$tmp/plans" && : > "$stub"
-      # A fold that fails, like bytes that no longer stand, binds no session: the words must then be this session's.
-      ans=""
-      rec="$(reader_log "$stub" 2>/dev/null)" && mkdir -p "${rec%/*}" && seal_vouched "$SW_PLAN" > "$rec" \
-        && { ans="$(reader_main "$stub" sessions 2>/dev/null)" || ans=""; }
-      SAID_BOUND="$(printf '%s\n' "$ans" | awk -F'|' "$_LINE_FIELDS_AWK"'{ s = line_kv("session") } s != "" { printf "%s ", s }')"
-      rm -rf "$tmp"
-    fi
-    user_said "$SW_WORDS" "$SW_PLAN"; rc=$?
-    unset SAID_BOUND
-    [ "$rc" -eq 0 ] || { said_refuse "$rc" "$(said_fold "$SW_WORDS")" "$1"; exit 1; }
-  }
-  poker_verb_accept() {
-    local rc
-    seal_word_open accept
-    case "$SW_SEAL" in
-      changed*) ;;
-      *) die "REFUSED — the run of $SW_PLAN matches its seal (${SW_SEAL:-none}), so there is no change to accept; nothing was written. Fix: none; commit as the run stands."
-         exit 1 ;;
-    esac
-    if [ ! -f "$SW_PLAN" ]; then
-      die "REFUSED — the run's plan $SW_PLAN is gone, and a run with no plan cannot be sealed again; nothing was written. Fix: put the plan back, or end the run: session-poker.sh abandon '<their words>'."
-      exit 1
-    fi
-    seal_word_said "an acceptance"
-    SW_W="${SW_SEAL#*what=}"
-    if ! proof_approval_event "$SW_PLAN" seal "by=$SW_WHO" "said=$SW_WORDS" "session=$SAID_SESSION" "what=${SW_W%% *}" "how=${SW_SEAL##*how=}"; then
-      die "REFUSED — the acceptance could not be written to the run's log $SW_LOG; the run stays changed. run again: session-poker.sh accept '<their words>'."
-      exit 2
-    fi
-    declare -F owed_close >/dev/null 2>&1 && OWED_ROOT="$SW_ROOT" OWED_PLAN="$SW_PLAN" owed_close seal:changed accept >/dev/null 2>&1
-    seal_write --vouch run "$SW_PLAN" "$SW_LOG"; rc=$?
-    if [ "$rc" -ne 0 ]; then
-      die "REFUSED — the acceptance is in the run's log, but the run could not be sealed again (exit $rc). run again: session-poker.sh accept '<their words>'."
-      exit 2
-    fi
-    say "accept — the run of $SW_PLAN is sealed again as it stands, on the word of $SW_WHO in session $SAID_SESSION; it accepted the $SW_W ${SW_SEAL##*how=}."
-    exit 0
-  }
-  poker_verb_abandon() {
-    local rc=0
-    seal_word_open abandon
-    [ ! -f "$SW_PLAN" ] || run_open "$SW_PLAN" || rc=$?
-    if [ "$rc" -ne 0 ] || [ -z "$SW_LOG" ]; then
-      die "REFUSED — the run of $SW_PLAN is not open (or has no log to write to), so there is nothing to abandon; nothing was written. Fix: none; a closed run stays closed."
-      exit 1
-    fi
-    seal_word_said "an abandonment"
-    declare -F owed_close >/dev/null 2>&1 && OWED_ROOT="$SW_ROOT" OWED_PLAN="$SW_PLAN" owed_close seal:changed abandon >/dev/null 2>&1
-    if ! RUN_LOG="$SW_LOG" log_append abandon "by=$SW_WHO" "said=$SW_WORDS" "session=$SAID_SESSION"; then
-      die "REFUSED — the abandonment could not be written to the run's log $SW_LOG; the run is open. run again: session-poker.sh abandon '<their words>'."
-      exit 2
-    fi
-    seal_remove "$SW_PLAN"; rc=$?
-    if [ "$rc" -eq 75 ]; then
-      die "REFUSED — the run is abandoned in its log, but its seal was held past the wait and still stands. run again: session-poker.sh abandon '<their words>'."
-      exit 75
-    fi
-    say "abandon — the run of $SW_PLAN is ended on the word of $SW_WHO in session $SAID_SESSION; its seal is removed."
     exit 0
   }
 
