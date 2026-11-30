@@ -132,6 +132,7 @@ section "§PROTOTYPE — a confined prototype is admitted before approval and ow
 # tracked path, a path outside both places, a tree not made for it, or a Row:.
 pt_unapprove() {  # <repo> — the bound run at Step 2, its log holding no approval
   printf 'run/v1|ev=step|n=%s|at=2026-09-07T19:0%s:00Z\n' 1 1 2 2 > "$1/.bionic/docs/record/wave-01-test/run.log"
+  seal_fixture "$(pf_plan_path "$1")" "$1/.bionic/docs/record/wave-01-test/run.log"
 }
 pt_tree() {  # <repo> <tree name> <marker name> -> a linked tree under .worktrees/, marked
   local t="$1/.worktrees/$2"

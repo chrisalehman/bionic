@@ -272,6 +272,7 @@ ll_t3_world() {
   git -C "$r" worktree add -q -b wt/T3 "$r/.worktrees/T3" wave/x >/dev/null 2>&1 || return 1
   printf '| T3 | 4 | build | row three | — | 10 | REQ-1 | T3.txt | — |\n' >> "$(ll_plan "$r")"
   printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%s\n' 'dispatch|row=T3|name=wx-T3' 1Z 'tree|row=T3|path=.worktrees/T3' 2Z >> "$(ll_log "$r")"
+  seal_fixture "$(ll_plan "$r")" "$(ll_log "$r")"
   printf '%s' "$r"
 }
 RG4="$(ll_t3_world)"; PG4="$(ll_plan "$RG4")"
@@ -939,10 +940,12 @@ WW_C="$(printf 'c%.0s' $(seq 40))"
 WW_D="$(printf 'd%.0s' $(seq 40))"
 ww_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=-|why=-|at=%s\n' "$1" "$WW_C" "$2" "$3"; }
 ww_dec() { printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=%s|ceiling=6|width=|open=|free=|ready=T1|launched=|declined=no room|missed=0|idle=|room=|at=%s\n' "$2" "$1"; }
+ww_seal() { seal_fixture "$(ll_plan "$1")" "$(ll_log "$1")"; }
 
 RW1="$(ll_world)"
 ww_pub T1 hand 2026-10-20T10:00:00Z >> "$(ll_log "$RW1")"
 ww_dec 2026-10-20T12:00:00Z decline >> "$(ll_log "$RW1")"
+ww_seal "$RW1"
 expect_eq "WINDOW-1 a hand landing before the window and a decline inside it read declines=1 by-hand=0" \
   "hand-holds: total=1 · by-hand=0 · stop-runs=0 · declines=1 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW1" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
@@ -964,6 +967,7 @@ for t in 10:30 12:30 14:30; do
   ww_hand amend w-a "widen the files"; ww_hand hold w-b "waiting on the reader"
   ww_hand extend w-c "more work"; ww_hand adopt w-d "the session was cleared"
 done >> "$(ll_log "$RW2")"
+ww_seal "$RW2"
 # A roster row's audit keys with no event beside them are no act: inside the window, and counted nowhere.
 { roster_row_fixture status=identified name=w-x agent_id=ax plan="$WW_PL" amended="2026-10-20T12:30:00Z widen the files"
   roster_row_fixture status=identified name=w-x agent_id=ax plan="$WW_PL" held="2026-10-20T12:30:00Z waiting fp=1-2-3"
@@ -986,13 +990,14 @@ expect_eq "WINDOW-1d …and the window 11:00 to 13:00 reads one of each, every s
 rm -f "$WW_RO"
 expect_eq "WINDOW-1e …and with the rosters gone, as a close leaves them, the line is the same: each of the four kinds is read from its event" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
-t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"
+t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"; ww_seal "$RW2"
 expect_eq "WINDOW-1f …and a second amend of one agent for one reason at another time is a second act" \
   "$(printf '%s\n' "$WW_1D" | sed 's/total=12/total=13/; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 
 RW5="$(ll_world)"
 printf 'run/v1|ev=hand|what=bypass|act=ran the gate by hand|by=fixture|why=the gate was down|at=2026-10-20T12:00:00Z\n' >> "$(ll_log "$RW5")"
 printf 'run/v1|ev=hand|what=end|why=stop the run|session=fixture|at=2026-10-20T12:10:00Z\n' >> "$(ll_log "$RW5")"
+ww_seal "$RW5"
 expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-runs=1, and total=2" \
   "hand-holds: total=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW5" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
@@ -1002,6 +1007,7 @@ expect_contains "WINDOW-4a …and a window that closes before both reads neither
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
 { ww_pub T1 queue 2026-10-20T11:00:00Z; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
 ww_dec 2026-10-20T10:00:00Z decline >> "$WW_RD4/run.log"
+ww_seal "$RW4"
 ww_times() { printf '%s\n' "$1" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z' | paste -sd' ' -; }
 WW_E4="$(ww_ends "$RW4")"
 expect_contains "WINDOW-3 with no delivered: time the ends line runs the window to now" "until now: the run's log holds no delivery yet" "$WW_E4"
@@ -1019,6 +1025,7 @@ LOG_AT=2026-10-20T11:40:00Z bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_s
   "$REPO/payload/scripts/lib" "$(ll_plan "$RW4")"
 ww_pub T10 hand 2026-10-20T11:40:30Z >> "$(ll_log "$RW4")"
 ww_pub T11 hand 2026-10-20T11:41:00Z >> "$(ll_log "$RW4")"
+ww_seal "$RW4"
 WW_E4="$(ww_ends "$RW4")"
 expect_eq "WINDOW-3e with a delivered: time the ends line prints both ends, the start and the plan's delivered: time, named as such" \
   "2026-10-20T11:00:00Z 2026-10-20T11:40Z|1" "$(ww_times "$WW_E4")|$(printf '%s\n' "$WW_E4" | grep -c 'until 2026-10-20T11:40Z (delivered:)')"
@@ -1030,6 +1037,7 @@ section "§MOVED: a finding moved to fixed is placed by its time against the lan
 # fails-when: a move a minute before its landing counts, or one a minute after does not.
 RW6="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW6")"
+ww_seal "$RW6"
 ww_put "$RW6" 2026-10-20T12:01:00Z proof_finding_event "ref=record/wave-x/rev.md#2" to=fixed row=T2 by=Dana
 ww_put "$RW6" 2026-10-20T11:59:00Z proof_finding_event "ref=record/wave-x/rev.md#1" to=fixed row=T2 by=Dana
 ww_put "$RW6" 2026-10-20T12:30:00Z proof_finding_event "ref=record/wave-x/rev.md#3" to=fixed row=T9 by=Dana
@@ -1040,12 +1048,14 @@ expect_eq "MOVED-1 the move a minute after T2 landed counts, the one a minute be
   "$(ww_hh "$RW6" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 RW7="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW7")"
+ww_seal "$RW7"
 ww_put "$RW7" 2026-10-20T11:59:00Z proof_finding_event "ref=record/wave-x/rev.md#1" to=fixed row=T2 by=Dana
 expect_contains "MOVED-2 …and the move before the landing alone, inside the same window, reads fixed=0 and nothing unplaced" \
   "fixed=0 · needs-you=0 · unplaced=0" "$(ww_hh "$RW7" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 
 RW9="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW9")"
+ww_seal "$RW9"
 ww_put "$RW9" 2026-10-20T12:01:00Z proof_finding_event "ref=record/wave-x/rev.md#2" to=fixed row=T2 by=Dana
 ww_put "$RW9" 2026-10-20T12:02:00Z proof_finding_event "ref=record/wave-x/rev.md#4" to=fixed row=T2 by=landing "landing=$WW_C"
 expect_contains "MOVED-3 a move the landing wrote (by=landing) is its settlement: beside a hand move after the landing, fixed=1" \
@@ -1063,11 +1073,13 @@ ww_order() {
       "$(_line_release_landed "$(ll_plan "$1")" "$(ll_log "$1")" 2>/dev/null)" )
 }
 { ww_pub D7 queue 2026-10-20T10:00:00Z; ww_pub T2 queue 2026-10-20T11:00:00Z; } > "$(ll_log "$RW8")"
+ww_seal "$RW8"
 expect_eq "ORDER-0 precondition: the plan holds the release row D7, a doc row at step 7, landed" "D7	7	doc" \
   "$( ( bionic_need units.sh units_rows && units_rows "$WW_P8" ) | awk -F'\t' '$1 == "D7" { print $1 "\t" $2 "\t" $3 }')"
 expect_eq "ORDER-1 both readers read the release row's event as its landing, and units places it before T2's" \
   "D7=1 T2=2|D7" "$(ww_order "$RW8")"
 { ww_pub T2 queue 2026-10-20T09:00:00Z; ww_pub D7 queue 2026-10-20T10:00:00Z; } > "$(ll_log "$RW8")"
+ww_seal "$RW8"
 expect_eq "ORDER-2 …and with the two lines swapped, T2 first, both still name D7 and units places T2 first" \
   "D7=2 T2=1|D7" "$(ww_order "$RW8")"
 section "§NUMBERS-JUDGE: the release numbers a landing past the release writes are the judge copy's release-note"
@@ -1275,6 +1287,7 @@ tw_lib() { ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/pa
   && . "$REPO/payload/scripts/lib/units.sh" >/dev/null 2>&1 && "$@" ) 2>/dev/null; }
 printf 'run/v1|ev=published|row=T3|commit=c3|kind=queue|by=-|why=-|at=2026-11-03T00:00:03Z\n' >> "$TWL"
 printf 'run/v1|ev=published|part=reviews|commit=%s|branch=wave/x|tree=-|by=T3|at=2026-11-03T00:00:05Z\n' "$TWC" >> "$TWL"
+seal_fixture "$TWP" "$TWL"
 expect_eq "(lg3) a part is no landing: the record's landings and the reader's landed rows are T3 alone, the part still read" "T3|T3|1" \
   "$(tw_lib units_record_landings "$TWL" | cut -f2 | paste -sd' ' -)|$(bash "$REPO/payload/scripts/reader.sh" "$TWP" landed | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | paste -sd' ' -)|$(line_lines "$TWL" | grep -c '|part=reviews|')"
 

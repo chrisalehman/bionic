@@ -501,12 +501,12 @@ expect_absent "LO-1b …and nothing asks for the other reader" "reader.test.sh" 
 
 section "§PLACE — the plan's approval and the step a writer is refused at are the run's facts, its log's among them"
 REPO=$(make_repo pl1 yes); write_attestation "$REPO" "$SID_A"; PL="$REPO/.bionic/docs/record/wave-01-test/run.log"
-printf 'run/v1|ev=step|n=6|at=2026-11-01T00:00:01Z\n' > "$PL"; run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
+printf 'run/v1|ev=step|n=6|at=2026-11-01T00:00:01Z\n' > "$PL"; seal_fixture "$(pf_plan_path "$REPO")" "$PL"; run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "PL.1 a writer on a plan approved nowhere is refused at the step its log holds" "deny|Step: 6 " \
   "$GATE_VERDICT|$(printf '%s\n' "$GATE_OUT$GATE_ERR" | /usr/bin/grep -o 'Step: [0-9]* ' | head -1)"
 expect_contains "PL.1b …its detail names the approve verb that records the plan's approval" "session-poker.sh approve plan '<" "$GATE_VERR"
 expect_absent "PL.1c …and no state section" "SDLC State" "$GATE_VERR"
-printf 'run/v1|ev=approval|key=step3|by=u|said=approved|at=2026-11-01T00:00:02Z\n' >> "$PL"; run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
+printf 'run/v1|ev=approval|key=step3|by=u|said=approved|at=2026-11-01T00:00:02Z\n' >> "$PL"; seal_fixture "$(pf_plan_path "$REPO")" "$PL"; run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "PL.2 …and admitted once its log alone holds the approval" "allow" "$GATE_VERDICT"
 
 section "§WATCH — the wall reads the watch record: a watch alive or rested admits; none, or a dead watcher, refuses"
@@ -644,9 +644,9 @@ w2_repo() { REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"; PL="
 w2_repo wa1; W2_PAY="$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" T9 w-T9 "$BRIEF_FULL")" w-T9)"; run_gate "$W2_PAY"
 expect_eq "W.2a a row whose deps cell waits on approval:release is refused while no approval stands" "deny" "$GATE_VERDICT"
 run_gate "$W2_I8"; W2_V="$GATE_VERDICT $(printf '%s\n' "$GATE_ERR" | grep -o 'row T8 waits for approval:release' | head -1)"
-printf 'run/v1|ev=approval|key=release|by=u|said=approved|at=2026-11-01T00:00:02Z\n' >> "$PL"; run_gate "$W2_PAY"
+printf 'run/v1|ev=approval|key=release|by=u|said=approved|at=2026-11-01T00:00:02Z\n' >> "$PL"; seal_fixture "$(pf_plan_path "$REPO")" "$PL"; run_gate "$W2_PAY"
 expect_eq "W.2 a row whose deps cell waits on approval:release is admitted on an approval its log alone holds" "allow" "$GATE_VERDICT"
-run_gate "$W2_I8"; W2_V="$W2_V|$GATE_VERDICT"; w2_repo wa2; printf 'run/v1|ev=drop|row=T9|why=w|at=2026-11-01T00:00:02Z\n' >> "$PL"
+run_gate "$W2_I8"; W2_V="$W2_V|$GATE_VERDICT"; w2_repo wa2; printf 'run/v1|ev=drop|row=T9|why=w|at=2026-11-01T00:00:02Z\n' >> "$PL"; seal_fixture "$(pf_plan_path "$REPO")" "$PL"
 run_gate "$W2_I8"; expect_eq "W.3 an integrate row waits for the release's approval: refused, admitted on it, admitted when the release row is dropped" \
   "deny row T8 waits for approval:release|allow|allow" "$W2_V|$GATE_VERDICT"
 
