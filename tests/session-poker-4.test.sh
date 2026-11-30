@@ -229,7 +229,7 @@ expect_eq "SEV-said §FACT a review deferring a finding with no sentence registe
   "0|1" "$SEV_DEFER_RC|$(sev_said "$SEV_DEFER_OUT" record/wave-01-fixture/sh-defer-unsure.md#1)"
 expect_eq "SEV-said2 …the finding the table notes is not named" "1|0" \
   "$(sev_said "$SEV_DEFER_OUT" record/wave-01-fixture/sh-defer-unsure.md#1)|$(printf '%s\n' "$SEV_DEFER_OUT" | /usr/bin/grep -c 'sh-defer-unsure.md#2 is deferred')"
-printf 'run/v1|ev=finding|ref=record/wave-01-fixture/f-said.md#1|stated=A limit already said.|by=Dana Fixture|at=2026-10-04T00:20:00Z\n' >> "$(plan_fixture_log "$PSEV")"
+printf 'run/v1|ev=finding|ref=record/wave-01-fixture/f-said.md#1|stated=A limit already said.|by=Dana Fixture|at=2026-10-04T00:20:00Z\n' >> "$(plan_fixture_log "$PSEV")"; seal_fixture "$PSEV" "$(plan_fixture_log "$PSEV")"
 sev_rec f-said flag "findings: 2" "finding: 1 S3 on - the first deferral" "finding: 2 S2 off - the second deferral"
 sev_add f-said
 expect_eq "SEV-said3 …a deferral whose sentence the run already holds is not named, and its unstated sibling is" "0|0|1" \
@@ -318,7 +318,7 @@ expect_eq "AW-3 the waive verb records the user's reply (exit 0)" "0" "$RC"
 expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversarial|state=closed|by=waive|" "$(sev_store)"
 # The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
 AW_LOG="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${SEV_LIB%/*}" "$PSEV")"
-/usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"
+/usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"; seal_fixture "$PSEV" "$AW_LOG"
 # The opener doctored to open nothing turns AW-4 red.
 AWM="$TMPROOT/aw-mutant"; mkdir -p "$AWM/hooks"
 cp -R "$BIONIC_HOOKS_DIR/." "$AWM/hooks/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$AWM/scripts"
@@ -403,7 +403,7 @@ DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
 DBT_LOG="$RSEV/.bionic/docs/record/$DBT_SLUG/run.log"
 sev_rec dbt-rec flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" \
   "debt: one-case-abstraction log_shim lib/a.sh:4" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
-rm -f "$DBT_LOG"
+rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 poke "$RSEV" debt add record/wave-01-fixture/dbt-rec.md
 expect_eq "DEBT-L1 §DEBT-LEDGER debt add over the session's bound run exits 0" "0" "$RC"
 expect_contains "DEBT-L1c …naming each item it added" "poker: debt add — log_shim one-case-abstraction lib/a.sh:4" "$OUT"
@@ -478,7 +478,7 @@ poke "$RSEV" debt
 expect_eq "DEBT-L9 debt with no subcommand is a usage error (exit 2)" "2" "$RC"
 poke "$RSEV" debt touched
 expect_eq "DEBT-L9b debt touched with no concept is a usage error (exit 2)" "2" "$RC"
-rm -f "$DBT_LOG"
+rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 
 # Close-out writes `debt:` lines under the continuation's `## Deferrals`; `debt adopt <continuation>` writes each into
 # the bound run's ledger, touches and raised-by kept, idempotent on concept and kind as `add` is.
@@ -517,7 +517,7 @@ expect_eq "DEBT-A6 a continuation with no debt: line adopts nothing and exits 0"
 expect_true "DEBT-A6c …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
 poke "$RSEV" debt adopt
 expect_eq "DEBT-A7 debt adopt with no continuation is a usage error (exit 2)" "2" "$RC"
-rm -f "$DBT_LOG"
+rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 
 # `debt add` reads any record carrying grammar-true `debt:` lines, no `reviewed:` line required; `debt adopt` with no plan
 # named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
@@ -543,7 +543,7 @@ poke "$RSEV" debt add "record/wave-01-fixture/two words/assumptions.md" "$PSEV"
 expect_eq "DEBT-H3 a record whose path holds a space would write raised-by with a space (A-orch-1's shape): refused (exit 1)" "1" "$RC"
 expect_true "DEBT-H3c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
 rm -rf "$SEV_DIR/two words" "$SEV_DIR/asm-free.md" "$DBT_ASM"
-rm -f "$DBT_LOG"
+rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 
 # The unbound adopt: an engaged session bound to no plan, in a root whose only plan is a closed predecessor with its own
 # ledger; `resolve_run`'s `none` arm hands the tick the newest plan by mtime to DISARM, but the debt verb takes no plan
@@ -672,6 +672,7 @@ expect_absent "VG-5b2 …and the judge reads no regression unproved there" "unpr
 vg_mu() {
   /usr/bin/grep -v '|ev=approval|key=merge-unproved|' "$VG_DIR/run.log" > "$VG_DIR/run.log.n"; mv "$VG_DIR/run.log.n" "$VG_DIR/run.log"
   [ -z "$1" ] || printf 'run/v1|ev=approval|key=merge-unproved|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z\n' "$1" >> "$VG_DIR/run.log"
+  seal_fixture "$PVG" "$VG_DIR/run.log"
 }
 ck_said() {
   printf '%s:%s' "$1" "$(printf '%s\n' "$2" | awk 'index($0, "--check: would advance") { print "advance"; exit }
@@ -681,6 +682,7 @@ vg_unproved() { printf '%s\n' "$OUT" | /usr/bin/grep -c 'regression.*unproved'; 
 VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
   printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_DIR/run.log"
+seal_fixture "$PVG" "$VG_DIR/run.log"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C3'
 expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0)" "0|$VG_C3" "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
 poke "$RVG" current 8 --check
@@ -1461,7 +1463,7 @@ BR_TREE="$(git -C "$RBR" rev-parse "${BR_C1}^{tree}")"; BR_C2="$(git -C "$RBR" c
 BR_OFF="$(git -C "$RBR" commit-tree "$BR_TREE" -m off-branch)"; git -C "$RBR" update-ref refs/heads/wave/01-fixture "$BR_C2"
 PBR="$(s42_plan "$RBR" 4 $'  worktree: .worktrees/01-fixture\n  base-sha: abc1234\n  branch: wave/01-fixture\n  working-branch: wave/01-fixture')"
 ( cd "$RBR" && git add -f "$PBR" && git commit -qm plan ) >/dev/null 2>&1; BR_DIR="$RBR/.bionic/docs/record/wave-01-fixture"; mkdir -p "$BR_DIR"
-br_verdict() { printf 'run/v1|ev=verdict|row=regression|commit=%s|suite=%s|result=%s|log=-|admitted=-|width=-|kind=regression|at=2026-11-04T10:00:00Z\n' "$1" "$2" "$3" >> "$BR_DIR/run.log"; }
+br_verdict() { printf 'run/v1|ev=verdict|row=regression|commit=%s|suite=%s|result=%s|log=-|admitted=-|width=-|kind=regression|at=2026-11-04T10:00:00Z\n' "$1" "$2" "$3" >> "$BR_DIR/run.log"; seal_fixture "$PBR" "$BR_DIR/run.log"; }
 br_log() { printf 'head=%s dirty=%s\nGating: 1 passed, 1 failed\nrc=%s\n' "$1" "$2" "$3" > "$BR_DIR/regression-run-$1.log"; touch -t "$4" "$BR_DIR/regression-run-$1.log"; }  # <sha> <dirty> <rc> <mtime>
 br_add() { ta_add "$RBR" "$1" 4 build 'fix the red. The red suite turns green.' bionic:implementor '—' 30 REQ-5 "lib/$1.sh" --born "regression:$2"; }
 br_verdict "$BR_C1" a.test.sh red; br_add T6 a.test.sh

@@ -123,7 +123,7 @@ poke "$RFC" reply "$FC_WDM"
 expect_regex "WORD-1c reply ${FC_WDM} replays (exit 0), writing the word at the head with the user's words" "^0\\|run/v1\\|ev=approval\\|key=merge-unproved\\|by=Dana Fixture\\|head=$FC_R\\|said=$FC_WDM\\|at=[0-9T:Z-]+\$" "$RC|$(fc_appr merge-unproved | log_untag)"
 poke "$RFC" current 8 --check; FC_WY_UNC="$(ck_ans)"
 expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
-/usr/bin/grep -v '|ev=approval|key=merge-unproved|' "$FC_REC/run.log" > "$FC_REC/run.log.new"; mv "$FC_REC/run.log.new" "$FC_REC/run.log"
+/usr/bin/grep -v '|ev=approval|key=merge-unproved|' "$FC_REC/run.log" > "$FC_REC/run.log.new"; mv "$FC_REC/run.log.new" "$FC_REC/run.log"; seal_fixture "$PFC" "$FC_REC/run.log"
 poke "$RFC" current 8 --check; FC_WN_UNC="$(ck_ans)"
 expect_eq "WORD-1e …the word taken out, the release approval kept: refused (exit 0: would refuse) on the regression unproved, so the word is what admits" "1|unproved" "$(ck_ans)|$(fc_regline | cut -f2)"
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md

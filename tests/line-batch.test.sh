@@ -10,6 +10,7 @@
 #   §GREEN-ONE  an unadmitted run and a log with no end line are green to no reader; a hand landing asks the whole run.
 #   §DOOR       the landing runs a suite through the project's door, which runs under the runner's one admission.
 #   §RETURNED   a return carries its log and wakes the watch through the tick; a landing is said and wakes nothing.
+#   §WAITING    a landing answered no for a whole run, or held at the publish by one, is named by the tick once.
 #   §PUBLISH    the live-run check reads a 700-request gate store in one pass, with no sed fork per request.
 # The model world of tests/landing-line.prelude.sh; the suite's body and the go file it waits on are synthesized.
 # Usage: bash tests/line-batch.test.sh
@@ -181,6 +182,42 @@ ll_commit_suite "$RT" T1 a "$(ll_block_body rt-T1 a green)"
 expect_true "(rt5-pre) the row, ready again and green, lands" wait_ticks 600 0.1 lb_published "$RT" T1
 expect_contains "(rt5) the tick prints LANDED with the row and its commit" "poker: LANDED T1 $(ll_head "$RT")" "$(lb_tick "$RT")"
 expect_absent "(rt6) …and the watch wakes for no landing" "LANDED" "$(lb_wake)"
+
+section "§WAITING: a landing waiting on a whole run, or held at the publish by one, is named by the tick once (AC-17.1)"
+# fails-when: the drain writes no waiting line when it is answered 0 for a whole run, or the publish writes none at rc 4.
+lb_whole() {  # <root> <request id> -> a whole run admitted in the checkout that holds the branch, its holder live
+  mkdir -p "$BIONIC_GATE_DIR/requests"
+  printf 'key=tests/run.sh\nkind=whole\nwho=%s:main\ntree=%s\nasked=1\nholder=%s\nadmitted=2\npromise=1:1:1\n' \
+    "$WORLD_SID" "$1" "$(ll_carrier)" > "$BIONIC_GATE_DIR/requests/$2"
+}
+lb_end() { kill "$(sed -n 's/^holder=//p' "$BIONIC_GATE_DIR/requests/$1" | cut -d: -f1)" 2>/dev/null; }   # <request id> -> its holder gone
+lb_waiting() { ll_ev "$1" drain | grep -F '|state=waiting|' | tail -1; }
+lb_runs() { [ -s "$LL_SIG/$1.runs" ]; }
+WW="$(ll_world)"; ll_launch "$WW" T1 a.test.sh
+ll_commit_suite "$WW" T1 a "$(ll_block_body ww-T1 a green)"
+lb_whole "$WW" 51
+( cd "$WW/.worktrees/T1" && bash "$SPAWN" ready >/dev/null 2>&1 )
+expect_true "(wt0-pre) the drain, answered 0 for the whole run, writes its waiting line" wait_ticks 600 0.1 eval '[ -n "$(lb_waiting "$WW")" ]'
+expect_eq "(wt1) …naming the row, the whole run and its request" "T1 whole 51" \
+  "$(ll_field "$(lb_waiting "$WW")" row) $(ll_field "$(lb_waiting "$WW")" on) $(ll_field "$(lb_waiting "$WW")" req)"
+expect_contains "(wt2) the tick prints WAITING with the row and the request" "poker: WAITING T1 — on the whole run, request 51" "$(lb_tick "$WW")"
+expect_absent "(wt3) the next tick over the same facts does not say it again" "WAITING T1" "$(lb_tick "$WW")"
+expect_false "(wt4-pre) no suite started while the whole run held the machine" lb_runs ww-T1
+lb_end 51
+touch "$LL_SIG/ww-T1.go"
+expect_true "(wt4) the whole run ended, the row's suite runs and it lands" wait_ticks 900 0.1 lb_published "$WW" T1
+RW="$(ll_world)"; ll_launch "$RW" T1 a.test.sh
+ll_commit_suite "$RW" T1 a "$(ll_block_body rw-T1 a green)"
+( cd "$RW/.worktrees/T1" && bash "$SPAWN" ready >/dev/null 2>&1 )
+expect_true "(wt5-pre) the row's suite is running" wait_ticks 600 0.1 lb_runs rw-T1
+lb_whole "$RW" 52; touch "$LL_SIG/rw-T1.go"
+expect_true "(wt5-pre2) the green row, held at the publish, writes its waiting line" wait_ticks 900 0.1 eval '[ -n "$(lb_waiting "$RW")" ]'
+expect_eq "(wt5) …naming the row, the publish and the request that holds it" "T1 held 52" \
+  "$(ll_field "$(lb_waiting "$RW")" row) $(ll_field "$(lb_waiting "$RW")" on) $(ll_field "$(lb_waiting "$RW")" req)"
+expect_contains "(wt6) the tick prints WAITING on the publish, held by that request" "poker: WAITING T1 — on the publish, held by request 52" "$(lb_tick "$RW")"
+expect_absent "(wt7) the next tick says it no more" "WAITING T1" "$(lb_tick "$RW")"
+lb_end 52
+expect_true "(wt8) the request ended, the green row publishes" wait_ticks 900 0.1 lb_published "$RW" T1
 
 section "§PUBLISH: the live-run check reads a 700-request gate store in one pass and still finds the one run in the checkout (AC-16.2)"
 # fails-when: _line_live_run reads each request with its own sed, or reads a request that is ended, dead-held or of another tree as live.

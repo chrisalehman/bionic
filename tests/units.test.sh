@@ -528,7 +528,7 @@ for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.m
   tests/release-check.test.sh docs/adrs/adr-001-a.md; do printf 'x\n' > "$RR/$f"; done
 git -C "$RR" add -A; git -C "$RR" commit -qm release; RH="$(git -C "$RR" rev-parse HEAD)"
 RP="$(plan_fixture --current 7 "$RR/.bionic/docs/plans/release.plan.md" task)"
-printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check.log|at=2026-10-20T00:00:00Z\n' "$RH" >> "$(plan_fixture_log "$RP")"
+printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check.log|at=2026-10-20T00:00:00Z\n' "$RH" >> "$(plan_fixture_log "$RP")"; seal_fixture "$RP" "$(plan_fixture_log "$RP")"
 bash -c '. "$1" && . "$2" || exit 1; for s in $(_proof_release_readers); do line_event "$3" verdict row=T8 "commit=$4" "suite=$s" result=green log=- admitted=1000 width=-; done' _ "$LINE_LIB" "$PROOF_LIB" "$RP" "$RH"
 cover() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; facts_cover "$2" "$3" "$4"; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RB" "$RH"; }
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
@@ -547,6 +547,7 @@ while read -r v m; do
   fi
   WK_N=$((WK_N + 1))
   printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check-%s.log|at=2026-10-20T00:00:0%sZ\n' "$m" "$v" "$WK_N" >> "$(plan_fixture_log "$WK_PASS")"
+  seal_fixture "$WK_PASS" "$(plan_fixture_log "$WK_PASS")"
   expect_eq "WALK-$WK_N the $v merge ${m:0:12} with no check and no landing row: the walk names it not proved (rc 1)" \
     "$(printf 'commit %.12s (no landing row) is not proved: no run of its row\047s suites is recorded at it\nrc=1' "$m")" \
     "$(walk "$WK_NONE" "$m")"
