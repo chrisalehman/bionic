@@ -235,6 +235,9 @@ _bionic_deadline_hit() {
 }
 bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when the table names no limit for <key>
   local s
+  # The close asks a wall as its own child and no host cuts that, so an input carrying the close's session id is unarmed.
+  [ "${_BIONIC_JQ_STATE:-}" != ok ] || [[ ! "$_BIONIC_JQ_SID" =~ ^closeout-(preflight-|check-)?[0-9]+-[0-9]+-[0-9]+$ ]] || return 1
+  unset -f sc_deadline
   [ -n "${2:-}" ] && bionic_need ceilings.sh sc_deadline && sc_deadline "${1:-}" || return 1
   s="$SC_S"
   case "${BIONIC_DEADLINE_S:-}" in
