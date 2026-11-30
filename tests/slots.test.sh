@@ -1,71 +1,18 @@
 #!/bin/bash
-# tests/slots.test.sh — payload/scripts/booked.sh, the shim every wrapped suite runs in, and
-# payload/scripts/lib/slots.sh, the liveness rule it and the gate share.
-#
-# WHAT IS UNDER TEST. The claims, one section each:
-#
-#   §RUN         the shim runs the command it was given (one word after `--`, through `bash -c`)
-#                and answers its code; it asks the gate first and ends its request on every end,
-#                a signal included; a shim killed with SIGKILL leaves a request the gate counts
-#                killed, and the next ask proceeds; `--kill-after` stops a command past its limit
-#                with exit 124; a store that cannot be written runs the command unadmitted
-#                at once; several words after `--` are refused, never re-parsed.
-#   §LIVE        lib/slots.sh: the liveness rule (a pid that lives and started
-#                when the record says; a reused pid does not hold) and the directory claim the
-#                gate's lock is built on, exactly one winner per race.
-#   §TAKING      a lock with no pid (a claim in progress) is left alone for a few seconds and
-#                stolen past them, so a claimer killed between its mkdir and its pid write
-#                stalls no one for a minute; a lock with a pid keeps the liveness rule.
-#   §STAMP       a `stamp/v1` line goes into the git directory of the tree the command ran
-#                in, with the head and dirty count read BEFORE the command and its rc after;
-#                the tree's own `.bionic` link is not counted dirty; `cmd=` is one line with
-#                no `|`; outside a git tree, no stamp and no error; every end stamps, a wait at
-#                the gate that ran out (75) included.
-#   §NESTED-ENV  the command sees BIONIC_GATE_ADMIT naming its request; a shim inside a shim is
-#                believed and never waits on its parent; BIONIC_SLOT_HELD=1 skips nothing.
-#   §SHELL       `--shell <path>` runs the command the way the harness runs a Bash call
-#                (`<path> -c "eval '<cmd>'"`), so its output, diagnostics and exit code are
-#                the harness's own; the stamp's `cmd=` stays the command as given.
-#   §ROOM        how many writers fit is one arithmetic: at task scale, with no person's cap, the
-#                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
-#                person's line overrides it in all three; and a FILL over slots it cannot fill names
-#                the idle ones.
-#
-# Nothing passes or fails by the clock; tests/runner-width.test.sh
-# §NO-VOID proves `--quiet` refused and `BIONIC_QUIET` read by nobody.
-#
-# HERMETIC. No row touches the real store: every call sets BIONIC_GATE_DIR to a scratch
-# directory, pins the memory reading low and the processor idle (a row that wants a full
-# machine pins the memory over the share instead), and reads the load from BIONIC_LOAD_NOW_FILE,
-# a file the row writes. Every row's commands run with cwd under the scratch root and
-# GIT_CEILING_DIRECTORIES above it, so no stamp can land in this repository's git dir.
-# Every wait in a row is gated on a file the row touches, never on a bare sleep, and every
-# gate and every shim wait has a ceiling, so a regression fails a row instead of hanging.
-#
-# FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
-#   * The store's readings and the load are SYNTHESIZED, by design: the claims are about how
-#     the shim and the gate interact, and a real reading would make them depend on what the
-#     machine is doing. The readers of the real machine are tests/resources.test.sh's to
-#     assert, not this suite's.
-#   * The share and the reserve are REAL files, `bionic/share` (92) and `bionic/reserve` (1), under a
-#     CLAUDE_CONFIG_DIR of this suite's own in its scratch root, as tests/gate.test.sh plants its
-#     own, and every booked call here reads that directory. The person's own settings never reach
-#     a row: the room each row's arithmetic fills is the share of 92 on 8 cores less 1.
-#   * Holder pids are REAL processes: a booked command that is still running, a planted
-#     request held by a live `sleep`, or a pid taken from a process that has exited. Nothing
-#     fakes liveness.
-#   * The git trees in §STAMP are real repositories made with `git init`, and the linked
-#     worktree is a real `git worktree add`, so the git-dir each stamp lands in is git's
-#     own answer.
-#
-# ANTI-VACUITY (declared, per .claude/rules/test-harness.md, "Anti-vacuity"):
-#   * The suite refuses to run when either subject is missing or does not parse.
-#   * Every absence (a command that must not have started, a waiting line that must not
-#     appear) sits beside a positive on the same output in the same row.
-#   * The claim race (§LIVE) carries a mutation control on a scratch copy of the library: the
-#     claim's `mkdir` made non-exclusive gives more than one winner. It anchors its mutation
-#     first and proves the mutant still runs.
-#
+# tests/slots.test.sh — payload/scripts/booked.sh, the shim every wrapped suite runs in, and payload/scripts/lib/slots.sh,
+# the liveness rule it and the gate share.
+#   §RUN         the shim runs its one-word command, answers its code, asks the gate first and ends its request on every end
+#   §LIVE        the liveness rule (a live pid that started when its record says) and the claim with exactly one winner
+#   §TAKING      a lock with no pid is left alone for a few seconds, then stolen; a lock with a pid keeps the liveness rule
+#   §STAMP       a `stamp/v1` line in the git directory of the tree the command ran in: head and dirty before, rc after
+#   §NESTED-ENV  the command sees BIONIC_GATE_ADMIT; a shim inside a shim is believed and never waits on its parent
+#   §SHELL       `--shell <path>` runs the command the way the harness runs a Bash call; `cmd=` stays as given
+#   §ROOM        the tick's FILL, the stop wall and the dispatch wall agree on how many writers fit
+# Hermetic: every call sets BIONIC_GATE_DIR to a scratch root, pins memory low and the processor idle, reads load from
+# BIONIC_LOAD_NOW_FILE, and runs with cwd under the scratch root and GIT_CEILING_DIRECTORIES above it, so no stamp lands in
+# this repository's git dir. Every wait gates on a file the row touches, never a bare sleep, and has a ceiling.
+# Fixture fidelity: store readings and load are synthesized (tests/resources.test.sh asserts the real readers); share and
+# reserve are real files under this suite's own CLAUDE_CONFIG_DIR; holder pids, §STAMP's repositories and its worktree are real.
 # Usage: bash tests/slots.test.sh
 
 set -uo pipefail
@@ -78,9 +25,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 BOOKED="$REPO_ROOT/payload/scripts/booked.sh"
 SLOTS="$REPO_ROOT/payload/scripts/lib/slots.sh"
 
-# A run of this suite may itself be inside an admitted command (the Bash wall wraps suites in
-# the shim, and the runner asks for each suite), and the rows below measure a caller that
-# holds nothing.
+# A run of this suite may itself be inside an admitted command, and the rows measure a caller that holds nothing.
 unset BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIONIC_SLOT_HELD BIONIC_NOW_FILE \
   BIONIC_NOW_EPOCH GIT_DIR GIT_WORK_TREE
 
@@ -96,7 +41,7 @@ done
 TMPROOT="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/slots-test.XXXXXX")" && pwd -P)"
 export GIT_CEILING_DIRECTORIES="${TMPROOT%/*}"
 BG=""
-kill_tree() {  # <pid> — the pid and every descendant, children first
+kill_tree() {
   local c
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill -KILL "$1" 2>/dev/null
@@ -111,59 +56,47 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The configuration every booked call reads its share and reserve from: planted, so no row's room
-# depends on what the person running the suite has set.
+# Planted, so no row's room depends on what the person running the suite has set.
 mkdir -p "$TMPROOT/home/bionic"
 printf '92\n' > "$TMPROOT/home/bionic/share"
 printf '1\n' > "$TMPROOT/home/bionic/reserve"
 
-# ── fixture helpers
-
-# The gate's environment every booked call here gets: the planted share and reserve, an idle
-# processor and a low memory reading, so an ask is decided by what this row has admitted and
-# nothing else.
 GE=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT CLAUDE_CONFIG_DIR="$TMPROOT/home" BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10
   BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192)
 
-newrow() {  # <name> — a fresh row directory, store and load file; resets the knobs
+newrow() {
   ROW="$TMPROOT/$1"
   mkdir -p "$ROW"
   ST="$ROW/store"
   LOADF="$ROW/load"
   printf '0.00\n' > "$LOADF"
   MW=30; POLL=0.1; USED=10; BK_SCRIPT="$BOOKED"
-  BUSY=0  # busy cores the processor reads (GE's 0); a row that needs a wait raises it
+  BUSY=0
 }
 
-bk() {  # booked.sh with this row's store, readings and detached-ask ceiling; cwd is the row
+bk() {
   ( cd "$ROW" || exit 1
     env "${GE[@]}" BIONIC_GATE_DIR="$ST" BIONIC_GATE_POLL="$POLL" BIONIC_PROBE_USED_PCT="$USED" \
         BIONIC_PROBE_BUSY_CORES="$BUSY" BIONIC_SETTLE_MAX_WAIT="$MW" BIONIC_LOAD_NOW_FILE="$LOADF" \
         bash "$BK_SCRIPT" "$@" )
 }
-# THE SIGNAL ROWS (K6, K8) START FROM THE DEFAULTS THE LAUNCHER GIVES THEM. This suite may be started with INT,
-# QUIT and HUP ignored (a nohup'd or backgrounded run), and a signal ignored on entry can be neither trapped nor
-# received by any bash below. The launchers reset them (tests/run.sh execs itself through a perl SIG_DFL reset at
-# entry; booked.test.sh
-# §SIGNALS proves it), so no row carries a reset of its own. The one thing left to a row is a background job of
-# this script, which starts with INT and QUIT ignored whatever it inherited: K8 starts its shim under `set -m`.
+# The signal rows (K6, K8) start from the defaults the launcher gives them: tests/run.sh resets INT, QUIT and HUP, so no row
+# carries a reset. K8 starts its shim under `set -m` because a background job of this script starts with INT and QUIT ignored.
 
-gate() {  # <name> — a command that marks itself started, then holds until <name>.go
+gate() {
   printf 'touch %q; n=0; while [ ! -f %q ] && [ $n -lt 600 ]; do n=$((n+1)); sleep 0.05; done' \
     "$ROW/$1.started" "$ROW/$1.go"
 }
 
-wait_file() {  # <path> [<seconds>] — rc 0 once the path exists, 1 at the ceiling
+wait_file() {
   wait_for "${2:-20}" test -e "$1"
 }
 
-wait_text() {  # <file> <needle> [<seconds>] — rc 0 once the file contains the needle
+wait_text() {
   wait_for "${3:-20}" grep -qF -- "$2" "$1" 2>/dev/null
 }
 
-# The admitted, unfinished requests in this row's store: their holders' pids (held_pids) and
-# their ids (places, empty once every run has ended).
-_unfinished() {  # <field: pid|id>
+_unfinished() {
   local f h
   for f in "$ST"/requests/[0-9]*; do
     [ -f "$f" ] || continue
@@ -177,7 +110,7 @@ held_pids() { _unfinished pid; }
 places() { _unfinished id; }
 nreq() { ls "$ST/requests" 2>/dev/null | grep -c '^[0-9][0-9]*$'; }
 
-mutant_tree() {  # <name> — a scratch copy of booked.sh and its libraries; prints its root
+mutant_tree() {
   local m="$TMPROOT/$1"
   mkdir -p "$m/scripts/lib"
   cp "$BOOKED" "$m/scripts/booked.sh"
@@ -185,17 +118,15 @@ mutant_tree() {  # <name> — a scratch copy of booked.sh and its libraries; pri
   printf '%s' "$m"
 }
 
-dead_pid() {  # a pid that existed and has exited
+dead_pid() {
   bash -c 'exit 0' &
   local p=$!
   wait "$p" 2>/dev/null
   printf '%s' "$p"
 }
 
-# §RUN
 section "RUN — the shim asks, runs the command as given, and ends its request on every end"
 
-# B1. The command runs through `bash -c` exactly as given, and its exit code is the shim's.
 newrow b1
 B1_OUT="$(bk -- 'printf "%s|%s\n" a "b  c"; exit 7' 2>"$ROW/err")"; B1_RC=$?
 expect_status "B1.1 the shim's exit code is the command's" 7 "$B1_RC"
@@ -206,11 +137,7 @@ expect_eq "B1.4 …and one was asked (the store holds it)" "1" "$(nreq)"
 expect_eq "B1.5 the command reads the shim's stdin, not /dev/null" "piped-in" \
   "$(printf 'piped-in\n' | bk -- cat 2>/dev/null)"
 
-# B2. A second run asks while the first holds the gate's only room: it waits, says so, and runs
-# once the first ends. Every command is promised 1.61 cores, so the room is the live processor's:
-# the share of 92 and the reserve of 1 are this suite's own planted files, so on 8 cores it is
-# 6.36, and nothing is admitted past it, a lone ask included. At 4.0 busy cores the first ask fits (4.0 + 1.61) and the
-# second does not (4.0 + 1.61 + 1.61); it waits until the first ends.
+# Every command is promised 1.61 cores, so the room is the live processor's: 6.36 on 8 cores; at 4.0 busy the first ask fits.
 newrow b2
 BUSY=4
 bk -- "$(gate a)" > "$ROW/a.out" 2>&1 & BG="$BG $!"; B2_A=$!
@@ -225,7 +152,6 @@ expect_status "B2.4 …and the second shim exits with its command's code" 0 "$B2
 wait "$B2_A" 2>/dev/null
 expect_eq "B2.5 every request is ended once both are done" "" "$(places)"
 
-# B4. A shim killed by a signal kills its command and ends its request with the signal's code.
 newrow b4
 bk -- "echo \$\$ > $ROW/cmd.kid; touch $ROW/k.started; sleep 30" > "$ROW/k.out" 2>&1 &
 BG="$BG $!"; B4_BG=$!
@@ -244,8 +170,7 @@ expect_true "B4.4 …and its command was killed with it" \
 B4_OUT="$(bk -- 'echo next' 2>&1)"
 expect_contains "B4.5 the next run proceeds" "next" "$B4_OUT"
 
-# B4b. A shim killed with SIGKILL runs no trap: its request is never ended, and the gate counts
-# it killed because its holder is gone, so the next ask is admitted at once.
+# B4b. SIGKILL runs no trap, so the request is never ended and the gate counts it killed.
 newrow b4b
 bk -- "echo \$\$ > $ROW/cmd.kid; touch $ROW/k.started; sleep 30" > "$ROW/k.out" 2>&1 &
 BG="$BG $!"
@@ -253,12 +178,9 @@ wait_file "$ROW/k.started"
 B4B_SHIM="$(held_pids)"; B4B_SHIM="${B4B_SHIM% }"
 B4B_ID="$(places)"; B4B_ID="${B4B_ID% }"
 kill -KILL "$B4B_SHIM" 2>/dev/null
-# The gate's own view of the request, not the raw file. SIGKILL takes only the
-# shim; a gate_state sampler already in flight in the shim's subshell is a separate process, and
-# it can reap the dead holder's request (ended=, rc=137) before this reads. gate_list gives
-# `killed` for both orders: reaped (ended, rc over 128) and not yet (admitted, holder dead). The
-# signal lands a moment after kill returns, so the read waits for the gate to say so.
-b4b_state() {  # <id> -> "<id> <state>" as gate_list prints it
+# The gate's own view, not the raw file: a gate_state sampler already in flight can reap the dead holder's request (rc=137)
+# before this reads; gate_list says `killed` for both orders.
+b4b_state() {
   ( BIONIC_GATE_DIR="$ST" bash -c '. "$1" 2>/dev/null; gate_list' _ "$REPO_ROOT/payload/scripts/lib/gate.sh" 2>&1 ) \
     | awk -v id="$1" '$1 == id { print $1, $2 }'
 }
@@ -270,8 +192,6 @@ expect_status "B4b.2 the next ask is admitted" 0 "$B4B_RC"
 expect_contains "B4b.3 …and runs" "reclaimed" "$B4B_OUT"
 expect_absent "B4b.4 …without waiting" "waits for its turn" "$B4B_OUT"
 
-# B7. --kill-after: past the limit the command and its children are killed, one line says
-# it ran past the short limit, and the shim exits 124. Under the limit, nothing changes.
 newrow b7
 B7_T0=$SECONDS
 B7_OUT="$(bk --kill-after 1 -- "sleep 20 & echo \$! > $ROW/kid.kid; wait" 2>&1)"; B7_RC=$?
@@ -288,15 +208,12 @@ expect_status "B7.6 a command inside its limit keeps its own exit code" 3 "$B7_R
 expect_contains "B7.7 …and its output" "inside" "$B7_OUT"
 expect_absent "B7.8 …and no short-limit line" "short limit" "$B7_OUT"
 
-# B8. A call without the `--` separator is a usage error, and runs nothing.
 newrow b8
 B8_OUT="$(bk "touch $ROW/u.ran" 2>&1)"; B8_RC=$?
 expect_status "B8.1 no -- is a usage error (exit 2)" 2 "$B8_RC"
 expect_contains "B8.2 …that says what the usage is" "--" "$B8_OUT"
 expect_false "B8.3 …and runs nothing" test -e "$ROW/u.ran"
 
-# B12. A store that cannot be written. The gate manages throughput, it is not a
-# guard: a run goes on UNADMITTED at once, with one line naming the store.
 newrow b12
 MW=6
 mkdir -p "$ST"; chmod 555 "$ST"
@@ -312,8 +229,6 @@ expect_contains "B12.5 …and says the command runs unadmitted" "unadmitted" "$B
 expect_eq "B12.6 …and it is the shim's only line about it" 1 "$(printf '%s\n' "$B12_OUT" | grep -F "booked:" | grep -c -F "$ST")"
 chmod 755 "$ST"
 
-# B13. Words after `--` are never re-parsed as shell. The one meaning is one
-# word, the whole command line, as the Bash wall passes it; several words are refused.
 newrow b13
 B13_OUT="$(bk -- printf '%s\n' 'one-literal-argument; echo SECOND-COMMAND-RAN' 2>&1)"; B13_RC=$?
 expect_status "B13.1 several words after -- are a usage error (exit 2)" 2 "$B13_RC"
@@ -323,7 +238,6 @@ B13_OUT="$(bk -- "printf '%s\n' 'one-literal-argument; echo SECOND-COMMAND-RAN'"
 expect_status "B13.4 the same command as one word runs" 0 "$B13_RC"
 expect_eq "B13.5 …with its quoted argument kept literal" \
   "one-literal-argument; echo SECOND-COMMAND-RAN" "$B13_OUT"
-# The one-word rule holds with --kill-after too.
 B13_OUT="$(bk --kill-after 5 -- printf '%s\n' 'x; echo SECOND-COMMAND-RAN' 2>&1)"; B13_RC=$?
 expect_status "B13.8 several words with --kill-after are a usage error (exit 2)" 2 "$B13_RC"
 expect_contains "B13.9 …saying to pass one word" "one word" "$B13_OUT"
@@ -332,10 +246,8 @@ B13_OUT="$(bk --kill-after 5 -- "printf '%s\n' 'x; echo SECOND-COMMAND-RAN'" 2>&
 expect_eq "B13.10 the same command as one word runs under --kill-after, its argument literal" \
   "x; echo SECOND-COMMAND-RAN" "$B13_OUT"
 
-# §LIVE
 section "LIVE — the liveness rule and the claim, what lib/slots.sh keeps"
 
-# L1. The rule: a holder is a live pid that started when its record says.
 newrow l1
 sleep 60 & L1_LIVE=$!; BG="$BG $L1_LIVE"
 L1_START="$( . "$SLOTS"; _slots_since "$L1_LIVE" )"
@@ -358,17 +270,15 @@ expect_false "L1.8 …and a claim whose start is not the pid's is not held" \
   bash -c '. "$1"; _slots_holds "$2" "$3"' _ "$SLOTS" "$ROW/claim" "$L1_LIVE"
 kill "$L1_LIVE" 2>/dev/null; wait "$L1_LIVE" 2>/dev/null
 
-# L2. Claimers racing for one directory: exactly one wins, round after round. The gate's lock
-# is this claim.
 cat > "$TMPROOT/taker.sh" <<'TAKER'
 . "$1"
 while [ ! -f "$2/start" ]; do sleep 0.01; done
 if _slots_claim "$2/claim" "$$"; then echo WIN > "$2/res.$$"; else echo LOSE > "$2/res.$$"; fi
 TAKER
-taken_all() {  # <dir> — rc 0 once all six claimers have written their result
+taken_all() {
   [ "$(ls "$1"/res.* 2>/dev/null | wc -l | tr -d ' ')" -ge 6 ]
 }
-race_round() {  # <lib> <dir> — six claimers, one directory; prints the number of winners
+race_round() {
   local lib="$1" d="$2" i pids=""
   mkdir -p "$d"
   for i in 1 2 3 4 5 6; do
@@ -389,7 +299,6 @@ done
 expect_eq "L2.1 every round of six claimers for one directory had exactly one winner (saw:$L2_SEEN)" \
   "" "$L2_BAD"
 expect_regex "L2.2 …and the rounds ran (one result per round)" '^( 1){5}$' "$L2_SEEN"
-# Mutation control: a non-exclusive claim lets more than one claimer in.
 L2M="$(mutant_tree l2-mut)"
 anchor file payload/scripts/lib/slots.sh 'mkdir "$place" 2>/dev/null || return 1'
 sed -i.bak 's|mkdir "$place" 2>/dev/null \|\| return 1|mkdir -p "$place" 2>/dev/null \|\| return 1|' \
@@ -403,11 +312,8 @@ expect_eq "L2.5 the place count, the take loop and the wait are gone from the li
 expect_nonempty "L2.6 …while the liveness rule stays (L2.5 reads the same file)" \
   "$(grep -E '^_slots_live\(\)' "$SLOTS")"
 
-# L3. The take-over lib/line.sh's publish lock uses (`_slots_take_one`): a
-# claim whose holder is dead, or one left with no holder and older than the orphan line, is
-# reclaimed once; a live holder's, or a fresh claim still being written, is not.
 newrow l3
-l3_take() {  # <dir> — _slots_take_one on <dir> for this shell; prints rc and the pid it holds
+l3_take() {
   bash -c '. "$1"; _slots_take_one "$2" "$3" "$$" l3; echo "$? $(cat "$3/pid" 2>/dev/null)"' _ "$SLOTS" "$ROW" "$1"
 }
 L3_DEAD="$(dead_pid)"
@@ -425,18 +331,15 @@ touch -t 202001010000 "$ROW/fresh"
 expect_regex "L3.6 …the same claim aged past the orphan line is reclaimed (rc 0)" '^0 [0-9]+$' "$(l3_take "$ROW/fresh")"
 kill "$L3_LIVE" 2>/dev/null; wait "$L3_LIVE" 2>/dev/null
 
-# §TAKING
 section "TAKING — a claim in progress is stale in seconds, not a minute (wave-36 T34, D8, AC-2.1)"
 
-# A claimer killed between its mkdir and its pid write leaves a lock `_slots_state` reads
-# `taking`. The gap is microseconds, so the line for it is a few seconds (SLOTS_TAKING_SEC, named
-# once in lib/slots.sh), and a stealer takes it as it takes a dead holder's.
+# The gap between a claimer's mkdir and its pid write is microseconds, so the line for `taking` is a few seconds (SLOTS_TAKING_SEC).
 newrow tk
-tk_killed() {  # <dir> — a real claimer, SIGKILLed after its mkdir and before its pid write
+tk_killed() {
   bash -c 'mkdir "$1" && kill -KILL $$' _ "$1" 2>/dev/null
   [ -d "$1" ] && [ ! -e "$1/pid" ]
 }
-tk_take() {  # <dir> — _slots_take_one on <dir> for a fresh shell; prints rc and the pid it holds
+tk_take() {
   bash -c '. "$1"; _slots_take_one "$2" "$3" "$$" tk; echo "$? $(cat "$3/pid" 2>/dev/null)"' _ "$SLOTS" "$ROW" "$1"
 }
 tk_state() { bash -c '. "$1"; _slots_state "$2"' _ "$SLOTS" "$1"; }
@@ -456,8 +359,7 @@ expect_eq "TK4 the same lock past the bound (dated 2020) is stale" "orphan" "$(t
 TK4_OUT="$(tk_take "$ROW/killed")"
 expect_regex "TK4a …and the next claim steals it and goes through (rc 0, a pid)" '^0 [0-9]+$' "$TK4_OUT"
 
-# A lock whose pid is written keeps the rule it had: held while the pid lives and started then.
-TK_LIVE=$$   # this shell: a live pid
+TK_LIVE=$$
 mkdir -p "$ROW/held"
 ( . "$SLOTS"; _slots_since "$TK_LIVE" ) > "$ROW/held/since"
 printf '%s\n' "$TK_LIVE" > "$ROW/held/pid"
@@ -467,22 +369,19 @@ expect_regex "TK5a …and is not taken (rc 1)" '^1 ' "$(tk_take "$ROW/held")"
 mkdir -p "$ROW/gone"; printf '%s\n' "$(dead_pid)" > "$ROW/gone/pid"
 expect_eq "TK5b a lock with a dead holder's pid is dead at once" "dead" "$(tk_state "$ROW/gone")"
 
-# The gate's own lock is this claim: a lock a killed claimer left, long past the bound, is taken by the
-# next caller (rc 0, its pid in the lock) and not waited out (rc 1 at the ceiling).
 tk_killed "$ROW/gate/lock" || { mkdir -p "$ROW/gate"; tk_killed "$ROW/gate/lock"; }
 touch -t 202001010000 "$ROW/gate/lock"
 TK6_OUT="$(env BIONIC_GATE_DIR="$ROW/gate" bash -c '. "$1"; _GD="$2"; _gate_lock; echo "$? ${_GATE_ME:+me}"' _ \
   "$REPO_ROOT/payload/scripts/lib/gate.sh" "$ROW/gate" 2>&1 | tail -n 1)"
 expect_eq "TK6 the gate lock a killed claimer left is taken by the next caller" "0 me" "$TK6_OUT"
 
-# §STAMP
 section "STAMP — stamp/v1 in the tree's own git dir: head and dirty before, rc after"
 
-mkrepo() {  # <dir> — a real repo with one commit
+mkrepo() {
   git init -q "$1"
   git -C "$1" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m init
 }
-stamps_of() {  # <tree> — the stamp file git's own git-dir answer names
+stamps_of() {
   printf '%s/bionic-stamps' "$(git -C "$1" rev-parse --absolute-git-dir)"
 }
 
@@ -517,7 +416,6 @@ S3_CMD="$(tail -1 "$S1_STAMPS" | sed 's/.*|cmd=//')"
 expect_eq "S3.1 the cmd field keeps the first 120 characters" 120 "${#S3_CMD}"
 expect_eq "S3.2 …and they are the command's first 120" "${S3_LONG:0:120}" "$S3_CMD"
 
-# S4. Outside a git tree: no stamp, no error.
 newrow s4
 S4_OUT="$(bk -- 'echo ran' 2>"$ROW/err")"; S4_RC=$?
 expect_status "S4.1 outside a git tree the shim runs the command" 0 "$S4_RC"
@@ -526,7 +424,6 @@ expect_eq "S4.3 …and nothing on stderr" "" "$(cat "$ROW/err")"
 expect_eq "S4.4 …and no stamp file anywhere under the row" "" \
   "$(find "$ROW" -name bionic-stamps 2>/dev/null)"
 
-# S5. A linked worktree is stamped in its OWN git dir, not the main checkout's.
 newrow s5
 mkrepo "$ROW/main"
 git -C "$ROW/main" worktree add -q "$ROW/wt" -b side 2>/dev/null
@@ -539,11 +436,9 @@ expect_regex "S5.2 the stamp lands in the worktree's git dir with its head" \
   "head=$(git -C "$ROW/wt" rev-parse HEAD)\\|" "$(tail -1 "$S5_WT_STAMPS" 2>/dev/null)"
 expect_false "S5.3 …and not in the main checkout's" test -e "$S5_MAIN_STAMPS"
 
-# S7. The tree's own `.bionic` link is not dirt. With no ignore entry git lists it as
-# `?? .bionic`; the stamp skips exactly that line when `.bionic` is a symlink, and counts
-# every other untracked path — and a `.bionic` that is a plain file — as before.
+# S7. With no ignore entry git lists the tree's own `.bionic` link as `?? .bionic`; the stamp skips exactly that line when it is a symlink.
 newrow s7
-st_run() {  # <tree> <command> — one booked run in <tree>
+st_run() {
   ( cd "$1" && env "${GE[@]}" BIONIC_GATE_DIR="$ST" \
       bash "$BOOKED" -- "$2" ) >/dev/null 2>&1
 }
@@ -564,8 +459,6 @@ st_run "$ROW/plain" true
 expect_regex "S7.4 a .bionic that is a plain file, not a link, counts (dirty=1)" \
   '\|dirty=1\|' "$(tail -1 "$(stamps_of "$ROW/plain")" 2>/dev/null)"
 
-# S8. The cmd field is made safe before the cut: a multi-line command stamps one line, and a
-# command carrying `|rc=0|` stamps a line whose only rc= field is the real one.
 newrow s8
 mkrepo "$ROW/repo"
 S8_STAMPS="$(stamps_of "$ROW/repo")"
@@ -583,18 +476,14 @@ expect_eq "S8.4 …whose only rc= field is the real one" "rc=5" \
 expect_eq "S8.5 …and whose only head= field is the tree's" "head=$(git -C "$ROW/repo" rev-parse HEAD)" \
   "$(printf '%s\n' "$S8_LINE" | tr '|' '\n' | grep '^head=')"
 
-# S9. --stamp-dir <dir>: the wall passes the directory the
-# command's leading literal `cd` reaches, because the shim itself stands in the main checkout.
-# Head and dirty are read THERE and the stamp goes to THAT tree's git dir; nothing lands in the
-# shim's own. A dir that does not exist or is in no work tree: no stamp and no error, as outside
-# a git tree (S4) — never a stamp in the wrong place.
+# S9. The shim stands in the main checkout, so the stamp is read from and written to the --stamp-dir tree, never the shim's own.
 newrow s9
 mkrepo "$ROW/main"
 git -C "$ROW/main" worktree add -q "$ROW/wt" -b side 2>/dev/null
 printf 'x\n' > "$ROW/wt/untracked"
 S9_MAIN_STAMPS="$(stamps_of "$ROW/main")"
 S9_WT_STAMPS="$(stamps_of "$ROW/wt")"
-s9_run() {  # <command> <shim option>... — one booked run standing in the main checkout
+s9_run() {
   local c="$1"; shift
   ( cd "$ROW/main" && env "${GE[@]}" BIONIC_GATE_DIR="$ST" \
       bash "$BOOKED" "$@" -- "$c" ) 2>"$ROW/err"
@@ -626,16 +515,12 @@ expect_status "S9.9 --stamp-dir with no value is usage (exit 2)" 2 "$S9_RC"
 s9_run 'true' --stamp-dir= >/dev/null; S9_RC=$?
 expect_status "S9.9 …and so is an empty --stamp-dir=" 2 "$S9_RC"
 
-# S10. --suites <names>: the wall names the suite files the command runs
-# (their basenames, `?` for one it cannot name) and the shim writes them as ONE field, `suites=`,
-# just before `cmd=`, so a land can keep the newest stamp of each suite apart. Handed nothing, the
-# shim writes the line without it. The field keeps one line of fields: a character outside a
-# suite name's set (letters, digits, `.`, `_`, `+`, `-`, the `,` between names, `?`) becomes `?`.
+# S10. `suites=` is one field before `cmd=`; a character outside a suite name's set becomes `?`.
 newrow s10
 mkrepo "$ROW/repo"
 S10_STAMPS="$(stamps_of "$ROW/repo")"
 S10_HEAD="$(git -C "$ROW/repo" rev-parse HEAD)"
-s10_run() {  # <command> <shim option>... — one booked run in the repo
+s10_run() {
   local c="$1"; shift
   ( cd "$ROW/repo" && env "${GE[@]}" BIONIC_GATE_DIR="$ST" \
       bash "$BOOKED" "$@" -- "$c" ) 2>"$ROW/err"
@@ -674,16 +559,11 @@ expect_regex "S10.8 beside --stamp-dir, the field goes with the stamp into that 
   "^stamp/v1\\|head=$(git -C "$ROW/wt" rev-parse HEAD)\\|dirty=0\\|rc=1\\|at=[^|]*\\|suites=b\\.test\\.sh\\|cmd=exit 1\$" \
   "$(tail -1 "$(stamps_of "$ROW/wt")" 2>/dev/null)"
 
-# S11. A RUN THAT NEVER FINISHED STILL STAMPS. A suite the gate did not
-# admit within its call's limit (75, under --max-wait or --kill-after alike) or signalled while it
-# waited (128+n) stamps the code it ended on and the suites it was handed, so "a green, b never
-# ran" at one head never reads as a's proof alone; the land
-# refuses on it and names the suite. A usage error (exit 2) still stamps nothing (S10.7). The
-# machine is planted over the share, so the gate admits nothing.
+# S11. A run the gate did not admit (75) or a signal ended still stamps, so "a green, b never ran" never reads as a's proof; a usage error stamps nothing.
 newrow s11
 mkrepo "$ROW/repo"
 S11_STAMPS="$(stamps_of "$ROW/repo")"
-s11_run() {  # <shim option>... — one booked run in the repo, on a machine the gate admits nothing on
+s11_run() {
   ( cd "$ROW/repo" && env "${GE[@]}" BIONIC_GATE_DIR="$ST" BIONIC_PROBE_USED_PCT=95 \
       bash "$BOOKED" "$@" -- "touch $ROW/s11.ran" ) >"$ROW/out" 2>&1
 }
@@ -709,7 +589,6 @@ expect_false "S11.6 …its command never ran" test -e "$ROW/s11.ran"
 expect_contains "S11.8 the 75 says to run the command again, naming it" "run again: touch $ROW/s11.ran" \
   "$(cat "$ROW/out")"
 
-# §NESTED-ENV
 section "NESTED-ENV — a command runs under its own admission and a nested one never waits on its parent"
 
 newrow n1
@@ -717,8 +596,6 @@ N1_SEEN="$(bk -- 'printf %s "${BIONIC_GATE_ADMIT:-unset}"' 2>/dev/null)"
 expect_eq "N1.1 the command sees BIONIC_GATE_ADMIT naming its own request" "$(ls "$ST/requests" 2>/dev/null | grep '^[0-9]' | head -n 1)" "$N1_SEEN"
 expect_regex "N1.2 …a request id" '^[0-9]+$' "$N1_SEEN"
 
-# N2. BIONIC_SLOT_HELD=1 in the environment skips nothing: on a machine
-# the gate admits nothing on, the shim asks, waits, and ends 0 with nothing run.
 newrow n2
 N2_OUT="$( cd "$ROW" && env "${GE[@]}" BIONIC_SLOT_HELD=1 BIONIC_GATE_DIR="$ST" BIONIC_PROBE_USED_PCT=95 \
   bash "$BOOKED" --max-wait 1 -- "touch $ROW/n2.ran" 2>&1)"; N2_RC=$?
@@ -726,27 +603,19 @@ expect_status "N2.1 a run marked held still asks, and is not admitted (exit 0, a
 expect_false "N2.2 …and does not run" test -e "$ROW/n2.ran"
 expect_eq "N2.3 …having taken a number" "1" "$(nreq)"
 
-# N3. A shim inside a shim, where the gate admits one at a time: the inner run is believed under
-# its parent's admission and does not wait on it.
 newrow n3
 N3_OUT="$(bk -- "bash $BOOKED -- 'echo inner'" 2>&1)"; N3_RC=$?
 expect_status "N3.1 a booked command nested in one completes" 0 "$N3_RC"
 expect_eq "N3.2 …at once, without waiting" "inner" "$N3_OUT"
 expect_eq "N3.3 …and took no number of its own" "1" "$(nreq)"
 
-# §SHELL
 section "SHELL — --shell runs the command the way the harness does; cmd= stays the original"
-#
-# THE RULING. The Bash wall wraps a suite command in this shim, and the
-# harness runs a Bash call as `<its shell> -c '… eval <command> < /dev/null'`. A plain
-# `bash -c` under a zsh harness changes what the command means (echo escapes, word
-# splitting, `${pipestatus}`, an unmatched glob), so the wall names the harness's shell with
-# `--shell` and the shim evals the command under it. With no `--shell` it is `bash -c`, as
-# built. The rows compare against the harness's own shape, run here directly.
+# The Bash wall wraps a suite in this shim and the harness runs a call as `<its shell> -c '… eval <command>'`; a plain `bash -c`
+# under a zsh harness changes what the command means, so the wall names the shell with `--shell`.
 H_SH="$(command -v zsh 2>/dev/null)"
 [ -n "$H_SH" ] || H_SH="$(command -v bash)"
 sq() { local s="$1" r="'\\''"; s="${s//\'/$r}"; printf "'%s'" "$s"; }
-harness() {  # <command> — the command as the harness runs it, in this row's directory
+harness() {
   ( cd "$ROW" && "$H_SH" -c "eval $(sq "$1") < /dev/null" 2>&1; echo "rc=$?" )
 }
 
@@ -765,8 +634,7 @@ for H1_C in "${H1_CMDS[@]}"; do
   expect_eq "H1.$H1_I under --shell $H_SH the shim answers what the harness answers: [$H1_C]" \
     "$H1_WANT" "$H1_GOT"
 done
-# The differential: without --shell the same commands are bash's, so at least one row above
-# would have read differently under a zsh harness. Asserted only where zsh is the harness.
+# Without --shell the same commands are bash's: asserted only where zsh is the harness.
 case "$H_SH" in
   */zsh)
     expect_ne "H1.d without --shell the shim is bash -c, which a zsh harness disagrees with" \
@@ -797,18 +665,12 @@ expect_regex "H3.3 the stamp's cmd= is the ORIGINAL command, not the shell form"
   "\\|rc=5\\|.*\\|cmd=echo 'it''s'; exit 5\$" "$H3_LINE"
 expect_absent "H3.4 …with no trace of the shell or the eval in it" "eval" "$H3_LINE"
 
-# §ROOM
 section "ROOM — the tick's FILL, the stop wall and the dispatch wall agree on how many writers fit"
 
-# FIXTURE FIDELITY (declared). Each surface is the REAL one, driven through its own suite's builders, which two
-# preludes define under the same names (make_repo, cleanup), so each runs in a child bash of its own and prints
-# `key=value` lines this section reads back: the tick and the stop hook over tests/session-poker.prelude.sh's
-# repository, plan and roster; the dispatch wall over tests/dispatch-preflight.prelude.sh's. The plan is a real
-# plan file at `scale: task` with no `parallel-budget:` line (so the only cap is the scale's own cell), five ready
-# build rows, and N roster rows open. The machine is pinned roomy (64 cores), so the gate never ends a fill and
-# the cap is the only thing that does. ANTI-VACUITY: every absence (no row named, no refusal) sits beside the row
-# that names or refuses on the same extractor in the same fixture one writer earlier; the last row of each
-# surface pair moves with a person's line.
+# Each surface is the real one, driven through its own suite's builders in a child bash that prints `key=value` lines (two preludes
+# define make_repo and cleanup under the same names): the tick and the stop hook over tests/session-poker.prelude.sh, the
+# dispatch wall over tests/dispatch-preflight.prelude.sh. The plan is a real file at `scale: task` with five ready rows; the
+# machine is pinned roomy (64 cores), so the cap alone ends a fill.
 ROOM_TESTS="$REPO_ROOT/tests"
 newrow room
 cat > "$ROW/ts.sh" <<'ROOM_TS_EOF'
@@ -909,36 +771,29 @@ room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
 ROOM_W_EOF
 ( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash ts.sh "$ROOM_TESTS" > ts.out 2> ts.err ); ROOM_TS_RC=$?
 ( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash w.sh "$ROOM_TESTS" > w.out 2> w.err ); ROOM_W_RC=$?
-room_get() {  # <file> <key> -> that key's value
+room_get() {
   sed -n "s/^$2=//p" "$ROW/$1" | head -1
 }
 expect_status "ROOM.0a the tick and stop children ran to the end" 0 "$ROOM_TS_RC"
 expect_status "ROOM.0b the dispatch wall child ran to the end" 0 "$ROOM_W_RC"
 expect_eq "ROOM.0c precondition: the stop hook's reading is real, a refusal is seen with two writers open" refused "$(room_get ts.out two.stop)"
 
-# (1) TWO WRITERS OPEN AT TASK SCALE, NO PERSON'S LINE: one slot is left of the scale's three. The FILL names one
-# row of the five ready, the stop wall refuses the turn for a row with room, and the dispatch wall admits the third.
 expect_eq "ROOM.1 two open at task scale: the FILL names ONE row of five ready" "T1" "$(room_get ts.out two.fill)"
 expect_eq "ROOM.1b …the stop wall refuses for room" refused "$(room_get ts.out two.stop)"
 expect_eq "ROOM.1c …the dispatch wall admits the third writer" allow "$(room_get w.out two.wall)"
 
-# (2) THREE OPEN: no slot is left. The FILL names no row (the line "no FILL" is its positive), the stop wall lets
-# the turn end, and the dispatch wall refuses the fourth, at the scale's cap.
 expect_eq "ROOM.2 three open at task scale: the FILL names no row" "" "$(room_get ts.out three.fill)"
 expect_eq "ROOM.2b …and says so, in one no-FILL line" 1 "$(room_get ts.out three.nofill)"
 expect_eq "ROOM.2c …the stop wall does not refuse for room" allowed "$(room_get ts.out three.stop)"
 expect_eq "ROOM.2d …the dispatch wall refuses the fourth writer" deny "$(room_get w.out three.wall)"
 expect_eq "ROOM.2e …at the scale's cap of three" 3 "$(room_get w.out three.cap)"
 
-# (3) A PERSON'S LINE OVERRIDES THE SCALE'S CELL IN ALL THREE: the same three open under writers=5 leave two slots.
 expect_eq "ROOM.3 a person's writers=5 with three open: the FILL names two rows" "T1 T2" "$(room_get ts.out person.fill)"
 expect_eq "ROOM.3b …the stop wall refuses for room" refused "$(room_get ts.out person.stop)"
 expect_eq "ROOM.3c …the dispatch wall admits the fourth" allow "$(room_get w.out person.wall)"
 expect_eq "ROOM.3d a person's writers=3 at wave scale with two open: the FILL names one row, as the task cell does" \
   "T1" "$(room_get ts.out wavecap.fill)"
 
-# (4) THE IDLE SLOTS ARE NAMED. A FILL that cannot fill the room says how many writer slots stay idle: one ready
-# row of three slots, two idle; two rows, one idle; five rows fill all three and name none.
 expect_eq "ROOM.4 one row ready over three slots: the FILL names it" "T1" "$(room_get ts.out idle1.fill)"
 expect_eq "ROOM.4b …and names the two idle slots" "IDLE 2 of 3 writer slots — FILL names T1, every row that is ready" "$(room_get ts.out idle1.idle)"
 expect_eq "ROOM.4c two rows ready: one slot idle" "IDLE 1 of 3 writer slots — FILL names T1 T2, every row that is ready" "$(room_get ts.out idle2.idle)"
@@ -946,10 +801,7 @@ expect_eq "ROOM.4d five rows over three slots: the FILL names three (the cap is 
 expect_eq "ROOM.4e …and no slot is idle" "" "$(room_get ts.out full.idle)"
 expect_eq "ROOM.4f a person's cap at wave scale reads the same: one row ready over three slots, two idle" \
   "IDLE 2 of 3 writer slots — FILL names T1, every row that is ready" "$(room_get ts.out waveidle.idle)"
-# (5) THE SCHEDULER AND THE READER DO NOT PART on a row's state at 15: dispatched is the scheduler's active, a landing
-# is landed to both, and a row no event moves is pending to both.
 expect_eq "ROOM.5 at 15 the scheduler's and the reader's state agree, row by row (scheduler/reader)" \
   "T1:active/dispatched T2:landed/landed T3:pending/pending " "$(room_get ts.out agree)"
 
-# §KILL
 finish
