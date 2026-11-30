@@ -714,8 +714,8 @@ rm -f "$SEC_ROOT/ran"
 printf 'two\n' > "$SEC/a.sh"; sec_git commit -qam 'a fix row lands'; SEC_H1="$(sec_git rev-parse HEAD)"
 SEC_N="$(sec_logs)"
 sec_poke --starter someone
-expect_eq "SEC-3 --starter that is none of the three: refused (exit 1), nothing ran, no log" "1|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
-expect_contains "SEC-3b …naming the three starters" "none of the three starters: tick, orchestrator or person" "$SEC_OUT"
+expect_eq "SEC-3 --starter that is neither of the two: a usage error (exit 2), nothing ran, no log" "2|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
+expect_contains "SEC-3b …naming the two starters" "regression-run --starter takes orchestrator or person." "$SEC_OUT"
 sec_poke --starter person
 expect_eq "SEC-4 --starter person with no --reason: refused (exit 1), nothing ran, no log" "1|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-4b …asking for the reason" "--starter person needs --reason" "$SEC_OUT"
