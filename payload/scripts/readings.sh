@@ -1,14 +1,6 @@
 #!/bin/bash
-# readings.sh — the release's size readings, measured at one revision.
-# usage: bash readings.sh <rev> [<record dir>]   run from inside the repository whose revision is read.
-#
-# Readings 1 to 5 read git objects only, never the working tree, so any two revisions are measured by
-# the same lines. Readings 6 to 8 read a run's record: the record is named by the caller, never found
-# by default, and the output says which one was read. The plan beside it is `<docs>/plans/*/<wave>.plan.md`
-# for a record at `<docs>/record/<wave>`.
-#   1  files that parse a plan or a log outside the reader: the one-reader check's own count, taken at
-#      this checkout over the revision's hooks and scripts
-#   7  born events the reader lists for the run
+# readings.sh <rev> [<record dir>] — the release's size readings at <rev>, one `key=value` line each; run inside
+# the repository. Readings 1 to 5 read git objects only; 6 to 8 read the record the caller names, never a default.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 [ -n "${1:-}" ] || { echo "usage: readings.sh <rev> [<record dir>]" >&2; exit 2; }
 rev="$1"; rec="${2:-}"
@@ -28,8 +20,7 @@ v=$(obj hooks/session-poker.sh | awk '
   inblk && /^  [a-z|-]+\)/ { s=$0; sub(/^  /,"",s); sub(/\).*/,"",s); n=split(s,a,"|"); for(i=1;i<=n;i++) print k"\t"a[i] }' \
   | awk -F'\t' '{ last[$1]=last[$1] "\n" $2; max=($1>max)?$1:max } END { printf "%s\n%s\nanchors\n", last[max], last[max-1] }' | /usr/bin/grep -v '^$' | sort -u | wc -l | tr -d ' ')
 echo "r2_session_poker_verbs=$v"
-# 3. registered hook scripts, and how many hold over 30% of their code in-file (code = not comment, not blank;
-#    the pasted loader block counts as plumbing, not logic)
+# 3. registered hook scripts, and how many hold over 30% of their code in-file (the loader block is not counted)
 over=0; n=0
 for f in $(obj hooks/hooks.json | jq -r '[.hooks[][] .hooks[] .command | split(" ")[0] | sub(".*/hooks/";"hooks/")] | unique[]'); do
   n=$((n+1))
@@ -51,7 +42,6 @@ echo "r6_hand_edit_lines=$(/usr/bin/grep -c 'hand-edit: ' "$rec/assumptions.md" 
 echo "r6_hand_holds_total_at_close=$(/usr/bin/grep -h -o -E '^hand-holds: total=[0-9]+' "$rec/continuation.md" 2>/dev/null | tail -1 | sed 's/.*=//')"
 # 7. born events the reader lists for the run
 pl=$(ls "$(dirname "$(dirname "$rec")")"/plans/*/"$(basename "$rec")".plan.md 2>/dev/null | head -1)
-# a fold that failed is no count: the readings stop, exit 2, rather than print a nought
 f=""; [ -z "$pl" ] || f="$(set -o pipefail; . "$here/lib/reader.sh" && reader_facts "$pl")" || { echo "readings: the facts of $pl could not be read" >&2; exit 2; }
 echo "r7_born_events=$(printf '%s\n' "$f" | /usr/bin/grep -c '^run/v1|ev=born|')"
 # 8. whole passes: whole-run logs the record holds
