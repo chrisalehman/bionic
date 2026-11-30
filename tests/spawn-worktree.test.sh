@@ -301,8 +301,8 @@ mutate_check() {
   local label="$1" expr="$2" fn="$3" want="$4"
   local copy="$TMP/mutant.sh"
   cp "$SPAWN" "$copy"
-# The library ships beside the script, so the copy gets it too: a mutant alone in a temp directory would take lib/roots.sh's
-# load refusal on every verb.
+  # The library ships beside the script, so the copy gets it too: a mutant alone in a temp directory would take lib/roots.sh's
+  # load refusal on every verb.
   mkdir -p "$TMP/lib"
   cp "$(dirname "$SPAWN")/lib"/*.sh "$TMP/lib/" 2>/dev/null
   sed -i.bak "$expr" "$copy" && rm -f "${copy}.bak"
@@ -353,7 +353,7 @@ verify_legacy_removal() {
   git -C "$rr" commit --quiet -am "no .bionic ignore"
   local sha; sha="$(git -C "$rr" rev-parse HEAD)"
   spawn_out_with "$script" "$rr" create "$sha" m2 >/dev/null
-# An older bionic wrote no `/.bionic` exclude line, which would ignore the link: take it out so the link stays untracked.
+  # An older bionic wrote no `/.bionic` exclude line, which would ignore the link: take it out so the link stays untracked.
   grep -vxF -- "/.bionic" "$rr/.git/info/exclude" > "$rr/.git/info/exclude.t79"
   mv "$rr/.git/info/exclude.t79" "$rr/.git/info/exclude"
   ln -s "$rr/.bionic" "$rr/.worktrees/m2/.bionic"

@@ -3,7 +3,6 @@
 # A clock cannot pin a command that reads the same thing again and again without flaking on a busy machine, so the libraries
 # count their reads when BIONIC_COUNT names a file: each counted function appends one line, `<kind> <function>`, at its entry
 # (kinds: SC_KINDS). One run is built at SC_N rows and twice that, and every command runs from a snapshot with its own TMPDIR.
-# ceiling is read through `sc_count`.
 # Usage: bash tests/speed-counts.test.sh   (SPEED_COUNTS_TABLE=<file> also writes the counts' table there)
 
 set -uo pipefail
@@ -186,7 +185,7 @@ section "§REPORTS: every counter reports, at each size"
 # fails-when: a counted function writes no line when BIONIC_COUNT names a file, or a command counts nothing.
 for SC_SIZE in n 2n; do
   for SC_K in $SC_KINDS; do
-# A held command hands the facts on as a string nowhere and none of the seven appends to the log, so `send` and `append` are proved by probes of their own.
+    # A held command hands the facts on as a string nowhere and none of the seven appends to the log, so `send` and `append` are proved by probes of their own.
     case "$SC_K" in send|append) continue ;; esac
     SC_BY=""
     for SC_C in $SC_CMDS; do [ "$(sc_count "$SC_SIZE" "$SC_C" "$SC_K")" -eq 0 ] || SC_BY="$SC_BY $SC_C"; done
@@ -625,7 +624,7 @@ sc_run f card on
 expect_eq "CARD-2 the counted card draws the same page as the first" "$(cat "$SC_OUT/f.card.off.out")" "$(cat "$SC_OUT/f.card.on.out")"
 for SC_SIZE in n 2n f; do
   SC_M="$(sc_count "$SC_SIZE" card matrix)"; SC_O="$(sc_count "$SC_SIZE" card owing)"; SC_H="$(sc_count "$SC_SIZE" card held)"
-# The judge loads the criteria and reads their owing once for each of its two gated steps; the rows load them once more: three of each.
+  # The judge loads the criteria and reads their owing once for each of its two gated steps; the rows load them once more: three of each.
   expect_eq "CARD-3 ($SC_SIZE) the card loads the criteria three times at most, the judge's two and its rows' one ($SC_M)" 1 \
     "$([ "$SC_M" -ge 1 ] && [ "$SC_M" -le 3 ] && echo 1 || echo 0)"
   expect_eq "CARD-4 ($SC_SIZE) the card reads the owing steps three times at most, one pass each ($SC_O)" 1 \
