@@ -1,11 +1,7 @@
 #!/bin/bash
-# tests/speed-ceiling.test.sh — THE TIMING FIXTURE, BUILT IN A FRESH CLONE, AND THE PROGRAMS EACH COMMAND STARTS ON IT
-#
-# FIXTURE FIDELITY: SYNTHESIZED by the timing protocol itself (tests/lib/speed.sh build), one build for all sections.
-# ANTI-VACUITY: FC-0 proves the sandbox's refusal and CEIL-0 the counter before any row reads them; §WALLS reuses the
-# counts §CEILING measured (one measurement a key), WALL-0 proves the limit extractor and the budget formula on a
-# known hook, and WALL-2/WALL-3 prove the named miss fires and the pass side is not empty before the table is read.
-#
+# tests/speed-ceiling.test.sh — the timing fixture built in a fresh clone, and the programs each command starts on it.
+# The fixture is synthesized by the timing protocol (tests/lib/speed.sh build), one build for all sections; FC-0, CEIL-0 and
+# WALL-0 prove the sandbox, the counter and the limit extractor before any row reads them.
 # Usage: bash tests/speed-ceiling.test.sh
 
 set -uo pipefail
@@ -46,9 +42,8 @@ expect_eq "FC-3 the log the build wrote holds no line its reader faults" "0" \
 expect_eq "FC-4 no read the build made was refused" "" "$(fc_refused "$FC_DIR/build.out" "$FC_DIR/build.err")"
 
 section "§CEILING: each command and each hook with a limit starts no more programs on the fixture than its line"
-# fails-when: a start is added to the path of a command or a hook. A line is its count here (payload/scripts/lib/ceilings.sh),
-# lowered by the row that removes starts; the design's: 300, 500 for resume, 40 for the kept pass, a hook's limit less 3 s at 60 ms a start.
-. "$FC_DIR/clone/payload/scripts/lib/ceilings.sh"   # SC_CEILING: the table the doctor reads too, as the committed head holds it
+# fails-when: a start is added to the path of a command or a hook; a line is its count (payload/scripts/lib/ceilings.sh).
+. "$FC_DIR/clone/payload/scripts/lib/ceilings.sh"
 expect_nonempty "CEIL-0 the table was read from the clone (the table proved)" "${SC_CEILING:-}"
 sc_n() { sed -n '1s/^starts=\([0-9]*\) .*/\1/p'; }   # a count's print -> its starts
 expect_eq "CEIL-0 a \$(cat …) and both sides of a pipeline are counted (the counter proved)" 3 \
@@ -63,8 +58,7 @@ for SC_C in $SC_CEILING; do
   expect_eq "CEIL-1 ${SC_C%=*} starts at most ${SC_C#*=} programs (${SC_L:-none counted})" 1 "$(sc_within "${SC_L:-x}" "${SC_C#*=}")"
 done
 
-# THE DESIGN'S NUMBERS. A command over its design number is named here with both numbers, so a miss is stated and no
-# raised line hides it; the line it keeps is its count, so a start added to it turns CEIL-1 red.
+# A command over its design number is named with both numbers, so a miss is stated and no raised line hides it.
 expect_nonempty "CEIL-2 the design's numbers were read from the clone (the table proved)" "${SC_DESIGN:-}"
 for SC_D in $SC_DESIGN; do
   SC_K="${SC_D%=*}"; SC_N="$(sc_counted "$SC_K")"
@@ -72,8 +66,7 @@ for SC_D in $SC_DESIGN; do
   [ "$(sc_within "${SC_N:-x}" "${SC_D#*=}")" = 1 ] || echo "§CEILING NAMED MISS: $SC_K starts ${SC_N:-?} programs, over its design number of ${SC_D#*=} by $(( ${SC_N:-0} - ${SC_D#*=} ))"
 done
 
-# THE PLANT. A `$(cat …)` put in the tick's path adds one start, and the same predicate that holds the tick to its line
-# reads it as over. The clone's own tick.sh is put back after the count.
+# The plant: a `$(cat …)` in the tick's path adds one start; the clone's tick.sh is put back after the count.
 SC_TICK_SH="$FC_DIR/speed/plain/proj/hooks/poker/tick.sh"; SC_TICK_LINE="$(sc_word tick "$SC_CEILING")"; SC_TICK_N="$(sc_counted tick)"
 cp "$SC_TICK_SH" "$TMPROOT/tick.sh.kept"
 awk '{ print } !d && /^  poker_verb_tick\(\) \{$/ { print "    sc_planted=\"$(cat /dev/null)\""; d = 1 }' "$TMPROOT/tick.sh.kept" > "$SC_TICK_SH"
@@ -85,11 +78,9 @@ expect_eq "CEIL-3 …and the tick's row reads the planted count as over its line
 
 section "§WALLS: each hook finishes inside its registered limit at 60 ms a start, bar the one named miss"
 # fails-when: a hook starts more programs than (its hooks.json limit − 3 s quiet) ÷ 60 ms admits, so it would overrun
-# the limit the harness cancels it at. The budget is DERIVED from the hook's own `timeout` in hooks/hooks.json, not
-# retyped here, so a limit raised there raises the budget with it. The commit wall (hooks/bash-walls.sh) is the one
-# named miss: it is printed with its count and its budget every run and never fails this suite, so
-# the miss stays visible until the wall is brought under its limit.
-SW_QUIET_MS=3000; SW_MS_PER_START=60   # the quiet margin every hook keeps (3 s, the dispatch wall's own deadline gap), and a start's cost
+# the limit the harness cancels it at. The budget is derived from the hook's own `timeout` in hooks/hooks.json. The commit
+# wall (hooks/bash-walls.sh) is the one named miss: printed every run, never failing this suite.
+SW_QUIET_MS=3000; SW_MS_PER_START=60
 SW_JSON="$FC_DIR/clone/hooks/hooks.json"
 sw_timeout() {  # <script basename> -> its registered timeout in seconds, the first hooks.json command that names it
   awk -v want="$1" '
@@ -103,8 +94,8 @@ sw_budget() {  # <script basename> -> the programs it may start inside its limit
 }
 expect_eq "WALL-0 the dispatch wall's registered limit is read from hooks.json (the extractor proved)" "25" "$(sw_timeout dispatch-preflight.sh)"
 expect_eq "WALL-0 …and its start budget is that limit less 3 s quiet at 60 ms a start (the formula proved)" "366" "$(sw_budget dispatch-preflight.sh)"
-# THE TABLE: every hook with a registered limit, each count key paired to the hooks.json script it fires. watch.sh is
-# left out — its 24-hour limit is no start ceiling. The commit wall leads it as the one named miss.
+# Every hook with a registered limit, its count key paired to the hooks.json script it fires; watch.sh is left out (its
+# 24-hour limit is no start ceiling).
 SW_MISS=wall
 SW_HOOKS="wall:bash-walls.sh stop:stop.sh dispatch:dispatch-preflight.sh recorder:execution-recorder.sh ruling:ruling-push.sh guard:canonical-sdlc-governing-skill.sh engage:engage.sh opening:opening-line.sh permission:permission-answer.sh session-start:session-start.sh"
 SW_MISS_SEEN=0; SW_PASS_SEEN=0
