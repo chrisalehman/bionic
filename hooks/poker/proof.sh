@@ -754,7 +754,7 @@ PF_OTHER_LIST
     # logs at different heads are refused naming each. The owed reds are the union.
     PF_OWED=""
     # A POINT'S RUN IS READ BY THE SAME GRAMMAR, ONE LOG, its row the one the log's name carries
-    # (`point-run-<row>-<head>[-<n>].log`, regression-run --point's), which must be an open point of the plan.
+    # (`point-run-<row>-<head>[-<n>].log`, regression-run --for's), which must be an open point of the plan.
     PF_POINT=""
     case "$PF_KIND/$PF_EVIDS" in regression/point-run-*|regression/*/point-run-*|regression/*$'\n'point-run-*)
       die "REFUSED — a point's run is never the head's whole run, so its log is recorded with proof-add point <log>, not as a regression. The plan is unchanged."
@@ -763,7 +763,7 @@ PF_OTHER_LIST
     if [ "$PF_KIND" = point ]; then
       PF_POINT="$(printf '%s' "${PF_REL##*/}" | sed -nE 's/^point-run-([A-Za-z0-9._]+)-[0-9a-f]{40}(-[0-9]+)?\.log$/\1/p')"
       if [ -z "$PF_POINT" ] || ! plan_verb_id_ok "$PF_POINT" || ! units_points "$PV_PLAN" "$PF_POINT" >/dev/null 2>&1; then
-        die "REFUSED — $(clean "$PF_REL") is no point's run of $PV_PLAN: a point's proof cites the log regression-run --point <row> wrote, record/<wave>/point-run-<row>-<head>.log, for a test row whose task cell carries ' · point'. The plan is unchanged."
+        die "REFUSED — $(clean "$PF_REL") is no point's run of $PV_PLAN: a point's proof cites the log regression-run --for <row> wrote, record/<wave>/point-run-<row>-<head>.log, for a test row whose task cell carries ' · point'. The plan is unchanged."
         exit 1
       fi
     fi
@@ -1424,21 +1424,22 @@ DSP_READINGS
   # Three rules refuse a whole run: `regression: no`; a row the regression waits on still writes the head
   # (`units_floor_holds`); the head already has a whole-run log. A head past the last run is run again.
   # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
-  # `--point <row>`: the same run for a point's test row (`units_points`). Rule 2 asks only the point's own rows; rule 3
-  # only that no whole run is running and no run of this point has its log at this head. Its log is
+  # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line; a
+  # run naming none is refused unless the person starts it. A point's run is held by the point's own rows alone; rule 3
+  # asks only that no whole run is running and no run of this point has its log at this head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
-    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""
+    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
           FR_STARTER="$2"; shift 2 ;;
         --reason) [ $# -ge 2 ] || usage "regression-run --reason takes the person's reason, in quotes."
           FR_REASON="$2"; shift 2 ;;
-        --point) [ $# -ge 2 ] && plan_verb_id_ok "$2" || usage "regression-run --point takes one row id, the point's."
-          FR_POINT="$2"; shift 2 ;;
+        --for) [ $# -ge 2 ] && plan_verb_id_ok "$2" || usage "regression-run --for takes one row id, the planned whole run's."
+          FR_FOR="$2"; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
-        *) usage "regression-run takes only --starter <orchestrator|person>, with person --reason '<why>', --point <row> and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        *) usage "regression-run takes only --for <row>, --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
     # The reason rides on one landing-record field, so it holds no field separator and no line break.
@@ -1468,6 +1469,20 @@ DSP_READINGS
       exit 1
     fi
     plan_verb_open regression-run
+    FR_RUNS="$(units_whole_runs "$PV_PLAN" 2>/dev/null | cut -f1 | paste -sd' ' -)"
+    if [ -z "$FR_FOR" ] && [ "$FR_STARTER" != person ]; then
+      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, or --starter person --reason '<why>' on the person's word. Nothing was run."
+      exit 1
+    fi
+    FR_AGAIN="--for $FR_FOR"; [ -n "$FR_FOR" ] || FR_AGAIN="--starter person --reason $(printf '%q' "$FR_REASON")"
+    if [ -n "$FR_FOR" ]; then
+      case "$(units_whole_runs "$PV_PLAN" "$FR_FOR" 2>/dev/null | cut -f3)" in
+        point) FR_POINT="$FR_FOR" ;;
+        regression) : ;;
+        *) die "REFUSED — $FR_FOR is no planned whole run of $PV_PLAN, which names ${FR_RUNS:-none}: a planned run is a test row whose task cell carries ' · point', or the regression row; run again: regression-run --for <row> naming one of them. Nothing was run."
+           exit 1 ;;
+      esac
+    fi
     FR_WB="$(plan_working_branch "$PV_PLAN")"
     FR_CO=""; [ -z "$FR_WB" ] || FR_CO="$(proof_checkout "$PV_REPO" "$FR_WB")" || FR_CO=""
     FR_HEAD=""; [ -z "$FR_CO" ] || FR_HEAD="$(git -C "$FR_CO" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null)"
@@ -1482,17 +1497,13 @@ DSP_READINGS
     FR_WHOLE=""
     if [ -n "$FR_POINT" ]; then
       FR_PST="$(units_points "$PV_PLAN" "$FR_POINT" 2>/dev/null | cut -f2)"
-      if [ -z "$FR_PST" ]; then
-        die "REFUSED — $FR_POINT is no whole-run point of $PV_PLAN: a point is a test row whose task cell carries ' · point'; name one: regression-run --point <row>. Nothing was run."
-        exit 1
-      fi
       case "$FR_PST" in pending|active) : ;; *)
-        die "REFUSED — the point $FR_POINT reads $(clean "$FR_PST"), and only an open point is run; the whole run after the last build row is regression-run with no --point. Nothing was run."
+        die "REFUSED — the point $FR_POINT reads $(clean "$FR_PST"), and only an open point is run; run again: regression-run --for <row> naming an open one of ${FR_RUNS:-none}. Nothing was run."
         exit 1 ;;
       esac
       FR_OPEN="$(units_floor_holds "$PV_PLAN" "$FR_POINT" 2>/dev/null | awk -F'\t' 'NF { printf "%s%s (step %s, %s)", (n++ ? ", " : ""), $1, $2, $3 }')"
       if [ -n "$FR_OPEN" ]; then
-        die "REFUSED — rows the point $FR_POINT follows still write tracked files: $FR_OPEN; its run comes once they have landed: regression-run --point $FR_POINT then. Nothing was run."
+        die "REFUSED — rows the point $FR_POINT follows still write tracked files: $FR_OPEN; its run comes once they have landed: regression-run --for $FR_POINT then. Nothing was run."
         exit 1
       fi
       for _fr_l in "$FR_DOCS/record/$FR_WAVE/point-run-$FR_POINT-$FR_HEAD"*.log; do
@@ -1501,7 +1512,7 @@ DSP_READINGS
         exit 1
       done
     fi
-    FR_RUNNING="REFUSED — a whole run is running in the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) now: the gate holds an open whole request for it (gate_list names it), and its log is this head's whole run once it ends. Nothing was run; if it ends saying the gate did not admit it, run regression-run again then."
+    FR_RUNNING="REFUSED — a whole run is running in the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) now: the gate holds an open whole request for it (gate_list names it), and its log is this head's whole run once it ends. Nothing was run; if it ends saying the gate did not admit it, run regression-run $FR_AGAIN again then."
     if [ -z "$FR_CMD" ]; then
       if [ ! -f "$FR_CO/tests/run.sh" ]; then
         die "REFUSED — this project declares no regression-command: in .bionic/config.yaml, and the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) holds no tests/run.sh to run as its regression; declare regression-command: <command> there, or run the regression yourself and cite its log (its first head= line head=<40-hex> dirty=0, its last line rc=0) with proof-add regression <log> [<log>…]. Nothing was run."
@@ -1555,7 +1566,7 @@ DSP_READINGS
     if [ -n "$FR_WHOLE" ] && [ "$FR_DIRTY" -ne 0 ]; then
       FR_PATHS="$(printf '%s\n' "$FR_DIRT" | sed -n '1,5p' | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
       FR_MORE=""; [ "$FR_DIRTY" -le 5 ] || FR_MORE=", and $((FR_DIRTY - 5)) more"
-      die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit or stash it and run regression-run again."
+      die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit or stash it and run regression-run $FR_AGAIN again."
       exit 1
     fi
     FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
@@ -1569,7 +1580,7 @@ DSP_READINGS
       FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
       if [ -z "$FR_ROSTER" ] || [ -L "$FR_ROSTER" ] || ! tmp_dir_ok "${FR_ROSTER%/*}" \
          || { [ ! -f "$FR_ROSTER" ] && ! roster_header > "$FR_ROSTER" 2>/dev/null; }; then
-        die "REFUSED — --detach puts the run on this session's roster, and ${FR_ROSTER:-none can be named (no CLAUDE_CODE_SESSION_ID)} cannot be written safely; run regression-run without --detach. Nothing was run."
+        die "REFUSED — --detach puts the run on this session's roster, and ${FR_ROSTER:-none can be named (no CLAUDE_CODE_SESSION_ID)} cannot be written safely; run regression-run $FR_AGAIN without --detach. Nothing was run."
         exit 1
       fi
       FR_NAME="regression@${FR_HEAD:0:8}"; FR_KIND=regression
@@ -1582,16 +1593,16 @@ DSP_READINGS
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
         suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN")" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
-        die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run. Nothing was run."
+        die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN. Nothing was run."
         exit 1
       }
-      FR_ARGS="${FR_POINT:+--point $(printf '%q' "$FR_POINT") }--starter $FR_STARTER${FR_REASON:+ --reason $(printf '%q' "$FR_REASON")}"
+      FR_ARGS="${FR_FOR:+--for $(printf '%q' "$FR_FOR") }--starter $FR_STARTER${FR_REASON:+ --reason $(printf '%q' "$FR_REASON")}"
       FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
         --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
         -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"
       FR_BLOG="$(printf '%s\n' "$FR_OUT" | sed -nE 's/^booked: (started|attached) pid=[0-9]+ log=(.*) run=[^ ]*$/\2/p' | head -n 1)"
       if [ -z "$FR_BLOG" ]; then
-        die "REFUSED — the run at ${FR_HEAD:0:12} could not be started detached: $(clean "$(printf '%s' "$FR_OUT" | head -n 1)"); run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run."
+        die "REFUSED — the run at ${FR_HEAD:0:12} could not be started detached: $(clean "$(printf '%s' "$FR_OUT" | head -n 1)"); run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN."
         exit 1
       fi
       say "regression-run started $FR_NAME (log $FR_BLOG)"
@@ -1617,7 +1628,7 @@ DSP_READINGS
           case "$(sed -n 's/^holder=//p' "$(gate_dir)/requests/$FR_GATE" 2>/dev/null | tail -n 1)" in "$$:"*) FR_GATE_OWN=1 ;; esac
           export BIONIC_GATE_ADMIT="$FR_GATE" ;;
         75)
-          die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run again."
+          die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
           poker_note_tell "regression-run: not admitted"
           exit 0 ;;
         *)
@@ -1655,7 +1666,7 @@ DSP_READINGS
     # read as 75 above), so there is no run of the head to log, and the answer is an ordinary one.
     if [ -n "$FR_WHOLE" ] && [ "$FR_RC" -eq 75 ] && ! /usr/bin/grep -q '^Gating: ' "$FR_TMP" 2>/dev/null; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run again."
+      die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
       poker_note_tell "regression-run: not admitted"
       exit 0
     fi
@@ -1666,7 +1677,7 @@ DSP_READINGS
     [ "$FR_DIRTY2" = "$FR_DIRTY" ] || FR_MOVED="${FR_MOVED:+$FR_MOVED, }dirty=$FR_DIRTY to dirty=$FR_DIRTY2"
     if [ -n "$FR_MOVED" ]; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "REFUSED — the regression ($(clean "$FR_CMD")) moved the working checkout $FR_CO while it ran ($FR_MOVED); no log was written. Put back what it changed and run regression-run again."
+      die "REFUSED — the regression ($(clean "$FR_CMD")) moved the working checkout $FR_CO while it ran ($FR_MOVED); no log was written. Put back what it changed and run regression-run $FR_AGAIN again."
       exit 1
     fi
     FR_LOG="$FR_DOCS/$FR_REL"
@@ -1683,7 +1694,7 @@ DSP_READINGS
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
-              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_POINT:+"point=$FR_POINT"} 2>/dev/null; then
+              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
     fi
     # A clean whole run folds into one verdict per suite at its head (`proof_regression_fold`); a dirty run folds nothing.
@@ -1695,7 +1706,7 @@ DSP_READINGS
       rm -f "$FR_TMP"
       say "regression-run — the whole run (tests/run.sh) at ${FR_HEAD:0:12} exited $FR_RC${FR_VERDICT:+ ($FR_VERDICT)}: head=$FR_HEAD dirty=$FR_DIRTY rc=$FR_RC evidence=$FR_REL"
       if [ "$FR_DIRTY" -ne 0 ]; then
-        say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run again."
+        say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run $FR_AGAIN again."
       else
         if [ -n "$FR_POINT" ]; then
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<suite>)."
@@ -1709,13 +1720,13 @@ DSP_READINGS
     fi
     if [ "$FR_RC" -ne 0 ]; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "regression-run — the regression ($(clean "$FR_CMD")) exited $FR_RC at ${FR_HEAD:0:12}; its log is $FR_REL. Fix what it names, commit, and run regression-run again."
+      die "regression-run — the regression ($(clean "$FR_CMD")) exited $FR_RC at ${FR_HEAD:0:12}; its log is $FR_REL. Fix what it names, commit, and run regression-run $FR_AGAIN again."
       exit "$FR_RC"
     fi
     rm -f "$FR_TMP"
     say "regression-run — head=$FR_HEAD dirty=$FR_DIRTY rc=0 evidence=$FR_REL"
     if [ "$FR_DIRTY" -ne 0 ]; then
-      say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run again."
+      say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run $FR_AGAIN again."
     else
       say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add ${FR_POINT:+point}${FR_POINT:-regression} $FR_REL"
     fi

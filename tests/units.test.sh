@@ -41,6 +41,7 @@
 #              admits the mark on a test row at step 5 or earlier only
 #   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
+#   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
 #   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
 #   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
 #              and the facts, in a memo or a later one, and again after an append or an edit
@@ -573,7 +574,7 @@ sec_git init -q; sec_git config user.name "Dana Fixture"; sec_git checkout -q -b
 printf '.bionic/\n' > "$SEC/.gitignore"; printf 'one\n' > "$SEC/a.sh"
 printf 'regression-command: touch %s/ran\n' "$SEC_ROOT" > "$SEC/.bionic/config.yaml"
 sec_git add -A; sec_git commit -qm base; SEC_H="$(sec_git rev-parse HEAD)"
-printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nworking-branch: wave/01-second\nintegration-branch: main\n---\n# plan\n' > "$SEC_PLAN"
+printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nworking-branch: wave/01-second\nintegration-branch: main\n---\n# plan\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | b | — | 30 | R | a.sh | — |\n| T2 | 5 | test | the whole run | — | 30 | R | record/T2.md | — |\n| T3 | 7 | doc | rel | — | 30 | R | CHANGELOG.md | — |\n' > "$SEC_PLAN"
 printf 'run/v1|ev=step|n=5|at=2026-10-20T00:00:00Z\n' > "$SEC/.bionic/docs/$SEC_REL/run.log"
 bound_marker "$SEC" "$SEC_SID" "$SEC_PLAN" >/dev/null 2>&1 || :
 sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…] as the bound session, in the repository
@@ -589,10 +590,10 @@ printf 'all green\n' | regression_fixture "$SEC_PLAN" "$SEC/.bionic/docs/$SEC_RE
 expect_eq "SEC-0 precondition: the record holds a whole run at H, clean, and no run has started" "1|no|1" \
   "$(sec_runline "regression-run-$SEC_H.log" | /usr/bin/grep -c "^run/v1|ev=run|log=$SEC_REL/regression-run-$SEC_H.log|head=$SEC_H|dirty=0|")|$(sec_ran)|$(sec_logs)"
 
-sec_poke
+sec_poke --for T2
 expect_eq "SEC-2 the working head is H, the head the whole run read: not refused by this arm — the regression starts (exit 0, marker written)" \
   "0|yes" "$SEC_RC|$(sec_ran)"
-expect_contains "SEC-2b …and its run line names the starter, the orchestrator by default" "|starter=orchestrator|at=" \
+expect_contains "SEC-2b …and its run line names the starter, the orchestrator by default, and the planned run it answers" "|starter=orchestrator|answers=T2|at=" \
   "$(sec_runline "regression-run-$SEC_H-2.log")"
 rm -f "$SEC_ROOT/ran"
 printf 'two\n' > "$SEC/a.sh"; sec_git commit -qam 'a fix row lands'; SEC_H1="$(sec_git rev-parse HEAD)"
@@ -1078,6 +1079,19 @@ expect_contains "PRD-3 …and the verb says which point's run it fixes" "a red o
 prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
   "1|" "$DB_RC|$(prd_born T7)"
+
+section "§REVIEW-WAITS — the planned whole runs are one list, and a review row waits on each placed before it until it lands"
+# fails-when: the review kind's default waits drop the planned runs, so the review is ready while T3 is out; the list
+# leaves out the point or the regression row.
+pt T1 4 build b1 — a.sh T2 4 test 'the whole run after T1 · point' T1 record/pt/T2.md T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
+expect_eq "RW-1 the list holds the point T2 and the regression row T3, each with its status and kind; a build row is none (rc 1)" \
+  "$(printf 'T2\tpending\tpoint\nT3\tpending\tregression')|1" "$(call units_whole_runs "$PT")|$(call_rc units_whole_runs "$PT" T1)"
+rw_ready() { call units_ready "$PT" 6 | awk -F'\t' '$1 == "T4"' | wc -l | tr -d ' '; }
+rw_wait() { call units_waiting "$PT" 6 | awk -F'\t' '$1 == "T4" && $2 ~ /^T[0-9]+$/ { print $2 }' | sort -u | paste -sd' ' -; }
+expect_eq "RW-2 with T2 and T3 out, the review T4 is not ready and waits on both" "0|T2 T3" "$(rw_ready)|$(rw_wait)"
+printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' T2 2 4 T3 3 5 >> "$PT_LOG"
+expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a

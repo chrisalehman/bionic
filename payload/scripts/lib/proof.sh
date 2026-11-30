@@ -1200,11 +1200,11 @@ _proof_floor_match() {
 $got
 PROOF_RUN_BAD
       [ "$f" = rc ] || { b="$(printf '%s' "$b" | cut -c1-12)"; got="$(printf '%s' "$got" | cut -c1-12)"; }
-      printf 'the log changed since its run: %s reads %s %s, but its run at %s recorded %s %s (%s); cite the log as its run left it, or run regression-run again and cite that log' \
+      printf 'the log changed since its run: %s reads %s %s, but its run at %s recorded %s %s (%s); cite the log as its run left it, or run regression-run --for <row> again and cite that log' \
         "$log" "$f" "$b" "$a" "$f" "$got" "$rec"
       return 1 ;;
   esac
-  printf 'no run recorded for this log: %s (head %.12s, rc=%s, sha256 %.12s) is named by no ev=run line in %s; a regression proof cites a run the machine recorded, so run the regression with regression-run, or detached through booked.sh, and cite the log it writes' \
+  printf 'no run recorded for this log: %s (head %.12s, rc=%s, sha256 %.12s) is named by no ev=run line in %s; a regression proof cites a run the machine recorded, so run the regression with regression-run --for <row>, or detached through booked.sh, and cite the log it writes' \
     "$log" "$sha" "$rc" "$hash" "${rec:-the landing record of a plan (none was named)}"
   return 1
 }
@@ -2146,7 +2146,7 @@ proof_merge_ask() {
 
 # proof_owed_needs <suites> -> the exit of a red floor: a fix row with <suites> landed green, then the pass.
 proof_owed_needs() {
-  printf 'needs: the pass — a fix row for %s, then the pass (session-poker.sh regression-run)\n' "${1:-the red suites}"
+  printf 'needs: the pass — a fix row for %s, then the pass (session-poker.sh regression-run --for <row>)\n' "${1:-the red suites}"
 }
 
 # proof_merge_decision <plan> <tree> <head> -> the decision number the newest release card at <head> gives
@@ -2172,7 +2172,7 @@ proof_merge_decision() {
 proof_unproved_needs() {
   local plan="$1" tree="$2" head="$3" step="${4:-}" n
   if [ "$step" = 7 ]; then
-    printf 'needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach\n'
+    printf 'needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for %s\n' "$({ _proof_units_load && units_order "$plan"; } 2>/dev/null || printf '<row>')"
     return 0
   fi
   n="$(proof_merge_decision "$plan" "$tree" "$head")" || n=""

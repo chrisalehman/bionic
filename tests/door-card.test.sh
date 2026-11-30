@@ -88,7 +88,7 @@ expect_eq "(c5) the build row lands by hand" "0" "$DOOR_RC"
 printf '# walk\n\n| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | the library change holds |\n\nverdict: CONFIRMED — the one criterion\n' > "$DC_REC/walk.md"
 dc_verb "(c7) the walk's registration discharges the criterion by its proof" proof-add walk record/wave-x/walk.md
 DC_H1="$(dc_head "$DC")"
-dc_verb "(c13) regression-run runs the whole run green" regression-run
+dc_verb "(c13) regression-run runs the whole run green" regression-run --for T3
 dc_verb "(c14) proof-add records the regression" proof-add regression "record/wave-x/regression-run-$DC_H1.log"
 DC_SUM="$(cksum < "$DC_PLAN")"
 dc_verb "(c12) current 5" current 5
@@ -113,7 +113,7 @@ DC_P2="$(door_piece "$DC" T2)" && door_release "$DC" "$DC_P2" >/dev/null && door
 printf 'dc: land T2 -> rc %s\n' "$DOOR_RC"
 expect_eq "(c23) the release row lands by hand with the release" "0" "$DOOR_RC"
 door_readers "$DC" "$(dc_head "$DC")"
-dc_verb "(c23a) the whole run again, at the release head a delivered run ends on" regression-run
+dc_verb "(c23a) the whole run again, at the release head a delivered run ends on" regression-run --for T3
 dc_verb "(c23b) proof-add records that pass, so the card asks no merge without one" proof-add regression "record/wave-x/regression-run-$(dc_head "$DC").log"
 dc_verb "(c24) release-check at the release head" release-check
 DC_H="$(dc_head "$DC")"; DC_H8="${DC_H:0:8}"

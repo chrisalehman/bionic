@@ -148,6 +148,8 @@ FL_SID="closeout-floor-1"
 sed '/|ev=proof|kind=regression|/d' "$PFL/$LOG_REL" > "$PFL/$LOG_REL.n" && mv "$PFL/$LOG_REL.n" "$PFL/$LOG_REL"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
 printf 'regression-command: true\n' >> "$PFL/.bionic/config.yaml"
+# The plan names its whole run, T3, which regression-run --for answers.
+awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | test-runner | — | 10 | AC-1 | — | landed | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
 ( in_fixture "$PFL" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFL" "$FL_SID" "$PFL/$PLAN_REL" )
 fl_poke() {  # <verb> [<arg>...] -> FL_RC, FL_OUT: the real poker verb, in the fixture, as this session
   ( in_fixture "$PFL" || exit 9
@@ -156,7 +158,7 @@ fl_poke() {  # <verb> [<arg>...] -> FL_RC, FL_OUT: the real poker verb, in the f
   FL_RC=$?; FL_OUT="$(cat "$SANDBOX/fl-poker")"
 }
 FL_H="$(fixture_git "$PFL" rev-parse wave/01-fixture)"
-fl_poke regression-run
+fl_poke regression-run --for T3
 expect_eq "FL1 regression-run runs the declared floor at the working head (exit 0), its log opening head= dirty=0 and closing rc=0 (wave-36 T35)" \
   "0|head=$FL_H dirty=0|rc=0" \
   "$FL_RC|$(head -n 1 "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" 2>/dev/null)|$(tail -n 1 "$PFL/.bionic/docs/record/wave-01-fixture/regression-run-$FL_H.log" 2>/dev/null)"

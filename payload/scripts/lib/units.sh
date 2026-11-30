@@ -657,6 +657,15 @@ units_points() {
     END { exit (want != "" && !f) }'
 }
 
+# units_whole_runs <plan> [<id>] -> `<id> <status> point|regression`, tab-split, per planned run; rc 1: no such <id>.
+units_whole_runs() {
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v want="${2:-}" "$(_units_cell_awk)"'
+    $3 != "test" || tolower($10) == "dropped" || $2 !~ /^[0-9]+$/ { next }
+    { k = marked($4) ? "point" : (!reg && $2 + 0 <= 5 && (reg = 1)) ? "regression" : "" }
+    k != "" && (want == "" || $1 == want) { printf "%s\t%s\t%s\n", $1, $10, k; f = 1 }
+    END { exit (want != "" && !f) }'
+}
+
 # units_point_rows <plan> <id> -> the rows the point follows, comma-joined, as its deps cell names them.
 units_point_rows() {
   bionic_need plan-read.sh plan_read_waits || return 2
