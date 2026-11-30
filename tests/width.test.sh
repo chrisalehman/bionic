@@ -1,19 +1,8 @@
 #!/bin/bash
-# tests/width.test.sh — payload/scripts/lib/width.sh, the one column budget
-#
-# WHAT THIS SUITE IS FOR. width.sh's own header states the property everything
-# else in it rests on: the glyph set is CLOSED, and "a glyph added to a report
-# and not to this list measures three columns too wide". This suite walls that claim. The
-# arrow is the single most-printed non-ASCII glyph bionic has, the marker on every FIX line
-# and every instruction that must survive a truncation; outside the list, a row built
-# through `bionic_line` with an arrow in its prefix has its budget under-computed by two
-# columns and comes out short.
-#
-# THE ASSERTION IS DIFFERENTIAL, not a hardcoded list. Section 2 reads the
-# glyphs the two printing scripts actually put into a bounded row and requires
-# each to measure one column — so the next glyph someone reaches for is caught by
-# this suite rather than by a crooked table on somebody's terminal.
-#
+# tests/width.test.sh — payload/scripts/lib/width.sh, the one column budget.
+# width.sh's glyph set is closed: a glyph added to a report and not to the list measures three columns too wide. The
+# assertion is differential: Section 2 reads the glyphs the two printing scripts actually put into a bounded row and
+# requires each to measure one column, so the next glyph someone reaches for is caught here.
 # Usage: bash tests/width.test.sh
 
 set -uo pipefail
@@ -24,21 +13,13 @@ set -uo pipefail
 REPO="${BIONIC_SCRIPTS_DIR}"
 WIDTH_SH="${REPO}/payload/scripts/lib/width.sh"
 
-# expect_true is the framework's (tests/lib/assert.sh); it silences the command's own output.
-
 expect_true "payload/scripts/lib/width.sh exists" test -f "$WIDTH_SH"
 
 # shellcheck source=/dev/null
 . "$WIDTH_SH"
 
-# MEASURED UNDER `LC_ALL=C`, WHICH IS THE WHOLE POINT OF THE CLOSED SET. Under a
-# UTF-8 locale bash's own `${#s}` already counts characters, so every glyph
-# measures one whether or not it is in the list and an assertion taken there is
-# vacuous — it passes on a file with an EMPTY substitution set. Under the C
-# locale `${#s}` counts BYTES, and the substitution is the only thing standing
-# between a three-byte glyph and a column that pads two short. That locale is not
-# hypothetical: a hook or a script started from a stripped environment gets it,
-# and it is the environment the file's own header is arguing about.
+# Measured under `LC_ALL=C`: under UTF-8 bash's `${#s}` counts characters, so every glyph measures one whether or not it
+# is in the list and the assertion is vacuous; under C it counts bytes, and the substitution alone keeps a three-byte glyph from padding short.
 cols_c() {  # <string> -> its measured width under the C locale
   LC_ALL=C bash -c '. "$1"; bionic_cols "$2"' _ "$WIDTH_SH" "${1:-}"
 }
@@ -46,20 +27,14 @@ cols_c() {  # <string> -> its measured width under the C locale
 section "Section 1: every glyph in the closed set measures one column"
 
 # § and the curly quotes “ ” join the set here: read at their bytes they pad a card row short.
-#
-# × joins them. It is the MULTIPLICATION SIGN, two bytes and one column, and it is not a
-# decorative glyph here: it is what a provenance cell writes a count of runs with ("five
-# reorders × 12 tool calls"), so a card rendered from a real requirements artifact by
-# `card.sh step1` carries one. Left outside the set it measures two, the row pads one column
-# short, and every trailing column on it lands left of its neighbours.
+# × is the multiplication sign, two bytes and one column: a provenance cell writes a count of runs with it, so a card
+# carries one, and outside the set it would pad the row one column short.
 for g in '✓' '✗' '–' '—' '≥' '…' '·' '→' '•' '§' '“' '”' '×'; do
   expect_eq "1.${g}: '${g}' measures 1 under a UTF-8 locale" "1" "$(bionic_cols "$g")"
   expect_eq "1c.${g}: '${g}' measures 1 under LC_ALL=C" "1" "$(cols_c "$g")"
 done
 
-# THE MARKS AND THE TASK LIST'S ICONS ARE TWO COLUMNS WIDE. A terminal lays out ✅ ⬜ ✖️ ❔ ➖ as emoji, two
-# columns each; the variation selector U+FE0F after ✖ takes none. Read at their bytes they measured three (four
-# and six for ✖️), so a card line holding one folded early and a padded cell stepped left.
+# ✅ ⬜ ✖️ ❔ ➖ lay out as emoji, two columns each; the variation selector U+FE0F after ✖ takes none.
 section "Section 1b: the marks and icons measure two columns, the variation selector none"
 for g in '✅' '⬜' '✖️' '✖' '❔' '➖'; do
   expect_eq "1b.${g}: '${g}' measures 2 under a UTF-8 locale" "2" "$(bionic_cols "$g")"
@@ -73,11 +48,8 @@ expect_eq "3: a mixed string counts glyphs as one each" "7" "$(cols_c "ab → cd
 
 section "Section 2: no glyph reaches a bounded row unmeasured"
 
-# THE GLYPHS THE PRINTING SCRIPTS ACTUALLY PUT IN A ROW. Taken from the shell
-# STRING LITERALS the two report surfaces build rows out of — a glyph that only
-# ever appears in a comment or a section banner is prose about the code, not
-# output, and holding those to the budget would wall the wrong thing. The banner
-# rule (`─`) and the box glyphs are excluded by name for exactly that reason.
+# Glyphs are taken from the shell string literals the report surfaces build rows out of: one that appears only in a
+# comment or banner is prose, not output. The banner rule (`─`) and the box glyphs are excluded by name.
 row_glyphs() {
   python3 - "$@" <<'PY'
 import re, sys, unicodedata
@@ -110,9 +82,6 @@ else
   done
   if [ -z "$_bad" ]; then ok "5: every glyph a row can carry measures one column"
   else no "5: a glyph a row can carry is not in width.sh's closed set" "$_bad"; fi
-  # THE CARDS ARE A BOUNDED SURFACE TOO: the Step-3 card's chain line joins its
-  # ids with an arrow, and card.sh pads and folds every row in columns, so each glyph it prints
-  # is held to the same closed set.
   CARD_PRINTED="$(row_glyphs "${REPO}/payload/scripts/card.sh")"
   expect_contains "5a: the sweep reads card.sh, and finds the chain line's arrow" "→" "$CARD_PRINTED"
   _bad=""
@@ -130,30 +99,9 @@ fi
 
 section "Section 3b: the truncator walks the string once (wave-32 T3, REQ-3 AC-3.1/AC-3.3)"
 
-# WHY THIS SECTION EXISTS. A cut that drops one character from the END and re-measures the
-# WHOLE remainder costs a string far over its budget one full measure per character dropped:
-# quadratic in the string, thirteen glyph
-# substitutions per measure. tests/refuse.test.sh §T58 truncates four
-# 2,000-character facts of `—` and `é` to refuse's room of 54 columns.
-#
-# THE OUTPUT IS PINNED, NOT RE-DERIVED. Every expected string below is what the
-# base function (b7b5bdbe) returns for that input, so a faster cut that differs
-# by one byte fails here: the cut is the longest prefix ending on a character
-# boundary whose width fits the budget less the ellipsis's column. The pins run
-# both in this shell and under `LC_ALL=C`, the two readings Section 3 already
-# holds equal.
-#
-# AND THE WORK IS BOUNDED, by a count rather than a clock alone. A shadow of
-# `_bionic_cols_into` adds up the bytes it is handed. A cut that walks the
-# string once hands the measure at most about the string's own bytes; a cut that re-measures
-# each remainder hands it roughly n squared over six (6,000 bytes, then 5,997, then
-# 5,994, ...). The ceiling is TWICE the fact's bytes: room for a cut that also
-# measures the whole string once up front, nowhere near the quadratic loop. The
-# shadow stops the run the moment the ceiling is crossed, so a regression fails
-# in milliseconds here rather than minutes. A clock ceiling sits beside it,
-# whole seconds because the suite runs under /bin/bash 3.2, which has no finer
-# timer.
-#
+# Dropping one character from the end and re-measuring the whole remainder is quadratic in the string. The output is
+# pinned to what the base function returns, in this shell and under `LC_ALL=C`; the work is bounded by a count, not a
+# clock alone: a shadow of `_bionic_cols_into` adds up the bytes it is handed, and the ceiling is twice the fact's bytes.
 # fails-when: a cut returns any byte other than the base cut's for a pinned
 # input; a 2,000-character `—` or `é` fact hands the width measure more than
 # twice its own bytes, or takes 2 seconds or more.
@@ -228,41 +176,22 @@ esac
 
 section "Section 5: bionic_wrap folds a string inside a column budget"
 
-# WHY THIS FUNCTION EXISTS. The two functions above SHORTEN a string that does not fit:
-# `bionic_trunc` cuts it and marks the cut with an ellipsis. A card row cannot do
-# that — the free-text cell of a Step-1/2/3 card IS the content, and a requirement
-# elided at 44 columns is a card that withholds the thing it is displaying. The
-# third answer is to fold: keep every word, put the overflow on a continuation line,
-# and leave the trailing columns to the row's own first line. `payload/scripts/card.sh`
-# is the caller; the budget, the measuring and the fold all stay in this file,
-# which is the file that owns "how wide is this, and what do I do when it is too wide".
-#
-# MEASURED THE SAME WAY THE CUT IS, and that is the point of putting it here: the
-# closed glyph set, the conservative reading of a glyph outside it, and the pinned
-# `LC_ALL=C` are already this file's rulings (Section 3, 7n). A fold that measured
-# its own way would disagree with the truncator on the same string.
-
 if ! type bionic_wrap >/dev/null 2>&1; then
   no "10: width.sh defines bionic_wrap" "no such function in $WIDTH_SH"
   no "10a: every row in this section needs it" "skipped: bionic_wrap is not defined"
 else
   ok "10: width.sh defines bionic_wrap"
 
-  # THE ORDINARY CASE. A sentence longer than its column, folded at word boundaries.
   WRAP_S='A decision whose text runs well past the forty-four column limit'
   WRAPPED="$(bionic_wrap "$WRAP_S" 44)"
 
-  # NO LINE OVER THE BUDGET, and NO WORD LOST — the two halves of "folded", each
-  # asserted on its own so a function that dropped the tail cannot pass the first.
   WRAP_BAD=""
   while IFS= read -r _l; do
     [ "$(bionic_cols "$_l")" -le 44 ] || WRAP_BAD="${WRAP_BAD}${WRAP_BAD:+ | }$(bionic_cols "$_l"):${_l}"
   done < <(printf '%s\n' "$WRAPPED")
   expect_empty "12: no folded line exceeds the budget" "$WRAP_BAD"
 
-  # A WORD WIDER THAN THE WHOLE COLUMN. It is split AT the budget rather than
-  # dropped or allowed to overflow: a path or an identifier is the commonest cell
-  # this happens to, and a row that silently lost one would be worse than a broken word.
+# A word wider than the whole column is split at the budget, never dropped or left to overflow.
   LONGWORD='payload/scripts/lib/a-single-unbreakable-path-longer-than-its-column.sh'
   LW="$(bionic_wrap "$LONGWORD" 20)"
   expect_eq "13: an over-long word is split at the budget, never dropped" "$LONGWORD" \
@@ -273,19 +202,10 @@ else
   done < <(printf '%s\n' "$LW")
   expect_empty "13a: …and no piece of it exceeds the budget" "$LW_BAD"
 
-  # A STRING THAT ALREADY FITS comes back as itself, on one line.
   expect_eq "14: a string inside its budget is unchanged" "short enough" "$(bionic_wrap "short enough" 44)"
 
-  # THE EMPTY CELL IS ONE EMPTY LINE, not zero lines. A card row with an empty free
-  # cell still has a row: a fold that returned nothing would delete it.
   expect_eq "15a: …and that line is empty" "" "$(bionic_wrap "" 44)"
 
-  # A BUDGET OF ZERO OR LESS MEANS UNBOUNDED, which is bionic_trunc's own ruling
-  # one function up ("a caller whose prefix already ate the whole line still gets
-  # its content"). The two say the same thing about the same input.
-
-  # A GLYPH OUTSIDE THE CLOSED SET is measured conservatively and IDENTICALLY in
-  # both locales — 7n's ruling, one function down. Short of the budget, never over.
   wrap_c() {  # <string> <budget> -> the fold, made under the C locale
     LC_ALL=C bash -c '. "$1"; bionic_wrap "$2" "$3"' _ "$WIDTH_SH" "${1:-}" "${2:-0}"
   }
@@ -298,8 +218,6 @@ else
        "$(printf '%s' "$(bionic_wrap "$STAR_S" 12)" | od -An -tx1 | tr -s ' ')"
   fi
 
-  # RUNS OF WHITESPACE COLLAPSE. A cell is content, not layout: two spaces between
-  # words in a TSV cell must not become a two-space gap at a fold boundary.
   expect_eq "19: a run of whitespace inside the cell collapses to one space" "a b c" \
     "$(bionic_wrap "  a   b		c  " 44)"
 fi

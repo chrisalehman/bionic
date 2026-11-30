@@ -1,10 +1,7 @@
 #!/bin/bash
 # tests/units.test.sh — payload/scripts/lib/units.sh: THE ONE READER OF `## Tasks`
-#
-# WHAT IT OWNS. The contract three callers bind to — the evidence gate's ledger
-# checks and its prototype check, the tick's FILL, and the governing-skill Step-3 wall — so
-# that none of them carries a parser of its own. The questions, one per section:
-#
+# The contract three callers bind to (the evidence gate's ledger and prototype checks, the tick's FILL and the Step-3
+# wall), so that none carries a parser of its own. The questions, one per section:
 #   §1 units_rows <plan>          the thirteen fields, in the FIXED order, whatever order the table's columns are written in;
 #                                 the `worktree` (11) and `base` (12) cells are OPTIONAL, absent reading empty, `base` a commit id
 #   §2 header names               reversed columns give identical output
@@ -51,30 +48,11 @@
 #   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
 #              rule and the kind words are spelt in that library alone
 #   §LISTS     the measured keys and the debt kinds follow their sources
-#
-# WHY HEADER-KEYED IS THE WHOLE POINT is lib/units.sh's own header. §2 is its assertion: the same rows with every
-# column REVERSED must produce a byte-identical TSV.
-#
-# FIXTURE PROVENANCE — NOT HAND-TYPED (fixture fidelity). The table in `tasks_table` below
-# was spliced verbatim out of this wave's own live plan,
-# `.bionic/docs/plans/epic-23-bionic-tech-debt/wave-11-lean-spine.plan.md`, at the `## Tasks`
-# heading, at commit 1f48673 — header, separator and all 22 data rows, in table order — and
-# then cut to the nine cells of a page at 15: each row's agent and status cells are gone, since
-# a row's state and its agent are events in the run's log, and its artifact cell reads `—`. The
-# plan tree is gitignored and absent from a worktree, so the specimen has to live in the
-# suite; copying it by hand is how a fixture comes to test its own typing instead of the
-# reader. Every other fixture here is built FROM that one by a name-blind transform (§2
-# reverses cell order; §3 wraps it in decoys) or is a small purpose-built table (§4).
-#
-# THE REVERSAL IS NAME-BLIND, DELIBERATELY (§2). A permuter that re-ordered columns BY NAME would be a second
-# implementation of the thing under test, and a shared misreading of a header cell would cancel out and show green.
-# Reversing the cells of every row — header, separator and data alike — cannot know what any column is called, so
-# the two sides of the §2 comparison have no common machinery at all.
-#
-# HERMETIC. Every fixture is a file under one mktemp sandbox; nothing reads the repository's own plans, no hook runs,
-# and the library is sourced in a CHILD shell per call so no row is answered by a function an earlier row left defined.
-# §WALK alone is live tier: it reads this repository's own release merges, read-only, and skips one its history lacks.
-#
+# Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
+# `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
+# tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
+# permuter keyed on names would be a second implementation of the thing under test. §WALK alone is live tier: it reads
+# this repository's own release merges, read-only.
 # Usage: bash tests/units.test.sh
 
 set -uo pipefail
@@ -92,9 +70,6 @@ SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/units-test.XXXXXX")" && pwd -P)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
 
-# call <fn> <args...> — the library in a child shell. Prints the function's stdout; its exit status is left in CALL_RC.
-# A missing or unparsable library yields empty output and a non-zero CALL_RC, which is what makes the RED run of this
-# suite red for the right reason rather than killing it.
 CALL_RC=0
 call() {
   local fn="$1" out; shift
@@ -104,15 +79,12 @@ call() {
   printf '%s' "$out"
 }
 
-# call_rc <fn> <args...> — the status alone, for the rows that are about exit codes.
 call_rc() { call "$@" >/dev/null; printf '%s' "$CALL_RC"; }
 
-# nlines <string> — 0 for the empty string, which `wc -l` cannot say and `grep -c` will not.
 nlines() { [ -z "$1" ] && { printf '0'; return; }; printf '%s\n' "$1" | wc -l | tr -d ' '; }
 
 setup_section "0s — the fixtures"
 
-# THE SPECIMEN, the live plan's rows cut to nine cells (see FIXTURE PROVENANCE above).
 cat > "$SANDBOX/tasks-table.md" <<'TASKS_TABLE_EOF'
 | id | step | kind | task | deps | size | serves | Files | artifact |
 |---|---|---|---|---|---|---|---|---|
@@ -140,9 +112,6 @@ cat > "$SANDBOX/tasks-table.md" <<'TASKS_TABLE_EOF'
 | T21 | 9 | close | Close-out report with dispositions; continuation.md; archive_run; Patrol CronDelete + disarm | T20 | 30m | all | record/wave-11-lean-spine/closeout-report.md | — |
 TASKS_TABLE_EOF
 
-# live.md — the specimen in the shape a page at 15 presents it: its header with the version
-# line, the table under its own heading, and a following `## Verification Matrix` that the
-# reader must stop at.
 {
   printf -- '---\ncanonical_sdlc_version: 15\n---\n\n'
   printf -- '## Tasks\n\n'
@@ -151,7 +120,6 @@ TASKS_TABLE_EOF
   printf -- '## Verification Matrix\n\n| AC | Criterion |\n|---|---|\n| AC-1e.1 | id | 4 | x |\n'
 } > "$SANDBOX/live.md"
 
-# reordered.md — THE SAME ROWS, EVERY COLUMN REVERSED, by the name-blind transform (THE REVERSAL above).
 reverse_cells() {
   awk '
     /^[[:space:]]*\|/ {
@@ -171,9 +139,6 @@ reverse_cells "$SANDBOX/tasks-table.md" > "$SANDBOX/tasks-table-reversed.md"
   printf -- '\n## Verification Matrix\n'
 } > "$SANDBOX/reordered.md"
 
-# decoys.md — a table under the RETIRED section heading BEFORE the real one, and a fenced
-# example table AFTER it. Neither is the plan's schedule; a reader that keyed on header
-# names alone, or that ignored fences, would take one of them for the table. The heading
 # literal below is the retired word, kept on purpose: this fixture is what proves the
 # reader refuses it.  # retired: slice
 {
@@ -190,8 +155,6 @@ reverse_cells "$SANDBOX/tasks-table.md" > "$SANDBOX/tasks-table-reversed.md"
   printf -- '```\n'
 } > "$SANDBOX/decoys.md"
 
-# ready-a — one step, one blocked row, a page at 15 with the plan's approval in its log. T2 landed; T4 depends on T3,
-# which is pending.
 R4A="$(plan_fixture --current 4 "$SANDBOX/ready/plans/e/ready-a.plan.md" task \
   '| T1 | 3 | doc | plan written | orchestrator | — | — | 30m | all | plan | — | — | landed |' \
   '| T2 | 4 | build | already landed | implementor | T1 | — | 15m | REQ-x | a.sh | — | — | landed |' \
@@ -199,8 +162,6 @@ R4A="$(plan_fixture --current 4 "$SANDBOX/ready/plans/e/ready-a.plan.md" task \
   '| T4 | 4 | build | blocked behind T3 | implementor | T3 | — | 15m | REQ-x | c.sh | — | — | pending |' \
   '| T5 | 4 | build | free to go | implementor | T2 | — | 15m | REQ-x | d.sh | — | — | pending |')"
 
-# ready-b — every Step-4 row landed, three Step-5 rows, written OUT OF ID ORDER so that "table order" is a different
-# answer from "sorted by id". T6 names a dependency the table does not carry.
 R4B="$(plan_fixture --current 5 "$SANDBOX/ready/plans/e/ready-b.plan.md" task \
   '| T1 | 3 | doc | plan written | orchestrator | — | — | 30m | all | plan | — | — | landed |' \
   '| T2 | 4 | build | landed | implementor | T1 | — | 15m | REQ-x | a.sh | — | — | landed |' \
@@ -209,8 +170,6 @@ R4B="$(plan_fixture --current 5 "$SANDBOX/ready/plans/e/ready-b.plan.md" task \
   '| T6 | 5 | verify | names a dep nobody defines | researcher | T2, T3, T9 | — | 30m | all | x.md | — | — | pending |' \
   '| T5 | 5 | test | the floor | test-runner | T2, T3 | — | 40m | all | floor.md | — | — | pending |')"
 
-# broken.md — one row per invariant, each breaking exactly one. T7 is a Step-6 row whose
-# transitive closure is {T1}, so it reaches no other Step-4 row.
 cat > "$SANDBOX/broken.md" <<'BROKEN_EOF'
 ---
 current: 4
@@ -229,7 +188,6 @@ current: 4
 | T7 | 6 | review | reaches only T1 | critic | T1 | 15m | REQ-x | h.sh | pending |
 BROKEN_EOF
 
-# missing-column.md — a page at 15 whose nine-cell schema has `step` deleted. AC-1e.5's third case.
 cat > "$SANDBOX/missing-column.md" <<'MISSING_EOF'
 ---
 canonical_sdlc_version: 15
@@ -251,41 +209,26 @@ section "1 — units_rows: the live table, thirteen fields per row, in the fixed
 
 expect_eq "the live specimen yields one line per data row (22)" "22" "$(nlines "$ROWS_LIVE")"
 
-# The specimen carries neither the `worktree` nor the `base` column, so every one of the 22 lines
-# ends in two EMPTY fields. A record whose width depended on which
-# columns the table happened to carry would put every caller back to counting cells, which is
-# the whole of what this reader exists to stop.
 expect_eq "every line carries exactly thirteen tab-separated fields" "22" \
   "$(printf '%s\n' "$ROWS_LIVE" | awk -F'\t' 'NF == 13 { n++ } END { print n + 0 }')"
 
-# THE FIRST ROW, WHOLE. Written out by hand from the plan, which is the point: a row asserted
-# against a value the reader itself produced would pass on any consistent misreading.
 T2_LINE="$(printf '%s\n' "$ROWS_LIVE" | awk -F'\t' '$1 == "T2"')"
 expect_eq "T2 field 6 is deps"   "T1"     "$(printf '%s\n' "$T2_LINE" | cut -f6)"
 expect_eq "T2 field 2 is the step" "4"     "$(printf '%s\n' "$T2_LINE" | cut -f2)"
 expect_eq "T2 field 3 is the kind" "build" "$(printf '%s\n' "$T2_LINE" | cut -f3)"
 
-# `Files` is read case-insensitively on the header cell — it is the one capitalised header
-# in the shipped table, and a case-sensitive reader drops the column silently.
 expect_contains "T2 field 9 is the Files cell, matched case-insensitively on the header" \
   "payload/integrity/rendered.sha256" "$(printf '%s\n' "$T2_LINE" | cut -f9)"
 
-# A MULTI-ID DEPS CELL survives whole; splitting is units_ready's job, not units_rows'.
 expect_eq "T13's deps cell comes through unsplit" "T2, T4, T5, T6, T8, T12, T22" \
   "$(printf '%s\n' "$ROWS_LIVE" | awk -F'\t' '$1 == "T13"' | cut -f6)"
 
-# TABLE ORDER, NOT ID ORDER. The live plan carries T22 before T21; a reader that sorted
-# would answer the dispatch question in an order the orchestrator did not choose.
 expect_eq "rows come out in TABLE order — T22 is 21st and T21 is 22nd" "T22 T21" \
   "$(printf '%s\n' "$ROWS_LIVE" | sed -n '21p;22p' | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
-# The separator row and the trailing prose are not rows.
 expect_eq "no separator or prose line is emitted as a row" "" \
   "$(printf '%s\n' "$ROWS_LIVE" | awk -F'\t' '$1 ~ /^[-: ]*$/ || $1 ~ /Parallel/')"
 
-# THE LIBRARY ALONE LOADS THROUGH THE LOADER. Sourced by itself in a clean shell, units.sh brings lib/loader.sh's
-# `bionic_need` with it and carries no loader of its own: a private copy beside the shared one is a second home for the
-# same rule. One extractor, the shell's own list of defined functions, answers both halves.
 UL_FNS="$(bash -c '. "$1" >/dev/null 2>&1; declare -F | awk "{ print \$3 }"' _ "$LIB" \
   | /usr/bin/grep -xE 'bionic_need|units_rows|_units_lib|_units_proof_lib|_units_plan_read' | LC_ALL=C sort | paste -sd' ' -)"
 expect_eq "units.sh sourced alone defines the loader's bionic_need and units_rows, and no private loader" \
@@ -293,8 +236,6 @@ expect_eq "units.sh sourced alone defines the loader's bionic_need and units_row
 
 section "2 — units_rows is keyed on header NAMES: reversed columns, identical output (AC-1e.2)"
 
-# THE FIXTURE REALLY IS REORDERED — the positive control, without which the equality below
-# would pass just as loudly on two copies of the same file.
 expect_eq "…so the two table files are not the same bytes" "differ" \
   "$(cmp -s "$SANDBOX/tasks-table.md" "$SANDBOX/tasks-table-reversed.md" && echo same || echo differ)"
 
@@ -303,8 +244,6 @@ expect_eq "…and the comparison is over 22 real rows, not two empty strings" "2
   "$(nlines "$ROWS_REORDERED")"
 expect_eq "reversing every column changes not one byte of the TSV" "$ROWS_LIVE" "$ROWS_REORDERED"
 
-# ---------- slot 3 has one name, `kind` ----------
-# The page below is the `## Tasks` table's nine cells, its fields taken by name; `rigor` is a name slot 3 does not answer to.
 cat > "$SANDBOX/kind-slot.md" <<'KIND_SLOT_EOF'
 ---
 canonical_sdlc_version: 15
@@ -352,10 +291,6 @@ expect_eq "…and says so with a non-zero status" "1" "$(call_rc units_rows "$SA
 expect_eq "a plan that has the table exits 0" "0" "$(call_rc units_rows "$SANDBOX/live.md")"
 
 section "4 — units_ready: pending and every dep landed; the step is a label (wave-20 Δ1)"
-#
-# Readiness is the prerequisite graph — a work row is
-# ready when it is pending and every prerequisite has landed, whatever its step — so the
-# argument filters no work row; it decides the gate-act rows (§17).
 
 expect_eq "step 4: a row whose dep is still pending is not ready, and its siblings are" \
   "$(printf 'T3\nT5')" "$(call units_ready "$R4A" 4)"
@@ -375,14 +310,12 @@ expect_eq "…asked at step 4 the Step-5 rows are still ready: their deps landed
 expect_eq "…and at step 9 too: no work row waits for the run to reach its step" \
   "$(printf 'T7\nT5')" "$(call units_ready "$R4B" 9)"
 
-# A `—` deps cell names no dependency; so do `-` and an empty cell.
 R4D="$(plan_fixture --current 4 "$SANDBOX/ready/plans/e/ready-dashes.plan.md" task \
   '| T1 | 4 | build | em dash | implementor | — | — | 1m | x | a | — | — | pending |' \
   '| T2 | 4 | build | hyphen | implementor | - | — | 1m | x | b | — | — | pending |' \
   '| T3 | 4 | build | empty | implementor |  | — | 1m | x | c | — | — | pending |')"
 expect_eq "an em dash, a hyphen and an empty cell all mean no dependency" \
   "$(printf 'T1\nT2\nT3')" "$(call units_ready "$R4D" 4)"
-# A GATE ACT WAITS FOR ITS STEP: the close row, its dep landed, is held below step 9 and ready at it.
 R4G="$(plan_fixture --current 4 "$SANDBOX/ready/plans/e/ready-gate.plan.md" task \
   '| T1 | 4 | build | landed | implementor | — | — | 15m | REQ-x | a.sh | — | — | landed |' \
   '| T20 | 9 | close | the close | orchestrator | T1 | — | 15m | REQ-x | .bionic/docs/record/e/T20.md | — | — | pending |')"
@@ -393,8 +326,6 @@ section "6 — units_validate: one line per broken invariant, naming the id and 
 
 VAL_BAD="$(call units_validate "$SANDBOX/broken.md")"
 
-# FIVE INVARIANTS ARE BROKEN, one row each, and every line names one of the five offending rows. The Step-6 row
-# draws none: a row waits for what it reads, never for every build row.
 expect_eq "every violation line names one of the five offending rows" "" \
   "$(printf '%s\n' "$VAL_BAD" | grep -vE '^(T1|X1|T3|T4|T6): ')"
 expect_eq "…and exits 1" "1" "$(call_rc units_validate "$SANDBOX/broken.md")"
@@ -405,12 +336,9 @@ expect_contains "an id of the wrong shape names the shape it must match" \
   "X1: id does not match ^T[0-9]+\$" "$VAL_BAD"
 expect_contains "a step outside 3-9 names the step and the range" \
   "T3: step 2 is outside 3-9" "$VAL_BAD"
-# THE STEP-6 ROW THAT REACHES ONLY T1 IS NOT ACCUSED. Beside the six lines
-# above, which prove the extractor reads this output, no line begins with T7.
 expect_eq "a Step-6 row that reaches one Step-4 row of five draws no violation" "" \
   "$(printf '%s\n' "$VAL_BAD" | grep '^T7: ')"
 
-# PAIRED POSITIVE. The good row is in the same table and is not accused of anything.
 expect_eq "the one well-formed row draws no violation of its own" "0" \
   "$(printf '%s\n' "$VAL_BAD" | grep -c '^T1: [^d]' | tr -d ' ')"
 
@@ -425,17 +353,9 @@ expect_eq "a plan with no ## Tasks section at all is refused" "1" \
 expect_contains "…naming the absent section" "## Tasks" "$(call units_validate "$SANDBOX/no-table.md")"
 
 section "9 — a markdown-escaped pipe in a cell (the critic's Issue 1)"
-#
-# `\|` IS THE ONE ESCAPE A GFM TABLE CELL DEFINES, and it is a raw `|` to `split()`. A
-# reader that splits the record as written opens an extra field at the escape and reads
-# every cell after it one slot early — the `agent` cell as `deps`, the `Files` cell as
-# `status` — which is silent, because a shifted row is still a row.
-#
-# TWO FIXTURES, and the second is the critic's own control. A purpose-built page at 15 isolates
-# the shift, with escapes in a task cell and in a Files cell after one; the derived one puts the
-# live plan's actual row back and asks the validator of it.
-#
-# The purpose-built page holds its approval and both landings in its log, beside the same page with the escapes spent.
+# `\|` is the one escape a GFM table cell defines, and a raw `|` to `split()`: a reader that splits as written reads every
+# cell after it one slot early, silently. A purpose-built page at 15 isolates the shift; the derived one puts the live
+# plan's actual row back and asks the validator of it.
 ES15="$SANDBOX/esc/plans/e/esc.plan.md"; mkdir -p "${ES15%/*}" "$SANDBOX/esc/record/esc" "$SANDBOX/esc/record/esc-control"
 { printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
   printf '%s\n' '| T1 | 4 | build | the five PreToolUse\|Bash walls fold into one process | — | 90m | REQ-1f | payload/scripts/lib/walls.sh | — |' \
@@ -451,9 +371,6 @@ expect_eq "three data rows, escapes and all" "3" "$(nlines "$ROWS_ESC")"
 expect_eq "every row still carries exactly thirteen fields" "3" \
   "$(printf '%s\n' "$ROWS_ESC" | awk -F'\t' 'NF == 13 { n++ } END { print n + 0 }')"
 
-# THE WHOLE ROW, field by field. The shift this section exists for moves every cell AFTER
-# the escape, so asserting the escaped cell alone would pass on a reader that recovered the
-# text and lost the columns.
 ESC_T1="$(printf '%s\n' "$ROWS_ESC" | awk -F'\t' '$1 == "T1"')"
 expect_eq "…and field 6 is still deps"       "—"                  "$(printf '%s\n' "$ESC_T1" | cut -f6)"
 expect_eq "…and field 7 is still size"       "90m"                "$(printf '%s\n' "$ESC_T1" | cut -f7)"
@@ -461,13 +378,11 @@ expect_eq "…and field 8 is still serves"     "REQ-1f"             "$(printf '%
 expect_eq "…and field 9 is still Files"      "payload/scripts/lib/walls.sh" \
   "$(printf '%s\n' "$ESC_T1" | cut -f9)"
 
-# TWO ESCAPES IN ONE CELL, and the restore is per-occurrence rather than per-cell.
 ESC_T2="$(printf '%s\n' "$ROWS_ESC" | awk -F'\t' '$1 == "T2"')"
 expect_eq "a cell carrying two escaped pipes reads back with both" \
   "matches |first| and |second| both" "$(printf '%s\n' "$ESC_T2" | cut -f4)"
 expect_eq "…and the Files cell after it keeps its own escape" "hooks/a|b.sh" "$(printf '%s\n' "$ESC_T2" | cut -f9)"
 
-# THE TWO VERBS, which read the shifted cells.
 expect_eq "units_validate finds no violation in a table whose only oddity is the escape" \
   "" "$(call units_validate "$ES15")"
 expect_eq "…and exits 0" "0" "$(call_rc units_validate "$ES15")"
@@ -475,20 +390,11 @@ expect_eq "units_ready can still schedule the Step-5 row behind those two, on a 
 expect_eq "…and the escape changes NOTHING about that answer: the same page with the escapes spent schedules the same" \
   "$(call units_ready "$ES15" 5)" "$(call units_ready "${ES15%/*}/esc-control.plan.md" 5)"
 
-# ── the critic's control, on this wave's own schedule
-#
-# THE SPECIMEN PREDATES T23 (it was spliced at 1f48673). The row below is the live plan's
-# own, cut to nine cells as the specimen is — the plan tree is gitignored and absent from a
-# worktree, so it cannot be read here without breaking hermeticity. The transform then
-# extends T13's and T14's deps cells the way the live plan does, and the page's log lands
-# every row but those two, which is the state the tick was asked about when it answered
-# nothing. While its step-3 doc row is open, that row waits on the head and every build row
-# waits on it, so the same page with an empty log is a read cycle.
+# The specimen predates the live plan's T23 row, cut to nine cells as the specimen is. The transform extends T13's and
+# T14's deps cells as the live plan does, and the page's log lands every row but those two: while its step-3 doc row is
+# open that row waits on the head and every build row waits on it, so the same page with an empty log is a read cycle.
 T23_ROW='| T23 | 4 | build | 1f-e: the five PreToolUse\|Bash walls fold by the same bionic_fold into one process (hooks/bash-walls.sh); differential vs the five originals incl. stdout JSON merge; hooks.json 16 → 12 (AC-1f.5) | T12 | 90m | REQ-1f | payload/scripts/lib/walls.sh, hooks/bash-walls.sh, hooks/hooks.json | — |'
 
-# THE ROW TRAVELS BY FILE, NEVER BY `awk -v`. An assignment on the command line is scanned
-# for escape sequences, so `\|` reaches the program as a bare `|` and the fixture would lose
-# the very byte it exists to carry.
 printf '%s\n' "$T23_ROW" > "$SANDBOX/t23-row.md"
 
 EL="$SANDBOX/esc/plans/e/esc-live.plan.md"; mkdir -p "$SANDBOX/esc/record/esc-live"
@@ -512,16 +418,12 @@ awk -F'|' '/^\| T[0-9]+ / { r = $2; gsub(/ /, "", r); if (r != "T13" && r != "T1
 expect_eq "units_validate clears the escaped schedule too" "" \
   "$(call units_validate "$EL")"
 
-# T23's own row, which is the one the shift mangled: a cell after the escape was read one slot early.
 ESC_T23="$(call units_rows "$EL" | awk -F'\t' '$1 == "T23"')"
 expect_eq "T23's deps is the deps"     "T12"                "$(printf '%s\n' "$ESC_T23" | cut -f6)"
 expect_contains "T23's task cell keeps its pipe" "PreToolUse|Bash" \
   "$(printf '%s\n' "$ESC_T23" | cut -f4)"
 
-
 section "§ORDER — build, regression, review, release: units_validate refuses any other order naming the rows; units_order reads it"
-# A pair out of order is refused when neither row is dropped and one is open; landed history is not judged. Each page is
-# at 15, its rows' nine cells written by o5 and the run's log beside it by o5log.
 O5="$SANDBOX/docs/plans/e/o5.plan.md"; O5_LOG="$SANDBOX/docs/record/o5/run.log"; mkdir -p "${O5%/*}" "${O5_LOG%/*}"
 o5() { printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$O5"; printf '| %s | %s | %s | t | %s | 30m | R | %s | — |\n' "$@" >> "$O5"; }   # <id step kind deps files>...
 o5log() { printf 'run/v1|ev=%s|at=2026-11-01T00:00:00Z\n' 'step|n=7' "$@" > "$O5_LOG"; }   # <event>... -> the run's log
@@ -542,11 +444,6 @@ o5 $O5_REG $O5_REV
 expect_eq "ORD-7 no release row: no order to read (rc 1)" "|1" "$(call units_order "$O5")|$(call_rc units_order "$O5")"
 
 section "§AFTER-PUBLISH — after the release is the order the landing record published in, not the plan's step and table position"
-# A fix row born at step 4 stands ahead of the release row in the plan's order and publishes after it. The reader
-# rule and the release card both ask whether what a review row reads was written after the release, and the numbers
-# re-renderer answers by the record's publish order, so the one question has one answer: the record's order, with
-# the plan's order only where no record names the release row. The plan sits in a repository of its own so the
-# record is found by the plan's name, the way every other reader finds it.
 AP_REPO="$SANDBOX/ap-repo"
 git init -q "$AP_REPO" && mkdir -p "$AP_REPO/.bionic/docs/plans" "$AP_REPO/.bionic/docs/record/ap"
 AP_P="$AP_REPO/.bionic/docs/plans/ap.plan.md"
@@ -555,8 +452,6 @@ ap_state() { printf '%s|%s|%s' "$(call units_validate "$AP_P")" "$(call_rc units
 AP_T9="$(printf 'T9\tpending\tunread')"
 PO_ORD='T7: the release row comes ahead of the review row T9; the order is build, regression, review, release: put T7 at step 7, after T9'
 
-# AT 15 the page holds each row's nine cells, T9 waiting in its deps on the fix row, and the run's log its step, its
-# approval and a published event for each row landed, in the order they landed.
 AP_LOG="$AP_REPO/.bionic/docs/record/ap/run.log"
 ap15() {  # <published row>... -> AP_P at 15, and its log
   local r
@@ -583,8 +478,6 @@ ap15 T1 T5 T6 T7
 expect_eq "AP-4 the fix row open and unpublished, the release published: it will publish past the release, so T9 is admitted and listed" \
   "|0|$AP_T9" "$(ap_state)"
 
-# A PLAN VERB'S DRY COPY NAMES NO RECORD, so the origin plan is the second operand: the record is read from the plan the
-# copy was made from, and the copy is judged as the plan is. The copy sits beside the plan under the name a verb gives it.
 AP_COPY="$AP_P.task-add-dry.4242"
 ap_copy_state() { printf '%s|%s|%s' "$(call units_validate "$AP_COPY" "$1")" "$(call_rc units_validate "$AP_COPY" "$1")" \
   "$(call units_post_readers "$AP_COPY" "$1")"; }
@@ -600,8 +493,6 @@ rm -f "$AP_COPY"
 
 section "§JUDGE — covered at the last green whole run's head; past it each commit owes its row's suites, never a second whole run"
 
-# At the last green whole run's head the judge holds the head covered; past it, a commit no landing proves is named,
-# and no whole run is asked. A verdict is keyed by the commit it ran at, so a key of any other kind proves nothing.
 PROOF_LIB="$REPO_ROOT/payload/scripts/lib/proof.sh"
 LINE_LIB="$REPO_ROOT/payload/scripts/lib/line.sh"
 JR="$SANDBOX/judge-repo"
@@ -623,14 +514,12 @@ expect_eq "head H, the last green whole run's head: covered" "covered" "$(judge 
 expect_eq "head H+1, a commit no landing proves: named, and no whole run asked" "$(unproved "$JH1")" "$(judge "$JH1")"
 expect_eq "H+2 changed no file, so the judge names H+1 still" "$(unproved "$JH1")" "$(judge "$JH2")"
 
-# A verdict proves its suite at the commit it ran at; a reads key is not a commit and proves nothing.
 printf 'line/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=a.log|admitted=1000|width=1|reads=%s|at=2026-01-01T00:00:00Z\n' \
   "$JH1" "$(printf '%064d' 7)" > "$SANDBOX/judge-rec.log"
 proved() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _line_proved "$2" a.test.sh "$3"; echo "rc=$?"' _ "$LINE_LIB" "$SANDBOX/judge-rec.log" "$1"; }
 expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\nrc=0' "$JH1")" "$(proved "$JH1")"
 expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
 
-# A release row's commit is excused by its check and its readers green at it: the check suite and the promoted ADRs are its own files.
 RR="$SANDBOX/release-repo"
 git init -q "$RR" && git -C "$RR" config user.email t@example.com && git -C "$RR" config user.name t
 printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
@@ -646,10 +535,6 @@ expect_eq "a release commit with the check suite and a promoted ADR, a check and
 
 section "§WALK — the regression walk excuses a real release merge whose check passed, as the judge's cover reads it"
 
-# A path's place in the release set is asked apart from its place in the docs: CHANGELOG.md is in both, and a release
-# merge whose every path is in the set is excused by the check that passed at it, never sent to a landing row. Live
-# tier, read-only: this repository's own release merges, pinned by hash, skipped by version and hash when absent.
-# Without the check line the same merge is named as not proved, so the excuse is the check's.
 WK_NONE="$(plan_fixture --current 5 "$SANDBOX/walk/plans/walk-none.plan.md" task)"
 WK_PASS="$(plan_fixture --current 5 "$SANDBOX/walk/plans/walk-pass.plan.md" task)"
 walk() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_past_f "$2" "$3" "$4^1" "$4" ""; echo "rc=$?"' _ "$PROOF_LIB" "$1" "$REPO_ROOT" "$2" </dev/null; }
@@ -674,11 +559,10 @@ EOF
 
 section "§SECOND — regression-run at a head past the plan's whole run runs it again, and at the head the run read too"
 
-# FIXTURE FIDELITY: one real repository on its working branch; the plan bound to a session through the product's own
-# binder; the whole run recorded through the product's own writers (tests/lib/regression-fixture.sh); the verb is
-# session-poker.sh run as that session. The project's regression is a command that writes a marker file, so a run
-# that started leaves proof of it and a refusal leaves none. fails-when: a head past the recorded whole run is
-# refused a run of the declared regression, or the head the whole run read is.
+# FIXTURE FIDELITY: one real repository; the plan bound to a session through the product's own binder; the whole run
+# recorded through the product's own writers (tests/lib/regression-fixture.sh); the project's regression writes a marker
+# file, so a run that started leaves proof of it and a refusal leaves none.
+# fails-when: a head past the recorded whole run is refused a run of the declared regression, or the head the whole run read is.
 SEC_SID="5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
 SEC_ROOT="$SANDBOX/second"; mkdir -p "$SEC_ROOT"; SEC="$SEC_ROOT/repo"
 SEC_PLAN="$SEC/.bionic/docs/plans/epic-99-fixture/wave-01-second.plan.md"; SEC_REL="record/wave-01-second"
@@ -699,12 +583,11 @@ sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…
 sec_ran() { [ -e "$SEC_ROOT/ran" ] && printf yes || printf no; }
 sec_logs() { find "$SEC/.bionic/docs/$SEC_REL" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
 sec_rec() { bash -c '. "$1/payload/scripts/lib/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$BIONIC_SCRIPTS_DIR" "$SEC_PLAN"; }
-sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" | log_untag || :; }   # <log name> -> its run line in the run's log
+sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" | log_untag || :; }
 printf 'all green\n' | regression_fixture "$SEC_PLAN" "$SEC/.bionic/docs/$SEC_REL/regression-run-$SEC_H.log" "$SEC_H" 0 0
 expect_eq "SEC-0 precondition: the record holds a whole run at H, clean, and no run has started" "1|no|1" \
   "$(sec_runline "regression-run-$SEC_H.log" | /usr/bin/grep -c "^run/v1|ev=run|log=$SEC_REL/regression-run-$SEC_H.log|head=$SEC_H|dirty=0|")|$(sec_ran)|$(sec_logs)"
 
-# SEC-2 first, at the head the whole run read: this arm does not refuse it, so the declared regression starts.
 sec_poke
 expect_eq "SEC-2 the working head is H, the head the whole run read: not refused by this arm — the regression starts (exit 0, marker written)" \
   "0|yes" "$SEC_RC|$(sec_ran)"
@@ -728,24 +611,18 @@ expect_absent "SEC-1c …and no refusal names the whole run at H" "runs once" "$
 expect_contains "SEC-1d …and its run line names the person as its starter, with the reason" \
   "|starter=person|reason=the user asked for a second run|at=" "$(sec_runline "regression-run-$SEC_H1.log")"
 
-
 section "§DEBT — the review-born count: exempt under fix-policy: or counted, and the three task-add rules each held by a row a removal turns red"
-# A review-born row rated inside fix-policy: is exempt from fix-cap:; one the person promoted from outside it, or one
-# born of a finding in another plan's record directory, counts. `units_born_counted` is the one reader of that test,
-# and the landing line and task-add read it. The rows below pin the reader, the landing line's count, and the three
-# rules task-add holds on a born row: the cap refusal, the fourth fix on one file, and the count its line prints.
+# A review-born row rated inside fix-policy: is exempt from fix-cap:; one the person promoted from outside it, or born of
+# a finding in another plan's record directory, counts. `units_born_counted` is the one reader of that test.
 # FIXTURE FIDELITY: planted plans at 15, the page's nine cells and the run's log, the born events as `task-add --born`
-# writes them, the reading as `proof-add review`'s event; every task-add is the real
-# verb, run as a session bound to the plan through the product's own binder, against the shipped tree and against a
-# copy of it with one rule removed (hooks/ beside scripts/, the tree's own scripts and library linked in, as
-# session-poker-5's §CHECK mutant is built).
+# writes them; every task-add is the real verb, run as a session bound to the plan, against the shipped tree and against
+# a copy with one rule removed.
 # fails-when: the reader calls an exempt row counted or a promoted or carried one exempt; the landing line prints one
 # total; the cap refusal, the fourth-fix refusal or the count on task-add's line is removed and no row here goes red.
 DB_SID="6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b"
 DB_ROOT="$SANDBOX/debt"; mkdir -p "$DB_ROOT/home" "$DB_ROOT/config/bionic" "$DB_ROOT/gate" "$DB_ROOT/no-plugins"
 DB_OWN="record/wave-01-debt"; DB_CARRIED="record/wave-00-prior"
 db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> the plan path at 15, bound to DB_SID
-  # Its log: the steps to 4, the approval, the carried review, T1 landed, T2 active in its tree, then each born event.
   local f="$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md" h e n=0
   mkdir -p "${f%/*}" "$1/.bionic/docs/specs/epic-99-fixture" "$1/.bionic/docs/$DB_OWN" "$1/.bionic/docs/$DB_CARRIED"
   printf '# requirements\n' > "$1/.bionic/docs/specs/epic-99-fixture/wave-01-debt.requirements.md"
@@ -780,8 +657,8 @@ db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
   : > "$r/.bionic/tmp/engaged-$DB_SID.state"
   printf '%s' "$r"
 }
-db_row() { printf '| %s | 4 | build | fix %s | — | 30 | REQ-1 | %s | — |' "$1" "$1" "$2"; }   # <id> <files>
-db_led() {  # <id> <marker> -> the row's born event as task-add --born writes it (lib/units.sh `units_born_event`)
+db_row() { printf '| %s | 4 | build | fix %s | — | 30 | REQ-1 | %s | — |' "$1" "$1" "$2"; }
+db_led() {
   local r="${2%% of=*}" f="" m=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
   case "$2" in *' promoted') m='|promoted=yes' ;; esac
   printf 'born|row=%s|reason=%s%s%s' "$1" "$r" "${f:+|finding=$f}" "$m"
@@ -790,19 +667,17 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
-  # A record or own birth writes its cause line too, unless DB_NO_CAUSE.
   case "${DB_NO_CAUSE:-}:$5" in :own|:*'#'*) db_cause "$p" "$3" ;; esac
   db_ta "$@"
 }
-db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · removed by: the fix\n' "$2" "$2" >> "$1"; }   # <plan> <id>
-db_ta() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: task-add of the row as DB_SID
+db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · removed by: the fix\n' "$2" "$2" >> "$1"; }
+db_ta() {
   DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" task-add "$3" --born "$5" 2>&1)" || DB_RC=$?
 }
 db_lib() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/run.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
 
-# the reader: exempt or counted, per row
 DBR="$(db_repo reader)"
 DB_ROWS="$(db_row T3 lib/x.sh)
 $(db_row T4 lib/y.sh)
@@ -836,7 +711,6 @@ expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the 
   "rows born of a review or of the orchestrator's own call: 2 of cap 2 (2 exempt)" \
   "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_review_born "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
-# the three rules on task-add, each against the shipped tree and a copy with it removed
 DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused naming the count and its exit
   local r p
@@ -908,12 +782,11 @@ expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, a
 expect_eq "DEBT-9b with the count line removed, DEBT-6's check goes red: the row lands and its line says no count" "red: no exempt" "$(db_count "$DBM_COUNT")"
 
 section "§OWN — a row born on the orchestrator's own call is counted by the one counter, refused past the cap or outside the plan's files"
-# The plan's files are the Files cells of its other rows: T1's a.sh and T2's b.sh in db_plan. FIXTURE FIDELITY: §DEBT's
-# planted plans and the real verb, run as a session bound to the plan; the cell carries ` · born: own` as an edit writes it.
+# The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
 # fails-when: an own-call row is not counted against fix-cap:, one past the cap or naming a file no other row names is
 # taken, one inside both is refused, or its born event does not say who made it.
-own_has() { case "$1" in *"$2"*) echo yes ;; esac; }   # <haystack> <needle> -> yes when it holds it
-own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$1/.bionic/docs/$DB_OWN/run.log" 2>/dev/null || true; }   # <repo> <row>
+own_has() { case "$1" in *"$2"*) echo yes ;; esac; }
+own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$1/.bionic/docs/$DB_OWN/run.log" 2>/dev/null || true; }
 OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own takes the row (exit 0) and says its count" \
@@ -960,10 +833,8 @@ expect_eq "CL-3 precondition: the mutant removes the one refusal, parses, and di
 expect_eq "CL-3b with the section unread, CL-1's row is born without the line" "0|0|1 0|2" "$(cl_case "$DBM_CAUSE" "$DB_CARRIED/critic.md#1")"
 
 section "§ASK — the units readers ask the plan's one parser: a row edited by hand reads as the reader's row, and a proof wait still asks the judge"
-#
-# A ROW EDITED BY HAND. A later edit changes only T2: its deps cell becomes T1, and a tab pasted from an editor
-# stays in its task cell. A record split on that tab reads every later cell one slot late, so deps answered the
-# slot before it; read through lib/plan-read.sh, the cell is the one the reader's `row` reads.
+# A later edit changes only T2: its deps cell becomes T1 and a tab pasted from an editor stays in its task cell; a record
+# split on that tab reads every later cell one slot late.
 AK_P="$SANDBOX/ask.plan.md"
 ak_plan() {  # <T2 task cell> <T2 deps cell> -> a page at 15
   printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
@@ -975,10 +846,8 @@ expect_eq "ASK-1 before the edit, units_field T2 deps reads no dependency" "—"
 ak_plan "$(printf 'two\tpasted')" T1 > "$AK_P"
 expect_eq "ASK-2 after the edit, units_field T2 deps answers the edit, as the reader's row reads it" "T1 T1" \
   "$(call units_field "$(ak_t2)" deps) $(bash -c '. "$1" && plan_read_row "$2" Tasks id T2' _ "${LIB%/*}/plan-read.sh" "$AK_P" | sed -n 's/^deps=//p')"
-#
-# A PROOF WAIT ASKS THE JUDGE. The floor row reads proof:review by its kind default; the review proof stands at
-# an older head, and the rows the reads name have landed. Ready only when the judge reads the reviews covered.
-# At 15: nine cells, T2 waiting on T1 by its id; the step, the approval, both landings and the review proof in the log.
+# A proof wait asks the judge: the review proof stands at an older head, so the floor row is ready only when the judge
+# reads the reviews covered. At 15: nine cells, T2 waiting on T1; the log holds the step, approval, both landings and the review proof.
 AK_J="$SANDBOX/ask/plans/ask-judge.plan.md"; mkdir -p "${AK_J%/*}" "$SANDBOX/ask/record/ask-judge"
 { printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n'
   printf '|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n'
@@ -989,7 +858,6 @@ printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=6' 1 'approval|key=step
 ak_ready() { ( export UNITS_READINGS_STATE="$1"; call units_ready "$AK_J" 6 ); }
 expect_eq "ASK-3 the floor row with the reviews covered at the head is ready; past the proof at an older head it is not" "T3|" \
   "$(ak_ready covered)|$(ak_ready 'review adversarial critic piece uncovered')"
-# THE FIX POLICY IS THE HEADER'S: a `fix-policy:` line in the page's text below it is no policy, so the default stands.
 printf -- '---\nrigor: double\n---\n\n# p\n\nfix-policy: S1\n' > "$AK_P"
 expect_eq "ASK-4 a fix-policy: line below the header is not the plan's policy: the default answers" "S1,S2-on" \
   "$(bash -c '. "$1/units.sh" && . "$1/run.sh" && units_fix_policy "$2"' _ "${LIB%/*}" "$AK_P" 2>/dev/null)"
@@ -1000,7 +868,6 @@ LV_P="$SANDBOX/docs/plans/e/w.plan.md"; LV_LOG="$SANDBOX/docs/record/w/run.log";
   printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | — | 30m | R | b.sh | — |\n'; } > "$LV_P"
 lv() { call units_rows "${2:-$LV_P}" | awk -F'\t' -v r="$1" '$1 == r { print $10 "/" $5 }'; }
 lv_log() { bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append "${@:3}"' _ "${LIB%/*}" "$LV_LOG" "$@"; }
-# The run's step and approval, and T1's launch under a1, stand in the log before T2's launch.
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z > "$LV_LOG"
 lv_log dispatch row=T1 name=a1 brief=b sum=s
 lv_log dispatch row=T2 name=w-T2 brief=b sum=s
@@ -1131,8 +998,6 @@ CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adver
 expect_eq "COVER-1 a dep on a review row is met by cover: unregistered it waits though the judge reads covered; registered it waits while a question is uncovered and no longer once covered" \
   "1|1|0" "$CV_A|$(cv 'review adversarial critic piece uncovered')|$(cv covered)"
 
-# Both point sections share one page at 15 and its run's log, the plan's approval and T1's landing in it. pt writes the
-# nine cells from <id step kind task deps files>…; pw prints one row's waits as `<kind line's reads>|<rows it waits on>`.
 PT="$SANDBOX/docs/plans/e/pt.plan.md"; PT_LOG="$SANDBOX/docs/record/pt/run.log"; mkdir -p "${PT%/*}" "${PT_LOG%/*}"
 pt() { printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$PT"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "$@" >> "$PT"; }
 pw() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "kind" { k = $4 } $2 == "row" { r = r (r == "" ? "" : " ") $3 } END { printf "%s|%s", k, r }'; }
@@ -1202,7 +1067,7 @@ prd_poke() {  # <id> <suite> -> DB_OUT, DB_RC: a step-4 build row an edit adds, 
   DB_RC=0; DB_OUT="$(cd "$PRD_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" task-add "$1" --born "regression:$2" 2>&1)" || DB_RC=$?
 }
-prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }   # <id> -> its born event
+prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
 [ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"
@@ -1230,7 +1095,7 @@ hd_run() {  # <script> -> the child's print; the counters in $HD_C, made empty f
     hd_st() { _UNITS_FACTS_PLAN="$HD_P" _UNITS_FACTS="$1" _units_statuses "$HD_P" | paste -sd" " -; }
     '"$1" _ "${LIB%/*}" 2>&1
 }
-hd_n() { awk -v k="$1" '$1 == k { n++ } END { print n + 0 }' "$HD_C"; }   # <kind> -> its count in $HD_C
+hd_n() { awk -v k="$1" '$1 == k { n++ } END { print n + 0 }' "$HD_C"; }
 HD_OUT="$(hd_run 'proof_hold_begin || exit 3; a="$(_units_read "$HD_P")"; ra=$?; b="$(_units_read "$HD_P")"; rb=$?
   printf "%s|%s|%s\n" "$ra$rb" "$([ "$a" = "$b" ] && echo same)" "$(printf "%s\n" "$a" | grep -c "^T[12]	")"
   printf "| T3 | 4 | build | three | — | 30m | REQ-1 | c.sh | — |\n" >> "$HD_P"; c="$(_units_read "$HD_P")"
@@ -1271,7 +1136,7 @@ on_run() {  # <held|plain> -> each answer on a line of its own, `|`-joined; the 
     units_memoised "$ON_P" units_ready "$ON_P" 4 | paste -sd, -
     [ "$2" = plain ] || proof_hold_end' _ "${LIB%/*}" "$1" 2>&1 | paste -sd'|' -
 }
-on_n() { awk -v k="$1" '$1 == "derive" && $2 == k { n++ } END { print n + 0 }' "$ON_C"; }   # <answer> -> its computes
+on_n() { awk -v k="$1" '$1 == "derive" && $2 == k { n++ } END { print n + 0 }' "$ON_C"; }
 cp "$ON_P" "$ON_P.orig"
 ON_HELD="$(on_run held)"
 expect_eq "ONCE-1 the answers: T1 ready and T2 waiting on it, then T2 once T1 is dropped, then T2 and the new T3 (the reader proved)" \
