@@ -16,13 +16,12 @@
 # process that got that far; whether it is still alive is the caller's question.
 #
 # THE SCRUB. DETACH_SCRUB names what the started process does not inherit. CLAUDE_PROJECT_DIR and
-# CLAUDE_PLUGIN_ROOT are the starter's project and plugin copy, as a hook's environment sets them:
-# handed down, they reach a project's own commands, which then judge the hook's roots and not the
-# tree they run in. BIONIC_HELD names the held reads of the command that started it (lib/proof.sh
-# `proof_hold_begin`), which that command removes when it ends; a process that outlives it opens a
-# hold of its own. Everything else is inherited, the working directory with it.
+# CLAUDE_PLUGIN_ROOT are a hook's project and plugin copy: handed down, a project's own commands judge
+# the hook's roots, not their tree. BIONIC_HELD names the starter's held reads (lib/proof.sh
+# `proof_hold_begin`), removed when it ends. BIONIC_WATCH_* name the watcher's files (hooks/watch.sh):
+# a tick under them writes the pass's answer and resends its asks. Everything else is inherited.
 
-DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD"
+DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK"
 DETACH_PID=""
 
 detach_able() { command -v perl >/dev/null 2>&1; }

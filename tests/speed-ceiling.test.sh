@@ -123,4 +123,16 @@ done
 expect_eq "WALL-2 the commit wall is a real miss, so its named-miss line is not vacuous" 1 "$SW_MISS_SEEN"
 expect_eq "WALL-3 at least one hook is held under its budget, so the pass side is not empty" 1 "$SW_PASS_SEEN"
 
+section "§WATCHER: the tick starts as many programs under a run the watcher's pass started as by hand"
+# fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries, so
+# the clone's tick inherits the pass's facts file and answers it (WX-1); the plant inert, so WX-1 proves nothing (WX-2).
+SX_F="$TMPROOT/watcher.facts"; : > "$SX_F"
+SX_IN="$(cd "$FC_DIR/clone" && BIONIC_WATCH_FACTS="$SX_F" bash -c '. payload/scripts/lib/suite.sh && _bionic_suite_env "" "$PWD" && printf %s "${BIONIC_WATCH_FACTS-}"')"
+SX_N="$(cd "$FC_DIR/clone" && BIONIC_WATCH_FACTS="$SX_IN" SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count tick 2>&1 | sc_n)"
+SX_PLANT_N="$(cd "$FC_DIR/clone" && BIONIC_WATCH_FACTS="$SX_F" SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count tick 2>&1 | sc_n)"
+expect_eq "WX-1 under what the suite's scrub passes of a watcher's facts file the tick starts ${SC_TICK_N:-none}, as clean" \
+  "${SC_TICK_N:-none}" "${SX_N:-}"
+expect_eq "WX-2 beside it, handed the file itself, the tick starts more (${SX_PLANT_N:-none}; the plant proved)" 1 \
+  "$([ "${SX_PLANT_N:-0}" -gt "${SC_TICK_N:-0}" ] && echo 1 || echo 0)"
+
 finish
