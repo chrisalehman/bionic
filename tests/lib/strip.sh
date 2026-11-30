@@ -1,15 +1,11 @@
 #!/bin/bash
-# tests/lib/strip.sh — a shell file's text with its comments stripped, through the count's lexer
-# (payload/scripts/lib/line.sh `_LINE_LEX_AWK` in its strip mode), so the count and this proof read one comment rule.
-#
-#   strip.sh --text <file>                    prints the file's stripped text.
-#   strip.sh --same <rev-a> <rev-b> [<file>…] compares each file's stripped text at both commits, every tracked `*.sh`
-#                                             at either one when none is named; run in the repository. Prints
-#                                             `same <n> files` and exits 0, or one line a file that is not the same
-#                                             and exits 1:
-#       differs <file>:<line>       the first line where the stripped texts part, numbered as at <rev-b>
-#       kept-changed <file>:<line>  the same, where that line is a comment a program reads (STRIP_KEPT)
-#       missing <file> <rev>        the file is a shell file at the other commit and not at <rev>
+# tests/lib/strip.sh — shell text with its comments stripped by the count's lexer (lib/line.sh `_LINE_LEX_AWK`).
+#   --text <file>                    prints the file's stripped text.
+#   --same <rev-a> <rev-b> [<file>…] compares the stripped text of each file, or of every tracked `*.sh`, at both
+#     commits, run in the repository: `same <n> files` and exit 0, or exit 1 and per file one of
+#       differs <file>:<line>       the first line where the texts part, numbered at <rev-b>
+#       kept-changed <file>:<line>  the same, on a comment line a program reads (STRIP_KEPT)
+#       missing <file> <rev>        a shell file at the other commit only
 # Exit 2: a usage error, a revision that is no commit, or no lexer. bash 3.2; not shipped.
 unset BASH_ENV ENV
 set -u -o pipefail
@@ -22,9 +18,7 @@ set +u
 set -u
 [ -n "${_LINE_LEX_AWK:-}" ] || st_refuse "no lexer: payload/scripts/lib/line.sh did not load"
 
-# The comment lines a program reads, kept byte for byte: shellcheck directives, the suite markers, the loader's and
-# the heavy-class table's bounds, a suite's `# pins:` header (hooks/poker/plan.sh) and the banner
-# tests/dispatch-preflight-5.test.sh finds by its line.
+# The comment lines a program reads, compared byte for byte.
 STRIP_KEPT='^#[[:space:]]*shellcheck[[:space:]]|^#[[:space:]]*[[]WALL: |^# --- bionic-loader/v2 (BEGIN|END)|^# HEAVY-CLASS-TABLE-(BEGIN|END)|^# pins:[[:space:]]|^# =* THE WATCH WALL$'
 
 st_strip() { LC_ALL=C awk -v strip=1 -v num="$1" -v keep="$STRIP_KEPT" "$_LINE_LEX_AWK"; }   # <num> < text
@@ -69,8 +63,7 @@ while IFS= read -r f; do
   [ "$oa" != "$ob" ] || continue
   git cat-file blob "$oa" | st_strip 1 > "$T/sa" && git cat-file blob "$ob" | st_strip 1 > "$T/sb" \
     || st_refuse "$f cannot be read at $A or $B"
-  # The first hunk of a diff of the two stripped texts, each line with its kept mark, numbered at <rev-b>: a change or
-  # an addition at its first line there, a deletion at the line after the one it follows.
+  # The first hunk of the diff, at <rev-b>: a change at its first line, a deletion at the line after it.
   cut -f2- "$T/sa" > "$T/ta"; cut -f2- "$T/sb" > "$T/tb"
   diff "$T/ta" "$T/tb" > "$T/d"
   [ $? -le 1 ] || st_refuse "$f cannot be compared"

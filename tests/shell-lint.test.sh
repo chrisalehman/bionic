@@ -8,43 +8,15 @@
 #
 #   CASE           a `case` arm with no opening paren inside `$( … )`, on one line or many,
 #                  quoted or not. In a double-quoted `"$( … )"` it parses, and the function
-#                  fails only when it runs (hooks/session-poker.sh's release-check).
+#                  fails only when it runs.
 #   HEREDOC-CASE   the same arm inside a `$( … )` in the body of a heredoc whose delimiter is
 #                  unquoted: the body is expanded at run time, and the arm fails then.
 #   HEREDOC-PAREN  a heredoc inside `$( … )` whose body holds a lone `)`: 3.2 ends the
 #                  substitution there, silently, and the rest leaks as text.
 #
-# (The last two are review pass 73's P3-1.) The instrument is the lexer below, written for
-# this suite: it reads quotes, `$'…'`, `${…}`, `$(( ))`, `$( )`, `<( )`, `( )`, backquotes,
-# comments, heredocs and case states, and names each hazard by file and line. It is the one
-# home of what bash 3.2 rejects, so it also holds what tests/cross-gate-agreement.test.sh §BP
-# held before it: the `/bin/bash -n` sweep (§PARSE) and the one-line `$(case` grep (§CASE),
-# each with its mutant.
-#
-# §BP is a fourth shape that neither `-n` nor a run at test size can see: a writer piped into a
-# reader that quits early (`grep -q`, `grep -l`, `grep -m`, `head`, an awk that exits) in a file
-# that runs under pipefail, with the pipeline's status read. Past the 64 KB pipe buffer the writer
-# takes SIGPIPE, the pipeline reports 141, and a present line reads as absent. The sweep reads the
-# hooks, payload/scripts and the declared check's two files; tests/lib/quitting-readers.allow lists
-# each bounded site with its reason. §BP-PIN proves the fixed form of observe.sh's process scan
-# returns 0 on a listing larger than the buffer, and the quitting form returns 141.
-#
-# §CENSUS-COMPLETE-1 to -3 hold the tests tree to tests/CENSUS.md: every suite has a heading, every
-# `section` call a record line under its key, every verdict is one of the five words, and a `rule:`
-# line is a keep. The calls are found by the section-list command in tests/RUBRIC.md, run from here.
-#
-# §LOAD sources every library under payload/scripts/lib in a bare `/bin/bash` and requires
-# every function the lexer finds it defining at load to be defined after, with nothing on
-# stderr. A hook or a payload command is parsed (§PARSE), never run.
-#
-# §ADR and §HEADER hold a document to the fact it restates. An ADR says its state twice, in its front
-# matter's `status:` and under its `## Status` heading, and the first word of each must be the same word
-# (`Accepted`, `Proposed`, `Superseded`); every ADR under docs/adrs/, and under .bionic/docs/adrs/ where
-# that directory exists, is read, and a disagreement is refused naming the file and both words. A suite
-# header lists the sections it holds as `#   §KEY` lines, and the keys must be exactly the keys of the
-# body's `section` calls; a suite is refused naming the key it lists that the body lacks and the key the
-# body has that it omits. A `§` inside a sentence is a reference and a header with no list makes no claim,
-# but this suite's own list is pinned to its body, so a sweep named here that the body never runs is refused.
+# The instrument is the lexer below: it reads quotes, `$'…'`, `${…}`, `$(( ))`, `$( )`, `<( )`, `( )`,
+# backquotes, comments, heredocs and case states, and names each hazard by file and line. Each further sweep says
+# what it holds where it runs.
 #
 # THE SECTIONS, in the order the body runs them:
 #
@@ -84,7 +56,7 @@
 # FIXTURE FIDELITY (the rule of that name, .claude/rules/test-harness.md). The shipped tree is
 # read where it lies, never copied. Every mutant is SYNTHESIZED here, and each one is first
 # proven to be the hazard it stands for: it parses under `/bin/bash -n`, and run under
-# `/bin/bash` it fails or leaks. The shapes were measured under bash 3.2.57 on 2026-10-06.
+# `/bin/bash` it fails or leaks.
 #
 # ANTI-VACUITY (the rule of that name). Each sweep first proves it found files, and the
 # lexer proves it read every shipped file to its end with every frame closed (§LEXER), so a
@@ -479,19 +451,8 @@ expect_absent "…while the esac control, read in the same call, is not named" "
   "$BRACE_RAW"
 
 section "PARSE — every shell file in the tree parses under the SYSTEM interpreter"
-#
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP, rows and mutant
-# unchanged. WHY IT EXISTS: cross-gate-agreement.test.sh once shipped a `case` inside a
-# `$( … )`. Its own shebang says `#!/bin/bash`, which on macOS is bash 3.2, and 3.2's parser
-# cannot read that construct, so the file was unparseable by the interpreter it names. It ran
-# green for days because PATH resolved `bash` to a Homebrew 5.x build (Step-6 review C-2).
-#
-# IT IS A PARSE CHECK, NOT A RUN. `-n` reads and parses and executes nothing.
-#
-# THE ROSTER (critic K-6). Three directories, plus two shipped scripts that sit outside them:
-# `agents-src/render.sh` (it writes the version half of AC-26 into payload/commands/help.md)
-# and the root `wsl-setup.sh`. Both are named directly, so a stray future `*.sh` at the repo
-# root still falls outside the sweep on purpose.
+# A parse under the interpreter the shebangs name (a `bash` on PATH may be a newer one), never a run. The roster:
+# three directories, and `agents-src/render.sh` and `wsl-setup.sh` by name, so a stray `*.sh` at the root is outside.
 PARSE_SH="$(find "$HOOKS_DIR" "$SCRIPTS_DIR" "$TESTS_DIR" "$RENDER_SH" "$WSL_SH" \
   -name '*.sh' -type f 2>/dev/null | LC_ALL=C sort)"
 expect_eq "the sweep found shell files to check" "yes" \
@@ -523,8 +484,7 @@ expect_eq "every *.sh under hooks, payload/scripts and tests, and render.sh and 
 expect_eq "…and the system interpreter this asserts against is the one the shebangs name" \
   "yes" "$([ -x /bin/bash ] && echo yes || echo no)"
 
-# THE MUTATION ARM. Plant the exact construct C-2 found — a `case` inside a command
-# substitution — and require the sweep to name that file.
+# THE MUTATION ARM: a `case` inside a command substitution, which the sweep must name.
 PARSE_MUT="$TMP/parse-mutant"
 mkdir -p "$PARSE_MUT/tests"
 cat > "$PARSE_MUT/tests/bp-planted.test.sh" <<'BPEOF'
@@ -625,7 +585,7 @@ expect_eq "…and a function defined inside another is not owed at load" \
 
 # The keyword forms: `function name {` and `function name() {` open a body as
 # `name() {` does. A lexer that skips the keyword form's `{` reads its `}` as below zero and
-# owes nothing after it, so the early return above went green behind a keyword definition.
+# owes nothing after it.
 cat > "$TMP/lib-kw.sh" <<'EOF'
 #!/bin/bash
 function kw_first { :; }
@@ -650,7 +610,7 @@ expect_contains "…so the load sweep names the two the early return left undefi
 section "CASE — no case arm without its opening paren inside \$( )"
 #
 # 3.2 reads `y)` inside `$( … )` as the substitution's end. Unquoted, `-n` catches it; inside
-# double quotes it parses and fails only when the function runs — the T80 defect.
+# double quotes it parses and fails only when the function runs.
 expect_eq "every shipped hook and payload script is clean of the CASE shape" "" \
   "$(shape_of CASE "$LINT_HITS")"
 
@@ -681,7 +641,7 @@ plant "$TMP/case-inline.sh" <<'EOF'
 x="@DOL@(case "@DOL@1" in *a*) echo yes ;; *) echo no ;; esac)"  # MARK-inline
 printf '%s' "@DOL@x"
 EOF
-# The controls: the paren-led arm T80's fix wrote, an arm at top level, an arm inside
+# The controls: a paren-led arm, an arm at top level, an arm inside
 # backquotes (3.2 parses backquoted text when it runs it, as a command), and an arm whose
 # `$( )` sits in its subject, not around it.
 plant "$TMP/case-ok.sh" <<'EOF'
@@ -743,12 +703,9 @@ expect_contains "the lint names the arm after \`function g {\` by file and line"
 expect_absent "…while the control, read in the same call, is not named" "case-fn-ok.sh" \
   "$CASE_FN_HITS"
 
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP: the one-line grep, over
-# §PARSE's roster, which reaches tests/ where the lexer does not. A one-line `case` inside a
-# command substitution PARSES under 3.2 and then evaluates to the tail of its own source text —
-# two rows of cross-gate §S2 once read `expected 'no', got ' echo yes ;; *) echo no ;; esac)'`
-# under /bin/bash while `-n` said the file was fine. The pattern is written in bracket classes
-# so that this file's own source does not match the rule it enforces.
+# The one-line grep, over §PARSE's roster, which reaches tests/ where the lexer does not: a one-line `case` inside
+# a command substitution parses under 3.2 and then evaluates to the tail of its own source text. The pattern is in
+# bracket classes so this file's own source does not match it.
 BP_RE='[$][(]case '
 # shellcheck disable=SC2086
 BP_INLINE="$(cd "$REPO" && LC_ALL=C grep -nE "$BP_RE" $PARSE_REL 2>/dev/null)"
@@ -844,7 +801,7 @@ expect_absent "…while neither control, read in the same call, is named" "hd-ok
 # The comment 3.2's reader honours. A `#` at a word start (the line's start, or
 # after a blank) comments out the rest of its line: no paren after it counts. So a `(` there
 # hides nothing and a `)` there closes nothing: the first body below leaks, the second prints
-# whole. (Measured under 3.2.57: a mid-word `#`, or one after `;`, `|`, `(`, is no comment.)
+# whole. A mid-word `#`, or one after `;`, `|`, `(`, is no comment.
 plant "$TMP/hd-hash.sh" <<'EOF'
 #!/bin/bash
 x="@DOL@(cat <<'EOT'
@@ -874,7 +831,7 @@ expect_contains "the lint names the ) that leaks, by file and line" \
   "hd-hash.sh:$(mark_line "$TMP/hd-hash.sh" MARK-hho): HEREDOC-PAREN" "$HD_HASH_HITS"
 expect_absent "…and not the ) behind the #, read in the same call" "hd-hash-ok.sh" "$HD_HASH_HITS"
 
-# What 3.2 does when the body RUNS (the plan's T46 ruling): after the comment's `#`
+# What 3.2 does when the body RUNS: after the comment's `#`
 # no quote pairs either, so a lone quote there leaves the next line's `)` lone; and a `#` is a
 # comment only at a line's start or after a blank, as each boundary below was measured.
 # hd_plant <file> <body> -> a script that captures a quoted heredoc holding <body> in "$( )"
@@ -1135,9 +1092,8 @@ section "EXIT — every refusal names its exit, and the ones that do not burn do
 # not lowered to match; or one of the three walls named below loses the exit it names.
 #
 # WHY IT EXISTS. A refusal whose only way out is a person's word stops the run on them, and one that says what
-# is wrong without saying what to run costs a guess per retry. Rewriting every old text at once is days of
-# work, most of it on refusals that never fire, so the old ones are counted, per file, and the count only
-# falls: a new refusal ships with its exit, and a file whose count drops writes its new number.
+# is wrong without saying what to run costs a guess per retry. Old refusals are counted per file and the count
+# only falls: a new refusal ships with its exit, and a file whose count drops writes its new number.
 #
 # THE ROSTER: every *.sh under hooks/ and payload/scripts/.
 #
