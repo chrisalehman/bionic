@@ -1462,7 +1462,7 @@ expect_eq "HH-2 …on the window line, after the start it read, and nowhere says
 POKE_BOUND="$WK_BOUND_WAS"
 
 section "§BORN-RED: a floor-born marker is admitted on the red verdict a whole run recorded, and the refusal names the log to record"
-# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5).
+# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5); a bisected red's cause lacks its landing (BR-6).
 BR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RBR="$(make_repo born-red)"; ( cd "$RBR" && git commit -q --allow-empty -m init ); BR_C1="$(git -C "$RBR" rev-parse HEAD)"
 BR_TREE="$(git -C "$RBR" rev-parse "${BR_C1}^{tree}")"; BR_C2="$(git -C "$RBR" commit-tree "$BR_TREE" -p "$BR_C1" -m second)"
@@ -1487,6 +1487,11 @@ expect_contains "BR-4 a red log on the branch: the refusal names the proof-add l
 br_log "$BR_C2" 0 2 202611041000; br_add T7 d.test.sh
 expect_eq "BR-5 two red logs on the branch: the newer is named, the older not" "1|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "regression-run-${BR_C2}.log")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "regression-run-${BR_C1}.log")"
+printf 'run/v1|ev=verdict|row=T2|commit=%s|suite=e.test.sh|result=red|log=-|whole=%s|at=2026-11-04T11:00:00Z\nrun/v1|ev=standing|head=%s|suite=f.test.sh|cause=code|against=-|at=2026-11-04T11:00:00Z\n' \
+  "$BR_C1" "$BR_C2" "$BR_C2" >> "$BR_DIR/run.log"; seal_fixture "$PBR" "$BR_DIR/run.log"
+br_add T8 e.test.sh; BR_RC=$RC; br_add T9 f.test.sh
+expect_eq "BR-6 AC-19.2 a whole run's red bisected to T2 backs a born row whose cause names T2 and its landing; AC-19.3 a standing red names no landing" "0|1|0|1" \
+  "$BR_RC|$(/usr/bin/grep -c "|ev=born|row=T8|reason=regression e.test.sh|finding=landing@${BR_C1:0:12}|rows=T2|" "$BR_DIR/run.log")|$RC|$(/usr/bin/grep -c "|ev=born|row=T9|reason=regression f.test.sh|finding=standing@${BR_C2:0:12}|" "$BR_DIR/run.log")"
 POKE_BOUND="$BR_BOUND_WAS"
 
 finish
