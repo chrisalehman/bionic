@@ -1,50 +1,35 @@
-# payload/scripts/lib/observe.sh — the observation: the facts about a dispatched agent a stopper can
-# read now (its working log's mtime and size, the progress artifact's state, each contracted
-# deliverable's presence, the declared cadence) and the `delivered`/`alive`/`idle` class drawn from
-# them. Made at the moment of the act and never kept, since a wall asserts only what it observes.
-# hooks/stop-check.sh prints it; the stop gate calls it in process, not through a text seam.
+# payload/scripts/lib/observe.sh — the observation: what a stopper can read now of a dispatched agent (its working
+# log's mtime and size, the progress artifact, each contracted deliverable, the declared cadence) and the
+# `delivered`/`alive`/`idle` class drawn from them, made at the act and never kept. Writes nothing, refuses nothing.
 #
-#     BIONIC_LIB_WANT="… observe.sh"
-#     . "$BIONIC_LIB/observe.sh"
-#
-# Set the inputs, call `observe_agent <target> [deliverable …]`, read the `OBS_*` answers. Nothing here
-# writes a file, refuses anything, or exits.
-#
-#   OBSERVE_ROOT        the repository root the contract is written against (required)
-#   OBSERVE_SESSION     this session's id (required; the roster is keyed by it)
-#   OBSERVE_TRANSCRIPT  this session's transcript, `<projects>/<slug>/<sid>.jsonl`
-#   OBSERVE_DOCS_ROOT   the docs root a `record/…` contract path resolves against
-#   OBSERVE_ROSTER      the roster file (default `<root>/.bionic/tmp/roster-<sid>.state`)
-#   OBSERVE_PROGRESS_ARG  an explicit progress path, overriding the roster's
-#   OBSERVE_CLAIMS_ARG    an explicit subprocess claim pattern, overriding the roster's
-# An empty override means not named, a different fact from named and absent.
+#   OBSERVE_ROOT (required) · OBSERVE_SESSION (required; keys the roster) · OBSERVE_TRANSCRIPT · OBSERVE_DOCS_ROOT
+#   (what a `record/…` path resolves against) · OBSERVE_ROSTER (default `<root>/.bionic/tmp/roster-<sid>.state`) ·
+#   OBSERVE_PROGRESS_ARG, OBSERVE_CLAIMS_ARG override the roster's; empty is not named, unlike named and absent.
 #
 # [WALL: tests/stop-check.test.sh, tests/stop.test.sh]
 
-# The roster schema read; a row of another is not guessed at.
+# The roster schema read; another's row is not guessed at.
 OBSERVE_ROSTER_VERSION="v1"
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need roster.sh roster_open_names
-# Every operator-supplied value on the machine line is folded by `line_field_clean` to one field of at most
-# 400 characters: normalized, not refused, since this reports evidence.
+# Operator values on the machine line are folded to one field of at most 400 characters, not refused: it is evidence.
 bionic_need fields.sh line_field_v
 bionic_need time.sh _time_epoch
 
-# The machine line's schema token, versioned so a reader can refuse a shape it does not read.
+# Versioned, so a reader can refuse a shape it does not read.
 OBSERVE_MACHINE_SCHEMA="stop-check-observation/v1"
 
-# Too quiet, when the row declared no cadence. Fifteen minutes fails closed: a generous window costs a
-# refused stop and a retry, a mean one calls a working agent idle and the stop destroys its work.
+# With no declared cadence. Fifteen minutes fails closed: too generous costs a refused stop and a retry, too mean
+# calls a working agent idle and the stop destroys its work.
 OBSERVE_CADENCE_DEFAULT_S=900
 
-# `file_mtime` is time.sh's (nothing for a gone file, read here as 0).
+# file_size <path> -> bytes, 0 when gone.
 file_size()  { stat -f %z "$1" 2>/dev/null || stat -c %s "$1" 2>/dev/null || echo 0; }
 
-# agent_log_newest <agent-id> <project-dir> -> the newest `<project-dir>/*/subagents/agent-<id>.jsonl` by
-# mtime. The harness re-files an agent's log under whichever session talks to it now, which after a second
-# `/clear` no row names; the glob is scoped to the exact 16-hex id.
-agent_log_newest() {  # <agent-id> <project-dir> -> newest matching path on stdout, nonzero if none
+# agent_log_newest <agent-id> <project-dir> -> the newest `*/subagents/agent-<id>.jsonl` there; rc 1 when none. The
+# harness re-files a log under whichever session talks to it now.
+agent_log_newest() {
   local id="$1" proj="$2" f newest="" newest_m=-1 m
   [ -n "$id" ] || return 1
   [ -n "$proj" ] && [ -d "$proj" ] || return 1
@@ -61,7 +46,7 @@ agent_log_newest() {  # <agent-id> <project-dir> -> newest matching path on stdo
   return 0
 }
 
-# Claude Code names a project directory by slugifying its path.
+# The CLI's project folder name for a path.
 slugify() { printf '%s' "$1" | sed 's/[^a-zA-Z0-9]/-/g'; }
 
 fmt_epoch() { epoch_iso "$1" || printf 'epoch:%s\n' "$1"; }
@@ -76,24 +61,21 @@ fmt_age() {  # <seconds> -> "3m 12s"
   fi
 }
 
-# Existence only. `pgrep -f` matches the full command line; `ps` covers a machine without it.
-observe_claims_live() {  # <pattern> -> 0 if a process matches, 1 otherwise
+# observe_claims_live <pattern> -> 0 if a process's command line holds it, `ps` where there is no pgrep; 1 otherwise.
+observe_claims_live() {
   local pat="$1" procs
   if command -v pgrep >/dev/null 2>&1; then
     pgrep -f -- "$pat" >/dev/null 2>&1
     return $?
   fi
-  # The listing is read whole before it is searched: a quitting search makes `ps` take SIGPIPE past the
-  # pipe buffer, and under pipefail a process that is there reads as absent.
+  # Read whole first: a quitting grep SIGPIPEs `ps`, and under pipefail a live process reads absent.
   procs="$(ps -eo command 2>/dev/null)"
   grep -qF -- "$pat" <<< "$procs"
 }
 
-# parse_seconds <prose> -> the seconds of a duration a brief writes ("~6m", "5 min", "every 300 seconds",
-# "30–40 minutes"); nonzero when unreadable, never a guess. Exactly one number-unit pair ("1h30m" is
-# refused), whole numbers only, a range read at its generous end, zero refused. Builtins only, so a caller
-# reading a cadence per row starts no process; text outside ASCII keeps `tr` for the locale's case fold.
-parse_seconds() {  # <prose> -> seconds on stdout; nonzero exit if it cannot be read
+# parse_seconds <prose> -> the seconds of its one number-unit pair ("~6m", "5 min", "30–40 minutes" at its generous
+# end); rc 1 when unreadable or zero, never a guess. Builtins only: it runs per row.
+parse_seconds() {
   local raw="$1" s pairs count nums hi unit mult n allnums line rest m k nl=$'\n'
   local re='^[0-9]+([[:space:]]*-[[:space:]]*[0-9]+)?[[:space:]]*(hours?|hrs?|minutes?|mins?|seconds?|secs?|h|m|s)([^a-z0-9]|$)'
   [ -n "$raw" ] || return 1
@@ -135,8 +117,7 @@ parse_seconds() {  # <prose> -> seconds on stdout; nonzero exit if it cannot be 
     s|sec|secs|second|seconds)   mult=1 ;;
     *) return 1 ;;
   esac
-  # Refuse what the pair walk skipped rather than matched: a decimal anywhere ("0.5h" matches "5h"),
-  # and a digit run outside the one pair ("1h30m" skips the "1h").
+  # Refuse what the walk skipped: a decimal ("0.5h" matches "5h"), a second number ("1h30m").
   case "$s" in *[0123456789].[0123456789]*) return 1 ;; esac
   allnums=0; m="$s"
   while :; do
@@ -147,9 +128,8 @@ parse_seconds() {  # <prose> -> seconds on stdout; nonzero exit if it cannot be 
   printf '%s' "$((hi * mult))"
 }
 
-# observe_abs_path <path as the contract spells it> -> absolute: `record/…` under the docs root, other
-# relative paths under the root. A path that climbs out resolves like any other; this is no verdict.
-observe_abs_path() {  # <path, as the contract spells it> -> absolute
+# observe_abs_path <path> -> absolute: `record/…` under the docs root, other relative paths under the root; no verdict.
+observe_abs_path() {
   case "$1" in
     /*)       printf '%s\n' "$1" ;;
     record/*) printf '%s/%s\n' "${OBSERVE_DOCS_ROOT:-$OBSERVE_ROOT}" "$1" ;;
@@ -157,20 +137,17 @@ observe_abs_path() {  # <path, as the contract spells it> -> absolute
   esac
 }
 
-# observe_roster_walk <key> -> OBS_ROW_BY_ID, OBS_ROW_BY_NAME, OBS_ROW_WITH_ID. The contract and the id
-# can sit on two rows (the dispatch writes one, the recorder the other a state later), so they are
-# collected apart. An id counts only on a `confirmed` or `identified` row.
+# observe_roster_walk <key> -> OBS_ROW_BY_ID, OBS_ROW_BY_NAME, OBS_ROW_WITH_ID: the contract and the id can sit on two
+# rows. An id counts only on a `confirmed` or `identified` row.
 OBS_ROW_BY_ID=""; OBS_ROW_BY_NAME=""; OBS_ROW_WITH_ID=""
-observe_roster_walk() {  # <key>
+observe_roster_walk() {
   local key="$1" rows f="$OBSERVE_ROSTER"
   OBS_ROW_BY_ID=""; OBS_ROW_BY_NAME=""; OBS_ROW_WITH_ID=""
   [ -n "$f" ] || return 0
   [ -f "$f" ] || return 0
   [ -L "$f" ] && return 0
-  # Not read rather than read and failing: the shell's own error would land on a gate's stderr.
+  # Unread, not failing: the shell's error would land on a gate's stderr.
   [ -r "$f" ] || return 0
-  # One awk pass over an unbounded roster, under the stop guard's deadline; `_roster_kv` gives a key's
-  # first value. The three rows come back one per line.
   rows="$(OBS_WK="$key" OBS_WV="roster-state/${OBSERVE_ROSTER_VERSION}|" awk "$_ROSTER_OPEN_AWK"'
     index($0, ENVIRON["OBS_WV"]) != 1 { next }
     {
@@ -187,32 +164,15 @@ observe_roster_walk() {  # <key>
   return 0
 }
 
-# observe_agent <typed-target> [contracted deliverable …] — resolves the target against this session's
-# roster, stats what the contract names and classifies, answering in globals:
-#
-#   OBS_OK              1 when the target resolved to an agent id, 0 otherwise
-#   OBS_NAME OBS_ID     the resolved name and transcript-form agent id
-#   OBS_ADOPTED_FROM    the session that LAUNCHED it, when this one adopted it
-#   OBS_SESSION         the session its working log is filed under
-#   OBS_ROW             the roster row the contract was read off
-#   OBS_LOG             the working log path, whether or not it exists
-#   OBS_LOG_MTIME OBS_LOG_SIZE OBS_LOG_AGE
-#   OBS_DELIVERABLES    `<state>:<path>` per contracted deliverable, comma-joined
-#   OBS_DELIV_PATHS     the contracted paths as the contract spells them, comma-joined
-#   OBS_DELIV_STATE     `delivered` (every one present and non-empty) / `pending` / `none`
-#   OBS_DELIV_SOURCE    `args` | `roster` | `none`
-#   OBS_DELIV_MISMATCH  what the roster recorded, when the caller named something else
-#   OBS_PROGRESS OBS_PROGRESS_ABS OBS_PROGRESS_STATE OBS_PROGRESS_MTIME OBS_PROGRESS_AGE
-#   OBS_PROGRESS_SOURCE OBS_PROGRESS_MISMATCH OBS_PROGRESS_NAMED
-#   OBS_CLAIMS OBS_CLAIMS_SOURCE OBS_CLAIMS_NAMED
-#   OBS_CADENCE         the declared cadence, as prose, or empty
-#   OBS_CADENCE_S       that cadence in seconds, or the default
-#   OBS_CADENCE_SOURCE  `roster` | `default`
-#   OBS_CLASS           `delivered` | `alive` | `idle`
-#   OBS_CLASSIFICATION  `ours`, and how — the display classification the verb prints
-#   OBS_TYPE OBS_MODEL OBS_DESC   display metadata, `—` when unreadable
-#   OBS_NOW             the epoch every age above was computed against
-observe_agent() {  # <typed-target> [deliverable …]
+# observe_agent <typed-target> [deliverable …] -> rc 1 when the target resolves to no agent id; the answers:
+#   OBS_OK OBS_NAME OBS_ID · OBS_ADOPTED_FROM (the launching session) · OBS_SESSION (where its log is filed) · OBS_ROW
+#   · OBS_LOG OBS_LOG_MTIME OBS_LOG_SIZE OBS_LOG_AGE · OBS_DELIVERABLES (`<state>:<path>`, comma-joined) OBS_DELIV_PATHS
+#   OBS_DELIV_STATE (delivered|pending|none) OBS_DELIV_SOURCE (args|roster|none) OBS_DELIV_MISMATCH · OBS_PROGRESS
+#   OBS_PROGRESS_ABS OBS_PROGRESS_STATE OBS_PROGRESS_MTIME OBS_PROGRESS_AGE OBS_PROGRESS_SOURCE OBS_PROGRESS_MISMATCH
+#   OBS_PROGRESS_NAMED · OBS_CLAIMS OBS_CLAIMS_SOURCE OBS_CLAIMS_NAMED · OBS_CADENCE (prose) OBS_CADENCE_S
+#   OBS_CADENCE_SOURCE (roster|default) · OBS_CLASS OBS_CLASSIFICATION · OBS_TYPE OBS_MODEL OBS_DESC (`—` unreadable)
+#   · OBS_NOW, the epoch every age is against.
+observe_agent() {
   local target="$1"; shift
   local target_base typed_row aid dp d dsize dmtime pabs
 
@@ -230,13 +190,12 @@ observe_agent() {  # <typed-target> [deliverable …]
 
   [ -n "${OBSERVE_ROSTER:-}" ] || OBSERVE_ROSTER="$(roster_path "$OBSERVE_ROOT" "$OBSERVE_SESSION")"
 
-  # A typed reference is a name, an agent id, or `name@team`, compared literally, never as a pattern.
+  # A name, an agent id, or `name@team`, compared literally.
   target_base="${target%@*}"
   [ -n "$target_base" ] || target_base="$target"
 
   observe_roster_walk "$target_base"
-  # An agent id names one row and resolves to it, never to the last row of its name, though the re-walk
-  # clears the row it found.
+  # An agent id resolves to its own row, never its name's last.
   typed_row=""
   if [ -n "$OBS_ROW_BY_ID" ]; then
     typed_row="$OBS_ROW_BY_ID"
@@ -255,11 +214,10 @@ observe_agent() {  # <typed-target> [deliverable …]
   case "$OBS_ADOPTED_FROM" in *[!A-Za-z0-9-]*) OBS_ADOPTED_FROM="" ;; esac
   OBS_ID="$aid"
 
-  # A working log is filed under the agent's id; with none there is no evidence to be had.
+  # A working log is filed under the agent's id.
   [ -n "$OBS_ID" ] || return 1
 
-  # The working log, by glob over every session directory (agent_log_newest): `adopted_from` names the
-  # launcher, not where the live copy is.
+  # `adopted_from` names the launcher, not where the live log is.
   local proj_dir="${OBSERVE_TRANSCRIPT%/*}" found_log="" found_sid="" session_dir
   found_log="$(agent_log_newest "$OBS_ID" "$proj_dir")" || found_log=""
   if [ -n "$found_log" ]; then
@@ -281,8 +239,7 @@ observe_agent() {  # <typed-target> [deliverable …]
     OBS_OURS_BECAUSE="this session ADOPTED it (adopted_from=${OBS_ADOPTED_FROM}); the harness reports it as a teammate, and its working log was found under session ${OBS_SESSION}"
   fi
 
-  # The type is display only, read only where the live-set reader is loaded; the stop gate does not load
-  # agents.sh.
+  # Display only; the stop gate does not load agents.sh.
   if type -t live_agents >/dev/null 2>&1 && [ -n "${OBSERVE_TRANSCRIPT:-}" ]; then
     OBS_TYPE=$(live_agents "$OBSERVE_TRANSCRIPT" 2>/dev/null \
       | awk -F'|' -v n="$OBS_NAME" '$1==n {print $2; exit}')
@@ -293,7 +250,7 @@ observe_agent() {  # <typed-target> [deliverable …]
   OBS_DESC=$(jq -r '.description // "—"' "$OBS_META" 2>/dev/null)
   [ -n "$OBS_DESC" ] || OBS_DESC="—"
 
-  # The contract, from the roster; an explicit argument always overrides.
+  # The roster's contract; an argument overrides.
   local r_deliv r_prog r_claims r_cad joined
   r_deliv=""; r_prog=""; r_claims=""; r_cad=""
   if [ -n "$OBS_ROW" ]; then
@@ -309,7 +266,7 @@ observe_agent() {  # <typed-target> [deliverable …]
     if [ -n "$r_deliv" ] && [ "$joined" != "$r_deliv" ]; then OBS_DELIV_MISMATCH="$r_deliv"; fi
   elif [ -n "$r_deliv" ]; then
     OBS_DELIV_SOURCE="roster"
-    # Pathname expansion off for this split, or `docs/*.md` would expand against the cwd.
+    # Globbing off, or `docs/*.md` would expand against the cwd.
     local oldifs="$IFS"; IFS=','; set -f; set -- $r_deliv; set +f; IFS="$oldifs"
   fi
 
@@ -343,8 +300,7 @@ observe_agent() {  # <typed-target> [deliverable …]
     [ "$OBS_LOG_AGE" -lt 0 ] && OBS_LOG_AGE=0
   fi
 
-  # Evidence 2: the deliverables, stat'ed resolved and reported as contracted. An empty file is no
-  # delivery: it reads `empty` and leaves the contract pending.
+  # Evidence 2: the deliverables. An empty file is no delivery.
   local pending=0 seen=0
   if [ "$#" -gt 0 ]; then
     for d in "$@"; do
@@ -375,8 +331,7 @@ observe_agent() {  # <typed-target> [deliverable …]
     OBS_DELIV_STATE="pending"
   fi
 
-  # Evidence 3: the progress artifact. A long command silences the working log, so the work's own
-  # byproduct is the second channel. `unnamed` is not `absent`.
+  # Evidence 3: the progress artifact, the channel a long command leaves when the log goes quiet.
   if [ "$OBS_PROGRESS_NAMED" -eq 1 ]; then
     pabs="$(observe_abs_path "$OBS_PROGRESS")"
     OBS_PROGRESS_ABS="$pabs"
@@ -395,12 +350,8 @@ observe_agent() {  # <typed-target> [deliverable …]
   return 0
 }
 
-# observe_class -> OBS_CLASS, printed:
-#   delivered  every contracted deliverable is on disk with something in it; it outranks alive, since
-#              a stop asks whether it would destroy work nobody has.
-#   alive      the working log or the progress artifact moved within the declared cadence.
-#   idle       neither moved inside the cadence and nothing was delivered.
-# The cadence measures the subject's last write, never the age of a look.
+# observe_class -> OBS_CLASS, printed: `delivered`, every deliverable there and non-empty (it outranks alive: a stop
+# asks whether it destroys work nobody has); `alive`, the log or progress written within the cadence; else `idle`.
 observe_class() {
   OBS_CLASS="idle"
   if [ "${OBS_DELIV_STATE:-none}" = "delivered" ]; then
@@ -415,8 +366,7 @@ observe_class() {
   return 0
 }
 
-# The one line a machine reads, carrying the resolved identity and this look's facts, so no reader
-# resolves anything again.
+# observe_machine_line -> the line a machine reads, the identity resolved, so no reader resolves it again.
 observe_machine_line() {
   printf '%s|target=%s|typed=%s|log=%s|mtime=%s|size=%s|deliverables=%s|progress=%s|progress_mtime=%s|progress_state=%s|classification=%s|deliverable_source=%s|progress_source=%s\n' \
     "$OBSERVE_MACHINE_SCHEMA" \
