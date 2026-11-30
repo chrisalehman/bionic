@@ -99,7 +99,7 @@ nt_card() {
   NT_RC=$?
 }
 
-# the run fixture: a bound plan below Step 3 with its requirements and spec, sharing the stem `wave-01-fixture`, one pending row reading approval:release
+# the run fixture: a bound plan below Step 3 with its requirements and spec of one shared stem, one pending row reading approval:release
 nt_run() {
   local r p s q
   r="$(make_repo "$1")"
