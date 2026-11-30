@@ -6,14 +6,16 @@
 # shellcheck source=/dev/null
 . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/time.sh"
 
-# rt_state <state> -> RT_RC, RT_PLAN, RT_ROOT, RT_LOG of `rehearse <state>` into its own directory under WORLD_ROOT
+# rt_state <state> -> RT_RC, RT_DIR, RT_PLAN, RT_ROOT, RT_LOG of this suite's copy of the rehearsed <state>
 rt_state() {
-  RT_RC=0; RT_PLAN=""; RT_ROOT=""; RT_LOG="$WORLD_ROOT/$1/rehearsal.log"
+  local w=""
+  RT_RC=0; RT_PLAN=""; RT_ROOT=""
   if [ "$RH_LOADED" = 1 ]; then
-    RT_PLAN="$(rehearse "$1" "$WORLD_ROOT/$1" 2> "$WORLD_ROOT/$1.err")" || RT_RC=$?
+    w="$(world_get "rh-$1" rh_world "$1" 2> "$WORLD_ROOT/$1.err")" && RT_PLAN="$(cat "$w/$1/plan")" || RT_RC=1
   else
     RT_RC=127
   fi
+  RT_DIR="${w:+$w/$1}"; RT_LOG="$RT_DIR/rehearsal.log"
   RT_ROOT="${RT_PLAN%/.bionic/docs/plans/*}"
   [ "$RT_RC" = 0 ] || { printf '    rehearse %s said:\n' "$1"; sed 's/^/    | /' "$WORLD_ROOT/$1.err" 2>/dev/null | tail -25; }
 }
@@ -131,7 +133,7 @@ rt_days_near() {
 # rt_true_state <state> -> the checks that the sheet of a rehearsed state reads true to the person accepting the release
 rt_true_state() {
   local TR_ST="$1" TR_SHEET TR_MIN
-  RT_ROOT="$WORLD_ROOT/$TR_ST/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
+  RT_ROOT="$RT_DIR/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
   if [ ! -f "$RT_PLAN" ]; then
     expect_eq "TR-0 $TR_ST: the sandbox of its section is there to be read again" "yes" "no"
     return 0
@@ -154,7 +156,7 @@ rt_true_state() {
 # rt_facts_state <state> -> the checks that the sheet of a rehearsed state states its facts true
 rt_facts_state() {
   local TR_ST="$1" TR_SHEET TR_N
-  RT_ROOT="$WORLD_ROOT/$TR_ST/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
+  RT_ROOT="$RT_DIR/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
   if [ ! -f "$RT_PLAN" ]; then
     expect_eq "FA-0 $TR_ST: the sandbox of its section is there to be read again" "yes" "no"
     return 0
