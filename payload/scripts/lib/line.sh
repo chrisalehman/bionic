@@ -1460,8 +1460,8 @@ _line_drain_drop() {  # <why> -> the drain lock dropped, when this drainer holds
   _line_drain_state stop "$1"
   _line_lock_drop "$_LINE_DRAIN_HELD"; _LINE_DRAIN_HELD=""
 }
-_line_drain_state() {  # <start|stop> [why] -> the one writer of `drain`; a refused write never stops the drain
-  line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} >/dev/null 2>&1 || :
+_line_drain_state() {  # <start|stop|waiting> [why] [<key=value>...] -> the one writer of `drain`; a refused write never stops the drain
+  line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} "${@:3}" >/dev/null 2>&1 || :
 }
 
 # ONE PROCESS RUNS ONE HEAD'S CODE: once a landing changes the tree the drainer's code was loaded from, it execs itself
@@ -1754,7 +1754,7 @@ LINE_ALL
       0) [ -z "$said" ] || printf '%s\n' "$said"
          _line_gone "$plan" "$rec" "$root" "$(_line_entries "$rec" "$(line_head "$plan")")"; return 0 ;;
       3|75) : ;;
-      4) [ -n "$held" ] || printf '%s\n' "$said"; held=1; _line_waiting "$plan" "$top" held "$said" ;;
+      4) [ -n "$held" ] || printf '%s\n' "$said"; held=1; _line_waiting "$top" held "$said" ;;
       6) c="$(_wt_bionic_committed "$root" "$head" "$cand")"; c="${c%/}"
          printf 'GUARD %s %s %s\n' "$top" "$(_wt_cquote "${c#* }")" "${c%% *}"
          printf '%s\n' "$said"; return 1 ;;
@@ -2463,16 +2463,16 @@ _line_ask() {
   [ "$_LINE_GRANT" -gt 0 ] || _LINE_WHY="${n#* }"
 }
 # A row answered 0 for a whole run, or held at the publish, says so once for each reason and request.
-_line_waiting() {  # <plan> <row> <whole|held> [<what held the publish>]
+_line_waiting() {  # <row> <whole|held> [<what held the publish>]
   local req=-
-  if [ "$3" = whole ]; then
+  if [ "$2" = whole ]; then
     req="$(gate_list 2>/dev/null | awk '$2 == "admitted" && $3 == "kind=whole" { print $1; exit }')"
   else
-    case "${4:-}" in *"request "*) req="${4#*request }"; req="${req%% *}" ;; esac
+    case "${3:-}" in *"request "*) req="${3#*request }"; req="${req%% *}" ;; esac
   fi
-  [ "${_LINE_WAITED:-}" != "$2 $3 ${req:=-}" ] || return 0
-  _LINE_WAITED="$2 $3 $req"
-  line_event "$1" drain state=waiting "row=$2" "on=$3" "req=$req" >/dev/null 2>&1
+  [ "${_LINE_WAITED:-}" != "$1 $2 ${req:=-}" ] || return 0
+  _LINE_WAITED="$1 $2 $req"
+  _line_drain_state waiting "" "row=$1" "on=$2" "req=$req"
 }
 # Asks until the gate grants at least 1; else rc 1, LINE_RESULT replaced (the base moved) or gate.
 _line_room_one() {  # <plan> <rec> <row> <cbase>
@@ -2540,7 +2540,7 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
       _line_ask; rc=$?
       case $rc in
         0) _LINE_ASK=""
-           [ "$_LINE_GRANT" -gt 0 ] || { _LINE_ASK=1; [ "$_LINE_WHY" != whole ] || _line_waiting "$1" "$3" whole; } ;;
+           [ "$_LINE_GRANT" -gt 0 ] || { _LINE_ASK=1; [ "$_LINE_WHY" != whole ] || _line_waiting "$3" whole; } ;;
         1) : ;;
         *) LINE_SUITE="${_LINE_DS[$_LINE_DK]}"; LINE_RESULT=gate; LINE_LOG="gate_width_ask rc ${rc}"; return 0 ;;
       esac
