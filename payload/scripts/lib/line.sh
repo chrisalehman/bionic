@@ -7,7 +7,7 @@
 #   candidate row base commit tree
 #   batch     id rows base commit tree
 #   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (`_line_verdict_put`)
-#   drain     state [why]; state=waiting row on=<whole|held> req   (`_line_waiting`)
+#   drain     state [why] [row on req]
 #   standing  head suite lines log cause against   (`_line_cause`)
 #   returned  row why detail log
 #   stalled   row logs
@@ -1456,7 +1456,7 @@ _line_drain_drop() {  # <why> -> the drain lock dropped, when this drainer holds
   _line_drain_state stop "$1"
   _line_lock_drop "$_LINE_DRAIN_HELD"; _LINE_DRAIN_HELD=""
 }
-_line_drain_state() {  # <start|stop|waiting> [why] [<key=value>...] -> the one writer of `drain`; a refused write never stops the drain
+_line_drain_state() {  # <start|stop|waiting> [why] [<key=value>...] -> the one writer of `drain`; a refused write never stops it
   line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} "${@:3}" >/dev/null 2>&1 || :
 }
 
@@ -2458,8 +2458,7 @@ _line_ask() {
   _LINE_GRANT="${n%% *}"; _LINE_LIVE="$live"; LINE_WIDTH=$((live + _LINE_GRANT))
   [ "$_LINE_GRANT" -gt 0 ] || _LINE_WHY="${n#* }"
 }
-# A row answered 0 for a whole run, or held at the publish, says so once for each reason and request.
-_line_waiting() {  # <row> <whole|held> [<what held the publish>]
+_line_waiting() {  # <row> <whole|held> [<publish's words>] -> `drain state=waiting`, once a row, reason and request
   local req=-
   if [ "$2" = whole ]; then
     req="$(gate_list 2>/dev/null | awk '$2 == "admitted" && $3 == "kind=whole" { print $1; exit }')"
