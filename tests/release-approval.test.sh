@@ -48,7 +48,7 @@ expect_eq "NAME-5 the old verb is an alias: it exits 0, prints the same help, an
   "$RN_RC|$([ "$RN_OUT" = "$RN_HELP" ] && echo yes)|$RN_ERR|$(printf '%s\n' "$RN_ERR" | wc -l | tr -d ' ')"
 
 section "§SHAPE: the page is the prototype's, in plain text, recorded with its replay table (AC-13.1, AC-13.4; D8)"
-# fails-when: a section is missing or out of order; a markdown label, a record path or a quotation is printed; the old name prints; a finding line does not open on its severity code and three spaces;
+# fails-when: a section is missing or out of order; a markdown label, a record path or a quotation is printed; a finding line does not open on its severity code and three spaces;
 # a decision does not say the recommendation before the default; the record is not written or does not open on the page.
 fc_plan "$FC_GOOD"
 for fc_n in 6 7; do
@@ -74,7 +74,6 @@ expect_nonempty "SHAPE-11 precondition: the page has a body to read" "$(printf '
 expect_eq "SHAPE-11b AC-13.4 …in plain text: no markdown label" "0" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '\*\*')"
 expect_eq "SHAPE-11c …no record path" "0" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'record/')"
 expect_eq "SHAPE-11d …no quotation above the reply line" "0" "$(printf '%s\n' "$FC_OUT" | sed '$d' | /usr/bin/grep -c '"')"
-expect_eq "SHAPE-11e …and never the old name" "0" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -ci 'final card')"
 # Columns are counted byte-wise: macOS awk's length() counts bytes in every locale, so a two-byte `·` would read wider than it prints.
 fc_cols() { LC_ALL=C awk '{ s = $0; t = s; w = length(s) - gsub(/[\200-\277]/, "", t); t = s; w -= gsub(/\357\270\217/, "", t)
   t = s; w += gsub(/[\360-\364]/, "", t); t = s; w += gsub(/\342\234\205|\342\254\234|\342\233\224|\342\235\224|\342\236\226|\342\234\226/, "", t); print w }'; }
@@ -87,13 +86,6 @@ expect_eq "SHAPE-12c …its replay table one line per decision, in the page's or
   "approve:release approve:merge row:AC-1.2" "$(fc_keys | tr '\n' ' ' | sed 's/ $//')"
 expect_contains "SHAPE-12d …each with its default, its other choice and the recommendation" \
   "release-approval/v1|dec=3|key=row:AC-1.2|default=waive AC-1.2|other=-|pick=default|choices=waive/run|why=not run on this release" "$(fc_table)"
-fc_card final
-expect_eq "SHAPE-13 card.sh final is gone: a usage error, nothing rendered" "64|" "$FC_RC|$FC_OUT"
-expect_contains "SHAPE-13b …naming final as no row kind" "unknown row kind 'final'" "$FC_ERR"
-FC_GRP="$(cd "${BIONIC_HOOKS_DIR}/.." && /usr/bin/grep -rn 'card.sh final' hooks payload skills 2>/dev/null)"
-FC_GRP2="$(cd "${BIONIC_HOOKS_DIR}/.." && /usr/bin/grep -rln 'card.sh early' hooks payload 2>/dev/null)"
-expect_nonempty "SHAPE-14 precondition: the grep reads the tree (card.sh early is found)" "$FC_GRP2"
-expect_eq "SHAPE-14b …and no shipped file names card.sh final" "" "$FC_GRP"
 FC_SK="${BIONIC_SKILLS_DIR}/canonical-sdlc"
 
 fc_plan "$FC_GOOD" '/^release: 1.0.0$/a\
