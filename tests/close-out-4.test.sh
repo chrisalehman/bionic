@@ -11,7 +11,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/roster-row.sh"  # the shared roster-row builder
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "§INHERITED-CONT — wave-35 T10 (REQ-1 AC-1.6, A-orch-18): the continuation carries every inherited: line under its own heading; a plan with none prints none"
