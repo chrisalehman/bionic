@@ -3,8 +3,8 @@
 #     . "$(dirname "$0")/lib/resolve-roots.sh"
 #     . "$(dirname "$0")/lib/assert.sh"      # from tests/*.test.sh
 # It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, anchor, log_untag, require_helpers and
-# finish; each one's usage is the comment above its definition. This file is the one definition of PASS/FAIL/TOTAL: a suite that
-# shadows them, or does not adopt this file, is refused (the adoption wall, below).
+# finish; each one's usage is the comment above its definition. This file is the one definition of PASS/FAIL/TOTAL. It does not
+# DEFER: a suite that shadows them, or does not adopt this file, is refused (the adoption wall, below).
 #
 # The argument order is `<label> <expected> <actual>` throughout: expected first for eq/ne/status, needle before haystack for
 # contains/absent, pattern before subject for match/no_match. expect_contains / expect_absent take a literal substring by a quoted
