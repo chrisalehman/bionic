@@ -2409,7 +2409,6 @@ _line_prove_kill() {  # <pid> <result file>
 }
 
 # --- the drain
-# The word every runner of this landing asks the gate under and the drain asks its width for.
 _line_landing_key() {  # <root> <plan> <row> -> `<project>:<plan slug>:<row>` as a landing key
   local p w
   bionic_need gate.sh gate_ask && bionic_need proof.sh _proof_records || return 0
@@ -2435,7 +2434,7 @@ landing_key_ok() {  # <key>
   [ "$_lk_k" = "$1" ]
 }
 # How many more runners this landing may start, and what a 0 is for. rc 1 not answered now; rc 2 cannot answer.
-_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load> <its open admitted requests>`
+_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load> <held>`
   local n rc w
   bionic_need gate.sh gate_ask && _gate_landing_ok "${1:-}" || return 2
   n="$(_gate_width "$1" 2>/dev/null && printf ' %s' "$_G_WHOLE")"; rc=$?
@@ -2446,7 +2445,7 @@ _line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|l
   printf '%s %s %s\n' "$1" "$w" "${3:-0}"
 }
 # THE ASK, once every runner of the pass is admitted or ended, so the gate's store holds each: sets _LINE_GRANT and
-# LINE_WIDTH (the gate's open admitted requests of this landing plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
+# LINE_WIDTH (the gate's held count plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
 # was for. rc 1 not asked now; rc 2 the gate cannot answer.
 _line_ask() {
   local n rc live g w h
