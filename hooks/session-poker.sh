@@ -1,139 +1,38 @@
 #!/bin/bash
-# SESSION POKER — the tick that decides whether a dispatched session needs a nudge.
-# Design: .bionic/docs/specs/epic-16-landing-contract/wave-02-fact-based-supervision.spec.md
-#         §Design ("Poker"), succeeding epic-09/epic-10's resident cron poker — deliberately
-#         NOT resurrected (spec §Rejected alternatives: "OS cron / launchd for the tick" is
-#         residency in configuration form, ratified against).
+# SESSION POKER — the tick that decides whether a dispatched session needs a nudge, and the run's verbs.
 # [WALL: tests/session-poker.test.sh]
 #
-# This is NOT a hook, exactly like hooks/session-sweeper.sh: it lives in hooks/ for
-# test-harness pairing and to ride the payload's hooks/ directory into the mounted plugin.
-# It is registered on NO channel — neither hooks/hooks.json nor a skill's frontmatter.
-# It is invoked ON DEMAND, one question per invocation, and holds no process open:
+# Not a hook: registered on no channel, run on demand, one question an invocation, holding no process open.
+# `bash <plugin-root>/hooks/session-poker.sh <verb> …`, every verb listed by `usage` below. `<plugin-root>` is a
+# placeholder: a model types these in its own shell, where CLAUDE_PLUGIN_ROOT is unset, so the session carries the
+# root resolved once at engagement (lib/detect.sh `detect_plugin_root`).
 #
-#     bash <plugin-root>/hooks/session-poker.sh tick       one decision over this roster (read-only)
-#     bash <plugin-root>/hooks/session-poker.sh interval   the configured poker interval, seconds
-#     bash <plugin-root>/hooks/session-poker.sh tick --watch   one pass of the tick for the watcher: quiet, or one wake line
-#     bash <plugin-root>/hooks/session-poker.sh interval --watch   the configured watch interval, seconds
-#     bash <plugin-root>/hooks/session-poker.sh adopt      what OTHER sessions launched here (read-only)
-#     bash <plugin-root>/hooks/session-poker.sh sweep      delete what DEAD sessions left here (writes, deletes)
-#     bash <plugin-root>/hooks/session-poker.sh task-add <id> … record the birth of a row an edit added to the bound plan, or with --drop '<words>' that its work is no longer owed (writes no plan)
-#     bash <plugin-root>/hooks/session-poker.sh amend …    widen a live row's Files/Suites/Re-executes (writes the roster)
-#     bash <plugin-root>/hooks/session-poker.sh rule <writer> '<text>' [--words '<the user's words>'] | ruling-ack <id> | rulings <writer>
-#                                                      a binding ruling for a live writer, its acknowledgement, its state (writes the roster)
-#     bash <plugin-root>/hooks/session-poker.sh current <N> [--check]   advance the run's step, judged at it first (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh proof-add <kind> <evidence>   a proof naming the head its evidence read (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh proof-add review <record> --question <q> --reader <name>   a review: that proof line with its question, reviewer, result and scope
-#     bash <plugin-root>/hooks/session-poker.sh order '<the user's words>' | order lift   the user's order every suite obeys, or its end: an order event with the words in the bound run's log (record/orders.log with no run bound)
-#     bash <plugin-root>/hooks/session-poker.sh accept '<their words>' | abandon '<their words>'   the person's word on a run changed around the tool: sealed again as it stands, or ended (writes the run's log and its seal)
-#     bash <plugin-root>/hooks/session-poker.sh check-from '<their words>' [<commit>]   the person's word that the commit judges the release check from now on (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh waive <question|all|AC-id> '<reply>'   the user's waiver of a review question, all three, or a criterion (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh release-check   run the project's declared release check over the release range; its log and its check fact, failing or not (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh regression-run   run the project's regression (its regression-command:, else tests/run.sh, whole, held to the full-run rules) in the working checkout and log it for proof-add regression (writes a log under record/, never the plan)
-#     bash <plugin-root>/hooks/session-poker.sh share [<n>] [reserve=<cores>]   print the machine's share, the reserve the person keeps, the cores and the room, or set the share to <n>, 1 to 100, and the reserve to <cores> (the set writes the user-level files)
-#     bash <plugin-root>/hooks/session-poker.sh finding-move <record>#<n> <defer|fix> '<the user's words>' '<why>' ['<changelog sentence>']   move a finding across the line on words the user typed in this session, a deferral with its sentence (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, whatever its ancestry (writes the run's log)
-#     bash <plugin-root>/hooks/session-poker.sh sitrep [--line] [<plan>]   the situation report's fact sheet for the model, or the watch's one-line status (settles ruled decisions on the register)
-#     bash <plugin-root>/hooks/session-poker.sh sitrep card [<plan>] < judgment   the sitrep card, drawn from the sheet and the model's judgment, or every reason it is refused (settles ruled decisions on the register)
-#     bash <plugin-root>/hooks/session-poker.sh stop-run <name|run id|request id> [--report-only] [--machine <caller>] --why '<reason>'   stop a detached run, or end a gate request and TERM its holder's group (signals, writes ends, one hand event unless a machine caller stops it)
-#     bash <plugin-root>/hooks/session-poker.sh handoff ['<purpose>'] < sections   write the handoff document under the handoffs folder of the docs record, bound or not: the composed sections from stdin, State computed, the resume line last; bound, one handoff event names it (writes the file, and the run's log when bound)
-#     bash <plugin-root>/hooks/session-poker.sh resume <handoff.md>   the one door: engage this session when it is not, bind the plan the file names, adopt, tick; a dozen lines to the terminal, the rest to one recap file (writes the marker, this session's roster and the recap)
-#     bash <plugin-root>/hooks/session-poker.sh decisions [--all]   the register: this run's rulings from record/<wave>/design-ledger.md and its log, or every run's with the ADRs (read-only)
-#     bash <plugin-root>/hooks/session-poker.sh decisions put D<n> '<what is decided>' [<row>…]   a decision put: one round in the run's log naming the rows it holds, and the wait line it prints
-#     bash <plugin-root>/hooks/session-poker.sh decisions rule D<n> '<reply>'   a decision ruled on the user's reply: its round in the run's log and its ask closed, in one act
-#     bash <plugin-root>/hooks/session-poker.sh brief <row> [<name>]   render the dispatch brief into record/<wave>/briefs/<name>.md from the row, its plan section and the reader (writes that file, never the plan)
-#
-# `<plugin-root>` IS A PLACEHOLDER, NOT A SPELLING TO PASTE (epic-17 W5, spec AC-5). These
-# are commands a MODEL types into its own shell, where `${CLAUDE_PLUGIN_ROOT}` is unset —
-# the CLI substitutes that variable inside registered command files and nowhere else. The
-# root is resolved ONCE PER SESSION, at engagement, out of the CLI's own registry
-# (`installed_plugins.json`, via `detect_plugin_root` in scripts/lib/detect.sh) and the
-# resolved absolute path is baked into the session's own text from there on. The old
-# `${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}` fallback is retired: it silently resolved to a
-# bootstrap-era `~/.claude` copy that could be an older build than the installed plugin.
-#
-# WHAT IT IS. The poker is the decision brain of the watch, not a resident process
-# (spec R1). The watcher (hooks/watch.sh, which the turn-end hook starts) runs `tick --watch`
-# between turns and wakes the model only when a pass names an act; THIS SCRIPT DECIDES.
-# `tick` is exactly ONE `verdict` read over the whole roster, plus — for any UNMET row only —
-# a direct roster lookup of that one row's own `duration=`/`launched_at=` fields (verdict's
-# own output carries neither). Never a per-row verdict call, never a second judgment of
-# MET/UNMET/STILL-LIVE: that judgment belongs to `verdict` alone (ownership table,
-# spec §Design) and this script only consumes it.
-#
-# WHAT IT NEVER DOES. It never stops, kills, or notifies on its own authority. The
-# decision is printed on stdout as ONE machine-readable line, and the caller (the watch
-# pass, and the model it wakes) is what turns a NOTIFY line into an actual push. Zero
-# authority, exactly like `verdict` (ADR-003).
-#
-# AN ACKED ROW IS CLOSED HERE, exactly as it is for the other three consumers of the
-# verdict line (`stop_landing_gate` and `stop_guard` in lib/stop.sh, hooks/stop-orders.sh): it is
-# neither open nor notifiable. `acked=` is read PER ROW off the verdict line below, never
-# from the ledger — the verb that owns the ledger is the verb that prints the answer.
+# The tick is the watch's decision: hooks/watch.sh runs `tick --watch` between turns and wakes the model only when a
+# pass names an act. `tick` reads one `verdict` over the roster and, for an UNMET row only, that row's `duration=`
+# and `launched_at=`; MET, UNMET and STILL-LIVE are the verdict's judgment alone. It never stops, kills or notifies:
+# it prints one decision line and the caller acts. An ACKED row, read per row off the verdict line, is closed.
 #
 # DECISIONS, in precedence order:
-#   DISARM   the roster carries no OPEN row — an empty roster (spec's "disarmed on empty
-#            roster" invariant, literally) generalizes here to the roster having nothing
-#            open at all: every row MET, WAIVED or ACKED is the same "nothing left to wait
-#            for" as no rows existing, so all read DISARM (S2 design decision plus epic-16
-#            w2 Step-6 remediation R4, both logged to the plan). The run must also say it
-#            is delivered, in a delivery newer than this session's binding (`run_state`).
-#   NOTIFY   at least one UNACKED UNMET row's elapsed time (now − launched_at) exceeds its own
-#            declared `duration=`, read by the same parser `verdict` uses for `cadence=`
-#            (hooks/session-sweeper.sh's parse_seconds, duplicated below — see that file's
-#            fix, same commit lineage, epic-16 w2 S2). A row whose duration is unreadable or
-#            whose launch time is unreadable is skipped, never guessed at — the same
-#            "refuse rather than invent" rule verdict itself follows.
-#   QUIET    open rows exist (UNMET-not-past-duration, STILL-LIVE, or AMBIGUOUS) but none
-#            qualify for NOTIFY — the tick ran, found nothing to say, and that is reported.
-#   ON-YOU   QUIET that only the person can end (hooks/poker/tick.sh `tick_waits_only_on_person`),
-#            with no new gate request: `ON-YOU — the run waits only on you: <key> open <age>, holds <what>`.
+#   DISARM   no OPEN row (every row MET, WAIVED or ACKED, or none), and the run delivered after this session bound
+#   NOTIFY   an unacked UNMET row past its declared `duration=`; a row with an unreadable duration or launch is skipped
+#   QUIET    open rows exist and none qualifies for NOTIFY
+#   ON-YOU   QUIET that only the person can end (hooks/poker/tick.sh `tick_waits_only_on_person`), with no new gate
+#            request: `ON-YOU — the run waits only on you: <key> open <age>, holds <what>`
 #
-# Exit codes mirror hooks/session-sweeper.sh's verdict verb, because a caller already knows
-# how to branch on this shape:
-#   0 — DISARM, QUIET or ON-YOU
-#   1 — not a decision: NOTIFY exits 0 and prints decision=NOTIFY; an older tick exited 1 on it
-#   2 — usage error, or a refusal (propagated from the sweeper read, or raised here)
-#   3 — no session key
+# Exit codes:
+#   0 — DISARM, QUIET or ON-YOU, and NOTIFY, which prints decision=NOTIFY
+#   2 — a usage error, or a refusal
+#   3 — no session key (CLAUDE_CODE_SESSION_ID)
+# `bind` answers about a write: 0 bound, or NOT-ENGAGED; 1 REFUSED, the operand is not one of this root's open runs;
+# 2 the marker write failed, or a usage error; 3 no session key.
 #
-# `bind` IS THE ONE VERB THIS TABLE DOES NOT DESCRIBE, and it is listed rather than left to
-# be inferred (review readability F6). It answers about a WRITE, not about a roster, so its
-# 1 is a refusal and not a NOTIFY:
-#   0 — bound, or NOT-ENGAGED (nothing decided, and that is not a fault)
-#   1 — REFUSED: the operand is not a member of this root's open-run set
-#   2 — the marker write failed, or a usage error (this file's one argument-error code)
-#   3 — no session key, exactly as above
-#
-# Session key: CLAUDE_CODE_SESSION_ID, exactly as hooks/session-sweeper.sh takes it.
-#
-# THE SWEEPER IS THIS SCRIPT'S SIBLING, resolved exactly as hooks/landing-gate.sh resolves
-# it: no PATH lookup (a hook's PATH is not ours to trust), no environment override (a seam on
-# the path under test would leave the production path unverified) — so the same resolution
-# holds in the repo and under the mounted plugin's hooks/, which ships both side by side.
-# Registered on no channel — invoked on demand from the mounted plugin payload.
-
+# The sweeper is this script's sibling, found beside it, never on PATH or by an environment override.
 set -u
-
-# THIS SCRIPT'S OWN PATH, so the usage it prints names the copy the operator actually
-# invoked — identical in a repo checkout, in a bootstrap-installed ~/.claude/hooks/, and in
-# an installed plugin payload. Deliberately NOT ${CLAUDE_PLUGIN_ROOT}: this script is run by
-# hand and by the harness outside any plugin context, where that variable does not exist.
+# This script's own directory, so the usage names the copy invoked.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 [ -n "$HOOK_DIR" ] || HOOK_DIR="$(dirname "$0")"
-
-# ---------------------------------------------------------------- the library
-#
-# THE SPINE (bionic 1.4.0, spec AC-16, design §2). Four facts this script used to derive
-# from its own copies or its own literals — which project this cwd belongs to, which session
-# is asking, whether the run is still open, and how far past a declared interval counts as
-# stale — have one owner each in payload/scripts/lib, and the stub
-# below finds them through payload/scripts/lib/loader.sh, the one loader. Every hook carries
-# the same stub, held to `bionic_loader_pin`'s text by tests/hook-adoption.test.sh, so a
-# drifted copy goes red rather than quiet.
-#
-# FAIL OPEN, deliberately. The poker is not a wall: it prints one decision line and holds no
-# authority (ADR-003), so the cost of a missing library is a tick that cannot answer, not an
-# irreversible action taken blind. It says so in one line and steps aside.
+# -- the library, through payload/scripts/lib/loader.sh. Fail open: the poker holds no authority, so a missing
+# library is a tick that cannot answer, said in one line.
 BIONIC_LIB_WANT="root.sh session.sh run.sh binding.sh patrol.sh resources.sh worktree.sh agents.sh roster.sh units.sh fill.sh observe.sh refuse.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
@@ -147,10 +46,7 @@ fi
 . "$BIONIC_LIB/root.sh"
 . "$BIONIC_LIB/session.sh"
 . "$BIONIC_LIB/run.sh"
-# THE ONE READER OF THE INTEGRATION BRANCH AND THE ONE READER OF THE HANDOFF POINTER:
-# lib/plan.sh `plan_integration_branch` (the plan's header key) for `handoff` and `release-check`, and
-# lib/handoff.sh `handoff_pointer_of`/`handoff_default_of` for every reader of the run's handoff below.
-# close-out.sh calls the same two, so the verb and the closed form cannot read two branches or two files.
+# The one readers of the integration branch (lib/plan.sh) and of the run's handoff (lib/handoff.sh).
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/plan.sh"
 # shellcheck source=/dev/null
@@ -160,55 +56,29 @@ fi
 . "$BIONIC_LIB/resources.sh"
 . "$BIONIC_LIB/worktree.sh"
 . "$BIONIC_LIB/agents.sh"
-# `adopt` writes a `roster-state/v1` row, and `roster_row` is the one writer of that
-# shape — the same function hooks/dispatch-preflight.sh calls (spec AC-25, ledger D3).
+# `roster_row` is the one writer of a `roster-state/v1` row.
 . "$BIONIC_LIB/roster.sh"
-# THE ONE READER OF `## Tasks` (REQ-1e, spec §2 D3). The FILL arm takes its ready set
-# from here; this hook parses no plan table of its own.
+# The one reader of `## Tasks`: this hook parses no plan table.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/units.sh"
-# THE ONE COMPUTATION OF READINESS. The FILL arm
-# below asks `fill_ready_set` for the ids and `fill_step_token` for the step it asks them at,
-# and `fill_name` — which lived in this file — moved there with them. What that buys is a
-# SECOND reader: `payload/scripts/lib/stop.sh`'s fill duty computes the same set at the end
-# of every turn, so a turn that ends with rows ready is refused whether or not a tick fired
-# in it, and the two can never name different rows.
+# Readiness (`fill_ready_set`, `fill_step_token`): the stop wall's fill duty reads the same set.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/fill.sh"
-# THE GATE: `gate_room` is the one answer on width, asked once per
-# ready row (`fill_gate_width`, lib/fill.sh), and `gate_state` gives the tick its gate line.
-# Sourced softly, beside the want-list rather than in it: a hook copied outside the repo
-# resolves its libraries from a checkout that may not carry gate.sh yet, and the tick then says
-# the gate is unreadable and offers nothing, rather than failing to load at all.
+# Sourced softly: a hook copy whose library lacks gate.sh says the gate is unreadable rather than failing to load.
 bionic_need gate.sh gate_room
-# THE ONE PREDICATE FOR "TOO QUIET". `observe_class` classifies
-# a dispatched row `delivered`/`alive`/`idle` from two mtimes against the cadence the row's
-# own brief declared. Both readers in this file — the tick's row loop and `adopt`'s liveness
-# verdict — ask it, so the fleet holds one staleness arithmetic (a row against its cadence)
-# where it held four: this verb used to multiply a cadence
-# by a second multiplier of its own and the tick measured no cadence at all.
-# observe.sh also holds `parse_seconds`, the prose reader this file and its parts call.
+# `observe_class`, the one too-quiet predicate (a row against its own cadence), and `parse_seconds`.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/observe.sh"
-# THE RECORD'S FIELD READER, asked by name rather than reached through observe.sh: this file and its parts read a
-# roster row's field by `line_field` in the shell and `line_kv_of` in awk (lib/fields.sh).
+# A row's field: `line_field` in the shell, `line_kv_of` in awk.
 bionic_need fields.sh line_field_v
-# The clock's one home, asked by name: no hook lists it among the libraries it wants. `iso_now`, `iso_epoch`,
-# `epoch_iso` and `file_mtime` are its; `file_mtime` prints nothing for a path it cannot stat, so a reader that
-# needs a number writes `file_mtime <path> || echo 0`.
+# The clock: `iso_now`, `iso_epoch`, `epoch_iso`, `file_mtime`, which prints nothing for a path it cannot stat.
 bionic_need time.sh _time_epoch
-# THE PASTED POKER PATH. The STANDDOWN line and the
-# refusals print this script's path for a reader to paste; it is ONE shell
-# word, so a plugin root with a space pastes whole. refuse.sh's `refuse_shell_word` owns the rule.
+# POKER_WORD: this script's path as one shell word, for a reader to paste.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/refuse.sh"
 POKER_WORD="$(refuse_shell_word "${HOOK_DIR}/session-poker.sh")"
 
-# THE PERSON'S LEDGER AND ITS ONE SENDER. owed.sh keeps
-# what the person owes and sources notify.sh beside it: the tick opens and sends each GATE request
-# it raises, and approve and waive close the item their answer settles. NOT in
-# `BIONIC_LIB_WANT`, and sourced only when readable: a library without it (one older than this wave)
-# leaves every verb and every tick exactly as it was, so the ledger can never refuse a command.
+# The person's ledger, sourced softly: the tick opens and sends each gate request, approve and waive close one.
 bionic_need owed.sh owed_send
 # poker_owed_close <root> <key> <by> -> always 0, prints nothing: the answer verb closes the item.
 poker_owed_close() {
@@ -221,48 +91,19 @@ POKER_DECISION_SCHEMA="poker-tick/v1"
 # The default interval is the Patrol library's one constant, which every reader falls back to when `interval` refuses.
 POKER_INTERVAL_DEFAULT="${PATROL_INTERVAL_DEFAULT}s"
 
-# THE SHARED CONSTANT (S15, AC-26; research-code-map §2.c). hooks/landing-gate.sh is the one
-# ORIGINATOR of this marker — its own `swept_marker_write` owns the printf — and this file's
-# `adopt_copy_marker` (below) is the second appender, but it only ever RELAYS a line the
-# originator already wrote; it never computes one. Before this wave `adopt_copy_marker`
-# spelled the schema as a bare literal inside its own grep pattern rather than through a
-# named constant, which is exactly the shape research-code-map §2.c calls out as a hazard:
-# "the grep that finds both writers is `grep -rn 'landing-swept/v1' hooks/*.sh` — a
-# derivation that greps for the constant NAME misses the literal spelling". Both files now
-# carry a `SWEPT_SCHEMA=` line naming it, byte-identical, pinned in
-# tests/cross-gate-agreement.test.sh so the two spellings cannot drift apart unnoticed — the
-# same duplicated-but-pinned shape payload/scripts/lib/loader.sh's own block uses, for the
-# same reason: two separate hook processes have no shared memory to source a single
-# in-process constant from.
+# The schema hooks/landing-gate.sh writes and `adopt_copy_marker` relays; a suite holds the two lines equal.
 SWEPT_SCHEMA="landing-swept/v1"
 
-# THE TICK DIGEST. The digest file
-# holds what one tick carries to the next: a hash of what the tick decided (no timestamp enters
-# it), when that answer was first given, the decision band, and whether the turn's task list is behind
-# (`duty=owed|none`: advice since wave-31 T32, D6, which deleted the stop wall's task-list duty;
-# no wall reads it). A tick whose hash matches the file's prints one line.
+# The digest: a hash of the tick's decision, when that answer was first given, the band, and `duty=owed|none`,
+# which no wall reads. A tick whose hash matches prints one line.
 PATROL_DIGEST_SCHEMA="patrol-digest/v1"
-# THE HOLD'S REASON, AS EVERY FIX LINE PRINTS IT: a quoted
-# placeholder, so a line pasted as printed is one argument and never a redirect from a file
-# named `reason`. The stop wall's stand-down refusal prints the same words
-# (payload/scripts/lib/stop.sh `STANDDOWN_HOLDS`); tests/session-poker-2.test.sh §HOLD-fix pins
-# the three sites.
+# The hold's reason as every fix line prints it, quoted so a pasted line is one argument (lib/stop.sh
+# `STANDDOWN_HOLDS` prints the same words).
 HOLD_REASON_SLOT="'why it stays up'"
 
-# THE SCHEDULER KEEPS NO STATE ACROSS TICKS. There used to be a third sibling of the
-# stamp here — a `.holds` counter of consecutive holds, the one fact the tick carried from
-# one firing to the next, and the input to a halve-the-width recommendation that fired on
-# the second of them. Both are gone. Width is read at the gate at the moment of use
-# (`gate_room`, lib/gate.sh): the load over the last minute and the last
-# five, plus the work promised and not yet showing, against the machine's share — and a fact
-# nobody stores is a fact that cannot go stale. What the tick owes the operator is therefore a
-# REPORT of the gate, printed every tick, not advice to act on.
+# The scheduler keeps no state across ticks: width is the gate's answer at the moment of use.
 
-# `adopt`'s own schema, and the two numbers its report tail is cut with. The floor is what
-# separates a REPORT from the one-line sign-offs that usually follow it in an agent's
-# transcript ("done", "no task tools here"); the cap is what keeps a 40 KB report out of a
-# terminal the operator has to read. Both are display constants: no decision is taken from
-# either, so a bad guess costs legibility and never a wrong verdict.
+# adopt's schema, and the floor and cap its report tail is cut to: display constants that decide nothing.
 ADOPT_SCHEMA="poker-adopt/v1"
 ADOPT_TAIL_MIN=400
 ADOPT_TAIL_CAP=2000
@@ -277,15 +118,7 @@ die_run() { die "$1"; run_line "$2"; }  # <the refusal> <the command to type>
 run_last() { [ "$1" -eq 0 ] || [ -n "$RUN_SAID" ] || [ -z "$RUN_DEFAULT" ] || run_line "$RUN_DEFAULT"; }  # <exit status>
 trap 'run_last $?' EXIT
 
-# ONE EXIT CODE FOR EVERY ARGUMENT ERROR IN THIS FILE, AND IT IS 2. `bind` briefly had a 3
-# of its own (wave-session-bound-run S6, on the reading that a missing operand is the same
-# class as the missing session key the verb refuses ten lines on). It is not: the session key
-# is an ENVIRONMENT fact the caller cannot type, and 3 is what this file says about the
-# environment; an operand the caller left off the command line is a usage error like every
-# other usage error here, and one verb spelling it differently is a surface the operator has
-# to learn per verb. Reverted at S8 with the `USAGE_EXIT` indirection deleted with it —
-# tests/session-poker.test.sh 16g asserts the 2.
-# THE RELEASE APPROVAL CARD'S ONE LINE OF USAGE, said by `usage` and by `release-approval --help`, so the two cannot disagree.
+# Every argument error exits 2. RA_USAGE is the card's usage line, said by `usage` and `release-approval --help`.
 RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval card of the bound run: Bottom line, Goals, Tests, Reviews, Findings and Decisions; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
 usage() {  # [message]
   [ $# -gt 0 ] && die "$1"
@@ -358,8 +191,7 @@ usage() {  # [message]
 }
 
 [ $# -ge 1 ] || usage "a verb is required."
-# THE VERB'S OLD SPELLING IS REFUSED: the line after VERB is read, before both case blocks,
-# lib/alias.sh names the new one.
+# A verb's old spelling is refused; lib/alias.sh names the new one.
 VERB="$1"; shift
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
@@ -367,28 +199,13 @@ case "$VERB" in
   amend) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh amend <name> --files+ <path> --reason '<why>'" ;;
 esac
 if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run."; exit 1; fi
-# THE CARD'S OLD NAME. The card the autonomous half waits on was called by another name before it was the release approval
-# card, and the person's decision it asks for is the release's. The old verb still runs, as the new one, and says so once
-# on stderr. Pages already written carry the old stem and
-# tag, and the readers (`reply`, the situation report) go on reading them through this variable: it is the only place the
-# old name is spelled, so a sweep for it finds one line and a page written under it stays readable.
+# The card's old verb runs as release-approval and says so. RR_OLD_VERB is the one spelling of the old name, which
+# the readers of pages written under it use.
 RR_OLD_VERB="review-results"
 if [ "$VERB" = "$RR_OLD_VERB" ]; then die "$RR_OLD_VERB is now release-approval"; VERB="release-approval"; fi
 
-# `--report-only` IS THE ONE FLAG MOST VERBS TAKE, and `adopt` and `sweep` are the two that
-# take it — the same word for the same promise on both, so an operator who has learned it
-# once has learned it. `bind` is the ONE verb that takes an operand, and it is required.
-# Everything else keeps the old surface exactly — one word, nothing after it — so a stray
-# argument is still the usage error it always was rather than something silently ignored.
-#
-# `sweep` ALSO TAKES `--window` (REQ-9/D5's prune half, T9) — OPT-IN, never the default.
-# Without it, `sweep` still "answers 'clear what nobody can act on here', a question about
-# the directory rather than about a session anyone would have to name": PID-liveness alone,
-# every dead session's files gone in one pass, exactly as `tests/session-sweep.test.sh`
-# pins today (sections 1-6, none of which ever pass this flag — that suite is untouched by
-# this addition). WITH it, each dead session's OWN newest file must also be older than the
-# poker interval, or that one session — and only that one — is deferred and named in the
-# report; see the verb's own comments. The two flags combine freely, in either order.
+# `--report-only` (adopt, sweep) writes nothing; `--window` (sweep) defers a dead session whose newest file is
+# younger than the poker interval; `bind` takes one required operand. A stray argument is a usage error.
 ADOPT_REPORT_ONLY=no
 ADOPT_WHY=""
 SWEEP_REPORT_ONLY=no
@@ -406,11 +223,7 @@ case "$VERB" in
     case "$ADOPT_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "adopt --why takes one line, without a '|'." ;; esac
     ;;
   sweep)
-    # THE WORDING "at most one flag" IS PINNED VERBATIM (tests/session-sweep.test.sh
-    # §6.7, from when this verb took only one possible flag). Repeating either flag still
-    # refuses with that exact phrase — accurate under the wider surface too, read as "at
-    # most one of each" — so that pin holds unchanged; only a genuinely UNKNOWN flag or too
-    # many total tokens gets a different message.
+    # A repeated flag is refused as at most one flag, the wording tests/session-sweep.test.sh holds.
     if [ $# -gt 2 ]; then
       usage "sweep takes at most two flags, and at most one flag of each kind."
     fi
@@ -430,20 +243,13 @@ case "$VERB" in
     done
     ;;
   bind)
-    # THE OPERAND IS THE WHOLE POINT OF THE VERB, so its absence is a refusal rather than a
-    # default. `bind` with no plan cannot mean "unbind" — engagement owns writing `plan=none`
-    # and a verb that also unbound would give the marker a second writer with a second
-    # rule. It exits 2, this file's one code for an argument error, like every other verb.
+    # No operand is a refusal, never an unbind: engagement owns writing `plan=none`.
     if [ $# -ne 1 ] || [ -z "$1" ]; then
       usage "bind takes exactly one argument: the plan this session is working."
     fi
     BIND_ARG="$1"
     ;;
-  # THE SECOND (AND ONLY OTHER) TWO-OPERAND SHAPE (T-h; D11; REQ-10). `bind`'s comment above
-  # explains why one required operand is a refusal rather than a default; the same holds for
-  # both of these: `extend` with a name but no reason would ask the sweeper's verdict to
-  # explain itself out of nothing, and a default reason would make every extension look the
-  # same on a roster meant to say what the agent is actually doing.
+  # Both operands are required: an extension with no reason leaves the roster unable to say what the agent does.
   extend)
     if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
       usage "extend takes exactly two arguments: the name to re-open and the reason."
@@ -451,9 +257,7 @@ case "$VERB" in
     EXTEND_NAME="$1"
     EXTEND_REASON="$2"
     ;;
-  # THE THIRD, and for the same reason: a hold is an answer, and an answer with no reason is
-  # one the tick could not print back. A reason of only blanks is no reason
-  # either: the tick would print the hold with nothing after its dash (T27, review C3).
+  # A hold needs a reason holding more than blanks: the tick prints it back.
   hold)
     if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "hold takes exactly two arguments: the name to keep up and the reason."
@@ -461,13 +265,9 @@ case "$VERB" in
     HOLD_NAME="$1"
     HOLD_REASON="$2"
     ;;
-  # A RULING AND ITS READS. `rule` takes the writer and the text, which must
-  # hold something once blanks are gone: a ruling with nothing to say is nothing to deliver. `ruling-ack`
-  # takes the one id the push printed; `rulings` the writer whose rulings to read.
-  # `--words '<the user's words>'` quotes what the person typed: held to lib/said.sh
-  # `user_said` across the run's recorded sessions, and carried in the ruling as `words="…" session=<sid>`.
-  # `--files+ <path>` and `--suites+ <suite>`, each repeatable, are what the ruling grants: one event is both the
-  # ruling and the grant, and the writer's row is widened as `amend` widens it.
+  # rule <writer> <text>, the text holding more than blanks; ruling-ack the id the push printed; rulings the writer.
+  # --words quotes the person, held to lib/said.sh `user_said` and carried as `words="…" session=<sid>`. --files+
+  # and --suites+, each repeatable, are the grant: one event rules and widens the row as amend does.
   rule)
     RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""
     if [ $# -lt 2 ] || [ -z "${1//[[:space:]]/}" ] || [ -z "${2//[[:space:]]/}" ]; then
@@ -493,16 +293,12 @@ case "$VERB" in
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "rulings takes exactly one argument: the writer's roster name."
     RULE_WRITER="$1"
     ;;
-  # ONE OPERAND, THE ROW'S ID: the row is the edit's, written into the plan before the verb runs, and the verb reads it
-  # back. `--born` comes last and names what the row was born of, the one fact no cell holds: `review S<n> <on|off>`,
-  # the rating the reader wrote; `<record>#<n>[,<record>#<n>…]`, the findings it answers, their rating read from the
-  # record; `own`, the orchestrator's own call; or `regression:<suite>`, the suite whose regression red it fixes. A missing or malformed
-  # value is the usage error; whether the birth is admitted (fix-policy:, fix-cap:, the fourth fix on a component, a
-  # red the machine recorded behind a regression) is the verb's refusal (1).
+  # task-add <id>: the row an edit wrote first, read back. --born, last, names what it was born of: `review S<n>
+  # <on|off>`; `<record>#<n>[,…]`, the findings it answers; `own`; or `regression:<suite>`. A malformed value is
+  # the usage error; whether the birth is admitted is the verb's refusal (1).
   task-add)
     TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""
-    # `--drop` comes last too, with the person's words: why the row's work is no longer owed. The words are the fact, so
-    # none, or words a log line cannot hold (a bar, a line break), are the usage error.
+    # --drop, last, takes the person's words; none, or words holding a bar or a line break, is the usage error.
     case "${*: -1}" in --drop) usage "task-add: --drop takes the person's words: why the row's work is no longer owed." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--drop" ]; then
       TA_DROP="${*: -1}"
@@ -544,13 +340,9 @@ case "$VERB" in
     fi
     TA_ID="$1"
     ;;
-  # THE ONE VERB WITH REPEATABLE FLAGS. Each `--files+`,
-  # `--suites+` and `--reexec+` names ONE addition and may be given again; `--reason` is
-  # required, for the reason `extend`'s is — a roster meant to say why a contract changed
-  # cannot default that sentence. The additions are held newline-joined rather than in
-  # arrays: this file runs `set -u` under bash 3.2, where an empty array is unbound.
-  # A flag with no change flag at all is a usage error; a change the row already carries is
-  # the verb's own refusal (exit 1), because only the row can say so.
+  # amend: --files+, --suites+ and --reexec+ each add one and repeat; --reason is required. Additions are held
+  # newline-joined, since an empty array is unbound under set -u in bash 3.2. A change the row already holds is the
+  # verb's refusal (1).
   amend)
     if [ $# -lt 1 ] || [ -z "$1" ]; then
       usage "amend takes a name, then --files+/--suites+/--reexec+ additions and --reason."
@@ -559,8 +351,7 @@ case "$VERB" in
     AMEND_FILES=""; AMEND_SUITES=""; AMEND_NARROW=""; AMEND_RUNS=""; AMEND_REASON=""; AMEND_BY=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        # THE NARROWING IS ONE SET, SPELT --suites=<a,b> (comma-separated, as lands_on= is): the successor row holds
-        # exactly these, and the verb refuses a name the row does not hold, since that would be a widening.
+        # --suites=<a,b> narrows to exactly these; a name the row does not hold would widen it, and is refused.
         --suites=?*) AMEND_NARROW="${AMEND_NARROW}${1#--suites=}"$'\n'; shift ;;
         --suites=) usage "amend: --suites= takes the suites to keep, comma-separated." ;;
         --files+|--suites+|--reexec+|--reason|--by)
@@ -569,19 +360,13 @@ case "$VERB" in
           case "$1" in
             --files+)  AMEND_FILES="${AMEND_FILES}$2"$'\n' ;;
             --suites+) AMEND_SUITES="${AMEND_SUITES}$2"$'\n' ;;
-            # A RUN AS THE BRIEF MARKS IT. A brief writes a run
-            # between backticks, so `--reexec+ '`cmd`'` is the spelling a reader pastes; the span
-            # wraps each value in its own pair, and a kept pair made ``cmd`` — an empty entry either
-            # side and a repeat read as new. One matched pair comes off here, so the marked and the
-            # bare spelling are one addition.
+            # One matched pair of backticks comes off, so the brief's marked spelling and the bare one are one.
             --reexec+)
               _am_r="$2"
               case "$_am_r" in \`?*\`) _am_r="${_am_r#\`}"; _am_r="${_am_r%\`}" ;; esac
               AMEND_RUNS="${AMEND_RUNS}${_am_r}"$'\n' ;;
             --reason)  AMEND_REASON="$2" ;;
-            # WHO WIDENED IT. The Bash wall's arm A
-            # admits a writer's Files amend of its own roster row and stages the call with
-            # `--by writer`; this verb cannot see its caller, so the flag is how the row says who.
+            # --by names who widened the row: the Bash wall stages a writer's own Files amend with `--by writer`.
             --by)
               [ "$2" = writer ] || usage "amend: --by takes only writer, and got $2."
               AMEND_BY="$2" ;;
@@ -642,16 +427,13 @@ case "$VERB" in
     done
     PV_KEY="$1"; PV_CHECK=1
     ;;
-  # THE REPLY TO THE RELEASE APPROVAL CARD. One operand: the user's reply to the page `release-approval` rendered, verbatim.
-  # Its words, and whether the user typed them, are the verb's own refusals (1).
+  # reply <the user's reply>: its words, and whether the user typed them, are the verb's refusals (1).
   reply)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } \
       || usage "reply takes exactly one argument: the user's reply to the release approval card, verbatim."
     RP_TEXT="$1"
     ;;
-  # THE RELEASE APPROVAL CARD. `--preview` once, `--against <key>` any number of times, at most one plan; `--help` says the
-  # verb's usage line and exits 0 before anything else is read. A key's shape is the usage error (2); whether it names
-  # anything on the page is the verb's own refusal (1).
+  # A key's shape is the usage error (2); whether it names anything on the page is the verb's refusal (1).
   release-approval)
     RR_PREVIEW=no; RR_AGAINST=""; RR_ARG=""
     while [ $# -gt 0 ]; do
@@ -669,10 +451,7 @@ case "$VERB" in
       shift
     done
     ;;
-  # THE APPROVAL VERB. Two operands, both required: the name a row
-  # reads as `approval:<name>`, in the grammar `units_validate` admits there, and the user's
-  # reply, verbatim. The name's shape is checked here, by the ASCII letters spelled out (a range
-  # is a collation range under a UTF-8 locale; wave-24 T29); the reply's is the verb's own refusal.
+  # The name's letters are spelled out: a range is a collation range under a UTF-8 locale.
   approve)
     if [ $# -lt 2 ] || [ $# -gt 3 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "approve takes the approval's name, the user's reply, verbatim, and optionally why."
@@ -685,18 +464,17 @@ case "$VERB" in
     esac || usage "approve: '$1' is not an approval name: a letter or a digit, then letters, digits, '.', '_' or '-'; or copy:<12-hex>."
     AP_NAME="$1"; AP_REPLY="$2"; AP_WHY="${3:-}"
     ;;
-  # THE PERSON'S WORD ON A CHANGED RUN: one operand, their words as typed, holding something once blanks are gone.
+  # One operand, holding more than blanks.
   accept|abandon)
     [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "$VERB takes one argument: the person's words, quoted, as they typed them."
     SW_WORDS="$1"
     ;;
-  # THE PERSON'S WORD MOVES THE JUDGE: their words as typed, then optionally the commit, the working head when none.
+  # Their words, then optionally the commit, the working head when none.
   check-from)
     [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "${1//[[:space:]]/}" ] || usage "check-from takes the person's words, quoted, as they typed them, and optionally a commit the working head holds."
     CF_WORDS="$1"; CF_AT="${2:-}"
     ;;
-  # THE USER'S ORDER. One operand: the user's words, which must hold something once blanks are gone,
-  # or the word lift, which ends the open order.
+  # The user's words, holding more than blanks, or lift, which ends the open order.
   order)
     OR_WORDS=""; OR_LIFT=""
     if [ $# -eq 1 ] && [ "$1" = lift ]; then
@@ -707,24 +485,18 @@ case "$VERB" in
       usage "order takes one argument: the user's words, quoted, or lift to end the open order."
     fi
     ;;
-  # TWO OPERANDS AND NO THIRD: the kind and the evidence. The head is the
-  # one the evidence names, held against the working branch's checkout, never typed, so a
-  # head on the command line is the usage error, not a value. A READING adds
-  # two flags, both or neither, to a review proof only: `--question <q> --reader <name>`, in
-  # either order. Without them a review proof is 1.11.0's, so a plan built under it still works.
+  # proof-add <kind> <evidence>: the head is the one the evidence names, never an operand. A review may add
+  # `--question <q> --reader <name>`, both or neither, in either order.
   proof-add)
     PF_USAGE="proof-add takes two arguments, <regression|point|review|task|walk> <evidence path under record/>, and for a review two flags more: proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name> (the head is the one the evidence names, the head= line of a run log or the end of the reviewed: a..b line of a review, never an operand); proof-add regression takes one log or several, proof-add regression <log> [<log>…], each opening head=<40-hex> dirty=0 and ending rc=0; proof-add walk <record> [--environments <name>[,<name>…]] takes the walk's record, its head the one its head: line names, else the working head, and the environments it covered; or proof-add inherited <suite file name>, which runs that suite at the plan's base-sha: in a scratch tree."
     if [ $# -lt 2 ] || [ -z "$1" ] || [ -z "$2" ]; then usage "$PF_USAGE"; fi
-    # SEVERAL LOGS ON ONE LINE: a floor may be the logs of several runners, each its own
-    # operand after the first, newline-joined in PF_EVIDS (a path holding a line break is refused below, by name).
+    # Several logs, each its own operand, newline-joined in PF_EVIDS.
     PF_KIND="$1"; PF_EVID="$2"; PF_EVIDS="$2"; PF_QUESTION=""; PF_READER=""; PF_ENVS=""; shift 2
-    # THE KIND'S OLD SPELLING IS REFUSED: no proof line is written.
     if declare -F alias_gone >/dev/null 2>&1 && alias_gone proof-kind "$PF_KIND"; then die "REFUSED — $ALIAS_GONE_SAID. No proof was written."; exit 1; fi
     while [ $# -gt 0 ]; do
       case "$1" in
         --question) [ $# -ge 2 ] && [ -n "$2" ] && [ -z "$PF_QUESTION" ] || usage "$PF_USAGE"; PF_QUESTION="$2"; shift 2 ;;
         --reader)   [ $# -ge 2 ] && [ -n "$2" ] && [ -z "$PF_READER" ] || usage "$PF_USAGE"; PF_READER="$2"; shift 2 ;;
-        # The environments a walk covered are a field of its proof: the walk is what covers them.
         --environments) [ $# -ge 2 ] && [ "$PF_KIND" = walk ] && [ -z "$PF_ENVS" ] || usage "$PF_USAGE"
           case "$2" in ''|*[!A-Za-z0-9._,\ -]*) usage "$PF_USAGE" ;; esac; PF_ENVS="$2"; shift 2 ;;
         -*|'') usage "$PF_USAGE" ;;
@@ -737,17 +509,13 @@ $1"; shift ;;
     if [ -n "$PF_QUESTION$PF_READER" ]; then
       { [ -n "$PF_QUESTION" ] && [ -n "$PF_READER" ] && [ "$PF_KIND" = review ]; } || usage "$PF_USAGE"
     fi
-    # INHERITED TAKES A SUITE'S FILE NAME: a word of letters, digits, `.`, `_` and `-`, so
-    # the line it writes and the path it runs hold nothing else.
+    # inherited takes a suite's file name, so its line and the path it runs hold nothing else.
     if [ "$PF_KIND" = inherited ]; then
       case "${PF_EVID##*/}" in ''|*[!A-Za-z0-9._-]*) usage "$PF_USAGE" ;; esac
     fi
     ;;
-  # THE WAIVER VERB. Two operands, both required: the reading question and the
-  # user's reply, verbatim. The question's membership and the reply's shape are the verb's own
-  # refusals (1), as proof-add's question is; a missing or blank operand is the usage error.
-  # A CRITERION IS WAIVED BY THE SAME VERB: its id where the question goes, the user's words, and optionally why, which
-  # the release approval card's reply passes.
+  # waive <question|AC-id> <reply> [<why>]: a missing or blank operand is the usage error; whether the question is
+  # one, and the reply's shape, are the verb's refusals (1).
   waive)
     WV_WHY_RAW=""
     case "${1:-}" in
@@ -760,14 +528,9 @@ $1"; shift ;;
     fi
     WV_Q="$1"; WV_REPLY="$2"
     ;;
-  # FOUR OPERANDS: the finding (`<record>#<n>`), where it goes (defer or fix), the
-  # user's words as typed and why. A missing or blank operand, another direction or an id of another
-  # shape is the usage error; whether the words stand in a typed prompt is the verb's own refusal (1).
-  # OR THREE: the finding, `fixed`, and the row that fixed it, `T<n>`; words or a why
-  # after it are the usage error. Whether the plan's table carries the row is the verb's own refusal (1).
-  # `carried` takes the same three: the finding stays open and closes when the named row lands. A move to defer
-  # takes a fifth, the deferral's one changelog sentence, a field of the move's event. `stated` takes the sentence alone:
-  # the orchestrator's, written before the release card, so it takes no words and moves nothing.
+  # finding-move <record>#<n> defer|fix <words> <why> [<changelog sentence>], on words the person typed (else 1);
+  # fixed|carried <row>, the row that fixed it or whose landing closes it; stated <sentence>, which moves nothing.
+  # Any other shape is the usage error; a row the table does not carry is the verb's refusal (1).
   finding-move)
     FM_USAGE="finding-move takes <record>#<n>, defer or fix, the user's words as typed, and why, and for defer optionally its changelog sentence; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
     FM_ROW=""; FM_SENT_RAW=""
@@ -792,24 +555,18 @@ $1"; shift ;;
     FM_ID="$1"; FM_TO="$2"; FM_RAW="${3:-}"; FM_WHY_RAW="${4:-}"
     [ -z "$FM_ROW" ] || FM_RAW=""
     ;;
-  # NO OPERAND: the range is the verb's own, from the last release to the working
-  # head, so a base typed on the command line is the usage error, as a head is for proof-add.
+  # No operand: the range is the last release to the working head.
   release-check)
     [ $# -eq 0 ] || usage "release-check takes no arguments: it runs from the nearest tag reachable from the plan's integration-branch that is a proper ancestor of the working head (else its base-sha) to that head."
     ;;
-  # NO OPERAND: the command is the project's regression-command:, else its tests/run.sh, and the head is the working
-  # one. Its flags, --starter, --reason and --point, are the verb's own to read and refuse (hooks/poker/proof.sh
-  # poker_verb_regression_run), so they pass through.
+  # The command is the project's regression-command:, else tests/run.sh; the verb reads and refuses its own flags.
   regression-run) : ;;
-  # THE WATCH FORM (`--watch`): tick runs one pass for the watcher and interval prints the watch's period; each takes
-  # that one flag or nothing.
+  # Each takes `--watch` or nothing.
   tick|interval)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --watch ]; } || usage "$VERB takes no arguments, or --watch."
     ;;
   duty|marker) [ $# -eq 0 ] || usage "$VERB takes no arguments." ;;
-  # THE MACHINE'S SHARE. No operand prints it; a share and `reserve=<cores>`
-  # set theirs, together or one at a time. A value's own shape is the verb's refusal; a third operand, or the
-  # same one twice, is the usage error.
+  # A third operand, or one given twice, is the usage error; a value's shape is the verb's refusal.
   share)
     [ $# -le 2 ] || usage "share takes at most two arguments: the share to set, 1 to 100, and reserve=<cores>."
     SH_SET=no; SH_ARG=""; SH_RSET=no; SH_RES=""
@@ -822,14 +579,11 @@ $1"; shift ;;
       esac
     done
     ;;
-  # ONE OPTIONAL FLAG AND ONE OPTIONAL OPERAND, IN EITHER ORDER: `--rows`
-  # adds a line per landed row; `<plan>` names the run, for a caller with no
-  # binding left (close-out writes its continuation after its tmp is wiped).
+  # `--rows` and `<plan>`, in either order: the plan serves a caller whose binding is gone.
   release-note) : ;;
   landing-report)
     LR_ROWS=no; LR_HH=no; LR_SC=no; LR_ARG=""; LR_SINCE=""; LR_UNTIL=""
-    # A window end is an ISO-UTC instant, the shape every source the count places carries; any other value is the
-    # usage error, so a typo never reads as an open end.
+    # A window end is an ISO-UTC instant; any other value is the usage error, never an open end.
     while [ $# -gt 0 ]; do
       _lr_a="$1"; shift
       case "$_lr_a" in
@@ -851,10 +605,8 @@ $1"; shift ;;
     [ "$LR_SC" = no ] || { [ "$LR_ROWS" = no ] && [ "$LR_HH" = no ]; } || usage "landing-report takes --scorecard alone, with at most one plan."
     { [ -z "$LR_SINCE" ] && [ -z "$LR_UNTIL" ]; } || [ "$LR_HH" = yes ] || usage "landing-report takes --since and --until only with --hand-holds: they bound its window."
     ;;
-  # THE SITUATION REPORT. `sitrep [--line] [<plan>]` prints the fact sheet, or with --line the watch's status;
-  # `sitrep card [<plan>]` draws the card from the sheet and the judgment on stdin. The plan, when named, is the one
-  # operand; without it, the session's bound run, as landing-report's. `card` with --line, any other flag or a second
-  # operand is a word the verb does not know: the usage error (2).
+  # sitrep [--line] [<plan>]: the fact sheet, or the watch's status line; sitrep card [<plan>]: the card from the
+  # sheet and the judgment on stdin. Without a plan, the bound run. Any other word is the usage error (2).
   sitrep)
     SR_LINE=no; SR_CARD=no; SR_ARG=""; _sr_n=0; _sr_first=""
     if [ "${1:-}" = card ]; then SR_CARD=yes; shift; fi
@@ -867,8 +619,7 @@ $1"; shift ;;
     done
     [ "$_sr_n" -le 1 ] || usage "sitrep: unknown word '$(printf '%s' "${_sr_first:0:24}" | tr -d '[:cntrl:]')'; it takes card or --line, and at most one plan."
     ;;
-  # THE RUN VERB. `stop-run` takes ONE operand: a roster row's name, a run id (`run=` as
-  # the shim printed it), or a run's log path; and `--report-only`, the promise that word makes on adopt and sweep.
+  # stop-run <name|run id|log path> [--report-only].
   stop-run)
     SR_ARG=""; SR_REPORT_ONLY=no; SR_WHY=""; SR_MACHINE=""
     while [ $# -gt 0 ]; do
@@ -882,15 +633,13 @@ $1"; shift ;;
     done
     [ -n "$SR_ARG" ] || usage "stop-run takes the name of a roster row (or a run id, or a gate request id) whose run to stop."
     case "$SR_WHY" in *$'\n'*|*$'\r'*|*'|'*) usage "stop-run --why takes one line, without a '|'." ;; esac
-    # A person's stop is an act by hand, and an act by hand says why; so does a machine caller, whose stop is no hand
-    # act (--machine). A report sends nothing and needs none.
+    # A stop by hand, or by a --machine caller, says why; a report sends nothing and needs none.
     case "$SR_REPORT_ONLY:$SR_WHY" in
       yes:*|*:*[![:space:]-]*) ;;
       *) die "REFUSED — stop-run stops a run by hand, and says why: --why '<what went wrong, what the tool lacked>'. Nothing was stopped."; exit 2 ;;
     esac
     ;;
-  # THE HANDOFF DOCUMENT. At most one operand, the purpose: what the next session is for, in words. The composed
-  # sections come on stdin, never as flags; any flag is the usage error (2).
+  # At most one operand, the purpose; the sections come on stdin, and a flag is the usage error (2).
   handoff)
     HO_ARG_PATH=""
     while [ $# -gt 0 ]; do
@@ -901,8 +650,7 @@ $1"; shift ;;
       esac
     done
     ;;
-  # THE ONE DOOR. One operand: the handoff file, absolute, project-root-relative or
-  # docs-root-relative. Whether it is one, and whether the plan it names is there, are the verb's refusals.
+  # The handoff file, absolute or relative to the root or the docs root; what it names is the verb's refusal.
   resume)
     { [ $# -eq 1 ] && [ -n "$1" ]; } || usage "resume takes exactly one argument: the handoff file, as in: resume .bionic/docs/record/<wave>/handoff.md."
     RS_ARG="$1"
@@ -924,14 +672,12 @@ $1"; shift ;;
       DC_RULE="$2"; DC_REPLY="$3"
     elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', or rule D<n> '<reply>'."; fi
     ;;
-  # THE BRIEF, RENDERED WHOLE. The plan row's id, then the name its agent is dispatched under (the fill's name for
-  # the row when left out); the id's shape, the name's, and whether the plan has the row are the verb's refusal (1).
+  # brief <row> [<name>]: the shapes, and whether the plan has the row, are the verb's refusal (1).
   brief)
     { [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ]; } || usage "brief takes the plan row's id and, optionally, the name its agent is dispatched under, as in: brief T2 w01-T2."
     BRF_ID="$1"; BRF_NAME="${2:-}"
     ;;
-  # ONE VERB STARTS A ROW: the row's id, optionally the name its agent is dispatched under (the fill's name when left
-  # out), and --role for a row whose cells name none.
+  # start <id> [<name>] [--role <role>], the role for a row whose cells name none.
   start)
     ST_ID=""; ST_NAME=""; ST_ROLE=""
     ST_USAGE="start takes the plan row's id, optionally the name its agent is dispatched under, and --role <role> once, as in: start T7 w01-T7 --role bionic:critic."
@@ -943,8 +689,7 @@ $1"; shift ;;
     done
     [ -n "$ST_ID" ] || usage "$ST_USAGE"
     ;;
-  # THE DEBT LEDGER. A subcommand, its operands, and at most one
-  # plan last, which names the run as landing-report's does; without it, the session's bound run.
+  # debt <subcommand> <operands> [<plan>]; without a plan, the session's bound run.
   debt)
     DEBT_SUB="${1:-}"; [ $# -eq 0 ] || shift
     DEBT_A=""; DEBT_B=""; DEBT_C=""; DEBT_PLAN_ARG=""
@@ -963,8 +708,7 @@ $1"; shift ;;
                DEBT_PLAN_ARG="${1:-}" ;;
       *) usage "debt takes add, adopt, touched, burn, sites or list." ;;
     esac
-    # `touched` takes every concept of one dispatch in its one operand, blank-separated, so the run is read once for all
-    # of them; no concept holds a blank, so the list is unambiguous. Every other operand but the sites is one word.
+    # `touched` takes one dispatch's concepts blank-separated, so the run is read once; no concept holds a blank.
     case "$DEBT_SUB" in
       add|adopt) : ;;
       touched) case "$DEBT_A" in *'|'*|*'	'*) usage "a debt concept is one word, with no | in it; touched takes several, blank-separated." ;; esac
@@ -975,56 +719,24 @@ $1"; shift ;;
   *) usage "unknown verb: $VERB" ;;
 esac
 
-# ---------------------------------------------------------------- portable facts
-#
-# The clock, a path's modified time, a field by key and the prose parser are the libraries' (lib/time.sh,
-# lib/fields.sh, lib/observe.sh), each loaded above before any verb runs. `now_epoch` stays here: it reads the
-# machine's clock, never a suite's pinned one, which lib/time.sh's `time_now` follows.
+# -- portable facts. now_epoch reads the machine's clock, never a suite's pinned one.
 
 now_epoch() { time_local -1 %s; }
 
-# Whether a versioned pipe-delimited line CARRIES a key at all — present-and-empty and absent
-# are different rows to a by-key reader, and `line_field` returns "" for both. This is a
-# SUBSTRING PRESENCE test, not a row assembler: §S13.4 (tests/cross-gate-agreement.test.sh)
-# now discriminates the two by shape — an assembler's `=...|<key>=$` against a presence
-# test's `*"|<key>="*` — so `$2` staying a parameter here is ordinary genericity across the
-# six callers, not a runtime-joined literal kept to dodge a blunter pin (that dodge, needed
-# before §S13.4 could tell the two shapes apart, is gone — REQ-13, wave-19 T9).
+# row_has_key: whether the line carries <key> at all, since present-and-empty and absent differ.
 row_has_key() {  # <line> <key>
   case "|$1" in *"|$2="*) return 0 ;; esac
   return 1
 }
 
-# The fold is lib/fields.sh `line_field_clean`'s reading on a value of valid characters, and stays in builtins: the
-# library's pipeline starts three processes a value, and its `tr` drops what follows a byte the locale cannot read.
+# clean <value> [<field>]: lib/fields.sh `line_field_clean`'s fold, in builtins, with no process per value.
 clean() {  # <value> [<field name>]
   local out="${1//[[:cntrl:]|]/ }"
   while :; do case "$out" in *"  "*) out="${out//  / }" ;; *) break ;; esac; done
   out="${out# }"; out="${out% }"
-  # THE CUT IS PER-FIELD, NOT UNIVERSAL (REQ-9, carry-over P2). Every caller still gets
-  # control characters and `|` folded to spaces — that half of this function is unchanged
-  # and applies with no exception. What used to be unconditional is the trailing
-  # 400-character cut: the LIST-valued fields (`ROSTER_LIST_FIELDS`, payload/scripts/lib/roster.sh,
-  # named once: wave-37 T7, D11, which added `questions=` and `claims=` to the four it used to name
-  # here) are space- or comma-joined sets (S13's suite-allowance wall and the brief's declared budget), and a
-  # dispatch touching enough files or naming enough suites overflows 400 characters on a
-  # perfectly ordinary brief — the cut then silently drops suites off the end, which is a
-  # budget the wall never agreed to and the operator never asked for. Every OTHER field
-  # (name, deliverable, progress, waiver, …) is prose or a path, where a length this
-  # generous is already more than any real value needs, so the cut stays for them. Callers
-  # that pass no field name (every one but the two below) get today's behaviour exactly.
-  # AND `re_executes=` IS DECODED, NOT JUST UNCUT (T4, REQ-7/D4). This function reads a
-  # field off a roster row that `adopt_write_row` then hands back to `roster_row`, and the
-  # row stores the declared runs percent-encoded (`payload/scripts/lib/roster.sh`, which
-  # owns that encoding and carries the reasoning). Plain in memory, encoded on disk: the
-  # value goes back to the writer as the brief spelled it and the writer encodes it again,
-  # so the row this hook appends is byte-identical to the row it read. Decoding without
-  # that symmetry would put a raw pipe on the line and forge a segment; re-encoding an
-  # already-encoded value would turn `%7C` into `%257C` and hand a resumed agent a budget
-  # holding a command no shell could run. It joins the two LIST-valued fields in skipping
-  # the cut for the reason they do — a declared run is a command, and a command cut at 400
-  # characters is a budget entry nothing can ever equal — and because a cut landing inside
-  # an escape would decode into garbage.
+  # Control characters and `|` fold to spaces. The 400-character cut skips the list fields (`ROSTER_LIST_FIELDS`),
+  # whose sets overflow it on an ordinary brief, and `re_executes=`, which is decoded: the row stores it encoded and
+  # `roster_row` encodes it again, so the row written back equals the row read.
   case "${2:-}" in
     re_executes)
       out="${out//\%7C/|}"
@@ -1037,31 +749,13 @@ clean() {  # <value> [<field name>]
   esac
 }
 
-# clean_whole <value> -> clean's fold with no 400-character cut. A LIBRARY'S OWN REFUSAL or a sentence
-# naming a list (wave-30 T13: `proof-add floor` names the suites a later change owes) is list-valued
-# like `files=`, and the cut would drop the very suites it names. clean() itself stays the sweeper's
-# body, code for code, so this asks the uncut arm clean already has for list fields rather than adding
-# a field name only this copy knows.
+# clean_whole <value> -> the fold with no cut, so a refusal or a sentence naming a list keeps every name.
 clean_whole() { clean "$1" files; }
 
-# ---------------------------------------------------------------- the pinned root
-#
-# `project_root` in payload/scripts/lib/root.sh is the one resolver: it walks for the
-# `.bionic` ancestor before git, and maps a linked worktree onto its main repository, so a
-# worktree cwd never reads an empty roster and DISARMs. Every call site below passes "$PWD"
-# and takes the library's answer; nothing here re-derives it.
+# -- the root: `project_root` (lib/root.sh) is the one resolver, and every call passes "$PWD".
 
-# ---------------------------------------------------------------- the interval knob
-#
-# `poker-interval:` in <project>/.bionic/config.yaml — the exact convention
-# hooks/context-spend.sh (`docs-root:`) and hooks/canonical-sdlc-governing-skill.sh
-# (`docs-root:`, `rigor-floor:`) already use: a project-scoped key, grep'd and sed-stripped,
-# never a YAML parser. ASSUMPTION (logged to the plan, S2): this is the first CONSUMER of
-# that convention outside canonical-sdlc's own hooks; no config.yaml ships by default, so an
-# absent file or an absent key both read as the documented default, 20m — a knob nobody has
-# touched behaves as if it were never added. A malformed override REFUSES rather than
-# silently falling back to the default, matching this repo's "refuse, never guess" posture
-# everywhere else a prose value is read (parse_seconds itself, the two hooks above).
+# -- the interval: `poker-interval:` in .bionic/config.yaml, grepped, never parsed as YAML. Absent reads as the
+# default; a malformed value refuses rather than falls back.
 poker_interval_seconds() {
   local repo cfg raw ov
   repo="$(project_root "$PWD")"
@@ -1076,10 +770,8 @@ poker_interval_seconds() {
   parse_seconds "$raw"
 }
 
-# `watch-interval:` in the same file, by the same convention: the watcher's period, seconds on stdout. Absent, it is
-# WATCH_INTERVAL_DEFAULT (lib/patrol.sh). rc 1: the value cannot be read as a duration, or reads as none. rc 2: it is
-# above WATCH_INTERVAL_MAX, and the seconds it reads as are printed so the refusal can name them; a period the
-# ceiling refuses is never taken, since a watch that looks less often than the Patrol it replaces is a slower eye.
+# poker_watch_interval_seconds -> `watch-interval:` in seconds, WATCH_INTERVAL_DEFAULT when absent. rc 1: unreadable,
+# or none; rc 2: above WATCH_INTERVAL_MAX, its seconds printed for the refusal.
 poker_watch_interval_seconds() {
   local repo cfg raw ov secs
   repo="$(project_root "$PWD")"
@@ -1098,15 +790,9 @@ poker_watch_interval_seconds() {
   [ "$secs" -le "$WATCH_INTERVAL_MAX" ] || return 2
 }
 
-# ---------------------------------------------------------------- shared by the parts
-#
-# The helpers more than one part calls. They live here, beside the common facts above, so that no two parts call
-# each other both ways; each keeps the text that explained it where it was written.
+# -- shared by the parts
 
-#
-# The physical root of this cwd's project: the one the roster, the digest and the running tick's
-# record sit under, so a tick inside a worktree writes beside the main repository's roster, never
-# beside a copy of its own.
+# The physical root of this cwd's project: a tick in a worktree writes beside the main roster.
 tick_state_root() {  # -> absolute path, or rc 1
   local real
   real="$(cd "$(project_root "$PWD")" 2>/dev/null && pwd -P)"
@@ -1114,16 +800,12 @@ tick_state_root() {  # -> absolute path, or rc 1
   printf '%s' "$real"
 }
 
-# THE .bionic/tmp WRITE GUARD, one copy for both of this script's writers — the Patrol
-# stamp below and the adopted row further down. It was written inline in the stamp writer
-# and is a function now because a second writer arrived (epic-20 W1 B-1): a guard this
-# specific, copied by hand into a second call site, is a guard that drifts.
+# The .bionic/tmp write guard both writers share.
 tmp_dir_ok() {  # <.bionic/tmp path> -> 0 safe to write in, 1 refuse
   local d="$1" _repo _target _common _root
   case "$d" in */.bionic/tmp) : ;; *) return 1 ;; esac
   if [ -L "${d%/tmp}" ]; then
-    # The spawned-worktree link (.bionic -> main checkout's) is trusted only when its
-    # target resolves inside this same repo — mirrors stop-guard's _bionic_symlink_in_repo.
+    # The spawned worktree's .bionic link is trusted only when its target is inside this repo.
     _repo="${d%/.bionic/tmp}"
     _target="$(cd "${d%/tmp}" 2>/dev/null && pwd -P)" || return 1
     _common="$(git_common_dir "$_repo")" || return 1
@@ -1149,91 +831,22 @@ session_transcript() {  # <session-id> -> path on stdout, nonzero if none
   return 1
 }
 
-# ---------------------------------------------------------------- the run's own state
+# -- the run's own state
 #
-# WHAT THE TICK COULD NOT SEE UNTIL NOW. `open == 0` is not "this run is finished" — it is
-# "nothing is dispatched at this instant", which is equally the gap between two batches of a
-# live wave: every writer of one task landed, the next task not yet briefed. DISARM is
-# terminal by doctrine (skills/canonical-sdlc/SKILL.md §Dispatch: "DISARM also ends the
-# Patrol"), so taking it in that gap ended the supervision of a run with days of work left,
-# silently, and the next stretch of the wave ran unwatched. That is measured on this repo's
-# own epic-20 W1 dogfood, not projected (the idea file's §B-4). The roster cannot tell the
-# two states apart, because a finished run and a mid-wave lull spell the same zero.
+# No open row is no proof the run is finished: a lull between batches spells the same zero, and DISARM ends the
+# watch. So DISARM also needs the plan to say it is delivered, after this session bound. Every doubt answers `open`:
+# a wrong `open` costs a watch over a finished run, a wrong `delivered` ends a live run's supervision.
 #
-# THE PLAN CAN. A canonical-sdlc run publishes where it is in one line of its own plan, and
-# it says it is FINISHED in exactly one way: `current: 9` with a `Step 9:` line carrying
-# `delivered:`. So the tick takes ONE plan read, bounded to those two fields (D3, Chris
-# 2026-08-30), and DISARM now requires the RUN to say it is delivered rather than the roster
-# merely being quiet. Everything else the plan holds is none of the tick's business.
-#
-# THE READ IS THE LIBRARY'S, AND THERE IS NO SECOND ONE. `docs_root` and `active_plan` in
-# payload/scripts/lib/run.sh answer "which *.md answers for this run" for the whole fleet.
-# Its candidate filter is the unfenced `## SDLC State` marker, and the read translates line
-# endings rather than deleting them: an unfiltered read lets a marker-less *.md that is newest
-# under plans/ win, `current:` parse empty, and a tick DISARM off a scrap file.
-#
-# FAIL DIRECTION IS `open`, without exception. No project root, no docs root, no plan, an
-# unreadable plan, a plan whose `current:` will not parse, a `current: 9` with no
-# `delivered:`, a delivery this session cannot place in time (no binding record), and a
-# delivery that PREDATES this session's binding — every one of them answers `open`, and `open`
-# never DISARMs. A wrong `open` costs a watch that keeps passing over a finished run until its
-# day ends; a wrong `delivered` costs the silent, terminal end of supervision over a
-# live wave, which nothing recovers. The asymmetry is the whole design.
-
-# CRLF and CR-only line endings TRANSLATED, never deleted: a deleted CR would join two
-# lines into one and hand `current:` a value that was never written. That text utility is
-# `normalize_newlines`, payload/scripts/lib/run.sh's, sourced above every reader below; it
-# takes a file argument or reads stdin.
-
-# THE TWO FIELDS, AND NOTHING ELSE. `current:` and the `Step 9:` line are read out of the
-# fence-aware `## SDLC State` section exactly as the evidence gate reads them, so a plan
-# documenting the schema inside a ``` example cannot answer for the run.
-#
-# The `why` half is not decoration: it is the whole content of the QUIET line this feeds. A
-# tick that says "no open row, but the run is not delivered" and stops there tells its reader
-# nothing they can act on, and the reader is a model deciding whether the Patrol is broken.
-# ---------------------------------------------------------------- whose run is this?
-#
-# THE TICK HAS TWO PLAN READERS — the run-state read below and the FILL scheduler's budget
-# and task table — and before wave-session-bound-run both asked the ROOT: `active_plan`, the
-# newest plan carrying an unfenced `## SDLC State`. A root with two runs in it has one newest
-# plan and two sessions, so one of them was always reading the other's run: the session whose
-# run was mid-flight DISARMed off the neighbour's close-out, and the session whose run had
-# closed kept ticking off the neighbour's open plan (spec AC-1, AC-6).
-#
-# ONE RESOLUTION, TWO CONSUMERS, ONE ANNOUNCEMENT. Both readers call this and it answers
-# once — `session_run` is a find over the docs tree and the announcement is a fact about the
-# tick, not about the site that asked. Saying it twice would read as two resolutions.
-#
-# WHAT EACH VERDICT MEANS HERE (payload/scripts/lib/run.sh:414):
-#   bound-open <p>    this session's own run, and it is open        -> p, open
-#   fallback <p>      no binding, and the root has an open run that is somebody's: said out
-#                     loud with how to bind, and acted on by nothing -> no plan, NOT open
-#   bound-closed <p>  this session's own run, and it has closed     -> p, NOT open
-#   bound-unreadable <p>  its own run's plan is there, unreadable   -> p, OPEN=unreadable:
-#                     named, never "no open run"; run_state keeps the Patrol (doubt is open)
-#                     and the scheduler fills nothing from a plan it cannot read
-#   none              no binding and no open run in the root        -> today's newest plan,
-#                                                                      NOT open
-#
-# THE `none` ARM IS WHY THIS IS NOT A ONE-LINE SUBSTITUTION. `session_run` answers `none`
-# when there is no binding AND `active_run` has nothing — which is exactly the state a
-# DELIVERED run leaves behind, and exactly the state the tick has to read a plan in to decide
-# DISARM at all. Taking `none` as "no plan" would make DISARM unreachable for every unbound
-# session in the fleet, so the arm falls back to `active_plan` — the same call this function
-# made before the wave, on the one path where the wave has nothing to say. For an unbound
-# session the pair (plan, open) this sets is therefore identical to (`active_plan`,
-# `active_run` succeeded) at every input: today's behaviour, verbatim.
+# resolve_run: this session's run, from lib/run.sh `session_run`, for the tick's two plan readers:
+#   bound-open <p>        p, open
+#   fallback <p>          another session's open run, announced with how to bind and acted on by nothing; no plan
+#   bound-closed <p>      p, not open
+#   bound-unreadable <p>  p, OPEN=unreadable: the watch keeps passing and the scheduler fills nothing
+#   none                  `active_plan`'s newest plan, not open: a delivered run leaves this state, and DISARM reads it
 POKER_RUN_PLAN=""
 POKER_RUN_OPEN=no
 POKER_RUN_RESOLVED=no
-# ANSWERS ONCE PER PROCESS, AND THE ARGUMENTS OF EVERY LATER CALL ARE IGNORED — not keyed
-# on them, discarded (review readability F7). The guard below returns before `$1` and `$2`
-# are ever read, so this is a latch and not a memo table: a second call naming a DIFFERENT
-# root would silently receive the first root's answer. It is safe because both call sites
-# pass the same pair — `run_state` (below) and the FILL scheduler — and a poker process
-# serves exactly one project root and one session key for its whole life. A third caller
-# with a different pair would have to key the latch rather than reuse it.
+# Answers once a process and ignores later arguments: a latch, safe since a poker serves one root and one session.
 resolve_run() {  # <project root> <session id> -> sets POKER_RUN_PLAN / POKER_RUN_OPEN
   [ "$POKER_RUN_RESOLVED" = yes ] && return 0
   POKER_RUN_RESOLVED=yes
@@ -1245,43 +858,29 @@ resolve_run() {  # <project root> <session id> -> sets POKER_RUN_PLAN / POKER_RU
     bound-open)
       POKER_RUN_PLAN="$path"; POKER_RUN_OPEN=yes ;;
     fallback)
-      # UNBOUND MEANS NO RUN (wave-23-fixit-1810, REQ-1, D1; T11 after the Step-6 review).
-      # The plan is ANNOUNCED — lib/run.sh's one advisory, never a copy — and never acted
-      # on: the variables are the ones a session with no run gets, so the tick prints its
-      # no-run line and the scheduler fills nothing from another session's task table. `die`
-      # prints and does not exit; the verb carries on, which is the point.
+      # Announced through lib/run.sh's advisory, never acted on; `die` prints and the verb goes on.
       POKER_RUN_PLAN=""; POKER_RUN_OPEN=no
       die "$(run_unbound_advisory "$path")" ;;
     bound-closed)
-      # A BINDING IS A COMMITMENT (design ledger D2). The plan is carried through rather
-      # than dropped, because the 1.3.2 read below is what turns "closed" into a DISARM the
-      # operator can read — and it is carried WITHOUT the open verdict, so the library's
-      # second opinion cannot re-open a run this session already finished.
+      # Carried for the DISARM read, without the open verdict, so a finished run is never re-opened.
       POKER_RUN_PLAN="$path"; POKER_RUN_OPEN=no
       die "bound plan closed — $path; this session has no open run" ;;
     bound-unreadable)
-      # A BINDING IS A COMMITMENT, AND AN UNREADABLE ONE IS STILL ONE.
-      # The plan is carried, the neighbour's is never read, and "open" is neither yes nor no.
+      # Carried, and open is neither yes nor no.
       POKER_RUN_PLAN="$path"; POKER_RUN_OPEN=unreadable
       die "bound plan unreadable — $path; restore read access to it" ;;
     none)
       POKER_RUN_PLAN="$(active_plan "$repo")" || POKER_RUN_PLAN=""
       POKER_RUN_OPEN=no ;;
     *)
-      # A WORD THIS TICK DOES NOT KNOW RESOLVES NOTHING. This arm was `none`'s, and a verdict
-      # added to `session_run` without an arm here fell into `active_plan` — another run's
-      # plan. `none` keeps that read by name, for the reason above.
+      # A verdict this tick does not know resolves nothing.
       POKER_RUN_PLAN=""; POKER_RUN_OPEN=no ;;
   esac
   return 0
 }
 
-# run_dated_by <root> <sid> -> the path of the record whose mtime is the instant this session bound
-# its run, or rc 1. THE BINDING BESIDE THE SEAL FIRST: since the binding moved beside the seal, the
-# walls believe that record over the engaged file, and a hand cannot rewrite it under the git home
-# the way it can rewrite a file in the state directory, so a touch cannot turn a delivery undelivered or the
-# reverse. A session with no record there (a root with no git home) is dated by its engaged file,
-# which the same binding act writes.
+# run_dated_by <root> <sid> -> the record whose mtime is when this session bound its run: the binding beside the
+# seal, which a hand cannot rewrite, else the engaged file; or rc 1.
 run_dated_by() {  # <root> <sid>
   local f
   if _run_seal && seal_binding_warm "$1" && seal_binding_get "$1" "$2" >/dev/null 2>&1 \
@@ -1298,9 +897,7 @@ run_state() {  # <project root> <session id> -> "delivered|<why>" or "open|<why>
     printf 'open|no project root resolved, so no plan could be read'
     return 0
   fi
-  # ONE CALL EACH, AND NEITHER IS RESTATED HERE. `docs_root` is asked only so the refusal
-  # below can name the directory it searched; `resolve_run` is the selection itself, and it
-  # is THIS SESSION's rather than the root's (see its header).
+  # docs_root only names the searched directory in the refusal; resolve_run is the selection.
   droot="$(docs_root "$repo")"
   resolve_run "$repo" "$sid"
   plan="$POKER_RUN_PLAN"
@@ -1308,24 +905,17 @@ run_state() {  # <project root> <session id> -> "delivered|<why>" or "open|<why>
     printf 'open|no plan of this session'"'"'s run under %s/{plans,incidents}; bind one: session-poker.sh bind <plan>' "$droot"
     return 0
   fi
-  # A BOUND PLAN THAT IS GONE. `session_run` reports a missing binding as `bound-closed`, so
-  # the path can name a file no longer on disk — and every read below would then be an awk
-  # error on stderr and an empty answer. DOUBT IS `open` (ADR-002 §3), which is the same
-  # answer the no-plan arm above gives, so the watch keeps passing rather than stopping
-  # on a file nobody can read.
+  # A bound plan no longer on disk is doubt, and doubt is `open`.
   if [ ! -f "$plan" ] && [ "$POKER_RUN_OPEN" != unreadable ]; then
     printf 'open|%s is this session'"'"'s bound plan and it is not on disk' "$plan"
     return 0
   fi
-  # AN UNREADABLE BOUND PLAN IS DOUBT, AND DOUBT IS `open` (ADR-002 §3; wave-20 T1, REQ-2).
-  # It is not gone — the arm above would say "not on disk", which for a plan inside an
-  # unopenable folder is false — and nothing below could read its `current:`.
+  # So is an unreadable one.
   if [ "$POKER_RUN_OPEN" = unreadable ]; then
     printf 'open|%s is this session'"'"'s bound plan and it cannot be read' "$plan"
     return 0
   fi
-  # THE RUN'S PLACE IS THE READER'S (lib/run.sh `_run_place`): its step, and whether step 9 is delivered. A place that
-  # cannot be read is doubt, and doubt is `open`.
+  # The run's place is lib/run.sh `_run_place`'s; a place that cannot be read is doubt.
   local place
   if ! place="$(_run_place "$plan" 2>/dev/null)"; then
     printf 'open|the place of %s cannot be read' "$plan"
@@ -1346,18 +936,8 @@ run_state() {  # <project root> <session id> -> "delivered|<why>" or "open|<why>
        return 0 ;;
   esac
 
-  # WHOSE DELIVERY IS IT? A `delivered:` on the newest plan says a run finished; it does not
-  # say THIS run finished. A session that closes run W and then engages for W+1 at Step 0 is
-  # bound to no plan while W+1's plan, and the `## SDLC State` that would answer for it, does
-  # not exist until Step 1-3; through that whole window the newest SDLC-State plan is W's, its
-  # Step-9 line still records `delivered:`, and the roster is empty because nothing has been
-  # dispatched yet.
-  #
-  # So a delivery counts only if it POSTDATES this session's binding, dated by `run_dated_by`.
-  # `-nt` rather than a seconds comparison: it carries whatever resolution the filesystem has,
-  # and it resolves a tie as NOT newer, the fail direction this function takes everywhere else.
-  #
-  # NO RECORD IS DOUBT, AND DOUBT IS `open`.
+  # A delivery counts only when it postdates this session's binding: until the next run's plan exists, the newest
+  # plan is the last run's. `-nt` keeps the filesystem's resolution and reads a tie as not newer. No record is doubt.
   dated="$(run_dated_by "$repo" "$sid")" || dated=""
   if [ -z "$dated" ]; then
     printf 'open|%s records delivered:, but this session has no binding record to date it against' "$plan"
@@ -1367,19 +947,7 @@ run_state() {  # <project root> <session id> -> "delivered|<why>" or "open|<why>
     printf 'open|%s records delivered:, but it was delivered before this session bound its run — that is the previous run' "$plan"
     return 0
   fi
-  # THE LIBRARY'S SECOND OPINION, as a CONJUNCT and never as a replacement. `lib/run.sh` is
-  # the SSoT for "is this run open" (spec §3, ownership table) and it reads more plans than
-  # the block above does — depth 3, and no fence filter. The read above is the evidence
-  # gate's, held body-for-body by tests/cross-gate-agreement.test.sh §S, and it is the
-  # STRICTER of the two: a fenced `## SDLC State` is documentation here and a run there. So
-  # the two are ANDed in the one direction that cannot cost anything — where the library
-  # still calls the run open, `open` wins. That is this function's fail direction everywhere
-  # else, applied to the one reader that can see a plan this one cannot.
-  #
-  # THE OPINION IS NOW ABOUT THIS SESSION'S PLAN, not the root's newest. It is
-  # `resolve_run`'s own verdict — `run_open` on the very file this function just read —
-  # rather than a second `active_run` call, which in a two-run root would answer for the
-  # neighbour and keep a finished Patrol alive forever.
+  # lib/run.sh's verdict on this plan, ANDed: where it still calls the run open, `open` wins.
   if [ "$POKER_RUN_OPEN" = yes ]; then
     printf 'open|%s records delivered:, but lib/run.sh still reads this run as open' "$plan"
     return 0
@@ -1387,24 +955,14 @@ run_state() {  # <project root> <session id> -> "delivered|<why>" or "open|<why>
   printf 'delivered|%s is at current: 9 and its Step 9 line records delivered:' "$plan"
 }
 
-#
-# THE CEILINGS STEP 0 MEASURED, read once. Both may be absent — a project with no plan, or a
-# plan that slipped past the governing-skill hook's budget arm (wave-19 REQ-3, ADR-035) —
-# and the caller then says why it is not filling and fills nothing; the stop wall refuses
-# the turn on the same absence, naming the key.
-#
-# THE SAME RUN EVERY OTHER DECISION THIS TICK WAS TAKEN ON. `resolve_run` answers once per
-# process and memoizes, so calling this twice on one tick costs one `plan_budget_line` and
-# nothing else — which is what lets the report below be reached from three exit paths
-# without any of them re-deciding which run they are in.
+# sched_budget_read: the ceilings Step 0 measured, read once; absent, the caller fills nothing and says why.
 sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BUDGET/SCHED_WRITERS
   resolve_run "$1" "${2:-}"
   SCHED_PLAN="$POKER_RUN_PLAN"
   SCHED_BUDGET=""
   [ -n "$SCHED_PLAN" ] && [ "$POKER_RUN_OPEN" != unreadable ] \
     && SCHED_BUDGET="$(plan_budget_line "$SCHED_PLAN")"
-  # A PERSON'S CAP, OR NONE: `budget_cap` (lib/run.sh) answers only from a
-  # line whose `source=` is `user` or `override`, so a probe's `writers=` sizes nothing here.
+  # Only a person's cap (`budget_cap`, source user or override) sizes the fill.
   SCHED_WRITERS=""
   [ -n "$SCHED_BUDGET" ] && SCHED_WRITERS="$(budget_cap "$SCHED_PLAN")"
   SCHED_WRITERS="${SCHED_WRITERS#writers=}"
@@ -1412,30 +970,17 @@ sched_budget_read() {  # <project root> <session id> -> sets SCHED_PLAN/SCHED_BU
   sched_facts_state "$1"
 }
 
-# THE WORKING BRANCH'S HEAD, the one fact the readiness program cannot read from the plan,
-# AND WHAT THE JUDGE READS AT IT. Past
-# its last reading a `live:head` review is ready again only when lib/proof.sh `facts_state` reads
-# one of its questions uncovered at the head, never because the head moved. Both live in git:
-# the tick reads the head here, from the working branch's REF (lib/proof.sh `proof_branch_head`,
-# the judge's one reading of the head; wave-35 T10, AC-1.7), never from a checkout holding it,
-# and asks the judge once (lib/units.sh `_units_readings_state`, the review lines of facts_state),
-# handing both to every ready-set question this tick asks through UNITS_LIVE_HEAD and
-# UNITS_READINGS_STATE. Only a plan that carries a review proof needs them — before the first
-# one, a landed row is enough — so a tick on any other plan runs no git. No head (no branch
-# named, or a branch that names no commit) is no head: the review waits, saying so. The stop
-# wall takes the tick's head from its digest (A-T14.2), and the program asks the judge itself.
+# sched_live_head: the working branch's head from its ref (`proof_branch_head`) and the judge's review readings,
+# handed to the ready set as UNITS_LIVE_HEAD and UNITS_READINGS_STATE. Asked only for a plan with a review proof;
+# no head is no head, and the review waits.
 sched_live_head() {  # <project root> -> sets UNITS_LIVE_HEAD and UNITS_READINGS_STATE, or clears them
-  # ONCE PER PLAN PER TICK, as `sched_facts_state` is below: `gate_report` reads the
-  # budget a second time, and the judge walks the commits on every ask, so a second ask walked one state twice.
-  # The first call for a plan asks and keeps both; a later call in this process returns what it kept, clearing
-  # nothing. A different plan, or a new process, asks again.
+  # Once a plan a process: the judge walks the commits on every ask.
   [ "${SCHED_LIVE_PLAN:-}" = "${SCHED_PLAN:-}" ] && [ -n "${SCHED_LIVE_PLAN:-}" ] && return 0
   SCHED_LIVE_PLAN="${SCHED_PLAN:-}"
   UNITS_LIVE_HEAD=""; UNITS_READINGS_STATE=""
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] || return 0
   bionic_need proof.sh proof_branch_head || return 0
-  # The review proofs are the run's, read through the kept fold the schedule reads; a fold that fails is no head, and the
-  # review waits.
+  # A fold of the review proofs that fails is no head, and the review waits.
   local pl
   pl="$(proof_lines "$SCHED_PLAN")" || return 2
   case "$pl" in *"proved: kind=review "*) : ;; *) return 0 ;; esac
@@ -1444,15 +989,8 @@ sched_live_head() {  # <project root> -> sets UNITS_LIVE_HEAD and UNITS_READINGS
   return 0
 }
 
-# THE FACTS THE RUN OWES, JUDGED ONCE PER TICK. The integrate row's
-# `proof:review` is met only when lib/proof.sh `facts_state` holds the plan at the working head,
-# and that reads git, so the readiness program is handed the answer through UNITS_FACTS_STATE, as
-# it is handed the head: `covered`, or the owed lines that do not hold, `; `-joined. It is asked
-# only when the plan carries an open integrate row (no other read turns on it), and once per tick
-# (`gate_report` reads the budget a second time). Unset, the integrate row waits, saying so.
-# THE REGRESSION IS ASKED FIRST, FROM THE TICK'S OWN MEMO (`_units_floor_state`, the one proof_state run
-# the schedule spends anyway): while it does not hold, integrate waits on proof:floor whatever the
-# readings say, so the judge, which would run proof_state again, is not asked.
+# sched_facts_state: `facts_state` at the working head for the integrate row's `proof:review`, `covered` or the owed
+# lines `; `-joined. Asked only for an open integrate row, once a tick, and only once the regression holds.
 sched_facts_state() {  # <project root> -> sets UNITS_FACTS_STATE, or clears it
   local wb head out rc fst
   [ "${SCHED_FACTS_PLAN:-}" = "${SCHED_PLAN:-}" ] && [ -n "${SCHED_FACTS_PLAN:-}" ] && return 0
@@ -1467,8 +1005,7 @@ sched_facts_state() {  # <project root> -> sets UNITS_FACTS_STATE, or clears it
     *) UNITS_FACTS_STATE="the reviews are judged once the regression holds"; return 0 ;;
   esac
   bionic_need proof.sh facts_state || return 0
-  # THE HEAD IS THE WORKING BRANCH'S REF, `proof_branch_head`, as `current 7`/`8` and
-  # close-out read it: a branch no checkout holds is judged where its ref points.
+  # The head is the working branch's ref, as `current 7` and close-out read it.
   head="${UNITS_LIVE_HEAD:-}"
   [ -n "$head" ] || head="$(proof_branch_head "$SCHED_PLAN" "$1" 2>/dev/null)" || head=""
   if [ -z "$head" ]; then
@@ -1476,8 +1013,7 @@ sched_facts_state() {  # <project root> -> sets UNITS_FACTS_STATE, or clears it
     UNITS_FACTS_STATE="the working branch ${wb:-(none named)} names no commit here, so there is no head to judge them at"
     return 0
   fi
-  # Exit 2 is the judge's "could not deal" for a plan it cannot deal and for facts that did not fold alike; its line
-  # on stderr tells them apart, so a fold that failed is never named as the plan's rigor and scale.
+  # Exit 2 is the judge's could-not-deal; its stderr line tells a plan it cannot deal from a fold that failed.
   out="$(facts_state "$SCHED_PLAN" "$head" 2>&1)"; rc=$?
   case "$rc:$out" in
     0:*) UNITS_FACTS_STATE=covered ;;
@@ -1489,40 +1025,6 @@ sched_facts_state() {  # <project root> -> sets UNITS_FACTS_STATE, or clears it
   return 0
 }
 
-#
-# WAIT AND CHAIN, AFTER THE FILL DECISION. Through 1.10 a pending
-# row the FILL left out appeared only in one sentence ("no pending task is ready: none has all
-# its dependencies landed …"), which named no row and no read. Now every pending row the FILL did
-# not offer gets one line:
-#
-#   poker: WAIT <id> — <reason>
-#
-# the reason built from `units_waiting` (lib/units.sh), one clause per unmet read, joined `; `:
-#   - a read no row writes is named as itself: `approval:release`, `ext:vendor-fix`, `proof:floor`;
-#   - a task id read (a table without `reads`) is `waits for T2 (active)`;
-#   - any other read names its writers: `reads payload/x.sh, written by T1 (active)`;
-#   - a gate act held for its step: `step 8 integrate row waits for current: 8`.
-# A row that IS ready and was not offered says why: the writer gap is closed. Then one line for the longest remaining chain over the pending and
-# active rows — sizes from the `size` column (its leading digits, minutes), edges from
-# `units_edges`, through `units_chain` at the plan's writer ceiling:
-#
-#   poker: CHAIN <id>→<id>… (<n> min)
-#
-# A chain `units_chain` refuses (a cycle) is printed as unknown with its reason, never dropped.
-# Called inside the scheduler's one parse of the table (`tick_plan_memoised`), so the rows, the
-# waiting reads, the edges and the ready set are one reading.
-#
-# THE SPLIT CANDIDATE IS A DECISION WHILE WIDTH IDLES (wave-30 T16, REQ-12 AC-12.4, D14d; wave-38 T7, D22, REQ-6
-# AC-6.5). The pending row of the chain `units_split_candidate` scores highest by fan-in × size × files is printed
-# on its own line, after the CHAIN line,
-#
-#   poker: SPLIT <id> — <size> min, <n> files, <k> rows wait on it; width idles at <w>
-#
-# only when width idles: the gate gives room, every ready writer row was offered under the cap, and the gate
-# still has room for one writer more (one `gate_room` asked past the rows offered, as `fill_gate_width` asks
-# each). <w> is the writer width this tick fills to. A full fill, or no candidate (every pending row on the
-# chain scores 0), prints no line. Through 1.20.0 it rode the CHAIN line as ` · SPLIT? …` on every tick, as
-# advice whatever the width. Nothing is split: a split is the orchestrator's edit of the plan.
 # run_row_of <roster file> <name> -> the name's latest row on that roster carrying a run record
 run_row_of() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
@@ -1561,9 +1063,7 @@ run_read() {
     case "$t0" in ''|*[!0-9]*|0) RUN_ELAPSED="" ;; *) RUN_ELAPSED=$(( $(now_epoch) - t0 )) ;; esac
     return 0
   fi
-  # THE PID DIED: one more read of `<log>.rc`, then LOST. The shim's exit trap writes `.rc` and
-  # exits, and that can fall between the read above and alive_shim's answer, so a finished run would
-  # read LOST (wave-32 T22; research-red3 §2). booked.sh's booked_follow guards the same gap.
+  # The pid died: read `<log>.rc` once more, since the shim's exit trap can write it after the read above.
   { read -r rc < "$RUN_OUT.rc"; } 2>/dev/null
   case "$rc" in ''|*[!0-9]*) : ;; *) RUN_STATE=FINISHED; RUN_RC="$rc"; return 0 ;; esac
   RUN_STATE=LOST
@@ -1581,10 +1081,7 @@ run_state_words() {
   esac
 }
 
-# `<config>/projects/<slug>/<sid>/subagents` — the same walk session_transcript does, one
-# level deeper, and keyed on the DIRECTORY rather than the session's own `.jsonl`: an old
-# session's transcript can be reclaimed while its agents' files survive, and the agents are
-# what this verb is about.
+# The session's subagents directory, keyed on the directory: a session's .jsonl can go while its agents stay.
 session_subagent_dir() {  # <session-id> -> path on stdout, nonzero if none
   local sid="$1" cfg d
   [ -n "$sid" ] || return 1
@@ -1621,35 +1118,9 @@ $(for f in "$2"/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] && printf '%s\n'
 EOF
 }
 
-# TWO PLAN PATHS ARE THE SAME PLAN when they name the same file, and the two sides of the
-# comparison come from different writers: the caller's marker holds whatever `bind_plan` was
-# given, while a roster row holds whatever `session_plan` returned in the session that
-# dispatched it. A worktree cwd, a `/tmp` that is really `/private/tmp`, a `.`/`..` in the
-# middle — each of those makes two spellings of one file, and a string compare would call the
-# row another run's and refuse to adopt this session's own agent.
-#
-# ONE SITE, AND IT IS `_bind_resolve`. This function used to carry its own copy of
-# the "resolve the directory, leave the leaf" rule, and `bind` carried a third — three
-# canonicalizers that agreed in the middle and disagreed at every edge: `_bind_resolve`
-# refuses a relative path, this one degraded to the raw string, bind's degraded to EMPTY.
-# The divergence was latent only because `bind_plan` stores the canonical spelling, so
-# nothing yet compared two spellings that had been through different resolvers. The next
-# comparison added on either side would have been the bug.
-#
-# THE DIRECTORY IS RESOLVED AND THE LEAF IS NOT — the rule's reason is stated at
-# payload/scripts/lib/binding.sh: `find` does not resolve leaves either, so resolving this
-# one would make a plan reached through a symlink compare unequal to the same plan as
-# `open_runs` reports it. A trailing slash is stripped by that function's `dirname`/
-# `basename` split, which is why `<p>/a.md` and `<p>/a.md/` land on one spelling here.
-#
-# RELATIVE IS MADE ABSOLUTE FIRST, because `_bind_resolve` refuses a relative operand
-# outright (binding.sh:57) and a roster row may carry either. The base is the CALLER'S cwd,
-# which is what this function resolved against before — a change of base would silently
-# re-attribute rows written by a session standing somewhere else.
-#
-# IT NEVER FAILS. An unresolvable directory — a plan whose tree has since been removed —
-# degrades to the raw string, which still compares equal to an identical raw string. A
-# comparison that errored here would silently turn every row unattributable.
+# Two spellings of one plan compare equal: `_bind_resolve` resolves the directory (a relative one made absolute
+# against the caller's cwd first) and not the leaf, as `open_runs` reports it. It never fails: an unresolvable
+# directory degrades to the raw string.
 adopt_plan_key() {  # <plan path> -> a comparable spelling of it
   local p="$1" out
   [ -n "$p" ] || { printf ''; return 0; }
@@ -1663,39 +1134,8 @@ adopt_abs() {  # <path> <repo root>
   [ -z "$1" ] || printf '%s' "$(docs_path "$2" "$1")"
 }
 
-#
-# ONE PREDICATE, AND IT IS THE LIBRARY'S. The tick used to decide a row
-# needed surfacing from `duration=` alone, while skills/canonical-sdlc/dispatch.md promised
-# the opposite in so many words: "a row is quiet when it is quieter than the `cadence` its own
-# brief declared". Nothing in the tick opened the progress artifact or the transcript. This
-# function is the missing read, and it is `observe_class`'s answer rather than a fifth
-# arithmetic: the row's declared cadence, both activity channels, one window.
-#
-# THE WINDOW IS ONE CADENCE, not two. `adopt` doubled it on the reasoning that a row
-# promising a line every ten minutes is, at any random instant, up to ten minutes stale while
-# perfectly healthy — true, and the library's own answer to it is the same one the liveness
-# contract ratified: "too quiet" means quieter than the AUTHOR'S OWN declaration, and an
-# author who wants slack declares it. Two readers, one number.
-#
-# WHAT IS RESET, AND WHY ALL OF IT. `observe_class` reads six globals that `observe_agent`
-# normally fills. This caller already holds the row, so it fills them itself and clears every
-# one first: a value left over from the previous row would be read as this row's evidence.
-#
-# NOTHING OBSERVED IS NOT SILENCE (exit 2). A row that declared no progress artifact and
-# whose agent has no transcript on disk offers no mtime to measure or to print — and a NOTIFY
-# that names no evidence is the noise this read exists to replace. The duration arm still
-# answers for such a row.
-#
-# THE DELIVERY STATE IS `none` DELIBERATELY. `observe_class` ranks `delivered` above `alive`,
-# and this caller is inside the UNMET arm of a verdict the sweeper has already taken over the
-# same contract — re-deriving delivery from disk here would be a second answer to a question
-# one owner already answered.
-# THE PROJECT DIRECTORY A SESSION'S LOGS LIVE UNDER. One
-# level above `<project-dir>/<session-id>/subagents/…` — the directory `agent_log_newest`
-# (payload/scripts/lib/observe.sh) globs. Tried through the session's own transcript first
-# (`<project-dir>/<sid>.jsonl`, the ordinary case), falling back to the parent of its
-# subagents directory: a session's `.jsonl` can be reclaimed while its directory survives
-# (`session_subagent_dir`'s own comment). Returns nothing when neither resolves.
+# The project directory a session's agent logs live under: the parent of its transcript, else of its subagents
+# directory; nothing when neither resolves.
 agent_project_dir_for() {  # <session-id> -> project directory on stdout, nonzero if unresolved
   local sid="$1" tx sub
   [ -n "$sid" ] || return 1
@@ -1704,29 +1144,15 @@ agent_project_dir_for() {  # <session-id> -> project directory on stdout, nonzer
   return 1
 }
 
-# A FACT, NOT AN ALARM (REQ-10 AC-10.3/10.4; D5). Three things the tick knows and nobody can
-# act on differently for knowing them — a standing worktree, a panel too stale to write
-# against, a plan with no budget — used to print as ordinary lines, two of them BELOW the
-# decision. `poker: note:` is what a fact gets, and every note prints above the decision line.
+# A fact nobody acts on differently prints as `poker: note:`, above the decision line.
 note() { printf 'poker: note: %s\n' "$1"; }
 
-# ---------------------------------------------------------------- a successor row
+# -- a successor row
 #
-# ONE COPY OF A ROW, FOR THE TWO VERBS THAT APPEND ONE (wave-20 T9; research D2 REQ-4).
-# `extend` and `amend` both write a row for a name that already has one, and they differ
-# only in what they override: `extend` a fresh launch instant and its reason, `amend` the
-# three instrument fields and its reason. `roster_row` assigns its arguments in order, so a
-# caller overrides a field by passing it again AFTER these. Every field is copied verbatim
-# but the session (the caller's own key) and `re_executes=`, which the row stores encoded
-# and `roster_row` encodes again, so it goes back plain (`clean … re_executes`, the same
-# decode `adopt_write_row` takes). The present-if-passed fields travel only when the source
-# row had them, the discipline `adopt_write_row`'s INSTRUMENT_FIELDS group keeps: an absent
-# key and a present-but-empty one are different rows to a by-key reader. The two audit keys
-# (`amended=`, `extended=`) are NOT copied — each belongs to the row that did the act, and
-# the history is the row sequence.
-# THE DONE MARKER TRAVELS with `hold` and `amend`, which continue the contract, and not with
-# `extend`, which re-opens it for new work signalled afresh: the
-# verdict reads the latest row, so a copy that dropped `done=` would un-say a finished agent.
+# row_copy_args: `extend`, `amend` and `hold` copy the name's row, and a caller overrides a field by passing it again
+# after these (`roster_row` is last-wins). Every field is copied but the session and `re_executes=`, decoded so the
+# writer encodes it once; a present-if-passed field travels only when the source had it; `amended=` and `extended=`
+# belong to the row that did the act. `done=` travels with hold and amend, not with extend, which re-opens the work.
 ROW_COPY_ARGS=()
 row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
   local row="$1" k
@@ -1735,21 +1161,15 @@ row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
            progress claims cadence absent waiver tool_use_id plan; do
     ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
-  # `questions=` too (wave-27 T34; T15's report item 2, A-orch-73): a reader's questions are part
-  # of its contract, so the amend, hold and extend rows keep them.
+  # A reader's questions are its contract too.
   for k in files suites_allowed suites_source teammate_id adopted_from questions; do
     row_has_key "$row" "$k" && ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
-  # `row=` and `lands_on=` too: the row a dispatch binds and the suites it
-  # lands on are its contract, read off its latest row, so an amended, held or extended row keeps them.
-  # So are `brief=` and `brief_sum=`, the rendered file the dispatch was given and its sum: the latest row
-  # is the one every reader asks, and a copy that dropped them would say the agent was given no file.
+  # So are the row it binds, its lands_on suites, and its brief with the sum: the latest row is the one read.
   for k in row lands_on brief brief_sum; do
     row_has_key "$row" "$k" && ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
-  # `pushed=` too: what a reader was pushed at start decides how its record
-  # is read (lib/proof.sh `proof_pushed_severity`), so an amended, held or extended reader row keeps
-  # it. Only where `roster_row` knows the key, so a copy never fails on it.
+  # `pushed=` decides how a reader's record is read; copied only where `roster_row` knows the key.
   if row_has_key "$row" pushed && roster_row pushed=x >/dev/null 2>&1; then
     ROW_COPY_ARGS+=("pushed=$(line_field "$row" pushed)")
   fi
@@ -1762,21 +1182,11 @@ row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
   return 0
 }
 
-# ---------------------------------------------------------------- the hold's fingerprint
+# -- the hold's fingerprint: the row's launch, its deliverable's newest mtime (0 for a missing path) and the agent's
+# completion messages, with no instant in it, so two ticks over the same facts agree.
 #
-# A HOLD STANDS WHILE ITS FACTS DO (wave-24 T7, REQ-4; D1, ADR-041 d1). The fingerprint is the
-# three facts a stand-down answer rests on: the row's launch (a re-dispatch is a new contract),
-# its deliverable's mtime (a rewrite is new work), and how many completion messages the agent
-# has sent (a new report is a new answer to read). It holds no instant of the tick that computed
-# it, so two ticks over the same facts compute the same string. A deliverable list takes the
-# newest mtime across its paths; a missing path reads 0.
-#
-# THE MESSAGE COUNT IS READ AS THE SWEEPER READS A REPLY (hooks/session-sweeper.sh
-# `read_followups`): a `<teammate-message teammate_id="<name>">` or `<agent-message
-# from="<name>">` envelope in a user record or a queued-command attachment of this session's own
-# transcript, an idle notice excluded — an idle notice says a turn ended, and one arrives after
-# every report, so counting it would void every hold on the agent's next idle. No transcript or
-# no jq counts 0, the same on every tick, so the fingerprint stays comparable.
+# hold_reply_count counts replies as the sweeper's `read_followups` does, idle notices excluded, since one follows
+# every report. No transcript, or no jq, counts 0.
 hold_reply_count() {  # <transcript> <name> [<teammate address>] -> the count on stdout
   local tr="$1" name="$2" tid="${3:-}"
   tid="${tid%%@*}"
@@ -1826,28 +1236,9 @@ hold_fingerprint() {  # <roster row> <repo root> <transcript> -> <launched_at>:<
     "$(hold_reply_count "$tr" "$(line_field "$row" name)" "$(line_field "$row" teammate_id)")"
 }
 
-# THE IDENTITY OF A SUCCESSOR ROW (epic-23 wave-22 T1; REQ-1 AC-1.1/AC-1.2, D1; ADR-039). The
-# rule is payload/scripts/lib/roster.sh's, stated once above `roster_row_for_id`: every row
-# written after an agent's id is known carries that id, and the status the id was learned
-# under. `row_copy_args` copies the name's LATEST row, and for a teammate that row can be the
-# recorder's `status=confirmed` copy, which carries no id (the recorder learns the transcript
-# id one event later and writes it on the `identified` row; the two land in either order). A
-# successor copied from it had no id either, and every by-id reader — the suite-budget wall
-# first — kept reading the row before it (wave-22 seed). So `extend` and `amend` append these
-# three fields AFTER the copy, and `roster_row`'s last-wins assignment makes them the row's.
-#
-# THE SOURCE is the name's latest row whose `agent_id=` is non-empty, within the SAME DISPATCH
-# CYCLE as the latest row — the same `tool_use_id=`, when the latest row carries one. A name
-# dispatched again is a new agent under an old name; the earlier agent's id is not its id, and
-# stamping it would hand the old id the new contract while the new agent's identification
-# (which joins `intended|confirmed` rows by name) skipped the successor. No row in the cycle
-# carries an id yet → nothing is appended, the copy is today's, and the recorder's
-# `identified` row later inherits it whole. `teammate_id=` travels only when that row has the
-# key — present-if-passed, as `row_copy_args` keeps it. On an async roster the latest row IS
-# the id-bearing one, so the three values equal the copy's and the row is byte-identical.
-# Sets POKER_ID too: the id the walls will key this agent on, or empty. The roster-state prefix is
-# `roster_row_for_id`'s — any `roster-state/` row, not one schema — so the verb's self-check and the
-# wall's pick read the same rows (wave-22 T10; review 5).
+# identity_args: the agent id, its status and teammate id from the name's latest row carrying an id in the same
+# dispatch cycle (the same `tool_use_id=`), appended after the copy so a successor of an id-less row keeps the id;
+# none in the cycle appends nothing. POKER_ID: the id the walls key on, or empty, read by `roster_row_for_id`'s prefix.
 POKER_ID_ARGS=()
 POKER_ID=""
 identity_args() {  # <roster> <name> <the name's latest row> -> sets POKER_ID_ARGS, POKER_ID
@@ -1866,8 +1257,7 @@ identity_args() {  # <roster> <name> <the name's latest row> -> sets POKER_ID_AR
   return 0
 }
 
-# Order-keeping unions: the old value's members first, then each new member it lacks. A
-# widening can never drop what the row already held.
+# Order-keeping union: the old members first, then each new one, so a widening never drops one.
 poker_union() {  # <separator: , or space> <old list> <new list>... -> the union
   local sep="$1"; shift
   printf '%s\n' "$@" | awk -v sep="$sep" '
@@ -1876,29 +1266,13 @@ poker_union() {  # <separator: , or space> <old list> <new list>... -> the union
     END { print out }'
 }
 
-#
-# EVERY PLAN-VERB REFUSAL NAMES THE CALL THAT SUCCEEDS. A refusal
-# that says what is wrong and not what to run costs one retry per guess; wave-32 met three
-# (a ledger verb's column names, task-add's approval read on a doc row, decline --on a file). Where the
-# verb can compute the corrected call it prints it on a line of its own, `poker: next call: <call>`,
-# quoted by the one rule every pasted poker command is (`launch_sync_hand`, refuse.sh
-# `refuse_shell_word`), so the line runs as printed.
+# pv_next: the corrected call a plan-verb refusal can compute, `poker: next call: <call>`, quoted to run as printed.
 pv_next() {  # <verb> <operand>... -> the call on stderr, one line
   die "next call: $(launch_sync_hand "$@")"
 }
 
-# THE USER'S WORDS, REFUSED IN ONE VOICE. Every approval, every waiver, a finding's move and the reply to the release
-# approval card hold their words to lib/said.sh `user_said`; its three refusals are written here once, the minimum named
-# by the library's own constant. <act> is what the words make: `an approval`, `a confirmation`, `a move`, `a waiver`,
-# `a reply to the release approval card`.
-#
-# THE RUN'S SESSIONS: `user_said` reads every session the plan records, then this one,
-# and says which it read (SAID_SESSIONS) and asked for (SAID_TRIED); a refusal names them, so a reader can
-# tell "not typed" from "typed in a session the run never recorded".
-#
-# THE SESSIONS THE PROJECT DOES NOT WITNESS: a session with no load record under
-# this root, or no transcript under this project's own directory, is not read (lib/said.sh SAID_REFUSED);
-# after the sentence, the refusal lists `read: <sids>` and one `refused: <sid> (<reason>)` per such session.
+# said_refuse: the one voice for words lib/said.sh `user_said` refused; <act> is what the words make (an approval, a
+# waiver, a move…). It names the sessions read (SAID_SESSIONS), those asked for (SAID_TRIED) and each one refused.
 said_refuse() {  # <user_said rc> <the words, folded> <act> -> the refusal on stderr
   local sr_l
   case "$1" in
@@ -1922,11 +1296,8 @@ plan_verb_value_ok() {
   return 0
 }
 
-# A row id the table can key on: one token, a letter or digit first, then letters, digits,
-# `.`, `_` or `-`. 0 when it is one.
-# ASCII BY SPELLING, NOT BY RANGE (wave-24 T29; critic addendum A3): `[A-Za-z]` is a collation
-# range, and /bin/bash 3.2 under a UTF-8 locale matched é, ö, ß and a fullwidth Ｔ with it, so
-# `Ｔ9` keyed a row that reads as T9. Every admitted character is listed, so no locale widens it.
+# A row id the table can key on: one token, a letter or digit first, then letters, digits, `.`, `_` or `-`.
+# The letters are spelled out: a range is a collation range under a UTF-8 locale, and admits other letters.
 PV_ID_ALNUM='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 plan_verb_id_ok() {
   case "$1" in ["$PV_ID_ALNUM"]*) : ;; *) return 1 ;; esac
@@ -1992,12 +1363,8 @@ sitrep_clock() {  # <epoch> <now epoch> -> `H:MM AM/PM`, then ` YYYY-MM-DD` when
   printf '%s\n' "$t"
 }
 
-# THE LOCAL CLOCK WITHOUT A PROCESS A READING. The sheet reads many instants on the local clock (each task's landing,
-# each ask, each decision round), and a `date` started for each is most of a late run's tick. So a command that reads
-# them holds its zone once (`sitrep_zone_prime`): one perl lists the zone's offset and abbreviation from 400 days
-# before now to 400 days after, each change found to the second, from the C library's localtime, which `date` reads
-# too. A reading is then arithmetic (`_sitrep_local`). An instant outside the span, a format naming a field it does
-# not render, or no perl reads the clock as before, with `date`.
+# The local clock with no process a reading: `sitrep_zone_prime` lists the zone's changes 400 days either side once
+# (perl, from localtime), and `_sitrep_local` is then arithmetic. Outside the span, or with no perl, `date`.
 _SITREP_ZONE=""   # `<from epoch> <offset seconds> <abbreviation>`, each change in order, then `<end epoch> - -`
 sitrep_zone_prime() {  # -> _SITREP_ZONE set in this shell, so every reading in it and its subshells is arithmetic; nothing without perl
   [ -z "$_SITREP_ZONE" ] || return 0
@@ -2044,26 +1411,13 @@ _sitrep_local() {  # <epoch> <format of %Y %m %d %H %M %S %-I %I %p %A %Z> -> 0 
   _SITREP_LOCAL="$f"
 }
 
-# ---------------------------------------------------------------- the plan transaction
+# -- the plan transaction
 #
-# A VERB THAT JUDGES A MOVE ASKS THE REAL GATE FIRST. No verb writes the plan: a fact is an event in
-# the run's log. What `current` moves, it first proves by a dry `git commit` through the REAL
-# hooks/bash-walls.sh, asked about the plan itself with the step it moves to pending in its facts, so
-# the advance is judged as a commit at that step would be. On a refusal nothing is appended and the
-# words that refused it print.
-#
-# THE DRY RUN HAS ITS OWN SESSION: an engagement marker for a synthetic session whose `plan=` names
-# the plan, removed after (close-out.sh's pattern), so the person's own session is never rebound.
-#
-# MAIN THREAD ONLY is the Bash wall's to enforce (payload/scripts/lib/walls.sh, the
-# `agent_id` verb list); these refuse what the script can see: no session key (3), an
-# unengaged session (decides nothing, 0), a session with no BOUND open plan (1) — a
-# writing verb never writes the newest-plan fallback — and a bound run that could not be read (2).
+# No verb writes the plan: a fact is an event in the run's log. `current` first asks the real hooks/bash-walls.sh
+# with a dry commit at the step it moves to, in a session of its own, so the person's is never rebound. The verbs
+# refuse no session key (3), an unengaged session (0), no bound open plan (1) and a bound run unread (2).
 
-# plan_delivered <plan> -> 0 when the file is a run closed by delivery: `run_open` calls it closed (not unreadable) and
-# the reader's state, read with it, is delivered, never abandoned. 1 otherwise, silent. The plan is judged where it
-# lies, so an archived plan is still its run's: lib/binding.sh `bind_delivered` asks the same of a docs-root candidate
-# only, which an archived plan is not.
+# plan_delivered <plan> -> 0 when the plan is a run closed by delivery, never abandoned; 1 otherwise, silent.
 plan_delivered() {
   local rc=0
   [ -f "${1:-}" ] || return 1
@@ -2095,10 +1449,7 @@ plan_verb_open() {
     'bound-open '*) PV_PLAN="${run#bound-open }" ;;
     'bound-closed '*) [ "$closed" = "" ] || [ ! -f "${run#bound-closed }" ] || PV_PLAN="${run#bound-closed }" ;;
     'bound-unreadable '*)
-      # The session IS bound and its run is there: telling it to bind would be false, and a run that could not be
-      # read is not known to be closed. Nothing is written from facts that were not read, so this is the verbs'
-      # own refusal for unread facts, exit 2. A plan that cannot be opened is told apart from facts that did not
-      # fold, because only the first is cured by restoring access and only the second by asking again.
+      # Bound, and the run could not be read: exit 2. An unopenable plan is told apart from facts that did not fold.
       if plan_unreadable "${run#bound-unreadable }" >/dev/null; then
         die "REFUSED — the run's facts could not be read: its plan ${run#bound-unreadable } is there and cannot be opened, so $verb writes nothing. Restore read access to it, then run $verb again."
       else
@@ -2127,11 +1478,8 @@ plan_verb_open() {
   trap 'run_last $?; rm -f "$PV_NEW" "$PV_NEW.2" ${PV_MARK:+"$PV_MARK"}' EXIT
 }
 
-# plan_verb_dry <verb> <what changed> <step> -> the dry commit through the real gate, asked about the plan itself
-# with <step> pending in its facts (BIONIC_DRY_STEP, honoured only for this session, lib/proof.sh `_proof_dry_step`),
-# so the move is judged as a commit at that step would be; exits 1 on the gate's refusal, 2 when it cannot run.
-# THE GATE IS ASKED IN THIS PROCESS (lib/walls.sh `wall_gate_judge`): the collector's libraries are loaded in the
-# subshell that asks, so the fold this shell holds is inherited and nothing this shell defines is redefined by the ask.
+# plan_verb_dry <verb> <what changed> <step> -> the dry commit through the real gate, <step> pending in its facts
+# (BIONIC_DRY_STEP); exits 1 on its refusal, 2 when it cannot run. The gate is asked in a subshell of this process.
 plan_verb_dry() {
   local verb="$1" what="$2" step="$3" err rc
   if [ ! -f "$BIONIC_LIB/walls.sh" ] || [ -z "$PV_MARK" ] || ! command -v jq >/dev/null 2>&1; then
@@ -2172,11 +1520,7 @@ pv_missing() {
     END { if (!found) print "the line or block that step owes (the gate gave no detail)" }'
 }
 
-# ---------------------------------------------------------------- the parts' state
-#
-# Every global a part reads, set here before any part loads: the script runs set -u, and a part sets nothing of its
-# own. Each group is headed by the part that reads it; the text that explains each value stays beside the
-# functions that read it, in that part.
+# -- the parts' state: every global a part reads, set before any part loads (set -u).
 # the roster
 RUN_OUT=""; RUN_PID=""; RUN_NAME=""; RUN_ROSTER=""; RUN_ROW_RC=""; RUN_STARTED=""
 RUN_STATE=""; RUN_RC=""; RUN_ID=""; RUN_LAST_WRITTEN=""; RUN_PROGRESS=""; RUN_ELAPSED=""
@@ -2206,14 +1550,11 @@ POKER_BRIEF_WORDS=""
 BFB_OF=""; BFB_OWED=""; BFB_BRANCH=""; BFB_POINT=""; BFB_ROWS=""
 PFC_OUT=""; PFC_ART=""
 
-# ---------------------------------------------------------------- verbs
+# -- verbs
 
 case "$VERB" in
 
-  # THE DUTY'S WHOLE REASON. A turn-end refusal whose fix is the agent's shows the window one fixed line and keeps
-  # the refusal itself, line and detail, in the session's duty file (lib/refuse.sh `refuse_duty_path`); this prints
-  # it, byte for byte. The file is the duty the hook last named, so a session the hook never refused has none, and
-  # that is said rather than refused: there is nothing to mend. Read-only; a link at the file's name is no duty.
+  # duty: the turn-end refusal the hook last named, from the session's duty file, byte for byte; none is said.
   duty)
     DUTY_ROOT="$(cd "$(project_root "$PWD")" 2>/dev/null && pwd -P)" || DUTY_ROOT=""
     if DUTY_F="$(refuse_duty_path "$DUTY_ROOT" "${CLAUDE_CODE_SESSION_ID:-}")" && [ -f "$DUTY_F" ] && [ ! -L "$DUTY_F" ]; then
@@ -2257,18 +1598,10 @@ case "$VERB" in
     exit 0
     ;;
 
-  # THE MACHINE'S SHARE. The share is one integer, 1 to 100, in
-  # `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share`; with no file the gate's share is 92. The reserve is the
-  # cores the person keeps, a decimal from 0 to the machine's cores, in `bionic/reserve` beside it; with no file
-  # it is 1. Printing asks the gate's own readers (`gate_share`, `gate_reserve`, `_res_cores`, `_gate_share_cores`),
-  # so what this prints is what the gate decides on and no arithmetic is kept here. Setting writes each file by
-  # the SAME path expression the gate reads (not `claude_home`, which BIONIC_CLAUDE_HOME moves), through a staged
-  # copy and a rename so a reader never sees half a number. It is the machine's and not a run's: no session key,
-  # roster or engagement is read, and nothing but those files is written. Both values are judged before either is
-  # written. REFUSED: a share that is not a whole number from 1 to 100 (leading zeros read as decimal) exits 1; a
-  # reserve that `gate_reserve_ok`, the reader's own rule, refuses exits 2; a file that cannot be written exits 1; whichever
-  # it is, both files are as they were. The contract-verb arm of the bash wall lists `share`, so a subagent may
-  # call no form of it.
+  # share: one integer 1-100 in ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share (92 without), the reserve a decimal in
+  # bionic/reserve (1 without). Printing asks the gate's readers; setting writes the path the gate reads, staged and
+  # renamed, once both values are judged. Exit 1: a share no whole number 1-100, or a file unwritten; exit 2: a
+  # reserve `gate_reserve_ok` refuses. Either way both files stay as they were.
   share)
     SH_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic"
     if [ "$SH_SET" = no ] || [ "$SH_RSET" = yes ]; then
@@ -2316,13 +1649,8 @@ case "$VERB" in
 
 esac
 
-# ---------------------------------------------------------------- the parts
-#
-# Every verb below lives in a part under hooks/poker/, one file per concern; the verbs above need none of them. The
-# seven load here, in this order, after every global above is set, and a part defines functions only. A part calls
-# only a part loaded before it: the situation report, the tick and the release check read the line's landing report,
-# and the tick prints the situation report's one line. A part that cannot be read leaves its verbs unanswerable, and
-# the script steps aside as it does for a missing library.
+# -- the parts: hooks/poker/*.sh, functions only, loaded in this order after every global; a part calls only one
+# loaded before it. A part that cannot be read leaves its verbs unanswered, as a missing library does.
 poker_part_missing() {  # <part> -> exits as loader_fail_open does, naming the part file it could not read
   BIONIC_LIB_MISSING="poker/$1.sh"; BIONIC_LIB_CANDS="$HOOK_DIR/poker"
   loader_fail_open "session-poker"
@@ -2378,12 +1706,8 @@ case "$VERB" in
 esac
 }
 
-# ONE COMMAND, ONE FOLD (lib/proof.sh `proof_hold_begin`). The first poker of a command opens the command's hold, and
-# every process it starts, a child poker or the card among them, is served the one fold of the run's log and the one
-# answer of its facts at a head; the hold is removed when the command ends, so no later command reads what this one
-# held. The verb runs in a subshell, so its own exit traps stand and the hold is removed after them, however the verb
-# ends. A poker started inside a held command, the judge the card asks, holds nothing of its own. The verbs that judge
-# or read the run's facts fold the bound run first, in the verb's own shell, so every subshell they start inherits it.
+# One command, one fold (`proof_hold_begin`): every process a command starts reads one fold of the run's log, removed
+# when it ends. The verbs that judge or read the facts fold the bound run in their own shell first.
 POKER_HOLD_PRIMED="current judge release-approval tick resume sitrep"
 poker_hold_prime() {  # <verb's args> -> the bound run's facts folded in this shell, for the verbs that read them; nothing otherwise
   local run
