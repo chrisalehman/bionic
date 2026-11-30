@@ -411,8 +411,6 @@ expect_absent "…while the esac control, read in the same call, is not named" "
   "$BRACE_RAW"
 
 section "PARSE — every shell file in the tree parses under the SYSTEM interpreter"
-# A parse under the interpreter the shebangs name (a `bash` on PATH may be a newer one), never a run; the roster is three
-# directories and `agents-src/render.sh` and `wsl-setup.sh` by name.
 PARSE_SH="$(find "$HOOKS_DIR" "$SCRIPTS_DIR" "$TESTS_DIR" "$RENDER_SH" "$WSL_SH" \
   -name '*.sh' -type f 2>/dev/null | LC_ALL=C sort)"
 expect_eq "the sweep found shell files to check" "yes" \
@@ -470,9 +468,6 @@ expect_contains "…and the sweep reports it as a FAIL row naming the file" \
   "FAIL tests/bp-planted.test.sh" "$PARSE_SWEPT"
 
 section "LOAD — every library loads under /bin/bash with its functions defined"
-# `-n` parses but does not run what a library runs as it loads: a top-level `declare -A` parses under 3.2 and fails when sourced,
-# and an early-returning top-level test leaves every later function undefined. So each library is sourced in a bare /bin/bash and
-# every function the lexer finds it defining at load must be defined afterwards, with nothing on stderr.
 LOAD_HOME="$TMP/load"
 mkdir -p "$LOAD_HOME"
 lint_load() {
@@ -557,8 +552,6 @@ expect_contains "…so the load sweep names the two the early return left undefi
   "$(lint_load "$TMP/lib-kw.sh" "$TMP/lib-clean.sh")"
 
 section "CASE — no case arm without its opening paren inside \$( )"
-# 3.2 reads `y)` inside `$( … )` as the substitution's end: unquoted, `-n` catches it; inside double quotes it parses and fails
-# only when the function runs.
 expect_eq "every shipped hook and payload script is clean of the CASE shape" "" \
   "$(shape_of CASE "$LINT_HITS")"
 
@@ -646,15 +639,11 @@ expect_contains "the lint names the arm after \`function g {\` by file and line"
 expect_absent "…while the control, read in the same call, is not named" "case-fn-ok.sh" \
   "$CASE_FN_HITS"
 
-# The one-line grep, over §PARSE's roster, which reaches tests/ where the lexer does not; its pattern is in bracket classes so this
-# file's own source does not match it.
 BP_RE='[$][(]case '
 # shellcheck disable=SC2086
 BP_INLINE="$(cd "$REPO" && LC_ALL=C grep -nE "$BP_RE" $PARSE_REL 2>/dev/null)"
 expect_eq "no file opens a \`case\` inside a command substitution on one line" "" "$BP_INLINE"
 
-# The mutation arm is the QUOTED shape on purpose: unquoted, `-n` catches it; inside double quotes it parses clean and truncates
-# the substitution at the first `)` at run time.
 BP_INLINE_PLANT="$TMP/bp-inline.sh"
 BP_DOL='$'
 printf '#!/bin/bash\nx="%s(case "%s1" in *a*) echo yes ;; *) echo no ;; esac)"\nprintf "%%s" "%sx"\n' \
@@ -732,8 +721,6 @@ expect_contains "…and shape (ii) by file and line" \
   "hd-paren.sh:$(mark_line "$TMP/hd-paren.sh" MARK-hdp): HEREDOC-PAREN" "$HD_HITS"
 expect_absent "…while neither control, read in the same call, is named" "hd-ok.sh" "$HD_HITS"
 
-# 3.2 honours a `#` at a word start as a comment: a `(` there hides nothing and a `)` there closes nothing; a mid-word `#`, or one
-# after `;`, `|`, `(`, is no comment.
 plant "$TMP/hd-hash.sh" <<'EOF'
 #!/bin/bash
 x="@DOL@(cat <<'EOT'
@@ -763,8 +750,6 @@ expect_contains "the lint names the ) that leaks, by file and line" \
   "hd-hash.sh:$(mark_line "$TMP/hd-hash.sh" MARK-hho): HEREDOC-PAREN" "$HD_HASH_HITS"
 expect_absent "…and not the ) behind the #, read in the same call" "hd-hash-ok.sh" "$HD_HASH_HITS"
 
-# Each boundary below was measured against 3.2 when the body RUNS: after a comment's `#` no quote pairs, so a lone quote there
-# leaves the next line's `)` lone.
 hd_plant() {
   printf '#!/bin/bash\nx="$(cat <<'"'"'EOT'"'"'\n%s\nEOT\n)"\nprintf '"'"'[%%s]\\n'"'"' "$x"\n' \
     "$2" > "$1"
@@ -815,12 +800,9 @@ section "BP — no writer is piped into a reader that quits early where the stat
 # fails-when: a hook or payload script pipes a writer into `grep -q`, `grep -l`, `grep -m`, `head` or an
 # awk that exits, under pipefail with the status read, and neither fixes it nor lists it with a reason; or
 # the process scan in observe.sh is the quitting form again.
-# `w | grep -q x` answers right while w's output fits the 64 KB pipe buffer; past it grep exits at the first match, w takes
-# SIGPIPE and under pipefail the pipeline reports 141, so a present line reads as absent. The roster is hooks/, payload/scripts/
-# and the release check's closure (tests/lib/release-check.sh, tests/lib/name-scan.sh). A site is a pipe whose far side quits
-# early (grep -q/-l/-m, head, an awk with an `exit` outside END) in a file that runs under pipefail, its status read; comments,
-# heredoc bodies, `||`, `|&`, quoted pipes and `|| true` are excused. tests/lib/quitting-readers.allow takes
-# `<path>:<pattern> # <reason>`; a line with no reason or no colon, or naming a path outside the roster, is refused.
+# The roster is hooks/, payload/scripts/ and the release check's closure. A site is a pipe whose far side quits early (grep -q/-l/-m,
+# head, an awk with an `exit` outside END) in a file under pipefail with its status read. tests/lib/quitting-readers.allow takes
+# `<path>:<pattern> # <reason>`; a line with no reason, no colon, or a path outside the roster is refused.
 QUIT_ALLOW="$TESTS_DIR/lib/quitting-readers.allow"
 quit_sites() { printf '%s\n' "$1" | LC_ALL=C awk -F'\t' '$1 == "Q" { print $2 }' | LC_ALL=C sort; }
 
@@ -954,9 +936,8 @@ expect_eq "the real allow file has no refused line" "" \
 section "BP-PIN — a writer of more than 64 KB into the fixed form returns 0 under pipefail"
 # fails-when: the process scan in observe_claims_live is `ps | grep -qF` again, so a process listing larger than
 # the pipe buffer with the match near its top returns 141 under pipefail and the claim reads as dead.
-# The writer is `seq 1 20000` (108894 bytes) and the match must come BEFORE the bulk: only a match-first listing shows the defect.
-# The real function is driven with a stub `ps` and a PATH with no `pgrep`, so it takes its `ps` fallback, with pipefail set as a
-# hook sets it.
+# The writer is `seq 1 20000` (108894 bytes) and the match comes BEFORE the bulk; the real function runs with a stub `ps` and no
+# `pgrep` on PATH, under pipefail.
 pin_writer() { printf 'needle\n'; seq 1 20000; }
 expect_true "the writer is larger than the 64 KB pipe buffer" [ "$(pin_writer | wc -c | tr -d ' ')" -gt 65536 ]
 expect_eq "…the quitting form on it returns 141 under pipefail: the defect is real on this machine" "141" \
@@ -988,11 +969,9 @@ section "EXIT — every refusal names its exit, and the ones that do not burn do
 # fails-when: a hook or payload script gains a refusal that names neither a verb nor a person and the file's
 # count rises past its line in tests/lib/refusal-exits.ceiling; a file's count falls and its ceiling line is
 # not lowered to match; or one of the three walls named below loses the exit it names.
-# The roster is every *.sh under hooks/ and payload/scripts/. A site is a `die "`, `block "` or `refuse ` call whose logical line
-# carries `REFUSED`, `refused —` or `refused --` (a usage line is none); a refuse call is excused by its shape, a die or block when
-# its text names an exit (EXIT_VERBS and EXIT_WORDS in tests/lib/lint.sh). Every other site counts against its file's line in
-# tests/lib/refusal-exits.ceiling (`<path> <count> # <reason or date>`; a file not named has ceiling 0; a malformed line is refused
-# by line).
+# A site is a `die`, `block` or `refuse` call whose logical line carries `REFUSED` or `refused —`; it is excused by naming an exit
+# (EXIT_VERBS and EXIT_WORDS in tests/lib/lint.sh). Every other site counts against its file's line in
+# tests/lib/refusal-exits.ceiling; a file not named has ceiling 0.
 EXIT_CEIL="$TESTS_DIR/lib/refusal-exits.ceiling"
 
 exit_sites() { printf '%s\n' "$1" | LC_ALL=C awk -F'\t' '$1 == "X" { print $2 }' | LC_ALL=C sort; }
@@ -1104,9 +1083,8 @@ EXIT_AUD="$(LC_ALL=C awk -v want='needs: the user — a waiver at the release ca
 expect_eq "EXIT-3c the gate's two auditor refusals the release card settles each name the user's waiver and the card's reply" \
   "2 2" "$EXIT_AUD"
 
-# The census file holds one record line per section of every suite under tests/, under a heading per suite, in the shape
-# tests/RUBRIC.md §4 sets; a `section` call is found by the rubric's own section-list command, run here, and a call inside a
-# heredoc body is fixture text.
+# The census file holds one record line per section of every suite under tests/, under a heading per suite (tests/RUBRIC.md §4); a
+# call inside a heredoc body is fixture text.
 census_registry() { sed -n 's/^REGISTRY_FILES="\([^" ]*\).*$/\1/p' "$1" | head -1; }
 CENSUS_MD="$REPO/$(census_registry "$REPO/payload/scripts/lib/units.sh")"
 CENSUS_RUBRIC="$TESTS_DIR/RUBRIC.md"
@@ -1114,8 +1092,6 @@ census_prog "$CENSUS_RUBRIC"
 census_records() {
   awk -F' [|] ' '/^[A-Za-z0-9._-]+\.test\.sh [|] / { k = $2; sub(/^§/, "", k); printf "R\t%s\t%s\t%s\t%s\t%s\t%s\n", $1, k, $3, $4, $5, $0 }' "$1" 2>/dev/null
 }
-# census_refusals <tests dir> <census file> -> one line per refusal: no heading, no line, no verdict, bad verdict, rule mark on a
-# cull, or no section line on a suite with sections.
 census_refusals() {
   local f
   {
@@ -1143,9 +1119,8 @@ census_refusals() {
       for (key in need) { split(key, p, SUBSEP); if (have[key] < need[key]) print "no verdict: " p[1] " §" p[2] }
     }' | LC_ALL=C sort
 }
-# census_row_refusals -> `unheld row: <suite> §<key> <id>` per labelled row id (NAME-n: an upper-case stem of two letters or more,
-# a hyphen, a digit) that a record line cites in a parenthesis and its suite does not hold as a whole token in its own file or in a
-# tests/lib file its text names; `AC-n` names a criterion, not a row.
+# `unheld row`: a labelled row id (NAME-n) a record line cites that its suite does not hold as a token in its own file or in a
+# tests/lib file its text names; `AC-n` names a criterion.
 census_row_refusals() {
   local s f lib libs pairs="$(mktemp "${TMPDIR:-/tmp}/cr.XXXXXX")"
   census_records "$2" | awk -F'\t' '{
@@ -1257,12 +1232,9 @@ CR_REAL="$(census_row_refusals "$TESTS_DIR" "$CENSUS_MD")"
 expect_eq "the real census cites only rows its suites hold" "" "$CR_REAL"
 
 
-# The census is also the cut: a section whose verdict is a cull is deleted from its suite, a kept one stays, and a key's calls in
-# its suite must number its keep lines. `## Culled` lists the cull as `<suite> §<key> — <verdict>`, the verdict after the last
-# ` — `. A section `gone with <name>` is a cull whose reason is that the code it pinned was deleted (the name must be on the
-# optional fourth file, the deletion list), so its record line stands without the section being called. census_cull_refusals prints:
-# culled section present, kept section absent, keep in the culled list, rule pin culled, gone with an unlisted name, unverified
-# catcher culled, culled catcher named, catcher stands in no suite, gone with no culled line.
+# The census is also the cut: a cull is deleted from its suite, a keep stays, and a key's calls must number its keep lines.
+# `## Culled` lists the cull as `<suite> §<key> — <verdict>`; `gone with <name>` is a cull whose code was deleted (the name must be
+# on the deletion list, the optional fourth file), so its record stands without the section being called.
 deletion_names() { /usr/bin/grep -o '`[a-z_.-]*`' "$1" 2>/dev/null | tr -d '`'; }
 census_cull_refusals() {
   {
@@ -1423,9 +1395,8 @@ expect_true "the baseline census is readable from history" [ -s "$CN4_BASE" ]
 expect_eq "the real tests tree: no culled section called, no kept section gone, no keep or rule pin culled, no cull on an unshown catcher" "" \
   "$(census_cull_refusals "$TESTS_DIR" "$CENSUS_MD" "$CN4_BASE" "$TESTS_DIR/fixtures/deletion-list.txt")"
 
-# The body is the fact and the header follows it: an ADR's `status:` against its `## Status` section (the first run of letters,
-# folded to lower case; a file with only one of the two is not compared), and a suite's header list of sections against the
-# `section` calls of its body.
+# The body is the fact and the header follows it: an ADR's `status:` against its `## Status` section, a suite's header list against
+# the `section` calls of its body.
 adr_refusals() {
   local d f
   for d in "$@"; do
@@ -1575,7 +1546,6 @@ expect_eq "no product line in hooks/ or payload/scripts merges into the integrat
 
 
 section "LINT — tests/lib/lint.sh, told the files a row changed, names each check's hit there by file and line"
-# The landing runs tests/lib/lint.sh over the paths a row changed; told one path, it names that file's hit and no other.
 LT="$TMP/lint-tree"; mkdir -p "$LT/hooks" "$LT/payload/scripts/lib" "$LT/tests/lib"
 cp "$TESTS_DIR/RUBRIC.md" "$LT/tests/RUBRIC.md"
 printf '%s\n' '#!/bin/bash' 'die "REFUSED — no exit"' > "$LT/hooks/e.sh"
@@ -1682,7 +1652,6 @@ expect_eq "STOP-2 a process beside the stopped child, under this suite, is not r
   "$(st_child "$ST_STOP" "R=\"\$(mk \"$ST/ro/r\")\"")|$(kill -0 "$ST_SIB" 2>/dev/null && echo alive || echo gone)"
 kill "$ST_SIB" 2>/dev/null; wait "$ST_SIB" 2>/dev/null
 chmod 700 "$ST/ro"
-# The lint: a file that calls maker_stop loads it itself, since without the function the call answers 127 and the maker goes on.
 printf '%s\n' '#!/bin/bash' 'mk() {' '  # maker_stop in a comment is no call' \
   '  git -C "$1" init -q || maker_stop mk "no repository at $1"' '}' > "$ST/bad.prelude.sh"
 printf '%s\n' '#!/bin/bash' '[ -r "$H/lib/maker-stop.sh" ] && . "$H/lib/maker-stop.sh" || { echo "x: cannot load" >&2; exit 1; }' \
