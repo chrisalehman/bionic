@@ -462,14 +462,17 @@ od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_A")"; od_poke current 8 --check
 expect_eq "AH-1b …and with the person's merge-unproved word at head A beside it: passes" "0:advance" "$(ck_said "$OD_RC" "$OD_OUT")"
 od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_C")"; od_poke current 8 --check
 expect_eq "AH-1c …the same word naming a head that is not A leaves it refused" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
-# fails-when: current 7 over an unproved head names a reply or a release card, current 8 stops naming the reply, or a
-# docs commit past the run draws a refusal at 7.
+# fails-when: current 7 over a covered head is refused for want of a word, over an uncovered head names a reply or a
+# release card; current 8 stops naming the reply; or a docs commit past the run draws a refusal at 7.
 OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for T2'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }'; }
 od_x7 7 "$OD_FL"
-expect_eq "X7-1 AC-2.1 current 7 over the unproved head A: refused, the exit is the pass and names no reply and no release card" "0:refuse|$OD_N7|0" \
-  "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)|$(od_rg | /usr/bin/grep -ciE 'reply|release card' || :)"
+expect_eq "X7-1 AC-4.2 current 7 over head A, past the whole run at H and covered by the fix C green on its suites: admitted, no regression unproved" \
+  "0:advance|" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"
+od_x7 7 "run/v1|ev=proof|kind=regression|head=$OD_B|evidence=$OD_RL/regression-run-$OD_B.log|at=2026-10-12T11:30:00Z"
+expect_eq "X7-1b control: the whole run at B, so H past it has no landing and A is not covered: refused, the exit is the pass and names no reply and no release card" \
+  "0:refuse|$OD_N7|0" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)|$(od_rg | /usr/bin/grep -ciE 'reply|release card' || :)"
 od_x7 8 "$OD_FL"
 expect_eq "X7-2 AC-2.2 current 8 at the same head: refused, the exit is the card's reply, as before" \
   "0:refuse|needs: the user — reply <n> on the release card (merge without a whole run at this head), or wait for the pass" "$(ck_said "$OD_RC" "$OD_OUT")|$(od_rg)"

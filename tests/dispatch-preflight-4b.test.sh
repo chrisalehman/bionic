@@ -268,8 +268,8 @@ rc_repo() {  # <tag> -> REPO, attested, bound to the fixture wave
 }
 rc_rows() { roster_rows "$(roster_path "$REPO" "$SID_A")"; }
 # rc_plant <root> <plain|unbuilt|slow> -> a hook copy beside a roster.sh whose `roster_row` is replaced (unbuilt
-# returns 2; slow outlasts the copy's DP_DEADLINE_S, shortened to RC_DEADLINE).
-RC_SHIPPED_DEADLINE="$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$GATE" | head -1)"
+# returns 2; slow outlasts RC_DEADLINE, the deadline BIONIC_DEADLINE_S lowers the wall's to).
+RC_SHIPPED_DEADLINE="$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/ceilings.sh" && sc_deadline dispatch && printf '%s' "$SC_S")"
 RC_DEADLINE=8
 rc_plant() {
   local root="$1" mode="$2" lib f
@@ -285,11 +285,7 @@ rc_plant() {
     slow)    printf '%s\n' '_rc_f="$(declare -f roster_row)"; eval "_rc_orig_${_rc_f}"' \
                            "roster_row() { sleep $(( ${RC_DEADLINE:-12} + 2 )); _rc_orig_roster_row \"\$@\"; }" >> "$root/scripts/lib/roster.sh" ;;
   esac
-  if [ "$mode" = slow ]; then
-    sed "s/^DP_DEADLINE_S=[0-9][0-9]*/DP_DEADLINE_S=${RC_DEADLINE}/" "$GATE" > "$root/hooks/dispatch-preflight.sh"
-  else
-    cp "$GATE" "$root/hooks/dispatch-preflight.sh"
-  fi
+  cp "$GATE" "$root/hooks/dispatch-preflight.sh"
   printf '%s' "$root/hooks/dispatch-preflight.sh"
 }
 RC_SAVED_GATE="$GATE"
@@ -342,15 +338,11 @@ expect_status "RC4 …and the decoy was not appended to" "untouched" "$(cat "$DE
 
 # --- RC5: THE DEADLINE. The wall waits two seconds past its deadline inside the row's build.
 RC5_GATE="$(rc_plant "$RC_ROOT/slow" slow)"
-expect_eq "RC5 precondition: the slow copy's deadline is the short one" "$RC_DEADLINE" \
-  "$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$RC5_GATE" | head -1)"
-expect_eq "RC5 …and the shipped hook still names its own" "$RC_SHIPPED_DEADLINE" \
-  "$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$RC_SAVED_GATE" | head -1)"
-expect_true "RC5 …and the copy differs from the shipped hook in that line alone" \
-  test "$(diff "$RC_SAVED_GATE" "$RC5_GATE" | /usr/bin/grep -c '^[<>]')" -eq 2
+expect_eq "RC5 precondition: the shipped deadline is read from the one table (25 s less 3)" "22" "$RC_SHIPPED_DEADLINE"
+expect_true "RC5 …and the copy is the shipped hook, unchanged" cmp -s "$RC_SAVED_GATE" "$RC5_GATE"
 rc_repo c5
 GATE="$RC5_GATE"
-run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
+BIONIC_DEADLINE_S="$RC_DEADLINE" run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 GATE="$RC_SAVED_GATE"
 expect_eq "RC5 a wall still working at its deadline REFUSES the dispatch" "deny" "$GATE_VERDICT"
 RC5_LINE="bionic: dispatch refused — the wall ran out of time (dispatch again)"
@@ -362,9 +354,9 @@ expect_true "RC5 …and sooner than the shipped deadline of ${RC_SHIPPED_DEADLIN
 expect_contains "RC5 …the detail names the roster the row would have gone to" "roster-${SID_A}.state" "$GATE_VERR"
 
 # --- RC6: THE DEADLINE IS UNDER THE REGISTRATION. Both numbers are read, not transcribed.
-RC6_DEADLINE="$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$GATE" | head -1)"
+RC6_DEADLINE="$RC_SHIPPED_DEADLINE"
 RC6_TIMEOUT="$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Agent") | .hooks[] | select(.command | test("dispatch-preflight")) | .timeout' "${BIONIC_HOOKS_DIR}/hooks.json" 2>/dev/null)"
-expect_nonempty "RC6 precondition: the hook names its deadline" "$RC6_DEADLINE"
+expect_nonempty "RC6 precondition: the table names the hook's deadline" "$RC6_DEADLINE"
 expect_nonempty "RC6 precondition: hooks.json registers the hook with a timeout" "$RC6_TIMEOUT"
 expect_true "RC6 the deadline sits at least 2 s under the registration's timeout (${RC6_DEADLINE:-?} under ${RC6_TIMEOUT:-?})" \
   test "${RC6_DEADLINE:-99}" -le "$(( ${RC6_TIMEOUT:-0} - 2 ))"

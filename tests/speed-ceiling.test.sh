@@ -72,41 +72,41 @@ cp "$TMPROOT/tick.sh.kept" "$SC_TICK_SH"
 expect_eq "CEIL-3 …it adds one start to the tick (${SC_TICK_N:-none} clean, ${SC_PLANT_N:-none} planted)" "$(( ${SC_TICK_N:-0} + 1 ))" "${SC_PLANT_N:-}"
 expect_eq "CEIL-3 …and the tick's row reads the planted count as over its line of ${SC_TICK_LINE:-none}" 0 "$(sc_within "${SC_PLANT_N:-x}" "${SC_TICK_LINE:-0}")"
 
-section "§WALLS: each hook finishes inside its registered limit at 60 ms a start, bar the one named miss"
-# fails-when: a hook starts more programs than (its hooks.json limit − 3 s quiet) ÷ 60 ms admits, so it would overrun the limit the harness cancels it at.
-# The commit wall (hooks/bash-walls.sh) is the one named miss: printed every run, never failing this suite.
-SW_QUIET_MS=3000; SW_MS_PER_START=60
+section "§WALLS: each hook finishes inside its registered limit at 60 ms a start"
+# fails-when: a hook starts more programs than lib/ceilings.sh sc_budget admits inside its limit less the margin, so it
+# would overrun the limit the harness cancels it at (WALL-1); hooks/hooks.json registers a limit SC_LIMIT does not hold (WALL-0).
 SW_JSON="$FC_DIR/clone/hooks/hooks.json"
-sw_timeout() {
-  awk -v want="$1" '
-    index($0, "/hooks/" want "\"") { seen = 1; next }
-    seen && index($0, "\"timeout\"") { n = $0; gsub(/[^0-9]/, "", n); print n; exit }
-  ' "$SW_JSON"
+sw_timeouts() {  # <hook file> -> each distinct timeout hooks.json registers for it, on one line
+  awk -v want="$1" 'index($0, "/hooks/" want "\"") || index($0, "/hooks/" want " ") { seen = 1; next }
+    seen && index($0, "\"timeout\"") { n = $0; gsub(/[^0-9]/, "", n); print n; seen = 0 }' "$SW_JSON" | sort -u | paste -sd' ' -
 }
-sw_budget() {
-  local t; t="$(sw_timeout "$1")"; case "$t" in ''|*[!0-9]*) return 1 ;; esac
-  printf '%s' "$(( (t * 1000 - SW_QUIET_MS) / SW_MS_PER_START ))"
-}
-expect_eq "WALL-0 the dispatch wall's registered limit is read from hooks.json (the extractor proved)" "25" "$(sw_timeout dispatch-preflight.sh)"
-expect_eq "WALL-0 …and its start budget is that limit less 3 s quiet at 60 ms a start (the formula proved)" "366" "$(sw_budget dispatch-preflight.sh)"
-# watch.sh is left out of the table: its 24-hour limit is no start ceiling.
-SW_MISS=wall
-SW_HOOKS="wall:bash-walls.sh stop:stop.sh dispatch:dispatch-preflight.sh recorder:execution-recorder.sh ruling:ruling-push.sh guard:canonical-sdlc-governing-skill.sh engage:engage.sh opening:opening-line.sh permission:permission-answer.sh session-start:session-start.sh"
-SW_MISS_SEEN=0; SW_PASS_SEEN=0
-for SW_H in $SW_HOOKS; do
-  SW_KEY="${SW_H%%:*}"; SW_SCRIPT="${SW_H#*:}"
-  SW_B="$(sw_budget "$SW_SCRIPT")"; SW_N="$(sc_counted "$SW_KEY")"
-  if [ "$SW_KEY" = "$SW_MISS" ]; then
-    echo "§WALLS NAMED MISS: the commit wall (${SW_SCRIPT}) starts ${SW_N:-?} programs, over its budget of ${SW_B:-?} by $(( ${SW_N:-0} - ${SW_B:-0} ))"
-    [ "${SW_N:-0}" -gt "${SW_B:-0}" ] 2>/dev/null && SW_MISS_SEEN=1
-  else
-    expect_eq "WALL-1 ${SW_KEY} (${SW_SCRIPT}) starts at most ${SW_B:-?} programs, inside its limit (${SW_N:-none counted})" 1 \
-      "$([ "${SW_N:-x}" -le "${SW_B:-0}" ] 2>/dev/null && echo 1 || echo 0)"
-    [ "${SW_N:-x}" -le "${SW_B:-0}" ] 2>/dev/null && SW_PASS_SEEN=1
-  fi
+expect_eq "WALL-0 the dispatch wall's registered limit is read from hooks.json (the extractor proved)" "25" "$(sw_timeouts dispatch-preflight.sh)"
+expect_eq "WALL-0 …and its start budget is that limit less 3 s at 60 ms a start (the formula proved)" "366" "$(sc_budget dispatch 2>/dev/null)"
+for SW_H in $SC_HOOK_FILE; do
+  SW_KEY="${SW_H%%=*}"; SW_SCRIPT="${SW_H#*=}.sh"
+  expect_eq "WALL-0 hooks.json registers ${SW_SCRIPT} at the limit SC_LIMIT holds" "$(sc_word "$SW_KEY" "${SC_LIMIT:-}")" "$(sw_timeouts "$SW_SCRIPT")"
+  SW_B="$(sc_budget "$SW_KEY" 2>/dev/null)"; SW_N="$(sc_counted "$SW_KEY")"
+  expect_eq "WALL-1 ${SW_KEY} (${SW_SCRIPT}) starts at most ${SW_B:-?} programs, inside its limit (${SW_N:-none counted})" 1 \
+    "$([ "${SW_N:-x}" -le "${SW_B:-0}" ] 2>/dev/null && echo 1 || echo 0)"
 done
-expect_eq "WALL-2 the commit wall is a real miss, so its named-miss line is not vacuous" 1 "$SW_MISS_SEEN"
-expect_eq "WALL-3 at least one hook is held under its budget, so the pass side is not empty" 1 "$SW_PASS_SEEN"
+
+section "§WALLS-HOME: the doctor and the check read the limit, the margin and the budget from lib/ceilings.sh alone"
+# fails-when: lib/checks.sh bionic_check_slow_walls keeps a margin, a limit or a budget of its own, so a margin changed in
+# ceilings.sh moves sc_budget and leaves the doctor's verdict where it was (WH-2).
+WH="$TMPROOT/wh"; mkdir -p "$WH/scripts/lib"
+wh_copy() {  # <margin> -> the clone's ceilings.sh with that margin and 360 dispatch starts
+  sed -e "s/^SC_MARGIN_S=.*/SC_MARGIN_S=$1/" -e '/^SC_CEILING=/s/ dispatch=[0-9]*/ dispatch=360/' \
+    "$FC_DIR/clone/payload/scripts/lib/ceilings.sh" > "$WH/scripts/lib/ceilings.sh"
+}
+wh_doctor() { BIONIC_PLUGIN_ROOT="$WH" bash -c '. "$1/payload/scripts/lib/checks.sh" && bionic_check_slow_walls 60000' _ "$FC_DIR/clone" 2>/dev/null; }
+wh_budget() { ( . "$WH/scripts/lib/ceilings.sh" && sc_budget dispatch ) 2>/dev/null; }
+wh_copy 3
+expect_eq "WH-0 the copy holds the planted 360 dispatch starts (the plant proved)" 1 "$(/usr/bin/grep -c ' dispatch=360' "$WH/scripts/lib/ceilings.sh")"
+expect_eq "WH-1 at a 3 s margin the check's budget for dispatch is 366" "366" "$(wh_budget)"
+expect_eq "WH-1 …and the doctor names no slow wall at 360 starts" "" "$(wh_doctor)"
+wh_copy 4
+expect_eq "WH-2 at a 4 s margin in the one file the check's budget moves to 350" "350" "$(wh_budget)"
+expect_regex "WH-2 …and the doctor names dispatch, 360 starts over it, with 21 s left of its 25 s limit" '^dispatch\|360\|25\|21\.6\|21$' "$(wh_doctor | /usr/bin/grep '^dispatch|')"
 
 section "§UNENGAGED: in a session that never invoked the skill, each registered hook exits after at most 10 program starts"
 # fails-when: a hook's unengaged exit sits below its library load, so the session pays the whole load (UN-1); a hooks.json

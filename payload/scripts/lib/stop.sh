@@ -1286,14 +1286,51 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
+# ─── the turn end's deadline ───
+#
+# A late turn end is refused once: the next late one in a row is admitted with a hand line, so time alone never holds
+# a turn open. One judged in time clears the count.
+STOP_LATE_FILE=""
+stop_late_arm() {  # -> 0; armed for a judged session
+  local a
+  bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
+  a="$(bionic_jq .agent_id)"
+  case "$a" in *[!A-Za-z0-9_-]*) a="" ;; esac
+  STOP_LATE_FILE="$BIONIC_ROOT/.bionic/tmp/stop-late-${BIONIC_SID}${a:+-$a}"
+  bionic_deadline_arm stop stop_late
+  return 0
+}
+stop_late() {  # -> exits 2, or 0 when the last was late too
+  local n=""
+  [ -f "$STOP_LATE_FILE" ] && read -r n < "$STOP_LATE_FILE"
+  if [ "$n" = 1 ]; then
+    rm -f "$STOP_LATE_FILE"
+    (
+      bionic_need run.sh session_plan && bionic_need line.sh line_hand_event || exit 0
+      plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
+      line_hand_event "$plan" turn-end-unjudged "ran out of time twice in a row" "deadline=${BIONIC_DEADLINE_SECS}"
+    ) >/dev/null 2>&1 || :
+    echo "bionic: this turn end was not judged in ${BIONIC_DEADLINE_SECS} s twice in a row, so it ends unjudged; the run's log records it" >&2
+    exit 0
+  fi
+  { printf '1\n' > "$STOP_LATE_FILE"; } 2>/dev/null
+  refuse exit2 stop "the turn end ran out of time before it was judged" "end the turn again" \
+"The turn end had not been judged ${BIONIC_DEADLINE_SECS} s after it began. The host cancels a hook at its limit and
+ends the turn unjudged, so the turn end is refused first.
+
+Fix: end the turn again. If that one is late too it ends unjudged, and the run's log says so."
+}
+stop_judged() {  # -> 0; the count cleared
+  [ -n "$STOP_LATE_FILE" ] && [ -f "$STOP_LATE_FILE" ] || return 0
+  rm -f "$STOP_LATE_FILE"
+  return 0
+}
+
 # ─── stop_guard ───
 #
-# Open and silent before the engagement verdict, closed and loud after. A timer signals this shell at SG_DEADLINE_S,
-# under the registration's timeout, and the handler refuses: a stop the guard cannot judge is not made. A live target
-# with its contract undelivered is allowed, the verdict written on its row as reason=.
-SG_DEADLINE_S=7
-SG_DEADLINE_LIVE=0
-SG_DEADLINE_PID=""
+# Open and silent before the engagement verdict, closed and loud after. Its deadline (lib/context.sh) refuses: a stop
+# the guard cannot judge is not made. A live target with its contract undelivered is allowed, the verdict written on
+# its row as reason=.
 SG_ORDER_HONOURED=""
 SG_HOOK_DIR=""
 SG_ORDER_TTL_S=1800
@@ -1301,20 +1338,14 @@ SG_ORDER_SCHEMA="stop-order/v1"
 SG_UNROSTERED_SCHEMA="stop-unrostered/v1"
 
 sg_deadline_hit() {
-  [ "$SG_DEADLINE_LIVE" = 1 ] || return 0
-  SG_DEADLINE_LIVE=0
   if [ -n "$SG_ORDER_HONOURED" ]; then
     echo "STOP ORDERED (by ${ORDER_BY:-human}) — executing. The contract verdict was not read in time." >&2
     exit 0
   fi
-  stop_guard_refuse deadline "$SG_HOOK_DIR" "$SG_DEADLINE_S"
+  stop_guard_refuse deadline "$SG_HOOK_DIR" "$BIONIC_DEADLINE_SECS"
 }
 # One field of the payload: `// empty`, errors silent.
 _sg_jq() { printf '%s' "${BIONIC_INPUT:-}" | jq -r "$1 // empty" 2>/dev/null; }
-sg_deadline_stop() {
-  [ -z "$SG_DEADLINE_PID" ] || kill "$SG_DEADLINE_PID" 2>/dev/null
-  return 0
-}
 
 # `<transcript-dir>/<session-id>/subagents`: a session stops only its own tasks.
 _sg_subagents_dir() {  # <transcript-path>
@@ -1471,15 +1502,7 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
   [ -d "$BIONIC_ROOT" ] || return 0
   [ "$BIONIC_ENGAGED" = 1 ] || return 0
 
-  trap sg_deadline_hit ALRM
-  trap sg_deadline_stop EXIT
-  SG_DEADLINE_LIVE=1
-  ( trap 'kill "$_sg_sp" 2>/dev/null; exit 0' TERM
-    sleep "$SG_DEADLINE_S" & _sg_sp=$!
-    wait "$_sg_sp" && kill -ALRM $$ 2>/dev/null
-  ) >/dev/null 2>&1 </dev/null &
-  SG_DEADLINE_PID=$!
-  disown "$SG_DEADLINE_PID" 2>/dev/null || :
+  bionic_deadline_arm stop sg_deadline_hit
 
   RAW=$(_sg_jq '.tool_input.task_id')
   [ -n "$RAW" ] || stop_guard_refuse no-target "$SG_HOOK_DIR" "$RAW"
@@ -1541,7 +1564,7 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
   # The orchestrator's unrostered record. The deadline is spent before the write, so a late alarm cannot refuse a stop
   # whose row is on disk.
   if [ -z "$ROW_BY_NAME" ] && [ -z "$ROSTER_UNREADABLE" ] && [ -z "$TYPED_AS_ID" ] && _sg_unrostered_current && _sg_unrostered_anywhere; then
-    SG_DEADLINE_LIVE=0
+    bionic_deadline_disarm
     stop_guard_unrostered_write "$ROSTER_FILE" "$BIONIC_SID" "$BASE" "$UNROSTERED_WHY" \
       || stop_guard_refuse unrecorded "$RAW" "$ROSTER_FILE" "$STATE_DIR"
     echo "STOP RECORDED (unrostered, by the orchestrator) — executing. Reason: ${UNROSTERED_WHY}" >&2
@@ -1624,7 +1647,7 @@ stop_guard() {  # <hook-dir> -> 0 admits; a refusal exits 2
 
   if [ "$OBS_CLASS" = "alive" ]; then
     # Allowed, on the guard's own verdict; a roster that cannot take the row leaves the stop allowed, and says so.
-    SG_DEADLINE_LIVE=0
+    bionic_deadline_disarm
     local why said
     why="unmet: deliverable ${OBS_DELIV_STATE}${OBS_DELIV_PATHS:+ — ${OBS_DELIV_PATHS}}; progress ${OBS_PROGRESS_STATE}"
     why="${why//|/ }"; why="${why//$'\n'/ }"; why="${why//$'\r'/ }"; why="${why//$'\t'/ }"
