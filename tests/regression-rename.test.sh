@@ -154,6 +154,7 @@ RGL="$(make_repo gone-log)"; ( cd "$RGL" && git commit -q --allow-empty -m init 
 GL_SEEN="$TMPROOT/gl-seen"
 mkdir -p "$RGL/tests"
 printf '#!/bin/bash\nprintf "ran\\n" >> "%s"\nprintf "head=x dirty=0\\nGating: 1 passed, 0 failed\\n"\n' "$GL_SEEN" > "$RGL/tests/run.sh"
+printf 'printf "a.test.sh\\t3\\n" >> "$BIONIC_TEST_TIMING"\n' >> "$RGL/tests/run.sh"   # the runner's one seconds row, to the file the verb names
 printf '#!/bin/bash\nexit 0\n' > "$RGL/tests/a.test.sh"
 ( cd "$RGL" && git add tests && git commit -qm suites ) >/dev/null 2>&1
 PGL="$(s42_plan "$RGL" 4)"; rr_whole "$PGL"; GL_REC="$RGL/.bionic/docs/record/wave-01-fixture"
@@ -172,9 +173,16 @@ printf 'head=%s dirty=0\ncommand: tests/run.sh\nGating: 1 passed, 0 failed\nrc=0
 poke "$RGL" regression-run --for T6
 expect_eq "GL-2 the same log under the 1.20.0 name is not read: the whole run goes (exit 0), the stub ran once" "0|1" "$RC|$(gl_ran)"
 expect_true "GL-2b …and wrote its log under the new name" test -f "$GL_REC/regression-run-$GL_W.log"
+expect_eq "GL-2c …and kept the runner's seconds row beside the log, one row for the suite" "a.test.sh	3" "$(cat "$GL_REC/regression-run-$GL_W.sec" 2>/dev/null)"
 rm -f "$GL_REC/floor-run-$GL_W.log"
 poke "$RGL" regression-run --for T6
 expect_eq "GL-3 the verb's own log refuses the next run at that head: exit 1, the stub still ran once" "1|1" "$RC|$(gl_ran)"
+# A run whose runner wrote no row (a stub with no timing line) at the next head leaves no seconds file.
+printf '#!/bin/bash\nprintf "Gating: 1 passed, 0 failed\\n"\n' > "$RGL/.worktrees/01-fixture/tests/run.sh"
+( cd "$RGL/.worktrees/01-fixture" && git commit -qam "no rows" ) >/dev/null 2>&1
+GL_W2="$(git -C "$RGL/.worktrees/01-fixture" rev-parse HEAD 2>/dev/null)"
+poke "$RGL" regression-run --for T6
+expect_eq "GL-4 a runner that wrote no seconds row leaves no .sec: the run went, its log is there, no .sec" "0|yes|no" "$RC|$([ -f "$GL_REC/regression-run-$GL_W2.log" ] && echo yes)|$([ -e "$GL_REC/regression-run-$GL_W2.sec" ] && echo yes || echo no)"
 POKE_BOUND="$GL_BOUND_WAS"
 
 
