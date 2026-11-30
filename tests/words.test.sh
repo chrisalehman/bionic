@@ -1,48 +1,18 @@
 #!/bin/bash
-# tests/words.test.sh — one vocabulary on what the user reads: a review is a "review", whoever does
-# it is never a "reader", and a goal nobody measures is "not measured".
-#
-# WHAT THIS SUITE OWNS. The lint `words_hits` and the surfaces it reads: the skill texts
-# (skills/canonical-sdlc, skills/handoff, skills/sitrep), the command pages (payload/commands), the
-# agent role texts and the texts pushed to an agent at start (agents/, payload/context), the strings
-# the poker and its verbs, the card renderer, the dispatch wall and the plan, proof, walls, units and dispatch
-# libraries print (hooks/session-poker.sh, hooks/poker/*.sh, payload/scripts/card.sh,
-# hooks/dispatch-preflight.sh, payload/scripts/lib/{plan,proof,walls,units,dispatch}.sh), the sources under
-# agents-src/ the generated texts are rendered from, and what the user reads rendered: the sitrep
-# card, the handoff head and the Patrol line. It refuses "reader", "readers" and
-# "readings" anywhere in that text, and "reading" as a noun: after a determiner ("a reading", "the
-# reading", "the $q reading", "its whole reading"). The verb ("reading the file") and the
-# participle ("every key reading `pending`") pass.
-#
-# WHAT THE LINT READS. A markdown line minus its HTML comments and its inline code spans, because a
-# directive (`<!-- INJECT: brief-scaffold-reader -->`), a block marker, a verb's flag (`--reader`)
-# and a record key (`reader=`) are identifiers, not words; a fenced block is read, since a brief
-# template's lines are copied into a brief. A shell line minus its comment, full-line or trailing,
-# so a code comment is never read and a printed string always is. A word joined to an identifier
-# by `_`, `-` or `=` (`PF_READER`, `--reader`, `reader=`) is not the word, and `${VAR}` is read
-# as a placeholder, so `the ${q} reading` is still the noun.
-#
-# THE ALLOW LIST holds the senses the lint cannot tell apart, one entry per line of text it
-# answers, each with its reason. An entry that matches no line of its file is refused (§ALLOW), so
-# the list cannot outlive the line it was written for.
-#
-# RENDERED SURFACES. A card prints facts the source does not spell (a task's name, an ask's title),
-# so the sitrep card, the handoff head and the Patrol line are also read as printed, over one
-# fixture run, every line whole (§RENDERED). From §PAGES on, each section reads what the pages say; its comment says
-# what it refuses.
-#
-# FIXTURE FIDELITY (see .claude/rules/test-harness.md, "Fixture fidelity"). §TEXTS reads the
-# shipped files in place. §PLANT and §SENSE are SYNTHESIZED: each copies a shipped surface into
-# scratch and appends one line, so the lint reads the real file plus the plant; each copy proves
-# its plant landed. §RENDERED draws its three surfaces through the real verbs over a SYNTHESIZED
-# run: a plan in the shipped `## Tasks` shape, an ask opened on its register in lib/owed.sh's
-# line shape, and a session bound to it by lib/binding.sh `bind_plan`.
-#
-# ANTI-VACUITY (same file, "Anti-vacuity"). The surface list is proved non-empty in each class
-# and the extractor non-empty on every file before any absence is read (§TEXTS); the clean
-# readback of each file in §TEXTS has the red readback of its planted copy beside it in §PLANT,
-# and §SENSE pairs each passing sense with a refused one in the same copies.
-#
+# tests/words.test.sh — one vocabulary on what the user reads: a review is a "review", whoever does it is never a
+# "reader", and a goal nobody measures is "not measured".
+# The lint `words_hits` reads the skill texts, command pages, agent role texts, texts pushed to an agent at start, the
+# strings the poker and its verbs, the card renderer, the dispatch wall and the plan, proof, walls, units and dispatch
+# libraries print, the agents-src sources, and the rendered sitrep card, handoff head and Patrol line. It refuses
+# "reader", "readers" and "readings" there, and "reading" as a noun after a determiner; the verb and the participle pass.
+# It reads a markdown line minus its HTML comments and inline code spans, a fenced block whole, and a shell line minus
+# its comment; a word joined to an identifier by `_`, `-` or `=` is not the word, and `${VAR}` is read as a placeholder.
+# The allow list holds the senses the lint cannot tell apart, one entry per line of text, each with its reason; an
+# entry that matches no line of its file is refused (§ALLOW), so it cannot outlive its line.
+# Fixture fidelity: §TEXTS reads the shipped files in place; §PLANT and §SENSE copy a shipped surface into scratch and
+# append one line, each proving its plant landed; §RENDERED draws three surfaces through the real verbs over a
+# synthesized run. Anti-vacuity: the surface list and the extractor are proved non-empty before any absence is read,
+# and each clean readback has the red readback of its planted copy beside it.
 # Usage: bash tests/run.sh --only words.test.sh
 #
 # pins: agents-src/blocks/implementor-mechanics.md agents-src/blocks/plan-edit.md skills/canonical-sdlc/steps/4.md agents-src/templates/skills/canonical-sdlc/steps/4.md.tmpl agents/implementor.md agents/senior-implementor.md skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl skills/canonical-sdlc/steps/5.md agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl skills/canonical-sdlc/steps/7.md agents-src/templates/skills/canonical-sdlc/steps/7.md.tmpl skills/canonical-sdlc/operational-rules.md payload/context/working-principles.md agents-src/templates/context/working-principles.md.tmpl hooks/dispatch-preflight.sh hooks/poker/tick.sh skills/sitrep/SKILL.md payload/scripts/card.sh payload/scripts/lib/cmd-class.sh payload/scripts/lib/git-argv.sh payload/scripts/lib/grant.sh payload/scripts/lib/plan-read.sh skills/canonical-sdlc/SKILL.md agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl skills/canonical-sdlc/steps/2.md agents-src/templates/skills/canonical-sdlc/steps/2.md.tmpl skills/canonical-sdlc/steps/3.md agents-src/templates/skills/canonical-sdlc/steps/3.md.tmpl skills/decision/SKILL.md agents/critic.md agents-src/templates/critic.md.tmpl agents-src/templates/senior-implementor.md.tmpl
@@ -58,12 +28,9 @@ REPO="${BIONIC_SCRIPTS_DIR}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ── the allow list ───────────────────────────────────────────────────────────
-# <paths from the repo root, space-separated>|<a fixed string of the line, the word inside it>|<why it
-# is not the review sense>. The paths end at the first `|` and the reason starts after the last, so
-# the string may hold a `|` and the reason may not. The string is cut from the line before the line
-# is read, so a refused word elsewhere on the same line is still found. A generated file and its source each carry the
-# line, so an entry names both.
+# Allow list: <paths from the repo root, space-separated>|<a fixed string of the line, the word inside it>|<why it is not
+# the review sense>. The paths end at the first `|` and the reason starts after the last. The string is cut from the line
+# before the line is read, so a refused word elsewhere on it is still found; a generated file and its source each carry the line.
 WORDS_ALLOW="$TMP/allow"
 cat > "$WORDS_ALLOW" <<'WORDS_ALLOW_EOF'
 skills/canonical-sdlc/steps/0.md agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl|a later reader meets a decision|whoever reads the plan later, not a review
@@ -90,7 +57,6 @@ skills/sitrep/SKILL.md|never "reading" or "reader"|names the refused words, to r
 payload/scripts/card.sh|(readers?|readings?|unmeasured)|the judgment check's pattern of the refused words
 WORDS_ALLOW_EOF
 
-# ── the surfaces ─────────────────────────────────────────────────────────────
 # words_surfaces <root> — every file the lint reads, one path from <root> per line.
 words_surfaces() {
   (
@@ -103,8 +69,7 @@ words_surfaces() {
   )
 }
 
-# words_text <file> — "<line number><TAB><text>" for every line the lint reads; a rendered surface
-# (.txt) is read whole, since nothing on it is code.
+# words_text <file> — "<line number><TAB><text>" for every line the lint reads; a rendered surface (.txt) is read whole.
 words_text() {
   case "$1" in
     *.txt) awk '$0 ~ /[^ \t]/ { printf "%d\t%s\n", NR, $0 }' "$1" ;;
@@ -135,9 +100,8 @@ words_text() {
   esac
 }
 
-# words_refused — reads "<tag><TAB><text>" lines and prints "<tag> <text>" for each text carrying a
-# refused word. A placeholder is read as one: `${q:-a reading}` keeps its default, and `$NAME`
-# cannot be the word; nor can a program's file name (`reader.sh`), bare or as a path component.
+# words_refused — reads "<tag><TAB><text>" lines and prints "<tag> <text>" for each text carrying a refused word; a
+# placeholder is read as one, and a program's file name (`reader.sh`) is not the word.
 words_refused() {
   awk '{
     c = index($0, "\t"); tag = substr($0, 1, c - 1); t = substr($0, c + 1)
@@ -148,8 +112,7 @@ words_refused() {
   }'
 }
 
-# words_hits <file> [<path from the repo root>] — "<path>:<line>: <text>" for every line carrying a
-# refused word once the allow entries naming <path> are cut from it. Prints nothing for a clean file.
+# words_hits <file> [<path from the repo root>] — "<path>:<line>: <text>" for every line carrying a refused word once the allow entries naming <path> are cut from it.
 words_hits() {
   local rel="${2:-${1#"$REPO"/}}"
   words_text "$1" | awk -F'\t' -v rel="$rel" -v allow="$WORDS_ALLOW" '
@@ -170,7 +133,6 @@ words_hits() {
     }' | words_refused
 }
 
-# ── §TEXTS ───────────────────────────────────────────────────────────────────
 section "§TEXTS: no review-sense reading or reader, and no \"no reader for\", on the texts the user reads"
 
 SURF="$(words_surfaces "$REPO")"
@@ -197,11 +159,9 @@ expect_empty "no surface carries a refused word" "$HITS"
 expect_eq "a program's file name is no word: a line naming reader.sh passes, the bare word beside it is refused" "t2 the reader said so" \
   "$(printf 't1\t. "$lib/reader.sh" && x=lib/reader.sh\nt2\tthe reader said so\n' | words_refused)"
 
-# ── §PLANT ───────────────────────────────────────────────────────────────────
 section "§PLANT: a planted \"reader\" on every surface and every agents-src source goes red"
 
-# plant_copy <path from the repo root> <dir> — a copy of the surface with one printed line (a shell
-# file) or one sentence (markdown) carrying the word appended.
+# plant_copy <path from the repo root> <dir> — a copy of the surface with one printed line (a shell file) or one sentence (markdown) carrying the word appended.
 plant_copy() {
   mkdir -p "$2/${1%/*}" && cp "$REPO/$1" "$2/$1" || return 1
   case "$1" in
@@ -217,7 +177,6 @@ done <<WORDS_SURF_EOF
 $SURF
 WORDS_SURF_EOF
 
-# ── §SENSE ───────────────────────────────────────────────────────────────────
 section "§SENSE: the noun and the role are refused in every form; the verb, a comment and an identifier pass"
 
 SH_REL="hooks/poker/judge.sh"; MD_REL="skills/canonical-sdlc/steps/6.md"
@@ -253,7 +212,6 @@ for n in 1 2 3 4 5 6 7 8; do
   expect_absent "PASSED-$n is not found (the lint read the same copies that refused the others)" "PASSED-$n " "$SENSE"
 done
 
-# ── §ALLOW ───────────────────────────────────────────────────────────────────
 section "§ALLOW: every allow entry gives a reason, answers a refused word, and still matches a line of each file it names"
 
 expect_nonempty "the allow list has entries" "$(head -1 "$WORDS_ALLOW")"
@@ -268,11 +226,10 @@ while IFS= read -r e; do
   done
 done < "$WORDS_ALLOW"
 
-# ── §RENDERED ────────────────────────────────────────────────────────────────
 section "§RENDERED: the sitrep card, the handoff head and the Patrol line, drawn over a fixture run, carry no refused word; a plant on each goes red"
 
-# One run in a temp repository: a three-row plan at Step 4, an approval open on its register, the session bound to it,
-# the clock, the zone, the machine's probes, the gate store and the share pinned as tests/sitrep-card.test.sh pins them.
+# One run in a temp repository: a three-row plan at Step 4, an approval open on its register, the session bound to it, the
+# clock, zone, probes, gate store and share pinned as tests/sitrep-card.test.sh pins them.
 . "$(dirname "$0")/lib/bound-marker.sh"
 export BIONIC_PLUGINS_DIR="$TMP/no-plugins" BIONIC_PRESSURE_RING="$TMP/pressure.ring" CLAUDE_CONFIG_DIR="$TMP/config"
 export BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0
@@ -293,7 +250,7 @@ wr_row() { printf '| %s | %s | build | %s · complexity: standard | %s | 30 | RE
   wr_row T3 8 "Merge it" "approval:release"
   printf '\n## Not Doing\n\n- nothing\n'
 } > "$WR_P"
-{ printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-06T16:00:00Z\nrun/v1|ev=step|n=4|at=2026-10-06T16:00:00Z\n'   # the run's log: its approval and step, T1's landing, T2's launch and the open ask
+{ printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-06T16:00:00Z\nrun/v1|ev=step|n=4|at=2026-10-06T16:00:00Z\n'
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T18:00:00Z\n' "$(printf 'c%.0s' $(seq 40))"
   printf 'run/v1|ev=dispatch|row=T2|name=w-T2|at=2026-10-06T18:30:00Z\n'
   printf 'run/v1|ev=ask|key=approve:release|sent=-|title=approval: release|at=2026-10-06T20:00:00Z\n'; } > "$WR_R/.bionic/docs/record/wave-02-fx/run.log"
@@ -303,7 +260,6 @@ wr_poke() {  # <args after the poker…> [stdin from the caller] -> the verb's s
   ( cd "$WR_R" && exec env CLAUDE_CODE_SESSION_ID="$WR_SID" bash "$REPO/hooks/session-poker.sh" "$@" ) 2> "$TMP/wr.err" || WR_RC=$?
 }
 mkdir -p "$TMP/rendered"
-# The judgment is the seven lines the card verb takes; code draws every fact row from the sheet.
 wr_poke sitrep "$WR_P" > "$TMP/wr-sheet"
 wr_fact() { sed -n "s/^$1: //p" "$TMP/wr-sheet"; }   # <key> -> the run's sheet's value for it
 expect_nonempty "RD0 precondition: the run's sheet predicts a close the card draws" "$(wr_fact close.predicted)"
@@ -336,13 +292,10 @@ for wr_s in card line head; do
   expect_contains "$wr_s: a planted \"no reader for\" on it is refused" "PLANT no reader for" "$(words_hits "$TMP/rendered/$wr_s.plant.txt" "rendered/$wr_s.txt")"
 done
 
-
-# ── §BIND ────────────────────────────────────────────────────────────────────
 section "§BIND: over the same fixture run, a judgment that sets 1 green and 3 red over a sheet of 3 green and 1 red is refused, not drawn"
 
-# The rendered texts above are read for refused words; a card the judgment filled with the wrong number beside a word
-# the sheet places is a wrong card with no refused word in it, so the same run is given a suite line of its own and the
-# card verb is asked the swap. The run's log holds four suites by their last verdict, three green and one red.
+# A card the judgment filled with the wrong number beside a word the sheet places is a wrong card with no refused word in
+# it, so the card verb is asked the swap; the run's log holds four suites by their last verdict, three green and one red.
 # fails-when: the swap draws, the control in the sheet's order is refused, or the refusal leaves the card on stdout.
 WR_REC="$WR_R/.bionic/docs/record/wave-02-fx/run.log"
 mkdir -p "${WR_REC%/*}"
@@ -361,10 +314,9 @@ expect_eq "BN2 the swap is refused (exit 1) and nothing is drawn" "1|0" "$WR_RC|
 expect_contains "BN2b …naming each number beside the word it does not stand by" 'says 1 beside "green"' "$(cat "$TMP/wr.err")"
 expect_contains "BN2c …and the other" 'says 3 beside "red"' "$(cat "$TMP/wr.err")"
 
-# ── §GONE ────────────────────────────────────────────────────────────────────
 section "§GONE: no file of the loaded set names a deleted plan section as a part of a plan; a plant on a copy goes red"
 
-# The set is payload/scripts/lib/walls.sh `loaded_set`, the net-zero wall's list, read by sourcing it, never retyped.
+# The set is `loaded_set` of payload/scripts/lib/walls.sh, read by sourcing it, never retyped.
 # fails-when: a file of the set says "verification matrix" in any case, "ledger rows in the plan" or "Step-5 block",
 # or the search reads none of the set, so the planted copy passes.
 gone_hits() { ( cd "$1" && . "$REPO/payload/scripts/lib/walls.sh" >/dev/null 2>&1 && /usr/bin/grep -n -i -E "${2:-verification matrix|ledger rows in the plan}" $(loaded_set) /dev/null ); }
@@ -376,12 +328,8 @@ expect_eq "GN2 the planted copy of the set is refused at both plants" "2" "$(gon
 expect_empty "GN3 the shipped set names neither (the same search over the files the copy was made from)" "$(gone_hits "$REPO")"
 expect_eq "GN4 the planted Step-5 block is found, and the shipped set names none" "1|" "$(gone_hits "$TMP/gone" 'step-5 block' | /usr/bin/grep -c PLANT-3)|$(gone_hits "$REPO" 'step-5 block')"
 
-# ── §PAGES ───────────────────────────────────────────────────────────────────
 section "§PAGES: the rendered pages teach the verbs a run uses today"
 
-# Each row reads a page as shipped. A page that names a verb only on a page nothing loads, or in a retired form, is a
-# page a run cannot learn the verb from, so the sentence is read where the run loads it. An absence is read beside the
-# presence of the line it is read from, so a renamed line cannot pass it.
 # fails-when: the dispatch page or the Step 4 page does not name `session-poker.sh start`; the dispatch page does not
 # name `check-from`, or does not say the rule verb grants files and suites; none of the Step 6, 7 and 8 pages says a
 # carried finding's sentence is stated before the release card; the rules page does not name steps/9.md, or still sends
@@ -407,10 +355,8 @@ expect_eq "PG6b …and it spells the rigor as optional, never as required" "1|0"
 
 section "§ONE-TEST: the decision skill names the orchestrator's own fix; the Step 6 page points to it and states no test of its own"
 
-# The case is one line of the skill's "Whose call it is" section naming the release approval, the working branch, the
-# plan's files, the cap and the verb. The Step 6 page's line on who makes a row names the skill and both marks, and the
-# page holds no sentence granting a row of its own. fails-when: the skill does not name the case, or the Step 6 page
-# states its own rule (a row "you may make alone") or names no pointer.
+# The case is one line of the skill's "Whose call it is" section naming the release approval, the working branch, the plan's files, the cap and the verb.
+# fails-when: the skill does not name the case, or the Step 6 page states its own rule (a row "you may make alone") or names no pointer.
 OT_SKILL="$REPO/skills/decision/SKILL.md"; OT_S6="$REPO/skills/canonical-sdlc/steps/6.md"
 ot_case() {  # <skill file> -> the line of its "Whose call it is" section that names the orchestrator's own fix
   awk '$0 == "## Whose call it is" { f = 1; next } f && /^## / { exit } f' "$1" | /usr/bin/grep -F -- '--born own' \
@@ -430,13 +376,10 @@ expect_eq "OT2b …a copy that states its own rule fails" "" "$(ot_points "$TMP/
 sed 's/the `decision` skill/another page/g' "$OT_S6" > "$TMP/ot-nopoint.md"
 expect_eq "OT2c …a copy with no pointer fails, and the plant landed" "|yes" "$(ot_points "$TMP/ot-nopoint.md")|$(/usr/bin/grep -q "another page" "$TMP/ot-nopoint.md" && echo yes)"
 
-# ── §TEST-WORD ───────────────────────────────────────────────────────────────
 section "§TEST-WORD: the cards, their views and refusals, and every line the hooks and scripts print call a check a test"
 
-# A check is a test: deterministic, it passes or it fails. "Eval" names a test of a model, which bionic does not write,
-# so no surface the tool prints may call a criterion's check one. The cards are drawn through the real verb over a
-# SYNTHESIZED spec and plan, each in the shipped shape, the spec written once in the new words and once in the old,
-# since a page in the old words must draw the same card. The printed lines are read in place.
+# A check is a test; "eval" names a test of a model, which bionic does not write. The cards are drawn through the real verb over a
+# synthesized spec and plan, written once in the new words and once in the old, since a page in the old words must draw the same card.
 # fails-when: the card, a reply word, a refusal or a report prints the old word for a check.
 tw_word() { awk '{ l = tolower($0); if (l ~ /(^|[^a-z0-9_$-])evals?([^a-z0-9_=-]|$)/) print }'; }   # lines naming the old word
 tw_new() { awk '{ l = tolower($0); if (l ~ /(^|[^a-z0-9_$-])tests?([^a-z0-9_=.-]|$)/) print }'; }   # lines naming the new word
@@ -505,10 +448,8 @@ tw_card step3 "$TW/tw.plan.md"
 expect_eq "TW4 the Step 3 card draws (exit 0) and its last line offers only the views it takes" "0|show task <n> · explain <decision>" "$TW_RC|$(printf '%s\n' "$TW_OUT" | tail -1)"
 expect_empty "TW4b …and offers no view of the checks, by either word" "$(printf '%s\n' "$TW_OUT" | tail -1 | tw_word)"
 
-# THE PRINTED LINES. Every shell file of the hooks and the scripts, read as §TEXTS reads one: a comment is cut, every
-# printed string and every line of code is read. The shell builtin is the same four letters, so `eval` as a command, the
-# word followed by a quoted or expanded argument, passes; a line naming it any other way, or reading an old page's
-# heading, is answered by an allow entry, which must still match its line (TW6).
+# Every shell file of the hooks and the scripts is read as §TEXTS reads one. `eval` as a command passes; a line naming it
+# any other way is answered by an allow entry, which must still match its line.
 TW_ALLOW="$TMP/tw-allow"
 cat > "$TW_ALLOW" <<'TW_ALLOW_EOF'
 payload/scripts/lib/cmd-class.sh|exec|eval|source|if|the builtin, named among the words that move or replace the shell
@@ -557,14 +498,10 @@ while IFS= read -r e; do
   expect_true "TW6 allow entry '$tw_s': $tw_p still holds it" /usr/bin/grep -qF -- "$tw_s" "$REPO/$tw_p"
 done < "$TW_ALLOW"
 
-# ── §TEST-WORD-PAGES ─────────────────────────────────────────────────────────
 section "§TEST-WORD-PAGES: the loaded pages define test and eval once each, teach the Test design and the card's reply words, and call no check an eval"
 
-# The pages are the loaded set §GONE reads, as shipped. A page line is read whole but for its HTML comments, code spans
-# included, because a reply word sits in one and a page that teaches `show evals` teaches a word the card refuses. Two
-# sentences must name the old word: the definition, and the note that a page under the old words still reads. Each is
-# cut from its line before the line is read, and each is counted over the whole set, so it is said exactly once. The
-# reply lines the pages draw are compared with the lines the real card prints over §TEST-WORD's fixture spec and plan.
+# The pages are the loaded set §GONE reads. Two sentences must name the old word, the definition and the note that a page
+# under the old words still reads; each is cut from its line and counted over the whole set, so it is said exactly once.
 # fails-when: a page keeps the old word for a check, or a definition is missing.
 TP_DEF='A test is deterministic: unit, integration, hermetic or end to end; an eval tests a model, which is not, so it passes by reaching a stated threshold a stated share of the time.'
 TP_OLD='A page under the old words, `Eval design` with `Eval type` and `Eval`, still reads.'
@@ -600,12 +537,10 @@ TP_P3="$(/usr/bin/grep -E '^show [^`]*explain <decision>$' "$PG_DIR/steps/3.md" 
 expect_nonempty "TP5 the Step 3 page's card mock ends on a reply line" "$TP_P3"
 expect_eq "TP5b …the line the Step 3 card prints" "$TP_C3" "$TP_P3"
 
-# ── §EXIT-PAGES ──────────────────────────────────────────────────────────────
 section "§EXIT-PAGES: no page or role file names a non-zero exit for an answer that exits 0; the suite line carries the meant-to-fail word"
 
-# A clause (cut at ; and at a full stop) that names an ordinary answer and a non-zero exit code is refused, and so is
-# "exits as the advance would". The record's codes (a stamp's 75, the landing's STALLED 70, a red landing's 1) sit in
-# clauses that name no ordinary answer, so they pass; the controls below prove that. The plants are put on copies.
+# The record's codes (a stamp's 75, the landing's STALLED 70, a red landing's 1) sit in clauses that name no ordinary
+# answer, so they pass; the controls prove it, and the plants are put on copies.
 # fails-when: a page or role file says a WAITING, a run the gate did not admit, a checked advance or the judge, a
 # NOTIFY tick, an early card or a held close exits with a code other than 0; or the suite line loses the leading word.
 EX_ANS='WAITING|BUSY|NOTIFY|CARD-EARLY|admit|--check|judge|close-out refused|not merged'
@@ -632,11 +567,8 @@ for f in skills/canonical-sdlc/dispatch.md payload/context/survival.md agents/im
     "$(/usr/bin/grep -c -F -- "$EX_WORD" "$REPO/$f" | awk '{print ($1>0)}')|$(/usr/bin/grep -c -E 'BIONIC_EXPECT=red +cd ' "$REPO/$f" || true)"
 done
 
-# ── §NONE-EXITS-0 ────────────────────────────────────────────────────────────
 section "§NONE-EXITS-0: the dispatch page and each of the six role files hold the rule that a check expecting no match ends with || true"
 
-# The rule is one line carrying both its words. The plant is a copy of each file with that line cut, so the count falls
-# from one to none, which proves the count reads the rule and not some other line.
 # fails-when: the dispatch page or a role file lacks the line.
 NE_FILES="skills/canonical-sdlc/dispatch.md agents/auditor.md agents/critic.md agents/implementor.md agents/researcher.md agents/senior-implementor.md agents/test-runner.md"
 ne_count() { /usr/bin/grep -c -E 'expects no match.*[|][|] true' "$1" || true; }   # <file>
