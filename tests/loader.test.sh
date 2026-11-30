@@ -1,49 +1,15 @@
 #!/bin/bash
 # tests/loader.test.sh — the one loader idiom.
-#
-# WHAT IS UNDER TEST. payload/scripts/lib/loader.sh, the one loader. Between the exact marker lines
-# `# --- bionic-loader/v2 BEGIN` and `# --- bionic-loader/v2 END` it defines the walk, `bionic_load`, and
-# the two calls a hook makes when nothing was found; `bionic_loader_pin` prints the stub every hook
-# carries under its BIONIC_LIB_WANT line. This suite tests the behaviour the only honest way: it writes
-# the printed stub into a throwaway hook, lays loader.sh beside it as an install or the repository does,
-# and runs that hook, because `$0`, the hook's own path, is the walk's first input. A hook with no
-# loader beside it is a broken install: §N proves the stub then answers in the loader's own words.
-#
-# SOURCING loader.sh RUNS NOTHING: it defines functions, so doctor and the check table can source it
-# for `bionic_loader_pin` and probe a hook's own path without the walk running against theirs.
-#
-# THE THREE CANDIDATE CLASSES (plan §L-LOADER), later ones evaluated only
-# when the earlier ones fail:
-#   (1) beside the hook. Two spellings of ONE directory, because the shipped tree has
-#       two real shapes: `../scripts/lib` (installed plugin root, hooks/ and scripts/
-#       siblings) and `../payload/scripts/lib` (this repo, where payload/hooks is a
-#       symlink to the top-level hooks/ and `$0` is textual). The four loaders this
-#       supersedes all carried both spellings (hooks/protect-main.sh:31-33 and its
-#       three twins); dropping one would refuse every command in a directory-source
-#       session. Both are class (1): neither costs jq, neither reads the registry.
-#   (2) the marketplace source tree named for this plugin in the CLI's install
-#       registry — `installed_plugins.json` gives the marketplace, and that
-#       marketplace's `source.path` in `known_marketplaces.json` gives the tree.
-#   (3) the newest version directory under that marketplace's plugin cache, chosen by
-#       three-integer compare (1.10.0 beats 1.3.2; a lexical sort gets this wrong,
-#       which is why §C fixtures exactly that pair).
-#
-# HERMETIC. Every run overrides HOME and BIONIC_PLUGINS_DIR into a per-run `mktemp -d`
-# root. Nothing in this suite reads or writes the real ~/.claude — the machine's own
-# registry is read-only truth for the DESIGN, never an input to an assertion.
-#
-# ANTI-VACUITY (.claude/rules/test-harness.md, "Anti-vacuity"). Three guards, each of which
-# would go red on a suite that had quietly stopped testing anything:
-#   - §0 proves the stub is printed and parses as bash inside a hook, and that the walk's marks
-#     stand in loader.sh once, before any behavioural assertion runs.
-#   - §A's "jq was never called" claim is only worth something if the jq shim can
-#     actually be reached, so §A3 runs a fixture that MUST consult the registry and
-#     asserts the shim fired.
-#   - §C carries an unmutated control (a cache holding 1.3.2 alone must select 1.3.2),
-#     so "picked 1.10.0" cannot pass by hardcoding.
-#
-# THE ONE FUNCTION a library calls to load a sibling library once, `bionic_need <lib> <marker>`:
-#
+# Under test: payload/scripts/lib/loader.sh, whose block between `# --- bionic-loader/v2 BEGIN` and `# --- bionic-loader/v2 END`
+# defines the walk, `bionic_load`, and the two calls a hook makes when nothing was found; `bionic_loader_pin` prints the stub
+# every hook carries. The suite writes the printed stub into a throwaway hook, lays loader.sh beside it as an install or the
+# repository does, and runs it, because `$0` is the walk's first input. Sourcing loader.sh runs nothing.
+# Candidates, later ones evaluated only when earlier ones fail: (1) beside the hook, as `../scripts/lib` (installed) or
+# `../payload/scripts/lib` (this repo, where payload/hooks is a symlink and `$0` is textual), neither costing jq nor the
+# registry; (2) the marketplace source tree the install registry names for this plugin; (3) the newest version directory
+# of that marketplace's plugin cache, by three-integer compare (1.10.0 beats 1.3.2).
+# Every run overrides HOME and BIONIC_PLUGINS_DIR into a per-run `mktemp -d`; the real ~/.claude is never read.
+# bionic_need <lib> <marker> loads a sibling library once:
 #   §NEED   a marker already defined loads nothing and answers 0; the library folder a hook resolved
 #           (BIONIC_LIB) is preferred over the loader's own folder; with none resolved, or a resolved folder
 #           that lacks the library, the loader's own folder serves; a library that is nowhere, or that is
@@ -52,7 +18,6 @@
 #           is the one it was sourced from, found under a PATH holding only bash and after the caller moves,
 #           whether it was sourced by an absolute, a relative or a bare path; neither a value an outer shell
 #           exported nor the folder of an earlier copy is read in its place.
-#
 # Usage: bash tests/loader.test.sh
 #   BIONIC_LOADER_LIB_UNDER_TEST=/tmp/mutant/loader.sh bash tests/loader.test.sh
 
@@ -68,12 +33,8 @@ LOADER_LIB="${BIONIC_LOADER_LIB_UNDER_TEST:-${PAYLOAD}/scripts/lib/loader.sh}"
 MARK_BEGIN='# --- bionic-loader/v2 BEGIN'
 MARK_END='# --- bionic-loader/v2 END'
 
-# pass/fail were pure-rename shadows of the framework's ok/no (identical
-# semantics) — deleted. eq() is a suite-specific helper (not an
-# owned name) built on the framework's ok/no.
 eq()   { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "want [$3] got [$2]"; fi; }
 
-# ── The subject must exist before anything claims to have tested it
 if [ ! -r "$LOADER_LIB" ]; then
   echo "FAIL: loader library not readable at $LOADER_LIB"
   echo "Gating: 0/1 passed"
@@ -84,7 +45,6 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/bionic-loader.XXXXXX")" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 FAKE_HOME="$WORK/nohome"; mkdir -p "$FAKE_HOME"
 
-# ── §0 — the stub is printed and parses; the walk's marks stand once
 BLOCK="$WORK/stub.txt"
 ( set +u; . "$LOADER_LIB" && bionic_loader_pin ) > "$BLOCK" 2>"$WORK/pin.err"
 if grep -qF '. "$_bl_l"; bionic_load' "$BLOCK"; then
@@ -94,21 +54,15 @@ else
 fi
 eq "0.2 the stub carries no block mark" "$(grep -c -- '^# --- bionic-loader/v2' "$BLOCK")" "0"
 eq "0.3 loader.sh holds one marker pair" "$(grep -c -- "^${MARK_BEGIN}\$" "$LOADER_LIB") $(grep -c -- "^${MARK_END}\$" "$LOADER_LIB")" "1 1"
-# Sourcing the loader must define functions and run nothing — in particular it must not set
-# BIONIC_LIB, which would mean the walk ran against the sourcing script's own path.
+# Sourcing the loader defines functions and runs nothing; in particular it sets no BIONIC_LIB.
 if ( set +u; . "$LOADER_LIB" >/dev/null 2>&1; [ -z "${BIONIC_LIB:-}" ] && [ -z "${BIONIC_LIB_MISSING:-}" ] && declare -F bionic_load >/dev/null ); then
   ok "0.6 sourcing loader.sh defines the walk and does not run it"
 else
   no "0.6 sourcing loader.sh defines the walk and does not run it" "BIONIC_LIB/BIONIC_LIB_MISSING set on source, or no bionic_load"
 fi
 
-# ── fixture builder
-# Writes <root>/hooks/probe.sh: a hook whose body is the printed stub verbatim, preceded by
-# a BIONIC_LIB_WANT line and followed by whatever tail the case needs, and lays loader.sh at
-# <root>/<loader dir> (default scripts/lib, the install's spelling; "none" lays no loader).
-# `$0` is <root>/hooks/probe.sh, so candidate (1) resolves as it does in a real install.
 REPORT_TAIL='echo "LIB=${BIONIC_LIB}"; echo "MISSING=${BIONIC_LIB_MISSING}"; echo "CANDS=${BIONIC_LIB_CANDS}"'
-mkhook() { # mkhook <root> <tail> [loader dir]
+mkhook() {
   mkdir -p "$1/hooks"
   if [ "${3:-scripts/lib}" != none ]; then mkdir -p "$1/${3:-scripts/lib}"; cp "$LOADER_LIB" "$1/${3:-scripts/lib}/loader.sh"; fi
   {
@@ -120,7 +74,7 @@ mkhook() { # mkhook <root> <tail> [loader dir]
   } > "$1/hooks/probe.sh"
   chmod +x "$1/hooks/probe.sh"
 }
-runhook() { # runhook <root> <plugins-dir> <extra-PATH-prefix-or-empty> [argv...]
+runhook() {
   _r="$1"; _pd="$2"; _pp="$3"; shift 3
   if [ -n "$_pp" ]; then
     env HOME="$FAKE_HOME" BIONIC_PLUGINS_DIR="$_pd" PATH="$_pp:$PATH" bash "$_r/hooks/probe.sh" "$@"
@@ -141,7 +95,6 @@ exit 99
 SHIM
 chmod +x "$SHIM_BIN/jq"
 
-# `bash -n` on a built hook — the stub must parse where it is actually carried.
 mkhook "$WORK/parse" "$REPORT_TAIL"
 if bash -n "$WORK/parse/hooks/probe.sh" 2>"$WORK/parse.err"; then
   ok "0.7 the stub parses as bash inside a hook"
@@ -149,7 +102,6 @@ else
   no "0.7 the stub parses as bash inside a hook" "$(cat "$WORK/parse.err")"
 fi
 
-# ── §A — candidate (1) wins, and (2)/(3) are never evaluated
 A1="$WORK/a1"; mkdir -p "$A1/scripts/lib"; : > "$A1/scripts/lib/git-argv.sh"
 mkhook "$A1" "$REPORT_TAIL"
 rm -f "$JQ_MARK"
@@ -175,8 +127,7 @@ else
   ok "A2.3 repo spelling is still class (1) — no jq"
 fi
 
-# A3 — the shim is reachable. Without this, A1.4/A2.3 could pass on a walk that
-# never consults the registry at all, or on a PATH the hook does not inherit.
+# A3 — the shim is reachable, so A1 and A2 cannot pass on a walk that never consults the registry.
 A3="$WORK/a3"; mkhook "$A3" "$REPORT_TAIL"
 A3PD="$WORK/a3-plugins"; mkdir -p "$A3PD"
 printf '%s\n' '{"plugins":{"bionic@bionic":[{"installPath":"/nowhere"}]}}' > "$A3PD/installed_plugins.json"
@@ -188,9 +139,6 @@ else
   no "A3.1 the jq shim is reachable when the registry IS consulted" "shim never fired — A1.4/A2.3 prove nothing"
 fi
 
-# ── §B — candidate (2): the marketplace source tree from the registry
-# The marketplace is READ from installed_plugins.json, not assumed to be "bionic":
-# this fixture names it `bionic-fork`, so a hardcoded marketplace fails here.
 B="$WORK/b"; mkhook "$B" "$REPORT_TAIL"
 BPD="$WORK/b-plugins"; mkdir -p "$BPD"
 BSRC="$WORK/b-src"; mkdir -p "$BSRC/payload/scripts/lib"; : > "$BSRC/payload/scripts/lib/git-argv.sh"
@@ -201,12 +149,10 @@ eq "B.1 registry source path: hook exits 0" "$BRC" "0"
 eq "B.2 registry source path chosen"        "$(field "$WORK/b.out" LIB)" "$BSRC/payload/scripts/lib"
 eq "B.3 nothing missing"                    "$(field "$WORK/b.out" MISSING)" ""
 
-# ── §C — candidate (3): newest cache version dir, three-int compare
 C="$WORK/c"; mkhook "$C" "$REPORT_TAIL"
 CPD="$WORK/c-plugins"; mkdir -p "$CPD"
 printf '%s\n' '{"plugins":{"bionic@bionic-fork":[{"installPath":"/nowhere"}]}}' > "$CPD/installed_plugins.json"
-# A registry entry whose source tree does NOT exist: candidate (2) must fail, not
-# throw, before (3) is reached.
+# A registry entry whose source tree does not exist: candidate (2) must fail, not throw.
 jq -n --arg p "$WORK/c-absent" '{"bionic-fork":{"source":{"source":"directory","path":$p}}}' > "$CPD/known_marketplaces.json"
 for v in 1.3.2 1.10.0; do mkdir -p "$CPD/cache/bionic-fork/bionic/$v/scripts/lib"; : > "$CPD/cache/bionic-fork/bionic/$v/scripts/lib/git-argv.sh"; done
 mkdir -p "$CPD/cache/bionic-fork/bionic/not-a-version"
@@ -215,8 +161,6 @@ eq "C.1 cache fallback: hook exits 0" "$CRC" "0"
 eq "C.2 1.10.0 beats 1.3.2 (three-int, not lexical)" \
    "$(field "$WORK/c.out" LIB)" "$CPD/cache/bionic-fork/bionic/1.10.0/scripts/lib"
 
-# Control: the same code path with 1.3.2 alone must select 1.3.2 — "picked 1.10.0"
-# cannot be a hardcoded string.
 C2="$WORK/c2"; mkhook "$C2" "$REPORT_TAIL"
 C2PD="$WORK/c2-plugins"; mkdir -p "$C2PD"
 printf '%s\n' '{"plugins":{"bionic@bionic-fork":[{"installPath":"/nowhere"}]}}' > "$C2PD/installed_plugins.json"
@@ -226,7 +170,6 @@ runhook "$C2" "$C2PD" "" > "$WORK/c2.out" 2>"$WORK/c2.err"
 eq "C.3 control: a lone 1.3.2 is selected" \
    "$(field "$WORK/c2.out" LIB)" "$C2PD/cache/bionic-fork/bionic/1.3.2/scripts/lib"
 
-# ── §D — every candidate fails
 D="$WORK/d"; mkhook "$D" "$REPORT_TAIL"
 DPD="$WORK/d-plugins"; mkdir -p "$DPD"
 runhook "$D" "$DPD" "" > "$WORK/d.out" 2>"$WORK/d.err"; DRC=$?
@@ -239,10 +182,7 @@ case "$DCANDS" in
   *) no "D.4 candidate list records what was tried" "CANDS=[$DCANDS]" ;;
 esac
 
-# ── §H — the BIONIC_LIB_WANT contract a hook writes
-# A hook may want more than one basename. A candidate directory qualifies only when
-# it holds ALL of them, so a directory holding half the library is not "found" — the
-# alternative is a hook that sources one file and dies on the next.
+# A hook may want more than one basename; a candidate qualifies only when it holds all of them.
 H1="$WORK/h1"; mkdir -p "$H1/scripts/lib"; : > "$H1/scripts/lib/git-argv.sh"
 mkdir -p "$H1/payload/scripts/lib"; : > "$H1/payload/scripts/lib/git-argv.sh"; : > "$H1/payload/scripts/lib/cmd-class.sh"
 mkdir -p "$H1/hooks"; cp "$LOADER_LIB" "$H1/scripts/lib/loader.sh"
@@ -251,15 +191,11 @@ runhook "$H1" "$WORK/h1-plugins" "" > "$WORK/h1.out" 2>"$WORK/h1.err"
 eq "H.1 a partial directory is skipped; the complete one wins" \
    "$(field "$WORK/h1.out" LIB)" "$H1/hooks/../payload/scripts/lib"
 
-# jq absent entirely (not merely broken): the healing path must degrade to MISSING,
-# quietly, rather than erroring on the way down. `command -v jq` is not consulted, so
-# this fixture runs with a PATH that has no jq on it at all.
+# jq absent entirely: the healing path degrades to MISSING quietly.
 H2="$WORK/h2"; mkhook "$H2" "$REPORT_TAIL"
 H2PD="$WORK/h2-plugins"; mkdir -p "$H2PD"
 printf '%s\n' '{"plugins":{"bionic@bionic":[{"installPath":"/nowhere"}]}}' > "$H2PD/installed_plugins.json"
-# A REALISTIC no-jq PATH: every other tool the walk may reach for is present, jq
-# alone is absent. Emptying PATH outright would also strip dirname and prove nothing
-# about jq.
+# A realistic no-jq PATH: every other tool is present, so only jq's absence is tested.
 NOJQ_BIN="$WORK/nojq-bin"; mkdir -p "$NOJQ_BIN"
 for t in dirname sed head cat printf env; do
   _p="$(command -v "$t" 2>/dev/null)" && ln -sf "$_p" "$NOJQ_BIN/$t"
@@ -274,7 +210,6 @@ eq "H.2 no jq on PATH: the walk still exits 0"        "$H2RC" "0"
 eq "H.3 no jq on PATH: BIONIC_LIB_MISSING is set"      "$(field "$WORK/h2.out" MISSING)" "git-argv.sh"
 eq "H.4 no jq on PATH: nothing leaks to stderr"        "$(cat "$WORK/h2.err")" ""
 
-# ── §E — loader_fail_open: one stderr line, exit 0
 E="$WORK/e"; mkhook "$E" 'loader_fail_open "farm-out-reminder"; echo "REACHED-PAST-FAIL-OPEN"'
 runhook "$E" "$WORK/e-plugins" "" > "$WORK/e.out" 2>"$WORK/e.err"; ERC=$?
 eq "E.1 fail_open exits 0"                "$ERC" "0"
@@ -288,19 +223,13 @@ for needle in "farm-out-reminder" "git-argv.sh" "$E/hooks/../scripts/lib" "/bion
   esac
 done
 
-# ── §F — loader_fail_closed: one refusal line, the detail behind the knob
-# The commands that mend an install are admitted by the Bash wall in its own file, ahead of
-# this call (tests/hooks-closed.test.sh §REPAIR); the call itself refuses whatever it is given.
 F="$WORK/f"; mkhook "$F" 'loader_fail_closed "protect-main" "$1"; echo "REACHED-PAST-FAIL-CLOSED"'
 FROOT="$(cd "$F" && pwd -P)"
 FPD="$WORK/f-plugins"; mkdir -p "$FPD"
 runhook "$F" "$FPD" "" "claude plugin update bionic@bionic" > "$WORK/f.out" 2>"$WORK/f.err"
 eq "F.1 the closed call refuses even a repair command: the wall matches those before calling it" "$?" "2"
 
-# THE REFUSAL IS ONE LINE, IN THE RENDERER'S FORMAT — the only wall in the tree that
-# spells that line without scripts/lib/refuse.sh, because refuse.sh is inside the
-# library this wall reports missing (task 13, ruling D-1, table row 1). AC-E1.3's own
-# regex is driven here so the hand-spelled copy cannot drift from the rendered one.
+# The refusal is one line in the renderer's format: this wall spells it without scripts/lib/refuse.sh, which is inside the library it reports missing.
 runhook "$F" "$FPD" "" "git push" > "$WORK/f6.out" 2>"$WORK/f6.err"
 FMSG="$(cat "$WORK/f6.err")"
 eq "F.10a the refusal is exactly one line" "$(wc -l < "$WORK/f6.err" | tr -d ' ')" "1"
@@ -310,10 +239,7 @@ else
   no "F.10b …in AC-E1.3's shape" "line=[$FMSG]"
 fi
 
-# THE DETAIL IS BEHIND THE KNOB (AC-E1.5), end to end through a real hook rather than
-# through the library alone: without it the four repair commands are NOT on the user
-# stream, and with it they are. The pair is asserted together, so "absent" cannot pass
-# over a stream that is empty for some other reason — F.10c above is the positive.
+# The detail is behind the knob: without it the four repair commands are not on the user stream, with it they are.
 for needle in \
   "claude plugin update bionic@bionic" \
   "claude plugin install bionic@bionic" \
@@ -346,9 +272,7 @@ for needle in \
   esac
 done
 
-# THE NAME IS BOUNDED. The longest caller in the tree is `canonical-sdlc-evidence-gate`
-# (28 columns), and the line budget leaves 25 — so the loader truncates in pure bash
-# (bionic_trunc lives in the library that is missing) and the line still fits 100.
+# The name is bounded: the loader truncates in pure bash so the longest caller still fits the 100-column line.
 F2="$WORK/f2"; mkhook "$F2" 'loader_fail_closed "canonical-sdlc-evidence-gate" "$1"'
 runhook "$F2" "$FPD" "" "git push" > "$WORK/f8.out" 2>"$WORK/f8.err"
 F2MSG="$(cat "$WORK/f8.err")"
@@ -365,9 +289,6 @@ case "$(cat "$WORK/f6.out")" in
 esac
 
 
-# ── §G — the walk never sources the library
-# A hook calls loader_fail_closed on the missing-library path, which exits; the walk only
-# tests readability. Prove it by planting a booby-trapped library the walk inspects.
 G="$WORK/g"; mkdir -p "$G/scripts/lib"
 printf '%s\n' 'echo "SOURCED-THE-LIBRARY"' > "$G/scripts/lib/git-argv.sh"
 mkhook "$G" 'loader_fail_closed "protect-main" "$1"'
@@ -375,9 +296,6 @@ runhook "$G" "$WORK/g-plugins" "" "git push" > "$WORK/g.out" 2>"$WORK/g.err"; GR
 eq "G.1 the walk itself never sources the library" "$(cat "$WORK/g.out")" ""
 eq "G.2 with a library present, fail_closed is the caller's choice and refuses" "$GRC" "2"
 
-# ── §N — no loader beside the hook: a broken install, answered in the loader's own words ──
-# The stub sets what the walk sets when it finds nothing and defines the two calls, so each line
-# is byte for byte the line the loader prints for the same state: the long name truncated alike.
 N="$WORK/n"; mkhook "$N" "$REPORT_TAIL" none
 runhook "$N" "$WORK/n-plugins" "" > "$WORK/n.out" 2>"$WORK/n.err"; NRC=$?
 eq "N.1 no loader: the stub does not exit" "$NRC" "0"
@@ -392,23 +310,13 @@ for call in 'loader_fail_closed "canonical-sdlc-governing-skill"' 'loader_fail_c
   eq "N.5 $call: with no loader, the same exit and the same line as the loader's" "$NLRC $(cat "$WORK/nl.err")" "$LLRC $(cat "$WORK/ll.norm")"
 done
 
-# ── §S — the setup door reads its flags before it sources a library ──
-# THE START-UP CEILING, COUNTED RATHER THAN TIMED. A flag the door refuses needs no
-# library to refuse it, and before T6 `setup.sh --help` paid the whole library load
-# first (0.26 s alone, measured; checks.sh builds its table at source time). The
-# ceiling is the number of libraries sourced before the refusal, and it is zero: a
-# seconds bound would move with the machine's load, a count does not. Every library in
-# a copy of lib/ appends its own name to a log as its first line, and the door is
-# pointed at the copy through BIONIC_LIB_DIR. S.0 proves the log fills when the door
-# does source (anti-vacuity); the refusals' bytes are pinned as the pre-T6 door printed
-# them, so the move changed when the libraries load and nothing a person reads.
 S_LIB="$WORK/s-lib"; S_LOG="$WORK/s-sourced"
 cp -R "$PAYLOAD/scripts/lib" "$S_LIB"
 for s_f in "$S_LIB"/*.sh; do
   { printf 'printf "%%s\\n" "%s" >> "%s"\n' "${s_f##*/}" "$S_LOG"; cat "$s_f"; } > "$s_f.new" && mv "$s_f.new" "$s_f"
 done
 S_SETUP="$PAYLOAD/scripts/setup.sh"
-s_run() {  # <args...> — the door on the instrumented copy, in the throwaway home
+s_run() {
   : > "$S_LOG"
   env -i HOME="$FAKE_HOME" PATH=/usr/bin:/bin TMPDIR="$WORK" BIONIC_LIB_DIR="$S_LIB" \
     BIONIC_PLUGINS_DIR="$WORK/s-plugins" /bin/bash "$S_SETUP" "$@" </dev/null 2>&1
@@ -442,13 +350,6 @@ S_OUT="$(s_run --all --only legacy-alias)"; S_RC=$?
 eq "S.5b …exit 2" "$S_RC" "2"
 eq "S.5c start-up ceiling: --all with --only sources no library" "$(s_sourced)" "0"
 
-# ── §E — a flag that takes a value refuses an empty one ──
-# `--only=` with nothing after the sign used to run the WHOLE pass, the opposite of what a
-# person who typed a narrowing flag meant. It is refused exactly as a bare
-# `--only` is: exit 2, the flag named, nothing sourced or run. The bare refusal is the
-# positive control for each door (E.0), so an empty-readback cannot pass on a door that
-# refuses nothing, and the instrumented copy of setup's libraries proves the refusal
-# sources none (S.0 shows the log fills when the door does source).
 S_OUT="$(s_run --only)"
 S_OUT="$(s_run --only=)"; S_RC=$?
 eq "E.1b …exit 2" "$S_RC" "2"
@@ -457,7 +358,7 @@ S_OUT="$(s_run --all --only=)"; S_RC=$?
 eq "E.1e …exit 2" "$S_RC" "2"
 
 E_REMOVE="$PAYLOAD/scripts/remove.sh"
-e_rm_run() {  # <args...> — remove.sh in the throwaway home, no stdin, no tty
+e_rm_run() {
   env -i HOME="$FAKE_HOME" PATH=/usr/bin:/bin TMPDIR="$WORK" BIONIC_PLUGINS_DIR="$WORK/s-plugins" \
     /bin/bash "$E_REMOVE" "$@" </dev/null 2>&1
 }
@@ -468,11 +369,10 @@ eq "E.2b …exit 2" "$S_RC" "2"
 S_OUT="$(e_rm_run --all --only=)"; S_RC=$?
 eq "E.2d …exit 2" "$S_RC" "2"
 
-# --- remove tears down the notification channel setup installed, and only that file (T12 loose end) ---
 RN_HOME="$WORK/rn-home"; mkdir -p "$RN_HOME/.claude/bionic"
 printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic\n' > "$RN_HOME/.claude/bionic/notify"
 printf '80\n' > "$RN_HOME/.claude/bionic/share"
-rn_run() {  # <answer> <args...> — the real remove.sh in a scratch home, one line of stdin
+rn_run() {
   local ans="$1"; shift
   printf '%s\n' "$ans" | env -i HOME="$RN_HOME" PATH=/usr/bin:/bin TMPDIR="$WORK" TERM=dumb \
     /bin/bash "$E_REMOVE" "$@" 2>&1
@@ -490,7 +390,6 @@ eq "RN.3b …and the share file beside it is untouched" "80" "$(cat "$RN_HOME/.c
 RN_AGAIN="$(rn_run y --only notify)"
 case "$RN_AGAIN" in *"already clean"*) ok "RN.4 with no channel file the item is already clean" ;; *) no "RN.4 with no channel file the item is already clean" "out=[$RN_AGAIN]" ;; esac
 
-# ── §NEED — bionic_need loads a library once, preferring the hook's folder ───
 section "NEED: bionic_need <lib> <marker> loads a library once, preferring the folder a hook resolved"
 # fails-when: the loader's own folder is tried before BIONIC_LIB, a defined marker is sourced over, a missing library
 # or a library that lacks its marker answers 0, or the library's output reaches the caller.
@@ -500,7 +399,7 @@ cp "$LOADER_LIB" "$NEED_OWN/loader.sh"
 printf 'need_fn() { echo own; }\necho noise-own\necho noise-own-err >&2\n' > "$NEED_OWN/l.sh"
 printf 'need_fn() { echo hook; }\necho noise-hook\n' > "$NEED_HOOK/l.sh"
 printf 'other_fn() { :; }\n' > "$NEED_OWN/nomarker.sh"
-need_run() {  # <hook lib dir or ""> <lib> <marker> [predefine] -> "<rc>|<marker's answer or none>|<call's output>"
+need_run() {
   local out
   out="$(env -i PATH=/usr/bin:/bin HOME="$FAKE_HOME" HOOKLIB="$1" LIB="$2" MARK="$3" PRE="${4:-}" WORK_O="$WORK/need.out" /bin/bash -c '
     set -u
@@ -527,17 +426,15 @@ expect_eq "NEED.6 a library nowhere answers nonzero and defines nothing" "1|none
 expect_eq "NEED.7 a library that does not define the marker answers nonzero" "1|none|" \
   "$(need_run "" nomarker.sh need_fn)"
 
-# The loader's own folder is noted when it is sourced, with builtins: a caller may run under a PATH with no
-# coreutils (detect-probes sources a library so), and a relative path read at the call is read against whatever
-# folder the caller has moved to since. Each case runs under /bin/bash, the 3.2 floor, and under the bash on
-# PATH when that is another interpreter. need_at reads its own output with builtins, so the only-bash PATH holds.
+# The loader's own folder is noted at source time with builtins: a caller may run under a PATH with no coreutils, and a
+# relative path read at the call is read against the folder the caller has moved to. Cases run under /bin/bash and the PATH's bash.
 # fails-when: bionic_need resolves its folder at the call (dirname absent: nothing loads; a relative source path
 # after a cd: nothing found), or a folder an outer shell set, or one noted by an earlier copy, is trusted.
 NEED_TWO="$WORK/need-two"; NEED_ONLY="$WORK/only-bash"
 mkdir -p "$NEED_TWO" "$NEED_ONLY"
 cp "$LOADER_LIB" "$NEED_TWO/loader.sh"
 printf 'need_fn() { echo two; }\n' > "$NEED_TWO/l.sh"
-need_at() {  # <bash> <PATH> <folder to source from> <loader as sourced> <folder to call from> [second loader] [outer value] -> "<rc>|<answer>|<output>"
+need_at() {
   env -i PATH="$2" HOME="$FAKE_HOME" WORK_O="$WORK/need-at.out" "$1" -c '
     set -u
     cd "$1" || exit 9
