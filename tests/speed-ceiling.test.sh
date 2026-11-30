@@ -120,4 +120,33 @@ expect_eq "WX-1 under what the suite's scrub passes of a watcher's facts file th
 expect_eq "WX-2 beside it, handed the file itself, the tick starts more (${SX_PLANT_N:-none}; the plant proved)" 1 \
   "$([ "${SX_PLANT_N:-0}" -gt "${SC_TICK_N:-0}" ] && echo 1 || echo 0)"
 
+section "§VOID: the timing tool leaves a void run out of its median and prints how many were void"
+# fails-when: sp_median reads a run marked void=yes (VOID-1), drops the void count from its line (VOID-1), or sp_voidness calls a ready run that printed neither waiting: nor QUEUED valid (VOID-2, VOID-3); sp_time does not run again for a void until <runs> are valid, or marks no line void (VOID-4, VOID-5).
+VD_LINES="label=probe-1 rc=0 wall=2.10 quiet=yes void=no
+label=probe-2 rc=0 wall=99.00 quiet=yes void=yes
+label=probe-3 rc=0 wall=2.20 quiet=yes void=no"
+vd_src() { ( . "$(dirname "$0")/lib/speed.sh" && "$@" ); }
+VD_MED="$(printf '%s\n' "$VD_LINES" | vd_src sp_median probe)"
+expect_regex "VOID-0 the median line is read (the extractor proved)" '^median name=probe ' "$VD_MED"
+expect_regex "VOID-1 two valid runs of three, one void: its 99.00 is no median and the void count is printed" \
+  '^median name=probe runs=2 void=1 walls=\[2\.10 2\.20\] median=2\.10 ' "$VD_MED"
+VD_O="$TMPROOT/vd.out"; VD_E="$TMPROOT/vd.err"; : > "$VD_E"
+printf 'waiting: the suites\n' > "$VD_O"
+expect_eq "VOID-2 a ready run that printed waiting: is valid" no "$(vd_src sp_voidness ready-1 "$VD_O" "$VD_E")"
+printf 'nothing\n' > "$VD_O"; printf 'QUEUED\n' > "$VD_E"
+expect_eq "VOID-2 …or QUEUED on the other stream" no "$(vd_src sp_voidness ready-1 "$VD_O" "$VD_E")"
+printf 'nothing\n' > "$VD_O"; : > "$VD_E"
+expect_eq "VOID-3 a ready run that printed neither is void" yes "$(vd_src sp_voidness ready-1 "$VD_O" "$VD_E")"
+expect_eq "VOID-3 …and a run of another command, whatever it printed, is not" no "$(vd_src sp_voidness tick-1 "$VD_O" "$VD_E")"
+VD_BASH=/opt/homebrew/bin/bash; [ -x "$VD_BASH" ] || VD_BASH="$(command -v bash)"
+VD_SP="$(cd "$(dirname "$0")" && pwd -P)/lib/speed.sh"
+VD_RUN="$(SPEED_LOAD_WAIT=0 SPEED_DIR="$FC_DIR/speed" "$VD_BASH" -c '
+  . "$1"
+  vd_f="$2"; sp_voidness() { [ -e "$vd_f" ] && echo no || { : > "$vd_f"; echo yes; }; }
+  sp_time tick 2' _ "$VD_SP" "$TMPROOT/vd.first" 2>&1)"
+expect_regex "VOID-4 the first of the runs made void is run again: three runs made, two valid" \
+  '^median name=tick runs=2 void=1 walls=\[[0-9.]+ [0-9.]+\] ' "$VD_RUN"
+expect_eq "VOID-5 …three timing lines written, the void one marked" "1 3" \
+  "$(printf '%s\n' "$VD_RUN" | awk '/^label=tick-/ { n++; if (/ void=yes$/) v++ } END { print v + 0, n + 0 }')"
+
 finish
