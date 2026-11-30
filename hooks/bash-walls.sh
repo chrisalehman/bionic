@@ -82,16 +82,6 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# A BOUND PLAN GONE while its seal stands is refused, as the evidence gate admits it; a close lifts the seal first.
-case "$COMMAND" in
-  *commit*)
-    if [ -n "$BIONIC_BOUND_PLAN" ] && [ ! -e "$BIONIC_BOUND_PLAN" ] && git_argv_has_sub "$COMMAND" commit \
-       && ! eg_commit_outside_root && _run_seal && seal_stands "$BIONIC_BOUND_PLAN"; then
-      EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-      bionic_fold "$EVENT" wall_plan_gone; exit $?
-    fi ;;
-esac
-
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
 # a command whose effects (`cmd_effects`) write or delete there is refused, each path
 # resolved where it lies (lib/grant.sh). A screen on `.git` or the home's name spares a fork.
