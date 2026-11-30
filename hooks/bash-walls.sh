@@ -108,15 +108,8 @@ fi
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
-# THE DEADLINE (lib/context.sh): a command the walls have not judged by then is refused, not let through by the host.
-_bw_late() {
-  refuse exit2 command "the wall ran out of time before it judged" "run the command again" \
-"The walls had not judged this command ${BIONIC_DEADLINE_SECS} s after they began. The host cancels a hook at its
-limit and runs the command unjudged, so the wall refuses first. Nothing ran.
-
-Fix: run the command again. If it recurs the machine is overloaded: wait for the running suites to finish."
-}
-bionic_deadline_arm wall _bw_late
+# THE DEADLINE (lib/context.sh).
+bionic_deadline_arm wall bionic_deadline_refuse command command "run the command again"
 
 # No event reads as this hook's own.
 EVENT=$(bionic_jq .hook_event_name)

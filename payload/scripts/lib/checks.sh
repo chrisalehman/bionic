@@ -117,8 +117,7 @@ printf 'lib=%s|missing=%s|cands=%s\\n' \"\$BIONIC_LIB\" \"\$BIONIC_LIB_MISSING\"
   BIONIC_LIB_WANT="${2:-}" bash -c "$_BIONIC_CHECKS_LOADER_PROBE" "$1" 2>/dev/null
 }
 
-# A timed hook's time is mostly program starts: lib/ceilings.sh holds each hook's starts, its limit and the margin it
-# leaves. The cost is timed over twenty starts with `time`, which bash 3.2 has; BIONIC_DOCTOR_START_MS plants one.
+# A timed hook's time is mostly program starts. The cost is timed over twenty starts; BIONIC_DOCTOR_START_MS plants one.
 bionic_check_start_cost_us() {  # -> microseconds one program start costs here; empty when it cannot be timed
   local planted="${BIONIC_DOCTOR_START_MS:-}" prog="" p i t TIMEFORMAT=%3R
   case "$planted" in ''|*[!0-9]*) ;; *) printf '%s' "$((planted * 1000))"; return 0 ;; esac
@@ -130,8 +129,7 @@ bionic_check_start_cost_us() {  # -> microseconds one program start costs here; 
   printf '%s' "$((10#$t * 50))"
 }
 
-# `<name>|<starts>|<limit s>|<seconds those starts take, one decimal>|<seconds its deadline leaves>`, one line for
-# each timed hook whose starts at <cost> overrun its deadline, its limit less the margin (lib/ceilings.sh sc_deadline).
+# `<name>|<starts>|<limit>|<seconds they take>|<seconds left>` for each hook in lib/ceilings.sh whose starts overrun.
 bionic_check_slow_walls() {  # <cost in microseconds> -> zero or more lines
   local us="${1:-}" w k n t
   local SC_CEILING="" SC_HOOK_FILE="" SC_LIMIT="" SC_MARGIN_S="" SC_S=""

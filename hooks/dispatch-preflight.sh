@@ -86,7 +86,7 @@ bionic_context 2>/dev/null || exit 0
 # A session that never engaged sees no refusal, advisory or state write from this hook.
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
-# THE DEADLINE (lib/context.sh): a dispatch not judged by then is denied, not let through by the host.
+# THE DEADLINE (lib/context.sh).
 dp_deadline_hit() { dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"; }
 DP_RECORDED=""; DP_ADMITTED=""
 # A recorded launch refused (exit 0 with its deny, or 2) appends its row as `refused` and takes its event back.

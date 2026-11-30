@@ -1288,12 +1288,10 @@ stop_agent_armed() {  # -> 0 armed; 1 not
 
 # ─── the turn end's deadline ───
 #
-# A turn end not judged by its deadline (lib/context.sh) is refused, since the host would end the turn unjudged. Time
-# alone refuses once: the next turn end in a row that runs out of time is admitted unjudged, with a hand line on the
-# bound run, so a slow machine never holds a turn open for good. A turn end judged in time clears the count, which
-# is kept per session, and per agent for an agent's own stop.
+# A late turn end is refused once: the next late one in a row is admitted with a hand line, so time alone never holds
+# a turn open. One judged in time clears the count.
 STOP_LATE_FILE=""
-stop_late_arm() {  # -> 0; the deadline armed and the count's file named, for a session that is judged
+stop_late_arm() {  # -> 0; armed for a judged session
   local a
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   a="$(bionic_jq .agent_id)"
@@ -1302,7 +1300,7 @@ stop_late_arm() {  # -> 0; the deadline armed and the count's file named, for a 
   bionic_deadline_arm stop stop_late
   return 0
 }
-stop_late() {  # the deadline's handler -> exits 2 on a first late turn end, 0 on the next in a row
+stop_late() {  # -> exits 2, or 0 when the last was late too
   local n=""
   [ -f "$STOP_LATE_FILE" ] && read -r n < "$STOP_LATE_FILE"
   if [ "$n" = 1 ]; then
@@ -1322,7 +1320,7 @@ ends the turn unjudged, so the turn end is refused first.
 
 Fix: end the turn again. If that one is late too it ends unjudged, and the run's log says so."
 }
-stop_judged() {  # -> 0; the count cleared, for a turn end judged in time
+stop_judged() {  # -> 0; the count cleared
   [ -n "$STOP_LATE_FILE" ] && [ -f "$STOP_LATE_FILE" ] || return 0
   rm -f "$STOP_LATE_FILE"
   return 0

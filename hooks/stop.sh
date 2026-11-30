@@ -82,7 +82,7 @@ case "$EVENT" in
   SubagentStop) stop_agent_armed || exit 0 ;;
 esac
 
-# THE DEADLINE (lib/stop.sh stop_late): a turn end not judged by then is refused once, never twice in a row.
+# THE DEADLINE (lib/stop.sh stop_late).
 stop_late_arm
 
 # Every stop is recorded before the guard, the re-entry included: it is the one that sees the
