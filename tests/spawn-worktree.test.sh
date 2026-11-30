@@ -1,35 +1,10 @@
 #!/bin/bash
-# SPAWN-WORKTREE — epic-17 wave-03 task S2 (spec AC-10, design ledger D4).
-#
-# WHAT THIS SUITE OWNS. One payload script:
-#
-#   payload/scripts/spawn-worktree.sh   the universal worktree contract
-#
-# WHAT THE CONTRACT IS. D4 (ratified 2026-08-17 with Chris's universality
-# amendment): parallel writers work in worktrees a DISPATCHER created, creation
-# authority following dispatch authority at every level. The mechanism is this
-# script. What this suite asserts is the RESULT — the worktree, the branch, the
-# base it sits at, the symlink, and the refusals — read back from git and the
-# filesystem rather than from the line the script prints. (The byte-exact pins on
-# that line retired at epic-18 W1 T14: no program parses it.)
-#
-# HERMETIC. No network, no `claude` CLI, no ~/.claude, and — the one that
-# matters here — no contact with the bionic checkout this suite is running
-# inside. Every git command is either `-C <fixture>` or inside a subshell that
-# has already cd'd into one. Global and system git config are pointed at
-# /dev/null so a machine-local `init.defaultBranch`, hook template or gpgsign
-# setting cannot change what the fixtures look like.
-#
-# BOTH ARMS, ALWAYS. Every refusal is asserted against the matching acceptance:
-# a script that refused everything would pass an all-negative suite.
-#
-# MUTATION AND RESTORE. Three of the assertions below are only worth their line
-# count if they would go red when the behavior they name disappears. RED
-# evidence dies at green and cannot be audited afterwards, so the proof is taken
-# HERE: a copy of the script is doctored, the assertion is re-run against the
-# doctored copy, and the suite records that the doctored build failed. The
-# production file is never touched.
-#
+# SPAWN-WORKTREE — payload/scripts/spawn-worktree.sh, the universal worktree contract: parallel writers work in worktrees a
+# dispatcher created. The suite asserts the result (worktree, branch, base, symlink, refusals) read back from git and the
+# filesystem, not from the line the script prints.
+# Hermetic: no network, no `claude` CLI, no ~/.claude, no contact with the checkout this suite runs inside: every git command
+# is `-C <fixture>` or in a subshell already cd'd into one. Every refusal is asserted against the matching acceptance, and the
+# mutation arms doctor a COPY of the script, never the production file.
 # Usage: bash tests/spawn-worktree.test.sh
 
 set -uo pipefail
@@ -40,16 +15,9 @@ set -uo pipefail
 REPO="${BIONIC_SCRIPTS_DIR}"
 SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
-# expect_true, expect_false, expect_match are the framework's (tests/lib/assert.sh)
-# — S9b removed the private shadows here; expect_match's glob semantics
-# and argument order (`<label> <glob> <actual>`) were already identical, so
-# every call site below binds unchanged.
-
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# Git isolation. GIT_CONFIG_GLOBAL/SYSTEM at /dev/null means no machine-local
-# config reaches a fixture; the identity vars mean `commit` works even though
-# there is no config to read one from.
+# Global and system git config point at /dev/null; the identity vars let `commit` work with no config to read.
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_SYSTEM=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
@@ -58,17 +26,10 @@ export GIT_AUTHOR_NAME="Bionic Test" GIT_AUTHOR_EMAIL="test@example.invalid"
 export GIT_COMMITTER_NAME="Bionic Test" GIT_COMMITTER_EMAIL="test@example.invalid"
 unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
 
-# Fixture builders
-
-# A scratch repository shaped like a bionic-governed checkout: two commits, a
-# `.bionic/` state directory, and a .gitignore that keeps `.bionic/` and
-# `.worktrees/` untracked — exactly the arrangement the contract assumes.
-#
-# `abs` is taken with `pwd -P`: on macOS $TMPDIR is reached through a symlink
-# (/var -> /private/var), and the script resolves its own paths physically. A
-# logical path here would fail a byte-exact comparison for a reason that has
-# nothing to do with the behavior under test.
-new_repo() {  # <dir> -> echoes the physical absolute path
+# A scratch repository shaped like a bionic-governed checkout: two commits, a `.bionic/` state directory, and a .gitignore
+# keeping `.bionic/` and `.worktrees/` untracked. `abs` uses `pwd -P`: macOS $TMPDIR is reached through a symlink and the
+# script resolves its paths physically.
+new_repo() {
   local d="$1"
   mkdir -p "$d"
   git -C "$d" init --quiet 2>/dev/null
@@ -86,24 +47,18 @@ new_repo() {  # <dir> -> echoes the physical absolute path
 
 sha_of() { git -C "$1" rev-parse "${2:-HEAD}"; }
 
-# Run the script with a controlled cwd. Contract lines (OK / FAIL / REMOVED)
-# are the script's product, so stdout is captured alone: a helper that merged
-# stderr would let a diagnostic masquerade as an attestation.
-spawn_out() {  # <cwd> <args...>
+# Stdout alone is captured: the contract lines are the script's product, and a merged stderr would let a diagnostic
+# masquerade as an attestation.
+spawn_out() {
   local cwd="$1"; shift
   ( cd "$cwd" && bash "$SPAWN" "$@" 2>/dev/null )
 }
-# Same, against an arbitrary copy of the script (mutation arms).
-spawn_out_with() {  # <script> <cwd> <args...>
+spawn_out_with() {
   local script="$1" cwd="$2"; shift 2
   ( cd "$cwd" && bash "$script" "$@" 2>/dev/null )
 }
 
 section "Group 3: create — what the line CLAIMS is what is on disk"
-#
-# An attestation is worth nothing if it is printed from the arguments rather
-# than read back from the result. Each field is re-derived from the filesystem
-# and from git, independently of the line.
 
 R1="$(new_repo "$TMP/r1")"
 SHA1="$(sha_of "$R1")"
@@ -113,10 +68,6 @@ expect_true "the worktree directory exists"            test -d "${R1}/.worktrees
 expect_eq   "the worktree HEAD is the requested base"  "$SHA1" "$(sha_of "${R1}/.worktrees/feat-alpha")"
 expect_eq   "the branch was created at the base"       "$SHA1" "$(git -C "$R1" rev-parse refs/heads/feat-alpha)"
 expect_eq   "the worktree is ON that branch"           "feat-alpha" "$(git -C "${R1}/.worktrees/feat-alpha" rev-parse --abbrev-ref HEAD)"
-# D7 (wave-13, reopens C2): the `.bionic` alias is PLANTED again. A writer in
-# a spawned tree still reaches the state directory through project_root's
-# git-common-dir mapping for every HOOK read — that is unchanged — but a
-# plain relative shell write now also lands there, through the link.
 expect_true "a .bionic symlink IS planted"              test -L "${R1}/.worktrees/feat-alpha/.bionic"
 expect_eq   "…and it resolves to the main checkout's .bionic" \
   "${R1}/.bionic" "$(cd "${R1}/.worktrees/feat-alpha/.bionic" && pwd -P)"
@@ -124,17 +75,11 @@ expect_eq "create adds NOTHING to the worktree tree beyond the checkout and the 
   "" "$(cd "${R1}/.worktrees/feat-alpha" && ls -A | grep -v -e '^\.git$' -e '^file.txt$' -e '^\.gitignore$' -e '^\.bionic$')"
 expect_match "the attestation carries an alias= field naming the resolved target" \
   "*alias=${R1}/.bionic" "$(spawn_out "$R1" create "$SHA1" feat-alpha-3)"
-# A relative write from INSIDE the worktree, exactly as a dispatched writer
-# makes it, must land through the alias in the MAIN checkout — this is the
-# whole point of D7 (AC-7.1).
 ( cd "${R1}/.worktrees/feat-alpha" && mkdir -p .bionic/docs/record/w7 && printf 'evidence\n' > .bionic/docs/record/w7/x.md )
 expect_eq "a relative record write from the worktree lands in the main tree" \
   "evidence" "$(cat "${R1}/.bionic/docs/record/w7/x.md" 2>/dev/null)"
 
 section "Group 4: create — base resolution and the older-commit arm"
-#
-# `base` is not decoration: a worktree at HEAD when an older SHA was asked for
-# is the exact defect the pin+verify-HEAD interim discipline existed to catch.
 
 R2="$(new_repo "$TMP/r2")"
 OLD2="$(sha_of "$R2" 'HEAD~1')"
@@ -142,19 +87,12 @@ HEAD2="$(sha_of "$R2")"
 spawn_out "$R2" create "$OLD2" older >/dev/null
 expect_eq   "the worktree really is at the older sha" "$OLD2" "$(sha_of "${R2}/.worktrees/older")"
 expect_true "the older sha is not HEAD (the arm discriminates)" test "$OLD2" != "$HEAD2"
-# (fixture self-check removed epic-18 W3 4/6: not testing the script -- see ledger-spawn-worktree.md)
 section "Group 5: create — where the worktree lands"
-#
-# `git worktree add` resolves a relative path against pwd, not the repo root
-# (.claude/rules/git-worktree-docs.md records the nested-worktree accident that
-# taught this repo the lesson). Two arms: the default parent, and a relative
-# parent given from a cwd that is NOT the repo root.
+# `git worktree add` resolves a relative path against pwd, not the repo root: one arm uses the default parent, one a relative
+# parent given from a cwd that is not the root.
 
 R3="$(new_repo "$TMP/r3")"
 SHA3="$(sha_of "$R3")"
-# The repository is identified by cwd, so the caller stands inside it; what
-# varies here is where the tree is asked to LAND. An absolute parent is taken
-# as given, even outside the checkout.
 EXT="$TMP/external-trees"; mkdir -p "$EXT"; EXT="$(cd "$EXT" && pwd -P)"
 spawn_out "$R3" create "$SHA3" from-away "$EXT" >/dev/null
 expect_true "an absolute parent outside the repo is honored — the worktree lands there" \
@@ -163,26 +101,20 @@ mkdir -p "$TMP/elsewhere"
 expect_match "running from a cwd outside any repository is refused" "spawn-worktree: FAIL reason=*" \
   "$(spawn_out "$TMP/elsewhere" create "$SHA3" from-nowhere "$EXT")"
 
-# The trap arm proper: cwd is a subdirectory of the repo, parent is relative.
 mkdir -p "$R3/sub"
 OUT3B="$(spawn_out "$R3/sub" create "$SHA3" rel-parent "custom-trees")"
 expect_match "a relative parent resolves against the repo root, never pwd" \
   "*path=${R3}/custom-trees/rel-parent *" "$OUT3B"
 expect_false "no worktree was created under the caller's cwd" test -d "$R3/sub/custom-trees"
 
-# A branch name with slashes is the normal case in this repo (wave/17-03-...).
 OUT3C="$(spawn_out "$R3" create "$SHA3" wave/17-99-demo)"
 expect_match "a slashed branch name yields a flat directory named for its last component" \
   "*path=${R3}/.worktrees/17-99-demo branch=wave/17-99-demo *" "$OUT3C"
 expect_true "the slashed branch exists" git -C "$R3" show-ref --verify --quiet refs/heads/wave/17-99-demo
 
 section "Group 6: create — spawning from INSIDE a linked worktree"
-#
-# The nesting accident this repo actually suffered. A dispatcher running inside
-# a worktree must produce a SIBLING under the main checkout, not a worktree
-# inside a worktree. `main_root` is resolved via --git-common-dir regardless of
-# cwd, so the sibling's alias points at the MAIN checkout's `.bionic`, same as
-# if it had been spawned from the main checkout directly.
+# A dispatcher inside a worktree must produce a SIBLING under the main checkout, not a worktree inside a worktree: `main_root`
+# is resolved via --git-common-dir regardless of cwd.
 
 R4="$(new_repo "$TMP/r4")"
 SHA4="$(sha_of "$R4")"
@@ -197,10 +129,6 @@ expect_eq "…resolving to the MAIN checkout's .bionic, not the parent worktree'
 expect_false "no nested .worktrees directory was created" test -d "${R4}/.worktrees/first/.worktrees"
 
 section "Group 7: create — refusals"
-#
-# Each refusal is paired with the acceptance it discriminates against, and each
-# one is asserted to leave NOTHING behind: a refusal that half-creates is worse
-# than no refusal at all.
 
 R5="$(new_repo "$TMP/r5")"
 SHA5="$(sha_of "$R5")"
@@ -228,7 +156,6 @@ expect_eq "the occupied directory was not disturbed" "" "$(ls -A "${R5}/.worktre
 expect_match "a .. component in the parent is refused" "spawn-worktree: FAIL reason=*" \
   "$(spawn_out "$R5" create "$SHA5" escapee "../outside")"
 expect_false "the traversal attempt created nothing outside the repo" test -d "$TMP/outside"
-# ..and the near-miss: a directory whose NAME merely contains dots is fine.
 expect_match "a parent whose name merely contains dots is accepted" "spawn-worktree: OK *" \
   "$(spawn_out "$R5" create "$SHA5" dotty "my..trees")"
 
@@ -242,9 +169,7 @@ mkdir -p "$TMP/not-a-repo"
 expect_match "running outside a git repository is refused" "spawn-worktree: FAIL reason=*" \
   "$(spawn_out "$TMP/not-a-repo" create "$SHA5" orphan)"
 
-# The .bionic precondition. A repo with no state directory cannot be given a
-# symlink to one, and planting a dangling link would produce an attestation
-# whose last field names a path that is not there.
+# A repo with no state directory cannot be given a symlink to one, and a dangling link would attest a path that is not there.
 NB="$TMP/nobionic"; mkdir -p "$NB"; git -C "$NB" init --quiet
 echo x > "$NB/f"; git -C "$NB" add f; git -C "$NB" commit --quiet -m c1
 NBSHA="$(sha_of "$NB")"
@@ -255,12 +180,9 @@ expect_match "the same repo is accepted once .bionic exists (the arm discriminat
   "spawn-worktree: OK *" "$(spawn_out "$NB" create "$NBSHA" nostate)"
 
 section "§DISK: create refuses when free disk is under the largest tree (wave-28 T9; D15, REQ-2)"
-#
-# The dispatch wall's worktrees ceiling went with the probe's budget line. What it stood
-# for is asked where a tree is made: `create` refuses when the project's volume has less free
-# space than the largest tree already there, naming both figures in KB. The figures are planted
-# (BIONIC_PROBE_DISK_FREE_KB, BIONIC_PROBE_TREE_KB); a disk is never filled. DISK.4 plants only
-# the free figure and lets the script measure the real tree, so the measuring path is driven.
+# `create` refuses when the project's volume has less free space than the largest tree already there, naming both figures in KB.
+# The figures are planted (BIONIC_PROBE_DISK_FREE_KB, BIONIC_PROBE_TREE_KB); DISK.4 plants only the free figure, so the
+# measuring path is driven.
 # fails-when: a create under the largest tree's size is admitted, or one at or over it refused,
 # or the refusal names a figure it was not given.
 RD="$(new_repo "$TMP/rd")"
@@ -286,15 +208,8 @@ OUTD5="$( cd "$RD" && bash "$SPAWN" create "$SHAD" d-real 2>/dev/null )"
 expect_match "DISK.5 control: the real disk has room for a tree this small" "spawn-worktree: OK path=${RD}/.worktrees/d-real *" "$OUTD5"
 
 section "Group 8: create — a tracked .bionic in the branch is left alone, no alias planted"
-#
-# Until C2 this fixture was the self-verification failure: `git worktree add`
-# checks the tracked `.bionic` out, the plant target is occupied, and the
-# contract verified-undid-refused. D7 (wave-13) restores the plant, but the
-# same precedent still governs: a branch that already tracks something at
-# `.bionic` owns that path, so `create` leaves it exactly alone rather than
-# clobbering it with the alias — the OK line carries no `alias=` field for
-# this tree. The cleanup-on-failure behaviour that fixture used to drive is
-# proven by Group 10's mutation 3 instead.
+# A branch that already tracks something at `.bionic` owns that path, so `create` leaves it alone and the OK line carries no
+# `alias=` field for this tree.
 
 R6="$TMP/r6"; mkdir -p "$R6/.bionic"
 git -C "$R6" init --quiet
@@ -317,10 +232,7 @@ expect_eq    "the branch's own state file is what is there" "tracked state" \
 expect_eq    "the attestation carries no alias= field for this tree" "0" \
   "$(printf '%s\n' "$OUT6" | grep -c 'alias=')"
 
-# The near-miss: a branch tracking `.bionic` as a SYMLINK (pointing anywhere,
-# even elsewhere) is the same case as a tracked directory — the branch's own
-# content, left exactly alone. `create` never overwrites a pre-existing
-# `.bionic` of any shape.
+# A branch tracking `.bionic` as a SYMLINK is the same case: left alone.
 R6B="$TMP/r6b"; mkdir -p "$R6B"
 git -C "$R6B" init --quiet
 git -C "$R6B" symbolic-ref HEAD refs/heads/main
@@ -342,16 +254,10 @@ expect_eq "the attestation carries no alias= field here either" "0" \
   "$(printf '%s\n' "$OUT6B" | grep -c 'alias=')"
 
 section "Group 9: remove — the companion verb"
-#
-# Teardown is never automatic and never deletes the branch: the merge decision
-# belongs to the orchestrator, so `remove` gives back a tree and keeps the
-# work reachable.
 
 R7="$(new_repo "$TMP/r7")"
 SHA7="$(sha_of "$R7")"
 spawn_out "$R7" create "$SHA7" temp-work >/dev/null
-# create planted a real alias — prove it is there before remove takes it,
-# so the assertions below show something real was torn down.
 expect_true "the alias exists before remove" test -L "${R7}/.worktrees/temp-work/.bionic"
 OUT7="$(spawn_out "$R7" remove "${R7}/.worktrees/temp-work")"
 
@@ -364,9 +270,7 @@ expect_eq    "git's worktree registry no longer lists it" "1" \
   "$(git -C "$R7" worktree list | grep -c .)"
 expect_true  "the repo root's .bionic survived" test -f "${R7}/.bionic/docs/note.md"
 
-# C2's teardown clause: `remove` deletes a LEGACY link — one an older bionic
-# planted — rather than leaving git to refuse the removal over it. The link is
-# removed by the verb, and what it pointed at is untouched.
+# `remove` deletes a LEGACY link an older bionic planted, rather than leaving git to refuse over it; its target is untouched.
 spawn_out "$R7" create "$SHA7" legacy-work >/dev/null
 ln -s "${R7}/.bionic" "${R7}/.worktrees/legacy-work/.bionic"
 OUT7L="$(spawn_out "$R7" remove "${R7}/.worktrees/legacy-work")"
@@ -375,7 +279,6 @@ expect_false "the tree carrying a legacy link is gone" test -d "${R7}/.worktrees
 expect_true  "the state directory the legacy link pointed at is intact" \
   test -f "${R7}/.bionic/docs/note.md"
 
-# Removal is a git operation with git's own safety: uncommitted work refuses.
 spawn_out "$R7" create "$SHA7" dirty-work >/dev/null
 echo "unsaved" >> "${R7}/.worktrees/dirty-work/file.txt"
 expect_match "a worktree with uncommitted changes is refused" "spawn-worktree: FAIL reason=*" \
@@ -391,26 +294,15 @@ expect_match "remove with no path is refused" "spawn-worktree: FAIL reason=*" \
   "$(spawn_out "$R7" remove)"
 
 section "Group 10: mutation and restore — do the pins above actually catch?"
-#
-# RED evidence is perishable: once the script is written the assertions are
-# green forever and nothing records that they discriminate. Each arm below
-# doctors a COPY, runs the same assertion against it, and requires the doctored
-# build to fail. The production file is never modified.
 
-# mutate_check doctors a copy, runs the named verifier against it, and requires
-# the verdict to be the UNHEALTHY one. A sed expression that matched nothing is
-# itself a failure — a vacuous mutation is how a mutation suite goes green
-# while proving nothing.
-mutate_check() {  # <label> <sed-expr> <verifier-fn> <expected-mutant-verdict>
+# mutate_check doctors a copy and requires the verdict to be the unhealthy one; a sed that matched nothing is a failure, since a
+# vacuous mutation proves nothing.
+mutate_check() {
   local label="$1" expr="$2" fn="$3" want="$4"
   local copy="$TMP/mutant.sh"
   cp "$SPAWN" "$copy"
-  # THE LIBRARY SHIPS BESIDE THE SCRIPT, so the copy gets it too.
-  # spawn-worktree.sh resolves the main checkout through lib/roots.sh's `worktree_root`
-  # now — one resolver for a question three files used to answer separately — and it
-  # refuses at the top when it cannot load it. A mutant alone in a temp directory would
-  # take that refusal on every verb, and all three arms below would go green against a
-  # failure the mutation did not cause.
+  # The library ships beside the script, so the copy gets it too: a mutant alone in a temp directory would take lib/roots.sh's
+  # load refusal on every verb.
   mkdir -p "$TMP/lib"
   cp "$(dirname "$SPAWN")/lib"/*.sh "$TMP/lib/" 2>/dev/null
   sed -i.bak "$expr" "$copy" && rm -f "${copy}.bak"
@@ -422,14 +314,8 @@ mutate_check() {  # <label> <sed-expr> <verifier-fn> <expected-mutant-verdict>
   rm -f "$copy"
 }
 
-# Mutation 1 — the HEAD self-verification. Proving this one needs a world in
-# which the worktree's HEAD is NOT the requested base, and git will not produce
-# that on its own. So the arm injects a git that does not honor the pin: a
-# passthrough wrapper that rewrites `worktree add`'s final argument to HEAD.
-# That is fault injection on the environment, not a seam standing in for the
-# value under test — the script still runs a real `git`, and still reads a real
-# worktree back. A build that verifies refuses; a build that prints the base it
-# was handed attests a head it never looked at.
+# Mutation 1, the HEAD self-verification: a passthrough git wrapper rewrites `worktree add`'s final argument to HEAD, so the
+# worktree's HEAD is not the requested base (fault injection on the environment; the script still runs a real git).
 FAKEBIN="$TMP/fakebin"; mkdir -p "$FAKEBIN"
 REAL_GIT="$(command -v git)"
 cat > "$FAKEBIN/git" <<FAKE
@@ -446,7 +332,7 @@ exec "${REAL_GIT}" "\${args[@]}"
 FAKE
 chmod +x "$FAKEBIN/git"
 
-verify_head_check() {  # <script> -> refused | attested-blindly
+verify_head_check() {
   local script="$1"
   local rr; rr="$(new_repo "$TMP/mut1-$RANDOM")"
   local old; old="$(git -C "$rr" rev-parse HEAD~1)"
@@ -458,22 +344,16 @@ verify_head_check() {  # <script> -> refused | attested-blindly
   esac
 }
 
-# Mutation 2 — the legacy-link deletion in `remove`. C2 retired the plant, so
-# what is left to prove is the teardown half: a tree an OLDER bionic left a link
-# in must still come away cleanly, and the link must not survive the verb.
-# The link must be UNTRACKED for this arm to discriminate: git's own removal
-# refuses over an untracked file, which is why the verb takes the link away
-# first. A fixture that gitignores `.bionic` would let `git worktree remove`
-# delete the whole tree regardless, and the mutation would prove nothing.
-verify_legacy_removal() {  # <script> -> deleted | survived
+# Mutation 2, the legacy-link deletion in `remove`: the link must be UNTRACKED, since git's own removal refuses over an
+# untracked file and a gitignored `.bionic` would let it delete the tree regardless.
+verify_legacy_removal() {
   local script="$1"
   local rr; rr="$(new_repo "$TMP/mut2-$RANDOM")"
   printf '.worktrees/\n' > "$rr/.gitignore"
   git -C "$rr" commit --quiet -am "no .bionic ignore"
   local sha; sha="$(git -C "$rr" rev-parse HEAD)"
   spawn_out_with "$script" "$rr" create "$sha" m2 >/dev/null
-  # An older bionic wrote no `/.bionic` exclude line (wave-27 T79 does), and that line would
-  # ignore the link: take it out again, so the link stays untracked as the arm needs.
+  # An older bionic wrote no `/.bionic` exclude line, which would ignore the link: take it out so the link stays untracked.
   grep -vxF -- "/.bionic" "$rr/.git/info/exclude" > "$rr/.git/info/exclude.t79"
   mv "$rr/.git/info/exclude.t79" "$rr/.git/info/exclude"
   ln -s "$rr/.bionic" "$rr/.worktrees/m2/.bionic"
@@ -485,12 +365,9 @@ verify_legacy_removal() {  # <script> -> deleted | survived
   fi
 }
 
-# Mutation 3 — the cleanup on failed verification. Its old driver (a tracked
-# `.bionic` occupying the plant target) died with the plant, so the failure is
-# induced the way mutation 1 induces one: the fake git that ignores the
-# requested base, which fails the HEAD readback and takes the abort path. With
-# cleanup gone, an unattested worktree and its branch survive the refusal.
-verify_cleanup() {  # <script> -> cleaned | residue
+# Mutation 3, the cleanup on failed verification, induced as in mutation 1: with cleanup gone, an unattested worktree and its
+# branch survive the refusal.
+verify_cleanup() {
   local script="$1"
   local rr; rr="$(new_repo "$TMP/mut3-$RANDOM")"
   echo "three" >> "$rr/file.txt"; git -C "$rr" commit --quiet -am c2
@@ -503,8 +380,7 @@ verify_cleanup() {  # <script> -> cleaned | residue
   fi
 }
 
-# Sanity first: against the REAL script every verifier reports the healthy
-# verdict. Without this the mutation arms could be passing for the wrong reason.
+# Against the REAL script every verifier reports the healthy verdict, so the arms cannot pass for the wrong reason.
 expect_eq "live build: an unhonored base is refused"    "refused" "$(verify_head_check "$SPAWN")"
 expect_eq "live build: a legacy link is deleted by remove" "deleted" "$(verify_legacy_removal "$SPAWN")"
 expect_eq "live build: a failed verification cleans up" "cleaned" "$(verify_cleanup "$SPAWN")"
@@ -519,22 +395,10 @@ mutate_check "mutation: the cleanup on failed verification removed is caught" \
   's|^  cleanup_partial$|  :|' \
   verify_cleanup "residue"
 
-# The old "Group 12: the shipped skill is the payload's own copy" banner (git
-# HEAD:490-492) named no subject and carried zero assertions — the
-# pre-framework harness never noticed. The framework's section floor DOES
-# (captured to record/wave-verification-cannot-lie/s9-planted.log); S9 is a
-# mechanical migration and does not author new assertions, so the dead banner
-# is dropped rather than given content (S9 W+1 candidate 1).
-
 
 section "Group 12: land — the verb lands onto the bound plan's working branch, in the checkout that holds it (wave-20 T8, REQ-1, D1)"
-#
-# END TO END THROUGH THIS SCRIPT'S OWN VERBS. `create` makes the wave checkout and the task
-# tree exactly as a wave does; the main checkout then moves to a FEATURE branch a human is
-# working on, which is the topology the reported defect came from (report #9). `land` reads
-# its target off the session's bound plan — the verb takes no target of its own — so the
-# merge goes into the wave checkout and the feature branch does not move. The library's own
-# arms are tests/worktree.test.sh Groups 9-10; this pins the verb's wiring and its session.
+# End to end through this script's own verbs: the main checkout moves to a feature branch a human is working on, and `land` merges
+# into the wave checkout, reading its target off the session's bound plan, without moving the feature branch.
 
 LR="$(new_repo "$TMP/land-topology")"
 LSID="spawn-land-session-01"
@@ -554,14 +418,11 @@ printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/20-demo\n---\n#
 mkdir -p "$LR/.bionic/docs/record/wave-x"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$LR/.bionic/docs/record/wave-x/run.log"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$LPLAN" > "$LR/.bionic/tmp/engaged-${LSID}.state"
 
-# A BARE `land`: the line lands a row with `ready`, and a person lands one with
-# `--by-hand --reason`; the bare verb names both, exits non-zero and moves nothing.
 LREFSB="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
 LBARE="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" 2>&1 )"; LBARE_RC=$?
 expect_ne "…and exits non-zero" "0" "$LBARE_RC"
 expect_eq "…and no ref moved" "$LREFSB" "$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
 
-# Refused first: no session id means no binding, so no target — and nothing moves.
 LREFS0="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
 LNOSID="$( cd "$LR" && env -u CLAUDE_CODE_SESSION_ID bash "$SPAWN" land "$LTREE" --by-hand --reason r 2>/dev/null )"; LNOSID_RC=$?
 expect_match "land with no session id is refused, naming why" \
@@ -581,21 +442,13 @@ expect_eq   "wt/20-T1's work is in the wave branch" "0" "$(git -C "$LR" rev-list
 expect_true "and in the wave checkout's working tree" test -f "$LWAVE/t1.txt"
 expect_false "the task tree is gone" test -d "$LTREE"
 
-# D1 THROUGH THE VERB (wave-20 T8c; review R2-1, R2-8; critic C2-1). `land` refuses while a
-# `tests/run.sh` process has its script path or its working directory in the project root
-# or in the checkout the land merges into. The session plays no part: in-process teammates
-# and Agent-tool subagents share their orchestrator's session and have no session file of
-# their own, so T8b's "the lander's own session never counts" switched D1 off for the
-# orchestrator's own floor. The fixture below is that fleet shape: ONE session file, the
-# lander's, busy at the root, and a stand-in runner (a script that only sleeps, never the
-# real runner) working in the wave checkout. `BIONIC_CLAUDE_HOME` is the override
-# `payload/scripts/lib/patrol.sh` and `tests/worktree.test.sh` already use for a fixture
-# claude-home; this suite otherwise has none, per its header ("no contact with
-# ~/.claude"), so it is scoped to these arms and unset right after.
+# `land` refuses while a `tests/run.sh` process has its script path or cwd in the project root or in the checkout the land merges
+# into, whatever the session: in-process teammates share their orchestrator's session. The fixture is that fleet shape, with a
+# stand-in runner that only sleeps. `BIONIC_CLAUDE_HOME` is scoped to these arms and unset right after.
 LD1="$TMP/land-d1"
 mkdir -p "$LD1/sessions"
 LD1_PID=""
-ld1_start() {  # <cwd> <script as invoked> -> LD1_PID, once the command line is visible
+ld1_start() {
   ( cd "$1" && exec bash "$2" ) >/dev/null 2>&1 &
   LD1_PID=$!
   local i=0
@@ -610,13 +463,12 @@ ld1_stop() {
   kill "$LD1_PID" 2>/dev/null; wait "$LD1_PID" 2>/dev/null
   LD1_PID=""
 }
-ld1_runner() {  # <dir> -> <dir>/tests/run.sh
+ld1_runner() {
   mkdir -p "$1/tests"
   printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$1/tests/run.sh"
   chmod +x "$1/tests/run.sh"
 }
-# Folded into the ONE exit trap (never a second `trap ... EXIT`, which would replace
-# rather than add to the first and leak $TMP on an early exit).
+# Folded into the one exit trap: a second `trap … EXIT` would replace the first and leak $TMP.
 trap 'ld1_stop; rm -rf "$TMP"' EXIT
 LD1ELSE="$TMP/land-d1-else"; ld1_runner "$LD1ELSE"
 LD1OTHER="$(new_repo "$TMP/land-d1-other-repo")"; ld1_runner "$LD1OTHER"
@@ -645,10 +497,7 @@ expect_match "the same land goes through once the floor has finished (the arm di
   "spawn-worktree: LANDED branch=wt/20-T2 onto=wave/20-demo *" "$LOUT2B"
 expect_eq   "it exits 0" "0" "$LRC2B"
 
-# A suite in the main checkout, which is not where the working branch is checked out, holds
-# nothing (wave-28 T3, D6: the publish is held by a run in the checkout that holds the branch,
-# and the main checkout here holds the human's feature branch). Until 1.12.0 a runner anywhere
-# under the root refused the land.
+# A suite in the main checkout, which is not where the working branch is checked out, holds nothing.
 LTREE3_OUT="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T3)"
 LTREE3="$(printf '%s\n' "$LTREE3_OUT" | tr ' ' '\n' | sed -n 's/^path=//p')"
 echo work3 > "$LTREE3/t3.txt"
@@ -669,8 +518,7 @@ echo work4 > "$LTREE3/t4.txt"
 git -C "$LTREE3" add t4.txt
 git -C "$LTREE3" commit --quiet -m "T4 work"
 
-# T12 F3: the only runner is in ANOTHER repository, the lander's own session busy at the
-# root. The pre-T8b predicate refused this, naming the lander's own session. It lands.
+# The only runner is in ANOTHER repository, the lander's own session busy at the root: it lands.
 printf '{"pid":%s,"sessionId":"%s","cwd":"%s","status":"busy","name":"self"}\n' \
   "$$" "$LSID" "$LR" > "$LD1/sessions/$$.json"
 expect_true "a stand-in runner started (relative, in another repository)" \
@@ -684,26 +532,17 @@ unset BIONIC_CLAUDE_HOME
 
 
 section "§WS: a named create records whose tree it is (wave-25 T1, REQ-2, AC-2.1 hermetic, D3)"
-#
-# THE ACT THAT MAKES THE TREE RECORDS IT. `create … --for <name>` appends one
-# `workspace/v1` line to `<main-root>/.bionic/tmp/workspaces-<sid>.state` after the tree
-# is verified; `create` without it appends nothing and prints the same attestation it
-# always has. The readers are lib/worktree.sh's `workspace_for_name` and
-# `workspaces_of_session`, and they answer from that file alone: a name nothing recorded
-# has no tree, whatever `.worktrees/` happens to hold (no `worktree_for_row` naming
-# fallback). The session is the one `land` already reads, CLAUDE_CODE_SESSION_ID through
-# lib/session.sh, set per call here so the suite's own session never leaks in.
-#
-# THE PLANTED DEFECT (matrix AC-2.1, T1 row): `create` records nothing, or the reader
-# falls back to the naming pattern. The first makes every line-count and reader row red;
-# the second makes the `.worktrees/25-t2` row red: that tree exists, unrecorded, at exactly
-# the path `worktree_for_row` spells for the roster name `W-25-T2`, on any filesystem.
+# `create … --for <name>` appends one `workspace/v1` line to `<main-root>/.bionic/tmp/workspaces-<sid>.state` after the tree is
+# verified; without it nothing is appended. The readers (`workspace_for_name`, `workspaces_of_session`) answer from that file
+# alone, so an unrecorded tree has no name whatever `.worktrees/` holds. The session is the one `land` reads, set per call.
+# Planted defects: `create` records nothing, or the reader falls back to the naming pattern (the `.worktrees/25-t2` row: that
+# tree exists, unrecorded, at the path `worktree_for_row` spells for `W-25-T2`).
 
 WSLIB="${REPO}/payload/scripts/lib/worktree.sh"
-ws_read() {  # <fn> <args...> -> the reader's stdout, then `rc=<n>` on its own line
+ws_read() {
   ( . "$WSLIB" 2>/dev/null || exit 9; "$@"; echo "rc=$?" )
 }
-ws_create() {  # <sid or -> <repo> <args...> -> stdout of create, then `rc=<n>`
+ws_create() {
   local sid="$1" cwd="$2"; shift 2
   if [ "$sid" = "-" ]; then
     ( cd "$cwd" && env -u CLAUDE_CODE_SESSION_ID bash "$SPAWN" create "$@" 2>/dev/null; echo "rc=$?" )
@@ -723,7 +562,6 @@ printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/25-demo\n---\n#
 mkdir -p "$WR/.bionic/docs/record/wave-x"; printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$WR/.bionic/docs/record/wave-x/run.log"
 printf 'plan=%s\nengaged_at=2026-10-03T00:00:00Z\n' "$WPLAN" > "$WR/.bionic/tmp/engaged-${WSID}.state"
 
-# A named create: one line, all eight fields, the attestation unchanged.
 WOUT="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T1 --for w25-T1)"
 W1="$(ws_path "$WOUT")"
 expect_eq "a named create exits 0" "rc=0" "$(printf '%s\n' "$WOUT" | tail -n1)"
@@ -738,14 +576,12 @@ expect_match "the line carries all eight fields, in the interface's order" \
 expect_regex "at= is an ISO-UTC stamp and closes the line" \
   '\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$WLINE"
 
-# An unnamed create, same session, same root: nothing appended, attestation as before.
 WOUT2="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-t2)"
 expect_eq "an unnamed create exits 0" "rc=0" "$(printf '%s\n' "$WOUT2" | tail -n1)"
 expect_eq "an unnamed create's tree exists (it ran)" "${WR}/.worktrees/25-t2" "$(ws_path "$WOUT2")"
 expect_eq "…and writes no other workspace file" "1" \
   "$(ls "$WR/.bionic/tmp" | grep -c '^workspaces-')"
 
-# The reader: the tree recorded for the name, and nothing for any other.
 expect_eq "workspace_for_name returns the tree recorded for the name" \
   "$(printf '%s\nrc=0' "$W1")" "$(ws_read workspace_for_name "$WR" "$WSID" w25-T1)"
 expect_eq "another name has no tree: empty, rc 1" \
@@ -757,7 +593,6 @@ expect_eq "…nor under its roster spelling" \
 expect_eq "the same name under another session has no tree" \
   "rc=1" "$(ws_read workspace_for_name "$WR" ws-session-other w25-T1)"
 
-# A second create for the same name: the later tree answers; the session lists both.
 WOUT3="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T1-retry --for w25-T1)"
 W3="$(ws_path "$WOUT3")"
 expect_eq "the second named create exits 0" "rc=0" "$(printf '%s\n' "$WOUT3" | tail -n1)"
@@ -766,22 +601,18 @@ expect_eq "workspace_for_name returns the LATER tree" \
 expect_eq "workspaces_of_session lists every recorded tree, in order" \
   "$(printf '%s\n%s\nrc=0' "$W1" "$W3")" "$(ws_read workspaces_of_session "$WR" "$WSID")"
 
-# The flag is position-free and the positional form is untouched: flag first, with a
-# relative parent directory as the third positional.
 WOUT4="$(ws_create "$WSID" "$WR" --for w25-T4 "$WBASE" wt/25-T4 trees)"
 expect_eq "--for before the positionals, with a parent dir, exits 0" "rc=0" "$(printf '%s\n' "$WOUT4" | tail -n1)"
 expect_eq "the parent positional still places the tree" "${WR}/trees/25-T4" "$(ws_path "$WOUT4")"
 expect_eq "and the record names that tree" \
   "$(printf '%s\nrc=0' "${WR}/trees/25-T4")" "$(ws_read workspace_for_name "$WR" "$WSID" w25-T4)"
 
-# An unbound session records plan=none (the fallback run is never this session's).
 WSID2="ws-session-unbound"
 WOUT5="$(ws_create "$WSID2" "$WR" "$WBASE" wt/25-T5 --for w25-T5)"
 expect_eq "a named create in an unbound session exits 0" "rc=0" "$(printf '%s\n' "$WOUT5" | tail -n1)"
 expect_match "its line says plan=none" "workspace/v1|session=${WSID2}|name=w25-T5|*|plan=none|at=*" \
   "$(sed -n 1p "${WR}/.bionic/tmp/workspaces-${WSID2}.state" 2>/dev/null)"
 
-# Refusals: each before anything is created, each beside the acceptance above.
 WREFS0="$(git -C "$WR" for-each-ref --format='%(refname) %(objectname)')"
 WOUT6="$(ws_create - "$WR" "$WBASE" wt/25-T6 --for w25-T6)"
 expect_eq "a named create with no session id is refused, naming why" \
@@ -797,8 +628,7 @@ expect_eq "no refused named create made a branch" "$WREFS0" \
 expect_true  "(the tree probe sees a recorded tree)" test -d "${WR}/.worktrees/25-T1"
 expect_false "…or a tree" test -e "${WR}/.worktrees/25-T6"
 
-# THE SYMLINK REFUSAL the roster files have: a symlinked workspace file (or a symlinked
-# `.bionic/tmp`) is refused, never followed, and the tree is not made.
+# A symlinked workspace file (or `.bionic/tmp`) is refused, never followed, and the tree is not made.
 WSID3="ws-session-link"
 printf 'outside\n' > "$TMP/ws-outside.state"
 ln -s "$TMP/ws-outside.state" "${WR}/.bionic/tmp/workspaces-${WSID3}.state"
@@ -823,12 +653,9 @@ expect_eq "a symlinked .bionic/tmp is refused too" \
 
 
 section "§TREE-RECORD: a named create gives the tree its own record, keyed by its path"
-#
-# THE TREE DESCRIBES ITSELF. `create … --for <name>` writes one `tree/v1` line into the tree's own git
-# directory (`bionic-tree`, beside the `bionic-agent` marker): the tree's path, the spawning session's bound
-# plan, the plan row the name was dispatched to, the worker and the spawning session. A landing from any
-# later session reads it first (lib/line.sh), so the session that spawned the tree need not be the one that
-# lands it. Read through the library's one reader, `worktree_tree_record`, never off the file.
+# `create … --for <name>` writes one `tree/v1` line into the tree's own git directory (`bionic-tree`, beside `bionic-agent`): path,
+# bound plan, plan row, worker and spawning session. A landing from any later session reads it first (lib/line.sh), through
+# `worktree_tree_record`, never off the file.
 # fails-when: create writes no record, or one keyed by the session rather than the tree.
 TR="$(new_repo "$TMP/tree-record")"
 TRSID="tr-session-01"
@@ -860,7 +687,6 @@ expect_eq "(tr1b) …one line, read with rc 0" "rc=0" "$(printf '%s\n' "$TRL" | 
 expect_regex "(tr1c) …closed by an ISO-UTC stamp" '\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' \
   "$(printf '%s\n' "$TRL" | sed -n 1p)"
 
-# A name no row was dispatched to is recorded with row=-; an unbound session records plan=none.
 TROUT2="$(ws_create "$TRSID" "$TR" "$TRBASE" wt/45-T2 --for w45-T2)"
 expect_match "(tr2) a name no row was dispatched to is recorded row=-" \
   "tree/v1|path=$(ws_path "$TROUT2")|plan=${TRPLAN}|row=-|worker=w45-T2|spawned-by=${TRSID}|at=*" \
@@ -870,16 +696,14 @@ expect_match "(tr3) an unbound session's tree is recorded plan=none row=-" \
   "tree/v1|path=$(ws_path "$TROUT3")|plan=none|row=-|worker=w45-T3|spawned-by=tr-session-unbound|at=*" \
   "$(tr_rec "$(ws_path "$TROUT3")" | sed -n 1p)"
 
-# An unnamed create records nothing, beside the named one the same reader reads (tr1).
 TROUT4="$(ws_create "$TRSID" "$TR" "$TRBASE" wt/45-T4)"
 expect_eq "(tr4) an unnamed create's tree has no record: nothing, rc 1" "rc=1" "$(tr_rec "$(ws_path "$TROUT4")")"
-# A record moved to another tree is not that tree's: the path it names is the key.
 cp "$(git -C "$TR1" rev-parse --absolute-git-dir)/bionic-tree" "$(git -C "$(ws_path "$TROUT4")" rev-parse --absolute-git-dir)/bionic-tree" 2>/dev/null
 expect_eq "(tr5) a record naming another tree's path is no record of this one" "rc=1" "$(tr_rec "$(ws_path "$TROUT4")")"
 
 section "§TREE: a tree made for a row is one event in its run's log, and the plan is not written"
-# The row is the one the name's brief was rendered from (`<record>/briefs/<name>.md`, its mark); a name a row claims by
-# the dispatch rule with no brief is refused with nothing made; a name no row claims makes its tree with no event.
+# The row is the one the name's brief was rendered from (`<record>/briefs/<name>.md`); a name a row claims with no brief is refused
+# with nothing made.
 # fails-when: create writes a cell, the event is missing, doubled or misses a field, or a claimed row's tree goes unrecorded.
 TRREC="$TR/.bionic/docs/record/wave-x"; printf '%s\n' "$TRLOG0" > "$TRREC/run.log"
 printf '<!-- brief: rendered from row T2 for w45-T6; sum %064d; render it again to change it, never edit it -->\nRow: T2\n' 0 \
@@ -901,13 +725,11 @@ expect_contains "(tv6) a name a row claims with no brief is refused, naming the 
   "FAIL reason=brief-unrendered row=T1 name=w45-T1-r2 — render the brief first" "$TROUT8"
 expect_eq "(tv7) …and nothing is made: no tree, no branch, no event" "0|0|1" \
   "$([ -e "$TR/.worktrees/45-T1-r2" ] && echo 1 || echo 0)|$(git -C "$TR" branch --list wt/45-T1-r2 | grep -c .)|$(tr_trees | grep -c .)"
-# Removing the tree is the row's tree event with an empty path, its run found from the tree's own record, no session's.
 tr_status() { bash "$REPO/payload/scripts/reader.sh" "$TRPLAN" status "$1" | grep '^tree='; }
 expect_eq "(tv8) before the removal the reader answers T2's tree" "tree=.worktrees/45-T6" "$(tr_status T2)"
 expect_match "(tv9) remove writes T2's tree event with an empty path" "spawn-worktree: REMOVED *|run/v1|ev=tree|row=T2|path=|branch=wt/45-T6|base=|by=w45-T6|why=removed|at=*" \
   "$( cd "$TR" && env -u CLAUDE_CODE_SESSION_ID bash "$SPAWN" remove "$(ws_path "$TROUT6")" 2>/dev/null )|$(tr_trees | tail -n1)"
 expect_eq "(tv10) …and the reader answers no tree for the row" "" "$(tr_status T2)"
-# The stop's removal of a landed row's tree (lib/worktree.sh `worktree_remove_landed`) writes the same event.
 printf '<!-- brief: rendered from row T1 for w45-T9; sum %064d; render it again to change it, never edit it -->\nRow: T1\n' 0 > "$TRREC/briefs/w45-T9.md"
 TRT9="$(ws_path "$(ws_create "$TRSID" "$TR" "$TRBASE" wt/45-T9 --for w45-T9)")"; TRS9="$(tr_status T1)"
 ( . "$WSLIB" && worktree_remove_landed "$TR" "$TRT9" "$TRBASE" )
