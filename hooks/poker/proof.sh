@@ -1444,6 +1444,7 @@ DSP_READINGS
       exit 1
     fi
     FR_AGAIN="--for $FR_FOR"; [ -n "$FR_FOR" ] || FR_AGAIN="--starter person --reason $(printf '%q' "$FR_REASON")"
+    FR_UNADMITTED="regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
     if [ -n "$FR_FOR" ]; then
       case "$(units_whole_runs "$PV_PLAN" "$FR_FOR" 2>/dev/null | cut -f3)" in
         point) FR_POINT="$FR_FOR" ;;
@@ -1530,6 +1531,7 @@ DSP_READINGS
     fi
     FR_DIRT="$(_wt_piece_dirt "$FR_CO")"
     FR_DIRTY="$(printf '%s' "$FR_DIRT" | awk 'END { print NR + 0 }')"
+    FR_DIRTY_SAY="regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run $FR_AGAIN again."
     # A dirty tree is refused before the run: its log would count as the head's whole run while proof-add refuses it.
     # The check after the run guards a run that dirtied a clean tree.
     if [ -n "$FR_WHOLE" ] && [ "$FR_DIRTY" -ne 0 ]; then
@@ -1597,7 +1599,7 @@ DSP_READINGS
           case "$(sed -n 's/^holder=//p' "$(gate_dir)/requests/$FR_GATE" 2>/dev/null | tail -n 1)" in "$$:"*) FR_GATE_OWN=1 ;; esac
           export BIONIC_GATE_ADMIT="$FR_GATE" ;;
         75)
-          die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
+          die "$FR_UNADMITTED"
           poker_note_tell "regression-run: not admitted"
           exit 0 ;;
         *)
@@ -1635,7 +1637,7 @@ DSP_READINGS
     # read as 75 above), so there is no run of the head to log, and the answer is an ordinary one.
     if [ -n "$FR_WHOLE" ] && [ "$FR_RC" -eq 75 ] && ! /usr/bin/grep -q '^Gating: ' "$FR_TMP" 2>/dev/null; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
+      die "$FR_UNADMITTED"
       poker_note_tell "regression-run: not admitted"
       exit 0
     fi
@@ -1675,7 +1677,7 @@ DSP_READINGS
       rm -f "$FR_TMP"
       say "regression-run — the whole run (tests/run.sh) at ${FR_HEAD:0:12} exited $FR_RC${FR_VERDICT:+ ($FR_VERDICT)}: head=$FR_HEAD dirty=$FR_DIRTY rc=$FR_RC evidence=$FR_REL"
       if [ "$FR_DIRTY" -ne 0 ]; then
-        say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run $FR_AGAIN again."
+        say "$FR_DIRTY_SAY"
       else
         if [ -n "$FR_POINT" ]; then
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<suite>)."
@@ -1699,7 +1701,7 @@ DSP_READINGS
     rm -f "$FR_TMP"
     say "regression-run — head=$FR_HEAD dirty=$FR_DIRTY rc=0 evidence=$FR_REL"
     if [ "$FR_DIRTY" -ne 0 ]; then
-      say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run $FR_AGAIN again."
+      say "$FR_DIRTY_SAY"
     else
       say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add ${FR_POINT:+point}${FR_POINT:-regression} $FR_REL"
     fi
