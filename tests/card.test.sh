@@ -845,7 +845,8 @@ Who owns what:
 
 As the requirements: the measure work and the Known-limit leftovers (1.28.0); new sections; the section order, numbers-only Metrics, the grade and the task list's shape; a sitrep at epic scale beyond today's sheet; the person's merge and tag.
 W44SPEC
-# A copy this suite owns too: a real run's plan cut to a page at 15's nine cells, each Tasks cell given its sentence.
+# A copy this suite owns too: a real run's plan cut to a page at 15's nine cells, each Tasks cell given its sentence, its
+# regression row a test row so the plan names its whole run.
 REAL_PLAN="${CARD_INTREE}/plans/wave-44-every-hand.plan.md"
 REAL_LOG="${CARD_INTREE}/record/wave-44-every-hand/run.log"
 mkdir -p "${REAL_PLAN%/*}" "${REAL_LOG%/*}"
@@ -907,7 +908,7 @@ Build bionic 1.27.0 so that a sitrep is the handful of facts that change what th
 | T4 | 4 | build | The sheet carries the goal. The sheet says what the wave is for and where each theme stands. The sheet says what the wave is for, and a theme's standing (D1; AC-6.1, AC-6.2, AC-8.1 to AC-8.3). `plan_goal_paragraph` in `lib/plan.sh`, moved from the requirements card's parse (card.sh:843-847, which calls it); `sitrep_gather` prints `run.goal:`; `plan_themes` reads the first body line under each `## <theme>` and `_plan_theme_reads` carries it as `for=` last on the `goal:` line; at task scale `plan_themes` yields one theme, `the run`, over every REQ with a matrix row; `plan_goal_status` maps pending with at least one criterion discharged to `on course`, and the release card's mark map (hooks/poker/plan.sh:2516-2524) and the card's Goals line learn the word; the Goals line reads per theme `<theme> k of n[, REQ-a open]`; `tick_owed_goals` opens no `decide:goal:` for a measured goal whose miss is a declared red (a `Lands-red:` row's debt line). §RUN-GOAL, §FOR, §GOAL-AGREE, §TASK-GOAL, §DECLARED-RED in sitrep; release-approval §GOALS green · complexity: standard | — | 75 | REQ-6, REQ-8 | payload/scripts/lib/plan.sh, payload/scripts/card.sh, hooks/poker/plan.sh, hooks/poker/tick.sh, hooks/poker/sitrep.sh, tests/sitrep.test.sh, tests/release-approval.test.sh, tests/CENSUS.md, .bionic/docs/record/wave-44-every-hand/T4.md | — |
 | T5 | 4 | build | The skill, seven lines. The sitrep skill asks the model for seven lines of judgment and nothing else. The skill is the new shape, and every judgment fixture is seven lines (D6, D7; AC-4.3's text half, AC-5.1). `skills/sitrep/SKILL.md` rewritten: the two verbs, the seven lines, the standard ("the handful of facts that change what you do next"), the Purpose question in place of the Goals question, "nothing tonight" when every open ask waits on an event, show the tool's card once inside one fenced block and never retype it, a seven-line example; `agents-src/templates/commands/help.md.tmpl`'s sitrep line and its render; the judgment fixtures in sitrep-card (`SC_J_*`, `SV_J`), card (`SIT_JUDGE`), words §RENDERED and `rt_judgment` in `tests/lib/rehearsal-read.sh` rewritten to seven lines; sitrep-card §SKILL SK0 and sitrep §SKILL SK9 re-pinned to the new tags and example; words §TEXTS green · complexity: standard | — | 75 | REQ-4, REQ-5 | skills/sitrep/SKILL.md, agents-src/templates/commands/help.md.tmpl, payload/commands/help.md, payload/integrity/rendered.sha256, tests/words.test.sh, tests/lib/rehearsal-read.sh, tests/rehearsal.test.sh, tests/rehearsal-failed-review.test.sh, tests/rehearsal-release-waiting.test.sh, tests/rehearsal-stop-rule.test.sh, tests/sitrep-card.test.sh, tests/sitrep.test.sh, tests/card.test.sh, tests/CENSUS.md, .bionic/docs/record/wave-44-every-hand/T5.md, hooks/session-poker.sh | — |
 | T6 | 5 | verify | The walk and the matrix. A person reads the card as a user would, and the matrix fills from the landings. The walk and the matrix (walk: required). The card drawn on the wave-43 plan and on the §MOCKUP sheet read as a user would, against the approved mock-up; the matrix filled from the landings' logs · complexity: complex | — | 45 | REQ-10 | .bionic/docs/record/wave-44-every-hand/walk.md | record/wave-44-every-hand/walk.md |
-| T7 | 5 | verify | The regression, once. The whole suite runs once after the build, and a red becomes a fix row. The regression, once after the build: `regression-run`, then `proof-add regression`; a red is a fix row's, never a second run · complexity: standard | — | 30 | REQ-9 | .bionic/docs/record/wave-44-every-hand/T7.md | record/wave-44-every-hand/T7.md |
+| T7 | 5 | test | The regression, once. The whole suite runs once after the build, and a red becomes a fix row. The regression, once after the build: `regression-run`, then `proof-add regression`; a red is a fix row's, never a second run · complexity: standard | — | 30 | REQ-9 | .bionic/docs/record/wave-44-every-hand/T7.md | record/wave-44-every-hand/T7.md |
 | T8 | 5 | verify | Four sitreps timed. Four sitreps are timed from the typed command to the shown card. Four sitreps timed (AC-9.1). The orchestrator runs `/bionic:sitrep` four times on this plan after the build settled, reads each from the transcript as research-sitrep-latency.md did, typed command to shown card, and records the four timings and the refusal count in `record/wave-44-every-hand/sitrep-timing.md` · complexity: standard | — | 30 | REQ-9 | .bionic/docs/record/wave-44-every-hand/sitrep-timing.md | record/wave-44-every-hand/sitrep-timing.md |
 | T9 | 6 | review | The critic reads the whole. One independent reader reviews the whole run once. The critic's review of the whole (single rigor: evidence, adversarial, structure; one record per question) · complexity: complex | — | 60 | REQ-10 | .bionic/docs/record/wave-44-every-hand/critic-evidence.md, .bionic/docs/record/wave-44-every-hand/critic-adversarial.md, .bionic/docs/record/wave-44-every-hand/critic-structure.md | record/wave-44-every-hand/critic-evidence.md |
 | T10 | 7 | doc | The release row: 1.27.0. The release is versioned, its entry written and its decision recorded. plugin.json and the command pages at 1.27.0, the CHANGELOG entry with its Known limits and landing numbers, ADR-071 "code draws the facts, the model judges" · complexity: standard | — | 30 | REQ-10 | CHANGELOG.md, payload/.claude-plugin/plugin.json, payload/commands/help.md, payload/commands/version.md, payload/integrity/rendered.sha256, docs/adrs/adr-071-code-draws-the-facts-the-model-judges.md, tests/release-check.test.sh, tests/CENSUS.md, .bionic/docs/record/wave-44-every-hand/T10.md | — |
@@ -1279,6 +1280,46 @@ expect_eq "TITLES-10d …on two lines and no more" "2" "$(printf '%s\n' "$TB_ERR
 expect_absent "TITLES-10e …and no title cut or ellipsised" "…" "$TB_ERR"
 whole_card step3 "$TITLES_BAD" task 1
 expect_eq "TITLES-10f the sub-view is refused with the card" "1|" "$WC_RC|$WC_OUT"
+
+section "§WHOLE-RUNS: the Step-3 card shows each planned whole run, their count and the unplanned budget, and draws no plan that owes a run and names none"
+# fails-when: a run line drops its covers field, the count or the budget line is left out, or a plan at regression: yes
+# naming no whole run draws its card.
+WR_PLAN="${CARD_SANDBOX}/wave-05-flock.plan.md"
+wr_plan() {  # <header lines> <marks: ' · point' or ''> -> WR_PLAN
+  printf -- '---\nworking-branch: wave/05-flock\nintegration-branch: main\ncanonical_sdlc_version: 15\nbase-sha: abc1234\n%s---\n\n# flock wave 5 · plan\n\n## Goal\n\nTwo whole runs.\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' "$1" > "$WR_PLAN"
+  printf '| %s | 4 | %s | %s. %s | %s | %s | REQ-1 | %s | — |\n' \
+    T1 build 'Parse the ledger' 'It is parsed.' — 30 lib/a.sh  T2 build 'Join the rows' 'They join.' — 30 lib/b.sh \
+    T5 test 'The first run' "It runs whole.$2" 'T1, T2' 45 record/T5.md  T6 build 'Fold the rows' 'They fold.' T5 30 lib/c.sh \
+    T7 build 'Name the rows' 'They are named.' T5 30 lib/d.sh  T9 test 'The second run' "It runs whole.$2" 'T6, T7' 50 record/T9.md >> "$WR_PLAN"
+}
+wr_plan 'regression: yes
+unplanned-runs: 2
+' ' · point'
+whole_card step3 "$WR_PLAN"; WR_OUT="$WC_OUT"
+expect_eq "WR-0 the card draws a plan at regression: yes naming two points (exit 0), its Whole runs block present" "0|yes" \
+  "$WC_RC|$(printf '%s\n' "$WR_OUT" | /usr/bin/grep -qx '  Whole runs' && echo yes)"
+expect_eq "WR-1 AC-2.1 each run's line names its title, step, the rows it covers and its size" \
+  "    T5 The first run · step 4 · covers T1, T2 · size 45|    T9 The second run · step 4 · covers T6, T7 · size 50" \
+  "$(printf '%s\n' "$WR_OUT" | /usr/bin/grep -E '^    T[59] .* · step ' | paste -sd'|' -)"
+expect_contains "WR-2 AC-2.1 …then their count and the budget the header states" "    2 planned whole runs · unplanned budget 2" "$WR_OUT"
+wr_plan 'regression: yes
+' ' · point'
+whole_card step3 "$WR_PLAN"
+expect_contains "WR-3 AC-2.1 with no unplanned-runs: key the budget reads 1" "    2 planned whole runs · unplanned budget 1" "$WC_OUT"
+wr_plan 'regression: yes
+' ''
+sed 's/ | test | / | verify | /' "$WR_PLAN" > "$WR_PLAN.t" && mv "$WR_PLAN.t" "$WR_PLAN"
+whole_card step3 "$WR_PLAN"
+expect_eq "WR-4 AC-2.2 the same plan with its two runs written as verify rows names no whole run and draws no card: exit 64, nothing on stdout" "64|" "$WC_RC|$WC_OUT"
+expect_contains "WR-4b …and the refusal says it names no whole run" "names no whole run" "$WC_ERR"
+wr_plan 'regression: yes
+' ' · point'
+printf '| %s | %s | %s | %s | — | %s | REQ-1 | %s | — |\n' T8 5 test 'The last run. It runs whole.' 60 record/T8.md \
+  T10 7 doc 'The release. It ships.' 10 CHANGELOG.md >> "$WR_PLAN"
+whole_card step3 "$WR_PLAN"
+expect_eq "WR-5 AC-2.1 the regression row is a planned run beside the points, covering every build row" \
+  "0|    T8 The last run · step 5 · covers T1, T2, T6, T7 · size 60|3 planned whole runs" \
+  "$WC_RC|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -E '^    T8 .* · step ')|$(printf '%s\n' "$WC_OUT" | sed -n 's/^    \([0-9] planned whole runs\) .*/\1/p')"
 
 section "§REQ-TITLES: a requirement heading carries a title of at most 30 characters, and the Step-1 card prints id, title and count"
 # fails-when: the card prints a provenance or a criterion, the count is wrong, `explain <requirement>` lacks the

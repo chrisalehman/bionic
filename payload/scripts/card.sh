@@ -919,6 +919,36 @@ _card_plan_root() {  # <plan path> -> the project root it resolves under, or ""
   project_root "$d" 2>/dev/null
 }
 
+# A plan at regression: yes names at least one planned whole run, and its budget of unplanned runs is a whole number.
+_card_runs_or_refuse() {  # <plan path> — returns when it holds, else exits 64
+  local b
+  b="$(plan_frontmatter_get "$1" unplanned-runs)"
+  case "${b:-1}" in *[!0-9]*)
+    printf 'REFUSED — unplanned-runs: reads %s; it takes a whole number of unplanned whole runs, 1 when absent\n' "$b" >&2; exit 64 ;;
+  esac
+  [ "$(plan_regression "$1")" = yes ] && [ -z "$(units_whole_runs "$1")" ] || return 0
+  printf 'REFUSED — the plan reads regression: yes and names no whole run: add a test row at step 5 or earlier for the run after the last build row, or a test row whose task carries '"'"' · point'"'"'\n' >&2
+  exit 64
+}
+
+# Each planned whole run: its title, step, the rows it covers and its size; then their count and the unplanned budget.
+_card_whole_runs() {  # <plan path>
+  local runs id n b
+  runs="$(units_whole_runs "$1")"
+  [ -n "$runs" ] || [ "$(plan_regression "$1")" = yes ] || return 0
+  b="$(plan_frontmatter_get "$1" unplanned-runs)"
+  printf '\n  Whole runs\n'
+  while IFS=$'\t' read -r id _; do
+    [ -n "$id" ] || continue
+    printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v id="$id" '$1 == id { printf "%s\t%s\t%s\n", $2, $7, $4; exit }' | {
+      IFS=$'\t' read -r st sz cell
+      _card_fold_at 4 "$id  $(_card_title cell "$cell") · step $st · covers $(_card_range "$(units_point_rows "$1" "$id")") · size $sz"
+    }
+  done <<< "$runs"
+  n="$(printf '%s' "$runs" | awk 'END { print NR }')"
+  printf '    %s planned whole run%s · unplanned budget %s\n' "$n" "$([ "$n" = 1 ] || echo s)" "${b:-1}"
+}
+
 _card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
   local v
   v="$(plan_regression "${1:-}")"
@@ -1671,6 +1701,7 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")"
+  _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
   printf '\n%s\n' "$CARD_Q_STEP3"
@@ -3015,6 +3046,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
+    [ "$1" != step3 ] || _card_runs_or_refuse "$2"
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

@@ -443,7 +443,7 @@ WATCH_LINE_MAX=120
 # `watch-interval:` in .bionic/config.yaml; never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
 WATCH_INTERVAL_MAX=1200
-# The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by the margin.
+# The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 
@@ -540,7 +540,7 @@ watch_wake_line() {
       if ("LOAD" in seen && !("STANDDOWN" in subj)) delete seen["STANDDOWN"]
       act["NOT-LANDED"] = "its landing waits: read the refusal the tick prints and repair it"
       act["RETURNED"] = "SendMessage its writer the reason and the log; it fixes and says ready again"
-      act["DUE"] = "start it: session-poker.sh regression-run --detach [--point <row>]"
+      act["DUE"] = "start it: session-poker.sh regression-run --detach --for <row>"
       act["FILL"] = "ready with room: dispatch each row now"
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
       k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE FILL RECONCILE", order, " ")
