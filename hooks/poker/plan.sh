@@ -2210,7 +2210,7 @@ RR_AGAINST_EOF
     done <<< "$RP_TABLE"
     # A short reply counts when typed after the card was drawn.
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
-    said_check --short-after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
+    said_check --after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
     RP_DONE=0; RP_HELD=0
     while IFS= read -r RP_L; do
       [ -n "$RP_L" ] || continue

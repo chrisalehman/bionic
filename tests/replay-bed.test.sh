@@ -170,7 +170,7 @@ done
 RD="$R/payload/scripts"
 
 section "COVER"
-QS="step approved proof green landed asks holds reviews ledger findings debts stop order hands status statuses ready pr judge handoff sessions verdicts header row criterion cell"
+QS="step approved proof green landed asks holds reviews ledger findings debts stop order instructions hands status statuses ready pr judge handoff sessions verdicts header row criterion cell"
 expect_eq "the bed asks each question of the closed list, and the list has no other" "$(printf '%s\n' $QS | sort | tr '\n' ' ')" \
   "$(ask /dev/null - 2>&1 | awk 'NR > 1 { print $1 }' | sort | tr '\n' ' ')"
 for e in $WORLDS; do n=${e%%:*}; p=${e##*:}; h="$(sed -n 's/^proof\.\([0-9a-f]*\)\..*/\1/p' "$X/$n.facts" | head -1)"; r=""; c=0
@@ -229,7 +229,7 @@ expect_contains "a cancel the log appends makes the tick's Step-3 approval pendi
 grep '|ev=approval|key=step3|' "$FL" | sed 's/|at=[^|]*$/|at=2026-11-09T00:00:01Z/' >> "$FL"
 printf 'run/v1|ev=order|act=given|said=hold the run|at=2026-11-10T00:00:00Z\n' >> "$FL"; seal_fixture "$FP" "$FL"
 expect_eq "an order only the log holds holds the tick's fill" \
-  'poker: no FILL — an order of the user stands: given 2026-11-10T00:00:00Z "hold the run"; order lift ends it' "$(nofill)"
+  'poker: no FILL — an order of the user stands: given 2026-11-10T00:00:00Z "hold the run"; order lift '\''<their words>'\'' ends it' "$(nofill)"
 CW="$WORLD_ROOT/card"; CS=fe11a5e0-0000-4000-8000-000000000002; CP="$CW/.bio""nic/docs/plans/e/wave-98-cancel.plan.md"
 mkdir -p "${CP%/*}" "$CW/.bio""nic/tmp"; git -C "$CW" init -q
 printf -- '---\ncanonical_sdlc_version: 15\nscale: wave\n---\n\n## Goal\n\nThe card follows the log.\n' > "$CP"

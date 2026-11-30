@@ -266,8 +266,8 @@ whole_run_at_head() {
   #                ask closed at its instant.
   #   a criterion  a person's confirmation, only where the reader's cells give it tier `T4`.
   #   any other    a name an open row reads as `approval:<name>`, or merge-unproved with a release to approve; once a
-  #                head, again only past the head the standing one names. An approval of a decision also rules it
-  #                (`decisions_rule`) before its ask closes.
+  #                head, again only past the head the standing one names. An approval of a decision rules it
+  #                (`decisions_rule`) in the same act: both are written or neither.
   #   copy:<id>    a copy the release check names, needing no row.
   # Every kind needs words lib/said.sh `user_said` finds the person typed; nothing is appended on a miss.
   poker_verb_approve() {
@@ -340,18 +340,20 @@ whole_run_at_head() {
         fi
       fi
     fi
-    # Every approval is held to `user_said`, so no agent or program-sent prompt records one. Asked last, so a reply
-    # refused for its shape or its name is refused for that.
-    # A one-word answer too short for the rule is asked again with the instant of the ask's open round: typed after
-    # the ask opened, it is theirs on it.
-    AP_AFTER=""
-    if declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
+    # Every approval is held to `user_said` once, after the instant of its ask, so no agent or program-sent prompt
+    # records one and a short word typed before the question is not an answer to it. Asked last, so a reply refused
+    # for its shape or its name is refused for that. A decision's approval is its ruling too: its ask is the put.
+    AP_AFTER=""; AP_D=""
+    case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
+    if [ -n "$AP_D" ]; then
+      AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
+    elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
       AP_OK="$(owed_key "approve:$AP_NAME" 2>/dev/null)" || AP_OK=""
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
-    said_check --short-after "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
+    said_check --after "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
     # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
     AP_SUM=""
@@ -360,13 +362,21 @@ whole_run_at_head() {
       die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."
       exit 1
     fi
+    # One act: the ruling is written first, on the words held above, and a ruling refused writes no approval.
+    AP_RC=-; AP_RULED=""
+    if [ -n "$AP_D" ]; then
+      AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said 2>&1)"; AP_RC=$?
+      case "$AP_RC" in 0|3) ;; *)
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: }"
+        exit 1 ;;
+      esac
+    fi
     if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"}; then
-      die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."
+      die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
       exit 2
     fi
     case "$AP_NAME" in plan|step[012]) owed_approved_keep "$PV_PLAN" "$AP_SUM" \
       || printf 'poker: the text of %s was not kept as approved, so the release card cannot show what changed since\n' "$PV_PLAN" >&2 ;; esac
-    AP_RC=-; AP_RULED=""
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
@@ -383,10 +393,6 @@ whole_run_at_head() {
         fi
         say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
         exit 0 ;;
-      D[1-9]*) case "${AP_NAME#D}" in
-          *[!0-9]*) : ;;
-          *) AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" 2>&1)"; AP_RC=$? ;;
-        esac ;;
     esac
     poker_owed_close "$PV_REPO" "approve:$AP_NAME" "approve"
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
@@ -394,8 +400,6 @@ whole_run_at_head() {
       -) : ;;
       0) printf '%s\n' "$AP_RULED" ;;
       3) say "approve — $AP_NAME: the design ledger already rules it; that ruling stands beside the approval." ;;
-      *) die "approve — $AP_NAME is approved in the run's log, but its ruling is not in the design ledger: ${AP_RULED#poker: }; rule it with: bash ${HOOK_DIR}/session-poker.sh decisions rule $AP_NAME '<the reply>'."
-         exit 1 ;;
     esac
     exit 0
   }
@@ -424,6 +428,49 @@ whole_run_at_head() {
       exit 2
     fi
     say "end — the run of $POKER_RUN_PLAN is ended on the person's words."
+    exit 0
+  }
+
+  # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
+  # next I<n>), lifted, or disposed to its home. Given, lifted and a home in the person's file take their typed words.
+  poker_verb_instruct() {
+    local sid plan all n
+    sid="$(session_id 2>/dev/null)" || sid=""
+    [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
+    if [ "${POKER_RUN_OPEN:-}" != yes ]; then
+      die "REFUSED — this session has no open run to hold the instruction; nothing was written. Fix: run it in the session bound to the run."
+      exit 1
+    fi
+    plan="$POKER_RUN_PLAN"
+    if ! { bionic_need reader.sh reader_q_instructions && bionic_need line.sh line_event \
+        && all="$(reader_q_instructions "$plan" all)"; }; then
+      die "REFUSED — the run's instructions cannot be read through lib/reader.sh; nothing was written."
+      exit 2
+    fi
+    if [ "$IN_ACT" = given ]; then
+      n="$(printf '%s\n' "$all" | awk -F'|' "$_READER_AWK"'{ v = substr(line_kv("id"), 2) + 0; if (v > m) m = v } END { print m + 1 }')"
+      IN_ID="I$n"
+    elif ! reader_q_instructions "$plan" "$([ "$IN_ACT" = disposed ] && echo undisposed)" | /usr/bin/grep -qF "|id=$IN_ID|"; then
+      die "REFUSED — $IN_ID is no instruction standing$([ "$IN_ACT" = disposed ] && echo ' with no home') in the run of $plan; nothing was written."
+      exit 1
+    fi
+    if [ -n "$IN_WORDS" ]; then
+      n="an instruction's home in their own file"
+      [ "$IN_ACT" != given ] || n="a standing instruction"
+      [ "$IN_ACT" != lifted ] || n="lifting an instruction"
+      said_check "$IN_WORDS" "$plan" "$n" || exit $?
+      IN_WORDS="$(said_fold "$IN_WORDS")"
+    fi
+    if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
+        ${IN_WORDS:+"said=$IN_WORDS"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
+      die "REFUSED — the run's log of $plan could not take the instruction; nothing was written."
+      exit 2
+    fi
+    case "$IN_ACT" in
+      given) say "instruct — $IN_ID given: \"$(clean "$IN_WORDS")\"; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
+      *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}." ;;
+    esac
     exit 0
   }
 
