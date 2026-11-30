@@ -1398,6 +1398,13 @@ _line_ended() {  # <row> <rc> -> its last line; it leaves the batch
   _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$1" '$1 != r')"
 }
 
+_line_taken() {  # <plan>: each row of _LINE_BATCH to both logs
+  local row com
+  while IFS=$'\t' read -r row _ com _; do
+    [ -z "$row" ] || { printf 'carry %s %s\n' "$row" "$com"; line_event "$1" carry "row=${row}" "commit=${com}" >/dev/null; }
+  done <<< "$_LINE_BATCH"
+}
+
 # THE DRAINER: one a line, holding the drain lock, carrying a batch at a time under one gate lease. In the drain log
 # each row's words stand between `carry <row> <commit>` and `carried <row> rc=<n>` (0 landed, 1 returned, 2 refused,
 # 70 stalled). A refusal returns every row of the batch, so it is never carried forever. <itself> restarts it.
@@ -1434,7 +1441,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
       [ -n "$(_line_batch "$rec" "$head")" ] && _line_drain_take "$lk" && continue
       return 0
     fi
-    printf '%s\n' "$_LINE_BATCH" | awk -F'\t' '{ print "carry " $1 " " $3 }'
+    _line_taken "$plan"
     _line_carry "$plan" "$rec" "$root" "$again"; rc=$?
     _line_carry_end
     [ "$rc" -eq 0 ] && continue

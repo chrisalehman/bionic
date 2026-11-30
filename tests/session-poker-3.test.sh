@@ -854,8 +854,8 @@ expect_absent "LR-4b …and closes the finding's item of the review the log alon
   "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
 POKE_BOUND="$LR_BOUND_WAS"
 
-section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled"
-# fails-when: a reply typed after puts made in a loop is the orchestrator's, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is the person's. Each act is the real verb at a fixed log instant.
+section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled; one found nowhere is refused, and the orchestrator's own ruling has its own form"
+# fails-when: a reply typed after puts made in a loop is refused, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is recorded under anyone's name; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
 RWHO="$(make_repo who)"; s34_plan "$RWHO" 4 >/dev/null; git -C "$RWHO" config user.name "Dana Fixture"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
 who_tx() {
@@ -865,11 +865,14 @@ who_act() { LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO
 who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'; for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d"; done
 who_tx typed 02 $'D1: 1\nD2: 3\nD3: 1'; for r in 'D1: 1' 'D2: 3' 'D3: 1'; do who_act 02:10 rule "${r%%:*}" "$r"; done
 who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth'; who_act 11:01 rule D4 approved
-who_act 20:00 put D5 'the fifth'; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth'; who_act 22:01 rule D6 1
+who_act 20:00 put D5 'the fifth'; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth'; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
+who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it'
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 three replies typed in one prompt, after puts made in a loop, are each the person's" \
   "D1=Dana Fixture D2=Dana Fixture D3=Dana Fixture " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
 expect_contains "WHO-2 …as is a reply typed before its put, when nothing else stood open (WHO-1 read the same register)" "D4=Dana Fixture " "$WHO_BY"
-expect_contains "WHO-3 …and one typed while another decision stood open, before this one's put, is the orchestrator's" "D6=orchestrator " "$WHO_BY"
+expect_eq "WHO-3 AC-5.2 …and one typed while another decision stood open, before this one's put, is refused (exit 1), naming the session read" "1|1" "$WHO_D6"
+expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
+expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
 
 finish

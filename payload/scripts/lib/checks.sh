@@ -117,8 +117,7 @@ printf 'lib=%s|missing=%s|cands=%s\\n' \"\$BIONIC_LIB\" \"\$BIONIC_LIB_MISSING\"
   BIONIC_LIB_WANT="${2:-}" bash -c "$_BIONIC_CHECKS_LOADER_PROBE" "$1" 2>/dev/null
 }
 
-# A timed hook's time is mostly program starts: lib/ceilings.sh holds each hook's starts and hooks/hooks.json its
-# limit. The cost is timed over twenty starts with `time`, which bash 3.2 has; BIONIC_DOCTOR_START_MS plants one.
+# A timed hook's time is mostly program starts. The cost is timed over twenty starts; BIONIC_DOCTOR_START_MS plants one.
 bionic_check_start_cost_us() {  # -> microseconds one program start costs here; empty when it cannot be timed
   local planted="${BIONIC_DOCTOR_START_MS:-}" prog="" p i t TIMEFORMAT=%3R
   case "$planted" in ''|*[!0-9]*) ;; *) printf '%s' "$((planted * 1000))"; return 0 ;; esac
@@ -130,31 +129,20 @@ bionic_check_start_cost_us() {  # -> microseconds one program start costs here; 
   printf '%s' "$((10#$t * 50))"
 }
 
-# `<name>|<starts>|<limit s>|<seconds those starts take, one decimal>`, one line for each timed hook whose
-# starts at <cost> overrun the limit less the 3 s the hook's own work and the host's start take.
+# `<name>|<starts>|<limit>|<seconds they take>|<seconds left>` for each hook in lib/ceilings.sh whose starts overrun.
 bionic_check_slow_walls() {  # <cost in microseconds> -> zero or more lines
-  local us="${1:-}" hooks_json
-  local SC_CEILING="" SC_HOOK_FILE=""
+  local us="${1:-}" w k n t
+  local SC_CEILING="" SC_HOOK_FILE="" SC_LIMIT="" SC_MARGIN_S="" SC_S=""
   case "$us" in ''|*[!0-9]*) return 0 ;; esac
-  hooks_json="$(bionic_check_payload_root)/hooks/hooks.json"
-  . "$(bionic_check_payload_root)/scripts/lib/ceilings.sh" 2>/dev/null || return 0
-  [ -r "$hooks_json" ] || return 0
-  awk -v ceil="$SC_CEILING" -v hk="$SC_HOOK_FILE" -v us="$us" '
-    BEGIN {
-      n = split(hk, h, " ");   for (i = 1; i <= n; i++) { split(h[i], kv, "="); file[kv[1]] = kv[2] }
-      n = split(ceil, c, " "); for (i = 1; i <= n; i++) { split(c[i], kv, "="); starts[kv[1]] = kv[2]; order[i] = kv[1] }
-    }
-    /"command"/ { cur = ""; for (k in file) if (match($0, "/" file[k] "\\.sh[ \"]")) cur = k; next }
-    /"timeout"/ { if (cur != "") { v = $0; gsub(/[^0-9]/, "", v); v += 0; if (!(cur in limit) || v < limit[cur]) limit[cur] = v }; cur = "" }
-    END {
-      for (i = 1; i <= n; i++) {
-        k = order[i]
-        if (!(k in file) || !(k in limit)) continue
-        if (starts[k] * us <= (limit[k] - 3) * 1000000) continue
-        t = int(starts[k] * us / 100000 + 0.5)
-        printf "%s|%d|%d|%d.%d\n", k, starts[k], limit[k], int(t / 10), t % 10
-      }
-    }' "$hooks_json"
+  . "$(bionic_check_payload_root)/scripts/lib/ceilings.sh" 2>/dev/null && declare -F sc_deadline >/dev/null || return 0
+  for w in $SC_CEILING; do
+    k="${w%%=*}"; n="${w#*=}"
+    case " $SC_HOOK_FILE " in *" $k="*) ;; *) continue ;; esac
+    sc_deadline "$k" || continue
+    [ $(( n * us )) -gt $(( SC_S * 1000000 )) ] || continue
+    t=$(( (n * us + 50000) / 100000 ))
+    printf '%s|%d|%d|%d.%d|%d\n' "$k" "$n" "$(( SC_S + SC_MARGIN_S ))" "$(( t / 10 ))" "$(( t % 10 ))" "$SC_S"
+  done
 }
 
 # bionic_cli_plugin_state <name> -> `<enabled|disabled|absent|unknown>|<id>`, asked of the CLI by the name half of

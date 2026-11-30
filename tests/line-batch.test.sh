@@ -74,6 +74,8 @@ expect_eq "(rv2) with a live holder of the drain lock the same call starts nothi
 section "§ONE-RUN: three rows ready at once that share two suites are one batch, each suite run once on its top (AC-9.1)"
 # fails-when: each row's suites are run on its own candidate.
 OB="$(ll_world)"; git -C "$OB" worktree add -q -b wt/T3 "$OB/.worktrees/T3" wave/x && ln -s "$OB/.bionic" "$OB/.worktrees/T3/.bionic"
+# a takes four seconds, so a share of its run reads at least 0.1 minutes.
+printf '#!/bin/bash\nsleep 4\necho; echo "a.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"\n' > "$OB/tests/a.test.sh" && git -C "$OB" commit -qam "a: four seconds"
 for t in T1 T2 T3; do
   ll_launch "$OB" "$t" a.test.sh,b.test.sh; echo "$t" > "$OB/.worktrees/$t/$t.txt"
   git -C "$OB/.worktrees/$t" add "$t.txt" && git -C "$OB/.worktrees/$t" commit -qm "$t" && lb_ready "$OB" "$t" a.test.sh,b.test.sh
@@ -84,6 +86,9 @@ OB_K="$(ll_head "$OB")"
 LB="$OB"; lb_kv() { local k; ll_ev "$LB" "$1" | while IFS= read -r l; do for k in "${@:2}"; do printf '%s ' "$(ll_field "$l" "$k")"; done; done; }
 expect_eq "(ob1) one batch line, naming the three rows in ready order on the top" "T1,T2,T3 $OB_K " "$(lb_kv batch rows commit)"
 expect_eq "(ob2) one verdict for each suite, both on the top" "a.test.sh $OB_K b.test.sh $OB_K " "$(lb_kv verdict suite commit)"
+expect_eq "(ob3) AC-16.1 each row of the batch reads a share of its suites' time" "T1:some T2:some T3:some " \
+  "$( ( cd "$OB" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --rows "$(ll_plan "$OB")" 2>/dev/null ) \
+     | awk '$2 == "queue" { s = "-"; for (i = 3; i <= NF; i++) if (index($i, "suites=") == 1) s = substr($i, 8); printf "%s:%s ", $1, (s + 0 > 0 ? "some" : s) }')"
 
 section "§ORDER: a green batch lands every row, in ready order, each at the top commit (AC-9.2)"
 # fails-when: one row of a green batch has no published line.

@@ -1983,13 +1983,14 @@ sitrep_tick_line() {
 
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, then the register settled, closing `decide:D<n>`; a double quote is written as a single
-  # one. Who is the one who said it: the reply is sought by lib/said.sh `user_said` in the user's prompts after the
-  # newest put of this decision (or the register's line before it, when no other decision stood open then; a short
-  # reply only there). Found, the git user name; else `orchestrator`, never a person who did not decide. 0 ruled,
-  # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, said.sh or the transcript
-  # unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
-  decisions_rule() {  # <plan> <root> <D<n>> <reply>
-    local plan="$1" root="$2" d="$3" reply="$4" led who title st sq said raw after
+  # one. The reply is held to `said_check` in the user's prompts after the newest put of this decision (or the
+  # register's line before it, when no other decision stood open then; a short reply only there), and recorded under
+  # the git user name; words found nowhere are refused, naming the sessions read. `own` is the orchestrator's ruling
+  # by a rule it names, recorded as `orchestrator` and never held to the user's prompts. 0 ruled,
+  # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, words not the user's,
+  # said.sh or the transcript unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
+  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own]
+    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw after
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2006,34 +2007,21 @@ sitrep_tick_line() {
         die "REFUSED — $d is already $st: $(decisions_list "$led" | awk -F' · ' -v d="$d" '$1 == d { l = $0 } END { print l }'); put it again to open a new round; nothing is written."
         return 3 ;;
     esac
-    if ! bionic_need said.sh user_said; then
-      die "REFUSED — who said the reply is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
-      return 1
+    if [ "${5:-}" != own ]; then
+      after="$(_sitrep_ledger_facts "$led" | awk -F'|' -v d="$d" '
+        { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
+        f["ev"] != "decision" { next }
+        f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
+        { st[f["d"]] = f["verb"]; prev = f["at"] }
+        END { print m }')"
+      said_check --after "${after:-$(iso_now)}" "$raw" "$plan" "a ruling" || return 1
+      who="$(git -C "$root" config user.name 2>/dev/null)"
+      case "$who" in
+        ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
+          die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is written."
+          return 1 ;;
+      esac
     fi
-    after="$(_sitrep_ledger_facts "$led" | awk -F'|' -v d="$d" '
-      { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
-      f["ev"] != "decision" { next }
-      f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
-      { st[f["d"]] = f["verb"]; prev = f["at"] }
-      END { print m }')"
-    user_said "$raw" "$plan" "${after:-$(iso_now)}"; said=$?
-    case "$said" in
-      0)
-        who="$(git -C "$root" config user.name 2>/dev/null)"
-        case "$who" in
-          ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
-            die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is written."
-            return 1 ;;
-        esac ;;
-      1|3) who=orchestrator ;;
-      *)
-        if ! command -v jq >/dev/null 2>&1; then
-          die "REFUSED — jq is absent, so the reply cannot be held to what the user typed and the ruling cannot be told from the orchestrator's; nothing is written."
-        else
-          said_refuse 2 "$(clean "$raw")" "a ruling"
-        fi
-        return 1 ;;
-    esac
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
@@ -2070,7 +2058,7 @@ sitrep_tick_line() {
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}"
     if [ -n "${DC_RULE:-}" ]; then
-      decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" && exit 0
+      decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} && exit 0
       exit 1
     fi
     DC_OUT="$(decisions_list "$DC_LEDGER")"

@@ -37,6 +37,7 @@ fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$DP_NOTHING" ] || exit 0; loader_fail_closed "dispatch-preflight"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+[ -n "$DP_ADMITTED_ONLY" ] || bionic_engaged_raw || exit 0
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/refuse.sh"
 # shellcheck source=/dev/null
@@ -85,39 +86,24 @@ bionic_context 2>/dev/null || exit 0
 # A session that never engaged sees no refusal, advisory or state write from this hook.
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
-# The harness cancels a hook at its timeout (hooks.json: 25 s) and admits the call, so a timer signals this shell
-# at DP_DEADLINE_S, under it, and the handler denies. A trap runs between commands, never inside one.
-DP_DEADLINE_S=22
-DP_DEADLINE_LIVE=0
-DP_DEADLINE_PID=""
-dp_deadline_hit() {
-  [ "$DP_DEADLINE_LIVE" = 1 ] || return 0
-  DP_DEADLINE_LIVE=0
-  dispatch_refuse deny deadline "$DP_DEADLINE_S" "${ROSTER_FILE:-}"
-}
+# THE DEADLINE (lib/context.sh).
+dp_deadline_hit() { dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"; }
 DP_RECORDED=""; DP_ADMITTED=""
 # A recorded launch refused (exit 0 with its deny, or 2) appends its row as `refused` and takes its event back.
 # Any other exit is the host's cut (143: bash 3.2 hands an untrapped signal's exit trap 0) or a fault, and the
 # `launching` row stays for the recorder.
 dp_deadline_stop() {
   local rc=$?
-  [ -z "$DP_DEADLINE_PID" ] || kill "$DP_DEADLINE_PID" 2>/dev/null
+  bionic_deadline_stop
   if [ -n "$DP_RECORDED" ] && [ -z "$DP_ADMITTED" ] && { [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; }; then
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
   return 0
 }
-trap dp_deadline_hit ALRM
+bionic_deadline_arm dispatch dp_deadline_hit
 trap dp_deadline_stop EXIT
 trap 'exit 143' TERM HUP INT
-DP_DEADLINE_LIVE=1
-( trap 'kill "$_dp_sp" 2>/dev/null; exit 0' TERM
-  sleep "$DP_DEADLINE_S" & _dp_sp=$!
-  wait "$_dp_sp" && kill -ALRM $$ 2>/dev/null
-) >/dev/null 2>&1 </dev/null &
-DP_DEADLINE_PID=$!
-disown "$DP_DEADLINE_PID" 2>/dev/null || :
 
 # The run scopes only the plan-bound arms. An unbound session's `fallback` plan is somebody else's run: it is
 # announced, never read, and a writer launched there is refused below.
@@ -950,7 +936,7 @@ ADV_EOF
 # Only a read-only role launched from inside an agent reaches this exit, and it is admitted with no roster row.
 if is_agent_context; then
   # Admitted here, so the deadline is disarmed before the debt's touch: no refusal can follow it.
-  DP_DEADLINE_LIVE=0; DP_ADMITTED=1
+  bionic_deadline_disarm; DP_ADMITTED=1
   dp_tell_admitted
   printf '%s\n' "bionic: dispatch admitted without a roster row — a read-only role launched from inside an agent; the ledger stays at depth one" >&2
   exit 0
@@ -998,7 +984,7 @@ if [ -n "$C_DELIVERABLE" ]; then
 fi
 
 # Admitted: the deadline is disarmed, and the row is appended again as `intended`, for the recorder to confirm.
-DP_DEADLINE_LIVE=0
+bionic_deadline_disarm
 DP_WERR=$( { printf '%s\n' "${ROW/|status=launching|/|status=intended|}" >> "$ROSTER_FILE"; } 2>&1 ) \
   || dispatch_refuse deny roster-unwritable "$ROSTER_FILE" "${DP_WERR##*: }" "$STATE_DIR"
 DP_ADMITTED=1
