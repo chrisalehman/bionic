@@ -180,7 +180,7 @@ sr_val() { printf '%s\n' "$OUT" | awk -v k="$1: " 'index($0, k) == 1 { print sub
 sr_lines() { printf '%s\n' "$OUT" | awk -v k="$1: " 'index($0, k) == 1'; }
 sr_join() { tr '\n' '|' | sed 's/|$//'; }
 # The field reader: a list line is `<kind>: f1=<v> f2=<v> …` with its fields in a fixed order, a value running to the next
-# ` <name>=` or the line's end; proved on a known line (F0) first.
+# ` <name>=` or the line's end; proved on a known line first.
 SR_FIELDS_AWK='BEGIN { o["task"] = "id step state desc note"; o["ask"] = "key holds title raised blocks waits"
   o["review"] = "question scope result at open-findings record"; o["goal"] = "name status measure for"; o["step"] = "n name state tasks" }
 function fv(line, f,   k, b, n, a, i, s, r, e) {
