@@ -1,68 +1,40 @@
 #!/bin/bash
-# payload/scripts/lib/said.sh — what the user typed: do these words stand in a prompt the user typed in this run?
+# payload/scripts/lib/said.sh — do these words stand in a prompt the user typed in this run? Sourced; needs jq; bash 3.2.
 #
-#     user_said <text> [<plan>] [<after>]
-#                        0  the text, folded, stands in a typed prompt as whole words, and is enough of them
-#                        1  it stands in none as whole words (white space alone says nothing)
-#                        2  no transcript of the sessions read can be found or read; every caller refuses
-#                        3  it stands as whole words but is under SAID_MIN_WORDS words and no whole prompt; with an
-#                           <after>, under SAID_MIN_WORDS words and in no prompt typed after that instant
-#                        It prints nothing and sets SAID_SESSION (on 0, the session holding the words), and, each
-#                        in order, SAID_SESSIONS (read), SAID_TRIED (asked for) and SAID_REFUSED (one
-#                        `<sid> (<reason>)` a line, never read).
-#     said_fold <text>   the one fold: runs of white space and control characters become one space, ends trimmed
+#     user_said <text> [<plan>] [<after>] -> 0 the folded text stands in a typed prompt as whole words, enough of them;
+#         1 in none; 2 no transcript can be read (every caller refuses); 3 whole words but under SAID_MIN_WORDS and no
+#         whole prompt, or with <after>, in no prompt typed after it. Prints nothing; sets SAID_SESSION (on 0),
+#         SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED (`<sid> (<reason>)` a line, never read).
 #
-# The sessions read are the run's (lib/binding.sh `bind_sessions`, in the order they bound) then this one, since a
-# `/clear` leaves earlier words in the predecessor's transcript; with no <plan>, this session alone. The first that
-# holds enough whole words answers 0; else a short quote in any is 3; else 1; 2 only when none can be read.
+# The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
+# predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
+# unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
+# `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
+# SAID_BOUND, when set, admits only the sessions the sealed log names.
 #
-# A `- session:` line is plan text a hand can append, so the project witnesses each session before it is read. It is
-# refused, into SAID_REFUSED, unless (0) a binding act wrote the line: `bind_sessions` admits it only when the
-# session's marker under this root names the plan, `<sid> (no binding act)`; (1) `.bionic/tmp/loaded-<sid>.state`
-# exists under this root; (2) its transcript is `<config>/projects/<slug>/<sid>.jsonl` for this root's
-# `project_slug`, else for the start cwd that load record names, by equality, never a prefix or a walk; a link there
-# is not the session's. This session is read as itself, its own refused bind line dropped. A caller that sets
-# SAID_BOUND (the sessions `seal_vouched` read from the sealed log) refuses every other plan session as `<sid> (not
-# bound as the run was sealed)`; set and empty, none. This root is `project_root` of the working directory, physical.
+# Whole words: a word character is a letter or digit of any script, `_`, `-`, `'` or U+2019; `fix` is not in
+# `prefix`. Case-sensitive. A short quote counts only as a whole prompt, or with <after> (ISO UTC) in a prompt stamped
+# after it, since a `1` typed for one decision would read as every decision ruled `1`.
 #
-# Whole words: a word character is a letter or digit of any script, `_`, `-`, `'` or U+2019 (`wc` in the jq program).
-# The quote stands only where the characters either side are no word characters: `fix` is not in `prefix`, `t defer
-# it now` is not in `don't defer it now`. Case-sensitive. A quote under SAID_MIN_WORDS word chunks is a decision only
-# as a whole typed prompt (for a slash command, its arguments). Whether a quote of enough words keeps its sentence's
-# meaning is the reader's to judge, from the words= the `moved:` line keeps.
-#
-# With <after> (ISO-8601 UTC to the second, from the run's log), a short quote is said only when a prompt the CLI
-# stamped after that instant holds it, since a `1` typed for one decision would read as the word on every decision
-# ruled `1`; a prompt in the same second counts as before. hooks/poker/sitrep.sh `decisions_rule` names the instant.
-#
-# A typed prompt is a main-thread entry with `origin.kind: human` (tests/fixtures/transcript-move/README.md): a `user`
-# entry's `message.content` or a `queued_command` attachment's `prompt`. Nothing else counts: tool results, peers,
-# hook context, `isMeta`, `system`, `assistant`, `isSidechain`, a program's prompt (`promptSource`, `turnOrigin: sdk`,
-# `entrypoint: sdk-cli`: the person ruled it is not their word), or a pasted block (`<pasted_content id="…">` to
-# `</pasted_content id="…">`). Each entry is parsed as JSON, so a word in a string cannot forge a key; a torn line is
-# skipped. A slash command typed bare carries no origin and is no prompt.
-#
-# Sourced, never executed; needs jq (rc 2 without it); bash 3.2. Siblings load softly through lib/loader.sh;
-# lib/detect.sh (`project_slug`) only when user_said first runs.
+# A typed prompt is a main-thread `user` entry's content or `queued_command` attachment's prompt with `origin.kind:
+# human`, not `isMeta`, pasted blocks removed; a program's prompt is not the person's word. Each entry is parsed as
+# JSON, so a word in a string cannot forge a key.
 
-# The fewest words a quote may be unless it is a whole prompt; the jq program below and the verb's refusal text
-# (hooks/session-poker.sh finding-move) both read it.
+# The fewest words a quote may be unless it is a whole prompt; hooks/session-poker.sh finding-move's refusal reads it.
 SAID_MIN_WORDS=3
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need session.sh session_id || :
-# binding.sh reads the run's sessions, and its admission reads the marker through run.sh's `session_plan`.
 bionic_need run.sh session_plan || :
 bionic_need binding.sh bind_sessions || :
 bionic_need root.sh project_root || :
 
-# _said_need_slug -> 0 when lib/detect.sh `project_slug` is defined, loading it first. Called in the caller's shell,
-# so the readers below, in command substitutions, inherit it.
+# _said_need_slug -> lib/detect.sh loaded, in the caller's shell so the substitutions below inherit it.
 _said_need_slug() {
   bionic_need detect.sh project_slug
 }
 
-# _said_root -> this root, physical, on stdout: project_root of the working directory, as the verbs take it.
+# _said_root -> project_root of the working directory, physical.
 _said_root() {
   local r
   declare -F project_root >/dev/null 2>&1 || return 1
@@ -70,20 +42,16 @@ _said_root() {
   [ -n "$r" ] && (cd "$r" 2>/dev/null && pwd -P)
 }
 
-# _said_loaded <sid> <root> -> the session's load record under <root> on stdout; exit 1 when there is none
-# (a symbolic link at that name is not the session's).
+# _said_loaded <sid> <root> -> the session's load record; rc 1 when none, or a link.
 _said_loaded() {
   local f="${2:-}/.bionic/tmp/loaded-${1:-}.state"
   [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 1
   printf '%s' "$f"
 }
 
-# This session's load record, written again, so a session whose record a wipe took can still take a word. Its
-# transcript's first entry holds the start `cwd` and `timestamp`, found at this root's name then the working
-# directory's, and the cwd must be the name it was found at. Never over a record that stands. The record says
-# `hashes=unknown`, and `commit=unknown` for a checkout, since what the session loaded is no longer on disk.
-#     said_marker   rc 0 written, 3 the record stands, SAID_MARKER its path; rc 1 no transcript to write it from, rc 2
-#                   no session id or no `.bionic/tmp` here, SAID_MARKER the cause
+# said_marker -> this session's load record written again, so one a wipe took can still take a word: the first
+# `cwd` and `timestamp` of its transcript, the cwd the name it was found at, `hashes=unknown`; never over one that
+# stands. rc 0 written, 3 it stands (SAID_MARKER its path); 1 no transcript, 2 no session id or `.bionic/tmp`.
 SAID_MARKER=""
 said_marker() {
   local sid root plug dir s f="" got cwd at top commit="" new
@@ -119,19 +87,18 @@ said_marker() {
   return 0
 }
 
-# The fold, one rule for both sides of the match and for every line a caller writes.
+# One fold for both sides of the match and every line a caller writes.
 _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; "");'
 
-# said_fold <text> -> the folded text on stdout; the text goes in on stdin, since a changelog is longer than one
-# argument may be.
+# said_fold <text> -> runs of white space and controls made one space, ends trimmed. Through stdin: a changelog
+# outgrows an argument.
 said_fold() {
   command -v jq >/dev/null 2>&1 || return 2
   printf '%s' "${1:-}" | jq -Rrs "$_SAID_FOLD_JQ"' fold'
 }
 
-# _said_sessions [<plan>] -> the sessions asked for, one per line, in the order above. Each the project witnesses is
-# printed bare; each it does not as `<sid> (<reason>)`, which user_said files in SAID_REFUSED. The root is
-# _SAID_ROOT; this session's own refused line becomes this session, read as itself.
+# _said_sessions [<plan>] -> the sessions in order, one a line: witnessed bare, else `<sid> (<reason>)`; this
+# session's own refused line is read as itself.
 _said_sessions() {
   local plan="${1:-}" rec="" me="" sid root="${_SAID_ROOT:-}" names fix
   declare -F session_id >/dev/null 2>&1 && me="$(session_id 2>/dev/null)" || me=""
@@ -161,8 +128,7 @@ _said_sessions() {
   done
 }
 
-# _said_names <sid> <root> -> the project directory names a witnessed session's transcript may sit under, in the
-# order tried: this root's, then the start cwd's when its load record names one that differs.
+# _said_names <sid> <root> -> the project folder names its transcript may sit under: this root's, then its start cwd's.
 _said_names() {
   local rec cwd a b=""
   declare -F project_slug >/dev/null 2>&1 || return 1
@@ -175,8 +141,7 @@ _said_names() {
   [ -z "$b" ] || [ "$b" = "$a" ] || printf '%s\n' "$b"
 }
 
-# _said_transcript <sid> <root> -> that session's transcript path on stdout; exit 1 when there is none.
-# Exactly the names _said_names gives, by equality; nothing else is opened.
+# _said_transcript <sid> <root> -> its transcript under exactly those names; rc 1 when none.
 _said_transcript() {
   local sid="${1:-}" dir s f
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -195,8 +160,7 @@ SAID_NAMES
   return 1
 }
 
-# _said_in <text> <after> <transcript> -> said, short or none on stdout, in one streaming pass: each typed prompt is
-# folded and tried whole-word, and the first that is enough ends it; non-zero when it cannot be read.
+# _said_in <text> <after> <transcript> -> `said`, `short` or `none`, one streaming pass; non-zero when unreadable.
 _said_in() {
   jq -nrR --arg n "${1:-}" --arg after "${2:-}" --argjson min "$SAID_MIN_WORDS" "$_SAID_FOLD_JQ"'
     def wc: "[\\w\\x27’-]";
@@ -221,7 +185,7 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# user_said <text> [<plan>] [<after>] -> 0, 1, 2 or 3 and the SAID_* variables, as the header states.
+# user_said: the header's contract.
 user_said() {
   local line sid tx out short=0
   SAID_SESSION=""; SAID_SESSIONS=""; SAID_TRIED=""; SAID_REFUSED=""
@@ -255,14 +219,10 @@ SAID_SIDS
   return 1
 }
 
-# The run's failed commands, read from the same transcripts (hooks/poker/sitrep.sh `sitrep_red_count` classes them):
-#     said_transcripts [<plan>]   each transcript user_said reads for <plan>, witnessed the same way, each followed by
-#                                 its dispatched agents' (lib/stop.sh `_sg_subagents_dir`); one path per line
-#     said_failed <transcript>... one record per Bash call whose result the CLI marked an error, NUL-terminated, four
-#                                 fields joined by 0x1f: the exit (N of `Exit code N`, else -), 1 when interrupted
-#                                 else 0, the command, the result's text
-# A result is joined to its call by tool_use_id. grep keeps the lines that can hold a Bash call or a failed result
-# and jq parses only those, so the cost is one read of the bytes.
+# said_transcripts [<plan>] -> each transcript user_said reads, each followed by its agents' (lib/stop.sh
+# `_sg_subagents_dir`), one a line.
+# said_failed <transcript>... -> per Bash call the CLI marked an error, NUL-terminated, fields joined by 0x1f: the exit
+# (or -), 1 interrupted else 0, the command, the result. grep keeps the lines jq need parse: one read of the bytes.
 said_transcripts() {
   local sid tx f
   command -v jq >/dev/null 2>&1 && _said_need_slug && bionic_need stop.sh _sg_subagents_dir || return 2

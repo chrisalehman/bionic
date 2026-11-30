@@ -1,31 +1,25 @@
 #!/bin/bash
-# patrol.sh — the supervision of each live session, read from disk: which sessions live, what state each keeps
-# in the state directory, what its roster holds against the dispatches its transcript shows, the tick's digest and
-# running record, and the watcher's record and wake line.
-#
-# Sessions are read from `${CLAUDE_CONFIG_DIR}/sessions/<pid>.json` and each transcript from
-# `${CLAUDE_CONFIG_DIR}/projects/<slug>/<sid>.jsonl`.
-#
-# Sourced, never executed. Uses detect.sh's `detect_bounded` when present, else runs unbounded.
+# patrol.sh — each live session's supervision, read from disk: its state files, its roster against the dispatches its
+# transcript shows, the tick's digest and running record, and the watch record and wake line. Sourced, never executed.
 
 PATROL_SCHEMA="patrol-session/v1"
 PATROL_ROSTER_SCHEMA="patrol-roster/v1"
 PATROL_WALL_SCHEMA="patrol-wall/v1"
 
-# The default poker interval in seconds, its one copy: every reader asks the poker's `interval` first.
+# Seconds, its one copy; readers ask the poker's `interval` first.
 PATROL_INTERVAL_DEFAULT=1200
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need roots.sh claude_home
 bionic_need fields.sh line_field_v
 bionic_need roster.sh roster_open_names
-# Without lib/alive.sh the live set is empty and the dead set names nothing, so no session's state is swept.
+# Without lib/alive.sh the live and dead sets are empty, so nothing is swept.
 bionic_need alive.sh alive_sessions || :
 bionic_need time.sh _time_epoch || :
 
-# A value with a pipe or newline would forge a field on a `|` line read by key. No `cut`: a diagnosis that
-# needs coreutils dies on the broken machine it exists for.
-_patrol_clean() {  # <value> [max-chars]
+# _patrol_clean <value> [max-chars] -> one line with no `|`, which would forge a field. No `cut`: a diagnosis must
+# not need coreutils.
+_patrol_clean() {
   local v
   v="$(printf '%s' "${1:-}" \
     | tr '\n\r\t|' '    ' \
@@ -33,47 +27,29 @@ _patrol_clean() {  # <value> [max-chars]
   printf '%s' "${v:0:${2:-200}}"
 }
 
-# Every live session, by lib/alive.sh's one rule; a session file's `kind`/`status` are not read.
-patrol_live_sessions() {  # -> session=<sid>|pid=<pid>|cwd=<path>, one per line
+# patrol_live_sessions -> `session=<sid>|pid=<pid>|cwd=<path>` per live session, by lib/alive.sh alone.
+patrol_live_sessions() {
   declare -F alive_sessions >/dev/null 2>&1 || return 0
   alive_sessions
 }
 
-# ─── SESSION-KEYED STATE UNDER .bionic/tmp ───────────────────────────────────
+# ─── SESSION-KEYED STATE UNDER .bionic/tmp ───
 #
-# One definition of which files belong to a session, read by the sweep (hooks/session-poker.sh) and by
-# doctor's dead-session detector (lib/checks.sh), so a named cure clears what it names. Each class is
-# `<class>-<session id>.state` under `<root>/.bionic/tmp`:
-#
-#   roster       hooks/dispatch-preflight.sh   the dispatch ledger
-#   preflight    hooks/preflight-probe.sh      the budget attestation
-#   engaged      scripts/lib/binding.sh        the engagement marker
-#   sweeper      hooks/session-sweeper.sh      the ack ledger
-#   patrol       (none now)                    an older build's stamp and `.armed` sibling, still cleared
-#   stop-orders  hooks/stop-orders.sh          the per-session order queue
-#   tick-digest  hooks/session-poker.sh        the tick's digest and duty
-#   workspaces   scripts/lib/worktree.sh       the run's workspace record, one line per tree
-#   gate         hooks/permission-answer.sh    the reserved requests the tick escalates
-#   start-clock  hooks/execution-recorder.sh   one clock reading per agent start, `start-clock-<sid>.<agent id>.state`
-#   owed         scripts/lib/owed.sh           what the person owes the run
-#   tick-run     hooks/poker/tick.sh           the running tick's process (`tick_running`)
-#   watch        hooks/watch.sh                the watch record (`watch_state`)
-#   duty         scripts/lib/refuse.sh         the refusal the turn-end hook last kept for the duty verb
-#   stop-said    scripts/lib/stop.sh           the tick digest the stop line was last said for
-#
-# No class name is another's prefix followed by `-` (hence `tick-digest`, `tick-run`), or its glob would read
-# the other's file as a session. The owner is the name up to its first dot, for every class: a session id
-# holds none, an agent id may. A per-start file is a regular file or nothing. Files with no session id in
-# their names (`context-spend.state`, `farm-out.state`) are unreachable here by their shape.
+# `<class>-<sid>.state`, one definition for the sweep (hooks/session-poker.sh) and doctor (lib/checks.sh). Writers:
+#   roster dispatch-preflight · preflight preflight-probe · engaged lib/binding · sweeper session-sweeper ·
+#   patrol none (an older build's stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
+#   workspaces lib/worktree · gate permission-answer · start-clock execution-recorder, `start-clock-<sid>.<agent>.state`
+#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop
+# No class is another's prefix followed by `-`, or its glob would read the other's files. The owner is the name up to
+# its first dot: a session id holds none, an agent id may. A per-start file is a regular file or nothing.
 PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said"
 PATROL_STATE_ARMED_SUFFIX=".armed"
-# The load record (`loaded-<sid>.state`, hooks/session-start.sh) is no sweep class: close-out reads it after
-# its session ends, and close-out's wipe owns it.
+# The load record (`loaded-<sid>.state`) is no sweep class: close-out reads it after its session ends, and wipes it.
 PATROL_LOAD_CLASS="loaded"
 
-# patrol_state_session_ids <root> -> every session id with state here, once each (one `sort -u`, read as a
-# set). A symlink counts, dangling or not, so a planted link is seen and refused out loud.
-patrol_state_session_ids() {  # <root> -> one session id per line
+# patrol_state_session_ids <root> -> each session id with state here, once. A link counts, dangling or not, so a
+# planted one is refused out loud.
+patrol_state_session_ids() {
   local d c f base sid ids=""; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0
   for c in $PATROL_STATE_CLASSES; do
@@ -95,9 +71,9 @@ patrol_state_session_ids() {  # <root> -> one session id per line
   printf '%s' "$ids" | sort -u
 }
 
-# patrol_per_start_files <root> -> `<class>|<path>` per per-start file, regular files only, class by class; a
-# caller asking about many sessions passes it to patrol_session_state_files to read the directory once.
-patrol_per_start_files() {  # <root> -> one <class>|<path> line per per-start file
+# patrol_per_start_files <root> -> `<class>|<path>` per per-start regular file, so patrol_session_state_files can be
+# handed the directory read once.
+patrol_per_start_files() {
   local d c f; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0
   for c in $PATROL_STATE_CLASSES; do
@@ -108,10 +84,9 @@ patrol_per_start_files() {  # <root> -> one <class>|<path> line per per-start fi
   done
 }
 
-# patrol_session_state_files <root> <sid> [<per-start list>] -> one session's files, each path built back by
-# exact concatenation so a strange id addresses only the file it came from; the per-start glob is taken only
-# for an id of a session id's shape, or picked from the list when given.
-patrol_session_state_files() {  # <root> <session id> [<per-start list>] -> one path per line
+# patrol_session_state_files <root> <sid> [<per-start list>] -> one path a line, built by exact concatenation so a
+# strange id reaches only its own file; per-start files only for an id of a session id's shape.
+patrol_session_state_files() {
   local d sid="${2:-}" c f l; d="$(tmp_root "${1:-}")"
   [ -n "$sid" ] || return 0
   for c in $PATROL_STATE_CLASSES; do
@@ -139,9 +114,8 @@ EOF
   done
 }
 
-# The live set as bare ids. The cwd is not consulted: a session live in another project still owns its
-# files here, and only the pid decides whether anyone can act on them.
-patrol_live_session_ids() {  # -> one live session id per line
+# patrol_live_session_ids -> the live ids, any cwd: only the pid decides who can act on a file.
+patrol_live_session_ids() {
   local l
   patrol_live_sessions 2>/dev/null | while IFS= read -r l; do
     case "$l" in
@@ -150,9 +124,9 @@ patrol_live_session_ids() {  # -> one live session id per line
   done
 }
 
-# patrol_dead_sessions <root> [<also-live id>...] -> the sessions that left state here nobody can act on. The
-# caller names itself live, so a claude home this process cannot read never sweeps its own state.
-patrol_dead_sessions() {  # <root> [<also-live id>...] -> one session id per line
+# patrol_dead_sessions <root> [<also-live id>...] -> each id with state here and no live session. The caller names
+# itself, so a claude home it cannot read never sweeps its own state.
+patrol_dead_sessions() {
   local root="${1:-}" live sid; shift 2>/dev/null || :
   declare -F alive_sessions >/dev/null 2>&1 || return 0
   live="$(patrol_live_session_ids)"
@@ -160,7 +134,7 @@ patrol_dead_sessions() {  # <root> [<also-live id>...] -> one session id per lin
     [ -n "$sid" ] && live="${live}${live:+
 }${sid}"
   done
-  # Newline-delimited containment, so an id that is a prefix of a live one is not taken for it.
+  # Newline-bounded, so a prefix of a live id is not taken for it.
   while IFS= read -r sid; do
     [ -n "$sid" ] || continue
     case "
@@ -176,10 +150,9 @@ $(patrol_state_session_ids "$root")
 EOF
 }
 
-# patrol_rows_out <plan> -> `<id><TAB><name><TAB><session id>` per row a live writer holds open, by the
-# dispatch wall's closure rule (lib/fill.sh `fill_held_ids`), every row of the table asked; rc 2, nothing
-# printed, when the rows or the rosters' reader cannot be had, never read as "nobody is out".
-patrol_rows_out() {  # <plan>
+# patrol_rows_out <plan> -> `<id>\t<name>\t<sid>` per row a live writer holds open (lib/fill.sh `fill_held_ids`);
+# rc 2, silent, when the rows or rosters cannot be read, never "nobody is out".
+patrol_rows_out() {
   local plan="${1:-}" rows
   [ -n "$plan" ] && [ -f "$plan" ] || return 2
   bionic_need units.sh units_rows || return 2
@@ -189,8 +162,8 @@ patrol_rows_out() {  # <plan>
   fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
 }
 
-# The transcript file for a session id, scanned rather than derived from a slug: the slug rule is the CLI's.
-patrol_transcript() {  # <sid> -> path, or empty
+# patrol_transcript <sid> -> the transcript's path, or rc 1; scanned for, since the slug rule is the CLI's.
+patrol_transcript() {
   local sid="${1:-}" d
   [ -n "$sid" ] || return 1
   for d in "$(transcripts_dir)"/*/; do
@@ -199,10 +172,8 @@ patrol_transcript() {  # <sid> -> path, or empty
   return 1
 }
 
-# One streaming pass over the transcript (a long one is tens of megabytes), emitting the records the join
-# reads. Main thread only, by hooks/session-poker.sh's two rules, so the two readers partition the
-# transcript alike: `isSidechain` is not true, and no explicit agent-id key anywhere in the serialized
-# entry (every such key is nested).
+# One streaming pass, the records the join reads; main thread only, by hooks/session-poker.sh's rule: `isSidechain`
+# not true, and no agent-id key anywhere in the entry.
 _patrol_scan_jq='
   select(type == "object")
   | select(.isSidechain != true)
@@ -224,11 +195,9 @@ _patrol_scan_jq='
   | @tsv
 '
 
-# The dispatches and refusals of one pass, by the same rule as hooks/session-poker.sh's
-# `count_refused_dispatches`. A refusal is credited only when the tool_result carrying the CLI's marker joins
-# by tool_use_id to an `Agent` tool_use, since the marker is ordinary text in any file read; it is tested on
-# the untruncated content, as a real marker sits past the 200-character cut. Both kinds count only from
-# `since`, the roster's window (empty: the whole transcript); an entry with no timestamp is in.
+# Counted as session-poker.sh `count_refused_dispatches` counts: a refusal only when the marker's tool_result joins an
+# `Agent` tool_use (the marker is ordinary text in any file read), tested untruncated; both only from `since` (empty:
+# the whole transcript; an entry with no timestamp is in).
 _patrol_join_awk='
   BEGIN { FS = "\t"; n = 0; agents = 0; refused = 0 }
   function in_window(ts,   d) {
@@ -257,9 +226,8 @@ _patrol_scan() {  # <transcript> [<since ISO>] -> AGENTS/REFUSED records
   fi
 }
 
-# patrol_interval <repo-root> -> "<seconds> <configured|default>": the poker's `interval`, else
-# PATROL_INTERVAL_DEFAULT, as the dispatch wall reads it.
-patrol_interval() {  # <repo-root> -> "<seconds> <configured|default>"
+# patrol_interval <repo-root> -> `<seconds> <configured|default>`, as the dispatch wall reads it.
+patrol_interval() {
   local repo="${1:-}" poker secs=""
   poker="$(plugin_root 2>/dev/null)/hooks/session-poker.sh"
   if [ -f "$poker" ]; then
@@ -270,9 +238,9 @@ patrol_interval() {  # <repo-root> -> "<seconds> <configured|default>"
   printf '%s default' "$PATROL_INTERVAL_DEFAULT"
 }
 
-# patrol_window <repo-root> <sid> -> the roster file's creation instant (`stat %B`, `%W` on GNU, 0 for none),
-# never its mtime, which is the last dispatch. Every failure is empty: the counters read the whole transcript.
-patrol_window() {  # <repo-root> <sid> -> ISO instant on stdout, empty for "the whole transcript"
+# patrol_window <repo-root> <sid> -> the roster's creation instant (never its mtime, the last dispatch), or empty for
+# the whole transcript.
+patrol_window() {
   local repo="${1:-}" sid="${2:-}" f b=""
   [ -n "$repo" ] && [ -n "$sid" ] || return 0
   f="$(roster_path "$repo" "$sid" 2>/dev/null)" || return 0
@@ -283,15 +251,13 @@ patrol_window() {  # <repo-root> <sid> -> ISO instant on stdout, empty for "the 
   return 0
 }
 
-_patrol_mtime() { file_mtime "$1"; }   # <file>
+_patrol_mtime() { file_mtime "$1"; }
 
-# lib/time.sh's date functions, for splicing into an awk program.
 _PATROL_ISO_AWK="${_TIME_ISO_AWK:-}"
 
-# patrol_roster_state <repo-root> <sid> -> rows=…|open=…|closed=…|present=…|path=…. A row is appended per
-# status transition, so dispatches are the `status=intended` rows. Open and closed are lib/roster.sh
-# `roster_open_names`'s, the one close predicate every wall asks; a MET marker closes nothing.
-patrol_roster_state() {  # <repo-root> <sid> -> rows=…|open=…|closed=…|names=…|path=…
+# patrol_roster_state <repo-root> <sid> -> `rows=…|open=…|closed=…|present=…|path=…`: dispatches are the
+# `status=intended` rows; open and closed are lib/roster.sh `roster_open_names`'s.
+patrol_roster_state() {
   local repo="${1:-}" sid="${2:-}" f ledger rows names closed open open_names nm nl='
 '
   f="$(roster_path "$repo" "$sid")"
@@ -304,7 +270,7 @@ patrol_roster_state() {  # <repo-root> <sid> -> rows=…|open=…|closed=…|nam
   case "$rows" in ''|*[!0-9]*) rows=0 ;; esac
   names="$(grep '^roster-state/v1|status=intended|' "$f" 2>/dev/null \
            | tr '|' '\n' | sed -n 's/^name=//p' | sort -u)"
-  # An absent, unreadable or linked ledger leaves every name open, the generous direction.
+  # No readable ledger leaves every name open.
   open_names="$(roster_open_names "$f" "$ledger")"
   closed=0; open=0
   while IFS= read -r nm; do
@@ -319,9 +285,8 @@ EOF
   printf 'rows=%s|open=%s|closed=%s|present=yes|path=%s' "$rows" "$open" "$closed" "$f"
 }
 
-# patrol_report -> every patrol record for every live session on this machine, as keyed lines; the renderer
-# decides what a reader sees.
-patrol_report() {  # -> patrol-session/v1 … patrol-roster/v1 … patrol-wall/v1
+# patrol_report -> a patrol-session/v1, patrol-roster/v1 and patrol-wall/v1 line per live session.
+patrol_report() {
   local sess sid pid cwd repo here_repo tr scan since agents refused cause blind
   local rline dispatches tag a
 
@@ -379,32 +344,26 @@ $(patrol_live_sessions)
 EOF
 }
 
-# ─── THE TICK'S DIGEST FILE: ITS PATH AND ITS READER ──────────────
-#
-# `session-poker.sh tick` writes it; the stop library reads its `at=`, `head=` and `facts_state=`. Both source
-# this file, so a renamed path moves for both.
-tick_digest_path() {  # <project root> <session-id> -> absolute path, or nothing
+# ─── THE TICK'S DIGEST ───
+# tick_digest_path <root> <sid> -> its path: session-poker.sh tick writes it, lib/stop.sh reads it.
+tick_digest_path() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   printf '%s/.bionic/tmp/tick-digest-%s.state' "$1" "$2"
 }
 
 # tick_digest_field <digest file> <key> -> the key's value, or empty. A symlink is no file.
-tick_digest_field() {  # <digest file> <key>
+tick_digest_field() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 0
   sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1
 }
 
-# ─── A TICK OF THIS SESSION IS RUNNING: ITS RECORD AND THE ONE QUESTION ───────────────────────
+# ─── A TICK OF THIS SESSION IS RUNNING ───
 #
-# `tick-run-<sid>.state`: `pid=<pid>` and `start=<start>` (lib/alive.sh `alive_since`). The tick claims it
-# before it decides and removes it as it exits; the tick and the stop wall both ask `tick_running`, whose
-# answer is lib/alive.sh's rule, never the file's age. A record with no start is no tick's, since a reused
-# pid passes `kill -0`.
+# `tick-run-<sid>.state`: `pid=` and `start=` (lib/alive.sh `alive_since`), claimed before the tick decides, removed
+# as it exits. A record with no start is none, since a reused pid passes `kill -0`.
 #
-# _patrol_claim <holder> <root> <sid> <pid> <record> <first line> [<line>...], the tick's claim and the
-# watcher's: a whole file hard-linked into place, or renamed over a record no live holder has (two racing
-# over one dead record can both rename). rc 0 the record names <pid>; rc 1 a live holder's `<pid> <start>`
-# on stdout; rc 2 not written. The caller judged the directory safe.
+# _patrol_claim <holder> <root> <sid> <pid> <record> <first line> [<line>...] -> 0 the record names <pid>; 1 a live
+# holder's `<pid> <start>` on stdout; 2 not written. Hard-linked in, or renamed over a dead holder's.
 _patrol_claim() {
   local ask="$1" root="$2" sid="$3" pid="$4" f="$5" head="$6" start tmp held
   shift 6
@@ -430,12 +389,12 @@ _patrol_claim() {
   mv -f "$tmp" "$f" 2>/dev/null || { rm -f "$tmp"; return 2; }
 }
 
-tick_run_path() {  # <project root> <session-id> -> absolute path, or nothing
+tick_run_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   printf '%s/.bionic/tmp/tick-run-%s.state' "$1" "$2"
 }
 
-_tick_run_read() {  # <record> — sets _TR_PID and _TR_START; rc 1 when it is no record or names no pid
+_tick_run_read() {  # <record> -> _TR_PID, _TR_START; rc 1 when no record or no pid
   local l
   _TR_PID=''; _TR_START=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
@@ -445,8 +404,7 @@ _tick_run_read() {  # <record> — sets _TR_PID and _TR_START; rc 1 when it is n
   case "$_TR_PID" in ''|*[!0-9]*) return 1 ;; esac
 }
 
-# tick_running <root> <sid> -> rc 0 with `<pid> <start>` while a live process holds the record; rc 1
-# otherwise, and when lib/alive.sh is not loaded.
+# tick_running <root> <sid> -> `<pid> <start>` while a live process holds the record; rc 1 otherwise.
 tick_running() {
   local f
   f="$(tick_run_path "${1:-}" "${2:-}")" || return 1
@@ -463,7 +421,7 @@ tick_run_claim() {
   _patrol_claim tick_running "$1" "$2" "${3:-}" "$f" ''
 }
 
-# tick_run_release <root> <sid> <pid> — removes the record when it names <pid>; one another tick took is left.
+# tick_run_release <root> <sid> <pid> -> the record removed when it names <pid>.
 tick_run_release() {
   local f
   f="$(tick_run_path "${1:-}" "${2:-}")" || return 0
@@ -472,41 +430,28 @@ tick_run_release() {
   return 0
 }
 
-# ─── THE WATCHER'S PASS: ITS EXITS, ITS LINE AND ITS INTERVAL ────────────────────────────────
+# ─── THE WATCHER'S PASS ───
 #
-# Every number the watch is built on; its hook, walls and suites read these names, never the digits.
-# Quiet: nothing asks for an act, nothing printed. Wake: one line on stdout saying the act owed; 2, the code
-# an `asyncRewake` hook wakes the model on. Rest: the run waits only on the person; 3, no code bash uses for
-# a failed command. Refused: the pass could not run the tick, its reason on stderr; any other code too.
+# Exits: quiet, nothing owed; refused, its reason on stderr (any other code too); wake, the owed act on stdout (2,
+# the code an `asyncRewake` hook wakes on); rest, the run waits only on the person (3, no code bash uses).
 WATCH_RC_QUIET=0
 WATCH_RC_REFUSED=1
 WATCH_RC_WAKE=2
 WATCH_RC_REST=3
-# The wake line's ceiling in characters (plain ASCII); it is the whole of the hook's message.
+# The wake line's ceiling, ASCII; it is the hook's whole message.
 WATCH_LINE_MAX=120
-# The watch interval: `watch-interval:` in .bionic/config.yaml, default five minutes, never longer than the
-# twenty-minute patrol period. Read and refused by `session-poker.sh interval --watch`.
+# `watch-interval:` in .bionic/config.yaml; never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
 WATCH_INTERVAL_MAX=1200
-# The watcher's day: its `timeout` in hooks/hooks.json, which ends the hook silently, so the watcher ends
-# itself first; its last pass starts while WATCH_LIFE_MARGIN is left.
+# The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by the margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 
-# watch_wake_line <tick print file> [<told file>] -> the one wake line and rc 0, or nothing and rc 1.
-#
-# Only lines that ask an act of the model or the person wake, led in this order: GATE, restart, GOAL,
-# DUPLICATE-SESSION, DUPLICATE-START, GONE?, GONE, NOTIFY, STANDDOWN, LOAD (a stand-down for the load), RETURNED,
-# NOT-LANDED, DUE, FILL (IDLE rides it), RECONCILE. Advice, what the tick did itself, DISARM and the quiet
-# lines wake nothing, nor does a print ending `unchanged since`.
-#
-# One ASCII line of at most WATCH_LINE_MAX: the leading kind with its subjects and its act, then `; also` and
-# the other kinds; subjects are cut before the line, so the leading act survives.
-#
-# A cause is said once. A cause <told file> lists is left out: `NOTIFY:quiet:<row>:<mtime it went quiet at>`,
-# `NOTIFY:overdue:<row>`, `<GONE|GONE?>:<row>`, `DUE:<row>:<h8>`, and `restart:<classes>|<reloaded-since>`.
-# The file is rewritten with the causes this print holds, so one that leaves and comes back is told again.
-watch_wake_line() {  # <tick print file> [<told file>]
+# watch_wake_line <tick print file> [<told file>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
+# asking an act wake, led in `order`'s order: the leading kind with its subjects and act, then `; also` the rest. A
+# cause the told file lists is left out (`NOTIFY:quiet:<row>:<mtime>`, `NOTIFY:overdue:<row>`, `<GONE|GONE?>:<row>`,
+# `DUE:<row>:<h8>`, `restart:<classes>|<reloaded-since>`), and the file is rewritten with this print's causes.
+watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line tf="${2:-}"
   { [ -n "$tf" ] && [ -f "$tf" ] && [ ! -L "$tf" ]; } || tf=""
@@ -619,29 +564,21 @@ watch_wake_line() {  # <tick print file> [<told file>]
   printf '%s\n' "$line"
 }
 
-# ─── THE WATCH RECORD: WHETHER THIS SESSION IS WATCHED, AND THE WATCHER'S LOCK ──────────────────
+# ─── THE WATCH RECORD ───
 #
-# `watch-<sid>.state` in the project's tmp directory, written only by hooks/watch.sh, `key=value` lines:
-#
-#   state=watching   pid=<the watcher's process>   start=<its start, lib/alive.sh `alive_since`>
-#                    wait=person while the run waits only on the person
-#   state=resting    why=<woke|refused|limit|cleared>
-#   at=<ISO, when this state was written>          told=<the restart it already woke for>
-#   lost=<the pid of a watcher that died without a word, whose record this one's claim replaced>
-#   said=<the lost pid the turn-end wall has already said is gone>
-#   woke=<the causes the passes have told, space-separated, in watch_wake_line's key shape>
-#
-# Watching is a process, judged by lib/alive.sh's rule: a killed watcher leaves `watching` over a dead pid,
-# read `stopped`. A watcher ending on purpose writes why first. The record is the lock: a watcher claims it
-# before its first pass (`_patrol_claim`), ends when a live one holds it, and asks `watch_holds` before every
-# pass. `told=` and `woke=` carry from record to record, so a cause is told once across watchers.
-watch_record_path() {  # <project root> <session-id> -> absolute path, or nothing
+# `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
+# (alive_since) [`wait=person`]; `state=resting` `why=<woke|refused|limit|cleared>`; `at=<ISO>`; `told=<the restart
+# woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
+# `woke=<the causes told, in watch_wake_line's key shape>`. A killed watcher leaves `watching` over a dead pid, read
+# `stopped`. The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=` and
+# `woke=` carry over, so a cause is told once across watchers.
+watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
   printf '%s/.bionic/tmp/watch-%s.state' "$1" "$2"
 }
 
-_watch_read() {  # <record> — sets _WR_STATE _WR_PID _WR_START _WR_WHY _WR_AT _WR_TOLD _WR_LOST _WR_SAID _WR_WOKE _WR_WAIT; rc 1 when no record
+_watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
   local l
   _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WOKE=''; _WR_WAIT=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
@@ -656,7 +593,7 @@ _watch_read() {  # <record> — sets _WR_STATE _WR_PID _WR_START _WR_WHY _WR_AT 
   [ -n "$_WR_STATE" ]
 }
 
-_watch_write() {  # <record> <tmp prefix> <lines...> — the whole record beside it, then moved in; rc 1 not written
+_watch_write() {  # <record> <tmp prefix> <line>... -> written beside, moved in; rc 1 not written
   local f="$1" tmp; shift
   [ -L "$f" ] && return 1
   bionic_need root.sh bionic_new && bionic_new "$1" || return 1
@@ -666,8 +603,7 @@ _watch_write() {  # <record> <tmp prefix> <lines...> — the whole record beside
   mv -f "$tmp" "$f" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
-# watch_state <root> <sid> -> `watching <pid> <start>`, `stopped <pid>` (process gone, or lib/alive.sh not
-# loaded), or `resting <why>`, rc 0; rc 1 and nothing when the session has no record.
+# watch_state <root> <sid> -> `watching <pid> <start>`, `stopped <pid>`, or `resting <why>`; rc 1 when no record.
 watch_state() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
@@ -690,7 +626,7 @@ watch_claim() {
   local f s told='' lost='' said='' woke=''
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 2
   if s="$(watch_state "$1" "$2")"; then
-    # A watcher that died without a word stays named (`lost=`) until the turn-end wall has said it.
+    # A watcher that died unsaid stays `lost=` until the turn-end wall says it.
     _watch_read "$f" && { told="$_WR_TOLD"; said="$_WR_SAID"; lost="$_WR_LOST"; woke="$_WR_WOKE"; }
     case "$s" in stopped\ *) lost="${s#stopped }" ;; esac
   fi
@@ -702,7 +638,7 @@ _watch_holder() {  # <root> <sid> -> `<pid> <start>` while a live watcher holds 
   s="$(watch_state "$1" "$2")" && case "$s" in watching\ *) printf '%s\n' "${s#watching }" ;; *) false ;; esac
 }
 
-# watch_holds <root> <sid> <pid> -> rc 0 while the record says <pid> is watching; a watcher asks before every pass.
+# watch_holds <root> <sid> <pid> -> rc 0 while the record says <pid> is watching.
 watch_holds() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
@@ -735,7 +671,7 @@ watch_woke() {
   [ "$w" != "$_WR_WOKE" ] || return 0
   _WR_WOKE="$w"; _watch_keep "$1" "$2" "$3"
 }
-_watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the _WR_ fields watch_holds read
+_watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the _WR_ fields
   local f
   f="$(watch_record_path "$1" "$2")" || return 1
   _watch_write "$f" "${f%/*}/.watch-$2" "state=watching" "pid=$_WR_PID" "start=$_WR_START" \
@@ -756,8 +692,7 @@ watch_told_key() {
   return 0
 }
 
-# watch_lost <root> <sid> -> the pid of a watcher that died without a word and is not yet said, from a
-# record still watching a dead process or from `lost=`; rc 1 when none.
+# watch_lost <root> <sid> -> the pid of a watcher that died unsaid; rc 1 when none.
 watch_lost() {
   local s p
   s="$(watch_state "${1:-}" "${2:-}")" || return 1
@@ -780,19 +715,12 @@ watch_lost_said() {
   mv -f "$tmp" "$f" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
-# ─── WHETHER A DISPATCH IS WATCHED: the dispatch wall's and doctor's one reading of the record ───────────────────────
+# ─── WHETHER A DISPATCH IS WATCHED ───
 #
-# watch_verdict <root> <sid> <engaged-at ISO> <transcript> -> one line, rc 0 when it admits a dispatch, rc 1 when not:
-#   watching <pid> <start>   the recorded watcher lives                                   admits
-#   resting <why>            it ended on purpose, and the turn's end starts the next one   admits
-#   stopped <pid>            the record says watching and the process is gone              refuses
-#   unstarted                no record, and no turn has ended since the session engaged    admits
-#   never                    no record, and a turn has ended since it engaged              refuses
-#
-# No record is not yet a fault in the turn that engaged, since the watcher starts at a turn's end. A turn end
-# is the transcript's `type: system`, `subtype: stop_hook_summary`; one after the engagement means the hook
-# started no watch. Unreadable (no transcript, no instant, an engagement before the scanned tail, no jq):
-# `never`. The tail is a line count, the stop library's 2000.
+# watch_verdict <root> <sid> <engaged-at ISO> <transcript> -> one line; rc 0 admits a dispatch, 1 refuses:
+#   watching <pid> <start> 0 · resting <why> 0 · stopped <pid> 1 · unstarted 0, no record and no turn end since the
+#   engagement · never 1, no record and a turn ended since, or unreadable
+# A turn end is `type: system`, `subtype: stop_hook_summary`, in the transcript's last PATROL_VERDICT_SCAN_LINES.
 PATROL_VERDICT_SCAN_LINES=2000
 watch_verdict() {
   local s at tr="${4:-}" ae n out
