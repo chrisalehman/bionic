@@ -715,7 +715,7 @@ RS_TX="$TMPROOT/rs-cfg/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; pro
 mkdir -p "${RS_TX%/*}"; export CLAUDE_CONFIG_DIR="$TMPROOT/rs-cfg"; RS_FX="${BIONIC_SCRIPTS_DIR}/tests/fixtures/transcript-move"
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RVG" > "$RVG/.bionic/tmp/loaded-$SID.state"
 { cat "$RS_FX/frame.jsonl"; for l in '1 run, 3 fix, rest default' 'all recommended' '1 run, 4 fix, rest default' '1 fix, rest default'; do
-  jq -c --arg t "$l" '.message.content = $t' "$RS_FX/typed.jsonl"; done; } > "$RS_TX"
+  jq -c --arg t "$l" '.message.content = $t | .timestamp = "2026-10-20T00:00:10.000Z"' "$RS_FX/typed.jsonl"; done; } > "$RS_TX"
 RS_ROW='other=-|pick=default|choices=waive/run|why=not run on this release'
 RS_FIND="key=finding:$RS_F|default=-|other=finding-move $RS_F fix|pick=other|choices=carry/fix|why=fixed instead of carried"
 rs_page "key=row:AC-9.1|default=waive AC-9.1|$RS_ROW" "key=row:AC-1.1|default=waive AC-1.1|$RS_ROW" "$RS_FIND"
@@ -1462,7 +1462,7 @@ expect_eq "HH-2 …on the window line, after the start it read, and nowhere says
 POKE_BOUND="$WK_BOUND_WAS"
 
 section "§BORN-RED: a floor-born marker is admitted on the red verdict a whole run recorded, and the refusal names the log to record"
-# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5).
+# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5); a bisected red's cause lacks its landing (BR-6).
 BR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RBR="$(make_repo born-red)"; ( cd "$RBR" && git commit -q --allow-empty -m init ); BR_C1="$(git -C "$RBR" rev-parse HEAD)"
 BR_TREE="$(git -C "$RBR" rev-parse "${BR_C1}^{tree}")"; BR_C2="$(git -C "$RBR" commit-tree "$BR_TREE" -p "$BR_C1" -m second)"
@@ -1487,6 +1487,41 @@ expect_contains "BR-4 a red log on the branch: the refusal names the proof-add l
 br_log "$BR_C2" 0 2 202611041000; br_add T7 d.test.sh
 expect_eq "BR-5 two red logs on the branch: the newer is named, the older not" "1|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "regression-run-${BR_C2}.log")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "regression-run-${BR_C1}.log")"
+printf 'run/v1|ev=verdict|row=T2|commit=%s|suite=e.test.sh|result=red|log=-|whole=%s|at=2026-11-04T11:00:00Z\nrun/v1|ev=standing|head=%s|suite=f.test.sh|cause=code|against=-|at=2026-11-04T11:00:00Z\n' \
+  "$BR_C1" "$BR_C2" "$BR_C2" >> "$BR_DIR/run.log"; seal_fixture "$PBR" "$BR_DIR/run.log"
+br_add T8 e.test.sh; BR_RC=$RC; br_add T9 f.test.sh
+expect_eq "BR-6 AC-19.2 a whole run's red bisected to T2 backs a born row whose cause names T2 and its landing; AC-19.3 a standing red names no landing" "0|1|0|1" \
+  "$BR_RC|$(/usr/bin/grep -c "|ev=born|row=T8|reason=regression e.test.sh|finding=landing@${BR_C1:0:12}|rows=T2|" "$BR_DIR/run.log")|$RC|$(/usr/bin/grep -c "|ev=born|row=T9|reason=regression f.test.sh|finding=standing@${BR_C2:0:12}|" "$BR_DIR/run.log")"
 POKE_BOUND="$BR_BOUND_WAS"
+
+section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, counted and never promoted; each refusal of the add names a verb that dispatches"
+# fails-when: the policy guard ignores --judged (JG-2), the judged row is not counted (JG-3), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
+JG_WAS="$POKE_BOUND"; POKE_BOUND=180
+RJG="$(make_repo judged)"; ( cd "$RJG" && git commit -q --allow-empty -m init )
+PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="record/wave-01-fixture/rev.md"
+mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\n' \
+  "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
+awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
+sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
+jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
+jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
+jg_add T6 1
+expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move to fix: refused (exit 1), unborn" "1|0" "$RC|$(jg_born '|ev=born|row=T6|')"
+poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
+expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
+  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|at=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
+jg_add T7 2; poke "$RJG" task-add T7 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row is refused (exit 1) at 1 of cap 1" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'are counted (0 exempt under fix-policy: S1,S2-on)')"
+# Every verb a refusal of the add names, found after `anyway: `, `then ` or `; or ` and before its operand, or after the poker's own path.
+JG_VERBS="$(awk '/poker_verb_task_add\(\)/ { on = 1 } on && index($0, "die \"task-add refused") { s = $0
+  while (match(s, /(anyway: |then |; or )[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(anyway: |then |; or |session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
+  "${BIONIC_HOOKS_DIR}/poker/plan.sh" | sort -u | paste -sd, -)"
+expect_contains "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" "finding-move,proof-add,task-add" "$JG_VERBS"
+JG_UNKNOWN=""
+for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
+expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
+POKE_BOUND="$JG_WAS"
 
 finish

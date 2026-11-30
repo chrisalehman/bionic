@@ -41,6 +41,7 @@
 #              admits the mark on a test row at step 5 or earlier only
 #   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
+#   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
 #   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
 #   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
 #              and the facts, in a memo or a later one, and again after an append or an edit
@@ -1078,6 +1079,20 @@ expect_contains "PRD-3 …and the verb says which point's run it fixes" "a red o
 prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
   "1|" "$DB_RC|$(prd_born T7)"
+
+section "§LIVE-BUILD — a review reading the live head waits on a build row that is still open, however late the row was born"
+# fails-when: `live_sat` asks the judge for the head without first asking the rows plan_read_waits names as its writers.
+lb_plan() {  # <T9 status> -> the plan: build T1 landed, review T5 pending, build T9 born after it
+  plan_fixture --current 4 "$SANDBOX/lb/plans/e/lb.plan.md" task \
+    '| T1 | 4 | build | one | implementor | — | — | 15m | R | src/a.sh | — | — | landed |' \
+    '| T5 | 6 | review | the read | critic | — | — | 15m | R | .bionic/docs/record/e/r.md | — | — | pending |' \
+    "| T9 | 4 | build | born late | implementor | — | — | 15m | R | src/b.sh | — | — | $1 |"
+}
+LB="$(lb_plan pending)"
+expect_eq "LB-1 build T9 pending: the review is not ready, and its wait names T9" "T9|T5	live:head: build T9 is open	-	-" \
+  "$(call units_ready "$LB" 6 | paste -sd, -)|$(call units_waiting "$LB" 6 | awk -F'\t' '$1 == "T5"')"
+LB="$(lb_plan landed)"
+expect_eq "LB-2 …and with T9 landed the same review is ready" "T5" "$(call units_ready "$LB" 6)"
 
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a

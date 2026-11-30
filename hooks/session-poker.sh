@@ -141,13 +141,14 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' [--words '<the user's words>'] [--files+ <path>]... [--suites+ <suite>]...   record a binding ruling for a live writer: pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<suite> marks a row born of the regression's red in that suite; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<suite> marks a row born of the regression's red in that suite; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites, and lands_on= with them): a successor row, judged by the dispatch grammar"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
+  die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<their words>'   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -297,7 +298,14 @@ case "$VERB" in
   # <on|off>`; `<record>#<n>[,…]`, the findings it answers; `own`; or `regression:<suite>`. A malformed value is
   # the usage error; whether the birth is admitted is the verb's refusal (1).
   task-add)
-    TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""
+    TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""; TA_JUDGED=""
+    # --judged, last, takes the orchestrator's why for a finding outside fix-policy:, as --drop takes the person's words.
+    case "${*: -1}" in --judged) usage "task-add: --judged takes the orchestrator's why: the call that fixes a finding outside fix-policy:." ;; esac
+    if [ $# -ge 2 ] && [ "${*: -2:1}" = "--judged" ]; then
+      TA_JUDGED="${*: -1}"
+      case "$TA_JUDGED" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --judged takes the orchestrator's why, not empty and holding no | or line break." ;; esac
+      set -- "${@:1:$(($# - 2))}"
+    fi
     # --drop, last, takes the person's words; none, or words holding a bar or a line break, is the usage error.
     case "${*: -1}" in --drop) usage "task-add: --drop takes the person's words: why the row's work is no longer owed." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--drop" ]; then
@@ -335,6 +343,7 @@ case "$VERB" in
       esac
       set -- "${@:1:$(($# - 2))}"
     fi
+    [ -z "$TA_JUDGED" ] || [ -n "$TA_BORN_IDS" ] || usage "task-add: --judged names a finding the row fixes: write it with --born <record>#<n>[,<record>#<n>…]."
     if [ $# -ne 1 ]; then
       usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>', --born own or --born regression:<suite>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
     fi
@@ -479,6 +488,23 @@ case "$VERB" in
   check-from)
     [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "${1//[[:space:]]/}" ] || usage "check-from takes the person's words, quoted, as they typed them, and optionally a commit the working head holds."
     CF_WORDS="$1"; CF_AT="${2:-}"
+    ;;
+  # instruct '<words>' | lift I<n> '<words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<words>'
+  instruct)
+    IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_WORDS=""
+    case "${1:-}" in
+      lift) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] || usage "instruct lift takes the instruction's id and the person's words, as in: instruct lift I1 'drop the account rule'."
+        IN_ACT=lifted; IN_ID="$2"; IN_WORDS="$3" ;;
+      dispose) [ $# -eq 4 ] && [ -n "${4//[[:space:]]/}" ] || usage "instruct dispose takes the id, then mechanism T<n>, requirement REQ-<n> or file '<the person's words>'."
+        IN_ACT=disposed; IN_ID="$2"; IN_TO="$3"; IN_REF="$4"
+        case "$IN_TO:$IN_REF" in mechanism:T[0-9]*|requirement:REQ-[0-9]*) ;; file:*) IN_WORDS="$IN_REF"; IN_REF="" ;;
+          *) usage "instruct dispose names its home: mechanism T<n>, requirement REQ-<n> or file '<the person's words>'." ;; esac ;;
+      *) [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "instruct takes the person's words, quoted, or lift or dispose."
+        IN_WORDS="$1" ;;
+    esac
+    case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
+    case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
+    case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
@@ -1303,20 +1329,15 @@ said_load() {
   return 2
 }
 
-# said_check: the one check that words are the person's own. --after holds a short quote to a prompt typed after the
-# instant; --short-after asks at the instant only when the quote is too short without it, so a whole prompt typed
-# before the ask still counts. 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
-said_check() {  # [--after|--short-after <iso>] <words> <plan> <act>
-  local how="" at="" rc
-  case "${1:-}" in --after|--short-after) how="$1"; at="${2:-}"; shift 2 ;; esac
+# said_check: the one check that words are the person's own. --after names the ask's instant (ISO UTC, else none
+# known): a short quote counts only in a prompt typed after it; with none, a whole prompt counts. 0 found, SAID_SESSION naming where; else the refusal said, 1
+# (2: said.sh unloaded).
+said_check() {  # [--after <iso>] <words> <plan> <act>
+  local at="" rc
+  [ "${1:-}" != --after ] || { at="${2:-}"; shift 2; }
+  case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
   said_load || return 2
-  if [ "$how" = --after ]; then
-    user_said "$1" "$2" "$at"; rc=$?
-  else
-    case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) at="" ;; esac
-    user_said "$1" "$2"; rc=$?
-    [ "$rc" -ne 3 ] || [ -z "$at" ] || { user_said "$1" "$2" "$at"; rc=$?; }
-  fi
+  user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
   said_refuse "$rc" "$(said_fold "$1")" "$3"
   return 1
@@ -1722,6 +1743,7 @@ case "$VERB" in
   bypass) poker_verb_bypass ;;
   end) poker_verb_end ;;
   order) poker_verb_order "$@" ;;
+  instruct) poker_verb_instruct ;;
   proof-add) poker_verb_proof_add "$@" ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
