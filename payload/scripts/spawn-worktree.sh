@@ -1,114 +1,29 @@
 #!/bin/bash
-# spawn-worktree.sh — the universal worktree contract (epic-17 wave-03, spec
-# AC-10; design ledger D4, ratified 2026-08-17 with the universality amendment).
-#
-# WHAT THIS FILE OWNS. The creation and teardown of the isolated trees parallel
-# writers work in. One discipline, keyed to work-shape rather than to role:
-# whoever dispatches a parallel writer creates that writer's tree, at every
-# level, orchestrator included. Creation authority follows dispatch authority.
-#
-# THE ATTESTATION IS THE PRODUCT. A worktree is not a deliverable — a worktree
-# somebody can PROVE is at the intended base is. Every successful create prints
-# exactly one line, and the dispatcher quotes that line into its ledger row:
-#
+# spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches a
+# parallel writer makes its tree. `usage` below states each verb; `drain <plan>` is the line's drainer, which ready
+# and the watcher start detached.
+# A create prints one line, only for what it read back (HEAD, branch, the link's target), and on any failure removes
+# what it made. head= and base= are both full SHAs, so a reader sees they are equal without resolving anything; the
+# dispatcher quotes the line into its ledger, and tests/spawn-worktree.test.sh pins it:
 #   spawn-worktree: OK path=<abs> branch=<b> head=<sha> base=<sha>
-#
-# That is why `head=` and `base=` are both full 40-character SHAs even when the
-# caller named the base with a short one: the whole point of the field pair is
-# that a reader — or a grep — can see they are equal without resolving anything.
-# The line is pinned byte-exactly by tests/spawn-worktree.test.sh; changing its
-# shape changes what every ledger row downstream means.
-#
-# SELF-VERIFICATION, NOT OPTIMISM. `git worktree add` succeeding is not
-# evidence: the failure this contract exists to end was a worktree that was
-# quietly based on the wrong commit (three times out of three in wave-01, which
-# is what the interim pin-and-verify-HEAD discipline was patching). So the
-# script reads the result back — HEAD, branch, and the symlink's resolved
-# target — and an attestation is printed only for what it re-measured. On any
-# failure it removes what it created and refuses. There is never an unattested
-# worktree: no half-built tree, no orphan branch.
-#
-# ONE MEMORY, ONE LINK (D7, wave-13-fixit-180, reopens design ledger C2). Every
-# HOOK read still reaches the state directory through `project_root`'s
-# `--git-common-dir` mapping, unchanged since C2. But a plain relative shell
-# write — the shape a dispatched writer actually uses, no hook in the loop —
-# physically lands wherever cwd says, and C2 left that write orphaned inside
-# the worktree. So `create` plants `<worktree>/.bionic -> <main-root>/.bionic`
-# again: the writer-side reason C2's retirement note did not have. The link
-# never enters the index: this repository's `.gitignore:43` ignores `.bionic` in
-# either shape, and in any other project `create` writes `/.bionic` to the
-# repository's local info/exclude (wave-27 T79), while `land` refuses a range
-# that commits it anyway. So it changes nothing about how a HOOK resolves a
-# path — only about where a plain write physically goes. `remove` and `land` still delete it on the way
-# out, exactly as they deleted a legacy link before; `worktree_legacy_links` in
-# payload/scripts/lib/worktree.sh now lists only a link that resolves
-# somewhere OTHER than the main root's `.bionic` — the correctly-pointing kind
-# this script plants is the expected state, not a finding for doctor.
-#
-# THE MAIN ROOT, NOT THE CURRENT ONE. Paths resolve against the main checkout,
-# found through `--git-common-dir` rather than `--show-toplevel`, and a
-# relative parent directory resolves against that root rather than against the
-# caller's cwd. Both exist for the same recorded accident: `git worktree add`
-# resolves relative paths against pwd, so a dispatcher running inside a
-# worktree once produced a worktree nested inside a worktree
-# (.claude/rules/git-worktree-docs.md). A dispatcher spawning from inside a
-# tree gets a SIBLING.
-#
-# TEARDOWN IS NEVER AUTOMATIC, AND NEVER DELETES THE BRANCH. `remove` gives
-# back a tree; whether the work on it merges is the orchestrator's decision,
-# taken later. Nor does it force: git's own refusal to discard uncommitted work
-# is a feature this script declines to override.
-#
-# A ROW LANDS BY `ready`, the writer's one verb, through the landing line (lib/line.sh
-# `line_ready`): its tree judged, its suites run on the candidate, the candidate published when
-# green. `land <tree> --by-hand --reason <why>` is a person's landing of a row through the same
-# line's publish (`line_land_by_hand`); a bare `land` refuses. The target is the session's bound
-# plan's `working-branch:`, never the main checkout's current branch, and there is no target
-# argument: a human who needs another one merges by hand. Both verbs are call sites.
-#
-# THE TREE IS RECORDED BY THE ACT THAT MAKES IT (wave-25 T1, REQ-2, D3). `create --for
-# <name>` appends one `workspace/v1` line naming the session, the agent, the tree, its branch
-# and base, the session's bound plan and the time to
-# `<main-root>/.bionic/tmp/workspaces-<sid>.state`, after the tree is verified and before the
-# OK line; payload/scripts/lib/worktree.sh owns the line and its two readers. The session is
-# the one `land` reads (CLAUDE_CODE_SESSION_ID, lib/session.sh). A FLAG, not a fourth
-# positional, so the positional form is untouched and the flag may sit anywhere. Without it
-# `create` records nothing and behaves exactly as it always has; the attestation line is the
-# same either way. A named create that could not record is refused before anything is made.
-#
-# Usage:
-#   spawn-worktree.sh create <base-sha> <branch-name> [worktree-parent-dir] [--for <name>]
-#   spawn-worktree.sh remove <worktree-path>
-#   spawn-worktree.sh mark   <worktree-path> --for <name>
-#   spawn-worktree.sh land   <worktree-path> --by-hand --reason '<why>' [--suites <a,b> --green-at <commit> --log <path>]
-#   spawn-worktree.sh ready  [--within <seconds>]
-#   spawn-worktree.sh drain  <plan>   (the line's drainer, which ready and the watcher's pass start detached)
+# `create` plants <tree>/.bionic -> <main-root>/.bionic, so a plain relative write from the tree lands in the main
+# checkout's state (hooks resolve it through `project_root` either way). The link stays out of every index, `land`
+# refuses a range that commits it, and `remove` and `land` delete it.
+# Paths resolve against the main checkout, never the cwd: `git worktree add` resolves a relative path against pwd,
+# and a tree spawned from inside a tree would nest.
+# Teardown is never automatic, never forces, and keeps the branch: whether it merges is the orchestrator's call.
+# A landing's target is the bound plan's `working-branch:`; there is no target argument.
+# `create --for <name>` records the tree (lib/worktree.sh owns the record and its readers) before the OK line; a named
+# create that cannot record is refused before anything is made.
 
 set -uo pipefail
 
 PROG="spawn-worktree"
 
-# The lease library, beside this script. `land` is its call site; `create` and
-# `remove` do not need it, so a missing library is refused only where it is
-# actually used rather than at the top of the file.
+# lib/worktree.sh: refused only by the verbs that use it.
 LIB_WORKTREE="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/worktree.sh"
 
-# THE ROOTS LIBRARY, WHICH ALL THREE VERBS NEED. `worktree_root` is the one resolver for
-# "the main checkout from anywhere inside this repository" (epic-22 wave-01, N1); this
-# script carried the third copy of it as `resolve_main_root`, beside lib/worktree.sh's
-# `_wt_main_root` and lib/patrol.sh's own root question, none of them held together by any
-# test.
-#
-# SOURCED AT THE TOP, unlike LIB_WORKTREE above, because every verb resolves the main root
-# — there is no verb this is optional for — and REFUSING here rather than at the call site
-# keeps the failure one line instead of a `command not found` per use.
-#
-# ONE CANDIDATE, `$(dirname "$0")/lib`, and no healing chain: this file ships beside that
-# directory in every layout, and a copy of it somewhere else is an incomplete copy rather
-# than a degraded install. tests/spawn-worktree.test.sh's mutation arms doctor a COPY of
-# this script, so they plant `lib/` beside it — a mutant that could not load its library
-# would refuse for a reason that has nothing to do with the mutation, and the arm would be
-# proving the wrong failure.
+# lib/roots.sh, which every verb needs (`worktree_root`): loaded from beside this script only, and refused once here.
 LIB_ROOTS="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/roots.sh"
 # shellcheck source=/dev/null
 . "$LIB_ROOTS" 2>/dev/null || {
@@ -116,10 +31,7 @@ LIB_ROOTS="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/roots.sh"
   exit 1
 }
 
-# Contract lines go to STDOUT — all three of them. OK, FAIL and REMOVED are not
-# log output; they are this script's product. Splitting them across two channels
-# would leave a caller that captured stdout with an attestation on success and
-# silence on failure, which is the shape a ledger row cannot record.
+# Contract lines (OK, FAIL, REMOVED) go to stdout: they are the product, and a caller capturing stdout needs both.
 contract() { printf '%s: %s\n' "$PROG" "$*"; }
 
 usage() {
@@ -190,24 +102,15 @@ ready   the writer's landing, run from the row's own tree. Refuses a tree
 USAGE
 }
 
-# Two failure classes, two exit codes, because callers distinguish them:
-#   2  refused — a precondition said no; nothing was created, nothing to undo.
-#   1  aborted — creation had begun and verification failed; it has been undone.
-# RENAMED FROM `refuse` (task 13, ruling D-6). scripts/lib/refuse.sh defines a
-# five-argument `refuse` for the walls; this is a private one-argument helper and the
-# names collided. Nothing sources both today, but the day this script needs a refusal
-# and declares refuse.sh, the later definition would silently replace the earlier one
-# and every call site here would pass one argument to a function that refuses on arity.
-# The underscore says private and the `_wt_` says whose.
+# Exit 2 refused: a precondition said no and nothing was made. Exit 1 aborted: creation began, verification failed,
+# and it was undone. Named apart from lib/refuse.sh's five-argument `refuse`.
 _wt_refuse() { contract "FAIL reason=$1"; exit 2; }
 
 main_root=""; wt=""; branch=""; created=0
 
 cleanup_partial() {
   [ -n "$wt" ] || return 0
-  # The alias this create call may have just planted (D7) — or a legacy link
-  # an older bionic left — would make git refuse the removal below; either way
-  # an aborted create must come away clean.
+  # A link this create planted, or an older bionic's, would make git refuse the removal.
   if [ -L "${wt}/.bionic" ]; then rm -f "${wt}/.bionic"; fi
   if [ -n "$main_root" ] && [ -d "$wt" ]; then
     git -C "$main_root" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"
@@ -225,40 +128,19 @@ abort_created() {
   exit 1
 }
 
-# THE TREE PARENT STAYS OUT OF THE CHECKOUT'S STATUS (wave-26 T60). The default parent,
-# <main-root>/.worktrees, lies inside the main checkout, and a project whose own ignore rules
-# never name it shows `?? .worktrees/` for as long as any tree is open. The booking shim then
-# stamps the checkout dirty and a floor proof is refused with "commit, run it again" — a fix
-# that cannot work, because the dirt is the tree directory itself. So when the parent lies
-# inside the checkout and git does not already ignore the tree, ONE line anchored to the
-# repository root (`/.worktrees/`) goes into the repository's LOCAL exclude file,
-# <git common dir>/info/exclude. Never the project's .gitignore or any tracked file: this is
-# a per-clone fact about where trees live, not a project decision. Once only (an ignored tree
-# adds nothing, and the line itself makes the next tree ignored), nothing for a parent
-# outside the checkout, and nothing for a parent that IS the checkout root (`/` would ignore
-# everything). `remove` and `land` leave the line: the next tree needs it.
-#
-# THE RECORD LINK STAYS OUT OF EVERY INDEX (wave-27 T79, the walk's W2). A project whose own
-# ignore rules never name `.bionic` let a writer's `git add -A` commit the link planted below;
-# `land` merged it into the main checkout, and git replaced the real `.bionic` directory there
-# with a link to itself. So a create that planted the link also writes `/.bionic` to the same
-# local exclude file, once, whatever the project's .gitignore already says. A create that
-# planted nothing (the branch tracks its own `.bionic`) writes no such line: the path is the
-# branch's content there. `remove` and `land` leave it, as they leave the parent's.
-#
-# Best-effort by design: the tree is already verified and recorded, so a failure to write the
-# file is one stderr line saying how to fix it by hand, never a failed create. The attestation
-# line on stdout is untouched either way.
+# When a tree's parent lies inside the checkout and git does not ignore the tree, one anchored line (`/.worktrees/`)
+# goes to the repository's local info/exclude, never a tracked file, so an open tree does not make the checkout read
+# dirty; a planted link adds `/.bionic` there too, so `git add -A` never stages it. Once each; nothing for a parent
+# outside the checkout or equal to its root (`/` would ignore everything). `remove` and `land` leave the lines.
+# Best effort: the tree is already verified, so a failure is one stderr line, never a failed create.
 tree_parent_line() {  # <main-root> <parent-abs> <tree-abs> -> the parent's anchored line, or nothing
   local root="$1" parent="$2" tree="$3" rel
   case "${parent}/" in "${root}/"*) ;; *) return 0 ;; esac
   rel="${parent#"${root}"}"; rel="${rel#/}"
   [ -n "$rel" ] || return 0
-  # Ask git about the tree itself: that is the path whose status is at stake, and it exists
-  # by now, so a directory-only rule (`name/`) is matched the way status will match it.
+  # Ask about the tree itself, which exists by now, so a directory-only rule matches as status will.
   git -C "$root" check-ignore -q -- "${tree#"${root}"/}" 2>/dev/null && return 0
-  # Glob metacharacters and spaces in the directory name are escaped, so the line means the
-  # directory and nothing wider.
+  # Glob metacharacters and spaces are escaped, so the line names the directory only.
   printf '/%s/' "$(printf '%s' "$rel" | sed -e 's/[][\*?]/\\&/g' -e 's/ /\\ /g')"
 }
 
@@ -285,14 +167,9 @@ exclude_lines() {  # <main-root> <line or empty>... — appends each line the ex
   return 0
 }
 
-# THE DISK, BEFORE A TREE (wave-28 T9; D15, REQ-2). The dispatch wall's worktrees ceiling went
-# with the probe's budget line: it counted trees against a figure Step 0 derived from free disk
-# once. What it stood for is asked here, of the disk as it is, at the one place a tree is made:
-# a new tree needs at least as much free space on the project's volume as the largest tree
-# already there. Both figures are in KB: free from `df -Pk` at the main root, each tree's from
-# `du -sk` (which does not follow the planted `.bionic` link). A figure this cannot read
-# refuses nothing, as no reading is not a bad reading. BIONIC_PROBE_DISK_FREE_KB and
-# BIONIC_PROBE_TREE_KB plant the two figures, the BIONIC_PROBE_* idiom of lib/resources.sh.
+# A new tree needs as much free space (KB, `df -Pk` at the main root) as the largest tree already there (`du -sk`,
+# which does not follow the link). A figure that cannot be read refuses nothing. BIONIC_PROBE_DISK_FREE_KB and
+# BIONIC_PROBE_TREE_KB plant the two figures.
 disk_room_refusal() {  # <main-root> -> `disk-low free_kb=<n> largest_tree_kb=<n>`, or nothing
   local root="$1" free largest="${BIONIC_PROBE_TREE_KB:-}" p sz
   free="${BIONIC_PROBE_DISK_FREE_KB:-$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 { print $4 }')}"
@@ -332,15 +209,11 @@ cmd_create() {
   main_root="$(worktree_root)" || _wt_refuse repo-root-unresolvable
   [ -n "$main_root" ] || _wt_refuse repo-root-unresolvable
 
-  # The state directory has to be there BEFORE anything is created: planting a
-  # link to a directory that does not exist would produce an attestation whose
-  # last field names nothing, which is worse than no worktree.
+  # The state directory must exist first: a link to nothing would attest a field that names nothing.
   [ -d "$(bionic_root "$main_root")" ] || _wt_refuse no-bionic-dir
 
-  # A NAMED CREATE THAT COULD NOT RECORD IS REFUSED HERE, before anything exists. The
-  # libraries are sourced in SUBSHELLS: lib/worktree.sh defines its own `_wt_refuse`
-  # (return 2, REFUSED), and loading it into this shell would replace the one above (exit 2,
-  # FAIL) for every refusal that follows.
+  # A named create that cannot record is refused here, before anything exists. The libraries load in subshells:
+  # lib/worktree.sh's own `_wt_refuse` (return 2, REFUSED) would replace this file's (exit 2, FAIL).
   if [ "$named" -eq 1 ]; then
     [ -f "$LIB_WORKTREE" ] || _wt_refuse library-missing
     # shellcheck source=/dev/null
@@ -371,8 +244,7 @@ cmd_create() {
   why="$(disk_room_refusal "$main_root")"
   [ -z "$why" ] || _wt_refuse "$why"
 
-  # `..` as a path COMPONENT only: a directory whose name merely contains dots
-  # is nobody's escape attempt.
+  # `..` as a path component only: a name that merely contains dots escapes nothing.
   case "/${parent}/" in */../*) _wt_refuse parent-traversal ;; esac
 
   local parent_abs
@@ -387,10 +259,7 @@ cmd_create() {
   mkdir -p "$parent_abs" 2>/dev/null || _wt_refuse parent-dir-uncreatable
   parent_abs="$(cd "$parent_abs" && pwd -P)" || _wt_refuse parent-dir-unresolvable
 
-  # A slashed branch name (wave/17-03-command-surface) becomes a flat directory
-  # named for its last component. Two branches whose last components collide
-  # are caught by the existing-path refusal below rather than by silently
-  # nesting one inside the other.
+  # A slashed branch becomes a directory named for its last part; a collision is refused as an existing path.
   wt="${parent_abs}/${branch##*/}"
   if [ -e "$wt" ] || [ -L "$wt" ]; then _wt_refuse target-path-exists; fi
 
@@ -398,22 +267,14 @@ cmd_create() {
   git -C "$main_root" worktree add --quiet -b "$branch" "$wt" "$base_sha" >/dev/null 2>&1 \
     || abort_created worktree-add-failed
 
-  # Read everything back. Nothing below is taken from an argument. A `.bionic`
-  # path the branch itself carries is checked out here like any other tracked
-  # content and is left exactly alone — the plant below only ever targets a
-  # path that is not there yet.
+  # Read everything back; nothing below is taken from an argument.
   local head
   head="$(git -C "$wt" rev-parse HEAD 2>/dev/null)"
   [ "$head" = "$base_sha" ] || abort_created head-mismatch
   [ "$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "$branch" ] \
     || abort_created branch-mismatch
 
-  # D7 (wave-13-fixit-180, reopens C2): plant the ONE-MEMORY alias, so a plain
-  # relative shell write from inside this tree — no hook in the loop — lands in
-  # the main checkout's `.bionic` rather than being orphaned inside the tree.
-  # Only when nothing is there already: a `.bionic` the branch itself tracks
-  # (directory or symlink, working or broken) is the branch's own content and
-  # is left exactly alone, same as before D7.
+  # Plant the link only when nothing is there: a `.bionic` the branch tracks, of any kind, is its own content.
   local alias_field=""
   if [ ! -e "${wt}/.bionic" ] && [ ! -L "${wt}/.bionic" ]; then
     local bionic_state resolved expected
@@ -425,8 +286,7 @@ cmd_create() {
     alias_field=" alias=${resolved}"
   fi
 
-  # The record, after everything above was re-measured and before the line that attests it.
-  # A failure here undoes the tree: a named tree nobody can find by its name is the defect.
+  # The record, after everything was read back and before the line that attests it; a failure undoes the tree.
   if [ "$named" -eq 1 ]; then
     # shellcheck source=/dev/null
     why="$( . "$LIB_WORKTREE" 2>/dev/null || { printf 'library-unloadable'; exit 1; }
@@ -435,8 +295,7 @@ cmd_create() {
     # shellcheck source=/dev/null
     why="$( . "$LIB_WORKTREE" 2>/dev/null || { printf 'library-unloadable'; exit 1; }
             worktree_mark "$wt" "$name" )" || abort_created "${why:-marker-unwritable}"
-    # The tree's own record: its plan, row, worker and spawning session, read by every later landing before any
-    # session's binding, so a tree that cannot describe itself is undone like one nobody can find by its name.
+    # The tree's own record (plan, row, worker, session), read by every later landing before any binding.
     # shellcheck source=/dev/null
     why="$( . "$LIB_WORKTREE" 2>/dev/null || { printf 'library-unloadable'; exit 1; }
             worktree_record_tree "$main_root" "$sid" "$name" "$wt" )" || abort_created "${why:-tree-record-unwritable}"
@@ -449,17 +308,14 @@ cmd_create() {
     row_field=" row=${tree_row:-none}"
   fi
 
-  # After the tree is verified and recorded, so an aborted create leaves no exclude line behind;
-  # never fails the create (see exclude_lines). The link's line only when the link was planted.
+  # After the tree is verified and recorded, so an aborted create leaves no exclude line; never fails the create.
   exclude_lines "$main_root" "$(tree_parent_line "$main_root" "$parent_abs" "$wt")" "${alias_field:+/.bionic}"
 
   contract "OK path=${wt} branch=${branch} head=${head} base=${base_sha}${alias_field}${row_field}"
 }
 
-# THE RE-DISPATCH (wave-34 T2; D11, REQ-1 AC-1.1): a tree handed to a successor row names the
-# successor, so what that row starts asks the gate as it (lib/worktree.sh `worktree_mark`). A
-# linked tree only: the main checkout belongs to no writer. hooks/dispatch-preflight.sh calls it for
-# a dispatch whose bound row recorded a tree (wave-34 T28); a hand call does the same.
+# Re-dispatch: a linked tree handed to a successor row names the successor, so what it starts asks the gate as it
+# (lib/worktree.sh `worktree_mark`). hooks/dispatch-preflight.sh calls it for a row that recorded a tree.
 cmd_mark() {
   local target="" name="" named=0 why
   while [ $# -gt 0 ]; do
@@ -486,9 +342,7 @@ cmd_remove() {
   [ -n "$target" ] || { usage >&2; _wt_refuse usage; }
   [ -d "$target" ] || _wt_refuse no-such-worktree
 
-  # A linked worktree's `.git` is a FILE pointing into the shared repository;
-  # the main checkout's is a directory. That distinction is the guard against
-  # being handed the main checkout to delete.
+  # A linked tree's `.git` is a file, the main checkout's a directory: the guard against removing the main checkout.
   [ -f "${target}/.git" ] || _wt_refuse not-a-linked-worktree
 
   local wt_abs; wt_abs="$(cd "$target" && pwd -P)" || _wt_refuse no-such-worktree
@@ -500,11 +354,7 @@ cmd_remove() {
   # The run the tree's own record names, read before the removal takes the record with the tree.
   local plan; plan="$( . "$LIB_WORKTREE" 2>/dev/null && _wt_tree_record_plan "$wt_abs" )"
 
-  # THE ALIAS (D7) — the one `create` planted, or a legacy link an older
-  # bionic left — is untracked as far as git is concerned and would refuse to
-  # remove the tree over it, so it is taken away first, and it is NOT put
-  # back: the tree is going away, and a refusal that restored it would leave
-  # the next call to meet the same obstacle.
+  # The link would make git refuse the removal, so it goes first and is not put back.
   if [ -L "${wt_abs}/.bionic" ]; then
     rm -f "${wt_abs}/.bionic"
   fi
@@ -519,20 +369,13 @@ cmd_remove() {
   ( . "$LIB_WORKTREE" 2>/dev/null && worktree_tree_gone "$root" "$sid" "$wt_abs" "$plan" ) >/dev/null 2>&1 \
     || _wt_refuse "tree-event-unwritten path=${wt_abs} branch=${wt_branch} kept=yes — the tree is removed, but its row's tree event could not be written to the run's log, so the row still reads the tree: run /bionic:doctor for why the log refused it"
 
-  # kept=yes is not a status field, it is the contract: the merge decision
-  # belongs to the orchestrator, so the branch outlives its tree.
+  # kept=yes is the contract: the branch outlives its tree, since the merge is the orchestrator's call.
   contract "REMOVED path=${wt_abs} branch=${wt_branch} kept=yes"
 }
 
-# THE SESSION IS THE TARGET'S SOURCE (wave-20 T8, D1): `session_id` (lib/session.sh)
-# reads CLAUDE_CODE_SESSION_ID, the root is the main checkout the tree belongs to — or the
-# cwd's, when the path names no directory and the land will refuse it anyway — and the
-# working branch is read off that session's bound plan.
-# THE LINE LANDS A ROW; A PERSON LANDS ONE BY HAND (wave-28 T3, D9; REQ-5). `ready` is the
-# writer's landing. `land <tree> --by-hand --reason '<why>'` is the person's: the same publish,
-# under the same lock (lib/line.sh `line_land_by_hand`), recorded with who, when and why. Only the
-# main thread may run it: the Bash wall's arm that keeps subagents off the plan verbs names it.
-# A bare `land` refuses with the line that names both, before anything is read.
+# A person's landing: the line's publish under its lock (lib/line.sh `line_land_by_hand`), recorded with who, when
+# and why; the session (CLAUDE_CODE_SESSION_ID) names the bound plan and its working branch. Only the main thread may
+# run it. A bare `land` names both ways and exits 2.
 cmd_land() {
   local target="" by_hand=0 why="" suites="" at="" log="" lib_session sid root
   while [ "$#" -gt 0 ]; do
@@ -570,9 +413,9 @@ cmd_land() {
   exit $?
 }
 
-# THE WRITER'S LANDING IS `ready`: run from the row's own tree, it judges the tree once, enters the row in the line and
-# makes sure the line's drainer runs (lib/line.sh `line_ready`). Exit 0 `QUEUED <row> <commit>`; 1 `GUARD` or a suite
-# over the bar; 2 a refusal. The drainer is this script again, `drain <plan>`, started detached.
+# The writer's landing, run from the row's own tree: judges the tree once, enters the row in the line and makes sure
+# the drainer (this script, `drain <plan>`, detached) runs. Exit 0 `QUEUED <row> <commit>`; 1 `GUARD` or a suite over
+# the bar; 2 a refusal.
 cmd_ready() {
   local within="" has_within=0 sid root tree self
   while [ "$#" -gt 0 ]; do
