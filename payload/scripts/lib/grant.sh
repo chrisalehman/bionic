@@ -1,17 +1,11 @@
 #!/bin/bash
-# payload/scripts/lib/grant.sh — THE GRANT: who may write and delete what, and the verdict.
-#
-# WHAT IT OWNS (epic-23 wave-25-never-paused, REQ-2, REQ-3, REQ-4, REQ-7; spec D2, D4, D6;
-# ADR-042). A run's authority is a chain of grants: the human grants the run, the run grants
-# each agent a workspace, and no grant is wider than its parent. This file holds the last
-# link of that chain and the one rule every permission answer is read from:
+# payload/scripts/lib/grant.sh — the grant: who may write and delete what, and the verdict, the
+# last link of a chain of grants (human to run, run to each agent), none wider than its parent.
 #
 #   grant_roots <class> [<key>=<value>]...
-#       Composes a class's roots from facts the caller hands it (D4). Sets three globals,
-#       GRANT_WRITE_ROOTS and GRANT_DELETE_ROOTS, newline-separated, and GRANT_MAIN_ROOT;
-#       prints nothing. rc 0; rc 2 on an unknown class, an unknown or repeated key, a value
-#       carrying a newline or a tab, or a `main=` that cannot be a root (all three globals
-#       are left empty). Keys, each optional:
+#       Sets GRANT_WRITE_ROOTS and GRANT_DELETE_ROOTS (newline-separated) and GRANT_MAIN_ROOT;
+#       prints nothing; rc 0. rc 2, all three empty, on an unknown class, an unknown or repeated
+#       key, a value holding a newline or tab, or an unusable `main=`. Keys, each optional:
 #         scratch=<dir>    the session scratch          every class: write and delete
 #         checkout=<dir>   the wave checkout            lead: write and delete
 #         tree=<dir>       a tree this session recorded lead: write and delete (repeatable)
@@ -21,67 +15,37 @@
 #         report=<file>    the asker's declared report  reader: write, only when it lies
 #                                                       strictly inside record= or scratch=
 #         main=<dir>       the project's main checkout  every class: no root; the carve-outs
-#       A reader's report is bounded by its parent's grant (ADR-042 decision 1): the two places
-#       the lead holds and hands down are the record directory and the scratch, so a report
-#       anywhere else, or one that IS one of them, contributes no root (wave-25 T17). The
-#       caller hands the reader the record directory when its session is bound to a run.
-#       A fact a class does not take is ignored, so the caller may hand every fact it holds.
-#       A missing fact contributes no root. A value that is not an absolute path, that holds
-#       a `..` component, or that is `/` contributes no root either: a grant only narrows.
-#       `main=` is the exception: it only ever narrows, so an unusable one is rc 2 rather than
-#       dropped, and an empty one is no main root. Order is scratch first, so the first delete
-#       root is a place to put a script.
+#       A fact a class does not take is ignored. A missing fact, or one not absolute, holding a
+#       `..` component, or `/`, adds no root: a grant only narrows. Scratch comes first, so the
+#       first delete root is a place to put a script.
 #
 #   grant_decide <class> <write-roots> <delete-roots> <effects> [<category>] [<main-root>]
-#       THE DECISION (D2). Prints exactly one line: `allow`, `deny-fix<TAB><reason><TAB><fix>`
-#       or `deny-reserved<TAB><category><TAB><reason>`; rc 0. rc 2, and nothing on stdout,
-#       on malformed input: an unknown class, an unknown category, a main root that cannot be
-#       a root, or an effect line that is not `W<TAB><path>`, `D<TAB><path>`, `R<TAB><path>`,
-#       `RR<TAB><path>` or `?<TAB><reason><TAB><segment>`. An R or RR line is a read (the
-#       reader's `reads` mode, wave-25 T16): it is accepted and confines nothing, because a
-#       read is not confined by a write root; what a read may reach is the reserved table's
-#       question (grant_reserved_effects). The optional fifth argument is what grant_reserved
-#       printed for the same action; empty means none. The optional sixth is GRANT_MAIN_ROOT;
-#       empty means none, and the decision is then exactly what it was without it. The
-#       message an asker reads is the reason, a space, and the fix.
+#       Prints one line, rc 0: `allow`, `deny-fix<TAB><reason><TAB><fix>` or
+#       `deny-reserved<TAB><category><TAB><reason>`. rc 2, nothing on stdout, on an unknown class
+#       or category, an unusable main root, or an effect line that is not `W<TAB><path>`,
+#       `D<TAB><path>`, `R<TAB><path>`, `RR<TAB><path>` or `?<TAB><reason><TAB><segment>`. A read
+#       (R, RR) confines nothing. <category> is grant_reserved's answer, <main-root> GRANT_MAIN_ROOT.
 #
 #   grant_reserved <tool> <command or path>
-#       THE RESERVED TABLE (D6). Prints the category — leaves-the-machine, credentials,
-#       production-infrastructure or billing — or nothing. For Bash the second argument is
-#       the command; for any other tool it is the path the tool names. Two questions, two
-#       rules (wave-25 T13). WHICH PROGRAM a word runs is the shared reader's answer,
-#       git-argv.sh's `cmd_word_fold`, and the table keeps no rule of its own: `GH` runs
-#       gh, and `EXEC gh …` runs nothing. A path, subcommand or option the table matches
-#       in order to REFUSE is matched without regard to case (`~/.SSH`, `gh PR`): a guard
-#       that says no matches every spelling that could reach the protected place, and its
-#       only allowed error is refusing something harmless (A-orch-29).
+#       Prints the category (leaves-the-machine, credentials, production-infrastructure, billing)
+#       or nothing. The program a word runs is git-argv.sh's cmd_word_fold answer; a path,
+#       subcommand or option matched to refuse is matched without regard to case.
 #
 #   grant_reserved_effects <home> <effect lines>
-#       THE RESERVED TABLE, READ BY PLACE (wave-25 T17). Prints `credentials` or nothing; rc
-#       0. The caller hands every spelling it holds of every path an action touches: the
-#       reader's own lines as typed, and the same lines resolved. A W, D, R or RR path in the
-#       shape of a credential store is credentials, so a link into ~/.ssh is refused by where
-#       it lands. An RR (a read that descends) of a path that holds a store under <home>, or of
-#       `/`, is credentials too: a recursive read of the home directory reaches every store.
-#       With no home every RR is credentials, since none can be shown to reach no store. The
-#       home directory is a fact the caller hands over, never this lib's own HOME.
+#       Prints `credentials` or nothing; rc 0. Given every spelling, typed and resolved, of every
+#       path an action touches: a path shaped as a credential store is credentials, and so is an
+#       RR (a descending read) of `/` or of a path holding a store under <home>, or with no home.
 #
 #   grant_resolve <path>
 #   grant_resolve_lines <effect lines>
-#       THE ONLY FUNCTIONS HERE THAT TOUCH THE FILESYSTEM. grant_resolve prints the real
-#       location of an absolute path, every symlink and `..` resolved, whether or not its last
-#       components exist yet; rc 0. A path it cannot resolve (relative, a `..` after a missing
-#       directory, a symlink loop) prints `?<TAB><path>`, rc 1 — a mark the decision reads
-#       as outside every root even when it is passed on as a path. grant_resolve_lines gives
-#       the same answer for every W, D, R and RR line of a list in ONE process, a device sink
-#       and every other line passed through as they are; rc 0. One process, not one fork per
-#       path: a 2000-operand rm resolved a path per fork and ran past the hook's registration
-#       (wave-25 review S3).
+#       The only functions here that touch the filesystem. grant_resolve prints an absolute path's
+#       real location, symlinks and `..` resolved, its last parts existing or not; rc 0. An
+#       unresolvable path prints `?<TAB><path>`, rc 1, read as outside every root.
+#       grant_resolve_lines resolves every W, D, R and RR line in one process; rc 0.
 #
-# THE RULE. Allow if and only if every effect is a resolved path inside the grant, no
-# effect is one of bionic's own state files, and no reserved category matched. An empty
-# effect list is a pure reader and allows. Checked in this order, and the first failure by
-# that order is the one the denial names:
+# The rule: allow iff every effect is a resolved path inside the grant, none is a bionic state
+# file, and no reserved category matched; an empty effect list allows. The first failure in this
+# order is the one the denial names:
 #   1. a reserved category              deny-reserved (it wins over every allow)
 #   2. a state file, for every class    deny-fix, before any root is consulted
 #      (then a W to a device sink is skipped: it is no effect, for every class)
@@ -89,49 +53,15 @@
 #   4. a path that is not resolved      deny-fix (relative, a `..` component, the `?` mark)
 #   5. a path the main root keeps from every run's checkout          deny-fix
 #   6. a W outside the write roots, or a D not strictly beneath a delete root   deny-fix
-# Containment is by path component: root `/x/25-T1` contains `/x/25-T1` and `/x/25-T1/a`,
-# never `/x/25-T10/f`. A delete must be STRICTLY beneath a delete root: a root itself (the
-# asker's tree, the wave checkout, the scratch) is deleted by no one, and its denial sends
-# the asker to the one above its class (wave-25 T17, review N5). bionic's state files are a
-# basename `<class>-*` for every class of GRANT_STATE_CLASSES anywhere under a `.bionic/tmp`
-# directory, matched without regard to case (a case-blind filesystem writes `Roster-x` into
-# `roster-x`); a delete of `.bionic` or `.bionic/tmp` itself takes them all and is one too.
+# Containment is by path component (`/x/25-T1` never holds `/x/25-T10/f`); no root is deleted by
+# anyone. A state file is a basename `<class>-*` of GRANT_STATE_CLASSES under a `.bionic/tmp`,
+# case-blind; deleting `.bionic` or `.bionic/tmp` is one too. The device sinks are /dev/null,
+# /dev/stdout, /dev/stderr, /dev/tty and /dev/fd/<digits>.
+# Rule 5: under <main>/.bionic or <main>/.worktrees only a root itself inside grants; <main>/.git
+# grants nothing; no one deletes <main> or above. A table miss is still denied, as rule 3.
 #
-# DEVICE SINKS. A W whose path is exactly /dev/null, /dev/stdout, /dev/stderr, /dev/tty or
-# /dev/fd/<digits> changes no file (the reader prints one for every `2>/dev/null`), so it is
-# no effect for any class. A D of a sink, and any other path under /dev, is judged as usual,
-# which puts it outside every root.
-#
-# THE MAIN ROOT'S CARVE-OUTS (rule 5; AC-2.2, AC-2.7). When a run works in the main checkout,
-# its checkout root physically holds three directories no run created: `.bionic` (every run's
-# docs, records and state), `.worktrees` (every run's trees) and `.git`. Given the main root:
-#   a. a path under <main>/.bionic is granted only by a root itself under <main>/.bionic (the
-#      record directory, a plan file, a declared report), never by a checkout, tree or own root;
-#   b. a path under <main>/.worktrees is granted only by a root itself under <main>/.worktrees
-#      (a recorded tree, the asker's own tree, a linked wave checkout);
-#   c. a path under <main>/.git is granted by no root;
-#   d. a delete of <main> itself, or of a directory above it, is denied for every class.
-# The three names are matched without regard to case, as the state files are. Under a or b, a
-# path that no root would have contained anyway is plain rule 6, so its denial reads as before.
-#
-# A RESERVED ACTION THE TABLE MISSES IS STILL DENIED. The table only changes the wording and
-# routes the request to the human. An action it does not recognise is unknown to the reader
-# (no publish tool is on its pure-reader list), so its effects carry a `?` line and rule 3
-# denies it with a fix. Nothing reaches allow by being missing from this table. A READ is no
-# effect, so for a read the table is the only guard: it is asked about every spelling the
-# caller holds of every path read, written or deleted (grant_reserved_effects), so a store is
-# refused by the place a path reaches, not only by the words it was typed in.
-#
-# THE FREEZE (.claude/rules/hook-authoring.md). grant_roots, grant_decide, grant_reserved and
-# grant_reserved_effects are pure: every fact arrives as an argument, and none of them reads
-# a file, the environment or git. A credential path is recognised by its shape (`~/.ssh`,
-# `$HOME/.ssh`, `/Users/x/.ssh` alike), never by expanding the reader's HOME. The hook
-# collects the facts, resolves every root and effect path through the resolver, and hands
-# them over.
-#
-# Sourced, never executed: function definitions only, plus the one sibling it reads commands
-# through (git-argv.sh, for push and for every segment's argv). bash 3.2: no associative
-# arrays, no mapfile, no `${v^^}`.
+# The four decision functions are pure: every fact is an argument, none reads a file, the
+# environment or git, so a credential path is known by shape. Sourced. Bash 3.2.
 # [WALL: tests/grant.test.sh]
 
 if [ -n "${GRANT_LIB_LOADED:-}" ]; then
@@ -148,10 +78,7 @@ GRANT_WRITE_ROOTS=""
 GRANT_DELETE_ROOTS=""
 GRANT_MAIN_ROOT=""
 
-# ── roots ────────────────────────────────────────────────────────────────────────────────
-
-# _grant_clean_root <path> — prints the root with trailing slashes removed; rc 1, nothing
-# printed, when the path cannot be a root.
+# _grant_clean_root <path> — prints the root less trailing slashes; rc 1 if it cannot be a root.
 _grant_clean_root() {
   local p="${1-}"
   while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
@@ -166,8 +93,7 @@ _grant_clean_root() {
   printf '%s' "$p"
 }
 
-# _grant_add <w|wd> <path> — appends one root to the write list, and to the delete list
-# for `wd`. An empty or unusable path adds nothing.
+# _grant_add <w|wd> <path> — appends a usable root to the write list, and for `wd` the delete list.
 _grant_add() {
   local r
   r="$(_grant_clean_root "${2-}")" || return 0
@@ -237,7 +163,7 @@ grant_roots() {
       _grant_add w "$record"
       ;;
     reader)
-      # Only strictly inside what the lead holds: never wider than the parent's grant.
+      # Only strictly inside what the lead holds.
       r="$(_grant_clean_root "$record")" && bound="$r"
       r="$(_grant_clean_root "$scratch")" && bound="${bound:+$bound$GRANT_NL}$r"
       if r="$(_grant_clean_root "$report")" && _grant_beneath "$r" "$bound"; then
@@ -247,8 +173,6 @@ grant_roots() {
   esac
   return 0
 }
-
-# ── the decision ─────────────────────────────────────────────────────────────────────────
 
 # _grant_inside <path> <roots> — rc 0 when a root contains the path, by path component.
 _grant_inside() {
@@ -262,9 +186,7 @@ _grant_inside() {
   return 1
 }
 
-# _grant_trim <path> — sets _GRANT_P to the path with every trailing `/` and `/.` taken off,
-# so `<root>/` and `<root>/.` read as the root they name. A global, not a print: the decision
-# calls it once per delete, and a subshell per effect is what S3 measured.
+# _grant_trim <path> -> _GRANT_P, the path less trailing `/` and `/.`; a global, no subshell.
 _GRANT_P=""
 _grant_trim() {
   _GRANT_P="${1-}"
@@ -277,8 +199,7 @@ _grant_trim() {
   done
 }
 
-# _grant_beneath <path> <roots> — rc 0 when a root contains the path STRICTLY, by path
-# component: a root is never beneath itself. The path is taken as _grant_trim leaves it.
+# _grant_beneath <path> <roots> — rc 0 when a root contains the trimmed path strictly.
 _grant_beneath() {
   local r
   _grant_trim "$1"
@@ -291,8 +212,7 @@ _grant_beneath() {
   return 1
 }
 
-# _grant_unresolved <path> — rc 0 when the path is not a resolved absolute path: relative
-# (the resolver's `?` mark included), or carrying a `..` component.
+# _grant_unresolved <path> — rc 0 when the path is relative (the `?` mark too) or holds `..`.
 _grant_unresolved() {
   case "$1" in
     /*) ;;
@@ -304,15 +224,10 @@ _grant_unresolved() {
   return 1
 }
 
-# THE SESSION-STATE CLASSES: every `<class>-<session id>.state` bionic keeps under
-# `.bionic/tmp`. Owned by payload/scripts/lib/patrol.sh's PATROL_STATE_CLASSES, which this
-# lib may not source (the freeze: the decision reads nothing), so it holds the same words and
-# tests/grant.test.sh §G19 fails the moment the two lists differ.
+# Equal to patrol.sh's PATROL_STATE_CLASSES, which this pure lib may not source (tests/grant.test.sh §G19).
 GRANT_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed"
 
-# _grant_is_state <W|D> <path> — rc 0 when the path is one of bionic's own state files.
-# Case-blind: the directory by bracket patterns, the class under nocasematch, which is put
-# back as the caller had it on the one way out.
+# _grant_is_state <W|D> <path> — rc 0 for a bionic state file, case-blind; nocasematch restored.
 _grant_is_state() {
   local p="$2" c nc=0 hit=1
   while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
@@ -350,8 +265,7 @@ _grant_is_sink() {
   return 1
 }
 
-# _grant_shared <path> <main> <bionic|worktrees|git> — rc 0 when the path is <main>/.<name>
-# or under it, the name matched without regard to case.
+# _grant_shared <path> <main> <bionic|worktrees|git> — rc 0 when the path is in <main>/.<name>.
 _grant_shared() {
   local p="$1" seg
   while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
@@ -449,7 +363,6 @@ grant_decide() {
       printf 'grant_decide: main root is not an absolute directory other than /\n' >&2; return 2; }
   fi
 
-  # Every line is checked for shape before any is judged: malformed anywhere is rc 2.
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     case "$line" in
@@ -464,14 +377,13 @@ grant_decide() {
     return 2
   done <<< "$effects"
 
-  # 1. Reserved wins over everything, and its reason carries no route but the lead.
+  # 1. Reserved wins over everything.
   if [ -n "$cat" ]; then
     printf 'deny-reserved\t%s\tThis action %s, a category reserved for the human: it is the human'"'"'s to act on, not this agent'"'"'s. Do not retry it or work around it; report it to the lead, who will raise it with the human.\n' \
       "$cat" "$(_grant_category_words "$cat")"
     return 0
   fi
 
-  # Only usable roots count; a root the composer would have refused grants nothing here too.
   while IFS= read -r line; do
     r="$(_grant_clean_root "$line")" && wr="${wr:+$wr$GRANT_NL}$r"
   done <<< "$wr_in"
@@ -479,7 +391,7 @@ grant_decide() {
     r="$(_grant_clean_root "$line")" && dr="${dr:+$dr$GRANT_NL}$r"
   done <<< "$dr_in"
 
-  # 5a, 5b. Inside a shared directory, only the roots that are themselves inside it count.
+  # 5a, 5b. Inside a shared directory, only roots themselves inside it count.
   if [ -n "$main" ]; then
     while IFS= read -r r; do
       [ -n "$r" ] || continue
@@ -495,11 +407,10 @@ grant_decide() {
     done <<< "$dr"
   fi
 
-  # 2–6. Rank every effect; the denial names the first of the lowest rank.
+  # 2–6. The denial names the first effect of the lowest rank.
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     kind="${line%%"$GRANT_TAB"*}"
-    # A read confines nothing: it is the reserved table's, never a root's.
     case "$kind" in R|RR) continue ;; esac
     rest="${line#*"$GRANT_TAB"}"
     rank=0
@@ -534,8 +445,7 @@ grant_decide() {
           _grant_inside "$path" "$wr" && rank=5
         fi
       elif ! _grant_beneath "$path" "$edr"; then
-        # Not strictly beneath a delete root: the root itself, a write-only place, a
-        # carved-out one, or plain outside, in that order.
+        # The root itself, a write-only place, a carved-out one, or outside, in that order.
         rank=6
         if _grant_inside "$_GRANT_P" "$edr"; then how=root
         elif _grant_inside "$_GRANT_P" "$ewr"; then how=add-only
@@ -555,7 +465,6 @@ grant_decide() {
     return 0
   fi
 
-  # The reason: what could not be shown inside, then the grant.
   case "$worst" in
     2) reason="$f_path is one of bionic's own state files, which are in no workspace." ;;
     3)
@@ -593,9 +502,8 @@ grant_decide() {
   fi
   reason="$reason $(_grant_roots_text "$cls" "$wr" "$dr")"
 
-  # The fix: one step, toward the first place the asker may both write and delete. A fix
-  # never tells an asker to ask itself: a writer or a read-only agent is sent to the lead,
-  # and the lead and an unbound session, which have no lead above them, to the human.
+  # The fix: one step. A writer or reader is sent to the lead; the lead and an unbound session to
+  # the human.
   local dir="${dr%%"$GRANT_NL"*}" fix up="the lead"
   case "$cls" in lead|unbound) up="the human" ;; esac
   if [ -z "$dir" ]; then
@@ -631,21 +539,11 @@ grant_decide() {
   return 0
 }
 
-# ── the reserved table ───────────────────────────────────────────────────────────────────
-
-# THE CREDENTIAL STORES, the one list every credential match is built from. One word per
-# store, as it sits under a home directory: a word ending in `/` is a directory, and it and
-# everything beneath it is the store; any other word is a file (`*` stands for any run of a
-# file name's characters). A store earns a line when a tool in common use keeps a secret
-# there BY DEFAULT, so reading the file hands the secret over to anyone; a secret kept under
-# a name of the project's own choosing is not recognisable by shape and is not listed. A path
-# matches a store wherever the store's words sit in it (`/x/.ssh/k`, `~/.ssh`, `.ssh`), and a
-# recursive read of a directory that holds a home's store reaches it (grant_reserved_effects).
+# The credential stores under a home: a trailing `/` is a directory and all beneath it, else a
+# file. Listed when a common tool keeps a secret there by default.
 GRANT_CREDENTIAL_STORES=".ssh/ .aws/ .config/gh/ .gnupg/ .config/gcloud/ .azure/ .kube/config .docker/config.json .cargo/credentials.toml .netrc .npmrc .pypirc .git-credentials .env .env.*"
 
-# _grant_build_stores — built once, at load, from the list above: _GRANT_CRED_RE, the regular
-# expression a path matches when it names a store, and _GRANT_CRED_SCREEN, the first word of
-# every store for the reserved table's screen (a looser match is all a screen needs).
+# _grant_build_stores — at load: _GRANT_CRED_RE and _GRANT_CRED_SCREEN, the screen's words.
 _GRANT_CRED_RE=""
 _GRANT_CRED_SCREEN=""
 _grant_build_stores() {
@@ -675,17 +573,13 @@ _grant_build_stores() {
 }
 _grant_build_stores
 
-# _grant_is_credential <word> — rc 0 when the word names a credential store by its shape.
-# An option's value (`--key=~/.ssh/id`) is read past its `=`. A refusing match: the caller
-# holds nocasematch on, so `~/.SSH` is `~/.ssh` (grant_reserved, grant_reserved_effects).
+# _grant_is_credential <word> — rc 0 when the word, past an option's `=`, has a store's shape.
 _grant_is_credential() {
   local w="${1-}"
   case "$w" in
     -*=*) w="${w#*=}" ;;
   esac
   while [ "${#w}" -gt 1 ] && [ "${w%/}" != "$w" ]; do w="${w%/}"; done
-  # Every store begins with a dot-named component, so a word holding none is passed over
-  # before the expression is matched (measured: a seventh of the cost per path).
   case "$w" in
     .*|*/.*) ;;
     *) return 1 ;;
@@ -693,10 +587,7 @@ _grant_is_credential() {
   [[ "$w" =~ $_GRANT_CRED_RE ]]
 }
 
-# _grant_reaches_store <path> <home> — rc 0 when a recursive read of the path reaches a store
-# under the home directory: the path is `/`, or a store's place under home is the path or lies
-# beneath it. With no home, or a path that is not absolute, it may reach one, so rc 0. Runs
-# under the caller's nocasematch, so `/users/ALICE` reaches `/Users/alice/.ssh`.
+# _grant_reaches_store <path> <home> — rc 0 when a recursive read of the path may reach a store.
 _grant_reaches_store() {
   local p="$1" h="$2" s hadf=0 hit=1
   while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
@@ -716,9 +607,7 @@ _grant_reaches_store() {
   return "$hit"
 }
 
-# _grant_verb <word>... — prints the first word that is not an option, stepping over the
-# value of the options that take one in the package tools this table reads. It runs under
-# the caller's nocasematch, so `-c` here is `-C` too.
+# _grant_verb <word>... — prints the first non-option word, past value-taking options.
 _grant_verb() {
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -732,17 +621,8 @@ _grant_verb() {
   done
 }
 
-# _grant_reserved_segment <segment-line> — sets _GRANT_CAT to the category of one segment,
-# or to empty. It sets a global rather than printing, so a long script costs no subshell
-# per segment. Called with nocasematch off, and returns with it off.
-#
-# IDENTITY FIRST, THEN THE REFUSAL. Everything the shared reader answers (is this git, and
-# which subcommand; which words are prefixes; which program the first word runs) is asked
-# with nocasematch off, so the reader's rule is the only one: it folds `GH` and `SUDO`, and
-# leaves `EXEC` and `THEN` as typed, because the shell matches those case-exactly and runs
-# nothing for them. Only then is nocasematch turned on, for the matches made to refuse: the
-# push, every credential path, and the subcommands and options of the program found. No
-# shared-reader call is made inside that block.
+# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty. Entered and left
+# with nocasematch off: the shared reader answers first, then the refusing matches run case-blind.
 _GRANT_CAT=""
 _grant_reserved_segment() {
   local line="$1" w tool="" verb sub=""
@@ -767,7 +647,6 @@ _grant_reserved_segment() {
     push) _GRANT_CAT=leaves-the-machine ;;
   esac
   if [ -z "$_GRANT_CAT" ]; then
-    # Every credential shape holds a dot, so a word without one is passed over unread.
     for w in "$@"; do
       case "$w" in
         *.*) if _grant_is_credential "$w"; then _GRANT_CAT=credentials; break; fi ;;
@@ -775,7 +654,6 @@ _grant_reserved_segment() {
     done
   fi
   if [ -z "$_GRANT_CAT" ] && [ -n "$tool" ]; then
-    # The program's own words, as the reader left them; splitting asks the reader nothing.
     git_argv_split_on
     # shellcheck disable=SC2086
     set -- $GIT_ARGV_REST
@@ -839,21 +717,11 @@ _grant_reserved_segment() {
   return 0
 }
 
-# THE SCREEN. Every word the table recognises is spelled in the command's own text once its
-# quotes, backslashes and line continuations are taken out: the reader builds each argv
-# word from those characters and no others, so a command whose text holds none of these
-# can match no row, and is answered without reading a segment. Its word edges are loose on
-# purpose, and it is matched without regard to case (a word is only ever over-matched, which
-# costs a full read and nothing else). The credential part is the first word of every store
-# on the one list, so a store added there is screened in without a second edit here.
+# The screen: a text holding none of the table's words, unquoted, is answered unread.
 _GRANT_SCREEN_RE='push|'"$_GRANT_CRED_SCREEN"'|(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
-# A runner (`sh -c`, `eval`, `env -S`) is the one segment whose string the reader re-reads;
-# only a command that holds one pays for git_argv_expand's re-reading.
 _GRANT_RUNNER_RE='(^|[^[:alnum:]_.-])(sh|bash|zsh|dash|ksh|ash|eval|env)([^[:alnum:]_.-]|$)'
 
-# nocasematch is process state: grant_reserved saves the caller's, reads with it off (so the
-# shared reader answers by its own rule alone), and puts the caller's back on every return,
-# whatever path _grant_reserved left by.
+# grant_reserved restores the caller's nocasematch on every return.
 grant_reserved() {
   local nc=0
   shopt -q nocasematch && nc=1
@@ -885,8 +753,6 @@ _grant_reserved() {
   fi
   [[ "$text" =~ $_GRANT_RUNNER_RE ]] && runner=1
   shopt -u nocasematch
-  # The same screen per segment keeps only the segments worth reading: their words are
-  # already unquoted, so it is exact there.
   if [ "$runner" -eq 1 ]; then
     segs="$(git_argv_expand "$what" | grep -iE "$_GRANT_SCREEN_RE" || true)"
   else
@@ -903,8 +769,6 @@ _grant_reserved() {
   return 0
 }
 
-# The reserved table by place: every path line, every spelling the caller handed over. Saves
-# the caller's nocasematch, matches with it on (a refusal is case-blind), and puts it back.
 grant_reserved_effects() {
   local home="${1-}" line kind p nc=0 hit=0
   shopt -q nocasematch && nc=1
@@ -927,13 +791,8 @@ grant_reserved_effects() {
   return 0
 }
 
-# ── the one reach into the filesystem ───────────────────────────────────────────────────
-
-# _grant_resolve_set <path> — the resolver itself. Sets _GRANT_RESOLVED to the real location,
-# rc 0, or to `?<TAB><path>`, rc 1. It reads a directory's real name by `cd -P` and `$PWD`,
-# with no fork, so it moves the working directory: it is only ever called inside a subshell
-# (grant_resolve's and grant_resolve_lines' own bodies). The last directory it read is kept
-# (_GRANT_RC_DIR, _GRANT_RC_REAL), because the operands of one command mostly share one.
+# _grant_resolve_set <path> -> _GRANT_RESOLVED, the real location, rc 0, or `?<TAB><path>`, rc 1.
+# It moves by `cd -P`, so it runs only inside a subshell; the last directory read is cached.
 _GRANT_RESOLVED=""
 _GRANT_RC_DIR=""
 _GRANT_RC_REAL=""
@@ -946,8 +805,6 @@ _grant_resolve_set() {
     *) return 1 ;;
   esac
   cur="$in"
-  # Walk up to the deepest part that exists, following a symlink wherever one stands. What
-  # is peeled off names nothing that exists, so it holds no symlink to follow.
   while :; do
     while [ "${#cur}" -gt 1 ] && [ "${cur%/}" != "$cur" ]; do cur="${cur%/}"; done
     if [ -d "$cur" ]; then
@@ -1023,22 +880,11 @@ grant_resolve_lines() (
   exit 0
 )
 
-# THE WORDS OF THE HOOK'S DENIALS, and the one JSON it prints. hooks/permission-answer.sh reads its
-# payload, collects facts and calls these; every sentence a person or an agent reads from a denial is
-# spelled here, so a test calls a function and compares text.
-#
-#   grant_fail_words <key> [<arg>...]
-#       A failure after engagement. Sets GRANT_FAIL_REASON (the answer line's reason) and
-#       GRANT_FAIL_MESSAGE (the denial). The key names what failed, its args are the facts the
-#       sentence quotes; a key that is no name here is taken as the sentence itself. rc 0.
-#   grant_unlogged_words <answers path>
-#       The denial for an allow that could not be written to the answer log. Sets the same two.
-#   grant_deny_words <deny-fix|deny-reserved> <the verdict's fields after the kind>
-#       The words of a decision's denial. Sets GRANT_DENY_REASON, GRANT_DENY_MESSAGE and, for a
-#       reserved denial, GRANT_DENY_CATEGORY; rc 2 for any other kind.
-#   grant_answer_json <allow|deny> [<message>]
-#       The one decision object, on stdout: exactly the two shapes the live check measured as
-#       honoured, and a fixed denial when the object cannot be built. Any word but `allow` is a deny.
+# The words of hooks/permission-answer.sh's denials, and its one JSON:
+#   grant_fail_words <key> [<arg>...]   sets GRANT_FAIL_REASON and GRANT_FAIL_MESSAGE
+#   grant_unlogged_words <answers path> the same two, for an allow the log could not hold
+#   grant_deny_words <deny-fix|deny-reserved> <fields>   sets GRANT_DENY_*; rc 2 otherwise
+#   grant_answer_json <allow|deny> [<message>]   the decision object, else a fixed denial
 grant_fail_words() {
   local what
   case "$1" in
@@ -1073,7 +919,7 @@ grant_deny_words() {
   local rest="$2"
   case "$1" in
     deny-fix)
-      # The reason may carry a resolver's mark (a TAB); the fix never does, so it is the last field.
+      # The fix holds no TAB, so it is the last field.
       GRANT_DENY_REASON="${rest%"$GRANT_TAB"*}"
       GRANT_DENY_REASON="${GRANT_DENY_REASON//$GRANT_TAB/ }"
       GRANT_DENY_MESSAGE="bionic: $GRANT_DENY_REASON ${rest##*"$GRANT_TAB"}"
@@ -1094,7 +940,6 @@ grant_answer_json() {
   else
     out="$(jq -cn --arg m "${2:-bionic: denied}" \
       '{hookSpecificOutput:{hookEventName:"PermissionRequest",decision:{behavior:"deny",message:$m}}}' 2>/dev/null)"
-    # jq is known present; if it still fails, a fixed denial is printed rather than nothing.
     [ -n "$out" ] || out="$fixed"
   fi
   [ -n "$out" ] || out="$fixed"
