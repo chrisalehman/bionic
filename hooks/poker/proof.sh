@@ -411,8 +411,8 @@ whole_run_at_head() {
   # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
   poker_verb_bypass() {
     poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null \
-      || { die "REFUSED — this session is bound to no open run to record the bypass in; nothing was written. Fix: run it in the session bound to the run."; exit 1; }
-    say "bypass — $(clean "$BY_ACT"): one hand event in the run's log, because $(clean "$BY_WHY")."
+      || { die "REFUSED — this session has no open run to record it in; nothing was written. Fix: run it in the session bound to the run."; exit 1; }
+    say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
     exit 0
   }
 
@@ -422,21 +422,21 @@ whole_run_at_head() {
     sid="$(session_id 2>/dev/null)" || sid=""
     [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
     if [ "${POKER_RUN_OPEN:-}" != yes ]; then
-      die "REFUSED — this session is bound to no open run, so there is none to end; nothing was written. Fix: run it in the session bound to the run."
+      die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
       exit 1
     fi
     if ! bionic_need said.sh user_said; then
-      die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin."
+      die "REFUSED — lib/said.sh cannot be loaded; nothing was written. Fix: reinstall the plugin."
       exit 2
     fi
     user_said "$EN_WORDS" "$POKER_RUN_PLAN"; rc=$?
     [ "$rc" -eq 0 ] || { said_refuse "$rc" "$(said_fold "$EN_WORDS")" "ending the run"; exit 1; }
     if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
         && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
-      die "REFUSED — the run's log of $POKER_RUN_PLAN could not take the end; run again: session-poker.sh end '<their words>'."
+      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
       exit 2
     fi
-    say "end — the run of $POKER_RUN_PLAN is ended on the person's words, in session $SAID_SESSION."
+    say "end — the run of $POKER_RUN_PLAN is ended on the person's words."
     exit 0
   }
 
