@@ -2052,7 +2052,8 @@ proof_state() {
 # proof_head <plan> <tree> [<head>] -> what proves <head> (the working head when none), one item a line, oldest first:
 #
 #     whole <F> rc=<rc|-> owed=<suites|->        each whole run whose head is in <head>'s history
-#     run <head> rc=<rc> [answers=] [why=] [reason=]   each run line at a head in that history
+#     run <head> rc=<rc> [answers=] [why=] [reason=]   each whole run at a head in that history: a run line
+#                                                 naming what it answers or the person's reason
 #     landing <commit> row=<id|-> suites=<a,b|-> <prose|release|green|red|none>
 #                                                 each first-parent commit past the last whole run (`_proof_past_f`)
 #     state <proof_head_state's answer>           last
@@ -2069,7 +2070,7 @@ proof_head() {
     printf '%s\n' "$facts" | awk -F'|' "$(proof_fact_awk)"'
       function ph_kv(k) { return line_kv(k) == "" ? "" : " " k "=" line_kv(k) }
       proof_fact() && PROOF_KIND == "regression" { r = line_kv("rc"); printf "%s\twhole\trc=%s owed=%s\n", PROOF_HEAD, (r == "" ? "-" : r), (PROOF_OWED == "" ? "-" : PROOF_OWED) }
-      ev() == "run" && line_kv("head") != "" { printf "%s\trun\trc=%s%s%s%s\n", line_kv("head"), line_kv("rc"), ph_kv("answers"), ph_kv("why"), ph_kv("reason") }' \
+      ev() == "run" && line_kv("head") != "" && line_kv("answers") line_kv("reason") != "" { printf "%s\trun\trc=%s%s%s%s\n", line_kv("head"), line_kv("rc"), ph_kv("answers"), ph_kv("why"), ph_kv("reason") }' \
       | while IFS=$'\t' read -r f w s; do
           git -C "$tree" merge-base --is-ancestor "$f" "$c" 2>/dev/null && printf '%s %s %s\n' "$w" "$f" "$s"
         done
