@@ -1015,8 +1015,8 @@ expect_eq "(gn1) AC-24.3 the row lands on its first ready, a,c in its set and c 
 expect_contains "(gn1) …LANDED" "LANDED T1 " "$LL_OUT"
 expect_eq "(gn2) AC-24.3 the landing says c left the set, and a did not" "GONE T1 c.test.sh" "$(printf '%s\n' "$LL_OUT" | /usr/bin/grep '^GONE ' | cut -d' ' -f1-3)"
 
-section "§REPORT-PARTS: the report splits a landing's minutes by part, read from the record, and prints no count nothing writes (AC-13.1, AC-13.2)"
-# fails-when: the writer drops asked=, a part is missing, the parts do not sum to the minutes, or the line prints reused=.
+section "§REPORT-PARTS: the report splits a landing's minutes six ways, read from the record, and prints no count nothing writes (AC-16.1, AC-13.2)"
+# fails-when: the writer drops asked=, the fold drops carry, a part is missing, the six do not sum to the minutes, or the line prints reused=.
 rp_e() { echo $((1795168800 + $1 * 60)); }
 rp_t() { printf '2026-11-20T%02d:%02d:00Z' $((10 + $1 / 60)) $(($1 % 60)); }
 rp_ev() { LOG_AT="$(rp_t "$1")" line_event "$P" "${@:2}" >/dev/null; }
@@ -1025,20 +1025,23 @@ rp_plant() {
   local P c1 c2 h; P="$(ll_plan "$1")"; c1="$(printf 'c%.0s' $(seq 40))"; c2="$(printf 'd%.0s' $(seq 40))"; h="$(ll_head "$1")"
   LOG_AT=2026-11-20T09:59:00Z line_event "$P" drain state=stop why=idle >/dev/null
   rp_ev 0 ready row=T1 name=wx-T1 "commit=$c1" branch=wt/T1 tree=/t suites=a.test.sh; rp_ev 5 drain state=start
-  rp_ev 15 candidate row=T1 "base=$h" "commit=$c1" tree=/t; rp_v 35 15 load "$c1" red 25; rp_v 38 35 - "$h" red 35
+  LOG_AT="$(rp_t 10)" _LINE_BATCH="T1	-	$c1" _line_taken "$P" >/dev/null
+  rp_ev 15 candidate row=T1 "base=$h" "commit=$c1" tree=/t; rp_ev 15 batch id=b1 rows=T1 "base=$h" "commit=$c1" tree=/t
+  rp_v 35 15 load "$c1" red 25; rp_v 38 35 - "$h" red 35
   rp_ev 41 verdict row=T1 "commit=$c1" suite=a.test.sh result=red log=/l "admitted=$(rp_e 38)" width=1 "probe=$c1"
   rp_ev 41 returned row=T1 why=red; rp_ev 44 ready row=T1 name=wx-T1 "commit=$c2" branch=wt/T1 tree=/t suites=a.test.sh
   rp_ev 44 candidate row=T1 "base=$h" "commit=$c2" tree=/t; rp_v 58 42 x:w:T9 "$c2" green 48
   rp_ev 60 published row=T1 "commit=$c2" kind=queue by=- why=-
 }
-rp_report() { ( cd "$1" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --rows "$(ll_plan "$1")" 2>/dev/null ); }
-rp_parts() { rp_report "$1" | grep '^T1 queue ' | sed 's/.* \(minutes=.*\) width=.*/\1/'; }
+rp_report() { ( cd "$1" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" bash "${2:-$BIONIC_HOOKS_DIR}/session-poker.sh" landing-report --rows "$(ll_plan "$1")" 2>/dev/null ); }
+rp_parts() { rp_report "$@" | grep '^T1 queue ' | sed 's/.* \(minutes=.*\) width=.*/\1/'; }
 RP="$(ll_world)"; rp_plant "$RP"
 expect_contains "(rp0-pre) the writer puts asked= and behind= after admitted=" "|admitted=$(rp_e 48)|asked=$(rp_e 42)|behind=x:w:T9|width=1|" "$(ll_ev "$RP" verdict)"
-RP_P="minutes=60.0 runs=2 queue=12.0 gate=14.0 prove=20.0 probe=6.0 rework=3.0 nodrain=5.0"
-expect_eq "(rp1) AC-13.1 the row prints its hour by part" "$RP_P" "$(rp_parts "$RP")"
-expect_eq "(rp2) AC-13.1 …and the parts sum to its minutes" "60 60" \
-  "$(rp_parts "$RP" | tr ' =' '\n ' | awk '$1 == "minutes" { m = $2 + 0 } $1 != "minutes" && $1 != "runs" { s += $2 } END { print m, s }')"
+expect_eq "(rp0-pre) …and the carry is one line, at :10" "1|$(rp_t 10)" "$(ll_ev "$RP" carry | grep -c '|row=T1|')|$(ll_field "$(ll_ev "$RP" carry)" at)"
+RP_P="minutes=60.0 runs=2 line=5.0 build=5.0 suites=40.0 rework=3.0 publish=2.0 nodrain=5.0 gate=14.0"
+expect_eq "(rp1) AC-16.1 the row prints its hour in six parts, the gate's wait inside the suites'" "$RP_P" "$(rp_parts "$RP")"
+expect_eq "(rp2) AC-16.1 …and the six sum to its minutes" "60 60" \
+  "$(rp_parts "$RP" | tr ' =' '\n ' | awk '$1 == "minutes" { m = $2 + 0 } $1 ~ /^(line|build|suites|rework|publish|nodrain)$/ { s += $2 } END { print m, s }')"
 RP_L="$(rp_report "$RP" | grep '^landings: ')"
 expect_contains "(rp3-pre) the line counts the row's two runs, not its probes" "· runs: green=1 red=1 none=0 discarded=0 red-then-green=0 run=0 absent=0 ·" "$RP_L"
 expect_absent "(rp3) AC-13.2 …and holds no reused=" "reused=" "$RP_L"
@@ -1046,7 +1049,13 @@ RPM="$(ll_world)"
 anchor fn payload/scripts/lib/line.sh '${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"}' _line_verdict_put ''
 ( eval "$(declare -f _line_verdict_put | sed "$ANCHOR_SED")"; rp_plant "$RPM" )
 expect_contains "(rp4m-pre) the mutant wrote its verdicts with no asked=" "|admitted=$(rp_e 48)|width=1|" "$(ll_ev "$RPM" verdict)"
-expect_eq "(rp4m) MUTANT the writer drops asked=: the gate's minutes fall to the queue" "${RP_P/queue=12.0 gate=14.0/queue=26.0 gate=0.0}" "$(rp_parts "$RPM")"
+expect_eq "(rp4m) MUTANT the writer drops asked=: the gate's minutes fall to the line" \
+  "minutes=60.0 runs=2 line=19.0 build=5.0 suites=26.0 rework=3.0 publish=2.0 nodrain=5.0 gate=0.0" "$(rp_parts "$RPM")"
+RPH="$WORLD_ROOT/rp/hooks"; mkdir -p "$WORLD_ROOT/rp" && cp -R "$BIONIC_HOOKS_DIR" "$RPH" && ln -s "$REPO/payload" "$WORLD_ROOT/rp/payload"
+anchor file hooks/poker/line.sh 'et !~ /^(ready|carry|' 'et !~ /^(ready|' "$RPH/poker/line.sh"
+expect_eq "(rp6m-pre) the mutant fold is the shipped one less carry" 1 "$(diff "$BIONIC_HOOKS_DIR/poker/line.sh" "$RPH/poker/line.sh" | grep -c '^>')"
+expect_eq "(rp6m) MUTANT the fold drops carry: the build's minutes fall to the line" \
+  "${RP_P/line=5.0 build=5.0/line=10.0 build=0.0}" "$(rp_parts "$RP" "$RPH")"
 rp_stopped() { ll_ev "$RK" drain | grep -q '|state=stop|'; }
 wait_for 30 rp_stopped
 expect_eq "(rp5) the drainer recorded its start and its stop" "start: stop:idle" \
