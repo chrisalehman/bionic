@@ -2022,7 +2022,7 @@ ur_early() {  # <root> -> UR_RC, UR_OUT of card.sh early on the root's plan, as 
 }
 ur_world() {  # <label> [<edit> [<last step>]] -> UR_P: the fixture at 15, <edit> applied, advanced from 5 to <last step> (8)
   local p n
-  p="$(mk_fixture "$1")" || return 1
+  p="$(co_fixture "$1")" || return 1
   sed 's/^adrs: none$/adrs: none: the fixture decides nothing durable/' "$p/$PLAN_REL" > "$p/$PLAN_REL.n" && mv "$p/$PLAN_REL.n" "$p/$PLAN_REL"
   [ -z "${2:-}" ] || "$2" "$p"
   # the waiver names who gave it by the git user

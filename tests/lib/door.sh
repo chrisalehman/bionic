@@ -24,6 +24,7 @@ if [ -z "${WORLD_ROOT:-}" ]; then
   # shellcheck source=/dev/null
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/world.sh" || return 1
 fi
+declare -F world_get >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/worlds.sh" || return 1
 if ! type -t bound_marker >/dev/null 2>&1; then
   # shellcheck source=/dev/null
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh" || return 1
@@ -179,6 +180,45 @@ door_release() (  # <root> <tree> -> the instant the numbers were rendered for
   git -C "$tree" add CHANGELOG.md payload/.claude-plugin/plugin.json \
     && git -C "$tree" commit --quiet -m "the release $DOOR_VERSION" || exit 1
   printf '%s' "$on"
+)
+
+# door_fixture <dir> <branch> [<live>] -> the door world at <dir>/door, world_get's builder; door_get -> `<root> <accepted
+# head>` of this suite's copy of it, on DOOR_BRANCH.
+door_fixture() { DOOR_BRANCH="$2" DOOR_LIVE_ROW="${3:-}"; door_world "$1/door" > /dev/null; }
+door_fixture_relocate() { door_relocate "$@"; }
+door_get() {
+  local w
+  w="$(world_get door door_fixture "$DOOR_BRANCH" "${DOOR_LIVE_ROW:-}")" || return 1
+  printf '%s %s\n' "$w/door" "$(git -C "$w/door" rev-parse "refs/heads/$DOOR_BRANCH")"
+}
+
+# door_relocate <old> <new> -> world_relocate, then each repository's remote URLs and seal home moved from <old>'s
+# paths to <new>'s: its log's copy, the session's binding and each plan's kept texts are keyed by path.
+door_relocate() { world_relocate "$1" "$2" && _door_rekey "$1" "$2"; }
+_door_rekey() (
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+  o="$(cd "$1" && pwd -P)" && n="$(cd "$2" && pwd -P)" && . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/log.sh" \
+    && bionic_need seal.sh _seal_binding_place || exit 1
+  sw() { WO="$o" WN="$n" LC_ALL=C perl -0777 -pe 's/\Q$ENV{WO}\E/$ENV{WN}/g' "$1"; }
+  find "$n" -name .git -type d -prune | while IFS= read -r g; do
+    { git -C "${g%/.git}" config --get-regexp '^remote\..*\.url$' || :; } | while read -r k u; do
+      case "$u" in "$o"/*) git -C "${g%/.git}" config "$k" "$n${u#"$o"}" || exit 1 ;; esac
+    done || exit 1
+    h="$g/$SEAL_HOME_NAME"; [ -d "$h" ] || continue
+    for f in "$h"/*.copy; do
+      l="$(sed -n 's/^log=//p' "$f" 2>/dev/null)"; case "$l" in "$o"/*) ;; *) continue ;; esac
+      _LC_ASKED="" && _log_copy_place "$n${l#"$o"}" && sw "${f%.copy}.log" > "$_LC_COPY" && sw "$f" > "${_LC_COPY%.log}.copy" || exit 1
+      rm -f "$f" "${f%.copy}.log" "${f%.copy}".log.w.*
+    done
+    for f in "$h"/*.binding; do
+      s="$(sed -n 's/^state=//p' "$f" 2>/dev/null)"; case "$s" in "$o"/*/.bionic) s="$n${s#"$o"}" ;; *) continue ;; esac
+      _SB_ROOT="" && _seal_binding_place "${s%/.bionic}" "$(sed -n 's/^session=//p' "$f")" && sw "$f" > "$_SB_FILE" && rm -f "$f" || exit 1
+    done
+    find "${g%/.git}" -name '*.plan.md' -type f -not -path '*/.git/*' | while IFS= read -r p; do
+      _seal_place "$o${p#"$n"}" && k="${_SEAL_FILE##*/}" && _seal_place "$p" || exit 1
+      for f in "$h/${k%.seal}".*; do [ ! -f "$f" ] || { sw "$f" > "${_SEAL_FILE%.seal}.${f##*.}" && rm -f "$f"; } || exit 1; done
+    done || exit 1
+  done
 )
 
 door_run() {  # <root> <cmd> [args] -> DOOR_OUT, DOOR_RC

@@ -65,11 +65,11 @@ setup_section "the door fixture, built once"
 DW=""; DW_HEAD=""
 DL_T0="$(date +%s)"
 if [ "$DL_LOADED" = 1 ]; then read -r DW DW_HEAD <<EOF
-$(door_world "$WORLD_ROOT/door")
+$(door_get)
 EOF
 fi
 DL_BUILD=$(( $(date +%s) - DL_T0 ))
-echo "door_world: built in ${DL_BUILD} s at ${DW:-<nothing>}"
+echo "door_get: built in ${DL_BUILD} s at ${DW:-<nothing>}"
 if [ "$DL_LOADED" != 1 ] || [ -z "$DW" ] || [ ! -d "$DW/.git" ]; then
   finish
 fi
