@@ -2,8 +2,7 @@
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard of four:
 # S1 … S22.
 #
-# The suite's header (what it governs, how it stays hermetic, how its four shards split) is in
-# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
+# The suite's header and fixtures are in tests/dispatch-preflight.test.sh and tests/dispatch-preflight.prelude.sh.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-2.test.sh
 
@@ -17,20 +16,14 @@ section "S1 — relevance hoist (A7): irrelevant tool passes, silent"
 
 
 REPO=$(make_repo r1 yes)
-# no attestation exists at all — if tool_name gating were bypassed, an
-# "Agent" payload here would be REFUSED. A "Bash" payload must still pass.
+# no attestation exists: were tool_name gating bypassed, an "Agent" payload would be REFUSED; a "Bash" one must pass.
 run_gate "$(mk_bash_payload "$SID_A" "$REPO")"
 expect_status "irrelevant tool exits 0 even with no attestation in an active wave" "0" "$GATE_ST"
 expect_empty "irrelevant tool produces no stdout" "$GATE_OUT"
 expect_empty "irrelevant tool produces no stderr" "$GATE_ERR"
 
-# static pin: the relevance check must appear in the source BEFORE the context resolution; the behavioral half is
-# above.
-TOOL_LINE=$(grep -n '\[ "\$TOOL_NAME" = "Agent" \]' "$GATE" | head -1 | cut -d: -f1)
-# The line to precede is `bionic_context`, which resolves the root, the session id and the run verdict in one:
-# nothing touches disk before the cheap check. Both line numbers are asserted findable before they are compared,
-# because a grep whose literal has left the file yields the empty string, and an order pin over two empty values
-# pins nothing.
+# static pin: the relevance check precedes `bionic_context` in the source (nothing touches disk before the cheap
+# check); both line numbers are asserted findable first, since an order pin over two empty values pins nothing.
 WALK_LINE=$(grep -n '^bionic_context' "$GATE" | head -1 | cut -d: -f1)
 expect_nonempty "the relevance check is findable in the gate's source" "$TOOL_LINE"
 expect_nonempty "the context call is findable in the gate's source" "$WALK_LINE"
@@ -41,9 +34,8 @@ else
 fi
 
 section "S5 — active wave + no attestation on disk -> AUTO-PROBE, then pass (AC-2 / AC-4)"
-# A missing attestation is the absence of evidence, not evidence of a broken environment, and re-reading the fact
-# costs a second and cannot go stale. So the gate takes the reading itself rather than refusing with a command for
-# the operator to run by hand. The refusal moved onto the probe's own verdict, which S16 drives end to end.
+# A missing attestation is the absence of evidence, so the gate takes the reading itself (the refusal moved onto the
+# probe's own verdict, driven in S16).
 
 REPO=$(make_repo r5 yes)
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
@@ -53,8 +45,8 @@ expect_absent "…and no refusal is printed" "BLOCKED" "$GATE_ERR"
 expect_status "…the attestation it was missing now exists" "0" \
   "$([ -f "$REPO/.bionic/tmp/preflight-$SID_A.state" ] && echo 0 || echo 1)"
 
-# The fix command survives where it still means something, the probe-failure refusal: an install-path spelling,
-# runnable from any cwd, never this gate itself.
+# The fix command survives where it still means something, the probe-failure refusal: an install-path spelling, never
+# this gate itself.
 REPO=$(make_repo r5b yes)
 mkdir -p "$REPO/.bionic/tmp"; chmod 500 "$REPO/.bionic/tmp"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
@@ -69,14 +61,12 @@ esac
 
 section "S8 — hostile/malformed attestation shapes -> REFUSE, never followed (AC-8-adjacent)"
 
-# attestation path occupied by a directory
 REPO=$(make_repo r8a yes)
 mkdir -p "$REPO/.bionic/tmp/preflight-$SID_A.state"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_status "attestation path is a directory -> refuse" "2" "$GATE_ST"
 
-# attestation path is a symlink to a file that DOES contain a matching session_id= line: the gate never follows
-# it, even when that would pass, so planted content cannot fool the wall.
+# a symlinked attestation holding a matching session_id= is never followed, even when that would pass.
 REPO=$(make_repo r8b yes)
 mkdir -p "$REPO/.bionic/tmp"
 DECOY="$SANDBOX/decoy-attestation"
@@ -85,10 +75,8 @@ ln -s "$DECOY" "$REPO/.bionic/tmp/preflight-$SID_A.state"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_status "attestation path is a symlink -> refuse, not followed" "2" "$GATE_ST"
 
-# The DIRECTORY levels are guarded too: a repo controls its own `.bionic/` contents, so pointing `.bionic/tmp` (or
-# `.bionic`) at a directory holding a valid same-session attestation would open the wall with content the repo
-# arranges. A hostile repo can CLOSE or AIM these walls but never OPEN them, and the sibling gate refuses at both
-# levels (`_sg_state_dir` in payload/scripts/lib/stop.sh).
+# The DIRECTORY levels are guarded too: a repo controls its own `.bionic/` contents, so a symlinked `.bionic/tmp` (or
+# `.bionic`) holding a valid attestation must not open the wall.
 for _lvl in .bionic/tmp .bionic; do
   _tag=$(printf '%s' "$_lvl" | tr -d './')
   REPO=$(make_repo "r8d-$_tag" yes)
@@ -96,18 +84,14 @@ for _lvl in .bionic/tmp .bionic; do
   mkdir -p "$ELSEWHERE"
   printf 'session_id=%s\nversion=1\nkind=preflight-attestation\n' "$SID_A" \
     > "$ELSEWHERE/preflight-$SID_A.state"
-  # The hostile directory carries the engagement marker as well: the gate asks `engaged_session` first, through the
-  # very directory this case redirects, so without a marker on the far side it would exit at the switch and never
-  # reach the attestation. Engagement is the one artifact whose presence opens a wall, so a repo that can arrange
-  # it can only arm these walls against itself.
+  # The hostile directory carries the engagement marker too, or the gate would exit at the switch before reaching the
+  # attestation.
   : > "$ELSEWHERE/engaged-$SID_A.state"
   if [ "$_lvl" = ".bionic/tmp" ]; then
     mkdir -p "$REPO/.bionic"
-    # make_repo plants a real .bionic/tmp; it has to go, or `ln -s` lands the link inside it.
     rm -rf "$REPO/.bionic/tmp"
     ln -s "$ELSEWHERE" "$REPO/.bionic/tmp"
   else
-    # The whole `.bionic` redirected: the active plan travels with it, or the case is vacuous.
     cp -R "$REPO/.bionic/docs" "$SANDBOX/elsewhere-$_tag/.bionic/docs"
     rm -rf "$REPO/.bionic"
     ln -s "$SANDBOX/elsewhere-$_tag/.bionic" "$REPO/.bionic"
@@ -117,9 +101,7 @@ for _lvl in .bionic/tmp .bionic; do
     "2" "$GATE_ST"
 done
 
-# attestation file exists but is empty / has no session_id= line: not an attack but an unreadable fact, treated as
-# no fact. The probe re-takes it and overwrites the record; a symlink is refused by the probe, a bad record is
-# replaced by it.
+# an empty attestation (no session_id= line) is an unreadable fact, not an attack: the probe re-takes it.
 REPO=$(make_repo r8c yes)
 mkdir -p "$REPO/.bionic/tmp"
 printf 'version=1\nkind=preflight-attestation\n' > "$REPO/.bionic/tmp/preflight-$SID_A.state"
@@ -129,7 +111,6 @@ expect_status "…and the unreadable record is replaced by a keyed one" "0" \
   "$(grep -qx "session_id=$SID_A" "$REPO/.bionic/tmp/preflight-$SID_A.state" && echo 0 || echo 1)"
 
 section "S10 — the roster row is written on the pass path (AC-1, launch half)"
-# The row is appended at launch with status `intended`.
 
 REPO=$(make_repo r10 yes)
 write_attestation "$REPO" "$SID_A"
@@ -138,15 +119,13 @@ R10=$(roster_path "$REPO" "$SID_A")
 
 expect_status "a contract-complete dispatch still passes (verdict unchanged)" "0" "$GATE_ST"
 expect_empty "a contract-complete dispatch still prints nothing on stdout" "$GATE_OUT"
-# The invariant is "no BLOCKED refusal", asserted directly: nothing else is on this stream for a contract-complete
-# dispatch.
+# The invariant is "no BLOCKED refusal", asserted directly.
 expect_absent "a contract-complete dispatch prints no BLOCKED refusal on stderr" "BLOCKED" "$GATE_ERR"
 expect_absent "…and nothing about an unarmed sweeper" "sweeper" "$GATE_ERR"
 expect_status "the roster file exists at the per-session path" "0" "$([ -f "$R10" ] && echo 0 || echo 1)"
 expect_contains "the roster carries a versioned schema header" "roster-state/v1" "$(head -1 "$R10" 2>/dev/null)"
 expect_status "exactly one live launch line was appended" "1" "$(roster_rows "$R10")"
-# RECORD FIRST: the wall writes the launch `launching` before it judges it, then admits it `intended`, so the two
-# lines stand in that order (hooks/dispatch-preflight.sh THE RECORD). roster_rows above reads only the live one.
+# RECORD FIRST: the wall writes `launching` before it judges, then `intended`, in that order.
 expect_status "…recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$R10")"
 
 ROW=$(roster_nth_row "$R10" 1)
@@ -167,7 +146,6 @@ else
   no "row carries a UTC ISO launch timestamp" "got '$LAUNCHED'"
 fi
 
-# contract state, lifted from the brief's labeled fields
 expect_status "row lifts the deliverable path from 'Expected artifact:'" \
   ".bionic/docs/record/w99-widget.txt" "$(roster_field "$ROW" deliverable)"
 expect_contains "row lifts the expected duration" "25" "$(roster_field "$ROW" duration)"
@@ -176,14 +154,12 @@ expect_status "row lifts the progress path from 'Progress artifact:'" \
 expect_status "no contract field is recorded absent for a complete brief" "" "$(roster_field "$ROW" absent)"
 
 section "S10c — a missing NON-deliverable field is RECORDED + WARNED, never blocked (AC-1)"
-# Extraction failure warns and records absence. The verdict is the load-bearing assertion: a brief missing
-# everything but its deliverable is a warning, not a refusal. The deliverable is the one field a dispatch is
-# refused without, so this fixture carries it and nothing else.
+# Extraction failure warns and records absence: a brief missing everything but its deliverable is a warning, not a
+# refusal (the deliverable is the one field a dispatch is refused without).
 
 REPO=$(make_repo r10c yes)
 write_attestation "$REPO" "$SID_A"
-# The label sits on its own line (deliverable-kind labels are pinned to line start): a trailing mid-line
-# occurrence would not register as a hit.
+# The label sits on its own line: deliverable-kind labels are pinned to line start.
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" \
   "Go and do the thing, please.
 Expected artifact: .bionic/docs/record/w99-min.txt
@@ -204,14 +180,12 @@ expect_contains "the row records the progress absence" "progress" "$ABSENT"
 expect_contains "the row records the missing agent name" "name" "$ABSENT"
 expect_absent "the deliverable it DID name is not recorded absent" "deliverable" "$ABSENT"
 expect_status "the absent contract field is empty in the row, not fabricated" "" "$(roster_field "$ROW" duration)"
-# An OMITTED model is not an absence finding: the role file names the model (agents/<role>.md) and the roster row
-# journals it, so a warning would fire on the ordinary case.
+# An OMITTED model is no absence finding: the role file names it and the row journals it.
 expect_absent "an omitted model is NOT recorded as an absence" "model" "$ABSENT"
 
 section "S10W — a brief naming NO deliverable is REFUSED; the in-brief waiver is the only way through"
-# The one contract field the machinery cannot work without is a refusal, not a warning: the sweeper's landing
-# verdict has nothing to stat, and a dispatch that dies quietly leaves nothing behind. Every escape from the
-# refusal is a line in the brief, which lands on the roster. Progress and duration absence still warn.
+# The deliverable is the one contract field whose absence is a refusal (the sweeper's verdict has nothing to stat);
+# every escape is a line in the brief, which lands on the roster. Progress and duration absence still warn.
 
 BRIEF_NO_DELIVERABLE='Your task: go and do the thing, please.
 Expected duration: ~25 minutes.
@@ -230,17 +204,13 @@ expect_contains "the refusal is phrased as a refusal, in the renderer's one line
 expect_contains "the refusal names the field that is missing" "names no deliverable" "$GATE_ERR"
 expect_contains "the refusal shows a label that lifts one" "Expected artifact:" "$GATE_ERR"
 expect_contains "the refusal names the waiver escape verbatim" "Deliverable-waiver:" "$GATE_VERR"
-# This refusal must not send the operator to re-run the probe.
 expect_absent "the refusal does not name the attestation fix command" "preflight-probe.sh" "$GATE_ERR$GATE_REASON"
-# RECORD FIRST: the launch is recorded `launching` before the wall judges it, so a refusal leaves no live row but
-# does leave the launching line and the refused line closing it; a refusal that left its launching line open is
-# caught here.
+# RECORD FIRST: a refusal leaves no live row but the launching line and the refused line closing it.
 RP_REF="$(roster_path "$REPO" "$SID_A")"
 expect_status "a refused dispatch leaves no live or intended row" "0" "$(roster_rows "$RP_REF")"
 expect_status "…but records the launch then closes it: every launching line matched by its refused" \
   "closed" "$(roster_refusal_closed "$RP_REF")"
 
-# deliverable PRESENT: wholly unaffected
 REPO=$(make_repo r10w2 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-hasdeliv")"
@@ -261,7 +231,6 @@ expect_status "an absent PROGRESS path still passes — only the deliverable esc
 expect_contains "…and is still warned" "progress" "$GATE_ERR"
 expect_absent "…and is never phrased as a refusal" "BLOCKED" "$GATE_ERR"
 
-# the waiver: refusal becomes a warning that echoes the reason
 BRIEF_WAIVED='Your task: answer one question from the tree; nothing durable is produced.
 Deliverable-waiver: read-only reconnaissance, the answer is the report itself
 Expected duration: ~10 minutes.
@@ -286,7 +255,6 @@ expect_status "…and fabricates no deliverable path" "" "$(roster_field "$ROW" 
 expect_absent "the waiver reason does not swallow the field after it" \
   "10 minutes" "$(roster_field "$ROW" waiver)"
 
-# a waiver with no reason is not a waiver
 BRIEF_EMPTY_WAIVER='Your task: do the thing.
 Deliverable-waiver:
 Expected duration: ~10 minutes.
@@ -298,7 +266,6 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_EMPTY_WAIVER" "w99-emptywa
 expect_eq "a reasonless waiver does not open the wall" "deny" "$GATE_VERDICT"
 expect_contains "…and the refusal still names the escape" "Deliverable-waiver:" "$GATE_VERR"
 
-# the ordinary brief records no waiver
 REPO=$(make_repo r10w6 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-nowaiver")"
@@ -309,14 +276,13 @@ expect_absent "…and no waiver is echoed for it" "waived" "$GATE_ERR"
 
 section "S10e — the roster is per-session from birth (D-5)"
 
-# live_session <config dir> <sid> — the CLI's session file naming a running process (this shell,
-# with its start), which is what makes <sid> live to the roster prune; a transcript does not.
+# live_session <config dir> <sid> — the CLI's session file naming a running process, which makes <sid> live to the
+# roster prune.
 live_session() {
   mkdir -p "$1/sessions"
   jq -n --argjson p "$$" --arg s "$2" --arg t "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | tr -s ' ' | sed 's/ *$//')" \
     '{pid:$p, sessionId:$s, procStart:$t}' > "$1/sessions/$$.json"
 }
-# A, the first dispatcher, is the live foreign session when B dispatches.
 live_session "$GATE_CONFIG_DIR" "$SID_A"
 REPO=$(make_repo r10e yes)
 write_attestation "$REPO" "$SID_A"
@@ -335,9 +301,9 @@ expect_status "no shared single-slot roster.state was created" "1" \
 rm -rf "$GATE_CONFIG_DIR/sessions/$$.json" "$GATE_CONFIG_DIR/bionic/alive"   # A is not live past this section
 
 section "S10f — dead-session rosters are pruned, LIVE foreign ones are not (D-5)"
-# A session is live while its process runs with the start the CLI's session file records
-# (payload/scripts/lib/alive.sh), the rule the attestation prune asks too. A transcript outlives its session, so
-# SID_DEAD keeps one and is still dead. A live foreign session's roster must survive another session's dispatch.
+# A session is live while its process runs with the start its session file records (alive.sh), the rule the
+# attestation prune asks too; a transcript outlives its session. A live foreign session's roster must survive another
+# session's dispatch.
 
 SID_DEAD="deadfeed-0000-4000-8000-000000000001"
 SID_LIVE="1ivefeed-0000-4000-8000-000000000002"
@@ -350,8 +316,7 @@ live_session "$CFG" "$SID_LIVE"
 REPO=$(make_repo r10f yes)
 write_attestation "$REPO" "$SID_A"
 mkdir -p "$REPO/.bionic/tmp"
-# The prune reads the prefix, so the fixture is a prefix (`roster_row_prefix_only`): what decides is whether the
-# file survives.
+# The prune reads the prefix, so the fixture is a prefix.
 { roster_header; roster_row_prefix_only status=intended "session=$SID_DEAD" name=ghost; } \
   > "$(roster_path "$REPO" "$SID_DEAD")"
 { roster_header; roster_row_prefix_only status=intended "session=$SID_LIVE" name=neighbour; } \
@@ -369,15 +334,12 @@ expect_status "a LIVE foreign session's roster is left untouched" "0" \
 expect_contains "the live foreign roster's content is unmodified" "neighbour" \
   "$(cat "$(roster_path "$REPO" "$SID_LIVE")" 2>/dev/null)"
 expect_status "our own roster was written" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
-# The prune must not reach across artifacts: the attestation files share the
-# same directory and the same per-session scheme.
 expect_status "the prune leaves attestations alone" "0" \
   "$([ -f "$REPO/.bionic/tmp/preflight-$SID_A.state" ] && echo 0 || echo 1)"
 
 section "S10g — a roster WRITE FAILURE is a refusal, never an admission (wave-28 T70)"
-# A launch the roster does not carry is one no later wall can judge, so a launch that cannot be journalled is
-# refused in the dispatch wall's own shape and nothing is spawned. The row is built and appended last, after every
-# wall has spoken, so the refusal leaves no row behind.
+# A launch the roster cannot carry is one no later wall can judge, so it is refused in the dispatch wall's own shape
+# and nothing is spawned; the row is appended last, so the refusal leaves no row.
 
 REPO=$(make_repo r10g yes)
 write_attestation "$REPO" "$SID_A"

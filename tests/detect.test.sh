@@ -30,7 +30,6 @@ git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" -c user.email=t@t -c
 CO_HEAD="$(git -C "$CO" rev-parse HEAD)"
 CO_ROOT="$CO/payload"
 
-# A claude-home: an empty registry (so the registry verdict is `unregistered`) and the live sessions.
 H="$TMP/home"; mkdir -p "$H/plugins" "$H/sessions"
 printf '{}' > "$H/plugins/known_marketplaces.json"
 printf '{"plugins":{}}' > "$H/plugins/installed_plugins.json"
@@ -46,7 +45,6 @@ record() {  # <project> <sid> <root> [<commit>]
     > "$1/.bionic/tmp/loaded-$2.state"
 }
 
-# d <sid|-> <function> [args] — one library call in a fresh bash; `-` runs with no session id.
 d() {
   local sid="$1"; shift
   if [ "$sid" = "-" ]; then

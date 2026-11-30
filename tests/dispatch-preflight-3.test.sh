@@ -63,8 +63,7 @@ section "§scaffold-verbatim — the shipped brief scaffold dispatches as writte
 
 SCAFFOLD_FILE="$DISPATCH_FILE"
 
-# scaffold_block is in tests/dispatch-preflight.prelude.sh; it and scaffold_fill read $SCAFFOLD_FILE, reassigned for
-# the SKILL.md pass.
+# scaffold_block is in tests/dispatch-preflight.prelude.sh; it and scaffold_fill read $SCAFFOLD_FILE.
 
 scaffold_fill() {  # <suites|files> -> the scaffold as a brief, placeholders filled
   local mode="$1" line label value
@@ -111,7 +110,6 @@ expect_status "§scaffold …with the named artifact as the contract" \
   ".bionic/docs/record/w99-scaffold.md" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" deliverable)"
 
-# A brief built from the scaffold leaves no absent field, and the row records both.
 expect_absent "§scaffold …and prints no absent-field warning naming progress (T17)" \
   "absent brief field(s)" "$GATE_ERR"
 expect_status "§scaffold …the roster row's progress artifact is filled (T17)" \
@@ -121,7 +119,6 @@ expect_status "§scaffold …and its cadence is filled alongside it (T17)" \
   "15 min" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" cadence)"
 
-# variant 2: the `Files:` form, its Suites: line beside it (Files: is scope, not a budget)
 REPO=$(make_repo rscaff2 yes)
 write_attestation "$REPO" "$SID_A"
 expect_contains "§scaffold the Files: variant carries the scaffold's Suites: line too" \
@@ -141,7 +138,6 @@ $SCAFFOLD_RAW" "scaffoldbot3")"
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
-# ---- the SECOND home: SKILL.md carries the same scaffold, injected ----
 SCAFFOLD_FILE="${BIONIC_SKILLS_DIR}/canonical-sdlc/SKILL.md"
 
 SCAFFOLD_RAW="$(scaffold_block "$SCAFFOLD_FILE")"
