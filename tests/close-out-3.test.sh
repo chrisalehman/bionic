@@ -61,10 +61,10 @@ hh_plant() {
                   print "approved: regression-2 by Someone 2026-10-06T14:00:00Z \"quoted in a fence\""
                   print "waived: question=adversarial head=0123456789abcdef by Someone 2026-10-06T14:00:00Z \"fenced\""; print "\140\140\140"; print ""; print; next }
     { print }' "$plan" > "$w" && mv "$w" "$plan"
-  # planted after mk_fixture sealed the world, so it is sealed again
+  # planted after co_fixture sealed the world, so it is sealed again
   seal_fixture "$plan" "$rec/run.log"
 }
-PH="$(mk_fixture handholds)"; advance_to "$PH" 8
+PH="$(co_fixture handholds)"; advance_to "$PH" 8
 hh_plant "$PH"
 HH_OUT="$(hh_report "$PH" --hand-holds)"
 expect_eq "HH-1 landing-report --hand-holds prints the hand-holds line, every kind counted from its own line" "$HH_WANT" \
@@ -75,7 +75,7 @@ expect_eq "HH-2 …after the landings line, which is the one the default prints"
   "$(printf '%s\n' "$HH_OUT" | grep -c '^landings: ')/$(printf '%s\n' "$HH_OUT" | grep -n '^hand-holds: ' | cut -d: -f1)"
 expect_eq "HH-3 the default landing-report prints no hand-holds line (its output stays what it was)" "0" \
   "$(hh_report "$PH" | grep -c '^hand-holds')"
-PHP="$(mk_fixture handholds-prose)"; advance_to "$PHP" 8
+PHP="$(co_fixture handholds-prose)"; advance_to "$PHP" 8
 awk '/^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidence; approved: regression-2 was discussed; a second floor"; print ""; print; next } { print }' \
   "$PHP/$PLAN_REL" > "$PHP/plan.b" && mv "$PHP/plan.b" "$PHP/$PLAN_REL"
 seal_fixture "$PHP/$PLAN_REL" "$PHP/$LOG_REL"
@@ -90,7 +90,7 @@ expect_eq "HH-6 run exits 0, prints the same line on the card, and the wipe took
   "$CO_RC/$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')/$(tmp_entries "$PH")"
 expect_eq "HH-7b …and the section sits after ## Landings and before the Resume instruction" "yes" \
   "$(awk '/^## Landings$/ { a = NR } /^## Hand-holds$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PH/$CONT_REL")"
-PHS="$(mk_fixture handholds-stoprun)"; advance_to "$PHS" 8
+PHS="$(co_fixture handholds-stoprun)"; advance_to "$PHS" 8
 {
   printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s/.worktrees/01-T1|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-06T10:00:00Z\n' "$HH_C" "$PHS"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T10:30:00Z\n' "$HH_C"
@@ -102,7 +102,7 @@ expect_eq "HH-13a precondition: the run's log holds one stop-run and one publish
 run_close "$PHS" check
 expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
   "hand-holds: total=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
-PHE="$(mk_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
+PHE="$(co_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
 mkdir -p "$PHE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\nmy own note on the close\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$PHE/$CONT_REL"
 HHE_CK0="$(cksum < "$PHE/$CONT_REL")"
@@ -113,19 +113,19 @@ expect_eq "HH-9c …and the person's Resume instruction is still the last sectio
   "$(/usr/bin/grep '^## ' "$PHE/$CONT_REL" | tail -n 1)"
 expect_contains "HH-9d …and run says what it added" "added the ## Hand-holds section" "$CO_OUT"
 # a fresh fixture: a closed plan refuses a second run
-PHE2="$(mk_fixture handholds-existing2)"; advance_to "$PHE2" 8; hh_plant "$PHE2"
+PHE2="$(co_fixture handholds-existing2)"; advance_to "$PHE2" 8; hh_plant "$PHE2"
 mkdir -p "$PHE2/${CONT_REL%/*}"; cp "$PHE/$CONT_REL" "$PHE2/$CONT_REL"
 HHE_CK1="$(cksum < "$PHE2/$CONT_REL")"
 run_close "$PHE2" run
 expect_eq "HH-10b …run exits 0, its card prints the line and reports no add" "0|yes|no" \
   "$CO_RC|$(contains "$CO_OUT" "hand-holds: total=")|$(contains "$CO_OUT" "added the ## Hand-holds")"
-PHE3="$(mk_fixture handholds-existing3)"; advance_to "$PHE3" 8; hh_plant "$PHE3"
+PHE3="$(co_fixture handholds-existing3)"; advance_to "$PHE3" 8; hh_plant "$PHE3"
 mkdir -p "$PHE3/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Hand-holds\n\nthe person counted two by hand\n\n## Resume instruction\n\nedited by a person\n' > "$PHE3/$CONT_REL"
 run_close "$PHE3" run
 expect_eq "HH-11a …run exits 0, and the Resume instruction after it is as it was" "0|## Resume instruction|edited by a person" \
   "$CO_RC|$(awk '/^## Resume instruction$/ { s = 1 } s && NF' "$PHE3/$CONT_REL" | paste -sd'|' -)"
-PHE4="$(mk_fixture handholds-existing4)"; advance_to "$PHE4" 8; hh_plant "$PHE4"
+PHE4="$(co_fixture handholds-existing4)"; advance_to "$PHE4" 8; hh_plant "$PHE4"
 mkdir -p "$PHE4/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Hand-holds\n\n%s\n\n## Governed by\n\ngoverned-by: installed 0.0.0, typed by a person\n\n## Resume instruction\n\nedited by a person\n' "$HH_WANT" > "$PHE4/$CONT_REL"
 HHE_CK4="$(cksum < "$PHE4/$CONT_REL")"
@@ -142,7 +142,7 @@ rm -rf "$HH_MUT"
 
 section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds on a declared floor's log"
 # The fixture's working head holds no tests/ directory, so only the declared floor can pass.
-PFL="$(mk_fixture floor-declared)"
+PFL="$(co_fixture floor-declared)"
 FL_SID="closeout-floor-1"
 sed '/|ev=proof|kind=regression|/d' "$PFL/$LOG_REL" > "$PFL/$LOG_REL.n" && mv "$PFL/$LOG_REL.n" "$PFL/$LOG_REL"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
@@ -170,7 +170,7 @@ run_close "$PFL" run
 expect_eq "FL4 AC-17.1 close-out.sh run delivers on a declared floor's proof (rc 0), the plan closed" "0|1" \
   "$CO_RC|$(run_open_rc "$PFL/$PLAN_REL")"
 
-PFN="$(mk_fixture floor-any)"
+PFN="$(co_fixture floor-any)"
 FN_SID="closeout-floor-2"
 sed '/|ev=proof|kind=regression|/d' "$PFN/$LOG_REL" > "$PFN/$LOG_REL.n" && mv "$PFN/$LOG_REL.n" "$PFN/$LOG_REL"
 seal_fixture "$PFN/$PLAN_REL" "$PFN/$LOG_REL"
@@ -193,7 +193,7 @@ expect_eq "FL8 AC-7.10 close-out.sh run delivers on the project's own runner's l
 section "DEBT-CARD — wave-30 T22 (AC-11.4, AC-11.2; D2, P2): the release card says the run's touches and burns; the continuation carries each unburned item"
 # fails-when: the card omits the line or prints a count of items; the continuation omits an unburned item.
 # FIXTURE FIDELITY: the debts are planted as the events `session-poker.sh debt` writes.
-PDB="$(mk_fixture debtcard1)"; advance_to "$PDB" 8
+PDB="$(co_fixture debtcard1)"; advance_to "$PDB" 8
 debt_plant "$PDB"
 run_close "$PDB" check
 expect_eq "DEBT-CARD-1 check exits 0 over a run that keeps a debt ledger" "0" "$CO_RC"
@@ -210,14 +210,14 @@ debt: pair_x unpinned-pair \"lib/d.sh:9\" touches=0 raised-by=record/wave-01-fix
   "$(carry_section "$PDB/$CONT_REL" | /usr/bin/grep '^debt: ')"
 expect_absent "DEBT-CARD-7 …the burned item is not carried" "log_shim" "$(carry_section "$PDB/$CONT_REL")"
 
-PDN="$(mk_fixture debtcard2)"; advance_to "$PDN" 8
+PDN="$(co_fixture debtcard2)"; advance_to "$PDN" 8
 run_close "$PDN" run
 expect_eq "DEBT-CARD-8 a run with no ledger exits 0 and its card prints touched 0 · burned 0" \
   "0|debt: touched 0 · burned 0" "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^debt: ')"
 expect_nonempty "DEBT-CARD-9 precondition: its continuation has a Deferrals heading to read" "$(/usr/bin/grep '^## Deferrals$' "$PDN/$CONT_REL")"
 expect_absent "DEBT-CARD-9b …and carries no debt line" "debt: " "$(carry_section "$PDN/$CONT_REL")"
 
-PDE="$(mk_fixture debtcard3)"; advance_to "$PDE" 8
+PDE="$(co_fixture debtcard3)"; advance_to "$PDE" 8
 debt_plant "$PDE"
 mkdir -p "$PDE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n' > "$PDE/$CONT_REL"
@@ -230,7 +230,7 @@ RC_FROM="from=$CARRY_PREV"
 RC_HELD="debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=2 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
 RC_PAID="debt: log_shim one-case-abstraction \"lib/c.sh:3\" touches=1 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
 RC_LOOSE="debt: orphan_x duplicate \"lib/z.sh:7\" touches=3 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
-PRC="$(mk_fixture debtrecarry1)"; advance_to "$PRC" 8
+PRC="$(co_fixture debtrecarry1)"; advance_to "$PRC" 8
 debt_plant "$PRC"
 mkdir -p "$PRC/.bionic/docs/record/$CARRY_PREV"
 printf '%s\n' "# continuation — $CARRY_PREV" "" "## Deferrals" "" "$RC_HELD" "$RC_PAID" "$RC_LOOSE" \
@@ -249,7 +249,7 @@ expect_absent "DEBT-RECARRY-3 …the inherited line whose concept and kind the l
   "touches=2 raised-by=record/$CARRY_PREV/critic-structure.md" "$(carry_section "$PRC/$CONT_REL")"
 expect_absent "DEBT-RECARRY-4 …nor the one the ledger burned" "log_shim" "$(carry_section "$PRC/$CONT_REL")"
 expect_absent "REG-1b …and never calls it the floor's result" "floor result" "$(cat "$PRC/$CONT_REL" 2>/dev/null)"
-PRN="$(mk_fixture debtrecarry2)"; advance_to "$PRN" 8
+PRN="$(co_fixture debtrecarry2)"; advance_to "$PRN" 8
 mkdir -p "$PRN/.bionic/docs/record/$CARRY_PREV"
 printf '%s\n' "# continuation — $CARRY_PREV" "" "## Deferrals" "" "$RC_HELD" "$RC_LOOSE" \
   "" "## Resume instruction" "" "nothing" > "$PRN/.bionic/docs/record/$CARRY_PREV/continuation.md"
@@ -262,7 +262,7 @@ section "DEBT-LINES — wave-36 T13 (D13; REQ-7 AC-7.8; A-orch-1): close-out car
 # fails-when: the continuation carries the unparseable line, or the next run's Step-1 card is refused on it.
 DL_BAD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
 DL_GOOD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md#A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
-PDL="$(mk_fixture debtlines1)"; advance_to "$PDL" 8
+PDL="$(co_fixture debtlines1)"; advance_to "$PDL" 8
 debt_plant "$PDL"
 DL_LED="$PDL/.bionic/docs/record/wave-01-fixture/run.log"
 printf '%s\n' "$DL_BAD" >> "$DL_LED"

@@ -23,7 +23,7 @@ inh_place() {  # <project> <line> -> the inherited: line's fact in the run, the 
     _ "$REPO_ROOT/payload/scripts/lib" "$1/$PLAN_REL" "${a#at=}" "${h#head=}" "${e#evidence=}" "$s" "${b#base=}"
 }
 inh_section() { awk '/^## / { s = ($0 == "## Inherited debt"); next } s && NF && !/^```/ { print }' "$1"; }
-PINH="$(mk_fixture inherited-cont)"; advance_to "$PINH" 8
+PINH="$(co_fixture inherited-cont)"; advance_to "$PINH" 8
 INH_H="$(fixture_git "$PINH" rev-parse --verify -q wave/01-fixture)"
 inh_place "$PINH" "$(inh_line a.test.sh "$INH_H")"
 inh_place "$PINH" "$(inh_line b.test.sh "$INH_H")"
@@ -36,11 +36,11 @@ expect_eq "INH-2b …the section is the run's two debts, in order, and not the f
   "$(inh_line a.test.sh "$INH_H")|$(inh_line b.test.sh "$INH_H")" "$(inh_section "$PINH/$CONT_REL" | paste -sd'|' -)"
 expect_eq "INH-2c …beside the hand-holds: the section follows ## Hand-holds, before the Resume instruction" "yes" \
   "$(awk '/^## Hand-holds$/ { a = NR } /^## Inherited debt$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PINH/$CONT_REL")"
-PINO="$(mk_fixture inherited-none)"; advance_to "$PINO" 8
+PINO="$(co_fixture inherited-none)"; advance_to "$PINO" 8
 run_close "$PINO" run
 
 inh_count() { /usr/bin/grep -c -F -x "$2" "$1" | tr -d ' '; }
-PIE="$(mk_fixture inherited-existing)"; advance_to "$PIE" 8
+PIE="$(co_fixture inherited-existing)"; advance_to "$PIE" 8
 INE_H="$(fixture_git "$PIE" rev-parse --verify -q wave/01-fixture)"
 INE_A="$(inh_line a.test.sh "$INE_H")"; INE_B="$(inh_line b.test.sh "$INE_H")"
 inh_place "$PIE" "$INE_A"; inh_place "$PIE" "$INE_B"
@@ -53,19 +53,19 @@ run_close "$PIE" run
 expect_eq "INH-5a …each line is in the file once" "1/1" "$(inh_count "$PIE/$CONT_REL" "$INE_A")/$(inh_count "$PIE/$CONT_REL" "$INE_B")"
 expect_eq "INH-5c …the section follows ## Hand-holds and comes before the Resume instruction" "yes" \
   "$(awk '/^## Hand-holds$/ { a = NR } /^## Inherited debt$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PIE/$CONT_REL")"
-PIE2="$(mk_fixture inherited-existing2)"; advance_to "$PIE2" 8
+PIE2="$(co_fixture inherited-existing2)"; advance_to "$PIE2" 8
 inh_place "$PIE2" "$INE_A"; inh_place "$PIE2" "$INE_B"
 mkdir -p "$PIE2/${CONT_REL%/*}"; cp "$PIE/$CONT_REL" "$PIE2/$CONT_REL"
 INE_CK1="$(cksum < "$PIE2/$CONT_REL")"
 run_close "$PIE2" run
 expect_eq "INH-6 run twice: exits 0, each line still once, the file byte for byte what the first run left" "0/1/1/$INE_CK1" \
   "$CO_RC/$(inh_count "$PIE2/$CONT_REL" "$INE_A")/$(inh_count "$PIE2/$CONT_REL" "$INE_B")/$(cksum < "$PIE2/$CONT_REL")"
-PIE3="$(mk_fixture inherited-existing3)"; advance_to "$PIE3" 8
+PIE3="$(co_fixture inherited-existing3)"; advance_to "$PIE3" 8
 inh_place "$PIE3" "$INE_A"; inh_place "$PIE3" "$INE_B"
 mkdir -p "$PIE3/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Inherited debt\n\nthe person looked at a.test.sh\n%s\n\n## Resume instruction\n\nedited by a person\n' "$INE_A" > "$PIE3/$CONT_REL"
 run_close "$PIE3" run
-PIE4="$(mk_fixture inherited-existing4)"; advance_to "$PIE4" 8
+PIE4="$(co_fixture inherited-existing4)"; advance_to "$PIE4" 8
 mkdir -p "$PIE4/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Resume instruction\n\nedited by a person\n' > "$PIE4/$CONT_REL"
 run_close "$PIE4" run
@@ -98,7 +98,7 @@ gov_at() {
 gov_section() { awk '/^## / { s = ($0 == "## Governed by"); next } s && NF && !/^```/ { print }' "$1"; }
 gov_card() { printf '%s\n' "$CO_OUT" | /usr/bin/grep '^governed-by: '; }
 
-PG="$(mk_fixture governed)"; advance_to "$PG" 8
+PG="$(co_fixture governed)"; advance_to "$PG" 8
 gov_at "$PG" 'ev=step|n=4' 2026-10-13T20:39:00Z
 GOV_CACHE="$SANDBOX/governed-cache/bionic/1.18.0"
 mkdir -p "$GOV_CACHE/.claude-plugin"; printf '{\n  "name": "bionic",\n  "version": "1.18.0"\n}\n' > "$GOV_CACHE/.claude-plugin/plugin.json"
@@ -117,14 +117,14 @@ expect_eq "GOV-2b …the wipe took the records it read" "0" "$(find "$PG/.bionic
 expect_eq "GOV-3b …after ## Hand-holds and before the Resume instruction" "yes" \
   "$(awk '/^## Hand-holds$/ { a = NR } /^## Governed by$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PG/$CONT_REL")"
 
-PGN="$(mk_fixture governed-none)"; advance_to "$PGN" 8
+PGN="$(co_fixture governed-none)"; advance_to "$PGN" 8
 gov_at "$PGN" 'ev=step|n=4' 2026-10-13T20:39:00Z
 gov_record "$PGN" s0 "/elsewhere/old/payload" 1111111111111111111111111111111111111111 2026-10-13T19:00:00Z
 run_close "$PGN" run
 expect_eq "GOV-4 AC-1.4 no record in the window: governed-by: installed <version>, on the card and in the continuation" \
   "0|governed-by: installed $GOV_VER|governed-by: installed $GOV_VER" "$CO_RC|$(gov_card)|$(gov_section "$PGN/$CONT_REL")"
 
-PGA="$(mk_fixture governed-approved)"; advance_to "$PGA" 8
+PGA="$(co_fixture governed-approved)"; advance_to "$PGA" 8
 gov_at "$PGA" 'ev=step|n=4' ""; gov_at "$PGA" 'ev=approval|key=step3' 2026-09-14T00:00:00Z
 gov_record "$PGA" s0 "/elsewhere/old/payload" 1111111111111111111111111111111111111111 2026-09-13T23:00:00Z
 gov_record "$PGA" s1 "$GOV_ROOT" "$GOV_C1" 2026-09-14T00:30:00Z
@@ -132,7 +132,7 @@ run_close "$PGA" check
 expect_eq "GOV-5a the window opens at the plan approval: the later record governs, the earlier does not" \
   "governed-by: $GOV_ROOT $GOV_C1 from 2026-09-14T00:30:00Z" "$(gov_card)"
 
-PGE="$(mk_fixture governed-existing)"; advance_to "$PGE" 8
+PGE="$(co_fixture governed-existing)"; advance_to "$PGE" 8
 gov_at "$PGE" 'ev=step|n=4' 2026-10-13T20:39:00Z
 gov_record "$PGE" s1 "$GOV_ROOT" "$GOV_C1" 2026-10-13T23:55:11Z
 mkdir -p "$PGE/${CONT_REL%/*}"
@@ -141,7 +141,7 @@ run_close "$PGE" check
 expect_contains "GOV-6 check over an existing continuation without the section names the add run will make" \
   "the ## Governed by section" "$CO_OUT"
 run_close "$PGE" run
-PGE2="$(mk_fixture governed-existing2)"; advance_to "$PGE2" 8
+PGE2="$(co_fixture governed-existing2)"; advance_to "$PGE2" 8
 mkdir -p "$PGE2/${CONT_REL%/*}"; cp "$PGE/$CONT_REL" "$PGE2/$CONT_REL"
 GOV_CK1="$(cksum < "$PGE2/$CONT_REL")"
 run_close "$PGE2" run
@@ -154,7 +154,7 @@ ln -s "$REPO_ROOT/payload/scripts/card.sh" "$GOV_MUT/scripts/card.sh"
 sed 's#/loaded-\*\.state#/no-such-record-*.state#' "$SCRIPT" > "$GOV_MUT/scripts/close-out.sh"
 expect_eq "GOV-mut0 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
   "$(diff "$SCRIPT" "$GOV_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-PGM="$(mk_fixture governed-mut)"; advance_to "$PGM" 8
+PGM="$(co_fixture governed-mut)"; advance_to "$PGM" 8
 gov_at "$PGM" 'ev=step|n=4' 2026-10-13T20:39:00Z
 gov_record "$PGM" s1 "$GOV_ROOT" "$GOV_C1" 2026-10-13T23:55:11Z
 ( cd "$PGM" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
@@ -167,7 +167,7 @@ section "§HAND-HOLDS-KINDS — wave-36 T14 (D13; REQ-7 AC-7.6): adopt's adoptio
 # fails-when: by-hand>0 for these acts, a kind omitted from either, a reason given twice, or a line for a kind with no act.
 # FIXTURE FIDELITY: the verbs are driven as the bound session; the by-hand landing and the stops are planted in their
 # writers' shapes, since driving them takes a landing tree and a live run (tests/reader.test.sh §HANDS drives both).
-HK_P="$(mk_fixture handholds-kinds)"; advance_to "$HK_P" 8
+HK_P="$(co_fixture handholds-kinds)"; advance_to "$HK_P" 8
 HK_PLAN="$HK_P/$PLAN_REL"; HK_SID="closeout-hands-1"; HK_PRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; HK_RC=""
 ( in_fixture "$HK_P" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"
   bind_record_session "$HK_PLAN" "$HK_PRED" engage; bound_marker "$HK_P" "$HK_SID" "$HK_PLAN" )
@@ -214,7 +214,7 @@ fence_lines() {  # <continuation> <heading> <in|out> -> the section's lines insi
     /^```/ { f = !f; next }
     NF && ((w == "in") == (f == 1)) { print }' "$1"
 }
-PF1="$(mk_fixture fence-one)"; advance_to "$PF1" 8
+PF1="$(co_fixture fence-one)"; advance_to "$PF1" 8
 PF_H="$(fixture_git "$PF1" rev-parse --verify -q wave/01-fixture)"
 PF_A="$(inh_line a.test.sh "$PF_H")"; PF_B="$(inh_line b.test.sh "$PF_H")"
 inh_place "$PF1" "$PF_A"; inh_place "$PF1" "$PF_B"
@@ -227,12 +227,12 @@ expect_eq "FENCE-1 C38 run exits 0 and the owed line goes inside the fence, afte
   "0|$PF_A $PF_B|" \
   "$CO_RC|$(fence_lines "$PF1/$CONT_REL" "## Inherited debt" in | paste -sd' ' -)|$(fence_lines "$PF1/$CONT_REL" "## Inherited debt" out)"
 PF1B_CK="$(cksum < "$PF1/$CONT_REL")"
-PF1B="$(mk_fixture fence-one-again)"; advance_to "$PF1B" 8
+PF1B="$(co_fixture fence-one-again)"; advance_to "$PF1B" 8
 inh_place "$PF1B" "$PF_A"; inh_place "$PF1B" "$PF_B"
 mkdir -p "$PF1B/${CONT_REL%/*}"; cp "$PF1/$CONT_REL" "$PF1B/$CONT_REL"
 run_close "$PF1B" run
 expect_eq "FENCE-2 a second close over it adds nothing: byte for byte" "0|$PF1B_CK" "$CO_RC|$(cksum < "$PF1B/$CONT_REL")"
-PF3="$(mk_fixture fence-mixed)"; advance_to "$PF3" 8
+PF3="$(co_fixture fence-mixed)"; advance_to "$PF3" 8
 inh_place "$PF3" "$PF_A"; inh_place "$PF3" "$PF_B"
 mkdir -p "$PF3/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Inherited debt\n\nthe person looked at these\n\n```\n%s\n```\n\n## Resume instruction\n\nedited by a person\n' "$PF_A" > "$PF3/$CONT_REL"
@@ -240,7 +240,7 @@ run_close "$PF3" run
 expect_eq "FENCE-3 a section that is a note and a fenced block: the owed line goes after the block, unfenced" \
   "0|$PF_A|the person looked at these $PF_B" \
   "$CO_RC|$(fence_lines "$PF3/$CONT_REL" "## Inherited debt" in | paste -sd' ' -)|$(fence_lines "$PF3/$CONT_REL" "## Inherited debt" out | paste -sd' ' -)"
-PF4="$(mk_fixture fence-deferrals)"; advance_to "$PF4" 8
+PF4="$(co_fixture fence-deferrals)"; advance_to "$PF4" 8
 carry_plant "$PF4" "deferred: $CARRY_REC#1 S2 off \"carried past a fence\" stated=\"A sentence.\""
 mkdir -p "$PF4/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n```\ndeferred: <record>#<n> <S> <reach> "<title>" — the form, pasted\n```\n\n## Resume instruction\n\nedited by a person\n' > "$PF4/$CONT_REL"
@@ -281,7 +281,7 @@ lands_pub() {  # <project> <id> -> the row's published events in its run's log, 
     print c, k, b }'
 }
 LA_SID="closeout-lands-sid"
-PLA="$(mk_fixture lands)"; advance_to "$PLA" 8; lands_rows "$PLA"
+PLA="$(co_fixture lands)"; advance_to "$PLA" 8; lands_rows "$PLA"
 awk '{ print } /^\| T4 \|/ { print "| T5 | 8 | integrate | a second merge | — | 10 | AC-1 | none | — |" }' "$PLA/$PLAN_REL" > "$PLA/t5" && mv "$PLA/t5" "$PLA/$PLAN_REL"
 seal_fixture "$PLA/$PLAN_REL" "$PLA/$LOG_REL"
 LA_MAIN="$(fixture_git "$PLA" rev-parse --verify -q main)"
@@ -308,14 +308,14 @@ lands_bind "$PLA" "$LA_SID"
 expect_eq "LANDS-7a the bind verb binds the delivered plan (rc 0)" "0" "$LP_RC"
 expect_contains "LANDS-7a2 precondition: the session reads its delivered plan as bound-closed (lib/run.sh session_run)" "bound-closed $PLA/$PLAN_REL" \
   "$(bash -c '. "$1/roots.sh" && . "$1/run.sh" || exit 9; session_run "$2" "$3"' _ "$REPO_ROOT/payload/scripts/lib" "$PLA" "$LA_SID")"
-PLB="$(mk_fixture lands-unbound)"; advance_to "$PLB" 8; lands_rows "$PLB"
+PLB="$(co_fixture lands-unbound)"; advance_to "$PLB" 8; lands_rows "$PLB"
 LB_CK="$(cksum < "$PLB/$PLAN_REL")"
 run_close "$PLB" run
 expect_eq "LANDS-9 open integrate and close rows with no session bound to the plan: run refuses before the first act, the plan unchanged" \
   "2|$LB_CK" "$CO_RC|$(cksum < "$PLB/$PLAN_REL")"
 expect_contains "LANDS-9b …naming the rows and that nothing was done" "rows T3 T4 cannot be landed" "$CO_OUT"
 expect_contains "LANDS-9c …nothing was done" "nothing was done" "$CO_OUT"
-PLC="$(mk_fixture lands-midway)"; advance_to "$PLC" 8
+PLC="$(co_fixture lands-midway)"; advance_to "$PLC" 8
 lands_bind "$PLC" "$LA_SID"
 mkdir -p "$PLC/${CONT_REL%/*}"
 printf '# continuation — hand written, read-only\n' > "$PLC/$CONT_REL"; chmod 444 "$PLC/$CONT_REL"
@@ -330,7 +330,7 @@ lands_writer() {  # <project> <sid> <row> -> a live writer for <row> on <sid>'s 
     launched_at="$(t=$(( $(date +%s) - 60 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)" \
     >> "$1/.bionic/tmp/roster-$2.state"
 }
-PLO="$(mk_fixture lands-out)"; advance_to "$PLO" 8; lands_rows "$PLO"; lands_bind "$PLO" "$LA_SID"; lands_writer "$PLO" "$LA_SID" T4
+PLO="$(co_fixture lands-out)"; advance_to "$PLO" 8; lands_rows "$PLO"; lands_bind "$PLO" "$LA_SID"; lands_writer "$PLO" "$LA_SID" T4
 LO_CK="$(cksum < "$PLO/$PLAN_REL")"
 expect_eq "LANDS-11 precondition: the session is bound, and T4's writer reads open on its roster" "0|w-T4" \
   "$LP_RC|$(bash -c '. "$1/roster.sh" && roster_open_names "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PLO/.bionic/tmp/roster-$LA_SID.state")"
@@ -343,7 +343,7 @@ expect_contains "LANDS-11c …nothing was done" "nothing was done" "$CO_OUT"
 run_close_as "$LA_SID" "$PLO" run
 expect_eq "LANDS-11d …and with the writer gone, run lands both rows" "0|landed|landed" "$CO_RC|$(lands_state "$PLO" T3)|$(lands_state "$PLO" T4)"
 # fails-when: the close appends to the continuation the close row's writer wrote.
-PLW="$(mk_fixture lands-writes)"; advance_to "$PLW" 8; lands_rows "$PLW"
+PLW="$(co_fixture lands-writes)"; advance_to "$PLW" 8; lands_rows "$PLW"
 awk -v c="$CONT_REL" '/^\| T4 \|/ { print "| T4 | 9 | close | close-out, continuation.md | — | 10 | AC-1 | " c " | — |"; next } { print }' \
   "$PLW/$PLAN_REL" > "$PLW/t4" && mv "$PLW/t4" "$PLW/$PLAN_REL"
 printf 'run/v1|ev=dispatch|row=T4|name=w-T4|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$PLW/$LOG_REL"
@@ -356,7 +356,7 @@ expect_eq "LANDS-12 the close row dispatched owns the continuation: run exits 0,
 [ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -8 | sed 's/^/    | /'
 expect_contains "LANDS-12b …and the card says whose it is" "continuation: ${CONT_REL#.bionic/docs/} is the close row T4's" "$CO_OUT"
 # fails-when: the close appends to a continuation whose writer's dispatch was taken back.
-PLK="$(mk_fixture lands-taken-back)"; advance_to "$PLK" 8; lands_rows "$PLK"
+PLK="$(co_fixture lands-taken-back)"; advance_to "$PLK" 8; lands_rows "$PLK"
 awk -v c="$CONT_REL" '/^\| T4 \|/ { print "| T4 | 9 | close | close-out, continuation.md | — | 10 | AC-1 | " c " | — |"; next } { print }' \
   "$PLK/$PLAN_REL" > "$PLK/t4" && mv "$PLK/t4" "$PLK/$PLAN_REL"
 LK_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -371,7 +371,7 @@ expect_eq "LANDS-13a a close row whose dispatch was taken back still owns the co
 [ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -8 | sed 's/^/    | /'
 expect_contains "LANDS-13b …and the card says whose it is" "continuation: ${CONT_REL#.bionic/docs/} is the close row T4's" "$CO_OUT"
 # fails-when: the merge writes a landing for a close row whose record was never written.
-PLR="$(mk_fixture lands-no-record)"; advance_to "$PLR" 8; lands_rows "$PLR"
+PLR="$(co_fixture lands-no-record)"; advance_to "$PLR" 8; lands_rows "$PLR"
 LR_REC="record/wave-01-fixture/T4.md"
 awk -v c="$LR_REC" '/^\| T4 \|/ { print "| T4 | 9 | close | close-out, the close record | — | 10 | AC-1 | " c " | — |"; next } { print }' \
   "$PLR/$PLAN_REL" > "$PLR/t4" && mv "$PLR/t4" "$PLR/$PLAN_REL"
@@ -393,7 +393,7 @@ PK_WHY="The release waits on a hand test on the user's machine."
 # park_fixture <name> <wake|none|unparked> -> a Step-8 fixture whose branch holds a commit main never took
 park_fixture() {
   local p
-  p="$(mk_fixture "$1")"
+  p="$(co_fixture "$1")"
   advance_to "$p" 8
   ( in_fixture "$p-wave" || exit 1
     printf 'parked work\n' >> file.txt
@@ -554,7 +554,7 @@ sc_plant() {  # <project> -> two queue landings (30 and 42 min), three approvals
   seal_fixture "$plan" "$rec/run.log"
 }
 SC_TAIL='human-wait minutes: 12 · no target (the user'"'"'s)'
-PSC="$(mk_fixture scorecard1)"; advance_to "$PSC" 8
+PSC="$(co_fixture scorecard1)"; advance_to "$PSC" 8
 sc_plant "$PSC"
 # Both reads take one now, so a run slowed by load cannot tick the pace between them.
 SC_NOW=1791295200   # 2026-10-06T14:00:00Z, after every instant sc_plant writes
@@ -571,16 +571,16 @@ sc_wait() { printf '%s\n' "$1" | /usr/bin/grep '^human-wait minutes: '; }
 expect_eq "SC-5 the release card's round on the register gives the 12-minute wait" "$SC_TAIL" "$(sc_wait "$SC_VERB")"
 expect_eq "SC-5b …and the one stop, the round put after the plan's approval" "human stops (autonomous half): 1 · target 1" \
   "$(printf '%s\n' "$SC_VERB" | /usr/bin/grep '^human stops ')"
-PSU="$(mk_fixture scorecard2)"; advance_to "$PSU" 8
+PSU="$(co_fixture scorecard2)"; advance_to "$PSU" 8
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PSU" run
-PSE="$(mk_fixture scorecard3)"; advance_to "$PSE" 8
+PSE="$(co_fixture scorecard3)"; advance_to "$PSE" 8
 mkdir -p "$PSE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Resume instruction\n\nedited by a person\n' > "$PSE/$CONT_REL"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PSE" run
 
 section "§APPROVED-HEAD — in the release order, close-out refuses a working head that is not the head the user approved"
 # fails-when: run closes the plan with the release approval at B's parent A and code between them.
-PAH="$(mk_fixture approved-head)"; awk '{ print } /^\| T2 \|/ { print "| T3 | 5 | test | the whole regression | — | 10 | AC-1 | — | — |"; print "| T4 | 7 | doc | the release | — | 10 | AC-1 | CHANGELOG.md | — |" }' "$PAH/$PLAN_REL" > "$PAH/$PLAN_REL.r" && mv "$PAH/$PLAN_REL.r" "$PAH/$PLAN_REL"
+PAH="$(co_fixture approved-head)"; awk '{ print } /^\| T2 \|/ { print "| T3 | 5 | test | the whole regression | — | 10 | AC-1 | — | — |"; print "| T4 | 7 | doc | the release | — | 10 | AC-1 | CHANGELOG.md | — |" }' "$PAH/$PLAN_REL" > "$PAH/$PLAN_REL.r" && mv "$PAH/$PLAN_REL.r" "$PAH/$PLAN_REL"
 printf 'run/v1|ev=published|row=%s|at=2026-10-04T12:30:00Z\n' T3 T4 >> "$PAH/$LOG_REL"; advance_to "$PAH" 8
 AH_B="$(fixture_git "$PAH" rev-parse wave/01-fixture)"; AH_A="$(fixture_git "$PAH" rev-parse wave/01-fixture^)"
 ah_appr() { printf 'run/v1|ev=approval|key=release|by=Dana Fixture|head=%s|said=Ship it.|at=2026-10-12T14:0%s:00Z\n' "$1" "$2" >> "$PAH/$LOG_REL"; seal_fixture "$PAH/$PLAN_REL" "$PAH/$LOG_REL"; }
@@ -603,7 +603,7 @@ AN_STEP9="$REPO_ROOT/skills/canonical-sdlc/steps/9.md"
 section "§NO-SCORECARD — close-out's stdout carries no scorecard line, and the Step-9 text shows none (REQ-14 AC-14.1)"
 # fails-when: a `scorecard: ` line prints on either verb's stdout, or the step text or its template names a scorecard.
 ns_keys() { printf '%s\n' "$1" | sed -n 's/^\([a-z][a-z-]*\): .*/\1/p'; }  # <stdout> -> each line's key, in order
-PNS="$(mk_fixture no-scorecard)"; advance_to "$PNS" 8
+PNS="$(co_fixture no-scorecard)"; advance_to "$PNS" 8
 sc_plant "$PNS"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PNS" check
 NS_CHECK="$(ns_keys "$CO_OUT")"
@@ -629,7 +629,7 @@ section "§REVIEWS-RENDERED — close-out renders the release entry's reviews fr
 # commit, check writes, a plan with no release gets a commit, or a run with no pull request finds another writer.
 rv_fixture() {  # <name> <yes|no: the entry carries a hand-written ### The reviews> -> the project at Step 8, echoed
   local p wt
-  p="$(mk_fixture "$1")" && advance_to "$p" 8 || return 1
+  p="$(co_fixture "$1")" && advance_to "$p" 8 || return 1
   wt="$p-wave"
   awk '{ print } /^adrs: none$/ && !d { print "release: 9.9.9"; d = 1 }' "$p/$PLAN_REL" > "$p/$PLAN_REL.r" \
     && mv "$p/$PLAN_REL.r" "$p/$PLAN_REL"
@@ -731,7 +731,7 @@ expect_eq "RV-13 an entry with no part gets one, its heading just before ### Kno
 expect_eq "RV-14 …one bullet per review proof of the run's log" \
   "$(rv_reviews "$PRA")" \
   "$(printf '%s\n' "$RA_GOT" | rv_part /dev/stdin 9.9.9 | /usr/bin/grep -c '^- ')"
-PRN="$(mk_fixture reviews-norelease)"; advance_to "$PRN" 8
+PRN="$(co_fixture reviews-norelease)"; advance_to "$PRN" 8
 RN_H="$(rv_tip "$PRN")"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PRN" run
 RN_LINE="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^reviews: ')"
@@ -817,7 +817,7 @@ section "§TWO-LINES — check gives one answer for the plan as it stands and th
 # fails-when: close-out check prints the preflight's ok under another wording, so the second line is not its pair.
 tl_world() {  # <name> -> the project built as above, echoed
   local p rec h
-  p="$(mk_fixture "$1")"; advance_to "$p" 8
+  p="$(co_fixture "$1")"; advance_to "$p" 8
   rec="$p/.bionic/docs/record/wave-01-fixture"
   printf 'reviewed: aaaaaaa..bbbbbbb\nfindings: 2\nfinding: 1 S2 on file.txt:1 the fixture finding\nfinding: 2 S4 off - a note\nshown: 1 grep -n work file.txt\n' \
     > "$rec/structure-flag.md"
@@ -841,7 +841,7 @@ expect_eq "TL-2 the plan run would write: ok, the same answer" "gate: ok against
 
 section "§READ-ORDER — close-out reads the hand-holds line last, over the window to its own delivered: time"
 # fails-when: the line is read before delivered: (the card ends it), or the wipe of the rosters loses the amend.
-RO_P="$(mk_fixture read-order)"; advance_to "$RO_P" 8
+RO_P="$(co_fixture read-order)"; advance_to "$RO_P" 8
 RO_PLAN="$RO_P/$PLAN_REL"; RO_REC="$RO_P/.bionic/docs/record/wave-01-fixture"; mkdir -p "$RO_REC"
 ro_ago() { date -u -v-"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 minutes" +%Y-%m-%dT%H:%M:%SZ; }   # <minutes> -> that long ago
 RO_C="$(printf 'e%.0s' $(seq 40))"
@@ -878,7 +878,7 @@ MK_FIVE='<fill: the first decision, or "none">
 <fill: version>
 <fill: ideas path>
 <fill: carry-overs from this wave>'
-PMK="$(mk_fixture marks)"; advance_to "$PMK" 8
+PMK="$(co_fixture marks)"; advance_to "$PMK" 8
 run_close "$PMK" run
 MK_CONT="$PMK/$CONT_REL"
 expect_eq "MK-1 run exits 0 and the continuation's marks are exactly the five person-owned ones" "0|$MK_FIVE" "$CO_RC|$(mk_marks "$MK_CONT")"
@@ -914,7 +914,7 @@ oc_proofs() {  # <project> -> `<AC> <evidence>` of each proof naming a criterion
 }
 OC_CONT="record/wave-01-fixture/continuation.md"
 OC_AC1="AC-1 record/generic-evidence.md"
-POC="$(mk_fixture owed-close)"; advance_to "$POC" 8; oc_rows "$POC"
+POC="$(co_fixture owed-close)"; advance_to "$POC" 8; oc_rows "$POC"
 expect_eq "OC-0 precondition: the session is bound, the close row is the page's at step 9, and both criteria pending, owed by the close row and the close's step" \
   "0|9|pending||task=T4|pending||task=9" \
   "$LP_RC|$(oc_ask "$POC/$PLAN_REL" row T4 | sed -n 's/^step=//p')|$(oc_cell "$POC/$PLAN_REL" AC-2)|$(oc_ask "$POC/$PLAN_REL" criterion AC-2 | /usr/bin/grep '^task=')|$(oc_cell "$POC/$PLAN_REL" AC-3)|$(oc_ask "$POC/$PLAN_REL" criterion AC-3 | /usr/bin/grep '^task=')"
@@ -923,7 +923,7 @@ OC_EV0="$(oc_eval "$POC/$PLAN_REL")"
 OC_REV="$SANDBOX/oc-rev"; mkdir -p "$OC_REV" && cp -RL "$REPO_ROOT/payload" "$OC_REV/payload"; OC_W="$REPO_ROOT/payload/scripts/lib/walls.sh"
 sed '/^matrix_row_deferred() {/,/^}/ s/^  local n="\${3%\[ab\]}"$/&; return 1/' "$OC_W" > "$OC_REV/payload/scripts/lib/walls.sh"
 expect_eq "OC-1c0 the copy's deferral differs from the plugin's in one line" "1" "$(diff "$OC_W" "$OC_REV/payload/scripts/lib/walls.sh" | grep -c '^>')"
-POR="$(mk_fixture owed-close-rev)"; advance_to "$POR" 8; oc_rows "$POR"
+POR="$(co_fixture owed-close-rev)"; advance_to "$POR" 8; oc_rows "$POR"
 OC_R="$REPO_ROOT"; OC_S="$SCRIPT"; REPO_ROOT="$OC_REV"; SCRIPT="$OC_REV/payload/scripts/close-out.sh"; run_close_as "$OC_SID" "$POR" run; REPO_ROOT="$OC_R"; SCRIPT="$OC_S"
 expect_ne "OC-1c the run on that copy refuses" "0" "$CO_RC"
 expect_contains "OC-1d …on the live row, in the gate's words" "the row is live past the step that owes it" "$CO_OUT"
@@ -943,7 +943,7 @@ expect_eq "OC-3e …and a run with no act by hand has no ## Hand acts section be
   "$(grep -c '^## Hand-holds$' "$POC/$CONT_REL")|$(grep -c '^## Hand acts$' "$POC/$CONT_REL")"
 expect_eq "OC-3d …written in the act that reads the measure last, before the archive is asked: its line follows the hand-holds line and precedes archived:" "yes" \
   "$(printf '%s\n' "$CO_OUT" | awk '/^hand-holds: / { h = NR } /^matrix: AC-2 / { m = NR } /^archived: / { a = NR } END { print (h && m > h && a > m) ? "yes" : "no" }')"
-POB="$(mk_fixture owed-close-above)"; advance_to "$POB" 8; oc_rows "$POB"
+POB="$(co_fixture owed-close-above)"; advance_to "$POB" 8; oc_rows "$POB"
 OB_REC="$POB/.bionic/docs/record/wave-01-fixture"
 printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=%s\n' "$(printf 'e%.0s' $(seq 40))" "$(ro_ago 20)" >> "$OB_REC/run.log"
 printf 'run/v1|ev=hand|by=fixture|name=w-oc|what=amend|why=widen the files|at=%s\n' "$(ro_ago 5)" >> "$OB_REC/run.log"

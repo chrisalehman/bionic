@@ -3,7 +3,7 @@
 #     . "$(dirname "$0")/lib/proof-at-head-world.sh"
 # tests/proof-at-head.test.sh holds what the surfaces print over this world; pah_world stands on the close-out fixture.
 
-declare -F mk_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/close-out-fixture.sh"; } \
+declare -F co_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/close-out-fixture.sh"; } \
   || { echo "proof-at-head-world.sh: cannot load ${BASH_SOURCE[0]%/*}/close-out-fixture.sh" >&2; return 1; }
 
 # pah_world <label> <owed suites, comma-joined, or empty> <landings> -> PAH_P, PAH_PLAN, PAH_F (the whole run's head)
@@ -12,7 +12,7 @@ declare -F mk_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-
 # integration branch takes the working branch, the readings move to H and the run carries the word to merge at H.
 pah_world() {
   local label="$1" owed="$2" n="${3:-0}" p plan w k i s su c log
-  p="$(mk_fixture "$label")" || return 1
+  p="$(co_fixture "$label")" || return 1
   advance_to "$p" 8
   plan="$p/$PLAN_REL"; w="$p-wave"
   PAH_F="$(fixture_git "$p" rev-parse wave/01-fixture)"
