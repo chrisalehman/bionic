@@ -772,6 +772,7 @@ wait15() {  # <events, one a line, or ""> <row>... -> the project
   sp_at15 "$p" && printf '%s\n' "$@" >> "$p" || return 1
   while IFS= read -r e; do [ -z "$e" ] || printf 'run/v1|ev=%s|at=2026-10-20T00:%02d:00Z\n' "$e" "$((n += 1))"; done <<< "$ev" \
     >> "$d/.bionic/docs/record/wave-09-wait/run.log"
+  seal_fixture "$p" "$d/.bionic/docs/record/wave-09-wait/run.log"
   printf '%s' "$d"
 }
 wait_led() { stop_led "$1/.bionic/docs/record/wave-09-wait"; }
@@ -848,6 +849,7 @@ section "LOG: the wall reads the run's step, approval and order from its facts, 
 log_fixture() {  # <log line>... -> the project
   local d; d="$(s9_fixture)"
   mkdir -p "$d/.bionic/docs/record/wave-09-fixture"; printf '%s\n' "$@" > "$d/.bionic/docs/record/wave-09-fixture/run.log"
+  seal_fixture "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md" "$d/.bionic/docs/record/wave-09-fixture/run.log"
   printf '%s' "$d"
 }
 LOG_FACTS=('run/v1|ev=step|n=4|at=2026-11-01T00:00:01Z' 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:02Z')
@@ -861,6 +863,7 @@ expect_contains "LOG2 meta: under the order the wall read a live ledger and foun
   "$(stop_led "$LOG_D2/.bionic/docs/record/wave-09-fixture" | tail -1)"
 expect_eq "LOG3 …so the turn ends: the order the log alone holds stands" "" "$(verdict_of)"
 printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-01T00:00:03Z\n' >> "$LOG_D1/.bionic/docs/record/wave-09-fixture/run.log"
+seal_fixture "$LOG_D1/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md" "$LOG_D1/.bionic/docs/record/wave-09-fixture/run.log"
 s7_fire "$LOG_D1" "$LOG_TX"
 expect_eq "LOG4 a cancel the log appends after LOG1's approval leaves no row ready: the turn ends unrefused" "|" \
   "$(verdict_of)|$(s9_headline)"

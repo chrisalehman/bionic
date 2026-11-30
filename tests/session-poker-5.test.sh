@@ -429,6 +429,7 @@ expect_eq "NR-5 the control: T4 ready and nothing launched, the wall refuses the
 expect_contains "NR-5b …naming T4 alone" "ready with room: T4 " "$(s31_reason)"
 
 printf 'run/v1|ev=dispatch|row=T4|name=implementor|at=2026-10-04T00:30:00Z\n' >> "$NR_LOG"
+seal_fixture "$NR_P" "$NR_LOG"
 forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_contains "NR-6 precondition: the waits still print" "poker: WAIT T1 — approval:D3" "$OUT"
 expect_eq "NR-6b …and no row is offered" "" "$(nr_fill)"
@@ -438,6 +439,7 @@ expect_contains "NR-7b …and no row was ready" "|ready=|" "$(nr_led)"
 expect_eq "NR-7c the wall ends the turn" "" "$(s31_decision)"
 
 printf 'run/v1|ev=%s|at=%s\n' 'cancel|of=dispatch|row=T4|name=implementor' 2026-10-19T23:59:00Z 'order|act=given|said=hold the fleet while I read' 2026-10-20T00:00:00Z >> "$NR_LOG"
+seal_fixture "$NR_P" "$NR_LOG"
 forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_contains "NR-8 under an open order the tick says so, quoting the words" \
   "no FILL — an order of the user stands: given 2026-10-20T00:00:00Z \"hold the fleet while I read\"" "$OUT"
@@ -445,6 +447,7 @@ expect_eq "NR-8b …and offers no row" "" "$(nr_fill)"
 s31_stop "$RNR" "$(s31_transcript "$RNR" "carry on")"
 expect_eq "NR-8c …and the wall ends the turn" "" "$(s31_decision)"
 printf 'run/v1|ev=order|act=lifted|said=hold the fleet while I read|at=2026-10-20T00:30:00Z\n' >> "$NR_LOG"
+seal_fixture "$NR_P" "$NR_LOG"
 forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_eq "NR-9 the control: the order lifted, T4 is offered again" "poker: FILL T4" "$(nr_fill)"
 
@@ -578,6 +581,7 @@ for ex_r in "$EX_OWN structure w-rev" "$EX_CARRIED adversarial w-adv"; do set --
 for ex_i in 1 2 3; do
   printf 'run/v1|ev=finding|ref=%s#%s|to=fix|by=Dana|words=fix it in this wave|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$EX_OWN" "$ex_i"
 done >> "$(plan_fixture_log "$PEX")"
+seal_fixture "$PEX" "$(plan_fixture_log "$PEX")"
 ex_add() {
   ta_add "$REX" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"
 }
@@ -634,7 +638,7 @@ section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the w
 # one is taken on words no prompt the person typed holds, or on a prompt a program sent (said_as sdk).
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init ); git -C "$RAB" config user.name "Dana Fixture"
-PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"
+PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_k() { log_untag < "$RAB/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
