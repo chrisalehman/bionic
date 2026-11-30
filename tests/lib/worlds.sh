@@ -58,7 +58,15 @@ world_relocate() (  # <old> <new>
     top="${g%/.git}"
     set --
     while IFS= read -r w; do
-      case "$w" in "worktree $old"/*) [ ! -d "$new${w#"worktree $old"}" ] || set -- "$@" "$new${w#"worktree $old"}" ;; esac
+      case "$w" in "worktree $old"/*)
+        # git repairs only a folder that is there; a gone one keeps its record, pointed at the copy as its build's is.
+        if [ -d "$new${w#"worktree $old"}" ]; then set -- "$@" "$new${w#"worktree $old"}"
+        else
+          for a in "$g"/worktrees/*/gitdir; do
+            [ "$(cat "$a" 2>/dev/null)" != "${w#worktree }/.git" ] || printf '%s/.git\n' "$new${w#"worktree $old"}" > "$a" || exit 1
+          done
+        fi ;;
+      esac
     done <<EOF
 $(git -C "$top" worktree list --porcelain 2>/dev/null)
 EOF
