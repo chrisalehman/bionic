@@ -85,6 +85,14 @@ expect_eq "1j: the printed line names the moved path (what Step 9's archived: li
 expect_eq "1k: fails-when discriminates — a copy-not-move would leave 1g false; it is true" \
   "no" "$([ -d "$P1/.bionic/docs/plans/epic-01" ] && echo yes || echo no)"
 
+# fails-when: the archived plan reads open at step 0 (no origin arm in reader_record), or reads its log lost with the origin standing.
+ARCHED="$DEST1/plans/epic-01/wave-01.plan.md"
+step_of() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1" step 2>&1 | paste -sd' ' -; }
+expect_eq "1l: the archived plan reads its own log through the origin file: step 9, delivered" "n=9 state=delivered" "$(step_of "$ARCHED")"
+mv "$HOME/bionic-archive/p1/origin" "$SANDBOX/p1.origin"
+expect_eq "1m: with the origin removed the archived plan reads unlogged, never open" "state=unlogged" "$(step_of "$ARCHED")"
+mv "$SANDBOX/p1.origin" "$HOME/bionic-archive/p1/origin"
+
 section "2 — AC-C.2: a wave inside an OPEN epic moves nothing"
 
 P2="$(new_project p2)"
