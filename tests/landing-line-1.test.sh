@@ -990,6 +990,15 @@ t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"
 expect_eq "WINDOW-1f …and a second amend of one agent for one reason at another time is a second act" \
   "$(printf '%s\n' "$WW_1D" | sed 's/total=12/total=13/; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 
+RW5="$(ll_world)"
+printf 'run/v1|ev=hand|what=bypass|act=ran the gate by hand|by=fixture|why=the gate was down|at=2026-10-20T12:00:00Z\n' >> "$(ll_log "$RW5")"
+printf 'run/v1|ev=hand|what=end|why=stop the run|session=fixture|at=2026-10-20T12:10:00Z\n' >> "$(ll_log "$RW5")"
+expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-runs=1, and total=2" \
+  "hand-holds: total=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "$(ww_hh "$RW5" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
+expect_contains "WINDOW-4a …and a window that closes before both reads neither" \
+  "hand-holds: total=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
+
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
 { ww_pub T1 queue 2026-10-20T11:00:00Z; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
 ww_dec 2026-10-20T10:00:00Z decline >> "$WW_RD4/run.log"
