@@ -1,9 +1,9 @@
 #!/bin/bash
 # tests/close-out-5.test.sh — payload/scripts/close-out.sh, part 5 of 6: the CARRY section alone.
 #
-# THE SUITE IS SIX PARTS: one close-out.test.sh outran the suite bar, so it runs as parts cut at section boundaries,
-# and the two longest were cut again by the seconds of one run: CARRY left close-out-2 for this part.
-# Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
+# The suite is six parts: one close-out.test.sh outran the suite bar, so it runs as parts cut at section boundaries;
+# CARRY is this part alone. Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh,
+# sourced below after the framework.
 #
 # Usage: bash tests/close-out-5.test.sh
 
@@ -16,19 +16,14 @@ set -uo pipefail
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "CARRY — wave-28 T17 (AC-8.7, D21): close-out writes every open deferral, with its sentence, under ## Deferrals of the continuation"
-# A deferral is held to its debts: an older plan carries one `deferred:` line per finding the table
-# defers, its sentence as ` stated="<sentence>"` (a run now writes both as finding events), and
-# close-out carries each into the continuation, in the one form the next wave's Step 1 card reads:
+# A deferral is held to its debts: an older plan carries one `deferred:` line per finding the table defers, its
+# sentence as ` stated="<sentence>"`, and close-out carries each into the continuation, in the one form the next
+# wave's Step 1 card reads:
 #
 #   deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 #
-# in the plan's order, `-` for a deferral with no sentence, a `"` or a `\` in a sentence written
-# `\"` and `\\` as the plan holds it. The heading is written whether or not there is anything under
-# it, so a continuation that reports no deferral differs from one written before the heading existed.
-# CARRY_REC: hoisted to tests/close-out.prelude.sh (a later part reads it)
-# carry_plant: hoisted to tests/close-out.prelude.sh (a later part reads it)
-# carry_section: hoisted to tests/close-out.prelude.sh (a later part reads it)
-# CARRY_W: hoisted to tests/close-out.prelude.sh (a later part reads it)
+# in the plan's order, `-` for a deferral with no sentence, a `"` or a `\` in a sentence written `\"` and `\\` as the
+# plan holds it. The heading is written whether or not there is anything under it.
 CARRY_Q1='Said \"go\" \\ now | here'   # the sentence: Said "go" \ now | here, as the plan holds it
 PC="$(mk_fixture carry1)"; advance_to "$PC" 8
 carry_plant "$PC" \
@@ -64,8 +59,7 @@ mkdir -p "$PH/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n' > "$PH/$CONT_REL"
 run_close "$PH" run
 expect_eq "CARRY-12 a continuation that already carries the heading: run exits 0" "0" "$CO_RC"
-# wave-28 T50 (A-orch-74) supersedes A-T17.6's "with the heading, never touched": the merge adds the run's
-# own line it lacks under the heading, after the line a person wrote there, which stays
+# the merge adds the run's own line it lacks under the heading, after the line a person wrote there, which stays
 
 # check never writes it, and names what run would carry
 PK="$(mk_fixture carry5)"; advance_to "$PK" 8
@@ -77,7 +71,7 @@ expect_eq "CARRY-14 check exits 0 and writes no continuation" "0|no" \
 # the mutation arm: a doctored copy of close-out.sh with the heading dropped from the template
 CARRY_MUT="$(mktemp -d "${TMPDIR:-/tmp}/close-out-carry-mut.XXXXXX")"
 mkdir -p "$CARRY_MUT/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$CARRY_MUT/scripts/lib"
-ln -s "$REPO_ROOT/payload/scripts/card.sh" "$CARRY_MUT/scripts/card.sh"   # close-out reads the inherited deferrals through it (T43)
+ln -s "$REPO_ROOT/payload/scripts/card.sh" "$CARRY_MUT/scripts/card.sh"  # close-out reads the inherited deferrals through it
 sed "s/printf '## Deferrals/printf '## Carried over/" "$SCRIPT" > "$CARRY_MUT/scripts/close-out.sh"
 expect_eq "CARRY-mut0 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
   "$(diff "$SCRIPT" "$CARRY_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
@@ -91,15 +85,12 @@ expect_eq "CARRY-mut1 the doctored run still closes and writes its continuation 
 rm -rf "$CARRY_MUT"
 
 
-# CARRY, continued — wave-28 T43 (AC-8.10, D21): what the run inherited and did not settle is carried
-# The run's requirements file disposes of the deferrals the newest continuation under the docs root
-# carries (never the run's own), under
-# `## Inherited deferrals`: `adopted: <id> as REQ-<n>`, `again: <id>`, `closed: <id> <reason>`.
-# Close-out writes, after this run's own lines, every inherited line deferred again and every one the
-# requirements file did not dispose of, each as the old continuation wrote it, its `from=` kept. An
-# adopted or a closed one is not carried. The reading is card.sh's (`card.sh inherited <plan>`), the
-# one the Step 1 card listed them from.
-# CARRY_PREV: hoisted to tests/close-out.prelude.sh (a later part reads it)
+# CARRY, continued: what the run inherited and did not settle is carried. The run's requirements file disposes of the
+# deferrals the newest continuation under the docs root carries (never the run's own), under `## Inherited
+# deferrals`: `adopted: <id> as REQ-<n>`, `again: <id>`, `closed: <id> <reason>`. Close-out writes, after this run's
+# own lines, every inherited line deferred again and every one the requirements file did not dispose of, each as the
+# old continuation wrote it, its `from=` kept; an adopted or a closed one is not carried. The reading is card.sh's
+# (`card.sh inherited <plan>`), the one the Step 1 card listed them from.
 CARRY_PR="record/$CARRY_PREV/read-adversarial-p2.md"
 CARRY_P1="deferred: $CARRY_PR#1 S2 off \"deferred again\" stated=\"Kept \\\"as is\\\".\" from=$CARRY_PREV"
 CARRY_P2="deferred: $CARRY_PR#2 S3 on \"left undisposed\" stated=\"-\" from=$CARRY_PREV"
@@ -160,8 +151,8 @@ run_close "$PL" run
 expect_eq "CARRY-21 an existing continuation without the heading: the again line is appended under it" \
   "0|$CARRY_P1" "$CO_RC|$(carry_section "$PL/$CONT_REL")"
 
-# check says what run will do (read-structure-p15 #2): over an existing continuation with no heading,
-# check names the append, and run then performs it; over one with the heading, both leave it
+# check says what run will do: over an existing continuation with no heading, check names the append, and run then
+# performs it; over one with the heading, both leave it
 PV="$(mk_fixture carry11)"; advance_to "$PV" 8
 carry_plant "$PV" "deferred: $CARRY_REC#1 S2 off \"appended\""
 mkdir -p "$PV/${CONT_REL%/*}"
@@ -174,8 +165,8 @@ printf '# continuation — hand written\n\n## Deferrals\n' > "$PW/$CONT_REL"
 run_close "$PW" check
 expect_absent "CARRY-22d …and names no append" "appends the ## Deferrals" "$CO_OUT"
 
-# a ## Deferrals inside a code fence of an existing continuation is an example, not the section: the
-# section is still appended (read-adversarial-p15 #4)
+# a ## Deferrals inside a code fence of an existing continuation is an example, not the section: the section is
+# still appended
 PF="$(mk_fixture carry13)"; advance_to "$PF" 8
 carry_plant "$PF" "deferred: $CARRY_REC#1 S2 off \"behind a fence\""
 mkdir -p "$PF/${CONT_REL%/*}"
@@ -185,9 +176,8 @@ carry_section_unfenced() { awk '/^```/ { f = !f; next } f { next } /^## / { s = 
 expect_eq "CARRY-23 an existing continuation whose only ## Deferrals is fenced: run appends the section, its deferral under it" \
   "0|deferred: $CARRY_REC#1 S2 off \"behind a fence\" stated=\"-\" from=$CARRY_W" "$CO_RC|$(carry_section_unfenced "$PF/$CONT_REL")"
 
-# a continuation written by hand BEFORE Step 9 with the heading and this run's own line under it (the
-# shape steps/9.md invites) still gets what the run inherited and did not settle (wave-28 T50, AC-8.10;
-# read-adversarial-p16 #1): close-out merges, each line written once, the missing ones at the end of the
+# a continuation written by hand BEFORE Step 9 with the heading and this run's own line under it still gets what the
+# run inherited and did not settle: close-out merges, each line written once, the missing ones at the end of the
 # section; check names what run will add, and says "left as it stands" only when nothing would be added
 CARRY_OWN="deferred: $CARRY_REC#1 S2 off \"this run's own\" stated=\"-\" from=$CARRY_W"
 PX="$(mk_fixture carry14)"; advance_to "$PX" 8
@@ -265,7 +255,7 @@ carry_req "$PQ" "again: $CARRY_PR#1"
 CARRY_MRC=$?
 rm -rf "$CARRY_MUT"
 
-# the merge's mutation arm (T50): a doctored copy of close-out.sh whose merge writes nothing
+# the merge's mutation arm: a doctored copy of close-out.sh whose merge writes nothing
 CARRY_MUT="$(mktemp -d "${TMPDIR:-/tmp}/close-out-merge-mut.XXXXXX")"
 mkdir -p "$CARRY_MUT/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$CARRY_MUT/scripts/lib"
 ln -s "$REPO_ROOT/payload/scripts/card.sh" "$CARRY_MUT/scripts/card.sh"

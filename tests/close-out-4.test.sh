@@ -1,8 +1,8 @@
 #!/bin/bash
 # tests/close-out-4.test.sh — payload/scripts/close-out.sh, part 4 of 6: sections §INHERITED-CONT through §ASKS-NOTHING.
 #
-# THE SUITE IS FOUR PARTS: one close-out.test.sh outran the suite bar, so it runs as
-# four suites cut at section boundaries. Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh.
+# The suite is six parts: one close-out.test.sh outran the suite bar, so it runs as suites cut at section boundaries.
+# Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh.
 #
 # Usage: bash tests/close-out-4.test.sh
 
@@ -11,7 +11,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder (cross-gate S17; wave-30 T23)
+. "$(dirname "$0")/lib/roster-row.sh"  # the shared roster-row builder
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "§INHERITED-CONT — wave-35 T10 (REQ-1 AC-1.6, A-orch-18): the continuation carries every inherited: line under its own heading; a plan with none prints none"
@@ -732,8 +732,8 @@ section "§REVIEWS-RENDERED — close-out renders the release entry's reviews fr
 # working branch's CHANGELOG.md, replacing a hand-written part or adding one before `### Known limits`, commits it as
 # close-out's own commit on that branch, and appends a `published` event of the part naming the commit to the run's
 # log, so the branch holds no commit the log does not name. `check` says what `run` would do and writes
-# nothing. A plan naming no `release:` gets no part and no commit. A part the integrate row rendered before the pull
-# request is already listed, so close-out writes none (the rows after RV-16).
+# A plan naming no `release:` gets no part and no commit. A part the integrate row rendered before the pull
+# request is already listed, so close-out writes none.
 # FIXTURE FIDELITY: mk_fixture's plan and branches; the release entry is committed on the working branch and merged
 # into main, as a release row's landing and the merge bring it; the failed review and the waiver are events written by
 # the proof library's writers (`proof_event` and `proof_waiver_event`, which `proof-add` and `waive` call) with the
@@ -947,7 +947,7 @@ section "§TWO-LINES — check gives one answer for the plan as it stands and th
 # cleans, so the plan as it stands and the plan close-out would write are judged on the same facts. Without the verdict
 # the moved finding is still to fix, the flag derives fail, and both lines refuse.
 # fails-when: payload/scripts/close-out.sh check prints the preflight's ok under another wording, so the second line is not
-# the one the first is paired with (TL-2).
+# the one the first is paired with.
 tl_world() {  # <name> -> the project built as above, echoed
   local p rec h
   p="$(mk_fixture "$1")"; advance_to "$p" 8

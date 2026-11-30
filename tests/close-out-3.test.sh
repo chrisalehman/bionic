@@ -1,8 +1,7 @@
 #!/bin/bash
 # tests/close-out-3.test.sh — payload/scripts/close-out.sh, part 3 of 6: sections §HAND-HOLDS through DEBT-LINES.
 #
-# THE SUITE IS SIX PARTS: one close-out.test.sh outran the suite bar, so it runs as parts cut at section boundaries,
-# and the two longest were cut again by the seconds of one run: RUNS through §REG left this part for close-out-6.
+# The suite is six parts: one close-out.test.sh outran the suite bar, so it runs as parts cut at section boundaries.
 # Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
 #
 # Usage: bash tests/close-out-3.test.sh
@@ -22,13 +21,11 @@ section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count i
 # lib/proof.sh's writers), and a prose line saying `by-hand` counts nothing. A roster row's `amended=`, `held=`,
 # `extended=` or `adopted_from=` with no event beside it is no act, and the tmp wipe that takes the rosters takes nothing
 # the line counts.
-# HH_GATE: hoisted to tests/close-out.prelude.sh (a later part reads it)
 HH_C="$(printf 'd%.0s' $(seq 40))"
 # The report reads from the last build landing, the second build row's at 10:40, so the decline, the lift, the 10:00
 # amend and that row's own hand landing fall before the window.
 HH_WANT="hand-holds: total=7 · by-hand=0 · stop-runs=1 · declines=0 · lifts=0 · amends=1 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
 HH_ALL="hand-holds: total=11 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
-# hh_report: hoisted to tests/close-out.prelude.sh (a later part reads it)
 # hh_plant <project> -> one use of every verb, and the prose that must count for nothing
 hh_plant() {
   local p="$1" plan="$1/$PLAN_REL" rec="$1/.bionic/docs/record/wave-01-fixture" h w
@@ -128,7 +125,7 @@ expect_eq "HH-13a precondition: the run's log holds one stop-run and one publish
 run_close "$PHS" check
 expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
   "hand-holds: total=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
-# T33 (critic-adversarial #5): an existing continuation.md is merged into, never overwritten. The
+# an existing continuation.md is merged into, never overwritten. The
 # hand-holds line goes under ## Hand-holds (the section appended after ## Deferrals when absent), a line already
 # there is never written twice, and the person's own text is untouched. Run twice: the line is there once.
 PHE="$(mk_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
@@ -242,9 +239,7 @@ section "DEBT-CARD — wave-30 T22 (AC-11.4, AC-11.2; D2, P2): the release card 
 #   debt: <concept> <kind> "<sites>" touches=<N> raised-by=<record> from=<wave name>
 #
 # fails-when: the card omits the line or prints a count of items; the continuation omits an unburned item.
-# FIXTURE FIDELITY: the debts are planted as the events `session-poker.sh debt` writes (session-poker-4
-# §DEBT-LEDGER pins the shape against the verb).
-# debt_plant: hoisted to tests/close-out.prelude.sh (a later part reads it)
+# FIXTURE FIDELITY: the debts are planted as the events `session-poker.sh debt` writes (session-poker-4 §DEBT-LEDGER pins the shape against the verb).
 PDB="$(mk_fixture debtcard1)"; advance_to "$PDB" 8
 debt_plant "$PDB"
 run_close "$PDB" check
@@ -279,13 +274,12 @@ run_close "$PDE" run
 expect_eq "DEBT-CARD-10 run over a written continuation exits 0" "0" "$CO_RC"
 
 section "DEBT-RECARRY — wave-30 T23 (A-orch-44; AC-11.2): an inherited debt line the run's ledger does not hold is carried again"
-# A continuation's `debt:` lines reach the next run's ledger only through `debt adopt`, and
-# `card.sh inherited` withholds them so an adopted item is not written twice. So an item nobody
-# adopted was dropped at the next close-out. Now close-out carries each inherited debt line as written,
-# its from= kept, unless the run's ledger holds its concept and kind: then the ledger's own line carries
-# it (unburned) or nothing does (burned). fails-when: an unadopted item is dropped, or an adopted one is
-# carried twice. FIXTURE FIDELITY: the predecessor's lines are in close-out's own carry shape (the printf
-# docs-pins W30-L4b holds), and the ledger is debt_plant's, the shape `session-poker.sh debt` writes.
+# A continuation's `debt:` lines reach the next run's ledger only through `debt adopt`, and `card.sh inherited`
+# withholds them so an adopted item is not written twice. Close-out carries each inherited debt line as written, its
+# from= kept, unless the run's ledger holds its concept and kind: then the ledger's own line carries it (unburned) or
+# nothing does (burned). fails-when: an unadopted item is dropped, or an adopted one is carried twice. FIXTURE
+# FIDELITY: the predecessor's lines are in close-out's own carry shape, and the ledger is debt_plant's, the shape
+# `session-poker.sh debt` writes.
 RC_FROM="from=$CARRY_PREV"
 RC_HELD="debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=2 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
 RC_PAID="debt: log_shim one-case-abstraction \"lib/c.sh:3\" touches=1 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
@@ -308,9 +302,7 @@ $RC_LOOSE" "$(carry_section "$PRC/$CONT_REL" | /usr/bin/grep '^debt: ')"
 expect_absent "DEBT-RECARRY-3 …the inherited line whose concept and kind the ledger holds is not carried twice" \
   "touches=2 raised-by=record/$CARRY_PREV/critic-structure.md" "$(carry_section "$PRC/$CONT_REL")"
 expect_absent "DEBT-RECARRY-4 …nor the one the ledger burned" "log_shim" "$(carry_section "$PRC/$CONT_REL")"
-# THE RECORD TEMPLATE SAYS REGRESSION: the continuation close-out writes asks the
-# orchestrator for the regression's result, in the word the doctrine uses.
-# WAVE-33 T8: the result is no longer asked for, it is written, from the floor's proof line, in the same word.
+# The continuation close-out writes carries the regression's result, written from the floor's proof line, in the word the doctrine uses.
 expect_absent "REG-1b …and never calls it the floor's result" "floor result" "$(cat "$PRC/$CONT_REL" 2>/dev/null)"
 # no ledger at all: every inherited debt line is carried, in its order
 PRN="$(mk_fixture debtrecarry2)"; advance_to "$PRN" 8
@@ -329,8 +321,8 @@ section "DEBT-LINES — wave-36 T13 (D13; REQ-7 AC-7.8; A-orch-1): close-out car
 # named; `check` says it would refuse. Corrected, the line is carried, and the next run's `card.sh step1`
 # over the continuation renders it instead of refusing. fails-when: the continuation carries the
 # unparseable line, or the next run's Step-1 card is refused on it.
-# FIXTURE FIDELITY: the debts are debt_plant's, the events `session-poker.sh debt` writes, with one
-# item's source field written by hand, as an earlier run's two hole lines were.
+# FIXTURE FIDELITY: the debts are debt_plant's, the events `session-poker.sh debt` writes, with one item's source
+# field written by hand.
 DL_BAD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
 DL_GOOD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md#A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
 PDL="$(mk_fixture debtlines1)"; advance_to "$PDL" 8

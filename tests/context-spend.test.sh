@@ -1,30 +1,14 @@
 #!/bin/bash
-# Tests for the CONTEXT-SPEND instrument.
+# Tests for the CONTEXT-SPEND instrument (`stop_context_spend`, payload/scripts/lib/stop.sh, run by hooks/stop.sh).
 #
-# WHY THIS FILE EXISTS AT ALL.
-# This suite is the BASELINE the fold is
-# proven against: it was committed GREEN against the unmerged `hooks/context-spend.sh`
-# and is re-pointed here, unchanged in count, at `hooks/stop.sh` — which runs this
-# instrument as `stop_context_spend` (payload/scripts/lib/stop.sh).
+# The instrument appends one line per SDLC step boundary to `$HOME/.claude/logs/<slug>/sdlc-audit.md`, outside every
+# consuming project tree, and is otherwise SILENT: it never refuses and never writes stdout, because a Stop hook's
+# stdout can carry a block payload. Its event guard is load-bearing: one process is registered on Stop AND
+# SubagentStop, and without the guard every teammate landing would record a boundary.
 #
-# WHAT THE INSTRUMENT PROMISES (hooks/context-spend.sh header). One line per SDLC
-# step boundary, appended to `$HOME/.claude/logs/<slug>/sdlc-audit.md` — outside
-# every consuming project tree, incident 0001 — and otherwise SILENCE. It never
-# refuses and it never writes stdout, because a Stop hook's stdout can carry a block
-# payload.
-#
-# The event guard is load-bearing because the four hooks are one process
-# registered on Stop AND SubagentStop (REQ-1f (iv), ADR-004): without the event guard
-# the instrument would start recording step boundaries on every teammate landing, a
-# thing it has never done.
-#
-# ACCELERATED, NEVER SLEPT. A step boundary is manufactured by seeding the state file
-# through the hook itself and then appending a step event to the run's log — the boundary
-# detector is a file diff, so nothing here waits on a clock.
-#
-# FAKE $HOME, ALWAYS. `audit_path` is `$HOME`-rooted by incident 0001, so every
-# fixture carries its own HOME and the runner's real `~/.claude/logs` is never
-# touched. §4 asserts the write landed inside the fixture HOME and nowhere else.
+# Accelerated, never slept: a boundary is manufactured by seeding the state file through the hook and appending a step
+# event to the run's log (the detector is a file diff). Fake $HOME always: `audit_path` is $HOME-rooted, so every
+# fixture carries its own HOME; §4 asserts the write landed inside it.
 #
 # Usage: bash tests/context-spend.test.sh
 
@@ -35,16 +19,13 @@ set -uo pipefail
 # The one bound-marker builder: make_env binds its session.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
-# THE SEAM (S18 precedent, tests/patrol-revive.test.sh:42). Named so that T12's merge
-# re-points this whole suite at hooks/stop.sh by setting one variable, and so that the
-# differential can drive the ORIGINAL out of a scratch directory.
+# The seam: one variable names the hook driven, so the suite can be re-pointed or run against a copy.
 HOOK="${BIONIC_CONTEXT_SPEND_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
 
 command -v jq >/dev/null 2>&1 || { echo "context-spend: jq absent — suite cannot run"; exit 1; }
 
-# THE SUITE IS NOT ALLOWED TO BE VACUOUS. Nine of the assertions below read "rc 0 and
-# nothing appended", which is exactly what a MISSING hook produces. Prove the subject
-# exists and parses before any of it runs (.claude/rules/test-harness.md, "Anti-vacuity").
+# Not vacuous: nine assertions read "rc 0 and nothing appended", which a MISSING hook also produces, so the subject is
+# proved to exist and parse first.
 [ -f "$HOOK" ] || { echo "context-spend: no hook at $HOOK — suite refuses to run"; exit 1; }
 bash -n "$HOOK" || { echo "context-spend: $HOOK does not parse — suite refuses to run"; exit 1; }
 
@@ -53,11 +34,8 @@ OTHER_SID="11111111-2222-3333-4444-555555555555"
 
 # fixture builders
 
-# slug_for — `audit_path`'s own spelling, reproduced here for the one reason
-# tests/canonical-sdlc-evidence-gate.test.sh:54 reproduces it: the fixture has to
-# name the file it expects BEFORE the hook writes it. Byte-identical to
-# hooks/context-spend.sh's `audit_path` body (basename sanitised, cksum of the
-# absolute path).
+# slug_for: `audit_path`'s own spelling (basename sanitised, cksum of the absolute path), byte-identical to
+# hooks/context-spend.sh, because the fixture must name the file before the hook writes it.
 slug_for() {  # <project root> -> <basename>-<cksum>
   local base sum
   base=$(basename "$1" | sed 's/[^A-Za-z0-9._-]/-/g')
@@ -69,21 +47,13 @@ audit_file_for() {  # <fake home> <project root> -> the path the hook will appen
   printf '%s/.claude/logs/%s/sdlc-audit.md' "$1" "$(slug_for "$2")"
 }
 
-# A scratch project: an ENGAGED session, one OPEN run, and a plan page at 15 whose
-# run's log names a step. No git repository — `project_root` answers at the nearest
-# ancestor carrying `.bionic/`, which is this directory itself.
-#
-# The engagement marker BINDS the session to that plan.
-# An empty marker is the unbound shape, and an unbound session's newest-plan fallback is
-# announced and never acted on: the instrument records nothing for it. §6 drives that
-# state on purpose, so the fixture's binding state is deliberate and not incidental.
+# A scratch project: an ENGAGED session, one OPEN run, and a plan page at 15 whose run log names a step. No git
+# repository: `project_root` answers at the nearest ancestor carrying `.bionic/`. The engagement marker BINDS the
+# session to the plan; an empty marker is the unbound shape, which §6 drives on purpose.
 make_env() {  # [step] -> project dir on stdout
   local dir step
-  # RESOLVED (`pwd -P`), because `mktemp -d` hands back a path under /var, which is a
-  # symlink to /private/var on this platform, and `project_root` answers with the
-  # PHYSICAL path. The audit file's slug is a cksum OF THAT PATH, so a fixture holding
-  # the /var spelling would compute a different slug than the hook writes and every
-  # append assertion below would read an empty file and call it silence.
+  # RESOLVED (`pwd -P`): `mktemp -d` gives /var, a symlink to /private/var, `project_root` answers the physical path,
+  # and the audit slug is a cksum of it.
   dir=$(cd "$(mktemp -d)" && pwd -P)
   step="${1:-4}"
   mkdir -p "$dir/.bionic/tmp" "$dir/.bionic/docs/plans" "$dir/.bionic/docs/record/wave-01"
@@ -93,18 +63,16 @@ make_env() {  # [step] -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# THE RUN'S STEP, one more step event in its log. This is the whole boundary mechanism: the
-# state file holds the step the last Stop saw, the run holds the step this Stop
-# sees, and a difference between them is the boundary.
+# The run's step: one more step event in its log. The state file holds the step the last Stop saw; a difference from
+# the run's is the boundary.
 set_step() {  # <project> <step>
   printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$2" "$2" >> "$1/.bionic/docs/record/wave-01/run.log"
 }
 
 make_home() { ( cd "$(mktemp -d)" && pwd -P ); }
 
-# A transcript whose LAST assistant entry carries `.message.usage`. Occupancy is
-# input + cache_creation + cache_read (the hook's own sum), so the three fields are
-# written separately and the expected total is the caller's to compute.
+# A transcript whose LAST assistant entry carries `.message.usage`; occupancy is input + cache_creation + cache_read,
+# so the caller computes the total.
 write_transcript() {  # <file> <input> <cache_creation> <cache_read> [model]
   jq -nc --arg m "${5:-claude-opus-5}" \
      --argjson i "$2" --argjson cc "$3" --argjson cr "$4" \
@@ -125,12 +93,9 @@ HOOK_OUT=""
 HOOK_RC=0
 HOOK_ERR=""
 
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD (tests/patrol-revive.test.sh:134, A-probe-2).
-# The session key comes from lib/session.sh, environment first, and both the engagement
-# marker and the state file are keyed by it — so a driver that left the runner's own id
-# in the environment would have this instrument measuring a session the fixture never
-# created. CLAUDE_PROJECT_DIR is blanked for the matching reason: it is rung 1 of the one
-# cwd ladder, and the runner's own value would outrank the fixture's `.cwd`.
+# The environment agrees with the payload: the session key comes from lib/session.sh, environment first, so a driver
+# leaving the runner's id would measure a session the fixture never made; CLAUDE_PROJECT_DIR is blanked because it
+# outranks the fixture's `.cwd`.
 fire() {  # <project> <fake home> <transcript> [session] [event] [stop_hook_active]
   HOOK_OUT=$(env HOME="$2" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="${4:-$SID}" \
     bash "$HOOK" <<< "$(stdin_for "$1" "$3" "${4:-$SID}" "${5:-Stop}" "${6:-false}")" \
@@ -139,9 +104,8 @@ fire() {  # <project> <fake home> <transcript> [session] [event] [stop_hook_acti
   HOOK_ERR=$(cat "$CS_ERRFILE" 2>/dev/null)
 }
 
-# fire_raw — an arbitrary payload, for the malformed cases. The session key is read
-# back out of the payload where there is one, so a payload carrying no session id
-# drives the hook with no key in the environment either.
+# fire_raw: an arbitrary payload for the malformed cases; the session key is read back out of the payload, so a
+# payload with no id drives the hook with no key in the environment.
 fire_raw() {  # <fake home> <stdin json>
   local _sid
   _sid=$(printf '%s' "$2" | jq -r '.session_id // ""' 2>/dev/null) || _sid=""
@@ -165,9 +129,7 @@ audit_last() {  # <fake home> <project> -> the last audit line, or the empty str
   tail -n 1 "$f" 2>/dev/null
 }
 
-# expect_silent — the instrument's whole failure mode, asserted as one thing: rc 0,
-# nothing on stdout (the header's hard rule — stdout can carry a block payload), and
-# not one byte appended to the audit file.
+# expect_silent: rc 0, nothing on stdout, and not one byte appended to the audit file.
 expect_silent() {  # <label> <fake home> <project>
   local n
   n=$(audit_lines "$2" "$3")
@@ -183,9 +145,7 @@ require_helpers slug_for audit_file_for make_env set_step make_home write_transc
 
 section "Group 1: the event — what this hook reads, and what it does not"
 
-# 1a: a Stop at NO boundary is silent. The first Stop a session ever takes seeds the
-# state file and says nothing: there is no earlier occupancy to take a delta against,
-# so an instrument that spoke here would be inventing its first measurement.
+# 1a: a Stop at NO boundary is silent: the first Stop seeds the state file, with no earlier occupancy to take a delta against.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 write_transcript "$CS_T" 1000 200 300
 fire "$CS_D" "$CS_H" "$CS_T"
@@ -194,10 +154,7 @@ expect_silent "1a: the first Stop of a session seeds the state and is silent" "$
 expect_true "1a: …and the seed really was written" \
   test -f "$CS_D/.bionic/tmp/context-spend.state"
 
-# 1b: [GAP CLOSED] A NON-Stop payload is silent. `stop_context_spend` opens with the
-# event guard its hook never carried, so the process that is now registered on
-# SubagentStop as well records nothing there — which is exactly the behaviour the
-# hook had when only Stop could reach it.
+# 1b: a NON-Stop payload is silent: `stop_context_spend` opens with an event guard, so SubagentStop records nothing.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 write_transcript "$CS_T" 1000 200 300
 fire "$CS_D" "$CS_H" "$CS_T"                       # seed at step 4
@@ -209,9 +166,7 @@ expect_eq "1b: [GAP CLOSED] a SubagentStop payload at a boundary appends nothing
 
 section "Group 2: re-entrancy"
 
-# 2a: a bystander session — engaged marker absent — is silent, whatever the payload
-# says. This is the consent boundary: a session that never invoked canonical-sdlc must
-# not see a refusal, an advisory, or a STATE WRITE from this hook.
+# 2a: a bystander session (engaged marker absent) is silent whatever the payload: no refusal, advisory or state write.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 rm -f "$CS_D/.bionic/tmp/engaged-$SID.state"
 write_transcript "$CS_T" 1000 200 300
@@ -220,12 +175,8 @@ expect_silent "2a: a bystander session is silent" "$CS_H" "$CS_D"
 expect_false "2a: …and no state file was written for it either" \
   test -f "$CS_D/.bionic/tmp/context-spend.state"
 
-# 2b: [GAP CLOSED] `stop_hook_active: true` is read ONCE, in hooks/stop.sh, ahead of
-# all four functions — so a re-entry Stop at a boundary now appends nothing. Nothing
-# is lost by that: §5 shows the FIRST Stop of a real pair has already moved the state
-# on, so the boundary was recorded before the re-entry ever arrived. This fixture
-# reaches the arm the only way it can be reached, with a payload that re-enters
-# WITHOUT a preceding verdict.
+# 2b: `stop_hook_active: true` is read once in hooks/stop.sh, ahead of all four functions, so a re-entry Stop at a
+# boundary appends nothing; this fixture re-enters WITHOUT a preceding verdict, the only way to reach the arm.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 write_transcript "$CS_T" 1000 200 300
 fire "$CS_D" "$CS_H" "$CS_T"                          # seed at step 4
@@ -237,9 +188,8 @@ expect_eq "2b: [GAP CLOSED] stop_hook_active true at a boundary appends nothing"
 
 section "Group 3: an engaged session at a step boundary — the one thing it says"
 
-# 3: THE LINE. Seed at step 4 with 1500 occupied, move the plan to step 5, stop again
-# with 4500 occupied: one line, attributed to the step that ENDED, carrying the delta
-# across it.
+# 3: THE LINE. Seed at step 4 with 1500 occupied, move the plan to step 5, stop with 4500: one line, attributed to
+# the step that ENDED, carrying the delta.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 write_transcript "$CS_T" 1000 200 300                 # 1500 occupied
 fire "$CS_D" "$CS_H" "$CS_T"
@@ -264,12 +214,10 @@ expect_regex "3: …in log_v11_finding's line format, timestamped UTC" \
   '^- [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z context-spend step-' \
   "$CS_LINE"
 
-# THE QUOTED LINE (R1). Written to the run's evidence stream so the report can quote a
-# real one rather than a paraphrase of the format.
+# The quoted line: written to stderr so the run's log holds a real one.
 printf 'context-spend baseline line: %s\n' "$CS_LINE" >&2
 
-# 4: THE AUDIT STREAM LIVES OUTSIDE THE PROJECT (incident 0001). $HOME-rooted, so a
-# consuming project cannot commit it whatever its .gitignore says.
+# 4: THE AUDIT STREAM LIVES OUTSIDE THE PROJECT: $HOME-rooted, so a consuming project cannot commit it.
 expect_true "4: the line landed under the fixture HOME" \
   test -f "$(audit_file_for "$CS_H" "$CS_D")"
 expect_empty "4: …and nothing named sdlc-audit.md was written inside the project" \
@@ -277,10 +225,8 @@ expect_empty "4: …and nothing named sdlc-audit.md was written inside the proje
 
 section "Group 4: idempotence — the same boundary twice"
 
-# 5: THE SAME BOUNDARY, TWICE. The second Stop reads the state the first one wrote,
-# finds the same step, and says nothing. This is what has made the missing
-# `stop_hook_active` guard harmless in production, and it is asserted directly rather
-# than argued: one line, not two.
+# 5: THE SAME BOUNDARY, TWICE: the second Stop reads the state the first wrote, finds the same step and says nothing:
+# one line, not two.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 write_transcript "$CS_T" 1000 200 300
 fire "$CS_D" "$CS_H" "$CS_T"
@@ -295,9 +241,8 @@ expect_eq "5: the SAME boundary a second time appends nothing — still one line
   "1" "$(audit_lines "$CS_H" "$CS_D")"
 expect_status "5: …and the repeat Stop exits 0" "0" "$HOOK_RC"
 
-# 6: A SESSION SWITCH RE-SEEDS rather than diffing against another session's
-# occupancy. Two concurrent sessions on one plan must never take a delta against each
-# other; the state is keyed by (plan, session) and a foreign key re-seeds in silence.
+# 6: A SESSION SWITCH RE-SEEDS rather than diffing against another session's occupancy; state is keyed by
+# (plan, session), and a foreign key re-seeds in silence.
 : > "$CS_D/.bionic/tmp/engaged-$OTHER_SID.state"
 write_transcript "$CS_T" 20000 200 300
 set_step "$CS_D" 6
@@ -307,11 +252,9 @@ expect_eq "6: a second session at a boundary re-seeds instead of appending" \
 
 section "Group 6: the advisory channel"
 
-# 13: THE UNBOUND ADVISORY. An engaged-but-UNBOUND session still resolves the root's newest
-# plan, and since wave-23-fixit-1810 (REQ-1, D1) that plan is announced and never acted on:
-# lib/run.sh's one sentence goes out ONCE on stderr — never on stdout, for the header's
-# reason — and the instrument records nothing, across a real step boundary. The bound
-# control on the same boundary records its line, so the silence is the binding's doing.
+# 13: THE UNBOUND ADVISORY. An engaged-but-UNBOUND session resolves the root's newest plan, which is announced and
+# never acted on: lib/run.sh's one sentence goes ONCE on stderr, never stdout, and nothing is recorded across a real
+# boundary. The bound control on the same boundary records its line, so the silence is the binding's.
 CS_D=$(make_env 4); CS_H=$(make_home); CS_T=$(mktemp)
 unbound_marker "$CS_D" "$SID" empty
 write_transcript "$CS_T" 1000 200 300
