@@ -25,8 +25,10 @@ set +x +v
 #   6. the copies: payload/scripts/one-reader-check.sh over `git archive` of BIONIC_CHECK_HEAD; a pass prints one
 #      `one-reader:` line.
 #   7. the two sizes: executable and comment characters, each against its ceiling (BIONIC_CHECK_RELEASE's number; the
-#      release SIZE_BUDGET names raises the executable one). A pass prints `size: executable <n>/<r>[+<budget>] · room
-#      <n> · comment <n>/<r> · room <n>`.
+#      room raises the executable one: the first number in the words of the latest `size-room` approval in the log of
+#      the newest open run under BIONIC_CHECK_PROJECT, read by `card.sh size-room`; none, or unreadable, is 0). A pass
+#      prints `size: executable <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end
+#      `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
 # A mismatch prints ONE line naming both versions, exit 1. A missing list path, a list that is no file, and a pair that
@@ -299,26 +301,33 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
 fi
-SIZE_BUDGET="v2.3.0 15/1000"
+# size_room -> `<n> <who>` of the newest open run's size-room approval, through the card's one reader; `0` when none.
+size_room() {
+  local top r
+  top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
+  r="$(set +u; . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && open_runs "$top" 2>/dev/null | head -n 1)" \
+    && [ -n "$r" ] && r="$(cd "$top" && bash "$HERE/../../payload/scripts/card.sh" size-room "$r" 2>/dev/null)" || r=0
+  case "${r%% *}" in ''|*[!0-9]*) r=0 ;; esac
+  printf '%s\n' "$r"
+}
 size_over() {
   [ "$2" -gt "$3" ] && { [ -z "${5:-}" ] || [ "$2" -gt "$5" ]; } || return 0
-  echo "release-check: size: $1 $2/$4 · over $(( $2 - $3 )) — the landing grows it past the release at ${rel:0:12}"
+  echo "release-check: size: $1 $2/$4 · over $(( $2 - $3 )) — the landing grows it past the release at ${rel:0:12}$said"
   return 1
 }
 size_check() {
-  local x m rx rm cx xl r bx="" bm="" bad=0
+  local x m rx rm cx xl r bx="" bm="" bad=0 said=""
   [ "$head_rc" -eq 0 ] || return 0
   set -- $head_n; x="$3" m="$4"
   if [ -z "$rel" ]; then echo "size: executable $x · comment $m — no release named, so neither is held"; return 0; fi
   [ -n "$rel_n" ] || { echo "release-check: refused — size cannot count the release at $rel"; return 2; }
   set -- $rel_n; rx="$3" rm="$4"
-  set -- $SIZE_BUDGET; r="$2"
-  set -- $(git rev-parse "$rel^{commit}" "refs/tags/$1^{commit}" 2>/dev/null)
-  cx="$rx" xl="$rx"; [ "$#" -ne 2 ] || [ "$1" != "$2" ] || { cx=$(( rx + rx * $r )); xl="$rx+$(( cx - rx ))"; }
+  r="$(size_room)"; cx=$(( rx + ${r%% *} )) xl="$rx"
+  [ "$cx" -eq "$rx" ] || { xl="$rx+${r%% *}"; said="; room ${r%% *} named by ${r#* }"; }
   [ -z "$base_n" ] || { set -- $base_n; bx="$3" bm="$4"; }
   size_over executable "$x" "$cx" "$xl" "$bx" || bad=1
   size_over comment "$m" "$rm" "$rm" "$bm" || bad=1
-  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · room $(( cx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}"
+  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · room $(( cx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}$said"
   return "$bad"
 }
 rel="${BIONIC_CHECK_RELEASE:-}"
