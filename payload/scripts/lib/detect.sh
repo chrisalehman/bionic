@@ -1,20 +1,9 @@
 #!/bin/bash
-# detect.sh — machine facts, read-only (epic-17 wave-03, spec AC-3/AC-5).
+# detect.sh — machine facts, read-only. One function per fact class, and every door (doctor,
+# setup, a route's offer, remove) reads the same function: no fact has a second owner.
 #
-# WHAT THIS FILE OWNS. Every observable truth about the machine bionic is
-# running on: is the payload intact, is a dependency there and at what version,
-# does the shell rc carry the flag, is there a legacy alias block, are there
-# hook registrations still on the legacy settings channel, is this box
-# half-uninstalled. One function
-# per fact class, and every door — doctor's report, setup's action list, a
-# route's just-in-time offer, remove's teardown — reads the SAME function. A
-# second implementation of any of these is the defect the ownership table
-# exists to prevent.
-#
-# THE OUTPUT CONTRACT. One line, parseable, exit 0. Always exit 0: a fact
-# function's job is to REPORT, and "I could not tell" is a fact with a value
-# (`unknown`), not an error. Callers parse fields; they never branch on the
-# exit code. The line shapes are fixed and consumed by later tasks verbatim:
+# Each prints one parseable line and exits 0. "Could not tell" is the value `unknown`, never an
+# error, so callers parse fields and never branch on the exit code:
 #
 #   plugin: version=<v> hooks=<ok|degraded|absent>
 #   agents: state=<stock|modified|unknown> total=<n|unknown> modified=<n|unknown> names=<a.md,b.md|-> cause=<text|->
@@ -31,22 +20,9 @@
 #   dup=<bare-name> ids=<a@x>,<b@y> fix=<consolidation command>
 #   plugin:latest state=<current|lag|unknown> installed=<v|-> latest=<v|-> cause=<text|->
 #
-# `unknown` APPEARS WHERE HONESTY REQUIRES IT. Two of these values can read
-# `unknown` where the spec's table sketched only yes/no: a dependency whose
-# mechanism has no presence surface at all (the pnpm store is a cache, not an
-# install), and a count that cannot be taken because `jq` — itself one of the
-# table's own rows — is missing. The alternative is a confident wrong answer,
-# and a doctor that confidently reports a clean machine as dirty is worse than
-# one that says it could not look.
+# Nothing here writes, creates, moves or removes anything; /bionic:doctor is built on it.
 #
-# READ-ONLY IS A CONTRACT, NOT AN INTENTION. Nothing here writes, creates,
-# moves, or removes anything, and `/bionic:doctor` is built entirely on it.
-# tests/plugin-lib.test.sh used to fingerprint a fixture tree before and after
-# a full sweep to keep that true; it was deleted at 8582861 (epic-18 wave-03)
-# and nothing replaced the fingerprint wall.
-#
-# ROOTS ARE OVERRIDABLE, read at CALL time so one sourced copy can be pointed
-# at several roots in turn (the suite does exactly that):
+# Roots are read at call time, so one sourced copy can be pointed at several roots in turn:
 #
 #   BIONIC_PLUGIN_ROOT     the payload tree            ${CLAUDE_PLUGIN_ROOT} or this file's ../..
 #   BIONIC_CLAUDE_HOME     the CLI's config dir        ${CLAUDE_CONFIG_DIR:-~/.claude}
@@ -54,69 +30,24 @@
 #   BIONIC_SHELL_RC        the shell rc bionic edits   ~/.zshrc or ~/.bashrc, per $SHELL
 #   BIONIC_PLUGIN_LIST_CMD the CLI's own listing       `claude plugin list`
 #
-# WHAT THE SCRATCH-HOME KNOBS DO NOT ISOLATE (epic-17 W7, walk finding W-3).
-# `BIONIC_CLAUDE_HOME` and its two companions redirect the CLI's CONFIG DIRECTORY and
-# nothing else: the global tool probes (`npm -g`, `uv tool`, `brew`) still read the
-# real machine, so a plan printed against a scratch home names this machine's actual
-# tools and a `y` on a scratch-home `--all` run would install or remove them for real.
-# The suites stub those mechanisms, so a hermetic run cannot bite; a person driving a
-# scratch home by hand is looking at a plan that is only half scratch.
+# These move only the CLI's config dir: the global tool probes still read the real machine.
 #
 # Sourced, never executed:  . "${CLAUDE_PLUGIN_ROOT}/scripts/lib/detect.sh"
 
-# deps.sh is a sibling; the dependency table and the per-mechanism probes live
-# there because they are properties of the DEPENDENCY, not of the machine.
-# detect_dep below is their only formatter.
-# No `dirname`/`basename` anywhere below, on purpose: a library that cannot be
-# SOURCED without coreutils is a library that dies on the machine it is most
-# needed on (jq missing, PATH broken, a half-uninstalled box). Bash's own
-# parameter expansion does the same work with no process at all.
+# No dirname or basename: the library must source on a box missing coreutils.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
+# time.sh is a soft source: a copy read away from its directory still loads.
 bionic_need time.sh _time_epoch || :
 bionic_need deps.sh check_dep
-
-# env.sh, THE SAME SOFT SOURCE, FOR ITS READ HALF ONLY — `rc_state`, `rc_get`, `rc_file`
-# and `rc_default`. Those own the question "is bionic's proxy line inside bionic's
-# markers", and `detect_rc_claude_proxy` below now asks THEM rather than
-# answering it a second way (epic-19 W1 Step-6 DUPLICATION FAIL: the two
-# predicates disagreed on every machine carrying an older proxy line). env.sh's
-# write half is never called from here, the same way this file never installs a
-# dependency it can only report on. No cycle: env.sh sources deps.sh and nothing
-# else, so this file loads deps.sh, then env.sh over the top of it, and a caller
-# that already has either gets neither again.
 bionic_need env.sh rc_get
-
-# shell.sh, THE SAME SOFT SOURCE, FOR `shell_rc_file` — the one rc-file resolver
-# (L-DETECT/4.4, spec AC-21). `_detect_shell_rc` below used to carry its own copy
-# of the zsh/bashrc case split; remove.sh's `_rm_shell_rc` carried a second,
-# byte-identical one. Two owners of one answer is the duplication this file's own
-# header forbids for every other fact it holds, so this fact gets the same
-# single-source treatment as `rc_get`/`rc_file` just above.
 bionic_need shell.sh shell_rc_file
-
-# roots.sh, THE SAME SOFT SOURCE, FOR `plugin_root` — the one payload-root resolver
-# (epic-22 wave-01, N1). This file carried `_detect_plugin_root` and lib/deps.sh carried
-# `_dep_plugin_root`, byte-identical, each explaining itself by naming the other. Guarded on
-# the function and not on the sibling that usually brings it, because a caller that has
-# check_dep already skips the deps.sh source above.
 bionic_need roots.sh plugin_root
 
-
-# A thin caller of shell.sh's one resolver — see the source guard above.
 _detect_shell_rc() {
   shell_rc_file
 }
 
-# ─── Plugin integrity ────────────────────────────────────────────────────────
-#
-# Two questions in one line: which version of the payload is running, and are
-# its hooks wired to files that actually exist. `degraded` is the interesting
-# state — hooks.json present but naming a script that is not there is exactly
-# what a partial update or a half-copied install leaves behind, and it is
-# invisible to any check that only asks whether hooks.json exists.
-
+# degraded: hooks.json names a script that is not on disk.
 detect_plugin_integrity() {
   local root version="unknown" hooks_json hooks_state cmd script tok
   local -a toks
@@ -137,17 +68,7 @@ detect_plugin_integrity() {
     hooks_state="absent"
   else
     hooks_state="ok"
-    # Every command in hooks.json names a script under the plugin root via
-    # ${CLAUDE_PLUGIN_ROOT}. Resolve that prefix against the root we are
-    # actually inspecting and confirm the file is there.
-    #
-    # EVERY token, not just the first. A command may name a second script as an
-    # argument of its first (no entry in hooks/hooks.json does today), and the
-    # inner script is as much the wiring as the outer one, so reading
-    # `${cmd%% *}` alone would call a payload missing the inner one
-    # healthy. `read -a` splits on whitespace without letting the shell glob
-    # the pieces; the `/*` guard then skips anything that is not a resolved
-    # absolute path (a flag, a plain argument, an unexpanded env reference).
+    # Every token of each command, not only the first: an argument can name a second script.
     while IFS= read -r cmd; do
       [ -n "$cmd" ] || continue
       read -r -a toks <<<"$cmd"
@@ -165,22 +86,7 @@ detect_plugin_integrity() {
   return 0
 }
 
-# HOW MANY HOOK SCRIPTS, AND HOW MANY RESOLVE. `detect_plugin_integrity` answers
-# the yes/no question — is the wiring whole — which is the right answer for a
-# verdict and the wrong one for a table. The certified BIONIC NATIVE table prints
-# a count per component, and "hooks ok" cannot fill an `n/n` cell: a reader
-# looking at `16/17` learns both that something is missing and how much of the
-# payload is fine, which is the difference between a diagnosis and an alarm.
-#
-# THE SAME WALK, DELIBERATELY. Every token of every `command`, the same
-# `${CLAUDE_PLUGIN_ROOT}` substitution, the same `/*` guard — because a count
-# taken by a second, subtly different parse would disagree with the verdict above
-# it on exactly the machines where the disagreement matters. The two functions
-# stay side by side so a change to one is read against the other.
-#
-# DISTINCT PATHS, NOT MENTIONS. Four shipped entries chain the same guard script
-# in front of an inner one, so counting mentions would report seventeen scripts
-# on a payload that carries eleven files. The set is deduplicated.
+# detect_plugin_integrity's walk, so the count agrees with its verdict; distinct paths, not mentions.
 detect_hook_wiring() {  # -> "hooks: total=<n> resolving=<n>"
   local root hooks_json cmd script tok seen="" total=0 resolving=0
   local -a toks
@@ -205,25 +111,6 @@ detect_hook_wiring() {  # -> "hooks: total=<n> resolving=<n>"
   return 0
 }
 
-# ─── Rendered-agent integrity ────────────────────────────────────────────────
-#
-# Has anything edited the role files this payload installed? The six agent files
-# are instructions a dispatched subagent obeys, so a stray edit there changes
-# behaviour everywhere and leaves no trace anywhere else — the machine keeps
-# working, differently. The payload ships a checksum manifest beside them
-# (integrity/rendered.sha256, written by agents-src/render.sh), and this compares
-# it against what is on disk.
-#
-# REPORTING, NOT POLICING. A user who edited a role file may have meant to; that
-# is their machine. The fact line says WHICH files differ and stops there — no
-# repair, no exit status, no second mention. The caller renders one line.
-#
-# THE THIRD VALUE MATTERS MOST HERE. Two conditions make the question
-# unanswerable: no manifest (an old payload, or a hand-assembled install) and no
-# sha256 tool on PATH. Answering `stock` in either case would report the very
-# state this function exists to detect as the state it exists to reassure about,
-# so both return `unknown` with the cause named.
-
 _detect_sha256() {  # <file> -> hex digest on stdout; nonzero if no tool can answer
   local out
   if command -v shasum >/dev/null 2>&1; then
@@ -237,6 +124,8 @@ _detect_sha256() {  # <file> -> hex digest on stdout; nonzero if no tool can ans
   echo "${out%% *}"
 }
 
+# The role files against integrity/rendered.sha256. Reports, never repairs. No manifest or no
+# sha256 tool is `unknown` with its cause, never `stock`.
 detect_agent_integrity() {
   local root manifest line want rel got total=0 modified=0 names=""
   root="$(plugin_root)"
@@ -251,10 +140,7 @@ detect_agent_integrity() {
     return 0
   fi
 
-  # `<digest>  <path>` rows, path relative to the plugin root; `#` comments and
-  # blank lines skipped. A row whose file is GONE counts as modified and is
-  # named: deleting a role file is a local change like any other, and silently
-  # skipping it would report five-of-six as a whole set.
+  # A row whose file is gone counts as modified.
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
     want="${line%% *}"
@@ -278,13 +164,6 @@ detect_agent_integrity() {
   return 0
 }
 
-# ─── Dependencies ────────────────────────────────────────────────────────────
-#
-# The fact line for one dependency. Everything factual comes from deps.sh —
-# the row from the table, the probe from the mechanism — and this function
-# only renders. That split is why there is exactly one place a dependency's
-# presence is decided.
-
 detect_dep() {  # <name>
   local name="${1:-}" lane constraint raw present version verdict
   lane="$(dep_field "$name" lane)" || return 1
@@ -297,12 +176,7 @@ detect_dep() {  # <name>
   return 0
 }
 
-# ─── Environment class ───────────────────────────────────────────────────────
-
-# The flag current CLI builds need for the native task tools, as bionic wrote it:
-# between its env markers (wave-27 T66, A-orch-119 (3)). Half-uninstalled counts it
-# as bionic's footprint, so it is what remove takes out and nothing else: a line of
-# the same text outside the markers, a commented copy or another value is the user's.
+# The todo-tools export counts only between bionic's env markers; the same text elsewhere is the user's.
 detect_env_todo_tools() {
   local rc present=no line
   rc="$(_detect_shell_rc)"
@@ -315,83 +189,35 @@ detect_env_todo_tools() {
   return 0
 }
 
-# The rc item bionic OWNS, as opposed to the two retired ones below it: the
-# `claude()` proxy setup writes, inside its own marker pair:
-#
-#     # ─── bionic:rc:start ───
-#     unalias claude 2>/dev/null || true
-#     claude() { command claude --allow-dangerously-skip-permissions "$@"; }
-#     # ─── bionic:rc:end ───
-#
-# ONE OWNER FOR THE PREDICATE, AND IT IS env.sh's. `rc_state` — what setup and
-# `rc_set` already consume to decide whether the item is done — reads the block
-# against `rc_default`'s body, and this function prints its answer. It used to grep
-# the START MARKER on its own, which agreed with setup only for as long as the
-# line between the markers never changed; task 4/1 changed it
-# (`--dangerously-skip-permissions` → `--allow-dangerously-skip-permissions`)
-# and every install already on disk became a machine setup called pending and
-# doctor called healthy. Two owners of one concept, disagreeing in the field:
-# the Step-6 review's DUPLICATION FAIL, closed by deleting the second owner
-# rather than by adding a test that watches them drift.
-#
-# FOUR STATES, BECAUSE THERE ARE FOUR MACHINES (env.sh `rc_state` says which).
-#
-#   yes     — bionic's lines are in force: the current body, alone or with the
-#             user's own lines among them (`written`).
-#   stale   — the markers hold nothing, or an earlier body bionic wrote. This person
-#             CONSENTED; what they carry is bionic's own block gone out of date,
-#             which setup rewrites and doctor must not paint green.
-#   changed — the markers hold anything else: the user changed the block since
-#             bionic wrote it (wave-27 T77). Theirs to edit; setup never rewrites
-#             it, and doctor names it by its lines without calling it a fault.
-#   no      — no markers at all. Never asked, or asked and declined — a correctly
-#             configured machine either way.
-#
-# AND TWO FAULTS NO SETUP STEP REPAIRS (wave-27 T46, review pass 14 F2), read
-# before any of the above so none can be mistaken for them:
-#
-#   malformed  — the markers do not pair up (markers.sh `markers_check`, the one
-#                reader). Setup refuses such a file, so calling it `stale` sent
-#                the reader to a command certain to refuse, and an end marker
-#                alone read `no`.
-#   not-a-file — the rc path is a directory or a dangling link
-#                (markers.sh `markers_regular`); every writer refuses it.
-#
-# A `claude()` function a user wrote for themselves sits outside the markers and
-# is none of these — not claimed here, not removed by /bionic:remove.
+# The claude() proxy setup writes between its markers. env.sh `rc_state` owns the predicate and
+# this prints its answer:
+#   yes         bionic's current body is in force, alone or among the user's own lines
+#   stale       the markers hold nothing, or an earlier body bionic wrote: setup rewrites it
+#   changed     the user changed the block: setup never rewrites it
+#   no          no markers at all
+#   malformed   the markers do not pair up (markers.sh `markers_check`): setup refuses the file
+#   not-a-file  the rc path is a directory or a dangling link (markers.sh `markers_regular`)
+# A claude() the user wrote outside the markers is none of these.
 detect_rc_claude_proxy() {
   local present
-  # Unresolvable (a shell bionic writes no rc for) answers nothing, and that is
-  # `no`, the truth: there is no file that could hold the block.
+  # A shell bionic writes no rc for has no file that could hold the block: `no`.
   present="$(rc_state claude-proxy 2>/dev/null)" || present=no
   case "$present" in written) present=yes ;; "") present=no ;; esac
   echo "env:rc-claude-proxy present=${present}"
   return 0
 }
 
-# The working principles in the user's own CLAUDE.md (wave-27 D16). ONE OWNER FOR
-# THE PREDICATE, for the reason just above: env.sh's `principles_state` compares
-# the block to the shipped text, and setup, doctor and this line all ask it.
-#
-#   present   — the block is the shipped text, byte for byte
-#   edited    — a block is there and differs; the user's edit is theirs to keep
-#   absent    — no block: never asked, or asked and declined
-#   malformed — the markers do not pair up; nothing reads or writes the block
+# The working principles block in the user's CLAUDE.md, as env.sh `principles_state` reads it:
+# present (the shipped text), edited, absent, or malformed (the markers do not pair up).
 detect_working_principles() {
   echo "env:working-principles state=$(principles_state)"
   return 0
 }
 
-# THE MACHINE'S SHARE (wave-28 T10; D16). One file, `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share`, holds
-# one integer, 1 to 100; absent or unreadable, the share is 92 and nothing is written. The path is spelled as
-# `gate_share` (lib/gate.sh) spells it — CLAUDE_CONFIG_DIR and not `claude_home`, which BIONIC_CLAUDE_HOME moves —
-# because the file this names must be the file the gate reads. `session-poker.sh share <n>` spells it again, in
-# the hook, and tests/gate.test.sh §SHARE holds the three to one file. Setup, remove and doctor ask here.
-#
-#   file    — the file's first word is a whole number from 1 to 100: the share was set
-#   default — anything else, an absent or unreadable file or a value `gate_share` would refuse included: the
-#             gate's 92 stands. The source is judged by the VALUE exactly as `gate_share` judges it (read-
-#             structure-p19 #5), so a file holding `abc` is reported as the default it is.
+# The machine's share file, spelled as lib/gate.sh `gate_share` spells it (CLAUDE_CONFIG_DIR, not
+# claude_home), so it names the file the gate reads.
+#   file     its first word is a whole number from 1 to 100
+#   default  anything else, judged by value as gate_share judges it: the gate's 92 stands
 detect_share_file() {
   printf '%s/bionic/share\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 }
@@ -411,31 +237,12 @@ detect_share() {
   return 0
 }
 
-# The legacy alias block claude-bootstrap.sh used to write:
-#
-#     # ─── bionic:start ───
-#     alias claude='claude --dangerously-skip-permissions'
-#     # ─── bionic:end ───
-#
-# Auto mode is the default now and the safer equivalent, so the block is
-# retired footprint that setup removes. The markers are matched verbatim,
-# box-drawing dashes included — they are what makes the block addressable.
-# remove.sh's standalone door carries its own copy of the pair (`RM_ALIAS_*`),
-# pinned equal to these by tests/rc-item-1.test.sh.
+# The retired alias block's markers, matched verbatim; remove.sh's RM_ALIAS_* is a pinned copy.
 BIONIC_ALIAS_START='# ─── bionic:start ───'
 BIONIC_ALIAS_END='# ─── bionic:end ───'
 
-# THE BLOCK'S STATE IS markers.sh's, THE ONE READER (wave-27 T51, review pass 21
-# F1 and F2). This was a substring `grep` for the start marker: a marker quoted in
-# a comment read as a block, and a start with no end read as a block setup's own
-# walk then deleted to the end of the file. Now whole lines only, and the same two
-# faults the live rc block has, read first so neither is mistaken for a block:
-#
-#   yes        — one well-formed block; setup removes it with `markers_strip`
-#   no         — no marker line at all (a quoted marker is no marker)
-#   malformed  — the markers do not pair up (`markers_check`); setup refuses,
-#                doctor names the line and a hand fix
-#   not-a-file — the rc is not a text file bionic can read (`markers_regular`)
+# The retired alias block, read by markers.sh as whole lines: yes, no (a quoted marker is no
+# marker), malformed (the markers do not pair up) or not-a-file.
 detect_zshrc_legacy_block() {
   local rc present=no
   rc="$(_detect_shell_rc)"
@@ -450,22 +257,10 @@ detect_zshrc_legacy_block() {
   return 0
 }
 
-# THE LINES BIONIC ITSELF WROTE BARE, AND THE ONE PLACE THEY ARE LISTED (wave-27
-# T55, review pass 32 F1, the blocker). Before the markers, claude-bootstrap.sh
-# appended the alias with nothing around it, and the step that takes it back out
-# deleted every line `alias claude=.*dangerously-skip-permissions` matched — a
-# user's comment, a second command sharing the line, the user's own alias inside an
-# `if`. A line is bionic's only when the WHOLE line, blanks at either end and one
-# trailing CR aside, is one of the spellings below, each found in this repository's
-# history with the commit that wrote it. remove.sh carries this function, the scan
-# and the number words under the same names, pinned line for line by
-# tests/rc-item-1.test.sh §T55 and §T66.
-#
-# LINEAR IN THE LINE, UNDER EVERY LOCALE (wave-27 T66, review pass 40 N1). Bash's
-# suffix and prefix trims are quadratic in a line's length under a UTF-8 locale (a
-# 200,000-character line took 8 s here), so every list below decides in the C
-# locale, `local` to the call, and a line that cannot hold the spelling is turned
-# away before that. Bytes are bytes: the answer is the same under any locale.
+# A bare line is bionic's only when the whole line, blanks at either end and one trailing CR
+# aside, is a spelling bionic wrote. Each list decides under LC_ALL=C: bash's trims are quadratic
+# in a line's length under UTF-8. remove.sh carries these functions and the number words, pinned
+# line for line by tests/rc-item-1.test.sh and tests/principles-item.test.sh.
 bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end and one trailing CR dropped
   local LC_ALL=C l="$1"
   l="${l#"${l%%[![:blank:]]*}"}"
@@ -500,30 +295,16 @@ bionic_legacy_alias_ours() {  # <line> — rc 0 when bionic wrote it
   return 1
 }
 
-# Any line that MENTIONS the retired alias, bionic's or not: what the step names
-# by number and leaves for the user's hand when `bionic_legacy_alias_ours` says no.
+# Any line that mentions the retired alias, bionic's or not: named by number and left.
 BIONIC_LEGACY_ALIAS_PATTERN='alias claude=.*dangerously-skip-permissions'
 
-# THE ENVIRONMENT LINE BIONIC WROTE, AND ONLY BETWEEN ITS MARKERS (wave-27 T66,
-# review pass 40 B2; A-orch-119 (3)). remove's environment item took out every line
-# its filter matched from the start: a user's `…=1; export TOKEN=…`, a different
-# variable with the same prefix, a commented copy. One spelling was ever written,
-# never varying by machine (`git log --all -S CLAUDE_CODE_ENABLE_TODO_TOOLS`):
-# setup.sh 3e00ec84 (2026-08-17) until ba36f32c (2026-08-21) appended it between the
-# retired env markers below, and nowhere else. So bionic wrote no bare line: this
-# predicate says whether a line is that text (blanks at either end and one trailing
-# CR aside), and a line of that text OUTSIDE the markers is the user's, named by
-# number and left; the block between the markers is what remove takes, as a unit.
-# remove.sh carries the markers (`RM_ENV_*`), pinned equal to these.
+# The env markers bionic wrote the todo-tools export between. It never wrote the line bare, so
+# the same text outside them is the user's. remove.sh carries the markers (RM_ENV_*), pinned.
 BIONIC_ENV_START='# ─── bionic:env:start ───'
 BIONIC_ENV_END='# ─── bionic:env:end ───'
 
-# WHAT BIONIC WROTE BETWEEN ITS RETIRED MARKERS, the one place it is listed (wave-27
-# T75, review pass 54 B3): one line each, never varying by machine — the fixed alias
-# line between the alias markers (e178aecc, 6e953055, e012f966) and the export between
-# the env markers (above). A block that holds anything else between its markers was
-# changed since bionic wrote it and is the user's to edit (markers.sh
-# `markers_block_alone`). remove.sh carries this function, pinned.
+# The one body bionic wrote after each retired start marker; any other body is the user's
+# (markers.sh `markers_block_alone`).
 bionic_block_body() {  # <start marker> — the body bionic wrote after it, empty for any other
   case "$1" in
     "$BIONIC_ALIAS_START") printf '%s\n' "alias claude='claude --dangerously-skip-permissions'" ;;
@@ -541,13 +322,9 @@ bionic_todo_export_ours() {  # <line> — rc 0 when it is the text bionic wrote
 # Any line that mentions the export, bionic's or not: named by number and left.
 BIONIC_TODO_EXPORT_PATTERN='export[[:space:]]+CLAUDE_CODE_ENABLE_TODO_TOOLS'
 
-# Which lines of <file> are bionic's and may go, which are bionic's and stay, and
-# which only mention it: `ours=<n>,<n> bound=<n>,<n> why=<…> theirs=<n>`, line
-# numbers, never a line's text (an rc line can hold a secret); the lines of the
-# retired alias block are the block's, not bare lines. `bound` is bionic's
-# line where taking it out would change the user's own code, and `why` says how
-# that was decided (markers.sh `bionic_rc_lines`). A file that is not there answers
-# all of them empty.
+# `ours=<n>,<n> bound=<n>,<n> why=<…> theirs=<n>` for <file>: line numbers, never a line's text
+# (an rc line can hold a secret). bound is bionic's line whose removal would change the user's
+# code; why is how markers.sh `bionic_rc_lines` decided. A missing file answers all empty.
 bionic_legacy_alias_lines() {  # <file>
   bionic_rc_lines "$1" bionic_legacy_alias_ours "$BIONIC_LEGACY_ALIAS_PATTERN" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END"
 }
@@ -558,8 +335,7 @@ bionic_todo_export_lines() {  # <file>
   bionic_rc_candidates "$1" bionic_todo_export_ours "$BIONIC_TODO_EXPORT_PATTERN"
 }
 
-# Why bionic's own line stays, in the words every door uses after the line number
-# (wave-27 T66). <why> is `bionic_rc_lines`' answer.
+# Why bionic's own line stays, in the words every door prints after the line number.
 bionic_rc_left_reason() {  # <why> <rc>
   case "$1" in
     ok)       printf "where removing it would change your own code\n" ;;
@@ -579,27 +355,8 @@ bionic_line_numbers_words() {  # <n>,<n>…
   esac
 }
 
-# Managed-hook entries in USER settings.json that still point at the
-# pre-plugin copies under ~/.claude/hooks/. The plugin channel registers hooks
-# through the payload's own hooks.json using ${CLAUDE_PLUGIN_ROOT}, so any
-# settings.json command naming .claude/hooks/ is registered through the
-# SETTINGS channel rather than the plugin channel.
-#
-# THAT IS ALL THIS COUNTS, and the name says so. The predicate is a path match
-# with no staleness term in it: on a machine that has not cut over yet, the
-# entries it finds are six LIVE hooks doing their job, and calling them "stale"
-# was a claim this function has no evidence for. Which channel a hook is
-# registered through is a fact; whether that registration is redundant depends
-# on the cutover, which is a later wave's business. Callers that want to say
-# more must find the extra evidence themselves.
-#
-# THE PREDICATE AND THE PROGRAM ARE NAMED, not inline, because remove.sh's
-# standalone door carries a second copy of both — legitimately, since that door
-# has to run on the machine where these libraries are already gone. A copy that
-# is entitled to exist still has to be pinned against its original — no test
-# pins this since tests/remove.test.sh was deleted at 8582861. hooks.sh's
-# header makes the same argument for the STRIP program; this is the other half
-# of the same channel.
+# Hooks the user's settings.json registers from .claude/hooks/, the settings channel: a path match
+# only, no claim they are redundant. remove.sh carries an unpinned copy of both names below.
 DETECT_LEGACY_HOOK_SUBSTR='.claude/hooks/'
 
 DETECT_LEGACY_HOOK_COUNT_JQ='
@@ -627,27 +384,8 @@ detect_legacy_channel_hooks() {
   return 0
 }
 
-# ─── The legacy installed skill copy ─────────────────────────────────────────
-#
-# The retired installer rendered bionic's skills into the CLI's OWN skills
-# directory. The plugin ships the same skill inside its payload, so after the
-# cutover the installed copy is a SECOND canonical-sdlc — and not an inert one.
-# Epic-17 W5 (4/6) measured eleven hook-registration lines in that copy's
-# frontmatter, every one of them spelled for the pre-plugin hooks directory: a
-# session that loads it arms the same walls twice, once through the channel the
-# cutover was supposed to have retired, and nothing in the output says so.
-#
-# ONE NAME, NOT A WILDCARD. The same installer left copies of bionic's other
-# skills behind. 4/6 measured those as registering nothing, and what to do with
-# them is the wave's close-out decision — a consented step reading a wildcard
-# would remove directories nobody has decided about, which is a larger defect
-# than the one it fixes. So the name is stated, and the caller offers exactly
-# what this function found.
-#
-# THE PREDICATE IS THE DIRECTORY PLUS ITS SKILL.md. A bare directory of that
-# name is not evidence of a rendered skill, and "present" is about to authorise
-# a recursive delete: the file the installer always wrote is what makes the
-# claim, not the directory alone.
+# The retired installer's canonical-sdlc copy in the CLI's skills directory. One name, never a
+# wildcard, since the caller offers to delete it; present needs the directory and its SKILL.md.
 DETECT_LEGACY_SKILL_NAME='canonical-sdlc'
 
 detect_legacy_skill_copy() {
@@ -660,47 +398,9 @@ detect_legacy_skill_copy() {
   return 0
 }
 
-# ─── Auto memory, for one project ────────────────────────────────────────────
-#
-# THE TWO THINGS THE SWITCH CANNOT PREVENT (wave-23 D5). setup writes
-# CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 into the user settings' `env` object, and that
-# turns the CLI's auto memory off everywhere a lower scope does not turn it back
-# on. Two facts survive it, and both are about a PROJECT rather than the machine:
-#
-#   override  the project's own `.claude/settings.local.json` or
-#             `.claude/settings.json` carries an `env` value for the same name.
-#             A settings file outranks the user file it sits beside, so any value
-#             there other than "1" switches auto memory back on for this project.
-#             PRECEDENCE IS READ, NOT EITHER FILE ALONE: local outranks shared, so
-#             the first of the two that sets the name decides, and a local "1"
-#             over a shared "0" is no override at all. The file named is the one
-#             that decided, relative to the root, because that is the file a
-#             person opens.
-#   dir       memory files the CLI wrote before the switch was set. Turning it off
-#             stops new writes and stops the load; it deletes nothing. The
-#             directory is `<claude-home>/projects/<slug>/memory/`, where the slug
-#             is the PHYSICAL project root with every non-alphanumeric character
-#             replaced by `-` — the CLI's own naming, and the slugging
-#             hooks/stop-orders.sh uses to find a transcript. Physical because the
-#             CLI resolves the path: a project under `/tmp` lives in
-#             `-private-tmp-…` on macOS. An empty directory is named and counts 0.
-#
-# `unknown` WHEN THE OVERRIDE CANNOT BE READ: a settings file is there and jq is
-# missing, or the file does not parse. Never `none` in that case, because `none`
-# would tell a reader the project is clean when nobody looked.
-#
-# The root is `BIONIC_ROOT` when a caller names one, else the working directory;
-# lib/checks.sh resolves a working directory to its project root first. The home
-# is the same `BIONIC_CLAUDE_HOME` seam every claude-home reader here uses.
-# THE PROJECT TRANSCRIPT DIRECTORY NAME (wave-37 T5; D9, ADR-058). The CLI keeps a project's
-# sessions and memory under `<config>/projects/<name>/`, the name being the directory's PHYSICAL
-# path with every character outside [a-zA-Z0-9] turned to `-` (measured: /Users/admin/workspace/
-# personal/bionic is `-Users-admin-workspace-personal-bionic`, and `/.` becomes `--`). One function,
-# three callers: `detect_auto_memory` below, hooks/stop-orders.sh `own_transcript` and lib/said.sh
-# `_said_transcript`, where the name is a trust input (a session's words count only under this
-# project's own name). The name is not one-to-one (`/a/b-c` and `/a-b/c` meet, `bionic2` extends
-# `bionic`), so a caller compares it by equality, never as a prefix. A path that cannot be entered
-# is named as written. tests/cross-gate-agreement.test.sh §SLUG pins the one encoder.
+# The CLI's directory name for a project: the physical path with every character outside
+# [a-zA-Z0-9] turned to `-`, the one encoder. Not one-to-one: compare by equality, never as a
+# prefix. A path that cannot be entered is named as written.
 project_slug() {  # <path> -> the directory name on stdout; exit 1 for no path
   local p="${1:-}" phys
   [ -n "$p" ] || return 1
@@ -711,6 +411,14 @@ project_slug() {  # <path> -> the directory name on stdout; exit 1 for no path
 
 DETECT_AUTO_MEMORY_KEY='CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 
+# What CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 in the user settings cannot prevent, for one project:
+#   override  the first of .claude/settings.local.json and .claude/settings.json that sets the
+#             name decides; a value outside the CLI's truthy set turns auto memory back on.
+#             Named relative to the root.
+#   dir       <claude-home>/projects/<slug>/memory/, files written before the switch was set;
+#             an empty directory is named and counts 0.
+# `unknown` when a settings file is there and jq is missing or it does not parse. The root is
+# BIONIC_ROOT, else the working directory.
 detect_auto_memory() {
   local home root slug rel f v override=none dir=none n=0 m val
   home="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
@@ -725,13 +433,8 @@ detect_auto_memory() {
     v="$(jq -r --arg k "$DETECT_AUTO_MEMORY_KEY" \
       '.env | if type == "object" and has($k) then "set:" + (.[$k] | tostring) else "unset" end' \
       "$f" 2>/dev/null)" || { override=unknown; break; }
-    # THE CLI'S READING OF THE VALUE, IN ONE PLACE (wave-23 T14, critic C-6). The CLI
-    # lowercases and trims the value, then reads "1", "true", "yes" and "on" as
-    # "disable auto memory" (its truthy helper) and "0", "false", "no" and "off" as
-    # "enable" (its falsy helper); anything else, the empty string included, falls
-    # through to the default, which is on. So only the truthy set is not an override.
-    # Source: the critic's reading of the shipped CLI bundle, record/wave-23-fixit-1810/
-    # critic-43e45387.md C-6.
+    # The CLI lowercases and trims the value; "1", "true", "yes" and "on" disable auto memory and
+    # anything else leaves it on, so only that set is no override.
     case "$v" in
       set:*) val="$(printf '%s' "${v#set:}" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" ;;
     esac
@@ -758,31 +461,8 @@ detect_auto_memory() {
   return 0
 }
 
-# ─── The legacy installed hook FILES ─────────────────────────────────────────
-#
-# THE OTHER HALF OF A QUESTION THIS LIBRARY ONLY ANSWERED HALFWAY. The retired installer
-# copied every hooks/*.sh into the CLI's own hooks directory and then wired those copies
-# into settings.json. `detect_legacy_channel_hooks` above counts the REGISTRATIONS. Nothing
-# counted the FILES — so a machine cleaned of every registration and a machine still
-# carrying eighteen scripts read identically in the report, and the second one is the one
-# whose owner can SEE the directory. A diagnosis that does not mention what a person can
-# see with `ls` is the kind a person stops believing.
-#
-# INERT IS NOT ABSENT, which is why this is worth a line of its own. With the registrations
-# gone the files run nothing; they are disk, not behaviour. But they are also an OLDER BUILD
-# of every wall this repo ships, sitting under a path that four eras of documentation told
-# people to invoke, and the close-out that removes them needs to know they are there.
-#
-# PAYLOAD-SIDE NAMES ONLY — `detect_installed_agent_copies` states the rule and it binds
-# here for a sharper reason: this count is read by a person deciding what to delete. A .sh
-# in that directory the payload does not ship is somebody's OWN hook, and reporting it as
-# bionic's leftover invites them to delete their own work. Over-reporting and under-
-# reporting are not symmetric here, so the error is taken in the safe direction.
-#
-# `unknown` WHERE THE COMPARISON CANNOT BE MADE. A payload with no hooks/ directory gives
-# nothing to match names against, and `0` there would report "nothing was left behind" about
-# a machine nobody managed to look at — the same substitution of reassurance for measurement
-# the integrity functions above refuse.
+# The retired installer's copies of hooks/*.sh in the CLI's own hooks directory. Payload-side
+# names only: another .sh there is the user's own hook. A payload with no hooks/ is `unknown`.
 detect_legacy_hook_files() {
   local root dir f name count=0 names="" payload_total=0
 
@@ -813,21 +493,8 @@ detect_legacy_hook_files() {
   return 0
 }
 
-# ─── The statusLine command still naming npx ─────────────────────────────────
-#
-# THE NETWORK-PER-RENDER DEFECT (epic-21, bug-ccstatusline-npx-per-render.md).
-# `/bionic:setup` used to write `"command": "npx ccstatusline@latest"` into
-# settings.json — a command Claude Code runs on EVERY status-line render, and
-# `npx pkg@latest` resolves the version over the network before it can print
-# anything (measured stalling 73s per render on a network with TLS
-# interception). The fix installs the binary once and records its bare name,
-# but nothing on a machine rewrites settings.json on its own — only a person
-# re-running setup does — so a machine that ran setup before this fix stays
-# broken until doctor names it.
-#
-# A READ, NEVER A REPAIR. This only reports the leading token of the recorded
-# command; it never edits settings.json, the same rule every other detector in
-# this file follows.
+# A statusLine command starting with npx resolves the version over the network on every render.
+# Read only: re-running setup is what rewrites it.
 detect_statusline_npx_command() {
   local settings cmd present=no
   settings="$(_dep_settings_file)"
@@ -839,31 +506,8 @@ detect_statusline_npx_command() {
   return 0
 }
 
-# ─── The legacy installed agent role files ───────────────────────────────────
-#
-# The same installer copied the six rendered role files into the CLI's own
-# agents directory. Role files are instructions a dispatched subagent obeys, so
-# a machine carrying installed copies can be running a build of its own
-# dispatch discipline that no plugin update will ever reach — the payload moves,
-# the copies do not, and nothing else on the machine reports the gap.
-#
-# THIS IS THE OTHER QUESTION FROM `detect_agent_integrity`, and the two are
-# easy to confuse. That one asks whether the PAYLOAD's files still match the
-# checksums the payload shipped: a local-edit question, answered inside the
-# plugin. This one asks whether a SECOND, older set exists outside the plugin
-# at all. A machine can be perfectly stock by the first measure and two builds
-# behind by this one.
-#
-# DIGESTED, NOT DIFFED, and through the same `_detect_sha256` the integrity
-# function uses. A direct `cmp` would have been simpler to read and would have
-# added a tool this library does not otherwise require — measured absent from
-# the hermetic suite's own PATH, which is the fixture standing in for a machine
-# that lacks it. Reusing the digest helper means one dependency for both agent
-# questions and one `unknown` arm, phrased the same way, when it is missing.
-#
-# TWO UNKNOWNS, both real: no digest tool, and a payload with no agents/
-# directory to compare against. Answering `absent` for either would report the
-# state this function exists to detect as the state it exists to reassure about.
+# Installed copies of the payload's role files in the CLI's agents directory, which no update
+# reaches. No digest tool, or no agents/ in the payload, is `unknown`.
 detect_installed_agent_copies() {
   local root dir f name total=0 drift=0 names="" payload_total=0 want got
 
@@ -888,9 +532,7 @@ detect_installed_agent_copies() {
     return 0
   fi
 
-  # Payload-side names only. A file in the installed directory that the payload
-  # does not ship is somebody else's agent, not bionic's leftover, and counting
-  # it would report a machine's own work as bionic drift.
+  # Payload-side names only: another file there is the user's own agent.
   for f in "${root}/agents/"*.md; do
     [ -f "$f" ] || continue
     name="${f##*/}"
@@ -912,65 +554,20 @@ detect_installed_agent_copies() {
   return 0
 }
 
-# ─── Plugin registration ─────────────────────────────────────────────────────
-#
-# Is bionic registered with the CLI on this machine? This is the fact that says
-# whether the PLUGIN channel is live, and it is not the same question as
-# `detect_plugin_integrity`, which asks whether a payload tree is on disk and
-# well-formed: a machine can carry a perfectly good payload the CLI has never
-# been told about, and that machine is exactly the one every user is on before
-# the cutover.
-#
-# It matters to more than the half-uninstall verdict. Anything that offers to
-# REMOVE a settings-channel registration is implicitly claiming the plugin
-# channel covers what it removes, and that claim is only true when this fact
-# says yes — setup's step 6 promised it unconditionally until this line existed
-# for it to read.
-#
-# `unknown` is a real answer, not a hedge. A registry file that is present and
-# unparseable supports neither "yes" nor "no", and both lies are expensive in
-# opposite directions: `no` tells a covered user their hooks will stop firing,
-# `yes` tells an uncovered one they are safe to delete their only enforcement.
-# A registry that is simply ABSENT is a different case — the CLI writes that
-# file when it installs anything, so its absence means nothing is installed.
-# The registry file, named ONCE. Both the registration fact and the root resolver below
-# read it through this expression, so a machine whose config dir moves cannot have the two
-# answering about different files — the drift that makes a "registered" plugin resolve to a
-# root nobody installed.
+# The plugin registry, named once so every reader reads the same file.
 _detect_installed_plugins_file() {
   printf '%s' "${BIONIC_INSTALLED_PLUGINS_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/installed_plugins.json}"
 }
 
-# The marketplace REGISTRATION file, a sibling of the plugin one above and named the
-# same way. `known_marketplaces.json` is keyed by marketplace NAME, and that name is
-# not fixed to the literal `bionic` — it is whatever marketplace this particular
-# install's feed was registered under, which `_detect_marketplace_name` below reads
-# out of the plugin registry rather than assuming. Each entry's `source.source` is the
-# CLI's own record of how that feed was registered: `"directory"` for a local checkout
-# (what a dogfood install is) or a git kind (`"github"`, `"url"`, …) for anything
-# fetched from a repo. `detect_reconverge_hint` below is the one caller.
+# The marketplace registry, keyed by marketplace name. An entry's source.source is "directory"
+# for a local checkout, else a git kind.
 _detect_known_marketplaces_file() {
   printf '%s' "${BIONIC_KNOWN_MARKETPLACES_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/known_marketplaces.json}"
 }
 
-# THE MARKETPLACE NAME THIS INSTALL ACTUALLY CAME FROM (L-DETECT/4.1, AC-18). Bugfix:
-# `detect_marketplace_feed_kind` used to key `known_marketplaces.json` on the literal
-# string `bionic`, which is merely bionic's OWN marketplace's usual name — a fork
-# registered under any other name (`bionic@my-fork`) has no `bionic` entry in that
-# file at all and read `unknown` forever, on a machine whose registry carries every
-# fact needed to answer correctly.
-#
-# THE ORACLE IS installed_plugins.json, the same file `_detect_registry_install_path`
-# reads: its keys are `<plugin-name>@<marketplace-name>`, so the marketplace name for
-# THIS install is the suffix of whichever key's plugin-name half is `bionic` — the
-# same `split("@")` shape `DETECT_PLUGIN_ROOT_JQ` already keys on, one field over.
-#
-# `bionic` IS STILL THE FALLBACK, not a magic string. When the registry is missing,
-# unparsable, or names no `bionic` entry, this returns the literal `bionic` rather
-# than propagating a failure into the feed-kind lookup — that is the CLI's documented
-# public marketplace name (README.md) and the correct guess for the overwhelmingly
-# common case, exactly the same "unknown defaults to the safer common case" posture
-# `detect_reconverge_hint` already documents for the neighboring question.
+# The marketplace this install came from: the suffix of the installed_plugins.json key whose name
+# half is bionic. `bionic`, the public marketplace's name, when the registry is missing,
+# unparsable or holds no bionic entry.
 DETECT_MARKETPLACE_NAME_JQ='.plugins // {} | keys[] | select(split("@")[0] == "bionic") | split("@")[1] // empty'
 
 _detect_marketplace_name() {
@@ -983,14 +580,8 @@ _detect_marketplace_name() {
   return 0
 }
 
-# WHICH FEED BIONIC CAME FROM, answered the same oracle-not-guess way as the install
-# path above: the file the CLI itself wrote when the marketplace was registered, read
-# once, here, under the marketplace name THIS install is actually registered under
-# (`_detect_marketplace_name`, immediately above — not a literal). `directory` on a
-# local-checkout feed, `git` on anything fetched from a repo, `unknown` when the file
-# is missing, unparsable, or names no entry for that marketplace — `jq`-less machines
-# get `unknown` too rather than a hand-rolled second reading, since this only feeds an
-# advisory hint and a wrong guess there is worse than an honest one.
+# directory, git or unknown: how this install's marketplace was registered. No jq is unknown,
+# since this feeds only an advisory hint.
 detect_marketplace_feed_kind() {
   local mp name kind
   mp="$(_detect_known_marketplaces_file)"
@@ -1006,21 +597,9 @@ detect_marketplace_feed_kind() {
   return 0
 }
 
-# WHICH TREE THIS INSTALL'S CODE ACTUALLY COMES FROM, keyed the same honest way as
-# the feed-kind lookup above — `_detect_marketplace_name`, never the literal `bionic`
-# (W4 4/4, AC-18/L-DETECT-4.1's own fix applied to this second reader of the same
-# file). A directory feed records `source.path`: the checkout doctor.sh is about to
-# compare its own location against. A git feed has no filesystem path at all, only
-# `source.repo` — that string comes back unresolved, because turning either shape
-# into a "this checkout" verdict is doctor.sh's comparison to make, not this
-# function's.
-#
-# EMPTY STDOUT AND EXIT 1 is the one shape for "unregistered", covering every way
-# that can be true — the file is absent, unparseable, names no entry for the
-# resolved marketplace name, or no jq is on PATH to read it honestly. No fallback
-# parse: this feeds a path a caller is about to compare its own root against, and a
-# wrong guess there is worse than an honest refusal — the same posture
-# `detect_plugin_root` already keeps for its own path.
+# The registered source of this install's marketplace: source.path for a directory feed,
+# source.repo for a git feed. Empty stdout and exit 1 when unregistered or unreadable. No
+# fallback parse, because the caller compares its own root against the answer.
 detect_marketplace_source_path() {
   local mp name val
   mp="$(_detect_known_marketplaces_file)"
@@ -1035,19 +614,13 @@ detect_marketplace_source_path() {
   return 0
 }
 
-# THE COMMON GIT DIRECTORY OF A DIRECTORY, or empty when it names no repository at all:
-# lib/root.sh's `git_common_dir`. Two checkouts share this value exactly when one is the
-# other's linked worktree, or both are — the cheapest git question for "same
-# repository, different worktree" (research R1 §7).
+# Two checkouts share a common git directory exactly when they are worktrees of one repository.
 _detect_git_common_dir() {  # <dir> -> absolute path, or empty
   [ -d "${1:-}" ] && git_common_dir "$1"
   return 0
 }
 
-# IS THE REGISTERED SOURCE A GITHUB SOURCE — the one shape that names a repository slug
-# instead of a filesystem path. Read under the same marketplace name as the lookups above;
-# exit 0 when `source.source` is "github", 1 for every other answer, including no jq and no
-# file (the caller then falls through to the path comparison, which refuses honestly).
+# rc 0 when the registered source is "github"; 1 otherwise, no jq and no file included.
 _detect_marketplace_is_github() {
   local mp name kind
   mp="$(_detect_known_marketplaces_file)"
@@ -1058,47 +631,16 @@ _detect_marketplace_is_github() {
   [ "$kind" = "github" ]
 }
 
-# THE "THIS CHECKOUT / OTHER checkout / unregistered" VERDICT — ONE SITE FOR THE RULE
-# (epic-22 wave-01 task 14, E2). `detect_marketplace_source_path`'s own header says that
-# comparison is the CALLER's to make; this function IS that caller, so that doctor.sh and
-# `/bionic:version` compare against the SAME rule instead of each keeping its own copy of
-# the realpath comparison (the exact duplication this file's ownership rule forbids —
-# see "THE PARSE" above). doctor.sh:2054-2075 carried the first copy and now calls this.
-#
-# <compare-root> is the caller's OWN checkout root, realpath'd by the caller (doctor.sh
-# resolves it from its own script location; version.sh does the same) — never derived
-# here, because "which tree is asking" is a fact only the caller has.
-#
-# FIVE ANSWERS, never a guess between them:
-#   "unregistered"                        no marketplace registration names a source
-#                                          path at all
-#   "github feed"                         the registration is a GitHub source
-#                                          (`source.source` = "github", naming a
-#                                          `source.repo` slug) — the public install.
-#                                          It names no checkout at all, so neither
-#                                          "this" nor "OTHER" is a claim it can make
-#                                          (D15, wave-24)
-#   "this checkout"                       the registration's path resolves to the
-#                                          caller's own root
-#   "OTHER checkout (worktree of this repo)"
-#                                          it resolves to a real, different directory
-#                                          THAT SHARES THIS REPOSITORY'S OWN git-common-
-#                                          dir (AC-6.4, wave-13-fixit-180) — a linked
-#                                          worktree of the very repo the caller is
-#                                          asking about, not a stranger. The enum stays
-#                                          path-based: no SHA or commit is compared, so
-#                                          two worktrees on different commits still read
-#                                          this, and a same-commit fact never appears.
-#   "OTHER checkout"                      any other real, different directory, or a
-#                                          registration naming a path that does not
-#                                          exist — an unrelated tree.
-#
-# AND ONE ANSWER BEFORE ALL FIVE (wave-36 T1, spec D7, ADR-055): given the caller's
-# PROJECT root, a live session's load record naming a checkout commit answers
-#   "in place"                            this session runs the checkout it was started
-#                                          in (`--plugin-dir`); the registry still names
-#                                          the installed release, which is not what runs.
-# Without a project root, or with no such record, the five above, unchanged.
+# The one rule for which checkout the registry names; doctor and /bionic:version both ask it.
+# <compare-root> is the caller's own checkout root, realpath'd by the caller. One answer:
+#   in place        given <project root>, a live session's load record names a checkout commit
+#   unregistered    no registration names a source path
+#   github feed     the source is GitHub, which names no checkout
+#   this checkout   the registered path resolves to <compare-root>
+#   OTHER checkout (worktree of this repo)
+#                   a different directory sharing this repository's git-common-dir; no commit
+#                   is compared
+#   OTHER checkout  any other directory, or a path that does not exist
 detect_checkout_verdict() {  # <realpath to compare against> [<project root>] -> one answer
   local compare_root="${1:-}" mp_path st mp_real gc_mp gc_cmp
   if [ -n "${2:-}" ] && detect_loaded_line "$2" >/dev/null; then
@@ -1135,25 +677,11 @@ detect_checkout_verdict() {  # <realpath to compare against> [<project root>] ->
   return 0
 }
 
-# ─── The loaded root ─────────────────────────────────────────────────────────
-#
-# WHAT A SESSION LOADED, READ BEFORE WHAT THE REGISTRY INSTALLED (wave-36 T1, spec D7,
-# ADR-055). hooks/session-start.sh writes `.bionic/tmp/loaded-<sid>.state` at every
-# start: `root=`, `commit=` when the root is a checkout of the plugin, `started=`, and a
-# sha256 per loaded file. The writer is the hook's; this is the one reader, and
-# `detect_checkout_verdict`, version.sh and doctor ask it.
-#
-# A LIVE SESSION'S RECORD, AND LIVE IS THE CLI'S OWN WORD: `<claude-home>/sessions/
-# <pid>.json` with the pid alive, through patrol.sh's `patrol_live_session_ids` (the one
-# live-set reader; sourced here only when a caller asks, so no other fact in this file
-# pays for it). A record outlives its session for close-out's sake, so a record alone
-# proves nothing about what runs now. Reading liveness from the claude-home also keeps a
-# suite that points BIONIC_CLAUDE_HOME at a fixture from seeing the session it was
-# launched from, whatever CLAUDE_CODE_SESSION_ID it inherited.
-#
-# WHOSE RECORD. The asking session's own (`CLAUDE_CODE_SESSION_ID`) and no other: a
-# neighbour running a checkout says nothing about this session. With no session id — a
-# terminal — the newest record of any live session. A link is never a record.
+# What a live session loaded, read before what the registry installed. hooks/session-start.sh
+# writes .bionic/tmp/loaded-<sid>.state (root=, commit= for a checkout, started=, a sha256 per
+# file); this is the one reader. Live is the CLI's word, through patrol_live_session_ids, loaded
+# only when asked. The asking session's own record, or with no session id the newest live one.
+# A link is never a record.
 _detect_live_ids() {
   bionic_need patrol.sh patrol_live_session_ids || return 1
   patrol_live_session_ids 2>/dev/null
@@ -1199,11 +727,9 @@ detect_loaded_field() {  # <record> <key> -> the key's value, empty when absent
   return 0
 }
 
-# THE ONE LINE version.sh and doctor print for a session that runs in place:
+# The line version.sh and doctor print for a session running in place:
 #   bionic <version> (in place) · <commit, 8> · <root>
-# The version is the recorded root's own plugin.json, read by `detect_plugin_integrity`
-# pointed at that root. rc 1, and nothing printed, unless a live session's record names a
-# commit — a cache root has none, and is the installed release the registry describes.
+# rc 1 and nothing printed unless a live session's record names a commit.
 detect_loaded_line() {  # <project root>
   local rec root commit v
   rec="$(detect_loaded_record "${1:-}")" || return 1
@@ -1215,6 +741,8 @@ detect_loaded_line() {  # <project root>
   printf 'bionic %s (in place) · %.8s · %s\n' "${v:-unknown}" "$commit" "$root"
 }
 
+# plugin:registered=yes, no or unknown. An absent registry is no: the CLI writes it when it
+# installs anything. A present, unparseable one is unknown.
 detect_plugin_registered() {
   local installed_json count
   installed_json="$(_detect_installed_plugins_file)"
@@ -1224,9 +752,7 @@ detect_plugin_registered() {
     return 0
   fi
 
-  # No jq: the key is a literal string in the file, so grep answers this one
-  # honestly rather than degrading. `"bionic@` cannot match another plugin —
-  # the marketplace suffix follows the name, never precedes it.
+  # No jq: `"bionic@` is a whole-name match, since the marketplace suffix follows the name.
   if ! command -v jq >/dev/null 2>&1; then
     if grep -q '"bionic@' "$installed_json" 2>/dev/null; then
       echo "plugin:registered=yes"
@@ -1246,50 +772,20 @@ detect_plugin_registered() {
   return 0
 }
 
-# ─── THE PARSE ──────────────────────────────────────────────────────────────
-#
-# ONE reading of the registry's schema, for ANY plugin name. Generalized at W5 Step-6
-# (review RV-4/RV-7): doctor.sh had grown a second, unpinned parse of the same CLI-internal
-# shape, and the pinned one — detect_plugin_root — had no production callsite at all, so the
-# copy under test was the copy that did not run. Two readings of a schema we do not own is
-# the exact duplication this file's ownership rule exists to forbid: the CLI renames
-# `installPath`, one of them gets fixed, and the other keeps answering in the old shape with
-# no less confidence.
-#
-# QUIET, DELIBERATELY, and this is the one place this file's posture splits by CALLER rather
-# than by fact. Loudness is a claim about CONSEQUENCE, not about failure. Asking where
-# `superpowers` landed and finding it absent is an ORDINARY answer that `/bionic:doctor`
-# renders in a table cell twenty times a run; a parse that shouted it would bury the report
-# on exactly the half-configured machine the report exists for. So the parse says nothing and
-# the SPECIALIZATION below — bionic's own, feeding a path something is about to execute —
-# carries the three-line refusal and the named fix.
-#
-# THE EXIT CODE CARRIES WHAT THE STDERR NO LONGER DOES, so no distinction was lost in the
-# move; detect_plugin_root rebuilds its three refusal messages from these:
+# One parse of the registry for any plugin name. Quiet: an absent plugin is an ordinary answer
+# doctor renders often, and detect_plugin_root carries the refusal. Exit codes:
 #
 #   0  resolved; the absolute installPath is on stdout
 #   2  no registry file at all
 #   3  no entry for this name, or the registry could not be parsed
 #   4  the entry is there and names a directory that does not exist
 #
-# THE TWO JQ PROGRAMS ARE ONE PROGRAM. `DETECT_PLUGIN_ROOT_JQ` below stays a bionic-shaped
-# one-line literal because it is also the DOCTRINE SEED: skills/canonical-sdlc/SKILL.md
-# carries it verbatim for a model to paste at Patrol arming, which is the one moment nothing
-# in this file can be sourced yet (resolving the plugin root is precisely what you cannot do
-# from inside the plugin). `--arg n` is not pasteable, so the literal cannot simply become
-# the general form. tests/dispatch-spans.test.sh §5i used to read it out of here with a `sed`
-# that required exactly that spelling (that suite was deleted in an earlier purge, commit
-# b959b5e), and tests/plugin-lib.test.sh Group S used to pin the literal to be this general
-# program with `$n` bound to "bionic" and nothing else (deleted at 8582861, epic-18 wave-03).
-# Neither pin survives; the seed's spelling could now drift to a THIRD parse unnoticed.
+# DETECT_PLUGIN_ROOT_JQ is the same program with bionic bound, a literal because
+# skills/canonical-sdlc/SKILL.md carries it verbatim for pasting. Nothing pins the two equal.
 DETECT_PLUGIN_INSTALL_PATH_JQ='.plugins // {} | to_entries[] | select(.key | split("@")[0] == $n) | .value[0].installPath // empty'
 DETECT_PLUGIN_ROOT_JQ='.plugins // {} | to_entries[] | select(.key | split("@")[0] == "bionic") | .value[0].installPath // empty'
 
-# The raw reading: what the registry RECORDS for this name, with no claim that the
-# directory is there. Split out from the public function for one reason — the refusal
-# detect_plugin_root prints when a recorded tree has vanished has to NAME the path it could
-# not find, and the public function deliberately hands back nothing in that case. One parse,
-# two questions: "what is written down" and "is it true".
+# What the registry records for <name>, with no claim the directory exists: the refusal names it.
 _detect_registry_install_path() {  # <plugin-name>
   local name="${1:-}" reg path
 
@@ -1301,12 +797,8 @@ _detect_registry_install_path() {  # <plugin-name>
   if command -v jq >/dev/null 2>&1; then
     path="$(jq -r --arg n "$name" "$DETECT_PLUGIN_INSTALL_PATH_JQ" "$reg" 2>/dev/null | head -1)"
   else
-    # No jq: the key is a literal string in the file, and the marketplace suffix follows the
-    # name rather than preceding it, so `"<name>@` is a whole-name match — `superpowers-extras@`
-    # does not carry the `@` in that position. `index()` and not a regex, on purpose: a plugin
-    # name is someone else's string and a `.` or `+` in it must be a character, not a
-    # metacharacter. The first installPath after the key is this entry's; `exit` stops before
-    # the next plugin's.
+    # No jq: `"<name>@` is a whole-name match. index(), not a regex, so the name's characters
+    # stay literal. The first installPath after the key is this entry's.
     path="$(awk -v key="\"${name}@" '
       index($0, key) { f = 1 }
       f && /"installPath"/ {
@@ -1335,52 +827,10 @@ detect_plugin_install_path() {  # <plugin-name>
   return 0
 }
 
-# ─── The installed plugin root ───────────────────────────────────────────────
-#
-# WHERE THE PLUGIN ACTUALLY IS, answered out of the CLI's own record rather than guessed.
-# Bionic's specialization of the parse above; the reading is shared, the POSTURE is this
-# function's own.
-#
-# THE PROBLEM THIS RETIRES. Payload-native scripts are typed into a model's own shell as
-# often as they are registered as commands, and `${CLAUDE_PLUGIN_ROOT}` is substituted only
-# in the latter. The old spelling covered the gap with `${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}`
-# — which always resolves, and resolves to a bootstrap-era copy that can be an OLDER BUILD
-# than the plugin the CLI loaded. A stale hook that runs is worse than a missing one: it
-# enforces a doctrine nobody is following and reports success doing it.
-#
-# THE ORACLE IS THE REGISTRY, ratified 2026-08-19 (design ledger D-B). Not because we own
-# it — we do not, its schema is CLI-internal — but because it is the record the CLI's own
-# install wrote, which is the only property that makes an answer here true.
-#
-# AND THAT HOLDS BY TWO DIFFERENT ROUTES, which is worth a sentence because the difference
-# is what a stale-looking root turns on (measured W5 S7 §4.1/4.2). On a GIT-SOURCE feed —
-# the public install — the cache directory the registry names is exactly what the CLI
-# loads, so the registry is right by construction. On a DIRECTORY-SOURCE MARKETPLACE — a
-# local checkout registered as a feed, which is what every dogfood install is — the CLI
-# reads the marketplace SOURCE tree and never opens that cache at all; the two are the same
-# build only as of the last (re)install, and a reinstall is what re-converges them. The
-# answer this function gives is correct on both paths. What differs is what a divergence
-# means: on the first there cannot be one, on the second it means the source tree has moved
-# since the install.
-#
-# The schema being someone else's is why the parse is pinned by tests and why an unreadable
-# file REFUSES instead of degrading.
-#
-# THIS IS THE ONE FUNCTION IN THIS FILE THAT DOES NOT ANSWER `unknown`, and the deviation is
-# the point. Every other fact here feeds a REPORT, where "I could not tell" is a legitimate
-# and useful value. This one feeds a PATH that something is about to execute, and there is
-# no honest degraded form of that: a caller handed a plausible directory cannot tell it
-# apart from a resolved one. So the contract is: the absolute installPath on stdout and exit
-# 0, or NOTHING on stdout, a named fix on stderr, and exit 1. No fallback exists anywhere in
-# this function, deliberately — including the one it was written to replace.
-
-# THE REFUSAL IS A LINE FOR A PERSON. It used to open `detect_plugin_root: REFUSED — …`,
-# which names this function and an internal verdict word at whoever ran /bionic:setup —
-# the same class the three payload scripts have had banned since W6 S11, found live here
-# by S12's own vocabulary sweep (§6 hit #4, A-6.6 (a)). The line now says what is wrong
-# and what to do; the exit code and the empty stdout, which are what the CALLERS read, are
-# untouched. Used to be pinned by tests/plugin-lib.test.sh Group R against the shared banned
-# list; that suite was deleted at 8582861 (epic-18 wave-03) and nothing replaced the pin.
+# Bionic's installed plugin root, from the registry the CLI's own install wrote. The one fact
+# here that never answers `unknown`, because it feeds a path something executes: the absolute
+# installPath and exit 0, or nothing on stdout, a fix on stderr, and exit 1. No fallback: a
+# guessed root can be an older build than the one the CLI loaded.
 _detect_plugin_root_refuse() {  # <what went wrong>
   echo "bionic could not find its own installed files — $1" >&2
   echo "  Fix: claude plugin install bionic@bionic" >&2
@@ -1392,9 +842,7 @@ _detect_plugin_root_refuse() {  # <what went wrong>
 detect_plugin_root() {
   local root st reg
 
-  # The refusals name the file and the path, so the registry expression is re-read here for
-  # the MESSAGE only — never for a second answer. The parse below is the only reading that
-  # decides anything.
+  # The registry path is read here for the message only.
   reg="$(_detect_installed_plugins_file)"
 
   root="$(detect_plugin_install_path bionic)"
@@ -1409,38 +857,10 @@ detect_plugin_root() {
   return 1
 }
 
-# ─── The installed build vs this repo's tip ──────────────────────────────────
-#
-# WHICH COMMIT IS ACTUALLY RUNNING, asked of a machine that is developing the plugin it is
-# running. The CLI records the commit each install came from (`gitCommitSha`); a checkout
-# knows its own HEAD; nothing until now compared them. Epic-17 W5 paid for that twice —
-# once at Step 5 and again at the Step-6 tip, 20 files apart — with a green suite, green
-# walls and a doctor reporting a healthy machine each time, because every one of those
-# reads the REPO while the harness runs the INSTALL.
-#
-# REPORTS, NEVER POLICES — the posture of the agent-files line, and for the same reason: an
-# install behind the tip is a completely ordinary state (you have not reinstalled since your
-# last commit), and a doctor that treated it as a fault would cry wolf on every developer
-# machine between two commits. So: one line, four states, no exit-code effect, no repair.
-#
-# `unknown` IS THE ORDINARY ANSWER FOR ORDINARY USERS, and it is correct rather than
-# apologetic. Installed from the public feed, there is no repo to compare against, and the
-# question genuinely has no answer here. Every `unknown` carries its cause, like every
-# other one in this file.
-#
-# `registry-only` IS THE PUBLIC INSTALL: the plugin root is a cache copy with no .git, so there is
-# no tip to compare, but the registry's sha is still the fact the CLI recorded for what it
-# installed, and callers print it. The cause rides the line for a caller that needs it (D15).
-#
-# TWO STATES FOR "NOT THE TIP", because they take different actions. `lag` — the recorded
-# sha IS a commit in this repo — means reinstall and you are current. `not-in-repo` means
-# the installed build came from somewhere this checkout has never seen, and reinstalling
-# would change what is running rather than refresh it.
-#
-# NO jq, NO ANSWER: unlike the installPath parse, there is no awk fallback here. That one
-# has a caller that must resolve a PATH or refuse; this one feeds a report line, where
-# `unknown` with a named cause is a legitimate value and a second hand-rolled reading of
-# someone else's schema is not worth its weight.
+# The commit the registry recorded for this install against this repo's HEAD. Reports, never
+# polices: an install behind the tip is ordinary. match, lag (the sha is a commit here),
+# not-in-repo (a build this checkout never saw), registry-only (no repo to compare; the sha is
+# still printed) or unknown with a cause. No jq is unknown: no second parse for a report line.
 DETECT_PLUGIN_SHA_JQ='.plugins // {} | to_entries[] | select(.key | split("@")[0] == $n) | .value[0].gitCommitSha // empty'
 
 detect_registry_sha_lag() {  # [<repo-dir>] -> one line, always exit 0
@@ -1485,47 +905,9 @@ detect_registry_sha_lag() {  # [<repo-dir>] -> one line, always exit 0
   return 0
 }
 
-# ONE OWNER FOR THE RE-CONVERGE SENTENCE (epic-17 W7 S2/S2b, AC-3). `claude plugin
-# install <id>` is the CLI's FIRST-time verb — on an id already registered it reports
-# "already installed" and does not refresh anything, so `update` is the re-converge verb
-# on a feed where the cache is what runs. That is true on a GIT-SOURCE feed, where the
-# cache the registry names is exactly what the CLI loads. It is NOT true on a
-# DIRECTORY-SOURCE marketplace (a local checkout registered as a feed, which is what a
-# dogfood install is): there `${CLAUDE_PLUGIN_ROOT}` resolves to the tree itself, the
-# cache is a side artifact nothing reads, and `update` at an unchanged plugin.json
-# version reports "already at the latest version" and touches nothing — measured
-# 2026-08-21, `.bionic/docs/record/epic-17-w7/ac2-relay-drive.md`. So S2's single literal
-# was right for one feed and false for the other; this stays the one function every site
-# that reports this state reads, and it now answers per feed instead of by one guess.
-# Sites that report bionic NOT INSTALLED at all keep `install` — that is the correct
-# first-time verb for them and stays a separate, uncoupled literal (setup.sh, remove.sh,
-# detect_plugin_root_refuse above). `unknown` feed kind (registry unreadable, no `jq`,
-# no bionic entry) defaults to the git-source line: that is the CLI's documented public
-# install path (README.md), so a wrong guess there is the rarer, safer failure.
-#
-# A WHOLE SENTENCE, PER FEED AND PER STATE (epic-17 W7 S11, six-axis review axis 2).
-# This used to return a FRAGMENT and let each caller frame it, and the framing was
-# wrong at both callers. doctor's lag line printed `… the cache copy is behind this
-# tree, which the CLI runs — nominal; re-converge with: nothing to do — the CLI runs
-# this tree directly; …`: the same clause twice, and a prefix promising a command in
-# front of the words "nothing to do". Its hook-wiring line printed the fragment in
-# BACKTICKS, so a directory-source machine with genuinely broken wiring was handed
-# "nothing to do" formatted as something to type.
-#
-# Two different states ask this question and they do not have one answer. On a
-# directory source a lagging copy is NOMINAL — the CLI reads the tree, not the copy —
-# but broken hook wiring in that same tree is real, and telling that user nothing is
-# to be done would be false. So the state is an argument, the answer is a finished
-# clause, and the callers print it with nothing in front of it.
-#
-# SHORTENED TO FIT THE LINE IT RIDES ON (epic-18 T7, spec AC-15). All four answers
-# were two-clause sentences ending in "then re-run /bionic:doctor", which put
-# doctor's own installed-commit row at 209 columns on a real machine — three
-# wrapped lines for one fact, which is the complaint AC-15 exists to answer. Each
-# now says the one thing a reader acts on, and the caller's line stays inside 100
-# columns. Nothing actionable was dropped: the command is still named verbatim
-# where there is one, and re-running doctor after a repair needed saying once, not
-# in every hint.
+# A whole clause, printed with nothing in front of it. A git feed runs the registry's cache, so
+# update re-converges it; a directory feed runs the tree, so a lagging copy is nominal and broken
+# hook wiring is real. An unknown feed is taken as git, the public install.
 detect_reconverge_hint() {  # <lag|hooks> -> the whole sentence for that state, on this feed
   local state="${1:-lag}"
   case "$(detect_marketplace_feed_kind)" in
@@ -1546,60 +928,12 @@ detect_reconverge_hint() {  # <lag|hooks> -> the whole sentence for that state, 
   esac
 }
 
-# ─── Installed vs the marketplace's latest (git-feed installs only) ──────────
-#
-# THE GENUINE ABSENCE THIS CLOSES (F5, epic-19 wave-01, spec AC-F5; grounding
-# item 5, record/epic-19/step1-fixes-grounding.md, found no plugin-version-vs-
-# latest check anywhere in the shipped surface). On a GIT-SOURCE feed the CLI
-# already keeps a cached clone of the marketplace repo at
-# `known_marketplaces.json`'s `installLocation` — that clone IS the CLI's own
-# record of what the marketplace currently offers, so reading its
-# `plugin.json` answers "what's latest" from a file already on disk. No
-# network fetch, no timeout to design, no request that can hang doctor —
-# exactly the local-registry route the epic's grounding preferred over a live
-# check (detect_reconverge_hint's `installLocation`/`gitCommitSha` reads are
-# the precedent this follows).
-#
-# NOT FOR DIRECTORY FEEDS, and this function does not self-guard that: on a
-# directory-source marketplace `installLocation` names the SAME tree the CLI
-# already runs (detect_reconverge_hint's doctrine, above), so comparing its
-# plugin.json against itself would report "current" unconditionally and
-# answer nothing. Callers branch on `detect_marketplace_feed_kind` themselves
-# and reach for `detect_registry_sha_lag` + `detect_reconverge_hint` on that
-# feed instead (doctor.sh's version row does exactly this) — a caller that
-# gets the branch wrong fails LOUD, as an always-"current" row, rather than
-# silently degrading to `unknown`.
-#
-# A CACHED ANSWER, NOT A LIVE ONE. The clone updates on `claude plugin
-# marketplace update` (or a fresh install), not on every doctor run, so a
-# `lag` verdict here can also mean "the cache itself is stale" — one layer
-# removed from "you are behind the true latest". That is still strictly more
-# honest than no check at all, and it costs zero network round-trips.
+# For a git feed only: the installed version against the CLI's cached marketplace clone, with no
+# network; on a directory feed it would always say current. lag can mean the clone is stale.
 DETECT_MARKETPLACE_SOURCE_JQ='.plugins[]? | select(.name == $n) | .source // empty'
 
-# A SEMVER-SHAPED ORDERING PRIMITIVE (L-DETECT/4.2, bugfix, AC-19). `detect_
-# plugin_latest` below used to decide "current" or "lag" by STRING inequality —
-# `[ "$installed" = "$latest" ]`, unconditionally else `lag` — so an installed
-# build NEWER than the marketplace's cached clone (a developer's own tree,
-# ahead of the last published release) was reported as behind it. Three
-# states, not two: `ahead`, `current`, `lag`.
-#
-# THREE INTEGERS, LEXICAL DRIFT REFUSED. String comparison would rank `1.10.0`
-# behind `1.9.0` — `"1"` ties, then `"1"` (from "10") sorts before `"9"` — which
-# is exactly the class of bug this primitive exists to retire. Each side is
-# read as major.minor.patch and compared numerically, most-significant field
-# first.
-#
-# A PRERELEASE SUFFIX COMPARES BY ITS RELEASE NUMBERS. `9.9.9-rc.1` and
-# `10.0.0` differ from their first non-digit-non-dot character onward; the
-# suffix is dropped for ordering purposes rather than parsed, the same
-# tolerance `detect_plugin_latest`'s shape guard already extends to a version
-# carrying letters and dashes.
-#
-# MISSING OR NON-NUMERIC FIELDS READ AS ZERO. Neither caller today hands this
-# anything but a validated, version-shaped token, but a partial one (`"1.4"`)
-# should order by what it has rather than fail outright — `1.4` vs `1.4.0` is
-# `current`, not a crash.
+# Orders two versions as major.minor.patch, numerically: 1.10.0 is ahead of 1.9.0. A suffix from
+# the first character outside digits and dots is dropped; a missing or non-numeric field reads 0.
 version_compare() {  # <a> <b> -> ahead|current|lag
   local a="${1:-}" b="${2:-}" a_rest b_rest a1 a2 a3 b1 b2 b3
 
@@ -1662,11 +996,7 @@ detect_plugin_latest() {  # -> one line, always exit 0
       echo "plugin:latest state=unknown installed=- latest=- cause=marketplace.json names no bionic plugin entry"
       return 0 ;;
     \{*)
-      # A source OBJECT (url/github kind) names a SEPARATE repo this clone does
-      # not itself contain — bionic's own manifest uses a plain relative path
-      # ("./payload") because the plugin ships from the same repo as the
-      # marketplace; a fork that re-points the plugin at another repo has no
-      # local answer without a second fetch.
+      # A source object names a separate repo this clone does not contain.
       echo "plugin:latest state=unknown installed=- latest=- cause=bionic's marketplace entry names a separate-repo source; no local clone to read"
       return 0 ;;
   esac
@@ -1682,16 +1012,8 @@ detect_plugin_latest() {  # -> one line, always exit 0
     echo "plugin:latest state=unknown installed=- latest=- cause=the marketplace's plugin.json has no version field"
     return 0
   fi
-  # THE ONE FIELD ON THIS PAGE THAT COMES OUT OF SOMEBODY ELSE'S FILE AND IS
-  # PRINTED VERBATIM. It reaches doctor's FIX section and, from there, a relayed
-  # block a person is invited to paste from. This line's own grammar is
-  # `key=value` separated by spaces, and every reader of it splits on that — so
-  # a `version` carrying a space, a newline or a backtick does not need an
-  # author with bad intent to fabricate a second fact line or break out of a
-  # fence; a typo in a fork's manifest does it. A version is a short token of
-  # digits, letters, dots and dashes. Anything else is not a version bionic can
-  # report, and `unknown` with a cause is the honest answer — the same answer
-  # every other unreadable input on this page gets.
+  # Printed verbatim from someone else's file into a key=value line a person may paste from:
+  # anything but a short token of digits, letters, dots and dashes is unknown.
   case "$latest" in
     *[!0-9A-Za-z.-]*|????????????????????????????????*)
       echo "plugin:latest state=unknown installed=- latest=- cause=the marketplace's plugin.json version is not a version-shaped token"
@@ -1710,103 +1032,23 @@ detect_plugin_latest() {  # -> one line, always exit 0
   return 0
 }
 
-# ─── Bounded execution ───────────────────────────────────────────────────────
-#
-# THE THINGS BIONIC RUNS THAT IT DOES NOT CONTROL. Almost every fact in this file
-# is a file read. A few are other people's programs — the CLI, Homebrew, npm —
-# and any of them can wedge: a network mirror that never answers, a package
-# manager waiting on its own lock, a CLI mid-update. Unbounded, whatever asked
-# the question wedges with them.
-#
-# ONE OWNER, TWO CALLERS (epic-17 W6 S11, critic F-3). This lived in doctor.sh,
-# so doctor's plugin listing was bounded and setup's — the SAME probe, the same
-# `claude plugin list` — was not. Setup is the command a stranger runs first, and
-# it ran it after the install with the report half-printed, where a wedge is
-# indistinguishable from a crash. A bound that only one of two callers has is a
-# bound the product does not have, so it lives here now, beside the probe, and
-# both scripts call it.
-#
-# ONE MECHANISM, ONE BOUND: a background job, plus a poll that signals it and every
-# descendant when the limit is up — the group where the kernel granted one, the process
-# tree where it did not (T22). It runs shell functions and
-# external commands alike, which `timeout(1)` cannot, and it reaches a forked
-# grandchild, which `timeout(1)` also cannot — see `detect_bounded` below for
-# why that second one is the difference between a bound and a bound that binds.
-#
-# KILLING IS THE POINT, so the child is started in a way that can be killed AND
-# in a way that cannot hold the caller open: its stdout is a file this function
-# reads afterwards — never the caller's command-substitution pipe — and its stdin
-# is closed, so a probe can never eat the answer to a question the caller asks
-# later.
-#
-# NO `sleep`, NO BOUND — deliberately, and stated rather than hidden. On a
-# machine so bare that coreutils is missing, waiting on the probe is a better
-# failure than spinning a hot loop against it.
-#
-# THE SEAM KEEPS ITS NAME. `BIONIC_DOCTOR_PROBE_SECONDS` was named when doctor
-# was the only caller. It is cited by the Step-5 captures and by the suites that
-# accelerate it, and renaming it would invalidate evidence to buy nothing a
-# reader of this file cannot see in one line.
+# The programs bionic runs but does not control (the CLI, brew, npm) can wedge, so every caller
+# bounds them through one runner. BIONIC_DOCTOR_PROBE_SECONDS is the bound.
 detect_probe_seconds() { echo "${BIONIC_DOCTOR_PROBE_SECONDS:-15}"; }
-
-# WHAT A BOUND OWES, AND THE HALF THE FIRST CUT DID NOT PAY (six-axis review C-1).
-# A bound has to release the CALLER on time, not merely stop waiting on its own
-# child. The first cut did the second only, and the two come apart on exactly the
-# shape both real probes have: `brew` is a shell script that runs Ruby, `npm` a
-# shim that runs node. The child forks a grandchild, the grandchild inherits the
-# stdout it was started with — the caller's `$(…)` pipe — and killing the child
-# leaves that pipe open. Measured: `rc=124 elapsed=45s` against a three-second
-# bound. The row said "not checked" honestly and printed it forty-two seconds late.
-#
-# SO THE PROBE NEVER WRITES TO THE CALLER'S PIPE. Its stdout goes to a file that
-# this function alone reads, after the wait is over: whatever the grandchild does
-# next, it does to a file nobody is waiting on. That is what makes the bound bind.
-#
-# AND THE DESCENDANTS ARE WHAT GET SIGNALLED (T22 narrowed this claim; see
-# `_detect_bound_kill` below). `set -m` ASKS for a group of its own (pgid == pid); where
-# the kernel grants it, `kill -TERM -$pid` reaches the grandchild too. Where it refuses,
-# `_detect_bound_kill` reads the job's real group and TERMs the tree by name instead.
-# Either way a probe that timed out is not left running on the machine afterwards. Monitor
-# mode is restored immediately: it is on for the launch, not for the script.
-#
-# ONE MECHANISM, NOT TWO. This used to hand external commands to `timeout` when
-# one existed. `timeout(1)` signals the child and not the group, so it carries
-# the same defect this function was just fixed for, and on bionic's platform it
-# never ran at all (`command -v timeout` is empty on stock macOS). A second
-# mechanism that cannot honour the contract is worse than no second mechanism.
-# Supersedes A-4.S6.5's two-mechanism note.
-#
-# THE TEMPORARY FILE IS NOT A CHANGE TO THIS MACHINE. It lives under $TMPDIR,
-# is made by the exclusive create (lib/root.sh `bionic_new`) so two callers, sibling
-# subshells among them, cannot collide, and is removed as it is read.
-# "Nothing on this machine is changed" is a claim about the user's configuration
-# — settings, plugins, dependencies — and no probe output ever reaches one.
 
 _detect_bound_read() {  # <file> — pass on what the probe managed to say, then forget it
   local file="${1:-}" payload
-  # `$(<file)` is bash's own read: no `cat`, so a machine missing coreutils
-  # still gets the probe's answer rather than an empty one.
+  # $(<file), no cat: a box missing coreutils still gets the answer.
   if [ -s "$file" ]; then payload="$(<"$file")"; printf '%s\n' "$payload"; fi
   rm -f "$file" 2>/dev/null || true
   return 0
 }
 
-# THE GROUP IS CHECKED, NEVER ASSUMED (T22). `set -m` ASKS for pgid == pid; where the
-# kernel refuses, the job stays in the CALLER's group and `kill -- -$pid` names a group
-# that does not exist. Measured on a stand-in for that state (a child left in the
-# caller's group, with a `sleep` grandchild of its own): the group kill fails with "no
-# such process group", the old `||` fallback TERMed the direct child only, and the
-# grandchild the group signal exists to reach went on running. The bound still released
-# its caller on time — the out-file above does that — but "a probe that timed out is not
-# left running on the machine afterwards", the claim this function's header makes, was
-# silently untrue on exactly the machines where the warning above appears. One refusal,
-# two faults. So the job's REAL group is read before the group signal is used, and where
-# there is no group to signal, the descendants are TERMed by name instead.
+# Where the kernel refused `set -m` its own group, `kill -- -$pid` names no group: the job's real
+# group is read first, and with none the descendants are found in the process table.
 _detect_bound_kill_tree() {  # <pid> — TERM <pid> and every descendant of it
   local root="$1" table frontier next generations=0 victims victim
-  # `-A` is the POSIX spelling both BSD and procps answer; one snapshot is walked
-  # generation by generation rather than one `ps` per level. The generation cap is a
-  # safety rail on a table read from outside this script, not a depth anyone reaches.
+  # One ps snapshot, walked by generation; the cap is a safety rail on a table read from outside.
   table="$(ps -Ao pid=,ppid= 2>/dev/null)"
   victims="$root"; frontier="$root"
   while [ -n "$frontier" ] && [ "$generations" -lt 16 ]; do
@@ -1828,9 +1070,7 @@ _detect_bound_kill() {  # <pid> — stop the bounded job and its children, group
   [ -n "$pid" ] || return 0
   pgid="$(ps -o pgid= -p "$pid" 2>/dev/null)"
   pgid="${pgid//[!0-9]/}"
-  # EMPTY means `ps` could not answer, not that there is no group — on a machine
-  # without it the group signal is still the right first move, and a failure there
-  # is itself the evidence that no group was ever created.
+  # Empty means ps could not answer, so the group signal is still tried first.
   if [ -z "$pgid" ] || [ "$pgid" = "$pid" ]; then
     kill -TERM "-${pid}" 2>/dev/null && return 0
   fi
@@ -1838,6 +1078,10 @@ _detect_bound_kill() {  # <pid> — stop the bounded job and its children, group
   return 0
 }
 
+# A function or command as a background job. Its stdout goes to a file read after the wait,
+# never the caller's pipe, so a grandchild cannot hold the caller open. On timeout the group, or
+# the process tree where none was granted, is TERMed. Not timeout(1): it signals only the child.
+# With no sleep there is no bound: waiting beats a hot loop.
 detect_bounded() {  # <seconds> <command...> — passes stdout through; 124 on timeout
   local limit="${1:-15}"; shift
   local pid waited=0 tenths=0 micro=0 rc out_file had_monitor
@@ -1846,24 +1090,8 @@ detect_bounded() {  # <seconds> <command...> — passes stdout through; 124 on t
   ! bionic_need root.sh bionic_new || ! bionic_new "${TMPDIR:-/tmp}/bionic-probe" || out_file="$BIONIC_NEW"
 
   case "$-" in *m*) had_monitor=yes ;; *) had_monitor=no ;; esac
-  # THE FORK'S OWN DIAGNOSTICS ARE NOT THE CALLER'S OUTPUT (T22). `set -m` ASKS the
-  # kernel for a new process group, and where that is refused bash prints its own
-  # `child setpgid (N to N): Operation not permitted` from inside the fork. That line
-  # is bash's, not this repo's, and it went wherever the caller's stderr went — two
-  # call sites capture this function with no stderr split (doctor's load-state read,
-  # and `detect_plugin_duplicates` below), so a 151-column shell diagnostic landed in
-  # doctor's PAGE and failed the doctor suites' 100-column rows as though the renderer
-  # had printed a second over-budget row.
-  # The emitting shell names itself: a non-interactive bash prefixes the message with
-  # BASH_SOURCE[0], which inside this function is this file.
-  #
-  # SO THE FORK GETS ITS OWN STDERR AND THE PROBE KEEPS THE CALLER'S. The braces run
-  # with stderr on /dev/null — the only writer there is the shell's job-control
-  # machinery, measured at 0 bytes otherwise under both bash 3.2 and bash 5 — while
-  # fd 9 carries the caller's real stderr into the child explicitly, so a probe's own
-  # error message passes through exactly as before and is closed in the child after
-  # it is duplicated. This is not a filter over the page: no text is inspected here,
-  # and no caller's capture is widened.
+  # The fork runs with stderr on /dev/null, so bash's own setpgid warning cannot reach a caller's
+  # capture; fd 9 hands the probe the caller's real stderr.
   { set -m
     "$@" </dev/null > "$out_file" 2>&9 9>&- &
     pid=$!
@@ -1875,30 +1103,9 @@ detect_bounded() {  # <seconds> <command...> — passes stdout through; 124 on t
     _detect_bound_read "$out_file"
     return $rc
   fi
-  # THE FIRST SECOND IS POLLED IN TENTHS, THE REST IN WHOLE SECONDS (T38). A once-a-second
-  # poll slept a full second before its first look, so a probe that answered in milliseconds
-  # still held its caller for one: about four seconds of every doctor run, spent waiting for
-  # nothing. Most probes answer inside that first second or not for many, so the first second
-  # is where the short looks pay; past it they would only multiply the forks of a probe that
-  # is hanging. A hung 15-second probe costs 24 `sleep` forks (ten tenths, then fourteen
-  # seconds) where it cost 15; a probe that answers at once costs one, as before.
-  #
-  # THE FIRST TENTH IS POLLED FINER STILL (wave-32 T20). The first look comes before any
-  # sleep, but the job was forked a moment before it and has not exited yet, so a probe that
-  # answered in a few milliseconds was still found alive and held for a whole tenth: about
-  # 0.11 s of every setup and doctor start. The first tenth is therefore four sleeps of 0.01,
-  # 0.02, 0.03 and 0.04 s, which add up to the same tenth and stand for it in the count below.
-  # A hung probe pays four more `sleep` forks; one that answers at once is released within a
-  # few hundredths.
-  #
-  # THE LIMIT IS STILL COUNTED IN WHOLE SECONDS, and `waited` still counts them: ten tenths
-  # make the first one, so the kill lands where it always did.
-  #
-  # A `sleep` THAT REFUSES A FRACTION fails rather than sleeping; macOS and GNU both take
-  # one, a bare POSIX `sleep` need not. The first refusal ends the fine phase and that pass
-  # sleeps a whole second instead, so such a machine gets the old poll, never a hot loop. One
-  # that reads the fraction as zero returns at once instead: ten quick looks, then the old
-  # poll, and a limit that runs short by under a second.
+  # The first second is polled at 0.01 to 0.04 s, then in tenths; the rest in whole seconds. Most
+  # probes answer at once or hang. `waited` counts whole seconds, so the kill lands at the limit.
+  # A sleep that refuses a fraction ends the fine phase.
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$waited" -ge "$limit" ]; then
       _detect_bound_kill "$pid"
@@ -1924,42 +1131,11 @@ detect_bounded() {  # <seconds> <command...> — passes stdout through; 124 on t
   return $rc
 }
 
-# ─── Is the CLI actually LOADING us? ─────────────────────────────────────────
-#
-# THE FACT NOTHING IN THIS FILE COULD ANSWER UNTIL NOW, and the most expensive
-# one to get wrong. Epic-17 W5's F12 measurement: `claude plugin install
-# bionic@bionic` exits 0, prints a green success line, writes the registry entry
-# — and if a dependency is missing the plugin loads NOTHING. No hook fires, no
-# command exists, and the only surface on the whole machine that says so is
-# `claude plugin list`. Four reproductions, all silent. Every other fact in this
-# file was measured healthy on that machine while the plugin was completely
-# inert, because they all read the REGISTRY and the registry was right: bionic
-# was installed. Installed and loaded are two different questions.
-#
-# WHY A COMMAND AND NOT A FILE. The load decision is the CLI's, taken at session
-# start from the dependency graph, and it is not written anywhere we can read.
-# The listing is the CLI reporting its own conclusion, which makes it the only
-# honest source — so this is the one fact function that SHELLS OUT.
-#
-# THE SEAM IS THE COMMAND ITSELF. `BIONIC_PLUGIN_LIST_CMD` (default
-# `claude plugin list`), split on whitespace and executed as argv — not `eval`,
-# which would make an env var a code-execution channel for no gain. The suite
-# points it at captured CLI transcripts; production never sets it.
-#
-# UNRECOGNIZED IS `unknown`, NEVER `loaded` (plan A-3.2). This probe exists to
-# be believed on a machine where everything else reads healthy, so the one
-# failure it must never have is optimism: a parser that shrugs at an output it
-# does not understand and calls it fine would report green on exactly the box
-# that is broken. Three separate honesty gates below — the command must run, the
-# output must be recognizable as a listing at all, and the status word must be
-# one of the two we have actually seen — and every one of them falls to
-# `unknown` with its cause named.
-#
-# ABSENT vs UNKNOWN is the distinction that gate two buys. "This listing is real
-# and your plugin is not in it" and "I cannot tell what I am reading" are
-# different answers with different fixes, and collapsing them would let a
-# garbled listing masquerade as a clean uninstall.
-
+# Whether the CLI loads the plugin, from `claude plugin list`: the registry says installed, and
+# only the CLI's own listing says loaded (a missing dependency loads nothing, silently). The seam
+# BIONIC_PLUGIN_LIST_CMD is split on whitespace into argv, never eval'd. Unrecognized is
+# `unknown`, never `loaded`: the command must run, the output must be a listing (else unknown,
+# not absent), and the status word must be one seen.
 detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
   local id="${1:-}" cmd out st parsed rows found status err
   local -a argv=()
@@ -1969,16 +1145,9 @@ detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
     return 0
   fi
 
-  # `${VAR-default}`, NOT `${VAR:-default}` (six-axis review C-3). With the colon,
-  # an explicitly-empty seam counts as unset and falls back to the real CLI — so
-  # the empty-command guard three lines down was unreachable through the seam that
-  # is supposed to reach it, and a suite that CLEARED the variable instead of
-  # pointing it at a fixture would have run the live `claude plugin list` and
-  # passed. Without the colon, set-but-empty stays empty and meets the guard.
+  # ${VAR-default}: a set-but-empty seam stays empty and meets the empty-command guard.
   cmd="${BIONIC_PLUGIN_LIST_CMD-claude plugin list}"
-  # Whitespace split into argv. A command string is not a shell program here:
-  # no quoting, no operators, no eval. That is a deliberate ceiling on what a
-  # seam can do, and everything the seam is FOR fits under it.
+  # No quoting, no operators, no eval.
   read -r -a argv <<<"$cmd" || true
   if [ "${#argv[@]}" -eq 0 ]; then
     echo "load-state=unknown error=- cause=the plugin listing command is empty, so nothing could be asked"
@@ -1992,38 +1161,9 @@ detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
     return 0
   fi
 
-  # THE LISTING IS A BLOCK FORMAT, AND THIS WAS MEASURED, NOT ASSUMED. What the
-  # CLI prints today (measured on this machine, 2026-08-20) is one BLOCK per
-  # plugin — the id alone on a `❯` line, with Version / Scope / Status indented
-  # beneath it:
-  #
-  #   Installed plugins:
-  #
-  #     ❯ bionic@bionic
-  #       Version: 0.1.0
-  #       Scope: user
-  #       Status: ✔ enabled
-  #
-  # W5's F12 report renders the same listing as one line per plugin
-  # (`❯ bionic@bionic  0.1.0  user  Status: ✔ enabled`). That rendering is the
-  # report's own reflow, not CLI bytes — the first cut of this parser was
-  # written against it and answered `absent` for a plugin this machine had
-  # loaded, which is precisely the confident wrong answer this file forbids.
-  # BOTH shapes are parsed, because the elided one may equally be an older CLI's
-  # real output and neither is worth betting a silent `absent` on.
-  #
-  # ONE pass, four answers, on separate lines rather than tab-joined: a status
-  # line is someone else's string and may hold tabs, and `read` splitting on a
-  # whitespace IFS silently collapses empty fields. Line-per-field cannot.
-  #
-  #   rows    how many plugin entries were seen at all (gate two)
-  #   found   1 if one of them names this id
-  #   status  that entry's Status line, verbatim
-  #   error   the first Error: line inside that entry, prefix stripped
-  #
-  # `inblock` is what keeps a failing NEIGHBOUR's status and error off our
-  # answer: both belong to the last entry opened, and an entry that is not ours
-  # closes the block rather than leaving it open.
+  # One block per plugin, the id alone on a `❯` line and Status: beneath it; the one-line
+  # rendering is read too. A field per line, since a status may hold tabs: rows, found, Status,
+  # Error. `inblock` keeps a neighbour's status and error off this entry.
   parsed="$(awk -v id="$id" '
     {
       isheader  = (index($0, "❯") > 0)
@@ -2081,9 +1221,7 @@ detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
         echo "load-state=failed error=-"
       fi ;;
     *"not enabled"*|*disabled*)
-      # Installed and switched off is a deliberate choice, not a failure — but
-      # it is not one of the four states either, and it is certainly not
-      # `loaded`. Named for what it is so the renderer can say so.
+      # Installed and switched off: not a failure, and not loaded.
       echo "load-state=unknown error=- cause=the CLI reports ${id} as not enabled: ${status}" ;;
     *enabled*)
       echo "load-state=loaded error=-" ;;
@@ -2093,33 +1231,8 @@ detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
   return 0
 }
 
-# ─── Two catalogs, one name ──────────────────────────────────────────────────
-#
-# SILENT DUPLICATION IS THE DEFECT (spec R5). Nothing stops a machine holding
-# `superpowers@bionic` and `superpowers@claude-plugins-official` at once — or two
-# `bionic`s — and nothing tells the user, so which copy a session actually loads
-# becomes a coin flip they never saw tossed. The registry knows; nobody asked it.
-#
-# BARE NAME IS THE COLLISION, not the key. Registry keys are `<name>@<catalog>`
-# and are unique by construction, so the duplicate is invisible to any check that
-# compares keys. Two keys whose `split("@")[0]` match ARE the finding.
-#
-# REPORTS, NEVER RESOLVES. This hands back the consolidation command and stops.
-# Setup asks (consolidate / coexist / skip) and doctor lists; neither is this
-# function's business, and coexistence is a legitimate choice a user may make
-# deliberately — which is exactly why the answer is a question and not an action.
-#
-# WHO LOSES. When one side is `@bionic`, bionic's own catalog is the copy this
-# machine's install chose, so the fix names the OTHER one. With no `@bionic`
-# side, bionic has no standing to pick a winner and does not pretend to: the fix
-# names both and says to choose.
-#
-# NO jq, NO ANSWER — and specifically not silence. Zero lines means "no
-# duplicates", which is a claim; a reader that cannot parse the registry has not
-# earned it. So the honest degradation is one `dup=unknown` line carrying its
-# cause, and the same for a registry that is present and unparseable. A registry
-# that is simply ABSENT is different: the CLI writes that file when it installs
-# anything, so nothing installed means nothing duplicated, and zero lines is true.
+# One bare name from two catalogs. Reports, never resolves: with an @bionic side the fix
+# uninstalls the others, else it says to choose. Unreadable is `dup=unknown`; absent is no line.
 DETECT_PLUGIN_DUPLICATES_JQ='[ (.plugins // {}) | keys[] ]
   | group_by(split("@")[0])
   | map(select(length > 1))[]
@@ -2160,22 +1273,8 @@ _detect_duplicate_fix() {  # <comma-separated ids> -> the fix clause
   return 0
 }
 
-# BOUNDED, THROUGH THE ONE RUNNER (epic-17 W6 S15, A-6.6 (b) / A-6.S15.2). The reading
-# below is a file read, which is why it was left unbounded when S11 bounded the load-state
-# probe — but the READER is `jq`, someone else's program, over a path that can sit on a
-# stalled mount, and S12 put this probe on `/bionic:setup --list`, where a stranger meets
-# it before anything else has printed. So the bound lives at the CALLEE: there are three
-# call sites (setup's roster, setup's duplicates step, doctor's report) and no single site
-# they share, and a bound only some callers take is the asymmetry S11 was dispatched to
-# end. The probe body is `_detect_plugin_duplicates_probe`; this is the only thing that
-# runs it.
-#
-# A TIMEOUT IS `unknown`, NEVER SILENCE. Zero lines means "no duplicates", which is a claim
-# a probe that could not look has not earned (A-4.S2.8). Whatever the cut-off probe managed
-# to write is DISCARDED rather than passed on: a half-read line is the one answer worse
-# than none. Every caller already reads the `dup=unknown … cause=` shape — setup's roster
-# skips it, setup's step prints the cause, doctor renders it — so nothing downstream needed
-# a new branch.
+# Bounded, since jq can stall on a stalled mount and setup meets this first. A timeout is
+# `dup=unknown`, never silence, and a cut-off probe's output is discarded.
 detect_plugin_duplicates() {  # -> zero or more lines, always exit 0
   local out st
   out="$(detect_bounded "$(detect_probe_seconds)" _detect_plugin_duplicates_probe)"
@@ -2215,33 +1314,13 @@ _detect_plugin_duplicates_probe() {  # -> zero or more lines, always exit 0
   return 0
 }
 
-# ─── Half-uninstalled ────────────────────────────────────────────────────────
-#
-# The plugin is gone but its machine footprint is not. This is the state
-# `/bionic:remove`'s standalone door (AC-4) exists to serve, which fixes how
-# the question must be asked: NOT "does this payload tree exist" — in the case
-# being detected the payload tree is exactly what is missing — but "is bionic
-# still registered with the CLI, and is there anything left behind".
-#
-# All three pieces of footprint are detect.sh's own: the legacy rc block, stale
-# managed-hook entries, and the todo-tools export setup writes.
-#
-# THERE USED TO BE A FOURTH, softly consulted through `declare -F`: the applied
-# permission marker block, which was profile.sh's fact. The managed allow-list is
-# gone from the product entirely (epic-18 T13 — the user's permission MODE
-# governs bionic like anything else), so the block is no longer footprint bionic
-# creates, and the term went with it. remove.sh still offers to strip a block
-# left behind by an older install; that is a one-time cleanup, not a state this
-# verdict has to reach.
+# Half-uninstalled: bionic is no longer registered with the CLI, but its footprint remains: the
+# retired alias block, settings-channel hook entries, or the todo-tools export.
 detect_half_uninstalled() {
   local registered footprint=no line
 
-  # The registration probe used to live inline here, which made it a fact only
-  # this verdict could see. It is `detect_plugin_registered` now; nothing about
-  # the disjunction below changed, including that an `unknown` registration is
-  # NOT treated as "gone" — this verdict tells the user their machine is broken
-  # and points them at the standalone remove door, and it must not say that on
-  # a registry it could not read.
+  # An unknown registration is not gone: this must not call a machine broken on a registry it
+  # could not read.
   line="$(detect_plugin_registered)"
   case "$line" in
     "plugin:registered=no") registered=no ;;
