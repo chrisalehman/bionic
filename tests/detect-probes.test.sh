@@ -1,60 +1,39 @@
 #!/bin/bash
 # DETECT PROBES.
 #
-# WHAT THIS SUITE OWNS. Two read-only probes of payload/scripts/lib/detect.sh, and
-# nothing else:
+# Two read-only probes of payload/scripts/lib/detect.sh, and nothing else:
 #
 #   detect_plugin_load_state <plugin-id>   is the CLI actually loading this plugin
 #   detect_plugin_duplicates               two catalogs, one bare name
 #
-# FIXTURE FIDELITY.
+# FIXTURE FIDELITY. The report renders each plugin as ONE line; the CLI prints a BLOCK. The report's quote is a
+# reflow, not bytes, and a fixture derived from a summary can pin the test away from the behavior. So there are
+# two families of listing fixture, and both are parsed:
 #
-# The report renders each plugin as ONE line; the CLI prints a BLOCK.
-# The report's quote is a reflow, not bytes. A fixture derived from a summary is
-# a fixture that can pin the test away from the behavior.
-#
-# So there are two families of listing fixture, and both are parsed:
-#
-#   tests/fixtures/plugin-list-healthy.txt        MEASURED, VERBATIM BYTES
-#       <- `claude plugin list` on this machine, 2026-08-20, with the plugin
-#          blocks unrelated to bionic's catalog removed (whole blocks only —
-#          every retained byte is the CLI's). The shape under test: id alone on
-#          a `❯` line, Version / Scope / Status indented beneath it.
-#   tests/fixtures/plugin-list-dep-broken.txt     RECONSTRUCTED, AND LABELLED SO
-#       <- the block layout above, carrying the failed status and the dependency
-#          Error line VERBATIM from f12-runtime-report.md:131-132. No live
-#          dependency-broken machine exists to capture (making one would
-#          uninstall bionic), so the layout is inferred
-#          from the healthy capture and only the CLI's own words are quoted.
-#          Everything the parser keys on — the `❯` line, `Status:`, `Error:` —
-#          is measured; only the indentation of the Error line is inferred, and
-#          the parser is indent-agnostic by construction.
+#   tests/fixtures/plugin-list-healthy.txt        MEASURED, VERBATIM BYTES: `claude plugin list` on this machine,
+#       2026-08-20, with the plugin blocks unrelated to bionic's catalog removed (whole blocks only). The shape: id
+#       alone on a `❯` line, Version / Scope / Status indented beneath it.
+#   tests/fixtures/plugin-list-dep-broken.txt     RECONSTRUCTED, AND LABELLED SO: the block layout above carrying
+#       the failed status and the dependency Error line verbatim from the runtime report. No live
+#       dependency-broken machine exists to capture (making one would uninstall bionic). Everything the parser keys
+#       on (the `❯` line, `Status:`, `Error:`) is measured; only the indentation of the Error line is inferred, and
+#       the parser is indent-agnostic by construction.
 #   tests/fixtures/plugin-list-f12-healthy.txt    THE REPORT'S RENDERING
 #   tests/fixtures/plugin-list-f12-dep-broken.txt
-#       <- f12-runtime-report.md:85-87 and :131-132, de-indented out of the
-#          report's four-space code fence and otherwise untouched. Reproduce:
-#            sed -n '85,87p'  <report> | sed 's/^    //' | diff - <fixture>
-#            sed -n '131,132p' <report> | sed 's/^    //' | diff - <fixture>
-#          Kept and asserted because it may equally be an OLDER CLI's real
-#          output, and a probe whose wrong answer is a silent `absent` is not
-#          worth betting on one release's formatting.
+#       The report's quoted lines, de-indented out of its four-space code fence and otherwise untouched. Kept
+#       because they may equally be an older CLI's real output, and a probe whose wrong answer is a silent `absent`
+#       is not worth betting on one release's formatting.
 #
-# The trailing `…` on the Error line is the REPORT's own elision of a longer CLI
-# line, and it is kept: a parser that survives a truncated error line survives
-# the real one, and inventing the missing tail would be the one thing fixture
-# fidelity forbids.
+# The trailing `…` on the Error line is the report's own elision of a longer CLI line and is kept: a parser that
+# survives a truncated error line survives the real one, and inventing the tail is what fixture fidelity forbids.
 #
-# HERMETIC. No network, no `claude` CLI, no live ~/.claude. The listing command
-# is reached only through the BIONIC_PLUGIN_LIST_CMD seam, pointed at a fixture
-# file; the registry is reached only through BIONIC_INSTALLED_PLUGINS_FILE. PATH
-# is REPLACED, not prefixed, so a real `claude` on this machine cannot be hit by
-# accident — and one arm proves that by asserting the unstubbed default is
-# `unknown`, not a live answer.
+# HERMETIC. No network, no `claude` CLI, no live ~/.claude. The listing command is reached only through the
+# BIONIC_PLUGIN_LIST_CMD seam, pointed at a fixture file; the registry only through BIONIC_INSTALLED_PLUGINS_FILE.
+# PATH is REPLACED, not prefixed, so a real `claude` cannot be hit by accident; one arm asserts the unstubbed
+# default is `unknown`.
 #
-# BOTH ARMS, ALWAYS. Every state is asserted with its opposite beside it:
-# loaded against failed, present against absent, jq against no-jq, a duplicate
-# registry against a clean one.
-#
+# BOTH ARMS, ALWAYS. Every state is asserted with its opposite beside it: loaded against failed, present against
+# absent, jq against no-jq, a duplicate registry against a clean one.
 # Usage: bash tests/detect-probes.test.sh
 
 set -uo pipefail
@@ -74,8 +53,7 @@ FIX_DUP="${FIX_DIR}/installed-plugins-dup.json"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home"
 
-# A bin dir carrying only what a hermetic run legitimately needs. PATH is
-# REPLACED (never prefixed), so the real `claude` on this machine is
+# A bin dir carrying only what a hermetic run needs. PATH is REPLACED (never prefixed), so the real `claude` is
 # unreachable from every arm below.
 BASE_BIN="$TMP/base-bin"
 mkdir -p "$BASE_BIN"
@@ -90,17 +68,12 @@ for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${NOJQ_BIN}/${f##*/}" 2>/d
 rm -f "${NOJQ_BIN}/jq"
 
 # probe_run <env-assignments...> -- <function> [args]
-# One library function, fresh bash, controlled environment. R_PATH overrides
-# the PATH for the no-jq / no-command arms.
+# One library function, fresh bash, controlled environment. R_PATH overrides the PATH for the no-jq / no-command
+# arms.
 #
-# `${envs[@]+"${envs[@]}"}`, NEVER A BARE `"${envs[@]}"`. Under `set -u` bash 3.2
-# — the /bin/bash every macOS ships, and the floor this suite is run against —
-# treats the expansion of an EMPTY array as an unbound variable and aborts:
-# `envs[@]: unbound variable`. Bash 4.4 and later special-case it. Every arm
-# that passes no `<key>=<value>` before the `--` therefore died here rather than
-# running, which is how the hermetic no-claude arm below read as a failure under
-# the system interpreter while passing under a 5.x one. The `+` form expands to
-# nothing at all when the array is empty and to the elements otherwise.
+# `${envs[@]+"${envs[@]}"}`, never a bare `"${envs[@]}"`: under `set -u` bash 3.2 (the /bin/bash every macOS ships,
+# the floor this suite runs against) treats the expansion of an EMPTY array as an unbound variable and aborts. The
+# `+` form expands to nothing when the array is empty and to the elements otherwise.
 probe_run() {
   local -a envs=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
@@ -125,11 +98,9 @@ probe_run_st() {
 
 section "Group 2: detect_plugin_load_state — the four states"
 #
-# The contract (plan §S2):
-#   load-state=<loaded|failed|absent|unknown> error=<verbatim Error: text or ->
-# `unknown` additionally carries `cause=` — the honesty rule the rest of
-# detect.sh already follows; the first two fields keep the plan's shape byte
-# for byte, so a caller parsing only those is unaffected.
+# The contract: load-state=<loaded|failed|absent|unknown> error=<verbatim Error: text or ->. `unknown` additionally
+# carries `cause=`, the honesty rule the rest of detect.sh follows; the first two fields keep their shape byte for
+# byte, so a caller parsing only those is unaffected.
 
 expect_eq "healthy listing: bionic@bionic is loaded" \
   "load-state=loaded error=-" \
@@ -151,11 +122,9 @@ expect_eq "'bionic@bionic-extras' is not 'bionic@bionic' (id matched whole, not 
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $FIX_HEALTHY" -- detect_plugin_load_state bionic@bionic-extras)"
 
 section "Group 2b: the same four states in the report's one-line rendering"
-#
-# THE REGRESSION THIS GROUP EXISTS FOR. A parser written against the one-line rendering
-# alone passes everything below while answering `absent` against the real CLI, whose
-# listing is the block format Group 2 drives. Both families are asserted, and neither is
-# allowed to be the only evidence for a state.
+# A parser written against the one-line rendering alone would pass everything below while answering `absent`
+# against the real CLI, whose listing is the block format Group 2 drives. Both families are asserted, and neither
+# is the only evidence for a state.
 
 expect_eq "one-line rendering: bionic@bionic is loaded" \
   "load-state=loaded error=-" \
@@ -175,10 +144,8 @@ expect_eq "a glyphless one-line listing is still read, not called garbage" \
 
 section "Group 3: detect_plugin_load_state — every way of not knowing"
 #
-# any unrecognized shape is `unknown`, NEVER `loaded`. The cheapest
-# possible bug in a probe like this is a parser that treats "I could not read
-# it" as "it is fine", because that reads green on exactly the broken machine
-# the probe was written for.
+# Any unrecognized shape is `unknown`, NEVER `loaded`: a parser that treats "I could not read it" as "it is fine"
+# reads green on exactly the broken machine the probe was written for.
 
 printf 'this is not a plugin listing\nneither is this\n' > "$TMP/garbage.txt"
 GARBAGE="$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/garbage.txt" -- detect_plugin_load_state bionic@bionic)"
@@ -250,20 +217,17 @@ expect_match "…and the neighbour keeps its own error" \
   'load-state=failed error=Dependency "nope@nope" is not installed' \
   "$(probe_run BIONIC_PLUGIN_LIST_CMD="cat $TMP/twoplugins.txt" -- detect_plugin_load_state other@elsewhere)"
 
-# THE SEAM ITSELF. Unstubbed, on a PATH with no `claude`, the default command
-# is unreachable — so the answer is unknown. This is what proves the hermetic
-# claim above: nothing in this suite can reach the live CLI.
+# The seam itself: unstubbed, on a PATH with no `claude`, the default command is unreachable, so the answer is
+# unknown. This proves the hermetic claim above.
 expect_match "with no seam set and no claude on PATH, the default is unknown (hermetic proof)" \
   "load-state=unknown *" \
   "$(probe_run -- detect_plugin_load_state bionic@bionic)"
 expect_true "detect.sh names 'claude plugin list' as the seam's default" \
   /usr/bin/grep -q 'BIONIC_PLUGIN_LIST_CMD-claude plugin list' "$DETECT_SH"
 
-# AN EXPLICITLY-EMPTY SEAM IS HONOURED AS EMPTY. `${VAR:-d}` treats "" as unset and falls
-# back to the default, so a suite that CLEARED the variable instead of pointing it at a
-# fixture would reach the real CLI and pass, the guard at the top of the probe
-# unreachable through its own seam. `${VAR-d}` is the one-character difference:
-# set-but-empty stays empty and meets the guard.
+# An explicitly-empty seam is honoured as empty. `${VAR:-d}` treats "" as unset and falls back to the default, so a
+# suite that cleared the variable would reach the real CLI and pass; `${VAR-d}` keeps set-but-empty empty so it
+# meets the guard.
 EMPTY_SEAM="$(probe_run BIONIC_PLUGIN_LIST_CMD="" -- detect_plugin_load_state bionic@bionic)"
 expect_match "an explicitly-empty seam reaches the empty-command guard" \
   "load-state=unknown *" "$EMPTY_SEAM"
@@ -274,8 +238,7 @@ expect_no_match "…and never falls back to the shipped default command" \
 
 section "Group 4: detect_plugin_load_state exits 0 and writes nothing"
 #
-# The file's output contract: fact functions REPORT. Callers parse fields;
-# they never branch on the exit code.
+# Fact functions REPORT: callers parse fields and never branch on the exit code.
 
 for arm in "$FIX_HEALTHY" "$FIX_BROKEN" "$TMP/garbage.txt"; do
   probe_run_st BIONIC_PLUGIN_LIST_CMD="cat $arm" -- detect_plugin_load_state bionic@bionic
@@ -350,30 +313,25 @@ expect_match "CLAUDE_CONFIG_DIR is honoured when BIONIC_CLAUDE_HOME is not set" 
 
 section "Group 6b: detect_plugin_duplicates is BOUNDED, by the same runner (A-6.6 (b))"
 #
-# THE BOUND. The load-state probe has a bound and ONE owner (`detect_bounded`), on the
-# ground that a probe bionic does not control can wedge and take its caller with it. This
-# probe reads a file rather than running the CLI — but the READ is `jq`, an external
-# program, over a path that can sit on a stalled mount, and setup's `--list` path puts the
-# probe where a stranger meets it before anything else has printed. A bound one of two
-# probes has is a bound the product does not have.
+# The load-state probe has a bound and one owner (`detect_bounded`), because a probe bionic does not control can
+# wedge its caller. This probe reads a file, but the read is `jq`, an external program, over a path that can sit on
+# a stalled mount, and setup's `--list` path puts the probe where a stranger meets it before anything else has
+# printed. A bound one of two probes has is a bound the product does not have.
 #
-# WHAT THE ANSWER MUST BE. Not silence: silence means "no duplicates", which is a claim a
-# probe that could not look has not earned (the same rule the no-jq lane obeys).
-# So a timeout renders as the `dup=unknown … cause=` line, and every caller
-# already knows that shape.
+# The answer must not be silence, which means "no duplicates", a claim a probe that could not look has not earned
+# (the rule the no-jq lane obeys). So a timeout renders as the `dup=unknown … cause=` line, which every caller
+# already knows.
 
 SLOWJQ_BIN="$TMP/slowjq-bin"
 mkdir -p "$SLOWJQ_BIN"
 for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${SLOWJQ_BIN}/${f##*/}" 2>/dev/null; done
-# `sleep` is what the bound polls with, and BASE_BIN does not carry it — without it on PATH
-# `detect_bounded` degrades to an unbounded `wait` by design, which would make this arm
-# measure the degradation instead of the bound.
+# `sleep` is what the bound polls with and BASE_BIN does not carry it; without it `detect_bounded` degrades to an
+# unbounded `wait`, and this arm would measure the degradation.
 SLEEP_REAL="$(command -v sleep 2>/dev/null)"
 [ -n "$SLEEP_REAL" ] && ln -sf "$SLEEP_REAL" "${SLOWJQ_BIN}/sleep"
 
-# A jq that stalls on THE DUPLICATES PROGRAM ONLY. Every other jq call in the library — the
-# registry parses the same run makes — is the real one, so the arm measures this probe's
-# bound and not a PATH that broke everything at once.
+# A jq that stalls on the duplicates program only; every other jq call is the real one, so the arm measures this
+# probe's bound.
 JQ_REAL="$(command -v jq 2>/dev/null)"
 rm -f "${SLOWJQ_BIN}/jq"
 cat > "${SLOWJQ_BIN}/jq" <<STUB
@@ -396,8 +354,8 @@ expect_true "a stalled registry read does not wedge the caller: it returns insid
 expect_match "…and the answer is unknown, carrying its cause" \
   "dup=unknown ids=- fix=- cause=*" "$P_OUT"
 expect_eq "…and exits 0, like every other lane of this probe" "0" "$P_ST"
-# NEVER INVENTS ONE. The fixture registry holds two real collisions; a probe that was cut
-# off mid-parse must hand back none of them, not a half-read line.
+# Never invents one: the fixture registry holds two real collisions, and a probe cut off mid-parse must hand back
+# none of them.
 expect_eq "…and reports no duplicate it did not finish reading" "1" \
   "$(printf '%s\n' "$P_OUT" | /usr/bin/grep -c .)"
 expect_no_match "…specifically not the collision the fixture holds" "*dup=bionic *" "$P_OUT"
@@ -416,19 +374,15 @@ expect_match "with a jq that answers, the duplicate is still found" \
 
 section "Group 6c: detect_marketplace_source_path — keyed on the installed name, not the literal 'bionic' (W4 4/4, D1)"
 #
-# WHICH TREE THE CLI LOADS THE PLUGIN FROM. A directory feed records `source.path`;
-# a git feed has no path, only `source.repo` — both are read as a raw passthrough,
-# unresolved, because turning either into a "this checkout" verdict is doctor.sh's
-# comparison to make, not this function's. Absent, unparseable, no entry for the
-# resolved marketplace name, or no jq: one shape, empty stdout and exit 1.
+# Which tree the CLI loads the plugin from. A directory feed records `source.path`; a git feed has no path, only
+# `source.repo`; both are read as a raw passthrough, unresolved, because turning either into a "this checkout"
+# verdict is doctor.sh's comparison to make. Absent, unparseable, no entry for the resolved marketplace name, or no
+# jq: one shape, empty stdout and exit 1.
 #
-# NEVER A FIXTURE KEYED LITERALLY "bionic". The registry is read through
-# `_detect_marketplace_name`, which resolves the name from installed_plugins.json's
-# own `bionic@<name>` key — a fixture that happened to be keyed "bionic" would pass
-# even against a verbatim-omni body (`jq -r '.bionic.source...`). Every positive arm
-# below registers under a NON-"bionic" marketplace name,
-# built at run time with `jq -n --arg` — no static fixture file, no hardcoded
-# `/Users/example` path.
+# Never a fixture keyed literally "bionic". The registry is read through `_detect_marketplace_name`, which resolves
+# the name from installed_plugins.json's own `bionic@<name>` key; a fixture keyed "bionic" would pass even against
+# a body that hardcoded it. Every positive arm below registers under a non-"bionic" marketplace name, built at run
+# time with `jq -n --arg`: no static fixture file, no hardcoded path.
 
 FORK_NAME="bionic-fork"
 FORK_MP="$TMP/mp-source-fork-known.json"
@@ -480,13 +434,10 @@ expect_eq "BIONIC_CLAUDE_HOME reaches the same registry (the shared chain)" \
   "$FORK_SRC_PATH" \
   "$(probe_run BIONIC_CLAUDE_HOME="$CH_DIR_MP" -- detect_marketplace_source_path)"
 
-# THE DISCRIMINATOR, shown once. A fixture keyed
-# LITERALLY "bionic" cannot tell the adapted function apart from a
-# verbatim-omni body, because `_detect_marketplace_name` falls back to the
-# literal "bionic" whenever installed_plugins.json is absent — the same
-# stdout the fork fixture above proves only when a name-keyed registry is
-# actually consulted. Recorded, never asserted as a regression: this is the
-# fixture SHAPE the ledger warns away from, not a behaviour this suite pins.
+# The discriminator, shown once: a fixture keyed literally "bionic" cannot tell the adapted function from a body
+# that hardcodes the name, because `_detect_marketplace_name` falls back to "bionic" whenever
+# installed_plugins.json is absent. Recorded, never asserted as a regression: it is the fixture shape to avoid, not
+# a behaviour pinned here.
 LITERAL_MP="$TMP/mp-source-literal-bionic-known.json"
 jq -n --arg p "$FORK_SRC_PATH" '{bionic: {source: {source: "directory", path: $p}}}' > "$LITERAL_MP"
 LITERAL_OUT="$(probe_run BIONIC_KNOWN_MARKETPLACES_FILE="$LITERAL_MP" -- detect_marketplace_source_path)"
@@ -496,28 +447,20 @@ echo "       what actually exercises _detect_marketplace_name's jq path)"
 
 section "Group 6d: the bound's own noise, and the bound without a group (T22)"
 #
-# WHAT LANDED ON A USER-FACING PAGE. `detect_bounded` turns job control on to put its
-# probe in a process group of its own, so that a timeout can signal the GROUP and reach a
-# grandchild. Where the kernel refuses that group, bash prints its own diagnostic from
-# inside the fork —
-#   payload/scripts/lib/detect.sh: child setpgid (34923 to 34923): Operation not permitted
-# — 151 columns of it, on the stderr this function inherited from its caller. Two of the
-# four call sites capture `detect_bounded` with no stderr split, so the line reached
-# doctor's page and failed the doctor suites' 100-column rows, as though the renderer had
-# printed an over-budget row.
+# `detect_bounded` turns job control on to put its probe in a process group of its own, so a timeout can signal the
+# GROUP and reach a grandchild. Where the kernel refuses that group, bash prints its own diagnostic from inside the
+# fork (`payload/scripts/lib/detect.sh: child setpgid (34923 to 34923): Operation not permitted`, 151 columns) on
+# the stderr the function inherited. Two of the four call sites capture `detect_bounded` with no stderr split, so
+# the line reached doctor's page and failed the doctor suites' 100-column rows.
 #
-# AND THE SAME REFUSAL MADE THE BOUND WEAKER IN SILENCE. No group means `kill -- -$pid`
-# names a group that does not exist; a `||` fallback that TERMs the direct child leaves
-# the grandchild running — the exact outcome the group signal is for.
+# The same refusal made the bound weaker in silence: with no group, `kill -- -$pid` names a group that does not
+# exist, and a `||` fallback that TERMs the direct child leaves the grandchild running.
 #
-# WHAT CAN AND CANNOT BE PINNED HERE, SAID PLAINLY. A real setpgid refusal cannot be
-# manufactured on this machine: 960 forks and eight parallel doctor-suite runs under the
-# harness sandbox produced zero warnings. So the noise half is pinned STRUCTURALLY — the
-# fork must run with its own stderr — beside a behavioural pair proving that isolation is
-# surgical rather than a blanket discard. The kill half IS pinned behaviourally, on an
-# honest stand-in: a job left in its caller's process group with a grandchild of its own
-# is precisely the state a refused setpgid produces, and it is reached here by not asking
-# for a group at all rather than by substituting anything the code under test reads.
+# A real setpgid refusal cannot be manufactured here (960 forks and eight parallel doctor-suite runs produced zero
+# warnings), so the noise half is pinned structurally (the fork must run with its own stderr) beside a behavioural
+# pair proving that isolation is surgical rather than a blanket discard. The kill half is pinned behaviourally on a
+# stand-in: a job left in its caller's process group with a grandchild of its own is the state a refused setpgid
+# produces, reached by not asking for a group at all.
 
 T22_BIN="$TMP/t22-bin"
 mkdir -p "$T22_BIN"
@@ -546,11 +489,9 @@ t22_bounded "$T22_E2" 5 sh -c 'echo quiet' >/dev/null
 expect_eq "…while a probe that says nothing leaves the caller's stderr empty: the fork adds none of its own" \
   "" "$(cat "$T22_E2")"
 
-# THE STRUCTURAL HALF. These two are the pin that fails if the shell's job-control
-# warning can reach a caller's capture again: the fork must run inside a group whose own
-# stderr is discarded, and the probe must be handed the caller's real stderr explicitly.
-# Remove either and the arm above goes on passing on a machine where setpgid succeeds,
-# which is exactly how this defect reached a floor.
+# The structural half: these two fail if the shell's job-control warning can reach a caller's capture again. The
+# fork must run inside a group whose own stderr is discarded, and the probe must be handed the caller's real stderr
+# explicitly; remove either and the arm above goes on passing on a machine where setpgid succeeds.
 expect_true "the fork runs with its own stderr, so a shell job-control warning cannot reach the caller" \
   /usr/bin/grep -q '} 9>&2 2>/dev/null' "$DETECT_SH"
 expect_true "…and the probe is handed the caller's stderr through fd 9 rather than losing it" \
@@ -623,15 +564,13 @@ echo "      (timeout arm: $T22_TO, bound=2s, probe sleeps 40s)"
 
 section "Group 6d2: the bound lets go when the probe does (T38)"
 #
-# WHAT A FAST PROBE COST. The poll slept a whole second before its first look, so a probe
-# that answered in milliseconds still held its caller for a second: about four of them in
-# every doctor run, one in setup, one in the Patrol read. These rows pin the release, and
-# beside it the half that must not move: the limit is still whole seconds and still kills.
+# The poll slept a whole second before its first look, so a probe that answered in milliseconds still held its
+# caller for a second. These rows pin the release, and beside it the half that must not move: the limit is still
+# whole seconds and still kills.
 #
-# NO TIGHT BOUND. The clock is `date +%s`, whole seconds, on a machine that may be at load
-# 20, so each row asserts a relation with room in it: four instant probes inside two seconds
-# against the four-plus the once-a-second poll needs, a hung probe cut off no sooner than its
-# limit and no later than a single-digit wait.
+# No tight bound: the clock is `date +%s`, whole seconds, on a machine that may be at load 20, so each row asserts
+# a relation with room in it: four instant probes inside two seconds against the four-plus the once-a-second poll
+# needs, a hung probe cut off no sooner than its limit and no later than a single-digit wait.
 
 cat > "$TMP/t38-fast.sh" <<'T38FAST'
 #!/bin/bash
@@ -684,15 +623,13 @@ echo "      (hung arm: $T38_HUNG, bound=2s, probe sleeps 40s)"
 
 section "Group 6e: detect_auto_memory — the four states (wave-23 D5, AC-3.2, AC-3.3)"
 #
-# TWO FACTS ABOUT ONE PROJECT, read from two places: the project's own settings
-# files, where an `env` block can set CLAUDE_CODE_DISABLE_AUTO_MEMORY back to "0"
-# over the user-scope "1" setup writes, and the CLI's projects directory, where
-# memory files written before the switch was set still sit. Driven in all four
-# combinations, each against a root and a claude-home of its own.
+# Two facts about one project, read from two places: the project's own settings files, where an `env` block can set
+# CLAUDE_CODE_DISABLE_AUTO_MEMORY back to "0" over the user-scope "1" setup writes, and the CLI's projects
+# directory, where memory files written before the switch was set still sit. Driven in all four combinations, each
+# against a root and a claude-home of its own.
 #
-# THE SLUG IS TAKEN FROM THE PHYSICAL ROOT, because the CLI names the directory
-# from the resolved path (`/tmp` lands under `-private-tmp-…` on macOS), and
-# `mktemp -d` here hands back a `/var/folders` path whose `/var` is a symlink.
+# The slug is taken from the physical root: the CLI names the directory from the resolved path (`/tmp` lands under
+# `-private-tmp-…` on macOS), and `mktemp -d` hands back a `/var/folders` path whose `/var` is a symlink.
 am_slug() { (cd "$1" && pwd -P) | sed 's/[^a-zA-Z0-9]/-/g'; }
 am_fixture() {  # <name> <override: yes|no> <files: yes|no> -> sets AM_ROOT, AM_HOME
   AM_ROOT="$TMP/am-$1-root"; AM_HOME="$TMP/am-$1-home"
