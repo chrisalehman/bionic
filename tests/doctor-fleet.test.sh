@@ -85,8 +85,7 @@ make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT fin
     printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
     chmod +x "${d}/${t}"
   done
-        # A CLI that answers "no such thing" to `claude mcp get <name>`: present-and-negative and absent render differently
-        # (the AC-7 pair).
+        # A CLI that answers "no such thing" to `claude mcp get <name>`: present-and-negative and absent render differently.
   if [ "$want" = yes ]; then
     printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
   else

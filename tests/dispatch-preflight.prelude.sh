@@ -40,8 +40,8 @@ trap cleanup EXIT
 # is checked to exist first.
 require_helpers ok no expect_status expect_contains expect_absent expect_empty expect_eq
 
-# fixtures: PreToolUse envelope and `tool_input` shape faithful to .bionic/docs/record/epic-15-kill-interception-experiment.md
-# §2.2 (CLI 2.1.220) and w3-slice1-posttooluse-probe.md capture E; the attestation to hooks/preflight-probe.sh's schema.
+# fixtures: PreToolUse envelope and `tool_input` shape as captured from the CLI (2.1.220, 2.1.222); the attestation as
+# hooks/preflight-probe.sh's schema writes it.
 # `tool_input.model` is extrapolated (no capture carries one); brief text, ids, plan and message text are synthesized.
 
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
