@@ -54,13 +54,13 @@ refused "a retired type" settled row=T1
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
   approval proof finding waiver decision order bind handoff dispatch tree born ask stop debt \
-  abandon cancel hand drop ruling batch drain; do
+  abandon cancel hand drop ruling batch drain carry trigger instruct; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
-expect_eq "thirty-three types were driven" 33 "$n"
+expect_eq "thirty-six types were driven" 36 "$n"
 # shellcheck disable=SC2086
 set -- $LOG_TYPES
-expect_eq "the list is closed at thirty-three: the copy adds no type" 33 "$#"
+expect_eq "the list is closed at thirty-six: the copy adds no type" 36 "$#"
 
 section "COPY"
 # fails-when: the mend's rewrite of the log is not moved into place, so a log cut short or altered stays as it is.
