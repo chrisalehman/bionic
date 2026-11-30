@@ -829,6 +829,7 @@ tick_watch_facts() {  # <file>
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
+            $2 == "WAITING" { print $2, $3, $7 }
             # A planned whole run due is news: its row and its head are in the line.
             $2 == "DUE" { print $2, $3, $5 }
             # An open check is told once: a new one, or one settled, moves the hash.
@@ -967,7 +968,9 @@ tick_watch_facts() {  # <file>
         { e = line_ev() } e == "published" { p = 1 }
         (e == "standing" || e == "stalled" || e == "published") && !($0 in t)
         e == "ready" || e == "published" || e == "returned" { o[line_kv("row")] = (e == "returned" ? $0 : "") }
-        END { for (r in o) if (o[r] != "" && !(o[r] in t)) print o[r]; if (p) print "landed" }' 2>/dev/null)"
+        e == "drain" && line_kv("state") == "waiting" { w[line_kv("row")] = "run/v1|ev=drain|state=waiting|row=" line_kv("row") "|on=" line_kv("on") "|req=" line_kv("req") }
+        e ~ /^(ready|candidate|verdict|returned|published)$/ { delete w[line_kv("row")] }
+        END { for (r in o) if (o[r] != "" && !(o[r] in t)) print o[r]; for (r in w) if (!(w[r] in t)) print w[r]; if (p) print "landed" }' 2>/dev/null)"
       # A session's first read of the line tells no landing that stood before it.
       [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || : >> "$LT_TOLD"; }
     fi
@@ -980,6 +983,9 @@ tick_watch_facts() {  # <file>
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) say "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" ;;
+          drain) LT_E="the whole run, request $(lt_f req)"
+            [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
+            say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
           *) line_field_v LT_E "$LT_EV" kind; [ "$LT_E" != queue ] || [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;;
         esac
         printf '%s\n' "$LT_EV" >> "$LT_TOLD"

@@ -10,7 +10,9 @@
 #   §GREEN-ONE  an unadmitted run and a log with no end line are green to no reader; a hand landing asks the whole run.
 #   §DOOR       the landing runs a suite through the project's door, which runs under the runner's one admission.
 #   §RETURNED   a return carries its log and wakes the watch through the tick; a landing is said and wakes nothing.
+#   §WAITING    a landing answered no for a whole run, or held at the publish by one, is named by the tick once.
 #   §PUBLISH    the live-run check reads a 700-request gate store in one pass, with no sed fork per request.
+#   §WORLD      the model world is built once a run, read-only, and each asker's copy reads as a fresh build does.
 # The model world of tests/landing-line.prelude.sh; the suite's body and the go file it waits on are synthesized.
 # Usage: bash tests/line-batch.test.sh
 
@@ -187,6 +189,42 @@ expect_true "(rt5-pre) the row, ready again and green, lands" wait_ticks 600 0.1
 expect_contains "(rt5) the tick prints LANDED with the row and its commit" "poker: LANDED T1 $(ll_head "$RT")" "$(lb_tick "$RT")"
 expect_absent "(rt6) …and the watch wakes for no landing" "LANDED" "$(lb_wake)"
 
+section "§WAITING: a landing waiting on a whole run, or held at the publish by one, is named by the tick once (AC-17.1)"
+# fails-when: the drain writes no waiting line when it is answered 0 for a whole run, or the publish writes none at rc 4.
+lb_whole() {  # <root> <request id> -> a whole run admitted in the checkout that holds the branch, its holder live
+  mkdir -p "$BIONIC_GATE_DIR/requests"
+  printf 'key=tests/run.sh\nkind=whole\nwho=%s:main\ntree=%s\nasked=1\nholder=%s\nadmitted=2\npromise=1:1:1\n' \
+    "$WORLD_SID" "$1" "$(ll_carrier)" > "$BIONIC_GATE_DIR/requests/$2"
+}
+lb_end() { kill "$(sed -n 's/^holder=//p' "$BIONIC_GATE_DIR/requests/$1" | cut -d: -f1)" 2>/dev/null; }   # <request id> -> its holder gone
+lb_waiting() { ll_ev "$1" drain | grep -F '|state=waiting|' | tail -1; }
+lb_runs() { [ -s "$LL_SIG/$1.runs" ]; }
+WW="$(ll_world)"; ll_launch "$WW" T1 a.test.sh
+ll_commit_suite "$WW" T1 a "$(ll_block_body ww-T1 a green)"
+lb_whole "$WW" 51
+( cd "$WW/.worktrees/T1" && bash "$SPAWN" ready >/dev/null 2>&1 )
+expect_true "(wt0-pre) the drain, answered 0 for the whole run, writes its waiting line" wait_ticks 600 0.1 eval '[ -n "$(lb_waiting "$WW")" ]'
+expect_eq "(wt1) …naming the row, the whole run and its request" "T1 whole 51" \
+  "$(ll_field "$(lb_waiting "$WW")" row) $(ll_field "$(lb_waiting "$WW")" on) $(ll_field "$(lb_waiting "$WW")" req)"
+expect_contains "(wt2) the tick prints WAITING with the row and the request" "poker: WAITING T1 — on the whole run, request 51" "$(lb_tick "$WW")"
+expect_absent "(wt3) the next tick over the same facts does not say it again" "WAITING T1" "$(lb_tick "$WW")"
+expect_false "(wt4-pre) no suite started while the whole run held the machine" lb_runs ww-T1
+lb_end 51
+touch "$LL_SIG/ww-T1.go"
+expect_true "(wt4) the whole run ended, the row's suite runs and it lands" wait_ticks 900 0.1 lb_published "$WW" T1
+RW="$(ll_world)"; ll_launch "$RW" T1 a.test.sh
+ll_commit_suite "$RW" T1 a "$(ll_block_body rw-T1 a green)"
+( cd "$RW/.worktrees/T1" && bash "$SPAWN" ready >/dev/null 2>&1 )
+expect_true "(wt5-pre) the row's suite is running" wait_ticks 600 0.1 lb_runs rw-T1
+lb_whole "$RW" 52; touch "$LL_SIG/rw-T1.go"
+expect_true "(wt5-pre2) the green row, held at the publish, writes its waiting line" wait_ticks 900 0.1 eval '[ -n "$(lb_waiting "$RW")" ]'
+expect_eq "(wt5) …naming the row, the publish and the request that holds it" "T1 held 52" \
+  "$(ll_field "$(lb_waiting "$RW")" row) $(ll_field "$(lb_waiting "$RW")" on) $(ll_field "$(lb_waiting "$RW")" req)"
+expect_contains "(wt6) the tick prints WAITING on the publish, held by that request" "poker: WAITING T1 — on the publish, held by request 52" "$(lb_tick "$RW")"
+expect_absent "(wt7) the next tick says it no more" "WAITING T1" "$(lb_tick "$RW")"
+lb_end 52
+expect_true "(wt8) the request ended, the green row publishes" wait_ticks 900 0.1 lb_published "$RW" T1
+
 section "§PUBLISH: the live-run check reads a 700-request gate store in one pass and still finds the one run in the checkout (AC-16.2)"
 # fails-when: _line_live_run reads each request with its own sed, or reads a request that is ended, dead-held or of another tree as live.
 PB="$(ll_world)"; PB_CO="$PB/.worktrees/T1"; mkdir -p "$PB_CO" "$PB/other"; PB_CO="$(cd "$PB_CO" && pwd -P)"; PB_OT="$(cd "$PB/other" && pwd -P)"
@@ -206,5 +244,27 @@ pb_req 902 "$PB_CO" "$PB_HOLD" 2 ""
 PB_LIVE="$(pb_live)"; PB_LIVE_RC=$?
 expect_eq "(pu2) …and one admitted, unended request here with a live holder is named" "0|request 902 key=k902.test.sh tree=$PB_CO" "$PB_LIVE_RC|$PB_LIVE"
 expect_true "(pu3) …with fewer than 50 sed starts over both reads" test "$(wc -l < "$PB_N" | tr -d ' ')" -lt 50
+
+section "§WORLD: the model world is built once a run, read-only, and each asker's copy reads as a fresh build does"
+# fails-when: ll_build_relocate leaves out the seal or the session binding, so the copy's log has no copy and its session binds nothing; ll_world builds again for each asker; the store's world is left writable.
+wl_read() {  # <root> -> what the tool reads of the world, <root> folded to <R>
+  bash -c '. "$1/run.sh" && . "$1/seal.sh" && . "$1/log.sh" || exit 9
+    r="$2"; l="$r/.bionic/docs/record/wave-x/run.log"
+    echo "bound=$(session_plan "$r" "$3")"; echo "binding=$(seal_binding_get "$r" "$3")"
+    _log_copy_place "$l"; if cmp -s "$_LC_COPY" "$l"; then echo sealed; else echo unsealed; fi
+    git -C "$r/.worktrees/T1" rev-parse --show-toplevel; git -C "$r" worktree list | awk "{ print \$1, \$3 }"' \
+    _ "$REPO/payload/scripts/lib" "$1" "$WORLD_SID" 2>&1 | sed "s|$1|<R>|g"
+}
+WL_S="$WORLD_ROOT/wl-store"; mkdir -p "$WL_S"; printf '%s\n' "$(cd "$BIONIC_SCRIPTS_DIR" && pwd -P)" > "$WL_S/tree"
+WL_A="$(BIONIC_TEST_WORLDS="$WL_S" ll_world)"; WL_B="$(BIONIC_TEST_WORLDS="$WL_S" ll_world)"
+WL_F="$(unset BIONIC_TEST_WORLDS; ll_world)"
+expect_eq "(wl1) two askers of one store: one ready, one repository built, two roots" "1|1|yes" \
+  "$(ls "$WL_S"/lw.*/ready 2>/dev/null | wc -l | tr -d ' ')|$(ls -d "$WL_S"/lw.*/world/repo.* 2>/dev/null | wc -l | tr -d ' ')|$([ -n "$WL_A" ] && [ "$WL_A" != "$WL_B" ] && echo yes)"
+expect_eq "(wl2) the store's world is read-only and a copy is writable" "no|yes" \
+  "$( (: > "$(echo "$WL_S"/lw.*/world/repo.*)/x") 2>/dev/null && echo yes || echo no)|$( (: > "$WL_A/x") 2>/dev/null && echo yes || echo no)"
+WL_FRESH="$(wl_read "$WL_F")"
+expect_contains "(wl3) a fresh build reads its plan bound, its log sealed, its row tree on its own root" "sealed" "$WL_FRESH"
+expect_contains "(wl3b) …the session bound to the plan under its own root" "bound=<R>/.bionic/docs/plans/epic-x/wave-x.plan.md" "$WL_FRESH"
+expect_eq "(wl4) a copy reads the same through the same readers, its own root for the build's" "$WL_FRESH" "$(wl_read "$WL_A")"
 
 finish

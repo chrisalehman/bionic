@@ -5,11 +5,26 @@
 
 declare -F world_repo >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/world.sh" ] && . "${BASH_SOURCE[0]%/*}/world.sh"; } \
   || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/world.sh" >&2; return 1; }
+. "${BASH_SOURCE[0]%/*}/worlds.sh" || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/worlds.sh" >&2; return 1; }
 . "${BASH_SOURCE[0]%/*}/carry.sh" || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/carry.sh" >&2; return 1; }
 
-ll_world() {  # -> a world root; its plan admitted by the real commit gate (the hand landing writes it)
-  local r
-  r="$(world_repo)" || return 1
+ll_build() { world_repo > /dev/null; }  # <dir>: the model world's repository, made inside <dir> (the worlds.sh builder)
+
+# The copy's seal and its session binding are named by hashes of the old paths, so both are made again at the new root.
+ll_build_relocate() (  # <old> <new>
+  world_relocate "$1" "$2" || exit 1
+  set -- "$2"/repo.*
+  [ -d "$1/.git" ] || exit 1
+  rm -rf "$1/.git/bionic-seal"
+  . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/seal.sh" && . "${BASH_SOURCE[0]%/*}/seal-fixture.sh" || exit 1
+  seal_fixture "$(ll_plan "$1")" && seal_binding_put "$1" "$WORLD_SID" "$(ll_plan "$1")"
+)
+
+ll_world() {  # -> a world root, a private copy of the run's one build; its plan admitted by the real commit gate
+  local w r
+  w="$(world_get lw ll_build)" || return 1
+  set -- "$w"/repo.*
+  r="$1"
   [ -n "$r" ] && [ "$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" = "$r" ] || return 1
   printf '%s' "$r"
 }

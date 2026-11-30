@@ -15,6 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 POKER="${HANDOFF_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
@@ -55,7 +56,7 @@ hf_label() {  # <file> <label> -> the first line that starts `<label>: `, unfold
 }
 hf_ho() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1" handoff | sed -n 's/^path=//p'; }
 hf_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
-hf_ev() { mkdir -p "${HF_REC%/*}"; printf 'run/v1|%s\n' "$1" >> "$HF_REC"; }
+hf_ev() { mkdir -p "${HF_REC%/*}"; printf 'run/v1|%s\n' "$1" >> "$HF_REC"; seal_fixture "$HF_P" "$HF_REC"; }
 hf_live() {  # -> HF_CARRIER, a live process's `<pid>:<start>` (lib/slots.sh's rule); its pid in HF_PID
   tail -f /dev/null & HF_PID=$!
   HF_PIDS="$HF_PIDS $HF_PID"
@@ -150,6 +151,7 @@ hf_world() {
       T3 1111111111111111111111111111111111111111 09:00 T4 2222222222222222222222222222222222222222 10:30
     printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=record/%s|at=2026-10-08T%s:00Z\n' \
       floor "$HF_WORK" old-floor.log 11:00 review "$HF_WORK" last-review.md 12:30; } > "$HF_REC"
+  seal_fixture "$HF_P" "$HF_REC"
   if [ "$roster" = yes ]; then
     rd="$HF_R/.bionic/tmp/runs"; mkdir -p "$rd"; : > "$rd/w-T2-x.test.sh.log"
     roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 subagent_type=implementor \
@@ -388,6 +390,7 @@ expect_eq "PT2 a plan at 15, which holds no state section, hands off: exit 0, th
 section "§CLOSED: handoff on a delivered or parked plan writes the same document, its State saying where the run closed; the reader names it"
 hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that text
   printf 'run/v1|ev=step|n=9|delivered=%s|at=2026-10-08T13:00:00Z\n' "$1" >> "$HF_REC"
+  seal_fixture "$HF_P" "$HF_REC"
   s42_snap "$HF_R" "$HF_P"
 }
 hf_world closed
@@ -495,6 +498,7 @@ hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "RS0 precondition: the document is written by the real verb while bound" "0" "$RC"
 expect_eq "RS0b precondition: …its last line is the door" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 printf 'run/v1|ev=bind|session=%s|by=bind|at=2026-10-08T09:00:00Z\n' "$HF_PRED" >> "$HF_REC"
+seal_fixture "$HF_P" "$HF_REC"
 HF_PRED_ROSTER="$(roster_of "$HF_R" "$HF_PRED")"
 roster_header > "$HF_PRED_ROSTER"
 roster_row_fixture session="$HF_PRED" status=identified name=w-pred agent_id=a-w-pred-3800000000000001 \

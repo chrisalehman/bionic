@@ -167,6 +167,22 @@ expect_eq "a page at 15 nothing has moved stands at step 0, open: its log empty,
 expect_eq "…one abandoned before a step reads abandoned at none, and a page not at 15 reads open at none, as before" \
   "state=abandoned|state=open" "$(W=left; ask step | paste -sd' ' -)|$(W=old; ask step | paste -sd' ' -)"
 
+# fails-when: a page at 15 whose record holds files and no log reads open, or one whose record holds none reads unlogged.
+p15 lost; mkdir -p "$D/record/lost"; printf 'a critic record\n' > "$D/record/lost/critic.md"
+p15 hollow; mkdir -p "$D/record/hollow"
+LOST_OPEN="$(bash -c '. "$1/run.sh" || exit 9; run_open "$2" >/dev/null 2>&1; echo $?' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$D/plans/epic-x/lost.plan.md")"
+expect_eq "a page at 15 whose record holds files and no log reads unlogged, with no step, and is no open run; an empty record folder or none still reads open" \
+  "state=unlogged|1|n=0 state=open|n=0 state=open" \
+  "$(W=lost; ask step | paste -sd' ' -)|$LOST_OPEN|$(W=hollow; ask step | paste -sd' ' -)|$(W=bare; ask step | paste -sd' ' -)"
+
+# A log the tool holds a copy of is restored by the read, so it reads its own step and not unlogged; the copy needs a repository.
+KP="$(mktemp -d)"; git init -q "$KP"; mkdir -p "$KP/docs/plans/epic-x" "$KP/docs/record/kept"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n# kept\n' > "$KP/docs/plans/epic-x/kept.plan.md"
+printf 'run/v1|ev=step|n=4|by=me|at=2026-11-01T00:00:01Z\n' > "$KP/docs/record/kept/run.log"; seal_fixture "$KP/docs/plans/epic-x/kept.plan.md"
+printf 'a critic record\n' > "$KP/docs/record/kept/critic.md"; rm -f "$KP/docs/record/kept/run.log"
+expect_eq "a lost log the tool holds a copy of is restored and reads its step, not unlogged" "n=4 state=open|yes" \
+  "$(bash "$READER" "$KP/docs/plans/epic-x/kept.plan.md" step | paste -sd' ' -)|$([ -f "$KP/docs/record/kept/run.log" ] && echo yes || echo no)"
+
 section "UNKNOWN"
 W=fold; out="$(ask nosuch 2>&1)"; expect_status "an unlisted question exits 2" 2 "$?"
 for q in step approved proof green landed asks; do expect_contains "the refusal lists $q" "$q" "$out"; done

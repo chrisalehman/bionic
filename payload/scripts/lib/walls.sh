@@ -957,8 +957,8 @@ matrix_table_rows() {
 # matrix_close_test <test> -> 0 when it names landing-report --hand-holds, the measure close-out reads last.
 matrix_close_test() { grep -qE 'landing-report[[:space:]]+--hand-holds' <<< "$1"; }
 
-# matrix_close_rows <plan> -> each pending criterion owed at Step 9 whose test is the close measure · 2 when
-# the run facts cannot be read.
+# matrix_close_rows <plan> [all] -> the pending Step 9 criteria on the close measure; `all`: each as `<AC> TAB
+# close|other` · 2 when unreadable.
 matrix_close_rows() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF _MO_STEP _MO_OPEN ac tier status ev aud conf w
   matrix_load "$PLAN" || return 2
@@ -966,8 +966,10 @@ matrix_close_rows() {
     [ -n "$ac" ] && [ "$status" = pending ] || continue
     _matrix_owing "$PLAN" "$ac"
     [ "$_MO_STEP" = 9 ] || continue
-    matrix_close_test "$(plan_read_row "$PLAN" "$PLAN_READ_CRITERIA" Criterion "$ac" 2>/dev/null | grep '^test=')" || continue
-    printf '%s\n' "$ac"
+    if matrix_close_test "$(plan_read_row "$PLAN" "$PLAN_READ_CRITERIA" Criterion "$ac" 2>/dev/null | grep '^test=')"; then
+      [ "${2:-}" = all ] && printf '%s\tclose\n' "$ac" || printf '%s\n' "$ac"
+    elif [ "${2:-}" = all ]; then printf '%s\tother\n' "$ac"
+    fi
   done <<MATRIX_ROWS
 $(matrix_table_rows)
 MATRIX_ROWS

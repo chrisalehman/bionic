@@ -337,6 +337,20 @@ expect_eq "WA.9 …and LB, active but younger, is answered 0" "0|0" "$(wask LB)"
 release la1
 expect_eq "WA.10 once LA has finished, LB is the oldest active landing and is answered by the rule (2)" "2|0" "$(wask LB)"
 reap
+fresh width-held
+share92w
+world_machine 8 8192 30 2.0
+wwidth() { ( . "$GATE_LIB" 2>/dev/null; _gate_width "$@" 2>/dev/null ); }
+BIONIC_GATE_LANDING=LA HOLD=1 ask_bg wh1 landing a.test.sh 0; wait_for 20 has wh1.rc
+BIONIC_GATE_LANDING=LA HOLD=1 ask_bg wh2 landing b.test.sh 0; wait_for 20 has wh2.rc
+expect_eq "WA.19 two requests of LA admitted: the reading is its answer (1), no older landing, and held 2" "1 - 2" "$(wwidth LA)"
+release wh1
+expect_eq "WA.20 one of them ended: held is 1 (the ended request is no longer held), the answer 2" "2 - 1" "$(wwidth LA)"
+expect_eq "WA.21 a landing with no request of its own holds none: LB is told LA is older, held 0" "0 LA 0" "$(wwidth LB)"
+world_machine 8 8192 30 7.0
+BIONIC_GATE_LANDING=LA ask_bg wh3 landing c.test.sh 600; wait_for 20 nreq_is 3
+expect_eq "WA.22 a request of LA that waits for room is open and not held: held stays 1 beside it" "1" "$(wwidth LA | cut -d' ' -f3)"
+reap
 fresh width-ask-usage
 expect_eq "WA.14 no landing key, or a key with a space in it, is a usage error (rc 2 each)" "|2 |2" "$(wask) $(wask 'a b')"
 MWA="$(mutant width-ask)"

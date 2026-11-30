@@ -14,3 +14,5 @@ run/v1|ev=ruling|id=r-fixture-1|row=T14|writer=w49-T14|recorded=1762486140|text=
 run/v1|ev=batch|rows=T14|commit=0000000000000000000000000000000000000001|fixture=hand-written|at=2026-11-07T03:29:05Z
 run/v1|ev=drain|state=start|fixture=hand-written|at=2026-11-07T03:29:10Z
 run/v1|ev=carry|row=T14|commit=0000000000000000000000000000000000000001|fixture=hand-written|at=2026-11-07T03:29:15Z
+run/v1|ev=trigger|row=T14|fixture=hand-written|at=2026-11-07T03:29:20Z
+run/v1|ev=instruct|row=T14|fixture=hand-written|at=2026-11-07T03:29:25Z
