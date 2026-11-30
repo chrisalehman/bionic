@@ -71,7 +71,7 @@ reader_record() {  # <plan> -> its record directory; 2 no run's plan; above 2 th
 _reader_lost() {
   local rec f
   rec="$(reader_record "$1")" || return 1
-  [ ! -e "$rec/run.log" ] || return 1
+  [ ! -e "$(reader_log_in "$rec")" ] || return 1
   if [ -d "$rec" ]; then for f in "$rec"/* "$rec"/.[!.]*; do [ -e "$f" ] && return 0; done; fi
   _reader_archived "$1"
 }
@@ -504,6 +504,21 @@ reader_q_order() {  # <plan> -> order=given with said= and at=, else order=none
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
     ev() == "order" { a = line_kv("act"); s = line_kv("said"); t = line_kv("at") }
     END { if (a == "given") { print "order=given"; print "said=" s; print "at=" t } else print "order=none" }'
+}
+
+reader_question instructions list reader_q_instructions
+reader_q_instructions() {  # <plan> [undisposed|all] -> the standing ones (undisposed: with no home); all: every event
+  reader_facts "$1" | awk -F'|' -v m="${2:-}" "$_READER_AWK"'
+    ev() != "instruct" { next }
+    m == "all" { print; next }
+    { i = line_kv("id"); a = line_kv("act") }
+    a == "given" { if (!(i in g)) o[++n] = i; g[i] = $0 }
+    a == "lifted" { delete g[i] }
+    a == "disposed" { d[i] = 1 }
+    END { for (k = 1; k <= n; k++) if ((o[k] in g) && !(m == "undisposed" && (o[k] in d))) print g[o[k]] }'
+}
+reader_instruct_lines() {  # <plan> -> `instruction: I<n> — <words>` each, as the push and resume print it
+  reader_q_instructions "$1" | awk -F'|' "$_READER_AWK"'{ print "instruction: " line_kv("id") " — " line_kv("said") }'
 }
 
 reader_question hands list reader_q_hands

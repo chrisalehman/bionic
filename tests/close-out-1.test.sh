@@ -561,6 +561,40 @@ for BS_ROAD in marker nomarker; do
     "$(printf '%s\n' "$CO_OUT" | tail -1 | /usr/bin/grep -q '^disengaged: .*binding record' && echo yes || echo no)"
 done
 
+
+section "INSTRUCTED — REQ-6 AC-6.3: the close refuses to deliver while a standing instruction has no disposal"
+# fails-when: the close's pre-flight skips the instruction reader, so the run is delivered with I1 standing; a disposal
+# is not read; a disposal to the person's file is written on words they never typed.
+PI="$(mk_fixture p-instructed)"; advance_to "$PI" 8
+printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$PI/$LOG_REL"
+seal_fixture "$PI/$PLAN_REL" "$PI/$LOG_REL"
+PI_SID="c105e0a1-0000-4000-8000-0000000000c6"
+( in_fixture "$PI" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PI" "$PI_SID" "$PI/$PLAN_REL" ) >/dev/null 2>&1
+PI_TX="$SB_HOME/.claude/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PI")/$PI_SID.jsonl"
+mkdir -p "${PI_TX%/*}"; cat "$REPO_ROOT/tests/fixtures/transcript-move/frame.jsonl" > "$PI_TX"
+jq -c '.message.content = "put the reply rule in my own file"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" >> "$PI_TX"
+printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PI" > "$PI/.bionic/tmp/loaded-$PI_SID.state"
+pi_poke() { PI_OUT="$(cd "$PI" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PI_SID" CLAUDE_PROJECT_DIR= \
+  bash "$REPO_ROOT/hooks/session-poker.sh" instruct "$@" 2>&1)"; PI_RC=$?; }
+pi_delivered() { /usr/bin/grep -q '|ev=step|n=9|.*delivered=' "$PI/$LOG_REL" && echo yes || echo no; }
+run_close "$PI" run
+expect_eq "IX-1 with I1 and I2 given and not disposed, the close is held (exit non-zero), naming each, and nothing is delivered" "yes|yes|yes|no" \
+  "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I1")|$(contains "$CO_OUT" "I2")|$(pi_delivered)"
+pi_poke dispose I1 requirement REQ-6
+expect_eq "IX-2 instruct dispose I1 requirement REQ-6 exits 0, one disposal in the run's log" "0|1" \
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I1|to=requirement|ref=REQ-6|' "$PI/$LOG_REL")"
+pi_poke dispose I2 file 'words never typed here'
+expect_eq "IX-3 a disposal to the person's file on words never typed is refused (exit 1), writing no disposal" "1|0" \
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$PI/$LOG_REL")"
+run_close "$PI" run
+expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
+  "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
+pi_poke dispose I2 file 'put the reply rule in my own file'
+expect_eq "IX-5 on the words the person typed, the disposal to their file is written (exit 0)" "0|1" \
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=put the reply rule in my own file|' "$PI/$LOG_REL")"
+run_close "$PI" run
+expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
+
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
 wd_read() {  # <project> -> close-out's check, the worktrees, the log the seal's copy names, config and plan; paths and heads folded
