@@ -1,69 +1,11 @@
 #!/bin/bash
-# tests/speed-counts.test.sh — THE READS EACH COMMAND MAKES, COUNTED, AT TWO SIZES OF ONE RUN
-#
-# WHAT THIS SUITE IS FOR. A command a person waits on is slow when it reads the same thing again and again: the
-# run's log folded once per asker, the plan parsed once per row. A clock cannot pin that without flaking on a busy
-# machine, so the libraries count their reads when asked, and this suite reads the counts. The variable is
-# BIONIC_COUNT: when it names a file, each counted function appends one line, `<kind> <function>`, at its entry and
-# does nothing else. The kinds:
-#
-#   log     lib/reader.sh reader_events     a whole read of the run's log
-#           lib/line.sh line_lines          a whole read of the log as the landing record, raw
-#   fold    lib/reader.sh reader_facts      a fold of the log into facts
-#   overlay lib/reader.sh reader_facts -    pending lines laid over facts already folded (a judgment's pending step)
-#   parse   lib/plan-read.sh _plan_read_lines  a parse of the plan
-#   header  lib/plan-read.sh plan_read_header  a parse of the plan's header
-#   table   lib/units.sh _units_read        a read of the plan's Tasks table (a memo's answer is no read)
-#   status  lib/reader.sh reader_q_status   one row's status asked
-#           lib/reader.sh reader_q_statuses every row's status, in one pass
-#   facts   lib/proof.sh facts_state        the run's facts answered at a head
-#   held    lib/proof.sh _proof_facts       the command's held fold read by a shell that did not hold it yet
-#   libs    lib/proof.sh _proof_facts       the reader's libraries summed, once a process, to key or to take a held fold
-#   gate    lib/walls.sh dispatch           one pass of the evidence gate's judging arms: one step's checks
-#   pass    lib/walls.sh wall_evidence_gate one pass of the evidence gate, its reads and every step it judges
-#           lib/walls.sh wall_gate_judge_steps  one pass for several steps, each step's checks run in it
-#   matrix  lib/walls.sh matrix_load        a load of the criteria's cells, tasks and rows
-#   owing   lib/walls.sh matrix_owing_step  one criterion's owing step asked
-#           lib/walls.sh matrix_owing_open  one criterion's openness asked
-#           lib/walls.sh matrix_owing_load  every criterion's owing step and openness, in one pass
-#   send    lib/proof.sh _proof_facts, proof_held_facts · lib/units.sh _units_facts_of · lib/reader.sh reader_main
-#                                       the whole facts handed on as a string inside a held command (a reader that is
-#                                       /dev/null is handed nothing)
-#   sum     lib/proof.sh _proof_facts, proof_step_held, _proof_own  a checksum of the run's log taken for a key
-#   append  lib/log.sh _log_put         a line the command appended to a run's log
-#   judge   lib/proof.sh _proof_facts   a judgment's entry: a decider's first ask under its own `_PROOF_FRESH=1`
-#   derive  lib/proof.sh _proof_derive  an answer derived from the facts computed, not served: its line is
-#                                       `derive <answer> <key>`, the key `-` where nothing is kept
-#
-# THE FIXTURE. One run, built at two sizes: SC_N rows and twice that, each size's every row but the last a landed
-# Step-4 build and the last the integrate row, open. The plan is a version-15 wave at double rigor with
-# multi_agent on, so the gate's ledger arm runs; it stands at Step 5 with every proof the dealing owes passing at the
-# working head, so the card reaches its judge of Steps 6, 7 and 8; its pull request is open against a bare origin
-# with a stand-in gh, so the watcher's pass fetches. The session is engaged and bound by the bind verb, and a handoff
-# names the plan for resume. Each size is snapshotted once built, and every command is run from that snapshot, with
-# its own TMPDIR, so no command reads what another left, and a kept file of an earlier run is never what is counted.
-#
-# THE SEVEN COMMANDS (SC_CMDS): card `release-approval --preview <plan>` · check `current 6 --check` · tick `tick` ·
-# resume `resume <handoff>` · watch `tick --watch` · wall, the commit wall (hooks/bash-walls.sh) handed the PreToolUse
-# payload of `git commit -m probe` from the bound session, which it admits · close, the close's check
-# (scripts/close-out.sh `<plan> check`), which stands at Step 5 and so prints each act it would refuse and exits 0. Each
-# runs once per size with the counters on (`on`), and at SC_N once more with them off (`off`), for §PRINT.
-#
-# ADDING A CEILING. A row holds a command to a count with one assertion over `sc_count <size> <command> <kind>`.
-#
-# FIXTURE FIDELITY (.claude/rules/test-harness.md, "Fixture fidelity"). SYNTHESIZED, in the shape of the recorded
-# run the speed protocol times: a double multi_agent run past Step 4, its rows landed but the integrate row, its
-# request open. What a count depends on is pinned by §FIXTURE, not assumed:
-# the triple that turns the ledger arm on, a head the judge can deal (a base-sha that is a commit, every owed proof
-# passing there), the request the watcher looks at, and a TMPDIR of the command's own, so no kept facts or place
-# cache from another run is read. A size differs from the other by its rows alone.
-#
-# ANTI-VACUITY (.claude/rules/test-harness.md, "Anti-vacuity"). The count extractor is proved on real output first:
-# §REPORTS reads every kind as non-zero somewhere before any later row reads a ceiling through `sc_count`, and every
-# command's lines are read whole against the known shapes. §PRINT compares only prints it has shown are not
-# empty. RED: with the counter lines taken out of the libraries, §REPORTS is red and §FIXTURE and §PRINT stay
-# green.
-#
+# tests/speed-counts.test.sh — the reads each command makes, counted, at two sizes of one run
+# A clock cannot pin a command that reads the same thing again and again (the log folded once per asker, the plan parsed once
+# per row) without flaking on a busy machine, so the libraries count their reads when BIONIC_COUNT names a file: each counted
+# function appends one line, `<kind> <function>`, at its entry and does nothing else. The kinds are SC_KINDS.
+# One run is built at SC_N rows and at twice that and snapshotted; every command runs from a snapshot with its own TMPDIR, so
+# none reads what another left. §FIXTURE pins what a count depends on, and §REPORTS proves every kind reads non-zero before any
+# ceiling is read through `sc_count`.
 # Usage: bash tests/speed-counts.test.sh   (SPEED_COUNTS_TABLE=<file> also writes the counts' table there)
 
 set -uo pipefail
@@ -90,7 +32,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 unset BIONIC_COUNT CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA
 
 SID="5c1e7a2b-3d4f-4e8a-9b6c-1f2e3d4c5b6a"
-SC_NOW=1791324000     # 2026-10-06T22:00:00Z
+SC_NOW=1791324000
 SC_AT=2026-10-06T12:00:00Z
 SC_N=5
 SC_CMDS="card check tick resume watch wall close"
@@ -99,11 +41,8 @@ WALLS="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 CLOSE="${BIONIC_SCRIPTS_DIR}/payload/scripts/close-out.sh"
 SC_OUT="$TMPROOT/out"; mkdir -p "$SC_OUT"
 
-# ---------- the run ----------
-#
-# sc_world <size> <rows> -> the run of <rows> Tasks rows built under $TMPROOT/<size>/live, then snapshotted to
-# $TMPROOT/<size>/snap. Inside live: proj (the project), origin.git (its bare origin), tmp (the commands' TMPDIR),
-# home (their HOME) and bin (the stand-in gh). The run's names are fixed, so every size's prints differ only by its rows.
+# sc_world <size> <rows> -> the run built under $TMPROOT/<size>/live, then snapshotted to $TMPROOT/<size>/snap. The run's names
+# are fixed, so every size's prints differ only by its rows.
 sc_world() {
   local size="$1" rows="$2" w r p l rec base h i q
   w="$TMPROOT/$size/live"; r="$w/proj"
@@ -122,15 +61,12 @@ sc_world() {
   set -- "$@" "| T$rows | 8 | integrate | the integrate row · complexity: standard | w-int | — | — | 30 | REQ-1 | — | — | — | active |"
   p="$(plan_fixture --current 5 "$r/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" wave "$@")" || return 1
   l="$(plan_fixture_log "$p")"; rec="${l%/run.log}"
-  # The audited triple, the working branch and its base, so the gate's ledger arm and the judge both run.
   sed -e 's/^rigor: single$/rigor: double/' -e 's/^multi_agent: false$/multi_agent: true/' \
       -e "s|^working-branch: .*|working-branch: wave/02-fx\\
 integration-branch: main|" -e "s/^base-sha: .*/base-sha: $base/" "$p" > "$p.t" && mv "$p.t" "$p" || return 1
   seal_fixture "$p" "$l"
-  # Every proof the dealing owes passes at the working head: its evidence is committed there, its event written after.
   for q in evidence adversarial structure; do : > "$rec/$q-piece.md"; : > "$rec/$q-whole.md"; done
   printf 'whole\n' > "$rec/reg.log"; printf 'ok\n' > "$rec/check.log"
-  # A section that needs more in the record writes it here, before the commit the proofs are planted at.
   [ -z "${SC_WORLD_RECORDS:-}" ] || "$SC_WORLD_RECORDS" "$rec" || return 1
   git -C "$r" add -A && git -C "$r" commit -q -m fixture || return 1
   h="$(git -C "$r" rev-parse HEAD)"
@@ -157,14 +93,12 @@ integration-branch: main|" -e "s/^base-sha: .*/base-sha: $base/" "$p" > "$p.t" &
   rm -rf "$TMPROOT/$size/snap" && cp -Rp "$w" "$TMPROOT/$size/snap"
 }
 
-# sc_env <poker> <verb args…> -> the verb run from the project of the size last named (SC_ROOT, SC_W), in its world
 sc_env() {
   local pk="$1"; shift
   ( cd "$SC_ROOT" && exec env PATH="$SC_W/bin:$PATH" HOME="$SC_W/home" TMPDIR="$SC_W/tmp" CLAUDE_CODE_SESSION_ID="$SID" \
       BIONIC_NOW_EPOCH="$SC_NOW" bash "$pk" "$@" )
 }
 
-# sc_args <command> -> the verb and its arguments, one per line
 sc_args() {
   case "$1" in
     card) printf '%s\n' release-approval --preview "$SC_PLAN" ;;
@@ -176,15 +110,12 @@ sc_args() {
     close) printf '%s\n' "$SC_PLAN" check ;;
   esac
 }
-# sc_wall -> the commit wall run from the project of the size last named, handed the bound session's commit payload
 sc_wall() {
   jq -nc --arg s "$SID" --arg c "$SC_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Bash",
     tool_input:{command:"git commit -m probe"}, tool_use_id:"toolu_probe"}' | sc_env "$WALLS"
 }
 
-# sc_run <size> <command> <on|off> -> the command run from the size's snapshot, restored in place first; it leaves
-# $SC_OUT/<size>.<command>.<mode>.{count,out,err,rc}, and the live tree as the command left it. `count` is the
-# counters' file, made empty before the run, so a command that counts nothing leaves it empty, never absent.
+# sc_run <size> <command> <on|off>: `count` is made empty before the run, so a command that counts nothing leaves it empty, never absent.
 sc_run() {
   local size="$1" cmd="$2" mode="$3" f a pk="$POKER"
   f="$SC_OUT/$size.$cmd.$mode"
@@ -203,15 +134,13 @@ sc_run() {
   printf '%s\n' "$?" > "$f.rc"
 }
 
-sc_rows() { case "$1" in n) echo "$SC_N" ;; 2n) echo $((SC_N * 2)) ;; esac; }   # <size> -> its Tasks rows
+sc_rows() { case "$1" in n) echo "$SC_N" ;; 2n) echo $((SC_N * 2)) ;; esac; }
 
-# sc_count <size> <command> <kind> -> how many lines of that kind the command counted at that size, on; 0 for none
 sc_count() {
   awk -v k="$3" '$1 == k { n++ } END { print n + 0 }' "$SC_OUT/$1.$2.on.count" 2>/dev/null || echo 0
 }
 
-# sc_print <size> <command> <mode> -> what the command printed, its exit last, every instant written as <at>: an
-# instant read from the machine's clock is the one thing two runs of one command from one snapshot may differ by
+# sc_print: every instant is written as <at>, the one thing two runs of one command from one snapshot may differ by.
 sc_print() {
   { cat "$SC_OUT/$1.$2.$3.out"; printf -- '--- stderr\n'; cat "$SC_OUT/$1.$2.$3.err"; printf -- '--- rc %s\n' "$(cat "$SC_OUT/$1.$2.$3.rc")"; } \
     | sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z/<at>/g'
@@ -230,8 +159,7 @@ for SC_SIZE in n 2n; do
   done
 done 2>&1
 
-# THE COUNTS, printed: one line per size and command, every kind in SC_KINDS order. The runner keeps no green suite's
-# output, so SPEED_COUNTS_TABLE, when it names a file, is handed the same table.
+# SPEED_COUNTS_TABLE, when it names a file, is handed the counts' table: the runner keeps no green suite's output.
 sc_table() {
   printf '%-4s %-7s' size command; for SC_K in $SC_KINDS; do printf ' %6s' "$SC_K"; done; printf ' %4s\n' rc
   for SC_SIZE in n 2n; do
@@ -265,8 +193,7 @@ section "§REPORTS: every counter reports, at each size"
 # fails-when: a counted function writes no line when BIONIC_COUNT names a file, or a command counts nothing.
 for SC_SIZE in n 2n; do
   for SC_K in $SC_KINDS; do
-    # A held command hands the facts on as a string nowhere, and none of the seven appends to the log, so `send` and
-    # `append` are each proved by a probe of their own (§SEND, §SUM).
+# A held command hands the facts on as a string nowhere and none of the seven appends to the log, so `send` and `append` are proved by probes of their own.
     case "$SC_K" in send|append) continue ;; esac
     SC_BY=""
     for SC_C in $SC_CMDS; do [ "$(sc_count "$SC_SIZE" "$SC_C" "$SC_K")" -eq 0 ] || SC_BY="$SC_BY $SC_C"; done
@@ -299,10 +226,8 @@ done
 section "§SEND: inside a held command the facts are read by path, never handed on as a string"
 # fails-when: a reader of any of the seven commands is handed the whole fold as a string (a `$( )` of the facts, a held
 # copy printed, a reader's override fed the variable), in the command's first process or any it starts.
-# The counter is proved first, on the same snapshot: a shell that opens a hold and takes the facts as a string counts
-# one send, and one that sends them to /dev/null counts none.
 SS_DIR="$TMPROOT/n/send"; rm -rf "$SS_DIR" && cp -Rp "$TMPROOT/n/snap" "$SS_DIR"
-ss_probe() {  # <sink: string|null> -> the send lines the probe counted
+ss_probe() {
   : > "$SS_DIR/$1.count"
   ( cd "$SS_DIR/proj" && env TMPDIR="$SS_DIR/tmp" HOME="$SS_DIR/home" BIONIC_COUNT="$SS_DIR/$1.count" bash -c '
       . "$1/proof.sh" || exit 2; proof_hold_begin || exit 2
@@ -322,9 +247,6 @@ section "§SUM: the log is summed for a key once at the start, before and after 
 # fails-when: an ask sums the log again (each ask re-proves its key), so a command sums more often than it starts,
 # appends (twice each: lib/proof.sh `_proof_own_pre` and `_proof_own_post`) and enters a judgment; or the sums grow with the rows; or a line the command appended is not in its next
 # ask's facts; or a judgment's entry does not fold a line written from outside the command.
-# The probe, on a copy of the n snapshot, in one held shell: an ask, a second ask, an append through the log's one
-# writer, an ask; a line written to the log from outside the command, an ask, then a judgment's ask. It prints whether
-# each of the last three asks reads its line: the append's, the outside line before a judgment, the outside line at one.
 SM_DIR="$TMPROOT/n/sum"; rm -rf "$SM_DIR" && cp -Rp "$TMPROOT/n/snap" "$SM_DIR"; : > "$SM_DIR/count"
 SM_SEEN="$( cd "$SM_DIR/proj" && env TMPDIR="$SM_DIR/tmp" HOME="$SM_DIR/home" BIONIC_COUNT="$SM_DIR/count" bash -c '
     . "$1/proof.sh" && . "$1/log.sh" && _proof_reader_load || exit 2; proof_hold_begin || exit 2
@@ -336,7 +258,7 @@ SM_SEEN="$( cd "$SM_DIR/proj" && env TMPDIR="$SM_DIR/tmp" HOME="$SM_DIR/home" BI
     b="$(_proof_facts "$2" | grep -c "|path=probe-out|")"
     c="$(_PROOF_FRESH=1; _proof_facts "$2" >/dev/null; _proof_facts "$2" | grep -c "|path=probe-out|")"
     proof_hold_end; echo "$a $b $c"' _ "$SC_LIB" "$SM_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
-sm_probe() { awk -v k="$1" -v f="${2:-}" '$1 == k && (f == "" || $2 == f) { n++ } END { print n + 0 }' "$SM_DIR/count"; }   # <kind> [<function>] -> the probe's count of it
+sm_probe() { awk -v k="$1" -v f="${2:-}" '$1 == k && (f == "" || $2 == f) { n++ } END { print n + 0 }' "$SM_DIR/count"; }
 expect_eq "SUM-0 the probe's asks read the command's own append, not an outside line before a judgment, and that line at one" \
   "1 0 1" "$SM_SEEN"
 # The copy's run has no seal standing where it now lies, so the append seals it and writes the seal's own line too.
@@ -362,12 +284,10 @@ section "§RESUME: a held fold is carried across the command's own appends, and 
 # fails-when: an ask after the command's own append folds the whole log again (RS-1, RS-2); a resumed fold differs by a
 # byte from a whole fold of the log (RS-1, RS-2); a write the command did not make, between the fold and the append
 # (same length, other length) or between the append's sum and its write, is carried over and not folded (RS-3..RS-5).
-# The probe, on a sealed copy of the n snapshot, in one held shell: a fold, then <case>, then an ask. It prints whether
-# the ask's held fold is byte for byte the reader's whole fold of the log, then the folds and overlays after the first.
 RS_DIR="$TMPROOT/n/resume"; rm -rf "$RS_DIR" && cp -Rp "$TMPROOT/n/snap" "$RS_DIR"
 RS_P="$RS_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
 seal_fixture "$RS_P" "$RS_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"
-rs_probe() {  # <case: own1|own3|same|other|between> -> `<same|differs> <folds> <overlays>`
+rs_probe() {
   ( cd "$RS_DIR/proj" && env TMPDIR="$RS_DIR/tmp" HOME="$RS_DIR/home" BIONIC_COUNT="$RS_DIR/$1.count" bash -c '
     . "$1/proof.sh" && . "$1/log.sh" && _proof_reader_load || exit 2; proof_hold_begin || exit 2
     l="$(reader_log "$2")" && export RUN_LOG="$l" || exit 2
@@ -395,7 +315,6 @@ expect_eq "RS-5 an outside line between the append's sum and its write is folded
 
 section "§APPEND: an append to a sealed run starts no more programs than when the seal was written after each line"
 # fails-when: one append starts more programs than SA_CEILING, the count when the seal was rewritten after each line.
-# PATH holds only stand-ins, one per program on the suite's PATH, each logging its name and running the real one.
 SA_CEILING=21
 SA_DIR="$TMPROOT/n/append"; rm -rf "$SA_DIR" && cp -Rp "$TMPROOT/n/snap" "$SA_DIR"; mkdir -p "$SA_DIR/stand"
 SA_P="$SA_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"; SA_L="$SA_DIR/proj/.bionic/docs/record/wave-02-fx/run.log"
@@ -418,10 +337,6 @@ section "§LIBS: a held fold is served only to a process whose reader's librarie
 # the fold the first copy made instead of folding for itself; or a process of the same copy is not served it; or the
 # libraries are summed more than once a process; or a process outside a hold whose fields.sh is one line apart is
 # served the place another copy kept; or the facts key's list leaves out a library the folds' reader code reaches.
-# The probe, on a copy of the n snapshot, with three copies of the libraries, B's reader.sh one comment line longer and
-# C's fields.sh: one shell opens the hold, and five processes it starts each ask twice: A, A again, C, B, and B with no
-# hold (the control). C asks before B, while the hold's key is still A's. Then, with no hold, three processes ask the
-# place once: A, A again, C.
 SL_DIR="$TMPROOT/n/libs"; rm -rf "$SL_DIR" && cp -Rp "$TMPROOT/n/snap" "$SL_DIR"
 for SL_C in A B C; do cp -R "$SC_LIB" "$SL_DIR/lib$SL_C"; done
 printf '\n# a reader one line apart\n' >> "$SL_DIR/libB/reader.sh"
@@ -440,8 +355,8 @@ SL_RC="$( cd "$SL_DIR/proj" && env TMPDIR="$SL_DIR/tmp" HOME="$SL_DIR/home" bash
     }
     [ "$r" -ne 0 ] || { place libA pa && place libA pa2 && place libC pc; r=$?; }
     echo "$r"' _ "$SL_DIR" "$SL_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
-sl_n() { awk -v k="$2" '$1 == k { n++ } END { print n + 0 }' "$SL_DIR/$1.count" 2>/dev/null || echo -; }   # <asker> <kind> -> its count
-sl_of() { printf '%s' "fold $(sl_n "$1" fold) held $(sl_n "$1" held) libs $(sl_n "$1" libs)"; }   # <asker> -> its three counts
+sl_n() { awk -v k="$2" '$1 == k { n++ } END { print n + 0 }' "$SL_DIR/$1.count" 2>/dev/null || echo -; }
+sl_of() { printf '%s' "fold $(sl_n "$1" fold) held $(sl_n "$1" held) libs $(sl_n "$1" libs)"; }
 expect_eq "LIBS-0 the probe's eight processes each asked and exited 0" 0 "$SL_RC"
 expect_eq "LIBS-1 A, the first asker in the hold, folds the log and sums its libraries once" "fold 1 held 0 libs 1" "$(sl_of a)"
 expect_eq "LIBS-2 a second process of A is served A's fold, summing its own libraries once to know it may be" \
@@ -453,9 +368,7 @@ expect_eq "LIBS-5 C, whose fields.sh is one line apart, folds for itself in the 
   "fold 1 held 0 libs 1" "$(sl_of d)"
 expect_eq "LIBS-6 with no hold, A reads the log for the place and a second A is served the place A kept, but C, whose fields.sh is one line apart, reads it for itself" \
   "1 0 1" "$(sl_n pa log) $(sl_n pa2 log) $(sl_n pc log)"
-# dk_reach <lib dir> [root…] -> the libraries the roots' code can read, measured from the code: each defining a function
-# or a top-level `_NAME=` variable that a root names, transitively, comments left out. With no root named, the roots are
-# the functions handed to `_proof_derive`.
+# dk_reach <lib dir> [root…] -> the libraries the roots' code can read, measured from the code.
 dk_reach() {
   ( cd "$1" && shift && LC_ALL=C awk -v roots="$*" '
     BEGIN { nr = split(roots, w, " "); for (i = 1; i <= nr; i++) root[w[i]] = 1 }
@@ -471,9 +384,6 @@ dk_reach() {
           if ((id in def) && !(id in seen)) { seen[id] = 1; q[++t] = id } } }
       for (l in lib) print l }' *.sh | sort | tr '\n' ' ' )
 }
-# The folds' reader code: every reader function the makers of the two kept folds of the run's log name, the facts'
-# (`_proof_facts`, `_proof_facts_held`) and the place's (`proof_step_held`). Their own code is proof.sh's, which the
-# place's key sums beside the reader's libraries.
 SL_ROOTS="$(awk '/^(_proof_facts|_proof_facts_held|proof_step_held)\(\)/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$SC_LIB/proof.sh" \
   | grep -oE '(^|[^A-Za-z0-9_])reader_[a-z_]+' | sed 's/^[^r]*//' | sort -u | tr '\n' ' ')"
 SL_REACH="$(dk_reach "$SC_LIB" $SL_ROOTS)"
@@ -499,7 +409,6 @@ section "§TRUST: the log's writer trusts a hold exactly where the facts' reader
 # fails-when: lib/log.sh `_log_moved` and lib/proof.sh `_proof_held_dir` part on a directory: a hold the reader trusts
 # whose keys an append leaves standing, or one it refuses whose keys an append removes. Each is asked of five
 # directories: a live command's, a dead command's, one group can write, a link to a live one, and one named by no pid.
-# It prints `<directory> <reader trusts: 1|0> <writer removed its key: 1|0>`.
 ST_DIR="$TMPROOT/trust"; mkdir -p "$ST_DIR"
 ST_OUT="$( env -u BIONIC_COUNT bash -c '
     . "$1/proof.sh" && . "$1/log.sh" || exit 2
@@ -533,8 +442,6 @@ done
 
 section "§ONCE-status: the ledger makes one status pass, at either size"
 # fails-when: the ledger asks a row's status once a row again, so a pass costs as many asks as the plan has rows.
-# A ledger pass is one per gate pass, and the tick reads one more of its own (its LEDGER), as do resume and the watcher's
-# pass, which run a tick: so the check counts one, the card at most two, and the three tick commands at most three.
 for SC_SIZE in n 2n; do
   expect_eq "ONCE-status-1 ($SC_SIZE) check: its one gate pass makes one status pass" 1 "$(sc_count "$SC_SIZE" check status)"
   expect_regex "ONCE-status-2 ($SC_SIZE) card: one status pass for each of its two gate passes at most" '^[12]$' \
@@ -556,7 +463,6 @@ done
 section "§STATUS-JOIN: the one pass answers every row as its own status ask, over each size's run"
 # fails-when: the one answer gives some Tasks row of the suite's run another state, dispatch field, tree or commit
 # than the per-row ask gives it. Read over a copy of each size's snapshot, so nothing a command left is read.
-# sj_block <answer> <row> -> the row's lines of the one answer, `state=pending` when it opens no block for the row
 sj_block() {
   printf '%s\n' "$1" | awk -v r="$2" 'index($0, "row=") == 1 { on = ($0 == "row=" r); seen = seen || on; next } on { print }
     END { if (!seen) print "state=pending" }'
@@ -592,13 +498,9 @@ for SC_SIZE in n 2n; do
     "$(sc_count "$SC_SIZE" check matrix) $(sc_count "$SC_SIZE" check owing)"
 done
 
-# THE PASS JUDGES EACH STEP AS A PASS OF ITS OWN WOULD. The judge asked for Steps 6, 7 and 8 at once prints, step by
-# step, what it prints asked for each alone, and exits with the highest exit of the three; each from a copy of the
-# snapshot, counters off. The fixture's gate refuses both steps, each for a fact of its own (Step 6 a criterion's
-# evidence, Step 7 its document), so a step judged at the other's step reads back another refusal.
 # fails-when: a step of the one pass is judged at another step, or its refusal, its notes or its exit is not the one a
 # pass of its own gives.
-sg_judge() {  # <size> <tag> <steps…> -> $SC_OUT/<size>.judge-<tag>.{out,err,rc}, from a fresh copy of the snapshot
+sg_judge() {
   local size="$1" tag="$2" f; shift 2
   f="$SC_OUT/$size.judge-$tag"
   rm -rf "$TMPROOT/$size/live" && cp -Rp "$TMPROOT/$size/snap" "$TMPROOT/$size/live" || return 1
@@ -621,12 +523,9 @@ for SC_SIZE in n 2n; do
     "$(sort -n "$SG-6.rc" "$SG-7.rc" "$SG-8.rc" | tail -1)" "$(cat "$SG-all.rc")"
 done
 
-# A HELD ANSWER IS THE PASS'S OWN. The gate serves a step from the judge's pass only when the pass set it in this
-# process; an answer, or a held prelude, handed down by the environment is refused. The check of Step 7 is run once
-# plain and once with both exported, the answer forged for exactly this ask (`exec` keeps the pid the session is named
-# for), admitting it.
+# A held answer is the pass's own: an answer or prelude handed down by the environment is refused; the forged run exports both.
 # fails-when: an exported variable is read as the pass's answer or prelude, so the forged run prints another verdict.
-sg_forged() {  # <size> <tag> [forge] -> $SC_OUT/<size>.check7-<tag>.{out,err,rc}
+sg_forged() {
   local size="$1" f="$SC_OUT/$1.check7-$2" forge="${3:-}"
   rm -rf "$TMPROOT/$size/live" && cp -Rp "$TMPROOT/$size/snap" "$TMPROOT/$size/live" || return 1
   SC_W="$TMPROOT/$size/live"; SC_ROOT="$SC_W/proj"
@@ -646,8 +545,7 @@ expect_eq "GATE-5 an answer and a prelude handed down by the environment move no
   "$(cat "$SC_OUT/n.check7-plain.out" "$SC_OUT/n.check7-plain.err" "$SC_OUT/n.check7-plain.rc")" \
   "$(cat "$SC_OUT/n.check7-forged.out" "$SC_OUT/n.check7-forged.err" "$SC_OUT/n.check7-forged.rc")"
 
-# THE PASS'S TIME (SPEED_COUNTS_TIMES=<file>): the judge of Steps 6 and 7 at 2n, counters off, three runs, each run's
-# real seconds a line. A record's figure, beside the counts; nothing here asserts a clock.
+# The pass's time (SPEED_COUNTS_TIMES=<file>): the judge of Steps 6 and 7 at 2n, counters off, three runs; nothing here asserts a clock.
 if [ -n "${SPEED_COUNTS_TIMES:-}" ]; then
   : > "$SPEED_COUNTS_TIMES"
   for SC_I in 1 2 3; do
@@ -677,8 +575,6 @@ section "§WATCH-ONE: with the request open and nothing the tick reads changed, 
 # status pass, a read of the table or a facts answer is counted); makes no fetch; prints; or counts more at 2n rows than
 # at n. The first passes run the tick and settle the file the watcher keeps its look in (BIONIC_WATCH_LOOK): a fetch that
 # moves origin/main, which the tick reads, makes the next pass run it once more, so the third is the one sure to be unchanged.
-# sc_watch_seq <size> -> three passes in one world, one look file, each with its own counts and prints:
-# $SC_OUT/<size>.watchseq.<i>.{count,out,err,rc}, and .fetched for the third (its FETCH_HEAD made new by that pass)
 sc_watch_seq() {
   local size="$1" i f
   rm -rf "$TMPROOT/$size/live" && cp -Rp "$TMPROOT/$size/snap" "$TMPROOT/$size/live" || return 1
@@ -691,7 +587,7 @@ sc_watch_seq() {
     [ -f "$SC_ROOT/.git/FETCH_HEAD" ] && echo yes > "$f.fetched" || echo no > "$f.fetched"
   done
 }
-sc_seq_count() { awk -v k="$3" '$1 == k { n++ } END { print n + 0 }' "$SC_OUT/$1.watchseq.$2.count" 2>/dev/null || echo 0; }   # <size> <i> <kind>
+sc_seq_count() { awk -v k="$3" '$1 == k { n++ } END { print n + 0 }' "$SC_OUT/$1.watchseq.$2.count" 2>/dev/null || echo 0; }
 for SC_SIZE in n 2n; do
   sc_watch_seq "$SC_SIZE"
   expect_eq "WO-1 ($SC_SIZE) the first pass runs the tick, so the extractor reads real counts (gate>0, facts>0)" "yes" \
@@ -713,15 +609,10 @@ section "§CARD: the release approval card draws from one load of its rows, one 
 # fails-when: the card's rows load the criteria again or ask a criterion's owing step and openness one at a time; or
 # its findings start a process of the tool for a record's debt lines; or a shell of the card reads the held fold
 # where the shell it was started from already held it. Then a read the card's one pass holds is made again.
-# The world `f` is the run of n rows whose adversarial reading holds two findings and a debt line: the findings'
-# reader reads it, and the debt verb is asked for it. Its card is run twice from the snapshot: once as it is, so the
-# debt verb writes the debt, and once with the debt already in the ledger, as a card drawn again finds it, counted.
-sc_card_records() {  # <record dir> -> the adversarial whole reading's findings, two notes and a debt line
+sc_card_records() {
   printf '%s\n' 'reviewed: main..wave/02-fx' 'findings: 2' \
     'finding: 1 S3 off - the card reads its rows twice' 'finding: 2 S4 off - the card names a row once' \
     'debt: duplicate card-rows-read lib/t1.sh:1' > "$1/adversarial-whole.md"
-  # T1 was born of the first finding and landed green, so the judge reads that finding fixed: its fixed findings, the
-  # born landings and the release heads are derived over the landing record, and the record is read whole for them.
   printf 'run/v1|ev=born|row=T1|reason=review S3 off|finding=record/wave-02-fx/adversarial-whole.md#1|at=2026-10-05T00:00:00Z\n' >> "$1/run.log"
   printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=t1.test.sh|result=green|log=/fixture/T1.log|at=2026-10-05T00:01:00Z\n' \
     "$(git -C "$1" rev-parse HEAD)" >> "$1/run.log"
@@ -730,14 +621,12 @@ SC_WORLD_RECORDS=sc_card_records; export SC_WORLD_RECORDS
 if sc_world f "$SC_N" > "$TMPROOT/f.world.out" 2>&1; then SC_CF=built; else SC_CF=""; cat "$TMPROOT/f.world.out"; fi
 unset SC_WORLD_RECORDS
 expect_eq "CARD-0 the run with findings is built" built "$SC_CF"
-# The first card from the snapshot: the debt verb writes the record's debt into the ledger.
 sc_run f card off
 SC_CDEBT="$(sc_env "$POKER" debt list "$SC_PLAN" 2>&1)"
 expect_contains "CARD-1 the card's findings asked the debt verb, which wrote the record's debt to the ledger" \
   "card-rows-read duplicate" "$SC_CDEBT"
 expect_contains "CARD-1 the card's findings were read: the page counts the reading's two" "Findings — 2" \
   "$(cat "$SC_OUT/f.card.off.out" 2>/dev/null)"
-# The counted card: the debt is in the ledger before it starts, so the verb writes nothing and the log is the one held.
 rm -rf "$TMPROOT/f/live" && cp -Rp "$TMPROOT/f/snap" "$TMPROOT/f/live"
 SC_W="$TMPROOT/f/live"; SC_ROOT="$SC_W/proj"; SC_PLAN="$SC_ROOT/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
 sc_env "$POKER" debt add record/wave-02-fx/adversarial-whole.md "$SC_PLAN" > "$TMPROOT/f.debt.out" 2>&1
@@ -746,8 +635,7 @@ sc_run f card on
 expect_eq "CARD-2 the counted card draws the same page as the first" "$(cat "$SC_OUT/f.card.off.out")" "$(cat "$SC_OUT/f.card.on.out")"
 for SC_SIZE in n 2n f; do
   SC_M="$(sc_count "$SC_SIZE" card matrix)"; SC_O="$(sc_count "$SC_SIZE" card owing)"; SC_H="$(sc_count "$SC_SIZE" card held)"
-  # The judge the card asks loads the criteria and reads their owing once for each of its two gated steps; the rows
-  # load them once more and read every owing step and openness in one pass, so three of each in all.
+# The judge loads the criteria and reads their owing once for each of its two gated steps; the rows load them once more: three of each.
   expect_eq "CARD-3 ($SC_SIZE) the card loads the criteria three times at most, the judge's two and its rows' one ($SC_M)" 1 \
     "$([ "$SC_M" -ge 1 ] && [ "$SC_M" -le 3 ] && echo 1 || echo 0)"
   expect_eq "CARD-4 ($SC_SIZE) the card reads the owing steps three times at most, one pass each ($SC_O)" 1 \
@@ -756,8 +644,6 @@ for SC_SIZE in n 2n f; do
   expect_eq "CARD-5 ($SC_SIZE) the card's processes read the held fold four times at most ($SC_H)" 1 \
     "$([ "$SC_H" -ge 1 ] && [ "$SC_H" -le 4 ] && echo 1 || echo 0)"
 done
-# A record's debt line starts no process: the card over the run with findings reads the held fold as often as over
-# the run with none.
 expect_eq "CARD-6 the findings' debt verb, asked in the card, reads the held fold no more than a card with no debt line" \
   "$(sc_count n card held)" "$(sc_count f card held)"
 [ -z "${SPEED_COUNTS_PRINTS:-}" ] || { mkdir -p "$SPEED_COUNTS_PRINTS"; sc_print f card on > "$SPEED_COUNTS_PRINTS/f.card.txt"; }
@@ -766,11 +652,8 @@ section "§DERIVE: an answer derived from the facts is computed once for its key
 # the born landings, the floor judge or the whole pass's line at a head) is computed again in a command for a key it was
 # already computed for, in the command's first process or any it starts; or a held answer is served after the facts it
 # was computed from moved; or anything is kept outside a held command.
-# The counter is proved first, on a copy of the n snapshot: in one held shell an answer asked twice is computed once and
-# answers the same, and asked again after an append through the log's one writer it is computed again; outside a hold
-# each ask computes and nothing is kept.
 DV_DIR="$TMPROOT/n/derive"; rm -rf "$DV_DIR" && cp -Rp "$TMPROOT/n/snap" "$DV_DIR"
-dv_probe() {  # <held|plain> -> the probe's print; its counts in $DV_DIR/<mode>.count
+dv_probe() {
   : > "$DV_DIR/$1.count"
   ( cd "$DV_DIR/proj" && env TMPDIR="$DV_DIR/tmp" HOME="$DV_DIR/home" BIONIC_COUNT="$DV_DIR/$1.count" bash -c '
       . "$1/proof.sh" && . "$1/log.sh" && _proof_reader_load || exit 2
@@ -781,16 +664,14 @@ dv_probe() {  # <held|plain> -> the probe's print; its counts in $DV_DIR/<mode>.
       echo "$([ -n "$a" ] && echo some)|$([ "$a" = "$b" ] && echo same)|$([ "$a" = "$c" ] && echo same)|$(ls "${BIONIC_HELD:-/nonexistent}" 2>/dev/null | grep -c "^derive-proof_lines\.")"
       [ "$3" = plain ] || proof_hold_end' _ "$SC_LIB" "$DV_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" "$1" 2>&1 )
 }
-dv_n() { awk -v m="${2:-}" '$1 == "derive" && $2 == "proof_lines" && (m == "" || ($3 == "-") == (m == "-")) { n++ } END { print n + 0 }' "$DV_DIR/$1.count"; }   # <mode> [-|k] -> its computes
+dv_n() { awk -v m="${2:-}" '$1 == "derive" && $2 == "proof_lines" && (m == "" || ($3 == "-") == (m == "-")) { n++ } END { print n + 0 }' "$DV_DIR/$1.count"; }
 expect_eq "DRV-0 in a held command an answer asked twice is computed once, the same answer; after an append it is computed again (the counter proved)" \
   "some|same|same|2 2 2" "$(dv_probe held) $(dv_n held k) $(dv_n held)"
 expect_eq "DRV-0 …outside a held command each of the three asks computes and nothing is kept" "some|same|same|0 3 3" \
   "$(dv_probe plain) $(dv_n plain -) $(dv_n plain)"
-# Two answers kept by sibling subshells of one shell are kept apart and each served back its own: a subshell shares
-# its parent's $$, and under bash 3.2 the children of a subshell that has drawn $RANDOM each draw the same next value,
-# so a kept answer named by those two alone is written over by the next answer a sibling keeps, and its key is then
-# served that one. The asks run in such a subshell, as the card's merge ask runs its judge and its whole-pass line.
-dv_siblings() {  # -> `<first>|<second>|<first again>|<second again>|<answers kept>` from one held shell
+# Two answers kept by sibling subshells of one shell are kept apart: a subshell shares its parent's $$ and, under bash 3.2, the
+# children of a subshell that has drawn $RANDOM draw the same next value, so a key named by those alone would be written over.
+dv_siblings() {
   ( cd "$DV_DIR/proj" && env TMPDIR="$DV_DIR/tmp" HOME="$DV_DIR/home" bash -c '
       . "$1/proof.sh" && _proof_reader_load || exit 2
       proof_hold_begin && _proof_derive_ready "$2" || exit 2
@@ -803,7 +684,6 @@ dv_siblings() {  # -> `<first>|<second>|<first again>|<second again>|<answers ke
 }
 expect_eq "DRV-4 two answers kept by sibling subshells are kept apart, and each key is served its own answer" \
   "one|two|one|two|2" "$(dv_siblings)"
-# sc_derive_most <count file> -> the most computes of one answer under one key, then how many computes in all
 sc_derive_most() { awk '$1 == "derive" { n[$2 " " $3]++; t++ } END { for (k in n) if (n[k] > m) m = n[k]; print m + 0, t + 0 }' "$1" 2>/dev/null || echo "- -"; }
 for SC_SIZE in n 2n f; do
   for SC_C in $SC_CMDS; do
@@ -816,8 +696,6 @@ done
 for SC_C in $SC_CMDS; do
   expect_eq "DRV-2 $SC_C computes as many derived answers at n rows as at 2n" "$(sc_count n "$SC_C" derive)" "$(sc_count 2n "$SC_C" derive)"
 done
-# The scheduler's answers are derived ones too, so DRV-1 holds each to once for its key: the rows laid over the run's
-# states, the run's place, the waits and the schedule.
 for SC_SIZE in n 2n; do
   for SC_C in tick resume watch; do
     expect_eq "DRV-5 ($SC_SIZE) $SC_C works out the rows, the place, the waits and the schedule as derived answers" "1 1 1 1" \
@@ -825,10 +703,8 @@ for SC_SIZE in n 2n; do
            awk -v k="$SC_K" '$1 == "derive" && $2 == k && $3 != "-" { n = 1 } END { print n + 0 }' "$SC_OUT/$SC_SIZE.$SC_C.on.count"; done | paste -sd' ' -)"
   done
 done
-# sc_raw <size> <command> -> the command's raw reads of the log, as the landing record
 sc_raw() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$SC_OUT/$1.$2.on.count" 2>/dev/null || echo 0; }
-# The run with a fixed finding is the one whose card reaches the fixed findings' raw read of the record, so a read
-# planted there is read by a ceiling below.
+# The run with a fixed finding is the one whose card reaches the fixed findings' raw read of the record.
 expect_eq "DRV-3 the card over the run with a fixed finding computes its fixed findings, and reads the record raw more than the card with none" \
   "yes yes" "$([ "$(awk '$1 == "derive" && $2 == "proof_fixed" { n++ } END { print n + 0 }' "$SC_OUT/f.card.on.count")" -ge 1 ] && echo yes) $([ "$(sc_raw f card)" -gt "$(sc_raw n card)" ] && echo yes)"
 
@@ -837,8 +713,6 @@ section "§DERIVE-KEY: a kept derived answer is served only to a process whose d
 # kept an answer is served that answer instead of computing its own, though the reader's libraries, and so the facts,
 # are the same; or a second process of the same copy computes it again; or the key's list of libraries leaves out one
 # that a derivation's code reaches.
-# The probe, on a copy of the n snapshot, with four copies of the libraries: B's proof.sh one comment line longer, C's
-# units.sh, D's fields.sh. One shell opens the hold, and five processes it starts each ask the proofs once.
 DK_DIR="$TMPROOT/n/derive-key"; rm -rf "$DK_DIR" && cp -Rp "$TMPROOT/n/snap" "$DK_DIR"
 for DK_C in A B C D; do cp -R "$SC_LIB" "$DK_DIR/lib$DK_C"; done
 printf '\n# a deriving library one line apart\n' >> "$DK_DIR/libB/proof.sh"
@@ -853,7 +727,7 @@ DK_OUT="$( cd "$DK_DIR/proj" && env TMPDIR="$DK_DIR/tmp" HOME="$DK_DIR/home" bas
     }
     ask libA a && ask libA a2 && ask libB b && ask libC c && ask libD d; r=$?
     proof_hold_end; echo "$r"' _ "$DK_DIR" "$DK_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
-dk_n() { awk '$1 == "derive" && $2 == "proof_lines" && $3 != "-" { n++ } END { print n + 0 }' "$DK_DIR/$1.count" 2>/dev/null || echo -; }   # <asker> -> its kept computes
+dk_n() { awk '$1 == "derive" && $2 == "proof_lines" && $3 != "-" { n++ } END { print n + 0 }' "$DK_DIR/$1.count" 2>/dev/null || echo -; }
 expect_eq "DK-0 the probe's five processes each asked and exited 0, and the first printed the run's proofs" "0 yes" \
   "$DK_OUT $([ -s "$DK_DIR/a.out" ] && echo yes)"
 expect_eq "DK-1 A, the first asker in the hold, computes the proofs once and keeps them" 1 "$(dk_n a)"
@@ -874,9 +748,6 @@ section "§ASK: inside a held command a proof question starts no program once it
 # fails-when: a question of the proof library (the newest proof of a kind, its line or evidence=, the check fact at a
 # head, an approval's head) runs a program of its own over the facts at each ask, so a command asking one question five
 # times starts five; or a held answer differs from the answer asked outside a hold.
-# The probe, on a copy of the n snapshot with a check proof planted at the head, its PATH led by stand-ins that log each
-# start and exec the real program: one shell asks the questions once, then again in a subshell, as the commands ask
-# them; held, then plain.
 AQ_DIR="$TMPROOT/n/ask"; rm -rf "$AQ_DIR" && cp -Rp "$TMPROOT/n/snap" "$AQ_DIR" && mkdir -p "$AQ_DIR/shim"
 AQ_PLAN="$AQ_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"; AQ_H="$(git -C "$AQ_DIR/proj" rev-parse HEAD)"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1; l="$(proof_line check "$3" "$4" record/wave-02-fx/check.log)"; f="${l#proved: }"
@@ -885,7 +756,7 @@ for AQ_P in awk sed grep cat cut tr head cksum; do
   printf '#!/bin/sh\necho %s >> "%s/starts"\nexec %s "$@"\n' "$AQ_P" "$AQ_DIR" "$(command -v "$AQ_P")" > "$AQ_DIR/shim/$AQ_P"
   chmod +x "$AQ_DIR/shim/$AQ_P"
 done
-aq_probe() {  # <held|plain> -> the answers asked first, `--`, the answers asked again; the second's starts in <mode>.starts
+aq_probe() {
   ( cd "$AQ_DIR/proj" && env TMPDIR="$AQ_DIR/tmp" HOME="$AQ_DIR/home" PATH="$AQ_DIR/shim:$PATH" bash -c '
       . "$1/proof.sh" && _proof_reader_load || exit 2
       [ "$3" = plain ] || proof_hold_begin || exit 2
@@ -912,10 +783,8 @@ section "§ONE-FOLD: each of the seven commands folds the run's log once, by the
 # fails-when: a reader in any of the commands folds the run's log for itself, or a subshell or a process the command
 # starts is not served the command's one fold. The count is the reader's own (`fold reader_facts`, one line each time
 # the log is folded, an overlay of pending lines counted apart), at n rows and at 2n.
-# The counter is proved first, on a copy of the n snapshot: a shell that asks the facts, then asks them again in a
-# subshell, counts two folds; one that asks once counts one.
 SF_DIR="$TMPROOT/n/onefold"; rm -rf "$SF_DIR" && cp -Rp "$TMPROOT/n/snap" "$SF_DIR"
-sf_probe() {  # <asks> -> the folds a shell counted over that many asks of the facts, the second in a subshell
+sf_probe() {
   : > "$SF_DIR/count"
   ( cd "$SF_DIR/proj" && env TMPDIR="$SF_DIR/tmp" HOME="$SF_DIR/home" BIONIC_COUNT="$SF_DIR/count" bash -c '
       . "$1/reader.sh" || exit 2
@@ -963,11 +832,7 @@ for SC_SIZE in n 2n; do
   done
 done
 
-# THE DATES ARE FORMATTED WITHOUT A PROCESS EACH. The sheet's times (a landing's clock on each task's line, an ask's, a
-# decision's) are local clock readings. Each command below runs from a copy of a size's snapshot whose PATH carries a
-# stand-in `date` that logs each start and execs the real one; a copy may first be handed decisions, each put by the
-# verb. The tick and resume are counted at n and 2n rows with two decisions put, and at n with six.
-# sd_run <size> <puts> <command> -> $SC_OUT/<size>.dates<puts>.<command>.{dates,out,rc}: the date processes it started
+# The sheet's times are local clock readings: each command runs from a copy whose PATH carries a stand-in `date` that logs each start.
 sd_run() {
   local size="$1" puts="$2" cmd="$3" f="$SC_OUT/$1.dates$2.$3" i a
   rm -rf "$TMPROOT/$size/live" && cp -Rp "$TMPROOT/$size/snap" "$TMPROOT/$size/live" || return 1
@@ -979,13 +844,12 @@ sd_run() {
   sc_env "$POKER" "$@" > "$f.out" 2>&1; printf '%s\n' "$?" > "$f.rc"
   awk 'END { print NR }' "$SC_W/date.log" > "$f.dates"
   cp "$SC_ROOT/.bionic/docs/record/wave-02-fx/resume-recap.md" "$f.recap" 2>/dev/null || :
-  # the rounds the copy's log holds, the positive that the puts were made
   awk '/^run\/v1\|ev=decision\|/ { n++ } END { print n + 0 }' "$SC_ROOT/.bionic/docs/record/wave-02-fx/run.log" > "$f.rounds"
 }
 for SC_C in tick resume; do
   sd_run n 2 "$SC_C"; sd_run 2n 2 "$SC_C"; sd_run n 6 "$SC_C"
 done
-sd_get() { cat "$SC_OUT/$1.dates$2.$3.$4" 2>/dev/null || echo -; }   # <size> <puts> <command> <dates|rc|rounds>
+sd_get() { cat "$SC_OUT/$1.dates$2.$3.$4" 2>/dev/null || echo -; }
 for SC_C in tick resume; do
   expect_eq "DATE-0 $SC_C: each copy was handed its decisions, read back as rounds (2, 2, 6), and the command ran (exit 0)" \
     "2 2 6 0 0 0" "$(sd_get n 2 "$SC_C" rounds) $(sd_get 2n 2 "$SC_C" rounds) $(sd_get n 6 "$SC_C" rounds) $(sd_get n 2 "$SC_C" rc) $(sd_get 2n 2 "$SC_C" rc) $(sd_get n 6 "$SC_C" rc)"
@@ -994,9 +858,7 @@ for SC_C in tick resume; do
   expect_eq "DATE-2 $SC_C starts as many date processes with six decisions put as with two" \
     "$(sd_get n 2 "$SC_C" dates)" "$(sd_get n 6 "$SC_C" dates)"
 done
-# A record compares these prints, and resume's recap, across two runs of the suite (SPEED_COUNTS_PRINTS, above).
 [ -z "${SPEED_COUNTS_PRINTS:-}" ] || cp "$SC_OUT"/*.dates[26].* "$SPEED_COUNTS_PRINTS/" 2>/dev/null
-# The stand-in is proved on the same copy: a date started as the commands start one is logged.
 expect_eq "DATE-3 the stand-in date logs a start made through the commands' PATH (the counter proved)" "1" \
   "$(: > "$SC_W/date.log"; printf 'date +%%s >/dev/null\n' > "$SC_W/date-probe.sh"; sc_env "$SC_W/date-probe.sh" >/dev/null 2>&1
      awk 'END { print NR }' "$SC_W/date.log")"
@@ -1039,24 +901,15 @@ for SC_C in $SC_CMDS; do
 done
 
 section "§HISTORY: a bound run's command starts the same programs with the project's history added as without (REQ-2, AC-2.1)"
-# WHAT THIS GUARDS. A command of a bound run reads its own plan, log and roster — never the rest of the
-# project's. So a run carrying a wave's worth of closed runs, other sessions' rosters and finished run
-# logs costs a command no more programs than a clean one: binding and engaging walk no other plan, the
-# adoption reads no other run's rows, and a finished run's verdict is not recomputed by walking.
 # fails-when: `bind_plan`'s membership walks every plan,
 # adoption reads every roster on the project before it knows whose it is, or any command folds, parses or
 # stats a file of another run once the history below is added. A count is PROGRAM STARTS, not BIONIC_COUNT
 # reads: a foreign-roster scan starts programs (a fork per file) while incrementing no counted read, so it
 # is caught only by the trace a start leaves (as tests/lib/speed.sh `sp_traced` counts them).
 #
-# THE HISTORY: 150 closed-run plans, 20 dead sessions' rosters of 100 rows each (2,000 foreign
-# rows) and 500 finished run logs, all older than any window, added to a copy of the n snapshot. The same
-# seven commands run from the snapshot with the history and without, each program start counted; a command
-# that reads only its own run starts the same programs either way.
+# The history: 150 closed-run plans, 20 dead sessions' rosters of 100 rows and 500 finished run logs, all older than any window,
+# added to a copy of the n snapshot.
 #
-# ANTI-VACUITY (.claude/rules/test-harness.md). HIST-0 proves the history is present and the start-counter
-# counts before any row reads it; the differential is base-vs-history on the SAME command, so a walk that
-# grew with the history is exactly what reads as HIST > BASE.
 
 # The traced run needs bash 5's BASH_XTRACEFD; the harness re-execs the suite under /bin/bash 3.2, which has
 # none, so the command under trace is run under bash 5 explicitly (as the timing protocol does).
@@ -1067,9 +920,7 @@ SH_BASH="${SPEED_BASH:-/opt/homebrew/bin/bash}"; [ -x "$SH_BASH" ] || SH_BASH="$
   | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$SC_OUT/hist-funcs"
 "$SH_BASH" -c 'compgen -b; compgen -k' > "$SC_OUT/hist-builtins" 2>/dev/null
 
-# sc_history <proj> -> D11's history added in place: 150 closed-run plans, 2,000 foreign roster rows over 20
-# dead sessions, 500 finished run logs, every file stamped older than any window. The rows are written through
-# the one roster writer and the logs through the one log writer, so a reader that faults a shape faults here too.
+# sc_history <proj>: the rosters are written through the one roster writer and the logs through the one log writer, so a reader that faults a shape faults here too.
 sc_history() {
   local p="$1"
   ( cd "$p" && . "$SC_LIB/log.sh" && . "$SC_LIB/roster.sh" || exit 1
@@ -1101,8 +952,6 @@ sc_history() {
     find .bionic/tmp/runs -name 'past-*' -exec touch -t 202601010000 {} + 2>/dev/null )
 }
 
-# sc_starts <snapshot dir> <command> -> the program starts of the command run from a fresh copy of the
-# snapshot, its own TMPDIR and gate store, counted by the trace each bash it starts leaves on fd 21.
 sc_starts() {
   local snap="$1" cmd="$2" w a tr pk="$POKER"
   w="$SC_OUT/hw-$cmd-$$"; rm -rf "$w" && cp -Rp "$snap" "$w" || { echo 0; return; }
