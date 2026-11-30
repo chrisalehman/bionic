@@ -1,56 +1,23 @@
 #!/bin/bash
-# hooks/watch.sh — THE WATCHER: the tick's pass, looped with no model, waking the model only by its exit code.
+# hooks/watch.sh — the watcher: the tick's pass looped with no model, waking it only by exit code.
+# Started async (asyncRewake) on Stop and SessionStart, with WATCH_LIFE_MAX as its timeout. Exit 2
+# wakes the model with stderr as its message; nothing else it prints is shown, so the tick's warnings
+# are dropped. One a session: the record is the lock (watch_claim).
 #
-# Registered in hooks/hooks.json on Stop and on SessionStart with `asyncRewake: true` and a `timeout` of
-# WATCH_LIFE_MAX (lib/patrol.sh). The platform starts it at each turn's end and at the session's start and does not
-# wait for it. While it runs it costs no turn; exit 2 wakes the model with its stderr as the model's message; exit 0, a
-# kill and the timeout end it with nothing shown.
-# THIS IS THE ONLY PROCESS THAT EXITS WITH THE WAKE CODE TO THE PLATFORM: the pass names the act, the hook decides
-# whether the model hears it.
+# Each loop: the record still mine and the conversation still this process's, then one
+# `session-poker.sh tick --watch` pass, then by its code:
+#   wake    -> its line to stderr, record resting woke, exit 2 (the turn's end starts the next watcher)
+#   wait    -> waits only on the person: record wait=person, sleep the interval, pass again
+#   quiet   -> sleep the interval, pass again
+#   refused -> record resting refused, exit 0, silent
+# A pass that wakes nothing asks doctor for a restart this session needs and wakes on it once
+# (told=). A cause is said once: told causes go to the pass through BIONIC_WATCH_TOLD and back as
+# woke=. BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
+# Before the platform's timeout it ends itself: an agent out, the request open (BIONIC_WATCH_PR) or
+# the person waited on wakes once; else it rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
 #
-# ONE LOOP. Each turn: is the record still mine, is my conversation still the one its process holds, then one pass
-# (`session-poker.sh tick --watch`, which runs the tick and stamps), then:
-#   wake   -> the pass's line, unchanged, to stderr; the record says resting, woke; exit 2. The turn's end starts the
-#             next watcher, so a wake hands the watch on rather than ending it.
-#   wait   -> the run waits only on the person, and the pass has sent them what is due: the record says so
-#             (`wait=person`), and the watcher sleeps the watch interval and passes again, silent.
-#   quiet  -> sleep the watch interval and pass again.
-#   refused-> the tick could not judge this session (no roster and never armed, no key): the record says resting,
-#             refused; exit 0, silent. A refusal never wakes: the model cannot act on a session the tick cannot read.
-# On every pass that wakes nothing it asks doctor's restart reader for this session: a restart the session
-# needs is printed by the tick on every print, but an unchanged print wakes no pass, so nothing would ever say it
-# while the run stands still. The watcher wakes on it once, and `told=` on the record keeps it from saying it twice.
-#
-# A CAUSE IS SAID ONCE, on the wake path as on the quiet one. A print is in full whenever anything the tick hashes
-# moved, and a full print holds every cause still standing. Each pass reads the record's told causes from the file
-# BIONIC_WATCH_TOLD names (`watch_causes`), the pass's line leaves out what it lists (lib/patrol.sh `watch_wake_line`),
-# and the causes the print holds go back to the record as `woke=` (`watch_woke`), carried across watchers.
-#
-# ITS DAY. The platform ends the hook at its timeout without a word, so the watcher ends itself first: when the next
-# pass would come within WATCH_LIFE_MARGIN of the day's end, an agent still out, the run's pull request still open and
-# watched for its merge, or the run waiting on the person, wakes the model once (the turn's end starts a fresh
-# watcher), and with none of them it rests at its limit. The pass says whether it watched the request in the file
-# BIONIC_WATCH_PR names.
-#
-# A PASS OVER AN OPEN REQUEST ASKS ONE QUESTION. The file BIONIC_WATCH_LOOK names, made here for the watcher's life and
-# removed with it, is where a pass keeps its look at a run that waits on its request alone, so the next runs the tick
-# again only when what it reads has changed; the host is asked on every pass (hooks/poker/tick.sh `watch_look_still`).
-# A new watcher starts with an empty file, so its first pass runs the tick.
-#
-# AT MOST ONE A SESSION: the record is the lock (lib/patrol.sh `watch_claim`). A second watcher, from a second turn
-# end, finds the first alive and ends at once and silently.
-#
-# NOTHING IS PRINTED BUT THE WAKE LINE. The tick's own warnings are dropped here: on an asyncRewake hook any stderr
-# that rides a wake is read by the model as its instruction.
-#
-# BY HAND, for one session, as the platform gives it:
-#   printf '{"session_id":"<sid>","cwd":"<project>","hook_event_name":"SessionStart","source":"startup"}' \
-#     | bash <plugin-root>/hooks/watch.sh
-# The session's id is read from that input alone; CLAUDE_CODE_SESSION_ID is set from it for the pass.
-#
-# BIONIC_WATCH_DEADLINE (seconds) replaces the day's working span, WATCH_LIFE_MAX less WATCH_LIFE_MARGIN, so a suite can
-# drive the day's end in seconds.
-#
+# By hand: printf '{"session_id":"<sid>","cwd":"<project>","hook_event_name":"SessionStart"}' \
+#   | bash <plugin-root>/hooks/watch.sh
 # [WALL: tests/watch.test.sh §HOOK, tests/doctor-restart.test.sh §WATCH]
 
 set -u
@@ -98,8 +65,7 @@ watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
 W_BORN="$(date +%s)"
 W_SPAN="${BIONIC_WATCH_DEADLINE:-$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN ))}"
 case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) ;; esac
-# The CLI process this conversation runs in, when its file can be read: after `/clear` that process holds another
-# conversation, whose own start brings its own watcher, and this one would wake it with the old one's acts.
+# After `/clear` this CLI process holds another conversation, which its own watcher serves.
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
 W_SLEEP=""; W_WAIT=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
@@ -115,8 +81,7 @@ w_wake() {  # <line> [why]
   exit "$WATCH_RC_WAKE"
 }
 
-# w_restart -> the restart this session needs as `<classes>|<reloaded-since>` on stdout, or nothing: doctor's reader,
-# the one the tick prints its restart line from.
+# w_restart -> `<classes>|<reloaded-since>` of the restart this session needs, or nothing.
 w_restart() {
   bash "$W_DOCTOR" --restart-lines < /dev/null 2>/dev/null \
     | awk -F'\t' -v s="$W_SID" 'NF >= 5 && $2 == s { print $4 "|" $5; exit }'
@@ -148,7 +113,7 @@ while :; do
   case "$W_RC" in
     "$WATCH_RC_WAKE")
       W_LINE="${W_LINE%%$'\n'*}"
-      # The pass's line already names a restart when its print was in full: the restart is told by it.
+      # A full print already names the restart, so it counts as told.
       case "$W_LINE" in
         "bionic watch: restart "*|*"; also restart"|*"; also restart,"*|*", restart"|*", restart,"*)
           W_KEY="$(w_restart)"
@@ -164,7 +129,6 @@ while :; do
   W_IV="$(bash "$W_POKER" interval --watch 2>/dev/null)" || W_IV="$WATCH_INTERVAL_DEFAULT"
   case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
   if [ $(( $(date +%s) - W_BORN + W_IV )) -ge "$W_SPAN" ]; then
-    # Out is open on the roster, by the one close predicate every wall asks.
     W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
     [ -n "$W_OPEN" ] && w_wake "bionic watch: RENEW - the watch has run its day with an agent still out: end this turn; its end starts a new watch"
     [ -z "$W_WAIT" ] || w_wake "bionic watch: RENEW - the watch has run its day waiting on you: end this turn; its end starts a new watch"
