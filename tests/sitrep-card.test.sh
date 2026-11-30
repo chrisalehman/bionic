@@ -1,9 +1,6 @@
 #!/bin/bash
 # Tests for the sitrep card: `payload/scripts/card.sh sitrep` and `sitrep-check`, and the verb that draws it,
 # `hooks/session-poker.sh sitrep card [<plan>]`.
-# Code draws the facts, the model writes the judgment, the check decides the truth: it refuses only what would make the card
-# false (every reason at once on stderr, rc 1, nothing on stdout) and repairs the rest.
-#
 #   §MOCKUP    the flock-app-shaped sheet and a seven-line judgment draw the approved mock-up's shape, under 40 rows
 #   §SECTIONS  seven sections in order, every row bulleted, iconed or a Metrics row, each model row capitalized
 #   §DRAWN     every step and task row drawn from the sheet's own records; a task: or metric: line is refused by name
@@ -21,8 +18,7 @@
 #   §ONE-READER the goal's status, the task's title and the goal's measure are each one function the sheet and the
 #              cards call: a plant in that one reading moves both surfaces together
 #
-# Hermetic: fixture sheets in the verb's own `sheet/v1` shape, one a sheet the verb saved for a real run; the verb runs in one temp
-# repository with a pinned clock and zone, its own gate store and pinned machine probes, as tests/sitrep.test.sh runs it.
+# Hermetic: fixture sheets in the verb's `sheet/v1` shape; the verb runs in one temp repository with a pinned clock, zone and gate store.
 #
 # Usage: bash tests/sitrep-card.test.sh
 #
@@ -109,7 +105,6 @@ SC_OWED="$SC_BASE
 $SC_ASKS"
 SC_CLEAN="$SC_BASE"
 
-# Some lines open lower case, as a model writes them, so the card's capitals are the renderer's.
 SC_J_OWED='purpose: the run lets the user see what they owe; on course, 0 of 1 goals met.
 call: rule on D3: the skill texts and the merge wait on it.
 grade: B
@@ -166,7 +161,6 @@ SC_WANT_OWED='Sitrep · bionic 1.24.0 · wave 41 · Tuesday 2:40 PM
     • The chain left is 4/40 → 5/41 → 8/47, 300 min, at the pace of the landed tasks.
     • Depends on the regression passing first time.'
 
-# The flock-app sheet: 17 open tasks, 54 added since the approval, 14 asks that wait on landings, none on the user.
 SC_FLOCK_ASKS='ask: key=waive:review holds=8/26 title=the waiver of the three failed reviews raised=4:10 PM blocks=no waits=event T86 lands
 ask: key=finding:F1 holds=nothing title=Finding S2 carried to T86 raised=4:12 PM blocks=no waits=event T86 lands
 ask: key=finding:F2 holds=nothing title=Finding S2 carried to T86 raised=4:12 PM blocks=no waits=event T86 lands
@@ -323,7 +317,6 @@ SC_WANT_FLOCK='Sitrep · flock-app · wave 2 · Friday 10:49 PM
       landed tasks.
     • It holds if T83 lands in one pass, T86 passes, and you walk the soak when T25 is ready.'
 
-# A sheet the verb saved for a delivered run, copied whole.
 sc_w43() {
   cat <<'W43'
 sheet/v1 — facts for the model; the user sees the card, never this sheet
@@ -461,7 +454,6 @@ sc_row() { printf '%s\n' "$1" | /usr/bin/grep -F -- "$2"; }
 sc_why() { printf '%s\n' "$SC_ERR" | /usr/bin/grep -F 'refused:' | /usr/bin/grep -F -- "$1" | /usr/bin/grep -cF -- "${2:-$1}"; }
 
 section "§MOCKUP: the flock-app-shaped sheet and a seven-line judgment draw the approved mock-up's shape, under 40 rows"
-# Fixture fidelity: the sheet is in the verb's grammar and its numbers agree (59 landed and 17 left of 76 live tasks).
 # fails-when: the judgment is refused, a register item is drawn as a row, the merge reads blocked, Blocked on you
 # names no event, the card is 40 rows or more, or any drawn line differs from the approved shape.
 expect_eq "MK0 precondition: the flock sheet holds 17 open tasks, 14 asks waiting on events, the refused waiver holding the merge and 54 added tasks" \
@@ -998,9 +990,8 @@ expect_eq "VE10e the call, in words that owe something, prints, the ruling ask u
   "$SV_RC|$(sc_rows "$SV_OUT" "Blocked on you" | /usr/bin/grep -c 'ruling on 4/2 is unread')|$(sc_rows "$SV_OUT" "Assessment" | /usr/bin/grep -c 'ruling on 4/2 is unread')"
 
 section "§ONE-READER: the goal's status, the task's title and the goal's measure are each one function the sheet and the cards call"
-# Fixture fidelity: one run in the verbs' own shapes (a wave plan at version 15 approved at Step 3, two themes, the second goal
-# met; T1's cell opens on a title with a colon in it). A plant is a copy of the tree with one reading of a fact changed: both
-# surfaces must move with it. Each plant's sed is proven to change the copy; each fact is read on the shipped tree first.
+# One run in the verbs' own shapes (a wave plan at version 15, two themes, the second goal met). A plant is a copy of the tree
+# with one reading of a fact changed: both surfaces must move with it, and each fact is read on the shipped tree first.
 # fails-when: hooks/poker/sitrep.sh cuts a task's title by a rule of its own (OR-1), the card verb or card.sh reads
 # whether a goal is met by a word of its own (OR-3), or card.sh parses the goal's measure by a grammar of its own (OR-5).
 OR_R="$TMPROOT/one-reader"; OR_D="$OR_R/.bionic/docs/record/wave-02-fx"; OR_P="$OR_R/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
