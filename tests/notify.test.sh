@@ -36,6 +36,12 @@ PREFLIGHT="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
+# said_after <repo> <prompt> -> said_as typed, the prompt stamped after every ask the suite opens, as a reply to one is.
+said_after() {
+  local t; said_as typed "$1" "$2"
+  t="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1")/$SID.jsonl"
+  { sed '$d' "$t"; tail -1 "$t" | jq -c '.timestamp = "2099-01-01T00:00:00.000Z"'; } > "$t.n" && mv "$t.n" "$t"
+}
 
 
 NT_HOME="$TMPROOT/home"
@@ -259,7 +265,7 @@ nt_stop "$RO"
 expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
 expect_contains "N4c …with its own line" "body=Approve release? Reply \"approved\"." "$(nt_last)"
 POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_as typed "$RO" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RO" approve release 'Ship it.'
+said_after "$RO" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RO" approve release 'Ship it.'
 POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "N5 the answer verb records the approval (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
@@ -468,7 +474,7 @@ expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
 POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_as typed "$RK" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RK" approve release 'Ship it.'
+said_after "$RK" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RK" approve release 'Ship it.'
 POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "AK5 the approve verb records the user's reply (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
@@ -776,7 +782,7 @@ nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/
 BIONIC_NOTIFY=on nt_stop "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
 POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_as typed "$RW" 'Ship it.'
+said_after "$RW" 'Ship it.'
 BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release 'Ship it.'
 POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"

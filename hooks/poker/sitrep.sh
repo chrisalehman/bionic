@@ -1983,16 +1983,28 @@ sitrep_tick_line() {
     exit 0
   }
 
+  # decisions_asked <ledger> <D<n>> -> the instant a reply to D<n> is held after: its newest put, or the register's line
+  # before it when no other decision stood open then; now when it was never put.
+  decisions_asked() {
+    local m
+    m="$(_sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" '
+      { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
+      f["ev"] != "decision" { next }
+      f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
+      { st[f["d"]] = f["verb"]; prev = f["at"] }
+      END { print m }')"
+    printf '%s\n' "${m:-$(iso_now)}"
+  }
+
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, then the register settled, closing `decide:D<n>`; a double quote is written as a single
-  # one. The reply is held to `said_check` in the user's prompts after the newest put of this decision (or the
-  # register's line before it, when no other decision stood open then; a short reply only there), and recorded under
-  # the git user name; words found nowhere are refused, naming the sessions read. `own` is the orchestrator's ruling
-  # by a rule it names, recorded as `orchestrator` and never held to the user's prompts. 0 ruled,
+  # one. The reply is held to `said_check` after `decisions_asked`, and recorded under the git user name; words found
+  # nowhere are refused, naming the sessions read. `said`: the caller held them so already. `own` is the
+  # orchestrator's ruling by a rule it names, recorded as `orchestrator` and never held to the user's prompts. 0 ruled,
   # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, words not the user's,
   # said.sh or the transcript unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
-  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own]
-    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw after
+  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own|said]
+    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2010,13 +2022,7 @@ sitrep_tick_line() {
         return 3 ;;
     esac
     if [ "${5:-}" != own ]; then
-      after="$(_sitrep_ledger_facts "$led" | awk -F'|' -v d="$d" '
-        { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); f[substr($i, 1, e - 1)] = substr($i, e + 1) } }
-        f["ev"] != "decision" { next }
-        f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
-        { st[f["d"]] = f["verb"]; prev = f["at"] }
-        END { print m }')"
-      said_check --after "${after:-$(iso_now)}" "$raw" "$plan" "a ruling" || return 1
+      [ "${5:-}" = said ] || said_check --after "$(decisions_asked "$led" "$d")" "$raw" "$plan" "a ruling" || return 1
       who="$(git -C "$root" config user.name 2>/dev/null)"
       case "$who" in
         ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
@@ -2273,6 +2279,9 @@ sitrep_tick_line() {
     RS_FIRST="$(printf '%s\n' "$RS_OWN" | awk 'NF { sub(/^owned-by-user: /, ""); print; exit }')"
     [ -n "$RS_FIRST" ] || RS_FIRST="$(printf '%s\n' "$RS_OPEN" | awk 'NF { sub(/^open: /, ""); print; exit }')"
     printf 'owed now: %s\n' "${RS_FIRST:-nothing waits on you}"
+    # Each standing instruction in the form the start's push hands every agent.
+    RS_IN="$(bionic_need reader.sh reader_instruct_lines && reader_instruct_lines "$RS_PLAN" 2>/dev/null)" || RS_IN=""
+    printf '%s\n' "${RS_IN:-instructions: none standing}"
     if [ "$RS_PATROL" = yes ]; then printf "watch: this turn's end starts it\n"
     else printf 'watch: none — a task-scale run has no Patrol\n'; fi
     printf 'recap: %s — the task list, the rulings and open decisions, the step file and the tick\n' "$RS_RECAP_REL"

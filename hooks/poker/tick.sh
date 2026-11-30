@@ -1543,28 +1543,27 @@ EOF
     TICK_OCCUPIED="$(printf '%s' "$TICK_OCC_NAMES" | budget_open_writers "$ROSTER_FILE")"
     case "$TICK_OCCUPIED" in ''|*[!0-9]*) TICK_OCCUPIED=0 ;; esac
 
-    # tick_due_report -> one `DUE <row> at <h8>` line per planned whole run due at the working head: a point or the
-    # regression row ready with no proof there. The tick starts no run.
+    # tick_due_report -> one `DUE <row> at <h8>` line per planned whole run (`units_whole_runs`) ready with no proof
+    # at the working head. The tick starts no run.
     tick_due_report() {
-      local plan="${SCHED_PLAN:-}" head h8 id pts reg ph cmd
+      local plan="${SCHED_PLAN:-}" head h8 id kind pts ph
       [ -n "$plan" ] && [ -n "${SCHED_READY_ALL:-}" ] && [ "$(plan_regression "$plan" 2>/dev/null)" != no ] || return 0
       bionic_need proof.sh proof_branch_head && declare -F proof_points >/dev/null 2>&1 || return 0
       head="$(proof_branch_head "$plan" "$REPO_REAL" 2>/dev/null)" || return 0
       case "$head" in [0-9a-f]*) h8="${head:0:8}" ;; *) return 0 ;; esac
-      cmd="bash $HOOK_DIR/session-poker.sh regression-run --detach"
       pts=" $(proof_points "$plan" 2>/dev/null | cut -f1 | tr '\n' ' ')"
-      while IFS=$'\t' read -r id _; do
+      ph="$(proof_last "$plan" regression 2>/dev/null)"
+      while IFS=$'\t' read -r id _ kind; do
         [ -n "$id" ] || continue
         case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
-        case "$pts" in *" $id "*) continue ;; esac
-        say "DUE $id at $h8 — a planned whole run is due: start it: $cmd --point $id"
-      done <<< "$(units_points "$plan" 2>/dev/null)"
-      reg="$(units_order "$plan" 2>/dev/null)" || return 0
-      case " $SCHED_READY_ALL " in *" $reg "*) ;; *) return 0 ;; esac
-      ph="$(proof_last "$plan" regression 2>/dev/null)"
-      if [ -n "$ph" ]; then case "$head" in "$ph"*) return 0 ;; esac; fi
-      case "$(proof_whole_text "$plan" "$REPO_REAL" "$head" 2>/dev/null)" in "green at "*) return 0 ;; esac
-      say "DUE $reg at $h8 — a planned whole run is due: start it: $cmd"
+        if [ "$kind" = point ]; then
+          case "$pts" in *" $id "*) continue ;; esac
+        else
+          if [ -n "$ph" ]; then case "$head" in "$ph"*) continue ;; esac; fi
+          case "$(proof_whole_text "$plan" "$REPO_REAL" "$head" 2>/dev/null)" in "green at "*) continue ;; esac
+        fi
+        say "DUE $id at $h8 — a planned whole run is due: start it: bash $HOOK_DIR/session-poker.sh regression-run --detach --for $id"
+      done <<< "$(units_whole_runs "$plan" 2>/dev/null)"
     }
 
     # ─────────────────────────────────────── the scheduler, defined once for two callers
@@ -1613,7 +1612,7 @@ EOF
       say "no FILL — plan at current: ${SCHED_CURRENT:-$SCHED_STEP}; a row is ready only from Step 4, and the plan's approval alone readies none"
     elif [ -n "$SCHED_PLAN" ] && SCHED_ORDER="$(fill_order_open "$SCHED_PLAN")"; then
       # The user's order holds the fill; the WAIT lines still print.
-      say "no FILL — an order of the user stands: $(clean_whole "$SCHED_ORDER"); order lift ends it"
+      say "no FILL — an order of the user stands: $(clean_whole "$SCHED_ORDER"); order lift '<their words>' ends it"
       tick_wait_report
     elif [ -z "$SCHED_PLAN" ]; then
       note "no FILL — this session's run has no plan to read a budget or a task table from; write its plan under the docs root's plans/ and bind it: session-poker.sh bind <plan>."

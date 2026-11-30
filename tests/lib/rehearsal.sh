@@ -228,15 +228,17 @@ _rh_verify() {
     _rh_hand record "the walk record/wave-x/walk.md"
   fi
   _rh_poker "register the walk" proof-add walk record/wave-x/walk.md || return 1
-  _rh_poker "run the regression" regression-run || return 1
+  _rh_poker "run the regression" regression-run --for T3 || return 1
   _rh_poker "record the regression" proof-add regression "record/wave-x/regression-run-$(_rh_head).log" || return 1
   _rh_poker "enter Step 5" current 5
 }
 
+_rh_reg_row() { _rh_row "add the regression row" '| T3 | 5 | test | the regression. The whole suite runs once. | — | 10 | REQ-1 | .bionic/docs/record/wave-x/T3.md | — |' T3; }
+
 _rh_release_card() {
   local h1 qs t2
   _rh_cell "the release row moves to step 7" T2 step=7 || return 1
-  _rh_row "add the regression row" '| T3 | 5 | test | the regression. The whole suite runs once. | — | 10 | REQ-1 | .bionic/docs/record/wave-x/T3.md | — |' T3 || return 1
+  _rh_reg_row || return 1
   _rh_row "add the integrate row" '| T4 | 8 | integrate | merge into main. The run reaches main by its merge. | — | 10 | REQ-1 | — | — |' T4 || return 1
   _rh_verify || return 1
   h1="$(_rh_head)"
@@ -596,7 +598,7 @@ _rh_stages() { [ -z "$(_rh_prev "$1")" ] || _rh_stages "$(_rh_prev "$1")" || ret
 _rh_stage() {
   case "$1" in
     clean) _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 release-check.test.sh ;;
-    single-verify) _rh_verify ;;
+    single-verify) _rh_cell "the release row moves to step 7" T2 step=7 && _rh_reg_row && _rh_verify ;;
     stop-rule)
       _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' ;;
     release-waiting) _rh_release_card ;;

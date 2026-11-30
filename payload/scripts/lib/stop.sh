@@ -1067,7 +1067,7 @@ return "$_adv"
 #
 # On `fold_say`'s quiet channel, within 66 columns after its `Stop says: ` prefix. The watcher starts with this hook,
 # which waits, inside its timeout, for that watcher's first pass. Once per digest key; last in the fold, so a refused
-# turn marks nothing.
+# turn marks nothing. The 66 holds with a channel declared; with none, WATCH_LINE_MAX.
 STOP_WATCH_LINE="bionic watch: waiting on you - it sends again until you reply"
 STOP_WATCH_WAIT_DEFAULT=6
 STOP_WATCH_CLAIM_GRACE=3
@@ -1084,7 +1084,7 @@ stop_watch_line() {  # <event> -> 0 nothing · 1 the line staged
   [ "${BIONIC_ENGAGED:-0}" = 1 ] || return 0
   [ "${BIONIC_FOLD_BLOCKS:-0}" -eq 0 ] || return 0
   declare -F watch_record_path >/dev/null 2>&1 || return 0
-  local rec prompt bound grace fresh live said key tmp
+  local rec prompt bound grace fresh live said key tmp w u
   rec="$(watch_record_path "$BIONIC_ROOT" "$BIONIC_SID")" || return 0
   _watch_read "$rec" || return 0
   stop_turn_facts >/dev/null 2>&1
@@ -1128,7 +1128,10 @@ stop_watch_line() {  # <event> -> 0 nothing · 1 the line staged
   [ -L "$said" ] && return 0
   tmp="$(mktemp "${said%/*}/.stop-said.XXXXXX" 2>/dev/null)" || return 0
   printf '%s\n' "$key" > "$tmp" 2>/dev/null && mv -f "$tmp" "$said" 2>/dev/null || { rm -f "$tmp"; return 0; }
-  fold_say "$STOP_WATCH_LINE"
+  w="$STOP_WATCH_LINE"
+  if ! declare -F owed_unheard >/dev/null 2>&1; then w="bionic watch: waiting on you"
+  elif u="$(owed_unheard)"; then w="bionic watch: waiting on you - ${u#notify: }"; fi
+  fold_say "$w"
   return 1
 }
 
