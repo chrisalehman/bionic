@@ -150,6 +150,7 @@ expect_contains "39h …and the fill is unchanged by the lint" "poker: FILL T7" 
 
 mkrow name=w-T3 agent_id=a-w-T3 >> "$(roster_of "$R39A")"
 printf 'run/v1|ev=%s|at=2026-10-04T00:3%s:00Z\n' 'dispatch|row=T3|name=w-T3' 0 'cancel|of=dispatch|row=T4|name=w-T4' 1 >> "$R39A/.bionic/docs/record/wave-01-fixture/run.log"
+seal_fixture "$P39A" "$R39A/.bionic/docs/record/wave-01-fixture/run.log"
 poke_pressure "$R39A" 8192 1.0 tick
 expect_contains "39i the repaired ledger's tick still reaches its fill" "poker: FILL " "$OUT"
 expect_absent "39j a repaired ledger ticks no LEDGER line" "poker: LEDGER" "$OUT"
@@ -239,7 +240,7 @@ P40E="$(sp_plan_at_step "$R40E" 9 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
   "| T2 | 4 | build | waits on CI | implementor | ext:ci-40e | 15m | REQ-x | b.sh | pending |")"
 L40E="$R40E/.bionic/docs/record/wave-01-fixture/run.log"
-printf 'run/v1|ev=step|n=9|delivered=bionic 9.9.9; report: record/fixture/close-out.md|at=2026-10-04T00:30:00Z\n' >> "$L40E"
+printf 'run/v1|ev=step|n=9|delivered=bionic 9.9.9; report: record/fixture/close-out.md|at=2026-10-04T00:30:00Z\n' >> "$L40E"; seal_fixture "$P40E" "$L40E"
 poke_pressure "$R40E" 8192 1.0 tick
 expect_contains "40e precondition: the run's step 9 records the delivery" \
   "|ev=step|n=9|delivered=bionic 9.9.9" "$(cat "$L40E")"
