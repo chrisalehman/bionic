@@ -1,13 +1,32 @@
 #!/bin/bash
 # tests/slots.test.sh — payload/scripts/booked.sh, the shim every wrapped suite runs in, and payload/scripts/lib/slots.sh,
 # the liveness rule it and the gate share.
-#   §RUN         the shim runs its one-word command, answers its code, asks the gate first and ends its request on every end
-#   §LIVE        the liveness rule (a live pid that started when its record says) and the claim with exactly one winner
-#   §TAKING      a lock with no pid is left alone for a few seconds, then stolen; a lock with a pid keeps the liveness rule
-#   §STAMP       a `stamp/v1` line in the git directory of the tree the command ran in: head and dirty before, rc after
-#   §NESTED-ENV  the command sees BIONIC_GATE_ADMIT; a shim inside a shim is believed and never waits on its parent
-#   §SHELL       `--shell <path>` runs the command the way the harness runs a Bash call; `cmd=` stays as given
-#   §ROOM        the tick's FILL, the stop wall and the dispatch wall agree on how many writers fit
+#   §RUN         the shim runs the command it was given (one word after `--`, through `bash -c`)
+#                and answers its code; it asks the gate first and ends its request on every end,
+#                a signal included; a shim killed with SIGKILL leaves a request the gate counts
+#                killed, and the next ask proceeds; `--kill-after` stops a command past its limit
+#                with exit 124; a store that cannot be written runs the command unadmitted
+#                at once; several words after `--` are refused, never re-parsed.
+#   §LIVE        lib/slots.sh: the liveness rule (a pid that lives and started
+#                when the record says; a reused pid does not hold) and the directory claim the
+#                gate's lock is built on, exactly one winner per race.
+#   §TAKING      a lock with no pid (a claim in progress) is left alone for a few seconds and
+#                stolen past them, so a claimer killed between its mkdir and its pid write
+#                stalls no one for a minute; a lock with a pid keeps the liveness rule.
+#   §STAMP       a `stamp/v1` line goes into the git directory of the tree the command ran
+#                in, with the head and dirty count read BEFORE the command and its rc after;
+#                the tree's own `.bionic` link is not counted dirty; `cmd=` is one line with
+#                no `|`; outside a git tree, no stamp and no error; every end stamps, a wait at
+#                the gate that ran out (75) included.
+#   §NESTED-ENV  the command sees BIONIC_GATE_ADMIT naming its request; a shim inside a shim is
+#                believed and never waits on its parent; BIONIC_SLOT_HELD=1 skips nothing.
+#   §SHELL       `--shell <path>` runs the command the way the harness runs a Bash call
+#                (`<path> -c "eval '<cmd>'"`), so its output, diagnostics and exit code are
+#                the harness's own; the stamp's `cmd=` stays the command as given.
+#   §ROOM        how many writers fit is one arithmetic: at task scale, with no person's cap, the
+#                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
+#                person's line overrides it in all three; and a FILL over slots it cannot fill names
+#                the idle ones.
 # Hermetic: every call sets BIONIC_GATE_DIR to a scratch root, pins memory low and the processor idle, reads load from
 # BIONIC_LOAD_NOW_FILE, and runs with cwd under the scratch root and GIT_CEILING_DIRECTORIES above it, so no stamp lands in
 # this repository's git dir. Every wait gates on a file the row touches, never a bare sleep, and has a ceiling.
