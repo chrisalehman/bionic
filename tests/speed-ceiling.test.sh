@@ -108,6 +108,58 @@ wh_copy 4
 expect_eq "WH-2 at a 4 s margin in the one file the check's budget moves to 350" "350" "$(wh_budget)"
 expect_regex "WH-2 …and the doctor names dispatch, 360 starts over it, with 21 s left of its 25 s limit" '^dispatch\|360\|25\|21\.6\|21$' "$(wh_doctor | /usr/bin/grep '^dispatch|')"
 
+section "§UNENGAGED: in a session that never invoked the skill, each registered hook exits after at most 10 program starts"
+# fails-when: a hook's unengaged exit sits below its library load, so the session pays the whole load (UN-1); a hooks.json
+# command with no payload here (UN-0); the engaged stop not over 10, so the counter proves nothing (UN-2).
+# In the project that holds a run, session-start is the one named miss: it announces the run, printed every run.
+UN_SID=0a1b2c3d-0000-4000-8000-00000000beef; UN_MAX=10; UN_MISS=session-start.sh
+UN_BARE="$TMPROOT/bare"; mkdir -p "$UN_BARE/out" "$UN_BARE/bin" "$UN_BARE/tmpdir" "$UN_BARE/config" "$UN_BARE/gate"
+git clone -q --shared "$FC_DIR/clone" "$UN_BARE/proj" 2>/dev/null || echo "§UNENGAGED: no bare project was cloned"
+UN_ROWS="$(jq -r '.hooks | to_entries[] | .key as $e | .value[] | (.matcher // "-") as $m | .hooks[]
+  | [$e, $m, (.command | sub("^\\$\\{CLAUDE_PLUGIN_ROOT\\}/"; ""))] | join("\u001f")' "$FC_DIR/clone/hooks/hooks.json")"
+expect_eq "UN-0 the registered commands are read from the clone's hooks.json (the extractor proved)" 1 \
+  "$(printf '%s\n' "$UN_ROWS" | awk -F'\037' '$1 == "Stop" && $2 == "-" && $3 == "hooks/stop.sh" { n++ } END { print (n > 0) }')"
+UN_RUN_TMP="$FC_DIR/speed/plain/proj/.bionic/tmp"
+expect_eq "UN-0 the session is engaged in neither project, beside the fixture's own session that is" "no no yes" \
+  "$([ -e "$UN_RUN_TMP/engaged-$UN_SID.state" ] && printf yes || printf no) $([ -e "$UN_BARE/proj/.bionic" ] && printf yes || printf no) $([ -f "$UN_RUN_TMP/engaged-f1x7c0de-0000-4000-8000-00000000a001.state" ] && printf yes || printf no)"
+un_payload() {
+  case "$1|$2" in
+    PreToolUse\|Bash|PermissionRequest\|*) echo '{tool_name:"Bash", tool_input:{command:"git status"}, permission_mode:"default"}' ;;
+    PreToolUse\|TaskStop) echo '{tool_name:"TaskStop", tool_input:{task_id:"b1"}}' ;;
+    *\|Agent) echo '{tool_name:"Agent", tool_input:{subagent_type:"general-purpose", description:"d", prompt:"p"}}' ;;
+    *\|Write\|Edit) echo '{tool_name:"Write", tool_input:{file_path:($cwd + "/README.md"), content:"x"}}' ;;
+    PreToolUse\|Skill) echo '{tool_name:"Skill", tool_input:{skill:"simplify"}}' ;;
+    PostToolUse\|*) echo '{agent_id:"a1", tool_name:"Bash", tool_input:{command:"ls"}, tool_response:{stdout:"", stderr:""}}' ;;
+    SubagentStart\|*|SubagentStop\|*) echo '{agent_id:"a1", agent_type:"general-purpose", stop_hook_active:false}' ;;
+    Stop\|*) echo '{stop_hook_active:false}' ;;
+    UserPromptExpansion\|*) echo '{command_name:"simplify", prompt:"/simplify"}' ;;
+    SessionStart\|*) echo '{source:"startup"}' ;;
+  esac
+}
+UN_N=0; UN_MISS_N=""
+for UN_C in "$FC_DIR/speed/plain" "$UN_BARE"; do
+  UN_P="$UN_C/proj"; UN_W=run; [ "$UN_C" = "$UN_BARE" ] && UN_W=bare
+  while IFS=$'\037' read -r UN_E UN_M UN_CMD; do
+    [ -n "$UN_E" ] || continue
+    UN_N=$((UN_N + 1)); UN_IN="$UN_C/out/un-$UN_N.json"; UN_J="$(un_payload "$UN_E" "$UN_M")"
+    expect_nonempty "UN-0 $UN_E $UN_M has a payload" "$UN_J"
+    jq -n --arg s "$UN_SID" --arg cwd "$UN_P" --arg e "$UN_E" "{session_id:\$s, cwd:\$cwd, hook_event_name:\$e, tool_use_id:\"tu$UN_N\"} + ${UN_J:-null}" > "$UN_IN"
+    # shellcheck disable=SC2086  # the command's argument words, as hooks.json spells them
+    UN_S="$(cd "$FC_DIR/clone" && . tests/lib/speed.sh && { [ "$UN_W" = bare ] || sp_restore "$UN_C" >/dev/null 2>&1; } \
+      && sp_traced "$UN_C" "un-$UN_N" "$UN_IN" \
+      env CLAUDE_CODE_SESSION_ID="$UN_SID" CLAUDE_PROJECT_DIR="$UN_P" "$SP_BASH" $UN_CMD | sc_n)"
+    if [ "$UN_W" = run ] && [ "${UN_CMD%% *}" = "hooks/$UN_MISS" ]; then
+      UN_MISS_N="$UN_S"; echo "§UNENGAGED NAMED MISS: in a project that holds a run, $UN_CMD starts ${UN_S:-?} programs unengaged, over $UN_MAX"
+    else
+      expect_eq "UN-1 $UN_W: $UN_CMD on $UN_E $UN_M starts at most $UN_MAX programs unengaged (${UN_S:-none counted})" 1 "$(sc_within "${UN_S:-x}" "$UN_MAX")"
+    fi
+  done <<< "$UN_ROWS"
+done
+(cd "$FC_DIR/clone" && . tests/lib/speed.sh && sp_restore "$FC_DIR/speed/plain")
+expect_regex "UN-1 the named miss was counted (the extractor proved)" '^[0-9]+$' "$UN_MISS_N"
+UN_STOP_N="$(sc_counted stop)"
+expect_eq "UN-2 the engaged stop of §CEILING starts more than $UN_MAX (${UN_STOP_N:-none}; the counter proved)" 0 "$(sc_within "${UN_STOP_N:-0}" "$UN_MAX")"
+
 section "§WATCHER: the tick starts as many programs under a run the watcher's pass started as by hand"
 # fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries, so
 # the clone's tick inherits the pass's facts file and answers it (WX-1); the plant inert, so WX-1 proves nothing (WX-2).

@@ -37,6 +37,7 @@ fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$DP_NOTHING" ] || exit 0; loader_fail_closed "dispatch-preflight"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+[ -n "$DP_ADMITTED_ONLY" ] || bionic_engaged_raw || exit 0
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/refuse.sh"
 # shellcheck source=/dev/null
