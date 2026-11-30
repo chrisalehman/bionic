@@ -1,39 +1,22 @@
 #!/bin/bash
 # tests/context.test.sh — payload/scripts/lib/context.sh: THE ONE CONTEXT PREAMBLE
 #
-# Six lines every hook needs (read the payload, find the cwd, find the root, resolve the session id, ask whether
-# this session engaged bionic, ask which run it is in) are asked once here and answered the same way for every
-# caller, so no hook keeps its own cwd ladder, shape guard or empty-id action.
-#
-# THE EIGHT VALUES, and the fact that each is a VALUE and not an action:
+# Six lines every hook needs (payload, cwd, root, session id, engagement, run) are asked once here and answered the
+# same way for every caller. The eight values, each a VALUE and not an action:
 #
 #   BIONIC_INPUT      the payload text, read from stdin at most once
-#   BIONIC_CWD        the one ladder: CLAUDE_PROJECT_DIR if it names a PROJECT,
-#                     else the payload's `.cwd` if a directory, else `pwd`
+#   BIONIC_CWD        CLAUDE_PROJECT_DIR if it names a PROJECT, else the payload's `.cwd` if a directory, else `pwd`
 #   BIONIC_ROOT       project_root "$BIONIC_CWD"
 #   BIONIC_SID        session_id, past the one shape guard
-#   BIONIC_ENGAGED    0 or 1 — a VALUE, because session-start prints a bystander
-#                     line where the other fourteen exit
-#   BIONIC_RUN_WORD   bound-open | bound-closed | fallback | none — or `unset`,
-#                     the sentinel for a caller that did not set
-#                     BIONIC_CONTEXT_WANT_RUN=1 (section 4)
-#   BIONIC_RUN_PLAN   the plan path the verdict names, empty for `none` and for
-#                     the `unset` sentinel
-#   BIONIC_WORKTREE   the linked worktree the root was mapped from, empty when
-#                     the walk mapped none
+#   BIONIC_ENGAGED    0 or 1
+#   BIONIC_RUN_WORD   bound-open | bound-closed | fallback | none, or `unset` when BIONIC_CONTEXT_WANT_RUN=1 was not set
+#   BIONIC_RUN_PLAN   the plan path the verdict names, empty for `none` and `unset`
+#   BIONIC_WORKTREE   the linked worktree the root was mapped from, empty when none
 #
-# The verdict is a value and not a decision: the hooks carrying the 4-branch `case` do different things on
-# `bound-closed` (two exit 0, two blank the plan and continue, the governing skill prints a line and falls through,
-# the evidence gate treats it as `bound-open`), so a library that acted on it would silently change four hooks.
-#
-# The return code is the whole contract. `bionic_context` returns 1 when it cannot identify the session (no root, an
-# empty session id, an id with a character outside [A-Za-z0-9_-]) and 0 otherwise. Every caller spells that
-# `bionic_context || exit 0`, so a guard that returned 0 on a malformed id would arm every wall on a key that
-# addresses a file outside the state directory.
-#
-# Hermetic: every fixture is a directory under one mktemp sandbox, HOME is overridden into it so the ancestor walk
-# cannot escape into the real checkout, and the library is sourced in a child shell per probe so no row is answered
-# by a variable an earlier row left set.
+# The return code is the contract: 1 when the session cannot be identified (no root, an empty or malformed session
+# id), else 0; callers spell it `bionic_context || exit 0`. The verdict is returned, never acted on, because hooks
+# differ on `bound-closed`. Fixtures live under one mktemp sandbox with HOME overridden into it, and the library is
+# sourced in a child shell per probe.
 #
 # Usage: bash tests/context.test.sh
 
@@ -52,7 +35,6 @@ mkdir -p "$SANDBOX/home"
 
 SID="c0ntext1-2222-3333-4444-555555555555"
 
-# ── the fixtures
 
 # mk_repo <name> <state> -> a project root. state = bare|engaged|open|closed
 #   bare    : a directory with a .bionic, no engagement marker, no plan
@@ -76,12 +58,10 @@ mk_repo() {
   printf '%s' "$root"
 }
 
-# mk_wt_repo <name> -> "<main-root>TAB<worktree-dir>". The main checkout carries the .bionic and the engagement
-# marker, the linked worktree neither, so lib/root.sh has to map it. The worktree's directory name and branch name
-# differ on purpose: a reading that parsed the branch would answer the other one.
+# mk_wt_repo <name> -> "<main-root>TAB<worktree-dir>"; the main checkout carries .bionic and the marker, the worktree
+# neither, and its directory and branch names differ on purpose.
 mk_wt_repo() {
-  # One `local` per derived value: `local a="$1" b="$a"` expands every right-hand side before assigning any, so
-  # under `set -u` `$a` is the caller's and the line aborts as an unbound variable.
+  # One `local` per derived value: `local a="$1" b="$a"` expands before assigning.
   local name="$1"
   local root="$SANDBOX/repos/$name"
   local wt="$SANDBOX/repos/$name-tree"
@@ -100,15 +80,9 @@ payload() {  # <cwd> [sid] -> the payload text
   printf '{"session_id":"%s","cwd":"%s","hook_event_name":"PreToolUse"}' "$sid" "$cwd"
 }
 
-# ── the probe
-#
-# One child shell per row, and the values come back as a labelled record, not a positional list, so a value
-# inserted in the middle cannot shift the others. `<unset>` is distinguished from empty: "never assigned" and
-# "assigned the empty string" are different claims.
-#
-# The record opens with a bare newline for section 7 alone: BSD `script` puts a real terminal on descriptor 0 and
-# the terminal echoes the forwarded payload with no trailing newline, so the first field would continue that line
-# and `field`'s `^rc=` would not match. On the other rows it costs one blank line `sed` ignores.
+# ── the probe: one child shell per row, values returned as a labelled record; `<unset>` is distinguished from empty.
+# The record opens with a bare newline because BSD `script`'s pty echoes the payload with no trailing newline, which
+# would swallow the first field.
 PROBE_BODY='
   printf "\n"
   cd "$1" || exit 99
@@ -139,7 +113,7 @@ field() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
 require_helpers mk_repo mk_wt_repo payload probe field
 
 section "2 — ONE cwd ladder (AC-1h.1): env, then the payload, then pwd"
-# The ladder is driven at every rung, not asserted at its top: a reading can agree on rung 1 and disagree below it.
+# The ladder is driven at every rung, not asserted at its top.
 
 R_ENV=$(mk_repo ladder-env engaged)
 R_PAY=$(mk_repo ladder-payload engaged)
@@ -149,8 +123,7 @@ R_PWD=$(mk_repo ladder-pwd engaged)
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "CLAUDE_PROJECT_DIR, set and a directory, is the cwd" "$R_ENV" "$(field "$REC" cwd)"
 
-# rung 1, refused: set but not a directory, the ladder falls through; a test of `-n` alone would hand project_root a
-# walk from nowhere.
+# rung 1, refused: set but not a directory, the ladder falls through.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" \
       CLAUDE_PROJECT_DIR="$SANDBOX/no-such-dir")
 expect_eq "CLAUDE_PROJECT_DIR set to a non-directory falls through to the payload" \
@@ -176,19 +149,14 @@ expect_eq "with neither, the cwd is pwd" "$R_PWD" "$(field "$REC" cwd)"
 REC=$(probe "$R_PWD" '' CLAUDE_CODE_SESSION_ID="$SID")
 expect_eq "with an empty payload the cwd is still pwd" "$R_PWD" "$(field "$REC" cwd)"
 
-# The root follows the ladder: a hook on the right cwd and the wrong root would answer "unarmed" from a worktree of
-# an armed session.
+# The root follows the ladder.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "BIONIC_ROOT is resolved from whichever rung won" "$R_ENV" "$(field "$REC" root)"
 
-# ── rung 1 IS FOR PROJECTS, NOT FOR DIRECTORIES
-#
-# A session launched outside a bionic project that then works inside one keeps CLAUDE_PROJECT_DIR at the launch
-# directory while the payload's `.cwd` is the project. A rung 1 that asked only `-d` takes the launch directory,
-# `project_root` answers its git toplevel (`git-toplevel-fallback`, never empty), no engagement marker lives there,
-# and every Bash wall and turn-end verdict goes silent. So the rung tests for a project: `project_root_candidates`
-# must terminate in `chosen`, the one tag that means a real `.bionic` was found. A `git-toplevel-fallback` or
-# `cwd-fallback` falls through to the two rungs below it.
+# ── rung 1 IS FOR PROJECTS, NOT FOR DIRECTORIES: a session launched outside a bionic project keeps
+# CLAUDE_PROJECT_DIR at the launch directory while the payload's `.cwd` is the project; a rung 1 that asked only
+# `-d` would take it and every wall would go silent. The rung needs `project_root_candidates` to end in `chosen`; a
+# `git-toplevel-fallback` or `cwd-fallback` falls through.
 
 R_PLAIN_GIT="$SANDBOX/plain-git"; mkdir -p "$R_PLAIN_GIT"
 ( cd "$R_PLAIN_GIT" && git init -q . >/dev/null 2>&1 ) || :
@@ -196,8 +164,7 @@ R_PLAIN_BARE="$SANDBOX/plain-nogit"; mkdir -p "$R_PLAIN_BARE"
 
 expect_eq "the fixture really is a git repository with no .bionic" "yes"   "$([ -d "$R_PLAIN_GIT/.git" ] && [ ! -e "$R_PLAIN_GIT/.bionic" ] && echo yes || echo no)"
 
-# The two-repos drive: CLAUDE_PROJECT_DIR at a git repo that is not a project, the payload `.cwd` at the engaged
-# project.
+# The two-repos drive: CLAUDE_PROJECT_DIR at a git repo that is not a project, the payload `.cwd` at the project.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "a CLAUDE_PROJECT_DIR that is a git repo but NOT a project falls through to the payload"   "$R_PAY" "$(field "$REC" cwd)"
 expect_eq "…and BIONIC_ROOT is the payload's project, not the git toplevel"   "$R_PAY" "$(field "$REC" root)"
@@ -209,8 +176,7 @@ REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       C
 expect_eq "a CLAUDE_PROJECT_DIR that is a plain directory falls through too"   "$R_PAY" "$(field "$REC" cwd)"
 expect_eq "…and its root is the payload's project" "$R_PAY" "$(field "$REC" root)"
 
-# Rung 2 keeps its own test: the project test is scoped to rung 1, where an env var shadows a project the payload
-# names. Rung 2's only successor is `pwd`, a worse answer, so a payload `.cwd` that is a directory wins on `-d`.
+# Rung 2 keeps `-d`: its only successor is `pwd`, a worse answer.
 REC=$(probe "$R_PWD" "$(payload "$R_PLAIN_BARE")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "rung 1 refused, the payload's .cwd still wins on -d even when it is no project" "$R_PLAIN_BARE" "$(field "$REC" cwd)"
 
@@ -218,21 +184,18 @@ expect_eq "rung 1 refused, the payload's .cwd still wins on -d even when it is n
 REC=$(probe "$R_PWD" '{"session_id":"'"$SID"'"}' CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "rung 1 refused and no payload cwd: the cwd is pwd" "$R_PWD" "$(field "$REC" cwd)"
 
-# The positive control, so the row above cannot pass by disabling rung 1: a CLAUDE_PROJECT_DIR that IS a project
-# still beats a good payload cwd.
+# The positive control: a CLAUDE_PROJECT_DIR that IS a project still wins.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "a CLAUDE_PROJECT_DIR that IS a project still wins over the payload"   "$R_ENV" "$(field "$REC" cwd)"
 expect_eq "…and its root is that project" "$R_ENV" "$(field "$REC" root)"
 
-# A NESTED cwd inside the project is a project too — the rung asks project_root,
-# not `-d .bionic`, so the env may name any directory under a root.
+# A NESTED cwd inside the project is a project too: the rung asks project_root, not `-d .bionic`.
 mkdir -p "$R_ENV/deep/deeper"
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       CLAUDE_PROJECT_DIR="$R_ENV/deep/deeper")
 expect_eq "a CLAUDE_PROJECT_DIR nested inside a project wins, and resolves to the root"   "$R_ENV" "$(field "$REC" root)"
 expect_eq "…and the cwd is the directory the env named" "$R_ENV/deep/deeper" "$(field "$REC" cwd)"
 
 section "3 — ONE session-id guard (AC-1h.2): empty and malformed both return 1"
-# The guard is the reason the return code exists: no shape check at all, and the literal `unknown`, are both refused.
 
 R_G=$(mk_repo guard engaged)
 
@@ -253,13 +216,11 @@ expect_eq "…and BIONIC_SID is blanked, so no caller can interpolate it" "" "$(
 REC=$(probe "$SANDBOX" "$(payload "$R_G")" CLAUDE_CODE_SESSION_ID='bad;rm -rf /')
 expect_eq "a malformed ENV session id returns 1 even with a clean payload id" "1" "$(field "$REC" rc)"
 
-# every other character class the rule admits, so the guard is not simply refusing
-# everything: letters, digits, underscore and hyphen all pass.
+# every other character class the rule admits passes.
 REC=$(probe "$SANDBOX" "$(payload "$R_G" 'A-z_0-9')" CLAUDE_CODE_SESSION_ID='A-z_0-9')
 expect_eq "letters, digits, underscore and hyphen are admitted" "0" "$(field "$REC" rc)"
 
-# A return 1 says nothing on either stream: hooks turn it into `exit 0`, and a bystander session must not learn that
-# bionic is installed.
+# A return 1 is silent on both streams: a bystander session must not learn bionic is installed.
 BAD_OUT=$(printf '%s' "$(payload "$R_G" 'bad/../id')" | env HOME="$SANDBOX/home" \
   CLAUDE_CODE_SESSION_ID="bad/../id" /bin/bash -c \
   'cd "$1" || exit 99; . "$2" >/dev/null 2>&1 || { echo "no-library"; exit 98; }; bionic_context' _ "$SANDBOX" "$LIB" 2>&1)
@@ -286,8 +247,7 @@ expect_eq "a bound session over an open plan reads bound-open" "bound-open" "$(f
 expect_eq "…and names the bound plan" \
   "$R_BOUND/.bionic/docs/plans/epic-99/wave-01.plan.md" "$(field "$REC" run_plan)"
 
-# The verdict never decides: `bound-closed` is the verdict on which two hooks exit, two blank the plan and the
-# evidence gate treats the plan as usable, so the library returns 0 on it like any identified session.
+# `bound-closed` is reported, not acted on: the library returns 0 on it.
 R_BC=$(mk_repo verdict-bound-closed closed)
 printf 'plan=%s\n' "$R_BC/.bionic/docs/plans/epic-99/wave-01.plan.md" \
   > "$R_BC/.bionic/tmp/engaged-$SID.state"
@@ -296,12 +256,9 @@ expect_eq "bound-closed is reported, not acted on" "bound-closed" "$(field "$REC
 expect_eq "…and the session is still identified (return 0)" "0" "$(field "$REC" rc)"
 
 # ---- THE VERDICT IS OPT-IN ----
-#
-# The scan behind this value reads every candidate under `plans/` and `incidents/`, and the Bash walls read neither
-# variable, so a caller that wants the verdict says so. The sentinel is the whole safety of the opt-in: `none` is a
-# real verdict ("this session is in no run"), and a caller meeting the empty string would take the `none` branch.
-# `unset` is outside the closed vocabulary, so a `case` over it falls to its own arm and a comparison with any real
-# verdict fails: the reader finds out it did not ask.
+# The run scan reads every candidate under `plans/` and `incidents/`, so a caller that wants the verdict says so.
+# `unset` is outside the closed vocabulary (unlike `none`, a real verdict), so a reader that did not ask cannot
+# mistake it for one.
 R_OPTIN=$(mk_repo verdict-optin open)
 printf 'plan=%s\n' "$R_OPTIN/.bionic/docs/plans/epic-99/wave-01.plan.md" \
   > "$R_OPTIN/.bionic/tmp/engaged-$SID.state"
@@ -317,8 +274,7 @@ expect_eq "…and the session is identified exactly as before (return 0)" \
 expect_eq "…and every other value is unaffected by not asking" \
   "$R_OPTIN 1" "$(field "$REC_OFF" root) $(field "$REC_OFF" engaged)"
 
-# The differential: same fixture, same payload, one variable; without it these rows would pass against a library that
-# stopped computing the verdict.
+# The differential: same fixture, one variable.
 REC_ON=$(probe "$SANDBOX" "$(payload "$R_OPTIN")" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_CONTEXT_WANT_RUN=1)
 expect_eq "with the flag the same session reads its real verdict" \
   "bound-open" "$(field "$REC_ON" run_word)"
@@ -330,8 +286,8 @@ REC_ZERO=$(probe "$SANDBOX" "$(payload "$R_OPTIN")" CLAUDE_CODE_SESSION_ID="$SID
 expect_eq "BIONIC_CONTEXT_WANT_RUN=0 is not an ask" "unset" "$(field "$REC_ZERO" run_word)"
 
 section "JUDGED — a session is judged when it engaged or its binding holds it to a plan"
-# bionic_judged reads the engagement value and the bound plan its caller read; the engagement value itself stays
-# the marker's alone, so the hooks that read it alone answer as before.
+# bionic_judged reads the engagement value and the bound plan its caller read; the engagement value stays the
+# marker's alone.
 judged() {  # <repo> [BIONIC_BOUND_PLAN] -> engaged=<value> judged=<yes|no>, after the real preamble in a child shell
   payload "$1" | env HOME="$SANDBOX/home" CLAUDE_CODE_SESSION_ID="$SID" ${2+BIONIC_BOUND_PLAN="$2"} /bin/bash -uc '
     cd "$1" || exit 99; . "$2" >/dev/null 2>&1 || exit 98; bionic_context 2>/dev/null
@@ -344,9 +300,7 @@ expect_eq "a bound session with no marker is judged, and still reads not engaged
 expect_eq "a binding of no plan is no binding" "engaged=0 judged=no" "$(judged "$R_J0" "")"
 
 section "6 — the payload is read ONCE: adopted when already set, stdin otherwise"
-# The two fail-closed hooks (protect-main, the evidence gate) read stdin before any library exists, because
-# `loader_fail_closed` matches the repair allowlist on the command text; they set BIONIC_INPUT from what they read,
-# and stdin is consumed once.
+# The two fail-closed hooks read stdin before any library exists and set BIONIC_INPUT, since stdin is consumed once.
 
 R_A=$(mk_repo adopt engaged)
 R_B=$(mk_repo adopt-other engaged)
@@ -358,8 +312,7 @@ expect_eq "a BIONIC_INPUT already set is ADOPTED, not overwritten from stdin" \
   "$(payload "$R_A")" "$(field "$ADOPT_REC" input)"
 expect_eq "…so every value is read out of the adopted payload" "$R_A" "$(field "$ADOPT_REC" cwd)"
 
-# An empty BIONIC_INPUT is still set: `${BIONIC_INPUT+x}` is the test, not `-n`; a lib that re-read on emptiness
-# would block behind a drained pipe.
+# An empty BIONIC_INPUT is still set (`${BIONIC_INPUT+x}`, not `-n`), or the lib would re-read a drained pipe.
 EMPTY_REC=$(printf '%s' "$(payload "$R_B")" | env HOME="$SANDBOX/home" \
   CLAUDE_CODE_SESSION_ID="$SID" BIONIC_INPUT="" \
   /bin/bash -c "$PROBE_BODY" _ "$R_A" "$LIB" 2>/dev/null)
@@ -369,10 +322,8 @@ expect_eq "…and the cwd falls to pwd, since the adopted payload names none" \
   "$R_A" "$(field "$EMPTY_REC" cwd)"
 
 section "7 — stdin is read only when it is NOT a terminal"
-# The rule exists so a hand-run caller cannot hang. It is driven through a real pty, since `[ -t 0 ]` cannot be
-# faked by redirection: `script` gives the child a terminal on descriptor 0 AND forwards this shell's pipe into it,
-# so an unguarded `cat` finds the payload and returns 0 where the guarded lib finds none and returns 1. Without
-# the forwarded payload the row proves nothing: an unguarded `cat` on an empty terminal is empty too.
+# Driven through a real pty (`[ -t 0 ]` cannot be faked by redirection): `script` forwards this shell's pipe into the
+# terminal, so an unguarded `cat` would find the payload where the guarded lib finds none.
 if command -v script >/dev/null 2>&1; then
   TTY_REC=$(printf '%s' "$(payload "$R_A")" | env HOME="$SANDBOX/home" \
     CLAUDE_CODE_SESSION_ID="" \
@@ -403,8 +354,7 @@ expect_eq "bionic_jq reads a nested field" "git push" "$(field "$JQ_REC" b)"
 expect_eq "an absent field is the empty string, never the literal null" "" "$(field "$JQ_REC" c)"
 expect_eq "a deep path resolves" "yes" "$(field "$JQ_REC" d)"
 
-# Malformed JSON is empty, not an error: a printed jq parse error would put a line on the user's stream for a
-# payload the hook has nothing to say about.
+# Malformed JSON is empty, not an error: jq's parse error must not reach the user's stream.
 BAD_JQ=$(/bin/bash -c '. "$1" >/dev/null 2>&1 || exit 98; BIONIC_INPUT="not json at all"; printf "a=%s\n" "$(bionic_jq .session_id)"' \
   _ "$LIB" 2>&1)
 expect_eq "a payload that is not JSON yields empty, on stdout and stderr alike" "a=" "$BAD_JQ"
@@ -415,13 +365,11 @@ UNSET_JQ=$(/bin/bash -c 'set -u; . "$1" >/dev/null 2>&1 || exit 98; unset BIONIC
 expect_eq "bionic_jq with BIONIC_INPUT unset is empty, not an unbound-variable error" "a=" "$UNSET_JQ"
 
 section "9 — the library is sourced, never executed, and greets nobody"
-# Callers read values out of variables the lib set and library verbs through `$( )`; a lib that printed at source
-# time would corrupt the first field of every answer.
+# A lib that printed at source time would corrupt the first field of every answer.
 SRC_OUT=$(/bin/bash -c '. "$1"' _ "$LIB" 2>&1)
 expect_empty "sourcing context.sh prints nothing on either stream" "$SRC_OUT"
 
-# It brings its own dependencies through the self-dir idiom (lib/run.sh, lib/roots.sh): a caller sourcing context.sh
-# alone gets a working bionic_context.
+# Sourced alone it defines every function bionic_context needs (self-dir idiom).
 DEPS_OUT=$(/bin/bash -c '. "$1" >/dev/null 2>&1 || { echo "missing:the library itself"; exit 98; }
   for f in bionic_context bionic_jq project_root session_id engaged_session session_run; do
     declare -F "$f" >/dev/null 2>&1 || printf "missing:%s\n" "$f"
