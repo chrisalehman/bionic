@@ -1,10 +1,6 @@
 #!/bin/bash
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard of four, in two parts: part 2 of 2, §LANDS-ON … §RECORDER.
 #
-# The suite's header (what it governs, how it stays hermetic) is in tests/dispatch-preflight.test.sh; the
-# fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh; what the two parts of this shard
-# share, and why it is two, is in tests/dispatch-preflight-4.prelude.sh.
-#
 # Usage: bash tests/run.sh --only dispatch-preflight-4b.test.sh
 
 
@@ -19,12 +15,9 @@ set -uo pipefail
 
 section "§LANDS-ON — a writer binding a row names the suites it lands on (wave-28 T7; REQ-1 AC-1.4, D4)"
 #
-# A brief carries `Lands-on: <suite>[, <suite>]` or `Lands-on: none <reason>` on a line of its own.
-# The wall writes it on the launch row as `lands_on=`, a bare suite as `<name>.test.sh` and a path-qualified
-# one at its declared path (wave-34 T27; the spelling lib/line.sh `_line_suites` decodes, so ready runs
-# that file). The plan verb renders the line from the row, so the wall records it as the one reader reads
-# it and judges no shape of it. FIXTURES: adv_brief's writer contract (Suites: tests/widget.test.sh), on
-# make_repo's approved, bound plan with a `## Tasks` table holding T23 and A2. SYNTHESIZED.
+# `Lands-on:` is written on the launch row as `lands_on=` in one spelling (a bare suite as `<name>.test.sh`, a
+# path-qualified one at its declared path) and judged for no shape. FIXTURES: make_repo's approved, bound plan with a
+# `## Tasks` table holding T23 and A2. SYNTHESIZED.
 # fails-when: a well-formed line is refused or not written in the one spelling; an unbound writer is refused.
 t7_gate() {  # <repo tag> <body lines> [<name>] [<subagent_type>] [<brief>] -> GATE_*, T7_ROW
   REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"
@@ -41,9 +34,6 @@ expect_eq "LO2b …the row carries lands_on=widget.test.sh, the one spelling" "w
 t7_gate lo2t 'Lands-on: tests/widget.test.sh  # the suite this row lands on'
 expect_eq "LO2t Lands-on: tests/widget.test.sh with a trailing comment is admitted, written at its declared path" \
   "allow|tests/widget.test.sh" "$GATE_VERDICT|$(roster_field "$T7_ROW" lands_on)"
-# A path-qualified suite is in the row's set by its file name (Suites: records suites so), and the row keeps
-# the path, so ready runs that file and no other of its name. fails-when: the path is refused as outside
-# Suites:, or the row carries the file name alone.
 t7_gate lo2p 'Lands-on: scripts/deploy/__tests__/widget.test.sh'
 expect_eq "LO2p Lands-on: scripts/deploy/__tests__/widget.test.sh, in Suites: by its file name, is admitted, written at its path" \
   "allow|scripts/deploy/__tests__/widget.test.sh" "$GATE_VERDICT|$(roster_field "$T7_ROW" lands_on)"
@@ -62,9 +52,7 @@ expect_contains "LO7b …its row is written" "subagent_type=bionic:researcher" "
 
 
 section "§ROW-LABEL — Row: binds the dispatch to a row of the plan, and a Row: the name contradicts is refused (wave-28 T7, T55; REQ-3 AC-3.4, D17)"
-# `Row: <id>` on a line of its own is written on the launch row as `row=<id>`; the launch record,
-# the fill and the stop wall read it before the name match (tests/session-poker.test.sh §ROW-LABEL,
-# tests/stop.test.sh §LAUNCHED). A Row: naming no row of the bound plan is refused.
+# `Row: <id>` is written on the launch row as `row=<id>`; a Row: naming no row of the bound plan is refused.
 # fails-when: the label is not written, a row the plan lacks is admitted, or a fenced example binds.
 t7_gate rl1 'Row: T23
 Lands-on: widget' w-misc
@@ -90,16 +78,10 @@ expect_absent "RL4c …with no row= on it" "|row=" "$T7_ROW"
 
 
 section "§ONE-ROW — a dispatch is bound to ONE row, whichever arm asks (wave-28 T55; REQ-1 AC-1.1, AC-1.3, D4)"
-# T7 made `Row:` bind the launch record, the fill, the stop wall and the landing; the approval arm and
-# the full-run floor still found the row by the agent's NAME. The wall now answers "whose dispatch is
-# this" in one place (`dp_row_reader`): the brief's `Row:` when it carries one, else the row the name
-# matches, and every arm reads that id. A `Row:` naming a row other than the one the name matches is
-# refused; a name that matches no row with a `Row:` that names one is T7's design and stays admitted.
-# FIXTURES: make_repo's approved plan with T1, T2 and T9 (T9 waits on approval:release, never recorded).
-# P1-P3 are the reader's probe (w28-T24-r26 probe-dp.log). SYNTHESIZED.
-# fails-when: a Row:-bound dispatch under a name that matches no row, or another row, passes the
-# approval arm; the full-run floor reads the name when the brief carries Row:; the mismatch is
-# admitted or its line is over 100 columns; a name that matches nothing is refused for its Row:.
+# `Row:` binds the dispatch in one place (`dp_row_reader`); a `Row:` naming another row than the name matches is
+# refused. FIXTURES: make_repo's approved plan with T1, T2 and T9 (T9 waits on approval:release). SYNTHESIZED.
+# fails-when: a Row:-bound dispatch passes the approval arm under a name that matches no row or another row; the
+# mismatch is admitted or its line is over 100 columns; a name matching nothing is refused for its Row:.
 t55_gate() {  # <tag> <name> <body lines> [<extra row ids, space-separated>] -> GATE_*, T7_ROW
   local _x _ids=""
   REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"
@@ -112,9 +94,7 @@ t55_gate() {  # <tag> <name> <body lines> [<extra row ids, space-separated>] -> 
     '| T9 | 7 | doc | the release | approval:release | 20 | REQ-1 | CHANGELOG.md | — |' ${_ids:+"${_ids%$'\n'}"}
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" - "$2" "$(adv_brief "$3")")" "$2" claude-sonnet-5 "$S5_LIVE_TRANSCRIPT" implementor)"
   T7_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)   # the live launch line, bookkeeping filtered out
-  # RECORD FIRST: the launch is recorded `launching` before the row/approval arms judge it (hooks/dispatch-preflight.sh
-  # THE RECORD), so an admitted call reads `launching intended` here and a refused one `launching refused` — never a
-  # launching line left open. T7_ROW above stays empty on a refusal.
+  # RECORD FIRST: an admitted call reads `launching intended` here, a refused one `launching refused`.
   T7_STAT=$(roster_statuses "$(roster_path "$REPO" "$SID_A")")
   T7_CLOSED=$(roster_refusal_closed "$(roster_path "$REPO" "$SID_A")")
 }
@@ -167,8 +147,6 @@ expect_contains "OR8 a Row: naming no plan row is still the one refusal, never a
   "Row: T99 names no plan row" "$(t7_first)"
 expect_absent "OR8b …and no mismatch line rides with it" "is not the name's row" "$GATE_ERR"
 
-# THE MUTATION ARM: the reader returning the name's row alone. The shipped reader denies P2; a doctored
-# copy of the hook whose reader ignores Row: admits it, so the row above can fail.
 OR_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/t55-reader.XXXXXX")
 OR_HOOKS=$(s21_plant "$OR_ROOT")
 sed 's/^  DP_BOUND_ROW="${DP_ROW:-$DP_NAME_ROW}"$/  DP_BOUND_ROW="$DP_NAME_ROW"/' "$GATE" > "$OR_HOOKS/dispatch-preflight.sh"
@@ -183,14 +161,9 @@ expect_eq "OR11 a reader that fails refuses a row waiting on nothing by name, le
   "deny|row T2's waits could not be read (dispatch again)||closed" "$GATE_VERDICT|$(t7_first | sed 's/^bionic: dispatch refused — //')|$T7_ROW|$T7_CLOSED"
 GATE="$OR_SAVED_GATE"; rm -rf "$OR_ROOT"
 
-# AN NAME THAT MATCHES MORE THAN ONE ROW, WITH NO Row:, IS REFUSED. The reader
-# bound the first match and the approval arm judged only it, so a second match that waits for approval
-# was carried past (the pass-31 probe: `x-A-T1` against rows T1 and A-T1). The launch record already
-# records nothing for such a name; the wall now says the same. A `Row:` resolves it (T55's mismatch arm
-# still judges a label outside the matches); a name that matches one row or none is as T55 built it.
-# FIXTURES: rows T1, T2, T9 and A-T1 (A-T1 waits on approval:release); `x-A-T1` matches T1 and A-T1, in
-# plan order. SYNTHESIZED from the probe. fails-when: the ambiguous name is admitted, its line names
-# no row or is over 100 columns, or a Row: on it is not bound and judged.
+# A name matching more than one row, with no Row:, is refused (`x-A-T1` against rows T1 and A-T1); a `Row:` resolves
+# it. FIXTURES: rows T1, T2, T9 and A-T1 (waits on approval:release). SYNTHESIZED.
+# fails-when: the ambiguous name is admitted, its line is over 100 columns, or a Row: on it is not bound and judged.
 AN_ROWS="A-T1=approval:release"
 t55_gate an1 x-A-T1 'Lands-on: widget' "$AN_ROWS"
 expect_eq "AN1 (the probe) a name that matches T1 and A-T1, no Row:, is refused" "deny" "$GATE_VERDICT"
@@ -224,8 +197,6 @@ t55_gate an7 "w-${AN_LY}" 'Lands-on: widget' "$AN_LX $AN_LY"
 expect_eq "AN7 the widest case, two long row ids one behind the other's name, is refused" "deny" "$GATE_VERDICT"
 expect_eq "AN7c …and that line is at most 100 columns" "ok" "$(t7_cols_ok)"
 
-# THE MUTATION ARM: the ambiguity check removed, so the first match is bound as before. The shipped
-# reader refuses AN1; a doctored copy of the hook admits it, so the row above can fail.
 AN_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/t58-reader.XXXXXX")
 AN_HOOKS=$(s21_plant "$AN_ROOT")
 sed 's/^  if \[ -z "\$DP_ROW" \] \&\& \[ -n "\$DP_NAME_AMBIG" \]; then$/  if false; then/' "$GATE" > "$AN_HOOKS/dispatch-preflight.sh"
@@ -238,8 +209,6 @@ GATE="$AN_SAVED_GATE"; rm -rf "$AN_ROOT"
 
 
 section "§BARE — a bare file name with an extension is a deliverable (wave-28 T7; REQ-15 AC-15.1, D32)"
-# The deliverable span takes a name `files_entry` calls a path, as a Files: item is read: a name with
-# an extension on a stem holding a letter. A word of prose is not one. The writer here binds no row.
 # fails-when: `Expected artifact: notes.md` is refused, or a span of prose names a deliverable.
 t7_bare() { adv_brief 'Scope constraint: touch only payload/scripts/lib/widget.sh.' | sed "s#^Expected artifact: .*#Expected artifact: $1#"; }
 t7_gate bare1 '' w99-bare implementor "$(t7_bare 'notes.md')"
@@ -252,15 +221,10 @@ t7_gate bare3 '' w99-bare implementor "$(t7_bare 'version 1.12.0 of the notes')"
 expect_contains "BARE3 a version number is no file name: still no deliverable" "this brief names no deliverable" "$(t7_first)"
 
 section "§RET — the structure reader is retired: a brief naming bionic:reviewer is refused, and says where structure went (wave-30 T20; REQ-1 AC-1.6, D2)"
-# fails-when: the wall admits `subagent_type: bionic:reviewer` at either level or with no bound plan,
-# the refusal does not name the retirement and the role that holds `structure`, or its first line is
-# wider than 100 columns. Each refusal is read beside the critic admitted on the same plan, so a wall
-# that refuses everything cannot pass.
-# One dispatch per call, on a fresh repository whose plan carries the rigor (and the scale) given;
-# a line is measured in columns, as the refusal library measures it.
+# fails-when: the wall admits `subagent_type: bionic:reviewer`, or the refusal does not name the retirement and the
+# role that holds `structure`, or its first line is over 100 columns.
 RV_N=0
 rv_gate() {  # <tag> <rigor> <role> <questions line or empty> [<scale>] -> GATE_* for that dispatch
-  # The repository is named by a counter, never by the rigor word, so no path in a refusal carries it.
   RV_N=$((RV_N + 1))
   REPO=$(make_repo "rv-$1-$RV_N" yes); write_attestation "$REPO" "$SID_A"; q_rigor "$REPO" "$2"
   if [ -n "${5:-}" ]; then
@@ -286,40 +250,25 @@ q_gate "$REPO" ret-unbound bionic:reviewer "$(q_brief ret-unbound 'Questions: st
 expect_eq "RET with no bound plan: bionic:reviewer is refused too" "deny" "$GATE_VERDICT"
 REPO=$(q_unbound rret-nq)
 q_gate "$REPO" ret-nq bionic:reviewer "$(q_brief ret-nq '')"
-# A bare `reviewer` is not the plugin's role (a consumer's own agent of that name may exist): untouched.
 REPO=$(make_repo rret-bare yes); write_attestation "$REPO" "$SID_A"
 q_gate "$REPO" ret-bare reviewer "$(q_brief ret-bare '')"
 expect_absent "RET a bare 'reviewer' is not the retired plugin role" "is retired" "$GATE_ERR"
 
 
 section "§RECORDER — a dispatch the roster cannot carry is refused, and a slow wall refuses too (wave-28 T70; REQ-5, REQ-6, D8)"
-# THE FINDING. Two dispatches of one row were ADMITTED and journalled nothing; the
-# harness transcript shows why: both `PreToolUse:Agent` hooks are `hook_cancelled` at 15012 and 15016 ms,
-# the registration's own 15 s. A cancelled hook is an admitted dispatch, and the roster append once was the
-# hook's last step, so a wall that overran left a writer running with no row for any later wall to judge.
-# RECORD FIRST closes that: the launch is written `launching` before the slow checks, so a wall the host cuts off
-# after the record leaves a row the recorder confirms (THE RECORD, hooks/dispatch-preflight.sh). The three paths the
-# plan listed (a symlinked roster, an unwritable one, a row that did not build) were warnings or silent exits; none
-# was what happened, and all three are refusals now, refused before the record so they leave nothing. The fourth is
-# the overrun inside the row's own build, before the record could append: the wall carries a deadline of its own,
-# strictly under the registration (the rule for every inner bound, pinned by cross-gate-agreement §L.4c), and
-# refuses when the deadline passes before the row is journalled.
-#
-# fails-when: an unwritable, symlinked or unbuilt roster ADMITS the dispatch; a wall that has not finished by
-# the deadline lets the dispatch through; the deadline sits at or over the registration's timeout; or the
-# read-only role launched from inside an agent (S20's legitimate case) is refused or journalled.
+# A cancelled hook is an admitted dispatch and the roster append was the hook's last step, so RECORD FIRST writes
+# `launching` before the slow checks; the wall's own deadline, strictly under the registration, catches an overrun
+# inside the row's build.
+# fails-when: an unwritable, symlinked or unbuilt roster ADMITS the dispatch; a wall past its deadline lets it
+# through; the deadline sits at or over the registration's timeout; or the delegation arm's read-only role is refused
+# or journalled.
 RC_N=0
 rc_repo() {  # <tag> -> REPO, attested, bound to the fixture wave
   RC_N=$((RC_N + 1)); REPO=$(make_repo "rc-$1-$RC_N" yes); write_attestation "$REPO" "$SID_A"
 }
 rc_rows() { roster_rows "$(roster_path "$REPO" "$SID_A")"; }
-# rc_plant <root> <plain|unbuilt|slow> -> the path of a copy of the hook beside a library whose roster.sh
-# is the shipped one with `roster_row` replaced: unbuilt returns 2 (the row does not build); slow waits
-# two seconds past the copy's DP_DEADLINE_S (RC_DEADLINE, below) and then builds the
-# real row, so a wall with no deadline admits it with a row and a wall with one refuses it with none.
-# The slow copy's deadline is shortened to RC_DEADLINE: RC5 waits that, not the shipped
-# one, so one drive costs RC_DEADLINE + 2 s instead of the shipped deadline + 2. Only the scratch copy is
-# edited; RC6 reads the shipped file, so the shipped constant is still the one held under the registration.
+# rc_plant <root> <plain|unbuilt|slow> -> a hook copy beside a roster.sh whose `roster_row` is replaced (unbuilt
+# returns 2; slow outlasts the copy's DP_DEADLINE_S, shortened to RC_DEADLINE).
 RC_SHIPPED_DEADLINE="$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$GATE" | head -1)"
 RC_DEADLINE=8
 rc_plant() {
@@ -333,7 +282,6 @@ rc_plant() {
   cp "$lib/roster.sh" "$root/scripts/lib/roster.sh"
   case "$mode" in
     unbuilt) printf '%s\n' 'roster_row() { return 2; }' >> "$root/scripts/lib/roster.sh" ;;
-    # the slow roster_row sleeps past the copy's DP_DEADLINE_S (RC_DEADLINE, set in the copy below); the deadline is a constant in the hook (no environment knob pins it), and no wait can observe a deadline sooner than it fires
     slow)    printf '%s\n' '_rc_f="$(declare -f roster_row)"; eval "_rc_orig_${_rc_f}"' \
                            "roster_row() { sleep $(( ${RC_DEADLINE:-12} + 2 )); _rc_orig_roster_row \"\$@\"; }" >> "$root/scripts/lib/roster.sh" ;;
   esac
@@ -352,13 +300,10 @@ rc_repo c1
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 expect_eq "RC1 a writable roster admits the dispatch" "allow" "$GATE_VERDICT"
 expect_eq "RC1 …and journals exactly one live launch line" "1" "$(rc_rows)"
-# RECORD FIRST: the wall records the launch `launching` before it judges it, then admits it `intended` (THE RECORD),
-# so the two lines stand in that order; rc_rows above reads only the live one.
 expect_eq "RC1 …recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$(roster_path "$REPO" "$SID_A")")"
 expect_empty "RC1 …and says nothing on the allow path" "$GATE_ERR"
 
-# --- RC2: S10g and S10h above are the unwritable and the symlinked path. Here the wording is held to
-# the width the driver sweeps, and the unwritable path's reason is named as the shell gave it.
+# --- RC2: the wording is held to the width the driver sweeps ---
 rc_repo c2
 chmod 555 "$REPO/.bionic/tmp"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
@@ -377,7 +322,6 @@ RC3_LINE="bionic: dispatch refused — the launch row did not build (run /bionic
 expect_eq "RC3 …which is 76 columns" "76" "$(bionic_cols "$RC3_LINE")"
 expect_contains "RC3 …the detail names the roster path" "roster-${SID_A}.state" "$GATE_VERR"
 expect_eq "RC3 …and no live row, blank or otherwise, was appended" "0" "$(rc_rows)"
-# The row never built, so the record never ran: not even a `launching` line dangles (the raw count, not the live one).
 expect_eq "RC3 …and not even a launching line, the record never ran" "0" "$(roster_raw_rows "$(roster_path "$REPO" "$SID_A")")"
 RC3P_GATE="$(rc_plant "$RC_ROOT/plain" plain)"
 rc_repo c3p
@@ -386,9 +330,7 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
 GATE="$RC_SAVED_GATE"
 expect_eq "RC3 control: the same copy with the shipped roster.sh admits and journals" "1" "$(rc_rows)"
 
-# --- RC4: the delegation arm's legitimate case is untouched. A read-only role launched from inside an
-# agent is admitted, silent, and journals no row (S20, depth one), even on a roster path the other
-# paths refuse: the delegation arm answers before any of them.
+# --- RC4: a read-only role launched from inside an agent is admitted, silent, journals no row ---
 rc_repo c4
 ln -s "$DECOY_ROSTER" "$(roster_path "$REPO" "$SID_A")"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "w99-impl" "claude-sonnet-5" \
@@ -400,7 +342,6 @@ expect_status "RC4 …and the decoy was not appended to" "untouched" "$(cat "$DE
 
 # --- RC5: THE DEADLINE. The wall waits two seconds past its deadline inside the row's build.
 RC5_GATE="$(rc_plant "$RC_ROOT/slow" slow)"
-# the copy carries the short deadline and the shipped hook is not the one edited (the sed took, and only in the copy)
 expect_eq "RC5 precondition: the slow copy's deadline is the short one" "$RC_DEADLINE" \
   "$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$RC5_GATE" | head -1)"
 expect_eq "RC5 …and the shipped hook still names its own" "$RC_SHIPPED_DEADLINE" \
@@ -415,7 +356,6 @@ expect_eq "RC5 a wall still working at its deadline REFUSES the dispatch" "deny"
 RC5_LINE="bionic: dispatch refused — the wall ran out of time (dispatch again)"
 expect_eq "RC5 …which is 68 columns" "68" "$(bionic_cols "$RC5_LINE")"
 expect_eq "RC5 …and no live row was journalled for the refused launch" "0" "$(rc_rows)"
-# The deadline fired inside the row's build, before the record could append: not even a `launching` line dangles.
 expect_eq "RC5 …and not even a launching line dangles, the deadline struck before the record" "0" "$(roster_raw_rows "$(roster_path "$REPO" "$SID_A")")"
 expect_true "RC5 …after the deadline, not before it (waited at least $(( ${RC_DEADLINE:-12} - 1 )) s)" test "$GATE_TIME" -ge $(( ${RC_DEADLINE:-12} - 1 ))
 expect_true "RC5 …and sooner than the shipped deadline of ${RC_SHIPPED_DEADLINE:-?} s (took ${GATE_TIME} s)" test "$GATE_TIME" -lt "${RC_SHIPPED_DEADLINE:-0}"
@@ -430,8 +370,7 @@ expect_true "RC6 the deadline sits at least 2 s under the registration's timeout
   test "${RC6_DEADLINE:-99}" -le "$(( ${RC6_TIMEOUT:-0} - 2 ))"
 expect_true "RC6 …and above the slowest recorded healthy dispatch (3.8 s)" test "${RC6_DEADLINE:-0}" -ge 8
 
-# --- RC7: THE WATCHDOG LEAVES NOTHING BEHIND. A passed dispatch's hook returns at once, not at the
-# deadline, and its timer does not outlive it.
+# --- RC7: a passed dispatch's hook returns at once, and its timer does not outlive it ---
 rc_repo c7
 RC7_T0=$(date +%s)
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"

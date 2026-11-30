@@ -1,13 +1,8 @@
 #!/bin/bash
 # Tests for the loaded-root reader in payload/scripts/lib/detect.sh. §LOADED.
 #
-# THE FACT UNDER TEST. A session started with `--plugin-dir <checkout>/payload` runs the checkout,
-# and hooks/session-start.sh writes what it loaded to `.bionic/tmp/loaded-<sid>.state`. The verdict
-# `detect_checkout_verdict` reads a LIVE session's record before the registry: a record naming a
-# checkout commit is `in place`, and `detect_loaded_line` renders the one line version and doctor
-# print. Live is the CLI's own session registry (`<claude-home>/sessions/<pid>.json`, pid alive),
-# read through patrol.sh's one reader — so a suite pointing BIONIC_CLAUDE_HOME at a fixture never
-# sees the session that launched it, whatever CLAUDE_CODE_SESSION_ID it inherited.
+# `detect_checkout_verdict` reads a LIVE session's record (`.bionic/tmp/loaded-<sid>.state`, written by
+# hooks/session-start.sh) before the registry; live is the CLI's session registry, pid alive.
 #
 # Usage: bash tests/detect.test.sh
 
@@ -26,10 +21,8 @@ TMP="$(cd "$TMP" && pwd -P)"
 LIVE_SID="11111111-2222-3333-4444-555555555555"
 LIVE2_SID="22222222-3333-4444-5555-666666666666"
 DEAD_SID="99999999-8888-7777-6666-555555555555"
-# A pid that was alive and is not: a child reaped before any row reads it.
 sh -c 'exit 0' & DEAD_PID=$!; wait "$DEAD_PID" 2>/dev/null
 
-# A checkout of the plugin, shaped as this repository is: payload/.claude-plugin/plugin.json names it.
 CO="$TMP/checkout"
 mkdir -p "$CO/payload/.claude-plugin"
 printf '{"name":"bionic","version":"9.9.9"}\n' > "$CO/payload/.claude-plugin/plugin.json"
@@ -37,7 +30,6 @@ git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" -c user.email=t@t -c
 CO_HEAD="$(git -C "$CO" rev-parse HEAD)"
 CO_ROOT="$CO/payload"
 
-# A claude-home: an empty registry (so the registry verdict is `unregistered`) and the live sessions.
 H="$TMP/home"; mkdir -p "$H/plugins" "$H/sessions"
 printf '{}' > "$H/plugins/known_marketplaces.json"
 printf '{"plugins":{}}' > "$H/plugins/installed_plugins.json"
@@ -53,7 +45,6 @@ record() {  # <project> <sid> <root> [<commit>]
     > "$1/.bionic/tmp/loaded-$2.state"
 }
 
-# d <sid|-> <function> [args] — one library call in a fresh bash; `-` runs with no session id.
 d() {
   local sid="$1"; shift
   if [ "$sid" = "-" ]; then
