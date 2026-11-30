@@ -1,29 +1,10 @@
 #!/bin/bash
 # tests/placement.test.sh — payload/scripts/lib/placement.sh, THE ONE READER OF WHERE A COMMAND RUNS
-#
-# THE DEFECT THIS SUITE EXISTS FOR. Four readers answered "where does this command run" with four
-# grammars (research-landing-and-walls.md §Q2 cause A): the shim's stamp walk, the gate's tree, the
-# commit's cwd and its separator test. The stamp walk asked the RAW TEXT ahead of the suite for a
-# parenthesis, a pipe or a backquote, and asked that the suite's segment occur verbatim in the
-# command, so a note in quotes, a heredoc, a `$(date)` in an echo or a `> "$LOG"` redirect unplaced
-# a run that plainly ran in the tree it cd'd to. Eighteen of wave-35's runs were not counted for it
-# (§Q5, probe P1b). `cmd_place` reads cmd-class's parsed segments instead: quoted text and heredoc
-# bodies are invisible to it by construction, and a cd it cannot read is `moving`, never a guess.
-#
-# §FORMS is the row's red-first pin: wave-35's six refused shapes, each placed at the tree.
-#
-# FIXTURE FIDELITY (per .claude/rules/test-harness.md, "Fixture fidelity"). Every command is a
-# string handed to the function, the way a hook hands it the payload's tool_input.command. The
-# §FORMS commands are the shapes research §Q5 extracted from wave-35's not-counted transcripts
-# (probe P1b: T34's quoted note, T38's printf, T33's heredoc, T31/T38's `> "$LOG"`, T20's
-# `$(date)`), re-typed around a sandbox tree; the rest are SYNTHESIZED, one per contract clause.
-# HERMETIC. Pure text in, text out: the reader touches no filesystem, so the trees named here need
-# not exist; HOME is a sandbox directory so `~` reads the same on any machine.
-#
-# ANTI-VACUITY (per .claude/rules/test-harness.md, "Anti-vacuity"). A library that is missing or
-# defines no cmd_place leaves every row reading an empty answer, so each row fails. Every empty-output row (G6, G7, A1) sits beside a
-# positive on the same call in the same fixture (G6-positive, A3).
-#
+# The one reader of where a command runs: `cmd_place` reads cmd-class's parsed segments, so quoted text and heredoc bodies are invisible and a cd it cannot read is `moving`, never a guess.
+# §FORMS: six shapes a raw-text walk refused (a quoted note, printf, a heredoc, `> "$LOG"`, `$(date)`), each placed at the tree.
+# Every command is a string handed to the function as a hook hands tool_input.command; the rest are synthesized, one per contract clause.
+# Hermetic: pure text; HOME is a sandbox directory so `~` reads alike everywhere.
+# Anti-vacuity: a missing library leaves every row an empty answer, so each fails; every empty-output row sits beside a positive on the same call.
 # Usage: tests/run.sh --only placement.test.sh
 
 set -uo pipefail
@@ -65,9 +46,6 @@ require_helpers place placed moving
 . "$PLACEMENT_LIB" 2>/dev/null
 
 section "FORMS — wave-35's six refused shapes are placed at the tree (AC-5.1; research §Q5)"
-# Each opens with the literal guard every brief prescribes, then trips one clause of the raw-text
-# walk that refused it: a quoted parenthesis, a heredoc, a `$(…)` in a segment that moves nothing,
-# a suite redirected to a pinned variable, a redirection on the cd itself, a pipe in a note.
 placed "F1 a quoted parenthesis" \
   "cd $T || exit 1; echo \"red run done (7 BM FAIL, rest pass); next\" >> p.md; $SUITE" "$T"
 placed "F2 a heredoc" \
@@ -83,7 +61,6 @@ placed "F5 a redirection after the cd" \
   "cd $T 2>/dev/null || exit 1; $SUITE" "$T"
 placed "F6 a pipe in a note" \
   "cd $T || exit 1; printf -- '- %s red gate (T38-red.log 376/378 | 2 FAIL)\n' x >> p.md; $SUITE" "$T"
-# The same six again in the forms the transcripts carried beside them (research §Q5 table).
 placed "F7 a real pipe in a segment that moves nothing" \
   "cd $T || exit 1; git status --short | head -3; $SUITE" "$T"
 placed "F8 a substitution feeding mkdir" \
@@ -123,11 +100,7 @@ placed "C22 .. folds" "cd $T/../u2/./ && $SUITE" "$U"
 placed "C23 an assignment and a grep ahead of a pinned cd (T38 #297)" \
   "S=$SANDBOX/trees; R=x; grep -c y z; cd \$S/t1 || exit 1; $SUITE" "$T"
 placed "C24 the cd's failure branch exits, then a later statement" "cd $T || { echo no; exit 1; }; $SUITE" "$T"
-# A CD CHAINED BEHIND A CD, ASKED FOR THE END OF THE COMMAND (wave-36 T43; D11, AC-5.6; walk.md shape
-# six). The git target placed `cd A && cd B && git commit` at B while the end of the same command
-# answered `moving cd B`, so the jurisdiction arm, which asks both and needs them equal, refused a
-# chain whose cds are both absolute. The end is reached whether or not the git runs, so a cd opened
-# by && moves the end only when every link ahead of it on that && run is a cd the reader reads.
+# A cd chained behind a cd, asked for the end of the command: a cd opened by && moves the end only when every link ahead of it on that && run is a cd the reader reads.
 place "cd $SANDBOX/trees && cd $T && git commit -m x" "$CWD"
 expect_eq "C25 two absolute cds then a commit: the end of the command is the second" "$T" "$P_OUT"
 expect_status "C25 …exit 0" 0 "$P_RC"
@@ -171,8 +144,7 @@ moving "M21 the target moves inside its own shell string" "bash -c 'cd $T && $SU
 moving "M22 ~user" "cd ~nobody; $SUITE" "cd ~nobody"
 moving "M23 the target behind the cd's own failure branch" "cd $T || $SUITE" "cd $T"
 moving "M24 a negated cd" "! cd $T; $SUITE" "! cd $T"
-# The other side of C25: a step that may fail ahead of the cd on its && run leaves the end unsure,
-# though the git behind the same cd runs only where the cd put it.
+# A step that may fail ahead of the cd on its && run leaves the end unsure, though the git behind it runs where the cd put it.
 place "true && cd $T && git commit -m x" "$CWD"
 expect_eq "M25 a non-cd link ahead of the cd: the end is moving, naming the cd" "moving cd $T" "$P_OUT"
 expect_status "M25 …exit 1" 1 "$P_RC"

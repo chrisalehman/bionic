@@ -1,11 +1,5 @@
 #!/bin/bash
 # tests/rc-item-2.test.sh — the rc item (`claude()` as a setup-managed item), part 2 of 2: sections 19 through 22.
-#
-# THE SUITE IS TWO PARTS. One rc-item.test.sh promised more of the suite
-# bar than it should, so it runs as two suites cut at a section boundary. What the suite owns, its rules
-# (every negative has a positive beside it, no awk on the marker glyphs, hermetic homes), and the fixtures,
-# extractors and drivers every part shares are in tests/rc-item.prelude.sh, sourced below after the framework.
-#
 # Usage: bash tests/rc-item-2.test.sh
 
 set -uo pipefail
@@ -13,8 +7,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# expect_not_contains -> expect_absent, pure rename: same
-# `case` glob semantics.
 expect_same_bytes() {  # <label> <file-a> <file-b>
   if cmp -s "$2" "$3"; then ok "$1"; else no "$1" "$(diff "$2" "$3" 2>&1 | head -20)"; fi
 }
@@ -25,29 +17,19 @@ expect_diff_bytes() {  # <label> <file-a> <file-b>
 . "$(dirname "$0")/rc-item.prelude.sh"
 
 section "wave-27 T75: the markers are the whole rule, proven by bytes"
-#
-# THE MARKERS ARE THE WHOLE RULE. No door takes a line outside a marker pair out of an rc;
-# bionic's own bare line is named by number for the user's hand. A marked block goes as
-# one unit only when its body is, byte for byte, the one bionic wrote, and only when the
-# rc's own shell says (`-n` on a staged copy) the rc parsed before and still parses
-# without it. THE GATE IS BYTES: the generator (tests/fixtures/rc-gen.pl) writes rc files
-# out of this suite's own lines, with bionic's line or block in every position of 422
-# shapes, and writes beside each what every door must leave; every writing
-# door is run on each in a throwaway home and the rc it leaves must be exactly that file.
-# No rc is executed by the gate row.
+# The markers are the whole rule: a marked block goes only when its body is one bionic wrote and the rc's shell parses it before and after; the gate is bytes (tests/fixtures/rc-gen.pl: 422 shapes); no rc is executed by the gate row.
 
 T75_GEN="${REPO}/tests/fixtures/rc-gen.pl"
 T75_CASES="$TMP/t75-cases"
 perl "$T75_GEN" 75 "$T75_CASES"
 T75_SAMPLE="${T75_SAMPLE:-6}"
-# The named shapes, always in the sample: B1 to B4, S3, and the worked answers.
 T75_CORE=" a-andcomment-only a-pipecomment-only a-zshfn-only a-zshforshort-only a-hdcmdsub-only ab-hdcmdsub-only \
 eb-hdcmdsub-only ab-andcomment-only a-top-sev a-if-sev x-two-if a-case-only k-ab-top k-ab-userline k-ab-useronly \
 k-eb-ten k-eb-userline k-ab-nofinal k-eb-nofinal x-nofinal a-banglast-only a-bangtrue-only a-bang-only a-bslash-only \
 a-bsthencomment-only a-bangthenours-only ab-banglast-only ab-if-only ab-if-sev ab-top-only eb-top-sev k-both \
 k-both-nested k-ab-and-bare x-crlf x-three "
 
-t75_exec() {  # <home> <shell> <rc> — the state the rc leaves when the rc's own shell runs it (S2's positive only)
+t75_exec() {  # <home> <shell> <rc> -> the state the rc leaves when its own shell runs it
   local h="$1"
   case "$h" in "$TMP"/home-*) ;; *) echo "T75 GUARD: home '$h' is not under this suite's throwaway root" >&2; exit 1 ;; esac
   rm -f "$h/log"
@@ -57,9 +39,6 @@ t75_exec() {  # <home> <shell> <rc> — the state the rc leaves when the rc's ow
   esac 2>/dev/null | LC_ALL=C grep -a '^V[0-9]*=' | LC_ALL=C sort
   printf 'log:'; cat "$h/log" 2>/dev/null; rm -f "$h/log"
 }
-# The rc the door left is the expected file byte for byte; for setup --all, the
-# claude() block it appends (bionic's other item) is set aside first, and with it the
-# one newline it adds above that block where the rc ended without one. `ok` or what moved.
 t75_same() {  # <expected> <after> <setup-all?>
   perl -e '
     my ($ef, $af, $all, $rs, $re) = @ARGV;
@@ -114,17 +93,12 @@ while read -r T75_ID T75_FAM T75_SH T75_BARE_SETUP T75_BARE_RM; do
 done < "$TMP/t75-sample"
 T75_SECS=$(( $(date +%s) - T75_T0 ))
 echo "T75 bytes: $(wc -l < "$T75_CASES/index" | tr -d ' ') rc files generated, ${T75_RCS} driven (sample ${T75_SAMPLE}, seed 75, and the named shapes), ${T75_RUNS} door runs, ${T75_BAD} red, ${T75_SECS} s"
-# The positives beside the counts: the gate ran, and its expectation moves.
 expect_true "T75 bytes: the drive ran doors" test "$T75_RUNS" -gt 0
 expect_diff_bytes "T75 bytes: the rule takes an intact block out (k-ab-top's expected file is not the rc)" \
   "$T75_CASES/k-ab-top.rc" "$T75_CASES/k-ab-top.bash.setup"
 expect_same_bytes "T75 bytes: …and leaves a bare line (a-top-sev's expected file is the rc)" \
   "$T75_CASES/a-top-sev.rc" "$T75_CASES/a-top-sev.bash.setup"
 
-# B3 — A BLOCK IS BIONIC'S ONLY WHEN ITS BODY IS. The user's line between the alias
-# markers, the env block with its value changed, a block holding only the user's line:
-# left whole on every door, named by its lines as changed since bionic wrote it, never
-# asked about, never on a page. The twin is k-ab-top in the oracle above (goes).
 t75_b3_plant() {  # <file> <shape>
   case "$2" in
     userline) printf '%s\n' 'export A=1' "$ALIAS_START" "$T66_ALIAS" 'export SECRETTOKEN=x' "$ALIAS_END" 'export B=2' > "$1" ;;
@@ -132,9 +106,7 @@ t75_b3_plant() {  # <file> <shape>
     envten)   printf '%s\n' 'export A=1' "$ENVB_START" 'export CLAUDE_CODE_ENABLE_TODO_TOOLS=10' "$ENVB_END" 'export SECRETTOKEN=1' > "$1" ;;
   esac
 }
-# --all ASKS ONCE, OVER ITS PAGE, so for that door "never asked about" means "not on the page". The page is
-# measured against two twin homes per shell, the same rc without the alias block and with bionic's own block
-# intact: the intact block is one more line on the page, and a changed block must be no line at all.
+# --all asks once over its page, so "never asked about" means "not on the page": a changed block must add no line beside two twin homes per shell.
 t75_page_n() { printf '%s\n' "$1" | awk '$0 == "bionic would:" { p = 1; next } p && $0 == "" { exit } p { n++ } END { print n + 0 }'; }
 t75_twin_page() {  # <shell> <none|intact> -> the line count of the --all page for that twin
   local sb rc; T66_SHELL="/bin/$1"; sb="$(new_sandbox)"; rc="$(t66_rc "$sb")"
@@ -184,10 +156,7 @@ expect_eq "T75 B3: detect.sh lists the alias block's body" "alias claude='claude
 expect_eq "T75 B3: …and nothing for any other marker" "" \
   "$(SHELL=/bin/bash HOME="$TMP" bash -c '. "$1" >/dev/null 2>&1; bionic_block_body "# not a marker"' _ "$DETECT_SH")"
 
-# S3 — "PARSES" NEVER DEPENDS ON THE RC'S LAST STATUS. zsh's -n exits 1 after a negated
-# last pipeline with nothing on stderr. A .zshrc whose last line is `! true`, bionic's
-# block above it: removed by setup --only AND --all (one answer), and never called an
-# rc that does not parse.
+# "Parses" never depends on the rc's last status: zsh's -n exits 1 after a negated last pipeline with nothing on stderr.
 T66_SHELL=/bin/zsh
 for T75_D in setup-only setup-all; do
   T75_SB="$(new_sandbox)"; T75_RC="$(t66_rc "$T75_SB")"
@@ -199,10 +168,7 @@ for T75_D in setup-only setup-all; do
   expect_absent "T75 S3 bang-last (zsh, ${T75_D}): …and the rc is never called one that does not parse" "does not parse" "$T75_OUT"
 done
 
-# S1 — THE STAGED COPY. A spy `bash` and `zsh` first on PATH records, for every `-n`
-# call a decision makes, the staged copy's mode and its directory's; and sleeps, so a
-# signal can reach the door mid-decision. Every copy is 0600 in a 0700 directory, and
-# on HUP, INT and TERM sent to the door's process group nothing is left in TMPDIR.
+# A spy `bash` and `zsh` first on PATH records each `-n` call's staged copy mode and directory and sleeps so a signal can reach the door: every copy is 0600 in a 0700 directory and none is left after HUP, INT or TERM.
 mkdir -p "$TMP/spy"
 for T75_S in bash zsh; do
   printf '#!/bin/bash\nfor a in "$@"; do f="$a"; done\ncase " $* " in *" -n "*) printf "%%s %%s\\n" "$(stat -f %%Lp "$f")" "$(stat -f %%Lp "${f%%/*}")" >> "${SPY_LOG:-%s}"; [ -n "${SPY_SLEEP:-}" ] && { : > "${SPY_LOG:-%s}.sleeping"; sleep "$SPY_SLEEP"; } ;; esac\nexec /bin/%s "$@"\n' "$TMP/spy.log" "$TMP/spy.log" "$T75_S" > "$TMP/spy/$T75_S"
@@ -218,10 +184,7 @@ expect_nonempty "T75 S1: the spy saw the decision's -n calls" "$(cat "$TMP/spy.l
 expect_eq "T75 S1: every staged copy is 0600 in a 0700 directory" "600 700" "$(sort -u "$TMP/spy.log")"
 expect_eq "T75 S1: …bionic's block went (the decision ran to its end)" "0" "$(count_lines_equal "$T75_RC" "$T66_ALIAS")"
 expect_empty "T75 S1: …and nothing is left in TMPDIR" "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)"
-# S2's flag rows. Under `-n` neither shell runs a startup file, so a door that dropped
-# zsh's `-f` or the emptied BASH_ENV and ENV would leave no marker. So the spy reads the calls themselves:
-# with BASH_ENV and ENV set in the door's own environment, every zsh call carries
-# `-f`, and every decision shell gets BASH_ENV and ENV empty.
+# Under `-n` neither shell runs a startup file, so the spy reads the calls: every zsh call carries `-f` and every decision shell gets BASH_ENV and ENV empty.
 mkdir -p "$TMP/spyargs"
 for T75_S in bash zsh; do
   printf '#!/bin/bash\ncase " $* " in *" -n "*) printf "%%s %%s BASH_ENV=[%%s] ENV=[%%s]\\n" "%s" "$*" "${BASH_ENV-unset}" "${ENV-unset}" >> "%s" ;; esac\nexec /bin/%s "$@"\n' "$T75_S" "$TMP/spyargs.log" "$T75_S" > "$TMP/spyargs/$T75_S"
@@ -260,24 +223,15 @@ for T75_SIG in HUP INT TERM; do
   expect_nonempty "T75 S1 ${T75_SIG}: …with a staged copy in TMPDIR at that moment" "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)"
   kill -"$T75_SIG" -- "-$T75_PID" 2>/dev/null
   wait "$T75_PID" 2>/dev/null
-  # The door's first process ends at once; its staged subshell, orphaned in the group, removes the copy after, so wait for the group.
   while kill -0 -- "-$T75_PID" 2>/dev/null; do sleep 0.1; done
   expect_empty "T75 S1 ${T75_SIG}: after the signal nothing is left in TMPDIR" "$(find "$T75_SB/.tmp" -name 'bionic-rc.*' 2>/dev/null)"
 done
 
-# S2 — ROWS THAT CAN FAIL if a door ever ran an rc, kept a staged copy, dropped zsh's
-# `-f` or the emptied BASH_ENV/ENV, or asked the wrong shell. A home whose every startup
-# file, and a BASH_ENV and ENV, plant a marker; an rc whose first line plants one; each
-# door run in it under its own shell; then no marker exists. The positive beside it:
-# executing that rc (the oracle's executor) does plant the rc's marker. And a .zshrc with
-# zsh's own syntax after bionic's block: zsh parses it, so the block goes; bash, the
-# wrong shell, would call the rc unparseable and leave it.
+# Rows that fail if a door ran an rc, kept a staged copy, dropped `-f` or the emptied BASH_ENV/ENV, or asked the wrong shell; executing the rc does plant a marker (the positive).
 t75_markers() {  # <home> — plant a marker in every file a shell could read at start
   local f
   mkdir -p "$1/zd"
   for f in .zshenv .zprofile .zlogin .bash_profile .profile .bash_login zd/.zshenv zd/.zshrc mark-benv.sh mark-env.sh; do
-    # A BASH_ENV or ENV file is read by the door's own bash too: it plants its marker
-    # only when the shell reading it was started on a staged copy.
     case "$f" in mark-*) printf 'case "$0" in *bionic-rc.*) touch "%s/MARK-%s" ;; esac\n' "$1" "$f" > "$1/$f" ;;
       *) printf 'touch "%s/MARK-%s"\n' "$1" "${f//\//_}" > "$1/$f" ;; esac
   done
@@ -315,7 +269,6 @@ expect_false "T75 S2 wrong shell: bash cannot parse that .zshrc (the fixture hol
 t66_door "$T75_SB" setup-only y >/dev/null
 expect_same_bytes "T75 S2 wrong shell: zsh, the rc's own shell, decides, and bionic's block goes" "$TMP/t75ws-expected" "$T75_RC"
 
-# S4 — a read-only rc holding the env block: remove --all's page does not offer it.
 T66_SHELL=/bin/bash
 T75_SB="$(new_sandbox)"; T75_RC="$(t66_rc "$T75_SB")"
 printf '%s\n' 'export A=1' "$ENVB_START" "$T66_TODO" "$ENVB_END" > "$T75_RC"; chmod 444 "$T75_RC"; t51_page_item "$T75_SB"
@@ -326,8 +279,6 @@ T75_SB="$(new_sandbox)"; T75_RC="$(t66_rc "$T75_SB")"
 printf '%s\n' 'export A=1' "$ENVB_START" "$T66_TODO" "$ENVB_END" > "$T75_RC"
 expect_contains "T75 S4: …a writable one's is (the twin)" "delete bionic's environment settings" "$(t66_door "$T75_SB" rm-all n)"
 
-# S5 — the claude() item refused on a read-only rc keeps a `<rc>.bionic.tmp` it did
-# not stage.
 T75_SB="$(new_sandbox)"; T75_RC="$(t66_rc "$T75_SB")"
 { printf '%s\n' 'export A=1'; t66_pageblock; } > "$T75_RC"; chmod 444 "$T75_RC"
 printf 'mine\n' > "$T75_RC.bionic.tmp"
@@ -337,14 +288,7 @@ expect_eq "T75 S5: …and the user's own <rc>.bionic.tmp is kept" "mine" "$(cat 
 
 
 section "wave-27 T77: a claude() block the user changed is never rewritten (review pass 64)"
-#
-# A block is bionic's to rewrite only when its body is byte for byte a body bionic wrote (the
-# current one, an earlier one, or nothing); a yes never rewrites a block holding a line of the
-# user's. The current lines in order with other lines among them
-# read written and are left; anything else is changed: nothing asked, nothing written,
-# named by its line range. Rows R1 to R12 are the model: every rc is
-# `export V1=1`, the block (from line 2), `export V2=2`, in a throwaway home, under zsh
-# and /bin/bash, through `--only` and `--all`.
+# A block is bionic's to rewrite only when its body is one bionic wrote (current, earlier, or nothing); anything else is changed: nothing asked or written.
 T77_U='export V9=9'
 T77_OLD1='claude() { command claude --dangerously-skip-permissions "$@"; }'
 T77_EDIT='claude() { command claude --allow-dangerously-skip-permissions --verbose "$@"; }'
@@ -369,8 +313,6 @@ t77_plant() {  # <file> <shape> — `none` plants no markers
     if [ "$2" != none ]; then printf '%s\n' "$RC_START_LIT"; t77_body "$2"; printf '%s\n' "$RC_END_LIT"; fi
     printf '%s\n' 'export V2=2'; } > "$1"
 }
-# What a yes leaves: a stale block's body replaced where it stands, no other byte
-# changed; no block, bionic's appended.
 t77_after_yes() {  # <file> <shape>
   case "$2" in
     none) printf '%s\n' 'export V1=1' 'export V2=2' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_LINE" "$RC_END_LIT" > "$1" ;;
@@ -380,8 +322,6 @@ t77_after_yes() {  # <file> <shape>
 t77_state() { case "$1" in cur|u-*) echo written ;; old1|old2|old3|empty) echo stale ;; none) echo no ;; *) echo changed ;; esac; }
 T77_ALL="cur u-above u-between u-below old3 old2 old1 empty none old-u-below old-u-above swapped edited"
 
-# THE ONE OWNER. env.sh `rc_state` answers every shape, and the fixture's shapes are
-# what this section says they are (the extractor reads the block back non-empty).
 expect_eq "T77 fixture: the u-between block holds the unalias line, the user's and the function" "$((2 + PROXY_N))" "$(t66_rc_tmp="$TMP/t77-fx"; t77_plant "$t66_rc_tmp" u-between; rc_block_lines "$t66_rc_tmp" | wc -l | tr -d ' ')"
 for T77_S in $T77_ALL; do
   T77_SB="$(new_sandbox)"; t77_plant "$T77_SB/.zshrc" "$T77_S"
@@ -393,7 +333,6 @@ expect_eq "T77 detect: a changed block is present=changed" "env:rc-claude-proxy 
 T77_SB="$(new_sandbox)"; t77_plant "$T77_SB/.zshrc" u-between
 expect_eq "T77 detect: the current lines beside a user's line are present=yes" "env:rc-claude-proxy present=yes" "$(detect_run "$T77_SB")"
 
-# SETUP, --only, every shape, both shells, answered yes.
 for T77_SH in zsh bash; do
   T66_SHELL="/bin/$T77_SH"
   for T77_S in $T77_ALL; do
@@ -422,7 +361,6 @@ for T77_SH in zsh bash; do
   done
 done
 
-# SETUP, --all, the four states and the three changed shapes, both shells, answered yes.
 for T77_SH in zsh bash; do
   T66_SHELL="/bin/$T77_SH"
   for T77_S in cur u-between old2 old-u-below swapped edited; do
@@ -446,9 +384,6 @@ for T77_SH in zsh bash; do
   done
 done
 
-# THE WRITER REFUSES. rc_set on every changed shape: its own reason (not one of
-# markers.sh's 0 to 4), the rc byte for byte as it was. Beside it, the stale body is
-# written in place and the written block left as it is.
 for T77_S in old-u-below old-u-above swapped edited; do
   T77_SB="$(new_sandbox)"; t77_plant "$T77_SB/.zshrc" "$T77_S"; cp "$T77_SB/.zshrc" "$TMP/t77-before"
   env_run "$T77_SB" /bin/zsh -- rc_set claude-proxy >/dev/null 2>&1; T77_RCS=$?
@@ -465,10 +400,7 @@ env_run "$T77_SB" /bin/zsh -- rc_set claude-proxy >/dev/null 2>&1; T77_RCS=$?
 expect_eq "T77 rc_set (u-between, written): succeeds" "0" "$T77_RCS"
 expect_same_bytes "T77 rc_set (u-between, written): …and changes no byte" "$TMP/t77-before" "$T77_SB/.zshrc"
 
-# A STALE BLOCK IS REPLACED WHERE IT STANDS: `markers_set` would move it to
-# the end of the rc, past the user's lines below it. First in the rc, last in it, between
-# the user's lines, and with no final newline (after the end marker, or after the user's
-# last line): the rc is the old rc with exactly the block's body replaced.
+# A stale block is replaced where it stands, not moved to the end past the user's lines (`markers_set` would).
 t77_place() {  # <file> <where> <body…> — the rc with that body at <where>
   local f="$1" w="$2"; shift 2
   case "$w" in
@@ -492,8 +424,6 @@ for T77_SH in zsh bash; do
   done
 done
 T66_SHELL=/bin/zsh
-# A cut-short write stages nothing and leaves the rc as it was; with room, the same
-# call writes in place (the twin).
 T77_SB="$(new_sandbox)"
 { for _i in $(seq 1 150); do printf 'export MY_VAR_%s=mine\n' "$_i"; done
   printf '%s\n' "$RC_START_LIT" "$PROXY_LINE_118" "$RC_END_LIT"
@@ -510,8 +440,7 @@ expect_eq "T77 in place, with room: …the block where it stood, after the user'
   "export MY_VAR_150=mine|${RC_START_LIT}|${PROXY_UNALIAS}" \
   "$(sed -n '150p;151p;152p' "$T77_SB/.zshrc" | paste -sd '|' -)"
 
-# THE MUTANT. A copy of the library with the writer's guard line deleted loses the
-# user's line on the same call; the copy is proved to run (it writes the stale twin).
+# The mutant: a copy with the writer's guard line deleted loses the user's line; the copy is proved to run.
 rm -rf "$TMP/t77lib"; cp -R "$(dirname "$ENV_SH")" "$TMP/t77lib"
 T77_GUARD="$(grep -c 'guard: a changed block is never written' "$TMP/t77lib/env.sh")"
 expect_eq "T77 mutant: the guard line is in the library, once" "1" "$T77_GUARD"
@@ -527,8 +456,6 @@ T77_SB="$(new_sandbox)"; t77_plant "$T77_SB/.zshrc" old-u-below; cp "$T77_SB/.zs
 expect_diff_bytes "T77 mutant: …and without its guard rc_set rewrites a changed block" "$TMP/t77-before" "$T77_SB/.zshrc"
 expect_eq "T77 mutant: …losing the user's line" "0" "$(count_lines_equal "$T77_SB/.zshrc" "$T77_U")"
 
-# DOCTOR. A changed block is a row of its own, neutral, named by its line range, to edit
-# by hand and not routed to setup; written reads on; stale keeps its row and route.
 T66_SHELL=/bin/zsh
 for T77_S in u-between old2 old-u-below edited; do
   T77_SB="$(new_sandbox)"; T77_RC="$(t66_rc "$T77_SB")"; t77_plant "$T77_RC" "$T77_S"
@@ -550,17 +477,10 @@ done
 T66_SHELL=/bin/bash
 
 section "wave-27 T78: remove never deletes a line the user added inside bionic's claude() block"
-#
-# The rule setup keeps, applied to remove: the block goes only when its body is byte for
-# byte the current
-# body, an earlier one (`rc_earlier`), or nothing. Anything else is named by its line
-# range, never asked about, never on the page, never stripped, on both doors and under
-# both shells; two marker pairs are malformed, named by their faults and never asked
-# about. The shapes are T77's (`t77_body`): `export V1=1`, the block from line 2,
-# `export V2=2`.
+# Remove keeps setup's rule: a block goes only when its body is byte for byte the current one, an earlier one (`rc_earlier`) or nothing; two marker pairs are malformed.
 T78_OURS="cur old3 old2 old1 empty"
 T78_CHANGED="u-above u-between u-below old-u-below old-u-above edited swapped"
-t78_plant() {  # <file> <shape> — T77's shapes, and `two`: two marker pairs
+t78_plant() {  # <file> <shape> — the shapes of t77_body, and `two`: two marker pairs
   if [ "$2" = two ]; then
     printf '%s\n' 'export V1=1' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_CALL" "$RC_END_LIT" 'export V2=2' \
       "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_CALL" "$RC_END_LIT" > "$1"
@@ -569,18 +489,14 @@ t78_plant() {  # <file> <shape> — T77's shapes, and `two`: two marker pairs
 T78_HAND="    it is left as it is — edit it by hand"
 T78_WARN="holds only bionic's lines; bionic would delete it."
 printf '%s\n' 'export V1=1' 'export V2=2' > "$TMP/t78-stripped"
-# The page under `--all`: everything before its question. Its items end at the last
-# bullet; what follows them is the text from that bullet on.
 t78_page() { printf '%s' "${1%%Do all of the above?*}"; }
 t78_after_items() { local p; p="$(t78_page "$1")"; printf '%s' "${p##*  • }"; }
 
-# THE FIXTURES ARE WHAT THEY SAY: the extractor reads each shape's block back non-empty.
 expect_eq "T78 fixture: the u-above block holds the user's line first, then bionic's" \
   "$(printf '%s\n' "$T77_U" "$PROXY_UNALIAS" "$PROXY_LINE" | tr '\n' '|')" "$(t78_plant "$TMP/t78-fx" u-above; rc_block_lines "$TMP/t78-fx" | tr '\n' '|')"
 expect_eq "T78 fixture: two marker pairs hold four lines between them" "4" \
   "$(t78_plant "$TMP/t78-fx" two; rc_block_lines "$TMP/t78-fx" | wc -l | tr -d ' ')"
 
-# --only, BOTH DOORS, BOTH SHELLS, EVERY SHAPE, answered yes.
 for T78_SH in zsh bash; do
   T66_SHELL="/bin/$T78_SH"
   for T78_D in rm-payload rm-standalone; do
@@ -605,8 +521,6 @@ for T78_SH in zsh bash; do
   done
 done
 
-# --all, BOTH SHELLS. Plugin data stands in the home so the page is printed whatever the
-# block is; the page's yes is the only answer.
 for T78_SH in zsh bash; do
   T66_SHELL="/bin/$T78_SH"
   for T78_S in cur old2 empty u-between old-u-below swapped edited two; do
@@ -630,9 +544,7 @@ for T78_SH in zsh bash; do
     esac
   done
 done
-# With nothing else to remove there is no page: the changed block is still named. The
-# suite's `claude` stub answers every `mcp get` present, so this run has one of its own that
-# registers nothing, and a PATH with no tool bionic installs.
+# With nothing else to remove there is no page and the changed block is still named: this run's `claude` stub registers nothing.
 T66_SHELL=/bin/zsh
 mkdir -p "$TMP/t78bin"
 printf '%s\n' '#!/bin/bash' 'case "$*" in "plugin list --json") echo "[]" ;; "mcp get"*) exit 1 ;; esac' 'exit 0' > "$TMP/t78bin/claude"
@@ -641,15 +553,11 @@ T78_SB="$(new_sandbox)"; T78_RC="$(t66_rc "$T78_SB")"; t78_plant "$T78_RC" u-bet
 T78_PATH_WAS="$T66_PATH"; T66_PATH="$TMP/t78bin:/usr/bin:/bin"
 T78_OUT="$(printf 'y\n' | t66_env "$T78_SB" bash "$REMOVE_SH" --all 2>&1)"
 T66_PATH="$T78_PATH_WAS"
-# A run that named the block never calls the machine clean.
 expect_contains "T78 remove --all, no page: nothing else to remove" "nothing for bionic to remove" "$T78_OUT"
 expect_absent "T78 remove --all, no page: …and the machine is not called clean" "already clean" "$T78_OUT"
 expect_same_bytes "T78 remove --all, no page: …the rc byte for byte as it was" "$TMP/t78-before" "$T78_RC"
 
-# THE RETIRED ENVIRONMENT BLOCK WITH A USER'S LINE between its markers is left the same
-# way: every door, `--all` included, both shells. Its body test (`_rm_block_alone`) leaves
-# it, and a mutant that reads every block as alone loses the user's line on every door. The
-# twin, bionic's line alone between the markers, goes on the page's yes.
+# A retired ENVIRONMENT block with a user's line between its markers is left on every door: a mutant reading every block as alone loses the line.
 for T78_SH in zsh bash; do
   T66_SHELL="/bin/$T78_SH"
   for T78_D in rm-payload rm-standalone rm-all; do
@@ -674,9 +582,6 @@ for T78_SH in zsh bash; do
   done
 done
 
-# THE STRIP REFUSES ITSELF, both modes. env.sh's `rc_unset`, and remove.sh's own
-# `_rm_rc_unset` called directly from its definitions (the script cut where its items are
-# run, sourced with no arguments), standalone and with the payload's libraries beside it.
 mkdir -p "$TMP/t78sa" "$TMP/t78pl"
 sed '/^_rm_item_legacy_alias$/,$d' "$REMOVE_SH" > "$TMP/t78sa/remove-defs.sh"
 cp "$TMP/t78sa/remove-defs.sh" "$TMP/t78pl/remove-defs.sh"; cp -R "$(dirname "$ENV_SH")" "$TMP/t78pl/lib"
@@ -696,7 +601,6 @@ for T78_S in u-between old-u-below edited swapped; do
     expect_same_bytes "T78 _rm_rc_unset (${T78_MODE}, ${T78_S}): …the rc byte for byte as it was" "$TMP/t78-before" "$T78_SB/.zshrc"
   done
 done
-# The twins: a block that is all bionic's is stripped by each of the three calls.
 for T78_M in env sa pl; do
   T78_SB="$(new_sandbox)"; t78_plant "$T78_SB/.zshrc" old1
   case "$T78_M" in
@@ -708,8 +612,7 @@ for T78_M in env sa pl; do
   expect_same_bytes "T78 strip (${T78_M}, old1): …to the user's lines byte for byte" "$TMP/t78-stripped" "$T78_SB/.zshrc"
 done
 
-# THE MUTANTS. Each guard line deleted from a copy: the copy runs (it strips a block that
-# is all bionic's) and then strips a changed block, losing the user's line.
+# The mutants: each guard line deleted from a copy; the copy runs, then strips a changed block, losing the user's line.
 T78_GUARD='guard: a changed claude() block is never stripped'
 mkdir -p "$TMP/t78msa" "$TMP/t78mpl"
 grep -v "$T78_GUARD" "$TMP/t78sa/remove-defs.sh" > "$TMP/t78msa/remove-defs.sh"
@@ -726,15 +629,12 @@ for T78_M in msa mpl; do
   expect_eq "T78 mutant (${T78_MODE}): …losing the user's line" "0" "$(count_lines_equal "$T78_SB/.zshrc" "$T77_U")"
 done
 
-# THE COPY. The standalone door decides by remove.sh's copy of the two body lists; each is
-# env.sh's, line for line.
 for T78_FN in rc_default rc_earlier; do
   T78_A="$(fn_text "$ENV_SH" "$T78_FN")"
   expect_nonempty "T78 copies: ${T78_FN} reads out of env.sh" "$T78_A"
   expect_eq "T78 copies: remove.sh's ${T78_FN} is env.sh's, line for line" "$T78_A" "$(fn_text "$REMOVE_SH" "$T78_FN")"
 done
 
-# THE DOOR LINES FIT 100 COLUMNS, at the longest rc name and a four-digit line range.
 T66_SHELL=/bin/bash
 T78_SB="$(new_sandbox)"; T78_RC="$(t66_rc "$T78_SB")"
 { for _i in $(seq 1 1200); do printf 'export MY_VAR_%s=mine\n' "$_i"; done

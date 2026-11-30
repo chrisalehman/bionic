@@ -1,11 +1,5 @@
 #!/bin/bash
-# tests/rc-item-1.test.sh — the rc item (`claude()` as a setup-managed item), part 1 of 2: sections 1 through 18, "env.sh: the roster" to "wave-27 T66".
-#
-# THE SUITE IS TWO PARTS. One rc-item.test.sh promised more of the suite
-# bar than it should, so it runs as two suites cut at a section boundary. What the suite owns, its rules
-# (every negative has a positive beside it, no awk on the marker glyphs, hermetic homes), and the fixtures,
-# extractors and drivers every part shares are in tests/rc-item.prelude.sh, sourced below after the framework.
-#
+# tests/rc-item-1.test.sh — the rc item (`claude()` as a setup-managed item), part 1 of 2: sections 1 through 18.
 # Usage: bash tests/rc-item-1.test.sh
 
 set -uo pipefail
@@ -13,8 +7,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# expect_not_contains -> expect_absent, pure rename (S1b/A-17 mapping table): same
-# `case` glob semantics.
 expect_same_bytes() {  # <label> <file-a> <file-b>
   if cmp -s "$2" "$3"; then ok "$1"; else no "$1" "$(diff "$2" "$3" 2>&1 | head -20)"; fi
 }
@@ -58,9 +50,6 @@ section "setup: consent yes writes the block, and the shell reads it"
 SB_YES="$(new_sandbox)"
 cp "$SB_YES/.zshrc" "$TMP/yes-before.zshrc"
 
-# NEGATIVE AND POSITIVE ON THE SAME EXTRACTOR AND THE SAME FIXTURE. The block is
-# read before and after one consented run; the "empty" assertion is only
-# meaningful because the "non-empty" one below it passes on the same file.
 BLOCK_BEFORE="$(rc_block_lines "$SB_YES/.zshrc")"
 TYPE_BEFORE="$(type_claude "$SB_YES")"
 
@@ -77,8 +66,6 @@ expect_absent "before setup the same shell reports no function" "shell function"
 
 expect_contains "setup states the why before it asks" "bypass" "$SETUP_OUT"
 
-# The rest of the rc is untouched: everything that is not the block is the
-# planted file, byte for byte.
 {
   printf '%s\n' "$RC_START_LIT"
   printf '%s\n' "$PROXY_UNALIAS"
@@ -108,8 +95,6 @@ NO_OUT="$(setup_run "$SB_NO" n)"
 expect_same_bytes "a declined setup leaves the rc byte-identical" \
   "$TMP/no-before.zshrc" "$SB_NO/.zshrc"
 expect_empty "a declined setup leaves no marker block" "$(rc_block_lines "$SB_NO/.zshrc")"
-# The positive twin for the two assertions above, on the same fixture and the
-# same extractors: a yes on this very file does change it.
 setup_run "$SB_NO" y >/dev/null 2>&1
 expect_diff_bytes "a consented setup on the same fixture does change the rc" \
   "$TMP/no-before.zshrc" "$SB_NO/.zshrc"
@@ -131,25 +116,12 @@ expect_absent "the present row does not route to setup" "/bionic:setup" "$ROW_PR
 
 section "the two doors answer the same question the same way"
 
-# WHAT THIS SECTION OWNS. "Is bionic's `claude()` proxy in place" is asked by
-# two doors — setup decides whether to offer the item (`rc_get`), doctor decides
-# what to print (`detect_rc_claude_proxy`) — and one concept answered two ways is
-# a concept that can disagree. The two arms above drive both predicates already,
-# but only on the states where they cannot differ: a file with no block, and a
-# file whose block holds exactly the current line.
-#
-# THE THIRD FIXTURE IS THE ONLY ONE THAT SEPARATES THEM: bionic's markers around
-# an OLDER payload's proxy text, the state every install on disk enters the day
-# `rc_default`'s line changes. A marker-only predicate calls that machine done; a
-# line-comparing predicate calls it pending. Whoever is wrong, they must not be
-# wrong differently.
+# Setup (`rc_get`) and doctor (`detect_rc_claude_proxy`) answer "is the proxy in place" alike; only the stale fixture separates a marker-only predicate from a line-comparing one.
 
-# Setup's own predicate, as setup consumes it (setup.sh:1194 `rc_get … && continue`).
 setup_says() {  # <sandbox> -> in-place | pending
   if env_run "$1" /bin/zsh -- rc_get claude-proxy >/dev/null 2>&1
   then printf 'in-place'; else printf 'pending'; fi
 }
-# Doctor's, as doctor consumes it (doctor.sh: `[ "$RC_PROXY_STATE" = "yes" ]`).
 doctor_says() {  # <sandbox> -> in-place | pending
   case "$(detect_run "$1")" in
     *present=yes) printf 'in-place' ;;
@@ -161,10 +133,6 @@ SB_AG_ABSENT="$(new_sandbox)"
 SB_AG_CURRENT="$(new_sandbox)"; setup_run "$SB_AG_CURRENT" y >/dev/null 2>&1
 SB_AG_STALE="$(new_stale_sandbox)"
 
-# The extractors are proved to discriminate before the third fixture is asked
-# anything: each one answers both words, on the two fixtures where the answer is
-# not in dispute. A predicate stuck on one value would fail here and take the
-# stale arm's meaning with it.
 expect_eq "setup's predicate says pending on an rc with no block" \
   "pending" "$(setup_says "$SB_AG_ABSENT")"
 expect_eq "setup's predicate says in-place after a consented setup" \
@@ -181,17 +149,10 @@ expect_eq "the two predicates agree after a consented setup" \
 expect_eq "the two predicates agree on a STALE block — the state that separates them" \
   "$(setup_says "$SB_AG_STALE")" "$(doctor_says "$SB_AG_STALE")"
 
-# The fixture is the stale one it claims to be, read through the same extractor
-# the rebuild section uses — otherwise the agreement above could be agreement
-# about a file that holds no block at all.
 expect_eq "the stale fixture holds an older payload's line inside the markers" \
   "$STALE_LINE" "$(rc_block_lines "$SB_AG_STALE/.zshrc")"
 
-# STALE IS ITS OWN ANSWER, not a second spelling of absent. Markers with a
-# foreign line is a machine that consented and now carries a line bionic no
-# longer writes; markers absent is a machine that was never asked or said no.
-# Doctor routes the first to a rewrite and leaves the second alone, so the fact
-# function has to tell them apart.
+# STALE is its own answer, not a second spelling of absent: doctor routes it to a rewrite and leaves absent alone.
 expect_eq "detect reports a stale block as stale" \
   "env:rc-claude-proxy present=stale" "$(detect_run "$SB_AG_STALE")"
 expect_eq "detect still reports no block at all as absent" \
@@ -221,9 +182,6 @@ expect_contains "remove names the file it changed" "${SB_RM}/.zshrc" "$RM_OUT"
 
 section "remove: the standalone door does the same"
 
-# The script alone, with no scripts/lib beside it — the curl-fetched shape.
-# the standalone copy of remove.sh: built in tests/rc-item.prelude.sh (t66_door's rm-standalone door runs it in part 2)
-
 SB_SA="$(new_sandbox)"
 cp "$SB_SA/.zshrc" "$TMP/sa-before.zshrc"
 setup_run "$SB_SA" y >/dev/null 2>&1
@@ -233,8 +191,7 @@ expect_empty "the standalone door strips the block too" "$(rc_block_lines "$SB_S
 expect_same_bytes "the standalone door leaves the rest of the rc byte-identical" \
   "$TMP/sa-before.zshrc" "$SB_SA/.zshrc"
 
-# THE PIN. The standalone door cannot source env.sh, so it carries copies; a
-# copy that drifts is a block setup writes and remove cannot find.
+# The pin: the standalone door cannot source env.sh, so its copies must not drift.
 RM_RC_START_COPY="$(const_from "$REMOVE_SH" RM_RC_START)" || RM_RC_START_COPY=""
 RM_RC_END_COPY="$(const_from "$REMOVE_SH" RM_RC_END)"     || RM_RC_END_COPY=""
 expect_nonempty "remove.sh carries an RM_RC_START copy" "$RM_RC_START_COPY"
@@ -249,8 +206,6 @@ setup_run "$SB_G" y >/dev/null 2>&1
 env_run "$SB_G" /bin/zsh -- rc_get claude-proxy >/dev/null 2>&1
 expect_eq "rc_get is 0 when the block holds the line" "0" "$?"
 
-# The same file with the same proxy line OUTSIDE the markers: a line bionic does
-# not own, which rc_get must not claim.
 SB_H="$(new_sandbox)"
 printf '%s\n' "$PROXY_LINE" >> "$SB_H/.zshrc"
 env_run "$SB_H" /bin/zsh -- rc_get claude-proxy >/dev/null 2>&1
@@ -258,14 +213,6 @@ expect_ne "rc_get is non-zero for the same line outside the markers" "0" "$?"
 
 section "a stale in-block line: the block is rebuilt, never filtered"
 
-# WHAT THIS SECTION OWNS. What setup and remove do to a marker block that holds
-# something other than the current `rc_default` line. Everything above this
-# point runs on a block that is either empty or exactly that line, so nothing
-# above it can see a rebuild go wrong.
-
-# THE SYNTAX EXTRACTOR IS PROVED TO DISCRIMINATE BEFORE ANYTHING IS ASKED OF IT:
-# it calls the planted fixture well-formed and a deliberately broken file
-# broken, through the same function.
 printf '%s\n' 'if [ 1 = 1 ]' > "$TMP/broken.zshrc"
 
 SB_ST1="$(new_stale_sandbox)"
@@ -301,8 +248,6 @@ expect_nonempty "the stale fixture has lines outside the block" "$STALE_OUTSIDE_
 expect_eq "setup leaves every line outside the block untouched" \
   "$STALE_OUTSIDE_BEFORE" "$(rc_nonblock_lines "$SB_ST1/.zshrc")"
 
-# What the file must be once bionic's block is out of it: the four non-bionic
-# lines, in the order they were planted, and nothing else.
 {
   printf '%s\n' '# a line that was here before bionic'
   printf '%s\n' 'export EDITOR=vim'
@@ -328,19 +273,12 @@ expect_same_bytes "remove leaves a stale rc as its non-bionic lines, byte for by
 expect_eq "remove over a stale block leaves the rc well-formed" \
   "ok" "$(zsh_syntax_rc "$SB_ST2/.zshrc")"
 
-# The standalone door has no env.sh to call, so it strips the block with its own
-# copy of the walk; on this fixture the two doors must land on the same bytes.
 SB_ST3="$(new_stale_sandbox)"
 remove_run "$SB_ST3" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_same_bytes "the standalone door strips a stale block to the same bytes" \
   "$TMP/stale-after-remove.zshrc" "$SB_ST3/.zshrc"
 
 section "wave-27 T40: a cut-short write, an unwritable TMPDIR, the blank line above"
-#
-# New rows only; every row above is unchanged. Each sandbox here is pointed at
-# by CLAUDE_CONFIG_DIR as well as HOME, so nothing can resolve a real home.
-
-# t40_env: hoisted to tests/rc-item.prelude.sh (§T75 in part 2 calls it)
 
 # A cut-short strip: `ulimit -f` with SIGXFSZ ignored, an rc larger than the limit.
 SB_T40W="$(new_sandbox)"
@@ -362,7 +300,6 @@ T40T_OUT="$(TMPDIR="$TMP/no-such-dir/x" t40_env "$SB_T40T" 'rc_set claude-proxy;
 expect_contains "T40: rc_set with an unwritable TMPDIR succeeds" "rc=0" "$T40T_OUT"
 expect_contains "T40: …and the block holds the proxy line" "$PROXY_LINE" "$(rc_block_lines "$SB_T40T/.zshrc")"
 
-# The blank line above the block: both doors give back the rc the user had.
 SB_T40B="$(new_sandbox)"; printf '\n' >> "$SB_T40B/.zshrc"; cp "$SB_T40B/.zshrc" "$TMP/t40b-planted.zshrc"
 SB_T40BS="$(new_sandbox)"; printf '\n' >> "$SB_T40BS/.zshrc"
 setup_run "$SB_T40B" y >/dev/null 2>&1; setup_run "$SB_T40BS" y >/dev/null 2>&1
@@ -373,11 +310,7 @@ expect_same_bytes "T40: the payload door keeps a blank line the user had above t
 expect_same_bytes "T40: …and so does the standalone door" "$TMP/t40b-planted.zshrc" "$SB_T40BS/.zshrc"
 
 section "wave-27 T46: a malformed rc block is read by markers_check, and called malformed"
-#
-# A malformed rc is never read as `stale` from a substring of the start marker, so doctor
-# never sends it to a setup that refuses it. Each shape is the user's rc
-# (plant_rc's three lines first); the number is the line of the first fault
-# markers_check names.
+# A malformed rc is never read as `stale` from a substring of the start marker, so doctor never sends it to a setup that refuses it.
 
 plant_rc_shape() {  # <file> <shape>
   plant_rc "$1"
@@ -393,7 +326,6 @@ rc_shape_line() {
   case "$1" in start-only) echo 4 ;; end-only) echo 4 ;; two-starts) echo 6 ;; two-blocks) echo 8 ;; esac
 }
 
-# The twin first: on a well-formed rc with no block, setup asks.
 SB_T46Q="$(new_sandbox)"
 expect_contains "T46: setup asks on an rc with no block (the twin of the refusals below)" "[y/N]" "$(setup_run "$SB_T46Q" n)"
 
@@ -417,7 +349,6 @@ for RC_SHAPE in start-only end-only two-starts two-blocks; do
   expect_absent "T46 ${RC_SHAPE}: setup refuses before it asks" "[y/N]" "$T46_SET"
 done
 
-# A path that is no file: refused by setup, reported by doctor, nothing made in it.
 SB_T46D="$(new_sandbox)"; rm -f "$SB_T46D/.zshrc"; mkdir "$SB_T46D/.zshrc"; printf 'mine\n' > "$SB_T46D/.zshrc/keep"
 T46D_LS="$(ls -A "$SB_T46D/.zshrc")"
 expect_nonempty "T46: the listing extractor reads the directory's contents" "$T46D_LS"
@@ -431,10 +362,6 @@ expect_contains "T46: doctor's row says the rc is not a file" "not a file" "$T46
 expect_absent "T46: …and does not offer setup" "/bionic:setup" "$T46D_ROW"
 
 section "wave-27 T46: the retired rc blocks read the same state, and say their refusal"
-#
-# A retired block with unpaired markers is refused with its own line, never the generic
-# "could not rewrite", and its pending test reads whole markers, so a marker quoted in a
-# comment is never "removed" with the rc unchanged.
 
 remove_item() {  # <sandbox> <item> <answer> [script]
   local sb="$1" item="$2" answer="$3" script="${4:-$REMOVE_SH}"
@@ -442,7 +369,6 @@ remove_item() {  # <sandbox> <item> <answer> [script]
     PATH="$TMP/bin:$PATH" BIONIC_CLAUDE_HOME="$sb/.claude" \
     bash "$script" --only "$item" 2>&1
 }
-# ALIAS_START, ALIAS_END, ENVB_START, ENVB_END: hoisted to tests/rc-item.prelude.sh (part 2 reads them)
 expect_nonempty "T46: the retired alias markers read out of remove.sh" "${ALIAS_START}${ALIAS_END}"
 expect_nonempty "T46: the retired env markers read out of remove.sh" "${ENVB_START}${ENVB_END}"
 
@@ -451,7 +377,6 @@ for RETIRED in legacy-alias environment; do
     legacy-alias) R_START="$ALIAS_START"; R_END="$ALIAS_END"; R_BODY="alias claude='claude --dangerously-skip-permissions'" ;;
     environment)  R_START="$ENVB_START";  R_END="$ENVB_END"; R_BODY="export CLAUDE_CODE_ENABLE_TODO_TOOLS=1" ;;
   esac
-  # A start with no end: refused, with the refusal's own line, by both doors.
   SB_R="$(new_sandbox)"; printf '%s\n' "$R_START" 'export RETIRED=1' 'export MINE=1' >> "$SB_R/.zshrc"
   cp "$SB_R/.zshrc" "$TMP/r-before.zshrc"
   for R_DOOR in payload standalone; do
@@ -462,13 +387,11 @@ for RETIRED in legacy-alias environment; do
     expect_contains "T46 ${RETIRED} (${R_DOOR}): …says the markers do not pair up" "do not pair up" "$R_OUT"
     expect_absent "T46 ${RETIRED} (${R_DOOR}): …and not that it could not rewrite" "could not rewrite" "$R_OUT"
   done
-  # A marker quoted inside a comment is not a marker: nothing pending.
   SB_RQ="$(new_sandbox)"; printf '%s\n' "# see the ${R_START} line" >> "$SB_RQ/.zshrc"
   cp "$SB_RQ/.zshrc" "$TMP/rq-before.zshrc"
   RQ_OUT="$(remove_item "$SB_RQ" "$RETIRED" y)"
   expect_absent "T46 ${RETIRED}: a quoted marker is not asked about" "[y/N]" "$RQ_OUT"
   expect_same_bytes "T46 ${RETIRED}: …and the rc is byte-identical" "$TMP/rq-before.zshrc" "$SB_RQ/.zshrc"
-  # The twin: a whole, paired block of what bionic wrote is asked about and goes.
   SB_RW="$(new_sandbox)"; printf '%s\n' "$R_START" "$R_BODY" "$R_END" >> "$SB_RW/.zshrc"
   RW_OUT="$(remove_item "$SB_RW" "$RETIRED" y)"
   expect_contains "T46 ${RETIRED}: a whole block is asked about (the twin)" "[y/N]" "$RW_OUT"
@@ -476,17 +399,9 @@ for RETIRED in legacy-alias environment; do
 done
 
 section "wave-27 T51: setup's retired alias step reads markers_check and strips with markers_strip"
-#
-# Setup's own awk walk keeps every line of an rc holding a retired start marker with no end
-# marker, where a walk skipping from start to end would lose every line after it and print
-# "✓ removed"; and the detector reads whole markers, so a marker quoted in a comment is
-# never offered as a block. Every run here is under `env -i` with HOME,
-# ZDOTDIR, CLAUDE_CONFIG_DIR and BIONIC_CLAUDE_HOME inside the sandbox, and a
-# PATH that holds the claude stub and the system directories only: `setup --all`
-# answered yes acts on every item, and nothing it can reach may leave $TMP.
+# Setup's awk walk keeps every line of an rc holding a retired start marker with no end; runs are under `env -i` with the four roots inside the sandbox, since `setup --all` acts on every item.
 
-# T51_PATH: hoisted to tests/rc-item.prelude.sh (part 2 reads it)
-t51_env() {  # <sandbox> <command...> — the one environment every T51 run gets
+t51_env() {  # <sandbox> <command...> — the one environment every run gets
   local sb="$1"; shift
   mkdir -p "$sb/.tmp"
   env -i HOME="$sb" ZDOTDIR="$sb" CLAUDE_CONFIG_DIR="$sb/.claude" BIONIC_CLAUDE_HOME="$sb/.claude" \
@@ -502,7 +417,6 @@ t51_setup() {  # <sandbox> <--only item | --all> <answer>
 }
 t51_doctor() { t51_env "$1" bash "$DOCTOR_SH" </dev/null 2>&1; }
 t51_inode() { ls -i "$1" 2>/dev/null | { read -r n _; printf '%s' "$n"; }; }
-# One `name=value` line out of `env`'s output.
 t51_env_var() {  # <env output> <name>
   local line
   while IFS= read -r line; do
@@ -511,9 +425,6 @@ t51_env_var() {  # <env output> <name>
   return 0
 }
 
-# THE FIXTURE CANNOT REACH THE REAL HOME. Read back out of `env` as the scripts
-# see it: each of the four roots is inside $TMP (the positive) and none is the
-# home this suite was started from (the negative, on the same extractor).
 SB_T51E="$(new_sandbox)"
 T51_ENV_OUT="$(t51_env "$SB_T51E" env)"
 for T51_VAR in HOME ZDOTDIR CLAUDE_CONFIG_DIR BIONIC_CLAUDE_HOME; do
@@ -525,27 +436,23 @@ for T51_VAR in HOME ZDOTDIR CLAUDE_CONFIG_DIR BIONIC_CLAUDE_HOME; do
   expect_ne "T51 fixture: ${T51_VAR} is not the real claude home" "$HOME/.claude" "$T51_VAL"
 done
 
-# ONE PAIR OF RETIRED MARKERS. detect.sh's pair is what doctor and setup read;
-# remove.sh's standalone copy must equal it, as the live rc markers are pinned.
+# One pair of retired markers: detect.sh's pair is what doctor and setup read, and remove.sh's standalone copy must equal it.
 DETECT_ALIAS_START="$(const_from "$DETECT_SH" BIONIC_ALIAS_START)" || DETECT_ALIAS_START=""
 DETECT_ALIAS_END="$(const_from "$DETECT_SH" BIONIC_ALIAS_END)"     || DETECT_ALIAS_END=""
 expect_nonempty "T51: detect.sh carries the retired alias markers" "${DETECT_ALIAS_START}${DETECT_ALIAS_END}"
 expect_eq "T51: remove.sh's RM_ALIAS_START is detect.sh's BIONIC_ALIAS_START" "$DETECT_ALIAS_START" "$ALIAS_START"
 expect_eq "T51: remove.sh's RM_ALIAS_END is detect.sh's BIONIC_ALIAS_END"     "$DETECT_ALIAS_END"   "$ALIAS_END"
 
-# A five-line rc: a retired start marker on line 2, no end marker.
 plant_t51_five() {  # <file>
   printf '%s\n' 'export MINE_BEFORE=1' "$ALIAS_START" "alias claude='claude --dangerously-skip-permissions'" \
     'export MINE_AFTER=1' 'alias ll="ls -l"' > "$1"
 }
 T51_FAULT='line 2: a start marker with no end marker after it'
 
-# setup --only legacy-alias, answered yes.
 SB_T51="$(new_sandbox)"; plant_t51_five "$SB_T51/.zshrc"
 cp "$SB_T51/.zshrc" "$TMP/t51-five.before"
 T51_INODE="$(t51_inode "$SB_T51/.zshrc")"
 expect_nonempty "T51 five-line rc: the inode extractor reads a number" "$T51_INODE"
-# doctor first, on the rc as planted; its rows are read below.
 T51_DOC="$(t51_doctor "$SB_T51")"
 T51_SET="$(t51_setup "$SB_T51" legacy-alias y)"
 expect_same_bytes "T51 five-line rc: setup --only legacy-alias answered yes leaves it byte-identical" \
@@ -556,8 +463,6 @@ expect_absent "T51 five-line rc: setup refuses before it asks" "[y/N]" "$T51_SET
 expect_absent "T51 five-line rc: …and never says the block was removed" "removed" "$T51_SET"
 expect_contains "T51 five-line rc: …the item is marked refused" "✗ legacy alias block" "$T51_SET"
 
-# doctor read the same rc before setup ran (above): malformed with the line, a
-# hand fix, no route to setup.
 T51_ROW="$(report_row "$T51_DOC" "legacy .zshrc alias block")"
 expect_nonempty "T51 five-line rc: doctor renders a retired-alias row" "$T51_ROW"
 expect_contains "T51 five-line rc: doctor's row says malformed" "malformed" "$T51_ROW"
@@ -567,9 +472,7 @@ T51_FIX="$(report_row "$T51_DOC" "retired alias block")"
 expect_contains "T51 five-line rc: doctor's fix line says to fix the markers by hand" "fix them by hand" "$T51_FIX"
 expect_absent "T51 five-line rc: …the fix line does not route to setup either" "/bionic:setup" "$T51_FIX"
 
-# setup --all, answered yes. The rc already carries bionic's own claude() block,
-# so the one item on the page that would write this rc has nothing to do and the
-# whole file can be compared; the bare five lines follow.
+# setup --all: the rc already carries bionic's claude() block, so no other item on the page writes this rc.
 SB_T51A="$(new_sandbox)"; plant_t51_five "$SB_T51A/.zshrc"
 printf '%s\n' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_LINE" "$RC_END_LIT" >> "$SB_T51A/.zshrc"
 cp "$SB_T51A/.zshrc" "$TMP/t51-all.before"
@@ -584,7 +487,6 @@ T51B_SET="$(t51_setup "$SB_T51B" --all y)"
 expect_eq "T51 setup --all, the bare five lines: every line of the user's is still there, in order" \
   "$(rc_nonblock_lines "$TMP/t51-five.before")" "$(rc_nonblock_lines "$SB_T51B/.zshrc")"
 
-# The four malformed shapes of the retired alias block, through setup and doctor.
 plant_t51_shape() {  # <file> <start> <end> <shape>
   plant_rc "$1"
   case "$4" in
@@ -609,9 +511,6 @@ for T51_SHAPE in start-only end-only two-starts two-blocks; do
   expect_absent "T51 alias ${T51_SHAPE}: …and no route to setup" "/bionic:setup" "$T51S_ROW"
 done
 
-# The same four shapes of the retired ENVIRONMENT block, through the door that
-# handles it: setup and doctor have no environment-block step, remove
-# does, and refuses every shape byte-identically with the line.
 for T51_SHAPE in start-only end-only two-starts two-blocks; do
   SB_T51V="$(new_sandbox)"; plant_t51_shape "$SB_T51V/.zshrc" "$ENVB_START" "$ENVB_END" "$T51_SHAPE"
   cp "$SB_T51V/.zshrc" "$TMP/t51v-before.zshrc"
@@ -623,8 +522,6 @@ for T51_SHAPE in start-only end-only two-starts two-blocks; do
   expect_same_bytes "T51 environment ${T51_SHAPE}: setup's retired-alias step leaves it alone" "$TMP/t51v-before.zshrc" "$SB_T51V/.zshrc"
 done
 
-# A WELL-FORMED retired block goes exactly as it did: every other line, the blank
-# lines that separated the block from the user's text included, byte for byte.
 SB_T51W="$(new_sandbox)"
 printf '%s\n' 'export MINE_BEFORE=1' '' "$ALIAS_START" "alias claude='claude --dangerously-skip-permissions'" \
   "$ALIAS_END" '' 'export MINE_AFTER=1' > "$SB_T51W/.zshrc"
@@ -636,9 +533,6 @@ expect_same_bytes "T51 well-formed block: the user's lines come back byte for by
 T51W_ROW="$(report_row "$(t51_doctor "$SB_T51W")" "legacy .zshrc alias block")"
 expect_empty "T51 well-formed block: after the strip doctor has no retired-alias row" "$T51W_ROW"
 
-# A MARKER QUOTED IN A COMMENT IS NOT A BLOCK (F2): doctor reports none, setup
-# offers nothing, the rc keeps its bytes and its inode. The twin is the whole
-# block above, on the same extractors: a row, a question, a page line.
 SB_T51Q="$(new_sandbox)"; printf '%s\n' "# old installs wrote a '${ALIAS_START}' line here" >> "$SB_T51Q/.zshrc"
 cp "$SB_T51Q/.zshrc" "$TMP/t51q-before.zshrc"
 T51Q_INODE="$(t51_inode "$SB_T51Q/.zshrc")"
@@ -655,9 +549,6 @@ expect_absent "T51 quoted marker: …and asks nothing" "[y/N]" "$T51Q_SET"
 expect_same_bytes "T51 quoted marker: the rc is byte-identical" "$TMP/t51q-before.zshrc" "$SB_T51Q/.zshrc"
 expect_eq "T51 quoted marker: …and keeps its inode" "$T51Q_INODE" "$(t51_inode "$SB_T51Q/.zshrc")"
 
-# A NUL BYTE IN THE RC (F5): the rc is not text, and every door says so and
-# writes nothing, under /bin/bash and under the bash on PATH. Two rcs: a whole
-# retired block, and the unmarked alias line — each with a NUL in a user's line.
 t51_has_nul() { if LC_ALL=C tr -d '\000' < "$1" | cmp -s - "$1"; then printf 'no'; else printf 'yes'; fi; }
 for T51_SH in /bin/bash "$(command -v bash)"; do
   for T51_NSHAPE in block unmarked; do
@@ -682,20 +573,15 @@ for T51_SH in /bin/bash "$(command -v bash)"; do
   T51N_ROW="$(report_row "$(t51_env "$SB_T51N" "$T51_SH" "$DOCTOR_SH" </dev/null 2>&1)" "$DOCTOR_ROW_LABEL")"
   expect_contains "T51 NUL rc (${T51_SH}): doctor's claude() row says not text" "not text" "$T51N_ROW"
 done
-# The twin: the same rc without the NUL is read, and bionic's line in it named (a
-# bare line is never taken out).
 SB_T51NT="$(new_sandbox)"; printf '%s\n' "alias claude='claude --dangerously-skip-permissions'" 'export MINE=1' >> "$SB_T51NT/.zshrc"
 T51NT_SET="$(t51_setup "$SB_T51NT" legacy-alias y)"
 expect_contains "T51 NUL twin: the line with no NUL is read and named as bionic's" "outside bionic's markers" "$T51NT_SET"
 expect_eq "T51 NUL twin: …and the user's line after it stays" "1" "$(count_lines_equal "$SB_T51NT/.zshrc" 'export MINE=1')"
 
-# A DANGLING RC LINK names where it points.
 SB_T51L="$(new_sandbox)"; rm -f "$SB_T51L/.zshrc"; ln -s "$SB_T51L/dotfiles/zshrc" "$SB_T51L/.zshrc"
 T51L_SET="$(t51_setup "$SB_T51L" claude-proxy y)"
 expect_eq "T51 dangling rc: …and creates nothing there" "no" "$( [ -e "$SB_T51L/dotfiles/zshrc" ] && echo yes || echo no)"
 
-# AN RC THAT IS NO FILE, UNDER remove --all: the two retired-block items do
-# not call it "already clean"; they say it was not checked, and why.
 t51_item_lines() {  # <output> <item header> — the item's lines, header to the blank line after it
   local line inside=0
   while IFS= read -r line; do
@@ -704,7 +590,6 @@ t51_item_lines() {  # <output> <item header> — the item's lines, header to the
     printf '%s\n' "$line"
   done <<< "$1"
 }
-# t51_page_item: hoisted to tests/rc-item.prelude.sh (part 2 calls it)
 SB_T51D="$(new_sandbox)"; rm -f "$SB_T51D/.zshrc"; mkdir "$SB_T51D/.zshrc"; t51_page_item "$SB_T51D"
 T51D_ALL="$(printf 'y\n' | t51_env "$SB_T51D" bash "$REMOVE_SH" --all 2>&1)"
 for T51_HDR in "legacy shell alias block:" "bionic's environment settings:"; do
@@ -713,22 +598,13 @@ for T51_HDR in "legacy shell alias block:" "bionic's environment settings:"; do
   expect_contains "T51 rc a directory, remove --all: '${T51_HDR}' says the rc was not checked" "not checked" "$T51D_ITEM"
   expect_absent "T51 rc a directory, remove --all: '${T51_HDR}' does not call it already clean" "already clean" "$T51D_ITEM"
 done
-# The twin: a regular rc with neither block is already clean, on the same extractor.
 SB_T51DT="$(new_sandbox)"; t51_page_item "$SB_T51DT"
 T51DT_ITEM="$(t51_item_lines "$(printf 'y\n' | t51_env "$SB_T51DT" bash "$REMOVE_SH" --all 2>&1)" "legacy shell alias block:")"
 expect_contains "T51 rc a regular file, remove --all: the retired-alias item is already clean (the twin)" "already clean" "$T51DT_ITEM"
 
 section "wave-27 T55: the unmarked step removes only a line bionic wrote, whole"
-#
-# setup's and remove's unmarked retired-alias step takes a line out only when the whole
-# line, blanks and one trailing CR aside, is one bionic wrote (detect.sh's list). Any other
-# line `alias claude=.*dangerously-skip-permissions` matches — a user's comment, a second
-# command sharing the line, the user's own alias inside an `if` (a bash rc would then fail
-# `bash -n`) — is left byte for byte and named by its line NUMBER only, never its text, and
-# a read-only rc is never written through. Every run below is `t51_env`'s: `env -i`
-# with the four roots inside the sandbox, read back out of `env` here too.
+# The unmarked retired-alias step takes a line out only when the whole line is one bionic wrote; any other match is left byte for byte and named by number.
 
-# T55_EXACT: hoisted to tests/rc-item.prelude.sh (T66_ALIAS, which part 2 reads, is its value)
 SB_T55E="$(new_sandbox)"
 T55_ENV_OUT="$(t51_env "$SB_T55E" env)"
 for T55_VAR in HOME ZDOTDIR CLAUDE_CONFIG_DIR BIONIC_CLAUDE_HOME; do
@@ -738,7 +614,6 @@ for T55_VAR in HOME ZDOTDIR CLAUDE_CONFIG_DIR BIONIC_CLAUDE_HOME; do
   expect_ne "T55 fixture: ${T55_VAR} is not the real home" "$HOME" "$T55_VAL"
 done
 
-# The five doors every shape goes through, answered <answer>.
 t55_door() {  # <sandbox> <door> <answer>
   case "$2" in
     setup-only) printf '%s\n' "$3" | t51_env "$1" bash "$SETUP_SH" --only legacy-alias 2>&1 ;;
@@ -748,14 +623,11 @@ t55_door() {  # <sandbox> <door> <answer>
     rm-all)     printf '%s\n' "$3" | t51_env "$1" bash "$REMOVE_SH" --all 2>&1 ;;
   esac
 }
-# How many lines of <text> hold <needle>.
 t55_count() {  # <text> <needle>
   local line n=0
   while IFS= read -r line; do case "$line" in *"$2"*) n=$((n + 1)) ;; esac; done <<< "$1"
   printf '%s' "$n"
 }
-# The rc for a shape; setup --all gets bionic's own claude() block appended, so the
-# one other item on its page that writes this rc has nothing to do.
 t55_plant() {  # <file> <shape> <door>
   case "$2" in
     comment) printf '%s\n' 'export A=1' "# my note: never use ${T55_EXACT} again" 'export B=2' > "$1" ;;
@@ -766,8 +638,6 @@ t55_plant() {  # <file> <shape> <door>
   return 0
 }
 
-# THE THREE LOST-LINE SHAPES OF THE REVIEW: nothing offered, nothing removed, each
-# named once by line number (2), its text never printed.
 for T55_SHAPE in comment shared in-if; do
   for T55_DOOR in setup-only setup-all rm-payload rm-standalone rm-all; do
     SB_T55="$(new_sandbox)"; t55_plant "$SB_T55/.zshrc" "$T55_SHAPE" "$T55_DOOR"
@@ -788,12 +658,10 @@ for T55_SHAPE in comment shared in-if; do
     esac
   done
 done
-# The `if` shape still parses as bash afterwards.
 SB_T55B="$(new_sandbox)"; t55_plant "$SB_T55B/.zshrc" in-if setup-only
 expect_true "T55 in-if: the planted rc parses under bash -n (the positive)" bash -n "$SB_T55B/.zshrc"
 t55_door "$SB_T55B" setup-only y >/dev/null
 expect_true "T55 in-if: …and still parses after setup answered yes" bash -n "$SB_T55B/.zshrc"
-# doctor on each shape: one row, the line number, a hand fix, no route to setup.
 for T55_SHAPE in comment shared in-if; do
   SB_T55D="$(new_sandbox)"; t55_plant "$SB_T55D/.zshrc" "$T55_SHAPE" setup-only
   T55_DOC="$(t51_doctor "$SB_T55D")"
@@ -806,10 +674,7 @@ for T55_SHAPE in comment shared in-if; do
   expect_absent "T55 ${T55_SHAPE} (doctor): …and the line's text is not printed" "MYTOKEN" "$T55_DOC"
 done
 
-# THE EXACT LINE, in each shape bionic's own line can take on disk, through every door:
-# never taken out (the markers are the whole rule). Answered
-# yes, the rc is byte-identical and the line is named by its number as bionic's line
-# outside its markers, never by its text, and nothing is asked.
+# The exact line, in each shape it takes on disk, through every door: never taken out (the markers are the whole rule), named by number only, the rc byte-identical.
 t55_exact() {  # <file> <expected> <shape>
   case "$3" in
     line7)    printf '%s\n' 'export A=1' 'export B=2' '# three' 'export C=3' '' 'export D=4' "$T55_EXACT" 'export E=5' > "$1"
@@ -823,8 +688,7 @@ t55_exact() {  # <file> <expected> <shape>
 t55_exact_line() { case "$1" in line7) echo 7 ;; lastline) echo 2 ;; indented|crlf) echo 2 ;; nofinal) echo 1 ;; esac; }
 for T55_SHAPE in line7 indented crlf nofinal lastline; do
   for T55_DOOR in setup-only setup-all rm-payload rm-standalone rm-all; do
-    # setup --all appends its claude() block; on an rc with no final newline the
-    # fixture's own append would fuse with bionic's line, so that pair is not a shape.
+    # setup --all appends its claude() block; on an rc with no final newline that would fuse with bionic's line, so that pair is not a shape.
     [ "$T55_SHAPE:$T55_DOOR" = "lastline:setup-all" ] && continue
     SB_T55X="$(new_sandbox)"; t55_exact "$SB_T55X/.zshrc" "$TMP/t55x-unused" "$T55_SHAPE"
     [ "$T55_DOOR" = "setup-all" ] && printf '%s\n' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_LINE" "$RC_END_LIT" >> "$SB_T55X/.zshrc"
@@ -843,7 +707,6 @@ for T55_SHAPE in line7 indented crlf nofinal lastline; do
   done
 done
 
-# A FILE HOLDING BOTH: both stay, each named by its number and in its own words.
 for T55_DOOR in setup-only setup-all rm-payload rm-standalone rm-all; do
   SB_T55M="$(new_sandbox)"
   printf '%s\n' 'export A=1' "$T55_EXACT" 'export B=2' "${T55_EXACT}; export MYTOKEN=abc" > "$SB_T55M/.zshrc"
@@ -857,8 +720,7 @@ for T55_DOOR in setup-only setup-all rm-payload rm-standalone rm-all; do
   expect_absent "T55 both kinds (${T55_DOOR}): …never by its text" "MYTOKEN" "$T55M_OUT"
 done
 
-# A READ-ONLY RC: bionic's bare line is never taken out, so there is nothing to refuse:
-# nothing written, the inode kept, the line named as on a writable rc.
+# A read-only rc: bionic's bare line is never taken out, so nothing is written, the inode is kept.
 for T55_DOOR in setup-only rm-payload rm-standalone rm-all; do
   SB_T55R="$(new_sandbox)"; t55_exact "$SB_T55R/.zshrc" "$TMP/t55r-unused" line7
   cp "$SB_T55R/.zshrc" "$TMP/t55r-before"; chmod 444 "$SB_T55R/.zshrc"; T55R_INODE="$(t51_inode "$SB_T55R/.zshrc")"
@@ -870,10 +732,7 @@ for T55_DOOR in setup-only rm-payload rm-standalone rm-all; do
   expect_absent "T55 read-only (${T55_DOOR}): …never removed" "(the unmarked spelling)" "$T55R_OUT"
 done
 
-# THE FIRST INSTALLER'S LINE: e178aecc wrote `alias claude='<P> …'` with
-# P the path `command -v claude` gave on that machine, or empty. One template holds
-# it: P empty, or absolute, ending in the component `claude`, holding no white
-# space, quote, `$`, backquote or `;`. Anything else in its shape is left and named.
+# The first installer's line `alias claude='<P> …'`: P empty, or absolute, ending in `claude`, no whitespace, quote, `$`, backquote or `;`; anything else is left and named.
 t55_tpl() {  # <shape> — the line at line 2
   case "$1" in
     homebrew)  printf '%s' "alias claude='/opt/homebrew/bin/claude --dangerously-skip-permissions'" ;;
@@ -907,13 +766,7 @@ for T55_SHAPE in homebrew empty-p space relative claude2 dir-slash dollar flag t
   done
 done
 
-# THE LIST AND ITS STANDALONE COPY (F1): remove.sh carries detect.sh's functions
-# whole, name and body, and its copy of the loose pattern; a one-line mutant moves it.
-# A LATER DEFINITION SHADOWS THE PINNED ONE: a
-# second `name() {` appended to remove.sh wins at run time while the first still
-# matches the library. So every definition is read, and two or more print a line
-# no library text can equal: the pin goes red rather than reading the first.
-# fn_text: hoisted to tests/rc-item.prelude.sh (§T77 and §T78 in part 2 call it)
+# remove.sh carries detect.sh's functions whole; a second `name() {` appended to it wins at run time, so every definition is read and two or more print a line no library text equals.
 for T55_FN in bionic_legacy_alias_ours bionic_legacy_alias_lines bionic_line_numbers_words; do
   T55_LIB="$DETECT_SH"
   T55_A="$(fn_text "$T55_LIB" "$T55_FN")"
@@ -928,8 +781,6 @@ expect_true "T55 copies: the list mutant still parses" bash -n "$TMP/t55-remove-
 expect_ne "T55 copies: …and its list no longer matches the library's (the pin can go red)" \
   "$(fn_text "$DETECT_SH" bionic_legacy_alias_ours)" "$(fn_text "$TMP/t55-remove-mutant.sh" bionic_legacy_alias_ours)"
 
-# NOTE 8, THE PAGE: remove --all leaves a retired block whose markers do not pair
-# up off its page, as setup's page does; the twin, a whole block, is on it.
 SB_T55P="$(new_sandbox)"; printf '%s\n' "$ALIAS_START" 'export MINE=1' >> "$SB_T55P/.zshrc"
 T55P_OUT="$(t55_door "$SB_T55P" rm-all n)"
 SB_T55PT="$(new_sandbox)"; printf '%s\n' "$ALIAS_START" "$T55_EXACT" "$ALIAS_END" >> "$SB_T55PT/.zshrc"

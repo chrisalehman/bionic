@@ -1,49 +1,28 @@
 #!/bin/bash
-# Tests for hooks/patrol-revive.sh — THE PATROL SELF-HEAL.
-#
-# THE CONTRACT UNDER TEST. `stop_patrol_revive` (payload/scripts/lib/stop.sh), run by hooks/stop.sh
-# at every turn end of an engaged session on a bound open run: a watcher that died without a word is
-# said in one advisory line, once, and the turn is never refused for it. The registration rows hold
-# hooks/stop.sh on the Stop channel, runnable as the manifest names it.
-#
+# Tests for hooks/patrol-revive.sh, the patrol self-heal.
+# Contract: stop_patrol_revive (lib/stop.sh, run by hooks/stop.sh) says a watcher that died silently in one advisory line, once, and never refuses the turn.
 # Usage: bash tests/patrol-revive.test.sh
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-# The one bound-marker builder, for engage_marker below.
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
-# THE MERGED ENTRY POINT. This monitor is a FUNCTION —
-# `stop_patrol_revive` in payload/scripts/lib/stop.sh — and the process that runs it is
-# hooks/stop.sh. Every fixture below drives that process.
 HOOK="${BIONIC_PATROL_REVIVE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
 
-# HOOK_SRC: the library the TEXT-reading arms read, apart from the process HOOK drives, as in
-# tests/patrol-duties-gate.test.sh.
 HOOK_SRC="${BIONIC_PATROL_REVIVE_SRC_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh}"
-
-# expect_quiet/expect_block/expect_reason_names are suite-specific helpers (not owned names)
-# built on the framework's ok/no, which count every assertion.
 
 command -v jq >/dev/null 2>&1 || { echo "patrol-revive: jq absent — suite cannot run"; exit 1; }
 
-# THE SUITE IS NOT ALLOWED TO BE VACUOUS. Every silent-pass assertion below reads
-# "rc 0 and no stdout", which is exactly what a MISSING hook produces once the
-# shell's own 127 is discarded — so an absent or unparsable hook would turn most
-# of this file green over nothing. Prove the subject exists and parses before any
-# of it runs (.claude/rules/test-harness.md, "Anti-vacuity").
+# Anti-vacuity: an absent hook yields rc 0 and no stdout, so prove the hook exists and parses before any arm runs.
 [ -f "$HOOK" ] || { echo "patrol-revive: no hook at $HOOK — suite refuses to run"; exit 1; }
 bash -n "$HOOK" || { echo "patrol-revive: $HOOK does not parse — suite refuses to run"; exit 1; }
 
 SID="11111111-2222-3333-4444-555555555555"
 
-# fixture builders
-
-# pr_page <plan> <header lines, or ""> <event>... -> a page at 15 and its run's log, one line per event at
-# increasing instants: the log is where a run at 15 keeps its step, so the page holds its header alone.
+# pr_page <plan> <header lines, or ""> <event>... -> a page at 15 and its run's log; the log holds the step.
 pr_page() {
   local p="$1" h="$2" d i=0 e; shift 2
   d="${p%/*}"; case "$d" in */plans/*) d="${d%/plans/*}" ;; *) d="${d%/plans}" ;; esac
@@ -53,7 +32,6 @@ pr_page() {
   for e in "$@"; do i=$((i + 1)); printf 'run/v1|ev=%s|at=2026-10-04T00:%02d:00Z\n' "$e" "$i"; done > "$d/run.log"
 }
 
-# An engaged project bound to its own open plan: the one state in which the turn end reads the watch.
 make_env() {  # -> project dir on stdout
   local dir; dir=$(mktemp -d)
   mkdir -p "$dir/.bionic/tmp" "$dir/.bionic/docs/plans"
@@ -67,9 +45,6 @@ pr_iso() {  # <seconds ago> -> ISO-8601 Z
   date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# driving the hook
-
-# THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does (A-probe-2).
 PR_ERRFILE="$(mktemp)"
 HOOK_ERR_USER=""
 fire() {  # <cwd>
@@ -81,16 +56,7 @@ fire() {  # <cwd>
 
 section "Group 6: registration"
 
-# A hook with a suite, a run line and no registration is installed, green in its
-# own suite, and never fired.
-#
-# THE CHANNEL MOVED (bionic 1.4.0, task ADOPT). It was registered in the
-# governing skill's frontmatter, which is what made this monitor share the failure mode
-# it monitors: three of the four events that kill a Patrol also deregistered the hook,
-# silently and at the same moment. It is in hooks/hooks.json now and survives all four —
-# so BOTH halves are asserted, because either alone is a wall in the wrong place: a
-# lingering frontmatter entry would fire it twice per turn (the CLI does not deduplicate
-# across the two manifests), and a missing manifest entry would not fire it at all.
+# Both halves are asserted: a lingering frontmatter entry fires the hook twice per turn, a missing manifest entry not at all.
 if grep -q '\${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh' \
      "${BIONIC_HOOKS_DIR}/hooks.json"; then
   ok "28: hooks/hooks.json registers the hook, always on"
@@ -98,16 +64,7 @@ else
   no "28: the hook is not registered in hooks/hooks.json — it would never fire"
 fi
 
-# 29: THE ASSERTION THAT WOULD HAVE CAUGHT THIS. The manifest registers
-# this hook as a BARE PATH — `command: ${CLAUDE_PLUGIN_ROOT}/hooks/patrol-revive.sh`,
-# no interpreter — and that is exactly how the CLI's own hook runner invokes it: a
-# shell handed the literal path as the command, which requires the tracked file
-# itself to carry the execute bit. Every other assertion in this suite drives the
-# hook through `bash "$HOOK"`, which reads the file regardless of its mode bits and
-# would stay green even if the tracked file were not executable — the walk that
-# found this bug caught it by reproducing the registration exactly, and that is
-# what this assertion now does: a bare path handed to `sh -c`, matching
-# `sh -c ".../patrol-revive.sh"` verbatim.
+# A bare path handed to `sh -c`, as the CLI's runner does: the file needs the execute bit, which `bash "$HOOK"` hides.
 sh -c "$HOOK" <<< '{"hook_event_name":"Stop"}' >/dev/null 2>&1
 REGISTERED_RC=$?
 if [ "$REGISTERED_RC" -ne 126 ]; then
@@ -118,17 +75,8 @@ fi
 
 section "§WATCH-LOST — a watcher killed mid-run: the next turn end says so in one line, once, and starts another (AC-12.2)"
 
-# THE CONTRACT. hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory; a watcher killed from outside leaves
-# it saying watching over a dead process. The turn end runs hooks/stop.sh and hooks/watch.sh together,
-# in no fixed order. The new watcher's claim keeps the dead one's pid as `lost=`, so whichever hook
-# reads first, the stop wall prints one advisory line naming the dead watcher, and no later turn end
-# prints it again. It is a line, not a block: the turn end starts the new watcher itself, so there is
-# nothing for the model to do.
-# FIXTURE FIDELITY: make_env's engaged project, the real hooks/stop.sh process and the real
-# hooks/watch.sh, run on a Stop input as the platform hands it, its day cut to one pass by
-# BIONIC_WATCH_DEADLINE so it ends by itself. The dead watcher is a finished subshell's pid.
-# ANTI-VACUITY: the one-line rows count the line on the same stream where the control finds none
-# over a live watcher; the once-only rows run the turn end that printed it a second time.
+# The new watcher's claim keeps the dead pid as `lost=`, so whichever hook reads first, the stop wall prints one advisory line, once.
+# The dead watcher is a finished subshell's pid; BIONIC_WATCH_DEADLINE ends the real watcher after one pass.
 # fails-when: the turn end after a watcher's death prints nothing, prints it on a later turn end
 # again, refuses the turn, or leaves the record naming the dead watcher.
 WL_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
@@ -152,7 +100,6 @@ printf 'state=watching\npid=%s\nstart=%s\nat=%s\n' "$WL_LIVE" "$WL_START" "$(pr_
 fire "$WL"
 expect_eq "WL1 the control: over a live watcher the turn end says nothing of the watch" "0" "$(wl_lines)"
 
-# The stop wall reads first: the record still says watching over the dead process.
 WL=$(make_env); wl_dead "$WL"
 fire "$WL"; WL_OUT="$HOOK_OUT"; WL_RC=$HOOK_RC
 expect_eq "WL2 the stop wall first: one line says the watch stopped" "1" "$(wl_lines)"
@@ -165,7 +112,6 @@ case "$WL_STATE" in stopped*|'') no "WL3 …and the turn end's watcher took the 
 fire "$WL"
 expect_eq "WL4 the next turn end does not say it again" "0" "$(wl_lines)"
 
-# The watcher claims first: the record already names the new watcher when the stop wall reads.
 WL=$(make_env); wl_dead "$WL"; wl_watch "$WL"
 expect_contains "WL5 the watcher first: its claim keeps the dead watcher's pid" "lost=$WL_PID" "$(cat "$(wl_record "$WL")")"
 fire "$WL"
@@ -175,14 +121,7 @@ fire "$WL"
 expect_eq "WL7 …and the next turn end does not say it again" "0" "$(wl_lines)"
 kill "$WL_LIVE" 2>/dev/null
 
-# the header's own honesty about its backstop
-#
-# The retired sentence claimed the CLI overrides this hook "after 8 consecutive blocks".
-# It cannot: `stop_hook_active` guarantees exactly one block per turn and the re-entry
-# always passes, so the blocks are never consecutive and that override can never engage
-# here. A limit accepted against a safety net that does not exist is the thing this pin
-# exists to keep out — asserted as a PAIR, so the absence rests on an extractor proven to
-# find text in this file.
+# The header must not claim a backstop limit that cannot engage (stop_hook_active gives one block per turn); asserted as a pair so the absence rests on a proven extractor.
 if grep -q 'never consecutive' "$HOOK_SRC"; then
   ok "39: the header states why the CLI's consecutive-block override cannot engage here"
 else
