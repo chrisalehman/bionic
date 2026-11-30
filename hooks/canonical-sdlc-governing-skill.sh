@@ -26,18 +26,21 @@ set -u
 
 BIONIC_INPUT=$(cat)
 GS_NOTHING=""; [ -n "$BIONIC_INPUT" ] || GS_NOTHING=1
-TOOL=$(echo "$BIONIC_INPUT" | jq -r '.tool_name // empty' 2>/dev/null) || GS_NOTHING=1
+_gs_r=$(printf '%s' "$BIONIC_INPUT" | jq -j '[.tool_name, .hook_event_name, .session_id, (.tool_input.file_path?)]
+  | map(. // "" | tostring) | join("\u001f")' 2>/dev/null) || GS_NOTHING=1
+TOOL="${_gs_r%%$'\037'*}"; _gs_r="${_gs_r#*$'\037'}"
 
 # PreToolUse is the wall. PostToolUse|Write is the bind arm: a new plan is an open run only
 # once the tool has written it. An absent event reads as the wall.
-EVENT=$(echo "$BIONIC_INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null)
+EVENT="${_gs_r%%$'\037'*}"; _gs_r="${_gs_r#*$'\037'}"
+GS_SID="${_gs_r%%$'\037'*}"
 
 case "$TOOL" in
   Write|Edit) ;;
   *) [ -n "$GS_NOTHING" ] || exit 0 ;;
 esac
 
-FILE_PATH=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
+FILE_PATH="${_gs_r#*$'\037'}"
 if [ -z "$FILE_PATH$GS_NOTHING" ]; then
   exit 0
 fi
@@ -92,6 +95,19 @@ fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$GS_NOTHING" ] || exit 0; loader_fail_closed "canonical-sdlc-governing-skill"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+# The tool's home, whose files only the tool writes.
+# shellcheck source=/dev/null
+. "$BIONIC_LIB/seal.sh"
+# Unengaged where the session runs: after the tool only a Write under a docs, plans or incidents folder can bind; before
+# it a write is judged only under its artifact's engaged root, or in the seal's home.
+if [ -z "$GS_NOTHING" ] && ! bionic_engaged_raw; then
+  if [ "$EVENT" = PostToolUse ]; then
+    case "$TOOL:$FILE_PATH" in Write:*/docs/*|Write:*/plans/*|Write:*/incidents/*) ;; *) exit 0 ;; esac
+  else
+    case "$FILE_PATH" in *"$SEAL_HOME_NAME"*) ;; *)
+      engaged_session "$(project_root "$(dirname "$FILE_PATH")")" "$(session_id "$GS_SID" 2>/dev/null)" || exit 0 ;; esac
+  fi
+fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/refuse.sh"
 # shellcheck source=/dev/null
@@ -110,9 +126,6 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$GS_NOTHING" ] || exit 0; loader_fai
 . "$BIONIC_LIB/units.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/write-gate.sh"
-# The tool's home, whose files only the tool writes.
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/seal.sh"
 [ -z "$GS_NOTHING" ] || { bionic_nothing_to_read governing-skill; exit $?; }
 
 # _gs_refuse <key> [<fact>...] — refuse in lib/write-gate.sh's words, for this artifact.
@@ -120,6 +133,9 @@ _gs_refuse() { write_gate_refuse "$1" "$BASENAME" "$FILE_PATH" "${@:2}"; }
 
 # The context in one call. Engagement is asked of the artifact's own root, not this cwd's.
 bionic_context 2>/dev/null || exit 0
+
+# THE DEADLINE (lib/context.sh), on PreToolUse alone: only it can refuse.
+if [ "$EVENT" != "PostToolUse" ] && bionic_judged; then bionic_deadline_arm guard bionic_deadline_refuse write write "write it again"; fi
 
 # ---------- THE MEMORY-STORE ARM ----------
 #
@@ -444,7 +460,7 @@ _gs_page() {
   [ -z "$GS_PAGE" ] || return 0
   GS_PAGE="$(mktemp "${TMPDIR:-/tmp}/bionic-page.XXXXXX")" || GS_PAGE=""
   [ -n "$GS_PAGE" ] || _gs_refuse no-temp-file
-  trap 'rm -f "$GS_PAGE"' EXIT
+  trap 'rm -f "$GS_PAGE"; bionic_deadline_stop' EXIT
   printf '%s\n' "$CONTENT" > "$GS_PAGE"
   GS_HEADER="$(plan_read_header "$GS_PAGE")" || GS_HEADER=""
 }

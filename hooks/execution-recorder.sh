@@ -67,6 +67,7 @@ fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_open "execution-recorder"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+bionic_engaged_raw || exit 0
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/root.sh"
 # shellcheck source=/dev/null

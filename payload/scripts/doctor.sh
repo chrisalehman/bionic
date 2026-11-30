@@ -523,16 +523,16 @@ for _wall in $BIONIC_WALL_HOOKS; do
   esac
 done
 
-# The timed hooks whose program starts, at this machine's cost, pass their limit less 3 s. Measured once.
+# The timed hooks whose program starts, at this machine's cost, pass their deadline (lib/ceilings.sh). Measured once.
 START_COST_US="$(bionic_check_start_cost_us)"
 START_COST_TEN=""; START_ROWS=""; START_SLOW=0
 if [ -n "$START_COST_US" ]; then
   START_COST_TEN="$(( (START_COST_US + 50) / 100 ))"; START_COST_TEN="$(( START_COST_TEN / 10 )).$(( START_COST_TEN % 10 ))"
-  while IFS='|' read -r _sw_name _sw_starts _sw_limit _sw_secs; do
+  while IFS='|' read -r _sw_name _sw_starts _sw_limit _sw_secs _sw_left; do
     [ -n "$_sw_name" ] || continue
     START_SLOW=$((START_SLOW + 1))
     START_ROWS="${START_ROWS}$(_doctor_native_row "$DOCTOR_BAD" "slow-wall" "—" \
-      "${_sw_name}: ${_sw_starts} starts take ${_sw_secs} s, its ${_sw_limit} s limit leaves $((_sw_limit - 3)) s")"$'\n'
+      "${_sw_name}: ${_sw_starts} starts take ${_sw_secs} s, its ${_sw_limit} s limit leaves ${_sw_left} s")"$'\n'
     fix "${_sw_name} would overrun its ${_sw_limit} s limit at ${START_COST_TEN} ms a start → find what taxes starts here and exclude it"
   done <<<"$(bionic_check_slow_walls "$START_COST_US")"
 fi

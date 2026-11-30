@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/run.test.sh — the test runner obeys the user's order.
-# §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift` ends it, and an order only the log holds stops it the same.
+# §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift <words>` ends it, and an order only the log holds stops it the same. Words no prompt the user typed holds give and lift nothing.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
 # Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row and the BIONIC_HELD it saw.
 
@@ -62,6 +62,14 @@ rt_run() {
     OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh 2>&1)"; RC=$?
   fi
 }
+# rt_said <words>... -> each a prompt the user typed in the session's transcript, beside the load record lib/said.sh asks.
+rt_said() {
+  local d t
+  d="$TMPROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$W")"
+  mkdir -p "$d"; [ -s "$d/$SID.jsonl" ] || cat "$REPO/tests/fixtures/transcript-move/frame.jsonl" > "$d/$SID.jsonl"
+  [ -f "$W/.bionic/tmp/loaded-$SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$W" > "$W/.bionic/tmp/loaded-$SID.state"
+  for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$REPO/tests/fixtures/transcript-move/typed.jsonl" >> "$d/$SID.jsonl"; done
+}
 rt_order() { bash "$REPO/payload/scripts/reader.sh" "$P" order | sed -nE 's/^(order|said)=//p' | paste -sd'|' -; cksum < "$P"; }
 rt_runs() { if [ -f "$W/ran.log" ]; then wc -l < "$W/ran.log" | tr -d ' '; else printf '0'; fi; }
 
@@ -70,7 +78,10 @@ expect_eq "O0 the world's plan is the session's bound run" "plan=$P" "$(grep '^p
 WORDS="no suites until I say"
 
 RT_SUM="$(cksum < "$P")"
-rt_poke order "$WORDS"
+rt_said; rt_poke order 'words nobody typed here'
+expect_eq "O7 AC-5.1 order words no prompt the user typed holds are refused (exit 1), naming the miss, and no order stands (O1 reads one through the same reader)" \
+  "1|miss|none" "$RC|$(printf '%s\n' "$OUT" | grep -q 'stand in no prompt the user typed' && echo miss)|$(rt_order | head -1)"
+rt_said "$WORDS"; rt_poke order "$WORDS"
 expect_eq "O1 order '<words>' records the order (exit 0), the reader's standing order with the words, the plan's sum unchanged" \
   "0|given|$WORDS
 $RT_SUM" "$RC|$(rt_order)"
@@ -84,8 +95,11 @@ expect_eq "O3 a shell with no session key is refused the same (exit 1)" "1" "$RC
 expect_contains "O3b …with the same words" "$WORDS" "$OUT"
 expect_eq "O3c …and the suite never ran" "0" "$(rt_runs)"
 
-rt_poke order lift
-expect_eq "O4 order lift ends it (exit 0): no order stands, the plan's sum unchanged" "0|none
+rt_poke order lift 'an agent wrote this'
+expect_eq "O8 AC-5.1 a lift on words no prompt the user typed holds is refused (exit 1), and the order stands" \
+  "1|given|$WORDS" "$RC|$(rt_order | head -1)"
+rt_said 'lift the order now'; rt_poke order lift 'lift the order now'
+expect_eq "O4 order lift on the user's words ends it (exit 0): no order stands, the plan's sum unchanged" "0|none
 $RT_SUM" "$RC|$(rt_order)"
 
 rt_run
