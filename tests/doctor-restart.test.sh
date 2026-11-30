@@ -8,10 +8,9 @@
 # content prints nothing whatever its mtime says, and no record, no session file or another cwd is silent. The tick
 # prints its own session's line from the same reader (`doctor.sh --restart-lines`).
 #
-# Hermetic: a fixture project with its own .bionic/, the "live" session being this test's own pid, the plugin tree a
-# fixture git repository named by a fixture installed_plugins.json. Records are written by `write_record` and once
-# (MAN-9) by the real start hook. project_root canonicalises through `pwd -P` (macOS /tmp is /private/tmp), so cwd and
-# `root=` use PROJ_REAL. No `printf | grep -q` below (tests/assert-helper-race.test.sh).
+# Hermetic: a fixture project, the "live" session being this test's own pid, the plugin tree a fixture git repository
+# named by a fixture installed_plugins.json. project_root canonicalises through `pwd -P` (macOS /tmp is /private/tmp), so
+# cwd and `root=` use PROJ_REAL. No `printf | grep -q` below (tests/assert-helper-race.test.sh).
 #
 # Usage: bash tests/doctor-restart.test.sh
 
@@ -42,7 +41,6 @@ SID_LIVE="fixture-${LIVE_PID}"
 REC="${PROJ}/.bionic/tmp/loaded-${SID_LIVE}.state"
 
 
-# The plugin tree: one file of each of the four loaded classes in a real repository (`is_repo`); `git init` suffices.
 make_plugin_tree() {  # [<dir>] -> dir on stdout (physical)
   local dir="${1:-}"
   if [ -n "$dir" ]; then mkdir -p "$dir"; else dir="$(mktemp -d -p "$TMP")"; fi
@@ -61,7 +59,6 @@ sha_line() {  # <file> -> its sha256
   printf '%s' "${out%% *}"
 }
 
-# The load record in the writer's shape (ss_load_record): root=, commit= when given, started=, `<sha256> <path>` sorted.
 REC_STARTED="2026-08-27T14:00:00Z"
 write_record() {  # <sid> <tree> [<commit>] -> PROJ/.bionic/tmp/loaded-<sid>.state
   local sid="$1" tree="$2" commit="${3:-}" p
@@ -82,7 +79,7 @@ write_installed_plugins() {  # <installPath> [<lastUpdated>]
     > "${CHOME}/plugins/installed_plugins.json"
 }
 
-BEFORE_MS=1788000000000    # 2026-08-27T13:00:00Z, before every fixture mtime below
+BEFORE_MS=1788000000000
 write_session() {  # <pid> <cwd>
   jq -nc --arg cwd "$2" --argjson pid "$1" --argjson started "$BEFORE_MS" \
     '{pid:$pid, sessionId:("fixture-" + ($pid|tostring)), cwd:$cwd, startedAt:$started, status:"busy"}' \
@@ -143,7 +140,7 @@ section "Section 3: no session file for this cwd — silent"
 TREE2="$(make_plugin_tree)"
 write_installed_plugins "$TREE2"
 write_record "$SID_LIVE" "$TREE2"
-printf 'moved\n' > "$TREE2/skills/demo/SKILL.md"   # a content move that WOULD fire the row
+printf 'moved\n' > "$TREE2/skills/demo/SKILL.md"
 mv "${CHOME}/sessions/${LIVE_PID}.json" "${TMP}/session.parked"
 OUT3="$(run_doctor)"
 mv "${TMP}/session.parked" "${CHOME}/sessions/${LIVE_PID}.json"
@@ -158,7 +155,7 @@ section "Section 4: a session file for ANOTHER cwd is ignored"
 ELSEWHERE="${TMP}/elsewhere"
 mkdir -p "$ELSEWHERE"
 ELSEWHERE_REAL="$(cd "$ELSEWHERE" && pwd -P)"
-write_session "$LIVE_PID" "$ELSEWHERE_REAL"   # the content move above WOULD fire the row
+write_session "$LIVE_PID" "$ELSEWHERE_REAL"
 OUT4="$(run_doctor)"
 
 expect_match "8a: doctor ran its PROJECT section" "*PROJECT*" "$OUT4"
@@ -200,7 +197,7 @@ expect_match "MAN-2 AC-1.3 a skill's content moved: the row names skills" \
 expect_eq "MAN-2d …one line" "1" "$(count_of "restart needed" "$TICK52")"
 expect_no_match "MAN-2e only the class that moved is named" "*restart needed*pid ${LIVE_PID} — skills, *" "$OUT52"
 
-printf 'skill\n' > "$TREE5/skills/demo/SKILL.md"     # the recorded content back (a new mtime)
+printf 'skill\n' > "$TREE5/skills/demo/SKILL.md"
 OUT53Q="$(run_doctor)"
 expect_match "MAN-3a the content back, the mtime new: PROJECT printed" "*PROJECT*" "$OUT53Q"
 expect_no_match "MAN-3b …and no restart row" "*restart needed*" "$OUT53Q"
@@ -264,7 +261,7 @@ OUT59="$(run_doctor)"
 expect_match "MAN-9 …and a command edited after it names commands" "*restart needed*pid ${LIVE_PID} — commands changed since load*" "$OUT59"
 
 # MAN-10: a session that loaded an installed version dir restarts into the dir the registry now names; one running a
-# checkout in place (commit=) restarts into the same checkout.
+# checkout in place restarts into the same checkout.
 CACHE="${TMP}/cache/bionic/bionic"
 OLD="$(make_plugin_tree "$CACHE/1.0.0")"
 NEW="$(make_plugin_tree "$CACHE/1.1.0")"

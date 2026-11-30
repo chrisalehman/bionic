@@ -7,8 +7,7 @@
 #   §MUTANT  one arm taken out of a copy of proof.sh: without the check suite's arm every merge owes; without the
 #            promoted records' arm only the 1.23.0 merge does.
 #
-# Real merges carry every path a release touched, which a commit built from the code's own list cannot. Live tier,
-# read-only: a scratch repository borrows this one's objects by alternates.
+# Live tier, read-only: a scratch repository borrows this one's objects by alternates.
 #
 # Usage: bash tests/door-cover.test.sh
 
@@ -60,7 +59,6 @@ dc_real() {
 
 section "§REAL: the judge reads each real release merge as release"
 
-# A reader that cannot see this repository is a failure, never a skip.
 expect_eq "(r) the scratch reader holds this repository's own head, so an absent merge is absent from this history" \
   "commit" "$( [ -n "$DC_HEAD" ] && git -C "$DC_R" cat-file -t "$DC_HEAD" 2>/dev/null)"
 DC_I=0
@@ -83,7 +81,7 @@ dc_mutant() {
   local out="$WORLD_ROOT/lib-$1/proof.sh"
   cp -R "${DC_PROOF%/*}" "${out%/*}" && sed "$2" "$DC_PROOF" > "$out" && ! cmp -s "$DC_PROOF" "$out" && printf '%s' "$out"
 }
-# dc_changed <copy> -> the number of lines the copy adds against proof.sh (diff exits 1 on a difference).
+# dc_changed <copy> -> the number of lines the copy adds against proof.sh.
 dc_changed() { diff "$DC_PROOF" "$1" | /usr/bin/grep -c '^>'; return 0; }
 # dc_classes <copy> <path> -> `in` or `out`: the copy's release set.
 dc_classes() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_release_path "$2" && echo in || echo out' _ "$1" "$2"; }
