@@ -1,117 +1,29 @@
 #!/bin/bash
 set +x +v
 # tests/lib/name-scan.sh <list path> — this project's release-time name scan.
+# <list path> is a private list, one entry per line, kept outside every git checkout. Blank lines and lines starting with `#` are
+# skipped but still counted, so an entry is named by its line number. Entries are fixed strings, matched case-insensitively (both
+# sides UTF-8 decoded and Unicode case-folded) and trimmed of perl's \s at both ends. Between two words of an entry lies a gap: horizontal
+# white space on one line, or a side, exactly one line break, a side, each side any mix of white space, at most 24 symbols and at most
+# three markup tags. The scan runs in the checkout it is started from.
 #
-# <list path> is a private list, one entry per line, kept OUTSIDE every git checkout (a list in
-# a checkout would itself ship). Blank lines and lines starting with `#` are skipped but still
-# counted, so an entry is named by its line number in the list. Each line is read as the scan
-# will use it: a leading byte-order mark is removed, every white space character perl's \s
-# knows (a space, a tab, a carriage return, a Unicode space) is stripped at both ends, and a
-# line empty after that is skipped (counted, not an entry). Entries are fixed strings, matched
-# case-insensitively: both sides are decoded as UTF-8 (a malformed byte becomes U+FFFD) and Unicode case-folded, whatever the
-# caller's locale. The one exception is an entry's own white space:
-# between two of its words lies a GAP, and a gap matches when it is EITHER
-# horizontal white space on one line (spaces, tabs, the Unicode spaces) OR a side, exactly ONE
-# line break (LF, CR LF, CR, VT, FF, NEL, LS or PS), a side. A side is any mix of horizontal
-# white space, at most 24 symbols (a character that is neither a letter, a digit nor white space:
-# quotes, a backslash, `+`, `#`, `/`, `*`, `>`, `-`, `;`, brackets and the rest) and at most
-# three markup tags (`<`, at most 200 characters with no `<`, `>` or line break, `>`), read ANY
-# way that fits: a `<` may be a symbol or open a tag. The gap is exactly what lies between the
-# two words, so a word's own symbols (`(word`, `c++`) belong to the word and never count against
-# a side. So a name of two words is found where prose, a comment, a commit body, a string
-# continued on the next line, a quoted patch line or markup wraps between them. White space is
-# never optional (the words run together are another entry), a blank line between the words is
-# no wrap, and symbols between two words on ONE line are no match. The scan runs in the
-# checkout it is started from.
+# It reads what a push of <base>..<head> would publish, never the working files: the head's blobs and path names, every object the
+# range introduces, each commit's message and identities, and every tag at a commit in the range or at the head. An object it cannot
+# read refuses the run. BIONIC_CHECK_BASE and BIONIC_CHECK_HEAD pick the range; the head defaults to HEAD and the base to the newest tag
+# reachable from the head that does not point at it (none: the whole history).
 #
-# WHAT IT READS is what a push of <base>..<head> would publish, never the working files:
-#   - every blob in the tree at the head, as bytes (a binary file, a file marked `-diff` or
-#     `binary`, and a symlink, whose blob is its target text), and every path name there;
-#   - every object the range introduces: each blob (a file added and deleted inside the range
-#     among them) and each path name a commit adds, changes or deletes;
-#   - each commit in the range: its message, and its author's and committer's name and email;
-#   - every tag that points at a commit in the range or at the head: its name, and for an
-#     annotated tag its message and its tagger, and those of every tag object a nested tag
-#     passes through on its way to the commit.
-# Objects are read as a push sends them: GIT_NO_REPLACE_OBJECTS is set, so a commit or a blob
-# "fixed" locally by `git replace` is read as the original.
-# BIONIC_CHECK_BASE and BIONIC_CHECK_HEAD pick the range; the head defaults to HEAD and the
-# base to the newest tag reachable from the head that does not point at the head itself, so a
-# release already tagged is scanned as <previous tag>..<head> (no such tag: the whole history).
-# NOTHING IS SKIPPED: an object the scan cannot read refuses the run (exit 2).
+# One pass: a single matcher (MATCHER, perl) tests every record against every entry at once, and only a record that passes is searched
+# entry by entry. Before the real scan the same function runs over a throwaway repository that holds every entry at every site the scan
+# reads, so a clean result has power; an entry not found there refuses the run.
 #
-# ONE PASS. Everything above is read once, by one matcher (MATCHER, a program for the perl the
-# PATH names, which the power check proves able: macOS awk ends a string at a NUL byte and stops
-# on a malformed UTF-8 one, and BSD grep misses a folded match after a NUL). A record is tested
-# against every entry at once, by a pattern that admits every gap the rule admits and a few it
-# does not; only a record that passes is searched entry by entry, in the same folded text, and
-# there each place is held to the rule exactly before it is a hit. tests/name-scan.test.sh
-# holds the scan to a reference matcher written from the rule alone, over 5,000 generated cases.
-#
-# WHAT IS STILL MISSED: text not in UTF-8, in file contents as in messages (a UTF-16 file, a
-# Latin-1 non-ASCII name, a commit with another `encoding`), compressed or otherwise encoded
-# text, an NFD form of an NFC entry, `mergetag` and `gpgsig` headers, notes and branch names,
-# and a name broken deliberately (inside a word, by a zero-width character). At a wrap: a blank
-# line or any two breaks (a paragraph, a git subject and its body, LF then CR), a hyphen
-# breaking a word, a side that no reading fits into 24 symbols and three tags, a tag of more
-# than 200 characters or one that spans a line break, a letter or a digit outside a tag (`rem`,
-# a JSON `\n` escape, `&nbsp;`), and symbols with no line break (`mxv9, plover` on one line).
-#
-# A CLEAN RESULT MUST HAVE POWER. Before the real scan, the same function runs over a
-# throwaway repository built with git's plumbing, which holds every entry at every site the
-# scan reads: a text blob (in upper case), a binary blob, a symlink target and a path name at
-# the head, and five text blobs holding each entry wrapped, one per branch of the construction
-# (each run of white space inside it a tab, CR LF and blanks; symbols around a line break; a
-# tag on each side of one; a break then a `<` that is a symbol, a `>` later on the line; four
-# tags of symbols alone, read as three tags and three symbols); a path and a blob (in lower
-# case) that exist only
-# inside the range; a commit message; an author name, an author email, a committer name and a
-# committer email; a tag name and a tag message. An entry not found at any of them refuses the
-# run (exit 2). An entry git cannot hold at a site is not planted there: one with a byte no ref
-# name may hold (a space, `~^:?*[\`, a control byte, `..`, `@{`, `//`, `/.`, `./`, `.lock/`)
-# at the tag name, and one holding `<` or `>` at the four people sites; such a site cannot
-# publish that entry either.
-#
-# NO ENTRY IS EVER PRINTED OR WRITTEN, and none is a word of any command line or a variable
-# of any child's environment: entries reach the matcher and git by file descriptor or stdin,
-# written by the builtin printf. A hit is `HIT entry=<line number> at <where>`, and <where> is
-# numbers and object ids alone, never text from the repository (the lines under a blob's hits,
-# below, print a path or a branch only when the batch pattern finds no entry in it):
-#   blob <sha12> line <n>     <n> is the count of newlines before the match plus one (the line
-#                             the match starts on), in a binary blob as in a text one
-#   path #<n>                 the path's 1-based position in `git ls-tree -r --name-only` order
-#                             at the head
-#   path in commit <sha12>    a path only the range holds, at the first commit that names it
-#   commit <sha12> message | author | committer
-#   tag <sha12>               the tag object, or the commit a lightweight tag names
-# UNDER A BLOB'S HITS, WHERE IT CAME FROM AND ITS FIX: one line
-#   `  in commit <sha12> path <p>`, the range commit that first brought the blob at <p> (`git log
-#   --raw`, oldest first), else the head, whose tree holds it; then, when the head's tree holds
-#   the blob, `  fix: take the hit out of <p>, …`, and when it does not, the blob lives in history
-#   alone and no commit removes it: `  rewrite: git filter-branch --tree-filter '<take the
-#   hit out of <p>>' -- <sha12>^..<branch> && …`, over the whole branch when <sha12> is a root
-#   commit. <branch> is
-#   BIONIC_CHECK_BRANCH, else the head's own branch when the head names one, else the slot
-#   `<branch>`. <p> is printed bare, or quoted with octal escapes when it holds a byte outside
-#   printable ASCII, and never when it may hold an entry (the batch pattern finds one in it): then
-#   `#<n>`, its position at the head, or `withheld (it holds an entry)`. A branch name that may hold
-#   an entry is the slot too.
-# Records are split on NUL or by length, never on a byte a path or a message can hold. The
-# first command turns tracing off; BASH_ENV and ENV are unset so nothing this starts reads
-# them, every git trace variable is unset as a second line of defence, and so are the perl
-# variables that would load a debugger or a module into the matcher. The throwaway
-# lives in a temp directory removed on exit; HUP, INT and TERM end the run once the command then
-# running has finished, so no child writes into the tree after it is removed, and the removal
-# ignores the three, so a signal to the whole process group cannot stop it half done. Exit 0 clean (an empty list prints `entries=0`),
-# 1 a hit, 2 a refusal.
-#
-# bash 3.2 (ADR-001) and the perl macOS ships. Not part of the shipped plugin.
+# No entry is ever printed or written, and none is a word of any command line or of a child's environment: entries reach the matcher
+# and git by file descriptor or stdin. A hit is `HIT entry=<line number> at <where>`, <where> being numbers and object ids alone.
+# Exit 0 clean (an empty list prints `entries=0`), 1 a hit, 2 a refusal.
 unset BASH_ENV ENV
 set -u -o pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM \
   GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE
 # second line of defence: no entry is in any argv, but a trace file the caller's environment names
-# would still record what git does see (a ref name the power check plants, for one)
 for v in $(compgen -e); do case "$v" in GIT_TRACE*) unset "$v" ;; esac; done
 # a caller's perl debugger or module path would run inside the matcher, which holds every entry
 unset PERL5OPT PERL5LIB PERLLIB PERL5DB PERLDB_OPTS
@@ -120,13 +32,10 @@ export GIT_NO_REPLACE_OBJECTS=1
 export LC_ALL=C
 
 # stop is the status a caught HUP, INT or TERM leaves; the run ends at the next checkpoint, after
-# the command running then (and every child it started) has finished
 stop=""
 checkpoint() { [ -z "$stop" ] || exit "$stop"; }
 refuse() { checkpoint; echo "name-scan: $*" >&2; exit 2; }
 
-# the matcher
-#
 # perl -e "$MATCHER" <list fd> <head paths> <range log> <tags> <object count> <head tree> <context>,
 # objects on stdin from `git cat-file --batch`. The list fd holds `<line number>\0<entry>\0` pairs;
 # <head tree> is `git ls-tree -r -z` at the head; <context> holds `head <sha>`, `branch <name>` and
@@ -377,8 +286,6 @@ entries_stream() {
   while [ "$i" -lt "${#ENTRIES[@]}" ]; do printf '%s\0%s\0' "${NUMS[$i]}" "${ENTRIES[$i]}"; i=$((i + 1)); done
 }
 
-# the one scan: everything a push of <base>..<head> publishes, in one matcher pass
-#
 # scan_repo <repo> <base sha or ""> <head sha> <work dir> [<branch>] — prints the HIT lines, and under
 # a blob's hits where it came from and its fix, a rewrite naming <branch>; exit 0 none,
 # 1 found, 2 a refusal (the matcher says what it could not read). The work dir holds only what
@@ -387,29 +294,18 @@ scan_repo() {
   local repo="$1" base="$2" head="$3" w="$4" branch="${5:-}" n
   mkdir -p "$w" || return 2
   git -C "$repo" ls-tree -r -z --name-only "$head" 2>/dev/null > "$w/paths" || return 2
-  # where a hit came from: the head's tree with its ids, and the head, the branch a
-  # rewrite runs over and the root commits, below which a rewrite cannot start
   git -C "$repo" ls-tree -r -z "$head" 2>/dev/null > "$w/tree" || return 2
   { printf 'head %s\n' "$head"
     [ -z "$branch" ] || printf 'branch %s\n' "$branch"
     git -C "$repo" rev-list --max-parents=0 "$head" 2>/dev/null | sed 's/^/root /'; } > "$w/context" || return 2
-  # every path a range commit adds, changes or deletes, oldest commit first, merges against
-  # each parent; `-z --raw` gives `<sha>\0` then `:<modes ids status>\0<path>\0` pairs
   git -C "$repo" -c log.showSignature=false log -z --raw --no-abbrev --no-color --format=%H \
     --diff-merges=separate --root --no-renames --reverse "$head" ${base:+"^$base"} -- 2>/dev/null > "$w/log" || return 2
   git -C "$repo" rev-list "$head" ${base:+"^$base"} 2>/dev/null > "$w/range" || return 2
   { cat "$w/range" && printf '%s\n' "$head"; } > "$w/commits" || return 2
-  # every tag that points at a commit in the range or at the head: `<sha> <type> <ref>`; a ref
-  # name holds no space or newline (git check-ref-format)
   git -C "$repo" for-each-ref --format='%(objecttype) %(objectname) %(refname) %(*objectname)' refs/tags \
     2>/dev/null > "$w/refs" || return 2
   awk 'FILENAME == ARGV[1] { c[$1] = 1; next }
        { p = ($1 == "tag") ? $4 : $2; if (p in c) print $2, $1, $3 }' "$w/commits" "$w/refs" > "$w/tags" || return 2
-  # the objects: every blob at the head, every commit and blob the range introduces (the type
-  # filter drops every commit but the tip, so the commits come from the range list), every tag
-  # object in the tag list and every tag object a nested one names on its way to the commit
-  # (rev-list lists each tag of the chain; every commit it reaches is the head's, so `--not`
-  # the head leaves the tags alone)
   { git -C "$repo" ls-tree -r --format='%(objectmode) %(objecttype) %(objectname)' "$head" 2>/dev/null \
       | awk '$2 == "blob" { print $3 }' &&
     git -C "$repo" rev-list --objects --no-object-names --filter=object:type=blob "$head" ${base:+"^$base"} 2>/dev/null &&
@@ -424,8 +320,6 @@ scan_repo() {
   [ "$1" -eq 0 ] || return 2
   return "$2"
 }
-
-# the throwaway: every entry at every site, built with git's plumbing
 
 # pg <args> — git on the throwaway, with no hook to run
 pg() { git -C "$PW" -c core.hooksPath=/dev/null "$@" 2>/dev/null; }
@@ -447,8 +341,6 @@ ref_ok() {
 ident_ok() { case "$1" in *[\<\>]*) return 1 ;; esac; return 0; }
 
 # wrapped_entries <title> <break> [<after>] — <title> and each entry on its own line, every run of
-# blanks inside it made <break> and <after> after it: a scan that lost the branch of the
-# construction <break> needs would miss it (the builtin printf; no entry is a word of any command)
 wrapped_entries() {
   local i=0 e sp=' ' br="$2"
   printf '%s\n' "$1"
@@ -570,8 +462,6 @@ prove_power() {
   refuse "the entry on line $n of the list is not found at its ${miss##*$tab} in the throwaway; the scan has no power"
 }
 
-# main
-
 LIST="${1:-}"
 [ -n "$LIST" ] || refuse "usage: name-scan.sh <list path> (a list kept outside every git checkout)"
 [ -f "$LIST" ] && [ -r "$LIST" ] || refuse "the list is missing or unreadable"
@@ -602,10 +492,8 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$LIST"
 if [ "${#ENTRIES[@]}" -eq 0 ]; then echo "entries=0"; exit 0; fi
 
-# the scan decides the locale: a UTF-8 one for itself, so the power check's upper-case plant
-# changes the case of a non-ASCII letter too and the plant proves the matcher folds it. The
-# matcher folds without a locale, so a machine with none is scanned all the same; there the
-# upper-case plant proves the fold of ASCII letters only.
+# the scan decides the locale: a UTF-8 one for itself, so the power check's upper-case plant proves the matcher folds a non-ASCII
+# letter too; with none, only the fold of ASCII letters is proved.
 utf8=""
 for l in C.UTF-8 en_US.UTF-8 $(locale -a 2>/dev/null | grep -i -E 'utf-?8$'); do
   [ "$(LC_ALL="$l" locale charmap 2>/dev/null)" = UTF-8 ] && { utf8="$l"; break; }
@@ -621,7 +509,6 @@ if [ -n "${BIONIC_CHECK_BASE:-}" ]; then
   BASE_SHA="$(git -C "$REPO" rev-parse --verify -q "${BIONIC_CHECK_BASE}^{commit}")" \
     || refuse "the base does not resolve to a commit"
 else
-  # the newest tag below the head: a tag that points at the head itself is the release being cut
   EXCL=()
   for t in $(git -C "$REPO" tag --points-at "$HEAD_SHA" 2>/dev/null); do EXCL[${#EXCL[@]}]="--exclude=$t"; done
   BASE_TAG="$(git -C "$REPO" describe --tags --abbrev=0 ${EXCL[@]+"${EXCL[@]}"} "$HEAD_SHA" 2>/dev/null)" || BASE_TAG=""
@@ -629,20 +516,16 @@ else
   [ -z "$BASE_TAG" ] || BASE_SHA="$(git -C "$REPO" rev-parse --verify -q "refs/tags/$BASE_TAG^{commit}")"
 fi
 
-# THE BRANCH A REWRITE RUNS OVER: BIONIC_CHECK_BRANCH, else the head's own branch when
-# the head names one (HEAD on a branch, or a branch name); a head given as a commit names none
+# THE BRANCH A REWRITE RUNS OVER: BIONIC_CHECK_BRANCH, else the head's own branch when the head names one; a commit names none
 BRANCH="${BIONIC_CHECK_BRANCH:-}"
 if [ -z "$BRANCH" ]; then
   BRANCH="$(git -C "$REPO" rev-parse --symbolic-full-name "${BIONIC_CHECK_HEAD:-HEAD}" 2>/dev/null)" || BRANCH=""
   case "$BRANCH" in refs/heads/?*) BRANCH="${BRANCH#refs/heads/}" ;; *) BRANCH="" ;; esac
 fi
 
-# a signal never ends the run while a child can still write into the temp tree: an exit straight
-# from the signal would let the EXIT trap remove the tree while a `git hash-object -w` inside a
-# command substitution still runs, and git would make the object's directories again. The traps
-# only record the signal; the run ends at a checkpoint. A signal sent to the whole process group
-# (a Ctrl-C, a hangup) reaches every child too: the removal and `mktemp` run with the three
-# ignored, which a child inherits, so neither is killed with the tree half made or half removed.
+# A signal never ends the run while a child can still write into the temp tree: the traps only record it and the run ends at a
+# checkpoint; the removal and `mktemp` run with the three ignored, which a child inherits, so a signal to the whole process group
+# cannot leave the tree half made or half removed.
 TMP_SCAN=""
 trap 'trap "" HUP INT TERM; [ -z "$TMP_SCAN" ] || rm -rf "$TMP_SCAN"' EXIT
 trap 'stop=129' HUP; trap 'stop=130' INT; trap 'stop=143' TERM

@@ -1,33 +1,14 @@
 #!/bin/bash
 # tests/lib/fixture-run.sh — A RUN'S RECORD OF ANY LENGTH, EACH LINE WRITTEN BY ITS EVENT'S OWN WRITER
-#
 #     . tests/lib/fixture-run.sh
 #     fixture_run <root> [<rows>] [<lines>] [<last step>]   -> prints the plan's path
 #     bash tests/lib/fixture-run.sh <root> [<rows>] [<lines>] [<last step>]
-#
-# WHAT IT BUILDS, in the git checkout <root>, whose HEAD is the code that will read it: one wave run of <rows> Tasks
-# rows (default 100, at least 8) whose log holds about <lines> lines (default 5850), standing at <last step> (8, the
-# default: the two review rows pending, the integrate row open and the close row pending, every other row landed; or
-# 7: the same with the release not yet approved). Beside the plan: its requirements, spec and decision records, the
-# record's files the log names, a project config naming a release check, and a working branch `wave/01-fx` of one
-# commit a row off HEAD, which is the plan's base. The integrate row's record and the continuation stand already, so
-# the tick lands that row and the close's check reads the continuation, as on the copy the speed profile was measured on.
-#
-# EACH LINE BY ITS OWN WRITER. The log's format has one home, lib/log.sh `log_append`, and nothing here formats a log
-# line: every event is written by the library function that writes its type (lib/proof.sh `proof_*_event`, lib/line.sh
-# `line_*_event`, lib/units.sh, lib/worktree.sh, lib/owed.sh), or, for a type whose writer is a hook acting on a
-# session's roster or a turn's state (dispatch, ruling, stop, standing, walk), by lib/line.sh `line_event`, the one
-# writer those types reach the appender through.
-#
-# KNOBS. FIXTURE_JOBS, the segments written at once (default 8); FIXTURE_END_EPOCH, the last line's instant (default
-# now); FIXTURE_LIB, the libraries the writers come from (default this checkout's).
-#
-# NO REAL RUN IS READ. Every name, path and sentence in the run is made here; nothing is read from another record, so
-# the build stands in a fresh clone that holds none (tests/speed-ceiling.test.sh §FRESH-CLONE).
-#
+# Builds, in the git checkout <root>, one wave run of <rows> Tasks rows (default 100, at least 8) whose log holds about <lines>
+# lines (default 5850), standing at <last step> (8, the default, or 7), with its requirements, spec, decision records, the files the
+# log names, a project config naming a release check, and a working branch `wave/01-fx` one commit off HEAD. Every event is written by
+# the library function that writes its type, never formatted here; no real run is read. Knobs: FIXTURE_JOBS (segments written at
+# once, default 8), FIXTURE_END_EPOCH (the last line's instant, default now), FIXTURE_LIB.
 # EXITS. 0 built; 1 a writer refused or failed (the first refusal is named on stderr); 2 a usage fault.
-#
-# bash 3.2.
 
 FX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)/payload/scripts/lib"
 . "${BASH_SOURCE[0]%/*}/plan-fixture.sh"
@@ -35,7 +16,6 @@ FX_EPIC=epic-01-fx; FX_NAME=wave-01-fx; FX_BRANCH=wave/01-fx
 FX_SID=f1x7c0de-0000-4000-8000-00000000a001
 FX_PROSE="The writer of this row changes the one made file the row names and the test beside it, and nothing else in the tree. Its brief names the suites it may run and the record it writes; the made rulings above bind it, and a judgment it makes beyond them is logged in the run's assumptions before its last commit. When the approach is blocked it stops and says so, and when a check it runs expects no match it ends that check so that none found is a pass. Its record names what it built, the two sizes of the code, its red and green logs, each site it reused, and anything it left for another row."
 
-# The writers a call may name: a listed call naming any other is refused before anything is written.
 FX_WRITERS=" proof_bind_event proof_approval_event proof_step_event proof_handoff_event proof_order_event
   proof_decision_event proof_event proof_debt_event proof_waiver_event proof_finding_event units_born_event
   units_dispatch_back worktree_tree_event line_event line_ready_event line_candidate_event line_verdict_event
@@ -68,7 +48,6 @@ fixture_run() {  # <root> [<rows>] [<lines>] [<last step>] -> the plan's path; s
   printf '%s\n' "$plan"
 }
 
-# _fx_commits <root> <rows> -> FX_BASE (HEAD) and FX_C<i>, the working branch's commit landing row i, the branch made.
 _fx_commits() {
   local root="$1" rows="$2" i=1 tree prev
   FX_BASE="$(git -C "$root" rev-parse HEAD)" && tree="$(git -C "$root" rev-parse 'HEAD^{tree}')" || return 1
@@ -83,20 +62,15 @@ _fx_commits() {
   git -C "$root" branch -f "$FX_BRANCH" "$FX_HEAD" >/dev/null || return 1
 }
 
-# _fx_kind <i> <rows> -> FX_KIND and FX_STEP of row i: builds, then a verify, two reviews, a doc, the integrate, the close
 _fx_kind() {
   case $(($2 - $1)) in
     0) FX_KIND=close; FX_STEP=9 ;; 1) FX_KIND=integrate; FX_STEP=8 ;; 2) FX_KIND=doc; FX_STEP=7 ;;
     3|4) FX_KIND=review; FX_STEP=6 ;; 5) FX_KIND=verify; FX_STEP=5 ;; *) FX_KIND=build; FX_STEP=4 ;;
   esac
 }
-# <i> <rows> -> FX_REQ, the requirement row i serves: one every five build rows, the first for every other row
-# <i> <rows> -> FX_QS, the questions review row i reads, and FX_Q, the record it writes: the auditor's, then the critic's
 _fx_review() { if [ $(($2 - $1)) = 3 ]; then FX_QS=adversarial,structure; FX_Q=adversarial; else FX_QS=evidence; FX_Q=evidence; fi; }
 _fx_req() { if [ "$1" -le $(($2 - 6)) ]; then FX_REQ="REQ-$(( ($1 - 1) / 5 + 1 ))"; else FX_REQ=REQ-1; fi; }
 
-# _fx_plan <path> <rows> <last step> -> the plan: the header a double, multi-agent wave run carries, its criteria
-# (three a requirement, each tested by a build row), its Tasks table and a section a row.
 _fx_plan() {
   local p="$1" rows="$2" i deps task files art
   {
@@ -132,7 +106,6 @@ _fx_plan() {
     printf '\n## Assumptions\n\n`record/%s/assumptions.md` holds them.\n' "$FX_NAME"
     i=1; while [ "$i" -le "$rows" ]; do
       printf '\n## T%s — Row %s of the fixture\n\nResearch to read: record/%s/research.md, row %s there.\n\n' "$i" "$i" "$FX_NAME" "$i"
-      # A recorded run's sections run to some fifteen hundred bytes; the made words give the plan that weight.
       printf '%s\n\n' "$FX_PROSE" "$FX_PROSE"
       _fx_kind "$i" "$rows"
       if [ "$FX_KIND" = build ]; then
@@ -145,8 +118,6 @@ _fx_plan() {
   } > "$p"
 }
 
-# _fx_specs <specs dir> <rows> -> the requirements (a requirement every five rows, its criteria as the plan names
-# them), the spec, its decisions and decision records in the one shape the card reads, and those records
 _fx_specs() {
   local d="$1" rows="$2" i n
   n=$(( (rows - 7) / 5 + 1 ))
@@ -175,9 +146,6 @@ _fx_specs() {
   done
 }
 
-# _fx_files <root> <record> <rows> -> the files the log names as standing: each row's brief and record (all but the
-# close row's), the continuation, the evidence of the whole runs, walks, reviews and the release check, and the
-# project's config naming that check
 _fx_files() {
   local root="$1" rec="$2" rows="$3" i f
   i=1; while [ "$i" -le "$rows" ]; do
@@ -195,14 +163,9 @@ _fx_files() {
     > "$root/.bionic/config.yaml"
 }
 
-# ---------- the calls: one line a call, the writer's name then its arguments, tab-separated ----------
-#
-# Its tokens, replaced by the segment's shell: @P the plan, @L the run's log, @R the root, @AT the line's instant,
-# @NONE an empty argument. Each call writes exactly one line.
 _fx_c() { local IFS='	'; printf '%s\n' "$*"; }
 _fx_sha() { local h="$1$1$1$1$1$1$1$1"; FX_SHA="${h:0:64}"; }   # <hex word> -> FX_SHA, a sum's 64 hex places
 
-# _fx_calls <rows> <lines> <last step> <lib> <plan> -> every call of the run, in the order its lines stand
 _fx_calls() {
   local rows="$1" lines="$2" last="$3" lib="$4" plan="$5" core pad per extra i f tmp
   tmp="$(mktemp "${TMPDIR:-/tmp}/fixture-calls.XXXXXX")" || return 1
@@ -215,7 +178,6 @@ _fx_calls() {
   core="$(grep -vc '^@PAD' "$tmp")"
   pad=$((lines - core)); [ "$pad" -ge 0 ] || pad=0
   per=$((pad / (rows - 6))); extra=$((pad % (rows - 6)))
-  # History pads the build rows evenly: each row's share of the kinds a long run piles up, where its row marks it.
   while IFS= read -r f; do
     case "$f" in
       "@PAD	"*) i="${f#@PAD	}"; core=$((per + (extra > 0 ? 1 : 0))); extra=$((extra - 1))
@@ -226,7 +188,6 @@ _fx_calls() {
   rm -f "$tmp"
 }
 
-# _fx_pad <row> <n> -> the n-th line of the row's history, in the kinds a long run piles up
 _fx_pad() {
   local i="$1" j="$2"; _fx_sha "$(printf '%08x' $((i * 1000 + j)))"
   case $((j % 10)) in
@@ -243,7 +204,6 @@ _fx_pad() {
 _fx_cv() { eval "printf '%s' \"\$FX_C$1\""; }   # <i> -> the commit landing row i
 
 # _fx_head -> the run's opening: its first binding, the person's approvals of Steps 0 to 3 and their asks, the steps,
-# the decisions put and ruled with their asks, a handoff and a second binding, the person's order given and lifted
 _fx_head() {
   local s d
   _fx_c proof_bind_event @P "$FX_SID" write
@@ -268,8 +228,6 @@ _fx_head() {
 }
 
 # _fx_row <i> <rows> -> row i's life: born (every other row), its tree, its launch, a turn's stops, a ruling, its
-# readies, candidates and verdicts, a killed run, a return, a hand act, a relaunch, its landing, its tree removed,
-# the debts it touched
 _fx_row() {
   local i="$1" c tr nm="T$1" br="wt/01-T$1" j
   c="$(_fx_cv "$i")"; tr="$FX_ROOTV/.worktrees/01-T$i"
@@ -307,9 +265,7 @@ _fx_row() {
   done
   [ $((i % 4)) -ne 0 ] || _fx_c line_run_event @L rc=137 "key=fx-$((i > 1 ? i - 1 : 1)).test.sh" kind=landing "tree=$tr" "landing=fx:$FX_NAME:T$i" "request=$i"
   [ $((i % 6)) -ne 0 ] || _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=$nm"
-  # A build row's share of the history stands before its landing, so no line after it moves the row from landed.
   [ "$FX_KIND" != build ] || printf '@PAD\t%s\n' "$i"
-  # A build row lands through the queue, from its own branch; a record row by its writer's record.
   if [ "$FX_KIND" = build ]; then
     _fx_c line_published_event @P "row=T$i" "commit=$c" kind=queue by=- why= "branch=$br" "head=$c"
   else
@@ -325,7 +281,6 @@ _fx_row() {
 }
 
 # _fx_reader <i> -> review row i born, launched, and its launch taken back once its reading is recorded: a review row
-# stands pending at the run's integration, waiting on the reading at the head
 _fx_reader() {
   _fx_c units_born_event @P "T$1"
   _fx_c line_event @P dispatch "row=T$1" "name=T$1-r2" role=bionic:critic "session=$FX_SID" "tool_use_id=toolu_fx$1" \
@@ -335,10 +290,6 @@ _fx_reader() {
   _fx_c units_dispatch_back @P "T$1" "T$1-r2"
 }
 
-# _fx_judged <lib> <plan> -> what the run's head is judged on, after its last build row: the whole run, the walk and
-# each criterion it discharges, the reviews the dealing owes (a flag first, then a pass at the head), their findings
-# carried with the sentence the release entry states them by,
-# the release check, a waiver, a standing red
 _fx_judged() {
   local lib="$1" plan="$2" q role scope k a
   _fx_c proof_event @P kind=regression "head=$FX_HEAD" "evidence=record/$FX_NAME/regression-run-$FX_HEAD.log" run=2026-11-01T00:00:00Z rc=0
@@ -367,7 +318,6 @@ _fx_judged() {
 }
 
 # _fx_tail <rows> <last step> -> Steps 6 and 7; at 8 also the release asked and approved, Step 8 and the reviews part
-# the integrate row publishes (the orchestrator's own row: nothing launches it)
 _fx_tail() {
   local rows="$1" last="$2" g=$(($1 - 1))
   _fx_c proof_step_event @P 6
@@ -381,10 +331,6 @@ _fx_tail() {
   _fx_c line_published_event @P part=reviews "commit=$FX_HEAD" "branch=$FX_BRANCH" "tree=$FX_ROOTV" "by=T$g"
 }
 
-# ---------- the writing ----------
-
-# _fx_at <index> -> FX_AT, the instant of the index-th line: one minute a line, rising to FIXTURE_END_EPOCH. Each day's
-# date is asked of the clock once (FX_DAY<n>); the time of day is arithmetic.
 _fx_at() {
   local e=$((FX_T0 + $1 * 60)) d s
   d=$(( (e - FX_D0) / 86400 )); s=$(( (e - FX_D0) % 86400 ))
@@ -428,10 +374,6 @@ _fx_write() {
   [ "$first" -eq "$w" ] || { echo "fixture_run: $w calls wrote $first lines" >&2; return 1; }
 }
 
-# _fx_segment <lib> <stage> <plan> <segment> <first index> < its calls -> each call made by its writer into the segment's
-# own run under <stage>, a repository of its own: the writers find a run's log from its plan's folder in a checkout. The
-# segment's plan is no file, so the appender finds no run to seal a line; only a decision, whose writer numbers its
-# round from the run's facts, is written with a copy of the plan in place, as a dry call, so it too takes no seal.
 _fx_segment() {
   local lib="$1" stage="$2" plan="$3" sp i="$5" a x
   local -a v
@@ -460,7 +402,6 @@ _fx_segment() {
   done
 }
 
-# _fx_seal <lib> <plan> <log> -> the run sealed, clean, as it now stands (tests/lib/seal-fixture.sh, with these libraries)
 _fx_seal() {
   declare -F seal_fixture >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/seal-fixture.sh"
   BIONIC_SCRIPTS_DIR="${1%/payload/scripts/lib}" seal_fixture "$2" "$3"

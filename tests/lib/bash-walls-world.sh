@@ -1,31 +1,19 @@
 # tests/lib/bash-walls-world.sh — THE BASH-WALLS WORLD: the fixture repository, its door, and the run at 15 the
 # evidence gate judges
-#
 #     . "$(dirname "$0")/lib/bash-walls-world.sh"
-#
-# The two bash-walls suites load it through tests/bash-walls.prelude.sh; a suite that drives the same gate from
-# another side loads it itself, so the world has one home.
-#
-# THE CALLER SETS SANDBOX (every repository is made inside it), SID (the session an engaged repository is marked
-# for), EG6_LIB (the proof library eg6_reading prints through) and H_EG6 (the base eg6_plan names); each is read when
-# a builder runs.
+# The caller sets SANDBOX, SID, EG6_LIB and H_EG6; each is read when a builder runs.
 
 declare -F maker_stop >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/maker-stop.sh" ] && . "${BASH_SOURCE[0]%/*}/maker-stop.sh"; } \
   || { echo "bash-walls-world.sh: cannot load ${BASH_SOURCE[0]%/*}/maker-stop.sh" >&2; return 1; }
 declare -F plan_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/plan-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/plan-fixture.sh"; } \
   || { echo "bash-walls-world.sh: cannot load ${BASH_SOURCE[0]%/*}/plan-fixture.sh" >&2; return 1; }
 
-# mk_repo <name> [engaged: yes|no] — a git repo on a feature branch, engaged by default.
-#
-# A REAL GIT INIT, because hooks/protect-main.sh asks `git symbolic-ref --short HEAD` for
-# the current branch and a directory that is not a repo answers nothing — which would make
-# its third arm silent for a reason this suite never chose.
+# A real git init: hooks/protect-main.sh asks `git symbolic-ref --short HEAD`, which a non-repo does not answer.
 mk_repo() {
   local repo="$SANDBOX/$1"
   mkdir -p "$repo/.bionic/tmp" "$repo/.bionic/docs/plans" "$repo/.bionic/docs/record"
   git -C "$repo" init -q 2>/dev/null
-  # Nothing is written until git agrees the repository is the one just made: a path that is empty, no directory, or
-  # inside another repository would carry this identity and these commits to whatever repository answers for it.
+  # Nothing is written until git agrees the repository is the one just made, so a path inside another repository takes nothing.
   [ -n "$1" ] && [ -d "$repo" ] && [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ] \
     || maker_stop mk_repo "no repository of its own at '$repo'"
   git -C "$repo" config user.email t@example.com
@@ -40,10 +28,8 @@ mk_repo() {
   printf '%s' "$repo"
 }
 
-# bw_door <dir> [with|noonly|none] — what <dir>'s tests/run.sh is. THE ONE DOOR
-# fires only in a project whose runner takes `--only`, so a world is built WITH one by default (the
-# project this suite's agent rows stand in is bionic's own shape); `noonly` is a runner of the
-# project's own that takes no flag, and `none` is a project with suites and no runner at all.
+# bw_door <dir> [with|noonly|none] — what <dir>'s tests/run.sh is: a runner that takes `--only` (the default; the door fires only
+# then), one that takes no flag, or none.
 bw_door() {
   mkdir -p "$1/tests"
   case "${2:-with}" in
@@ -70,14 +56,8 @@ eg6_plan() {  # <current> <scale> <lines> [<Step 6 line>] -> a double plan the g
   printf 'AC-1:\n  fails-when: the planted defect this eval must go red on\n  evidence: record/generic-evidence.md\n'
   printf '  tier-run: bash tests/x.test.sh\n  readback: the line it wrote\n'
 }
-# eg6_world <repo> <plan text> [<eval type of its criterion>] [<log line>...] -> EG6_PAGE, the run at 15 the text's state section
-#   stands for: plan_fixture's page at the text's current:, at double rigor, its log holding the fixture's events, a
-#   regression proof, the text's review, moved: and waived: lines as the events a run at 15 writes for them, in the
-#   order written (each caller writes them in the order of their instants), then the criterion's proof
-#   (EG6_AC, the fixture's own unless named; its evidence EG6_EVIDENCE, the generic record unless named), then each line
-#   given, so a person's word given after the proof stands after it, then the asks the run already held, which belong to the run and outlive a rebuild of its other facts; the working
-#   branch and the base at the repository's head, so the evidence review there is the auditor's cell and the judge's
-#   chains start there.
+# eg6_world <repo> <plan text> [<eval type>] [<log line>...] -> EG6_PAGE, the run at 15 the text's state stands for: plan_fixture's
+# page at the text's current:, its log holding the fixture's events and each given line, the working branch and base at the head.
 eg6_world() {
   local repo="$1" text="$2" type="${3:-hermetic}" ac="${EG6_AC:-AC-1.1}" cur head asks
   shift; shift; [ "$#" -eq 0 ] || shift

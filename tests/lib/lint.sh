@@ -1,31 +1,16 @@
 #!/bin/bash
 # tests/lib/lint.sh — the project's static checks, over a whole tree or over the files a row changed.
-#
 #   bash tests/lib/lint.sh <root> [<path>...]   each path relative to <root>; with none, read from stdin, one a line
-#
 # Prints one `<CHECK> <file>[:<line>] <what>` line per hit and exits 1; 0 when there is none; 2, with the reason on
 # stderr, when a check cannot be run. Each check is a property of the files it reads, so a run over the files a row
-# changed answers as a run over the whole tree would for those files, in seconds. The landing line runs the
-# candidate's own copy of this file at every landing, whatever the row's landing set names (payload/scripts/lib/line.sh
-# `_line_lints`); tests/shell-lint.test.sh sources it and proves its programs over the whole tree, and
-# tests/one-reader.test.sh runs its REFUSALS over a planted hook.
-#
-#   EXIT      a hook or payload script whose refusals with no exit are over its line in tests/lib/refusal-exits.ceiling,
-#             or under it with the line not lowered; a ceiling line it cannot read, when the row changed that file
-#   BP        a writer piped into a reader that quits early where the status is read, not in tests/lib/quitting-readers.allow;
-#             an allow line it cannot read, when the row changed that file
+#   EXIT      a hook or payload script whose refusals with no exit are over its line in tests/lib/refusal-exits.ceiling, or under it
+#             with the line not lowered; a ceiling line it cannot read, when the row changed that file
+#   BP        a writer piped into a reader that quits early where the status is read, not in tests/lib/quitting-readers.allow
 #   HEADER    a suite header that lists a section its body lacks, or omits one its body has
 #   SETUP     a shared setup (tests/*.prelude.sh) that loads a helper on a line whose status nothing reads
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
-#   ONEHOME   a copy of an idiom whose home is elsewhere (a load-once guard or self-dir, a common-directory lookup, a
-#             field-by-key reader, a merged concept's shape), as the same check finds one in a changed file, named with
-#             its home: only for an idiom whose count that check's REFUSING list holds, so a count is turned on there
-#             and nowhere else
-#
-# What a row changed decides what is read: a changed ceiling widens EXIT to every file it names, a changed allow file
-# is read for its own faults, and a changed hooks/hooks.json widens REFUSALS to every hook.
-# Sourced, it defines its programs under $LINT_TMP (a directory the caller owns) and runs nothing. bash 3.2.
+#   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
 
 set -uo pipefail
 
@@ -213,8 +198,6 @@ END {
 }
 QUIT_AWK_EOF
 
-
-# quit_sweep <root> <allow file> <relative path>... -> the Q and A rows the awk prints
 quit_sweep() {
   local root="$1" allow="$2" roster f
   shift 2
@@ -323,14 +306,12 @@ END {
 }
 EXIT_JUDGE_EOF
 
-# exit_sweep <root> <relative path>... -> the X and E rows of each file
 exit_sweep() {
   local root="$1" f
   shift
   ( cd "$root" || exit 1
     for f in "$@"; do LC_ALL=C awk -v VERBS="$(tr '\n' ' ' <<< "$EXIT_VERBS")" -v WORDS="$EXIT_WORDS" -f "$EXIT_AWK" "$f"; done )
 }
-# exit_judge <sweep rows> <ceiling file> -> the F, O, S and L rows, sorted
 exit_judge() {
   printf '%s\n' "$1" | LC_ALL=C awk -v CEIL="$2" -v NAME="tests/lib/refusal-exits.ceiling" -f "$EXIT_JUDGE_AWK" | LC_ALL=C sort
 }
@@ -341,9 +322,6 @@ index($0, "awk '/^[[:space:]]*(setup_)?section") == 1 { on = 1; sub(/^awk '/, ""
 on && (i = index($0, "' tests/<suite>.test.sh")) { print substr($0, 1, i - 1); exit }
 on { print }
 CENSUS_EXTRACT_EOF
-# The file with every heredoc body blanked, line numbers kept. A `<<` opens a body only outside
-# quotes (a nested `$( )` has quotes of its own) and not as a here-string, and a body ends at its
-# delimiter line.
 cat > "$LINT_TMP/census-blank.awk" <<'CENSUS_BLANK_EOF'
 function opener(line,   i, n, c, top, rest, d, st) {
   n = length(line); st = "c"
@@ -386,13 +364,10 @@ function opener(line,   i, n, c, top, rest, d, st) {
   print
 }
 CENSUS_BLANK_EOF
-# A shared setup's line, read with its heredoc bodies blanked by census-blank.awk. A load is `.` or `source` in a
-# command's place, read on the line flattened: a `$( )` with no parens inside, a `${ }`, a quoted word and an fd copy
-# each become one letter, so a path holds no operator and a quoted child script holds no load of this file's. A load
-# reads its status when the next operator of its statement is `&&`, or a `||` with an exit or a return after it, or
-# when an `if`, `elif`, `while` or `until` tests it; a `;` that closes a `{ }` or `( )` group does not end the
-# statement. Prints `<F>:<line> TAB <text>` for each line holding a load that reads none; with LOADS=1, one line per
-# load found, whatever it reads.
+# A shared setup's line, read with its heredoc bodies blanked by census-blank.awk. A load is `.` or `source` in a command's place; it
+# reads its status when the next operator of its statement is `&&`, or a `||` with an exit or a return after it, or when an `if`,
+# `elif`, `while` or `until` tests it. Prints `<F>:<line> TAB <text>` for each line holding a load that reads none; with LOADS=1, one
+# line per load found.
 cat > "$LINT_TMP/setup.awk" <<'SETUP_AWK_EOF'
 function flat(s) {
   while (match(s, /\$\([^()]*\)/)) s = substr(s, 1, RSTART - 1) "X" substr(s, RSTART + RLENGTH)
@@ -433,14 +408,8 @@ function reads_status(rest,   i, n, c, d) {
   }
 }
 SETUP_AWK_EOF
-# setup_loads <file>... -> `<file>:<line> TAB <text>` per load in each shared setup, outside its heredoc bodies
 setup_loads() { local f; for f in "$@"; do awk -f "$LINT_TMP/census-blank.awk" "$f" | LC_ALL=C awk -v F="$f" -v LOADS=1 -f "$LINT_TMP/setup.awk"; done; }
-# setup_refusals <file>... -> `<file>:<line> TAB <text>` per line of a shared setup holding a load whose status nothing reads
 setup_refusals() { local f; for f in "$@"; do awk -f "$LINT_TMP/census-blank.awk" "$f" | LC_ALL=C awk -v F="$f" -f "$LINT_TMP/setup.awk"; done; }
-# stop_refusals <file>... -> `<file>:<line> TAB <text>` at the first call of maker_stop in each file that holds no
-# load of maker-stop.sh. Without the function a call answers 127 and the maker goes on to write through the path it
-# just refused, so a file that stops through it loads it itself, and the load reads its status (SETUP). A comment
-# or a heredoc body holds no call; maker-stop.sh itself is the definition.
 stop_refusals() {
   local f at
   for f in "$@"; do
@@ -454,7 +423,6 @@ stop_refusals() {
   done
 }
 
-# census_calls <tests dir> -> `<suite> TAB <section|setup> TAB <key>` per call outside a heredoc body.
 census_calls() {
   local d f
   d="$(mktemp -d "$LINT_TMP/census-blank.XXXXXX")"
@@ -476,7 +444,6 @@ header_entries() {
 }
 # body_keys <census_calls output> <suite file name> -> the keys of the suite's `section` calls, one per line: the
 # census key cut again at its first space. A title with no ` — ` or `: ` and more than one word is a sentence, not a
-# key, and is left out.
 body_keys() {
   printf '%s\n' "$1" | LC_ALL=C awk -F'\t' -v S="$2" '$1 == S && $2 == "section" {
     k = $3; i = index(k, " — "); j = index(k, ": ")
@@ -503,13 +470,11 @@ header_refusals() {
   done
 }
 
-# census_prog <rubric> -> 0 once $CENSUS_PROG holds the rubric's section-list command; 1 when the rubric yields none
 census_prog() { awk -f "$LINT_TMP/census-extract.awk" "$1" > "$CENSUS_PROG" 2>/dev/null; [ -s "$CENSUS_PROG" ]; }
 
-# Each check below reads <root> and the sorted file of the paths to judge, and prints its hits; 2 when it cannot run.
 lint_changed() { /usr/bin/grep -qxF "$1" "$2"; }   # <path> <paths file> -> 0 when the row changed that path
 
-lint_exit() {  # <root> <paths file>
+lint_exit() {
   local root="$1" ceil="$1/tests/lib/refusal-exits.ceiling" widen="" rows
   [ -f "$ceil" ] || ceil=/dev/null
   ! lint_changed tests/lib/refusal-exits.ceiling "$2" || widen=1
@@ -518,8 +483,6 @@ lint_exit() {  # <root> <paths file>
   [ -s "$LINT_TMP/exit.swept" ] || [ -n "$widen" ] || return 0
   # shellcheck disable=SC2046  # one rostered path per line, none with blanks
   rows="$(exit_sweep "$root" $(cat "$LINT_TMP/exit.swept"))"
-  # A ceiling the row changed is judged at its own line too: a ceiling set under a file's count names that line, so
-  # a reader of the lines a row wrote finds the row's red there and not only at the older sites.
   exit_judge "$rows" "$ceil" | LC_ALL=C awk -F'\t' -v W="$widen" -v SW="$LINT_TMP/exit.swept" -v CF="$ceil" '
     BEGIN { while ((getline l < SW) > 0) S[l] = 1
             while ((getline l < CF) > 0) { no++; if (l !~ /^[ \t]*(#|$)/) { split(l, c, /[ \t]+/); if (!(c[1] in CL)) CL[c[1]] = no } } }
@@ -529,7 +492,7 @@ lint_exit() {  # <root> <paths file>
     $1 == "F" && W { print "EXIT tests/lib/refusal-exits.ceiling:" $2 " " $3 }'
 }
 
-lint_quit() {  # <root> <paths file>
+lint_quit() {
   local root="$1" allow="$1/tests/lib/quitting-readers.allow" f
   [ -f "$allow" ] || allow=/dev/null
   quit_roster "$root" > "$LINT_TMP/quit.roster"
@@ -544,7 +507,7 @@ lint_quit() {  # <root> <paths file>
     $1 == "A" { print "BP tests/lib/quitting-readers.allow:" $2 " " $3 }'
 }
 
-lint_header() {  # <root> <paths file>
+lint_header() {
   local d="$LINT_TMP/hd/tests" p n=0
   rm -rf "$d"; mkdir -p "$d" || return 2
   while IFS= read -r p; do
@@ -556,7 +519,7 @@ lint_header() {  # <root> <paths file>
   header_refusals "$d" | sed 's|^|HEADER tests/|'
 }
 
-lint_setup() {  # <root> <paths file>
+lint_setup() {
   local p
   while IFS= read -r p; do
     case "$p" in (tests/*/*) continue ;; (tests/*.prelude.sh) ;; (*) continue ;; esac
@@ -564,7 +527,7 @@ lint_setup() {  # <root> <paths file>
   done < "$2" | LC_ALL=C awk -F'\t' '{ print "SETUP " $1 " a shared setup loads a helper with no stop: " $2 }'
 }
 
-lint_stop() {  # <root> <paths file>
+lint_stop() {
   local p
   while IFS= read -r p; do
     case "$p" in (tests/lib/*/*) continue ;; (tests/*.prelude.sh|tests/lib/*.sh) ;; (*) continue ;; esac
@@ -572,11 +535,9 @@ lint_stop() {  # <root> <paths file>
   done < "$2" | LC_ALL=C awk -F'\t' '{ print "STOP " $1 " a maker stops through maker_stop, which this file does not load: " $2 }'
 }
 
-# A registered hook's own file holds no refusal: its words live in the library the hook calls. The check reads which
-# hooks are registered from hooks/hooks.json, so a copy holding that file and the changed top-level hooks is judged as
-# the tree would be for them; a changed hooks.json may register any hook, so then every one is read. A tree with no
-# hooks.json registers no hook, and there is nothing to read.
-lint_refusals() {  # <root> <paths file>
+# A registered hook's own file holds no refusal: its words live in the library the hook calls. The registered hooks are read from
+# hooks/hooks.json; a changed hooks.json may register any hook, so then every one is read.
+lint_refusals() {
   local o="$LINT_TMP/orc" f n=0 out rc all=""
   [ -f "$1/hooks/hooks.json" ] || return 0
   rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts" || return 2
@@ -588,18 +549,15 @@ lint_refusals() {  # <root> <paths file>
   done
   [ "$n" -gt 0 ] || return 0
   cp "$1/hooks/hooks.json" "$o/hooks/hooks.json" || { echo "lint.sh: REFUSALS cannot copy $1/hooks/hooks.json" >&2; return 2; }
-  # The check refuses its own four kinds with exit 1; only a run that could not read the tree is past it.
   out="$(bash "$1/payload/scripts/one-reader-check.sh" "$o" 2>/dev/null)"; rc=$?
   [ "$rc" -le 1 ] || { echo "lint.sh: REFUSALS: $1/payload/scripts/one-reader-check.sh exited $rc" >&2; return 2; }
   printf '%s\n' "$out" | LC_ALL=C awk -F'\t' '$1 == "refusal" { print "REFUSALS " $2 " " $3 " — a registered hook file holds no refusal: say it in the library the hook calls" }'
 }
 
-# A copy is a property of its line, so the changed scripts and hooks copied into a root of their own are judged as the
-# tree would judge them. The check prints a refusal only for a count its REFUSING list holds, and this check names
-# exactly the copies it refuses, with the home its finding gives; with none of the four counts there, it names none.
-lint_onehome() {  # <root> <paths file>
+# A copy is a property of its line, so the changed scripts and hooks are copied into a root of their own and judged as the tree would;
+# the check prints a refusal only for a count its REFUSING list holds.
+lint_onehome() {
   local o="$LINT_TMP/onehome" p n=0 out rc
-  # A root with no copy check holds no list of refusing counts, so no copy there is refused.
   [ -f "$1/payload/scripts/one-reader-check.sh" ] || return 0
   rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts" || return 2
   while IFS= read -r p; do
@@ -610,7 +568,6 @@ lint_onehome() {  # <root> <paths file>
   [ "$n" -gt 0 ] || return 0
   out="$(bash "$1/payload/scripts/one-reader-check.sh" "$o" 2>"$LINT_TMP/onehome.err")"; rc=$?
   [ "$rc" -le 1 ] || { echo "lint.sh: ONEHOME: $1/payload/scripts/one-reader-check.sh exited $rc" >&2; return 2; }
-  # The refusals first, `<kind> <file>:<line>` after the check's prefix, then the findings that carry the home.
   printf '%s\n' "$out" | LC_ALL=C awk -F'\t' -v p="one-reader-check: refused — " '
     FILENAME != "-" { if (index($0, p) == 1) r[substr($0, length(p) + 1)] = 1; next }
     $1 ~ /^(load-guard|git-home|field-reader|home)$/ && (($1 " " $2) in r) { print "ONEHOME " $2 " — " $3 }' \

@@ -1,10 +1,8 @@
-# Readers shared by the rehearsal suites (tests/rehearsal*.test.sh): each plays one run state through
-# tests/lib/rehearsal.sh `rehearse`, then reads the sandbox's own sheet and card through the sandbox's own poker.
-# Sourced after assert.sh, resolve-roots.sh, rehearsal.sh, world.sh and lib/width.sh; it defines functions and
-# declares the measured keys, and runs nothing. A suite calls rt_true_state and rt_facts_state over the one state it
-# rehearsed, so every state is read by the same checks wherever it is rehearsed.
+# Readers shared by the rehearsal suites: each plays one run state through tests/lib/rehearsal.sh `rehearse`, then reads the
+# sandbox's own sheet and card through the sandbox's own poker. Sourced after assert.sh, resolve-roots.sh, rehearsal.sh, world.sh
+# and lib/width.sh; it defines functions and runs nothing.
 
-# The calendar reading of TR-2 (`_TIME_ISO_AWK`, `time_local`) is the shipped clock's, never a second copy.
+# The calendar reading (`_TIME_ISO_AWK`, `time_local`) is the shipped clock's, never a second copy.
 # shellcheck source=/dev/null
 . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/time.sh"
 
@@ -28,16 +26,13 @@ rt_poker() {
 }
 # rt_approved_head <name> -> the head the run's standing approval of <name> records, asked of the proof library
 rt_approved_head() { bash -c '. "$1/proof.sh" && proof_approved_head "$2" "$3"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RT_PLAN" "$1" 2>/dev/null; }
-rt_asks() { printf '%s\n' "$1" | sed -n 's/^ask: key=\([^ ]*\) .*/\1/p' | LC_ALL=C sort | paste -sd' ' -; }   # <sheet>
-# <sheet> -> each ask as <key>><what it holds>, sorted, space-joined
+rt_asks() { printf '%s\n' "$1" | sed -n 's/^ask: key=\([^ ]*\) .*/\1/p' | LC_ALL=C sort | paste -sd' ' -; }
 rt_holds() { printf '%s\n' "$1" | sed -n 's/^ask: key=\([^ ]*\) holds=\(.*\) title=.*/\1>\2/p' | LC_ALL=C sort | paste -sd' ' -; }
-rt_ran() { /usr/bin/grep -c -F -- "$1" "$RT_LOG" 2>/dev/null; }   # <command text> -> how many logged commands hold it
+rt_ran() { /usr/bin/grep -c -F -- "$1" "$RT_LOG" 2>/dev/null; }
 # rt_m <sheet> <key> -> a measured line's value alone, the part before its ` — `
-rt_m() { printf '%s\n' "$1" | awk -v k="$2: " 'index($0, k) == 1 { v = substr($0, length(k) + 1); i = index(v, " — "); print (i ? substr(v, 1, i - 1) : v); exit }'; }   # <sheet> <key>
-# rt_judgment <sheet> -> a judgment in the card's grammar written from the sheet: the seven lines. The purpose is the
-# sheet's run.goal, else a plain sentence; the call has two arms; one point; one `ask <key>:` for each ask whose line
-# waits on the user (or names no wait), since the card counts the ones that wait on events; the predicted close. Code
-# draws every other row, so the judgment writes none of them.
+rt_m() { printf '%s\n' "$1" | awk -v k="$2: " 'index($0, k) == 1 { v = substr($0, length(k) + 1); i = index(v, " — "); print (i ? substr(v, 1, i - 1) : v); exit }'; }
+# rt_judgment <sheet> -> a judgment in the card's grammar written from the sheet: the seven lines, code drawing every row but the
+# purpose, the call, the point and the asks.
 rt_judgment() {
   printf '%s\n' "$1" | awk '
     function val(f, nxt,   s, r, e) {
@@ -60,7 +55,7 @@ rt_judgment() {
       print "close: " ((pr == "" || pr == "-") ? "No close predicted yet" : pr) ", if the next command lands first time."
     }'
 }
-rt_wide() {  # <text> -> each line wider than BIONIC_LINE_WIDTH columns, as `<columns>: <line>`
+rt_wide() {
   local l
   while IFS= read -r l; do
     _bionic_cols_into "$l"
@@ -86,7 +81,7 @@ rt_sheet_and_card() {
   expect_eq "$lb-5 every line of the card is at most $BIONIC_LINE_WIDTH columns (it has $(printf '%s\n' "$RT_OUT" | wc -l | tr -d ' ') lines)" \
     "" "$(rt_wide "$RT_OUT")"
   if [ -n "$drop" ]; then
-    # An ask the judgment leaves out is repaired, never refused: the card draws it alone, its title then ` · holds <label>`.
+    # An ask the judgment leaves out is repaired, never refused: the card draws it alone.
     lab="$(printf '%s\n' "$holds" | tr ' ' '\n' | sed -n "s|^$drop>||p")"
     rt_poker sitrep card "$RT_PLAN" <<< "$(printf '%s\n' "$j" | /usr/bin/grep -v -F "ask $drop: ")"
     expect_eq "$lb-6 a judgment that drops $drop still draws (exit 0): the ask is drawn alone, with what it holds" "0|yes" \
@@ -99,16 +94,16 @@ rt_sheet_and_card() {
   fi
 }
 
-rt_elapsed_min() {  # <sheet> -> the minutes clock.elapsed says have passed since the approval, nothing when it names none
+rt_elapsed_min() {
   rt_m "$1" clock.elapsed | /usr/bin/grep -E '^[0-9]' \
     | awk '{ m = 0; for (i = 2; i <= NF; i++) { if ($i == "h") m += $(i - 1) * 60; if ($i == "min") m += $(i - 1) } print m }'
 }
-rt_taskline() { printf '%s\n' "$1" | /usr/bin/grep "^task: id=$2 "; }   # <sheet> <id> -> its task line
+rt_taskline() { printf '%s\n' "$1" | /usr/bin/grep "^task: id=$2 "; }
 
 # rt_measured_keys <sitrep.sh> -> the keys of its sitrep_m calls, in order
 rt_measured_keys() { sed -n 's/^[[:space:]]*sitrep_m \([a-z][a-z.-]*\) .*/\1/p' "$1" | paste -sd' ' -; }
 RT_MEASURED="$(rt_measured_keys "$BIONIC_HOOKS_DIR/poker/sitrep.sh")"
-rt_unlabelled() {  # <sheet> -> each measured key with no line, or whose line names no measure, unit and source (or basis)
+rt_unlabelled() {
   local k l
   [ -n "$RT_MEASURED" ] || { printf 'no-measured-keys '; return 0; }
   for k in $RT_MEASURED; do
@@ -116,12 +111,10 @@ rt_unlabelled() {  # <sheet> -> each measured key with no line, or whose line na
     case "$l" in "$k: "?*' — '?*' · unit: '*' · source: '?*|"$k: "?*' — '?*' · unit: '*' · basis: '?*) ;; *) printf '%s ' "$k" ;; esac
   done
 }
-rt_goal_lines() { printf '%s\n' "$1" | sed -n 's/^goal: name=\([^ ]*\) status=\(.*\) measure=.*/\1=\2/p' | paste -sd'|' -; }   # <sheet>
+rt_goal_lines() { printf '%s\n' "$1" | sed -n 's/^goal: name=\([^ ]*\) status=\(.*\) measure=.*/\1=\2/p' | paste -sd'|' -; }
 
-# rt_days_near <sheet> -> `clock.forecast=<v> close.predicted=<v>`, <v> near when every day the line names is within one
-# of the local date now, far when one is not, missing when the sheet has no such line. A time on another local day
-# than now's carries its date (session-poker.sh sitrep_clock), so a forecast that crosses midnight rightly names
-# tomorrow, and one read just after midnight names yesterday; an approval weeks back names a day weeks away.
+# rt_days_near <sheet> -> `clock.forecast=<v> close.predicted=<v>`, <v> near when every day the line names is within one of the
+# local date now, far when one is not, missing when the sheet has no such line.
 rt_days_near() {
   printf '%s\n' "$1" | TR_TODAY="$(time_local -1 '%Y-%m-%d')" awk "$_TIME_ISO_AWK"'
     BEGIN { t = iso2epoch(ENVIRON["TR_TODAY"] "T00:00:00Z") }
@@ -184,13 +177,9 @@ rt_facts_state() {
   rt_bind_state "$TR_ST" "$TR_SHEET"
 }
 
-# rt_bind_state <state> <sheet> -> the card refuses a point that sets a number beside the word of another line. Two
-# swaps are drawn from the sheet itself, each beside its control in the sheet's order. The suite counts, when the
-# sheet's tests.suites-run line (`<n>: <g> green, <r> red`) holds two that differ: `<g> suites green and <r> red`
-# against `<r> suites green and <g> red`. The share and the minutes, which every sheet holds: work.landed's `<p>%` and
-# work.left's `<m> min`, `<p>% landed and <m> min left` against `<m>% landed and <p> min left`, whose <p> no work.left
-# value holds. A wrong card of either kind carries no refused word, so only the card verb's binding stands between it
-# and the person; each arm's counts must differ, or its swap is the same sentence.
+# rt_bind_state <state> <sheet> -> the card refuses a point that sets a number beside the word of another line: the suite counts and
+# the share and minutes are swapped, each beside its control. A wrong card of either kind carries no refused word, so only the card
+# verb's binding stands between it and the person.
 rt_bind_state() {
   local st="$1" sheet="$2" run g r p m lt j
   run="$(rt_m "$sheet" tests.suites-run)"
@@ -208,9 +197,8 @@ rt_bind_state() {
   [ -n "$p" ] && [ -n "$m" ] && [ "$p" != "$m" ] || return 0
   rt_bind_point "BD-L $st" "$j" "$p% landed and $m min left" "$m% landed and $p min left" "$p beside \"left\""
 }
-# rt_bind_point <label> <judgment> <point in the sheet's order> <the point traded> <fragment of the refusal>... -> the
-# ordered point draws (exit 0) with its words on the card; the traded one is refused (exit 1), stdout empty, naming each
-# fragment
+# rt_bind_point <label> <judgment> <point in the sheet's order> <the point traded> <fragment of the refusal>... -> the ordered point
+# draws (exit 0) with its words on the card; the traded one is refused (exit 1), stdout empty, naming each fragment.
 rt_bind_point() {
   local lb="$1" j="$2" good="$3" swap="$4" f
   shift 4
