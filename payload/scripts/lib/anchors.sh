@@ -1,44 +1,27 @@
 #!/bin/bash
-# payload/scripts/lib/anchors.sh — the mutation anchors a project's suites declare, read out of their
-# source without running them (wave-35 T3; D16, D9; REQ-7 AC-7.1 to AC-7.3).
-#
-# THE DECLARING SIDE is the project's tests/lib/assert.sh `anchor`, in one of three shapes:
+# payload/scripts/lib/anchors.sh — the mutation anchors a project's suites declare, read from
+# their source without running them. The declaring side is tests/lib/assert.sh `anchor`:
 #
 #   anchor file   <file> <text> [<replacement> <dest>]      the text on exactly one line of <file>
 #   anchor fn     <file> <text> <function> [<replacement>]  …on exactly one line of <function>'s body
 #   anchor insert <file> <text> [<line> <dest>]             exactly one line of <file> BEGINS with <text>
 #
-# <file> is relative to the root. <file>, <text> and fn's <function> are LITERALS in the source (quoted
-# or bare words with nothing to expand), so this file reads every call without running the suite; the
-# agreement row `finish` prints (tests/lib/assert.sh) catches a call it cannot read.
+# <file> (root-relative), <text> and <function> are literals in the source.
 #
-# THIS FILE IS THE READING SIDE, and the one counting rule both sides use:
-#
-#   anchors_extract <root> <at> [<suite>]  one line per shaped call, in every suite or the one named:
+#   anchors_extract <root> <at> [<suite>]  one line per shaped call:
 #       <suite> TAB <line> TAB <shape> TAB <file> TAB <text> TAB <function or -> TAB literal|nonliteral
-#       (a nonliteral call prints `-` for file and text)
-#   anchors_found <root> <at> <shape> <file> <text> <function or ->
-#       how many lines the anchor matches where it is anchored; `nofile`, or `nofn` for a function the
-#       file does not define
-#   anchors_check <root> <at>   `MOVED <suite>:<line> <shape> <file> found=<n>` for each anchor not on
-#       exactly one line, `NONLITERAL <suite>:<line>` for each call it cannot read; rc 1 when it printed
+#   anchors_found <root> <at> <shape> <file> <text> <function or ->  -> the count, `nofile` or `nofn`
+#   anchors_check <root> <at>   `MOVED <suite>:<line> <shape> <file> found=<n>` or
+#       `NONLITERAL <suite>:<line>` per bad anchor; rc 1 when it printed
 #
-# <at> is `-` for the files under <root> as they stand, or a commit read out of git's objects (the
-# landing's candidate, which no checkout holds).
+# <at> is `-` for the tree, or a commit read from git's objects. A suite is any tracked or
+# untracked-unignored *.sh with a shaped call outside a heredoc. The index is derived, never stored.
 #
-# A SUITE IS THE FILE THAT DECLARES (D3 "1", design-ledger Δ2): any *.sh under <root> that git tracks,
-# or holds untracked and unignored, and that carries a shaped call, keyed on its path from the root —
-# never on a `.test.sh` suffix, so a suite outside tests/ is indexed by its own path. A call inside a
-# heredoc body is a fixture's text, not a declaration (the heredoc reading is `_tf_scan`'s, below).
-#
-# THE INDEX IS DERIVED ON DEMAND, never stored (spec, rejected alternatives): a stored copy is a second
-# truth that drifts the way the anchors did.
-#
-# bash 3.2 (ADR-001): no associative arrays; the reading is awk.
+# bash 3.2; the reading is awk.
 
 ANCHORS_CALL_ERE='^[[:space:]]*anchor[[:space:]]+(file|fn|insert)[[:space:]]'
 
-# The root-relative path of each *.sh under <root> with a line matching <ERE> (a shaped call by default), sorted.
+# Each root-relative *.sh under <root> with a line matching <ERE>, sorted.
 _anc_files() {  # <root> <at> [<ERE>]
   local root="$1" at="$2" ere="${3:-$ANCHORS_CALL_ERE}" p
   if [ "$at" != - ]; then
@@ -59,12 +42,10 @@ _anc_has() {  # <root> <at> <path> -> 0 when the file is there
   if [ "$2" = - ]; then [ -f "$1/$3" ]; else git -C "$1" cat-file -e "$2:./$3" 2>/dev/null; fi
 }
 
-# THE EXTRACTOR, one awk over one suite's text. `hdtag` is tests/lib/assert.sh `_tf_scan`'s heredoc
-# reading, copied whole (quote-, arithmetic- and $( )-aware; a herestring opens nothing), because a
-# plugin library cannot source the project's test lib and the two must skip the same bodies.
-# `tok` splits a call into shell words: \047…\047 and "…" quoting, backslash escapes; a word holding an
-# unescaped $ or backquote, or a bare glob or brace character, is not a literal.
-# NOTE FOR EDITORS: the program is a shell single-quoted string; spell an apostrophe \047.
+# The extractor. `hdtag` is tests/lib/assert.sh `_tf_scan`'s heredoc reading, copied, since a
+# plugin library cannot source the project's test lib and both must skip the same bodies. `tok`
+# splits shell words; a word with an unescaped $, backquote or glob character is no literal.
+# The program is single-quoted: spell an apostrophe \047.
 _ANC_AWK='
 function hdtag(s,   i, c, L, j, t, ch, q, dep, qs, ar, pc) {
   L = length(s); q = ""; dep = 0; ar = 0; pc = ""
@@ -182,10 +163,8 @@ anchors_extract() {  # <root> <at> [<suite>]
   done
 }
 
-# THE FUNCTION HEAD, the one rule `anchor fn` locates a function by:
-# fnhead(line, fn) is 1 when <line> opens <fn>'s definition (`fn()` or `function fn()`), and then sets
-# FH_IND (the head's indentation, whose `}` closes the body), FH_REST (what follows the `()`) and FH_ONE
-# (1 when the whole definition is on the head line).
+# fnhead(line, fn) is 1 when <line> opens <fn>'s definition, and sets FH_IND (its indentation),
+# FH_REST (after the `()`) and FH_ONE (1 when the definition is all on the head line).
 _ANC_FNHEAD='
 function fnhead(l, fn,   h, r) {
   FH_IND = l; sub(/[^ \t].*$/, "", FH_IND); h = l; sub(/^[ \t]+/, "", h); sub(/^function[ \t]+/, "", h)
@@ -197,12 +176,9 @@ function fnhead(l, fn,   h, r) {
 }
 '
 
-# THE ONE COUNTING RULE, run by `anchor` at run time and by the check at a landing. The text comes in
-# through the environment, never `awk -v`, which would read its backslashes as escapes.
-#   file    lines holding <text>
-#   insert  lines beginning with <text>
-#   fn      lines of <function>'s body holding <text>: from its `name()` head (the head line itself not
-#           counted unless the whole definition is on it) to the `}` at the head's own indentation
+# The one counting rule, run by `anchor` and by the landing's check. The text comes through the
+# environment, since `awk -v` reads backslashes as escapes. fn counts the body's lines, from the
+# head to the `}` at its indentation, the head line only for a one-line definition.
 anchors_found() {  # <root> <at> <shape> <file> <text> <function or ->
   _anc_has "$1" "$2" "$4" || { echo nofile; return 0; }
   _anc_cat "$1" "$2" "$4" | ANC_SHAPE="$3" ANC_TEXT="$5" ANC_FN="${6:--}" awk "$_ANC_FNHEAD"'
