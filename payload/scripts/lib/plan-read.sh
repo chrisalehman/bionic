@@ -239,7 +239,7 @@ plan_read_waits() {
     END {
       if (want != "" && !(want in at)) exit 1
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i])) hasrel = 1
-      # The planned whole runs, as units_whole_runs lists them; a review writing no code waits on each before it.
+      # A review writing no code waits on each earlier whole run (units_whole_runs).
       for (i = 1; i <= n; i++) if (knd[i] == "test" && stp[i] ~ /^[0-9]+$/ && (marked(tsk[i]) || !regi && stp[i] + 0 <= 5 && (regi = i))) whole[i] = 1
       for (i = 1; i <= n; i++) {
         code[i] = writes_head(fil[i]); m = split(fil[i], a, ",")
