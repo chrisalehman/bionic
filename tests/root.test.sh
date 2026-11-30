@@ -1,32 +1,7 @@
 #!/bin/bash
-# tests/root.test.sh — payload/scripts/lib/root.sh, the ONE reader for "which
-# project root is this cwd in".
-#
-# WHAT IS UNDER TEST. Two functions, sourced from the library:
-#
-#   project_root [cwd]             one absolute path on stdout, exit 0
-#   project_root_candidates [cwd]  one line per considered path:
-#                                  <path>TAB<tag>, tag drawn from
-#                                  chosen | candidate | skipped-symlink |
-#                                  above-home | git-toplevel-fallback |
-#                                  cwd-fallback
-#
-# AND ONE VALUE THE SAME WALK PUBLISHES:
-#
-#   BIONIC_WORKTREE                the linked worktree's NAME when rule 1 mapped
-#                                  one, empty in every other topology, and set in
-#                                  the CALLER's shell so a hook can read it after
-#                                  `bionic_context` — never printed on the report.
-#
-# WHY IT EXISTS. Eight byte-identical `resolve_project_root` copies in hooks/
-# ask git FIRST and walk for a `.bionic` ancestor only when no repository
-# exists at all, so a git repo nested inside a plain `.bionic` workspace always
-# resolves to itself — the split that R2 names (handoff §2.2). The library
-# inverts it: the nearest ancestor holding a REAL `.bionic/` directory wins,
-# wherever the git root is; a linked worktree is mapped onto its main
-# repository before the walk begins; `$HOME` and everything above it are never
-# candidates; a `.bionic` that is a symlink is never a root (C2).
-#
+# tests/root.test.sh — payload/scripts/lib/root.sh, the one reader for "which project root is this cwd in".
+# Under test: project_root [cwd], project_root_candidates [cwd] (<path>TAB<tag> per considered path) and BIONIC_WORKTREE (the linked worktree's name, empty elsewhere).
+# The nearest ancestor holding a real `.bionic/` wins; a linked worktree maps onto its main repository first; `$HOME` and above and a symlinked `.bionic` never count.
 # THE SECTIONS:
 #
 #   §1   a git repo nested under a non-git workspace holding .bionic
@@ -41,36 +16,7 @@
 #   §11  path_normal folds . and .. lexically, and both walls' folders call it
 #   §12  a tree's lease and the paired lookup ask the one common directory
 #   §13  is_repo answers whether a directory is inside a git repository
-#
-# SIX TOPOLOGIES, BUILT FOR REAL — no mocked filesystem, no stubbed git. Every
-# fixture below is `mkdir`, `git init`, `git worktree add` and `ln -s` under one
-# `mktemp -d`, because the whole subject of this library is what is actually on
-# disk. §1 nested repo under a non-git `.bionic` workspace; §2 linked worktree;
-# §3 phantom nested `.bionic`; §4 symlinked `.bionic` with a real one above;
-# §5 `.bionic` only inside an overridden `$HOME`; §6 unrelated repo with no
-# `.bionic` at all. §7 adds the seventh shape the tag vocabulary needs — no git,
-# no `.bionic` — because `cwd-fallback` is otherwise never exercised.
-#
-# ANTI-VACUITY BY DIFFERENTIAL CONTROL, not by mutation of the library
-# (.claude/rules/test-harness.md, "Anti-vacuity"). A positive answer alone cannot tell a
-# rule from a coincidence: §3 could pass because the phantom won OR because the
-# walk never looked below the repo root and landed somewhere that happens to
-# share the name. So each rule-bearing fixture is run TWICE, once with the
-# feature and once with the feature removed, and the answer must MOVE:
-#
-#   2b   the worktree gains its own real `.bionic`  → answer must still be main
-#   3b   the phantom `.bionic` is deleted           → answer must climb to proj
-#   4b   the symlink becomes a real directory       → answer must fall to repo
-#   5b   `$HOME` is moved out of the way            → the ignored dir must win
-#
-# A test that cannot go red for the right reason is not evidence, and each
-# control is the same assertion run against a filesystem that differs in
-# exactly the one bit the rule is about.
-#
-# HERMETIC. One `mktemp -d`, removed on exit; `HOME`, `GIT_CONFIG_GLOBAL` and
-# `GIT_CONFIG_NOSYSTEM` overridden for every git call and every library call, so
-# neither the machine's git config nor the maintainer's real home can reach any
-# assertion. Nothing is written outside the sandbox.
+# Controls 2b to 5b run the fixture with the feature removed, and the answer must move. HOME and the git config are overridden for every call.
 #
 # Usage: bash tests/root.test.sh
 
@@ -89,19 +35,14 @@ trap cleanup EXIT
 
 TAB="$(printf '\t')"
 
-# tags seen across the whole run, for the vocabulary-coverage assertion at the end
 TAGS_SEEN="$SANDBOX/.tags-seen"
 : > "$TAGS_SEEN"
 
-# drivers
 
-# HERMETIC ENV for every library call: the fake HOME under test, no global or
-# system git config, no terminal prompt.
 mkdir -p "$SANDBOX/home"
 : > "$SANDBOX/gitconfig"
 
-# root_at <cwd> <home> -> project_root's answer, called with NO argument from
-# inside <cwd> (exercises the `[cwd]` default).
+# root_at <cwd> <home> -> project_root's answer, called with no argument inside <cwd>.
 root_at() {
   ( cd "$1" 2>/dev/null || { echo "root_at: no such dir $1"; exit 1; }
     HOME="$2"; export HOME
@@ -110,8 +51,7 @@ root_at() {
     project_root )
 }
 
-# root_arg <cwd> <home> -> project_root's answer, called with <cwd> as the
-# ARGUMENT from an unrelated cwd. Must equal root_at for the same pair.
+# root_arg <cwd> <home> -> the same with <cwd> as the argument.
 root_arg() {
   ( cd "$SANDBOX/home" 2>/dev/null || exit 1
     HOME="$2"; export HOME
@@ -129,17 +69,14 @@ cands_at() {
     project_root_candidates )
 }
 
-# tag_of <report> <path> -> the tag this report gave that path (empty if the
-# path was never considered)
+# tag_of <report> <path> -> the tag that path was given (empty if never considered)
 tag_of() {
   printf '%s\n' "$1" | awk -F'\t' -v p="$2" '$1 == p { print $2; found = 1; exit } END { if (!found) print "" }'
 }
 
-# record every tag a report emitted, for the coverage assertion
 record_tags() { printf '%s\n' "$1" | awk -F'\t' 'NF == 2 { print $2 }' >> "$TAGS_SEEN"; }
 
-# the two functions may never disagree: the LAST line of the report is the
-# terminal line, and its path is the answer. Asserted for every topology.
+# The report's last line is the terminal line, and its path is the answer.
 assert_agrees() {  # $1=label $2=cwd $3=home
   local rep ans last
   rep="$(cands_at "$2" "$3")"
@@ -163,9 +100,6 @@ export GIT_TERMINAL_PROMPT=0
 HOME_DEFAULT="$SANDBOX/home"
 
 section "1 — a git repo nested under a NON-GIT workspace holding .bionic"
-# The bug this library exists to kill: resolvers that ask git first let the nested repo
-# always answer itself, and the workspace's plans tree — the one carrying the active run
-# — goes invisible.
 mkdir -p "$SANDBOX/t1/ws/.bionic/docs/plans"
 gitinit "$SANDBOX/t1/ws/repo"
 mkdir -p "$SANDBOX/t1/ws/repo/src"
@@ -187,8 +121,6 @@ expect_eq "1: the chosen line is the last line (the walk stops at the first hit)
 assert_agrees "1" "$SANDBOX/t1/ws/repo/src" "$HOME_DEFAULT"
 
 section "2 — a LINKED WORKTREE maps onto its main repository"
-# A worktree cwd must answer the MAIN repo's address space, or the
-# roster the writer appends and the roster the gate polls are two different files.
 mkdir -p "$SANDBOX/t2"
 gitinit "$SANDBOX/t2/main"
 gitcommit "$SANDBOX/t2/main"
@@ -211,17 +143,12 @@ expect_eq "2: no worktree path appears anywhere in the report" \
   "" "$(printf '%s\n' "$t2_rep" | grep -F "$SANDBOX/t2/wt-a" || true)"
 assert_agrees "2" "$SANDBOX/t2/wt-a/sub" "$HOME_DEFAULT"
 
-# 2b control: the mapping happens BEFORE the walk
-# Give the worktree its own REAL .bionic. If the mapping were merely "walk from
-# cwd and coincidentally find main", this would flip the answer to the worktree.
+# 2b control: a worktree with its own real .bionic must still answer main.
 mkdir -p "$SANDBOX/t2/wt-a/.bionic/docs"
 expect_eq "2b: a real .bionic INSIDE the worktree still loses — the map runs before the walk" \
   "$T2_MAIN" "$(root_at "$SANDBOX/t2/wt-a/sub" "$HOME_DEFAULT")"
 
 section "3 — a PHANTOM nested .bionic below the repo root: nearest wins"
-# design-ledger S3, verbatim: "Phantom nested .bionic = nearest wins, by rule."
-# The git-root-privileged alternative was rejected there by name, so the git
-# root is neither a floor nor a ceiling on the walk.
 gitinit "$SANDBOX/t3/proj"
 mkdir -p "$SANDBOX/t3/proj/.bionic/docs"
 mkdir -p "$SANDBOX/t3/proj/apps/inner/.bionic/docs"
@@ -245,8 +172,6 @@ expect_eq "3b: with the phantom deleted the same cwd climbs to the repo root" \
   "$SANDBOX/t3/proj" "$(root_at "$SANDBOX/t3/proj/apps/inner/src" "$HOME_DEFAULT")"
 
 section "4 — a SYMLINKED .bionic is never a root (C2)"
-# A legacy <wt>/.bionic -> <main>/.bionic link left on disk is stepped over by a rule of
-# the resolver rather than followed to a second path to the same state.
 mkdir -p "$SANDBOX/t4/ws/.bionic/docs"
 gitinit "$SANDBOX/t4/ws/repo"
 ln -s "$SANDBOX/t4/ws/.bionic" "$SANDBOX/t4/ws/repo/.bionic"
@@ -267,15 +192,14 @@ expect_eq "4: the link's directory is tagged skipped-symlink, not candidate" \
 expect_eq "4: the real .bionic above carries the chosen tag" "chosen" "$(tag_of "$t4_rep" "$T4_WS")"
 assert_agrees "4" "$SANDBOX/t4/ws/repo" "$HOME_DEFAULT"
 
-# 4b control: make the same path a REAL directory, the answer must fall
+# 4b control: the same path as a real directory, the answer must fall
 rm -f "$SANDBOX/t4/ws/repo/.bionic"
 mkdir -p "$SANDBOX/t4/ws/repo/.bionic/docs"
 expect_eq "4b: the same path as a real directory is chosen — the skip was about the symlink" \
   "$SANDBOX/t4/ws/repo" "$(root_at "$SANDBOX/t4/ws/repo" "$HOME_DEFAULT")"
 
 section "5 — a .bionic inside \$HOME is never a candidate"
-# A stray ~/.bionic would otherwise become every project's root the moment a
-# repo lived under it, which is every repo on a developer machine.
+# A stray ~/.bionic would otherwise become every project's root.
 mkdir -p "$SANDBOX/t5/home/.bionic/docs"
 gitinit "$SANDBOX/t5/home/proj"
 mkdir -p "$SANDBOX/t5/home/proj/deep"
@@ -295,7 +219,7 @@ expect_eq "5: no line in the report is tagged chosen" \
   "0" "$(printf '%s\n' "$t5_rep" | awk -F'\t' '$2 == "chosen"' | wc -l | tr -d ' ')"
 assert_agrees "5" "$SANDBOX/t5/home/proj/deep" "$T5_HOME"
 
-# 5b control: move HOME away, the ignored .bionic must win
+# 5b control: HOME moved away, the ignored .bionic must win
 expect_eq "5b: with HOME elsewhere the same directory becomes the root — the skip was about HOME" \
   "$T5_HOME" "$(root_at "$SANDBOX/t5/home/proj/deep" "$HOME_DEFAULT")"
 
@@ -315,9 +239,7 @@ expect_eq "6: every directory between cwd and the sandbox is reported as a candi
 assert_agrees "6" "$SANDBOX/t6/repo/deep/er" "$HOME_DEFAULT"
 
 section "7 — no git, no .bionic: the cwd answers"
-# The seventh shape the six topologies do not reach. Without it `cwd-fallback`
-# is a tag no fixture ever produces, and a resolver that could never emit it
-# would still pass every assertion above.
+# Without this shape `cwd-fallback` is a tag no fixture produces.
 mkdir -p "$SANDBOX/t7/plain/deep"
 
 expect_eq "7: outside any repo, with no .bionic above, project_root answers the cwd" \
@@ -329,14 +251,8 @@ expect_eq "7: the terminal line carries cwd-fallback" \
 assert_agrees "7" "$SANDBOX/t7/plain/deep" "$HOME_DEFAULT"
 
 section "8 — a WORKTREE OF A BARE REPOSITORY: the checkout is the only working tree"
-# A BARE REPO'S WORKTREE. Rule 1 maps a linked worktree onto
-# dirname(--git-common-dir); for a worktree of a NON-bare repo that is the main
-# working root, but for a worktree of a BARE repo --git-common-dir is the bare
-# repo's own directory (…/bare.git), and dirname() of THAT is just the folder
-# holding bare.git — a path with no relationship to the checkout. A walk that never
-# made the checkout's own .bionic a candidate would land on cwd-fallback (or adopt an
-# unrelated sibling .bionic beside bare.git), tripping session-poker.sh's
-# `TICK_ROOT_TAG = chosen`-only QUIET guard into the tick's REFUSED wall.
+# Rule 1 maps a linked worktree onto dirname(--git-common-dir); for a worktree of a bare repo that is the folder holding bare.git, unrelated to the checkout,
+# so a walk that never made the checkout's own .bionic a candidate would land on cwd-fallback or an unrelated sibling.
 gitinit_bare() { git -c init.defaultBranch=main init -q --bare "$1"; }
 
 mkdir -p "$SANDBOX/t8"
@@ -361,10 +277,6 @@ expect_eq "8: dirname(bare.git) — the folder holding the bare repo — is neve
   "" "$(tag_of "$t8_rep" "$SANDBOX/t8")"
 assert_agrees "8" "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT"
 
-# 8b differential: a sibling .bionic beside bare.git must NOT win
-# The nearest-.bionic rule still applies once the walk starts in the right place: a real
-# .bionic that happens to sit beside bare.git (same shape as an ordinary sibling workspace)
-# is farther away than the checkout's own and must lose to it.
 mkdir -p "$SANDBOX/t8/.bionic/docs"
 expect_eq "8b: a sibling .bionic beside bare.git does not win — the checkout's own is nearer" \
   "$T8_WT" "$(root_at "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT")"
@@ -372,15 +284,13 @@ t8b_rep="$(cands_at "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT")"
 expect_eq "8b: the sibling directory is never reached — the walk already stopped at the checkout" \
   "" "$(tag_of "$t8b_rep" "$SANDBOX/t8")"
 
-# 8b-2: remove the checkout's own .bionic, the sibling beside bare.git must now win
-# Proves the resolver WALKS upward from the checkout (nearest-.bionic still governs)
-# rather than hard-pinning the answer to cwd unconditionally.
+# 8b-2: without the checkout's own .bionic, the sibling beside bare.git wins.
 rm -rf "$SANDBOX/t8/wt-of-bare/.bionic"
 expect_eq "8b-2: with the checkout's own .bionic gone, the sibling beside bare.git is chosen" \
   "$SANDBOX/t8" "$(root_at "$SANDBOX/t8/wt-of-bare/sub" "$HOME_DEFAULT")"
-mkdir -p "$SANDBOX/t8/wt-of-bare/.bionic/docs"  # restore for tidiness; not reused below
+mkdir -p "$SANDBOX/t8/wt-of-bare/.bionic/docs"
 
-# 8c control: the NON-bare linked-worktree case (§2) is unaffected by the bare check
+# 8c control: the non-bare linked-worktree case (§2) is unaffected
 mkdir -p "$SANDBOX/t8c"
 gitinit "$SANDBOX/t8c/main"
 gitcommit "$SANDBOX/t8c/main"
@@ -394,20 +304,8 @@ expect_eq "8c: the report still begins at the main repo, not the worktree cwd" \
   "$SANDBOX/t8c/main${TAB}chosen" "$(printf '%s\n' "$t8c_rep" | head -1)"
 
 section "10 — the linked worktree's NAME is published as BIONIC_WORKTREE"
-# Rule 1 asks git for `--git-dir` and `--git-common-dir`, and the tail of the git dir IS
-# the linked worktree's name. The evidence gate needs it to find the plan row that owns a
-# worktree writer's commit, and publishing it costs no fork.
-#
-# THE NAME IS A VALUE, NOT AN ACTION. It says which worktree the walk mapped FROM;
-# it never changes which root the walk answers. §1-§8 above are the other half of
-# that claim.
-#
-# `<unset>` IS DISTINGUISHED FROM EMPTY on purpose. "The library never assigned it"
-# and "the library assigned the empty string" are different contract claims, and a
-# reader under `set -u` — every hook in the spine — can only rely on the second.
-
-# wt_at <cwd> <home> -> BIONIC_WORKTREE after one project_root call from inside
-# <cwd>; the literal `<unset>` when the library never assigned it.
+# `<unset>` is distinguished from empty: a reader under `set -u` can rely only on the second.
+# wt_at <cwd> <home> -> BIONIC_WORKTREE after one project_root call; `<unset>` when never assigned.
 wt_at() {
   ( cd "$1" 2>/dev/null || { echo "wt_at: no such dir $1"; exit 1; }
     HOME="$2"; export HOME
@@ -426,11 +324,7 @@ expect_eq "10: a worktree of a BARE repo publishes empty — rule 1's bare excep
 expect_eq "10: outside any repository at all, the name is empty" \
   "" "$(wt_at "$SANDBOX/t7/plain/deep" "$HOME_DEFAULT")"
 
-# 10b differential: the name is the WORKTREE's, never the branch's
-# §2's fixture names its branch and its directory alike, so it cannot tell the two
-# apart. `spawn-worktree.sh` does not enforce that a branch name ends in a row id
-#, which is exactly why the key must be the worktree, and this fixture
-# is the shape where a branch-name reading would answer differently.
+# 10b: the name is the worktree's, never the branch's.
 mkdir -p "$SANDBOX/t10"
 gitinit "$SANDBOX/t10/main"
 gitcommit "$SANDBOX/t10/main"
@@ -449,11 +343,7 @@ expect_ne "10b: and it is NOT the branch name" \
 expect_eq "10b: the root is still the main checkout — publishing the name moved no answer" \
   "$SANDBOX/t10/main" "$(root_at "$SANDBOX/t10/tree-dir/sub" "$HOME_DEFAULT")"
 
-# ---- 10c: rule 1 asks git ONCE ----
-# Two separate `git rev-parse` calls cost a fifth of a bash-walls run; one combined
-# `rev-parse --git-common-dir --git-dir` answers both.
-# Counted with a `git` on PATH that logs its own invocation and execs the real one,
-# so this reads the forks the library actually makes rather than reading its source.
+# 10c: rule 1 asks git once, counted with a `git` on PATH that logs each call and execs the real one.
 GIT_SHIM="$SANDBOX/shim"
 mkdir -p "$GIT_SHIM"
 REAL_GIT="$(command -v git)"
@@ -464,7 +354,6 @@ exec "$REAL_GIT" "\$@"
 SHIM
 chmod +x "$GIT_SHIM/git"
 
-# git_calls <cwd> <home> -> how many times one project_root call forked git
 GIT_CALL_LOG="$SANDBOX/.git-calls"
 git_calls() {
   : > "$GIT_CALL_LOG"
@@ -508,8 +397,6 @@ expect_eq "11c: a climb past the root stops at the root" "/|[:]|on" "$(normal_of
 expect_eq "11d: a star is a character, never a glob" "/q/*|[:]|on" "$(normal_of '/q/./*')"
 expect_eq "11e: a symlink's .. folds to the link's parent, not its target's" \
   "$SANDBOX/t11|[:]|on" "$(normal_of "$SANDBOX/t11/link/..")"
-# The two walls' folders, read by one extractor: a call of the home is the positive, the fold's
-# own `..` arm is the copy.
 fold_marks() {  # <hook>... -> `call <hook>` per call of path_normal, `fold <hook>` per `..` arm of a fold loop
   awk '{ n = FILENAME; sub(/.*\//, "", n) }
        /^[^#]*path_normal / { print "call " n }
@@ -522,16 +409,11 @@ expect_eq "11g: neither wall folds a path with a loop of its own" "" \
   "$(printf '%s\n' "$FOLD_MARKS" | sed -n 's/^fold //p' | sort -u | paste -sd' ' -)"
 
 section "12 — a tree's lease and the paired lookup ask the one common directory"
-# Two walls refuse an orchestrator working from a writer's tree, and two more ask git
-# for the common directory beside a second path. They ask the library, so the answers are
-# pinned here, on the same real topologies.
 
-# lease_at <dir> [<root>] -> "<rc>|<top>|<main>" after one git_tree_lease call
 lease_at() {
   ( . "$LIB" || exit 1
     git_tree_lease "$@"; printf '%s|%s|%s' "$?" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN" )
 }
-# pair_at <dir> <option> [<PATH prefix>] -> "<rc>|<common>|<also>" after one git_common_dir_and call
 pair_at() {
   ( [ -z "${3:-}" ] || { PATH="$3:$PATH"; export PATH; }
     . "$LIB" || exit 1
@@ -548,8 +430,6 @@ expect_eq "12: another root leaves the same tree's lease in place" \
   "0|$SANDBOX/t2/wt-a|$T2_MAIN" "$(lease_at "$SANDBOX/t2/wt-a/sub" "$T1_WS")"
 expect_eq "12: outside any repository there is no lease" \
   "1||" "$(lease_at "$SANDBOX/t7/plain/deep")"
-# A checkout whose `.git` is a link to a directory kept elsewhere has a common directory
-# whose parent is not the checkout, yet it is no linked worktree: only a `.git` FILE is one.
 mkdir -p "$SANDBOX/t12/store"
 gitinit "$SANDBOX/t12/repo"
 mv "$SANDBOX/t12/repo/.git" "$SANDBOX/t12/store/repo.git" && ln -s ../store/repo.git "$SANDBOX/t12/repo/.git"

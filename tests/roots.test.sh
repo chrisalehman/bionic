@@ -1,13 +1,5 @@
 #!/bin/bash
-# tests/roots.test.sh — payload/scripts/lib/roots.sh: one resolver per root, and the
-# consumers that move when a root moves.
-#
-# WHAT IT OWNS. Two questions the static pin in tests/cross-gate-agreement.test.sh §Roots
-# cannot answer. §Roots counts DEFINITIONS — it proves there is one `docs_root` in the tree
-# and that every former carrier stopped defining its own. It cannot prove the one definition
-# is right, and it cannot prove a consumer actually routes through it: a hook that dropped
-# its copy and then spelled `$PROJECT/.bionic/docs` inline satisfies every count in §Roots.
-# So:
+# tests/roots.test.sh — payload/scripts/lib/roots.sh: one resolver per root, and the consumers that move when a root moves.
 #
 #   §1a  the project's roots: default, override, absolute override.
 #   §1b  the machine's roots.
@@ -19,26 +11,9 @@
 #   §2d  doctor's active-run row reads the same root.
 #   §3   the promote verb copies a durable record into the tracked home.
 #   §PROMOTE-TREE  promote writes under the checkout the verb runs in, not the main one.
-#
-# ONE CONFIG CHANGE MOVES EVERY CONSUMER (§2b to §2d). A fixture project sets `docs-root: alt`;
-# lib/run.sh's plan search, doctor's active-run row, hooks/stop-check.sh's contracted
-# -path resolution and hooks/canonical-sdlc-governing-skill.sh's project scaffold must
-# all land under `alt/`. AC-N1.3's fails-when is "one consumer still hard-codes", and
-# the mutation arm is exactly that consumer: a scratch copy of stop-check with the
-# library call replaced by the literal must go red where the shipped one is green.
-#
-# THE LIVE DEFECT §2c FIXES. canonical-sdlc-governing-skill.sh resolved `docs-root:` into
-# `$DOCS_ROOT` at the top of the file and then scaffolded `$PROJECT/.bionic/docs/{specs,
-# plans,adrs,incidents}` with a literal at the bottom — so a project that set the key got the
-# DEFAULT tree created and its configured tree never created, and then met that same hook's
-# misplacement refusal for writing into the tree it had asked for (surfaces map §C.2).
-#
-# HERMETIC. Every root is a fixture directory under a mktemp sandbox; HOME and
-# CLAUDE_CONFIG_DIR are redirected into it, and the hooks are driven from a PLANTED TREE
-# (hooks/ beside scripts/lib/) holding this checkout's library, never from the installed
-# plugin — the loader's first candidate is `$(dirname "$0")/../scripts/lib`, so a hook copied
-# alone into a temp directory would heal to whatever is installed on this machine and every
-# row below would be measuring that instead.
+# One config change moves every consumer (§2b to §2d): a fixture project sets `docs-root: alt`, and the plan search, doctor's active-run row,
+# stop-check's contracted-path resolution and the governing-skill hook's scaffold must all land under `alt/`.
+# The hooks run from a planted tree (hooks/ beside scripts/lib/), because the loader's first candidate is `$(dirname "$0")/../scripts/lib` and a lone hook would heal to the installed plugin.
 #
 # Usage: bash tests/roots.test.sh
 
@@ -47,13 +22,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
-# THE SHARED FIXTURE BUILDERS, not hand-written shapes. `live_answer_body` composes a
-# ListAgents answer out of the committed corpus (tests/lib/live-answer.sh), and
-# `roster_row_fixture` writes a roster row through the production writer
-# (payload/scripts/lib/roster.sh). §2b needs both because hooks/stop-check.sh resolves a
-# target against the session's recorded live set and its roster row before it resolves any
-# path at all — and a hand-typed answer or row is how a fixture comes to test its own
-# spelling instead of the hook.
+# The shared builders are used because stop-check resolves a target against the live set and roster row first.
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$BIONIC_SCRIPTS_DIR/lib/roster.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
@@ -73,16 +42,13 @@ mkdir -p "$HOME" "$CLAUDE_CONFIG_DIR"
 unset CLAUDE_CODE_SESSION_ID
 unset BIONIC_CLAUDE_HOME BIONIC_PLUGIN_ROOT CLAUDE_PLUGIN_ROOT 2>/dev/null || true
 
-# call <fn> <args...> — the library in a child shell, so no row can be answered by a
-# function some earlier row left defined in this one.
+# call <fn> <args...> — the library in a child shell, so no row is answered by a function an earlier row left defined.
 call() {
   local fn="$1"; shift
   bash -c '. "$1" || exit 1; fn="$2"; shift 2; "$fn" "$@"' _ "$LIB" "$fn" "$@" 2>"$SANDBOX/.err"
 }
 
-# contains <haystack> <needle> -> yes|no. A function and not a `case` inside a command
-# substitution: bash 3.2 — this file's shebang interpreter — mis-parses that shape and
-# truncates the substitution at the first `)` (run-predicate R0's own note).
+# contains <haystack> <needle> -> yes|no; a function because bash 3.2 mis-parses a `case` inside a command substitution.
 contains() {
   case "$1" in
     *"$2"*) printf 'yes' ;;
@@ -105,20 +71,12 @@ printf 'docs-root: /srv/elsewhere\n' > "$P/.bionic/config.yaml"
 expect_eq "docs_root: an absolute docs-root: passes through unchanged" "/srv/elsewhere" \
   "$(call docs_root "$P")"
 
-# THE SPELLINGS `config_value` ALREADY TOLERATES reach docs_root now, because docs_root IS a
-# caller of it. Before N1 the two readers were six duplicated lines apiece, held together by
-# tests/run-predicate.test.sh R9h asserting they agreed edge for edge.
 printf '  docs-root:   alt2  \n' > "$P/.bionic/config.yaml"
 expect_eq "docs_root: indentation and trailing space, through the one reader" \
   "$P/alt2" "$(call docs_root "$P")"
 printf 'docs-root: "alt3"\n' > "$P/.bionic/config.yaml"
 expect_eq "docs_root: a quoted value comes back unquoted" "$P/alt3" "$(call docs_root "$P")"
-# THE SHARED WART, pinned rather than fixed. The quote strip runs BEFORE the trailing-space
-# trim in `config_value`, so a quoted value with a trailing space keeps its closing quote.
-# tests/run-predicate.test.sh R9h pinned exactly this on the two readers that used to exist
-# separately, as the thing holding them in agreement. There is one reader now, so the wart
-# is one wart — and it is pinned here too, because a future task that fixes it should have
-# to come past a row that says so rather than discover it in a hook.
+# The shared wart, pinned: the quote strip runs before the trailing-space trim, so a quoted value with a trailing space keeps its closing quote.
 printf 'docs-root: "alt4" \n' > "$P/.bionic/config.yaml"
 expect_eq "docs_root: a quoted value with a trailing space keeps its closing quote" \
   "$P/alt4\"" "$(call docs_root "$P")"
@@ -127,7 +85,6 @@ rm -f "$P/.bionic/config.yaml"
 expect_eq "docs_root: the config file removed -> back to the default" "$P/.bionic/docs" \
   "$(call docs_root "$P")"
 
-# --- archive_root (ADR-003 decision 2, AC-C.6) ---
 expect_eq "archive_root defaults to \$HOME/bionic-archive" "$HOME/bionic-archive" \
   "$(call archive_root "$P")"
 printf 'archive-root: /vol/arch\n' > "$P/.bionic/config.yaml"
@@ -154,7 +111,6 @@ expect_eq "…and BIONIC_PLUGIN_ROOT overrides it" "/opt/bionic" \
 expect_eq "…and CLAUDE_PLUGIN_ROOT does too" "/opt/from-cli" \
   "$(CLAUDE_PLUGIN_ROOT=/opt/from-cli call plugin_root)"
 
-# --- worktree_root: the answer that made three resolvers exist ---
 GITP="$SANDBOX/gitp"
 mkdir -p "$GITP"
 ( cd "$GITP" && git init -q . && git config user.email t@t && git config user.name t \
@@ -164,34 +120,17 @@ expect_eq "worktree_root in the main checkout is the main checkout" "$(cd "$GITP
 ( cd "$GITP" && git worktree add -q -b wtb "$GITP/.wt/one" HEAD ) >/dev/null 2>&1
 expect_eq "worktree_root from INSIDE a linked worktree is still the main checkout" \
   "$(cd "$GITP" && pwd -P)" "$(call worktree_root "$GITP/.wt/one")"
-# THE PAIRED NEGATIVE: --show-toplevel, asked in the same place, answers with the LINKED
-# tree. That difference is the whole reason three resolvers existed for this question, and
-# without this row the assertion above could be green against a resolver that just called
-# --show-toplevel in a repository that happened to have no worktree.
+# Paired negative: --show-toplevel in the same place answers with the linked tree.
 expect_ne "…which is exactly what --show-toplevel answers differently" \
   "$(cd "$GITP" && pwd -P)" "$(cd "$GITP/.wt/one" && git rev-parse --show-toplevel)"
 expect_eq "worktree_root outside a repository exits non-zero" "1" \
   "$(call worktree_root "$SANDBOX/home" >/dev/null 2>&1; echo $?)"
 
 section "1d — the output contract: absolute at source time, one trailing newline"
-#
-# TWO STEP-6 REVIEW FINDINGS, both about the SHAPE of an answer rather than its value.
-#
-# C-3: `plugin_root`'s fallback resolved its self-locator at CALL time, so a caller that
-# sourced the library by a relative path and then `cd`-ed away got `/` — a root, silently
-# wrong, in the fail-dangerous direction. The four sibling libraries (refuse.sh, patrol.sh,
-# worktree.sh, detect.sh) all resolve theirs at SOURCE time; this pins that roots.sh does
-# too. Not reachable through today's callers — every one sources absolutely — which is
-# exactly why it needs a pin rather than a caller.
-#
-# R-2: the resolvers disagreed about the trailing newline. Harmless under `$( )`, which
-# strips it, and therefore invisible to every other row in this file — so a caller that
-# ever reads a resolver WITHOUT command substitution gets a different shape per resolver.
-# One rule, `printf '%s\n'`, and this section is what holds it.
+# plugin_root's fallback resolves its self-locator at source time, so a `cd` after a relative source does not give `/`.
+# Every resolver prints one trailing newline (`printf '%s\n'`), which `$( )` hides, so the rows below read without command substitution.
 
-# THE RELATIVE-SOURCE DRIVE. `cd` into the library's own directory, source `./roots.sh`,
-# leave, and ask. The expected answer is the same payload root §1b already pins for the
-# absolute-source case — the point is that the two agree.
+# The relative-source drive: `cd` into the library's directory, source `./roots.sh`, leave, ask; the answer equals the absolute-source one.
 expect_eq "plugin_root survives a relative source followed by a cd" \
   "$(cd "$LIB_DIR/../.." && pwd -P)" \
   "$( /bin/bash -c 'unset BIONIC_PLUGIN_ROOT CLAUDE_PLUGIN_ROOT
@@ -200,9 +139,7 @@ expect_eq "plugin_root survives a relative source followed by a cd" \
                     cd / || exit 1
                     plugin_root' _ "$LIB_DIR" 2>/dev/null )"
 
-# THE PAIRED NEGATIVE, so the row above cannot pass on a resolver that ignores its
-# self-locator entirely: the same drive against a COPY of the library two directories
-# deeper answers with that copy's payload root, not with the shipped one.
+# Paired negative: the same drive against a copy two directories deeper answers with that copy's payload root.
 DEEP="$SANDBOX/deep/payload/scripts/lib"
 mkdir -p "$DEEP"
 cp "$LIB_DIR/roots.sh" "$LIB_DIR/root.sh" "$LIB_DIR/loader.sh" "$DEEP/"
@@ -214,9 +151,7 @@ expect_eq "…and it is genuinely the SOURCED file's location, not a constant" \
                     cd / || exit 1
                     plugin_root' _ "$DEEP" 2>/dev/null )"
 
-# trailing_nl <fn> <args...> -> yes|no. NOT `$( )` anywhere near the resolver's own
-# output: command substitution strips the very byte under test, which is why no existing
-# row in this file could have caught R-2.
+# trailing_nl <fn> <args...> -> yes|no, without `$( )` near the resolver's output, which strips the byte under test.
 trailing_nl() {
   local fn="$1"; shift
   bash -c '. "$1" || exit 1; fn="$2"; shift 2; "$fn" "$@"' _ "$LIB" "$fn" "$@" \
@@ -238,24 +173,16 @@ expect_eq "claude_home ends with one newline"     "yes" "$(trailing_nl claude_ho
 expect_eq "transcripts_dir ends with one newline" "yes" "$(trailing_nl transcripts_dir)"
 expect_eq "plugin_root ends with one newline"     "yes" "$(trailing_nl plugin_root)"
 
-# THE OVERRIDE PATHS TOO — plugin_root had three exits and R-2 named all three.
 expect_eq "…with BIONIC_PLUGIN_ROOT set" "yes" \
   "$(BIONIC_PLUGIN_ROOT=/opt/bionic trailing_nl plugin_root)"
 expect_eq "…with CLAUDE_PLUGIN_ROOT set" "yes" \
   "$(CLAUDE_PLUGIN_ROOT=/opt/from-cli trailing_nl plugin_root)"
 
-# AND THE VALUES ARE UNCHANGED BY THE NEWLINE RULE. Every caller reads through `$( )`,
-# so this is the row that says so out loud rather than assuming it.
 expect_eq "claude_home's VALUE is untouched by the newline rule" "$CLAUDE_CONFIG_DIR" \
   "$(call claude_home)"
 expect_eq "…and transcripts_dir's" "$CLAUDE_CONFIG_DIR/projects" "$(call transcripts_dir)"
 
 section "1c — config_value is the one reader, and docs_root goes through it"
-#
-# tests/run-predicate.test.sh §R9 owns config_value's twelve behaviours and still does — it
-# sources lib/run.sh, which soft-sources this file. What is asserted here is the property
-# that made the move worth taking: docs-root: is read by the general reader now, so a fix to
-# one is a fix to both, and there is no pair left to hold in agreement.
 
 C="$SANDBOX/cfgroot"; mkdir -p "$C/.bionic"
 printf 'docs-root: dd\nlive-window: 30d\n' > "$C/.bionic/config.yaml"
@@ -265,11 +192,7 @@ expect_eq "…and another key from the same file" "30d" "$(call config_value "$C
 expect_eq "config_value: a missing key is the default" "7d" "$(call config_value "$C" nope 7d)"
 
 section "1e — docs_tracked: the project's tracked home, and where a record is promoted"
-#
-# A durable record belongs to the project, so its tracked home is a project folder named by
-# `docs-tracked:`, `docs/` when the key is absent. promote_target answers where a record of a
-# kind lands there, and refuses anything operational: a plan, a log, a run's record, or a
-# home that resolves under the state directory.
+# promote_target refuses a plan, a log, a run's record, or a home under the state directory.
 
 T="$SANDBOX/tracked"; mkdir -p "$T/.bionic"
 expect_eq "docs_tracked defaults to <root>/docs" "$T/docs" "$(call docs_tracked "$T")"
@@ -306,9 +229,6 @@ expect_eq "promote_target: a tracked home under .bionic/ is refused" "1|" \
 rm -f "$T/.bionic/config.yaml"
 
 setup_section "2 — one config change moves EVERY consumer (AC-N1.3)"
-#
-# THE PLANTED TREE. hooks/ beside scripts/lib/, holding this checkout's library, because the
-# loader's first candidate is `$(dirname "$0")/../scripts/lib` — see the header.
 
 PLANT="$SANDBOX/plant"
 mkdir -p "$PLANT/hooks" "$PLANT/scripts/lib"
@@ -316,19 +236,14 @@ cp "$HOOKS_SRC"/*.sh "$PLANT/hooks/" 2>/dev/null
 cp "$HOOKS_SRC"/hooks.json "$PLANT/hooks/" 2>/dev/null
 cp "$LIB_DIR"/*.sh "$PLANT/scripts/lib/" 2>/dev/null
 
-# THE FIXTURE PROJECT. `docs-root: alt`, and every artifact under `alt/` rather than under
-# `.bionic/docs/`. A consumer that hard-codes the default finds an empty tree.
+# The fixture project has `docs-root: alt` with every artifact under `alt/`; a consumer that hard-codes the default finds an empty tree.
 PROJ="$SANDBOX/proj"
 mkdir -p "$PROJ/.bionic/tmp" "$PROJ/alt/plans/epic-99" "$PROJ/alt/record"
 printf 'docs-root: alt\n' > "$PROJ/.bionic/config.yaml"
-# The page is at 15, and its run's log stands under the alternate root's record.
 plan_fixture "$PROJ/alt/plans/epic-99/wave-01.plan.md" wave > /dev/null
 printf 'progress\n' > "$PROJ/alt/record/s99.md"
 
-# THE OBSERVING SESSION, for §2b. hooks/stop-check.sh resolves a typed target against the
-# newest recorded ListAgents answer in that session's transcript, then against the roster
-# row carrying the agent id. Only after both does it resolve the contracted path — so
-# without these two the row below would measure the resolution refusal, not the root.
+# The observing session: stop-check resolves a typed target against the transcript's ListAgents answer and the roster row first.
 PROJ_SID="rootssid1"
 PROJ_SLUG="$(printf '%s' "$PROJ" | sed 's/[^a-zA-Z0-9]/-/g')"
 mkdir -p "$CLAUDE_CONFIG_DIR/projects/$PROJ_SLUG"
@@ -343,8 +258,7 @@ mkdir -p "$CLAUDE_CONFIG_DIR/projects/$PROJ_SLUG"
 roster_row_fixture status=identified session="$PROJ_SID" name=some-agent \
   agent_id=a0000001 deliverable=record/s99.md > "$PROJ/.bionic/tmp/roster-$PROJ_SID.state"
 
-# The same artifacts under the DEFAULT root, holding different content, so a hard-coding
-# consumer is not merely wrong-and-empty but demonstrably reading the other tree.
+# The same artifacts under the default root hold different content, so a hard-coding consumer is shown reading the other tree.
 mkdir -p "$PROJ/.bionic/docs/plans/epic-00"
 cat > "$PROJ/.bionic/docs/plans/epic-00/decoy.plan.md" <<'PLAN'
 ---
@@ -362,16 +276,7 @@ expect_eq "fixture: the project's docs root resolves to alt/" "$PROJ/alt" \
   "$(call docs_root "$PROJ")"
 
 section "2b — hooks/stop-check.sh resolves a contracted path under docs-root:"
-#
-# `record/`-led paths are docs-root-relative — the rule this whole lineage exists for, and
-# the one stop-check got wrong before epic-17 W6 S15: it stat'd a relative path against
-# whatever directory the observer stood in, so a landed deliverable read ABSENT.
-#
-# THE OBSERVABLE IS PRESENT vs ABSENT, not a path in the prose. The command prints the
-# deliverable under the spelling the contract used (`record/s99.md`) and never the resolved
-# absolute, so the honest reading of "which root did it resolve against" is whether it
-# FOUND the file — and the file exists under `alt/` and nowhere else. The machine line at
-# the end of the output is what other bionic readers parse, so it is what is read here.
+# `record/`-led paths are docs-root-relative; the observable is whether the command found the file under `alt/`.
 
 SC_OUT="$( cd "$PROJ" && CLAUDE_CODE_SESSION_ID="$PROJ_SID" \
   bash "$PLANT/hooks/stop-check.sh" some-agent record/s99.md 2>&1 )"
@@ -380,11 +285,7 @@ expect_eq "stop-check found record/s99.md, which exists only under alt/" "yes" \
 expect_eq "…so it did not resolve against the default root, where nothing is" "no" \
   "$(contains "$SC_OUT" "deliverables=absent:record/s99.md")"
 
-# --- THE FAILS-WHEN ARM (AC-N1.3: "one consumer still hard-codes"). A scratch copy of the
-# hook with the library call replaced by the literal the four retired copies used to spell.
-# The shipped file is never touched; the mutant is a copy in the sandbox. Without this row
-# the two above prove only that the hook currently agrees, not that a hard-coding one would
-# be visible here. ---
+# The fails-when arm: a copy of the hook with the library call replaced by the literal the retired copies spelled.
 SC_MUT_DIR="$SANDBOX/stopcheck-mutant"
 mkdir -p "$SC_MUT_DIR/hooks" "$SC_MUT_DIR/scripts/lib"
 cp "$PLANT/scripts/lib"/*.sh "$SC_MUT_DIR/scripts/lib/"
@@ -402,21 +303,8 @@ expect_eq "…so the two rows above do discriminate" "no" \
   "$(contains "$SC_MUT_OUT" "deliverables=present:record/s99.md")"
 
 section "2c — the governing-skill hook SCAFFOLDS under docs-root: (the live defect)"
-#
-# The hook resolved `docs-root:` at the top and then scaffolded a literal at the bottom, so
-# a project with the key set got the default tree created and its configured tree never
-# created — and then met this same hook's misplacement refusal for writing where it had
-# asked to write. Both directions are asserted: the configured tree appears, and no default
-# tree is created beside it.
-#
-# THE PAYLOAD IS A COMPLETE ONE. The scaffold runs at the hook's single `exit 0`, past every
-# gate — deliberately, so a Write this hook REFUSES leaves no tree behind — so a fixture
-# missing one frontmatter flag proves nothing about the scaffold. The session id is pinned
-# in the environment as well as the payload because `session_id` prefers the environment,
-# and an unpinned call would engage against the id of whatever session is running the suite.
-# IT ALSO OPENS WITH `## Goal`, for the same reason: K5.4 made that the
-# first section every canonical-sdlc artifact carries, and content without it meets this
-# hook's own write refusal before the scaffold at `exit 0` is ever reached.
+# The scaffold runs at the hook's single `exit 0`, so the payload is complete and the session id is pinned in the environment as well as the payload.
+# Both directions: the configured tree appears, and no default tree is created beside it.
 
 gs_payload() {  # <cwd> <file_path> -> a complete PreToolUse Write payload on stdout
   jq -nc --arg cwd "$1" --arg fp "$2" --arg c "$GS_CONTENT" \
@@ -473,9 +361,7 @@ expect_eq "…and created no .bionic/docs tree the project never asked for" "no"
 expect_eq "…while the two state paths are still the project's own, not the docs root's" "yes" \
   "$([ -d "$GS_PROJ/.bionic/tmp" ] && [ -f "$GS_PROJ/.bionic/.gitignore" ] && echo yes || echo no)"
 
-# THE OTHER DIRECTION, and the one a fix could break: a project WITHOUT the key still gets
-# `.bionic/docs`. `alt/plans` proves the value moved; this proves it moved because of the
-# config and not because the literal was simply swapped for another literal.
+# A project without the key still gets `.bionic/docs`, so the value moved because of the config and not a swapped literal.
 GS_DEF="$SANDBOX/gsdefault"
 mkdir -p "$GS_DEF/.bionic/tmp" "$GS_DEF/.bionic/docs/specs/epic-99"
 touch "$GS_DEF/.bionic/tmp/engaged-rootssid2.state"
@@ -490,11 +376,7 @@ expect_eq "…and no stray alt/ tree in a project that never named one" "no" \
   "$([ -d "$GS_DEF/alt" ] && echo yes || echo no)"
 
 section "2d — doctor's active-run row reads the same root"
-#
-# Doctor is the third consumer AC-N1.3 names, and it reaches the docs root transitively:
-# `active_run` -> `active_plan` -> `docs_root`. A doctor that resolved its own way would
-# report "none" on a project whose walls are armed, which is the exact class of disagreement
-# this library exists to end.
+# Doctor reaches the docs root through `active_run` -> `active_plan` -> `docs_root`.
 
 DOC_OUT="$( cd "$PROJ" && bash "$REPO_ROOT/payload/scripts/doctor.sh" 2>&1 )"
 expect_eq "doctor's active-run row names the plan under alt/" "yes" \
@@ -502,11 +384,7 @@ expect_eq "doctor's active-run row names the plan under alt/" "yes" \
 expect_eq "…and not the decoy under the default root" "no" "$(contains "$DOC_OUT" "decoy.plan.md")"
 
 section "3 — the promote verb copies a durable record into the tracked home"
-#
-# The verb is driven from the planted tree with its parts beside it, in a project whose
-# records sit in their default places. What is proved is the file on disk: it is in the
-# tracked home, byte for byte the record, and a second promotion of an edited record lands at
-# the same path.
+# The file is in the tracked home, byte for byte the record, and a second promotion lands at the same path.
 
 mkdir -p "$PLANT/hooks/poker"
 cp "$HOOKS_SRC"/poker/*.sh "$PLANT/hooks/poker/" 2>/dev/null
@@ -545,10 +423,7 @@ expect_status "promote plan: refused, exit 1" 1 "$?"
 expect_eq "…and the tracked home is as it was" "$BEFORE" "$(tracked_list)"
 
 section "PROMOTE-TREE — promote writes where it runs"
-#
-# The record lives in the state home, which a linked worktree shares through its .bionic link;
-# the copy belongs to the checkout the verb runs in. The source is read against the state home
-# and the target is written under the running checkout's top level.
+# The copy goes to the checkout the verb runs in, not the state home a worktree shares.
 
 mkdir -p "$PR/.worktrees"
 printf 'fixture\n' > "$PR/README"
