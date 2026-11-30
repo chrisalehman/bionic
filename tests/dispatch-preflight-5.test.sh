@@ -1,15 +1,8 @@
 #!/bin/bash
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. The fifth shard: §AGREE and §PROTOTYPE.
-# §QUESTIONS holds the other half: a row's declared questions are the set a reader's brief is compared to.
-#
-# A step-2 prototype the wall admits: before the plan carries `approved-by:` the wall admits a `Kind: prototype`
-# dispatch that writes only under the docs root's record/ and inside the throwaway tree spawned for it, refuses it on
-# any tracked path, and binds it to no plan row. §AGREE pins the dispatches steps 0-2 promise (the grammar below) to
-# the set `dispatch-preflight.sh --admitted-before-approval` exports; §PROTOTYPE drives the wall on a prototype brief
-# and the evidence gate's no-row arm.
-#
-# The throwaway tree is a real `git worktree add` marked by the production writer `worktree_mark`; the evidence-gate
-# plan is SYNTHESIZED. Every empty readback sits beside a positive on the same extractor.
+# §AGREE pins the dispatches steps 0-2 promise to the set `dispatch-preflight.sh --admitted-before-approval` exports;
+# §PROTOTYPE drives a confined `Kind: prototype` dispatch (admitted before `approved-by:` when it writes only under
+# record/ and its throwaway tree) and the evidence gate's no-row arm.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-5.test.sh
 
@@ -25,12 +18,10 @@ DP5_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 
 section "§AGREE — every dispatch a step file promises before approval is one the wall admits (REQ-13 AC-13.1)"
 #
-# The wall's side is data: the set it admits before `approved-by:`, one token a line (each read-only role per
-# `role_is_readonly`, each brief kind as `kind:<k>`), never a regex over the hook's prose. The steps' side is a
-# grammar: a clause PROMISES a dispatch when it holds `dispatch(es|ed|ing)` as a whole word and no form of `refuse`,
-# and what it promises is every `bionic:<role>` (or bare bionic role name), the harness roles `Explore` and `Plan` as
-# code spans, and each code span `kind: <k>` as `kind:<k>`. The agreement is that the promised set is non-empty and
-# inside the admitted set; equality is not asked.
+# The wall's side is data (the set it admits before `approved-by:`, one token a line), never a regex over the hook's
+# prose. The steps' side is a grammar: a clause with `dispatch(es|ed|ing)` as a whole word and no form of `refuse`
+# PROMISES every `bionic:<role>` or bare bionic role name, `Explore`/`Plan` as code spans, and each code span
+# `kind: <k>`. The promised set must be non-empty and inside the admitted set.
 #
 # fails-when: a step sentence promises a dispatch the wall refuses before approval (a planted
 # `bionic:senior-implementor` at Step 2 shows it); the wall's set is unreadable or empty.
@@ -107,7 +98,6 @@ expect_contains "AGREE.2 the grammar reads steps 0-2: steps/2.md promises the pr
 expect_eq "AGREE.3 every dispatch steps 0-2 promise is one the wall admits before approval" \
   "" "$(ap_outside "$AP_PROMISED" "$AP_ADMITTED")"
 
-# THE PLANT: a scratch copy of steps/2.md promising a senior-implementor at Step 2.
 AP_SCRATCH="$SANDBOX/ap-steps"; mkdir -p "$AP_SCRATCH"
 cp "$STEPS_DIR/2.md" "$AP_SCRATCH/2.md"
 printf '\nAt Step 2 a `bionic:senior-implementor` is dispatched to build the prototype.\n' >> "$AP_SCRATCH/2.md"
@@ -139,9 +129,6 @@ expect_eq "AGREE.4f …while a promise in the next clause of the same sentence i
   "bionic:senior-implementor" "$(ap_outside "$(ap_promised "$AP_SCRATCH/2e.md")" "$AP_ADMITTED")"
 
 section "§PROTOTYPE — a confined prototype is admitted before approval and owns no row (REQ-13 AC-13.2)"
-#
-# FIXTURES: make_repo's run at step 2 with no approval; a linked tree under .worktrees/ marked for the agent; README.md
-# is tracked at the head.
 #
 # fails-when: a confined prototype is refused before approval; one is admitted that names a
 # tracked path, a path outside both places, a tree not made for it, or a Row:.
@@ -187,10 +174,8 @@ pt_gate "$REPO" "$(pt_brief "$PT_OK_FILES")"
 expect_eq "PT.1 AC-13.2 a confined Kind: prototype brief is admitted before approved-by:" "allow" "$GATE_VERDICT"
 expect_absent "PT.1b …with no word of approval" "unapproved" "$GATE_ERR$GATE_VERR"
 expect_eq "PT.1c …and it is journalled, a launch like any other: one live launch line" "1" "$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
-# RECORD FIRST: a prototype is recorded `launching` before it is confined-and-admitted `intended`, like any launch.
 expect_eq "PT.1d …recorded launching, then admitted intended, in that order" "launching intended" "$(roster_statuses "$(roster_path "$REPO" "$SID_A")")"
 
-# --- PT.2: THE CONTROL — the same brief without the kind is a writer, refused before approval ---
 REPO=$(pt_repo rpt2)
 pt_gate "$REPO" "$(pt_brief "$PT_OK_FILES" | /usr/bin/grep -v '^Kind:')"
 expect_eq "PT.2 control: the same brief with no Kind: line is refused before approval" "deny" "$GATE_VERDICT"
@@ -243,8 +228,8 @@ pt_gate "$REPO" "$(pt_brief "$PT_OK_FILES, README.md")"
 expect_eq "PT.9b a prototype naming a tracked path is refused on an approved plan" "deny" "$GATE_VERDICT"
 expect_contains "PT.9c …naming it" "README.md is tracked" "$GATE_ERR"
 
-# PT.10: the evidence gate's existing arm (lib/walls.sh validate_prototype_no_matrix_row) refuses a criterion whose
-# Task cell names a prototype row; the control repoints the cell at the build row.
+# PT.10: the evidence gate's existing arm refuses a criterion whose Task cell names a prototype row; the control
+# repoints it at the build row.
 EG_GATE="${BIONIC_HOOKS_DIR}/bash-walls.sh"   # the evidence gate is a wall of bash-walls.sh
 PT_EG_SID="5d4c3b2a-9e8f-4a76-8b1c-2d3e4f506172"
 pt_eg_plan() {  # <dir> <the criterion's task> -> writes the plan and its run's log, echoes the plan's path
@@ -306,10 +291,9 @@ expect_absent "PT.10d …with no word of the prototype" "kind: prototype" "$PT_E
 
 section "§LANDS-CMD — Lands-on: may name a backticked command its Re-executes: declares (wave-39 T20; D20, REQ-14 AC-14.3)"
 #
-# A row whose tests are not shell suites declares its runs under `Re-executes:`, and `Lands-on:` names one in
-# backticks; the lift writes it as ONE percent-encoded lands_on= entry (lib/suite.sh `lands_cmd`) that every reader
-# keeps whole and `bionic_lands_cmd` decodes. FIXTURES: make_repo's approved, bound plan with a row T23 whose tree
-# holds lib/widget.sh, read by tests/widget.test.sh. SYNTHESIZED.
+# A row whose tests are not shell suites declares its runs under `Re-executes:` and `Lands-on:` names one in
+# backticks; the lift writes it as ONE percent-encoded entry (lib/suite.sh `lands_cmd`) that `bionic_lands_cmd`
+# decodes.
 # fails-when: a declared command on Lands-on: is refused, or the row's lands_on= does not give the declared
 # command back byte for byte.
 lc_gate() {  # <repo tag> <Lands-on line> [<Re-executes line>] -> GATE_*, LC_ROW
@@ -343,9 +327,8 @@ expect_eq "LC.1c …which gives back the declared command byte for byte, its pip
   "$LC_CMD" "$( . "$DP5_LIB/suite.sh"; bionic_lands_cmd "$(roster_field "$LC_ROW" lands_on | cut -d, -f2)")"
 
 section "§WAIVER-NONE — \`Deliverable-waiver: none\` is no waiver, so a declared artifact is no conflict"
-# `Deliverable-waiver: none` must not ride the row as a reason beside the declared artifact, or the sweeper reports a
-# contradiction. FIXTURES: make_repo's bound plan and BRIEF_FULL with one waiver line; the sweeper's verdict is asked
-# of the journalled row. SYNTHESIZED.
+# `Deliverable-waiver: none` is no waiver: it must not ride the row beside the declared artifact, or the sweeper
+# reports a contradiction.
 wn_gate() {  # <repo tag> <waiver line> -> GATE_*, WN_ROW, WN_VERDICT
   REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(printf '%s\n%s' "$BRIEF_FULL" "$2")" w99-wn)"
@@ -361,17 +344,14 @@ expect_contains "WN.2b …the sweeper judges the row" "w99-wn" "$WN_VERDICT"
 expect_absent "WN.2c AC-20.4 …and reports no conflict" "waiver disregarded" "$WN_VERDICT"
 
 section "§LANDS-NONE — Lands-on: none is admitted only for Files the prose list holds (AC-2.3)"
-# A row that lands on no suite is proved by the whole run at its commit, which only a path no suite reads can wait
-# for: the wall asks the prose list (lib/prose.sh) of every path the brief's Files: names and refuses the first that
-# is not on it. FIXTURES: make_repo's approved, bound plan with a row T23 and a `prose:` line in .bionic/config.yaml
-# where a case names one. SYNTHESIZED.
+# Lands-on: none is admitted only for Files on the prose list (lib/prose.sh, the judge's list): the wall refuses the
+# first path not on it, naming it.
 ln_gate() {  # <repo tag> <Files value> <prose: line or ''> -> GATE_*, LN_ROW
   REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"
   pf_tasks "$REPO" '| T23 | 4 | build | the notes | — | 30 | REQ-1 | a.sh | — |'
   [ -z "$3" ] || printf '%s\n' "$3" > "$REPO/.bionic/config.yaml"
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$(as_brief "$REPO" T23 w99-T23 "$(printf '%s\nFiles: %s\nLands-on: none the row'"'"'s Files are prose' "$BRIEF_FULL" "$2")")" w99-T23 claude-sonnet-5 "$S5_LIVE_TRANSCRIPT" implementor)"
   LN_ROW=$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)   # the live launch line, bookkeeping filtered out
-  # Recorded first: a refusal reads `launching refused`, an admit `launching intended`.
   LN_STAT=$(roster_statuses "$(roster_path "$REPO" "$SID_A")")
   LN_CLOSED=$(roster_refusal_closed "$(roster_path "$REPO" "$SID_A")")
 }
@@ -401,7 +381,6 @@ ln_gate ln4 'CHANGELOG.md, scripts/perf/README.md' 'prose: docs/'
 expect_eq "LN.4 a second Files path off the list (a prose: entry that does not hold it): refused" "deny" "$GATE_VERDICT"
 expect_contains "LN.4b …naming that path, not the first one" "Files name scripts/perf/README.md, which is not prose" "$GATE_VERR"
 
-# The wall asks the judge's list, which holds the tracked docs home and the docs root as dir/ entries.
 ln_gate ln5 docs/adrs/adr-999-x.md ''
 expect_eq "LN.5 a Files path under the tracked docs home (docs/adrs/…): admitted, as the judge excuses its commit" "allow" "$GATE_VERDICT"
 ln_gate ln6 notes-home/records/x.md 'docs-root: notes-home'
@@ -409,14 +388,10 @@ expect_eq "LN.6 a Files path under a docs-root: set off the default: admitted" "
 
 section "§DEBT-ONCE — an admitted launch asks the debt verb once for every concept its Files touch"
 #
-# A brief whose Files: cover a site of an unburned debt carries one advisory line per item, `debt: <concept> <kind>
-# touches <n> — burn it in this row or say why not`, and each item's touches go up by one through the one writer,
-# `session-poker.sh debt touched`, which reads the run whole; so the wall starts it ONCE for every concept. FIXTURES:
-# make_repo's bound plan with two build rows and nine debts of nine concepts at notes/c<i>.md:1; the second launch
-# binds the second row, admitted with Lands-on: none by `prose: notes/`. SYNTHESIZED.
-# The count: a BASH_ENV prelude, read by every bash the drive starts, writes one `call` line in a
-# `session-poker.sh debt touched` process and counts every `log reader_events` read (lib/reader.sh is the one place
-# the run's log is read); a fold's second pass goes through a stand-in that counts nothing.
+# A brief whose Files: cover a site of an unburned debt carries one advisory line per item, and each item's touches go
+# up by one through `session-poker.sh debt touched`, which reads the run whole; so the wall starts it ONCE for every
+# concept. The count comes from a BASH_ENV prelude that logs each `debt touched` start and each `log reader_events`
+# read. FIXTURES: nine debts of nine concepts at notes/c<i>.md:1; the second launch binds the second row.
 # fails-when: nine concepts start the verb more than once, or it reads the run more than once; the advisory loses an
 # item or its count; a second launch is advised at the counts from before the first.
 DO_N=9
@@ -460,7 +435,6 @@ expect_eq "DO.3 …which reads the run once" "1" "$DO_READS"
 expect_eq "DO.4 …each item touched once" "$(do_want 1)" "$(do_touches)"
 expect_eq "DO.5 …and the advisory carries one line per item, at its new count, in its words" \
   "$DO_LINES" "$DO_SAID"
-# A second launch over the same nine: the first launch's touches moved every count, so a stale answer is told apart.
 DO_ROW=T24 do_gate
 expect_eq "DO.6 a second launch over the same nine, row T24's, is advised at the counts the first one left, each one up" \
   "$(do_lines 2)" "$DO_SAID"
@@ -469,10 +443,8 @@ expect_eq "DO.6b …the run holds each touched twice, in one call that reads the
 
 section "§DEBT-ADMITTED — a touch is written only for a launch the wall admits"
 #
-# The touch is written past the wall's last refusal: a launch refused after the debt arm's read (a roster that is a
-# link, or cannot be appended to) leaves every count as it was, and a launch admitted with no row (a read-only role
-# from inside an agent) still touches. FIXTURES: §DEBT-ONCE's run and brief; the roster a link or a file with no write
-# bit; for the nested launch an agent_id and bionic:researcher.
+# The touch is written past the wall's last refusal: a launch refused after the debt arm's read leaves every count as
+# it was, and a launch admitted with no row still touches.
 # fails-when: a refused launch moves a count; an admitted one, with a row or without, does not touch.
 do_repo rda1
 ln -s "$SANDBOX/rda1-elsewhere" "$(roster_path "$REPO" "$SID_A")"
@@ -495,8 +467,8 @@ expect_eq "DA.3b …its items touched once, in one call" "$(do_want 1)|1" "$(do_
 expect_eq "DA.3c …and advised at their new counts" "$DO_LINES" "$DO_SAID"
 
 section "§START — the call start prints is admitted by the wall as printed, and names the role, the tree, the branch and the brief (REQ-14 AC-14.2)"
-# FIXTURE: pf_repo's bound, approved run at Step 4 on its working branch, one complex build row; the call is the JSON
-# start prints, put whole as an Agent payload's tool_input; the control takes the brief's line out of the same call.
+# FIXTURE: pf_repo's bound, approved run at Step 4 with one complex build row; the call is the JSON start prints, put
+# whole as an Agent payload's tool_input.
 # fails-when: the wall refuses the printed call, or it lacks the role, the tree, the branch or the brief.
 ST_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 st_world() {  # <tag> -> REPO, ST_P, ST_R, ST_OUT, ST_CALL: the fixture above, and what start T7 printed
@@ -521,8 +493,8 @@ expect_contains "ST.3b …as naming no brief file of its row" "the prompt names 
 st_gate "$ST_CALL"
 expect_eq "ST.4 AC-14.2 the wall admits the call as printed" "allow" "$GATE_VERDICT${GATE_REASON:+ — $GATE_REASON}"
 
-# FIXTURE: the same run at double rigor, with rows that name no role: two review rows, a doc row, and an untagged
-# build row; each start is refused before anything is made and the retry it prints proposes the role that fits.
+# FIXTURE: the same run at double rigor, with review, doc and untagged build rows that name no role; each start is
+# refused and the retry proposes the role that fits.
 # fails-when: a review row is offered an implementor, a doc row anyone but the senior implementor, or the untagged build
 # row anything but the implementor it was offered before.
 REPO=$(pf_repo rst2); write_attestation "$REPO" "$SID_A"; ST_P="$(pf_plan_path "$REPO")"
@@ -544,8 +516,8 @@ expect_eq "ST.7 a doc row with no role is refused and offered the senior impleme
 expect_eq "ST.8 control: a build row with no complexity tag is refused and still offered the implementor" "1|bionic:implementor" "$(st_refused T8)"
 
 section "§CUT-OFF — a wall cut off at its limit leaves the row and the dispatch line, and ready finds them (REQ-4 AC-4.1)"
-# FIXTURE: §START's world and call; the host cuts a wall off by TERM (exit 143), so a BASH_ENV prelude sends the wall
-# TERM at its watch wall, the first judging arm past the record.
+# FIXTURE: §START's world and call; a BASH_ENV prelude sends the wall TERM (exit 143) at its watch wall, the first
+# judging arm past the record.
 # fails-when: the row is written after the slow checks, so the cut wall leaves no row and ready is refused no-launch-row.
 CO_AT="$(/usr/bin/grep -n '^# =* THE WATCH WALL$' "$GATE" | cut -d: -f1)"
 CO_PRE="$SANDBOX/co-prelude.sh"
