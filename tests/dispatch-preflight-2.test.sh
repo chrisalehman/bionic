@@ -24,6 +24,7 @@ expect_empty "irrelevant tool produces no stderr" "$GATE_ERR"
 
 # static pin: the relevance check precedes `bionic_context` in the source (nothing touches disk before the cheap
 # check); both line numbers are asserted findable first, since an order pin over two empty values pins nothing.
+TOOL_LINE=$(grep -n '\[ "\$TOOL_NAME" = "Agent" \]' "$GATE" | head -1 | cut -d: -f1)
 WALK_LINE=$(grep -n '^bionic_context' "$GATE" | head -1 | cut -d: -f1)
 expect_nonempty "the relevance check is findable in the gate's source" "$TOOL_LINE"
 expect_nonempty "the context call is findable in the gate's source" "$WALK_LINE"
