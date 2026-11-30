@@ -1,10 +1,5 @@
 #!/bin/bash
-# tests/close-out-4.test.sh — payload/scripts/close-out.sh, part 4 of 6: sections §INHERITED-CONT through §ASKS-NOTHING.
-#
-# The suite is six parts: one close-out.test.sh outran the suite bar, so it runs as suites cut at section boundaries.
-# Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh.
-#
-# Usage: bash tests/close-out-4.test.sh
+# tests/close-out-4.test.sh — payload/scripts/close-out.sh, part 4: §INHERITED-CONT to §ASKS-NOTHING. Helpers: tests/close-out.prelude.sh.
 
 set -uo pipefail
 
@@ -15,12 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "§INHERITED-CONT — wave-35 T10 (REQ-1 AC-1.6, A-orch-18): the continuation carries every inherited: line under its own heading; a plan with none prints none"
-# `proof-add inherited <suite>` writes a `proof kind=inherited` event in the run's log: debt the run inherited, red at
-# its base and at its floor. The reader renders each as `inherited: <suite> base=<sha> head=<sha> at=<ISO>
-# evidence=<log>`, and close-out lists every such line under `## Inherited debt`, beside the hand-holds; a line a
-# person typed inside a fence in the page is prose and is not carried.
-# FIXTURE FIDELITY: mk_fixture at Step 8; each debt written by lib/proof.sh `proof_event`, the verb's own writer, with
-# the fields and the instant the verb gives it.
+# FIXTURE FIDELITY: each debt written by lib/proof.sh `proof_event`, the verb's own writer.
 # fails-when: an inherited debt is missing from the continuation, or a plan with none gets the heading.
 inh_line() {  # <suite> <sha> -> the line the reader renders for the debt proof-add inherited writes
   printf 'inherited: %s base=%s head=%s at=2026-10-12T04:00:00Z evidence=record/wave-01-fixture/inherited-%s-%.12s.log' "$1" "$2" "$2" "$1" "$2"
@@ -49,8 +39,6 @@ expect_eq "INH-2c …beside the hand-holds: the section follows ## Hand-holds, b
 PINO="$(mk_fixture inherited-none)"; advance_to "$PINO" 8
 run_close "$PINO" run
 
-# an existing continuation.md gains the inherited lines under ## Inherited debt,
-# each once, the person's own text untouched; the section follows ## Hand-holds, which the same merge writes.
 inh_count() { /usr/bin/grep -c -F -x "$2" "$1" | tr -d ' '; }
 PIE="$(mk_fixture inherited-existing)"; advance_to "$PIE" 8
 INE_H="$(fixture_git "$PIE" rev-parse --verify -q wave/01-fixture)"
@@ -72,13 +60,11 @@ INE_CK1="$(cksum < "$PIE2/$CONT_REL")"
 run_close "$PIE2" run
 expect_eq "INH-6 run twice: exits 0, each line still once, the file byte for byte what the first run left" "0/1/1/$INE_CK1" \
   "$CO_RC/$(inh_count "$PIE2/$CONT_REL" "$INE_A")/$(inh_count "$PIE2/$CONT_REL" "$INE_B")/$(cksum < "$PIE2/$CONT_REL")"
-# the heading holds one of the two lines (typed unfenced) and a note: the other is added under it, nothing twice
 PIE3="$(mk_fixture inherited-existing3)"; advance_to "$PIE3" 8
 inh_place "$PIE3" "$INE_A"; inh_place "$PIE3" "$INE_B"
 mkdir -p "$PIE3/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Inherited debt\n\nthe person looked at a.test.sh\n%s\n\n## Resume instruction\n\nedited by a person\n' "$INE_A" > "$PIE3/$CONT_REL"
 run_close "$PIE3" run
-# a plan with no inherited: line gives an existing continuation no Inherited debt heading
 PIE4="$(mk_fixture inherited-existing4)"; advance_to "$PIE4" 8
 mkdir -p "$PIE4/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Resume instruction\n\nedited by a person\n' > "$PIE4/$CONT_REL"
@@ -86,20 +72,12 @@ run_close "$PIE4" run
 
 
 section "§GOVERNED — wave-36 T2 (REQ-1 AC-1.4, D7; ADR-055): the continuation names the root and commit that governed the run"
-# hooks/session-start.sh writes `.bionic/tmp/loaded-<sid>.state` at every session start: `root=`,
-# `commit=` when the root is a checkout of the plugin, `started=`, then one `<sha256> <path>` per loaded file. close-out
-# reads the records of the sessions in the run's Step-4..9 window (the instant of the run's Step-4 event, else of its
-# plan approval's, to now), BEFORE the tmp wipe takes them, and writes one `governed-by: <root> <commit> from
-# <ISO>` per root and commit, in order of the first session that ran it, under `## Governed by` of the continuation
-# and on the card. A record with no commit ran an installed copy: `governed-by: <root> installed <version> from <ISO>`.
-# No record in the window: `governed-by: installed <version>`. The records below are in the writer's shape; the first is
-# a run's own record, copied, never read live.
+# The load records below are in hooks/session-start.sh's shape; the first is a copy of a run's own, never read live.
 GOV_ROOT="/Users/admin/workspace/personal/bionic/payload"
 GOV_C1="7cb98434e04d97d1a32495806d1f14c54efb8171"
 GOV_C2="1d7930259c3a5e0f2b4d6e8a0c1f3e5d7b9a2c4e"
 GOV_VER="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/payload/.claude-plugin/plugin.json" | head -1)"
 expect_nonempty "GOV-00 precondition: the payload under test names its version (the none line's)" "$GOV_VER"
-# gov_record <project> <sid> <root> <commit|-> <started> -> a load record in the writer's shape
 gov_record() {
   case "$1" in "$SANDBOX"/*) : ;; *) echo "gov_record: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
   {
@@ -110,8 +88,7 @@ gov_record() {
     printf '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a hooks/hooks.json\n'
   } > "$1/.bionic/tmp/loaded-$2.state"
 }
-# gov_at <project> <event's head> <ISO|""> -> that event of the run's log stamped at <ISO>; empty, it keeps no instant,
-# as the translation writes a step whose line had none
+# gov_at <project> <event's head> <ISO|""> -> that event of the run's log stamped at <ISO>, or with no instant
 gov_at() {
   case "$1" in "$SANDBOX"/*) : ;; *) echo "gov_at: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
   awk -v h="run/v1|$2|" -v a="$3" 'index($0, h) == 1 { sub(/\|at=[^|]*/, "|at=" a) } { print }' "$1/$LOG_REL" > "$1/gov.log" \
@@ -140,7 +117,6 @@ expect_eq "GOV-2b …the wipe took the records it read" "0" "$(find "$PG/.bionic
 expect_eq "GOV-3b …after ## Hand-holds and before the Resume instruction" "yes" \
   "$(awk '/^## Hand-holds$/ { a = NR } /^## Governed by$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PG/$CONT_REL")"
 
-# none in the window: the installed version, on the card and in the continuation
 PGN="$(mk_fixture governed-none)"; advance_to "$PGN" 8
 gov_at "$PGN" 'ev=step|n=4' 2026-10-13T20:39:00Z
 gov_record "$PGN" s0 "/elsewhere/old/payload" 1111111111111111111111111111111111111111 2026-10-13T19:00:00Z
@@ -148,7 +124,6 @@ run_close "$PGN" run
 expect_eq "GOV-4 AC-1.4 no record in the window: governed-by: installed <version>, on the card and in the continuation" \
   "0|governed-by: installed $GOV_VER|governed-by: installed $GOV_VER" "$CO_RC|$(gov_card)|$(gov_section "$PGN/$CONT_REL")"
 
-# no instant on the Step-4 event: the window opens at the plan approval's
 PGA="$(mk_fixture governed-approved)"; advance_to "$PGA" 8
 gov_at "$PGA" 'ev=step|n=4' ""; gov_at "$PGA" 'ev=approval|key=step3' 2026-09-14T00:00:00Z
 gov_record "$PGA" s0 "/elsewhere/old/payload" 1111111111111111111111111111111111111111 2026-09-13T23:00:00Z
@@ -157,7 +132,6 @@ run_close "$PGA" check
 expect_eq "GOV-5a the window opens at the plan approval: the later record governs, the earlier does not" \
   "governed-by: $GOV_ROOT $GOV_C1 from 2026-09-14T00:30:00Z" "$(gov_card)"
 
-# an existing continuation: the section is merged in, the person's text kept, and a second close adds nothing
 PGE="$(mk_fixture governed-existing)"; advance_to "$PGE" 8
 gov_at "$PGE" 'ev=step|n=4' 2026-10-13T20:39:00Z
 gov_record "$PGE" s1 "$GOV_ROOT" "$GOV_C1" 2026-10-13T23:55:11Z
@@ -174,8 +148,6 @@ run_close "$PGE2" run
 expect_eq "GOV-6c a second close over it (no record left, so its own reading is the installed line) adds nothing: byte for byte" \
   "0|$GOV_CK1|governed-by: installed $GOV_VER" "$CO_RC|$(cksum < "$PGE2/$CONT_REL")|$(gov_card)"
 
-# the mutation arm: a doctored copy that finds no record — it still closes, and names the installed version while the
-# records name the checkout, so GOV-3 goes red on it
 GOV_MUT="$(mktemp -d "${TMPDIR:-/tmp}/close-out-gov-mut.XXXXXX")"
 mkdir -p "$GOV_MUT/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$GOV_MUT/scripts/lib"
 ln -s "$REPO_ROOT/payload/scripts/card.sh" "$GOV_MUT/scripts/card.sh"
@@ -192,14 +164,9 @@ expect_eq "GOV-mut2 …and its continuation names the installed version while a 
 rm -rf "$GOV_MUT"
 
 section "§HAND-HOLDS-KINDS — wave-36 T14 (D13; REQ-7 AC-7.6): adopt's adoptions and the fixed disposals are folded under their own kinds, never as by-hand"
-# Every act a verb writes is folded under its own kind, and each kind of act by hand the hands question answers is one
-# line of the continuation's ## Hand acts: its name, its count, each distinct reason once, in the order first given.
 # fails-when: by-hand>0 for these acts, a kind omitted from either, a reason given twice, or a line for a kind with no act.
-# FIXTURE FIDELITY: an amend, a hold, an extension and an adoption are the shipped verbs, driven as the session bound to the
-# plan, each writing its own event; the predecessor whose row is adopted bound the run, by its writer, as a real one
-# has, since a bound adopt reads only the run's own sessions; a by-hand landing (of a row no build row names, so no
-# window opens) and two stops of a run with one reason are planted in their writers' shapes (driving them takes a landing tree and a live run:
-# tests/reader.test.sh §HANDS drives both); the move is finding-move's event, written by its writer.
+# FIXTURE FIDELITY: the verbs are driven as the bound session; the by-hand landing and the stops are planted in their
+# writers' shapes, since driving them takes a landing tree and a live run (tests/reader.test.sh §HANDS drives both).
 HK_P="$(mk_fixture handholds-kinds)"; advance_to "$HK_P" 8
 HK_PLAN="$HK_P/$PLAN_REL"; HK_SID="closeout-hands-1"; HK_PRED="9f1e2d3c-4b5a-6978-8899-aabbccddeeff"; HK_RC=""
 ( in_fixture "$HK_P" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"
@@ -217,13 +184,11 @@ hk_poke() { ( in_fixture "$HK_P" || exit 9; HOME="$SB_HOME" CLAUDE_PROJECT_DIR="
 hk_poke amend w1 --files+ lib/z.sh --reason 'the brief missed lib/z.sh'; hk_poke hold w1 'kept for a second pass'
 hk_poke extend w1 'more to read'; hk_poke adopt --why 'the session was cleared'
 expect_regex "HK-0 precondition: amend, hold and extend exit 0, adopt 0 or 1 (open rows found)" '^000[01]$' "$HK_RC"
-# a move to fixed is placed against its row's first landing that names its kind, as every landing the line writes does
 awk -v c="$(printf 'e%.0s' $(seq 40))" 'index($0, "run/v1|ev=published|row=T1|at=") == 1 { sub(/\|at=/, "|commit=" c "|kind=queue|by=-|why=-|at=") } { print }' \
   "$HK_P/.bionic/docs/record/wave-01-fixture/run.log" > "$HK_P/hk.log" && mv "$HK_P/hk.log" "$HK_P/.bionic/docs/record/wave-01-fixture/run.log"
 seal_fixture "$HK_PLAN" "$HK_P/$LOG_REL"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1; LOG_AT=2026-10-06T14:00:00Z proof_finding_event "$2" ref=record/wave-01-fixture/rev.md#1 to=fixed row=T1 "by=Chris Lehman"' \
   _ "$REPO_ROOT/payload/scripts/lib" "$HK_PLAN"
-# the run has landed build rows, so the count is over the window from the last of them, and says what it left out
 HK_WANT="hand-holds: total=8 · by-hand=1 · stop-runs=2 · declines=0 · lifts=0 · amends=1 · holds=1 · extensions=1 · waivers=0 · second-regressions=0 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
 expect_eq "HK-1 one act of each kind, and one to=fixed move, each read under its own kind, by-hand the landing alone, in the total" \
   "$HK_WANT" "$(hh_report "$HK_P" --hand-holds | grep '^hand-holds: ')"
@@ -240,12 +205,7 @@ hand act: adopt · 1 · the session was cleared" \
   "$CO_RC|$(awk '/^## / { s = ($0 == "## Hand acts"); next } s && /^hand act/' "$HK_P/$CONT_REL")"
 
 section "§FENCE — wave-36 T14 (D13; C38): a line merged into a section that is one fenced list goes inside the fence"
-# `co_cont_merge` puts a line merged into close-out's own fenced sections (## Inherited debt, ## Governed by,
-# ## Hand-holds) inside the list: when the section is one fenced list (its first and last content lines are the fence
-# of its one fenced block), the lines go before the closing fence; a section with anything else in it gets them after
-# its last content.
-# ## Deferrals is read unfenced by every reader (card.sh's inherited reader, debt adopt), so its lines always go
-# after: a carried line inside a fence there would be a line the next run never reads.
+# ## Deferrals is read unfenced by every reader, so a line carried inside a fence there would never be read.
 # fails-when: a merged line lands outside the one fenced list it was owed to, or inside a ## Deferrals fence.
 fence_lines() {  # <continuation> <heading> <in|out> -> the section's lines inside (in) or outside (out) a fence, blanks dropped
   awk -v h="$2" -v w="$3" '
@@ -272,7 +232,6 @@ inh_place "$PF1B" "$PF_A"; inh_place "$PF1B" "$PF_B"
 mkdir -p "$PF1B/${CONT_REL%/*}"; cp "$PF1/$CONT_REL" "$PF1B/$CONT_REL"
 run_close "$PF1B" run
 expect_eq "FENCE-2 a second close over it adds nothing: byte for byte" "0|$PF1B_CK" "$CO_RC|$(cksum < "$PF1B/$CONT_REL")"
-# the otherwise arm: a section holding a note and then a fenced block gets them after the block
 PF3="$(mk_fixture fence-mixed)"; advance_to "$PF3" 8
 inh_place "$PF3" "$PF_A"; inh_place "$PF3" "$PF_B"
 mkdir -p "$PF3/${CONT_REL%/*}"
@@ -281,7 +240,6 @@ run_close "$PF3" run
 expect_eq "FENCE-3 a section that is a note and a fenced block: the owed line goes after the block, unfenced" \
   "0|$PF_A|the person looked at these $PF_B" \
   "$CO_RC|$(fence_lines "$PF3/$CONT_REL" "## Inherited debt" in | paste -sd' ' -)|$(fence_lines "$PF3/$CONT_REL" "## Inherited debt" out | paste -sd' ' -)"
-# ## Deferrals: one fenced list there is an example a person pasted; the carried line goes after it, where it is read
 PF4="$(mk_fixture fence-deferrals)"; advance_to "$PF4" 8
 carry_plant "$PF4" "deferred: $CARRY_REC#1 S2 off \"carried past a fence\" stated=\"A sentence.\""
 mkdir -p "$PF4/${CONT_REL%/*}"
@@ -292,18 +250,9 @@ expect_eq "FENCE-4 ## Deferrals that is one fenced list: the carried line goes a
   "$CO_RC|$(fence_lines "$PF4/$CONT_REL" "## Deferrals" out)"
 
 section "§LANDS — wave-36 T14 (D13; REQ-7 AC-7.7; C70): close-out lands the rows its merge lands, keeps the session engaged until its last act, and a delivered plan binds bound-closed"
-# The rows close-out's merge lands are the plan's open (pending or active) rows of kind `integrate` (the merge
-# itself) and `close` (the row the merge is read by, `merge` in units.sh's reads). Each is landed by one `published`
-# event at the integration head, of the close kind and by close-out, after act 1 and before act 2, so the plan
-# close-out delivers reads them landed through the units helper, with no cell or step line written.
-# A run with such rows and no session bound to this plan is refused before the first act, nothing done. Act 3 keeps
-# this session's engaged marker, which is also its binding; it is wiped as close-out's last act, so a close-out
-# that refuses midway leaves the session engaged and its plan verbs working. A session that re-engages and binds the
-# delivered plan reads it bound-closed; its cells are changed by an edit of the file, never by a verb.
 # fails-when: a delivered plan reads a row its merge landed as pending; the bind of a delivered plan is refused; the
 # marker is gone after a refusal midway.
-lands_rows() {  # <project> -> the plan gains T3 (step 8, integrate) and T4 (step 9, close), pending: two nine-cell rows, nothing dispatching them,
-  # and the release approval its integrate row is asked
+lands_rows() {  # <project> -> the plan gains pending T3 (integrate) and T4 (close), and the release approval
   local plan="$1/$PLAN_REL"
   case "$1" in "$SANDBOX"/*) : ;; *) echo "lands_rows: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
   release_approved "$1"
@@ -355,12 +304,10 @@ expect_contains "LANDS-4 …and the card says which rows it landed, the row the 
 expect_eq "LANDS-4b …which reads dropped, with no landing" "dropped|" "$(lands_state "$PLA" T5)|$(lands_pub "$PLA" T5)"
 expect_eq "LANDS-5 the engaged marker is gone after run, and its removal is the card's last line" "no|yes" \
   "$(tmp_file_exists "$PLA" engaged "$LA_SID")|$(printf '%s\n' "$CO_OUT" | tail -1 | /usr/bin/grep -q '^disengaged: ' && echo yes || echo no)"
-# the session re-engages and binds its delivered plan by the verb: bound-closed
 lands_bind "$PLA" "$LA_SID"
 expect_eq "LANDS-7a the bind verb binds the delivered plan (rc 0)" "0" "$LP_RC"
 expect_contains "LANDS-7a2 precondition: the session reads its delivered plan as bound-closed (lib/run.sh session_run)" "bound-closed $PLA/$PLAN_REL" \
   "$(bash -c '. "$1/roots.sh" && . "$1/run.sh" || exit 9; session_run "$2" "$3"' _ "$REPO_ROOT/payload/scripts/lib" "$PLA" "$LA_SID")"
-# no session bound: the rows cannot be landed, so nothing is done
 PLB="$(mk_fixture lands-unbound)"; advance_to "$PLB" 8; lands_rows "$PLB"
 LB_CK="$(cksum < "$PLB/$PLAN_REL")"
 run_close "$PLB" run
@@ -368,7 +315,6 @@ expect_eq "LANDS-9 open integrate and close rows with no session bound to the pl
   "2|$LB_CK" "$CO_RC|$(cksum < "$PLB/$PLAN_REL")"
 expect_contains "LANDS-9b …naming the rows and that nothing was done" "rows T3 T4 cannot be landed" "$CO_OUT"
 expect_contains "LANDS-9c …nothing was done" "nothing was done" "$CO_OUT"
-# a close-out that refuses midway (after act 3) leaves the session engaged: here the continuation cannot be appended to
 PLC="$(mk_fixture lands-midway)"; advance_to "$PLC" 8
 lands_bind "$PLC" "$LA_SID"
 mkdir -p "$PLC/${CONT_REL%/*}"
@@ -378,9 +324,7 @@ expect_eq "LANDS-10 a close-out refused after act 3 (the continuation could not 
   "2|yes|yes" \
   "$CO_RC|$(contains "$CO_OUT" "could not append the deferrals")|$(tmp_file_exists "$PLC" engaged "$LA_SID")"
 chmod 644 "$PLC/$CONT_REL"
-# The close typed by hand lands no row a writer holds: with a writer live on the close row it refuses, and lands
-# nothing, because a row landed mid-work reads finished while its writer still writes it. The writer is a roster row of this session dispatched for T4 under this plan, launched a minute ago, as the dispatch wall writes it.
-# fails-when: a landing is written for that row.
+# fails-when: a landing is written for the row a live writer holds.
 lands_writer() {  # <project> <sid> <row> -> a live writer for <row> on <sid>'s roster, under the project's plan
   roster_row_fixture session="$2" name="w-$3" row="$3" agent_id="a$3-live" plan="$1/$PLAN_REL" duration="4 hours" \
     launched_at="$(t=$(( $(date +%s) - 60 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)" \
@@ -398,8 +342,6 @@ expect_contains "LANDS-11c …nothing was done" "nothing was done" "$CO_OUT"
 : > "$PLO/.bionic/tmp/roster-$LA_SID.state"
 run_close_as "$LA_SID" "$PLO" run
 expect_eq "LANDS-11d …and with the writer gone, run lands both rows" "0|landed|landed" "$CO_RC|$(lands_state "$PLO" T3)|$(lands_state "$PLO" T4)"
-# The continuation has one writer. A close row that was dispatched and whose Files name the continuation owns
-# it, so the close writes none of it; the writer's file stands byte for byte.
 # fails-when: the close appends to the continuation the close row's writer wrote.
 PLW="$(mk_fixture lands-writes)"; advance_to "$PLW" 8; lands_rows "$PLW"
 awk -v c="$CONT_REL" '/^\| T4 \|/ { print "| T4 | 9 | close | close-out, continuation.md | — | 10 | AC-1 | " c " | — |"; next } { print }' \
@@ -413,8 +355,6 @@ expect_eq "LANDS-12 the close row dispatched owns the continuation: run exits 0,
   "0|landed|$LW_CK" "$CO_RC|$(lands_state "$PLW" T4)|$(cksum < "$PLW/$CONT_REL")"
 [ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -8 | sed 's/^/    | /'
 expect_contains "LANDS-12b …and the card says whose it is" "continuation: ${CONT_REL#.bionic/docs/} is the close row T4's" "$CO_OUT"
-# A writer once dispatched began the continuation, and the stand-down took its launch back: no dispatch stands, but the
-# file is still that writer's, so the close writes none of it.
 # fails-when: the close appends to a continuation whose writer's dispatch was taken back.
 PLK="$(mk_fixture lands-taken-back)"; advance_to "$PLK" 8; lands_rows "$PLK"
 awk -v c="$CONT_REL" '/^\| T4 \|/ { print "| T4 | 9 | close | close-out, continuation.md | — | 10 | AC-1 | " c " | — |"; next } { print }' \
@@ -430,8 +370,6 @@ expect_eq "LANDS-13a a close row whose dispatch was taken back still owns the co
   "0|$LK_CK" "$CO_RC|$(cksum < "$PLK/$CONT_REL")"
 [ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -8 | sed 's/^/    | /'
 expect_contains "LANDS-13b …and the card says whose it is" "continuation: ${CONT_REL#.bionic/docs/} is the close row T4's" "$CO_OUT"
-# A close row whose record does not stand is not finished, so the merge does not land it: it stays open, named on the
-# card, and the integrate row beside it lands as before.
 # fails-when: the merge writes a landing for a close row whose record was never written.
 PLR="$(mk_fixture lands-no-record)"; advance_to "$PLR" 8; lands_rows "$PLR"
 LR_REC="record/wave-01-fixture/T4.md"
@@ -450,17 +388,9 @@ expect_contains "LANDS-14b …and the card names it left open, beside the row it
   "rows-landed: T3 at main @ ${LR_MAIN:0:7}; T4 left open — no record it names stands" "$CO_OUT"
 
 section "§PARKED — wave-38 T15 (REQ-4 AC-4.3; D17): close-out closes a parked wave without the merge act"
-# A plan carrying a non-empty flush-left `## Wake Note` is parked
-# (steps/8.md: "parking requires an explicit ## Wake Note"). `check` prints `merge: parked (<why>)`,
-# not `merge: WOULD REFUSE`; `run` performs the tail without the merge act: the Step-9 line reads
-# `delivered: parked on <working branch> @ <sha>`, the continuation's header says parked, where and why, the epic
-# row is written `parked`, the patrol is disarmed, and the handoff's closed form says `resume point: PARKED on
-# <branch> @ <sha> — <why>`. Nothing of the work is deleted: the trees and branches stay. A Wake Note whose body is
-# empty or `(none)` parks nothing.
 # fails-when: `check` prints `merge: WOULD REFUSE` on a parked plan; a parked run deletes a branch.
 PK_WHY="The release waits on a hand test on the user's machine."
-# park_fixture <name> <wake|none|unparked> -> a fixture at Step 8 whose working branch carries one commit main
-# never took (the facts re-planted at that head), with a ## Wake Note, an empty Wake Note, or neither
+# park_fixture <name> <wake|none|unparked> -> a Step-8 fixture whose branch holds a commit main never took
 park_fixture() {
   local p
   p="$(mk_fixture "$1")"
@@ -478,7 +408,6 @@ park_fixture() {
   seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
   printf '%s\n' "$p"
 }
-# pk_handoff <project> -> the handoff document the run's log names
 pk_handoff() { local r; r="$(co_handoff_rel "$1")"; [ -n "$r" ] && cat "$1/$r" 2>/dev/null; }
 
 PPK="$(park_fixture parked1 wake)"
@@ -506,7 +435,6 @@ expect_contains "PK-8b …and the card says nothing was removed" "worktree-remov
 run_close "$PPK" run
 expect_eq "PK-9 a second run says already closed" "0|already closed" "$CO_RC|$CO_OUT"
 
-# an unreached wt/* branch does not refuse a parked plan (nothing is deleted)
 PPL="$(park_fixture parked2 wake)"
 add_unreached_branch "$PPL"
 run_close "$PPL" check
@@ -517,7 +445,6 @@ expect_eq "PK-10b …run closes rc 0, keeping both wt/01-x and the unreached wt/
 PPT="$(park_fixture parked-title title)"
 run_close "$PPT" check
 expect_contains "PK-10c a titled Wake Note with no body parks, the title its reason" "merge: parked ($PK_WHY)" "$CO_OUT"
-# controls: the merge act's refusal stands on an unparked plan, an empty-template Wake Note, and one in a fence only
 for _pk in unparked none fenced; do
   PPU="$(park_fixture "parked-$_pk" "$_pk")"
   PPU_CK="$(cksum < "$PPU/$PLAN_REL")"
@@ -530,14 +457,7 @@ for _pk in unparked none fenced; do
 done
 
 section "§ONE-WRITER — wave-38 T37 (critic-adversarial #2, critic-structure #1; D23): close-out and the handoff verb write one document on a parked or pull-request plan, with one pair of closed lines"
-# The closed document has one writer of its two state lines, `resume point:` and `working branch:`, and both doors
-# write them into the one handoff document: close-out.sh's tail, and session-poker.sh `handoff` on the closed plan.
-# close-out's document has the verb's sections in the verb's order and keeps what a session composed before the
-# close. resume on close-out's parked document reads it parked. FIXTURE FIDELITY: §PARKED's closed parked plan
-# (PPK), and §ANY-BRANCH's task-scale plan (mk_task_pr_fixture), its branch merged into main as the pull request's
-# merge leaves it, since close-out closes only a run whose merge it reads; closed with
-# `archive-on-close: false` so the plan stays where the verb can bind it (an archived plan leaves the project root);
-# each as close-out left it, the session bound by the verb.
+# FIXTURE FIDELITY: closed with `archive-on-close: false`, so the plan stays where the verb can bind it.
 # fails-when: close-out writes another shape or drops a composed section; the two doors' closed lines differ.
 . "$REPO_ROOT/payload/scripts/lib/handoff.sh"
 ow_file() {  # <project> -> the absolute file the run's log names as its handoff
@@ -553,7 +473,7 @@ ow_doors() {  # <label> <project> <sid> -> close-out's document kept at $SANDBOX
   cp "$(ow_file "$2")" "$SANDBOX/ow-copy-$1" 2>/dev/null
   lands_bind "$2" "$3"
   lands_poker "$2" "$3" handoff < /dev/null
-  # The verb prints only the resume line, so the file it wrote is found where every reader finds it: the plan's pointer.
+  # the verb prints only the resume line, so its file is found by the plan's pointer
   OW_RC="$LP_RC"; OW_FILE="$(handoff_pointer_of "$2/$PLAN_REL" "$2")"
 }
 OW_SID="closeout-onewriter-sid"
@@ -584,8 +504,6 @@ expect_eq "OW-4 the handoff verb on the pull-request plan exits 0" "0" "$OW_RC"
 expect_nonempty "OW-4c precondition: close-out's copy reads" "$(ow_lines "$SANDBOX/ow-copy-pr")"
 expect_eq "OW-4d the verb's closed lines are close-out's" "$(ow_lines "$SANDBOX/ow-copy-pr")" "$(ow_lines "$OW_FILE")"
 
-# OW-5: a handoff file of the old shape (the kind line, then lines of facts and five human lines) is carried into the
-# closed document, not overwritten: each human line's words land under a section, the facts under State.
 ow_sec_of() {  # <file> <words> -> the section heading that holds the first line carrying the words
   awk -v s="$HANDOFF_SECTIONS" -v w="$2" 'BEGIN { n = split(s, h, "|"); for (i = 1; i <= n; i++) H[h[i]] = 1 } ($0 in H) { cur = $0; next } index($0, w) { print cur; exit }' "$1"
 }
@@ -606,16 +524,7 @@ expect_eq "OW-5 close-out carries an old-shape handoff file: the human lines und
   "$CO_RC|$(ow_sec_of "$OWO_FILE" zebra)|$(ow_sec_of "$OWO_FILE" quince)|$(ow_sec_of "$OWO_FILE" mango)|$(ow_sec_of "$OWO_FILE" ferret)|$(ow_sec_of "$OWO_FILE" walnut)|$(ow_sec_of "$OWO_FILE" 'step: 4')|$(ow_sec_of "$OWO_FILE" 'w-T9')|$(ow_sec_of "$OWO_FILE" 'Bottom line')"
 
 section "§SCORECARD — wave-38 T15 (D26): the continuation prints four lines, each against its target, and the sitrep sheet's pace, correctness and waste"
-# Under `## Scorecard`, fenced, exactly:
-#   human stops (autonomous half): <n> · target 1           the register's rounds put after the plan's approved-by:
-#   agent minutes after the final reply: <n> · target 0     roster launches of this plan after the merge approval
-#   widest landing ready→landed: <row> <m> min · target < 15   landing-report --rows, the largest minutes=; 15 is LINE_LANDING_BAR
-#   human-wait minutes: <n> · no target (the user's)        those rounds, each opened= to its at=
-#   asks put to you: <n> · <m> min                          the asks put after the approval, overlaps counted once
-# then the sitrep sheet's pace, correctness and waste at close, `pace: …`, `correctness: …` and `waste: …`. A number the
-# record cannot compute is `unverified`.
-# `landing-report --scorecard <plan>` prints the same lines; close-out reads them before the tmp wipe (the roster).
-# fails-when: a line is missing, carries a number the record does not hold, or prints a literal where it is unverified.
+# fails-when: a scorecard line is missing, carries a number the record does not hold, or prints a literal where it is unverified.
 sc_section() { awk '/^## / { s = ($0 == "## Scorecard"); next } s && NF && !/^```/ { print }' "$1"; }
 sc_plant() {  # <project> -> two queue landings (30 and 42 min), three approvals in two replies, two launches, one release card round
   local p="$1" plan="$1/$PLAN_REL" rec="$1/.bionic/docs/record/wave-01-fixture"
@@ -635,8 +544,7 @@ sc_plant() {  # <project> -> two queue landings (30 and 42 min), three approvals
     roster_row_fixture status=intended name=w-late agent_id= launched_at=2026-10-06T12:05:01Z plan="$plan"
     roster_row_fixture status=intended name=w-other agent_id= launched_at=2026-10-06T13:00:00Z plan="/elsewhere/wave-99-other.plan.md"
   } >> "$p/.bionic/tmp/roster-fixture.state"
-  # the release card's ask on the run's register, opened when the card rendered and closed by its reply, through
-  # lib/owed.sh's own writers for the plan: the fixture binds no session for the verbs that open and close it
+  # the fixture binds no session, so the release card's round is written by lib/owed.sh's own writers
   local e
   for e in 1791287281 1791288001; do   # 2026-10-06T11:48:01Z, 2026-10-06T12:00:01Z
     BIONIC_NOW_EPOCH="$e" OWED_ROOT="$p" OWED_SID=score-sid OWED_PLAN="$plan" \
@@ -648,8 +556,7 @@ sc_plant() {  # <project> -> two queue landings (30 and 42 min), three approvals
 SC_TAIL='human-wait minutes: 12 · no target (the user'"'"'s)'
 PSC="$(mk_fixture scorecard1)"; advance_to "$PSC" 8
 sc_plant "$PSC"
-# The pace line is the time since the approval over the forecast: both reads take one now, so SC-2 compares two reads of
-# one instant and a run slowed by load cannot tick the percentage between them.
+# Both reads take one now, so a run slowed by load cannot tick the pace between them.
 SC_NOW=1791295200   # 2026-10-06T14:00:00Z, after every instant sc_plant writes
 SC_VERB="$(BIONIC_NOW_EPOCH="$SC_NOW" BIONIC_GATE_DIR="$LAND_GATE" hh_report "$PSC" --scorecard)"
 expect_eq "SC-0b …then the asks put to you, the sitrep sheet's pace, correctness and waste, and nothing more" "asks put to you|pace|correctness|waste|8" \
@@ -660,23 +567,18 @@ expect_eq "SC-2 D26 the section is the verb's eight lines, read before the wipe 
   "$SC_VERB" "$(sc_section "$PSC/$CONT_REL")"
 expect_eq "SC-4 …the heading sits before the Resume instruction" "yes" \
   "$(awk '/^## Scorecard$/ { a = NR } /^## Resume instruction/ { b = NR } END { print (a && b > a) ? "yes" : "no" }' "$PSC/$CONT_REL")"
-# the wait is read off the register: the release card's one round, opened 11:48:01Z and closed 12:00:01Z
 sc_wait() { printf '%s\n' "$1" | /usr/bin/grep '^human-wait minutes: '; }
 expect_eq "SC-5 the release card's round on the register gives the 12-minute wait" "$SC_TAIL" "$(sc_wait "$SC_VERB")"
 expect_eq "SC-5b …and the one stop, the round put after the plan's approval" "human stops (autonomous half): 1 · target 1" \
   "$(printf '%s\n' "$SC_VERB" | /usr/bin/grep '^human stops ')"
-# a record that cannot compute a number prints unverified on that line, never a literal
 PSU="$(mk_fixture scorecard2)"; advance_to "$PSU" 8
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PSU" run
-# an existing continuation gets the section added, once
 PSE="$(mk_fixture scorecard3)"; advance_to "$PSE" 8
 mkdir -p "$PSE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Resume instruction\n\nedited by a person\n' > "$PSE/$CONT_REL"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PSE" run
 
 section "§APPROVED-HEAD — in the release order, close-out refuses a working head that is not the head the user approved"
-# FIXTURE FIDELITY: mk_fixture's run at 15 with a regression row and a release row, landed, its facts held at the working
-# head B; each approval is the event the approve verb appends, the newest one read.
 # fails-when: run closes the plan with the release approval at B's parent A and code between them.
 PAH="$(mk_fixture approved-head)"; awk '{ print } /^\| T2 \|/ { print "| T3 | 5 | test | the whole regression | — | 10 | AC-1 | — | — |"; print "| T4 | 7 | doc | the release | — | 10 | AC-1 | CHANGELOG.md | — |" }' "$PAH/$PLAN_REL" > "$PAH/$PLAN_REL.r" && mv "$PAH/$PLAN_REL.r" "$PAH/$PLAN_REL"
 printf 'run/v1|ev=published|row=%s|at=2026-10-04T12:30:00Z\n' T3 T4 >> "$PAH/$LOG_REL"; advance_to "$PAH" 8
@@ -689,8 +591,6 @@ ah_appr "$AH_B" 1; run_close "$PAH" run
 expect_eq "AH-C0 control: the same run approved again at the working head B closes (rc 0)" "0" "$CO_RC"
 
 section "§ASKS-NOTHING — wave-38 T15 (D17; AC-1.6, AC-1.7): close-out puts no question to the user"
-# Close-out asks nothing: no `read` in close-out.sh reaches a terminal (every one is a loop fed by a here-string, a
-# pipe or a file), nothing prompts, and the Step-9 doctrine asks the user no materiality ruling at close.
 # fails-when: a prompt or a terminal read is added, or steps/9.md asks a ruling.
 AN_READS="$(/usr/bin/grep -nE '(^|[^A-Za-z_])read[[:space:]]+-r' "$SCRIPT")"
 expect_nonempty "AN-0 precondition: the extractor finds close-out.sh's read loops" "$AN_READS"
@@ -701,10 +601,6 @@ expect_empty "AN-2 nothing reads the terminal or prompts (/dev/tty, read -p, sel
 AN_STEP9="$REPO_ROOT/skills/canonical-sdlc/steps/9.md"
 
 section "§NO-SCORECARD — close-out's stdout carries no scorecard line, and the Step-9 text shows none (REQ-14 AC-14.1)"
-# The scorecard belongs to the continuation (`## Scorecard`, §SCORECARD). The Step-9 report shows its ten parts and
-# pastes no block, so close-out prints none of the verb's lines on its stdout, at `check` or at `run`.
-# FIXTURE FIDELITY: §SCORECARD's planted record (sc_plant), so the verb has its seven lines to print; the step text is
-# the shipped skills/canonical-sdlc/steps/9.md and its template.
 # fails-when: a `scorecard: ` line prints on either verb's stdout, or the step text or its template names a scorecard.
 ns_keys() { printf '%s\n' "$1" | sed -n 's/^\([a-z][a-z-]*\): .*/\1/p'; }  # <stdout> -> each line's key, in order
 PNS="$(mk_fixture no-scorecard)"; advance_to "$PNS" 8
@@ -727,18 +623,7 @@ expect_contains "NS-8 precondition: its template names the ten parts" "covering 
 expect_eq "NS-9 …nor does its template" "0" "$(/usr/bin/grep -c scorecard "$NS_TMPL9")"
 
 section "§REVIEWS-RENDERED — close-out renders the release entry's reviews from the plan and commits them on the working branch (REQ-14 AC-14.3)"
-# The entry's `### The reviews` part is the machine's: every review proof and every waiver of a question the run's log
-# holds, in the order they were registered, one bullet each, under one fixed first line. `run` writes it into the
-# working branch's CHANGELOG.md, replacing a hand-written part or adding one before `### Known limits`, commits it as
-# close-out's own commit on that branch, and appends a `published` event of the part naming the commit to the run's
-# log, so the branch holds no commit the log does not name. `check` says what `run` would do and writes
-# A plan naming no `release:` gets no part and no commit. A part the integrate row rendered before the pull
-# request is already listed, so close-out writes none.
-# FIXTURE FIDELITY: mk_fixture's plan and branches; the release entry is committed on the working branch and merged
-# into main, as a release row's landing and the merge bring it; the failed review and the waiver are events written by
-# the proof library's writers (`proof_event` and `proof_waiver_event`, which `proof-add` and `waive` call) with the
-# fields and the instant those verbs give them, and the floor and the dealt reviews are planted again at the new head
-# by plant_facts, as a run registers them after its release row.
+# FIXTURE FIDELITY: the failed review and the waiver are written by the proof library's writers, as the verbs write them.
 # fails-when: the part differs from the log's reviews and waivers, the hand-written line survives, the rest of the file moves, the
 # commit is not close-out's or touches another path, the checkout is left behind its branch, the record names no such
 # commit, check writes, a plan with no release gets a commit, or a run with no pull request finds another writer.
@@ -802,8 +687,7 @@ RV_CHECK="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^reviews: ')"
 expect_contains "RV-2 check says run would render the part on the working branch" "run would render" "$RV_CHECK"
 expect_eq "RV-3 …and writes nothing: the branch is where it was" "$RV_H2" "$(rv_tip "$PRV")"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PRV" run
-# The part is published before the merge readback, so the readback reads the branch the part is on. The fixture's release
-# merge predates the part, so main does not hold the published tip and the run holds there (exit 0) until the person merges it.
+# The release merge predates the part, so main does not hold the published tip and the run holds until the person merges it.
 expect_eq "RV-4 run publishes the part, then holds at the merge readback: the branch it moved to is not merged (exit 0)" "0|yes" \
   "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q 'is not reachable from' && echo yes)"
 RV_TIP="$(rv_tip "$PRV")"
@@ -838,7 +722,6 @@ expect_contains "RV-12 run's reviews line names the commit" "$(printf '%.12s' "$
 expect_eq "RV-17 control: the plan has no integrate row, so no pull request came first and close-out is the part's one writer" \
   "0|1|by=close-out" \
   "$(/usr/bin/grep -c '^| T[0-9]* | [0-9]* | integrate |' "$PRV/$PLAN_REL")|$(/usr/bin/grep -c '|part=reviews|' "$PRV/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null)|$(/usr/bin/grep '|part=reviews|' "$PRV/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | sed 's/.*|\(by=[^|]*\)|.*/\1/')"
-# an entry with no part gets one, before ### Known limits
 PRA="$(rv_fixture reviews-added no)"
 plant_facts "$PRA"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PRA" run
@@ -848,22 +731,13 @@ expect_eq "RV-13 an entry with no part gets one, its heading just before ### Kno
 expect_eq "RV-14 …one bullet per review proof of the run's log" \
   "$(rv_reviews "$PRA")" \
   "$(printf '%s\n' "$RA_GOT" | rv_part /dev/stdin 9.9.9 | /usr/bin/grep -c '^- ')"
-# a plan naming no release: gets no part and no commit
 PRN="$(mk_fixture reviews-norelease)"; advance_to "$PRN" 8
 RN_H="$(rv_tip "$PRN")"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PRN" run
 RN_LINE="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^reviews: ')"
 expect_contains "RV-15 a plan naming no release: says so" "names no release:" "$RN_LINE"
 expect_eq "RV-16 …and its branch is where it was" "$RN_H" "$(rv_tip "$PRN")"
-# THE PART RENDERED BEFORE THE PULL REQUEST. The integrate row runs `reviews-part <row>` before the push and
-# `gh pr create`: the same render, committed on the working branch under the line's author and named by an
-# `ev=integrate` line, so the person's merge carries the part to main and close-out finds it already listed. The judge
-# holds that commit covered by the release check at its parent, and by an approval there, only while it is byte-equal to
-# a fresh render of the plan: a part edited by hand is a release-set change past the approval like any other.
-# FIXTURE FIDELITY: rv_fixture's entry; the plan gains the integrate and close rows (lands_rows) and the session is bound
-# (lands_bind), as a run at Step 8 is; the project declares a release check and its check proof names the release head,
-# as `release-check` writes it; the integrate row's record is a file under record/ its Files name; the person's merge is
-# a plain merge into main. The hand-edited part is a commit on a side branch, made by git's plumbing.
+# FIXTURE FIDELITY: the hand-edited part is a commit on a side branch, made by git's plumbing.
 # fails-when: the tick lands the integrate row while the part is missing, the verb's part differs from close-out's or
 # touches another path, the record does not name the commit, main's entry lacks the part after the merge, close-out
 # commits or records a second part, or the judge holds a hand-edited part covered.
@@ -939,15 +813,8 @@ expect_eq "BP-13 the log names one writer of the part, the integrate row (read b
 expect_eq "BP-14 …and close-out made no commit: the branch is at the integrate row's" "$BP_TIP" "$(rv_tip "$PBP")"
 
 section "§TWO-LINES — check gives one answer for the plan as it stands and the plan run would write"
-# On a plan whose flag review has a finding a landed row fixed, `check` prints two gate lines: the plan as it stands, and
-# the plan with the close's facts pending. Both read the run's record, so both read ok.
-# FIXTURE FIDELITY: the Step-8 fixture, its facts events in the run's log, each at its own instant: a structure review
-# `result=flag` over a record holding two findings, one to fix and one a note; the first moved `to=fixed row=T1` (the
-# event finding-move writes); T1's landing verdict green in the run's log; and step 8 carrying what the close
-# cleans, so the plan as it stands and the plan close-out would write are judged on the same facts. Without the verdict
-# the moved finding is still to fix, the flag derives fail, and both lines refuse.
-# fails-when: payload/scripts/close-out.sh check prints the preflight's ok under another wording, so the second line is not
-# the one the first is paired with.
+# FIXTURE FIDELITY: without T1's green verdict the moved finding is still to fix, the flag derives fail, and both lines refuse.
+# fails-when: close-out check prints the preflight's ok under another wording, so the second line is not its pair.
 tl_world() {  # <name> -> the project built as above, echoed
   local p rec h
   p="$(mk_fixture "$1")"; advance_to "$p" 8
@@ -973,10 +840,7 @@ expect_eq "TL-2 the plan run would write: ok, the same answer" "gate: ok against
   "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -m1 '^gate: .*run would write')"
 
 section "§READ-ORDER — close-out reads the hand-holds line last, over the window to its own delivered: time"
-# close-out writes `delivered:` and wipes its rosters before its last read of the hand-holds line, so what it does is
-# inside the window and a release approval card ends nothing. The fixture: T1 landed (the start), a release approval
-# page, then an amend and a decline in the run's log, both after the page. fails-when: the line is
-# read before delivered: (the card ends it, and both acts are outside), or the wipe of the rosters loses the amend.
+# fails-when: the line is read before delivered: (the card ends it), or the wipe of the rosters loses the amend.
 RO_P="$(mk_fixture read-order)"; advance_to "$RO_P" 8
 RO_PLAN="$RO_P/$PLAN_REL"; RO_REC="$RO_P/.bionic/docs/record/wave-01-fixture"; mkdir -p "$RO_REC"
 ro_ago() { date -u -v-"$1"M +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 minutes" +%Y-%m-%dT%H:%M:%SZ; }   # <minutes> -> that long ago
@@ -998,7 +862,6 @@ expect_eq "RO-3 …and the card prints it after its step8 line: it is read once 
   "$(printf '%s\n' "$CO_OUT" | awk '/^step8: / { a = NR } /^hand-holds: / { b = NR } END { print (a && b > a) ? "yes" : "no" }')"
 expect_eq "RO-4 …and the continuation carries that same final line" "$RO_LINE" \
   "$(awk '/^## / { s = ($0 == "## Hand-holds"); next } s && /^hand-holds: / { print; exit }' "$RO_P/$CONT_REL")"
-# the plan where the close left it (the archive may have moved it)
 RO_AFTER="$(find "$RO_P/.bionic/docs" -name "${PLAN_REL##*/}" -type f 2>/dev/null | head -1)"
 RO_DEL="$(awk -F'|' '/\|ev=step\|n=9\|/ { for (i = 3; i <= NF; i++) if ($i ~ /^at=/) t = substr($i, 4) } END { print t }' "$RO_REC/run.log" 2>/dev/null)"
 RO_ENDS="$( ( in_fixture "$RO_P" || exit 9
@@ -1008,9 +871,6 @@ expect_regex "RO-5 the delivery's instant is its event's own second" '^[0-9]{4}-
 expect_contains "RO-5b …and the report read after the close names it as the window's end" "until ${RO_DEL/%:00Z/Z} (delivered:)" "$RO_ENDS"
 
 section "§MARKS — close-out fills every mark it can derive; the continuation keeps only the five a person owns (REQ-10 AC-10.2)"
-# The landings, the hand-holds line, the reviews and the governed-by lines are close-out's own readings, rendered in
-# full; what is left marked is what only the next session decides: the first decision, what was ruled at the close,
-# the version, the ideas path and the carry-overs. FIXTURE FIDELITY: a fresh continuation written by `run`.
 # fails-when: a mark close-out could fill reads `<fill:` after it exits, or one of the five is filled for the person.
 mk_marks() { /usr/bin/grep -o '<fill: [^>]*>' "$1" 2>/dev/null | awk '!s[$0]++'; }
 MK_FIVE='<fill: the first decision, or "none">
@@ -1029,17 +889,9 @@ expect_eq "MK-3 the four close-out fills are rendered: a landings line, a hand-h
   "$(mk_sec "$MK_CONT" "## Landings" | /usr/bin/grep -q '^landings' && echo yes || echo no)|$(mk_sec "$MK_CONT" "## Hand-holds" | /usr/bin/grep -q '^hand-holds: ' && echo yes || echo no)|$(/usr/bin/grep -q '^Reviews: .*ADRs: ' "$MK_CONT" && echo yes || echo no)|$(mk_sec "$MK_CONT" "## Governed by" | /usr/bin/grep -q '^governed-by: ' && echo yes || echo no)"
 
 section "§OWED-AT-CLOSE — close-out settles the matrix row its own last reading proves, and the gate before the flip does not refuse on it"
-# A criterion owed at the close (its Task cell names the close row, step 9) whose eval names `landing-report --hand-holds`
-# is proved by the line close-out reads last, after `delivered:`, so the pre-flight and the dry-run at step 8 owe it
-# nothing; close-out proves it in the act that reads that line: at total=0 one proof event naming it, its evidence the
-# continuation path, else nothing and the line quoted in the report. The plan is not written.
-# FIXTURE FIDELITY: mk_fixture at Step 8; the close row T4 in its nine cells, pending, as a planner writes it, and the
-# close's own session engaged and bound by the verb (lands_bind), so close-out lands T4 itself, as a run's close does;
-# the two criteria are rows of `## Test design` naming their task in its Task column, one the close row's on the close's
-# measure and one the close's step's on another eval. Where a criterion stands is the reader's answer (`reader cell`).
-# fails-when: the run refuses on the pending row (OC-1; OC-1c shows the refusal live with the deferral off), or no proof names it at zero, one does above zero, a row on another eval is proved, or the plan is written.
+# fails-when: the run refuses on the pending row, no proof names it at zero, one does above zero, a row on another eval is proved, or the plan is written.
 OC_SID="closeout-owed-sid"
-oc_rows() {  # <project> -> the page gains T4 (step 9, close) and two Test design rows with a Task column: one owed by T4 on the close's measure, one by step 9 on another eval
+oc_rows() {  # <project> -> the page gains T4 (close) and two Test design rows, one owed by T4, one by step 9
   local plan="$1/$PLAN_REL"
   case "$1" in "$SANDBOX"/*) : ;; *) echo "oc_rows: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
   awk '
@@ -1067,7 +919,7 @@ expect_eq "OC-0 precondition: the session is bound, the close row is the page's 
   "0|9|pending||task=T4|pending||task=9" \
   "$LP_RC|$(oc_ask "$POC/$PLAN_REL" row T4 | sed -n 's/^step=//p')|$(oc_cell "$POC/$PLAN_REL" AC-2)|$(oc_ask "$POC/$PLAN_REL" criterion AC-2 | /usr/bin/grep '^task=')|$(oc_cell "$POC/$PLAN_REL" AC-3)|$(oc_ask "$POC/$PLAN_REL" criterion AC-3 | /usr/bin/grep '^task=')"
 OC_EV0="$(oc_eval "$POC/$PLAN_REL")"
-# OC-1c: the deferral is what keeps OC-1 green. A copy of the plugin whose deferral never defers, run on the same page, must refuse on the live row.
+# a copy whose deferral never defers must refuse on the live row
 OC_REV="$SANDBOX/oc-rev"; mkdir -p "$OC_REV" && cp -RL "$REPO_ROOT/payload" "$OC_REV/payload"; OC_W="$REPO_ROOT/payload/scripts/lib/walls.sh"
 sed '/^matrix_row_deferred() {/,/^}/ s/^  local n="\${3%\[ab\]}"$/&; return 1/' "$OC_W" > "$OC_REV/payload/scripts/lib/walls.sh"
 expect_eq "OC-1c0 the copy's deferral differs from the plugin's in one line" "1" "$(diff "$OC_W" "$OC_REV/payload/scripts/lib/walls.sh" | grep -c '^>')"
@@ -1091,7 +943,6 @@ expect_eq "OC-3e …and a run with no act by hand has no ## Hand acts section be
   "$(grep -c '^## Hand-holds$' "$POC/$CONT_REL")|$(grep -c '^## Hand acts$' "$POC/$CONT_REL")"
 expect_eq "OC-3d …written in the act that reads the measure last, before the archive is asked: its line follows the hand-holds line and precedes archived:" "yes" \
   "$(printf '%s\n' "$CO_OUT" | awk '/^hand-holds: / { h = NR } /^matrix: AC-2 / { m = NR } /^archived: / { a = NR } END { print (h && m > h && a > m) ? "yes" : "no" }')"
-# above zero: an amend after the last landing, as §READ-ORDER plants it
 POB="$(mk_fixture owed-close-above)"; advance_to "$POB" 8; oc_rows "$POB"
 OB_REC="$POB/.bionic/docs/record/wave-01-fixture"
 printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=%s\n' "$(printf 'e%.0s' $(seq 40))" "$(ro_ago 20)" >> "$OB_REC/run.log"
