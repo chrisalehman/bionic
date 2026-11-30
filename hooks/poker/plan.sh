@@ -50,10 +50,10 @@ poker_additions_judged() {
   [ -z "$POKER_BRIEF_WORDS" ]
 }
 
-# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@<12-hex>`, `regression`, `point@<12-hex>`,
-# `standing@<12-hex>` or `run@<12-hex>`) and rc 0 when a red the machine recorded backs a floor-born marker for <suite>;
-# rc 1 otherwise, with BFB_OWED and BFB_BRANCH set for the refusal. Asked in order: (a0) a whole run's red bisected to a
-# landing on the working branch (`line_whole_red`), BFB_ROWS its row; (a) the newest regression proof owes the suite; (a2) the
+# born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `point@`, `standing@` or `run@<12-hex>`, or
+# `regression`) and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with
+# BFB_OWED and BFB_BRANCH set for the refusal. Asked in order: (a0) a red `line_whole_red` traced to a landing on the
+# working branch, BFB_ROWS its row; (a) the newest regression proof owes the suite; (a2) the
 # newest point proof owes it, setting BFB_POINT and BFB_ROWS, the rows it follows; (b) the landing record holds an
 # `ev=standing` event for it at a commit on the working branch, newest first; (c) it holds the
 # `ev=verdict row=regression result=red` line a whole run left for it at such a commit. `_bfb_newest` reads the record
@@ -81,8 +81,7 @@ born_floor_backing() {
 
 # _bfb_newest <record> <repo> <branch head> <suite> <ev> <field> [<mark>] -> `<commit>\t<row>`, the newest commit
 # <field> names on an <ev> line for <suite> that is an ancestor of the branch head, rc 0; rc 1 and nothing when none. A
-# verdict counts only red, and only as the regression's own or, with <mark>, as one carrying that key; the newest line
-# is the last.
+# verdict counts only red, as the regression's own or, with <mark>, carrying that key; the newest line is the last.
 _bfb_newest() {
   local rec="$1" repo="$2" bh="$3" suite="$4" ev="$5" field="$6" h r
   while IFS=$'\t' read -r h r; do
