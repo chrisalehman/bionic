@@ -1,13 +1,10 @@
 #!/bin/bash
 # Tests for the loaded-root reader in payload/scripts/lib/detect.sh. §LOADED.
 #
-# THE FACT UNDER TEST. A session started with `--plugin-dir <checkout>/payload` runs the checkout,
-# and hooks/session-start.sh writes what it loaded to `.bionic/tmp/loaded-<sid>.state`. The verdict
-# `detect_checkout_verdict` reads a LIVE session's record before the registry: a record naming a
-# checkout commit is `in place`, and `detect_loaded_line` renders the one line version and doctor
-# print. Live is the CLI's own session registry (`<claude-home>/sessions/<pid>.json`, pid alive),
-# read through patrol.sh's one reader — so a suite pointing BIONIC_CLAUDE_HOME at a fixture never
-# sees the session that launched it, whatever CLAUDE_CODE_SESSION_ID it inherited.
+# A session started with `--plugin-dir <checkout>/payload` runs the checkout and hooks/session-start.sh records
+# what it loaded in `.bionic/tmp/loaded-<sid>.state`. `detect_checkout_verdict` reads a LIVE session's record
+# before the registry, and `detect_loaded_line` renders the one line version and doctor print. Live is the CLI's
+# session registry (`<claude-home>/sessions/<pid>.json`, pid alive), read through patrol.sh's one reader.
 #
 # Usage: bash tests/detect.test.sh
 
