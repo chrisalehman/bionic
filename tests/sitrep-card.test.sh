@@ -36,6 +36,7 @@ WIDTH_SH="${REPO}/payload/scripts/lib/width.sh"
 # shellcheck source=/dev/null
 . "$WIDTH_SH"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 TMPROOT="$(mktemp -d)"
 cleanup() { chmod -R u+rwX "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"; }
@@ -962,6 +963,7 @@ sv_run card "$SV_P" <<< "$SV_J"
 expect_eq "VE9e a saved sheet of another plan is no sheet of this one: refused" "1|" "$SV_RC|$SV_OUT"
 cp "$TMPROOT/stamp" "$SV_SAVED.at"
 printf 'run/v1|ev=ask|key=approve:merge|sent=-|title=approval: merge|at=2026-10-06T22:01:00Z\n' >> "$SV_LOG"
+seal_fixture "$SV_P"
 SV_AT=$((SV_NOW + 60)) sv_run card "$SV_P" <<< "$SV_J"
 expect_eq "VE10 an ask opened after the sheet was saved is on the card: no task reads it, so it is drawn alone under the Assessment" \
   "0|    • Open, blocking nothing: Approval: merge|" \
@@ -977,6 +979,7 @@ expect_eq "VE10c …while the release approval, which holds the merge task, stay
 # fails-when: the ruling ask reads holds=nothing, so it is drawn under the Assessment with Blocked on you holding
 # only the release approval.
 printf 'run/v1|ev=ask|key=ruling:r9|sent=-|title=ruling unread: T2|prompt=poker: NOT-LANDED T2 — w-T2 ended (MET) with an orchestrator ruling unread (r9); the row holds until a writer reads it: re-dispatch the row, or drop it|at=2026-10-06T22:02:00Z\n' >> "$SV_LOG"
+seal_fixture "$SV_P"
 SV_AT=$((SV_NOW + 120)) sv_run "$SV_P" < /dev/null
 printf '%s\n' "$SV_OUT" > "$TMPROOT/verb-sheet"
 expect_eq "VE10d the verb's sheet reads the ruling ask as holding the row its reply names (4/2), blocking" "ask: key=ruling:r9 holds=4/2 title=ruling unread: T2 raised=3:02 PM blocks=yes waits=user" \

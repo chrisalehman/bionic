@@ -294,6 +294,7 @@ mkdir -p "${WR_REC%/*}"
 for wr_k in "a green" "b green" "c green" "d red"; do
   printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=%s.test.sh|result=%s|log=/rec/%s.log|at=2026-10-06T18:00:00Z\n' "$(printf 'c%.0s' $(seq 40))" "${wr_k%% *}" "${wr_k##* }" "${wr_k%% *}" >> "$WR_REC"
 done
+seal_fixture "$WR_P"
 wr_poke sitrep "$WR_P" > "$TMP/wr-sheet"
 expect_eq "BN0 precondition: the sheet holds 3 green and 1 red on one line" "1" "$(/usr/bin/grep -c '^tests.suites-run: 4: 3 green, 1 red ' "$TMP/wr-sheet")"
 wr_bind() {  # <the point> -> the card verb's stdout over the sheet; WR_RC, and stderr in $TMP/wr.err
