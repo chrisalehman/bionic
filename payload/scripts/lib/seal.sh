@@ -1,6 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/seal.sh — the tool's home, `<common git dir>/bionic-seal/`, the same from every worktree and
-# outside every tree: it holds each run's copy of its log (lib/log.sh) and each session's binding. Bash 3.2.
+# payload/scripts/lib/seal.sh — the tool's home, `<common git dir>/bionic-seal/`, outside every tree: each run's
+# copy of its log (lib/log.sh) and each session's binding. Bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh git_common_dir
@@ -17,7 +17,6 @@ _seal_canon() {  # <path> -> absolute, its directory symlink-resolved when that 
   printf '%s/%s' "${d%/}" "${p##*/}"
 }
 
-# A plan's name in the home is `<plan name>.<cksum of its path>`, taken whole as _SEAL_FILE with `.seal` after it.
 _seal_place() {  # <plan> -> _SEAL_PLAN, _SEAL_HOME, _SEAL_FILE; rc 1 when the plan has no home
   local c sum
   _SEAL_PLAN="$(_seal_canon "$1")"
@@ -27,18 +26,10 @@ _seal_place() {  # <plan> -> _SEAL_PLAN, _SEAL_HOME, _SEAL_FILE; rc 1 when the p
   _SEAL_FILE="$_SEAL_HOME/${_SEAL_PLAN##*/}.${sum// /-}.seal"
 }
 
-# ─── The binding: a session's plan, kept in the seal's home ───
-#
-# Any tool can rewrite the engaged file, so lib/run.sh `session_plan` believes this record over it; lib/binding.sh
-# `bind_plan` is its one writer. One file a session and state folder, `<home>/<sid>.<cksum of the folder>.binding`:
-#
-#   binding/v1
-#   session=<sid>
-#   state=<the root's .bionic, symlinks resolved>
-#   plan=<canonical plan path | none>
-#
-# Keyed by the resolved state folder, so every linked tree, and an agent carrying its parent's session id, reads one
-# record. Out of shape, or another session's or folder's, it is no record. No lock: one writer, moved in whole.
+# THE BINDING: lib/run.sh `session_plan` believes this record over the engaged file, which any tool can rewrite;
+# lib/binding.sh `bind_plan` alone writes it, whole. `<home>/<sid>.<cksum of the state folder>.binding` holds
+# `binding/v1`, `session=`, `state=` (the root's .bionic, resolved) and `plan=` (a path or none). Out of shape, or
+# another session's or folder's, it is no record.
 
 seal_binding_warm() {  # <root> -> 0 when it has a home; _SB_* keep the answer in the caller's shell, as git forks
   local root="${1:-}" c s sum=""

@@ -23,7 +23,7 @@ bionic_need notify.sh notify_send || :
 bionic_need reader.sh reader_ask_rounds || :
 bionic_need time.sh _time_epoch || :
 
-# owed_register <root> <plan> -> the run's log (a gone plan's is the one its copy's record names); rc 1 when <plan> names no run.
+# owed_register <root> <plan> -> the run's log, a gone plan's by its copy; 1 for no run.
 owed_register() {
   local root="${1:-}" plan="${2:-}" run docs
   [ -n "$root" ] && [ -n "$plan" ] || return 1

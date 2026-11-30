@@ -78,7 +78,7 @@ reader_log_stamp() (  # <log> -> its `cksum` less stop events; 2 unreadable
     [ "$?" -le 1 ]; } | cksum || exit 2
 )
 
-# A run is its log, made its copy again first (lib/log.sh `log_mend`): a plan with no log has no event.
+# A run is its log, mended first (lib/log.sh log_mend); no log, no event.
 reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   local log
