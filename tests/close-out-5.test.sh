@@ -12,7 +12,7 @@ set -uo pipefail
 section "CARRY — wave-28 T17 (AC-8.7, D21): close-out writes every open deferral, with its sentence, under ## Deferrals of the continuation"
 # Each `deferred:` line is carried in the plan's order, in the one form the Step 1 card reads, its quotes escaped as the plan holds them.
 CARRY_Q1='Said \"go\" \\ now | here'  # Said "go" \ now | here, escaped
-PC="$(mk_fixture carry1)"; advance_to "$PC" 8
+PC="$(co_fixture carry1)"; advance_to "$PC" 8
 carry_plant "$PC" \
   "deferred: $CARRY_REC#2 S3 on \"second, written first\" stated=\"The second sentence.\"" \
   "deferred: $CARRY_REC#1 S2 off \"first, unstated\"" \
@@ -26,11 +26,11 @@ expect_eq "CARRY-5 …and the heading comes after the template's Next wave secti
   "$(awk '/^## Next wave/ { a = NR } /^## Deferrals$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PC/$CONT_REL")"
 expect_eq "CARRY-6 the plan close-out closed still reads closed (run_open says 1)" "1" "$(run_open_rc "$PC/$PLAN_REL")"
 
-PN="$(mk_fixture carry2)"; advance_to "$PN" 8
+PN="$(co_fixture carry2)"; advance_to "$PN" 8
 run_close "$PN" run
 expect_eq "CARRY-7 a run with no deferral exits 0" "0" "$CO_RC"
 
-PE="$(mk_fixture carry3)"; advance_to "$PE" 8
+PE="$(co_fixture carry3)"; advance_to "$PE" 8
 carry_plant "$PE" "deferred: $CARRY_REC#1 S2 off \"kept\" stated=\"A kept sentence.\""
 mkdir -p "$PE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Resume instruction\n\nedited by a person\n' > "$PE/$CONT_REL"
@@ -38,14 +38,14 @@ run_close "$PE" run
 expect_eq "CARRY-9 a continuation that exists without the heading: run exits 0" "0" "$CO_RC"
 expect_eq "CARRY-11 …and the deferral is appended under a ## Deferrals heading" \
   "deferred: $CARRY_REC#1 S2 off \"kept\" stated=\"A kept sentence.\" from=$CARRY_W" "$(carry_section "$PE/$CONT_REL")"
-PH="$(mk_fixture carry4)"; advance_to "$PH" 8
+PH="$(co_fixture carry4)"; advance_to "$PH" 8
 carry_plant "$PH" "deferred: $CARRY_REC#1 S2 off \"not carried over a written heading\" stated=\"A sentence.\""
 mkdir -p "$PH/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n' > "$PH/$CONT_REL"
 run_close "$PH" run
 expect_eq "CARRY-12 a continuation that already carries the heading: run exits 0" "0" "$CO_RC"
 
-PK="$(mk_fixture carry5)"; advance_to "$PK" 8
+PK="$(co_fixture carry5)"; advance_to "$PK" 8
 carry_plant "$PK" "deferred: $CARRY_REC#1 S2 off \"checked\""
 run_close "$PK" check
 expect_eq "CARRY-14 check exits 0 and writes no continuation" "0|no" \
@@ -57,7 +57,7 @@ ln -s "$REPO_ROOT/payload/scripts/card.sh" "$CARRY_MUT/scripts/card.sh"  # close
 sed "s/printf '## Deferrals/printf '## Carried over/" "$SCRIPT" > "$CARRY_MUT/scripts/close-out.sh"
 expect_eq "CARRY-mut0 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
   "$(diff "$SCRIPT" "$CARRY_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-PM="$(mk_fixture carry6)"; advance_to "$PM" 8
+PM="$(co_fixture carry6)"; advance_to "$PM" 8
 carry_plant "$PM" "deferred: $CARRY_REC#1 S2 off \"mutant\" stated=\"A sentence.\""
 ( cd "$PM" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
     bash "$CARRY_MUT/scripts/close-out.sh" "$PM/$PLAN_REL" run ) > "$SANDBOX/carry-mut.out" 2>&1
@@ -92,7 +92,7 @@ carry_req() {
 requirements: $rel#" "$plan" > "$plan.req" && mv "$plan.req" "$plan"
   seal_fixture "$plan" "$proj/$LOG_REL"
 }
-PI="$(mk_fixture carry7)"; advance_to "$PI" 8
+PI="$(co_fixture carry7)"; advance_to "$PI" 8
 carry_prev "$PI"
 carry_req "$PI" "again: $CARRY_PR#1" "adopted: $CARRY_PR#3 as REQ-1" "closed: $CARRY_PR#4 fixed in passing"
 carry_plant "$PI" "deferred: $CARRY_REC#1 S2 off \"this run's own\""
@@ -106,7 +106,7 @@ $CARRY_P2" "$(carry_section "$PI/$CONT_REL")"
 expect_absent "CARRY-19 …the adopted one is not carried" "\"adopted\"" "$(carry_section "$PI/$CONT_REL")"
 expect_absent "CARRY-19a …nor the closed one" "\"closed\"" "$(carry_section "$PI/$CONT_REL")"
 
-PJ="$(mk_fixture carry8)"; advance_to "$PJ" 8
+PJ="$(co_fixture carry8)"; advance_to "$PJ" 8
 carry_prev "$PJ"
 run_close "$PJ" run
 expect_eq "CARRY-20 no requirements file: run exits 0 and carries all four inherited lines, in their order" \
@@ -116,7 +116,7 @@ $CARRY_P3
 $CARRY_P4" "$CO_RC|$(carry_section "$PJ/$CONT_REL")"
 
 # the continuation without the heading is this run's own, so it is not the predecessor
-PL="$(mk_fixture carry9)"; advance_to "$PL" 8
+PL="$(co_fixture carry9)"; advance_to "$PL" 8
 carry_prev "$PL"
 carry_req "$PL" "again: $CARRY_PR#1" "adopted: $CARRY_PR#2 as REQ-1" "closed: $CARRY_PR#3 done" "closed: $CARRY_PR#4 done"
 mkdir -p "$PL/${CONT_REL%/*}"
@@ -125,19 +125,19 @@ run_close "$PL" run
 expect_eq "CARRY-21 an existing continuation without the heading: the again line is appended under it" \
   "0|$CARRY_P1" "$CO_RC|$(carry_section "$PL/$CONT_REL")"
 
-PV="$(mk_fixture carry11)"; advance_to "$PV" 8
+PV="$(co_fixture carry11)"; advance_to "$PV" 8
 carry_plant "$PV" "deferred: $CARRY_REC#1 S2 off \"appended\""
 mkdir -p "$PV/${CONT_REL%/*}"
 printf '# continuation — hand written\n' > "$PV/$CONT_REL"
 run_close "$PV" check
 run_close "$PV" run
-PW="$(mk_fixture carry12)"; advance_to "$PW" 8
+PW="$(co_fixture carry12)"; advance_to "$PW" 8
 mkdir -p "$PW/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n' > "$PW/$CONT_REL"
 run_close "$PW" check
 expect_absent "CARRY-22d …and names no append" "appends the ## Deferrals" "$CO_OUT"
 
-PF="$(mk_fixture carry13)"; advance_to "$PF" 8
+PF="$(co_fixture carry13)"; advance_to "$PF" 8
 carry_plant "$PF" "deferred: $CARRY_REC#1 S2 off \"behind a fence\""
 mkdir -p "$PF/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n```\n## Deferrals\n\ndeferred: an example of the form\n```\n' > "$PF/$CONT_REL"
@@ -147,7 +147,7 @@ expect_eq "CARRY-23 an existing continuation whose only ## Deferrals is fenced: 
   "0|deferred: $CARRY_REC#1 S2 off \"behind a fence\" stated=\"-\" from=$CARRY_W" "$CO_RC|$(carry_section_unfenced "$PF/$CONT_REL")"
 
 CARRY_OWN="deferred: $CARRY_REC#1 S2 off \"this run's own\" stated=\"-\" from=$CARRY_W"
-PX="$(mk_fixture carry14)"; advance_to "$PX" 8
+PX="$(co_fixture carry14)"; advance_to "$PX" 8
 carry_prev "$PX"
 carry_req "$PX" "adopted: $CARRY_PR#3 as REQ-1" "closed: $CARRY_PR#4 fixed in passing"
 carry_plant "$PX" "deferred: $CARRY_REC#1 S2 off \"this run's own\""
@@ -169,7 +169,7 @@ expect_eq "CARRY-26b …the hand-written text around the section is kept, byte f
 expect_eq "CARRY-26c …and the section is followed by a blank line and the next heading as it was" \
   "|## Resume instruction||Nothing to resume." "$(tail -4 "$PX/$CONT_REL" | tr '\n' '|' | sed 's/|$//')"
 # a closed plan refuses a second run, so the first run's continuation is planted in a fresh fixture
-PX2="$(mk_fixture carry17)"; advance_to "$PX2" 8
+PX2="$(co_fixture carry17)"; advance_to "$PX2" 8
 carry_prev "$PX2"
 carry_req "$PX2" "adopted: $CARRY_PR#3 as REQ-1" "closed: $CARRY_PR#4 fixed in passing"
 carry_plant "$PX2" "deferred: $CARRY_REC#1 S2 off \"this run's own\""
@@ -182,7 +182,7 @@ expect_eq "CARRY-27c run exits 0 and the continuation is byte for byte what the 
   "$CO_RC|$(cksum < "$PX2/$CONT_REL")"
 expect_absent "CARRY-27d …with no line reported added" "deferred line" "$CO_OUT"
 
-PY="$(mk_fixture carry15)"; advance_to "$PY" 8
+PY="$(co_fixture carry15)"; advance_to "$PY" 8
 carry_prev "$PY"
 carry_req "$PY" "adopted: $CARRY_PR#3 as REQ-1" "closed: $CARRY_PR#4 fixed in passing"
 mkdir -p "$PY/${CONT_REL%/*}"
@@ -193,7 +193,7 @@ expect_eq "CARRY-28a run adds the missing one after the one that was there, and 
   "0|$CARRY_P2
 $CARRY_P1" "$CO_RC|$(carry_section "$PY/$CONT_REL")"
 
-PZ="$(mk_fixture carry16)"; advance_to "$PZ" 8
+PZ="$(co_fixture carry16)"; advance_to "$PZ" 8
 carry_prev "$PZ"
 carry_req "$PZ" "again: $CARRY_PR#1" "adopted: $CARRY_PR#2 as REQ-1" "closed: $CARRY_PR#3 done" "closed: $CARRY_PR#4 done"
 mkdir -p "$PZ/${CONT_REL%/*}"
@@ -210,7 +210,7 @@ ln -s "$REPO_ROOT/payload/scripts/card.sh" "$CARRY_MUT/scripts/card.sh"
 sed 's/\$1 == "again" || \$1 == "open"/$1 == "none"/' "$SCRIPT" > "$CARRY_MUT/scripts/close-out.sh"
 expect_eq "CARRY-mut3 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
   "$(diff "$SCRIPT" "$CARRY_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-PQ="$(mk_fixture carry10)"; advance_to "$PQ" 8
+PQ="$(co_fixture carry10)"; advance_to "$PQ" 8
 carry_prev "$PQ"
 carry_req "$PQ" "again: $CARRY_PR#1"
 ( cd "$PQ" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
@@ -224,7 +224,7 @@ ln -s "$REPO_ROOT/payload/scripts/card.sh" "$CARRY_MUT/scripts/card.sh"
 sed 's/^      co_cont_write "## Deferrals" "\$missing" lines$/      :/' "$SCRIPT" > "$CARRY_MUT/scripts/close-out.sh"
 expect_eq "CARRY-mut6 the doctored copy differs from the script in exactly one line (the doctor took)" "1" \
   "$(diff "$SCRIPT" "$CARRY_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
-PR="$(mk_fixture carry18)"; advance_to "$PR" 8
+PR="$(co_fixture carry18)"; advance_to "$PR" 8
 carry_prev "$PR"
 carry_req "$PR" "adopted: $CARRY_PR#3 as REQ-1" "closed: $CARRY_PR#4 fixed in passing"
 carry_plant "$PR" "deferred: $CARRY_REC#1 S2 off \"this run's own\""

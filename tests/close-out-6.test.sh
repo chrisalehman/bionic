@@ -11,7 +11,7 @@ set -uo pipefail
 
 section "RUNS: the Step-8 sweep stops every orphan run"
 # The orphan is a stand-in shim under the real perl setsid: the sweep reads only its pid file, progress line and log.
-PR="$(mk_fixture pruns)"; advance_to "$PR" 8
+PR="$(co_fixture pruns)"; advance_to "$PR" 8
 PR_RUNS="$PR/.bionic/tmp/runs"; mkdir -p "$PR_RUNS" "$SANDBOX/fake-shim"
 roster_row_fixture status=identified session=fixture name=w-reg agent_id=areg \
   "run_log=$PR_RUNS/w-reg-run.sh.log" run_cmd=tests/run.sh run_rc=0 >> "$PR/.bionic/tmp/roster-fixture.state"
@@ -50,7 +50,7 @@ section "FILL — wave-33 T8 (REQ-3 AC-3.3, D8): the epic row and the continuati
 printed_row() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: //p'; }
 printed_adr_cell() { printed_row | awk -F'|' '{ c = $6; gsub(/^[ \t]+|[ \t]+$/, "", c); print c }'; }
 
-FA="$(mk_fixture fill-a)"; advance_to "$FA" 8
+FA="$(co_fixture fill-a)"; advance_to "$FA" 8
 FA_MAIN="$(fixture_git "$FA" rev-parse --short main)"
 run_close "$FA" run
 FA_ROW="$(printed_row)"
@@ -62,7 +62,7 @@ expect_contains "FILL.4 the continuation states the task count from the plan (th
 expect_contains "FILL.7 …and the commit it closed at, written whole" "main at $FA_MAIN." "$FA_CONT"
 expect_absent "FILL.8 no Patrol sentence when no job is known (this session has no transcript) and no mark for it" "Patrol" "$FA_CONT"
 
-FB="$(mk_fixture fill-b)"; advance_to "$FB" 8
+FB="$(co_fixture fill-b)"; advance_to "$FB" 8
 /usr/bin/grep -v '^adrs:' "$FB/$PLAN_REL" > "$FB/plan.tmp" && mv "$FB/plan.tmp" "$FB/$PLAN_REL"
 FB_STATE="$(presence_state "$FB")/$(sha_of "$FB/$PLAN_REL")/$(sha_of "$FB/$EPIC_REL")"
 run_close "$FB" check
@@ -77,7 +77,7 @@ run_close "$FB" run
 expect_eq "FILL.15 the same plan with an adrs: line closes (rc 0) and the cell and the continuation name the ADR" "0/052/yes" \
   "$CO_RC/$(printed_adr_cell)/$(contains "$(cat "$FB/$CONT_REL")" "ADRs: 052.")"
 
-FQ="$(mk_fixture fill-q)"; advance_to "$FQ" 8
+FQ="$(co_fixture fill-q)"; advance_to "$FQ" 8
 FQ_PLUG="$SANDBOX/fill-q-plugin"
 mkdir -p "$FQ_PLUG"
 for f in "$REPO_ROOT"/payload/* "$REPO_ROOT"/payload/.claude-plugin; do [ -e "$f" ] && ln -s "$f" "$FQ_PLUG/${f##*/}"; done
@@ -121,7 +121,7 @@ section "§REF — wave-35 T10 (REQ-1 AC-1.7, D10): the facts judge reads the wo
 # fails-when: the judge reads the checkout's head, or a ref other than the branch; a deleted branch reads covered;
 # a plan whose working-branch: is in its frontmatter alone is refused for naming none.
 ref_head() { fixture_git "$1" rev-parse --verify -q "refs/heads/wave/01-fixture" 2>/dev/null; }
-PREF="$(mk_fixture ref-merged)"; advance_to "$PREF" 8
+PREF="$(co_fixture ref-merged)"; advance_to "$PREF" 8
 REF_H="$(ref_head "$PREF")"
 fixture_git "$PREF" worktree remove --force "$PREF-wave" >/dev/null 2>&1
 expect_eq "REF-0 precondition: the branch names a commit, no checkout holds it, and the main checkout is on main" "yes|0|main" \
@@ -130,7 +130,7 @@ run_close "$PREF" check
 run_close "$PREF" run
 expect_eq "REF-2 …and run closes the plan (rc 0)" "0|1" "$CO_RC|$(run_open_rc "$PREF/$PLAN_REL")"
 
-PREFD="$(mk_fixture ref-deleted)"; advance_to "$PREFD" 8
+PREFD="$(co_fixture ref-deleted)"; advance_to "$PREFD" 8
 fixture_git "$PREFD" worktree remove --force "$PREFD-wave" >/dev/null 2>&1
 fixture_git "$PREFD" branch -D wave/01-fixture >/dev/null 2>&1
 expect_eq "REF-3 precondition: the working branch is deleted (no ref names it)" "" "$(ref_head "$PREFD")"
@@ -142,7 +142,7 @@ expect_nonempty "REF-4 precondition: a tag of the branch's name names a commit" 
   "$(fixture_git "$PREFD" rev-parse --verify -q 'refs/tags/wave/01-fixture^{commit}' 2>/dev/null)"
 run_close "$PREFD" check
 
-PREFF="$(mk_fixture ref-frontmatter)"; advance_to "$PREFF" 8   # a page at 15 names its branch in its header alone
+PREFF="$(co_fixture ref-frontmatter)"; advance_to "$PREFF" 8   # a page at 15 names its branch in its header alone
 run_close "$PREFF" check
 expect_absent "REF-5b A-orch-16 close-out reads the branch through the one reader: a frontmatter key is not refused as none" \
   "names no working-branch" "$CO_OUT"
@@ -152,7 +152,7 @@ section "§ORDER — close-out publishes the reviews part before its merge readb
 #   the run closes with the part on no branch main holds; or the second run renders a second part.
 ord_fixture() {  # <name> -> a wave-scale project at Step 8 whose release entry has no ### The reviews part, merged into main
   local p wt
-  p="$(mk_fixture "$1")" && advance_to "$p" 8 || return 1
+  p="$(co_fixture "$1")" && advance_to "$p" 8 || return 1
   wt="$p-wave"
   awk '{ print } /^adrs: none$/ && !d { print "release: 9.9.9"; d = 1 }' "$p/$PLAN_REL" > "$p/$PLAN_REL.r" \
     && mv "$p/$PLAN_REL.r" "$p/$PLAN_REL" && seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
@@ -187,7 +187,7 @@ expect_eq "ORDER-9b …and rendered no second part: the branch is where the firs
 
 section "§ADRS — close-out's epic row writes an ADR named by a path with no adr-<n> as the path (REQ-9 AC-9.1)"
 # fails-when: a value with no adr-<n> is refused by `epic_row_missing` or written as no ADR.
-PAP="$(mk_fixture adrs-path)"; set_plan_keys "$PAP" - "adrs: record/wave-01-fixture/adr.md"; advance_to "$PAP" 8
+PAP="$(co_fixture adrs-path)"; set_plan_keys "$PAP" - "adrs: record/wave-01-fixture/adr.md"; advance_to "$PAP" 8
 run_close "$PAP" run
 expect_eq "AD-5 a path with no adr-<n>: the epic row is written, its ADR cell the path, never refused" "0|record/wave-01-fixture/adr.md" "$CO_RC|$(printed_adr_cell)"
 
