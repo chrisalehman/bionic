@@ -1,7 +1,5 @@
 #!/bin/bash
-# tests/run-seal.test.sh — the seal that vouches for a run's plan and log (payload/scripts/lib/seal.sh),
-# and the one resolver of the repository's common git directory it lives in (lib/root.sh git_common_dir).
-#
+# tests/run-seal.test.sh — the seal for a run's plan and log (lib/seal.sh) and lib/root.sh git_common_dir, where it lives.
 #   §HOME     git_common_dir answers the same directory from the main checkout, a linked worktree, a
 #             subdirectory and a path not made yet, and nothing outside a repository; a seal written from
 #             a worktree lands in the common directory, never in the tree's own git directory, and a plan
@@ -57,13 +55,7 @@
 #   §HELD-WORDS  each in the one wording of what is held and what still moves.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
-#
-# FIXTURE FIDELITY. Every world is a real `git init` in a scratch directory, with a real linked worktree
-# where one is named; plan and log are real files changed by the shell commands a person would type.
-#
-# ANTI-VACUITY. Each absence read sits beside a presence read of the same thing in the same world: no seal
-# in the tree's git directory beside one in the common directory, nothing run under a held lock beside the
-# same command run once the holder is dead, the lock gone beside the lock planted.
+# Every world is a real `git init`, with a real linked worktree where one is named.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -80,13 +72,13 @@ git -C "$M" worktree add -q "$SB/tree" 2>/dev/null
 P="$M/.bionic/docs/plans/e/w.plan.md"
 L="$M/.bionic/docs/record/w/run.log"
 HOME_DIR="$M/.git/bionic-seal"
-base() {  # the run as it stood when sealed: no seal, a two-line plan, a three-line log
+base() {
   seal_remove "$P"
   printf '# plan\n| T1 | row |\n' > "$P"
   printf 'run/v1|ev=step|n=1|at=a\nrun/v1|ev=step|n=2|at=b\nrun/v1|ev=step|n=3|at=c\n' > "$L"
   seal_write "$P" "$L"
 }
-road() {  # <label> <expected line> <shell change> — seal the base run, make the change, verify
+road() {
   local out rc
   base; eval "$3"
   out="$(seal_verify "$P")"; rc=$?
@@ -94,7 +86,7 @@ road() {  # <label> <expected line> <shell change> — seal the base run, make t
   expect_status "$1: verify exits 1" 1 "$rc"
 }
 LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
-put() { RUN_LOG="${2:-$L}" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$LIB" "$1"; }  # <why> [<log>] -> one tool line
+put() { RUN_LOG="${2:-$L}" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$LIB" "$1"; }
 
 section "HOME"
 expect_eq "the main checkout's common directory is its .git" "$M/.git" "$(git_common_dir "$M")"
@@ -195,8 +187,7 @@ section "LOCK"
 base; printf 'run/v1|ev=step|n=9|at=d\n' >> "$L"
 mkdir "$HOME_DIR/.reap"; printf '%s\n' "$$" > "$HOME_DIR/.reap/pid"
 expect_true "a live holder's lock stands" test -d "$HOME_DIR/.reap"
-# The wait is counted in the lock's own tries (one `sleep` between tries, at most 100 of them), not timed against a
-# clock: a slow machine stretches each try, never their number. The wrapper only counts, then sleeps.
+# The wait is counted in the lock's own tries, not timed: a slow machine stretches each try, never their number.
 tries=0; sleep() { tries=$((tries + 1)); command sleep "$@"; }
 S1="$(cat "$HOME_DIR"/w.plan.md.*.seal)"
 t0=$SECONDS; seal_write --vouch run "$P" "$L"; rc=$?; waited=$((SECONDS - t0))
@@ -220,7 +211,7 @@ wait
 expect_eq "eight appends racing each other all landed" 11 "$(wc -l < "$L" | tr -d ' ')"
 expect_eq "and the run verifies clean" clean "$(seal_verify "$P")"
 
-wrapped() {  # <why> <wrap> -> the append made, the wrap run after its write
+wrapped() {
   { ( . "$LIB/log.sh"; eval "_sw_$(declare -f _wt_proofs_put)"; eval "_wt_proofs_put() { _sw__wt_proofs_put \"\$@\"; local r=\$?; $2; return \$r; }"
     RUN_LOG="$L" log_append hand what=note "why=$1" ) >/dev/null 2>&1; } 2>/dev/null
 }
@@ -258,8 +249,6 @@ base; put "a tool line"; seal_verify "$P" >/dev/null; tail -n 1 "$L" >> "$L"
 expect_eq "copied after the check vouched it, it reads added still" "changed what=log how=added" "$(seal_verify "$P")"
 
 section "CLOSE"
-# The archive moves a closed run's plan. A seal lifted BEFORE the move leaves nothing to read as a change; a seal left
-# standing reads the move as a plan gone. The removal itself holds the lock, and a lock not had keeps the seal.
 ARC="$M/.bionic/docs/plans/e/arch"; mkdir -p "$ARC"
 base; mv "$P" "$ARC/w.plan.md"
 expect_eq "a plan moved off a standing seal reads gone, the false alarm the removal comes before" "changed what=plan how=gone" "$(seal_verify "$P")"
@@ -285,10 +274,6 @@ expect_status "the same removal once the holder is dead exits 0" 0 "$rc"
 expect_eq "and the seal is gone" 0 "$(ls "$HOME_DIR"/*.seal 2>/dev/null | wc -l | tr -d ' ')"
 
 section "PLAN"
-# The write hook seals the plan in its after-arm, and only there. Each tool call is driven as Claude Code
-# makes it: the before-arm's payload, then the tool's own effect on disk (done here by the shell, as the
-# tool would), then the after-arm's payload. A call the before-arm denies, or whose tool never ran, has no
-# after-arm, so it is driven with none.
 . "$(dirname "$0")/lib/plan-fixture.sh"
 GS_HOOK="$BIONIC_HOOKS_DIR/canonical-sdlc-governing-skill.sh"
 R="$SB/proj"; mkdir -p "$R"; git -C "$R" init -q
@@ -304,7 +289,7 @@ BODY="$(cat "$RP")
 NP="${RP%/*}/wave-02-fixture.plan.md"
 plan_fixture "$NP" task "| T1 | 4 | build | another build | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |" >/dev/null
 NBODY="$(cat "$NP")"; rm "$NP"
-drive() {  # <event> <tool> <tool_input json> [<tool_response json> [<agent id>]] -> HOOK_RC, HOOK_ERR
+drive() {
   local in
   in=$(jq -n --arg s "$SID" --arg c "$R" --arg e "$1" --arg t "$2" --argjson i "$3" \
          --argjson r "${4:-null}" --arg a "${5:-}" \
@@ -318,7 +303,7 @@ edit_input() { jq -n --arg p "$RP" --arg o "$1" --arg n "$2" '{file_path:$p, old
 apply_edit() { local b n="$2"; b="$(cat "$RP")"; printf '%s\n' "${b/"$1"/$n}" > "$RP"; }
 seal_bytes() { cat "$R/.git/bionic-seal/"*.seal 2>/dev/null; }
 
-after_arm_runs_for() {  # <tool> -> yes when hooks.json runs the write hook after that tool
+after_arm_runs_for() {
   jq -r --arg t "$1" '[.hooks.PostToolUse[]? | select(any(.hooks[]?; .command | test("canonical-sdlc-governing-skill")))
     | .matcher | select(. as $m | $t | test("^(" + $m + ")$"))] | if length > 0 then "yes" else "no" end' \
     "$BIONIC_HOOKS_DIR/hooks.json"
@@ -327,8 +312,6 @@ expect_eq "hooks.json runs the write hook's after-arm for Write" yes "$(after_ar
 expect_eq "and for Edit" yes "$(after_arm_runs_for Edit)"
 expect_eq "and not for Read" no "$(after_arm_runs_for Read)"
 
-# The Write that creates a run's plan binds, and the bind appends its event to the log after the plan
-# is sealed; that append is the appender's to seal, so here only the plan side is read.
 WN=$(jq -n --arg p "$NP" --arg c "$NBODY" '{file_path:$p, content:$c}')
 drive PreToolUse Write "$WN"
 expect_status "the before-arm admits a new plan's first Write" 0 "$HOOK_RC"
@@ -342,7 +325,6 @@ expect_regex "the bind's event is in the log" '^run/v1\|ev=bind\|' "$(/usr/bin/g
 expect_eq "and is sealed by the appender with the run, which verifies clean" clean "$(seal_verify "$NP")"
 seal_remove "$NP"; unbind
 
-# The fixture seals the run it plants; the seal is lifted so that the admit's own write, if any, is what reads.
 seal_remove "$RP"
 expect_eq "the planted run's seal is lifted" none "$(seal_verify "$RP")"
 WI=$(jq -n --arg p "$RP" --arg c "$BODY" '{file_path:$p, content:$c}')
@@ -407,23 +389,21 @@ expect_eq "so its plan is owed beside the seal, and verifies clean" clean "$(sea
 printf '| hand |\n' >> "$RP"
 expect_eq "and a hand edit after it is caught" "changed what=plan how=changed" "$(seal_verify "$RP")"
 
-# The commit gate (hooks/bash-walls.sh) over a fresh run at step 5 bound to SID, whose log owes a fact,
-# so every commit of it is refused for that (OWED) until a change to the run is refused for the change.
 . "$(dirname "$0")/lib/bound-marker.sh"
 G="$SB/gate"
-world() {  # [<step>] -> a fresh run bound to SID at <step>, 5 when none is named
+world() {
   rm -rf "$G"; mkdir -p "$G/.bionic/tmp"; git -C "$G" init -q
   git -C "$G" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed; git -C "$G" checkout -q -b wave/01-fixture
   GP="$(plan_fixture --current "${1:-5}" "$G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"; GL="$(plan_fixture_log "$GP")"
   : > "$G/.bionic/tmp/engaged-$SID.state"; bound_marker "$G" "$SID" "$GP"; GM="$G/.bionic/tmp/engaged-$SID.state"
 }
-gate() {  # <command> -> GRC, GLINE: the hook's exit and the first line it printed
+gate() {
   GRC=0; jq -n --arg s "$SID" --arg c "$G" --arg x "$1" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse",
     tool_name:"Bash", tool_input:{command:$x}}' | HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
     BIONIC_PLUGINS_DIR="$SB/np" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" > /dev/null 2> "$SB/gate.err" || GRC=$?
   GLINE="$(head -1 "$SB/gate.err")"
 }
-gated() {  # <label> <expected first line> <change> [<command>] -- a fresh world, the change, then the command
+gated() {
   world; eval "$3"; gate "${4:-git commit -m x}"
   expect_status "$1: refused" 2 "$GRC"
   expect_eq "$1: by that line" "$2" "$GLINE"
@@ -438,9 +418,7 @@ LS="$REF the run's log was shortened outside the tool (only the person can rule)
 LA="$REF the run's log was added to outside the tool (only the person can rule)"
 LC="$REF the run's log was changed outside the tool (only the person can rule)"
 
-# A file-writing tool's call in the gate world, driven through the write hook's before and after arms (drive,
-# above), with the tool's own effect made by the shell between them; a call the before-arm denies goes no further.
-tool() {  # <Write|Edit> <file> <content | old> [<new>] -> the tool call, admitted and made, in the gate world
+tool() {
   local in
   if [ "$1" = Write ]; then in="$(jq -n --arg p "$2" --arg c "$3" '{file_path:$p, content:$c}')"
   else in="$(jq -n --arg p "$2" --arg o "$3" --arg n "$4" '{file_path:$p, old_string:$o, new_string:$n, replace_all:false}')"; fi
@@ -519,8 +497,6 @@ the plan edited|PC|printf "| T9 | x |\n" >> "$GP"
 a line of the log rewritten|LC|sed -i.bak "1s/n=1/n=7/" "$GL"
 ROWS
 section "CHANGED-WORDS"
-# The refusal asks the person for a plain message and names the verb as the orchestrator's act; it
-# never offers a command behind a shell escape, which the verb refuses when typed (lib/said.sh `user_said`).
 world; eval 'rm "$GL"'; gate "git commit -m x"; E="$(cat "$SB/gate.err")"
 expect_status "the changed-run refusal: refused" 2 "$GRC"
 expect_contains "the refusal asks for the person's words as a plain message" "as a plain message" "$E"
@@ -532,7 +508,7 @@ rm "$GP"
 expect_regex "the ask of the changed log is listed still, with the plan then removed" "$SA" "$(sitrep_asks)"
 section "PUT-BACK"
 # fails-when: a catch is kept once made.
-closes() { /usr/bin/grep -c '^run/v1|ev=ask|key=seal:changed|reply=' "$GL"; }   # -> the close lines of the run's seal ask
+closes() { /usr/bin/grep -c '^run/v1|ev=ask|key=seal:changed|reply=' "$GL"; }
 while IFS="|" read -r label first change <&3; do
   world; cp "$GP" "$SB/keep"; eval "$change"; gate "git commit -m x"
   expect_eq "$label: refused as changed, the ask open" "${!first}|0" "$GLINE|$(closes)"
@@ -557,10 +533,8 @@ expect_regex "with its ask still listed" "$SA" "$(sitrep_asks)"
 section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 export TMPDIR="$SB/kept"
-# The place is kept first by a hook's own process outside a held command, never left to this shell's bind: a shell
-# judges the place's directory once, and each world below takes that directory away under it, so a reader in this
-# shell keeps no place after the first world.
-kept() {  # <place|facts> -> each kept file of that kind (facts kept first by a reader, as the tick keeps them; the place by a process of its own, as a hook outside a command keeps it) made to read step 9, delivered, its key kept; then what it serves
+# The place is kept first by a hook's own process, never this shell's bind: a shell judges the place's directory once, and each world below takes it away.
+kept() {
   local f b
   if [ "$1" = facts ]; then ( _proof_facts "$GP" >/dev/null ); else bash -c '. "$1/proof.sh" && proof_step_held "$2"' _ "$LIB" "$GP" >/dev/null; fi
   for f in "$TMPDIR/bionic-$1-"*/*; do
@@ -574,9 +548,6 @@ for k in place facts 'place facts'; do
   gate "git commit -m x"
   expect_eq "with the kept $k read delivered, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
 done
-# The kept files rewritten by hand are this section's own: every world after it is built byte for byte as this one, so
-# under the same key they would answer delivered to the hooks of the sections below, which read the kept place as a
-# hook outside a command does. A held command does not write that file over, so it is taken away here.
 rm -rf "$TMPDIR"; mkdir -p "$TMPDIR"
 
 section "SHUT"
@@ -599,7 +570,7 @@ R|Write|.git/bionic-seal/new.seal
 R|Edit|.git/bionic-seal/*.seal
 R|Write|gl/bionic-seal/new.seal
 A|Write|.git/bionic-seal-notes"
-shut() {  # <engaged|unengaged> -> each row judged in a gate world of that kind: refused by HL, or admitted
+shut() {
   local want call arg line rc
   world; ln -s .git "$G/gl"; [ "$1" = engaged ] || { rm "$GM"; seal_binding_drop "$G" "$SID"; gate "git commit -m x"
     expect_status "the unengaged world: its commit is not judged" 0 "$GRC"; }
@@ -619,7 +590,7 @@ shut unengaged
 section "ACCEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"
 CFG="$SB/cfg/projects/$(printf '%s' "$G" | sed 's/[^a-zA-Z0-9]/-/g')"; FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
-typed() {  # <sid> <prompt>... -> the session witnessed in the gate world, each prompt typed in its transcript
+typed() {
   local s="$1" t; shift; mkdir -p "$CFG"; printf 'cwd=%s\n' "$G" > "$G/.bionic/tmp/loaded-$s.state"
   cat "$FX/frame.jsonl" > "$CFG/$s.jsonl"; for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$FX/typed.jsonl" >> "$CFG/$s.jsonl"; done
 }
@@ -667,7 +638,7 @@ expect_eq "the walls read both as verbs of the run's record, and not the sitrep"
 
 section "CARD-VOUCH"
 card() { (cd "$G" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$GP") >/dev/null 2>&1; }
-at3() { world 3; _SEAL_KEY=""; sed -i.bak '/ev=approval/d' "$GL"; seal_fixture "$GP" "$GL"; git -C "$G" config user.name T; typed "$SID" approved; }  # a new world, a new key
+at3() { world 3; _SEAL_KEY=""; sed -i.bak '/ev=approval/d' "$GL"; seal_fixture "$GP" "$GL"; git -C "$G" config user.name T; typed "$SID" approved; }
 ED='printf "| T9 | x |\n" >> "$GP"'
 at3; card; eval "$ED"; poke approve plan approved
 expect_eq "a plan changed since its card: refused, nothing appended" "1|0" "$PRC|$(/usr/bin/grep -c 'ev=approval' "$GL")"
@@ -714,13 +685,13 @@ gated "the honest line's bytes appended again by hand once paid" "$LA" 'hold; pu
 section "JUDGED"
 # fails-when: a kept-facts line by hand admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
 . "$(dirname "$0")/lib/roster-row.sh"; R='. "$1/run.sh" && . "$1/proof.sh" &&'; export LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib" SB R
-keep() { local f r='. "$1/proof.sh" && _proof_facts "$2"'; bash -c "$r" _ "$LIB" "$2" >/dev/null; for f in "$TMPDIR"/bionic-facts-*/*; do  # <lines> <plan> -> a reader that decides nothing keeps the fold, the lines go into it by hand under its key, and it serves them
+keep() { local f r='. "$1/proof.sh" && _proof_facts "$2"'; bash -c "$r" _ "$LIB" "$2" >/dev/null; for f in "$TMPDIR"/bionic-facts-*/*; do
   A="$1" awk '!d && $0 == "\036" { print ENVIRON["A"]; d = 1 } { print }' "$f" > "$SB/kf" && cat "$SB/kf" > "$f"; done; bash -c "$r" _ "$LIB" "$2"; }; export -f keep
-up() { local g="git -C $G"; $g config user.name f; $g config user.email f@example.com; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; printf '.bionic/\n' > "$G/.gitignore"; printf 'true\n' > "$G/tests/a.test.sh"  # a runner, a real base, the working branch at the head
+up() { local g="git -C $G"; $g config user.name f; $g config user.email f@example.com; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; printf '.bionic/\n' > "$G/.gitignore"; printf 'true\n' > "$G/tests/a.test.sh"
   printf '#!/bin/bash\nprintf "Gating suites: a.test.sh\\n  a.test.sh  \\342\\234\\223 PASS\\nGating: 1 passed, 0 failed\\n"\n' > "$G/tests/run.sh"; chmod +x "$G/tests/run.sh"; $g add -A; $g commit -qm work; H="$($g rev-parse HEAD)"; $g checkout -q -B wave/01-fixture; sed -i.bak "s/^base-sha: .*/base-sha: $S0/" "$GP" && rm "$GP.bak"; seal_fixture "$GP" "$GL"; }
-rd() { local q="$1" t=bionic:critic c=""; [ "$q" != evidence ] || t=bionic:auditor; [ "$q" != structure ] || c="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print "check: " s " PASS the build row is one line of a library and a one-row suite" }' "$BIONIC_SCRIPTS_DIR/payload/context/checks-structure.md")"$'\n'  # <question> -> a reader's passing record, its roster row, the review by its verb
+rd() { local q="$1" t=bionic:critic c=""; [ "$q" != evidence ] || t=bionic:auditor; [ "$q" != structure ] || c="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print "check: " s " PASS the build row is one line of a library and a one-row suite" }' "$BIONIC_SCRIPTS_DIR/payload/context/checks-structure.md")"$'\n'
   printf 'reviewed: %s..%s\nquestion: %s\nresult: pass\nscope: whole\n%s\nfindings: 0\n\nThe reader read the build row and found nothing.\n' "$S0" "$H" "$q" "$c" > "${GL%/*}/w-$q.md"; printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="w-$q" agent_id="a-w-$q" subagent_type="$t" launched_at=2026-10-01T00:00:00Z deliverable="${GL%/*}/w-$q.md")" "$q" >> "$G/.bionic/tmp/roster-$SID.state"; poke proof-add review "record/wave-x/w-$q.md" --question "$q" --reader "w-$q"; }
-judged() {  # <label> <step> <setup> <kept lines> <the fact's verbs> -> refused; with the lines kept, refused word for word; admitted once the verbs wrote the fact over them
+judged() {
   local k; rm -rf "$TMPDIR"; mkdir -p "$TMPDIR"; world "$2"; up; eval "$3"; gate "git commit -m x"; gate "git commit -m x"; E0="$GRC|$(cat "$SB/gate.err")"; k="$(eval "$4")"
   expect_eq "$1: the run as sealed is refused, and the kept facts serve the lines given them by hand" "2|1" "${E0%%|*}|$(keep "$k" "$GP" | grep -cF "${k%%$'\n'*}")"; gate "git commit -m x"; expect_eq "$1: with the lines kept, refused word for word as before" "$E0" "$GRC|$(cat "$SB/gate.err")"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
 judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'typed "$SID" yes; poke approve step2 yes'
@@ -739,8 +710,8 @@ section "HELD"
 # reads a fold an earlier one left; or a fold in the held directory of a living command is not what its processes are
 # served, so the hold holds nothing. The held fold is planted with a step no event holds (n=9).
 world
-hd_step() { sed -n '2,$ s/.*|ev=step|n=\([0-9]*\)|.*/\1/p' "$1"/fold-* 2>/dev/null | sort -n | tail -1; }  # <held dir> -> the highest step its fold holds
-hd_ask() {  # <held dir> -> the step a decider in a process of its own reads, BIONIC_HELD naming <held dir>
+hd_step() { sed -n '2,$ s/.*|ev=step|n=\([0-9]*\)|.*/\1/p' "$1"/fold-* 2>/dev/null | sort -n | tail -1; }
+hd_ask() {
   BIONIC_HELD="$1" bash -c '. "$1/proof.sh" && _PROOF_FRESH=1 _proof_ask "$2" reader_q_step "$2" | sed -n "s/^n=//p"' _ "$LIB" "$GP" 2>/dev/null
 }
 HD="$( proof_hold_begin && _PROOF_FRESH=1 _proof_facts "$GP" >/dev/null || exit 1
@@ -755,8 +726,7 @@ expect_eq "a held directory whose command is dead, the planted fold in it, serve
 rm -rf "$HD_DEAD"
 
 section "JUDGE"
-# The one judgment of a changed seal that the commit gate folds and the publish verb reads its words from.
-judge() {  # <fn> <seal line> -> the function's exit and the ask it staged, asked in a shell of its own
+judge() {
   ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/fold.sh"; . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/walls.sh"
     BIONIC_SEAL_LINE="$2" BIONIC_SEAL_PLAN="$P" BIONIC_SEAL_LOG="$L" BIONIC_WALL_OWED=""
     "$1" publish >/dev/null 2>&1; printf '%s|%s\n' "$?" "${BIONIC_WALL_OWED%%$'\t'*}" )

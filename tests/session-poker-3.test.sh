@@ -1,16 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 3 of 4: Sections 56 through 74.
-#
-# THE SUITE IS FOUR SHARDS. Its governing design, its
-# hermetic posture and its clock discipline are written once, in tests/session-poker.test.sh's
-# header; the sandbox, the pins and the shared fixture builders are
-# tests/session-poker.prelude.sh, sourced below after the framework and the POKER seam.
-#
-# SPLIT WHERE NO FIXTURE CROSSES. The judge sections share repositories: Section 63 reads the
-# ones Sections 57 and 58 build, Section 68 reads 61, 62 and 64, Section 70 reads 61, and
-# Section 67 reads 66. So Sections 57 to 70 cannot be parted, and Section 56, whose checks and
-# tree helpers 57 to 63 call, opens the shard with them.
-#
+# The design, hermetic posture and clock discipline are in tests/session-poker.test.sh's header; the sandbox and shared builders are tests/session-poker.prelude.sh. The judge sections share repositories (63 reads 57 and 58's, 68 reads 61, 62 and 64's, 70 reads 61's, 67 reads 66's), so 57 to 70 cannot be parted, and Section 56, whose helpers 57 to 63 call, opens the shard.
 # Usage: bash tests/session-poker-3.test.sh
 
 set -uo pipefail
@@ -24,36 +14,19 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 
-# THE SEAM, exactly as tests/session-poker.test.sh offers it, for RED evidence against a
-# mutated copy without ever touching the shipped file:
-#   W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-3.test.sh
+# The seam, as tests/session-poker.test.sh offers it, for red evidence against a mutated copy: W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-3.test.sh
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 
-# THE FILES THIS SHARD'S HOISTED HELPERS READ, NAMED HERE. tests/lib/impact.sh maps a suite
-# from its own lines and never follows it into the prelude, so a path a prelude helper
-# reads is named by every shard that calls that helper.
+# The files this shard's hoisted helpers read are named here: tests/lib/impact.sh maps a suite from its own lines and never follows it into the prelude.
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
 section "Section 56 §FACT: a reading is a review proof with a question, a reader, a result and a scope (wave-27 T2; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
-#
-# `proof-add review <record> --question <q> --reader <name>` writes the review proof line with
-# four more fields, ` question=<q> reader=<name> result=<pass|flag|fail> scope=<piece|whole>`.
-# The result and the scope are the record's own flush-left lines, its `question:` line must be the
-# operand, and the reader must have a roster row on this machine (any session's roster of the
-# project) whose role is a reader role dealt that question. A `structure` record answers every
-# check id its checks file names. The head is still the record's `reviewed:` end, and the range
-# starts at or before the last proof of THAT question. Every refusal leaves the plan byte-identical.
-#
-# FIXTURE FIDELITY. The roster rows are the production writer's (`roster_row_fixture`) with one
-# key appended by hand, `questions=<q>[,<q>]`: SYNTHESIZED until row T15 teaches the dispatch wall
-# to write it (the Interfaces table's roster key); the verb reads it by key, as every roster reader
-# does. The checks file is planted in a copy of the hook tree, where the verb resolves it through
-# its own lib root, so a case can remove it or empty it; 56g11 holds the shipped one (row T8's) to
-# the same reading.
+# `proof-add review <record> --question <q> --reader <name>` writes the review proof line with question, reader, result and scope. The result and scope are the record's flush-left lines, and the reader must have a roster row whose role is a reader role dealt that question. Every refusal leaves the plan byte-identical.
+# The roster rows are the production writer's with `questions=<q>[,<q>]` appended by hand; the verb reads it by key. The checks file is planted in a copy of the hook tree so a case can remove or empty it.
 S56_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-s56_last() {  # <plan> <kind> [<question>] -> proof_last's answer, from the library itself
+s56_last() {
   bash -c '. "$1" && proof_last "$2" "$3" "$4"' _ "$S46_LIB" "$1" "$2" "${3:-}" 2>/dev/null
 }
 R56="$(make_repo s56-fact)"; ( cd "$R56" && git commit -q --allow-empty -m init )
@@ -61,14 +34,12 @@ S56_B="$(git -C "$R56" rev-parse HEAD)"
 P56="$(s42_plan "$R56" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${S56_B:0:8}
   branch: wave/01-fixture")"
-s42_builds_landed "$P56"  # whole reads are registered here, so no build row is open (T45)
+s42_builds_landed "$P56"
 git -C "$R56" worktree add -q -b wave/01-fixture "$R56/.worktrees/01-fixture" "$S56_B" >/dev/null 2>&1
 for s56c in 1 2 3 4; do git -C "$R56/.worktrees/01-fixture" commit -q --allow-empty -m "C$s56c" >/dev/null 2>&1; done
 S56_C2="$(git -C "$R56/.worktrees/01-fixture" rev-parse HEAD~2)"
 S56_C3="$(git -C "$R56/.worktrees/01-fixture" rev-parse HEAD~1)"; S56_C4="$(git -C "$R56/.worktrees/01-fixture" rev-parse HEAD)"
 S56_REC="$R56/.bionic/docs/record/wave-01-fixture"; mkdir -p "$S56_REC"
-# s56_rec <file> <a> <b> <question> <result> <scope> [<line>...] -> a reading record; a field given
-# as - is left out, and each further argument is one more line.
 s56_rec() {
   local f="$S56_REC/$1" a="$2" b="$3" q="$4" r="$5" s="$6" l; shift 6
   { printf '# reading\n\n'
@@ -79,14 +50,11 @@ s56_rec() {
     for l in "$@"; do printf '%s\n' "$l"; done
     printf '\nwhat the reader found\n'; } > "$f"
 }
-# THE ROSTERS: this session's, and a predecessor's the verb must scan too.
 S56_OSID="5f5f5f5f-0000-4000-8000-000000000055"
 new_roster "$R56"; roster_header > "$(roster_of "$R56" "$S56_OSID")"
-# A row dealt questions carries, in its files=, the records this section registers under its name
-# (the record must be the reader's own), and no other: a record one roster row names is
-# that reader's alone (T45; review pass 16 finding 2). Each case here meets the rule it was written for.
+# A row dealt questions carries, in its files=, the records registered under its name and no other: a record one roster row names is that reader's alone.
 s56_files() { local o="" n; for n in "$@"; do o="${o:+$o,}.bionic/docs/record/wave-01-fixture/$n.md"; done; printf '%s' "$o"; }
-s56_row() {  # <roster> <name> <type> [<questions> [<files>]] -> one row appended; no questions key when none
+s56_row() {
   local r
   if [ $# -ge 4 ]; then
     r="$(roster_row_fixture session="$SID" name="$2" agent_id="a-$2" subagent_type="$3" files="${5-}")"
@@ -96,8 +64,6 @@ s56_row() {  # <roster> <name> <type> [<questions> [<files>]] -> one row appende
   fi >> "$1"
 }
 S56_RS="$(roster_of "$R56")"; S56_RO="$(roster_of "$R56" "$S56_OSID")"
-# The plan's active T2 row names `implementor` as its agent, and with a roster present the commit
-# gate asks this session's roster for that name, so it carries the row the dispatch would have.
 s56_row "$S56_RS" implementor implementor
 s56_row "$S56_RS" w-aud bionic:auditor evidence \
   "$(s56_files ev1 no-reviewed no-question no-result no-scope fine partial other-q ev-fail ev-narrow ev2)"
@@ -117,10 +83,8 @@ s34_gate "$R56"
 expect_eq "56a0d precondition: the fixture's run at 15 is admitted by the real commit gate" "0" "$GATE_RC"
 [ "$GATE_RC" = 0 ] || printf '      the gate said: %s\n' "$GATE_ERR" | head -6
 
-# ---------- §FACT-shape: question, reader, range and result, or refused ----------
 s56_rec ev1.md "${S56_B:0:10}" "$S56_C2" evidence pass piece
-# A page at 15 names its working branch in its header alone, so a refusal for none, or for one naming no commit, names
-# the header as the place to write it. fails-when: either names a state section, which the write hook refuses.
+# A page at 15 names its working branch in its header alone, so a refusal for none, or for one naming no commit, names the header as the place to write it. fails-when: either names a state section, which the write hook refuses.
 cp "$P56" "$TMPROOT/p56-wb"; /usr/bin/grep -v '^working-branch:' "$TMPROOT/p56-wb" > "$P56"
 poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence --reader w-aud; S56_WB1="$RC|$OUT"
 sed 's#^working-branch: .*#working-branch: wave/none#' "$TMPROOT/p56-wb" > "$P56"
@@ -183,8 +147,6 @@ s42_unchanged "56b18 the reading flags on a floor proof are the usage error" 2 "
 poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence --reader w-aud --scope whole
 s42_unchanged "56b19 …and so is a flag the verb does not take" 2 "$P56"
 
-# A FLAGGED OR FAILING READING IS A FACT TOO: the verb records what the reader found; whether it
-# holds is the judge's question (row T9). A whole reading starts at the plan's base (T41, F5).
 s56_rec ev-fail.md "${S56_B:0:10}" "$S56_C3" evidence fail whole
 s42_snap "$R56" "$P56"
 poke "$R56" proof-add review record/wave-01-fixture/ev-fail.md --question evidence --reader w-aud
@@ -192,8 +154,7 @@ expect_eq "56c a failing reading registers (exit 0)" "0" "$RC"
 expect_contains "56c2 …carrying result=fail scope=whole" \
   "evidence=record/wave-01-fixture/ev-fail.md question=evidence reader=w-aud result=fail scope=whole" "$(s46_proved "$P56" | tail -1)"
 
-# A PLAN BUILT UNDER 1.11.0 STILL WORKS: no --question, today's line and today's range start (the
-# last review proof of any question, here the failing evidence reading at C3).
+# A plan built under 1.11.0 still works: no --question, today's line and range start.
 printf '# review\n\nreviewed: %s..%s\n' "$S56_C3" "$S56_C4" > "$S56_REC/legacy.md"
 s42_snap "$R56" "$P56"
 poke "$R56" proof-add review record/wave-01-fixture/legacy.md
@@ -202,9 +163,7 @@ expect_regex "56d2 …in 1.11.0's four-field shape" \
   "^proved: kind=review head=${S56_C4} at=[^ ]+ evidence=record/wave-01-fixture/legacy.md$" "$(s46_proved "$P56" | tail -1)"
 expect_eq "56d3 …which no question reads as its own" "$S56_C3" "$(s56_last "$P56" review evidence)"
 
-# THE RANGE STARTS AT THAT QUESTION'S LAST PROOF. The adversarial question has
-# no proof yet, so its first reading starts at the plan's base, though evidence was read to C3 and
-# the legacy review to C4.
+# The adversarial question has no proof yet, so its first reading starts at the plan's base, though evidence was read to C3.
 s56_rec adv-late.md "$S56_C2" "$S56_C4" adversarial pass piece
 s56_rec adv1.md "${S56_B:0:10}" "$S56_C4" adversarial flag whole
 s42_snap "$R56" "$P56"
@@ -223,7 +182,6 @@ expect_contains "56e6 …naming that proof" "past the last evidence proof ${S56_
 poke "$R56" proof-add review record/wave-01-fixture/ev2.md --question evidence --reader w-aud
 expect_eq "56e7 …and one from it registers" "0" "$RC"
 
-# ---------- §FACT-reader: a reader never reads its own code ----------
 s56_rec adv2.md "$S56_C2" "$S56_C4" adversarial pass piece
 s42_snap "$R56" "$P56"
 poke "$R56" proof-add review record/wave-01-fixture/adv2.md --question adversarial --reader ghost
@@ -247,11 +205,10 @@ expect_eq "56f11 a reader row in a predecessor session's roster is found (exit 0
 expect_contains "56f12 …and reader= is that row's name" "question=adversarial reader=w-old result=pass scope=piece" \
   "$(s46_proved "$P56" | tail -1)"
 
-# ---------- §FACT-checks: every structure check answered ----------
 S56_IDS="reuse one-site single-job open-closed substitution narrow-interface dependency-direction"
-s56_tree() {  # <root> [<checks file body>] -> a copy of the hook tree, the checks file planted when given
+s56_tree() {
   mkdir -p "$1/hooks" "$1/scripts"
-  cp "$BIONIC_HOOKS_DIR"/*.sh "$1/hooks/"; cp -R "$BIONIC_HOOKS_DIR/poker" "$1/hooks/poker"   # the dispatcher loads its parts from poker/
+  cp "$BIONIC_HOOKS_DIR"/*.sh "$1/hooks/"; cp -R "$BIONIC_HOOKS_DIR/poker" "$1/hooks/poker"
   cp -R "$(cd "$BIONIC_HOOKS_DIR/../payload/scripts/lib" && pwd -P)" "$1/scripts/lib"
   cp "$BIONIC_HOOKS_DIR"/../payload/scripts/*.sh "$1/scripts/"
   if [ $# -ge 2 ]; then mkdir -p "$1/context"; printf '%s' "$2" > "$1/context/checks-structure.md"; fi
@@ -260,7 +217,7 @@ S56_CHECKS="$(printf '# Structure checks\n\n'; for s56i in $S56_IDS; do printf -
 s56_tree "$TMPROOT/s56-tree" "$S56_CHECKS"
 s56_tree "$TMPROOT/s56-bare"
 s56_tree "$TMPROOT/s56-noids" "$(printf '# Structure checks\n\nNo items here.\n')"
-s56_checks() {  # <omit id> [<replace line>] -> one check: line per id but <omit id>, then <replace line>
+s56_checks() {
   local i; for i in $S56_IDS; do [ "$i" = "$1" ] || printf 'check: %s PASS nothing to report\n' "$i"; done
   [ -z "${2:-}" ] || printf '%s\n' "$2"
 }
@@ -295,11 +252,7 @@ s56_rec st-crit.md "$S56_C4" "$S56_C4" structure flag piece "$S56_ALL"
 poke "$R56" proof-add review record/wave-01-fixture/st-crit.md --question structure --reader w-crit
 expect_eq "56g10 …and by a critic whose row lists it among two questions" "0" "$RC"
 POKER="$S56_POKER_REAL"
-# THE SHIPPED CHECKS FILE AND THE VERB AGREE: read through the same function the verb runs.
-# RE-POINTED: the shipped file owes a check: line for `reuse` and
-# `one-site` only, the five SOLID checks and over-engineering being findings a reader may raise.
-# So it accepts a record answering all seven or those two alone, and refuses one that leaves
-# one-site out.
+# The shipped checks file owes a check: line for `reuse` and `one-site` only (the other checks are findings a reader may raise), so it accepts a record answering all seven or those two alone.
 S56_SHIPPED="${BIONIC_HOOKS_DIR}/../payload/context/checks-structure.md"
 s56_read() { bash -c '. "$1" && proof_reading "$2" structure "$3"' _ "$S46_LIB" "$1" "$S56_SHIPPED" 2>/dev/null; }
 s56_rec st-two.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
@@ -313,22 +266,8 @@ expect_eq "56h no projection copy is left beside the plan" "" \
 POKE_BOUND="$S56_BOUND_WAS"
 
 section "Section 57 §JUDGE §WHOLE §WAIVE: facts_state says, per owed fact, whether it holds at a head; waive is the user's act (wave-27 T9; REQ-1 AC-1.2 AC-1.6, REQ-2 AC-2.3 AC-2.4, REQ-3 AC-3.1; D2, D10)"
-#
-# `facts_owed <rigor> <scale>` (payload/scripts/lib/proof.sh) deals what a run owes: the floor, and
-# one review fact per question for the role the rigor gives it, with a `scope=whole` fact more per
-# code question at wave scale. `facts_state <plan> <head>` answers each owed line: covered,
-# uncovered and the range nobody read, failing and the evidence that failed, or absent; rc 0 only
-# when every line is covered. A question's facts and waivers are one chain in plan order: it holds
-# at <head> when its newest link is not a failing fact and that link's head is <head>, or every
-# commit past it touches only the docs root. `waive <question> '<reply>'` writes the user's waiver
-# through the verb transaction, at the working head.
-#
-# FIXTURE FIDELITY. The fact lines are written by the production writer, proof.sh `proof_line`, and waivers by
-# `proof_waiver_line`, each appended to the run's log as the event the verbs write (`sp_fact`), not by the verb: §56
-# holds the verb's admission of a reading, and the judge reads the log whatever wrote it. 57t registers
-# through the verb itself. The working branch's commits are real: two code commits, one commit
-# under the docs root alone, one code commit. The 57t roster row carries `questions=` appended by
-# hand (s56_row): SYNTHESIZED until row T15 teaches the dispatch wall to write it.
+# `facts_state <plan> <head>` answers each line `facts_owed <rigor> <scale>` deals as covered, uncovered (the range nobody read), failing, or absent; rc 0 only when every line is covered. A question's facts and waivers are one chain in plan order, holding at <head> when its newest link is not failing and its head is <head> or every commit past it touches only the docs root.
+# The fact lines are written by the production writer (proof.sh `proof_line`, `proof_waiver_line`) and appended to the log as the verbs write them (`sp_fact`): §56 holds the verb's admission of a reading and the judge reads the log whatever wrote it. The 57t roster row carries `questions=` appended by hand (s56_row).
 S57_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 S57_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 R57="$(make_repo s57-judge)"; ( cd "$R57" && git commit -q --allow-empty -m init )
@@ -346,21 +285,21 @@ S57_C4="$(s57_commit "$S57_WT" lib/b.sh C4)"
 L57="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${S57_LIB%/*}" "$P57")"
 cp "$P57" "$TMPROOT/s57-clean"; cp "$L57" "$TMPROOT/s57-clean.log"
 s57_reset() { cp "$TMPROOT/s57-clean" "$P57"; cp "$TMPROOT/s57-clean.log" "$L57"; }
-s57_add() { sp_fact "$1" "$2"; }  # <plan> <line> -> the line's event in the run's log
-s57_fact() {  # <question> <head> <result> <scope> [<plan>] -> a reading line, its evidence named after it
+s57_add() { sp_fact "$1" "$2"; }
+s57_fact() {
   s57_add "${5:-$P57}" "$(bash -c '. "$1" && proof_line review "$2" 2026-10-04T12:00:00Z "$3" "$4" w-read "$5" "$6"' \
     _ "$S57_LIB" "$2" "record/wave-01-fixture/$1-$3-$4.md" "$1" "$3" "$4")"
 }
-s57_floor() {  # <head> [<plan>]
+s57_floor() {
   s57_add "${2:-$P57}" "$(bash -c '. "$1" && proof_line regression "$2" 2026-10-04T12:00:00Z record/wave-01-fixture/floor.log' _ "$S57_LIB" "$1")"
 }
-s57_waiver() {  # <question> <head>
+s57_waiver() {
   s57_add "$P57" "$(bash -c '. "$1" && proof_waiver_line "$2" "$3" "Dana Fixture" 2026-10-04T12:00:00Z "ship it"' _ "$S57_LIB" "$1" "$2")"
 }
-s57_state() {  # <plan> <head> -> S57_OUT, S57_RC: what facts_state prints and its exit
+s57_state() {
   S57_OUT="$(bash -c '. "$1" && facts_state "$2" "$3"' _ "$S57_LIB" "$1" "$2" 2>/dev/null)"; S57_RC=$?
 }
-s57_of() {  # <owed line> -> the state facts_state gave that line (what follows it and a tab)
+s57_of() {
   printf '%s\n' "$S57_OUT" | F="$1" awk 'index($0, ENVIRON["F"] "\t") == 1 { print substr($0, length(ENVIRON["F"]) + 2); exit }'
 }
 S57_EV="$(printf 'review\tevidence\tbionic:auditor\tpiece')"
@@ -368,7 +307,7 @@ S57_AD="$(printf 'review\tadversarial\tbionic:critic\tpiece')"
 S57_ST="$(printf 'review\tstructure\tbionic:critic\tpiece')"
 S57_ADW="$(printf 'review\tadversarial\tbionic:critic\twhole')"
 S57_STW="$(printf 'review\tstructure\tbionic:critic\twhole')"
-s57_all() {  # <state>... -> the six owed lines of this plan, each with the next state
+s57_all() {
   printf 'regression\t%s\n%s\t%s\n%s\t%s\n%s\t%s\n%s\t%s\n%s\t%s' "$1" "$S57_EV" "$2" "$S57_AD" "$3" "$S57_ST" "$4" "$S57_ADW" "$5" "$S57_STW" "$6"
 }
 expect_regex "57a0 precondition: the working branch's head is C4, a 40-hex commit" '^[0-9a-f]{40}$' "$S57_C4"
@@ -379,7 +318,6 @@ expect_eq "57a0d precondition: the dealing for this plan (double, wave): the flo
   "$(printf 'regression\n%s\n%s\n%s\n%s\n%s' "$S57_EV" "$S57_AD" "$S57_ST" "$S57_ADW" "$S57_STW")" \
   "$(bash -c '. "$1" && facts_owed double wave' _ "$S57_LIB")"
 
-# ---------- §JUDGE: covered, uncovered naming its range, a docs-only tail ----------
 s57_reset; s57_floor "$S57_C4"
 for s57q in evidence adversarial structure; do s57_fact "$s57q" "$S57_C4" pass piece; done
 s57_fact adversarial "$S57_C4" pass whole; s57_fact structure "$S57_C4" pass whole
@@ -401,8 +339,6 @@ s57_reset; s57_floor "$S57_C4"
 for s57q in evidence adversarial structure; do s57_fact "$s57q" "$S57_C2" pass piece; done
 s57_fact adversarial "$S57_C2" pass whole; s57_fact structure "$S57_C2" pass whole
 s57_state "$P57" "$S57_C3"
-# C3 is an older head than the floor proof's (C4), and that floor owes no suite, so it is uncovered and, with no pass
-# and no word at C3, reads unproved: the whole suite's state, then the judge's reason. Every reading line is covered.
 expect_eq "57c §JUDGE a docs-only tail: past the last head only the docs root changed, so every reading line is covered" \
   "$(s57_all "unproved	red at ${S57_C4:0:8}, not in this head's history; the last whole run read ${S57_C4:0:12}, which is not in the history of ${S57_C3:0:12}" covered covered covered covered covered)" \
   "$(printf '%s\n' "$S57_OUT" | awk -F'\t' -v OFS='\t' '$1 == "regression" { NF = 3 } { print }')"
@@ -414,7 +350,6 @@ for s57q in evidence adversarial structure; do s57_fact "$s57q" "$S57_C1" pass p
 s57_state "$P57" "$S57_C3"
 expect_eq "57c4 …a tail whose docs commit follows a code commit is not docs-only" "uncovered	${S57_C1}..${S57_C3}" "$(s57_of "$S57_ST")"
 
-# ---------- §JUDGE: failing, and what clears it ----------
 s57_reset; s57_floor "$S57_C4"
 s57_fact evidence "$S57_C2" pass piece; s57_fact evidence "$S57_C4" fail piece
 s57_state "$P57" "$S57_C4"
@@ -428,7 +363,6 @@ s57_fact evidence "$S57_C4" flag piece
 s57_state "$P57" "$S57_C4"
 expect_eq "57d4 …and a flag is not a failure" "covered" "$(s57_of "$S57_EV")"
 
-# §JUDGE: a waiver
 s57_reset; s57_fact evidence "$S57_C4" fail piece; s57_waiver evidence "$S57_C4"
 s57_state "$P57" "$S57_C4"
 expect_eq "57e §JUDGE a waiver newer than the failing fact covers the question" "covered" "$(s57_of "$S57_EV")"
@@ -444,7 +378,6 @@ s57_state "$P57" "$S57_C4"
 expect_eq "57e4 …a waiver alone covers its question at its head" "covered" "$(s57_of "$S57_ST")"
 expect_eq "57e5 …and its whole read, which the user waived with the question" "covered" "$(s57_of "$S57_STW")"
 
-# §JUDGE: absent
 s57_reset; s57_floor "$S57_C4"; s57_fact evidence "$S57_C4" pass piece
 s57_add "$P57" "$(bash -c '. "$1" && proof_line review "$2" 2026-10-04T12:00:00Z record/wave-01-fixture/old.md' _ "$S57_LIB" "$S57_C4")"
 s57_state "$P57" "$S57_C4"
@@ -460,10 +393,7 @@ s57_state "$TMPROOT/s57-norigor.plan.md" "$S57_C4"
 expect_eq "57f6 a plan whose rigor cannot be read is judged nothing: rc 2" "2" "$S57_RC"
 expect_eq "57f7 …and no line is printed for it" "" "$S57_OUT"
 
-# ---------- §WHOLE: piece facts alone do not hold a wave ----------
-# A proof line carries no range start, so the judge cannot see what a `scope=whole` reading read:
-# it takes the line as the verb wrote it, and relies on the verb (row T41) refusing a whole read
-# whose range starts after the plan's base-sha. 57w8 pins the answer on a planted whole line.
+# A proof line carries no range start, so the judge cannot see what a `scope=whole` reading read: it relies on the verb refusing a whole read whose range starts after the plan's base-sha.
 s57_reset; s57_floor "$S57_C4"
 for s57q in evidence adversarial structure; do s57_fact "$s57q" "$S57_C4" pass piece; done
 s57_state "$P57" "$S57_C4"
@@ -490,7 +420,6 @@ expect_eq "57w8 a planted scope=whole line, whatever range its record read, is t
 expect_eq "57w7 a task-scale dealing owes no whole read" "" \
   "$(bash -c '. "$1" && facts_owed double task' _ "$S57_LIB" | /usr/bin/grep -F whole)"
 
-# §WAIVE: the verb, one event in the run's log
 s57_reset; s42_snap "$R57" "$P57"; said_as typed "$R57" 'Ship it, the fix is one line.' 'keep C:\new\t as written' 'keep a | out' 'Ship it.' $'two\nlines'
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial 'Ship it, the fix is one line.'
 expect_eq "57v §WAIVE waive writes the waiver (exit 0)" "0" "$RC"
@@ -525,14 +454,11 @@ s42_unchanged "57v12 a blank reply (the usage error)" 2 "$P57"
 expect_eq "57v13 no projection copy is left beside the plan" "" \
   "$(find "$R57/.bionic/docs/plans" -name '*.plan.md.*' 2>/dev/null)"
 
-# §TASK: a task-scale plan registers a reading and is judged (the Step-2 assumption)
 R57T="$(make_repo s57-task)"; ( cd "$R57T" && git commit -q --allow-empty -m init )
 S57T_B="$(git -C "$R57T" rev-parse HEAD)"
 P57T="$R57T/.bionic/docs/plans/epic-99-fixture/task-01-fixture.plan.md"
-# THE ONE TABLE AT TASK SCALE: tests/lib/plan-fixture.sh's plan at
-# `scale: task`, at step 4, one row in flight. Its base is the header's `base-sha:`, where the judge reads it at
-# either scale; with none, a first reading is refused and the judge exits 2 (section 63 pins that twin).
-s57t_task_plan() {  # <plan> <base-sha value> -> the plan, on the run's branch, its row's tree in the log
+# The fixture plan at `scale: task`, step 4, one row in flight. Its base is the header's `base-sha:`; with none, a first reading is refused and the judge exits 2 (section 63 pins that twin).
+s57t_task_plan() {
   plan_fixture "$1" task "| T1 | 4 | build | the fix | — | — | — | 30 | REQ-1 | lib/fix.sh | .worktrees/01-task | — | active |" > /dev/null || return 1
   sed -e 's|^working-branch: .*|working-branch: task/01-fixture|' -e "s|^base-sha: .*|base-sha: $2|" "$1" > "$1.tmp" && mv "$1.tmp" "$1"
   seal_fixture "$1"
@@ -554,8 +480,6 @@ S57T_CHECKS="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); s
 for s57q in evidence adversarial structure; do
   { printf 'reviewed: %s..%s\nquestion: %s\nresult: pass\nscope: piece\n' "$S57T_B" "$S57T_C1" "$s57q"
     [ "$s57q" = structure ] && printf '%s\n' "$S57T_CHECKS"; printf '\nwhat the reader found\n'
-    # A single-rigor evidence record is read for its verdicts when it registers: the table names the
-    # fixture plan's one criterion as its matrix spells it, and the wave's verdict stands on its own line.
     [ "$s57q" = evidence ] && printf '\n| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | the fixture holds |\n\nverdict: CONFIRMED — the one criterion has a row\n'
     :; } > "$S57T_REC/$s57q.md"
 done
@@ -578,24 +502,8 @@ expect_eq "57t5 …and a commit past the readings is uncovered there too" "uncov
 POKE_BOUND="$S57_BOUND_WAS"
 
 section "Section 58 §READING: a reading is one pass, by the reader dealt it, saying what its record says (wave-27 T41; review pass 10 F1 to F6, F8; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
-#
-# `proof-add review <record> --question <q> --reader <name>` reads ONE pass of the record: the
-# lines from its first `reviewed:` line to the next one, nothing outside them (F1). Each value
-# is matched whole against its set, so `pass|whole` never fills a missing scope (F2). The reader
-# name is matched byte for byte, its characters `[A-Za-z0-9_-]`, never through awk's escape
-# decoding (F3). The record must be the reader row's `deliverable=` or one of its `files=`, on a
-# row past `intended` (F4). `scope: whole` starts at the plan's base or before it (F5). A
-# structure `result: pass` stands beside no FLAG or FAIL check, a `flag` beside no FAIL (F6).
-# A roster value reaches the terminal cleaned (F8). A floor, a task and a plain review proof are
-# written exactly as before.
-#
-# FIXTURE FIDELITY. The roster rows are the production writer's (`roster_row_fixture`) carrying
-# `deliverable=` and `files=` as dispatch writes them (a repository-relative path, a comma-joined
-# list; one deliverable absolute, as section 21's are), each lineage an `intended` row and then a
-# later one, as dispatch-preflight and execution-recorder write them. The `questions=` key is
-# appended by hand: SYNTHESIZED until row T15 writes it. The checks file is planted in a copy of
-# the hook tree (section 56's `s56_tree`). The plan's base is C1, the branch's first commit, so a
-# read from the root commit B starts at an ancestor of the base.
+# `proof-add review` reads one pass of the record: the lines from its first `reviewed:` line to the next. Each value is matched whole against its set; the reader name byte for byte, never through awk's escape decoding; the record must be the reader row's `deliverable=` or one of its `files=`, on a row past `intended`; `scope: whole` starts at the plan's base or before; a structure `result: pass` stands beside no FLAG or FAIL check; a roster value reaches the terminal cleaned.
+# The roster rows carry `deliverable=` and `files=` as dispatch writes them (one deliverable absolute), each lineage an `intended` row and then a later one. The plan's base is C1, so a read from the root commit B starts at an ancestor of the base.
 S58_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 R58="$(make_repo s58-reading)"
 mkdir -p "$R58/tests"; for s58s in a b c; do printf '#!/bin/bash\n' > "$R58/tests/$s58s.test.sh"; done
@@ -608,16 +516,16 @@ S58_C3="$(git -C "$R58/.worktrees/01-fixture" rev-parse HEAD~1)"; S58_C4="$(git 
 P58="$(s42_plan "$R58" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${S58_C1:0:8}
   branch: wave/01-fixture")"
-s42_builds_landed "$P58"  # whole reads are registered here, so no build row is open (T45)
+s42_builds_landed "$P58"
 S58_REC="$R58/.bionic/docs/record/wave-01-fixture"; mkdir -p "$S58_REC"
 S58_REL=".bionic/docs/record/wave-01-fixture"
-s58_rec() {  # <file> <line>... -> a record, one line per argument, then the reader's prose
+s58_rec() {
   local f="$S58_REC/$1"; shift
   { printf '# reading\n\n'; printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } > "$f"
 }
 s58_files() { local o="" n; for n in "$@"; do o="${o:+$o,}$S58_REL/$n"; done; printf '%s' "$o"; }
 new_roster "$R58"; S58_RS="$(roster_of "$R58")"
-s58_row() {  # <name> <type> <status> <questions> <deliverable> <files> -> one row appended
+s58_row() {
   printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$1" agent_id="a-$1" subagent_type="$2" \
     status="$3" deliverable="$5" files="$6")" "$4" >> "$S58_RS"
 }
@@ -631,7 +539,6 @@ for s58st in intended confirmed; do
   s58_row r-aud bionic:auditor "$s58st" evidence "$S58_REL/aud.md" "$S58_AUD_FILES"
 done
 s58_row r-int bionic:auditor intended evidence "$S58_REL/int.md" ""
-# A planted row whose name carries a dot, its own record, so 58c3 is refused for the character alone.
 s58_row r.aud bionic:auditor confirmed evidence "$S58_REL/dot.md" ""
 s58_row r-tint "$(printf 'bionic:impl\033[31mementor')" confirmed evidence "$S58_REL/tint.md" ""
 S58_ALL="$(s56_checks none)"
@@ -648,11 +555,7 @@ s34_gate "$R58"
 expect_eq "58a0e precondition: the fixture's run at 15 is admitted by the real commit gate" "0" "$GATE_RC"
 [ "$GATE_RC" = 0 ] || printf '      the gate said: %s\n' "$GATE_ERR" | head -6
 
-# §ONE-PASS: a reading record is one pass
-# The reviewer's reproduction: the newest pass on top wrote no result, no scope and one FAIL
-# check; the older pass below it wrote result: pass, scope: piece and seven PASS checks. From T45
-# (review pass 16) a reading record holds one pass, so a stacked record is refused whatever its
-# passes hold; T41's "the top pass is read" stays for a plain review proof alone.
+# A reading record holds one pass, so a stacked record is refused whatever its passes hold.
 s58_rec stack.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "check: reuse FAIL dup" "" \
   "reviewed: ${S58_C1}..${S58_C2}" "question: structure" "result: pass" "scope: piece" "$S58_ALL"
 s58_rec above.md "result: pass" "scope: piece" "" "reviewed: ${S58_C1}..${S58_C2}" "question: evidence"
@@ -677,7 +580,6 @@ expect_contains "58a6 …with its head, result and scope" \
   "proved: kind=review head=${S58_C3} " "$(s46_proved "$P58" | tail -1)"
 expect_contains "58a7 …result=fail scope=piece" "reader=r-crit result=fail scope=piece" "$(s46_proved "$P58" | tail -1)"
 
-# §WHOLE-VALUE: a value is its set's word, whole
 s58_rec v-pipe.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass|whole"
 s58_rec v-two.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass flag" "scope: piece"
 s58_rec v-scope.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece whole"
@@ -689,7 +591,6 @@ s42_unchanged "58b3 F2 result: pass flag, two of the set's words" 1 "$P58"
 poke "$R58" proof-add review record/wave-01-fixture/v-scope.md --question evidence --reader r-aud
 s42_unchanged "58b5 F2 scope: piece whole" 1 "$P58"
 
-# §READER-NAME: byte for byte, [A-Za-z0-9_-]
 s58_rec aud.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
 poke "$R58" proof-add review record/wave-01-fixture/aud.md --question evidence --reader 'r\055aud'
 s42_unchanged "58c F3 an escaped name that awk would decode to r-aud" 1 "$P58"
@@ -703,7 +604,6 @@ expect_eq "58c5 control: the row's own name registers its deliverable (exit 0)" 
 expect_contains "58c6 …and reader= is the row's name" "question=evidence reader=r-aud result=pass scope=piece" \
   "$(s46_proved "$P58" | tail -1)"
 
-# §READER-RECORD: the reader's own record, from a row past intended
 s58_rec stranger.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
 s58_rec aud-files.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: flag" "scope: piece"
 s58_rec int.md "reviewed: ${S58_C1}..${S58_C2}" "question: evidence" "result: pass" "scope: piece"
@@ -721,14 +621,11 @@ expect_eq "58d6 control: a record among the row's files= registers (exit 0)" "0"
 expect_contains "58d7 …as that reader's reading" "evidence=record/wave-01-fixture/aud-files.md question=evidence reader=r-aud result=flag" \
   "$(s46_proved "$P58" | tail -1)"
 
-# §ROSTER-CLEAN: a roster value reaches the terminal cleaned
 s42_snap "$R58" "$P58"
 poke "$R58" proof-add review record/wave-01-fixture/tint.md --question evidence --reader r-tint
 s42_unchanged "58e F8 a reader name a writer row carries, its subagent_type holding an escape" 1 "$P58"
 expect_absent "58e3 …and the escape character never reaches the terminal" "$(printf '\033')" "$OUT"
 
-# §WHOLE-READ: scope: whole starts at the plan's base or before it
-# adversarial was read to C3 by stack-one.md above, so C3..C4 continues its chain.
 s58_rec w-tail.md "reviewed: ${S58_C3}..${S58_C4}" "question: adversarial" "result: pass" "scope: whole"
 s58_rec w-piece-tail.md "reviewed: ${S58_C3}..${S58_C4}" "question: adversarial" "result: pass" "scope: piece"
 s58_rec w-base.md "reviewed: ${S58_C1:0:10}..${S58_C4}" "question: adversarial" "result: pass" "scope: whole"
@@ -746,7 +643,6 @@ expect_contains "58f5 …as a whole reading" "evidence=record/wave-01-fixture/w-
 poke "$R58" proof-add review record/wave-01-fixture/w-anc.md --question adversarial --reader r-crit
 expect_eq "58f6 control: scope: whole from an ancestor of the base registers (exit 0)" "0" "$RC"
 
-# §RESULT-CHECKS: a structure result the checks bear out
 s58_rec rc-pass-flag.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "result: pass" "scope: piece" \
   "$(s56_checks reuse 'check: reuse FLAG a second copy')"
 s58_rec rc-pass-fail.md "reviewed: ${S58_C1}..${S58_C4}" "question: structure" "result: pass" "scope: piece" \
@@ -781,8 +677,7 @@ expect_contains "58g10 …from the absolute deliverable's reader, as a pass" \
   "$(s46_proved "$P58" | tail -1)"
 POKER="$S58_POKER_REAL"
 
-# controls: a floor, a task and a plain review proof are written as before
-printf 'Gating: 3 passed, 0 failed\n' | regression_fixture --pre 'floor log' "$P58" "$S58_REC/floor.txt" "$S58_C4" 0 0  # with its run line (wave-37 T4; D7)
+printf 'Gating: 3 passed, 0 failed\n' | regression_fixture --pre 'floor log' "$P58" "$S58_REC/floor.txt" "$S58_C4" 0 0
 printf '# review\n\nreviewed: %s..%s\n' "$S58_C1" "$S58_C4" > "$S58_REC/plain.md"
 s42_snap "$R58" "$P58"
 poke "$R58" proof-add regression record/wave-01-fixture/floor.txt
@@ -803,24 +698,11 @@ expect_eq "58i the floor, the task and the plain review leave the plan byte for 
 POKE_BOUND="$S58_BOUND_WAS"
 
 section "Section 59 §RANGE-Q: the tick offers each read row its own range, and a reading returns the row carrying its question (wave-27 T10; REQ-1 AC-1.5, REQ-2 AC-2.3; D4)"
-#
-# A double plan carries two read rows: T3 reads `live:head:evidence` (the auditor), T4
-# `live:head:adversarial+structure` (the critic). The plan already holds three readings, planted
-# in the shape proof_line writes: adversarial at A, structure at B, evidence at B; the working
-# branch is at C. The tick offers both rows and prints a RANGE line for each, from the oldest last
-# head among that row's own questions: T3 B..C, T4 A..C.
-# A reading registered with --question returns to pending the active row carrying that question,
-# whatever its record is called: the critic's second adversarial pass is written as adv-2.md, a
-# name T4's Files do not hold, and still returns T4 alone. §48 and §49e stay the controls for the
-# bare live:head row: its RANGE line and its return by Files are 1.11.0's.
-# FIXTURE FIDELITY: §48's repository and worktree shape; the readings are planted lines; the
-# roster rows are §58's lineage shape (an `intended` row, then a `confirmed` one, each record the
-# reader's deliverable= or one of its files=, as T41's verb requires), the questions key
-# SYNTHESIZED until T15 writes it.
+# A double plan carries two read rows: T3 reads `live:head:evidence`, T4 `live:head:adversarial+structure`. The plan holds three readings (adversarial at A, structure at B, evidence at B); the branch is at C. The tick prints a RANGE line per row from the oldest last head among its own questions: T3 B..C, T4 A..C. A reading registered with --question returns to pending the active row carrying that question, whatever its record is called.
 S59_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 R59="$(make_repo s59-range-q)"; new_roster "$R59"; ( cd "$R59" && git commit -q --allow-empty -m init )
 S59_RS="$(roster_of "$R59")"
-s59_row() {  # <name> <type> <status> <questions> <deliverable> <files> -> one row appended (§58's lineage shape)
+s59_row() {
   printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="$1" agent_id="a-$1" subagent_type="$2" \
     status="$3" deliverable="$5" files="$6")" "$4" >> "$S59_RS"
 }
@@ -829,20 +711,18 @@ for s59st in intended confirmed; do
   s59_row w-crit bionic:critic "$s59st" adversarial,structure "$S59_REL/adv.md" "$S59_REL/adv-2.md,$S59_REL/str-2.md"
   s59_row w-rev bionic:critic "$s59st" structure "$S59_REL/str-rev.md" ""
 done
-# A BASE THE JUDGE CAN HOLD: live:head asks facts_state, which judges only a plan whose base-sha:
-# is a commit, so the Step-4 block names the init commit, not s42_plan's placeholder.
+# live:head asks facts_state, which judges only a plan whose base-sha: is a commit, so the Step-4 block names the init commit.
 P59="$(s34_page "$R59" 4 "  worktree: .worktrees/01-fixture
   base-sha: $(git -C "$R59" rev-parse --short=8 HEAD)
   branch: wave/01-fixture")"; bound_marker "$R59" "$SID" "$P59" >/dev/null 2>&1
-# EACH LANDING TOUCHES CODE: the judge reads a commit that touches nothing as prose, and a review
-# row is ready again only past a commit that owes, so A, B and C each change a.sh.
+# Each landing touches code: the judge reads a commit that touches nothing as prose, and a review row is ready again only past a commit that owes.
 ( cd "$R59" && git worktree add -q -b wave/01-fixture "$R59/.worktrees/01-fixture" \
   && for c in A B C; do printf '%s\n' "$c" >> "$R59/.worktrees/01-fixture/a.sh" \
        && git -C "$R59/.worktrees/01-fixture" add a.sh && git -C "$R59/.worktrees/01-fixture" commit -q -m "landing $c"; done ) >/dev/null 2>&1
 S59_A="$(git -C "$R59/.worktrees/01-fixture" rev-parse HEAD~2 2>/dev/null)"
 S59_B="$(git -C "$R59/.worktrees/01-fixture" rev-parse HEAD~1 2>/dev/null)"
 S59_C="$(git -C "$R59/.worktrees/01-fixture" rev-parse HEAD 2>/dev/null)"
-s59_read() {  # <question> <head> <minute> <reader> -> a reading's proof line
+s59_read() {
   printf 'proved: kind=review head=%s at=2026-10-04T10:%s:00Z evidence=record/wave-01-fixture/%s.md question=%s reader=%s result=pass scope=piece' \
     "$2" "$3" "$1" "$1" "$4"
 }
@@ -864,15 +744,12 @@ s34_gate "$R59"
 expect_eq "59a0c precondition: the two-read-row run at 15 is admitted by the real commit gate" "0" "$GATE_RC"
 [ "$GATE_RC" = 0 ] || printf '      the gate said: %s\n' "$GATE_ERR" | head -6
 
-# the tick: both rows offered, each with its own range
 rm -f "$R59/.bionic/tmp/tick-digest-$SID.state"
 poke_pressure "$R59" 8192 1.0 tick
 expect_nonempty "59a the tick prints a FILL line (the extractor reads real output)" "$(s47_lines FILL)"
 expect_eq "59a2 AC-1.5 both read rows are offered at once" "yes yes" \
   "$(s48_fill_has T3) $(s48_fill_has T4)"
 
-# a reading returns the row carrying its question, and that row alone
-# T3 IS LAUNCHED BY THE RUN'S LOG, as a launch is now: its cells stay pending, and its return is the log's retraction.
 s59_live() { bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$P59" | awk -F'\t' -v r="$1" '$1 == r { print $10 "|" $5 }'; }
 S59_LOG="$R59/.bionic/docs/record/wave-01-fixture/run.log"
 bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T3 name=w-aud brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T4 name=w-crit brief=b sum=s' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$S59_LOG"
@@ -885,15 +762,12 @@ poke "$R59" proof-add review record/wave-01-fixture/adv-2.md --question adversar
 expect_eq "59c the adversarial reading registers (exit 0)" "0" "$RC"
 expect_contains "59c2 …with its question" "evidence=record/wave-01-fixture/adv-2.md question=adversarial reader=w-crit" \
   "$(s46_proved "$P59" | tail -1)"
-# RE-PINNED BY T43 (review pass 17 F3): T4 carries adversarial AND structure, and structure was
-# last read at B, so the adversarial reading at C leaves T4 active under its reader, not offered;
-# its structure reading at C (59c6) returns it. Through T10 the first reading returned it at once.
+# T4 carries adversarial and structure, and structure was last read at B, so the adversarial reading at C leaves T4 active under its reader; its structure reading at C returns it.
 expect_eq "59c3 §RANGE-Q F3 the adversarial reading leaves T4, the row carrying it, active under w-crit while structure is unread at C" \
   "active|w-crit" "$(s59_live T4)"
 expect_eq "59c4 …and leaves the evidence row T3 active under its reader" "active|w-aud" "$(s59_live T3)"
 expect_absent "59c5b …and gives no Files advice for it" "its Files name another record" "$OUT"
-# A reading by a reader that is not the row's agent never moves it (F3): w-rev's structure reading
-# at C leaves T4 active under w-crit; only w-crit's own structure reading returns it.
+# A reading by a reader that is not the row's agent never moves it.
 printf '# reading\n\nreviewed: %s..%s\nquestion: structure\nresult: pass\nscope: piece\n%s\n\nanother reader\n' "$S59_B" "$S59_C" "$S56_ALL" \
   > "$R59/.bionic/docs/record/wave-01-fixture/str-rev.md"
 poke "$R59" proof-add review record/wave-01-fixture/str-rev.md --question structure --reader w-rev
@@ -916,13 +790,10 @@ expect_eq "59d the evidence reading of the live T3 registers (exit 0), the plan 
 expect_eq "59d2 …and returns T3: pending in the run, its launch taken back in the log, once" "pending|1" \
   "$(s59_live T3 | cut -d'|' -f1)|$(/usr/bin/grep -c '^run/v1|ev=cancel|of=dispatch|row=T3|name=w-aud|' "$S59_LOG")"
 
-# the next tick: the evidence row idle, the critic's row offered from structure's B
 rm -f "$R59/.bionic/tmp/tick-digest-$SID.state"
 poke_pressure "$R59" 8192 1.0 tick
-# RE-PINNED BY T43 (review pass 17 F3): both of the critic's questions were read at C before it
-# went back to pending, so at C it is idle too, and is not offered the range it just read.
+# Both of the critic's questions were read at C before it went back to pending, so it is idle and not offered the range it just read.
 expect_absent "59e3 …and neither idle row has a RANGE line" "poker: RANGE T" "$OUT"
-# A landing past the readings readies the returned row again: the fill offers T3, whose launch the log took back.
 ( printf 'D\n' >> "$R59/.worktrees/01-fixture/a.sh" && git -C "$R59/.worktrees/01-fixture" commit -qam "landing D" ) >/dev/null 2>&1
 rm -f "$R59/.bionic/tmp/tick-digest-$SID.state"
 poke_pressure "$R59" 8192 1.0 tick
@@ -931,7 +802,6 @@ expect_eq "59e4 …and past a landing D the tick offers T3 again" "yes" "$(s48_f
 S59W_T1="| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | a.sh | — | — | landed |  |"
 S59W_BARE="| T3 | 6 | review | the bare pass, reads empty | critic | — | 30 | REQ-1 | $S59_REL/review.md | — | — | pending |  |"
 s59w_bare() { printf 'proved: kind=review head=%s at=2026-10-04T09:00:00Z evidence=record/wave-01-fixture/review.md' "$1"; }
-# F1: the bare T3 above the adversarial row T4; adversarial read at A, the bare proof at C, head C.
 s59_world s59-f1 "$(s59_read adversarial @A 01 w-crit)
 $(s59w_bare @C)" "$S59W_T1" "$S59W_BARE" "$(s59w_q T4 adversarial)" "$S59W_T5"
 s34_gate "$R59W"
@@ -940,16 +810,13 @@ expect_eq "59f0 precondition: the bare-above-read run at 15 is admitted by the r
 poke_pressure "$R59W" 8192 1.0 tick
 expect_nonempty "59f F1 the tick prints a FILL line (the extractor reads real output)" "$(s47_lines FILL)"
 expect_absent "59f4 F1 …and no WAIT line says T3 goes first" "review T3 goes first" "$(s47_lines WAIT)"
-# Two bare rows idle together keep 1.11.0's lines byte for byte.
 s59_world s59-f1-bare "$(s59w_bare @A)
 $(s59w_bare @C)" "$S59W_T1" "$S59W_BARE" \
   "| T4 | 6 | review | a second bare pass | critic | — | 30 | REQ-1 | $S59_REL/r4.md | — | — | pending |  |" "$S59W_T5"
 poke_pressure "$R59W" 8192 1.0 tick
-# F2: structure read at B on the first line, adversarial at A on the second, head C: A..C.
 s59_world s59-f2 "$(s59_read structure @B 01 w-crit)
 $(s59_read adversarial @A 02 w-crit)" "$S59W_T1" "$(s59w_q T3 adversarial+structure)" "$S59W_T5"
 poke_pressure "$R59W" 8192 1.0 tick
-# Two read rows sharing a question are one chain: the first goes first, while rows sharing none (59a2) are ready together.
 s59_world s59-share "$(s59_read adversarial @A 01 w-crit)" "$S59W_T1" "$(s59w_q T3 adversarial)" "$(s59w_q T4 adversarial)" "$S59W_T5"
 poke_pressure "$R59W" 8192 1.0 tick
 expect_eq "59g AC-1.5 two read rows sharing a question are not ready together: T3 offered, T4 not" "yes no" "$(s48_fill_has T3) $(s48_fill_has T4)"
@@ -957,11 +824,7 @@ expect_contains "59g2 …T4 waits, naming the row that goes first" "poker: WAIT 
 POKE_BOUND="$S59_BOUND_WAS"
 
 section "§LOG-REVIEW: waive, the release approval card and finding-move read a run's review proofs through the reader, so one its log alone holds is read"
-# fails-when: a review reader under hooks/poker reads the plan's proved: lines itself; a run with a log holds its
-# review proofs there and the plan holds none. FIXTURE FIDELITY: the plan is s42_plan's, bound and committed, at
-# plans/<epic>/<wave>.plan.md, the place the reader joins to record/<wave>/run.log; the log's lines are in the
-# reader's own run/v1 shape, written by hand, as no writer appends a review proof to a log yet; the review record
-# is a reader's record with one S2 finding, the shape proof-add admits.
+# fails-when: a review reader under hooks/poker reads the plan's proved: lines itself; a run with a log holds its review proofs there and the plan holds none. The log's lines are written by hand in the reader's own run/v1 shape, as no writer appends a review proof to a log yet.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
 git -C "$RLR" config user.name "Dana Fixture"
@@ -971,7 +834,7 @@ LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
 printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
   "$LR_REC" "$LR_H" >> "$LR_DIR/run.log"
-lr_reg() {  # <owed.sh verb> [args] -> run on the run's asks, the store the verbs write: record/<wave>/run.log
+lr_reg() {
   bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
     shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
 }
@@ -992,15 +855,13 @@ expect_absent "LR-4b …and closes the finding's item of the review the log alon
 POKE_BOUND="$LR_BOUND_WAS"
 
 section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled"
-# fails-when: a reply typed after puts made in a loop is the orchestrator's, or one typed just before a put nothing else
-# stood open at; or one typed while another decision stood open is the person's. FIXTURE FIDELITY: each act is the real
-# verb at a fixed log instant; the transcript holds the CLI's typed-prompt and Bash-call shapes (transcript-move), stamped.
+# fails-when: a reply typed after puts made in a loop is the orchestrator's, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is the person's. Each act is the real verb at a fixed log instant.
 RWHO="$(make_repo who)"; s34_plan "$RWHO" 4 >/dev/null; git -C "$RWHO" config user.name "Dana Fixture"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
-who_tx() {  # <typed|put> <minute> <text> -> the person's prompt, or the orchestrator's Bash call, at 10:<minute>:00
+who_tx() {
   jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" '.timestamp = $at | if .type == "user" then .message.content = $t
     else .message.content[0].input.command = $t end' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" >> "$WHO_TX"; }
-who_act() { LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" decisions "${@:2}"; }   # <mm:ss> <verb args…>
+who_act() { LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" decisions "${@:2}"; }
 who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'; for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d"; done
 who_tx typed 02 $'D1: 1\nD2: 3\nD3: 1'; for r in 'D1: 1' 'D2: 3' 'D3: 1'; do who_act 02:10 rule "${r%%:*}" "$r"; done
 who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth'; who_act 11:01 rule D4 approved
