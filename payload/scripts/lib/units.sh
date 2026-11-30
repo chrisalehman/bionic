@@ -203,8 +203,8 @@ units_record_stands() {
 }
 
 # units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] -> the row's one
-# `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`, <judged> the
-# orchestrator's why for a finding outside the fix policy; the plan carries nothing of how a row was born. 2 no log to write.
+# `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`; the plan carries nothing of
+# how a row was born. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
@@ -1159,9 +1159,7 @@ _units_sched_awk() {
       }
       return (lw || !ow)
     }
-    # head_open(i, t): a code-writing row plan_read_waits names as a writer of the head is still open, so the head a live
-    # read would settle on is not final. A row reading the reviews or the live head is no writer to wait on: it waits
-    # on this read itself. A wait sets lwhy.
+    # head_open(i, t): a code writer of the head is open; a reader of the reviews or the live head is never waited on. Sets lwhy.
     function head_open(i, t,   c, j) {
       cand(i, t)
       for (c = 1; c <= ncw; c++) {
