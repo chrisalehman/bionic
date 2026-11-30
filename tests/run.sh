@@ -1,63 +1,11 @@
 #!/usr/bin/env bash
-#
 # tests/run.sh — one-command test runner for bionic.
-#
-# No CI needed: just `bash tests/run.sh`. Every gating suite is hermetic — no
-# network, no auth, no daemon — and every one of them runs on every invocation.
-#
-#   GATING suites (set the exit code — must be green): every `tests/*.test.sh`,
-#   sorted, read at run time. A suite dropped in runs on the next invocation,
-#   and there is no skip list: a skip is green over nothing (THE ROSTER IS THE
-#   DIRECTORY, below).
-#
-# ── TWO MODES, ONE ROSTER ────────────────────────────────────────────────────
-#
-#   bash tests/run.sh              width from the machine's own pressure rung
-#   bash tests/run.sh --serial     one at a time, in roster order
-#   bash tests/run.sh --dry-run    print the job width and the order it would run in, run nothing
-#   bash tests/run.sh --only a.test.sh [b.test.sh …]   the named suites only (see THE DOOR)
-#   BIONIC_TEST_JOBS_CEILING=4 bash tests/run.sh   a cap under the width the rung reads against
-#   BIONIC_TEST_TIMING=t.tsv bash tests/run.sh   also write <label>TAB<seconds>
-#   BIONIC_TEST_PROGRESS=p.tsv bash tests/run.sh also append <UTC>TAB<label>TAB<rc>
-#                                    as each suite lands, so a long run can be watched
-#   BIONIC_NOT_ADMITTED=n bash tests/run.sh   append one line to n when the gate admitted nothing
-#                                    (the run then exits 0, having run nothing)
-#
-# The derived roster is the roster in BOTH modes. In --serial each entry runs
-# where it stands; by default each entry enqueues, the queue drains through
-# xargs -P, and the results print afterwards in roster order. Same labels, same
-# captured-output blocks, same `Gating:` line, same exit status: a mode is a
-# scheduling choice and nothing else.
-#
-# THE WIDTH IS READ, NOT SET, from the machine's own pressure rung (`_runner_width`, below).
-#
-# WHY IT IS SAFE TO RUN THEM AT ONCE. Not by assumption — by audit: every suite in this roster was
-# read for fixture root, every write outside it and every read of machine state another suite
-# could mutate, and none has a shared write, a shared lock, a fixed port or a fixed /tmp name:
-# every suite that touches disk does so under its own `mktemp -d`, and the one place many of them
-# read concurrently (this checkout, via tests/lib/resolve-roots.sh) has no writer in the roster.
-# A suite that writes outside its own mktemp root breaks this premise, and a derived roster picks
-# that suite up the moment the file lands, so WRITING the suite is the moment to check its isolation.
-#
-# WHY THE WIDTH IS BOUNDED. Seven full suites at once on one machine took free memory to ~188 MB
-# and the kernel SIGKILLed a suite mid-run; `BIONIC_TEST_JOBS_CEILING` is there for a machine
-# with less room.
-#
-# EVERY SUITE IS A CLIENT OF ONE FRAMEWORK: a suite that shadows it, or never adopts
-# it, is refused before it is launched (THE ADOPTION WALL, below).
-#
-# WHY A SIGNAL DEATH IS NOT A FAILED ASSERTION. A kill reported as a plain ✗ FAIL reads as "this
-# suite's assertions failed" and sends the reader hunting a defect that is not there. A suite that
-# dies by signal says so and names the signal; it still counts as failed and still fails the run.
-#
+# `bash tests/run.sh`. Every gating suite is hermetic and runs on every invocation: every `tests/*.test.sh`, sorted, read at run time. There is no skip list: a skip is green over nothing.
+# Safe to run at once: every suite writes only under its own `mktemp -d`, and the one place many read concurrently (this checkout, via tests/lib/resolve-roots.sh) has no writer. A suite that writes outside it breaks this.
+# The width is bounded because seven full suites at once took free memory to ~188 MB and the kernel SIGKILLed a suite.
+# A signal death is not a failed assertion: a kill reported as a plain ✗ FAIL sends the reader hunting a defect that is not there, so a suite that dies by signal names the signal (it still fails the run).
 set -uo pipefail
-# THE LAUNCHER RESETS HUP, INT AND QUIT. A shell that starts with a signal ignored (a nohup'd or
-# backgrounded start ignores all three) can neither trap it nor be ended by it, and the ignored
-# state is inherited by every process below. A bash cannot un-ignore a signal it inherited ignored; perl can.
-# So this runner, at entry and before it reads anything, execs itself ONCE through a perl that sets the three to
-# their defaults. The sentinel marks the second pass and is unset at once, so no argument, no environment variable
-# and no exit code of the run differs from a run started with the three at their defaults (the workers xargs forks
-# below start this file again and pass through it again). No perl on PATH: the run goes on as it was started.
+# The launcher resets HUP, INT and QUIT: a shell started with a signal ignored (nohup, backgrounded) can neither trap it nor be ended by it, every process below inherits that, and bash cannot un-ignore it; perl can. So the runner execs itself once through perl; the sentinel marks the second pass and is unset at once. No perl: the run goes on as started.
 if [ -z "${_BIONIC_RUN_SIGDFL:-}" ] && command -v perl >/dev/null 2>&1; then
   _BIONIC_RUN_SIGDFL=1 exec perl -e '$SIG{$_} = "DEFAULT" for qw(HUP INT QUIT); exec { $ARGV[0] } @ARGV; exit($!{ENOENT} ? 127 : 126)' -- "$BASH" "${BASH_SOURCE[0]}" "$@"
 fi
@@ -66,17 +14,9 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 
-# ── THE GATE: ONE ADMISSION FOR A WHOLE RUN, ONE PER SUITE AT THE DOOR ──
-#
-# A WHOLE RUN asks the machine's one gate (payload/scripts/lib/gate.sh) once and holds it
-# for its batch (THE ONE ADMISSION, below). THE DOOR (--only) AND --serial ASK PER SUITE:
-# every suite asks for itself, keyed by its file name, and runs with BIONIC_GATE_ADMIT
-# naming its own request; the runner holds nothing. A writer's door must never take the machine.
-#
-# A TREE WITHOUT THE LIBRARY (a scratch copy of this runner) runs its suites without asking;
-# a store that cannot be written runs them unadmitted, the gate's own line saying so.
+# THE GATE. A whole run asks the machine's one gate (lib/gate.sh) once and holds it for its batch; --only and --serial ask per suite and the runner holds nothing, since a writer's door must never take the machine. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
 _GATE_LOADED=""; _GATE_ID=""; _GATE_OWN=0
-_gate_load() {  # rc 0 once lib/gate.sh is loaded
+_gate_load() {
   if [ -z "$_GATE_LOADED" ]; then
     _GATE_LOADED=no
     if [ -r "$REPO/payload/scripts/lib/gate.sh" ]; then
@@ -86,18 +26,9 @@ _gate_load() {  # rc 0 once lib/gate.sh is loaded
   fi
   [ "$_GATE_LOADED" = yes ]
 }
-# _gate_ask_for <work|whole> <suite label> — asks and waits until admitted; sets _GATE_ID (empty
-# when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when the gate
-# believed an ancestor's admission). Its `$$` is the holder: call it from the shell that stays
-# alive for the suite, and end the request from the same one.
-#
-# rc 75: THE ASKING AGENT'S BUDGET REFUSED IT. An ask with no time limit
-# ends 75 only so (lib/gate.sh THE BUDGET), and the suite or run is not started: _GATE_REFUSAL holds
-# the budget's own line for the report. Any other failure to ask runs unadmitted.
+# _gate_ask_for <work|whole> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it believed an ancestor's admission). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
+# rc 75: the asking agent's budget refused it (lib/gate.sh THE BUDGET): the suite or run is not started and _GATE_REFUSAL holds the budget's line. Any other failure to ask runs unadmitted.
 _GATE_REFUSAL=""
-#
-# It asks in this shell, the id read back through a file (lib/gate.sh `gate_ask_here`): the gate's cpu0= baseline and
-# gate_end read this shell's `times`, so an ask inside `$( )` would leave out what this shell had reaped.
 _gate_ask_for() {
   local _rc
   _GATE_ID=""; _GATE_OWN=0; _GATE_REFUSAL=""
@@ -117,7 +48,7 @@ _gate_ask_for() {
   return 0
 }
 _SUITE_LOADED=""
-_suite_load() {  # rc 0 once the plugin's suite primitive (lib/suite.sh, wave-33 T2) is loaded
+_suite_load() {
   if [ -z "$_SUITE_LOADED" ]; then
     _SUITE_LOADED=no
     if [ -r "$REPO/payload/scripts/lib/suite.sh" ]; then
@@ -127,8 +58,7 @@ _suite_load() {  # rc 0 once the plugin's suite primitive (lib/suite.sh, wave-33
   fi
   [ "$_SUITE_LOADED" = yes ]
 }
-# _scrub_env — sets _SCRUB_ENV, `env` with one `-u` per name of lib/suite.sh's BIONIC_SUITE_SCRUB; a tree with no copy of that library
-# is scrubbed of the same names, spelt here once more for it.
+# _scrub_env sets _SCRUB_ENV, `env` with one `-u` per name of lib/suite.sh's BIONIC_SUITE_SCRUB; a tree without that library is scrubbed of the same names, spelt here again.
 _SCRUB_ENV=()
 _scrub_env() {
   local _n _names="BIONIC_GATE_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK"
@@ -136,54 +66,31 @@ _scrub_env() {
   _SCRUB_ENV=(env)
   for _n in $_names; do _SCRUB_ENV+=(-u "$_n"); done
 }
-_gate_end_for() {  # <rc> — the request this shell holds is over
+_gate_end_for() {
   [ "$_GATE_OWN" -eq 1 ] || return 0
   _GATE_OWN=0
   gate_end "$_GATE_ID" "$1" >/dev/null
 }
 
-# ── one suite, in its own process ────────────────────────────────────────────
-# `run.sh --one <label>` is not a mode anyone types: it is what xargs forks for
-# each queued suite. It looks its command up in the queue by label, captures the
-# suite's output to <label>.out and leaves the exit status in <label>.rc and the
-# elapsed seconds in <label>.sec beside it.
-#
-# IT ALWAYS EXITS 0. A suite's verdict travels in its .rc file, never in this
-# process's status — xargs abandons a queue when a child exits nonzero, so a
-# worker that forwarded a red suite's status would stop the run at the first red
-# suite and leave the rest unreported.
+# `run.sh --one <label>` is what xargs forks per queued suite: it captures output to <label>.out and leaves the status in <label>.rc and the seconds in <label>.sec. It always exits 0: xargs abandons a queue when a child exits nonzero.
 if [ "${1:-}" = "--one" ]; then
   _one_label="${2:?run.sh --one needs a suite label}"
   _one_queue="${BIONIC_TEST_QUEUE:?run.sh --one is an internal mode}"
   _one_work="${BIONIC_TEST_WORK:?run.sh --one is an internal mode}"
   _one_cmd="$(awk -F'\t' -v l="$_one_label" '$1 == l { print $2; exit }' "$_one_queue")"
-  # THE ASK: this worker asks for its own suite and holds the admission while it runs —
-  # under --only. In a whole run it inherits the run's one admission, which the gate
-  # believes for a descendant of its holder, so it asks nothing and ends nothing.
   if ! _gate_ask_for work "$_one_label"; then
-    # REFUSED AT THE ASK: never run. The verdict reads <label>.budget, as it reads an
-    # adoption refusal, and the line is the capture.
     printf '%s\n' "$_GATE_REFUSAL" | tee "$_one_work/${_one_label}.budget" >"$_one_work/${_one_label}.out"
     printf '75\n' >"$_one_work/${_one_label}.rc"
     printf '%s\n' "$_one_label" >>"$_one_work/landed"
     exit 0
   fi
   _one_start="$(date +%s)"
-  # THE SCRUB: this worker keeps BIONIC_GATE_DIR for its own ask and end, but the SUITE PROCESS runs without it,
-  # CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT or BIONIC_HELD: through the first a suite read the run's store, through the roots
-  # (a run a hook started carries them) a fixture's hooks judged the session's project, through the hold (a run a held
-  # command started carries it, lib/proof.sh) its reads were the command's. A suite that wants one sets it; --serial too.
-  # THE PLUGIN'S PRIMITIVE: when the plugin library is in this tree, the suite runs
-  # through lib/suite.sh `bionic_suite_exec`, the one way a landing starts a suite too: the scrub, the
-  # admission handed down, stdin closed. The queued string is a roster line's own words, `bash
-  # tests/<name>` (the roster wall refuses a name with a space), so its path is the suite's.
+  # The worker keeps BIONIC_GATE_DIR for its own ask and end, but the suite process runs without it and without CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT and BIONIC_HELD, so a suite reads neither the run's store, the hook's project, nor a command's hold. A suite that wants one sets it; --serial too.
+  # With the plugin library present the suite runs through lib/suite.sh `bionic_suite_exec`, the one way a landing starts a suite too; the queued string is a roster line's own words, `bash tests/<name>`.
   _one_suite="${_one_cmd#bash }"
   if [ "$_one_suite" != "$_one_cmd" ] && [ -n "$_one_suite" ] && [ "${_one_suite#* }" = "$_one_suite" ] && _suite_load; then
     bionic_suite_exec ${_GATE_ID:+--admit "$_GATE_ID"} "$REPO" "$_one_suite" >"$_one_work/${_one_label}.out" 2>&1
   else
-    # A tree without the library: the runner's own path, the same environment.
-    # Deliberately unquoted. The queued string is a roster line's own words
-    # (`bash tests/foo.test.sh`), written in this file — never outside input.
     [ -z "$_GATE_ID" ] || export BIONIC_GATE_ADMIT="$_GATE_ID"
     # shellcheck disable=SC2086
     _scrub_env
@@ -192,18 +99,8 @@ if [ "${1:-}" = "--one" ]; then
   _one_rc=$?
   _gate_end_for "$_one_rc"
   printf '%s\n' "$_one_rc" >"$_one_work/${_one_label}.rc"
-  # THE ORDER SUITES LAND IN: one short append, as the progress line below, so
-  # the summary's `last` names the suite whose verdict was written last.
   printf '%s\n' "$_one_label" >>"$_one_work/landed"
-  # THE PROGRESS LINE, WHERE THE VERDICT FIRST EXISTS. This is the only writer
-  # during a default run and every suite of the batch runs through this worker,
-  # so one append here is every suite, as it lands. A suite whose worker dies before this line simply has no
-  # line, which is the property the file is for: it never names a suite that did
-  # not finish.
-  #
-  # ONE SHORT printf, AND ON PURPOSE. Up to $JOBS workers append to this file at
-  # once. A single short write to a file opened O_APPEND is one write(2) and does
-  # not interleave; a second printf, or a record long enough to be split, would.
+  # The progress line, where the verdict first exists: a suite whose worker dies before it has no line. One short printf on purpose: up to $JOBS workers append at once, and one short write to an O_APPEND file does not interleave.
   [ -n "${_BIONIC_TEST_PROGRESS_FILE:-}" ] && \
     printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_one_label" "$_one_rc" \
       >>"$_BIONIC_TEST_PROGRESS_FILE"
@@ -211,25 +108,7 @@ if [ "${1:-}" = "--one" ]; then
   exit 0
 fi
 
-# ── THE PROGRESS KNOB, READ ONCE, HERE ───────────────────────────────────────
-#
-# Opt-in for the reason `BIONIC_TEST_TIMING` is: a gating run's output must not
-# change because someone wanted to watch it. What it buys is the hour a floor run
-# is otherwise silent — nothing prints a verdict in the default mode until the
-# whole queue has drained, so a watcher cannot tell a run that is working from a
-# run that is wedged, and a run killed mid-drain leaves nothing behind naming the
-# suites that did land.
-#
-# WHY THE PUBLIC NAME IS TRADED FOR A PRIVATE ONE. The workers are forked
-# children, so the destination can only reach them through the environment — but
-# four suites in this roster drive a NESTED `bash tests/run.sh` over a scratch
-# tree, and a nested run inheriting the knob would append its fixture labels
-# (`w-ok.test.sh`, …) to the file a human is watching. So the
-# knob is read once, HERE, in the parent: the public name is unset and the
-# workers are handed `_BIONIC_TEST_PROGRESS_FILE` instead. A nested run re-runs
-# this block, finds no public knob, and clears the private name it inherited —
-# which is why this sits BELOW the `--one` branch above rather than at the top of
-# the file. A worker never reaches it, so a worker's destination survives.
+# The progress knob is opt-in because a gating run's output must not change for someone watching it. The public name is traded for a private one: four suites drive a nested `bash tests/run.sh` over a scratch tree, whose fixture labels would land in the file a human watches. Read once here, in the parent: a nested run finds no public knob and clears the private name it inherited, which is why this sits below the `--one` branch.
 if [ -n "${BIONIC_TEST_PROGRESS:-}" ]; then
   export _BIONIC_TEST_PROGRESS_FILE="$BIONIC_TEST_PROGRESS"
 else
@@ -237,42 +116,21 @@ else
 fi
 unset BIONIC_TEST_PROGRESS
 
-# ── THE NOT-ADMITTED NOTE, READ ONCE, HERE ───────────────────────────────────
-# A run the gate did not admit ran nothing, and that is an ordinary answer: the runner says so and
-# exits 0. A caller that needs to tell it from a green run (the shim, whose stamp would otherwise read
-# rc=0, and the poker's regression verb) names a file in BIONIC_NOT_ADMITTED, and the runner appends
-# one line to it at the end where it exits 0 having run nothing. Read once and unset, for the
-# progress knob's reason: a nested runner a suite drives would otherwise write its fixture's answer
-# into the caller's note.
+# The not-admitted note: a run the gate did not admit ran nothing and exits 0; a caller that must tell it from green (the shim, the poker's regression verb) names a file in BIONIC_NOT_ADMITTED and the runner appends one line. Read once and unset, as the progress knob is.
 _NOT_ADMITTED_NOTE="${BIONIC_NOT_ADMITTED:-}"
 unset BIONIC_NOT_ADMITTED
-_not_admitted() {  # <what> — the note's one line, when a caller named a note
+_not_admitted() {
   [ -z "$_NOT_ADMITTED_NOTE" ] || printf 'tests/run.sh: not admitted: %s\n' "$1" >>"$_NOT_ADMITTED_NOTE" 2>/dev/null
   return 0
 }
 
-# ── THE TIMING KNOB, READ ONCE, HERE TOO ─────────────────────────────────────
-# Same trade, same reason: a nested run inheriting `BIONIC_TEST_TIMING` would write its fixture
-# labels into the real run's file. Unlike progress, only
-# this process writes a timing row — both modes write them from here, the default mode off
-# the workers' .sec files — so the private name is a plain shell variable and is never
-# exported: a nested run sees neither name, and sets its own only when its caller does.
+# The timing knob, same trade: a nested run would write fixture labels into the real run's file. Only this process writes a timing row (the default mode from the workers' .sec files), so the private name is an unexported shell variable.
 _TEST_TIMING_FILE="${BIONIC_TEST_TIMING:-}"
 
-# THE RUNNER'S OWN START, for the `Wall:` line a whole run ends with.
 _RUN_T0="$(date +%s)"
 unset BIONIC_TEST_TIMING
 
-# ── argv ─────────────────────────────────────────────────────────────────────
-# Refused, not ignored: a flag the runner did not know would run the whole roster and look honoured.
-#
-# THE DOOR: `--only <suite>[ <suite>…]`. A dispatched agent runs a
-# suite through this runner and never by `bash tests/<suite>.test.sh`, which the Bash wall
-# refuses it, so the suite gets the world a full run gives it: the interpreter pin, the
-# environment, the roster wall, the adoption wall and one gate ask per suite (`--one`). The
-# names are file names (`a.test.sh`), read until the next option; the roster below is narrowed
-# to them, in roster order. A name the roster does not hold, or a path, refuses the whole call
-# before anything runs: a run that quietly skipped a name would read as that suite's proof.
+# THE DOOR: `--only <suite>[ <suite>…]`. A dispatched agent runs a suite through this runner, never by `bash tests/<suite>.test.sh` (the Bash wall refuses it), so it gets a full run's world: the interpreter pin, the roster and adoption walls and one gate ask per suite. Names are file names, in roster order; a name the roster does not hold, or a path, refuses the whole call before anything runs, because a skipped name would read as that suite's proof.
 SERIAL=0
 DRY_RUN=0
 ONLY=0; _only_names=()
@@ -320,15 +178,12 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# A partial run must not rewrite a whole-roster table.
 if [ "$WRITE_TIMING" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$DRY_RUN" -eq 1 ]; }; then
   echo "tests/run.sh: --write-timing needs a full run; it is refused with --only and with --dry-run" >&2
   exit 2
 fi
 
-# THE USER'S ORDER. While the user's order stands (lib/gate.sh `gate_order`, THE ORDER), no suite
-# starts, in any mode and whoever runs this: the refusal prints the user's words, and only the user
-# lifts it. A dry run starts nothing and is not refused.
+# THE USER'S ORDER: while it stands (lib/gate.sh `gate_order`), no suite starts, in any mode and whoever runs this; the refusal prints the user's words and only the user lifts it. A dry run starts nothing and is not refused.
 if [ "$DRY_RUN" -eq 0 ] && _gate_load && declare -F gate_order >/dev/null 2>&1 && _order="$(gate_order "$REPO")"; then
   _order_words="${_order#*\"}"; _order_words="${_order_words%\"}"
   _order_at="${_order#given }"; _order_at="${_order_at%% *}"
@@ -337,47 +192,11 @@ if [ "$DRY_RUN" -eq 0 ] && _gate_load && declare -F gate_order >/dev/null 2>&1 &
   exit 1
 fi
 
-# ── THE ROSTER IS THE DIRECTORY ──────────────────────────────────────────────
-#
-# ONE PRODUCER OF "GATING". The glob is expanded HERE and nowhere else in this
-# file: the positional parameters below are the roster, and every reader — the
-# wall, the count, both schedulers, --dry-run — reads them. Two producers is how
-# a census disagrees with itself.
-#
-# LOCATION IS THE DECLARATION. There is no opt-out list, no skip variable and no
-# retraction input, and adding one would put the census back on two inputs
-# (tests/lib/impact.sh globs the same directory and would have to learn the list
-# too). Something meant to be run by hand belongs in `.bionic/tests/`.
-#
-# WHY THE GLOB CANNOT BE TRUSTED BLIND — THE ROSTER WALL. `tests/*.test.sh` is a
-# filename pattern, not a promise: a helper, a scratch copy or a half-written
-# file dropped in tests/ would be launched as a suite and reported as a failure
-# that is really a misplaced file. So every match is asked four questions — the
-# first two about the match itself, the last two the shape every suite on the
-# roster shares:
-#
-#   - its name is spelled in [A-Za-z0-9._-], which is what the queue and the
-#     parallel launcher can carry without re-splitting it;
-#   - it is a regular file: not a symlink, not a directory;
-#   - its first line is `#!/bin/bash` — the interpreter ADR-001 pins;
-#   - it sources the framework at tests/lib/assert.sh.
-#
-# A match that fails either is REFUSED: the run stops here, non-zero, naming the
-# file, before any suite is launched. That is deliberately unlike the per-suite
-# adoption wall further down, which fails one suite and lets the rest report:
-# this one says the roster itself cannot be trusted, and there is no verdict to
-# give until it is.
-#
-# NO FRAMEWORK, NO FRAMEWORK HALF — SAID OUT LOUD. The second half asks whether a
-# file adopts the framework THIS TREE owns, so a tree with no framework can ask
-# nothing and the half goes inert, announced on stderr. The runner-mechanics
-# suites drive their scratch trees in that state (interpreter-pin plants raw
-# interpreter probes; runner-width and cross-gate §RG copy this file into a
-# tree with no framework at all). The shebang half still binds there.
-#
-# AN EMPTY tests/ IS REFUSED, not run. A run over no suites would print
-# `Gating: 0 passed, 0 failed` and exit 0 — a green verdict over nothing, which
-# is the exact lie this runner's walls exist to make impossible.
+# One producer of "gating": the glob is expanded here and nowhere else, and every reader (the wall, the count, both schedulers, --dry-run) reads the positional parameters, because two producers is how a census disagrees with itself.
+# Location is the declaration: there is no opt-out list, skip variable or retraction input (tests/lib/impact.sh globs the same directory and would have to learn it). Something meant to be run by hand belongs in `.bionic/tests/`.
+# THE ROSTER WALL. `tests/*.test.sh` is a pattern, not a promise: a helper or half-written file would be launched as a suite and reported as a failure that is really a misplaced file. Each match is asked: is its name spelled in [A-Za-z0-9._-], is it a regular file, is its first line `#!/bin/bash` (ADR-001), does it source tests/lib/assert.sh. A failing match is refused: the run stops here, non-zero, naming the file, before any suite launches, because the roster itself cannot be trusted.
+# No framework, no framework half: a tree with no framework can ask nothing about adopting it, so that half goes inert, announced on stderr (the runner-mechanics suites drive their scratch trees so); the shebang half still binds.
+# An empty tests/ is refused, not run: it would print `Gating: 0 passed, 0 failed` and exit 0, a green verdict over nothing.
 set -- "$REPO"/tests/*.test.sh
 if [ "$#" -eq 1 ] && [ ! -e "$1" ]; then set --; fi
 if [ "$#" -eq 0 ]; then
@@ -394,26 +213,13 @@ fi
 _roster_refusals=""
 for _roster_file in "$@"; do
   _roster_base="${_roster_file##*/}"
-  # THE NAME IS ASKED FIRST, BEFORE ANYTHING READS THE FILE.
-  # The queue is `label<TAB>bash tests/<name>`, `--one` re-splits that line, and
-  # the parallel launch file is line-delimited and handed to `xargs`, which
-  # splits on whitespace and honours quotes. A name carrying a space or a quote
-  # would pass both shape halves and then break the QUEUE: the default mode
-  # would report every suite KILLED while `--serial` reported the same tree
-  # green, two verdicts from one filename. Refused here, by name, the launcher
-  # never sees it and the two modes cannot disagree.
-  # (The pattern opens with `(` because bash 3.2 mis-parses a `)` that closes a
-  # case pattern when this file is read inside a command substitution.)
+  # The name is asked first: the queue is `label<TAB>bash tests/<name>` and xargs splits on whitespace and honours quotes, so a name with a space or a quote would pass both shape halves and break the queue (default mode: every suite KILLED, `--serial`: green). The pattern opens with `(` because bash 3.2 mis-parses a `)` that closes a case pattern when this file is read inside a command substitution.
   case "$_roster_base" in
     (*[!A-Za-z0-9._-]*)
       _roster_refusals="${_roster_refusals}  tests/${_roster_base}: the file name is outside [A-Za-z0-9._-] — the queue and the parallel launcher both re-split it"$'\n'
       continue ;;
   esac
-  # AND THEN WHETHER IT IS A FILE AT ALL. The glob matches directories and
-  # symlinks too: `read` and `grep` follow a link, so the TARGET's shebang and
-  # framework line would pass the wall while the body that runs lives outside the
-  # tree the reviewer read, and a directory would be read before anyone asked
-  # whether it could be. One question, asked before the read, answers both.
+  # Then whether it is a file at all: `read` and `grep` follow a link, so the target's shebang would pass while the body that runs lives outside the tree, and a directory would be read before anyone asked.
   if [ ! -f "$_roster_file" ] || [ -L "$_roster_file" ]; then
     _roster_refusals="${_roster_refusals}  tests/${_roster_base}: not a regular file — a suite is a file in this tree, not a link to one or a directory named like one"$'\n'
     continue
@@ -436,9 +242,7 @@ if [ -n "$_roster_refusals" ]; then
   exit 2
 fi
 
-# THE DOOR NARROWS THE ROSTER, AFTER THE WALL. The wall above has judged the whole
-# directory, as for a full run; the named suites are then the roster, in roster order, each
-# once. Every name is checked before anything is narrowed, so one bad name runs nothing.
+# The door narrows the roster after the wall: the named suites are the roster, in roster order, each once; every name is checked first, so one bad name runs nothing.
 if [ "$ONLY" -eq 1 ]; then
   _only_bad=""
   for _only_name in "${_only_names[@]}"; do
@@ -464,47 +268,20 @@ if [ "$ONLY" -eq 1 ]; then
   set -- ${_only_files+"${_only_files[@]}"}
 fi
 
-# ── job width from the machine's own pressure rung ──────────────────────────
-# BIONIC_TEST_JOBS is retired as an input: a literal a caller fixes cannot answer
-# "how busy is the machine right now". A caller who still sets it is told once, on
-# stderr, and the value is ignored.
-#
-# A DRY RUN SAMPLES NOTHING: `--dry-run` is user-facing surface and writes nothing, so it reads
-# the rung the ring already carries instead of appending a sample to the machine's ring. Every
-# other path samples once before it reads (a whole run does so after its admission is granted).
+# BIONIC_TEST_JOBS is retired: a caller who still sets it is told once, on stderr. A dry run samples nothing and writes nothing (it reads the rung the ring carries); every other path samples once before it reads, a whole run after its admission is granted.
 if [ -n "${BIONIC_TEST_JOBS:-}" ]; then
   echo "tests/run.sh: BIONIC_TEST_JOBS is retired — width now comes from the machine's pressure rung; set BIONIC_TEST_JOBS_CEILING to change the ceiling it reads against. The value you set (${BIONIC_TEST_JOBS}) is ignored." >&2
 fi
 # shellcheck source=/dev/null
 . "$REPO/payload/scripts/lib/resources.sh"
-# THE HARNESS PROVES ITS OWN PRECONDITIONS. A tree where that source failed would carry on:
-# `pressure_level: command not found` on the runner's OWN stderr, `JOBS` empty, the fallback
-# below turning it into 8, and a finish line reading `All gating suites green ✓`. Nothing reads the
-# runner's stderr — the lost-command reader further down reads a SUITE's captured
-# output — so a run whose width oracle never answered would call itself green.
-# A width nothing answered for is a run nothing can vouch for, so it stops here.
+# A tree where that source failed would print `pressure_level: command not found` on the runner's own stderr, take JOBS from the fallback and finish `All gating suites green ✓`: nothing reads that stderr, so it stops here.
 if ! declare -F pressure_level >/dev/null 2>&1; then
   echo "tests/run.sh: no width oracle — payload/scripts/lib/resources.sh did not load, so pressure_level is not defined. Nothing was run." >&2
   exit 2
 fi
-# _runner_width [sample] [<promised>] — sets JOBS (and _WIDTH, _ceiling): with `sample`, takes one
-# reading into the ring first, then reads the rung over the ring against the ceiling, the width
-# lowered to <promised> cores when the run's admission promised fewer. The one width read and
-# the one sample site in this runner.
-#
-# THE WIDTH IS THE SHARE'S ROOM. The rung reads against the gate's own
-# width, `gate_width` = floor(share × cores ÷ 100), 7 at share 92 on 8 cores: a whole run is
-# admitted alone (THE ONE ADMISSION, below), and this is how many workers the share has room for.
-# The runner keeps no width of its own; BIONIC_TEST_JOBS_CEILING is a cap UNDER the width, never a
-# raise above it. A tree without the gate library (a scratch copy of this runner) reads against
-# the default of 8.
-#
-# WHEN IT IS READ. A whole run (no --only, no --serial, no --dry-run)
-# reads it AFTER its one admission is granted, with a fresh sample, at THE ONE ADMISSION below: a
-# run that waited behind other work on a busy machine runs at the width of the machine it was
-# admitted to, not the one it found when it asked. Every other mode reads it here:
-# --dry-run takes no admission and samples nothing (it reads the ring as it stands), and --only
-# and --serial ask per suite and hold nothing to wait on.
+# _runner_width [sample] [<promised>] — sets JOBS (and _WIDTH, _ceiling): with `sample`, takes one reading into the ring first, then reads the rung against the ceiling, lowered to <promised> cores when the run's admission promised fewer. The one width read and sample site.
+# The width is the share's room: the rung reads against `gate_width` = floor(share × cores ÷ 100). BIONIC_TEST_JOBS_CEILING is a cap under it, never a raise; a tree without the gate library reads against 8.
+# A whole run reads it after its one admission is granted, with a fresh sample, so a run that waited sizes itself for the machine it was admitted to; --dry-run samples nothing, and --only and --serial hold nothing to wait on, so they read it here.
 _runner_width() {
   if [ "${1:-}" = sample ]; then
     pressure_sample >/dev/null 2>&1 || :
@@ -516,10 +293,7 @@ _runner_width() {
   _ceiling="${BIONIC_TEST_JOBS_CEILING:-$_WIDTH}"
   if _res_is_uint "$_ceiling" && [ "$_ceiling" -gt "$_WIDTH" ]; then _ceiling="$_WIDTH"; fi
   JOBS="$(pressure_level "$_ceiling")"
-  # A GARBAGE CEILING FALLS BACK, IT DOES NOT KILL THE RUN. The default above covers an UNSET
-  # variable and nothing else: `pressure_level` refuses a ceiling that is not a positive integer
-  # with exit 2 and prints nothing on stdout, which would leave `JOBS` empty and abort `xargs -P ""`.
-  # Its own stderr line still prints, and is the explanation for this fallback to the width.
+  # A garbage ceiling falls back, it does not kill the run: `pressure_level` refuses one that is not a positive integer with exit 2 and no stdout, which would leave JOBS empty and abort `xargs -P ""`.
   case "$JOBS" in ''|*[!0-9]*) JOBS=$_WIDTH ;; esac
 }
 JOBS=""
@@ -529,25 +303,10 @@ elif [ "$ONLY" -eq 1 ] || [ "$SERIAL" -eq 1 ]; then
   _runner_width sample
 fi
 
-# ── THE ROSTER RUNS LONGEST-FIRST ────────────────────────────────────────────
-#
-# `tests/timing.tsv` — committed, `<label>TAB<integer seconds>`, one line per suite, sorted by
-# label — says how long each suite took the last time a FULL run measured it. The critical path
-# of a parallel drain is its longest suite, so that one is launched first: suites the table
-# knows, longest first (ties by label), then the suites it does not know, in roster order. A
-# row that is not a label and an integer is no row, so a suite added since the last full run
-# is simply unknown and runs after the known ones until the next full run measures it.
-#
-# THE ORDER IS A LAUNCH ORDER AND NOTHING ELSE. The report still walks the queue in label order
-# (a reader comparing two runs compares rosters, not schedules), and `--serial` — which prints as
-# it runs — runs in table order. The
-# table is read here and nowhere else; a tree without one orders nothing and says nothing.
-#
-# THE REWRITE is a separate, opt-in act from BIONIC_TEST_TIMING above (THE TABLE,
-# REWRITTEN, at the end of this file).
+# `tests/timing.tsv` — committed, `<label>TAB<integer seconds>`, sorted by label — says how long each suite took when a full run last measured it. A parallel drain's critical path is its longest suite, so known suites launch first, longest first (ties by label), then unknown ones in roster order.
 TIMING_TABLE="$REPO/tests/timing.tsv"
 TAB="$(printf '\t')"
-_order_labels() {  # stdin: labels, one per line -> stdout: <label>TAB<seconds|-> in run order
+_order_labels() {
   local in; in="$(cat)"
   [ -n "$in" ] || return 0
   printf '%s\n' "$in" | LC_ALL=C awk -F'\t' -v tbl="$TIMING_TABLE" '
@@ -560,8 +319,6 @@ _order_labels() {  # stdin: labels, one per line -> stdout: <label>TAB<seconds|-
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "JOBS=$JOBS"
-  # THEN THE ORDER IT WOULD RUN IN: one sequence, longest-first. Every suite is in it: no
-  # suite is held out of the batch.
   _dry_all=""
   for _dry_file in "$@"; do
     _dry_all="${_dry_all}${_dry_file##*/}"$'\n'
@@ -572,29 +329,7 @@ fi
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# ── THE INTERPRETER PIN ──────────────────────────────────────────────────────
-#
-# WHAT IT FIXES. Every payload script and hook pins `#!/bin/bash` — bash 3.2 on a Mac — and
-# the CLI runs a hook BY PATH, so the shebang is what chooses the interpreter in production.
-# The roster below, though, TYPES the interpreter: `bash tests/x.test.sh` takes whatever
-# `bash` is first on PATH, which on a machine with Homebrew bash is 5.3. A green run the
-# default way therefore proved the payload under an interpreter it is never executed with,
-# and 3.2-only failures — a bare `"${arr[@]}"` under `set -u`, the here-string divergence
-# tests/interpreter-pin.test.sh plants — could not be seen from here at all. So there is one
-# interpreter, the one the shebang names, and each host tests its own production interpreter
-# by construction.
-#
-# HOW. One directory, with one entry in it, first on PATH for the run. `bash` resolves to
-# `/bin/bash` for every child of this process — the workers `xargs` forks, the suites they
-# run, and anything those suites start — and the REST of PATH is the caller's own, so `jq`,
-# `git` and `claude` resolve exactly where they did. It is called THE INTERPRETER PIN and
-# never "the PATH shim": two mechanisms sharing one name is how a reader ends up in the wrong file.
-#
-# ONE PIN, ONE OWNER. The function that builds it is the seam's —
-# tests/lib/resolve-roots.sh, which every suite sources — and the seam calls the same function
-# for a suite typed at a prompt, so a hand-run suite and everything it starts get the world
-# this run gives them. This file keeps no pin code of its own, so the two worlds
-# cannot differ. No seam, or a seam that cannot build the pin, and nothing is run.
+# The interpreter pin: hooks run by path under the shebang's `/bin/bash` (bash 3.2 on a Mac), but `bash tests/x.test.sh` takes the first `bash` on PATH (5.3 with Homebrew), so a green run would prove the payload under an interpreter it never runs with. One directory with one entry, first on PATH, makes `bash` resolve to `/bin/bash` for every child. The seam (tests/lib/resolve-roots.sh) builds it, for a hand-run suite too, so this file keeps no pin code. Call it "the interpreter pin", never "the PATH shim".
 if [ ! -x /bin/bash ]; then
   echo "tests/run.sh: /bin/bash is not executable — the interpreter every payload script's shebang names is unrunnable on this host" >&2
   exit 2
@@ -607,13 +342,7 @@ if ! . "$REPO/tests/lib/resolve-roots.sh" || ! declare -F bionic_interpreter_pin
 fi
 PIN="${PATH%%:*}"
 
-# ── THE ENVIRONMENT STAMP ────────────────────────────────────────────────────
-# A run's verdict is a claim about an environment, so the run says which one: the OS, the
-# interpreter the suites actually got (asked of the pinned binary, not of this process), the
-# locale that decides how every width and sort behaves, and the launch directory the pin was
-# built in. Printed twice — in the header, where a reader meets the run, and beside
-# `Gating:`, where they read its verdict — because a captured log is usually read from one
-# end or the other.
+# A verdict is a claim about an environment, so the run says which (OS, the interpreter the suites got, locale, launch directory), in the header and beside `Gating:`, because a captured log is read from one end or the other.
 ENV_STAMP="$(printf 'env: os=%s bash=%s locale=%s path=%s' \
   "$(uname -s | tr '[:upper:]' '[:lower:]')" \
   "$("$PIN/bash" -c 'echo "$BASH_VERSION"' 2>/dev/null)" \
@@ -621,12 +350,7 @@ ENV_STAMP="$(printf 'env: os=%s bash=%s locale=%s path=%s' \
   "$PIN")"
 echo "$ENV_STAMP"
 
-# ── THE HEAD STAMP ───────────────────────────────────────────────────────────
-# Which code the verdict is about: the commit the tree under test (this runner's own
-# checkout, cd'd into above) has checked out, and how many porcelain lines it differs from
-# that commit by. Step-5 evidence copies the head into its `head:` field and the commit gate
-# refuses a block without one, so this line is what a proof names. Taken once, here, before
-# any suite runs: the suites write only under $TMP. A tree that is no repository says so.
+# The commit under test and how many porcelain lines it differs by: Step-5 evidence copies the head into `head:` and the commit gate refuses a block without one. Taken once, before any suite runs. A tree that is no repository says so.
 if HEAD_SHA="$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null)" && [ -n "$HEAD_SHA" ]; then
   echo "head=${HEAD_SHA} dirty=$(git status --porcelain 2>/dev/null | awk 'END { print NR+0 }')"
 else
@@ -639,30 +363,7 @@ printf 'Roots: hooks=%s skills=%s scripts=%s\n\n' \
 QUEUE="$TMP/queue"; : >"$QUEUE"
 export BIONIC_TEST_QUEUE="$QUEUE" BIONIC_TEST_WORK="$TMP"
 
-# ── THE ADOPTION WALL ────────────────────────────────────────────────────────
-#
-# WHAT IT REFUSES: a suite that shadows a name tests/lib/assert.sh owns, or that
-# never adopts the framework at all. A refusal is a FAILED suite: it is named in
-# the tally, it is named under `Failed:`, and the run exits 1.
-#
-# WHY IT IS A WALL AND NOT ADVICE. A private `ok()` replaces the framework's for
-# the whole suite, and with it goes everything the framework was adopted for —
-# the section floor, the derivation that catches a vanished helper, and one true
-# tally. A suite in that state reports its own verdict on its own terms.
-#
-# THE RULE AND ITS TWO EXEMPTIONS LIVE IN THE FRAMEWORK, beside the names they
-# protect and the scanner that reads them (`_tf_adoption_wall`, over
-# `_tf_adoption_refusal`, which reuses `_tf_scan`), so the runner carries no
-# second scanner and no second spelling of the line. This file's part is to ask,
-# once per roster line, before the suite is launched; the framework asks the
-# same function of a suite run alone, at load.
-#
-# NO FRAMEWORK, NO WALL — SAID OUT LOUD. The rule is "a name the framework in
-# THIS tree owns", so a tree with no framework owns no names and can refuse
-# nothing. That is the honest reading and it is what the scratch trees other
-# suites build (they copy this runner, not the framework) get; it is announced
-# on stderr rather than left silent, because a wall that is off and quiet is
-# indistinguishable from a wall that is passing everything.
+# THE ADOPTION WALL refuses a suite that shadows a name tests/lib/assert.sh owns or never adopts the framework: a private `ok()` would replace the framework's and with it the section floor and one true tally. A refusal is a failed suite (in the tally, under `Failed:`, exit 1). The rule lives in the framework (`_tf_adoption_wall`), so this file carries no second scanner; with no framework the wall is inert, announced on stderr, since a wall that is off and quiet looks like one that passes everything.
 TF_LIB="$REPO/tests/lib/assert.sh"
 if [ -r "$TF_LIB" ]; then
   # shellcheck source=/dev/null
@@ -672,9 +373,6 @@ else
   _tf_adoption_wall() { :; }
 fi
 
-# _wall_suite <cmd...> -> the file a roster line runs, or nothing. The last
-# argument that names a readable file: roster lines are `bash tests/x.test.sh`,
-# and a line whose file is missing is left to fail on its own terms.
 _wall_suite() {
   local a suite=""
   for a in "$@"; do [ -f "$a" ] && suite="$a"; done
@@ -683,10 +381,7 @@ _wall_suite() {
 
 pass=0; fail=0; failed=""; budget=0
 
-# Opt-in, and opt-in on purpose: a gating run's output must not change just because someone
-# wanted the numbers.
-_timing() {  # _timing <label> <seconds> [<rc>] — to the file the knob named (read at the top)
-  # A suite that exited 0 is also a MEASUREMENT for the committed table (below), knob or no knob.
+_timing() {
   [ "${3:-}" = "0" ] && printf '%s\t%s\n' "$1" "$2" >>"$TMP/measured"
   [ -n "$_TEST_TIMING_FILE" ] || return 0
   printf '%s\t%s\n' "$1" "$2" >>"$_TEST_TIMING_FILE"
@@ -694,33 +389,15 @@ _timing() {  # _timing <label> <seconds> [<rc>] — to the file the knob named (
 
 _label() { printf '  %-36s ' "$1"; }
 
-# _lost_command <captured-output-file> -> the interpreter's own "command not found"
-# diagnostic, if the suite's output carries one.
-#
-# THE SHAPE, NOT THE WORDS. A suite here runs under `set -uo
-# pipefail` with no `-e`, so a call to a helper that was deleted or renamed is one line on
-# stderr and nothing else: the suite runs on, its own pass/total never notices, and this
-# runner prints ✓ PASS. That is a green with a hole in it, so a suite that exited 0 is read as
-# well as counted.
-#
-# Matched on the DIAGNOSTIC's structure — `<script>: line <n>: <cmd>: command not found`, or
-# `<shell>: <cmd>: command not found` for a `bash -c` — never on the bare phrase, because
-# suites legitimately PRINT the phrase in an assertion label
-# (tests/dispatch-preflight.test.sh asserts a fix command produces no 'command not found',
-# and prints that label when it passes). awk rather than `grep | head`, so a long capture
-# cannot raise SIGPIPE under pipefail.
+# _lost_command <captured-output-file> -> the interpreter's own "command not found" diagnostic, if the suite's output carries one. A suite runs without `-e`, so a call to a deleted helper is one stderr line and the suite prints ✓ PASS. It matches the diagnostic's structure, never the bare phrase, which suites legitimately print in assertion labels; awk rather than `grep | head`, so a long capture cannot raise SIGPIPE under pipefail.
 _lost_command() {
   [ -f "$1" ] || return 0
   LC_ALL=C awk '/[^ \t]+: (line [0-9]+: )?[^ \t]+: command not found/ { print; exit }' "$1" 2>/dev/null
 }
 
-# _verdict <label> <exit-status-or-empty> <captured-output-file>
-# The one place a result is judged and printed, so the two modes cannot drift.
 _verdict() {
   local label="$1" rc="$2" out="$3" sig="" lost=""
-  # REFUSED AT THE GATE'S ASK by the asking agent's budget, or by the adoption wall:
-  # never run, so it has no exit status and is judged from the refusal left behind;
-  # counted as failed, and a budget refusal is one the exit code tells apart.
+  # Refused at the gate's ask by the budget, or by the adoption wall: never run, so no exit status; counted as failed, a budget refusal being one the exit code tells apart.
   if [ -f "$TMP/${label}.budget" ]; then
     echo "✗ REFUSED (the budget, at the gate's ask; never run)"
     fail=$((fail+1)); budget=$((budget+1))
@@ -737,9 +414,7 @@ _verdict() {
     echo "───── end ${label} ─────"
     return
   fi
-  # ONE RUN, ONE VERDICT: a suite's verdict is its exit code
-  # from the one run it had. Nothing is VOID and nothing is re-run: a suite that passes or fails by
-  # the clock is the suite's defect, save one red: the machine refused it a process (bionic_fork_refused).
+  # One run, one verdict: a suite's verdict is its exit code; nothing is VOID or re-run, since a suite that passes or fails by the clock is the suite's defect, save one red: the machine refused it a process (bionic_fork_refused).
   lost="$(_lost_command "$out")"
   if [ "$rc" = "0" ] && [ -z "$lost" ]; then
     echo "✓ PASS"; pass=$((pass+1)); return
@@ -751,7 +426,6 @@ _verdict() {
   elif _suite_load && bionic_fork_refused "$out"; then budget=$((budget+1))
     echo "✗ REFUSED (the machine refused it a process; nothing was judged, run it again)"; failed="${failed}\n    - ${label} (refused a process by the machine, never judged)"
   elif [ -z "$rc" ]; then
-    # No .rc file: the worker itself did not survive to write one.
     echo "✗ KILLED (no exit status recorded)"
     failed="${failed}\n    - ${label} (killed, no exit status)"
   elif [ "$rc" -gt 128 ] 2>/dev/null && sig="$(kill -l $((rc - 128)) 2>/dev/null)" && [ -n "$sig" ]; then
@@ -766,12 +440,9 @@ _verdict() {
   echo "───── end ${label} ─────"
 }
 
-run() {  # run <label> <cmd...>   — gating
+run() {
   local label="$1"; shift
-  # THE WALL, ASKED BEFORE THE SUITE IS LAUNCHED. A refused suite is not
-  # run at all: the refusal is written down here, and _verdict reads it where
-  # every other verdict is read — so a refusal prints in roster order in both
-  # modes and lands in the same tally.
+  # The wall is asked before the suite is launched: a refused suite is not run, and _verdict reads the refusal where it reads every other verdict, so it prints in roster order in both modes.
   local _suite _refusal
   _suite="$(_wall_suite "$@")"
   if [ -n "$_suite" ]; then
@@ -791,14 +462,12 @@ run() {  # run <label> <cmd...>   — gating
     local start rc
     _label "$label"
     start="$(date +%s)"
-    # Asked per suite here too, in a subshell: its `$$` is this runner's, which stays
-    # alive for the suite, and its `times` hold that suite's children only, which gate_end
-    # writes as the cost line's fourth field, the cores the gate learns for the suite.
+    # Asked per suite here too, in a subshell: its `$$` is this runner's, which stays alive for the suite, and its `times` hold that suite's children only, which gate_end writes as the cost line's fourth field.
     ( _gate_ask_for work "$label" \
         || { printf '%s\n' "$_GATE_REFUSAL" | tee "$TMP/${label}.budget" >"$TMP/${label}.out"; exit 75; }
       [ -z "$_GATE_ID" ] || export BIONIC_GATE_ADMIT="$_GATE_ID"
       _scrub_env
-      "${_SCRUB_ENV[@]}" "$@" >"$TMP/${label}.out" 2>&1   # the scrub: the ask above keeps the store, the suite does not, nor the roots, nor a held command's hold
+      "${_SCRUB_ENV[@]}" "$@" >"$TMP/${label}.out" 2>&1
       _sr=$?
       _gate_end_for "$_sr"
       exit "$_sr" )
@@ -810,17 +479,11 @@ run() {  # run <label> <cmd...>   — gating
   fi
 }
 echo "Gating suites:"
-# THE ROSTER, WALKED. `"$@"` still holds the glob derived and vetted at the top
-# of this file — nothing between here and there touches the positional
-# parameters (tests/lib/assert.sh sets none; the seam's re-exec exempts this file
-# by name) — so this loop reads the ONE derivation rather than expanding the glob
-# a second time. The label is the basename.
 for _suite_file in "$@"; do
   _suite="${_suite_file##*/}"
   printf '%s\n' "$_suite" >>"$TMP/roster.labels"
 done
 if [ "$SERIAL" -eq 1 ]; then
-  # --serial prints as it runs, so it runs in the table's order.
   _run_order="$(_order_labels <"$TMP/roster.labels" | cut -f1)"
 else
   _run_order="$(cat "$TMP/roster.labels")"
@@ -832,38 +495,18 @@ done <<EOF_ORDER
 $_run_order
 EOF_ORDER
 
-# ── drain the queue, then report in roster order ─────────────────────────────
-# Nothing above printed a result in the default mode; every `run` line enqueued.
-# The suites run now, $JOBS at a time, each in its own process writing its own
-# files; then the queue is walked again IN ORDER so the report reads the same as a serial one —
-# a reader comparing two runs is comparing rosters, not schedules.
 if [ "$SERIAL" -eq 0 ]; then
-  # A suite the adoption wall refused stays in the queue — the report below walks
-  # it, and roster order is what makes two runs comparable — but it is not
-  # launched: its verdict is already on disk.
   LAUNCH="$TMP/launch"; : >"$LAUNCH"
   while IFS="$(printf '\t')" read -r label _queued_cmd; do
     [ -n "$label" ] || continue
     [ -f "$TMP/${label}.refused" ] && continue
     printf '%s\n' "$label" >>"$LAUNCH"
   done <"$QUEUE"
-  # LAUNCHED LONGEST-FIRST; the queue stays in label order.
   _order_labels <"$LAUNCH" | cut -f1 >"$LAUNCH.ordered" && mv "$LAUNCH.ordered" "$LAUNCH"
-  # THE ONE ADMISSION. A whole run — no --only — asks the gate
-  # once, `whole tests/run.sh`, before its batch, and holds it until the batch is done: admitted
-  # only while nothing else admitted is unfinished, and nothing else is admitted while it holds.
-  # Every `--one` worker inherits it in BIONIC_GATE_ADMIT, which the gate believes for a
-  # descendant of its holder, so a worker asks nothing and ends nothing, and the run's width is
-  # JOBS, the share's room. `--only` is a writer's door and never takes the machine: its suites ask
-  # for themselves, one request each. A runner started inside an admission (a nested run, a booked
-  # command) is believed under it and holds nothing of its own (_RUN_GATE_OWN 0). A store that
-  # cannot be written leaves _RUN_GATE_ID empty: the gate's own line says so, and every worker
-  # asks for itself and runs unadmitted.
+  # THE ONE ADMISSION. A whole run asks the gate once, `whole tests/run.sh`, and holds it until its batch is done; every `--one` worker inherits it in BIONIC_GATE_ADMIT, which the gate believes for a descendant of its holder, so workers ask nothing and the width is JOBS. A runner started inside an admission holds nothing of its own (_RUN_GATE_OWN 0). A store that cannot be written leaves _RUN_GATE_ID empty and every worker asks for itself, unadmitted.
   _RUN_GATE_ID=""; _RUN_GATE_OWN=0
   if [ "$ONLY" -eq 0 ] && [ -s "$LAUNCH" ]; then
     if ! _gate_ask_for whole tests/run.sh; then
-      # A WHOLE RUN THE ASKING AGENT'S BUDGET DOES NOT CARRY: nothing ran, an ordinary answer (exit 0),
-      # told to a caller that asked by its note.
       printf '%s\n' "$_GATE_REFUSAL"
       _not_admitted "the whole run"
       exit 0
@@ -871,19 +514,12 @@ if [ "$SERIAL" -eq 0 ]; then
     _RUN_GATE_ID="$_GATE_ID"; _RUN_GATE_OWN="$_GATE_OWN"
     [ -z "$_RUN_GATE_ID" ] || export BIONIC_GATE_ADMIT="$_RUN_GATE_ID"
   fi
-  # THE WIDTH AFTER THE GRANT: a whole run sizes its workers now, from a
-  # fresh sample, once the machine is its own (_runner_width, above). --only read it at the top.
-  # The cores its own admission promised (promise=<mem>:<cores>:<seconds>) are the ceiling, so the
-  # run never starts more jobs than the gate gave it room for; a run believed under another's
-  # admission holds no grant of its own and reads the width.
+  # The width after the grant: a whole run sizes its workers from a fresh sample, with the cores its own admission promised (promise=<mem>:<cores>:<seconds>) as the ceiling; a run believed under another's admission reads the width.
   _run_promised=""
   [ "$_RUN_GATE_OWN" -ne 1 ] || _run_promised="$(sed -n 's/^promise=[^:]*:\([0-9]*\).*/\1/p' "$(gate_dir)/requests/$_RUN_GATE_ID" 2>/dev/null | tail -n 1)"
   [ "$ONLY" -eq 1 ] || _runner_width sample "$_run_promised"
   [ -s "$LAUNCH" ] && xargs -P "$JOBS" -n1 bash "$SELF" --one <"$LAUNCH"
-  # THE RUN'S ADMISSION ENDS HERE, once the batch is done, with 0 when every suite it
-  # launched left a 0 and 1 otherwise. The end is this shell's: it is the holder, and its `times`
-  # hold the whole run's children, which gate_end writes as the cost line's fourth field; the gate
-  # keeps it but promises a whole run the room free, since the run measured the width it was given.
+  # The run's admission ends here, once the batch is done, with 0 when every suite it launched left a 0, else 1. The end is this shell's: its `times` hold the whole run's children, which gate_end writes as the cost line's fourth field.
   _RUN_T1="$(date +%s)"
   if [ "$_RUN_GATE_OWN" -eq 1 ]; then
     _run_rc=0
@@ -906,15 +542,7 @@ EOF_RUN_LABELS
   done <"$QUEUE"
 fi
 
-# ── THE TABLE, REWRITTEN ─────────────────────────────────────────────────────
-# A FULL run given `--write-timing` that got here rewrites tests/timing.tsv from the seconds it
-# measured; a default run writes nothing, so its stamp reads dirty=0, which a proof requires. One line per
-# suite of this roster, sorted by label, written to a temp file beside it and moved into place.
-# A row comes only from a suite that exited 0 and was timed. A suite without one (it failed, it
-# was killed) keeps its old row, and a row whose suite is no longer in the roster
-# goes. `--only` never gets here with a full roster and does not write; the BIONIC_TEST_TIMING
-# knob is a different act and is untouched. A table that cannot be written is said once on
-# stderr and changes no verdict.
+# A full run given `--write-timing` rewrites tests/timing.tsv from the seconds it measured; a default run writes nothing, so its stamp reads dirty=0, which a proof requires. A row comes only from a suite that exited 0; a suite without one keeps its old row, and one that left the roster goes. A table that cannot be written is said once on stderr and changes no verdict.
 if [ "$WRITE_TIMING" -eq 1 ] && [ "$ONLY" -eq 0 ] && [ -s "$TMP/measured" ]; then
   _tt_tmp="${TIMING_TABLE}.tmp.$$"; _tt_old="$TIMING_TABLE"
   [ -r "$_tt_old" ] || _tt_old=/dev/null
@@ -931,23 +559,7 @@ if [ "$WRITE_TIMING" -eq 1 ] && [ "$ONLY" -eq 0 ] && [ -s "$TMP/measured" ]; the
   fi
 fi
 
-# ── THE ADVISORY TALLY ───────────────────────────────────────────────────────
-#
-# An advisory row is a READING, not a verdict (tests/lib/assert.sh's own
-# docblock): it moves no counter, so `pass`/`total` already count gating rows
-# only, and the runner echoes a suite's capture only when it FAILS: without this
-# line a reading, even a blown reference, is reported nowhere on a green run.
-#
-# COUNTED FROM THE CAPTURES, ADDED AS A LINE, NEVER FOLDED IN. The two markers
-# are the ones the framework promises: `^ADVISORY: ` is every reading and
-# `^ADVISORY: exceeded ` the ones past their reference. Nine rows across four
-# suites pin `Gating: N passed, M failed` verbatim, and a count spliced into that
-# line would move all nine and make a reading read as a verdict. It is a separate
-# line, printed only when a reading was taken — `finish`'s own conditional rule —
-# so a run that took none prints nothing more.
-#
-# awk, NOT `grep | head`. This file runs under `pipefail`, where a reader that
-# closes early takes the producer down with SIGPIPE and a 141 nobody reads.
+# An advisory row is a reading, not a verdict: it moves no counter and the runner echoes a capture only when it fails, so without this line a reading is reported nowhere on a green run. It is a separate line, never folded into `Gating: N passed, M failed`, which nine rows pin verbatim. awk, not `grep | head`, so SIGPIPE under pipefail cannot make a 141.
 _advisory=""
 _adv_seen=0
 for _adv_out in "$TMP"/*.out; do
@@ -964,11 +576,7 @@ fi
 echo "──────────────────────────────────────────────"
 echo "Gating: ${pass} passed, ${fail} failed"
 [ -n "$_advisory" ] && echo "$_advisory"
-# THE WALL LINE. A whole run in the default mode says what it cost by its
-# own clock: the wall from this runner's start to the end of its batch, the suite-seconds its
-# workers measured (every .sec file), the width it ran at, and the suite whose verdict landed
-# last. `Gating:` above keeps its shape (proof.sh reads it), and the `Advisory:` line stays
-# directly under it; this line comes after it.
+# The wall line: the wall from the runner's start to the end of its batch, the suite-seconds its workers measured, the width, and the suite whose verdict landed last. `Gating:` keeps its shape (proof.sh reads it).
 if [ "$SERIAL" -eq 0 ] && [ "$ONLY" -eq 0 ]; then
   _wall_work="$(cat "$TMP"/*.sec 2>/dev/null | LC_ALL=C awk '$1 ~ /^[0-9]+$/ { s += $1 } END { print s + 0 }')"
   _wall_last="$(LC_ALL=C awk 'NF { l = $0 } END { print (l == "" ? "none" : l) }' "$TMP/landed" 2>/dev/null)"
@@ -978,8 +586,7 @@ fi
 echo "$ENV_STAMP"
 if [ "$fail" -ne 0 ]; then
   echo -e "Failed:${failed}"
-  # EVERY FAILURE A BUDGET REFUSAL: nothing was judged, an ordinary answer (exit 0), and a caller tells
-  # "not run" from green by its note, never by the exit. A suite that failed is still exit 1.
+  # Every failure a budget refusal: nothing was judged, an ordinary answer (exit 0), and a caller tells "not run" from green by its note, never by the exit. A suite that failed is still exit 1.
   if [ "$budget" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; exit 0; fi
   exit 1
 fi

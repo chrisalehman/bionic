@@ -1,11 +1,5 @@
 #!/bin/bash
 # Tests for payload/scripts/lib/scale.sh — THE SCALE PROFILE.
-#
-# ONE ROW PER SCALE, ONE CELL PER PROPERTY. A scale's properties (patrol, rigor default,
-# writer cap, regression default, branch pattern, integrate act, reader dealing) were five
-# literals in five files; they are one table read through `scale_cell <scale> <column>`, and
-# every site reads its cell. "The next property of a scale is a column, never a check."
-#
 #   §CELL   the table: every cell, and the refusal of a scale or column it does not hold
 #   §TASK   a task-scale fixture at every reader: engagement binds the run; `facts_owed
 #           single task` deals one critic; the dispatch wall refuses the fourth writer;
@@ -16,19 +10,8 @@
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
 # person's cap, a cell of the doctrine table differing from the library, or a merge named as a
 # route.
-#
-# FIXTURE FIDELITY (the rule of that name, .claude/rules/test-harness.md). The engagement and
-# close-out roots are SYNTHESIZED: a plan carrying only the keys its reader asks (`scale:`, and
-# for close-out the two branches in its header and its log at step 8), each a page at 15, in a real git
-# repository for close-out. The dispatch fixtures are the wall's own shards' (make_repo and the
-# roster rows of tests/dispatch-preflight.prelude.sh), with the plan's `scale:` line rewritten,
-# so the wall reads the cell, not the fixture. §TABLE reads the shipped SKILL.md and the step-8 page.
-#
-# ANTI-VACUITY (the rule of that name). Every absence sits beside a positive on the same
-# output: no shape refusal beside the merge line in the same
-# check. Each task-scale row has a wave-scale pair whose answer moves. The table extractor is
-# proved to find the three rows before a cell is compared.
-#
+# Engagement and close-out roots are SYNTHESIZED: a plan with only the keys its reader asks, in a real git repository for close-out. The dispatch fixtures are the wall's own with the plan's `scale:` line rewritten, so the wall reads the cell, not the fixture.
+# Each task-scale row has a wave-scale pair whose answer moves.
 # Usage: bash tests/run.sh --only scale-profile.test.sh
 
 set -uo pipefail
@@ -39,8 +22,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
-# The dispatch wall's fixtures (make_repo, run_gate, the roster rows) and the sandbox with its
-# cleanup trap: §TASK drives the real wall through the same builders its own shards use.
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
 SP_REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -50,8 +31,7 @@ SP_STEP8="$SP_REPO/skills/canonical-sdlc/steps/8.md"
 SP_ENGAGE="${BIONIC_HOOKS_DIR}/engage.sh"
 SP_CLOSE="$SP_REPO/payload/scripts/close-out.sh"
 
-# sp_ask <scale> <column> -> SP_OUT scale_cell's stdout, SP_RC its exit, SP_ERR its stderr (set in
-# this shell, never through a command substitution, which would lose them); sp_cell prints SP_OUT.
+# sp_ask sets SP_OUT, SP_RC and SP_ERR in this shell: a command substitution would lose them.
 SP_OUT=""; SP_RC=0; SP_ERR=""
 sp_ask() {
   SP_OUT="$(bash -c '. "$1/scale.sh" || exit 9; scale_cell "$2" "$3"' _ "$SP_LIB" "$1" "$2" 2>"$SANDBOX/.sp-err")"
@@ -89,9 +69,7 @@ expect_empty "C.u5 …and prints no cell" "$SP_OUT"
 
 section "§TASK — a task-scale fixture at every reader (AC-5.1)"
 
-# (1) ENGAGEMENT BINDS THE RUN AT EITHER SCALE. A planless root holding one live run: the engagement
-# binds it.
-sp_engage_root() {  # <name> <scale> -> root holding one fresh open plan at that scale
+sp_engage_root() {
   local r p
   mkdir -p "$SANDBOX/engage-$1/.bionic/tmp" "$SANDBOX/engage-$1/.bionic/docs/plans"
   r="$(cd "$SANDBOX/engage-$1" && pwd -P)"
@@ -100,7 +78,7 @@ sp_engage_root() {  # <name> <scale> -> root holding one fresh open plan at that
   printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$r/.bionic/docs/record/$1/run.log"
   printf '%s' "$r"
 }
-sp_engage() {  # <sid> <root>
+sp_engage() {
   local payload
   payload="$(jq -nc --arg s "$1" --arg c "$2" \
     '{session_id:$s,prompt_id:"p-1",transcript_path:"/dev/null",cwd:$c,
@@ -118,8 +96,6 @@ SP_EW="$(sp_engage_root ewave wave)"
 sp_engage "$SP_ESID" "$SP_EW"
 expect_eq "T.e3 the pair: engagement at scale: wave binds its run" "$SP_EW/.bionic/docs/plans/ewave.plan.md" "$(sp_plan_of "$SP_EW" "$SP_ESID")"
 
-# (2) THE DEALING: `facts_owed single task` deals one critic — every question to bionic:critic, a
-# piece read each and no whole read; at wave the code questions owe a whole read too.
 sp_owed() { bash -c '. "$1/proof.sh" || exit 9; facts_owed "$2" "$3"' _ "$SP_LIB" "$1" "$2" 2>/dev/null; }
 SP_OT="$(sp_owed single task)"
 expect_eq "T.d1 facts_owed single task deals three questions" "3" "$(printf '%s\n' "$SP_OT" | grep -c '^review	')"
@@ -131,9 +107,7 @@ SP_OD="$(sp_owed double task)"
 expect_eq "T.d5 a flag that raises task to double is still dealt: the auditor takes evidence" "bionic:auditor" "$(printf '%s\n' "$SP_OD" | awk -F'\t' '$2 == "evidence" { print $3 }')"
 expect_eq "T.d6 a scale the profile does not hold deals nothing" "" "$(sp_owed single sprint)"
 
-# (3) THE WALL: a task-scale plan with no person's cap holds three writers; the admissions below
-# are the budget wall's verdict alone.
-sp_task_repo() {  # <name> -> make_repo's plan at scale: task
+sp_task_repo() {
   local r p
   r="$(make_repo "$1" yes)"
   write_attestation "$r" "$SID_A"
@@ -163,12 +137,7 @@ s22_set_budget "$REPO" "writers=5 source=user"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "W-FOUR" "claude-sonnet-5" "$SP_NONE" "implementor")"
 expect_eq "T.w6 a person's writers=5 line overrides the cell: the fourth is ADMITTED" "allow" "$GATE_VERDICT"
 
-# (4) CLOSE-OUT: a task-scale plan on `fix/x`, not yet merged. `check` refuses no branch shape, and
-# its merge act is a readback, never a merge: the line holds on the branch, names that no pull
-# request is recorded, and the integration branch does not move. The wave-scale pair on the same
-# branch holds the same way, since every scale's integrate act is the pull request. `run` holding
-# is close-out-1.test.sh's ANY-BRANCH section (its fixtures carry the facts a close needs).
-sp_co_root() {  # <name> <scale> [<version>, 15] -> a repository with main and an unmerged fix/x, and a plan at Step 8
+sp_co_root() {
   local d="$SANDBOX/co-$1" p
   mkdir -p "$d"
   (
@@ -203,8 +172,6 @@ expect_eq "T.c9 …and merges nothing" "$SP_MAINW" "$(git -C "$SP_CW" rev-parse 
 
 section "§TABLE — the doctrine's scale table is the library's rows, and no route is a merge (AC-13.5)"
 
-# sp_table <file> -> one line per table row, `<scale>\t<col>=<cell>\t…`, the header's labels
-# lowercased as the column names and backticks stripped from each cell.
 sp_table() {
   awk -F'|' '
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); gsub(/`/, "", s); return s }
@@ -223,7 +190,6 @@ for sp_s in task wave epic; do
     # Two empties are not agreement: each side names its own absence.
     expect_eq "B.$sp_s.$sp_c — the doctrine's cell is the library's" "${sp_lib:-<no library cell>}" "${sp_doc:-<no doctrine cell>}"
   done
-  # The positive beside the absence: both integrate cells read `pr`, so "names no merge" is a cell that says the route.
   expect_eq "B.$sp_s.pr — the integrate cell is the pull request, in the library and in the doctrine" "pr pr" \
     "$(sp_cell "$sp_s" integrate) $(printf '%s\n' "$sp_row" | tr '\t' '\n' | sed -n 's/^integrate=//p')"
   expect_absent "B.$sp_s.m — …and neither names a merge" "merge" "$(sp_cell "$sp_s" integrate) $(printf '%s\n' "$sp_row" | tr '\t' '\n' | sed -n 's/^integrate=//p')"
