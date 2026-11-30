@@ -71,7 +71,7 @@ reader_record() {  # <plan> -> its record directory; 2 no run's plan; above 2 th
 _reader_lost() {
   local rec f
   rec="$(reader_record "$1")" || return 1
-  [ ! -e "$rec/run.log" ] || return 1
+  [ ! -e "$(reader_log_in "$rec")" ] || return 1
   if [ -d "$rec" ]; then for f in "$rec"/* "$rec"/.[!.]*; do [ -e "$f" ] && return 0; done; fi
   _reader_archived "$1"
 }
