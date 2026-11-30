@@ -49,8 +49,8 @@ printf '%s\n' "$SS_STANDING"
 bionic_engaged_raw && BIONIC_CONTEXT_WANT_RUN=1
 
 # `pwd -P`: stock macOS ships no `realpath`.
-HOOK_ROOT="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd -P)" || HOOK_ROOT=""
-[ -n "$HOOK_ROOT" ] || HOOK_ROOT="$(dirname "$0")/.."
+HOOK_ROOT="$(cd "$_bl_dir/.." 2>/dev/null && pwd -P)" || HOOK_ROOT=""
+[ -n "$HOOK_ROOT" ] || HOOK_ROOT="$_bl_dir/.."
 
 # stderr stays open: this hook is the one reader that shows lib/session.sh's divergence warning.
 bionic_context || exit 0
