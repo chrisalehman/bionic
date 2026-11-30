@@ -41,7 +41,7 @@ done
 TMPROOT="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/slots-test.XXXXXX")" && pwd -P)"
 export GIT_CEILING_DIRECTORIES="${TMPROOT%/*}"
 BG=""
-kill_tree() {
+kill_tree() {  # <pid> — the pid and every descendant, children first
   local c
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
   kill -KILL "$1" 2>/dev/null
