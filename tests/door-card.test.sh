@@ -2,30 +2,24 @@
 # Tests for the release approval card at the end of a run the verbs carried there: the door fixture (tests/lib/door.sh)
 # is walked from its authored plan to the end state by the run's own verbs, and the card is rendered on what they left.
 #
-#   §CLOSE         the plan is put in the release order (a regression row at step 5, an integrate row waiting on the
-#                  merge approval, the release approval its kind's), the build row lands by hand, the walk is
-#                  registered, Steps 5 to 7 are entered with the regression run, five readings and the check recorded,
-#                  and the release row lands by hand with the release and the whole run again at that head, as a
-#                  delivered run ends. Every fact holds and no release approval is given, so `current 8` refuses on
-#                  that approval alone; the card exits 0
-#                  and its replay table puts `approve:release` and `approve:merge` only, the pass being at the head.
+#   §CLOSE         the plan is put in the release order, the build row lands by hand, the walk is registered, Steps 5
+#                  to 7 are entered with the regression run, five readings and the check recorded, and the release
+#                  row lands by hand with the whole run again at that head. Every fact holds and no release approval
+#                  is given, so `current 8` refuses on that approval alone; the card exits 0 and its replay table
+#                  puts `approve:release` and `approve:merge` only, the pass being at the head.
 #   §CLOSE-MUTANT  the same end state under copies of the tree under test. Unchanged, the copy renders the card. With
 #                  the card's `approve:release` settle deleted, the card is early. With the judge's refusal reworded in
 #                  the one place it is spelled, the judge prints the new words and the card still renders.
 #
-# FIXTURE FIDELITY: the repository is door_world's, a real `git init` with the check's closure, the real changelog and a
-# plan whose Step-3 state the library authors. Every later change to the plan is a verb's or a judged cell edit's
-# (task-add, proof-add and the hand door's row line), or the orchestrator's edit of the header's adrs: line at Step 7,
-# which no verb writes; `current` appends each step to the run's log. What it writes
-# besides are the records the run's actors write: a one-row suite in the build row's commit, the walk and decision records,
-# five reading records in the readers' grammar (the structure reading answering every id the shipped checks file names),
-# and each reader's roster row through the production writer (`roster_row`), closed by the sweeper's own `ack`; and the
-# release's five readers green at its head through lib/line.sh's writer, as its row's ready over them records them.
-# SYNTHESIZED: the readers' names and the words of their records.
+# The repository is door_world's: a real `git init` with the check's closure, the real changelog and a plan whose
+# Step-3 state the library authors. Every later change to the plan is a verb's or a judged cell edit's, bar the
+# orchestrator's edit of the header's adrs: line at Step 7, which no verb writes. Synthesized: the records the run's
+# actors write (a one-row suite, the walk and decision records, five reading records and each reader's roster row
+# through the production writer), the readers' names and the words of their records.
 #
-# ANTI-VACUITY: with no fixture built the suite stops before its first section, having asserted nothing, which finish
-# fails. Every absence is read beside a presence through the same reader in the same fixture; every mutant first proves
-# it changed the copy and that the copy ran, beside an unchanged copy that renders.
+# With no fixture built the suite stops before its first section, which finish fails. Every absence is read beside
+# a presence through the same reader in the same fixture; every mutant first proves it changed the copy and that the
+# copy ran, beside an unchanged copy that renders.
 #
 # Usage: bash tests/door-card.test.sh
 
@@ -38,7 +32,7 @@ DC_LOADED=0
 # shellcheck source=/dev/null
 . "$(dirname "$0")/lib/door.sh" && DC_LOADED=1
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
-world_machine 8 8192 30 1.0   # the world's gate store reads the world's machine: regression-run asks it for a whole run
+world_machine 8 8192 30 1.0  # the world's gate store reads the world's machine: regression-run asks it for a whole run
 # shellcheck source=/dev/null
 . "$(dirname "$0")/lib/roster-row.sh"
 
@@ -59,7 +53,7 @@ DC_REC="$DC/.bionic/docs/record/wave-x"
 DC_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 dc_head() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }   # <root>
 # dc_verb <label> <verb> [args] -> DOOR_OUT, DOOR_RC of the tree under test's poker run in the fixture as the bound
-# session; the row holds its exit at 0, and the verb and its first line are printed, the walk's own log.
+# session; the row holds its exit at 0, and the verb and its first line are printed.
 dc_verb() {
   local label="$1"
   shift
@@ -73,8 +67,8 @@ dc_keys() {   # <record dir> <h8> -> the keys of the card's replay table, in its
   /usr/bin/grep '^release-approval/v1|dec=' "$1/release-approval-$2.md" 2>/dev/null \
     | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "key=") == 1) print substr($i, 5) }' | paste -sd' ' -
 }
-# dc_reading <name> <question> <scope> <a> <b> -> the reader's record and its roster row; its kind is the question's
-# reader: the auditor reads evidence, the critic the other two.
+# dc_reading <name> <question> <scope> <a> <b> -> the reader's record and its roster row; the auditor reads
+# evidence, the critic the other two.
 dc_reading() {
   local nm="$1" q="$2" sc="$3" t=bionic:critic
   [ "$q" != evidence ] || t=bionic:auditor
@@ -181,8 +175,8 @@ dcm_tree() {
     && cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$BIONIC_SCRIPTS_DIR/payload/context" "$1/payload/" \
     && ln -s ../hooks "$1/payload/hooks"
 }
-# dcm_card <tree> <copy> -> DOOR_OUT, DOOR_RC of that tree's release-approval in a copy of the end state. The copy
-# carries the page §CLOSE wrote, so it is removed first: a replay table read afterwards is this render's alone.
+# dcm_card <tree> <copy> -> DOOR_OUT, DOOR_RC of that tree's release-approval in a copy of the end state. The page
+# §CLOSE wrote is removed first, so a replay table read afterwards is this render's alone.
 dcm_card() {
   rm -f "$2"/.bionic/docs/record/wave-x/release-approval-*.md
   door_run "$2" bash "$1/hooks/session-poker.sh" release-approval "$2/$DOOR_PLAN_REL"
@@ -197,9 +191,8 @@ expect_eq "(m0) an unchanged copy of the tree renders the card on a copy of the 
   "$DOOR_RC $(dc_keys "$DCM0_R/.bionic/docs/record/wave-x" "$DC_H8")"
 
 DCM1="$WORLD_ROOT/tree-unsettled"; dcm_tree "$DCM1"
-# The cut replaces the settle statement with a no-op instead of deleting its line: the settle is the whole body of an
-# if, and an emptied body leaves a card.sh that does not parse, so the mutant would fail on syntax, not on the missing
-# settle.
+# The settle statement becomes a no-op, not a deleted line: it is the whole body of an if, and an emptied body
+# would fail the mutant on syntax, not on the missing settle.
 sed -i.orig 's/^\( *\).*approve:release"\$.*$/\1:/' "$DCM1/payload/scripts/card.sh"
 expect_eq "(m1a) the mutant deleted the approve:release settle from its card" "yes" \
   "$(cmp -s "$DCM1/payload/scripts/card.sh" "$DCM1/payload/scripts/card.sh.orig" && echo no || echo yes)"
