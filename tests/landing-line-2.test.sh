@@ -218,8 +218,10 @@ ll_stamp "$RC3/.worktrees/T2" "$TC3" a.test.sh 0 2020-01-01T00:00:00Z
 ll_verb "$RC3" T2
 KC3="$(ll_last_cand "$RC3" T2)"
 expect_contains "(cause7-pre) the landing wrote an environment-class standing event" "cause=environment" "$(ll_ev "$RC3" standing)"
+# The rewrite and its vouching hold the home's lock, so a reader the landing left running mends nothing between them.
+mkdir -p "$RC3/.git/bionic-seal/.reap" && printf '%s\n' "$$" > "$RC3/.git/bionic-seal/.reap/pid"
 sed 's/|cause=environment|against=[^|]*|/|/' "$(ll_log "$RC3")" > "$(ll_log "$RC3").n" && mv "$(ll_log "$RC3").n" "$(ll_log "$RC3")"
-seal_fixture "$(ll_plan "$RC3")" "$(ll_log "$RC3")"
+seal_fixture "$(ll_plan "$RC3")" "$(ll_log "$RC3")"; rm -rf "$RC3/.git/bionic-seal/.reap"
 expect_eq "(cause7) a standing event with no cause is counted: the red stays in the records the floor judge weighs, the door run's green beside it" \
   "1 1" "$(ll_runs "$RC3" a.test.sh "$KC3" "$TC3")"
 
