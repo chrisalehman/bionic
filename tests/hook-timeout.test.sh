@@ -495,6 +495,19 @@ wall bash-walls.sh $R_DLW
 guard canonical-sdlc-governing-skill.sh $R_DLG
 stop stop.sh $R_DLS
 EOF
+# fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is refused (DL-2);
+# the arm skips any id that starts like the close's, so a near form is not cut (DL-3). DL-1 is the host-shaped twin.
+for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
+  jq -c --arg i "$dl_id" '.session_id = $i' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-close.json"
+  ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-close.json" "$R_DLW" slow
+  case "$dl_id" in
+    *x) expect_eq "DL-3 an id near the close's form ($dl_id), slowed: refused, as a host call" "2" "$HT_RC" ;;
+    *) expect_eq "DL-2 the close's own ask ($dl_id), slowed past its 1 s deadline: no host cuts it, judged in full" "0" "$HT_RC" ;;
+  esac
+done
+# fails-when: the arm trusts a sc_deadline the environment exported, which lengthens the deadline (DL-4).
+expect_eq "DL-4 a sc_deadline exported by the environment does not lengthen the deadline: refused" "2" \
+  "$(sc_deadline() { SC_S=900; }; export -f sc_deadline; ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW" slow; echo "$HT_RC")"
 
 section "TURN-END — a turn end refused for time alone is refused once, then admitted unjudged with a hand line"
 # fails-when: the count's reset after the admit is removed, so the third slow stop is admitted (TE-3); the admit arm is
