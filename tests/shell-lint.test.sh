@@ -8,43 +8,15 @@
 #
 #   CASE           a `case` arm with no opening paren inside `$( … )`, on one line or many,
 #                  quoted or not. In a double-quoted `"$( … )"` it parses, and the function
-#                  fails only when it runs (hooks/session-poker.sh's release-check).
+#                  fails only when it runs.
 #   HEREDOC-CASE   the same arm inside a `$( … )` in the body of a heredoc whose delimiter is
 #                  unquoted: the body is expanded at run time, and the arm fails then.
 #   HEREDOC-PAREN  a heredoc inside `$( … )` whose body holds a lone `)`: 3.2 ends the
 #                  substitution there, silently, and the rest leaks as text.
 #
-# (The last two are review pass 73's P3-1.) The instrument is the lexer below, written for
-# this suite: it reads quotes, `$'…'`, `${…}`, `$(( ))`, `$( )`, `<( )`, `( )`, backquotes,
-# comments, heredocs and case states, and names each hazard by file and line. It is the one
-# home of what bash 3.2 rejects, so it also holds what tests/cross-gate-agreement.test.sh §BP
-# held before it: the `/bin/bash -n` sweep (§PARSE) and the one-line `$(case` grep (§CASE),
-# each with its mutant.
-#
-# §BP is a fourth shape that neither `-n` nor a run at test size can see: a writer piped into a
-# reader that quits early (`grep -q`, `grep -l`, `grep -m`, `head`, an awk that exits) in a file
-# that runs under pipefail, with the pipeline's status read. Past the 64 KB pipe buffer the writer
-# takes SIGPIPE, the pipeline reports 141, and a present line reads as absent. The sweep reads the
-# hooks, payload/scripts and the declared check's two files; tests/lib/quitting-readers.allow lists
-# each bounded site with its reason. §BP-PIN proves the fixed form of observe.sh's process scan
-# returns 0 on a listing larger than the buffer, and the quitting form returns 141.
-#
-# §CENSUS-COMPLETE-1 to -3 hold the tests tree to tests/CENSUS.md: every suite has a heading, every
-# `section` call a record line under its key, every verdict is one of the five words, and a `rule:`
-# line is a keep. The calls are found by the section-list command in tests/RUBRIC.md, run from here.
-#
-# §LOAD sources every library under payload/scripts/lib in a bare `/bin/bash` and requires
-# every function the lexer finds it defining at load to be defined after, with nothing on
-# stderr. A hook or a payload command is parsed (§PARSE), never run.
-#
-# §ADR and §HEADER hold a document to the fact it restates. An ADR says its state twice, in its front
-# matter's `status:` and under its `## Status` heading, and the first word of each must be the same word
-# (`Accepted`, `Proposed`, `Superseded`); every ADR under docs/adrs/, and under .bionic/docs/adrs/ where
-# that directory exists, is read, and a disagreement is refused naming the file and both words. A suite
-# header lists the sections it holds as `#   §KEY` lines, and the keys must be exactly the keys of the
-# body's `section` calls; a suite is refused naming the key it lists that the body lacks and the key the
-# body has that it omits. A `§` inside a sentence is a reference and a header with no list makes no claim,
-# but this suite's own list is pinned to its body, so a sweep named here that the body never runs is refused.
+# The instrument is the lexer below: it reads quotes, `$'…'`, `${…}`, `$(( ))`, `$( )`, `<( )`, `( )`,
+# backquotes, comments, heredocs and case states, and names each hazard by file and line. Each further sweep says
+# what it holds where it runs.
 #
 # THE SECTIONS, in the order the body runs them:
 #
@@ -78,11 +50,13 @@
 #                        variable or a helper's argument, is refused by file and line; a product file's cut is no hit.
 #   §NO-PLANT            a suite that plants a counting line in a copy of a library that already counts its reads
 #                        (a sed or awk program or an appended line) is refused by file and line; the reader's own count is no hit.
+#   §STRIP               tests/lib/strip.sh strips a file's comments through the count's lexer, keeping a heredoc's
+#                        lines, a string's and the shebang, and `--same` names the first line a change to code moved.
 #
 # FIXTURE FIDELITY (the rule of that name, .claude/rules/test-harness.md). The shipped tree is
 # read where it lies, never copied. Every mutant is SYNTHESIZED here, and each one is first
 # proven to be the hazard it stands for: it parses under `/bin/bash -n`, and run under
-# `/bin/bash` it fails or leaks. The shapes were measured under bash 3.2.57 on 2026-10-06.
+# `/bin/bash` it fails or leaks.
 #
 # ANTI-VACUITY (the rule of that name). Each sweep first proves it found files, and the
 # lexer proves it read every shipped file to its end with every frame closed (§LEXER), so a
@@ -477,19 +451,8 @@ expect_absent "…while the esac control, read in the same call, is not named" "
   "$BRACE_RAW"
 
 section "PARSE — every shell file in the tree parses under the SYSTEM interpreter"
-#
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP, rows and mutant
-# unchanged. WHY IT EXISTS: cross-gate-agreement.test.sh once shipped a `case` inside a
-# `$( … )`. Its own shebang says `#!/bin/bash`, which on macOS is bash 3.2, and 3.2's parser
-# cannot read that construct, so the file was unparseable by the interpreter it names. It ran
-# green for days because PATH resolved `bash` to a Homebrew 5.x build (Step-6 review C-2).
-#
-# IT IS A PARSE CHECK, NOT A RUN. `-n` reads and parses and executes nothing.
-#
-# THE ROSTER (critic K-6). Three directories, plus two shipped scripts that sit outside them:
-# `agents-src/render.sh` (it writes the version half of AC-26 into payload/commands/help.md)
-# and the root `wsl-setup.sh`. Both are named directly, so a stray future `*.sh` at the repo
-# root still falls outside the sweep on purpose.
+# A parse under the interpreter the shebangs name (a `bash` on PATH may be a newer one), never a run. The roster:
+# three directories, and `agents-src/render.sh` and `wsl-setup.sh` by name, so a stray `*.sh` at the root is outside.
 PARSE_SH="$(find "$HOOKS_DIR" "$SCRIPTS_DIR" "$TESTS_DIR" "$RENDER_SH" "$WSL_SH" \
   -name '*.sh' -type f 2>/dev/null | LC_ALL=C sort)"
 expect_eq "the sweep found shell files to check" "yes" \
@@ -521,8 +484,7 @@ expect_eq "every *.sh under hooks, payload/scripts and tests, and render.sh and 
 expect_eq "…and the system interpreter this asserts against is the one the shebangs name" \
   "yes" "$([ -x /bin/bash ] && echo yes || echo no)"
 
-# THE MUTATION ARM. Plant the exact construct C-2 found — a `case` inside a command
-# substitution — and require the sweep to name that file.
+# THE MUTATION ARM: a `case` inside a command substitution, which the sweep must name.
 PARSE_MUT="$TMP/parse-mutant"
 mkdir -p "$PARSE_MUT/tests"
 cat > "$PARSE_MUT/tests/bp-planted.test.sh" <<'BPEOF'
@@ -623,7 +585,7 @@ expect_eq "…and a function defined inside another is not owed at load" \
 
 # The keyword forms: `function name {` and `function name() {` open a body as
 # `name() {` does. A lexer that skips the keyword form's `{` reads its `}` as below zero and
-# owes nothing after it, so the early return above went green behind a keyword definition.
+# owes nothing after it.
 cat > "$TMP/lib-kw.sh" <<'EOF'
 #!/bin/bash
 function kw_first { :; }
@@ -648,7 +610,7 @@ expect_contains "…so the load sweep names the two the early return left undefi
 section "CASE — no case arm without its opening paren inside \$( )"
 #
 # 3.2 reads `y)` inside `$( … )` as the substitution's end. Unquoted, `-n` catches it; inside
-# double quotes it parses and fails only when the function runs — the T80 defect.
+# double quotes it parses and fails only when the function runs.
 expect_eq "every shipped hook and payload script is clean of the CASE shape" "" \
   "$(shape_of CASE "$LINT_HITS")"
 
@@ -679,7 +641,7 @@ plant "$TMP/case-inline.sh" <<'EOF'
 x="@DOL@(case "@DOL@1" in *a*) echo yes ;; *) echo no ;; esac)"  # MARK-inline
 printf '%s' "@DOL@x"
 EOF
-# The controls: the paren-led arm T80's fix wrote, an arm at top level, an arm inside
+# The controls: a paren-led arm, an arm at top level, an arm inside
 # backquotes (3.2 parses backquoted text when it runs it, as a command), and an arm whose
 # `$( )` sits in its subject, not around it.
 plant "$TMP/case-ok.sh" <<'EOF'
@@ -741,12 +703,9 @@ expect_contains "the lint names the arm after \`function g {\` by file and line"
 expect_absent "…while the control, read in the same call, is not named" "case-fn-ok.sh" \
   "$CASE_FN_HITS"
 
-# MOVED HERE from tests/cross-gate-agreement.test.sh §BP: the one-line grep, over
-# §PARSE's roster, which reaches tests/ where the lexer does not. A one-line `case` inside a
-# command substitution PARSES under 3.2 and then evaluates to the tail of its own source text —
-# two rows of cross-gate §S2 once read `expected 'no', got ' echo yes ;; *) echo no ;; esac)'`
-# under /bin/bash while `-n` said the file was fine. The pattern is written in bracket classes
-# so that this file's own source does not match the rule it enforces.
+# The one-line grep, over §PARSE's roster, which reaches tests/ where the lexer does not: a one-line `case` inside
+# a command substitution parses under 3.2 and then evaluates to the tail of its own source text. The pattern is in
+# bracket classes so this file's own source does not match it.
 BP_RE='[$][(]case '
 # shellcheck disable=SC2086
 BP_INLINE="$(cd "$REPO" && LC_ALL=C grep -nE "$BP_RE" $PARSE_REL 2>/dev/null)"
@@ -842,7 +801,7 @@ expect_absent "…while neither control, read in the same call, is named" "hd-ok
 # The comment 3.2's reader honours. A `#` at a word start (the line's start, or
 # after a blank) comments out the rest of its line: no paren after it counts. So a `(` there
 # hides nothing and a `)` there closes nothing: the first body below leaks, the second prints
-# whole. (Measured under 3.2.57: a mid-word `#`, or one after `;`, `|`, `(`, is no comment.)
+# whole. A mid-word `#`, or one after `;`, `|`, `(`, is no comment.
 plant "$TMP/hd-hash.sh" <<'EOF'
 #!/bin/bash
 x="@DOL@(cat <<'EOT'
@@ -872,7 +831,7 @@ expect_contains "the lint names the ) that leaks, by file and line" \
   "hd-hash.sh:$(mark_line "$TMP/hd-hash.sh" MARK-hho): HEREDOC-PAREN" "$HD_HASH_HITS"
 expect_absent "…and not the ) behind the #, read in the same call" "hd-hash-ok.sh" "$HD_HASH_HITS"
 
-# What 3.2 does when the body RUNS (the plan's T46 ruling): after the comment's `#`
+# What 3.2 does when the body RUNS: after the comment's `#`
 # no quote pairs either, so a lone quote there leaves the next line's `)` lone; and a `#` is a
 # comment only at a line's start or after a blank, as each boundary below was measured.
 # hd_plant <file> <body> -> a script that captures a quoted heredoc holding <body> in "$( )"
@@ -1133,9 +1092,8 @@ section "EXIT — every refusal names its exit, and the ones that do not burn do
 # not lowered to match; or one of the three walls named below loses the exit it names.
 #
 # WHY IT EXISTS. A refusal whose only way out is a person's word stops the run on them, and one that says what
-# is wrong without saying what to run costs a guess per retry. Rewriting every old text at once is days of
-# work, most of it on refusals that never fire, so the old ones are counted, per file, and the count only
-# falls: a new refusal ships with its exit, and a file whose count drops writes its new number.
+# is wrong without saying what to run costs a guess per retry. Old refusals are counted per file and the count
+# only falls: a new refusal ships with its exit, and a file whose count drops writes its new number.
 #
 # THE ROSTER: every *.sh under hooks/ and payload/scripts/.
 #
@@ -2123,5 +2081,96 @@ NP_REAL="$(ALL=1 plant_refusals "$TESTS_DIR"/*.test.sh "$TESTS_DIR"/*.prelude.sh
 expect_true "the real sweep reads statements that name a counting library: ${NP_REAL} in the suites, setups and libraries under tests/" [ "${NP_REAL:-0}" -gt 0 ]
 expect_eq "NO-PLANT-2 no suite, setup or library under tests/ plants a counting line in a copy of a library that counts its reads" "" \
   "$(plant_refusals "$TESTS_DIR"/*.test.sh "$TESTS_DIR"/*.prelude.sh "$TESTS_DIR"/lib/*.sh)"
+
+section "STRIP — strip.sh strips comments through the count's lexer, and --same names the line a code change moved"
+# A cut is proved by each file's stripped text being the same at both commits, so the stripper drops every comment
+# and nothing else: heredoc and string lines are data, a `#` in an awk program is code, and the line after a backslash
+# continuation stays whole, since deleting it joins the lines around it.
+# fails-when: the stripper drops a heredoc line, or keeps a comment, so a cut that changes data reads as the same.
+STRIP_SH="$TESTS_DIR/lib/strip.sh"
+STRIP_T="$TMP/strip"; mkdir -p "$STRIP_T/repo/tests"
+cat > "$STRIP_T/repo/p.sh" <<'STRIP_PLANT'
+#!/bin/bash
+# a whole-line comment
+
+x=1  # a trailing comment
+cat <<EOF
+# a heredoc line is data
+
+EOF
+awk '
+  # an awk comment
+  /#/ { print "#" }
+' "$f"
+s="a # in a string"
+y="
+# a line in a double-quoted string
+"
+echo c \
+# joined to the line above
+echo d
+z='
+
+'
+STRIP_PLANT
+printf '%s\n' '#!/bin/bash' '# shellcheck disable=SC2034' '# HEAVY-CLASS-TABLE-BEGIN' 'v=1  # one' '# HEAVY-CLASS-TABLE-END' > "$STRIP_T/repo/k.sh"
+printf '%s\n' '#!/bin/bash' '# t.test.sh — a planted suite' '#' '# pins: tests/CENSUS.md' 'echo one  # say one' > "$STRIP_T/repo/tests/t.test.sh"
+expect_true "the plant parses under /bin/bash -n" /bin/bash -n "$STRIP_T/repo/p.sh"
+expect_eq "STRIP-1 the stripped text keeps the heredoc, the strings, the awk program's code, the shebang and the joined line, and drops each comment and top-level blank" \
+  "$(sed -e '2,3d' -e '4s/  #.*//' -e '10d' "$STRIP_T/repo/p.sh")" "$(bash "$STRIP_SH" --text "$STRIP_T/repo/p.sh")"
+expect_eq "…a comment line a program reads stays, and the rest goes" \
+  "#!/bin/bash|# shellcheck disable=SC2034|# HEAVY-CLASS-TABLE-BEGIN|v=1|# HEAVY-CLASS-TABLE-END" \
+  "$(bash "$STRIP_SH" --text "$STRIP_T/repo/k.sh" | paste -sd'|' -)"
+strip_git() { git -C "$STRIP_T/repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+strip_git init -q && strip_git add -A && strip_git commit -qm a || echo "shell-lint.test.sh: the strip fixture did not commit"
+STRIP_A="$(strip_git rev-parse HEAD)"
+# strip_variant <sed program> <file> -> the commit of the base's tree with that one edit, made on top of the last.
+strip_variant() {
+  strip_git checkout -q "$STRIP_A" -- . && sed -e "$1" "$STRIP_T/repo/$2" > "$STRIP_T/edit" && cat "$STRIP_T/edit" > "$STRIP_T/repo/$2" \
+    && strip_git commit -qam v && strip_git rev-parse HEAD
+}
+strip_same() { (cd "$STRIP_T/repo" && bash "$STRIP_SH" --same "$@" 2>&1; echo "rc=$?") | paste -sd'|' -; }
+# The comments-only cut: a comment reworded into two lines, a trailing one dropped and one added, the awk comment
+# dropped, a top-level blank added.
+awk '/^# a whole-line/ { print "# a reworded comment"; print "# and a second line"; next } /an awk comment/ { next }
+  { sub(/  # a trailing comment$/, "") } /^. "\$f"$/ { $0 = $0 "   # a new one" } { print } /^EOF$/ { print "" }' \
+  "$STRIP_T/repo/p.sh" > "$STRIP_T/edit" && cat "$STRIP_T/edit" > "$STRIP_T/repo/p.sh"
+printf '%s\n' '#!/bin/bash' '# a reworded header' '# pins: tests/CENSUS.md' 'echo one' > "$STRIP_T/repo/tests/t.test.sh"
+strip_git commit -qam cut
+STRIP_CUT_AT="$(strip_git rev-parse HEAD)"
+expect_eq "…and the cut changed the plant's text" "1" "$(strip_git diff --name-only "$STRIP_A" "$STRIP_CUT_AT" -- p.sh | grep -c '^p.sh$')"
+expect_eq "STRIP-2 a commit that changes only comments, in code and in a suite, is the same in every file" \
+  "same 3 files|rc=0" "$(strip_same "$STRIP_A" "$STRIP_CUT_AT")"
+# One edit to the base a line: <what it names> | <sed program> | <file> | <the case>.
+while IFS='|' read -r want prog file what; do
+  expect_eq "$what: $want" "$want|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant "$prog" "$file")" </dev/null)"
+done <<'STRIP_CASES'
+differs p.sh:4|s/^x=1 /x=2 /|p.sh|STRIP-3 one code character changed
+differs p.sh:6|6s/data/text/|p.sh|…a heredoc line changed, which is data
+differs p.sh:1|1s/bash/sh/|p.sh|…the shebang changed
+differs p.sh:11|11s/"#"/"x"/|p.sh|…the hash inside the awk program changed
+differs p.sh:18|18d|p.sh|…the line after a continuation deleted
+differs p.sh:15|15d|p.sh|…a line of a double-quoted string deleted
+differs p.sh:21|21d|p.sh|…a blank line inside a single-quoted string deleted
+kept-changed k.sh:3|3s/BEGIN/START/|k.sh|STRIP-4 a comment line a program reads changed
+kept-changed tests/t.test.sh:4|4s/CENSUS/RUBRIC/|tests/t.test.sh|…a suite's pins line changed
+STRIP_CASES
+strip_git checkout -q "$STRIP_A" -- . && strip_git rm -q k.sh && strip_git commit -qm gone
+STRIP_GONE="$(strip_git rev-parse HEAD)"
+expect_eq "STRIP-5 a shell file at one commit and not the other is named with the commit that lacks it" \
+  "missing k.sh $STRIP_GONE|rc=1" "$(strip_same "$STRIP_A" "$STRIP_GONE")"
+expect_eq "…named files are the only ones compared" "same 1 files|rc=0" "$(strip_same "$STRIP_A" "$STRIP_GONE" p.sh)"
+expect_eq "…a revision that is not one is a usage error" "2" "$(cd "$STRIP_T/repo" && bash "$STRIP_SH" --same "$STRIP_A" no-such-rev >/dev/null 2>&1; echo $?)"
+# Every tracked shell file's stripped text parses and strips to itself, so deleting every comment reads as the same.
+STRIP_N=0; STRIP_BAD=""
+for f in $(git -C "$REPO" ls-files '*.sh'); do
+  [ -f "$REPO/$f" ] && [ ! -L "$REPO/$f" ] || continue
+  bash "$STRIP_SH" --text "$REPO/$f" > "$STRIP_T/once" || STRIP_BAD="$STRIP_BAD unstripped:$f"
+  /bin/bash -n "$STRIP_T/once" 2>/dev/null || STRIP_BAD="$STRIP_BAD unparsed:$f"
+  bash "$STRIP_SH" --text "$STRIP_T/once" | cmp -s - "$STRIP_T/once" || STRIP_BAD="$STRIP_BAD unsettled:$f"
+  cmp -s "$REPO/$f" "$STRIP_T/once" || STRIP_N=$((STRIP_N + 1))
+done
+expect_true "the real sweep strips comments from ${STRIP_N} tracked shell files" [ "$STRIP_N" -gt 0 ]
+expect_eq "STRIP-6 every tracked shell file's stripped text parses under /bin/bash -n and strips to itself" "" "$STRIP_BAD"
 
 finish
