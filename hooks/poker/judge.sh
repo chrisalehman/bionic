@@ -1,21 +1,11 @@
 # shellcheck shell=bash
-# hooks/poker/judge.sh — the judge: whether a question is covered at a head, and the verbs that ask it (current,
-# cover).
-#
-# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
-# defines functions only, and is never run by itself.
+# hooks/poker/judge.sh — the judge and the verbs that ask it (current, judge, cover). A part of
+# hooks/session-poker.sh, which sets every global and loads it; defines functions only.
 
-# A FAILING QUESTION IS THE PERSON'S TO WAIVE. A reading whose newest fact is
-# result=fail leaves the person the call: fix it, or waive the question. So the judge's every answer
-# settles the ledger (lib/owed.sh) for the waivable questions: each `failing` review line opens
-# `waive:<question>`, the key the waive verb closes, carrying the line the refusal prints; every other
-# question's item is closed, its block gone (a passing reading over the fix). Opening is idempotent per
-# key, so a second refusal on the same question is one item. Prints nothing; never changes the verdict.
-#
-# AN UNRULED MATRIX ROW IS THE PERSON'S TO RULE. Asked with a second argument, the matrix rows the advance to 8
-# finds unruled (`cur8_unruled`), it opens `row:<AC>` for each, the key the release approval card settles with its
-# row decision, carrying the line the refusal prints for it, and closes every other open `row:` item, the row
-# ruled since. Without the argument (the advance to 7) the row items are left as they are: the card puts them.
+# cur8_owed_waivers settles the ledger (lib/owed.sh): a `failing` review line opens `waive:<question>` (the waive
+# verb closes it), any other question's item closes. With the unruled AC ids, it opens `row:<AC>` for each (the release
+# approval card settles it) and closes every other `row:` item; without them the row items stay. Opening is idempotent
+# per key. Prints nothing; never changes the verdict.
 cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0; the no-channel line on stderr when it opened one
   local q fl k o=""
   declare -F owed_open >/dev/null 2>&1 || return 0
@@ -41,12 +31,9 @@ OWED_ROWS
   return 0
 }
 
-# cur8_unruled [awaiting] -> the AC id of each criterion the advance to 8 finds unruled, one per line: walls.sh
-# `matrix_unruled`, the commit gate's own reader and predicate (`matrix_row_ruled`) over the reader's answer, the
-# evidence review read at the working head, asked in a subshell so nothing walls.sh defines outlives it. Never a second
-# reading of the criteria here: the advance and every commit after it answer one row one way. With `awaiting`, only the
-# ids that also await their person (`matrix_row_awaits`). rc 1 when the library cannot be had, 2 when the run's facts
-# could not be read.
+# cur8_unruled [awaiting] -> the AC id of each criterion the advance to 8 finds unruled, one per line, by the commit
+# gate's own walls.sh `matrix_unruled` in a subshell, so the advance and every later commit answer a row one way. With
+# `awaiting`, only the ids that await their person. rc 1 with no library, 2 when the run's facts cannot be read.
 cur8_unruled() {
   [ -f "$BIONIC_LIB/walls.sh" ] || return 1
   ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 || exit 1
@@ -54,17 +41,14 @@ cur8_unruled() {
     matrix_unruled "$PV_PLAN" 8 "${PV_HEAD8:-}" "$@" )
 }
 
-# cur8_awaiting_line -> the printf format of the refusal's line for an unruled row that awaits its person, its one %s the
-# criterion. THE ONE SPELLING of it: the release approval card (payload/scripts/card.sh `_card_settles`) reads this
-# function from this file, so it settles the line by the words the judge prints, as it does `cur8_unapproved_line`.
+# cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The
+# release approval card (card.sh `_card_settles`) reads this function from this file to settle it by these words.
 cur8_awaiting_line() {
   printf '%s' "bionic: commit refused — %s awaits its person's confirmation (it is proved; its person confirms it at release: reply <n> confirm, <n> being the decision the release approval card gives it)"
 }
 
-# cur8_unruled_line <AC> -> the refusal's line for an unruled row: for a criterion in PV_AWAIT8, the ids
-# `cur8_unruled awaiting` named, its person's confirmation (`cur8_awaiting_line`); for any other, the matrix arm's own
-# fact, as a commit at current: 8 is refused with it. The release approval card settles either as `row:<AC>` whichever
-# refusal names it.
+# cur8_unruled_line <AC> -> the refusal's line for an unruled row: `cur8_awaiting_line` for an id in PV_AWAIT8, else
+# the matrix arm's own fact.
 cur8_unruled_line() {
   local fmt
   case $'\n'"${PV_AWAIT8:-}"$'\n' in
@@ -77,26 +61,9 @@ cur8_unruled_line() {
   printf 'bionic: commit refused — the auditor has not confirmed %s (rule it: the auditor confirms it, the row is waived, or a T4 row carries its user'"'"'s confirmation)' "$1"
 }
 
-# cur7_judge <step> -> returns when lib/proof.sh `facts_state` says every fact the bound plan owes holds at
-# the working head, with that head in PV_HEAD8; otherwise refuses `current <step>`, exit 1, the plan unchanged,
-# printing each owed line that does not hold, in the judge's own words: the owed suite, or the commit the walk
-# cannot prove. The judge's rc 2, a plan it cannot deal, refuses too, printing what the judge printed.
-# STEPS 7 AND 8 ASK IT: `current 7` is held to the same judge `current 8` is, so a run never leaves Step 6 with its
-# floor behind the head.
-# WHENEVER THE PLAN HAS A ROW THAT INTEGRATES, whatever its other rows, or is in the order build, regression, review,
-# release (`units_order`) (lib/units.sh `units_release_asked`), `current 8` asks besides that the newest `approved:
-# release` line's head (lib/proof.sh `proof_approved_head`) is the working head, or one that only prose touching no
-# release-set file follows (lib/proof.sh `proof_prose_past`): every run that reaches the merge stops at the release
-# approval card, a run with no release row as a wave does. The whole run need not be at that head: the regression judge
-# holds it covered past its run when every later commit is proved by the suites its row named. A plan with neither is
-# asked no approval.
-# THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, never the head of a checkout, so a branch no
-# checkout holds is judged where its ref points, and a branch that names no commit is refused: there is no head, so the
-# floor is uncovered.
-# cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc
-# THE ONE CALL OF THE LIBRARY'S BASIS in this file, shared by what prints it under
-# a refused line (`cur7_judge`) and what prints it on ask (the `cover` verb), so the two cannot say different
-# things of one range. Never called from the tick, `sched_facts_state`, `live_judge` or any wall: a person asks.
+# cover_basis <plan> <question> <a> <b> -> lib/proof.sh `facts_cover`'s lines for that range and question, with its rc;
+# rc 2 with no library. The one call, shared by `cur7_judge` and the `cover` verb so both say one thing of a range.
+# Only a person's ask reaches it: never the tick or a wall.
 cover_basis() {
   if ! bionic_need proof.sh facts_cover; then
     printf 'cover: the proof record (lib/proof.sh) cannot be loaded from %s\n' "$BIONIC_LIB" >&2
@@ -105,32 +72,26 @@ cover_basis() {
   facts_cover "$1" "$3" "$4" "$2"
 }
 
-# cur8_unapproved_line -> the printf format of the refusal `current 8` prints while the release approval is missing, its
-# three %s the order the plan is in with its regression row (empty for a plan with no release row), what is missing and
-# the working head. THE ONE SPELLING of that refusal: the release approval card (payload/scripts/card.sh `_card_settles`) runs in a process of its own and reads
-# this function from this file, so it settles the refusal by the words the judge prints, and a reworded refusal is
-# reworded for both. The words are a printf format, so a percent sign in them is written as two.
+# cur8_unapproved_line -> the printf format of `current 8`'s refusal with no release approval; its three %s are the
+# order clause (empty with no release row), what is missing, and the working head. card.sh `_card_settles` reads this
+# function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
   printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the user's word for the working head %s is approve release '<reply>'. The plan is unchanged."
 }
 
-# cur8_stale_line -> the printf format of the refusal `current 8` prints while the newest `approved:
-# release` line names a head the working head has moved past with code or a release-set file, its two %s the working
-# head and the approved one. THE ONE SPELLING of that refusal, read by the release approval card as
-# `cur8_unapproved_line` is, so a reworded refusal is reworded for both.
+# cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
+# head; its two %s are the working head and the approved one. Read by the card as `cur8_unapproved_line` is.
 cur8_stale_line() {
   printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release '<reply>'). The plan is unchanged."
 }
 
-# cur8_release_holds <approved head> <working head> -> 0 when an approval given at the first covers the second: the same
-# head, or one on its first-parent line past which only prose touching no release-set file landed (`proof_prose_past`).
-# THE ONE TEST of a stale release approval: `cur8_approved_head` refuses on it, and the release approval card puts the
-# approval again on it, since the advance asks the approval last and a stale one's refusal can wait behind other facts.
+# cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or
+# only prose touching no release-set file past it (`proof_prose_past`). The one staleness test: the advance refuses on
+# it and the card asks the approval again on it.
 cur8_release_holds() { [ "$1" = "$2" ] || proof_prose_past "$PV_PLAN" "$1" "$2"; }
 
-# cur8_approved_head -> returns when the newest `approved: release` line names the working head PV_HEAD8, or a head on its
-# first-parent line past which nothing the approval covers changed (`proof_prose_past`); otherwise refuses `current 8`,
-# exit 1, naming both heads, the plan unchanged.
+# cur8_approved_head -> returns when the newest `approved: release` head holds for PV_HEAD8; otherwise refuses
+# `current 8`, exit 1, naming both heads.
 cur8_approved_head() {
   local ah fmt missing order=""
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
@@ -151,8 +112,12 @@ cur8_approved_head() {
   fi
 }
 
-cur7_judge() {  # <step>   (named for Step 7, the first step it judges; it judges Step 8 too)
-  # The advance judges on the run's log, never the kept facts the tick reads (lib/proof.sh `_PROOF_FRESH`).
+# cur7_judge <7|8> -> returns when lib/proof.sh `facts_state` says every fact the plan owes holds at the working
+# branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; otherwise refuses `current <step>`,
+# exit 1, printing each owed line that does not hold. At 8 every matrix row must be ruled, and a plan that integrates
+# (`units_release_asked`) also needs the release approval to hold at that head.
+# It judges on the run's log, never the kept facts the tick reads (`_PROOF_FRESH`).
+cur7_judge() {
   local step="$1" wb out rc err _PROOF_FRESH=1
   if ! bionic_need proof.sh facts_state; then
     die "REFUSED — current: $step is admitted on the facts the run owes, and the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
@@ -172,26 +137,22 @@ cur7_judge() {  # <step>   (named for Step 7, the first step it judges; it judge
   esac
   PV_ORDER="$(units_order "$PV_PLAN" 2>/dev/null)" || PV_ORDER=""
   PV_INTEG=""; ! units_release_asked "$PV_PLAN" 2>/dev/null || PV_INTEG=yes
-  # THE RULING IS THE MERGE ADVANCE'S: at 8 every matrix row is ruled, or the advance is refused naming each one.
   local unruled="" ac
   if [ "$step" = 8 ] && ! unruled="$(cur8_unruled)"; then
     die "REFUSED — current: 8 is admitted only when every matrix row is ruled, and the matrix check (walls.sh matrix_unruled) cannot be loaded from $BIONIC_LIB or the run's facts could not be read; the plan is unchanged."
     exit 2
   fi
-  # Who is awaited is the line's words only: a predicate that cannot be asked leaves the line as it was and the verdict where it is.
+  # Who is awaited changes the line's words only, never the verdict.
   PV_AWAIT8=""
   [ -z "$unruled" ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
   out="$(facts_state "$PV_PLAN" "$PV_HEAD8" 2>"$PV_NEW.judge")"; rc=$?
   err="$(cat "$PV_NEW.judge" 2>/dev/null)"; rm -f "$PV_NEW.judge"
-  # The check-only advance (`current <N> --check`) takes this judgment and prints its words, not its ledger write: the
-  # waivers run in a subshell whose ledger functions do nothing, each open counting as made, so the no-channel line is
-  # the advance's.
+  # Under `--check` the ledger functions do nothing, so the check prints the advance's words and writes no ledger.
   if [ "$rc" -ne 2 ]; then
     ( [ -z "${PV_CHECK:-}" ] || { owed_open() { :; }; owed_list() { :; }; poker_owed_close() { :; }; }
       if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi )
   fi
-  # THE APPROVAL IS ASKED LAST, once every other fact the run owes holds: it is the person's last stop, and asked
-  # first its refusal would hide the facts behind it from the release card's check of what it can settle.
+  # The approval is asked last: asked first, its refusal would hide the other facts from the release card.
   if [ "$rc" -eq 0 ] && [ -z "$unruled" ]; then
     [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head
     return 0
@@ -207,15 +168,13 @@ cur7_judge() {  # <step>   (named for Step 7, the first step it judges; it judge
     [ -z "$out" ] || printf '%s\n' "$out" >&2
     exit 1
   fi
-  # THE EXIT IS THE STEP'S: facts_state knows no step, so its unproved regression line carries the release card's reply.
-  # At 7 no card can exist yet, so the line is printed again with the one printer's exit for 7; every other line stays.
+  # facts_state knows no step: its unproved regression line names the release card's reply, which at 7 cannot exist yet.
   if [ "$step" = 7 ]; then
     out="$(printf '%s\n' "$out" | awk -F'\t' -v OFS='\t' -v x="$(proof_unproved_needs "$PV_PLAN" "$PV_REPO" "$PV_HEAD8" 7)" \
       '$1 == "regression" && $2 == "unproved" && NF == 4 { $4 = x } { print }')"
   fi
   die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):"
-  # THE BASIS UNDER THE LINE: a `review <q> … uncovered <a>..<b>` line is a judge's "no" with no why; under it go the
-  # `cover <sha> <basis>` lines for that range and question. The text above is the refusal's own and does not change.
+  # Under each `review <q> … uncovered <a>..<b>` line go the `cover <sha> <basis>` lines that say why.
   local cv_line cv_k cv_q cv_rest cv_st cv_rng
   while IFS= read -r cv_line; do
     [ -n "$cv_line" ] || continue
@@ -235,17 +194,13 @@ COVER_JUDGED
   exit 1
 }
 
-# current_admit -> everything `current <N>` asks before it appends: the commit gate on the plan itself with the step it
-# moves to pending (hooks/session-poker.sh `plan_verb_dry`), and the facts judge at 7 and 8. Sets PV_HOW; exits on every refusal in
-# the advance's own words and code. THE ONE PATH: the advance calls it and then appends; `current <N> --check` calls it
-# and stops, so the two cannot answer differently. Step 8 is admitted on the judge alone (lib/proof.sh `facts_state`),
-# since what the gate asks at 8 is the close's to give, and close-out judges it itself; Step 7 asks the gate and then the
-# judge, so a refusal a real commit at 7 would meet is met here in the gate's own words.
+# current_admit -> everything `current <N>` asks before it appends, shared with `--check` so the two answer alike:
+# the commit gate with the step pending (`plan_verb_dry`), then the facts judge at 7; at 8 the judge alone, since what
+# the gate asks at 8 is the close's. Sets PV_HOW; exits on every refusal in the advance's words and code.
 current_admit() {
   PV_HOW="judged at that step first"
   case "$PV_KEY" in
     8|8a|8b) ;;
-    # A run already at the step is judged at 8 alone, on the facts; below it there is no move to judge.
     *) [ "$PV_CUR" != "$PV_KEY" ] || return 0 ;;
   esac
   case "$PV_KEY" in
@@ -261,14 +216,9 @@ current_admit() {
   esac
 }
 
-# advance_judge <step> -> whether an advance to <step> would pass, the one answer every asker reads: the checked advance
-# (`current <N> --check`), the judge asked for several steps at once (`judge <N>…`, which the release approval card's
-# early facts ask, and through them the tick and the release card). It runs current_admit, the advance's own path up to
-# its append, in a subshell, and prints its verdict above whatever that path printed: `current <N> --check: would
-# advance` on stdout, or `… would refuse` on stderr, then the path's lines on the same stream. Its rc is the advance's,
-# 1 for a step that would refuse, so a caller in this shell reads the answer from it; where the poker exits, that 1 is an
-# answer and the exit is 0 (lib/refuse.sh `refuse_ordinary_exit`). It appends nothing. The gate inside it is asked in
-# this process (`plan_verb_dry`), so steps asked one after another in one shell read the one fold this shell holds. Reads PV_* as `plan_verb_open` set them; PV_CHECK is set for it.
+# advance_judge <step> -> runs current_admit in a subshell and prints `current <N> --check: would advance` on stdout
+# or `… would refuse` on stderr, then that path's lines on the same stream; rc is the advance's (1: would refuse).
+# Appends nothing. Reads PV_* as `plan_verb_open` set them.
 advance_judge() {
   local out rc PV_KEY="$1" PV_CHECK=1
   out="$(current_admit 2>&1)"; rc=$?
@@ -283,9 +233,9 @@ advance_judge() {
   return "$rc"
 }
 
-  # THE STEP MOVE. A step is an event in the run's log and nothing writes it into the plan: the advance asks what a
-  # commit at the step it moves to would be asked (current_admit), then appends the step through its one writer
-  # (lib/proof.sh `proof_step_event`). The plan's bytes are the same before and after. Step 9 is close-out's.
+  # current <N> [--check]: admits (current_admit), then appends the step to the run's log (`proof_step_event`); the
+  # plan's bytes never change. Step 9 is close-out's. `--check` prints advance_judge's answer and exits 0 on either
+  # verdict (lib/refuse.sh `refuse_ordinary_exit`).
   poker_verb_current() {
     case "$PV_KEY" in
       9|9a|9b)
@@ -297,9 +247,6 @@ advance_judge() {
       die "REFUSED — the step of $PV_PLAN could not be read (the run's facts did not fold), so the advance is judged from no step; nothing was appended. run again: session-poker.sh current $PV_KEY, once the fold's own line above is mended."
       exit 2
     fi
-    # THE CHECK-ONLY ADVANCE: `current <N> --check` is the judge's answer for that step (`advance_judge`) and appends
-    # nothing. Would advance and would refuse are both answers, so both exit 0, the verdict line saying which; a check
-    # that could not judge keeps the advance's other codes (lib/refuse.sh, the list of ordinary answers).
     if [ -n "$PV_CHECK" ]; then
       local rc
       advance_judge "$PV_KEY"; rc=$?
@@ -318,12 +265,9 @@ advance_judge() {
     exit 0
   }
 
-  # judge_gate_hold <step>... -> _WG_HELD, ONE GATE PASS FOR EVERY STEP ASKED: lib/walls.sh `wall_gate_judge_steps` over
-  # each step of <step>... the advance asks the gate about (current_admit: a move below 8 to a step the run is not at),
-  # when there are two or more, so each step's own ask (plan_verb_dry, through wall_gate_judge) is answered from the one
-  # pass: its reads made once, its step's checks run per step. It is asked as plan_verb_dry asks the gate, with the same
-  # marker and the same libraries loaded in a subshell. With fewer steps, or a pass that cannot be run, nothing is held and
-  # each step is asked alone. A shell variable of this process, never exported, so no environment hands the gate an answer.
+  # judge_gate_hold <step>... -> sets _WG_HELD to one gate pass (walls.sh `wall_gate_judge_steps`) over the steps the
+  # gate would be asked about, when two or more are, so each step's `plan_verb_dry` reads it. Otherwise nothing is held.
+  # Never exported, so no environment hands the gate an answer.
   judge_gate_hold() {
     local n steps=""
     unset _WG_HELD
@@ -347,22 +291,16 @@ advance_judge() {
     rm -f "$PV_MARK"
   }
 
-  # THE JUDGE ASKED DIRECTLY. `judge <N>…` asks advance_judge for each step in turn, in this one process, and closes each
-  # step's answer with `judged <N> exit <rc>` on stdout, so a caller that asks several steps at once reads each answer
-  # as that step's checked advance prints it; `<rc>` is the advance's code, 1 for a step that would refuse, and is what a
-  # caller reads. It appends nothing. It exits on the highest code a step gave, mapped through the list of ordinary
-  # answers (lib/refuse.sh): a step that would refuse is an answer and exits 0; any other code (2, the gate unable to
-  # run) stays.
+  # judge <N>… : advance_judge for each step in one process, each answer closed by `judged <N> exit <rc>` on stdout.
+  # Appends nothing; exits on the highest rc through `refuse_ordinary_exit` (a would-refuse 1 exits 0, a 2 stays).
   poker_verb_judge() {
     local n rc worst=0
-    # Opened and refused as the checked advance of its first step is, in the same words, so a caller that asked the
-    # judge in place of that check reads the refusal the check would have given.
     plan_verb_open current
     if [ -n "${PV_CUR_UNREAD:-}" ]; then
       die "REFUSED — the step of $PV_PLAN could not be read (the run's facts did not fold), so the advance is judged from no step; nothing was appended. run again: session-poker.sh current $PV_KEY, once the fold's own line above is mended."
       exit 2
     fi
-    # The fold is taken here, once, so every step's ask in a subshell below inherits it.
+    # The fold is taken once here, so every step's subshell inherits it.
     ! declare -F _proof_facts >/dev/null 2>&1 || _proof_facts "$PV_PLAN" >/dev/null 2>&1 || :
     judge_gate_hold "$@"
     for n in "$@"; do

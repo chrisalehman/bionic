@@ -1,21 +1,13 @@
 # shellcheck shell=bash
-# hooks/poker/line.sh — the landing line: a row lands itself, the run's numbers and hand-holds
-# (the record row's landing by the tick, reviews-part, known-limits-part, release-note).
-#
-# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
-# defines functions only, and is never run by itself.
+# hooks/poker/line.sh — the landing line's verbs: a record row lands itself, the run's numbers and hand-holds, the
+# release entry's parts, the release note and the pull request. A part of hooks/session-poker.sh, which sets every
+# global and loads it; defines functions only.
 
-# ---------------------------------------------------------------- a record row lands itself
+# A test, verify or review row writes a record and no code, so it has no tree and no `ready`: the tick lands it once
+# its writer ended with its contract met (`record_row_land`). No verb lands one.
 #
-# THE RECORD ROW'S OWN LANDING. A test, verify or review row writes a record and no code, so it has no tree and no
-# `ready`. It lands when its writer has ended with its contract met: the tick finds it so and runs `record_row_land`,
-# which checks what the row owes (`deliver_check`) and appends one `published` event at the working head, of the
-# record kind, naming the row's writer and its record. No verb lands one, and nothing is written to the row's cells.
-#
-# THE ROW'S WRITER: `ready`'s answer, lib/line.sh
-# `line_row_writer`, loaded here the first time it is asked, so the tick's landing of a record row holds
-# it to the writer `ready` would. Sets ROW_WRITER (empty when the row names no one); 1 when the library
-# cannot be loaded.
+# row_writer <roster> <plan> <row> <agent cell> -> sets ROW_WRITER, `ready`'s answer (lib/line.sh `line_row_writer`),
+# empty when the row names no one; 1 when the library cannot be loaded.
 row_writer() {  # <roster> <plan> <row> <agent cell>
   ROW_WRITER=""
   bionic_need line.sh line_row_writer || return 1
@@ -24,20 +16,16 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
   return 0
 }
 
-# deliver_check -> for the row $PV_ID of the opened plan ($PV_PLAN, $PV_REPO), sets RL_COMMIT, RL_AT
-# and RL_ARTIFACT, or exits: 0 with nothing written when the row is already landed, 2 on a refusal,
-# each naming what is missing and the call that answers it. In order:
+# deliver_check -> for the row $PV_ID of $PV_PLAN, sets RL_COMMIT, RL_AT and RL_ARTIFACT, or exits: 0 with nothing
+# written when the row is already landed, 2 on a refusal naming what is missing and the call that answers it. In order:
 #   - the row is in `## Tasks`, `pending` or `active`;
-#   - it has no tree of its own and its Files write nothing the head carries (`units_writes_head`):
-#     a row with a tree lands through `ready`, from that tree;
-#   - a live review row (`units_live_rows`) lands only when the judge reads every question it carries covered at
-#     the working head (lib/units.sh `units_live_held`, over lib/proof.sh `facts_state`): until then a landing
-#     past its reading owes it another pass, and the refusal names each question that is not covered;
-#   - its artifact: the row's `## Tasks` artifact cell, else the one record under `<docs-root>/record/` its Files
-#     name (a `.progress.md` and `assumptions.md` are bookkeeping, not the artifact). The file exists,
-#     is no symbolic link, and lies under the docs root's `record/`. A row naming none, or several,
-#     is refused naming the cell to edit in the plan: artifact when the Tasks header has the column, else Files;
-#   - a review row: a review proof of the run names that record;
+#   - it has no tree and its Files write nothing the head carries (`units_writes_head`): a tree lands through `ready`;
+#   - a live review row (`units_live_rows`) lands only when every question it carries reads covered at the working
+#     head (`units_live_held`), the refusal naming each that is not;
+#   - its artifact: the `## Tasks` artifact cell, else the one record under `<docs-root>/record/` its Files name (not a
+#     `.progress.md` or `assumptions.md`); it exists, is no symbolic link and lies under `record/`. None or several is
+#     refused, naming the cell to edit;
+#   - a row that owes a registration has it (walk, regression, review proof naming the record);
 #   - the working head reads as a commit;
 #   - no ruling for the row's writer is unread.
 deliver_check() {
@@ -108,8 +96,7 @@ DELIVER_FILES
       die "REFUSED — the artifact $(clean "$art") of $PV_ID carries a blank or a |, which no plan cell can hold; the plan is unchanged."
       exit 2 ;;
   esac
-  # A path is read as the plan spells it: absolute, from the docs root (`record/…`, as a proof's
-  # evidence writes it), or from the repository (`.bionic/docs/record/…`, as Files cells do).
+  # A path as the plan spells it: absolute, from the docs root (`record/…`), or from the repository (`.bionic/docs/…`).
   case "$art" in
     /*) abs="$art" ;;
     record/*) abs="$docs/$art" ;;
@@ -130,9 +117,7 @@ DELIVER_FILES
       die "REFUSED — the artifact $(clean "$art") of $PV_ID is not under record/ of the docs root ($docs/record/), and a record row delivers a record; the plan is unchanged."
       exit 2 ;;
   esac
-  # A ROW THAT OWES A REGISTRATION LANDS ON IT, never on its file standing: a walk row on the walk's proof naming its
-  # record (proof-add walk), a regression row on the whole run's proof at the head it lands at (proof-add regression),
-  # a review row on its review registered (proof-add review, below). RL_WALK names a walk row's record from the docs root.
+  # A row that owes a registration lands on it, never on its file standing. RL_WALK names a walk row's record.
   if [ "$kind" = verify ]; then
     case "$rel" in record/*/walk.md) case "${rel#record/}" in */*/*) : ;; *) RL_WALK="$rel" ;; esac ;; esac
   fi
@@ -147,8 +132,7 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  # THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, the
-  # judge's one reading of the head, so a merged branch whose worktree is gone still lands its record rows.
+  # The working branch's ref (`proof_branch_head`), so a merged branch whose worktree is gone still lands its rows.
   wb="$(plan_working_branch "$PV_PLAN")"
   head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
   case "$head" in
@@ -169,9 +153,8 @@ DELIVER_FILES
     die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12}; register the run: $call proof-add regression <its log>, and the next tick lands it."
     exit 2
   fi
-  # THE INTEGRATE ROW LANDS WITH THE ENTRY'S REVIEWS LISTED: its pull request carries the branch to the integration
-  # branch, so a part still to render there would never reach it. A part the renderer would change refuses, naming
-  # the verb that renders it; nothing to render (no release, entry or registered review) holds nothing back.
+  # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
+  # after it. Nothing to render holds nothing back.
   if [ "$kind" = integrate ]; then
     if ! bionic_need line.sh line_reviews_state \
        || ! e="$(mktemp "${TMPDIR:-/tmp}/deliver-reviews.XXXXXX")"; then
@@ -189,10 +172,8 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  # AN UNREAD RULING HOLDS THE LANDING, as at the commit wall and `ready`: a record row's artifact is gitignored and
-  # never commits, so this is its only landing. The writer is `ready`'s (`row_writer`). The tick never reaches this
-  # read with a ruling unread (it holds the row first, stamping nothing); a ruling met here is printed and stamped
-  # shown (lib/roster.sh `ruling_take_unread`), and the row lands at the next tick.
+  # An unread ruling holds the landing: a record row never commits, so this is its only gate. A ruling met here is
+  # printed and stamped shown (`ruling_take_unread`), and the row lands at the next tick.
   sid="$(session_id)" || sid=""
   roster="$(roster_path "$PV_REPO" "$sid")"
   if ! row_writer "$roster" "$PV_PLAN" "$PV_ID" "$(units_field "$row" agent)"; then
@@ -208,79 +189,43 @@ DELIVER_FILES
   RL_COMMIT="$head"; RL_AT="$(iso_now)"; RL_ARTIFACT="$art"
 }
 
-# ---------------------------------------------------------------- the run's numbers
-#
-# THE RUN'S NUMBERS ARE FOLDED FROM THE TWO RECORDS, AND ONLY PRINTED.
-# `landing_report` reads the landing record's `line/v1` events and the gate's request files, and prints
+# landing_report (`landing-report [--rows]`) prints, folded from the run's log (lib/reader.sh `reader_events`) and the
+# gate's request files, and decides nothing (the tick prints it outside its digest):
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> · waited median=<s>s · killed=<n>
 #
-# and with rows, one line per landed row in the record's order:
+# and with rows, one line per landed row in the record's order, each counted run carrying promised= or actual=
+# indented under it (`-` for a missing field; ratio `-` then or over a promise of 0):
 #
 #   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queue= gate= prove= probe= rework= nodrain=<m|-> width=<J|->
-#
-#   and under a row, one line per counted run whose verdict carries promised= or actual=:
-#
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
-#   indented two spaces, in the record's order, `-` for a field the verdict holds as `-` or lacks, and the ratio `-`
-#   then or over a promise of 0. A verdict written before wave 39 carries neither field and prints no line.
-#
-# THE REPORT SPLITS THE WAIT, READ FROM THE RECORD AND NEVER INFERRED. Over a queue landing's window, the row's first
-# `ready` since it last landed to its `published`, in minutes (%.1f), each second goes to the first of these that holds it:
-#   prove    the row's counted runs: each verdict's `admitted=` (the gate's own admission) to its `at=`
+# The wait splits a queue landing's window (the row's first `ready` since it last landed, to its `published`; %.1f
+# minutes); each second goes to the first part that holds it, so the six sum to minutes:
+#   prove    the row's counted runs: each verdict's `admitted=` to its `at=`
 #   rework   each `returned` (red, conflict, guard) to the row's next `ready`
-#   probe    runs that judge a red and prove nothing for the row: a verdict naming `probe=`, or one at no commit of the
-#            row's own (the red judge's run at the accepted head), each from its admission to its `at=`
-#   gate     each verdict's `asked=` (when the drain first asked the gate room for the run) to its admission, or to its
-#            `at=` when it was never admitted; `behind=` on the verdict says what the last answer of 0 was for
-#   nodrain  a `drain state=stop` to the next `drain state=start`: no drainer lived to carry the line
-#   queue    the rest: in line, behind another batch, the candidate being built, or after green until published
-# So the six sum to minutes. They are read from the landing record ALONE, never from the gate's requests, which are
-# pruned after BIONIC_GATE_KEEP. A counted verdict with no `admitted=` (written before 1.21.0) leaves every part but
-# rework `-`; `admitted=-` (no admission on record: a judged red) adds no admitted time. width is the `width=` on the
-# row's verdict lines (the drain's, the last one numeric), `-` for none: absent, never 0. A hand or a git landing, or a
-# queue landing with no ready, prints `-` for all.
+#   probe    runs that judge a red and prove nothing for the row: a verdict naming `probe=`, or at no commit of the
+#            row's own, from admission to `at=`
+#   gate     each verdict's `asked=` to its admission, or to its `at=` when never admitted
+#   nodrain  a `drain state=stop` to the next `drain state=start`
+#   queue    the rest
+# Read from the landing record alone (the gate's requests are pruned). A counted verdict with no `admitted=` leaves
+# every part but rework `-`; `admitted=-` adds no admitted time. width is the last numeric `width=` on the row's
+# verdicts, `-` for none. A hand or git landing, or a queue landing with no ready, prints `-` for all.
 #
-# NOTHING READS THESE NUMBERS TO DECIDE (D18). The tick prints the first line outside its digest, so a
-# landing moves no decision; no hook or wall library names the report (tests/docs-pins.test.sh §W28-46).
-#
-# THE DEFINITIONS (the plan's T14). Ready-to-landed is a queue landing's `published` time less its row's
-# FIRST `ready` since the row last landed; a hand or a git landing prints `-` and joins no figure. Median
-# and p75 are linear interpolation over the sorted minutes, wave-27's baseline rule: an even set's median
-# is the mean of its middle two, a set of one is that value; an empty set prints 0. Runs count `verdict`
-# events by result, a ROW'S runs only, by INCLUSION: a verdict is the row's only at one of the
-# row's own commits since its last landing (a `ready` commit= or a `candidate` commit=). The accepted head's
-# own run, which `_line_red_owner` records under the row id at the head's commit, is at none of them and is
-# counted nowhere, and nor is a verdict naming `probe=`; a row that landed before starts its own set again at its next `ready`, and a row with no
-# candidate since its last landing has no commit of its own to include by, so every verdict under its id counts
-# (T14's count). Red-then-green is a red then a green for one row,
-# one commit and one suite with no `ready` for that row between (an unchanged tree), counted once per such pair. Run
-# counts the record's `ev=run` lines, one per regression run floor-run or a detached booked.sh run recorded.
-# Absent counts the verdicts `result=absent` by the inclusion rule, a
-# Lands-on suite the row removed: no run, so it adds nothing to a row's runs=, width= or promise lines, and
-# it is never malformed. The waited median is the median of the rows' time not proving and not in rework (THE REPORT
-# SPLITS THE WAIT, above), over the
-# rows that compute one, 0 when none does. Killed is the one figure read from the gate: a request admitted that ended
-# with an exit over 128 (a signal: 137 from the reaper, 143
-# from a TERMed suite) or whose holder is dead with no `ended` line, as D18 says (lib/gate.sh `_gate_open`'s
-# state, read through `_gate_read`, not retyped here; wave-28 T68, T72).
-# A request counts when its `tree=` is the project or under it and it was asked at or after the record's
-# first `line/v1` event. Times are the events' own `at=`, never a message's.
-#
-# UNMEASURED. A run whose landings no line recorded prints the one line `landings: unmeasured — the landing record
-# holds no line/v1 events`, and no row.
-#
-# THE LINES ARE THE READER'S. The report folds a history, every ready, run and verdict in turn, which the reader's
-# standing facts no longer hold, so it reads the reader's own line source (lib/reader.sh `reader_events`): the run's
-# log. A landing carries the kind its writer gave it; one
-# with none is not the line's, and is not measured. A caller names
-# the plan, or the landing record the plan owns, which is joined back to its plan by the reader's own rule.
-#
-# FAIL-SOFT. A run with no lines is the line with zeros. A line this fold reads (`ready`, `verdict`, `returned`,
-# `published`) that lacks a field it needs is skipped and counted, and the count is one line on stderr; an event of
-# another kind is not this fold's. A request line the fold does not know (`peak=`, anything newer) is ignored. The
-# gate's lock is not taken: this is a read, and a request the gate is writing reads as it stands.
+# Ready-to-landed: a queue landing's `published` less its row's first `ready` since it last landed. Median and p75
+# interpolate linearly over the sorted minutes; an empty set prints 0. Runs count `verdict` events by result, a row's
+# by inclusion: at one of its own commits since its last landing (a `ready` or `candidate` commit=); the accepted
+# head's own run and a `probe=` verdict count nowhere; a row with no candidate since its last landing counts every
+# verdict under its id. Red-then-green: a red then a green for one row, commit and suite, no `ready` between. Run counts
+# `ev=run` lines. Absent counts `result=absent` verdicts by inclusion, adding nothing to runs=, width= or promise lines.
+# Waited median: the rows' time not proving and not in rework, 0 when none computes. Killed is read from the gate
+# (`_gate_open` through `_gate_read`): a request ended with an exit over 128, or admitted with a dead holder and no
+# `ended`, whose `tree=` is under the project, asked at or after the record's first `line/v1` event.
+# Times are the events' own `at=`. A landing with no kind is not measured. With no `line/v1` events it prints
+# `landings: unmeasured — the landing record holds no line/v1 events` and no row.
+# Fail-soft: a `ready`, `verdict`, `returned` or `published` line lacking a field it needs is skipped and counted on
+# one stderr line; an unknown request field is ignored. The gate's lock is not taken.
 _lr_reader() {  # -> 0 once the reader (lib/reader.sh, through lib/proof.sh's loader) is loaded
   bionic_need proof.sh _proof_reader_load && _proof_reader_load
 }
@@ -318,8 +263,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
   local plan="" out mal=""
   _lr_reader || { die "landing-report — the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB"; return 0; }
   plan="$(_lr_plan "$1")" || plan=""
-  # ONCE A COMMAND: inside a command that holds the bound run's fold, the report of that run is derived once for its
-  # facts (lib/proof.sh `_proof_derive`), the gate's requests as the command first read them.
+  # Inside a command holding the bound run's fold, the report is derived once (`_proof_derive`).
   if [ -n "$plan" ] && [ -n "${POKER_HELD_RUN:-}" ] && [ "$plan" -ef "$POKER_HELD_RUN" ] && _proof_derive_ready "$POKER_HELD_RUN"; then
     out="$(_proof_derive landing_report "$POKER_HELD_RUN"$'\035'"$2"$'\035'"${4:-}" _lr_made "$POKER_HELD_RUN" "$2" "${4:-}")"
   else
@@ -334,9 +278,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
 _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
   local root="$2" lines="" dead reqs="" row
   [ -z "$1" ] || lines="$(_lr_events "$1" "${3:-}")"
-  # lib/gate.sh's reader and its one rule (`_gate_open`), lock-free: a request is killed when it ended with an exit over
-  # 128 (the reaper writes 137, a TERMed suite's 143 reaches `gate_end`) or was admitted, never ended and has no live
-  # holder. No gate library, no requests.
+  # lib/gate.sh's reader and rule (`_gate_open`), lock-free. No gate library, no requests.
   _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
     || _gate_pass "${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}"/requests/[0-9]* 2>/dev/null
   while IFS= read -r row <&3; do
@@ -474,56 +416,34 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     }' phase=0 - phase=1 /dev/fd/3 3<<< "$lines"
 }
 
-# ---------------------------------------------------------------- the run's hand-holds
-#
-# THE HAND-HOLD COUNT IS FOLDED FROM THE LINES THE ESCAPE-HATCH VERBS WROTE (wave-35 T12; D17, REQ-8
-# AC-8.1). `landing-report --hand-holds` prints, under the landings line,
+# landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine,
+# each kind counted from the one line its verb wrote:
 #
 #   hand-holds: total=<n> · by-hand=<n> · stop-runs=<n> · declines=<n> · lifts=<n> · amends=<n> · holds=<n> · extensions=<n> · waivers=<n> · second-regressions=<n> · adoptions=<n> · fixed=<n> · needs-you=<n>
 #
-# A hand-hold is a use of a verb that steps round the machine. Each kind is counted from the one line its
-# verb wrote, and PROSE IS NEVER READ (D1): a line that says `by-hand` in a plan, a note or the orchestrator's
-# own assumptions counts nothing, and so does anything the orchestrator did that no verb recorded.
+# Prose is never read: anything no verb recorded counts nothing.
 #
-#   by-hand        the record's `ev=published|…|kind=hand|…` (lib/line.sh), one per landing.
-#   stop-runs      the run's log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a
-#                  gate request. A stop is a verb act: never counted as by-hand.
-#   declines       the log's `stop` events with `state=decline` and `state=lift`, one per `decline` and per
-#   lifts          `decline lift`. No verb has written either since 1.24.0; the Stop hook's `stop` event carries `state=ok` or `state=hold` only,
-#                  so a `hold` there is the fill's wait and not the `hold` verb.
-#   amends         the log's `run/v1|ev=hand|what=amend|…` (`amend`), `what=hold` (`hold`) and `what=extend` (`extend`),
-#   holds          one per act, placed by its `at=`. The roster row each verb also writes is the agent's contract and
-#   extensions     never a count: the rosters are session state a close wipes, and the run's log is not.
+#   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing.
+#   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a request.
+#   declines       the log's `stop` events with `state=decline` and `state=lift`, history only: no verb writes either,
+#   lifts          and the Stop hook's `stop` event carries `state=ok` or `state=hold` only.
+#   amends         the log's `run/v1|ev=hand|what=amend|…`, `what=hold` and `what=extend`, one per act. The
+#   holds          roster row each verb also writes is never a count: a close wipes the rosters, and the run's log
+#   extensions     is not.
 #   waivers        each waiver event `waive` writes, of a question or a criterion.
-#   second-regressions  a whole run a person started, past the first. The tick and the orchestrator start the whole
-#                  run as the machine does, so only a person's start is a hand-hold: the landing record's regression
-#                  run lines (`ev=run`, a log under `regression-run-`, or `kind=regression`) past the record's first
-#                  whose `starter=person` (`regression-run --starter person`), each placed by its `at=`. A run line
-#                  that names no starter has its run counted by its regression proof event past the first,
-#                  unless that proof cites a log whose run line names a starter, which the run lines count.
-#   adoptions      the log's `run/v1|ev=hand|what=adopt|…`, one per agent `adopt` took over, placed by its `at=`.
-#                  A verb act: never counted as by-hand.
-#   fixed          the log's `finding` events `to=fixed` (`finding-move … fixed`), one per event. A verb act: never
-#                  counted as by-hand.
-#                  A move is placed by its time against the landing of the row it names, the row's first `published`
-#                  event: typed at or before that landing it is the landing's own business and outside the count,
-#                  typed after it a hand marked the fix, inside. A move naming a row with no landing is unplaced.
-#                  A move the landing itself wrote (`by=landing`, lib/line.sh `line_settle`) is its settlement, never a hand.
-#   needs-you      the log's `run/v1|ev=hand|what=refusal|needs=person|…`, a refusal that named a person as its exit, from
-#                  the one line refuse() wrote, placed by its `at=`. A refusal the person had to answer is a hand-hold; a refusal
-#                  that named another exit (`needs=` anything else) is the machine's own and counts nothing. It is printed last.
+#   second-regressions  a whole run a person started (`starter=person` on its `ev=run` line), past the record's
+#                  first; a run line naming no starter is counted by its regression proof past the first, unless that
+#                  proof cites a log whose run line names one.
+#   adoptions      the log's `run/v1|ev=hand|what=adopt|…`, one per agent `adopt` took over.
+#   fixed          the log's `finding` events `to=fixed` typed after the first `published` of the row they name (at or
+#                  before it is the landing's own business); no landing: unplaced. `by=landing` is never a hand.
+#   needs-you      the log's `run/v1|ev=hand|what=refusal|needs=person|…`: a refusal the person had to answer. Printed last.
+# Each is placed by its `at=`. A verb act (stop-run, adopt, fixed) is never counted as by-hand.
 #
-# THE WINDOW. `--since <ISO>` and `--until <ISO>` count a hand-hold only when its own line's time is after the start
-# and at or before the end; either end may be absent, and absent is open. Each source is placed by the time its writer
-# put on it: the log's `at=` on each event. An end written to the minute (`<date>T<hh>:<mm>Z`, the shape close-out writes `delivered:` in) reaches through
-# that minute's last second, so an act in the minute an end names is inside it. A waiver of the date form is placed
-# when its whole day falls on one side of each end. A line that cannot be
-# placed (a line that carries no time, a date form a window end falls inside, a move naming a row with no landing) is
-# not counted, and with either end set the line ends ` · unplaced=<n>`, so a windowed count never hides what it left
-# out. With no end set every line counts and the line keeps its open shape, so a run with no window reads as it always has.
-#
-# READ-ONLY and FAIL-SOFT: an absent source counts zero. It decides nothing; nothing reads it but close-out's card and
-# continuation, the release approval page and the goal that names landing-report (and a person).
+# THE WINDOW. `--since <ISO>` and `--until <ISO>` count a line whose time is after the start and at or before the end;
+# an absent end is open. An end written to the minute reaches through that minute. A waiver of the date form is placed
+# when its whole day falls on one side of each end. A line that cannot be placed is not counted, and with either end
+# set the line ends ` · unplaced=<n>`. Read-only; an absent source counts zero; it decides nothing.
 _HH_PLACE_AWK='
   function hh_iso(t) { return t ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9](:[0-9][0-9])?Z$/ }
   function hh_day(t) { return t ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ }
@@ -540,8 +460,7 @@ _HH_PLACE_AWK='
     return -1
   }
   function hh_take(t,   p) { p = hh_place(t); if (p < 0) HH_UNPLACED++; return p > 0 }
-  # a line placed against a landing l as well: inside only when inside the window and after l; with no landing to
-  # place it against it cannot be placed. With the window open every line counts, as hh_place says.
+  # a line placed against a landing l: inside only when inside the window and after l; with no landing, unplaced.
   function hh_after(t, l,   p) {
     p = hh_place(t)
     if ((HH_S == "" && HH_U == "") || p <= 0) return p
@@ -604,14 +523,11 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
   return 0
 }
 
-# THE WINDOW'S ENDS, FROM RECORDS. The measure runs from the last build landing to delivery: the start is the newest
-# landing the reader holds (its `landed` answer) of a row whose kind is build in the plan's table, the end the plan's
-# Step-9 `delivered:` time once the run reads closed (sitrep.sh `sitrep_delivered_at`), else now. A release approval
-# page ends nothing: what is done after the card, close-out's own acts among them, is inside the window. An end of whole minutes is printed as the
-# minute, the shape close-out writes, so the window reaches through it (_HH_PLACE_AWK).
+# The window runs from the newest landing of a build row (the reader's `landed`) to the plan's Step-9 `delivered:`
+# once the run reads closed (`sitrep_delivered_at`), else now. A release approval ends nothing.
 # hand_holds_window <landing record> <project root> <plan> -> `<since|-><TAB><row|-><TAB><until|-><TAB><delivered|now>`
 hand_holds_window() {
-  # its own reads split on blanks, whatever IFS the caller set around the substitution it is called in
+  # splits on blanks whatever IFS the caller set
   local rec="$1" root="$2" plan="$3" builds s="-" row="-" u="-" st=now e l IFS=$' \t\n'
   builds="$(units_rows "$plan" 2>/dev/null | awk -F'\t' '$3 == "build" { printf "%s ", $1 }')"
   if [ -n "$builds" ] && [ -f "$plan" ] && _lr_reader; then
@@ -630,10 +546,8 @@ hand_holds_window() {
   printf '%s\t%s\t%s\t%s\n' "${s:--}" "${row:--}" "${u:--}" "$st"
 }
 
-# hand_holds_verb <landing record> <project root> <plan> <since> <until> -> `landing-report --hand-holds`'s two lines:
-# the counts over the window, then the ends that bound it. With neither end named the ends are read from records
-# (hand_holds_window); before the run is delivered the window runs to now and says so, printing no end it has not
-# read from a record.
+# hand_holds_verb <landing record> <project root> <plan> <since> <until> -> the counts over the window, then the ends
+# that bound it, read from records (hand_holds_window) when neither is named; before delivery it runs to now and says so.
 hand_holds_verb() {
   local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s row u st sw uw no="hand-holds: not read — the run's facts could not be read"
   if [ -n "$since" ] || [ -n "$until" ]; then
@@ -653,10 +567,9 @@ hand_holds_verb() {
   return 0
 }
 
-# record_row_land <row> -> the record row of the run's plan ($PV_PLAN, $PV_REPO) landed, in a subshell of the tick's:
-# every check first (`deliver_check`, the registration a row's kind owes among them), then the one `published` event,
-# then the landing's writes (lib/line.sh `line_landing_writes`). Nothing refuses after the event. Exits 0 landed or
-# already landed, 2 refused with the reason on stderr, 1 not written.
+# record_row_land <row> -> the record row of $PV_PLAN landed, in a subshell of the tick: every check first
+# (`deliver_check`), then the one `published` event, then `line_landing_writes`. Nothing refuses after the event.
+# Exits 0 landed or already landed, 2 refused with the reason on stderr, 1 not written.
 record_row_land() {
   PV_ID="$1"; RL_WALK=""; ROW_WRITER=""
   plan_verb_id_ok "$PV_ID" || { die "REFUSED — '$(clean "$PV_ID")' is not one row id."; exit 2; }
@@ -671,26 +584,17 @@ record_row_land() {
   exit 0
 }
 
-# ---------------------------------------------------------------- the release entry's reviews, before the pull request
+# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`, close-out's renderer too)
+# and commits it where `part_target` says, so the branch the pull request is opened from carries it. In the release
+# order it refuses until `approved: release` is written, since its last lines are the release reply's waivers. The
+# judge holds the commit covered by its parent's check and approval while it is the fresh render (`proof_part_base`).
+# The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
+# the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
-# THE INTEGRATE ROW RENDERS THE ENTRY'S REVIEWS PART BEFORE IT OPENS ITS PULL REQUEST. `reviews-part <row>` renders the
-# release entry's `### The reviews` part from the plan (lib/line.sh `line_reviews_state`, close-out's renderer too) and
-# commits it under the checkout's own author where `part_target` says, the working branch when run from its checkout, so the
-# branch the pull request is opened from carries it, and the merge brings it to the integration branch. Its last lines are the release reply's waivers, so in the release
-# order it refuses until `approved: release` is written: a part rendered before the reply would miss them. The judge
-# holds the commit covered by the release check and the approval at its parent while it is the fresh render (lib/proof.sh
-# `proof_part_base`), so nothing is approved or checked again. The landing record gains
-# `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`, so no branch holds a commit the record does not
-# name. Nothing to render, or the part already listed: nothing is made, exit 0. The branch moves on this machine alone;
-# it leaves it by the person's push. The record row's landing refuses the integrate row while the part would still render.
-
-# THE PARTS RENDER IN THE CHECKOUT THE VERB RUNS FROM. A row's tree renders the part its own landing carries, so the
-# working branch takes it by that landing and never twice. `part_target <plan> <root>` sets PT_TREE (the checkout that
-# takes the commit, absolute), PT_BRANCH and PT_HEAD (the commit read and rendered on). The checkout's own top level,
-# a linked worktree included, on a branch of its own takes the part on that branch at its HEAD; the plan's working
-# branch moves only when that checkout holds it. A checkout on no branch, or on a protected one, can take no commit of
-# its own, so the part goes to the working branch as it always did: in the checkout holding it, else by the ref alone
-# in <root>. PT_HEAD empty, PT_SAID saying why, when there is no commit to read.
+# part_target <plan> <root> sets PT_TREE (the checkout taking the commit), PT_BRANCH and PT_HEAD: the checkout's own
+# branch when it is on one, so a row's tree carries the part by its landing; else (no branch, or a protected one) the
+# working branch, in the checkout holding it, else by the ref alone in <root>. PT_HEAD empty, PT_SAID saying why, when
+# there is no commit to read.
 PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
 part_target() {
   local plan="$1" root="$2" top br wb co
@@ -709,10 +613,9 @@ part_target() {
   [ -n "$PT_HEAD" ] || PT_SAID="the plan's working-branch ${wb:-(none named)} names no commit in $root"
   co="$(worktree_checkout_of "$root" "$wb")" && PT_TREE="$co" || PT_TREE="$root"
 }
-# part_land <kind> <part> <message> <reflog words> <tmp dir holding new> -> the rendered file committed on PT_BRANCH at
-# PT_HEAD, the branch moved in the checkout holding it, and the run's log naming the commit, branch and tree in a
-# `published` line with the part and the row that published it as by=. It carries no row=: a part is no row's landing.
-# <tmp dir> is removed. Every refusal exits, nothing moved before the move refuses.
+# part_land <kind> <part> <message> <reflog words> <tmp dir holding new> -> the file committed on PT_BRANCH at PT_HEAD,
+# the branch moved, and a `published` line with the part and by= (no row=: a part is no landing). <tmp dir> is removed.
+# Every refusal exits before the move.
 part_land() {
   local why
   why="$(line_reviews_checkout "$PT_TREE" "$PT_BRANCH")"
@@ -786,40 +689,20 @@ poker_verb_reviews_part() {
   exit 0
 }
 
-# ---------------------------------------------------------------- the run's pull request
-#
-# PUBLISH IS ONE COMMAND: `publish` pushes the bound run's working branch to `origin` and opens the pull request
-# against its integration branch through the host's command line tool, gh, then records the request in the run's log
-# as a published event of its own part, `part=pr url=<address> branch=<working> commit=<head pushed> base=<integration>
-# by=publish`, the fact `reader <plan> pr` answers.
-#
-# THE CONSENT IS THE RELEASE APPROVAL AT THE WORKING HEAD, checked before anything leaves the machine. No wall sees a
-# push or a gh call made inside this script, and the reserved table reads only a typed command, so this check is the
-# whole of the consent: the newest approval of release names the working head, or a head past which only prose landed,
-# by the two functions the step-8 advance asks (lib/proof.sh `proof_approved_head`, judge.sh `cur8_release_holds`).
-# Refused, exit 1, nothing pushed or called.
-#
-# THE SEAL, BEFORE THE CONSENT. The approval is a line of the run's log, and a line appended by hand reads as the
-# person's to every function that folds the log; only the seal (lib/seal.sh) tells the run the tool wrote from one
-# written around it. The commit gate would catch such a line at the next commit, after the branch is on origin, so the
-# bound run is compared with its seal here, before the approval is read, and judged by the gate's own function
-# (lib/walls.sh `wall_seal_words`): a changed run is refused, exit 1, and the gate's ask
-# `seal:changed` opened on the run's register, as hooks/bash-walls.sh does; a seal held past the wait is refused,
-# exit 2, to be run again. `none` and `nohome` are not compared, as the gate does not compare them. Unlike the gate,
-# which steps aside when the seal cannot be loaded, publish refuses then: no wall sees the push it makes.
-#
-# THE REQUEST IS TITLED AND WRITTEN: its title and its seven sections are `pr_title`'s and `pr_body`'s below, the
-# summary the orchestrator wrote checked against the facts before the push, and a refused summary exits 2 with nothing
-# pushed or opened.
-#
-# ONCE A HEAD. A request the log holds at this head, branch and base is published already: exit 0, no push, no call.
-# At a new head the branch is pushed and the request the log holds for the branch and base is kept, since a host's
-# request follows its branch: a new event at the new head, the same address, and no second create.
-#
-# A FAILED OUTWARD ACT IS THE PERSON'S TO SEE: no origin, no gh, a push refused or a request refused, each exits 4 with
-# the cause, records no request, and opens the ask `pr:<working branch>` on the run's register with the cause as its
-# prompt; it waits on the user (lib/owed.sh `ask_waits_on`'s default arm). A later publish that succeeds closes it.
-# Nothing here forces a push, sets an upstream, or touches the local integration branch.
+# publish pushes the bound run's working branch to `origin`, opens the pull request against its integration branch
+# with gh, and records `part=pr url=<address> branch=<working> commit=<head pushed> base=<integration> by=publish`
+# in the run's log (`reader <plan> pr`).
+# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`): no wall sees a
+# push made in this script, so this check is the whole of it. Refused, exit 1, nothing pushed.
+# The seal comes before the consent: a hand-appended approval reads as the person's to every fold, and the commit gate
+# would catch it only after the push. Judged by the gate's `wall_seal_words`: changed, exit 1 and `seal:changed`
+# opened; a seal held past the wait, exit 2. `none` and `nohome` are not compared. A seal that cannot be loaded
+# refuses, unlike at the gate.
+# The title and seven sections are `pr_title`'s and `pr_body`'s; a refused summary exits 2 before the push.
+# Once a head: a request the log holds at this head, branch and base exits 0. At a new head the branch is pushed and
+# the request kept (a host's request follows its branch): a new event, the same address.
+# A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
+# `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -939,20 +822,16 @@ poker_verb_publish() {
   exit 0
 }
 
-# ---------------------------------------------------------------- the pull request's description
-#
-# FACTS PRINTED, SUMMARY WRITTEN. The request's body is seven sections in one order. Summary, What changed and Upgrade
-# notes are the orchestrator's words, written in `pr-summary.md` beside the run's log; Testing, Review, Known limits and
-# Decision records are the run's facts, printed by `pr-facts` from the reader and never typed:
-#   Testing           the newest whole regression's suites green of those it ran, each suite by its last verdict, and
-#                     the Test design's criteria discharged of all (lib/reader.sh `reader_cells`)
+# The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
+# `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
+#   Testing           the newest whole regression's suites green of those it ran, and the Test design's criteria
+#                     discharged of all (`reader_cells`)
 #   Review            each question's newest review proof or waiver
-#   Known limits      each open deferral's stated sentence, the release entry's own reading (`known_limits_part`)
-#   Decision records  each ADR whose `wave:` is the run's, the register's own reading (sitrep.sh `decisions_all`)
-# A count is written `<n> of <m>`, the one shape a summary's numbers are held to: publish refuses a summary stating a
-# count the facts do not, one with a written section missing or empty, and one with a heading of its own, before the
-# push. The title is `<project> <release>: <the plan's title>`, the project the root's name and the plan's title its
-# first heading, its run's name and any `<project> <release>: ` it opens with taken off.
+#   Known limits      each open deferral's stated sentence (`known_limits_part`)
+#   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
+# A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
+# section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
+# the plan's first heading with its run's name and any such prefix taken off.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 pr_facts() {  # <plan> <docs root> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
   local plan="$1" vd cells rv kl slug adr rc t c
@@ -1013,23 +892,12 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# ---------------------------------------------------------------- the release entry's Known limits, from the deferrals
-#
-# THE ENTRY'S KNOWN LIMITS ARE THE RUN'S DEFERRALS. `known-limits-part <row>` renders the release entry's
-# `### Known limits` from the run's deferrals: one bullet per open deferral (lib/proof.sh `proof_findings_owed` rating it
-# `defer`), its stated sentence (lib/proof.sh `proof_finding_stated`, unescaped), in the order the run deferred them. That is the
-# release check's own reading of the deferrals (tests/lib/release-check.sh `lim_check`), so every sentence the check
-# looks for stands in the part it scans. The part replaces the entry's own (its heading to the next heading; a doubled
-# heading is one part), else goes in before `### The landing numbers`, else at the entry's end (lib/line.sh
-# `line_entry_part`, the one rule that places a part of an entry), and nothing else in
-# the file changes. It is committed under the checkout's own author through the reviews part's commit path (`part_target`,
-# `part_land`): in a row's tree on its branch, which its landing carries to the working branch the check judges, or on
-# the working branch from its checkout, and the landing record gains
-# `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`.
-# The rows that render it are the entry's own, the doc row that writes it and the integrate row that carries it, while
-# pending or active. A deferral with no sentence is refused, naming the verb that states it: the check refuses a part
-# without it. Nothing owed, or the part already as rendered: nothing is made, exit 0. The branch moves on this machine
-# alone; it leaves it by the person's push. Nothing records a stated assumption, so the deferrals are the whole part.
+# known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
+# one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
+# reading (`lim_check`). The part is placed by `line_entry_part` and committed through `part_target` and `part_land`;
+# the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
+# own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
+# naming the verb that states it. Nothing owed, or already rendered: exit 0.
 KL_UNSTATED=""
 known_limits_part() {  # <plan> -> the part, heading to its closing blank line; nothing when no deferral is owed.
   # rc 1, KL_UNSTATED naming it, at the first open deferral that states no sentence; rc 2 when the run's facts cannot
@@ -1119,15 +987,11 @@ poker_verb_known_limits_part() {
   exit 0
 }
 
-# ---------------------------------------------------------------- the release note
-#
-# A RELEASE ENTRY'S NUMBERS ARE RENDERED, NEVER TYPED. `release-note [--at <commit>] [--on <instant>] [<plan>]` prints
-# the entry's `### The landing numbers` block as CHANGELOG.md carries it: one line naming the head and the instant,
-# then `landing_report`'s line and rows in a fence. The report is folded over the run's lines written at or before
-# the instant (a line's `at=`; a line with none is kept), so a block rendered for a head and an instant is the same
-# block whenever it is rendered for them again, and nothing recorded later is in it. The head is the plan's working
-# branch's (lib/proof.sh `proof_branch_head`), else the checkout's, or the commit --at names; the instant is now, or
-# --on's. The release check renders the block again for the head and instant an entry names and holds the entry to it.
+# release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
+# naming the head and the instant, then `landing_report`'s line and rows in a fence, folded over the lines written at
+# or before the instant (a line with none is kept), so a block renders the same whenever it is rendered again. The
+# head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
+# release check renders it again and holds the entry to it.
   poker_verb_release_note() {
     local at="" on="" arg="" plan root head body
     local use="release-note takes --at <commit> and --on <YYYY-MM-DDTHH:MM:SSZ> at most once each, and at most one plan."
