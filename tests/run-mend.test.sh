@@ -20,10 +20,13 @@
 #             bind event is sealed by the appender; an Edit seals and does not
 #             bind; an Edit denied at the before-arm, or admitted there with its tool never run, leaves the
 #             seal as it was; an after-arm whose seal cannot be had still exits 0 and says so.
-#   §BOUND    the bound plan removed, renamed or moved while its run stands: the commit is refused, the plan
-#             named gone, with no ask and no person.
+#   §BOUND    the bound plan removed, renamed, moved or its folder moved while its run's log stands open: the
+#             commit is refused, the plan named gone with its approved copy, no ask and no person; closed, admitted.
 #   §MARKER   the engaged file removed or made a link lifts no wall (a commit, a push to main), and
 #             rewritten to no plan, no plan line or a decoy moves no judging off the bound run.
+#   §IN-SHAPE  a plan in shape reworded from the shell: the commit and the advance go through, no ask opened.
+#   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and publish are refused naming the part
+#             and the id, no ask opened; repaired, each goes on.
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
 #   §KEPT     the kept place, the kept facts, then both, rewritten by hand to read delivered with plan,
 #             log and binding untouched: the commit's refusal is the one before, word for word.
@@ -378,7 +381,7 @@ G="$SB/gate"
 world() {
   rm -rf "$G"; mkdir -p "$G/.bionic/tmp"; git -C "$G" init -q
   git -C "$G" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed; git -C "$G" checkout -q -b wave/01-fixture
-  GP="$(plan_fixture --current "${1:-5}" "$G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"; GL="$(plan_fixture_log "$GP")"
+  GP="$(plan_fixture --current "${1:-5}" "$G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave "${@:2}")"; GL="$(plan_fixture_log "$GP")"
   : > "$G/.bionic/tmp/engaged-$SID.state"; bound_marker "$G" "$SID" "$GP"; GM="$G/.bionic/tmp/engaged-$SID.state"
 }
 gate() {
@@ -395,7 +398,7 @@ gated() {
 REF="bionic: commit refused —"
 OWED="$REF a fact this step owes is missing (record each fact named)"
 PUSH="bionic: push refused — main is a protected branch here (push from your own terminal)"
-PG="$REF the run's plan is gone (put the plan back)"
+PG="$REF the run's plan is gone (restore it from its approved copy)"
 
 tool() {
   local in
@@ -411,6 +414,12 @@ gated "the run as sealed" "$OWED" ':'
 gated "the plan removed" "$PG" 'rm "$GP"'
 gated "the plan renamed off .plan.md" "$PG" 'mv "$GP" "${GP%.plan.md}.md"'
 gated "the plan moved to another folder" "$PG" 'mkdir -p "$G/.bionic/docs/plans/epic-y"; mv "$GP" "$G/.bionic/docs/plans/epic-y/"'
+gated "its folder moved whole" "$PG" 'mv "$G/.bionic/docs/plans/epic-x" "$G/.bionic/docs/epic-x"'
+expect_contains "the refusal says no approved copy is kept" "Approved copy:  none is kept" "$(cat "$SB/gate.err")"
+world; AC="$G/.git/bionic-seal/wave-x.plan.md.$(cksum < "$GP" | cut -d' ' -f1).approved"; mkdir -p "${AC%/*}"; cp "$GP" "$AC"; rm "$GP"; gate "git commit -m x"
+expect_eq "with an approved copy kept, the refusal names it" "$PG|Approved copy:  $AC" "$GLINE|$(/usr/bin/grep '^Approved copy:' "$SB/gate.err")"
+world; printf 'run/v1|ev=step|n=9|at=2026-10-04T00:10:00Z\n' >> "$GL"; rm "$GP"; gate "git commit -m x"
+expect_eq "a gone plan whose log reads delivered is a closed run's: admitted, and said" "0|evidence-gate: bound plan closed — $GP; this session has no open run" "$GRC|$GLINE"
 
 section "MARKER"
 gated "the engaged file removed: a commit" "$OWED" 'rm "$GM"'
@@ -423,6 +432,44 @@ DECOY='DP="$(plan_fixture --current 4 "$G/.bionic/docs/plans/epic-y/wave-y.plan.
 world; eval "$DECOY"; bound_marker "$G" "$SID" "$DP"; gate "git commit -m x"
 expect_status "control: a session bound to the decoy at step 4 has its commit admitted" 0 "$GRC"
 gated "to a decoy plan at step 4" "$OWED" "$DECOY"'; printf "plan=%s\n" "$DP" > "$GM"'
+
+ROW='| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |'
+pk() { PKO="$(cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1)"; PKRC=$?; }
+asks() { printf '%s|%s' "$(/usr/bin/grep -c '|ev=step|' "$GL")" "$(/usr/bin/grep -c '|ev=ask|' "$GL")"; }
+dup() { awk '{ print } /^\| T1 \|/ { print }' "$GP" > "$GP.t" && cat "$GP.t" > "$GP" && rm "$GP.t"; }
+undup() { awk '!(/^\| T1 \|/ && n++)' "$GP" > "$GP.t" && cat "$GP.t" > "$GP" && rm "$GP.t"; }
+NOIB="the plan's header names no integration-branch:"
+
+section "IN-SHAPE"
+# fails-when: a gate holds or refuses a plan edited from the shell that is in shape, or opens an ask for it.
+world 4 "$ROW"; sed -i.bak 's/the first build/reworded from the shell/' "$GP"; rm -f "$GP.bak"
+expect_eq "control: the Tasks cell reads reworded on disk" 1 "$(/usr/bin/grep -c '^| T1 | 4 | build | reworded from the shell |' "$GP")"
+gate "git commit -m x"
+expect_status "the commit goes through" 0 "$GRC"
+pk current 4b
+expect_eq "the advance to 4b goes through, its step line written and no ask" "0|5|0" "$PKRC|$(asks)"
+
+section "SHAPE"
+# fails-when: a gate admits a plan whose Tasks table is out of shape on disk, or opens an ask for it.
+world 4 "$ROW"; dup
+expect_eq "control: the plan holds T1 twice" 2 "$(/usr/bin/grep -c '^| T1 |' "$GP")"
+gate "git commit -m x"
+expect_eq "the commit is refused, naming the part" "2|$REF the plan is out of shape: tasks-invalid (repair each part named)" "$GRC|$GLINE"
+expect_contains "and the id" "tasks-invalid: T1: duplicate id" "$(cat "$SB/gate.err")"
+pk current 4b
+expect_eq "the advance to 4b is refused" 1 "$PKRC"
+expect_contains "naming the part and the id" "tasks-invalid: T1: duplicate id" "$PKO"
+pk publish
+expect_eq "publish is refused" 2 "$PKRC"
+expect_contains "naming the part and the id" "tasks-invalid: T1: duplicate id" "$PKO"
+expect_eq "no step written and no ask opened" "4|0" "$(asks)"
+undup; gate "git commit -m x"
+expect_status "repaired, the commit goes through" 0 "$GRC"
+pk current 4b
+expect_eq "and the advance" "0|5|0" "$PKRC|$(asks)"
+pk publish
+expect_contains "and publish reads on to the header" "$NOIB" "$PKO"
+expect_absent "past the shape" "tasks-invalid" "$PKO"
 
 section "TOOLS"
 gated "a Write of the engaged file to no plan" "$OWED" 'tool Write "$GM" "plan=none"'

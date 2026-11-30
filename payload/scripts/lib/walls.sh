@@ -1207,6 +1207,23 @@ Fix: restore read access (for example: chmod u+r on the plan, u+rx on its folder
   refuse exit2 commit "the bound plan cannot be read" "restore read access to the plan" "$_eg_detail"
 }
 
+# _eg_refuse_shape -> the refusal for _eg_f, plan_shape_faults' lines: a gone plan names its approved copy; any other
+# fault names each rule and part.
+_eg_refuse_shape() {
+  case "$_eg_f" in gone$'\t'*)
+    refuse exit2 commit "the run's plan is gone" "restore it from its approved copy" \
+"The run this session is bound to stands, and its plan is not on disk, so this commit cannot be judged.
+Plan:           $PLAN
+Approved copy:  ${_eg_f#gone$'\t'}" ;;
+  esac
+  refuse exit2 commit "the plan is out of shape: $(printf '%s\n' "$_eg_f" | awk -F'\t' '!s[$1]++ { printf "%s%s", c, $1; c = ", " }')" \
+    "repair each part named" "The plan as it stands on disk breaks the rules its write is held to:
+${_eg_f//$'\t'/: }
+Plan: $PLAN
+Fix: repair each part named, then commit again."
+}
+[ "$EG_VERDICT" != bound-closed ] || [ -e "$PLAN" ] || ! _eg_f="$(plan_shape_faults "$PLAN")" || _eg_refuse_shape
+
 # The announcement, once per call; a report, never a refusal or an exit.
 case "$EG_VERDICT" in
   fallback)
@@ -1345,13 +1362,10 @@ _eg_v15_refuse() {
 Plan: $PLAN
 Fix: record each fact named, in the run's log or the plan's header as it says, then commit again."
 }
-if _eg_f="$(plan_read_faults "$PLAN")"; then
-  refuse exit2 commit "this plan holds what version 15 does not" "remove each part named" \
-"canonical-sdlc plan declares canonical_sdlc_version: 15, and version 15 has no place for:
-${_eg_f}
-Plan: $PLAN
-Fix: remove each part named; a version-15 run's state is read from its log, not from its plan."
-fi
+#   A dry commit judges after the release on the record of the plan its copy was made from.
+_eg_origin=""
+[ "${BIONIC_DEBTS_PLAN:-}" != "$PLAN" ] || _eg_origin="${BIONIC_DEBTS_ORIGIN:-}"
+! _eg_f="$(plan_shape_faults "$PLAN" "$_eg_origin")" || _eg_refuse_shape
 
 # A rigor: that names no level is refused as the plan-write hook refuses it; an absent key is not this gate.
 # [WALL: tests/canonical-sdlc-evidence-gate-2.test.sh]
@@ -2350,7 +2364,7 @@ validate_dispatch_ledger() {
   [ "$(rigor_level "$RIGOR")" = double ] || return 0
   [ "$MULTI_AGENT" = "true" ] || return 0
 
-  local rows id violations findings _eg_origin
+  local rows id findings
   #   Presence is asked of the section (plan_read_heading), not of the table, so a prose line under it satisfies.
   if ! plan_read_heading "$PLAN" Tasks >/dev/null; then
     _eg_detail="canonical-sdlc double multi_agent ${SCALE} plan has no '## Tasks' dispatched-task ledger section.
@@ -2360,18 +2374,6 @@ Fix: add a '## Tasks' section (a header plus a 'none dispatched' line is fine); 
   fi
   rows="$(units_rows "$PLAN")" || return 0
   [ -n "$rows" ] || return 0
-  #   A dry commit judges after the release on the record of the plan its copy was made from.
-  # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-  _eg_origin=""
-  [ "${BIONIC_DEBTS_PLAN:-}" != "$PLAN" ] || _eg_origin="${BIONIC_DEBTS_ORIGIN:-}"
-  violations="$(units_validate "$PLAN" "$_eg_origin")" || true
-  if [ -n "$violations" ]; then
-    _eg_detail="canonical-sdlc double multi_agent ${SCALE} plan's '## Tasks' table breaks the Task invariants:
-${violations}
-Plan: $PLAN
-Fix: repair each row named above; the columns are $(units_columns 1)"
-    refuse exit2 commit "that dispatched task's row is invalid" "fix the row the detail names" "$_eg_detail"
-  fi
   # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
   findings="$(units_findings "$PLAN" "$(_eg_roster_path)")"
   for id in $(printf '%s\n' "$findings" | awk '$1 == "evidence" { print $2 }'); do
@@ -3736,11 +3738,3 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
-# wall_plan_gone -> 2, the commit refused: the plan of the run this session is bound to is not on disk while the run
-# stands. It reads BIONIC_BOUND_PLAN.
-wall_plan_gone() {  # <event> -> 2 block
-  fold_block exit2 commit "the run's plan is gone" "put the plan back" \
-"The run this session is bound to stands, and its plan is not on disk, so this commit cannot be judged.
-Plan:  ${BIONIC_BOUND_PLAN:-}"
-  return 2
-}

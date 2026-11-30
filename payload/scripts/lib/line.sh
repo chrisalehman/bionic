@@ -936,9 +936,15 @@ line_settled_by() {
 # of the batch is published at it, in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent first="" rows r
-  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg=""
+  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" && branch="$(_line_branch "$plan")" \
     || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
+  # 0. The plan in shape as it stands on disk (else 2).
+  if bionic_need plan-read.sh plan_shape_faults && shape="$(plan_shape_faults "$plan")"; then
+    shape="${shape//$'\t'/: }"
+    _wt_refuse "plan-out-of-shape row=${row} plan=${plan} — the plan breaks the rules its write is held to, so nothing is published: ${shape//$'\n'/ · }; repair each part named, then say ready again"
+    return 2
+  fi
   lk="$(_line_lock_dir "$rec")"
   mkdir -p "${rec%/*}" 2>/dev/null
   _line_lock_take "$lk" "$row" || return $?

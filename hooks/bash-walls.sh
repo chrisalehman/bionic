@@ -4,7 +4,7 @@
 #
 #     any block is a block · all reasons print · blocks before advisories
 #
-# The walls are independent, so their order decides only how a refusal reads; all run.
+# The walls are independent: their order decides only how a refusal reads.
 # The command is read before the library, so a broken install still admits its repairs.
 # FAIL-CLOSED: without the library every command but the four repairs is refused, since
 # protect-main guards a push in every project. `BIONIC_LIB_WANT` is what the closed walls
@@ -63,8 +63,7 @@ fi
 # The context values, once for every wall, adopting BIONIC_INPUT since stdin is spent.
 bionic_context 2>/dev/null || exit 0
 
-# The bound plan, read once. An unengaged session resolves the binding home here, for the
-# readers after it.
+# The bound plan, read once; an unengaged session resolves the binding home here.
 [ "$BIONIC_ENGAGED" = 1 ] || { _run_seal && seal_binding_warm "$BIONIC_ROOT"; } >/dev/null 2>&1 || :
 BIONIC_BOUND_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_BOUND_PLAN=""
 
@@ -81,16 +80,6 @@ bw_open_asks() {
   done <<< "$BIONIC_WALL_OWED"
   owed_unheard >&2 || :
 }
-
-# A BOUND PLAN GONE while its seal stands is refused, as the evidence gate admits it; a close lifts the seal first.
-case "$COMMAND" in
-  *commit*)
-    if [ -n "$BIONIC_BOUND_PLAN" ] && [ ! -e "$BIONIC_BOUND_PLAN" ] && git_argv_has_sub "$COMMAND" commit \
-       && ! eg_commit_outside_root && _run_seal && seal_stands "$BIONIC_BOUND_PLAN"; then
-      EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-      bionic_fold "$EVENT" wall_plan_gone; exit $?
-    fi ;;
-esac
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
 # a command whose effects (`cmd_effects`) write or delete there is refused, each path

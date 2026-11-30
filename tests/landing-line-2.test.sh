@@ -1048,6 +1048,23 @@ wait_for 30 rp_stopped
 expect_eq "(rp5) the drainer recorded its start and its stop" "start: stop:idle" \
   "$(ll_ev "$RK" drain | while IFS= read -r v; do printf '%s:%s ' "$(ll_field "$v" state)" "$(ll_field "$v" why)"; done | sed 's/ $//')"
 
+section "§SHAPE-LAND: the landing reads the plan's shape from disk: out of shape it refuses by name, in shape it publishes"
+# fails-when: line_publish lands a plan whose Tasks table is out of shape on disk, or refuses one in shape reworded from the shell.
+SL="$(ll_world)"; SLP="$(ll_plan "$SL")"; SLL="$(ll_log "$SL")"
+HS="$(ll_head "$SL")"; ll_ready "$SL" T1 "$(ll_carrier)" >/dev/null; KS="$(ll_cand "$SL" T1 "$HS")"; ll_green "$SL" T1 "$KS"
+awk '{ print } /^\| T1 \|/ { print }' "$SLP" > "$SLP.t" && cat "$SLP.t" > "$SLP" && rm "$SLP.t"
+ll_pub "$SL" T1
+expect_eq "(sl1) a duplicate Tasks id from the shell: refused at rc 2, the branch unmoved" "2:$HS" "$LL_RC:$(ll_head "$SL")"
+expect_contains "(sl2) …naming the part and the id" "tasks-invalid: T1: duplicate id" "$LL_OUT"
+expect_eq "(sl3) …its ready logged, nothing published and no ask opened" "1|0|0" \
+  "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$SLL")|$(/usr/bin/grep -c '^run/v1|ev=published|' "$SLL")|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$SLL")"
+awk '!(/^\| T1 \|/ && n++)' "$SLP" | sed 's/| row one |/| row one, reworded from the shell |/' > "$SLP.t" && cat "$SLP.t" > "$SLP" && rm "$SLP.t"
+expect_eq "(sl4) control: repaired, T1 is one row reworded on disk" 1 "$(/usr/bin/grep -c '^| T1 | 4 | build | row one, reworded from the shell |' "$SLP")"
+ll_pub "$SL" T1
+expect_eq "(sl5) the plan in shape, reworded from the shell: it publishes at rc 0" "0:$KS" "$LL_RC:$(ll_head "$SL")"
+expect_eq "(sl6) …its publish logged, and no ask opened" "1|0" \
+  "$(/usr/bin/grep -c '^run/v1|ev=published|row=T1|' "$SLL")|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$SLL")"
+
 section "§NO-HOLD: a run changed by hand holds no landing: it publishes, the release check run once (AC-11.8)"
 # fails-when: the landing holds a run that does not match its seal, so it answers HELD at rc 4, opens an ask and runs the release check again.
 NH="$(ll_world)"; NHP="$(ll_plan "$NH")"; NHL="$(ll_log "$NH")"; NHC="$WORLD_ROOT/nh.count"; : > "$NHC"
