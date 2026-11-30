@@ -1,26 +1,18 @@
 #!/bin/bash
 # tests/binding.test.sh — payload/scripts/lib/binding.sh: WHICH refusal, not just that there was one.
 #
-# WHAT IT OWNS. `bind_plan` has five refusal causes and one exit status for all of them,
-# so every caller that wanted to say why had to re-derive the reason from the filesystem
-# afterwards — hooks/session-poker.sh:3203 does exactly that, in a comment that calls the
-# re-derivation "POSITIONAL". The PostToolUse bind arm cannot re-derive anything: by the
-# time it is running the tool has already written the file, and the reason it declined is
-# the only thing the operator wants. So the library names the refusal in `BIND_REFUSAL`,
-# and this suite is what keeps the five names distinct and attached to the right cause.
+# `bind_plan` has five refusal causes and one exit status for all of them, so a caller that wants to say why would have
+# to re-derive the reason from the filesystem afterwards. The PostToolUse bind arm cannot: the tool has already written
+# the file, and the reason it declined is the only thing the operator wants. So the library names the refusal in
+# `BIND_REFUSAL`, and this suite keeps the five names distinct and attached to the right cause.
 #
-# WHY A VARIABLE AND NOT FIVE EXIT CODES (A-T3.1, and the reason it is written down here
-# rather than only in the wave record). Two files outside this task's scope read the
-# status numerically and would invert on a widened set:
-#   - tests/engage.test.sh §E8 (f)(g)(g2)(h) pins `exit 1` for four of the five causes;
-#   - hooks/session-poker.sh:3199 reads `BIND_RC -ge 2` as "the marker write failed",
-#     so any code above 2 would report a valid refusal as a broken tree.
-# The status contract is therefore unchanged — 0 written · 1 refused · 2 write failed —
-# and the distinction rides beside it. AC-2.2's eval reads "four distinct codes/messages".
+# A variable and not five exit codes: tests/engage.test.sh §E8 (f)(g)(g2)(h) pins `exit 1` for four of the five causes,
+# and hooks/session-poker.sh reads `BIND_RC -ge 2` as "the marker write failed", so a code above 2 would report a valid
+# refusal as a broken tree. The status contract is unchanged — 0 written · 1 refused · 2 write failed — and the
+# distinction rides beside it.
 #
-# HERMETIC. Every root is a fixture under one mktemp sandbox; HOME is redirected into it
-# and the library is sourced in a CHILD shell per row, so no row can be answered by state
-# an earlier row left in this one.
+# HERMETIC: every root is a fixture under one mktemp sandbox with HOME redirected into it, and the library is sourced
+# in a child shell per row, so no row is answered by state an earlier row left.
 #
 # Usage: bash tests/binding.test.sh
 
@@ -47,10 +39,9 @@ SID="5e4d3c2b-1a09-4876-9b5c-4d3e2f1a0b9c"
 
 # the driver
 #
-# `set -u` inside the child on purpose: every caller of bind_plan is a hook that runs
-# under it, and an unbound `BIND_REFUSAL` there would take the hook down at the line that
-# reads the reason. The child prints the status and the reason on one line so a row reads
-# both from one call and cannot pair a status with another call's reason.
+# `set -u` inside the child on purpose: every caller of bind_plan is a hook that runs under it, and an unbound
+# `BIND_REFUSAL` there would take the hook down at the line that reads the reason. The child prints status and reason
+# on one line so a row cannot pair a status with another call's reason.
 BIND_ST=0; BIND_WHY=""; BIND_ERR=""
 call_bind() {  # <root> <sid> <plan|none> -> sets BIND_ST / BIND_WHY / BIND_ERR
   local out
@@ -62,9 +53,8 @@ call_bind() {  # <root> <sid> <plan|none> -> sets BIND_ST / BIND_WHY / BIND_ERR
       bind_plan "$3" "$4" "$5" || rc=$?
       printf "%s|%s|" "$rc" "${BIND_REFUSAL:-}"
     ' _ "$RUNLIB" "$BINDLIB" "$1" "$2" "$3" 2>"$SANDBOX/.err")
-  # ONE LINE, TWO FIELDS, AND A TRAILING DELIMITER. Command substitution eats trailing
-  # newlines, so a two-LINE answer whose second field is empty collapses into one line and
-  # both fields read as the status — the shape that makes a RED row look green.
+  # One line, two fields, a trailing delimiter: command substitution eats trailing newlines, so a two-line answer whose
+  # second field is empty would collapse and both fields read as the status, making a red row look green.
   BIND_ST="${out%%|*}"
   BIND_WHY="${out#*|}"; BIND_WHY="${BIND_WHY%|}"
   BIND_ERR=$(cat "$SANDBOX/.err" 2>/dev/null)
@@ -96,13 +86,13 @@ section "2 — the five refusal causes are told apart (AC-2.2)"
 R1="$(make_repo r1)"
 P1="$R1/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
 
-# (a) :78 — the sid the reader refuses is the sid the writer refuses.
+# (a) the sid the reader refuses is the sid the writer refuses.
 call_bind "$R1" "a b" "$P1"
 expect_eq "a misshapen sid refuses (exit 1)" "1" "$BIND_ST"
 expect_eq "…and names the sid" "sid" "$BIND_WHY"
 WHY_SID="$BIND_WHY"
 
-# (b) :89 — `.bionic` or `.bionic/tmp` on the marker's own path is a symlink.
+# (b) `.bionic` or `.bionic/tmp` on the marker's own path is a symlink.
 R2="$(make_repo r2)"
 P2="$R2/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
 mv "$R2/.bionic/tmp" "$SANDBOX/elsewhere-tmp"
@@ -117,7 +107,7 @@ rm -f "$R2/.bionic/tmp"; mv "$SANDBOX/elsewhere-tmp" "$R2/.bionic/tmp"
 call_bind "$R2" "$SID" "$P2"
 expect_eq "…paired: with the link undone the same call writes (exit 0)" "0" "$BIND_ST"
 
-# (c) :95 — the marker file itself is a symlink.
+# (c) the marker file itself is a symlink.
 R3="$(make_repo r3)"
 P3="$R3/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
 printf 'plan=none\nengaged_at=2016-01-01T00:00:00Z\n' > "$SANDBOX/decoy.state"
@@ -131,7 +121,7 @@ rm -f "$(marker_of "$R3")"
 call_bind "$R3" "$SID" "$P3"
 expect_eq "…paired: with the link removed the same call writes (exit 0)" "0" "$BIND_ST"
 
-# (d) :110 — the plan path does not resolve at all (relative, or a directory that is gone).
+# (d) the plan path does not resolve at all (relative, or a directory that is gone).
 call_bind "$R1" "$SID" ".bionic/docs/plans/epic-01-demo/wave-01.plan.md"
 expect_eq "a relative plan path refuses (exit 1)" "1" "$BIND_ST"
 expect_eq "…and names the resolution" "unresolvable" "$BIND_WHY"
@@ -139,7 +129,7 @@ WHY_RES="$BIND_WHY"
 call_bind "$R1" "$SID" "$R1/.bionic/docs/plans/no-such-epic/wave-01.plan.md"
 expect_eq "…and so does a path whose directory does not exist" "unresolvable" "$BIND_WHY"
 
-# (e) :117 — the path resolves, and is simply not a member of the open-run set.
+# (e) the path resolves, and is simply not a member of the open-run set.
 CLOSED="$R1/.bionic/docs/plans/epic-01-demo/wave-09-closed.plan.md"
 page15 "$CLOSED" 9
 call_bind "$R1" "$SID" "$CLOSED"
@@ -156,8 +146,8 @@ expect_eq "…and so does a file under plans/ carrying neither a state section n
 call_bind "$R1" "$SID" "$P1"
 expect_eq "…paired: the root's open plan on the same fixture is accepted (exit 0)" "0" "$BIND_ST"
 
-# (f) THE POINT OF THE WHOLE SECTION: no two causes answer the same word. A set built
-# from the five and counted is the assertion — a pair that collided would shrink it.
+# (f) The point of the section: no two causes answer the same word; a set built from the five and counted is the
+# assertion, since a collision would shrink it.
 DISTINCT=$(printf '%s\n' "$WHY_SID" "$WHY_DIR" "$WHY_LINK" "$WHY_RES" "$WHY_SET" | sort -u | wc -l | tr -d ' ')
 expect_eq "the five refusal causes answer five distinct names" "5" "$DISTINCT"
 expect_eq "…and none of them is empty" "0" \
@@ -165,9 +155,8 @@ expect_eq "…and none of them is empty" "0" \
 
 section "3 — a broken tree is still a different answer from a refusal"
 #
-# Exit 2 is the write failing, not the caller being wrong, and hooks/session-poker.sh
-# reads `-ge 2` as exactly that. The reason still gets a name so an operator is not left
-# guessing which of the two happened.
+# Exit 2 is the write failing, not the caller being wrong (hooks/session-poker.sh reads `-ge 2` as exactly that); the
+# reason still gets a name so an operator is not left guessing.
 
 R5="$(make_repo r5)"
 P5="$R5/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
@@ -182,10 +171,9 @@ expect_eq "…paired: with the obstruction gone the same call writes (exit 0)" "
 
 section "5 — bind_holders: which OTHER sessions' markers name a plan (wave-23 T13, critic C-3)"
 #
-# The reader engagement asks before it guesses a binding (hooks/engage.sh, THE HELD RUN).
-# Liveness is the caller's (the sweeper's predicate); this pins only the marker read: the
-# other session's binding is found, the caller's own is not, the four "no binding" shapes
-# name nothing, a symlinked marker is never followed, and two spellings of one plan agree.
+# The reader engagement asks before it guesses a binding (hooks/engage.sh). Liveness is the caller's; this pins only
+# the marker read: the other session's binding is found, the caller's own is not, the four "no binding" shapes name
+# nothing, a symlinked marker is never followed, and two spellings of one plan agree.
 HOLD_ST=0; HOLD_IDS=""
 call_holders() {  # <root> <sid> <plan> -> sets HOLD_ST / HOLD_IDS
   local out

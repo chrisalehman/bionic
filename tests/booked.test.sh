@@ -1,12 +1,11 @@
 #!/bin/bash
 # tests/booked.test.sh — THE DETACHED SHIM.
 #
-# WHAT IT COVERS. `payload/scripts/booked.sh --detach` forks its whole tail (ask → run → end →
-# stamp) into a session of its own, so a run outlives the call that started it. The caller prints
-# one line, `booked: started pid=<pid> log=<path> run=<id>`, and exits 0. These rows kill the
-# CALLER's whole process group with SIGKILL, which runs no trap, and then read what the run left
-# behind: a log whose last line is `rc=<n>`, the `.pid` written at start, the stamp in the tree's
-# own git dir, the gate's request ended by the run itself, and the run record on the roster.
+# `payload/scripts/booked.sh --detach` forks its whole tail (ask → run → end → stamp) into a session of its own, so a
+# run outlives the call that started it. The caller prints one line, `booked: started pid=<pid> log=<path> run=<id>`,
+# and exits 0. These rows kill the caller's whole process group with SIGKILL, which runs no trap, and then read what
+# the run left behind: a log whose last line is `rc=<n>`, the `.pid` written at start, the stamp in the tree's own git
+# dir, the gate's request ended by the run itself, and the run record on the roster.
 #
 #   §DETACH  the run survives its caller's group and ends `rc=<n>`; its
 #            place is held by the detached pid until the end; the stamp, the end and the roster
@@ -29,20 +28,19 @@
 #
 # The gate (gate.test.sh, slots.test.sh) owns the foreground shim; nothing here re-proves it.
 #
-# FIXTURE FIDELITY ("Fixture fidelity", .claude/rules/test-harness.md). The caller is a real
-# process group leader killed by a real SIGKILL to the whole group, the shape a harness gives a
-# Bash call and takes away at a /clear; the detached side is the real shim under the real perl;
-# the tree is a real git worktree with the `.bionic` link spawn-worktree plants; the roster is
-# world.sh's, written by the real roster_row. SYNTHESIZED: the commands run (a mark, a hold on a
-# go-file, an `exit 3`), which stand for a suite and pin nothing a suite would change.
+# FIXTURE FIDELITY (.claude/rules/test-harness.md): the caller is a real process group leader killed by a real SIGKILL
+# to the whole group, the shape a harness gives a Bash call and takes away at a /clear; the detached side is the real
+# shim under the real perl; the tree is a real git worktree with the `.bionic` link spawn-worktree plants; the roster
+# is world.sh's, written by the real roster_row. Synthesized: the commands run (a mark, a hold on a go-file, an
+# `exit 3`), which stand for a suite.
 #
-# ANTI-VACUITY ("Anti-vacuity"). DT.0 is the control the whole section stands on: the same kill
-# over a command left in the caller's group takes the command with it, so a later rc line is a
-# run that escaped, not a kill that missed. Every empty readback (DT.0, DT.9, DT.23) sits beside
-# a positive on the same file (DT.0a, DT.9b, DT.18).
+# ANTI-VACUITY: DT.0 is the control the whole section stands on: the same kill over a command left in the caller's
+# group takes the command with it, so a later rc line is a run that escaped, not a kill that missed. Every empty
+# readback (DT.0, DT.9, DT.23) sits beside a positive on the same file (DT.0a, DT.9b, DT.18).
 #
-# HERMETIC. Every run happens in the model world (tests/lib/world.sh): its own gate store, its own
-# fixture repository with row trees T1 and T2 and a roster naming wx-T1 and wx-T2 under WORLD_SID.
+# HERMETIC: every run happens in the model world (tests/lib/world.sh): its own gate store, its own fixture repository
+# with row trees T1 and T2 and a roster naming wx-T1 and wx-T2 under WORLD_SID.
+#
 #
 # Usage: bash tests/booked.test.sh
 
@@ -78,9 +76,8 @@ bk_grep() { grep -q "$1" "$2"; }
 bk_last_rc() { tail -n 1 "$1" 2>/dev/null | grep -q '^rc=[0-9][0-9]*$'; }
 bk_dead() { ! kill -0 "$1"; }
 
-# bk_caller <name> <dir> <booked args...> — THE CALLER, in a process group of its own (`set -m`),
-# as a harness Bash call is: it runs the shim, then lingers, so the kill below lands on a live
-# caller and not on one that already left. Sets BK_PG to the group's id; its output goes to
+# bk_caller <name> <dir> <booked args...> — the caller, in a process group of its own (`set -m`) as a harness Bash call
+# is: it runs the shim, then lingers, so the kill lands on a live caller. Sets BK_PG to the group's id; output goes to
 # $D/<name>.out.
 BK_PG=""
 bk_caller() {
@@ -103,13 +100,10 @@ expect_true "(fixture) the world's roster exists and names wx-T1" grep -q '|name
 
 section "§DETACH — the run outlives its caller's process group and ends rc=<n> (AC-3.1, AC-3.6, AC-3.8)"
 #
-# THE CONTROL FIRST: the same SIGKILL of the same kind of group, over a command that is NOT
-# detached, takes the command with it. So "the detached run wrote its rc" below is a run that
-# escaped the kill, not a kill that missed.
-# The command waits on a go-file the test makes only after the kill, never on a clock: a mark
-# left on a timer races the kill, and a loaded machine delivers the kill after the timer. So
-# the mark can appear only when the command outlived the kill, whenever the kill lands. Its
-# wait is bounded so an escaped command cannot linger; at the bound it leaves no mark.
+# The control first: the same SIGKILL of the same kind of group, over a command that is not detached, takes the command
+# with it, so "the detached run wrote its rc" is a run that escaped the kill, not a kill that missed. The command
+# waits on a go-file the test makes only after the kill, never on a clock (a mark on a timer races the kill on a
+# loaded machine); its wait is bounded so an escaped command cannot linger, and at the bound it leaves no mark.
 set -m
 ( cd "$T1" && bash -c ": > '$D/ctl.up'; i=0; while [ ! -f '$D/ctl.go' ] && [ \$i -lt 600 ]; do i=\$((i+1)); sleep 0.05; done; [ -f '$D/ctl.go' ] && : > '$D/ctl.ran'"; sleep 60 ) >/dev/null 2>&1 &
 CTL_PG=$!
@@ -128,8 +122,8 @@ bk_wait 10 bk_grep '^booked: started ' "$D/dt.out"
 DT_PID="$(bk_started dt pid)"; DT_LOG="$(bk_started dt log)"; DT_RUN="$(bk_started dt run)"
 expect_regex "DT.1 the caller prints one started line naming the pid, the log and the run" \
   '^booked: started pid=[0-9]+ log=/.+\.log run=[^ ]+$' "$(grep '^booked: started ' "$D/dt.out" 2>/dev/null)"
-# DETACH AND WAIT: the caller does not leave; it waits on the run from inside the
-# caller's group, so the kill below lands on a caller that is still there.
+# Detach and wait: the caller waits on the run from inside the caller's group, so the kill lands on a caller still
+# there.
 expect_nonempty "DT.2 …and does not exit: the caller is still waiting on the run in the caller's group" \
   "$(pgrep -g "$BK_PG" -f 'booked\.sh' 2>/dev/null)"
 expect_true "DT.3 the command started" bk_wait 10 test -e "$D/dt.ran"
@@ -328,19 +322,18 @@ expect_eq "LS.3 …and never the word timeout (beside LS.2 on the same output)" 
 
 section "§DETACH-CEILING — a detached run the gate has not admitted within the bound ends 75 with one line (T12; D10; AC-9.4)"
 #
-# A detached run's wait is inside no call, so the detached side asks the gate with --within
-# BIONIC_SETTLE_MAX_WAIT (1200 s by default; 3 here), and
-# a run not admitted inside it ends through the shim's one not-admitted path: exit 75, the line in the
-# log (stderr is the log in the detached side), `rc=75` on the log's last line, `75` in `<log>.rc`,
-# `run_rc=75` on the roster row. The caller follows the log, copies the line and exits 0: not admitted is an
-# ordinary answer at the console, and the records alone say the run never ran.
+# A detached run's wait is inside no call, so the detached side asks the gate with --within BIONIC_SETTLE_MAX_WAIT
+# (1200 s by default; 3 here), and a run not admitted inside it ends through the shim's one not-admitted path: exit 75,
+# the line in the log (stderr is the log in the detached side), `rc=75` on the log's last line, `75` in `<log>.rc`,
+# `run_rc=75` on the roster row. The caller follows the log, copies the line and exits 0: not admitted is an ordinary
+# answer at the console, and the records alone say the run never ran.
 #
-# FIXTURE FIDELITY. gate.test.sh's held gate (B.7): the share is 80 on 8 cores (6.4, less the reserve
-# of 1: 5.4), the machine reads 3.0 busy cores, a REAL background process holds an admission of one suite's
-# prior (1.61), and the request the detached run makes would add another (3.0 + 1.61 + 1.61 > 5.4; a lone
-# request is not admitted past the room either, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are SYNTHESIZED (the world's pins);
-# the holder, the shim, the perl detach and the roster write are real. The share is pinned here,
-# so the default never decides it.
+# FIXTURE FIDELITY: gate.test.sh's held gate (B.7): the share is 80 on 8 cores (6.4, less the reserve of 1: 5.4), the
+# machine reads 3.0 busy cores, a real background process holds an admission of one suite's prior (1.61), and the
+# request the detached run makes would add another (3.0 + 1.61 + 1.61 > 5.4; a lone request is not admitted past the
+# room either, so the holder must fit: 3.0 + 1.61 <= 5.4). The machine and clock are synthesized (the world's pins);
+# the holder, the shim, the perl detach and the roster write are real. The share is pinned here, so the default never
+# decides it.
 CE_HOME="$D/ce-home"; mkdir -p "$CE_HOME/bionic"; printf '80\n' > "$CE_HOME/bionic/share"
 CE_CFG_WAS="${CLAUDE_CONFIG_DIR:-}"; export CLAUDE_CONFIG_DIR="$CE_HOME"
 export BIONIC_GATE_DIR="$D/ce-gate"
@@ -392,18 +385,19 @@ world_machine 8 8192 10 0.5
 
 section "§RUNLINE — the run close writes the run's line to the bound plan's landing record, and the floor's one reader reads it (wave-37 T4; D7; REQ-6 AC-6.1, AC-6.2; ADR-057)"
 #
-# THE OTHER WRITER. floor-run is one (session-poker-4 §RUNLINE); booked.sh's run close is the other: a detached run
-# whose session is bound to a plan appends, after the log's rc line and before `<log>.rc`,
+# floor-run is one writer (session-poker-4 §RUNLINE); booked.sh's run close is the other: a detached run whose session
+# is bound to a plan appends, after the log's rc line and before `<log>.rc`,
 #   run/v1|ev=run|log=<rel path>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>|at=<ISO>
-# to that plan's run log. WHO STARTED IT is the command's own `--starter <tick|orchestrator|person>`, else
-# orchestrator, so the hand-holds count reads a person's run alone. Its log lies under the project's .bionic/tmp/runs, so `log=` is the path from the
-# project root. ONE READER: lib/proof.sh `proof_attested floor` (what `proof-add floor` runs) reads booked's line as
-# it reads floor-run's: the log in place, and a byte copy of it under record/ (the only place proof-add cites from),
-# known by its hash. THE MUTANT: the reader with its hash comparison dropped accepts the log edited after its run.
+# to that plan's run log. The starter is the command's own `--starter <tick|orchestrator|person>`, else orchestrator,
+# so the hand-holds count reads a person's run alone. The log lies under the project's .bionic/tmp/runs, so `log=` is
+# the path from the project root. One reader: lib/proof.sh `proof_attested floor` (what `proof-add floor` runs) reads
+# booked's line as it reads floor-run's: the log in place, and a byte copy of it under record/ (the only place
+# proof-add cites from), known by its hash. The mutant: the reader with its hash comparison dropped accepts the log
+# edited after its run.
 #
-# FIXTURE FIDELITY. A fresh world repository (the earlier sections dirtied T1 and emptied the engaged marker): its
-# plan bound to WORLD_SID, T1 clean. The command is SYNTHESIZED: it prints the floor grammar's header for the head it
-# stands on, a body, and exits 0, as a project's own runner run detached would.
+# FIXTURE FIDELITY: a fresh world repository (earlier sections dirtied T1 and emptied the engaged marker): its plan
+# bound to WORLD_SID, T1 clean. The command is synthesized: it prints the floor grammar's header for the head it stands
+# on, a body, and exits 0, as a project's own runner run detached would.
 RL_WR="$(world_repo)"
 RL_T="$RL_WR/.worktrees/T1"
 RL_PLAN="$RL_WR/.bionic/docs/plans/epic-x/wave-x.plan.md"
@@ -477,25 +471,23 @@ expect_eq "BR-6c …a word that names no starter reads as the orchestrator" "orc
 
 section "§SIGNALS — a launcher started with HUP, INT and QUIT ignored hands what it launches all three at their defaults (wave-39 T14; D17; AC-10.1)"
 #
-# A shell that starts with a signal ignored cannot trap it and cannot be ended by it, and the ignored
-# state is inherited by everything below: the whole run at d3c4ed2e started with HUP, INT and QUIT
-# ignored (a background job of a script, a nohup'd one), so 0 of 50 name-scan runs ended by HUP and K8
-# [HUP] hung. Each suite carried its own perl reset for it. The reset
-# belongs to the launcher: --detach starts the detached side through a perl that resets the three
-# before it execs, and tests/run.sh re-execs itself through the same reset at entry.
+# A shell that starts with a signal ignored cannot trap it and cannot be ended by it, and the ignored state is
+# inherited by everything below (a background job of a script, a nohup'd one): a run started with HUP, INT and QUIT
+# ignored never ended by HUP. The reset belongs to the launcher: --detach starts the detached side through a perl that
+# resets the three before it execs, and tests/run.sh re-execs itself through the same reset at entry.
 #
-# THE DRIVE. `bash -c 'trap "" HUP INT QUIT; <launcher>'` starts the launcher with all three ignored,
-# as a nohup'd background job does. The command it launches traps HUP, INT and QUIT, writes its pid,
-# marks itself up, and waits; this suite sends it each signal and reads what it saw. A command that
-# never saw a signal ends by itself after 10 s (it waits on a timed read of a fifo nobody writes, which a trapped
-# signal interrupts, so no poll or sleep stands in for the signal), so a regression fails in seconds and never hangs.
-# THE CONTROL. The same command under the same ignored start with NO launcher between (a bash started
-# with the three ignored, run by a bash that ignores them) sees none: the fixture can fail. The same
-# command through a perl reset sees all three: the signals are really delivered.
+# The drive: `bash -c 'trap "" HUP INT QUIT; <launcher>'` starts the launcher with all three ignored, as a nohup'd
+# background job does. The command it launches traps HUP, INT and QUIT, writes its pid, marks itself up, and waits;
+# this suite sends it each signal and reads what it saw. A command that never saw a signal ends by itself after 10 s
+# (it waits on a timed read of a fifo nobody writes, which a trapped signal interrupts, so no poll or sleep stands in
+# for the signal), so a regression fails in seconds and never hangs.
+# The control: the same command under the same ignored start with no launcher between (a bash started with the three
+# ignored, run by a bash that ignores them) sees none, so the fixture can fail; through a perl reset it sees all
+# three, so the signals are really delivered.
 #
-# FIXTURE FIDELITY. The shim is the real booked.sh under the real perl; the runner is a byte copy of
-# tests/run.sh in a scratch tree with one suite, as tests/runner-roster.test.sh drives it. SYNTHESIZED:
-# the command and the one suite, whose body is that command.
+# FIXTURE FIDELITY: the shim is the real booked.sh under the real perl; the runner is a byte copy of tests/run.sh in a
+# scratch tree with one suite, as tests/runner-roster.test.sh drives it. Synthesized: the command and the one suite,
+# whose body is that command.
 
 sg_cmd() {  # <name> — writes the command's script and prints the line that runs it
   local n="$1"
