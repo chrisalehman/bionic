@@ -211,7 +211,7 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh is a fixture runner printing the real runner's verdict lines; a suite is green unless tests/red names it.
 # fails-when: a regression runs beside an open build row or twice at one head, a fixed red asks a second whole run, or
-# current 8 passes at a head the user did not approve.
+# current 8 passes at a head the user did not approve; a run naming no planned run starts, or its run line carries no answers=.
 OD_SID="6e7f8091-2a3b-4c4d-9e0f-1a2b3c4d5e6f"; OD_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 OD_ROOT="$(mktemp -d)"; cleanup_dirs+=("$OD_ROOT"); OD="$(cd "$OD_ROOT" && pwd -P)/repo"
 OD_RL="record/wave-01-fixture"; OD_REC="$OD/.bionic/docs/$OD_RL"; OD_PLAN="$OD/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
@@ -280,17 +280,25 @@ expect_true "OV-1c …and the plan is byte-identical" cmp -s "$OD_ROOT/before" "
 
 od_plan 5 '' "$(od_rows pending pending pending)"
 od_poke regression-run
+expect_eq "WR-0 AC-2.4 a regression-run that names no run is refused (exit 1), nothing ran, naming each way to name one" "1|0|yes" \
+  "$OD_RC|$(od_logs)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -F -- '--for <row>' | /usr/bin/grep -F -- '--unplanned' | /usr/bin/grep -qF -- '--starter person' && echo yes)"
+od_poke regression-run --for T1
+expect_eq "WR-0b AC-2.4 …and --for a row that is no planned whole run is refused (exit 1), naming the plan's one, T2" "1|yes" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'T1 is no planned whole run .* names T2' && echo yes)"
+od_poke regression-run --for T2
 expect_eq "WR-1 AC-6.1 a build row open: regression-run refuses (exit 1), and nothing ran" "1|0" "$OD_RC|$(od_logs)"
 expect_contains "WR-1b …naming the open row" "T1 (step 4, pending)" "$OD_OUT"
 od_plan 5 '' "$(od_rows landed pending pending)"
-od_poke regression-run
+od_poke regression-run --for T2
 expect_eq "WR-2 AC-6.1 every build row landed: one whole run at the head (exit 0, one log)" "0|1" "$OD_RC|$(od_logs)"
+expect_eq "WR-2a AC-2.4 …its run line names the planned run it answers" "1" \
+  "$(od_lall | /usr/bin/grep -c "^run/v1|ev=run|log=$OD_RL/regression-run-$OD_B.log|.*|answers=T2|")"
 expect_eq "WR-2b …recording one verdict per suite at that commit" "2" "$(od_lall | /usr/bin/grep -c "^run/v1|ev=verdict|row=regression|commit=$OD_B|")"
-od_poke regression-run
+od_poke regression-run --for T2
 expect_eq "WR-3 AC-6.1 a second whole run at the same green head: refused (exit 1), no second log" "1|1" "$OD_RC|$(od_logs)"
 expect_contains "WR-3b …saying the head has its whole run" "runs once at a head" "$OD_OUT"
 od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"; printf 'notes\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'docs only'
-od_poke regression-run
+od_poke regression-run --for T2
 expect_eq "WR-3c AC-1.4 one docs commit past the green whole run: refused (exit 1), no log written for the head" "1|1" "$OD_RC|$(od_logs)"
 expect_contains "WR-3d …naming the pass at B, its log, and that nothing since moved code" "green at ${OD_B:0:8}, 1 landing since moved no code" "$OD_OUT"
 expect_contains "WR-3e …and the full pass's log" "$OD_RL/regression-run-$OD_B.log" "$OD_OUT"
@@ -299,7 +307,7 @@ expect_contains "WR-3f …and the exit that lands code" "spawn-worktree.sh ready
 printf 'b.test.sh\n' > "$OD/tests/red"; od_git commit -qam 'b breaks'; OD_H="$(od_git rev-parse HEAD)"
 # Only the dirty tree planted here stops the verb, the last refusal before the runner.
 printf 'dirt\n' >> "$OD/lib/b.sh"
-od_poke regression-run
+od_poke regression-run --for T2
 od_git checkout -q -- lib/b.sh
 expect_eq "FX-1 a new head H past the one whole run: regression-run is not refused as a second whole run; it reaches the dirty-tree check before the runner (exit 1, no log)" "1|1" "$OD_RC|$(od_logs)"
 expect_contains "FX-1b …the refusal is the dirty tree's, the last one before the runner" "is dirty (dirty=1)" "$OD_OUT"
@@ -325,7 +333,7 @@ expect_true "FX-2 the fix commit C with no run of its own is not covered (FX-1b 
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one: the head is accepted" "covered" "$(od_state)"
 printf 'dirt\n' >> "$OD/lib/b.sh"
-od_poke regression-run
+od_poke regression-run --for T2
 od_git checkout -q -- lib/b.sh
 expect_eq "FX-4 …and a covered head C is run again: regression-run at C is not refused as proved; it reaches the dirty-tree check before the runner (exit 1, no log)" \
   "1|2" "$OD_RC|$(od_logs)"
@@ -351,7 +359,7 @@ expect_eq "HL-4 …and covered once the verdicts the row recorded name a green s
 # Started with a hook's plugin and project roots set, the regression command sees neither; run at a head of its own.
 OD_EH="$(od_git rev-parse HEAD)"; od_git commit -q --allow-empty -m 'a head for the command that prints its environment'
 printf 'env > %q\n' "$OD_ROOT/env.out" > "$OD_ROOT/env.sh"; printf 'regression-command: bash %s\n' "$OD_ROOT/env.sh" > "$OD/.bionic/config.yaml"
-CLAUDE_PROJECT_DIR="$OD" CLAUDE_PLUGIN_ROOT="${BIONIC_HOOKS_DIR%/*}" CLAUDE_PLUGIN_DATA="$OD_ROOT" BIONIC_SCRIPTS_DIR="${BIONIC_HOOKS_DIR%/*}" od_poke regression-run
+CLAUDE_PROJECT_DIR="$OD" CLAUDE_PLUGIN_ROOT="${BIONIC_HOOKS_DIR%/*}" CLAUDE_PLUGIN_DATA="$OD_ROOT" BIONIC_SCRIPTS_DIR="${BIONIC_HOOKS_DIR%/*}" od_poke regression-run --for T2
 rm -f "$OD/.bionic/config.yaml"; od_git reset -q --hard "$OD_EH"
 expect_eq "ENV-1 AC-1.3 the command ran (exit 0) and saw the note the verb hands it" "0|1" "$OD_RC|$(/usr/bin/grep -c '^BIONIC_NOT_ADMITTED=' "$OD_ROOT/env.out" 2>/dev/null || :)"
 expect_eq "ENV-1b AC-1.3 …and none of the hook's roots" "0" \
@@ -367,13 +375,14 @@ od_prows() {  # <regression row status> -> the point's page: T1 landed, the poin
   od_row T3 4 test 'the whole run after T1 · point' test-runner .bionic/docs/record/w/T3.md pending 'T1'
   od_row T7 4 build 'a later build' implementor lib/c.sh pending 'T3'
   od_row T2 5 test 'the whole regression' test-runner — "$1" 'approval:plan'
+  od_row T4 7 doc 'the release' implementor README.md pending 'approval:plan'
   od_row T5 8 integrate 'merge into main' orchestrator — pending 'approval:release, approval:merge'
 }
 od_plan 5 '' "$(od_prows pending)"
-od_poke regression-run
+od_poke regression-run --for T2
 expect_eq "PP-0 control: the whole run beside the open later row T7 is refused (exit 1), naming it" "1|yes" \
   "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q 'T7 (step 4, pending)' && echo yes)"
-od_poke regression-run --point T3
+od_poke regression-run --for T3
 expect_eq "PP-1 the point's run beside the same open row runs (exit 0) and keeps its own log, no whole run's" "0|yes|0" \
   "$OD_RC|$([ -f "$OD_REC/point-run-T3-$OD_PH.log" ] && echo yes)|$(find "$OD_REC" -name "regression-run-$OD_PH*.log" | wc -l | tr -d ' ')"
 [ "$OD_RC" = 0 ] || printf '      the verb said: %s\n' "$OD_OUT"
@@ -455,7 +464,7 @@ od_s8 "$(od_appr "$OD_A")"$'\n'"$(od_mu "$OD_C")"; od_poke current 8 --check
 expect_eq "AH-1c …the same word naming a head that is not A leaves it refused" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
 # fails-when: current 7 over a covered head is refused for want of a word, over an uncovered head names a reply or a
 # release card; current 8 stops naming the reply; or a docs commit past the run draws a refusal at 7.
-OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach'
+OD_N7='needs: the pass — the orchestrator starts it: session-poker.sh regression-run --detach --for T2'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }'; }
 od_x7 7 "$OD_FL"

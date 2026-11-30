@@ -193,4 +193,21 @@ for e in lf crlf cr; do
     "$(printf '%s\n' "$pr_plain" | awk '{ print } /^rc=/ && ++n == 6 { exit }')" "$(pr_reads "$pr_p" hold /nonexistent)"
 done
 expect_allow "HP-3 a page saved with CR alone is admitted as its LF twin is" "$(h="$(wg_home walk.md)"; pr_page "$h" cr >/dev/null; printf '%s' "$h")" 'git commit -m "x"'
+
+section "MERGE-TARGET: at Step 8 the gate logs a plan and its epic naming two branches"
+# fails-when: the check is not asked of a page at 15 at Step 8, or reads a branch other than the plan's and the epic's headers.
+mt_gate() {  # <home> <epic's branch> -> <the gate's audit lines for the plan: yes|no>|<merge-target finding>
+  local h="$1" p a; git -C "$h" init -q; p="$(eg_page "$h" 8)"
+  printf -- '---\ncanonical_sdlc_version: 15\nintegration-branch: %s\n---\n# epic\n' "$2" > "${p%/*}/epic.plan.md"
+  awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$p" > "$p.b" && mv "$p.b" "$p"
+  seal_fixture "$p" "$(plan_fixture_log "$p")"; bound_marker "$h" "$EG_SID" "$p"; run_hook "$h" 'git commit -m "x"'
+  a="$(cat "$h"/.claude/logs/*/sdlc-audit.md 2>/dev/null || true)"
+  printf '%s|%s\n' "$(grep -q 'evidence-gate ' <<< "$a" && echo yes || echo no)" \
+    "$(sed -n "s/.* merge-target: \(plan integration-branch .*\) (.*/\1/p" <<< "$a" | tail -1)"
+}
+expect_eq "BA6 a plan at 15 and its epic naming one branch: the gate reads them at Step 8 and logs no merge-target finding" \
+  "yes|" "$(mt_gate "$(make_home)" main)"
+expect_eq "BA7 …naming two, it logs the finding with both" \
+  "yes|plan integration-branch 'main' != epic 'epic-99-fixture' integration-branch 'trunk'" "$(mt_gate "$(make_home)" trunk)"
+
 finish
