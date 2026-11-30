@@ -57,7 +57,6 @@ skills/sitrep/SKILL.md|never "reading" or "reader"|names the refused words, to r
 payload/scripts/card.sh|(readers?|readings?|unmeasured)|the judgment check's pattern of the refused words
 WORDS_ALLOW_EOF
 
-# words_surfaces <root> — every file the lint reads, one path from <root> per line.
 words_surfaces() {
   (
     cd "$1" || exit 1
@@ -69,7 +68,6 @@ words_surfaces() {
   )
 }
 
-# words_text <file> — "<line number><TAB><text>" for every line the lint reads; a rendered surface (.txt) is read whole.
 words_text() {
   case "$1" in
     *.txt) awk '$0 ~ /[^ \t]/ { printf "%d\t%s\n", NR, $0 }' "$1" ;;
@@ -100,8 +98,6 @@ words_text() {
   esac
 }
 
-# words_refused — reads "<tag><TAB><text>" lines and prints "<tag> <text>" for each text carrying a refused word; a
-# placeholder is read as one, and a program's file name (`reader.sh`) is not the word.
 words_refused() {
   awk '{
     c = index($0, "\t"); tag = substr($0, 1, c - 1); t = substr($0, c + 1)
@@ -112,7 +108,6 @@ words_refused() {
   }'
 }
 
-# words_hits <file> [<path from the repo root>] — "<path>:<line>: <text>" for every line carrying a refused word once the allow entries naming <path> are cut from it.
 words_hits() {
   local rel="${2:-${1#"$REPO"/}}"
   words_text "$1" | awk -F'\t' -v rel="$rel" -v allow="$WORDS_ALLOW" '
@@ -161,7 +156,6 @@ expect_eq "a program's file name is no word: a line naming reader.sh passes, the
 
 section "§PLANT: a planted \"reader\" on every surface and every agents-src source goes red"
 
-# plant_copy <path from the repo root> <dir> — a copy of the surface with one printed line (a shell file) or one sentence (markdown) carrying the word appended.
 plant_copy() {
   mkdir -p "$2/${1%/*}" && cp "$REPO/$1" "$2/$1" || return 1
   case "$1" in
@@ -228,8 +222,6 @@ done < "$WORDS_ALLOW"
 
 section "§RENDERED: the sitrep card, the handoff head and the Patrol line, drawn over a fixture run, carry no refused word; a plant on each goes red"
 
-# One run in a temp repository: a three-row plan at Step 4, an approval open on its register, the session bound to it, the
-# clock, zone, probes, gate store and share pinned as tests/sitrep-card.test.sh pins them.
 . "$(dirname "$0")/lib/bound-marker.sh"
 export BIONIC_PLUGINS_DIR="$TMP/no-plugins" BIONIC_PRESSURE_RING="$TMP/pressure.ring" CLAUDE_CONFIG_DIR="$TMP/config"
 export BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0
