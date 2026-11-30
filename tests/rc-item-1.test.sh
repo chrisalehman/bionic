@@ -401,7 +401,7 @@ done
 section "wave-27 T51: setup's retired alias step reads markers_check and strips with markers_strip"
 # Setup's awk walk keeps every line of an rc holding a retired start marker with no end; runs are under `env -i` with the four roots inside the sandbox, since `setup --all` acts on every item.
 
-t51_env() {  # <sandbox> <command...> — the one environment every T51 run gets
+t51_env() {  # <sandbox> <command...> — the one environment every run gets
   local sb="$1"; shift
   mkdir -p "$sb/.tmp"
   env -i HOME="$sb" ZDOTDIR="$sb" CLAUDE_CONFIG_DIR="$sb/.claude" BIONIC_CLAUDE_HOME="$sb/.claude" \

@@ -480,7 +480,7 @@ section "wave-27 T78: remove never deletes a line the user added inside bionic's
 # Remove keeps setup's rule: a block goes only when its body is byte for byte the current one, an earlier one (`rc_earlier`) or nothing; two marker pairs are malformed.
 T78_OURS="cur old3 old2 old1 empty"
 T78_CHANGED="u-above u-between u-below old-u-below old-u-above edited swapped"
-t78_plant() {  # <file> <shape> — T77's shapes, and `two`: two marker pairs
+t78_plant() {  # <file> <shape> — the shapes of t77_body, and `two`: two marker pairs
   if [ "$2" = two ]; then
     printf '%s\n' 'export V1=1' "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_CALL" "$RC_END_LIT" 'export V2=2' \
       "$RC_START_LIT" "$PROXY_UNALIAS" "$PROXY_CALL" "$RC_END_LIT" > "$1"
