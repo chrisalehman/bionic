@@ -82,8 +82,7 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# A BOUND PLAN GONE: the evidence gate admits a commit whose plan it cannot find, so a run that stands with its plan
-# removed, renamed or moved is refused here. A closed run's seal is lifted before its plan is archived.
+# A BOUND PLAN GONE while its seal stands is refused, as the evidence gate admits it; a close lifts the seal first.
 case "$COMMAND" in
   *commit*)
     if [ -n "$BIONIC_BOUND_PLAN" ] && [ ! -e "$BIONIC_BOUND_PLAN" ] && git_argv_has_sub "$COMMAND" commit \
@@ -114,11 +113,11 @@ if [ -n "$BIONIC_SEAL_HIT" ]; then
   bionic_fold "$EVENT" wall_seal_home; exit $?
 fi
 
-# THE ENGAGEMENT GUARD, once for all walls: anything unreadable reads as not engaged.
+# THE ENGAGEMENT GUARD, once for all walls: the unreadable reads as not engaged.
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
-# An absent event reads as the one this hook is registered on.
+# No event reads as this hook's own.
 EVENT=$(bionic_jq .hook_event_name)
 [ -n "$EVENT" ] || EVENT="PreToolUse"
 
@@ -156,8 +155,7 @@ case "$COMMAND" in
     if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
       BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-      # The readings' derived results, which the gate cannot read itself; only from the
-      # step it reads them at, within the hook's 10 s.
+      # The readings' results, which the gate cannot read itself; only from their step, within the hook's 10 s.
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_readings_derived >/dev/null 2>&1 && eg_plan_reads_readings "$BIONIC_DEBTS_PLAN"; then
         BIONIC_READINGS="$(proof_readings_derived "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT" 2>/dev/null)" || BIONIC_READINGS=""
       fi
@@ -231,7 +229,6 @@ case "$COMMAND" in
       while IFS= read -r _bw_l; do
         [ -z "$_bw_l" ] || ! _bw_runs_ack "$_bw_l" || BIONIC_ACK_COUNT=$((BIONIC_ACK_COUNT + 1))
       done <<< "$(git_argv_expand "$COMMAND")"
-      # The whole-call match found one.
       [ "$BIONIC_ACK_COUNT" -ge 1 ] || BIONIC_ACK_COUNT=1
     fi ;;
 esac

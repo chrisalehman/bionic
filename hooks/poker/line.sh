@@ -689,14 +689,12 @@ poker_verb_reviews_part() {
   exit 0
 }
 
-# publish pushes the bound run's working branch to `origin`, opens the pull request against its integration branch
-# with gh, and records `part=pr url=<address> branch=<working> commit=<head pushed> base=<integration> by=publish`
-# in the run's log (`reader <plan> pr`).
-# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`): no wall sees a
-# push made in this script, so this check is the whole of it. Refused, exit 1, nothing pushed.
-# The title and seven sections are `pr_title`'s and `pr_body`'s; a refused summary exits 2 before the push.
-# Once a head: a request the log holds at this head, branch and base exits 0. At a new head the branch is pushed and
-# the request kept (a host's request follows its branch): a new event, the same address.
+# publish pushes the bound run's working branch to `origin`, opens its pull request against the integration branch
+# with gh, and records `part=pr url= branch= commit= base= by=publish` in the run's log (`reader <plan> pr`).
+# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`), the only
+# check its push meets: refused, exit 1, nothing pushed. `pr_title` and `pr_body` make it; a refused summary exits 2
+# before the push. A request the log holds at this head, branch and base exits 0; at a new head the branch is pushed
+# and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 PUBLISH_EXIT_OUTWARD=4
