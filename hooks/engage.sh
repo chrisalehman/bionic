@@ -203,7 +203,7 @@ fi
 # After a /clear nothing carries the plugin root, and a resume through a variable reads to
 # the farm-out wall as a suite. So for a handoff argument (`tool_input.args` or
 # `command_args`, trimmed; a regular file whose first line is `bionic-handoff/v1`) the
-# command is said whole, each word quoted as the shell needs. Any doubt says nothing.
+# command is said whole, each word quoted as the shell needs.
 _engage_word() {  # <text> -> the text as one shell word
   case "$1" in
     *[!A-Za-z0-9_./:@%+=,-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
