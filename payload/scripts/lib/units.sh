@@ -202,13 +202,13 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] -> the row's one `born`
-# event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`; the plan carries nothing of
-# how a row was born. 2 no log to write.
+# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] -> the row's one
+# `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`, <judged> the
+# orchestrator's why for a finding outside the fix policy; the plan carries nothing of how a row was born. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"}
 }
 
 # units_drop_event <plan> <row> <words> -> one `drop` event in the run's log, the words its `why=`; the plan keeps the
@@ -1146,7 +1146,7 @@ _units_sched_awk() {
     }
 
     function live_sat(i, a, t,   c, j, lw, ow) {
-      if (a == "head" || substr(a, 1, 5) == "head:") return live_head(i)
+      if (a == "head" || substr(a, 1, 5) == "head:") return !head_open(i, t) && live_head(i)
       if (a == "record") return 1
       if (substr(a, 1, 6) == "proof:") return (substr(a, 7) in proved)
       if (substr(a, 1, 9) == "approval:") return apprmet(substr(a, 10))
@@ -1158,6 +1158,18 @@ _units_sched_awk() {
         if (st[j] == "landed") lw = 1; else if (isopen(j)) ow = 1
       }
       return (lw || !ow)
+    }
+    # head_open(i, t): a code-writing row plan_read_waits names as a writer of the head is still open, so the head a live
+    # read would settle on is not final. A row reading the reviews or the live head is no writer to wait on: it waits
+    # on this read itself. A wait sets lwhy.
+    function head_open(i, t,   c, j) {
+      cand(i, t)
+      for (c = 1; c <= ncw; c++) {
+        j = cw[c]
+        if (j == i || !isopen(j) || rlive[j] || index(wl[id[j]], "proof:review")) continue
+        lwhy = knd[j] " " id[j] " is open"; return 1
+      }
+      return 0
     }
     # live_head(i): row i may read the moving head: no open row of its kind sharing a question goes first, and work
     # has landed past its last reading; past it the judge decides (live_judge). A wait sets lwhy.

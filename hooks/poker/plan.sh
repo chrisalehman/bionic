@@ -944,16 +944,16 @@ EOF
         fi
       done
       TA_BORN_MARK=" of=$TA_BORN_IDS"
-      if [ -n "$TA_OFF" ]; then
-        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: disposition $(clean "$TA_OFF") fix '<their words>' '<why>', then task-add again."
+      if [ -n "$TA_OFF" ] && [ -z "${TA_JUDGED:-}" ]; then
+        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: finding-move $(clean "$TA_OFF") fix '<their words>' '<why>' (the person's), then task-add again; or task-add $TA_ID --born $(clean "$TA_OFF") --judged '<why>' (yours, counted against fix-cap:)."
         exit 1
       fi
-      # A gravest rating outside the policy got here only by a move to fix: the marker says so, and the row counts
-      # against fix-cap whatever the policy later becomes.
+      # A gravest rating outside the policy got here by a move to fix or by the orchestrator's judgment: a move marks
+      # the row promoted, a judgment does not; either counts against fix-cap whatever the policy later becomes.
       TA_RATING="${TA_BORN#review }"
-      fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || TA_BORN_MARK="$TA_BORN_MARK promoted"
+      fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
     fi
-    TA_CELL_TASK="$TA_TASK"; TA_BY=""
+    TA_CELL_TASK="$TA_TASK"; TA_BY=""; [ -z "${TA_JUDGED:-}" ] || TA_BY=orchestrator
     if [ -n "$TA_BORN" ]; then
       TA_RATING="${TA_BORN#review }"
       # A row on the orchestrator's own call stays before the release approval and inside the files the other rows
@@ -979,7 +979,7 @@ EOF
           exit 1
         fi
       elif [ -z "$TA_BORN_IDS" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
-        die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3)."
+        die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; a typed rating carries no finding to judge: to fix one anyway: task-add $TA_ID --born <record>#<n> --judged '<why>' (yours, counted against fix-cap:)."
         exit 1
       fi
       if ! bionic_need line.sh _line_review_born || ! TA_COUNTED="$(units_born_counted "$TA_PLAN")"; then
@@ -1062,7 +1062,7 @@ EOF
     # its record.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression $TA_BORN_SUITE}" \
-         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY"; then
+         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
