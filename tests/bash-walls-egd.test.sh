@@ -1,14 +1,13 @@
 #!/bin/bash
 # tests/bash-walls-egd.test.sh — the §EG-DERIVE sections of the one-process PreToolUse|Bash hook.
 #
-# NOTHING HERE READS A CLOCK. §EG-DERIVE's cost rows (EGD-7b,
-# EGD-7f, EGD-8 and the per-reading mutant EGD-mut4) count what a commit or a derivation does
-# over 8 readings and over 88 — the commands it runs below the step that reads them, the reads
-# of the plan where it derives — and assert the two counts equal: a pass per reading is a count
-# that grows, on any machine, at any load.
+# Nothing here reads a clock: §EG-DERIVE's cost rows (EGD-7b, EGD-7f, EGD-8 and the per-reading mutant EGD-mut4) count
+# what a commit or a derivation does over 8 readings and over 88 (the commands it runs below the step that reads them,
+# the reads of the plan where it derives) and assert the two counts equal: a pass per reading is a count that grows, on
+# any machine, at any load.
 #
-# The fixtures, the hook runner and §EG-6's plan writer and gate drive live in
-# tests/bash-walls.prelude.sh, sourced by both suites. Usage: bash tests/bash-walls-egd.test.sh
+# The fixtures, the hook runner and §EG-6's plan writer and gate drive live in tests/bash-walls.prelude.sh, sourced by
+# both suites. Usage: bash tests/bash-walls-egd.test.sh
 
 set -uo pipefail
 
@@ -25,14 +24,13 @@ HOOK="${BIONIC_BASH_WALLS_UNDER_TEST:-${BIONIC_HOOKS_DIR}/bash-walls.sh}"
 require_helpers mk_repo mk_payload run_hook eg6_gate
 
 section "§EG-DERIVE — the commit wall reads a reading's result as the judge derives it (wave-28 T60; REQ-8 AC-8.6, AC-8.7; D33; A-orch-161)"
-# A reading a `moved:` line re-rates (the user's word sending a finding to defer or to fix) has a result
-# its findings derive at their effective ratings, which the judge reads (lib/proof.sh
-# `_proof_reading_result_var`). The wall used to read the `result=` the review registered, so after a re-rating
-# the judge and the wall answered a section two ways (§EG-6's promise). The collector (hooks/bash-walls.sh)
-# now hands the wall the derived result for the plan it judges. FIXTURE FIDELITY: §EG-6's repository and
-# gate drive, its plan writer's text made the run at 15 it stands for (the prelude's eg6_world: the readings
-# and the moves written into the run's log as the events a run at 15 holds); the records are in the shape the producing verb
-# reads (`reviewed:`, `findings:`, `finding:`, `shown:`), the judge half is `facts_state` over the same run.
+# A reading a `moved:` line re-rates (the user's word sending a finding to defer or to fix) has a result its findings
+# derive at their effective ratings, which the judge reads (lib/proof.sh `_proof_reading_result_var`); the collector
+# (hooks/bash-walls.sh) hands the wall that derived result for the plan it judges, so wall and judge answer a section
+# alike. FIXTURE FIDELITY: §EG-6's repository and gate drive, its plan writer's text made the run at 15 it stands for
+# (the prelude's eg6_world writes the readings and moves into the run's log as the events a run at 15 holds); the
+# records are in the shape the producing verb reads (`reviewed:`, `findings:`, `finding:`, `shown:`), the judge half is
+# `facts_state` over the same run.
 EGD_REC="$R_EG6/.bionic/docs/record/w28t60"
 mkdir -p "$EGD_REC"
 egd_rec() {  # <file> <result> <finding line> -> a one-finding adversarial reading record, the finding shown
@@ -123,26 +121,20 @@ expect_status "EGD-mut4 …and admits the moved one the shipped wall refuses: EG
 HOOK="$EGD_HOOK_KEEP"
 
 section "§EG-DERIVE (T72) — the collector derives only where the gate reads, in one pass (wave-28 T72; REQ-8 AC-8.6, AC-8.7; D33; A-orch-213)"
-# T60's collector ran `proof_readings_derived` on every commit in a bound root at every step, one awk
-# over the plan per reading and more per binding line, while the wall reads `BIONIC_READINGS` only from
-# `current: 6` (measured on a copy of this wave's plan: 13 s with 88 binding lines, against the hook's 10 s
-# clock, past which the CLI lets the commit through). The collector now derives only when the plan's
-# declared `current:` is a step the wall reads (lib/walls.sh `eg_plan_reads_readings`, the wall's own
-# step rule `eg_step_reads_readings`), only when a `deferred:` or `moved:` line binds a pass (wave-31
-# T32 took `check:` out), and in one pass over the plan. FIXTURE FIDELITY: §EG-DERIVE's repository, plan
-# writer and gate drive; 88 readings in the producing verb's line shape, each with a record of one finding
-# and a `moved:` line sending it to defer;
-# the collector's hand-over is read through a COPY of the hook that writes `BIONIC_READINGS` out just
-# before the verdict is folded (the copy changes nothing else).
+# The collector derives `proof_readings_derived` only when the plan's declared `current:` is a step the wall reads
+# (lib/walls.sh `eg_plan_reads_readings`, the wall's own step rule `eg_step_reads_readings`), only when a `deferred:`
+# or `moved:` line binds a pass, and in one pass over the plan: a pass per reading on every commit took 13 s at 88
+# binding lines against the hook's 10 s clock, past which the CLI lets the commit through. FIXTURE FIDELITY:
+# §EG-DERIVE's repository, plan writer and gate drive; 88 readings in the producing verb's line shape, each with a
+# record of one finding and a `moved:` line sending it to defer; the collector's hand-over is read through a COPY of
+# the hook that writes `BIONIC_READINGS` out just before the verdict is folded (the copy changes nothing else).
 EGD_NOBS="$SANDBOX/egd-readings-seen"
-# THE COUNT (tests/hook-timeout.test.sh's tracer). Two numbers come off one trace: the commands
-# run, and how many times a command names the plan — every read of the plan names its path, so
-# the second is the count of plan reads. Each reading's own record is read once per reading,
-# which is work that must grow with the readings; what T72 removed was a read of the PLAN per
-# reading (one awk over it each time: 13 s at 88 readings), and that is the count asserted flat.
-# THE TRACER: every bash the drive starts sources the prelude
-# through BASH_ENV, which points xtrace at fd 87 with a marker in PS4 (BASH_XTRACEFD from bash 4.1;
-# bash 3.2 re-points fd 2 before each command instead), and the markers are counted as bytes.
+# The count (tests/hook-timeout.test.sh's tracer): two numbers come off one trace, the commands run and how many times
+# a command names the plan (every read of the plan names its path). Each reading's own record is read once per
+# reading, which grows with the readings; the count asserted flat is the read of the PLAN per reading (one awk over it
+# each time). The tracer: every bash the drive starts sources the prelude through BASH_ENV, which points xtrace at fd
+# 87 with a marker in PS4 (BASH_XTRACEFD from bash 4.1; bash 3.2 re-points fd 2 before each command instead), and the
+# markers are counted as bytes.
 EGD_PRELUDE="$SANDBOX/egd-xtrace-prelude.sh"
 cat > "$EGD_PRELUDE" <<'PRELUDE'
 exec 87>>"$EGD_TRACE_OUT"
@@ -333,17 +325,14 @@ HOOK="$EGD_HOOK_KEEP"
 
 
 section "§JURIS — the commit wall's jurisdiction: an outside commit it can place is exempt, one it cannot is refused for the split and never judged by the plan (wave-35 T4; REQ-4 AC-4.2, D13)"
-# WHAT WENT WRONG. A walker committed in its own scratch repository with
-# `cd <scratch> && ln -s … payload && git add payload && git commit`. `ln` was not on the
-# placement allow-list (`_eg_git_only`: git, true, :, exit), so the commit was not exempted, and
-# the gate then judged it against THIS run's bound plan ("Step-5 head … is not a commit in the
-# repository at <scratch>"). Two fixes, one ruling: the allow-list grows by
-# exactly `ln mkdir cp mv rm touch printf echo`, which run in a child or print and cannot move the
-# shell; builtins and `GIT_*=` prefixes stay out. A commit the reader places outside the root but
-# cannot exempt is refused with a jurisdiction message naming the split, and the bound plan is
-# never read for it. FIXTURE FIDELITY: §18's shape, a real engaged repository under `block_plan`
-# (a run at 15 at Step 5, no proof of the whole run), so every commit the gate still judges is refused by the
-# plan, and a real `git init`-ed scratch repository beside it.
+# A walker committed in its own scratch repository with `cd <scratch> && ln -s … payload && git add payload && git
+# commit`. `ln` was not on the placement allow-list (`_eg_git_only`: git, true, :, exit), so the commit was not
+# exempted and the gate judged it against this run's bound plan. The allow-list grows by exactly
+# `ln mkdir cp mv rm touch printf echo`, which run in a child or print and cannot move the shell; builtins and `GIT_*=`
+# prefixes stay out. A commit the reader places outside the root but cannot exempt is refused with a jurisdiction
+# message naming the split, and the bound plan is never read for it. FIXTURE FIDELITY: §18's shape, a real engaged
+# repository under `block_plan` (a run at 15 at Step 5, no proof of the whole run), so every commit the gate still
+# judges is refused by the plan, and a real `git init`-ed scratch repository beside it.
 JUR_R="$(mk_repo juris)"; block_plan "$JUR_R"
 JUR_S="$SANDBOX/scratchpad/juris-scratch"
 mkdir -p "$JUR_S"; git -C "$JUR_S" init -q 2>/dev/null
@@ -382,7 +371,7 @@ expect_status "JURIS-0 control: a commit in the engaged root under block_plan is
 expect_contains "JURIS-0b …and the plan's judgment names the plan (the text the refused rows read absent is real output)" "$JUR_PLAN_TEXT" "$ERR"
 jur_exempt "JURIS-0c control: 'cd <scratch> && git commit' is exempt today" "cd $JUR_S && git commit -m x"
 
-# ---------- AC-4.2: the walker's form, and each word the list gained ----------
+# ---------- the walker's form, and each word the list gained ----------
 jur_exempt "JURIS-1 AC-4.2 'cd <scratch> && ln -s x y && git add y && git commit' is exempt" \
   "cd $JUR_S && ln -s x y && git add y && git commit -m m"
 for _jur_w in "mkdir -p d/e" "cp a b" "mv a b" "rm -f a" "touch a" "printf 'x\\n' > a" "echo x >> a"; do
@@ -392,10 +381,10 @@ done
 jur_exempt "JURIS-2b …and from a payload cwd in the scratch repo, 'touch a && git add a && git commit' is exempt" \
   "touch a && git add a && git commit -m m" "$JUR_S"
 
-# ---------- §REQ-9 9a: the moving forms are still refused ----------
-# Since wave-36 T25 (D11, AC-5.3) the commit's place is the one placement reader's (`cmd_place … git`),
-# and a move it cannot be sure of is refused naming that segment, before any plan is read, from any
-# cwd: the four moves below are `moving` answers, not outside commits the wall cannot place.
+# ---------- the moving forms are still refused ----------
+# The commit's place is the one placement reader's (`cmd_place … git`), and a move it cannot be sure of is refused
+# naming that segment, before any plan is read, from any cwd: the four moves below are `moving` answers, not outside
+# commits the wall cannot place.
 jur_moving "JURIS-3 9a R2-2 'cd <scratch> && if cd <root>; then git commit; fi' is still refused" \
   "cd $JUR_S && if cd $JUR_R; then git commit -m x; fi" "if cd $JUR_R"
 jur_moving "JURIS-3b 9a R2-2 …and 'cd <scratch> && time cd <root> && git commit'" \
@@ -433,9 +422,9 @@ jur_refused "JURIS-7d …and an ANSI-C spelling of it, ln -s <root>/\$'\\x2egit'
 jur_refused "JURIS-7e …and 'printf -v', which sets a variable in the shell that commits" \
   "cd $JUR_S && printf -v PATH %s /x && git commit -m m"
 
-# A CASE-INSENSITIVE FILESYSTEM TAKES `.GIT` AS THE REPOSITORY DIRECTORY (wave-35 T31; D20, critic-adversarial
-# finding 4): APFS opens `.GIT` and `.Git` as `.git`, and a probe committed into the root through
-# `rm -rf .GIT && ln -s <root>/.GIT .GIT`. The `.git` check compares without regard to case.
+# A case-insensitive filesystem takes `.GIT` as the repository directory: APFS opens `.GIT` and `.Git` as `.git`, and a
+# probe could commit into the root through `rm -rf .GIT && ln -s <root>/.GIT .GIT`. The `.git` check compares without
+# regard to case.
 jur_refused "JURIS-7f 'cd <scratch> && rm -rf .GIT && ln -s <root>/.GIT .GIT && git commit' is refused (case-insensitive)" \
   "cd $JUR_S && rm -rf .GIT && ln -s $JUR_R/.GIT .GIT && git commit -m m"
 jur_refused "JURIS-7g …and 'echo \"gitdir: <root>/.Git\" > .Git' before the commit" \
@@ -443,11 +432,9 @@ jur_refused "JURIS-7g …and 'echo \"gitdir: <root>/.Git\" > .Git' before the co
 jur_exempt "JURIS-7h control: a '.GITIGNORE' file is not the repository directory, exempt as '.gitignore' is" \
   "cd $JUR_S && touch .GITIGNORE && git add -A && git commit -m m"
 
-# ---------- AC-5.3: a variable target is a moving form, refused naming it, never judged on this plan ----------
-# `cd $D && git commit` with D set nowhere in the command: the reader cannot say where the commit
-# runs, so the wall refuses it naming `cd $D`, from the root's cwd and from the scratch repository's
-# alike. Before T25 the leading cd's reader took no variable, fell back to the payload cwd, and the
-# commit was judged on this run's plan (JURIS-0b's text) or exempted as the scratch repository's.
+# ---------- a variable target is a moving form, refused naming it, never judged on this plan ----------
+# `cd $D && git commit` with D set nowhere in the command: the reader cannot say where the commit runs, so the wall
+# refuses it naming `cd $D`, from the root's cwd and from the scratch repository's alike.
 jur_moving "JURIS-8 AC-5.3 'cd \$D && git commit' from the root is refused as a moving form naming the segment" \
   'cd $D && git commit -m x' 'cd $D'
 jur_moving "JURIS-8b AC-5.3 …and from a payload cwd in the scratch repository, never exempted there" \
@@ -455,14 +442,11 @@ jur_moving "JURIS-8b AC-5.3 …and from a payload cwd in the scratch repository,
 expect_absent "JURIS-8c …with no boundary line: the scratch repository is not where the reader placed it" \
   "is outside the engaged repository" "$ERR"
 
-# ---------- AC-5.6: a two-cd chain is placed alike by both commit callers (wave-36 T43; D11) ----------
-# The walker (walk.md shape six) ran `cd A && cd B && git commit` as a read-only role, both paths
-# absolute, B its scratch repository. The evidence gate placed the commit at B ("outside the engaged
-# repository") while the role arm, in the same refusal, called it moving-form `cd B` and told the
-# walker to cd to an absolute path first: the arm asks the placement reader for the git and for the
-# end of the command, and the end read lost the place on a cd chained behind a cd. FIXTURE FIDELITY:
-# §JURIS's engaged repository and scratch repository, with a roster naming a bionic:test-runner,
-# the role the role arm refuses, so the arm speaks; JURIS-9d's control is the same role's commit
+# ---------- a two-cd chain is placed alike by both commit callers ----------
+# `cd A && cd B && git commit` as a read-only role, both paths absolute, B a scratch repository: the evidence gate and
+# the role arm must both place the commit at B, not one "outside the engaged repository" and the other as moving-form
+# `cd B`. FIXTURE FIDELITY: §JURIS's engaged repository and scratch repository, with a roster naming a
+# bionic:test-runner, the role the role arm refuses, so the arm speaks; JURIS-9d's control is the same role's commit
 # inside the root, refused by it on the same fixture.
 JUR_RO_ID="ajur43runner-0123456789abcdef"
 jur_ro_roster() {  # <repo> -- the three live rows of one bionic:test-runner, as bash-walls §17 writes them
@@ -495,21 +479,18 @@ expect_absent "JURIS-9d …never as a moving form" "moving-form" "$ERR"
 jur_drive "cd $JUR_A && cd $JUR_R && git commit -m x" "$JUR_S"
 expect_status "JURIS-9e …and with no role the gate judges it by the plan at B" 2 "$ST"
 expect_contains "JURIS-9e …naming the plan" "$JUR_PLAN_TEXT" "$ERR"
-# A cd behind a step that may fail still leaves the end of the command unsure, so the arm refuses it
-# as a moving form; the line it prints names the absolute cd and must not tell the reader to cd to an
-# absolute path first, which it already did.
+# A cd behind a step that may fail still leaves the end of the command unsure, so the arm refuses it as a moving form;
+# the line it prints names the absolute cd and must not tell the reader to cd to an absolute path first.
 jur_ro_drive "true && cd $JUR_S && git commit -m x"
 expect_status "JURIS-9f a read-only role's 'true && cd <scratch> && git commit' is refused" 2 "$ST"
 expect_contains "JURIS-9f …as a moving form naming the cd" "moving-form: \`cd $JUR_S\`" "$ERR"
 rm -f "$JUR_R/.bionic/tmp/roster-$SID.state"
 
 section "§PROSE — a commit whose every path is under the tracked docs home is prose to the judge, for every question and the regression"
-# A promotion copies a run's records into the project's tracked docs home (`docs/` unless `docs-tracked:` moves
-# it). Those files are prose, but the judge knew only the state home's prefix and a short list, so a commit of
-# `docs/designs/` after a review read `owes`, and the regression walk named it unproved. The cover for every
-# question and the regression's walk now read the tracked home too. FIXTURE FIDELITY: a real repository and a
-# page at 15 whose log holds no readings, the judge's own functions
-# (`facts_cover`, `_proof_past_f`) sourced from the library and run over it.
+# A promotion copies a run's records into the project's tracked docs home (`docs/` unless `docs-tracked:` moves it).
+# Those files are prose: the cover for every question and the regression's walk read the tracked home as well as the
+# state home's prefix and a short list. FIXTURE FIDELITY: a real repository and a page at 15 whose log holds no
+# readings, the judge's own functions (`facts_cover`, `_proof_past_f`) sourced from the library and run over it.
 PR_R="$SANDBOX/prose"; mkdir -p "$PR_R/.bionic/docs/plans"
 git -C "$PR_R" init -q && git -C "$PR_R" config user.email t@example.com && git -C "$PR_R" config user.name t
 printf 'a\n' > "$PR_R/a.sh"; git -C "$PR_R" add a.sh; git -C "$PR_R" commit -qm base
