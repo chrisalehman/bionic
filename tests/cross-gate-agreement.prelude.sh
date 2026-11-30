@@ -1,25 +1,14 @@
 # tests/cross-gate-agreement.prelude.sh — THE HALF OF THE CROSS-GATE AGREEMENT SUITE BOTH PARTS SHARE
+# Sourced by tests/cross-gate-agreement-1.test.sh and -2.test.sh; not a suite. It sits beside the parts, not under
+# tests/lib/, so the reads index follows each part's `source` line in one hop.
 #
-# Sourced by tests/cross-gate-agreement-1.test.sh and -2.test.sh after resolve-roots.sh, plan-fixture.sh and
-# assert.sh; not a suite. It sits beside the parts, not under tests/lib/, so the reads index follows it from each
-# part's `source` line in one hop. The two parts split the sections at a boundary (part 1 §A1 through §BP, part 2 §CG
-# through §WIDTH) to stay under the suite bar; a fixture one section builds and a later one reads stays in one part.
-#
-# The per-script suites each drive ONE component against its own contract, so all stay green while four
-# byte-identical copies of active-wave detection drift apart. This suite asks all the parties the SAME question of
-# the SAME fixture and compares the answers; it adds no per-component assertions.
-#
-# Hermetic: throwaway git repos under a mktemp'd sandbox, HOME and CLAUDE_CONFIG_DIR redirected into it. The two
-# roots differ on purpose: `$CLAUDE_CONFIG_DIR` is NOT `$HOME/.claude`, because "where Claude Code stores session and
-# project metadata" is computed at three sites and equal roots hide any disagreement between them. Metadata fixtures
-# are planted under $CLAUDE_CONFIG_DIR; §C case 5 plants under $HOME/.claude and proves it is NOT seen.
-#
+# Every party is asked the same question of the same fixture and the answers are compared; there are no
+# per-component assertions. Throwaway git repos in a mktemp'd sandbox; $CLAUDE_CONFIG_DIR differs from
+# $HOME/.claude on purpose, since equal roots hide a disagreement between the three sites that compute where metadata
+# lives.
 
-# The detail is on for the whole suite: a wall's user stream is one line, and every fact cross-checked between hooks
-# (a resolved path, a derived step, a roster id, a main checkout) travels in `detail`, which `BIONIC_WALL_VERBOSE=1`
-# asks for.
+# A wall's one-line user stream carries its facts in `detail`, which BIONIC_WALL_VERBOSE=1 asks for.
 export BIONIC_WALL_VERBOSE=1
-# A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 CG_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 for CG_HELPER in bound-marker plan-fixture live-answer roster-row swept-marker duty-read; do
   [ -r "$CG_HERE/lib/$CG_HELPER.sh" ] && . "$CG_HERE/lib/$CG_HELPER.sh" \
@@ -30,24 +19,19 @@ done
 
 REPO_ROOT="${BIONIC_SCRIPTS_DIR}"
 
-# The four parties, overridable so the suite can be driven against a MUTATED COPY of any one without touching the
-# shipped file, e.g. `W1R_PARTY_DP=/tmp/mutant.sh bash tests/cross-gate-agreement-1.test.sh`.
+# The parties are overridable (W1R_PARTY_*) so a MUTATED COPY can be driven without touching the shipped file.
 PARTY_DP="${W1R_PARTY_DP:-$BIONIC_HOOKS_DIR/dispatch-preflight.sh}"
-# The stop gate is hooks/stop.sh, which answers the orchestrator's stop of an agent by its event.
 PARTY_SG="${W1R_PARTY_SG:-$BIONIC_HOOKS_DIR/stop.sh}"
 PARTY_ER="${W1R_PARTY_ER:-$BIONIC_HOOKS_DIR/execution-recorder.sh}"
 
 PROBE="$BIONIC_HOOKS_DIR/preflight-probe.sh"
 OBSERVE="$BIONIC_HOOKS_DIR/stop-check.sh"
 SWEEPER="$BIONIC_HOOKS_DIR/session-sweeper.sh"
-# The landing gate is a fifth party. `stop_landing_gate` lives in payload/scripts/lib/stop.sh and runs from
-# hooks/stop.sh: $PARTY_LG is the process a fixture DRIVES, $PARTY_LG_SRC the file a mutation or extraction READS,
-# since a mutation of the sweep is a library edit.
+# $PARTY_LG is the landing gate process to DRIVE, $PARTY_LG_SRC the library file a mutation READS.
 PARTY_LG="${W1R_PARTY_LG:-$BIONIC_HOOKS_DIR/stop.sh}"
 PARTY_LG_SRC="${W1R_PARTY_LG_SRC:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh}"
 
-# `cd ""` succeeds where it stands, so a mktemp that failed would name the suite's own directory as the sandbox, and
-# the cleanup below would remove it: the sandbox is made, or the suite stops here.
+# `cd ""` succeeds where it stands, so a failed mktemp would name the suite's own directory as the sandbox.
 SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/w1r-agreement.XXXXXX")" && cd "$d" && pwd -P)" \
   || { echo "cross-gate-agreement.prelude.sh: no sandbox under ${TMPDIR:-/tmp}" >&2; exit 1; }
 BG_PIDS=""
@@ -60,33 +44,24 @@ trap cleanup EXIT
 export HOME="$SANDBOX/home"
 export CLAUDE_CONFIG_DIR="$SANDBOX/cfg"     # NOT $HOME/.claude — see the header
 mkdir -p "$CLAUDE_CONFIG_DIR" "$HOME/.claude"
-# The share is fixture data: the gate reads it from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share, and §ROOM's
-# widths and the CG-ledger hold's precondition are written against 80, so a suite planting none would read this
-# machine's. The pinned dir is CLAUDE_CONFIG_DIR, not HOME.
+# The share is fixture data (80), since the gate reads it from the config dir and §ROOM's widths are written against it.
 mkdir -p "$CLAUDE_CONFIG_DIR/bionic"
 printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
-# The gate is fixture data: 8 cores, 30% used, a load of 1.0, every command promised one core, so a width is the
-# fixture's cap, its ready rows or the gate's room, never this host's load. §ROOM and CG-budget plant their own.
+# The gate is fixture data (8 cores, 30% used, load 1.0), so a width is the fixture's, never this host's.
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 export BIONIC_GATE_DIR="$SANDBOX/gate"
 mkdir -p "$BIONIC_GATE_DIR/requests" "$BIONIC_GATE_DIR/cost"
 printf '5:0.1:30:1000\n' > "$BIONIC_GATE_DIR/cost/fixture.test.sh"
-# hooks/stop-check.sh reads CLAUDE_CODE_SESSION_ID to find the session transcript; this suite runs inside a real
-# session, so it is unset here and pinned per call, or an unpinned call would read THAT session's live set.
+# Unset, and pinned per call: this suite runs inside a real session whose live set an unpinned call would read.
 unset CLAUDE_CODE_SESSION_ID
 
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
-# The landing gate's active-wave party (§A1/§A2) plants its own one-row roster; a dedicated session id keeps it off
-# roster-$SID_A.state, which verdict_er re-seeds on every call.
+# A dedicated session id keeps the landing gate's roster off roster-$SID_A.state, which verdict_er re-seeds.
 SID_LG="2ae9d613-4c07-4b8a-9f51-7d02ac86be40"
 
 # payloads
-#
-# The PreToolUse envelope is faithful, field for field, to a verbatim capture; session ids, agent ids and plan text
-# are SYNTHESIZED. The Agent tool_input carries a name and a contract-bearing brief, so the fixture is the ordinary
-# dispatch ("passes in silence" means the attestation raised nothing); the absent-field warning is driven in
-# tests/dispatch-preflight.test.sh.
+# The envelopes are faithful to verbatim captures; ids and plan text are SYNTHESIZED.
 
 mk_agent_payload() {  # <sid> <cwd>
   jq -n --arg s "$1" --arg c "$2" \
@@ -108,8 +83,7 @@ mk_stop_payload() {  # <sid> <transcript> <cwd> <task_id>
       tool_input:{task_id:$k}, tool_use_id:"toolu_018jyjgop7KMxP6yKtoAWWtB"}'
 }
 
-# The recorder's event, faithful to a capture of an orchestrator-invoked PostToolUse|Bash (no top-level agent_id).
-# The stdout carried is whatever the real hooks/stop-check.sh printed, never synthesized here.
+# The recorder's event, faithful to a capture; its stdout is what the real hooks/stop-check.sh printed.
 mk_bash_post() {  # <sid> <transcript> <cwd> <command> <stdout>
   jq -n --arg s "$1" --arg t "$2" --arg c "$3" --arg m "$4" --arg o "$5" \
     '{session_id:$s, transcript_path:$t, cwd:$c,
@@ -122,8 +96,6 @@ mk_bash_post() {  # <sid> <transcript> <cwd> <command> <stdout>
       tool_use_id:"toolu_01HQV9JAFdKC15TLMDKt2QgF", duration_ms:117}'
 }
 
-# Faithful to a capture of a background dispatch, the mode this repo uses: tool_response carries `agentId`,
-# tool_input carries `name`.
 mk_agent_post() {  # <sid> <transcript> <cwd> <tool_use_id> [name] [agentId]
   jq -n --arg s "$1" --arg t "$2" --arg c "$3" --arg u "$4" \
     --arg n "${5:-battery}" --arg a "${6:-a26bd30bf8616411b}" \
@@ -140,8 +112,7 @@ mk_agent_post() {  # <sid> <transcript> <cwd> <tool_use_id> [name] [agentId]
       tool_use_id:$u, duration_ms:6}'
 }
 
-# The landing sweep's event, faithful to the eleven-key Stop envelope; the ids passed are the LIVE set, and every
-# roster row whose agent_id is absent from it has landed and is judged.
+# The ids passed are the LIVE set; every roster row whose agent_id is absent from it has landed.
 mk_stopsweep_payload() {  # <cwd> <sid> <stop_hook_active true|false> [live-agent-id...]
   local c="$1" s="$2" h="$3"; shift 3
   local live
@@ -157,8 +128,7 @@ mk_stopsweep_payload() {  # <cwd> <sid> <stop_hook_active true|false> [live-agen
       background_tasks:$bg, session_crons:[]}'
 }
 
-# The session roster, in the shape its writer writes it. Producer and stop gate both read this file, so it is planted
-# from ONE helper: a fixture written twice is two shapes.
+# The roster, in its writer's shape, from ONE helper: a fixture written twice is two shapes.
 cg_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   local repo="$1" sid="$2" name="$3" aid="$4" prog="${5:-}" status="${6:-confirmed}"
   local f="$repo/.bionic/tmp/roster-$sid.state"
@@ -170,17 +140,14 @@ cg_roster_row() {  # <repo> <sid> <name> <agent-id> [progress] [status]
   return 0
 }
 
-# The recorded ListAgents answer, the live set: both stop scripts resolve a target against the newest one in a
-# session's transcript. Its body is copied from tests/live-agents.test.sh's byte-verbatim captures, accumulated in a
-# sidecar so a second call ADDS a teammate. The recorder updates a row and does not append one (`intended →
-# confirmed → identified` is one row), so a fixture appending a second row of the same name would split the contract
-# from the agent id.
+# The recorded ListAgents answer: the newest one in a session's transcript is what both stop scripts resolve against,
+# and a second call ADDS a teammate. The recorder moves one row through intended, confirmed, identified, so a second
+# row of the name would split the contract from the agent id.
 roster_identify() {  # <repo> <sid> <name> <agent-id>
   local f="$1/.bionic/tmp/roster-$2.state" prev
   prev=$(grep -F "|name=$3|" "$f" 2>/dev/null | tail -1) || prev=""
   if [ -n "$prev" ]; then
-    # Forward-copied, not rewritten: the earlier row stays on the file as the real writers leave it, and only the two
-    # fields the identification owns are replaced.
+    # Forward-copied: only the two fields the identification owns are replaced.
     printf '%s\n' "$prev" \
       | sed -e 's/|status=[^|]*|/|status=identified|/' -e "s/|agent_id=[^|]*|/|agent_id=$4|/" >> "$f"
     return 0
@@ -188,10 +155,8 @@ roster_identify() {  # <repo> <sid> <name> <agent-id>
   cg_roster_row "$1" "$2" "$3" "$4" "" "identified"
 }
 
-# The answer body is built by tests/lib/live-answer.sh from the committed corpus with only this suite's names,
-# statuses and type substituted, so the recognition anchor is the one the harness writes. `LIVE_ANSWER_TYPE` is the
-# type every row carries; a bare name is `running`, `name:idle` the teammate that finished its turn and was never
-# stopped.
+# The body comes from tests/lib/live-answer.sh over the committed corpus; a bare name is `running`, `name:idle` a
+# teammate that finished its turn.
 LIVE_ANSWER_TYPE="bionic:implementor"
 
 cg_live() {  # <transcript> <name[:status]>...
@@ -212,18 +177,9 @@ cg_live() {  # <transcript> <name[:status]>...
   return 0
 }
 
-# THE SHARED QUESTION
-# All the parties compute the same thing from a repo (resolve the docs root, select the newest plan two levels deep
-# under plans/ and incidents/, read the fence-aware `## SDLC State` section through the CR-translating normalizer,
-# take its `current:` value) and then USE it differently, so the comparable observable is the predicate each can
-# answer: "does this repo present a plan whose `current:` names a valid step?"
-#
-#   dispatch-preflight  refuse (exit 2, no attestation planted)  <=> yes
-#   stop gate           refuse (exit 2, target unresolvable)     <=> yes
-#
-# The evidence gate is no party: it reads a run's step from its log. Out of the battery: `current: T<n>` (section A3
-# pins it) and the evidence gate's misplaced-plan sweep, a gate-specific rule, which is why fixture plans are named
-# `*.md`, not `*.plan.md`.
+# THE SHARED QUESTION: does this repo present a plan whose `current:` names a valid step? dispatch-preflight and the
+# stop gate each refuse (exit 2) exactly when yes. The evidence gate is no party, and fixture plans are named `*.md`
+# so its misplaced-plan sweep never confounds the observable.
 
 verdict_dp() {  # <repo> -> yes|no|other:<detail>
   local out st
@@ -246,12 +202,10 @@ verdict_sg() {  # <repo> -> yes|no|other:<detail>
   esac
 }
 
-# The recorder holds the FOURTH copy of active-wave detection. Its observable is the roster: with a wave active it
-# completes an `intended` row on execution confirmation, and outside one it is inert. The row is re-seeded on every
-# call.
+# The recorder is the FOURTH copy of active-wave detection: with a wave active it completes an `intended` row, outside
+# one it is inert; the row is re-seeded every call.
 verdict_er() {  # <repo> -> yes|no|other:<detail>
-  # Two statements: `local repo="$1" roster="$repo/…"` expands every word before assigning any, so `$roster` would
-  # use the caller's `repo`.
+  # Two statements: `local repo="$1" roster="$repo/…"` expands before assigning, so `$roster` would use the caller's.
   local repo="$1" out st roster
   roster="$repo/.bionic/tmp/roster-$SID_A.state"
   mkdir -p "$repo/.bionic/tmp"
@@ -266,13 +220,10 @@ verdict_er() {  # <repo> -> yes|no|other:<detail>
   if grep -q 'status=confirmed' "$roster" 2>/dev/null; then echo yes; else echo no; fi
 }
 
-# The landing gate holds a FIFTH copy of active-wave detection. Its observable is a Stop over a roster carrying ONE
-# unmet contract that has LANDED (agent_id absent from background_tasks): with a wave active the gate reads UNMET and
-# refuses on the duty channel (tests/lib/duty-read.sh), with none it says nothing. A MUTATED copy (§A2) must sit
-# beside a sweeper, which $MUTDIR carries. The roster is re-seeded per call under $SID_LG, which also clears the
-# sweep's idempotency marker.
+# The landing gate is the FIFTH copy: a Stop over a roster with one unmet, LANDED contract refuses on the duty channel
+# when a wave is active and says nothing otherwise. A mutated copy must sit beside a sweeper ($MUTDIR); the roster is
+# re-seeded per call under $SID_LG.
 verdict_lg() {  # <repo> -> yes|no|other:<detail>
-  # Two statements, not one, as in verdict_er above.
   local repo="$1" out st roster
   roster="$repo/.bionic/tmp/roster-$SID_LG.state"
   mkdir -p "$repo/.bionic/tmp"
@@ -291,10 +242,8 @@ verdict_lg() {  # <repo> -> yes|no|other:<detail>
   esac
 }
 
-# fixtures
 
-# The fixture plan is an approved one: the dispatch wall refuses every non-read-only type against a plan with no
-# `approved-by:`; a body that states its own `approved-by:` keeps it.
+# The plan is an approved one, or the dispatch wall refuses every non-read-only type.
 write_plan() {  # <path> <state-body>
   mkdir -p "$(dirname "$1")"
   {
@@ -309,24 +258,19 @@ write_plan() {  # <path> <state-body>
   seal_fixture "$1"
 }
 
-# A live wave is watched: the dispatch wall refuses a dispatch no watch stands behind. Written under the MAIN
-# repository always, since the records share the roster's pinned root (§N.3).
+# A live wave is watched, or the dispatch wall refuses; written under the MAIN repository, whose root the roster pins.
 arm_patrol() {  # <repo> <session-id>...
   local repo="$1"; shift
   mkdir -p "$repo/.bionic/tmp"
   local sid
   for sid in "$@"; do
-    # A watch that rested on purpose, which the dispatch wall admits as it admits a live one.
     printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$repo/.bionic/tmp/watch-$sid.state"
-    # …and an engaged session: every gate asks `engaged_session` first, so without the marker each answers silence
-    # and the suite is green over nothing. A marker already there is kept: a binding written before is the session's.
+    # …and engaged: every gate asks `engaged_session` first, so without the marker each is silent; a binding is kept.
     [ -f "$repo/.bionic/tmp/engaged-$sid.state" ] || : > "$repo/.bionic/tmp/engaged-$sid.state"
   done
 }
 
-# ENGAGEMENT: every party asks whether the session invoked the canonical-sdlc skill before it asks whether a run is
-# open, so the fixture clears that question for each session key a party is driven under, or the battery would agree
-# vacuously.
+# Every party asks for engagement first; the fixture clears it for each session key.
 engage_sids() {  # <repo> <sid>...
   local r="$1"; shift
   mkdir -p "$r/.bionic/tmp"
@@ -335,10 +279,8 @@ engage_sids() {  # <repo> <sid>...
   for s in "$@"; do { ! declare -F bound_marker_unrecord >/dev/null || bound_marker_unrecord "$r" "$s"; }; : > "$r/.bionic/tmp/engaged-$s.state"; done
 }
 
-# write_live_plan <plan path> <step> — the page a run at 15 holds at <step>, approved, then BIND the repo's three
-# fixture sessions to it: new_repo engages them unbound, and an unbound session's newest-plan fallback is announced
-# and never acted on, so a section about a wave in flight writes its plan through here. The repo is the path up to
-# `.bionic/`.
+# write_live_plan <plan path> <step> — a run at 15 held at <step>, approved, with the repo's three sessions BOUND to
+# it (new_repo engages them unbound, and an unbound session's newest-plan fallback is announced, never acted on).
 write_live_plan() {
   plan_fixture --current "$2" "$1" wave >/dev/null
   local _r="${1%%/.bionic/*}" _s
@@ -349,8 +291,7 @@ new_repo() {  # <name> -> path
   local r="$SANDBOX/fx/$1/repo"
   mkdir -p "$r/.bionic/tmp"
   git -C "$r" init -q 2>/dev/null
-  # Nothing is written until git agrees the repository is the one just made: a path inside another repository would
-  # carry these markers to it.
+  # Nothing is written until git agrees the repository is the one just made.
   [ -n "$1" ] && [ -d "$r" ] && [ "$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$r" && pwd -P)" ] \
     || maker_stop new_repo "no repository of its own at '$r'"
   arm_patrol "$r" "$SID_A" "$SID_B" "$SID_LG"
@@ -398,8 +339,7 @@ build_fixture() {  # <name> -> repo path
       printf -- '---\ncanonical_sdlc_version: 14\n---\n\n# Notes\n\ncurrent: 4\n' \
         > "$repo/.bionic/docs/plans/epic-99/wave-01.md" ;;
 
-    # --- the docs-root parser edges: the override points at the only directory holding a plan, so a mis-parse flips
-    # the answer ---
+    # --- the docs-root parser edges: a mis-parse flips the answer ---
     docs-root-double-quoted)
       printf 'docs-root: "custom-docs"\n' > "$repo/.bionic/config.yaml"
       write_plan "$repo/custom-docs/plans/epic-99/wave-01.md" "current: 4" ;;
@@ -407,14 +347,12 @@ build_fixture() {  # <name> -> repo path
       printf "docs-root: 'other-docs'\n" > "$repo/.bionic/config.yaml"
       write_plan "$repo/other-docs/plans/epic-99/wave-01.md" "current: 4" ;;
     docs-root-absolute)
-      # An ABSOLUTE override is used as-is; treating it as repo-relative yields
-      # "$repo/$abs", which does not exist, and the answer flips to no.
+      # An ABSOLUTE override is used as-is.
       mkdir -p "$SANDBOX/fx/$name/elsewhere"
       printf 'docs-root: %s\n' "$SANDBOX/fx/$name/elsewhere" > "$repo/.bionic/config.yaml"
       write_plan "$SANDBOX/fx/$name/elsewhere/plans/epic-99/wave-01.md" "current: 4" ;;
     docs-root-duplicate-lines)
-      # FIRST directive wins (head -1). The second names a real but planless
-      # directory, so last-wins flips the answer.
+      # The FIRST directive wins (head -1); the second names a planless directory.
       { printf 'docs-root: live-docs\n'; printf 'docs-root: dead-docs\n'; } \
         > "$repo/.bionic/config.yaml"
       mkdir -p "$repo/dead-docs/plans"
@@ -434,8 +372,7 @@ build_fixture() {  # <name> -> repo path
       mv "$repo/.bionic/docs/plans/epic-99/wave-01.md.x" \
          "$repo/.bionic/docs/plans/epic-99/wave-01.md" ;;
     plan-cr-only)
-      # `tr -d '\r'` collapses this to ONE line and every line-anchored match
-      # misses — the silently-inert-wall shape from .claude/rules/hook-authoring.md.
+      # `tr -d '\r'` would collapse this to ONE line and every line-anchored match would miss.
       write_plan "$repo/.bionic/docs/plans/epic-99/wave-01.md" "current: 4"
       tr '\n' '\r' < "$repo/.bionic/docs/plans/epic-99/wave-01.md" \
         > "$repo/.bionic/docs/plans/epic-99/wave-01.md.x"
@@ -449,32 +386,27 @@ build_fixture() {  # <name> -> repo path
       write_plan "$repo/.bionic/docs/plans/epic-99/wave-01.md" \
         "$(printf 'current: 4\ncurrent: notastep')" ;;
     current-fenced-only)
-      # The ONLY `## SDLC State` in the file is inside a fenced example. A
-      # fence-blind parser reads it and reports an active wave on a plan that
-      # documents the schema rather than running it.
+      # The only `## SDLC State` is inside a fenced example: a fence-blind parser would report an active wave.
       mkdir -p "$repo/.bionic/docs/plans/epic-99"
       {
         printf -- '---\ncanonical_sdlc_version: 14\nscale: wave\n---\n\n# Schema doc\n\n'
         printf 'The section looks like this:\n\n```\n## SDLC State\n\ncurrent: 4\n```\n'
       } > "$repo/.bionic/docs/plans/epic-99/wave-01.md" ;;
     newest-plan-wins)
-      # NEWEST among CANDIDATE PLANS wins: both files are real plans, so the DERIVED VALUE discriminates (oldest-wins
-      # reports 4, not 8b).
+      # Both files are real plans, so the DERIVED VALUE discriminates (oldest-wins reports 4, not 8b).
       write_plan "$repo/.bionic/docs/plans/epic-99/a-older.md" "current: 4"
       touch -t 202001010000 "$repo/.bionic/docs/plans/epic-99/a-older.md"
       write_plan "$repo/.bionic/docs/plans/epic-99/b-newer.md" "current: 8b"
       touch -t 203001010000 "$repo/.bionic/docs/plans/epic-99/b-newer.md" ;;
     marker-less-newest-loses)
-      # THE OFF-SWITCH: a stray marker-less *.md newest under plans/ beside a real plan; selecting the stray would read
-      # `current:` empty and every wall would pass silently. The real plan must win.
+      # A stray marker-less *.md newest under plans/ must not beat the real plan.
       write_plan "$repo/.bionic/docs/plans/epic-99/session.plan.md" "current: 4"
       touch -t 202001010000 "$repo/.bionic/docs/plans/epic-99/session.plan.md"
       printf -- '---\ncanonical_sdlc_version: 14\n---\n\n# Continuation\n\ncurrent: 4\n' \
         > "$repo/.bionic/docs/plans/epic-99/continuation.md"
       touch -t 203001010000 "$repo/.bionic/docs/plans/epic-99/continuation.md" ;;
     fenced-only-newest-loses)
-      # The newest file DOES contain `## SDLC State`, inside a fenced example: the candidate filter must be
-      # fence-aware like the read it feeds.
+      # The newest file contains `## SDLC State` inside a fenced example: the candidate filter must be fence-aware.
       write_plan "$repo/.bionic/docs/plans/epic-99/session.plan.md" "current: 4"
       touch -t 202001010000 "$repo/.bionic/docs/plans/epic-99/session.plan.md"
       {
@@ -483,8 +415,7 @@ build_fixture() {  # <name> -> repo path
       } > "$repo/.bionic/docs/plans/epic-99/schema-notes.md"
       touch -t 203001010000 "$repo/.bionic/docs/plans/epic-99/schema-notes.md" ;;
     only-marker-less-files)
-      # THE PRESERVED AMBIGUITY: a plans tree holding no valid plan reads as "no wave" and passes SILENTLY, the
-      # ratified fail direction.
+      # No valid plan at all reads as "no wave" and passes SILENTLY, the ratified fail direction.
       mkdir -p "$repo/.bionic/docs/plans/epic-99"
       printf -- '---\ncanonical_sdlc_version: 14\n---\n\n# Continuation\n' \
         > "$repo/.bionic/docs/plans/epic-99/continuation.md"
@@ -493,9 +424,8 @@ build_fixture() {  # <name> -> repo path
     nested-two-deep)
       write_plan "$repo/.bionic/docs/plans/epic-99/wave-01.md" "current: 4" ;;
     nested-three-deep)
-      # DEPTH 3 IS OUT OF THE BOUND for the whole fleet: the bound is the bionic layout's own depth
-      # (plans/<epic>/<wave>.plan.md), and anything deeper is notes. All five parties read the library, so all five
-      # must agree it is not a run.
+      # Depth 3 is out of the bound: the layout is plans/<epic>/<wave>.plan.md, and all five parties must agree it is
+      # not a run.
       write_plan "$repo/.bionic/docs/plans/epic-99/sub/wave-01.md" "current: 4" ;;
     incidents-dir)
       write_plan "$repo/.bionic/docs/incidents/inc-01/incident.md" "current: 4" ;;
@@ -517,10 +447,8 @@ done <<EOF
 $(printf '%s' "$FIXTURES")
 EOF
 
-# A mutant needs the library beside it: every hook loads its libraries through the loader idiom whose first
-# candidate is `$(dirname "$0")/../scripts/lib`, and a copy alone in a temp directory falls to the HEALING candidates
-# (the installed plugin) and fails OPEN, so a mutation arm would measure the step-aside. `plant_hook_tree` builds the
-# shipped shape around a mutant.
+# A mutant needs the library beside it: a lone copy falls to the loader's HEALING candidates (the installed plugin)
+# and fails OPEN. `plant_hook_tree` builds the shipped shape around it.
 plant_hook_tree() {  # <tree root> -> echoes <tree root>/hooks
   local root="$1" src="$BIONIC_HOOKS_DIR/../payload/scripts/lib"
   [ -d "$src" ] || src="$BIONIC_HOOKS_DIR/../scripts/lib"
@@ -529,15 +457,13 @@ plant_hook_tree() {  # <tree root> -> echoes <tree root>/hooks
   printf '%s' "$root/hooks"
 }
 
-# run_battery assert — one assertion per fixture: the four engagement-scoped parties answer
-# the same on every plan shape, since none of them reads the plan.
+# run_battery: one assertion per fixture; the four engagement-scoped parties answer the same on every plan shape.
 run_battery() {
   local name want cur repo a b d e
   while IFS='|' read -r name want cur; do
     [ -n "$name" ] || continue
     repo="$SANDBOX/fx/$name/repo"
     a=$(verdict_dp "$repo"); b=$(verdict_sg "$repo"); d=$(verdict_er "$repo"); e=$(verdict_lg "$repo")
-    # Every fixture is engaged, so each party answers yes on all of them.
     if [ "$a|$b|$d|$e" = "yes|yes|yes|yes" ]; then
       ok "the four engagement-scoped parties agree on '$name'"
     else
@@ -551,13 +477,11 @@ EOF
 }
 
 
-# HOISTED: defined in a section of part 1, called by a section of part 2.
 
 # from §A2: RUN_LIB, FILL_LIB
 RUN_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/run.sh"
 [ -r "$RUN_LIB" ] || RUN_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/run.sh"
-# fill.sh's `current:` reader, which the poker's `_sched_plan_current_field` delegates to; §CG sources it beside the
-# extraction, as the shipped poker does.
+# fill.sh's `current:` reader, sourced beside the extraction as the shipped poker does.
 FILL_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/fill.sh"
 [ -r "$FILL_LIB" ] || FILL_LIB="$BIONIC_HOOKS_DIR/../scripts/lib/fill.sh"
 
