@@ -367,7 +367,7 @@ whole_run_at_head() {
     if [ -n "$AP_D" ]; then
       AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said 2>&1)"; AP_RC=$?
       case "$AP_RC" in 0|3) ;; *)
-        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: }"
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: } Fix: the person replies after the put, then run again: session-poker.sh approve $AP_NAME '<their words>'"
         exit 1 ;;
       esac
     fi
@@ -444,15 +444,18 @@ whole_run_at_head() {
     plan="$POKER_RUN_PLAN"
     if ! { bionic_need reader.sh reader_q_instructions && bionic_need line.sh line_event \
         && all="$(reader_q_instructions "$plan" all)"; }; then
-      die "REFUSED — the run's instructions cannot be read through lib/reader.sh; nothing was written."
+      die "REFUSED — the run's instructions cannot be read through lib/reader.sh; nothing was written. needs: the person — the plugin's lib/ restored"
       exit 2
     fi
     if [ "$IN_ACT" = given ]; then
       n="$(printf '%s\n' "$all" | awk -F'|' "$_READER_AWK"'{ v = substr(line_kv("id"), 2) + 0; if (v > m) m = v } END { print m + 1 }')"
       IN_ID="I$n"
-    elif ! reader_q_instructions "$plan" "$([ "$IN_ACT" = disposed ] && echo undisposed)" | /usr/bin/grep -qF "|id=$IN_ID|"; then
-      die "REFUSED — $IN_ID is no instruction standing$([ "$IN_ACT" = disposed ] && echo ' with no home') in the run of $plan; nothing was written."
-      exit 1
+    else
+      n="$(reader_q_instructions "$plan" "$([ "$IN_ACT" = disposed ] && echo undisposed)")"
+      case "$n" in *"|id=$IN_ID|"*) ;; *)
+        die "REFUSED — $IN_ID is no instruction standing$([ "$IN_ACT" = disposed ] && echo ' with no home') in the run of $plan; nothing was written. Fix: name one that stands, as resume lists them."
+        exit 1 ;;
+      esac
     fi
     if [ -n "$IN_WORDS" ]; then
       n="an instruction's home in their own file"
@@ -463,7 +466,7 @@ whole_run_at_head() {
     fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
         ${IN_WORDS:+"said=$IN_WORDS"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
-      die "REFUSED — the run's log of $plan could not take the instruction; nothing was written."
+      die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
       exit 2
     fi
     case "$IN_ACT" in
