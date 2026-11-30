@@ -364,7 +364,7 @@ printf 'Roots: hooks=%s skills=%s scripts=%s\n\n' \
 
 QUEUE="$TMP/queue"; : >"$QUEUE"
 export BIONIC_TEST_QUEUE="$QUEUE" BIONIC_TEST_WORK="$TMP"
-# The run's fixture worlds (tests/lib/worlds.sh), built once and read-only, go with the run; `tree` names the one tree they serve.
+# tests/lib/worlds.sh's store for this tree; the exit trap makes its read-only worlds removable.
 mkdir "$TMP/worlds" && (cd "$BIONIC_SCRIPTS_DIR" && pwd -P) > "$TMP/worlds/tree" && export BIONIC_TEST_WORLDS="$TMP/worlds"
 
 # THE ADOPTION WALL refuses a suite that shadows a name tests/lib/assert.sh owns or never adopts the framework: a private `ok()` would replace the framework's and with it the section floor and one true tally. A refusal is a failed suite (in the tally, under `Failed:`, exit 1). The rule lives in the framework (`_tf_adoption_wall`), so this file carries no second scanner; with no framework the wall is inert, announced on stderr, since a wall that is off and quiet looks like one that passes everything.
