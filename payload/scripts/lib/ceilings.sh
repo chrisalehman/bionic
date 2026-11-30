@@ -14,7 +14,7 @@
 #
 # Sourced, never executed; it defines three variables and starts nothing.
 
-SC_CEILING="resume=758 card=706 tick=582 watch-cold=647 watch-kept=56 check=193 close=1018 ready=116 sitrep=452 wall=169 stop=55 dispatch=310 recorder=6 ruling=2 guard=39 engage=52 opening=13 permission=27 session-start=67"
+SC_CEILING="resume=758 card=706 tick=574 watch-cold=647 watch-kept=56 check=193 close=1018 ready=116 sitrep=452 wall=169 stop=55 dispatch=310 recorder=6 ruling=2 guard=39 engage=52 opening=13 permission=27 session-start=67"
 # SC_DESIGN is the design's number for each command: 300, 500 for resume, 40 for the watcher's kept pass. A line above its
 # design number is a named miss the suite prints with both numbers; a hook's design number is derived from its limit.
 SC_DESIGN="resume=500 card=300 tick=300 watch-cold=300 watch-kept=40 check=300 close=300 ready=300 sitrep=300"
