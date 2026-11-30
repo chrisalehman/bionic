@@ -488,10 +488,17 @@ CARD_ROOT_FOR_TEST="$(project_root "$PWD")"
 mkdir -p "${CARD_ROOT_FOR_TEST}/.bionic/tmp"
 CARD_INTREE="$(cd "$(mktemp -d "${CARD_ROOT_FOR_TEST}/.bionic/tmp/card-test-t17.XXXXXX")" && pwd -P)"
 card_intree_cleanup() { [ -n "${CARD_INTREE:-}" ] && rm -rf "$CARD_INTREE"; }
+# A copy in the tree reads the live predecessor's deferrals, which move with every close and which the card refuses to
+# draw over while a twice-carried one is unruled: the copy closes each, so what these rows measure is the card's drawing.
+intree_closed() {  # <requirements copy> -> the copy, ruling closed on each deferral its predecessor carries
+  { printf '\n## Inherited deferrals\n\n'
+    bash "$CARD_SH" inherited "$1" | awk -F'\t' '$2 ~ /^deferred:/ { split($2, f, / /); print "closed: " f[2] " the suite rules on none" }'; } >> "$1"
+}
 cp "$REQ_FIX" "${CARD_INTREE}/wave-99-fixture.requirements.md"
+intree_closed "${CARD_INTREE}/wave-99-fixture.requirements.md"
 cp "$SPEC_FIX" "${CARD_INTREE}/wave-99-fixture.spec.md"
 cp "$PLAN_FIX" "${CARD_INTREE}/wave-99-fixture.plan.md"
-whole_card step1 "${CARD_INTREE}/wave-99-fixture.requirements.md"; S1_IT="$WC_OUT"
+whole_card step1 "${CARD_INTREE}/wave-99-fixture.requirements.md"; S1_IT="$WC_OUT"; S1_IT_RC="$WC_RC"
 whole_card step2 "${CARD_INTREE}/wave-99-fixture.spec.md"; S2_IT="$WC_OUT"
 whole_card step3 "${CARD_INTREE}/wave-99-fixture.plan.md"; S3_IT="$WC_OUT"
 
@@ -667,6 +674,7 @@ provenance: user 2026-10-23 "Decisions capped to 30 characters"; "the Worth your
 - A new section or epic scale: no new sitrep section, and no sitrep at epic scale beyond what the sheet reads today.
 - The merge and the tag: the person's, after the pull request (pr dealing).
 W44EOF
+intree_closed "$REAL_REQ"
 # A copy this suite owns too: an older run's artifacts are not in the shape the cards parse.
 REAL_SPEC="${CARD_INTREE}/wave-44-every-hand.spec.md"
 cat > "$REAL_SPEC" <<'W44SPEC'
@@ -919,6 +927,8 @@ whole_card step1 "$REAL_REQ"; S1_REAL="$WC_OUT"; S1_REAL_RC="$WC_RC"
 whole_card step2 "$REAL_SPEC"; S2_REAL="$WC_OUT"; S2_REAL_RC="$WC_RC"
 whole_card step3 "$REAL_PLAN"; S3_REAL="$WC_OUT"; S3_REAL_RC="$WC_RC"
 
+expect_eq "67pre: precondition: the in-tree Step-1 fixture card renders over the live predecessor's deferrals (exit 0, its Inherited line drawn)" "0|yes" \
+  "$S1_IT_RC|$(printf '%s\n' "$S1_IT" | /usr/bin/grep -q 'Inherited' && echo yes)"
 expect_empty "67: no line of the in-tree Step-1 fixture card exceeds the budget, Artifacts included" \
   "$(over_budget "$S1_IT")"
 expect_empty "67a: …nor of the in-tree Step-2 fixture card" "$(over_budget "$S2_IT")"
@@ -2160,5 +2170,86 @@ ur_world oc-eight oc_human; OC_E="${UR_P:-}"
 ur_poke "$OC_E" release-approval "$OC_E/$PLAN_REL"
 expect_eq "OWN-4 at single the run reaches 8, and the card there offers the criterion as the person's own check" "0|n=8|key=row:AC-1" \
   "$UR_RC|$(bash "$REPO/payload/scripts/reader.sh" "$OC_E/$PLAN_REL" step 2>/dev/null | head -1)|$(ur_dec "$OC_E" row:AC-1 | /usr/bin/grep -oF "$OC_OFFER" | cut -d'|' -f1)"
+
+section "§TWICE: a deferral carried once already is carried again only on the person's typed words"
+# fails-when: step1 draws over a line whose from= is not the predecessor's own run when it is undisposed, or its again: has no said=,
+# or words no prompt holds; or it refuses a line carried once, or a twice-carried one closed or carried on the person's typed words.
+tw_world() {  # <label> <requirements line>... -> TW_P: a project whose predecessor holds a line carried twice and a line carried once
+  local p r
+  p="$(mk_fixture "$1")" || return 1; shift
+  r="$p/.bionic/docs/record/wave-02-b"; mkdir -p "$r"
+  printf '%s\n' "# continuation — wave-02-b" "" "## Deferrals" "" \
+    'deferred: record/wave-01-a/r.md#1 S2 off "twice" stated="-" from=wave-01-a' \
+    'deferred: record/wave-02-b/r.md#1 S2 off "once" stated="-" from=wave-02-b' > "$r/continuation.md"
+  TW_REQ="$p/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
+  { cat "$REQ_FIX"; printf '\n## Inherited deferrals\n\n'; printf '%s\n' "$@"; } > "$TW_REQ"
+  bound_marker "$p" "$UR_SID" "$p/$PLAN_REL"
+  printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$p" > "$p/.bionic/tmp/loaded-$UR_SID.state"
+  mkdir -p "$UR_CFG/projects/$(printf '%s' "$p" | sed 's/[^a-zA-Z0-9]/-/g')"
+  TW_P="$p"
+}
+tw_card() {  # -> TW_RC, TW_OUT, TW_ERR of step1 over TW_REQ, as the session
+  ( in_fixture "$TW_P" || exit 9
+    HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CONFIG_DIR="$UR_CFG" \
+      CLAUDE_CODE_SESSION_ID="$UR_SID" bash "$CARD_SH" step1 "$TW_REQ" ) > "$SANDBOX/tw-out" 2> "$SANDBOX/tw-err" 0<&-
+  TW_RC=$?; TW_OUT="$(cat "$SANDBOX/tw-out")"; TW_ERR="$(cat "$SANDBOX/tw-err")"
+}
+TW_A='record/wave-01-a/r.md#1'; TW_B='record/wave-02-b/r.md#1'; TW_SAID='carry it one more time, I decided'
+tw_world tw-bare "again: $TW_A" "again: $TW_B"
+tw_card
+expect_eq "TW-1 a twice-carried line disposed again: with no words: step1 refuses (exit 2), naming it and what carried it" "2|yes|yes" \
+  "$TW_RC|$([[ $TW_ERR == *"$TW_A"* ]] && echo yes)|$([[ $TW_ERR == *"from=wave-01-a"* ]] && echo yes)"
+expect_absent "TW-1b …and the line carried once is not the one named" "$TW_B" "$TW_ERR"
+tw_world tw-open "closed: $TW_B done"
+tw_card
+expect_eq "TW-2 the twice-carried line left undisposed: step1 refuses (exit 2), naming the three ways to rule on it" "2|yes" \
+  "$TW_RC|$([[ $TW_ERR == *"adopted: $TW_A"* ]] && echo yes)"
+tw_world tw-said "again: $TW_A said=\"$TW_SAID\"" "closed: $TW_B done"
+tw_card
+expect_eq "TW-3 the same words, typed by no one: step1 refuses (exit 2)" "2|yes" "$TW_RC|$([[ $TW_ERR == *"carries no words the person typed"* ]] && echo yes)"
+ur_typed "$TW_P" "Yes. $TW_SAID, thanks."
+tw_card
+expect_eq "TW-4 …and once the prompt holding them is typed, the card draws (exit 0) and counts the one carried and the one closed" \
+  "0|1 carried · 1 closed" "$TW_RC|$(printf '%s\n' "$TW_OUT" | sed -n 's/.* adopted · \([0-9]* carried · [0-9]* closed\).*/\1/p')"
+tw_world tw-once "again: $TW_B" "closed: $TW_A done"
+tw_card
+expect_eq "TW-5 a line carried once is carried again by a bare again:, and the twice-carried one closed: the card draws (exit 0)" \
+  "0|1 carried · 1 closed" "$TW_RC|$(printf '%s\n' "$TW_OUT" | sed -n 's/.* adopted · \([0-9]* carried · [0-9]* closed\).*/\1/p')"
+
+section "§SIZE: the Step-3 card sums what its rows say they add and remove against the room the person's approval names"
+# fails-when: the card draws no size row, sums a tag as written and not as a number, counts an unsized row as sized,
+# reads the room from another key or an earlier approval, or the card and `card.sh size-room` read two rooms.
+. "$(dirname "$0")/lib/plan-fixture.sh"
+SZ_P="$(plan_fixture "${CARD_SANDBOX}/sz/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the first task. A sentence. complexity: standard · adds: 3,000 | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |" \
+  "| T2 | 4 | build | REQ-1: the second task. A sentence. · removes: 5,000 | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |" \
+  "| T3 | 4 | build | REQ-1: the third task. A sentence. | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |")"
+SZ_LOG="$(plan_fixture_log "$SZ_P")"
+sz_card() { env -u CLAUDE_CODE_SESSION_ID bash "$CARD_SH" step3 "$1" 2>&1 0<&- | /usr/bin/grep -F 'rows +'; }
+sz_room() { env -u CLAUDE_CODE_SESSION_ID bash "$CARD_SH" size-room "$SZ_P" 2>&1; }
+sz_approve() { printf 'run/v1|ev=approval|key=%s|by=Dana Fixture|said=%s|at=2026-10-04T01:%s:00Z\n' "$1" "$2" "$3" >> "$SZ_LOG"; seal_fixture "$SZ_P" "$SZ_LOG"; }
+expect_eq "SZ-1 two sized rows of three and no approval: the sum, room 0" \
+  "    rows +3,000 -5,000 · net -2,000 · room 0 · 2 of 3 rows state a size" "$(sz_card "$SZ_P")"
+sz_approve size-room-not 'room 99,999' 10
+sz_approve step3 'room 88,888' 11
+expect_eq "SZ-2 CONTROL approvals under other keys name no room" "0 " "$(sz_room)"
+sz_approve size-room 'room 12,500 not 99' 12
+expect_eq "SZ-3 the first number in the words of a size-room approval is the room, on the card" \
+  "    rows +3,000 -5,000 · net -2,000 · room 12,500 · 2 of 3 rows state a size" "$(sz_card "$SZ_P")"
+expect_eq "SZ-3b …and the verb prints the same number plain, then whose words they were, for the release check" \
+  "12500 Dana Fixture" "$(sz_room)"
+sz_approve size-room 'make it 4000' 13
+expect_eq "SZ-4 the latest approval rules" "4000 Dana Fixture" "$(sz_room)"
+SZ_N="$(plan_fixture "${CARD_SANDBOX}/sz/.bionic/docs/plans/epic-99-fixture/wave-02-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the only task. A sentence. | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |")"
+expect_eq "SZ-5 a plan stating no size reads as unsized, not as growth" \
+  "    rows +0 -0 · net 0 · room 0 · 0 of 1 rows state a size" "$(sz_card "$SZ_N")"
+SZ_B="$(plan_fixture "${CARD_SANDBOX}/sz/.bionic/docs/plans/epic-99-fixture/wave-03-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the first task. A sentence. complexity: standard · adds: 3,000 | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |" \
+  "| T2 | 4 | build | REQ-1: the second task. A sentence. · removes: 5,000 | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |" \
+  "| T3 | 4 | bogus | REQ-1: the third task. A sentence. | implementor | — | — | 30 | REQ-1 | c.sh | — | — | pending |")"
+expect_eq "SZ-6 the plan's shape check faults the bogus kind of T3 and admits the size tags of T1 and T2" "tasks-invalid|T3" \
+  "$(bash -c '. "$1/loader.sh" && bionic_need plan-read.sh plan_shape_faults && plan_shape_faults "$2"' _ "$REPO/payload/scripts/lib" "$SZ_B" \
+    | awk -F'\t' '{ split($2, a, ":"); printf "%s%s|%s", (NR > 1 ? "\n" : ""), $1, a[1] }')"
 
 finish
