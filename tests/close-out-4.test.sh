@@ -889,9 +889,10 @@ expect_eq "MK-3 the four close-out fills are rendered: a landings line, a hand-h
   "$(mk_sec "$MK_CONT" "## Landings" | /usr/bin/grep -q '^landings' && echo yes || echo no)|$(mk_sec "$MK_CONT" "## Hand-holds" | /usr/bin/grep -q '^hand-holds: ' && echo yes || echo no)|$(/usr/bin/grep -q '^Reviews: .*ADRs: ' "$MK_CONT" && echo yes || echo no)|$(mk_sec "$MK_CONT" "## Governed by" | /usr/bin/grep -q '^governed-by: ' && echo yes || echo no)"
 
 section "§OWED-AT-CLOSE — close-out settles the matrix row its own last reading proves, and the gate before the flip does not refuse on it"
-# fails-when: the run refuses on the pending row, no proof names it at zero, one does above zero, a row on another eval is proved, or the plan is written.
+# fails-when: the run refuses on the pending row, no proof names it at zero, one does above zero, the close proves a row on another eval, or the plan is written.
 OC_SID="closeout-owed-sid"
-oc_rows() {  # <project> -> the page gains T4 (close) and two Test design rows, one owed by T4, one by step 9
+oc_prove3() { printf 'run/v1|ev=proof|ac=AC-3|evidence=record/generic-evidence.md|auditor=-|at=2026-10-04T12:20:00Z\n' >> "$1/$LOG_REL"; }
+oc_rows() {  # <project> [open] -> the page gains T4 (close) and two Test design rows, one owed by T4, one by step 9, proved unless open
   local plan="$1/$PLAN_REL"
   case "$1" in "$SANDBOX"/*) : ;; *) echo "oc_rows: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
   awk '
@@ -902,7 +903,9 @@ oc_rows() {  # <project> -> the page gains T4 (close) and two Test design rows, 
     sec == "Test design" && /^\| .* \| AC-1 \|/ { print $0 " — |"
       print "| — | fixture | AC-2 | T3 | `bash payload/hooks/session-poker.sh landing-report --hand-holds` at the close → `total=0` | the close reads above zero | T4 |"
       print "| — | fixture | AC-3 | T0 | the continuation names the release | the continuation is missing | 9 |"; next }
-    { print }' "$plan" > "$plan.o" && mv "$plan.o" "$plan" && seal_fixture "$plan" "$1/$LOG_REL" && lands_bind "$1" "$OC_SID"
+    { print }' "$plan" > "$plan.o" && mv "$plan.o" "$plan"
+  [ "${2:-}" = open ] || oc_prove3 "$1"
+  seal_fixture "$plan" "$1/$LOG_REL" && lands_bind "$1" "$OC_SID"
 }
 oc_after() { find "$1/.bionic/docs" -name "${PLAN_REL##*/}" -type f 2>/dev/null | head -1; }   # the plan where the close left it
 oc_ask() { bash "$REPO_ROOT/payload/scripts/reader.sh" "$@" 2>/dev/null; }   # <plan> <question> [args] -> the reader's answer
@@ -913,10 +916,10 @@ oc_proofs() {  # <project> -> `<AC> <evidence>` of each proof naming a criterion
     if (a != "") printf "%s%s %s", (n++ ? " " : ""), a, e }' "$1/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null
 }
 OC_CONT="record/wave-01-fixture/continuation.md"
-OC_AC1="AC-1 record/generic-evidence.md"
+OC_AC1="AC-1 record/generic-evidence.md AC-3 record/generic-evidence.md"
 POC="$(mk_fixture owed-close)"; advance_to "$POC" 8; oc_rows "$POC"
-expect_eq "OC-0 precondition: the session is bound, the close row is the page's at step 9, and both criteria pending, owed by the close row and the close's step" \
-  "0|9|pending||task=T4|pending||task=9" \
+expect_eq "OC-0 precondition: the session is bound, the close row is the page's at step 9, and AC-2 pending, owed by the close row, and AC-3 owed at step 9 and already proved" \
+  "0|9|pending||task=T4|discharged|proof|task=9" \
   "$LP_RC|$(oc_ask "$POC/$PLAN_REL" row T4 | sed -n 's/^step=//p')|$(oc_cell "$POC/$PLAN_REL" AC-2)|$(oc_ask "$POC/$PLAN_REL" criterion AC-2 | /usr/bin/grep '^task=')|$(oc_cell "$POC/$PLAN_REL" AC-3)|$(oc_ask "$POC/$PLAN_REL" criterion AC-3 | /usr/bin/grep '^task=')"
 OC_EV0="$(oc_eval "$POC/$PLAN_REL")"
 # a copy whose deferral never defers must refuse on the live row
@@ -934,10 +937,10 @@ expect_eq "OC-1 run exits 0: the pre-flight and the dry-run before the flip do n
 expect_contains "OC-1b …the dry-run said ok" "gate: ok" "$CO_OUT"
 expect_contains "OC-2 precondition: the line read last reads zero" "hand-holds: total=0 " "$OC_LINE"
 OC_P="$(oc_after "$POC")"
-expect_eq "OC-3 the run's log holds one proof naming AC-2, its evidence the continuation path, beside the page's AC-1, and none naming AC-3, on another measure" \
+expect_eq "OC-3 the run's log holds one proof naming AC-2, its evidence the continuation path, beside the page's AC-1 and the planted AC-3, and the close writes none for AC-3, on another measure" \
   "$OC_AC1 AC-2 $OC_CONT" "$(oc_proofs "$POC")"
-expect_eq "OC-3b …so the reader reads AC-2 discharged by that proof and AC-3 still pending, and the delivered page's Test design is as it was" \
-  "discharged|proof|pending||$OC_EV0" "$(oc_cell "$OC_P" AC-2)|$(oc_cell "$OC_P" AC-3)|$(oc_eval "$OC_P")"
+expect_eq "OC-3b …so the reader reads AC-2 discharged by that proof and AC-3 by the planted one, and the delivered page's Test design is as it was" \
+  "discharged|proof|discharged|proof|$OC_EV0" "$(oc_cell "$OC_P" AC-2)|$(oc_cell "$OC_P" AC-3)|$(oc_eval "$OC_P")"
 expect_contains "OC-3c …and the card names the row and the status it wrote" "matrix: AC-2 discharged" "$CO_OUT"
 expect_eq "OC-3e …and a run with no act by hand has no ## Hand acts section beside its ## Hand-holds" "1|0" \
   "$(grep -c '^## Hand-holds$' "$POC/$CONT_REL")|$(grep -c '^## Hand acts$' "$POC/$CONT_REL")"
@@ -955,8 +958,23 @@ expect_eq "OC-5 a measure above zero still delivers: run exits 0" "0" "$CO_RC"
 [ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -15 | sed 's/^/    | /'
 expect_contains "OC-5b precondition: the line read last counts the amend" "amends=1 " "$OB_LINE"
 OB_P="$(oc_after "$POB")"
-expect_eq "OC-6 above zero the log's one proof naming a criterion is the page's AC-1, the reader reads AC-2 pending, and the delivered page's Test design is as it was" \
+expect_eq "OC-6 above zero the log's proofs naming a criterion are the page's AC-1 and the planted AC-3, the reader reads AC-2 pending, and the delivered page's Test design is as it was" \
   "$OC_AC1|pending||$OB_EV0" "$(oc_proofs "$POB")|$(oc_cell "$OB_P" AC-2)|$(oc_eval "$OB_P")"
 expect_contains "OC-6c …and the card says it is blocked, naming the line" "matrix: AC-2 blocked — $OB_LINE" "$CO_OUT"
+
+section "§OWED-9 — the close refuses a delivery while a criterion owed at step 9 on another measure is unproved, and names it"
+# fails-when: the run is delivered with that row pending, the refusal omits it or names the hand-holds row, it acts before refusing, or check says nothing of it.
+ow_state() { printf '%s|%s|%s|%s' "$(sha_of "$1/$PLAN_REL")" "$(branch_exists "$1" wt/01-x)" "$(git -C "$1" rev-parse main)" "$(grep -c 'delivered=' "$1/$LOG_REL")"; }
+POW="$(mk_fixture owed-9)"; advance_to "$POW" 8; oc_rows "$POW" open
+OW_BEFORE="$(ow_state "$POW")"
+run_close_as "$OC_SID" "$POW" check
+expect_eq "OW-1 check is a diagnosis: rc 0, and says the run would refuse, naming AC-3 and not the hand-holds row AC-2" "0|yes|no" \
+  "$CO_RC|$(contains "$CO_OUT" "owed: WOULD REFUSE — owed at step 9 and still unproved: AC-3 —")|$(contains "$CO_OUT" "unproved: AC-2")"
+run_close_as "$OC_SID" "$POW" run
+expect_eq "OW-2 run is refused (rc 2), naming AC-3 as owed at step 9" "2|yes" "$CO_RC|$(contains "$CO_OUT" "owed at step 9 and still unproved: AC-3")"
+expect_eq "OW-3 …before any act: the plan, the worktree branch, main and the log's delivery lines are as they were" "$OW_BEFORE" "$(ow_state "$POW")"
+oc_prove3 "$POW"; seal_fixture "$POW/$PLAN_REL" "$POW/$LOG_REL"
+run_close_as "$OC_SID" "$POW" check
+expect_contains "OW-4 with AC-3 proved check says no criterion owed at step 9 is left unproved, though AC-2 is pending on the close's own measure" "owed: no criterion owed at step 9 is left unproved" "$CO_OUT"
 
 finish

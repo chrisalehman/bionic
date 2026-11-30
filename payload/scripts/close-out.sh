@@ -1194,8 +1194,7 @@ co_reviews_text() {
 
 continuation_template() {
   local sha tasks regress reviews inherited acts head resume ws line at ev whole_text
-  # The integration branch at the merge this close read; the local branch only when no merge was read (a parked run).
-  sha="$(git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-$INTEGRATION}" 2>/dev/null)"
+  sha="$(co_shipped_sha "$INTEGRATION")"
   acts="$(co_hand_acts_section)"
   inherited="$(co_inherited_section)" \
     || _co_refuse "the run's facts cannot be read, so the inherited debt it carries is not known; run close-out again"
@@ -1403,16 +1402,18 @@ epic_row_missing() {
 }
 # co_epic_branch -> the integration branch, or a parked run's working branch
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
+# co_shipped_sha [branch] -> the merge this close read, else <branch>'s head (the epic branch's), short.
+co_shipped_sha() { git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-${1:-$(co_epic_branch)}}" 2>/dev/null; }
 
 epic_row() {
   local spec sha adrs missing
   spec="$(plan_frontmatter_get "$PLAN" "spec")"
   spec="${spec##*/}"
   [ -n "$spec" ] || spec="$WAVE_SLUG.spec.md"
-  # The SHA is the epic branch's head, the version cell `release:` or `—`; a missing source refuses before any act.
+  # The SHA is the merge read, else the epic branch's head; the version cell `release:` or `—`; a missing source refuses before any act.
   missing="$(epic_row_missing)"
   [ -z "$missing" ] || _co_refuse "$missing"
-  sha="$(git -C "$ROOT" rev-parse --short "$(co_epic_branch)" 2>/dev/null)"
+  sha="$(co_shipped_sha)"
   adrs="$(epic_adrs_cell)"
   # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>`.
   printf '| %s | %s | `%s` | `%s`, `.requirements.md` | %s | %s%s, %s @ %s |\n' \
@@ -1773,6 +1774,18 @@ co_facts_says() {
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }
 
+# co_owed_other -> CO_OWED_WHY, the sentence naming each pending Step 9 criterion the close does not settle, or empty.
+CO_OWED_WHY=""
+co_owed_other() {
+  local rows ac
+  CO_OWED_WHY=""
+  [ -f "${CO_LIB}/walls.sh" ] || return 0
+  rows="$( bionic_need walls.sh matrix_close_rows || exit 0
+           matrix_close_rows "$PLAN" all )"
+  rows="$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "other" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+  [ -z "$rows" ] || CO_OWED_WHY="owed at step 9 and still unproved: $rows — prove each, or have the user waive it, then say the same close again"
+}
+
 gate_preflight() {
   PREFLIGHT_RC=9; PREFLIGHT_LINE=""; PREFLIGHT_ERR=""
   { bionic_need root.sh bionic_id && bionic_id; } || { PREFLIGHT_LINE="no id could be made for the pre-flight's session"; return 0; }
@@ -1839,6 +1852,9 @@ do_check() {
   else say "deploy: none owed — the plan names no deploy target"; fi
   MISSING="$(presence_missing)"
   [ -z "$MISSING" ] || co_would "presence: WOULD REFUSE — $MISSING" "the epic plan's row cannot be written"
+  co_owed_other
+  if [ -z "$CO_OWED_WHY" ]; then say "owed: no criterion owed at step 9 is left unproved"
+  else co_would "owed: WOULD REFUSE — $CO_OWED_WHY" "a criterion owed at step 9 is unproved"; fi
   facts_judge
   if [ "$FACTS_RC" -eq 0 ]; then
     say "facts: every fact the run owes holds at $FACTS_HEAD"
@@ -1983,6 +1999,8 @@ do_run() {
   [ -z "$MISSING" ] || _co_held "the epic plan's row cannot be written" "$MISSING — nothing was done"
   CO_DEBT_BAD="$(co_debt_refusal)" || _co_refuse "$CO_UNREAD"
   [ -z "$CO_DEBT_BAD" ] || _co_held "a carried debt line does not parse" "$CO_DEBT_BAD — nothing was done"
+  co_owed_other
+  [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
   # A parked plan has no landing, merge readback or census.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then

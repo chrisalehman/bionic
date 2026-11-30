@@ -91,7 +91,7 @@ $RT_SUM" "$RC|$(rt_order)"
 rt_run
 expect_eq "O5 lifted, the runner runs the suite (exit 0)" "0" "$RC"
 expect_eq "O5b …and the suite ran once" "1" "$(rt_runs)"
-rt_ev() { mkdir -p "$W/.bionic/docs/record/wave-01-fixture"; printf 'run/v1|ev=order|act=%s|said=held in the log|at=%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$W/.bionic/docs/record/wave-01-fixture/run.log"; }
+rt_ev() { mkdir -p "$W/.bionic/docs/record/wave-01-fixture"; printf 'run/v1|ev=order|act=%s|said=held in the log|at=%s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$W/.bionic/docs/record/wave-01-fixture/run.log"; seal_fixture "$P" "$W/.bionic/docs/record/wave-01-fixture/run.log"; }
 rt_ev given; rt_run
 expect_eq "O6 an order the log alone holds stops the runner, with its words, and the suite never ran again" "1|held in the log|1" \
   "$RC|$(printf '%s\n' "$OUT" | grep -o 'held in the log' | head -1)|$(rt_runs)"

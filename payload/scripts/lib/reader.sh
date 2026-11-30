@@ -59,7 +59,32 @@ reader_record() {  # <plan> -> its record directory; 2 no run's plan; above 2 th
   _reader_slug "$dir" "$name"; up="${dir%/*}"
   case "${up##*/}" in plans|incidents) dir="$up" ;;
     *) case "${dir##*/}" in plans|incidents) ;; *) return 2 ;; esac ;; esac
+  # An archived plan's record stays where its origin file points.
+  case "$dir" in */.bionic/*)
+    [ -f "${dir%/.bionic/*}/origin" ] && IFS= read -r up < "${dir%/.bionic/*}/origin" && [ -n "$up" ] && bionic_need roots.sh docs_root \
+      && { printf '%s/record/%s\n' "$(docs_root "$up")" "$READER_SLUG"; return 0; } ;;
+  esac
   printf '%s/record/%s\n' "${dir%/*}" "$READER_SLUG"
+}
+
+# _reader_lost <plan> -> 0 when its record holds a file and no run.log, or it is archived and has none.
+_reader_lost() {
+  local rec f
+  rec="$(reader_record "$1")" || return 1
+  [ ! -e "$rec/run.log" ] || return 1
+  if [ -d "$rec" ]; then for f in "$rec"/* "$rec"/.[!.]*; do [ -e "$f" ] && return 0; done; fi
+  _reader_archived "$1"
+}
+# _reader_archived <plan> -> 0 when the plan lies under its archive root: the header's, else $HOME/bionic-archive.
+_reader_archived() {
+  local a d="${1%/*}"
+  case "$1" in */*) ;; *) d=. ;; esac
+  d="$(cd "$d" 2>/dev/null && pwd -P)" || return 1
+  a="$(plan_read_header "$1" archive-root 2>/dev/null)"; a="${a#archive-root=}"
+  case "$a" in /*) ;; *) a="${HOME:-/nonexistent}/bionic-archive" ;; esac
+  a="$(cd "$a" 2>/dev/null && pwd -P)" || return 1
+  case "$d/" in "$a"/*) return 0 ;; esac
+  return 1
 }
 
 reader_log_in() {  # <record directory> -> its run log path
@@ -250,7 +275,7 @@ _reader_hot_walk() {  # <facts> -> the three `_reader_hot` sets, walked in the s
 }
 
 reader_question step value reader_q_step
-reader_q_step() {  # <plan> -> n=<step>, its own fields, state=open|delivered|abandoned
+reader_q_step() {  # <plan> -> n=<step>, its own fields, state=open|delivered|abandoned|unlogged
   local t READER_STEP _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
   t="$(reader_facts "$1" -)" || return
   _reader_hot "$t"; reader_v_step "$1"; printf '%s\n' "$READER_STEP"
@@ -267,6 +292,7 @@ reader_v_step() {  # <plan> -> READER_STEP from the facts noted last
     done
   fi
   [ -n "$n" ] || [ -n "$_READER_HOT_GONE" ] || [ "$(plan_read_header "$1" canonical_sdlc_version 2>/dev/null)" != canonical_sdlc_version=15 ] || n=0
+  [ "$n" != 0 ] || [ -n "$l" ] || ! _reader_lost "$1" || { READER_STEP=state=unlogged; return 0; }
   if [ -n "$_READER_HOT_GONE" ]; then e=abandoned; elif [ "$n" = 9 ] && [ "$d" != no ]; then e=delivered; else e=open; fi
   READER_STEP="${n:+n=$n$'\n'}${f}state=$e"
 }

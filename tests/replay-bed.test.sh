@@ -191,7 +191,7 @@ for t in $TYPES; do
   grep -q "^run/v1|ev=$t|" "$A" && [ "$(grep -c "^run/v1|ev=$t|" "$A")" = "$(grep "^run/v1|ev=$t|" "$A" | grep -c '|fixture=hand-written|')" ] && only="$only $t"
 done
 expect_empty "every event type has a fixture line" "$none"
-expect_eq "the types no closed run holds a line of are the hand-written ones" " stalled admitted void decision debt abandon cancel ruling batch drain" "$only"
+expect_eq "the types no closed run holds a line of are the hand-written ones" " stalled admitted void decision debt abandon cancel ruling batch drain carry trigger instruct" "$only"
 expect_eq "every hand-written line is marked, and one is a dispatch" "$(grep -c . "$X/hand-written.log") 1" \
   "$(grep -c '[| ]fixture=hand-written[| ]' "$X/hand-written.log") $(grep -c '^run/v1|ev=dispatch|' "$X/hand-written.log")"
 
@@ -199,7 +199,7 @@ section "FOLLOWS"
 . "$(dirname "$0")/lib/bound-marker.sh"
 FW="$WORLD_ROOT/brief"; FB="$FW/.bio""nic"; mkdir -p "$FB"; cp -R "$X/wave-49-what-a-run-costs" "$FB/docs"; git -C "$FW" init -q
 FP="$(ls "$FB"/docs/plans/*/*.plan.md)"; FS=fe11a5e0-0000-4000-8000-000000000001; bound_marker "$FW" "$FS" "$FP"
-FL="$FB/docs/record/wave-49-what-a-run-costs/run.log"; printf 'run/v1|ev=cancel|of=step|n=9|at=2026-11-08T00:00:00Z\n' >> "$FL"
+FL="$FB/docs/record/wave-49-what-a-run-costs/run.log"; printf 'run/v1|ev=cancel|of=step|n=9|at=2026-11-08T00:00:00Z\n' >> "$FL"; seal_fixture "$FP" "$FL"
 last() { ask "$FP" reviews | awk -F'|' -v q="question=$1" '$1 == "run/v1" && index($0, "|ev=proof|") && index($0 "|", "|" q "|") { h = $0; sub(/.*\|head=/, "", h); sub(/\|.*/, "", h) } END { print h }'; }
 for r in T23:evidence T24:adversarial,structure; do id=${r%%:*}; q=${r#*:}
   ( cd "$FW" && CLAUDE_CODE_SESSION_ID=$FS bash "$R/hooks/session-poker.sh" brief "$id" "w49-$id" ) >/dev/null 2>&1
@@ -224,10 +224,10 @@ printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-08T00:03Z\n' >> "$SL"
 expect_regex "…and a cancel the log appends takes it off the sheet" '^clock\.approved: - ' "$(sheeted)"
 nofill() { rm -f "$FB"/tmp/tick-digest-*; ( cd "$FW" && CLAUDE_CODE_SESSION_ID=$FS bash "$R/hooks/session-poker.sh" tick 2>&1 ) | grep -m1 '^poker: no FILL — '; }
 expect_regex "the tick over the logged run fills nothing, every row landed" '^poker: no FILL — width=' "$(nofill)"
-printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-09T00:00:00Z\n' >> "$FL"
+printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-09T00:00:00Z\n' >> "$FL"; seal_fixture "$FP" "$FL"
 expect_contains "a cancel the log appends makes the tick's Step-3 approval pending again" "Step-3 approval pending" "$(nofill)"
 grep '|ev=approval|key=step3|' "$FL" | sed 's/|at=[^|]*$/|at=2026-11-09T00:00:01Z/' >> "$FL"
-printf 'run/v1|ev=order|act=given|said=hold the run|at=2026-11-10T00:00:00Z\n' >> "$FL"
+printf 'run/v1|ev=order|act=given|said=hold the run|at=2026-11-10T00:00:00Z\n' >> "$FL"; seal_fixture "$FP" "$FL"
 expect_eq "an order only the log holds holds the tick's fill" \
   'poker: no FILL — an order of the user stands: given 2026-11-10T00:00:00Z "hold the run"; order lift ends it' "$(nofill)"
 CW="$WORLD_ROOT/card"; CS=fe11a5e0-0000-4000-8000-000000000002; CP="$CW/.bio""nic/docs/plans/e/wave-98-cancel.plan.md"
@@ -303,7 +303,7 @@ printf 'run/v1|ev=step|n=7|at=2026-11-02T00:00:00Z\n' >> "$CR/run.log"; seal_fix
 section "AGREE"
 nums() { sed -n 's/^run\.so-far: \([0-9]*\) acts\{0,1\} taken by hand · \([0-9]*\) open asks\{0,1\}$/\1 \2/p'; }
 for d in "$WORLD_ROOT"/pages/release-approval-*/; do d="${d%/}"; n="${d##*/}"; p="$(ls "$d"/.bio*/docs/plans/*/*.plan.md)"
-  cp "$d.read" "${p%/plans/*}/record/$(basename "$p" .plan.md)/run.log"; sv="$( cd "$d" && bash "$R/hooks/session-poker.sh" sitrep "$p" 2>"$d.serr" )"
+  cp "$d.read" "${p%/plans/*}/record/$(basename "$p" .plan.md)/run.log"; seal_fixture "$p" "${p%/plans/*}/record/$(basename "$p" .plan.md)/run.log"; sv="$( cd "$d" && bash "$R/hooks/session-poker.sh" sitrep "$p" 2>"$d.serr" )"
   c="$(awk '$0 == "Reviews" { r = 1; next } r && !NF { exit } r && !/^ / { if (index($0, "✅") == 1) p++; else if (index($0, "✖️") == 1) f++; else if (index($0, "➖") == 1) o++ }
     END { printf "%d passed, %d failed, %d not passed", p, f, o }' "$d.out")"
   s="$(printf '%s\n' "$sv" | sed -n 's/^reviews: \([0-9]* passed, [0-9]* failed\), \(\([0-9]*\) not passed, \)\{0,1\}.*/\1, \3 not passed/p' | sed 's/, \( not passed\)$/, 0\1/')"
