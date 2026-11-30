@@ -1,58 +1,13 @@
 #!/bin/bash
-# payload/scripts/lib/plan-read.sh — THE ONE PARSER OF A PLAN'S AUTHORED PARTS.
-#
-#   plan_read_header <plan> [key]                    -> `key=value` per header key, or the one named
-#   plan_read_row <plan> <heading> <column> <value>  -> `name=value` per cell of the row whose <column> is <value>
-#
-#   plan_read_table <plan> <heading> [key]           -> the header's names, then each row, then each row too wide
-#   plan_read_heading <plan> <name>[|<name>...]      -> the line of each `## <name>` heading outside a fence
-#   plan_read_faults <plan>                          -> each part a version-15 plan has no place for, its line named
-#   plan_read_criterion_task <plan> [criterion]      -> the task that proves each criterion, as the person wrote it
-#   plan_read_criterion_faults <plan>                -> each criterion's task token no Tasks row carries, at 15
-#
-# A plan is the words a person wrote: its header and its tables. Everything that is the run's state is
-# the log's, read by lib/reader.sh, so nothing here reads a state cell for an answer. One header key is
-# followed to another file: the criteria are read in place (below).
-#
-# THE HEADER is the leading `---` block alone: a `---` or a `key: value` line in the body is prose.
-# A key's first line answers; one leading and one trailing quote are dropped from its value, as every
-# frontmatter reader in the tree drops them.
-#
-# A TABLE is the first one under its `## <heading>`, ending at the first line that is not a row. Cells
-# are named by the table's own header line and never counted by place, so a plan whose Tasks table
-# carries the machine's columns and one that carries only the authored cells read the same: the
-# shapes differ in which columns there are and where, never in what a named cell holds. A cell's
-# name is printed lowercased with each run of spaces as one `-` (`Fails when` is `fails-when`), so
-# every answer is a `key=value` line. An escaped `\|` inside a cell is a `|` in its value.
-#
-# THE CRITERIA TABLE HAS TWO SPELLINGS and one set of keys. A page heads it `## Test design` with the columns `Test type`
-# and `Test`, or, written before that, `## Eval design` with `Eval type` and `Eval`; every page on disk must read as it
-# did. The heading is asked for by PLAN_READ_CRITERIA, both names, and the old columns become the new keys where a
-# header becomes a key, in name(): `Eval type` is `test-type` and `Eval` is `test`, so no reader of a cell knows the
-# old words.
-#
-# THE CRITERIA ARE READ IN PLACE. A plan that holds a criteria heading is read from it; a plan that holds none is read
-# from the spec its `spec:` header names, a value under the docs root above the plan's `plans/` (an absolute one as
-# written; a plan under no `plans/` reads none), so the approved table has no copy. Every reader of the table asks through `_plan_read_walk`, which alone
-# decides the file. A criterion's task is its Task cell when the table has that column, else each Tasks row whose serves
-# cell names the criterion itself: a requirement there names none of its criteria.
-#
-# THE PLAN IS CHANGED BY ONE TOOL, said in one phrase: PLAN_EDIT_HOW ends every printed line that tells its reader to
-# edit the plan, and the pages of Steps 3 and 4 take its words from agents-src/blocks/plan-edit.md at render time.
-#
-# WHERE A TABLE IS, five rules, because a table read in the wrong place is a schedule nobody wrote:
-#   - a fenced block is prose: a table or a heading inside ``` is an example about the plan, not of it, and every
-#     reader here, of a table, a heading or a section, asks `fenced()` and keeps no rule of its own;
-#   - the heading is `## ` and the name, its first letter in either case, and may go on after a blank
-#     (`## Tasks (amended)`); the first such heading is the section, and any heading ends it;
-#   - the header line is the first table line in the section that names the key column (`id` for a
-#     Tasks table, the looked-up column for a row), so a note table above it is not the header;
-#   - a row whose key cell is empty or only dashes and colons is no row (the separator is one);
-#   - a carriage return ends a line wherever it stands, so a file saved with CR alone still has lines.
-#
-# Both exit 0 with an answer, 1 when there is none, 2 when the plan is not a file.
-#
-# bash 3.2 (ADR-001).
+# payload/scripts/lib/plan-read.sh — the one parser of a plan's header and tables; the run's state is the log's.
+# Each reader exits 0 with an answer, 1 with none, 2 when the plan is not a file.
+# The header is the leading `---` block; a key's first line answers, one outer quote each side dropped.
+# A table is the first under its `## <name>` (either case first letter, then a blank or the end), from the line
+# naming the key column to the first non-row. A cell is named by its header, lowercased, blanks as `-`; `\|` is `|`.
+# A fenced block is prose. A CR ends a line anywhere.
+# The criteria table is `## Test design`, or `## Eval design` whose `Eval type` and `Eval` read as `test-type` and
+# `test`; a plan with neither reads the spec its `spec:` names, under the docs root above its `plans/`.
+# PLAN_EDIT_HOW ends every line telling its reader to edit the plan. bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 PLAN_READ_CRITERIA='Test design|Eval design'
@@ -67,16 +22,12 @@ _PLAN_READ_RELEASE_AWK='
       return 1
     }'
 
-# A plan's line ends translated, never deleted: `eol(record, out)` splits one input record into the lines it
-# holds, a trailing CR dropped (CRLF) and each lone CR ending a line, and returns how many. Deleted, a
-# CR-only plan would be one line and every key in it would read as absent. An awk helper, embedded by each
-# reader of the plan, so a reader stays one process that may stop at the line it wants.
+# eol(record, out): the lines one record holds, a CR ending each, and their count.
 _PLAN_READ_EOL='
     function eol(rec, out,   n) { sub(/\r$/, "", rec); n = split(rec, out, "\r"); if (!n) { n = 1; out[1] = "" } return n }'
 
-# With `all` after the key, every line of that key in the header answers, in its order: a key a person may write more
-# than once (`goals:`) is read whole, while every other reader keeps the first line's answer.
-plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's order; 1 none, 2 no plan
+# With `all`, every line of the key answers (`goals:`).
+plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's order
   [ -f "${1:-}" ] || return 2
   if [ "$1" = "$_PLAN_READ_HELD" ] && [ "${3:-}" != all ]; then
     local v=$'\n'"$_PLAN_READ_HELD_HEAD"
@@ -101,9 +52,7 @@ plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's 
     END { exit !c }' "$1"
 }
 
-# A header that holds no key answers plan_read_header with nothing, as a page with no header does; a caller that
-# names the two apart asks whether the page opens with the fence, its first line ended as the header reader ends it.
-plan_read_headed() {  # <plan> -> 0 when its first line is `---`; 1 when it is not or the page is empty, 2 no plan
+plan_read_headed() {  # <plan> -> 0 when its first line is `---`, which a header with no key needs to be told apart
   [ -f "${1:-}" ] || return 2
   [ "$1" != "$_PLAN_READ_HELD" ] || { [ "${_PLAN_READ_HELD_LINES%%$'\n'*}" = --- ]; return; }
   awk "$_PLAN_READ_EOL"'
@@ -111,18 +60,15 @@ plan_read_headed() {  # <plan> -> 0 when its first line is `---`; 1 when it is n
     END { exit !h }' "$1"
 }
 
-# _plan_read_lines <file> -> its lines, a carriage return ending a line wherever it stands. A file saved
-# with CR alone is one awk record, which no later pass can split again, so this pass comes first.
+# _plan_read_lines <file> -> its lines, a CR ending one wherever it stands.
 _plan_read_lines() {
   [ -z "$1" ] || [ "$1" != "$_PLAN_READ_HELD" ] || { printf '%s' "$_PLAN_READ_HELD_LINES"; return; }
   [ -z "${BIONIC_COUNT:-}" ] || printf 'parse _plan_read_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   awk '{ sub(/\r$/, ""); gsub(/\r/, "\n"); print }' "$1"
 }
 
-# THE HOLD. A judgment that reads one plan many times parses it once: `plan_read_hold <plan>` reads its header (each
-# key's first line) and its lines into this shell, and every read of that path after it but a key's every line, here
-# and in each subshell started after, is served from them with no process. Only a reader that writes no plan holds one, inside the subshell its judgment
-# runs in, so the hold ends with the judgment and no writer is served a plan as it was. 1, nothing held, with no file.
+# plan_read_hold <plan>: later reads of it, but a key's every line, are served from this shell, subshells too. Only a
+# reader that writes no plan holds one, inside its judgment's subshell. 1 with no file.
 _PLAN_READ_HELD=""; _PLAN_READ_HELD_HEAD=""; _PLAN_READ_HELD_LINES=""
 plan_read_hold() {
   _PLAN_READ_HELD=""
@@ -132,19 +78,10 @@ plan_read_hold() {
   _PLAN_READ_HELD="$1"
 }
 
-# The walk the table readers share, over `_plan_read_lines`: `cells` splits a row and returns how many
-# cells it holds, the header line's names fill head[1..nh], `name(i)` prints column i's and `line()` a
-# row's cells as `name=value` joined by tabs (a tab inside a cell read as a space). The key column is
-# `key`, matched in either case, at kc. The reader's own `start()` runs at the header line and `row()`
-# on each row after it, its cells in r[1..rn]. It reads to the end of its input and sets `stop` where it is
-# done, never exiting early: its input is a pipe, and a writer cut short fails the pipeline under pipefail.
-# NO APOSTROPHE inside it: it is single-quoted.
-# A section is named by its heading the one way: `## ` and the name, its first letter in either case, going on
-# only after a blank, so `## Design — v2` is the Design section and `## Designer notes` is not. `sec` is the name, or
-# several joined by `|`, any of which names it, so a section a page may head in two spellings is asked for once.
-# What a fence is, said once for every reader and writer of a heading, so none ends a section at an example's line:
-# `fenced(s)` is 1 on a ``` line, which opens or closes the block, and on each line inside one. It keeps the block in
-# `fence`, so a reader calls it on every line, in order, from the file's first.
+# The table walk: `cells` splits a row and counts it, head[1..nh] holds the names, `name(i)` column i's, `line()` the
+# row as tab-joined `name=value`; the key column is kc. A reader defines `start()` at the header and `row()` per row
+# (r[1..rn]), and sets `stop` rather than exiting, since its input is a pipe. Single-quoted: no apostrophe.
+# `sec` is a name or several joined by `|`. `fenced(s)` is 1 on and inside a ``` block; call it on every line.
 _PLAN_READ_FENCE='
     function fenced(s) { if (s !~ /^[ \t]*```/) return fence; fence = !fence; return 1 }'
 _PLAN_READ_NAMED="$_PLAN_READ_FENCE"'
@@ -172,9 +109,8 @@ _PLAN_READ_TABLE="$_PLAN_READ_NAMED"'
     { rn = cells($0, r); if (r[kc] == "" || r[kc] ~ /^[-: ]+$/) next; row() }
     END { exit found ? 0 : seen ? 1 : 3 }'
 
-# _plan_read_walk <plan> <heading> <key> <want> <reader> -> the table walk with <reader>'s start() and row() over the plan;
-# over the spec the plan's header names when the heading is the criteria's and the plan holds no such section. The walk
-# exits 3 for a file with no such section, which no caller sees: here it is the turn to the spec, then 1.
+# _plan_read_walk <plan> <heading> <key> <want> <reader> -> the walk over the plan, or over its spec when the criteria
+# heading is absent (the walk's exit 3).
 _plan_read_walk() {
   local rc spec d
   _plan_read_lines "$1" | awk -v sec="$2" -v key="$3" -v want="$4" "$5$_PLAN_READ_TABLE"; rc=$?
@@ -188,7 +124,7 @@ _plan_read_walk() {
   return "$rc"
 }
 
-plan_read_row() {  # <plan> <heading> <column> <value> -> `name=value` per cell, the header's order; 1 none, 2 no plan
+plan_read_row() {  # <plan> <heading> <column> <value> -> `name=value` per cell, the header's order
   [ -f "${1:-}" ] || return 2
   _plan_read_walk "$1" "${2:-}" "${3:-}" "${4:-}" '
     function start() { }
@@ -199,17 +135,15 @@ plan_read_row() {  # <plan> <heading> <column> <value> -> `name=value` per cell,
     }'
 }
 
-plan_read_rows() {  # <plan> <heading> [key] -> one line per row in table order, its cells `name=value` joined by tabs; 1 none, 2 no plan
+plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined `name=value`
   [ -f "${1:-}" ] || return 2
   _plan_read_walk "$1" "${2:-}" "${3:-id}" "" '
     function start() { }
     function row() { print line(); found = 1 }'
 }
 
-# plan_read_table <plan> <heading> [key] -> what a reader that judges the table itself needs: `#<TAB>head`
-# and the header's names, tab-joined, first; then each row as plan_read_rows prints it; a row holding more
-# cells than the header is followed by `#<TAB>over<TAB><key cell><TAB><its cell count>`, the mark of a raw
-# `|` inside a cell, which shifts every cell after it. A table with a header and no rows answers 0.
+# plan_read_table <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
+# row wider than the header (a raw `|`) followed by `#<TAB>over<TAB><key cell><TAB><cells>`. 0 with no rows.
 plan_read_table() {
   [ -f "${1:-}" ] || return 2
   _plan_read_walk "$1" "${2:-}" "${3:-id}" "" '
@@ -217,13 +151,8 @@ plan_read_table() {
     function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'
 }
 
-# plan_read_criterion_sums <plan> [test] -> `<criterion><TAB><sum>` per criterion, file order, and its `test` cell as a
-# third field when a second argument is given. The sum is of the first criteria table row naming it, its cells as the
-# table reader reads them, so a row reads as restated exactly when a cell's words change and never for its spacing: a
-# 32-bit string hash over bytes, the same on every awk. The hashed row spells its keys in the table's old words
-# (`eval-type=`, `eval=`): a sum is recorded at a dispatch and compared at the landing, maybe by a later reader, so a
-# page reads the same sum under either reader and in either spelling. Only a criterion id of letters, digits, `.`, `_` and `-` is
-# summed, so a sum always fits a log field. 1 none, 2 no plan.
+# plan_read_criterion_sums <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row,
+# hashed in the old key words (`eval-type=`, `eval=`) so a sum recorded at dispatch matches in either spelling.
 plan_read_criterion_sums() {
   [ -f "${1:-}" ] || return 2
   plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" '
@@ -238,12 +167,8 @@ plan_read_criterion_sums() {
     END { exit !n }'
 }
 
-# plan_read_criterion_task <plan> [<criterion>] -> `<criterion><TAB><value>` per criterion that names the task proving it,
-# file order: one task id, several joined by commas, or `9` alone, the close's step. The value is the criterion's cell
-# in the `Task` column of its criteria table row (the first row naming it), when the table has that column; else the
-# ids of the Tasks rows whose serves cell names the criterion, in table order. A value holding no letter or digit names
-# none, on a page at 15; a page at any other version names none. The person writes it; nothing derives it. 1 none, 2
-# no plan.
+# plan_read_criterion_task <plan> [<criterion>] -> `<criterion><TAB><task ids, or 9>`, at version 15: its Task cell,
+# else the Tasks rows whose serves names it.
 plan_read_criterion_task() {
   [ -f "${1:-}" ] || return 2
   local v crit tasks=""
@@ -263,10 +188,8 @@ plan_read_criterion_task() {
           exit !k }'
 }
 
-# plan_read_criterion_faults <plan> -> at version 15, one line per token of a criterion's Task cell that names no row of
-# the Tasks table, saying what to write. `9` is the close's step only as the whole value: beside an id it names nothing,
-# so a mix of the two names nothing and is refused where it is written. 0 with faults, 1 with none, 2
-# when the plan is not a file.
+# plan_read_criterion_faults <plan> -> at version 15, a line per Task-cell token naming no Tasks row; `9` only as the
+# whole value. 0 with faults, 1 with none.
 plan_read_criterion_faults() {
   [ -f "${1:-}" ] || return 2
   local v
@@ -282,29 +205,11 @@ plan_read_criterion_faults() {
     END { exit !n }'
 }
 
-# plan_read_waits <plan> [id] -> per row, in table order: `<id><TAB>kind<TAB><kind><TAB><waits><TAB><implied>` first,
-# <waits> every wait the row has as it is spelled (its kind's default, the release, its deps), comma-joined,
-# so the scheduler judges these and reads no cell, and <implied> those of them no cell wrote (its kind's default, the
-# release an integrate row is given), so a rule that holds for an implied wait alone is applied by its asker; then one line per
-# wait, `<id><TAB>wait<TAB><token>` for one that names no row (an approval, a proof, a step, an external
-# token), whose standing is the log's, and `<id><TAB>row<TAB><row id><TAB><reads>` for each row it waits on,
-# <reads> the reads that name that row, comma-joined, as the row wrote them. Of <id> alone when given: 1
-# when the table lacks it or there is no table, 2 when the plan is not a file.
-#
-# THE TOKENS ARE THE FILL'S (lib/units.sh, its scheduler): the kind's default, then the deps cell. A row of
-# the nine cells waits on its deps (the rows it names, an outside event's token, an approval of the person's it
-# names) and on what its kind and step imply and on nothing else. A named approval is one `wait` line, so every
-# reader of a wait reads it here. The kind default and the Files matcher are units.sh's own awk, sourced, never
-# restated here.
-# WHICH ROWS A READ NAMES IS DECIDED HERE ALONE, and the scheduler takes its writers from these lines: a
-# row id is that row, itself included, so a row that waits on itself waits for ever; a path is each other
-# row whose Files write it, so a row's artifact is that row; `head` is each other row writing the tracked
-# tree that does not read head itself or stands at an earlier step, `record` the same over the record;
-# `merge` each integrate row; `proof:<kind>` each row of the kind that writes one, and the proof itself. A whole-run point
-# writes a proof of its own kind, never the regression's, so it is no writer of `proof:regression`.
-# `live:` is read as what it prefixes, and a row reading `live:head` does not read the settled head, so it
-# still writes it for the rows that do. An integrate or close row also waits for the run to reach its step
-# (`step:<n>`). A path's writers are found once per path, from each row's Files entries split once.
+# plan_read_waits <plan> [id] -> per row `<id><TAB>kind<TAB><kind><TAB><waits><TAB><implied>` (<implied>: those no cell
+# wrote), then `<id><TAB>wait<TAB><token>` per wait naming no row and `<id><TAB>row<TAB><row><TAB><reads>` per row
+# waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
+# writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
+# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
   local rows
@@ -312,12 +217,12 @@ plan_read_waits() {
   bionic_need units.sh _units_cell_awk || return 2
   printf '%s\n' "$rows" | awk -F'\t' -v want="${2:-}" -v regno="$(_units_regno "$1")" "$_PLAN_READ_RELEASE_AWK$(_units_files_awk)$(_units_cell_awk)"'
     function put(i, t,   j) { if (!((i, t) in said)) { said[i, t] = 1; printf "%s\t%s\n", id[i], t } }
-    # row(j, o): row i waits on row j by its read o; a row named by two reads is one line naming both.
+    # row(j, o): row i waits on row j by read o; two reads of one row join on one line.
     function row(j, o) {
       if (!(j in rs)) { rr[++nr] = j; rs[j] = o }
       else if (index("," rs[j] ",", "," o ",") == 0) rs[j] = rs[j] "," o
     }
-    # writers(t): the rows whose Files write the path t, space-joined, found once per path.
+    # writers(t): the rows whose Files write path t, found once per path.
     function writers(t,   j, k, s) {
       if (t in pw) return pw[t]
       s = ""
@@ -342,14 +247,13 @@ plan_read_waits() {
           sub(/!$/, "", e); nfe[i]++; fe[i, nfe[i]] = e; if (in_docs(e)) docs[i] = 1
         }
         r = kdef(knd[i], stp[i], tsk[i])
-        # A REVIEW ROW READS THE QUESTIONS ITS TASK CELL DECLARES: its live read is `live:head:<q>[+<q>]`, the token the
-        # scheduler judges per question, in place of the bare default; a row with no tag keeps it.
+        # A review row reads the questions its task cell declares, as `live:head:<q>[+<q>]`.
         if (knd[i] == "review" && (q = index(tsk[i], " · questions: "))) {
           q = substr(tsk[i], q + length(" · questions: ")); e = index(q, " · "); if (e) q = substr(q, 1, e - 1)
           sub(/[^a-z,].*$/, "", q); sub(/,$/, "", q); gsub(/,/, "+", q)
           if (q != "") sub(/live:head/, "live:head:" q, r)
         }
-        # THE RELEASE APPROVAL THE DEPS CELL ALREADY NAMES is not given again, so it is spelled once.
+        # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)
         for (k = 1; k <= m; k++) {
@@ -387,12 +291,8 @@ plan_read_waits() {
     }'
 }
 
-# plan_read_section <plan> <id> [key] -> the task's own section: the lines under the first heading whose first word
-# is <id>, a trailing `:`, `.` or `,` dropped, to the next heading, with its leading and trailing blank lines left
-# out; a `#` line inside a fenced block is the section's text, never a heading, so a fence neither starts one nor
-# ends one. With <key>: the value of the section's first `<key>: <value>` line. 1 when there is no such section or key,
-# 2 when the plan is not a file. THE RULE IS ONE STRING, so every reader and every writer of a task's section finds
-# the same heading: the act that writes a row's suites into its section takes `heading()` and `fenced()` from here.
+# plan_read_section <plan> <id> [key] -> the lines under the first heading whose first word is <id> to the next,
+# outer blanks cut, or the first `<key>:` value there. Every task-section reader and writer uses `heading()` here.
 _PLAN_READ_SECTION='function heading(s) { sub(/^#+[ \t]+/, "", s); sub(/[ \t].*$/, "", s); sub(/[:.,]+$/, "", s); return s }'
 plan_read_section() {
   [ -f "${1:-}" ] || return 2
@@ -407,10 +307,7 @@ plan_read_section() {
     END { exit !(key == "" ? found : got) }' "$1"
 }
 
-# plan_read_heading <plan> <name>[|<name>...] -> `<line><TAB><name><TAB><rest>` for each `## ` heading one of the names
-# names, by the rule above, in file order, <rest> being the heading's words after the name; a heading inside a fenced
-# block is an example and is not one. 1 when there is none, 2 when the plan is not a file. Lines are counted after a
-# lone CR has ended one, so a CR-only plan names the line its reader sees.
+# plan_read_heading <plan> <name>[|<name>...] -> `<line><TAB><name><TAB><rest>` per `## ` heading a name names.
 plan_read_heading() {
   [ -f "${1:-}" ] || return 2
   [ -n "${2:-}" ] || return 1
@@ -422,19 +319,12 @@ plan_read_heading() {
     END { exit !found }'
 }
 
-# WHAT A VERSION-15 PLAN HOLDS is what a person wrote: its header, Goal, Problem, Design, Test design, Tasks and a
-# section per task. The machine's sections are gone to the log (the verification matrix, the state and the handoff), a
-# Tasks row is its nine authored cells, and a header key stays only if the reader answers from it. The keys below were
-# the run's own state written into its header (an abandon, a clean-up, the current step and its approvals), which the
-# log carries now; the list is this one place, so a key the version-15 header loses is added here.
+# A version-15 plan holds what a person wrote; these are the machine's parts the log holds now.
 PLAN_READ_GONE_KEYS="abandoned cleaned current approved-by"
 PLAN_READ_GONE_SECTIONS="Verification Matrix|SDLC State|Handoff"
 PLAN_READ_NINE="id step kind task deps size serves files artifact"
 
-# plan_read_faults <plan> -> at version 15, one line per part of the plan that version has no place for, each naming
-# where it is: `line <n>: ## <name>` per machine section, `line <n>: the Tasks table holds the cell <name>` per cell
-# outside the nine (the header's line), `header key <key>:` per key the reader does not answer from. A plan at any other
-# version has none here. 0 with faults, 1 with none, 2 when the plan is not a file.
+# plan_read_faults <plan> -> at version 15, a line per part it has no place for. 0 with faults, 1 with none.
 plan_read_faults() {
   [ -f "${1:-}" ] || return 2
   local v secs cells keys

@@ -1,38 +1,11 @@
 #!/bin/bash
-# payload/scripts/lib/plan.sh — the plan's integration branch, read once (wave-39 T16; D18, REQ-12 AC-12.1).
-#
-# WHAT IT OWNS. Two questions: which branch does this run integrate into, and how does it stand against the goals
-# its plan declares?
-#
-#     plan_integration_branch <plan>
-#                        the value of `integration-branch:` in the plan's leading frontmatter, its header; nothing
-#                        when it names none, or <plan> is no file. Always rc 0.
-#     plan_goals, plan_goals_read, plan_one_file_median, plan_goal_slug
-#                        the goals and their readings, below; the situation report, the release approval card and the
-#                        tick read them here, so no page measures a goal its own way.
-#     plan_scale, plan_requirements_file, plan_themes
-#                        the requirements document's theme sections, the goals a wave or an epic reads first; at task
-#                        scale the one theme, the run, over every criterion the matrix measures.
-#     plan_goal_paragraph, plan_goal_status
-#                        what a document is for, and one goal's status word.
-#
-# THE ONE READER. close-out.sh, the Step-0 card, the gate's merge-target check and every session-poker.sh reader of the
-# key call this, so no two doors name two branches; tests/close-out-1.test.sh and tests/handoff-file.test.sh
-# §BRANCH-AGREE hold them to one answer. The key is the header's alone, as lib/run.sh `plan_working_branch` reads the
-# working branch: a page at 15 holds no state section, and a key under a heading of its body is no answer.
-#
-# THE VALUE is the key's first word, one leading and one trailing quote of either kind dropped: a branch name holds no
-# blank, so the first word is the whole of every value a plan carries.
-#
-# NEEDS lib/run.sh (`_run_lines`, the newline rule: CRLF and a lone CR both end a line), which loads lib/plan-read.sh,
-# the parser the header helpers read through. Both callers source it first.
-# The goal readers also ask lib/units.sh `units_rows` and lib/proof.sh `proof_last_line` when loaded; without them a
-# one-file landing or a whole run reads as not measured.
-# Sourced, never executed; bash 3.2.
+# payload/scripts/lib/plan.sh — the one reader of a run's integration branch, its goals and a task's title. Each
+# reader returns 0 unless it says otherwise. Needs lib/run.sh; lib/units.sh and lib/proof.sh when loaded, else a
+# one-file landing or a whole run reads as not measured. bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-# The read is the reader-owned parser's (lib/plan-read.sh): the header key, never a key under a heading of the body.
-plan_integration_branch() {  # <plan>
+# plan_integration_branch <plan> -> the header's integration branch, its first word, outer quotes dropped.
+plan_integration_branch() {
   local plan="${1:-}" ib
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
   ib="$(plan_read_header "$plan" integration-branch)" || ib=""
@@ -43,42 +16,17 @@ plan_integration_branch() {  # <plan>
   return 0
 }
 
-# ---------------------------------------------------------------- the plan's goals and their readings
-#
-# A GOAL IS A TARGET THE PLAN DECLARES IN ITS FRONTMATTER, read from the record and never typed. Each `goals:` line of
-# the leading frontmatter holds one goal or several, `;` between them; a goal is
-#
-#     <theme> · <measure> (<reader>)
-#
-# the reader being the last parenthesis. The reader names where the measurement comes from, and four are read:
-#   landing-report   the measure's `median under <n>m` (or `<n> min`) over the queue landings, the one-file ones
-#                    alone when the measure says one-file; reached below the target, missed at or above it. A goal
-#                    whose words say hand-holds reads the hand-holds window instead (hooks/poker/line.sh
-#                    `hand_holds_window`, `hand_holds_report`): the total from the last build landing to the plan's
-#                    `delivered:` time, or to now before the run is delivered, against the measure's count (`zero` is
-#                    0); reached at or under it, missed over it. A count only grows, so a miss before delivery stands.
-#   run log          the newest whole-run proof line's log and its `Wall: <n>s`, against `under <n> min`.
-#   record/<f>.md    a reader-test record beside the run's landing record (else under the docs root): its first
-#                    `verdict:` or `result:` line, pass (or passed, reached) reached, fail (or failed, missed) missed.
-#   <suite> §<name>  the suite's newest verdict in the landing record (the section is the reader's, the record keys
-#                    by suite): green reached, red missed.
-# A measure with no target to compare is unmeasured, and says so. A reader of any other form, or none, is unreadable:
-# no record will ever move it, so it never reads as a goal not measured yet, and its reading names the forms read.
-# A goal reads reached only with a record behind it.
-#
-# AT WAVE AND EPIC SCALE THE REQUIREMENTS' THEMES ARE THE FIRST GOALS, read and never typed. A theme is a `## ` section
-# of the plan's requirements file that holds a `### REQ-` heading (the governing-skill hook holds the document to three
-# to six); its criteria are the plan's matrix rows whose AC belongs to one of its REQs, AC-<req>.<n> to REQ-<req>. A
-# theme is reached when none of its rows is pending; pending while one is and the plan is before Step 6; overdue at
-# Step 6 or later with one still pending, since the advance from 5 to 6 demands a verdict on every row; unmeasured
-# when the matrix holds none of its criteria. Its measure is `<d> of <n> criteria discharged`, `, <w> waived` added
-# when any is, and its reading names at most two open REQs. The `goals:` line is optional beside them and carries
-# measured goals only; theme rows come first. A theme's row carries its opener last, the first sentence under its
-# heading, so a reader that prints the goal can say what the theme is for. A task-scale plan reads one theme, `the run`,
-# over every REQ its matrix measures, its opener the first sentence of the plan's own Goal. A theme is on course while
-# it is pending with at least one criterion discharged.
+# A goal is declared in the header, never typed: `goals:` lines of `<theme> · <measure> (<reader>)` joined by `;`.
+#   landing-report   the queue landings' median (one-file ones if the measure says so) under `under <n>m`; a
+#                    hand-holds measure, the count from the last build landing to delivery, at or under its count
+#   run log          the newest whole run's `Wall: <n>s` under `under <n> min`
+#   record/<f>.md    a record's first `verdict:` or `result:`, pass reached, fail missed
+#   <suite> §<name>  its newest verdict in the landing record, green reached, red missed
+# No target: unmeasured. Any other reader: unreadable. At wave and epic scale the requirements' themes (a `## `
+# section of `### REQ-` headings) come first: reached when none is pending, oncourse when one is discharged, overdue
+# pending at Step 6 or later, unmeasured with none in the matrix. A task-scale plan has one theme, `the run`.
 
-# plan_scale <plan> -> the plan's `scale:`, from its leading frontmatter; nothing when it names none. Always rc 0.
+# plan_scale <plan> -> the plan's `scale:`, from its leading frontmatter; nothing when it names none.
 plan_scale() {
   local plan="${1:-}"
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -86,9 +34,8 @@ plan_scale() {
   return 0
 }
 
-# plan_requirements_file <plan> -> the requirements file the plan reads: the `requirements:` path its Step-1 line
-# names under the docs root (the plan sits at <docs>/plans/<epic>/<slug>.plan.md), else the sibling
-# <docs>/specs/<epic>/<slug>.requirements.md; nothing when neither is a file. Always rc 0.
+# plan_requirements_file <plan> -> the `requirements:` path of its Step-1 line, else the sibling
+# <docs>/specs/<epic>/<slug>.requirements.md; nothing when neither is a file.
 plan_requirements_file() {
   local plan="${1:-}" docs epic slug rel f
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -105,10 +52,7 @@ plan_requirements_file() {
   return 0
 }
 
-# plan_goal_paragraph <file> -> the first paragraph of the file's `## Goal` section on one line: the lines joined by a
-# blank, backticks and tabs dropped, the leading frontmatter and the section's `###` headings not read; nothing when the
-# file is no file or has no Goal text. The one reader of what a document is for: the Step-1 and Step-3 cards print it
-# and the sitrep's sheet carries it, so a card and a sheet cannot read one paragraph two ways. Always rc 0.
+# plan_goal_paragraph <file> -> the first paragraph of its `## Goal` on one line; nothing when there is none.
 plan_goal_paragraph() {
   local f="${1:-}"
   [ -n "$f" ] && [ -f "$f" ] || return 0
@@ -120,18 +64,16 @@ plan_goal_paragraph() {
   return 0
 }
 
-# _plan_first_sentence <text> -> the text up to and including its first sentence end (a full stop and a blank), else
-# the whole text. Stdin-free; prints nothing for no text.
+# _plan_first_sentence <text> -> the text through its first `. `, else the whole text.
 _plan_first_sentence() {
   printf '%s\n' "${1:-}" | awk 'NF { if (match($0, /\. /)) print substr($0, 1, RSTART); else print; exit }'
 }
 
-# _plan_matrix_acs <plan> -> `M<TAB><criterion><TAB><state><TAB><serves>` per criterion the reader lists
-# (lib/reader.sh `reader_cells`, one fold), its state discharged, waived (discharged by a waiver) or pending, its
-# serves the reader's. 2 when the run's facts could not be read: a count over no facts would read every criterion pending.
+# _plan_matrix_acs <plan> -> `M<TAB><criterion><TAB><state><TAB><serves>` per criterion, the state discharged, waived or
+# pending. 2 when the run's facts could not be read.
 _plan_matrix_acs() {
   local plan="${1:-}" cells rc=0
-  # A fold the calling shell holds for this plan (lib/proof.sh `_proof_findings_hold`) is read as it is, never taken again.
+  # A fold the calling shell holds for this plan is read, never taken again.
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$plan" ]; then
     cells="$( _PROOF_READ_FILE="${_PROOF_HELD_FACTS_FILE:-}"
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then cat "$_PROOF_READ_FILE"; else printf '%s' "$_PROOF_FACTS"; fi; }
@@ -142,12 +84,8 @@ _plan_matrix_acs() {
   printf '%s\n' "$cells" | awk -F'\037' '$1 != "" { print "M\t" $1 "\t" ($3 == "waiver" ? "waived" : $2) "\t" $8 }'
 }
 
-# THE ONE MAPPER OF A MATRIX ROW TO ITS REQUIREMENT. `_plan_ac_req(id, serves)` returns the requirement a row serves,
-# the word after `REQ-`: the first REQ id of its `serves` value, the Test design's Requirement cell as the reader hands
-# it in; else the <req> of a dotted id `AC-<req>.<n>`; else "". A bare `AC-<n>` maps to nothing:
-# its number counts criteria, it names no requirement, and read as one it lands a criterion under another theme.
-# PAR_BY says how the row was mapped, `serves`, `id` or ""; PAR_MANY is 1 when serves: names several requirements.
-# Both theme readers call it, so a row is never mapped two ways.
+# `_plan_ac_req(id, serves)` -> the requirement: the first `REQ-` of serves, else <req> of `AC-<req>.<n>`, else "".
+# PAR_BY is `serves`, `id` or "", PAR_MANY 1 when serves names several.
 _PLAN_AC_REQ_AWK='
   function _plan_ac_req(id, sv,    r) {
     PAR_BY = ""; PAR_MANY = 0
@@ -161,11 +99,8 @@ _PLAN_AC_REQ_AWK='
     return ""
   }'
 
-# _plan_task_theme <plan> -> the one theme a task-scale plan reads, `the run<TAB><REQ ids><TAB><opener>`: the REQs are the
-# `### REQ-` headings of the plan's requirements file (else of the plan itself) that have at least one matrix row, in the
-# document's order; a plan whose documents hold no REQ heading reads the REQs its matrix rows name. A row names its REQ
-# through `_plan_ac_req`, so a row that maps to none is in no theme. The opener is the
-# first sentence of the plan's own `## Goal`. Nothing when the matrix holds no row of any such REQ.
+# _plan_task_theme <plan> -> `the run<TAB><REQ ids><TAB><opener>`: the `### REQ-` headings with a matrix row, or the
+# REQs the rows name when there is no heading; the opener is the first sentence of the plan's Goal.
 _plan_task_theme() {
   local plan="$1" q ids heads goal acs
   q="$(plan_requirements_file "$plan")"
@@ -177,7 +112,6 @@ _plan_task_theme() {
     /^[[:space:]]*```/ { fence = !fence; next }
     fence { next }
     /^### REQ-/ { id = substr($0, 9); if (match(id, /^[A-Za-z0-9]+/)) print "R\t" substr(id, 1, RLENGTH) }')"
-  # the task's one theme is named only from facts that were read
   acs="$(_plan_matrix_acs "$plan")" || return 2
   ids="$({ printf '%s\n' "$heads"; printf '%s\n' "$acs" | awk -F'\t' "$_PLAN_AC_REQ_AWK"'NF { r = _plan_ac_req($2, $4); if (r != "") print "M\t" r }'; } | awk -F'\t' '
     $1 == "R" { if (!($2 in rs)) { rs[$2] = 1; ro[++rn] = $2 }; next }
@@ -190,16 +124,13 @@ _plan_task_theme() {
   printf 'the run\t%s\t%s\n' "$ids" "$goal"
 }
 
-# plan_themes <plan> -> `<theme><TAB><REQ ids, space-separated><TAB><opener>` per theme of the plan's requirements file,
-# in the document's order (the id is the word after `### REQ-`); the opener is the first sentence of the first body line
-# under the `## ` heading, empty when a heading or no text follows it. Nothing when no requirements file is found or
-# when it holds no REQ under a `## ` section. At task scale there is one theme, `the run`, over every REQ the matrix
-# measures (`_plan_task_theme`). Fenced lines are not read. Always rc 0.
+# plan_themes <plan> -> `<theme><TAB><REQ ids><TAB><opener>` per `## ` section of the requirements file holding a
+# REQ, in order; the opener is the first sentence under the heading. At task scale, `_plan_task_theme`.
 plan_themes() {
   local plan="${1:-}" q
   case "$(plan_scale "$plan")" in
     wave|epic) ;;
-    # a run whose facts could not be read still has its one theme, which its reading then calls unmeasured
+    # facts that could not be read leave the one theme, unmeasured
     task) _plan_task_theme "$plan" || printf 'the run\t\t\n'; return 0 ;;
     *) return 0 ;;
   esac
@@ -223,23 +154,13 @@ plan_themes() {
   return 0
 }
 
-# _plan_theme_reads <plan> -> one plan_goals_read row per theme, `<state><TAB><theme><TAB><measure><TAB><reading>` and, when
-# the theme has an opener, `<TAB><opener>`. The state is unmeasured, reached, pending (nothing discharged yet), oncourse
-# (pending with at least one criterion discharged) or overdue (open at step 6 or later). Each matrix row is counted
-# under the theme `_plan_ac_req` maps it to. After the themes, one `mapping<TAB><line>[<TAB><ids>]` row per way a row
-# was read short of its Requirement cell, each said once: `mapped by id: <n> criteria name no requirement in the
-# Requirement cell, read by their dotted id` when a dotted id mapped any, `read as the first: <n> rows serve several
-# requirements` when a Requirement cell named more than one, and
-# `not mapped: <n> criteria name no requirement and no dotted id: …`, naming the Requirement cell of the criterion's
-# Test design row as the place that maps it, its ids space-separated after it, when any row maps to
-# nothing: such a row is in no theme's count, so a theme it serves reads short and the reading says why. A task plan
-# reads its matrix even when no theme is found, since its one theme is the matrix's own.
+# _plan_theme_reads <plan> -> `<state><TAB><theme><TAB><measure><TAB><reading>[<TAB><opener>]` per theme, then a
+# `mapping<TAB><line>[<TAB><ids>]` row per way a criterion was mapped short of its Requirement cell.
 _plan_theme_reads() {
   local plan="$1" themes cur acs
   themes="$(plan_themes "$plan")"
   [ -n "$themes" ] || [ "$(plan_scale "$plan")" = task ] || return 0
-  # the run's step as the reader answers it, and every criterion with its state, asked once; a run whose facts could not
-  # be read measures no theme
+  # facts that could not be read measure no theme
   cur=""; acs=""
   if declare -F _fill_current_load >/dev/null 2>&1; then fill_current_forget; _fill_current_load "$plan" && cur="$_FILL_CURRENT_VALUE"; fi
   if fill_place_unread "$plan" 2>/dev/null || ! acs="$(_plan_matrix_acs "$plan")"; then
@@ -272,8 +193,7 @@ _plan_theme_reads() {
     }'
 }
 
-# plan_goals <plan> -> `<theme><TAB><measure><TAB><reader>` per goal, in the order the plan declares them; the reader
-# is `-` when the goal names none. Nothing when the plan declares none or is no file. Always rc 0.
+# plan_goals <plan> -> `<theme><TAB><measure><TAB><reader>` per declared goal, the reader `-` when none.
 plan_goals() {
   local plan="${1:-}"
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
@@ -291,15 +211,13 @@ plan_goals() {
   return 0
 }
 
-# plan_goal_slug <theme> -> the theme as a key word: lower case, every run of other characters one `-`, none at
-# either end (`fast landings` is `fast-landings`). The person's ledger opens `decide:goal:<slug>` on a first miss.
+# plan_goal_slug <theme> -> lower case, each run of other characters one `-`, none at either end.
 plan_goal_slug() {
   printf '%s\n' "${1:-}" | LC_ALL=C awk '{ s = tolower($0); gsub(/[^a-z0-9._]+/, "-", s); gsub(/^-+|-+$/, "", s); print s }'
 }
 
-# plan_one_file_median <plan> <landing report with rows> -> `<median minutes><TAB><landings>` over the queue landings
-# whose task's Files cell names exactly one path outside the run's own record tree; nothing when there is none. The
-# median is the middle value, the mean of the middle two for an even count. A task of more files moves nothing here.
+# plan_one_file_median <plan> <landing report> -> `<median minutes><TAB><landings>` over the queue landings whose
+# task's Files cell names one path outside the record tree; nothing when there is none.
 plan_one_file_median() {
   local plan="${1:-}" rep="${2:-}"
   bionic_need fields.sh line_field_v
@@ -319,11 +237,8 @@ plan_one_file_median() {
       printf "%.1f\t%d\n", d, m }'
 }
 
-# plan_goal_status <state> -> the goal's status as every surface prints it, from `plan_goals_read`'s state word: reached
-# is `met`; missed, and a theme overdue past Step 6 with criteria open, `not met`; a theme pending with at least one
-# criterion discharged (`oncourse`) `on course`; unreadable `unreadable`; pending with none discharged, unmeasured or any
-# other word `not measured`. The one reading of a goal: the sitrep's sheet and the release approval card both call it,
-# so the same plan cannot give one goal two statuses.
+# plan_goal_status <state> -> the status every surface prints: reached `met`; missed or overdue `not met`; oncourse
+# `on course`; unreadable `unreadable`; any other `not measured`.
 plan_goal_status() {
   case "${1:-}" in
     reached) printf 'met\n' ;;
@@ -334,10 +249,7 @@ plan_goal_status() {
   esac
 }
 
-# THE GOAL'S MEASURE, ONE GRAMMAR. A theme's measure reads `<d> of <n> criteria discharged[, <w> waived]`, its reading
-# `none open` or `open: REQ-a, REQ-b[ and <N> more]`, and the sheet carries the two joined as `<measure> — <reading>`.
-# The writer (`_plan_theme_reads`, `plan_goal_measure`) and the reader (`plan_goal_sheet`, and the card's counts) call
-# these awk functions, so a change to the words changes every surface at once and none parses a copy of them.
+# The measure grammar every writer and reader of a theme's measure and reading uses.
 _PLAN_GOAL_MEASURE_AWK='
   function goal_measure(d, n, w) { return (d + 0) " of " (n + 0) " criteria discharged" (w ? ", " w " waived" : "") }
   function goal_open(o, more) { return "open: " o (more > 0 ? " and " more " more" : "") }
@@ -346,8 +258,7 @@ _PLAN_GOAL_MEASURE_AWK='
     if (m != "" && r != "") return m " — " r
     return (m != "") ? m : ((r != "") ? r : "-")
   }
-  # goal_read <sheet measure> -> 1 and GR_K, GR_N, GR_W, GR_O, GR_MORE set from a theme measure, each empty when the
-  # measure does not hold it; 0 and all empty for a measure that is no count of criteria
+  # goal_read <measure> -> 1 with GR_K, GR_N, GR_W, GR_O, GR_MORE set, 0 and all empty for no count of criteria
   function goal_read(m,   h, r) {
     GR_K = ""; GR_N = ""; GR_W = ""; GR_O = ""; GR_MORE = ""
     if (!match(m, /^[0-9]+ of [0-9]+ criteria discharged/)) return 0
@@ -360,15 +271,13 @@ _PLAN_GOAL_MEASURE_AWK='
     return 1
   }'
 
-# plan_goal_measure <measure> <reading> -> the goal's measure as the sheet carries it: the measure, then ` — ` and what
-# it read; a goal not measured prints its measure alone, and one with neither prints `-`.
+# plan_goal_measure <measure> <reading> -> `<measure> — <reading>`, the measure alone when not measured, else `-`.
 plan_goal_measure() {
   PGM_M="${1:-}" PGM_R="${2:-}" awk "$_PLAN_GOAL_MEASURE_AWK"'BEGIN { print goal_join(ENVIRON["PGM_M"], ENVIRON["PGM_R"]) }'
 }
 
-# plan_goal_sheet <sheet file> -> one `G<TAB><name><TAB><status><TAB><k><TAB><n><TAB><waived><TAB><open><TAB><more>`
-# per `goal: name=<n> status=<s> measure=<m>[ for=<f>]` line of a sitrep sheet, in its order: the one reader of the
-# line the sheet writes. The counts are read through the measure's grammar, each empty when the measure holds none.
+# plan_goal_sheet <sheet> -> `G<TAB><name><TAB><status><TAB><k><TAB><n><TAB><waived><TAB><open><TAB><more>` per
+# `goal:` line of a sitrep sheet.
 plan_goal_sheet() {
   [ -f "${1:-}" ] || return 0
   awk "$_PLAN_GOAL_MEASURE_AWK"'
@@ -382,11 +291,8 @@ plan_goal_sheet() {
       print "G\t" fv(b, "name", "status") "\t" fv(b, "status", "measure") "\t" GR_K "\t" GR_N "\t" GR_W "\t" GR_O "\t" GR_MORE }' "$1"
 }
 
-# WHERE A TITLE'S SENTENCE ENDS: at a period followed by a space and an uppercase letter, or by the end of the text.
-# `vs. the` and `e.g. a` are followed by a lowercase word, so an abbreviation never ends one, and the rule keeps no
-# word list. plan_cut <text> sets PLAN_CUT_HEAD (the text through that period) and PLAN_CUT_REST (what follows it) and
-# returns 0 when the text has such a period; otherwise it returns 1 with the whole text in PLAN_CUT_HEAD. The one home
-# of the rule: the cards cut a decision bullet with no bold span here too.
+# plan_cut <text>: a sentence ends at a period before a space and an uppercase letter, or the end, so `e.g. a` never
+# ends one. Sets PLAN_CUT_HEAD (through that period) and PLAN_CUT_REST; 1, the whole text in PLAN_CUT_HEAD, when none.
 plan_cut() {
   local t="${1:-}" head=""
   PLAN_CUT_HEAD="$t"; PLAN_CUT_REST=""
@@ -401,10 +307,8 @@ plan_cut() {
   done
 }
 
-# plan_task_title <Tasks cell> -> the task's title, on stdout: the cell up to the period that ends its first sentence
-# (plan_cut), else up to its first ` · ` where a tag begins, a closing `.` dropped, trimmed; a cell that would leave
-# nothing keeps its whole trimmed text. The one reading of a title: the cards and the sitrep's sheet both call it, so
-# a task is never named two ways.
+# plan_task_title <Tasks cell> -> the cell through its first sentence (plan_cut), else up to its first ` · `, a closing
+# `.` dropped and trimmed; the whole trimmed cell when that leaves nothing.
 plan_task_title() {
   local t="${1:-}" w
   if plan_cut "$t"; then t="$PLAN_CUT_HEAD"
@@ -416,12 +320,8 @@ plan_task_title() {
   printf '%s' "$t"
 }
 
-# plan_goals_read <plan> <landing record> <landing report with rows> -> `<state><TAB><theme><TAB><measure><TAB><reading>`
-# per goal: the requirements' themes first (`_plan_theme_reads`), then the `goals:` line's in the plan's order. A theme's
-# state is reached, pending, oncourse, overdue or unmeasured, and its row ends in a fifth column, the opener, when it has
-# one; a measured goal's state is reached, missed, unmeasured or unreadable and its row has four; the reading says in
-# words what was read. The record's directory is the run's record directory; the docs root is two above it.
-# Always rc 0.
+# plan_goals_read <plan> <landing record> <landing report> -> `<state><TAB><theme><TAB><measure><TAB><reading>` per
+# goal, the themes first. The docs root is two above the record's directory.
 plan_goals_read() {
   local plan="${1:-}" rec="${2:-}" rep="${3:-}" recdir docs t m r st rd tgt v n line ev f h s hs hrow hu hst
   bionic_need fields.sh line_field_v
@@ -437,14 +337,13 @@ plan_goals_read() {
     esac
     case "$r" in
       hand-holds)
-        # the count the measure names, its first number, `zero`, `none` or `no` read as 0
+        # the measure's first number, or `zero`, `none` or `no` as 0
         tgt="$(printf '%s\n' "$m" | awk '{ s = tolower($0) } s ~ /^(zero|none|no)([^a-z]|$)/ { print 0; exit } match(s, /[0-9]+/) { print substr(s, RSTART, RLENGTH) + 0; exit }')"
         if [ -z "$tgt" ]; then rd="the measure names no target count"
         elif ! declare -F hand_holds_window >/dev/null 2>&1 || ! declare -F hand_holds_report >/dev/null 2>&1; then rd="the hand-holds count is not loaded"
         else
           h="$(project_root "${plan%/*}" 2>/dev/null)"
-          # read into a variable first: a here-string of the call would run it under the tab IFS, and its own read
-          # of the landing record splits on blanks
+          # read into a variable first: a here-string would run the call under the tab IFS
           v="$(hand_holds_window "$rec" "$h" "$plan")"
           IFS='	' read -r hs hrow hu hst <<< "$v"
           [ "$hs" != - ] || hs=""
