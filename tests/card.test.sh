@@ -1746,10 +1746,10 @@ cat > "$TS_PLAN" <<FIXEOF
 sdlc-step: 3
 walk: required
 rigor: single
-fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
 working-branch: wave/30-flock
 integration-branch: main
+fix-forecast: 3
 canonical_sdlc_version: 15
 base-sha: abc1234
 ---
