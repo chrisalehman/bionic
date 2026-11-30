@@ -15,6 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 POKER="${SITREP_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 
@@ -102,7 +103,8 @@ sr_world() {
 }
 sr_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
 sr_hms() { local h="${1%%:*}" r="${1#*:}"; printf '%d' $(( 10#$h * 3600 + 10#${r%%:*} * 60 + 10#${r#*:} - 36000 )); }
-sr_ev() { printf 'run/v1|%s\n' "$1" >> "$SR_REC"; }
+sr_seal() { [ -d "$SR_REPO/.git/bionic-seal" ] && seal_fixture "$1"; return 0; }
+sr_ev() { printf 'run/v1|%s\n' "$1" >> "$SR_REC"; sr_seal "$SR_PLAN"; }
 sr_stop() {
   sr_ev "ev=stop|session=$SID|turn=$1|current=4|state=ok|ceiling=|width=4|open=$3|free=$4|ready=$5|launched=$6|declined=|missed=$7|idle=$8|room=$9|at=2026-10-06T${2}Z"
 }
@@ -131,8 +133,8 @@ sr_open() {
 SR_OWED_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/owed.sh"
 sr_asks() { bash -c '. "$1" && owed_lines "$2" "$3"' _ "$SR_OWED_LIB" "$SR_PLAN" "$SR_REPO" 2>/dev/null; }
 sr_log() { local p="${1:-$SR_PLAN}"; p="${p##*/}"; printf '%s/.bionic/docs/record/%s/run.log\n' "$SR_REPO" "${p%.plan.md}"; }
-sr_ask_ev() { local f; f="$(sr_log "${2:-$SR_PLAN}")" && mkdir -p "${f%/*}" && printf 'run/v1|ev=ask|%s\n' "$1" >> "$f"; }
-sr_unask() { sed -i.was "/^run\/v1|ev=ask|key=$1|/d" "$(sr_log)"; }
+sr_ask_ev() { local f; f="$(sr_log "${2:-$SR_PLAN}")" && mkdir -p "${f%/*}" && printf 'run/v1|ev=ask|%s\n' "$1" >> "$f" && sr_seal "${2:-$SR_PLAN}"; }
+sr_unask() { sed -i.was "/^run\/v1|ev=ask|key=$1|/d" "$(sr_log)"; sr_seal "$SR_PLAN"; }
 sr_owed_sid() { printf 'run/v1|ev=ask|%s\n' "$1" >> "$SR_REPO/.bionic/tmp/owed-$2.state"; }
 # sr_prev <minutes> [<scale>] -> a delivered plan beside this one, approved at 10:00Z the day before, whose T1 lands <minutes>
 # later: the previous wave's ratio is <minutes> / 60. Its queue time is 1 minute, so a pace read from the queue would be 1/60.

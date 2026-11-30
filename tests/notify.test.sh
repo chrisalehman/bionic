@@ -280,6 +280,7 @@ nt_card "$RO" step3 "$(nt_plan "$RO")"
 expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
 printf 'run/v1|ev=approval|key=step3|by=Dana Fixture|said=approved|at=2026-10-11T00:00:00Z\n' >> "$RO/.bionic/docs/record/wave-01-fixture/run.log"
+seal_fixture "$(nt_plan "$RO")" "$RO/.bionic/docs/record/wave-01-fixture/run.log"
 nt_stop "$RO"
 expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and sends none" \
   "3" "$(nt_calls)"
@@ -597,6 +598,7 @@ fp_plan() {
   awk -v b="$b" '/^rigor: /{ print "rigor: double\nreview-cadence: once\nfix-policy: S1,S2-on\nfix-cap: 4"; next }
     /^multi_agent: /{ $0 = "multi_agent: true" } /^base-sha: /{ $0 = "base-sha: " b } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
   printf '%s\n' "$@" >> "$(plan_fixture_log "$p")"
+  seal_fixture "$p" "$(plan_fixture_log "$p")"
 }
 fp_record() {
   local r="$1" f="$2" q="$3" res="$4" rg="$5"; shift 5

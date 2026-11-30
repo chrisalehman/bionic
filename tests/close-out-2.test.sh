@@ -60,6 +60,18 @@ expect_eq "78.1e: …the output holds the row whole, once, and one line saying t
 run_close "$T78" run
 expect_eq "78.2e: a second run prints no second row and leaves the epic plan as it was" "0/$EPIC_SUM78" "$(printed_row | wc -l | tr -d ' ')/$(sha_of "$T78/$EPIC_REL")"
 
+# fails-when: the epic row names the local main, which the remote's merge has moved past.
+T89R="$(co_fixture t89r)"; advance_to "$T89R" 8
+git init -q --bare "$SANDBOX/t89r-remote.git" && fixture_git "$T89R" remote add origin "$SANDBOX/t89r-remote.git" \
+  && fixture_git "$T89R" push -q origin main wave/01-fixture >/dev/null 2>&1 \
+  && git clone -q -b main "$SANDBOX/t89r-remote.git" "$SANDBOX/t89r-clone" >/dev/null 2>&1 \
+  && printf 'merged at the remote\n' >> "$SANDBOX/t89r-clone/file.txt" && fixture_git "$SANDBOX/t89r-clone" commit -q -am "remote merge" \
+  && fixture_git "$SANDBOX/t89r-clone" push -q origin main >/dev/null 2>&1 || maker_stop t89r "the remote fixture was not made"
+T89R_LOCAL="$(fixture_git "$T89R" rev-parse --short main)"; T89R_REMOTE="$(fixture_git "$SANDBOX/t89r-clone" rev-parse --short HEAD)"
+run_close "$T89R" run
+expect_eq "89.1: with local main one commit behind the remote's merge, the epic row names the remote's commit, not the local one" "0|yes|no" \
+  "$CO_RC|$(contains "$(printed_row)" ", main @ $T89R_REMOTE |")|$(contains "$(printed_row)" "@ $T89R_LOCAL |")"
+
 T78C="$(co_fixture t78c)"; advance_to "$T78C" 8
 epic_planned_first | awk '/^## Waves — shipped/ { exit } { print }' > "$T78C/$EPIC_REL"
 EPIC_C_SHA="$(sha_of "$T78C/$EPIC_REL")"

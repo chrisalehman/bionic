@@ -298,6 +298,7 @@ wp_ask "$RP" "$PP" owed_close waive:Q1 "the review passed"
 wp_pass "$RP"
 expect_eq "OP3.b …and with that ask closed the same world rests again" "$WP_REST" "$WP_RC"
 wp_pr_line >> "$(plan_fixture_log "$PP")"
+seal_fixture "$PP" "$(plan_fixture_log "$PP")"
 wp_pass "$RP"
 expect_ne "OP4 the same world with its pull request published: the pass does not rest" "$WP_REST" "$WP_RC"
 expect_eq "OP4.a …the tick's facts name the pull request" "pull-request" "$(wp_why "$RP")"
@@ -689,7 +690,9 @@ wh_wait 1
 expect_eq "HS2.a …still running after the tenth, silent" "124||" "$WH_RC|$WH_OUT|$WH_ERR"
 wh_kill
 kill "$WH_RUNPID" 2>/dev/null; wait "$WH_RUNPID" 2>/dev/null; printf '0\n' > "$WH_RUNLOG.rc"
-wh_start "$RHD" Stop; wh_passes "$RHD" 1; wh_wait 1
+wh_start "$RHD" Stop; wh_passes "$RHD" 1
+wh_i=0; while [ -z "$(wh_field "$RHD" wait)" ] && [ "$wh_i" -lt $(( WH_BOUND * 10 )) ]; do sleep 0.1; wh_i=$((wh_i + 1)); done
+wh_wait 1
 expect_eq "HS2.b …and once the run has ended the next watcher waits on the person" "124|watching|person" \
   "$WH_RC|$(wh_field "$RHD" state)|$(wh_field "$RHD" wait)"
 wh_kill

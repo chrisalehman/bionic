@@ -18,7 +18,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 ll_cleanup() {
   local p
   [ -n "${WORLD_ROOT:-}" ] || return 0
-  for p in "$WORLD_ROOT"/repo.*/.bionic/docs/record/wave-x/line/drain.log.pid; do
+  for p in "$WORLD_ROOT"/lw.*/repo.*/.bionic/docs/record/wave-x/line/drain.log.pid; do
     [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null
   done
   [ -f "$WORLD_ROOT/pids" ] || return 0
