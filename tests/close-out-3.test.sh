@@ -39,6 +39,7 @@ hh_plant() {
     printf 'run/v1|ev=hand|by=fixture|name=w-a|what=hold|why=waiting on the reader|at=2026-10-06T12:00:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-c|what=extend|why=more work|at=2026-10-06T12:30:00Z\n'
   } >> "$rec/run.log"
+  seal_fixture "$plan" "$rec/run.log"
   {
     roster_row_fixture status=identified name=w-x agent_id=ax plan="$plan" amended="2026-10-06T12:40:00Z widen the files"
     roster_row_fixture status=identified name=w-x agent_id=ax plan="$plan" held="2026-10-06T12:40:00Z waiting fp=1-2-3"
