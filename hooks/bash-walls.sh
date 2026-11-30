@@ -60,16 +60,15 @@ fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
 
-# The context values, once for every wall, adopting BIONIC_INPUT since stdin is spent.
+# Adopts BIONIC_INPUT, since stdin is spent.
 bionic_context 2>/dev/null || exit 0
 
 # The bound plan, read once; an unengaged session resolves the binding home here.
 [ "$BIONIC_ENGAGED" = 1 ] || { _run_seal && seal_binding_warm "$BIONIC_ROOT"; } >/dev/null 2>&1 || :
 BIONIC_BOUND_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_BOUND_PLAN=""
 
-# bw_open_asks — open each ask a wall handed back in BIONIC_WALL_OWED (`<key> TAB <title>
-# TAB <reply>`) on the person's ledger (lib/owed.sh), idempotent per key; a wall writes
-# nothing itself. A plan verb's dry commit (`planverb-*`) opens none.
+# bw_open_asks — opens each `<key> TAB <title> TAB <reply>` ask in BIONIC_WALL_OWED on the
+# person's ledger (lib/owed.sh), once per key; a plan verb's dry commit opens none.
 bw_open_asks() {
   [ -n "$BIONIC_WALL_OWED" ] || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
