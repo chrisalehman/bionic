@@ -203,8 +203,7 @@ units_record_stands() {
 }
 
 # units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] -> the row's one
-# `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`; the plan carries nothing of
-# how a row was born. 2 no log to write.
+# `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
@@ -402,8 +401,8 @@ units_rows() {
 # units_ready <plan> <step> [<roster> [<ack ledger> [<session id>]]] -> the ids ready now, one per line, table order:
 # pending, each of its waits (lib/plan-read.sh `plan_read_waits`) met, an integrate or close row once <step> reaches
 # its own, and no row <roster> holds open. A settled read waits on each open row writing what it names, a `proof:`
-# read until its state reads covered too; `approval:plan` needs step 4; `ext:` is never met; `live:head` is met past
-# a reading only when lib/proof.sh `facts_state` owes one at UNITS_LIVE_HEAD. A row is held while an active row, or an
+# read until its state reads covered too; `approval:plan` needs step 4; `ext:` is never met; `live:head` waits on open head
+# writers, then is met past a reading only when `facts_state` owes one at UNITS_LIVE_HEAD. A row is held while an active row, or an
 # open one above it, declares an overlapping path either marks `!`. Exit 2 for a <step> that is no number, 1 no table.
 units_ready() {
   local out rc open="" nm id
@@ -433,7 +432,7 @@ UNITS_READY
 _units_roster_libs() { bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_row_launched; }
 
 # units_held <plan> <step> -> `<id>: step <n> <kind> row waits for current: <n>` for a gate act ready but for its step,
-# and `<id>: held by ext:<a> [ext:<b> …]` for a row whose only unmet reads are `ext:`, table order. A report.
+# and `<id>: held by ext:<a> [ext:<b> …]` for a row whose only unmet reads are `ext:`, table order.
 units_held() { _units_sched held "$@"; }
 
 # units_waiting <plan> <step> -> `<id><TAB><unmet read><TAB><writer id or -><TAB><writer status or ->` per unmet read
@@ -1159,7 +1158,6 @@ _units_sched_awk() {
       }
       return (lw || !ow)
     }
-    # head_open(i, t): a code writer of the head is open; a reader of the reviews or the live head is never waited on. Sets lwhy.
     function head_open(i, t,   c, j) {
       cand(i, t)
       for (c = 1; c <= ncw; c++) {
