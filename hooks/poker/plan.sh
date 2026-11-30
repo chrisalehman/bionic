@@ -2208,8 +2208,7 @@ RR_AGAINST_EOF
         "bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$RP_X") stated '<its sentence>'"
       exit 1
     done <<< "$RP_TABLE"
-    # A short reply such as "all default", too short for the rule (rc 3), is asked again with the instant the card's
-    # header names: typed after the card was drawn, the words are theirs on it.
+    # A short reply counts when typed after the card was drawn.
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
     said_check --short-after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
     RP_DONE=0; RP_HELD=0
@@ -2278,20 +2277,14 @@ RP_TABLE
     exit 0
   }
 
-  # order '<words>' records the user's order every suite obeys; `order lift '<words>'` ends the open one. Both hold
-  # their words to `said_check`, so only words the user typed give or lift an order. With a bound open run
-  # each is one order event (`proof_order_event`: act=given or lifted, said=<words>, a lift's the ended order's), the
-  # plan unchanged. With no run bound it is one line of record/orders.log under the docs root:
+  # order '<words>' records the user's order every suite obeys; `order lift '<words>'` ends it; said_check holds the
+  # words. A bound run gets one order event (said= the order's words), else one line of record/orders.log:
   #
   #   order: given <ISO-UTC> "<words>"
   #   order: lifted <ISO-UTC> "<the words of the order it ends>"
   #
-  # tests/run.sh asks `gate_order`, the one reader of both, and refuses every suite while an order is open. A newer
-  # order replaces the open one.
-  #
-  # REFUSED (1), nothing written: words holding a line break, or a `|` in a bound run, a lift with no open order, the
-  # log a link, words no prompt the user typed holds. (2): the order reader or writer, or lib/said.sh, cannot be
-  # loaded, or the order cannot be written.
+  # tests/run.sh asks `gate_order`, the one reader of both. A newer order replaces the open one. REFUSED (1),
+  # nothing written: a line break, a `|` in a bound run, a lift with nothing open, the log a link, words not typed.
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
