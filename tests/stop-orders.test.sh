@@ -54,7 +54,6 @@ so_said() {  # <repo> <name> -> the marker path, the marker written
   mkdir -p "$1/.bionic/tmp"; : > "$1/.bionic/tmp/$2.done"; printf '%s/.bionic/tmp/%s.done' "$1" "$2"
 }
 
-# The landing's mark is written by the library's one marker (`roster_mark_landed`), never a fixture's own spelling.
 so_mark() {  # <repo> <name> <landed commit> — the name's roster line marked landed
   bash -c '. "$1" && roster_mark_landed "$2" "$3" "$4" 2026-10-07T03:30:00Z' _ \
     "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" "$1/.bionic/tmp/roster-$SID.state" "$2" "$3"
@@ -176,14 +175,12 @@ so_roster_row "$R4" "waived-one" "" "produces nothing durable" "waived-one@sessi
 so_roster_row "$R4" "acked-one" ".bionic/docs/record/never.md" "" "acked-one@session-6c85684c"
 ( cd "$R4" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack acked-one ) >/dev/null 2>&1
 
-# The live row's claimed process is this suite itself: `claims=` is checked by pattern for existence, so a live claim names a running process.
 so_roster_row "$R4" "unmet-one" ".bionic/docs/record/missing.md" "" "unmet-one@session-6c85684c"
 so_roster_row "$R4" "live-one" ".bionic/docs/record/missing2.md" "" "live-one@session-6c85684c" \
   "stop-orders.test.sh"
 
 run_orders "$R4" standdown
 expect_status "standdown reports and exits clean" 0 "$ST"
-# Membership is read in the batch block, never the whole output, where every planted row is printed somewhere.
 STANDDOWN_BLOCK=$(printf '%s\n' "$OUT" | sed -n '/STAND DOWN/,/LEFT ALONE/p')
 expect_contains "the MET row is in the batch" "met-one" "$STANDDOWN_BLOCK"
 expect_contains "…and so is the second" "met-two" "$STANDDOWN_BLOCK"
@@ -237,7 +234,6 @@ roster_row_fixture status=identified session="$ADOPT3B_PRED" name=adopted-waived
   waiver='probe only — a throwaway read-only agent for the standdown/adopt walk' \
   tool_use_id=toolu_01S17FIX >> "$ADOPT3B_ROSTER"
 
-# `adopt` decides nothing in a session that never engaged bionic, so the engagement marker is planted by hand.
 : > "$R3B/.bionic/tmp/engaged-$SID.state"
 ( cd "$R3B" && CLAUDE_CODE_SESSION_ID="$SID" bash "$HERE/session-poker.sh" adopt ) >/dev/null 2>&1
 
@@ -259,7 +255,6 @@ git -C "$R7" commit -qm seed >/dev/null 2>&1
 so_roster_row "$R7" "live-worker" ".bionic/docs/record/never.md" "" "live-worker@session-6c85684c"
 
 R7WT="$SANDBOX/worktree-wt"
-# A real `git worktree add`, built from the repo root: relative paths resolve against pwd.
 git -C "$R7" worktree add -q -b w-r3-wt "$R7WT" >/dev/null 2>&1
 
 run_orders "$R7" standdown
