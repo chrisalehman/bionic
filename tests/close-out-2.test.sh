@@ -1,10 +1,5 @@
 #!/bin/bash
-# tests/close-out-2.test.sh — payload/scripts/close-out.sh, part 2 of 6: sections 4f, §5, §SCRATCH, LANDINGS and CLOSED.
-#
-# The close-out suite runs as parts cut at section boundaries, each under the suite bar.
-# Its design, sandbox, fixture builders and helpers are in tests/close-out.prelude.sh, sourced below after the framework.
-#
-# Usage: bash tests/close-out-2.test.sh
+# tests/close-out-2.test.sh — payload/scripts/close-out.sh, part 2: 4f, §5, §SCRATCH, LANDINGS, CLOSED. Helpers: tests/close-out.prelude.sh.
 
 set -uo pipefail
 
@@ -15,16 +10,12 @@ set -uo pipefail
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "4f — REQ-1 (AC-1.1–1.4): the close prints the epic's row and writes no epic plan; the ADR cell is read, not marked"
-# The close prints the wave's row for the orchestrator's edit and writes no plan: each fixture epic plan's checksum is the
-# same after a close as before it, and the row is read from the output. A planned table (`| wave | … | status |`) above or
-# beside the shipped one is the fixture's trap; the helpers read the fixture with their OWN awk, not the script's.
+# The helpers read the fixture with their own awk: a planned table above or beside the shipped one is the trap.
 
-# printed_row -> the row the last close printed for the epic plan; printed_adr_cell -> its ADRs cell, trimmed.
 printed_row() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: //p'; }
 printed_adr_cell() { printed_row | awk -F'|' '{ c = $6; gsub(/^[ \t]+|[ \t]+$/, "", c); print c }'; }
 
-# epic_planned_first -> an epic with a planned table ABOVE the shipped one; the planned table carries a `| 01 |` row (this
-# fixture's own wave number), which is no row of the shipped table.
+# epic_planned_first -> an epic whose planned table, above the shipped one, holds this wave's `| 01 |` row.
 epic_planned_first() {
   cat <<'EPIC78'
 ---
@@ -48,13 +39,11 @@ canonical_sdlc_version: 15
 EPIC78
 }
 
-# row_whole <project> -> yes when the last close printed the row whole: the cells of a wave with no release and no ADR,
-# then a shipped cell of the close's own date and the integration head (the date is read apart: it is the close's second)
+# row_whole <project> -> yes when the last close printed the row whole, the close's date read apart.
 row_whole() {
   case "$(printed_row)" in '| 01 | — | `wave-01-fixture.plan.md` | `wave-01-fixture.spec.md`, `.requirements.md` | — | '*", main @ $(fixture_git "$1" rev-parse --short main) |") echo yes ;; *) echo no ;; esac
 }
 
-# a `| 01 |` row in the planned table only is no reason to print nothing; neither table is written, and a second close prints no second row.
 T78="$(mk_fixture t78a)"; advance_to "$T78" 8
 epic_planned_first > "$T78/$EPIC_REL"
 EPIC_SUM78="$(sha_of "$T78/$EPIC_REL")"
@@ -71,7 +60,6 @@ expect_eq "78.1e: …the output holds the row whole, once, and one line saying t
 run_close "$T78" run
 expect_eq "78.2e: a second run prints no second row and leaves the epic plan as it was" "0/$EPIC_SUM78" "$(printed_row | wc -l | tr -d ' ')/$(sha_of "$T78/$EPIC_REL")"
 
-# an epic whose only `| wave |` table is the planned one: the close prints the table's header beside the row.
 T78C="$(mk_fixture t78c)"; advance_to "$T78C" 8
 epic_planned_first | awk '/^## Waves — shipped/ { exit } { print }' > "$T78C/$EPIC_REL"
 EPIC_C_SHA="$(sha_of "$T78C/$EPIC_REL")"
@@ -81,7 +69,6 @@ expect_eq "78.3b: run closes rc 0, the plan reads closed, and the epic plan is w
 expect_eq "78.3e: …the output holds the row, and the header of the table to add it to" "yes/yes" \
   "$(row_whole "$T78C")/$(contains "$CO_OUT" "| wave | version | plan | spec / requirements | ADRs | shipped |")"
 
-# a wave closes under an epic at 15: its page holds no state section, and its log the step it stands at.
 T78D="$(mk_fixture t78d)"; advance_to "$T78D" 8
 awk '$0 == "canonical_sdlc_version: 14" { $0 = "canonical_sdlc_version: 15" } /^## / { s = ($0 == "## SDLC State") } !s' \
   "$T78D/$EPIC_REL" > "$T78D/epic.15" && mv "$T78D/epic.15" "$T78D/$EPIC_REL"
@@ -93,8 +80,7 @@ expect_eq "78.4a: the close under an epic at 15 exits 0, prints the wave's row o
 EPIC_STEP="$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$T78D/$EPIC_REL" step 2>&1)"
 expect_eq "78.4b: …and the reader reads the epic open at the step it held" "yes|yes" "$(contains "$EPIC_STEP" "n=4")|$(contains "$EPIC_STEP" "state=open")"
 
-# the ADR cell reads the spec's `adrs:` line (adr_cell and set_plan_keys are in tests/close-out.prelude.sh)
-# mk_spec <project> <adrs-line|-> -> writes the spec the plan names, with or without `adrs:`.
+# mk_spec <project> <adrs-line|-> -> writes the spec the plan names.
 mk_spec() {
   mkdir -p "$1/.bionic/docs/specs/epic-fx"
   {
@@ -118,7 +104,6 @@ mk_spec "$T86B" "-"
 /usr/bin/grep -v '^adrs:' "$T86B/$PLAN_REL" > "$T86B/plan.tmp" && mv "$T86B/plan.tmp" "$T86B/$PLAN_REL"
 PRE_86B="$(presence_state "$T86B")/$(sha_of "$T86B/$PLAN_REL")/$(sha_of "$T86B/$EPIC_REL")"
 run_close "$T86B" run
-# The epic row is written whole, so a wave with no adrs: in spec or plan is refused, naming the field, before any act.
 expect_eq "86.2a: a wave with no adrs: in spec or plan is refused (rc 2), naming the field" "2/yes" \
   "$CO_RC/$(contains "$CO_OUT" "adrs:")"
 expect_eq "86.2b: …no placeholder was written: the epic table carries no wave 01 row, and nothing else changed" "0/yes" \
@@ -136,17 +121,11 @@ run_close "$T86D" run
 expect_eq "86.4: a plan whose spec file is not on disk falls back to the plan's adrs:" "038" "$(printed_adr_cell)"
 
 section "5 — REQ-1 (AC-1.1–1.3): a close-out spares a live neighbour's session state"
-#
-# Two sessions share one root. A closes over its own run (session A, identified to close-out.sh by
-# CLAUDE_CODE_SESSION_ID); B is a DIFFERENT, still-running session with its own five session-keyed files here
-# (`engaged-`, `roster-`, `patrol-`, `preflight-` and `sweeper-`). "Live" is proven as tests/session-sweep.test.sh
-# proves it: a real process (`sleep`, backgrounded) that `kill -0` will find, named in a session file under the
-# sandboxed claude-home `HOME` (`$SB_HOME`) already resolves to.
+# "Live" is a real backgrounded process named in a session file under the sandboxed HOME, as session-sweep proves it.
 
 TS_SID_A="closeout-suite-session-a1a1a1a1"
 TS_SID_B="closeout-suite-session-b2b2b2b2"
 
-# ---------- B is live, and is spared; A and the unkeyed/dead entries are removed, with the tmp-wiped: line naming both counts.
 
 P5="$(mk_fixture p5)"; advance_to "$P5" 8
 plant_tmp_session "$P5" "$TS_SID_A"
@@ -159,7 +138,6 @@ mkdir -p "$SB_HOME/.claude/sessions"
 jq -nc --arg sid "$TS_SID_B" --argjson pid "$TS_B_PID" --arg cwd "$P5" \
   '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "$SB_HOME/.claude/sessions/${TS_SID_B}.json"
 
-# baseline 3 (mk_fixture) + A's 5 + B's 5.
 expect_eq "5.0: the fixture starts with 13 entries under .bionic/tmp/ (3 baseline + 5 A + 5 B)" \
   "13" "$(tmp_entries "$P5")"
 
@@ -174,21 +152,16 @@ for c in engaged roster patrol preflight sweeper; do
   expect_eq "5.3 ($c): A's own $c-keyed file is removed" "no" \
     "$(tmp_file_exists "$P5" "$c" "$TS_SID_A")"
 done
-# the baseline's unkeyed scratch.txt and its "fixture"-sid files (dead — no live session
-# named "fixture" was ever registered) go with A's own state.
 expect_eq "5.4: only B's 5 spared files remain under .bionic/tmp/" "5" "$(tmp_entries "$P5")"
 expect_eq "5.5: tmp-wiped: names the total scanned" "yes" \
   "$(contains "$CO_OUT" "tmp-wiped: 13 entries under")"
 
-# ---------- a same-shaped neighbour whose session is DEAD is not spared: the sweeper's verdict (patrol_dead_sessions),
-# not sparing-by-default, decides.
 
 TS_SID_D="closeout-suite-session-d4d4d4d4"
 P6="$(mk_fixture p6)"; advance_to "$P6" 8
 plant_tmp_session "$P6" "$TS_SID_A"
 plant_tmp_session "$P6" "$TS_SID_D"
-# TS_SID_D is never registered in $SB_HOME/.claude/sessions/ — it reads dead by
-# construction, the same as the baseline fixture's "fixture" sid above.
+# TS_SID_D is never registered, so it reads dead.
 
 run_close_as "$TS_SID_A" "$P6" run
 expect_eq "5.7: run (as A, with D dead) exits 0" "0" "$CO_RC"
@@ -198,9 +171,6 @@ for c in engaged roster patrol preflight sweeper; do
 done
 expect_eq "5.9: .bionic/tmp/ is empty afterwards — nothing here is live" "0" "$(tmp_entries "$P6")"
 
-# ---------- the workspace record (`workspaces-<sid>.state`, written by spawn-worktree.sh create) and the gate file
-# (`gate-<sid>.state`, written by hooks/permission-answer.sh) are session-keyed too: B (still live) keeps both through
-# A's close-out; A's own and dead D's go.
 
 P7="$(mk_fixture p7)"; advance_to "$P7" 8
 for c in workspaces gate; do
@@ -221,10 +191,7 @@ done
 expect_eq "5.14: only B's 2 spared files remain under .bionic/tmp/" "2" "$(tmp_entries "$P7")"
 
 section "§SCRATCH — REQ-8 (AC-8.4): the wipe removes nothing a live agent owns under the scratch root"
-# The scratch root is `.bionic/tmp/scratch/<session>/<agent name>/` (hooks/execution-recorder.sh), one folder per
-# session and agent, keyed by no state class, so the wipe must spare a live session's. A closes; C is another
-# session, live as §5 proves B live (a real process named in a session file under the sandboxed home); D is a session
-# nobody registered, dead. A's own folder holds two agents: `w-live`, open on A's roster, and `w-gone`, on no roster.
+# The scratch folders are keyed by no state class; C is live as §5's B, D unregistered and dead.
 # fails-when: after the wipe, a file under a live session's scratch folder, or under a live agent of A's, is gone.
 TS_SID_C="closeout-suite-session-c3c3c3c3"
 P8="$(mk_fixture p8)"; advance_to "$P8" 8
@@ -253,15 +220,8 @@ expect_eq "SC-5 …and A's own roster is removed as before, the scratch root the
   "$(tmp_file_exists "$P8" roster "$TS_SID_A")|$(tmp_entries "$P8")"
 
 section "LANDINGS — wave-28 T14 (AC-4.5, D18): close-out's continuation prints the run's numbers with each landed row"
-# A continuation close-out writes from its template carries `## Landings`: the report's line and one line per landed
-# row (`session-poker.sh landing-report --rows <plan>`), read from the run's landing record and the gate's requests
-# and only printed. The plan is NAMED to the report, never resolved through the session: act 3 has wiped the
-# session's binding before the continuation is written.
-# FIXTURE FIDELITY: the events are PLANTED in the run's log in the `run/v1` shape lib/line.sh writes; the gate store
-# is the sandbox's own, empty. Each row line carries the admission split, wait, prove and rework, and the width, read
-# from this record alone; the verdict's `admitted=` is the start of its admitted run, and the block fences the rows whole.
-# land_section <continuation> -> what stands under `## Landings`, up to the next `## `, fences and blank
-# lines dropped; nothing when there is no such heading.
+# FIXTURE FIDELITY: the events are planted in the run's log in lib/line.sh's `run/v1` shape; the gate store is empty.
+# land_section <continuation> -> the lines under `## Landings`, fences and blanks dropped.
 land_section() { awk '/^## / { s = ($0 == "## Landings"); next } s && NF && !/^```/ { print }' "$1"; }
 land_plant() {  # <project> -> a ready and a queue landing for T1, a git landing for T2
   local rec="$1/$LOG_REL"
@@ -281,19 +241,16 @@ expect_eq "LAND-1 run exits 0 over a run whose landing record holds two landings
 expect_nonempty "LAND-3 precondition: the extractor finds lines under the heading" "$(land_section "$PLD/$CONT_REL")"
 expect_eq "LAND-5 …and the heading sits after ## Deferrals and before the Resume instruction" "yes" \
   "$(awk '/^## Deferrals$/ { a = NR } /^## Landings$/ { b = NR } /^## Resume instruction/ { c = NR } END { print (a && b > a && c > b) ? "yes" : "no" }' "$PLD/$CONT_REL")"
-# no record, and the plan lands T1 and T2: landings stand that no line measured, so the unmeasured line
 PLZ="$(mk_fixture landings2)"; advance_to "$PLZ" 8
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PLZ" run
 expect_eq "LAND-7 a run whose plan lands rows and holds no landing record exits 0, its continuation the unmeasured line and no row" \
   "0|landings: unmeasured — the landing record holds no line/v1 events" \
   "$CO_RC|$(land_section "$PLZ/$CONT_REL")"
-# an existing continuation is never overwritten: no section is added to it
 PLE="$(mk_fixture landings3)"; advance_to "$PLE" 8
 land_plant "$PLE"
 mkdir -p "$PLE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\n## Deferrals\n\n## Resume instruction\n\nedited by a person\n' > "$PLE/$CONT_REL"
 BIONIC_GATE_DIR="$LAND_GATE" run_close "$PLE" run
-# the mutation arm: a doctored copy whose template drops the section
 LAND_MUT="$(mktemp -d "${TMPDIR:-/tmp}/close-out-land-mut.XXXXXX")"
 mkdir -p "$LAND_MUT/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$LAND_MUT/scripts/lib"
 ln -s "$REPO_ROOT/payload/scripts/card.sh" "$LAND_MUT/scripts/card.sh"
@@ -308,11 +265,7 @@ rm -rf "$LAND_MUT"
 
 
 section "CLOSED — the closed form says merged into after a merge, and to be pulled into only while a pull request is owed"
-# The branch line is read by `closed-form`, the door the handoff verb prints: `co_into` says how the working branch
-# reaches the integration branch, and a pull request merged with its branch deleted must not read "to be pulled into".
-# FIXTURE FIDELITY: mk_fixture's wave-scale run, its wave branch merged into main as close-out leaves it; and
-# mk_task_pr_fixture's task-scale run, whose pull request is owed until its branch is merged into main by the real git
-# merge, then deleted by the real git branch -d. closed-form is the real close-out.sh verb, read-only.
+# FIXTURE FIDELITY: the task-scale branch is merged into main and deleted by the real git.
 # fails-when: a merged branch is called "to be pulled", or an unmerged pull-request branch is called "merged".
 cf_branch() {  # <project> -> the branch: line close-out's closed-form prints
   run_close "$1" closed-form

@@ -1,15 +1,6 @@
 #!/bin/bash
-# tests/commands.test.sh — /bionic:version, driven through its own rendered command body.
-#
-# `payload/commands/version.md` is GENERATED (agents-src/render.sh); its body names one script,
-# `bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh`. The suite extracts that command from the file's first ```bash fence,
-# never a retyped invocation, and runs it with CLAUDE_PLUGIN_ROOT pointed at a payload directory, so an edit to the
-# command body is exercised as written.
-#
-# Hermetic: HOME/BIONIC_CLAUDE_HOME are fresh mktemp trees carrying only the two registry files detect.sh's marketplace
-# facts read; CLAUDE_PLUGIN_ROOT is this repo's payload/. Nothing on the real machine is read.
-#
-# Usage: bash tests/commands.test.sh
+# tests/commands.test.sh — /bionic:version, run as its generated command file spells it, and the shipped skills it names.
+# Hermetic: HOME and BIONIC_CLAUDE_HOME are fresh mktemp trees holding only the registry files detect.sh reads.
 
 set -uo pipefail
 
@@ -31,9 +22,7 @@ expect_true "0b: agents-src/templates/commands/version.md.tmpl exists (its sourc
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ── The command literal, extracted from the rendered file itself
-# The FIRST ```bash fence: language-tagging tells it from the untagged fence below, which only illustrates the printed
-# line's shape.
+# The first ```bash fence: the untagged fence below only illustrates the printed line.
 extract_bash_fence() {  # <file> -> the body of its first ```bash ... ``` block
   awk '
     /^```bash$/ { inb = 1; next }
@@ -44,10 +33,8 @@ extract_bash_fence() {  # <file> -> the body of its first ```bash ... ``` block
 
 VERSION_CMD="$(extract_bash_fence "$VERSION_MD")"
 
-# The extraction has to run something — a fence-matching bug that found nothing would leave
-# every arm below executing an empty string and passing for the wrong reason.
+# An extraction that found nothing would leave every arm below running an empty string and passing.
 
-# ── Fixture builders (same shape as tests/doctor-version.test.sh)
 
 make_registry_home() {  # -> claude-home dir on stdout
   local dir
@@ -68,8 +55,7 @@ write_installed_plugins() {  # <claude-home> <installPath>
     > "$1/plugins/installed_plugins.json"
 }
 
-# run_version_cmd <claude-home> -> stdout+stderr of the EXTRACTED command, run as the rendered file spells it, with
-# CLAUDE_PLUGIN_ROOT substituted as the CLI does.
+# run_version_cmd <claude-home> -> stdout and stderr of the extracted command, CLAUDE_PLUGIN_ROOT substituted as the CLI does
 run_version_cmd() {
   ( cd "$REPO" && HOME="$TMP" BIONIC_CLAUDE_HOME="$1" CLAUDE_PLUGIN_ROOT="$PAYLOAD" \
       bash -c "$VERSION_CMD" < /dev/null 2>&1 )
@@ -77,8 +63,6 @@ run_version_cmd() {
 
 FORMAT_RE='^bionic [0-9][0-9.]* \(installed\) · .+ · .+ · (this checkout|OTHER checkout|github feed|unregistered)$'
 
-# One-line-and-nothing-else, measured the same way every arm below measures it: the output
-# has exactly one line, and that line matches FORMAT_RE end to end.
 assert_one_line_matching() {  # <label> <output>
   local label="$1" out="$2" n
   n="$(printf '%s\n' "$out" | grep -c .)"
@@ -106,10 +90,7 @@ expect_match "4: says 'this checkout' when the registry names the tree under tes
 
 section "Section GH: a GitHub-feed install — the plugin root is a cache copy with no .git (D15, AC-10.1/10.3)"
 
-# The case the fixtures above cannot reach: on a public install the CLI loads the plugin from a cache directory with
-# no .git, the registry records `gitCommitSha`, and `known_marketplaces.json` names a GitHub `source.repo`, which can
-# never equal a realpath. The copy below is laid out like that cache (scripts/ and the rest directly under the root,
-# no payload/), outside any repository.
+# A public install loads from a cache directory with no .git, its marketplace a GitHub `source.repo` no realpath equals.
 GH_SHA="0123456789abcdef0123456789abcdef01234567"
 GH_CACHE="$(mktemp -d -p "$TMP")/cache/bionic/bionic/1.8.10"
 mkdir -p "$GH_CACHE"
@@ -154,18 +135,12 @@ expect_no_match "GH5: …and a GitHub source is never an OTHER checkout" "*OTHER
 
 section "§OPENING: the opening's first line is the line the version command prints"
 
-# The opening has no second source for the version: the same environment, the same registry, and the
-# two prints agree on their first line. A non-empty version line is proved first, so an empty pair
-# cannot pass for equal.
 OP_VERSION="$(cd "$REPO" && HOME="$TMP" BIONIC_CLAUDE_HOME="$HOME_THIS" CLAUDE_PLUGIN_ROOT="$PAYLOAD" bash "${PAYLOAD}/scripts/version.sh" 2>/dev/null </dev/null)"
 OP_OPENING="$(cd "$REPO" && HOME="$TMP" BIONIC_CLAUDE_HOME="$HOME_THIS" CLAUDE_PLUGIN_ROOT="$PAYLOAD" bash "${PAYLOAD}/scripts/card.sh" opening double 2>/dev/null </dev/null)"
 expect_match "OP1: the version command's line reads" "bionic *" "$OP_VERSION"
 expect_eq "OP2: the first line the opening prints is the line the version command prints" \
   "$OP_VERSION" "$(printf '%s\n' "$OP_OPENING" | sed -n 1p)"
 
-# The version line comes first whenever the version command answers, whatever the opening is given: a model
-# that knows no triple passes no rigor, and a refusal still follows the line. Each shape runs once and its
-# stdout, stderr and status are read from files, so a refusal's words are never read off stdout.
 op_run() {  # <name> <args...>  -> $TMP/op-<name>.{out,err,rc}
   local n="$1"; shift
   ( cd "$REPO" && HOME="$TMP" BIONIC_CLAUDE_HOME="$HOME_THIS" CLAUDE_PLUGIN_ROOT="$PAYLOAD" \
@@ -200,10 +175,7 @@ expect_match "OP6c: …on stderr" "*usage:*" "$(cat "$TMP/op-four.err")"
 
 section "§DECISION: /bionic:decision is the decision skill, typed with no argument (wave-33 AC-11.3)"
 
-# A skill, not a command file: a plugin skill named `decision` is itself /bionic:decision, and Claude Code resolves a
-# skill and a same-named command to the skill, so a payload/commands/decision.md would never run. What is pinned is
-# the skill: reachable through the payload by the same symlink as the other shipped skills, named `decision`,
-# invocable by the model, and saying what it does when typed bare.
+# A plugin skill named `decision` is /bionic:decision and shadows a same-named command file, so the skill is pinned.
 DEC_LINK="${PAYLOAD}/skills/decision"
 DEC_SKILL="${DEC_LINK}/SKILL.md"
 expect_eq "D1: payload/skills/decision is the symlink the other shipped skills use" \
@@ -212,8 +184,7 @@ expect_true "D2: …and resolves to the skill file" test -f "$DEC_SKILL"
 DEC_FM="$(awk 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f { print }' "$DEC_SKILL" 2>/dev/null)"
 expect_false "D7b: no command file shadows the skill's name" test -e "${PAYLOAD}/commands/decision.md"
 
-# No file ships the old name. -R, not -r: payload/skills/<name> and payload/agents are symlinks, which -r does not
-# enter. /usr/bin/grep, not the shell's grep, which may skip ignored trees.
+# -R, not -r: payload/skills/<name> and payload/agents are symlinks.
 expect_nonempty "D8a: the payload search reaches the skill (bionic:decision is found)" \
   "$(/usr/bin/grep -Rn 'bionic:decision' "$PAYLOAD" 2>/dev/null)"
 expect_empty "D8b: …and no shipped file names bionic:reframe" \
@@ -221,7 +192,6 @@ expect_empty "D8b: …and no shipped file names bionic:reframe" \
 
 section "§HANDOFF: /bionic:handoff is the handoff skill, by the same symlink, name and invocability as decision; it runs the verb and never writes the file by hand (wave-38 T13; AC-3.1, AC-3.3)"
 
-# As §DECISION: a plugin skill named `handoff` is /bionic:handoff, and a same-named command file would be shadowed.
 # The resume side has no skill or command of its own: the file's last line is /bionic:canonical-sdlc <path>.
 HO_LINK="${PAYLOAD}/skills/handoff"
 HO_SKILL="${HO_LINK}/SKILL.md"
@@ -238,7 +208,6 @@ expect_eq "HO13: the skill's directory holds its one Markdown file and nothing e
   "$(ls "$HO_LINK/" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 section "§SITREP: /bionic:sitrep is the sitrep skill, by the same symlink, name and invocability as decision (wave-38 T11; AC-2.1)"
 
-# As §DECISION: a plugin skill named `sitrep` is /bionic:sitrep, and a same-named command file would be shadowed.
 SR_LINK="${PAYLOAD}/skills/sitrep"
 SR_SKILL="${SR_LINK}/SKILL.md"
 expect_eq "SR1: payload/skills/sitrep is the symlink the other shipped skills use" \
@@ -250,7 +219,7 @@ expect_nonempty "SR6a: the description reads (the extractor found it)" "$SR_DESC
 expect_true "SR6b: …and makes /bionic:sitrep, \"sitrep\", \"status\" and \"where are we\" its triggers" \
   bash -c 'for t in /bionic:sitrep "\"sitrep\"" "\"status\"" "\"where are we\""; do printf "%s\n" "$1" | grep -qF -- "$t" || exit 1; done' _ "$SR_DESC"
 expect_false "SR8b: no command file shadows the skill's name" test -e "${PAYLOAD}/commands/sitrep.md"
-# Through the link path itself: macOS /usr/bin/grep -R does not follow a symlink below its start directory.
+# macOS /usr/bin/grep -R does not follow a symlink below its start directory.
 expect_eq "SR10: the skill's directory holds its one Markdown file and nothing else" "SKILL.md" \
   "$(ls "$SR_LINK/" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
 

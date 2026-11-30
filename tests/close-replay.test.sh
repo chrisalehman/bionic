@@ -1,7 +1,5 @@
 #!/bin/bash
-# Tests for a run rehearsed whole: a fresh project's run at version 15 played through commands alone from the skill's
-# invocation and the configuration card to close-out's `delivered:` (tests/lib/rehearsal.sh `rehearse delivered`), its
-# last stretch the replay of a failed review's close, in a sandbox whose project declares its real release check.
+# Tests for a run rehearsed whole, to close-out's `delivered:` (tests/lib/rehearsal.sh `rehearse delivered`).
 #
 #   §E2E      the whole run: Steps 0 to 3 each on its card, its approval and its advance; every step and approval in
 #             the log in order; every command exits 0 but the close the failing review refuses; every tool and poker
@@ -23,25 +21,6 @@
 #   §VERBS    every command the poker lists is called by the rehearsal or a hook, or named in a skill or role file
 #   §CANCEL   reopened at Step 8 by its log, close-out reads the release approved, and not once the log cancels it
 #   §SINGLE   `rehearse single-verify` stands at step 5, its criterion discharged by the walk under the critic's review
-#
-# Named, not counted: CL-8 names each verb the replay runs, so a log that lost one is red however long it is; the
-# listing's commands and the texts' are read by one extractor (cr_verbs), never typed.
-#
-# One sandbox, read by every section but §SINGLE: `rehearse delivered` builds it once, under WORLD_ROOT; each command
-# it ran is in its rehearsal.log (the replay's own after the `# replay:` line), with the run's log kept after each
-# (logs/<n>.log) and the plan's checksum on each side (plan-sums). §SINGLE builds its own, in its own subshell.
-#
-# Fixture fidelity: the sandbox is tests/lib/door.sh's project, a repository carrying the plugin's hooks and scripts
-# and the release check's closure, with no plan; every state of the run is a command's. What `rehearse` writes by
-# hand is tagged in the log with its kind (rehearsal.sh RH_HAND_KINDS), and §REAL reads those tags.
-#
-# Anti-vacuity: a state that cannot be reached stops its section before any read, asserting the failure; every empty
-# read (no refusal, no changed checksum, no line a tick wrote, no unnamed command) stands beside a non-empty read
-# through the same extractor in the same section.
-#
-# Expected time: about eleven minutes when the replay reaches delivered:; §SINGLE about a minute more.
-#
-# Usage: bash tests/close-replay.test.sh
 
 set -uo pipefail
 
@@ -61,45 +40,25 @@ if [ "$CR_LOADED" = 1 ]; then
 else
   CR_RC=127
 fi
-# The sandbox's paths as the rehearsal and the check record them: physical.
+# physical, as the rehearsal and the check record them
 [ -d "$CR_DIR" ] && CR_DIR="$(cd "$CR_DIR" && pwd -P)" && CR_ROOT="$CR_DIR/project" && CR_LOG="$CR_DIR/rehearsal.log" \
   && CR_REC="$CR_ROOT/.bionic/docs/record/wave-x"
 
-# cr_ev_files -> the files of the record that hold an event line of any shape, the pages aside, on one line
 cr_ev_files() { (cd "$CR_REC" 2>/dev/null && for f in *; do case "$f" in *.md) ;; *) [ -f "$f" ] && /usr/bin/grep -qE '^(line|owed|run)/v1[|]' "$f" && printf '%s\n' "$f" ;; esac; done | paste -sd' ' -); }
-# cr_part -> the replay's part of the log: every line after its `# replay:` line
 cr_part() { awk 'f { print } /^# replay:/ { f = 1 }' "$CR_LOG" 2>/dev/null; }
-# cr_rc <label> -> the exit of each logged command carrying that label, one per line
 cr_rc() { awk -v l="  (${1}, " 'index($0, l) && match($0, /^  rc=[0-9]+/) { print substr($0, 6, RLENGTH - 5) }' "$CR_LOG" 2>/dev/null; }
-# cr_rcs -> each logged command's exit and label in the replay's part, as <rc>|<label>
 cr_rcs() { cr_part | sed -n 's/^  rc=\([0-9][0-9]*\)  (\(.*\), [0-9][0-9]* s)$/\1|\2/p'; }
-# cr_all_rcs -> each logged command of the whole run as <rc>|<label>, in the order run
 cr_all_rcs() { sed -n 's/^  rc=\([0-9][0-9]*\)  (\(.*\), [0-9][0-9]* s)$/\1|\2/p' "$CR_LOG" 2>/dev/null; }
-# cr_snaps -> the run's log as kept after each command, in the order kept
 cr_snaps() { ls "$CR_DIR/logs" 2>/dev/null | LC_ALL=C sort -n | sed "s|^|$CR_DIR/logs/|"; }
-# cr_verbs -> each poker verb the text on stdin names: `session-poker.sh <verb>`, or a code span opening with the verb
 cr_verbs() { /usr/bin/grep -oE 'session-poker\.sh [a-z][a-z0-9-]*|`[a-z][a-z0-9-]*[ `]' | sed -E 's/^session-poker\.sh //; s/^`//; s/[ `]$//' | LC_ALL=C sort -u; }
-# cr_skill_text -> the texts loaded to tell an actor what to do: the plugin's skills and the agents' role files;
-# cr_skill_verbs -> the poker verbs they name
 cr_skill_text() { cat "$BIONIC_SCRIPTS_DIR"/skills/*/SKILL.md "$BIONIC_SCRIPTS_DIR"/skills/canonical-sdlc/*.md "$BIONIC_SCRIPTS_DIR"/skills/canonical-sdlc/steps/*.md "$BIONIC_SCRIPTS_DIR"/agents/*.md 2>/dev/null; }
 cr_skill_verbs() { cr_skill_text | cr_verbs; }
-# cr_hook_verbs -> the poker verbs a hook or script a run executes calls: a call quotes the poker's path (`bash
-# "…session-poker.sh" <verb>`, `bash "$poker" <verb>`) or goes through the card's door, `_card_poke <verb>`.
 cr_hook_verbs() { /usr/bin/grep -rhoE '(bash "[^"]*(session-poker\.sh|\$\{?poker\}?)"|_card_poke) +[a-z][a-z0-9-]*' "$BIONIC_SCRIPTS_DIR/hooks" "$BIONIC_SCRIPTS_DIR/payload/scripts" 2>/dev/null \
   | sed -E 's/^(bash "[^"]*"|_card_poke) +/session-poker.sh /' | cr_verbs; }
-# cr_called -> each poker verb a command of the run calls
 cr_called() { cr_names < "$CR_LOG" | cut -d'|' -f2 | sed -n 's/^session-poker\.sh \([a-z][a-z0-9-]*\).*/\1/p' | LC_ALL=C sort -u; }
-# cr_marks <tag> -> the text of each `# <tag>: ` line in the replay's part
 cr_marks() { cr_part | awk -v t="# ${1}: " 'index($0, t) == 1 { print substr($0, length(t) + 1) }'; }
-# The verbs the replay runs (rehearsal.sh `_rh_replay`), each `<tool> <verb>`: the tool the command runs and the first
-# bare word of its arguments; a log missing any did not run that verb. A refusal's follow is not listed: the replay
-# meets one only when a verb refuses.
 CR_VERBS='stop-orders.sh stopped|session-poker.sh task-add|spawn-worktree.sh create|execution-recorder.sh|spawn-worktree.sh ready|session-poker.sh release-check|session-poker.sh release-approval|session-poker.sh reply|session-poker.sh reviews-part|session-poker.sh pr-facts|session-poker.sh publish|gh pr merge|close-out.sh run'
-# The kinds of hand write the replay makes: the fix writer's launch, its code and report, the user's typed reply.
 CR_HANDS='launch code record typed'
-# cr_names -> for each `$ ` command line on stdin, `<rc>|<tool> <words>`: the tool is the first word naming a script
-# (`*.sh`) or gh, its words every bare lowercase word after it (a path, a hash, a row id or a flag is none), and
-# <rc> the exit on the `  rc=` line that closes the command's block. A command naming no tool prints nothing.
 cr_names() {
   awk 'function out() { if (nm != "") print rc "|" nm; nm = ""; rc = "" }
     /^\$ / { out(); t = ""; v = ""
@@ -111,15 +70,12 @@ cr_names() {
     /^  rc=[0-9]+  \(/ { if (nm != "") { rc = $1; sub(/^rc=/, "", rc); out() } }
     END { out() }'
 }
-# cr_held <a|b|...> -> of the names given, `|`-joined in their order, each that a line on stdin is or begins with
-# (the name and a blank): the list again when every one is held
 cr_held() {
   awk -v w="$1" 'BEGIN { n = split(w, want, "|") } { have[NR] = $0 }
     END { for (i = 1; i <= n; i++) for (j = 1; j <= NR; j++)
             if (have[j] == want[i] || index(have[j], want[i] " ") == 1) { printf "%s%s", s, want[i]; s = "|"; break }
           print "" }'
 }
-# cr_out <label> -> the output the log holds for the command carrying that label (the last such command)
 cr_out() {
   awk -v l="  (${1}, " '
     /^\$ / { n = 0; delete o; next }
@@ -127,8 +83,6 @@ cr_out() {
     index($0, l) && /^  rc=/ { k = n; for (i = 1; i <= n; i++) r[i] = o[i] }
     END { for (i = 1; i <= k; i++) print r[i] }' "$CR_LOG" 2>/dev/null
 }
-# cr_ask <key> -> the newest act on <key> as <state>|<by>, read from the run's log, where an ask event's reply= is the
-# act that closed it
 cr_ask() {
   awk -F'|' -v k="key=$1" '
     $1 == "run/v1" && $2 == "ev=ask" && $3 == k { s = "open"; b = ""
@@ -142,26 +96,17 @@ cr_closer_is_waiver() {  # <by> -> yes when a waiver or close-out closed the ask
     (*) echo no ;;
   esac
 }
-# cr_field <line> <key> -> the value of <key>= in a `|`-separated landing-record line
 cr_field() { printf '%s\n' "$1" | awk -F'|' -v k="$2=" '{ for (i = 1; i <= NF; i++) if (index($i, k) == 1) { print substr($i, length(k) + 1); exit } }'; }
 cr_lines() { cat "$CR_REC/run.log" 2>/dev/null; }   # the run's log, which holds its landings
-# cr_part_event -> the last line naming a commit of the entry's reviews part, whichever verb wrote it
 cr_part_event() { cr_lines | /usr/bin/grep '|part=reviews|' | tail -1; }
-# cr_entry_part <changelog text on stdin> <version> -> the `### The reviews` part of that version's entry, heading
-# to the next heading
 cr_entry_part() {
   awk -v v="## $1 " '
     /^## / { inb = (index($0, v) == 1); inp = 0 }
     /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = inb && (t == "### The reviews") }
     inp { print }'
 }
-# cr_proofs <plan> [<log>] -> the run's proofs through the proof library's readers, each in an older plan's line shape:
-# the plan's own, then each proof event of <log>, the record's, which stays in the project when close-out archives the
-# plan and so is joined to an archived plan by no reader
 cr_proofs() { bash -c '. "$1/payload/scripts/lib/proof.sh" && proof_lines "$2" && { [ -z "$3" ] || awk -F"|" "$(proof_fact_awk)"'"'"'proof_fact() { print proof_fact_line() }'"'"' "$3"; }' \
   _ "$BIONIC_SCRIPTS_DIR" "$1" "${2:-}" 2>/dev/null; }
-# cr_review_bullet <plan> <reader> -> the bullet the run's review proof by <reader> is listed as, built here from
-# the proof's own fields: `- <question> review, <scope>: <result> at <head8> by <reader>, <at> (`<evidence file>`)`
 cr_review_bullet() {
   cr_proofs "$1" "$CR_REC/run.log" | awk -v r="$2" '
     /^proved: kind=review / {
@@ -179,8 +124,6 @@ cr_review_bullet() {
     }
     END { if (b != "") print b }'
 }
-# cr_back <cmd> [args] -> <cmd> [args] <plan>, the delivered plan put back where close-out read it for the call, so the
-# readers join it to the run's log again; the copy is removed after
 cr_back() {
   local p="$CR_ROOT/$DOOR_PLAN_REL" put="" rc
   [ -f "$p" ] || { mkdir -p "${p%/*}" && cp "$CR_PLAN" "$p" && put=yes; }
@@ -196,9 +139,8 @@ cr_reached() {  # -> 0 when the replay reached delivered:; else the failure asse
 }
 
 section "§E2E: the whole run, from the configuration card to delivered, through commands alone"
-# fails-when: a gate refuses a step of the rehearsal, a step is entered with no card and approval before it, a step or
-# an approval is missing from the run's log or out of its order, or a command the run takes is one the skills' text
-# does not name.
+# fails-when: a gate refuses a step, a step is entered with no card and approval, a step or approval is missing from
+# the log or out of order, or a command is one the skills' text does not name.
 expect_eq "E2-1 the run opens on the skill's invocation and the planner's page, then each of Steps 0 to 3 on its card, its approval and its advance, each exit 0" \
   "0|the skill is invoked: the session engages 0|the plan binds the session 0|the Step 0 card 0|approve step0 0|enter Step 1 0|the Step 1 card 0|approve step1 0|enter Step 2 0|the Step 2 card 0|approve step2 0|enter Step 3 0|the Step 3 card 0|approve plan 0|enter Step 4" \
   "$(cr_all_rcs | head -14 | paste -sd' ' -)"
@@ -214,8 +156,8 @@ expect_eq "E2-4b …and the skills' text names each of them and each poker verb 
     cr_called | while IFS= read -r v; do /usr/bin/grep -qx -- "$v" <<< "$E2_NAMED" || printf '%s ' "$v"; done)"
 
 section "§CLOSE: from the failed-review state, the verbs alone reach delivered:"
-# fails-when: the replay stops before close-out's delivered:, reaches it only past a hand landing, hand merge, plan
-# edit, step set back or waiver, or close-out counts a hand-hold.
+# fails-when: the replay stops before delivered:, reaches it only past a hand landing, merge, plan edit, step set back
+# or waiver, or close-out counts a hand-hold.
 expect_eq "CL-1 the replay reaches delivered: through the verbs (rehearse exit 0, the run's step 9 delivered and archived)" \
   "0|yes" "$CR_RC|$(/usr/bin/grep '|ev=step|n=9|' "$CR_REC/run.log" 2>/dev/null | tail -1 | /usr/bin/grep -q '|delivered=.*|archived=' && echo yes)"
 if [ "$CR_RC" != 0 ]; then
@@ -223,8 +165,6 @@ if [ "$CR_RC" != 0 ]; then
   sed 's/^/    | /' "$WORLD_ROOT/delivered.err" 2>/dev/null | cut -c1-400 | tail -12
 fi
 if [ "$CR_RC" = 0 ] && [ -f "$CR_PLAN" ]; then
-  # Main is the request's merge commit, and the head it merged is the reviews part's commit, rendered before the pull
-  # request on the head the check held and the user approved: that head is the part commit's one parent.
   CL_MAIN="$(git -C "$CR_ROOT" rev-parse --verify -q "refs/heads/main^2" 2>/dev/null)"
   CL_PART="$(cr_field "$(cr_part_event)" commit)"
   CL_REL="$(git -C "$CR_ROOT" rev-parse --verify -q "refs/heads/main^2^1" 2>/dev/null)"
@@ -256,10 +196,7 @@ if [ "$CR_RC" = 0 ] && [ -f "$CR_PLAN" ]; then
 fi
 
 section "§WINDOW: after the close, the hand-holds window ends at the delivery's instant, and an act after the card counts"
-# The window runs from the last build landing to `delivered:`; the release approval card ends nothing. A decline
-# planted a second after the card's replay time is counted.
-# fails-when: the end is the card again, so the ends line names the page and the planted decline is outside.
-# close-out archived the plan outside the project, so the report reads a copy put back where the plan stood, removed after.
+# fails-when: the window ends at the card, so the planted decline is outside.
 cr_hh() {  # -> landing-report --hand-holds over the delivered plan, as the replay's verbs run it
   cr_back door_run "$CR_ROOT" bash "$CR_ROOT/hooks/session-poker.sh" landing-report --hand-holds
   printf '%s\n' "$DOOR_OUT"
@@ -282,8 +219,8 @@ if cr_reached "WINDOW-0"; then
 fi
 
 section "§SR: a second record at the fix row's site is settled by the fix row's landing, with no move after it"
-# fails-when: the second record names another site, the replay's log shows a finding-move after the fix row's landing,
-# the second finding is not written fixed by the landing, or the close reads above zero.
+# fails-when: the second record names another site, a finding-move follows the fix row's landing, the second finding
+# is not written fixed by it, or the close reads above zero.
 if cr_reached "SR-0"; then
   SR_A="$(/usr/bin/grep '^finding: 1 ' "$CR_REC/w-structure-whole-2.md" 2>/dev/null | awk '{ print $5 }')"
   SR_B="$(/usr/bin/grep '^finding: 1 ' "$CR_REC/w-adversarial-whole-2.md" 2>/dev/null | awk '{ print $5 }')"
@@ -300,10 +237,9 @@ if cr_reached "SR-0"; then
 fi
 
 section "§PR: the integrate row's pull request is published by the verb, through a stand-in gh and a bare remote"
-# fails-when: the replay never reaches the publish, another gh is on its PATH, the stand-in's log does not hold one
-# request against main from the working branch, the remote does not hold the head the run's log names, the request's
-# body lacks the summary written beside the run's log or the facts pr-facts printed, the person's merge leaves main
-# without the reviews part, or a command of the run is a typed push or a typed create.
+# fails-when: the publish is never reached, another gh is on PATH, the stand-in logged no request against main from the
+# working branch, the remote lacks the logged head, the body lacks the summary or pr-facts' facts, main lacks the
+# reviews part after the merge, or a command is a typed push or create.
 if [ -n "$(cr_rc 'the integrate row publishes the pull request')" ]; then
   PR_EV="$(cr_lines | /usr/bin/grep '|ev=published|part=pr|' | tail -1)"
   PR_HEAD="$(git -C "$CR_ROOT" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
@@ -318,8 +254,6 @@ if [ -n "$(cr_rc 'the integrate row publishes the pull request')" ]; then
     "$(cr_field "$PR_EV" url)|$(cr_field "$PR_EV" branch)|$(cr_field "$PR_EV" base)|$(cr_field "$PR_EV" by)|$(cr_field "$PR_EV" commit)|$(git -C "$CR_DIR/remote.git" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(cr_field "$(cr_part_event)" commit)"
   expect_eq "PR-5 the person's merge through it leaves main a merge commit of the reviews part's commit, whose parent is the head the release check held" "0|yes|yes" \
     "$(cr_rc 'the person merges the pull request' | tail -1)|$([ "$(cr_field "$(cr_part_event)" commit)" = "$(git -C "$CR_ROOT" rev-parse --verify -q 'refs/heads/main^2' 2>/dev/null)" ] && echo yes)|$(cr_proofs "$CR_PLAN" "$CR_REC/run.log" | /usr/bin/grep -q "^proved: kind=check head=$(git -C "$CR_ROOT" rev-parse --verify -q 'refs/heads/main^2^1' 2>/dev/null) " && echo yes)"
-  # The stand-in logs each call's words whole, so the create's line holds the body it was handed; each line read is
-  # proved non-empty first.
   PR_SUM="$(awk 'p && /[^[:space:]]/ { print; exit } $0 == "## Summary" { p = 1 }' "$CR_REC/pr-summary.md" 2>/dev/null)"
   PR_FACT="$(cr_out "the integrate row reads the pull request's facts" | awk 'p && /^- / { print; exit } $0 == "## Testing" { p = 1 }')"
   expect_eq "PR-7 the request's body holds the summary the orchestrator wrote beside the run's log and the facts pr-facts printed" "yes|yes" \
@@ -334,10 +268,8 @@ else
 fi
 
 section "§ENTRY: the release entry names the review the run failed and fixed, and the record names every commit after the fix"
-# fails-when: the replay stops before close-out, the working branch's release entry or main's after the merge lacks
-# the reviews part as the plan registered the failing review, the part lists a different number of reviews than the
-# plan registers, the part was written by another than the integrate row, or the branch holds a commit after the fix's
-# landing that no published event and no event writing the part names.
+# fails-when: the branch's or main's entry lacks the reviews part as registered, lists another number of reviews, was
+# written by another than the integrate row, or a commit after the fix's landing is named by no event.
 if cr_reached "EN-0"; then
   EN_BR="$(sed -n 's/^working-branch:[[:space:]]*//p' "$CR_PLAN" | head -1)"
   EN_VER="$(sed -n 's/^release:[[:space:]]*//p' "$CR_PLAN" | head -1)"
@@ -379,9 +311,8 @@ if cr_reached "EN-0"; then
 fi
 
 section "§REAL: the sandbox declares the project's real check, and nothing a verb writes is written by hand"
-# fails-when: the sandbox declares a stand-in check, the check that ran is not the sandbox's own copy, or a hand
-# write in the log is of a kind a person does not write or names a file a verb writes, or a line of the log is not
-# valid UTF-8.
+# fails-when: the check that ran is a stand-in or not the sandbox's own copy, a hand write is of a kind a person does
+# not write or names a verb's file, or a log line is not valid UTF-8.
 if [ -f "$CR_ROOT/.bionic/config.yaml" ] && [ -s "$CR_LOG" ]; then
   RE_CMD="$(sed -n 's/^release-check:[[:space:]]*//p' "$CR_ROOT/.bionic/config.yaml")"
   expect_eq "RE-1 the config declares the sandbox's release check, the file its repository commits" \
@@ -402,8 +333,7 @@ if [ -f "$CR_ROOT/.bionic/config.yaml" ] && [ -s "$CR_LOG" ]; then
         case " $RH_HAND_KINDS " in (*" $k "*) : ;; (*) printf '%s\n' "$h" ;; esac; done)"
   expect_eq "RE-5 no hand write names a file or a line a verb writes" "" \
     "$(printf '%s\n' "$RE_HAND" | /usr/bin/grep -E 'asks\.state|landing-proofs\.log|proved:|approved: |current:|- Step [0-9]|Dispatch ledger|## Tasks')"
-  # A line no UTF-8 reader can decode stops macOS awk partway through the log, so the rows reading the replay's part
-  # would name the wrong cause; this row names it.
+  # an undecodable line stops macOS awk partway, so this row names the cause
   expect_eq "RE-6 the log is text its readers can decode: valid UTF-8 throughout, the replay's part among them (iconv exit 0)" \
     "0" "$(/usr/bin/iconv -f UTF-8 -t UTF-8 "$CR_LOG" >/dev/null 2>&1; echo $?)"
 else
@@ -411,12 +341,7 @@ else
 fi
 
 section "§LIVE: the run's live criterion is owed at the close, passes every gate before it pending, and the close writes it"
-# The replay's plan carries the live criterion a planner writes (DOOR_LIVE_ROW): an Eval design row of live type, its
-# eval the hand-holds line at the close, its Task cell the close row T9. The gate defers it until that row's step, so
-# each advance and the refused close-out pass with it pending; the release approval card lists it owed by the close,
-# never a decision its reply could waive; close-out proves it after delivered:.
-# fails-when: an advance or the card refuses or waives the pending row, or the run's log holds no proof naming it
-# with the continuation as its evidence.
+# fails-when: an advance or the card refuses or waives the pending row, or no proof names it with the continuation as evidence.
 if cr_reached "LV-0"; then
   expect_eq "LV-1 the plan's live criterion is the planner's: its Eval design row names the close row in its Task cell, its eval the hand-holds line" "yes|yes" \
     "$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$CR_PLAN" criterion AC-2.1 | /usr/bin/grep -qx 'task=T9' && echo yes)|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$CR_PLAN" criterion AC-2.1 | /usr/bin/grep -q '^test=.*landing-report --hand-holds' && echo yes)"
@@ -431,8 +356,7 @@ if cr_reached "LV-0"; then
 fi
 
 section "§LOG: the landing record and the asks are events of the one log"
-# fails-when: a file of the record beside the log holds event lines, or the run's log lacks a landing's events or the
-# asks' opening and closing.
+# fails-when: a record file beside the log holds event lines, or the log lacks a landing's events or the asks' opening and closing.
 if cr_reached "LG-0"; then
   expect_eq "LG-1 the log holds T5's landing, its ready, candidate, verdict and published events, and of the record's files the log alone holds event lines" \
     "ready candidate verdict published|run.log" \
@@ -443,7 +367,7 @@ if cr_reached "LG-0"; then
 fi
 
 section "§GROWS: the log only grows"
-# fails-when: the log kept after a command is not a prefix of the log kept after the next, or of the log at the close.
+# fails-when: a log kept after a command is not a prefix of the next one's, or of the log at the close.
 CG_N="$(cr_snaps | wc -l | tr -d ' ')"
 expect_eq "GR-1 a log is kept after each command of the run (it kept $CG_N), and the log at the close is longer than the first one kept" "yes|yes" \
   "$([ "$CG_N" -ge 1 ] && [ "$CG_N" -eq "$(cr_all_rcs | wc -l | tr -d ' ')" ] && echo yes)|$([ "$(wc -c < "$CR_REC/run.log" 2>/dev/null || echo 0)" -gt "$(cr_snaps | while IFS= read -r f; do [ -s "$f" ] && { wc -c < "$f"; break; }; done)" ] 2>/dev/null && echo yes)"
@@ -452,10 +376,8 @@ expect_eq "GR-2 each log kept is a prefix of the next, and the last of the log a
       [ ! -s "$p" ] || head -c "$(wc -c < "$p")" "$f" 2>/dev/null | cmp -s - "$p" || printf '%s ' "${p##*/}"; p="$f"; done; })"
 
 section "§SESSION: a session's own bookkeeping stays out of the log"
-# fails-when: the log holds a line for a Patrol tick, the Patrol's arming or a stop order: a stop event, a line the
-# arming or the disarming wrote, or a line a tick wrote that is not one of the run's own facts.
+# fails-when: the log holds a stop event, a line the Patrol's arming or disarming wrote, or a tick's line that is no run fact.
 CS_ACTS="$(cr_all_rcs | awk -F'|' '$2 ~ /^the skill is invoked|, tick [0-9]+$|^the Patrol is disarmed/ { print NR "|" $2 }')"
-# cs_added <n> -> the lines the command numbered <n> added to the run's log, from the logs kept on each side of it
 cs_added() { local b="$CR_DIR/logs/$(($1 - 1)).log"; [ "$1" -gt 1 ] || b=/dev/null; diff "$b" "$CR_DIR/logs/$1.log" 2>/dev/null | sed -n 's/^> //p'; }
 expect_eq "CS-1 the run engages (which arms the Patrol) and ticks, each a command of the run, and has no command that disarms" "yes|yes|yes" \
   "$(printf '%s\n' "$CS_ACTS" | /usr/bin/grep -q '|the skill is invoked' && echo yes)|$(printf '%s\n' "$CS_ACTS" | /usr/bin/grep -q ', tick [0-9]*$' && echo yes)|$(printf '%s\n' "$CS_ACTS" | /usr/bin/grep -q '|the Patrol is disarmed' || echo yes)"
@@ -468,15 +390,14 @@ expect_eq "CS-3 the log's events are read (it holds step events) and none is a s
   "$(/usr/bin/grep -q '^run/v1|ev=step|' "$CR_REC/run.log" 2>/dev/null && echo yes)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$CR_REC/run.log" 2>/dev/null)"
 
 section "§PLANSUM: no command changes the plan"
-# fails-when: the plan's checksum differs across any command of the run, close-out's archiving among them.
+# fails-when: the plan's checksum differs across any command, close-out's archiving among them.
 CP_SUMS="$(cat "$CR_DIR/plan-sums" 2>/dev/null)"
 expect_eq "PS-1 the plan's checksum is read on each side of every command, and the page grew between Step 0 and Step 4 by its person's hand" "yes|yes" \
   "$([ "$(printf '%s\n' "$CP_SUMS" | /usr/bin/grep -c .)" -eq "$(cr_all_rcs | wc -l | tr -d ' ')" ] && echo yes)|$([ "$(printf '%s\n' "$CP_SUMS" | awk -F'|' '$1 == "the Step 0 card" { print $3 }')" != "$(printf '%s\n' "$CP_SUMS" | awk -F'|' '$1 == "enter Step 4" { print $3 }')" ] && echo yes)"
 expect_eq "PS-2 …and no command changed it" "" "$(printf '%s\n' "$CP_SUMS" | awk -F'|' '$2 != $3 { print $1 }')"
 
 section "§VERBS: every command the poker lists is one a run needs"
-# fails-when: a command the poker's listing prints is neither called by the rehearsal, nor called by a hook or script a
-# run executes, nor named in a text loaded to tell an actor what to do (a skill of the plugin or an agent's role file).
+# fails-when: a listed poker command is neither called by the rehearsal or a hook, nor named in a skill or role file.
 VB_LIST="$(bash "$BIONIC_SCRIPTS_DIR/hooks/session-poker.sh" 2>&1 | cr_verbs)"
 VB_OF() { printf '%s\n' "$VB_LIST" | while IFS= read -r v; do printf '%s\n' "$1" | /usr/bin/grep -qx -- "$v" && printf '%s ' "$v"; done; }
 VB_RH="$(cr_called)"; VB_HK="$(cr_hook_verbs)"; VB_TX="$(cr_skill_verbs)"
@@ -488,14 +409,11 @@ expect_eq "VB-2 each command it lists is called by the rehearsal, called by a ho
   "$(printf '%s\n' "$VB_LIST" | while IFS= read -r v; do printf '%s\n%s\n%s\n' "$VB_RH" "$VB_HK" "$VB_TX" | /usr/bin/grep -qx -- "$v" || printf '%s ' "$v"; done)"
 
 section "§CANCEL: a cancel of the release approval appended to the run's log is followed by close-out's facts line"
-# The delivered plan is put back where close-out read it, its log the reader's own translation with step 9 cancelled,
-# so close-out's check reads the run at Step 8. Both are removed after.
 # fails-when: close-out reads the release as approved after the log cancels that approval.
 if cr_reached "CN-0"; then
   CN_P="$CR_ROOT/$DOOR_PLAN_REL"; CN_L="$CR_REC/run.log"; mkdir -p "${CN_P%/*}" && cp "$CR_PLAN" "$CN_P"
   { ( . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/reader.sh" && reader_events "$CN_P" )
     printf 'run/v1|ev=cancel|of=step|n=9|at=2099-01-01T00:00:00Z\n'; } > "$WORLD_ROOT/cn.log" && mv "$WORLD_ROOT/cn.log" "$CN_L"
-  # The plan put back and its log rewritten are the world as this section plants it.
   seal_fixture "$CN_P" "$CN_L"
   cn_facts() { door_run "$CR_ROOT" env HOME="$CR_DIR/home" BIONIC_CLAUDE_HOME="$CR_DIR/home/.claude" \
     bash "$CR_ROOT/payload/scripts/close-out.sh" "$CN_P" check; printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m1 '^facts: '; }
@@ -509,12 +427,11 @@ if cr_reached "CN-0"; then
 fi
 
 section "§SINGLE: the single-rigor run reaches the Verify gate, its criterion discharged by the walk"
-# fails-when: the rehearsal's single-rigor state does not build, its plan is not at rigor: single, it does not stand at
-# current: 5 with the build's criterion discharged by the walk's proof under the critic's verdict at the head, or the
-# evidence review is registered on any row but the critic's.
+# fails-when: the single-rigor state does not build, is not rigor: single at current: 5 with the build's criterion
+# discharged by the walk under the critic's verdict, or the evidence review is registered on another row than the critic's.
 SG_DIR="$WORLD_ROOT/single-verify"; SG_RC=0; SG_PLAN=""
 if [ "$CR_LOADED" = 1 ]; then
-  # The host is planted busy (load 14 on 8 cores): a rehearsed landing's verdict never turns on the machine's load.
+  # planted busy (load 14 on 8 cores): a rehearsed landing's verdict never turns on the load
   SG_PLAN="$(BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES=14 BIONIC_PROBE_BUSY_CORES_5M=14 \
     rehearse single-verify "$SG_DIR" 2> "$WORLD_ROOT/single-verify.err")" || SG_RC=$?
 else
@@ -534,7 +451,6 @@ if [ "$SG_RC" = 0 ] && [ -f "$SG_PLAN" ]; then
   SG_NAMES="$(cr_names < "$SG_DIR/rehearsal.log" | cut -d'|' -f2-)"
   SG_WANT='spawn-worktree.sh ready|session-poker.sh proof-add review|session-poker.sh proof-add walk|session-poker.sh proof-add regression|session-poker.sh current'
   expect_eq "SG-5 the log names the verbs that brought it there" "$SG_WANT" "$(printf '%s\n' "$SG_NAMES" | cr_held "$SG_WANT")"
-  # The evidence review: one proof line of the question, its reader's roster row the critic's, dealt evidence.
   SG_READER="$(cr_proofs "$SG_PLAN" | sed -n 's/^proved: kind=review .* question=evidence reader=\([^ ]*\) .*/\1/p' | tail -1)"
   expect_eq "SG-7 the evidence question was read by the critic: its proof line names a reader whose roster row is bionic:critic, dealt evidence" \
     "w-evidence-whole|bionic:critic|evidence" \
