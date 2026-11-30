@@ -2182,7 +2182,7 @@ tw_world() {  # <label> <requirements line>... -> TW_P: a project whose predeces
     'deferred: record/wave-01-a/r.md#1 S2 off "twice" stated="-" from=wave-01-a' \
     'deferred: record/wave-02-b/r.md#1 S2 off "once" stated="-" from=wave-02-b' > "$r/continuation.md"
   TW_REQ="$p/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
-  { printf '# fixture requirements\n\n## Goal\n\nThe fixture.\n\n## Inherited deferrals\n\n'; printf '%s\n' "$@"; } > "$TW_REQ"
+  { cat "$REQ_FIX"; printf '\n## Inherited deferrals\n\n'; printf '%s\n' "$@"; } > "$TW_REQ"
   bound_marker "$p" "$UR_SID" "$p/$PLAN_REL"
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$p" > "$p/.bionic/tmp/loaded-$UR_SID.state"
   mkdir -p "$UR_CFG/projects/$(printf '%s' "$p" | sed 's/[^a-zA-Z0-9]/-/g')"
