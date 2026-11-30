@@ -2,12 +2,10 @@
 # Tests for what /bionic:version and /bionic:doctor say runs.
 # §LOADED.
 #
-# THE FACT UNDER TEST. A session started in a checkout through bionic's rc line runs the checkout
-# (`--plugin-dir <root>/payload`), and the registry still names the installed release. The start
-# hook records what was loaded; version.sh and doctor read a LIVE session's record before the
-# registry, and print `bionic <v> (in place) · <commit> · <root>`. With no record, the registry's
-# line, as before. Liveness is the fixture claude-home's own sessions directory, so nothing here
-# reads the session that runs the suite.
+# A session started in a checkout through bionic's rc line runs the checkout, and the registry still names
+# the installed release. version.sh and doctor read a LIVE session's record before the registry and print
+# `bionic <v> (in place) · <commit> · <root>`; with no record, the registry's line. Liveness is the fixture
+# claude-home's own sessions directory, never the session that runs the suite.
 #
 # Usage: bash tests/doctor.test.sh
 
@@ -27,9 +25,8 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 SID="11111111-2222-3333-4444-555555555555"
 
-# THE TOOL DIRECTORY IS THE FIXTURE'S (the doctor-version.test.sh discipline): PATH is replaced, every
-# program doctor runs is linked from the real one, `claude` is a stub that answers nothing, so no row
-# reaches this machine's CLI.
+# PATH is replaced: every program doctor runs is linked from the real one and `claude` is a stub that
+# answers nothing, so no row reaches this machine's CLI.
 BIN="$TMP/bin"; mkdir -p "$BIN"
 for t in bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail sort uniq wc cut \
          jq mktemp find xargs shasum uname date touch diff cmp printf true false sleep dirname basename \
@@ -39,13 +36,12 @@ done
 printf '#!/bin/sh\nexit 1\n' > "$BIN/claude"; chmod +x "$BIN/claude"
 RC_FILE="$TMP/dot.zshrc"; : > "$RC_FILE"
 
-# A checkout of the plugin at commit C.
 CO="$TMP/checkout"; mkdir -p "$CO/payload/.claude-plugin"
 printf '{"name":"bionic","version":"9.9.9"}\n' > "$CO/payload/.claude-plugin/plugin.json"
 git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" -c user.email=t@t -c user.name=t commit -qm co
 C="$(git -C "$CO" rev-parse HEAD)"; R="$CO/payload"
 
-# The registry: a GitHub install whose recorded sha is R_SHA, at a cache path that is not R.
+# The registry: a GitHub install at a cache path that is not R.
 REG_SHA="0123456789abcdef0123456789abcdef01234567"
 H="$TMP/home"; mkdir -p "$H/plugins" "$H/sessions" "$TMP/cache"
 jq -nc '{bionic:{source:{source:"github",repo:"example/bionic"},installLocation:"/nowhere"}}' > "$H/plugins/known_marketplaces.json"
