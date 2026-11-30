@@ -3,20 +3,8 @@
 # files that lack the required governing-skill frontmatter.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# Scope: files under <project>/docs/bionic/{specs,plans,adrs}/ matching
+# Scope: <docs-root>/{specs,plans,adrs,incidents}/ files named
 #   *.plan.md | *.spec.md | *.requirements.md | adr-*.md | continuation*.md
-# (epic.plan.md and epic.spec.md are covered by *.plan.md / *.spec.md)
-#
-# K5: *.requirements.md gets the same frontmatter contract as *.spec.md — it
-# is the Step-1 artifact (design ledger K5; ADR-001) and lives beside the spec
-# under specs/epic-NN-<slug>/. It does NOT get the design three-way rule below
-# (that arm's own case statement keys on *.spec.md only, so a requirements
-# file never reaches it).
-#
-# Other files under those paths — README.md, images, supporting notes —
-# pass through unblocked. Rename-to-bypass is discoverable: the skill's
-# own naming gates catch artifacts that aren't named correctly.
-#
 # Required frontmatter block at the top of the file:
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
@@ -31,37 +19,17 @@
 #   scale: wave
 #   ---
 #
-# This hook enforces the presence of `governing-skill:` only. Other
-# fields are documented in the skill but not hook-enforced — the skill's
-# content rubric catches malformed values before they ship.
-#
-# Exit code 2 = block the tool call entirely in Claude Code hooks.
-#
-# Registered ONCE, in hooks/hooks.json, for both the main thread and agent contexts.
-# The two-channel partition it used to need — skill frontmatter for the main thread,
-# settings for agent contexts — is gone: what scopes the wall now is an on-disk fact,
-# the calling session's own run under the artifact's own project root (`session_run`,
-# which was `active_run` until wave-session-bound-run made run identity per-session).
+# Exit 2 blocks the tool call. Scoped by the session's engagement under the artifact's root.
 
 set -u
 
 BIONIC_INPUT=$(cat)
 TOOL=$(echo "$BIONIC_INPUT" | jq -r '.tool_name // empty')
 
-# THIS HOOK ANSWERS ON TWO EVENTS (wave-session-bound-run, 2026-09-04). PreToolUse is the
-# wall, unchanged. PostToolUse|Write is the BIND ARM, and it exists because of a hard
-# ordering fact: the artifact that creates a run is its plan file, and at PreToolUse that
-# file does not exist yet — `open_runs` cannot list it, so `bind_plan`, which refuses any
-# path that is not a member of the open-run set at the instant of the write, would refuse
-# every binding the arm exists to make. The invariant "a bound path is a member of the
-# open-run set at write time" is only satisfiable after the tool has run.
-#
-# The event is absent on nothing this hook is registered for, but `// empty` keeps a
-# payload without it reading as the wall rather than as the bind arm — the direction that
-# preserves today's behaviour.
+# PreToolUse is the wall. PostToolUse|Write is the bind arm: a new plan is an open run only
+# once the tool has written it. An absent event reads as the wall.
 EVENT=$(echo "$BIONIC_INPUT" | jq -r '.hook_event_name // empty')
 
-# Only Write and Edit need checking. Other tools pass through.
 case "$TOOL" in
   Write|Edit) ;;
   *) exit 0 ;;
@@ -72,55 +40,15 @@ if [ -z "$FILE_PATH" ]; then
   exit 0
 fi
 
-# Is the path under a canonical-sdlc artifact directory AND does the
-# basename match an enforced extension? Both must be true.
+# In scope: under an artifact directory of the docs root, with an enforced name.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# Match files under the project's docs root (default <project>/.bionic/
-# docs/, configurable via <project>/.bionic/config.yaml `docs-root:`).
-#
-# Strategy: the project root is the LIBRARY's answer (lib/root.sh's `project_root`,
-# spec AC-10) — the nearest ancestor of the target holding a real `.bionic/`, with a
-# linked worktree mapped onto its main repository first. From that root, resolve
-# docs-root and check whether FILE_PATH lives under
-# <docs-root>/{specs,plans,adrs,incidents}/.
-#
-# THE WORKTREE MAPPING IS LOAD-BEARING, not a refinement. Every worktree of one repo
-# has to resolve to ONE root and therefore one `.bionic/` tree: while this gate and
-# the evidence gate disagreed about which tree was real, no artifact placement
-# satisfied both — obey this one and every commit from the worktree ran ungated, obey
-# that one and every artifact write was blocked.
-#
+# The project root is lib/root.sh `project_root`, a linked worktree mapped onto its main
+# repository, so every worktree shares one `.bionic/`. `docs-root:` in config.yaml moves
+# the docs root from <root>/.bionic/docs/.
 
-# Resolve a path's ancestors to their physical form, keeping any tail that does
-# not exist yet. `git` answers with the PHYSICAL root, while FILE_PATH arrives
-# from the tool as whatever path the session used — if the project is reached
-# through a symlink the two disagree on prefix and every path comparison below
-# misfires. This function is the fix, and the severity is why it could not be
-# deferred: under the old pass-through the mismatch was a silent bypass
-# (artifacts quietly stopped being gated), but once misplacement BLOCKS, the
-# same mismatch inverts into the worse failure — a correctly placed artifact
-# false-BLOCKED. Fail-closed turns a hole into a wall in front of legitimate
-# work, so closing the hole and resolving symlinks had to land together.
-#
-# Not exotic on macOS, where /tmp and /var are themselves symlinks.
-#
-# `pwd -P` needs a directory that EXISTS, and this is a PreToolUse gate, so the
-# climb mirrors resolve_project_root's: walk up to the nearest existing
-# ancestor, physicalize that, re-attach the tail. Fail-open — an unresolvable
-# path is returned unchanged.
-# FOLD `.` AND `..` LEXICALLY FIRST, before the filesystem is consulted at all — cs review
-# S-2, epic-16 w2 Step-6 remediation R4. The climb below resolves only the EXISTING ancestor
-# prefix, so a component that does not exist yet strands everything after it, `..` segments
-# included, as an unresolved literal: `<pinned>/.bionic/nonexistent/../../../other/.bionic/
-# docs/record/x.md` kept its climb un-folded, the pinned-root comparison found the harmless
-# `.bionic` at the front of that string, and the write landed OUTSIDE the repository. The
-# Write tool creates parent directories, so the non-existent segment was never an obstacle
-# to the write — only to the wall seeing where it was going.
-#
-# The fold is lib/root.sh's path_normal, which hooks/dispatch-preflight.sh resolve_in_repo()
-# calls too before comparing a deliverable path against the repo, so the two walls cannot
-# disagree about where a path goes. It is lexical, and a `*` in the path is a character. This
-# function is defined above the loader but runs only after it, so root.sh is in place by then.
+# Paths are compared in physical form, or a project reached through a symlink (macOS /tmp)
+# would be false-blocked. `.` and `..` fold lexically first (`path_normal`), since the climb
+# resolves only the existing prefix and Write creates missing parents.
 fold_dots() {  # $1=path → `.` and `..` folded lexically, absolute
   case "$1" in
     /*) path_normal "$1" ;;
@@ -141,9 +69,7 @@ physicalize() {  # $1=absolute path (need not exist) → folded, ancestors resol
   if p=$(cd "$d" 2>/dev/null && pwd -P); then
     printf '%s/%s\n' "${p%/}" "$rest"
   else
-    # Fail-open on an unresolvable path, but never back to the UNFOLDED spelling: the fold
-    # is what the comparisons below are entitled to, and handing back the raw climb is the
-    # bypass this function just closed.
+    # Fail open with the folded spelling, never the raw one.
     printf '%s\n' "$folded"
   fi
 }
@@ -151,11 +77,7 @@ physicalize() {  # $1=absolute path (need not exist) → folded, ancestors resol
 
 # ---------- the library ----------
 #
-# The stub below sources the one loader, whose stub and walk both live in
-# payload/scripts/lib/loader.sh. FAIL CLOSED: a wall that cannot read its library cannot
-# say a Write or Edit is safe, so it refuses it; the refusal names /bionic:doctor, and the
-# Bash wall still admits the four repair commands. On PostToolUse the write has already
-# happened and exit 2 only shows the refusal to the model.
+# FAIL CLOSED: a wall that cannot read its library cannot say a write is safe.
 BIONIC_LIB_WANT="context.sh refuse.sh root.sh run.sh session.sh binding.sh plan-read.sh units.sh write-gate.sh seal.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
@@ -176,56 +98,32 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "canonical-sdlc-governi
 . "$BIONIC_LIB/run.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/session.sh"
-# binding.sh AFTER run.sh, which owns the marker path, the open-run set and the
-# line-ending translation it is written in terms of.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/binding.sh"
-# THE ONE PARSER OF A PLAN'S AUTHORED PARTS, its header, its headings and its tables: every read
-# this hook makes of the artifact it judges is a call into it, so the wall and the reader cannot
-# read one plan two ways.
+# The one parser of a plan's header, headings and tables.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/plan-read.sh"
-# THE ONE READER OF `## Tasks` (REQ-1e, spec §2 D3). The Step-3 wall below runs its
-# `units_validate` and prints the violation lines back; nothing here parses the table.
+# The one reader of `## Tasks`.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/units.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/write-gate.sh"
-# THE SEAL (lib/seal.sh): the after-arm below seals the plan a Write or Edit left on disk, so the
-# commit gate can tell a plan the tool wrote from one changed around it.
+# The after-arm seals a plan the tool wrote, so the commit gate can tell it from one changed
+# around the tool.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/seal.sh"
 
 # _gs_refuse <key> [<fact>...] — refuse in lib/write-gate.sh's words, for this artifact.
 _gs_refuse() { write_gate_refuse "$1" "$BASENAME" "$FILE_PATH" "${@:2}"; }
 
-# THE CONTEXT, IN ONE CALL (REQ-1f, lib/context.sh): it adopts the payload read before
-# the loader, and returns the session id past the ONE shape guard (REQ-1h) — which this
-# hook had none of. What it does NOT decide here is the root.
-#
-# THE ROOT THAT OWNS THE ARTIFACT — the artifact's own, not the invoking session's — is
-# this hook's own work and stays here. `BIONIC_ROOT` is resolved from the session's cwd
-# by the one ladder, and the two are different questions: the guard below and every
-# clause under it ask whether the FILE BEING WRITTEN belongs to an engaged project, and
-# a hook that scoped itself by the session's cwd and enforced against the artifact's
-# root would go quiet exactly where it was added to bind. So the engagement predicate is
-# re-asked against this root rather than read off `BIONIC_ENGAGED`.
+# The context in one call. Engagement is asked of the artifact's own root, not this cwd's.
 bionic_context 2>/dev/null || exit 0
 
-# ---------- THE MEMORY-STORE ARM (wave-24-fixit-1811 T12; REQ-3, D16) ----------
+# ---------- THE MEMORY-STORE ARM ----------
 #
-# The Write/Edit half of `wall_memory_store` (payload/scripts/lib/walls.sh, behind
-# hooks/bash-walls.sh), in the same words: an engaged session never writes the auto-memory
-# store, `${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/projects/*/memory`.
-#
-# ABOVE THE ARTIFACT-ROOT GUARD, AND ON THE SESSION'S ENGAGEMENT. The store sits in no
-# project, so the root walked up from it has no marker and the guard below would wave every
-# store write through. The question here is whether the SESSION is engaged, which
-# `bionic_context` answered from the payload cwd. PreToolUse only: the bind arm is a
-# PostToolUse event and cannot refuse.
-#
-# The path is screened on `memory` before the fold costs a fork, then folded lexically
-# (`fold_dots`, above) so a `..` spelling cannot walk around the comparison.
+# The Write/Edit half of `wall_memory_store` (lib/walls.sh): an engaged session never writes
+# `<claude home>/projects/*/memory`. Asked on the session's engagement, since the store sits
+# in no project; PreToolUse only; folded so `..` cannot walk around it.
 if [ "$EVENT" != "PostToolUse" ] && [ "$BIONIC_ENGAGED" = 1 ]; then
   case "$FILE_PATH" in
     *memory*)
@@ -249,11 +147,8 @@ fi
 
 # ---------- THE SEAL'S HOME ----------
 #
-# The Write/Edit half of the shell wall's refusal (hooks/bash-walls.sh), in the same words, for every
-# session, engaged or not: `<common git dir>/bionic-seal/` holds what vouches for each run, and only the
-# tool's own writers change it, from library code no tool call carries. Screened on the home's name
-# before any fork; the path is folded, then resolved where it lies (lib/grant.sh), and compared with the
-# home git names for the session's root.
+# The Write/Edit half of hooks/bash-walls.sh's refusal: `<common git dir>/bionic-seal/`
+# changes only by the tool's library code, for every session.
 if [ "$EVENT" != "PostToolUse" ]; then
   case "$FILE_PATH" in
     *"$SEAL_HOME_NAME"*)
@@ -267,120 +162,39 @@ fi
 
 PROJECT_ROOT_FROM_PATH=$(project_root "$(dirname "$FILE_PATH")")
 if [ -z "$PROJECT_ROOT_FROM_PATH" ]; then
-  # project_root always answers, so this is unreachable in practice. Kept as a
-  # defensive guard; it is not the misplacement fail-open, which is closed below by
-  # the UNDER_DOCS_ROOT verdict.
+  # Unreachable: project_root always answers.
   exit 0
 fi
 
-# `log_finding` IS payload/scripts/lib/root.sh's NOW (epic-23 wave-12-fixit-171, REQ-8, spec
-# D6), sourced at :286. It had two definitions — this one and the evidence gate's — and they
-# were NOT byte-identical: one body, three different values. Those three are the caller's
-# now, declared HERE — directly under the root, and above the bind arm, which is the first
-# thing in the file that reports a finding since REQ-2 (epic-23 wave-18-fixit-185) gave its
-# ten silent exits a voice. The root is declared as a FUNCTION rather than a value because
-# the gate's costs a subprocess and must stay lazy; this hook's is a plain variable, so its
-# resolver is one printf — and it reads a variable rather than `$PROJECT_ROOT_FROM_PATH`
-# directly because the bind arm files its findings under the root the SESSION engaged with,
-# which is not always the root walked up from the artifact (spec §1 "Session root", D5).
-# The findings are unchanged: log-only, never blocking, every read fail-open.
+# The `log_finding` values (lib/root.sh). The root is a variable: the bind arm files under
+# the session's engaged root. Findings never block.
 # [INSTRUMENT]
 BIONIC_FINDING_CHANNEL="governing-skill"
 BIONIC_FINDING_SUBJECT="$FILE_PATH"
 GS_FINDING_ROOT="$PROJECT_ROOT_FROM_PATH"
 bionic_finding_root() { printf '%s' "$GS_FINDING_ROOT"; }
 
-# ---------- THE ENGAGEMENT GUARD (AC-7): is this session bionic's at all? ----------
+# ---------- THE ENGAGEMENT GUARD ----------
 #
-# FIRST, above the four-clause project disjunction below. Chris, 2026-09-03: "all
-# guardrails imposed by bionic should only apply when exercising bionic. Nothing should
-# apply until bionic is triggered" — and the trigger is the canonical-sdlc skill, which
-# writes `.bionic/tmp/engaged-<sid>.state` at the instant it is invoked.
-#
-# IT SUPERSEDES THE DISJUNCTION WITHOUT REPLACING IT. Those four clauses answer "is this
-# artifact one this lifecycle owns" — an open run, a `.bionic/` tree, a path inside one,
-# or content declaring `canonical_sdlc_version:`. Every one of them can be true in a
-# session that never invoked the skill: a bystander editing a plan file in a repo where
-# somebody else ran a wave was exactly the reproduction. So this asks the prior question
-# and the disjunction keeps asking its own, unchanged, for engaged sessions.
-#
-# THE MARKER IS LOOKED FOR UNDER THE ARTIFACT'S ROOT, not the invoking session's cwd —
-# the same root every clause below uses. A hook that scoped itself by one root and
-# enforced against another would go quiet exactly where it was added to bind.
-#
-# EVERY UNREADABLE STATE READS AS NOT ENGAGED — absent marker, a symlink at the path, a
-# foreign or unshaped session key, no key at all. The arming partition is the consent
-# boundary (1.3.2 close-out).
-# AND IT SCOPES EVERY EVENT BUT THE BIND ARM (epic-23 wave-18-fixit-185, REQ-2, D5). The arm
-# below asks the same question of the root the SESSION engaged under, which is the one case
-# this line cannot answer — it is asking about a root walked up from the artifact, and the arm
-# exists for the writes where those two roots differ. The line itself is unchanged, at column
-# zero, where every reader of this file and the cross-gate roster both look for it.
+# Nothing applies until the skill writes `.bionic/tmp/engaged-<sid>.state` under the
+# artifact's root; anything unreadable reads as not engaged. The bind arm asks of the
+# session's own root instead. The line stays at column zero for the cross-gate roster.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 if [ "$EVENT" != "PostToolUse" ]; then
 engaged_session "$PROJECT_ROOT_FROM_PATH" "$BIONIC_SID" || exit 0
 fi
 
-# ---------- THE BIND ARM (AC-9): a new run's plan claims the session that wrote it ----------
+# ---------- THE BIND ARM: a new run's plan claims the session that wrote it ----------
 #
-# PostToolUse ONLY, and it does nothing else. The tool has already run, so this arm cannot
-# block and must not try: every path below leaves through `exit 0`, prints no decision
-# JSON, and the one thing it can change is the session's own marker.
-#
-# WHY THE WRITE OF A PLAN IS THE RIGHT MOMENT. A run's identity has to attach to a session
-# at the act that CREATES the relationship, and that act is the first write of the plan
-# file (spec §Design D0, T4). Engagement is too early — at `/bionic:canonical-sdlc` the run
-# may not exist yet — and the first commit is far too late, which is the window the bug
-# report opened on: a resumed session that engaged, wrote its plan and committed was gated
-# on whichever plan in the root happened to be newest.
-#
-# IT REBINDS WITHOUT ASKING (T4). A session that writes a second run's plan has moved to
-# that run; the previous binding is not a claim to defend. The one binding this arm cannot
-# make is one `bind_plan` refuses — a file that is not a member of the open-run set — and
-# there the marker is left exactly as it was, because a Write under `plans/` that is not an
-# open run is an ordinary file and not an event.
-#
-# WHAT MAKES A FILE A PLAN IS NOT ASKED HERE. `bind_plan` refuses any path `open_runs` does
-# not list, and `open_runs` owns the whole rule — the depth-2 walk, the fence-aware
-# flush-left `## SDLC State` filter, and the open/closed verdict. Spelling that filter a
-# second time inside this hook would give the fleet two readings of "is this a plan", which
-# is the class of drift `lib/run.sh` was extracted to end (spec §Ownership table).
-#
-# THE ENGAGEMENT GUARD ABOVE NO LONGER SPEAKS FOR IT (epic-23 wave-18-fixit-185, REQ-2,
-# spec §1 "Session root", D5). That guard asks its question against the root walked up from
-# the ARTIFACT, and this arm's whole subject is the case where that walk answers a different
-# root than the one the session engaged under — an arm behind it could never see, let alone
-# report, the state it exists to diagnose. So the guard now scopes every OTHER event, byte
-# for byte as before, and this arm asks the same question for itself, of the session's root.
-#
-# AND EVERY EXIT SAYS WHY (REQ-2 AC-2.1). Ten declines used to be silent and one success
-# spoke, so a consumer whose plan did not bind had nothing to read and no way to tell a
-# guard from a crash; research R4 §1.4 had to rebuild the case from fifteen fixtures rather
-# than read it off a log. Each decline now goes through `log_finding`, which puts one line
-# on stderr AND appends it to the project's durable audit file, so the decline outlives the
-# session that earned it.
-#
-# SILENCE IS STILL THE ANSWER FOR A WRITE THAT IS NOT A PLAN (A-T3.2). The arming partition
-# is the consent boundary, and this hook is registered on every Write on the machine: a line
-# per Write would be bionic talking in sessions that never invoked it. So the shape test
-# below runs FIRST and everything outside a docs tree leaves in silence, unengaged sessions
-# get a word only for a real plan path under their own project's docs root, and the ten
-# named exits are all downstream of "this Write is a plan".
+# PostToolUse only, so it cannot block: every path exits 0 and changes at most the
+# session's marker and the plan's seal. The first Write of a plan creates a run, so a
+# session binds then, rebinding without asking. `bind_plan` decides what is a plan. Every
+# decline is logged; a Write that is no bionic artifact leaves in silence.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 
 # gs_bind_fold <physicalized target> <engaged root> -> the target re-rooted onto <engaged
-# root>, or exit 1 when it does not belong to a linked worktree of that root.
-#
-# THE ONE PATH REWRITE THIS ARM MAKES, and it is the D5 case: the session engaged under R
-# and wrote R's plan through R's linked worktree, whose `.bionic/` is a tree of its own
-# because `.bionic/` is gitignored and never checked out. `open_runs` lists R's plans, so
-# without this the write is outside the engaged root's docs tree and the run it just created
-# goes unbound — measured as research R4's fixtures E/I and J.
-#
-# THE FOLD IS CONDITIONAL ON THE FOLDED FILE EXISTING, which is what keeps it from inventing
-# a binding. A worktree that is the project in its own right — its own `.bionic/`, no such
-# file in the main repo — folds onto nothing and is told `outside the engaged root` instead,
-# which is the true answer for it.
+# root>, or exit 1 when it does not belong to a linked worktree of that root, or the
+# re-rooted file does not exist. A worktree's `.bionic/` is never checked out.
 gs_bind_fold() {
   local t="$1" root="$2" dir common main top rel
   case "$t" in */*) dir="${t%/*}" ;; *) return 1 ;; esac
@@ -400,47 +214,20 @@ gs_bind_fold() {
   printf '%s/%s\n' "$root" "$rel"
 }
 
-# gs_bind_decline <the guard, in words> — the ONE way this arm reports a decline, for
-# every exit EXCEPT the unengaged one below.
-#
-# `log_finding` is the channel because it does both halves at once: `canonical-sdlc [bind]:
-# <guard>` on stderr for the session that is running, and `- <utc> governing-skill bind:
-# <guard> (<file>)` appended under $HOME for the reader who comes later. One call, one line
-# each, and no second spelling of the sentence to drift.
+# gs_bind_decline <the guard, in words> — log one decline (stderr and the audit file).
 gs_bind_decline() { log_finding "bind" "$1"; }
 
-# gs_bind_decline_unengaged <the guard, in words> — the ONLY decline this arm can reach
-# from a session that never invoked the skill (R9, wave-18-fixit-185 T3b). The arming
-# partition is the consent boundary (A-T3.2: "the arming partition is the consent
-# boundary"), and `log_finding` does more than speak — it `mkdir -p`s and appends a line
-# under $HOME even for a session that was never engaged, which is a durable write bionic
-# has no consent to make. This mirrors `log_finding`'s stderr line byte for byte
-# ("canonical-sdlc [bind]: <guard>") and skips the journal half entirely: no `mkdir`, no
-# append, ever, for this one call site. `payload/scripts/lib/root.sh`'s `log_finding`
-# itself is unchanged — every OTHER decline in this arm is already behind an engaged-root
-# check and keeps calling it, journal and all.
+# gs_bind_decline_unengaged <the guard, in words> — the same stderr line with no journal
+# write: an unengaged session gave no consent to one.
 gs_bind_decline_unengaged() { echo "canonical-sdlc [bind]: $1" >&2; }
 
 # gs_seal_plan — seal the plan this Write or Edit left on disk (lib/seal.sh `seal_write --vouch
 # plan`), and say so only when the seal could not be made.
 #
-# THE AFTER-ARM IS THE ONLY PLACE A PLAN IS SEALED. Claude Code runs it only for a tool call that
-# was admitted and succeeded, so a write the before-arm denied, a permission refused, or a tool that
-# failed seals nothing. Sealing at the before-arm's admit would record bytes that were never
-# written, and the next commit would read the honest plan as changed.
-#
-# THE FILE ON DISK IS SEALED ONLY WHEN IT IS THE BYTES THE BEFORE-ARM'S NOTE HOLDS (gs_owe_plan):
-# a hand line written beside the tool's, in its window, stays a change.
-#
-# ONLY THE PLAN OF AN OPEN RUN (`run_open`), with its log where the reader joins it
-# (`reader_log`): a plan of a delivered run, or a page the walk admits no record for, has no seal
-# for the gate to read, and one made here would be a stray.
-#
-# THE CALLER LEAVES THROUGH `exit 0` WHATEVER THIS ANSWERS. A lock held past its wait leaves the
-# before-arm's note standing (lib/seal.sh), so the admitted write still reads as the tool's;
-# an unwritable home costs the run a changed reading at its next commit, the safe direction. The line
-# on stderr and in the audit file is how the reader learns the seal was not made. A plan in no
-# repository has no home and no gate to read one, and is not worth a line.
+# The after-arm runs only for an admitted, successful call, so only written bytes are
+# sealed, and only when they are what gs_owe_plan noted. Only an open run's plan with its
+# log. The caller exits 0 whatever this answers: a failure costs a changed reading at the
+# next commit, the safe direction.
 gs_seal_plan() {
   local log rc=0
   [ -f "$GS_BIND_TARGET" ] || return 0
@@ -456,20 +243,9 @@ gs_seal_plan() {
   return 0
 }
 
-# gs_owe_plan — at the before-arm's admit of a plan write, tell the seal the digest of the exact bytes
-# the tool is about to write (lib/seal.sh `seal_owe_plan`).
-#
-# WHY BEFORE THE FILE CHANGES. The after-arm seals the plan only once the tool has written it, and any
-# check of the run between the two (a log line appended, a commit's gate) would otherwise read the
-# honest write as a plan changed around the tool.
-# Told first, such a check reads those bytes as owed.
-#
-# THE BYTES, NOT THE FILE. A Write's content as posted, an Edit's one replacement applied to the file
-# as it stands, each before any normalization: the note vouches for a plan identical to what this wall
-# judged and nothing else, so a hand change in the window, or the intent of a write that a later hook
-# refused or whose tool failed, leaves every other text caught. Only a plan a seal already stands for
-# is told: the first seal of a run is taken as found, and a worktree's copy of a plan has no seal.
-# Nothing here can refuse the write; a note not left costs the old window and no more.
+# gs_owe_plan — at the admit of a plan write, tell the seal the digest of the exact bytes
+# the tool will write (lib/seal.sh `seal_owe_plan`), so a check before the after-arm reads
+# them as owed. Only a plan a seal already stands for; nothing here refuses.
 gs_owe_plan() {
   local sum
   case "$FILE_PATH" in */plans/*|*/incidents/*) ;; *) return 0 ;; esac
@@ -483,38 +259,22 @@ gs_owe_plan() {
 }
 
 if [ "$EVENT" = "PostToolUse" ]; then
-  # BOTH WRITE AND EDIT REACH THIS ARM (registered `Write|Edit` in hooks/hooks.json): either one
-  # changes a plan and is sealed below. Only a Write can create a run, so only a Write binds.
+  # Write and Edit are both sealed; only a Write binds.
 
-  # ---------- THE ROOT THIS ARM TRUSTS (REQ-2, D5) ----------
+  # ---------- THE ROOT THIS ARM TRUSTS ----------
   #
-  # THE SESSION'S, NOT THE ARTIFACT'S. `project_root` starts its walk at the path it is
-  # given and remaps a linked worktree onto its main repository first, so the walk from
-  # inside `.bionic/docs/plans/` can land on a different root than the walk from the
-  # session's own cwd — and then this arm enforced against one root while the session had
-  # engaged under another (research R4 §1.2; fixtures E/I, J, H, L, all silent). The
-  # engagement marker is the fact that settles it: the session engaged under exactly one
-  # root, and that root is where its marker is.
-  #
-  # THE ARTIFACT'S ROOT IS THE SECOND RUNG, NOT A REJECTED ONE (A-T3.3). `bionic_context`'s
-  # cwd ladder ends at `pwd`, which for a hook process is not the session's directory at all,
-  # so a payload that names no directory of its own would otherwise lose every binding it
-  # makes today — fail-silent, in the one arm this task exists to stop being silent.
+  # The root the session engaged under; the artifact's root is the second rung.
   GS_BIND_ROOT=""
   if engaged_session "$BIONIC_ROOT" "$BIONIC_SID"; then
     GS_BIND_ROOT="$BIONIC_ROOT"
   elif engaged_session "$PROJECT_ROOT_FROM_PATH" "$BIONIC_SID"; then
     GS_BIND_ROOT="$PROJECT_ROOT_FROM_PATH"
   fi
-  # The root every sentence below names, and the root the journal line is filed under: the
-  # engaged one when there is one, and otherwise the project the artifact fell in, which is
-  # the only root an unengaged session can be told about.
+  # The root every sentence below names.
   GS_BIND_SAY_ROOT="${GS_BIND_ROOT:-$PROJECT_ROOT_FROM_PATH}"
   GS_FINDING_ROOT="$GS_BIND_SAY_ROOT"
 
-  # Both sides physicalized before comparing, for the reason the wall below states at
-  # greater length: a project reached through a symlink otherwise disagrees with itself
-  # about its own prefix.
+  # Both sides physicalized, as the wall below does.
   GS_BIND_TARGET=$(physicalize "$FILE_PATH")
   GS_BIND_DOCS=$(physicalize "$(docs_root "$GS_BIND_SAY_ROOT")")
   GS_BIND_DEFAULT=$(physicalize "$GS_BIND_SAY_ROOT/.bionic/docs")
@@ -529,14 +289,11 @@ if [ "$EVENT" = "PostToolUse" ]; then
 
   # ---------- IS THIS WRITE A PLAN AT ALL? ----------
   #
-  #   run      a plan or an incident of the root this arm is speaking about — the only
-  #            shape that can become a binding
-  #   docs     under that root's docs tree, but neither a plan nor an incident: a spec, an
-  #            ADR, a record artifact
-  #   default  under `<root>/.bionic/docs` while `docs-root:` points somewhere else — the
-  #            override shape, silent since the key was introduced
-  #   foreign  a plan path belonging to some other root's docs tree
-  #   other    not a bionic artifact; the arm has nothing to say and says nothing
+  #   run      a plan or incident of this root: the only shape that binds
+  #   docs     under its docs tree, neither
+  #   default  under `<root>/.bionic/docs` while `docs-root:` points elsewhere
+  #   foreign  a plan path of another root
+  #   other    not a bionic artifact: nothing is said
   GS_BIND_SHAPE=other
   case "$GS_BIND_TARGET" in
     "$GS_BIND_DOCS"/plans/*|"$GS_BIND_DOCS"/incidents/*) GS_BIND_SHAPE=run ;;
@@ -546,29 +303,18 @@ if [ "$EVENT" = "PostToolUse" ]; then
   esac
   [ "$GS_BIND_SHAPE" = other ] && exit 0
 
-  # An unengaged session is told one thing and only about one shape: it wrote a plan into
-  # this project and nothing bound it, which is the question a first-time consumer asks.
-  # Everything else it writes is its own business (the arming partition, 1.3.2 close-out).
-  # STDERR ONLY (R9, wave-18-fixit-185 T3b): the arming partition is the consent boundary,
-  # so a session that never invoked the skill causes no durable write here — `log_finding`
-  # is for engaged exits, `gs_bind_decline_unengaged` for this one.
-  # NOR IS IT SEALED: the seal is a durable write under the repository's git directory, and an
-  # unengaged session has given no consent to one.
+  # An unengaged session hears only that its plan bound nothing; nothing is written or sealed.
   if [ -z "$GS_BIND_ROOT" ]; then
     [ "$TOOL" = Write ] && [ "$GS_BIND_SHAPE" = run ] \
       && gs_bind_decline_unengaged "engagement absent under $GS_BIND_SAY_ROOT"
     exit 0
   fi
 
-  # THE SEAL COMES BEFORE EVERY BIND DECLINE BELOW, because those decide whether a session moves
-  # and not whether the plan changed: a dispatched agent's write and a Write over an existing plan
-  # are admitted writes all the same. A FOLDED target is never sealed: the tool wrote the tree's
-  # copy, and the root's plan, which is what the fold names, was not the file it wrote.
+  # Sealed before any bind decline. A folded target is not sealed: the tool wrote the
+  # tree's copy.
   [ "$GS_BIND_SHAPE" = run ] && [ -z "$GS_BIND_FOLDED" ] && gs_seal_plan
 
-  # An Edit never binds. It changes a plan; it does not create a run, and from here on
-  # it is silent: a plan under edit is the commonest event in a live run, and a line per
-  # keystroke is not a diagnostic.
+  # An Edit never binds.
   [ "$TOOL" = "Write" ] || exit 0
 
   case "$GS_BIND_SHAPE" in
@@ -583,126 +329,55 @@ if [ "$EVENT" = "PostToolUse" ]; then
       exit 0 ;;
   esac
 
-  # A DISPATCHED AGENT'S WRITE NEVER MOVES ITS DISPATCHER'S BINDING (S10a, review A-2/F5).
-  # An agent-context payload carries a top-level `agent_id` AND the DISPATCHING session's
-  # `session_id` — that is the documented basis of the partition guard
-  # (payload/scripts/lib/walls.sh `wall_background_suite_guard`: "main-thread payloads carry
-  # no top-level `agent_id`"). This arm reads
-  # `.session_id`, so without this test a subagent drafting the NEXT wave's plan, or a
-  # Step-9 close-out writer, silently rebinds the LIVE ORCHESTRATOR — after which the
-  # orchestrator's evidence gate gates its commits on the new plan. That is the
-  # least-privileged context on the machine redirecting every wall in the fleet.
-  #
-  # T4 RATIFIED REBINDING FOR THE MAIN THREAD and nothing extended it to depth two. It also
-  # sits crosswise to the precedent ADR's "No nested tracking … the roster records only
-  # depth-one dispatches": binding is identity state, and a depth-two act must not mutate
-  # depth-one identity.
+  # An agent payload carries the dispatcher's `session_id`; its write never rebinds the
+  # dispatcher.
   case "$(echo "$BIONIC_INPUT" | jq -r '.agent_id // empty' 2>/dev/null)" in
     ?*) gs_bind_decline "a dispatched agent's write never rebinds its dispatcher"
         exit 0 ;;
   esac
 
-  # A WRITE THAT OVERWROTE AN EXISTING FILE IS NOT A NEW RUN. PostToolUse cannot see the
-  # pre-state, so the distinction comes from the payload: Claude Code reports `create` or
-  # `update` in `tool_response.type` for Write (measured on this machine, 2026-09-04: 17
-  # Write results joined to their tool_use ids across six session transcripts gave 14
-  # `create` and 3 `update`; Edit results carry no `type` key at all). An ABSENT field
-  # falls through to binding rather than to silence — a missing distinction must not cost
-  # AC-9 the case it exists for, and a redundant rebind to a plan the session is already
-  # working in is the harmless direction.
+  # An overwrite (`tool_response.type` = update) is not a new run; an absent type binds.
   case "$(echo "$BIONIC_INPUT" | jq -r '.tool_response.type // empty' 2>/dev/null)" in
     update) gs_bind_decline "the write updated an existing file (tool_response.type=update)"
             exit 0 ;;
   esac
 
-  # The file the tool left behind — tested on the path the payload named, never on the
-  # folded one, because "did the tool write it" is a question about the write.
   if [ ! -f "$FILE_PATH" ]; then
     gs_bind_decline "the written file is not on disk"
     exit 0
   fi
 
   GS_BIND_RC=0
-  # `write` is this act's word in the run's bind event, appended by `bind_plan` beside the marker.
   bind_plan "$GS_BIND_ROOT" "$BIONIC_SID" "$GS_BIND_TARGET" write || GS_BIND_RC=$?
   if [ "$GS_BIND_RC" -eq 0 ]; then
     echo "governing-skill: session bound to $GS_BIND_TARGET" >&2
   else
-    # WHICH REFUSAL IS THE LIBRARY'S TO NAME, not this arm's to guess (REQ-2 AC-2.2). The
-    # five causes are one status apiece no longer; `BIND_REFUSAL` is read through `:-` so a
-    # library older than this hook degrades to the bare word instead of taking the hook
-    # down under `set -u`.
+    # `BIND_REFUSAL` names the refusal; `:-` for an older library under `set -u`.
     gs_bind_decline "${BIND_REFUSAL:-refused} — $GS_BIND_TARGET under $GS_BIND_ROOT"
   fi
   exit 0
 fi
 
 
-# ---------- THE SESSION'S RUN, NOT THE ROOT'S (AC-1, AC-3, AC-6) ----------
+# ---------- THE SESSION'S RUN ----------
 #
-# `active_run` answered "is there a run in this project" — one answer per repository, which
-# is exactly the bug: two engaged sessions in one root shared a run identity and each was
-# gated on whichever plan was newest. `session_run` answers per session, and says which
-# resolution it used.
-#
-# THE VERDICT IS SPOKEN ALOUD, on stderr, beside every other note this hook makes. AC-3
-# requires an unbound session to be TOLD it fell back to the newest plan, and AC-6 requires
-# a session whose bound plan has closed to be told that rather than handed another run's.
-# Neither line blocks anything.
+# Announced on stderr, never blocking: a fallback to the newest plan, a closed bound plan
+# (never replaced by another run), an unreadable one.
 GS_RUN=$(session_run "$PROJECT_ROOT_FROM_PATH" "$BIONIC_SID" 2>/dev/null) || :
 case "$GS_RUN" in
   fallback\ *)
     echo "governing-skill: run resolved by newest-plan fallback (session unbound) — ${GS_RUN#fallback }" >&2 ;;
   bound-closed\ *)
-    # A BINDING IS A COMMITMENT (AC-6). Not active, and deliberately not re-scanned: the
-    # moment a run closes is the moment a scan would hand its session somebody else's.
     echo "governing-skill: bound plan closed — ${GS_RUN#bound-closed }; this session has no open run" >&2 ;;
   bound-unreadable\ *)
-    # (wave-20 T1, REQ-2, AC-2.3.) Named, never "no open run". Announced only: this hook's
-    # verdict has no other reader, and the commit gate carries the refusal.
     echo "governing-skill: bound plan unreadable — ${GS_RUN#bound-unreadable }" >&2 ;;
 esac
 
-# ---------- WHAT ARMS THIS WALL (AC-7) ----------
-#
-# ENGAGEMENT ARMS IT. Full stop. The guard above exits unless
-# `<root>/.bionic/tmp/engaged-<sid>.state` is a regular file under the ARTIFACT's own root,
-# so every line from here down runs for a session that invoked `/bionic:canonical-sdlc` in
-# the project being written to, and for no other.
-#
-# THERE USED TO BE THREE MORE CLAUSES AND THEY WERE ALREADY DEAD (S10a, review A-1). The
-# wall was described as armed by the PROJECT "shown one of three ways" — a `.bionic/` tree
-# at the root, a target inside a `.bionic/` tree, or content declaring
-# `canonical_sdlc_version:` — implemented as an early exit guarded by
-# `[ ! -d "$PROJECT_ROOT_FROM_PATH/.bionic" ]`. That test can never be true here: a REGULAR
-# FILE at `<root>/.bionic/tmp/engaged-<sid>.state` entails a directory at `<root>/.bionic`,
-# `PROJECT_ROOT_FROM_PATH` is assigned once and never reassigned, and the engagement guard
-# sits above. b2dbb14 said so in its own commit message when it deleted the block's other
-# conjunct, and left the corpse; the seventeen lines and their `jq | awk | awk | grep`
-# content scan are gone now, with the explanation that outlived them.
-#
-# WHY THE OLD CLAUSES EXISTED, kept because it explains what still has to hold. The artifact
-# this gate exists for is the one that CREATES the run: a wave's plan is written at Step 3
-# into a project whose run verdict is `none`, so the frontmatter contract has to bind before
-# there is any run to scope by. That is why the run is not a clause and never was one — the
-# verdict is announced above for AC-3/AC-6 and decides nothing here. Engagement, not the
-# run, is what makes the write this hook's business.
-#
-# AND WHY A WRITE IN AN UNRELATED PROJECT STILL PASSES IN SILENCE: engagement is per-root.
-# A `deploy.plan.md` in a repository this session never engaged in finds no marker under
-# that repository and leaves at the guard, which is the same answer the deleted clauses
-# gave, reached one test earlier.
+# Engagement under the artifact's root arms the rest; the run verdict does not, since a
+# wave's plan is written before its run exists.
 
 DOCS_ROOT=$(docs_root "$PROJECT_ROOT_FROM_PATH")
 
-# `audit_path` IS payload/scripts/lib/root.sh's NOW (epic-23 wave-12-fixit-171, REQ-8, spec
-# D6), sourced at :286, well above this point. This hook carried one of three byte-identical
-# copies under a header asking each next reader to keep them identical. Incident 0001's rule
-# is unchanged — the audit stream is $HOME-rooted, per-project and durable, so a consuming
-# project cannot commit it whatever its .gitignore says, and the slug is still
-# <basename>-<cksum of the absolute path>. What changed is that there is one body to keep
-# right instead of three to keep equal, and tests/cross-gate-agreement.test.sh §AP counts
-# definitions now instead of comparing bodies.
 
 BASENAME=$(basename "$FILE_PATH")
 ENFORCE=0
@@ -711,61 +386,21 @@ case "$BASENAME" in
   adr-*.md) ENFORCE=1 ;;
 esac
 
-# ---------- AC-13: misplacement blocks; absence never does ----------
+# ---------- misplacement blocks; absence never does ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# Two facts about the target path, kept separate because they answer different
-# questions:
-#   IN_SCOPE        — inside one of the four enforced subdirectories, so the
-#                     full frontmatter contract applies.
-#   UNDER_DOCS_ROOT — inside the docs root at all, so the file is PLACED.
-#
-# The fail-open this closes: an artifact declaring canonical-sdlc frontmatter
-# but living outside the docs root used to fall straight out of the scope check
-# and exit 0 — written, ungated, in the wrong place. Task 1's
-# resolve_project_root() always answers, so the historical no-root `exit 0` is
-# unreachable; the scope check is the fail-open that survived.
-#
-# ABSENCE is not misplacement. DOCS_ROOT is COMPUTED, so a brand-new project
-# with no `.bionic/` still has one, and its first artifact write targets it and
-# passes. Nothing here blocks on `.bionic/` being missing — only on a file that
-# names itself a canonical-sdlc artifact while sitting somewhere else.
-#
-# "Placed" means the whole docs root, not just the four subdirectories:
-# `<docs-root>/spikes/` and `<docs-root>/record/` hold real files carrying this
-# frontmatter. They pass through unenforced, exactly as they did before.
-# Both sides physicalized before comparing, or a symlinked project path makes
-# every verdict below wrong. FILE_PATH itself is left alone — it is what the
-# messages quote back, and quoting a path the user never typed is its own
-# confusion.
+#   IN_SCOPE        — in an enforced subdirectory: the full contract applies.
+#   UNDER_DOCS_ROOT — anywhere under the docs root: the file is placed.
+# An artifact outside the docs root is refused; the docs root is computed, so a new project's
+# first artifact passes. FILE_PATH keeps the session's spelling for the messages.
 FILE_PATH_MATCH=$(physicalize "$FILE_PATH")
 DOCS_ROOT_MATCH=$(physicalize "$DOCS_ROOT")
 
-# ---------- R9/AC-13: pinned-root wall ----------
+# ---------- pinned-root wall ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# The `.bionic` tree is pinned to ONE physical location per project:
-# PROJECT_ROOT_FROM_PATH already resolves there via --git-common-dir,
-# unaffected by which worktree or subdirectory the write's own path happens
-# to sit under (AC-10). What that resolution does NOT already guarantee is
-# that the WRITE ITSELF lands there: the target path can carry its own
-# `.bionic` path segment that names a different tree entirely — a linked
-# worktree's phantom copy, or a stray `.bionic` created a level down inside a
-# subdirectory of the main repo — even though the computed root is correct.
-# PINNED_BIONIC is the one true tree; TARGET_BIONIC is whichever `.bionic`
-# segment (if any) the write's own path names. Scope: this project's single
-# pinned root (spec assumption 4) — a multi-project session is out of scope
-# by design, not by omission.
-#
-# THE DEEPEST `.bionic` SEGMENT IS THE TARGET, not the first one (`%` and not `%%` —
-# shortest suffix removed, so the prefix kept is the longest). cs review S-2, case C: a
-# path naming a second `.bionic` INSIDE the pinned tree —
-# `<pinned>/.bionic/tmp/scratch/.bionic/docs/record/x.md` — compared equal to the pinned
-# root under the first-match reading and passed. R4 rules that in scope: it is the same
-# phantom tree this wall already refuses one directory over (a stray `.bionic` a level
-# down inside `subdir/`), and the tree the write actually lands in is the deepest one its
-# own path names. The cost of the stricter reading is that a genuinely intended nested
-# `.bionic` is blocked with a message naming where to write instead.
+# TARGET_BIONIC is the deepest `.bionic` segment of the write's path (`%`), the tree it
+# lands in; any but PINNED_BIONIC is refused.
 PINNED_BIONIC="$PROJECT_ROOT_FROM_PATH/.bionic"
 case "$FILE_PATH_MATCH" in
   */.bionic/*) TARGET_BIONIC="${FILE_PATH_MATCH%/.bionic/*}/.bionic" ;;
@@ -782,52 +417,20 @@ case "$FILE_PATH_MATCH" in
   "$DOCS_ROOT_MATCH"/*) UNDER_DOCS_ROOT=1 ;;
 esac
 
-# Placed, and either not in an enforced subdirectory or not an enforced name:
-# nothing to check and no content to read.
 if [ "$UNDER_DOCS_ROOT" -eq 1 ] && { [ "$IN_SCOPE" -eq 0 ] || [ "$ENFORCE" -eq 0 ]; }; then
   exit 0
 fi
 
-# Determine the content that will exist after the tool runs.
-# - Write: the posted `content` is the new file body in full.
-# - Edit: the POST-EDIT body — the file with `old_string` replaced by
-#   `new_string`, every occurrence under `replace_all` (REQ-8, D10).
-#   The hook is judging what the tool is about to leave on disk, in BOTH
-#   directions: an Edit that breaks an artifact is refused even though the
-#   file as it stands is fine, and an Edit that REPAIRS a broken artifact is
-#   admitted even though the file as it stands is not. The second direction
-#   is the one that used to deadlock — the repairing edit was refused by the
-#   very fault it repaired, and the only way out was to rewrite the whole
-#   file with Write (wave-14 A-T21.4).
-# - Edit the hook cannot apply — `old_string` absent, or present more than
-#   once without `replace_all` — leaves `CONTENT` as the file stands and
-#   `EDIT_APPLIED=0`. The tool itself will fail on that input; a wall that
-#   refused it first would be asserting something it did not observe
-#   (ADR-028), and its refusal would name a fault the writer did not commit.
+# The content that will exist after the tool runs: a Write's `content`; an Edit applied to
+# the file (`_gs_edit_project`). An Edit the hook cannot apply leaves the file's content and
+# `EDIT_APPLIED=0`: the tool will fail on it, and the wall judges only what it observes.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# THE SPLICE IS ONE jq PASS, LITERAL, OVER THE FILE AS IT IS ON DISK
-# (wave-24-fixit-1811 T4; REQ-5, D6). `_gs_edit_project` below. It used to be
-# `${CONTENT/"$old"/"$new"}` in the shell, and bash 3.2 pays offset × length
-# for that line: a 64 KB plan edited near its end ran past this hook's own
-# 10 s timeout, and a timed-out hook fails open (research-R2 §1, §3). jq
-# splits the body on `old_string` as a literal string and joins it with
-# `new_string`, so there is no pattern and no replacement syntax to quote —
-# `&`, `\` and newlines in either string survive byte for byte on every bash
-# (bash 5.2's `patsub_replacement` reads an unquoted `&` as the match, which
-# is the trap the shell form had to quote its way around; review R1,
-# wave-15-fixit-182). The split's length IS the occurrence count: 1 means
-# absent, 2 means unique, more needs `replace_all`.
+# One literal jq split and join over the file read whole: no replacement syntax to quote,
+# and no shell substitution whose cost on a large plan passes the 10 s timeout. Parts: 1
+# absent, 2 unique. The applied flag is the output's last byte.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh §SPLICE]
 # [WALL: tests/hook-timeout.test.sh]
-#
-# `--rawfile` READS THE FILE WHOLE, trailing newlines included, where
-# `$(cat)` dropped them — so an `old_string` that ends at the file's final
-# newline is now found, as the tool finds it. Nothing downstream can tell
-# otherwise: the normalization below passes CONTENT through `$( )`, which
-# drops them again. The applied flag rides as the LAST byte of the one
-# output, so no second jq and no command substitution eats a body that
-# legitimately ends in newlines.
 _gs_edit_project() {  # <file> -> sets CONTENT and EDIT_APPLIED
   local _gs_out
   _gs_out=$(printf '%s' "$BIONIC_INPUT" | jq -j --rawfile c "$1" '
@@ -844,8 +447,7 @@ _gs_edit_project() {  # <file> -> sets CONTENT and EDIT_APPLIED
     *)  EDIT_APPLIED=0 ;;
   esac
   CONTENT="${_gs_out%?}"
-  # The bytes the tool will write, kept before the normalization below drops trailing newlines:
-  # the seal is told their digest at the admit (gs_owe_plan).
+  # gs_owe_plan's bytes, before the normalization below.
   GS_EDIT_BODY="$CONTENT"
 }
 
@@ -863,40 +465,20 @@ else
         CONTENT=$(cat "$FILE_PATH")
       fi
     else
-      # Misplacement probe only. This path is reached on EVERY Edit anywhere
-      # in the project, and all it inspects is the leading frontmatter block —
-      # so read a head, not the whole file. 8 KB is two orders of magnitude
-      # more than any frontmatter block; a truncated read can only fail to
-      # find the closing `---`, which makes the probe print more, never less.
+      # Misplacement probe only: the frontmatter is all it reads.
       CONTENT=$(head -c 8192 "$FILE_PATH")
     fi
   fi
 fi
 
-# Normalize line endings to plain \n before any parsing. Strip a trailing
-# \r from each record (CRLF: \r\n → \n) and translate any remaining lone \r
-# (classic-Mac CR-only: \r without \n) into a real newline. Every parse below
-# is line-anchored (the exact-match `$0 == "---"` frontmatter delimiter,
-# yaml_get, the matrix grep), so it must see real newlines.
+# Line endings to \n, translating a lone \r rather than deleting it, which would collapse a
+# CR-only file to one line. Every parse below is line-anchored.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-#
-# `tr -d '\r'` (the prior normalization) merely DELETED every \r. On a CRLF
-# artifact that happened to work, but on a CR-only artifact it removed every
-# line break, collapsing the whole file to ONE line — the frontmatter parser
-# then never matched and a VALID artifact was false-BLOCKed as "missing a YAML
-# frontmatter block". awk splits on \n by default, so a CR-only file arrives as
-# a single record that gsub re-splits into real lines; LF and CRLF files are
-# unaffected. Twin of the evidence-gate hook's normalize_newlines.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 CONTENT=$(printf '%s' "$CONTENT" | awk '{ sub(/\r$/, ""); gsub(/\r/, "\n"); print }')
 
-# THE ARTIFACT AS THE PARSER READS IT. The parser reads a path, and the text judged here is the
-# posted body or the Edit applied, which no file holds yet: so it is written once to a temporary
-# file, removed on every way out, and every read below is of that one copy. The header is read
-# once; `yaml_get` and `gs_has_key` answer from that reading with no further process. The copy is
-# made only for text that opens on a header, so an ordinary file outside the docs home costs no
-# temporary file. A header is the leading `---` block: its first line says whether there is one,
-# and the parser says what it holds.
+# The judged text is in no file yet and the parser reads a path: `_gs_page` writes it once
+# to a temporary file and reads the header once. Only text opening on `---`.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 GS_PAGE=""; GS_HEADER=""; GS_HEADED=0
 case "$CONTENT" in ---|---$'\n'*) GS_HEADED=1 ;; esac
@@ -913,20 +495,11 @@ yaml_get() { plan_header_value "$GS_HEADER" "$1" || :; }
 # gs_has_key <key> -> 0 when the header holds <key>, its value empty or not.
 gs_has_key() { plan_header_value "$GS_HEADER" "$1" >/dev/null; }
 
-# The misplacement verdict, now that the frontmatter is in hand.
+# The misplacement verdict.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# Reading the LEADING block (and only the leading block) is what keeps a
-# documentation page that shows the frontmatter inside a fence from being
-# mistaken for an artifact — the fenced example is never at line 1. That trap
-# is a recorded recurrence in this repo, not a hypothetical.
-#
-# Either self-declaration identifies the artifact: `canonical_sdlc_version` is
-# the run-state marker the lifecycle stamps, and `governing-skill:
-# canonical-sdlc` is what the skill's own Step-0 artifact carries. A file
-# carrying neither is not a canonical-sdlc artifact and is none of this hook's
-# business, wherever it lives — which is why an ordinary file in an ordinary
-# project, in a project with no `.bionic/` at all, passes untouched.
+# An artifact is a file whose leading block holds `canonical_sdlc_version` or
+# `governing-skill: canonical-sdlc`; any other file is none of this hook's business.
 if [ "$UNDER_DOCS_ROOT" -eq 0 ]; then
   [ "$GS_HEADED" = 0 ] || _gs_page
   if gs_has_key canonical_sdlc_version || [ "$(yaml_get governing-skill)" = canonical-sdlc ]; then
@@ -937,13 +510,7 @@ if [ "$UNDER_DOCS_ROOT" -eq 0 ]; then
     esac
     _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR" "$PROJECT_ROOT_FROM_PATH"
   fi
-  # R9/AC-13: the frontmatter arm above only catches artifacts that
-  # self-declare canonical-sdlc frontmatter. An operational artifact (a
-  # record/ note, a progress file, anything without that frontmatter)
-  # written under a NON-pinned `.bionic` tree would otherwise fall straight
-  # through here unblocked — the exact gap this wall closes. A write whose
-  # own path carries no `.bionic` segment at all (an ordinary project file)
-  # is untouched: TARGET_BIONIC is empty and this arm is silent.
+  # A write into a `.bionic` tree that is not the pinned one is refused.
   # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
   if [ -n "$TARGET_BIONIC" ] && [ "$TARGET_BIONIC" != "$PINNED_BIONIC" ]; then
     _gs_refuse unpinned "$TARGET_BIONIC" "$PINNED_BIONIC"
@@ -955,8 +522,6 @@ if [ -z "$CONTENT" ]; then
   _gs_refuse no-content
 fi
 
-# The hint names the version the artifact is written at: a plan's is 15, and a document that is no plan may declare
-# 14 or 15, as the version arms below admit.
 if [ "$GS_HEADED" = 0 ]; then
   case "$BASENAME" in
     *.plan.md) _gs_refuse no-frontmatter 15 ;;
@@ -976,24 +541,13 @@ fi
 
 # ---------- canonical-sdlc schema enforcement ----------
 #
-# Discriminator: `canonical_sdlc_version`, NOT `governing-skill`.
-# `governing-skill:` records the per-step skill that wrote a given
-# artifact — plans correctly declare `superpowers:writing-plans` because
-# Step 3 delegates to that skill. We instead read
-# `canonical_sdlc_version`, which Step 0 stamps on every canonical-sdlc
-# artifact and is therefore the correct run marker.
+# Keyed on `canonical_sdlc_version`, which Step 0 stamps; `governing-skill:` names the
+# per-step skill.
 
 SDLC_VERSION=$(yaml_get canonical_sdlc_version)
 
-# No path reaches `exit 0` without passing the whole contract of the version it declares.
-#
-# A PLAN IS WRITTEN AT 15, the shape that holds only what a person wrote, and is held below to
-# what version 15 has no place for. A plan at 14 is an older run's document and never a run: one
-# already on disk is admitted with nothing judged and nothing asked of its run, open or not. A plan
-# not yet on disk starts a run, so at 14 it is refused, naming 15. A plan on disk at 15 stays at 15:
-# a write lowering it would make a run's plan a document no gate judges, so it is refused, its version
-# on disk read by the header's one reader. Every other document may declare 14 or 15: a version binds
-# the plan of an open run and nothing else.
+# A plan is written at 15. On disk at 14 it is an older run's document, admitted unjudged; a
+# new plan at 14, or a write lowering 15, is refused. Other documents declare 14 or 15.
 # [WALL: tests/plan-page.test.sh]
 GS_V15=0
 case "$BASENAME:$SDLC_VERSION" in
@@ -1006,32 +560,14 @@ case "$BASENAME:$SDLC_VERSION" in
   *) _gs_refuse bad-version "$SDLC_VERSION" "'14' or '15'" ;;
 esac
 
-# ---------- intent × rigor × scale triple + universal contract ----------
+# ---------- intent × rigor × scale, and the optional keys ----------
 #
-# Governance keys off the triple (intent × rigor × scale). Presence +
-# whole-value enum validation is blocking; CONTENT is already CR-stripped
-# (line 143), so whole-line yaml_get reads compare cleanly under CRLF too.
-# The triple's presence is the gate — there is no separate mode axis.
+# The triple is required from its enums; `mode:` is refused.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# Split-brain guard: an artifact declares the triple, never mode.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# ---------- review-cadence:, fix-policy:, fix-cap: (wave-30 T21; REQ-10 AC-10.1, D4, Δ3) ----------
-#
-# THREE FIELDS THE USER OWNS, beside rigor:. Their vocabulary and their per-level defaults are
-# lib/run.sh's (`review_cadence_level`, `fix_policy_bad`, `fix_cap_render`, beside `rigor_level`),
-# so this wall, `task-add --born` and the landing line read one table. Each is judged only when
-# its key is present: a plan with none of the three is read with the level's defaults (once ·
-# S1,S2-on · 2 at single, 10% at double), never refused for them. A present key is blocking on a
-# value outside its vocabulary, the empty fix-policy: included (a set naming no rating). The fix
-# names the vocabulary as one comma-joined word, the field's own syntax: refuse.sh allows six words.
+# review-cadence:, fix-policy:, fix-cap: and walk: are judged only when present, against
+# lib/run.sh's vocabularies; an empty fix-policy: is refused.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# ---------- walk: enum (epic-14 AC-3) ----------
-#
-# `walk:` is optional at THIS hook — an absent key is not this hook's
-# concern; the evidence-gate hook fail-closes on absence at Step 5 (A1/A7,
-# epic-14-verification-power wave-01 plan). When present, only the literal
-# values `required` and `exempt` are legal — anything else (typo, other
-# value) blocks, naming both legal values.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 INTENT=$(yaml_get intent); RIGOR=$(yaml_get rigor); SCALE=$(yaml_get scale)
 HAS_CAD=0; HAS_POL=0; HAS_CAP=0
@@ -1044,21 +580,13 @@ if write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yam
 fi
 
 
-# ---------- floor-consistency checks (LOG-ONLY; D14, spec R3) ----------
+# ---------- floor-consistency checks (LOG-ONLY) ----------
 #
-# Past the blocking gates above INTENT/RIGOR/SCALE are valid enums. These
-# checks compute derivable rigor floors and record a finding when the
-# declared rigor violates one. Findings NEVER block: each appends one line
-# to $HOME/.claude/logs/<project-slug>/sdlc-audit.md — outside every
-# consuming project tree (incident 0001) — AND echoes to stderr, then
-# returns 0. Promotion to blocking is a separate later decision made from
-# this data. Every read path (config.yaml, epic plan, audit file) is
-# fail-open. The evidence-gate hook carries a twin of log_finding (hook
-# name differs); a shared hooks-lib extraction is deliberately deferred.
+# Each finding is a line in $HOME/.claude/logs/<project-slug>/sdlc-audit.md and on stderr;
+# none blocks, every read fails open.
 # [INSTRUMENT]
 #
-# Rigor ordering (normative): single(0) < double(1), on the LEVEL `rigor_level` reads (lib/run.sh;
-# wave-30 T11, D1); a word that is no level ranks -1.
+# Rigor rank: single 0, double 1, anything else -1.
 rigor_rank() {
   case "$(rigor_level "$1")" in
     single) echo 0 ;;
@@ -1067,17 +595,8 @@ rigor_rank() {
   esac
 }
 
-# The three `log_finding` values this hook declares are DECLARED WITH THE ROOT, above the
-# bind arm — findings fire from both sides of it now (epic-23 wave-18-fixit-185, REQ-2).
-
-# rigor-override: <user> <date> derived=<v> chosen=<v> (epic-14 AC-10/AC-11).
-# Only PRESENCE of the key is detected — the fields are never validated,
-# matching the existing waiver-token precedent. When present, a
-# floor-violation finding logs "user-overridden" instead of the violation
-# detail; the write still succeeds either way (log-only never blocks). This
-# does NOT cover the "invalid rigor-floor value in config.yaml" finding below
-# — that is a data-quality problem in the floor itself, not a user choosing a
-# rigor below a valid floor, so the marker does not suppress it.
+# rigor-override: present turns a floor violation into "user-overridden"; an invalid floor
+# value is still its own finding.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 RIGOR_OVERRIDE=$(yaml_get rigor-override)
 log_floor_finding() {  # $1=check-id $2=violation-detail
@@ -1088,8 +607,8 @@ log_floor_finding() {  # $1=check-id $2=violation-detail
   fi
 }
 
-# rigor_minimum_of <text> -> the value on the first `rigor-minimum:` line of <text> (a config file's or a frontmatter's lines),
-# its trailing blanks and CR dropped; nothing when the key is not written.
+# rigor_minimum_of <text> -> the value on the first `rigor-minimum:` line of <text>, its
+# trailing blanks and CR dropped; nothing when the key is not written.
 rigor_minimum_of() {
   printf '%s\n' "$1" | awk '
     { sub(/\r$/, "") }
@@ -1097,20 +616,15 @@ rigor_minimum_of() {
 }
 
 RR=$(rigor_rank "$RIGOR")
-# A finding names a level by its word (AC-16.2).
 RL=$(rigor_level "$RIGOR")
-# Intent floor / spike cap (derivable from intent + rigor).
 [ "$INTENT" = "incident-response" ] && [ "$RR" -lt 1 ] \
   && log_floor_finding intent-minimum "incident-response has a minimum of double, declared $RL"
 [ "$INTENT" = "spike" ] && [ "$RR" -gt 0 ] \
   && log_floor_finding spike-cap "spike is capped at single, declared $RL"
 
-# Project minimum: rigor-minimum: in <project>/.bionic/config.yaml (fail-open;
-# an unparseable/invalid value is its own finding, never a block).
+# Project minimum: rigor-minimum: in <project>/.bionic/config.yaml.
 # [INSTRUMENT]
-# THE KEY IS rigor-minimum: AND NO OTHER (wave-38 T8; wave-39 T18, REQ-13 AC-13.1, D2): the old rigor-floor: is refused, naming
-# the new key (lib/alias.sh `alias_gone_text rigor-key`), never read and never passed over. With no map loaded nothing is
-# refused, the fail-open this reader always had.
+# The old rigor-floor: key is refused, naming the new one (lib/alias.sh).
 PF_TEXT="$(cat "$PROJECT_ROOT_FROM_PATH/.bionic/config.yaml" 2>/dev/null)"
 declare -F alias_gone_text >/dev/null 2>&1 && alias_gone_text rigor-key "$PF_TEXT" \
   && _gs_refuse alias-project "$ALIAS_GONE_SAID" "$PROJECT_ROOT_FROM_PATH"
@@ -1124,9 +638,7 @@ if [ -n "$PF" ]; then
   fi
 fi
 
-# Epic minimum: rigor-minimum: in the epic plan's header, as the plan-read library answers it (read-only,
-# fail-open; missing/unreadable epic plan or missing key → no finding,
-# floors are opt-in).
+# Epic minimum: rigor-minimum: in the epic plan's header.
 EPIC=$(yaml_get epic)
 EF_PLAN="$DOCS_ROOT/plans/$EPIC/epic.plan.md"
 if [ -n "$EPIC" ] && [ -r "$EF_PLAN" ]; then
@@ -1136,8 +648,6 @@ if [ -n "$EPIC" ] && [ -r "$EF_PLAN" ]; then
   EF="$(plan_read_header "$EF_PLAN" rigor-minimum 2>/dev/null)"; EF="${EF#rigor-minimum=}"
   if [ -n "$EF" ]; then
     ER=$(rigor_rank "$EF")
-    # A word that is no level is the epic's own data-quality finding, as the project floor's is
-    # (wave-30 T11): a floor written before 1.14.0 says so rather than going silent.
     if [ "$ER" -lt 0 ]; then
       log_finding epic-minimum "invalid rigor-minimum value '$EF' in $EPIC's epic plan — allowed: single or double"
     elif [ "$RR" -lt "$ER" ]; then
@@ -1148,33 +658,10 @@ fi
 
 # ---------- the lease wall: a plan write issued from inside a linked worktree ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-# (spec AC-14; plan task WALLS; assumption WALLS/6.)
 #
-# The other half of AC-14's pair — hooks/dispatch-preflight.sh carries the dispatch half.
-# A plan is the RUN's artifact and it lives under the main checkout; a plan write issued
-# from inside a leased tree is an orchestrator that has moved into a writer's workspace,
-# and the tree's branch is where that edit would land. The plan then exists on a branch
-# nobody merges until the lease ends, while every hook that reads `active_run` reads the
-# main checkout's copy.
-#
-# PLAN-SCOPED. A spec, an ADR, a record note — those are ordinary artifacts and a writer
-# in a tree produces them there by design. Only the file the run is steered by is refused.
-#
-# AN AGENT CONTEXT IS ALLOWED: the payload's own `agent_type`, which the harness sets for a
-# dispatched agent, marks one.
-#
-# AMBIGUITY PASSES. No cwd in the payload, a cwd outside any repository, a tree whose main
-# repository cannot be resolved: this wall has no main checkout to name and says nothing.
-#
-# THE PAYLOAD'S OWN FIELD, NOT `BIONIC_CWD`, AND THAT IS DELIBERATE (REQ-1h scope note).
-# This wall asks WHERE THE WRITE WAS ISSUED FROM, which is not the question the preamble
-# ladder answers. The ladder's third rung is `pwd` — the hook PROCESS's directory, which
-# nothing documents as the session's — so taking BIONIC_CWD here would turn "the payload
-# named no cwd, so this wall has nothing to say" into "refuse, because the hook happened to
-# be spawned inside a worktree". Measured: it fires on 62 assertions in this hook's own
-# suite and on the evidence gate's 25e2, none of which is about worktree placement. The
-# read goes through `bionic_jq`, so it is still the ONE payload reader; what stays local is
-# the QUESTION, the same way `docs_root` stays a per-hook call (A-40).
+# A plan lives in the main checkout; from a leased tree it would land on a writer's branch.
+# An agent (`agent_type`) is allowed, any doubt passes. The payload's own cwd: the question
+# is where the write was issued from. hooks/dispatch-preflight.sh holds the dispatch half.
 case "$BASENAME" in
   *.plan.md)
     LEASE_AGENT=0
@@ -1185,14 +672,6 @@ case "$BASENAME" in
     fi
     ;;
 esac
-
-# ---------- `parallel-budget:` is not required (wave-28 T9; D15, REQ-2 AC-2.9) ----------
-# Until wave-28 a `*.plan.md` Write whose frontmatter carried no `parallel-budget:` line with a
-# `writers=<digits>` field was refused here (wave-19 REQ-3, ADR-035): the line was a measurement
-# Step 0 copied from the machine probe, and every width reader sized the run from it. The width
-# is the gate's now, so no plan needs the line: a line caps a run only when a person wrote it
-# (`budget_cap` in lib/run.sh, `source=user` or `source=override`), and this hook neither
-# requires nor reads it.
 
 # ---------- required frontmatter flags + model_plan ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
@@ -1206,9 +685,6 @@ for flag in "${REQUIRED_OPT_IN[@]}" "${REQUIRED_DISCRIMINATORS[@]}"; do
   fi
 done
 
-# `model_plan` (the Step-0 model-tier decision) is checked as a separate
-# conditional grep — NOT an array element — to stay safe under `set -u` with
-# bash 3.2's empty-array expansion behaviour.
 if ! gs_has_key model_plan; then
   MISSING+=("model_plan")
 fi
@@ -1220,16 +696,9 @@ fi
 # ---------- a version-15 plan holds only what a person wrote ----------
 # [WALL: tests/plan-page.test.sh]
 #
-# The parser names each part version 15 has no place for (`plan_read_faults`): a verification
-# matrix, a state or a handoff section by its heading's line, a Tasks cell outside the nine
-# authored ones by the table header's line, a header key the reader does not answer from by its
-# name. All are listed in one refusal, so one repair answers it. An Edit the hook could not apply
-# is not judged: the tool refuses that input itself.
-# Its Tasks rows are held to the Task invariants (`units_validate`) on the page this write hands over: one id
-# twice, a kind outside the vocabulary, a dependency on no row. A deps cell at 15 may also name the
-# approval its task waits on (`approval:<name>`), the one shape it holds that a deps cell at 14 does not. A criterion's
-# Task cell names rows of that table (`plan_read_criterion_faults`): the gate reads the step that owes the criterion from
-# it, so a token naming no row would owe the criterion at no step, and is refused here, where the person can still fix it.
+# `plan_read_faults` names every part version 15 has no place for, in one refusal; the Tasks
+# rows meet `units_validate`; a criterion's Task cell names rows of that table
+# (`plan_read_criterion_faults`). An Edit the hook could not apply is not judged.
 if [ "$GS_V15" -eq 1 ] && { [ "$TOOL" != "Edit" ] || [ "$EDIT_APPLIED" -eq 1 ]; }; then
   if GS_FAULTS="$(plan_read_faults "$GS_PAGE")"; then
     _gs_refuse version-15 "$GS_FAULTS"
@@ -1242,48 +711,16 @@ if [ "$GS_V15" -eq 1 ] && { [ "$TOOL" != "Edit" ] || [ "$EDIT_APPLIED" -eq 1 ]; 
   fi
 fi
 
-# ---------- design wall: the three-way rule (wave-02 AC-2/AC-3/AC-4) ----------
+# ---------- design wall: the three-way rule ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# A wave-or-epic-scale SPEC blocks unless it carries one of three things: a
-# flush-left `## Design` section in place; a frontmatter `design:` pointer that
-# resolves to a real file carrying one; or a `design-waived:` token. Design is
-# the back half of Step 2, and this is the wall that makes it load-bearing.
-# The arms are not interchangeable in the order they are tried — see the
-# PRECEDENCE note at the branch chain below.
-#
-# PRESENCE AND RESOLUTION ONLY. The hook never inspects the section's five
-# parts — an empty `## Design` passes here and fails at the Step-3 approval,
-# which is where a human ratifies design + plan + matrix together. Quality is
-# not a hook's job (spec §Design, assumption 4).
-#
-# Scope is `*.spec.md` at scale wave|epic. Task scale is deliberately untouched
-# (R5: a task gets a design paragraph in its session plan, prose-obliged and
-# reviewer-checked, never a wall), and plans are untouched because the design
-# lives in the spec. Keying on BASENAME rather than on the `specs/` directory
-# follows the matrix gate immediately above: a spec artifact is a spec artifact
-# wherever under the docs root it was filed, and the alternative leaves a
-# rename-free dodge.
-#
-# WRITE ONLY. On Edit, CONTENT is the file's PRE-edit body, so an Edit arm
-# would answer a question nobody asked — it would pass an edit that strips the
-# section and block every edit to the pre-W2 specs that predate the rule. The
-# post-edit hole is the hook's existing, documented Edit weakness (see the
-# CONTENT block above); this arm does not widen it and does not pretend to
-# close it.
+# A wave- or epic-scale `*.spec.md` Write needs a flush-left `## Design` section, a
+# `design:` pointer to a file holding one, or a `design-waived:` key. Presence only.
 case "$BASENAME" in
   *.spec.md)
     if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
 
-      # Resolution follows the evidence-gate hook's walk-artifact template
-      # (resolve_walk_path): absolute stands, a docs-root subdirectory leader is
-      # docs-root-relative, anything else is project-relative — so the
-      # fully-spelled `.bionic/docs/specs/...` an author is likely to paste
-      # lands in the same place as the short form. The leader set is widened
-      # from the walk arm's single `record/` because a governing design can live
-      # in any artifact directory; unlike the walk artifact it is NOT contained
-      # to one, since an epic-level design a wave implements may legitimately
-      # sit outside this project's docs root entirely.
+      # Absolute stands; a docs-root leader is docs-root-relative; else project-relative.
       resolve_design_path() {  # $1 = raw design: value
         case "$1" in
           /*) printf '%s\n' "$1" ;;
@@ -1292,54 +729,23 @@ case "$BASENAME" in
         esac
       }
 
-      # Every block from this arm names all three ways out, whichever arm the
-      # author was reaching for — the author who mistyped a pointer may well be
-      # the author who should have written the section.
       block_design() { _gs_refuse design "$SCALE" "$1"; }  # $1 = what went wrong
 
-      # `## Design` is a section only as the plan parser names one (`plan_read_heading`): flush
-      # left, the whole heading word, so `## Design — v2` is the section and `## Designer notes` is
-      # not, and never inside a fenced block, since a spec that EXPLAINS this contract shows the
-      # heading as an example. The pointer target is read off disk by the same function, which
-      # translates its line ends first: a CR-only target is one record until it does, and a
-      # legitimate target false-BLOCKs (c14).
+      # A section as `plan_read_heading` reads one: flush left, whole word, not fenced.
       # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 
       DESIGN_POINTER=$(yaml_get design)
-      # Presence-only, matching the `rigor-override:` waiver precedent: the
-      # fields are recorded for the reader, never validated here. Read by grep
-      # rather than yaml_get so that a bare `design-waived:` — a malformed
-      # waiver, but unmistakably a user's waiver — still counts as present.
       DESIGN_WAIVED=0
       if gs_has_key design-waived; then
         DESIGN_WAIVED=1
       fi
 
-      # PRECEDENCE: waiver short-circuits everything; below it, a PRESENT
-      # `design:` pointer validates unconditionally — resolved, existence-checked
-      # and `..`-refused whether or not the spec also carries its own section —
-      # and only the absence of a pointer falls through to the in-place read.
+      # PRECEDENCE: a waiver silences all; a present pointer is validated even beside a
+      # section, since the Step-3 approval prints it; with no pointer the section is read.
       # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-      #
-      # The order matters because the pointer is not one of three interchangeable
-      # ways to be quiet: it is the path the Step-3 approval display prints for
-      # the user to open (R2/AC-1). The combined shape — pointer plus a local
-      # delta section — is the one the docs recommend, so an `elif` that let the
-      # section satisfy the wall first made the recommended shape the one where a
-      # typo, a moved epic design or a rename produced an approval display citing
-      # nothing, with the wall silent. A pointer is never decorative (critic C-3).
-      #
-      # The waived path is deliberately NOT symmetric: `design-waived:` still
-      # silences a broken pointer beside it. That contradiction is a separate,
-      # known finding, and closing it here would smuggle a second rule into a
-      # repair scoped to the unwaived path.
       if [ "$DESIGN_WAIVED" -eq 1 ]; then
         :
       elif [ -n "$DESIGN_POINTER" ]; then
-        # A `..` component is refused outright rather than normalized, mirroring
-        # the walk arm: a design named by climbing out of the directory it was
-        # named relative to is a spelling nobody should have to audit, and the
-        # refusal holds even when the climb would land on a real design.
         if grep -qE '(^|/)\.\.(/|$)' <<< "$DESIGN_POINTER"; then
           block_design "design: '$DESIGN_POINTER' climbs out with a '..' component and is refused."
         fi
@@ -1357,33 +763,11 @@ case "$BASENAME" in
     ;;
 esac
 
-# ---------- adrs: pointer arm (K3 F4 / D6) ----------
+# ---------- adrs: pointer arm ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# D6: a momentous decision gets its ADR drafted at Step 2, filed under
-# `<docs-root>/adrs/…`, and named from the spec's `adrs:` frontmatter — one
-# path, or several joined by ` · ` (the separator env_split_entries in
-# canonical-sdlc-evidence-gate.sh and agents.sh's peer-session parser already
-# use for a multi-value line; reused here rather than reinvented). Resolution
-# copies `resolve_design_path` above one clause up: an absolute path stands,
-# a docs-root artifact-directory leader (`specs/`, `plans/`, `adrs/`,
-# `incidents/`, `record/`) resolves against the docs root, everything else
-# resolves project-relative, and a `..` component is refused outright. Its
-# own function (`resolve_adrs_path`) rather than a call into the design arm's
-# — that function is defined conditionally, inside the design arm's own `if`,
-# and this arm must not assume it ran.
-#
-# SCOPED to `sdlc-step >= 3` only. Below that — Step 2, where the spec first
-# names the ADR it is drafting alongside itself — a dangling path is not yet
-# a defect: the pointer and the file it names are authored in the same
-# design pass, and the file may not exist on the turn the pointer is typed.
-# PRESENCE-ONLY, like `design:`'s pointer check for the target file: unlike
-# `design:`, this arm does not also require a fixed heading inside the
-# target — an ADR has no equivalent section name to grep for, and D6 asks
-# only that the file the pointer names is real.
-#
-# Absence of `adrs:` is never blocked: a wave that ratified no momentous
-# decision cites none, and the arm has nothing to validate.
+# Each path of a spec's `adrs:` (joined by ` · `) resolves as `design:` does, is refused on
+# `..`, and from `sdlc-step` 3 must exist. Its own resolver: the design arm's may not exist.
 case "$BASENAME" in
   *.spec.md)
     if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
@@ -1426,44 +810,16 @@ case "$BASENAME" in
     ;;
 esac
 
-# ---------- K5.4: the goal-paragraph rule (design ledger K5.4) ----------
+# ---------- the goal-paragraph rule ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# Chris 2026-09-07 ~14:45 PT, "Option 2 - but make it: opens with a CONCISE goal
-# description in one paragraph": each of the three artifacts (requirements, spec, plan)
-# opens with a `## Goal` section — one concise paragraph — first after the title. This
-# arm is the wall half; the skill's "Three artifacts, three steps" text is the prose half,
-# pinned by docs-pins.
-#
-# SCOPE: *.requirements.md | *.spec.md | *.plan.md, same as ENFORCE above, minus
-# adr-*.md and continuation*.md — an ADR has no "three artifacts" shape to open with a
-# goal, and a continuation doc is a Step-9 close-out record, not one of the three.
-#
-# SCALE: wave|epic only — the same carve-out the design wall (three-way rule) and the
-# Verification Matrix wall above already make, and for the same reason: at `scale: task`
-# there IS no three-artifact pattern to hold open — Step 1-3 collapse into ONE session
-# plan carrying a `## Tasks` ledger (SKILL.md's Scale table), so "the first of the three
-# artifacts" is not a shape that exists to check. This is a DECISION, not a default:
-# AC-K5.4's criterion text ("each of the three artifacts") does not itself carve out task
-# scale, but the sibling walls in this hook already draw the line at wave|epic for
-# exactly the artifact-shape reason above (see the design wall's and adrs arm's own
-# comments), and a fourth structural arm drawing a different line on the same hook would
-# be its own inconsistency to defend. A task-scale session plan is untouched.
-#
-# WRITE ONLY, same reasoning as the design wall immediately above: CONTENT on Edit is the
-# PRE-edit body, so an Edit arm would judge a question nobody asked.
+# A wave- or epic-scale requirements, spec or plan Write opens with a non-empty `## Goal`
+# section, first after the title.
 case "$BASENAME" in
   *.plan.md|*.spec.md|*.requirements.md)
     if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
 
-      # Fence-aware, for the reason the design wall above reads its heading through the parser:
-      # an artifact that EXPLAINS this contract (this very hook's own doc comment, or the
-      # skill text) may show `## Goal` inside a fenced example, and an example is
-      # documentation, not the artifact's own first section. CONTENT already carries the
-      # frontmatter block (parsed above), but the frontmatter is YAML `key: value` lines —
-      # none of which begin with `## ` — so scanning the whole normalized CONTENT for the
-      # first `^## ` line finds the first heading in the BODY without needing a second
-      # frontmatter-stripping pass.
+      # The first unfenced `^## ` line: frontmatter lines never begin so.
       GOAL_FIRST_HEADING=$(printf '%s\n' "$CONTENT" | awk '
         /^[[:space:]]*```/ { fence = !fence; next }
         fence { next }
@@ -1472,9 +828,6 @@ case "$BASENAME" in
 
       case "$GOAL_FIRST_HEADING" in
         '## Goal'|'## Goal '*)
-          # Present and first. AC-K5.4's second fails-when: an empty section (the
-          # heading with nothing but blank lines before the next heading, or EOF) is
-          # refused too — a heading is not a paragraph.
           GOAL_SECTION_BODY=$(printf '%s\n' "$CONTENT" | awk '
             /^[[:space:]]*```/ { fence = !fence; next }
             fence { next }
@@ -1497,17 +850,10 @@ esac
 # ---------- the theme rule: a wave's or an epic's requirements are grouped under its themes ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# The situation report reads the requirements document's themes as the run's goals (lib/plan.sh `plan_themes`), so
-# the document's shape is the goal list: a theme is a `## ` section holding a `### REQ-` heading, named by its heading
-# and opening on one sentence that says what the run is for in that respect. Three to six of them keep the goals few
-# enough to read and many enough to mean something; a flat `## Requirements` list is one theme that says nothing, so
-# it is refused by name, as is a REQ under no `## ` section at all. The REQs stay `###`: session-poker.sh `readreq`
-# and payload/scripts/card.sh both read a requirement by its `### REQ-` heading whatever section holds it.
-#
-# SCOPE: *.requirements.md at wave and epic scale, Write only, for the reasons K5.4 gives above; a task-scale
-# requirements file is untouched. A document with no `### REQ-` heading yet is not judged: there is nothing to group.
-# "A sentence" is the first non-blank body line, not a heading, list item, table row, quote, fence or `key:` line,
-# ending on `.`, `!` or `?`.
+# The themes are the run's goals (lib/plan.sh `plan_themes`): three to six `## ` sections,
+# each holding a `### REQ-` heading and opening on a sentence (a plain line ending on `.`,
+# `!` or `?`). A flat `## Requirements` list or a REQ under no section is refused. Wave and
+# epic scale, Write only, once a `### REQ-` heading exists.
 case "$BASENAME" in
   *.requirements.md)
     if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
@@ -1531,58 +877,11 @@ case "$BASENAME" in
     ;;
 esac
 
-# ---------- AC-11 / AC-12: tree creation on first lifecycle use ----------
+# ---------- tree creation on first lifecycle use ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 #
-# Task 2 (F4): neither hook has an entry point that fires on true first
-# lifecycle use without requiring `.bionic/` to pre-exist — except this one.
-# The governing-skill hook already knows the target artifact's path and, as
-# of task 1, computes PROJECT_ROOT_FROM_PATH from git rather than by
-# walking for an existing `.bionic/`. Creation hangs off that same
-# computation.
-#
-# The discriminator is `canonical_sdlc_version` — the SAME field the schema
-# enforcement above reads, and for the same reason. Task 2 keyed creation on
-# `governing-skill: canonical-sdlc` instead, which is the artifact-AUTHOR
-# field; `.claude/rules/hook-authoring.md` (machine-local, gitignored, authored
-# in place — no script recreates it, so absent from a fresh clone) § "Discriminators in
-# enforcement hooks" names that as a known failure mode, because Step 3 plans legitimately
-# declare `governing-skill: superpowers:writing-plans` and would have found no
-# tree. Task 2's stated rationale was avoiding a re-fire on later artifacts,
-# and re-firing costs nothing: `mkdir -p` is idempotent and the `.gitignore`
-# write is `[ -f ]`-guarded.
-#
-# Deliberately NOT a SessionStart hook: that would create `.bionic/` in
-# every repo the user opens a session in. "First lifecycle use" is the
-# first canonical-sdlc artifact write, not the first session — see the
-# wave-level Not Doing.
-#
-# PLACEMENT (Step-6 findings C5 / F3 / S4): this block used to sit immediately
-# after SDLC_VERSION was read, i.e. AHEAD of the version, triple, flag and
-# matrix gates — so a write this hook then REFUSED still left a full tree and a
-# `.gitignore` behind, in a repo named by the tool call's own `file_path`. A
-# PreToolUse gate must not mutate the filesystem for a call it denies. It now
-# runs at the single `exit 0`, past every gate, so the tree is created only for
-# an artifact that satisfies the ENTIRE contract — not merely one carrying a
-# version marker. Nothing between the old and new positions reads the tree:
-# `log_finding` writes under `$HOME/.claude/logs/`, the config.yaml and epic
-# plan reads are `[ -r ]`/`2>/dev/null` fail-open and target files this block
-# never creates.
-#
-# Neither call can block — no new exit path is added here; failure to create is
-# left to whatever already handles an unwritable project tree elsewhere. The
-# `.gitignore` redirect is braced so that the SHELL's failure message (the
-# redirection is performed before `printf` runs, so `printf 2>/dev/null` would
-# silence nothing) is suppressed too — matching the `mkdir -p ... 2>/dev/null`
-# beside it. An allowed tool call must leave stderr clean.
-#
-# THE SCAFFOLD USES `$DOCS_ROOT`, NOT A LITERAL (epic-22 wave-01, N1). This block spelled
-# `$PROJECT_ROOT_FROM_PATH/.bionic/docs/...` while the hook forty lines up had already
-# resolved `docs-root:` into `$DOCS_ROOT` — so a project that set the key got the DEFAULT
-# tree scaffolded and its configured tree never created, and then met this hook's own
-# misplacement refusal for writing into the tree it had asked for. One resolver, one answer:
-# the four leaders hang off `$DOCS_ROOT` and the two state directories off `tmp_root` and
-# `bionic_root`.
+# Created at the admitting `exit 0`, so a denied call leaves nothing, and keyed on
+# `canonical_sdlc_version`. Not at SessionStart, which would create it in every repo.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 if [ -n "$SDLC_VERSION" ]; then
   mkdir -p \
@@ -1596,7 +895,7 @@ if [ -n "$SDLC_VERSION" ]; then
   [ -f "$BIONIC_GITIGNORE" ] || { printf '*\n' > "$BIONIC_GITIGNORE"; } 2>/dev/null
 fi
 
-# The write is admitted: its bytes are the tool's from before they reach the disk (gs_owe_plan).
+# Admitted: tell the seal the bytes (gs_owe_plan).
 gs_owe_plan
 
 exit 0
