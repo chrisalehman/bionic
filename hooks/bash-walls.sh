@@ -1,24 +1,14 @@
 #!/bin/bash
-# hooks/bash-walls.sh — one process on PreToolUse|Bash, registered once in hooks/hooks.json
-# with matcher `Bash`. It reads the payload and the command, runs the wall functions of
+# hooks/bash-walls.sh — one process on PreToolUse|Bash. It runs the wall functions of
 # payload/scripts/lib/walls.sh, and payload/scripts/lib/fold.sh composes what they say:
 #
 #     any block is a block · all reasons print · blocks before advisories
 #
-# The walls are independent (none reads state another writes in one event), so the order
-# below decides only how a composed refusal reads. Every one always runs.
-#
-# The payload and the command are read before the library: the repair matcher under the
-# loader stub needs the command, or a broken install would refuse the commands that mend it.
-#
-# FAIL-CLOSED. A library that cannot load refuses every command but the four repairs, in
-# every project: protect-main guards a push everywhere, wave or no wave, and shares this
-# process. `BIONIC_LIB_WANT` is therefore only what the closed walls need, plus fold.sh and
-# walls.sh, which this hook is made of. A library only an advisory wall needs is sourced by
-# that wall (`wall_libs`, walls.sh), which steps aside naming the file.
-#
-# The engagement guard is asked once, below the fail-closed arm (the predicate lives in the
-# library) and below the seal's comparison, which refuses a changed run either way.
+# The walls are independent, so their order decides only how a refusal reads; all run.
+# The command is read before the library, so a broken install still admits its repairs.
+# FAIL-CLOSED: without the library every command but the four repairs is refused, since
+# protect-main guards a push in every project. `BIONIC_LIB_WANT` is what the closed walls
+# need; a library only an advisory wall needs is loaded by that wall (`wall_libs`).
 #
 # [WALL: tests/bash-walls.test.sh]
 
@@ -26,11 +16,10 @@ set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-# Read in the shell, its trailing line ends cut as `$(cat)` would cut them.
+# Read in the shell, trailing line ends cut as `$(cat)` would.
 IFS= read -r -d '' BIONIC_INPUT || :
 BIONIC_INPUT="${BIONIC_INPUT%"${BIONIC_INPUT##*[!$'\n']}"}"
 [ -n "$BIONIC_INPUT" ] || exit 0
-# `// empty`: an absent field is the empty string, which is no repair command and no push.
 COMMAND=$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
 
 # ---------- the library ----------
@@ -44,8 +33,7 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
   loader_fail_closed() { set -- "$1"; [ "${#1}" -le 25 ] || set -- "${1:0:24}…"; echo "bionic: load refused — $1 cannot load the bionic library (run /bionic:doctor)" >&2; exit 2; }
 fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then
-  # The four commands that mend an install that cannot load pass, each matched whole, so a
-  # chained command is refused; no variable widens them, since a turn can set one itself.
+  # The four repairs pass only as whole strings, so a chained command is refused.
   _bw_root="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd -P)" || _bw_root="$(dirname "$0")/.."
   case "$COMMAND" in
     "claude plugin update bionic@bionic"|"claude plugin install bionic@bionic"|\
@@ -72,21 +60,17 @@ fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
 
-# The eight context values, once, for every wall: one call cannot attribute one command to
-# two roots. It adopts BIONIC_INPUT read above, since stdin is spent.
+# The context values, once for every wall, adopting BIONIC_INPUT since stdin is spent.
 bionic_context 2>/dev/null || exit 0
 
-# The plan this session is bound to, read once (lib/run.sh `session_plan`). For a session
-# not engaged the binding record's home is resolved here, so later readers inherit it.
+# The bound plan, read once. An unengaged session resolves the binding home here, for the
+# readers after it.
 [ "$BIONIC_ENGAGED" = 1 ] || { _run_seal && seal_binding_warm "$BIONIC_ROOT"; } >/dev/null 2>&1 || :
 BIONIC_BOUND_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_BOUND_PLAN=""
 
-# bw_open_asks — a refusal that asks the person for a waiver or a ruling comes back as one
-# `<key> TAB <title> TAB <reply>` line each in BIONIC_WALL_OWED; the wall writes nothing,
-# so this opens each on the person's ledger (lib/owed.sh), idempotent per key. The ledger
-# is the bound plan's, or `OWED_PLAN` from a caller driving a stand-in session. A plan
-# verb's dry commit (`planverb-*`) opens nothing; the real commit does. `owed_unheard` says
-# when the opened asks reach the person only here.
+# bw_open_asks — open each ask a wall handed back in BIONIC_WALL_OWED (`<key> TAB <title>
+# TAB <reply>`) on the person's ledger (lib/owed.sh), idempotent per key; a wall writes
+# nothing itself. A plan verb's dry commit (`planverb-*`) opens none.
 bw_open_asks() {
   [ -n "$BIONIC_WALL_OWED" ] || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
@@ -98,15 +82,11 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# THE SEAL, FIRST. A commit of a bound run is compared with its seal before the engagement
-# test and any costly read: past its ten seconds the hook admits the commit, so a changed run
-# is refused here or not at all. On a change only the seal's wall is folded, unless the commit
-# lands in a writer's own tree off the working branch (`wall_seal_tree_free`). A commit in
+# THE SEAL, FIRST: past its ten seconds the hook admits a commit, so a bound run changed
+# around the tool is refused here, before any costly read, or not at all. A writer's commit
+# or merge in its own tree off the working branch is free (`wall_seal_tree_free`); one in
 # another repository, or of a run with no seal, is not compared.
 BIONIC_SEAL_LINE=""; BIONIC_SEAL_PLAN=""; BIONIC_SEAL_LOG=""; SEAL_LINE=""; SEAL_LOG=""
-# A merge moves the branch of its tree, so under a change a merge on the working branch, or
-# one the wall cannot place, is refused in the seal's words; a writer's merge in its own tree
-# is free. The text screen only spares the argv reader; the reader decides.
 case "$COMMAND" in
   *[Gg][Ii][Tt]*merge|*[Gg][Ii][Tt]*merge[!A-Za-z0-9_-]*)
     if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
@@ -121,7 +101,7 @@ esac
 case "$SEAL_LINE|$COMMAND" in
   changed*|busy\|*) ;;
   *commit*)
-    # An unreadable plan is no change: the gate refuses it in its own words.
+    # An unreadable plan is no change; the gate refuses it in its own words.
     if [ -n "$BIONIC_BOUND_PLAN" ] && ! plan_unreadable "$BIONIC_BOUND_PLAN" >/dev/null \
        && git_argv_has_sub "$COMMAND" commit && ! eg_commit_outside_root && _run_seal; then
       seal_verify "$BIONIC_BOUND_PLAN" >/dev/null 2>&1 || ! wall_seal_tree_free "$BIONIC_BOUND_PLAN" || SEAL_LINE=""
@@ -136,12 +116,9 @@ case "$SEAL_LINE" in
     exit $_bw_rc ;;
 esac
 
-# THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session,
-# so this sits before the engagement exit. A command whose effects (lib/cmd-class.sh
-# `cmd_effects`) write or delete there, or delete a directory holding it, is refused, each
-# path resolved where it lies (lib/grant.sh). What cannot be read is left to the next
-# commit's compare. The screen (`.git` or the home's name in the command, its strip or the
-# cwd) means a miss costs no fork. The words are lib/write-gate.sh's.
+# THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
+# a command whose effects (`cmd_effects`) write or delete there is refused, each path
+# resolved where it lies (lib/grant.sh). A screen on `.git` or the home's name spares a fork.
 BIONIC_SEAL_HIT=""; BIONIC_SEAL_HOME=""; _bw_sh=0
 case "$COMMAND$BIONIC_CWD" in *.git*|*bionic-seal*) _bw_sh=1 ;; esac
 if [ "$_bw_sh" = 0 ]; then
@@ -160,29 +137,22 @@ if [ -n "$BIONIC_SEAL_HIT" ]; then
   bionic_fold "$EVENT" wall_seal_home; exit $?
 fi
 
-# THE ENGAGEMENT GUARD, once for all walls. Every unreadable state reads as not engaged: a
-# session that never invoked the skill never consented. A bound session is judged as engaged.
+# THE ENGAGEMENT GUARD, once for all walls: anything unreadable reads as not engaged.
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
-# An absent event field reads as the one event this hook is registered on, so a hand-run
-# payload still reaches the walls.
+# An absent event reads as the one this hook is registered on.
 EVENT=$(bionic_jq .hook_event_name)
 [ -n "$EVENT" ] || EVENT="PreToolUse"
 
-# ONE COMMIT, ONE FOLD (lib/proof.sh `proof_hold_begin`). For a commit the wall opens the
-# hold for its process tree, so every ask reads one fold of the bound run's log; it is
-# removed when the wall exits. A wall inside a command that already holds reads that hold.
-# Opened only where lib/proof.sh is already loaded.
+# ONE COMMIT, ONE FOLD: for a commit, the hold (`proof_hold_begin`) lets every ask in this
+# process tree read one fold of the run's log. Opened only where lib/proof.sh is loaded.
 case "$COMMAND" in
   *commit*)
     if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi ;;
 esac
 
-# THE MEMORY STORE'S TWO FACTS for `wall_memory_store`: the store root and the command's
-# write targets. The screen is the word `memory` in the command, its strip or the cwd; a
-# miss costs no fork. cmd-class.sh is loaded by `wall_libs`, not BIONIC_LIB_WANT, so a
-# missing one steps this wall aside.
+# THE MEMORY STORE'S TWO FACTS for `wall_memory_store`, screened on the word `memory`.
 BIONIC_MEM_PROJECTS=""; BIONIC_WRITE_TARGETS=""; _bw_mem=0
 case "$COMMAND$BIONIC_CWD" in *memory*) _bw_mem=1 ;; esac
 if [ "$_bw_mem" = 0 ]; then
@@ -202,20 +172,15 @@ if [ "$_bw_mem" = 1 ] && wall_libs memory-store cmd-class.sh; then
 fi
 
 # THE DECLARED DEBTS `land` WROTE, for the evidence gate, which from Step 6 holds a commit
-# while a debt is open: the open debts of the bound plan's landing record, as lib/proof.sh
-# `proof_debts_read` prints them. Only for a call holding a commit, and never for one that
-# lands in another repository, is refused unplaced, or moves where the reader cannot follow:
-# those read no plan.
+# while a debt is open (`proof_debts_read`). Only for a commit placed in this repository.
 BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""
 case "$COMMAND" in
   *commit*)
     if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
       BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
-      # The bound plan is the plan judged.
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-      # The readings' derived results (lib/proof.sh `proof_readings_derived`), for a gate
-      # that reads no record; only from the step the gate reads them at. The hook's clock is
-      # 10 s, past which the walls fail open.
+      # The readings' derived results, which the gate cannot read itself; only from the
+      # step it reads them at, within the hook's 10 s.
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_readings_derived >/dev/null 2>&1 && eg_plan_reads_readings "$BIONIC_DEBTS_PLAN"; then
         BIONIC_READINGS="$(proof_readings_derived "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT" 2>/dev/null)" || BIONIC_READINGS=""
       fi
@@ -226,11 +191,9 @@ case "$COMMAND" in
     fi ;;
 esac
 
-# THE WRITER'S UNREAD RULINGS, for `wall_ruling_unread`. A pushed ruling is seen, not
-# necessarily obeyed, so no commit lands against one unread. For a writer's call (its
-# `agent_id` joined to a roster name) holding a `git commit` segment, each ruling of that
-# name not yet shown is read and marked shown (`ruling_take_unread`): the refusal is the
-# reading, so the retry passes. roster.sh is loaded on demand; without it nothing is gathered.
+# THE WRITER'S UNREAD RULINGS, for `wall_ruling_unread`: a writer's commit reads and marks
+# shown each ruling of its name not yet shown (`ruling_take_unread`), so the refusal is the
+# reading and the retry passes. Nothing is gathered without roster.sh.
 BIONIC_RULINGS_UNREAD=""; BIONIC_RULINGS_WRITER=""
 case "$COMMAND" in
   *commit*)
@@ -245,16 +208,14 @@ case "$COMMAND" in
     fi ;;
 esac
 
-# wall_ruling_unread — a writer's commit with a ruling unread is refused, carrying it. The
-# words and the decision are lib/roster.sh `ruling_unread_refusal`'s.
+# wall_ruling_unread — a writer's commit with a ruling unread is refused, carrying it.
 wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   declare -F ruling_unread_refusal >/dev/null 2>&1 || return 0
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
 }
 
-# _bw_runs_ack — 0 when one expanded segment (one argv, words joined by GIT_ARGV_US) runs
-# `session-poker.sh ruling-ack`, read as `_wall_poker_contract_verb` reads it. The segment is
-# never expanded again, or a `bash -c` string's inner segments would count twice.
+# _bw_runs_ack — 0 when one expanded segment runs `session-poker.sh ruling-ack`. Never
+# expanded again, or a `bash -c` string's segments would count twice.
 _bw_runs_ack() {  # <segment> -> 0 runs the verb · 1 does not
   local _oldifs="$IFS" _hadf=0
   _git_argv_skip "$1"
@@ -274,11 +235,9 @@ _bw_runs_ack() {  # <segment> -> 0 runs the verb · 1 does not
   [ "${1##*/}" = session-poker.sh ] && [ "${2:-}" = ruling-ack ]
 }
 
-# THE FACTS OF AN ACKNOWLEDGEMENT, for `wall_ruling_ack`. Only the writer a ruling is
-# addressed to has read it, and the verb cannot see its caller: so this reads the ruling's
-# writer (`ruling_fold`), the caller's roster name from `agent_id` (empty for the main
-# thread), and how many acknowledgements the call runs; one is admitted. An id no ruling
-# carries gathers nothing; the verb refuses it.
+# THE FACTS OF AN ACKNOWLEDGEMENT, for `wall_ruling_ack`: the ruling's writer, the caller's
+# roster name from `agent_id`, and how many acknowledgements the call runs. Only the writer
+# a ruling is addressed to has read it.
 BIONIC_ACK_ID=""; BIONIC_ACK_WRITER=""; BIONIC_ACK_CALLER=""; BIONIC_ACK_AGENT=""; BIONIC_ACK_COUNT=0
 case "$COMMAND" in
   *ruling-ack*)
@@ -295,14 +254,13 @@ case "$COMMAND" in
       while IFS= read -r _bw_l; do
         [ -z "$_bw_l" ] || ! _bw_runs_ack "$_bw_l" || BIONIC_ACK_COUNT=$((BIONIC_ACK_COUNT + 1))
       done <<< "$(git_argv_expand "$COMMAND")"
-      # The whole-call match found one, so an unmatched segment still counts as that one.
+      # The whole-call match found one.
       [ "$BIONIC_ACK_COUNT" -ge 1 ] || BIONIC_ACK_COUNT=1
     fi ;;
 esac
 
-# wall_ruling_ack — an acknowledgement from anyone but the ruling's writer, or in a call
-# holding two, is refused naming the writer; the ruling stays unread. The words and the
-# decision are lib/roster.sh `ruling_ack_refusal`'s.
+# wall_ruling_ack — an acknowledgement from anyone but the ruling's writer, or one of two in
+# a call, is refused; the ruling stays unread.
 wall_ruling_ack() {  # <event> -> 0 nothing · 2 block
   declare -F ruling_ack_refusal >/dev/null 2>&1 || return 0
   ruling_ack_refusal "$BIONIC_ACK_ID" "$BIONIC_ACK_WRITER" "$BIONIC_ACK_CALLER" "$BIONIC_ACK_AGENT" "$BIONIC_ACK_COUNT"
