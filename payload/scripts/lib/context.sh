@@ -178,6 +178,33 @@ bionic_context() {
   return 0
 }
 
+# bionic_engaged_raw -> 0 when the session named by CLAUDE_CODE_SESSION_ID, else by the raw payload, is engaged in
+# the first of CLAUDE_PROJECT_DIR, the payload's cwd and $PWD that lies in a project. Reads with builtins and a file
+# test alone, so it answers with no jq and with a payload that is not JSON.
+bionic_engaged_raw() {
+  local _sid="${CLAUDE_CODE_SESSION_ID:-}" _d _cwd="" _re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  [ -n "$_sid" ] || { [[ ${BIONIC_INPUT:-} =~ $_re ]] && _sid="${BASH_REMATCH[1]}"; }
+  _re='"cwd"[[:space:]]*:[[:space:]]*"([^"]+)"'
+  [[ ${BIONIC_INPUT:-} =~ $_re ]] && _cwd="${BASH_REMATCH[1]}"
+  for _d in "${CLAUDE_PROJECT_DIR:-}" "$_cwd" "$PWD"; do
+    [ -n "$_d" ] && [ -d "$_d" ] || continue
+    project_root "$_d" >/dev/null 2>&1
+    [ -n "${_BIONIC_ROOT_ANSWER:-}" ] && break
+  done
+  engaged_session "${_BIONIC_ROOT_ANSWER:-}" "$_sid"
+}
+
+# bionic_nothing_to_read <hook> -> 0 when the session is not engaged; else names what the hook could not read (jq
+# first, then no input, then input that is not JSON) in one refusal and exits 2.
+bionic_nothing_to_read() {
+  local _what="its input is not JSON" _fix="run /bionic:doctor"
+  bionic_engaged_raw || return 0
+  bionic_need refuse.sh refuse || exit 2
+  [ -n "${BIONIC_INPUT:-}" ] || _what="it was given no input"
+  command -v jq >/dev/null 2>&1 || { _what="jq is not installed"; _fix="install jq"; }
+  refuse exit2 "$1" "nothing to read: $_what" "$_fix" ""
+}
+
 # bionic_judged -> 0 when the session engaged or its binding holds it to the BIONIC_BOUND_PLAN its caller read: a bound
 # session stays judged whatever became of its engaged file, which BIONIC_ENGAGED alone still reports.
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
