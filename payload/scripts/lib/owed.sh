@@ -23,15 +23,14 @@ bionic_need notify.sh notify_send || :
 bionic_need reader.sh reader_ask_rounds || :
 bionic_need time.sh _time_epoch || :
 
-# owed_register <root> <plan> -> the run's log (a gone plan's is its seal's); rc 1 when <plan> names no run.
+# owed_register <root> <plan> -> the run's log, a gone plan's by its copy; 1 for no run.
 owed_register() {
   local root="${1:-}" plan="${2:-}" run docs
   [ -n "$root" ] && [ -n "$plan" ] || return 1
   case "$plan" in *.plan.md) ;; *) return 1 ;; esac
   if [ ! -f "$plan" ]; then
-    bionic_need seal.sh seal_verify || return 1
-    seal_verify "$plan" >/dev/null 2>&1
-    [ -n "$SEAL_LOG" ] && printf '%s\n' "$SEAL_LOG"; return
+    bionic_need log.sh log_copy_of && log_copy_of "$plan" || return 1
+    printf '%s\n' "$LOG_COPY_LOG"; return
   fi
   run="$(reader_slug "$plan")" || return 1
   case "$run" in ''|.*|*[!A-Za-z0-9._-]*) return 1 ;; esac

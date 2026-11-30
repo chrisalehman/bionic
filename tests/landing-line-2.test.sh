@@ -218,7 +218,10 @@ ll_stamp "$RC3/.worktrees/T2" "$TC3" a.test.sh 0 2020-01-01T00:00:00Z
 ll_verb "$RC3" T2
 KC3="$(ll_last_cand "$RC3" T2)"
 expect_contains "(cause7-pre) the landing wrote an environment-class standing event" "cause=environment" "$(ll_ev "$RC3" standing)"
+# The rewrite and its vouching hold the home's lock, so a reader the landing left running mends nothing between them.
+mkdir -p "$RC3/.git/bionic-seal/.reap" && printf '%s\n' "$$" > "$RC3/.git/bionic-seal/.reap/pid"
 sed 's/|cause=environment|against=[^|]*|/|/' "$(ll_log "$RC3")" > "$(ll_log "$RC3").n" && mv "$(ll_log "$RC3").n" "$(ll_log "$RC3")"
+seal_fixture "$(ll_plan "$RC3")" "$(ll_log "$RC3")"; rm -rf "$RC3/.git/bionic-seal/.reap"
 expect_eq "(cause7) a standing event with no cause is counted: the red stays in the records the floor judge weighs, the door run's green beside it" \
   "1 1" "$(ll_runs "$RC3" a.test.sh "$KC3" "$TC3")"
 
@@ -899,6 +902,7 @@ sr_run() {
   printf 'run/v1|ev=run|log=record/wave-x/regression-run-%s.log|head=%s|dirty=0|rc=0|sha256=%s%s|at=2026-10-20T10:%s:00Z\n' \
     "$h" "$h" "$(sr_hex e 64)" "${3:+|starter=$3}" "$2"
 }
+sr_put() { cat >> "$(ll_log "$1")"; seal_fixture "$(ll_plan "$1")" "$(ll_log "$1")"; }   # <world> <- lines written by hand
 sr_proofs() {
   local p c h; p="$(ll_plan "$1")"; shift
   for c in "$@"; do
@@ -909,13 +913,13 @@ sr_proofs() {
 }
 
 SR1="$(ll_world)"
-{ sr_run a 01 tick; sr_run b 02 tick; } >> "$(ll_log "$SR1")"
+{ sr_run a 01 tick; sr_run b 02 tick; } | sr_put "$SR1"
 expect_contains "(sr0) precondition: the report prints its counts line for the world, second-regressions among them" \
   "· second-regressions=" "$(sr_report "$SR1")"
 expect_eq "(sr1) two regression runs the tick started: second-regressions=0" "0" "$(sr_second "$SR1")"
-sr_run c 03 person >> "$(ll_log "$SR1")"
+sr_run c 03 person | sr_put "$SR1"
 expect_eq "(sr2) …and a third that a person started, past the first: second-regressions=1" "1" "$(sr_second "$SR1")"
-sr_run d 04 orchestrator >> "$(ll_log "$SR1")"
+sr_run d 04 orchestrator | sr_put "$SR1"
 expect_eq "(sr2b) …and a fourth the orchestrator started adds nothing: still 1" "1" "$(sr_second "$SR1")"
 sr_proofs "$SR1" a b c d
 expect_eq "(sr2c-0) precondition: the run's log holds the four regression proofs" "4" "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$SR1")")"
@@ -923,11 +927,11 @@ expect_eq "(sr2c) …and a proof of each of the four runs adds nothing: the pers
   "1" "$(sr_second "$SR1")"
 
 SR3="$(ll_world)"
-{ sr_run a 01; sr_run b 02; } >> "$(ll_log "$SR3")"
+{ sr_run a 01; sr_run b 02; } | sr_put "$SR3"
 sr_proofs "$SR3" a b
 expect_eq "(sr3) two runs with no starter, both proved: the proof past the first counts, second-regressions=1" "1" "$(sr_second "$SR3")"
 SR4="$(ll_world)"
-{ sr_run a 01 tick; sr_run b 02 tick; } >> "$(ll_log "$SR4")"
+{ sr_run a 01 tick; sr_run b 02 tick; } | sr_put "$SR4"
 sr_proofs "$SR4" a b
 expect_eq "(sr4) …and the same two proofs of runs the tick started: second-regressions=0" "0" "$(sr_second "$SR4")"
 
@@ -935,7 +939,7 @@ section "§NEEDS-YOU: a refusal that named a person as its exit is a hand-hold: 
 # fails-when: a needs=person refusal in the window reads needs-you=0 or total=0, one of another needs= or outside the window counts, or the header's fields drift from the printf's.
 ny() {
   local r; r="$(ll_world)"
-  printf 'run/v1|ev=hand|what=refusal|needs=%s|wall=x|why=refused|at=%s\n' "$1" "$2" >> "$(ll_log "$r")"
+  printf 'run/v1|ev=hand|what=refusal|needs=%s|wall=x|why=refused|at=%s\n' "$1" "$2" | sr_put "$r"
   sr_report "$r" --since 2026-10-20T10:00:00Z --until 2026-10-20T12:00:00Z | sed 's/^hand-holds: \(total=[0-9]*\) .* \(needs-you=[0-9]*\) .*/\1 \2/'
 }
 expect_eq "(ny1) needs=person inside the window: needs-you=1, total=1" "total=1 needs-you=1" "$(ny person 2026-10-20T11:00:00Z)"
@@ -1072,8 +1076,8 @@ printf '#!/bin/bash\nprintf "check release\\n" >> "$BIONIC_COUNT"\n' > "$WORLD_R
 printf 'release-check: bash %s\n' "$WORLD_ROOT/nh-check.sh" >> "$NH/.bionic/config.yaml"
 HN="$(ll_head "$NH")"; ll_ready "$NH" T1 "$(ll_carrier)" >/dev/null; KN="$(ll_cand "$NH" T1 "$HN")"; ll_green "$NH" T1 "$KN"
 seal_fixture "$NHP" "$NHL"; printf 'run/v1|ev=hand|what=note|why=by hand|at=2026-10-04T00:00:00Z\n' >> "$NHL"
-expect_eq "(nh0-pre) the run reads changed: a line added to its log by hand" "changed what=log how=added" \
-  "$(bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$REPO/payload/scripts/lib" "$NHP")"
+expect_eq "(nh0-pre) the log is not the tool's copy: a line added to it by hand" differs \
+  "$(bash -c '. "$1/log.sh" && _log_copy_place "$2" && [ -f "$_LC_COPY" ] && { cmp -s "$_LC_COPY" "$2" && echo same || echo differs; }' _ "$REPO/payload/scripts/lib" "$NHL")"
 export BIONIC_COUNT="$NHC"; ll_pub "$NH" T1; unset BIONIC_COUNT
 expect_eq "(nh1) the landing publishes at rc 0" "0:$KN" "$LL_RC:$(ll_head "$NH")"
 expect_eq "(nh2) …with the release check run once" "1" "$(/usr/bin/grep -c '^check release$' "$NHC")"

@@ -1,25 +1,17 @@
 #!/bin/bash
-# tests/run-mend.test.sh — a run's binding, its gone plan refused with no hold, and the seal for its plan and log
-# (lib/seal.sh) with lib/root.sh git_common_dir, where it lives.
+# tests/run-mend.test.sh — a run's binding, its gone plan refused with no hold, and the tool's copy of its log
+# (lib/log.sh) in the home lib/root.sh git_common_dir names.
 #   §HOME     git_common_dir answers the same directory from the main checkout, a linked worktree, a
-#             subdirectory and a path not made yet, and nothing outside a repository; a seal written from
-#             a worktree lands in the common directory, never in the tree's own git directory, and a plan
-#             reached through a linked directory is the same seal.
-#   §SEAL     verify, write and remove driven directly: no seal, clean, and each road of a change named by
-#             what and how; a hand line stays caught until vouched for; a seal out of shape, or of v1, is none.
-#   §LOCK     a held lock turns a call away in well under a hook's ten seconds with nothing written; a dead
-#             holder's lock is taken over; honest appends racing each other leave the run clean.
-#   §KILLED   an appender killed after its write leaves the run clean.
-#   §NO-RESEAL  so does one whose seal home is read-only,
-#   §ORPHAN-CHILD  and an orphan beside a second writer.
-#   §HAND-LINE  a hand line, and a tool line copied by hand, read added.
-#   §CLOSE    a plan moved off a standing seal reads gone; a seal removed before the move leaves none,
-#             by the old path too; a removal under a held lock exits 75 and keeps the seal.
-#   §PLAN     the write hook seals the plan in its after-arm: an admitted Write, then an admitted Edit,
-#             each driven through the before and after arms, leave it clean, and the binding Write's own
-#             bind event is sealed by the appender; an Edit seals and does not
-#             bind; an Edit denied at the before-arm, or admitted there with its tool never run, leaves the
-#             seal as it was; an after-arm whose seal cannot be had still exits 0 and says so.
+#             subdirectory and a path not made yet, and nothing outside a repository; a copy made from a
+#             worktree lands in the common directory, a log reached through a linked directory is the same
+#             copy, and a home that cannot be written takes no line.
+#   §KILLED   a writer killed between its two writes leaves a line the next read puts back; one killed
+#             after both leaves nothing to mend.
+#   §LOCK     a read that meets a held lock reads the copy and mends nothing; a dead holder's lock is taken
+#             over; an append waits out a live one and lands; honest appends racing leave the log the copy's.
+#   §ORPHAN-CHILD  a read while an orphan is between its writes reads the copy; once it ends the log is the copy's.
+#   §CLOSE    a copy dropped, then its plan moved, leaves none, by the old path too; a drop under a held lock
+#             exits 75 and keeps the copy.
 #   §BOUND    the bound plan removed, renamed, moved or its folder moved while its run's log stands open: the
 #             commit is refused, the plan named gone with its approved copy, no ask and no person; closed, admitted.
 #   §MARKER   the engaged file removed or made a link lifts no wall (a commit, a push to main), and
@@ -30,17 +22,17 @@
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
 #   §KEPT     the kept place, the kept facts, then both, rewritten by hand to read delivered with plan,
 #             log and binding untouched: the commit's refusal is the one before, word for word.
-#   §JUDGED   a fact written by hand into the kept facts moves no door; written over it by its own verb, it admits.
-#   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
-#             move down, a record written into the record folder, step 8's wipe of the state folder, and an
-#             honest append that met a held lock: the run verifies clean and the commit is judged by its step.
-#             A hand line beside the held append, or its bytes again once paid, reads added.
-#   §SHUT     a Write, an Edit or a command that writes or deletes in the seal's home, deletes a directory
+#   §SHUT     a Write, an Edit or a command that writes or deletes in the tool's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
-#   §CARD-VOUCH  an approval vouches the plan its card drew, and refuses one changed since.
-#   §AFTER    a later change is caught.
+#   §HAND-LINE  a release approval written into the log by hand passes no gate: publish refuses for no release
+#             approval, the line is kept aside, and the one line that says so is listed with the hands.
 #   §END      end '<words>' ends a bound open run on words the person typed, and refuses words nobody typed.
+#   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
+#             move down, a record written into the record folder, step 8's wipe of the state folder, and an
+#             honest append that met a held lock: the log stays the copy's and the commit is judged by its
+#             step. A hand line beside the held append, or its bytes again, is moved aside.
+#   §JUDGED   a fact written by hand into the kept facts moves no door; written over it by its own verb, it admits.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 # Every world is a real `git init`, with a real linked worktree where one is named.
@@ -48,7 +40,8 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/seal.sh"
+. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/log.sh"
+. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"
 
 SB="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$SB"' EXIT
@@ -61,20 +54,17 @@ P="$M/.bionic/docs/plans/e/w.plan.md"
 L="$M/.bionic/docs/record/w/run.log"
 HOME_DIR="$M/.git/bionic-seal"
 base() {
-  seal_remove "$P"
+  log_copy_drop "$P"; rm -f "$L.hand"
   printf '# plan\n| T1 | row |\n' > "$P"
   printf 'run/v1|ev=step|n=1|at=a\nrun/v1|ev=step|n=2|at=b\nrun/v1|ev=step|n=3|at=c\n' > "$L"
-  seal_write "$P" "$L"
+  log_copy_take "$P" "$L"
 }
-road() {
-  local out rc
-  base; eval "$3"
-  out="$(seal_verify "$P")"; rc=$?
-  expect_eq "$1: verify names it" "$2" "$out"
-  expect_status "$1: verify exits 1" 1 "$rc"
-}
+copy() { ls "$HOME_DIR"/w.*.log 2>/dev/null; }
+same() { cmp -s "$L" "$(copy)" && echo same || echo differs; }
+mends() { /usr/bin/grep -c '|ev=hand|what=log-mend|' "$L"; }
 LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 put() { RUN_LOG="${2:-$L}" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$LIB" "$1"; }
+held() { mkdir -p "$1/.reap"; printf '%s\n' "$2" > "$1/.reap/pid"; }
 
 section "HOME"
 expect_eq "the main checkout's common directory is its .git" "$M/.git" "$(git_common_dir "$M")"
@@ -84,199 +74,102 @@ expect_eq "a path not made yet answers its nearest directory's" "$M/.git" "$(git
 out="$(git_common_dir "$SB/outside")"; rc=$?
 expect_status "outside any repository it exits 1" 1 "$rc"
 expect_empty "and prints nothing" "$out"
-TP="$SB/tree/w.plan.md"; printf 'p\n' > "$TP"
-seal_write "$TP" "$SB/tree/run.log"; rc=$?
-expect_status "a run whose plan sits in a worktree is sealed" 0 "$rc"
-expect_eq "its seal is in the common directory" 1 "$(ls "$HOME_DIR"/*.seal 2>/dev/null | wc -l | tr -d ' ')"
-expect_eq "and not in the tree's own git directory" "" "$(find "$M/.git/worktrees" -name '*.seal')"
-expect_eq "the seal names the plan by its canonical path" "plan=$TP" "$(grep '^plan=' "$HOME_DIR"/*.seal)"
+TP="$SB/tree/w.plan.md"; TL="$SB/tree/record/t/run.log"; mkdir -p "${TL%/*}"; printf 'p\n' > "$TP"; printf 'run/v1|ev=step|n=1|at=a\n' > "$TL"
+log_copy_take "$TP" "$TL"; rc=$?
+expect_status "a run whose plan and log sit in a worktree is copied" 0 "$rc"
+expect_eq "its copy is in the common directory" 1 "$(ls "$HOME_DIR"/t.*.log 2>/dev/null | wc -l | tr -d ' ')"
+expect_eq "and not in the tree's own git directory" "" "$(find "$M/.git/worktrees" -name '*.log' -path '*bionic-seal*')"
+expect_eq "its record names the plan and the log by their canonical paths" "plan=$TP|log=$TL" "$(grep -h '^plan=\|^log=' "$HOME_DIR"/t.*.copy | paste -sd'|' -)"
 ln -s "$SB/tree" "$SB/link"
-expect_eq "the plan reached through a linked directory is the same seal" clean "$(seal_verify "$SB/link/w.plan.md")"
-seal_remove "$TP"
+expect_eq "the log reached through a linked directory is the same copy" "$(ls "$HOME_DIR"/t.*.log)" \
+  "$(_log_copy_place "$SB/link/record/t/run.log" && printf '%s' "$_LC_COPY")"
+log_copy_drop "$TP"
+base; chmod a-w "$HOME_DIR"; put "a line the home could not take"; rc=$?; chmod u+w "$HOME_DIR"
+expect_eq "an append whose home is read-only exits 1 and writes the line nowhere" "1|0|0" \
+  "$rc|$(/usr/bin/grep -c 'could not take' "$L")|$(/usr/bin/grep -c 'could not take' "$(copy)")"
+put "a line the home took"
+expect_eq "with the home writable again the next append lands in both" "1|same" "$(/usr/bin/grep -c 'the home took' "$L")|$(same)"
 
-section "SEAL"
-out="$(seal_verify "$P")"; rc=$?
-expect_eq "a run never sealed reads none" none "$out"
-expect_status "and exits 2" 2 "$rc"
-printf '# plan\n' > "$P"; : > "$L"
-seal_write "$P" "$L"; rc=$?
-expect_status "the first seal of an open run is written clean" 0 "$rc"
-expect_eq "and says no seal stood before it" none "$SEAL_WAS"
-S="$(ls "$HOME_DIR"/*.seal)"
-expect_eq "the seal is plain text: what was vouched, the plan's digest and the log's length and digest" \
-  "seal/v2|plan=$P|plan_sum=$(cksum < "$P")|log=$L|log_len=0|log_sum=$(cksum < /dev/null | cut -d' ' -f1)" \
-  "$(paste -sd'|' - < "$S")"
-expect_regex "and its key is made beside it, for its owner alone" '^-rw-------[@+.]? .* [0-9a-f]{32}$' "$(ls -l "$HOME_DIR/key") $(cat "$HOME_DIR/key")"
-base; expect_eq "a sealed run that is unchanged verifies clean" clean "$(seal_verify "$P")"
-expect_status "and exits 0" 0 "$(seal_verify "$P" >/dev/null; echo $?)"
-road "the plan removed" "changed what=plan how=gone" 'rm "$P"'
-road "the plan renamed off its name" "changed what=plan how=gone" 'mv "$P" "${P%.plan.md}.md"'
-road "the plan edited in place" "changed what=plan how=changed" 'sed -i.bak "s/row/ROW/" "$P"'
-road "a line added to the plan" "changed what=plan how=changed" 'printf "| T9 | x |\n" >> "$P"'
-road "the log removed" "changed what=log how=gone" 'rm "$L"'
-road "the log emptied" "changed what=log how=shortened" ': > "$L"'
-road "the log's last line cut" "changed what=log how=shortened" 'sed -i.bak "\$d" "$L"'
-road "a line added to the log by hand" "changed what=log how=added" 'printf "run/v1|ev=abandon|at=d\n" >> "$L"'
-road "a byte of the log changed at its length" "changed what=log how=changed" 'sed -i.bak "s/n=2/n=9/" "$L"'
-road "the log rewritten longer" "changed what=log how=changed" 'sed -i.bak "s/n=2/n=29/" "$L"'
-seal_remove "$P"; rm -f "$L"; seal_write "$P" "$L"
-printf 'run/v1|ev=step|n=9|at=z\n' > "$L"
-expect_eq "a log made by hand where the seal had none reads added" "changed what=log how=added" "$(seal_verify "$P")"
-base; printf 'run/v1|ev=step|n=9|at=d\n' >> "$L"
-seal_write "$P" "$L"; rc=$?
-expect_status "a write with no vouch over a standing seal exits 0" 0 "$rc"
-expect_eq "and says a seal stood" stood "$SEAL_WAS"
-expect_eq "and vouches for nothing: the hand line stays caught" "changed what=log how=added" "$(seal_verify "$P")"
-put "an honest line"
-expect_eq "a later honest append does not clear it" "changed what=log how=added" "$(seal_verify "$P")"
-seal_write --vouch run "$P" "$L"; rc=$?
-expect_status "the person's word seals the run as it stands" 0 "$rc"
-expect_eq "and the run verifies clean" clean "$(seal_verify "$P")"
-base; put "an honest line"; rc=$?
-expect_status "an honest append to a sealed run exits 0" 0 "$rc"
-expect_eq "so the run verifies clean" clean "$(seal_verify "$P")"
-expect_regex "and the line carries its tag before its instant" '^run/v1\|ev=hand\|what=note\|why=an honest line\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|at=' \
-  "$(tail -n 1 "$L")"
-expect_eq "the check moved the vouched length over it" "log_len=$(wc -c < "$L" | tr -d ' ')" "$(grep -h '^log_len=' "$HOME_DIR"/w.plan.md.*.seal)"
-printf 'seal/v1\nplan=%s\nplan_sum=%s\nlog=%s\nlog_len=0\nlog_sum=%s\nstate=clean\nwhat=\nhow=\n' "$P" "$(cksum < "$P")" "$L" "$_SEAL_EMPTY" \
-  > "$(ls "$HOME_DIR"/w.plan.md.*.seal)"
-expect_eq "a seal of the earlier shape is no seal" none "$(seal_verify "$P")"
-base; printf '| T2 | new |\n' >> "$P"; seal_owe_plan "$P" "$(cksum < "$P")"
-seal_write --vouch plan "$P" "$L"; rc=$?
-expect_status "a plan write the hook admitted is vouched for" 0 "$rc"
-expect_eq "so the run verifies clean" clean "$(seal_verify "$P")"
-printf 'run/v1|ev=hand|at=f\n' >> "$L"
-seal_write --vouch plan "$P" "$L"
-expect_eq "vouching for the plan never vouches for a hand change to the log" "changed what=log how=added" "$(seal_verify "$P")"
-rm "$P"; seal_write --vouch run "$P" "$L"; rc=$?
-expect_status "a run whose plan is gone cannot be vouched for" 1 "$rc"
-expect_eq "it stays changed, plan gone" "changed what=plan how=gone" "$(seal_verify "$P")"
-expect_status "a seal that stands is seen standing" 0 "$(seal_stands "$P"; echo $?)"
-seal_remove "$P"; rc=$?
-expect_status "remove exits 0" 0 "$rc"
-expect_eq "and the run reads none" none "$(seal_verify "$P")"
-expect_status "and no seal is seen standing" 1 "$(seal_stands "$P"; echo $?)"
-base; printf 'not a seal\n' > "$(ls "$HOME_DIR"/w.plan.md.*.seal)"
-expect_status "a seal out of shape is seen as none" 1 "$(seal_stands "$P"; echo $?)"
-expect_eq "as verify reads it" none "$(seal_verify "$P")"
-expect_status "outside any repository there is no home to stand in" 2 "$(seal_stands "$SB/outside/x.plan.md"; echo $?)"
-seal_remove "$P"; rm -f "$P"
-expect_status "remove of a seal not there exits 0" 0 "$(seal_remove "$P"; echo $?)"
-seal_write "$P" "$L"; rc=$?
-expect_status "with no seal and no plan nothing is sealed" 2 "$rc"
-expect_eq "and no seal file is left" "" "$(ls "$HOME_DIR"/*.seal 2>/dev/null)"
-OP="$SB/outside/w.plan.md"; printf 'p\n' > "$OP"
-seal_write "$OP" "$SB/outside/run.log"; rc=$?
-expect_status "outside any repository nothing is sealed" 2 "$rc"
-expect_eq "and the write says there is no home" nohome "$SEAL_WAS"
-expect_eq "and verify says there is no home" nohome "$(seal_verify "$OP")"
-
-section "LOCK"
-base; printf 'run/v1|ev=step|n=9|at=d\n' >> "$L"
-mkdir "$HOME_DIR/.reap"; printf '%s\n' "$$" > "$HOME_DIR/.reap/pid"
-expect_true "a live holder's lock stands" test -d "$HOME_DIR/.reap"
-# The wait is counted in the lock's own tries, not timed: a slow machine stretches each try, never their number.
-tries=0; sleep() { tries=$((tries + 1)); command sleep "$@"; }
-S1="$(cat "$HOME_DIR"/w.plan.md.*.seal)"
-t0=$SECONDS; seal_write --vouch run "$P" "$L"; rc=$?; waited=$((SECONDS - t0))
-unset -f sleep
-expect_status "a write meets a held lock and exits 75" 75 "$rc"
-expect_true "it waited at least a second, then gave up by itself within the lock's 100 tries ($tries tries, $waited s)" \
-  test "$waited" -ge 1 -a "$tries" -ge 1 -a "$tries" -le 100
-expect_eq "and wrote nothing" "$S1" "$(cat "$HOME_DIR"/w.plan.md.*.seal)"
-out="$(seal_verify "$P")"; rc=$?
-expect_eq "verify meets it too and says busy" busy "$out"
-expect_status "with exit 75" 75 "$rc"
-sh -c 'exit 0' & dead=$!; wait "$dead"
-printf '%s\n' "$dead" > "$HOME_DIR/.reap/pid"
-seal_write --vouch run "$P" "$L"; rc=$?
-expect_status "a dead holder's lock is taken over" 0 "$rc"
-expect_eq "and the run is vouched for as it stands" clean "$(seal_verify "$P")"
-expect_false "and the lock is let go" test -d "$HOME_DIR/.reap"
-base
-for i in 1 2 3 4 5 6 7 8; do put "racer $i" & done
-wait
-expect_eq "eight appends racing each other all landed" 11 "$(wc -l < "$L" | tr -d ' ')"
-expect_eq "and the run verifies clean" clean "$(seal_verify "$P")"
-
-wrapped() {
-  { ( . "$LIB/log.sh"; eval "_sw_$(declare -f _wt_proofs_put)"; eval "_wt_proofs_put() { _sw__wt_proofs_put \"\$@\"; local r=\$?; $2; return \$r; }"
+wrapped() {  # <why> <after the log's write> [<before it>]
+  { ( . "$LIB/log.sh"; eval "_sw_$(declare -f _wt_proofs_put)"
+    eval "_wt_proofs_put() { ${3:-:}; _sw__wt_proofs_put \"\$@\"; local r=\$?; $2; return \$r; }"
     RUN_LOG="$L" log_append hand what=note "why=$1" ) >/dev/null 2>&1; } 2>/dev/null
 }
 export LIB L; export -f wrapped
 . "$(dirname "$0")/lib/wait.sh"
 section "KILLED"
-# fails-when: the tag is written in a second write after the line.
-base; wrapped "a killed writer" 'bionic_id; kill -9 "${BIONIC_ID%%.*}"'
-expect_eq "the killed appender's line is in the log" 1 "$(/usr/bin/grep -c '|why=a killed writer|' "$L")"
-expect_eq "and the next check reads clean" clean "$(seal_verify "$P")"
-section "NO-RESEAL"
-# fails-when: a line's accounting is kept in the seal's file.
-base; chmod a-w "$HOME_DIR"; put "a line the home could not take"; rc=$?; chmod u+w "$HOME_DIR"
-expect_eq "an append with the home read-only exits 0 and lands" "0|1" "$rc|$(/usr/bin/grep -c '|why=a line the home could not take|' "$L")"
-expect_eq "and the next check reads clean" clean "$(seal_verify "$P")"
+# fails-when: a line missing from the log is not put back from the copy, or the dead writer's token holds the mend off.
+base; wrapped "killed between" ':' 'bionic_id; kill -9 "${BIONIC_ID%%.*}"'
+expect_eq "a writer killed between its writes left its line in the copy alone" "0|1" \
+  "$(/usr/bin/grep -c '|why=killed between|' "$L")|$(/usr/bin/grep -c '|why=killed between|' "$(copy)")"
+reader_events "$P" >/dev/null
+expect_eq "the next read puts it back, says one line was missing, and leaves the log the copy's" "1|1|same" \
+  "$(/usr/bin/grep -c '|why=killed between|' "$L")|$(/usr/bin/grep -c '|what=log-mend|added=0|missing=1|' "$L")|$(same)"
+base; wrapped "killed after" 'bionic_id; kill -9 "${BIONIC_ID%%.*}"'
+reader_events "$P" >/dev/null
+expect_eq "one killed after both writes leaves its line in the log and nothing to mend" "1|0|same" \
+  "$(/usr/bin/grep -c '|why=killed after|' "$L")|$(mends)|$(same)"
+
+section "LOCK"
+# fails-when: a read under a held lock rewrites the log, or reads it with its hand line; or the lock is never let go.
+base; put "a tool line"; printf 'run/v1|ev=step|n=9|at=d\n' >> "$L"; held "$HOME_DIR" "$$"
+LK="$(reader_events "$P")"
+expect_contains "a read that meets a live holder's lock reads the copy" "why=a tool line|" "$LK"
+expect_absent "and not the hand line" "n=9|" "$LK"
+expect_eq "and mends nothing" "differs|0" "$(same)|$(mends)"
+sh -c 'exit 0' & dead=$!; wait "$dead"; held "$HOME_DIR" "$dead"
+reader_events "$P" >/dev/null
+expect_eq "a dead holder's lock is taken over and the log mended" "same|1" "$(same)|$(mends)"
+expect_false "and the lock is let go" test -d "$HOME_DIR/.reap"
+base; held "$HOME_DIR" "$$"; t0=$SECONDS; put "a line that waited"; rc=$?; waited=$((SECONDS - t0)); rm -rf "$HOME_DIR/.reap"
+expect_eq "an append that meets a live holder's lock exits 0 and lands in both" "0|1|same" \
+  "$rc|$(/usr/bin/grep -c 'that waited' "$L")|$(same)"
+expect_true "after waiting it out a while ($waited s)" test "$waited" -ge 1
+base
+for i in 1 2 3 4 5 6 7 8; do put "racer $i" & done
+wait
+reader_events "$P" >/dev/null
+expect_eq "eight appends racing each other all land, and a read finds the log the copy's" "11|same|0" \
+  "$(wc -l < "$L" | tr -d ' ')|$(same)|$(mends)"
+
 section "ORPHAN-CHILD"
-# fails-when: the check trusts who holds the lock.
+# fails-when: a read mends while a writer is between its two writes, so the orphan's line is put back and then written again.
 base; rm -f "$SB/orphan".*
-bash -c '( wrapped "an orphan" ": > \"$1.wrote\"; sleep 3"; : > "$1.done" ) & exit 0' _ "$SB/orphan" 2>/dev/null
-expect_true "the orphan wrote its line, its parent gone" wait_for 10 test -f "$SB/orphan.wrote"
-put "a second writer"; OC="$(seal_verify "$P")"; OD="$([ -f "$SB/orphan.done" ] && echo done || echo writing)"
-expect_eq "both lines are in the log" "1|1" "$(/usr/bin/grep -c '|why=an orphan|' "$L")|$(/usr/bin/grep -c '|why=a second writer|' "$L")"
-expect_eq "and the check made while the orphan still runs reads clean" "clean|writing" "$OC|$OD"
-expect_true "the orphan finished" wait_for 10 test -f "$SB/orphan.done"
-expect_eq "and the check after it reads clean" clean "$(seal_verify "$P")"
-section "HAND-LINE"
-# fails-when: a copied tool line is taken by its tag alone.
-base; put "a tool line"; printf 'run/v1|ev=hand|what=note|why=by hand|at=d\n' >> "$L"
-expect_eq "a line written by hand reads added" "changed what=log how=added" "$(seal_verify "$P")"
-base; put "a tool line"; tail -n 1 "$L" >> "$L"
-expect_eq "a tool line copied by hand is the same bytes, tag and all" "$(tail -n 2 "$L" | head -n 1)" "$(tail -n 1 "$L")"
-expect_regex "and carries the tool's tag" '\|seal=[0-9.]+\|' "$(tail -n 1 "$L")"
-expect_eq "and reads added" "changed what=log how=added" "$(seal_verify "$P")"
-base; put "a tool line"; seal_verify "$P" >/dev/null; tail -n 1 "$L" >> "$L"
-expect_eq "copied after the check vouched it, it reads added still" "changed what=log how=added" "$(seal_verify "$P")"
+bash -c '( wrapped "an orphan" ": > \"$1.done\"" ": > \"$1.wrote\"; sleep 8" ) & exit 0' _ "$SB/orphan" 2>/dev/null
+expect_true "the orphan wrote its copy's line, its parent gone" wait_for 10 test -f "$SB/orphan.wrote"
+put "a second writer"; OC="$(reader_events "$P")"; OD="$([ -f "$SB/orphan.done" ] && echo done || echo writing)"
+expect_contains "a read while the orphan is between its writes reads its line from the copy" "why=an orphan|" "$OC"
+expect_eq "and mends nothing while it writes" "0|writing" "$(mends)|$OD"
+expect_true "the orphan finished" wait_for 20 test -f "$SB/orphan.done"
+reader_events "$P" >/dev/null
+expect_eq "then both lines are in the log once, and it is the copy's with no line that says so" "1|1|same|0" \
+  "$(/usr/bin/grep -c '|why=an orphan|' "$L")|$(/usr/bin/grep -c '|why=a second writer|' "$L")|$(same)|$(mends)"
 
 section "CLOSE"
+# fails-when: the drop is keyed on the plan being there, or takes the copy under a live holder's lock.
 ARC="$M/.bionic/docs/plans/e/arch"; mkdir -p "$ARC"
-base; mv "$P" "$ARC/w.plan.md"
-expect_eq "a plan moved off a standing seal reads gone, the false alarm the removal comes before" "changed what=plan how=gone" "$(seal_verify "$P")"
+base; log_copy_drop "$P"; rc=$?; mv "$P" "$ARC/w.plan.md"
+expect_status "a copy dropped, then the plan moved: the drop exits 0" 0 "$rc"
+expect_eq "and no copy or record is left" "|1" "$(ls "$HOME_DIR"/w.* 2>/dev/null)|$(log_copy_of "$P"; echo $?)"
 mv "$ARC/w.plan.md" "$P"
-base; seal_remove "$P"; rc=$?; mv "$P" "$ARC/w.plan.md"
-expect_status "a seal removed, then the plan moved: the removal exits 0" 0 "$rc"
-expect_eq "and the run reads none, not changed" none "$(seal_verify "$P")"
-expect_eq "with no seal file left in the home" "" "$(ls "$HOME_DIR"/*.seal 2>/dev/null)"
+base; expect_eq "a copy's record names its plan" "0|$L" "$(log_copy_of "$P"; echo "$?|$LOG_COPY_LOG")"
+mv "$P" "$ARC/w.plan.md"; log_copy_drop "$P"; rc=$?
+expect_status "a copy whose plan is already moved is dropped by its old path" 0 "$rc"
+expect_eq "and none is left" "" "$(ls "$HOME_DIR"/w.* 2>/dev/null)"
 mv "$ARC/w.plan.md" "$P"
-base; mv "$P" "$ARC/w.plan.md"; seal_remove "$P"; rc=$?
-expect_status "a seal whose plan is already moved is removed by its old path (its directory is there)" 0 "$rc"
-expect_eq "and no seal file is left" "" "$(ls "$HOME_DIR"/*.seal 2>/dev/null)"
-mv "$ARC/w.plan.md" "$P"
-base
-mkdir "$HOME_DIR/.reap"; printf '%s\n' "$$" > "$HOME_DIR/.reap/pid"
-seal_remove "$P"; rc=$?
-expect_status "a removal that meets a held lock exits 75" 75 "$rc"
-expect_eq "and the seal is still there" 1 "$(ls "$HOME_DIR"/*.seal 2>/dev/null | wc -l | tr -d ' ')"
-sh -c 'exit 0' & dead=$!; wait "$dead"
-printf '%s\n' "$dead" > "$HOME_DIR/.reap/pid"
-seal_remove "$P"; rc=$?
-expect_status "the same removal once the holder is dead exits 0" 0 "$rc"
-expect_eq "and the seal is gone" 0 "$(ls "$HOME_DIR"/*.seal 2>/dev/null | wc -l | tr -d ' ')"
+base; held "$HOME_DIR" "$$"
+log_copy_drop "$P"; rc=$?
+expect_status "a drop that meets a held lock exits 75" 75 "$rc"
+expect_nonempty "and the copy is still there" "$(copy)"
+sh -c 'exit 0' & dead=$!; wait "$dead"; held "$HOME_DIR" "$dead"
+log_copy_drop "$P"; rc=$?
+expect_status "the same drop once the holder is dead exits 0" 0 "$rc"
+expect_eq "and the copy is gone" "" "$(copy)"
 
-section "PLAN"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 GS_HOOK="$BIONIC_HOOKS_DIR/canonical-sdlc-governing-skill.sh"
 R="$SB/proj"; mkdir -p "$R"; git -C "$R" init -q
 SID=5e4d3c2b-1a09-4876-9b5c-4d3e2f1a0b9c
-MK="$R/.bionic/tmp/engaged-$SID.state"
-unbind() { mkdir -p "${MK%/*}"; printf 'plan=none\nengaged_at=2026-09-04T00:00:00Z\n' > "$MK"; }
-unbind
-RP="$R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
-plan_fixture "$RP" task "| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |" >/dev/null
-RP="$(cd "${RP%/*}" && pwd -P)/${RP##*/}"
-BODY="$(cat "$RP")
-| a line the orchestrator wrote |"
-NP="${RP%/*}/wave-02-fixture.plan.md"
-plan_fixture "$NP" task "| T1 | 4 | build | another build | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |" >/dev/null
-NBODY="$(cat "$NP")"; rm "$NP"
 drive() {
   local in
   in=$(jq -n --arg s "$SID" --arg c "$R" --arg e "$1" --arg t "$2" --argjson i "$3" \
@@ -287,96 +180,6 @@ drive() {
   HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" bash "$GS_HOOK" <<< "$in" > /dev/null 2> "$SB/hook.err" || HOOK_RC=$?
   HOOK_ERR="$(cat "$SB/hook.err")"
 }
-edit_input() { jq -n --arg p "$RP" --arg o "$1" --arg n "$2" '{file_path:$p, old_string:$o, new_string:$n, replace_all:false}'; }
-apply_edit() { local b n="$2"; b="$(cat "$RP")"; printf '%s\n' "${b/"$1"/$n}" > "$RP"; }
-seal_bytes() { cat "$R/.git/bionic-seal/"*.seal 2>/dev/null; }
-
-after_arm_runs_for() {
-  jq -r --arg t "$1" '[.hooks.PostToolUse[]? | select(any(.hooks[]?; .command | test("canonical-sdlc-governing-skill")))
-    | .matcher | select(. as $m | $t | test("^(" + $m + ")$"))] | if length > 0 then "yes" else "no" end' \
-    "$BIONIC_HOOKS_DIR/hooks.json"
-}
-expect_eq "hooks.json runs the write hook's after-arm for Write" yes "$(after_arm_runs_for Write)"
-expect_eq "and for Edit" yes "$(after_arm_runs_for Edit)"
-expect_eq "and not for Read" no "$(after_arm_runs_for Read)"
-
-WN=$(jq -n --arg p "$NP" --arg c "$NBODY" '{file_path:$p, content:$c}')
-drive PreToolUse Write "$WN"
-expect_status "the before-arm admits a new plan's first Write" 0 "$HOOK_RC"
-printf '%s\n' "$NBODY" > "$NP"
-drive PostToolUse Write "$WN" '{"type":"create"}'
-expect_status "its after-arm exits 0" 0 "$HOOK_RC"
-expect_eq "the Write that creates a plan binds the session" "plan=$NP" "$(head -1 "$MK")"
-expect_eq "and seals the plan as written" "plan_sum=$(cksum < "$NP")" \
-  "$(grep -h '^plan_sum=' "$R/.git/bionic-seal/${NP##*/}".*.seal 2>/dev/null)"
-expect_regex "the bind's event is in the log" '^run/v1\|ev=bind\|' "$(/usr/bin/grep '^run/v1|ev=bind|' "$(plan_fixture_log "$NP")")"
-expect_eq "and is sealed by the appender with the run, which verifies clean" clean "$(seal_verify "$NP")"
-seal_remove "$NP"; unbind
-
-seal_remove "$RP"
-expect_eq "the planted run's seal is lifted" none "$(seal_verify "$RP")"
-WI=$(jq -n --arg p "$RP" --arg c "$BODY" '{file_path:$p, content:$c}')
-drive PreToolUse Write "$WI"
-expect_status "the before-arm admits a Write over the plan" 0 "$HOOK_RC"
-expect_eq "and seals nothing at its admit" none "$(seal_verify "$RP")"
-printf '%s\n' "$BODY" > "$RP"
-drive PostToolUse Write "$WI" '{"type":"update"}'
-expect_status "the after-arm of the Write exits 0" 0 "$HOOK_RC"
-expect_eq "an admitted Write leaves the plan sealed clean" clean "$(seal_verify "$RP")"
-
-SUM0="$(cksum < "$RP")"
-EI="$(edit_input "the first build" "the first build, edited")"
-drive PreToolUse Edit "$EI"
-expect_status "the before-arm admits an Edit of the plan" 0 "$HOOK_RC"
-apply_edit "the first build" "the first build, edited"
-expect_ne "the Edit changed the plan's bytes" "$SUM0" "$(cksum < "$RP")"
-drive PostToolUse Edit "$EI" '{"filePath":"x"}'
-expect_status "the after-arm of the Edit exits 0" 0 "$HOOK_RC"
-expect_eq "an admitted Write then an admitted Edit leave the plan sealed clean" clean "$(seal_verify "$RP")"
-expect_eq "an Edit seals and does not bind" "plan=none" "$(head -1 "$MK")"
-expect_empty "and says nothing" "$HOOK_ERR"
-
-S1="$(seal_bytes)"
-DI="$(edit_input "governing-skill: canonical-sdlc" "")"
-drive PreToolUse Edit "$DI"
-expect_status "the before-arm denies an Edit that drops the governing skill" 2 "$HOOK_RC"
-expect_nonempty "the seal stands before the denied Edit" "$S1"
-expect_eq "a denied Edit with no after-arm leaves the seal as it was" "$S1" "$(seal_bytes)"
-expect_eq "and the plan verifies clean" clean "$(seal_verify "$RP")"
-
-EI2="$(edit_input "the first build, edited" "a build the tool never wrote")"
-drive PreToolUse Edit "$EI2"
-expect_status "the before-arm admits an Edit whose tool then never runs" 0 "$HOOK_RC"
-expect_eq "an admitted Edit that never ran leaves the seal as it was" "$S1" "$(seal_bytes)"
-expect_eq "and the plan verifies clean" clean "$(seal_verify "$RP")"
-
-AI="$(edit_input "the first build, edited" "the first build, edited by an agent")"
-drive PreToolUse Edit "$AI" "" a1b2c3
-apply_edit "the first build, edited" "the first build, edited by an agent"
-drive PostToolUse Edit "$AI" '{"filePath":"x"}' a1b2c3
-expect_eq "a dispatched agent's admitted Edit is sealed too" clean "$(seal_verify "$RP")"
-WU=$(jq -n --arg p "$RP" --arg c "$(cat "$RP")
-| note |
-" '{file_path:$p, content:$c}')
-drive PreToolUse Write "$WU" "" a1b2c3
-jq -j .content <<< "$WU" > "$RP"
-drive PostToolUse Write "$WU" '{"type":"update"}' a1b2c3
-expect_eq "an agent's Write over the plan is sealed" clean "$(seal_verify "$RP")"
-expect_eq "and moves no binding" "plan=none" "$(head -1 "$MK")"
-
-mkdir -p "$R/.git/bionic-seal/.reap"; printf '%s\n' "$$" > "$R/.git/bionic-seal/.reap/pid"
-S2="$(seal_bytes)"
-LI="$(edit_input "| note |" "| note, under a held lock |")"; drive PreToolUse Edit "$LI"
-apply_edit "| note |" "| note, under a held lock |"
-drive PostToolUse Edit "$LI" '{"filePath":"x"}'
-expect_status "an after-arm whose seal meets a held lock still exits 0" 0 "$HOOK_RC"
-expect_contains "and says the plan is not sealed" "not sealed" "$HOOK_ERR"
-expect_eq "and the seal is as it was" "$S2" "$(seal_bytes)"
-rm -rf "$R/.git/bionic-seal/.reap"
-expect_eq "so its plan is owed beside the seal, and verifies clean" clean "$(seal_verify "$RP")"
-printf '| hand |\n' >> "$RP"
-expect_eq "and a hand edit after it is caught" "changed what=plan how=changed" "$(seal_verify "$RP")"
-
 . "$(dirname "$0")/lib/bound-marker.sh"
 G="$SB/gate"
 world() {
@@ -533,8 +336,6 @@ shut() {
 }
 shut engaged
 shut unengaged
-section "CARD-VOUCH"
-. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"
 CFG="$SB/cfg/projects/$(printf '%s' "$G" | sed 's/[^a-zA-Z0-9]/-/g')"; FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
 typed() {
   local s="$1" t; shift; mkdir -p "$CFG"; printf 'cwd=%s\n' "$G" > "$G/.bionic/tmp/loaded-$s.state"
@@ -542,17 +343,22 @@ typed() {
 }
 poke() { PRC=0; (cd "$G" && HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
-card() { (cd "$G" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$GP") >/dev/null 2>&1; }
-at3() { world 3; _SEAL_KEY=""; sed -i.bak '/ev=approval/d' "$GL"; seal_fixture "$GP" "$GL"; git -C "$G" config user.name T; typed "$SID" approved; }
-ED='printf "| T9 | x |\n" >> "$GP"'
-at3; card; eval "$ED"; poke approve plan approved
-expect_eq "a plan changed since its card: refused, nothing appended" "1|0" "$PRC|$(/usr/bin/grep -c 'ev=approval' "$GL")"
-expect_contains "the card asked again" "card.sh step3" "$(cat "$SB/poke.out")"
-card; poke approve plan approved; expect_eq "drawn again, approved and vouched" "0|clean" "$PRC|$(seal_verify "$GP")"
-at3; eval "$ED"; card; poke approve plan approved; gate "git commit -m x"
-expect_eq "a plan the shell wrote, carded and approved: the commit check reads it clean" "0|clean|$OWED" "$PRC|$(seal_verify "$GP")|$GLINE"
-section "AFTER"
-eval "$ED"; expect_eq "changed after its approval" "changed what=plan how=changed" "$(seal_verify "$GP")"
+section "HAND-LINE"
+# fails-when: the mend is not called where the readers start, so publish reads an approval written by hand.
+hl_world() { world 8; perl -0pi -e 's/^(working-branch: .*)$/$1\nintegration-branch: main/m' "$GP"; }
+hl_approve() { printf 'run/v1|ev=approval|key=release|by=%s|head=%s|said=approved|at=2026-10-05T00:00:00Z\n' "$1" "$(git -C "$G" rev-parse HEAD)"; }
+hl_world; HL_WHY="no approved: release line names a head"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$(git -C "$G" rev-parse HEAD)"
+poke publish
+expect_contains "control: a release approval its writer wrote passes publish's consent, which then stops further on" "REFUSED" "$(cat "$SB/poke.out")"
+expect_absent "…and not for want of an approval" "$HL_WHY" "$(cat "$SB/poke.out")"
+hl_world; hl_approve intruder >> "$GL"
+poke publish
+expect_eq "an approval written by hand: publish refuses for no release approval" "1|1" "$PRC|$(/usr/bin/grep -c "$HL_WHY" "$SB/poke.out")"
+expect_contains "the hand line is kept beside the log" "by=intruder|" "$(cat "$GL.hand" 2>/dev/null)"
+expect_eq "and the log holds it no more, with one line that says one was added" "0|1" \
+  "$(/usr/bin/grep -c 'by=intruder' "$GL")|$(/usr/bin/grep -c '|ev=hand|what=log-mend|added=1|missing=0|' "$GL")"
+expect_contains "which the hands list names" "what=log-mend" "$(bash -c '. "$1/reader.sh" && reader_q_hands "$2"' _ "$LIB" "$GP")"
 
 section "END"
 # fails-when: `end` skips the typed-words check, so words nobody typed end the run; or it writes no hand line, so the hands list never shows the end.
@@ -572,13 +378,14 @@ world 5; typed "$SID" 'stop this run here'; poke end '  '
 expect_eq "END-5 blank words are the usage error (exit 2) and the run stays open" "2|open" "$PRC|$(en_state)"
 
 section "HONEST"
+same_g() { cmp -s "$GL" "$(ls "$G/.git/bionic-seal/"*.log 2>/dev/null | head -1)" && echo same || echo differs; }
 CO="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; . "$(dirname "$0")/lib/regression-fixture.sh"
   . "$(dirname "$0")/lib/roster-row.sh"; . "$(dirname "$0")/close-out.prelude.sh"
   PS="$(mk_fixture honest)"; advance_to "$PS" 8; rm -f "$PS/$EPIC_REL"; run_close "$PS" run
-  printf "%s|%s|%s" "$CO_RC" "$(. "$REPO_ROOT/payload/scripts/lib/seal.sh"; seal_verify "$PS/$PLAN_REL")" "$(gate_rc "$PS")"' \
+  printf "%s|%s|%s" "$CO_RC" "$(. "$REPO_ROOT/payload/scripts/lib/log.sh"; log_copy_of "$PS/$PLAN_REL" && echo stands || echo none)" "$(gate_rc "$PS")"' \
   "$BIONIC_SCRIPTS_DIR/tests/honest" 2>/dev/null)"
-expect_eq "close-out's archive: the close exits 0, no seal reads the archived plan gone, and a commit is admitted" "0|none|0" "$CO"
-hold() { mkdir -p "$G/.git/bionic-seal/.reap"; printf '%s\n' "$$" > "$G/.git/bionic-seal/.reap/pid"; }
+expect_eq "close-out's archive: the close exits 0, no copy names the archived plan, and a commit is admitted" "0|none|0" "$CO"
+hold() { held "$G/.git/bionic-seal" "$$"; }
 free() { rm -rf "$G/.git/bionic-seal/.reap"; }
 engage_as() { jq -nc --arg s "$1" --arg c "$G" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Skill",
   tool_input:{skill:"bionic:canonical-sdlc"}}' | (cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$1" CLAUDE_PROJECT_DIR= \
@@ -586,24 +393,26 @@ engage_as() { jq -nc --arg s "$1" --arg c "$G" '{session_id:$s, cwd:$c, hook_eve
 t1md() { printf 'cat > %q <<X\n# T1: the build\nX\n' "${GL%/*}/T1.md"; }
 SID0="$SID"; ADMIT=""
 while IFS="|" read -r label rc first act <&3; do
-  SID="$SID0"; world; eval "$act"; gate "git commit -m x"
-  expect_eq "$label: the run verifies clean" clean "$(seal_verify "$GP")"
-  expect_eq "$label: and the commit is judged by the step, not refused for a change" "$rc|${!first}" "$GRC|$GLINE"
+  SID="$SID0"; world; eval "$act"; gate "git commit -m x"; reader_events "$GP" >/dev/null
+  expect_eq "$label: the log is the copy's, with no line that says it was mended" "same|0" "$(same_g)|$(/usr/bin/grep -c '|what=log-mend|' "$GL")"
+  expect_eq "$label: and the commit is judged by the step" "$rc|${!first}" "$GRC|$GLINE"
 done 3<<'ROWS'
 the bind verb|2|OWED|poke bind "$GP"
 a new session id engaging, as after a clear|2|OWED|engage_as 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
 the step verb's move down to 4|0|ADMIT|poke current 4
 step 8's wipe of the state folder|2|OWED|rm -rf "$G/.bionic/tmp/"*
-an honest append that met a held lock|2|OWED|hold; put "an honest line" "$GL"; free; HL="$(/usr/bin/grep -c "why=an honest line|" "$GL")"
+an honest append that met a held lock|2|OWED|hold; ( sleep 1; free ) & put "an honest line" "$GL"; wait; HL="$(/usr/bin/grep -c "why=an honest line|" "$GL")"
 a writer's record written into the record folder|2|OWED|gate "$(t1md)"; HD="$GRC"; eval "$(t1md)"
 ROWS
 SID="$SID0"
 expect_eq "the held append's line is in the log, and the record's heredoc was admitted and written" "1|0|# T1: the build" \
   "${HL:-}|${HD:-}|$(head -1 "${GL%/*}/T1.md" 2>/dev/null)"
-world; hold; put "an honest line" "$GL"; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"; free
-expect_eq "a hand line beside an honest append that met the lock reads added" "changed what=log how=added" "$(seal_verify "$GP")"
-world; hold; put "an honest line" "$GL"; free; put "the next" "$GL"; tail -2 "$GL" | head -1 >> "$GL"
-expect_eq "the honest line's bytes appended again by hand once paid read added" "changed what=log how=added" "$(seal_verify "$GP")"
+world; hold; ( sleep 1; free ) & put "an honest line" "$GL"; wait; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"; reader_events "$GP" >/dev/null
+expect_eq "a hand line beside an honest append that met the lock is moved aside" "0|1|1|same" \
+  "$(/usr/bin/grep -c '|n=9|' "$GL")|$(/usr/bin/grep -c '|n=9|' "$GL.hand")|$(/usr/bin/grep -c 'why=an honest line|' "$GL")|$(same_g)"
+world; put "an honest line" "$GL"; put "the next" "$GL"; tail -2 "$GL" | head -1 >> "$GL"; reader_events "$GP" >/dev/null
+expect_eq "the honest line's bytes appended again by hand are moved aside, the first kept" "1|1|same" \
+  "$(/usr/bin/grep -c 'why=an honest line|' "$GL")|$(/usr/bin/grep -c '|what=log-mend|added=1|' "$GL")|$(same_g)"
 
 section "JUDGED"
 # fails-when: a kept-facts line by hand admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.

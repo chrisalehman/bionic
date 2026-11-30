@@ -246,18 +246,18 @@ SM_SEEN="$( cd "$SM_DIR/proj" && env TMPDIR="$SM_DIR/tmp" HOME="$SM_DIR/home" BI
     _proof_facts "$2" >/dev/null; _proof_facts "$2" >/dev/null
     RUN_LOG="$l" LOG_AT=2026-10-06T12:30:00Z log_append handoff path=probe-own >/dev/null 2>&1 || exit 3
     a="$(_proof_facts "$2" | grep -c "|path=probe-own|")"
-    printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:31:00Z\n" >> "$l"
+    env -u BIONIC_HELD RUN_LOG="$l" LOG_AT=2026-10-06T12:31:00Z bash -c ". \"\$1/log.sh\" && log_append handoff path=probe-out" _ "$1" >/dev/null 2>&1 || exit 4
     b="$(_proof_facts "$2" | grep -c "|path=probe-out|")"
     c="$(_PROOF_FRESH=1; _proof_facts "$2" >/dev/null; _proof_facts "$2" | grep -c "|path=probe-out|")"
     proof_hold_end; echo "$a $b $c"' _ "$SC_LIB" "$SM_DIR/proj/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md" 2>&1 )"
 sm_probe() { awk -v k="$1" -v f="${2:-}" '$1 == k && (f == "" || $2 == f) { n++ } END { print n + 0 }' "$SM_DIR/count"; }
 expect_eq "SUM-0 the probe's asks read the command's own append, not an outside line before a judgment, and that line at one" \
   "1 0 1" "$SM_SEEN"
-# The copy's run has no seal standing where it now lies, so the append seals it and writes the seal's own line too.
-expect_eq "SUM-0 …it appended (its line and the seal's) and entered one judgment (the counters proved)" "yes 1" \
+# The world was copied, so its log has no copy where it now lies: the append makes one and writes its own line too.
+expect_eq "SUM-0 …it appended (its line and the copy's) and entered one judgment (the counters proved)" "yes 1" \
   "$([ "$(sm_probe append)" -ge 1 ] && echo yes) $(sm_probe judge)"
 expect_eq "SUM-0 …and its asks summed the log three times: at its start, after its appends, at the judgment's entry" 3 "$(sm_probe sum _proof_facts)"
-# The seal's line is written inside the probe's append, so the outer append's fold is not carried and the ask folds.
+# The copy's line is written inside the probe's append, so the outer append's fold is not carried and the ask folds.
 expect_eq "SUM-0 …and each of its two appends summed it before and after its write" 4 "$(sm_probe sum _proof_own)"
 for SC_SIZE in n 2n; do
   for SC_C in $SC_CMDS; do
@@ -291,7 +291,7 @@ rs_probe() {
       same) LC_ALL=C sed "s/|path=/|patx=/" "$l" > "$l.x" && cat "$l.x" > "$l" && own 1 ;;
       other) printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$l" && own 1 ;;
       between) eval "rs_put_$(declare -f _log_put_line)"
-        _log_put_line() { printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$1"; rs_put__log_put_line "$@"; }
+        _log_put_line() { [ -n "${RS_ONCE:-}" ] || { RS_ONCE=1; printf "run/v1|ev=handoff|path=probe-out|at=2026-10-06T12:39:00Z\n" >> "$1"; }; rs_put__log_put_line "$@"; }
         own 1 ;;
     esac
     _proof_facts "$2" >/dev/null || exit 5
@@ -319,8 +319,8 @@ seal_fixture "$SA_P" "$SA_L"
 SA_RC="$(cd "$SA_DIR/proj" && env TMPDIR="$SA_DIR/tmp" HOME="$SA_DIR/home" bash -c '. "$1/log.sh" || exit 2; PATH="$2"; hash -r
   RUN_LOG="$3" LOG_AT=2026-10-06T12:30:00Z log_append handoff path=probe-append >/dev/null 2>&1; echo "$?"' _ "$SC_LIB" "$SA_DIR/stand" "$SA_L")"
 SA_N="$(awk 'END { print NR }' "$SA_DIR/starts")"
-expect_eq "APPEND-0 the probe's append exits 0, its line lands, and the run reads clean" "0|1|clean" \
-  "$SA_RC|$(/usr/bin/grep -c '|path=probe-append|' "$SA_L")|$(bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$SC_LIB" "$SA_P")"
+expect_eq "APPEND-0 the probe's append exits 0, its line lands, and the log is the tool's copy" "0|1|same" \
+  "$SA_RC|$(/usr/bin/grep -c '|path=probe-append|' "$SA_L")|$(bash -c '. "$1/log.sh" && _log_copy_place "$2" && cmp -s "$_LC_COPY" "$2" && echo same' _ "$SC_LIB" "$SA_L")"
 expect_true "APPEND-1 the stand-ins counted its starts ($SA_N: $(sort "$SA_DIR/starts" | uniq -c | awk '{ printf "%s%s×%s", (NR > 1 ? " " : ""), $2, $1 }'))" test "$SA_N" -gt 0
 expect_true "APPEND-2 the append starts at most $SA_CEILING programs ($SA_N)" test "$SA_N" -le "$SA_CEILING"
 
@@ -379,7 +379,8 @@ SL_ROOTS="$(awk '/^(_proof_facts|_proof_facts_held|proof_step_held)\(\)/ { p = 1
   | grep -oE '(^|[^A-Za-z0-9_])reader_[a-z_]+' | sed 's/^[^r]*//' | sort -u | tr '\n' ' ')"
 SL_REACH="$(dk_reach "$SC_LIB" $SL_ROOTS)"
 expect_contains "LIBS-7 the folds' reader code names the fold, its loader and the place's questions" "reader_facts reader_fold_load reader_log reader_log_stamp reader_q_approved" "$SL_ROOTS"
-expect_contains "LIBS-8 the measure from them reaches the reader and the field reader its questions run" "fields.sh plan-read.sh reader.sh" "$SL_REACH"
+expect_eq "LIBS-8 the measure from them reaches the reader and the field reader its questions run" "fields.sh plan-read.sh reader.sh " \
+  "$(for f in fields.sh plan-read.sh reader.sh; do printf ' %s ' $SL_REACH | /usr/bin/grep -qF " $f " && printf '%s ' "$f"; done)"
 SL_KEY="$(bash -c '. "$1/proof.sh" && printf "%s\n" $_PROOF_FACTS_LIBS' _ "$SC_LIB" 2>/dev/null | sort | tr '\n' ' ')"
 expect_eq "LIBS-9 the facts key sums every library the folds' reader code can read (key: $SL_KEY)" "" \
   "$(for l in $SL_REACH; do case " $SL_KEY" in (*" $l "*) ;; (*) printf '%s ' "$l" ;; esac; done)"
@@ -729,7 +730,7 @@ expect_eq "DK-5 D, whose fields.sh is one line apart, computes its own answer in
 DK_REACH="$(dk_reach "$SC_LIB")"
 expect_contains "DK-6 the measure reaches the deriving libraries themselves" "fields.sh line.sh" "$DK_REACH"
 expect_eq "DK-7 the key sums every library a derivation's code can read, the reader's and its own, and no other" "$DK_REACH" \
-  "$(bash -c '. "$1/proof.sh" && printf "%s\n" $_PROOF_FACTS_LIBS ${_PROOF_DERIVE_LIBS:-proof.sh units.sh}' _ "$SC_LIB" 2>/dev/null | sort | tr '\n' ' ')"
+  "$(bash -c '. "$1/proof.sh" && printf "%s\n" $_PROOF_FACTS_LIBS ${_PROOF_DERIVE_LIBS:-proof.sh units.sh}' _ "$SC_LIB" 2>/dev/null | sort -u | tr '\n' ' ')"
 
 section "§ASK: inside a held command a proof question starts no program once its facts have been asked"
 # fails-when: a question of the proof library (the newest proof of a kind, its line or evidence=, the check fact at a

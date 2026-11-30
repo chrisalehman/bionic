@@ -1306,7 +1306,7 @@ _proof_count_fresh() { [ "${_PROOF_FRESH:-}" = 1 ] || return 0; _proof_count jud
 _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/reader.sh is loaded
 
 # The files a fold depends on: every library the reader code of a kept fold can read, then the run's log.
-_PROOF_FACTS_LIBS="reader.sh plan-read.sh log.sh line.sh fields.sh"
+_PROOF_FACTS_LIBS="reader.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
 _PROOF_FACTS_LAYOUT="facts+findings+inherited"   # the kept fold's layout, named last in every key
 _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
 # The kept file is served as the run's proofs under a key anyone can compute, so it lives only in a directory this

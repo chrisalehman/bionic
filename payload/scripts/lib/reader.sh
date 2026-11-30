@@ -78,13 +78,14 @@ reader_log_stamp() (  # <log> -> its `cksum` less stop events; 2 unreadable
     [ "$?" -le 1 ]; } | cksum || exit 2
 )
 
-# A run is its log: a plan with no log has no event.
+# A run is its log, mended first (lib/log.sh log_mend); no log, no event.
 reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   local log
   [ -f "${1:-}" ] || return 2
   log="$(reader_log "$1")" || return 2
-  [ ! -f "$log" ] || cat "$log"
+  LOG_READ="$log"; ! bionic_need log.sh log_mend || log_mend "$log"
+  [ ! -f "$LOG_READ" ] || cat "$LOG_READ"
 }
 
 reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> the standing facts

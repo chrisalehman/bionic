@@ -989,7 +989,7 @@ section "§STEP0: card.sh step0 renders the configuration card in the 1.20.0 sha
   printf 'walk: exempt\ndesign-interview: true\nmodel_plan: orchestrator=claude-fable-5-1\nseed: ideas/seed.md\n---\n'
   printf '# plan\n\n## Goal\n\nConfigure the fixture run, and nothing else.\n'
 } > "$PFC"
-rm -f "$RFC/.bionic/tmp/owed-$SID.state" "$FC_REC/run.log"
+rm -f "$RFC/.bionic/tmp/owed-$SID.state" "$FC_REC/run.log"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "$FC_LIB" "$PFC"
 bind_marker "$RFC" "$PFC"
 fc_card step0
 expect_eq "STEP0-1 AC-20.1 card.sh step0 <plan> exits 0, nothing on stderr, under the card's title" \
