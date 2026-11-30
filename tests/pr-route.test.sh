@@ -31,9 +31,6 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-. "$(dirname "$0")/lib/rehearsal.sh"
-[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
 section "§CONSENT: publish checks the release approval at the working head before any network"

@@ -25,11 +25,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-CR_LOADED=0
-# shellcheck source=/dev/null
-. "$(dirname "$0")/lib/rehearsal.sh" && CR_LOADED=1
-[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/close-replay.prelude.sh"
 
 CR_DIR=""; CR_ROOT="$CR_DIR/project"; CR_LOG="$CR_DIR/rehearsal.log"

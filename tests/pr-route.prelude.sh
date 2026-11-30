@@ -1,5 +1,8 @@
 # tests/pr-route.prelude.sh — the fixture and the helpers pr-route.test.sh and pr-route-2.test.sh both call, sourced
-# by each after tests/lib/rehearsal.sh and tests/lib/world.sh. Not a suite.
+# by each after tests/lib/assert.sh, with the rehearsal and world libraries they build on. Not a suite.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+. "$(dirname "$0")/lib/rehearsal.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/rehearsal.sh" >&2; exit 1; }
+[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/world.sh" >&2; exit 1; }
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 PRR_URL1="https://example.invalid/pull/1"

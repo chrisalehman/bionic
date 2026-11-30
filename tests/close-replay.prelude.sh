@@ -1,5 +1,11 @@
 # tests/close-replay.prelude.sh — the readers of a rehearsal's log that close-replay.test.sh and
-# close-replay-single.test.sh both call, sourced by each after tests/lib/rehearsal.sh. Not a suite.
+# close-replay-single.test.sh both call, and the rehearsal and world they read through, sourced by each after
+# tests/lib/assert.sh. Not a suite. CR_LOADED says whether tests/lib/rehearsal.sh loaded; each suite reports it.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+CR_LOADED=0
+# shellcheck source=/dev/null
+. "$(dirname "$0")/lib/rehearsal.sh" && CR_LOADED=1
+[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh" || { echo "close-replay.prelude.sh: cannot load tests/lib/world.sh" >&2; exit 1; }
 cr_names() {
   awk 'function out() { if (nm != "") print rc "|" nm; nm = ""; rc = "" }
     /^\$ / { out(); t = ""; v = ""

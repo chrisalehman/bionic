@@ -42,8 +42,6 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-. "$(dirname "$0")/lib/seal-fixture.sh"
 
 POKER="${SITREP_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/sitrep.prelude.sh"

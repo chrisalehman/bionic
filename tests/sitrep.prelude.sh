@@ -1,5 +1,7 @@
 # tests/sitrep.prelude.sh — the world and the helpers sitrep.test.sh and sitrep-2.test.sh both call, sourced by each
-# after its loads and its POKER. Not a suite.
+# after tests/lib/assert.sh and its POKER. Not a suite.
+. "$(dirname "$0")/lib/plan-fixture.sh" || { echo "sitrep.prelude.sh: cannot load tests/lib/plan-fixture.sh" >&2; exit 1; }
+. "$(dirname "$0")/lib/seal-fixture.sh" || { echo "sitrep.prelude.sh: cannot load tests/lib/seal-fixture.sh" >&2; exit 1; }
 TMPROOT="$(mktemp -d)"
 cleanup() { chmod -R u+rwX "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"; }
 trap cleanup EXIT

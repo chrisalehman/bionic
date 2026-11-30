@@ -19,9 +19,6 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
-. "$(dirname "$0")/lib/rehearsal.sh"
-[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
 section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and says once which rows are out (AC-8.1, AC-8.2)"
