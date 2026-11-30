@@ -250,7 +250,6 @@ q_gate "$REPO" ret-unbound bionic:reviewer "$(q_brief ret-unbound 'Questions: st
 expect_eq "RET with no bound plan: bionic:reviewer is refused too" "deny" "$GATE_VERDICT"
 REPO=$(q_unbound rret-nq)
 q_gate "$REPO" ret-nq bionic:reviewer "$(q_brief ret-nq '')"
-# A bare `reviewer` is not the plugin's role (a consumer's own agent of that name may exist): untouched.
 REPO=$(make_repo rret-bare yes); write_attestation "$REPO" "$SID_A"
 q_gate "$REPO" ret-bare reviewer "$(q_brief ret-bare '')"
 expect_absent "RET a bare 'reviewer' is not the retired plugin role" "is retired" "$GATE_ERR"
@@ -343,7 +342,6 @@ expect_status "RC4 …and the decoy was not appended to" "untouched" "$(cat "$DE
 
 # --- RC5: THE DEADLINE. The wall waits two seconds past its deadline inside the row's build.
 RC5_GATE="$(rc_plant "$RC_ROOT/slow" slow)"
-# the copy carries the short deadline and the shipped hook is not the one edited (the sed took, and only in the copy)
 expect_eq "RC5 precondition: the slow copy's deadline is the short one" "$RC_DEADLINE" \
   "$(sed -n 's/^DP_DEADLINE_S=\([0-9][0-9]*\).*/\1/p' "$RC5_GATE" | head -1)"
 expect_eq "RC5 …and the shipped hook still names its own" "$RC_SHIPPED_DEADLINE" \
