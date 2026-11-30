@@ -2,7 +2,7 @@
 # tests/farm-out-reminder.test.sh — hooks/farm-out-reminder.sh's wall answers on STDOUT as JSON, never exit 2.
 #   tier 1  a suite/build/install-class command on the main thread DENIES (`permissionDecision = "deny"`, exit 0).
 #   tier 2  a production-shaped command NUDGES with `additionalContext`, once per (session, class).
-#   silence a non-Bash payload, a subagent, a session that never engaged, a non-JSON payload.
+#   silence a non-Bash payload, a subagent, a session that never engaged; nothing to read refuses (exit 2).
 # Hermetic: HOME and BIONIC_PLUGINS_DIR sit inside a mktemp'd sandbox; session ids and commands are synthesized.
 
 set -uo pipefail
@@ -76,7 +76,7 @@ ENGAGED="$(mk_repo engaged yes)"
 PLAIN="$(mk_repo plain no)"
 ok "fixtures built: $ENGAGED and $PLAIN"
 
-section "1 — the four silences: this wall has nothing to say"
+section "1 — the silences, and nothing to read"
 
 run_hook "$(mk_payload "$ENGAGED" 'bash tests/run.sh' Read)"
 expect_status "1a: a non-Bash payload exits 0" 0 "$ST"
@@ -92,15 +92,17 @@ run_hook "$(mk_payload "$ENGAGED" '')"
 expect_status "1c: an empty command exits 0" 0 "$ST"
 expect_empty "1c: …silently" "$OUT$ERR"
 
-# Not JSON at all: `_jq` answers empty for every field, so the `.tool_name` arm carries it. Fail-open and silent.
+# Nothing to read is refused, since the engaged session is known from the environment and the project alone.
+EXTRA_ENV="CLAUDE_PROJECT_DIR=$ENGAGED"
 run_hook 'this is not json at all {'
-expect_status "1d: a malformed payload exits 0" 0 "$ST"
+expect_status "1d: a malformed payload in the engaged project exits 2" 2 "$ST"
 expect_empty "1d: …writing nothing to stdout" "$OUT"
-expect_empty "1d: …and nothing to stderr" "$ERR"
+expect_contains "1d: …and saying it had nothing to read" "nothing to read" "$ERR"
 
 run_hook ''
-expect_status "1e: an empty payload exits 0" 0 "$ST"
-expect_empty "1e: …silently" "$OUT$ERR"
+expect_status "1e: an empty payload in the engaged project exits 2" 2 "$ST"
+expect_contains "1e: …saying it had nothing to read" "nothing to read" "$ERR"
+EXTRA_ENV=""
 
 section "2 — the bystander session: nothing applies until bionic is triggered"
 
