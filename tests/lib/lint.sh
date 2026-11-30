@@ -11,6 +11,8 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
+#   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
+#             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
 
 set -uo pipefail
 
@@ -574,12 +576,49 @@ lint_onehome() {
     "$LINT_TMP/onehome.err" -
 }
 
+# lint_share -> `<executable> <comment>` for the shell text on stdin, counted as release-check.sh's ratio_count counts a code file
+lint_share() {
+  LC_ALL=C awk '
+    { s = $0; gsub(/[[:space:]]/, "", s); tot += length(s)
+      whole = (FNR == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
+  '"$_LINE_LEX_AWK"'
+    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
+    END { printf "%d %d\n", tot - cm, cm }'
+}
+
+# A tree that holds no lexer (payload/scripts/lib/line.sh) or stands at no merge judges nothing; the base is the merge's first parent.
+lint_comment() {
+  local root="$1" p n=0 cur old x m x0 m0
+  [ -f "$root/payload/scripts/lib/line.sh" ] || return 0
+  git -C "$root" rev-parse --verify -q 'HEAD^2' >/dev/null 2>&1 || return 0
+  while IFS= read -r p; do
+    case "$p" in (tests/*) continue ;; (*.sh) ;; (*) continue ;; esac
+    [ -f "$root/$p" ] && n=$((n + 1))
+  done < "$2"
+  [ "$n" -gt 0 ] || return 0
+  (
+    set +u
+    # shellcheck source=/dev/null
+    . "$root/payload/scripts/lib/line.sh" >/dev/null 2>&1
+    [ -n "${_LINE_LEX_AWK:-}" ] || { echo "lint.sh: COMMENT counts comments by payload/scripts/lib/line.sh's lexer, which $root does not define" >&2; exit 2; }
+    while IFS= read -r p; do
+      case "$p" in (tests/*) continue ;; (*.sh) ;; (*) continue ;; esac
+      [ -f "$root/$p" ] || continue
+      cur="$(lint_share < "$root/$p")"; old="$(git -C "$root" show "HEAD^1:$p" 2>/dev/null | lint_share)"
+      x="${cur% *}"; m="${cur#* }"; x0="${old% *}"; m0="${old#* }"
+      [ "$m" -gt $((x / 3)) ] || continue
+      if [ "$m0" -gt 0 ]; then [ $((m * x0)) -gt $((m0 * x)) ] || continue; fi
+      echo "COMMENT $p $m/$x over a third and above its base's $m0/$x0"
+    done < "$2"
+  )
+}
+
 lint_main() {  # <root> [<path>...] -> the hits; 0 none · 1 hits · 2 a check could not run
   local root c out hits="" rc=0
   root="$(cd "${1:-}" 2>/dev/null && pwd -P)" || { echo "lint.sh: no root ${1:-<none>}" >&2; return 2; }
   shift
   if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi | awk 'NF' | LC_ALL=C sort -u > "$LINT_TMP/paths"
-  for c in exit quit header setup stop refusals onehome; do
+  for c in exit quit header setup stop refusals onehome comment; do
     out="$("lint_$c" "$root" "$LINT_TMP/paths")" || rc=2
     [ -z "$out" ] || hits="${hits}${out}
 "
