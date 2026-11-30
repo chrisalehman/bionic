@@ -597,10 +597,8 @@ expect_eq "WT-1 AC-27.1 open since 13:00Z and put at 20:00Z: the two hours to no
   "0 min|120 min: waive:adversarial" "$WT_BEFORE|$(sr_m waste.waiting-on-you)"
 
 section "§WAITS: a held or pending task's note names everything it waits on, in words, never a count of the rest"
-# fails-when: a note names one read and counts the others (`waits on step 8 +5`), or prints a read's token
-# (approval:release, proof:review, head, merge) where the words belong. The words: step N; your approval of D<n>; your
-# approval of the <name>; the reviews; the last build row landing; the writer task's label; the merge, in the order the
-# reads are read. T18 at Step 8 reads six things, T19 the merge T18 makes, and T5, building, reads two approvals owed.
+# fails-when: a note names one read and counts the others (`waits on step 8 +5`), or prints a read's token (approval:release,
+# proof:review, head, merge) where the words belong.
 sr_world waits "6 6 12 12"
 awk '{ print } /^canonical_sdlc_version: 15$/ { print "regression: no" }' "$SR_PLAN" > "$SR_PLAN.t" && mv "$SR_PLAN.t" "$SR_PLAN"
 awk -F'|' 'BEGIN { OFS = "|" } $2 == " T5 " && NF > 9 { $6 = " approval:release, approval:D4 " } { print }
@@ -625,9 +623,8 @@ expect_eq "WA5 no note counts what it leaves out (WA1 read the notes of the same
   "$(sr_tasks_f note | /usr/bin/grep -cE ' \+[0-9]+$')"
 
 section "§PR-WAIT: with the pull request open and no landing, the sheet names it as what the run waits on and the reader's ready set is empty"
-# fails-when: the sheet of a run whose request stands says nothing of it, or the reader still offers the integrate row
-# as ready. Every row but the integrate row has landed, step 8 is current, the regression and the reviews stand, so with
-# no request the integrate row is ready and with one it is not.
+# fails-when: the sheet of a run whose request stands says nothing of it, or the reader still offers the integrate row as ready
+# (every row but the integrate row has landed, step 8 is current).
 SR_REPLY_R="$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh"
 sr_world prwait "6 6 12 12"
 for sr_i in 5 6 7 8 9 10 11 12 13 14 15 16 17; do sr_state "T$sr_i" landed; done
@@ -659,9 +656,8 @@ sr_ask_ev "key=ruling:r9|sent=-|title=ruling unread: T5|prompt=poker: NOT-LANDED
 sr_run "$SR_PLAN"
 expect_eq "KI1 the open row: and ruling: asks are on the sheet, raised at their local times" "row:AC-2.1 2:00 PM|ruling:r9 2:01 PM" \
   "$(sr_lines ask | while IFS= read -r l; do printf '%s %s\n' "$(sr_f "$l" key)" "$(sr_f "$l" raised)"; done | sr_join)"
-# FIXTURE FIDELITY: the reply is the one the tick writes when a row holds until its writer reads a ruling. The ask holds
-# the row that reply names, so the card places it under Blocked on you and never as an open ask blocking nothing.
-# fails-when: the ruling ask reads holds=nothing or blocks=no while its reply names a row the tick holds.
+# fails-when: the ruling ask reads holds=nothing or blocks=no while its reply names a row the tick holds (the reply is the one the
+# tick writes when a row holds until its writer reads a ruling).
 expect_eq "KI1b the ruling ask holds the row its reply names, and so blocks (the open row: ask beside it holds nothing)" \
   "4/5|yes|nothing|no" \
   "$(sr_f "$(sr_ask ruling:r9)" holds)|$(sr_f "$(sr_ask ruling:r9)" blocks)|$(sr_f "$(sr_ask row:AC-2.1)" holds)|$(sr_f "$(sr_ask row:AC-2.1)" blocks)"
@@ -673,8 +669,7 @@ sr_run --line "$SR_PLAN"
 expect_eq "KI3 …and the Patrol's status counts the one left" "owed: 1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -oE 'owed: [0-9]+')"
 
 section "§CLOCK: every clock time on the sheet is local and 12-hour, under a pinned zone"
-# fails-when: a UTC or 24-hour time prints. sr_times reads every h:mm on a sheet with what follows it, so a time
-# printed any other way is read, not skipped.
+# fails-when: a UTC or 24-hour time prints; sr_times reads every h:mm on a sheet.
 sr_times() { printf '%s\n' "$1" | /usr/bin/grep -oE '[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?( ?[AaPp][Mm])?Z?'; }
 sr_bad_times() { sr_times "$1" | /usr/bin/grep -vE '^([1-9]|1[0-2]):[0-5][0-9] (AM|PM)$'; }
 expect_eq "CL0 the time reader, proved on known strings: it reads a 12-hour time, a 24-hour one and an ISO instant" "3:06 AM|15:00|20:00:00Z" \
@@ -691,8 +686,7 @@ expect_eq "CL3 run past local midnight: the times still read 12-hour, those on a
   "$([ "$(sr_times "$OUT" | /usr/bin/grep -c .)" -ge 12 ] && echo yes)|$(sr_f "$(sr_task T1)" note)|$(sr_bad_times "$OUT" | sr_join)"
 
 section "§GONE: the Score's indicator writers, the review rows, the grade verb and its log are gone from the code and the tests; the grade verb is an unknown word"
-# fails-when: a writer remains or the grade verb exits 0. The pattern is built in pieces so this file does not match
-# itself; a planted copy of one writer proves the search reads what it is pointed at.
+# fails-when: a writer remains or the grade verb exits 0; a planted copy of one writer proves the search reads what it is pointed at.
 SR_GONE_RE="$(printf '%s' 'pages_read' 'ings|sitrep_sche' 'dule|sitrep_deci' 'sions|sitrep_go' 'als|sitrep_gr' 'ade|sitrep-gra' 'de/v1|sitrep[.]l' 'og|sitrep gr' 'ade|SITREP_MARK_NE' 'AR|sitrep_task_li' 'nes')"
 SR_REPO_ROOT="$(cd "${BIONIC_HOOKS_DIR}/.." && pwd -P)"
 mkdir -p "$TMPROOT/gone-plant"; printf '%s\n' "$(printf '%s' 'sitrep_go' 'als() {')" > "$TMPROOT/gone-plant/x.sh"
@@ -854,7 +848,6 @@ expect_eq "SU3 a plan that owes no whole run says so, beside the suites it ran" 
 section "§WHOLE: the whole run reads green only at the head it ran at with nothing owed; anywhere else it is red, the landings since it counted"
 # fails-when: a proof line reads green whatever its owed= says; or a head past it reads red with only docs landed (WH3, WH4)
 # or green with a code path landed (WH5); or the landings since the whole run go uncounted, or a count of one says landings.
-# The world's tree is committed and the working branch set on it, so the whole run's head is a commit; each later commit is on it.
 sr_proof() {
   awk '!/^run\/v1\|ev=proof\|kind=regression\|/' "$SR_REC" > "$SR_REC.t" && mv "$SR_REC.t" "$SR_REC"
   sr_ev "ev=proof|kind=regression|head=$1|evidence=record/wave-02-fx/regression-run-$1.log${2:+|owed=$2}|at=2026-10-06T15:00:00Z"
@@ -1232,9 +1225,8 @@ sr_goal_card() {
 }
 
 section "§RUN-GOAL: the sheet's run.goal: is the plan's Goal paragraph, as the Step-1 card prints it; a plan with no Goal prints none"
-# fails-when: a plan with a Goal paragraph prints no run.goal: line, or the line differs from the paragraph; or a plan
-# with no Goal prints a line or an error. One world, read before and after the Goal is put, so the absence is read
-# through the extractor that then finds the line.
+# fails-when: a plan with a Goal paragraph prints no run.goal: line, or the line differs from the paragraph; or a plan with no Goal
+# prints a line or an error.
 sr_world run-goal "6 6 12 12"
 sr_run "$SR_PLAN"
 SR_RG_NONE="$(sr_lines run.goal | /usr/bin/grep -c .)|$RC|$ERR"
@@ -1324,8 +1316,7 @@ expect_eq "GA1 every goal reads the same on the card and on the sheet" "$SR_GA_S
 expect_eq "GA2 …and the card's count of goals met is the sheet's" \
   "$(sr_goals_sum | sed 's/ met;.*//')" "$(printf '%s\n' "$SR_GA_CARD_OUT" | sed -n 's/^Goals — \([0-9]* of [0-9]*\) reached$/\1/p')"
 
-# THE ON-COURSE WORD, on every surface. Two themes at step 4: Identity with eleven of its twelve criteria discharged,
-# Cleanup with none. The sheet, the release card and the per-theme count each carry them apart.
+# Two themes at step 4: Identity with eleven of its twelve criteria discharged, Cleanup with none.
 sr_course_world() {
   local q a i st
   sr_world "$1" "6 6 12 12"
@@ -1476,8 +1467,7 @@ expect_eq "DE3 the same decision ruled: no ask for it though its own ask is not 
   "$(sr_lines ask | /usr/bin/grep -c 'key=decide:D19 ')|$(sr_lines ask | /usr/bin/grep -c 'key=hold:merge ')|$(sr_lines review | /usr/bin/grep -c .)"
 
 section "§RECAP: the resume recap carries the run's status line and one line per open ask, from the sheet's own facts"
-# fails-when: the recap lacks the run line, or an open ask; the handoff is in the shape the handoff verb writes, read by the real
-# resume verb.
+# fails-when: the recap lacks the run line, or an open ask.
 sr_handoff() {
   SR_HF="$SR_REPO/.bionic/handoffs/handoff.md"; mkdir -p "${SR_HF%/*}"
   printf 'bionic-handoff/v1\nresume point: Step 4, the build in flight\nwritten: 2026-10-06 2:00 PM PDT\nplan: %s\nworking branch: wave/02-fx\n' \
@@ -1795,8 +1785,6 @@ expect_eq "WL-4 a put naming a row the plan has not is refused, no round written
   "1|0|1" "$WL_RC|$(/usr/bin/grep -c '|d=D42|' "$SR_DIR/run.log")|$(/usr/bin/grep -c '|d=D40|verb=put|.*|holds=T9 T20|' "$SR_DIR/run.log")"
 
 section "§ONE-BLOCKS: the sheet, the handoff head and the Patrol line read the one function, so what blocks the user reads the same on all three"
-# The waiver holds an integrate row, so the old rule (blocked when something is held) would read it as blocking; the surfaces are
-# the real verbs: `sitrep`, `handoff` and `sitrep --line`.
 # fails-when: a waiver answered `no` reads blocks=yes, the head says Blocked on you: yes over asks that all wait on an
 # event, the Patrol counts an event-waiting ask as owed by the user, or any two surfaces read the same asks differently.
 sr_ob_world() {
@@ -1870,9 +1858,8 @@ expect_eq "OB8c …and no line before it decides blocks again from what the ask 
   "$(printf '%s\n' "$SR_OB_CARD" | /usr/bin/grep -c 'event\*) b=')"
 
 section "§FAST: the sheet verb and the card verb, run one after the other on a run of 35 tasks with four finding asks open; the card verb reads the saved sheet and refreshes its asks from the register alone"
-# The world is this suite's at the size of a shipped run (35 tasks, four finding asks open, a release approval asked and answered),
-# in a repository of its own because the verbs write its tmp folder. The card verb is run with a judgment the card refuses, since
-# drawing is card.sh's; a second tree has card.sh replaced by a stub that keeps the sheet it was handed, with sitrep_gather counted.
+# The world is this suite's at the size of a shipped run (35 tasks, four finding asks open), in a repository of its own because the
+# verbs write its tmp folder; a second tree has card.sh replaced by a stub that keeps the sheet it was handed, with sitrep_gather counted.
 # fails-when: the card verb gathers a second time, or the sheet the card
 # draws from carries the asks as they stood when the sheet was saved rather than as they stand now.
 SR_EXTRA=18 sr_world fast "6 6 12 12"
@@ -1921,8 +1908,6 @@ expect_eq "FA7 …and its ask lines are the register as it stands: the approval 
 expect_eq "FA7b …and the saved sheet did not have the approval (so FA7 read a refresh)" "0" "$(/usr/bin/grep -c '^ask: key=approve:release ' "$TMPROOT/fast-sheet2.out")"
 
 section "§RECORD: the sitrep and canonical-sdlc skills record an ask through its verb before they put it to the user"
-# The shipped skill texts are read in place (canonical-sdlc as rendered and as its source); the plant is a scratch copy with the verb
-# cut from the line.
 # fails-when: a skill puts an ask to the user with no recording verb named.
 sr_put_lines() {
   awk '{ l = tolower($0) } l ~ /(^|[^a-z])put(s|ting)?[^.]*(to the user|in chat)/ { print }' "$1"
