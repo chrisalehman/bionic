@@ -1,51 +1,18 @@
 #!/bin/bash
-# payload/scripts/lib/suite.sh — HOW A SUITE RUNS (wave-33 T2; spec D3; REQ-7 AC-7.1).
+# payload/scripts/lib/suite.sh — how a suite runs: one primitive, so a suite proved at a landing starts in the
+# environment the whole run starts it in. The suite runs in <tree> as `bash <suite> [args...]`, with the names in
+# BIONIC_SUITE_SCRUB unset, stdin /dev/null, and with `--admit <id>` BIONIC_GATE_ADMIT set, so a nested ask is placed
+# under the caller's admission (an empty <id> exits 2).
 #
-# One plugin-owned primitive for starting a project's suite, so that a suite proved at a landing
-# starts in the environment the whole run starts it in, and is green there exactly when it is green
-# through the door and in the whole run:
-#
-#   bionic_suite_exec  [--admit <id>] <tree> <suite> [args...]  runs the suite to its end; its rc
-#   bionic_suite_start [--admit <id>] <tree> <suite> [args...]  starts it as a job of its own and
-#                                                               sets BIONIC_SUITE_PID; the caller waits
-#   bionic_command_start [--admit <id>] <tree> <command>        starts a Lands-on command (`bash -c`)
-#                                                               the same way; sets BIONIC_SUITE_PID
-#   bionic_job <command> [args...]                              starts any command as a job of its
-#                                                               own; sets BIONIC_JOB_PID
-#
-# THE SUITE'S ENVIRONMENT, the whole run's (tests/run.sh's worker, wave-30 T9 and wave-28 T12):
-#   - its working directory is <tree>, and <suite> is run there as `bash <suite> [args...]`: a path
-#     the caller names, relative to the tree or absolute; nothing else about the project is assumed;
-#   - the names in BIONIC_SUITE_SCRUB (below) are unset in it: the caller keeps the store for its own ask and end, a run
-#     a hook started carries the session's roots, a held command its hold (lib/proof.sh);
-#   - with `--admit <id>` (the caller holds that admission) BIONIC_GATE_ADMIT is <id> in it, so a
-#     nested ask under the suite is placed under the caller's admission; without it, whatever the
-#     caller inherited is left as it was. An empty <id> is refused (exit 2), as any empty flag is;
-#   - its stdin is /dev/null, as the whole run's xargs and solo drain give it.
-#
-# INT AND QUIT AT THEIR DEFAULTS. Without job control bash starts a background command with SIGINT
-# and SIGQUIT ignored, every process below inherits that, and a shell cannot trap or reset a signal
-# ignored at its entry: a suite whose rows trap INT or QUIT, or need a child to die of INT (slots K6),
-# went red at the landing, whose runner and suite were two such `&` jobs (R4 §3). So a job is started
-# with job control on around its one spawn (`set -m`, the booked.sh precedent): it starts with the
-# dispositions the caller has. A caller that itself started with them ignored passes that on; this
-# is why each of the landing's two spawns goes through bionic_job, and why one alone was not enough.
-# bionic_suite_exec does not need it: a foreground child keeps the caller's dispositions as they are,
-# and the caller's terminal interrupt still reaches the suite.
-#
-# What a job of its own changes: it leads its own process group, so a signal sent to the caller's
-# group no longer reaches it directly; a caller that stops it walks its tree by ppid (line.sh
-# `_line_kill_tree`) or signals its group.
-#
-# bash 3.2 (ADR-001).
+# A job is started with job control on around its one spawn (`set -m`): without it bash starts a background command
+# with SIGINT and SIGQUIT ignored, which no shell below can reset, and a suite that traps them goes red. A job leads
+# its own process group, so a caller that stops it walks its tree (line.sh `_line_kill_tree`) or signals its group.
+# bionic_suite_exec runs in the foreground and needs none of this. bash 3.2.
 
-# WHAT A SUITE IS CALLED (wave-35 T6; the debt line lands-on-path-grammar): the one grammar of a suite
-# named in a `Lands-on:` line (brief.sh's lift) or a roster's `lands_on=` / `suites_allowed=` (line.sh
-# `_line_suites`). An awk function, pasted in front of each program that reads one:
-# `suite_name(t)` is "" for a token that is no suite, else its canonical spelling. A name is
-# `[A-Za-z0-9_][A-Za-z0-9_-]*`, with or without `.test.sh`, which it then carries; a path keeps its
-# directories (wave-34 T27), each a plain name, never `..` and never absolute, and a leading `./` is
-# dropped while another `/` follows. So `run.sh`, `a.b` and `../x.test.sh` are no suite.
+# The one grammar of a suite named in `Lands-on:` or a roster's `lands_on=` / `suites_allowed=`, an awk function
+# pasted before each program that reads one: `suite_name(t)` is "" for no suite, else its canonical spelling. A name is
+# `[A-Za-z0-9_][A-Za-z0-9_-]*`, `.test.sh` optional; a path keeps plain directories, never `..` or absolute, and a
+# leading `./` is dropped. So `run.sh`, `a.b` and `../x.test.sh` are no suite.
 BIONIC_SUITE_NAME_AWK='
 function suite_name(t,   n, P, i) {
   while (t ~ /^\.\/.*\//) t = substr(t, 3)
@@ -55,13 +22,9 @@ function suite_name(t,   n, P, i) {
   sub(/\.test\.sh$/, "", t)
   return t ".test.sh"
 }
-# A COMMAND ON LANDS-ON (wave-39 T20; D20, AC-14.3). `Lands-on:` may name, in backticks, a command its brief declares
-# under `Re-executes:` (the runs of a jest or Playwright row), and ready runs it and judges it by its exit code. Every
-# reader of a lands_on= value splits it on commas and blanks, the roster folds a `|` to a blank, and several cut a
-# suite to its file name with `${s##*/}`; so the command is written as ONE entry those readers keep whole: backticks
-# around its text with `%`, a blank, a tab, `,`, `|`, `/`, `*`, `?` and `[` percent-encoded (`%` first, so the pair
-# is a bijection, as roster.sh `roster_pipe_escape` holds it; no glob character is left for an unquoted expansion).
-# `lands_cmd(c)` writes it; `lands_cmd_entry(t)` is 1 for a token that is one. `bionic_lands_cmd` below reads it back.
+# A Lands-on command is one entry for readers that split lands_on= on commas and blanks and cut to `${s##*/}`: its
+# text in backticks with `%`, blank, tab, `,`, `|`, `/`, `*`, `?` and `[` percent-encoded, `%` first, a bijection.
+# `lands_cmd(c)` writes it, `lands_cmd_entry(t)` is 1 for one, `bionic_lands_cmd` reads it back.
 function lands_cmd(c,   o, i, ch) {
   o = ""
   for (i = 1; i <= length(c); i++) {
@@ -86,10 +49,8 @@ bionic_lands_cmd() {
   v="${v//\%2A/*}"; v="${v//\%3F/?}"; v="${v//\%5B/[}"
   printf '%s' "${v//\%25/%}"
 }
-# THE FORK SPEAKS ON NOTHING (booked.sh, wave-26 T63): under `set -m` the parent and the child each
-# put the child in its own group, and under load one call can fail with `child setpgid … Operation not
-# permitted` on the stderr held at that moment. So the spawn's stderr is /dev/null, and the job gets
-# the caller's real one back (fd 9) before it runs. Job control is left as the caller had it.
+# Under load `set -m` can print `child setpgid … Operation not permitted`, so the spawn's stderr is /dev/null and the
+# job gets the caller's back on fd 9. Job control is left as the caller had it.
 bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
   local had_m=""
   case $- in *m*) had_m=1 ;; esac
@@ -102,8 +63,8 @@ bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
   } 9>&2 2>/dev/null
 }
 
-# THE NAMES A SUITE DOES NOT INHERIT, blank-separated: the gate's store, and what a detached start drops (lib/detach.sh); unset
-# below, and read by tests/run.sh, which spells them again only for a tree with no copy of this library.
+# The names a suite does not inherit: the gate's store and lib/detach.sh's. tests/run.sh spells them again only for a
+# tree with no copy of this library.
 # shellcheck source=/dev/null
 . "${BASH_SOURCE[0]%/*}/detach.sh"
 BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR $DETACH_SCRUB"
@@ -121,15 +82,14 @@ _bionic_suite_run() {  # <admission | empty> <tree> <suite> [args...]
   shift 3
   exec bash "$suite" "$@" < /dev/null
 }
-# A LANDS-ON COMMAND'S OWN PROCESS (wave-39 T20; D20): the same environment, then the command as a shell line in place
-# of this shell, `bash -c <command>`, as the writer typed it under Re-executes:.
+# A Lands-on command's own process: the same environment, then `bash -c <command>` as typed under Re-executes:.
 _bionic_command_run() {  # <admission | empty> <tree> <command>
   _bionic_suite_env "$1" "$2"
   exec bash -c "$3" < /dev/null
 }
 
-# The arguments, read once for both entry points: sets _BIONIC_SUITE_ADMIT and _BIONIC_SUITE_SHIFT
-# (how many words the options took); rc 2 with one line on stderr when they cannot be read.
+# The arguments, read once for each entry point: sets _BIONIC_SUITE_ADMIT and _BIONIC_SUITE_SHIFT; rc 2 with one
+# line on stderr when they cannot be read.
 _bionic_suite_args() {  # <caller's name> [--admit <id>] <tree> <suite> ...
   local me="$1"
   shift
@@ -165,14 +125,9 @@ bionic_suite_exec() {  # [--admit <id>] <tree> <suite> [args...] -> the suite's 
   ( _bionic_suite_run "$_BIONIC_SUITE_ADMIT" "$@" )
 }
 
-# A RUN THE MACHINE REFUSED A PROCESS did not run, so nothing in it was judged. Under memory pressure the
-# machine refuses new processes for a second at a time; bash 3.2, which the suites run under, gives up at
-# the first refusal and prints one line of its own, `<script>: fork: Resource temporarily unavailable`
-# (bash 5 writes `fork: retry: ` while it retries), and the suite fails with nothing wrong in the code.
-# Both judges read this one condition, and only for a run that failed: tests/run.sh reports the suite
-# not run, as the gate's refusal (75), and line.sh's `_line_verdict` gives `none`, so the landing runs it
-# again and stalls, naming both logs, at the second. A green is never read here. The line must be whole,
-# start to end, so a test that quotes it inside its own words, or a tool that decorates it, stays red.
+# A run the machine refused a fork did not run: bash 3.2 prints `<script>: fork: Resource temporarily unavailable`
+# (bash 5 `fork: retry: `). Read only for a failed run: tests/run.sh reports it not run (75), line.sh `_line_verdict`
+# gives `none`. The line must be whole, so a test quoting it stays red.
 bionic_fork_refused() {  # <log> -> 0 when a line of it is the shell's own refusal of a process
   LC_ALL=C grep -Eq '^[^ ]+: fork: (retry: )?Resource temporarily unavailable$' "$1" 2>/dev/null
 }

@@ -1,14 +1,7 @@
 #!/bin/bash
-# markers.sh — the ONE marker-block library (wave-27 T7, spec D16).
-#
-# WHAT THIS FILE OWNS. A block of lines bionic writes into a file somebody else
-# owns, addressed by a start line and an end line and by nothing else: reading
-# it, writing it, and taking it out again. Two items use it today — the shell-rc
-# item (env.sh `rc_set`/`rc_unset`, markers `# ─── bionic:rc:… ───`) and the
-# working-principles item (env.sh `principles_*`, markers
-# `<!-- bionic:principles:… -->`). The walk lived in env.sh as `_rc_rewrite`
-# until the second item needed it; it moved here whole, unchanged, so the two
-# items cannot come to disagree about what a block is.
+# markers.sh — the one marker-block library: a block of lines bionic writes into a file somebody else
+# owns, addressed by a start line and an end line only (the rc item, `# ─── bionic:rc:… ───`, and the
+# principles item, `<!-- bionic:principles:… -->`).
 #
 #   markers_get   <file> <start> <end>              the lines inside, rc 1 if no block
 #   markers_set   <file> <start> <end> <body file>  the block, rewritten whole
@@ -22,37 +15,19 @@
 #   bionic_rc_lines <file> <predicate> <ere>        <predicate>'s lines outside a block, by number: never taken out
 #   markers_block_alone <file> <start> <end>        whether a retired block is bionic's whole and may go
 #
-# THE WRITERS' EXIT CODES ARE THE REASON (wave-27 T40, review pass 9 findings 1,
-# 2 and 8; T46). 0 written; 1 a write failed; 2 the markers do not pair up; 3 the
-# file is read-only; 4 the path is not a regular text file bionic can read
-# (`markers_regular` says which). On every non-zero the target is byte-identical
-# to what it was.
+# THE WRITERS' EXIT CODES. 0 written; 1 a write failed; 2 the markers do not pair up; 3 the file is
+# read-only; 4 not a regular text file bionic can read. On every nonzero the target is byte-identical.
 #
-# THE MARKERS ARE THE ONLY THING MATCHED. Whole-line equality, in bash, never a
-# pattern — the rc markers carry box-drawing dashes, and a fuzzy match would be a
-# rewrite rule for lines nobody wrote. A line that equals a marker is a marker;
-# everything else outside a block is the owner's and is reproduced line for line.
+# Markers match by whole-line equality, never a pattern; every other line outside a block is the owner's
+# and is reproduced line for line. A write is staged beside the resolved target under `umask 077`,
+# given the target's mode, then renamed over it, so an rc kept at 0600 (API keys) stays 0600.
 #
-# THE MODE TRAVELS WITH THE CONTENT. Staged beside the target under `umask 077`,
-# widened to the target's mode only at the instant of publication, and renamed
-# over the RESOLVED target rather than a symlink — setup.sh's `_setup_stage_tmp`
-# / `_setup_publish_tmp` pair and remove.sh's `_rm_stage_tmp` / `_rm_publish_tmp`
-# pair, spelled the same way here so a reader of any one of the three finds the
-# same shape — a convention, not a wall: nothing tests the three against each
-# other (env.sh's header logs that debt). A shell rc is where people put
-# `export …_API_KEY=`, and `mv` replaces the inode, so without this a file a user
-# deliberately kept at 0600 comes back at whatever the umask says.
-#
+# Sourced, never executed:  . "${CLAUDE_PLUGIN_ROOT}/scripts/lib/markers.sh"
 # Sourced, never executed:  . "${CLAUDE_PLUGIN_ROOT}/scripts/lib/markers.sh"
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-# `bionic_link_target` is deps.sh's — the one symlink resolver the writers share.
-# The same soft source env.sh uses: a caller that already has it does not load it
-# twice.
 bionic_need deps.sh bionic_link_target
-# `bionic_rc_shell` is shell.sh's — which shell reads an rc — for the parse checks
-# below (wave-27 T66). The same soft source.
 bionic_need shell.sh bionic_rc_shell
 
 _markers_file_mode() {  # <file> — the mode of what <file> RESOLVES to, empty if unknowable
@@ -76,33 +51,17 @@ _markers_publish_tmp() {  # <tmp> <file> — <file> is the resolved target
   mv "$tmp" "$file"
 }
 
-# A FILE THE USER MADE READ-ONLY IS REFUSED, NEVER WRITTEN OVER (wave-27 T40,
-# review pass 9 finding 8). The rename would replace it anyway — `mv` needs the
-# directory writable, not the file — so the file's own bit is the user's only
-# way to say "keep tools out", and it is honoured here. An absent file is
-# writable: creating it is the caller's question, already asked.
+# A file the user made read-only is refused: the rename needs only the directory writable, so the file's
+# own bit is the user's way to keep tools out. An absent file is writable.
 markers_writable() {  # <file>
   local target
   target="$(bionic_link_target "$1")"
   [ ! -e "$target" ] || [ -w "$target" ]
 }
 
-# A TARGET IS A REGULAR FILE, A LINK TO ONE, OR NOTHING YET (wave-27 T46, review
-# pass 14 finding 6). A directory at the path took the staged copy INTO itself
-# on the rename and reported a write; a dangling link had its target created
-# somewhere the user never named. Anything else is refused with rc 4 before a
-# byte is staged, and this prints what the path is, for the line that says so —
-# for a dangling link, where it points, which is what tells a user their
-# dotfiles are not checked out (wave-27 T51, review pass 21 F3).
-#
-# AND THE FILE IS TEXT BIONIC CAN READ (T51, F4 and F5). Every walk here reads
-# lines with bash `read`, and `/bin/bash` 3.2's `read` cuts a line at a NUL byte:
-# `<end marker>\0mine` read as the end marker alone, the file as "the block and
-# nothing else", and remove deleted it with the user's text in it. So a file
-# holding a NUL is not text and is refused like a directory, the test made on the
-# file's bytes by `tr`, which sees a NUL under any bash. A file the user cannot
-# read read as "no block", and doctor sent them to a setup step that then failed;
-# it is refused the same way, and called unreadable.
+# A target is a regular text file, a link to one, or nothing yet; anything else is rc 4 before a byte is
+# staged, printing what the path is (for a dangling link, where it points). A file holding a NUL is not
+# text, since bash 3.2's `read` cuts a line there; an unreadable file is refused as unreadable.
 markers_regular() {  # <file>
   if [ -L "$1" ] && [ ! -e "$1" ]; then printf 'a link to %s, which does not exist\n' "$(bionic_link_target "$1")"; return 4; fi
   [ -e "$1" ] || return 0
@@ -117,8 +76,7 @@ markers_regular() {  # <file>
   return 4
 }
 
-# The few words a status cell has room for, read off `markers_regular`'s answer,
-# so setup's item and doctor's row name the same fault the same way.
+# The few words a status cell has room for, so setup's item and doctor's row name a fault alike.
 markers_regular_cell() {  # <what markers_regular printed>
   case "$1" in
     "not text:"*)   printf 'not text\n' ;;
@@ -127,15 +85,9 @@ markers_regular_cell() {  # <what markers_regular printed>
   esac
 }
 
-# A BLOCK IS ONE START LINE, THEN ONE END LINE, ONCE (wave-27 T40, review pass 9
-# finding 2). A start with no end after it, an end with no start before it, the
-# two out of order, a start inside an open block, or a second block: the walk
-# cannot tell which lines are bionic's, so it says what it found and where, one
-# `line <n>: …` per fault, and every writer refuses with rc 2. A marker QUOTED in
-# a line of prose is not a marker (whole-line equality, above); a whole marker
-# line inside a code fence is, because a line is all the walk reads — so a quoted
-# start with no end after it is a fault, and a whole pair inside a fence is a
-# block like any other. An absent file has no markers and is well formed.
+# A block is one start line, then one end line, once. Any other arrangement prints one `line <n>: …` per
+# fault and rc 2. A whole marker line counts wherever it stands, inside a code fence included. An absent
+# file is well formed.
 markers_check() {  # <file> <start> <end>
   local file="$1" start="$2" end="$3" line n=0 open=0 first=0 bad=0
   [ -f "$file" ] || return 0
@@ -165,8 +117,7 @@ markers_check() {  # <file> <start> <end>
   return 0
 }
 
-# The file holds one well-formed block and not one other line, blank lines
-# included: what a file setup created and nobody else wrote into looks like.
+# The file holds one well-formed block and not one other line, blank lines included.
 markers_only() {  # <file> <start> <end>
   local file="$1" start="$2" end="$3" line inside=0 seen=1
   [ -f "$file" ] || return 1
@@ -179,33 +130,10 @@ markers_only() {  # <file> <start> <end>
   return "$seen"
 }
 
-# Everything the file holds EXCEPT the block. One walk, so `markers_set` and
-# `markers_strip` cannot come to disagree about what the block is.
-#
-# THE BLOCK IS REBUILT WHOLESALE, NEVER FILTERED. Whatever sits between the
-# markers goes — an older payload's text, a line somebody hand-edited in there,
-# the half of a block an interrupted run left behind. `markers_set` then writes
-# the block back as exactly its body file and `markers_strip` writes no block at
-# all, so what the markers hold is always a function of the caller's body and
-# never of what was found on disk. Carrying unrecognised in-block lines forward
-# was tried and deleted: it round-tripped the block body out through a command
-# substitution, which strips the trailing newline, so a surviving line fused
-# with whatever was printed after it and the user's rc came back syntactically
-# invalid (epic-18 wave-03, critic F1/F2). A caller that must not discard an
-# edit inside the block asks first — the principles item shows the difference
-# and takes a second yes — and only then calls the writer.
-#
-# EVERY WRITE IS CHECKED, AND THE MARKERS FIRST (wave-27 T40). A walk that ignored
-# a failed `printf` handed a truncated copy to the rename and the user's file was
-# replaced by its first few kilobytes (review pass 9 finding 1); a walk that took
-# an unpaired start to mean "the block runs to the end of the file" deleted the
-# rest of it (finding 2). So: rc 2 before a byte is staged when the markers do not
-# pair up, rc 1 the moment a write fails, and the caller publishes only on 0.
-#
-# WITH A <body file>, THE BLOCK STAYS WHERE IT STOOD (wave-27 T77, A-orch-193): its two
-# marker lines are reproduced like every other line, and what stood between them is
-# replaced by the body (a last line with no newline gets one, or it would fuse with the
-# end marker). `markers_replace` is the one caller; without it the walk is unchanged.
+# Everything the file holds except the block, rebuilt wholesale: whatever stood between the markers goes,
+# so the block is always the caller's body and never what was found on disk. rc 2 before a byte is staged
+# when the markers do not pair up, rc 1 the moment a write fails. With a <body file> the block stays where
+# it stood and its body is replaced (`markers_replace`).
 _markers_rewrite() {  # <file> <tmp> <start> <end> [<body file>] — <tmp> gets every line of <file> outside the block
   local file="$1" tmp="$2" start="$3" end="$4" body="${5:-}"
   local line inside=0 nl last=""
@@ -227,9 +155,7 @@ _markers_rewrite() {  # <file> <tmp> <start> <end> [<body file>] — <tmp> gets 
         [ -n "$body" ] || continue
       fi
       [ "$inside" = "1" ] && continue
-      # Outside the block, the file is reproduced line for line, each line with its
-      # own terminator: a last line with no newline gets none added (wave-27 T75,
-      # review pass 54 B4; the line walk below already held to it).
+      # Outside the block each line keeps its own terminator; a last line without one gets none.
       printf '%s' "$line" || return 1
       if [ "$nl" = "1" ]; then printf '\n' || return 1; fi
     done < "$file"
@@ -237,12 +163,8 @@ _markers_rewrite() {  # <file> <tmp> <start> <end> [<body file>] — <tmp> gets 
   return 0
 }
 
-# The lines between the markers, in file order, each with its newline. More than
-# one block (a hand-pasted second copy) prints every block's lines, which is what
-# a caller comparing against one expected body needs to see as "not that body".
-# rc 1 when the file is absent or holds no start marker, so "no block" and "an
-# empty block" are two answers. rc 2, and nothing printed, when the markers do not
-# pair up (`markers_check`): there is no block to read, and no answer to compare.
+# The lines between the markers, each with its newline; a second block's lines print too. rc 1 when the
+# file is absent or holds no start marker, rc 2 and nothing printed when the markers do not pair up.
 markers_get() {  # <file> <start> <end>
   local file="$1" start="$2" end="$3" line inside=0 seen=1
   [ -f "$file" ] || return 1
@@ -255,11 +177,8 @@ markers_get() {  # <file> <start> <end>
   return "$seen"
 }
 
-# IDEMPOTENT BY CONSTRUCTION, not by a guard that could be wrong: the block is
-# removed and rewritten whole on every call, at the end of the file, so a second
-# run produces the same bytes and a block left half-written by an interrupted run
-# is repaired rather than appended beside. An absent file is created, under the
-# same 0600 staging: the caller has already asked whether it may be.
+# The block is removed and rewritten whole at the end of the file on every call, so a second run writes
+# the same bytes. An absent file is created under the same staging; the caller has asked.
 markers_set() {  # <file> <start> <end> <body file>
   local file="$1" start="$2" end="$3" body="$4" target tmp last rc
   [ -f "$body" ] || return 1
@@ -272,12 +191,9 @@ markers_set() {  # <file> <start> <end> <body file>
     _markers_rewrite "$file" "$tmp" "$start" "$end"; rc=$?
     [ "$rc" = "0" ] || { rm -f "$tmp"; return "$rc"; }
   fi
-  # A file whose last line has no newline would fuse with the start marker: the
-  # block being written is a new line of the file, and gets one.
+  # A last line with no newline gets one, or it would fuse with the start marker; likewise the body's.
   if [ -s "$tmp" ] && [ -n "$(tail -c 1 "$tmp" 2>/dev/null)" ]; then printf '\n' >> "$tmp" || { rm -f "$tmp"; return 1; }; fi
-  # A body whose last line has no newline would fuse with the end marker.
   last="$(tail -c 1 "$body" 2>/dev/null)"
-  # One chain, so the status of EVERY write reaches the test, not just the last.
   {
     printf '%s\n' "$start" && cat "$body" && { [ -z "$last" ] || printf '\n'; } && printf '%s\n' "$end"
   } >> "$tmp" || { rm -f "$tmp"; return 1; }
@@ -285,14 +201,8 @@ markers_set() {  # <file> <start> <end> <body file>
   return 0
 }
 
-# THE BLOCK'S BODY REWRITTEN WHERE IT STANDS (wave-27 T77, A-orch-193). `markers_set`
-# takes the block out and appends it at the end of the file, so a block that was not
-# the file's last lines would move past the owner's lines below it. This writes <body>
-# between the markers at the place the block stood: the file is the old file with
-# exactly the block's body replaced, and no other byte or line order changes. The same
-# walk, staging, refusals and exit codes as `markers_set`; markers that do not pair up,
-# or a second block, are rc 2, and a file with no block is rc 1 with nothing written
-# (appending one is `markers_set`'s).
+# The block's body rewritten where it stands, no other byte or line order changed; the same refusals and
+# exits as `markers_set`, and rc 1 with nothing written when the file has no block.
 markers_replace() {  # <file> <start> <end> <body file>
   local file="$1" start="$2" end="$3" body="$4" target tmp rc
   [ -f "$body" ] || return 1
@@ -309,32 +219,15 @@ markers_replace() {  # <file> <start> <end> <body file>
   return 0
 }
 
-# THE MARKERS ARE THE WHOLE RULE (wave-27 T75, A-orch-162; review pass 54 B1 to B4).
-# Everything bionic writes into an rc stands between a marker pair, and so did the two
-# retired blocks; the one thing it ever wrote with no markers is the retired bare alias
-# line. Four rows (T7, T51, T55, T66) tried to say from the TEXT around that line when
-# taking it out was safe, and each review found text they did not cover: after `&& # a
-# comment` the user's next line became the right side of their `&&`. So no line outside
-# a marker pair is ever taken out, by any door. `bionic_rc_lines` names <predicate>'s
-# lines (`bound`, `why=hand`: bionic's old line, for the user's hand) and the lines the
-# loose <ere> matches that are not bionic's (`theirs`), each by number and never by its
-# text; `ours`, the lines a door may take out, is always empty and stays in the answer
-# only so every reader of it reads one shape. Lines from a <start> marker to its <end>
-# are a marked block's and are not read as bare lines.
-# A MARKED BLOCK IS BIONIC'S BY ITS BODY, AND GOES WHEREVER IT STANDS, WITH ONE VETO:
-# `markers_block_alone` asks detect.sh `bionic_block_body` for the one body bionic wrote
-# between those markers and answers `why=changed` for any other (B3); for bionic's own
-# body `bionic_rc_block_alone` asks the rc's own shell (shell.sh `bionic_rc_shell`), with
-# `-n` on copies staged in a private directory (`bionic_rc_staged`), whether the rc
-# parses before and still parses with the block's lines gone. If it did not parse before,
-# or does not after, or its shell is not on the PATH, the block is left and named. That
-# veto can only turn a removal into a leave. Nothing of the rc is ever run or sourced:
-# the shell gets `-n`, `-f` for zsh, an emptied BASH_ENV and ENV, and a staged copy only.
-# THE KNOWN LIMIT: an intact block the user moved to stand right after their own line
-# ending in `&&`, `||`, `|` or a backslash, or inside their own here-document or string,
-# is removed when the result parses, and their surrounding code then reads differently.
-# bionic only ever appended its block at the end of the file. remove.sh carries these
-# functions under the same names, pinned by tests/rc-item-1.test.sh §T66 and tests/rc-item-2.test.sh §T75.
+# No line outside a marker pair is ever taken out, by any door. `bionic_rc_lines` names <predicate>'s lines
+# (`bound`, `why=hand`: bionic's old line, for the user's hand) and the lines the loose <ere> matches that
+# are not bionic's (`theirs`), by number; `ours` is always empty and stays so every reader reads one shape.
+# A marked block goes wherever it stands when its body is the one bionic wrote (detect.sh
+# `bionic_block_body`) and the rc parses under its own shell's `-n` both before and with the block gone;
+# otherwise it is left and named. Nothing of the rc is run: the shell gets `-n`, `-f` for zsh, an empty
+# BASH_ENV and ENV, and a staged copy. A block the user moved behind their own `&&`, `|`, backslash,
+# here-document or string is removed when the result parses. remove.sh carries these functions under the
+# same names.
 bionic_rc_candidates() {  # <file> <predicate> <ere> [<start> <end>] — `cand=<n>,<n> theirs=<n>,<n>`
   local LC_ALL=C file="$1" pred="$2" ere="$3" start="${4:-}" end="${5:-}" line n=0 cand="" theirs="" inside=0
   if [ -f "$file" ]; then
@@ -359,11 +252,8 @@ bionic_rc_lines() {  # <file> <predicate> <ere> [<start> <end>] — `ours= bound
   printf 'ours= bound=%s why=hand theirs=%s\n' "$cand" "${scan#* theirs=}"
 }
 
-# THE STAGED COPIES ARE PRIVATE AND DO NOT OUTLIVE THE DECISION (T75, review pass 54
-# S1). <command> runs in a subshell with BIONIC_RC_DIR a fresh directory of mode 0700
-# whose copies are 0600 (umask 077), removed on every exit a trap can see: a normal
-# return, EXIT, HUP, INT and TERM. A KILL cannot be trapped, and leaves it. rc 3, and
-# <command> not run, when no directory can be made.
+# bionic_rc_staged <command...> runs <command> in a subshell with BIONIC_RC_DIR a fresh 0700 directory,
+# removed on every exit a trap can see; rc 3, <command> not run, when none can be made.
 bionic_rc_staged() {  # <command...>
   (
     umask 077
@@ -391,14 +281,9 @@ bionic_rc_block_staged() {  # <shell> <file> <first> <last> — bionic_rc_block_
   printf 'alone=%s why=ok\n' "$alone"
 }
 
-# The block between <start> and <end> (the first pair; a caller has already refused
-# markers that do not pair up) and its answer: `why=changed` when what sits between the
-# markers is not, byte for byte, the body bionic wrote there (detect.sh
-# `bionic_block_body`, the one place its spellings are listed; T75, review pass 54 B3),
-# else `bionic_rc_block_alone`'s. The one function the retired alias block and the
-# retired env block are both decided by (A-orch-119 (3)). `alone=<yes|no> why=<…>
-# first=<n> last=<n>`. remove.sh's `_rm_block_alone` is this body, pinned by
-# tests/rc-item-1.test.sh §T66.
+# The first pair's block and its answer: `why=changed` when its body is not, byte for byte, detect.sh
+# `bionic_block_body`'s, else `bionic_rc_block_alone`'s, as `alone=<yes|no> why=<…> first=<n> last=<n>`.
+# remove.sh's `_rm_block_alone` is this body.
 markers_block_alone() {  # <file> <start> <end>
   local line n=0 first="" last="" body="" want=""
   if declare -F bionic_block_body >/dev/null 2>&1; then want="$(bionic_block_body "$2")"; fi
@@ -415,8 +300,7 @@ markers_block_alone() {  # <file> <start> <end>
   printf '%s first=%s last=%s\n' "$(bionic_rc_block_alone "$1" "$first" "$last")" "$first" "$last"
 }
 
-# One staged copy of <file>, the lines <drop> names left out, and whether <shell>
-# parses it. Never the user's file, never run.
+# One staged copy of <file>, the lines <drop> names left out, and whether <shell> parses it.
 bionic_rc_try() {  # <shell> <file> <staged> <drop n,n> — rc 0 when the copy parses
   LC_ALL=C awk -v drop=",$4," '
     index(drop, "," NR ",") { next }
@@ -424,11 +308,8 @@ bionic_rc_try() {  # <shell> <file> <staged> <drop n,n> — rc 0 when the copy p
   bionic_rc_parses "$1" "$3"
 }
 
-# A STAGED COPY PARSES when the shell's `-n` writes nothing on stderr and exits 0 —
-# for zsh, 0 or 1: under `-n` zsh leaves 1 after a script whose last pipeline is
-# negated (`! cmd`), with nothing on stderr, and a parse error always says so there
-# (T75, review pass 54 S3). So the answer never depends on what the rc's last command
-# would return.
+# A staged copy parses when `-n` exits 0 with nothing on stderr; for zsh 0 or 1, since zsh leaves 1
+# after a negated last pipeline.
 bionic_rc_parses() {  # <shell> <staged>
   local err rc
   case "${1##*/}" in
@@ -438,11 +319,8 @@ bionic_rc_parses() {  # <shell> <staged>
   [ -z "$err" ]
 }
 
-# Absent is success: a teardown that failed because there was nothing to tear
-# down would make every second remove report a problem. The FILE is never
-# deleted here, even if the block was all it held — whether an emptied file goes
-# is the item's decision, not the walk's (the rc item keeps its rc; the
-# principles item takes back a CLAUDE.md that held nothing else).
+# Absent is success. The file is never deleted here, even when the block was all it held: that is the
+# item's decision.
 markers_strip() {  # <file> <start> <end>
   local file="$1" start="$2" end="$3" target tmp rc
   markers_regular "$file" >/dev/null || return 4

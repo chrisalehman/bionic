@@ -1,37 +1,30 @@
 #!/bin/bash
 # tests/bash-walls.test.sh — ONE PROCESS ON PreToolUse|Bash
 #
-# WHAT THIS FILE OWNS: the COMPOSITION. Five walls — protect-main, protect-database, the
-# canonical-sdlc evidence gate, farm-out-reminder and background-suite-guard — run in one
-# process on every Bash tool call, and this file asserts how their verdicts combine:
+# What this file owns is the composition. Five walls — protect-main, protect-database, the canonical-sdlc evidence
+# gate, farm-out-reminder and background-suite-guard — run in one process on every Bash tool call, and this file asserts
+# how their verdicts combine: any block is a block · all reasons print · blocks before advisories.
 #
-#     any block is a block · all reasons print · blocks before advisories
+# Each wall's own verdict is not re-tested here: those five suites keep their own files and drive this same process
+# through their own seam (tests/protect-main.test.sh, tests/protect-database.test.sh,
+# tests/canonical-sdlc-evidence-gate.test.sh, tests/farm-out-reminder.test.sh, tests/background-suite-guard.test.sh).
+# What is here is what no per-wall suite can see: two walls speaking on one payload, two channels speaking on one
+# payload, the manifest order, the partition, and the fail-closed arm when the library is gone.
 #
-# EACH WALL'S OWN VERDICT IS *NOT* RE-TESTED HERE. Those five suites keep their own files
-# and drive this same process through their own seam — tests/protect-main.test.sh,
-# tests/protect-database.test.sh, tests/canonical-sdlc-evidence-gate.test.sh,
-# tests/farm-out-reminder.test.sh and tests/background-suite-guard.test.sh. What is here is
-# only what no per-wall suite can see: two walls speaking on one payload, two CHANNELS
-# speaking on one payload, the manifest order, the partition, and
-# the fail-closed arm when the library is gone.
+# The two channels: four of the five refuse by exit 2 with the text on stderr; farm-out-reminder alone answers on stdout
+# as JSON (`permissionDecision: deny` for a block, `hookSpecificOutput.additionalContext` for a nudge). They share one
+# stdout, so the fold keeps at most one JSON document, the refusal owning it when there is one.
 #
-# THE TWO CHANNELS ARE THE POINT. Four of the five refuse by exit 2 with the text on stderr;
-# farm-out-reminder alone answers on stdout as JSON — `permissionDecision: deny` for a block
-# and `hookSpecificOutput.additionalContext` for a nudge. They share one stdout, so the fold
-# has to keep both wires legible: at most one JSON document, the refusal owning it when there is one.
+# HERMETIC: payloads are crafted and piped in; repos are throwaway git inits in a mktemp'd sandbox; HOME,
+# CLAUDE_PROJECT_DIR and BIONIC_PLUGINS_DIR point inside it so the loader cannot reach the installed plugin nor the
+# audit stream the real one.
 #
-# HERMETIC. Every payload is crafted and piped in; repos are throwaway git inits under a
-# mktemp'd sandbox; HOME, CLAUDE_PROJECT_DIR and BIONIC_PLUGINS_DIR are pointed inside it so
-# the loader cannot reach this machine's installed plugin and the audit stream cannot reach
-# this machine's real one.
-#
-# FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
-#   * PreToolUse|Bash payload envelope — the shape tests/cmd-class.test.sh pins, plus the
-#     top-level `agent_id` measured for an agent context in
-#     record/session-20260815-landing-supervision/t1-probe-report.md §3 (CLI 2.1.233).
-#   * the engagement marker, the roster file name, the plan's `## SDLC State` block and its
-#     frontmatter — each copied from the suite that owns it.
-#   * session ids, agent ids, commands and plan text — SYNTHESIZED.
+# FIXTURE FIDELITY (.claude/rules/test-harness.md):
+#   * the PreToolUse|Bash envelope is the shape tests/cmd-class.test.sh pins plus the top-level `agent_id` of an agent
+#     context.
+#   * the engagement marker, the roster file name, the plan's `## SDLC State` block and its frontmatter are copied from
+#     the suite that owns each.
+#   * session ids, agent ids, commands and plan text are synthesized.
 #
 # Usage: bash tests/bash-walls.test.sh
 
@@ -60,20 +53,16 @@ R_BG="$(mk_repo background)"
 ok "five repos built under $SANDBOX"
 
 section "2 — the anti-vacuity control: each of the five still speaks through the one process"
-#
-# One payload per wall, chosen so that only that wall answers. If any row here goes quiet
-# the merge dropped a verdict, and every composition assertion below would be measuring a
-# process with fewer walls in it than it claims.
+# One payload per wall, chosen so that only that wall answers: if a row here goes quiet the merge dropped a verdict, and
+# every composition assertion below would measure a process with fewer walls than it claims.
 
 run_hook "$(mk_payload "$R_QUIET" 'git push origin main')"
 expect_status "2a: protect-main still refuses a push to main" 2 "$ST"
 
-# THE SCREEN AND THE PARSER MUST AGREE. `_wall_mentions_git` is a cheap superset in front of
-# `git_argv_*`: it strips backslashes and quotes and looks for the substring `git`, and only
-# a MISS short-circuits. A backslash-NEWLINE is a line continuation — the backslash goes and
-# a newline is left standing between `g` and `it` — so a screen blind to it would call a push
-# "provably not a git command". Both readers of the screen are in this one process:
-# protect-main (here) and the evidence gate's IS_COMMIT (25g(n) in
+# The screen and the parser must agree. `_wall_mentions_git` is a cheap superset in front of `git_argv_*`: it strips
+# backslashes and quotes and looks for the substring `git`, and only a miss short-circuits. A backslash-newline is a
+# line continuation, leaving a newline between `g` and `it`, so a screen blind to it would call a push "provably not a
+# git command". Its two readers are in this process: protect-main (here) and the evidence gate's IS_COMMIT (25g(n) in
 # tests/canonical-sdlc-evidence-gate.test.sh), so one repair has to serve both.
 run_hook "$(mk_payload "$R_QUIET" "$(printf 'g\\\n''it push origin main')")"
 expect_status "2b1: a 'g\<newline>it push' is a push — the screen does not hide it from protect-main" 2 "$ST"
@@ -90,42 +79,38 @@ expect_eq "2h: …on the deny wire" "deny" \
   "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)"
 expect_contains "2i: …naming the role it redirects to" "subagent_type: test-runner" "$(deny_reason)"
 
-# `agent_type` SILENCES farm-out-reminder so this row reads ONE wall. Without it the
-# same payload is a main-thread suite command by farm-out's own rule and BOTH walls
-# block — which is faithful, and section 6's business rather than this one's.
+# `agent_type` silences farm-out-reminder so this row reads one wall; without it the same payload is a main-thread suite
+# command and both walls block (section 6's business).
 arm_roster "$R_BG"
 run_hook "$(mk_payload "$R_BG" 'bash tests/run.sh' "$ACTOR" true Bash test-runner)"
 expect_status "2j: background-suite-guard still refuses a backgrounded suite" 2 "$ST"
 
 section "3 — two walls, one payload: both reasons print, in manifest order"
 #
-# THE CASE ADR-004 EXISTS FOR. `git push origin main` refused by protect-main and
-# `DROP TABLE` refused by protect-database, on one command line: one composed refusal
-# carrying both reasons in the order the manifest lists the walls.
+# `git push origin main` refused by protect-main and `DROP TABLE` by protect-database on one command line: one composed
+# refusal carrying both reasons in the order the manifest lists the walls.
 
-# THE DESTRUCTIVE LITERAL IS ASSEMBLED AT RUN TIME, never spelled in this file. Every
-# command a run of this suite issues passes through the machine's own installed walls,
-# and a fixture that spells the statement in a tool call is refused by the very wall it
-# is here to drive.
+# The destructive literal is assembled at run time, never spelled in this file: every command this suite issues passes
+# through the machine's installed walls, and a fixture spelling the statement in a tool call is refused by the wall it
+# drives.
 DROPSQL="$(printf 'D%sP T%sLE users' 'RO' 'AB')"
 run_hook "$(mk_payload "$R_TWO" "git push origin main && psql -c \"$DROPSQL\"")"
 expect_status "3a: two blockers still block" 2 "$ST"
 expect_true "3d: …in manifest order, by line" \
   test "$(line_of 'push refused')" -lt "$(line_of 'sql refused')"
-# ONE LINE PER BLOCKER, NOT ONE PER FOLD. `refuse`'s "the user sees exactly one line" is
-# the rule for ONE refusal; two walls refusing one command are two refusals.
+# One line per blocker, not one per fold: `refuse`'s "exactly one line" is the rule for one refusal; two walls refusing
+# one command are two refusals.
 expect_eq "3e: exactly one user line per blocker — no more, no fewer" "2" \
   "$(printf '%s\n' "$ERR" | /usr/bin/grep -c '^bionic: ')"
-# …AND THE `detail` RIDES THAT WIRE, bounded at twelve lines, carrying each later blocker's line itself, so the fold's
-# extra-lines branch stands down (fold.sh). 3e guards one SENTENCE per blocker; 3f2 is where a doubling would show.
+# …and the `detail` rides that wire, bounded at twelve lines, carrying each later blocker's line itself, so the fold's
+# extra-lines branch (fold.sh) stands down; 3e guards one sentence per blocker, 3f2 is where a doubling would show.
 expect_eq "3f2: …with the second wall's sentence on it exactly once, not twice" "1" \
   "$(printf '%s\n' "$ERR" | /usr/bin/grep -c 'sql refused')"
 
 section "4 — a block and a model-facing nudge on one payload (R7)"
 #
-# A push to main that ALSO draws a farm-out nudge (a `git clone` head). protect-main refuses on stderr at
-# exit 2; farm-out-reminder nudges on stdout as JSON. Two channels, one process, and
-# neither may eat the other.
+# A push to main that also draws a farm-out nudge (a `git clone` head): protect-main refuses on stderr at exit 2,
+# farm-out-reminder nudges on stdout as JSON; two channels, one process, neither may eat the other.
 
 run_hook "$(mk_payload "$R_PUSH" 'git clone u d && git push origin main')"
 expect_status "4a: the refusal decides the status" 2 "$ST"
@@ -133,17 +118,14 @@ expect_eq "4c: stdout carries exactly one JSON document" "1" "$(json_docs)"
 
 section "9 — no library: fail-closed direction and reach, unchanged (R4)"
 #
-# THE CLASSES DISAGREE, AND THE COMPOUND ASKS FOR ONLY WHAT THE CLOSED ONES NEED.
-# protect-main and the evidence gate refuse when the library cannot load; the other three
-# step aside. `BIONIC_LIB_WANT` in hooks/bash-walls.sh is therefore the two CLOSED walls'
-# lists and nothing else. This section's fixture has NO library at all, so the closed arm
-# is the one that fires — and protect-main's arm is armed in EVERY project on the machine
-# with no `.bionic` needed, which is what makes its reach every project. The four repair
-# commands are still matched as whole strings, ahead of everything, and the refusal names
-# `bash-walls` — what actually refused.
+# protect-main and the evidence gate refuse when the library cannot load; the other three step aside.
+# `BIONIC_LIB_WANT` in hooks/bash-walls.sh is therefore the two closed walls' lists and nothing else. This section's
+# fixture has no library at all, so the closed arm fires; protect-main's arm is armed in every project on the machine
+# with no `.bionic` needed. The four repair commands are still matched as whole strings, ahead of everything, and the
+# refusal names `bash-walls`, what actually refused.
 #
-# SECTION 10 IS THE OTHER HALF of this one: a library that is whole except for a file only
-# an ADVISORY wall wants, which must NOT reach this arm.
+# Section 10 is the other half: a library whole except for a file only an advisory wall wants, which must not reach
+# this arm.
 
 BROKEN="$SANDBOX/broken-plugin"
 mkdir -p "$BROKEN/hooks" "$SANDBOX/plugins-empty"
@@ -185,16 +167,13 @@ expect_status "9g: a repair with a command chained after it is not a repair" 2 "
 
 section "10 — fail-closed is PER WALL, not per compound (A-56.1)"
 #
-# THE FAILURE THIS SECTION EXISTS FOR. The loader qualifies a directory only when it holds
-# EVERY name on `BIONIC_LIB_WANT`, so a want list that was the UNION of the five walls' would
-# let `cmd-class.sh` absent — a file only farm-out-reminder and background-suite-guard read —
-# fail the WHOLE compound closed and refuse every Bash command in every project on the
-# machine. Fail-closed is per WALL: that damage makes those two walls step aside and touches
-# nothing else (tests/cmd-class.test.sh §C5).
+# The loader qualifies a directory only when it holds every name on `BIONIC_LIB_WANT`, so a want list that was the
+# union of the five walls' would let `cmd-class.sh` absent (a file only farm-out-reminder and background-suite-guard
+# read) fail the whole compound closed and refuse every Bash command in every project. Fail-closed is per wall: that
+# damage makes those two walls step aside and touches nothing else (tests/cmd-class.test.sh §C5).
 #
-# THE TREE IS C5's OWN: a plugin-shaped directory, hooks/ beside scripts/lib/, every
-# library present except the classifier. Nothing outside $SANDBOX is touched: the
-# shipped library is never moved.
+# The tree is C5's own: a plugin-shaped directory, hooks/ beside scripts/lib/, every library present except the
+# classifier. Nothing outside $SANDBOX is touched.
 NOCLASS="$SANDBOX/no-classifier"
 mkdir -p "$NOCLASS/hooks" "$NOCLASS/scripts/lib"
 for _nc in "${BIONIC_SCRIPTS_DIR}"/payload/scripts/lib/*.sh; do
@@ -218,8 +197,7 @@ drive_noclass() {  # <payload>
 }
 require_helpers drive_noclass
 
-# THE CLOSED WALLS ARE UNTOUCHED: a push is still refused, by its own wall and not by the
-# loader — the fact is protect-main's, not "cannot load the bionic library".
+# The closed walls are untouched: a push is still refused by its own wall and not by the loader.
 drive_noclass "$(mk_payload "$R_NOCLASS" 'git push origin main')"
 expect_status "10b: a push is STILL refused with the classifier absent" 2 "$NC_ST"
 expect_contains "10c: …by protect-main's own fact, not by the loader arm" \
@@ -227,13 +205,13 @@ expect_contains "10c: …by protect-main's own fact, not by the loader arm" \
 expect_absent "10d: …and nothing on this stream says the library would not load" \
   "cannot load the bionic library" "$NC_ERR"
 
-# AND AN ORDINARY COMMAND PASSES, the row a union want list would break.
+# And an ordinary command passes, the row a union want list would break.
 drive_noclass "$(mk_payload "$R_NOCLASS" 'ls')"
 expect_status "10e: an ordinary command PASSES, where the union refused it" 0 "$NC_ST"
 expect_empty "10f: …writing nothing to stdout" "$NC_OUT"
 
-# THE TWO ADVISORY WALLS STEP ASIDE, each naming the file, once, in the words its own hook
-# used before the fold (`git show 60c528b:hooks/farm-out-reminder.sh`, loader_fail_open).
+# The two advisory walls step aside, each naming the file, once, in the words its own hook used before the fold
+# (`loader_fail_open`).
 drive_noclass "$(mk_payload "$R_NOCLASS" 'bash tests/run.sh' "$ACTOR" true)"
 expect_status "10g: a backgrounded suite is neither refused nor classified" 0 "$NC_ST"
 expect_empty "10h: …with nothing on stdout" "$NC_OUT"
@@ -245,28 +223,26 @@ expect_contains "10k: …and both point at the diagnosis" "/bionic:doctor" "$NC_
 expect_eq "10l: …one line per wall that stood down, and no more" "2" \
   "$(printf '%s\n' "$NC_ERR" | grep -c .)"
 
-# ANTI-VACUITY: the same payload on the WHOLE library carries the background arm's refusal,
-# so the silence above is the missing file and not a fixture that never reached the wall.
+# Anti-vacuity: the same payload on the whole library carries the background arm's refusal, so the silence above is
+# the missing file and not a fixture that never reached the wall.
 R_ARMED="$(mk_repo noclassifier-control)"
 arm_roster "$R_ARMED"
 run_hook "$(mk_payload "$R_ARMED" 'bash tests/run.sh' "$ACTOR" true)"
 
 section "§STAGE — a refusal keeps its words whatever the temp directory holds (wave-27 T71; diagnosis EG6l)"
 #
-# WHAT THIS OWNS. A refusal staged at `$TMPDIR/bionic-gate-$$`, a name made from the hook's
-# pid alone, is lost when a hook killed between the `mkdir` and the `rm -rf` leaves the
-# directory behind: the next refusing hook at that pid cannot stage, and prints "the evidence
-# gate's own refusal is malformed" with nothing above it. A temp directory that cannot be
-# written must not lose a refusal's words either, of any wall.
+# A refusal staged at `$TMPDIR/bionic-gate-$$`, a name made from the hook's pid alone, is lost when a hook killed
+# between the `mkdir` and the `rm -rf` leaves the directory behind: the next refusing hook at that pid cannot stage and
+# prints "the evidence gate's own refusal is malformed" with nothing above it. A temp directory that cannot be written
+# must not lose a refusal's words either, of any wall.
 #
-# HOW THE PID IS HELD. The driver plants at `$TMPDIR/bionic-gate-$$` and then runs the gate in
-# its own shell, so the gate's `$$` is the planting process's (the diagnosis's instrument.sh).
-# STAGE-e holds the REAL hook's pid the same way: `bash -c` plants, then `exec`s the hook,
+# The pid is held by planting at `$TMPDIR/bionic-gate-$$` and then running the gate in the same shell, so the gate's `$$`
+# is the planting process's. STAGE-e holds the real hook's pid the same way: `bash -c` plants, then `exec`s the hook,
 # and exec keeps the pid.
 #
-# FIXTURE FIDELITY: the planted shapes are the four a dead 1.11.0 hook or a local user can
-# leave at that name (a full five-file stage, a regular file, a FIFO, a dangling symlink),
-# SYNTHESIZED; the refusing stub carries §EG-6's own fact and fix.
+# FIXTURE FIDELITY: the planted shapes are the four a dead hook or a local user can leave at that name (a full
+# five-file stage, a regular file, a FIFO, a dangling symlink), synthesized; the refusing stub carries §EG-6's own fact
+# and fix.
 
 # The libraries the driver sources, from the plugin tree as installed or as checked out.
 WALLS_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib"
@@ -326,8 +302,8 @@ st_planted fifo "a FIFO" \
 # (d) A dangling symlink.
 st_planted link "a dangling symlink" 'ln -s "$TMPDIR/nowhere" "$OLD"'
 
-# (e) THE ROW THAT FAILED ONCE, MADE DETERMINISTIC, through the real hook: §EG-6's own
-# commit refusal with a stage already sitting at the hook's pid.
+# (e) The row that once failed, made deterministic through the real hook: §EG-6's own commit refusal with a stage
+# already sitting at the hook's pid.
 ST_HT="$SANDBOX/stage-hook"; mkdir -p "$ST_HT"
 OUT=$(printf '%s' "$(mk_payload "$R_COMMIT" 'git commit -m "step 5"')" | env HOME="$FAKE_HOME" \
         BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" CLAUDE_CODE_SESSION_ID="$SID" \
@@ -340,11 +316,9 @@ expect_absent "STAGE-e3: …never the malformed line" "own refusal is malformed"
 expect_eq "STAGE-e4: …and the stage it found is still there, untouched" "PLANTED" \
   "$(cat "$ST_HT"/bionic-gate-*/1 2>/dev/null)"
 
-# (f) A GATE KILLED MID-STAGE, then a refusing gate at the same pid. On its first call the
-# `cat` shim SIGKILLs the shell running the gate (`$KILL_PID`, that subshell's own pid),
-# with the stage on disk. The subshell's pid is read as the PPID of a `sh` it execs into a
-# command substitution: `$BASHPID` is bash 4's, and under /bin/bash 3.2 it is empty, so a
-# shim keyed on it would kill nothing.
+# (f) A gate killed mid-stage, then a refusing gate at the same pid. On its first call the `cat` shim SIGKILLs the
+# shell running the gate (`$KILL_PID`, read as the PPID of a `sh` the subshell execs into a command substitution:
+# `$BASHPID` is bash 4's and empty under /bin/bash 3.2), with the stage on disk.
 ST_KSHIM="$SANDBOX/killshim"; mkdir -p "$ST_KSHIM"
 printf '%s\n' '#!/bin/bash' \
   'if [ -n "${KILL_FLAG:-}" ] && [ ! -e "$KILL_FLAG" ]; then : > "$KILL_FLAG"; kill -9 "$KILL_PID"; sleep 1; fi' \
@@ -358,8 +332,8 @@ expect_status "STAGE-k2: the next refusing gate at the same pid refuses" 2 "$ST_
 expect_eq "STAGE-k3: …in its own words" "$ST_LINE" "$(st_first)"
 expect_absent "STAGE-k4: …never the malformed line" "own refusal is malformed" "$ST_ERR"
 
-# (g) TEN REFUSING GATES IN A ROW leave nothing of theirs in the temp directory. The planted
-# `keep.me` is the positive on the same listing: the listing reads the directory.
+# (g) Ten refusing gates in a row leave nothing of theirs in the temp directory; the planted `keep.me` is the positive
+# on the same listing.
 st_drive ten ': > "$TMPDIR/keep.me"; for i in 1 2 3 4 5 6 7 8 9; do bionic_fold PreToolUse wall_evidence_gate 2>/dev/null; echo "$?" >> "$TMPDIR/../rcs"; done' \
   "$ST_REFUSING" '/bin/ls -A "$TMPDIR" > "$TMPDIR/../left"'
 expect_eq "STAGE-t1: ten refusing gates each exit 2" "2 2 2 2 2 2 2 2 2 2" \
@@ -367,7 +341,7 @@ expect_eq "STAGE-t1: ten refusing gates each exit 2" "2 2 2 2 2 2 2 2 2 2" \
 expect_eq "STAGE-t2: …and the temp directory holds only what was there before" "keep.me" \
   "$(cat "$ST_DIR/left" 2>/dev/null)"
 
-# (h) A TEMP DIRECTORY THAT CANNOT BE WRITTEN, and (i) one that does not exist (S1).
+# (h) A temp directory that cannot be written, and (i) one that does not exist.
 st_drive ro 'chmod 500 "$TMPDIR"' "$ST_REFUSING" 'chmod 700 "$TMPDIR"'
 expect_status "STAGE-h1: TMPDIR of mode 500: the commit is refused" 2 "$ST_RC"
 expect_eq "STAGE-h2: …with its own first line" "$ST_LINE" "$(st_first)"
@@ -375,10 +349,9 @@ st_drive gone 'export TMPDIR=/nonexistent/x' "$ST_REFUSING"
 expect_status "STAGE-i1: TMPDIR=/nonexistent/x: the commit is refused" 2 "$ST_RC"
 expect_eq "STAGE-i2: …with its own first line" "$ST_LINE" "$(st_first)"
 
-# The same two through the real hook, for two walls that render through `fold_block`: an
-# exit2 wall (protect-main) and the dispatch-voice deny wall (farm-out-reminder, exit 0 on
-# its own channel with JSON on stdout). The deny row compares its stdout with the same
-# call's under a writable TMPDIR, byte for byte.
+# The same two through the real hook, for two walls that render through `fold_block`: an exit2 wall (protect-main) and
+# the dispatch-voice deny wall (farm-out-reminder, exit 0 with JSON on stdout). The deny row compares its stdout byte
+# for byte with the same call's under a writable TMPDIR.
 run_hook "$(mk_payload "$R_QUIET" 'bash tests/run.sh')"
 ST_DENY_OK="$OUT"
 for ST_BAD in ro gone; do
@@ -405,14 +378,13 @@ expect_absent "STAGE-j4: …and does not send the user to doctor" "doctor" "$ST_
 expect_true "STAGE-j5: …in at most 100 columns" \
   test "$(printf '%s' "$ST_FALLBACK" | LC_ALL=en_US.UTF-8 awk '{ print length($0) }')" -le 100
 
-# (k) THE MALFORMED LINE KEEPS THE ONE CASE IT NAMES: the library refused the gate's own
-# refusal (four arguments), and its complaint is on the stream above the line.
+# (k) The malformed line keeps the one case it names: the library refused the gate's own refusal (four arguments), its
+# complaint on the stream above the line.
 st_drive arity ':' "_eg_body() { refuse exit2 commit \"$ST_FACT\" \"$ST_FIX\"; }"
 expect_status "STAGE-m1: a refusal with four arguments still refuses the commit" 2 "$ST_RC"
 
-# (n) THE RECORD'S OWN SHAPE. The five fields travel as `\036` then the fields
-# with `\037` between them. A field holding either byte shows it as `?` and moves no other
-# field; a field ending in line breaks loses them, as `$(cat <stage>/N)` did; and what the
+# (n) The record's own shape: the five fields travel as `\036` then the fields with `\037` between them. A field
+# holding either byte shows it as `?` and moves no other field; a field ending in line breaks loses them; and what the
 # body prints on stdout for another reader reaches the hook's stdout, refusal or not.
 st_drive sep ':' "_eg_body() { refuse exit2 commit \$'the \\037fact\\036 here' \$'fix\\037 it' \$'a \\036detail\\037 line'; }"
 expect_status "STAGE-n1: a refusal whose fields hold the separators still refuses" 2 "$ST_RC"
@@ -432,9 +404,8 @@ st_drive outq ':' "_eg_body() { printf 'BODY-QUIET\\n'; exit 0; }"
 expect_status "STAGE-n10: a body that prints on stdout and refuses nothing exits 0" 0 "$ST_RC"
 expect_eq "STAGE-n11: …and what it printed is on the hook's stdout" "BODY-QUIET" "$ST_OUT"
 
-# (l) THE PATH THAT REFUSES NOTHING forks no external command and leaves no file, counted by
-# `bash -x`, one `+` line per external command. The refusing drive is the positive on the same
-# counter: it forks at least the fold's `mktemp`.
+# (l) The path that refuses nothing forks no external command and leaves no file, counted by `bash -x`, one `+` line
+# per external command; the refusing drive is the positive on the same counter (it forks at least the fold's `mktemp`).
 ST_EXT='^\++ (jq|grep|awk|sed|cut|tr|git|date|stat|find|sort|uniq|head|tail|wc|mkdir|rm|mktemp|cat|ls|mv|cp|ln)( |$)'
 ST_X=-x st_drive quiet ': > "$TMPDIR/keep.me"' "$ST_SILENT" '/bin/ls -A "$TMPDIR" > "$TMPDIR/../left"'
 expect_status "STAGE-q1: the silent gate exits 0" 0 "$ST_RC"
@@ -447,15 +418,12 @@ expect_true "STAGE-q4: control — the same counter sees the refusing gate's for
 
 section "13 — §cwd-split: the push wall judges the payload's cwd, not the hook process's own (D2, REQ-5)"
 #
-# A wall reads facts from its input, never from ambient process state: the branch a push is
-# judged on is the one of the directory the PAYLOAD names, not of the one the HOOK PROCESS
-# happens to run in, an accident of how the CLI launched it. Every other row in this file
-# lets the hook inherit this suite's own cwd, so the two are always the same directory and a
-# wall reading the wrong one would pass. This section is the one place they are made to
-# differ on purpose.
+# A wall reads facts from its input, never from ambient process state: the branch a push is judged on is the one of the
+# directory the payload names, not the one the hook process happens to run in. Every other row lets the hook inherit
+# this suite's cwd, so the two are the same directory and a wall reading the wrong one would pass; here they differ on
+# purpose.
 #
-# run_hook_in <dir> <payload> [env...] — like run_hook, but the HOOK PROCESS itself
-# starts in <dir> rather than wherever this suite runs from.
+# run_hook_in <dir> <payload> [env...] — like run_hook, but the hook process itself starts in <dir>.
 run_hook_in() {
   local dir="$1" payload="$2"; shift 2
   OUT=$(cd "$dir" && printf '%s' "$payload" | env HOME="$FAKE_HOME" \
@@ -466,9 +434,8 @@ run_hook_in() {
   return 0
 }
 
-# mk_cwd_repo <name> <branch> <engaged:yes|no> — a real repo pinned to <branch> by
-# `git init -b`, never mk_repo's automatic `feature/t23` checkout, because this section
-# needs BOTH a main-branch and a feature-branch repo under its own control.
+# mk_cwd_repo <name> <branch> <engaged:yes|no> — a real repo pinned to <branch> by `git init -b`, not mk_repo's
+# automatic `feature/t23` checkout: this section needs both a main-branch and a feature-branch repo under its control.
 mk_cwd_repo() {
   local repo="$SANDBOX/$1"
   mkdir -p "$repo/.bionic/tmp"
@@ -482,15 +449,13 @@ mk_cwd_repo() {
   printf '%s' "$repo"
 }
 
-# THE LAUNCH REPOS — where the hook PROCESS starts. Not engaged: engagement is resolved
-# from the PAYLOAD's cwd (CLAUDE_PROJECT_DIR is empty in every row below, same as the
-# rest of this file), so these two never need the marker.
+# The launch repos, where the hook process starts. Not engaged: engagement is resolved from the payload's cwd
+# (CLAUDE_PROJECT_DIR is empty in every row), so they never need the marker.
 CWD_LAUNCH_MAIN="$(mk_cwd_repo cwd-launch-main main no)"
 CWD_LAUNCH_FEATURE="$(mk_cwd_repo cwd-launch-feature feature/launch no)"
 
-# THE PAYLOAD REPOS — the directory `.cwd` names. Engaged, because this is the root
-# `bionic_context` resolves and the engagement guard in hooks/bash-walls.sh reads it
-# before any wall runs.
+# The payload repos, the directory `.cwd` names. Engaged: it is the root `bionic_context` resolves, and the engagement
+# guard in hooks/bash-walls.sh reads it before any wall runs.
 CWD_PAYLOAD_FEATURE="$(mk_cwd_repo cwd-payload-feature feature/payload yes)"
 CWD_PAYLOAD_MAIN="$(mk_cwd_repo cwd-payload-main main yes)"
 CWD_FALLBACK="$(mk_cwd_repo cwd-fallback main yes)"
@@ -500,23 +465,20 @@ expect_eq "13-setup: the launch repo is on main" "main" \
 expect_eq "13-setup: the other launch repo is on a feature branch" "feature/launch" \
   "$(git -C "$CWD_LAUNCH_FEATURE" symbolic-ref --short HEAD 2>/dev/null)"
 
-# (a) Process on a main checkout, payload cwd a sandbox on a feature branch → ALLOWED.
-# `git push origin HEAD` (no explicit destination name) reaches Block 3 only — the block
-# a fix must scope to the PAYLOAD's branch, not the launch directory's.
+# (a) Process on a main checkout, payload cwd a sandbox on a feature branch → ALLOWED. `git push origin HEAD` (no
+# explicit destination) reaches Block 3 only, the block that must scope to the payload's branch.
 run_hook_in "$CWD_LAUNCH_MAIN" "$(mk_payload "$CWD_PAYLOAD_FEATURE" 'git push origin HEAD')"
 expect_status "13a: process on main + payload cwd on a feature branch — allowed" 0 "$ST"
 expect_empty "13b: …silently, on both streams" "$OUT$ERR"
 
-# (b) The reverse — process on a feature checkout, payload cwd a sandbox on main →
-# REFUSED. A wall reading the process's own branch (feature/launch, not protected) would
-# let the push through.
+# (b) The reverse — process on a feature checkout, payload cwd a sandbox on main → REFUSED: a wall reading the
+# process's own branch (feature/launch, not protected) would let the push through.
 run_hook_in "$CWD_LAUNCH_FEATURE" "$(mk_payload "$CWD_PAYLOAD_MAIN" 'git push origin HEAD')"
 expect_status "13c: process on a feature branch + payload cwd on main — refused" 2 "$ST"
 expect_contains "13d: …in the existing words" "the current branch is protected" "$ERR"
 
-# (c) A payload with no usable cwd. `bionic_context`'s own rung 3 falls back to `pwd` when
-# the payload names nothing usable, so launching the hook FROM the engaged repo and handing
-# it an empty `.cwd` judges the branch of the directory the hook is standing in.
+# (c) A payload with no usable cwd: `bionic_context`'s rung 3 falls back to `pwd`, so launching the hook from the
+# engaged repo with an empty `.cwd` judges the branch of the directory the hook stands in.
 run_hook_in "$CWD_FALLBACK" "$(mk_payload "" 'git push origin HEAD')"
 expect_status "13e: no usable payload cwd — falls back to the hook's own directory, refused" 2 "$ST"
 expect_contains "13f: …in the existing words" "the current branch is protected" "$ERR"

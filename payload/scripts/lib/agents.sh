@@ -1,64 +1,21 @@
-# payload/scripts/lib/agents.sh — the live-agent set (wave-roster-lifecycle S4,
-# spec AC-6; design ledger D1′/D2′, spec ## Design §2 "Live-agents reader").
-#
-# THE RULE (D0). One owner per liveness truth, read at the moment of use. The truth
-# about which agents exist belongs to the harness, and only the model can ask it. So
-# the model calls ListAgents and the harness records the answer in the session
-# transcript every hook is handed; this library is the ONE parser of that recording.
-# `dispatch-preflight.sh` (budget count), `stop-check.sh` (the type its look prints),
-# `stop-orders.sh standdown` (report) and `session-poker.sh tick` (the
-# fill it prints) all call these functions. None of them re-reads a transcript itself,
-# so a change to the harness's output format moves every reader at once.
-#
-# ONE LEVEL UP FROM THE READER there is one DERIVED question, and it has one owner too:
-# `live_row_open` (bottom of this file), which answers "does this roster row still hold
-# a writer slot". The budget wall and the Patrol tick both ask it, and S19 exists because
-# they used to answer it separately.
-#
-# WHY NOT THE ROSTER, THE Stop PAYLOAD, OR A MARKER. The roster records that a
-# dispatch happened, never that an agent is alive. The Stop payload's
-# `background_tasks[]` is a history for teammates — a finished agent stays
-# `status:"running"` until the session ends, and its rows carry no name (measured:
-# t1-probe-report §2.3, landing-gate.sh:185-190). A closure marker written at stop is
-# a copy flipped by observable events and cannot express finished-but-unstopped, which
-# IS the reported bug. All three were rejected in D1′.
+# payload/scripts/lib/agents.sh — the live-agent set: the one parser of the ListAgents answers the
+# harness records in the session transcript. Only the model can ask the harness which agents exist,
+# so every hook that needs it reads that recording through these functions.
 #
 #   live_agents <transcript.jsonl>
-#     stdout  one `name|type|status` line per teammate AND per subagent of the NEWEST
-#             recorded ListAgents answer (the `Teammates (N):` block, then the
-#             `Subagents (N):` block — wave-20 T8b, review F2), in the order the harness
-#             printed them; zero lines when that answer carries neither block. A subagent
-#             with no chosen name of its own is printed by the harness as a bare agent id
-#             with no `[ref]` suffix, and that id lands unchanged in the name slot.
-#     exit 0  FRESH — the answer's entry timestamp is later than the last user-prompt
-#             entry's, i.e. it was recorded this turn.
-#     exit 3  STALE — an answer exists but does not postdate the last user prompt.
-#     exit 4  NONE  — no usable ListAgents answer (absent file, no ListAgents call, a
-#             call whose result never arrived, or a body this parser does not
-#             recognise).
+#     stdout  one `name|type|status` line per row of the newest ListAgents answer's
+#             `Teammates (N):` block, then its `Subagents (N):` block, in the harness's order; a
+#             subagent with no name of its own lands as its bare agent id
+#     exit 0  FRESH — the answer postdates the last user prompt
+#     exit 3  STALE — an answer exists but does not postdate it; the set still prints
+#     exit 4  NONE  — no answer, no result, or a body carrying none of the section markers
 #     stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
+# An answer is a tool_result whose tool_use_id joins an assistant ListAgents tool_use, so a tool
+# that echoes the words cannot impersonate the harness. An unrecognised body is NONE, never an
+# empty set: an empty set would tell the dispatch wall the roster is clear.
 #
-# THE ANSWER IS FOUND BY THE ID JOIN. A tool_result is a ListAgents answer iff its
-# `tool_use_id` matches an assistant `tool_use` block whose `.name` is `ListAgents`.
-# Body sniffing would let any tool that echoed the words "Teammates (N):" — a Bash
-# `cat` of the test fixture, say — impersonate the harness.
-#
-# AN UNRECOGNISED BODY IS `none`, NEVER "all gone" (spec §5 Assumptions). The
-# expensive failure is a silent empty set: zero teammates read out of a body we did
-# not understand tells the dispatch wall the roster is clear and tells the stop guard
-# its target is dead. A body carrying none of the harness's section markers is
-# therefore NONE — the callers' refuse-and-name-the-fix path — while a body that IS a
-# recognisable answer listing no teammates is FRESH with zero lines. Empty answer ≠
-# absent answer.
-#
-# A STALE ANSWER STILL PRINTS ITS SET, for the same asymmetry. A caller that misread
-# the status and got an empty set would over-dispatch and refuse valid stops; the same
-# caller getting the stale set merely over-counts the budget and stops an agent that
-# may already be gone. Only the exit status ever says "do not act".
-#
-# BASH 3.2, jq, awk. Sourcing this file prints nothing, touches nothing and defines
-# only the functions below and the time library's — it is sourced by hooks running under `set -u`.
+# BASH 3.2, jq, awk. Sourcing prints nothing; hooks source it under `set -u`.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need time.sh _time_epoch || :
@@ -75,9 +32,8 @@ _la_iso_epoch() {
   iso_epoch "$ts" || true
 }
 
-# Timestamps are compared as strings — lexicographic order IS chronological for UTC
-# ISO-8601 — but only once the fractional part has a fixed width, or `…:23.4Z` would
-# sort below `…:23.35Z`. Normalise to exactly three fractional digits.
+# Timestamps compare as strings, which is chronological for UTC ISO-8601 only at a fixed fraction
+# width: normalised to exactly three digits.
 _la_norm_ts() {
   local ts="${1:-}" base frac
   [ -n "$ts" ] || return 0
@@ -91,28 +47,9 @@ _la_norm_ts() {
   printf '%s.%s' "$base" "${frac:0:3}"
 }
 
-# Pass 1 over the transcript: one tab-separated record per interesting entry, WITHOUT
-# any answer bodies. Transcripts run to tens of megabytes, and only one body is ever
-# needed. `jq -R` with `fromjson?` reads line by line and drops anything that is not
-# valid JSON, so a torn final line (transcripts are appended to live) costs nothing.
-#
-#   U <tool_use_id>            an assistant ListAgents call
-#   R <tool_use_id> <ts>       a tool_result entry, with its entry timestamp
-#   P <ts>                     a user PROMPT entry
-#
-# WHAT COUNTS AS A PROMPT, AND WHY IT IS NOT "content is a string" (Step-6 review
-# S-1 = C-3). It was exactly that, and the harness writes a prompt carrying a pasted
-# image as an ARRAY of content blocks — `{type:"text"}` beside `{type:"image"}`. Those
-# entries fell through both branches, so the freshness comparison at the bottom of
-# `live_agents` measured the answer against some OLDER prompt and called a stale answer
-# FRESH: the fail-OPEN direction, on the one rule AC-8's refusal and the stop guard's
-# resolution both rest on. A user entry is now a prompt when its content is a string,
-# OR when its content array carries at least one `text` block and NO `tool_result`
-# block. The `tool_result` exclusion is load-bearing: every tool result in the session
-# is a user entry with array content, and counting one as a prompt would stale every
-# answer the instant the next tool ran. Over-counting prompts — a skill injection, say,
-# which arrives as a bare `text` array — fails toward STALE, and STALE is the side that
-# refuses and names its own repair.
+# Pass 1, with no bodies; `fromjson?` drops a torn last line. U <id>: a ListAgents call; R <id> <ts>:
+# a tool_result; P <ts>: a prompt, a user entry whose content is a string, or an array with a
+# `text` block and no `tool_result` block.
 _la_scan() {  # <transcript>
   jq -Rr '
     (fromjson? // empty) as $e
@@ -138,8 +75,7 @@ _la_scan() {  # <transcript>
   ' "$1" 2>/dev/null
 }
 
-# Pass 2: the body of one known tool_result, joined by id. `content` is a string in
-# most entries and an array of text blocks in some; both are real shapes.
+# Pass 2: the body of one tool_result, joined by id; `content` is a string or an array of text blocks.
 _la_body() {  # <transcript> <tool_use_id>
   jq -Rr --arg id "$2" '
     (fromjson? // empty)
@@ -154,36 +90,14 @@ _la_body() {  # <transcript> <tool_use_id>
   ' "$1" 2>/dev/null
 }
 
-# The Teammates block AND the Subagents block, on stdin -> `name|type|status` lines. Exit
-# 9 when the body carries none of the harness's section markers, i.e. this is not an
-# answer we can read. LC_ALL=C so the middot separator is compared as its two UTF-8 bytes
-# and a body with any invalid sequence in it cannot abort the parse.
-#
-# SUBAGENTS ARE A SECOND BLOCK, NOT A TEAMMATE VARIANT (wave-20 T8b, review F2). A `claude
-# -p` ListAgents answer lists agents THIS session dispatched with the Agent tool under
-# their own `Subagents (N):` header, separate from `Teammates (N):` (adopted peers). Before
-# this fix the parser read only Teammates, so a Subagents-only panel answered zero live
-# agents and every consumer (the Patrol tick's STANDDOWN/GONE reading, `standdown`'s own
-# panel check) read a running agent as already gone — T12's live bed measured this directly
-# (no `STANDDOWN <name>` line can ever print in a `-p` bed, F2). The row grammar is
-# identical to a Teammates row (`name · type · status · …`), EXCEPT a subagent the calling
-# session dispatched with no chosen name of its own prints only its bare agent id, with no
-# `[ref]` suffix to strip — the id lands in the name slot unchanged, which is how a
-# consumer keyed on ids (rather than names) still finds it in this same `name|type|status`
-# shape.
+# The Teammates and Subagents blocks, on stdin -> `name|type|status` lines; exit 9 when the body
+# carries no section marker. LC_ALL=C compares the middot as bytes, so no sequence aborts the parse.
 _la_parse_teammates() {
   LC_ALL=C awk '
     BEGIN { inblk = 0; recog = 0; seenT = 0; seenS = 0 }
     /^This session is / { recog = 1 }
-    # ANCHORED ON THE FIRST HEADER (Step-6 review S-2), for BOTH block kinds. This used to
-    # re-open the Teammates block on ANY flush-left `Teammates (N):` line, anywhere in the
-    # body, including after `Peer sessions`. The body carries free-form operator-visible
-    # text — the session name and the peer titles — and a newline embedded in either
-    # produces a flush-left line, so a second header could forge a teammate into the live
-    # set. The format the harness writes was the only thing keeping the parser honest. One
-    # block of each kind per answer, the first — Subagents gets the identical protection,
-    # never a shared "seen" flag, so a forged Subagents header cannot reopen (or close) the
-    # Teammates state and the reverse.
+    # Only the first header of each kind opens its block: a newline in a session or peer title
+    # could otherwise forge a second header into the live set.
     /^Teammates \([0-9]+\):[ \t]*$/ {
       recog = 1
       if (!seenT) { seenT = 1; inblk = 1 } else { inblk = 0 }
@@ -197,7 +111,6 @@ _la_parse_teammates() {
     /^Peer sessions \([0-9]+\):[ \t]*$/ { recog = 1; inblk = 0; next }
     {
       if (!inblk) next
-      # A blank line or any flush-left line closes the block.
       if ($0 !~ /^[ \t]+[^ \t]/) { inblk = 0; next }
       line = $0
       sub(/^[ \t]+/, "", line)
@@ -215,27 +128,7 @@ _la_parse_teammates() {
   '
 }
 
-# ONE PARSE PER PROCESS, PER FILE STATE (Step-6 review P-1 = P-4). Every consumer that
-# asks about more than one name paid a full parse per question: the budget wall calls
-# `live_row_open` once per roster row and the Patrol tick once per open row, and each of
-# those is two whole-file `jq` passes plus nine process spawns. Measured on a 4.1 MB
-# transcript and 12 rows: 1.22 s, over the ~1 s budget for a hook that fronts every
-# dispatch, and the row count grows for the life of a session while the transcript does
-# too. The answer is memoized here rather than in either caller, because both callers ask
-# the same question of the same file and a cache in one of them would leave the other slow.
-#
-# THE KEY IS PATH + SIZE + MTIME, WHICH IS WHY THIS IS NOT A BEHAVIOUR CHANGE. Transcripts
-# are appended to live, so a file that grew between two calls has a different size and
-# re-parses. The stop path deliberately reads the transcript twice in one process
-# (`live_agents_status`, then `live_agents` again for the duplicate count) and that pair still
-# sees any append that landed between them — the perf reviewer's critic note asked for
-# exactly this to be preserved rather than smuggled shut.
-#
-# ONE SLOT, AND IT LIVES FOR ONE PROCESS. bash 3.2 has no associative arrays and one
-# invocation reads one transcript, so a single slot is enough. It is NEVER written to disk
-# and never shared between invocations: a cross-invocation cache would answer a later hook
-# from an earlier hook's reading of a file that has since moved, which is the one thing
-# this reader exists not to do.
+# One parse per process, keyed on path, size and mtime, so a grown file re-parses; never on disk.
 _LA_CACHE_KEY=""
 _LA_CACHE_OUT=""
 _LA_CACHE_ERR=""
@@ -245,20 +138,13 @@ _LA_CACHE_ANS_TS=""
 _la_cache_key() {  # <transcript> -> path|bytes|mtime, empty when the file cannot be read
   local f="${1:-}" fact
   [ -n "$f" ] && [ -r "$f" ] || return 0
-  # ONE spawn, not two: BSD stat first, GNU stat as the fallback, the same idiom
-  # payload/scripts/lib/run.sh uses for mtime.
   fact="$(stat -f '%z|%m' "$f" 2>/dev/null || stat -c '%s|%Y' "$f" 2>/dev/null)" || fact=""
   case "$fact" in ''|*'|') return 0 ;; esac
   printf '%s|%s' "$f" "$fact"
 }
 
-# THE CACHE FILL, AND IT MUST NOT RUN IN A SUBSHELL. `_la_read` below does the work and
-# answers into the three cache variables instead of into stdout/stderr, so one parse can be
-# replayed to every caller in one process. Every consumer therefore goes through THIS
-# function rather than through `$(live_agents …)`: a command substitution forks, and a
-# subshell's cache write dies with it — the reason `live_agents_status` reads
-# `$_LA_CACHE_OUT` directly below instead of capturing `live_agents`'s stdout the way it
-# used to. It emits the one stderr line and returns the reader's own exit code.
+# _la_ensure <transcript> — fills the cache; never in a subshell, where the fill would die. Emits
+# the one stderr line and returns the reader's code.
 _la_ensure() {  # <transcript.jsonl>
   local key
   key="$(_la_cache_key "${1:-}")" || key=""
@@ -292,16 +178,7 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
 
   scan="$(_la_scan "$transcript")" || scan=""
 
-  # Newest ListAgents answer, and the last user prompt, in one pass over the index.
-  #
-  # BOTH COMPARISONS ARE ON THE NORMALISED TIMESTAMP (Step-6 review C-4). Lexicographic
-  # order IS chronological for UTC ISO-8601, but only once the fractional part has a fixed
-  # width: `…:23.45Z` sorts BELOW `…:23.4Z` as a raw string, because `5` < `Z`. That is
-  # precisely why `_la_norm_ts` exists for the fresh/stale test 60 lines below — and this
-  # reducer, which decides WHICH answer is newest and WHICH prompt is last, did the raw
-  # compare the normaliser was written to prevent. `nts` here is `_la_norm_ts` transcribed
-  # into awk; the raw value is what is emitted, so the age arithmetic still reads the
-  # timestamp the harness wrote.
+  # Newest answer and last prompt, compared on normalised timestamps (`nts`).
   index="$(printf '%s\n' "$scan" | LC_ALL=C awk -F'\t' '
     function nts(t,   i, base, frac) {
       if (t == "") return ""
@@ -333,15 +210,11 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
     return 0
   fi
 
-  # EVERY command substitution below is guarded with `|| var=…`. A hook may run
-  # `set -euo pipefail`, and an unguarded assignment whose command exits non-zero — the
-  # parser's own exit 9, which is a RESULT here, not a failure — would kill the caller
-  # before it could print the refusal this reader exists to justify.
+  # Each substitution is guarded: the parser's exit 9 is a result, and a caller may run `set -e`.
   body="$(_la_body "$transcript" "$ans_id")" || body=""
   prc=0
   set_out="$(printf '%s\n' "$body" | _la_parse_teammates)" || prc=$?
   if [ "$prc" -ne 0 ]; then
-    # Recognisably not an answer: refuse rather than report an empty roster.
     return 0
   fi
 
@@ -371,25 +244,11 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   return 0
 }
 
-# THE STATUS OF ONE NAME.
-#
-# R2 names two ways an agent goes: "delivered and stopped, or finished and never stopped".
-# The harness keeps LISTING the second kind — status `idle` — because it stays addressable:
-# a SendMessage would resume it. So presence answers "is this name still on the roster the
-# harness prints", and it is the right question for a STOP (an idle agent is exactly the one
-# you stop). It is the wrong question for a BUDGET, which wants to know whether the row is
-# still a writer. That is a question about the status, and this is where it is answered;
-# a stop asks the same function and reads only its exit.
-#
-#   exit 0  the name is present exactly once   — its status word on stdout
-#   exit 1  the name is absent (or empty)      — no stdout
-#   exit 2  the name is present more than once — no stdout, nothing to report (two
-#           sessions in one root can launch same-named agents — the ambiguity D2′ keeps)
-#   exit 3/4 propagated from live_agents unchanged
-# `_LA_STATUS_WORD` carries the status word to a caller in the SAME process, beside the
-# stdout copy. `live_row_open` reads it rather than `$(live_agents_status …)` for the
-# reason `_la_ensure` exists: a command substitution forks, and the fork would leave the
-# parse cache cold for every row after the first.
+#   live_agents_status <transcript.jsonl> <name>
+#     exit 0  present exactly once: its status word on stdout and in _LA_STATUS_WORD
+#     exit 1  absent, or an empty name
+#     exit 2  present more than once (two sessions may launch same-named agents)
+#     exit 3/4 propagated from live_agents
 _LA_STATUS_WORD=""
 
 live_agents_status() {  # <transcript.jsonl> <name>
@@ -403,9 +262,7 @@ live_agents_status() {  # <transcript.jsonl> <name>
 
   [ -n "$want" ] || return 1
 
-  # Count and status in ONE pass, on two lines. Two lines rather than one joined field
-  # because a status is whatever the harness printed between two middots: never assume it holds no separator,
-  # and never make a tab in this file's source load-bearing.
+  # Count and status on two lines, not one joined field: a status may hold any separator.
   pair="$(printf '%s\n' "$set_out" | LC_ALL=C awk -F'|' -v want="$want" '
     NF >= 1 && $1 == want { n++; st = $3 }
     END { print n + 0; print st }
@@ -421,56 +278,21 @@ live_agents_status() {  # <transcript.jsonl> <name>
   esac
 }
 
-# ROW-OPENNESS: THE ONE PREDICATE, AND IT FAILS CLOSED (spec R2, AC-27; S19, closing the
-# Step-5 auditor's F-13/F-14).
-#
-# THE QUESTION. "Does this roster row still hold a writer slot?" Two consumers ask it —
-# hooks/dispatch-preflight.sh's budget wall, which refuses a dispatch on the answer, and
-# hooks/session-poker.sh's tick, which sizes the FILL it prints. They asked it in two
-# places until S19, and a disagreement between them is a Patrol advertising a dispatch the
-# wall is about to refuse. One owner, here.
-#
-# THE RULE IS AN INVERSION, and the inversion is the fix. S16 wrote "open iff the status is
-# exactly `running`", inline in the budget. That is fail-OPEN: a status word this parser has
-# never seen — a renamed one, a third one the harness starts printing — read as CLOSED and
-# handed out a writer slot, in the same function whose ambiguity arm deliberately spends one.
-# So the rule is now "open unless the harness said `idle`".
-#
-# THE CORPUS THE RULE RESTS ON. 26 real ListAgents answers captured from this project's own
-# orchestrator session carry 44 teammate rows and exactly two status words — 33 `running`,
-# 11 `idle` (Step-5 auditor pass 2, Level 1; the capture is
-# `.bionic/docs/record/wave-roster-lifecycle/fixtures/listagents-results-all.jsonl`). `idle`
-# is the ONE word the harness has been observed to use for "finished its turn, still
-# addressable", so it is the one word this predicate is entitled to read as closed.
-# Everything else is a reading nobody has taken, and spending a slot on it costs a dispatch
-# that waits; freeing one costs a wave that over-dispatches past its own ceiling.
-#
-# AMBIGUITY IS OPEN, for the same asymmetry `live_agents_status` already documents: a name
-# the reader could not resolve is not a name it called finished.
-#
-# STALE AND NONE PROPAGATE VERBATIM (3/4), never collapsing into "not open". Freshness is a
-# property of the transcript, not of any one name, and each caller owns what it does about
-# it — the wall refuses the whole dispatch, the tick falls back to its roster and says so.
-#
-#   live_row_open <transcript.jsonl> <name>
-#     exit 0  OPEN     — present exactly once with a status that is NOT `idle`, or present
-#                        more than once (unresolvable)
-#     exit 1  NOT OPEN — absent, empty name, or present exactly once with status `idle`
-#     exit 3  STALE    — propagated from live_agents unchanged
-#     exit 4  NONE     — propagated from live_agents unchanged
-#     prints nothing on stdout; live_agents' one stderr line passes through.
+#   live_row_open <transcript.jsonl> <name> — does this roster row still hold a writer slot; the
+#   budget wall and the tick both ask it here, so they cannot disagree.
+#     exit 0  OPEN     — present once with a status other than `idle`, or present more than once
+#     exit 1  NOT OPEN — absent, empty name, or present once and `idle`
+#     exit 3/4         — propagated from live_agents
+# Fails closed: `idle` is the one word seen for finished, so any other holds the slot.
 _LA_ROW_CLOSED_STATUS="idle"
 
 live_row_open() {  # <transcript.jsonl> <name>
   local rc
   rc=0
-  # NOT `$(live_agents_status …)`: the substitution would fork, and the parse cache the
-  # fork fills dies with it — which is the whole of P-1 for a caller asking about N rows.
-  # The status word comes back in `_LA_STATUS_WORD`, set on the same arm that prints it.
+  # Not `$(live_agents_status …)`: the fork would leave the cache cold.
   live_agents_status "$1" "${2:-}" >/dev/null || rc=$?
   case "$rc" in
     0)
-      # Present exactly once. Only the one observed closed word closes the row.
       if [ "$_LA_STATUS_WORD" = "$_LA_ROW_CLOSED_STATUS" ]; then return 1; fi
       return 0
       ;;
@@ -480,21 +302,13 @@ live_row_open() {  # <transcript.jsonl> <name>
   esac
 }
 
-# WHAT THE ANSWER CANNOT SPEAK FOR (wave-34 T6; REQ-14 AC-14.2, D23). An answer is the harness's
-# word about the agents that existed when it was recorded, and two tool calls after it change that
-# set without the harness being asked again: a TaskStop ends an agent the answer still lists, and an
-# Agent dispatch starts one the answer never saw. A handoff written after either, read off the
-# answer alone, listed the stopped researchers as live (field report 2026-10-11, item 2). This is the
-# same transcript and the same id join `_la_scan` uses, asked about the calls that FOLLOW the newest
-# answer.
-#
+# The calls after the newest answer, which it cannot speak for:
 #   live_agents_since_answer <transcript.jsonl>
 #     stdout  one line per call after the newest answer, in transcript order:
 #               `dispatched<TAB><ts>`  an Agent (or Task) tool_use
-#               `stopped<TAB><name>`   a TaskStop tool_use whose result is not an error; the name is
-#                                      the task_id as typed, its `@session-…` suffix taken off
-#     exit    live_agents' own code (0 fresh, 3 stale, 4 none); nothing on stdout unless an answer
-#             exists. stderr: live_agents' one line.
+#               `stopped<TAB><name>`   a TaskStop whose result is no error; the task_id, its
+#                                      `@session-…` suffix taken off
+#     exit    live_agents' own code; nothing on stdout unless an answer exists
 live_agents_since_answer() {  # <transcript.jsonl>
   local tr="${1:-}" rc=0
   _la_ensure "$tr" || rc=$?

@@ -1,50 +1,9 @@
 #!/bin/bash
-# checks.sh — THE TABLE OF CHECKS (bionic 1.5.1 fixit, epic-21 row 2a).
-#
-# WHAT THIS FILE OWNS. One row per fact bionic needs true on a machine, and for
-# each row: how it is detected, who repairs it, which setup item does the repair
-# when the party is setup, and the hint a report must carry so the reader knows
-# where to go. Nothing else owns any of those four things. doctor.sh renders
-# state from these rows and setup.sh renders its roster and its actions from the
-# same rows, so the two cannot come to disagree about what /bionic:setup can fix
-# — which is the field defect this file exists to end (bug report
-# .bionic/docs/ideas/bug-doctor-setup-ownership.md, filed against payload 1.4.3:
-# doctor printed `16 legacy hook files … → /bionic:setup` and the run that
-# followed said "nothing left to do").
-#
-# WHY A TABLE AND NOT A JOIN. The design ruled 2026-09-06 (frame "Option 1"):
-# every consumer reads the source of truth DIRECTLY, at the moment of use, and
-# nothing ever copies it. So the rows are shell code both scripts source, not
-# data one of them parses — a parsed table would be a second thing to keep in
-# agreement with the predicate it names, which is the defect one level up.
-#
-# A ROW NAMES A DETECTOR AND A REPAIR PARTY, NEVER BLANK (design D-2). The party
-# is a closed set:
-#
-#   setup  the item named in the row's `item` field clears it
-#   cli    the Claude Code CLI installed it alongside bionic and reinstalls it;
-#          deps.sh owns that route (`dep_core_repair_route`), and setup has no
-#          second installer for it (deps.sh D1)
-#   user   the reader clears it by hand, and the hint is the instruction
-#
-# A row whose party is `setup` carries the item; a row whose party is anything
-# else carries none, and its hint names the party's own route instead. That rule
-# is what tests/cross-gate-agreement.test.sh §DS checks in both directions.
-#
-# THE DETECTORS ARE READ-ONLY, ALL OF THEM. They were setup's `_setup_item_pending`
-# arms and they moved here whole; doctor calls them too, and doctor never changes
-# anything. Every arm and every function those arms call was scanned for a write
-# before the move (14/14 arms, 17/17 callees; record/fixit-1.5.1-one-table-two-renderers/t1-readonly.txt).
-# A detector added later that writes anything breaks doctor's central promise, so
-# it does not go here — it goes to setup as an action, and its read-only half
-# comes here.
-#
-# WHAT IS NOT HERE. The words setup uses for an ACTION ("install the bionic
-# plugin") stay in setup.sh: they are the consent screen's copy, not a fact about
-# the machine. The columns, the widths and the collapsed verdict stay in
-# doctor.sh: that is presentation. This file holds facts.
-#
-# Sourced, never executed:  . "${CLAUDE_PLUGIN_ROOT}/scripts/lib/checks.sh"
+# payload/scripts/lib/checks.sh — the table of checks: one row per fact bionic needs true on a machine, with its
+# read-only detector, its repair party and setup item, and the hint a report carries. doctor.sh and setup.sh both
+# read these rows, so the two cannot disagree on what /bionic:setup can fix. A detector never writes: doctor calls
+# them all. The party is setup (the row's item clears it), cli (the CLI reinstalls it; deps.sh owns that route) or
+# user (the hint is the instruction); only a setup row carries an item. Sourced.
 
 _bionic_checks_self_dir() {
   local self="${BASH_SOURCE[0]}"
@@ -52,34 +11,14 @@ _bionic_checks_self_dir() {
 }
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# THE SOFT SOURCE, the same idiom detect.sh uses for deps.sh. detect.sh already
-# pulls deps.sh, env.sh and shell.sh in that order, so a caller that has detect.sh
-# gets all four and one that has none gets them all here, once.
 bionic_need detect.sh detect_legacy_hook_files
 
-# THE SAME SOFT SOURCE FOR patrol.sh, which the dead-session detector reads its
-# whole answer out of. doctor already has it loaded and the guard skips; setup
-# does not, and a detector that only works for one of its two callers is not a
-# detector. Sourcing it defines functions and nothing else — no probe, no read.
 bionic_need patrol.sh patrol_dead_sessions
 
-# THE SAME SOFT SOURCE FOR notify.sh, the one sender, whose channel-file path and reader the
-# notification row below asks instead of spelling a second copy (wave-33 T12). Sourcing it
-# defines functions and a variable and sends nothing. Soft: without it the row reads absent.
+# Soft: without notify.sh the notification row reads absent.
 bionic_need notify.sh notify_declared || :
 
-# ─── The two repair routes ───────────────────────────────────────────────────
-#
-# ONE STRING PER PARTY FOR THE TWO PARTIES THAT HAVE ONE. An aggregate line —
-# "3 dependencies absent" over three rows — has no single row to read, so it
-# reads the PARTY's route here rather than growing a literal of its own.
-#
-# `user` RETURNS NOTHING, AND THAT IS THE ANSWER, not a gap. A repair the reader
-# takes by hand has no route shared across rows: the instruction IS the row's,
-# one verb per fact, so a `user` row carries its verb in its own hint column and
-# there is nothing for this function to say about the party in general. Callers
-# that print a party's route therefore print nothing for `user`, which is right —
-# the row has already said what to type.
+# bionic_check_route <party> -> the party's route; nothing for `user`, whose row's hint says what to type.
 bionic_check_route() {  # <setup|cli|user>
   case "${1:-}" in
     setup) printf '/bionic:setup' ;;
@@ -90,42 +29,20 @@ bionic_check_route() {  # <setup|cli|user>
   return 0
 }
 
-# ─── The walls, which are facts about the payload and not about the machine ──
-#
-# The walls that stand over actions that cannot be taken back, plus the two that
-# classify one. Their roster lived in doctor.sh until 1.5.1; it is a list of
-# things bionic needs true, so it is here, and doctor reads it.
-#
-# A WALL IS NOT A FILE ANY MORE (epic-23 wave-11-lean-spine, T23; A-56.2). The
-# five PreToolUse|Bash walls are FUNCTIONS of payload/scripts/lib/walls.sh behind
-# one hook, hooks/bash-walls.sh. A roster of hook files would therefore have one
-# entry, and doctor's page would say "bash-walls cannot load cmd-class.sh" and
-# leave the reader to work out which of five behaviours that costs them — when
-# the honest answer is that farm-out-reminder and background-suite-guard step
-# aside and the other three are untouched. So the roster is read from walls.sh's
-# own per-wall declaration table and the row stays per WALL.
-#
-# READ, NEVER SOURCED, and read from the library this file ships beside — the
-# same idiom `bionic_check_wall_want` uses on a hook. Sourcing walls.sh would
-# define five wall bodies inside doctor for the sake of five strings.
+# The walls over acts that cannot be undone. The Bash walls are functions of lib/walls.sh, so the roster is
+# read, never sourced, from walls.sh's per-wall table and a row stays per wall.
 _bionic_check_walls_file() {  # -> the payload's walls.sh, whichever tree this is
   printf '%s/walls.sh' "$(cd "$(_bionic_checks_self_dir)" && pwd -P)"
 }
 
-# THE NAME MANGLE IS walls.sh's OWN, inverted: `wall_farm_out_reminder` spells
-# `farm-out-reminder`, and so does `BIONIC_WALL_LIBS_farm_out_reminder`. No wall
-# name carries an underscore, so `_` → `-` is unambiguous.
+# `_` -> `-` inverts walls.sh's name mangle; no wall name holds an underscore.
 bionic_check_wall_roster() {  # -> the wall names declared by walls.sh
   local f names
   f="$(_bionic_check_walls_file)"
   names="$(grep -o '^BIONIC_WALL_LIBS_[A-Za-z0-9_]*=' "$f" 2>/dev/null \
            | sed -e 's/^BIONIC_WALL_LIBS_//' -e 's/=$//' -e 's/_/-/g' | tr '\n' ' ')"
   names="${names%% }"
-  # A PAYLOAD WITH NO walls.sh HAS NO TABLE TO READ, and an empty roster is the
-  # shape doctor renders as "no walls to check" — a silence on a payload that is
-  # visibly broken. The carrier's own name is the honest fallback: its
-  # BIONIC_LIB_WANT lists walls.sh, so the one row it produces reads
-  # "bash-walls cannot load …", which is exactly what is wrong.
+  # A payload with no walls.sh names its carrier, so the one row reads what is wrong.
   [ -n "$names" ] || names="$(bionic_check_wall_carrier)"
   printf '%s' "$names"
 }
@@ -139,19 +56,12 @@ bionic_check_wall_carrier() {  # -> the hook basename that carries the wall func
   printf '%s' "$c"
 }
 
-# THE SIXTH ENTRY IS A STANDALONE HOOK (epic-23 wave-25-never-paused, REQ-7, AC-7.3): the
-# PermissionRequest carrier is not a wall function and declares nothing in walls.sh, so its name
-# is appended here. `bionic_check_wall_file` already resolves an undeclared name to
-# hooks/<name>.sh and `bionic_check_wall_want` reads that hook's own BIONIC_LIB_WANT line, so a
-# broken loader in it is a row like any wall's. Without this the doctor could not see it.
+# The PermissionRequest hook declares nothing in walls.sh and is a row like any wall's.
 BIONIC_WALL_HOOKS="$(bionic_check_wall_roster) permission-answer"
 
 bionic_check_payload_root() { plugin_root; }
 
-# THE WANTED BASENAMES COME FROM THE HOOK, not from a list kept here. A hook that
-# carries the loader's stub declares them on the `BIONIC_LIB_WANT=` line above it;
-# one that does not names its library in the `lib/<name>.sh` path it sources.
-# Either way the answer is the hook's own.
+# bionic_check_wall_want: the hook's BIONIC_LIB_WANT line, else the `lib/<name>.sh` paths it sources.
 bionic_check_wall_want() {  # <hook-file> -> space-separated library basenames
   local f="${1:-}" want=""
   want="$(grep -m1 '^[[:space:]]*BIONIC_LIB_WANT=' "$f" 2>/dev/null \
@@ -164,12 +74,7 @@ bionic_check_wall_want() {  # <hook-file> -> space-separated library basenames
   printf '%s' "$want"
 }
 
-# THE PER-WALL ANSWER, which is the one doctor's row needs (A-56.2). A wall that
-# is a FUNCTION cannot declare a `BIONIC_LIB_WANT` line of its own — the carrier
-# declares one, and the carrier's is deliberately narrower than the union (only
-# what the two fail-closed walls need, per A-56.1). So the per-wall list comes
-# from walls.sh's declaration table, and the hook's own line is the fallback for
-# a wall that is still its own file.
+# A folded wall's libraries come from walls.sh's table; the carrier's own list is narrower.
 bionic_check_wall_libs() {  # <wall name> -> that wall's library basenames
   local w="${1:-}" var libs
   var="BIONIC_WALL_LIBS_$(printf '%s' "$w" | tr '-' '_')"
@@ -178,8 +83,6 @@ bionic_check_wall_libs() {  # <wall name> -> that wall's library basenames
   printf '%s' "$libs"
 }
 
-# THE WALL'S FILE ON DISK. Every declared wall is carried by one hook; a wall
-# with no declaration is still its own hook, which is what the fallback says.
 bionic_check_wall_file() {  # <wall name> -> the hook file that carries it
   local w="${1:-}" root
   root="$(bionic_check_payload_root)"
@@ -190,14 +93,7 @@ bionic_check_wall_file() {  # <wall name> -> the hook file that carries it
   fi
 }
 
-# WHICH WANTED FILE IS ACTUALLY ABSENT, which the loader block does not say.
-# `BIONIC_LIB_MISSING` is set to the FIRST name in the want list, not to the one
-# that could not be read — good enough for a hook's own one-line refusal, wrong
-# for a row whose whole job is to name the file the reader must restore. It went
-# wrong the moment a want list stopped being sorted with the interesting file
-# first: lib/context.sh was added ahead of git-argv.sh in every hook at T10, and
-# from that commit this row would have named context.sh for a payload whose
-# context.sh was perfectly fine. Read-only, one stat per wanted basename.
+# The loader names the first wanted library, not the one it could not read; this names that one.
 bionic_check_wall_missing_lib() {  # <wanted basenames> -> the first this payload cannot read
   local root f
   root="$(bionic_check_payload_root)"
@@ -207,12 +103,7 @@ bionic_check_wall_missing_lib() {  # <wanted basenames> -> the first this payloa
   printf ''
 }
 
-# ASKED THROUGH THE STUB ITSELF, never through a copy of the walk. `bionic_loader_pin`
-# prints the stub every hook carries; it runs in a child shell whose `$0` is the HOOK'S
-# OWN PATH, which is the single input the candidate list is a function of.
-# Built on first use, not at source time: setup never asks this question, and a
-# library that paid for a heredoc and a subshell on every setup run would be
-# charging the wrong script.
+# Asked through the loader's own stub, in a child whose $0 is the hook; built on first use.
 _BIONIC_CHECKS_LOADER_PROBE=""
 bionic_check_wall_probe() {  # <hook-file> <wanted basenames> -> lib=…|missing=…|cands=…
   if [ -z "$_BIONIC_CHECKS_LOADER_PROBE" ]; then
@@ -226,18 +117,8 @@ printf 'lib=%s|missing=%s|cands=%s\\n' \"\$BIONIC_LIB\" \"\$BIONIC_LIB_MISSING\"
   BIONIC_LIB_WANT="${2:-}" bash -c "$_BIONIC_CHECKS_LOADER_PROBE" "$1" 2>/dev/null
 }
 
-# ─── What a program start costs here, and the timed hooks it would overrun ───
-#
-# A TIMED HOOK'S TIME IS MOSTLY PROGRAM STARTS. The ceilings table (lib/ceilings.sh) holds the most
-# programs each hook may start on the timing fixture; hooks/hooks.json holds the limit the host
-# cuts it off at. On a machine where a scanner taxes each start, count times cost overruns the
-# limit with no change in what the hook does. This reads both tables where they live, so no number
-# is kept here.
-#
-# MEASURED, NOT ASSUMED: twenty starts of a program that does nothing, timed by the shell's own
-# clock (`time` keeps milliseconds in the bash 3.2 a machine may have, where EPOCHREALTIME does
-# not exist). BIONIC_DOCTOR_START_MS plants a cost in milliseconds, which is how a suite makes a
-# slow machine without owning one.
+# A timed hook's time is mostly program starts: lib/ceilings.sh holds each hook's starts and hooks/hooks.json its
+# limit. The cost is timed over twenty starts with `time`, which bash 3.2 has; BIONIC_DOCTOR_START_MS plants one.
 bionic_check_start_cost_us() {  # -> microseconds one program start costs here; empty when it cannot be timed
   local planted="${BIONIC_DOCTOR_START_MS:-}" prog="" p i t TIMEFORMAT=%3R
   case "$planted" in ''|*[!0-9]*) ;; *) printf '%s' "$((planted * 1000))"; return 0 ;; esac
@@ -276,21 +157,8 @@ bionic_check_slow_walls() {  # <cost in microseconds> -> zero or more lines
     }' "$hooks_json"
 }
 
-# ─── The CLI's own view of a plugin ──────────────────────────────────────────
-#
-# Presence of a core dependency is `check_dep`'s answer (it reads the install
-# registry, and it is the one owner of that fact). ENABLED-ness is not in that
-# registry at all — it lives in the CLI's settings — so it is asked of the CLI
-# itself, the same tool that would repair it. Matching is on the NAME half of
-# `name@marketplace`, exactly as `_dep_check_native` does, so a dependency
-# re-pointed at a different marketplace still resolves.
-#
-# Prints `<state>|<id>` where state is enabled | disabled | absent | unknown.
-# `unknown` is a real answer here: without the CLI or without jq there is no
-# honest way to look, and a confident `absent` would make setup offer to install
-# a plugin that is already there. Moved out of setup.sh at 1.5.1 — doctor's rows
-# read the same predicate now, and two copies of it would be the drift this file
-# exists to prevent.
+# bionic_cli_plugin_state <name> -> `<enabled|disabled|absent|unknown>|<id>`, asked of the CLI by the name half of
+# `name@marketplace`. Without the CLI or jq the answer is unknown, never absent, so setup offers no install.
 bionic_cli_plugin_state() {  # <name>
   local name="${1:-}" json row
   command -v claude >/dev/null 2>&1 || { echo "unknown|"; return 0; }
@@ -308,10 +176,7 @@ bionic_cli_plugin_state() {  # <name>
   esac
 }
 
-# THE DUPLICATE PROBE, ASKED ONCE PER PROCESS. It shells out to the CLI under a
-# timeout bound, and both renderers need its answer — the roster names a row per
-# duplicate and doctor prints one row per duplicate. Cached here so the table's
-# own build and the render that follows it are one call and not two.
+# The duplicate probe costs a bounded CLI call, so it is asked once a process.
 _BIONIC_CHECKS_DUPS=""
 _BIONIC_CHECKS_DUPS_READ=""
 bionic_check_duplicate_lines() {  # -> zero or more `dup=` lines, always exit 0
@@ -323,22 +188,15 @@ bionic_check_duplicate_lines() {  # -> zero or more `dup=` lines, always exit 0
   return 0
 }
 
-# ─── The detectors ───────────────────────────────────────────────────────────
-#
-# Every one of these returns 0 when the check FIRES — when the fact is NOT true
-# on this machine and there is something to say about it. That is the sense
-# `_setup_item_pending` had, and doctor's rows read it the same way. Each takes
-# the ROW ID as its argument, so one function serves a whole generated family.
+# Each detector takes the row id and returns 0 when the check fires, the fact not true here.
 
-bionic_check_plugin_absent() {  # <row id>
+bionic_check_plugin_absent() {
   local state id
   IFS='|' read -r state id <<< "$(bionic_cli_plugin_state bionic)"
   [ "$state" = "absent" ]
 }
 
-# The roster only names a duplicate this machine actually carries, so a row that
-# exists at all is a question the run would ask.
-bionic_check_duplicate() { return 0; }  # <row id>
+bionic_check_duplicate() { return 0; }
 
 bionic_check_plugin_disabled() {  # <row id: dependency:<name>>
   local state id
@@ -346,8 +204,7 @@ bionic_check_plugin_disabled() {  # <row id: dependency:<name>>
   [ "$state" = "disabled" ]
 }
 
-# An `unknown` presence is OFFERED, not skipped — some mechanisms have no surface
-# to read and the step asks anyway, so the plan names them too.
+# An `unknown` presence fires: the step asks anyway.
 bionic_check_dep_absent() {  # <row id: tool:<name> | dep:<name>>
   local present
   present="$(check_dep "${1#*:}")" || return 1
@@ -355,21 +212,8 @@ bionic_check_dep_absent() {  # <row id: tool:<name> | dep:<name>>
   [ "$present" != "yes" ]
 }
 
-# THE ROW THE REGISTRY LOST WHILE THE FILES STAYED (REQ-S0). Two facts about one
-# plugin: the CLI's list of installed plugins has no entry for it, and the
-# directory the CLI unpacked it into is still there. Apart, neither is a finding
-# — an absent entry is the ordinary state of a plugin nobody installed, and a
-# cache directory is what every installed plugin has. Together they are the state
-# the field report describes and the one a probe reading the registry alone
-# cannot see: `bionic_check_dep_absent` above answers `absent` for it and for
-# never-installed alike, so the report offered a fresh install and setup paid for
-# a download of bytes that were already correct on disk
-# (record/wave-01-plugin-only/s00-registry-drop.md §4).
-#
-# THE PREDICATE IS deps.sh's, NOT A SECOND READING OF THE SAME FILES. The
-# registry parse and the cache walk both belong to the mechanism that installs a
-# native row, and the repair party reads the same two answers before it writes;
-# a copy here would be free to drift from the repair it is a diagnosis for.
+# The registry lost the entry and the unpacked files stayed: restorable from the cache, not reinstalled. deps.sh's
+# predicate, the one its repair reads.
 bionic_check_registry_row_dropped() {  # <row id: registry-row:<name>>
   dep_registry_row_restorable "${1#registry-row:}"
 }
@@ -381,37 +225,21 @@ bionic_check_env_unwritten() {  # <row id: env:<KEY>>
   [ "$have" != "$want" ]
 }
 
-# A shell bionic writes no rc for is not a question: the step says so and changes
-# nothing, so nothing must name it either. Nor is an rc whose markers do not pair
-# up, or a path that is no file (wave-27 T46): no setup step can repair either,
-# so doctor reports them with a fix line of their own and setup's plan does not
-# offer a step that would only refuse — the principles row's rule, below. Nor is a
-# block the user changed (wave-27 T77): it is theirs to edit, and setup never asks.
-# So the row fires on env.sh `rc_state`'s `no` and `stale` only.
-bionic_check_claude_proxy() {  # <row id>
+# Fires on rc_state's no and stale only: no step can repair another shell, a malformed rc or a path that is no
+# file, and a changed block is the user's.
+bionic_check_claude_proxy() {
   case "$(rc_state claude-proxy 2>/dev/null)" in no|stale) return 0 ;; esac
   return 1
 }
 
-# Fires on `absent` (an offer nobody has taken) and on `edited` (the span between
-# bionic's markers differs from the shipped text, and setup replaces it without
-# asking, wave-31 T10), so the `--all` page names the update. `malformed` is a
-# fault no setup step can repair, so doctor reports it with its own fix line and
-# setup's plan does not offer a step that would only refuse.
-bionic_check_working_principles() {  # <row id>
+# Fires on absent and edited, which setup replaces; malformed is doctor's to report.
+bionic_check_working_principles() {
   case "$(principles_state)" in absent|edited) return 0 ;; esac
   return 1
 }
 
-# ─── The notification channel (wave-33 T12; REQ-2 AC-2.1, D2) ─────────────────
-#
-# THE CHANNEL IS DECLARED ONCE, AT USER LEVEL, in `<claude home>/bionic/notify` (lib/notify.sh
-# reads it and sends through it). This is the READ-ONLY half of it: a file test and two greps,
-# never a send and never the network, so doctor can call every function here.
-#
-# THE ONE SPELLING of where the topic is read from is this string, which setup writes as the
-# channel file's `topic-from=` line; the file and the variable are cut out of it, never typed
-# again. The topic itself is never stored anywhere bionic writes.
+# The notification channel is declared once in `<claude home>/bionic/notify`; this half reads, never sends.
+# The string is the one spelling setup writes as the file's `topic-from=` line; the topic itself is never stored.
 BIONIC_NOTIFY_TOPIC_FROM="cron.env:BIONIC_NTFY_TOPIC"
 
 bionic_check_notify_file() { notify_file; }  # the channel file's path (notify.sh's)
@@ -427,9 +255,7 @@ bionic_check_notify_reads() {
   return 0
 }
 
-# Is there a topic to declare against: the variable the default names, set to something, in the
-# file it names under the claude home. Read with grep, quotes and `export` allowed, as the sender
-# reads it; whether the value is a usable topic is the sender's to say at the test send.
+# rc 0 when the variable the default names is set in its file, read as the sender reads it.
 bionic_check_notify_topic_set() {
   local nf f pat
   declare -F notify_file >/dev/null 2>&1 || return 1
@@ -440,9 +266,7 @@ bionic_check_notify_topic_set() {
   /usr/bin/grep -Eq "$pat" "$f" 2>/dev/null
 }
 
-# declared | offered | absent: declared when the channel file is there; offered when it is not but
-# there is a topic to declare it against (setup has an item to offer); absent when it is not and
-# there is nothing yet to declare it against.
+# declared (the file is there) | offered (a topic to declare against) | absent.
 bionic_check_notify_state() {
   declare -F notify_declared >/dev/null 2>&1 || { printf 'absent'; return 0; }
   if notify_declared; then printf 'declared'
@@ -451,46 +275,35 @@ bionic_check_notify_state() {
   return 0
 }
 
-# Fires when setup has something to offer: no channel declared, and a topic to declare one with. A
-# machine with no topic has nothing setup can do, so the row stays quiet there (a standing offer
-# on every machine that does not use ntfy would make "nothing left to do" unreachable).
-bionic_check_notify() {  # <row id>
+# Fires only when offered: a machine with no topic has nothing setup can do.
+bionic_check_notify() {
   [ "$(bionic_check_notify_state)" = "offered" ]
 }
 
-# THE RETIRED BLOCK, AND ONLY THE BLOCK (wave-27 T75, A-orch-162). This predicate fires
-# when setup has a removal it can take: bionic's whole block, writable, standing as
-# one unit. A bare line, bionic's own included, is never taken out by any door, and a
-# row that fired on it would offer a removal that does nothing, forever.
-bionic_check_legacy_alias() {  # <row id>
+# Fires on bionic's retired block, writable and standing alone; a bare line is never removed by any door.
+bionic_check_legacy_alias() {
   local line
   line="$(detect_zshrc_legacy_block)"
-  # A block whose markers do not pair up, or an rc bionic cannot read as text, is
-  # no step setup can take (wave-27 T51): doctor names the fault and a hand fix,
-  # and the page does not offer a removal that would only refuse. Nor is a
-  # read-only rc (wave-27 T66, review pass 40 S5): doctor says it is read-only.
+  # A malformed, unreadable or read-only block is doctor's to name, no step's.
   case "${line#*present=}" in
     yes) markers_writable "$(_detect_shell_rc)" || return 1
-         # A block that stays as one unit (wave-27 T66, A-orch-119 (3)) is none.
          case "$(markers_block_alone "$(_detect_shell_rc)" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")" in
            alone=yes*) return 0 ;;
          esac
          return 1 ;;
     malformed|not-a-file) return 1 ;;
   esac
-  # A bare line, bionic's or not, is no step setup can take (wave-27 T75, A-orch-162):
-  # doctor names it for the user's hand.
   return 1
 }
 
-bionic_check_legacy_hooks() {  # <row id>
+bionic_check_legacy_hooks() {
   local line count
   line="$(detect_legacy_channel_hooks)"; count="${line#*count=}"
   case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
   return 0
 }
 
-bionic_check_legacy_skill_copy() {  # <row id>
+bionic_check_legacy_skill_copy() {
   local line present
   line="$(detect_legacy_skill_copy)"
   present="${line#*present=}"; present="${present%% *}"
@@ -498,14 +311,14 @@ bionic_check_legacy_skill_copy() {  # <row id>
 }
 
 # `unknown` is not a question: the step says so and changes nothing.
-bionic_check_legacy_hook_files() {  # <row id>
+bionic_check_legacy_hook_files() {
   local line count
   line="$(detect_legacy_hook_files)"; count="${line#*count=}"; count="${count%% *}"
   case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
   return 0
 }
 
-bionic_check_legacy_agent_copies() {  # <row id>
+bionic_check_legacy_agent_copies() {
   local line present count
   line="$(detect_installed_agent_copies)"
   present="${line#*state=}"; present="${present%% *}"
@@ -515,12 +328,12 @@ bionic_check_legacy_agent_copies() {  # <row id>
   return 0
 }
 
-bionic_check_legacy_permission_block() {  # <row id>
+bionic_check_legacy_permission_block() {
   bionic_has_permission_block "$(_dep_settings_file)"
 }
 
 # No jq is not a question: the step says so and changes nothing.
-bionic_check_permission_mode() {  # <row id>
+bionic_check_permission_mode() {
   local settings mode
   command -v jq >/dev/null 2>&1 || return 1
   settings="$(_dep_settings_file)"
@@ -532,34 +345,19 @@ bionic_check_permission_mode() {  # <row id>
   [ "$mode" != "$BIONIC_DEFAULT_PERMISSION_MODE" ]
 }
 
-# The recorded status-line command is one of the two halves `_dep_check_statusline`
-# reads, so a machine whose command still says `npx` is a machine where
-# ccstatusline is not installed the way setup installs it — which is why this
-# row's repair item is the dependency's own.
-bionic_check_statusline_npx() {  # <row id>
+# The status-line command still saying `npx` means ccstatusline is not installed as setup installs it.
+bionic_check_statusline_npx() {
   local line
   line="$(detect_statusline_npx_command)"
   [ "${line##*present=}" = "yes" ]
 }
 
-# ONE VERDICT PER WALL, AND EVERYONE READS IT (Step-6 review B-2). Doctor's page
-# used to ask these two questions again in its own render loop — is the file
-# readable, does the loader probe answer with a library — while the two detectors
-# below asked them here and were never invoked by anything. Two implementations
-# of one fact, free to drift in either direction with nothing going red. Now this
-# function is the implementation: doctor's loop reads it per wall for the row it
-# prints, and the two row detectors read it across the roster for the fix line.
-#
-# THE ANSWER IS A WORD PLUS THE ONE THING THE RENDERER NEEDS: `missing`, `ok`, or
-# `unloadable=<library>` — the first basename the hook asked for and did not get,
-# falling back to what the hook declared when the probe itself could not run, so
-# a row names a library either way rather than an empty string.
-bionic_check_wall_state() {  # <wall name> -> missing | ok | unloadable=<lib>
+# bionic_check_wall_state <wall> -> missing | ok | unloadable=<lib>: the one verdict doctor's row and both row
+# detectors read. <lib> is the first wanted basename it did not get, else what the hook declared.
+bionic_check_wall_state() {
   local w="${1:-}" f want probe lib miss probe_miss
   f="$(bionic_check_wall_file "$w")"
   [ -r "$f" ] || { printf 'missing'; return 0; }
-  # THE WALL'S OWN LIST, then the carrier's. A folded wall declares its libraries
-  # in walls.sh's table; an unfolded one declares them on its hook's WANT line.
   want="$(bionic_check_wall_libs "$w")"
   [ -n "$want" ] || want="$(bionic_check_wall_want "$f")"
   probe="$(bionic_check_wall_probe "$f" "$want")"
@@ -571,11 +369,7 @@ bionic_check_wall_state() {  # <wall name> -> missing | ok | unloadable=<lib>
     esac
   done <<<"$(printf '%s' "$probe" | tr '|' '\n')"
   [ -n "$lib" ] && { printf 'ok'; return 0; }
-  # THE PROBE DECIDES *WHETHER*, THIS DECIDES *WHICH*. The loader idiom is the
-  # authority on whether a whole library resolved — it walks the healing
-  # candidates a hand-rolled check would not — but it reports the first NAME it
-  # wanted rather than the one it could not read, so the file the reader has to
-  # restore is read back directly here. The probe's answer is still the fallback.
+  # The probe decides whether a library resolved; the file to restore is read back here.
   probe_miss="$miss"
   miss="$(bionic_check_wall_missing_lib "$want")"
   [ -n "$miss" ] || miss="$probe_miss"
@@ -585,7 +379,7 @@ bionic_check_wall_state() {  # <wall name> -> missing | ok | unloadable=<lib>
   return 0
 }
 
-bionic_check_wall_missing() {  # <row id>
+bionic_check_wall_missing() {
   local w
   for w in $BIONIC_WALL_HOOKS; do
     [ "$(bionic_check_wall_state "$w")" = "missing" ] && return 0
@@ -593,7 +387,7 @@ bionic_check_wall_missing() {  # <row id>
   return 1
 }
 
-bionic_check_wall_unloadable() {  # <row id>
+bionic_check_wall_unloadable() {
   local w
   for w in $BIONIC_WALL_HOOKS; do
     case "$(bionic_check_wall_state "$w")" in (unloadable=*) return 0 ;; esac
@@ -601,39 +395,14 @@ bionic_check_wall_unloadable() {  # <row id>
   return 1
 }
 
-# DEAD-SESSION STATE UNDER .bionic/tmp — the one PROJECT-scoped row in this
-# table, and the one whose party is `user` (fixit 1.5.2 defect; plan D-4/D-5;
-# REWORDED for R2, ticket-30, plan D-4/D-5 amended). Every other row is a fact
-# about the machine; this one is a fact about the tree doctor was run in, which
-# is why it renders in doctor's project sections rather than in either
-# machine-state table.
-#
-# WHAT THIS ROW USED TO FIRE ON, AND WHY THAT IS GONE. Before R2 the detector was
-# `[ -n "$(patrol_dead_sessions …)" ]` — any dead session's leftover state, every
-# time — which is exactly the shape ticket-30 filed against: doctor named
-# session-poker.sh's raw `sweep` verb as the fix, and nothing in the product could
-# invoke it, so the row was permanent nagging with no button behind it. Now
-# hooks/session-start.sh calls that same verb itself, silently, once per session
-# start (REQ-R2) — so a dead session's residue is routinely gone again within one
-# Patrol interval, and a row that still fired on "any dead session exists" would
-# be reporting the NORMAL, SELF-HEALING gap between a `/clear` and the next
-# session start as a standing problem. The fact worth a row now is not "residue
-# exists" — it is "the thing that is supposed to clear it did not".
-#
-# THE ENUMERATION IS THE HOOK'S OWN MARKER, NOT A RE-WALK. session-start.sh writes
-# `.bionic/tmp/sweep-failed.state` only when its own bounded `sweep` call answered
-# something other than "swept" or "nothing to sweep, everyone here is live" (rc 0
-# or 1) — a genuine refusal, or its own bound expiring. Read-only, like every
-# detector here: it stats one path and, on the positive case, reads one line back.
-bionic_check_dead_session_state() {  # <row id>
+# Fires on the marker session-start.sh writes when its own sweep failed; residue alone heals at the next start.
+# A project row, the reader's to clear.
+bionic_check_dead_session_state() {
   local f
   f="$(_bionic_check_sweep_failed_marker)"
   [ -f "$f" ] && [ ! -L "$f" ]
 }
 
-# THE MARKER'S PATH, for the detector above and for the rc reader below — one
-# spelling, because a second copy of `<root>/.bionic/tmp/sweep-failed.state` is
-# exactly the drift this file exists to prevent elsewhere.
 _bionic_check_sweep_failed_marker() {  # -> the marker path for the project at $PWD
   local root
   root="$(project_root "$PWD" 2>/dev/null)" || root=""
@@ -641,25 +410,9 @@ _bionic_check_sweep_failed_marker() {  # -> the marker path for the project at $
   printf '%s/.bionic/tmp/sweep-failed.state' "$root"
 }
 
-# AUTO MEMORY STILL ON FOR THIS PROJECT — the second PROJECT-scoped row, and the
-# second whose party is `user` (wave-23 D5, REQ-3). setup writes
-# CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 as one of the environment names, and the
-# ordinary `env:` row below covers the state where that name is unwritten. This
-# row covers the two states the switch cannot reach: the project's own or local
-# settings set the name to a value the CLI reads as "on" (anything but 1, true, yes
-# or on; detect_auto_memory holds the reading), or the CLI's memory directory
-# for this project still holds files written before the switch was set. Both are
-# cleared only by a person editing or deleting something in a place setup does
-# not own, so there is no item and the hint is the instruction, built from the
-# facts so it names the file, the key and the directory.
-#
-# ONE ROW FOR BOTH FACTS. They are one finding ("auto memory is not off here")
-# with two cures, and two rows would fire together on the commonest machine.
-#
-# THE ROOT IS THE PROJECT'S, not the working directory's: a worktree shares its
-# repository's memory directory, so the working directory is resolved the way the
-# dead-session marker above resolves it. A caller that names `BIONIC_ROOT` is
-# taken at its word, which is how a suite points the row at a fixture project.
+# Auto memory still on for this project: an override in its own or local settings, or files the CLI wrote before
+# the switch. One row for both, the reader's to clear, the hint built from the facts. The root is the project's,
+# since a worktree shares its memory directory; BIONIC_ROOT is taken at its word.
 _bionic_check_am_root() {  # -> the project root this row reads
   local root
   if [ -n "${BIONIC_ROOT:-}" ]; then printf '%s' "$BIONIC_ROOT"; return 0; fi
@@ -668,14 +421,11 @@ _bionic_check_am_root() {  # -> the project root this row reads
   printf '%s' "$root"
 }
 
-# The detector's one line for this project. Doctor gathers it through here too,
-# so the row and the page read the same root.
 bionic_check_auto_memory_fact() {  # -> env:auto-memory override=… dir=… files=…
   BIONIC_ROOT="$(_bionic_check_am_root)" detect_auto_memory
 }
 
-# Fields of that line, by key. `dir` is read between its key and ` files=` so a
-# path with a space in it survives.
+# `dir` is read up to ` files=`, so a path with a space survives.
 _bionic_check_am_field() {  # <fact> <override|dir|files>
   local v
   case "${2:-}" in
@@ -687,7 +437,7 @@ _bionic_check_am_field() {  # <fact> <override|dir|files>
   printf '%s' "$v"
 }
 
-bionic_check_auto_memory() {  # <row id>
+bionic_check_auto_memory() {
   local fact o n
   fact="$(bionic_check_auto_memory_fact)"
   o="$(_bionic_check_am_field "$fact" override)"
@@ -697,13 +447,7 @@ bionic_check_auto_memory() {  # <row id>
   [ "$n" -gt 0 ]
 }
 
-# THE HINT IS BUILT FROM THE FACTS, at the moment the table is built: the file
-# and key to edit when an override fires, the directory and its count when files
-# are there, both joined when both are true. The directory is home-relative, the
-# spelling a person would type. When nothing fires the hint is the standing rule,
-# so the row never carries an empty hint (§DS DS.2a refuses one). The row reads the
-# project and local settings only; a managed settings file, a `--settings` argument
-# and the Desktop app's launch environment can also set the name and are not read.
+# The hint names the file and key, or the directory and its count, or both; else the standing rule, never empty.
 bionic_check_auto_memory_hint() {  # -> the instruction for this project
   local fact o d n out=""
   fact="$(bionic_check_auto_memory_fact)"
@@ -723,53 +467,21 @@ bionic_check_auto_memory_hint() {  # -> the instruction for this project
   printf '%s' "$out"
 }
 
-# THE RC A READER PUTS IN WORDS (scope constraint: "naming that the automatic
-# sweep failed and the rc"). Read here, once, rather than doctor re-parsing the
-# marker's own line — the same "one reader" rule every fielded value in this file
-# follows. Empty when the marker is absent or unreadable; the caller decides what
-# an empty rc renders as.
-bionic_check_sweep_failed_rc() {  # -> the rc session-start.sh recorded, or empty
+bionic_check_sweep_failed_rc() {
   local f
   f="$(_bionic_check_sweep_failed_marker)"
   [ -f "$f" ] && [ ! -L "$f" ] || { printf ''; return 1; }
   sed -n 's/.*|rc=\([0-9][0-9]*\).*/\1/p' "$f" 2>/dev/null | head -1
 }
 
-# ─── The table ───────────────────────────────────────────────────────────────
-#
-# ONE FUNCTION EMITS EVERY ROW — the static ones and the ones generated from the
-# dependency catalog and the environment catalog alike — so there is exactly one
-# place a row can come from. A second emitter would be a second source, which is
-# the whole thing this file replaces.
-#
-# THE ORDER IS THE ROSTER'S ORDER. setup's `--list` is this table's `item` column
-# with the blanks dropped and the repeats collapsed, so the order rows are
-# emitted in IS the order a user reads on the consent page.
-#
-# Fields, `|`-separated:  id | label | detector | party | item | hint
-#
-#   id        unique; the name doctor and setup ask for a row by
-#   label     the label doctor's row carries, empty when doctor renders no row
-#             for this check (`plugin`, the duplicates and the core-enable rows
-#             reach a reader through a FIX line instead, which is a different
-#             surface and not a row).
-#             THE TWO RENDERERS ARE NOT SYMMETRIC, and this is where a reader
-#             adding a row finds that out (Step-6 review C-1). Setup's roster is
-#             DERIVED: give a row an `item` and it appears on `--list` with no
-#             other edit. Doctor's rows are not — doctor owns presentation, so
-#             each labelled row is rendered by a call site written by hand in the
-#             section that row belongs in (the environment loop, the dependency
-#             walk, the leftover block at doctor.sh's ENVIRONMENT table), and a
-#             labelled row with no call site renders nowhere at all. What keeps
-#             that from being silent is the agreement test, not this comment:
-#             §DS of tests/cross-gate-agreement.test.sh walks every labelled row
-#             that fires on the fixture and fails if doctor's page does not carry
-#             it, with its hint, wherever its section puts it.
-#   detector  read-only, returns 0 when the check fires
+# One function emits every row, in the order setup's roster lists items. Fields, `|`-separated:
+#   id        unique
+#   label     doctor's row label, empty when it reaches the reader through a fix line; a labelled row renders only
+#             where doctor.sh has a call site for it, which tests/cross-gate-agreement.test.sh §DS holds
+#   detector  read-only, 0 when the check fires
 #   party     setup | cli | user
-#   item      the setup item that clears it; empty unless party is setup
-#   hint      the repair clause the report must carry — the party's route, except
-#             under party `user`, where it is the instruction (contract at the top)
+#   item      the setup item that clears it, only under setup
+#   hint      the party's route, or under user the instruction
 _bionic_checks_emit() {  # <id> <label> <detector> <party> <item> <hint>
   printf '%s|%s|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "$5" "$6"
 }
@@ -781,8 +493,7 @@ _bionic_checks_build() {
 
   _bionic_checks_emit "plugin" "" "bionic_check_plugin_absent" "setup" "plugin" "$r_setup"
 
-  # fd 3 throughout: these lists must never be read on the standard input, which
-  # belongs to setup's questions.
+  # fd 3: stdin is setup's questions.
   while IFS= read -r line <&3; do
     [ -n "$line" ] || continue
     bare="${line#dup=}"; bare="${bare%% *}"
@@ -790,12 +501,7 @@ _bionic_checks_build() {
     _bionic_checks_emit "duplicate:${bare}" "" "bionic_check_duplicate" "setup" "duplicate:${bare}" "$r_setup"
   done 3< <(bionic_check_duplicate_lines)
 
-  # TWO FACTS ABOUT ONE CORE DEPENDENCY, and they have different owners. "It is
-  # installed but switched off" is setup's — the CLI's settings hold the switch
-  # and setup flips it. "It is not there at all" is the CLI's: it installed the
-  # dependency alongside bionic and deps.sh's D1 forbids setup a second
-  # installer, so that row names `dep_core_repair_route` and never setup. Both
-  # facts are true of the same name, which is why they are two rows and not one.
+  # A core dependency switched off is setup's to flip; one not there at all is the CLI's to reinstall.
   while IFS= read -r n <&3; do
     [ -n "$n" ] || continue
     _bionic_checks_emit "dependency:${n}" "" "bionic_check_plugin_disabled" "setup" "dependency:${n}" "$r_setup"
@@ -811,22 +517,8 @@ _bionic_checks_build() {
     _bionic_checks_emit "tool:${n}" "$n" "bionic_check_dep_absent" "setup" "tool:${n}" "$r_setup"
   done 3< <(dep_names_class extra)
 
-  # ONLY ON A MACHINE THAT HAS THE STATE, the same way a `duplicate:` row exists
-  # only for a duplicate this machine actually carries. A row emitted for every
-  # native plugin would put five permanent entries on setup's roster that a
-  # healthy machine has nothing to do about; the roster is what a user reads, and
-  # a fact that is almost never true does not belong on it as a standing line.
-  # The detector is asked here AND kept on the row: the table is built once per
-  # process, and a repair that lands inside that process must be able to make the
-  # row stop firing without the build being redone.
-  #
-  # WHO REPAIRS IT DEPENDS ON WHICH ROW IT IS, and both answers were measured. A
-  # row bionic does not declare — `impeccable`, and the two anthropic skill packs
-  # — is reachable from setup's own extras item, and that item now restores the
-  # entry from the cache instead of re-installing (deps.sh `restore_plugin_row`).
-  # A `core` row is the CLI's: reinstalling bionic restores `superpowers` and
-  # `agent-skills` because bionic declares them (ruling §1), and D1 gives setup no
-  # item for either, so the row names the CLI's route exactly as `dep:<name>` does.
+  # Only on a machine with the state. The detector is kept on the row, so a repair in this process clears it. A
+  # core row is the CLI's; another is setup's extras item, which restores from the cache.
   while IFS= read -r n <&3; do
     [ -n "$n" ] || continue
     bionic_check_registry_row_dropped "registry-row:${n}" || continue
@@ -837,11 +529,7 @@ _bionic_checks_build() {
     fi
   done 3< <(dep_names_kind native)
 
-  # ONE ROW PER SETTING, ONE ITEM FOR ALL OF THEM. doctor prints a row per name
-  # and setup writes them in one step, so the rows are per-name and they share an
-  # item — which is exactly what the `item` column being its own field is for.
-  # A `when-needed` dependency gets no row at all: it is absent by design until a
-  # route asks for it, doctor says so, and setup would not install it.
+  # One row per name, one item for all; a when-needed dependency gets none.
   for key in $ENV_KEYS; do
     _bionic_checks_emit "env:${key}" "$key" "bionic_check_env_unwritten" "setup" "environment" "$r_setup"
   done
@@ -853,11 +541,6 @@ _bionic_checks_build() {
   _bionic_checks_emit "legacy-hook-files" "legacy hook files" "bionic_check_legacy_hook_files" "setup" "legacy-hook-files" "$r_setup"
   _bionic_checks_emit "legacy-agent-copies" "legacy installed agent copies" "bionic_check_legacy_agent_copies" "setup" "legacy-agent-copies" "$r_setup"
 
-  # THE TWO ITEMS THAT HAD NO DOCTOR SURFACE AT ALL until 1.5.1 (step-0 map §B.4:
-  # the only mention of either in doctor.sh was a comment naming a mutation doctor
-  # must never call). A setup item nobody can see the need for is a repair with no
-  # diagnosis, so both get a row, and the row's detector is the item's own
-  # predicate rather than a second reading of the same file.
   _bionic_checks_emit "legacy-permission-block" "legacy permission block" "bionic_check_legacy_permission_block" "setup" "legacy-permission-block" "$r_setup"
   _bionic_checks_emit "permission-mode" "default permission mode" "bionic_check_permission_mode" "setup" "permission-mode" "$r_setup"
   _bionic_checks_emit "working-principles" "working principles" "bionic_check_working_principles" "setup" "working-principles" "$r_setup"
@@ -865,64 +548,28 @@ _bionic_checks_build() {
 
   _bionic_checks_emit "statusline-npx" "statusLine command" "bionic_check_statusline_npx" "setup" "tool:ccstatusline" "$r_setup"
 
-  # THE PROJECT-STATE ROW, and the only one whose party is the reader. No item:
-  # setup is machine-scoped and has no project concept, so there is nothing for
-  # it to offer. No label either: like `plugin` and the two wall rows, this check
-  # reaches a reader through a FIX line rather than through a row of its own name.
-  # R2 (ticket-30) narrowed WHAT fires it — session-start.sh's own auto-sweep is
-  # the ordinary cure now, so this row is silent unless that auto-sweep itself
-  # failed. THE HINT NO LONGER NAMES A RAW SCRIPT (AC-6.3, wave-13-fixit-180):
-  # a reader with no shell in front of them could not have typed the old
-  # session-poker.sh `sweep` verb fix anyway, and the auto-sweep already
-  # retries itself on every session start — so the hint now names THAT
-  # mechanism instead of a command line.
+  # No item, since setup has no project; the hint names the auto-sweep a new session runs.
   _bionic_checks_emit "dead-session-state" "" "bionic_check_dead_session_state" "user" "" "start a new session — its auto-sweep retries this"
 
-  # THE SECOND PROJECT-STATE ROW (wave-23 D5), the same shape as the one above —
-  # party `user`, no item, the hint is the instruction — except that it carries a
-  # LABEL: doctor renders it as a row of its own in the project section, ✓ when
-  # auto memory is off here and ✗ with the instruction when it is not, so §DS's
-  # fired-row walk can hold it to its call site.
+  # Labelled: doctor renders it in the project section.
   _bionic_checks_emit "auto-memory" "auto-memory" "bionic_check_auto_memory" "user" "" "$(bionic_check_auto_memory_hint)"
 
-  # THE WALLS ARE THE CLI'S TO REPAIR, not setup's. A wall missing from the
-  # payload, or one that cannot reach its library, is a broken install — the same
-  # reinstall route a missing core dependency takes (1.4.4 fixit). Until 1.5.1
-  # both fix lines said `run /bionic:setup — repair`, and `repair` is not a verb
-  # setup takes: the line named a command that could not have worked.
+  # A missing or unloadable wall is a broken install, the CLI's to repair.
   _bionic_checks_emit "wall-payload" "" "bionic_check_wall_missing" "cli" "" "$r_cli"
   _bionic_checks_emit "wall-library" "" "bionic_check_wall_unloadable" "cli" "" "$r_cli"
 }
 
-# BUILT ONCE PER PROCESS, IN THE PROCESS — and this is not an optimisation, it is
-# the only place the build can go. Every reader below is called from inside a
-# command substitution (`"$(bionic_check_hint legacy-hook-files)"` is what a
-# renderer writes), and a cache filled inside `$( )` dies with the subshell that
-# filled it. A lazy build therefore does not run once; it runs once per READ, and
-# the build asks the CLI for this machine's duplicate registrations under a
-# timeout bound. Measured on doctor before this was moved: 73 seconds against 10,
-# almost all of it waiting on that probe, and long enough that a test fixture's
-# live session pid expired between two runs.
-#
-# So the table is built HERE, at source time, in the shell that sources this file.
-# A subshell inherits the variable and reads it without asking anything. Both
-# scripts that source this file already asked the same probe once on their own
-# before 1.5.1, so nothing on either page got slower than it was.
+# Built once, at source time in the sourcing shell: a cache filled inside a reader's `$( )` dies with it, and the
+# build asks the CLI a bounded question.
 _BIONIC_CHECKS_TABLE=""
 _bionic_checks_ensure() {
   [ -n "$_BIONIC_CHECKS_TABLE" ] && return 0
-  # THE PROBE IS ASKED OUT HERE, not inside the build. The build itself runs in a
-  # command substitution, so a cache it fills is thrown away with it — and the
-  # duplicate probe is the one input that costs a bounded CLI call. Asked in this
-  # shell, the answer is inherited by the build AND by every later reader,
-  # including doctor's own duplicates block, so the machine is asked exactly once.
+  # Asked in this shell, so the build and every later reader inherit the answer.
   bionic_check_duplicate_lines >/dev/null
   _BIONIC_CHECKS_TABLE="$(_bionic_checks_build)"
 }
 
-# READ WITH THE SHELL'S OWN SPLITTER, never `cut`. A field read that forks is
-# forty rows' worth of processes per lookup and the renderers do dozens of
-# lookups; `IFS='|' read` is the same answer with no process at all.
+# Read with `IFS='|' read`, which forks nothing.
 _bionic_check_field() {  # <id> <field index 2..6>
   local id="${1:-}" want="${2:-}" f1 f2 f3 f4 f5 f6
   _bionic_checks_ensure
@@ -941,19 +588,10 @@ _bionic_check_field() {  # <id> <field index 2..6>
   return 1
 }
 
-# ONE ACCESSOR PER FIELD A CALLER ASKS FOR BY ID, AND NO MORE (Step-6 review
-# B-3). `bionic_check_party` (field 4 by id) and `bionic_check_dep_row` (a
-# dependency name to its row id) were written for callers that were never
-# written: doctor asks `bionic_check_dep_hint` for the dependency question, and
-# nothing asks a row's party by id — §DS reads party off a row it already holds.
-# An accessor with no caller is a claim the code makes about itself that nothing
-# checks, so the two are gone rather than kept for a future that has not arrived.
 bionic_check_label()    { _bionic_check_field "${1:-}" 2; }
 bionic_check_detector() { _bionic_check_field "${1:-}" 3; }
 bionic_check_hint()     { _bionic_check_field "${1:-}" 6; }
 
-# The hint a dependency row carries, empty for a dependency no row covers. One
-# pass, not two: the row is found and its hint read in the same walk.
 bionic_check_dep_hint() {  # <dependency name>
   local n="${1:-}" f1 f2 f3 f4 f5 f6
   _bionic_checks_ensure
@@ -965,14 +603,8 @@ bionic_check_dep_hint() {  # <dependency name>
   return 1
 }
 
-# ─── What setup reads ────────────────────────────────────────────────────────
-#
-# THE ROSTER IS THE `item` COLUMN. Blanks dropped — a row the CLI or the reader
-# repairs is not something to ask setup for — and repeats collapsed, because the
-# environment rows are one step and the status-line row is cleared by the
-# dependency item that already appears above it. First appearance wins, so the
-# order a user reads is the order the table is written in.
-bionic_check_items() {  # -> every setup item, once, in table order
+# bionic_check_items -> the item column, blanks dropped, repeats collapsed, in table order.
+bionic_check_items() {
   local f1 f2 f3 f4 f5 f6 seen=""
   _bionic_checks_ensure
   while IFS='|' read -r f1 f2 f3 f4 f5 f6; do
@@ -984,10 +616,7 @@ bionic_check_items() {  # -> every setup item, once, in table order
   return 0
 }
 
-# WOULD SETUP OFFER THIS ITEM ON THIS MACHINE. An item is outstanding when ANY of
-# its rows fires: the environment step has a row per name and one unwritten name is
-# enough to make the step worth running, which is the sense setup's own predicate
-# always had.
+# rc 0 when any row of the item fires.
 bionic_check_item_pending() {  # <setup item>
   local want="${1:-}" f1 f2 f3 f4 f5 f6
   _bionic_checks_ensure
@@ -1000,16 +629,11 @@ bionic_check_item_pending() {  # <setup item>
 }
 
 # Does one named row fire — the same question, asked of a row rather than an item.
-bionic_check_fires() {  # <row id>
+bionic_check_fires() {
   local detector
   detector="$(bionic_check_detector "${1:-}")" || return 1
   [ -n "$detector" ] || return 1
   "$detector" "$1"
 }
 
-# ─── Built now, in the sourcing shell ────────────────────────────────────────
-#
-# See the note above `_bionic_checks_ensure`: a build deferred to the first read
-# is a build that happens inside a command substitution and is thrown away again,
-# once per read. This is the one line that makes the cache a cache.
 _bionic_checks_ensure

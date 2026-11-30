@@ -1,35 +1,16 @@
 #!/bin/bash
 # tests/doctor-restart.test.sh — doctor.sh's "restart needed" row and the tick's restart line
 #
-# THE CONTRACT UNDER TEST. The CLI snapshots hooks/hooks.json, the skills, the role files and
-# the commands once, at process start; a change on disk afterward registers nothing in a process
-# already running. hooks/session-start.sh writes what the session loaded to
-# `.bionic/tmp/loaded-<sid>.state`: `root=`, `commit=` for a checkout, `started=`,
-# and one `<sha256> <path>` line per loaded file. Doctor's reader, `_doctor_restart_stale`, takes
-# each live CLI session whose cwd is THIS project, re-hashes the recorded set in the tree a restart
-# of that session would load, and names each class whose hash moved (hooks, skills, agents,
-# commands): one `✗ restart needed` row naming the pid and the classes, plus a FIX line telling the
-# operator to exit and restart. A file whose content is unchanged prints nothing, whatever its
-# mtime says (§MANIFEST, MAN-1). A session with no record, no session file for this cwd, or a
-# session file naming a DIFFERENT cwd — all silent (format rule: a healthy state prints nothing
-# new). When the registry's install is newer than the record, the line says `or reloaded since
-# <ISO>` (the spec's Worth-your-eye default: /reload-plugins firing the start hook is unverified).
-# The tick prints its own session's line from the same reader (`doctor.sh --restart-lines`).
+# The CLI snapshots hooks, skills, role files and commands at process start. hooks/session-start.sh records what the
+# session loaded in `.bionic/tmp/loaded-<sid>.state` (`root=`, `commit=`, `started=`, one `<sha256> <path>` per file).
+# `_doctor_restart_stale` re-hashes the recorded set of each live session of THIS project in the tree a restart would
+# load and prints one `✗ restart needed` row naming the pid and each class whose hash moved, plus a FIX line; unchanged
+# content prints nothing whatever its mtime says, and no record, no session file or another cwd is silent. The tick
+# prints its own session's line from the same reader (`doctor.sh --restart-lines`).
 #
-# HERMETIC, SAME POSTURE AS doctor-fleet.test.sh. Doctor runs with its cwd inside a fixture
-# project holding its own .bionic/, so project_root answers the fixture and nothing reads this
-# checkout's real state. The "live" session names this test's own pid ($$), alive by
-# construction. The plugin tree is a SEPARATE fixture git repository named by a fixture
-# plugins/installed_plugins.json registry entry — never this checkout's own tree. The load
-# records are written in the writer's shape by `write_record`, and once (MAN-9) by the
-# real start hook, so the reader is proved against what the writer writes.
-#
-# PHYSICAL PATHS. project_root canonicalises through `pwd -P` (lib/root.sh); on macOS /tmp is a
-# symlink to /private/tmp, so a session's `cwd` field and a record's `root=` must be the
-# CANONICAL path. PROJ_REAL below is the physical path.
-#
-# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below (tests/
-# assert-helper-race.test.sh): containment is bash `[[ == * ]]` in-process.
+# Hermetic: a fixture project, the "live" session being this test's own pid, the plugin tree a fixture git repository
+# named by a fixture installed_plugins.json. project_root canonicalises through `pwd -P` (macOS /tmp is /private/tmp), so
+# cwd and `root=` use PROJ_REAL. No `printf | grep -q` below (tests/assert-helper-race.test.sh).
 #
 # Usage: bash tests/doctor-restart.test.sh
 
@@ -59,11 +40,7 @@ LIVE_PID=$$
 SID_LIVE="fixture-${LIVE_PID}"
 REC="${PROJ}/.bionic/tmp/loaded-${SID_LIVE}.state"
 
-# fixture builders
 
-# A git repository standing in for "the plugin tree the CLI loads", holding one file of each of
-# the four loaded classes. doctor.sh's DOCTOR_INSTALL_PATH resolution (`is_repo`)
-# requires a real repository; `git init` with no commit already satisfies it.
 make_plugin_tree() {  # [<dir>] -> dir on stdout (physical)
   local dir="${1:-}"
   if [ -n "$dir" ]; then mkdir -p "$dir"; else dir="$(mktemp -d -p "$TMP")"; fi
@@ -82,8 +59,6 @@ sha_line() {  # <file> -> its sha256
   printf '%s' "${out%% *}"
 }
 
-# The load record in the writer's shape (hooks/session-start.sh ss_load_record):
-# root=, commit= when given, started=, then `<sha256> <path>` sorted by path under LC_ALL=C.
 REC_STARTED="2026-08-27T14:00:00Z"
 write_record() {  # <sid> <tree> [<commit>] -> PROJ/.bionic/tmp/loaded-<sid>.state
   local sid="$1" tree="$2" commit="${3:-}" p
@@ -104,15 +79,14 @@ write_installed_plugins() {  # <installPath> [<lastUpdated>]
     > "${CHOME}/plugins/installed_plugins.json"
 }
 
-# The real CLI's own session shape, named by pid.
-BEFORE_MS=1788000000000    # 2026-08-27T13:00:00Z, before every fixture mtime below
+BEFORE_MS=1788000000000
 write_session() {  # <pid> <cwd>
   jq -nc --arg cwd "$2" --argjson pid "$1" --argjson started "$BEFORE_MS" \
     '{pid:$pid, sessionId:("fixture-" + ($pid|tostring)), cwd:$cwd, startedAt:$started, status:"busy"}' \
     > "${CHOME}/sessions/$1.json"
 }
 
-# `touch -t` reads its spec in LOCAL time, so the spec is generated with `date -r` (also local).
+# `touch -t` reads LOCAL time, so the spec comes from `date -r`.
 set_mtime() {  # <file> <epoch-seconds>
   touch -t "$(date -r "$2" +%Y%m%d%H%M.%S)" "$1"
 }
@@ -163,11 +137,10 @@ expect_match "4: the fix line cites what the process loaded, and when" \
 
 section "Section 3: no session file for this cwd — silent"
 
-# A loaded tree whose record names it, so the content move below would fire the row.
 TREE2="$(make_plugin_tree)"
 write_installed_plugins "$TREE2"
 write_record "$SID_LIVE" "$TREE2"
-printf 'moved\n' > "$TREE2/skills/demo/SKILL.md"   # a content move that WOULD fire the row
+printf 'moved\n' > "$TREE2/skills/demo/SKILL.md"
 mv "${CHOME}/sessions/${LIVE_PID}.json" "${TMP}/session.parked"
 OUT3="$(run_doctor)"
 mv "${TMP}/session.parked" "${CHOME}/sessions/${LIVE_PID}.json"
@@ -182,7 +155,7 @@ section "Section 4: a session file for ANOTHER cwd is ignored"
 ELSEWHERE="${TMP}/elsewhere"
 mkdir -p "$ELSEWHERE"
 ELSEWHERE_REAL="$(cd "$ELSEWHERE" && pwd -P)"
-write_session "$LIVE_PID" "$ELSEWHERE_REAL"   # the content move above WOULD fire the row
+write_session "$LIVE_PID" "$ELSEWHERE_REAL"
 OUT4="$(run_doctor)"
 
 expect_match "8a: doctor ran its PROJECT section" "*PROJECT*" "$OUT4"
@@ -192,11 +165,6 @@ write_session "$LIVE_PID" "$PROJ_REAL"
 
 section "Section 5 §MANIFEST: restart needed is a content difference, named by class (wave-36 T2; D7, AC-1.3)"
 
-# A reinstall, or a branch edit under --plugin-dir, rewrites files the CLI holds as they were at
-# its start. Through wave-35 the row compared mtimes against the session's startedAt, so an
-# identical-content copy (rsync -a, git archive | tar -x, the CLI's own reinstall) told the
-# operator to restart for nothing. Now the recorded set is re-hashed and each class whose hash
-# moved is named; the tick prints its one line from the same reader.
 TREE5="$(make_plugin_tree)"
 write_installed_plugins "$TREE5"
 write_record "$SID_LIVE" "$TREE5"
@@ -207,7 +175,6 @@ expect_no_match "MAN-0b …and the restart row is silent" "*restart needed*" "$O
 expect_match "MAN-0c precondition: the tick ran in the fixture (its decision line)" "*poker-tick/v1|*" "$TICK5Q"
 expect_no_match "MAN-0d …and prints no restart line" "*restart needed*" "$TICK5Q"
 
-# MAN-1: every loaded file stamped an hour after the session started, the content untouched.
 LATE=$(( BEFORE_MS / 1000 + 7200 ))
 for f in hooks/hooks.json skills/demo/SKILL.md agents/critic.md commands/x.md; do set_mtime "$TREE5/$f" "$LATE"; done
 MOVED=0
@@ -230,7 +197,7 @@ expect_match "MAN-2 AC-1.3 a skill's content moved: the row names skills" \
 expect_eq "MAN-2d …one line" "1" "$(count_of "restart needed" "$TICK52")"
 expect_no_match "MAN-2e only the class that moved is named" "*restart needed*pid ${LIVE_PID} — skills, *" "$OUT52"
 
-printf 'skill\n' > "$TREE5/skills/demo/SKILL.md"     # the recorded content back (a new mtime)
+printf 'skill\n' > "$TREE5/skills/demo/SKILL.md"
 OUT53Q="$(run_doctor)"
 expect_match "MAN-3a the content back, the mtime new: PROJECT printed" "*PROJECT*" "$OUT53Q"
 expect_no_match "MAN-3b …and no restart row" "*restart needed*" "$OUT53Q"
@@ -260,8 +227,7 @@ expect_match "MAN-6 a recorded file removed is a move: the row names agents" \
   "*restart needed*pid ${LIVE_PID} — agents changed since load*" "$OUT56"
 printf 'role\n' > "$TREE5/agents/critic.md"
 
-# MAN-7: the registry's install newer than the record — a /reload-plugins may have loaded it
-# without rewriting the record, so the line says so; older, and it says nothing of a reload.
+# MAN-7: a registry install newer than the record may be a /reload-plugins, so the line says so; older says nothing.
 printf 'skill, edited\n' > "$TREE5/skills/demo/SKILL.md"
 write_installed_plugins "$TREE5" "2026-08-27T15:30:00.250Z"
 OUT57="$(run_doctor)"
@@ -272,7 +238,6 @@ expect_match "MAN-7c the registry installed before the record: the row still fir
 expect_no_match "MAN-7d …and says nothing of a reload" "*reloaded since*" "$OUT57B"
 write_installed_plugins "$TREE5"
 
-# MAN-8: a live session with no record says nothing — content cannot be compared with nothing.
 mv "$REC" "${TMP}/record.parked"
 OUT58="$(run_doctor)"
 mv "${TMP}/record.parked" "$REC"
@@ -281,8 +246,6 @@ expect_match "MAN-8 the record back, the same fixture fires the row" "*restart n
 expect_match "MAN-8b without the record, doctor ran its PROJECT section" "*PROJECT*" "$OUT58"
 expect_no_match "MAN-8c …and prints no restart row" "*restart needed*" "$OUT58"
 
-# MAN-9: the record the real start hook writes is the record this reader reads. The hook is
-# exec'd by its shebang, as the CLI runs it.
 TREE9="$(make_plugin_tree)"
 write_installed_plugins "$TREE9"
 rm -f "$REC"
@@ -297,9 +260,8 @@ printf 'command, edited\n' > "$TREE9/commands/x.md"
 OUT59="$(run_doctor)"
 expect_match "MAN-9 …and a command edited after it names commands" "*restart needed*pid ${LIVE_PID} — commands changed since load*" "$OUT59"
 
-# MAN-10: the tree a restart would load. A session that loaded an installed version dir (no
-# commit) restarts into the version dir the registry now names; one that runs a checkout in
-# place (commit=) restarts into the same checkout, whatever the registry says.
+# MAN-10: a session that loaded an installed version dir restarts into the dir the registry now names; one running a
+# checkout in place restarts into the same checkout.
 CACHE="${TMP}/cache/bionic/bionic"
 OLD="$(make_plugin_tree "$CACHE/1.0.0")"
 NEW="$(make_plugin_tree "$CACHE/1.1.0")"
@@ -317,9 +279,7 @@ expect_empty "MAN-10c …and the reader compares the checkout it loaded, which d
 
 section "Section 6 §WATCH: the watcher wakes once on a restart the session needs, though nothing else moves"
 
-# The tick prints the restart line on every print, but an unchanged print wakes no pass, so the watcher (hooks/watch.sh)
-# asks the same reader itself and wakes once for each restart it has not told. The watcher is run as the platform runs
-# it: the event's JSON on stdin, the session's id in it, a pass every second.
+# An unchanged print wakes no pass, so the watcher (hooks/watch.sh) asks the same reader and wakes once per untold restart.
 WATCH_HOOK="${REPO}/hooks/watch.sh"
 printf 'watch-interval: 1s\n' > "${PROJ}/.bionic/config.yaml"
 run_watch() {  # [env assignment...] -> WRC, WERR (stderr), WOUT; bounded at 60 s
@@ -348,9 +308,6 @@ printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=w99-T1|category=leaves-
 run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2r the restart told, a request denied moves the print: the pass wakes on the request, its line not saying the told restart (yes) again" "2|no" \
   "$WRC|$(printf '%s' "$WERR" | grep '^bionic watch: GATE ' | sed 's/.*restart.*/yes/; /^yes$/!s/.*/no/')"
-# THE WATCHER'S OWN READ. The tick's print is unchanged now, so no pass names the restart again; a watcher whose record
-# no longer carries what was told (the record wiped, as a predecessor's sweep or close-out wipes one) wakes on it from
-# its own read of the restart, once.
 rm -f "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
 run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2a the same restart, the record gone: the watcher wakes on its own read, the print unchanged" "2" "$WRC"

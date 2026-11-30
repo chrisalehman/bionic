@@ -1,75 +1,27 @@
 #!/bin/bash
-# payload/scripts/lib/archive.sh — Step 9's move: a closed run's directory into the
-# archive (epic-22 wave-01, REQ-C; ADR-003 decision 2/3; design ledger D5).
+# payload/scripts/lib/archive.sh — Step 9's move of a closed run into the archive.
 #
-# WHAT IT OWNS. One function:
+#   archive_run <run-dir>  <run-dir> is the plan's directory under `<docs-root>/plans/`, named by the
+#                          epic slug. Moves `specs/<slug>`, `plans/<slug>` and `adrs/<slug>` to
+#                          `<archive-root>/<project>/.bionic/<same path>`; `record/` never moves.
 #
-#   archive_run <run-dir> -> moves <run-dir>'s epic-slug subtree out of the project and
-#                            into the archive, or explains on stdout why it did not.
+# Nothing moves while any `*.plan.md` directly under plans/<slug>/ is `run_open` (lib/run.sh): that
+# one check tells an open epic from a closed one. `archive-on-close: false` is read first and stops
+# everything. Refused before any `mv`, so nothing moves in part: a destination that exists, or an
+# `<archive-root>/<project>/origin` naming another root. The origin file is written only once a move
+# is about to happen.
 #
-# <run-dir> IS THE PLAN'S OWN DIRECTORY under `<docs-root>/plans/` — the parent
-# directory of the plan file Step 9 just wrote `delivered:` into (its basename is the
-# epic slug, e.g. `epic-22-plugin-only`). Everything else is derived: the project root
-# from `project_root` (cwd, per every other bionic script's convention — Step 9 runs
-# with the project as cwd), and from there `docs_root`, `bionic_root`, `archive_root`
-# and `config_value`, all `lib/roots.sh`'s.
+# Every outcome prints one line on stdout, which Step 9's `archived:` line is built from. Exit 0
+# for a move or a benign no-op, 1 for a refusal.
 #
-# THE OWNERSHIP RULE (stated once, pinned by tests/archive.test.sh). A run does not own
-# one directory, it owns THREE — `specs/<slug>`, `plans/<slug>`, `adrs/<slug>` under the
-# docs root, one per artifact tree, all sharing the epic slug that names <run-dir>.
-# `record/<slug-or-otherwise>` is NEVER moved: it is the wave's own evidence trail, and
-# an archived run's report/log/progress files stay where the next reader of THIS project
-# would look for them, not where the closed run went. AC-C.1/AC-C.2's fixtures build
-# exactly these three trees (never a fourth) and assert `record/` survives untouched.
-#
-# THE EPIC-CLOSE / STANDALONE-RUN / OPEN-EPIC DISTINCTION IS ONE CHECK, NOT THREE
-# (D5; ADR-003 "an epic directory at epic close, a standalone run at its close, never a
-# wave inside an open epic"). This library does not tell those three cases apart by
-# shape — a standalone run's directory and an epic directory with one wave are
-# structurally identical, and inventing a second signal to distinguish them would be a
-# second answer to a question `lib/run.sh` already answers. Instead: every `*.plan.md`
-# directly under `<docs-root>/plans/<slug>/` is asked `run_open` (lib/run.sh, already
-# sourced here); if ANY of them is open, this call moves nothing — the epic is not done,
-# whether the closing wave is one of several or the sole one nobody happened to nest
-# beside. This is exactly AC-C.2's fixture and, run over a slug with no open siblings
-# left (including the trivial case: a single wave, itself just closed), exactly AC-C.1's.
-#
-# REFUSALS, ALL-OR-NOTHING ACROSS THE THREE TREES (AC-C.3, AC-C.4). Two refusal classes,
-# both checked before any `mv`, so a refusal never leaves a partial move behind:
-#   - occupied slot: any of the three destinations already exists.
-#   - origin mismatch: `<archive-root>/<project-basename>/origin` exists and does not
-#     hold this project's own absolute root — two different projects sharing a basename,
-#     the collision ADR-003 and the plan's AC-C.4 both name. The origin file is WRITTEN
-#     (once, if absent) only once every check has passed and a move is about to happen —
-#     never as a side effect of a call that goes on to refuse or no-op.
-#
-# `archive-on-close: false` (AC-C.5) is checked first and short-circuits everything
-# else, including the open-run scan: a project that opted out never has this library
-# read its plan tree at all.
-#
-# EVERY REFUSAL AND EVERY MOVE PRINTS EXACTLY ONE LINE ON STDOUT — the line Step 9's
-# `archived:` evidence line is built from (agents-src/templates/skills/canonical-sdlc/
-# SKILL.md.tmpl, this task). Exit status: 0 for a move or a benign no-op (opt-out, an
-# open sibling, nothing under specs/plans/adrs for the slug); 1 for a refusal. A caller
-# that only checks "did anything go wrong" needs nothing but the exit status; a caller
-# that reports to a human takes the line too.
-#
-# BASH 3.2. No associative arrays, no `${var^^}`, no `mapfile`. Ordinary indexed arrays
-# only, and never `"${arr[@]}"` on a possibly-empty array under `set -u` (bash 3.2 raises
-# unbound-variable on that specific expansion) — this file loops by index throughout.
+# BASH 3.2: arrays are looped by index, never "${arr[@]}" on a possibly-empty array under `set -u`.
 #
 # [WALL: tests/archive.test.sh]
 
-# roots.sh (which soft-sources root.sh) and run.sh, THE SOFT SOURCE — the idiom
-# lib/detect.sh uses for lib/deps.sh and lib/checks.sh for lib/patrol.sh. Guarded on the
-# function, so a caller that already has either pays nothing. run.sh soft-sources
-# roots.sh itself, so sourcing it here is sufficient for both.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need run.sh run_open
 
-# _archive_leaf <path> -> the last path segment. Never `basename`, for lib/detect.sh's
-# reason restated in roots.sh: a library that cannot be sourced without coreutils dies on
-# the half-broken machine it is most needed on.
+# _archive_leaf <path> -> the last path segment, without `basename`, so no coreutils are needed.
 _archive_leaf() {
   case "$1" in
     */) _archive_leaf "${1%/}" ;;
@@ -78,11 +30,8 @@ _archive_leaf() {
   esac
 }
 
-# _archive_newest_plan <dir> -> the newest `*.plan.md` directly under <dir>, or nothing.
-# THE COMPARATOR IS `active_plan`'s, character for character: the shell's `-nt`, which is
-# whole seconds under /bin/bash 3.2. A finer one here would disagree with the selection
-# every other reader in this tree makes for plans written inside one second, and this
-# function answers the same question about the same files.
+# _archive_newest_plan <dir> -> the newest `*.plan.md` directly under <dir>, or nothing; by `-nt`,
+# `active_plan`'s comparator, so both pick the same plan.
 _archive_newest_plan() {
   local dir="$1" f newest=""
   [ -d "$dir" ] || return 0
@@ -95,29 +44,10 @@ _archive_newest_plan() {
   return 0
 }
 
-# archive_binding_check <project-root> <run-dir> -> 0 and silent when the destination the
-# run's approval fixed is the destination this machine would use today; 1 and ONE line
-# naming both when they differ (epic-23 wave-13-fixit-180, REQ-4/AC-4.2, ledger D6).
-#
-# WHY IT IS IN THIS LIBRARY AND NOT IN ITS CALLER. The move is the one act here that
-# re-running cannot undo, and `archive-root:` is a Step-0 approval — the destination a
-# person agreed to when the run opened. `.bionic/config.yaml` is what the machine says
-# NOW, and a machine's config can be edited by anything at any time between Step 0 and
-# Step 9. So the two can disagree, and when they do the honest answer is neither of them:
-# it is a refusal that shows both and moves nothing. Putting the check inside `archive_run`
-# means every caller inherits it — `close-out.sh` is the first, and the second will not
-# have to remember.
-#
-# SILENCE IS NOT DRIFT. A run whose plans predate the key carries no `archive-root:` at
-# all; there is no approval to honour and this returns 0 without a word, so every older
-# run archives exactly as it did before. The value is read from the NEWEST plan in the run
-# directory, because in a container epic the older waves' frontmatter records where THEY
-# were going, which is not a fact about this close.
-#
-# BOTH SIDES ARE JOINED THE SAME WAY (`_roots_join`, via `archive_root` for the live side
-# and explicitly for the plan's), so `archive-root: ../arch` in a plan and the identical
-# line in a config compare equal instead of reading as a drift between a relative path and
-# an absolute one.
+# archive_binding_check <project-root> <run-dir> -> 0 and silent when the newest plan's
+# `archive-root:` (the destination the run's approval fixed) is the one config gives today, or the
+# plan carries none; 1 and one line naming both when they differ. Both sides are joined by
+# `_roots_join`, so a relative and an absolute spelling compare equal.
 archive_binding_check() {
   local root="$1" run_dir="$2" plan approved live
   plan="$(_archive_newest_plan "$run_dir")"
@@ -132,8 +62,6 @@ archive_binding_check() {
   return 1
 }
 
-# archive_run <run-dir> -> see the file header. Prints one line, returns 0 (moved or a
-# benign no-op) or 1 (refused).
 archive_run() {
   local run_dir="$1"
   if [ -z "$run_dir" ] || [ ! -d "$run_dir" ]; then
@@ -149,7 +77,6 @@ archive_run() {
     return 1
   fi
 
-  # AC-C.5: the opt-out, checked FIRST and short-circuiting everything below.
   local enabled
   enabled="$(config_value "$root" "archive-on-close" "true")"
   if [ "$enabled" = "false" ]; then
@@ -161,8 +88,6 @@ archive_run() {
   droot="$(docs_root "$root")"
   slug="$(_archive_leaf "$run_dir")"
 
-  # <run-dir> is expected under <docs-root>/plans/ (see header) — a caller that hands
-  # this something else gets a named refusal rather than a silent wrong answer.
   case "$run_dir" in
     "$droot"/plans/*/) ;;
     "$droot"/plans/*) ;;
@@ -172,18 +97,11 @@ archive_run() {
       ;;
   esac
 
-  # THE BINDING, CHECKED BEFORE THE OPEN-RUN SCAN (AC-4.2, D6). A drifted destination is
-  # a fault in the CALL, not a fact about whether anything would have moved — so it is
-  # answered before the scan that would otherwise report a benign skip and hide it. Its
-  # one line is printed by the function itself; this arm only carries the status out.
+  # The binding is checked before the open-run scan, so a benign skip cannot hide a drifted destination.
   if ! archive_binding_check "$root" "$run_dir"; then
     return 1
   fi
 
-  # THE ONE OPEN-RUN CHECK (see header: this is the whole epic-close/standalone/
-  # open-epic distinction). Every *.plan.md directly under plans/<slug>/, asked
-  # run_open — sourced from run.sh above. Depth 1: a plan lives directly in its slug
-  # directory (plans/<epic-slug>/<wave>.plan.md), matching lib/run.sh's own layout.
   local plans_dir="$droot/plans/$slug" f
   if [ -d "$plans_dir" ]; then
     while IFS= read -r -d '' f; do
@@ -201,8 +119,6 @@ archive_run() {
   dest_base="$aroot/$project_name"
   origin_file="$dest_base/origin"
 
-  # AC-C.4: the origin file, read-only at this point — see the header for why the
-  # write happens later, only once a move is actually about to proceed.
   if [ -f "$origin_file" ]; then
     local recorded
     recorded="$(cat "$origin_file" 2>/dev/null)"
@@ -213,8 +129,6 @@ archive_run() {
     fi
   fi
 
-  # THE THREE TREES. Indexed arrays, bash-3.2-safe: looped by index, never
-  # "${arr[@]}" on a possibly-empty array under set -u.
   local -a leaders=(specs plans adrs)
   local -a srcs=()
   local -a dests=()
@@ -225,10 +139,7 @@ archive_run() {
     src="$droot/$leader/$slug"
     i=$((i + 1))
     [ -d "$src" ] || continue
-    # relative path from bionic_root — the "<same relative path>" ADR-003 and ac-C.1
-    # both name. Falls back to the absolute source when docs-root: has been configured
-    # outside bionic_root entirely (an edge case no AC exercises; recorded here rather
-    # than silently mishandled).
+    # The path relative to bionic_root; absolute when docs-root: lies outside it.
     case "$src" in
       "$broot"/*) rel="${src#"$broot"/}" ;;
       *) rel="${src#/}" ;;
@@ -243,8 +154,7 @@ archive_run() {
     return 0
   fi
 
-  # AC-C.3: occupied-slot pre-check over ALL destinations, before any mv — a refusal
-  # here leaves every source untouched, not just the one that collided.
+  # Every destination is checked before any mv.
   i=0
   while [ "$i" -lt "${#dests[@]}" ]; do
     if [ -e "${dests[$i]}" ]; then
@@ -254,9 +164,7 @@ archive_run() {
     i=$((i + 1))
   done
 
-  # `2>/dev/null` and not a capture: the shell's own `mkdir: ...: Permission denied`
-  # would print AHEAD of the line below, and a refusal that says one thing says it
-  # once (Step-6 review F-6). The path and the reason are already in the line.
+  # mkdir's own error is dropped: the line below already names the path and the reason.
   mkdir -p "$dest_base" 2>/dev/null || {
     printf 'bionic: archive refused — could not create %s\n' "$dest_base"
     return 1

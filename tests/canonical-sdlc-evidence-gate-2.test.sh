@@ -1,12 +1,9 @@
 #!/bin/bash
 # Tests for canonical-sdlc-evidence-gate.sh — shard 2 of 2 (Section 29 onward).
 #
-# The evidence-gate suite is two shards so a landing that touches the
-# gate proves in minutes. The runners, helpers and shared plan fixtures live in
-# tests/canonical-sdlc-evidence-gate.prelude.sh, sourced by both shards; the strategy note
-# there applies to each. Usage: bash tests/canonical-sdlc-evidence-gate-2.test.sh
-#
-# THE PRELUDE IS SOURCED BEFORE THE FRAMEWORK, on purpose — see its header.
+# The evidence-gate suite is two shards so a landing that touches the gate proves in minutes. The runners, helpers and
+# shared plan fixtures live in tests/canonical-sdlc-evidence-gate.prelude.sh, sourced by both shards before the
+# framework, on purpose (see its header). Usage: bash tests/canonical-sdlc-evidence-gate-2.test.sh
 
 set -euo pipefail
 
@@ -17,11 +14,9 @@ set -euo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 
-# THE SEAM IS hooks/bash-walls.sh. This wall is a
-# FUNCTION — `wall_evidence_gate` in payload/scripts/lib/walls.sh — registered through
-# the one PreToolUse|Bash command object that carries all five. Every case below drives
-# that process, which is what a Bash tool call actually starts; the wall's own verdict is
-# unchanged and tests/bash-walls.test.sh owns the composition the process adds.
+# The seam is hooks/bash-walls.sh: the wall is `wall_evidence_gate` in payload/scripts/lib/walls.sh, registered through
+# the one PreToolUse|Bash command object that carries all five; every case drives that process, and
+# tests/bash-walls.test.sh owns the composition it adds.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
 # Section 29: Step 9's delivery, and the trio a named target owes
@@ -47,11 +42,9 @@ expect_block "29d Step 9, deploy_target named, the trio missing → block naming
 
 # Section 31: a refusal on a call that also writes the plan (B-6)
 #
-# The gate reads the plan off disk when the CALL starts. So a single Bash call
-# that edits the plan and then commits is judged against the PRE-EDIT plan: the
-# fix the agent just wrote is invisible, and the refusal reads as though it had
-# never been made. The observed reflex is to re-run the same combined call. When
-# the refused command's text names the plan, the refusal says so.
+# The gate reads the plan off disk when the call starts, so a single Bash call that edits the plan and then commits is
+# judged against the pre-edit plan: the fix the agent just wrote is invisible, and the refusal reads as though it had
+# never been made. When the refused command's text names the plan, the refusal says so.
 
 section "Section 31: refusal names the edit-then-commit split"
 
@@ -78,9 +71,8 @@ expect_block "31a the split line does not displace the original refusal" "$h31a"
 # types) is matched too.
 s31_home; h31b="$S31_H"
 
-# 31c — a refused commit that does NOT name the plan gets the ordinary 3-line
-# refusal and no split line. Same fixture and same extractor as 31a, so this
-# pins the note's scope rather than asserting an empty world.
+# 31c — a refused commit that does not name the plan gets the ordinary 3-line refusal and no split line; same fixture
+# and extractor as 31a, so this pins the note's scope rather than asserting an empty world.
 run_hook "$h31a" 'git commit -m "x"'
 if [ "$HOOK_EXIT" -eq 2 ] \
    && grep -q "AC-2" <<<"$HOOK_VSTDERR" \
@@ -155,21 +147,17 @@ expect_block "m32-t4r a T4 row its approval confirms is refused while the audito
 
 # Section 34: the session never invoked the skill
 #
-# THE PAIRED WORLD for every section above. Chris, 2026-09-03: "all guardrails imposed
-# by bionic should only apply when exercising bionic. Nothing should apply until bionic
-# is triggered." The trigger is the canonical-sdlc skill and the record of it is
-# `.bionic/tmp/engaged-<sid>.state` under the project root; every fixture above carries
-# one because every fixture above describes a run somebody started. Take it away and this
-# gate is not quieter, it is absent: exit 0, nothing on stdout, nothing on stderr.
+# The paired world for every section above: bionic's guardrails apply only when exercising bionic. The trigger is the
+# canonical-sdlc skill and the record of it is `.bionic/tmp/engaged-<sid>.state` under the project root; every fixture
+# above carries one because every fixture above describes a run somebody started. Take it away and this gate is not
+# quieter, it is absent: exit 0, nothing on stdout, nothing on stderr.
 #
-# EACH ARM IS A COMMIT THIS GATE REFUSES TWO LINES LATER, on the identical fixture with
-# the marker restored — the control is what stops the whole section passing on a gate
-# that had simply stopped working.
+# Each arm is a commit this gate refuses two lines later, on the identical fixture with the marker restored: the
+# control stops the section passing on a gate that had simply stopped working.
 #
-# THE ORDERING CONTRACT IS UNCHANGED BY THIS. Plan hygiene still sits above the run
-# predicate, so an ENGAGED session committing against a malformed plan is still refused
-# whether or not a run is open (34b's control). What the guard adds is prior to both
-# questions, not a fourth clause inside either.
+# The ordering contract is unchanged: plan hygiene still sits above the run predicate, so an engaged session committing
+# against a malformed plan is still refused whether or not a run is open (34b's control). What the guard adds is prior
+# to both questions, not a fourth clause inside either.
 
 section "Section 34: no engagement marker — the gate is not there at all"
 
@@ -212,10 +200,9 @@ engage "$h34a"
 run_hook_full "$h34a" 'git commit -m "x"'
 expect_refused "34a control: the same commit, marker restored, is REFUSED"
 
-# --- 34b: PLAN HYGIENE, the half that sits ABOVE the run predicate ---
-# A run whose step cannot be read is refused whether or not a run is open, because a
-# plan that lies is a defect in every state. That refusal is owed to an ENGAGED session
-# and to nobody else.
+# --- 34b: plan hygiene, the half that sits above the run predicate ---
+# A run whose step cannot be read is refused whether or not a run is open, because a plan that lies is a defect in
+# every state; that refusal is owed to an engaged session and nobody else.
 h34b=$(make_home)
 eg_page "$h34b" 5 'run/v1|ev=step|n=banana|at=2026-10-04T01:00:00Z' > /dev/null
 unengage "$h34b"
@@ -248,8 +235,8 @@ fi
 h34d=$(make_home)
 eg_page "$h34d" 5 > /dev/null
 
-# A SYMLINK at the marker path is refused before it is followed (lib/run.sh), so a link
-# into an engaged tree cannot open this gate from outside it.
+# A symlink at the marker path is refused before it is followed (lib/run.sh), so a link into an engaged tree cannot
+# open this gate from outside it.
 unengage "$h34d"
 ln -s "$h34a/.bionic/tmp/engaged-$EG_SID.state" "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 run_hook_full "$h34d" 'git commit -m "x"'
@@ -269,21 +256,18 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
 # Section 35: THE SESSION'S OWN RUN
 #
-# A gate that answers "which run am I in" by scanning the project root for the newest
-# plan carrying `## SDLC State` would give two engaged sessions in one repository one
-# run identity: a commit from EITHER measured against whichever plan was newest, so the
-# second session's own evidence would never be the evidence checked. The resolution is
-# session-keyed — lib/run.sh's `session_run` reads the `plan=` field hooks/engage.sh
-# writes into `engaged-<sid>.state` — and both of this hook's resolution sites take its verdict.
+# A gate that answers "which run am I in" by scanning the project root for the newest plan carrying `## SDLC State`
+# would give two engaged sessions in one repository one run identity: a commit from either measured against whichever
+# plan was newest, so the second session's own evidence would never be the evidence checked. The resolution is
+# session-keyed (lib/run.sh's `session_run` reads the `plan=` field hooks/engage.sh writes into
+# `engaged-<sid>.state`), and both of this hook's resolution sites take its verdict.
 #
-# EVERY FIXTURE HERE IS ONE ROOT WITH TWO OPEN PLANS, and that is the point: it is the
-# only shape in which a newest-plan rule and the session-keyed one disagree. A one-plan
-# root cannot tell them apart, so a section built on one would pass under either and prove nothing.
+# Every fixture here is one root with two open plans: the only shape in which a newest-plan rule and the session-keyed
+# one disagree; a one-plan root cannot tell them apart.
 #
-# THE TWO DIRECTIONS ARE BOTH DRIVEN (35a and 35b). "The bound session is gated on its
-# own plan" is only half an assertion if the bound plan is also the newest one — a newest-plan
-# rule agrees there. 35b swaps which plan carries the evidence, so the bound session
-# blocks on the OLDER plan while the newest one is clean, which a newest-plan rule cannot do.
+# Both directions are driven (35a and 35b): "the bound session is gated on its own plan" is half an assertion if the
+# bound plan is also the newest, where a newest-plan rule agrees. 35b swaps which plan carries the evidence, so the
+# bound session blocks on the older plan while the newest is clean, which a newest-plan rule cannot do.
 
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # FIXTURE FIDELITY: one real repository; tests/run.sh is a fixture runner printing the real runner's verdict lines (a suite

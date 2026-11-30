@@ -25,13 +25,13 @@
 #            as that reader reads it, and a label typed only in the prompt's prose changes nothing; amend,
 #            hold and extend keep the row's brief path and sum.
 #
-# FIXTURE FIDELITY. The session-poker prelude's sandbox (an engaged, bound session in a scratch repository),
-# a page at version 15 whose Tasks rows are their nine authored cells, real commits on the working branch for the proof
-# heads, and a planted run log the reader reads alone, its step among its facts. SYNTHESIZED: the sections and the log lines. §NAMES to §SUM drive the real dispatch wall
-# on a real-shaped Agent payload in an approved, bound and armed session; the attestation and the Patrol
-# stamp are written in their writers' shapes, and each drive starts on an empty roster.
+# FIXTURE FIDELITY: the session-poker prelude's sandbox (an engaged, bound session in a scratch repository), a page at
+# version 15 whose Tasks rows are their nine authored cells, real commits on the working branch for the proof heads,
+# and a planted run log the reader reads alone, its step among its facts. Synthesized: the sections and the log lines.
+# §NAMES to §SUM drive the real dispatch wall on a real-shaped Agent payload in an approved, bound and armed session;
+# the attestation and the Patrol stamp are written in their writers' shapes, and each drive starts on an empty roster.
 #
-# ANTI-VACUITY. Every absence sits beside a positive read through the same extractor on the same file.
+# ANTI-VACUITY: every absence sits beside a positive read through the same extractor on the same file.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -81,7 +81,7 @@ expect_eq "R1 AC-6.3 its range starts at the last proof's head of its questions 
 expect_eq "R1b a range that starts past the base prints scope: piece beside it, which a record of it registers on" \
   "Reviewed range: $A..$HD (scope: piece)" "$(grep '^Reviewed range:' "$BD/w01-R1.md")"
 expect_eq "R2 its Questions are the row's, rendered" "Questions: adversarial, structure" "$(grep '^Questions:' "$BD/w01-R1.md")"
-# A FIRST READING STARTS AT THE BASE, and a record of it may say scope: whole; with the proofs gone the same brief
+# A first reading starts at the base, and a record of it may say scope: whole; with the proofs gone the same brief
 # prints that, beside the piece above (the same extractor reads both).
 cp "$REC/run.log" "$TMPROOT/run.log.proofs"; printf 'run/v1|ev=step|n=4|at=%s:00Z\n' "$t" > "$REC/run.log"
 poke "$BR" brief R1 first-R1
@@ -128,9 +128,9 @@ poke "$BR" brief T1 w01-T2
 expect_eq "R10 a name another row's dispatch carries is refused (exit 1)" "1" "$RC"
 expect_true "R10b …and the row's own file stands" test -s "$BD/w01-T1.md"
 
-# THE BRIEF SAYS HOW TO LAND: its Lands-by line gives the landing command with the script that holds the verb, for a
-# build row and a review row alike, and the script is a file that exists. The verb alone, with no script before it,
-# is a command a writer cannot run.
+# The brief says how to land: its Lands-by line gives the landing command with the script that holds the verb, for a
+# build row and a review row alike, and the script is a file that exists. The verb alone, with no script before it, is
+# a command a writer cannot run.
 lands_by() { grep '^Lands-by:' "$BD/$1.md"; }
 land_sh() { lands_by "$1" | sed -n 's/^Lands-by: bash \(\/[^ ]*\/spawn-worktree\.sh\) ready --within <seconds under your Bash timeout>$/\1/p'; }
 expect_true "R11 setup: the build brief carries a Lands-by line" test -n "$(lands_by w01-T1)"
@@ -164,9 +164,9 @@ expect_eq "B5 a row whose suites are all under the bar lands on them all (beside
 expect_absent "B5b …and no line names a bar" "landing bar" "$(cat "$BD/bar-T2.md")"
 bar_cost b.test.sh 700; poke "$BR" brief T2 bar-T2
 expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
-# THE BAR IS JUDGED QUIET: the same kept lines print the same verdict at a busy load and at a quiet one. 400, 400 and 700
-# seconds under load 1, 1 and 4 promise 400 at a quiet load and 700 (the largest kept) at load 5; three 1000s under load 1
-# are over the bar at every load.
+# The bar is judged quiet: the same kept lines print the same verdict at a busy load and at a quiet one. 400, 400 and
+# 700 seconds under load 1, 1 and 4 promise 400 at a quiet load and 700 (the largest kept) at load 5; three 1000s under
+# load 1 are over the bar at every load.
 bar_loaded() {  # <suite> <seconds:load>... -> the suite's three kept lines, each with its load
   local f="$BIONIC_GATE_DIR/cost/${BPK}%$1" l; shift; : > "$f"
   for l in "$@"; do printf '%s:%s:%s\n' "${l%%:*}" "$(date +%s)" "${l##*:}" >> "$f"; done

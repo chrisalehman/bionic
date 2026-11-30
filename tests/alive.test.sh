@@ -10,11 +10,9 @@
 #           alive for as long as the process it ran in does: the answer keys on the process, not on
 #           the conversation id. Once the process ends, the predecessor reads dead.
 #
-# FIXTURE FIDELITY. The CLI's session file carries the keys read from a live one on this machine
-# (`pid`, `sessionId`, `procStart` in the C locale and UTC, `cwd`); the transcript is the corpus
-# answer of tests/lib/live-answer.sh. HERMETIC: a sandboxed claude home (BIONIC_CLAUDE_HOME), and
-# the processes are `sleep`s this suite starts.
-# ANTI-VACUITY. Each dead reading sits beside an alive one on the same caller and fixture.
+# Fixtures: the CLI's session file as a live one writes it (`pid`, `sessionId`, `procStart`, `cwd`) and the
+# transcript of tests/lib/live-answer.sh, in a sandboxed BIONIC_CLAUDE_HOME; the processes are `sleep`s.
+# Each dead reading sits beside an alive one on the same caller and fixture.
 #
 # Usage: bash tests/alive.test.sh
 

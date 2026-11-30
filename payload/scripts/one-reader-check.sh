@@ -1,12 +1,11 @@
 #!/bin/bash
-# one-reader-check.sh — what the one-reader rule names in a checkout, listed and counted.
+# one-reader-check.sh [<root>] — what the one-reader rule names in a checkout, listed and counted. <root>
+# defaults to the checkout this script sits in. Executed, never sourced; bash 3.2.
 #
-#   bash one-reader-check.sh [<root>]      <root> defaults to the checkout this script sits in
-#
-# It reads every `*.sh` file under <root>/hooks and <root>/payload/scripts (symlinks not followed), and for
-# names alone also every file under those two, every `*.sh` file under <root>/tests outside tests/fixtures/
-# and the files of the loaded skill set, and prints one finding per line, `<kind>TAB<where>TAB<detail>`,
-# then the twelve counts, one `key=value` line each and always in this order, as the last twelve lines:
+# It reads every `*.sh` file under <root>/hooks and <root>/payload/scripts (symlinks not followed) and, for names
+# alone, every file under those two, every `*.sh` file under <root>/tests outside tests/fixtures/ and the files of
+# the loaded skill set. It prints one finding per line, `<kind>TAB<where>TAB<detail>`, then the twelve counts as
+# the last twelve lines, one `key=value` each, in this order:
 #
 #   parsers=<n>        files that parse a plan or a log, outside the reader's own files
 #   plan_writers=<n>   files that write a plan
@@ -14,111 +13,86 @@
 #   hook_refusals=<n>  refusal call sites inside a registered hook's own file
 #   loader_copies=<n>  files holding a pasted copy of the loader block
 #   unheard_folds=<n>  lines that take the run's fold or a reader answer and lose its exit
-#   names=<n>          lines that name a retired verb, read by the shape of its use, a removed file or function,
-#                      or a deleted plan section, and entries of KEPT_COPIES that admit no line
+#   names=<n>          lines that name a retired verb, a removed file or function, or a deleted plan section,
+#                      and entries of KEPT_COPIES that admit no line
 #   load_guards=<n>    hand-written load-once guards and self-dirs, beside lib/loader.sh `bionic_need`
 #   git_homes=<n>      lines that look up the common git directory, beside lib/root.sh `git_common_dir`
 #   field_readers=<n>  lines that read a record's field by a key they are handed, beside lib/fields.sh
 #   unruled=<n>        log writers of a type the log does not rule, beside lib/log.sh LOG_TYPES
 #   homes=<n>          lines that spell a merged concept's shape (HOME_SHAPES) outside its home
 #
-# It refuses the counts REFUSING names, the one list of them: when one of those is above nought it prints
-# one line for each of its findings on stderr, `one-reader-check: refused — <kind> <file>:<line>` (a shared
-# type with its writers, a kept entry by the entry), and exits 1. A count off the list is reported and
-# refuses nothing, so a count is turned on by adding its name there and nowhere else; tests/lib/lint.sh
-# reads the refusals, so a count turned on here is turned on at a landing too. Exit 0 when no refusing
-# count is above nought, 2 when <root> holds no hooks/ and payload/scripts/. A comment line, or the
-# comment a function's line ends on, is never a parse, a write or a refusal; the loader's BEGIN marker
-# is the one comment read, and a name is read in a comment as in code.
+# Exit 1 when a count REFUSING names is above nought, with one stderr line per finding of it,
+# `one-reader-check: refused — <kind> <file>:<line>` (a shared type with its writers, a kept entry by the entry);
+# a count off that list refuses nothing, and tests/lib/lint.sh reads the same refusals. Exit 2 when <root> holds
+# no hooks/ and payload/scripts/; else 0. A comment line, or the comment a function line ends on, is never a parse,
+# a write or a refusal; the loader's BEGIN marker is the one comment read, and a name is read in a comment as in code.
 #
-# THE DEFINITIONS, each a property of one line, so a finding names the line that makes it. A line's
-# COMMAND, for an operand or a pattern, is the text from the last `|`, `;` or `&` before it, or from
-# the `$(` or `<(` it sits in, quotes kept whole.
-#   - A PARSE names a plan's or a log's grammar, or hands a plan or a log to a text reader.
-#     The grammar is a section heading (`SDLC State`, `Verification Matrix`, `Tasks`) matched against
-#     input: its `##` gap spelt as a pattern, inside `/…/` or after `^`, after awk, sed, grep or case on
-#     its line, compared by `==`, `!=`, `~`, ` =`, index or match, a case arm, or alone in a string a
-#     command or an assignment takes. A heading in any other words (a message, a print) is none.
-#     The grammar is also a record line shape `line/v1`, `owed/v1`, `run/v1`, but not the `<shape>|ev=`
-#     a writer starts its line with and not in the words a printf, echo or print starts with.
-#     A text reader takes a plan or log operand when awk, sed, grep, cut, head, tail or cat is in the
-#     operand's own command. When that command does not begin on the line (the line opens with a
-#     program's end, or the operand follows a quote still open), a reader anywhere before it counts, or a
-#     program's closing quote right before it (`' "$plan"`) on a line that is not a printf or an echo.
-#     So does an operand that is the input of a `while read` loop.
-#   - A PLAN OPERAND is a variable whose name holds `plan` or `PLAN` and does not end in dir, root or
-#     an `s` (a directory or a list of plans); `PV_NEW`, the session-poker's working copy it installs
-#     over the plan; or a quoted path ending `.plan.md`. A LOG OPERAND is `RUN_LOG` or a path ending
-#     `run.log`.
-#   - A PLAN WRITE puts a plan operand, never a log one, where a write lands in its own command: after
-#     `>` or `>>`, as the destination of mv or cp (a flag is no source), after tee, or after `sed -i`.
-#   - AN EVENT WRITER is the function holding a `log_append <type>` or `line_event <plan> <type>` call,
-#     or a printed or put line starting `<shape>|ev=<type>`, not after a `^` (a search pattern); in a
-#     reader's file (READER_FILES) a printed one is the reader's answer and counts only when the same
-#     line appends it with `>>`. A type
-#     named by a variable is listed as `?` and never paired. Two writers of one type are a `shared` finding.
-#     A function whose `log_append` type is a variable is a PASS-THROUGH: a call of it, before or after its
-#     definition, whose first argument that is no expansion is a ruled type (lib/log.sh LOG_TYPES, asked) makes
-#     the calling function a writer of that type, so a second writer by that road is a shared type too.
+# THE DEFINITIONS, each a property of one line. A line's COMMAND, for an operand or a pattern, is the text from the
+# last `|`, `;` or `&` before it, or from the `$(` or `<(` it sits in, quotes kept whole.
+#   - A PARSE names a plan's or a log's grammar, or hands a plan or a log to a text reader. The grammar is a section
+#     heading (`SDLC State`, `Verification Matrix`, `Tasks`) matched against input: its `##` gap spelt as a pattern,
+#     inside `/…/` or after `^`, after awk, sed, grep or case on its line, compared by `==`, `!=`, `~`, ` =`, index
+#     or match, a case arm, or alone in a string a command or an assignment takes; a heading in a message or a print
+#     is none. It is also a record shape `line/v1`, `owed/v1`, `run/v1`, but not the `<shape>|ev=` a writer starts
+#     its line with and not in the words a printf, echo or print starts with. A text reader takes a plan or log
+#     operand when awk, sed, grep, cut, head, tail or cat is in the operand's command; when that command does not
+#     begin on the line, a reader anywhere before it counts, or a program's closing quote right before it
+#     (`' "$plan"`) on a line that is no printf or echo. So does the input of a `while read` loop.
+#   - A PLAN OPERAND is a variable whose name holds `plan` or `PLAN` and does not end in dir, root or an `s`;
+#     `PV_NEW`, the poker's working copy of the plan; or a quoted path ending `.plan.md`. A LOG OPERAND is
+#     `RUN_LOG` or a path ending `run.log`.
+#   - A PLAN WRITE puts a plan operand where a write lands in its own command: after `>` or `>>`, as the
+#     destination of mv or cp, after tee, or after `sed -i`.
+#   - AN EVENT WRITER is the function holding a `log_append <type>` or `line_event <plan> <type>` call, or a printed
+#     or put line starting `<shape>|ev=<type>` not after a `^`; in a reader's file a printed one counts only when the
+#     line appends it with `>>`. A type named by a variable is `?` and never paired; two writers of one type are a
+#     `shared` finding. A function whose `log_append` type is a variable is a PASS-THROUGH: a call of it whose first
+#     argument that is no expansion is a ruled type (lib/log.sh LOG_TYPES) makes the caller a writer of that type.
 #   - A REFUSAL is a refusal primitive called with its words (`refuse exit2|deny|block`, `fold_block`,
 #     `dp_finding`, `patrol_deny`, `dp_not_checked`, `deny`, `block`) in a file hooks/hooks.json runs.
 #   - A LOADER COPY is a file other than lib/loader.sh with the loader block's BEGIN marker.
-#   - A LOAD GUARD is a source of a `*.sh` file under a marker of its own (`declare -F <name>`, or `[ -n` or
-#     `[ -z` of a `${VAR:-}`): the marker on the same line before the source (a load that then tests what it
-#     defined always loads, so it is none), or on a line above that ends in `then`, `{`, `||`
+#   - A LOAD GUARD is a source of a `*.sh` file under a marker of its own (`declare -F <name>`, or `[ -n` or `[ -z`
+#     of a `${VAR:-}`): the marker before the source on its line, or on a line above that ends in `then`, `{`, `||`
 #     or `&&` and whose block, by indent, holds the source. A SELF-DIR is a function named `…dir` that reads
-#     BASH_SOURCE on its line or the next. Each is a copy of lib/loader.sh `bionic_need`, outside that file;
-#     the one bootstrap line a library opens with, BOOT_LINE, is admitted when it is the whole line.
-#   - A LOOKUP is a line naming the flag `git-common-di[r]`, outside lib/root.sh, the home of `git_common_dir`.
-#   - A FIELD READER is, outside lib/fields.sh, an awk `index(<f>, <key>) == 1` at a field the line walks to
-#     (`$i`, `f[i]`): a key that is a variable, `<var> "="`, or a literal `"<key>="` whose value the same line
-#     takes by `substr(<f>,`; or a shell case arm `"$<var>="*)` opening at a field: the reading `line_kv` and
-#     `line_field` do. A key at a fixed place (`$2`, `$0`) or in a plain variable, a key in a walk that starts
-#     at the first cell (a record's first field is its shape, which the home skips, so that is a tab-split
-#     cell's read), a literal key the line only tests (a filter, which keeps or drops the field whole), or a
-#     word found between blanks, is none.
-#   - A HOME'S SHAPE is a line matching one pattern of HOME_SHAPES, outside that pattern's home file. A pid
-#     joined to a name is no shape here: tests/names.test.sh §PIDS reads it by its literal `$$` and does not
-#     follow a pid held in a variable.
-#   Those four are read in hooks/ and payload/scripts/ alone, never under tests/.
-#   - AN UNRULED WRITER is a call of `log_append` or `line_event` in a command's place, or of a pass-through,
-#     whose type is a literal LOG_TYPES does not hold, or is neither a word nor an expansion.
-#   - AN UNHEARD FOLD is a line outside lib/proof.sh and the reader's files that calls _proof_facts,
-#     _proof_ask, reader_main, reader_facts, reader_events or the reader program and pipes it, feeds a
-#     process substitution, assigns it to a local, or takes it in a $( ) whose exit no `||`, `&&`,
-#     `=$?` or `if` reads on that line: a fold that failed would read there as a run with no fact.
-#   - A NAME is a line of names_standing below: a verb the poker no longer has, in the shape of a use where the word is
-#     also English (the poker run with it, a function named for it, a poker case arm), else as its own word. The
-#     plan reader's list of refused keys reads an older run by those names: that is no finding. A NAME is also a removed file's name as its own
-#     word: the old landing record's and the asks register's (`landing[-]proofs.log`, `asks.stat[e]`), which a reader's
-#     file (READER_FILES) reads an older run by and is admitted there, and the two deleted hook scripts'
-#     (`stop[-]guard.sh`, `agent[-]context[-]guard.sh`) and the deleted act's (`bring[-]forward.sh`), admitted nowhere;
-#     and, as its own word, a removed function's name or a verb's that is no English word and that no other pattern
-#     reads whole. In the loaded set (walls.sh `loaded_set`, the net-zero wall's one definition, asked and never
-#     restated) a NAME is also a deleted plan section, by its `##` heading or by the deletion list's words for it (`the
-#     verificatio[n] matrix`), and nothing there is admitted, nor is anything under tests/. A pattern brackets a hyphen or a
-#     letter (`[-]`, `[t]`) so that no name stands whole in this file: its own text matches none of them, and a word search of the tree for a name finds none here.
+#     BASH_SOURCE on its line or the next. BOOT_LINE, the bootstrap line a library opens with, is admitted whole.
+#   - A LOOKUP is a line naming the flag `git-common-di[r]`, outside lib/root.sh.
+#   - A FIELD READER is, outside lib/fields.sh, an awk `index(<f>, <key>) == 1` at a field the line walks to (`$i`,
+#     `f[i]`) with a key that is a variable, `<var> "="`, or a literal `"<key>="` whose value the line takes by
+#     `substr(<f>,`; or a shell case arm `"$<var>="*)` at a field. A key at a fixed place or in a plain variable, a
+#     walk from the first cell, a literal key the line only tests, or a word between blanks, is none.
+#   - A HOME'S SHAPE is a line matching a pattern of HOME_SHAPES outside that pattern's home file; a pid joined to
+#     a name is none here.
+#   Those four are read in hooks/ and payload/scripts/ alone.
+#   - AN UNRULED WRITER is a call of `log_append`, `line_event` or a pass-through in a command's place whose type is
+#     a literal LOG_TYPES does not hold, or is neither a word nor an expansion.
+#   - AN UNHEARD FOLD is a line outside lib/proof.sh and the reader's files that calls _proof_facts, _proof_ask,
+#     reader_main, reader_facts, reader_events or the reader program and pipes it, feeds a process substitution,
+#     assigns it to a local, or takes it in a $( ) whose exit no `||`, `&&`, `=$?` or `if` reads on that line.
+#   - A NAME is a line names_standing finds: a verb the poker no longer has, in the shape of a use where the word is
+#     also English (the poker run with it, a function named for it, a poker case arm), else as its own word; the
+#     plan reader's list of refused keys is none. It is also, as its own word, a removed file's name: the landing
+#     record's and the asks register's (`landing[-]proofs.log`, `asks.stat[e]`), admitted in a reader's file, and
+#     the deleted scripts' (`stop[-]guard.sh`, `agent[-]context[-]guard.sh`, `bring[-]forward.sh`), admitted
+#     nowhere; and a removed function's name, or a verb's that is no English word. In the loaded set (walls.sh
+#     `loaded_set`, asked) it is also a deleted plan section, by its `##` heading or the deletion list's words
+#     (`the verificatio[n] matrix`), admitted nowhere, as under tests/. A pattern brackets a hyphen or a letter
+#     (`[-]`, `[t]`) so that no name stands whole in this file.
 #
-# THE READER'S FILES are named once, in READER_FILES: a parse inside one of them is the reader's own
-# and is admitted. THE COPIES KEPT BY NAME are KEPT_COPIES, `<file>:<function>` each: a load guard, a self-dir,
-# a lookup, a field reader or a home's shape inside that function is admitted, and an entry whose file is read and in which it
-# admits nothing is a finding counted with the names, so the list cannot outlive its copy. A root that holds no
-# file of an entry, a planted root or the lint's copy of a row's files, does not judge it. Nothing else is
-# admitted, and no function may write a plan.
-#
-# Executed, never sourced; bash 3.2.
+# READER_FILES are the reader's files: a parse inside one is admitted. KEPT_COPIES are `<file>:<function>` entries
+# in which a load guard, a self-dir, a lookup, a field reader or a home's shape is admitted; an entry whose file is
+# read and in which it admits nothing is a finding counted with the names, and a root that holds no file of an entry
+# does not judge it. Nothing else is admitted.
 
 set -uo pipefail
 
 READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/fields.sh"
-# The first five are install roots: each finds its own folder before any library, the loader among them, is found;
-# the remover must not depend on the plugin it removes. roots.sh's self-dir feeds the payload's path, and checks.sh
-# reads walls.sh's path and probes the loader by its own folder. The tick's gate requests tell an empty head= from
-# none, and the ledger counts an empty name=, which line_kv cannot. The walls and the dispatch library spell a
-# session's roster before their own lazy load of the roster library, or inside a refusal's printed words. The rest load
-# no home of theirs: the sweep stats many files in one process, the installers' settings writers and the remover read a
-# mode without the markers library, the whole run asks the gate from its tree, the release page joins its own words
-# with commas, and the subagents path is built where the stop library is not loaded.
+# Why each is kept: the first five are install roots, which find their own folder before any library, and the
+# remover must not depend on the plugin it removes; roots.sh's self-dir feeds the payload's path; checks.sh reads
+# walls.sh's path and probes the loader by its own folder. The tick's gate requests tell an empty head= from none, and the ledger counts an
+# empty name=, which line_kv cannot. The walls and the dispatch library spell a roster before loading the roster
+# library, or in a refusal's words. The rest load no home of theirs: the sweep stats many files in one process, the
+# settings writers and the remover read a mode without the markers library, the whole run asks the gate from its
+# tree, the release page joins its own words, and the subagents path is built where the stop library is not loaded.
 KEPT_COPIES="payload/scripts/doctor.sh:_doctor_self_dir payload/scripts/setup.sh:_setup_self_dir payload/scripts/version.sh:_version_self_dir payload/scripts/close-out.sh:_co_self_dir payload/scripts/remove.sh:_rm_self_dir payload/scripts/lib/roots.sh:_roots_self_dir payload/scripts/lib/checks.sh:_bionic_checks_self_dir payload/scripts/lib/checks.sh:bionic_check_wall_probe hooks/poker/tick.sh:gate_requests payload/scripts/lib/units.sh:_units_ledger payload/scripts/lib/walls.sh:_eg_roster_path payload/scripts/lib/walls.sh:_bsg_budget_read payload/scripts/lib/walls.sh:wall_background_suite_guard payload/scripts/lib/dispatch.sh:dispatch_say hooks/poker/roster.sh:poker_verb_sweep payload/scripts/lib/deps.sh:_dep_settings_write_jq payload/scripts/lib/hooks.sh:hooks_strip_legacy_channel payload/scripts/remove.sh:_rm_write payload/scripts/remove.sh:_rm_mode_of hooks/poker/proof.sh:poker_verb_regression_run hooks/poker/plan.sh:poker_verb_release_approval hooks/poker/plan.sh:amend_unplaced hooks/poker/roster.sh:poker_verb_adopt hooks/preflight-probe.sh:report_roster_coverage hooks/session-poker.sh:session_subagent_dir payload/scripts/lib/observe.sh:agent_log_newest payload/scripts/lib/observe.sh:observe_agent"
 REFUSING="parsers plan_writers shared_types hook_refusals loader_copies unheard_folds names load_guards git_homes field_readers unruled homes"
 # Each `<home>|<what to use>|<pattern>`: a letter is bracketed so that this file matches none of them.
@@ -193,9 +167,8 @@ names_standing() {  # -> `<file>:<line>:<text>` for each line naming a retired v
   } | LC_ALL=C sort -t: -k1,1 -k2,2n -u
 }
 
-# The patterns are written so that this file's own text matches none of them: `\/` and `[#]` stand
-# where the grammar has a bare character, so the check never counts itself. Lines are read as bytes:
-# the walk of a command a character at a time stops on a line that is no valid UTF-8.
+# `\/` and `[#]` stand where the grammar has a bare character, so this file matches none of its own patterns.
+# Lines are read as bytes: a walk a character at a time stops on a line that is no valid UTF-8.
 NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_ALL=C awk -v q="'" -v admitted=" $READER_FILES " -v hooks=" $hook_files " -v ruled=" $ruled_types " \
   -v kept=" $KEPT_COPIES " -v refusing=" $REFUSING " '
   function litkv(s,   x) {  # 1 when s reads a literal key at a walked field and takes the value on the same line

@@ -1,11 +1,9 @@
 #!/bin/bash
 # Tests for canonical-sdlc-evidence-gate.sh — shard 1 of 2 (Sections 1-28, then the AC-E1 sweep and R2).
 #
-# Sharded in two so a landing that touches the gate proves in minutes. Runners, helpers and
-# shared fixtures live in tests/canonical-sdlc-evidence-gate.prelude.sh, sourced by both shards, whose strategy
-# note applies to each. Usage: bash tests/canonical-sdlc-evidence-gate.test.sh
-#
-# THE PRELUDE IS SOURCED BEFORE THE FRAMEWORK, on purpose — see its header.
+# Sharded in two so a landing that touches the gate proves in minutes. Runners, helpers and shared fixtures live in
+# tests/canonical-sdlc-evidence-gate.prelude.sh, sourced by both shards before the framework, on purpose (see its
+# header). Usage: bash tests/canonical-sdlc-evidence-gate.test.sh
 
 set -euo pipefail
 
@@ -15,8 +13,8 @@ set -euo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 
-# THE SEAM IS hooks/bash-walls.sh: every case drives the process a Bash tool
-# call starts, where `wall_evidence_gate` (payload/scripts/lib/walls.sh) runs; tests/bash-walls.test.sh owns the composition.
+# The seam is hooks/bash-walls.sh: every case drives the process a Bash tool call starts, where `wall_evidence_gate`
+# (payload/scripts/lib/walls.sh) runs; tests/bash-walls.test.sh owns the composition.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
 # Section 1: non-commit commands always allowed

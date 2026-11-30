@@ -1,10 +1,8 @@
 #!/bin/bash
 # Tests for canonical-sdlc-governing-skill.sh
 #
-# Strategy: build synthetic Write/Edit tool_input payloads that target
-# files in a temp project dir. No HOME override needed — the hook only
-# inspects the posted JSON and, for Edit, reads the file at the given
-# path.
+# Strategy: build synthetic Write/Edit tool_input payloads that target files in a temp project dir; the hook inspects
+# the posted JSON and, for Edit, reads the file at the given path.
 #
 # Usage: bash tests/canonical-sdlc-governing-skill.test.sh
 
@@ -29,29 +27,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Incident 0001: the audit file lives under $HOME, never in the project tree.
-# The fake HOME is a SIBLING of every sandbox project, never a child — the
-# "nothing under the project tree" assertion uses `find "$project"`, which a
-# nested home would satisfy falsely. Every invocation of the hook runs with
-# HOME pointed here, or the suite would append to the developer's real
-# ~/.claude/logs. Projects are distinct mktemp paths, so each gets its own slug
-# directory under the one fake home — no cross-case contamination.
+# The audit file lives under $HOME, never in the project tree. The fake HOME is a sibling of every sandbox project,
+# never a child: the "nothing under the project tree" assertion uses `find "$project"`, which a nested home would
+# satisfy falsely. Every invocation runs with HOME pointed here, or the suite would append to the developer's real
+# ~/.claude/logs. Projects are distinct mktemp paths, so each gets its own slug directory under the one fake home.
 FAKE_HOME=$(mktemp -d)
 cleanup_dirs+=("$FAKE_HOME")
 # Slug must match hooks/canonical-sdlc-governing-skill.sh audit_path() byte for byte.
 slug_for() { printf '%s-%s' "$(basename "$1" | sed 's/[^A-Za-z0-9._-]/-/g')" \
                             "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"; }
 
-# A fixture project is a REAL git repository at a PHYSICAL path.
-#
-# git init: the hook computes the project root from `git rev-parse
-# --git-common-dir`, so a bare temp directory would resolve to whatever repo
-# the runner's cwd sits in, not to the fixture. Real projects using this
-# lifecycle are git repos, and so is the fixture.
-#
-# pwd -P: mktemp -d hands back /var/... on macOS, a symlink to /private/var/...,
-# and git answers with the PHYSICAL path. Comparing the hook's resolved
-# DOCS_ROOT against a logical fixture path would mismatch on the symlink alone.
+# A fixture project is a real git repository at a physical path. git init: the hook computes the project root from
+# `git rev-parse --git-common-dir`, so a bare temp directory would resolve to whatever repo the runner's cwd sits in.
+# pwd -P: mktemp -d hands back /var/... on macOS, a symlink to /private/var/..., and git answers with the physical
+# path; comparing the hook's resolved DOCS_ROOT against a logical path would mismatch on the symlink alone.
 make_project() {
   local dir
   dir=$(cd "$(mktemp -d)" && pwd -P)
@@ -64,32 +53,25 @@ make_project() {
   echo "$dir"
 }
 
-# ---------- engagement (task-engaged-session, AC-7) ----------
+# ---------- engagement ----------
 #
-# Since 2026-09-03 this hook asks one question before the four-clause project
-# disjunction below it: did this session invoke the canonical-sdlc skill? (Chris: "all
-# guardrails imposed by bionic should only apply when exercising bionic. Nothing should
-# apply until bionic is triggered.") hooks/engage.sh answers it by writing
-# `.bionic/tmp/engaged-<sid>.state` under the project root — and, in a project that has
-# no `.bionic/` yet, by creating the directory to hold it.
+# This hook asks one question before the four-clause project disjunction below it: did this session invoke the
+# canonical-sdlc skill? hooks/engage.sh answers it by writing `.bionic/tmp/engaged-<sid>.state` under the project root,
+# creating `.bionic/` to hold it in a project with none. Every fixture in this file is an engaged session, because
+# every assertion is about what this wall does to an artifact written during a canonical-sdlc run; the unengaged world
+# is the section at the bottom, which drives every clause of the disjunction with the marker removed.
 #
-# EVERY FIXTURE IN THIS FILE IS AN ENGAGED SESSION, because every assertion in it is
-# about what this wall does to an artifact written during a canonical-sdlc run. The
-# unengaged world is the section at the bottom, which drives every clause of the
-# disjunction with the marker removed.
-#
-# THE MARKER GOES UNDER THE ARTIFACT'S ROOT, never the runner's cwd: this hook resolves
-# `PROJECT_ROOT_FROM_PATH` from the target path and reads the marker there, so a fixture
-# whose artifact lives in another tree engages THAT tree.
+# The marker goes under the artifact's root, never the runner's cwd: this hook resolves `PROJECT_ROOT_FROM_PATH` from
+# the target path and reads the marker there, so a fixture whose artifact lives in another tree engages that tree.
 GS_SID="5e4d3c2b-1a09-4876-9b5c-4d3e2f1a0b9c"
 engage()   { mkdir -p "$1/.bionic/tmp" && : > "$1/.bionic/tmp/engaged-$GS_SID.state"; }
 
 # Runs hook with a synthetic Write payload for $FILE with $CONTENT.
 HOOK_VSTDERR=""
 
-# AC-E1.3, SWEPT AT THE DRIVER (task 13). Every refusal this wall makes is checked for
-# the criterion's shape as it happens, so no migrated site can be left without an eval
-# and no arm has to be written twice. The counters are read in the section at the end.
+# The AC-E1.3 sweep, at the driver: every refusal this wall makes is checked for the criterion's shape as it happens,
+# so no migrated site can be left without an eval and no arm has to be written twice. The counters are read in the
+# section at the end.
 GS_E1_SEEN=0; GS_E1_BAD_SHAPE=""; GS_E1_BAD_LINES=""; GS_E1_BAD_COLS=""
 GS_E1_RE='^bionic: [a-z-]+ refused — .+ \(.{1,40}\)$'
 gs_e1_sweep() {
@@ -111,10 +93,9 @@ gs_e1_sweep() {
 run_write() {
   local file_path="$1" content="$2"
   local input
-  # THE ENVIRONMENT AGREES WITH THE PAYLOAD, because on the machine it does: lib/session.sh
-  # takes the env value as primary and the payload as a witness, so a runner leaving the
-  # real session id in the environment would send this hook looking for a marker no
-  # fixture here ever wrote.
+  # The environment agrees with the payload, as on the machine: lib/session.sh takes the env value as primary and the
+  # payload as a witness, so a runner leaving the real session id in the environment would send this hook looking for
+  # a marker no fixture wrote.
   input=$(jq -n \
     --arg p "$file_path" \
     --arg c "$content" \
@@ -129,11 +110,10 @@ run_write() {
   fi
   HOOK_STDERR=$(cat "$tmp_err")
   gs_e1_sweep
-  # THE SAME WRITE AGAIN, WITH THE KNOB. This wall's refusal is
-  # ONE line — `bionic: write refused — <fact> (<fix>)` — and the artifact name, the
-  # path and the Fix block this suite reads are `detail`, which reaches a reader only
-  # under BIONIC_WALL_VERBOSE=1. `$HOOK_STDERR` is the line; `$HOOK_VSTDERR` is the line
-  # plus the detail. The hook writes no state, so a second drive changes nothing.
+  # The same write again, with the knob: this wall's refusal is one line, `bionic: write refused — <fact> (<fix>)`, and
+  # the artifact name, the path and the Fix block this suite reads are `detail`, which reaches a reader only under
+  # BIONIC_WALL_VERBOSE=1. `$HOOK_STDERR` is the line; `$HOOK_VSTDERR` is the line plus the detail. The hook writes no
+  # state, so a second drive changes nothing.
   HOOK_VSTDERR=""
   if [ "$HOOK_EXIT" -ne 0 ]; then
     HOOK_VSTDERR=$(HOME="$FAKE_HOME" CLAUDE_CODE_SESSION_ID="$GS_SID" BIONIC_WALL_VERBOSE=1 \
@@ -144,16 +124,13 @@ run_write() {
 
 # run_edit <file> <old_string> <new_string> [replace_all] [interp]
 #
-# `replace_all` defaults to false and is posted either way, because the hook APPLIES the
-# edit to decide and the flag is part of what it applies. The CLI posts the same three
-# keys verbatim (spec §5 assumption 6).
+# `replace_all` defaults to false and is posted either way, because the hook applies the edit to decide and the flag is
+# part of what it applies; the CLI posts the same three keys verbatim.
 #
-# `interp` defaults to "bash" — PATH resolution, same as every pre-existing call site — and is
-# overridable so a fixture can drive the hook under a NAMED interpreter (e.g. `/bin/bash` or
-# `/opt/homebrew/bin/bash`), because the substitution the hook applies to derive an Edit's
-# post-edit body is interpreter-version-sensitive: bash 5.2 turned on
-# `patsub_replacement`, under which an unquoted replacement treats an unescaped `&` as the
-# matched text.
+# `interp` defaults to "bash" (PATH resolution) and is overridable so a fixture can drive the hook under a named
+# interpreter (`/bin/bash`, `/opt/homebrew/bin/bash`), because the substitution the hook applies to derive an Edit's
+# post-edit body is interpreter-version-sensitive: bash 5.2 turned on `patsub_replacement`, under which an unquoted
+# replacement treats an unescaped `&` as the matched text.
 run_edit() {
   local file_path="$1" old_str="$2" new_str="$3" all="${4:-false}" interp="${5:-bash}"
   local input
@@ -213,12 +190,9 @@ build_plan() {
   local intent=build rigor=double scale=wave step=3 version=15 mode="OMIT" omit=" "
   local skill="superpowers:writing-plans"
   local walk="OMIT" override="OMIT" waived="OMIT"
-  # goal: yes (default) | no | empty — K5.4. "yes" injects a real '## Goal' paragraph as
-  # the body's first section, so every PRE-EXISTING call site (none of which is about
-  # K5.4) keeps satisfying the new arm without being touched, the same precedent
-  # SPEC_DESIGN_WAIVER set when the design wall landed. "no" omits the section
-  # entirely (first-section fails-when); "empty" leaves the heading with no paragraph
-  # (empty-section fails-when) — the K5.4 section below is the only caller of either.
+  # goal: yes (default) | no | empty. "yes" injects a real '## Goal' paragraph as the body's first section, so every
+  # call site not about it keeps satisfying that arm; "no" omits the section (first-section fails-when); "empty" leaves
+  # the heading with no paragraph (empty-section fails-when). The Goal section below is the only caller of either.
   local goal=yes
   local arg
   for arg in "$@"; do
@@ -287,9 +261,8 @@ VALID_FRONTMATTER="$(build_plan)"
 # A document that is no plan is written at 14, as it may be.
 VALID_DOC_FRONTMATTER="$(build_plan version=14)"
 
-# A wave-scale spec must satisfy the design wall. Cases below
-# that write a plan fixture to a *.spec.md path are not about design, so they
-# carry the waiver token and keep testing their own subject.
+# A wave-scale spec must satisfy the design wall; cases that write a plan fixture to a *.spec.md path are not about
+# design, so they carry the waiver token.
 SPEC_DESIGN_WAIVER='design-waived: test-fixture 2026-08-02 covered by the design-wall cases'
 VALID_SPEC_FRONTMATTER="$(build_plan version=14 waived="$SPEC_DESIGN_WAIVER")"
 
@@ -361,13 +334,10 @@ fi
 
 # canonical_sdlc_version: exactly one supported value
 #
-# The hook supports canonical_sdlc_version: 14, and for a plan 15 as well (its
-# shape is tests/plan-page.test.sh's). Every other value blocks with exit 2 and a
-# message naming the value found. One
-# table-driven case over representative bad values — an older number, a much
-# older number, a legacy single digit, a far-future number, an empty value,
-# and non-numeric garbage — because there is one behavior here, not one per
-# value.
+# The hook supports canonical_sdlc_version: 14 and, for a plan, 15 (its shape is tests/plan-page.test.sh's); every other
+# value blocks with exit 2 and a message naming the value found. One table-driven case over representative bad values
+# (an older number, a much older number, a legacy single digit, a far-future number, an empty value, non-numeric
+# garbage), because there is one behavior here, not one per value.
 
 project=$(make_project)
 
@@ -386,16 +356,11 @@ assert_eq "absent version blocks" 2 "$HOOK_EXIT"
 
 # intent × rigor × scale triple + universal structural contract
 #
-# Governance keys off the triple: presence + whole-value enum validation,
-# the `mode:` split-brain guard, the 5 discriminator + 2 opt-in flags,
-# and `model_plan`.
-#
-# Enums: intent ∈ {build,bugfix,refactor,tune,spike,incident-response};
-#        rigor ∈ {single,double,double}; scale ∈ {task,wave,epic}.
-#
-# No intent × scale cell is barred: every combination that clears the enum and flag checks
-# writes cleanly, bugfix·epic, spike·epic and incident-response·epic included — the triple
-# is the user's whole call, not a derivable refusal.
+# Governance keys off the triple: presence + whole-value enum validation, the `mode:` split-brain guard, the 5
+# discriminator + 2 opt-in flags, and `model_plan`. Enums: intent ∈ {build,bugfix,refactor,tune,spike,
+# incident-response}; rigor ∈ {single,double}; scale ∈ {task,wave,epic}. No intent × scale cell is barred: every
+# combination that clears the enum and flag checks writes cleanly, since the triple is the user's whole call, not a
+# derivable refusal.
 
 project=$(make_project)
 
@@ -473,11 +438,8 @@ assert_contains "blocks_missing_model_plan names model_plan" "model_plan" "$HOOK
 
 # walk: enum
 #
-# `walk:` is optional at THIS hook — absence is never blocked here; the
-# evidence-gate hook fail-closes on absence at Step 5 (the division of labor
-# between the two hooks). When the key IS present, only
-# the literal values `required` and `exempt` are legal; anything else blocks,
-# naming both legal values.
+# `walk:` is optional at this hook: absence is never blocked here (the evidence-gate hook fail-closes on absence at
+# Step 5). When the key is present, only `required` and `exempt` are legal; anything else blocks, naming both.
 
 echo
 section "walk: enum (epic-14 AC-3)"
@@ -506,14 +468,12 @@ assert_eq "walk_absent exit 0" 0 "$HOOK_EXIT"
 
 # CRLF and CR-only line endings must parse
 #
-# The hook's frontmatter parser TRANSLATES \r to \n, matching the evidence-gate hook's
-# normalize_newlines: an exact-match awk (`$0=="---"` never matches "---\r") reads a CRLF
-# artifact's frontmatter as absent and false-BLOCKs it, and `tr -d '\r'` collapses a CR-only
-# (classic-Mac) artifact to ONE line.
+# The hook's frontmatter parser translates \r to \n, matching the evidence-gate hook's normalize_newlines: an
+# exact-match awk (`$0=="---"` never matches "---\r") reads a CRLF artifact's frontmatter as absent and false-blocks
+# it, and `tr -d '\r'` collapses a CR-only (classic-Mac) artifact to one line.
 
-# Inserts a literal CR before each newline. Bash-3.2-safe ANSI-C quoting
-# embeds a real CR byte in the sed script itself (BSD sed's replacement text
-# does not interpret the two-character "\r" as an escape).
+# Inserts a literal CR before each newline; ANSI-C quoting embeds a real CR byte in the sed script itself (BSD sed's
+# replacement text does not interpret "\r" as an escape).
 to_crlf() {
   printf '%s' "$1" | sed $'s/$/\r/'
 }
@@ -547,18 +507,13 @@ assert_eq "cr_only_enum exit 2" 2 "$HOOK_EXIT"
 
 # floor-consistency checks (LOG-ONLY, D14)
 #
-# On every artifact write the hook computes derivable rigor floors and
-# appends one line per violation to
-# $HOME/.claude/logs/<project-slug>/sdlc-audit.md — outside every consuming
-# project tree (incident 0001) — AND echoes it to stderr, then exits 0 —
-# findings NEVER block (R3/D14).
-# Floors: incident-response floors at double; spike is capped at single;
-# `rigor-minimum:` in .bionic/config.yaml (invalid value = its own finding);
-# `rigor-minimum:` in the epic plan's frontmatter (fail-open on missing plan).
-# Fixtures build temp project roots; the hook derives PROJECT_ROOT from the
-# file path's .bionic walk-up and keys the audit file on it, so each fixture
-# gets its own slug directory under the sandboxed HOME and the real repo —
-# and the developer's real ~/.claude/logs — is never touched.
+# On every artifact write the hook computes derivable rigor floors and appends one line per violation to
+# $HOME/.claude/logs/<project-slug>/sdlc-audit.md (outside every consuming project tree) AND echoes it to stderr, then
+# exits 0: findings never block. Floors: incident-response floors at double; spike is capped at single;
+# `rigor-minimum:` in .bionic/config.yaml (invalid value = its own finding); `rigor-minimum:` in the epic plan's
+# frontmatter (fail-open on missing plan). Fixtures build temp project roots; the hook derives PROJECT_ROOT from the
+# file path's .bionic walk-up and keys the audit file on it, so each fixture gets its own slug directory under the
+# sandboxed HOME and the developer's real ~/.claude/logs is never touched.
 audit_file_for() {  # $1=project root → absolute audit-file path under the fake HOME
   printf '%s/.claude/logs/%s/sdlc-audit.md' "$FAKE_HOME" "$(slug_for "$1")"
 }
@@ -634,10 +589,8 @@ if [ -f "$(audit_file_for "$project")" ]; then
 else
   no "floor_audit_file_created (file missing)"
 fi
-# Incident 0001: the SAME write that just landed above must leave no
-# audit file anywhere under the project tree. Paired with the presence check
-# directly above — an absence assertion alone passes when nothing was written
-# at all, which is exactly the failure mode it exists to catch.
+# The same write must leave no audit file anywhere under the project tree; paired with the presence check above, since
+# an absence assertion alone passes when nothing was written at all.
 
 echo "all-violations fixture (intent + project + epic floors) → still exit 0, all three logged"
 project=$(make_project)
@@ -659,12 +612,9 @@ assert_contains "floor_never_blocks logs epic-minimum" "epic-minimum" "$(read_au
 
 # rigor-override: marker
 #
-# Shape: `rigor-override: <user> <date> derived=<v> chosen=<v>`. Only
-# PRESENCE of the key is detected — fields are never validated (matches the
-# existing waiver-token precedent). With the marker, a floor-violation
-# finding logs "user-overridden" instead of the violation text, and the
-# write still succeeds cleanly either way (log-only never blocks). Without
-# the marker, the existing violation log line is unchanged.
+# Shape: `rigor-override: <user> <date> derived=<v> chosen=<v>`; only the presence of the key is detected, fields are
+# never validated. With the marker, a floor-violation finding logs "user-overridden" instead of the violation text, and
+# the write succeeds cleanly either way (log-only never blocks); without it, the violation log line is unchanged.
 
 echo
 section "rigor-override: marker (epic-14 AC-10, AC-11)"
@@ -690,24 +640,18 @@ run_write "$project2/.bionic/docs/plans/epic-01-demo/override-absent.plan.md" \
 assert_eq "rigor_override_absent exit 0" 0 "$HOOK_EXIT"
 expect_absent "rigor_override_absent audit does not say user-overridden" "user-overridden" "$(read_audit "$project2")"
 
-# AC-10: the project root is COMPUTED, never discovered
+# The project root is computed, never discovered: resolve_project_root computes it from `git rev-parse
+# --path-format=absolute --git-common-dir` and never walks the ancestor chain looking for an existing `.bionic/`, so it
+# answers in a project where `.bionic/` has never existed and every linked worktree of one repo answers with the
+# parent repo (one repo, one `.bionic/` tree).
 #
-# resolve_project_root computes the root from `git rev-parse
-# --path-format=absolute --git-common-dir`. It never walks the ancestor chain
-# looking for an existing `.bionic/`, which is why it answers in a project
-# where `.bionic/` has never existed and why every linked worktree of one repo
-# answers with the parent repo — one repo, one `.bionic/` tree.
-#
-# Fixture fidelity: real `git init` repos and a real `git worktree add` on
-# disk. The behaviour under test is git's own path-format handling; a stubbed
-# `git` would reproduce whatever the test author believed it does, which is
-# the belief the AC exists to check.
+# Fixture fidelity: real `git init` repos and a real `git worktree add` on disk; the behaviour under test is git's own
+# path-format handling, and a stubbed `git` would reproduce whatever the test author believed it does.
 echo
 section "AC-10: computed root resolution"
 
-# The five criteria below drive the HOOK, through its real stdin contract, on
-# four fixture roots — so what they observe is the root the hook resolved and
-# acted on, never a reimplementation of the walk.
+# The criteria below drive the hook through its real stdin contract on four fixture roots, so what they observe is the
+# root the hook resolved and acted on, never a reimplementation of the walk.
 
 # main: a repo WITH .bionic/ (untracked, so the worktree checkout has none).
 # wt:   a linked worktree of main, given its own .bionic/ on purpose — the
@@ -724,40 +668,24 @@ ac10_wt="$ac10_tmp/wt"
 mkdir -p "$ac10_wt/.bionic/docs/plans/epic-01-demo"
 ac10_nb="$ac10_tmp/nobionic"; mkdir -p "$ac10_nb"; git -C "$ac10_nb" init -q .
 ac10_out="$ac10_tmp/outside"; mkdir -p "$ac10_out"
-# Engaged on every root this section drives an artifact into. `ac10_out` has no repo and
-# no `.bionic` above it at all, which is the arm that stays unengaged by construction —
-# see the c5 assertion, which expects silence there for both reasons at once.
+# Engaged on every root this section drives an artifact into; `ac10_out` has no repo and no `.bionic` above it, the arm
+# that stays unengaged by construction (the c5 assertion expects silence there for both reasons at once).
 engage "$ac10_main"
 engage "$ac10_nb"
 
-# 1 — from the repo root, the repo root.
 
-# 2 — from an arbitrary subdirectory, the same repo root: both when the target
-# path lives in the subdirectory, and when the process cwd is the subdirectory.
 
-# 3 — from inside a linked worktree, the PARENT repo root. `--git-common-dir`
-# is what makes this true; `--git-dir` would name the worktree's private dir.
 
-# 4 — a repo where .bionic/ has never existed. None of the target's parent
-# directories exist either, which is the ordinary case for a PreToolUse gate.
 
-# 5 — outside any repository: cwd, and no error.
 
 # --- git < 2.31
 #
-# `--path-format` landed in git 2.31. On anything older rev-parse rejects it as
-# an unknown option and exits 129 — indistinguishable, to the single-branch
-# resolver this wave shipped, from "not a repository". The root then became the
-# session's cwd, so EVERY canonical-sdlc artifact write on such a machine
-# blocked as misplaced and the remediation line pointed the author at whatever
-# directory the session started in. Plan assumption 6 claimed a
-# `cd`-and-`pwd` fallback covered this; no such fallback existed.
-#
-# The shim rejects ONLY `--path-format=absolute` and `exec`s the real git for
-# everything else, so these cases exercise real git's actual bare-form
-# behaviour: `--git-common-dir` answers RELATIVE inside the main repo (`.git`,
-# `../../.git`) and ABSOLUTE from a linked worktree. A stub git would encode
-# the test author's belief about git, which is the belief under test.
+# `--path-format` landed in git 2.31; on older git rev-parse rejects it as an unknown option and exits 129,
+# indistinguishable from "not a repository", so the root became the session's cwd and every artifact write blocked as
+# misplaced. The shim rejects only `--path-format=absolute` and `exec`s the real git for everything else, so the cases
+# exercise real git's bare-form behaviour: `--git-common-dir` answers relative inside the main repo (`.git`,
+# `../../.git`) and absolute from a linked worktree. A stub git would encode the test author's belief about git, which
+# is the belief under test.
 # [WALL: hooks/canonical-sdlc-governing-skill.sh]
 ac10_oldgit=$(mktemp -d); cleanup_dirs+=("$ac10_oldgit")
 ac10_real_git=$(command -v git)
@@ -770,37 +698,21 @@ ac10_real_git=$(command -v git)
 } > "$ac10_oldgit/git"
 chmod +x "$ac10_oldgit/git"
 
-# Runs the extracted resolver with the old-git shim first on PATH. PATH is
-# saved and restored around the call so nothing else in the suite is affected.
 
-# Outside any repository BOTH forms fail, so the supplied fallback still wins —
-# the fallback branch must not swallow the genuine no-repo case.
 
-# Every answer is an ABSOLUTE path. The naive `dirname $(git rev-parse
-# --git-common-dir)` yields `.` and `..`; a criterion that accepted a relative
-# answer would pass the defect it exists to catch. The old-git arms are in
-# scope here precisely because the bare form is what returns `.` and `..`.
 
 # --- end-to-end through the hook (no extraction seam) ---
 
-# Criterion 4 at the CALL SITE: a repo where .bionic/ has never existed. The
-# predecessor's ancestor walk found no root here and the hook exited 0, so an
-# unframed artifact went ungated. Computing the root gates it.
+# Criterion 4 at the call site: a repo where .bionic/ has never existed; an ancestor walk would find no root and exit
+# 0, leaving an unframed artifact ungated. Computing the root gates it.
 echo "e2e: unframed artifact in a repo where .bionic/ never existed → block"
 run_write "$ac10_nb/.bionic/docs/plans/epic-01-demo/never-existed.plan.md" "$MISSING_FM"
 
-# Criterion 3 at the CALL SITE, observed through the audit file's project key.
-# A worktree-local .bionic/ is NOT the project's tree: resolution answers with
-# main, so main's docs root does not contain this path.
-#
-# The hook BLOCKS naming main's docs root — every worktree of one repo shares one tree, so an
-# artifact written into a worktree-local .bionic/docs/ belongs in the parent repo's tree and
-# the hook says where.
-#
-# The audit-file arm: the write never happens, so nothing can be keyed on the worktree.
-# Paired with the presence arm below, which writes the identical floor-violating plan under
-# main and DOES produce main's audit file; alone, the absence arm would pass if the hook had
-# written nothing at all.
+# Criterion 3 at the call site, observed through the audit file's project key: a worktree-local .bionic/ is not the
+# project's tree, so resolution answers with main and main's docs root does not contain this path. The hook blocks
+# naming main's docs root (every worktree of one repo shares one tree). The audit-file arm: the write never happens, so
+# nothing can be keyed on the worktree; it is paired with the presence arm below, which writes the identical
+# floor-violating plan under main and does produce main's audit file.
 echo "e2e: floor-violating plan under a worktree-local .bionic/ → blocks as misplaced, naming main's tree"
 run_write "$ac10_wt/.bionic/docs/plans/epic-01-demo/wt-floor.plan.md" "$(build_plan intent=spike rigor=double)"
 assert_eq "ac10_e2e_worktree exit 2 (misplaced)" 2 "$HOOK_EXIT"
@@ -810,11 +722,9 @@ run_write "$ac10_main/.bionic/docs/plans/epic-01-demo/main-floor.plan.md" "$(bui
 assert_eq "ac10_e2e_worktree_pair exit 0" 0 "$HOOK_EXIT"
 assert_contains "ac10_e2e_worktree_pair finding keyed on the main repo" "spike-cap" "$(read_audit "$ac10_main")"
 
-# git < 2.31 at the CALL SITE. The unit arms above can only
-# see what the function returns; this drives the hook through its real stdin
-# contract with the shim on PATH and the process cwd deliberately somewhere
-# else, which is the shape of the reproduction: a correctly-placed artifact was
-# blocked as misplaced against the SESSION's cwd.
+# git < 2.31 at the call site: drives the hook through its real stdin contract with the shim on PATH and the process
+# cwd deliberately elsewhere, the shape of the reproduction (a correctly-placed artifact blocked as misplaced against
+# the session's cwd).
 echo "e2e: git < 2.31 → a correctly-placed artifact is still correctly placed"
 run_write_oldgit() {  # like run_write, with the old-git shim first on PATH and cwd elsewhere
   local file_path="$1" content="$2" input tmp_err
@@ -842,9 +752,8 @@ ac10_og="$ac10_tmp/oldgit"; mkdir -p "$ac10_og"; git -C "$ac10_og" init -q .
 engage "$ac10_og"
 run_write_oldgit "$ac10_og/.bionic/docs/plans/epic-01-demo/oldgit.plan.md" "$(build_plan)"
 assert_eq "ac10_e2e_oldgit valid artifact allowed" 0 "$HOOK_EXIT"
-# ...and misplacement still BLOCKS under old git, naming the artifact's OWN
-# repo. A fallback that resolved everything to the cwd would pass the arm above
-# by turning the hook off; this arm is what makes that impossible.
+# ...and misplacement still BLOCKS under old git, naming the artifact's own repo; a fallback that resolved everything
+# to the cwd would pass the arm above by turning the hook off.
 run_write_oldgit "$ac10_og/notes/rogue.plan.md" "$(build_plan)"
 assert_eq "ac10_e2e_oldgit misplaced artifact blocked" 2 "$HOOK_EXIT"
 assert_contains "ac10_e2e_oldgit names the artifact's own repo, not the session cwd" \
@@ -886,18 +795,11 @@ assert_contains "THEMES-6b …naming the theme's heading" "'The run closes itsel
 run_write "$TH_F" "$(th_req task "$(th_theme 'Requirements' 'Everything the task ships.' 1 2 3 4 5)")"
 assert_eq "THEMES-7 at task scale the flat list is written" 0 "$HOOK_EXIT"
 
-# AC-11 / AC-12: tree creation on first lifecycle use
-#
-# Task 2 (F4): creation hangs off the SAME frontmatter this hook already
-# parses — a write carrying `governing-skill: canonical-sdlc` — not a
-# SessionStart hook, which would create .bionic/ in every repo the user
-# opens a session in. "First lifecycle use" is the first canonical-sdlc
-# artifact write, not the first session.
-#
-# Fixture: a BARE repo (git init only, no .bionic/ anywhere), the same class
-# AC-10's c4 fixture uses — a pre-created .bionic/docs/ (as make_project()
-# gives every other section in this file) would hide the exact defect this
-# AC guards.
+# Tree creation on first lifecycle use. Creation hangs off the same frontmatter this hook already parses (a write
+# carrying `governing-skill: canonical-sdlc`), not a SessionStart hook, which would create .bionic/ in every repo the
+# user opens a session in: the first canonical-sdlc artifact write, not the first session. Fixture: a bare repo (git
+# init only, no .bionic/ anywhere), the same class the root-resolution fixtures use; a pre-created .bionic/docs/ would
+# hide the defect.
 echo
 # A plan at 15 has its Tasks rows judged at the write as a plan at 14 has: one id twice, or a kind outside the vocabulary, is refused naming the row.
 g15() { run_write "$project/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "$(build_plan version=15 step=4)$(printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | One. | — | 30 | R | a.sh | — |\n%s\n' "$1")"

@@ -1,14 +1,14 @@
 #!/bin/bash
 # tests/close-out-1.test.sh — payload/scripts/close-out.sh, part 1 of 6: sections 0 through E2E.
 #
-# Four parts, so each stays under the suite bar; the sandbox, design and shared builders are in tests/close-out.prelude.sh.
+# The suite is six parts, so each stays under the suite bar; the sandbox, design and shared builders are in tests/close-out.prelude.sh.
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder (cross-gate S17; wave-30 T23)
+. "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "0 — the script exists, parses, and refuses an unusable call"
@@ -45,8 +45,7 @@ expect_eq "0i: …the census names exactly the registered trees, in table order"
   "$(contains "$CO_OUT" "worktree-removed: wt/04-T1 wt/04-T2 (2 registered trees)")"
 expect_eq "0j: …never the foreign, unregistered wt/99-x" "no" "$(contains "$CO_OUT" "wt/99-x")"
 
-# working-branch: main is now an ordinary value — it decided nothing before this
-# wave read it for anything but the merge act, and it decides nothing extra now.
+# working-branch: main is an ordinary value: it decides nothing but the merge act.
 P0K="$(mk_census_fixture p0k "main" "$ROWS04")"; advance_to "$P0K" 8
 mk_census_branch "$P0K" wt/04-T1
 mk_census_branch "$P0K" wt/04-T2
@@ -104,7 +103,6 @@ expect_eq "AB5: …prints no shape refusal" "no" "$(contains "$CO_OUT" "shaped")
 # lands no row, and check says the merge would refuse. The fixture has no remote, so the integration branch read is the
 # local main, and the run's log records no pull request.
 # fails-when: run closes, or a row is landed as merged, while fix/x is not reachable from main; or close-out moves main.
-# mk_task_pr_fixture: hoisted to tests/close-out.prelude.sh (a later part reads it)
 PPR="$(mk_task_pr_fixture ppr "fix/x")"
 PPR_MAIN="$(git -C "$PPR" rev-parse main)"
 expect_eq "PR0: the fixture's fix/x is not reachable from main (so the hold is what is read)" "no" \

@@ -1,26 +1,12 @@
 #!/bin/bash
-# payload/scripts/lib/detach.sh — the one way a process is started free of its caller.
-#
-#   detach_able                   rc 0 when a detached start can be made here (perl is on PATH)
-#   detach_start <log> <argv...>  starts <argv> detached, its stdout and stderr appended to <log>;
-#                                 sets DETACH_PID to its pid, read back from <log>.pid; rc 1 when
-#                                 no pid was written within ten seconds
-#
-# THE START. perl forks; the parent returns at once; the child leaves the caller's session
-# (`POSIX::setsid`), so nothing that kills the caller's process group or its terminal reaches it.
-# macOS ships no `setsid`, and perl is the one tool a stock machine has for it. HUP, INT and QUIT are
-# put back at their defaults: a caller started with them ignored (a nohup, a background job) would
-# hand the ignored state down, where no bash can un-ignore it. Stdin is /dev/null and every other
-# descriptor the child inherited is closed, since one held open keeps a harness waiting on the call
-# that started it. The pid file is written last, just before the exec, so a pid read back names a
-# process that got that far; whether it is still alive is the caller's question.
-#
-# THE SCRUB. DETACH_SCRUB names what the started process does not inherit. CLAUDE_PROJECT_DIR and
-# CLAUDE_PLUGIN_ROOT are a hook's project and plugin copy: handed down, a project's own commands judge
-# the hook's roots, not their tree. BIONIC_HELD names the starter's held reads (lib/proof.sh
-# `proof_hold_begin`), removed when it ends. BIONIC_WATCH_* name the watcher's files (hooks/watch.sh):
-# a tick under them writes the pass's answer and resends its asks. Everything else is inherited.
+# payload/scripts/lib/detach.sh — the one way a process is started free of its caller, by perl (macOS has no setsid).
+#   detach_able                   rc 0 when perl is on PATH
+#   detach_start <log> <argv...>  runs <argv> in its own session, output appended to <log>, HUP INT QUIT at
+#                                 default, no inherited descriptor (one held open keeps a harness waiting);
+#                                 DETACH_PID from <log>.pid; rc 1 when none came within ten seconds
 
+# Not inherited: the hook's roots (they mislead a project's commands), the starter's held reads, the watcher's
+# files (a tick answers them).
 DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK"
 DETACH_PID=""
 
