@@ -1,46 +1,21 @@
 #!/bin/bash
-# Tests for scripts/lib/git-argv.sh — the shared "read a Bash command the way
-# git reads it" library, and the two walls that source it.
-#
-# Five subjects, in the order a reader needs them:
-#
-#   Section 1  the library itself: segmentation, quoting, heredoc-body removal,
-#              global-option skipping, refspec destination parsing.
-#   Section 2  FAIL-CLOSED SOURCING: a copy of the shipped tree with the
-#              library renamed away must make BOTH hooks refuse, not allow. Run
-#              in both real layouts — the installed plugin (hooks/ and scripts/
-#              as siblings) and this repo (payload/hooks -> ../hooks symlink,
-#              library under payload/scripts/lib/).
-#   Section 3  every `source`/`.` line in the hooks directory names a file that
-#              exists in the shipped library directory (second half).
-#   Section 4  the evidence gate's command reading — it fires on the
-#              git global-option commit spellings and stays silent on prose and
-#              heredoc bodies. It lives here, not in the evidence-gate suite,
-#              because the behaviour under test is this library.
-#   Section 6  payload/scripts/lib/walls.sh's `_wall_mentions_git` screen is coupled
-#              to every fixture command Sections 1b,
-#              4 and 4b already assert this file's own parser recognises as a
-#              git invocation — read out of this file's own source, never
-#              retyped, so a fixture added to any of those sections later is
-#              asked of the screen automatically.
-#
+# Tests for scripts/lib/git-argv.sh — the shared "read a Bash command the way git reads it" library, and the two walls
+# that source it. Section 1: the library (segmentation, quoting, heredoc bodies, global options, refspec destinations).
+# Section 2: fail-closed sourcing, a shipped-tree copy with the library renamed away must make BOTH hooks refuse, in both
+# layouts (installed plugin; this repo). Section 3: every `source`/`.` line in hooks/ names a shipped library file.
+# Section 4: the evidence gate's command reading. Section 6: walls.sh's `_wall_mentions_git` screen is coupled to every
+# fixture this file's own parser recognises as a git invocation, read out of this file's source, never retyped.
 # Usage: bash tests/git-argv.test.sh
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-# The one bound-marker builder: the evidence-gate fixture binds.
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 US=$'\037'
 
-# locating the library the same way a hook does
-# The hooks try two candidates because the shipped tree has two real shapes:
-# the installed plugin root (<root>/hooks + <root>/scripts) and this checkout
-# (<repo>/hooks is the physical directory, <repo>/payload/scripts holds the
-# library, and <repo>/payload/hooks is a symlink to the former). Resolving the
-# library here the same way keeps the suite honest against either.
+# The library is located as a hook does: the installed root (<root>/hooks + <root>/scripts) or this checkout.
 LIB=""
 for cand in "${BIONIC_HOOKS_DIR}/../scripts/lib/git-argv.sh" \
             "${BIONIC_HOOKS_DIR}/../payload/scripts/lib/git-argv.sh"; do
@@ -61,10 +36,7 @@ fi
 # shellcheck source=/dev/null
 . "$LIB"
 
-# BOTH CONSUMERS ARE ONE FILE. `git_argv_parse` is read by
-# `wall_protect_main` and `git_argv_has_sub` by `wall_evidence_gate`, and both are
-# functions of payload/scripts/lib/walls.sh behind hooks/bash-walls.sh — so the two
-# names below resolve to the same hook and the payloads below still reach both readers.
+# Both consumers are one file: `git_argv_parse` (wall_protect_main) and `git_argv_has_sub` (wall_evidence_gate) are in walls.sh.
 PROTECT_MAIN="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 EVIDENCE_GATE="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
@@ -75,21 +47,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# assertion helpers
-#
-# ok/no are the framework's (tests/lib/assert.sh). `eq` is a local convenience wrapper,
-# built on the framework's own ok/no exactly as expect_eq is.
 eq() {  # <label> <expected> <actual>
   if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "expected [$2] got [$3]"; fi
 }
 
-# Renders the library's segment/token output in a readable form: one segment
-# per line, tokens joined by `|`.
 segs() { git_argv_segments "$1" | tr "$US" '|'; }
 
-# Parses the FIRST git segment of a whole command line — over the EXPANDED
-# segment list, which is what both hooks read: the segments of the line plus
-# the segments of any `sh -c`/`eval` string inside it (R-12).
 parse_cmd() {
   local line
   GIT_SUB=""; GIT_ARGS=""
@@ -100,7 +63,6 @@ parse_cmd() {
   return 1
 }
 
-# Section 1: the library
 
 section "Section 1: segmentation, quoting, heredoc bodies"
 
@@ -125,8 +87,6 @@ eq "a pipe is a segment boundary" \
 eq "an operator inside quotes is NOT a boundary" \
    "echo|a && b" "$(segs 'echo "a && b"')"
 
-# The heredoc body is removed BEFORE tokenising: a push line inside a body is
-# text the shell writes to a file, not a command it runs.
 HD_PUSH=$(printf 'cat > /tmp/n.txt <<%sNOTE%s\ngit push origin main\nNOTE\n' "'" "'")
 eq "heredoc body is removed (push)" \
    "$(printf 'cat|/tmp/n.txt')" "$(segs "$HD_PUSH")"
@@ -143,16 +103,10 @@ HD_AFTER=$(printf 'cat > /tmp/n.txt <<%sNOTE%s\ngit commit -m x\nNOTE\ngit statu
 eq "the command AFTER a heredoc still parses" \
    "$(printf 'cat|/tmp/n.txt\ngit|status')" "$(segs "$HD_AFTER")"
 
-# `<<<` is a here-STRING: no body, no terminator, and its operand is an
-# ordinary word on that line. What matters is that it does not open a body and
-# swallow the command on the next line.
 eq "a here-string is not a heredoc opener" \
    "$(printf 'grep|x|y\ngit|status')" "$(segs "$(printf 'grep x <<< y\ngit status\n')")"
 
-# --- a QUOTED <<WORD is text, not a redirection ---
-# A heredoc scan with no quote state would open a phantom body at `echo "see <<EOF for the
-# format"` that swallows every line after it, a real push on the next line included.
-# cmd-class.sh is quote-aware too; this is the two libraries agreeing.
+# A quoted <<WORD is text: a heredoc scan with no quote state would open a phantom body that swallows a real push after it.
 HD_QUOTED=$(printf 'echo "see <<EOF for the heredoc format"\ngit push origin main\n')
 eq "a quoted <<WORD opens no heredoc (the next line still parses)" \
    "$(printf 'echo|see <<EOF for the heredoc format\ngit|push|origin|main')" "$(segs "$HD_QUOTED")"
@@ -161,8 +115,7 @@ HD_SQ=$(printf "echo 'run <<EOF to open a heredoc'\ngit push origin main\n")
 eq "…single quotes too" \
    "$(printf 'echo|run <<EOF to open a heredoc\ngit|push|origin|main')" "$(segs "$HD_SQ")"
 
-# PAIRED POSITIVE, so the fix above is not just "never open a heredoc": a REAL
-# unquoted opener still swallows its body.
+# Paired positive: a real unquoted opener still swallows its body.
 HD_REAL=$(printf 'cat > /tmp/n.txt <<EOF\ngit push origin main\nEOF\n')
 eq "an UNQUOTED opener still removes its body" \
    "$(printf 'cat|/tmp/n.txt')" "$(segs "$HD_REAL")"
@@ -184,11 +137,8 @@ parse_cmd "env GIT_AUTHOR_DATE='2026-04-11' git commit -m x" && eq "env prefix i
 parse_cmd '/usr/bin/git commit -m x' && eq "an absolute git path still parses" "commit" "$GIT_SUB" \
   || no "an absolute git path still parses" "no git segment parsed"
 
-# ENV IS A COMMAND-TAKING PREFIX WITH OPTIONS OF ITS OWN. A reader that dropped the bare
-# word `env` and stopped at the first word after it that is not an assignment would take
-# the option of `env -C <dir>`, `env -i` or `env -u NAME` (or the path of `/usr/bin/env`)
-# as argv[0], and nothing would read the git behind it. Each spelling below, BSD's and
-# GNU's, is a commit read by argv position.
+# `env` takes options of its own: a reader that stopped at the first non-assignment word would take `-C`, `-i` or `-u` as
+# argv[0] and read no git behind it. Each BSD and GNU spelling is a commit read by argv position.
 parse_cmd 'env -C /tmp/r git commit -m x' && eq "env -C <dir> is skipped with its value" "commit" "$GIT_SUB" \
   || no "env -C <dir> is skipped with its value" "no git segment parsed"
 parse_cmd 'env -C/tmp/r git commit -m x' && eq "env -C<dir> (value inline) is skipped" "commit" "$GIT_SUB" \
@@ -225,13 +175,10 @@ parse_cmd 'env -C /tmp/r env -u X git commit -m x' && eq "two stacked envs are s
   || no "two stacked envs are skipped" "no git segment parsed"
 parse_cmd 'sudo env -C /tmp/r git commit -m x' && eq "sudo then env -C is skipped" "commit" "$GIT_SUB" \
   || no "sudo then env -C is skipped" "no git segment parsed"
-# `env -S <string>` is env's own `sh -c`: the string is split into the command it runs, so it
-# is re-read the way a runner string is (git_argv_inner).
 parse_cmd "env -S 'git commit -m x'" && eq "env -S '<string>' is re-read as a command" "commit" "$GIT_SUB" \
   || no "env -S '<string>' is re-read as a command" "no git segment parsed"
 parse_cmd "env --split-string='git commit -m x'" && eq "env --split-string='<string>' is re-read as a command" "commit" "$GIT_SUB" \
   || no "env --split-string='<string>' is re-read as a command" "no git segment parsed"
-# THE NEGATIVES: env in front of something else is still not git, and prose about it is prose.
 if parse_cmd 'env -C /tmp/r ls -la'; then
   no "env -C <dir> ls is not a git command" "parsed as git ${GIT_SUB}"
 else
@@ -244,11 +191,8 @@ else
 fi
 
 section "Section 1e: env's directory is recorded for the evidence gate (wave-20 T3, D3)"
-#
-# `_eg_commit_cwd` places a commit by the directory it runs in; `env -C <dir>` moves that
-# directory exactly as `git -C <dir>` does, so the skip records it in GIT_ARGV_ENV_CHDIR.
-# Last one wins, as env itself does. It is reset on every call, so a segment without env
-# never inherits the previous segment's directory.
+# `env -C <dir>` moves the directory a commit runs in as `git -C <dir>` does; the skip records it in GIT_ARGV_ENV_CHDIR,
+# last one wins, reset on every call.
 chdir_of() {  # <command> -> GIT_ARGV_ENV_CHDIR after skipping its first segment
   _git_argv_skip "$(git_argv_segments "$1" | head -1)"
   printf '%s' "${GIT_ARGV_ENV_CHDIR-<unset>}"
@@ -266,10 +210,7 @@ eq "git's own -C is not env's"                  ""       "$(chdir_of 'git -C /tm
 eq "the record is reset per call" "" "$(_git_argv_skip "env${US}-C${US}/tmp/r${US}git${US}commit"; chdir_of 'git commit -m x')"
 
 section "Section 1f: git_argv_has_any_sub — one pass over a verb set (wave-20 T3, D3)"
-#
-# The read-only role arm asks one question over eight commit-creating verbs. Each verb, plain
-# and behind `env -C`, answers yes and names itself in GIT_SUB; a verb outside the set, or
-# prose naming one, answers no.
+# The read-only role arm asks one question over eight commit-creating verbs, plain and behind `env -C`.
 RO_VERBS="commit merge revert cherry-pick am rebase commit-tree update-ref"
 any_of() {  # <command> [verbs] -> yes:<sub> | no
   if git_argv_has_any_sub "$1" "${2:-$RO_VERBS}"; then echo "yes:$GIT_SUB"; else echo no; fi
@@ -289,12 +230,8 @@ eq "has_any_sub: a one-verb set is has_sub"           "yes:commit" "$(any_of 'gi
 eq "has_any_sub: a verb is matched whole, never as a prefix" "no" "$(any_of 'git commit-tree t' commit)"
 
 section "Section 1g: the program word is read as the machine resolves it (wave-24 T31)"
-#
-# The default macOS filesystem is case-blind, so `GIT push` and `Git push` run git, and a
-# reader that matched the literal word `git` let both past every wall. Each casing must read
-# EXACTLY as the lower-case form does, verb and arguments alike, for a push and for verbs the
-# evidence gate and the read-only arm ask about. The `parse_cmd … && eq` lines are in the
-# shape Section 6 extracts, so the walls.sh screen is asked about each of them too.
+# The default macOS filesystem is case-blind, so `GIT push` runs git: each casing must read exactly as lower-case does.
+# The `parse_cmd … && eq` lines are in the shape Section 6 extracts.
 parse_cmd 'GIT push origin main' && eq "GIT push reads as a push" "push" "$GIT_SUB" \
   || no "GIT push reads as a push" "no git segment parsed"
 parse_cmd 'Git commit -m x' && eq "Git commit reads as a commit" "commit" "$GIT_SUB" \
@@ -314,7 +251,6 @@ done
 eq "has_any_sub: GIT push origin main is a push" "yes:push"  "$(any_of 'GIT push origin main' push)"
 eq "has_any_sub: Git push origin main is a push" "yes:push"  "$(any_of 'Git push origin main' push)"
 eq "has_any_sub: GIT merge is in the set"        "yes:merge" "$(any_of 'GIT merge x')"
-# The fold is of the whole word, never a substring: a longer name is its own program.
 eq "has_any_sub: GITK push is not git"           "no"        "$(any_of 'GITK push origin main' push)"
 
 if parse_cmd "echo 'git push origin main'"; then
@@ -334,13 +270,8 @@ else
 fi
 
 section "Section 1h: a prefix or runner word is read as the machine resolves it (wave-25 T12)"
-#
-# Section 1g folds the program word. The words IN FRONT of it are names too: on a case-blind
-# filesystem `SUDO` runs sudo and `BASH` runs bash (`command -v SUDO` finds /usr/bin/SUDO), so
-# `SUDO git push origin main` is a push, and a skip that matched the literal `sudo` left
-# `SUDO` as argv[0] and read no git at all. Each pair below is one command in two casings,
-# and the reading (verb and arguments) must be the same; the control row proves the
-# lower-case form is read as git, so an equal "none" can never pass a pair.
+# The words in front of the program are names too (`SUDO git push` is a push on a case-blind filesystem); the control row
+# proves the lower-case form is read as git, so an equal "none" cannot pass a pair.
 for _pair in 'sudo|SUDO' 'sudo -u ci|Sudo -u ci' 'doas|DOAS' 'env|ENV' 'env -i|Env -i' \
              '/usr/bin/env|/usr/bin/ENV' 'env X=1|Env X=1' 'time|TIME' 'time -p|Time -p' \
              'timeout 60|TIMEOUT 60' 'gtimeout 60|GTimeout 60' '/opt/x/timeout 5|/opt/x/TIMEOUT 5' \
@@ -360,25 +291,19 @@ for _pair in "sh -c|SH -c" "bash -c|BASH -c" "bash -lc|Bash -lc" "zsh -c|ZSH -c"
   eq "1h $_up '<push>' reads exactly as $_lo '<push>'" "$_want" "$(read_of "$_up 'git push origin main'")"
 done
 eq "1h ENV -C records its directory, as env -C does" "/tmp/r" "$(chdir_of 'ENV -C /tmp/r git commit -m x')"
-# A BUILTIN-ONLY WORD DOES NOT FOLD: the shell matches its builtins case-exactly, and `EXEC`,
-# `EVAL` and `SOURCE` are "command not found" (measured), so nothing after them runs. Each sits
-# beside its lower-case positive on the same reader. `COMMAND` is the other side of the rule:
-# /usr/bin/COMMAND runs its arguments, so it folds and the push is a push (pairs above).
+# A builtin-only word does not fold: `EXEC`, `EVAL` and `SOURCE` are "command not found". `COMMAND` is /usr/bin/COMMAND
+# and folds.
 eq "1h control: exec git push is a push"               "yes:push" "$(any_of 'exec git push origin main' push)"
 eq "1h Exec git push runs nothing: not a push"         "no"       "$(any_of 'Exec git push origin main' push)"
 eq "1h control: eval '<push>' is a push"               "yes:push" "$(any_of "eval 'git push origin main'" push)"
 eq "1h EVAL '<push>' runs nothing: not a push"         "no"       "$(any_of "EVAL 'git push origin main'" push)"
 eq "1h COMMAND git push is a push, as command git push" "yes:push" "$(any_of 'COMMAND git push origin main' push)"
-# The rule as the fold states it, one word per row: an external program folds, a builtin-only
-# word or a reserved word comes back as typed.
 for _fw in 'SUDO|sudo' 'COMMAND|command' 'TIME|time' 'Echo|echo' '/usr/bin/ENV|/usr/bin/env' 'CD|CD' 'WAIT|WAIT' \
            'EXEC|EXEC' 'Eval|Eval' 'SOURCE|SOURCE' 'PushD|PushD' 'EXIT|EXIT' 'RETURN|RETURN' 'THEN|THEN' 'Do|Do'; do
   cmd_word_fold "${_fw%%|*}"
   eq "1h cmd_word_fold ${_fw%%|*} -> ${_fw#*|}" "${_fw#*|}" "$CMD_WORD_FOLDED"
 done
 eq "1h ENV -S runs its string, as env -S does" "yes:push" "$(any_of "ENV -S 'git push origin main'" push)"
-# ONLY THE WORD FOLDS: a longer name is its own program, and an option is not a word. Each
-# negative stands beside the positive on the same reader: `sudo` is a prefix, `sudoku` is not.
 eq "1h sudoku is not a prefix (control: sudo is)" "yes:push" "$(any_of 'sudo git push origin main' push)"
 eq "1h sudoku git push stays what it was: not git" "no"       "$(any_of 'sudoku git push origin main' push)"
 eq "1h SUDOKU git push is not git either"           "no"       "$(any_of 'SUDOKU git push origin main' push)"
@@ -386,8 +311,7 @@ eq "1h BASHFUL -c is not a runner"                  "no"       "$(any_of "BASHFU
 eq "1h bash -C is not bash -c: a flag never folds"  "no"       "$(any_of "bash -C 'git push origin main'" push)"
 eq "1h time -P is not time -p: the flag stays argv" "no"       "$(any_of 'time -P git push origin main' push)"
 
-# THE PLANTED DEFECT, as a mutant: the one shell fold (cmd_word_fold) made the identity. The
-# mutant must still parse and still read the lower-case form, and must then miss SUDO.
+# The planted defect: the shell fold (cmd_word_fold) made the identity; the mutant must still parse and read lower-case.
 GA_MUT="$(mktemp -d "${TMPDIR:-/tmp}/ga-mut.XXXXXX")"; cleanup_dirs+=("$GA_MUT")
 sed '/^cmd_word_fold() {/,/^}/s/^  CMD_WORD_FOLDED="\$1"$/  CMD_WORD_FOLDED="$1"; return 0/' "$LIB" > "$GA_MUT/git-argv.sh"
 eq "1h mutant: the fold was made the identity (one line changed)" "1" \
@@ -431,28 +355,17 @@ eq "--force-with-lease=<ref> sets force" "1" "$(force_of 'git push --force-with-
 eq "a leading + sets force"        "1" "$(force_of 'git push origin +main')"
 eq "-C <dir> does not hide --force" "1" "$(force_of 'git -C /tmp/r push --force origin feature')"
 
-# Section 2: fail-closed sourcing
-#
-# A wall that cannot load its library REFUSES. The proof is
-# a copy of the shipped tree with the library renamed away — each hook must
-# exit non-zero on a command it would otherwise wave through.
+# A wall that cannot load its library REFUSES: a shipped-tree copy with the library renamed away, each hook must exit
+# non-zero on a command it would otherwise wave through.
 
 section "Section 2: a hook whose library is missing REFUSES"
 
-# HERMETIC, and that is load-bearing rather than tidy. The loader
-# these hooks share HEALS before it fails: when the library is not beside the hook it
-# consults the CLI's plugin registry and the plugin cache, so a copied tree whose
-# library has been renamed away still finds THIS machine's installed bionic and loads
-# it. The refusal arm below would then test nothing at all. HOME and
-# BIONIC_PLUGINS_DIR are the only doors to those candidates, and both are pointed
-# into an empty sandbox here, so "renamed away" means what the section says it means.
+# Hermetic: the loader HEALS from the CLI's plugin registry and cache, so HOME and BIONIC_PLUGINS_DIR point into an empty
+# sandbox, or the refusal arm would find this machine's installed bionic.
 GA_SANDBOX=$(mktemp -d); cleanup_dirs+=("$GA_SANDBOX")
 mkdir -p "$GA_SANDBOX/home" "$GA_SANDBOX/plugins"
 
-# THE PAYLOAD NAMES AN ENGAGED PROJECT (task-engaged-session, 2026-09-03). Both hooks
-# driven here ask whether the session invoked the canonical-sdlc skill before they read a
-# command for meaning, so a payload with no cwd and no session key exercises the guard
-# rather than the library resolution this section is about.
+# The payload names an engaged project: both hooks ask whether the session invoked canonical-sdlc before reading a command.
 GA_SID="6d5c4b3a-2019-4f8e-9d7c-6b5a49382716"
 GA_REPO="$GA_SANDBOX/repo"
 mkdir -p "$GA_REPO/.bionic/tmp"
@@ -468,13 +381,8 @@ run_hook_at() {  # <hook path> <command> -> sets RC, ERRTXT and (on a refusal) V
        CLAUDE_CODE_SESSION_ID="$GA_SID" CLAUDE_PROJECT_DIR= \
        bash "$hook" >/dev/null 2>"$tmp_err"; then RC=0; else RC=$?; fi
   ERRTXT=$(cat "$tmp_err"); rm -f "$tmp_err"
-  # THE DETAIL, ON A SECOND DRIVE, AND ONLY AFTER A REFUSAL. A
-  # refusal puts ONE line on the user stream — `bionic: load refused — <hook> cannot
-  # load the bionic library (run /bionic:doctor)` — and the library it wanted, the
-  # candidates it tried and the repair commands it still permits are `detail`, emitted
-  # only under BIONIC_WALL_VERBOSE=1. A row that wants the PATH out of a refusal reads
-  # $VERRTXT; reading it off $ERRTXT would be asserting that the wall leaks it.
-  # The loader wall exits before it sources anything, so a second drive doubles nothing.
+  # The detail (the library it wanted, the candidates, the repairs it permits) is emitted only under
+  # BIONIC_WALL_VERBOSE=1 on a second drive after a refusal; read the PATH from $VERRTXT, not $ERRTXT.
   VERRTXT=""
   if [ "$RC" -ne 0 ]; then
     tmp_err=$(mktemp)
@@ -486,21 +394,15 @@ run_hook_at() {  # <hook path> <command> -> sets RC, ERRTXT and (on a refusal) V
   fi
 }
 
-# THE FIXTURE LIBRARY IS THE ONE THE HOOKS ASK FOR, read out of the hooks themselves. The
-# loader qualifies a candidate directory only when it holds EVERY basename in that hook's
-# BIONIC_LIB_WANT, so a hand-kept list here would go stale the moment a hook wants one more
-# file, and the POSITIVE controls would then fail with "cannot load the bionic library",
-# which reads as a broken hook and is really a fixture that never built a whole library.
+# The fixture library is the one the hooks ask for, read out of the hooks: the loader qualifies a directory only when it
+# holds EVERY basename in BIONIC_LIB_WANT.
 GA_WANT=$(/usr/bin/grep -h '^BIONIC_LIB_WANT=' "$PROTECT_MAIN" "$EVIDENCE_GATE" \
           | sed -e 's/^BIONIC_LIB_WANT="//' -e 's/"[[:space:]]*$//' \
           | tr ' ' '\n' | sort -u)
 expect_contains "the fixture reads the two hooks' own BIONIC_LIB_WANT" "git-argv.sh" "$GA_WANT"
 
-# WHAT THE DETAIL CAN NAME, derived rather than assumed. `loader_fail_closed` reports the
-# FIRST basename of the hook's own `BIONIC_LIB_WANT` — `${_bl_want%% *}` — and not the file
-# that happened to be missing, because the loader qualifies a DIRECTORY and never learns
-# which member failed. Hard-coding `git-argv.sh` here would be asserting a diagnostic the
-# loader has never produced; the rows below read the hook's own first word instead.
+# The detail names the FIRST basename of the hook's `BIONIC_LIB_WANT` (`${_bl_want%% *}`), since the loader qualifies a
+# directory and never learns which member failed.
 GA_FIRST_WANT=$(/usr/bin/grep -h -m1 '^BIONIC_LIB_WANT=' "$PROTECT_MAIN" \
   | sed -e 's/^BIONIC_LIB_WANT="//' -e 's/ .*$//' -e 's/"$//')
 expect_nonempty "the fixture reads the hook's first wanted basename" "$GA_FIRST_WANT"
@@ -519,9 +421,6 @@ make_layout() {  # <style: installed|payload> -> echoes the tree root
   fi
   mkdir -p "$libdir"
   cp "$LIB" "$libdir/git-argv.sh"; cp "$(dirname "$LIB")/loader.sh" "$libdir/loader.sh"
-  # Every other basename the two hooks want, from beside the library under test. The
-  # per-style completeness check in the loop below is what makes a copy that did not land
-  # a named failure instead of a mysterious refusal.
   for _ga_extra in $GA_WANT; do
     cp "$(dirname "$LIB")/$_ga_extra" "$libdir/$_ga_extra" 2>/dev/null || true
   done
@@ -533,22 +432,13 @@ for style in installed payload; do
   if [ "$style" = "installed" ]; then hookdir="$root/hooks"; else hookdir="$root/payload/hooks"; fi
   if [ "$style" = "installed" ]; then galib="$root/scripts/lib"; else galib="$root/payload/scripts/lib"; fi
 
-  # THE FIXTURE'S OWN PRECONDITION, asserted before the hooks are driven: the copied
-  # library holds every basename they ask for. Without this row a missing file shows up
-  # only as the positive control refusing, which reads as a defect in the hook.
   ga_missing=""
   for ga_f in $GA_WANT; do
     [ -r "$galib/$ga_f" ] || ga_missing="$ga_missing $ga_f"
   done
   expect_eq "$style layout: the fixture built the whole library the hooks want" "" "$ga_missing"
 
-  # Positive control first — the copied tree WORKS, so a later refusal is the
-  # missing library and not a broken fixture.
-  # BOTH READERS ARE IN ONE PROCESS. `git_argv_parse` is `wall_protect_main`'s and
-  # `git_argv_has_sub` is `wall_evidence_gate`'s, and both are functions of
-  # payload/scripts/lib/walls.sh behind hooks/bash-walls.sh — so the two rows below drive
-  # the same file and are told apart by the COMMAND, which is what reaches one reader or
-  # the other.
+  # Positive control first, so a later refusal is the missing library and not a broken fixture.
   run_hook_at "$hookdir/bash-walls.sh" "ls -la"
   if [ "$RC" -eq 0 ]; then ok "$style layout: the walls load their library and allow 'ls -la'"
   else no "$style layout: the walls load their library and allow 'ls -la'" "rc=$RC err='$ERRTXT'"; fi
@@ -557,17 +447,13 @@ for style in installed payload; do
   if [ "$RC" -eq 0 ]; then ok "$style layout: the evidence gate's reader runs and allows a commit with no plan"
   else no "$style layout: the evidence gate's reader runs and allows a commit with no plan" "rc=$RC err='$ERRTXT'"; fi
 
-  # And it still reads commands correctly through this layout.
   run_hook_at "$hookdir/bash-walls.sh" 'git push origin main'
   if [ "$RC" -ne 0 ]; then ok "$style layout: protect-main still blocks an explicit main push"
   else no "$style layout: protect-main still blocks an explicit main push" "rc=0"; fi
 
-  # Now rename the library away.
   libfile="$galib/git-argv.sh"
   mv "$libfile" "$libfile.renamed"
 
-  # THE REFUSAL IS READ IN TWO PLACES, because it stands in two: the one line the
-  # reader is interrupted by, and the path in the detail behind BIONIC_WALL_VERBOSE=1.
   run_hook_at "$hookdir/bash-walls.sh" "ls -la"
   if [ "$RC" -ne 0 ] && printf '%s' "$ERRTXT" | grep -q 'cannot load the bionic library'; then
     ok "$style layout: protect-main REFUSES with the library renamed away, in the ruled one line"
@@ -593,20 +479,11 @@ for style in installed payload; do
   fi
 done
 
-# Section 3: every source line resolves inside the shipped tree
 
 section "Section 3: hook source lines name shipped library files"
 
-# Two halves, because a hook's `source` names a VARIABLE and the path it holds
-# is written elsewhere:
-#   (a) every hook that loads a library at all — the `.`/`source` command, not
-#       a mention in a comment;
-#   (b) every literal library path expression in the hooks. Each must live
-#       under scripts/lib/, must be relative to the hook's own directory
-#       (never absolute, never $HOME, never ~), and must name a file that
-#       exists in the shipped library directory.
-# Section 2 proves the runtime half — that those expressions actually resolve
-# through both real tree shapes, and that a hook refuses when they do not.
+# Two halves: (a) every hook that loads a library, by the `.`/`source` command; (b) every literal library path
+# expression: under scripts/lib/, relative to the hook's directory, naming a shipped file.
 
 SOURCERS=0
 for hook in "${BIONIC_HOOKS_DIR}"/*.sh; do
@@ -650,22 +527,14 @@ else
   no "every library path a hook names is hook-relative and exists in the shipped tree" "$BAD_SOURCE"
 fi
 
-# Section 4: the evidence gate's command reading
 
 section "Section 4: evidence gate fires on git global-option commit forms"
 
 EG_HOME=$(mktemp -d); cleanup_dirs+=("$EG_HOME")
 mkdir -p "$EG_HOME/.claude/plans" "$EG_HOME/.bionic/tmp"
-# THE FIXTURE IS AN ENGAGED SESSION. This gate asks
-# whether the session invoked the canonical-sdlc skill before it reads a plan at all, so
-# without the marker every row below would be silent for a reason that has nothing to do
-# with how a git command line is parsed — which is the whole subject of this section.
+# The fixture is an engaged session (the gate asks before it reads a plan) bound to its one open plan, at Step 5 with no
+# proof, so every commit the gate reads is refused.
 EG_SID="2b7c9d10-4e5f-4a6b-8c9d-0e1f2a3b4c5d"
-# BOUND TO ITS ONE OPEN PLAN. An empty marker beside an open plan
-# is the unbound state, whose newest-plan fallback is announced and never acted on, so every
-# `git commit` row below would exit 0. `bind_plan` (the real writer) names the plan the
-# gate judges. No case in this section drives an unbound session on purpose. The run is at 15, at Step 5 with
-# no proof of the whole run, so every commit the gate reads is refused.
 . "$(dirname "$0")/lib/plan-fixture.sh"
 bound_marker "$EG_HOME" "$EG_SID" "$(plan_fixture --current 5 "$EG_HOME/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"
 
@@ -693,8 +562,7 @@ gate_silent() {
   if [ "$RC" -eq 0 ] && [ -z "$ERRTXT" ]; then ok "$label"; else no "$label" "rc=$RC err='$ERRTXT'"; fi
 }
 
-# Positive control: the fixture blocks a plain commit, so a silence below is
-# the command reading and not an inert plan.
+  # Positive control: the fixture blocks a plain commit, so a silence below is the command reading.
 gate_fires  "plain git commit blocks (positive control)" 'git commit -m x'
 gate_fires  "git -C <dir> commit blocks"                 'git -C /tmp/r commit -m x'
 gate_fires  "git -c <cfg> commit blocks"                 'git -c user.name=x commit -m x'
@@ -704,9 +572,6 @@ gate_silent "a heredoc body naming a commit is silent"   "$HD_COMMIT"
 gate_silent "git status is silent"                       'git status'
 gate_silent "a push is not a commit"                     'git push origin feature'
 
-# The same superset the push wall gets: a commit wrapped in a subshell, a group, an `if`,
-# a `for`, behind `sudo`, or inside a `sh -c` string reaches the gate, though `git` lands
-# at argv[1..n] of the segment.
 gate_fires  "R-12 ( git commit ) blocks"                 '( git commit -m x )'
 gate_fires  "R-12 (git commit) unspaced blocks"          '(git commit -m x)'
 gate_fires  "R-12 { git commit; } blocks"                '{ git commit -m x; }'
@@ -733,7 +598,6 @@ gate_silent "R-12 echo of a timeout commit is silent"    'echo "timeout 60 git c
 gate_silent "R-12 find with no -exec is silent"          "find . -name 'git commit'"
 gate_silent "R-12 sudo of a non-commit is silent"        'sudo git status'
 
-# --- the library-level reading behind those gate answers (R-12) ---
 section "Section 4b: git_argv_expand reads openers, prefixes and -c strings"
 
 has_push() {  # <command> -> yes|no
@@ -756,15 +620,12 @@ eq "R-12 ssh <host>"        "yes" "$(has_push 'ssh box git push origin main')"
 eq "R-12 sh -c"             "yes" "$(has_push "sh -c 'git push origin main'")"
 eq "R-12 eval"              "yes" "$(has_push 'eval "git push origin main"')"
 eq "R-12 bare & separator"  "yes" "$(has_push 'true & git push origin main')"
-# the prefix and runner words fold as the program word does (Section 1h has the
-# pairs). In the shape Section 6 extracts, so the walls.sh screen is asked about each.
 eq "T12 SUDO"               "yes" "$(has_push 'SUDO git push origin main')"
 eq "T12 BASH -c"            "yes" "$(has_push "BASH -c 'git push origin main'")"
 eq "T12 Eval runs nothing"  "no"  "$(has_push 'Eval "git push origin main"')"
 eq "T12 Env X=1"            "yes" "$(has_push 'Env X=1 git push origin main')"
 eq "T12 TIME then NOHUP"    "yes" "$(has_push 'TIME NOHUP git push origin main')"
 
-# the env spellings are pushes too — protect-main reads this list.
 eq "REQ-3 env -C <dir>"        "yes" "$(has_push 'env -C /tmp/r git push origin main')"
 eq "REQ-3 env --chdir=<dir>"   "yes" "$(has_push 'env --chdir=/tmp/r git push origin main')"
 eq "REQ-3 env -i"              "yes" "$(has_push 'env -i git push origin main')"
@@ -773,8 +634,6 @@ eq "REQ-3 /usr/bin/env"        "yes" "$(has_push '/usr/bin/env git push origin m
 eq "REQ-3 env -- "             "yes" "$(has_push 'env -- git push origin main')"
 eq "REQ-3 env -S string"       "yes" "$(has_push "env -S 'git push origin main'")"
 
-# The destination reading must survive the skip: a prefix must not swallow the
-# refspec, and it must not invent one.
 eq "R-12 sudo push keeps its destinations"  "origin|main" "$(dests_of 'sudo git push origin main')"
 eq "R-12 subshell push keeps its dests"     "origin|main" "$(dests_of '( git push origin main )')"
 eq "R-12 sh -c push keeps its dests"        "origin|main" "$(dests_of "sh -c 'git push origin main'")"
@@ -789,13 +648,6 @@ eq "R-12 command substitution stays OUT of scope" "no" "$(has_push 'echo $(git p
 eq "REQ-3 env prose is still not a push"       "no"  "$(has_push 'echo "env -C /r git push origin main"')"
 eq "REQ-3 env -C <dir> of a non-git is not a push" "no" "$(has_push 'env -C /tmp/r ls')"
 
-# Section 5: git_branch_protected — ONE list of protected branches
-#
-# Two walls refuse writes to the same branches: hooks/protect-main.sh over a
-# `git push`, and payload/scripts/lib/worktree.sh's `land` over a `git merge`
-# into the main checkout. Naming `main` and `master` in each of them is how two
-# walls come to disagree about which branch is the branch, so the list lives
-# here and both walls ask it.
 
 section "Section 5: git_branch_protected"
 
@@ -804,8 +656,7 @@ protected_says() { if git_branch_protected "${1:-}"; then echo yes; else echo no
 eq "main is protected"    "yes" "$(protected_says main)"
 eq "master is protected"  "yes" "$(protected_says master)"
 
-# WHOLE NAME, never a prefix or a substring: each of these is somebody's own
-# branch and landing onto it is ordinary work.
+# Whole name, never a prefix or a substring.
 eq "topic/main is not protected"   "no" "$(protected_says topic/main)"
 eq "main-fixes is not protected"   "no" "$(protected_says main-fixes)"
 eq "mastermind is not protected"   "no" "$(protected_says mastermind)"
@@ -814,34 +665,15 @@ eq "a wave branch is not protected" "no" "$(protected_says wave/bionic-1.4.0-upd
 eq "the empty name is not protected" "no" "$(protected_says '')"
 eq "no argument at all is not protected" "no" "$(protected_says)"
 
-# The wall reads THIS list and not a second copy of it. Its body is `wall_protect_main` in
-# payload/scripts/lib/walls.sh; both spellings it checks — the push destination and the
-# branch it is standing on — go through the one predicate, and the count is taken where
-# the body lives.
+# The wall reads THIS list, not a second copy; the count is taken in `wall_protect_main`'s body in walls.sh.
 GA_WALLS="$(dirname "$LIB")/walls.sh"
 # ...and compares no branch name against a quoted literal of its own.
-# The words may still appear in its prose; a TEST against them may not.
 
-# Section 6: _wall_mentions_git couples to every recognised fixture
+# Section 6: `_wall_mentions_git` (walls.sh) is the cheap screen both walls run before the real parser; the fixtures it is
+# asked about are read out of this file by `sed` from "$0" (Section 1b's `parse_cmd` forms, 4b's `has_push` "yes" forms,
+# 4's `gate_fires` forms), so a fixture added later is asked of the screen with no second edit.
 #
-# `_wall_mentions_git` (payload/scripts/lib/walls.sh:190) is the cheap screen
-# `wall_protect_main` and the evidence gate's commit detector both run BEFORE the real
-# parser, so this section couples it to the parser it stands in front of.
-#
-# THE LIST IS READ OUT OF THIS FILE, NEVER RETYPED. Copying the fixture
-# commands into a second array by hand is exactly the failure mode this
-# section exists to close — a hand-picked subset drifts the moment someone
-# adds a disguised form to Section 1b, 4 or 4b and forgets the second list.
-# Instead, `sed` pulls every command those sections already assert the real
-# parser recognises straight out of this file's own text via "$0": Section
-# 1b's positive `parse_cmd '…' &&`/`parse_cmd "…" &&` global-option forms,
-# Section 4b's disguised `has_push` "yes" forms, and Section 4's
-# disguised `gate_fires` commit forms. A fixture added to any of the
-# three later is asked of the screen here with no second edit.
-#
-# GIT_ARGV_SELF_EXTRACT_BOUNDARY — the line below is the marker the extraction
-# reads up to (never past), so this section's OWN sed/grep/has_push/gate_fires
-# text can never be mistaken for a fixture of itself.
+# GIT_ARGV_SELF_EXTRACT_BOUNDARY — the line below is the marker the extraction reads up to (never past).
 
 section "Section 6: _wall_mentions_git couples to every recognised fixture"
 
@@ -853,8 +685,6 @@ else
   # shellcheck source=/dev/null
   . "$WALLS_LIB"
 
-  # Everything ABOVE the boundary marker only — this section's own code below
-  # it must never be scanned for fixtures of itself.
   _garv_src=$(awk '/^# GIT_ARGV_SELF_EXTRACT_BOUNDARY/{exit} {print}' "$0")
 
   GIT_RECOGNIZED_FIXTURES=()
@@ -871,8 +701,6 @@ else
     } | sort -u
   )
 
-  # NOT VACUOUS: the extraction really found the fixtures, not an empty grep
-  # that would make every assertion below pass by never running.
   if [ "${#GIT_RECOGNIZED_FIXTURES[@]}" -ge 20 ]; then
     ok "the fixture list read from this file's own source is non-empty (${#GIT_RECOGNIZED_FIXTURES[@]} found)"
   else
@@ -888,7 +716,6 @@ else
     fi
   done
 
-  # Control: a command that mentions no git at all is screened OUT.
   if _wall_mentions_git 'ls -la'; then
     no "_wall_mentions_git returns non-zero for a command with no git mention" "returned 0"
   else

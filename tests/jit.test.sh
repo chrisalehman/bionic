@@ -1,24 +1,8 @@
 #!/bin/bash
-# JIT / DEGRADATION.
-#
-# WHAT THIS SUITE OWNS. payload/scripts/lib/jit.sh: the route-facing
-# degradation contract — jit_check (presence + named fix) and jit_offer
-# (states the offer, asks ONE consented question via deps.sh's install_dep,
-# degrades cleanly on decline).
-#
-# THE OWNERSHIP-TABLE AGREEMENT ("per-dep install" row):
-# jit_offer must not grow a private second installer. It has to call install_dep
-# BY NAME so the setup loop and a route's JIT offer always reach the identical
-# function. Group 3 below proves that dynamically: it OVERRIDES install_dep
-# with a recorder stub AFTER sourcing jit.sh and BEFORE calling jit_offer —
-# bash resolves a function call by name at call time, so if jit_offer's "yes"
-# path lands in the override, jit_offer contains no private copy of the
-# install logic.
-#
-# HERMETIC: no network, no live
-# ~/.claude, PATH replaced outright with a controlled bin dir (real coreutils
-# symlinked in, everything else a recorder stub).
-#
+# JIT / DEGRADATION. Owns payload/scripts/lib/jit.sh: jit_check (presence + named fix) and jit_offer (one consented
+# question via deps.sh's install_dep; degrades cleanly on decline). jit_offer must call install_dep by name: Group 3
+# overrides it after sourcing and watches the yes path land in the override.
+# Hermetic: no network, no live ~/.claude; PATH is a bin dir of real coreutils links and recorder stubs.
 # Usage: bash tests/jit.test.sh
 
 set -uo pipefail
@@ -29,14 +13,9 @@ set -uo pipefail
 REPO="${BIONIC_SCRIPTS_DIR}"
 JIT_SH="${REPO}/payload/scripts/lib/jit.sh"
 
-# expect_eq, expect_true, expect_false, expect_match, expect_empty are the
-# framework's (tests/lib/assert.sh) — identical semantics to the private
-# definitions this suite carried (same argument order, same glob match for
-# expect_match, same silencing for expect_true/expect_false).
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# Fixture builders (mirrored tests/plugin-lib.test.sh, deleted at 8582861)
 
 make_stub() {  # <bindir> <name> [exit-code]
   local bindir="$1" name="$2" rc="${3:-0}"
@@ -58,12 +37,11 @@ done
 mkdir -p "$TMP/home"
 CALLS="$TMP/calls.log"; : > "$CALLS"
 
-# jit_run <env-assignments...> -- <function> [args]   — sources jit.sh (which
-# sources deps.sh itself), then runs one function in a fresh bash.
+# jit_run <env-assignments...> -- <function> [args]: sources jit.sh in a fresh bash, runs one function.
 jit_run() {
   local -a envs=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
-  shift  # drop --
+  shift
   env -i \
     HOME="$TMP/home" \
     PATH="$BASE_BIN" \
@@ -114,19 +92,14 @@ expect_empty "jit_offer(decline) writes nothing to stderr (no cryptic failure)" 
 expect_eq "jit_offer(decline) ran nothing (recorder empty — no mutation)" "0" \
   "$(grep -c . "$CALLS" | tr -d ' ')"
 
-# Explicit "n" — the other spelling of decline.
 : > "$CALLS"
 DECLINE_N_OUT="$(env -i HOME="$TMP/home" PATH="$PRESENT_BIN" BIONIC_TEST_CALLS="$CALLS" \
   bash -c 'echo n | { . "$1"; jit_offer rg some-route "fast search" "grep is used instead"; }' _ "$JIT_SH" 2>&1)"
 expect_eq "jit_offer(explicit n) ran nothing" "0" "$(grep -c . "$CALLS" | tr -d ' ')"
 
 section "Group 6: no assume-yes knob (S1-8 stands)"
-#
-# jit.sh must not grow an env-var bypass around consent.
 
-# Matches an actual env-var-shaped bypass token (BIONIC_..._YES, ASSUME_YES=,
-# etc.) — not this file's own prose ("no assume-yes knob"), which is
-# lowercase-hyphenated and would false-positive a looser pattern.
+# Matches an env-var-shaped bypass token, not this file's own lowercase-hyphenated prose.
 expect_true "jit.sh source carries no assume-yes / auto-yes env-var bypass" \
   bash -c '! grep -qE "[A-Z_]*_(ASSUME|AUTO)_?YES|(ASSUME|AUTO)_?YES[A-Z_]*=" "$1"' _ "$JIT_SH"
 expect_true "jit.sh reads stdin only through install_dep (no private read of its own)" \
@@ -142,25 +115,13 @@ expect_true "jit_check @playwright/cli: absent -> exit 1" test "$PW_ABSENT_RC" -
 expect_match "jit_check @playwright/cli absent: names a fix (npm install -g)" \
   "*npm install -g @playwright/cli*" "$PW_ABSENT_OUT"
 
-#
-# Name the contract, let the script bind, no restated mechanics. One sentence each, at the
-# point an environment-class
-# dependency is assumed.
 
 
 section "Group 9b: the native when-needed row — ONE question, ONE installer (AC-11)"
-#
-# THE RULING THIS PINS. `impeccable` is `when-needed` AND `native`: the moment to install it
-# is the moment the design route asks, and `install_dep` refuses every native row by design.
-# So ONE native-plugin installer lives in deps.sh, called by BOTH setup's first step and this
-# offer: the offer asks one question at the moment of need, and jit.sh is still not a second
-# installer. This group asserts all three halves: the question is asked,
-# the CLI is what installs, and the function reached is deps.sh's by NAME.
-#
-# The offer returns NON-ZERO on a successful install: a plugin the CLI installed mid-session
-# is not loaded into the
-# session that asked for it until the plugins are re-read. Telling the route
-# "you have it now" would be the one lie this contract exists to prevent.
+# `impeccable` is `when-needed` AND `native`, and install_dep refuses native rows, so one native-plugin installer
+# lives in deps.sh, called by setup and by this offer. Proved: the question is asked, the CLI installs, deps.sh's
+# function is reached by name.
+# The offer returns NON-ZERO on a successful install: a plugin installed mid-session is not loaded until re-read.
 
 NATIVE_BIN="$TMP/native-bin"; mkdir -p "$NATIVE_BIN"
 cp -R "$PRESENT_BIN/." "$NATIVE_BIN/"
@@ -186,8 +147,6 @@ NATIVE_NO_OUT="$(env -i HOME="$TMP/home" PATH="$NATIVE_BIN" BIONIC_TEST_CALLS="$
 expect_eq "native row (decline): nothing ran — no install, no CLI call" "0" \
   "$(grep -c . "$CALLS" | tr -d ' ')"
 
-# The ownership agreement, the same way Group 3 proves it for install_dep:
-# override the installer AFTER sourcing and watch the yes path land in it.
 NATIVE_TRACE="$TMP/native-installer-trace.log"; : > "$NATIVE_TRACE"
 env -i HOME="$TMP/home" PATH="$NATIVE_BIN" BIONIC_TEST_TRACE="$NATIVE_TRACE" BIONIC_TEST_CALLS="$CALLS" \
   bash -c '
@@ -198,21 +157,12 @@ env -i HOME="$TMP/home" PATH="$NATIVE_BIN" BIONIC_TEST_TRACE="$NATIVE_TRACE" BIO
 expect_match "jit_offer reaches the function literally named install_plugin_native" \
   "*install_plugin_native-override impeccable*" "$(cat "$NATIVE_TRACE")"
 
-# deps.sh keeps its refusal: the shared installer is a SIBLING of install_dep,
-# not a way in through it; a way in would make the refusal decoration.
+# deps.sh keeps its refusal: the shared installer is a sibling of install_dep, not a way in through it.
 
 section "Group 12: Step-0 model_plan derivation is mechanical, not invented (epic-19 F1)"
-#
-# The orchestrator reads agents/*.md frontmatter for the six dispatched-role tiers; the
-# confirmation display cites each line's source. Step 0's prose lives in steps/0.md, so this
-# group reads that file; it is the one place in the roster already set up to pin literal
-# prose spans of the Step-0 card.
 
-# A relation, naming no count (.claude/rules/test-harness.md): every role render.sh renders
-# has its rendered file and its line in the card's Models section. The Step-0 card is its
-# own stop, rendered by `card.sh step0` from the plan's frontmatter, so the Models block is
-# read from that rendering, over a plan whose model_plan names the orchestrator alone: each role then has
-# its line from its role file, and a role render.sh renders without a line is named.
+# A relation, naming no count: every role render.sh renders has its file and its line in the card's Models block,
+# rendered by `card.sh step0` over a plan whose model_plan names the orchestrator alone.
 # models_missing <roles> <card> -> each role with no line of its own in the Step-0 card's Models block.
 models_missing() {
   local role block
@@ -240,12 +190,7 @@ expect_eq "card.sh step0: a planted role with no Models line is named (the relat
   "planted" "$(models_missing "planted" "$JIT_CARD")"
 
 section "Group 13: README roster table agrees with agents/*.md frontmatter (epic-19 F9)"
-#
-# README.md's roster table is the one copy render.sh's AGENT-ROSTER directive does not
-# reach: it is hand-written. This pin reads the model value FROM each role file's
-# own frontmatter and checks README's row for the SAME role names it — never a restated
-# literal here — so a future role-file change and a stale README both go red without
-# touching this test.
+# The roster table is hand-written, outside render.sh's directive: read each role file's model, check README's row.
 
 README="${REPO}/README.md"
 AGENTS_DIR="${REPO}/agents"
@@ -255,7 +200,7 @@ for role in $JIT_ROLES; do
   model_raw="$(awk -F': *' '/^model:/ { print $2; exit }' "$role_file")"
   model_title="$(printf '%s' "$model_raw" | awk '{ print toupper(substr($0,1,1)) substr($0,2) }')"
   readme_row="$(grep "| \`${role}\` " "$README")"
-  # Both reads non-empty first: an empty model makes the glob below `**`, which matches anything.
+  # Non-empty first: an empty model makes the glob below `**`, which matches anything.
   expect_nonempty "README roster table: agents/${role}.md declares a model" "$model_raw"
 done
 
