@@ -1,13 +1,12 @@
 #!/bin/bash
-# payload/scripts/lib/seal.sh — the tool's home, `<common git dir>/bionic-seal/`, outside every tree: each run's
-# copy of its log (lib/log.sh) and each session's binding. Bash 3.2.
+# The tool's home, `<common git dir>/bionic-seal/`, outside every tree: run log copies and session bindings. Bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh git_common_dir
 
 SEAL_HOME_NAME=bionic-seal
 
-_seal_canon() {  # <path> -> absolute, its directory symlink-resolved when that directory exists
+_seal_canon() {  # <path> -> absolute, its directory symlink-resolved if it exists
   local p="$1" d
   case "$p" in /*) ;; *) p="$PWD/$p" ;; esac
   d="${p%/*}"
@@ -26,17 +25,15 @@ _seal_place() {  # <plan> -> _SEAL_PLAN, _SEAL_HOME, _SEAL_FILE; rc 1 when the p
   _SEAL_FILE="$_SEAL_HOME/${_SEAL_PLAN##*/}.${sum// /-}.seal"
 }
 
-# THE BINDING: lib/run.sh `session_plan` believes this record over the engaged file, which any tool can rewrite;
-# lib/binding.sh `bind_plan` alone writes it, whole. `<home>/<sid>.<cksum of the state folder>.binding` holds
-# `binding/v1`, `session=`, `state=` (the root's .bionic, resolved) and `plan=` (a path or none). Out of shape, or
-# another session's or folder's, it is no record.
+# `<home>/<sid>.<cksum of the state folder>.binding`, written whole by `bind_plan` alone: `binding/v1`, `session=`,
+# `state=` (.bionic resolved), `plan=`. `session_plan` believes it over the engaged file any tool can rewrite; out of
+# shape, or another session's or folder's, it is no record.
 
-seal_binding_warm() {  # <root> -> 0 when it has a home; _SB_* keep the answer in the caller's shell, as git forks
+seal_binding_warm() {  # <root> -> 0 when it has a home; _SB_* cache it in the caller's shell, as git forks
   local root="${1:-}" c s sum=""
   [ -n "$root" ] || return 1
-  # Only a home that still stands is kept.
   [ "${_SB_ROOT:-}" = "$root" ] && [ -n "${_SB_COMMON:-}" ] && [ -d "$_SB_COMMON" ] && return 0
-  # lib/root.sh `_bionic_root_start` may have asked git already.
+  # root.sh may have asked git already.
   case "${_BIONIC_ROOT_GIT:-}" in "$root"$'\035'?*) c="${_BIONIC_ROOT_GIT#*$'\035'}"; [ -d "$c" ] || c="" ;; *) c="" ;; esac
   [ -n "$c" ] || c="$(git_common_dir "$root")" || c=""
   s="$(cd "$root/.bionic" 2>/dev/null && pwd -P)" \
@@ -46,7 +43,7 @@ seal_binding_warm() {  # <root> -> 0 when it has a home; _SB_* keep the answer i
   [ -n "$c" ]
 }
 
-_seal_binding_place() {  # <root> <sid> -> _SB_FILE (and the warm cache); 1 no home, 64 a sid out of shape
+_seal_binding_place() {  # <root> <sid> -> _SB_FILE and the warm cache; 1 no home, 64 a sid out of shape
   case "${2:-}" in ''|unknown|*[!A-Za-z0-9_-]*) return 64 ;; esac
   seal_binding_warm "$1" || return 1
   _SB_FILE="$_SB_COMMON/$SEAL_HOME_NAME/$2.$_SB_SUM.binding"
@@ -83,7 +80,7 @@ seal_binding_get() {  # <root> <sid> -> the plan or `none`, 0; 1 when no record 
   printf '%s\n' "$plan"
 }
 
-seal_binding_drop() {  # <root> <sid> -> 0 removed or none stood, 1 not removed, 2 no home
+seal_binding_drop() {  # <root> <sid> -> 0 removed or none stood, 1 not, 2 no home
   _seal_binding_place "${1:-}" "${2:-}" || return 2
   [ -e "$_SB_FILE" ] || [ -L "$_SB_FILE" ] || return 0
   rm -f "$_SB_FILE" 2>/dev/null

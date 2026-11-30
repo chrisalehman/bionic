@@ -7,7 +7,7 @@
 #   candidate row base commit tree
 #   batch     id rows base commit tree
 #   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (`_line_verdict_put`)
-#   drain     state [why]
+#   drain     state [why] [row on req]
 #   standing  head suite lines log cause against   (`_line_cause`)
 #   returned  row why detail log
 #   stalled   row logs
@@ -1456,8 +1456,8 @@ _line_drain_drop() {  # <why> -> the drain lock dropped, when this drainer holds
   _line_drain_state stop "$1"
   _line_lock_drop "$_LINE_DRAIN_HELD"; _LINE_DRAIN_HELD=""
 }
-_line_drain_state() {  # <start|stop> [why] -> the one writer of `drain`; a refused write never stops the drain
-  line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} >/dev/null 2>&1 || :
+_line_drain_state() {  # <start|stop|waiting> [why] [<key=value>...] -> the one writer of `drain`; a refused write never stops it
+  line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} "${@:3}" >/dev/null 2>&1 || :
 }
 
 # ONE PROCESS RUNS ONE HEAD'S CODE: once a landing changes the tree the drainer's code was loaded from, it execs itself
@@ -1750,7 +1750,7 @@ LINE_ALL
       0) [ -z "$said" ] || printf '%s\n' "$said"
          _line_gone "$plan" "$rec" "$root" "$(_line_entries "$rec" "$(line_head "$plan")")"; return 0 ;;
       3|75) : ;;
-      4) [ -n "$held" ] || printf '%s\n' "$said"; held=1 ;;
+      4) [ -n "$held" ] || printf '%s\n' "$said"; held=1; _line_waiting "$top" held "$said" ;;
       6) c="$(_wt_bionic_committed "$root" "$head" "$cand")"; c="${c%/}"
          printf 'GUARD %s %s %s\n' "$top" "$(_wt_cquote "${c#* }")" "${c%% *}"
          printf '%s\n' "$said"; return 1 ;;
@@ -2409,7 +2409,6 @@ _line_prove_kill() {  # <pid> <result file>
 }
 
 # --- the drain
-# The word every runner of this landing asks the gate under and the drain asks its width for.
 _line_landing_key() {  # <root> <plan> <row> -> `<project>:<plan slug>:<row>` as a landing key
   local p w
   bionic_need gate.sh gate_ask && bionic_need proof.sh _proof_records || return 0
@@ -2435,28 +2434,40 @@ landing_key_ok() {  # <key>
   [ "$_lk_k" = "$1" ]
 }
 # How many more runners this landing may start, and what a 0 is for. rc 1 not answered now; rc 2 cannot answer.
-_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load>`
+_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load> <held>`
   local n rc w
   bionic_need gate.sh gate_ask && _gate_landing_ok "${1:-}" || return 2
   n="$(_gate_width "$1" 2>/dev/null && printf ' %s' "$_G_WHOLE")"; rc=$?
   [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && return 1; return 2; }
   set -- $n
   case "${1:-}" in ''|*[!0-9]*) return 2 ;; esac
-  w="${2:--}"; [ "$w" != - ] || { w=load; [ "${3:-0}" = 0 ] || w=whole; }
-  printf '%s %s\n' "$1" "$w"
+  w="${2:--}"; [ "$w" != - ] || { w=load; [ "${4:-0}" = 0 ] || w=whole; }
+  printf '%s %s %s\n' "$1" "$w" "${3:-0}"
 }
 # THE ASK, once every runner of the pass is admitted or ended, so the gate's store holds each: sets _LINE_GRANT and
-# LINE_WIDTH (live runners plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
+# LINE_WIDTH (the gate's held count plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
 # was for. rc 1 not asked now; rc 2 the gate cannot answer.
 _line_ask() {
-  local n rc live
+  local n rc live g w h
   _line_drain_asking && return 1
   [ -n "${_LINE_FIRST:-}" ] || _LINE_FIRST="$(_res_now)"
   n="$(_line_width_ask "${_LINE_KEY:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   live="$(_line_drain_live)"
-  _LINE_GRANT="${n%% *}"; _LINE_LIVE="$live"; LINE_WIDTH=$((live + _LINE_GRANT))
-  [ "$_LINE_GRANT" -gt 0 ] || _LINE_WHY="${n#* }"
+  read -r g w h <<< "$n"
+  _LINE_GRANT="$g"; _LINE_LIVE="$live"; LINE_WIDTH=$((h + g))
+  [ "$g" -gt 0 ] || _LINE_WHY="$w"
+}
+_line_waiting() {  # <row> <whole|held> [<publish's words>] -> `drain state=waiting`, once a row, reason and request
+  local req=-
+  if [ "$2" = whole ]; then
+    req="$(gate_list 2>/dev/null | awk '$2 == "admitted" && $3 == "kind=whole" { print $1; exit }')"
+  else
+    case "${3:-}" in *"request "*) req="${3#*request }"; req="${req%% *}" ;; esac
+  fi
+  [ "${_LINE_WAITED:-}" != "$1 $2 ${req:=-}" ] || return 0
+  _LINE_WAITED="$1 $2 $req"
+  _line_drain_state waiting "" "row=$1" "on=$2" "req=$req"
 }
 # Asks until the gate grants at least 1; else rc 1, LINE_RESULT replaced (the base moved) or gate.
 _line_room_one() {  # <plan> <rec> <row> <cbase>
@@ -2523,7 +2534,8 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
     if [ "$_LINE_DK" -lt "$_LINE_DN" ] && [ -n "$_LINE_ASK" ]; then
       _line_ask; rc=$?
       case $rc in
-        0) _LINE_ASK=""; [ "$_LINE_GRANT" -gt 0 ] || _LINE_ASK=1 ;;
+        0) _LINE_ASK=""
+           [ "$_LINE_GRANT" -gt 0 ] || { _LINE_ASK=1; [ "$_LINE_WHY" != whole ] || _line_waiting "$3" whole; } ;;
         1) : ;;
         *) LINE_SUITE="${_LINE_DS[$_LINE_DK]}"; LINE_RESULT=gate; LINE_LOG="gate_width_ask rc ${rc}"; return 0 ;;
       esac
