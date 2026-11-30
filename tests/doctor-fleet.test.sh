@@ -17,10 +17,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
-
-REPO="${BIONIC_SCRIPTS_DIR}"
-PAYLOAD="${REPO}/payload"
-DOCTOR_SH="${PAYLOAD}/scripts/doctor.sh"
+. "$(dirname "$0")/lib/doctor-tools.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "doctor-fleet.test.sh: jq is required"; exit 1; }
 
@@ -65,34 +62,8 @@ write_attestation_v1() {  # <session-id>
   } > "${PROJ}/.bionic/tmp/preflight-$1.state"
 }
 
-# The bin dir: PATH is replaced because doctor's THIRD PARTY table asks the machine's package managers outside
-# `BIONIC_DOCTOR_PROBE_SECONDS` (32 seconds a run on the full PATH), and the rows asserted must not depend on what the
-# machine has installed. Every program doctor RUNS is symlinked from the real one, every one it only ASKS ABOUT is an
-# inert stub answering `--version`, and `claude` is present or absent because this file says so.
-_TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
-sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
-sleep dirname basename realpath id ps df sysctl vm_stat git strings cksum"
-_TOOLS_STUB="node pnpm gh rg uv docker aws perl"
-
-make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT find
-  local d="$1" want="$2" t p missing=""
-  mkdir -p "$d"
-  for t in $_TOOLS_REAL; do
-    if p="$(command -v "$t" 2>/dev/null)"; then ln -sf "$p" "${d}/${t}"
-    else missing="${missing}${missing:+ }${t}"; fi
-  done
-  for t in $_TOOLS_STUB; do
-    printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
-    chmod +x "${d}/${t}"
-  done
-        # A CLI that answers "no such thing" to `claude mcp get <name>`: present-and-negative and absent render differently.
-  if [ "$want" = yes ]; then
-    printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
-  else
-    rm -f "${d}/claude"
-  fi
-  printf '%s' "$missing"
-}
+# audit_path (lib/root.sh) names the permission-answers log by the cksum of the project's path.
+_TOOLS_REAL="$_TOOLS_REAL cksum"
 
 BIN="${TMP}/toolbox"
 BIN_NO_CLAUDE="${TMP}/toolbox-no-claude"
