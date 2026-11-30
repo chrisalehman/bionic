@@ -342,24 +342,16 @@ whole_run_at_head() {
     fi
     # Every approval is held to `user_said`, so no agent or program-sent prompt records one. Asked last, so a reply
     # refused for its shape or its name is refused for that.
-    bionic_need said.sh user_said
-    if ! declare -F user_said >/dev/null 2>&1; then
-      die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended."
-      exit 2
-    fi
-    # A one-word answer too short for the rule (rc 3) is asked again with the instant of the ask's open round: typed
-    # after the ask opened, it is theirs on it.
-    user_said "$AP_REPLY" "$PV_PLAN"; AP_SAID=$?
+    # A one-word answer too short for the rule is asked again with the instant of the ask's open round: typed after
+    # the ask opened, it is theirs on it.
     AP_AFTER=""
-    if [ "$AP_SAID" -eq 3 ] && declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
+    if declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
       AP_OK="$(owed_key "approve:$AP_NAME" 2>/dev/null)" || AP_OK=""
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
-    case "$AP_AFTER" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) AP_AFTER="" ;; esac
-    [ -z "$AP_AFTER" ] || { user_said "$AP_REPLY" "$PV_PLAN" "$AP_AFTER"; AP_SAID=$?; }
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
-    [ "$AP_SAID" -eq 0 ] || { said_refuse "$AP_SAID" "$(said_fold "$AP_REPLY")" "$AP_ACT"; exit 1; }
+    said_check --short-after "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
     # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
     AP_SUM=""
@@ -418,19 +410,14 @@ whole_run_at_head() {
 
   # end: the run ends on words `user_said` finds the person typed: one hand event, then the abandon line that closes it.
   poker_verb_end() {
-    local sid rc
+    local sid
     sid="$(session_id 2>/dev/null)" || sid=""
     [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
     if [ "${POKER_RUN_OPEN:-}" != yes ]; then
       die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
       exit 1
     fi
-    if ! bionic_need said.sh user_said; then
-      die "REFUSED — lib/said.sh cannot be loaded; nothing was written. Fix: reinstall the plugin."
-      exit 2
-    fi
-    user_said "$EN_WORDS" "$POKER_RUN_PLAN"; rc=$?
-    [ "$rc" -eq 0 ] || { said_refuse "$rc" "$(said_fold "$EN_WORDS")" "ending the run"; exit 1; }
+    said_check "$EN_WORDS" "$POKER_RUN_PLAN" "ending the run" || exit $?
     if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
         && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
       die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
@@ -925,10 +912,10 @@ PF_PAIRS_LIST
   # when the libraries or the run's log cannot be reached.
   waive_criterion() {
     local who head why known ac="$WV_Q"
-    bionic_need said.sh user_said
+    said_load || return 2
     _proof_reader_load
-    if ! declare -F user_said >/dev/null 2>&1 || ! declare -F reader_criteria >/dev/null 2>&1; then
-      die "REFUSED — a criterion's waiver needs lib/said.sh and lib/reader.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
+    if ! declare -F reader_criteria >/dev/null 2>&1; then
+      die "REFUSED — a criterion's waiver needs lib/reader.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
       return 2
     fi
     plan_verb_open waive
@@ -950,11 +937,7 @@ PF_PAIRS_LIST
         die "REFUSED — a waiver's words and why are fields of the run's log, which a '|' or a line break would split; give them without one. Nothing is written."
         return 1 ;;
     esac
-    user_said "$WV_REPLY" "$PV_PLAN"; WV_SAID=$?
-    if [ "$WV_SAID" -ne 0 ]; then
-      said_refuse "$WV_SAID" "$(said_fold "$WV_REPLY")" "a waiver"
-      return 1
-    fi
+    said_check "$WV_REPLY" "$PV_PLAN" "a waiver" || return $?
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     case "$head" in *[!0-9a-f]*) head="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$(said_fold "$WV_REPLY")" ${why:+"why=$why"} \
@@ -1014,13 +997,7 @@ PF_PAIRS_LIST
         exit 1 ;;
     esac
     # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD, held to lib/said.sh `user_said` as a criterion's is.
-    bionic_need said.sh user_said
-    if ! declare -F user_said >/dev/null 2>&1; then
-      die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing is written. run again: session-poker.sh waive $WV_Q '<the user's words>'"
-      exit 2
-    fi
-    user_said "$WV_REPLY" "$PV_PLAN"; WV_SAID=$?
-    [ "$WV_SAID" -eq 0 ] || { said_refuse "$WV_SAID" "$(said_fold "$WV_REPLY")" "a waiver"; exit 1; }
+    said_check "$WV_REPLY" "$PV_PLAN" "a waiver" || exit $?
     WV_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so the findings a waiver closes are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh waive $WV_Q"; exit 2; }
     for _wv_q in $WV_QS; do
@@ -1055,11 +1032,7 @@ PF_PAIRS_LIST
       die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
       exit 2
     fi
-    bionic_need said.sh user_said
-    if [ -z "$FM_ROW" ] && ! declare -F user_said >/dev/null 2>&1; then
-      die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-      exit 2
-    fi
+    [ -n "$FM_ROW" ] || said_load || exit 2
     if [ -z "$FM_ROW" ]; then FM_WORDS="$(said_fold "$FM_RAW")"; FM_WHY="$(deferral_fold "$FM_WHY_RAW")"; fi
     FM_SENT=""; [ -z "$FM_SENT_RAW" ] || FM_SENT="$(deferral_fold "$FM_SENT_RAW")"
     case "${FM_WORDS:-}${FM_WHY:-}$FM_SENT" in
@@ -1132,11 +1105,7 @@ FM_FINDING
       exit 0
     fi
     if [ -z "$FM_ROW" ]; then
-      user_said "$FM_RAW" "$PV_PLAN"; FM_SAID=$?
-      if [ "$FM_SAID" -ne 0 ]; then
-        said_refuse "$FM_SAID" "$FM_WORDS" "a move"
-        exit 1
-      fi
+      said_check "$FM_RAW" "$PV_PLAN" "a move" || exit $?
     fi
     if [ -n "$FM_ROW" ]; then
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"

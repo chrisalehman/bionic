@@ -1310,16 +1310,8 @@ EOF
         fi
         if [ -n "$RULE_WORDS" ]; then
           # The user words, looked for in every session the bound plan records, then this one.
-          if ! bionic_need said.sh user_said; then
-            die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing written."
-            exit 2
-          fi
           RULE_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || RULE_PLAN=""
-          user_said "$RULE_WORDS" "$RULE_PLAN"; RULE_SAID=$?
-          if [ "$RULE_SAID" -ne 0 ]; then
-            said_refuse "$RULE_SAID" "$(said_fold "$RULE_WORDS")" "a ruling's quote"
-            exit 2
-          fi
+          said_check "$RULE_WORDS" "$RULE_PLAN" "a ruling's quote" || exit 2
           RULE_TEXT="$RULE_TEXT words=\"$(said_fold "$RULE_WORDS" | tr '"' "'")\" session=$SAID_SESSION"
         fi
         # A grant widens the row first through `amend` itself, every check made and nothing written on a refusal;

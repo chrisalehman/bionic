@@ -147,7 +147,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
-  die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order: an order: lifted line with the time and its words"
+  die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -480,15 +480,15 @@ case "$VERB" in
     [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "${1//[[:space:]]/}" ] || usage "check-from takes the person's words, quoted, as they typed them, and optionally a commit the working head holds."
     CF_WORDS="$1"; CF_AT="${2:-}"
     ;;
-  # The user's words, holding more than blanks, or lift, which ends the open order.
+  # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
-    OR_WORDS=""; OR_LIFT=""
-    if [ $# -eq 1 ] && [ "$1" = lift ]; then
-      OR_LIFT=yes
-    elif [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; then
-      OR_WORDS="$1"
+    OR_WORDS=""; OR_LIFT=""; OR_SAID=""
+    if [ $# -eq 2 ] && [ "$1" = lift ] && [ -n "${2//[[:space:]]/}" ]; then
+      OR_LIFT=yes; OR_SAID="$2"
+    elif [ $# -eq 1 ] && [ "$1" != lift ] && [ -n "${1//[[:space:]]/}" ]; then
+      OR_WORDS="$1"; OR_SAID="$1"
     else
-      usage "order takes one argument: the user's words, quoted, or lift to end the open order."
+      usage "order takes the user's words, quoted, or lift and the user's words that end the open order, as in: order lift 'run the suites again'."
     fi
     ;;
   # proof-add <kind> <evidence>: the head is the one the evidence names, never an operand. A review may add
@@ -668,15 +668,16 @@ $1"; shift ;;
     ;;
   # THE REGISTER. At most one flag, --all.
   decisions)
-    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY=""
+    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN=""
     if [ $# -eq 1 ] && [ "$1" = --all ]; then DC_ALL=yes
     elif [ $# -ge 1 ] && [ "$1" = put ]; then
       [ $# -ge 3 ] || usage "decisions put takes the decision's number, what is decided and the rows it holds, if any, as in: decisions put D7 'which findings reach the user' T4 T5."
       DC_PUT="$2"; DC_TITLE="$3"; shift 3; DC_HOLDS="$*"
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
-      [ $# -eq 3 ] || usage "decisions rule takes two arguments: the decision's number and the user's reply, as in: decisions rule D7 '1'."
+      if [ $# -eq 4 ] && [ "$3" = --own ]; then DC_OWN=yes; set -- "$1" "$2" "$4"; fi
+      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it'."
       DC_RULE="$2"; DC_REPLY="$3"
-    elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', or rule D<n> '<reply>'."; fi
+    elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', rule D<n> '<reply>', or rule D<n> --own '<the rule applied>'."; fi
     ;;
   # brief <row> [<name>]: the shapes, and whether the plan has the row, are the verb's refusal (1).
   brief)
@@ -1283,7 +1284,7 @@ said_refuse() {  # <user_said rc> <the words, folded> <act> -> the refusal on st
   local sr_l
   case "$1" in
     2) die "REFUSED — the transcript cannot be found or read for any session read (${SAID_TRIED:-${CLAUDE_CODE_SESSION_ID:-none}} under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects), so the words cannot be held to what the user typed; the plan is unchanged." ;;
-    3) die "REFUSED — the words \"$(clean "$2")\" are too short to be the user's decision; quote at least $SAID_MIN_WORDS of their words, or their whole prompt. The plan is unchanged." ;;
+    3) die "REFUSED — the words \"$(clean "$2")\" are too short to be the user's decision, or stand only in a prompt typed before its ask (read: ${SAID_SESSIONS:-none}); quote at least $SAID_MIN_WORDS of their words, or their whole prompt. The plan is unchanged." ;;
     *) die "REFUSED — the words \"$(clean "$2")\" stand in no prompt the user typed in this session or another session the run recorded (read: ${SAID_SESSIONS:-none}); $3 is the user's own word, quoted from a prompt they typed. The plan is unchanged." ;;
   esac
   [ -n "${SAID_REFUSED:-}" ] || return 0
@@ -1293,6 +1294,32 @@ said_refuse() {  # <user_said rc> <the words, folded> <act> -> the refusal on st
   done <<SAID_REFUSE
 $SAID_REFUSED
 SAID_REFUSE
+}
+
+# said_load -> lib/said.sh loaded, else its refusal said and 2.
+said_load() {
+  bionic_need said.sh user_said && return 0
+  die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing was written."
+  return 2
+}
+
+# said_check: the one check that words are the person's own. --after holds a short quote to a prompt typed after the
+# instant; --short-after asks at the instant only when the quote is too short without it, so a whole prompt typed
+# before the ask still counts. 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
+said_check() {  # [--after|--short-after <iso>] <words> <plan> <act>
+  local how="" at="" rc
+  case "${1:-}" in --after|--short-after) how="$1"; at="${2:-}"; shift 2 ;; esac
+  said_load || return 2
+  if [ "$how" = --after ]; then
+    user_said "$1" "$2" "$at"; rc=$?
+  else
+    case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) at="" ;; esac
+    user_said "$1" "$2"; rc=$?
+    [ "$rc" -ne 3 ] || [ -z "$at" ] || { user_said "$1" "$2" "$at"; rc=$?; }
+  fi
+  [ "$rc" -eq 0 ] && return 0
+  said_refuse "$rc" "$(said_fold "$1")" "$3"
+  return 1
 }
 
 
