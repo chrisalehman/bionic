@@ -561,4 +561,36 @@ for BS_ROAD in marker nomarker; do
     "$(printf '%s\n' "$CO_OUT" | tail -1 | /usr/bin/grep -q '^disengaged: .*binding record' && echo yes || echo no)"
 done
 
+section "OWED-9 — the close refuses a delivery while a criterion owed at Step 9 is unproved, and names it"
+# fails-when: the run is delivered with AC-2 pending, the refusal omits AC-2, or it writes the plan, a log line or deletes a branch.
+ow_rows() {  # <project> <test> -> the Test design gains a Task column and AC-2, owed at step 9 by <test>
+  local plan="$1/$PLAN_REL"
+  awk -v t="$2" '
+    /^## / { sec = substr($0, 4) }
+    sec == "Test design" && /^\| Requirement \|/ { print $0 " Task |"; next }
+    sec == "Test design" && /^\|---/ { print $0 "---|"; next }
+    sec == "Test design" && /^\| .* \| AC-1 \|/ { print $0 " — |"; printf "| — | fixture | AC-2 | T0 | %s | the close is empty | 9 |\n", t; next }
+    { print }' "$plan" > "$plan.o" && mv "$plan.o" "$plan" && seal_fixture "$plan" "$1/$LOG_REL"
+}
+ow_state() { printf '%s|%s|%s' "$(sha_of "$1/$PLAN_REL")" "$(branch_exists "$1" wt/01-x)" "$(git -C "$1" rev-parse main)"; }
+POW="$(mk_fixture owed-9)"; advance_to "$POW" 8; ow_rows "$POW" "the continuation names the release"
+OW_BEFORE="$(ow_state "$POW")"
+expect_eq "OW-0 precondition: AC-2 is pending and owed at step 9, and the worktree branch stands" "pending|9|yes" \
+  "$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$POW/$PLAN_REL" cell AC-2 2>/dev/null | sed -n 's/^state=//p')|$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$POW/$PLAN_REL" criterion AC-2 2>/dev/null | sed -n 's/^task=//p')|$(branch_exists "$POW" wt/01-x)"
+run_close "$POW" run
+expect_eq "OW-1 a run with AC-2 pending at step 9 is refused (rc 2)" "2" "$CO_RC"
+expect_contains "OW-2 …naming AC-2 as owed at step 9" "AC-2" "$CO_OUT"
+expect_contains "OW-2b …in words that say the criterion is owed at step 9" "owed at step 9" "$CO_OUT"
+expect_eq "OW-3 …before any act: the plan, the worktree branch and main stand as they were, and no log line says delivered" "$OW_BEFORE|0" \
+  "$(ow_state "$POW")|$(grep -c 'delivered=' "$POW/$LOG_REL")"
+run_close "$POW" check
+expect_eq "OW-4 check is still a diagnosis: rc 0, and it says the run would refuse" "0|yes" "$CO_RC|$(contains "$CO_OUT" "AC-2")"
+POH="$(mk_fixture owed-9-close)"; advance_to "$POH" 8; ow_rows "$POH" "bash payload/hooks/session-poker.sh landing-report --hand-holds at the close"
+run_close "$POH" run
+expect_eq "OW-5 a criterion the close itself settles (the hand-holds measure) does not hold the delivery" "0" "$CO_RC"
+POD="$(mk_fixture owed-9-done)"; advance_to "$POD" 8; ow_rows "$POD" "the continuation names the release"
+printf 'run/v1|ev=proof|ac=AC-2|evidence=record/generic-evidence.md|auditor=-|at=2026-10-04T12:30:00Z\n' >> "$POD/$LOG_REL"; seal_fixture "$POD/$PLAN_REL" "$POD/$LOG_REL"
+run_close "$POD" run
+expect_eq "OW-6 with AC-2 discharged the same run delivers" "0" "$CO_RC"
+
 finish

@@ -1773,6 +1773,18 @@ co_facts_says() {
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }
 
+# co_owed_other -> CO_OWED_WHY, the sentence naming each pending Step 9 criterion the close does not settle, or empty.
+CO_OWED_WHY=""
+co_owed_other() {
+  local rows ac
+  CO_OWED_WHY=""
+  [ -f "${CO_LIB}/walls.sh" ] || return 0
+  rows="$( bionic_need walls.sh matrix_close_rows || exit 0
+           matrix_close_rows "$PLAN" all )"
+  rows="$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "other" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+  [ -z "$rows" ] || CO_OWED_WHY="owed at step 9 and still unproved: $rows — prove each, or have the user waive it, then say the same close again"
+}
+
 gate_preflight() {
   PREFLIGHT_RC=9; PREFLIGHT_LINE=""; PREFLIGHT_ERR=""
   { bionic_need root.sh bionic_id && bionic_id; } || { PREFLIGHT_LINE="no id could be made for the pre-flight's session"; return 0; }
@@ -1839,6 +1851,9 @@ do_check() {
   else say "deploy: none owed — the plan names no deploy target"; fi
   MISSING="$(presence_missing)"
   [ -z "$MISSING" ] || co_would "presence: WOULD REFUSE — $MISSING" "the epic plan's row cannot be written"
+  co_owed_other
+  if [ -z "$CO_OWED_WHY" ]; then say "owed: no criterion owed at step 9 is left unproved"
+  else co_would "owed: WOULD REFUSE — $CO_OWED_WHY" "a criterion owed at step 9 is unproved"; fi
   facts_judge
   if [ "$FACTS_RC" -eq 0 ]; then
     say "facts: every fact the run owes holds at $FACTS_HEAD"
@@ -1983,6 +1998,8 @@ do_run() {
   [ -z "$MISSING" ] || _co_held "the epic plan's row cannot be written" "$MISSING — nothing was done"
   CO_DEBT_BAD="$(co_debt_refusal)" || _co_refuse "$CO_UNREAD"
   [ -z "$CO_DEBT_BAD" ] || _co_held "a carried debt line does not parse" "$CO_DEBT_BAD — nothing was done"
+  co_owed_other
+  [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
   # A parked plan has no landing, merge readback or census.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then
