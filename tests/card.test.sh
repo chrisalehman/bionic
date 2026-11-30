@@ -217,7 +217,7 @@ expect_eq "32: with no rows on stdin the header prints alone" \
 
 section "Section 6: T10 — REQ-9 the widened glyph set and per-batch column widths"
 
-# A glyph outside the old closed set (§, the curly quotes) in the row's own folding cell must not move a
+# A glyph in width.sh's widened set (§, the curly quotes) in the row's own folding cell must not move a
 # trailing column, for every kind. Each pair below differs ONLY in the folding cell (glyphs vs its ASCII
 # twin, same word count), fed as its OWN one-row batch so the per-batch widening (Section 6 below) cannot
 # be what holds the columns together. Compared in COLUMNS through `cols` (width.sh's `bionic_cols`),
@@ -459,7 +459,7 @@ fixture branch, with one floor at the integration head.
 | REQ-2 | fixture | AC-2.1 | unit | `tests/b.test.sh` | it is wrong |
 FIXEOF
 
-# ── AC-10.1: the Step-1 card, whole, from the artifact alone ─────────────────
+# ── the Step-1 card, whole, from the artifact alone ─────────────────
 whole_card step1 "$REQ_FIX"; S1="$WC_OUT"
 expect_eq "42: step1 exits 0 on a well-formed requirements artifact" "0" "$WC_RC"
 expect_contains "42a: …and opens with the card's own title" "Step 1 · Requirements" "$S1"
@@ -513,7 +513,7 @@ expect_regex "NL2: the channel file there: the same row reads declared" '^    no
 expect_eq "NL3: one notify row on each card" "1|1" \
   "$(printf '%s\n' "$NL_NONE" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')"
 
-# ── AC-10.3: the whole-card row IS the row kind's row, byte for byte ─────────
+# ── the whole-card row IS the row kind's row, byte for byte ─────────
 # The Requirements block of the whole card, against the same two rows fed to
 # `card.sh requirement` as TSV. Not a spot check of one cell: `cmp` over the
 # whole block, so a different fold, a different pad, a different batch width or
@@ -539,7 +539,7 @@ printf 'REQ-1\tthe first requirement\t2\nREQ-2\tthe second requirement\t1\n' \
 expect_eq "52b: …and with its sentence lines out, the block is the three-cell rows byte for byte (precondition: two sentence lines)" "2|same" \
   "$(/usr/bin/grep -c '^            ' "${CARD_SANDBOX}/whole.txt" | tr -d ' ')|$(cmp -s "${CARD_SANDBOX}/tsv3.txt" "${CARD_SANDBOX}/whole-rows.txt" && echo same)"
 
-# ── AC-10.2: the Step-2 and Step-3 cards from their own artifacts ────────────
+# ── the Step-2 and Step-3 cards from their own artifacts ────────────
 whole_card step2 "$SPEC_FIX"; S2="$WC_OUT"
 expect_eq "53: step2 exits 0 on a well-formed spec artifact" "0" "$WC_RC"
 expect_contains "53a: …and opens with the Step-2 title" "Step 2 · Design" "$S2"
@@ -572,7 +572,7 @@ expect_contains "59b: …and T2, whose depends cell is T1" "T2" "$S3"
 expect_contains "60: Parallel width reads the plan's own writer budget" "8 writers" "$S3"
 expect_contains "61: Verification counts the matrix rows" "3 matrix rows" "$S3"
 
-# ── AC-10.4: a defective artifact is a usage error, never half a card ────────
+# ── a defective artifact is a usage error, never half a card ────────
 whole_card step1 "$REQ_NOGOAL"; S1_NG="$WC_OUT"
 expect_eq "63: an artifact with no ## Goal exits 64" "64" "$WC_RC"
 expect_empty "63a: …and prints no card at all, not half of one" "$S1_NG"
@@ -613,7 +613,7 @@ whole_card step2 "${CARD_INTREE}/wave-99-fixture.spec.md"; S2_IT="$WC_OUT"
 whole_card step3 "${CARD_INTREE}/wave-99-fixture.plan.md"; S3_IT="$WC_OUT"
 
 # THE STEP-1 ONE IS A COPY THIS SUITE OWNS, written in the tree beside the fixtures above: a real
-# run's requirements whole, each requirement given its opening sentence as the card now requires.
+# run's requirements whole, each requirement given its opening sentence as the card requires.
 # A live file changes under the suite and cannot be given what a newer rule asks of it. Its
 # inherited-deferral lines are left out, because they name another run's record and the newest
 # continuation they are read against moves with every close.
@@ -790,7 +790,7 @@ W44EOF
 # THE CARDS READ ARTIFACTS IN THE SHAPE THEY PARSE: a decision bullet carries its `(D<n>; REQ-…)` tag and every title is
 # at most 30 characters, so an older run's artifacts are refused (or drew an empty table); the width pins read the newest.
 # THE STEP-2 ONE IS A COPY THIS SUITE OWNS TOO, for the same reason: a real run's spec whole, each decision given
-# its opening sentence and each requirement one plain approach of at most 60 columns, as the card now requires.
+# its opening sentence and each requirement one plain approach of at most 60 columns, as the card requires.
 REAL_SPEC="${CARD_INTREE}/wave-44-every-hand.spec.md"
 cat > "$REAL_SPEC" <<'W44SPEC'
 ---
@@ -958,7 +958,7 @@ Who owns what:
 As the requirements: the measure work and the Known-limit leftovers (1.28.0); new sections; the section order, numbers-only Metrics, the grade and the task list's shape; a sitrep at epic scale beyond today's sheet; the person's merge and tag.
 W44SPEC
 # THE STEP-3 ONE IS A COPY THIS SUITE OWNS too: a real run's plan, its rows cut to the nine cells of a page at 15, each
-# Tasks cell given its plain sentence after its title as the card now requires, the original text kept after it as the
+# Tasks cell given its plain sentence after its title as the card requires, the original text kept after it as the
 # detail. The sections the Step-3 card does not read are left out. What the run's cells and state said is its log: every
 # step to 9, the plan's approval, and each row launched under its agent and landed, so the card it draws is the live
 # plan's card line for line with the sentences added.
@@ -1991,12 +1991,11 @@ expect_eq "TSENTENCE-8d …and names every refused cell of several, a born tag b
   "$TS_CELL_RC|$(paste -sd'|' - < "${CARD_SANDBOX}/.tc-err")"
 
 section "§SETTLED: a card render opens no ask for an approval the plan already records"
-# A card leaves the person a decision, so its render opens the step's approval on the run's register. That is only true
-# while the approval is still owed: a step below the run's step, Step 3 once its approval is in the run's log, and a
-# dispatched writer's own check (the tree's git directory holds bionic-agent) put "Blocked on you" on the sitrep an hour
-# after the person had answered. fails-when: any of those renders opens an ask, or the unchanged case (a run at step 3
-# with no approval, rendered by the orchestrator) opens none. Each run is the flock page at 15, its step and approval
-# in its log.
+# A card leaves the person a decision, so its render opens the step's approval on the run's register, and only while
+# the approval is still owed: not for a step below the run's step, not for Step 3 once its approval is in the run's
+# log, not for a dispatched writer's own check (the tree's git directory holds bionic-agent). fails-when: any of
+# those renders opens an ask, or the unchanged case (a run at step 3 with no approval, rendered by the orchestrator)
+# opens none. Each run is the flock page at 15, its step and approval in its log.
 . "$(dirname "$0")/lib/bound-marker.sh"
 ST_SID="card-settled-session-s1s1s1s1"
 ST_STEM="wave-99-fixture"
