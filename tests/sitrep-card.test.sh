@@ -1,16 +1,8 @@
 #!/bin/bash
 # Tests for the sitrep card: `payload/scripts/card.sh sitrep` and `sitrep-check`, and the verb that draws it,
 # `hooks/session-poker.sh sitrep card [<plan>]`.
-#
-# CODE DRAWS THE FACTS, THE MODEL WRITES THE JUDGMENT, THE CHECK DECIDES THE TRUTH. The verb gathers the fact sheet;
-# card.sh draws every row that is a fact from it: the head, the Task list from the step: and task: lines, the
-# five-line Metrics table from the measured values, Blocked on you from the asks that block the user (or None and the
-# nearest event), one counted line for the asks that wait on events, and the predicted close with its basis. The model
-# writes seven lines on stdin: purpose:, call:, grade:, one to three point:, ask <key>: for an ask that waits on the
-# user, and close:. The check refuses only what would make the card false, a number no sheet value holds or one set
-# beside another value's word, a state the sheet denies, a refused word, a missing purpose, call, grade or close, and
-# a tag outside the seven, every reason at once on stderr with nothing on stdout, rc 1. It repairs everything else:
-# a long line folds, a fourth point is kept with a note, an ask the judgment leaves out is drawn as the ask alone.
+# Code draws the facts, the model writes the judgment, the check decides the truth: it refuses only what would make the card
+# false (every reason at once on stderr, rc 1, nothing on stdout) and repairs the rest.
 #
 #   §MOCKUP    the flock-app-shaped sheet and a seven-line judgment draw the approved mock-up's shape, under 40 rows
 #   §SECTIONS  seven sections in order, every row bulleted, iconed or a Metrics row, each model row capitalized
@@ -29,12 +21,8 @@
 #   §ONE-READER the goal's status, the task's title and the goal's measure are each one function the sheet and the
 #              cards call: a plant in that one reading moves both surfaces together
 #
-# HERMETIC. card.sh is fed fixture sheets in the verb's own `sheet/v1` shape, one of them a sheet the verb saved for
-# a real run, copied whole; the verb runs in one temp repository with a pinned clock and zone, its own gate store and
-# pinned machine probes, as tests/sitrep.test.sh runs it.
-#
-# ANTI-VACUITY. Every refusal stands beside the same card passing with the one fact moved back; every planted
-# fault is read by the same check that passes the unplanted card in the same call.
+# Hermetic: fixture sheets in the verb's own `sheet/v1` shape, one a sheet the verb saved for a real run; the verb runs in one temp
+# repository with a pinned clock and zone, its own gate store and pinned machine probes, as tests/sitrep.test.sh runs it.
 #
 # Usage: bash tests/sitrep-card.test.sh
 #
@@ -57,7 +45,6 @@ TMPROOT="$(mktemp -d)"
 cleanup() { chmod -R u+rwX "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"; }
 trap cleanup EXIT
 
-# the fixture sheets
 SC_BASE='sheet/v1 — facts for the model; the user sees the card, never this sheet
 run.release: 1.24.0
 run.name: wave-41-sample
@@ -116,14 +103,13 @@ waste.ready-unstarted: 0 min — the minutes a ready task sat while the machine 
 waste.waiting-on-you: 60 min: decide:D3 — the minutes a task waited on an ask, overlaps counted once · unit: minutes, and which asks · source: the register'"'"'s opened and closed times
 goal: name=owed status=not measured measure=the user says what they owe — not measured
 review: question=evidence scope=whole result=running at=- open-findings=0 record=-'
-# Each ask line ends on the field the register derives last: whom or what it waits on.
 SC_ASKS='ask: key=decide:D3 holds=4/8 title=D3 · waive or fix raised=1:00 PM blocks=yes waits=user
 ask: key=approve:release holds=8/47 title=approval: release raised=1:05 PM blocks=yes waits=user'
 SC_OWED="$SC_BASE
 $SC_ASKS"
 SC_CLEAN="$SC_BASE"
 
-# The seven lines. Some open on a lower-case word, as a model writes them, so the card's capitals are the renderer's.
+# Some lines open lower case, as a model writes them, so the card's capitals are the renderer's.
 SC_J_OWED='purpose: the run lets the user see what they owe; on course, 0 of 1 goals met.
 call: rule on D3: the skill texts and the merge wait on it.
 grade: B
@@ -180,9 +166,7 @@ SC_WANT_OWED='Sitrep · bionic 1.24.0 · wave 41 · Tuesday 2:40 PM
     • The chain left is 4/40 → 5/41 → 8/47, 300 min, at the pace of the landed tasks.
     • Depends on the regression passing first time.'
 
-# THE FLOCK-APP SHEET: the run whose 63-row card the mock-up replaced. 17 open tasks, 54 added since the approval,
-# 14 asks that wait on landings (8 carried findings and 6 rulings given, one of them the refused waiver of the three
-# failed reviews, which holds the merge), none waiting on the user.
+# The flock-app sheet: 17 open tasks, 54 added since the approval, 14 asks that wait on landings, none on the user.
 SC_FLOCK_ASKS='ask: key=waive:review holds=8/26 title=the waiver of the three failed reviews raised=4:10 PM blocks=no waits=event T86 lands
 ask: key=finding:F1 holds=nothing title=Finding S2 carried to T86 raised=4:12 PM blocks=no waits=event T86 lands
 ask: key=finding:F2 holds=nothing title=Finding S2 carried to T86 raised=4:12 PM blocks=no waits=event T86 lands
@@ -339,8 +323,8 @@ SC_WANT_FLOCK='Sitrep · flock-app · wave 2 · Friday 10:49 PM
       landed tasks.
     • It holds if T83 lands in one pass, T86 passes, and you walk the soak when T25 is ready.'
 
-# A SAVED SHEET: one the verb saved for a delivered run at 10:51 PM on its last day, copied whole.
-sc_w43() {  # -> the saved sheet of a delivered run, whole
+# A sheet the verb saved for a delivered run, copied whole.
+sc_w43() {
   cat <<'W43'
 sheet/v1 — facts for the model; the user sees the card, never this sheet
 run.release: 1.26.0
@@ -445,42 +429,39 @@ grade: B
 point: 34 tasks landed and 1 is left, the critic read of the two landings.
 close: It holds once 6/35 has a head to read.'
 
-# sc_card <sheet> <judgment> -> SC_RC, SC_OUT, SC_ERR of `card.sh sitrep <sheet file>` with the judgment on stdin
 sc_card() {
   printf '%s\n' "$1" > "$TMPROOT/sheet"
   SC_RC=0
   printf '%s\n' "$2" | bash "$CARD_SH" sitrep "$TMPROOT/sheet" > "$TMPROOT/sc.out" 2> "$TMPROOT/sc.err" || SC_RC=$?
   SC_OUT="$(cat "$TMPROOT/sc.out")"; SC_ERR="$(cat "$TMPROOT/sc.err")"
 }
-# sc_check <sheet> <card text> -> SC_RC, SC_OUT, SC_ERR of `card.sh sitrep-check <sheet file>` with the card on stdin
 sc_check() {
   printf '%s\n' "$1" > "$TMPROOT/sheet"
   SC_RC=0
   printf '%s\n' "$2" | bash "$CARD_SH" sitrep-check "$TMPROOT/sheet" > "$TMPROOT/sc.out" 2> "$TMPROOT/sc.err" || SC_RC=$?
   SC_OUT="$(cat "$TMPROOT/sc.out")"; SC_ERR="$(cat "$TMPROOT/sc.err")"
 }
-sc_under() {  # <card> <section label> -> the lines under it, up to the blank line that ends it
+sc_under() {
   printf '%s\n' "$1" | awk -v h="  $2" '$0 == h || (h == "  Assessment" && index($0, "  Assessment: ") == 1) { f = 1; next } f && $0 == "" { exit } f { print }'
 }
-sc_rows() {  # <card> <section label> -> the rows under it, a folded row joined onto one line
+sc_rows() {
   sc_under "$1" "$2" | awk '/^    [^ ]/ { if (r != "") print r; r = $0; next } /^     / { sub(/^ +/, ""); r = r " " $0 } END { if (r != "") print r }'
 }
-sc_labels() { printf '%s\n' "$1" | sed -n 's/^  \([^ ].*\)$/\1/p' | paste -sd'|' -; }   # <card> -> its section labels
-sc_nrows() { printf '%s\n' "$1" | /usr/bin/grep -c '^    [^ ]'; }   # <card> -> how many rows it draws, a folded row once
-sc_wide() {  # <text> -> each line wider than BIONIC_LINE_WIDTH columns, as `<columns>: <line>`
+sc_labels() { printf '%s\n' "$1" | sed -n 's/^  \([^ ].*\)$/\1/p' | paste -sd'|' -; }
+sc_nrows() { printf '%s\n' "$1" | /usr/bin/grep -c '^    [^ ]'; }
+sc_wide() {
   local l
   while IFS= read -r l; do
     _bionic_cols_into "$l"
     [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || printf '%s: %s\n' "$BIONIC_COLS" "$l"
   done <<< "$1"
 }
-sc_judge_without() { printf '%s\n' "$1" | /usr/bin/grep -v -F -- "$2"; }   # <judgment> <text> -> the judgment, the lines holding it cut
-sc_row() { printf '%s\n' "$1" | /usr/bin/grep -F -- "$2"; }   # <card> <text> -> the card's lines holding the text
-sc_why() { printf '%s\n' "$SC_ERR" | /usr/bin/grep -F 'refused:' | /usr/bin/grep -F -- "$1" | /usr/bin/grep -cF -- "${2:-$1}"; }   # <text> [<text>] -> refusal lines holding both
+sc_judge_without() { printf '%s\n' "$1" | /usr/bin/grep -v -F -- "$2"; }
+sc_row() { printf '%s\n' "$1" | /usr/bin/grep -F -- "$2"; }
+sc_why() { printf '%s\n' "$SC_ERR" | /usr/bin/grep -F 'refused:' | /usr/bin/grep -F -- "$1" | /usr/bin/grep -cF -- "${2:-$1}"; }
 
 section "§MOCKUP: the flock-app-shaped sheet and a seven-line judgment draw the approved mock-up's shape, under 40 rows"
-# FIXTURE FIDELITY: the sheet is in the verb's own grammar, its ask lines ending on the waits field; its numbers agree
-# with each other (59 landed and 17 left of 76 live tasks, 6310 and 905 of 7215 sized minutes).
+# Fixture fidelity: the sheet is in the verb's grammar and its numbers agree (59 landed and 17 left of 76 live tasks).
 # fails-when: the judgment is refused, a register item is drawn as a row, the merge reads blocked, Blocked on you
 # names no event, the card is 40 rows or more, or any drawn line differs from the approved shape.
 expect_eq "MK0 precondition: the flock sheet holds 17 open tasks, 14 asks waiting on events, the refused waiver holding the merge and 54 added tasks" \
@@ -525,8 +506,6 @@ expect_eq "SE5b …and a row opening on a capital or a digit prints as written (
   "$(sc_row "$SC_OUT" 'D3 · waive')|$(sc_row "$SC_OUT" '11 suites green and')"
 
 section "§DRAWN: every step and task row is drawn from the sheet's own records, and a task: or metric: line is refused by name"
-# The Task list is the sheet's: a done step with no open task is its step row; an open task is a row of its own, its
-# description and its note; the done tasks of an open step fold into ranges that hold no open task's number.
 # fails-when: a step or an open task has no row, a row's words differ from the sheet's desc and note, a range spans an
 # open task, a step called done that holds an open task hides it, or a task: or metric: line draws a card.
 sc_card "$SC_W43" "$SC_J_W43"
@@ -535,7 +514,7 @@ expect_eq "DR1b …its Task list: each done step its row, the review step holdin
   "    ✅ 0: Configure|    ✅ 1: Scope|    ✅ 2: Design|    ✅ 3: Plan|    ✅ 4: Implement|    ✅ 5: Verify|    ✅ 6/18: The critic's review of the whole, landed 3:34 PM 2026-10-22|    ⬜ 6/35: The critic reads the two landings that owe cover, waits on head: the head past the review proof at 8d99ee4ab90d is not known here|    ✅ 7: Document|    ✅ 8: Integrate|    ✅ 9: Close-out" \
   "$(sc_rows "$SC_OUT" "Task list" | paste -sd'|' -)"
 expect_empty "DR1c …the long open row folded under its text, every line within the width (DR1b read the same card)" "$(sc_wide "$SC_OUT")"
-sc_open_rows() {  # <sheet> -> the row each open task should draw, `<step>/<n>: <desc>[, <note>]`, from the sheet's task: lines
+sc_open_rows() {
   printf '%s\n' "$1" | awk 'index($0, "task: ") == 1 && $0 !~ / state=done / {
     id = $0; sub(/^task: id=T?/, "", id); sub(/ .*$/, "", id)
     st = $0; sub(/^.* step=/, "", st); sub(/ .*$/, "", st)
@@ -571,12 +550,12 @@ sc_card "$SC_OWED" "$SC_J_OWED"
 SC_TABLE="$(sc_rows "$SC_OUT" "Metrics")"
 expect_eq "TB1 five rows, Completed, Pace, Correctness, Waste, Goals, in that order" "Completed|Pace|Correctness|Waste|Goals" \
   "$(printf '%s\n' "$SC_TABLE" | awk '{ print $1 }' | paste -sd'|' -)"
-sc_mvalues() {  # <sheet> <key>... -> each run of digits in those lines' measured values, one per line
+sc_mvalues() {
   local s="$1"; shift
   for k in "$@"; do printf '%s\n' "$s" | sed -n "s/^$k: //p" | awk '{ i = index($0, " — "); print (i ? substr($0, 1, i - 1) : $0) }'; done \
     | /usr/bin/grep -oE '[0-9]+'
 }
-sc_unheld() {  # <sheet> <row> <key>... -> each number of the row its own lines do not hold
+sc_unheld() {
   local s="$1" r="$2" n; shift 2
   for n in $(printf '%s\n' "$r" | /usr/bin/grep -oE '[0-9]+'); do sc_mvalues "$s" "$@" | /usr/bin/grep -qx "$n" || printf '%s ' "$n"; done
 }
@@ -602,7 +581,7 @@ sc_card "$SC_W43G" "$SC_J_W43"
 SC_GOALROW="$(sc_row "$(sc_rows "$SC_OUT" "Metrics")" 'Goals' | sed 's/^    Goals *//')"
 expect_eq "TB7 the wave-43 sheet's Goals row reads each theme in order: its standing, its k of n and the REQs it has open, no count by status" \
   "0|replay met, 4 of 4 · judge on course, 1 of 2, REQ-4 open · verbs on course, 2 of 5, REQ-5, REQ-6 open and 2 more" "$SC_RC|$SC_GOALROW"
-sc_goal_entries() {  # <sheet> -> `<name> <status>, <k> of <n>` for each goal: line holding a count, one per line
+sc_goal_entries() {
   printf '%s\n' "$1" | awk 'index($0, "goal: name=") == 1 && match($0, / status=[a-z ]+ measure=[0-9]+ of [0-9]+ criteria/) {
     nm = substr($0, 12, RSTART - 12); r = substr($0, RSTART + 8, RLENGTH - 8); sub(/ measure=.*$/, "", r)
     m = substr($0, RSTART, RLENGTH); sub(/^.* measure=/, "", m); split(m, h, " "); print nm " " r ", " h[1] " of " h[3] }'
@@ -740,9 +719,6 @@ expect_eq "BL9 a blocking ask the judgment leaves out is drawn as the ask alone,
   "$SC_RC|$(sc_rows "$SC_OUT" "Blocked on you" | tail -1)"
 
 section "§BIND: every number in a judgment line is a sheet value, bound to the word beside it by word and by place"
-# A number in a judgment line is held by some measured value of the sheet; one set before a word the sheet sets
-# beside its own numbers is that number; and the line whose word stands beside it holds it. Task labels, ids, clocks
-# and versions are no counts and are never bound.
 # fails-when: "1 green and 11 red" over "11 green, 1 red" draws, a number no sheet value holds draws, a goal count
 # another status holds draws, two numbers traded between their words draw, a long point is refused for its length,
 # or a label, id, clock or version is refused, or a theme's true count is refused, or one off by one or set beside another
@@ -793,7 +769,6 @@ expect_eq "BI7d …its words all kept" "• The build runs on, $(printf 'and on 
 sc_card "$SC_OWED" "$SC_J_OWED
 point: $(printf 'y%.0s' $(seq 120))"
 expect_eq "BI7e a word wider than the card is broken and drawn, never refused" "0||" "$SC_RC|$SC_ERR|$(sc_wide "$SC_OUT")"
-# A task the sheet holds open is never called landed; one it holds done is never called running.
 sc_card "$SC_OWED" "$SC_J_OWED
 point: 4/8 landed this morning."
 expect_eq "BI8 a point calling the held 4/8 landed refuses the card, naming the label and its state" "1|1" "$SC_RC|$(sc_why '4/8' 'held')"
@@ -803,10 +778,9 @@ expect_eq "BI8b a point calling the done T13 running refuses it" "1|1" "$SC_RC|$
 sc_card "$SC_OWED" "$SC_J_OWED
 point: 4/8 has not landed; T13 landed at noon."
 expect_eq "BI8c control: an open task not landed and a done one landed draw" "0|" "$SC_RC|$SC_ERR"
-# A theme's count is a sheet value bound to the theme's name and to the words criteria and discharged.
 SC_ONE="$(printf '%s\n' "$SC_OWED" | sed 's/^goal: .*/goal: name=run status=on course measure=24 of 25 criteria discharged — open: REQ-3/')"
 SC_J_ONE="$(printf '%s\n' "$SC_J_OWED" | sed 's/^purpose: .*/purpose: the run lets the user see what they owe; PURPOSE_COUNT./')"
-sc_purpose() { printf '%s\n' "$SC_J_ONE" | sed "s/PURPOSE_COUNT/$1/"; }   # <text> -> the judgment with that text ending the purpose
+sc_purpose() { printf '%s\n' "$SC_J_ONE" | sed "s/PURPOSE_COUNT/$1/"; }
 sc_card "$SC_ONE" "$(sc_purpose '24 of 25 criteria discharged')"
 expect_eq "BI9 the true per-theme count in the purpose draws: 24 of 25 criteria discharged over a theme measuring it" "0|" "$SC_RC|$SC_ERR"
 expect_eq "BI9a …and the purpose row says it" "    • Purpose: the run lets the user see what they owe; 24 of 25 criteria discharged." \
@@ -826,7 +800,6 @@ sc_card "$SC_ONE" "$(sc_purpose '3 of 4 goals met')"
 expect_eq "BI9f a goals count still comes from the status counts: 3 of 4 goals met over one goal on course is refused" "1|1" "$SC_RC|$(sc_why 'purpose:' 'says 3')"
 
 section "§SHAPE: the drawn card's own shape: width, a step row above its tasks, an open task twice or missing"
-# The renderer draws the card, and the same check holds any card handed to it whole (`sitrep-check`).
 # fails-when: any planted fault prints, or the drawn card fails its own check.
 sc_check "$SC_OWED" "$SC_WANT_OWED"
 expect_eq "SH0 control: the approved card passes the check (exit 0, nothing said)" "0||" "$SC_RC|$SC_OUT|$SC_ERR"
@@ -897,11 +870,11 @@ export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0
 export CLAUDE_CONFIG_DIR="$TMPROOT/config"; mkdir -p "$CLAUDE_CONFIG_DIR/bionic"; printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
 export TZ=America/Los_Angeles
 SV_SID="5c1e7a2b-3d4f-4e8a-9b6c-1f2e3d4c5b6a"
-SV_NOW=1791324000     # 2026-10-06T22:00:00Z = 3:00 PM PDT
+SV_NOW=1791324000
 SV_R="$TMPROOT/verb"; SV_D="$SV_R/.bionic/docs/record/wave-02-fx"; SV_P="$SV_R/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
 SV_GATE="$TMPROOT/gate"; mkdir -p "$SV_GATE/requests" "$SV_GATE/cost" "$SV_D" "${SV_P%/*}" "$SV_R/.bionic/tmp"
 ( cd "$SV_R" && git init -q . )
-SV_ROW() { printf '| %s | %s | build | %s · complexity: standard | %s | 30 | REQ-1 | lib/%s.sh | — |\n' "$1" "$2" "$3" "$4" "$1"; }   # <id> <step> <task> <deps>, its state the log's
+SV_ROW() { printf '| %s | %s | build | %s · complexity: standard | %s | 30 | REQ-1 | lib/%s.sh | — |\n' "$1" "$2" "$3" "$4" "$1"; }
 {
   printf -- '---\nwave: wave-02-fx\ncanonical_sdlc_version: 15\nrelease: 9.9.0\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n'
   printf 'goals: owed · the user says what they owe (record/owed-test.md)\n---\n# fixture plan\n'
@@ -912,7 +885,7 @@ SV_ROW() { printf '| %s | %s | build | %s · complexity: standard | %s | 30 | RE
   SV_ROW T3 8 "Merge it" "approval:release"
   printf '\n## Not Doing\n\n- nothing\n'
 } > "$SV_P"
-SV_LOG="$SV_D/run.log"   # the run's log: its approval and step, T1's landing, T2's launch, D5 put, both asks opened, and D5 ruled
+SV_LOG="$SV_D/run.log"
 {
   printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-06T16:00:00Z\nrun/v1|ev=step|n=4|at=2026-10-06T16:00:00Z\n'
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T18:00:00Z\n' "$(printf 'c%.0s' $(seq 40))"
@@ -922,13 +895,13 @@ SV_LOG="$SV_D/run.log"   # the run's log: its approval and step, T1's landing, T
   printf 'run/v1|ev=ask|key=decide:D5|sent=-|title=reply to D5|at=2026-10-06T20:01:00Z\n'
   printf 'run/v1|ev=decision|entry=Δ1|d=D5|verb=ruled|said=1|by=Fixture Person|title=the width|at=2026-10-06T20:30:00Z\n'
 } > "$SV_LOG"
-sv_run() {  # <args after `sitrep`…> [stdin from the caller] -> SV_RC, SV_OUT, SV_ERR; the clock is SV_AT, else SV_NOW
+sv_run() {
   SV_RC=0
   ( cd "$SV_R" && exec env CLAUDE_CODE_SESSION_ID="$SV_SID" BIONIC_NOW_EPOCH="${SV_AT:-$SV_NOW}" BIONIC_GATE_DIR="$SV_GATE" \
       bash "$POKER" sitrep "$@" ) > "$TMPROOT/sv.out" 2> "$TMPROOT/sv.err" || SV_RC=$?
   SV_OUT="$(cat "$TMPROOT/sv.out")"; SV_ERR="$(cat "$TMPROOT/sv.err")"
 }
-sv_asks() { bash -c '. "$1" && owed_lines "$3" "$2"' _ "${REPO}/payload/scripts/lib/owed.sh" "$SV_R" "$SV_P"; }   # -> the run's asks as the asks library lists them
+sv_asks() { bash -c '. "$1" && owed_lines "$3" "$2"' _ "${REPO}/payload/scripts/lib/owed.sh" "$SV_R" "$SV_P"; }
 expect_contains "VE0 precondition: the register holds D5 open before any read" "|key=decide:D5|state=open|" "$(sv_asks)"
 sv_run "$SV_P" < /dev/null
 expect_eq "VE1 the sheet prints (exit 0) and holds the open approval as an ask, naming the task it holds by its card label" "0|ask: key=approve:release holds=8/3" \
@@ -937,8 +910,8 @@ expect_contains "VE2 the sheet settled the register against the ledger: D5, rule
   "|key=decide:D5|state=closed|" "$(sv_asks)"
 expect_absent "VE2b …and the sheet shows no D5 (VE1 read the asks of the same sheet)" "decide:D5" "$SV_OUT"
 printf '%s\n' "$SV_OUT" > "$TMPROOT/verb-sheet"
-sv_fact() { sed -n "s/^$1: //p" "$TMPROOT/verb-sheet"; }   # <key> -> the verb sheet's value for it
-sv_m() { sv_fact "$1" | awk '{ i = index($0, " — "); print (i ? substr($0, 1, i - 1) : $0) }'; }   # <key> -> its measurement alone
+sv_fact() { sed -n "s/^$1: //p" "$TMPROOT/verb-sheet"; }
+sv_m() { sv_fact "$1" | awk '{ i = index($0, " — "); print (i ? substr($0, 1, i - 1) : $0) }'; }
 SV_J="purpose: the fixture plan ships its rows; on course.
 call: approve the release once 4/2 lands.
 grade: C
@@ -966,9 +939,6 @@ expect_contains "VE5b …the renderer's reason reaching stderr" "no purpose: lin
 sv_run card --line "$SV_P" <<< "$SV_J"
 expect_eq "VE6 card with --line is a usage error (2)" "2" "$SV_RC"
 
-# THE SHEET THE JUDGMENT WAS WRITTEN FROM. The card is checked against the sheet `sitrep` printed and saved, while it is
-# under 10 minutes old, so a clock that moves while the model writes never refuses a true judgment; the asks are read
-# fresh, so an ask opened since is on the card.
 # fails-when: the card verb recomputes the sheet (a judgment true at 3:00 PM is drawn with 3:02 PM facts), draws from
 # a sheet 10 minutes old or none, or takes the asks from the saved sheet.
 SV_SAVED="$SV_R/.bionic/tmp/sitrep/wave-02-fx.sheet"
@@ -1011,8 +981,7 @@ expect_eq "VE10b …and a judgment answering it draws the row as the model wrote
   "$SV_RC|$(sc_rows "$SV_OUT" "Assessment" | /usr/bin/grep -F 'merge into main')"
 expect_eq "VE10c …while the release approval, which holds the merge task, stays under Blocked on you (VE10b read the same card)" "1" \
   "$(sc_rows "$SV_OUT" "Blocked on you" | /usr/bin/grep -c 'release approval')"
-# THE RULING ASK, END TO END: the tick opens ruling:<id> when a row holds until its writer reads a ruling, its reply
-# naming the row. The verb reads that row as held, so the card draws the ask under Blocked on you.
+# The tick opens ruling:<id> when a row holds until its writer reads a ruling; the verb reads that row as held.
 # fails-when: the ruling ask reads holds=nothing, so it is drawn under the Assessment with Blocked on you holding
 # only the release approval.
 printf 'run/v1|ev=ask|key=ruling:r9|sent=-|title=ruling unread: T2|prompt=poker: NOT-LANDED T2 — w-T2 ended (MET) with an orchestrator ruling unread (r9); the row holds until a writer reads it: re-dispatch the row, or drop it|at=2026-10-06T22:02:00Z\n' >> "$SV_LOG"
@@ -1029,21 +998,15 @@ expect_eq "VE10e the call, in words that owe something, prints, the ruling ask u
   "$SV_RC|$(sc_rows "$SV_OUT" "Blocked on you" | /usr/bin/grep -c 'ruling on 4/2 is unread')|$(sc_rows "$SV_OUT" "Assessment" | /usr/bin/grep -c 'ruling on 4/2 is unread')"
 
 section "§ONE-READER: the goal's status, the task's title and the goal's measure are each one function the sheet and the cards call"
-# FIXTURE FIDELITY: one run of the verbs' own shapes: a wave plan at version 15, approved at Step 3 in its run's log,
-# whose requirements give it two themes and whose log holds a criterion's proof for one of the first theme's two
-# criteria and for the second theme's one, so the second goal reads met. T1's cell opens on a title with a colon in it, the shape the plan card and the sheet once cut two
-# ways. The surfaces are the real verbs: `sitrep` for the sheet, `sitrep card` for the sitrep card, `card.sh step3`
-# for the plan's card. The plants are a copy of the tree with the one reading of a fact changed: both surfaces must
-# move with it, so a surface that keeps its own copy reads apart from the sheet and the row reddens.
-# ANTI-VACUITY: each plant's sed is proven to change the copy; each fact is read on the shipped tree first through the
-# extractor read after the plant, and the status row's control world, the goal not met, draws the ask the row then
-# finds gone.
+# Fixture fidelity: one run in the verbs' own shapes (a wave plan at version 15 approved at Step 3, two themes, the second goal
+# met; T1's cell opens on a title with a colon in it). A plant is a copy of the tree with one reading of a fact changed: both
+# surfaces must move with it. Each plant's sed is proven to change the copy; each fact is read on the shipped tree first.
 # fails-when: hooks/poker/sitrep.sh cuts a task's title by a rule of its own (OR-1), the card verb or card.sh reads
 # whether a goal is met by a word of its own (OR-3), or card.sh parses the goal's measure by a grammar of its own (OR-5).
 OR_R="$TMPROOT/one-reader"; OR_D="$OR_R/.bionic/docs/record/wave-02-fx"; OR_P="$OR_R/.bionic/docs/plans/epic-01-fx/wave-02-fx.plan.md"
 OR_Q="$OR_R/.bionic/docs/specs/epic-01-fx/wave-02-fx.requirements.md"
 mkdir -p "$OR_D" "${OR_P%/*}" "${OR_Q%/*}" "$OR_R/.bionic/tmp"; ( cd "$OR_R" && git init -q . )
-or_plan() {  # <discharged|pending: the second theme's one criterion> -> the page and its run's log, that theme met when discharged
+or_plan() {
   {
     printf -- '---\ncanonical_sdlc_version: 15\nwave: wave-02-fx\nrelease: 9.9.0\nscale: wave\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n---\n'
     printf '# fixture plan\n\n## Goal\n\nThe fixture ships.\n'
@@ -1070,8 +1033,8 @@ or_plan() {  # <discharged|pending: the second theme's one criterion> -> the pag
   printf '\n## Not Doing\n\n- nothing\n'
 } > "$OR_Q"
 or_plan discharged
-or_unask() { awk '!/^run\/v1\|ev=ask\|/' "$OR_D/run.log" > "$OR_D/run.log.t" && mv "$OR_D/run.log.t" "$OR_D/run.log"; }   # -> the run's log holding no ask
-or_ask() {  # -> the register holding one open ask: the second goal's decision, as the tick opens it on a first miss
+or_unask() { awk '!/^run\/v1\|ev=ask\|/' "$OR_D/run.log" > "$OR_D/run.log.t" && mv "$OR_D/run.log.t" "$OR_D/run.log"; }
+or_ask() {
   or_unask; printf 'run/v1|ev=ask|key=decide:goal:the-pages|sent=-|title=goal decision: The pages|at=2026-10-06T20:00:00Z\n' >> "$OR_D/run.log"
 }
 OR_J="purpose: The fixture plan ships its rows; on course.
@@ -1079,22 +1042,21 @@ call: Let 4/1 land.
 grade: C
 point: One task is in flight and nothing is red.
 close: If 4/1 lands first time."
-or_run() {  # <hooks dir> -> OR_SHEET, OR_CARD, OR_STEP3: the three surfaces from the tree whose hooks are given
+or_run() {
   local h="$1"
   OR_SHEET="$( cd "$OR_R" && env CLAUDE_CODE_SESSION_ID="$SV_SID" BIONIC_NOW_EPOCH="$SV_NOW" BIONIC_GATE_DIR="$SV_GATE" bash "$h/session-poker.sh" sitrep "$OR_P" 2>/dev/null )"
   OR_CARD="$( cd "$OR_R" && env CLAUDE_CODE_SESSION_ID="$SV_SID" BIONIC_NOW_EPOCH="$SV_NOW" BIONIC_GATE_DIR="$SV_GATE" bash "$h/session-poker.sh" sitrep card "$OR_P" <<< "$OR_J" 2>/dev/null )"
   OR_STEP3="$(bash "$h/../payload/scripts/card.sh" step3 "$OR_P" 2>/dev/null)"
 }
-or_desc() { printf '%s\n' "$OR_SHEET" | sed -n "s/^task: id=$1 step=[^ ]* state=[^ ]* desc=\(.*\) note=.*/\1/p"; }   # <id> -> the sheet's title of it
-or_title() { printf '%s\n' "$OR_STEP3" | awk -v id="$1" '$1 == id { sub(/^ *[^ ]+ +/, ""); sub(/  +.*$/, ""); print; exit }'; }   # <id> -> the plan card's
-or_goals() { printf '%s\n' "$OR_CARD" | awk '$1 == "Goals" { sub(/^ *Goals +/, ""); print; exit }'; }   # -> the sitrep card's Goals cell
+or_desc() { printf '%s\n' "$OR_SHEET" | sed -n "s/^task: id=$1 step=[^ ]* state=[^ ]* desc=\(.*\) note=.*/\1/p"; }
+or_title() { printf '%s\n' "$OR_STEP3" | awk -v id="$1" '$1 == id { sub(/^ *[^ ]+ +/, ""); sub(/  +.*$/, ""); print; exit }'; }
+or_goals() { printf '%s\n' "$OR_CARD" | awk '$1 == "Goals" { sub(/^ *Goals +/, ""); print; exit }'; }
 or_goal_ask() { printf '%s\n' "$OR_SHEET" | /usr/bin/grep -c '^ask: key=decide:goal:the-pages '; printf '%s\n' "$OR_CARD" | /usr/bin/grep -ci 'goal decision: the pages'; }
 OR_T="$TMPROOT/or-mut"; mkdir -p "$OR_T/payload"
 cp -R "$BIONIC_HOOKS_DIR" "$OR_T/hooks" && cp -R "${REPO}/payload/scripts" "$OR_T/payload/scripts"
 OR_LIBF="$OR_T/payload/scripts/lib/plan.sh"; OR_LIB_ORIG="$TMPROOT/or-plan.orig"; cp "$OR_LIBF" "$OR_LIB_ORIG"
-or_plant() { sed "$1" "$OR_LIB_ORIG" > "$OR_LIBF"; ! cmp -s "$OR_LIB_ORIG" "$OR_LIBF"; }   # <sed> -> the copy's lib/plan.sh so edited; rc 1 when it changed nothing
+or_plant() { sed "$1" "$OR_LIB_ORIG" > "$OR_LIBF"; ! cmp -s "$OR_LIB_ORIG" "$OR_LIBF"; }
 
-# the task's title: the sheet and the plan's card cut the cell one way
 or_plan discharged; or_unask; or_run "$BIONIC_HOOKS_DIR"
 expect_eq "OR-0 precondition: the sheet, the sitrep card and the plan's card each print, T1's title read on both" "yes|yes|yes" \
   "$([ -n "$(or_desc T1)" ] && echo yes)|$([ -n "$(or_goals)" ] && echo yes)|$([ -n "$(or_title T1)" ] && echo yes)"
@@ -1104,8 +1066,6 @@ expect_eq "OR-1b …as is one holding an abbreviation, whole on both: a period b
   "Fix vs. the old path|Fix vs. the old path" "$(or_desc T2)|$(or_title T2)"
 expect_eq "OR-1c …and a title that ends on its period before a capital is cut there on both, the sheet's reading the card's" \
   "The release row: 1.27.0|The release row: 1.27.0" "$(or_desc T1)|$(or_title T1)"
-# a surface that cuts a title by a rule of its own reads apart from the sheet and the row finds it: the plan's card in a
-# copy whose title reader is the old any-period cut says `Fix vs` while the sheet, still on the one reader, says it whole
 OR_CARDF="$OR_T/payload/scripts/card.sh"; OR_CARD_ORIG="$TMPROOT/or-card.orig"; cp "$OR_CARDF" "$OR_CARD_ORIG"
 sed 's/^    cell) t="\$(plan_task_title "\$t")" ;;$/    cell) t="${t%%. *}" ;;/' "$OR_CARD_ORIG" > "$OR_CARDF"; ! cmp -s "$OR_CARD_ORIG" "$OR_CARDF"; OR_PL=$?
 or_run "$OR_T/hooks"
@@ -1118,7 +1078,6 @@ expect_eq "OR-1e the one reader planted to end a title at any period: the sheet 
   "0|Fix vs|Fix vs" "$OR_PL|$(or_desc T2)|$(or_title T2)"
 cp "$OR_LIB_ORIG" "$OR_LIBF"; or_run "$BIONIC_HOOKS_DIR"
 
-# the goal's status: the sheet drops the decision of a met goal, and so does the card, whatever the met word reads
 or_plan pending; or_ask; or_run "$BIONIC_HOOKS_DIR"
 expect_eq "OR-2 control: with the second goal not met its decision is an ask on the sheet and drawn on the card" "1|1" "$(or_goal_ask | paste -sd'|' -)"
 or_plan discharged; or_ask; or_run "$BIONIC_HOOKS_DIR"
@@ -1128,7 +1087,6 @@ or_plan discharged; or_ask; or_run "$OR_T/hooks"
 expect_eq "OR-3 the one status reading planted to call a met goal achieved: the sheet says so, and the card still drops its decision with the sheet" \
   "0|name=The pages status=achieved|0|0" "$OR_PL|$(printf '%s\n' "$OR_SHEET" | /usr/bin/grep -o 'name=The pages status=achieved')|$(or_goal_ask | paste -sd'|' -)"
 
-# the goal's measure: the sheet's words and the card's counts are one grammar
 or_unask; or_run "$BIONIC_HOOKS_DIR"
 expect_eq "OR-4 precondition: the card's Goals cell carries each theme's counts from the sheet's measure" \
   "The run closes itself on course, 1 of 2, REQ-1 open · The pages met, 1 of 1" "$(or_goals)"
