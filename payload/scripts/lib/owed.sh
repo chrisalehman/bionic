@@ -156,6 +156,39 @@ owed_drawn() {
     END { if (l != "" && !(l in C)) print S[l] }'
 }
 
+# The plan's text as last approved is `<seal file>.approved` in place of `.seal`, one a plan: outside every tree, and
+# shell writes there are walled. owed_approved <plan> -> its path; rc 1 when none stands.
+owed_approved() {
+  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && [ -f "${_SEAL_FILE%.seal}.approved" ] || return 1
+  printf '%s\n' "${_SEAL_FILE%.seal}.approved"
+}
+
+# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes are kept as approved, whole by one mv; rc 1 when
+# not, bytes other than the drawn <cksum> included.
+owed_approved_keep() {
+  local tmp
+  [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
+    && bionic_new "$_SEAL_HOME/.new" || return 1
+  tmp="$BIONIC_NEW"
+  cp "$1" "$tmp" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(cksum < "$tmp")" = "$2" ]; } \
+    && mv -f "$tmp" "${_SEAL_FILE%.seal}.approved" 2>/dev/null && return 0
+  rm -f "$tmp"; return 1
+}
+
+# owed_plan_rows <plan> -> `<id> TAB added|changed|dropped` per `## Tasks` row unlike the approved text's of its id:
+# the plan's in its order, then the dropped in the approved order; rc 1 when no approved text stands.
+owed_plan_rows() {
+  local a
+  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows || return 1
+  { plan_read_rows "$a" Tasks 2>/dev/null; printf '\034\n'; plan_read_rows "$1" Tasks 2>/dev/null; } | awk -F'\t' '
+    $0 == "\034" { now = 1; next }
+    { id = ""; for (i = 1; i <= NF; i++) if (index($i, "id=") == 1) id = substr($i, 4) }
+    id == "" { next }
+    !now { if (!(id in A)) o[++n] = id; A[id] = $0; next }
+    { seen[id] = 1; if (!(id in A)) print id "\tadded"; else if (A[id] != $0) print id "\tchanged" }
+    END { for (i = 1; i <= n; i++) if (!(o[i] in seen)) print o[i] "\tdropped" }'
+}
+
 # owed_close <key> <by> [<at ISO-UTC>] -> rc 0; the open round closed at <at>, else now. A key not open is left.
 owed_close() {
   local key="${1:-}" by at f st
