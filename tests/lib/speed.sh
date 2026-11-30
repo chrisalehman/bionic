@@ -14,7 +14,8 @@
 # CLAUDE_PLUGIN_DATA unset), a TMPDIR, gate store and config folder of the copy's own, and starts from the snapshot
 # (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
 # at most, default 600). Each run appends one line to <copy>/out/timings.log and keeps its print in <copy>/out/<label>.out
-# and .err; three runs end in a `median` line.
+# and .err; the runs end in a `median` line over the valid ones, which prints how many were void. A void run is run again
+# until <runs> are valid or 2 x <runs> were made.
 # EXITS. 0 done; 1 a step failed (named on stderr); 64 a usage fault.
 
 set -u
@@ -160,6 +161,12 @@ sp_input() {
 
 sp_load1() { sysctl -n vm.loadavg 2>/dev/null | awk '{ print $2 }'; }
 
+# sp_voidness <label> <out> <err> -> yes for a ready run that printed neither a `waiting:` line nor QUEUED, else no.
+sp_voidness() {
+  case "$1" in ready-*) ;; *) echo no; return 0 ;; esac
+  /usr/bin/grep -q -e '^waiting: ' -e 'QUEUED' "$2" "$3" && echo no || echo yes
+}
+
 sp_timeit() {
   local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q
   shift 3
@@ -172,7 +179,7 @@ sp_timeit() {
   t1=$EPOCHREALTIME
   lda="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1a="$(sp_load1)"; sa="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   q=no; awk -v a="$l1b" -v b="$l1a" -v h="$half" 'BEGIN { exit !(a < h && b < h + 1) }' && q=yes
-  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') quiet=$q" \
+  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
     | tee -a "$d/out/timings.log"
 }
 
@@ -183,25 +190,36 @@ sp_look() {
   SP_CMD=(env BIONIC_WATCH_LOOK="$1/look" "${SP_CMD[@]}")
 }
 
+# sp_median <name> <timing lines on stdin> -> the `median` line over the lines marked void=no, with the void ones counted.
+sp_median() {
+  local lines walls nv nvoid
+  lines="$(cat)"
+  walls="$(printf '%s\n' "$lines" | /usr/bin/grep ' void=no' | sed 's/.* wall=\([0-9.]*\) .*/\1/' | sort -n)"
+  nv="$(printf '%s\n' "$walls" | awk 'NF { n++ } END { print n + 0 }')"
+  nvoid="$(printf '%s\n' "$lines" | /usr/bin/grep -c ' void=yes')"
+  echo "median name=$1 runs=$nv void=$nvoid walls=[$(printf '%s\n' "$walls" | paste -sd' ' -)] median=$(printf '%s\n' "$walls" | sed -n "$(( (nv + 1) / 2 ))p") quiet-runs=$(printf '%s\n' "$lines" | /usr/bin/grep ' void=no' | /usr/bin/grep -c 'quiet=yes')"
+}
+
 sp_time() {
-  local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=1 line med
+  local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=1 valid=0 line all=""
   [ -n "$name" ] || { echo "speed.sh: time <command> [<runs>]" >&2; exit 64; }
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tests/lib/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
   [ "$name" != dispatch ] || sp_die "the launch is made once, by the build; its count is kept, and it has no time"
   [ "$name" != watch-kept ] || { sp_look "$c"; look="$c/look"; }
-  while [ "$i" -le "$runs" ]; do
+  while [ "$valid" -lt "$runs" ] && [ "$i" -le "$(( runs * 2 ))" ]; do
     [ -n "$look" ] || sp_restore "$c" || sp_die "the snapshot of $c was not put back"
-    line="$(sp_timeit "$c" "$name-$i" "$in" "${SP_CMD[@]}")"; printf '%s\n' "$line"
-    [ "$name" != ready ] || cat "$c/out/$name-$i.out" "$c/out/$name-$i.err" | /usr/bin/grep -q -e '^waiting: ' -e 'QUEUED' \
-      || echo "speed.sh: $name-$i printed no 'waiting:' or QUEUED line, so it did not stop before its suites; the run is void"
+    line="$(sp_timeit "$c" "$name-$i" "$in" "${SP_CMD[@]}")"; printf '%s\n' "$line"; all="$all$line"$'\n'
+    case "$line" in
+      *' void=yes'*) echo "speed.sh: $name-$i printed no 'waiting:' or QUEUED line, so it did not stop before its suites; the run is void" ;;
+      *) valid=$((valid + 1)) ;;
+    esac
     i=$((i + 1))
   done
   sp_restore "$c"
-  med="$(tail -n "$runs" "$c/out/timings.log" | sed 's/.* wall=\([0-9.]*\) .*/\1/' | sort -n | sed -n "$(( (runs + 1) / 2 ))p")"
-  echo "median name=$name runs=$runs walls=[$(tail -n "$runs" "$c/out/timings.log" | sed 's/.* wall=\([0-9.]*\) .*/\1/' | paste -sd' ' -)] median=$med quiet-runs=$(tail -n "$runs" "$c/out/timings.log" | /usr/bin/grep -c 'quiet=yes')" \
-    | tee -a "$c/out/timings.log"
+  [ "$valid" -ge "$runs" ] || echo "speed.sh: $name made $valid valid runs of the $runs asked in $(( i - 1 )) tries"
+  printf '%s' "$all" | sp_median "$name" | tee -a "$c/out/timings.log"
 }
 
 # sp_count <command> -> the programs one run of the command starts, from its snapshot (sp_traced).

@@ -39,6 +39,8 @@
 #                        (a sed or awk program or an appended line) is refused by file and line; the reader's own count is no hit.
 #   §STRIP               tests/lib/strip.sh strips a file's comments through the count's lexer, keeping a heredoc's
 #                        lines, a string's and the shebang, and `--same` names the first line a change to code moved.
+#   §COMMENT             a code file landed over a third of comments with a larger share than at its merge's first parent
+#                        is a hit naming both shares; one at or under a third, or whose share fell, is none.
 #
 # Hermetic: the shipped tree is read where it lies and a library is loaded with `env -i`, a throwaway HOME and cwd, and
 # GIT_CEILING_DIRECTORIES at that directory; writes go only under a mktemp directory. Every mutant is synthesized and first proven
@@ -1954,5 +1956,28 @@ for f in $(git -C "$REPO" ls-files '*.sh'); do
 done
 expect_true "the real sweep strips comments from ${STRIP_N} tracked shell files" [ "$STRIP_N" -gt 0 ]
 expect_eq "STRIP-6 every tracked shell file's stripped text parses under /bin/bash -n and strips to itself" "" "$STRIP_BAD"
+
+section "COMMENT — a code file over a third of comments with a larger share than at its base is a hit, and no other is"
+# fails-when: a file over a third whose share rose, or a new one, is not named; one at or under a third is named; or the shares differ from release-check --count.
+CM="$TMP/comment"; mkdir -p "$CM/src" "$CM/tests"
+cm_git() { git -C "$CM" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+cm_make() {  # <file> <code lines> <comment lines>: 14 executable characters a code line, 13 a comment line
+  { for _ in $(seq 1 "$2"); do echo 'echo xxxxxxxxxx'; done; for _ in $(seq 1 "$3"); do echo '# yyyyyyyyyyyy'; done; } > "$CM/$1"
+}
+cm_make src/a.sh 10 20; cm_make src/b.sh 10 20; cm_make src/c.sh 30 5; cm_make src/e.sh 10 20
+cm_git init -q -b main && cm_git add src tests && cm_git commit -qm base
+cm_git checkout -q -b side
+cm_make src/a.sh 10 30; cm_make src/b.sh 20 20; cm_make src/c.sh 30 10; cm_make src/d.sh 5 10; cm_make tests/t.test.sh 1 20
+cm_git add src tests && cm_git commit -qm side
+cm_git checkout -q main && cm_git merge --no-ff -q -m land side
+mkdir -p "$CM/payload/scripts/lib" && cp "$LIB_DIR/line.sh" "$CM/payload/scripts/lib/line.sh" && cp "$TESTS_DIR/RUBRIC.md" "$CM/tests/RUBRIC.md"
+cm_lint() { printf '%s\n' "$@" | bash "$TESTS_DIR/lib/lint.sh" "$CM" 2>&1 | paste -sd'|' -; }
+expect_eq "COMMENT-1 a file over a third whose share rose and a new one are named with both shares; a file whose share fell, one under a third that grew, one unchanged and a suite are not" \
+  "COMMENT src/a.sh 390/140 over a third and above its base's 260/140|COMMENT src/d.sh 130/70 over a third and above its base's 0/0" \
+  "$(cm_lint src/a.sh src/b.sh src/c.sh src/d.sh src/e.sh tests/t.test.sh)"
+expect_eq "…the shares are the count's: release-check --count at the merge reads the same executable and comment totals" "1050 1170" \
+  "$(cd "$CM" && bash "$TESTS_DIR/lib/release-check.sh" --count HEAD | cut -d' ' -f3-4)"
+cm_git checkout -q --detach HEAD^1 && cm_git cherry-pick -n side >/dev/null 2>&1 && cm_git commit -qm plain
+expect_eq "…a head that is no merge has no base, and names nothing" "" "$(cm_lint src/a.sh src/d.sh)"
 
 finish
