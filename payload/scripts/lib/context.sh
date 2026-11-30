@@ -222,3 +222,51 @@ bionic_nothing_to_read() {
 # bionic_judged -> 0 when the session engaged or its binding holds it to the BIONIC_BOUND_PLAN its caller read: a bound
 # session stays judged whatever became of its engaged file, which BIONIC_ENGAGED alone still reports.
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
+
+# THE DEADLINE. The host cancels a hook at its limit and runs the call unjudged, so a wall refuses first, at the limit
+# less the margin (lib/ceilings.sh); BIONIC_DEADLINE_S only lowers it. The ALRM trap runs between commands and under the
+# interrupted one's redirections, so the handler writes to the hook's streams kept on fds 76 and 77, which the sleeper
+# and lib/detach.sh close. An EXIT trap set after arming calls bionic_deadline_stop.
+BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; BIONIC_DEADLINE_SECS=""; _BIONIC_DEADLINE_RUN=()
+_bionic_deadline_hit() {
+  [ "$BIONIC_DEADLINE_LIVE" = 1 ] || return 0
+  BIONIC_DEADLINE_LIVE=0
+  "${_BIONIC_DEADLINE_RUN[@]}" >&76 2>&77
+}
+bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when the table names no limit for <key>
+  local s
+  [ -n "${2:-}" ] && bionic_need ceilings.sh sc_deadline && sc_deadline "${1:-}" || return 1
+  s="$SC_S"
+  case "${BIONIC_DEADLINE_S:-}" in
+    ''|*[!0-9]*) ;;
+    *) [ "$BIONIC_DEADLINE_S" -lt 1 ] || [ "$BIONIC_DEADLINE_S" -ge "$s" ] || s="$BIONIC_DEADLINE_S" ;;
+  esac
+  shift
+  BIONIC_DEADLINE_SECS="$s"; _BIONIC_DEADLINE_RUN=("$@")
+  exec 76>&1 77>&2
+  trap _bionic_deadline_hit ALRM
+  trap bionic_deadline_stop EXIT
+  BIONIC_DEADLINE_LIVE=1
+  ( trap 'kill "$_bd_sp" 2>/dev/null; exit 0' TERM
+    sleep "$s" & _bd_sp=$!
+    wait "$_bd_sp" && kill -ALRM $$ 2>/dev/null
+  ) >/dev/null 2>&1 </dev/null 76>&- 77>&- &
+  BIONIC_DEADLINE_PID=$!
+  disown "$BIONIC_DEADLINE_PID" 2>/dev/null || :
+  return 0
+}
+bionic_deadline_disarm() { BIONIC_DEADLINE_LIVE=0; }
+bionic_deadline_stop() {
+  BIONIC_DEADLINE_LIVE=0
+  [ -z "$BIONIC_DEADLINE_PID" ] || kill "$BIONIC_DEADLINE_PID" 2>/dev/null
+  BIONIC_DEADLINE_PID=""
+  return 0
+}
+bionic_deadline_refuse() {  # <verb> <the thing judged> <fix> -> exits 2, a wall's handler
+  bionic_need refuse.sh refuse || exit 2
+  refuse exit2 "$1" "the wall ran out of time before it judged" "$3" \
+"The wall had not judged this $2 ${BIONIC_DEADLINE_SECS} s after it began, and the host would have let it through
+unjudged. Nothing was done.
+
+Fix: ${3}. If it recurs the machine is overloaded: wait for the running suites to finish."
+}

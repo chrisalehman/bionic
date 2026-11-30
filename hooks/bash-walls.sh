@@ -108,6 +108,9 @@ fi
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
+# THE DEADLINE (lib/context.sh).
+bionic_deadline_arm wall bionic_deadline_refuse command command "run the command again"
+
 # No event reads as this hook's own.
 EVENT=$(bionic_jq .hook_event_name)
 [ -n "$EVENT" ] || EVENT="PreToolUse"
@@ -116,7 +119,7 @@ EVENT=$(bionic_jq .hook_event_name)
 # process tree read one fold of the run's log. Opened only where lib/proof.sh is loaded.
 case "$COMMAND" in
   *commit*)
-    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi ;;
+    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi ;;
 esac
 
 # THE MEMORY STORE'S TWO FACTS for `wall_memory_store`, screened on the word `memory`.
