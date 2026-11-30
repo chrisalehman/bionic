@@ -76,16 +76,19 @@ _log_put_line() {
   _log_copy_put "$copy" "$1" "$2"
 }
 
-# _log_copy_place <log> -> _LC_LOG the log resolved, _LC_HOME, _LC_COPY `<home>/<record name>.<cksum of the
-# log>.log` with its record `.copy` beside it; 1 when the log has no home. Kept for the shell, as git forks.
+# _log_copy_place <log> -> _LC_LOG the log resolved, _LC_HOME, _LC_COPY `<home>/<record name>.<sum of the log's
+# path>.log` with its record `.copy` beside it; 1 when the log has no home. Placed with builtins alone, since every
+# read asks it: the home is the `.git` directory nearest above the log, and git is asked only past a `.git` file.
 _log_copy_place() {
-  local sum r
+  local d i h=5381 c r
   [ "${_LC_ASKED:-}" != "$1" ] || [ -z "${_LC_COPY:-}" ] || return 0
-  _LC_COPY="" _LC_LOG="$(_seal_canon "$1")"
-  _LC_HOME="$(git_common_dir "${_LC_LOG%/*}")" || return 1
-  _LC_HOME="$_LC_HOME/$SEAL_HOME_NAME"
-  sum="$(printf '%s' "$_LC_LOG" | cksum)"; r="${_LC_LOG%/*}"
-  _LC_COPY="$_LC_HOME/${r##*/}.${sum// /-}.log" _LC_ASKED="$1"
+  _LC_COPY="" _LC_LOG="$(_seal_canon "$1")"; d="${_LC_LOG%/*}"
+  while [ -n "$d" ] && [ ! -e "$d/.git" ]; do d="${d%/*}"; done
+  if [ -n "$d" ] && [ -d "$d/.git" ] && [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}" ]; then _LC_HOME="$d/.git"
+  else _LC_HOME="$(git_common_dir "${_LC_LOG%/*}")" || return 1; fi
+  for ((i = 0; i < ${#_LC_LOG}; i++)); do printf -v c '%d' "'${_LC_LOG:i:1}"; h=$(( (h * 33 + c) % 4294967296 )); done
+  r="${_LC_LOG%/*}"
+  _LC_HOME="$_LC_HOME/$SEAL_HOME_NAME"; _LC_COPY="$_LC_HOME/${r##*/}.$h.log" _LC_ASKED="$1"
 }
 
 # log_copy_take <plan> <log> -> 0 the copy made from the log as it stands, empty for no log, with its record
