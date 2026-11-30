@@ -90,6 +90,32 @@ rm -f "$FQ_PLUG/hooks/session-poker.sh"; printf '#!/bin/bash\nexit 1\n' > "$FQ_P
 FQ_RC=$?
 expect_eq "FILL.18 with a poker that cannot report landings the close still finishes (rc 0)" "0" "$FQ_RC"
 
+section "§COVERED — the continuation's Reviews line reads a question the judge reads covered as covered, never as the result it once failed with"
+# fails-when: co_reviews_text prints the newest proof's result for a question whose failing reading a landed fix row answered.
+# FIXTURE FIDELITY: the fix is a real commit on the working branch, its row born of the finding, landed and followed by a green whole run.
+FR="$(mk_fixture covered)"; advance_to "$FR" 8
+FR_WT="$FR-wave"; FR_H="$(fixture_git "$FR" rev-parse wave/01-fixture)"; FR_REC=record/wave-01-fixture
+printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on file.txt:1 the writer drops its error\nshown: 1 bash tests/a.test.sh\n\nwhat the reader found\n' \
+  "$(fixture_git "$FR" rev-list --max-parents=0 wave/01-fixture | cut -c1-10)" "${FR_H:0:10}" > "$FR/.bionic/docs/$FR_REC/adv-fail.md"
+printf 'fix\n' > "$FR_WT/fix.txt"; fixture_git "$FR_WT" add fix.txt; fixture_git "$FR_WT" commit -q -m "T8: the fix"
+FR_C="$(fixture_git "$FR" rev-parse wave/01-fixture)"
+awk '{ print } /^\| T2 \|/ { print "| T8 | 4 | build | fix the writer error · born: review | — | 10 | AC-1 | fix.txt | — |" }' "$FR/$PLAN_REL" > "$FR/$PLAN_REL.n" && mv "$FR/$PLAN_REL.n" "$FR/$PLAN_REL"
+{ printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s/adv-fail.md|question=adversarial|reader=w-adv|result=fail|scope=piece|at=2026-10-04T12:30:00Z\n' "$FR_H" "$FR_REC"
+  printf 'run/v1|ev=born|row=T8|reason=review S2 on|finding=%s/adv-fail.md#1|at=2026-10-04T12:45:00Z\n' "$FR_REC"
+  printf 'run/v1|ev=dispatch|row=T8|name=implementor|at=2026-10-04T12:46:00Z\nrun/v1|ev=ready|row=T8|suites=tests/a.test.sh|at=2026-10-04T13:50:00Z\n'
+  printf 'run/v1|ev=verdict|row=T8|commit=%s|suite=a.test.sh|result=green|log=/fixture/T8.log|at=2026-10-04T13:55:00Z\n' "$FR_C"
+  printf 'run/v1|ev=published|row=T8|commit=%s|kind=land|by=w-T8|why=landed|at=2026-10-04T14:00:00Z\n' "$FR_C"; } >> "$FR/$LOG_REL"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
+  l="$(proof_line regression "$3" 2026-10-04T14:10:00Z record/wave-01-fixture/floor2.log)"
+  f="${l#proved: }"; LOG_AT=2026-10-04T14:10:00Z proof_event "$2" ${f/ at=2026-10-04T14:10:00Z/}' _ "$REPO_ROOT/payload/scripts/lib" "$FR/$PLAN_REL" "$FR_C"
+seal_fixture "$FR/$PLAN_REL" "$FR/$LOG_REL"
+fixture_git "$FR" merge -q --no-ff -m "merge the fix" wave/01-fixture >/dev/null 2>&1
+run_close "$FR" run
+fr_rev() { sed -n 's/^Reviews: \(.*\)\. ADRs: .*/\1/p' "$FR/$CONT_REL" | awk -v RS='; ' -v q="$1" 'index($0, q " ") == 1 { sub(/\n$/, ""); print }'; }
+expect_eq "COVERED-1 the closed run's reading of a question answered by a landed fix row says covered, the failing reading and the row, and not fail (a question never failed keeps its result)" \
+  "0|adversarial piece covered — fail at ${FR_H:0:8} answered by T8 (w-adv)|evidence piece pass (w-read)" \
+  "$CO_RC|$(fr_rev "adversarial piece")|$(fr_rev "evidence piece")"
+
 section "§REF — wave-35 T10 (REQ-1 AC-1.7, D10): the facts judge reads the working branch's ref through the one reader; a branch that names no commit stays uncovered"
 # FIXTURE FIDELITY: each row takes away one thing a merged run takes away: the worktree, the branch, the SDLC-State key.
 # fails-when: the judge reads the checkout's head, or a ref other than the branch; a deleted branch reads covered;

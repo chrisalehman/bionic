@@ -978,6 +978,45 @@ co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the 
     BEGIN { n = split(ENVIRON["CO_HAVE"], h, "\n"); for (i = 1; i <= n; i++) if (h[i] != "") held[h[i]] = 1 }
     $1 == "debt:" && !(($2 "\t" $3) in held) { print }'
 }
+# co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
+# adopted, each finding of this run moved fixed, and each finding a born row answers.
+co_settled_ids() {
+  { bash "$CO_SCRIPTS/card.sh" inherited "$(co_requirements)" 2>/dev/null | awk -F'\t' '$1 == "closed" || $1 == "adopted" { split($2, f, /[ \t]+/); print f[2] }'
+    _proof_moved_fixed "$PLAN" 2>/dev/null | awk -F'\t' '{ print $2 }'
+    units_born_findings "$PLAN" 2>/dev/null | awk -F'\t' '{ print $3 }'
+  }
+}
+# co_unsettled <lines> -> the lines but each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
+co_unsettled() {
+  printf '%s\n' "$1" | CO_SET="$CO_SETTLED" awk '
+    BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
+    /^deferred:[ \t]/ { split($0, f, /[ \t]+/); if (f[2] in gone) next }
+    NF { print }'
+}
+# co_settle -> CO_SETTLED, and the deferred lines this run would write less the settled ones.
+co_settle() {
+  CO_SETTLED="$(co_settled_ids)"
+  CO_DEFER="$(co_unsettled "$CO_DEFER")"; CO_CARRIED="$(co_unsettled "$CO_CARRIED")"
+}
+# co_cont_settled <ids|strip> -> the ids of the settled `deferred:` lines under the continuation's unfenced ## Deferrals;
+# `strip` prints the file less those lines. Other text under the heading stays.
+co_cont_settled() {
+  CO_SET="$CO_SETTLED" CO_ASK="$1" awk '
+    BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
+    /^[[:space:]]*```/ { fence = !fence }
+    !fence && /^## / { sec = ($0 == "## Deferrals") }
+    sec && !fence && /^deferred:[ \t]/ { split($0, f, /[ \t]+/); if (f[2] in gone) { if (ENVIRON["CO_ASK"] == "ids") print f[2]; next } }
+    ENVIRON["CO_ASK"] == "strip" { print }' "$CONT"
+}
+co_cont_unsettle() {  # -> the settled lines dropped from $CONT; CO_DROPPED their ids, one a line
+  local tmp
+  CO_DROPPED="$(co_cont_settled ids)"
+  [ -n "$CO_DROPPED" ] || return 0
+  { bionic_need root.sh bionic_new && bionic_new "$CONT.close-out"; } || _co_refuse "could not drop the settled deferrals from $CONT"
+  tmp="$BIONIC_NEW"
+  { co_cont_settled strip >| "$tmp" && [ -s "$tmp" ] && mv "$tmp" "$CONT"; } 2>/dev/null \
+    || { rm -f "$tmp"; _co_refuse "could not drop the settled deferrals from the continuation at $CONT"; }
+}
 co_cont_has_heading() {  # <heading> -> 0 when the existing continuation carries it outside a code fence
   CO_HEAD="$1" awk '/^[[:space:]]*```/ { fence = !fence; next } !fence && $0 == ENVIRON["CO_HEAD"] { found = 1; exit }
        END { exit !found }' "$CONT" 2>/dev/null
@@ -1177,16 +1216,31 @@ co_task_count() {
   units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "dropped" { n++ } END { print n + 0 }'
 }
 
-# co_reviews_text -> `Reviews: <question> <scope> <result> (<reader>); …. ADRs: <cell>.`, each with its newest result.
+# co_reviews_text -> `Reviews: <question> <scope> <result> (<reader>); …. ADRs: <cell>.`, each with its newest result. A
+# failing result the judge reads covered (the close judged every fact at FACTS_HEAD) says what answered it, so the line
+# never prints `fail` over a question the judge reads covered.
 co_reviews_text() {
-  local revs adrs
-  revs="$(co_ask reader_q_reviews | awk -F'|' "$(proof_fact_awk)"'
+  local rows adrs revs="" lands="" k res rd hd q st ans
+  rows="$(co_ask reader_q_reviews | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
       k = PROOF_QUESTION " " PROOF_SCOPE
       if (!(k in res)) order[++n] = k
-      res[k] = PROOF_RESULT " (" PROOF_READER ")"
+      res[k] = PROOF_RESULT; rd[k] = PROOF_READER; hd[k] = PROOF_HEAD
     }
-    END { for (i = 1; i <= n; i++) printf "%s%s %s", (i > 1 ? "; " : ""), order[i], res[order[i]]; print "" }')"
+    END { for (i = 1; i <= n; i++) printf "%s\037%s\037%s\037%s\n", order[i], res[order[i]], rd[order[i]], hd[order[i]] }')"
+  case "$rows" in *$'\037'fail$'\037'*) [ "$FACTS_RC" -ne 0 ] || lands="$(facts_reviews "$PLAN" "$FACTS_HEAD" --landings 2>/dev/null)" ;; esac
+  while IFS=$'\037' read -r k res rd hd; do
+    [ -n "$k" ] || continue
+    if [ "$res" = fail ]; then
+      q="${k%% *}"; st=""; ans=""
+      while IFS=$'\t' read -r a _ b c; do [ "$a" != "$q" ] || { st="$b"; ans="$c"; }; done <<< "$lands"
+      if [ "$st" = covered ]; then
+        ans="$(printf '%s' "${ans#-}" | tr ',' '\n' | awk -F'@' '$1 != "-" && $1 != "" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+        res="covered — fail at ${hd:0:8}${ans:+ answered by $ans}"
+      fi
+    fi
+    revs="${revs:+$revs; }$k $res ($rd)"
+  done <<< "$rows"
   adrs="$(epic_adrs_cell 2>/dev/null)"
   case "$adrs" in ''|—) adrs="none shipped" ;; esac
   printf 'Reviews: %s. ADRs: %s.' "${revs:-none recorded}" "$adrs"
@@ -1320,9 +1374,13 @@ act_continuation_write() {
   co_heard; CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
   CO_CARRIED="$(co_carried)" \
     || _co_refuse "could not read the deferrals this run inherited (card.sh inherited) — no continuation written"
+  co_settle
   if [ -f "$CONT" ]; then
-    # An existing continuation keeps every byte; owed deferrals and sections are added to it.
+    # An existing continuation keeps every byte but the `deferred:` lines this run settled; owed deferrals and
+    # sections are added to it.
     CONT_LINE="$CONT_REL already written — left as it stands"
+    co_cont_unsettle
+    [ -z "$CO_DROPPED" ] || CONT_LINE="$CONT_LINE, less $(co_added_phrase "$CO_DROPPED") this run settled"
     if ! co_cont_has_deferrals; then
       { printf '\n'; co_deferrals_section; } >> "$CONT" 2>/dev/null \
         || _co_refuse "could not append the deferrals to the continuation at $CONT"
@@ -1935,12 +1993,15 @@ do_check() {
       CO_CARRIED="$(co_carried)" \
         || _co_refuse "could not read the deferrals this run inherited (card.sh inherited)"
       CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
+      co_settle
+      CK_DROP="$(co_cont_settled ids)"
       missing="$(co_cont_missing)"
       if [ -n "$missing" ]; then
         CK_LINE="continuation: $CONT_REL already written — run adds $(co_added_phrase "$missing") under ## Deferrals: $(co_added_ids "$missing")"
       else
         CK_LINE="continuation: $CONT_REL already written — left as it stands"
       fi
+      [ -z "$CK_DROP" ] || CK_LINE="$CK_LINE; run drops $(co_added_phrase "$CK_DROP") this run settled"
     fi
     co_cont_sections check
     say "$CK_LINE${CO_SEC_MSG:+; run also adds $CO_SEC_MSG}"

@@ -1148,7 +1148,7 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
     /^## / { s = ($0 == "## Inherited deferrals"); next }
     !s { next }
     /^adopted:[ \t]+[^ \t]+#[0-9]+[ \t]+as[ \t]+REQ-[0-9]+$/ { split($0, f, /[ \t]+/); print "adopted\t" f[2] "\t" $0; next }
-    /^again:[ \t]+[^ \t]+#[0-9]+$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
+    /^again:[ \t]+[^ \t]+#[0-9]+([ \t]+said=".+")?$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
     /^closed:[ \t]+[^ \t]+#[0-9]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0 }' "$1"
 }
 
@@ -1190,10 +1190,33 @@ _card_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-_card_inherit_refuse() {  # <the disposal line>
-  printf 'card.sh: step1 refused — a disposal names a deferral the newest continuation does not carry\n  %s\n' \
-    "$1" >&2
+_card_inherit_refuse() {  # <the line> [<why>]
+  printf 'card.sh: step1 refused — %s\n  %s\n' "${2:-a disposal names a deferral the newest continuation does not carry}" "$1" >&2
   exit 2
+}
+
+# A deferral whose `from=` is not the predecessor's own run was carried once already. Carrying it again takes the
+# person's words, held to a prompt they typed by `user_said`, the reader the verbs' check calls.
+_card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
+  local cont prev k l f id plan dl w
+  case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
+  cont="$(_card_inherit_from "$1")"
+  [ -n "$cont" ] || return 0
+  prev="${cont%/continuation.md}"; prev="${prev##*/}"
+  while IFS=$'\t' read -r k l; do
+    case "$k:$l" in open:deferred:*|again:deferred:*) ;; *) continue ;; esac
+    f="${l##* from=}"
+    [ "$f" != "$l" ] && f="${f%% *}" && [ "$f" != "$prev" ] || continue
+    id="${l#deferred: }"; id="${id%% *}"
+    if [ "$k" = open ]; then
+      _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it with the person's words (again: $id said=\"<their words>\")"
+    fi
+    dl="$(_card_disposals "$1" | awk -F'\t' -v id="$id" '$1 == "again" && $2 == id { print $3; exit }')"
+    case "$dl" in *' said="'*'"') w="${dl#*said=\"}"; w="${w%\"}" ;; *) w="" ;; esac
+    plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
+    [ -n "$w" ] && bionic_need said.sh user_said && user_said "$w" "$plan" && continue
+    _card_inherit_refuse "$l" "carried twice already (from=$f), and its again: carries no words the person typed: again: $id said=\"<their words>\", or fix it as REQ-<n>, or close it"
+  done <<< "$2"
 }
 
 _card_debt_refuse() {  # <the debt line>
@@ -1363,6 +1386,7 @@ _card_step1() {  # <citation path> <artifact path as given>
     debt:*) _card_debt_refuse "$l" ;;
     *) _card_inherit_refuse "$l" ;;
   esac
+  _card_twice "$2" "$inh"
   printf 'Step 1 · Requirements\n\n  Purpose\n'
   _card_fold_at 4 "$WCARD_GOAL"
   printf '\n'
@@ -1650,12 +1674,34 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_render_batch task
   printf '\n'
   _card_chain_block "$2"
+  _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
   printf '\n%s\n' "$CARD_Q_STEP3"
   printf 'show task <n> · explain <decision>\n'
+}
+
+_card_num() {  # <n> -> CARD_NUM: n with a comma before each group of three digits
+  local n="$1" o=""
+  while [ "${#n}" -gt 3 ]; do o=",${n: -3}$o"; n="${n%???}"; done
+  CARD_NUM="$n$o"
+}
+# The ` adds: <n>` and ` removes: <n>` tags of the task cells, summed against the room.
+_card_size() {  # <plan>
+  local row t v a=0 r=0 k=0 s room ra='(^|[[:space:]])adds:[[:space:]]*([0-9][0-9,]*)' rr='(^|[[:space:]])removes:[[:space:]]*([0-9][0-9,]*)'
+  for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do
+    _card_split "$row"; t="${CARD_CELLS[6]:-}"; s=0
+    [[ $t =~ $ra ]] && { v="${BASH_REMATCH[2]//,/}"; a=$((a + 10#$v)); s=1; }
+    [[ $t =~ $rr ]] && { v="${BASH_REMATCH[2]//,/}"; r=$((r + 10#$v)); s=1; }
+    k=$((k + s))
+  done
+  room="$(_card_size_room "$1")" || room=0
+  _card_num "${room%% *}"; room="$CARD_NUM"
+  v=$((a - r)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
+  _card_num "$a"; a="$CARD_NUM"; _card_num "$r"
+  printf '\n  Size\n    rows +%s -%s · net %s · room %s · %s of %s rows state a size\n' "$a" "$CARD_NUM" "$v" "$room" "$k" "${#WCARD_TROW[@]}"
 }
 
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
@@ -1801,6 +1847,15 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
     case "$s" in ''|*[!0-9]*) exit 1 ;; esac
     [ "$1" -lt "$s" ] )
+}
+
+# The room: the first number in the words of the latest size-room approval, then who gave them; 0 with none. The
+# card and tests/lib/release-check.sh both read it here, so they read one room.
+_card_size_room() {  # <plan> -> `<n> <who>`; 2 when the log cannot be read
+  proof_facts_at "$1" || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
+    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
 }
 
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
@@ -2872,6 +2927,7 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
 case "$1" in
+  size-room) _card_size_room "${2:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0
