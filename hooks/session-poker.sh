@@ -149,6 +149,8 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift   end the open order: an order: lifted line with the time and its words"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
+  die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand around the tool: one hand event naming the act and the reason in the bound run's log, which the hands list and the release card carry"
+  die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   the person's word that the bound run ends: one hand event and one abandon line naming the words, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from '<their words>' [<commit>]   the person's word that the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log, naming the words and who typed them"
   die "  bash ${HOOK_DIR}/session-poker.sh reviews-part <id>   the integrate row's render, before its push and pull request: the release entry's ### The reviews from the plan's review and waiver lines, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh publish   the bound run's pull request, on the release approval at the working head and nothing else: the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; at a head already published it does nothing, at a new head it pushes and keeps the request; a failed push or request exits 4 with the cause and opens an ask for the user"
@@ -461,6 +463,17 @@ case "$VERB" in
       *) false ;;
     esac || usage "approve: '$1' is not an approval name: a letter or a digit, then letters, digits, '.', '_' or '-'; or copy:<12-hex>."
     AP_NAME="$1"; AP_REPLY="$2"; AP_WHY="${3:-}"
+    ;;
+  bypass)
+    [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
+      || usage "bypass takes what was done and its reason: bypass '<what was done>' --why '<reason>'."
+    case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "bypass takes one line, without a '|'." ;; esac
+    BY_ACT="$1"; BY_WHY="$3"
+    ;;
+  end)
+    [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "end takes one argument: the person's words, quoted, as they typed them."
+    case "$1" in *$'\n'*|*$'\r'*|*'|'*) usage "end takes the words as one line, without a '|'." ;; esac
+    EN_WORDS="$1"
     ;;
   # Their words, then optionally the commit, the working head when none.
   check-from)
@@ -1679,6 +1692,8 @@ case "$VERB" in
   release-approval) poker_verb_release_approval "$@" ;;
   approve) poker_verb_approve "$@" ;;
   check-from) poker_verb_check_from ;;
+  bypass) poker_verb_bypass ;;
+  end) poker_verb_end ;;
   order) poker_verb_order "$@" ;;
   proof-add) poker_verb_proof_add "$@" ;;
   waive) poker_verb_waive "$@" ;;

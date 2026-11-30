@@ -37,6 +37,7 @@
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
 #   §CARD-VOUCH  an approval vouches the plan its card drew, and refuses one changed since.
 #   §AFTER    a later change is caught.
+#   §END      end '<words>' ends a bound open run on words the person typed, and refuses words nobody typed.
 #   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 # Every world is a real `git init`, with a real linked worktree where one is named.
@@ -505,6 +506,23 @@ at3; eval "$ED"; card; poke approve plan approved; gate "git commit -m x"
 expect_eq "a plan the shell wrote, carded and approved: the commit check reads it clean" "0|clean|$OWED" "$PRC|$(seal_verify "$GP")|$GLINE"
 section "AFTER"
 eval "$ED"; expect_eq "changed after its approval" "changed what=plan how=changed" "$(seal_verify "$GP")"
+
+section "END"
+# fails-when: `end` skips the typed-words check, so words nobody typed end the run; or it writes no hand line, so the hands list never shows the end.
+en_state() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$GP" step | sed -n 's/^state=//p'; }
+en_n() { /usr/bin/grep -c "$1" "$GL"; }
+world 5; typed "$SID" 'stop this run here'
+expect_eq "END-0 precondition: the bound run reads open" open "$(en_state)"
+poke end 'words nobody typed here'
+expect_eq "END-1 words nobody typed: exit 1, the run stays open, nothing is written" "1|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
+poke end 'stop this run here'
+expect_eq "END-2 words the person typed: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
+expect_eq "END-3 one abandon line and one hand line, each carrying the words" "1|1" \
+  "$(en_n '|ev=abandon|.*said=stop this run here')|$(en_n '|ev=hand|what=end|.*why=stop this run here')"
+poke end 'stop this run here'
+expect_eq "END-4 a run already ended: exit 1, nothing more written" "1|1|1" "$PRC|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
+world 5; typed "$SID" 'stop this run here'; poke end '  '
+expect_eq "END-5 blank words are the usage error (exit 2) and the run stays open" "2|open" "$PRC|$(en_state)"
 
 section "HONEST"
 CO="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; . "$(dirname "$0")/lib/regression-fixture.sh"

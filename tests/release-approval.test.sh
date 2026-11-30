@@ -897,6 +897,20 @@ expect_eq "HANDHOLDS-3b …and the report's ends line runs to now, printing the 
 expect_eq "HANDHOLDS-3c …the page's line stays one entry: it opens once" "1" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^hand-holds: ')"
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md
 
+section "§HANDS: bypass declares an act taken by hand with what and why, as one hand event the run's hands list reads (AC-11.6)"
+# fails-when: bypass writes its line around line_hand_event, so a call with no reason writes one; or the line is not on the hands list.
+fc_plan "$FC_GOOD"
+hs_n() { /usr/bin/grep -c '|ev=hand|what=bypass|' "$FC_REC/run.log"; }
+hs_list() { bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" hands | /usr/bin/grep '|what=bypass|'; }
+poke "$RFC" bypass 'merged by hand' --why 'gh down'
+expect_eq "HANDS-1 bypass with its act and its reason exits 0 and writes one line" "0|1" "$RC|$(hs_n)"
+expect_contains "HANDS-2 the hands list holds the line, naming the act" "|act=merged by hand|" "$(hs_list)"
+expect_contains "HANDS-2b …and the reason" "|why=gh down|" "$(hs_list)"
+poke "$RFC" bypass 'merged again by hand'
+expect_eq "HANDS-3 no --why is the usage error (exit 2) and writes nothing" "2|1" "$RC|$(hs_n)"
+poke "$RFC" bypass 'merged again by hand' --why '  '
+expect_eq "HANDS-4 a blank reason is the usage error (exit 2) and writes nothing" "2|1" "$RC|$(hs_n)"
+
 section "§RATIO: the card prints the release check's test-ratio line once, among the facts it states about the head"
 # fails-when: the page lacks the check's line, prints it twice, differs from the check's output at the same head, or prints a number when no check has run.
 RT_LIST="$TMPROOT/rt-names.list"; printf 'zq-ratio-entry-4417\n' > "$RT_LIST"
