@@ -1063,7 +1063,8 @@ section "§TICK-LANDS: the tick lands a record row on the registration its kind 
 # A record row has no tree and no ready: the tick lands it (`record_row_land`) once its checks pass, a row that owes a
 # registration landing on it, never on its file; each reason a row waits is told once.
 # fails-when: a row lands on its file alone, a landing writes a cell or a step line, a reason is told at every tick,
-# a refusal names no fix, or a row that waits on a landed row stays unready.
+# a refusal names no fix, or a row that waits on a landed row stays unready. The reviews sit at the regression's step,
+# after it, so they wait on no planned run and the tick tells their registration at once.
 # The tick prints only from its exit trap, so a tick the watchdog kills at the bound prints nothing: the sections that
 # tick a run use the wide bound.
 TL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -1072,12 +1073,12 @@ git -C "$TL" config user.name "Dana Fixture"
 TL_RD="record/wave-01-fixture"; TL_D=".bionic/docs/$TL_RD"
 TL_P="$(vc_plan "$TL" \
   "| T20 | 4 | build | the build the record rows read | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
-  "| T21 | 6 | review | the evidence review · questions: evidence | — | — | 30 | REQ-1 | $TL_D/r21.md | pending | approval:plan | $TL_D/r21.md |" \
   "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TL_D/t22.md | pending | approval:plan | $TL_D/t22.md |" \
+  "| T21 | 5 | review | the evidence review · questions: evidence | — | — | 30 | REQ-1 | $TL_D/r21.md | pending | approval:plan | $TL_D/r21.md |" \
   "| T23 | 5 | verify | the walk | — | — | 30 | REQ-1 | $TL_D/walk.md | pending | approval:plan | $TL_D/walk.md |" \
   "| T24 | 5 | verify | a walk naming two records | — | — | 30 | REQ-1 | $TL_D/r24a.md, $TL_D/r24b.md | pending | approval:plan | — |" \
   "| T25 | 4 | build | the work after the regression | implementor | T22 | 30 | REQ-1 | $TL_D/z.md | pending | approval:plan | — |" \
-  "| T26 | 6 | review | the review (a\\|b) · questions: structure | — | — | 30 | REQ-1 | $TL_D/none.md | pending | approval:plan | $TL_D/r26.md |")"
+  "| T26 | 5 | review | the review (a\\|b) · questions: structure | — | — | 30 | REQ-1 | $TL_D/none.md | pending | approval:plan | $TL_D/r26.md |")"
 vc_15 "$TL" "$TL_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TL" rev-parse main)/" "$TL_P" > "$TL_P.t" && mv "$TL_P.t" "$TL_P"
 ( cd "$TL" && git add -f "$TL_P" && git commit -qm base ) >/dev/null 2>&1; TL_H="$(s57_commit "$TL" lib/y.sh 'the build the record rows read')"; new_roster "$TL"
 tl_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$TL_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
@@ -1266,7 +1267,7 @@ POKE_BOUND="$VT_BOUND_WAS"
 
 section "§DUE: the tick starts no whole run; it names a planned run due, and the verb starts it detached"
 # The tick prints `DUE <row> at <h8>` for a point in the ready set with no proof and starts nothing.
-# `regression-run --detach --point <row>` starts it as roster object `point-<row>@<h8>` and returns; the detached side
+# `regression-run --detach --for <row>` starts it as roster object `point-<row>@<h8>` and returns; the detached side
 # runs the verb and proof-add point, and the next tick lands the row on that proof. The foreground verb books its own
 # whole request and refuses a second beside it. The runner is the worktree's committed tests/run.sh stub: it holds while
 # a hold file stands, else reports a green whole run.
@@ -1319,15 +1320,15 @@ awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
 forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-2 AC-1.2 the ready point is named once, with its head and the verb that starts it, and nothing starts" \
-  "poker: DUE T11 at ${ST_H1:0:8} — a planned whole run is due: start it: bash $(cd "${POKER%/*}" && pwd)/session-poker.sh regression-run --detach --point T11||" \
+  "poker: DUE T11 at ${ST_H1:0:8} — a planned whole run is due: start it: bash $(cd "${POKER%/*}" && pwd)/session-poker.sh regression-run --detach --for T11||" \
   "$(st_due)|$(st_started)|$(st_objects "point-T11@${ST_H1:0:8}")"
 
-poke "$RST" regression-run --starter tick --point T11
+poke "$RST" regression-run --starter tick --for T11
 expect_eq "DUE-3 the tick is no starter: --starter tick is a usage error (exit 2) naming the two" "2|yes" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'orchestrator or person' && echo yes)"
 
 : > "$ST_CTL/hold"
-poke "$RST" regression-run --detach --point T11
+poke "$RST" regression-run --detach --for T11
 ST_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^poker: regression-run started point-T11@[0-9a-f]* (log \(.*\))$/\1/p')"
 expect_eq "DUE-4 regression-run --detach starts the point's run as point-T11@<h8> and exits 0" "0|yes" "$RC|${ST_LOG:+yes}"
 [ -n "$ST_LOG" ] || printf '      the verb said: %s\n' "$OUT"
@@ -1335,7 +1336,7 @@ expect_contains "DUE-4b …the object is a run row whose one suite is run.sh, so
   "|status=run|" "$(st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep '|suites_allowed=run.sh|' | head -n 1)"
 expect_true "DUE-4c …booked.sh marks the run on it (run_pid=)" st_until 20 eval 'st_objects "point-T11@${ST_H1:0:8}" | /usr/bin/grep -q "|run_pid="'
 expect_true "DUE-4d …and the verb did not wait on it: the run is still held" test ! -e "$ST_LOG.rc"
-poke "$RST" regression-run --detach --point T11
+poke "$RST" regression-run --detach --for T11
 expect_eq "DUE-5 a second --detach beside the live run is refused (exit 1), and the roster still names one run" "1|yes|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^poker: REFUSED — .* running' && echo yes)|$(st_objects "point-T11@${ST_H1:0:8}" | tr '|' '\n' | /usr/bin/grep '^run_log=' | sort -u | awk 'END { print NR + 0 }')"
 rm -f "$ST_CTL/hold"
@@ -1343,7 +1344,7 @@ expect_true "DUE-6-pre the detached run ends once the runner is let go" st_until
 expect_eq "DUE-6 its proof is the point's own kind at the head it ran, recorded by the detached side's proof-add" "1" \
   "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 .*point=T11" || :)"
 [ "$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$ST_H1 " || :)" = 1 ] || sed -n '1,40p' "$ST_LOG"
-expect_contains "DUE-6b …from a run whose run line names the orchestrator as its starter" "|starter=orchestrator|" \
+expect_contains "DUE-6b AC-2.4 …from a run whose run line names the orchestrator as its starter and the point it answers" "|starter=orchestrator|answers=T11|" \
   "$(/usr/bin/grep -F "|ev=run|log=record/wave-01-fixture/point-run-T11-$ST_H1.log|" "$(st_rec)" | tail -n 1)"
 forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-7 the next tick lands the point on its proof, once, and names it due no more" "1||" \
@@ -1352,11 +1353,11 @@ expect_contains "DUE-7b …its landing line said" "poker: LANDED T11 — " "$(pr
 
 st_beside() {
   rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
-  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" regression-run ) > "$TMPROOT/st-rr.out" 2>&1 &
+  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" regression-run --starter person --reason 'the person asked' ) > "$TMPROOT/st-rr.out" 2>&1 &
   ST_RR=$!
   expect_true "$1-pre the verb's command is running, held" st_until 30 test -e "$ST_CTL/ran"
   expect_true "$1 AC-19.1 the gate holds an open whole request for the checkout while it runs" st_open
-  poke "$RST" regression-run
+  poke "$RST" regression-run --starter person --reason 'the person asked'
   expect_eq "$1b AC-19.1 …and a second regression-run beside it is refused (exit 1), naming the open whole request" "1|yes" \
     "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'open whole request' && echo yes)"
   rm -f "$ST_CTL/hold"; wait "$ST_RR"

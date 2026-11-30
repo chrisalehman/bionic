@@ -84,11 +84,14 @@ expect_eq "GO-rigor-1 a text carrying rigor-floor: is refused, naming rigor-mini
 expect_eq "GO-rigor-1b …rigor-minimum: beside it is kept" "kept|" "$(gone alias_gone_text rigor-key "$(printf 'x: 1\nrigor-minimum: double\n')")"
 expect_eq "GO-silent-1 the refusals say it once, in their sentence: nothing reaches stderr" "" "$(al_err)"
 
+# rr_whole <plan>: the plan names its whole run, T6, which regression-run --for answers.
+rr_whole() { awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T6 | 5 | test | the whole run | — | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T6.md | — | — | — |" }' "$1" > "$1.t" && mv "$1.t" "$1"; }
+
 section "§GONE-VERB: floor-run, floor: and proof-add floor are refused by the real verb, naming the new spelling; regression-run, regression-command: and proof-add regression beside each work"
 # A plan bound to this session, its branch in a linked worktree one commit ahead, and a declared command that is a stub printing a runner's verdict.
 AV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RAV="$(make_repo gone-verbs)"; ( cd "$RAV" && git commit -q --allow-empty -m init )
-PAV="$(s42_plan "$RAV" 4)"
+PAV="$(s42_plan "$RAV" 4)"; rr_whole "$PAV"
 ( cd "$RAV" && git worktree add -q -b wave/01-fixture "$RAV/.worktrees/01-fixture" \
   && git -C "$RAV/.worktrees/01-fixture" commit -q --allow-empty -m "wave work" ) >/dev/null 2>&1
 AV_W="$(git -C "$RAV/.worktrees/01-fixture" rev-parse HEAD 2>/dev/null)"
@@ -99,7 +102,7 @@ av_logs() { ls "$AV_REC"/regression-run-*.log "$AV_REC"/floor-run-*.log 2>/dev/n
 expect_regex "GV-0 precondition: the working head is a 40-hex commit" '^[0-9a-f]{40}$' "$AV_W"
 
 printf 'regression-command: bash %s\n' "$AV_STUB" > "$RAV/.bionic/config.yaml"
-poke "$RAV" regression-run
+poke "$RAV" regression-run --for T6
 expect_eq "GV-1 regression-run runs the declared regression-command: (exit 0)" "0" "$RC"
 expect_true "GV-1b …and writes its log as regression-run-<head>.log" test -f "$AV_REC/regression-run-$AV_W.log"
 expect_eq "GV-1c …and prints no word about a spelling" "0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c -e 'deprecated' -e ' is gone' | tr -d ' ')"
@@ -113,16 +116,16 @@ poke "$RAV" proof-add regression "record/wave-01-fixture/regression-run-$AV_W.lo
 expect_eq "GV-3d proof-add regression citing the same log works (exit 0)" "0" "$RC"
 
 printf 'floor: bash %s\n' "$AV_STUB" > "$RAV/.bionic/config.yaml"
-poke "$RAV" regression-run
+poke "$RAV" regression-run --for T6
 expect_eq "GV-4 regression-run with only the old floor: key is refused (exit 1)" "1" "$RC"
 expect_contains "GV-4b …the refusal names the new key" "floor: is gone; write regression-command:" "$OUT"
 expect_eq "GV-4c …and nothing ran: still the one log" "1" "$(av_logs)"
 printf 'floor: bash %s\nregression-command: bash %s\n' "$AV_STUB" "$AV_STUB" > "$RAV/.bionic/config.yaml"
-poke "$RAV" regression-run
+poke "$RAV" regression-run --for T6
 expect_eq "GV-4d …and with both keys written the old one is refused all the same (exit 1)" "1|1" "$RC|$(av_logs)"
 expect_contains "GV-4e …naming the new key" "floor: is gone; write regression-command:" "$OUT"
 printf 'regression-command: bash %s\n' "$AV_STUB" > "$RAV/.bionic/config.yaml"
-poke "$RAV" regression-run
+poke "$RAV" regression-run --for T6
 expect_eq "GV-4f the new key alone runs again (the refusals above were the old key's, not the verb's): second log, exit 0" "0|2" "$RC|$(av_logs)"
 POKE_BOUND="$AV_BOUND_WAS"
 
@@ -151,9 +154,10 @@ RGL="$(make_repo gone-log)"; ( cd "$RGL" && git commit -q --allow-empty -m init 
 GL_SEEN="$TMPROOT/gl-seen"
 mkdir -p "$RGL/tests"
 printf '#!/bin/bash\nprintf "ran\\n" >> "%s"\nprintf "head=x dirty=0\\nGating: 1 passed, 0 failed\\n"\n' "$GL_SEEN" > "$RGL/tests/run.sh"
+printf 'printf "a.test.sh\\t3\\n" >> "$BIONIC_TEST_TIMING"\n' >> "$RGL/tests/run.sh"   # the runner's one seconds row, to the file the verb names
 printf '#!/bin/bash\nexit 0\n' > "$RGL/tests/a.test.sh"
 ( cd "$RGL" && git add tests && git commit -qm suites ) >/dev/null 2>&1
-PGL="$(s42_plan "$RGL" 4)"; GL_REC="$RGL/.bionic/docs/record/wave-01-fixture"
+PGL="$(s42_plan "$RGL" 4)"; rr_whole "$PGL"; GL_REC="$RGL/.bionic/docs/record/wave-01-fixture"
 printf 'run/v1|ev=published|row=T2|at=2026-10-04T00:30:00Z\n' >> "$GL_REC/run.log"   # the build rows landed: a whole read waits on none open
 seal_fixture "$PGL" "$GL_REC/run.log"
 ( cd "$RGL" && git worktree add -q -b wave/01-fixture "$RGL/.worktrees/01-fixture" \
@@ -162,16 +166,23 @@ GL_W="$(git -C "$RGL/.worktrees/01-fixture" rev-parse HEAD 2>/dev/null)"
 gl_ran() { [ -f "$GL_SEEN" ] && awk 'END { print NR + 0 }' "$GL_SEEN" || echo 0; }
 expect_regex "GL-0 precondition: the working head is a 40-hex commit" '^[0-9a-f]{40}$' "$GL_W"
 printf 'head=%s dirty=0\ncommand: tests/run.sh\nGating: 1 passed, 0 failed\nrc=0\n' "$GL_W" > "$GL_REC/regression-run-$GL_W.log"
-poke "$RGL" regression-run
+poke "$RGL" regression-run --for T6
 expect_eq "GL-1 a whole-run log under the new name at the head refuses another run: exit 1, and the stub never ran" "1|0" "$RC|$(gl_ran)"
 rm -f "$GL_REC/regression-run-$GL_W.log"
 printf 'head=%s dirty=0\ncommand: tests/run.sh\nGating: 1 passed, 0 failed\nrc=0\n' "$GL_W" > "$GL_REC/floor-run-$GL_W.log"
-poke "$RGL" regression-run
+poke "$RGL" regression-run --for T6
 expect_eq "GL-2 the same log under the 1.20.0 name is not read: the whole run goes (exit 0), the stub ran once" "0|1" "$RC|$(gl_ran)"
 expect_true "GL-2b …and wrote its log under the new name" test -f "$GL_REC/regression-run-$GL_W.log"
+expect_eq "GL-2c …and kept the runner's seconds row beside the log, one row for the suite" "a.test.sh	3" "$(cat "$GL_REC/regression-run-$GL_W.sec" 2>/dev/null)"
 rm -f "$GL_REC/floor-run-$GL_W.log"
-poke "$RGL" regression-run
+poke "$RGL" regression-run --for T6
 expect_eq "GL-3 the verb's own log refuses the next run at that head: exit 1, the stub still ran once" "1|1" "$RC|$(gl_ran)"
+# A run whose runner wrote no row (a stub with no timing line) at the next head leaves no seconds file.
+printf '#!/bin/bash\nprintf "Gating: 1 passed, 0 failed\\n"\n' > "$RGL/.worktrees/01-fixture/tests/run.sh"
+( cd "$RGL/.worktrees/01-fixture" && git commit -qam "no rows" ) >/dev/null 2>&1
+GL_W2="$(git -C "$RGL/.worktrees/01-fixture" rev-parse HEAD 2>/dev/null)"
+poke "$RGL" regression-run --for T6
+expect_eq "GL-4 a runner that wrote no seconds row leaves no .sec: the run went, its log is there, no .sec" "0|yes|no" "$RC|$([ -f "$GL_REC/regression-run-$GL_W2.log" ] && echo yes)|$([ -e "$GL_REC/regression-run-$GL_W2.sec" ] && echo yes || echo no)"
 POKE_BOUND="$GL_BOUND_WAS"
 
 
