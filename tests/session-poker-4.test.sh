@@ -1494,4 +1494,34 @@ expect_eq "BR-6 AC-19.2 a whole run's red bisected to T2 backs a born row whose 
   "$BR_RC|$(/usr/bin/grep -c "|ev=born|row=T8|reason=regression e.test.sh|finding=landing@${BR_C1:0:12}|rows=T2|" "$BR_DIR/run.log")|$RC|$(/usr/bin/grep -c "|ev=born|row=T9|reason=regression f.test.sh|finding=standing@${BR_C2:0:12}|" "$BR_DIR/run.log")"
 POKE_BOUND="$BR_BOUND_WAS"
 
+section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, counted and never promoted; each refusal of the add names a verb that dispatches"
+# fails-when: the policy guard ignores --judged (JG-2), the judged row is not counted (JG-3), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
+JG_WAS="$POKE_BOUND"; POKE_BOUND=180
+RJG="$(make_repo judged)"; ( cd "$RJG" && git commit -q --allow-empty -m init )
+PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="record/wave-01-fixture/rev.md"
+mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\n' \
+  "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
+awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
+sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
+jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
+jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
+jg_add T6 1
+expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move to fix: refused (exit 1), unborn" "1|0" "$RC|$(jg_born '|ev=born|row=T6|')"
+poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
+expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
+  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|at=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
+jg_add T7 2; poke "$RJG" task-add T7 --born "$JG_REC#2" --judged 'another'
+expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row is refused (exit 1) at 1 of cap 1" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'are counted (0 exempt under fix-policy: S1,S2-on)')"
+# Every verb a refusal of the add names, found after `anyway: `, `then ` or `; or ` and before its operand, or after the poker's own path.
+JG_VERBS="$(awk '/poker_verb_task_add\(\)/ { on = 1 } on && index($0, "die \"task-add refused") { s = $0
+  while (match(s, /(anyway: |then |; or )[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(anyway: |then |; or |session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
+  "${BIONIC_HOOKS_DIR}/poker/plan.sh" | sort -u | paste -sd, -)"
+expect_contains "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" "finding-move,proof-add,task-add" "$JG_VERBS"
+JG_UNKNOWN=""
+for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
+expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
+POKE_BOUND="$JG_WAS"
+
 finish

@@ -237,4 +237,21 @@ expect_eq "CARRY-mut7 the doctored run still closes, and the hand-written contin
   "$CARRY_MRC|$(carry_section "$PR/$CONT_REL")"
 rm -rf "$CARRY_MUT"
 
+# A line this run settled is written forward by no one: the requirements closed it, or a finding of the run moved fixed.
+PS="$(mk_fixture carry19)"; advance_to "$PS" 8
+carry_prev "$PS"
+carry_req "$PS" "closed: $CARRY_PR#4 fixed in passing" "adopted: $CARRY_PR#3 as REQ-1"
+carry_plant "$PS" "deferred: $CARRY_REC#1 S2 off \"this run's own\""
+printf 'run/v1|ev=finding|ref=%s#1|to=fixed|row=T4|by=orchestrator|at=2026-10-04T13:00:00Z\n' "$CARRY_REC" >> "$PS/$LOG_REL"
+seal_fixture "$PS/$PLAN_REL" "$PS/$LOG_REL"
+mkdir -p "$PS/${CONT_REL%/*}"
+printf '# continuation — hand written\n\n## Deferrals\n\nconsolidation: kept as written\n%s\n%s\n%s\n' "$CARRY_P4" "$CARRY_OWN" "$CARRY_P2" > "$PS/$CONT_REL"
+run_close "$PS" check
+expect_contains "CARRY-30 check names the two lines run drops: the one the requirements closed and the one this run fixed" "run drops 2 deferred lines" "$CO_OUT"
+run_close "$PS" run
+expect_eq "CARRY-31 run drops both from the section a first attempt wrote: the text there and the unsettled lines stay, the unruled one carried once" \
+  "0|consolidation: kept as written
+$CARRY_P2
+$CARRY_P1" "$CO_RC|$(carry_section "$PS/$CONT_REL")"
+
 finish
