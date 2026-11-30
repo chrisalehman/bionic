@@ -71,6 +71,7 @@ door_run "$DC" bash -c '. "$1/units.sh" 2>/dev/null && [ -z "$(units_validate "$
 seal_fixture "$DC_PLAN"
 expect_eq "(c1) the person's edit moves the release row to step 7, judged by the table check" "0" "$DOOR_RC"
 awk '{ L[NR] = $0 } /^\| T[0-9]/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) printf "%s\n%s\n", "| T3 | 5 | test | the regression. The whole suite runs once. | — | 10 | REQ-1 | .bionic/docs/record/wave-x/T3.md | — |", "| T4 | 8 | integrate | merge into main. The run reaches main by its merge. | approval:merge | 10 | REQ-1 | — | — |" } }' "$DC_PLAN" > "$DC_PLAN.t" && mv "$DC_PLAN.t" "$DC_PLAN"
+printf '\n## %s\n\ncause: the run owes it · removed by: the row\n' 'T3 — the regression' 'T4 — merge into main' >> "$DC_PLAN"
 seal_fixture "$DC_PLAN"
 dc_verb "(c2) the orchestrator's edit adds the regression row at step 5, and task-add records its birth" task-add T3
 dc_verb "(c3) …and the integrate row that waits on the merge approval" task-add T4
