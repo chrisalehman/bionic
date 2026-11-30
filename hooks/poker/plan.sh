@@ -2166,8 +2166,9 @@ RR_AGAINST_EOF
     case "$RP_TEXT" in
       *$'\n'*|*$'\r'*) die "REFUSED — a reply is one line, and this one carries a line break; the plan is unchanged."; exit 1 ;;
     esac
-    if ! bionic_need said.sh user_said || ! bionic_need proof.sh proof_branch_head; then
-      die "REFUSED — the reply is read through lib/said.sh and lib/proof.sh, which cannot be loaded from $BIONIC_LIB; the plan is unchanged."
+    said_load || exit 2
+    if ! bionic_need proof.sh proof_branch_head; then
+      die "REFUSED — the reply is read through lib/proof.sh, which cannot be loaded from $BIONIC_LIB; the plan is unchanged."
       exit 2
     fi
     plan_verb_open reply
@@ -2209,14 +2210,8 @@ RR_AGAINST_EOF
     done <<< "$RP_TABLE"
     # A short reply such as "all default", too short for the rule (rc 3), is asked again with the instant the card's
     # header names: typed after the card was drawn, the words are theirs on it.
-    user_said "$RP_TEXT" "$PV_PLAN"; RP_SAID=$?
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
-    case "$RP_AFTER" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) RP_AFTER="" ;; esac
-    [ "$RP_SAID" -ne 3 ] || [ -z "$RP_AFTER" ] || { user_said "$RP_TEXT" "$PV_PLAN" "$RP_AFTER"; RP_SAID=$?; }
-    if [ "$RP_SAID" -ne 0 ]; then
-      said_refuse "$RP_SAID" "$(said_fold "$RP_TEXT")" "a reply to the release approval card"
-      exit 1
-    fi
+    said_check --short-after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
     RP_DONE=0; RP_HELD=0
     while IFS= read -r RP_L; do
       [ -n "$RP_L" ] || continue
@@ -2283,7 +2278,8 @@ RP_TABLE
     exit 0
   }
 
-  # order '<words>' records the user's order every suite obeys; `order lift` ends the open one. With a bound open run
+  # order '<words>' records the user's order every suite obeys; `order lift '<words>'` ends the open one. Both hold
+  # their words to `said_check`, so only words the user typed give or lift an order. With a bound open run
   # each is one order event (`proof_order_event`: act=given or lifted, said=<words>, a lift's the ended order's), the
   # plan unchanged. With no run bound it is one line of record/orders.log under the docs root:
   #
@@ -2294,7 +2290,8 @@ RP_TABLE
   # order replaces the open one.
   #
   # REFUSED (1), nothing written: words holding a line break, or a `|` in a bound run, a lift with no open order, the
-  # log a link. (2): the order reader or writer cannot be loaded, or the order cannot be written.
+  # log a link, words no prompt the user typed holds. (2): the order reader or writer, or lib/said.sh, cannot be
+  # loaded, or the order cannot be written.
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
@@ -2332,6 +2329,7 @@ RP_TABLE
     else
       line="order: given $(iso_now) \"$OR_WORDS\""
     fi
+    said_check "$OR_SAID" "$plan" "$([ -n "$OR_LIFT" ] && echo "lifting an order" || echo "an order")" || exit $?
     if [ "$mode" = log ]; then
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
       [ -d "$root/.bionic" ] || { mkdir -p "$root/.bionic" 2>/dev/null && printf '*\n' > "$root/.bionic/.gitignore"; }
@@ -2360,14 +2358,15 @@ RP_TABLE
   # `judge`: `head=` (the working head unless given), `by=` and `session=`, and the words, held to `user_said`, so no
   # agent moves the judge alone. A commit the working head does not hold is refused.
   poker_verb_check_from() {
-    local head jc who rc
+    local head jc who
     ! declare -F poker_one_line >/dev/null 2>&1 || CF_WORDS="$(poker_one_line "$CF_WORDS")"
     plan_verb_value_ok "$CF_WORDS" || { die "REFUSED — the words are one field of the run's log, and they carry a line break, a tab or a '|'; nothing was written. run again: session-poker.sh check-from '<their words, on one line, with no |>'"; exit 1; }
     plan_verb_open check-from
-    if ! bionic_need proof.sh proof_approval_event || ! bionic_need said.sh user_said; then
-      die "REFUSED — lib/proof.sh or lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. needs: the person — the plugin's lib/ restored; then run again: session-poker.sh check-from '<their words>'"
+    if ! bionic_need proof.sh proof_approval_event; then
+      die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing was written. needs: the person — the plugin's lib/ restored; then run again: session-poker.sh check-from '<their words>'"
       exit 2
     fi
+    said_load || exit 2
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     jc="$head"; [ -z "$CF_AT" ] || jc="$(git -C "$PV_REPO" rev-parse --verify -q "${CF_AT}^{commit}" 2>/dev/null)" || jc=""
     if [ -z "$head" ] || [ -z "$jc" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$jc" "$head" 2>/dev/null; then
@@ -2379,8 +2378,7 @@ RP_TABLE
       die "REFUSED — the project has no usable git user name to record as the one whose word moved the judge; nothing was written. Fix: git config user.name '<name>'."
       exit 1
     fi
-    user_said "$CF_WORDS" "$PV_PLAN"; rc=$?
-    [ "$rc" -eq 0 ] || { said_refuse "$rc" "$(said_fold "$CF_WORDS")" "moving the judge"; exit 1; }
+    said_check "$CF_WORDS" "$PV_PLAN" "moving the judge" || exit 1
     if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "said=$(said_fold "$CF_WORDS")" "session=$SAID_SESSION"; then
       die "REFUSED — the judge event could not be appended to the run's log of $PV_PLAN; the judge is unchanged. run again: session-poker.sh check-from '<their words>'"
       exit 2
