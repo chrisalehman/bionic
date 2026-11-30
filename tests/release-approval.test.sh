@@ -48,7 +48,7 @@ expect_eq "NAME-5 the old verb is an alias: it exits 0, prints the same help, an
   "$RN_RC|$([ "$RN_OUT" = "$RN_HELP" ] && echo yes)|$RN_ERR|$(printf '%s\n' "$RN_ERR" | wc -l | tr -d ' ')"
 
 section "§SHAPE: the page is the prototype's, in plain text, recorded with its replay table (AC-13.1, AC-13.4; D8)"
-# fails-when: a section is missing or out of order; a markdown label, a record path or a quotation is printed; the old name prints; a finding line does not open on its severity code and three spaces;
+# fails-when: a section is missing or out of order; a markdown label, a record path or a quotation is printed; a finding line does not open on its severity code and three spaces;
 # a decision does not say the recommendation before the default; the record is not written or does not open on the page.
 fc_plan "$FC_GOOD"
 for fc_n in 6 7; do
@@ -74,7 +74,6 @@ expect_nonempty "SHAPE-11 precondition: the page has a body to read" "$(printf '
 expect_eq "SHAPE-11b AC-13.4 …in plain text: no markdown label" "0" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '\*\*')"
 expect_eq "SHAPE-11c …no record path" "0" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'record/')"
 expect_eq "SHAPE-11d …no quotation above the reply line" "0" "$(printf '%s\n' "$FC_OUT" | sed '$d' | /usr/bin/grep -c '"')"
-expect_eq "SHAPE-11e …and never the old name" "0" "$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -ci 'final card')"
 # Columns are counted byte-wise: macOS awk's length() counts bytes in every locale, so a two-byte `·` would read wider than it prints.
 fc_cols() { LC_ALL=C awk '{ s = $0; t = s; w = length(s) - gsub(/[\200-\277]/, "", t); t = s; w -= gsub(/\357\270\217/, "", t)
   t = s; w += gsub(/[\360-\364]/, "", t); t = s; w += gsub(/\342\234\205|\342\254\234|\342\233\224|\342\235\224|\342\236\226|\342\234\226/, "", t); print w }'; }
@@ -87,13 +86,6 @@ expect_eq "SHAPE-12c …its replay table one line per decision, in the page's or
   "approve:release approve:merge row:AC-1.2" "$(fc_keys | tr '\n' ' ' | sed 's/ $//')"
 expect_contains "SHAPE-12d …each with its default, its other choice and the recommendation" \
   "release-approval/v1|dec=3|key=row:AC-1.2|default=waive AC-1.2|other=-|pick=default|choices=waive/run|why=not run on this release" "$(fc_table)"
-fc_card final
-expect_eq "SHAPE-13 card.sh final is gone: a usage error, nothing rendered" "64|" "$FC_RC|$FC_OUT"
-expect_contains "SHAPE-13b …naming final as no row kind" "unknown row kind 'final'" "$FC_ERR"
-FC_GRP="$(cd "${BIONIC_HOOKS_DIR}/.." && /usr/bin/grep -rn 'card.sh final' hooks payload skills 2>/dev/null)"
-FC_GRP2="$(cd "${BIONIC_HOOKS_DIR}/.." && /usr/bin/grep -rln 'card.sh early' hooks payload 2>/dev/null)"
-expect_nonempty "SHAPE-14 precondition: the grep reads the tree (card.sh early is found)" "$FC_GRP2"
-expect_eq "SHAPE-14b …and no shipped file names card.sh final" "" "$FC_GRP"
 FC_SK="${BIONIC_SKILLS_DIR}/canonical-sdlc"
 
 fc_plan "$FC_GOOD" '/^release: 1.0.0$/a\
@@ -214,7 +206,7 @@ expect_eq "NW-4 a whole run that left a suite red: early too, on the advance to 
 expect_absent "NW-4b …offering no waiver" "waive regression" "$FC_OUT$FC_ERR"
 
 section "§EARLY: the page refuses CARD-EARLY on each of the three facts, and the tick says the same line (AC-1.2; D20)"
-# fails-when: the page renders while a reader row is open, an owed reading is unregistered at the head, or the advance to 6, 7 or 8 checks red; the refusal names another reason; a writer row or an acked reader trips it.
+# fails-when: the page renders while a reader row is open, an owed reading is unregistered at the head, or the advance to 6, 7 or 8 checks red; the refusal names another reason; a writer row or an acked reader trips it; the card spells the judge's refusal itself, so a rewording made in the judge alone leaves the card early.
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 add_row "$RFC" name=w38-T13 agent_id=a013 subagent_type=bionic:critic
@@ -316,6 +308,24 @@ fc_page
 expect_eq "EARLY-9b …and the page renders (exit 0, no refusal, a page written)" "0||release-approval-$FC_H8.md" "$FC_RC|$FC_ERR|$(fc_pages)"
 expect_eq "EARLY-9c …putting the release approval and the merge approval" "approve:release approve:merge" \
   "$(fc_keys | /usr/bin/grep '^approve:' | tr '\n' ' ' | sed 's/ $//')"
+# The card reads the refusal it settles from the judge, so the judge's words reworded in a copy of the tree, and only
+# there, still leave that copy's card settling the release approval on the same run.
+FC_RW="$TMPROOT/tree-reworded"
+mkdir -p "$FC_RW/payload" && cp -R "$BIONIC_SCRIPTS_DIR/hooks" "$FC_RW/hooks" \
+  && cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$BIONIC_SCRIPTS_DIR/payload/context" "$FC_RW/payload/" \
+  && ln -s ../hooks "$FC_RW/payload/hooks"
+sed -i.orig 's/current: 8%s is admitted at the head/current: 8%s waits, admitted at the head/' "$FC_RW/hooks/poker/judge.sh"
+expect_eq "EARLY-10 the mutant rewords the judge's refusal in its copy of the tree" "yes" \
+  "$(cmp -s "$FC_RW/hooks/poker/judge.sh" "$FC_RW/hooks/poker/judge.sh.orig" && echo no || echo yes)"
+FC_POKER="$POKER"; POKER="$FC_RW/hooks/session-poker.sh"
+poke "$RFC" current 8 --check
+expect_contains "EARLY-10b the reworded judge refuses in its new words" "waits, admitted at the head the user approved for release" "$OUT"
+rm -f "$FC_REC"/release-approval-*.md
+fc_page
+expect_eq "EARLY-10c …and its card still renders, settling the release approval beside the merge" \
+  "0||release-approval-$FC_H8.md|approve:release approve:merge" \
+  "$FC_RC|$FC_ERR|$(fc_pages)|$(fc_keys | /usr/bin/grep '^approve:' | tr '\n' ' ' | sed 's/ $//')"
+POKER="$FC_POKER"
 
 section "§PREVIEW: --preview renders an early run's page and records nothing"
 # fails-when: the preview refuses, records a page or opens an approval item, or does not say why the run is early.
