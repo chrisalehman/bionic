@@ -423,8 +423,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #
 # Prose is never read: anything no verb recorded counts nothing.
 #
-#   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing.
-#   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a request.
+#   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing, and the log's `what=bypass`, one per declared act.
+#   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a request,
+#                  and `what=end`, one per run ended on the person's words.
 #   declines       the log's `stop` events with `state=decline` and `state=lift`, history only: no verb writes either,
 #   lifts          and the Stop hook's `stop` event carries `state=ok` or `state=hold` only.
 #   amends         the log's `run/v1|ev=hand|what=amend|…`, `what=hold` and `what=extend`, one per act. The
@@ -438,7 +439,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #   fixed          the log's `finding` events `to=fixed` typed after the first `published` of the row they name (at or
 #                  before it is the landing's own business); no landing: unplaced. `by=landing` is never a hand.
 #   needs-you      the log's `run/v1|ev=hand|what=refusal|needs=person|…`: a refusal the person had to answer. Printed last.
-# Each is placed by its `at=`. A verb act (stop-run, adopt, fixed) is never counted as by-hand.
+# Each is placed by its `at=`. A verb act with a field of its own (stop-run, adopt, fixed) is never counted as by-hand.
 #
 # THE WINDOW. `--since <ISO>` and `--until <ISO>` count a line whose time is after the start and at or before the end;
 # an absent end is open. An end written to the minute reaches through that minute. A waiver of the date form is placed
@@ -487,7 +488,8 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
       !part { e = ev(); w = line_kv("what"); t = line_kv("at")
         if (e == "published" && line_kv("kind") == "hand" && hh_take(t)) n++
         else if (e != "hand") next
-        else if (w == "stop-run" && hh_take(t)) s++
+        else if ((w == "stop-run" || w == "end") && hh_take(t)) s++
+        else if (w == "bypass" && hh_take(t)) n++
         else if (w == "amend" && hh_take(t)) am++
         else if (w == "hold" && hh_take(t)) ho++
         else if (w == "extend" && hh_take(t)) ex++
