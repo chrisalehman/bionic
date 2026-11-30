@@ -108,8 +108,7 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "canonical-sdlc-governi
 . "$BIONIC_LIB/units.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/write-gate.sh"
-# The after-arm seals a plan the tool wrote, so the commit gate can tell it from one changed
-# around the tool.
+# The tool's home, whose files only the tool writes.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/seal.sh"
 
@@ -187,7 +186,7 @@ fi
 # ---------- THE BIND ARM: a new run's plan claims the session that wrote it ----------
 #
 # PostToolUse only, so it cannot block: every path exits 0 and changes at most the
-# session's marker and the plan's seal. The first Write of a plan creates a run, so a
+# session's marker. The first Write of a plan creates a run, so a
 # session binds then, rebinding without asking. `bind_plan` decides what is a plan. Every
 # decline is logged; a Write that is no bionic artifact leaves in silence.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
@@ -221,45 +220,8 @@ gs_bind_decline() { log_finding "bind" "$1"; }
 # write: an unengaged session gave no consent to one.
 gs_bind_decline_unengaged() { echo "canonical-sdlc [bind]: $1" >&2; }
 
-# gs_seal_plan — seal the plan this Write or Edit left on disk (lib/seal.sh `seal_write --vouch
-# plan`), and say so only when the seal could not be made.
-#
-# The after-arm runs only for an admitted, successful call, so only written bytes are
-# sealed, and only when they are what gs_owe_plan noted. Only an open run's plan with its
-# log. The caller exits 0 whatever this answers: a failure costs a changed reading at the
-# next commit, the safe direction.
-gs_seal_plan() {
-  local log rc=0
-  [ -f "$GS_BIND_TARGET" ] || return 0
-  run_open "$GS_BIND_TARGET" 2>/dev/null || return 0
-  _run_reader 2>/dev/null && log="$(reader_log "$GS_BIND_TARGET" 2>/dev/null)" || return 0
-  SEAL_WAS=""
-  seal_write --vouch plan "$GS_BIND_TARGET" "$log" >/dev/null 2>&1 || rc=$?
-  case "$rc" in
-    0|1) ;;
-    *) [ "$SEAL_WAS" = nohome ] \
-         || log_finding "seal" "the plan is not sealed (seal_write exit $rc) — $GS_BIND_TARGET" ;;
-  esac
-  return 0
-}
-
-# gs_owe_plan — at the admit of a plan write, tell the seal the digest of the exact bytes
-# the tool will write (lib/seal.sh `seal_owe_plan`), so a check before the after-arm reads
-# them as owed. Only a plan a seal already stands for; nothing here refuses.
-gs_owe_plan() {
-  local sum
-  case "$FILE_PATH" in */plans/*|*/incidents/*) ;; *) return 0 ;; esac
-  seal_stands "$FILE_PATH" 2>/dev/null || return 0
-  case "$TOOL:$EDIT_APPLIED" in
-    Write:*) sum="$(set -o pipefail; printf '%s' "$BIONIC_INPUT" | jq -j '.tool_input.content' 2>/dev/null | cksum)" || return 0 ;;
-    Edit:1)  sum="$(printf '%s' "$GS_EDIT_BODY" | cksum)" ;;
-    *)       return 0 ;;
-  esac
-  seal_owe_plan "$FILE_PATH" "$sum" 2>/dev/null || :
-}
-
 if [ "$EVENT" = "PostToolUse" ]; then
-  # Write and Edit are both sealed; only a Write binds.
+  # Only a Write binds.
 
   # ---------- THE ROOT THIS ARM TRUSTS ----------
   #
@@ -303,16 +265,12 @@ if [ "$EVENT" = "PostToolUse" ]; then
   esac
   [ "$GS_BIND_SHAPE" = other ] && exit 0
 
-  # An unengaged session hears only that its plan bound nothing; nothing is written or sealed.
+  # An unengaged session hears only that its plan bound nothing; nothing is written.
   if [ -z "$GS_BIND_ROOT" ]; then
     [ "$TOOL" = Write ] && [ "$GS_BIND_SHAPE" = run ] \
       && gs_bind_decline_unengaged "engagement absent under $GS_BIND_SAY_ROOT"
     exit 0
   fi
-
-  # Sealed before any bind decline. A folded target is not sealed: the tool wrote the
-  # tree's copy.
-  [ "$GS_BIND_SHAPE" = run ] && [ -z "$GS_BIND_FOLDED" ] && gs_seal_plan
 
   # An Edit never binds.
   [ "$TOOL" = "Write" ] || exit 0
@@ -447,13 +405,10 @@ _gs_edit_project() {  # <file> -> sets CONTENT and EDIT_APPLIED
     *)  EDIT_APPLIED=0 ;;
   esac
   CONTENT="${_gs_out%?}"
-  # gs_owe_plan's bytes, before the normalization below.
-  GS_EDIT_BODY="$CONTENT"
 }
 
 CONTENT=""
 EDIT_APPLIED=0
-GS_EDIT_BODY=""
 if [ "$TOOL" = "Write" ]; then
   CONTENT=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.content // empty')
 else
@@ -894,8 +849,5 @@ if [ -n "$SDLC_VERSION" ]; then
   BIONIC_GITIGNORE="$(bionic_root "$PROJECT_ROOT_FROM_PATH")/.gitignore"
   [ -f "$BIONIC_GITIGNORE" ] || { printf '*\n' > "$BIONIC_GITIGNORE"; } 2>/dev/null
 fi
-
-# Admitted: tell the seal the bytes (gs_owe_plan).
-gs_owe_plan
 
 exit 0

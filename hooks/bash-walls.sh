@@ -82,11 +82,11 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
-# A BOUND PLAN GONE while its seal stands is refused, as the evidence gate admits it; a close lifts the seal first.
+# A BOUND PLAN GONE while its run's copy stands is refused, as the evidence gate admits it; a close drops the copy first.
 case "$COMMAND" in
   *commit*)
     if [ -n "$BIONIC_BOUND_PLAN" ] && [ ! -e "$BIONIC_BOUND_PLAN" ] && git_argv_has_sub "$COMMAND" commit \
-       && ! eg_commit_outside_root && _run_seal && seal_stands "$BIONIC_BOUND_PLAN"; then
+       && ! eg_commit_outside_root && bionic_need log.sh log_copy_of && log_copy_of "$BIONIC_BOUND_PLAN"; then
       EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
       bionic_fold "$EVENT" wall_plan_gone; exit $?
     fi ;;

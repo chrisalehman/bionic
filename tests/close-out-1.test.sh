@@ -482,23 +482,23 @@ expect_eq "DP8: …given none, check owes none and run closes as before, no depl
 expect_eq "DP9: the deploy writes no new event type: both closes leave the same set" "$(dp_events "$PDO")" "$(dp_events "$PDN")"
 expect_nonempty "DP9b: …and the set is read" "$(dp_events "$PDN")"
 
-section "SEAL — close-out lifts the run's seal after the delivery is logged and before the archive moves the plan"
+section "SEAL — close-out drops the run's copy of its log after the delivery is logged and before the archive moves the plan"
 # The order is read from a copy of the scripts with two spies that call the real functions on.
-seal_count() { ls "$1"/.git/bionic-seal/*.seal 2>/dev/null | wc -l | tr -d ' '; }
+seal_count() { ls "$1"/.git/bionic-seal/*.copy 2>/dev/null | wc -l | tr -d ' '; }
 SPY_DIR="$SANDBOX/scripts-spy"; SPY_LOG="$SANDBOX/seal-spy.log"
 rm -rf "$SPY_DIR"; cp -R "$REPO_ROOT/payload/scripts" "$SPY_DIR"
-cat >> "$SPY_DIR/lib/seal.sh" <<'SPY'
-eval "_spy_$(declare -f seal_remove)"
-seal_remove() {
+cat >> "$SPY_DIR/lib/log.sh" <<'SPY'
+eval "_spy_$(declare -f log_copy_drop)"
+log_copy_drop() {
   printf 'remove: delivered-lines=%s\n' "$(grep -c '|ev=step|n=9|.*delivered=' "$SPY_LOGFILE" 2>/dev/null)" >> "$SPY_LOG"
-  if [ -n "${SPY_HOLD:-}" ] && _seal_place "$1"; then mkdir -p "$_SEAL_HOME/.reap"; printf '%s\n' "$SPY_HOLD" > "$_SEAL_HOME/.reap/pid"; fi
-  _spy_seal_remove "$@"
+  if [ -n "${SPY_HOLD:-}" ] && log_copy_of "$1"; then mkdir -p "${LOG_COPY_REC%/*}/.reap"; printf '%s\n' "$SPY_HOLD" > "${LOG_COPY_REC%/*}/.reap/pid"; fi
+  _spy_log_copy_drop "$@"
 }
 SPY
 cat >> "$SPY_DIR/lib/archive.sh" <<'SPY'
 eval "_spy_$(declare -f archive_run)"
 archive_run() {
-  printf 'archive: seals=%s plan-present=%s\n' "$(ls "$(git -C "$1" rev-parse --absolute-git-dir)"/bionic-seal/*.seal 2>/dev/null | wc -l | tr -d ' ')" \
+  printf 'archive: seals=%s plan-present=%s\n' "$(ls "$(git -C "$1" rev-parse --absolute-git-dir)"/bionic-seal/*.copy 2>/dev/null | wc -l | tr -d ' ')" \
     "$(ls "$1"/*.plan.md 2>/dev/null | wc -l | tr -d ' ')" >> "$SPY_LOG"
   _spy_archive_run "$@"
 }
@@ -506,39 +506,43 @@ SPY
 SCRIPT_REAL="$SCRIPT"
 
 PS1="$(mk_fixture seal-arch)"; advance_to "$PS1" 8; rm -f "$PS1/$EPIC_REL"
-expect_eq "SEAL0: precondition: the fixture's run is sealed, one seal in its repository's common git directory" "1" "$(seal_count "$PS1")"
+expect_eq "SEAL0: precondition: the fixture's run has a copy of its log, one in its repository's common git directory" "1" "$(seal_count "$PS1")"
+approved_of() { bash -c '. "$1/seal.sh" && _seal_place "$2" && printf "%s" "${_SEAL_FILE%.seal}.approved"' _ "$REPO_ROOT/payload/scripts/lib" "$1"; }
+SEAL_APP="$(approved_of "$PS1/$PLAN_REL")"; cp "$PS1/$PLAN_REL" "$SEAL_APP"
+expect_true "SEAL0b: precondition: the plan's approved text stands in the home" test -f "$SEAL_APP"
 rm -f "$SPY_LOG"; export SPY_LOG SPY_LOGFILE="$PS1/$LOG_REL"; SCRIPT="$SPY_DIR/close-out.sh"
 run_close "$PS1" run
 SCRIPT="$SCRIPT_REAL"; unset SPY_LOGFILE
 expect_eq "SEAL1: the close that archives exits 0, the plan gone from the project and in the archive" "0|no|yes" \
   "$CO_RC|$([ -f "$PS1/$PLAN_REL" ] && echo yes || echo no)|$([ -n "$(find "$SANDBOX/seal-arch-archive" -name "${PLAN_REL##*/}" -type f 2>/dev/null | head -1)" ] && echo yes || echo no)"
-expect_eq "SEAL2: …and no seal stands for the run afterwards" "0" "$(seal_count "$PS1")"
-expect_eq "SEAL3: the seal was lifted once, with the delivery already in the log" "remove: delivered-lines=1" "$(grep '^remove:' "$SPY_LOG" 2>/dev/null)"
-expect_eq "SEAL4: …and no seal stood when the archive was entered, the plan still in place" "archive: seals=0 plan-present=1" "$(grep '^archive:' "$SPY_LOG" 2>/dev/null)"
-expect_eq "SEAL4b: …the seal's lifting before the archive's entry, in the order the spies wrote them" "remove|archive" \
+expect_eq "SEAL2: …and no copy, nor the plan's approved text, stands for the run afterwards" "0|no" \
+  "$(seal_count "$PS1")|$([ -e "$SEAL_APP" ] && echo yes || echo no)"
+expect_eq "SEAL3: the copy was dropped once, with the delivery already in the log" "remove: delivered-lines=1" "$(grep '^remove:' "$SPY_LOG" 2>/dev/null)"
+expect_eq "SEAL4: …and no copy stood when the archive was entered, the plan still in place" "archive: seals=0 plan-present=1" "$(grep '^archive:' "$SPY_LOG" 2>/dev/null)"
+expect_eq "SEAL4b: …the copy's drop before the archive's entry, in the order the spies wrote them" "remove|archive" \
   "$(sed -n 's/^\([a-z]*\):.*/\1/p' "$SPY_LOG" | paste -sd'|' -)"
 
 PS2="$(mk_fixture seal-stay)"; advance_to "$PS2" 8
-expect_eq "SEAL5: precondition: sealed" "1" "$(seal_count "$PS2")"
+expect_eq "SEAL5: precondition: a copy stands" "1" "$(seal_count "$PS2")"
 run_close "$PS2" run
-expect_eq "SEAL6: a close whose plan stays in an open epic lifts the seal too, the plan in place" "0|0|yes" \
+expect_eq "SEAL6: a close whose plan stays in an open epic drops the copy too, the plan in place" "0|0|yes" \
   "$CO_RC|$(seal_count "$PS2")|$([ -f "$PS2/$PLAN_REL" ] && echo yes || echo no)"
 
-# The spy takes the lock as the lift begins: held from the start, it would turn the close away at its gate.
+# The spy takes the lock as the drop begins: held from the start, it would turn the close away at its gate.
 PS3="$(mk_fixture seal-held)"; advance_to "$PS3" 8; rm -f "$PS3/$EPIC_REL"
-expect_eq "SEAL7: precondition: the run's seal stands, and no lock is held before the close" "1|no" \
+expect_eq "SEAL7: precondition: the run's copy stands, and no lock is held before the close" "1|no" \
   "$(seal_count "$PS3")|$([ -d "$PS3/.git/bionic-seal/.reap" ] && echo yes || echo no)"
 export SPY_LOG SPY_LOGFILE="$PS3/$LOG_REL" SPY_HOLD="$$"; SCRIPT="$SPY_DIR/close-out.sh"
 run_close "$PS3" run
 SCRIPT="$SCRIPT_REAL"; unset SPY_LOGFILE SPY_HOLD
-expect_eq "SEAL8: the lock not had refuses the close (rc 2), naming the seal" "2|yes" \
-  "$CO_RC|$(contains "$CO_OUT" "the run's seal could not be lifted")"
-expect_eq "SEAL9: …the seal still stands and the plan was not moved" "1|yes" "$(seal_count "$PS3")|$([ -f "$PS3/$PLAN_REL" ] && echo yes || echo no)"
+expect_eq "SEAL8: the lock not had refuses the close (rc 2), naming the copy" "2|yes" \
+  "$CO_RC|$(contains "$CO_OUT" "the run's copy of its log could not be dropped")"
+expect_eq "SEAL9: …the copy still stands and the plan was not moved" "1|yes" "$(seal_count "$PS3")|$([ -f "$PS3/$PLAN_REL" ] && echo yes || echo no)"
 sh -c 'exit 0' & SEAL_DEAD=$!; wait "$SEAL_DEAD"
 PS4="$(mk_fixture seal-dead)"; advance_to "$PS4" 8; rm -f "$PS4/$EPIC_REL"
 mkdir "$PS4/.git/bionic-seal/.reap"; printf '%s\n' "$SEAL_DEAD" > "$PS4/.git/bionic-seal/.reap/pid"
 run_close "$PS4" run
-expect_eq "SEAL10: the same close under a dead holder's lock takes it over, lifts the seal and archives" "0|0|no" \
+expect_eq "SEAL10: the same close under a dead holder's lock takes it over, drops the copy and archives" "0|0|no" \
   "$CO_RC|$(seal_count "$PS4")|$([ -f "$PS4/$PLAN_REL" ] && echo yes || echo no)"
 
 

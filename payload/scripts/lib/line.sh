@@ -257,12 +257,13 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# Every reader of the log reads through `line_lines`; a log that is a link is read as absent.
+# Every reader of the log reads through `line_lines`, the log made its copy again first; a link is read as absent.
 line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, else cat's
   line_held "$1" || return 0
   # Counted, so the ceiling on a command's reads of the log holds.
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log line_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  cat "$1"
+  LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
+  cat "$LOG_READ"
 }
 line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]

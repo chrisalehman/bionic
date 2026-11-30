@@ -1798,15 +1798,15 @@ act_archive() {
   return 0
 }
 
-# co_lift_seal -> the seal removed, between the delivery's event and the move: left, it would read the moved plan as
-# gone. No home (2) is no seal; a held lock (75) refuses, since the move would strand the seal.
+# co_lift_seal -> the run's copy of its log dropped, between the delivery's event and the move: left, it would name the
+# moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move would strand the copy.
 co_lift_seal() {
   local rc=0
-  seal_remove "$PLAN" || rc=$?
+  bionic_need log.sh log_copy_drop && log_copy_drop "$PLAN" || rc=$?
   case "$rc" in
     0|2) return 0 ;;
-    75)  _co_refuse "the run's seal could not be lifted: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;
-    *)   _co_refuse "the run's seal could not be lifted (exit $rc); the plan is closed and was not archived" ;;
+    75)  _co_refuse "the run's copy of its log could not be dropped: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;
+    *)   _co_refuse "the run's copy of its log could not be dropped (exit $rc); the plan is closed and was not archived" ;;
   esac
 }
 

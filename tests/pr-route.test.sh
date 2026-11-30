@@ -88,7 +88,7 @@ prr_close() {
 }
 prr_landed() { /usr/bin/grep -c '|ev=published|row=T3|' "$L" 2>/dev/null | tr -d ' '; }
 prr_ask() { bash "$PRR_READER" "$P" asks | /usr/bin/grep "|key=$1|"; }
-prr_seal() { bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$PRR_LIB" "$P"; }   # -> the seal's line for the case's run
+prr_copy() { bash -c '. "$1/log.sh" && _log_copy_place "$2" && [ -f "$_LC_COPY" ] && { cmp -s "$_LC_COPY" "$2" && echo same || echo differs; }' _ "$PRR_LIB" "$L"; }
 # prr_strays -> the pid of each live process naming a world of this suite and a regression run (the pattern goes through the environment, so the reading's own awk never matches it).
 prr_strays() {
   PRR_W="$WORLD_ROOT/" ps -axo pid=,command= \
@@ -132,9 +132,9 @@ expect_eq "CN-5 …the bare remote holds main and no working branch, the stand-i
 prr_case consent-changed
 CN_H="$(prr_head)"; prr_approve "$CN_H"; seal_fixture "$P" "$L"
 printf 'run/v1|ev=hand|what=note|why=by hand|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$L"
-expect_eq "CN-6 precondition: the person approved the working head, and the seal reads the log added to" \
-  "$CN_H|changed what=log how=added" \
-  "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(prr_seal)"
+expect_eq "CN-6 precondition: the log is not the tool's copy, and the person approved the working head" \
+  "differs|$CN_H" \
+  "$(prr_copy)|$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")"
 prr_publish
 expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote holding the working head" "0|$CN_H" \
   "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
@@ -148,7 +148,7 @@ section "§OPEN: with the approval at the head, publish pushes, opens one reques
 # a second publish at one head pushes or opens anything, or a new approved head opens a second request.
 prr_case open
 OP_H="$(prr_head)"; OP_MAIN="$(git -C "$R" rev-parse --verify -q refs/heads/main)"; prr_approve "$OP_H"
-expect_eq "OP-0 precondition: the run publish is asked of is sealed and matches its seal" "clean" "$(prr_seal)"
+expect_eq "OP-0 precondition: the log of the run publish is asked of is the tool's copy" same "$(prr_copy)"
 prr_publish
 expect_eq "OP-1 publish exits 0 and names the request's address" "0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1" && echo yes)"
