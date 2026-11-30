@@ -2060,8 +2060,7 @@ proof_state() {
 # proved asks this or `proof_head_state`, so the list and the state come from one judge.
 proof_head() {
   local plan="${1:-}" tree="${2:-}" c="" facts st rc
-  [ -f "$plan" ] || { printf 'proof_head: %s is not a plan file
-' "$plan" >&2; return 2; }
+  [ -f "$plan" ] || { printf 'proof_head: %s is not a plan file\n' "$plan" >&2; return 2; }
   if [ -n "${3:-}" ]; then c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
   else c="$(proof_branch_head "$plan" "$tree")" || c=""; fi
   facts="$(_proof_ask "$plan" reader_facts "$plan")" || { printf 'proof_head: the facts of %s could not be read\n' "$plan" >&2; return 2; }
