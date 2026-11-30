@@ -361,7 +361,7 @@ whole_run_at_head() {
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
     [ "$AP_SAID" -eq 0 ] || { said_refuse "$AP_SAID" "$(said_fold "$AP_REPLY")" "$AP_ACT"; exit 1; }
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
-    # refused, and the approval vouches for the plan at that sum.
+    # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
     AP_SUM=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)" ;; esac
     if [ -n "$AP_SUM" ] && [ "$(cksum < "$PV_PLAN")" != "$AP_SUM" ]; then
@@ -372,8 +372,8 @@ whole_run_at_head() {
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."
       exit 2
     fi
-    [ -z "$AP_SUM" ] || ! bionic_need seal.sh seal_write || { seal_owe_plan "$PV_PLAN" "$AP_SUM"
-      seal_write --vouch plan "$PV_PLAN" "$(owed_register "$PV_REPO" "$PV_PLAN")"; } || :
+    case "$AP_NAME" in plan|step[012]) owed_approved_keep "$PV_PLAN" "$AP_SUM" \
+      || printf 'poker: the text of %s was not kept as approved, so the release card cannot show what changed since\n' "$PV_PLAN" >&2 ;; esac
     AP_RC=-; AP_RULED=""
     case "$AP_NAME" in
       plan)

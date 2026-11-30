@@ -1240,6 +1240,35 @@ fc_page --preview
 expect_eq "OWN-ROWS-1 the card renders (exit 0) and its so-far line lists the row as made on the orchestrator's own call" \
   "0|yes" "$FC_RC|$(fc_has "$(fc_sofar)" "1 row made on the orchestrator's own call: T4")"
 
+section "§PLAN-DIFF: the plan's text is kept at its approval, and the card lists each Tasks row added, changed or dropped since, beside every act taken by hand (AC-11.5; D28)"
+# fails-when: the approval keeps no text of the plan; a row added, changed or dropped after it is absent from the card; a hand event of the run is absent from it.
+pd_line() { printf '%s\n' "$FC_OUT" | awk -v p="$1" 'f && /^ / { sub(/^ +/, ""); l = l " " $0; next } f { print l; f = 0 } index($0, p) == 1 { f = 1; l = $0 } END { if (f) print l }'; }
+pd_hand() { bash -c '. "$1/line.sh" && shift && line_hand_event "$@"' _ "$FC_LIB" "$PFC" "$@" >/dev/null 2>&1; }
+fc_plan "$FC_GOOD" '/key=step3|/d'
+fc_typed "$FC_WD" "$FC_WR" 'the plan is approved'
+cp "$PFC" "$TMPROOT/fc-pd-approved"
+poke "$RFC" approve plan 'the plan is approved'
+PD_COPY="$(bash -c '. "$1/owed.sh" && owed_approved "$2"' _ "$FC_LIB" "$PFC" 2>/dev/null)"
+expect_eq "PD-1 approve plan exits 0 and keeps the plan's text as approved, byte for byte" "0|same" \
+  "$RC|$(cmp -s "$TMPROOT/fc-pd-approved" "$PD_COPY" && echo same)"
+[ "$RC" = 0 ] || printf '      approve said: %s\n' "$OUT"
+expect_contains "PD-1b …in the tool's home under the git directory, named for the plan" "/bionic-seal/wave-x.plan.md." "$PD_COPY"
+fc_page --preview
+expect_eq "PD-2 the plan as it stands is the plan approved: the card says it is unchanged" "plan since its approval: unchanged" \
+  "$(pd_line 'plan since its approval: ')"
+awk '{ print } /^\| T3 \|/ { print "| T9 | 4 | build | a row added from the shell | — | 10 | REQ-1 | lib/y.sh | — |" }' "$PFC" \
+  | sed -e 's/^| T2 | 7 | doc | the release 1.0.0 | — | 30 |/| T2 | 7 | doc | the release 1.0.0 | — | 45 |/' -e '/^| T3 |/d' > "$PFC.new" && mv "$PFC.new" "$PFC"
+pd_hand extend 'the writer needed another hour' name=implementor
+pd_hand bypass 'gh was down' 'act=merged by hand'
+fc_page --preview
+expect_eq "PD-3 the card renders (exit 0)" "0" "$FC_RC"
+expect_eq "PD-3b …and lists the changed, the added and the dropped row, the plan's order first" \
+  "plan since its approval: T2 changed · T9 added · T3 dropped" "$(pd_line 'plan since its approval: ')"
+expect_eq "PD-4 every hand event of the run is listed, in the log's order, what was done beside why" \
+  "by hand: extend — the writer needed another hour|by hand: bypass · merged by hand — gh was down" \
+  "$(pd_line 'by hand: ' | paste -sd'|' -)"
+expect_contains "PD-4b …as many as the so-far line counts" "run.so-far: 2 acts taken by hand" "$(fc_sofar)"
+
 section "§AGAINST-ANY: --against takes any row or criterion of the run, and the card's bottom line says withhold and fix first"
 # fails-when: --against a proved criterion or a row is refused because the card holds no decision of it, or the bottom line still recommends the approvals.
 fc_plan "$FC_GOOD"
