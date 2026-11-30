@@ -1,42 +1,16 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh `sweep` — the verb that deletes what DEAD sessions left
-# under a project's .bionic/tmp.
-#
-# The defect it closes: doctor proves a project's predecessor sessions dead, lists their
-# leftover state, and names no way to clear it — so `.bionic/tmp` grows one set of files per
-# `/clear`, forever, under a header reading "Nothing to do".
-#
-# THE SIBLING SUITE IS tests/session-poker.test.sh, which owns every other verb of the same
-# script. `sweep` gets its own file because it is the one verb that DELETES: its cases all
-# want a directory planted with state belonging to several sessions plus a live process to
-# be dead against, and mixing that fixture into the tick's roster fixtures would leave both
-# suites harder to read than either is now.
-#
-# Hermetic, same posture as tests/session-poker.test.sh and tests/session-sweeper.test.sh:
-# every case runs inside a throwaway sandbox git repo under $TMPROOT. Nothing reads or
-# writes the real .bionic/tmp, the real roster, or a live wave. The only machine-global fact
-# any case consults is process liveness, and the process it consults is one this suite
-# starts and kills itself.
-#
-# FIXTURE FIDELITY. The tmp layout is the one recorded in the defect report §Observed
-# (six `roster-*.state`, six `preflight-*.state`, five `engaged-*.state`, one
-# `context-spend.state`) and in .bionic/docs/record/prune-20260906/inventory.md §2 — the
-# manual form of exactly this sweep, taken by hand against the same liveness oracle. File
-# CONTENT is not fixture-critical here and is deliberately minimal: this verb decides from
-# a filename and a pid, never from a line inside a state file, and a suite that planted
-# realistic roster rows would imply otherwise.
-#
-# Usage: bash tests/session-sweep.test.sh
+# tests/session-sweep.test.sh — hooks/session-poker.sh `sweep`: the verb that deletes what dead sessions left under a
+# project's .bionic/tmp. It has its own file because it is the one verb that deletes: its cases want state of several
+# sessions planted in a directory plus a live process to be dead against. Hermetic, in a throwaway sandbox git repo under
+# $TMPROOT; the only machine-global fact consulted is liveness of a process this suite starts and kills itself. File
+# content is minimal on purpose: the verb decides from a filename and a pid, never from a line inside a state file.
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
-# Overridable exactly as tests/session-poker.test.sh and tests/session-sweeper.test.sh offer
-# theirs, so RED evidence can be taken against a MUTATED COPY without the shipped file ever
-# being modified:
-#   T5_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-sweep.test.sh
+# T5_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${T5_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 TMPROOT="$(mktemp -d)"
 LIVE_PIDS=""
@@ -49,31 +23,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# THE LOADER'S REGISTRY LANE, POINTED AT NOTHING — the same pin tests/session-poker.test.sh
-# takes, for the same reason: a run that ever reached the CLI's plugin registry would be a
-# run that failed to find the library beside the script, and an empty directory turns that
-# into a visible failure instead of a silent read of this machine's real install.
+# The loader's registry lane points at nothing, so a run that reached the plugin registry fails visibly instead of
+# reading this machine's install.
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
 mkdir -p "$BIONIC_PLUGINS_DIR"
 
-# fixture-fidelity: SHAPE-ONLY well-formed session ids. Only "well-formed, and distinct from
-# each other" is load-bearing; the digits are arbitrary.
 SID_LIVE="1a2b3c4d-1111-4e05-9f21-7d0c5a8e6b44"
 SID_DEAD="5e6f7a8b-2222-42d6-b0e8-3c1f2a94d7e0"
 SID_DEAD2="9c0d1e2f-3333-4a17-8b55-6e2d9f0a1c33"
 SID_SELF="7f8e9d0c-4444-4b28-9a66-1d3c5e7f9b22"
 
-# fixture builders
 
-# A live process this machine's `kill -0` will actually find, the same way a real CLI
-# session's pid does. SETS $LIVE_PID RATHER THAN PRINTING IT — a `$(...)` substitution runs
-# in its own subshell and a background job started inside one dies with it (the measurement
-# is recorded in tests/doctor-patrol.test.sh, whose builder this copies).
 spawn_live_pid() {
-  # 3600, not 100: the fixture must outlive the SUITE, not a case — under load this suite
-  # has taken 323 s (tests-floor3, 2026-09-07), and a fake session whose process has exited
-  # before the case that reads it is honestly reported dead (doctor-patrol case 44). The
-  # EXIT trap kills every one of these; nothing waits on them.
+# 3600, not 100: the fixture must outlive the suite, not a case; the EXIT trap kills every one.
   sleep 3600 &
   LIVE_PID=$!
   LIVE_PIDS="${LIVE_PIDS} ${LIVE_PID}"
@@ -86,13 +48,8 @@ make_repo() {  # <label> -> repo path
   printf '%s' "$r"
 }
 
-# A claude-home whose sessions/ names zero or more LIVE sessions — the one input
-# patrol_live_sessions reads, and therefore the only thing that makes a session id "alive"
-# for this verb.
-# THE PID IS SPAWNED BY THE CALLER, NEVER IN HERE. This builder is called in a `$(...)`
-# substitution, and a background job started inside one dies with the subshell — the exact
-# measurement tests/doctor-patrol.test.sh records beside its own `spawn_live_pid`. Taking
-# the pid as an argument is what keeps the process alive past the call that named it.
+# A claude-home whose sessions/ names zero or more live sessions, the one input patrol_live_sessions reads. The pid is
+# spawned by the caller, never in here: a background job started inside a `$(...)` dies with its subshell.
 make_claude_home() {  # <label> <sid> <pid> -> claude-home path
   local h="$TMPROOT/home-$1"
   mkdir -p "$h/sessions"
@@ -101,16 +58,12 @@ make_claude_home() {  # <label> <sid> <pid> -> claude-home path
   printf '%s' "$h"
 }
 
-# A claude-home naming one LIVE session, pid and all. Sets $CLAUDE_HOME rather than printing
-# it, for the reason above.
+# A claude-home naming one live session, pid and all; sets $CLAUDE_HOME.
 live_home() {  # <label> <sid> -> sets $CLAUDE_HOME
   spawn_live_pid
   CLAUDE_HOME="$(make_claude_home "$1" "$2" "$LIVE_PID")"
 }
 
-# The six session-keyed classes, planted for one session id. `patrol` gets its `.armed`
-# sibling too — seven files per session, the full set the verb has to reach (the list
-# PATROL_STATE_CLASSES duplicates, patrol.sh:161).
 plant_session() {  # <repo> <sid> [class...]
   local r="$1" sid="$2" c; shift 2
   [ $# -gt 0 ] || set -- roster preflight engaged sweeper patrol stop-orders
@@ -122,9 +75,7 @@ plant_session() {  # <repo> <sid> [class...]
   return 0
 }
 
-# The three files under .bionic/tmp that carry NO session id, and which therefore no id this
-# verb derives can ever address. Planted in every fixture that matters, because "untouched"
-# is the assertion, and an assertion about a file that was never there proves nothing.
+# The three files under .bionic/tmp that carry no session id, so no id the verb derives can address them.
 plant_unkeyed() {  # <repo>
   printf 'context-spend/v1\n' > "$1/.bionic/tmp/context-spend.state"
   printf 'farm-out/v1\n'      > "$1/.bionic/tmp/farm-out.state"
@@ -135,8 +86,7 @@ f_of() {  # <repo> <class> <sid> -> the path of one planted file
   printf '%s/.bionic/tmp/%s-%s.state' "$1" "$2" "$3"
 }
 
-# One invocation, from inside the repo, against a pinned claude-home and a pinned session
-# key. Sets $OUT and $RC.
+# One invocation from inside the repo against a pinned claude-home and session key. Sets $OUT and $RC.
 poke() {  # <repo> <claude-home> <session-key|-> [args...]
   local r="$1" h="$2" k="$3"; shift 3
   [ "$k" = "-" ] && k=""
@@ -149,9 +99,6 @@ poke() {  # <repo> <claude-home> <session-key|-> [args...]
 expect_true "hooks/session-poker.sh exists" test -f "$POKER"
 
 section "1. --report-only lists exactly the dead sessions' files, and writes nothing"
-#
-# The fixture: several sessions' state in one directory, one of them alive, plus the three
-# unkeyed files.
 
 R1="$(make_repo r1)"
 live_home 1 "$SID_LIVE"; H1="$CLAUDE_HOME"
@@ -175,9 +122,6 @@ expect_contains "1.9 …its patrol stamp is listed"               "$(f_of "$R1" 
 expect_contains "1.10 …and the stamp's .armed sibling is listed" "$(f_of "$R1" patrol "$SID_DEAD").armed" "$OUT"
 expect_contains "1.10b …and its stop-orders file is listed (AC-6.2)" "$(f_of "$R1" stop-orders "$SID_DEAD")" "$OUT"
 
-# NOTHING ELSE. The live session's files and the three unkeyed ones are asserted as PATHS
-# rather than as ids — the live session's
-# id does appear in the report, on its own kept line, which is the point of that line.
 expect_absent "1.11 the live session's roster file is not listed"    "$(f_of "$R1" roster "$SID_LIVE")"    "$OUT"
 expect_absent "1.12 the live session's preflight file is not listed" "$(f_of "$R1" preflight "$SID_LIVE")" "$OUT"
 expect_absent "1.13 context-spend.state is not listed" "$R1/.bionic/tmp/context-spend.state" "$OUT"
@@ -189,8 +133,7 @@ expect_contains "1.17 …and counts two dead sessions against one live" "|dead=2
 expect_contains "1.18 …and removed nothing" "|removed=0|" "$OUT"
 expect_contains "1.19 the tail says nothing was written" "nothing was written" "$OUT"
 
-# A REPORT WRITES NOTHING. Every planted file is still on disk — the dead ones included,
-# which is the assertion the mode exists for.
+# A report writes nothing: every planted file, the dead ones included, is still on disk.
 expect_true "1.20 a dead session's roster survives a report" test -f "$(f_of "$R1" roster "$SID_DEAD")"
 expect_true "1.21 …its patrol .armed sibling survives too"   test -f "$(f_of "$R1" patrol "$SID_DEAD").armed"
 expect_true "1.22 the second dead session's files survive"   test -f "$(f_of "$R1" sweeper "$SID_DEAD2")"
@@ -198,9 +141,6 @@ expect_true "1.23 the live session's files survive"          test -f "$(f_of "$R
 expect_true "1.24 context-spend.state survives"              test -f "$R1/.bionic/tmp/context-spend.state"
 
 section "2. sweep removes the dead sessions' files and leaves everything else"
-#
-# The same fixture, so the two modes are compared on one directory rather than on two that
-# merely look alike.
 
 R2="$(make_repo r2)"
 live_home 2 "$SID_LIVE"; H2="$CLAUDE_HOME"
@@ -217,7 +157,6 @@ expect_contains "2.3 …and removes fourteen files"           "|files=14|removed
 expect_contains "2.4 the tail counts what it swept and what it kept" \
   "swept 14 file(s) across 2 dead session(s); 1 live session(s) kept." "$OUT"
 
-# GONE — every class, both dead sessions.
 expect_false "2.5 the first dead session's roster is gone"    test -e "$(f_of "$R2" roster "$SID_DEAD")"
 expect_false "2.6 …its preflight is gone"                     test -e "$(f_of "$R2" preflight "$SID_DEAD")"
 expect_false "2.7 …its engaged marker is gone"                test -e "$(f_of "$R2" engaged "$SID_DEAD")"
@@ -228,8 +167,7 @@ expect_false "2.10b …its stop-orders file is gone (AC-6.2)"   test -e "$(f_of 
 expect_false "2.11 the second dead session's roster is gone"  test -e "$(f_of "$R2" roster "$SID_DEAD2")"
 expect_false "2.12 …and its patrol .armed sibling is gone"    test -e "$(f_of "$R2" patrol "$SID_DEAD2").armed"
 
-# STILL THERE — the live session, and the three unkeyed files. Each negative above has its
-# positive here: the same walk that removed fourteen files left ten alone.
+# Each negative above has its positive here: the same walk that removed fourteen files left ten alone.
 expect_true "2.13 the live session's roster survives"    test -f "$(f_of "$R2" roster "$SID_LIVE")"
 expect_true "2.14 …its preflight survives"              test -f "$(f_of "$R2" preflight "$SID_LIVE")"
 expect_true "2.15 …its engaged marker survives"         test -f "$(f_of "$R2" engaged "$SID_LIVE")"
@@ -241,18 +179,13 @@ expect_true "2.19 context-spend.state survives"         test -f "$R2/.bionic/tmp
 expect_true "2.20 farm-out.state survives"              test -f "$R2/.bionic/tmp/farm-out.state"
 expect_true "2.21 stop-check.state survives"            test -f "$R2/.bionic/tmp/stop-check.state"
 
-# THE SECOND RUN OF THE DEFECT'S OWN ACCEPTANCE: after the sweep, the directory holds only
-# the live session and the unkeyed files, so a re-run has nothing left it may remove.
+# After the sweep a re-run has nothing left it may remove.
 poke "$R2" "$H2" "$SID_SELF" sweep
 expect_eq "2.22 a second sweep finds only live state (exit 1)" "1" "$RC"
 expect_contains "2.23 …and says so" "nothing swept" "$OUT"
 expect_true "2.24 …having removed nothing on the second pass" test -f "$(f_of "$R2" roster "$SID_LIVE")"
 
 section "3. a live session is refused: non-zero, nothing deleted, and it says why"
-#
-# The whole directory's state belongs to sessions the kernel says are
-# alive, so there is nothing this verb may remove — the one answer that cannot be read off
-# "0 files removed", which an empty directory would print too.
 
 R3="$(make_repo r3)"
 live_home 3 "$SID_LIVE"; H3="$CLAUDE_HOME"
@@ -270,16 +203,13 @@ expect_true "3.6 the live session's roster is untouched"   test -f "$(f_of "$R3"
 expect_true "3.7 …its patrol stamp is untouched"           test -f "$(f_of "$R3" patrol "$SID_LIVE")"
 expect_true "3.8 …and its .armed sibling is untouched"     test -f "$(f_of "$R3" patrol "$SID_LIVE").armed"
 
-# --report-only over the same state answers identically: the flag changes what is WRITTEN,
-# never what is decided.
+# --report-only changes what is written, never what is decided.
 poke "$R3" "$H3" "$SID_SELF" sweep --report-only
 expect_eq "3.9 --report-only over live-only state refuses the same way" "1" "$RC"
 expect_contains "3.10 …with the same reason" "REFUSED — nothing swept" "$OUT"
 
-# THE CURRENT SESSION IS LIVE BY CONSTRUCTION, even when the claude-home says nothing about
-# it. A session running this verb must never sweep its own state out from under itself —
-# and this is the arm that holds when jq is missing or ~/.claude/sessions is unreadable, the
-# two ways patrol_live_sessions legitimately answers nothing.
+# The current session is live by construction even when the claude-home says nothing: this arm holds when jq is missing
+# or ~/.claude/sessions is unreadable.
 R3B="$(make_repo r3b)"
 H3B="$TMPROOT/home-empty"; mkdir -p "$H3B"
 plant_session "$R3B" "$SID_SELF"
@@ -293,10 +223,8 @@ expect_contains "3.14 …and it is named live, kept"         "$SID_SELF — live
 expect_false "3.15 while the dead session beside it is swept" test -e "$(f_of "$R3B" roster "$SID_DEAD")"
 
 section "4. a symlink at a target path is refused, not followed"
-#
-# The sweeper's own hostile-repo posture: a link is not a file this
-# script wrote, so it is neither followed nor unlinked. The decoy lives OUTSIDE .bionic/tmp,
-# which is what makes "not followed" a claim about a file a link could reach.
+# A link is not a file the script wrote, so it is neither followed nor unlinked; the decoy lives outside .bionic/tmp so
+# "not followed" is a claim about a file a link could reach.
 
 R4="$(make_repo r4)"
 live_home 4 "$SID_LIVE"; H4="$CLAUDE_HOME"
@@ -313,17 +241,13 @@ expect_eq "4.1 a sweep carrying a symlinked target still completes (exit 0)" "0"
 expect_true  "4.2 the decoy outside .bionic/tmp is not followed"  test -f "$DECOY"
 expect_true  "4.3 the symlink itself is left in place, not unlinked" test -L "$(f_of "$R4" roster "$SID_DEAD")"
 expect_contains "4.4 …and the refusal is reported" "refused (symlink" "$OUT"
-# The machine line ends at `refused=`, with no trailing delimiter — the same shape
-# `adopt`'s own line has, so the needle stops there too.
+# The machine line ends at `refused=` with no trailing delimiter, so the needle stops there too.
 expect_contains "4.5 the machine line counts one refusal" "|refused=1" "$OUT"
-# PAIRED WITH THE POSITIVE: the same session's real files went, so the refusal is about the
-# link and not about the session.
+# Paired positive: the same session's real files went, so the refusal is about the link.
 expect_false "4.6 the same dead session's real preflight file is still swept" \
   test -e "$(f_of "$R4" preflight "$SID_DEAD")"
 expect_false "4.7 …and its real patrol stamp too" test -e "$(f_of "$R4" patrol "$SID_DEAD")"
 
-# --report-only names the link as a refusal rather than as a file it would delete, so the
-# report and the run agree about the same directory.
 R4B="$(make_repo r4b)"
 live_home 4b "$SID_LIVE"; H4B="$CLAUDE_HOME"
 plant_session "$R4B" "$SID_DEAD"
@@ -334,8 +258,7 @@ expect_contains "4.8 a report names the link as refused, not as a file to delete
   "refused (symlink" "$OUT"
 expect_true "4.9 …and the decoy is still there afterwards" test -f "$DECOY"
 
-# A .bionic/tmp THAT IS ITSELF A LINK IS REFUSED BEFORE THE WALK — the same guard the stamp
-# writer takes, because a delete is a write.
+# A .bionic/tmp that is itself a link is refused before the walk, because a delete is a write.
 R4C="$(make_repo r4c)"
 rm -rf "$R4C/.bionic/tmp"
 mkdir -p "$TMPROOT/elsewhere-tmp"
@@ -347,11 +270,7 @@ expect_true "4.11 …and the aimed-at file is untouched" \
   test -f "$TMPROOT/elsewhere-tmp/roster-$SID_DEAD.state"
 
 section "5. every session-keyed class, and only those"
-#
-# The six classes are the verb's whole reach. A session that left only ONE of them behind
-# is swept for that one — which is the shape the defect's own consumer-project tmp had (six rosters,
-# six preflights, five engaged markers: the counts do not line up, so no class may depend on
-# another being present).
+# The six classes are the verb's whole reach: a session that left only one is swept for that one.
 
 R5="$(make_repo r5)"
 live_home 5 "$SID_LIVE"; H5="$CLAUDE_HOME"
@@ -366,8 +285,7 @@ expect_false "5.3 a session with only an engaged marker is swept" test -e "$(f_o
 expect_contains "5.4 both are counted dead" "|dead=2|" "$OUT"
 expect_true "5.5 the unkeyed files are still untouched" test -f "$R5/.bionic/tmp/farm-out.state"
 
-# AN EMPTY DIRECTORY IS NOT A REFUSAL. Nothing keyed to a session means nothing is being
-# kept from anyone, so this is the 0 the live-only case is not.
+# An empty directory is not a refusal: nothing keyed to a session means nothing is kept from anyone.
 R5B="$(make_repo r5b)"
 plant_unkeyed "$R5B"
 poke "$R5B" "$H5" "$SID_SELF" sweep
@@ -375,16 +293,13 @@ expect_eq "5.6 a tmp holding only unkeyed files sweeps nothing, and says so (exi
 expect_contains "5.7 …naming what it looked for" "no session-keyed state" "$OUT"
 expect_true "5.8 …with the unkeyed files still on disk" test -f "$R5B/.bionic/tmp/context-spend.state"
 
-# NO .bionic/tmp AT ALL is the same answer, one sentence earlier.
 R5C="$(make_repo r5c)"
 rm -rf "$R5C/.bionic/tmp"
 poke "$R5C" "$H5" "$SID_SELF" sweep
 expect_eq "5.9 a project with no .bionic/tmp sweeps nothing (exit 0)" "0" "$RC"
 expect_contains "5.10 …and says which directory it did not find" "no .bionic/tmp" "$OUT"
 
-# THE stop-orders CLASS ON ITS OWN. A dead session's order queue is `<class>-<sid>.state`
-# shaped like every other class, so it belongs in PATROL_STATE_CLASSES rather than surviving
-# every sweep forever as an unkeyed file.
+# A dead session's order queue is `<class>-<sid>.state` like every other class.
 R5D="$(make_repo r5d)"
 live_home 5d "$SID_LIVE"; H5D="$CLAUDE_HOME"
 plant_session "$R5D" "$SID_LIVE" stop-orders
@@ -397,11 +312,7 @@ expect_false "5.12 a dead session's stop-orders state is swept" \
 expect_true "5.13 …and a live session's stop-orders state is kept" \
   test -f "$(f_of "$R5D" stop-orders "$SID_LIVE")"
 
-# THE tick-digest CLASS. The tick carries its digest, its duty and
-# the armed prompt version in `tick-digest-<sid>.state`, and a dead session's copy is residue
-# like every other class. Named off the `patrol-` prefix on purpose: `patrol-*.state` is the
-# stamp glob, and a `patrol-digest-<sid>` file would read there as a stamp of a session named
-# `digest-<sid>`.
+# `tick-digest-<sid>.state` is named off the `patrol-` prefix on purpose: `patrol-*.state` is the stamp glob.
 R5E="$(make_repo r5e)"
 live_home 5e "$SID_LIVE"; H5E="$CLAUDE_HOME"
 plant_session "$R5E" "$SID_LIVE" tick-digest
@@ -413,12 +324,6 @@ expect_false "5.15 a dead session's tick digest is swept" \
 expect_true "5.16 …and a live session's tick digest is kept" \
   test -f "$(f_of "$R5E" tick-digest "$SID_LIVE")"
 
-# THE workspaces AND gate CLASSES. `spawn-worktree.sh create` records the run's
-# trees in `workspaces-<sid>.state` (payload/scripts/lib/worktree.sh) and
-# hooks/permission-answer.sh queues the reserved requests the tick escalates in
-# `gate-<sid>.state`. Both are `<class>-<sid>.state` like every class above, so a dead
-# session's copies are residue the sweep removes and a live one's are kept. So are the turn-end
-# hook's `duty-<sid>.state` and `stop-said-<sid>.state`.
 R5F="$(make_repo r5f)"
 live_home 5f "$SID_LIVE"; H5F="$CLAUDE_HOME"
 plant_session "$R5F" "$SID_LIVE" workspaces gate duty stop-said
@@ -433,8 +338,7 @@ for c in workspaces gate duty stop-said; do
     test -f "$(f_of "$R5F" "$c" "$SID_LIVE")"
 done
 
-# THE tick-run CLASS. A running tick records its process in `tick-run-<sid>.state` (hooks/poker/tick.sh); a dead
-# session's copy is residue the sweep removes, and a live session's is kept, so close-out's wipe spares it too.
+# `tick-run-<sid>.state` (hooks/poker/tick.sh): a dead session's copy is removed, a live one's kept.
 R5T="$(make_repo r5t)"
 live_home 5t "$SID_LIVE"; H5T="$CLAUDE_HOME"
 plant_session "$R5T" "$SID_LIVE" tick-run
@@ -444,8 +348,7 @@ expect_contains "5.20t a sweep over a tick-run-only session counts it dead" "|de
 expect_false "5.20u a dead session's tick-run record is swept" test -e "$(f_of "$R5T" tick-run "$SID_DEAD")"
 expect_true "5.20v …and a live session's is kept" test -f "$(f_of "$R5T" tick-run "$SID_LIVE")"
 
-# THE watch CLASS. The watcher keeps its record in `watch-<sid>.state` (hooks/watch.sh); a dead session's copy is
-# residue the sweep removes, and a live session's is kept, so close-out's wipe spares it too.
+# `watch-<sid>.state` (hooks/watch.sh): likewise.
 R5W="$(make_repo r5w)"
 live_home 5w "$SID_LIVE"; H5W="$CLAUDE_HOME"
 plant_session "$R5W" "$SID_LIVE" watch
@@ -455,10 +358,6 @@ expect_contains "5.20w a sweep over a watch-only session counts it dead" "|dead=
 expect_false "5.20x a dead session's watch record is swept" test -e "$(f_of "$R5W" watch "$SID_DEAD")"
 expect_true "5.20y …and a live session's is kept" test -f "$(f_of "$R5W" watch "$SID_LIVE")"
 
-# THE start-clock CLASS. hooks/execution-recorder.sh
-# writes one clock file per start, `start-clock-<sid>.<agent id>.state`; a dead session's go with
-# its other state, a live one's are kept, and a clock-named thing that is not a file the hook
-# writes (a directory, a link) is never the reason a sweep refuses or errors.
 R5G="$(make_repo r5g)"
 live_home 5g "$SID_LIVE"; H5G="$CLAUDE_HOME"
 plant_session "$R5G" "$SID_DEAD" roster
@@ -485,9 +384,6 @@ expect_true "5.29 …and so is a link, not followed" test -L "$R5G/.bionic/tmp/s
 expect_absent "5.30 …and neither is counted a refusal" "refused (symlink" "$OUT"
 
 section "6. the surface: one verb, one flag, no operand, no engagement gate"
-#
-# D-4 approved `sweep` and `--report-only` and nothing else. These cases are what a later
-# hand would have to delete deliberately in order to widen the surface.
 
 R6="$(make_repo r6)"
 live_home 6 "$SID_LIVE"; H6="$CLAUDE_HOME"
@@ -511,18 +407,15 @@ expect_contains "6.8 the usage block offers sweep beside the other verbs" \
   "session-poker.sh sweep" "$OUT"
 expect_contains "6.9 …and offers its one flag" "sweep --report-only" "$OUT"
 
-# NOT ENGAGEMENT-GATED (D-4). No `engaged-<sid>.state` exists for the caller in any fixture
-# in this file — the marker is one of the files the verb REMOVES — so a sweep that behaved
-# like `adopt` or `tick` would have answered NOT-ENGAGED in every case above. Asserted here
-# once, explicitly, over a repo whose caller has no marker at all.
+# Not engagement-gated: no `engaged-<sid>.state` exists for the caller (the verb removes that marker), so a sweep that
+# behaved like `tick` would answer NOT-ENGAGED.
 R6B="$(make_repo r6b)"
 plant_session "$R6B" "$SID_DEAD"
 poke "$R6B" "$H6" "$SID_SELF" sweep
 expect_absent "6.10 a sweep never answers NOT-ENGAGED" "NOT-ENGAGED" "$OUT"
 expect_false "6.11 …it sweeps for an unengaged caller" test -e "$(f_of "$R6B" roster "$SID_DEAD")"
 
-# THE VERB WORKS WITHOUT A SESSION KEY AT ALL. It answers for the directory, not for a
-# session, so the environment fact the other verbs exit 3 without is not required here.
+# The verb works without a session key: it answers for the directory, not a session.
 R6C="$(make_repo r6c)"
 plant_session "$R6C" "$SID_DEAD"
 poke "$R6C" "$H6" "-" sweep
@@ -532,12 +425,8 @@ expect_contains "6.14 …reporting no session of its own" "|session=none|" "$OUT
 
 section "7a. AC-R2.1 — a dead session, aged past the interval, is fully swept"
 
-# NO wrap.sh / PPID DANCE (unlike tests/session-start.test.sh). This session's
-# own liveness, for the sweep decision, is CLAUDE_CODE_SESSION_ID alone — the
-# hook's wiring passes it to `patrol_dead_sessions` as an explicit also-live id,
-# the same way `session-poker.sh sweep` protects its own caller — so a claude-home
-# with no pid entry for it is enough; only the classes under test (a genuinely
-# DEAD or LIVE *other* session) need the pid-file machinery `live_home` builds.
+# No wrap.sh / PPID dance: the session's own liveness is CLAUDE_CODE_SESSION_ID alone, passed to `patrol_dead_sessions`
+# as an also-live id, so only the other sessions under test need `live_home`'s pid files.
 HOOK_SESSION_START="${BIONIC_HOOKS_DIR}/session-start.sh"
 
 CUR_SELF="$SID_SELF"
@@ -550,17 +439,13 @@ ss_make_project() {  # <label> [poker-interval, default 1s] -> project dir
   printf '%s' "$r"
 }
 
-# THE SAME BACKDATING IDIOM tests/dispatch-preflight.test.sh's `s21_backdate` and
-# tests/cross-gate-agreement.test.sh's `s_backdate` use — portable across BSD and
-# GNU `date`, and nothing here sleeps.
+# Portable across BSD and GNU `date`; nothing sleeps.
 ss_backdate() {  # <file> <seconds ago>
   local ts
   ts="$(date -v-"$2"S +%Y%m%d%H%M.%S 2>/dev/null || date -d "-$2 seconds" +%Y%m%d%H%M.%S)"
   touch -t "$ts" "$1"
 }
 
-# Drive the REAL hook (or a stubbed tree — see ss_plant_hook_tree below), against
-# a chosen claude-home, as the named current session. Sets $OUT and $RC.
 ss_drive_start() {  # <hook path> <repo> <claude-home> <cur sid> [extra env NAME=VALUE ...]
   local hook="$1" r="$2" h="$3" cur="$4"; shift 4
   OUT="$( cd "$r" \
@@ -591,7 +476,6 @@ section "7c. AC-R2.3 — files younger than one Patrol interval survive, even th
 R7C="$(ss_make_project r7c 3600s)"
 H7C="$TMPROOT/home-r7c"; mkdir -p "$H7C/sessions"
 plant_session "$R7C" "$SID_DEAD"
-# NOT backdated: fresh mtimes, well inside the (deliberately huge) 3600s interval.
 
 ss_drive_start "$HOOK_SESSION_START" "$R7C" "$H7C" "$CUR_SELF"
 expect_eq "7c.1 session-start exits 0" "0" "$RC"
@@ -602,9 +486,6 @@ expect_true "7c.4 …its patrol stamp survives too"        test -f "$(f_of "$R7C
 expect_false "7c.5 …and no sweep-failure marker either — nothing FAILED, it was deferred" \
   test -e "$R7C/.bionic/tmp/sweep-failed.state"
 
-# THE PAIRED POSITIVE (anti-vacuity): the SAME dead session, backdated past the
-# SAME interval, on a fresh copy of the fixture, is swept — so 7c above is
-# proven to be the age gate and not a hook that never sweeps anything.
 R7C2="$(ss_make_project r7c2 1s)"
 H7C2="$TMPROOT/home-r7c2"; mkdir -p "$H7C2/sessions"
 plant_session "$R7C2" "$SID_DEAD"
@@ -615,13 +496,8 @@ expect_false "7c.6 …the paired positive: aged past a SHORT interval, it IS swe
 
 section "7d. the failure path — a marker is written, one line prints, and it clears on the next success"
 
-# A STUBBED HOOK TREE, so `session-poker.sh sweep` answers something other than
-# 0 or 1 — deterministically, without constructing a real refusal (sweep's own
-# rc=2 causes — a symlinked .bionic/tmp, an unresolvable cwd — are either
-# pre-empted by this hook's own guard before it would ever call sweep, or too
-# machine-fragile to plant reliably). The stub is asked ONLY for `sweep`; every
-# other verb this hook calls (`interval`) gets a real,
-# trivial answer so the age gate and the report above still behave normally.
+# A stubbed hook tree makes `sweep` answer something other than 0 or 1 deterministically (its own rc=2 causes are too
+# machine-fragile to plant); every other verb the hook calls, `interval`, gets a real trivial answer.
 ss_plant_hook_tree() {  # <root> <sweep-exit-code|"hang"> -> echoes <root>/hooks
   local root="$1" mode="$2" lib_src
   lib_src="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
@@ -643,7 +519,6 @@ ss_plant_hook_tree() {  # <root> <sweep-exit-code|"hang"> -> echoes <root>/hooks
   printf '%s' "$root/hooks"
 }
 
-# a genuine refusal (rc=2): marker written, one line, once
 R7D="$(ss_make_project r7d 1s)"
 H7D="$TMPROOT/home-r7d"; mkdir -p "$H7D/sessions"
 plant_session "$R7D" "$SID_DEAD" roster
@@ -661,7 +536,6 @@ expect_contains "7d.5 …carrying the schema and the rc" "sweep-failed/v1" \
   "$(cat "$R7D/.bionic/tmp/sweep-failed.state")"
 expect_contains "7d.6 …the rc field itself" "rc=2" "$(cat "$R7D/.bionic/tmp/sweep-failed.state")"
 
-# bounded: a hung sweep is killed within its bound, not left to hang
 R7E="$(ss_make_project r7e 1s)"
 H7E="$TMPROOT/home-r7e"; mkdir -p "$H7E/sessions"
 plant_session "$R7E" "$SID_DEAD" roster
@@ -679,11 +553,9 @@ expect_contains "7e.3 the failure line prints (a bounded timeout counts as a fai
   "automatic dead-session sweep failed (rc=124)" "$OUT"
 expect_true "7e.4 a marker is left" test -f "$R7E/.bionic/tmp/sweep-failed.state"
 
-# success clears a marker a PAST failure left
 R7F="$(ss_make_project r7f 1s)"
 H7F="$TMPROOT/home-r7f"; mkdir -p "$H7F/sessions"
 printf 'sweep-failed/v1|at=2026-01-01T00:00:00Z|rc=2\n' > "$R7F/.bionic/tmp/sweep-failed.state"
-# No dead session at all this time — the real, unstubbed hook, a clean sweep.
 ss_drive_start "$HOOK_SESSION_START" "$R7F" "$H7F" "$CUR_SELF"
 expect_eq "7f.1 session-start exits 0" "0" "$RC"
 expect_false "7f.2 a stale failure marker is cleared the next time sweeping works" \
@@ -692,21 +564,11 @@ expect_no_match "7f.3 …and nothing about a failure prints" \
   "*automatic dead-session sweep failed*" "$OUT"
 
 section "7g. the age gate's COST: one stat call for the whole gate, not one per file"
-#
-# THE GATE'S COST IS BOUNDED. A gate that ran `stat` once per state file per dead session,
-# before the bounded sweep rather than inside it, would be neither bounded nor small: 400
-# dead sessions outlast the 10-second timeout hooks/hooks.json registers for this hook, and
-# BIONIC_SWEEP_BOUND_SECONDS defaults to that same 10, so the internal guard could never
-# fire first. The sweep runs AFTER the predecessor report is built, so a CLI timeout
-# discards the report the hook exists to print, on the residue-heavy project it is most
-# useful on.
-#
-# PROCESS COUNTS, NOT A CLOCK. A wall-clock assertion on a machine running sibling
-# agents measures the machine as much as the hook, and the margin between the two
-# shapes at a fixture size a hermetic suite can afford is inside that noise. The
-# `stat` execution count is deterministic and is what the wall clock is a proxy for.
+# The gate's cost is bounded in process counts, not a clock (a wall clock beside sibling agents measures the machine):
+# 400 dead sessions with one `stat` per state file would outlast the hook's 10-second timeout, which
+# BIONIC_SWEEP_BOUND_SECONDS shares, so the internal guard could never fire first. A PATH shim counts every `stat` the
+# hook runs and execs the real one.
 
-# A PATH SHIM that counts every `stat` the hook runs and then execs the real one.
 SS_SHIM="$TMPROOT/shim"; mkdir -p "$SS_SHIM"
 SS_STAT_LOG="$TMPROOT/stat-calls.log"
 SS_REAL_STAT="$(command -v stat)"
@@ -717,10 +579,6 @@ SS_REAL_STAT="$(command -v stat)"
 } > "$SS_SHIM/stat"
 chmod +x "$SS_SHIM/stat"
 
-# N dead sessions, every file aged past the interval so the gate opens and the real
-# sweep runs. 60 is enough to separate one-call-per-file (which would be ~720) from
-# one-call-for-the-gate, and small enough that the fixture builds in well under a
-# second.
 ss_plant_dead_many() {  # <repo> <n> [class...]
   local r="$1" n="$2" i=0 sid; shift 2
   while [ "$i" -lt "$n" ]; do
@@ -743,32 +601,21 @@ expect_true "7g.0 the fixture really does carry hundreds of dead-session files" 
   test "$SS_FILE_COUNT" -ge 300
 
 : > "$SS_STAT_LOG"
-# THE BOUND HERE IS A HANG-CATCHER, NOT THE THING UNDER TEST. At this fixture's size (60
-# dead sessions x 5 classes) the bounded sweep takes seconds, more beside busy siblings, so
-# a small bound would kill it and leave `sweep-failed.state` carrying `rc=124` — the bound's
-# own timeout code, not a fault in anything this section measures. At 120s only a genuine
-# hang trips it, and the hang path has its own arm at 7e with a small bound. The `stat`
-# COUNTS this section asserts are unaffected either way: the gate runs before the sweep.
+# The bound here is a hang-catcher: a small one would kill the sweep and leave `rc=124` (the bound's own code) in
+# `sweep-failed.state`; the hang path has its own arm at 7e. The `stat` counts are unaffected: the gate runs before the sweep.
 ss_drive_start "$HOOK_SESSION_START" "$R7G" "$H7G" "$CUR_SELF" \
   "PATH=$SS_SHIM:$PATH" BIONIC_SWEEP_BOUND_SECONDS=120
 SS_STATS="$(wc -l < "$SS_STAT_LOG" | tr -d ' ')"
 
 expect_eq "7g.1 session-start still exits 0" "0" "$RC"
 
-# THE BUDGET IS "ONE PER PATROL STAMP, PLUS A HANDFUL", and the stamps are not the
-# gate's. This hook's predecessor-stamp loop reads one mtime per `patrol-*.state` to
-# age it, and has done since before this wave (5740e3f:475) — it is outside F-4 and is
-# not touched here. Everything ABOVE that floor was the age gate spending one process
-# per state file per dead session: 360 of them at this fixture's size, against the 60
-# the stamps account for. The budget refuses to let them come back.
+# The budget is one `stat` per patrol stamp plus a handful: the predecessor-stamp loop reads one mtime per
+# `patrol-*.state` (60 here); everything above that was the age gate spending one process per state file (360).
 expect_true "7g.2 the gate spends no stat per state file: $SS_STATS calls over $SS_FILE_COUNT files, against $SS_STAMPS pre-existing stamp reads" \
   test "$SS_STATS" -le "$(( SS_STAMPS + 5 ))"
 
-# THE SAME SESSIONS, FEWER FILES EACH — the arm that names the gate's cost directly and
-# needs no clock to do it. `roster patrol` gives every dead session two classes instead
-# of five, so the PATROL STAMP COUNT (the per-stamp read) is identical and the only thing
-# that differs is how many state files the gate would have had to visit: ~180 processes
-# for a gate that stats per file, nothing for one that reads mtimes in one call.
+# Same sessions, fewer files each: `roster patrol` gives two classes instead of five, so the stamp count is identical
+# and only the number of files the gate visits differs (~180 processes for a per-file gate).
 R7G2="$(ss_make_project r7g2 1s)"
 H7G2="$TMPROOT/home-r7g2"; mkdir -p "$H7G2/sessions"
 ss_plant_dead_many "$R7G2" 60 roster patrol
@@ -784,17 +631,11 @@ expect_eq "7g.2a the control fixture has the same stamp count, so only the file 
 expect_true "7g.2b …and the gate costs the same on $SS_FILE_COUNT files as on $SS_FILE_COUNT2 ($SS_STATS vs $SS_STATS2 stat calls)" \
   test "$(( SS_STATS - SS_STATS2 ))" -le 5
 
-# THE MARKER IS THE SWEEP'S, NOT THE GATE'S — the gate is not inside the bound at
-# all — so this arm says that the hook, at this size, reaches the end of a sweep
-# instead of timing out of one.
 expect_false "7g.4 …and no sweep-failure marker: the bounded sweep ran to the end, it was not killed" \
   test -e "$R7G/.bionic/tmp/sweep-failed.state"
 expect_false "7g.5 …and the dead residue is actually gone, so the gate still OPENED" \
   test -e "$(f_of "$R7G" roster "dead-0000-aaaa-bbbb-cccccccccccc")"
 
-# THE GATE STILL CLOSES ON A YOUNG FILE, at the same scale — the cheap version must
-# not be cheap because it stopped looking. One fresh file among 60 aged sessions
-# defers the whole batch, which is section 7c's rule at 7g's size.
 R7H="$(ss_make_project r7h 3600s)"
 H7H="$TMPROOT/home-r7h"; mkdir -p "$H7H/sessions"
 ss_plant_dead_many "$R7H" 60 roster preflight engaged sweeper patrol
@@ -805,25 +646,12 @@ expect_true "7h.2 one young file among 60 dead sessions still defers the whole b
   test -f "$(f_of "$R7H" roster "dead-0000-aaaa-bbbb-cccccccccccc")"
 
 section "7i. the gate reads mtimes on a GNU machine too, not only on a BSD one"
-#
-# A GATE THAT PICKS ITS `stat` FLAVOUR BY EMPTINESS FAILS ON GNU. Asked `stat -f %m`
-# first, GNU reads `-f` as `--file-system` and `%m` as a FILE operand: it complains on
-# stderr, still prints a file-system report for the real files on STDOUT, and exits 1.
-# The capture is non-empty, the `-c %Y` arm is never reached, every line fails the
-# numeric test, and the gate decides NOTHING IS YOUNG — so on Linux and WSL, both
-# supported (README's install paths), session state seconds old would be deleted at the
-# next session start: the one failure mode the whole gate exists to prevent.
-#
-# THE SHIM, NOT A CONTAINER. This arm has to run on every machine the suite runs
-# on, so the GNU behaviour is planted on PATH rather than borrowed from a Linux
-# box: a `stat` that answers `-f` the way GNU answers it (a multi-line file-system
-# dump on stdout, a complaint on stderr, exit 1) and answers `-c %Y` with the
-# real mtimes. A gate that discriminates by FLAVOUR passes; a gate that
-# discriminates by EMPTINESS cannot.
+# A gate that picks its `stat` flavour by emptiness fails on GNU: `stat -f %m` there prints a file-system report on
+# stdout and exits 1, so the capture is non-empty, the `-c %Y` arm is never reached and state seconds old would be
+# deleted on Linux and WSL. The shim plants that behaviour on PATH (a multi-line dump on stdout, a complaint on stderr,
+# exit 1 for `-f`; real mtimes for `-c %Y`) so the arm runs everywhere: a gate that discriminates by flavour passes,
+# one that discriminates by emptiness cannot.
 SS_GNU="$TMPROOT/gnu-shim"; mkdir -p "$SS_GNU"
-# Whatever the REAL `stat` on this machine is, the shim has to be able to answer
-# `-c %Y` truthfully — so its flavour is settled here, by the discriminating test,
-# and baked in. (On the BSD host this suite normally runs on, `-c` is rejected.)
 if [ -n "$(/usr/bin/stat -c %Y /dev/null 2>/dev/null | tr -dc '0-9')" ]; then
   SS_REAL_MTIME='/usr/bin/stat -c %Y'
 else
@@ -857,10 +685,6 @@ SS_GNU_SHIM
 } > "$SS_GNU/stat"
 chmod +x "$SS_GNU/stat"
 
-# THE SHIM IS THE THING UNDER TEST TOO, so it is proven before it is trusted: it
-# must answer `-f %m` the GNU way (dump on stdout, non-zero) and `-c %Y` with a
-# number. Without this pair a shim that silently degraded to the real `stat`
-# would make 7i.3 pass for the wrong reason.
 SS_SHIM_F="$( "$SS_GNU/stat" -f %m /dev/null 2>/dev/null )"; SS_SHIM_F_RC=$?
 expect_true "7i.0 the shim answers -f the GNU way: a file-system dump on stdout, not a number" \
   test -n "$SS_SHIM_F" -a "$SS_SHIM_F_RC" -ne 0
@@ -869,8 +693,6 @@ expect_no_match "7i.0a …and what it printed is not mtime-shaped" "*[0-9][0-9][
 expect_match "7i.0b …while -c %Y answers with a number" "[0-9]*" \
   "$( "$SS_GNU/stat" -c %Y /dev/null )"
 
-# 7c's fixture exactly — a dead session with FRESH mtimes against a 3600s interval,
-# which must be deferred — driven with the GNU-shaped `stat` on PATH.
 R7I="$(ss_make_project r7i 3600s)"
 H7I="$TMPROOT/home-r7i"; mkdir -p "$H7I/sessions"
 plant_session "$R7I" "$SID_DEAD"
@@ -881,10 +703,6 @@ expect_true "7i.2 a seconds-old dead session survives on a GNU machine (deferred
 expect_true "7i.3 …its patrol stamp survives too" \
   test -f "$(f_of "$R7I" patrol "$SID_DEAD")"
 
-# THE PAIRED POSITIVE (anti-vacuity): the same GNU-shaped `stat`, the same hook,
-# a dead session aged PAST a short interval — swept. So 7i.2 is the age gate
-# reading real mtimes through the GNU form, not a hook that stopped sweeping the
-# moment an unfamiliar `stat` appeared on PATH.
 R7I2="$(ss_make_project r7i2 1s)"
 H7I2="$TMPROOT/home-r7i2"; mkdir -p "$H7I2/sessions"
 plant_session "$R7I2" "$SID_DEAD"

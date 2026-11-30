@@ -1,42 +1,9 @@
 #!/bin/bash
-# NOTHING HERE PASSES OR FAILS BY THE CLOCK. §16's cost rows
-# count forks over 8 and 400 predecessors and §17.13 counts the bound's polls, where they once
-# read seconds and ratios of seconds; see THE COUNT in §16.
-#
-# Tests for hooks/session-start.sh — THE POST-`/clear` DETECTOR.
-#
-# THE CONTRACT UNDER TEST. `/clear` re-keys the session id in place (probe
-# A-probe-1/2/3: env, payload and `sessions/<pid>.json` all move together, same
-# pid, same process) and leaves the PREVIOUS conversation's state on disk beside
-# the new session's: a roster with open rows nobody owns any more, a patrol stamp
-# under the old sid, and — until the ritual runs — a live predecessor cron
-# (A-probe-4, which FIRED into the new conversation 13 minutes late). None of that
-# announces itself. This hook is the announcement, and nothing more: it prints one
-# block on stdout, which a SessionStart hook's stdout puts into the new
-# conversation's context, and it arms, writes and refuses nothing.
-#
-# WHY EVERY ASSERTION BELOW ALSO CHECKS `writes nothing`. A detector that stamped
-# would satisfy the arming wall over a cron table that holds nothing — the exact
-# inversion tests/patrol-revive.test.sh was written to prevent one file over. The
-# `snap` helper fingerprints the whole `.bionic` subtree (paths and mtimes) before
-# and after every drive, so a write of any kind — including a poker subprocess
-# that stamped on the way past — fails the group that caused it. The one write a
-# start makes for itself, the load record, needs a CLAUDE_PLUGIN_ROOT,
-# and `drive` hands the hook an empty one unless a row names a root.
-#
-# ACCELERATED CLOCK, NEVER A WAIT. Staleness is manufactured by backdating the
-# stamp's mtime against a tiny `poker-interval:` in the fixture's own config —
-# the `s21_backdate` idiom of tests/dispatch-preflight.test.sh, borrowed through
-# tests/patrol-revive.test.sh. Nothing here sleeps.
-#
-# THE PID FILE IS DRIVEN, NOT ASSUMED. The hook reads `<claude-home>/sessions/
-# $PPID.json`, and its parent is whatever launched it, so the fixtures launch it
-# through `wrap.sh`, which writes its own `$$` into a fixture claude-home and then
-# runs the hook as a CHILD (never `exec`, which would make the hook's parent the
-# wrapper's parent instead). BIONIC_CLAUDE_HOME redirects the home, the same knob
-# payload/scripts/lib/patrol.sh already reads.
-#
-# Usage: bash tests/session-start.test.sh
+# tests/session-start.test.sh — hooks/session-start.sh, the post-`/clear` detector: `/clear` re-keys the session id and
+# leaves the previous conversation's state on disk; the hook announces it in one stdout block and arms, writes and
+# refuses nothing, so every assertion also checks `writes nothing` (`snap` fingerprints the `.bionic` subtree around each
+# drive). Nothing is clocked: staleness is a backdated mtime against a tiny `poker-interval:`. The hook reads
+# `<claude-home>/sessions/$PPID.json`, so fixtures launch it as a child (never `exec`) of `wrap.sh`.
 
 set -uo pipefail
 
@@ -49,19 +16,15 @@ set -uo pipefail
 HOOK="${BIONIC_SESSION_START_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-start.sh}"
 
 eq()  { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "expected '$2', got '$3'"; fi; }
-# has/hasnt READ THE HAYSTACK WITHOUT A PIPE. They were
-# `printf '%s' "$3" | grep -qF`, which under `pipefail` fails a present needle once the report
-# outgrows the pipe buffer (grep leaves at its first match, printf takes EPIPE) and, in hasnt,
-# reads that same present needle as absent. tests/lib/assert.sh's quoted-`case` helpers are the
-# same containment with no pipe; the 400-character message cut is theirs.
+# has/hasnt read the haystack without a pipe: under pipefail `printf | grep -qF` fails a present needle once the report
+# outgrows the pipe buffer.
 has()   { expect_contains "$@"; }
 hasnt() { expect_absent "$@"; }
 
 command -v jq >/dev/null 2>&1 || { echo "session-start: jq absent — suite cannot run"; exit 1; }
 
-# THE SUITE IS NOT ALLOWED TO BE VACUOUS. Most assertions below read "rc 0 and no
-# stdout", which is exactly what a MISSING hook produces once the shell's 127 is
-# discarded. Prove the subject exists and parses before any of it runs.
+# Most assertions read "rc 0 and no stdout", which a missing hook also produces (the 127 is discarded): prove the
+# subject exists and parses first.
 [ -f "$HOOK" ] || { echo "session-start: no hook at $HOOK — suite refuses to run"; exit 1; }
 bash -n "$HOOK" || { echo "session-start: $HOOK does not parse — suite refuses to run"; exit 1; }
 
@@ -74,12 +37,9 @@ WORK=$(mktemp -d)
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
-# fixture builders
 
-# A scratch project carrying `.bionic/tmp` and a TINY poker-interval, so twice the
-# interval is two seconds and a backdated stamp is decisively stale with no wait.
-# No git repository: project_root's walk answers at the nearest ancestor carrying
-# a real `.bionic/`, which is this directory itself.
+# A scratch project with `.bionic/tmp` and a tiny poker-interval, so a backdated stamp is stale with no wait; no git
+# repository (project_root answers at the nearest real `.bionic/`).
 make_env() {  # [interval] -> project dir on stdout
   local dir; dir=$(mktemp -d "$WORK/proj.XXXXXX")
   mkdir -p "$dir/.bionic/tmp"
@@ -87,10 +47,8 @@ make_env() {  # [interval] -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# A roster row per status transition, exactly as hooks/session-poker.sh's wall and
-# hooks/execution-recorder.sh append them: `intended`, then `identified`, then
-# `confirmed` for one name. Open rows are counted BY NAME, so three rows for one
-# agent are one open row — a counter that counted lines would read 3 here.
+# One roster row per status transition (`intended`, `identified`, `confirmed`) as the wall and recorder append them;
+# open rows are counted by name, so three rows for one agent are one.
 roster_rows() {  # <file> <sid> <name>
   local f="$1" sid="$2" n="$3" st
   for st in intended identified confirmed; do
@@ -100,19 +58,15 @@ roster_rows() {  # <file> <sid> <name>
   done
 }
 
-# THROUGH THE ONE WRITER: `swept_marker_write` is
-# hooks/landing-gate.sh's own function, extracted by tests/lib/swept-marker.sh and called
-# for real. A hand-written printf could write a marker the originator would not recognise,
-# or reorder its fields, and stay green, because every reader of the marker is by key.
-swept() {  # <file> <sid> <name>   the landing gate's marker — a landing SEEN
+# Through the one writer: `swept_marker_write` is hooks/landing-gate.sh's own function (tests/lib/swept-marker.sh); a
+# hand-written printf could drift from the originator's fields and stay green.
+swept() {  # <file> <sid> <name>
   swept_marker_write "$1" 2026-09-02T21:00:00Z "$2" "$3" "" MET
 }
 
-# THE ACK — the one thing that closes a name. The sweeper's ledger
-# line in its writer's shape, beside the roster as `sweeper-<sid>.state`. The hook's open-row
-# count asks `roster_open_names`' predicate, which closes a name only on an ack stamped after
-# its latest live row's `launched_at=` (roster_rows stamps 2026-09-02T20:00:00Z); a MET marker
-# alone closes nothing.
+# The ack, the one thing that closes a name: the sweeper's ledger line beside the roster as `sweeper-<sid>.state`. A name
+# closes only on an ack stamped after its latest live row's `launched_at=` (2026-09-02T20:00:00Z); a MET marker alone
+# closes nothing.
 acked() {  # <project> <sid> <name> [at]
   local l="$1/.bionic/tmp/sweeper-$2.state"
   [ -f "$l" ] || printf '# bionic session sweeper ledger — schema sweeper-ledger/v1 — machine-local, safe to delete\n' > "$l"
@@ -131,10 +85,6 @@ write_stamp() {  # <project> <sid>
     > "$1/.bionic/tmp/patrol-$2.state"
 }
 
-# An OPEN RUN, in the shape lib/run.sh's active_plan/active_run read: a plan page at 15
-# under `.bionic/docs/plans/`, its run's log (`<docs>/record/<name>/run.log`) at a step
-# below 9. This is the engagement gate's own precondition — no earlier section in this
-# suite plants one, so that gate is a complete no-op for every fixture above.
 write_open_plan() {  # <project> [name] [step] -> plan path on stdout
   local f="$1/.bionic/docs/plans/fixture/${2:-fixture}.plan.md" l="$1/.bionic/docs/record/${2:-fixture}/run.log"
   mkdir -p "${f%/*}" "${l%/*}"
@@ -143,34 +93,25 @@ write_open_plan() {  # <project> [name] [step] -> plan path on stdout
   printf '%s' "$f"
 }
 
-# A CLOSED run (delivered) — same shape, its log at step 9, delivered (lib/run.sh `run_open`'s
-# own close condition). This is the negative fixture for §12: a member of `active_plan`'s
-# candidate walk that `open_runs` must never include.
-write_delivered_plan() { write_open_plan "$1" "${2:-delivered}" 9; }  # <project> [name] -> plan path on stdout
+write_delivered_plan() { write_open_plan "$1" "${2:-delivered}" 9; }
 
-# A BOUND marker (lib/binding.sh's shape): `plan=<path>` naming a
-# member of the open-run set, plus `engaged_at=`. Distinct from `plant_engaged`,
-# which writes an empty (unbound) marker. It calls the real `bind_plan`
-# (tests/lib/bound-marker.sh), which stores the CANONICAL spelling itself.
+# A bound marker (lib/binding.sh's shape): `plan=<path>` naming an open run, plus `engaged_at=`, through the real
+# `bind_plan` (tests/lib/bound-marker.sh); `plant_engaged` writes an unbound one.
 plant_bound() {  # <project> <sid> <plan-path>
   bound_marker "$1" "$2" "$3"
 }
 
-# The engagement marker itself (lib/run.sh `engaged_session`) — a REGULAR file
-# at this exact path is the whole contract; content is never read here.
 plant_engaged() {  # <project> <sid>
   mkdir -p "$1/.bionic/tmp"
   : > "$1/.bionic/tmp/engaged-$2.state"
 }
 
-# Every path under .bionic with its mtime — the "wrote nothing" fingerprint.
 snap() {  # <project>
   find "$1/.bionic" 2>/dev/null | sort | while read -r f; do
     printf '%s %s\n' "$f" "$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null)"
   done
 }
 
-# The wrapper whose $$ becomes the hook's PPID. Written once, used by every drive.
 WRAP="$WORK/wrap.sh"
 cat > "$WRAP" <<'WRAP_EOF'
 #!/bin/bash
@@ -185,24 +126,15 @@ fi
 "${DRIVE_HOOK_BASH:-bash}" "$3"
 WRAP_EOF
 
-# One drive. Prints stdout, and leaves stdout/stderr/rc in three files.
-#
-# THE THREE FILES ARE NOT A CONVENIENCE. Every call site reads `OUT=$(drive …)`,
-# which runs `drive` inside a command substitution — a SUBSHELL, whose variable
-# assignments are discarded the moment it exits. An earlier draft of this harness
-# kept rc in a shell variable and every "exit 0" assertion below silently compared
-# the initial 0 against itself: forty green rows over an unread status. The status
-# and the stderr therefore cross the subshell boundary the only way they can, on
-# disk, and `rc` / `errtext` read them back afterwards.
+# One drive. Prints stdout and leaves stdout/stderr/rc in three files: `OUT=$(drive …)` runs in a subshell whose
+# assignments are discarded, so status and stderr cross it on disk and `rc` / `errtext` read them back.
 STANDING_MARK='goes through the bionic:decision skill'
 drive() {  # <project> <source> <env-sid> <payload-sid> <pidfile-sid|-> -> stdout
   local proj="$1" src="$2" esid="$3" psid="$4" fsid="$5" home
   home="$WORK/home.$RANDOM.$RANDOM"; mkdir -p "$home"
-  # DRIVE_PLUGIN_ROOT=<dir>: the CLAUDE_PLUGIN_ROOT the CLI hands the hook. Empty by
-  # default, and set empty rather than inherited, so no section reads the root of whatever ran the suite.
-  # DRIVE_HOOK_BASH=<path>: the bash that runs the hook (§22); `bash` on the PATH by default.
-  # DRIVE_LIVE=<sid>: one more LIVE session in the fixture home (T15), at this suite's own pid,
-  # which is alive for the whole run — the CLI's pid-file shape the wrapper writes for the hook.
+  # DRIVE_PLUGIN_ROOT=<dir>: the CLAUDE_PLUGIN_ROOT handed to the hook, empty by default and never inherited.
+  # DRIVE_HOOK_BASH=<path>: the bash that runs the hook (§22). DRIVE_LIVE=<sid>: one more live session in the fixture
+  # home, at this suite's own pid.
   if [ -n "${DRIVE_LIVE:-}" ]; then
     mkdir -p "$home/sessions"
     printf '{"pid":%s,"sessionId":"%s","cwd":"%s"}\n' "$$" "$DRIVE_LIVE" "$proj" > "$home/sessions/$$.json"
@@ -215,18 +147,14 @@ drive() {  # <project> <source> <env-sid> <payload-sid> <pidfile-sid|-> -> stdou
       DRIVE_HOOK_BASH="${DRIVE_HOOK_BASH:-bash}" bash "$WRAP" "$home" "$fsid" "$HOOK" > "$WORK/last.out" 2>"$WORK/last.err"
   )
   printf '%s' "$?" > "$WORK/last.rc"
-  # The STANDING decision line is printed in every session and is not part of the
-  # state report every assertion below reads, so it is taken out of what `drive` returns. The raw
-  # stdout stays in last.out, and §20 reads it from there. Every report assertion keeps its text.
+  # The standing decision line is printed in every session and is not part of the report the assertions read, so it is
+  # removed from what `drive` returns; the raw stdout stays in last.out (§20).
   grep -vF -- "$STANDING_MARK" "$WORK/last.out" || true
 }
 rc()      { cat "$WORK/last.rc" 2>/dev/null; }
 errtext() { cat "$WORK/last.err" 2>/dev/null; }
 
-# The harness's own catch-proof: a drive of a script that exits 3 with a known
-# stderr line must be READ as 3 with that line. Without this row, every rc and
-# stderr assertion below could be passing over a broken reader (the failure this
-# helper was rewritten to close).
+# Catch-proof: a script exiting 3 with a known stderr line must be read as 3 with that line.
 printf '#!/bin/bash\ncat >/dev/null\necho "harness-probe-stderr" >&2\nexit 3\n' > "$WORK/probe.sh"
 P0=$(make_env 1s)
 BIONIC_SESSION_START_UNDER_TEST_SAVE="$HOOK"; HOOK="$WORK/probe.sh"
@@ -236,30 +164,17 @@ has "0.2 …and reads the driven script's stderr" "harness-probe-stderr" "$(errt
 HOOK="$BIONIC_SESSION_START_UNDER_TEST_SAVE"
 
 section "1 — a predecessor roster on a /clear: the block, and the adopt line"
-# The whole point of the hook, driven exactly as the probe left the disk: same
-# process, new sid, the old conversation's roster still open beside the new one's.
-#
-# 3600s, NOT THE 1s DEFAULT. session-start.sh sweeps a DEAD
-# predecessor's state whose files are older than one Patrol interval — that is
-# the whole feature under test in tests/session-sweep.test.sh §7 — and this
-# section is not about that feature at all: OLD_SID's roster here is written
-# moments before `drive()` runs it, and under the suite's own 1s default that
-# freshness is a coin flip against however long sourcing four libraries and
-# parsing the JSON payload actually takes on the machine running this suite. A
-# generous interval keeps the file unambiguously YOUNG so "wrote nothing" below
-# tests what this section is actually about — the report and the adopt
-# line — deterministically, not by how loaded the box happens to be.
+# The hook driven as the probe left the disk: same process, new sid, the old conversation's roster still open. 3600s,
+# not the 1s default: session-start.sh sweeps a dead predecessor's state older than one interval
+# (session-sweep.test.sh §7), and OLD_SID's roster is written moments before `drive()`, so a short interval would make
+# its freshness a coin flip.
 P1=$(make_env 3600s)
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-ALPHA"
 roster_rows "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
 swept "$P1/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-BETA"
-# W-BETA is closed by the ack the Patrol takes once it sees the agent gone, not by the MET
-# marker above alone — the marker stays because a landed row carries one — so 1.3's "ONE open
-# row" still counts W-ALPHA only.
-# §18 pins the marker-alone case directly.
+# W-BETA is closed by the ack the Patrol takes once it sees the agent gone, not by the MET marker alone, so 1.3's "ONE
+# open row" counts W-ALPHA only (§18 pins the marker-alone case).
 acked "$P1" "$OLD_SID" "W-BETA"
-# THIS session's own roster, also with an open row: it must NOT be listed. Without
-# this the "predecessor" filter could be a no-op and every assertion still pass.
 roster_rows "$P1/.bionic/tmp/roster-$CUR_SID.state" "$CUR_SID" "W-MINE"
 S1_BEFORE=$(snap "$P1")
 OUT=$(drive "$P1" clear "$CUR_SID" "$CUR_SID" "$CUR_SID")
@@ -269,7 +184,6 @@ has  "1.3 …with ONE open row (three status rows for W-ALPHA are one agent)" "1
 has  "1.4 …under the predecessor's sid8" "${OLD_SID:0:8}" "$OUT"
 hasnt "1.5 …and THIS session's own open roster is not a predecessor" "roster-$CUR_SID.state" "$OUT"
 S1_POKER="$(cd "$(dirname "$HOOK")/.." && pwd -P)/hooks/session-poker.sh"
-# The predecessor variant keeps its extra step: adopt.
 has  "1.10 …then adopt, by this hook's own poker" "adopt: bash $S1_POKER adopt" "$OUT"
 has  "1.11 the session-id triple agrees" "— agree" "$OUT"
 eq   "1.12 the hook wrote nothing under .bionic" "$S1_BEFORE" "$(snap "$P1")"
@@ -283,8 +197,6 @@ eq "2.2 nothing on stdout" "" "$OUT"
 eq "2.3 wrote nothing" "$S2_BEFORE" "$(snap "$P2")"
 
 section "3 — no .bionic anywhere above the cwd: silence"
-# A bare temp directory: no git, no `.bionic`. project_root falls back to the cwd
-# and there is no real `.bionic` under it, so there is no project to report on.
 P3=$(mktemp -d "$WORK/bare.XXXXXX")
 OUT=$(drive "$P3" clear "$CUR_SID" "$CUR_SID" "$CUR_SID")
 eq "3.1 exit 0" "0" "$(rc)"
@@ -299,28 +211,21 @@ has "4.2 the verdict is DIVERGE" "DIVERGE" "$OUT"
 has "4.3 env is named" "env=$CUR_SID" "$OUT"
 has "4.4 payload is named" "payload=$PAY_SID" "$OUT"
 has "4.5 pidfile is named" "pidfile=$OLD_SID" "$OUT"
-# The L-SESSION contract: one warning line on stderr naming both, and the env wins.
 has "4.6 lib/session.sh's divergence warning reached stderr" \
   "session-id: payload $PAY_SID ≠ env $CUR_SID — using env" "$(errtext)"
 
-# …and an absent pid file says so rather than inventing agreement.
 P4b=$(make_env 1s)
 OUT=$(drive "$P4b" clear "$CUR_SID" "$PAY_SID" "-")
 has "4.7 an absent pid file is reported absent" "pidfile=absent" "$OUT"
 has "4.8 …and two channels that still disagree still DIVERGE" "DIVERGE" "$OUT"
 
 section "5 — a legacy .bionic symlink under .worktrees (AC-11/AC-7.1, ledger C2, narrowed A-orch-24)"
-# `wt-one` resolves SOMEWHERE ELSE — a mis-pointed link, the genuine legacy shape.
-# `wt-two` is a real directory, never a symlink. `wt-three` resolves to THIS
-# project's own `.bionic` — the alias `spawn-worktree.sh create` plants on
-# purpose — so it must NOT be reported: `worktree_legacy_links` (lib/
-# worktree.sh) is the one predicate this hook and doctor.sh's own report both
-# call, rather than each keeping its own copy of the comparison.
+# `wt-three` resolves to this project's own `.bionic` (the alias `spawn-worktree.sh create` plants) and is not reported.
 P5=$(make_env 1s)
 mkdir -p "$P5/.worktrees/wt-one" "$P5/.worktrees/wt-three"
 mkdir -p "$P5/elsewhere/.bionic"
 ln -s "$P5/elsewhere/.bionic" "$P5/.worktrees/wt-one/.bionic"
-mkdir -p "$P5/.worktrees/wt-two/.bionic"   # a REAL dir there is not a legacy link
+mkdir -p "$P5/.worktrees/wt-two/.bionic"
 ln -s "$P5/.bionic" "$P5/.worktrees/wt-three/.bionic"
 S5_BEFORE=$(snap "$P5")
 OUT=$(drive "$P5" clear "$CUR_SID" "$CUR_SID" "$CUR_SID")
@@ -333,9 +238,8 @@ hasnt "5.4b …and an alias correctly pointing at the main root's .bionic is not
 eq  "5.5 wrote nothing" "$S5_BEFORE" "$(snap "$P5")"
 
 section "6 — predecessor stamps an older build left: swept per session"
-# THE CLASS STAYS SO THE SWEEP CLEARS THEM: no hook writes a stamp now, but a predecessor's from an older build is
-# residue the sweep removes once its session is dead and its files are past the window. A 60s interval: one dead
-# predecessor ten minutes old, one five seconds old, and THIS session's own, backdated.
+# The class stays so the sweep clears a predecessor's stamp from an older build: 60s interval; predecessors ten minutes
+# and five seconds old, and this session's own, backdated.
 P6=$(make_env 60s)
 write_stamp "$P6" "$OLD_SID";  backdate "$P6/.bionic/tmp/patrol-$OLD_SID.state" 600
 write_stamp "$P6" "$OLD2_SID"; backdate "$P6/.bionic/tmp/patrol-$OLD2_SID.state" 5
@@ -343,11 +247,8 @@ write_stamp "$P6" "$CUR_SID";  backdate "$P6/.bionic/tmp/patrol-$CUR_SID.state" 
 OUT=$(drive "$P6" clear "$CUR_SID" "$CUR_SID" "$CUR_SID")
 eq  "6.1 exit 0" "0" "$(rc)"
 
-# THE SWEEP, PER SESSION. Both predecessors are DEAD (no live pid for
-# either in this fixture's claude-home); the ten-minute-old one is past the 60s window and
-# goes, the five-second-old one is inside it and is deferred — ALONE, which is the whole of
-# what REQ-8 changed. Before it, one young file kept the other session's residue too.
-# THIS session's own 600s-old stamp survives because it is LIVE, not because of its age —
+# The sweep, per session: both predecessors are dead; the ten-minute-old one is past the 60s window and goes, the
+# five-second-old one is deferred alone. This session's 600s-old stamp survives because it is live, not because of its age.
 expect_false "6.7 the dead, 600s-old predecessor stamp is swept" \
   test -e "$P6/.bionic/tmp/patrol-$OLD_SID.state"
 expect_true "6.8 …while the OTHER dead predecessor, younger than the window, is deferred alone" \
@@ -358,11 +259,7 @@ expect_false "6.10 …and no sweep-failure marker appeared — nothing failed he
   test -e "$P6/.bionic/tmp/sweep-failed.state"
 
 section "7 — the hook never blocks and never refuses"
-# Every fixture above already asserted rc 0. What is left is the degenerate input
-# a real SessionStart can still deliver: no payload at all, and no session key.
-# 3600s: see §1's comment above — this fixture's predecessor roster is fresh and
-# unrelated to R2's own age-gate feature, so a generous interval keeps it out of
-# the sweep's reach deterministically.
+# What is left is the degenerate input a real SessionStart can still deliver: no payload, no session key. 3600s: see §1.
 P7=$(make_env 3600s)
 roster_rows "$P7/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-GAMMA"
 S7_BEFORE=$(snap "$P7")
@@ -373,9 +270,6 @@ OUT=$( cd "$P7" && printf 'not json at all' | CLAUDE_CODE_SESSION_ID="$CUR_SID" 
 eq "7.3 unparsable payload: exit 0" "0" "$?"
 
 section "8 — an open run, no engagement marker: one line, nothing else (AC-11)"
-# A predecessor roster and stamp are seeded too — the positive control that
-# proves the gate, not an empty fixture, is what silences the block: under
-# today's rules (no open run) this exact disk state would have printed both.
 P8=$(make_env 1s)
 PLAN8="$(write_open_plan "$P8")"
 roster_rows "$P8/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-DELTA"
@@ -391,9 +285,6 @@ hasnt "8.7 no predecessor roster line" "roster-$OLD_SID.state" "$OUT"
 eq    "8.9 the hook wrote nothing under .bionic" "$S8_BEFORE" "$(snap "$P8")"
 
 section "9 — an open run + the engagement marker: today's block, unchanged (AC-12)"
-# 3600s: see §1's comment — engaged fixtures reach the predecessor-roster/sweep
-# code below the early-exit branches, so this section's fresh OLD_SID roster is
-# exactly the R2 age-gate race described there.
 P9=$(make_env 3600s)
 write_open_plan "$P9" >/dev/null
 roster_rows "$P9/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-DELTA"
@@ -409,9 +300,6 @@ hasnt "9.5 the bystander notice does not also print" \
 eq    "9.6 the hook wrote nothing under .bionic" "$S9_BEFORE" "$(snap "$P9")"
 
 section "11 — no open run at all: the marker's presence or absence changes nothing (AC-11 pair)"
-# The paired control the design calls for: no plan on disk, marker absent —
-# today's behaviour, silence over a clean fixture. Marker presence must not
-# matter either, since the gate above is conditioned on PLAN being non-empty.
 P11=$(make_env 1s)
 OUT=$(drive "$P11" startup "$CUR_SID" "$CUR_SID" "$CUR_SID")
 eq "11.1 exit 0" "0" "$(rc)"
@@ -437,11 +325,8 @@ eq    "12a.1 exit 0" "0" "$(rc)"
 has   "12a.2 the header names the count" "bionic: 2 open runs exist here" "$OUT"
 has   "12a.3 …and the engage instruction" "invoke /bionic:canonical-sdlc" "$OUT"
 has   "12a.4 …and the bind instruction" "session-poker.sh bind <plan>" "$OUT"
-# DOCS-ROOT-RELATIVE, not absolute. Every path in the
-# listing shares one long prefix, and the instruction beside it already says where the
-# paths resolve — `bind` takes either spelling. The absolute row is pinned ABSENT beside
-# each relative row, because the relative string is a substring of the absolute one and a
-# `has` on it alone would pass over an unchanged hook.
+# Docs-root-relative, not absolute: the instruction beside the listing says where paths resolve. The absolute row is
+# pinned absent beside each relative one, since the relative string is a substring of the absolute one.
 has   "12a.5 the first open plan is listed relative to the docs root" \
   "  ${PLAN12A#$P12/.bionic/docs/}" "$OUT"
 hasnt "12a.5b …and not as an absolute path" "$P12/.bionic/docs/" "$OUT"
@@ -468,8 +353,6 @@ eq    "12b.6 wrote nothing" "$S12b_BEFORE" "$(snap "$P12b")"
 
 echo ""
 echo "--- 12c: two open plans, engaged and bound-open to one: today's engaged block, no listing ---"
-# 3600s: see §1's comment — a bound session is engaged too, so this also reaches
-# the sweep below.
 P12c=$(make_env 3600s)
 PLAN12cA="$(write_open_plan "$P12c" alpha)"
 PLAN12cB="$(write_open_plan "$P12c" beta)"
@@ -487,7 +370,6 @@ eq    "12c.6 wrote nothing" "$S12c_BEFORE" "$(snap "$P12c")"
 
 echo ""
 echo "--- 12d: two open plans, engaged with an EMPTY (unbound) marker: the listing, then today's engaged block ---"
-# 3600s: see §1's comment — engaged and unbound still reaches the sweep below.
 P12d=$(make_env 3600s)
 PLAN12dA="$(write_open_plan "$P12d" alpha)"
 PLAN12dB="$(write_open_plan "$P12d" beta)"
@@ -509,11 +391,8 @@ eq    "12d.8 wrote nothing" "$S12d_BEFORE" "$(snap "$P12d")"
 
 echo ""
 echo "--- 12e: ten open plans: the listing is CAPPED at 8, with a trailer naming the rest ---"
-# WHY A CAP. A SessionStart hook's stdout is context the
-# model pays for on `startup`, `clear`, `resume` AND `compact`. This repository's own tree
-# already renders 60 paths (~6.8 KB, ~1,700 tokens) that a reader acts on at most one line
-# of. `open_runs` itself stays uncapped — it is a membership predicate with three callers —
-# so what is bounded here is the DISPLAY only, and the header still names the true count.
+# A cap: SessionStart stdout is context the model pays for on every start. `open_runs` stays uncapped (a membership
+# predicate with three callers); only the display is bounded, and the header still names the true count.
 P12e=$(make_env 1s)
 _i=1
 while [ "$_i" -le 10 ]; do
@@ -532,8 +411,6 @@ eq    "12e.6 wrote nothing" "$S12e_BEFORE" "$(snap "$P12e")"
 
 echo ""
 echo "--- 12f: three open plans: all three listed, and NO trailer ---"
-# The paired negative for 12e: below the cap the trailer must not appear at all. Without
-# this row a hook that printed "and 0 more" unconditionally would pass 12e.
 P12f=$(make_env 1s)
 _i=1
 while [ "$_i" -le 3 ]; do
@@ -548,9 +425,7 @@ eq    "12f.3 all three plan lines are listed" "3" \
   "$(printf '%s\n' "$OUT" | grep -cE '^  .*\.plan\.md$')"
 eq    "12f.5 wrote nothing" "$S12f_BEFORE" "$(snap "$P12f")"
 
-# Eight days ago: past the default 7d `live-window`, so `live_runs` excludes it while
-# `open_runs` still counts it. No BIONIC_NOW_EPOCH pin needed — `backdate` moves the
-# file's mtime itself, so the wall clock's real "now" already sees it as stale.
+# Eight days ago: past the default 7d `live-window`, so `live_runs` excludes it while `open_runs` still counts it.
 QUIET_AGO=$((8 * 86400))
 
 section "13 — live vs open: the quiet-count line replaces the quiet listing (AC-3, S3)"
@@ -603,11 +478,8 @@ OUT=$(drive "$P14" startup "$CUR_SID" "$CUR_SID" "$CUR_SID")
 eq  "14a.1 exit 0" "0" "$(rc)"
 has "14a.2 the bound line names the docs-root-relative plan and its current step" \
   "bionic: bound to ${PLAN14#$P14/.bionic/docs/} — current: 4" "$OUT"
-# TWO LINES SINCE WAVE-11 ROW 1b, and the second one is the point of the split. The bound
-# line names the run and its step; the line under it names the step FILE the governing skill
-# tells the model to read at that step. The count is still pinned exactly, not loosened to
-# "at least one" — a third line here would be predecessor state this fixture has none of,
-# which is what 14a.3 has always been guarding.
+# Two lines: the bound line names the run and its step, the line under it the step file the skill reads. The count is
+# pinned exactly: a third line would be predecessor state this fixture has none of.
 eq  "14a.3 exactly two lines — the bound line and its step-file pointer; no predecessor state" \
   "2" "$(printf '%s\n' "$OUT" | grep -c .)"
 has "14a.3b the second line points at the step file for the plan's own current step" \
@@ -646,14 +518,9 @@ has   "14d.2 …and that step's file" "skills/canonical-sdlc/steps/5.md" "$OUT"
 hasnt "14d.3 …and not the step before it" "current: 4" "$OUT"
 
 section "15 — engaged, one live run, unbound: the bind line, and otherwise unchanged (S3 scope (c); wave-23 T13, critic C-4)"
-# 3600s: see §1's comment — engaged, N==1, unbound also reaches the sweep below.
-#
-# AN ENGAGED, UNBOUND SESSION WITH ONE OPEN RUN IS TOLD SO, as the N>=2 branch lists the runs
-# and the bind verb: an unbound session's gates are inert, and engagement leaves a session
-# unbound beside another live session's run, so the one-run root is exactly where an engaged
-# session most needs to be told it is unbound. The line rides
-# STDOUT, which is SessionStart's model-facing channel (this hook's own header), one header
-# line plus one line per run, the shape §12 pins for two runs.
+# An engaged, unbound session with one open run is told so, as the N>=2 branch lists runs and the bind verb: the one-run
+# root is where an engaged session most needs to know it is unbound. The line rides stdout, one header line plus one
+# per run (§12's shape). 3600s: see §1.
 P15=$(make_env 3600s)
 PLAN15="$(write_open_plan "$P15")"
 roster_rows "$P15/.bionic/tmp/roster-$OLD_SID.state" "$OLD_SID" "W-IOTA"
@@ -672,20 +539,15 @@ eq    "15.9 …on stdout, the model's channel: nothing of it on stderr" "0" \
   "$(errtext | grep -c 'not bound to it')"
 eq    "15.10 …exactly one header line and one run line" "2" \
   "$(printf '%s\n' "$OUT" | grep -c -e 'not bound to it' -e "^  ${PLAN15#$P15/.bionic/docs/}\$")"
-# the pair, one field apart: the SAME root with the session BOUND prints the bound line and
-# no bind line (§14a's shape), so 15.6 measured the binding and not the root.
 plant_bound "$P15" "$CUR_SID" "$PLAN15"
 OUT=$(drive "$P15" clear "$CUR_SID" "$CUR_SID" "$CUR_SID")
 has   "15.11 paired: bound on the same root, the bound line prints" "bionic: bound to" "$OUT"
 hasnt "15.12 …and no bind line" "not bound to it" "$OUT"
 
 section "15h — engaged, unbound, the one run HELD by a live session: the line names the holder (wave-23 T15, critic N-2)"
-# A RUN HELD BY ANOTHER LIVE SESSION IS NAMED. §15's line offers the bare bind verb to every
-# engaged unbound session, including the one engage.sh left unbound BECAUSE another live
-# session holds the run, and on a resume or compaction that bare verb is a reflex bind. So when
-# the sole run is held by a LIVE session
-# (the sweeper's predicate, as engage.sh asks it), the header names that holder's id prefix and
-# says to bind only when resuming that run. Unheld, it is §15's line, unchanged.
+# A run held by another live session is named: §15's bare bind verb is a reflex bind on resume or compaction, so when
+# the sole run is held by a live session (the sweeper's predicate, as engage.sh asks it) the header names the holder's
+# id prefix and says to bind only when resuming that run. Unheld, it is §15's line.
 HOLD_SID="40ld0000-aaaa-4bbb-8ccc-dddddddddddd"
 P15h=$(make_env 3600s)
 PLAN15h="$(write_open_plan "$P15h")"
@@ -697,19 +559,14 @@ has   "15h.5 …the run still listed on its own line" "  ${PLAN15h#$P15h/.bionic
 eq    "15h.6 …exactly one header line and one run line, on stdout" "2" \
   "$(printf '%s\n' "$OUT" | grep -c -e 'not bound to it' -e "^  ${PLAN15h#$P15h/.bionic/docs/}\$")"
 eq    "15h.7 …nothing of it on stderr" "0" "$(errtext | grep -c 'not bound to it')"
-# the pair, one fact apart: the SAME root with the holder's pid file gone (dead) prints §15's
-# line exactly, and no holder.
 OUT=$(drive "$P15h" compact "$CUR_SID" "$CUR_SID" "$CUR_SID")
 hasnt "15h.9 …and no holder named" "holds it" "$OUT"
 has   "15h.10 …and the run on its own line" "  ${PLAN15h#$P15h/.bionic/docs/}" "$OUT"
 
 
 section "16 — predecessor watches: each record but this session's own, read by the alive rule"
-# THE CONTRACT. hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory. The banner lists each predecessor's: watching
-# over a live process, stopped over a dead one (the watcher died without a word), or resting and why. This
-# session's own record is not a predecessor's: its watcher starts beside this hook.
-# FIXTURE FIDELITY: records in the shape hooks/watch.sh writes; a live `sleep` and a finished subshell as watchers.
-# ANTI-VACUITY: this session's record is planted too, and the listing that names the other three omits it.
+# `watch-<sid>.state` (hooks/watch.sh) per predecessor: watching over a live process, stopped over a dead one, or
+# resting and why; this session's own record is not listed (planted too, and the listing omits it).
 # fails-when: a predecessor's dead watcher reads as watching, a live one as stopped, or this session is listed.
 sleep 600 & W16_LIVE=$!
 W16_START="$(bash -c '. "$1/alive.sh" && alive_since "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$W16_LIVE")"
@@ -730,14 +587,10 @@ hasnt "16.6 THIS session's own record is not a predecessor's" "  ${CUR_SID:0:8} 
 kill "$W16_LIVE" 2>/dev/null
 
 section "MARKER-REPAIR — a lost load record is written again from the session's transcript, and the words are taken with no new start"
-# THE CONTRACT. lib/said.sh `user_said`, which every words verb asks, reads a session only while its load record stands,
-# and only a session start writes one. With the record gone, the refusal names `session-poker.sh marker`, which writes
-# this session's record again from its transcript: the start directory and instant are the transcript's first entry's;
-# what was loaded is not on disk, so it says `hashes=unknown` and holds no sha256 line for doctor's restart reader to
-# compare. After it the same words are taken, with no second start.
-# FIXTURE FIDELITY: the first record is the hook's own, written by a drive with this suite's payload as the plugin root;
-# the transcript is tests/fixtures/transcript-move/typed.jsonl with this session's cwd, id and words.
-# ANTI-VACUITY: the sha256-line count reads above zero on the hook's record before it reads zero on the repaired one.
+# lib/said.sh `user_said` reads a session only while its load record stands, and only a session start writes one. With
+# it gone the refusal names `session-poker.sh marker`, which writes the record again from the transcript
+# (hashes=unknown, no sha256 line for doctor's restart reader); then the same words are taken with no second start.
+# Anti-vacuity: the sha256-line count is above zero on the hook's record before it reads zero on the repaired one.
 # fails-when: the refusal names no repair.
 MR_PAY="$(cd "$BIONIC_SCRIPTS_DIR/payload" && pwd -P)"
 PMR=$(make_env 60s); PMR_REAL="$(cd "$PMR" && pwd -P)"
