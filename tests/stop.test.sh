@@ -968,7 +968,6 @@ tlog() {  # <agent-id> [touch -t stamp] — the agent's working log, written now
   [ -z "${2:-}" ] || touch -t "$2" "$TSUB/agent-$1.jsonl"
 }
 ago() { date -v-"$1"S +%Y%m%d%H%M.%S 2>/dev/null || date -d "$1 seconds ago" +%Y%m%d%H%M.%S; }
-# tdrive <payload> [hook] -> T_RC, T_ERR (stderr), T_LINE (its first line); T_VERR when refused. Run from the world's repo.
 tdrive() {
   ( cd "$TW" && exec env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "${2:-$HOOK}" ) <<< "$1" >/dev/null 2>"$STOP_ERRFILE"; T_RC=$?
   T_ERR=$(cat "$STOP_ERRFILE"); T_LINE=$(printf '%s\n' "$T_ERR" | head -1); T_VERR=""
@@ -1108,8 +1107,6 @@ done
 
 section "RUNNING: a tick of this session is running: its record is judged by the one alive rule, and a second tick exits at once"
 
-# A tick writes `.bionic/tmp/tick-run-<sid>.state` (pid=, start=) while it runs; a record whose process is gone or whose pid
-# runs another process reads dead.
 RN_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 RN_HOME="$(cd "$(mktemp -d)" && pwd -P)"
 rn_since() { local s; s="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null)"; set -- $s; printf '%s' "$*"; }
@@ -1133,7 +1130,6 @@ expect_eq "RUN4d …nor the running tick's record" "pid=$RN_LIVE|start=$RN_LIVE_
 rn_tick --watch
 expect_eq "RUN4e the watch pass over a running tick is quiet (WATCH_RC_QUIET)" "0" "$RN_RC"
 
-# The stub keeps the last record it saw, so a dead record the tick found and took over is not the one read back.
 rn_stub() {
   mkdir -p "$D/stub"
   cat > "$D/stub/git" <<'STUB'
