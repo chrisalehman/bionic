@@ -37,7 +37,6 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 bionic_need resources.sh _res_used_pct
 bionic_need alive.sh alive_run
 bionic_need time.sh _time_epoch
-# lib/line.sh loads only when first needed: most asks name no landing.
 
 _GATE_KEEP_DEFAULT=86400
 _GD=""        # the store, set by each verb
@@ -339,7 +338,7 @@ _gate_promise() {
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
-#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 when admitted>"   _G_LEASE "S <landing> <first> <seq>"
+#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"   _G_LEASE "S <landing> <first> <seq>"
 # It removes spent leases, reaps, ends finished landing requests, and prunes closed ones past the keep.
 _gate_scan() {
   local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
@@ -1192,7 +1191,7 @@ gate_width_ask() {
   printf '%s\n' "${out%% *}"
 }
 
-# _gate_width <landing> — "<answer> <older landing, or -> <its open admitted requests>", rc 0; rc 2 the store, rc 1 the lock.
+# _gate_width <landing> — "<answer> <older landing, or -> <held>", rc 0; rc 2 the store, rc 1 the lock.
 _gate_width() {
   local land="$1" reading busy
   _gate_store || return 2
