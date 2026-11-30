@@ -1,11 +1,8 @@
-# tests/dispatch-preflight.prelude.sh — sourced by the four dispatch-preflight shards.
-#
-# Not a suite: it matches no `tests/*.test.sh`, so an edit here reaches these four suites and not the whole roster. A
-# shard sources resolve-roots.sh and the framework, then this file. The first part is the shared prelude; the second
-# holds what a section defines and another shard reads, each block headed by its section. tests/lib/impact.sh takes a
-# `tests/*.prelude.sh` as a transitive hop, so every path named here reaches each shard.
+# tests/dispatch-preflight.prelude.sh — sourced by the four dispatch-preflight shards. Not a suite: an edit here reaches
+# these four suites and not the whole roster. The first part is the shared prelude; the second holds what a section defines
+# and another shard reads, each block headed by its section. tests/lib/impact.sh takes a `tests/*.prelude.sh` as a
+# transitive hop, so every path named here reaches each shard.
 
-# A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 DP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=/dev/null
 declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$DP_HERE/lib/seal-fixture.sh" ] && . "$DP_HERE/lib/seal-fixture.sh"; } \
@@ -16,11 +13,9 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$DP_HERE/lib/seal-fixture.sh"
   && . "$DP_HERE/lib/swept-marker.sh" || { echo "dispatch-preflight.prelude.sh: cannot load a shared library under $DP_HERE/lib" >&2; exit 1; }
 GATE="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 PROBE_SRC="${BIONIC_HOOKS_DIR}/preflight-probe.sh"
-# The rendered dispatch.md, whose fenced scaffold the suites read.
 DISPATCH_FILE="${BIONIC_SKILLS_DIR}/canonical-sdlc/dispatch.md"
 
-# scaffold_block <file> -> the fenced scaffold lines, one per line; defined at the top because sections throughout read
-# the several-fault wire's marked scaffold out of the shipped file.
+# scaffold_block <file> -> the fenced scaffold lines, one per line.
 scaffold_block() {
   /usr/bin/awk '
     /^### Scaffold/            { inb = 1; next }
@@ -29,8 +24,8 @@ scaffold_block() {
   ' "$1"
 }
 
-# `cd ""` succeeds where it stands, so a mktemp that failed would name the suite's own directory as the sandbox, and
-# the cleanup below would remove it: the sandbox is made, or the suite stops here.
+# `cd ""` succeeds where it stands, so a failed mktemp would name the suite's own directory as the sandbox and the cleanup
+# would remove it: the sandbox is made, or the suite stops.
 SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/dispatch-preflight-test.XXXXXX")" && cd "$d" && pwd)" \
   || { echo "dispatch-preflight.prelude.sh: no sandbox under ${TMPDIR:-/tmp}" >&2; exit 1; }
 BG_PIDS=""
@@ -41,27 +36,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Helper-presence guard: under `set -uo pipefail` without `-e` a call to an undefined assertion helper is a silent
-# "command not found", so every helper called is checked to exist before the first test runs.
+# Under `set -uo pipefail` without `-e` an undefined assertion helper is a silent "command not found": every helper called
+# is checked to exist first.
 require_helpers ok no expect_status expect_contains expect_absent expect_empty expect_eq
 
-# fixtures
-#
-# Fixture fidelity (.claude/rules/test-harness.md); source .bionic/docs/record/epic-15-kill-interception-experiment.md,
-# CLI 2.1.220 verbatim captures: the PreToolUse envelope is faithful to §2.2 (only tool_name/tool_input differ); tool_name
-# "Agent" and tool_input shape (description, prompt, subagent_type, run_in_background, `name` when named) are faithful to
-# .bionic/docs/record/w3-slice1-posttooluse-probe.md capture E, CLI 2.1.222; the attestation record is faithful to
-# hooks/preflight-probe.sh's schema, `session_id=` being the key this gate reads. Shape-extrapolated: tool_input.model,
-# which no captured payload carries (its absence is not a finding; S10c drives that path). Synthesized: brief text (in
-# the shipped label grammar, skills/canonical-sdlc/SKILL.md §Dispatch), session ids, agent ids, plan and message text.
+# fixtures: PreToolUse envelope and `tool_input` shape faithful to .bionic/docs/record/epic-15-kill-interception-experiment.md
+# §2.2 (CLI 2.1.220) and w3-slice1-posttooluse-probe.md capture E; the attestation to hooks/preflight-probe.sh's schema.
+# `tool_input.model` is extrapolated (no capture carries one); brief text, ids, plan and message text are synthesized.
 
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
 
-# A dispatch brief carrying the seven labeled contract fields plus the eighth, the instrument. `Suites:` is the declared
-# spelling, required where a sandbox repo has no `impact-command:` (the derived `Files:` spelling is S27's); a brief with
-# neither refuses, which would put every case on the refusal path. It is the default because the roster's absence warning
-# must not fire on an ordinary brief; the absence path has its bare-brief fixture in S10c.
+# A brief carrying the seven labeled contract fields plus the instrument. `Suites:` is the declared spelling, needed where a
+# sandbox repo has no `impact-command:`; with neither the brief refuses, putting every case on the refusal path.
 BRIEF_FULL='Canonical-sdlc Step 4, task 4/9 of epic-99 wave-01; build · double · wave.
 Your task: implement the widget behind the existing seam.
 Scope constraint: touch only lib/widget.sh and its paired suite.
@@ -71,8 +58,6 @@ Expected duration: ~25 minutes.
 Progress artifact: .bionic/tmp/w99-widget.progress
 Suites: tests/widget.test.sh'
 
-# ---------- live_agents transcript fixtures ----------
-# Entry-shape helpers copied from tests/live-agents.test.sh, which owns the real transcript entry shapes.
 
 json_str() { printf '%s' "$1" | jq -Rs .; }
 
@@ -91,18 +76,15 @@ entry_tool_result() {  # <ts> <tool_use_id> <body>
     "$1" "$2" "$(json_str "$3")"
 }
 
-# The answer body is built by tests/lib/live-answer.sh from the committed corpus with this suite's names and statuses
-# substituted. With no names it is the self line alone (the "zero lines" case). A bare name is `running`; `name:idle` is
-# the other status the harness emits: a teammate that finished its turn and was never TaskStop'd stays listed, and S22c
-# is where that costs a writer slot or does not.
+# The answer body comes from tests/lib/live-answer.sh. With no names it is the self line alone; `name:idle` is a teammate
+# that finished its turn and was never TaskStop'd, which S22c is about.
 LIVE_ANSWER_TYPE="bionic:implementor"
 la_body() {  # <name[:status]>... -> one real-shaped ListAgents answer body
   live_answer_body "$@"
 }
 
-# mk_transcript <path> <fresh|stale|none> [name] ... — writes a jsonl transcript. fresh/stale carry one ListAgents answer
-# naming the given teammates; stale adds a LATER prompt so the answer no longer postdates the last one; none carries no
-# ListAgents call. Timestamps are fixed: freshness compares two entries in the file, never wall-clock "now".
+# mk_transcript <path> <fresh|stale|none> [name] ... — writes a jsonl transcript. stale adds a LATER prompt so the answer no
+# longer postdates it; none carries no ListAgents call. Freshness compares two entries, never wall-clock "now".
 _S5_TID=0
 mk_transcript() {
   local path="$1" state="$2" tid body
@@ -122,13 +104,11 @@ mk_transcript() {
   } > "$path"
 }
 
-# The default for every dispatch payload (mk_agent_payload's 6th argument): a fresh answer naming every roster-row name
-# the budget fixtures use (W-ONE..W-FOUR). Tests needing a name absent, or a stale/none answer, pass their own.
+# The default transcript: a fresh answer naming every roster-row name the budget fixtures use (W-ONE..W-FOUR).
 S5_LIVE_TRANSCRIPT="$SANDBOX/.s5-live-default.jsonl"
 mk_transcript "$S5_LIVE_TRANSCRIPT" fresh W-ONE W-TWO W-THREE W-FOUR
 
-# mk_agent_payload <sid> <cwd> [prompt] [name] [model] [transcript]: prompt/name/model default to the contract-complete
-# brief; "-" for name or model omits the field. transcript defaults to $S5_LIVE_TRANSCRIPT.
+# mk_agent_payload <sid> <cwd> [prompt] [name] [model] [transcript]: "-" for name or model omits the field.
 mk_agent_payload() {
   local prompt="${3-$BRIEF_FULL}" name="${4-w99-impl}" model="${5-claude-sonnet-5}" \
         transcript="${6-$S5_LIVE_TRANSCRIPT}" stype="${7-implementor}"
@@ -145,10 +125,8 @@ mk_agent_payload() {
       tool_use_id:"toolu_018jyjgop7KMxP6yKtoAWWtB"}'
 }
 
-# as_brief <repo> <row> <name> <brief text> -> the prompt of a dispatch that binds <row>: the path of a brief rendered for
-# <row> and <name> holding <brief text>, under the mark and sum lib/brief.sh writes (`brief_mark`, `brief_sum`), so the
-# wall reads its contract from the file. A <row> of `-` is the row the wall binds: the text's unfenced `Row:`, else the
-# first plan row the name is.
+# as_brief <repo> <row> <name> <brief text> -> the prompt of a dispatch binding <row>: the path of a brief rendered under the
+# mark and sum lib/brief.sh writes, so the wall reads its contract from the file. A <row> of `-` is the row the wall binds.
 as_brief() {
   local rel=".bionic/docs/record/wave-01-test/briefs/$3.md" row="$2"
   if [ "$row" = - ]; then
@@ -173,26 +151,20 @@ mk_bash_payload() {  # <sid> <cwd>  — an irrelevant tool, for the A7 hoist tes
 }
 
 GATE_OUT=""; GATE_ERR=""; GATE_VERR=""; GATE_ST=0
-# The deny channel: a brief or state refusal prints a PreToolUse deny verdict on STDOUT and exits 0, because
-# `permissionDecisionReason` is the one field measured to reach the model in full (refuse.sh's channel table). So
-# `$GATE_VERDICT` is `deny`, `exit2` or `allow`, and `$GATE_REASON` is the model's wire, parsed out of the JSON.
+# A brief or state refusal prints a PreToolUse deny verdict on STDOUT and exits 0 (`permissionDecisionReason` is the field
+# that reaches the model in full): `$GATE_VERDICT` is `deny`, `exit2` or `allow`, `$GATE_REASON` the model's wire.
 GATE_DENY=""; GATE_REASON=""; GATE_VERDICT="allow"
-# A directory here drives the gate with a sandboxed CLAUDE_CONFIG_DIR: the roster prune's liveness lookup reads
-# <config>/projects/*/<session>.jsonl, which the operator's real config dir would otherwise decide.
+# A directory here drives the gate with a sandboxed CLAUDE_CONFIG_DIR: the roster prune's liveness lookup reads it.
 GATE_CONFIG_DIR=""
-# Extra `KEY=VALUE` assignments for the gate's environment, unquoted so a space-free list can carry several. The inline
-# preflight-probe.sh reads a credential and a config dir out of the environment: the sandbox's, never the operator's.
+# Extra `KEY=VALUE` assignments for the gate's environment, unquoted; the inline probe reads a credential and a config dir.
 GATE_ENV=""
-# The environment agrees with the payload: the wall takes its session id from lib/session.sh, where ENV is primary and
-# the payload a witness, so a fixture id beside the runner's own CLAUDE_CODE_SESSION_ID would drive a divergence. The
-# driver mirrors the payload into the environment; no session key exports an empty one, reaching the fail direction the
-# no-session-key arms pin. The column counter for the AC-E1.3 sweep: the em dash is three bytes and one column.
+# The environment mirrors the payload's session id (lib/session.sh takes ENV as primary), so a fixture id never diverges
+# from the runner's own; a payload with no session key exports an empty one. The em dash is three bytes and one column.
 [ -r "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh" ] && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh" \
   || { echo "dispatch-preflight.prelude.sh: cannot load ${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/width.sh" >&2; exit 1; }
 GATE_TIME=0
 run_gate() {  # <payload-json>
   local _sid _t0; _sid=$(printf '%s' "$1" | jq -r '.session_id // ""' 2>/dev/null) || _sid=""
-  # No wall runs on a fixture that was never made (fixture_drive_ok, beside make_repo).
   if ! fixture_drive_ok "$(printf '%s' "$1" | jq -r '.cwd // ""' 2>/dev/null)"; then
     GATE_OUT=""; GATE_ERR="fixture lost: $FIXTURE_LOST"; GATE_VERR=""; GATE_REASON=""; GATE_DENY=""
     GATE_ST=97; GATE_VERDICT="fixture-lost"; return 0
@@ -209,8 +181,6 @@ run_gate() {  # <payload-json>
   GATE_ST=$?
   GATE_TIME=$(( $(date +%s) - _t0 ))
   GATE_ERR=$(cat "$SANDBOX/.err")
-      # The verdict, read off both wires with `jq`: a reason the escaper mangled must come back EMPTY, not as text that
-      # happens to hold the right words.
   GATE_DENY=""; GATE_REASON=""
   case "$GATE_OUT" in
     *'"permissionDecision":"deny"'*)
@@ -228,20 +198,16 @@ run_gate() {  # <payload-json>
       *) GATE_VERDICT="exit$GATE_ST" ;;
     esac
   fi
-      # §no-listagents sweep: the criterion is "no brief in ANY state", so every payload this suite drives passes through
-      # here and the counter is read in §no-listagents at the end. It sits above the AC-E1.3 block, which returns early for a
-      # refusal with no `bionic: ` line, the shape of the live-agents freshness refusal this sweep hunts.
+            # §no-listagents sweep: every payload this suite drives passes through here; above the AC-E1.3 block, which returns
+            # early for a refusal with no `bionic: ` line.
   DP_NLA_SWEPT=$(( ${DP_NLA_SWEPT:-0} + 1 ))
   case "$GATE_ERR" in
     *"call ListAgents"*) DP_NLA_HITS="${DP_NLA_HITS:-}[$GATE_ERR] " ;;
   esac
-      # AC-E1.3, swept at the driver: every refusal is checked for the criterion's shape as it happens. Both blocking
-      # channels: a deny verdict exits 0, so a sweep gated on status 2 would skip the deny channel; the line is on stderr in both.
+            # AC-E1.3: every refusal is checked for the criterion's shape as it happens, on both blocking channels (a deny exits 0).
   if [ "$GATE_ST" = "2" ] || [ -n "$GATE_DENY" ]; then
     _dp_line=$(printf '%s\n' "$GATE_ERR" | /usr/bin/grep '^bionic: ' || true)
     if [ -z "$_dp_line" ]; then
-                  # The one refusal site the ruled wording table does not cover: `live-agents:` at dispatch-preflight.sh (the
-                  # stale/none roster answer). Counting it by name makes a second uncovered site show up unnamed.
       DP_E1_UNCOVERED=$(( ${DP_E1_UNCOVERED:-0} + 1 ))
       case "$GATE_ERR" in
         *"live-agents: "*) : ;;
@@ -250,7 +216,6 @@ run_gate() {  # <payload-json>
       return 0
     fi
     DP_E1_SEEN=$(( ${DP_E1_SEEN:-0} + 1 ))
-    # refuse.sh REFUSING ITS OWN CALL fits the shape, but the author never sees the real fault.
     case "$_dp_line" in "bionic: refuse-call refused"*) DP_E1_BAD_SHAPE="${DP_E1_BAD_SHAPE:-}[$_dp_line] " ;; esac
     printf '%s' "$_dp_line" | /usr/bin/grep -qE '^bionic: [a-z-]+ refused — .+ \(.{1,40}\)$' \
       || DP_E1_BAD_SHAPE="${DP_E1_BAD_SHAPE:-}[$_dp_line] "
@@ -258,10 +223,9 @@ run_gate() {  # <payload-json>
       || DP_E1_BAD_LINES="${DP_E1_BAD_LINES:-}[$_dp_line] "
     [ "$(bionic_cols "$_dp_line")" -le 100 ] || DP_E1_BAD_COLS="${DP_E1_BAD_COLS:-}[$_dp_line] "
   fi
-        # The same call again, with the knob: the refusal is one line, `bionic: dispatch refused — <fact> (<fix>)`; the rest
-        # (probe output, budget string, plan path, Fix lines) is `detail`, shown only under BIONIC_WALL_VERBOSE=1. `$GATE_ERR`
-        # is the line, `$GATE_VERR` the line plus detail. Only when the first drive refused: an allowed dispatch journals a
-        # roster row, and a second drive would double every count.
+                # The same call again, with the knob: the line is `bionic: dispatch refused — <fact> (<fix>)`; the rest is `detail`,
+                # shown only under BIONIC_WALL_VERBOSE=1 (`$GATE_ERR` the line, `$GATE_VERR` with detail). Only after a refusal: an
+                # allowed dispatch journals a roster row and a second drive would double every count.
   GATE_VERR=""
   if [ "$GATE_ST" -ne 0 ] || [ -n "$GATE_DENY" ]; then
     if [ -n "$GATE_CONFIG_DIR" ]; then
@@ -291,27 +255,19 @@ probe_env_on() {
 }
 probe_env_on
 
-# roster readers: by key, never by position, so an added field is inert. The file is named by `roster_path`, loaded by
-# roster-row.sh.
+# roster readers: by key, never by position, so an added field is inert.
 type -t roster_path >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" || exit 1
-# The live launch line, never the bookkeeping: the wall records a launch `launching` before it judges it and closes it
-# `refused` on a refusal (hooks/dispatch-preflight.sh THE RECORD); neither is live (`_roster_live`). `roster_rows` and
-# `roster_nth_row` read the set a reader does, so an arm sees the `intended` line the wall admits. An arm pinning the
-# bookkeeping reads it through the named helpers below.
+# The live launch line, never the bookkeeping: the wall records `launching` before judging and closes `refused` on a
+# refusal; neither is live (`_roster_live`), so `roster_rows` and `roster_nth_row` see the `intended` line the wall admits.
 roster_live_lines() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -vE '^roster-state/[^|]*\|status=(launching|refused)\|' ; }
 roster_rows()  { roster_live_lines "$1" | grep -c . ; }
-# Named for what it does: `roster_row` is the production writer's name (tests/lib/roster-row.sh), and a reader of the same
-# name would shadow it.
+# `roster_row` is the production writer's name (tests/lib/roster-row.sh); a reader of that name would shadow it.
 roster_nth_row() { roster_live_lines "$1" | sed -n "${2}p"; }   # <file> <n>
 roster_field() { printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
-# The bookkeeping, on its own: `roster_raw_rows` counts every row, `roster_status_count` the rows of one status,
-# `roster_statuses` lists statuses in file order.
 roster_raw_rows()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -c . ; }
 roster_status_count() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -cE "^roster-state/[^|]*\|status=$2\|" ; }   # <file> <status>
 roster_statuses()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | sed -n 's/^roster-state\/[^|]*|status=\([a-z]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//' ; }   # <file>
-# A refused launch, closed: `closed` when the roster carries no live launch line and every `launching` is matched by a
-# `refused`. A helper that runs the hook twice (one pass per stream) records the pair twice, so the count, not the
-# sequence, is what the two-line shape pins.
+# A refused launch, closed: `closed` when no live launch line remains and every `launching` is matched by a `refused`.
 roster_refusal_closed() {  # <file> -> `closed`, or `open: launching=<l> refused=<r> live=<n>`
   local l r live
   l="$(roster_status_count "$1" launching)"; r="$(roster_status_count "$1" refused)"; live="$(roster_rows "$1")"
@@ -319,9 +275,8 @@ roster_refusal_closed() {  # <file> -> `closed`, or `open: launching=<l> refused
   else printf 'open: launching=%s refused=%s live=%s' "$l" "$r" "$live"; fi
 }
 
-# One staged seed, copied: every fixture repository starts as the same four steps (init, two config lines, README.md
-# staged) and this file builds a few hundred, so they run once into $MAKE_REPO_SEED and each make_repo copies the result;
-# the commit stays per repository. A name already holding a repository, or no seed, takes the four steps itself.
+# One staged seed, copied: every repository starts as the same four steps and this file builds a few hundred, so they run
+# once into $MAKE_REPO_SEED and each make_repo copies the result.
 MAKE_REPO_SEED="$SANDBOX/.make-repo-seed"
 make_repo_seed() {
   mkdir -p "$MAKE_REPO_SEED" \
@@ -335,8 +290,7 @@ make_repo_seed() {
 }
 make_repo_seed
 
-# watch_rested <repo> <sid> -> the session's watch record, resting because the run waits on the person (the shape
-# hooks/watch.sh leaves).
+# watch_rested <repo> <sid> -> the session's watch record, resting because the run waits on the person.
 watch_rested() {
   mkdir -p "$1/.bionic/tmp"
   printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$1/.bionic/tmp/watch-$2.state"
@@ -353,8 +307,7 @@ make_repo() {
   else
     git -C "$repo" init -q 2>/dev/null
   fi
-      # Nothing is written until git agrees the repository is the one just made: a path that is no directory, or inside another
-      # repository, would carry this identity and commit to it.
+            # Nothing is written until git agrees the repository is the one just made.
   [ -n "$name" ] && [ -d "$repo" ] && [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ] \
     || maker_stop make_repo "no repository of its own at '$repo'"
   if [ -z "$seeded" ]; then
@@ -365,28 +318,25 @@ make_repo() {
   fi
   git -C "$repo" commit -qm seed 2>/dev/null
   if [ "$wave" = "yes" ]; then
-            # A live wave is watched: every wave-active fixture carries a rested watch for this suite's session ids, so the watch
-            # wall is under test in its own section alone.
+                        # A live wave is watched: every wave-active fixture carries a rested watch, so the watch wall is under test alone.
     mkdir -p "$repo/.bionic/tmp"
     local _psid
     for _psid in "${SID_A:-}" "${SID_B:-}" "${SID_DEAD:-}" "${SID_LIVE:-}"; do
       [ -n "$_psid" ] || continue
       watch_rested "$repo" "$_psid"
-                  # A live wave has an engaged session: the gate asks `engaged_session` first, so without this marker (what
-                  # hooks/engage.sh writes) every assertion would pass over a hook exiting at its first line.
+                                    # A live wave has an engaged session: the gate asks `engaged_session` first, so without this marker every
+                                    # assertion would pass over a hook exiting at its first line.
       : > "$repo/.bionic/tmp/engaged-$_psid.state"
     done
     mkdir -p "$repo/.bionic/docs/plans/epic-99-test"
-    # The live wave is at 15: the page holds no state section, and the run's log the step and the approval.
     printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nintegration-branch: main\n---\n\n# Test wave plan\n' \
       > "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"
     mkdir -p "$repo/.bionic/docs/record/wave-01-test"
     printf 'run/v1|ev=%s|at=2026-09-07T19:0%sZ\n' 'step|n=1' 1:00 'step|n=2' 2:00 'step|n=3' 3:00 'step|n=4' 4:00 \
       'approval|key=step3|by=dana|said=approved' 5:00 > "$repo/.bionic/docs/record/wave-01-test/run.log"
     seal_fixture "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$repo/.bionic/docs/record/wave-01-test/run.log"
-            # A live wave's sessions are bound to it: an empty marker beside an open plan is the unbound state, whose `fallback`
-            # plan is announced and never acted on. The binding goes through the real `bind_plan` (tests/lib/bound-marker.sh);
-            # sections that drive the unbound state unbind explicitly (S25).
+                        # A live wave's sessions are bound to it: an empty marker beside an open plan is the unbound state, whose
+                        # `fallback` plan is announced and never acted on. Bound through the real `bind_plan`; S25 unbinds explicitly.
     local _pplan
     _pplan="$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"
     for _psid in "${SID_A:-}" "${SID_B:-}" "${SID_DEAD:-}" "${SID_LIVE:-}"; do
@@ -394,18 +344,14 @@ make_repo() {
       bound_marker "$repo" "$_psid" "$_pplan"
     done
   fi
-  # A repository with no commit is not the fixture asked for: answer nothing, and stop.
   git -C "$repo" rev-parse -q --verify HEAD >/dev/null 2>&1 || maker_stop make_repo "no commit in '$repo'"
   printf '%s' "$repo"
 }
 
 # A fixture whose repository was not made fails its rows by name: under fork pressure `REPO=$(make_repo …)` can come back
-# empty, the wall would run inert and answer allow, and a row expecting allow would pass having tested nothing.
-#   - the take: a DEBUG trap notes each `<var>=$(make_repo …)` and, before the next command at that subshell level, reads
-#     <var>: if empty it points <var> at "$SANDBOX/.lost/…" before any word is expanded, so every write lands in the sandbox
-#     ($BASH_SUBSHELL: bash 3.2 has no BASHPID);
-#   - the drive: run_gate refuses a payload whose cwd is under .lost, empty (unless GATE_CWD_FREE=1) or outside the sandbox;
-#   - the rows: while a fixture is lost, `ok` fails each row by name (the framework's row guard).
+# empty, so the wall would run inert and a row expecting allow pass having tested nothing. A DEBUG trap points an empty
+# `<var>=$(make_repo …)` at "$SANDBOX/.lost/…" before any word is expanded; run_gate refuses a payload whose cwd is under
+# .lost, empty (unless GATE_CWD_FREE=1) or outside the sandbox; and while a fixture is lost `ok` fails each row by name.
 FIXTURE_LOST=""; FIXTURE_LOST_N=0
 SANDBOX_P="$(cd "$SANDBOX" && pwd -P)"
 FIXTURE_TAKE=""; FIXTURE_TAKE_LEVEL=""; FIXTURE_TAKE_CMD=""
@@ -440,8 +386,7 @@ fixture_row_guard() {
 }
 TF_ROW_GUARD=fixture_row_guard
 
-# write_attestation <repo> <session_id> [extra kv lines...]: writes the per-session filename, preflight-<sid>.state, the
-# primary key as in hooks/preflight-probe.sh.
+# write_attestation <repo> <session_id> [extra kv lines...]: the per-session filename, preflight-<sid>.state.
 write_attestation() {
   local repo="$1" sid="$2"; shift 2
   mkdir -p "$repo/.bionic/tmp"
@@ -459,7 +404,6 @@ write_attestation() {
 }
 
 
-# from S21: s21_backdate, s21_iso
 
 s21_backdate() {  # <file> <seconds ago>
   local ts
@@ -473,10 +417,8 @@ s21_iso() {  # <seconds ago>
 }
 
 # from S21: s21_plant
-# A copied hook needs the library beside it, as the plugin ships (`hooks/` beside `scripts/lib`): the shared loader idiom's
-# first candidate is `$(dirname "$0")/../scripts/lib`, and a copy in a bare temp directory fails open, so every arm would
-# measure the step-aside. The library is linked, not copied, so the tree under test reads the shipped functions and a
-# hook that later wants another basename does not fall off a hand-listed set.
+# A copied hook needs the library beside it, as the plugin ships: the loader idiom's first candidate is
+# `$(dirname "$0")/../scripts/lib`, and a copy in a bare directory fails open. The library is linked, not copied.
 s21_plant() {  # <tree root> -> plants hooks/ + scripts/lib and echoes the hooks dir
   local root="$1"
   mkdir -p "$root/hooks" "$root/scripts"
@@ -494,23 +436,18 @@ s22_set_budget() {
   seal_fixture "$plan" "$1/.bionic/docs/record/wave-01-test/run.log"
 }
 
-# s22_roster_row <repo> <sid> <name> [claims] [subagent_type] — one launch row in the shipped schema; the type defaults
-# to `implementor`, the writer every earlier section planted.
+# s22_roster_row <repo> <sid> <name> [claims] [subagent_type] — one launch row in the shipped schema.
 s22_roster_row() {
   local f; f="$(roster_path "$1" "$2")"
   mkdir -p "$(dirname "$f")"
-      # No `plan=`: these rows are counted by the budget arm, which reads `status=` and `claims=` only.
   roster_row_no_plan status=intended "session=$2" "name=$3" agent_id= \
     launched_at=2026-09-02T00:00:00Z "subagent_type=${5:-implementor}" model= \
     "deliverable=/tmp/d-$3" source=declared "duration=~10 minutes" progress= \
     "claims=${4:-}" cadence= absent= waiver= "tool_use_id=t-$3" >> "$f"
 }
 
-# s22_ack <repo> <sid> <name> [at] — one `event=ack` line on the sweeper's ledger, `.bionic/tmp/sweeper-<sid>.state`,
-# where `session-sweeper.sh ack` journals a row's closing. The schema is read out of the writer (as §S15b does for
-# `SWEPT_SCHEMA`), since a drifted prefix would leave this fixture writing lines no reader believes. `at` defaults to a
-# moment after the launch stamp `s22_roster_row` writes (2026-09-02T00:00:00Z), because an ack only closes a row it
-# postdates.
+# s22_ack <repo> <sid> <name> [at] — one `event=ack` line on the sweeper's ledger (`.bionic/tmp/sweeper-<sid>.state`); the
+# schema is read from the writer. `at` defaults to after the launch stamp, because an ack only closes a row it postdates.
 S22_LEDGER_SCHEMA="$(/usr/bin/grep -m1 '^LEDGER_SCHEMA=' "${BIONIC_HOOKS_DIR}/session-sweeper.sh" | cut -d'"' -f2)"
 s22_ack() {
   local f="$1/.bionic/tmp/sweeper-$2.state"
@@ -525,9 +462,8 @@ s22_fake_tree() {
   printf 'gitdir: %s/.git/worktrees/%s\n' "$1" "$2" > "$1/.worktrees/$2/.git"
 }
 
-# from S28: PF_FULL_BRIEF, pf_repo, pf_plan_path, pf_tasks, pf_row, pf_plan
 
-# The floor row lands no code, so its brief names no landing suite (a writer brief that binds a row carries a Lands-on: line).
+# The floor row lands no code, so its brief names no landing suite.
 PF_FULL_BRIEF='Your task: run the full suite on the working head.
 Expected artifact: .bionic/docs/record/w28-floor.log
 Expected duration: ~40 minutes.
@@ -548,21 +484,18 @@ pf_repo() {
   printf '%s' "$repo"
 }
 pf_plan_path() { printf '%s/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md' "$1"; }
-# pf_tasks <repo> <row>... -> the bound plan gains a `## Tasks` table of the rows given, each in the nine cells a page at
-# 15 holds.
+# pf_tasks <repo> <row>... -> the bound plan gains a `## Tasks` table of the rows given.
 pf_tasks() {
   local p; p="$(pf_plan_path "$1")"; shift
   { plan_fixture_head 1
     printf '%s\n' "$@"; } >> "$p"
 }
-# pf_row <id> <step> <status> <Files> [<kind> [<deps>]] -> one `## Tasks` data row (a build row
-# with no deps unless told otherwise).
+# pf_row <id> <step> <status> <Files> [<kind> [<deps>]] -> one `## Tasks` data row.
 pf_row() {
   printf '| %s | %s | %s | does the thing | implementor | %s | 30 | REQ-1 | %s | — | %s |' \
     "$1" "$2" "${5:-build}" "${6:-—}" "$4" "$3"
 }
-# pf_plan <repo> <floor head, or empty> [<row>...] — make_repo's run at 15 taken to Step 5: the page whole, each row in
-# its nine cells, and the log gains the step, each active row's dispatch under its agent and, given a head, the floor.
+# pf_plan <repo> <floor head, or empty> [<row>...] — make_repo's run at 15 taken to Step 5, each row in its nine cells.
 pf_plan() {
   local repo="$1" head="$2" l="$1/.bionic/docs/record/wave-01-test/run.log"; shift 2
   { printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\n'
