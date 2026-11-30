@@ -1,10 +1,8 @@
 #!/bin/bash
 # tests/speed-counts.test.sh — the reads each command makes, counted, at two sizes of one run
-# A clock cannot pin a command that reads the same thing again and again (the log folded once per asker, the plan parsed once
-# per row) without flaking on a busy machine, so the libraries count their reads when BIONIC_COUNT names a file: each counted
-# function appends one line, `<kind> <function>`, at its entry and does nothing else. The kinds are SC_KINDS.
-# One run is built at SC_N rows and at twice that and snapshotted; every command runs from a snapshot with its own TMPDIR, so
-# none reads what another left. §FIXTURE pins what a count depends on, and §REPORTS proves every kind reads non-zero before any
+# A clock cannot pin a command that reads the same thing again and again without flaking on a busy machine, so the libraries
+# count their reads when BIONIC_COUNT names a file: each counted function appends one line, `<kind> <function>`, at its entry
+# (kinds: SC_KINDS). One run is built at SC_N rows and twice that, and every command runs from a snapshot with its own TMPDIR.
 # ceiling is read through `sc_count`.
 # Usage: bash tests/speed-counts.test.sh   (SPEED_COUNTS_TABLE=<file> also writes the counts' table there)
 
@@ -41,8 +39,6 @@ WALLS="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 CLOSE="${BIONIC_SCRIPTS_DIR}/payload/scripts/close-out.sh"
 SC_OUT="$TMPROOT/out"; mkdir -p "$SC_OUT"
 
-# sc_world <size> <rows> -> the run built under $TMPROOT/<size>/live, then snapshotted to $TMPROOT/<size>/snap. The run's names
-# are fixed, so every size's prints differ only by its rows.
 sc_world() {
   local size="$1" rows="$2" w r p l rec base h i q
   w="$TMPROOT/$size/live"; r="$w/proj"
@@ -115,7 +111,6 @@ sc_wall() {
     tool_input:{command:"git commit -m probe"}, tool_use_id:"toolu_probe"}' | sc_env "$WALLS"
 }
 
-# sc_run <size> <command> <on|off>: `count` is made empty before the run, so a command that counts nothing leaves it empty, never absent.
 sc_run() {
   local size="$1" cmd="$2" mode="$3" f a pk="$POKER"
   f="$SC_OUT/$size.$cmd.$mode"
@@ -140,7 +135,6 @@ sc_count() {
   awk -v k="$3" '$1 == k { n++ } END { print n + 0 }' "$SC_OUT/$1.$2.on.count" 2>/dev/null || echo 0
 }
 
-# sc_print: every instant is written as <at>, the one thing two runs of one command from one snapshot may differ by.
 sc_print() {
   { cat "$SC_OUT/$1.$2.$3.out"; printf -- '--- stderr\n'; cat "$SC_OUT/$1.$2.$3.err"; printf -- '--- rc %s\n' "$(cat "$SC_OUT/$1.$2.$3.rc")"; } \
     | sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z/<at>/g'
@@ -159,7 +153,6 @@ for SC_SIZE in n 2n; do
   done
 done 2>&1
 
-# SPEED_COUNTS_TABLE, when it names a file, is handed the counts' table: the runner keeps no green suite's output.
 sc_table() {
   printf '%-4s %-7s' size command; for SC_K in $SC_KINDS; do printf ' %6s' "$SC_K"; done; printf ' %4s\n' rc
   for SC_SIZE in n 2n; do
@@ -368,7 +361,6 @@ expect_eq "LIBS-5 C, whose fields.sh is one line apart, folds for itself in the 
   "fold 1 held 0 libs 1" "$(sl_of d)"
 expect_eq "LIBS-6 with no hold, A reads the log for the place and a second A is served the place A kept, but C, whose fields.sh is one line apart, reads it for itself" \
   "1 0 1" "$(sl_n pa log) $(sl_n pa2 log) $(sl_n pc log)"
-# dk_reach <lib dir> [root…] -> the libraries the roots' code can read, measured from the code.
 dk_reach() {
   ( cd "$1" && shift && LC_ALL=C awk -v roots="$*" '
     BEGIN { nr = split(roots, w, " "); for (i = 1; i <= nr; i++) root[w[i]] = 1 }
@@ -545,7 +537,6 @@ expect_eq "GATE-5 an answer and a prelude handed down by the environment move no
   "$(cat "$SC_OUT/n.check7-plain.out" "$SC_OUT/n.check7-plain.err" "$SC_OUT/n.check7-plain.rc")" \
   "$(cat "$SC_OUT/n.check7-forged.out" "$SC_OUT/n.check7-forged.err" "$SC_OUT/n.check7-forged.rc")"
 
-# The pass's time (SPEED_COUNTS_TIMES=<file>): the judge of Steps 6 and 7 at 2n, counters off, three runs; nothing here asserts a clock.
 if [ -n "${SPEED_COUNTS_TIMES:-}" ]; then
   : > "$SPEED_COUNTS_TIMES"
   for SC_I in 1 2 3; do
@@ -557,7 +548,6 @@ if [ -n "${SPEED_COUNTS_TIMES:-}" ]; then
   done
 fi
 
-# The prints the seven commands made, for a record to compare across two runs of the suite (SPEED_COUNTS_PRINTS=<dir>).
 [ -z "${SPEED_COUNTS_PRINTS:-}" ] || { mkdir -p "$SPEED_COUNTS_PRINTS"
   for SC_SIZE in n 2n; do for SC_C in $SC_CMDS; do sc_print "$SC_SIZE" "$SC_C" on > "$SPEED_COUNTS_PRINTS/$SC_SIZE.$SC_C.txt"; done; done
   cp "$SC_OUT"/*.judge-* "$SPEED_COUNTS_PRINTS/" 2>/dev/null; }
@@ -640,7 +630,6 @@ for SC_SIZE in n 2n f; do
     "$([ "$SC_M" -ge 1 ] && [ "$SC_M" -le 3 ] && echo 1 || echo 0)"
   expect_eq "CARD-4 ($SC_SIZE) the card reads the owing steps three times at most, one pass each ($SC_O)" 1 \
     "$([ "$SC_O" -ge 1 ] && [ "$SC_O" -le 3 ] && echo 1 || echo 0)"
-  # Two pokers each read it twice (the bound run's place, then the shell that primes), card.sh early once.
   expect_eq "CARD-5 ($SC_SIZE) the card's processes read the held fold four times at most ($SC_H)" 1 \
     "$([ "$SC_H" -ge 1 ] && [ "$SC_H" -le 4 ] && echo 1 || echo 0)"
 done
@@ -704,7 +693,6 @@ for SC_SIZE in n 2n; do
   done
 done
 sc_raw() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$SC_OUT/$1.$2.on.count" 2>/dev/null || echo 0; }
-# The run with a fixed finding is the one whose card reaches the fixed findings' raw read of the record.
 expect_eq "DRV-3 the card over the run with a fixed finding computes its fixed findings, and reads the record raw more than the card with none" \
   "yes yes" "$([ "$(awk '$1 == "derive" && $2 == "proof_fixed" { n++ } END { print n + 0 }' "$SC_OUT/f.card.on.count")" -ge 1 ] && echo yes) $([ "$(sc_raw f card)" -gt "$(sc_raw n card)" ] && echo yes)"
 
@@ -832,7 +820,6 @@ for SC_SIZE in n 2n; do
   done
 done
 
-# The sheet's times are local clock readings: each command runs from a copy whose PATH carries a stand-in `date` that logs each start.
 sd_run() {
   local size="$1" puts="$2" cmd="$3" f="$SC_OUT/$1.dates$2.$3" i a
   rm -rf "$TMPROOT/$size/live" && cp -Rp "$TMPROOT/$size/snap" "$TMPROOT/$size/live" || return 1
@@ -914,13 +901,11 @@ section "§HISTORY: a bound run's command starts the same programs with the proj
 # The traced run needs bash 5's BASH_XTRACEFD; the harness re-execs the suite under /bin/bash 3.2, which has
 # none, so the command under trace is run under bash 5 explicitly (as the timing protocol does).
 SH_BASH="${SPEED_BASH:-/opt/homebrew/bin/bash}"; [ -x "$SH_BASH" ] || SH_BASH="$(command -v bash)"
-# The programs a start is NOT: a function of the hooks or scripts, a shell builtin or keyword, or a poll's sleep.
 /usr/bin/grep -rhoE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' \
   "${BIONIC_HOOKS_DIR}" "${BIONIC_SCRIPTS_DIR}/payload/scripts" 2>/dev/null \
   | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$SC_OUT/hist-funcs"
 "$SH_BASH" -c 'compgen -b; compgen -k' > "$SC_OUT/hist-builtins" 2>/dev/null
 
-# sc_history <proj>: the rosters are written through the one roster writer and the logs through the one log writer, so a reader that faults a shape faults here too.
 sc_history() {
   local p="$1"
   ( cd "$p" && . "$SC_LIB/log.sh" && . "$SC_LIB/roster.sh" || exit 1
