@@ -1897,6 +1897,7 @@ st_render "${CARD_SANDBOX}/st-f-other" step3 "$(st_plan "$ST_F")"
 expect_eq "SETTLED-5b a linked tree with no marker renders the orchestrator's plan and opens approve:step3 (the differential control)" \
   "0|approve:step3" "$ST_RC|$(st_open "$ST_F")"
 sed -i.bak '/|ev=ask|/d' "$ST_F/.bionic/docs/record/$ST_STEM/run.log"
+seal_fixture "$(st_plan "$ST_F")" "$ST_F/.bionic/docs/record/$ST_STEM/run.log"
 st_render "${CARD_SANDBOX}/st-f-writer" step3 "$(st_plan "$ST_F")"
 expect_eq "SETTLED-5c the same render from the writer's tree (bionic-agent in its git directory) opens nothing" "0|" "$ST_RC|$(st_open "$ST_F")"
 ST_RC=0; ( cd "$ST_F" && CLAUDE_CODE_SESSION_ID="$ST_SID" bash "$CARD_SH" step3 "$(st_plan "$ST_F")" >/dev/null 2>&1 0<&- ) || ST_RC=$?
@@ -1968,7 +1969,8 @@ up_line() { printf '%s\n' "$1" | /usr/bin/grep -F "whole suite: " | head -1; }  
 up_ask() {
   printf '%s\n' "$1" | awk '$0 == "Decisions" { f = 1; next } f && $0 == "" { exit } f' | tr '\n' ' ' | tr -s ' ' | /usr/bin/grep -oE '[0-9]+\. Merge without a whole run at this head — [^·]+· recommended: wait for the pass · default: none'
 }
-up_unanswered() { /usr/bin/grep -v '|ev=approval|key=merge-unproved|' "$PAH_P/$LOG_REL" > "$PAH_P/$LOG_REL.n" && mv "$PAH_P/$LOG_REL.n" "$PAH_P/$LOG_REL"; }
+up_unanswered() { /usr/bin/grep -v '|ev=approval|key=merge-unproved|' "$PAH_P/$LOG_REL" > "$PAH_P/$LOG_REL.n" && mv "$PAH_P/$LOG_REL.n" "$PAH_P/$LOG_REL"
+  seal_fixture "$1" "$PAH_P/$LOG_REL"; }
 up_word() {
   bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
     LOG_AT=2026-10-04T15:00:00Z proof_approval_event "$2" merge-unproved by=Fixture "head=$3" "said=merge it without the pass"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H"
