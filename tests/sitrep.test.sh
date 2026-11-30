@@ -1667,7 +1667,7 @@ sr_r_open() {
     bash -c '. "$1/run.sh" && . "$1/owed.sh" && owed_open "$2" "approval: $2" "Reply approved."' _ "$SR_RLIB" "$2"
 }
 sr_r_put() { SR_AT="$1" sr_poke decisions put "$2" "the decision $2" >/dev/null 2>&1; }
-sr_r_rule() { SR_AT="$1" sr_poke decisions rule "$2" 1 >/dev/null 2>&1; }
+sr_r_rule() { SR_AT="$1" sr_poke decisions rule "$2" --own 'the frame rules it' >/dev/null 2>&1; }
 sr_r_card() {
   SR_AT="$1" sr_poke landing-report --scorecard "$SR_PLAN" 2>/dev/null | /usr/bin/grep -E '^human( stops|-wait)' | sr_join
 }
