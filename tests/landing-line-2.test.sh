@@ -587,6 +587,17 @@ touch "$LL_SIG/k6-q2.go"
 ll_wait_file "$WORLD_ROOT/k6.out.rc" 600 || ll_kill_bg "$K6_BG"
 expect_eq "(k5) the row lands, one run at a time: two requests, none waiting, each verdict width=1" "0 2 0 0 q1.test.sh:green:1 q2.test.sh:green:1" \
   "$(cat "$WORLD_ROOT/k6.out.rc" 2>/dev/null) $(ll_reqs) $(ll_widths "$RK6" "$(ll_last_cand "$RK6" T1)")"
+ll_window_ask() {  # <runners> -> "<LINE_WIDTH> <live>" with the gate reading answer 2, held 1
+  ( bionic_need gate.sh gate_ask; eval "_gate_width(){ printf '%s\\n' '2 - 1'; _G_WHOLE=0; }"
+    local d="$WORLD_ROOT/k7" i
+    mkdir -p "$d"; printf 'admitted=1\n' > "$d/r"
+    for ((i = 0; i < $1; i++)); do sleep 30 >/dev/null 2>&1 & _LINE_DP[i]=$!; _LINE_DR[i]="$d/r"; done
+    _LINE_DH=0; _LINE_DK=$1; _LINE_KEY=x:w:T1
+    _line_ask; printf '%s %s' "$LINE_WIDTH" "$_LINE_LIVE"
+    kill "${_LINE_DP[@]}" 2>/dev/null; true )
+}
+expect_eq "(k7) a runner past gate_end and short of its rc= is not counted beside the gate's reading: width is held (1) plus the answer (2), as with no such runner" \
+  "3 1|3 2" "$(ll_window_ask 1)|$(ll_window_ask 2)"
 world_machine 8 8192 30 2.0
 export BIONIC_GATE_DIR="$WORLD_ROOT/gate-km"
 RKM="$(ll_ask_world km m1 m2 m3 m4 m5 m6)"
@@ -617,8 +628,8 @@ ll_asked() { ll_ev "$1" verdict | grep -F "|commit=$2|" | while IFS= read -r v; 
 expect_eq "(ad4) each verdict carries asked=: p1 to p3 at the first ask, the rest at the ask as a run ended half a minute on; behind=- with no answer of 0" \
   "p1.test.sh:${K_T0}:- p2.test.sh:${K_T0}:- p3.test.sh:${K_T0}:- p4.test.sh:$((K_T0 + 30)):- p5.test.sh:$((K_T0 + 30)):- p6.test.sh:$((K_T0 + 30)):-" "$(ll_asked "$RK" "$KK")"
 ll_behind() { ( bionic_need gate.sh gate_ask; eval "_gate_width(){ printf '%s\\n' '$1'; _G_WHOLE=$2; }"; _line_width_ask x:w:T1 ); }
-expect_eq "(ad5) an answer of 0 names the older landing it waits behind, else whole while a whole run is admitted, else load" \
-  "0 p:w:T9|0 whole|0 load" "$(ll_behind '0 p:w:T9' 0)|$(ll_behind '0 -' 1)|$(ll_behind '0 -' 0)"
+expect_eq "(ad5) an answer of 0 names the older landing it waits behind, else whole while a whole run is admitted, else load; the held count follows" \
+  "0 p:w:T9 1|0 whole 0|0 load 2" "$(ll_behind '0 p:w:T9 1' 0)|$(ll_behind '0 - 0' 1)|$(ll_behind '0 - 2' 0)"
 export BIONIC_GATE_DIR="$LL_GATE_WAS"
 printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
 world_machine 8 8192 40 0.5
