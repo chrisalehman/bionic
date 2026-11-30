@@ -1,8 +1,7 @@
 #!/bin/bash
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. The fifth shard: §AGREE and §PROTOTYPE.
-# §AGREE pins the dispatches steps 0-2 promise to the set `dispatch-preflight.sh --admitted-before-approval` exports;
-# §PROTOTYPE drives a confined `Kind: prototype` dispatch (admitted before `approved-by:` when it writes only under
-# record/ and its throwaway tree) and the evidence gate's no-row arm.
+# §AGREE pins the steps' dispatch promises to the set `dispatch-preflight.sh --admitted-before-approval` exports;
+# §PROTOTYPE drives the confined `Kind: prototype` dispatch and the evidence gate's no-row arm.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-5.test.sh
 
@@ -69,7 +68,6 @@ ap_promised() {  # <step file>... -> each promised token, one a line, sorted, un
     }
     {
       line = $0
-      # scan() calls match(), which resets RSTART and RLENGTH, so both are kept before the call.
       while (match(line, /([.!?][ \t]|;)/)) {
         cs = RSTART; cl = RLENGTH; scan(substr(line, 1, cs)); line = substr(line, cs + cl)
       }
@@ -529,7 +527,6 @@ CO_PRELUDE
 st_world rco1; CO_IN="$(st_in "$ST_CALL")"; CO_NAME="$(jq -r .name <<< "$ST_CALL")"; CO_TREE="$ST_R/.worktrees/01-T7"
 CO_LOG="$REPO/.bionic/docs/record/wave-01-test/run.log"; CO_ROSTER="$(roster_path "$REPO" "$SID_A")"
 printf '%s' "$CO_IN" | env BASH_ENV="$CO_PRE" CO_AT="$CO_AT" CLAUDE_CODE_SESSION_ID="$SID_A" bash "$GATE" >/dev/null 2>&1; CO_RC=$?
-# ready's refusal reason, or QUEUED and the row; the drain lock held by this shell starts no drainer.
 co_ready() { (cd "$CO_TREE" && CLAUDE_CODE_SESSION_ID="$SID_A" bash "$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh" ready 2>&1) | grep -m1 -oE 'REFUSED reason=[a-z-]+|^QUEUED [^ ]+'; }
 printf 'x\n' > "$CO_TREE/s.sh"; git -C "$CO_TREE" add s.sh; git -C "$CO_TREE" commit -qm s
 mkdir -p "${CO_LOG%/*}/drain.lock"; printf '%s:\n' "$$" > "${CO_LOG%/*}/drain.lock/holder"
