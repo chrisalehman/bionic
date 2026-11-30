@@ -364,11 +364,9 @@ plan_shape_faults() {
 }
 _plan_shape_put() { [ -z "$2" ] || printf '%s\n' "$2" | awk -v k="$1" 'NF { print k "\t" $0 }'; }
 _plan_shape_gone() {
-  local d="${1%/*}" log c
+  local log c
   bionic_need reader.sh reader_log || return 1
-  log="$(reader_log "$1" 2>/dev/null)" || {
-    case "${d%/*}" in */plans|*/incidents) d="${d%/*}" ;; esac
-    case "$d" in */plans|*/incidents) _reader_slug "${1%/*}" "${1##*/}"; log="${d%/*}/record/$READER_SLUG/run.log" ;; *) return 1 ;; esac; }
+  log="$(reader_log "$1" 2>/dev/null)" || { bionic_need log.sh log_copy_of && log_copy_of "$1" || return 1; log="$LOG_COPY_LOG"; }
   awk -F'|' '$1 != "run/v1" { next } $2 == "ev=abandon" { x = 1 } $2 == "ev=step" { s = $0 }
     END { exit !(s != "" && !x && (s !~ /\|n=9(\||$)/ || s ~ /\|delivered=no(\||$)/)) }' "$log" 2>/dev/null || return 1
   bionic_need root.sh git_common_dir && c="$(git_common_dir "$1" 2>/dev/null)" \
