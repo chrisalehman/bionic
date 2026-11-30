@@ -1,84 +1,13 @@
 # shellcheck shell=bash
-# hooks/poker/roster.sh — the roster: the runs, adoption and the sweep (adopt, sweep, bind,
-# extend, hold, rule, ruling-ack, rulings, wait, stop-run).
+# hooks/poker/roster.sh — the verbs adopt, sweep, bind, extend, hold, rule, ruling-ack, rulings and stop-run, and
+# the run readers. A part of hooks/session-poker.sh, which sets every global and loads it.
 #
-# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
-# defines functions only, and is never run by itself.
+# A run is a detached shim's (payload/scripts/booked.sh --detach): `<id>.log` (last line `rc=<n>`), `.log.pid`,
+# `.log.rc` and `.log.progress.tsv` under `.bionic/tmp/runs`, and `run_*=` fields on the row --agent names. It is
+# FINISHED (`run_rc`, or `<log>.rc`), RUNNING (the pid is still booked.sh with `--run-log <log>`) or LOST.
 
-# ---------------------------------------------------------------- the agent name
-#
-# THE NAME A DISPATCH USES IS DERIVED, NEVER CHOSEN (T22, A-orch-33; Chris, first
-# principles: the roster is the identity register).
-#
-# `fill_name` AND ITS REASONING MOVED TO payload/scripts/lib/fill.sh (wave-18 REQ-3, D2).
-# It went where the ready set went: `payload/scripts/lib/stop.sh`'s fill duty names rows this
-# tick may also have printed, and a second idea of which name is free would let the two
-# disagree about what "dispatch T5" means. The body is unchanged, and the tick and `adopt`
-# call it exactly as they did.
-
-# ---------------------------------------------------------------- adoption
-#
-# WHAT A `/clear`+RESUME ACTUALLY LOSES, and what it does not. Lost: the completion message
-# (the CLI delivers it to the conversation that dispatched, and that conversation is gone)
-# and the orchestrator's in-memory dispatch ledger. NOT lost: the agent itself — same
-# process, still working — its artifacts, its transcript under
-# `<config>/projects/<slug>/<old-sid>/subagents/agent-<id>.jsonl`, and its roster row, which
-# lives in the PROJECT's `.bionic/tmp` rather than in any session.
-#
-# So the successor session can read every one of those files and still be unable to ACT on
-# the agent, because the one thing it cannot re-derive is the AGENT ID — the identity the
-# CLI handed back at launch and only the dead conversation held. `SendMessage` and
-# `TaskStop` both take it, and the stop gate refuses a stop by NAME for exactly this
-# reason ("a NAME is not an identity — it is reused across waves"), naming the full agent id
-# as the deliberate way through. The id is on disk the whole time: hooks/execution-recorder.sh
-# writes it onto the row as `status=identified|agent_id=`.
-#
-# `adopt` is the verb that reads it back. For every roster in this project's `.bionic/tmp`
-# that belongs to some OTHER session, it prints each row that is still open, its id, and the
-# three addresses derived from that id — observe, message, stop — plus a verdict taken from
-# disk rather than from memory.
-#
-# IT WRITES EXACTLY ONE THING, AND IT IS THIS SESSION'S OWN ROSTER. Everything else this
-# verb touches is read: no PREDECESSOR roster is ever written (that session may still be
-# appending to it), no Patrol stamp is taken (this is not a tick and must not age the
-# arming wall's clock), and nothing is stopped or messaged.
-#
-# The one write is the adoption itself, and it exists because printing an id was only half
-# a cure (epic-20 W1 B-1). Every wall downstream of the id asks THIS session's roster
-# whether the agent is ours — the stop gate establishes ownership from a
-# `confirmed`/`identified` row carrying the resolved id, hooks/stop-check.sh classifies
-# from the same accepted set — so with no row of ours the predecessor's agent classifies
-# FOREIGN and every stop of it is refused. `adopt_write_row` below is the successor saying
-# on disk what this verb has just said on the terminal: this contract is mine now.
-#
-# THIS SESSION'S OWN ROWS ARE NEVER ADOPTED. They are not lost — the running session still
-# holds them — and printing them would invite the successor to re-ledger work it is already
-# tracking, which is the double-counting the roster exists to prevent.
-
-# ---------------------------------------------------------------- the runs (wave-30 T12; D6, D7d)
-#
-# A RUN IS AN OBJECT, MADE AT THE SHIM (payload/scripts/booked.sh --detach, wave-30 T8). Its files
-# sit side by side under `<project>/.bionic/tmp/runs`: `<id>.log` (its output, last line `rc=<n>`),
-# `<id>.log.pid` (the detached shim's pid, the session leader of everything the run started),
-# `<id>.log.rc` (its code, written last, by the detached side alone) and `<id>.log.progress.tsv`
-# (a line per suite and per section as it opens). With --agent naming a row, the row carries the
-# record too: `run_pid= run_log= run_head= run_cmd= run_started_at=` at the start, `run_rc=
-# run_ended_at=` at the end (lib/roster.sh `roster_mark_run`). These readers serve `wait`,
-# `stop-run`, `adopt` and the tick's RUNNING lines, one reading for all four.
-#
-# THREE STATES, AND NO FOURTH. FINISHED: the row carries `run_rc`, or `<log>.rc` holds a code.
-# RUNNING: neither, and the pid is alive AND is still that run's detached shim (`ps` names
-# booked.sh with `--run-log <log>`; a pid the system gave to someone else is not the run). LOST:
-# neither, and the pid is dead or is no longer the run's — reported with the time its log was
-# last written. A LOST run is never called a timeout: nothing here knows a limit was reached.
-# Set in hooks/session-poker.sh, before any part loads: RUN_OUT, RUN_PID, RUN_NAME, RUN_ROSTER, RUN_ROW_RC,
-# RUN_STARTED, RUN_STATE, RUN_RC, RUN_ID, RUN_LAST_WRITTEN, RUN_PROGRESS, RUN_ELAPSED.
-
-# run_find <project root> <name | run id | log path> -> RUN_* for the run that operand names; 1 when
-# none. A NAME is looked up on every roster of the project (this session's and a predecessor's: a
-# run outlives the session that started it), and the newest start wins. A RUN ID (the `run=` the
-# shim printed, `<agent>-<suites>[-<n>]`) or a log path is read off the runs directory, for a run no
-# row records (the main thread's).
+# run_find <project root> <name | run id | log path> -> RUN_* for that run; 1 when none. A name is looked up on
+# every roster, the newest start winning; a run id or a log path is read off the runs directory.
 run_find() {
   local repo="$1" arg="$2" rf row best="" bestrf="" s bs=""
   RUN_OUT=""; RUN_PID=""; RUN_NAME=""; RUN_ROSTER=""; RUN_ROW_RC=""; RUN_STARTED=""
@@ -106,9 +35,8 @@ run_find() {
   return 0
 }
 
-# run_groups <pid> -> the process groups of <pid> and every process below it, one per line. The
-# detached shim leads its own session and group, and runs its command in a group of its own (set -m),
-# so stopping the run's group alone could leave the command running.
+# run_groups <pid> -> the process groups of <pid> and every process below it, one per line: the shim runs its
+# command in a group of its own (set -m), so its own group alone is not the whole run.
 run_groups() {
   ps -ax -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v root="$1" '
     { pp[$1] = $2; pg[$1] = $3; n[NR] = $1 }
@@ -121,14 +49,8 @@ run_groups() {
     }'
 }
 
-# THE GATE'S HALF OF stop-run (wave-36 T11; D8, REQ-2 AC-2.2). A shim parked in `gate_ask` is no detached run:
-# no `.bionic/tmp/runs/` log names it, and before D8 `gate_end` refused its never-admitted request. The verb
-# reads the gate's store through lib/gate.sh's own reader and rule (`_gate_read`, `_gate_open`), never a copy.
-#
-# stop_run_request <operand> -> SR_REQ and rc 0 when the operand names a gate request: a whole number names
-# that request's file (run ids are never bare numbers: `<agent>-<suites>[-<n>]`); a name names the one OPEN
-# request whose who's agent half it is. rc 1 when it names none; rc 2 with the ids, lowest first, in
-# SR_REQS when a name holds more than one open request — nothing is guessed.
+# stop_run_request <operand> -> SR_REQ and rc 0 when the operand names a gate request: a number is its id, a
+# name the one open request it holds. rc 1 none; rc 2, the ids in SR_REQS, when a name holds several.
 stop_run_request() {
   local arg="$1" gd f
   SR_REQ=""; SR_REQS=""
@@ -151,34 +73,23 @@ stop_run_request() {
   return 0
 }
 
-# poker_hand <what> <why> [<key=value>...] -> one hand event (lib/line.sh `line_hand_event`, the one writer) in the log
-# of the open run this session is bound to, `by=` the session; rc 1, nothing written, with no open bound run; rc 2 when
-# the act names no reason. An act a verb takes by hand is a fact of the run it keeps going, and a closed run's log is
-# not reopened by one.
+# poker_hand <what> <why> [<key=value>...] -> one hand event in the bound open run's log; rc 1 with no such run,
+# rc 2 with no reason.
 poker_hand() {
   local sid
   sid="$(session_id 2>/dev/null)" || sid=""
   [ -n "$sid" ] || return 1
   resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid" 2>/dev/null
   [ "${POKER_RUN_OPEN:-}" = yes ] && [ -n "$POKER_RUN_PLAN" ] && [ -f "$POKER_RUN_PLAN" ] || return 1
-  # This part is also sourced alone, beside libraries loaded without the loader (tests/reader.test.sh drives
-  # stop_run_gate so), so a writer already loaded is taken before the loader is asked.
+  # This part is also sourced alone, beside libraries loaded without the loader, so a loaded writer is taken first.
   declare -F line_hand_event >/dev/null 2>&1 || bionic_need line.sh line_hand_event || return 1
   line_hand_event "$POKER_RUN_PLAN" "$@" "by=$sid"
 }
 
-# stop_run_gate <id> -> stops gate request <id> and says what it did; rc 0, or 2 when the end could not be
-# written. THE ORDER: the end is written first, `gate_end <id> 143 --by <sid> --why <reason>` (accepted on a
-# never-admitted id from this call alone), so the parked or running shim, TERMed next, finds its request
-# ended and its own trap's end changes nothing; then its holder's process group is TERMed (never this call's
-# own group: then the holder alone), KILLed after 5 s if it lives on; then the record line.
-# stop_run_gate <id> --waiting -> the same stop of a request that was never admitted, and of no other: the end is
-# written `--waiting`, so the gate refuses it under the lock that admits (rc 3) once the request is admitted, and
-# that run is left to finish, nothing sent. This is the tick's withdrawal of a writer stood down for the load,
-# whose admitted runs are never ended for it (docs/adrs/adr-077-the-gate-steers-by-the-load.md). It writes no hand
-# event: the machine steering by the load is the tool working, not a person stepping in, and the gate's own end
-# (`--by`, `--why`) keeps the fact. Every machine caller says so the one way, SR_MACHINE: the tick sets it beside its
-# reason, close-out's sweep through the verb's --machine.
+# stop_run_gate <id> [--waiting] -> ends gate request <id>, then TERMs its holder's group (KILL after 5 s); rc 0,
+# or 2 when the end could not be written. The end goes first, so the TERMed shim finds it ended. With --waiting
+# an admitted request is left to finish (docs/adrs/adr-077-the-gate-steers-by-the-load.md). SR_MACHINE: no hand
+# event.
 stop_run_gate() {
   local id="$1" only="${2:-}" gd f sid who kind key state hp hs pg self what i rec="" ge
   gd="$(gate_dir)"; f="$gd/requests/$id"
@@ -231,22 +142,8 @@ stop_run_gate() {
   return 0
 }
 
-# THE REPORT, RECOVERED FROM THE TRANSCRIPT — the recovery skills/canonical-sdlc/SKILL.md
-# §Dispatch already prescribes by hand ("the report is the last long `assistant` text block
-# in that agent's file"), done by machine. Each assistant entry's text blocks are joined and
-# re-emitted as ONE JSON string per entry, because a text block spans lines and a
-# line-oriented pass would cut a report in half. The LAST block over the floor wins; if
-# nothing clears it, the last block of any size does, so a short-report agent is quoted
-# rather than dropped.
-#
-# It is a QUOTE, not an artifact. SKILL.md's own rule stands: persist it under
-# `<docs-root>/record/` before acting on it — a transcript is one cleanup away from gone.
-#
-# AND IT IS UNTRUSTED TEXT. What is quoted here is whatever the agent typed, printed into
-# the operator's terminal by a verb they ran to find out what a predecessor left behind —
-# an escape sequence in it would repaint or rewrite that terminal rather than be read. The
-# control characters are stripped for that reason, tab and newline excepted because the
-# report's own line structure is what the caller indents.
+# The last assistant text over ADOPT_TAIL_MIN (else the last), one JSON string per entry since text spans lines.
+# Untrusted text bound for a terminal: control characters go, tab and newline excepted.
 agent_report_tail() {  # <transcript> -> the tail on stdout, nonzero if nothing to quote
   local raw
   [ -f "$1" ] || return 1
@@ -263,55 +160,17 @@ agent_report_tail() {  # <transcript> -> the tail on stdout, nonzero if nothing 
         length($0) - 2 >= min { last = $0 }
         END { if (last != "") print last; else if (any != "") print any }')"
   [ -n "$raw" ] || return 1
-  # THE C1 BLOCK GOES TOO (Step-6 security review S-6). `tr -d '\000-\010\013-\037\177'`
-  # removes ESC and DEL and leaves `U+0080`–`U+009F` — of which `U+009B` is CSI, a control
-  # sequence introducer that needs no ESC in front of it on a terminal that honours C1. Those
-  # arrive as the two UTF-8 bytes `0xC2 0x80`–`0xC2 0x9F`, which a byte-oriented `tr` cannot
-  # name, so the pair is deleted by `sed` before the byte-wise strip runs. Ordered first
-  # because the byte strip would otherwise leave a bare `0xC2` behind.
+  # C1 controls (CSI among them) are the pairs 0xC2 0x80-0x9F, which `tr` cannot name: `sed` deletes them first.
   printf '%s' "$raw" | jq -r '.' 2>/dev/null \
     | LC_ALL=C sed 's/'"$(printf '\302')"'['"$(printf '\200')"'-'"$(printf '\237')"']//g' \
     | tr -d '\000-\010\013-\037\177' | head -c "$ADOPT_TAIL_CAP"
 }
 
-# ONE FOLD PER PREDECESSOR ROSTER, and the same rule the fleet's other three folds keep: the
-# file is append-only, a contract advances along it (`intended` -> `confirmed` ->
-# `identified`), every writer copies the contract fields forward, so the LAST row carrying a
-# name is the authoritative one (tests/cross-gate-agreement.test.sh §P). Two departures,
-# both because this fold answers a question the others do not:
-#
-#   THE ID IS TAKEN OFF `identified`/`confirmed` ONLY, never off `intended` — the same
-#   accepted set the stop gate and hooks/stop-check.sh use for ownership, and for the
-#   same reason: `intended` carries `agent_id=` empty by design, and a row that never
-#   advanced past it has no identity to offer. That row is the UNADDRESSABLE case, reported
-#   with its cure rather than skipped, because a silent skip is how a predecessor's agent
-#   becomes invisible twice.
-#
-#   A ROW IS CLOSED BY AN ACK TAKEN AFTER ITS LATEST LAUNCH, and by nothing else — the one
-#   close predicate, `roster_open_names` (payload/scripts/lib/roster.sh; epic-23 wave-20 T2,
-#   D10; ADR-034 d1), which dispatch preflight, the sweeper's `acked=` and the stop wall's
-#   occupancy ask too. The ack ledger binds across sessions ("an ack taken in a session that
-#   has since died is still in force in its successor"). A `landing-swept/v1` marker closes
-#   NOTHING here, MET or not: until wave-20 a MET marker did, so an agent swept MET and never
-#   acked — still alive on the panel — came out of a `/clear` with no row on the new roster,
-#   and no stop could reach it (the code in `roster_open_names` is the rule). An ack older than a
-#   relaunch closes nothing either: the relaunched agent is the one to adopt.
-#
-# THE ORIGIN IS CARRIED OUT WITH THE ROW, and it is what the stop address is built from
-# (T3 FINDING 1). `adopted_from=` wins over `session=` when the row has one: a row that was
-# itself adopted is filed under the session that TOOK it, while the harness's teammate table
-# keeps naming the session that made the `Agent` call, and `adopted_from` is the only field
-# on the row that still points there. Absent both, the caller falls back to the roster
-# file's own session — the invariant every roster writer keeps.
-#
-# Output is one `|`-delimited record per open row. `|` rather than a tab because every value
-# on a roster row is cleaned of `|` at write time, while the shell collapses runs of tabs
-# and would silently merge two empty fields into one.
+# adopt_fold: the open names (`roster_open_names`) of a roster, each field the last value its rows state; the id
+# off `identified`/`confirmed` rows only; the origin `adopted_from=` over `session=`, the session that dispatched.
+# `|`-joined, since the shell merges two empty tab-separated fields.
 adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progress|cadence|launched_at|origin|plan|waiver|suites_source|done|lands_red|red_evidence|row|<source row: the merged list fields, row-shaped>
-  # THE OPEN SET IS ASKED ONCE, of the one predicate, over the predecessor's roster as it
-  # stands — no session filter, because every row on it carries the predecessor's own id.
-  # Handed to awk through the environment rather than `-v`, which would read a backslash in
-  # a name as an escape.
+  # The open set and the lists go through the environment: `-v` would read a backslash in a name as an escape.
   AF_OPEN="$(roster_open_names "$1" "$2")" AF_LISTS="$ROSTER_LIST_FIELDS" AF_SCHEMA="roster-state/${ROSTER_SCHEMA_VERSION}" awk "$_LINE_FIELDS_AWK"'
     BEGIN {
       no = split(ENVIRON["AF_OPEN"], ol, "\n")
@@ -328,40 +187,15 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
       v = line_kv_of($0, "launched_at");   if (v != "") launch[n] = v
       v = line_kv_of($0, "session");       if (v != "") sess[n]   = v
       v = line_kv_of($0, "adopted_from");  if (v != "") afrom[n]  = v
-      # THE WAIVER, carried forward the same way the contract fields are (S17, AC-12 attempt
-      # 2). Before this fix it was the one field this fold read off the source row and then
-      # dropped: `adopt_write_row` hard-coded `waiver=` empty on every adopted row, so a
-      # dispatch this session waived at launch came out the far side of a clear looking like
-      # one that never was — the `verdict_row` function in hooks/session-sweeper.sh reads
-      # `waiver=` straight off the row (no marker involved) and calls a non-empty one WAIVED
-      # before it ever asks about a deliverable, so an empty copy verdicted as an unmet
-      # SILENT row instead.
+      # The waiver, the list fields, the done marker and the landing keys travel as the contract does.
       v = line_kv_of($0, "waiver");        if (v != "") waiv[n]   = v
-      # THE LIST FIELDS (wave-37 T7, D11; was the three instrument fields wave-01 S13 named, then the
-      # declared runs and the landing set one at a time), carried forward as the contract fields above
-      # are: the merged value of each field of the set the roster library names once, in
-      # `ROSTER_LIST_FIELDS`, handed in through the environment so this program holds no copy of it.
-      # They are what the writer-side budget guard reads: a resumed agent whose adopted row lost
-      # `suites_allowed=` would come out of a /clear with no budget on it, and the wall that refuses
-      # an off-budget suite would go quiet for exactly the agents a clear leaves running longest;
-      # one that lost `questions=` is no longer a reader of anything. `suites_source` is the one
-      # scalar that travels beside them.
       for (li = 1; li <= nl; li++) { v = line_kv_of($0, lf[li]); if (v != "") lv[n, lf[li]] = v }
       v = line_kv_of($0, "suites_source");  if (v != "") ssrc[n]   = v
-      # THE DONE MARKER (wave-24 T9, D3): the same contract, so its completion signal too.
       v = line_kv_of($0, "done");           if (v != "") dmark[n]  = v
-      # THE LANDING KEYS (wave-28 T68; A-orch-216): `lands_on=` (a list field, above), `lands_red=`, `red_evidence=` and `row=` are what the
-      # dispatch wall wrote from the brief, and what `ready` reads the suites and the declared debt from. Carried
-      # forward as the instrument fields are, or an adopted row would be proved on its budget with its debt dropped.
       v = line_kv_of($0, "lands_red");      if (v != "") lred[n]   = v
       v = line_kv_of($0, "red_evidence");   if (v != "") revid[n]  = v
       v = line_kv_of($0, "row");            if (v != "") lrow[n]   = v
-      # THE ATTRIBUTION, carried forward exactly as the contract fields are. It is the bound
-      # plan of the session that dispatched the row, stamped at the instant the row was
-      # written (hooks/dispatch-preflight.sh). Rows written before this wave carry no such
-      # field at all — a THIRD state, not an empty plan, and the caller partitions on the
-      # difference (spec AC-2, A2). An apostrophe cannot appear in this comment: the awk
-      # program is one single-quoted argument.
+      # No plan key prints empty; an empty plan prints none.
       if (index($0, "|plan=") > 0) { plan[n] = line_kv_of($0, "plan"); hasplan[n] = 1 }
       st = line_kv_of($0, "status")
       if (st == "identified" || st == "confirmed") {
@@ -373,9 +207,7 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
       for (i = 1; i <= cnt; i++) {
         n = order[i]
         if (!(n in isopen)) continue
-        # THE SOURCE ROW, LAST: row-shaped, so the caller reads a list field off it by key and the
-        # tail of its `read` takes the whole of it, `|` and all. A key is there only where the
-        # predecessor stated a value.
+        # The source row goes last, row-shaped, so the tail of the caller read takes it whole.
         src = ENVIRON["AF_SCHEMA"]
         for (li = 1; li <= nl; li++) if ((n, lf[li]) in lv) src = src "|" lf[li] "=" lv[n, lf[li]]
         printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", n, id[n], stype[n], deliv[n], prog[n], cad[n], \
@@ -387,16 +219,8 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
   ' "$1" 2>/dev/null
 }
 
-# AN ACK TAKEN IN ANOTHER SESSION: `adopt_cross_acks` and `adopt_acked_elsewhere` live in lib/fill.sh beside
-# the roster walk (wave-35 T28; AC-5.5), because the fill and the dispatch wall read the same acks `adopt` does.
-
-# TWO READS A CADENCE APART (wave-34 T6; REQ-14 AC-14.1, D23). A transcript's mtime says when the agent
-# last wrote, which is as true of an agent SIGKILLed a minute ago as of one at work; growth between two
-# reads is the evidence. `adopt` keeps each read it takes — `adopt-read/v1|id=|size=|epoch=` in
-# `.bionic/tmp/adopt-reads.state`, one file for the root because a read is about the agent, not the
-# session that took it — and the next adopt compares against the newest read at least one cadence old.
-# `--report-only` reads the file and never writes it. Kept small: a week of reads, eight per agent.
-# Set in hooks/session-poker.sh, before any part loads: ADOPT_READS_SCHEMA.
+# Growth of a transcript across a cadence is the evidence an agent works, an mtime alone is not. The reads
+# (`adopt-read/v1|id=|size=|epoch=`) keep a week, eight per agent, in `.bionic/tmp/adopt-reads.state`.
 adopt_read_baseline() {  # <reads> <id> <oldest epoch allowed> -> "<size> <epoch>" of the newest read at or before it
   [ -n "$1" ] || return 0
   printf '%s\n' "$1" | awk -v id="$2" -v lim="$3" "$_LINE_FIELDS_AWK"'
@@ -426,16 +250,8 @@ adopt_reads_write() {  # <file> <new lines> <now epoch> -> 0 written, 1 not
   return 1
 }
 
-# THE HANDOFF, READ BACK. A handoff records the instant it was written, and a
-# dispatch after it starts an agent that handoff never saw — so the first verb a
-# resumed session runs says whether the bound plan's handoff still stands: STALE, naming every dispatch
-# stamped with that plan (the dispatch wall's `intended` row, `plan=` and `launched_at=`) later than it.
-# Silent when the session is unbound or its plan carries no handoff.
-#
-# THE FILE IS THE STORE. The handoff is a file under the handoffs folder, and the run's latest
-# handoff names it: lib/handoff.sh `handoff_pointer_of`, the reader's answer, the path project-root-relative, which
-# close-out.sh reads too. The instant is the FILE's own. Set in hooks/session-poker.sh, before any part loads:
-# _HANDOFF_ISO_RE.
+# A handoff is STALE once the plan has a dispatch after it (an agent it never saw). The handoff is the file
+# `handoff_pointer_of` names, its instant the file's own.
 handoff_instant_pick() {  # stdin: a handoff's lines -> its `instant:` ISO, else the first ISO `written:`, empty when neither
   awk -v re="$_HANDOFF_ISO_RE" '$0 ~ re { v = substr($0, index($0, ": ") + 2); if (index($0, "instant: ") == 1) { print v; got = 1; exit } if (w == "") w = v }
     END { if (!got && w != "") print w }' 2>/dev/null
@@ -467,64 +283,9 @@ EOF
   fi
 }
 
-# ONE SHORT FORM OF A ROW'S TASK (wave-38 T13; D13). The sitrep's Situation lines and the resume verb's task-list:
-# lines both name a row by its task cell cut before the first "(", ". " or " · ", trimmed, a final period dropped.
-# Set in hooks/session-poker.sh, before any part loads: _ROW_SHORT_AWK.
-
-# THE ADOPTED ROW — the verb's one write, and the second half of the B-1 cure. What it
-# records is an ownership fact, and each field is there because a named reader asks for it:
-#
-#   status=identified   the accepted set the stop gate and hooks/stop-check.sh
-#                       establish ownership BY ID from. `confirmed` would do as well and
-#                       says less: the id is known, which is exactly what `identified` means.
-#   agent_id=           the TRANSCRIPT form, the only form either gate resolves a target to.
-#   teammate_id=        the ADDRESSING form `<name>@session-<id8>`, the only spelling the
-#                       platform's stop primitive takes for a teammate — built from the
-#                       session that LAUNCHED the agent, never from ours (T3 FINDING 1). The
-#                       teammate table keys on the session that made the `Agent` call and a
-#                       `/clear` does not move it; the stop gate reads this recorded
-#                       address before it constructs one, so a row carrying our own eight
-#                       would put the string the harness rejects into every refusal it
-#                       prints. The caller hands it in already built, for the same reason
-#                       the address is printed from there: one construction, one origin.
-#   adopted_from=       provenance. The agent is still filed under the predecessor's own
-#                       subagents directory, and that directory is what the stop gate
-#                       must widen its resolution to; without this field it cannot know
-#                       which session to widen to, and a blind project-wide walk is exactly
-#                       the name-oracle the 4/9 ownership rule removed.
-#   the contract        deliverable/progress/cadence, copied forward unchanged — the same
-#                       forward-copy every roster writer in the fleet performs, so the
-#                       successor's readers see the contract the predecessor declared.
-#   waiver=             S17 (AC-12 attempt 2). Copied forward for the same reason: it is a
-#                       contract field, and `hooks/session-sweeper.sh verdict_row` reads it
-#                       directly off THIS row (no marker involved) to decide WAIVED before it
-#                       ever looks at a deliverable. A row with a real waiver and an empty
-#                       copy of it verdicts as if the waiver had never been declared.
-#
-# THE APPEND IDIOM IS hooks/dispatch-preflight.sh's (:1339-1347), copied deliberately:
-# header-if-absent, `chmod 600`, ONE `printf` of one line, NO LOCK. A single O_APPEND write
-# of well under a pipe buffer is not interleaved by the kernel; a read-modify-write here
-# would drop rows another writer appended in between (hooks/execution-recorder.sh:399-419).
-#
-# IDEMPOTENT BY READ-BEFORE-APPEND. `adopt` is the first verb a resumed session runs and it
-# is run again at the next resume, so a row already carrying this agent's id AND a
-# provenance is left alone — otherwise the roster would grow one row per run without
-# carrying one new fact. The read is ADVISORY, never a lock: a lost race duplicates a row,
-# which every reader in the fleet already tolerates (the last row carrying a name wins).
-#
-# A ROW WITH NO ID IS NEVER WRITTEN. That is the UNADDRESSABLE verdict's whole content —
-# there is no identity to file — and a row carrying `agent_id=` empty would be inert at
-# every by-id reader while looking like an adoption on disk.
-#
-# THE ROW CARRIES THE ADOPTING SESSION'S BINDING, in the same trailing `plan=` field
-# hooks/dispatch-preflight.sh:1703 writes on the rows it creates — one field name, one
-# position, two writers (spec §Ownership table, "roster attribution"; cross-gate §RA).
-# Without it an adopted row was the one row on any roster with no attribution at all, so a
-# THIRD session bound to the same plan re-read this session's own adoption as
-# `unattributed` and declined to take it: the partition would quietly stop working exactly
-# where two sessions hand a run back and forth. The value is the ADOPTER's binding, because
-# the adopter is now the session that owns the row — the launching session is already
-# recorded, separately, in `adopted_from=`.
+# adopt_write_row appends the row the stop gates take ownership from: `status=identified`, the transcript id,
+# `teammate_id=` (the launching session's `<name>@session-<id8>`), `adopted_from=` and `plan=` the adopter's
+# binding. One O_APPEND `printf`, no lock. An id already adopted here is left alone; no id, no row.
 adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <progress> <cadence> <launched> <from-sid> <teammate address> <plan|none> <waiver> [<source row> [<suites_source> [<done> [<lands_red> <red_evidence> <row>]]]] -> 0 written/already there (ADOPT_WROTE yes/no), 1 not
   local f="$1" sid="$2" name="$3" id="$4" typ="$5" deliv="$6" prog="$7" cad="$8"
   local launch="$9" osid="${10}" addr="${11}" plan="${12:-none}" waiver="${13:-}" d
@@ -545,15 +306,7 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
         END { exit !found }' "$f" 2>/dev/null; then
     return 0
   fi
-  # A LIVE NAME NEVER GETS A SECOND LIVE ROW (T6, AC-6.1; research R1 §5). The idempotence
-  # check above is by agent_id — a SECOND agent, under a DIFFERENT id, adopted under the SAME
-  # name is not caught by it, and two live rows of one name is exactly the ambiguity
-  # the stop gate's own stop refusal exists to police. `live_ids_of_name` is
-  # that refusal's own predicate, moved to the one library both files source
-  # (`payload/scripts/lib/roster.sh`): a non-empty answer means this name is already live
-  # here, so this adopt takes the `-r<n>` search (`fill_name`, the fleet's one convention for a
-  # spent id, payload/scripts/lib/fill.sh) instead of the name it was asked for, and says so once
-  # on stderr — this call site is otherwise silent.
+  # A name live under another id is written under `fill_name`'s `-r<n>` name.
   local ROSTER_FILE="$f"
   if [ -n "$(live_ids_of_name "$name")" ]; then
     local renamed
@@ -567,34 +320,9 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
   if [ ! -e "$f" ]; then
     roster_header >> "$f" 2>/dev/null && chmod 600 "$f" 2>/dev/null
   fi
-  # EVERY FIELD THROUGH `clean()`, `session=` INCLUDED (Step-6 security review S-4). It was
-  # the one interpolation of the thirteen that took its value raw, which is character for
-  # character the defect this wave fixed on the other row writer one task earlier
-  # (hooks/dispatch-preflight.sh: "a value carrying a `|` or a newline forges a segment …
-  # the asymmetry between the two writers was itself the defect"). Every by-key reader in
-  # the fleet takes the FIRST match, so a forged `name=` ahead of the real one wins outright.
-  # Unreachable today — `engaged_marker_path` refuses a session id outside `[A-Za-z0-9_-]`
-  # before any verb decides anything — and that is a guard in another file for another
-  # reason, not this writer's own.
-  #
-  # THE LIST FIELDS ARE READ OFF THE SOURCE ROW BY KEY, EVERY ONE OF THE SET (wave-37 T7, REQ-8,
-  # D11). `ROSTER_LIST_FIELDS` (payload/scripts/lib/roster.sh) names them once, and `<source row>`
-  # is the row-shaped string `adopt_fold` built from the predecessor's roster: the merged value of
-  # each list field the name ever carried, a key present only where the predecessor stated one.
-  # Each field present is passed whole, so `questions=` and `claims=` travel as `files=` does,
-  # byte for byte, where they used to be dropped and written empty. The field name goes to
-  # `clean` so the cut is skipped for the set and `re_executes=` is decoded (see `clean`): the
-  # value reaches `roster_row` as the brief spelled it and is encoded there, once.
-  #
-  # THREE OF THEM TRAVEL AS A GROUP BESIDE `suites_source=`, AND ONLY WHEN THE SOURCE ROW HAD THE
-  # GROUP (wave-01 S13, spec AC-20). `roster_row` emits `files=`, `suites_allowed=` and
-  # `suites_source=` present-if-PASSED, and the distinction is load-bearing at the writer-side
-  # guard: a row with `suites_allowed=` empty stated a budget that came out empty, while a row
-  # with no such key at all was written before the wall existed. Adopting the second kind must
-  # not manufacture the first. All three go or none do — an empty member of a stated group is
-  # itself a statement, and splitting them would let a resumed row claim a source for a set it
-  # does not carry. The group rule is unchanged by the set above: it adds the empty member a
-  # stated group is missing, and nothing else.
+  # Every value goes through `clean`: a `|` or newline would forge a field. A list field passes whole, its name
+  # given to `clean`. `files=`, `suites_allowed=` and `suites_source=` go as a group, only when the source had it:
+  # an empty budget and no budget key are different rows.
   LIST_FIELDS_ARGS=()
   for lf in $ROSTER_LIST_FIELDS; do
     if row_has_key "$src" "$lf"; then
@@ -606,14 +334,7 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
     row_has_key "$src" suites_allowed || LIST_FIELDS_ARGS+=("suites_allowed=")
     LIST_FIELDS_ARGS+=("suites_source=$(clean "$ssrc")")
   fi
-  # THE ROW IS BUILT BY `roster_row` (payload/scripts/lib/roster.sh), not by a format string
-  # here (spec AC-25, ledger D3). The fields this writer leaves EMPTY are still named
-  # — `model=`, `duration=`, `absent=` and the rest; `claims=` is the library's own empty unless
-  # the source row stated one — because an omitted key and
-  # an empty one are different rows to a by-key reader, and this writer has always emitted
-  # both of the fields no other writer does (`teammate_id=`, `adopted_from=`), empty address
-  # included. `clean()` stays here: it is this file's cap on a value, while the row's SHAPE
-  # is the library's.
+  # Empty fields are named: an omitted key and an empty one differ to a by-key reader.
   RR_ARGS=(
     status=identified
     "session=$(clean "$sid")"
@@ -639,13 +360,6 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
     ${revid:+"red_evidence=$(clean "$revid")"}
     ${lrow:+"row=$(clean "$lrow")"}
   )
-  # THE DECLARED RUNS RIDE THE SAME LOOP (REQ-1 AC-1.1's adopt half; wave-37 T7, D11).
-  # `re_executes=` is one of the list fields, so the loop above passes it with its name and
-  # `clean` decodes the stored form: the value reaches `roster_row` as the brief spelled it,
-  # and `roster_row` encodes it again on the way out, so the row this writer appends holds the
-  # predecessor's bytes. There is one call to the builder and no fallback append: a key the
-  # builder did not know would refuse the whole row here, and `roster_row` has taken every key
-  # of the set (tests/session-poker-4.test.sh §LIST pins it).
   ROW="$(roster_row "${RR_ARGS[@]}")" || return 1
   [ -n "$ROW" ] || return 1
   printf '%s\n' "$ROW" >> "$f" 2>/dev/null || return 1
@@ -653,36 +367,11 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
   return 0
 }
 
-# THE MARKER COPY (S17, AC-12 attempt 2) — the other half of the contract-verdict fix beside
-# the waiver above. `adopt_write_row` puts the row on this session's roster; this puts the
-# SOURCE roster's own landing verdict for that name beside it, verbatim, so a reader that
-# trusts the marker rather than re-deriving from disk (`hooks/session-start.sh`'s
-# `open_rows`, which scans the roster it was handed for a `landing-swept/v1|…|name=<X>|`
-# line) sees the same answer on the successor that stood on the predecessor.
-#
-# payload/scripts/lib/stop.sh (`stop_landing_gate`, reached from hooks/stop.sh) is this
-# schema's one ORIGINATING writer. This call site is the second writer, made deliberately
-# narrow: it never COMPUTES a verdict, it only APPENDS a line that
-# writer already produced, byte for byte, off the source roster this verb is only ever
-# permitted to read (never write — the row above is still the one file this verb writes to).
-#
-# THE LATEST LINE, because the marker stream is append-only the same way the roster is: a
-# name can be superseded (UNMET -> MET) and the last line wins. `adopt_fold` excludes a
-# closed name through the same `roster_open_names` predicate (an ack later than the row's
-# launch), not a `met[]` filter, so a name that reaches this call was never offered one to
-# adopt in the first place, and the only history left to find is whatever the source
-# roster's own ack state has not yet closed.
-#
-# IDEMPOTENT BY EXACT-LINE PRESENCE, the same posture `adopt_write_row` takes: the source
-# session is the one and only writer of ITS OWN marker lines, so a line copied once from it
-# never changes shape on a later read, and comparing the verbatim text is enough to know this
-# adopt already carried it.
+# adopt_copy_marker copies a name's latest landing marker verbatim, once, so hooks/session-start.sh `open_rows`
+# reads the same on the successor; it computes no verdict.
 adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already there, 1 nothing to copy
   local src="$1" own="$2" name="$3" line
   [ -n "$name" ] && [ -f "$src" ] && [ ! -L "$src" ] || return 1
-  # THE SHARED CONSTANT (declared above), NOT A SECOND SPELLING (S15, AC-26). This used to
-  # grep the bare literal 'landing-swept/v1' — see the constant's own comment for why a
-  # literal here was the exact hazard research-code-map §2.c named.
   line="$(grep "^${SWEPT_SCHEMA}|" "$src" 2>/dev/null | grep -F "|name=${name}|" | tail -1)"
   [ -n "$line" ] || return 1
   grep -qF "$line" "$own" 2>/dev/null && return 0
@@ -691,71 +380,10 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
   return 0
 }
 
-# ---------------------------------------------------------------- is this session's residue gone?
-#
-# THE SWEEP'S OWN QUESTION, ASKED OF ONE SESSION (REQ-9 AC-9.1; D10), lives in lib/fill.sh as the first
-# arm of `roster_row_open` (wave-36 T10; AC-4.4): dead (not among the live ids) AND every state file older
-# than the window `sweep --window` defers inside. Both halves, never one: a `/clear` leaves the
-# predecessor dead within seconds while its roster is the freshest file here. The dispatch wall's hold
-# asks the same function, so a row this verb counts closed is a row the wall admits over.
-
-# ---------------------------------------------------------------- the sweep
-#
-# THE OTHER HALF OF `adopt` (fixit 1.5.1 T5; ideas/fixit-1.5.2-dead-session-sweep.md).
-# `adopt` reads a predecessor's residue back so a resumed session can act on it. Nothing has
-# ever removed that residue once NO session can act on it — so a project's `.bionic/tmp`
-# grows one set of files per `/clear`, forever, while every one of those files declares
-# itself machine-local and safe to delete in its own first line, and doctor proves the
-# sessions dead and then names no way to clear them.
-#
-# THE HARNESS COMPUTES DEADNESS, A HUMAN RUNS THE VERB (D-5). Deadness is
-# `patrol_live_sessions` and nothing else: `kill -0` against the pid the CLI itself wrote
-# into its own session file — never `ps`, never an mtime heuristic, and never a judgment of
-# the rows inside the file. A dead session's agents are dead by construction, so MET, UNMET,
-# acked and open are all the same fact once nobody can act on any of them. Auto-sweeping was
-# rejected on the record (D-5): the residue is exactly what `adopt` reads, so a hook that
-# cleared it at engagement would delete the evidence of the thing it was helping with.
-#
-# THE SESSION-KEYED CLASSES, and no others — scripts/lib/patrol.sh's PATROL_STATE_CLASSES.
-# Each is `<class>-<session id>.state` under `<root>/.bionic/tmp`, plus the Patrol stamp's
-# `.armed` sibling:
-#
-#   roster-<sid>.state         hooks/dispatch-preflight.sh   the dispatch ledger
-#   preflight-<sid>.state      hooks/preflight-probe.sh      the budget attestation
-#   engaged-<sid>.state        scripts/lib/binding.sh        the engagement marker
-#   sweeper-<sid>.state        hooks/session-sweeper.sh      the ack ledger
-#   patrol-<sid>.state[.armed] this file                     the Patrol stamp and its marker
-#   stop-orders-<sid>.state    hooks/stop-orders.sh          the order queue
-#   tick-digest-<sid>.state    this file                     the tick's digest and duty
-#   workspaces-<sid>.state     scripts/lib/worktree.sh       the run's workspace record
-#   gate-<sid>.state           hooks/permission-answer.sh    the reserved requests to escalate
-#
-# THE FILES THAT ARE NOT SESSION-KEYED ARE THEREFORE UNREACHABLE FROM HERE, and that
-# is a property of the enumeration rather than a list to maintain: `context-spend.state` and
-# `farm-out.state` carry no session id in their names, so no id this walk derives can ever
-# address one. A future non-session file is safe on arrival for the same reason.
-# (`stop-check.state` was the third of these until epic-23 wave-15 deleted the observation
-# record itself — ADR-028.)
-# Set in hooks/session-poker.sh, before any part loads: SWEEP_SCHEMA.
-
-# THE ENUMERATION IS THE LIBRARY'S, NOT A COPY (T5 phase 2). Which files belong
-# to a session, and which sessions are dead, are read through
-# `patrol_state_session_ids`, `patrol_session_state_files` and
-# `patrol_dead_sessions` in scripts/lib/patrol.sh — the same three functions
-# scripts/lib/checks.sh's dead-session detector calls. They have to agree: a
-# class this verb did not delete but the detector counted would put a row on
-# doctor's page whose named cure clears nothing, and a second copy of the class
-# list here is exactly how that drift arrives. The library's own header carries
-# the class table and the reason the unkeyed files are unreachable.
-
-# NO LONGER A FUNCTION (REQ-9/D5's prune half). This used to be `sweep_unlink`, called once
-# per candidate file — one `rm -f` subprocess per call, the dominant cost once
-# hooks/session-start.sh's own report loops were bounded (T6/T16). The `sweep` verb below
-# now queues every non-symlink candidate from every session it decides is old enough (never
-# a symlink; never rewritten here) and deletes them all in ONE `xargs -0 rm -f` pass, then
-# confirms each with a plain `[ -e ]` — no second `rm`, no per-file function call. See the
-# verb's own comments for the full shape, including the per-session age gate that decides
-# which sessions reach the delete list at all.
+# `adopt` lets a session act on agents a predecessor dispatched: a `/clear` loses the agent id, but the id stays
+# on the predecessor's row. It prints each open row of another roster with its id, addresses and a verdict from
+# disk, and writes only adopted rows to this session's roster, which every stop wall asks; this session's own rows
+# are never adopted.
 
   poker_verb_adopt() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
@@ -766,21 +394,7 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
       exit 3
     fi
 
-    # ---------- THE ENGAGEMENT GUARD (AC-10): is this session bionic's at all? ----------
-    #
-    # BEFORE ANYTHING IS READ, DECIDED OR WRITTEN — above the stamp, above the roster,
-    # above the sweeper. Chris, 2026-09-03: "all guardrails imposed by bionic should only
-    # apply when exercising bionic. Nothing should apply until bionic is triggered" — and
-    # the trigger is the canonical-sdlc skill, which writes
-    # `.bionic/tmp/engaged-<sid>.state` at the instant it is invoked. The Patrol prompt
-    # runs this verb, and a Patrol inherited by a session that never invoked the skill
-    # must decide nothing about it rather than deciding wrongly.
-    #
-    # ONE LINE, EXIT 0, and not a refusal: the tick fired correctly and found nothing it
-    # is entitled to judge. `arm` is deliberately not guarded (writing a stamp for a
-    # session that asked for one is harmless) and neither is `disarm`, which removes the
-    # stamp and leaves this marker exactly where it is — a session that invoked the skill
-    # is bionic's for its whole life, so every hook still binds after a disarm (AC-15).
+    # An unengaged session is not bionic's: one line, exit 0, nothing read.
     # [WALL: tests/session-poker.test.sh]
     if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
       say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
@@ -789,42 +403,18 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ADOPT_DIR="$REPO_REAL/.bionic/tmp"
-    # The ONE file this verb writes: this session's own roster. Named here, once, so the
-    # loop below cannot be read as writing anything it iterates over.
+    # The one file this verb writes.
     ADOPT_OWN_ROSTER="$(roster_path "$REPO_REAL" "$SESSION_ID")"
     ADOPT_ROWS=0
     ADOPT_SESSIONS=0
     ADOPT_NOW="$(now_epoch)"
 
-    # ---------- THE PARTITION (spec AC-2; design ledger T2) ----------
-    #
-    # THE BUG THIS CLOSES is symptom 2 of the report: this loop walked every roster in the
-    # project and offered every open row on every one of them, filtered by nothing but the
-    # filename. Two runs sharing a root meant each session was handed the other run's agents
-    # to ledger, message and stop.
-    #
-    # ATTRIBUTION, NOT A SECOND SCAN. hooks/dispatch-preflight.sh stamps the dispatching
-    # session's bound plan onto every row it writes, and a BOUND caller compares that field
-    # against its own binding: same plan is its own work, a different plan is another run in
-    # this root, no field at all is a roster written before this wave (A2). Only the first is
-    # written to this session's roster; the other two are LISTED, because a predecessor's
-    # agent that is invisible is exactly the failure `adopt` exists to prevent — the operator
-    # still needs to see that something is running here, even when taking it is not theirs.
-    #
-    # AN UNBOUND CALLER HAS NOTHING TO COMPARE AGAINST and gets today's behaviour verbatim:
-    # every row, adopted, `partition=all` (AC-3). `session_plan` is the RAW binding rather
-    # than `session_run`'s resolution, deliberately — a session bound to a plan that has
-    # since closed still owns the rows it dispatched under it, and the fallback plan of an
-    # unbound session was never anyone's attribution.
+    # A bound caller adopts rows of its own plan and lists the rest; an unbound one adopts all. The raw
+    # binding: a session owns what it dispatched under a plan since closed.
     ADOPT_OWN_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID")" || ADOPT_OWN_PLAN=""
     ADOPT_OWN_KEY=""
     [ -n "$ADOPT_OWN_PLAN" ] && ADOPT_OWN_KEY="$(adopt_plan_key "$ADOPT_OWN_PLAN")"
-    # THE RUN'S LINEAGE, READ FROM THE RUN'S OWN RECORD. A bound run adopts the rows
-    # its PREDECESSORS left, and it learns who they are from the run's bind events, not by reading every
-    # roster on the project to find out. `run_bind_lineage` (lib/binding.sh) is that one reader; the walk
-    # below skips a roster whose session is not in it before folding or closing a single row of it — the
-    # reads that grew with every closed run the project accumulated. An UNBOUND caller has no run to scope
-    # to, so the lineage stays empty and the filter never fires.
+    # A bound run reads only the rosters of its own bind events' sessions.
     ADOPT_LINEAGE=""
     if [ -n "$ADOPT_OWN_KEY" ]; then
       ADOPT_OWN_ABS="$(adopt_abs "$ADOPT_OWN_PLAN" "$REPO_REAL")"
@@ -836,18 +426,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_UNREADABLE=0
     ADOPT_DUPES=0
     ADOPT_LAST_PART=""
-    # THE IDS THIS RUN HAS ALREADY OFFERED (REQ-9 AC-9.2; D10). Adoption files a copy of the
-    # row on the ADOPTER's roster, so an agent resumed N times leaves N rows for one agent id
-    # across N rosters — and this walk read all of them, offering one running agent as N
-    # things to ledger, message and stop. The id is the identity; the name is not (a rename
-    # under `-r<n>` is this verb's own convention). First row carrying an id wins, in roster
-    # order, which is the same "the last row of a name wins / the first sighting of an id
-    # counts" direction every other reader in the fleet takes.
+    # An agent adopted N times has a row on N rosters, and is offered once.
     ADOPT_SEEN_IDS="|"
-    # CLOSURE'S TWO INPUTS, RESOLVED ONCE PER RUN. The live session set is one file per
-    # running process out of the claude home, and the window is this project's own poker
-    # interval — the same knob the `sweep` verb reads for `--window`, with the same fallback
-    # to this script's built-in default so a malformed override cannot disable the read.
     ADOPT_LIVE_IDS="$(patrol_live_session_ids)"
     ADOPT_LIVE_IDS="${ADOPT_LIVE_IDS}${ADOPT_LIVE_IDS:+
 }${SESSION_ID}"
@@ -855,13 +435,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     case "$ADOPT_WINDOW" in ''|*[!0-9]*) ADOPT_WINDOW="$(parse_seconds "$POKER_INTERVAL_DEFAULT" 2>/dev/null)" ;; esac
     case "$ADOPT_WINDOW" in ''|*[!0-9]*) ADOPT_WINDOW=1200 ;; esac
 
-    # THE EVIDENCE, READ ONCE (wave-34 T6; REQ-14 AC-14.1/14.3, D23). Liveness used to be an mtime and
-    # LANDED the deliverable's presence, so a SIGKILLed probe read LANDED and a just-killed one RUNNING
-    # (field report 2026-10-11, item 1). Three inputs replace them: this session's newest ListAgents answer
-    # (lib/agents.sh, less every agent a TaskStop after it ended) — an agent it lists is reachable by name;
-    # the kept transcript reads (`adopt_read_baseline`) — growth across a cadence; and the sweeper's
-    # completion signal — an agent's report, the only thing LANDED is read from. Acks are read from every
-    # ledger in the root (`adopt_cross_acks`).
+    # The evidence: the newest ListAgents answer less later TaskStops, transcript growth, and the sweeper's
+    # completion signal, the one source of LANDED.
     ADOPT_SWEEPER="$HOOK_DIR/session-sweeper.sh"
     ADOPT_PANEL_RC=4; ADOPT_PANEL=""
     ADOPT_TR="$(session_transcript "$SESSION_ID")" || ADOPT_TR=""
@@ -878,33 +453,17 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
     ADOPT_READS_OLD=""
     [ -f "$ADOPT_READS_FILE" ] && [ ! -L "$ADOPT_READS_FILE" ] && ADOPT_READS_OLD="$(cat "$ADOPT_READS_FILE" 2>/dev/null)"
     ADOPT_READS_NEW=""
-    # THE ONE CLOSURE RULE (wave-36 T10; AC-4.4, D10): lib/fill.sh `roster_row_open`, which the dispatch
-    # wall's hold asks too, handed the inputs this run already resolved. It reads every ledger's acks.
     roster_closure_begin "$ADOPT_DIR" "$ADOPT_LIVE_IDS" "$ADOPT_WINDOW" "$ADOPT_NOW"
     adopt_handoff_note "$ADOPT_OWN_PLAN" "$REPO_REAL" "$ADOPT_DIR"
-    # THE ACTIVE READERS (wave-36 T29; REQ-4 AC-4.1; D10). A reader (auditor, critic) is swept MET when
-    # its record lands and is acked on its own session's ledger, while its plan row stays `active` until
-    # the orchestrator registers the reading. A `/clear` in between left it closed here, so it came out
-    # on no roster and the launch arm refused its row (wave-35 A-orch-46). So a read-only role's row
-    # (`role_is_readonly`) whose name is the agent cell of an `active` row of this session's bound plan
-    # is carried as an open writer row is, its own ledger's ack notwithstanding; it is then listed,
-    # adopted and closed by `roster_row_open` exactly as every row is. A writer stays closed by its ack:
-    # a writer's tree and takeover are not a reader's. The agent cells are read once per run.
+    # An acked reader named on an `active` row of the bound plan stays open: its reading is not registered.
     ADOPT_ACTIVE=""
     [ -z "$ADOPT_OWN_PLAN" ] || ADOPT_ACTIVE="$(units_rows "$(adopt_abs "$ADOPT_OWN_PLAN" "$REPO_REAL")" 2>/dev/null \
       | awk -F'\t' '$10 == "active" && $5 ~ /[A-Za-z0-9]/ { print $5 }')"
 
-    # THE WALK IS lib/fill.sh's `fill_roster_walk` (wave-35 T28; AC-5.5, D14): every regular, unlinked
-    # `roster-<sid>.state` but this session's, each with its own ledger, an unreadable one said and left
-    # out. The fill and the dispatch wall take the same walk, so a row this verb lists open is a row the
-    # tick never offers. Read on fd 3: nothing in the body may eat the walk.
+    # Every other roster with its ledger, on fd 3 so nothing in the body eats it.
     while IFS=$'\t' read -r OSID ADOPT_RF ADOPT_LEDGER <&3; do
       [ -n "$OSID" ] || continue
-      # ANOTHER RUN'S ROSTER IS SKIPPED BEFORE IT IS READ. For a bound caller the
-      # lineage is the run's own bind events; a roster whose session is not among them belongs to
-      # another run in this root and is read no further — the fold and the per-row closure below
-      # are what grew with every closed run the project had accumulated. Newline-delimited
-      # containment so a session id that is a prefix of another is not mistaken for it.
+      # Newline-bounded, so a session id that prefixes another is not taken for it.
       if [ -n "$ADOPT_OWN_KEY" ]; then
         case "
 $ADOPT_LINEAGE
@@ -914,7 +473,7 @@ $OSID
       fi
       ADOPT_OUT="$(adopt_fold "$ADOPT_RF" "$ADOPT_LEDGER")"
       if [ -n "$ADOPT_ACTIVE" ]; then
-        # THE SAME FOLD WITH NO ACKS, kept to the active readers of this run the open fold left out.
+        # The fold with no acks, kept to the active readers the open fold left out.
         while IFS= read -r ADOPT_AR; do
           ADOPT_AR_N="${ADOPT_AR%%|*}"; ADOPT_AR_T="${ADOPT_AR#*|*|}"; ADOPT_AR_T="${ADOPT_AR_T%%|*}"
           [ -n "$ADOPT_AR_N" ] && role_is_readonly "$ADOPT_AR_T" || continue
@@ -935,55 +494,20 @@ $(adopt_fold "$ADOPT_RF" "")
 ADOPT_READERS
       fi
       [ -n "$ADOPT_OUT" ] || continue
-      # COUNTED WHEN IT CONTRIBUTES, not when it is merely read. A predecessor whose every
-      # row is closed is residue, and "N open row(s) from M predecessor session(s)" would be
-      # a sentence naming sessions the reader was shown nothing from.
+      # A session is counted when it contributes an open row, not when it is read.
       ADOPT_SESSION_COUNTED=no
 
-      # Resolved ONCE per predecessor session, not once per row: the walk is the same for
-      # every agent that session launched.
       OSUB="$(session_subagent_dir "$OSID")" || OSUB=""
       ADOPT_VERDICTS=""; ADOPT_VERDICTS_READ=no
 
       while IFS='|' read -r RNAME RID RTYPE RDELIV RPROG RCAD RLAUNCH RORIG RPLAN RWAIVER \
                             RSSRC RDONE RLRED RREVID RLROW RSRC; do
         [ -n "$RNAME" ] || continue
-        # THE LIST FIELDS ARE READ OFF THE SOURCE ROW, the last column, by key (wave-37 T7, D11).
         RSALLOW="$(line_field "$RSRC" suites_allowed)"
         RREX="$(line_field "$RSRC" re_executes)"
 
-        # ---- IS THIS ROW STILL SOMEBODY'S WORK? (REQ-9 AC-9.1/9.2; D10)
-        #
-        # CLOSURE IS DERIVED, NEVER STORED (spec §1). Two independent facts close a row for
-        # this verb, and neither is a new field: the run its own `plan=` names is closed
-        # (`run_open`, the same predicate `bind` and the tick's run-state read use), or the
-        # session that launched it is dead and its files are already sweepable. Either way
-        # there is nothing to take over, and a row offered anyway costs the operator a ledger
-        # entry, a message address and a stop for work that no longer exists.
-        #
-        # CHECKED BEFORE THE PARTITION, AND ABOVE `own` INCLUDED. The plan partition answers
-        # "whose run is this row"; closure answers "is there a run at all". A row of OUR OWN
-        # closed binding is residue exactly as a neighbour's is, and adopting it would take
-        # ownership of an agent whose contract nothing is left to discharge.
-        #
-        # A GONE PLAN IS NOT A CLOSED ONE. `run_open` says nothing about a path that is not
-        # a file here — another root's plan, a plan since deleted — so the row keeps today's
-        # partition and is listed. A verb that cannot read a fact does not guess it.
-        #
-        # AND AN UNREADABLE PLAN IS NEITHER (wave-20 T18, REQ-2, D2; T1's carry-over). A plan
-        # that is THERE and cannot be read — mode 000, or inside a folder that cannot be
-        # opened (`plan_unreadable`, lib/run.sh) — was read two wrong ways here: at mode 000
-        # `-f` held and `run_open` failed, so its rows were counted closed and printed
-        # nowhere; in an unopenable folder `-f` failed, so the row fell through to the
-        # partition and an unbound caller ADOPTED it. Its run may be mid-flight and nothing
-        # about it can be read, so the row is listed as UNREADABLE with the path, never
-        # adopted and never counted closed — `session_run`'s `bound-unreadable`, asked of the
-        # row's plan instead of the session's (cross-gate §S.4g).
-        #
-        # THE RULE IS lib/fill.sh's `roster_row_open` (wave-36 T10; AC-4.4, D10), the one the dispatch
-        # wall's hold asks, in this order: a dead, sweepable session closes (asked once per session);
-        # an unreadable plan answers 2, listed UNREADABLE below; a closed run closes; an ack taken in
-        # another session after the launch closes. A row the wall admits over is a row this verb skips.
+        # Closure comes before the partition, our own rows included; an unreadable plan (2) is never adopted
+        # nor counted closed.
         ADOPT_ROW_CLOSED=no
         ADOPT_ROW_UNREADABLE=""
         roster_row_open "$OSID" "$RNAME" "$RID" "$RLAUNCH" "$RPLAN"
@@ -996,9 +520,7 @@ ADOPT_READERS
           continue
         fi
 
-        # ---- ONE AGENT ID, ONE OFFER (AC-9.2). An empty id is never deduped: an
-        # UNADDRESSABLE row has no identity to be the same as another's, and folding two of
-        # them together would hide a row the operator has to fix at its source.
+        # One id, one offer; an empty id is never deduped.
         if [ -n "$RID" ]; then
           case "$ADOPT_SEEN_IDS" in
             *"|${RID}|"*) ADOPT_DUPES=$((ADOPT_DUPES + 1)); continue ;;
@@ -1012,31 +534,16 @@ ADOPT_READERS
         fi
         ADOPT_ROWS=$((ADOPT_ROWS + 1))
 
-        # ---- THE STOP ADDRESS, BUILT FROM THE SESSION THAT LAUNCHED THE AGENT
-        #
-        # T3 FINDING 1, live 2026-09-03. This was the ADOPTING session's eight until a real
-        # `/clear` was driven against a real harness: `TaskStop PROBE-AGENT@session-<adopting
-        # 8>` came back `No task found with ID: … Running teammates:
-        # PROBE-AGENT@session-<launching 8>`. The probe that argued for the adopting session
-        # was right about the env — `CLAUDE_CODE_SESSION_ID` does re-key — and wrong about
-        # the teammate table, which keys on the session that made the `Agent` call and does
-        # not re-key with it. So the suffix comes off the ROW (its `adopted_from=`, else its
-        # own `session=`, else the roster file's session), never off ours.
-        #
-        # EMPTY WITHOUT AN ID, because the address is only ever offered beside one: a row
-        # with no identity has no stop line to carry it, and a machine field that named an
-        # address the UNADDRESSABLE branch refuses to print would contradict its own row.
+        # The launching session's eight, never ours: the teammate table keys on the session that dispatched.
         ADOPT_ADDR_SID="${RORIG:-$OSID}"
         ADOPT_ADDR=""
         [ -n "$RID" ] \
           && ADOPT_ADDR="$(clean "$RNAME")@session-$(printf '%s' "$ADOPT_ADDR_SID" | cut -c1-8)"
 
-        # ---- the deliverable, on disk or not
         RDELIV_ABS="$(adopt_abs "$RDELIV" "$REPO_REAL")"
         DELIV_PRESENT=no
         [ -n "$RDELIV_ABS" ] && [ -e "$RDELIV_ABS" ] && DELIV_PRESENT=yes
 
-        # ---- the progress file's age against the cadence its own row declared
         RPROG_ABS="$(adopt_abs "$RPROG" "$REPO_REAL")"
         PROG_AGE=""
         PROG_MTIME=0
@@ -1046,88 +553,31 @@ ADOPT_READERS
         fi
         CAD_S="$(parse_seconds "$RCAD")" || CAD_S=""
 
-        # ---- the three addresses, all of them derived from the one id
-        #
-        # RESOLVED THROUGH THE SAME NEWEST-COPY PREFERENCE `row_quiet` USES (D8, REQ-8;
-        # supersedes T1d, walk W-3). This report used to quote ONLY the launching session's
-        # copy, unconditionally — so a re-run of `adopt --report-only` after this session
-        # had already exchanged a turn with the agent (the file now sitting under THIS
-        # session's subagents dir) still named the launcher's stale path and age, while the
-        # next tick's `row_quiet` read the fresh one: one row, two disagreeing readers. A
-        # chain of "this session, else the launcher" also missed an INTERMEDIATE adopter
-        # between two `/clear`s — `agent_log_newest` is the one function both readers ask
-        # now, and it globs every session directory rather than walking a chain.
+        # The newest transcript copy in any session, as `row_quiet` reads it.
         TX=""
         TX_PRESENT=no
         TX_AGE=""
         TX_MTIME=0
         if [ -n "$RID" ]; then
-          # THIS SESSION'S PROJECT DIRECTORY FIRST, falling back to the PREDECESSOR's — the
-          # two are ordinarily the same physical directory, but this session may never have
-          # spoken to any agent yet (no transcript, no subagents dir of its own), while the
-          # predecessor's directory is exactly what this walk is iterating over.
           TX_PROJ="$(agent_project_dir_for "$SESSION_ID")" || TX_PROJ=""
           [ -n "$TX_PROJ" ] || TX_PROJ="$(agent_project_dir_for "$OSID")" || TX_PROJ=""
           TX=""
           [ -n "$TX_PROJ" ] && { TX="$(agent_log_newest "$RID" "$TX_PROJ")" || TX=""; }
           if [ -n "$TX" ]; then
             TX_PRESENT=yes
-            # THE SECOND LIVENESS INPUT. The harness appends to this file on every turn
-            # the agent takes, so its mtime is a fact about the agent rather than a
-            # promise the agent has to remember to keep.
             TX_MTIME="$(file_mtime "$TX" || echo 0)"
             TX_AGE=$(( ADOPT_NOW - TX_MTIME ))
           elif [ -n "$OSUB" ]; then
-            # NEITHER SESSION HAS SPOKEN TO THE AGENT YET — still name the launcher's path
-            # (where the file will land once it does) rather than nothing.
+            # No transcript yet: the launcher's path, where it will land.
             TX="$OSUB/agent-${RID}.jsonl"
           else
-            # The slug could not be resolved — say where to look rather than inventing a
-            # path that would read as a fact.
+            # No slug: a glob of where to look, never a path that reads as a fact.
             TX="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/${OSID}/subagents/agent-${RID}.jsonl"
           fi
         fi
 
-        # ---- the verdict
-        #
-        # UNADDRESSABLE OUTRANKS THE REST, because it is the only one of the four that is
-        # about this verb's own subject — the id. A row without one cannot be messaged or
-        # stopped whatever its artifacts say, and the cure is prospective (it fixes the NEXT
-        # dispatch, not this row). The deliverable's state is still printed underneath, so
-        # nothing is hidden by the ordering.
-        #
-        # WAIVED IS NEXT (S17, AC-12 attempt 2), ahead of LANDED/RUNNING/SILENT, and for the
-        # same reason `session-sweeper.sh verdict_row` puts it first: a carried `waiver=` is
-        # an explicit designation that this row's contract is not held, so its deliverable's
-        # absence is not "quiet for now" — it was never open. Printing SILENT for such a row,
-        # which is what happened before the field was carried at all, read as an unmet
-        # contract for one that was closed at dispatch (the live T4 walk this fixes).
-        # LIVE ON EITHER MTIME, STALE ONLY ON BOTH (1.6, AC-6). The progress file is a
-        # promise the agent keeps by hand — the first thing to lapse when the work gets
-        # absorbing, and impossible for a role with no Write tool — so reading it alone
-        # called working agents SILENT. The transcript is the harness's own record of the
-        # agent taking a turn, at the very path this verb already prints as the observe
-        # address, so it costs one stat and answers the question the progress file was
-        # standing in for. SILENT now means neither a written line nor a turn taken inside
-        # the window, which is a state worth waking someone for.
-        #
-        # THE WINDOW IS ONE CADENCE, AND THE CLASSIFICATION IS THE LIBRARY'S (REQ-10 D9).
-        # This arm used to compute twice the cadence here, from a constant of its own, on the
-        # reasoning
-        # that a row promising a line every ten minutes is up to ten minutes stale at any
-        # random instant while perfectly healthy. The reasoning is sound and the consequence
-        # was not: `observe_class` (payload/scripts/lib/observe.sh) answers the SAME question
-        # at ONE cadence for the stop gates, so one row was alive to one reader and silent to
-        # another, and the fleet carried four staleness arithmetics for three questions. Both
-        # readers ask the function now; an author who wants slack declares it in the cadence,
-        # which is the liveness contract's own rule ("too quiet" means quieter than the
-        # AUTHOR'S OWN declaration).
-        #
-        # THE SIX INPUTS ARE FILLED BY HAND because this caller already holds the row and the
-        # two stats — `observe_agent` would re-resolve a target against THIS session's roster,
-        # which is not where these rows live. Delivery is left `none`: the verdict order below
-        # asks about the deliverable itself one branch later, and `observe_class` outranking it
-        # here would answer the same question twice.
+        # LIVE is `observe_class`, as the stop gates ask it, its inputs set by hand: `observe_agent` would
+        # resolve against this roster. Delivery is asked below.
         LIVE=no
         OBS_DELIV_STATE=none
         OBS_PROGRESS_STATE=unnamed; OBS_PROGRESS_AGE=0
@@ -1141,11 +591,7 @@ ADOPT_READERS
         fi
         [ "$(observe_class)" = alive ] && LIVE=yes
 
-        # ---- the evidence (wave-34 T6; REQ-14 AC-14.1, D23)
-        #
-        # THE REPORT: the sweeper's verdict on the launching session's roster, MET with a completion
-        # signal it actually read (`said=`). Asked once per roster, and only of a roster with a row
-        # whose deliverable is on disk.
+        # Reported: the sweeper reads MET with `said=`; asked once per roster.
         REPORTED=no
         if [ -n "$RID" ] && [ "$DELIV_PRESENT" = yes ]; then
           if [ "$ADOPT_VERDICTS_READ" = no ]; then
@@ -1157,11 +603,11 @@ ADOPT_READERS
             'index($0, "landing-verdict/v1|") == 1 && index($0, k) && index($0, "|state=MET|") && index($0, "said=") { f = 1 } END { exit !f }' \
             && REPORTED=yes
         fi
-        # REACHABLE BY NAME: this session's fresh answer lists it, and with what status.
+        # Reachable by name: the fresh answer lists it, with its status.
         PANEL_ST=""
         [ -n "$RID" ] && [ "$ADOPT_PANEL_RC" -eq 0 ] \
           && PANEL_ST="$(printf '%s\n' "$ADOPT_PANEL" | awk -F'|' -v n="$(clean "$RNAME")" '$1 == n { s = $2 } END { print s }')"
-        # GROWTH: the newest kept read at least one cadence old, against this one.
+        # Growth against the newest kept read at least a cadence old.
         GREW=""; TX_SIZE=""; BASE_LINE=""
         if [ "$TX_PRESENT" = yes ]; then
           TX_SIZE="$(stat -f %z "$TX" 2>/dev/null || stat -c %s "$TX" 2>/dev/null)"
@@ -1195,7 +641,7 @@ ADOPT_READERS
         else
           VERDICT=SILENT
         fi
-        # THE SENTENCE BEHIND THE WORD, printed under the row: which evidence decided it.
+        # The evidence that decided it, printed under the row.
         case "$ADOPT_PANEL_RC" in
           0) PANEL_WORDS="not on this session's fresh ListAgents answer" ;;
           *) PANEL_WORDS="this session has no fresh ListAgents answer to find it on" ;;
@@ -1211,16 +657,7 @@ ADOPT_READERS
           *)       EVIDENCE="" ;;
         esac
 
-        # ---- WHOSE RUN IS THIS ROW? (AC-2)
-        #
-        # `plan=none` READS AS UNATTRIBUTED, not as another run. `none` is the marker's own
-        # word for "this session had no binding" (payload/scripts/lib/run.sh:378), so a row
-        # carrying it names no run at all — and calling it "another run in this root" would
-        # assert a run that does not exist. Both answers are un-adoptable, so the choice
-        # only decides which heading the operator reads it under.
-        #
-        # UNREADABLE OUTRANKS ALL FOUR, `own` and `all` included: ownership is taken against a
-        # run, and this row's run cannot be read.
+        # `plan=none` names no run: unattributed, not another run.
         if [ -n "$ADOPT_ROW_UNREADABLE" ]; then
           PARTITION=unreadable
         elif [ -z "$ADOPT_OWN_KEY" ]; then
@@ -1238,12 +675,7 @@ ADOPT_READERS
           *)          ADOPT_LISTED=$((ADOPT_LISTED + 1)) ;;
         esac
 
-        # THE HEADING IS A GROUP SEPARATOR, printed when the partition CHANGES rather than
-        # once for the whole report. Rows arrive in roster order and a predecessor session
-        # dispatched under one binding, so in practice each kind is one contiguous run and
-        # gets exactly one heading; a session that rebound mid-flight interleaves them and
-        # gets the heading again, which is right — a heading standing over rows of another
-        # kind would be worse than a repeated one. An unbound caller sees neither line.
+        # A heading at each change of partition.
         if [ "$PARTITION" != "$ADOPT_LAST_PART" ]; then
           case "$PARTITION" in
             other)        say "other runs in this root — listed, never adopted" ;;
@@ -1253,10 +685,7 @@ ADOPT_READERS
         fi
         ADOPT_LAST_PART="$PARTITION"
 
-        # THE TWO NEW FIELDS ARE TRAILING, so every existing field keeps its position for a
-        # reader that counts rather than looks up by key. `plan=` is the row's own
-        # attribution (`none` when it carried none) and `partition=` is what this caller
-        # decided about it.
+        # `plan=` and `partition=` trail, for readers that count fields.
         printf '%s|at=%s|session=%s|from=%s|name=%s|verdict=%s|agent_id=%s|address=%s|subagent_type=%s|deliverable=%s|deliverable_present=%s|progress=%s|progress_age=%s|cadence=%s|transcript=%s|transcript_present=%s|transcript_age=%s|plan=%s|partition=%s\n' \
           "$ADOPT_SCHEMA" "$(iso_now)" "$SESSION_ID" "$OSID" "$(clean "$RNAME")" "$VERDICT" \
           "$RID" "$ADOPT_ADDR" "$(clean "$RTYPE")" "$(clean "$RDELIV_ABS")" "$DELIV_PRESENT" \
@@ -1264,31 +693,7 @@ ADOPT_READERS
           "$(clean "$TX")" "$TX_PRESENT" "${TX_AGE:-unknown}" \
           "$(clean "${RPLAN:-none}")" "$PARTITION"
 
-        # ---- the adoption itself, written before it is printed
-        #
-        # The row is what makes the address below TRUE: the stop gate accepts
-        # `<name>@session-<this session>` as an identity because THIS session's roster
-        # records it, and resolves the agent at all because the row names the session it is
-        # filed under. Printing the address without writing the row would hand the operator
-        # a second line they cannot use.
-        # THE WRITE'S ANSWER IS READ, because `die()` prints and RETURNS — it does not exit
-        # (:156, and every other caller depends on that). A warning followed by the address
-        # block below would hand the operator a `TaskStop` line that both stop gates refuse
-        # as FOREIGN, since ownership is taken from the row that was just NOT written
-        # (review-a C-3). So the row's own state decides which rendering it gets.
-        #
-        # `--report-only` TAKES THE SAME ROW AND DOES NOT FILE IT. The rendering below is
-        # unchanged — same verdict, same addresses, same tail — because the whole point of
-        # the flag is that the operator reads exactly what `adopt` would then write. The
-        # stop address it prints is the address the write MAKES true, so it is printed as
-        # the instruction it is: run `adopt`, and this line works. AC-4's "identical rows"
-        # is pinned in tests/session-poker.test.sh §8i by comparing the two renderings.
-        #
-        # AND THE PARTITION DECIDES WHETHER IT IS FILED AT ALL (AC-2). A row belonging to
-        # another run in this root is never written to this session's roster: the write is
-        # what makes the stop address true, so writing it would take ownership of an agent
-        # this session did not launch and is not steering — the exact harm the partition
-        # exists to prevent. It is still printed, one arm down.
+        # Written before printed: the row makes the stop address true, so a failed write prints none.
         ROW_JOURNALLED=no
         ROW_LISTED_ONLY=no
         case "$PARTITION" in
@@ -1301,23 +706,10 @@ ADOPT_READERS
                    "${ADOPT_OWN_PLAN:-none}" "$RWAIVER" \
                    "$RSRC" "$RSSRC" "$RDONE" "$RLRED" "$RREVID" "$RLROW"; then
                 ROW_JOURNALLED=yes
-                # AN ADOPTION IS AN ACT BY HAND, one event per row taken over, the first time only: a row already
-                # adopted is no new act. Its reason is the caller's, else the clear that makes an adoption.
+                # A first adoption is an act by hand.
                 [ "$ADOPT_WROTE" = no ] || poker_hand adopt "${ADOPT_WHY:-the session $OSID was cleared and this session took over its agents}" \
                   "name=$(clean "$RNAME")" "agent=$RID" "from=$OSID" 2>/dev/null || :
-                # THE MARKER COPY (S17, AC-12 attempt 2). `payload/scripts/lib/stop.sh`
-                # (`stop_landing_gate`, reached from hooks/stop.sh) is this schema's one
-                # ORIGINATING writer. This is a second writer, deliberately: adopt never
-                # ORIGINATES a `landing-swept/v1` verdict, it only COPIES a line that writer
-                # already produced onto the roster this session is now the owner of, so
-                # `hooks/session-start.sh`'s `open_rows` — which still reads a marker
-                # straight off the SAME roster file as ground truth, with no re-derivation —
-                # sees the same history on the successor that stood on the predecessor. A
-                # closed name can never reach here: `adopt_fold` excludes it through the
-                # `roster_open_names` predicate (an ack later than the row's launch), not a
-                # `met[]` filter, so only a still-open history is ever offered to copy.
                 adopt_copy_marker "$ADOPT_RF" "$ADOPT_OWN_ROSTER" "$(clean "$RNAME")"
-                # A RULING THE PREDECESSOR'S ROSTER HELD goes into the writer's run, where this session reads it.
                 ruling_adopt "$ADOPT_RF" "$ADOPT_OWN_ROSTER" "$(clean "$RNAME")" \
                   || die "WARN — a ruling for $RNAME on $ADOPT_RF could not be written to its run."
               else
@@ -1327,53 +719,23 @@ ADOPT_READERS
           *) ROW_LISTED_ONLY=yes ;;
         esac
 
-        # A READER SAYS SO on its verdict line (wave-36 T29): it holds no tree and no writer slot.
         ADOPT_ROLE_WORD=""
         role_is_readonly "$RTYPE" && ADOPT_ROLE_WORD=" · read-only"
         say "$(clean "$RNAME") ($(clean "$RTYPE")) from session $OSID — ${VERDICT}${ADOPT_ROLE_WORD}"
-        # THE PATH, ON EVERY UNREADABLE ROW WHATEVER ITS ID, because the cure is on the plan.
         [ "$PARTITION" = unreadable ] \
           && printf '  plan        : UNREADABLE — %s is there and cannot be read\n' "$(clean "$ADOPT_ROW_UNREADABLE")"
         if [ -n "$RID" ] && [ "$ROW_JOURNALLED" = yes ]; then
           printf '  agent id    : %s\n' "$RID"
           printf '  observe     : %s (%s)\n' "$TX" \
             "$([ "$TX_PRESENT" = yes ] && echo 'on disk' || echo 'not on disk')"
-          # THE MESSAGE ADDRESS IS THE NAME (T22, A-orch-33), and the id keeps the two lines
-          # it is genuinely the key for — the observe path above and the stop below. It was
-          # the transcript-form id here until 2026-09-14, when a SendMessage to an id a
-          # `/clear` had re-keyed made the harness RESUME A COPY of the agent while the
-          # original was still running: two processes, one contract, one roster row. The
-          # agent table does not survive a `/clear`; the TEAMMATE table, keyed on the name,
-          # does — so the name is the address that keeps meaning the same agent.
+          # The name, never the id: a SendMessage to a re-keyed id resumes a copy beside the original.
           printf '  message     : SendMessage to:%s\n' "$(clean "$RNAME")"
-          # THE ADDRESS THE PLATFORM ACCEPTS, not the one this verb happens to hold. The id
-          # on the roster is the TRANSCRIPT form; the stop primitive takes
-          # `<name>@session-<id8>` for a teammate and rejects the transcript form (capture
-          # record/session-20260814-wave-detector-terminal-state/min/logs/A-p3.jsonl:9), so
-          # printing the id cost the operator a refusal they could not clear.
-          #
-          # ONE SUFFIXED SPELLING, AND IT IS THE LAUNCHING SESSION'S (T3 FINDING 1). The
-          # alternate — this session's eight — was printed here until a live `/clear` drive
-          # refused it by name and the harness named the launching session's in its place.
-          # See the construction above for what the row is read for.
-          #
-          # AND THE BARE NAME BENEATH IT, because it is the one address that survived every
-          # step of that drive: it reached the stop wall before the `/clear` and after it,
-          # and it is what finally stopped the adopted agent when the suffixed form did not
-          # resolve. Neither stop gate keys on the suffix — each resolves on the base name
-          # and takes ownership from the id on this session's roster
-          # (tests/stop-check.test.sh §10(d)) — so offering
-          # both costs the operator nothing and covers the case where the suffix is stale.
+          # The bare name follows: both stop gates resolve on it, so it holds when the suffix is stale.
           printf '  stop        : TaskStop %s\n' "$ADOPT_ADDR"
           printf '                TaskStop %s — the bare name, the address that always survives\n' \
             "$(clean "$RNAME")"
         elif [ "$ROW_LISTED_ONLY" = yes ] && [ -n "$RID" ]; then
-          # LISTED, NOT ADOPTED. Everything that does not depend on this session's roster is
-          # still printed — the id, the observe address, the message address all belong to
-          # the agent rather than to us — and the one line that would be a lie is replaced by
-          # the reason it is missing. The operator can still SEE and MESSAGE an agent of the
-          # other run; taking ownership of it is what they may not do, and the cure is the
-          # other session, not a retry here.
+          # Listed only: the stop line, which needs ownership, says why it is missing.
           printf '  agent id    : %s\n' "$RID"
           printf '  observe     : %s (%s)\n' "$TX" \
             "$([ "$TX_PRESENT" = yes ] && echo 'on disk' || echo 'not on disk')"
@@ -1390,11 +752,6 @@ ADOPT_READERS
             printf '                cannot be told from another run in this root.\n'
           fi
         elif [ -n "$RID" ]; then
-          # ADDRESSABLE FOR EVERYTHING BUT THE STOP. The id is real and the transcript and
-          # the message address do not depend on this session's roster — only ownership
-          # does, and that is precisely what the failed write cost. So the two true lines
-          # are still printed and the one that would be false is replaced by its cause,
-          # which is the UNADDRESSABLE shape below applied to the half that is missing.
           printf '  agent id    : %s\n' "$RID"
           printf '  observe     : %s (%s)\n' "$TX" \
             "$([ "$TX_PRESENT" = yes ] && echo 'on disk' || echo 'not on disk')"
@@ -1416,18 +773,11 @@ ADOPT_READERS
         fi
         printf '  launched    : %s\n' "${RLAUNCH:-unknown}"
         [ -z "$EVIDENCE" ] || printf '  evidence    : %s\n' "$EVIDENCE"
-        # THE ROW'S RUN (wave-30 T12; REQ-3 AC-3.5). A row whose agent started a detached suite run
-        # (booked.sh --detach) carries its record; the run outlives the session that started it, so
-        # the successor is told what it is doing: RUNNING with its pid and age, FINISHED with its
-        # code, or LOST with the time its log was last written. `wait <name>` waits on it, and
-        # `stop-run <name>` stops it. A row with no run record prints no line.
         if run_load_row "$(run_row_of "$ADOPT_RF" "$RNAME")" "$ADOPT_RF"; then
           run_read
           printf '  run         : %s\n' "$(run_state_words)"
         fi
-        # THE BUDGET, BESIDE THE LAUNCH (T6, REQ-5, AC-5.1). A resumed orchestrator needs the
-        # row's allowance to widen it, and a row can carry only declared RUNS: its suites cell
-        # is then empty, so the line names both cells rather than reading as no budget.
+        # Both cells: a row may carry declared runs alone.
         _AD_RUNS="$(clean "$RREX" re_executes)"
         if [ -z "$RSALLOW" ] && [ -z "$_AD_RUNS" ]; then
           printf '  budget      : none\n'
@@ -1454,22 +804,14 @@ EOF
 $(fill_roster_walk "$ADOPT_DIR" "$SESSION_ID")
 ADOPT_WALK
 
-    # THE READS ARE KEPT BY THE WRITING VERB ONLY; `--report-only` writes nothing.
     if [ "$ADOPT_REPORT_ONLY" != yes ] && ! adopt_reads_write "$ADOPT_READS_FILE" "$ADOPT_READS_NEW" "$ADOPT_NOW"; then
       die "WARN — the transcript reads could not be kept in $ADOPT_READS_FILE; the next adopt has no read to judge growth against."
     fi
 
-    # THE TWO NEW COUNTERS ARE TRAILING AND ADDITIVE (REQ-9 AC-9.1/9.2). A row this verb
-    # dropped is invisible by design — that is the fix — so the COUNT of what was dropped is
-    # on the line that answers for the run, or the drop could not be told from a walk that
-    # found nothing.
-    # `unreadable=` TRAILS THEM, the same way (wave-20 T18): a row neither adopted, listed as
-    # another run's, nor closed is counted where the operator reads the other three.
+    # Dropped rows are counted, so a drop is told from a walk that found nothing.
     printf '%s|at=%s|session=%s|scanned=%s|open=%s|adopted=%s|listed=%s|closed=%s|dupes=%s|unreadable=%s\n' \
       "$ADOPT_SCHEMA" "$(iso_now)" "$SESSION_ID" "$ADOPT_SESSIONS" "$ADOPT_ROWS" \
       "$ADOPT_ADOPTED" "$ADOPT_LISTED" "$ADOPT_CLOSED" "$ADOPT_DUPES" "$ADOPT_UNREADABLE"
-    # SAID ONCE, AND ONLY WHEN THERE IS SOMETHING TO SAY. An operator who expected a
-    # predecessor's rows and was shown none is owed the reason.
     [ "$ADOPT_CLOSED" -gt 0 ] \
       && say "$ADOPT_CLOSED row(s) skipped: their run is closed, their session is dead and its state files are already sweepable, or an ack taken in another session closed them — there is nothing left to take over."
     [ "$ADOPT_UNREADABLE" -gt 0 ] \
@@ -1481,13 +823,8 @@ ADOPT_WALK
       exit 0
     fi
     say "$ADOPT_ROWS open row(s) from $ADOPT_SESSIONS predecessor session(s) — ledger every one BY AGENT ID before dispatching anything new."
-    # THE SECOND LINE EXISTS ONLY WHEN IT SAYS SOMETHING. A caller that adopted everything it
-    # found is the case this verb has always described, and a count of zero listed rows would
-    # be a line the operator has to read to learn nothing.
     [ "$ADOPT_LISTED" -gt 0 ] \
       && say "$ADOPT_ADOPTED adopted onto this session's roster, $ADOPT_LISTED listed only — a row belonging to another run in this root is never adopted."
-    # ONE EXTRA LINE, and the rows above untouched: the mode is stated where it changes what
-    # the reader should do next, not woven through a rendering that has to stay comparable.
     [ "$ADOPT_REPORT_ONLY" = yes ] \
       && say "report-only: nothing was written — run 'adopt' to take these rows onto this session's roster."
     exit 1
@@ -1495,61 +832,20 @@ ADOPT_WALK
 
   # ---------------------------------------------------------------- sweep
   #
-  # NOT ENGAGEMENT-GATED, AND DELIBERATELY (D-4). The engagement marker is itself one of the
-  # files this verb removes: a session that never invoked the skill still leaves preflight
-  # and roster state behind when it dies, and a cleanup that refused to run without
-  # engagement would refuse hardest on the machines carrying the most residue. The guard the
-  # other verbs take exists so bionic decides nothing about a session that never asked it to;
-  # this verb decides nothing about any session at all — it removes files whose owners the
-  # kernel says are gone AND whose newest file is old enough that nobody dispatching it a
-  # moment ago could still be looking at it (below).
-  #
-  # IT TAKES NO SESSION ID, and that is the surface staying closed rather than an omission.
-  # The question is "what here can nobody act on any more", which is a question about the
-  # directory; an id operand would be a second way to ask it, and the one thing a caller
-  # could do with it that the walk does not already do is name a session the walk skipped —
-  # which is exactly the live one this verb refuses.
-  #
-  # PER-SESSION AGE IS OPT-IN, VIA `--window` (REQ-6/D5's prune half, moved here from T6).
-  # Without the flag this verb is exactly what `tests/session-sweep.test.sh` has always
-  # pinned it as (sections 1-6, none of which ever pass it): PID-liveness alone decides
-  # dead-or-live, and every dead session's files go in one pass, aged or not — a question
-  # about the directory, not about time. `hooks/session-start.sh`'s own auto-sweep gate
-  # asks a cruder, SEPARATE question before it ever calls this verb at all: is ANY file
-  # anywhere under `.bionic/tmp` younger than a poker interval, and if so, skip calling
-  # `sweep` for the WHOLE run — every dead session's files, ancient or brand new, wait
-  # together for the next session start (that gate is unchanged by this task; it is not in
-  # this file). A batch dying by the hour meant `.bionic/tmp` only grew: the newest corpse
-  # always blocked the oldest one's cleanup. `--window` is this verb's own, finer answer to
-  # the SAME question, FOR A CALLER THAT ASKS FOR IT: each dead session's own newest file
-  # must itself be older than the poker interval, or that one session — and only that one
-  # — is deferred and named in the report, instead of the whole directory waiting on it.
-  #
-  # THE EXIT CODE SAYS WHETHER ANYTHING IS LEFT THAT THIS VERB MAY NOT TOUCH:
-  #   0  the sweep completed — dead state removed (or listed), or there was none to begin with
-  #      (with `--window`, a dead session deferred for being too young is not a fault either)
-  #   1  nothing swept: every session with state here is LIVE, so there was nothing to remove
-  #   2  usage, or a `.bionic/tmp` this verb will not delete inside
-  # A live session's state is not a fault and the 1 is not a scolding — it is the one answer
-  # a caller cannot read off "0 files removed", which is also what a live-only run and an
-  # empty directory would otherwise share. A dead-but-deferred session (`--window` only) is
-  # reported by name (never silently folded into either bucket) and does not turn a real
-  # sweep into a 1: the 1 means "everything here is LIVE", not "nothing was old enough yet".
+  # Not engagement-gated: the engaged marker is one of the files it removes, and it judges no session, only
+  # files whose owners are dead. It takes no session id: the question is about the directory. Without
+  # `--window`, liveness alone decides and every dead session goes in one pass; with it, a dead session whose
+  # newest file is younger than the poker interval is deferred and named, that session alone.
+  # Exit 0 swept (or nothing to sweep, or only deferred sessions left); 1 every session with state here is
+  # live; 2 usage, or a `.bionic/tmp` it will not delete inside.
   poker_verb_sweep() {
-    # The current session's own key, when it has one. It is not required — this verb answers
-    # for the DIRECTORY, not for a session — but when it is present the session is live by
-    # construction, and adding it by hand means a claude-home this process cannot read (an
-    # unreadable `~/.claude/sessions`, a missing `jq`) can never let a session sweep its own
-    # state out from under itself.
+    # This session is live by construction, added by hand so an unreadable claude home never sweeps it.
     SESSION_ID="$(session_id)" || SESSION_ID=""
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     SWEEP_DIR="$REPO_REAL/.bionic/tmp"
 
-    # THE SAME GUARD THE WRITERS TAKE, because a delete is a write. `tmp_dir_ok` is this
-    # file's one copy of the rule (a `.bionic` symlinked outside the repo, a `tmp` that is
-    # itself a link), and taking it here means the walk below cannot enumerate a single path
-    # inside a directory the stamp writer would have refused.
+    # A delete is a write: the writers' guard, `tmp_dir_ok`, refuses a linked `.bionic` or `tmp`.
     if ! tmp_dir_ok "$SWEEP_DIR"; then
       die "REFUSED — $SWEEP_DIR is not a directory this verb will delete inside."
       die "A .bionic or a tmp that is a symlink out of this repo is refused, never followed."
@@ -1560,27 +856,14 @@ ADOPT_WALK
       exit 0
     fi
 
-    # LIVE, NOT DEAD — one walk, not two (T6, 63405b0, reused: ownership moved here at
-    # T6-fixup/971afdb). `patrol_dead_sessions` would answer this by calling
-    # `patrol_state_session_ids` a second time internally and subtracting the live set; this
-    # verb already walks that same id set once below, so asking the LIVE side once here and
-    # comparing inline reaches the identical verdict without the second walk.
-    # `patrol_live_session_ids` costs nothing proportional to residue under `.bionic/tmp` (it
-    # reads `${CLAUDE_CONFIG_DIR}/sessions/*.json`, one file per running process, a
-    # different and much smaller set). This session's own key is added by hand, live by
-    # construction, so an unreadable claude-home can never let a session sweep itself.
+    # The live set, asked once and compared inline against the one walk of the ids below
+    # (`patrol_dead_sessions` would walk them twice).
     SWEEP_LIVE_IDS="$(patrol_live_session_ids)"
     [ -z "$SESSION_ID" ] || SWEEP_LIVE_IDS="${SWEEP_LIVE_IDS}${SWEEP_LIVE_IDS:+
 }${SESSION_ID}"
 
-    # THE WINDOW — read only when `--window` asked for it, so a plain `sweep` call costs
-    # nothing extra and touches no new fact. This session's own poker interval, the exact
-    # knob hooks/session-start.sh's own auto-sweep gate reads through a subprocess call to
-    # this same verb. A malformed `.bionic/config.yaml` REFUSES the `interval` verb
-    # elsewhere in this file, which is right for a caller that needs an exact answer; here
-    # it must not disable pruning altogether, so a bad override falls back to this script's
-    # own built-in default instead (a dead session's files still eventually clear rather
-    # than accumulating forever behind a typo).
+    # The window, read only under `--window`: the poker interval, a malformed override falling back to the
+    # default so a typo never stops the pruning.
     SWEEP_WINDOW=0
     SWEEP_NOW=0
     SWEEP_STAT_GNU=no
@@ -1590,12 +873,8 @@ ADOPT_WALK
       case "$SWEEP_WINDOW" in ''|*[!0-9]*) SWEEP_WINDOW=1200 ;; esac
       SWEEP_NOW="$(now_epoch)"
 
-      # THE STAT FLAVOUR, PROBED ONCE — the identical GNU/BSD discrimination
-      # hooks/session-start.sh's own age gate uses (its own comment there has the full
-      # rationale: GNU's `-f` is a different flag, `--file-system`, so trying the BSD form
-      # first and treating any non-empty capture as success reads a filesystem report as a
-      # timestamp). Duplicated rather than sourced: the two hooks share no process to read
-      # one answer from.
+      # The stat flavour, probed once with the GNU form: GNU `-f` is `--file-system`, so trying BSD first
+      # would read a filesystem report as a timestamp.
       case "$(stat -c %Y /dev/null 2>/dev/null)" in
         ''|*[!0-9]*) SWEEP_STAT_GNU=no ;;
         *) SWEEP_STAT_GNU=yes ;;
@@ -1610,29 +889,18 @@ ADOPT_WALK
     SWEEP_REMOVED=0
     SWEEP_REFUSED=0
 
-    # ONE PASS OVER THE DISK TO DECIDE AND DESCRIBE, ONE MORE TO DELETE — never a second
-    # walk to RE-DERIVE the report (T6, A-T6.3: a two-walk shape that deletes first and then
-    # re-lists a now-emptied directory undercounts every dead session to zero files, and at
-    # "everything just got swept" can misreport "nothing swept: all sessions are LIVE").
-    # `SWEEP_OUT` accumulates the WHOLE report as this loop goes, with a `?`-prefixed
-    # placeholder standing in for any file this pass QUEUES (into `SWEEP_BULK`) rather than
-    # deletes immediately. Every other line — live-kept, deferred, a symlink refused — is
-    # final the moment it is written. Only after the loop does ONE `xargs -0 rm -f` pass run,
-    # and only then are the placeholders resolved, by checking each path once more against
-    # disk (never a second `rm`).
+    # One pass decides and writes the report (`SWEEP_OUT`), a `?` placeholder for each file queued in
+    # `SWEEP_BULK`; one `xargs -0 rm -f` deletes the queue; the placeholders are then resolved against disk.
+    # Re-listing after the delete would count every dead session at zero files.
     SWEEP_OUT=""
     SWEEP_BULK=""
-    # THE PER-START FILES, READ ONCE FOR THE WHOLE WALK (T83): handed to every
-    # `patrol_session_state_files` call below, which then picks a session's own from this
-    # list instead of globbing the directory once per class per session.
+    # The per-start files, read once for the walk rather than globbed per class per session.
     SWEEP_PER_START="$(patrol_per_start_files "$REPO_REAL")"
     while IFS= read -r SWEEP_SID; do
       [ -n "$SWEEP_SID" ] || continue
       SWEEP_SCANNED=$((SWEEP_SCANNED + 1))
 
-      # Newline-delimited containment against the LIVE set: an id counts as live
-      # only as a whole line, so a dead session whose id is a prefix of a live
-      # one is not mistaken for it.
+      # Live only as a whole line, so an id that prefixes a live one is not taken for it.
       case "
 $SWEEP_LIVE_IDS
 " in
@@ -1650,15 +918,7 @@ $SWEEP_SID
       SWEEP_DEAD=$((SWEEP_DEAD + 1))
       SWEEP_SESSION_FILES="$(patrol_session_state_files "$REPO_REAL" "$SWEEP_SID" "$SWEEP_PER_START")"
 
-      # THIS SESSION'S OWN NEWEST FILE, and nobody else's — the whole of the "per-session,
-      # not all-or-nothing" fix, and gated on `--window` so a plain `sweep` never pays for
-      # or exhibits it (see the verb's own header comment). A session dies once and its own
-      # files age together, so one newest mtime among ITS files (never compared across
-      # sessions) is the one fact this decision needs. Batched per session (one
-      # flavour-probed `xargs stat` call for however many of the five classes this one
-      # session actually left) rather than one `stat` fork per file — the exact shape that
-      # made 400 dead sessions' worth of per-file forking the dominant cost T6/T16 spent
-      # this wave cutting down elsewhere in this same call chain.
+      # Under `--window`, the newest mtime among this session's own files, one `xargs stat` per session.
       if [ "$SWEEP_WINDOWED" = yes ]; then
         SWEEP_NEWEST=0
         if [ -n "$SWEEP_SESSION_FILES" ]; then
@@ -1675,12 +935,8 @@ $SWEEP_SESSION_MTS
 EOF
         fi
 
-        # YOUNGER THAN THE WINDOW: DEFER THIS SESSION, INDIVIDUALLY. Nothing about any
-        # OTHER dead session is touched by this — the property the all-or-nothing shape did
-        # not have. A session whose files could not be stat'd at all (`SWEEP_NEWEST` still
-        # 0, the empty-file-list or every-stat-failed case) is treated as old enough rather
-        # than perpetually deferred: an age gate exists to protect a session that JUST
-        # died, not to withhold state this verb can no longer even measure.
+        # Younger than the window: this session alone is deferred. One with no readable mtime counts as old
+        # enough, never deferred for ever.
         if [ "$SWEEP_NEWEST" -gt 0 ] && [ $(( SWEEP_NOW - SWEEP_NEWEST )) -lt "$SWEEP_WINDOW" ]; then
           SWEEP_YOUNG=$((SWEEP_YOUNG + 1))
           SWEEP_N=0
@@ -1703,9 +959,7 @@ EOF
         SWEEP_FILES=$((SWEEP_FILES + 1))
         SWEEP_N=$((SWEEP_N + 1))
         if [ "$SWEEP_REPORT_ONLY" = yes ]; then
-          # A LINK IS NAMED AS A LINK EVEN HERE, so the report of what would happen matches
-          # what happens: a run that listed a symlink as a file to delete and then left it
-          # would have lied about its own next invocation.
+          # A link is named as a link here too, so the report matches what a sweep does.
           if [ -L "$SWEEP_F" ]; then
             SWEEP_REFUSED=$((SWEEP_REFUSED + 1))
             SWEEP_LINES="${SWEEP_LINES}  refused (symlink, left alone): $SWEEP_F
@@ -1716,12 +970,8 @@ EOF
           fi
           continue
         fi
-        # A SYMLINK IS NOT A FILE THIS SCRIPT WROTE, so it is refused rather than followed
-        # and left in place rather than unlinked, for the reason every reader in the fleet
-        # shares: a symlinked state file is already treated as absent, so there is
-        # nothing to clear, and a hostile repo must not gain a delete through a path it
-        # aimed. Everything else is queued for the ONE bulk delete below, never removed
-        # here one fork at a time.
+        # A symlink is left alone, never followed: readers treat it as absent, and a repo must gain no delete
+        # through a path it aimed. The rest is queued for the one delete.
         if [ -L "$SWEEP_F" ]; then
           SWEEP_REFUSED=$((SWEEP_REFUSED + 1))
           SWEEP_LINES="${SWEEP_LINES}  refused (symlink or not a file, left alone): $SWEEP_F
@@ -1742,18 +992,12 @@ ${SWEEP_LINES}"
 $(patrol_state_session_ids "$REPO_REAL")
 EOF
 
-    # THE ONE DELETE. Nothing above ever appends to `SWEEP_BULK` when `SWEEP_REPORT_ONLY=yes`
-    # or when a session was deferred (both `continue` before reaching it), so report-only and
-    # an all-deferred run both reach here with an empty list and this is a no-op for them.
+    # The one delete; report-only and deferred sessions queue nothing.
     if [ -n "$SWEEP_BULK" ]; then
       printf '%s' "$SWEEP_BULK" | tr '\n' '\0' | xargs -0 rm -f -- 2>/dev/null
     fi
 
-    # RESOLVE THE PLACEHOLDERS. Every `?`-prefixed line named a file that was NOT a symlink
-    # at enumeration time and was just queued in the one `rm` pass above; the only question
-    # left is whether that `rm` actually removed it (the ordinary case) or left it behind
-    # (permissions, a concurrent writer) — decided with a plain existence check, never a
-    # second `rm`. Every other line already carries its final wording and passes through as-is.
+    # Each placeholder resolves to removed, or refused when the file is still there.
     if [ -n "$SWEEP_OUT" ]; then
       SWEEP_RESOLVED=""
       while IFS= read -r SWEEP_L; do
@@ -1785,11 +1029,7 @@ EOF
       [ -n "$SWEEP_L" ] && say "$SWEEP_L"
     done
 
-    # `deferred=` IS APPENDED AFTER `refused=`, never inserted between the six original
-    # fields (AC-9.2's spirit extended to this line): `tests/session-sweep.test.sh` pins
-    # several of them as ADJACENT substrings (`|dead=2|live=1|`, and so on), and a plain
-    # `sweep` call — which never sets `SWEEP_YOUNG` above 0 — must keep emitting a byte-
-    # identical line up through `refused=` for those pins to hold.
+    # `deferred=` trails: readers match the fields before it as adjacent substrings.
     printf '%s|at=%s|session=%s|mode=%s|scanned=%s|dead=%s|live=%s|files=%s|removed=%s|refused=%s|deferred=%s\n' \
       "$SWEEP_SCHEMA" "$(iso_now)" "${SESSION_ID:-none}" \
       "$([ "$SWEEP_REPORT_ONLY" = yes ] && printf 'report-only' || printf 'sweep')" \
@@ -1806,13 +1046,8 @@ EOF
       exit 1
     fi
 
-    # BOTH SUMMARY LINES NAME THE DEFERRED COUNT SEPARATELY FROM THE DEAD ONE. `SWEEP_DEAD`
-    # counts every session the liveness check ruled dead, deferred ones included — the exit-1
-    # refusal above depends on that (a batch that is ALL deferred is not "everything here is
-    # live" and must not read as one). The dead-session count in these two prose lines is
-    # `SWEEP_DEAD - SWEEP_YOUNG`, on purpose: it is the count of sessions this run actually
-    # acted on (swept, or listed to be), so it still says "0" rather than a number that
-    # includes sessions nothing happened to.
+    # `SWEEP_DEAD` counts deferred sessions too, so an all-deferred batch is not refused as all live; the
+    # summaries count the sessions acted on, `SWEEP_DEAD - SWEEP_YOUNG`.
     if [ "$SWEEP_REPORT_ONLY" = yes ]; then
       say "report-only: $SWEEP_FILES file(s) across $((SWEEP_DEAD - SWEEP_YOUNG)) dead session(s) would be deleted — nothing was written."
       [ "$SWEEP_YOUNG" -gt 0 ] \
@@ -1831,24 +1066,10 @@ EOF
 
   # ---------------------------------------------------------------- bind
   #
-  # THE ACT THAT NAMES THIS SESSION'S RUN (spec AC-8; design ledger D1). Identity is
-  # DECLARED, never inferred by a scan: engagement binds a session when the root holds
-  # exactly one open run and writes `plan=none` when it holds several (AC-7), so a session
-  # resumed into a two-run root is deliberately left unbound until it says which run is its
-  # own. This verb is how it says so.
-  #
-  # AND IT IS THE ONLY WAY A BINDING CHANGES AFTER ENGAGEMENT, besides the governing skill's
-  # bind-on-first-write (hooks/canonical-sdlc-governing-skill.sh, AC-9). D1 rejected both
-  # alternatives on the record: an argument on the engage hook turns a hook into a command,
-  # and a hand-edited marker abandons the one-writer invariants that make the file readable
-  # at all. Nothing else in this file writes the marker.
-  #
-  # THE INVARIANTS ARE THE LIBRARY'S, NOT A SECOND COPY. `bind_plan`
-  # (payload/scripts/lib/binding.sh) owns the two-line shape, mode 600, the symlink refusal
-  # and — the one that matters here — MEMBERSHIP in `open_runs`, the same set `session_run`
-  # will later rule on. This verb's own work is to say WHICH refusal happened, because
-  # `bind_plan` answers 0/1/2 and an operator handed a bare "refused" cannot tell a typo
-  # from a closed run.
+  # `bind` declares this session's run: engagement binds only a root with one open run, so a session in a
+  # root with several stays unbound until it says. Besides the governing skill's bind-on-first-write it is the
+  # one way a binding changes. `bind_plan` (payload/scripts/lib/binding.sh) owns the marker and its membership
+  # in `open_runs`; this verb says which refusal happened, since `bind_plan` answers only 0/1/2.
   poker_verb_bind() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -1857,11 +1078,7 @@ EOF
       exit 3
     fi
 
-    # THE ENGAGEMENT GUARD, above everything, for `adopt`'s reason verbatim (AC-10): nothing
-    # bionic does applies until the session invoked the skill. Note that this guard also
-    # answers the planted-symlink case — `engaged_session` refuses a symlink at the marker
-    # path before it is followed (payload/scripts/lib/run.sh:351) — so the link's target is
-    # never written through, one line before `bind_plan` would have refused it too.
+    # The engagement guard, as in `adopt`; it also refuses a symlink at the marker path before it is followed.
     if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
       say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
       exit 0
@@ -1870,29 +1087,9 @@ EOF
     REPO="$(project_root "$PWD")"
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
 
-    # ABSOLUTE, BECAUSE THE MARKER IS READ FROM EVERY CWD IN THE FLEET. A relative operand is
-    # taken against the PROJECT ROOT rather than `$PWD`: the plan path an operator has to
-    # hand is the one their editor shows, which is project-relative, and a worktree cwd would
-    # otherwise resolve it against a tree that does not hold the run.
-    #
-    # AND AGAINST THE DOCS ROOT WHEN THAT MISSES (S10b phase 2). hooks/session-start.sh
-    # prints the open-run listing DOCS-root-relative — `plans/<epic>/<wave>.md` — because
-    # every absolute path in that listing shares one long prefix. An operator who copies a
-    # listed line straight into this verb was handing over a project-relative path that does
-    # not exist, and getting a refusal that reads as if the PLAN were wrong rather than the
-    # spelling. Both spellings now bind.
-    #
-    # THE PROJECT ROOT IS TRIED FIRST AND WINS TIES, so every operand that resolved before
-    # resolves to exactly the same file now: the docs root is reached only when the
-    # project-relative spelling is not a regular file, which is the case that used to refuse.
-    # A miss under both leaves `BIND_PATH` at the project-root spelling, so the refusal names
-    # the path an operator typing a repo path would expect to see.
-    # A TRAILING SLASH IS NOT A DIFFERENT PLAN (S8). Shell completion on a path an operator
-    # is still typing leaves one behind, and `[ -f "<file>/" ]` is FALSE — so the docs-root
-    # fallback below used to miss on the one spelling and hit on the other, and the two
-    # operands that name one file bound to two different things. The canonicalizer strips it
-    # anyway (`dirname`/`basename`); stripping it here is what lets both spellings reach the
-    # same probe. `/` keeps its slash: it is the path, not a decoration on one.
+    # The marker holds an absolute path. A relative operand is taken against the project root, else, when that
+    # is no file, the docs root (session-start lists runs docs-relative); a miss names the project-root
+    # spelling. Trailing slashes go first, `/` excepted, so both spellings of one file reach the same probe.
     BIND_ARG_P="$BIND_ARG"
     while [ ${#BIND_ARG_P} -gt 1 ]; do
       case "$BIND_ARG_P" in */) BIND_ARG_P="${BIND_ARG_P%/}" ;; *) break ;; esac
@@ -1903,12 +1100,10 @@ EOF
     bind_plan "$REPO_REAL" "$SESSION_ID" "$BIND_PATH" bind || BIND_RC=$?
     if [ "$BIND_RC" -eq 0 ]; then
       say "bound $BIND_PATH"
-      # A DELIVERED RUN (wave-36 T14; ruling r1791955629-34788): bound, and read bound-closed, so every verb keeps
-      # its closed-run refusal; the plan is changed by an edit of its file.
+      # A delivered run is bound and read bound-closed: every verb keeps its closed-run refusal.
       [ "${BIND_DELIVERED:-}" != yes ] \
         || say "$BIND_PATH is delivered: this session reads it bound-closed, and no verb writes it; a cell of it is changed by an edit of the file, $PLAN_EDIT_HOW"
-      # THE RUN'S SESSIONS: `bind_plan` appends this session's bind event to the run's log beside the
-      # marker, `by bind`; a log that could not take it is said, not hidden.
+      # `bind_plan` appends the bind event to the run log; a failed append is said.
       case "${BIND_SESSION:-}" in
         recorded) say "session $SESSION_ID recorded in the run's log of $BIND_PATH" ;;
         failed) die "the session's bind event could not be appended to the run's log of $BIND_PATH; bind again to append it" ;;
@@ -1926,20 +1121,11 @@ EOF
         die "$REPO_REAL/.bionic/tmp is a writable real directory."
         exit 2
       fi
-      # WHICH REFUSAL, decided POSITIONALLY. `bind_plan` returns one code for every invalid
-      # binding, so the reason is re-derived here from where the path is: a regular file in a
-      # plan directory of this root is a plan that is not OPEN (delivered, abandoned, or
-      # carrying no readable `## SDLC State`), and anything else is not a plan of this root
-      # at all. The marker-symlink case is listed for completeness — the guard above answers
-      # it first — so that every 1 from the library leaves this verb with something to say.
+      # Which refusal, from where the path is: a file in a plan directory of this root is a run not open;
+      # anything else is no plan of this root.
       BIND_MARKER="$(engaged_marker_path "$REPO_REAL" "$SESSION_ID")" || BIND_MARKER=""
       BIND_DOCS="$(docs_root "$REPO_REAL")"
-      # THE SAME CANONICALIZER `bind_plan` JUST USED (AC-23). This arm carried its own copy
-      # of the resolve-the-directory rule and degraded to an EMPTY `BIND_REAL` when the
-      # directory would not resolve — which then fell through the location `case` below and
-      # was reported as "not a plan under this root", a sentence about the wrong thing: the
-      # path may well be under this root, it is the directory above it that is missing.
-      # `BIND_PATH` is absolute by construction above, which is what `_bind_resolve` requires.
+      # The canonicalizer `bind_plan` used; a directory that does not resolve is its own reason.
       BIND_REAL=""
       BIND_RESOLVED=yes
       BIND_REAL="$(_bind_resolve "$BIND_PATH")" || { BIND_REAL=""; BIND_RESOLVED=no; }
@@ -1948,12 +1134,8 @@ EOF
       elif [ "$BIND_RESOLVED" = no ]; then
         BIND_WHY="its directory does not resolve"
       else
-        # THE SAME DEPTH BOUND THE SET IS BUILT WITH (review D8c, S10b). `open_runs` walks
-        # `find <plans|incidents> -maxdepth 2`, so `plans/<a>/<b>/x.md` is not a candidate
-        # at all. A `case` glob matches across `/`, so the location test used to call that
-        # file a plan of this root and blame its CONTENT ("not an open run") for a miss the
-        # walk decided before ever opening it. `BIND_TAIL` is the path below `plans/` or
-        # `incidents/`: no slash is depth 1, one slash is depth 2, two or more is outside.
+        # The depth `open_runs` walks (`-maxdepth 2`): `BIND_TAIL`, the path below `plans/` or `incidents/`,
+        # with two slashes or more is outside it. A `case` glob alone matches across `/`.
         BIND_TAIL=""
         case "$BIND_REAL" in
           "$BIND_DOCS"/plans/*|"$BIND_DOCS"/incidents/*)
@@ -1962,13 +1144,10 @@ EOF
         esac
         case "$BIND_TAIL" in
           ''|*/*/*)
-            # Outside the walk: not under a plan directory of this root, or nested deeper
-            # than the walk reaches.
             BIND_WHY="not a plan under this root" ;;
           *)
             if [ -f "$BIND_PATH" ]; then
-              # A plan whose run cannot be read is not called closed: the predicate answers 3, and the fold's own
-              # line is said beside the reason, so the person is sent to what broke.
+              # A run that cannot be read (rc 3) is not called closed: the fold's own line is said.
               BIND_RO=0; BIND_FOLD="$(run_open "$BIND_PATH" 2>&1 >/dev/null)" || BIND_RO=$?
               BIND_WHY="not an open run"
               [ "$BIND_RO" -ne 3 ] || BIND_WHY="the run's state could not be read (its facts did not fold)${BIND_FOLD:+ — ${BIND_FOLD%%$'\n'*}}"
@@ -1984,23 +1163,10 @@ EOF
     fi
   }
 
-  # THE RE-OPEN (T-h; D11; REQ-10). `verdict_row` (hooks/session-sweeper.sh) reads a name's
-  # LAST roster row alone, and nothing else — `waiver=`, `deliverable=`, `launched_at=`, the
-  # `claims=`/`progress=`/`cadence=` triple. `standdown-declined:` is written as a `hold`
-  # (wave-26 T15), which keeps the launch; `ack` closes a row rather than opening one. Neither
-  # re-opens a MET
-  # lineage, so this verb is a plain append: a fresh row for the same name, launched NOW,
-  # with the operator's reason recorded as `extended=<iso> <reason>`. It used to ride
-  # `claims=`, the process pattern the sweeper hands to `pgrep -f`, so a reason carrying
-  # `.*` held the row STILL-LIVE on any process at all (wave-20 T9, AC-4.4); `claims=` is
-  # now copied from the row, like every field but the launch. The already-written deliverable then
-  # dates before the new launch instant — `landing_conjunct` returns its `stale=` conjunct —
-  # the verdict leaves MET for STILL-LIVE or UNMET, and the name drops off
-  # `STANDDOWN_NAMES` and rejoins `OPEN`: the truthful accounting, the agent is still
-  # working. The roster is APPEND-ONLY (same invariant `adopt_write_row` keeps at :1799,
-  # above) — this never rewrites the row it found, only adds one after it — and `adopt_fold`
-  # folds by KEY, last non-empty value per field per name, so the bumped `launched_at=` (and
-  # the unmoved `deliverable=`) are exactly what a later `adopt` rebuilds from (AC-10.2).
+  # `extend` re-opens a MET row: it appends a copy of the name's last row launched now, with
+  # `extended=<iso> <reason>` (the reason is data, never in `claims=`, the pattern the sweeper hands to
+  # `pgrep -f`). The written deliverable then predates the launch, so the sweeper's verdict (which reads the
+  # last row alone) leaves MET and the name is open again. Append-only, as every roster writer.
   poker_verb_extend() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -2009,8 +1175,6 @@ EOF
       exit 3
     fi
 
-    # THE ENGAGEMENT GUARD (AC-10), same reason and the same shape `bind` and `adopt` take
-    # above: nothing bionic does applies until the session invoked the skill.
     if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
       say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
       exit 0
@@ -2023,10 +1187,8 @@ EOF
       exit 1
     fi
 
-    # THE LAST ROW CARRYING THIS NAME IS ITS LATEST CONTRACT — the same by-name reading
-    # every other reader in this file takes (e.g. the duration arm inside `tick`, below).
-    # Any `roster-state/` row, the prefix `identity_args` reads, so the copy and the id stamp
-    # come from one row under a schema bump (wave-22 T13; critic-3598752 I4).
+    # The last row of the name is its contract; any `roster-state/` row, the prefix `identity_args` reads, so
+    # the copy and the id stamp come from one row.
     EXTEND_ROW="$(grep '^roster-state/' "$ROSTER_FILE" 2>/dev/null \
       | grep -F "|name=${EXTEND_NAME}|" | tail -1)"
     if [ -z "$EXTEND_ROW" ]; then
@@ -2035,9 +1197,7 @@ EOF
     fi
 
     EXTEND_NOW="$(iso_now)"
-    # THE COPY IS `row_copy_args`'s, shared with `amend`; this verb overrides two fields: the
-    # launch, bumped to now (the whole point — the old deliverable then predates it), and
-    # its reason, as data. `claims=` travels with the copy, untouched.
+    # `row_copy_args`, shared with `amend`, with the launch and the reason overridden.
     row_copy_args "$EXTEND_ROW" "$SESSION_ID" drop-done
     identity_args "$ROSTER_FILE" "$EXTEND_NAME" "$EXTEND_ROW"
     EXTEND_RR_ARGS=("${ROW_COPY_ARGS[@]}")
@@ -2058,20 +1218,12 @@ EOF
     exit 0
   }
 
-  # THE STANDING ANSWER TO A STAND-DOWN (wave-24 T7; REQ-4, AC-4.3; spec D1, ADR-041 d1). A
-  # finished agent kept up on purpose — an auditor held for a second pass — was ordered down
-  # on every tick, because the only answer the stop wall read was a `standdown-declined:` line
-  # in that one turn's text. `hold` writes the answer where the tick reads its facts: a
-  # successor row of the name, copied as `extend` and `amend` copy it, carrying `held=<at>
-  # <reason> fp=<fingerprint>`. While the fingerprint is unchanged the tick prints `held <name>`
-  # and writes no stop order, so the stop wall's stand-down set — computed from orders — has
-  # nothing to ask. Any change voids it without a write: a new launch, a rewritten deliverable,
-  # a new completion message. The row's launch is the copy's, so the row stays MET; unlike
-  # `extend`, nothing re-opens.
-  #
-  # REFUSED: no session key (3), an unengaged session (decides nothing, 0), no row of the name,
-  # a row that is not MET or is already closed (1). A subagent cannot reach this verb: the Bash
-  # wall refuses it with `amend`, `extend` and `task-add` (payload/scripts/lib/walls.sh).
+  # `hold` is the standing answer to a stand-down, for a finished agent kept up on purpose: a copy of the
+  # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
+  # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
+  # it. The launch is copied, so the row stays MET.
+  # Exit 3 no session key; 0 unengaged; 1 no row of the name, or a row not MET or already closed. The Bash
+  # wall refuses it to a subagent.
   poker_verb_hold() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -2095,8 +1247,7 @@ EOF
       die "REFUSED — no row named $HOLD_NAME on this session's roster ($ROSTER_FILE)."
       exit 1
     fi
-    # THE VERDICT IS THE SWEEPER'S, read as the tick reads it. A hold answers a stand-down, and
-    # only a MET, unacked row is ever stood down.
+    # The sweeper verdict, as the tick reads it: only a MET, unacked row is stood down.
     SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
     HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
       bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
@@ -2127,17 +1278,12 @@ EOF
     exit 0
   }
 
-  # A RULING FOR A LIVE WRITER (wave-33 T10; REQ-1 AC-1.1 to AC-1.4, D1). The orchestrator's binding
-  # instruction to one writer while it works: a `ruling` event of the writer's run, named by its row
-  # (lib/roster.sh `ruling_record`, which owns the state and its one reader). hooks/ruling-push.sh carries it on the
-  # writer's next tool result; the writer's commit and `ready` refuse while it is unread. `rulings` reads
-  # the state; `ruling-ack` is the writer's own acknowledgement, from its tree (the session key is the
-  # orchestrator's in a teammate's shell, so it finds the same roster).
-  #
-  # REFUSED, exit 2, with the reason (AC-1.3): a name no row of this roster carries, or a row that is
-  # closed (`roster_open_names`, the one reader of "is this name closed": ended, or acked after its
-  # launch). A ruling for either would never be shown, so it is never written. No session key is 3,
-  # as everywhere in this file.
+  # `rule` records the orchestrator's binding instruction to one live writer, a `ruling` event of the writer's
+  # run (lib/roster.sh `ruling_record`); hooks/ruling-push.sh carries it on the writer's next tool result, and
+  # its commit and `ready` refuse while it is unread. `rulings` reads them; `ruling-ack` is the writer's own
+  # acknowledgement (a teammate shell carries the orchestrator's session key, so it finds this roster).
+  # Exit 2 for a name no row carries or a closed row (`roster_open_names`), where it would never be shown;
+  # 3 with no session key.
   poker_verb_rule() {
     [ "$VERB" != rule ] || RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule $(clean "$RULE_WRITER") '<text>'"
     SESSION_ID="$(session_id)" || SESSION_ID=""
@@ -2163,8 +1309,7 @@ EOF
           exit 2
         fi
         if [ -n "$RULE_WORDS" ]; then
-          # THE USER'S WORDS, AS finding-move HOLDS THEM (wave-36 T9; D10): looked for in every session the
-          # bound plan records, then this one; refused in said_refuse's voice, exit 2 as this arm refuses.
+          # The user words, looked for in every session the bound plan records, then this one.
           if ! bionic_need said.sh user_said; then
             die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing written."
             exit 2
@@ -2177,9 +1322,8 @@ EOF
           fi
           RULE_TEXT="$RULE_TEXT words=\"$(said_fold "$RULE_WORDS" | tr '"' "'")\" session=$SAID_SESSION"
         fi
-        # A GRANT IS THE RULING'S OWN WIDENING: the writer's row is widened first, by `amend` itself, so every check it
-        # makes is made, and nothing is written when it refuses; then the one event, the ruling, carries what it
-        # granted, where every later brief of the row reads it (`poker_brief_grants`), and says so to the writer.
+        # A grant widens the row first through `amend` itself, every check made and nothing written on a refusal;
+        # the ruling then carries what it granted, where later briefs read it (`poker_brief_grants`).
         RULE_GRANT=()
         if [ -n "$RULE_FILES$RULE_SUITES" ]; then
           RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_SUITES="$RULE_SUITES" AMEND_NARROW="" \
@@ -2234,21 +1378,15 @@ EOF
     esac
   }
 
-  # ---------- stop-run: STOPPING A DETACHED RUN ON PURPOSE (wave-30 T12; D6) ----------
-  #
-  # A detached run is in nobody's process group, so TaskStop and a killed caller cannot reach it; this
-  # verb can. It sends TERM to the run's group (the shim's own traps then stop its command, end its
-  # place at the gate, stamp and write its end), waits up to five seconds, and KILLs every process
-  # group at or below the run's pid that is still there. When the run wrote no end (a KILL runs no
-  # trap) it records one: `rc=137` on the log, `<log>.rc`, and the roster row's `run_rc=` through
-  # `roster_mark_run`, so the run reads FINISHED rc=137, a stop, and not LOST. A run already ended or
-  # LOST is reported and left alone. `--report-only` sends nothing.
+  # `stop-run` stops a detached run, which no TaskStop reaches: TERM to its group (the shim traps end it at the
+  # gate and write its end), then after 5 s KILL to every group at or below its pid. A run that wrote no end
+  # gets `rc=137` on its log, `<log>.rc` and its row, so it reads FINISHED, not LOST. A run already ended or
+  # LOST is left alone; `--report-only` sends nothing.
   poker_verb_stop_run() {
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     SR_FOUND=no
     if run_find "$REPO_REAL" "$SR_ARG"; then run_read; SR_FOUND=yes; fi
-    # A GATE REQUEST, when the operand names no detached run that still runs (wave-36 T11; D8): a request id,
-    # or the name of a holder parked in `gate_ask` or running under an admission.
+    # With no running detached run, the operand may name a gate request: its id, or its holder.
     if [ "$SR_FOUND" = no ] || [ "$RUN_STATE" != RUNNING ]; then
       stop_run_request "$SR_ARG"; _sr_rc=$?
       if [ "$_sr_rc" -eq 2 ]; then
@@ -2269,8 +1407,7 @@ EOF
       say "stop-run $RUN_NAME run=$RUN_ID pid=$RUN_PID — RUNNING; would TERM its process group, then KILL every group below it still alive after 5 s (report-only: nothing was sent)"
       exit 0
     fi
-    # NEVER THIS CALL'S OWN GROUP: whoever runs the verb (a test, close-out, the operator's shell) is
-    # not the run, whatever a pid table says about who started whom.
+    # Never the caller group: whoever runs the verb is not the run.
     SR_SELF="$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')"
     SR_GROUPS="$(run_groups "$RUN_PID")"
     kill -TERM -- "-$RUN_PID" 2>/dev/null || kill -TERM "$RUN_PID" 2>/dev/null
@@ -2303,7 +1440,6 @@ $(run_groups "$RUN_PID")"
       *)
         say "stop-run $RUN_NAME run=$RUN_ID pid=$RUN_PID — stopped ($SR_HOW); the run wrote its own end, rc=$SR_RC" ;;
     esac
-    # THE ACT IS RECORDED: one hand event in the bound run's log, as for a request.
     [ -n "${SR_MACHINE:-}" ] || poker_hand stop-run "$SR_WHY" "run=$RUN_ID" "name=$RUN_NAME" 2>/dev/null || :
     exit 0
   }
