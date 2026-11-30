@@ -52,11 +52,11 @@ poker_additions_judged() {
 
 # born_floor_backing <plan> <repo> <suite> -> BFB_OF (`landing@`, `point@`, `standing@` or `run@<12-hex>`, or
 # `regression`) and rc 0 when a red the machine recorded backs a floor-born marker for <suite>; rc 1 otherwise, with
-# BFB_OWED and BFB_BRANCH set for the refusal. Asked in order: (a0) a red traced to its landing (`line_whole_red`),
-# BFB_ROWS its row; (a) the newest regression proof owes the suite; (a2) the newest point proof owes it, setting
-# BFB_POINT and BFB_ROWS, the rows it follows; (b) the landing record holds an `ev=standing` event for it at a commit on
-# the working branch, newest first; (c) it holds the `ev=verdict row=regression result=red` line a whole run left for it
-# at such a commit. `_bfb_newest` reads the record and the run's log as one.
+# BFB_OWED and BFB_BRANCH set for the refusal. Asked in order: (a0) a red traced to its landing, BFB_ROWS its row; (a)
+# the newest regression proof owes the suite; (a2) the newest point proof owes it, setting BFB_POINT and BFB_ROWS, the
+# rows it follows; (b) the landing record holds an `ev=standing` event for it at a commit on the working branch, newest
+# first; (c) it holds the `ev=verdict row=regression result=red` line a whole run left for it at such a commit.
+# `_bfb_newest` reads the record and the run's log as one.
 born_floor_backing() {
   local plan="$1" repo="$2" suite="$3" rec bh h
   BFB_OF=""; BFB_OWED="$(_proof_last_read "$plan" regression owed)"; BFB_BRANCH="$(plan_working_branch "$plan" 2>/dev/null)"
