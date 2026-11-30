@@ -11,6 +11,7 @@
 #   §DOOR       the landing runs a suite through the project's door, which runs under the runner's one admission.
 #   §RETURNED   a return carries its log and wakes the watch through the tick; a landing is said and wakes nothing.
 #   §WAITING    a landing answered no for a whole run, or held at the publish by one, is named by the tick once.
+#   §PUBLISH    the live-run check reads a 700-request gate store in one pass, with no sed fork per request.
 # The model world of tests/landing-line.prelude.sh; the suite's body and the go file it waits on are synthesized.
 # Usage: bash tests/line-batch.test.sh
 
@@ -217,5 +218,25 @@ expect_contains "(wt6) the tick prints WAITING on the publish, held by that requ
 expect_absent "(wt7) the next tick says it no more" "WAITING T1" "$(lb_tick "$RW")"
 lb_end 52
 expect_true "(wt8) the request ended, the green row publishes" wait_ticks 900 0.1 lb_published "$RW" T1
+
+section "§PUBLISH: the live-run check reads a 700-request gate store in one pass and still finds the one run in the checkout (AC-16.2)"
+# fails-when: _line_live_run reads each request with its own sed, or reads a request that is ended, dead-held or of another tree as live.
+PB="$(ll_world)"; PB_CO="$PB/.worktrees/T1"; mkdir -p "$PB_CO" "$PB/other"; PB_CO="$(cd "$PB_CO" && pwd -P)"; PB_OT="$(cd "$PB/other" && pwd -P)"
+PB_G="$BIONIC_GATE_DIR/requests"; mkdir -p "$PB_G"
+pb_req() {  # <id> <tree> <holder> <admitted> <ended> -> one request file
+  printf 'key=k%s.test.sh\nkind=work\nwho=s:a\ntree=%s\nasked=1\nholder=%s\nadmitted=%s\nended=%s\nrc=0\n' "$1" "$2" "$3" "$4" "$5" > "$PB_G/$1"
+}
+for PB_I in $(seq 100 799); do pb_req "$PB_I" "$PB_CO" - 2 3; done
+PB_SHIM="$WORLD_ROOT/pb-shim"; mkdir -p "$PB_SHIM"; PB_N="$WORLD_ROOT/pb-sed.count"; : > "$PB_N"
+printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/sed "$@"\n' "$PB_N" > "$PB_SHIM/sed"; chmod +x "$PB_SHIM/sed"
+pb_live() { ( PATH="$PB_SHIM:$PATH"; _line_live_run "$PB" "$PB_CO" ); }
+PB_HOLD="$(ll_carrier)"; PB_DEAD="$(ll_dead)"
+pb_req 900 "$PB_OT" "$PB_HOLD" 2 ""; pb_req 901 "$PB_CO" "$PB_DEAD" 2 ""
+PB_NONE="$(pb_live)"; PB_NONE_RC=$?
+expect_eq "(pu1) 700 ended requests, one live in another tree and one dead-held here: nothing holds the checkout" "1|" "$PB_NONE_RC|$PB_NONE"
+pb_req 902 "$PB_CO" "$PB_HOLD" 2 ""
+PB_LIVE="$(pb_live)"; PB_LIVE_RC=$?
+expect_eq "(pu2) …and one admitted, unended request here with a live holder is named" "0|request 902 key=k902.test.sh tree=$PB_CO" "$PB_LIVE_RC|$PB_LIVE"
+expect_true "(pu3) …with fewer than 50 sed starts over both reads" test "$(wc -l < "$PB_N" | tr -d ' ')" -lt 50
 
 finish

@@ -1,6 +1,7 @@
 #!/bin/bash
 # tests/hooks-closed.test.sh — §CLOSED: a hook with no library exits 2 and says so. §OPEN: an advisory hook steps aside.
 # §REPAIR: the Bash wall admits the four repair commands. §STUB-WHOLE: the loader's stub is equal in all fourteen hooks.
+# §NOTHING: given no input, input that is not JSON, or no jq, a wall refuses an engaged session and passes any other.
 # HOME and BIONIC_PLUGINS_DIR are sandboxed so no healing candidate exists.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -96,5 +97,47 @@ expect_eq "bash-walls, loader alone: the verbose refusal names four commands" 4 
 while IFS= read -r c; do expect_eq "…and '$c', as named, passes" 0 "$(bw "$S/lo/hooks/bash-walls.sh" "$c")"; done <<EOF
 $NAMED
 EOF
+
+section "NOTHING"
+# The session id comes from the environment alone; `hn` is engaged in $S/eng, `hc` is not.
+mkdir -p "$S/eng/.bionic/tmp" "$S/nj"; : > "$S/eng/.bionic/tmp/engaged-hn.state"
+# A PATH of every system program but jq, since /usr/bin holds jq on this platform.
+ln -s /bin/* "$S/nj/" 2>/dev/null; ln -s /usr/bin/* "$S/nj/" 2>/dev/null; rm -f "$S/nj/jq"
+expect_false "the PATH without jq finds no jq" env PATH="$S/nj" /bin/bash -c 'command -v jq'
+expect_true "…and finds git" env PATH="$S/nj" /bin/bash -c 'command -v git'
+hn() {  # <hook> <sid> <payload> [PATH] -> exit status; stderr in $S/err
+  printf '%s' "$3" | (cd "$S/eng" && env HOME="$S/home" BIONIC_PLUGINS_DIR="$S/plugins" CLAUDE_PROJECT_DIR= \
+    CLAUDE_CODE_SESSION_ID="$2" PATH="${4:-$PATH}" /bin/bash "$BIONIC_HOOKS_DIR/$1.sh" >/dev/null 2>"$S/err"); echo $?
+}
+while read -r h ev tool; do
+  for p in '' 'not json {'; do
+    expect_eq "$h, engaged, payload '$p': exit 2" 2 "$(hn "$h" hn "$p")"
+    expect_contains "$h, engaged, payload '$p': it says it had nothing to read" "nothing to read" "$(cat "$S/err")"
+    expect_eq "$h, unengaged, payload '$p': exit 0" 0 "$(hn "$h" hc "$p")"
+    expect_eq "…in silence" "" "$(cat "$S/err")"
+  done
+  for sid in hn hc; do
+    p="$(jq -nc --arg s "$sid" --arg d "$S/eng" --arg e "$ev" --arg t "$tool" '{session_id:$s,cwd:$d,hook_event_name:$e,
+      tool_name:$t,tool_input:{command:"git push origin main",file_path:"\($d)/x.md",prompt:"x"},stop_hook_active:false}')"
+    if [ "$sid" = hn ]; then
+      expect_eq "$h, engaged, no jq: exit 2" 2 "$(hn "$h" "$sid" "$p" "$S/nj")"
+      expect_contains "$h, engaged, no jq: it names jq" "jq" "$(cat "$S/err")"
+    else
+      expect_eq "$h, unengaged, no jq: exit 0" 0 "$(hn "$h" "$sid" "$p" "$S/nj")"
+      expect_eq "…in silence" "" "$(cat "$S/err")"
+    fi
+  done
+done <<'EOF'
+bash-walls PreToolUse Bash
+stop Stop -
+dispatch-preflight PreToolUse Agent
+canonical-sdlc-governing-skill PreToolUse Write
+EOF
+p="{\"session_id\":\"hn\",\"cwd\":\"$S/eng\",\"tool_input\":{\"command\":\"git push origin main\"}}"
+expect_eq "bash-walls, no jq, no session in the environment, run outside the project: the payload's engaged session is refused" 2 \
+  "$(printf '%s' "$p" | (cd "$S" && env HOME="$S/home" BIONIC_PLUGINS_DIR="$S/plugins" CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID= \
+    PATH="$S/nj" /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" >/dev/null 2>&1); echo $?)"
+expect_eq "stop, engaged, no jq, a re-entered stop: the turn ends" 0 \
+  "$(hn stop hn '{"session_id":"hn","hook_event_name":"Stop","stop_hook_active":true}' "$S/nj")"
 
 finish
