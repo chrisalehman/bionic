@@ -123,6 +123,14 @@ _log_copy_put() {
   return "$rc"
 }
 
+# _log_same <file> <file> -> 0 when both hold the same bytes, read with builtins as a read asks it on every call; a NUL
+# in either reads as a difference, since the read stops there.
+_log_same() {
+  local a b
+  [ -f "$1" ] && [ -f "$2" ] || return 1
+  ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" && [ "$a" = "$b" ]
+}
+
 # log_mend <log> -> 0, LOG_READ the file its reader reads. A log that is not its copy byte for byte is made the copy
 # again under the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
 # `what=log-mend added=<n> missing=<n>` hand line is written. While it cannot be mended LOG_READ is the copy.
@@ -131,7 +139,7 @@ log_mend() {
   LOG_READ="$1"
   _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ] || return 0
   log="$_LC_LOG" copy="$_LC_COPY"
-  { [ -s "$copy" ] || [ -e "$log" ]; } && ! cmp -s "$copy" "$log" || return 0
+  { [ -s "$copy" ] || [ -e "$log" ]; } && ! _log_same "$copy" "$log" || return 0
   LOG_READ="$copy"; [ ! -f "$log" ] || src="$log"
   _slots_lock "$_LC_HOME" || return 0
   while :; do
