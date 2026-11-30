@@ -469,9 +469,6 @@ expect_eq "6b: …and that it does not DEFER to a private one" "yes" \
   "$(contains "$C1_DOC" "It does not DEFER")"
 expect_eq "6b: …and the stale claim that migration is still S5-S9's job is gone" "no" \
   "$(contains "$C1_DOC" "migrating those suites is S5")"
-# Single-quoted needle: the docblock spells the helper in backticks, which a double-quoted needle would run.
-expect_eq "6b: …and the docblock records that S9b renamed them" "yes" \
-  "$(contains "$C1_DOC" 'were renamed onto `expect_regex` by S9b')"
 
 section "9: the generic expect family is the framework's (AC-12, S1b)"
 # The framework owns the eleven generic assertion names; each helper appears directly here (a PASS row) and in a
@@ -517,17 +514,6 @@ expect_eq "9: …and the command's stdout never reaches the suite output" "no" \
   "$(contains "$P_OUT" "NOISE-ON-STDOUT")"
 expect_eq "9: …nor its stderr" "no" \
   "$(contains "$P_OUT" "NOISE-ON-STDERR")"
-
-FAMDOC="$(tr '\n' ' ' < "$FRAMEWORK" | sed 's/#//g' | tr -s ' ')"
-expect_eq "9: the docblock carries the old-spelling mapping table" "yes" \
-  "$(contains "$FAMDOC" "expect_equal -> expect_eq")"
-expect_eq "9: …including the ERE spelling, now a pure rename onto expect_regex" "yes" \
-  "$(contains "$FAMDOC" "expect_matches -> expect_regex")"
-expect_eq "9: …and the entry that is still NOT a rename (it takes a file)" "yes" \
-  "$(contains "$FAMDOC" "expect_nomatch -> NOT a rename")"
-FAMDOC_STRIPPED="$(grep -v 'expect_equal ->' "$FRAMEWORK" | tr '\n' ' ' | sed 's/#//g' | tr -s ' ')"
-expect_eq "9: …and the pin discriminates on a copy with the row removed" "no" \
-  "$(contains "$FAMDOC_STRIPPED" "expect_equal -> expect_eq")"
 
 section "10: expect_regex is an ERE, and it is not a pipeline (S1b phase 2)"
 

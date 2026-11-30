@@ -571,7 +571,7 @@ _rm_strip_marker_block() {  # <file> <start-line> <end-line> [keep]
   return 0
 }
 
-# The lines of <rc> that mention <what> and stay, named by number: bionic lines whose removal
+# The lines of <rc> that mention <what> and stay, by number: bionic's lines whose removal
 # would change the user code or could not be checked (bound), and lines bionic did not write
 # (theirs). rc 1 when there is none.
 _rm_rc_lines_left() {  # <rc> <scan> <what it mentions>
@@ -663,7 +663,7 @@ _rm_legacy_alias_not_ours() {  # <rc>
   _rm_rc_lines_left "$1" "$(bionic_legacy_alias_lines "$1")" "the retired alias"
 }
 
-# rc 0 when the alias block or bionic line is there and the rc is read-only.
+# rc 0 when the alias block or bionic's line is there and the rc is read-only.
 _rm_legacy_alias_read_only() {  # <rc>
   local target
   [ -f "$1" ] || return 1
