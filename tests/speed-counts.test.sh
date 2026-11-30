@@ -1170,4 +1170,18 @@ else
     "$([ -z "${SC_BUILT##* n*}" ] && [ -x "$SH_BASH" ] && echo ok || echo "skipped: built='$SC_BUILT' bash='$SH_BASH'")"
 fi
 
+section "§WATCHER: the tick reads the log as often under a run the watcher's pass started as by hand"
+# fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries, so
+# the tick inherits the pass's facts file and asks whether the request is open once more (WR-1); the plant inert (WR-2).
+SX_F="$TMPROOT/watcher.facts"; : > "$SX_F"
+SX_IN="$(BIONIC_WATCH_FACTS="$SX_F" bash -c '. "$1/suite.sh" && _bionic_suite_env "" "$2" && printf %s "${BIONIC_WATCH_FACTS-}"' _ "$SC_LIB" "$TMPROOT")"
+SX_OUT="$SC_OUT"; SC_OUT="$TMPROOT/watcher"; mkdir -p "$SC_OUT"
+BIONIC_WATCH_FACTS="$SX_IN" sc_run n tick on; SX_SCRUBBED="$(sc_count n tick log)"
+BIONIC_WATCH_FACTS="$SX_F" sc_run n tick on; SX_BARE="$(sc_count n tick log)"
+SC_OUT="$SX_OUT"; SX_CLEAN="$(sc_count n tick log)"
+expect_eq "WR-1 under what the suite's scrub passes of a watcher's facts file the tick reads the log whole $SX_CLEAN times, as clean" \
+  "$SX_CLEAN" "$SX_SCRUBBED"
+expect_eq "WR-2 beside it, handed the file itself, the tick reads it more ($SX_BARE; the plant proved)" 1 \
+  "$([ "$SX_BARE" -gt "$SX_CLEAN" ] && echo 1 || echo 0)"
+
 finish

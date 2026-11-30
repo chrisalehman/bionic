@@ -128,10 +128,10 @@ _suite_load() {  # rc 0 once the plugin's suite primitive (lib/suite.sh, wave-33
   [ "$_SUITE_LOADED" = yes ]
 }
 # _scrub_env — sets _SCRUB_ENV, `env` with one `-u` per name of lib/suite.sh's BIONIC_SUITE_SCRUB; a tree with no copy of that library
-# is scrubbed of the same four names, spelt here once more for it.
+# is scrubbed of the same names, spelt here once more for it.
 _SCRUB_ENV=()
 _scrub_env() {
-  local _n _names="BIONIC_GATE_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD"
+  local _n _names="BIONIC_GATE_DIR CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK"
   ! _suite_load || _names="$BIONIC_SUITE_SCRUB"
   _SCRUB_ENV=(env)
   for _n in $_names; do _SCRUB_ENV+=(-u "$_n"); done

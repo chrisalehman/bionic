@@ -5,8 +5,9 @@
 #                                 default, no inherited descriptor (one held open keeps a harness waiting);
 #                                 DETACH_PID from <log>.pid; rc 1 when none came within ten seconds
 
-# Not inherited: the hook's own roots, which would mislead a project's commands, and the starter's held reads.
-DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD"
+# Not inherited: the hook's roots (they mislead a project's commands), the starter's held reads, the watcher's
+# files (a tick answers them).
+DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK"
 DETACH_PID=""
 
 detach_able() { command -v perl >/dev/null 2>&1; }

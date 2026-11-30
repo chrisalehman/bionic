@@ -754,17 +754,17 @@ expect_eq "AF.5 a real ask is admitted (rc 0), and the request it filed is held 
 # SCRUB-SET: the library holds the names a suite does not inherit; the runner spells them once more for a tree without it.
 SS_HOME="$(env bash -c '. "$1" 2>/dev/null; printf "%s" "$BIONIC_SUITE_SCRUB"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh")"
 SS_DOOR="$(sed -n 's/^  local _n _names="\([^"]*\)"$/\1/p' "$REPO_ROOT/tests/run.sh")"
-expect_regex "SS.1 the library names the set: four names, blank-separated" '^[A-Z_]+( [A-Z_]+){3}$' "$SS_HOME"
+expect_regex "SS.1 the library names the set: names, blank-separated" '^[A-Z_]+( [A-Z_]+)+$' "$SS_HOME"
 expect_eq "SS.2 the runner's own spelling is the library's list, byte for byte" "$SS_HOME" "$SS_DOOR"
 mkdir -p "$WORLD_ROOT/ss"
 printf '%s\n' 'for n in "$@"; do printf "%s=%s " "$n" "${!n-unset}"; done' > "$WORLD_ROOT/ss/ss.test.sh"
-SS_ENV="BIONIC_GATE_DIR=a CLAUDE_PROJECT_DIR=b CLAUDE_PLUGIN_ROOT=c BIONIC_HELD=d"
+SS_ENV="BIONIC_GATE_DIR=a CLAUDE_PROJECT_DIR=b CLAUDE_PLUGIN_ROOT=c BIONIC_HELD=d BIONIC_WATCH_FACTS=e BIONIC_WATCH_PR=f BIONIC_WATCH_TOLD=g BIONIC_WATCH_LOOK=h"
 # shellcheck disable=SC2086
 SS_BARE="$(cd "$WORLD_ROOT/ss" && env $SS_ENV bash ss.test.sh $SS_HOME)"
 # shellcheck disable=SC2086
 SS_SEEN="$(env $SS_ENV bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh $SS_HOME 2>&1)"
-expect_eq "SS.3 bare, a suite sees every name of the list set; started through the library, unset" \
-  "BIONIC_GATE_DIR=a CLAUDE_PROJECT_DIR=b CLAUDE_PLUGIN_ROOT=c BIONIC_HELD=d |BIONIC_GATE_DIR=unset CLAUDE_PROJECT_DIR=unset CLAUDE_PLUGIN_ROOT=unset BIONIC_HELD=unset " \
+expect_eq "SS.3 bare, a suite sees every name of the list set, the watcher's four files among them; started through the library, unset" \
+  "BIONIC_GATE_DIR=a CLAUDE_PROJECT_DIR=b CLAUDE_PLUGIN_ROOT=c BIONIC_HELD=d BIONIC_WATCH_FACTS=e BIONIC_WATCH_PR=f BIONIC_WATCH_TOLD=g BIONIC_WATCH_LOOK=h |BIONIC_GATE_DIR=unset CLAUDE_PROJECT_DIR=unset CLAUDE_PLUGIN_ROOT=unset BIONIC_HELD=unset BIONIC_WATCH_FACTS=unset BIONIC_WATCH_PR=unset BIONIC_WATCH_TOLD=unset BIONIC_WATCH_LOOK=unset " \
   "$SS_BARE|$SS_SEEN"
 
 section "§RESUME-KIND — the gate ends what it cannot resume (wave-36 T11; D8, AC-2.1; C2, C3)"
