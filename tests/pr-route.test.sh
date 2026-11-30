@@ -36,7 +36,7 @@
 #             the person's ask, leaves no tag made, and the close made again once the push can be delivers.
 #   §WALL    publish is the orchestrator's: the Bash wall reads it as one of the verbs a writer may not call.
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
-# Fixture fidelity: each case copies one door fixture (tests/lib/door.sh) whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
+# Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
 # Usage: bash tests/pr-route.test.sh
 
 set -uo pipefail
@@ -49,7 +49,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 PRR_URL1="https://example.invalid/pull/1"
-PRR_BASE="$(door_world "$WORLD_ROOT/base")"; PRR_BASE="${PRR_BASE% *}"
+PRR_BASE="$(door_get)";PRR_BASE="${PRR_BASE% *}"
 awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$PRR_BASE/$DOOR_PLAN_REL" > "$PRR_BASE/p.n" \
   && mv "$PRR_BASE/p.n" "$PRR_BASE/$DOOR_PLAN_REL"
 printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/said.sh" \
@@ -58,11 +58,21 @@ printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/sai
 printf '## Summary\n\nThe fixture'"'"'s one change.\n\n## What changed\n\n- said.sh answers.\n\n## Upgrade notes\n\nNone.\n' \
   > "$PRR_BASE/.bionic/docs/record/wave-x/pr-summary.md"
 
-# prr_case <name> -> a copy of the fixture under WORLD_ROOT/<name>; sets R, B (bare remote), HD (host dir), P (plan), L (run's log)
+# prr_set <base> <dir> -> <dir>/project a copy of <base>, <dir>/project.git its bare remote, <dir>/h the stand-in host: built once
+# for every case that starts from <base>; PRR_GHREST the PATH entries holding no gh that follow the host's.
+prr_set() {
+  local r
+  mkdir -p "$2" && r="$(door_copy "$1" "$2/project")" && rh_remote "${r% *}" "$2/project.git" && rh_host "$2/h" \
+    && PRR_GHREST="${RH_GHPATH#"$(cd "$2" && pwd -P)/h/bin"}"
+}
+PRR_SET="$WORLD_ROOT/set"; prr_set "$PRR_BASE" "$PRR_SET"
+# prr_case <name> -> a copy of PRR_SET under WORLD_ROOT/<name>, its remote and host its own; sets R, B (bare remote),
+# HD (host dir), P (plan), L (run's log)
 prr_case() {
-  R="$(door_copy "$PRR_BASE" "$WORLD_ROOT/$1")"; R="${R% *}"; B="$WORLD_ROOT/$1.git"; HD="$WORLD_ROOT/$1-host"
+  door_relocate "$PRR_SET" "$WORLD_ROOT/$1" || return 1
+  R="$(cd "$WORLD_ROOT/$1" && pwd -P)/project"; B="$R.git"; HD="${R%/project}/h"; RH_GHPATH="$HD/bin$PRR_GHREST"
   P="$R/$DOOR_PLAN_REL"; L="$R/.bionic/docs/record/wave-x/run.log"
-  rh_remote "$R" "$B" && rh_host "$HD"
+  bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
 prr_approve() {  # <head> -> the release approved at <head>, as the approve verb records it
@@ -83,7 +93,7 @@ prr_seen() {
 prr_main() { git -C "$R" rev-parse --verify -q refs/heads/main; }
 prr_origin() { git -C "$R" rev-parse --verify -q refs/remotes/origin/main; }
 prr_close() {
-  door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/$(basename "$R")-home" BIONIC_CLAUDE_HOME="$WORLD_ROOT/$(basename "$R")-home/.claude" \
+  door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" \
     bash "$R/payload/scripts/close-out.sh" "$P" "$1"
 }
 prr_landed() { /usr/bin/grep -c '|ev=published|row=T3|' "$L" 2>/dev/null | tr -d ' '; }
@@ -205,7 +215,7 @@ expect_eq "BD-1 pr-facts exits 0 and prints the four fact sections, in order" "0
   "$DOOR_RC|$(printf '%s\n' "$BD_FACTS" | sed -n 's/^## //p' | paste -sd'|' -)"
 prr_publish
 expect_eq "BD-2 publish exits 0, its request titled <project> <release>: <the plan's title>" \
-  "0|body $DOOR_VERSION: door fixture plan (tests/lib/door.sh)" "$DOOR_RC|$(cat "$HD/bin/gh.title" 2>/dev/null)"
+  "0|$(basename "$R") $DOOR_VERSION: door fixture plan (tests/lib/door.sh)" "$DOOR_RC|$(cat "$HD/bin/gh.title" 2>/dev/null)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "BD-3 …its body the seven headings in order, no commit subject in it, and its tail what pr-facts printed" \
   "Summary|What changed|Upgrade notes|Testing|Review|Known limits|Decision records|0|yes" \
@@ -361,7 +371,8 @@ PRR_BASE8="$(door_copy "$PRR_BASE" "$WORLD_ROOT/base8")"; PRR_BASE8="${PRR_BASE8
 awk '{ print } /^\| T2 \|/ { print "| T3 | 8 | integrate | the pull request | T1, T2 | 10 | REQ-1 | — | — |" }' "$PRR_BASE8/$DOOR_PLAN_REL" > "$PRR_BASE8/p.n" \
   && mv "$PRR_BASE8/p.n" "$PRR_BASE8/$DOOR_PLAN_REL"
 printf 'run/v1|ev=step|n=%s|at=2026-10-04T01:0%s:00Z\n' 5 1 6 2 7 3 8 4 >> "$PRR_BASE8/.bionic/docs/record/wave-x/run.log"
-prr_case8() { local b="$PRR_BASE"; PRR_BASE="$PRR_BASE8"; prr_case "$1"; PRR_BASE="$b"; }
+PRR_SET8="$WORLD_ROOT/set8"; prr_set "$PRR_BASE8" "$PRR_SET8"
+prr_case8() { local s="$PRR_SET"; PRR_SET="$PRR_SET8"; prr_case "$1"; PRR_SET="$s"; }
 
 prr_case8 only-open
 OO_MAIN="$(prr_main)"; prr_approve "$(prr_head)"; prr_publish
@@ -448,7 +459,7 @@ prr_watch_world() {  # <name> [bare] -> §OPEN-ONLY's fixture armed and publishe
   [ "${2:-}" = bare ] || prr_owed
 }
 prr_pass() {
-  door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/$(basename "$R")-home" BIONIC_CLAUDE_HOME="$WORLD_ROOT/$(basename "$R")-home/.claude" "$@" \
+  door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" "$@" \
     bash -c 'bash "$1" tick --watch 2>/dev/null; echo "rc=$?"' _ "$DOOR_POKER"
   PASS_RC="$(printf '%s\n' "$DOOR_OUT" | sed -n '$s/^rc=//p')"; PASS_OUT="$(printf '%s\n' "$DOOR_OUT" | sed '$d')"
 }

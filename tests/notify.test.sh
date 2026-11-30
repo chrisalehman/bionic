@@ -369,7 +369,7 @@ export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
 CO_SIDA="nt-closeout-session-a1a1a1a1"
 channel_on "$SB_HOME/.claude"
 
-PD="$(mk_fixture nt-deliver)"; advance_to "$PD" 8
+PD="$(co_fixture nt-deliver)"; advance_to "$PD" 8
 : > "$NT_CALLS"
 run_close_as "$CO_SIDA" "$PD" check
 expect_eq "D1 precondition: check reaches the end (exit 0) and sends nothing" "0:0" "$CO_RC:$(nt_calls)"
@@ -387,7 +387,7 @@ expect_eq "D4a …and sends nothing more" "1" "$(nt_calls)"
 
 : > "$NT_CALLS"
 channel_off "$SB_HOME/.claude"
-PN="$(mk_fixture nt-nochannel)"; advance_to "$PN" 8
+PN="$(co_fixture nt-nochannel)"; advance_to "$PN" 8
 run_close_as "$CO_SIDA" "$PN" run
 expect_eq "D5 AC-2.5 with no channel the close still delivers (exit 0)" "0" "$CO_RC"
 expect_contains "D5a …to the same delivered line" "step9: delivered:" "$CO_OUT"
@@ -397,7 +397,7 @@ expect_eq "D5c …and leaves nothing under .bionic/tmp (no ledger written for a 
 
 channel_on "$SB_HOME/.claude"
 export NT_CURL_RC=7
-PF="$(mk_fixture nt-failing)"; advance_to "$PF" 8
+PF="$(co_fixture nt-failing)"; advance_to "$PF" 8
 run_close_as "$CO_SIDA" "$PF" run
 expect_eq "D6 AC-2.5 a delivery send that fails does not fail the close (exit 0)" "0" "$CO_RC"
 expect_contains "D6a …and the delivered line is printed" "step9: delivered:" "$CO_OUT"
@@ -407,7 +407,7 @@ export NT_CURL_RC=0
 # THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER: close-out's tmp wipe keeps a running neighbour's open items and removes a dead one's.
 channel_off "$SB_HOME/.claude"
 CO_SIDB="nt-closeout-session-b2b2b2b2"; CO_SIDD="nt-closeout-session-d4d4d4d4"
-PW="$(mk_fixture nt-wipe)"; advance_to "$PW" 8
+PW="$(co_fixture nt-wipe)"; advance_to "$PW" 8
 plant_tmp_session "$PW" "$CO_SIDA"
 for _s in "$CO_SIDA" "$CO_SIDB" "$CO_SIDD"; do
   OWED_ROOT="$PW" OWED_SID="$_s" bash -c '. "$1/owed.sh" && owed_open approve:release "approval: release" "Approve release?"' _ "$NT_LIB"

@@ -30,7 +30,7 @@ fi
 
 section "§TRUE: the sheet of the stop-rule state reads true to the person who accepts the release on it"
 rt_true_state stop-rule
-RT_ROOT="$WORLD_ROOT/stop-rule/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
+RT_ROOT="$RT_DIR/project"; RT_PLAN="$RT_ROOT/$DOOR_PLAN_REL"
 if [ -f "$RT_PLAN" ]; then
   rt_poker sitrep "$RT_PLAN"
   expect_eq "TR-5b stop-rule: T1, landed, says when" "yes" \
