@@ -720,6 +720,12 @@ for e10_path in skill typed; do
     "$H16" "$(e10_argv "$(e10_cmd)" | sed -n 5p)"
 done
 
+# (e) A docs-root spelling is read as resume reads it: the file is the one under the docs root.
+e10_sid
+e10_fire "$HOOK" "$S" "$(e10_skill "$S" "$R16" "record/handoffs/2026-11-19-wave-01.md")"
+expect_eq "E10e a docs-root spelling of the handoff yields the command, with the file as resume reads it" \
+  "$H16" "$(e10_argv "$(e10_cmd)" | sed -n 5p)"
+
 E10_PLUG="$SANDBOX/plug in/bionic"
 mkdir -p "$E10_PLUG/hooks.real" "$E10_PLUG/scripts/lib"; ln -s hooks.real "$E10_PLUG/hooks"
 cp "$REPO_ROOT"/payload/scripts/lib/*.sh "$E10_PLUG/scripts/lib/"

@@ -1337,7 +1337,7 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   v="answered from the run's workspace"
   [ -z "$root" ] || [ "$(config_value "$root" permission-answers "")" != false ] || v=off
   _card_cfg_row 4 permissions "$v" 14
-  if bionic_need owed.sh owed_unheard && ! owed_unheard >/dev/null; then v=declared; else v="${OWED_UNHEARD:-none}"; fi
+  if bionic_need owed.sh owed_unheard && v="$(owed_unheard)"; then v="${v#notify: }"; elif [ -n "${OWED_UNHEARD:-}" ]; then v=declared; else v=none; fi
   _card_cfg_row 4 notify "$v" 14
   # A role model_plan does not name shows its role file's model.
   printf '\n  Models\n'

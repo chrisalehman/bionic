@@ -422,6 +422,9 @@ CLAUDE_CONFIG_DIR="$NL_CFG" whole_card step0 "$REQ_FIX"
 expect_regex "NL2: the channel file there: the same row reads declared" '^    notify +declared$' "$(nl_row "$WC_OUT")"
 expect_eq "NL3: one notify row on each card" "1|1" \
   "$(printf '%s\n' "$NL_NONE" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -cE '^    notify ' | tr -d ' ')"
+BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$NL_CFG" whole_card step0 "$REQ_FIX"
+expect_regex "NL4: the channel file there, sends off: the row says sends are silenced" \
+  '^    notify +off — sends are silenced' "$(nl_row "$WC_OUT")"
 
 printf 'REQ-1\tthe first requirement\t2\t%s\nREQ-2\tthe second requirement\t1\t%s\n' \
   "The fixture does the first thing, so the card has a sentence to draw under its row." \
