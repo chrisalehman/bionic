@@ -1,17 +1,6 @@
 #!/bin/bash
-# Tests for the claude() line bionic's setup writes into the shell rc. §PROXY.
-#
-# THE FACT UNDER TEST. A session started inside a bionic checkout runs the checkout: the rc line adds
-# `--plugin-dir <root>/payload` when the cwd is inside a git checkout whose payload/.claude-plugin/
-# plugin.json names bionic, from any directory of it, and adds nothing anywhere else. It keeps
-# `--allow-dangerously-skip-permissions`, and calls the binary through `command claude`.
-#
-# DRIVEN, NOT READ. The line is written by setup.sh itself into a sandbox HOME, then an interactive
-# zsh and an interactive bash read that rc and type `claude`; a stub `claude` on PATH records the
-# argv it was handed, one argument per line. A stub `git` logs each call, so the cost is pinned too:
-# a shell starting reads the function and runs nothing, a `claude` call runs git once.
-#
-# Usage: bash tests/setup.test.sh
+# The claude() line setup writes into the shell rc (§PROXY): it adds `--plugin-dir <root>/payload` inside a bionic
+# checkout and nothing elsewhere. Driven in zsh and bash against stubs for `claude` (records argv) and `git` (logs calls).
 
 set -uo pipefail
 
@@ -29,14 +18,12 @@ REAL_GIT="$(command -v git)" || { echo "setup: git absent — suite cannot run";
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
 
-# The stubs: `claude` records its argv; `git` logs its call and runs the real one.
 STUB="$TMP/stub"; mkdir -p "$STUB"
 ARGV="$TMP/argv"; GITLOG="$TMP/git.log"
 printf '#!/bin/sh\n: > "%s"\nfor a in "$@"; do printf "%%s\\n" "$a" >> "%s"; done\n' "$ARGV" "$ARGV" > "$STUB/claude"
 printf '#!/bin/sh\necho "git $*" >> "%s"\nexec "%s" "$@"\n' "$GITLOG" "$REAL_GIT" > "$STUB/git"
 chmod +x "$STUB/claude" "$STUB/git"
 
-# A bionic checkout, with a deep directory in it; a checkout of something else; a repo with no payload.
 CO="$TMP/bionic-co"; mkdir -p "$CO/payload/.claude-plugin" "$CO/deep/er"
 printf '{\n  "name": "bionic",\n  "version": "9.9.9"\n}\n' > "$CO/payload/.claude-plugin/plugin.json"
 OTHER="$TMP/other-co"; mkdir -p "$OTHER/payload/.claude-plugin"
@@ -48,12 +35,10 @@ for r in "$CO" "$OTHER" "$BARE"; do
     && "$REAL_GIT" -C "$r" -c user.email=t@t -c user.name=t commit -qm fixture
 done
 
-setup_run() {  # <sandbox> <shell path>
+setup_run() {
   printf 'y\n' | HOME="$1" ZDOTDIR="$1" SHELL="$2" PATH="$STUB:$PATH" BIONIC_CLAUDE_HOME="$1/.claude" \
     bash "$SETUP_SH" --only claude-proxy 2>&1
 }
-# type_claude <sandbox> <zsh|bash> <dir> [args...] — an interactive shell of that kind reads the
-# sandbox's rc, cds to <dir>, and types `claude <args>`. The argv file is what the binary was handed.
 type_claude() {
   local sb="$1" sh="$2" dir="$3"; shift 3
   rm -f "$ARGV"
@@ -110,8 +95,7 @@ SB_ASK="$TMP/sb-ask"; mkdir -p "$SB_ASK/.claude"
 ASK_OUT="$(printf 'n\n' | HOME="$SB_ASK" ZDOTDIR="$SB_ASK" SHELL=/bin/zsh PATH="$STUB:$PATH" BIONIC_CLAUDE_HOME="$SB_ASK/.claude" \
   bash "$SETUP_SH" --only claude-proxy 2>&1)"
 expect_contains "P15 the question is asked (the rows below read a real page)" "[y/N]" "$ASK_OUT"
-# The lines that name the rc carry the sandbox's own temp path, whatever its length; every other
-# line — the seven body lines and the two reasons among them — is bionic's text and fits.
+# Lines naming the rc carry the sandbox's temp path, so they are skipped from the width check.
 ASK_WIDE=""; ASK_N=0
 while IFS= read -r l; do
   case "$l" in *"$SB_ASK"*) continue ;; esac
@@ -133,27 +117,24 @@ expect_eq "P14 …and the rewritten block launches the checkout" \
   "$(printf '%s\n' --allow-dangerously-skip-permissions --plugin-dir "$CO/payload" one)" "$(type_claude "$SB_OLD" zsh "$CO" one)"
 
 section "PRINCIPLES — the span setup writes carries the comment rule"
-# A fresh home, a yes, and the user's CLAUDE.md is read back: the span holds the rule's own words.
 SB_PR="$TMP/sb-principles"; mkdir -p "$SB_PR/.claude"
 PR_OUT="$(printf 'y\n' | HOME="$SB_PR" ZDOTDIR="$SB_PR" SHELL=/bin/zsh PATH="$STUB:$PATH" BIONIC_CLAUDE_HOME="$SB_PR/.claude" \
   bash "$SETUP_SH" --only working-principles 2>&1)"
 PR_FILE="$(cat "$SB_PR/.claude/CLAUDE.md" 2>/dev/null)"
 expect_contains "R1 setup wrote the principles span (the file was read)" "bionic:principles:start" "$PR_FILE"
 expect_contains "R3 …including what a comment never names" "never names a wave" "$PR_FILE"
-# The page folds the text at 94 columns, so a phrase can break across two lines: read it unfolded.
 PR_FLAT="$(printf '%s' "$PR_OUT" | tr '\n' ' ' | tr -s ' ')"
 expect_contains "R4 the consent screen shows the rule before the question (the page was read)" "never names a wave" "$PR_FLAT"
 
 section "PRINCIPLES — setup writes the rendered block between the markers and touches no byte outside them"
 # fails-when: the installed block differs from the rendered file's, or a byte outside the markers changes.
-# The home holds the user's own CLAUDE.md, ending in a blank line: the shape a strip or a write gets wrong by a byte.
+# The user's CLAUDE.md ends in a blank line: the shape a strip or a write gets wrong by a byte.
 SB_PB="$TMP/sb-principles-bytes"; mkdir -p "$SB_PB/.claude"
 printf '%s\n' '# My own notes' '' '- prefer small commits' '' > "$SB_PB/.claude/CLAUDE.md"
 cp "$SB_PB/.claude/CLAUDE.md" "$TMP/pb-planted.md"
 printf 'y\n' | HOME="$SB_PB" ZDOTDIR="$SB_PB" SHELL=/bin/zsh PATH="$STUB:$PATH" BIONIC_CLAUDE_HOME="$SB_PB/.claude" \
   bash "$SETUP_SH" --only working-principles >/dev/null 2>&1
-# The rendered file's own span, start marker to end marker, and the same span read out of the installed file.
-pb_span() {  # <file> -> the lines from the start marker to the end marker, markers included
+pb_span() {
   local line inside=0
   while IFS= read -r line || [ -n "$line" ]; do
     [ "$line" = "<!-- bionic:principles:start -->" ] && inside=1
@@ -161,7 +142,7 @@ pb_span() {  # <file> -> the lines from the start marker to the end marker, mark
     [ "$line" = "<!-- bionic:principles:end -->" ] && inside=0
   done < "$1"
 }
-pb_outside() {  # <file> -> every line outside the span
+pb_outside() {
   local line inside=0
   while IFS= read -r line || [ -n "$line" ]; do
     [ "$line" = "<!-- bionic:principles:start -->" ] && inside=1

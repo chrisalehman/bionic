@@ -1,14 +1,6 @@
 #!/bin/bash
-# tests/session.test.sh — payload/scripts/lib/session.sh.
-#
-# WHAT THIS SUITE OWNS. The one library function `session_id`: the
-# environment value (`$CLAUDE_CODE_SESSION_ID`) is primary, a payload sid
-# passed as `$1` is a witness only. Agreement between the two is silent;
-# divergence prints exactly one stderr line naming both values and still
-# returns the env value; an unset env falls back to the payload with its own
-# one-line notice; both absent is a hard failure (exit 1, one stderr line).
-#
-# Usage: bash tests/session.test.sh
+# tests/session.test.sh — payload/scripts/lib/session.sh `session_id`: the env value is primary, a payload sid is a
+# witness; divergence prints one stderr line, env unset falls back with a notice, both absent exits 1.
 
 set -uo pipefail
 
@@ -17,9 +9,6 @@ set -uo pipefail
 
 SESSION_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/session.sh"
 
-# Call session_id in a scrubbed environment.
-#   session_call <env-sid|__UNSET__> <payload-sid>
-# Sets SC_STDOUT, SC_STDERR, SC_STATUS.
 session_call() {
   local envsid="$1" paysid="$2"
   local out_f err_f
