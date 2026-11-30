@@ -1194,8 +1194,7 @@ co_reviews_text() {
 
 continuation_template() {
   local sha tasks regress reviews inherited acts head resume ws line at ev whole_text
-  # The integration branch at the merge this close read; the local branch only when no merge was read (a parked run).
-  sha="$(git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-$INTEGRATION}" 2>/dev/null)"
+  sha="$(co_shipped_sha "$INTEGRATION")"
   acts="$(co_hand_acts_section)"
   inherited="$(co_inherited_section)" \
     || _co_refuse "the run's facts cannot be read, so the inherited debt it carries is not known; run close-out again"
@@ -1403,16 +1402,18 @@ epic_row_missing() {
 }
 # co_epic_branch -> the integration branch, or a parked run's working branch
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
+# co_shipped_sha [branch] -> the short commit this close shipped: the merge it read, else the branch's own head (the epic branch when none is named).
+co_shipped_sha() { git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-${1:-$(co_epic_branch)}}" 2>/dev/null; }
 
 epic_row() {
   local spec sha adrs missing
   spec="$(plan_frontmatter_get "$PLAN" "spec")"
   spec="${spec##*/}"
   [ -n "$spec" ] || spec="$WAVE_SLUG.spec.md"
-  # The SHA is the epic branch's head, the version cell `release:` or `—`; a missing source refuses before any act.
+  # The SHA is the merge this close read, else the epic branch's head; the version cell is `release:` or `—`. A missing source refuses before any act.
   missing="$(epic_row_missing)"
   [ -z "$missing" ] || _co_refuse "$missing"
-  sha="$(git -C "$ROOT" rev-parse --short "$(co_epic_branch)" 2>/dev/null)"
+  sha="$(co_shipped_sha)"
   adrs="$(epic_adrs_cell)"
   # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>`.
   printf '| %s | %s | `%s` | `%s`, `.requirements.md` | %s | %s%s, %s @ %s |\n' \
