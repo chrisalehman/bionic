@@ -78,6 +78,8 @@
 #                        variable or a helper's argument, is refused by file and line; a product file's cut is no hit.
 #   §NO-PLANT            a suite that plants a counting line in a copy of a library that already counts its reads
 #                        (a sed or awk program or an appended line) is refused by file and line; the reader's own count is no hit.
+#   §STRIP               tests/lib/strip.sh strips a file's comments through the count's lexer, keeping a heredoc's
+#                        lines, a string's and the shebang, and `--same` names the first line a change to code moved.
 #
 # FIXTURE FIDELITY (the rule of that name, .claude/rules/test-harness.md). The shipped tree is
 # read where it lies, never copied. Every mutant is SYNTHESIZED here, and each one is first
@@ -2123,5 +2125,141 @@ NP_REAL="$(ALL=1 plant_refusals "$TESTS_DIR"/*.test.sh "$TESTS_DIR"/*.prelude.sh
 expect_true "the real sweep reads statements that name a counting library: ${NP_REAL} in the suites, setups and libraries under tests/" [ "${NP_REAL:-0}" -gt 0 ]
 expect_eq "NO-PLANT-2 no suite, setup or library under tests/ plants a counting line in a copy of a library that counts its reads" "" \
   "$(plant_refusals "$TESTS_DIR"/*.test.sh "$TESTS_DIR"/*.prelude.sh "$TESTS_DIR"/lib/*.sh)"
+
+section "STRIP — strip.sh strips comments through the count's lexer, and --same names the line a code change moved"
+# A comment cut is proved by each file's stripped text being the same at both commits, so the stripper must drop every
+# comment and nothing else. The plant holds each case: a heredoc's lines and a double-quoted string's lines are data, a
+# `#` inside a single-quoted awk program is code while an awk comment line is a comment, a trailing comment goes with
+# its blanks, the shebang stays, a blank line goes at the top level and stays inside a string, and the line after a
+# backslash continuation is kept whole, since deleting it would join the lines around it.
+# fails-when: the stripper drops a heredoc line, or keeps a comment, so a cut that changes data reads as the same.
+STRIP_SH="$TESTS_DIR/lib/strip.sh"
+STRIP_T="$TMP/strip"; mkdir -p "$STRIP_T/repo/tests"
+# The plants are heredoc bodies, so the sweeps of this suite's own file read them as text.
+cat > "$STRIP_T/repo/p.sh" <<'STRIP_PLANT'
+#!/bin/bash
+# a whole-line comment
+
+x=1  # a trailing comment
+cat <<EOF
+# a heredoc line is data
+
+EOF
+awk '
+  # an awk comment
+  /#/ { print "#" }
+' "$f"
+s="a # in a string"
+y="
+# a line in a double-quoted string
+"
+echo c \
+# joined to the line above
+echo d
+z='
+
+'
+STRIP_PLANT
+cat > "$STRIP_T/want" <<'STRIP_WANT'
+#!/bin/bash
+x=1
+cat <<EOF
+# a heredoc line is data
+
+EOF
+awk '
+  /#/ { print "#" }
+' "$f"
+s="a # in a string"
+y="
+# a line in a double-quoted string
+"
+echo c \
+# joined to the line above
+echo d
+z='
+
+'
+STRIP_WANT
+printf '%s\n' '#!/bin/bash' '# shellcheck disable=SC2034' '# HEAVY-CLASS-TABLE-BEGIN' 'v=1  # one' '# HEAVY-CLASS-TABLE-END' > "$STRIP_T/repo/k.sh"
+printf '%s\n' '#!/bin/bash' '# t.test.sh — a planted suite' '#' '# pins: tests/CENSUS.md' 'echo one  # say one' > "$STRIP_T/repo/tests/t.test.sh"
+expect_true "the plant parses under /bin/bash -n" /bin/bash -n "$STRIP_T/repo/p.sh"
+expect_eq "STRIP-1 the stripped text keeps the heredoc, the strings, the awk program's code, the shebang and the joined line, and drops each comment and top-level blank" \
+  "$(cat "$STRIP_T/want")" "$(bash "$STRIP_SH" --text "$STRIP_T/repo/p.sh")"
+expect_eq "…a comment line a program reads stays, and the rest goes" \
+  "#!/bin/bash|# shellcheck disable=SC2034|# HEAVY-CLASS-TABLE-BEGIN|v=1|# HEAVY-CLASS-TABLE-END" \
+  "$(bash "$STRIP_SH" --text "$STRIP_T/repo/k.sh" | paste -sd'|' -)"
+strip_git() { git -C "$STRIP_T/repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+strip_git init -q && strip_git add -A && strip_git commit -qm a || echo "shell-lint.test.sh: the strip fixture did not commit"
+STRIP_A="$(strip_git rev-parse HEAD)"
+# strip_variant <sed program> <file> -> the commit of the base's tree with that one edit, made on top of the last.
+strip_variant() {
+  strip_git checkout -q "$STRIP_A" -- . && sed -e "$1" "$STRIP_T/repo/$2" > "$STRIP_T/edit" && cat "$STRIP_T/edit" > "$STRIP_T/repo/$2" \
+    && strip_git commit -qam v && strip_git rev-parse HEAD
+}
+strip_same() { (cd "$STRIP_T/repo" && bash "$STRIP_SH" --same "$@" 2>&1; echo "rc=$?") | paste -sd'|' -; }
+cat > "$STRIP_T/cut" <<'STRIP_CUT'
+#!/bin/bash
+# a reworded comment
+# and a second line of it
+
+x=1
+cat <<EOF
+# a heredoc line is data
+
+EOF
+
+awk '
+  /#/ { print "#" }
+' "$f"   # a new trailing comment
+s="a # in a string"
+y="
+# a line in a double-quoted string
+"
+echo c \
+# joined to the line above
+echo d
+z='
+
+'
+STRIP_CUT
+cat "$STRIP_T/cut" > "$STRIP_T/repo/p.sh"
+printf '%s\n' '#!/bin/bash' '# a reworded header' '# pins: tests/CENSUS.md' 'echo one' > "$STRIP_T/repo/tests/t.test.sh"
+strip_git commit -qam cut
+STRIP_CUT_AT="$(strip_git rev-parse HEAD)"
+expect_eq "STRIP-2 a commit that changes only comments, in code and in a suite, is the same in every file" \
+  "same 3 files|rc=0" "$(strip_same "$STRIP_A" "$STRIP_CUT_AT")"
+expect_eq "STRIP-3 one code character changed is named at its line" "differs p.sh:4|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant 's/^x=1 /x=2 /' p.sh)")"
+expect_eq "…a heredoc line changed is data, named at its line" "differs p.sh:6|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant '6s/data/text/' p.sh)")"
+expect_eq "…the shebang changed is named at line 1" "differs p.sh:1|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant '1s/bash/sh/' p.sh)")"
+expect_eq "…the hash inside the awk program changed is named at its line" "differs p.sh:11|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant '11s/"#"/"x"/' p.sh)")"
+expect_eq "…the line after a continuation deleted is named where the texts part" "differs p.sh:18|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant '18d' p.sh)")"
+expect_eq "…a line of a double-quoted string deleted is named at its line" "differs p.sh:15|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant '15d' p.sh)")"
+expect_eq "…a blank line inside a single-quoted string deleted is named at its line" "differs p.sh:21|rc=1" "$(strip_same "$STRIP_A" "$(strip_variant '21d' p.sh)")"
+expect_eq "STRIP-4 a comment line a program reads, changed, is named as kept" "kept-changed k.sh:3|rc=1" \
+  "$(strip_same "$STRIP_A" "$(strip_variant '3s/BEGIN/START/' k.sh)")"
+expect_eq "…and a suite's pins line, changed" "kept-changed tests/t.test.sh:4|rc=1" \
+  "$(strip_same "$STRIP_A" "$(strip_variant '4s/CENSUS/RUBRIC/' tests/t.test.sh)")"
+strip_git checkout -q "$STRIP_A" -- . && strip_git rm -q k.sh && strip_git commit -qm gone
+STRIP_GONE="$(strip_git rev-parse HEAD)"
+expect_eq "STRIP-5 a shell file at one commit and not the other is named with the commit that lacks it" \
+  "missing k.sh $STRIP_GONE|rc=1" "$(strip_same "$STRIP_A" "$STRIP_GONE")"
+expect_eq "…named files are the only ones compared" "same 1 files|rc=0" "$(strip_same "$STRIP_A" "$STRIP_GONE" p.sh)"
+expect_eq "…a revision that is not one is a usage error" "2" "$(cd "$STRIP_T/repo" && bash "$STRIP_SH" --same "$STRIP_A" no-such-rev >/dev/null 2>&1; echo $?)"
+# The real tree: every tracked shell file's stripped text still parses, and stripping it again changes nothing, so a
+# writer who deletes every comment in a file is told the file is the same.
+STRIP_REAL="$STRIP_T/real"; mkdir -p "$STRIP_REAL"
+STRIP_FILES="$(git -C "$REPO" ls-files '*.sh' | wc -l | tr -d ' ')"
+STRIP_BAD="$(git -C "$REPO" ls-files -z '*.sh' | while IFS= read -r -d '' f; do
+  [ -f "$REPO/$f" ] && [ ! -L "$REPO/$f" ] || continue
+  bash "$STRIP_SH" --text "$REPO/$f" > "$STRIP_REAL/once" 2>/dev/null || { printf 'unstripped %s\n' "$f"; continue; }
+  /bin/bash -n "$STRIP_REAL/once" 2>/dev/null || printf 'unparsed %s\n' "$f"
+  bash "$STRIP_SH" --text "$STRIP_REAL/once" | cmp -s - "$STRIP_REAL/once" || printf 'unsettled %s\n' "$f"
+  cmp -s "$REPO/$f" "$STRIP_REAL/once" || printf 'stripped\n'
+done)"
+STRIP_STRIPPED="$(printf '%s\n' "$STRIP_BAD" | grep -c '^stripped$')"
+expect_true "the real sweep strips comments from ${STRIP_STRIPPED} of the ${STRIP_FILES} tracked shell files" [ "${STRIP_STRIPPED:-0}" -gt 0 ]
+expect_eq "STRIP-6 every tracked shell file's stripped text parses under /bin/bash -n and strips to itself" "" \
+  "$(printf '%s\n' "$STRIP_BAD" | grep -v '^stripped$' | awk 'NF')"
 
 finish

@@ -2231,8 +2231,27 @@ END {
 # The comment on each wanted line of one file: `<line> TAB <comment>`. want= the line numbers, py=1 for python.
 # A shell frame is c (commands: the top, `$( )`, `$(( ))`), b (backquoted commands), d (double quotes), s (single),
 # x (dollar-single) or p (`${ }`); PD counts the open parens of a `$( )`. A heredoc body is skipped to its word.
+# strip=1 prints each shell line with its comments stripped instead: a comment the lexer finds goes with the blanks
+# before it, a whole `#` line inside a single-quoted program goes, and a line left blank at the top level goes. A
+# heredoc line, a string's line and the shebang are printed as they are, and so is the line after a backslash
+# continuation, since deleting it would join the lines around it. keep= an ERE: a comment it matches stays with its
+# line. num=1 prefixes `<line> TAB <k for a kept comment, - else> TAB`.
 _LINE_LEX_AWK='
 function push(k) { d++; K[d] = k; PD[d] = 0 }
+function lex_strip(k0,   t, c, tag, drop, was) {
+  t = $0; tag = "-"; drop = 0; was = LCONT
+  LCONT = com == "" && (K[d] == "c" || K[d] == "b") && match(t, /\\+$/) && RLENGTH % 2
+  if (!was && !(FNR == 1 && t ~ /^#!/)) {
+    c = com
+    if (c == "" && k0 == "s" && t ~ /^[ \t]*#/ && index(t, "\047") == 0) { c = t; sub(/^[ \t]+/, "", c) }
+    if (c != "" && keep != "" && c ~ keep) tag = "k"
+    else if (com != "") { t = substr(t, 1, length(t) - length(com)); sub(/[ \t]+$/, "", t) }
+    else if (c != "") drop = 1
+    if (tag == "-" && (k0 == "c" || k0 == "b") && t ~ /^[ \t]*$/) drop = 1
+  }
+  if (drop) return
+  if (num) printf "%d\t%s\t%s\n", FNR, tag, t; else print t
+}
 function heredoc(s, i,   j, n, c, w, e, strip) {
   j = i + 2; n = length(s); strip = 0; w = ""
   if (substr(s, j, 1) == "-") { strip = 1; j++ }
@@ -2266,12 +2285,13 @@ py {
   next
 }
 inh {
+  if (strip) { if (num) printf "%d\t-\t%s\n", FNR, $0; else print }
   t = $0; if (HS[hq]) sub(/^\t+/, "", t)
   if (t == HT[hq]) { hq++; if (hq > nh) { inh = 0; nh = 0; hq = 1 } }
   next
 }
 {
-  com = ""; n = length($0); prev = ""
+  com = ""; n = length($0); prev = ""; LK0 = K[d]
   for (i = 1; i <= n; i++) {
     ch = substr($0, i, 1); k = K[d]
     if (k == "s") { if (ch == "\047") d--; prev = ch; continue }
@@ -2301,6 +2321,7 @@ inh {
     prev = ch
   }
   if (com != "" && (FNR in W)) printf "%d\t%s\n", FNR, com
+  if (strip) lex_strip(LK0)
   if (nh >= hq) inh = 1
 }'
 _line_comment_lint() {  # <root> <base> <candidate> -> `<file>:<line> <shapes>` per hit; 0 none · 1 hits · 2 unreadable
