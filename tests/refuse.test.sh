@@ -234,7 +234,7 @@ anchor file payload/scripts/lib/refuse.sh '"$fix_words" -gt'
 mutant m-words 's/"\$fix_words" -gt/0 -gt/'
 M_WORDS="$MUT_PATH"
 drive "$M_WORDS" exit2 "$FX_VERB" "$FX_FACT_SHORT" "$FX_FIX_7" "$FX_DETAIL"
-# AC-E1.3's `\(.{1,40}\)$` bounds the fix in characters, so a seven-word fix of 32 columns satisfies it: the six-word rule is enforceable only in the library.
+# The criterion's format regex `\(.{1,40}\)$` bounds the fix in characters, so a seven-word fix of 32 columns satisfies it: the six-word rule is enforceable only in the library.
 expect_regex "2ag MUTANT …and the criterion's regex CANNOT see the word count: the mutant's line still matches it" \
   "$USER_LINE_RE" "$DRV_ERR_1"
 expect_eq "2ag2 MUTANT …so the library, not the regex, is the only thing enforcing six words" \
@@ -374,7 +374,7 @@ expect_true "5h …and defines the whole interface" \
   bash -c '. "$1"; declare -F refuse >/dev/null && declare -F refuse_channel >/dev/null && declare -F refuse_modes >/dev/null' _ "$LIB"
 
 section "6 — ADR-030: an exit2 refusal prints the detail it computed, bounded"
-# ADR-030: `exit2` has one wire, so the whole violation list reached neither reader. Every row here runs with the knob unset, the state a real refusal runs in; §3's rows pass either way because they set it.
+# `exit2` has one wire, so the whole violation list reached neither reader. Every row here runs with the knob unset, the state a real refusal runs in; §3's rows pass either way because they set it.
 # The bound is on what prints, not on what the model reads: twelve is what the terminal paints before it folds the rest away, so the fold applies where `detail` lands on the user stream; deny and block still carry the whole list.
 # fails-when: an exit2 refusal prints one line with the knob unset; a thirty-line detail prints thirty lines; the `+N more` line is absent or names the wrong count; the bound is off by one at twelve or thirteen; or the fold reaches a model-only channel.
 # [REQ-2 AC-2.3 KNOB-UNSET SECTION: BEGIN]
