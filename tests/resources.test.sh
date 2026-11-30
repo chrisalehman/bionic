@@ -1,43 +1,12 @@
 #!/bin/bash
 # tests/resources.test.sh — payload/scripts/lib/resources.sh and the attestation v2 it feeds.
+# resources_probe says what this machine is, resources_budget <cores> <mem> <disk> how wide a wave may run on it, pressure_level <ceiling> how much may be used now.
+# Memory is the hard term and compute the soft one: a kernel SIGKILL after seven concurrent suites on an 8 GB machine drove free memory to ~188 MB.
+# resources_budget is a pure function of its three arguments; pressure is the live question and can only hold or narrow, never move the ceiling.
 #
-# WHAT THIS SUITE PINS (spec AC-24, AC-25, AC-30 thresholds; wave 1.4.0 task L-RESOURCES).
-# The parallel budget stopped being a number a human guessed and became a function of the
-# machine. Three questions, three functions, one file:
-#
-#   resources_probe                        what this machine IS
-#   resources_budget <cores> <mem> <disk>   how wide a wave may run on a machine like that
-#   pressure_level <ceiling>                how much of it may be used RIGHT NOW
-#
-# WHY MEMORY IS THE HARD TERM AND COMPUTE THE SOFT ONE (user 2026-09-02, "1 amended").
-# The measured failure is a kernel SIGKILL: seven concurrent suites on an 8 GB machine
-# drove free memory to ~188 MB and the kernel killed a suite mid-run (tests/run.sh:65-70).
-# Over-subscribing cores costs wall time; over-subscribing memory destroys work. So the
-# memory term is measured and binding, and the compute term carries `measured: pending`
-# until AC-32's live run at the wave head replaces CORES_PER_SUITE with a number.
-#
-# THE BUDGET IS DERIVED ONCE AND READ, NEVER RE-DERIVED (design-ledger S6). `resources_budget`
-# is a pure function of its three arguments — it consults nothing live — so the same machine
-# facts always answer the same budget, whatever the machine is doing at the time. Pressure is
-# the separate, live question, and it can only HOLD or NARROW; it never moves the ceiling.
-#
-# HERMETIC. The budget and pressure arms take every reading as an argument or through the
-# BIONIC_PROBE_* overrides, so the assertions do not depend on
-# what this machine happens to be doing. Exactly one arm reads the real machine — §C, which
-# asserts SHAPE and plausibility, never specific numbers. The attestation arms run the probe
-# script inside a throwaway sandbox repo with HOME and CLAUDE_CONFIG_DIR redirected.
-#
-# FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
-#   * The four budget fixtures are the plan's, and the fourth (18c / 128 GB / 1700 GB) is
-#     THIS machine, measured 2026-09-02: `sysctl -n hw.ncpu` = 18, `hw.memsize` =
-#     137438953472 (128 GiB), `df -Pg .` Available = 1710 GB, `sysctl -n vm.loadavg` =
-#     { 4.34 2.63 2.18 }, `uname -s` = Darwin. Its expected budget is hand-derived.
-#   * The pressure readings are INJECTED, chosen to sit either side of the constants. The
-#     emergency figure is anchored on the measured ~188 MB kill.
-#   * The v1 attestation fixture is a real record shape: the field set hooks/preflight-probe.sh
-#     wrote before this task, which tests/preflight-probe.test.sh already drives.
-#   * session ids are SHAPE-ONLY well-formed uuids, the same convention
-#     tests/preflight-probe.test.sh uses.
+# Hermetic: the budget and pressure arms take every reading as an argument or through BIONIC_PROBE_* overrides; only §C reads the real machine, by shape.
+# The fourth budget fixture (18c / 128 GB / 1700 GB) is the machine it was measured on; pressure readings are injected either side of the constants;
+# the v1 attestation fixture is the field set hooks/preflight-probe.sh wrote; session ids are shape-only uuids.
 #
 # Usage: bash tests/resources.test.sh
 
@@ -54,13 +23,7 @@ TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/resources-test.XXXXXX")"
 cleanup() { chmod -R u+rwX "$TMPROOT" 2>/dev/null; rm -rf "$TMPROOT"; }
 trap cleanup EXIT
 
-# expect_match here was an ERE matcher spelled under the framework's glob name, with
-# arguments reversed (`<label> <actual> <ERE>`) — the A-17 hazard. Every call site below
-# is renamed to expect_regex with the order corrected (label, ERE, actual), never a bare
-# delete: a bare delete binds the calls to the framework's whole-value GLOB matcher with
-# the arguments still in the wrong position, and nothing goes red.
 
-# The library must load before anything else can be asked of it.
 if [ ! -r "$LIB" ]; then
   echo "FAIL: payload/scripts/lib/resources.sh is not readable at $LIB"
   echo; echo "resources.test.sh: 0 passed, 1 failed, 1 total"
@@ -69,13 +32,11 @@ fi
 # shellcheck disable=SC1090
 . "$LIB"
 
-# field <line> <key> — reads a `key=value` out of a space-separated one-line record BY KEY,
-# never by position (the A6 rule the attestation schema already lives under).
+# field <line> <key> — reads a `key=value` out of a one-line record by key, never by position.
 field() {
   printf '%s\n' "$1" | tr ' ' '\n' | grep "^$2=" | head -1 | cut -d= -f2-
 }
 
-# §A — the constants block
 
 section "A — constants carry their datum (AC-24: 'every constant carries its datum and date')"
 
@@ -92,8 +53,7 @@ expect_eq   "WRITERS_MIN"       "2"    "${WRITERS_MIN:-unset}"
 expect_eq   "WRITERS_MAX"       "32"   "${WRITERS_MAX:-unset}"
 expect_eq   "HOLD_LOAD_FACTOR"  "1.5"  "${HOLD_LOAD_FACTOR:-unset}"
 
-# The datum is the point of the constant. A number with no provenance is the thing this
-# task exists to remove, so every assignment above must carry a trailing comment.
+# Every assignment above carries a trailing comment: a number with no provenance is what this suite exists to remove.
 for _c in MEM_RESERVE_GB MEM_PER_SUITE_GB CORES_PER_SUITE DISK_PER_TREE_GB WRITERS_EXTRA \
           TEST_JOBS_MIN TEST_JOBS_MAX WORKTREES_MIN WORKTREES_MAX WRITERS_MIN WRITERS_MAX \
           HOLD_LOAD_FACTOR; do
@@ -104,25 +64,18 @@ for _c in MEM_RESERVE_GB MEM_PER_SUITE_GB CORES_PER_SUITE DISK_PER_TREE_GB WRITE
   fi
 done
 
-# AC-32 replaced AC-24's 'measured: pending' line at the wave head with the measurement
-# and its provenance: date, job count, the sha it was taken at, and the record path.
 expect_true "CORES_PER_SUITE carries its AC-32 measurement (date, jobs, sha, record)" \
   grep -q 'measured 2026-09-03 at BIONIC_TEST_JOBS=18' "$LIB"
 expect_true "CORES_PER_SUITE names the full-suite record it was measured from" \
   grep -q 'record/wave-1.4.0/step5-full-suite-report.md' "$LIB"
-# The 8 GB kernel-SIGKILL measurement is the memory term's whole justification.
 expect_true "MEM_PER_SUITE_GB cites the tests/run.sh:83-89 kill datum" \
   grep -q 'tests/run.sh:83-89' "$LIB"
 
-# §B — resources_budget
 
 section "B — resources_budget: memory hard, compute soft, disk for trees (AC-24)"
 
-# fixture-fidelity: the plan's four fixtures, verbatim.
-#   suites    = max(1, min(floor((mem_gb − 2) / 1.2), floor(cores / CORES_PER_SUITE)))
-#   test_jobs = clamp(cores, 4, 24)
-#   worktrees = clamp(floor(disk_free_gb / 0.5), 2, 32)
-#   writers   = clamp(suites + 4, 2, 32)
+# The plan's four fixtures: suites = max(1, min(floor((mem_gb − 2) / 1.2), floor(cores / CORES_PER_SUITE))); test_jobs = clamp(cores, 4, 24);
+# worktrees = clamp(floor(disk_free_gb / 0.5), 2, 32); writers = clamp(suites + 4, 2, 32).
 
 B1="$(resources_budget 8 8 100)"
 expect_eq "8c/8GB/100GB → suites 4 (compute binds: floor(8/1.61)=4 < floor(6/1.2)=5)" "4" "$(field "$B1" suites)"
@@ -141,9 +94,7 @@ expect_eq "2c/4GB/10GB → writers 5"                             "5"  "$(field 
 expect_eq "2c/4GB/10GB → test_jobs 4 (clamped up)"              "4"  "$(field "$B3" test_jobs)"
 expect_eq "2c/4GB/10GB → worktrees 20 (disk binds)"             "20" "$(field "$B3" worktrees)"
 
-# fixture-fidelity: THIS machine, probed 2026-09-02; CORES_PER_SUITE measured on it 2026-09-03
-# Its answer is narrower than the hand-derived budget the wave ran under (suites 18,
-# writers 22) — the measurement moved the compute term from `cores` to floor(18/1.61) = 11.
+# This machine's own probe, with CORES_PER_SUITE measured on it; the measurement narrowed the compute term to floor(18/1.61) = 11.
 B4="$(resources_budget 18 128 1700)"
 expect_eq "18c/128GB/1700GB (this machine) → suites 11 (floor(18/1.61))" "11" "$(field "$B4" suites)"
 expect_eq "18c/128GB/1700GB (this machine) → writers 15"   "15" "$(field "$B4" writers)"
@@ -153,33 +104,22 @@ expect_eq "18c/128GB/1700GB (this machine) → test_jobs 18" "18" "$(field "$B4"
 expect_regex "output is one key=value line, four keys, plan order" '^writers=[0-9]+ suites=[0-9]+ worktrees=[0-9]+ test_jobs=[0-9]+$'\
   "$B4"
 
-# A pure function of its arguments: it must not consult the live machine at all, so a
-# machine under load answers exactly what an idle one does (design-ledger S6).
+# A pure function of its arguments: a machine under load answers what an idle one does.
 expect_eq "budget ignores live pressure (never re-derived from readings)" \
   "$B4" "$(BIONIC_PROBE_FREE_MB=64 BIONIC_PROBE_LOAD_1M=99.0 resources_budget 18 128 1700)"
 
-# Degenerate machines must still answer a runnable budget rather than zero or a crash.
 B5="$(resources_budget 1 1 1)"
 expect_eq "1c/1GB/1GB → suites 1 (memory term would be 0)"  "1" "$(field "$B5" suites)"
 expect_eq "1c/1GB/1GB → writers 5"                          "5" "$(field "$B5" writers)"
 expect_eq "1c/1GB/1GB → test_jobs 4"                        "4" "$(field "$B5" test_jobs)"
 expect_eq "1c/1GB/1GB → worktrees 2 (clamped up)"           "2" "$(field "$B5" worktrees)"
 
-# Junk in must not become a plausible-looking budget out.
 resources_budget 8 abc 100 >/dev/null 2>&1
 expect_true "non-numeric argument is refused (non-zero exit)" [ "$?" -ne 0 ]
 resources_budget 8 8 >/dev/null 2>&1
 expect_true "a missing argument is refused (non-zero exit)" [ "$?" -ne 0 ]
 
-# The Step-0 skill text names the probe and what its estimate is worth.
-# This row reads the RENDERED sentence itself — never a copy pasted into this suite — so
-# a future edit that drifts the doc from the real API goes red here, not silently. It
-# then runs the call exactly as the sentence describes it.
-#
-# THE BUDGET CALL LEFT THE DOCTRINE ON PURPOSE (wave-28 T22; tests/docs-pins.test.sh
-# W28-74e pins `resources_budget` out of every rendered doctrine file). Width is the
-# gate's, and the probe's estimate caps nothing, so Step 0 no longer tells a reader to
-# derive a `parallel-budget:` from the probe. `resources_budget` itself is §B's subject.
+# The row reads the rendered Step-0 sentence itself, never a copy, so a drift of the doc from the real API goes red, then runs the call exactly as the sentence describes it.
 STEP0_RECIPE_MD="$REPO_ROOT/skills/canonical-sdlc/steps/0.md"
 if [ -r "$STEP0_RECIPE_MD" ]; then
   STEP0_RECIPE_FLAT="$(tr '\n' ' ' < "$STEP0_RECIPE_MD")"
@@ -195,7 +135,6 @@ else
   echo "FAIL: $STEP0_RECIPE_MD is not readable"
 fi
 
-# §C — resources_probe
 
 section "C — resources_probe reads THIS machine (AC-24; shape and plausibility only)"
 
@@ -220,12 +159,10 @@ case "$(uname -s)" in
   *)      ok "os arm: host is neither Darwin nor Linux; shape assertions above stand" ;;
 esac
 
-# The probe's own numbers must be a legal budget input — the two halves are one pipeline.
 PB="$(resources_budget "$P_CORES" "$P_MEM" "$P_DISK")"
 expect_regex "probe output feeds resources_budget without editing" '^writers=[0-9]+ suites=[0-9]+ worktrees=[0-9]+ test_jobs=[0-9]+$'\
   "$PB"
 
-# §E — attestation v2
 
 section "E — the preflight attestation is version 2 and carries the machine + the budget (AC-25)"
 
@@ -258,7 +195,6 @@ expect_eq "the attestation declares version 2" "2" "$(att_field version)"
 expect_eq "kind is unchanged"      "preflight-attestation" "$(att_field kind)"
 expect_eq "session_id is unchanged" "$SESSION_A"           "$(att_field session_id)"
 
-# The five probe fields, by key.
 for _k in cores mem_gb disk_free_gb load_1m os; do
   if [ -n "$(att_field "$_k")" ]; then ok "attestation carries $_k"; else no "attestation carries $_k"; fi
 done
@@ -268,12 +204,10 @@ expect_regex "attestation disk_free_gb is an integer" '^[0-9]+$' "$(att_field di
 expect_regex "attestation load_1m is a number" '^[0-9]+(\.[0-9]+)?$' "$(att_field load_1m)"
 expect_regex "attestation os is darwin or linux" '^(darwin|linux)$' "$(att_field os)"
 
-# The recorded machine must be THIS machine — the attestation is a record, not a template.
 expect_eq "attestation cores match the live probe"  "$P_CORES" "$(att_field cores)"
 expect_eq "attestation mem_gb matches the live probe" "$P_MEM"  "$(att_field mem_gb)"
 
-# The budget line, in the same shape the plan frontmatter's `parallel-budget:` carries, so
-# WALLS and DOCTOR read one string rather than re-deriving anything (ownership table).
+# The budget line has the shape the plan frontmatter's `parallel-budget:` carries, so the walls and doctor read one string.
 BUD="$(att_field budget)"
 expect_regex "attestation carries a budget line in parallel-budget shape" '^writers=[0-9]+ suites=[0-9]+ worktrees=[0-9]+ test_jobs=[0-9]+ source=probe$'\
   "$BUD"
@@ -281,7 +215,6 @@ expect_eq "the recorded budget is what the library derives from the recorded mac
   "$(resources_budget "$(att_field cores)" "$(att_field mem_gb)" "$(att_field disk_free_gb)") source=probe" \
   "$BUD"
 
-# §F — the reader takes 1 and 2
 
 section "F — the attestation reader accepts version 1 and version 2 (AC-25)"
 
@@ -291,8 +224,7 @@ read_att "$ATT"
 expect_true "reader accepts the v2 record it just wrote" [ "$?" -eq 0 ]
 expect_true "reader echoes the budget line" grep -q "^budget=" "$TMPROOT/read.out"
 
-# fixture-fidelity: a v1 record — the exact field set hooks/preflight-probe.sh wrote before
-# this task, which tests/preflight-probe.test.sh drives today.
+# A v1 record: the exact field set hooks/preflight-probe.sh wrote before v2.
 V1="$TMPROOT/preflight-$SESSION_V1.state"
 cat > "$V1" <<EOF
 # bionic environment attestation — machine-local, safe to delete
@@ -313,14 +245,12 @@ read_att "$V1"
 expect_true "reader still accepts a version 1 record" [ "$?" -eq 0 ]
 expect_false "a v1 record carries no budget line" grep -q "^budget=" "$TMPROOT/read.out"
 
-# An unknown future version must be refused loudly rather than half-parsed.
 V9="$TMPROOT/preflight-v9.state"
 sed 's/^version=1$/version=9/' "$V1" > "$V9"
 read_att "$V9"
 expect_true "reader refuses an unrecognised version" [ "$?" -ne 0 ]
 expect_true "the refusal names the version it saw" grep -q '9' "$TMPROOT/read.err"
 
-# A record with no version line at all is not an attestation.
 V0="$TMPROOT/preflight-v0.state"
 grep -v '^version=' "$V1" > "$V0"
 read_att "$V0"
@@ -329,27 +259,20 @@ expect_true "reader refuses a record with no version line" [ "$?" -ne 0 ]
 read_att "$TMPROOT/definitely-absent.state"
 expect_true "reader refuses an absent file" [ "$?" -ne 0 ]
 
-# The read mode must be READ-ONLY: it may not write, prune, or take an attestation.
+# The read mode must be read-only: it may not write, prune, or take an attestation.
 BEFORE="$(ls "$SBX/repo/.bionic/tmp" | sort | tr '\n' ' ')"
 read_att "$ATT"
 AFTER="$(ls "$SBX/repo/.bionic/tmp" | sort | tr '\n' ' ')"
 expect_eq "--read changes nothing in the state directory" "$BEFORE" "$AFTER"
 
-# §G — degraded library
 
 section "G — a missing library degrades the attestation to v1, never blocks the probe (fail-open)"
 
-# Resources are a CONTEXT probe, not a blocking one: a machine whose library cannot be read
-# must still be able to take an attestation and dispatch. The honest record of that is a v1
-# attestation — the version the reader still accepts — not a v2 with empty fields.
+# A machine whose library cannot be read must still take an attestation and dispatch; the honest record is a v1 attestation, not a v2 with empty fields.
 DEG="$TMPROOT/degraded"
 mkdir -p "$DEG/hooks" "$DEG/scripts/lib"
 cp "$PROBE" "$DEG/hooks/preflight-probe.sh"
-# every OTHER lib is present; only resources.sh is missing (mirrors hooks/ + scripts/lib,
-# the pattern POKER/4 and ADOPT/9 use for a hook copied out of the shipped tree — without
-# this, the loader idiom's own required libs (root.sh, session.sh) are ALSO absent, the
-# probe never resolves a project root or session key, and no attestation is written at
-# all: the degraded-attestation path is never reached).
+# Every other lib is present and only resources.sh is missing, as POKER/4 and ADOPT/9 do; without the rest the probe resolves no root or session key and writes no attestation.
 cp "$REPO_ROOT/payload/scripts/lib/"*.sh "$DEG/scripts/lib/"
 rm -f "$DEG/scripts/lib/resources.sh"
 mkdir -p "$DEG/home/.claude/projects/proj" "$DEG/repo"
@@ -369,10 +292,7 @@ expect_eq "the degraded attestation declares version 1" "1" \
 expect_false "the degraded attestation carries no budget line" \
   grep -q '^budget=' "$DATT"
 
-# Differential control: put resources.sh BACK into the same tree and re-run against the
-# same session id (same DATT path, so a real flip overwrites the v1 record). This proves
-# the v1 result above is caused by the missing library, not by some other defect in the
-# fixture that would yield v1 regardless — the anti-vacuity pattern L-ROOT/7 names.
+# Differential control: resources.sh put back into the same tree under the same session id (same DATT path) flips the v1 record, so v1 was caused by the missing library.
 cp "$REPO_ROOT/payload/scripts/lib/resources.sh" "$DEG/scripts/lib/resources.sh"
 ( cd "$DEG/repo" && \
   HOME="$DEG/home" CLAUDE_CONFIG_DIR="$DEG/home/.claude" \
@@ -386,17 +306,12 @@ expect_eq "restoring resources.sh flips the same attestation to version 2" "2" \
 expect_true "the restored attestation carries a budget line" \
   grep -q '^budget=' "$DATT"
 
-# §H — the percentage sensors
 
 section "H — the free % and swap % sensors, behind env pins (AC-13)"
 pcts() { printf 'free_pct=%s swap_pct=%s' "$(_res_free_pct)" "$(_res_swap_pct)"; }   # the two sensors pressure_sample reads
 
-# FIXTURE FIDELITY. The two stubs below reproduce THIS machine's raw output verbatim
-# (research-code-map §2.5, measured 2026-09-04): `memory_pressure` ends in
-# `System-wide memory free percentage: 44%` after a stats block whose shape varies, and
-# `sysctl vm.swapusage` reports total = 3072.00M used = 2132.44M — 69 % consumed. The
-# assertions below are the numbers that machine produces, so the parse is pinned against
-# the real surface and never against a convenient constant.
+# The two stubs reproduce this machine's raw output verbatim: `memory_pressure` ends in `System-wide memory free percentage: 44%` after a stats block of varying shape,
+# and `sysctl vm.swapusage` reports total = 3072.00M used = 2132.44M (69 %), so the parse is pinned against the real surface.
 STUBS="$TMPROOT/stubs"
 mkdir -p "$STUBS"
 
@@ -444,7 +359,7 @@ case "$*" in
 esac
 STUB
 
-# A machine with swap configured but nothing in it — the divide-by-total guard.
+# Swap configured but empty: the divide-by-total guard.
 cat > "$STUBS/sysctl-noswap" <<'STUB'
 #!/bin/bash
 case "$*" in
@@ -453,7 +368,7 @@ case "$*" in
 esac
 STUB
 
-# A sensor that is simply not there (the AC-13 "unreadable input" case).
+# A sensor that is not there.
 cat > "$STUBS/memory_pressure-broken" <<'STUB'
 #!/bin/bash
 exit 1
@@ -464,7 +379,6 @@ R="$(BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_SWAP_PCT=69 pcts)"
 expect_eq "BIONIC_PROBE_FREE_PCT pins the free percentage" "44" "$(field "$R" free_pct)"
 expect_eq "BIONIC_PROBE_SWAP_PCT pins the swap percentage" "69" "$(field "$R" swap_pct)"
 
-# ── the Darwin sensor against this machine's own raw output.
 if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
   RS="$(PATH="$STUBS:$PATH" pcts)"
   expect_eq "Darwin: memory_pressure's LAST line gives free_pct 44" "44" "$(field "$RS" free_pct)"
@@ -472,10 +386,7 @@ if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
   expect_eq "Darwin: the stats block above the percentage line does not confuse the parse" \
     "free_pct=44 swap_pct=69" "$RS"
 
-  # SYNTHETIC FIXTURE, declared: a `memory_pressure` whose stats block carries an EARLIER
-  # line matching the same phrase. Real output has one such line, at the end; this pins the
-  # documented rule — the LAST match wins — so a new section appearing above the percentage
-  # in a future macOS release cannot silently change the reading.
+  # Synthetic: a `memory_pressure` whose stats block carries an earlier line matching the same phrase; the last match wins.
   mkdir -p "$TMPROOT/stub-double"
   cat > "$TMPROOT/stub-double/memory_pressure" <<'STUB'
 #!/bin/bash
@@ -496,12 +407,10 @@ STUB
   RD="$(PATH="$TMPROOT/stub-double:$PATH" pcts)"
   expect_eq "Darwin: the LAST matching percentage line is the reading" "44" "$(field "$RD" free_pct)"
 
-  # The env pins outrank the sensor: same stubs, pinned answers.
   RP="$(PATH="$STUBS:$PATH" BIONIC_PROBE_FREE_PCT=7 BIONIC_PROBE_SWAP_PCT=91 pcts)"
   expect_eq "Darwin: the free-% pin overrides the live sensor" "7"  "$(field "$RP" free_pct)"
   expect_eq "Darwin: the swap-% pin overrides the live sensor" "91" "$(field "$RP" swap_pct)"
 
-  # Swap with a zero total is 0 % used, not a division fault.
   mkdir -p "$TMPROOT/stub-noswap"
   cp "$STUBS/sysctl-noswap" "$TMPROOT/stub-noswap/sysctl"
   cp "$STUBS/memory_pressure" "$TMPROOT/stub-noswap/memory_pressure"
@@ -510,7 +419,6 @@ STUB
   expect_eq "Darwin: a zero swap total reads 0 %, never a divide fault" "0" "$(field "$RZ" swap_pct)"
   expect_eq "Darwin: the free-% read still lands beside the zero swap" "44" "$(field "$RZ" free_pct)"
 
-  # An unreadable sensor degrades to -1 — a field the band ignores.
   mkdir -p "$TMPROOT/stub-broken"
   cp "$STUBS/memory_pressure-broken" "$TMPROOT/stub-broken/memory_pressure"
   cp "$STUBS/sysctl" "$TMPROOT/stub-broken/sysctl"
@@ -519,7 +427,6 @@ STUB
   expect_eq "Darwin: an unreadable free-% sensor reads -1"        "-1" "$(field "$RB" free_pct)"
   expect_eq "Darwin: the readable swap sensor beside it still answers" "69" "$(field "$RB" swap_pct)"
 else
-  # Not Darwin: the same claims are made against the live Linux sensor, by shape.
   RL="$(pcts)"
   expect_regex "non-Darwin: free_pct is a percentage or the -1 degrade" \
     '^(-1|100|[0-9]{1,2})$' "$(field "$RL" free_pct)"
@@ -527,12 +434,11 @@ else
     '^(-1|100|[0-9]{1,2})$' "$(field "$RL" swap_pct)"
 fi
 
-# The live machine, no stubs and no pins: shape and range only (the §C convention).
+# The live machine, no stubs and no pins: shape and range only.
 R_LIVE_PCT="$(pcts)"
 expect_regex "the live sensors read both percentages in range" '^free_pct=(-1|100|[0-9]{1,2}) swap_pct=(-1|100|[0-9]{1,2})$'\
   "$R_LIVE_PCT"
 
-# §J — the ring
 
 section "J — pressure_sample appends one line and prunes to the window (AC-16)"
 
@@ -555,14 +461,7 @@ sample 1002 >/dev/null 2>&1
 expect_eq "the samples are kept oldest first" "1000 1001 1002" \
   "$(cut -d'|' -f1 < "$RING" | tr '\n' ' ' | sed 's/ $//')"
 
-# THE WINDOW IS A READ-SIDE RULE, AND SINCE THE C-1 = S-3 REPAIR IT IS ONLY A READ-SIDE
-# RULE. The sample path used to rewrite the whole ring from a filtered read on EVERY
-# append, and that rewrite is what lost concurrent samples (§J.3). What AC-14 and AC-16
-# need is that what a CONSUMER reads is the window — `_pressure_window_lines` is the one
-# owner of that question and both the reader and the prune call it. The file itself may
-# carry more, and is rewritten only when it grows past PRESSURE_RING_MAX_LINES (§J.2).
-# These rows moved from asserting the FILE's length to asserting the WINDOW's, which is
-# the property the rung actually rests on.
+# The window is a read-side rule: `_pressure_window_lines` is the one owner of it, and both the reader and the prune call it; the file may carry more, and is rewritten only past PRESSURE_RING_MAX_LINES (§J.2).
 window_ts() {  # <ring> <now> -> the in-window timestamps, space separated
   _pressure_window_lines "$1" "$2" | cut -d'|' -f1 | tr '\n' ' ' | sed 's/ $//'
 }
@@ -580,15 +479,11 @@ expect_eq "a sample exactly 300 s old is inside the window" "2000 2300" \
 sample 2301 >/dev/null 2>&1
 expect_eq "at 301 s it drops out of the window" "2300 2301" "$(window_ts "$RING" 2301)"
 
-# Garbage in the file is dropped by the same reader, not carried into the median.
 printf 'not-a-sample\n' >> "$RING"
 expect_eq "a malformed line is not a sample and never enters the window" "2300 2301" \
   "$(window_ts "$RING" 2301)"
 
-# --- §J.2 — THE PRUNE: rare, mktemp-named, and it keeps every in-window line
-#
-# It fires only above PRESSURE_RING_MAX_LINES, which is why the appends above rewrote
-# nothing. Planted: 600 stale lines (well outside the window) plus three inside it.
+# §J.2 — the prune fires only above PRESSURE_RING_MAX_LINES: 600 stale lines plus three inside the window are planted.
 expect_eq "PRESSURE_RING_MAX_LINES is the rewrite threshold, not the window" \
   "512" "${PRESSURE_RING_MAX_LINES:-unset}"
 
@@ -610,11 +505,7 @@ expect_eq "the prune keeps EVERY line inside the 300 s window, and the new one" 
 expect_eq "and it leaves no temp file behind in the ring's directory" "0" \
   "$(find "$(dirname "$PRING")" -name 'pressure.ring.prune.*' | grep -c .)"
 
-# --- §J.3 — CONCURRENCY: no sampler loses another sampler's line (review C-1)
-#
-# The defect: `${ring}.tmp.$$` is the PARENT shell's pid, so every background subshell of
-# one shell wrote and renamed ONE temp path. Measured pre-fix: 12 concurrent samplers left
-# 0 lines, and 12 separate processes left 3-6 of 12.
+# §J.3 — concurrency: `${ring}.tmp.$$` is the parent shell's pid, so concurrent background samplers shared one temp path (12 samplers left 0 lines).
 CRING="$TMPROOT/ring-conc/pressure.ring"
 mkdir -p "$(dirname "$CRING")"
 : > "$CRING"
@@ -641,10 +532,7 @@ wait
 expect_eq "12 samplers in 12 SEPARATE processes leave 12 lines" "12" \
   "$(wc -l < "$PRING2" | tr -d ' ')"
 
-# --- §J.4 — the old predictable temp path is not written through
-#
-# `>` follows a symlink and truncates its target, and `${ring}.tmp.$$` was fully
-# predictable. Nothing writes that name any more.
+# §J.4 — `>` follows a symlink and truncates its target, and the old temp name was predictable; nothing writes it now.
 SRING="$TMPROOT/ring-sym/pressure.ring"
 mkdir -p "$(dirname "$SRING")"
 : > "$SRING"
@@ -661,7 +549,6 @@ expect_eq "a symlink pre-planted at the old temp path is not followed" "PRECIOUS
 expect_eq "and the sample still landed on the ring" "1" \
   "$(wc -l < "$SRING" | tr -d ' ')"
 
-# The default path is machine-scoped under the config dir.
 RHOME="$TMPROOT/ringhome"
 mkdir -p "$RHOME"
 ( unset BIONIC_PRESSURE_RING
@@ -675,7 +562,6 @@ expect_true "with no override the ring lands under CLAUDE_CONFIG_DIR/bionic/pres
 expect_true "and with no config dir either, under \$HOME/.claude/bionic/pressure.ring" \
   [ -f "$RHOME/hm/.claude/bionic/pressure.ring" ]
 
-# Two rings are independent; two project roots on ONE ring path share it.
 RA="$TMPROOT/ring-a/pressure.ring"
 RB="$TMPROOT/ring-b/pressure.ring"
 BIONIC_PRESSURE_RING="$RA" BIONIC_NOW_EPOCH=4000 BIONIC_PROBE_FREE_PCT=44 \
@@ -694,6 +580,5 @@ RSHARED="$TMPROOT/ring-shared/pressure.ring"
     BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_SWAP_PCT=69 BIONIC_PROBE_LOAD_1M=1.6 \
     pressure_sample 8 ) >/dev/null 2>&1
 
-# §K — pressure_level, the rung
 
 finish
