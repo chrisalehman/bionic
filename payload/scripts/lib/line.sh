@@ -1,109 +1,55 @@
 #!/bin/bash
-# payload/scripts/lib/line.sh — THE LANDING LINE (wave-28 T3; spec D1, D2, D6, D9, D31; ADR-045).
+# payload/scripts/lib/line.sh — the landing line: a row's commit merged onto a base in a landing tree (a candidate),
+# published by a fast-forward of the working branch under one lock. Its state is a fold over the run's log.
 #
-# WHAT THIS FILE OWNS. A landing is a candidate: the row's commit merged onto a base, built in a
-# landing tree the tool owns (lib/worktree.sh `landing_tree_take`), and published by a
-# fast-forward of the working branch to it under one lock. The line is the order of `ready` events
-# in the landing record; its state is a fold over that record, never a second store.
-#
-#   line_record <plan>              the run's log (`run.log`), the record every landing fact is read from
-#   line_log <plan>                 the same path, where every landing fact is written
-#   line_event <plan> <ev> <k=v>... appends one `run/v1|ev=<ev>|<k=v>|…|at=<ISO-UTC>` line to the log (lib/log.sh)
-#   line_state <plan>               the open entries, in record order (below)
-#   line_head <plan>                the accepted head: the working branch's tip
-#   line_build <tree> <base> <commit> <branch>   the candidate, merged in a landing tree
-#   line_publish <plan> <row>       the one publish, under the lock, in the interface's order
-#   line_land_by_hand <tree> <root> <sid> <why> [<suites> <green-at> <log>]  `spawn-worktree.sh land <tree> --by-hand`
-#   line_ready <tree> <root> <sid> <within> [<drainer>]  `spawn-worktree.sh ready`: judges the tree, enters the row
-#   line_drain <plan> <itself>      `spawn-worktree.sh drain <plan>`: the line's one drainer, which carries every entry
-#   line_drain_ensure <plan> <rec> [<drainer>]  starts the drainer when the line has none alive
-#   line_reviews_state <plan> <root> <commit> <name> <out>   the release entry's `### The reviews`, rendered from the
-#                                   plan (with line_reviews_checkout, line_reviews_commit, line_reviews_move)
-#
-# THE RECORD. One append per line, by the run log's appender (lib/log.sh `log_append`, the landing record's one
-# write: a private file copied by one write(2), no lock), so two writers' lines never interleave. A run not brought
-# forward may hold earlier landings in an older home the reader names; `line_lines` reads it, then the log. Ten events:
-#   ready     row name commit branch tree suites debt sid [until]   (sid: the session holding the row's launch line;
-#             until: its debt's token). A hand landing's, and one an older ready wrote, carries `carrier=<pid>:<start>`
+# THE RECORD: one `log_append` (lib/log.sh) per line, so writers never interleave; a value holding `|` or a line
+# break is refused. Its events and their fields:
+#   ready     row name commit branch tree suites debt sid [until] [carrier=<pid>:<start>, a hand landing's]
 #   candidate row base commit tree
-#   batch     id rows base commit tree          (the rows proved together, in line order, the base and the top they run on)
-#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (green | red | none |
-#             discarded | absent: a suite the candidate's base holds and the candidate does not, log `-`); one line a
-#             run, keyed by the commit it ran at; asked: when the drain first asked room for the run, behind: what its
-#             last answer of 0 was for (an older landing's key, whole, load, or `-`); a drainer's run names its batch
-#             and that commit's tree, and a run over a prefix the suite it probes
-#   drain     state [why]                       (start | stop; why: idle, or rc<n> the drainer exited with)
-#   standing  head suite lines log cause against   (cause: environment | code; against: the run that
-#             disagrees, `<stamp|verdict>:<commit>@<at>`, or `-`; wave-33 T2, AC-7.2)
-#   returned  row why detail log               (red | conflict | guard; log: where its words stand)
+#   batch     id rows base commit tree
+#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (`_line_verdict_put`)
+#   drain     state [why]
+#   standing  head suite lines log cause against   (`_line_cause`)
+#   returned  row why detail log
 #   stalled   row logs
-#   published row commit kind by why [numbers] [batch tree]  (queue | hand | git; a batch's: its id, and the tree of
-#             the top whose runs its green rests on; numbers: the commit on the candidate that
-#             carries the release numbers re-rendered at a landing past the release, the head the branch
-#             moved to, `_line_numbers`)
-#   stop-run  request who kind key by why, or run name by why   (hooks/session-poker.sh `stop-run`,
-#             through `line_event`; wave-36 T11, D8): an act, not an entry's — the fold below reads no
-#             row from it, and the hand-hold count (`hand_holds_report`) counts it as `stop-runs`
-#   integrate row part commit branch, and close-out part commit branch   (part=reviews: the commit of the release
-#             entry's reviews part, by the verb that made it, `line_reviews_state`): acts, read by no fold
-# A value holding `|` or a line break is refused unwritten: the line is `|`-separated.
+#   published row commit kind by why [numbers] [batch tree]   (kind: queue | hand | git; numbers: `_line_numbers`)
+#   stop-run, integrate, close-out: acts no fold reads
 #
 # THE FOLD. `line_state` prints one tab-separated line per entry neither published nor returned:
 #   <row> <name> <commit> <present yes|no> <base> <candidate> <outcome> <suites>
-# An entry opens at a `ready` for a row with no open entry; a later `ready` for the open row
-# replaces its fields and keeps its place. It closes at a `published` or `returned` naming its row.
-# Present is open, for an entry the drainer carries (its ready names the session, `sid=`; carrier `-`); one that
-# names a carrier is present while that process lives (the pid and start-time rule of lib/slots.sh), so an older
-# record reads as it was written; one that names neither (carrier `none`) is never present. The base is the base
-# rule's: the candidate of the nearest earlier entry that is present and not stalled, else the
-# accepted head; `-` while that entry has no candidate yet (the entry waits). The candidate is its
-# latest `candidate` event's commit, `-` before one. The outcome: stalled (a `stalled` event after
-# its candidate and its latest `ready`: a writer who says ready again has the entry carried again),
-# waiting (no candidate), green (every suite green on the candidate, or `none`),
-# declared (every red is the declared debt suite), standing (every red is a suite a `standing`
-# event names at the candidate's base), else proving.
+# A `ready` opens an entry, or replaces the open one's fields in its place; a `published` or `returned` closes it.
+# Present: carried by the drainer (carrier `-`), or its carrier process lives; carrier `none` never is. The base is the
+# candidate of the nearest earlier present, unstalled entry, else the accepted head (`-` while that has none). The
+# outcome: stalled (after its candidate and latest ready), waiting (no candidate), green, declared (every red the
+# declared debt), standing (every red one a `standing` event names at its base), else proving.
 #
-# A PLAIN GIT MERGE IS COUNTED (D9, AC-5.3). When the accepted head is a commit no `published` line
-# names, the fold first appends `published kind=git` for each open entry whose commit the head
-# contains, and for each plan row whose tree's head it brought: contained in the head and not in
-# the newest commit a `published` line names (the head's first parent before any), and not the
-# commit the tree was cut at (`_line_cut_at`; a tree with no commit of its own landed nothing). It never does
-# so while a live holder has the publish lock, since a publish between its fast-forward and its
-# own `published` event would otherwise be counted twice.
+# A PLAIN GIT MERGE IS COUNTED: when no `published` line names the accepted head, `published kind=git` is appended for
+# each open entry and plan-row tree the head brought (`_line_count_git`), never while the publish lock has a live
+# holder, which would count its publish twice.
 #
-# bash 3.2 (ADR-001): no associative arrays in bash, no BASHPID; the fold is one awk.
+# bash 3.2: no associative arrays, no BASHPID; the fold is one awk.
 
 _LINE_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
+# time.sh is a soft need: a copy of this file read away from its directory finds none and still loads.
 bionic_need time.sh _time_epoch || :
 bionic_need worktree.sh _wt_proofs_put
-# THE LIVENESS RULE IS slots.sh's (`_slots_alive`, `_slots_since`) and so is the lock's take-over
-# (`_slots_take_one`: mkdir, then a dead holder reaped under the store's reap lock, once).
+# slots.sh owns the liveness rule (`_slots_alive`, `_slots_since`) and the lock's take-over (`_slots_take_one`).
 bionic_need slots.sh _slots_take_one
-# HOW A SUITE RUNS IS suite.sh's: the landing's two spawns, the runner and its suite,
-# are jobs of their own (`bionic_job`, `bionic_suite_start`), so the suite starts as the whole run starts it.
+# suite.sh starts the landing's runner and its suite as jobs of their own (`bionic_job`, `bionic_suite_start`).
 bionic_need suite.sh bionic_suite_start
 
-# What the caller of `line_publish` says it is: the queue's carrier (`ready`) by default; the hand
-# landing sets kind=hand, the git user and the reason. Both set the session the publish's plan write
-# and roster mark run under (LINE_SID; wave-28 T6).
+# The caller of `line_publish` names itself: the queue by default; the hand landing sets kind=hand, the git user, the
+# reason and LINE_SID.
 LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""
-LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds (wave-39 T8), set as LINE_AT is
+LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds, set as LINE_AT is
 
-# THE SUITE BAR: ten minutes of the gate's promise (`_gate_seconds`).
-# Defined here and nowhere else; `ready` refuses a Lands-on suite promising more (`_line_too_long`, wave-39 T39).
+# THE SUITE BAR: ten minutes of the gate's promise, defined only here (`_line_too_long`).
 LINE_SUITE_BAR=600
-# THE LOAD THE BAR IS JUDGED AT: none. The gate scales a promise by the load at the moment of asking, so the same suite
-# passed the bar on a quiet machine and failed it on a busy one, and the landing and the brief could differ at one
-# instant. The bar asks the promise at this load (a load below one counts as one), so its verdict is the same at any load.
-# The gate's own waits keep the scaling by the load now; only the bar's verdict is fixed.
+# The bar asks the promise at load 0, so its verdict is the same on a quiet machine and a busy one.
 LINE_BAR_LOAD=0
-# THE LANDING BAR: fifteen minutes ready→landed. The sitrep's schedule
-# line prints the run's median ready→landed against it, and the scorecard's widest landing names it as its
-# target; both read it through session-poker.sh `sitrep_bar`, and nothing else defines it.
+# THE LANDING BAR: fifteen minutes ready→landed, read only through session-poker.sh `sitrep_bar`.
 LINE_LANDING_BAR=15
 
 _line_now() { iso_now; }
@@ -130,23 +76,19 @@ line_record() {  # <plan> -> the run's log, the record every landing fact is rea
   root="$(_line_root "${1:-}")" || return 1
   _wt_proofs_path "$root" "$1"
 }
-# The plan's working branch through lib/run.sh `plan_working_branch`, the one reader: SDLC State, then
-# frontmatter. It read the frontmatter alone, so the publish disagreed with `ready`.
+# The plan's working branch through lib/run.sh `plan_working_branch`, the one reader: SDLC State, then frontmatter.
 _line_branch() {  # <plan> -> its working-branch
   bionic_need run.sh plan_working_branch || return 1
   plan_working_branch "$1"
 }
-# The accepted head is the working branch's REF, read by lib/proof.sh `proof_branch_head`, the one reader of the
-# head the judge, proof-add, waive and a record row's landing ask: this read the ref by hand, a second spelling of the
-# same question.
+# The accepted head is the working branch's ref, read by lib/proof.sh `proof_branch_head`, its one reader.
 line_head() {  # <plan> -> the accepted head
   local root
   root="$(_line_root "${1:-}")" && bionic_need proof.sh proof_branch_head || return 1
   proof_branch_head "$1" "$root"
 }
 
-# THE RECORD'S READER is the reader's own (lib/fields.sh `_LINE_FIELDS_AWK`, `line_value`): the fold and the readers
-# below, lib/gate.sh's finished-row read, lib/proof.sh's readers and the poker's parts all read a line through it.
+# The record's line reader is lib/fields.sh's (`_LINE_FIELDS_AWK`, `line_value`), shared by every reader of a line.
 # shellcheck source=/dev/null
 . "$_LINE_LIB_DIR/fields.sh"
 line_log() {  # <plan> -> the run's log: the path line_record names, by the name its writers ask for
@@ -161,10 +103,9 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
   log="$(line_log "$plan")" && bionic_need log.sh log_append || return 1
   RUN_LOG="$log" log_append "$ev" "$@" || return 1
 }
-# ONE WRITER FOR EACH EVENT TYPE MORE THAN ONE PLACE APPENDS: each place calls its type's function with its own fields,
-# so a type is written one way. A type that names two facts is told apart by a field it already carries: a part's
-# publication by `part=`, a whole run's verdict by `kind=regression`. A run ends where no plan may be known (the gate's
-# reaper holds a landing record), so its writer takes the run's log.
+# One writer per event type that more than one place appends, so a type is written one way. A type naming two facts
+# is told apart by a field it carries (`part=`, `kind=regression`). A run's writer takes the run's log: a run may end
+# where no plan is known.
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
@@ -180,9 +121,8 @@ line_run_event() {  # <run log> <key=value>... -> 0 appended, 1 not
   [ -n "$log" ] && shift && bionic_need log.sh log_append || return 1
   RUN_LOG="$log" log_append run "$@"
 }
-# AN ACT TAKEN BY HAND SAYS WHAT IT WAS AND WHY: every hand event is written here, and one with no reason (empty, blank,
-# or the dash an older writer put for none) is refused with nothing written, so each act the hands question answers
-# names what the interface lacked. A reason is free text: a bar or a line break in it is folded to a space.
+# A hand event names what was done and why: one with no reason (empty, blank or `-`) is refused unwritten. A bar or a
+# line break in the reason is folded to a space.
 line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not written, 2 refused: no what or no why
   local plan="${1:-}" what="${2:-}" why="${3:-}" w
   w="$(printf '%s' "$why" | tr '|\r\n\t' '    ')"
@@ -195,30 +135,18 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
   line_event "$plan" hand "what=$what" "$@" "why=$w"
 }
 
-# THE MERGE IS READ REMOTELY. Whether the working branch is merged is asked here and nowhere else: close-out's run and
-# its check, and step 8's gate, ask it. The integration branch is the remote's, `origin`: ancestry is tested against
-# refs/remotes/origin/<integration>, which a fetch fills, and the local integration branch is never moved or read, so a
-# person's pull is no part of the answer. A project with no remote named origin has only its local branch, and that is
-# what it is read against.
+# THE MERGE IS READ REMOTELY, here alone (close-out and step 8's gate ask it): against refs/remotes/origin/<integration>,
+# filled by a fetch, so a person's pull is no part of the answer; with no origin, against the local branch. A head the
+# branch reaches is merged. A squash or rebase leaves it unreachable, so the host is asked of the request the run's log
+# holds: MERGED, with its merge commit on the branch, while the request carries the working head.
 #
-# A merge is seen two ways. The working head reachable from the integration branch is a merge, whatever made it. A squash
-# or a rebase leaves the head unreachable for good, so the host's word is asked too, of the request the run's log holds
-# for this branch and base: MERGED, naming a merge commit the integration branch holds, while the request carries the
-# working head itself (a head past it holds work the merge did not take). A request the host says was closed unmerged is
-# no merge and is the person's to rule: reopen it or park the run.
-#
-#   line_merge_seen <plan> <root> [--fetch]
-#     prints one line, four tab-separated fields: <verdict> <commit or -> <the branch read> <detail>, and returns
-#       0  merged    the commit the landing names: the integration tip read (detail `reached`), or the host's merge
-#                    commit (detail `host <address>`)
-#       1  unmerged  nothing merged it yet: the request is open, or none is recorded, or the host's merge is not yet
-#                    on the branch read, or the request does not carry the working head
-#       3  closed    the host says the request was closed unmerged
-#       2  unread    the answer cannot be had: a header key missing, no working head, a fetch or the host failing
-#   --fetch fetches origin's integration branch first, and keeps the ask `pr-closed:<branch>` on the run's register:
-#   opened (waiting on the user) when the request reads closed, closed when it reads open or merged. Without it nothing
-#   is written and nothing leaves the machine unless the head is unreachable and a request is recorded: then the host
-#   is asked. The gate reads it so.
+#   line_merge_seen <plan> <root> [--fetch] -> `<verdict> TAB <commit|-> TAB <branch read> TAB <detail>`, and
+#       0  merged    detail `reached`, or `host <address>` for the host's merge commit
+#       1  unmerged  the request is open or unrecorded, its merge not yet on the branch, or it lacks the working head
+#       3  closed    closed unmerged: the person's to rule (reopen it or park the run)
+#       2  unread    a header key missing, no working head, a fetch or the host failing
+#   --fetch fetches first and keeps the ask `pr-closed:<branch>` (opened when closed, closed when open or merged).
+#   Without it nothing is written; the host is asked only for an unreachable head with a recorded request.
 line_merge_seen() {
   local plan="${1:-}" root="${2:-}" mode="${3:-}" wb ib head ref name tip pr url pc pb pbase err ans st oid
   bionic_need run.sh plan_working_branch && bionic_need proof.sh proof_branch_head && bionic_need plan.sh plan_integration_branch \
@@ -273,20 +201,13 @@ line_merge_seen() {
   printf 'unmerged\t-\t%s\tthe pull request %s is %s\n' "$name" "$url" "$(printf '%s' "${st:-of no state}" | tr '[:upper:]' '[:lower:]')"
   return 1
 }
-# THE TAG AT THE MERGE. The release the plan names is tagged at the commit the merge was read at, and the tag is
-# pushed, once the run's log holds the person's release approval; the approval authorises the tag and its push. Both
-# are read here and nowhere else, so the close and its check agree. A tag is never moved: one that stands at another
-# commit, here or on origin, is left as it is and said, and the push is never forced. A push that fails removes the
-# tag this call made, so nothing stands half done.
-#
-#   line_tag_merge <plan> <root> <commit> [--check]
-#     prints one line, three tab-separated fields: <verdict> <tag or -> <words>, and returns
-#       0  tagged   the tag was made at the commit and pushed to origin (or only made, a project with no origin)
-#       0  stands   the tag is already at the commit, and nothing was made
-#       0  would    --check alone: the tag would be made and pushed; nothing was
-#       1  none     no tag is made: the plan names no release, the run holds no release approval, or no commit was read
-#       1  left     a tag of that name stands at another commit, here or on origin
-#       2  failed   the tags of origin cannot be read, or the tag or its push failed; nothing was left made
+# THE TAG AT THE MERGE, here alone: once the run's log holds the release approval, the plan's release is tagged at
+# the merge commit and pushed. A tag standing elsewhere, here or on origin, is left; no push is forced; a failed push
+# removes the tag this call made.
+#   line_tag_merge <plan> <root> <commit> [--check] -> `<verdict> TAB <tag|-> TAB <words>`, and
+#       0  tagged | stands (already there) | would (--check: nothing made)
+#       1  none (no release, approval or commit) | left (the tag stands at another commit)
+#       2  failed (origin's tags unread, or the tag or push failed; nothing left made)
 line_tag_merge() {
   local plan="${1:-}" root="${2:-}" c="${3:-}" mode="${4:-}" rel tag ah here="" there="" out err made=no s
   bionic_need run.sh plan_working_branch && bionic_need proof.sh _proof_records \
@@ -340,8 +261,7 @@ line_merge_ask_key() { line_ask_key pr-closed "$1"; }   # <working branch>
 _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<address>] -> always 0; acts under --fetch alone
   [ "$3" = --fetch ] && bionic_need owed.sh owed_close || return 0
   local key sid="${CLAUDE_CODE_SESSION_ID:-}"; key="$(line_merge_ask_key "$4")"
-  # With no session, the store's stand-in is an id of this process (lib/root.sh `bionic_id`, its dots written `-` as
-  # a session id's alphabet asks), so two landings in sibling subshells never write under one.
+  # With no session, an id of this process stands in (lib/root.sh `bionic_id`), so sibling subshells never share one.
   [ -n "$sid" ] || { bionic_need root.sh bionic_id && bionic_id && sid="merge-seen-${BIONIC_ID//./-}"; } || return 0
   case "$5" in
     open) OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="$sid" owed_open "$key" \
@@ -352,13 +272,11 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# THE RECORD, READ AS ONE. A run's landing facts are its log's (`run.log` in the record directory), and no other file
-# of the record holds one. Every reader of the record reads it here, through `line_lines`, and asks `line_held` whether
-# it stands; a log that is a link is read as absent, as the readers that guard the record against a link always read it.
+# THE RECORD, READ AS ONE: a run's landing facts are its log's alone. Every reader reads it through `line_lines` and
+# asks `line_held` whether it stands; a log that is a link is read as absent.
 line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, else cat's
   line_held "$1" || return 0
-  # A whole read of the log, counted as lib/reader.sh `reader_events` counts its own (tests/speed-counts.test.sh), so
-  # the ceiling on a command's reads of the log holds this one too.
+  # Counted as lib/reader.sh `reader_events` counts its reads, so the ceiling on a command's reads of the log holds.
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log line_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   cat "$1"
 }
@@ -368,8 +286,7 @@ line_held() {  # <run log> -> 0 when the log stands
 
 # The fold's raw form, one tab-separated line per open entry, in record order:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens
-# greens (wave-39 T10; AC-6.3) is how many of its suites are green (or absent) on its candidate, 0 before one: the
-# sitrep's `in its landing, <greens> of <suites> suites green`.
+# greens: how many of its suites are green (or absent) on its candidate, 0 before one.
 _line_fold() {  # <record>
   line_held "$1" || return 0
   line_lines "$1" | awk -F'|' "$_LINE_FIELDS_AWK"'
@@ -452,7 +369,7 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
   [ -n "$h" ] && _line_alive "$h"
 }
 
-# A PLAIN GIT MERGE, COUNTED (see the header).
+# A plain git merge, counted (the header).
 _line_count_git() {  # <plan> <record> <root> <accepted head>
   local plan="$1" rec="$2" root="$3" head="$4" named last row com rec_row cell tree tip
   [ -n "$head" ] && line_held "$rec" || return 0
@@ -477,7 +394,7 @@ EOF
     case "$cell" in ''|-|—) continue ;; /*) tree="$cell" ;; *) tree="${root}/${cell#./}" ;; esac
     [ -d "$tree" ] || continue
     tip="$(git -C "$tree" rev-parse --verify -q HEAD 2>/dev/null)" || continue
-    # A TREE AT ITS CUT HAS LANDED NOTHING (ruling A-orch-39): it is neither counted nor skipped.
+    # A tree at its cut has landed nothing.
     [ "$tip" != "$(_line_cut_at "$root" "$(units_field "$rec_row" base)" "$tree" "$head")" ] || continue
     line_lines "$rec" | awk -F'|' -v r="$row" "$_LINE_FIELDS_AWK"'line_ev() == "published" && line_kv("row") == r { f = 1 } END { exit !f }' 2>/dev/null && continue
     git -C "$root" merge-base --is-ancestor "$tip" "$head" 2>/dev/null || continue
@@ -507,8 +424,8 @@ line_state() {  # <plan> -> the open entries (see the header)
   _line_entries "$rec" "$head" | cut -f1-8
 }
 
-# THE CANDIDATE (D1): the row's commit merged --no-ff onto <base> in a landing tree, the merge's
-# message land's own. Prints the candidate; on a conflict prints the files, aborts, and returns 1.
+# THE CANDIDATE: the row's commit merged --no-ff onto <base> in a landing tree, the merge's message land's own.
+# Prints the candidate; on a conflict prints the files, aborts, and returns 1.
 line_build() {  # <landing tree> <base> <row commit> <branch> -> candidate | files
   local t="$1" said files
   landing_tree_point "$t" "$2" || return 2
@@ -522,10 +439,10 @@ line_build() {  # <landing tree> <base> <row commit> <branch> -> candidate | fil
   return 1
 }
 
-# ---------------------------------------------------------------------------- the publish
-# THE PUBLISH LOCK (D6): `<record dir>/publish.lock`, made by mkdir, its `holder` `<pid>:<start>`
-# beside slots.sh's own `pid` and `since`; a lock whose holder is not alive is taken over by
-# `_slots_take_one`. A wait longer than BIONIC_LINE_LOCK_WAIT seconds (900) is rc 75, said.
+# --- the publish
+# THE PUBLISH LOCK: `<record dir>/publish.lock`, made by mkdir, its `holder` `<pid>:<start>` beside slots.sh's `pid`
+# and `since`; a lock whose holder is dead is taken over by `_slots_take_one`. A wait longer than
+# BIONIC_LINE_LOCK_WAIT seconds (900) is rc 75, said.
 _line_lock_take() {  # <lock dir> <row> -> 0 held (by this shell), 75 when the wait ran out
   local lk="$1" i=0 n
   n="${BIONIC_LINE_LOCK_WAIT:-900}"; case "$n" in ''|*[!0-9]*) n=900 ;; esac
@@ -560,10 +477,9 @@ _line_guard() {  # <plan> <row> <root> <head> <candidate> <writer tree> <writer 
 }
 _line_lock_drop() { _slots_drop "${1%/*}" "$1"; }   # <lock dir>
 
-# A LIVE RUN IN THE CHECKOUT THAT HOLDS THE BRANCH (AC-3.6): an admitted, unended gate request whose
-# `tree=` is that checkout and whose holder lives, or, as before the gate, a `tests/run.sh` whose
-# script or working directory is there. A checkout nested in it (a row tree under `.worktrees/`, a
-# landing tree under `.bionic/tmp/landing/`) is not it: a run there holds nothing.
+# A LIVE RUN IN THE CHECKOUT THAT HOLDS THE BRANCH: an admitted, unended gate request whose `tree=` is that checkout
+# and whose holder lives, or a `tests/run.sh` whose script or working directory is there. A checkout nested in it (a
+# row tree, a landing tree) is not it: a run there holds nothing.
 _line_live_run() {  # <root> <checkout> -> what holds it
   local root="$1" co="$2" dir f k tr ad en ho nested
   dir="${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}/requests"
@@ -591,10 +507,9 @@ $(_wt_checkouts "$1" | cut -f2)
 EOF
 }
 
-# A REAL CHECKOUT MOVED SINCE THE RUN BEGAN (AC-3.9): the main checkout's or the branch's checkout's
-# HEAD has a reflog entry after the candidate's time, other than a publish's own fast-forward
-# (`line: publish`). A row tree is its writer's, and moves by design. Time is git's, to the second:
-# an entry in the candidate's own second is not counted (a known limit).
+# A REAL CHECKOUT MOVED SINCE THE RUN BEGAN: the main checkout's or the branch's checkout's HEAD has a reflog entry
+# after the candidate's time, other than a publish's own fast-forward (`line: publish`). A row tree is its writer's and
+# moves by design. Time is git's, to the second: an entry in the candidate's own second is not counted.
 _line_moved() {  # <root> <checkout or empty> <candidate's at=>
   local c t s
   for c in "$1" ${2:+"$2"}; do
@@ -611,8 +526,8 @@ EOF
   return 1
 }
 
-# THE PAUSE SEAM (S24): tests only. Before the fast-forward, `<dir>/<row>.at-publish` is made and
-# the publisher waits for `<dir>/<row>.go`, at most ten minutes.
+# THE PAUSE SEAM, for tests: before the fast-forward, `<dir>/<row>.at-publish` is made and the publisher waits for
+# `<dir>/<row>.go`, at most ten minutes.
 _line_pause() {  # <row>
   local d="${BIONIC_LINE_PAUSE_BEFORE_PUBLISH:-}" i=0
   [ -n "$d" ] || return 0
@@ -620,30 +535,24 @@ _line_pause() {  # <row>
   while [ ! -e "$d/$1.go" ] && [ "$i" -lt 6000 ]; do sleep 0.1; i=$((i + 1)); done
 }
 
-
-# THE ROSTER MARK (wave-28 T6; D7): the row's roster line gains `landed=<40-hex> landed_at=<ISO-UTC>`
-# (lib/roster.sh `roster_mark_landed`, the roster's one marker). The name marked is the row's writer as
-# `ready` held the landing to it, `line_row_writer`'s answer (wave-35 T7; burns debt row-writer-lookup):
-# this function used to resolve the launch line's name for itself, so an agent whose latest row carries
-# another name was held under one name and marked under the other. Sets LINE_MARKED to the name marked
-# (empty when the row has no writer on this session's roster, as a hand landing may not).
+# THE ROSTER MARK: the row's roster line gains `landed=<40-hex> landed_at=<ISO-UTC>` (lib/roster.sh
+# `roster_mark_landed`). The name marked is the writer `ready` held the landing to (`line_row_writer`), so a row is
+# held and marked under one name. Sets LINE_MARKED to the name marked (empty when the row has no writer on this
+# session's roster, as a hand landing may not).
 _line_roster_mark() {  # <plan> <root> <row> <commit> <at>
   local roster
   LINE_MARKED=""
   [ -n "$LINE_SID" ] || return 0
   bionic_need roster.sh roster_mark_landed || return 0
   roster="$(roster_path "${2%/}" "$LINE_SID")"
-  # A run adopted after a clear (no launch line on this roster) is marked too: the writer is then the
-  # plan row's agent cell. No row of the name, no mark.
+  # A run adopted after a clear (no launch line on this roster) is marked too, its writer the plan row's agent cell.
   line_row_writer "$roster" "$1" "$3" || return 0
   roster_mark_landed "$roster" "$LINE_WRITER" "$4" "$5" && LINE_MARKED="$LINE_WRITER"
 }
 
-# THE RELEASE ROW'S COVER. The release row is a doc row at step 7 or later, as the plan's order check and
-# units_order read it. Its merge first exists here, so its landing prints the judge's basis of its own candidate
-# (lib/proof.sh `proof_door_cover`): `COVER <row> <candidate> release`, or `… owes outside=<paths>` naming each
-# path outside the release set, since past such a merge no reading reaches. A line, never a refusal: a release may
-# have to touch a path the set lacks, and the person who reads the line decides.
+# THE RELEASE ROW'S COVER: a release row (a doc row at step 7 or later) prints the judge's basis of its candidate
+# (lib/proof.sh `proof_door_cover`), `COVER <row> <candidate> release` or `… owes outside=<paths>`: a line, never a
+# refusal, for the person to decide.
 _line_release_rows() {  # <plan> -> the id of each doc row at step 7 or later, one a line
   local rec s
   bionic_need units.sh units_rows || return 1
@@ -675,22 +584,15 @@ _line_cover() {  # <plan> <row> <root> <accepted head> <candidate>
   esac
 }
 
-# THE RELEASE NUMBERS, AT A LANDING PAST THE RELEASE. The release entry's `### The landing numbers` block names the
-# head it was rendered at, and the release check refuses any landing the checked head holds and that head does not:
-# once a release row of the plan has published, every later landing would leave the check red until someone typed
-# the numbers again by hand. So the line renders them as part of that landing: `release-note --at <candidate> --on
-# <instant>` for the plan, the entry's block in the candidate's CHANGELOG.md replaced by what it prints, committed on
-# the candidate under the checkout's own author, as a commit typed by hand there would be. The commit is made in the
-# object store alone, before the release check and the fast-forward, which then judge and publish it: a render that
-# fails refuses the landing with nothing moved.
-# The instant is one second before the render, since the record's lines carry whole seconds and the report keeps a
-# line written at the instant: every line the block folds is then written before it is rendered, so the release
-# check rendering it again for the same head and instant gets the same block. No published release row (the release
-# row itself carries its own numbers), no `release:` in the plan, or an entry with no numbers block: nothing is made.
-# Sets LINE_NUMBERS (the commit, or empty) and, on a refusal, LINE_NUMBERS_SAID (the renderer's words).
-# _line_release_landed <plan> <record> -> the first release row, in table order, the record holds a landing of: read
-# through lib/units.sh `units_record_landings`, the reading the reader rule's publish order asks, so the two agree on
-# whether the release has landed; nothing when none has.
+# THE RELEASE NUMBERS (`_line_numbers`): the release check refuses a landing the entry's `### The landing numbers` head
+# does not hold, so once a release row has published, each later landing re-renders the block (`release-note --at
+# <candidate> --on <instant>`) into the candidate's CHANGELOG.md, committed on it in the object store alone, before
+# the check and the fast-forward; a failed render refuses with nothing moved. The instant is one second back, since
+# the record has whole seconds: every folded line then precedes it, and a re-render gets the same block. Nothing is
+# made for the release row itself, a plan with no `release:`, or an entry with no block. Sets LINE_NUMBERS and, on a
+# refusal, LINE_NUMBERS_SAID.
+# _line_release_landed <plan> <record> -> the first release row, in table order, the record holds a landing of
+# (lib/units.sh `units_record_landings`); nothing when none has.
 _line_release_landed() {
   local r lands
   bionic_need units.sh units_rows || return 0
@@ -719,10 +621,8 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 made or nothi
     END { exit !f }' "$tmp/old" || { rm -rf "$tmp"; return 0; }
   now="$(date -u +%s)"
   on="$(epoch_iso "$((now - 1))")"
-  # THE JUDGE'S COPY RENDERS. The release check compares the block with its own release-note, and the copy that runs
-  # is the release base's (lib/worktree.sh `worktree_check_run`), so the block is rendered by that copy too, checked
-  # out in a landing tree: a change to the renderer reaches the entry one release later, never refused by its own
-  # check. A judge that holds no renderer has no copy to compare with, and the plugin's renders.
+  # The release base's copy renders, since the check compares with its release-note: a renderer change reaches the
+  # entry one release later. With none there, the plugin's renders.
   jt=""; rn="$(plugin_root 2>/dev/null)/hooks/session-poker.sh"
   if release_base "$plan" "$root" "$cand" && git -C "$root" cat-file -e "${RB_BASE}:hooks/session-poker.sh" 2>/dev/null; then
     if ! jt="$(landing_tree_take "$root")" || ! landing_tree_point "$jt" "$RB_BASE"; then
@@ -760,16 +660,10 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 made or nothi
   LINE_NUMBERS="$c"
 }
 
-# THE RELEASE ENTRY'S REVIEWS PART, RENDERED FROM THE READER. The entry's `### The reviews` part names every review the
-# run registered and every waiver the user gave, so it is the machine's, as the numbers are: one fixed first line, then
-# one bullet per review proof of a question and per waiver of a question the reader holds (its `reviews` answer), in
-# the order the reader holds them. It replaces the entry's own part (its heading to the next heading; a doubled
-# heading is one part), or goes in before the entry's `### Known limits` or `### The landing numbers`, whichever comes
-# first, else at the entry's end. Two verbs write it through these functions, so the two cannot render it
-# differently: the integrate row's `reviews-part`, before the pull request opens, so the merge carries the part to the
-# integration branch, and close-out, for a run whose part no earlier verb wrote. The judge holds a commit of the part
-# covered by what holds at its parent only while it is byte-equal to this render (lib/proof.sh `proof_part_base`), so
-# the render must stay deterministic: the run's facts and the entry alone decide it.
+# THE RELEASE ENTRY'S REVIEWS PART: a fixed first line, then a bullet per review proof and per waiver the reader holds
+# (its `reviews` answer), in its order, placed by `line_entry_part`. The integrate row's `reviews-part` and close-out
+# both write it here. The judge covers a commit of the part only while it is byte-equal to this render (lib/proof.sh
+# `proof_part_base`), so the run's facts and the entry alone decide it.
 line_reviews_part() {  # <plan> -> the rendered part, heading to its closing blank line; nothing when it lists nothing; 2 unread
   local f
   bionic_need proof.sh _proof_records || return 1
@@ -800,7 +694,6 @@ line_reviews_part() {  # <plan> -> the rendered part, heading to its closing bla
 # line_entry_part <changelog> <version> <part file> <heading> [<heading>…] -> the changelog with the entry's part
 # rendered: the part replaces the entry's own <heading> part (to the next heading; a doubled heading is one part), or
 # goes in before the first of the headings named after it, else at the entry's end. Nothing else in the file changes.
-# Every part of a release entry the machine renders is placed by this one rule.
 line_entry_part() {
   local cl="$1" v="$2" pf="$3" h="$4"; shift 4
   awk -v v="## $v " -v pf="$pf" -v h="### $h" -v before="$(printf '|### %s' "$@")|" '
@@ -844,9 +737,8 @@ line_reviews_state() {
   if cmp -s "$tmp/old" "$out"; then LINE_RV_STATE=listed; else LINE_RV_STATE=renders; fi
   rm -rf "$tmp"
 }
-# line_reviews_checkout <root> <branch> -> nothing when the branch can take a commit of CHANGELOG.md, else why not: the
-# checkout that holds it takes the commit by a fast-forward, which a changed CHANGELOG.md there would refuse, so this is
-# asked before the commit is made, and a branch held in two places has no one checkout to move.
+# line_reviews_checkout <root> <branch> -> nothing when the branch can take a CHANGELOG.md commit, else why not: its
+# checkout must fast-forward, which a changed CHANGELOG.md there refuses, and a branch held twice has no one checkout.
 line_reviews_checkout() {
   local co rc
   co="$(worktree_checkout_of "$1" "$2")"; rc=$?
@@ -888,16 +780,10 @@ line_reviews_move() {
   esac
 }
 
-# THE FIX BORN OF A FAILING REVIEW. Once the plan reads `current: 8` or `9` the run has been judged for integration,
-# and the door refuses every landing but one: a row whose born marker (`task-add --born <record>#<n>`, lib/units.sh
-# `units_born_findings`) names a finding of the review that is its question's newest reading and derives `fail`.
-# That row is what answers the review, so the step never has to move back for it. Which review that is, and whether it
-# fails, is the judge's own answer (lib/proof.sh `facts_state`: the reading's result through `_proof_reading_derive`
-# over `proof_fixed`), so the door, the step advance and the gate cannot disagree on it. A row born of a regression's
-# red names no review record and is not admitted. When the row publishes, the same judge is asked again: a question
-# its born records answer that no longer derives `fail` has its `waive:<q>` ask closed on the run's register
-# (lib/owed.sh `owed_close`), so neither a waiver nor a step back is needed. Fail closed: a judge that cannot answer
-# admits nothing and closes nothing.
+# THE FIX BORN OF A FAILING REVIEW: at `current: 8` or `9` the door admits only a row whose born marker (lib/units.sh
+# `units_born_findings`) names a finding of its question's newest review, which derives `fail` (lib/proof.sh
+# `facts_state`, the judge the step advance and the gate ask too). When it publishes, each question its records answer
+# that no longer fails has its `waive:<q>` ask closed. A judge that cannot answer admits and closes nothing.
 _line_born_records() {  # <plan> <row> -> each review record the row's born marker names, once each
   bionic_need units.sh units_rows || return 1
   units_born_findings "$1" 2>/dev/null | awk -F'\t' -v r="$2" '
@@ -976,25 +862,15 @@ _line_carried_close() {  # <plan> <root> <row>
   return 0
 }
 
-# ---------------------------------------------------------------------------- the landing's settlement
-# A LANDING SETTLES EVERYTHING IT PROVES IN ONE ACT, so nothing it proves is settled by hand afterwards. Its writes
-# (`line_landing_writes`, which every landing runs) ask `line_settle` what it settles:
-#   · nothing for a finding: each finding carried to the row (`finding-move … carried <row>`) and each finding any
-#     registered review names at the site of a finding the row answers (born of it, moved fixed to it, or carried to
-#     it) is named in LINE_SETTLED_F, and `line_settled` appends its move to fixed, `finding ref=<record>#<n>
-#     to=fixed row=<row> by=landing landing=<commit>`, once the copy is the plan; `proof_fixed` then reads each fixed
-#     once the row's verdicts are green, as it reads a person's move;
-# A landing marks no matrix status: the suites it ran are not a criterion's proof, so no cell is discharged by them.
-# Once the copy is in, `line_settled` closes each settled finding's ask on the register and closes the asks answered
-# carry to the row's landing. The landing's moves to fixed are the fact the correcting verbs read (`line_settled_by`):
-# `finding-move` refuses a finding a landing settled, naming that landing; an older run's landing record also holds
-# `ev=settled` lines naming cells, an older run's fact that nothing writes now.
+# --- the landing's settlement
+# A LANDING SETTLES WHAT IT PROVES IN ONE ACT. `line_settle` names in LINE_SETTLED_F each finding carried to the row,
+# and each a registered review names at the site of one the row answers (born of, moved fixed to, carried to);
+# `line_settled` appends its move to fixed (`by=landing landing=<commit>`), read by `proof_fixed` as a person's move,
+# and closes its asks. A landing marks no matrix status. `finding-move` refuses a finding a landing settled
+# (`line_settled_by`).
 #
-# THE SAME SITE IS A LINE AT EACH REVIEW'S OWN HEAD. A finding names `<path>:<line>` at the head its review read; two
-# reviews read at different heads name one line at different numbers. A site is carried from the answered finding's
-# head to the other review's head through git's diff of the path between them: a line inside a changed hunk has no
-# counterpart, so it joins nothing, and a line outside one moves by the hunks above it. Without both heads in the
-# repository nothing is joined.
+# THE SAME SITE IS A LINE AT EACH REVIEW'S OWN HEAD: a site is carried between two reviews' heads through git's diff of
+# the path; a line inside a changed hunk joins nothing, one outside moves by the hunks above it.
 _line_site_map() {  # <root> <path> <line> <from head> <to head> -> the line's number at <to head>; 1 when it has none
   [ "$4" = "$5" ] && { printf '%s' "$3"; return 0; }
   git -C "$1" cat-file -e "$4^{commit}" 2>/dev/null && git -C "$1" cat-file -e "$5^{commit}" 2>/dev/null || return 1
@@ -1150,8 +1026,8 @@ EOF
   _line_first_in_line "$first" "${rows%% *}" "$lk" || return $?
   # shellcheck disable=SC2086
   _line_on_head "$ent" "$head" "$lk" $rows || return $?
-  # 2. THE .bionic GUARD on the accepted head and the candidate (D31): the writer's tree and branch
-  # in the refusal, never the landing tree; the row returned (else rc 6).
+  # 2. THE .bionic GUARD on the accepted head and the candidate: the writer's tree and branch in the refusal, never
+  # the landing tree; the row returned (else rc 6).
   _line_guard "$plan" "$row" "$root" "$head" "$cand" "$tr" "$br" "$branch" "$lk" || return $?
   # 3. NO LIVE RUN IN THE CHECKOUT THAT HOLDS THE BRANCH (else rc 4).
   co="$(worktree_checkout_of "$root" "$branch")"; rc=$?
@@ -1167,23 +1043,20 @@ EOF
   if moved="$(_line_moved "$root" "$co" "$cat")"; then
     _line_lock_drop "$lk"; printf 'MOVED %s\n' "$moved"; return 5
   fi
-  # 4b. THE RELEASE NUMBERS, past a published release row (`_line_numbers`): the commit on the candidate that
-  # the release check judges and the fast-forward publishes; a render that fails refuses here, nothing written
-  # (else rc 2). The head the branch moves to is that commit, else the candidate.
+  # 4b. THE RELEASE NUMBERS past a published release row (`_line_numbers`); a render that fails refuses here, nothing
+  # written (else rc 2). The head the branch moves to is that commit, else the candidate.
   if ! _line_numbers "$plan" "$rec" "$root" "$row" "$cand"; then
     _line_lock_drop "$lk"
     _wt_refuse "numbers-unrendered row=${row} candidate=${cand} — the release numbers cannot be rendered for this landing past the release, so nothing is published: $(printf '%s\n' "$LINE_NUMBERS_SAID" | awk 'NF { printf "%s%s", s, $0; s = " · " }'); make release-note render for the plan at the candidate, then land again"
     return 2
   fi
   tip="${LINE_NUMBERS:-$cand}"
-  # 5. THE PROJECT'S RELEASE CHECK over the accepted head to the tip, as the release base holds it
-  # (lib/worktree.sh `worktree_check_run`, in a landing tree of its own).
+  # 5. THE PROJECT'S RELEASE CHECK over the accepted head to the tip, as the release base holds it.
   _wt_release_check "$root" "$plan" "$head" "$tip" "$tr" "$br" "$branch" "$row"; rc=$?
   [ "$rc" -eq 0 ] || { _line_lock_drop "$lk"; return 2; }
   # 5b. THE SEAL, the last read before the writes: a run changed around the tool is held, its row queued (else rc 4).
   _line_seal_held "$plan" "$root" "$row" || { _line_lock_drop "$lk"; return 4; }
-  # 6. THE DEBT WRITE (wave-28 T5; D8, AC-9.4): a declared red's `debt:` line, at the publish's own
-  # instant, before the fast-forward (else rc 2, nothing published).
+  # 6. THE DEBT WRITE: a declared red's `debt:` line, at the publish's instant, before the fast-forward (else rc 2).
   at="$(_line_now)"
   _line_debt_write "$rec" "$row" "$com" "$cand" "$br" "$at" || { _line_lock_drop "$lk"; return 2; }
   # 7. THE FAST-FORWARD, after the pause seam.
@@ -1205,9 +1078,8 @@ EOF
     _wt_refuse "publish-failed row=${row} branch=${branch} candidate=${cand} checkout=${co:-<none>} — the fast-forward did not go through and nothing is published; say ready again"
     return 2
   fi
-  # 8. THE `published` EVENT: the landing, with the branch and the row's head the old `landed:` header carried, and
-  # the numbers commit, when one was made, beside the candidate it sits on. A hand landing names the release base that
-  # judged it and the check's own files it changes, so a change to the check is never silent. The log stamps its instant.
+  # 8. THE `published` EVENT, with the branch, the row's head and any numbers commit. A hand landing names the release
+  # base that judged it and the check's own files it changes, so a change to the check is never silent.
   if [ "$LINE_KIND" = hand ] && [ -n "${WT_CHECK_JUDGE:-}" ]; then
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
   fi
@@ -1222,30 +1094,25 @@ EOF
       || printf 'DEBT %s %s — published red on the declared suite; the run owes a green run of %s (debt %s in %s)\n' \
            "$row" "$LINE_DEBT_SUITE" "$LINE_DEBT_SUITE" "$LINE_DEBT_ID" "$(line_log "$plan")"
     _line_cover "$plan" "$r" "$root" "$head" "$cand"
-    # 9. THE FINDINGS THE LANDING SETTLES (`line_landing_writes`). The row reads landed from the event above whatever
-    # they do, so a failure now is told and the publish stands.
+    # 9. THE FINDINGS THE LANDING SETTLES. The row reads landed from the event above, so a failure now is told and the
+    # publish stands.
     line_landing_writes "$plan" "$r" "$cand" "$at" \
       || printf 'UNSETTLED %s — published %s; the findings it settles are not moved or their asks not closed\n' "$r" "$cand"
-    # 10. THE ROSTER MARK (T6): `landed=<40-hex> landed_at=<ISO-UTC>` on the row's roster line.
+    # 10. THE ROSTER MARK on the row's roster line.
     _line_roster_mark "$plan" "$root" "$r" "$cand" "$at"
   done 3<<LINE_PUB
 $ent
 LINE_PUB
   _line_lock_drop "$lk"
-  # 11. THE REVIEWS EACH ROW ANSWERS, asked again once it reads landed (`_line_born_close`), outside the lock:
-  # the judge reads git and the record, and no publish waits on it. The findings the plan write settled closed with it.
+  # 11. THE REVIEWS EACH ROW ANSWERS, asked again once it reads landed, outside the lock: no publish waits on the judge.
   for r in $rows; do _line_born_close "$plan" "$root" "$r"; done
   LINE_PUBLISHED="$cand"; LINE_CHECKOUT="$co"
   return 0
 }
 
-# ---------------------------------------------------------------------------- the landing's writes
-# A LANDING WRITES NOTHING OF ITS OWN TO THE PLAN, AND NOTHING OF THE MATRIX: its row reads landed from its `published`
-# event (lib/units.sh `_units_live`), and a landing proves suites, not criteria. What it still does is the findings
-# it settles: read from the plan (`line_settle`), moved to fixed in the log and their asks closed (`line_settled`).
-# line_landing_writes <plan> <row> <commit> <at> -> 0 settled, or nothing to settle; 1 what it settles cannot be read
-# or its asks cannot be closed.
-# A row the plan does not hold has nothing to settle.
+# --- the landing's writes
+# A landing writes nothing to the plan: its row reads landed from its `published` event.
+# line_landing_writes <plan> <row> <commit> <at> -> 0 settled or nothing to settle; 1 unread, or an ask not closed.
 line_landing_writes() {
   local plan="$1" row="$2" com="$3" at="$4" root
   LINE_SETTLED_F=""
@@ -1255,15 +1122,11 @@ line_landing_writes() {
   line_settled "$plan" "$root" "$row" "$com"
 }
 
-# ---------------------------------------------------------------------------- the tree's run
-# THE TREE'S RUN, READ OFF THE TREE FIRST. A landing's plan and working branch come from the tree's own record
-# (lib/worktree.sh `worktree_tree_record`), so a session that never saw the spawn, a conversation cleared between the
-# spawn and the landing, lands what it is handed: the session's binding is a check on the record, never its source. A
-# session bound to another plan than the tree's is refused naming both. A plan no longer open is admitted only to the
-# session bound to it, whose run closes with these last landings (lib/run.sh `session_working_branch` admits a closed
-# bound plan for the same reason). A tree with no record of its own is read through the binding alone, as before.
-# Sets LINE_RUN_PLAN, LINE_RUN_ONTO and LINE_RUN_BY (the spawning session; empty for a tree with no record); rc 1 with
-# the refusal's words in LINE_RUN_WHY. Needs lib/run.sh loaded.
+# --- the tree's run
+# THE TREE'S RUN, READ OFF THE TREE: plan and working branch come from the tree's record (lib/worktree.sh
+# `worktree_tree_record`), so any session lands what it is handed; a session bound to another plan is refused. A closed
+# plan is admitted only to the session bound to it; a tree with no record is read through the binding. line_tree_run
+# sets LINE_RUN_PLAN, LINE_RUN_ONTO, LINE_RUN_BY (the spawning session); rc 1 with LINE_RUN_WHY. Needs lib/run.sh.
 _line_same_file() {  # <path> <path> -> 0 when both name one file, spelled alike or through links
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   [ "$1" = "$2" ] && return 0
@@ -1301,9 +1164,8 @@ line_tree_run() {  # <tree> <root> <sid>
   [ -n "$LINE_RUN_ONTO" ] || { LINE_RUN_WHY="$(run_no_branch_why "$tp")"; return 1; }
   LINE_RUN_PLAN="$tp"
 }
-# THE SESSION A LANDING RUNS UNDER. The publish writes the plan through a plan verb, which writes only the plan its
-# session is bound to, and marks the launch row on that session's roster; so the landing takes a session whose binding
-# names the tree's plan: the asking session's, else the spawning session's. rc 0 when <sid>'s binding names <plan>.
+# THE SESSION A LANDING RUNS UNDER: one whose binding names the tree's plan, since the roster mark is that session's.
+# rc 0 when <sid>'s binding names <plan>.
 _line_bound_to() {  # <root> <sid> <plan>
   local p
   [ -n "${2:-}" ] && p="$(session_plan "$1" "$2")" && _line_same_file "$p" "$3"
@@ -1316,19 +1178,11 @@ _line_unwritable() {  # <record> <branch> [<again>]
   _wt_refuse "record-unwritable why=proofs-unwritable path=${1} branch=${2}${t}"
 }
 
-# ---------------------------------------------------------------------------- the hand landing
-# `spawn-worktree.sh land <tree> --by-hand --reason '<why>'` (D9, AC-5.1): the person's landing.
-# The tree is judged as land judged it (lib/worktree.sh `_wt_land_checks`) and by the `.bionic` guard
-# on the accepted head and the row's head, before anything is written; then the row enters the line,
-# its candidate is built on the base rule's base, no suite runs, the comment lint reads the candidate's added
-# comments as the queue's does, and it publishes through
-# `line_publish`, the queue's one publish and lock. Its carrier is this call, in a subshell of its
-# own: when it ends, published or not, its entry holds nothing.
-# THE WRITER'S VERDICTS, IN THE PERSON'S WORDS. A hand landing runs nothing, so what it records of the
-# row's suites is what the person says of the writer's run: the suites, the commit they were green at
-# (a commit the row's head holds) and the log that shows it. Before the publish, each is one green verdict
-# for the row keyed by that commit, written by the line's one verdict writer, its log that source. All
-# three or none: with none the landing records the row alone, as before.
+# --- the hand landing
+# `spawn-worktree.sh land <tree> --by-hand --reason '<why>'`: judged as land judges it and by the `.bionic` guard
+# before any write; the row enters the line, its candidate is built and linted, no suite runs, and it publishes through
+# `line_publish`. Its carrier is this call's subshell. The person may name the writer's suites, the commit they were
+# green at (one the row's head holds) and its log: all three or none.
 line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log>] -> LANDED | REFUSED
   local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" onto plan s
   [ -n "$why" ] || { _wt_refuse "no-reason path=${target:-<none>} — a hand landing says why: land <tree> --by-hand --reason '<why>'"; return 2; }
@@ -1348,13 +1202,9 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log>] -
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" )
 }
-# THE WRITER'S RUN, IN THE PERSON'S WORDS: the two writers of what a hand landing records of the row's suites, one for
-# the hand landing (`land --by-hand` above), so the record it leaves is
-# one shape and the floor's judge (lib/proof.sh `_proof_past_f`) proves either. `_line_hand_ready` writes the row's
-# `ready` event, naming the suites (`none` when the person named none), and sets LINE_ME, the carrier a publish locks
-# by. `_line_hand_verdicts` writes one green verdict per suite, keyed by the commit they were green at, the log that
-# source; a suite it cannot write is left in LINE_UNWRITTEN. Both go before the published line: the judge reads the
-# row's suites from the ready event, and the publish's reading of the reviews the row answers reads the verdicts.
+# `_line_hand_ready` writes the row's `ready` (suites `none` when none were named) and sets LINE_ME, the carrier;
+# `_line_hand_verdicts` writes a green verdict per suite at the green commit, leaving one it cannot in LINE_UNWRITTEN.
+# Both precede the publish: the judge (lib/proof.sh `_proof_past_f`) reads the ready, `_line_born_close` the verdicts.
 _line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> <suites | empty> -> 0 written
   _line_me
   line_ready_event "$1" "row=$2" "name=-" "commit=$3" "branch=$4" "tree=$5" "suites=${6:-none}" debt=- "carrier=${LINE_ME}"
@@ -1388,8 +1238,6 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   [ -n "$by" ] || by="$(git -C "$root" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
   by="${by//|/}"; [ -n "$by" ] || by="-"
   _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" "$suites" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
-  # The person's verdicts go in before the publish: the publish's own reading of
-  # the reviews the row answers (`_line_born_close`) judges the row by them, so a born row's landing closes its ask.
   if [ -n "$suites" ]; then
     _line_hand_verdicts "$plan" "$row" "$g" "$suites" "$vlog" \
       || { _wt_refuse "verdicts-unwritten row=${row} path=${rec} — the verdict for ${LINE_UNWRITTEN} at ${g} is not recorded, so nothing is published; make the record writable, land again"; return 2; }
@@ -1405,16 +1253,14 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
       _wt_refuse "not-in-line branch=${branch} — the row left the line before its publish (git log ${onto})"; rc=2; break
     fi
     if [ "$base" != - ]; then
-      # One candidate per base, as the queue builds it (`_line_carry` 2): a retry on the base this call last built on
-      # publishes that candidate again, and only a new base builds, lints and records another.
+      # One candidate per base, as the queue builds it: a retry on the base last built on publishes that candidate again.
       if [ "$base" != "$lb" ]; then
         [ -n "$lt" ] || lt="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
         if ! c="$(line_build "$lt" "$base" "$head" "$branch")"; then
           line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
           _wt_refuse "conflict branch=${branch} onto=${onto} files=${c:-<unreadable>} — the row does not merge onto what is ahead of it; merge ${onto} into the tree, land again"; rc=2; break
         fi
-        # The lints the queue runs (`_line_carry` 3b), over the same range: a line the row adds that a lint refuses
-        # returns the row with a LINT line per hit, and nothing publishes.
+        # The queue's lints, over the same range: a hit returns the row with a LINT line each, and nothing publishes.
         lo="$(_line_lint_all "$root" "$lt" "$base" "$c")"; lc=$?
         case $lc in
           0) ;;
@@ -1445,25 +1291,13 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED"
 }
 
-# ---------------------------------------------------------------------------- the carrier
-# `spawn-worktree.sh ready [--within <seconds>]` (wave-28 T4; D3, D5, D31; AC-1.1, AC-1.2, AC-1.5 to
-# AC-1.7, AC-3.1, AC-14.1): the writer's one act, run from its own tree. The tree is judged once: on
-# its branch, then land's own checks (`_wt_land_checks`: clean, ahead, a plan not past judgment), then
-# the `.bionic` guard on the accepted head and the row's head, before any landing tree is taken. Then
-# `ready` is appended with the row, the roster name, the suites it lands on and its declared debt,
-# all read off the roster's launch line, and this call becomes the entry's carrier: it loops on the
-# fold until the entry is published (0), returned (1), or out of time (75, the entry kept).
-#
-# WHAT DECIDES IS THE CANDIDATE'S OWN RUN. Each named suite runs in the landing tree at the candidate,
-# admitted by the gate (`gate_ask landing <suite> --within <s>`), its output in a log under the record
-# directory; no stamp is read anywhere on this path (AC-1.2).
-#
-# PROVED AHEAD, ACCEPTED IN ORDER (D5). The candidate is built on the base rule's base, which may be
-# the candidate of an entry still proving ahead of it. When that base is replaced while a suite runs,
-# the run is stopped (its runner and every process under it), `discarded` is appended and the
-# candidate is rebuilt. A conflict with the accepted head returns the row; one with a candidate
-# ahead waits until that base changes. The publish is `line_publish`, asked once the entry is first
-# in line on the accepted head.
+# --- the carrier
+# `spawn-worktree.sh ready [--within <seconds>]`: the writer's one act. The tree is judged once (its branch,
+# `_wt_land_checks`, the `.bionic` guard) before any landing tree; `ready` is appended and the drainer carries it.
+# Only the candidate's own run decides: each suite runs in a landing tree at the candidate, admitted by the gate; no
+# stamp is read. A candidate may sit on one still proving ahead; when that base is replaced mid-run, the run is
+# stopped, `discarded` appended, and the candidate rebuilt. A conflict with the accepted head returns the row; one
+# with a candidate ahead waits for that base to change.
 LINE_POLL="${BIONIC_LINE_POLL:-1}"
 case "$LINE_POLL" in ''|.|*.*.*|*[!0-9.]*) LINE_POLL=1 ;; esac   # seconds, whole or decimal; else the default
 
@@ -1478,13 +1312,9 @@ $(units_rows "$1" 2>/dev/null)
 EOF
   return 1
 }
-# `lands_on=` as the roster holds it (labels, D4): `none`, or suites separated by `,` or blanks, each a
-# bare file name or a path, with or without `.test.sh`. Prints them as `<name>.test.sh` or
-# `<dir>/<name>.test.sh`, comma-joined, a repeat dropped. THE LABEL'S OWN GRAMMAR is the one
-# brief.sh lifts a `Lands-on:` line with, and since wave-35 T6 it is one function both paste in (suite.sh
-# `BIONIC_SUITE_NAME_AWK`), so a value no label could have written (`run.sh`, the budget's full-runner token,
-# `a.b`, `../x.test.sh`) is no suite here either. The value of `suites_allowed=` goes through here too: one
-# parser, one verdict.
+# `lands_on=` or `suites_allowed=` as the roster holds it: `none`, or suites split by `,` or blanks, bare or by path,
+# with or without `.test.sh`. Prints `<name>.test.sh` or `<dir>/<name>.test.sh`, comma-joined, deduplicated, by the
+# grammar brief.sh's `Lands-on:` lift uses (suite.sh `BIONIC_SUITE_NAME_AWK`).
 _line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a name is not a suite
   case "$1" in none|none[[:space:]]*) printf 'none\n'; return 0 ;; esac
   printf '%s\n' "$1" | tr ', \t' '\n\n\n' | awk "$BIONIC_SUITE_NAME_AWK"'
@@ -1492,35 +1322,21 @@ _line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a
          if (index("," o ",", "," t ",") == 0) o = o (o == "" ? "" : ",") t }
     END { if (bad || o == "") exit 1; print o }'
 }
-# A LANDS-ON COMMAND: an entry the lift wrote as suite.sh `lands_cmd` spells it, a
-# command the brief declared under Re-executes: (the dispatch wall held it to them). `_line_suites` keeps it as it
-# is; ready runs it in the landing tree (`_line_runner`, suite.sh `bionic_command_start`) and judges it by its exit
-# code (`_line_verdict`); its red is the row's (`_line_red_owner`). Where a suite is named by its file name, it is
-# named so (`_line_gate_key`, `_line_suite_log`).
-# The key the gate keeps an entry's cost under: a suite's file name; a command's text as booked.sh keys a command
-# run (`booked_one_line`, its first 60 characters), so a landing and the writer's own run share one history.
+# A Lands-on command (suite.sh `lands_cmd`) is kept as it is, run in the landing tree and judged by its exit code; its
+# red is the row's. Its gate key is its text as booked.sh keys a command run (`booked_one_line`, 60 characters), so a
+# landing and the writer's own run share one history; a suite's is its file name.
 _line_gate_key() {  # <lands_on entry> -> its gate key
   local c
   c="$(bionic_lands_cmd "${1:-}")" || { printf '%s' "${1##*/}"; return 0; }
   c="${c//|/ }"; c="${c//$'\t'/ }"
   printf '%s' "${c:0:60}"
 }
-# THE ROW THE WALL READS. The launch line is the row `row=` or
-# the plan's agent cell finds first, and it stays the source of the debt (`lands_red=`, written by the dispatch
-# wall alone). The row's SUITES are the budget the walls hold the agent to: `amend` widens them, `hold`, `extend`
-# and the landed mark copy them forward, and `adopt` carries them across a clear. So they are read off the row
-# `roster_row_for_id` picks for the agent's id (the budget wall's own pick, payload/scripts/lib/roster.sh), never
-# off the launch line alone. The id is the latest one a row of the name carries since the name's latest launch
-# line: a launch line has none until the recorder identifies the agent, and a roster with no launch line of the
-# name (the adopted one) holds the id on the adopted row. No id, no pick: the caller keeps the launch line.
-# THE ROW'S WRITER, FOUND ONCE. The launch line is the roster's
-# row by `row=`, else by the plan row's agent cell as `name=` (labels, D4); the row the walls read is the
-# latest row of that name's agent id (`_line_current_row`), else the launch line (an adopted row, with no
-# launch line on this roster, stands as both); the writer is that row's name, else the launch line's, else
-# the agent cell. `ready` holds a row's landing to this name, and so does the tick's landing of a record row
-# (hooks/poker/line.sh `record_row_land`), so the writer a ruling is read against is one answer wherever a row lands.
-# Sets LINE_LAUNCH, LINE_NOW (either may be empty) and LINE_WRITER; 1 when there is no name at all.
-# <agent> is the plan row's agent cell when the caller has it, read off <plan> when it is not given.
+# THE ROW'S WRITER, FOUND ONCE. The launch line is the roster's row by `row=`, else by the agent cell as `name=`; it
+# holds the debt (`lands_red=`). The suites are read off the row the budget wall picks for the agent's latest id
+# (`_line_current_row`, `roster_row_for_id`), since `amend`, `hold`, `extend`, the landed mark and `adopt` carry them,
+# else off the launch line. The writer is that row's name, else the launch line's, else the agent cell; `ready` and
+# hooks/poker/line.sh `record_row_land` both hold a landing to it. Sets LINE_LAUNCH, LINE_NOW (either may be empty)
+# and LINE_WRITER; 1 when there is no name. <agent> is read off <plan> when not given.
 line_row_writer() {  # <roster> <plan> <row> [<agent>]
   local roster="${1:-}" agent="${4-}" have=$# n
   LINE_LAUNCH=""; LINE_NOW=""; LINE_WRITER=""
@@ -1552,11 +1368,9 @@ _line_current_row() {  # <roster> <name> -> the row the walls read for that agen
   roster_row_for_id "$roster" "$id"
 }
 
-# WHAT A ROW LANDS ON, decided in one place. The value comes from one of two keys and
-# both go through `_line_suites`, so `none` parses the same way; what it MEANS is the key's: `lands_on=none <why>`
-# is a declared waiver (D17) and lands with no run, while `suites_allowed=none` (or empty) on a row 1.12.0 wrote is
-# an absence, since 1.12.0 had no waiver, and is landed by a person. Prints `<key>|<value>|<suites>` and returns
-# 0 landed on <suites> (`none` for the waiver) · 3 no suite named, by the absence arm · 1 a name that is no suite.
+# WHAT A ROW LANDS ON: `lands_on=`, else `suites_allowed=` (a row 1.12.0 wrote). `lands_on=none <why>` is a waiver,
+# landed with no run; `suites_allowed=none` or empty is an absence, landed by a person. Prints
+# `<key>|<value>|<suites>`; 0 landed on <suites> · 3 no suite named · 1 a name that is no suite.
 _line_lands() {  # <the roster row>
   local key=lands_on v suites
   v="$(_wt_field "$1" lands_on)"
@@ -1594,10 +1408,8 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
     _wt_refuse_bionic "$wt" "$branch" "$onto" "${c%% *}" "${c#* }" "$(_wt_bionic_kind "$root" "$acc")"
     return 1
   fi
-  # THE ROSTER'S LAUNCH LINE AND THE ROW THE WALL READS (`line_row_writer`). The suites are the current
-  # row's `lands_on=`; the debt is the launch line's `lands_red=` suite, carried on the `ready` event for
-  # the debt write (`line_publish` step 6). The asking session's roster first, which holds a row adopted
-  # after a clear, then the spawning session's, which holds the launch line a successor never saw.
+  # Suites from the row the wall reads, the debt from the launch line: the asking session's roster first (it holds a
+  # row adopted after a clear), then the spawning session's.
   bionic_need roster.sh roster_path
   for lsid in "$sid" "$LINE_RUN_BY"; do
     [ -n "$lsid" ] || continue
@@ -1610,29 +1422,24 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
   [ -n "$now" ] || { _wt_refuse "no-launch-row row=${row} roster=${roster0} — ready reads the row's suites off the roster row the walls read"; return 2; }
   _line_bound_to "$root" "$lsid" "$plan" || { _wt_refuse "no-bound-session row=${row} plan=${plan} roster=${roster} — the session that holds the row's launch line is not bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), say ready again"; return 2; }
   [ -n "$launch" ] || launch="$now"
-  # AN UNREAD RULING HOLDS THE LANDING. A ruling the orchestrator
-  # recorded for this writer and nobody has shown it is printed here, marked shown (lib/roster.sh
-  # `ruling_take_unread`, the commit wall's same read), and the row is not entered in the line: the
-  # writer reads it, acts on it, and says ready again, which then passes. Before any record is written.
+  # AN UNREAD RULING HOLDS THE LANDING: a ruling recorded for this writer and never shown is printed, marked shown
+  # (lib/roster.sh `ruling_take_unread`, the commit wall's read), and the row is not entered, before any record.
   if bionic_need roster.sh roster_row_for_id && c="$(ruling_take_unread "$roster" "$name" ready)" && [ -n "$c" ]; then
     _wt_refuse "ruling-unread row=${row} name=${name} — the orchestrator ruled while you worked; read it below, act on it, say ready again"
     printf '%s\n' "$c"
     return 2
   fi
-  # A RUN OPEN AT UPGRADE CONTINUES. A row 1.12.0 wrote carries no `lands_on=`; its
-  # record of the brief's `Suites:` is `suites_allowed=`, and those are the suites `ready` proves (`_line_lands`).
+  # A row 1.12.0 wrote carries no `lands_on=`; its brief's `Suites:` is `suites_allowed=`, which `ready` proves.
   lands="$(_line_lands "$now")"; c=$?
   key="${lands%%|*}"; lands="${lands#*|}"; suites="${lands#*|}"; lands="${lands%%|*}"
   case $c in
     3) _wt_refuse "no-lands-on row=${row} name=${name:-<none>} ${key}=${lands} — no suite to run; land ${wt} --by-hand --reason '<why>'"; return 2 ;;
     1) _wt_refuse "lands-on-unreadable row=${row} ${key}=${lands} — name suites bare, or land ${wt} --by-hand --reason '<why>'"; return 2 ;;
   esac
-  # THE SUITE BAR: a Lands-on suite promising more than LINE_SUITE_BAR is refused
-  # here, before any record, lease or runner: the writer splits it and says ready again. Exit 1, the row's to fix.
+  # THE SUITE BAR, before any record, lease or runner: the writer splits a suite over it. Exit 1, the row's to fix.
   c="$(_line_too_long "$suites" "$wt" "$root" "$acc" "$head")"
   [ -z "$c" ] || { printf '%s\n' "$c"; return 1; }
-  # The debt is a suite's file name; the full-suite runner, or anything else, is never one (B4). Its
-  # token (`lands_red=<suite> until <token>`) rides to the debt write in LINE_DEBT_TOKEN.
+  # The debt is a suite's file name; its token (`lands_red=<suite> until <token>`) rides in LINE_DEBT_TOKEN.
   debt="$(_wt_field "$launch" lands_red)"; LINE_DEBT_TOKEN=-
   case "$debt" in *' until '?*) LINE_DEBT_TOKEN="${debt#* until }" ;; esac
   debt="${debt%% *}"; case "$debt" in ?*.test.sh) : ;; *) debt=- ;; esac
@@ -1642,8 +1449,8 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
   }
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the line's drainer starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
-  # THE ENTRY, THEN ITS DRAINER. The ready event is one append; the drainer is looked for after it, so a drainer
-  # ending as the event lands either reads it on its last look or is gone by the time this call looks.
+  # THE ENTRY, THEN ITS DRAINER: the drainer is looked for after the append, so a drainer ending as the event lands
+  # either reads it on its last look or is gone by the time this call looks.
   line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
     "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_drain_log "$rec")"
@@ -1654,9 +1461,8 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
 _line_drain_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <record> -> the log every drainer of the line writes to
 _line_drain_lock() { printf '%s/drain.lock' "${1%/*}"; }   # <record> -> the drainer's lock
 
-# THE LINE'S DRAINER, ENSURED: nothing when a live holder has the drain lock; else one started detached (lib/detach.sh),
-# its words appended to the line's drain log. <drainer> is the command it is started by, the plan appended; the
-# default is `spawn-worktree.sh drain`. rc 1 when none could be started.
+# THE LINE'S DRAINER, ENSURED: none started while a live holder has the drain lock; else one detached (lib/detach.sh)
+# into the drain log, by <drainer> (default `spawn-worktree.sh drain`) with the plan appended. rc 1 when none starts.
 line_drain_ensure() {  # <plan> <record> [<drainer>]
   local log cmd="${3:-}"
   _line_held_live "$(_line_drain_lock "$2")" && return 0
@@ -1666,9 +1472,9 @@ line_drain_ensure() {  # <plan> <record> [<drainer>]
   [ -n "$cmd" ] || cmd="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") drain"
   detach_start "$log" /bin/bash -c "exec ${cmd} $(_wt_shquote "$1")"
 }
-# THE BATCH (D16): the open entries the drainer carries, in line order, `row name commit suites branch tree sid debt until` a
-# line: the run of entries naming no carrier of their own from the first such, none stalled. A row with a declared debt
-# is proved alone, since its red cannot be told from another row's on the same suite: it ends the batch, or is it.
+# THE BATCH: the open entries the drainer carries, `row name commit suites branch tree sid debt until` a line: the run
+# of entries naming no carrier from the first such, none stalled. A row with a declared debt is proved alone (its red
+# cannot be told from another's on the same suite): it ends the batch, or is it.
 _line_batch() {  # <record> <accepted head>
   { _line_entry_facts "$1"; printf -- '--\n'; _line_entries "$1" "$2"; } | awk -F'\t' '
     $0 == "--" { e = 1; next }
@@ -1695,13 +1501,10 @@ _line_ended() {  # <row> <rc>
   _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$1" '$1 != r')"
 }
 
-# THE DRAINER: one a line, holding the drain lock. It carries the open entries a batch at a time (`_line_batch`), each
-# batch under one gate lease (`_line_carry`), and exits once no entry is left to carry. Its stdout is the drain log: each
-# row's words stand between `carry <row> <commit>` and `carried <row> rc=<n>`, the code its carry ended with
-# (0 landed, 1 returned, 2 refused, 70 stalled); a row the batch let go before its end is carried again in the next
-# batch, under a `carry` line of its own. A refusal returns every row the batch still holds `why=refused`, so the line
-# never carries one refusal forever. <itself> is the command that started it, which a moved branch starts again in this
-# process (`_line_one_head`).
+# THE DRAINER: one a line, holding the drain lock. It carries the open entries a batch at a time under one gate lease
+# (`_line_carry`) and exits once none is left. Its stdout is the drain log: each row's words stand between `carry <row>
+# <commit>` and `carried <row> rc=<n>` (0 landed, 1 returned, 2 refused, 70 stalled). A refusal returns every row the
+# batch holds `why=refused`, so one refusal is never carried forever. <itself> restarts it (`_line_one_head`).
 line_drain() {  # <plan> <itself> -> 0 once no entry is open
   local plan="${1:-}" lk rec root head row rc again c
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
@@ -1748,8 +1551,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   done
 }
 # THE DRAINER'S LIFE IS ON RECORD: `drain state=start` once it holds the lock, `state=stop why=<idle|rc<n>>` before it
-# lets it go, so a stop always precedes the next drainer's start and the time no drainer lived is read, not inferred. A
-# drainer killed outright writes no stop; one started again in its own process (`_line_one_head`) writes neither.
+# lets go, so the time no drainer lived is read, not inferred. A drainer killed outright writes no stop.
 _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
   _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" drain || return 1
   printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_DRAIN_HELD="$1"
@@ -1764,12 +1566,9 @@ _line_drain_state() {  # <start|stop> [why] -> the one writer of `drain`; a refu
   line_event "$_LINE_DRAIN_PLAN" drain "state=$1" ${2:+"why=$2"} >/dev/null 2>&1 || :
 }
 
-# ONE PROCESS RUNS ONE HEAD'S CODE. A drainer whose code is the root checkout's own loaded it from `_LINE_CODE_AT`, the
-# tree of its scripts at the working branch; a landing that changes that tree rewrites those files under it, and a
-# library sourced after that is another head's, whose calls the loaded copy may not hold. So after any wait, before the
-# drainer reads the record or writes, a changed tree starts the drainer again IN THIS PROCESS: exec keeps the pid and
-# its start, so the drain lock and the lease stand, and the new process carries the open entry again from the record
-# (`_line_resumed`). A landing that leaves the tree alone changes nothing the drainer runs, so it goes on. exec runs no
+# ONE PROCESS RUNS ONE HEAD'S CODE: a landing that changes the tree the drainer's code was loaded from (`_LINE_CODE_AT`)
+# would leave later sources another head's, so after any wait the drainer execs itself again: the pid and its start
+# stand, so do the drain lock and the lease, and the new process resumes the entry (`_line_resumed`). exec runs no
 # EXIT trap, so the landing trees are freed first.
 _line_one_head() {  # -> 0 while the code's tree stands; 2 when it cannot start again
   local now
@@ -1793,11 +1592,9 @@ _line_resumed() {  # -> 0 when this process is the drainer `_line_one_head` star
   _line_me
   [ "$c" = "$LINE_ME" ]
 }
-# THE LANDING CLOSES ITS ROW, so the stop of the agent is all a person owes for it: a script cannot stop an agent.
-# The row's record's assumptions join the run's, its roster row is acked through the sweeper (the ack ledger's one
-# writer; `--by patrol`, an automated close), and its tree goes when <tree> is given (a hand landing removed its own).
-# Each act that happens says so on a line; an ack that cannot be written leaves `stopped <name>` owed, and a tree that
-# stands says why. Run in the carrier's subshell, whose working directory may be the tree it removes.
+# THE LANDING CLOSES ITS ROW, so stopping the agent is all a person owes: the row's assumptions join the run's, its
+# roster row is acked through the sweeper (`--by patrol`), and <tree> goes when given. An ack that cannot be written
+# leaves `stopped <name>` owed. Runs in the carrier's subshell, whose working directory may be the tree it removes.
 _line_owed() {  # <rec> <root> <row> <commit> <name> [<tree>]
   local why owed="stop $5"
   why="$(_line_close_assumptions "$1" "$3")" && [ -n "$why" ] && printf '%s\n' "$why"
@@ -1814,9 +1611,8 @@ _line_owed() {  # <rec> <root> <row> <commit> <name> [<tree>]
   fi
   printf 'landed %s %s — owed: %s\n' "$3" "$4" "$owed"
 }
-# THE ROW'S ASSUMPTIONS, ONCE: each item of the `## Assumptions` section of the row's record (`<row>.md` beside the
-# run's log), a wrapped line joined to its item, is appended to the run's `assumptions.md` as `- (<row>): <item>`
-# unless that line stands there already. Prints what it appended, nothing when nothing was.
+# THE ROW'S ASSUMPTIONS, ONCE: each item of `## Assumptions` in the row's record (`<row>.md` beside the run's
+# log), a wrapped line joined, goes to the run's `assumptions.md` as `- (<row>): <item>` unless there; prints those.
 _line_close_assumptions() {  # <rec> <row>
   local d="${1%/*}" l n=0 new=""
   [ -f "$d/$2.md" ] || return 0
@@ -1849,10 +1645,9 @@ _line_close_ack() {  # <root> <name> -> 0 acked or closed already · 1 not writt
       bash "$_LINE_LIB_DIR/../../hooks/session-sweeper.sh" ack "$2" --by patrol --reason landed ) >/dev/null 2>&1 || return 1
   LINE_ACKED=1
 }
-# THE ROW'S DEBT: `debt: burned <N>, touched <M>` for <row>, when the run
-# holds a debt (lib/proof.sh `proof_debt_row_counts`): N the debts burned by <row>, M those one of whose
-# sites the row's `Files` cell covers. Printed between LANDED and the owed line, so the owed line stays the
-# last line of ready's output. Nothing when the run holds no debt.
+# THE ROW'S DEBT: `debt: burned <N>, touched <M>` (lib/proof.sh `proof_debt_row_counts`): N the debts <row> burned, M
+# those one of whose sites its `Files` cell covers. Printed before the owed line, which stays ready's last; nothing
+# when the run holds no debt.
 _line_debt() {  # <plan> <row>
   local cell="" rec
   bionic_need proof.sh proof_debt_row_counts || return 0
@@ -1868,9 +1663,8 @@ LINE_DEBT_ROWS
   set -- $(proof_debt_row_counts "$1" "$2" "$cell")
   printf 'debt: burned %s, touched %s\n' "${1:-0}" "${2:-0}"
 }
-# THE CAP'S COUNT: `<LINE_CAP_COUNTS>: <N> of cap <M> (<E> exempt)`, N the rows `units_born_counted` counts against
-# fix-cap: M (`units_fix_cap`), E those exempt under fix-policy:. The cap refusal says the same phrase. Printed after the
-# debt line, so the owed line stays last; nothing when the plan has no cap or its rows cannot be counted.
+# THE CAP'S COUNT: `<LINE_CAP_COUNTS>: <N> of cap <M> (<E> exempt)` (`units_born_counted`, `units_fix_cap`), the
+# cap refusal's phrase; printed before the owed line, nothing when the plan has no cap or its rows cannot be counted.
 LINE_CAP_COUNTS="rows born of a review or of the orchestrator's own call"
 _line_review_born() {  # <plan>
   local cap rows
@@ -1891,13 +1685,9 @@ _line_bar_seconds() {  # <gate key> <tree> -> whole seconds
   _gate_seconds "$1" "$(_gate_project "${2:-}")" "$LINE_BAR_LOAD" 2>/dev/null
 }
 
-# THE SUITE BAR, HELD: each Lands-on entry the row's candidate will hold whose `_line_bar_seconds` is over LINE_SUITE_BAR,
-# one `too-long <entry> <s>s — split it` line; nothing when none is. The candidate is not built yet, so whether it
-# holds a suite is read as its merge will (`_line_merge_holds`). A suite it will not hold is not judged: one the row
-# removed is recorded absent by the carrier, so a split row naming its old whole still lands, and a name no tree
-# holds stalls there. A command entry names no file, so it is always held, and is judged under its gate key
-# (`_line_gate_key`), the text its own runs are booked under. A store that cannot be read judges nothing: the
-# runner's own ask refuses a gate that is not there.
+# THE SUITE BAR, HELD: `too-long <entry> <s>s — split it` per Lands-on entry over LINE_SUITE_BAR that the candidate's
+# merge will hold (`_line_merge_holds`); a removed suite is not judged. A command entry is judged under its gate key.
+# A store that cannot be read judges nothing.
 _line_too_long() {  # <suites, comma-joined | none> <tree> <root> <accepted head> <row head>
   local s p mb
   _gate_store >/dev/null 2>&1 || return 0
@@ -1921,11 +1711,9 @@ _line_merge_holds() {  # <root> <merge base> <ours> <theirs> <suite>
   if [ "$o" = "$t" ] || [ "$m" != "$t" ]; then [ "$t" = 1 ]; else [ "$o" = 1 ]; fi
 }
 
-# THE LANDING'S PLACE IN THE GATE'S LINE (gate.sh THE LEASE). The gate answers width to the oldest landing that
-# holds a lease and the drainer carries the line's entries one at a time in line order, so the two orders are one:
-# the drainer opens the carried entry's lease when it takes the entry and closes it when the entry ends
-# (`_line_carry_end`). A drainer killed outright leaves a dead carrier, which the gate prunes. No lease, no carry: a
-# landing the gate cannot order is refused (rc 2, gate-unavailable).
+# THE LANDING'S PLACE IN THE GATE'S LINE: the gate serves the oldest leased landing first and the drainer carries in
+# line order, so the two orders are one. The lease opens as the drainer takes the entry and closes as it ends; a dead
+# carrier's is pruned by the gate. A landing the gate cannot lease is refused (rc 2, gate-unavailable).
 _line_lease_open() {  # <row> -> 0 leased
   local i=0 rc
   while :; do
@@ -1945,15 +1733,13 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
   return 0
 }
 
-# ONE BATCH CARRIED (D16), _LINE_BATCH's rows, in the drainer's own process: its pid is the lease's carrier and every
-# runner's. Each row's candidate is built on the one before it, the first's on the base rule's base, and each row's own
-# checks are read over its own range before any suite; then the suites the rows name run once on the top, and a green
-# publishes every row. A row's end is `_line_ended`; rc 0 once one ends or the batch is cut, so the drainer forms the next
-# batch from the record; any other rc ends every row the batch still holds.
+# ONE BATCH CARRIED, in the drainer's process (the lease's and every runner's carrier): each row's candidate stacked on
+# the one before, each row's checks read over its own range, then the rows' suites run once on the top, whose green
+# publishes every row. rc 0 once a row ends (`_line_ended`) or the batch is cut; any other rc ends every row left.
 _line_carry() {  # <plan> <rec> <root> <again>
   local plan="$1" rec="$2" root="$3" again="$4" head all row com cand cbase sui br tr base bbase rows
   local top ttr suites debt c rc s said cands held=""
-  _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under (D21)
+  _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under
   _line_lease_open "${_LINE_BATCH%%$'\t'*}" || return 2
   while :; do
     _line_one_head || return 2
@@ -2007,26 +1793,16 @@ LINE_ALL
     LINE_BATCH_ID="${cand:0:12}"
     [ "$_LINE_SAID" = "$rows@$cand" ] || { line_event "$plan" batch "id=$LINE_BATCH_ID" "rows=${rows}" "base=${bbase}" "commit=${cand}" \
       "tree=$(git rev-parse -q --verify "$cand^{tree}")" >/dev/null; _LINE_SAID="$rows@$cand"; }
-    # 3. THE PROOF, A DRAIN: each named suite not yet green on this
-    # candidate, as many runners at once as the gate answers: before the pass's first runner, and again as
-    # each one ends, the drain asks `gate_width_ask` for this landing and starts exactly that many
-    # (`_line_drain_next`); each runner still files its own `landing` ask, the run's admission record, which
-    # the answer has already made room for. The results are taken in the order named, so the
-    # record reads as a serial landing's. A suite already red on it is not run again: its red is judged again
-    # from its log (below), in its turn. A suite asked twice with no verdict since the entry's ready stalls
-    # the entry before anything starts (D8, AC-9.1, AC-9.2): the second time, it is put to the orchestrator
-    # with both logs.
+    # 3. THE PROOF, A DRAIN: each suite not yet green here, as many at once as the gate answers (`_line_drain_next`),
+    # results taken in the order named. A suite already red is judged from its log. A suite asked twice with no verdict
+    # since the entry's ready stalls it, with both logs.
     _LINE_REPASS=""
     _line_drain_init
     for s in $(printf '%s\n' "$suites" | tr ',' ' '); do
       [ "$s" != none ] || break
       # EVERY NAMED SUITE RUNS ON THE CANDIDATE: only its own green verdict at this very commit stands for it.
       ! _line_proved "$rec" "$s" "$cand" >/dev/null || continue
-      # A SUITE THE ROW REMOVED IS NOT OWED: a row that removes or splits a suite still
-      # names it on the Lands-on its brief gave, and a runner could only fail to start it (two `none`s stall the
-      # entry). Held by the candidate's base and not by the candidate, it is recorded once, `absent` with no log,
-      # and counts as proved; nothing runs for it. A name the base lacks too still stalls.
-      # THE LANDING SAYS IT: the suite leaves the row's set here, with no command to take it out.
+      # A suite the base holds and the candidate does not is the row's removal: recorded `absent` once, proved, said.
       if _line_removed "$root" "$bbase" "$cand" "$s"; then
         _line_verdict_put "$plan" "$top" "$cand" "$s" absent - >/dev/null
         printf 'GONE %s %s — the row deletes the suite, so it leaves the set; nothing runs for it\n' "$top" "$s"; continue
@@ -2035,9 +1811,7 @@ LINE_ALL
       if [ "$(printf '%s\n' "$said" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
         said="$(printf '%s\n' "$said" | awk 'NF { l[++n] = $0 } END { print l[n - 1] "," l[n] }')"
         line_event "$plan" stalled "row=${top}" "logs=${said}" >/dev/null
-        # NAME WHAT WAS READ FOR: a none is a log with no end line as often as a run that did not start, and a writer
-        # who is told only the logs cannot tell which. The shape is the one `_line_verdict` matches, for the suite
-        # that lacks it.
+        # NAME WHAT WAS READ FOR: a none is a log with no end line as often as a run that never started.
         printf 'STALLED %s %s — neither log holds the end line ready reads: "%s: <p>/<t> passed, <f> failed"\n' "$top" "$said" "$s"; _line_ended "$top" 70; return 0
       fi
       _line_drain_add "$s"
@@ -2050,9 +1824,8 @@ LINE_ALL
     fi
     if [ "$_LINE_DN" -gt 0 ]; then
       [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
-      # ONE TREE PER CANDIDATE, POINTED ONCE (D3): every run of the pass starts from the candidate, clean, in
-      # the landing tree this carrier holds; nothing points it again while a sibling runs on it (a carrier
-      # run again finds the candidate built by the one before it, and no tree yet).
+      # ONE TREE PER CANDIDATE, POINTED ONCE: every run of the pass starts from the candidate, clean; nothing points the
+      # tree again while a sibling runs on it.
       landing_tree_point "$_LINE_LT" "$cand" || { _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${cand}"; return 2; }
     fi
     while _line_drain_next "$plan" "$rec" "$top" "$cand" "$cbase" "$_LINE_LT"; do
@@ -2063,8 +1836,8 @@ LINE_ALL
         # THE BASE REPLACED: every sibling is stopped with its suite (a run the gate had begun is discarded).
         replaced) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
           continue 2 ;;
-        # NO VERDICT (D8, AC-9.1): the entry keeps its place, every sibling ends with its verdict written, and
-        # the pass starts again, where the suite is asked again or the entry stalls.
+        # NO VERDICT: the entry keeps its place, every sibling ends with its verdict written, and the pass starts
+        # again, where the suite is asked again or the entry stalls.
         none) _line_verdict_put "$plan" "$top" "$cand" "$s" none "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
           _line_drain_stop await "$plan" "$rec" "$top" "$cand" "$cbase"
           continue 2 ;;
@@ -2073,8 +1846,8 @@ LINE_ALL
         *) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
           _wt_refuse "gate-unavailable row=${top} suite=${s} — ${LINE_LOG}"; return 2 ;;
       esac
-      # A RED IS THE ROW'S ONLY WHEN IT IS NEW (D8, AC-9.3, AC-9.4): the declared debt suite's red, and a
-      # red whose failing lines all fail at the accepted head too, count for this row as passed.
+      # A RED IS THE ROW'S ONLY WHEN IT IS NEW: the declared debt suite's red, and a red whose failing lines all fail
+      # at the accepted head too, count for this row as passed.
       c="$LINE_LOG"
       _line_red_owner "$plan" "$rec" "$top" "$cbase" "$s" "$c" "$debt" "$cand"
       case "$LINE_RED" in
@@ -2173,14 +1946,12 @@ _line_anchors() {  # <root> <commit>
   anchors_check "$1" "$2"
 }
 
-# THE COMMENT LINT. A comment says what the code does and why; where its history lives belongs to the record. The
-# lint reads the lines a candidate adds to a shell or python source under hooks/, payload/, tests/ or agents-src/
-# and refuses a comment on one that cites the run: one `<file>:<line> <shapes>` line per hit, rc 1; rc 0 when none
-# is; rc 2, with the reason, when the diff cannot be read. Only what is added is judged, so an old comment stands
-# until a writer touches its line. A line the same diff removes elsewhere, the same text bar its indent, is moved,
-# not added. The comment is the one a lexer reading the whole file at the candidate finds on the line: from an
-# unquoted `#` that starts a word to the end of the line, outside quotes and heredoc bodies; in python, from a
-# `#` outside a string. A decision id or a bare assumption id is named only beside one of the shapes that refuse.
+# THE COMMENT LINT: a comment says what the code does and why, never where its history lives. It reads the lines a
+# candidate adds to shell or python under hooks/, payload/, tests/ or agents-src/ (a line the diff removes elsewhere,
+# bar its indent, is moved, not added) and refuses a comment citing the run: `<file>:<line> <shapes>` per hit, rc 1;
+# rc 0 none; rc 2 the diff unreadable. The comment is what the lexer finds at the candidate: an unquoted word-start `#`
+# to the line's end outside quotes and heredocs; in python, a `#` outside a string. A decision or bare assumption id
+# refuses only beside another shape.
 _LINE_SHAPES_AWK='
 function line_shapes(t, intest,   b, e, f, s, n, i, a, u) {
   b = "(^|[^A-Za-z0-9_])"; e = "([^A-Za-z0-9_]|$)"
@@ -2228,14 +1999,12 @@ END {
     if (all || line_shapes(AT[i]) != "") print AF[i] "\t" AL[i]
   }
 }'
-# The comment on each wanted line of one file: `<line> TAB <comment>`. want= the line numbers, py=1 for python.
-# A shell frame is c (commands: the top, `$( )`, `$(( ))`), b (backquoted commands), d (double quotes), s (single),
-# x (dollar-single) or p (`${ }`); PD counts the open parens of a `$( )`. A heredoc body is skipped to its word.
-# strip=1 prints each shell line with its comments stripped instead: a comment the lexer finds goes with the blanks
-# before it, a whole `#` line inside a single-quoted program goes, and a line left blank at the top level goes. A
-# heredoc line, a string's line and the shebang are printed as they are, and so is the line after a backslash
-# continuation, since deleting it would join the lines around it. keep= an ERE: a comment it matches stays with its
-# line. num=1 prefixes `<line> TAB <k for a kept comment, - else> TAB`.
+# The comment on each wanted line of one file: `<line> TAB <comment>`; want= the line numbers, py=1 for python. Shell
+# frames: c (the top, `$( )`, `$(( ))`), b (backquotes), d, s, x (`$'…'`) and p (`${ }`); PD counts a `$( )`'s open
+# parens; a heredoc body is skipped to its word. strip=1 prints each shell line stripped instead: a comment goes with
+# the blanks before it, a whole `#` line in a single-quoted program goes, a blank top-level line goes; heredoc and
+# string lines, the shebang, and the line after a backslash continuation (deleting it would join its neighbours) print
+# as they are. keep= an ERE whose matching comment stays. num=1 prefixes `<line> TAB <k kept | -> TAB`.
 _LINE_LEX_AWK='
 function push(k) { d++; K[d] = k; PD[d] = 0 }
 function lex_strip(k0,   t, c, tag, drop, was) {
@@ -2359,12 +2128,9 @@ _line_lint_all() {  # <root> <tree> <base> <candidate>
   return 1
 }
 
-# THE PROJECT'S STATIC CHECKS. A candidate that holds tests/lib/lint.sh is judged by that copy, run in <tree> pointed
-# at the candidate over every file the range changed, whatever the row's landing set names: a lint red is the row's to
-# fix at its own landing, not the next row's. A hit is the row's when it is on a line the range added (a moved line is
-# not added) or names no line, which the lint prints only of a file the range changed; a hit on an older line stands
-# from before and returns nothing. A candidate without the file has no static check to run. The lint's contract is its
-# file's header: `<CHECK> <file>[:<line>] <what>` per hit; rc 0 none, 1 hits, 2 a check that cannot run.
+# THE PROJECT'S STATIC CHECKS: a candidate holding tests/lib/lint.sh is judged by that copy, in <tree> at the candidate,
+# over every file the range changed. A hit is the row's on a line the range added, or naming no line; one on an older
+# line stands from before. The lint's contract is its header: `<CHECK> <file>[:<line>] <what>`; rc 0, 1 hits, 2 unrun.
 _line_lints() {  # <root> <tree> <base> <candidate> -> the row's hits; 0 none · 1 hits · 2 unreadable, with the reason
   local root="$1" t="$2" base="$3" cand="$4" paths diff out err rc
   git -C "$root" cat-file -e "${cand}:tests/lib/lint.sh" 2>/dev/null || return 0
@@ -2391,15 +2157,12 @@ _line_lints() {  # <root> <tree> <base> <candidate> -> the row's hits; 0 none ·
   return 1
 }
 
-# A LANDING THAT REMOVES WHAT A TEST CITES. A test names its proof in two shapes a landing can match: a section, the
-# `§NAME` after the suite it names (`x.test.sh §NAME`), and words it quotes, in backticks or in double quotes. A
-# backtick span that names a suite or a section is the command around them, not words. Free prose is never read, so a
-# criterion written in it holds nothing here. The row's dispatch recorded each criterion's sum
-# (lib/plan-read.sh `plan_read_criterion_sums`); a criterion still at that sum, and not waived, holds the row when its
-# candidate deletes what it cites: the section's line from its suite, or the words from every tracked file. A criterion
-# restated since the dispatch, or waived, holds nothing; a row whose last dispatch recorded no sums is not read, since
-# nothing says what its writer was given. The awk reads, in order: `R` the recorded sums, `X` each waived criterion,
-# `C` each criterion as the plan reads it now, then `D` and the diff, and prints each cite a removed line touches.
+# A LANDING THAT REMOVES WHAT A TEST CITES. A criterion's test cites a section (`x.test.sh §NAME`) or words in backticks
+# or double quotes (a backtick span naming a suite or section is the command, not words); free prose holds nothing. A
+# criterion still at the sum the row's dispatch recorded (lib/plan-read.sh `plan_read_criterion_sums`), and not
+# waived, holds the row when its candidate deletes the section's line from its suite, or the words from every tracked
+# file; a row whose dispatch recorded no sums is not read. The awk reads `R` the sums, `X` each waived criterion, `C`
+# each criterion now, then `D` and the diff, and prints each cite a removed line touches.
 _LINE_CITES_AWK='
   function sect(s, nm,   p, c, L) { L = length("§")
     while ((p = index(s, "§" nm)) > 0) { c = substr(s, p + L + length(nm), 1); if (c !~ /[A-Za-z0-9_-]/) return 1; s = substr(s, p + L) }
@@ -2431,9 +2194,8 @@ _LINE_CITES_AWK='
       else if (ct[k] == "W" && index(s, cw[k])) hit[k] = "-" } }
   END { for (k = 1; k <= nk; k++) if (k in hit) printf "%s\t%s\t%s\t%s\n", ct[k], cc[k], hit[k], cw[k] }'
 _line_stale() {  # <plan> <row> <root> <base> <candidate> -> `<criterion><TAB><what it deletes>` per criterion held; 0 none · 1 held · 2 unreadable
-  # The run's facts are the reader's: the sums are the row's dispatch contract as `status` answers it, and a criterion
-  # is waived while a waiver is what discharges it (`reader_cells`, the cell question's one fold). The landing decides,
-  # so the facts are folded from the log, never served from the kept file.
+  # The facts are folded from the log, never the kept file, since the landing decides: `status` for the sums,
+  # `reader_cells` for the waivers.
   local plan="$1" row="$2" root="$3" base="$4" cand="$5" _PROOF_FRESH=1 rec rc cells crit diff hits out="" k c p w
   bionic_need proof.sh _proof_records || { printf 'proof-unloadable lib=%s\n' "$_LINE_LIB_DIR"; return 2; }
   rec="$(_proof_ask "$plan" reader_q_status "$plan" "$row")"; rc=$?
@@ -2500,14 +2262,12 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree>
   printf '%s\n' "${last:-RETURNED ${2}}"; return 1
 }
 
-# A VERDICT PROVES ITS SUITE GREEN only when it reads green and the gate admitted its run (admitted= an epoch); a whole
-# run's fact (kind=regression) is judged by the floor's own grammar, and a line with no admitted= is the older shape no
-# writer makes now. A log with no end line is never green (`_line_verdict`). The line, the proof records and the release
-# proof read a green through this one function, so a person's word or an exit of 0 proves nothing.
+# A VERDICT PROVES ITS SUITE GREEN only when it reads green and the gate admitted its run (admitted= an epoch); a
+# whole run's fact (kind=regression), or an older line with no admitted=, by the floor's grammar. Every reader of a
+# green reads it here, so a person's word or an exit of 0 proves nothing.
 _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
-# THE VERDICT AT A COMMIT: <suite> is proved at <commit> when the record's latest green, red or absent verdict for it
-# at that commit, of any row, is a green (`line_green`) or absent (the row removed the suite). It prints the commit.
-# A verdict is keyed by the commit it ran at: an argument that is not a commit id proves nothing.
+# THE VERDICT AT A COMMIT: <suite> is proved at <commit> (a commit id) when its latest green, red or absent verdict
+# there, of any row, is a green (`line_green`) or absent. Prints the commit.
 _line_proved() {  # <rec> <suite> <commit> -> the commit, when proved
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
   line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
@@ -2516,10 +2276,9 @@ _line_proved() {  # <rec> <suite> <commit> -> the commit, when proved
     END { if (!ok) exit 1; print c }' 2>/dev/null
 }
 
-# The logs of the `none` verdicts for <suite> on <candidate> since the entry was last published, returned
-# or stalled, one per line. NOT SINCE ITS LATEST `ready`: every `ready` call writes one,
-# and a bounded ready that ends one none per call would otherwise never stall. A ready after STALLED is the
-# asked-for retry (AC-9.2), so the stall starts the count again.
+# The logs of the `none` verdicts for <suite> on <candidate> since the entry was last published, returned or stalled,
+# one per line. Not since its latest `ready`: a bounded ready writes one per call and would never stall. A ready after
+# STALLED is the asked-for retry, so the stall starts the count again.
 _line_none_logs() {  # <rec> <row> <candidate> <suite>
   line_lines "$1" | awk -F'|' -v r="$2" -v c="$3" -v s="$4" "$_LINE_FIELDS_AWK"'
     { e = line_ev() } line_kv("row") != r { next }
@@ -2536,36 +2295,26 @@ _line_red_log() {  # <rec> <row> <candidate> <suite>
     END { if (l != "") print l }' 2>/dev/null
 }
 
-# A RED IS THE ROW'S ONLY WHEN IT IS NEW (D8). Sets LINE_RED:
-#   declared  <suite> is the row's declared debt suite: it publishes, its debt written (line_publish)
-#   standing  every failing line of the candidate's log fails at the accepted head too: the branch's
-#   row       anything else: the red returns the row
-#   replaced | gate   the run at the head could not be made now (as `_line_prove` says)
-# THE RUN AT THE ACCEPTED HEAD is made once per head and suite, in the landing tree pointed at the head,
-# and remembered by its own `verdict` event (`commit=<head>`): a second row on the same head reads it,
-# a new head runs it once more. A run there with no verdict proves nothing, so the red stays the row's.
-# The comparison is of FAILING LINES (`_line_fails`), never of exit codes or counts. When the row adds
-# none, one `standing` event is appended for that head and suite, naming the head's failing lines.
-# ITS CAUSE: the event names its class and the run that disagrees with it
-# (`_line_cause`), one event per head, suite and class. An environment-class standing red is a defect the
-# landing reports, one `STANDING <row> <suite> cause=environment against=<run> log=<head's log>` line; the
-# floor judge does not count it as the suite's state (lib/proof.sh `_proof_records`).
+# A RED IS THE ROW'S ONLY WHEN IT IS NEW. Sets LINE_RED: declared (the row's debt suite: it publishes, its debt
+# written), standing (every failing line fails at the accepted head too), row (anything else: the row returns), or
+# replaced | gate (the head's run could not be made now). The head's run is made once per head and suite, in its own
+# landing tree, and remembered as a `verdict` at `commit=<head>`; with no verdict there the red stays the row's. Lines
+# are compared (`_line_fails`), never exit codes. A standing red appends one `standing` event per head, suite and cause
+# (`_line_cause`); an environment one also prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
   local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against jt
   if [ "${s##*/}" = "$7" ]; then LINE_RED=declared; return 0; fi
   LINE_RED=row
-  # A LANDS-ON COMMAND'S RED IS THE ROW'S: it is judged by its exit code alone, and its log has no
-  # failing lines to hold against a run at the head, so no run is made there.
+  # A Lands-on command's red is the row's: judged by its exit code alone, its log has no failing lines to compare.
   ! bionic_lands_cmd "$s" >/dev/null || return 0
   head="$(line_head "$plan")" || return 0
   IFS=$'\t' read -r hr hl <<EOT
 $(_line_head_verdict "$rec" "$head" "$s")
 EOT
   if [ -z "$hr" ]; then
-    # THE JUDGE'S TREE: the run at the head never points the candidate's tree elsewhere,
-    # where siblings of the drain may still run. It takes a tree of its own (`landing_tree_take` hands out
-    # tree n+1), held until the carrier ends. Refused one, it lets every sibling end first and runs in the
-    # candidate's tree, and the pass starts again, pointing that tree at the candidate (_LINE_REPASS).
+    # THE JUDGE'S TREE, never the candidate's, where siblings may still run: a tree of its own, held until the carrier
+    # ends. Refused one, it lets every sibling end first and runs in the candidate's tree, and the pass starts again,
+    # pointing that tree at the candidate (_LINE_REPASS).
     [ -n "$_LINE_JT" ] || _LINE_JT="$(landing_tree_take "$(_line_root "$plan")")" || _LINE_JT=""
     jt="$_LINE_JT"
     if [ -z "$jt" ]; then
@@ -2598,13 +2347,10 @@ EOT
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
   fi
 }
-# THE RED'S ROW, for a new red of <suite> on the batch's top: the suite alone is run over the stack's prefixes, halving
-# the rows between the last prefix that adds no failing line over the head and the first that does; a prefix with a
-# verdict of its own is not run again. That first row's own commit is run once more, and the row is returned
-# (LINE_CULPRIT, LINE_LOG the log of the red before it) only when that run is red too: a red seen in two runs. A batch
-# of one is its own first prefix. rc 1, nobody returned and the pass starts again: the second run was not red (a green
-# there stands, so a red seen once lands; a run with no verdict cuts the batch to its first row), or the base moved
-# under a run. rc 2 refused.
+# THE RED'S ROW: <suite> alone is run over the stack's prefixes, halving between the last prefix that adds no failing
+# line over the head and the first that does (a prefix with its own verdict is not run again). That row's commit runs
+# once more, and the row is returned (LINE_CULPRIT, LINE_LOG) only when it is red again. rc 1, nobody returned: the
+# second run was not red (a green stands; a none cuts the batch to its first row) or the base moved. rc 2 refused.
 _line_bisect() {  # <plan> <rec> <head> <suite> <rows, comma-joined> <their candidates> <the first row's base>
   local lo=0 hi l R C
   IFS=, read -r -a R <<< "-,$5"; IFS=, read -r -a C <<< "$7,$6"
@@ -2642,15 +2388,9 @@ _line_new_red() {  # <rec> <commit> <suite> <head>
   [ "$hr" = red ] && ! bionic_lands_cmd "$3" >/dev/null || return 0
   [ "$(_line_new_fails "$l" "$hl")" -gt 0 ]
 }
-# THE CAUSE OF A STANDING RED. A standing red is red on the candidate and at the
-# accepted head alike. It is `environment` when a run of the same suite on the same code disagrees: a green
-# record of <suite>, or a green whole run, at a commit whose tree is the head's or the candidate's, among the
-# records the floor judge reads (lib/proof.sh `_proof_records`: the landing record's verdicts, booked.sh's
-# stamps in every git dir of the repository). The newest such run is named `<stamp|verdict>:<commit>@<at>`.
-# Otherwise it is `code`, and no run is named (`-`). Prints `<class> <run>`. THE SUITE IS ITS FILE NAME (wave-35
-# T6; AC-5.2): `_proof_records` keys every record so, and a declared `tests/x.test.sh` is `x.test.sh` here. A
-# RUN COUNTS ONLY WHERE IT RAN (AC-5.1): a stamp is a record only when the shim could place the run (booked.sh
-# --unplaced leaves none), so the runs read here are runs at the tree each record's commit names.
+# THE CAUSE OF A STANDING RED: `environment <run>` when a green record of <suite>, or a green whole run, stands at a
+# commit whose tree is the head's or the candidate's among the floor judge's records (lib/proof.sh `_proof_records`),
+# the newest named `<stamp|verdict>:<commit>@<at>`; else `code -`. The suite is its file name.
 _line_cause() {  # <plan> <rec> <head> <candidate | empty> <suite>
   local root th tc recs trees run=""
   root="$(_line_root "$1")" && bionic_need proof.sh _proof_records || { echo "code -"; return 0; }
@@ -2700,10 +2440,9 @@ _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is ow
     END { if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
           exit 1 }' 2>/dev/null
 }
-# THE DEBT'S WRITE, inside the publish lock, before the fast-forward: one `debt:` line by the debt's
-# one writer (lib/worktree.sh `_wt_debt_write`), naming the row, its branch and head, the suite, the
-# token the launch line declared (LINE_DEBT_TOKEN, `-` when none) and the publish's instant. Sets
-# LINE_DEBT_ID and LINE_DEBT_SUITE (empty when nothing is owed); rc 1, refused, when it cannot be written.
+# THE DEBT'S WRITE, in the publish lock before the fast-forward: one `debt:` line (lib/worktree.sh `_wt_debt_write`)
+# naming the row, branch, head, suite, LINE_DEBT_TOKEN and instant. Sets LINE_DEBT_ID and LINE_DEBT_SUITE (empty when
+# nothing is owed); rc 1, refused, when it cannot be written.
 _line_debt_write() {  # <rec> <row> <row commit> <candidate> <row branch> <at>
   local d
   LINE_DEBT_ID=""; LINE_DEBT_SUITE=""
@@ -2723,18 +2462,17 @@ _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a path no run has writ
   local d="${1%/*}/line" b p c n=1
   mkdir -p "$d" 2>/dev/null
   b="${3##*/}"
-  ! c="$(bionic_lands_cmd "$3")" || b="cmd-$(printf '%s' "$c" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)"   # wave-39 T20
+  ! c="$(bionic_lands_cmd "$3")" || b="cmd-$(printf '%s' "$c" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)"
   b="${d}/${2//\//-}-${b%.test.sh}-$(printf '%.12s' "$4")"
   p="${b}.log"
   while [ -e "$p" ]; do n=$((n + 1)); p="${b}-${n}.log"; done
   printf '%s' "$p"
 }
 
-# The run's verdict (D8): `none` when it ended by a signal (128 + n), could not start (126, 127, or
-# no rc at all), or its log holds no end line, the harness's `<file>: <p>/<t> passed, <f> failed` or the door's
-# `Gating: <p> passed, 0 failed` (it prints the suite's own lines only for a suite that failed);
-# otherwise green on rc 0 and red on any other. A LANDS-ON COMMAND prints no end line and is
-# judged by its exit code alone: green on rc 0, red on any other; `none` only when it has no rc.
+# The run's verdict: `none` when it ended by a signal (128 + n), could not start (126, 127, or no rc), or its log holds
+# no end line, the harness's `<file>: <p>/<t> passed, <f> failed` or the door's `Gating: <p> passed, 0 failed`;
+# otherwise green on rc 0 and red on any other. A Lands-on command prints no end line and is judged by its exit code
+# alone, `none` only when it has no rc.
 _line_verdict() {  # <rc> <log> [<lands_on entry>]
   case "${1:-}" in ''|*[!0-9]*) echo none; return 0 ;; esac
   if bionic_lands_cmd "${3:-}" >/dev/null; then if [ "$1" = 0 ]; then echo green; else echo red; fi; return 0; fi
@@ -2763,12 +2501,9 @@ _line_kill_tree() {  # <pid>
   for v in $victims; do kill -TERM "$v" 2>/dev/null; done
 }
 
-# ONE SUITE ON THE CANDIDATE. The runner is a process of its own, so the gate's request is held by
-# it: when the carrier stops a run whose base was replaced, the runner and its suite are killed, the
-# gate counts the request killed and learns no cost from it. While a run lasts the carrier watches
-# the fold. Sets LINE_RESULT (green | red | none | discarded | replaced | gate) and LINE_LOG.
-# The drain (`_line_drain_next`) starts and ends its runners with the same three pieces; this one runs
-# the red judge's suite at the head, alone.
+# ONE SUITE ON THE CANDIDATE, its runner a process of its own that holds the gate's request, so a stopped run's request
+# is counted killed and teaches no cost. Sets LINE_RESULT (green | red | none | discarded | replaced | gate) and
+# LINE_LOG. Used for the red judge's run at the head; the drain uses the same three pieces.
 _line_prove() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree> <suite>
   local rp res
   _line_prove_start "$2" "$3" "$4" "$6" "$7"
@@ -2786,11 +2521,9 @@ _line_prove() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree> <suite>
 _line_prove_start() {  # <rec> <row> <candidate> <tree> <suite>
   LINE_RESULT=""; LINE_RP=""; LINE_RES=""; LINE_AT=-; LINE_PROMISED=-; LINE_ACTUAL=-
   LINE_LOG="$(_line_suite_log "$1" "$2" "$5" "$3")"
-  # THE LOG CLAIMED BEFORE THE RUNNER STARTS: a sibling started next (the same suite named twice, by path
-  # and by name) is then given the next free path, never this one.
+  # The log is claimed before the runner starts, so a sibling started next is given the next free path.
   : > "$LINE_LOG"; LINE_RES="${LINE_LOG%.log}.run"; : > "$LINE_RES"
-  # A JOB OF ITS OWN (wave-33 T2; D3, AC-7.1): a plain `&` would start the runner, and so its suite,
-  # with INT and QUIT ignored; the runner's own spawn of the suite is one too (`_line_runner`).
+  # A job of its own: a plain `&` would start the runner, and so its suite, with INT and QUIT ignored.
   bionic_job bash -c '. "$1/line.sh" && bionic_need gate.sh gate_ask && shift && _line_runner "$@"' _ \
     "$_LINE_LIB_DIR" "$5" "$4" "$LINE_LOG" "$LINE_RES" "${LINE_ME%%:*}" "${_LINE_KEY:-}" "$1"
   LINE_RP="$BIONIC_JOB_PID"
@@ -2806,22 +2539,20 @@ _line_prove_end() {  # <result file> [<suite>]
   if [ -n "$r" ]; then
     LINE_RESULT=gate; LINE_LOG="gate_ask rc ${r}"
   elif grep -q '^unstarted=' "$1" 2>/dev/null; then
-    LINE_RESULT=none   # nothing started (wave-39 T20): a command's rc 1 there is no exit code of its own
+    LINE_RESULT=none   # nothing started: a command's rc 1 there is no exit code of its own
   else
     LINE_RESULT="$(_line_verdict "$(sed -n 's/^rc=//p' "$1" 2>/dev/null)" "$LINE_LOG" "${2:-}")"
   fi
   rm -f "$1"
 }
-# The admission epoch a runner filed in its result file (`at=`), `-` when it filed none; with <field>, that
-# field instead (`promised`, `actual`: wave-39 T8).
+# The admission epoch a runner filed in its result file (`at=`), `-` when none; with <field>, that field instead.
 _line_run_at() {  # <result file> [<field>]
   local t
   t="$(sed -n "s/^${2:-at}=//p" "$1" 2>/dev/null | head -1)"
   printf '%s\n' "${t:--}"
 }
-# THE RUN'S PROMISE AND ITS ACTUAL (wave-39 T8; D11, AC-4.2), read off the gate's request <id> by the runner:
-# `promised` the seconds of its promise= (what the gate promised it at admission), `actual` its ended less
-# admitted (the seconds gate_end records); `-` when the request does not say.
+# A run's `promised` (its promise= seconds) or `actual` (ended less admitted), read off the gate's request <id>; `-`
+# when the request does not say.
 _line_req_seconds() {  # <request id> promised|actual
   local d t=""
   d="$(gate_dir 2>/dev/null)" && _gate_read "$d/requests/$1" 2>/dev/null || { echo -; return 0; }
@@ -2850,28 +2581,21 @@ _line_prove_kill() {  # <pid> <result file>
   rm -f "$2"
 }
 
-# ---------------------------------------------------------------------------- the drain (wave-37 T1; D3)
-# THE LANDING'S KEY (wave-38 T6; D21, D22): the word every runner of this landing asks the gate under
-# (BIONIC_GATE_LANDING) and the drain asks its width for: `<project>:<plan>:<row>`, the gate's project key of
-# the root, the plan's slug (lib/proof.sh `proof_plan_slug`, the one place a plan's name is stripped), and the
-# row. Stable for one row's landing, distinct between rows and plans; written in the landing key's alphabet
-# (`landing_key`, below).
+# --- the drain
+# THE LANDING'S KEY: the word every runner of this landing asks the gate under (BIONIC_GATE_LANDING) and the drain asks
+# its width for, `<project>:<plan>:<row>` (the gate's project key, lib/proof.sh `proof_plan_slug`, the row) in the
+# landing key's alphabet.
 _line_landing_key() {  # <root> <plan> <row>
   local p w
   bionic_need gate.sh gate_ask && bionic_need proof.sh _proof_records || return 0
   p="$(_gate_project "$1")"; w="$(proof_plan_slug "$2")"
   landing_key "$p:$w:$3"
 }
-# THE LANDING KEY'S ALPHABET (wave-39 T17; D18, AC-12.1; burns debt landing-key-alphabet): A-Z a-z 0-9 . _ : / + -,
-# at most 128. It stood three times, in this key's `tr`, in lib/gate.sh's validator (a bash pattern) and in its
-# finished-row read (an awk gsub); tr and awk read a multibyte character as one under a UTF-8 locale and as its bytes
-# under C, so a row keyed under one and finished under the other never matched. One function now, BYTE-WISE UNDER
-# EVERY LOCALE: a byte outside the alphabet is written `_` (é is `__`), then the key is cut to 128. The alphabet is
-# spelled letter by letter, so no locale's collation can widen a range. Pure bash, so the gate's scan forks nothing.
-#   landing_key <text> [<var>]   the text as a landing key; set into <var> when one is named, else printed
+# THE LANDING KEY: A-Z a-z 0-9 . _ : / + -, at most 128, byte-wise under every locale (tr and awk split a multibyte
+# character differently under UTF-8 and C): a byte outside is `_` (é is `__`). Spelled letter by letter, so no collation
+# widens it; pure bash, so the gate's scan forks nothing. lib/gate.sh reads and writes keys through these two.
+#   landing_key <text> [<var>]   the text as a landing key; into <var> when named, else printed
 #   landing_key_ok <key>         rc 0 when <key> is one: not empty, and landing_key leaves it as it is
-# lib/gate.sh `_gate_landing_ok` is landing_key_ok, and its finished-row read writes each record's row= through
-# landing_key; tests/gate.test.sh §KEY holds the three to one answer on a multibyte row across locales.
 LANDING_KEY_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:/+-'
 landing_key() {  # <text> [<var>]
   local LC_ALL=C _lk_s="${1:-}"
@@ -2885,11 +2609,8 @@ landing_key_ok() {  # <key>
   landing_key "$1" _lk_k
   [ "$_lk_k" = "$1" ]
 }
-# THE DRAIN'S WIDTH (wave-38 T6; D21, AC-6.1; ADR-060): how many more runners this landing may start now,
-# the gate's own answer (gate.sh `gate_width_ask`), never a number the drain works out. The one door the
-# drain and the red judge ask through. rc 1: not answered now (the gate's lock), ask again; rc 2: the gate
-# cannot answer. Beside the number, what an answer of 0 is for: the older landing the gate serves first, `whole` while a
-# whole run is admitted, else `load`; read in the subshell that read the gate's store, so it is the same reading.
+# THE DRAIN'S WIDTH: how many more runners this landing may start, the gate's answer (`gate_width_ask`), and what an
+# answer of 0 is for (the older landing served first, `whole`, or `load`). rc 1 not answered now; rc 2 cannot answer.
 _line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load>`
   local n rc w
   bionic_need gate.sh gate_ask && _gate_landing_ok "${1:-}" || return 2
@@ -2900,12 +2621,9 @@ _line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|l
   w="${2:--}"; [ "$w" != - ] || { w=load; [ "${3:-0}" = 0 ] || w=whole; }
   printf '%s %s\n' "$1" "$w"
 }
-# THE ASK (wave-38 T6): once every runner the pass started has its admission or has ended, so the gate's
-# store holds each of them (a runner started and not yet asking is not in it, T5-gate.md), the gate is asked
-# how many more this landing may start. Sets _LINE_GRANT, that answer, and LINE_WIDTH, the width the landing
-# then holds: its runners live plus the answer. rc 1: not asked now (a runner of ours still asking, or the
-# gate's lock); rc 2: the gate cannot answer. _LINE_FIRST is when the next run to start was first asked for, _LINE_WHY
-# what the last answer of 0 since then was for (`-` for none): the record's split of the gate's wait from the queue's.
+# THE ASK, once every runner of the pass is admitted or ended (so the gate's store holds each): sets _LINE_GRANT, the
+# answer, and LINE_WIDTH, our live runners plus it. rc 1 not asked now; rc 2 the gate cannot answer. _LINE_FIRST is when
+# the next run was first asked for, _LINE_WHY what the last 0 since was for (`-` none).
 _line_ask() {
   local n rc live
   _line_drain_asking && return 1
@@ -2928,31 +2646,24 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
     sleep "$LINE_POLL"
   done
 }
-# THE VERDICT LINE, the one writer of every verdict a landing writes (on the candidate and at the head):
-# `line/v1|ev=verdict|row=|commit=|suite=|result=|log=|admitted=<epoch|->|[asked=|behind=|]width=<J>|promised=|actual=|at=`. Every reader
-# reads it by name (`_LINE_FIELDS_AWK`); a field added to it may go anywhere after `ev=`. admitted= is the gate's admission instant for the run
-# the verdict judges (wave-38 T6; AC-6.4), `-` when none is on record; width= the width the gate gave the
-# landing when that run started (`_line_ask`), `-` for a verdict no answer of the gate's stands behind (absent).
-# promised= and actual= go after width=: the seconds the gate promised the run at its
-# admission (its request's promise=) and the gate's own measure of it (ended less admitted), `-` for a run never
-# admitted, a run stopped before it ended, and a verdict no run wrote (absent). asked= and behind= go after admitted=, from
-# LINE_ASKED and LINE_BEHIND (`_line_ask`), and only on a run the drain asked room for.
-# A run the drainer makes names its batch (LINE_BATCH_ID) and the tree of the commit it ran at; a run over a prefix of
-# the stack names the suite it probes (LINE_PROBE).
+# THE VERDICT LINE, every verdict a landing writes, its fields read by name: admitted= the gate's admission instant,
+# width= the landing's width at the run's start, promised= and actual= the gate's promise and measure, each `-` when no
+# run stands behind it; asked= and behind= only on a run the drain asked room for; batch= and tree= on a drainer's run;
+# probe= on a run over a prefix of the stack.
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
     ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \
     ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID" "tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"}
 }
-# THE PASS'S SUITES, in the order named. For each: its suite (_LINE_DS), its runner's pid (_LINE_DP: empty
-# until started, `-` for a red judged from its log), result file (_LINE_DR), log (_LINE_DL) and the width it
-# started under (_LINE_DW), and its ask's first instant and last refusal (_LINE_DA, _LINE_DB). _LINE_DK is the next to start, _LINE_DH the next to take, _LINE_DN how many
-# (bash 3.2: indexed arrays only). _LINE_ASK says the gate is to be asked before the next start, _LINE_GRANT
-# how many more its last answer allows, _LINE_LIVE how many of ours run since then if none has ended.
+# THE PASS'S SUITES, in the order named (bash 3.2: indexed arrays): _LINE_DS the suite, _LINE_DP the runner's pid
+# (empty until started, `-` for a red judged from its log), _LINE_DR its result file, _LINE_DL its log, _LINE_DW its
+# width, _LINE_DA and _LINE_DB its ask's first instant and last refusal. _LINE_DK the next to start, _LINE_DH the next
+# to take, _LINE_DN how many. _LINE_ASK: ask the gate before the next start; _LINE_GRANT how many more its answer
+# allows; _LINE_LIVE how many of ours ran then.
 _line_drain_init() {
   _LINE_DS=(); _LINE_DP=(); _LINE_DR=(); _LINE_DL=(); _LINE_DW=(); _LINE_DA=(); _LINE_DB=(); _LINE_DH=0; _LINE_DK=0; _LINE_DN=0
   _LINE_ASK=1; _LINE_GRANT=0; _LINE_LIVE=0; _LINE_FIRST=""; _LINE_WHY=-; LINE_ASKED=""
-  LINE_SUITE=""   # a pass whose base is replaced before it takes a suite reads it (wave-38 T30): set, never unbound
+  LINE_SUITE=""   # read by a pass whose base is replaced before it takes a suite: set, never unbound
 }
 _line_drain_add() {  # <suite>
   _LINE_DS[$_LINE_DN]="$1"; _LINE_DP[$_LINE_DN]=""; _LINE_DR[$_LINE_DN]=""; _LINE_DL[$_LINE_DN]=""; _LINE_DW[$_LINE_DN]=-
@@ -2982,12 +2693,9 @@ _line_drain_asking() {  # -> 0 while a runner the pass started has neither its a
   done
   return 1
 }
-# THE NEXT RESULT: asks the gate (`_line_ask`) before the pass's first runner, again as each one ends, and
-# again after a poll while its answer is 0; starts exactly as many as it answers; then gives the first suite
-# named whose run has ended. Sets LINE_SUITE, LINE_RESULT and LINE_LOG as `_line_prove` does (judge for a
-# red already on the candidate); replaced, when the entry's base moves while its
-# runners run or wait (the watch covers every one of them); gate, when the gate cannot answer. rc 1 once all
-# are taken.
+# THE NEXT RESULT: asks the gate before the first runner, as each ends, and after a poll while it answers 0; starts as
+# many as it answers; gives the first suite named whose run has ended. Sets LINE_SUITE, LINE_RESULT and LINE_LOG as
+# `_line_prove` does (judge for a red already here; replaced when the base moves; gate). rc 1 once all are taken.
 _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
   local i p rc live f w
   while :; do
@@ -3031,11 +2739,9 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
     sleep "$LINE_POLL"
   done
 }
-# THE DRAIN STOPPED: nothing more is asked. `await` lets each runner started and not yet taken end, and
-# writes its verdict, in the order named; `kill` does the same for a runner already ended and stops every
-# other with its suite, a run the gate had begun written `discarded`, as a replaced base's run always was.
-# An await whose base moves under it kills what is left. The next pass reads the record again: a red
-# written here is judged from its log, a none is asked again or stalls the entry.
+# THE DRAIN STOPPED: `await` lets each runner started and not yet taken end and writes its verdict, in the order named;
+# `kill` does so for a runner already ended and stops every other with its suite, a run the gate had begun written
+# `discarded`. An await whose base moves under it kills what is left. The next pass reads the record again.
 _line_drain_stop() {  # kill|await <plan> <rec> <row> <candidate> <cbase>
   local how="$1" i p
   i="$_LINE_DH"
@@ -3059,12 +2765,8 @@ _line_drain_stop() {  # kill|await <plan> <rec> <row> <candidate> <cbase>
   done
   _LINE_DH="$_LINE_DN"; _LINE_DK="$_LINE_DN"
 }
-# WHERE A SUITE LIVES (wave-34 T7; D23, AC-14.4). A path-qualified suite is run at exactly the path declared
-# (wave-34 T27; critic S2): never a same-named file elsewhere, and a path the tree lacks cannot start, so it
-# stalls the entry. A bare name is found in the landing tree: `tests/<name>` when it is there, as before;
-# otherwise the one tracked file of that name, wherever the project keeps its suites
-# (`scripts/deploy/__tests__/x.test.sh`). None, or two or more and none under `tests/`, is the old
-# `tests/<name>`: ready picks no suite for the writer, and the suite that cannot start stalls the entry.
+# WHERE A SUITE LIVES: a path-qualified suite at exactly its path; a bare name at `tests/<name>` when the tree has it,
+# else the one tracked file of that name. None or several is `tests/<name>`; a suite that cannot start stalls.
 _line_suite_path() {  # <landing tree> <suite as lands_on= holds it> -> the suite's path in that tree
   local tree="$1" name="$2" f hit="" n=0
   case "$name" in */*) printf '%s\n' "$name"; return 0 ;; esac
@@ -3079,10 +2781,8 @@ LINE_LS
   fi
   printf 'tests/%s\n' "$name"
 }
-# A SUITE THE ROW REMOVED (wave-39 T6; A-orch-5): 0 when <base> holds the suite and <candidate> does not, each
-# read as git holds it with the lookup above: a path-qualified name at its path; a bare one at `tests/<name>` or
-# as any tracked file of that name. 1 otherwise: a suite neither holds (a name no tree has, the case that stalls,
-# wave-34 T27) is not the row's removal, and neither is a commit that is not one here.
+# A SUITE THE ROW REMOVED: 0 when <base> holds the suite and <candidate> does not, each read with the lookup above.
+# 1 otherwise: a suite neither holds is not the row's removal, and neither is a commit that is not one here.
 _line_removed() {  # <root> <base> <candidate> <suite as lands_on= holds it>
   _line_holds "$1" "${2:-}" "${4:-}" && ! _line_holds "$1" "${3:-}" "${4:-}" \
     && git -C "$1" cat-file -e "${3:-}^{commit}" 2>/dev/null
@@ -3094,31 +2794,19 @@ _line_holds() {  # <root> <commit> <suite> -> 0 when <commit> is a commit holdin
   git -C "$root" cat-file -e "${c}:tests/${name}" 2>/dev/null && return 0
   git -C "$root" ls-tree -r --name-only "$c" 2>/dev/null | awk -F/ -v n="$name" '$NF == n { f = 1 } END { exit !f }'
 }
-# The runner's body, in its own `bash -c`: ask, run, sample the gate while the suite runs (a locked
-# read raises the run's peak), end the request with the suite's code. It stops its suite if the
-# carrier is gone.
-# Its ask names the landing it belongs to (BIONIC_GATE_LANDING, wave-38 T6) and the landing record
-# (BIONIC_GATE_RECORD, wave-38 T31: the gate ends a handed-back request once that record shows the row
-# finished), and once admitted it files
-# the gate's own admission instant for the run (`at=`), which the verdict carries as admitted= (AC-6.4).
-# The ask is made in this shell and its id read back through a file: the gate's baseline (cpu0=) and gate_end both read
-# this shell's `times`, so an ask inside `$( )` would leave out what this shell had reaped and charge the subshell's own
-# polls to the run. Only when no file can be made is it asked in `$( )` (lib/gate.sh `gate_ask_here`).
+# The runner's body, in its own `bash -c`: ask, run, sample the gate while the suite runs (a locked read raises the
+# peak), end the request with the suite's code; stop the suite if the carrier is gone. Its ask names the landing and
+# its record (the gate ends a handed-back request once the row reads finished). It asks in this shell, its id read
+# back through a file, since gate_end reads this shell's `times`; only with no file does it ask in `$( )`.
 _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<landing key>] [<record>]
   local id="" rc p c s
   BIONIC_GATE_LANDING="${6:-}" BIONIC_GATE_RECORD="${7:-}" gate_ask_here line-id landing "$(_line_gate_key "$1")"; rc=$?
   id="$GATE_ASK_ID"
   [ "$rc" -eq 0 ] || { printf 'gate=%s\n' "$rc" > "$4"; return 0; }
   printf 'admitted=%s\nat=%s\npromised=%s\n' "$id" "$(_line_admitted_at "$id")" "$(_line_req_seconds "$id" promised)" > "$4"
-  # From the start of the suite to its end, this shell's stderr is closed to the carrier: a suite ended
-  # by a signal is a `none` verdict, and the shell's notice of the kill is no line of ready's output.
-  # The suite starts through the plugin's primitive (lib/suite.sh; wave-33 T2, D3): a job of its own, so
-  # its INT and QUIT are the runner's defaults; the gate's store unset in it; this admission its
-  # BIONIC_GATE_ADMIT; stdin /dev/null. A tree that is no checkout runs nothing: rc 1, no end line.
-  # A LANDS-ON COMMAND (wave-39 T20; D20) starts as `bash -c <command>` in the same environment (suite.sh
-  # `bionic_command_start`). A run that could not start says so (`unstarted=`), so its rc 1 is no command's exit code.
-  # THE PROJECT'S DOOR: a suite directly under tests/ of a tree whose tests/run.sh takes `--only` runs through it, as its
-  # writer runs it. The door keeps the gate's store, so its ask is believed under this admission, and scrubs its suite.
+  # stderr is closed to the carrier while the suite runs, so a kill's notice is no line of ready's output. The suite
+  # starts through lib/suite.sh as its own job, this admission its BIONIC_GATE_ADMIT; a command as `bash -c`; a suite
+  # under tests/ of a tree whose tests/run.sh takes `--only`, through that door. No checkout: `unstarted=`, rc 1.
   {
     p=""
     if [ -e "$2/.git" ]; then
