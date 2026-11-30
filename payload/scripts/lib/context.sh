@@ -224,9 +224,10 @@ bionic_nothing_to_read() {
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
 
 # THE DEADLINE. The host cancels a hook at its limit and runs the call unjudged, so a wall refuses first, at the limit
-# less the margin (lib/ceilings.sh); BIONIC_DEADLINE_S only lowers it. The ALRM trap runs between commands and under the
-# interrupted one's redirections, so the handler writes to the hook's streams kept on fds 76 and 77, which the sleeper
-# and lib/detach.sh close. An EXIT trap set after arming calls bionic_deadline_stop.
+# less the margin (lib/ceilings.sh, read afresh); BIONIC_DEADLINE_S only lowers it. No host cuts the close's own ask, so
+# its session id arms nothing. The ALRM trap runs between commands and under the interrupted one's redirections, so the
+# handler writes to the hook's streams on fds 76 and 77, which the sleeper and lib/detach.sh close. An EXIT trap set
+# after arming calls bionic_deadline_stop.
 BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; BIONIC_DEADLINE_SECS=""; _BIONIC_DEADLINE_RUN=()
 _bionic_deadline_hit() {
   [ "$BIONIC_DEADLINE_LIVE" = 1 ] || return 0
@@ -235,7 +236,6 @@ _bionic_deadline_hit() {
 }
 bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when the table names no limit for <key>
   local s
-  # The close asks a wall as its own child and no host cuts that, so an input carrying the close's session id is unarmed.
   [ "${_BIONIC_JQ_STATE:-}" != ok ] || [[ ! "$_BIONIC_JQ_SID" =~ ^closeout-(preflight-|check-)?[0-9]+-[0-9]+-[0-9]+$ ]] || return 1
   unset -f sc_deadline
   [ -n "${2:-}" ] && bionic_need ceilings.sh sc_deadline && sc_deadline "${1:-}" || return 1
