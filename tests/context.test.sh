@@ -36,11 +36,8 @@ mkdir -p "$SANDBOX/home"
 SID="c0ntext1-2222-3333-4444-555555555555"
 
 
-# mk_repo <name> <state> -> a project root. state = bare|engaged|open|closed
-#   bare    : a directory with a .bionic, no engagement marker, no plan
-#   engaged : the marker for $SID, no plan
-#   open    : engaged, plus a plan page at 15 whose run's log stands at step 4
-#   closed  : engaged, plus a plan page at 15 whose run's log stands at step 9, delivered
+# mk_repo <name> <state: bare|engaged|open|closed> -> a project root; open and closed hold a plan whose run is at step
+# 4 or 9.
 mk_repo() {
   local name="$1" state="$2"
   local root="$SANDBOX/repos/$name"
@@ -100,14 +97,12 @@ PROBE_BODY='
   printf "input=%s\n"     "${BIONIC_INPUT-<unset>}"
 '
 
-# probe <run-from-dir> <payload> [VAR=VAL ...] -> the record on stdout
 probe() {
   local from="$1" pay="$2"; shift 2
   printf '%s' "$pay" | env HOME="$SANDBOX/home" "$@" \
     /bin/bash -c "$PROBE_BODY" _ "$from" "$LIB" 2>/dev/null
 }
 
-# field <record> <key> -> that value
 field() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
 
 require_helpers mk_repo mk_wt_repo payload probe field
@@ -119,7 +114,6 @@ R_ENV=$(mk_repo ladder-env engaged)
 R_PAY=$(mk_repo ladder-payload engaged)
 R_PWD=$(mk_repo ladder-pwd engaged)
 
-# rung 1: CLAUDE_PROJECT_DIR set, a directory AND naming a project wins over a good payload cwd.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_ENV")
 expect_eq "CLAUDE_PROJECT_DIR, set and a directory, is the cwd" "$R_ENV" "$(field "$REC" cwd)"
 
@@ -129,23 +123,18 @@ REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" \
 expect_eq "CLAUDE_PROJECT_DIR set to a non-directory falls through to the payload" \
   "$R_PAY" "$(field "$REC" cwd)"
 
-# rung 1, empty: the same as unset
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="")
 expect_eq "CLAUDE_PROJECT_DIR empty counts as unset" "$R_PAY" "$(field "$REC" cwd)"
 
-# rung 2 — no env: the payload's .cwd
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID")
 expect_eq "with no CLAUDE_PROJECT_DIR the payload's .cwd is the cwd" "$R_PAY" "$(field "$REC" cwd)"
 
-# rung 2, refused — a payload cwd that is not a directory falls through to pwd
 REC=$(probe "$R_PWD" "$(payload "$SANDBOX/gone")" CLAUDE_CODE_SESSION_ID="$SID")
 expect_eq "a payload .cwd that is not a directory falls through to pwd" "$R_PWD" "$(field "$REC" cwd)"
 
-# rung 3 — no env, no payload cwd at all
 REC=$(probe "$R_PWD" '{"session_id":"'"$SID"'"}' CLAUDE_CODE_SESSION_ID="$SID")
 expect_eq "with neither, the cwd is pwd" "$R_PWD" "$(field "$REC" cwd)"
 
-# rung 3 — no payload at all
 REC=$(probe "$R_PWD" '' CLAUDE_CODE_SESSION_ID="$SID")
 expect_eq "with an empty payload the cwd is still pwd" "$R_PWD" "$(field "$REC" cwd)"
 
@@ -171,7 +160,6 @@ expect_eq "…and BIONIC_ROOT is the payload's project, not the git toplevel"   
 expect_eq "…and the session is still identified (return 0)" "0" "$(field "$REC" rc)"
 expect_eq "…and still reads as ENGAGED, which is what keeps the walls armed"   "1" "$(field "$REC" engaged)"
 
-# The same with no repository at all (terminal tag cwd-fallback): neither may win.
 REC=$(probe "$R_PWD" "$(payload "$R_PAY")" CLAUDE_CODE_SESSION_ID="$SID"       CLAUDE_PROJECT_DIR="$R_PLAIN_BARE")
 expect_eq "a CLAUDE_PROJECT_DIR that is a plain directory falls through too"   "$R_PAY" "$(field "$REC" cwd)"
 expect_eq "…and its root is the payload's project" "$R_PAY" "$(field "$REC" root)"
@@ -180,7 +168,6 @@ expect_eq "…and its root is the payload's project" "$R_PAY" "$(field "$REC" ro
 REC=$(probe "$R_PWD" "$(payload "$R_PLAIN_BARE")" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "rung 1 refused, the payload's .cwd still wins on -d even when it is no project" "$R_PLAIN_BARE" "$(field "$REC" cwd)"
 
-# …and on to rung 3 when there is no payload cwd: the fall-through is the whole ladder.
 REC=$(probe "$R_PWD" '{"session_id":"'"$SID"'"}' CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$R_PLAIN_GIT")
 expect_eq "rung 1 refused and no payload cwd: the cwd is pwd" "$R_PWD" "$(field "$REC" cwd)"
 
@@ -212,11 +199,9 @@ REC=$(probe "$SANDBOX" "$(payload "$R_G" 'bad/../id')" CLAUDE_CODE_SESSION_ID="b
 expect_eq "a session id carrying a path separator returns 1" "1" "$(field "$REC" rc)"
 expect_eq "…and BIONIC_SID is blanked, so no caller can interpolate it" "" "$(field "$REC" sid)"
 
-# the same shape from the ENV channel with a clean payload: the guard is on the resolved value.
 REC=$(probe "$SANDBOX" "$(payload "$R_G")" CLAUDE_CODE_SESSION_ID='bad;rm -rf /')
 expect_eq "a malformed ENV session id returns 1 even with a clean payload id" "1" "$(field "$REC" rc)"
 
-# every other character class the rule admits passes.
 REC=$(probe "$SANDBOX" "$(payload "$R_G" 'A-z_0-9')" CLAUDE_CODE_SESSION_ID='A-z_0-9')
 expect_eq "letters, digits, underscore and hyphen are admitted" "0" "$(field "$REC" rc)"
 
@@ -238,7 +223,6 @@ REC=$(probe "$SANDBOX" "$(payload "$R_CLOSED")" CLAUDE_CODE_SESSION_ID="$SID" BI
 expect_eq "…the pair: the same unbound root, its run taken back to step 4, falls back to that plan" \
   "fallback $R_CLOSED/.bionic/docs/plans/epic-99/wave-01.plan.md" "$(field "$REC" run_word) $(field "$REC" run_plan)"
 
-# a BOUND session: the marker names a plan, and the verdict is bound-open
 R_BOUND=$(mk_repo verdict-bound open)
 printf 'plan=%s\n' "$R_BOUND/.bionic/docs/plans/epic-99/wave-01.plan.md" \
   > "$R_BOUND/.bionic/tmp/engaged-$SID.state"
