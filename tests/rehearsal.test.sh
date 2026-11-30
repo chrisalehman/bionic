@@ -47,6 +47,7 @@ section "§FACTS: the sheet's facts read true: every line a measurement naming w
 rt_facts_state clean
 
 section "§SEALED: every verb and landing of the rehearsed run leaves its seal matching, and its gate reads no change"
+# fails-when: a writer of the run's log or plan, a verb or a landing, leaves the seal reading changed.
 SE="$WORLD_ROOT/clean/seals"; SE_GATE() { jq -n --arg s "$WORLD_SID" --arg c "$RT_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse",
   tool_name:"Bash", tool_input:{command:"git commit -m x"}}' | (cd "$RT_ROOT" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR= \
   bash "$RT_ROOT/hooks/bash-walls.sh" 2>&1 >/dev/null) | head -1; }
@@ -57,6 +58,7 @@ printf 'run/v1|ev=step|n=9|at=z\n' >> "$RT_ROOT/.bionic/docs/record/wave-x/run.l
 expect_contains "SE-3b …and is, once a line is added by hand" "added to outside the tool" "$(SE_GATE)"
 
 section "§GATE: a rehearsed world whose own gate is full stops at the build row's landing"
+# fails-when: the rehearsal takes a queued row as a landing, or its world's gate ignores its own config.
 mkdir -p "$WORLD_ROOT/full/config/bionic" && printf '1\n' > "$WORLD_ROOT/full/config/bionic/share"
 GA_RC=0; ( RH_WITHIN=5 rehearse single-verify "$WORLD_ROOT/full" ) > /dev/null 2> "$WORLD_ROOT/full.err" || GA_RC=$?
 expect_eq "GA-1 a share of 1% under 30% used admits nothing: rehearse stops (exit 1)" "1" "$GA_RC"
