@@ -2052,6 +2052,7 @@ proof_state() {
 # proof_head <plan> <tree> [<head>] -> what proves <head> (the working head when none), one item a line, oldest first:
 #
 #     whole <F> rc=<rc|-> owed=<suites|->        each whole run whose head is in <head>'s history
+#     run <head> rc=<rc> [answers=] [why=] [reason=]   each run line at a head in that history
 #     landing <commit> row=<id|-> suites=<a,b|-> <prose|release|green|red|none>
 #                                                 each first-parent commit past the last whole run (`_proof_past_f`)
 #     state <proof_head_state's answer>           last
@@ -2066,9 +2067,11 @@ proof_head() {
   facts="$(_proof_ask "$plan" reader_facts "$plan")" || { printf 'proof_head: the facts of %s could not be read\n' "$plan" >&2; return 2; }
   if [ -n "$c" ]; then
     printf '%s\n' "$facts" | awk -F'|' "$(proof_fact_awk)"'
-      proof_fact() && PROOF_KIND == "regression" { r = line_kv("rc"); printf "%s\t%s\t%s\n", PROOF_HEAD, (r == "" ? "-" : r), (PROOF_OWED == "" ? "-" : PROOF_OWED) }' \
-      | while IFS=$'\t' read -r f r o; do
-          git -C "$tree" merge-base --is-ancestor "$f" "$c" 2>/dev/null && printf 'whole %s rc=%s owed=%s\n' "$f" "$r" "$o"
+      function ph_kv(k) { return line_kv(k) == "" ? "" : " " k "=" line_kv(k) }
+      proof_fact() && PROOF_KIND == "regression" { r = line_kv("rc"); printf "%s\twhole\trc=%s owed=%s\n", PROOF_HEAD, (r == "" ? "-" : r), (PROOF_OWED == "" ? "-" : PROOF_OWED) }
+      ev() == "run" && line_kv("head") != "" { printf "%s\trun\trc=%s%s%s%s\n", line_kv("head"), line_kv("rc"), ph_kv("answers"), ph_kv("why"), ph_kv("reason") }' \
+      | while IFS=$'\t' read -r f w s; do
+          git -C "$tree" merge-base --is-ancestor "$f" "$c" 2>/dev/null && printf '%s %s %s\n' "$w" "$f" "$s"
         done
   fi
   st="$(proof_head_state "$plan" "$tree" "$c")"; rc=$?
@@ -2171,17 +2174,17 @@ _proof_moved_no_code() {
     END { exit (bad || k != n) }'
 }
 
-# proof_unproved_approved <plan> <head> -> 0 when the newest `approved: merge-unproved` names <head>; a word at any
-# other head is stale.
-proof_unproved_approved() {
+# proof_settled <plan> <head> -> 0 when the newest settlement, the release approval's word that the record proves a
+# head, names <head>; one at any other head is stale.
+proof_settled() {
   local h
-  h="$(_proof_approved_head "${1:-}" merge-unproved 2>/dev/null)" || return 1
+  h="$(_proof_approved_head "${1:-}" settlement 2>/dev/null)" || return 1
   [ -n "${2:-}" ] && [ "$h" = "$2" ]
 }
 
 # proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when the floor
-# is covered or uncovered with no green pass and no word at <head>; 1 when one stands; 2, printing the owed suites,
-# when it is owed. A fresh reviews part is judged at its parent (`proof_part_base`).
+# is covered or uncovered with no green pass and no settlement at <head>; 1 when one stands; 2, printing the owed
+# suites, when it is owed. A fresh reviews part is judged at its parent (`proof_part_base`).
 proof_merge_ask() {
   local plan="$1" tree="$2" head="$3" at st
   st="$(_proof_floor_judge "$plan" "$tree" "$head" 2>/dev/null | awk 'NR == 1')"
@@ -2191,13 +2194,20 @@ proof_merge_ask() {
     *) return 1 ;;
   esac
   at="$(proof_part_base "$plan" "$tree" "$head")"
-  proof_unproved_approved "$plan" "$head" && return 1
-  [ "$at" = "$head" ] || ! proof_unproved_approved "$plan" "$at" || return 1
+  proof_settled "$plan" "$head" && return 1
+  [ "$at" = "$head" ] || ! proof_settled "$plan" "$at" || return 1
   case "$(proof_whole_text "$plan" "$tree" "$at")" in "green at "*) return 1 ;; esac
   case "$st" in
     uncovered"	"?*) printf '%s; %s\n' "$(proof_whole_text "$plan" "$tree" "$head")" "${st#uncovered	}" ;;
     *) proof_whole_text "$plan" "$tree" "$head" ;;
   esac
+}
+
+# proof_settle_asked <plan> <tree> <head> -> 0 when a recorded whole run leaves <head> asking the person's word
+# (`proof_merge_ask`): the release card asks the release on it, approve admits it, and the approval writes the settlement.
+proof_settle_asked() {
+  [ -n "${3:-}" ] && [ "$(proof_regression "$1")" != no ] && ! proof_floor_absent "$1" >/dev/null \
+    && proof_merge_ask "$1" "$2" "$3" >/dev/null 2>&1
 }
 
 # proof_owed_needs <suites> -> the exit of a red floor: a fix row with <suites> landed green, then the pass.
@@ -2206,7 +2216,7 @@ proof_owed_needs() {
 }
 
 # proof_merge_decision <plan> <tree> <head> -> the decision number the newest release card at <head> gives
-# `approve:merge-unproved`, exit 0; exit 1 while no card at <head> holds it.
+# `approve:release`, exit 0; exit 1 while no card at <head> holds it.
 proof_merge_decision() {
   local plan="$1" tree="$2" head="$3" dir n
   _proof_roots_load
@@ -2216,7 +2226,7 @@ proof_merge_decision() {
   # shellcheck disable=SC2012  # page names are release-approval-<hex>[-<n>].md, no blank or line break in any
   n="$(ls -t "$dir"/release-approval-"${head:0:8}"*.md 2>/dev/null | while IFS= read -r f; do
     /usr/bin/grep -q "^release-approval/v1|plan=.*|head=$head|" "$f" 2>/dev/null || continue
-    sed -n 's/^release-approval\/v1|dec=\([0-9][0-9]*\)|key=approve:merge-unproved|.*/\1/p' "$f" 2>/dev/null | head -1
+    sed -n 's/^release-approval\/v1|dec=\([0-9][0-9]*\)|key=approve:release|.*/\1/p' "$f" 2>/dev/null | head -1
     break
   done)"
   [ -n "$n" ] || return 1
@@ -2232,7 +2242,7 @@ proof_unproved_needs() {
     return 0
   fi
   n="$(proof_merge_decision "$plan" "$tree" "$head")" || n=""
-  printf 'needs: the user — reply %s on the release card (merge without a whole run at this head), or wait for the pass\n' "${n:-<n>}"
+  printf 'needs: the user — reply %s on the release card (its approval settles this head), or wait for the pass\n' "${n:-<n>}"
 }
 
 # _proof_floor_judge <plan> <tree> <head> -> `covered`, `owed<TAB><suites>` or `uncovered<TAB><reason>`. F is the
@@ -2634,11 +2644,11 @@ review	"*) fixed="$(proof_fixed "$plan" "$tree")" || { _facts_unread "$plan"; re
             unproved" "?*) st="uncovered	${st#unproved }" ;;
           esac
           # Before Step 7 a proved head holds as the record proves it. From Step 7 on, and for any uncovered head, a
-          # head with no pass at it holds only on the person's word at this head, and is unproved until then
-          # (`proof_merge_ask`); an open red is owed, and no word waives it.
+          # head with no pass at it holds only on the person's settlement at this head, and is unproved until then
+          # (`proof_merge_ask`); an open red is owed, and no settlement waives it.
           case "$st" in
-            covered) _facts_before_step "$plan" 7 || st="$(_facts_merge_word "$plan" "$tree" "$head" "$st")" ;;
-            uncovered"	"*) st="$(_facts_merge_word "$plan" "$tree" "$head" "$st")" ;;
+            covered) _facts_before_step "$plan" 7 || st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
+            uncovered"	"*) st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
             owed"	"?*) st="$st	$(proof_owed_needs "${st#owed	}")" ;;
           esac
           case "$st" in
@@ -2702,7 +2712,7 @@ $owed
 PROOF_FACTS
   return "$rc"
 }
-_facts_merge_word() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while the word is asked, covered once given, else <state>
+_facts_settled() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TAB><exit>` while the settlement is asked, covered once given, else <state>
   local ws
   ws="$(proof_merge_ask "$1" "$2" "$3")"
   case $? in
