@@ -964,7 +964,7 @@ OHD="$(ll_drainer "$RO")"
 touch "$LL_SIG/o-T1.go"; ll_wait_file "$WORLD_ROOT/o1.out.rc" 1200; ll_wait_file "$WORLD_ROOT/o2.out.rc" 1200
 expect_eq "(oh1) T2 lands; the drainer started again once, in its own pid, and no command is missing" "0 1 0" \
   "$(cat "$WORLD_ROOT/o2.out.rc") $(/usr/bin/grep -c "^restart: .* pid ${OHD:-none} starts again" "$(ll_drain_log "$RO")") $(/usr/bin/grep -c 'command not found' "$(ll_drain_log "$RO")")"
-expect_eq "(oh2) …each of its events written once, after the world's" "ready candidate verdict published" "$(ll_acts "$RO" | /usr/bin/grep '|row=T2|' | cut -d'|' -f2 | sed 's/^ev=//' | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "(oh2) …each of its events written once, after the world's" "ready carry candidate verdict published" "$(ll_acts "$RO" | /usr/bin/grep '|row=T2|' | cut -d'|' -f2 | sed 's/^ev=//' | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "(oh3) T1, whose head never moved under its carry, lands and its carry never starts again" "0 0" "$(cat "$WORLD_ROOT/o1.out.rc") $(/usr/bin/grep -c '^restart' "$WORLD_ROOT/o1.out")"
 
 section "§STALE: a landing that deletes a section or words a criterion's eval cites is returned naming it, until the criterion is restated or waived (AC-11.1, AC-11.2)"
