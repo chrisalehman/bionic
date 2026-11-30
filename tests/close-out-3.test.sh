@@ -146,10 +146,11 @@ section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds
 PFL="$(mk_fixture floor-declared)"
 FL_SID="closeout-floor-1"
 sed '/|ev=proof|kind=regression|/d' "$PFL/$LOG_REL" > "$PFL/$LOG_REL.n" && mv "$PFL/$LOG_REL.n" "$PFL/$LOG_REL"
+# The plan names its whole run, T3, which regression-run --for answers; the run's log lands it.
+awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | — | 10 | AC-1 | — | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
+printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$PFL/$LOG_REL"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
 printf 'regression-command: true\n' >> "$PFL/.bionic/config.yaml"
-# The plan names its whole run, T3, which regression-run --for answers.
-awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | test-runner | — | 10 | AC-1 | — | landed | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
 ( in_fixture "$PFL" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFL" "$FL_SID" "$PFL/$PLAN_REL" )
 fl_poke() {  # <verb> [<arg>...] -> FL_RC, FL_OUT: the real poker verb, in the fixture, as this session
   ( in_fixture "$PFL" || exit 9
@@ -172,6 +173,7 @@ expect_eq "FL3 current 8 is admitted on the facts (exit 0)" "0|n=8" "$FL_RC|$(ba
 run_close "$PFL" run
 expect_eq "FL4 AC-17.1 close-out.sh run delivers on a declared floor's proof (rc 0), the plan closed" "0|1" \
   "$CO_RC|$(run_open_rc "$PFL/$PLAN_REL")"
+[ "$CO_RC" = 0 ] || printf '      close-out said: %s\n' "$(printf '%s' "$CO_OUT" | tail -n 5)"
 
 PFN="$(mk_fixture floor-any)"
 FN_SID="closeout-floor-2"
