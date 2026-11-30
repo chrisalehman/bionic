@@ -2090,12 +2090,18 @@ proof_head_state() {
   st="$(proof_floor_absent "$plan")" && { printf 'unproved %s\n' "$st"; return 1; }
   [ -n "$c" ] || c="$(proof_branch_head "$plan" "$tree")" \
     || { printf 'unproved the working branch names no commit here\n'; return 1; }
-  st="$(_proof_floor_judge "$plan" "$tree" "$c" 2>/dev/null | awk 'NR == 1')"
+  _proof_head_judged "$plan" "$tree" "$c"
+}
+# _proof_head_judged <plan> <tree> <commit> -> `proof_head_state`'s answer, for a caller that has read the regression
+# proof already: the tick and the sitrep reach it through `facts_state` under a ceiling of program starts.
+_proof_head_judged() {
+  local st
+  st="$(_proof_floor_judge "$1" "$2" "$3" 2>/dev/null | awk 'NR == 1')"
   case "$st" in
     covered) printf 'proved\n'; return 0 ;;
     owed"	"?*) printf 'owed %s\n' "${st#owed	}" ;;
     uncovered"	"?*) printf 'unproved %s\n' "${st#uncovered	}" ;;
-    *) printf 'unproved the judge gave no answer at %.12s\n' "$c" ;;
+    *) printf 'unproved the judge gave no answer at %.12s\n' "$3" ;;
   esac
   return 1
 }
@@ -2622,7 +2628,7 @@ review	"*) fixed="$(proof_fixed "$plan" "$tree")" || { _facts_unread "$plan"; re
         x="$(proof_last "$plan" regression)" || { _facts_unread "$plan"; return; }
         if [ -z "$x" ] && proof_floor_absent "$plan" >/dev/null; then st=absent
         else
-          st="$(proof_head_state "$plan" "$tree" "$head")"
+          st="$(_proof_head_judged "$plan" "$tree" "$head")"
           case "$st" in
             proved) st=covered ;;
             owed" "?*) st="owed	${st#owed }" ;;
@@ -2708,8 +2714,10 @@ _facts_merge_word() {  # <plan> <tree> <head> <state> -> `unproved<TAB><text><TA
 }
 _facts_before_step() {  # <plan> <n> -> 0 when the run's step reads below <n>; 1 at or past it, or when it cannot be read
   local n
-  n="$(_proof_ask "$1" reader_q_step "$1" 2>/dev/null | sed -n 's/^n=\([0-9][0-9]*\).*/\1/p')"
-  [ -n "$n" ] && [ "$n" -lt "$2" ]
+  # Read with builtins alone: the tick and the sitrep ask this on their path, under a ceiling of program starts.
+  n="$(_proof_ask "$1" reader_q_step "$1" 2>/dev/null)" || return 1
+  case "$n" in n=[0-9]*) n="${n%%$'\n'*}"; n="${n#n=}"; n="${n%%[!0-9]*}" ;; *) return 1 ;; esac
+  [ "$n" -lt "$2" ]
 }
 _facts_unread() {  # <plan> -> the judge's line for facts that could not be read, on stderr; exit 2, its "could not deal"
   printf 'facts_state: the facts of %s could not be read, so no fact it owes is judged; ask again\n' "$1" >&2
