@@ -1,17 +1,7 @@
 #!/bin/bash
-# Tests for hooks/stop-check.sh — THE OBSERVATION.
-#
-# The observation is a PRODUCER, not a hook: the orchestrator runs it by hand
-# before stopping an agent. Its whole contract is "resolve the target, print the
-# evidence tier, decide NOTHING" (design/orchestrator-subagent-coordination.md
-# §4 "The observation"). These tests hold it to exactly that — including the
-# negative half, that no verdict vocabulary ever appears in its output.
-#
-# HERMETIC. Every run happens inside a mktemp'd sandbox with its own HOME and
-# its own git repo. Nothing here touches the operator's real ~/.claude, the real
-# projects directory, or the live installed hooks, and no test invokes the
-# TaskStop tool.
-#
+# Tests for hooks/stop-check.sh, the observation: a producer the orchestrator runs by hand before stopping an agent.
+# Its contract is resolve the target, print the evidence tier, decide nothing; no verdict word ever appears in its output.
+# Hermetic: every run is in a mktemp'd sandbox with its own HOME and git repo.
 # Usage: bash tests/stop-check.test.sh
 
 set -uo pipefail
@@ -26,58 +16,22 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 CHECK="${BIONIC_HOOKS_DIR}/stop-check.sh"
-# The roster's WRITER. Section 8 reads rows; §8(g) drives this script to produce
-# one, because a hand-written row cannot prove the reader is reading a field the
-# writer can actually emit.
 WRITER="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 
-# `cd … && pwd` normalizes the path: $TMPDIR carries a trailing slash on
-# macOS, and a doubled separator would slugify differently from the cwd the
-# script under test actually sees.
+# `cd … && pwd` normalizes the path: a trailing-slash $TMPDIR would slugify differently from the cwd the script sees.
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stop-check-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$SANDBOX"' EXIT
 
-# The assertions are the framework's (tests/lib/assert.sh). expect_absent_ci is this
-# suite's own: case-INSENSITIVE, where the framework's expect_absent is case-sensitive,
-# and built on it.
 expect_absent_ci() {  # <label> <needle> <haystack> — case-insensitive absence
   expect_absent "$1" "$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" \
     "$(printf '%s' "$3" | tr '[:upper:]' '[:lower:]')"
 }
 
-# fixtures
-#
-# FIXTURE FIDELITY (declared per checklist §A / spec §Design).
-#
-# Source of truth: .bionic/docs/record/epic-15-kill-interception-experiment.md
-# (CLI 2.1.220 verbatim captures), corroborated by a direct read of this
-# machine's own projects directory on 2026-08-04.
-#
-#   * Directory layout — FAITHFUL. §2.5 captures
-#     `agent_transcript_path: ".../<session-id>/subagents/agent-<agent-id>.jsonl"`;
-#     the sibling `agent-<agent-id>.meta.json` is captured verbatim in §2.8. The
-#     same layout was read live at
-#     ~/.claude/projects/-Users-admin-workspace-personal-bionic/<sid>/subagents/.
-#   * meta.json field set — FAITHFUL to §2.8 for the anonymous case
-#     (`agentType`, `description`, `name`, `toolUseId`, `spawnDepth`). The live
-#     read added `model`, `taskKind`, `teamName`, `customAgentType`,
-#     `permissionMode` for named in-process teammates; both shapes appear below
-#     so the resolver is proven against each. `name` is the field the resolver
-#     keys on in both.
-#   * agent-id shape — FAITHFUL to both observed forms: the anonymous
-#     `a567bd5c6d1e03d67` (§2.2/§2.8) and the name-prefixed
-#     `aw1r-records-researcher-38fccb01411afdd2` read live.
-#   * Working-log line shape — FAITHFUL to the live read: JSONL, one object per
-#     line, assistant turns carrying `.message.content[]` entries of type
-#     `text` or `tool_use`.
-#   * SYNTHESIZED, and declared as such: the message TEXT, the deliverable
-#     files, and the git history. None of them are platform surfaces — they are
-#     ordinary content this script reads, and nothing about their bytes is
-#     platform-determined.
+# Fixture fidelity: the directory layout, meta.json field set, agent-id shapes and JSONL working-log shape are copies of
+# captured and live-read forms; only the message text, the deliverable files and the git history are synthesized.
 
 slugify() { printf '%s' "$1" | sed 's/[^a-zA-Z0-9]/-/g'; }
 
-# make_world <name> — a sandbox HOME + a git repo, echoing "<home>|<repo>|<slug>"
 make_world() {
   local name="$1"
   local home="$SANDBOX/$name/home" repo="$SANDBOX/$name/repo"
@@ -91,30 +45,15 @@ make_world() {
   printf '%s|%s|%s\n' "$home" "$repo" "$(slugify "$repo")"
 }
 
-# THE RECORDED ListAgents ANSWER — the live set
-#
-# A target resolves against the newest recorded ListAgents answer in the
-# OBSERVING session's transcript, not against agent-*.meta.json on disk. So every world needs
-# a transcript carrying a prompt, the assistant's ListAgents call and the harness's answer, in
-# that order — the order is what makes the answer FRESH.
-#
-# THE BODY'S SHAPE IS THE REAL ONE, copied from tests/live-agents.test.sh, whose bodies are
-# byte-verbatim captures of this project's own transcript: the separator is U+00B7 and the
-# `[8895ce]` ref suffix is what the reader strips off a name.
-# THE ANSWER BODY IS BUILT BY tests/lib/live-answer.sh: the self
-# line, the `Teammates (N):` header and every teammate row come out of the committed corpus
-# at tests/fixtures/claude/listagents-answers.jsonl with only this suite's names and
-# statuses substituted in place.
-#
-# `LIVE_ANSWER_TYPE` is the type the composed rows carry; §W8 asserts on
-# `bionic:senior-implementor`.
+# A target resolves against the newest recorded ListAgents answer in the observing session's transcript, so every world
+# needs a prompt, the assistant's ListAgents call and the harness's answer, in that order (the order is what makes it fresh).
+# The body is composed by tests/lib/live-answer.sh from the committed corpus of real answers.
 LIVE_ANSWER_TYPE="bionic:senior-implementor"
 
-la_body() {  # <name[:status]>... -> one real-shaped ListAgents answer body
+la_body() {
   live_answer_body "$@"
 }
 
-# plant_live <transcript> <fresh|stale> <name>...
 plant_live() {
   local tr="$1" freshness="$2"; shift 2
   local body; body=$(la_body "$@")
@@ -133,8 +72,6 @@ plant_live() {
   return 0
 }
 
-# add_live <home> <slug> <session-id> <name>...  — add teammates to that session's live set,
-# accumulating in a sidecar so a later call adds to the answer rather than replacing it.
 add_live() {
   local home="$1" slug="$2" sid="$3"; shift 3
   local f="$home/.claude/projects/$slug/$sid.names" names=() n
@@ -145,15 +82,8 @@ add_live() {
   return 0
 }
 
-# make_agent <home> <slug> <session-id> <agent-id> <name> <last-text> [meta-extra-json]
-#
-# `MK_AGENT_ROW=no` plants everything EXCEPT the roster row, for the cases whose whole point
-# is a row of some other shape (or none).
-#
-# Plants the working log and metadata, AND the two facts a target needs to resolve at all: a
-# line in the session's live set, and a roster row carrying the agent id (which is what the
-# working log is filed under). The first session a world plants under is its PRIMARY session —
-# the one run_check observes as — recorded in a sidecar.
+# `MK_AGENT_ROW=no` plants everything except the roster row. Plants the working log and metadata, a line in the session's
+# live set and a roster row carrying the agent id; the first session a world plants under is its primary one.
 make_agent() {
   local home="$1" slug="$2" sid="$3" aid="$4" aname="$5" text="$6" extra="${7:-}"
   local dir="$home/.claude/projects/$slug/$sid/subagents"
@@ -168,7 +98,6 @@ make_agent() {
     roster_row_fixture status=identified session="$sid" name="$aname" agent_id="$aid" \
       launched_at=2026-08-05T00:00:00Z teammate_id= adopted_from= >> "$rf"
   fi
-  # meta.json — field set per §2.8 plus the live named-teammate fields.
   if [ -n "$extra" ]; then
     printf '{"agentType":"general-purpose","description":"a test agent","name":"%s","toolUseId":"toolu_01TEST","spawnDepth":0,%s}\n' \
       "$aname" "$extra" > "$dir/agent-$aid.meta.json"
@@ -176,7 +105,6 @@ make_agent() {
     printf '{"agentType":"general-purpose","description":"a test agent","name":"%s","toolUseId":"toolu_01TEST","spawnDepth":0}\n' \
       "$aname" > "$dir/agent-$aid.meta.json"
   fi
-  # working log — JSONL, assistant turns with .message.content[]
   {
     printf '{"type":"user","message":{"content":[{"type":"text","text":"go"}]}}\n'
     printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{}}]}}\n'
@@ -185,19 +113,8 @@ make_agent() {
   printf '%s\n' "$dir"
 }
 
-# run_check <home> <repo> [args...]
-#
-# CLAUDE_CONFIG_DIR is redirected beside HOME, and for the same hermeticity
-# reason: the observation reads `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects`,
-# so on a machine where that variable is exported — this one exports it — a
-# suite that redirected only HOME would read the REAL metadata root. It is
-# pointed at "$home/.claude", the same directory make_agent plants under, so the
-# derivation under test is unchanged; nothing here injects a projects path.
-#
-# THE SESSION KEY IS THE WORLD'S PRIMARY SESSION: the live set is read from this session's
-# transcript, so a keyless run resolves nothing at all. It is pinned rather than inherited —
-# this suite runs inside a real Claude Code session which exports a real value, and an
-# unpinned test would read that session's live set.
+# CLAUDE_CONFIG_DIR is redirected beside HOME: the observation reads it first, and an exported real one would be read.
+# The session key is the world's primary session, pinned so an unpinned test cannot read the running session's live set.
 run_check() {
   local home="$1" repo="$2"; shift 2
   local sid; sid=$(cat "$home/.fixture-sid" 2>/dev/null) || sid=""
@@ -205,11 +122,7 @@ run_check() {
       bash "$CHECK" "$@" 2>&1 )
 }
 
-# run_check_as <own-session-id> <home> <repo> [args...] — like run_check, with
-# CLAUDE_CODE_SESSION_ID set to the id given: the channel stop-check.sh reads to learn
-# "this session's own id" for roster classification, mirroring hooks/preflight-probe.sh.
-# run_check_nosid — the degraded case: no session key on either channel, so no live set:
-# this is a refusal rather than a classification.
+# run_check_as <own-session-id> ... runs with CLAUDE_CODE_SESSION_ID set; run_check_nosid has no session key, so it refuses.
 run_check_nosid() {
   local home="$1" repo="$2"; shift 2
   ( cd "$repo" && HOME="$home" CLAUDE_CONFIG_DIR="$home/.claude" \
@@ -238,7 +151,6 @@ OUT=$(run_check "$H1" "$R1" "aw1r-task-4-3-3202dd476c0b4a5e"); ST=$?
 expect_status "resolving by agent id exits 0" 0 "$ST"
 expect_contains "resolves a target typed as an AGENT ID" "aw1r-task-4-3-3202dd476c0b4a5e" "$OUT"
 
-# P5: `name@team` is a legal TaskStop reference, so the observation must accept it.
 OUT=$(run_check "$H1" "$R1" "w1r-task-4-3@session-11111111"); ST=$?
 expect_status "resolving by name@team exits 0" 0 "$ST"
 expect_contains "resolves a target typed as name@team" "aw1r-task-4-3-3202dd476c0b4a5e" "$OUT"
@@ -246,26 +158,14 @@ expect_contains "resolves a target typed as name@team" "aw1r-task-4-3-3202dd476c
 OUT=$(run_check "$H1" "$R1" "no-such-agent"); ST=$?
 expect_status "unresolvable target exits 1" 1 "$ST"
 
-# ONE NAME, TWO LIVE TEAMMATES STILL RESOLVES: `hooks/dispatch-preflight.sh` refuses a dispatch
-# whose name already has an open row on this session's roster, so a name means one row and the
-# row carries the id. The second live entry changes nothing, because the live set is not
-# consulted for resolution at all.
 make_agent "$H1" "$S1" "11111111-1111-1111-1111-111111111111" \
   "a567bd5c6d1e03d67" "w1r-task-4-3" "older run" >/dev/null
 OUT=$(run_check "$H1" "$R1" "w1r-task-4-3"); ST=$?
 expect_status "a second live entry of one name no longer blocks the observation" 0 "$ST"
-# The roster is append-only and the LAST row of a name is its current statement, so the id
-# printed is the second agent's — the same "latest row wins" rule every roster reader in the
-# fleet keeps. What matters here is that it resolves at all.
 expect_contains "…it resolves to the id the ROSTER carries" "a567bd5c6d1e03d67" "$OUT"
 expect_absent_ci "…and nothing is called ambiguous" "ambiguous" "$OUT"
 
-# (c5) A TYPED AGENT ID RECORDS THE OBSERVATION FOR THE ROW IT NAMES, NEVER THE LAST ROW OF
-# ITS NAME (`stop_guard` in payload/scripts/lib/stop.sh keeps the row an id names the same way).
-# `ROW_WITH_ID` above is the last confirmed/identified row of the NAME, which is
-# right for a bare name and wrong for an id, which names ONE row by construction. Read off the
-# last row, `stop-check <id A>` and `stop-check <id B>` would produce the SAME machine line, and
-# the look this producer exists to take could never discharge the twin it was typed for.
+# A typed agent id records the observation for the row it names, never the last row of its name.
 IFS='|' read -r H1C R1C S1C <<< "$(make_world w1c)"
 AIDA="atypedid-1111111111111111"
 AIDB="atypedid-2222222222222222"
@@ -286,8 +186,6 @@ expect_status "…and typed for the SECOND twin: also resolves" 0 "$ST"
 expect_contains "…records ITS OWN id, not the roster's last row" "target=$AIDB" "$M"
 expect_absent "…never the first twin's id" "$AIDA" "$M"
 
-# THE CONTROL: a bare name on a SINGLE-row roster is unaffected — the override is for the
-# id-typed case only, and a bare name still resolves to the row the roster carries.
 IFS='|' read -r H1D R1D S1D <<< "$(make_world w1d)"
 AIDSOLO="asoloagent-3333333333333333"
 make_agent "$H1D" "$S1D" "11111111-1111-1111-1111-111111111111" \
@@ -297,9 +195,6 @@ M=$(printf '%s\n' "$OUT" | grep '^stop-check-observation/')
 expect_status "a bare name on a single-row roster: unchanged" 0 "$ST"
 expect_contains "…still records that row's id" "target=$AIDSOLO" "$M"
 
-# A NAME THE ROSTER DOES NOT CARRY does not resolve, whatever the live set says. `departed`
-# has a full set of metadata and a working log and no `confirmed`/`identified` row here, so
-# there is no id and no evidence tier to print — the roster's own arm, unchanged.
 make_agent "$H1" "$S1" "33333333-3333-3333-3333-333333333333" \
   "adeparted-4444444444444444" "departed" "finished long ago" >/dev/null
 OUT=$(run_check "$H1" "$R1" "departed"); ST=$?
@@ -317,24 +212,11 @@ echo "the deliverable body, with substance" > "$R2/report.md"
 
 OUT=$(run_check "$H2" "$R2" "quiet-reviewer" "report.md" "missing-report.md")
 
-# Last message — the agent's own words, the third evidence channel (§2.2).
 expect_contains "last message from the agent printed" "I already completed this review" "$OUT"
 
 expect_contains "repo activity printed" "seed commit" "$OUT"
 
 section "Section 4: no seam — the default projects root is derived, not injected"
-# Seam-blindness (a substituted value leaves the production path unverified):
-# every test above runs with only the two environment variables the production
-# path itself reads redirected — HOME and CLAUDE_CONFIG_DIR, pointed at the same
-# sandbox directory — so the projects-root derivation
-# (${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<slugified-project-root>) is
-# itself under test; there is no injected path anywhere in this suite. The
-# CLAUDE_CONFIG_DIR half of that derivation is driven with the two roots
-# DIFFERENT in tests/cross-gate-agreement.test.sh §C, which is where it can be
-# compared against the other two renderings. This section pins the
-# derivation by its discriminating consequence: an agent under THIS project's
-# slug resolves quietly, while one found only under another project's slug
-# resolves with an explicit out-of-project note.
 
 IFS='|' read -r H4 R4 S4 <<< "$(make_world w4)"
 make_agent "$H4" "$(slugify "$SANDBOX/some-other-project")" \
@@ -342,9 +224,6 @@ make_agent "$H4" "$(slugify "$SANDBOX/some-other-project")" \
 OUT=$(run_check "$H4" "$R4" "foreign"); ST=$?
 expect_status "an agent found only outside this project still resolves" 0 "$ST"
 
-# And the positive pair: a session filed under THIS repo's slug resolves through the slug
-# itself rather than through the keyed walk above. Its own world, because a world's primary
-# session is the one the observation runs as and there is exactly one of those.
 IFS='|' read -r H4B R4B S4B <<< "$(make_world w4b)"
 make_agent "$H4B" "$S4B" "55555555-5555-5555-5555-555555555555" \
   "alocal-1234567890abcdef" "local" "hi" >/dev/null
@@ -358,15 +237,9 @@ section "Section 5: usage and hostile inputs"
 OUT=$(run_check "$H1" "$R1"); ST=$?
 expect_status "no target argument exits 1" 1 "$ST"
 
-# A target string that is a glob must not expand into a match.
 OUT=$(run_check "$H2" "$R2" '*'); ST=$?
 expect_status "a glob target does not resolve" 1 "$ST"
 
-# Run from OUTSIDE any git repo: the fix command must be runnable from any cwd. It still runs,
-# and it still resolves against the live set — which is rooted at the configured metadata
-# directory, not at the cwd. What it cannot do from there is print an evidence tier: the agent
-# id comes from the session roster, the roster lives in the repo, and outside one there is no
-# roster to read. It says which fact is missing rather than crashing or guessing.
 OUT=$( cd "$SANDBOX" && HOME="$H2" CLAUDE_CONFIG_DIR="$H2/.claude" \
        CLAUDE_CODE_SESSION_ID="$(cat "$H2/.fixture-sid")" bash "$CHECK" "quiet-reviewer" 2>&1 ); ST=$?
 expect_status "runs from a non-repo cwd without crashing" 1 "$ST"
@@ -375,13 +248,6 @@ expect_contains "…resolving the target against the live set all the same" \
 expect_contains "…and naming the fact a cwd outside the repo cannot supply" "no agent id" "$OUT"
 
 section "Section 6: the progress artifact — D-6's evidence level below the agent"
-#
-# An hour-long command silences the working log for the whole hour — one tool
-# call, one result at the end — so "quiet for 47 minutes" describes a healthy
-# suite and a wedged one identically (design §5 D-6). The task's own byproducts
-# are the level of evidence below the agent: the work contract names a progress
-# path, and the observation prints that artifact's facts. Facts only — the
-# section carries no verdict, exactly like every other channel here.
 
 IFS='|' read -r H6 R6 S6 <<< "$(make_world w6)"
 make_agent "$H6" "$S6" "66666666-6666-6666-6666-666666666666" \
@@ -390,28 +256,14 @@ make_agent "$H6" "$S6" "66666666-6666-6666-6666-666666666666" \
 PROG_DIR="$R6/.bionic/tmp"
 mkdir -p "$PROG_DIR"
 PROG="$PROG_DIR/w6.progress"
-# Written before the baseline run, not between the two: the flagged and
-# unflagged runs are compared below, and an untracked file appearing between
-# them would move the repo-activity line for reasons that have nothing to do
-# with this flag.
-printf 'step 1 done\n' > "$PROG"   # 12 bytes, written just now
+printf 'step 1 done\n' > "$PROG"
 
-# (b) A fresh artifact: absolute last-write, seconds-scale age, size.
 OUT6_FRESH=$(run_check "$H6" "$R6" "long-runner" --progress "$PROG")
-# (d) Contracted but never written.
 OUT6_MISS=$(run_check "$H6" "$R6" "long-runner" --progress "$PROG_DIR/never-written.progress"); ST=$?
 expect_status "a missing progress artifact is not an error" 0 "$ST"
 
-# (d2) A CONTRACTED PATH IS RESOLVED, and by the evidence gate's rule.
-#
-# WHY. Every path this command stats arrives as brief prose, in the spelling the Step-5
-# contract and the evidence gate publish for an artifact under the docs root. Stat'd against
-# whatever directory the observer stood in, a present progress artifact would print `ABSENT`,
-# and a reader acting on it would stop an agent that was writing.
-#
-# THE RULE, THREE ARMS: `record/`-led resolves under the docs root, a bare relative path
-# against the project root, and an absolute one stands. Each carries its
-# paired negative, because "it printed PRESENT" and "it stopped looking" render alike.
+# A contracted path is resolved by the evidence gate's rule: `record/`-led under the docs root, a bare relative path
+# against the project root, an absolute one as it stands. Each arm has a paired negative.
 mkdir -p "$R6/.bionic/docs/record/epic-17-w6"
 DOCS_PROG="$R6/.bionic/docs/record/epic-17-w6/w6.progress"
 printf 'step 1 done\n' > "$DOCS_PROG"
@@ -421,12 +273,10 @@ expect_contains "…and the machine line says present, not absent" "progress_sta
 expect_contains "…and the path is reported as the contract spelled it" \
   "progress=record/epic-17-w6/w6.progress" "$OUT6_REC"
 
-# Paired negative: nothing under the docs root, and the same row reads ABSENT again.
 rm -f "$DOCS_PROG"
 OUT6_REC_GONE=$(run_check "$H6" "$R6" "long-runner" --progress "record/epic-17-w6/w6.progress")
 expect_contains "…machine line agrees" "progress_state=absent" "$OUT6_REC_GONE"
 
-# NOT the repo-root copy: `<repo>/record/…` must not satisfy a record/-led path.
 mkdir -p "$R6/record/epic-17-w6"
 printf 'the appeasement copy\n' > "$R6/record/epic-17-w6/w6.progress"
 OUT6_REC_REPO=$(run_check "$H6" "$R6" "long-runner" --progress "record/epic-17-w6/w6.progress")
@@ -435,7 +285,6 @@ expect_regex "a repo-root copy does not answer for a record/-led path" \
 rm -rf "$R6/record"
 printf 'step 1 done\n' > "$DOCS_PROG"
 
-# A bare relative path is the project root's.
 printf 'plain\n' > "$R6/plain.progress"
 OUT6_PLAIN=$(run_check "$H6" "$R6" "long-runner" --progress "plain.progress")
 expect_regex "a bare relative progress path still resolves against the project root" \
@@ -445,14 +294,10 @@ OUT6_PLAIN_GONE=$(run_check "$H6" "$R6" "long-runner" --progress "plain.progress
 expect_regex "…paired negative: removed, it reads ABSENT" \
   '^progress: plain\.progress  ABSENT' "$OUT6_PLAIN_GONE"
 
-# An absolute path stands: (b) above already proves the positive; this pins that the rule
-# does not reach it.
 expect_regex "an absolute progress path is untouched by the rule" \
   '^progress: .*w6\.progress  last-write' \
   "$(run_check "$H6" "$R6" "long-runner" --progress "$PROG")"
 
-# THE DELIVERABLES OBEY THE SAME RULE, for the same reason and out of the same resolver:
-# `Expected artifact: record/<x>` is the line briefs actually write.
 OUT6_DEL=$(run_check "$H6" "$R6" "long-runner" "record/epic-17-w6/w6.progress")
 expect_contains "…and the machine line names it present, as contracted" \
   "present:record/epic-17-w6/w6.progress" "$OUT6_DEL"
@@ -461,24 +306,15 @@ OUT6_DEL_GONE=$(run_check "$H6" "$R6" "long-runner" "record/epic-17-w6/w6.progre
 expect_regex "…paired negative: removed, the deliverable reads ABSENT" \
   'record/epic-17-w6/w6\.progress — ABSENT' "$OUT6_DEL_GONE"
 
-# (e) One path, or it is a usage error — a second flag is ambiguous about which
-# artifact the contract named, and guessing is the failure this whole design
-# exists to prevent.
 OUT6_TWO=$(run_check "$H6" "$R6" "long-runner" --progress "$PROG" --progress "$PROG"); ST=$?
 expect_status "a second --progress flag exits 1" 1 "$ST"
 
 OUT6_BARE=$(run_check "$H6" "$R6" "long-runner" --progress); ST=$?
 expect_status "--progress with no path exits 1" 1 "$ST"
 
-# An EMPTY value is the same failure as a missing one, and worse in its output:
-# `--progress "$PROG"` with PROG unset is the ordinary trigger, and a token that
-# follows is not a path that was named. Printing `progress: ABSENT` for it states
-# an authoritative fact about an artifact nobody contracted: the reader concludes wedged and
-# routes a healthy agent into the non-response procedure.
 OUT6_EMPTY=$(run_check "$H6" "$R6" "long-runner" --progress ""); ST=$?
 expect_status "--progress with an empty path exits 1" 1 "$ST"
 
-# The flag and its value are never mistaken for contracted deliverables.
 echo "the deliverable body" > "$R6/report.md"
 OUT6_BOTH=$(run_check "$H6" "$R6" "long-runner" "report.md" --progress "$PROG")
 expect_regex "a deliverable named alongside --progress is still reported" \
@@ -486,16 +322,9 @@ expect_regex "a deliverable named alongside --progress is still reported" \
 expect_absent_ci "the flag itself is never reported as a deliverable" "  --progress —" "$OUT6_BOTH"
 expect_absent_ci "the flag's value is never reported as a deliverable" "w6.progress — " "$OUT6_BOTH"
 
-# (f) TARGET FIRST: the target is the FIRST argument, `--progress <path>` may follow it, and any
-# other `-`-leading token anywhere is a usage error rather than a silent deliverable.
-# A `--progres` (one `s`) read as a deliverable would report ABSENT while the reader believed
-# they had asked for a progress channel.
-
 OUT6_LEAD=$(run_check "$H6" "$R6" --progress "$PROG" "long-runner"); ST=$?
 expect_status "--progress BEFORE the target exits 1" 1 "$ST"
 
-# The usage error is an error: nothing on stdout, everything on stderr, so a
-# caller reading the observation's output gets no half-formed tier.
 OUT6_LEAD_STDOUT=$( cd "$R6" && HOME="$H6" CLAUDE_CONFIG_DIR="$H6/.claude" \
   bash "$CHECK" --progress "$PROG" "long-runner" 2>/dev/null )
 expect_eq "a usage error writes nothing to stdout" "" "$OUT6_LEAD_STDOUT"
@@ -510,16 +339,12 @@ expect_status "--progress=<path> exits 1 (one spelling, the one the recorder rea
 OUT6_HELP=$(run_check "$H6" "$R6" --help); ST=$?
 expect_status "--help exits 1" 1 "$ST"
 
-# Position is not the point — an unknown flag is a usage error wherever it sits,
-# including after a well-formed --progress pair.
 OUT6_TRAIL=$(run_check "$H6" "$R6" "long-runner" --progress "$PROG" -x); ST=$?
 expect_status "an unknown flag after a valid --progress pair exits 1" 1 "$ST"
 
 section "Section 7: the machine line — printed on success, on nothing else"
-#
-# hooks/execution-recorder.sh reads this line and nothing else, so its presence
-# IS the claim "an observation ran and produced an evidence tier", so every path that shows the
-# operator no evidence tier must print no line.
+# hooks/execution-recorder.sh reads this line and nothing else, so every path that shows the operator no evidence tier
+# must print no line.
 
 IFS='|' read -r H7 R7 S7 <<< "$(make_world w7)"
 S7DIR=$(make_agent "$H7" "$S7" "77777777-7777-7777-7777-777777777777" \
@@ -545,8 +370,6 @@ expect_regex "the machine line carries the activity level (size)" 'size=[0-9]+' 
 expect_contains "with no --progress the progress state is 'unnamed', not blank" \
   "progress_state=unnamed" "$M7"
 
-# The file facts the operator READ are the file facts the line CARRIES: one
-# computation, two renderings.
 OUT7_SIZE=$(printf '%s\n' "$OUT7" | grep -E '^  size:' | grep -oE '[0-9]+' | head -1)
 expect_eq "the size printed for the reader is the size carried for the machine" \
   "$OUT7_SIZE" "$(printf '%s' "$M7" | tr '|' '\n' | grep '^size=' | cut -d= -f2)"
@@ -561,9 +384,7 @@ OUT7C=$(run_check "$H7" "$R7" "machine" --progress "$R7/.bionic/tmp/never-writte
 expect_contains "a named-but-missing progress artifact is 'absent', not 'unnamed'" \
   "progress_state=absent" "$(MLINE_OF "$OUT7C")"
 
-# EVERY REFUSAL CLASS PRINTS NO LINE. Each of these is a run whose operator saw
-# no evidence tier; each must leave the recorder nothing to copy.
-check_no_line() {  # <label> <args…>
+check_no_line() {
   local label="$1"; shift
   local out st
   out=$(run_check "$H7" "$R7" "$@"); st=$?
@@ -585,16 +406,12 @@ check_no_line "a second --progress prints no machine line" \
 check_no_line "a --progress with no value prints no machine line" machine --progress
 check_no_line "an UNRESOLVED target prints no machine line" no-such-agent
 
-# A NAME WITH NO ROSTER ROW resolves no id, so there is no evidence tier and nothing to
-# record: the two live entries below decide nothing, and what refuses is the missing register entry.
 MK_AGENT_ROW=no make_agent "$H7" "$S7" "77777777-7777-7777-7777-777777777777" \
   "atwin-1111111111111111" "twin" "working" >/dev/null
 MK_AGENT_ROW=no make_agent "$H7" "$S7" "77777777-7777-7777-7777-777777777777" \
   "atwin-2222222222222222" "twin" "working" >/dev/null
 check_no_line "a target with no id on the register prints no machine line" twin
 
-# The line is pipe-delimited and read by key, so no operator-supplied value may
-# carry a `|` into it and forge a field.
 make_agent "$H7" "$S7" "77777777-7777-7777-7777-777777777777" \
   "apipe-3333333333333333" "apipe-3333333333333333" "working" >/dev/null
 OUT7D=$(run_check "$H7" "$R7" "apipe-3333333333333333" 'rep|ort.md')
@@ -603,11 +420,7 @@ expect_absent_ci "a deliverable path carrying a pipe does not forge a field" \
   "rep|ort" "$M7D"
 
 section "Section 8: roster classification, contract-from-roster, P2 claims (task 4/5, AC-6)"
-#
-# The roster's SCHEMA is hooks/dispatch-preflight.sh's (roster-state/v1); its
-# ROWS here are hand-built rather than produced by that gate, exactly like
-# tests/cross-gate-agreement.test.sh's verdict_er() — this suite's job is the
-# READER, and tests/dispatch-preflight.test.sh already owns the writer.
+# The roster rows are hand-built; this suite's job is the reader, and tests/dispatch-preflight.test.sh owns the writer.
 
 IFS='|' read -r H8 R8 S8 <<< "$(make_world w8)"
 OWN8="88888888-0000-0000-0000-000000000001"
@@ -615,7 +428,6 @@ FOREIGN8="88888888-0000-0000-0000-000000000002"
 DEAD8="88888888-0000-0000-0000-000000000003"
 mkdir -p "$R8/.bionic/tmp"
 
-# --- (a) OURS: a roster row names the target; contract state is SOURCED from it ---
 make_agent "$H8" "$S8" "$OWN8" "aours-1111111111111111" "ours-target" "working away" >/dev/null
 echo "the deliverable body" > "$R8/deliv-a.md"
 echo "progress line" > "$R8/prog-a.progress"
@@ -633,7 +445,6 @@ expect_contains "OURS: machine line carries classification=ours" "classification
 expect_contains "OURS: machine line carries deliverable_source=roster" "deliverable_source=roster" "$M8A"
 expect_contains "OURS: machine line carries progress_source=roster" "progress_source=roster" "$M8A"
 
-# --- (b) OURS, but the CLI overrides: the override wins, the mismatch is printed, not judged ---
 echo "another deliverable" > "$R8/deliv-b.md"
 echo "another progress" > "$R8/prog-b.progress"
 OUT8B=$(run_check_as "$OWN8" "$H8" "$R8" "ours-target" "$R8/deliv-b.md" --progress "$R8/prog-b.progress")
@@ -641,9 +452,6 @@ M8B=$(printf '%s\n' "$OUT8B" | grep '^stop-check-observation/')
 expect_contains "OURS+override: machine line carries deliverable_source=args" "deliverable_source=args" "$M8B"
 expect_contains "OURS+override: machine line carries progress_source=args" "progress_source=args" "$M8B"
 
-# --- (c) NOT LIVE: metadata filed under another session, whose transcript is on disk.
-# What the operator needs to know is whether the agent EXISTS, and the harness's answer is the
-# only thing that says so.
 make_agent "$H8" "$S8" "$FOREIGN8" "aforeign8-2222222222222222" "foreign-target" "hi" >/dev/null
 OUT8C=$(run_check_as "$OWN8" "$H8" "$R8" "foreign-target"); ST=$?
 expect_status "another session's agent does not resolve here: exits 1" 1 "$ST"
@@ -652,17 +460,12 @@ expect_contains "…and says what was actually looked at: this session's registe
 expect_absent_ci "…and prints no machine line, so the recorder has nothing to copy" \
   "stop-check-observation/" "$OUT8C"
 
-# --- (d) Metadata answering to a live-looking name from a session whose own transcript is
-# gone gets the SAME answer: which records survived is no evidence that an agent is running.
 make_agent "$H8" "$S8" "$DEAD8" "adead8-3333333333333333" "dead-target" "old run" >/dev/null
 rm -f "$H8/.claude/projects/$S8/$DEAD8.jsonl"
 OUT8D=$(run_check_as "$OWN8" "$H8" "$R8" "dead-target"); ST=$?
 expect_status "a dead session's agent does not resolve either: exits 1" 1 "$ST"
 expect_contains "…for the same stated reason" "no agent id" "$OUT8D"
 
-# --- (e) NO OWN SESSION ID at all: there is no transcript to read, so there is no live set
-# and nothing is guessed: the run refuses before it resolves anything, which is the honest
-# answer to "whose teammates?".
 OUT8E=$(run_check_nosid "$H8" "$R8" "ours-target"); ST=$?
 expect_status "with no session key of its own the observation exits 1" 1 "$ST"
 expect_contains "…naming the fact, which is that there is no register to read" \
@@ -670,7 +473,6 @@ expect_contains "…naming the fact, which is that there is no register to read"
 expect_absent_ci "…and never a tool call (T22, AC-4.4)" "ListAgents" "$OUT8E"
 expect_absent_ci "…and printing no machine line" "stop-check-observation/" "$OUT8E"
 
-# --- (f) P2: claimed-process liveness via an explicit --claims pattern, a REAL process ---
 MARKER="$H8/claims-marker-w8"
 ln -sf "$(command -v sleep)" "$MARKER"
 "$MARKER" 30 &
@@ -684,19 +486,8 @@ wait "$CLAIM_PID" 2>/dev/null
 OUT8G=$(run_check_as "$OWN8" "$H8" "$R8" "ours-target" --claims "$MARKER")
 expect_contains "P2: after the process exits, live: no" "live:     no" "$OUT8G"
 
-# --- (g) P2 + cadence, over a row the REAL WRITER wrote from a REAL brief ---
-#
-# THIS CASE IS DELIBERATELY NOT HERMETIC-TO-THIS-SCRIPT, and that is the point.
-# A hand-written row can carry a field no writer produces, and a suite reading it is green
-# about a field that cannot exist: a fixture pinning away its own test
-# (.claude/rules/test-harness.md, "Fixture fidelity"). So the row below is produced
-# by running the real start gate over a real dispatch brief, and the reader is
-# then driven over whatever that writer actually wrote. If the label grammar
-# regresses, this goes red HERE, where the display lives, rather than staying
-# green while the field silently vanishes from every live roster.
-#
-# The brief's shape is the ratified liveness contract's (SKILL.md §Dispatch):
-# a progress path with a cadence beside it, plus a conditional subprocess claim.
+# Not hermetic to this script, on purpose: the row is produced by the real start gate over a real brief, so a field the
+# writer cannot emit cannot pass here.
 make_agent "$H8" "$S8" "$OWN8" "aours-4444444444444444" "ours-claims" "working" >/dev/null
 MARKER2="$H8/claims-marker-w8-roster"
 ln -sf "$(command -v sleep)" "$MARKER2"
@@ -704,25 +495,12 @@ ln -sf "$(command -v sleep)" "$MARKER2"
 CLAIM_PID2=$!
 sleep 0.3 2>/dev/null || true
 
-# What the start gate needs before it will journal anything: an active wave and
-# this session's own attestation. Both are fixtures of the WRITER's
-# preconditions, never of the value under test — the row itself is lifted from
-# the brief by the real extractor.
-# The run's page is at 15 and its log holds step 4 and the approval the writer's wall asks for.
 plan_fixture "$R8/.bionic/docs/plans/epic-99/wave-01.plan.md" wave > /dev/null
 printf 'version=v1\nsession_id=%s\n' "$OWN8" > "$R8/.bionic/tmp/preflight-${OWN8}.state"
-# …and a watch that rested on purpose, which the start gate admits as it admits a live one: this case
-# needs the gate to actually JOURNAL a row.
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$R8/.bionic/tmp/watch-${OWN8}.state"
-# …and this session's engagement marker, the fourth writer precondition: the start gate asks
-# `engaged_session` before it asks anything else, and this case needs it to actually JOURNAL
-# a row. BOUND to the fixture plan: an unbound session's writer is refused with the bind
-# instruction and journals nothing.
 bound_marker "$R8" "$OWN8" "$R8/.bionic/docs/plans/epic-99/wave-01.plan.md"
 
 echo "progress line" > "$R8/prog-g.progress"
-# Each field stands under its own label on a line of its own: the wall reads no label inside a sentence.
-# `Suites:` is a writer precondition, not the value under test: a brief naming no Files: nor Suites: journals nothing.
 BRIEF_G="Canonical-sdlc Step 4, task 4/12 of epic-99 wave-01; build · double · wave.
 Expected artifact: $R8/deliv-a.md
 Expected duration: ~30 minutes.
@@ -730,19 +508,8 @@ Progress artifact: $R8/prog-g.progress
 Cadence: ~6m.
 Subprocess claim: \`$MARKER2\` → $H8/claims-out.log
 Suites: tests/widget.test.sh"
-# THE PLANTED LINEAGE IS LANDED FIRST. `make_agent` journals an `identified` row for this
-# name, and a dispatch cannot reuse a name whose row is still open — so the planted lineage is
-# closed before the dispatch below, which is the second run under that name. The row this case
-# reads is the one the real start gate wrote.
-#
-# CLOSED WITH AN ACK, NOT A MET MARKER. The one
-# close predicate, `roster_open_names` (payload/scripts/lib/roster.sh), never asks the
-# roster's own MET markers — a MET marker records that a landing was seen, not that the
-# agent left. A name closes only on an ack in the sweeper's ledger (`ACK_LEDGER_FILE`,
-# `$STATE_DIR/sweeper-<session>.state`) stamped strictly later than the row's
-# `launched_at=`. The line below is that ack, real schema and field order
-# (hooks/session-sweeper.sh's own `ledger_write` call), at a stamp after the
-# `launched_at=2026-08-05T00:00:00Z` `make_agent` planted.
+# The planted lineage is closed with an ack in the sweeper's ledger stamped after the row's `launched_at=`, because
+# `roster_open_names` ignores MET markers; a dispatch cannot reuse a name whose row is still open.
 mkdir -p "$R8/.bionic/tmp"
 {
   printf '# bionic session sweeper ledger — schema sweeper-ledger/v1 — machine-local, safe to delete\n'
@@ -771,7 +538,6 @@ expect_contains "P2 roster-sourced: a live matching process reports live: yes" "
 kill "$CLAIM_PID2" 2>/dev/null
 wait "$CLAIM_PID2" 2>/dev/null
 
-# --- (h) --claims grammar mirrors --progress: one path, never zero, never two ---
 OUT8J=$(run_check "$H8" "$R8" "ours-target" --claims); ST=$?
 expect_status "--claims with no pattern exits 1" 1 "$ST"
 
@@ -779,27 +545,8 @@ OUT8K=$(run_check "$H8" "$R8" "ours-target" --claims "$MARKER" --claims "$MARKER
 expect_status "a second --claims exits 1" 1 "$ST"
 
 section "Section 9: what is OURS is what the harness names (S6, AC-9/AC-10)"
-#
-# Three defects that only live operation could produce, each still driven here, on the key
-# that replaced the one that produced them.
-#
-#   D1 (false OURS). Task 4/5 keyed ownership on ROSTER MEMBERSHIP, falling back to `name=`.
-#      Every row in a session that had not restarted since the recorder shipped was
-#      `status=intended` with an EMPTY `agent_id=`, so the name arm was the only one live —
-#      and a three-day-dead agent of another session, answering to a name this session's
-#      roster carried, classified OURS and was shown THIS session's contracted progress path.
-#
-#   D2 (false FOREIGN). An agent this session really launched, dispatched before the roster
-#      hook existed, had no row and classified foreign.
-#
-#   D3 (false LIVE). `foreign-live` claimed a liveness its check never established: it asked
-#      whether the owning session's TRANSCRIPT FILE existed, and transcripts are never
-#      deleted — measured, all 57 sessions with subagents under this project satisfied it,
-#      including sessions finished days ago.
-#
-# The key is the harness's own answer, never the metadata's FILING: records outlive agents (after
-# a `/clear` the successor would read its own live agent as foreign), a file on disk is never
-# evidence that anything is running, and the ListAgents answer is exactly that evidence.
+# Three live-operation defects, each driven on the harness's own ListAgents answer, never on the metadata's filing:
+# D1 false OURS, D2 false FOREIGN, D3 false LIVE.
 
 IFS='|' read -r H9 R9 S9 <<< "$(make_world w9)"
 OWN9="99999999-0000-0000-0000-000000000001"
@@ -807,9 +554,6 @@ OTHER9="99999999-0000-0000-0000-000000000002"
 mkdir -p "$R9/.bionic/tmp"
 echo "our progress" > "$R9/prog-9.progress"
 
-# --- (a) D1, the corpse collision: an UNCONFIRMED row of OURS naming `walker`, and a
-# same-NAME agent under ANOTHER session's directory. The row grants nothing, and neither
-# does the metadata — this session's live set does not name it. ---
 {
   roster_header
   roster_row_fixture status=intended session="$OWN9" name=walker agent_id= \
@@ -817,8 +561,6 @@ echo "our progress" > "$R9/prog-9.progress"
     progress="$R9/prog-9.progress" absent=deliverable tool_use_id=toolu_W
 } > "$R9/.bionic/tmp/roster-${OWN9}.state"
 MK_AGENT_ROW=no make_agent "$H9" "$S9" "$OTHER9" "acorpse-1111111111111111" "walker" "three days ago" >/dev/null
-# The world's primary session is $OWN9, and it is the one the observation reads. Planted
-# AFTER the roster above, whose `>` would otherwise wipe the row carrying this agent's id.
 make_agent "$H9" "$S9" "$OWN9" "asibling-2222222222222222" "sibling" "stopped a while back" >/dev/null
 
 OUT9A=$(run_check_as "$OWN9" "$H9" "$R9" "walker"); ST=$?
@@ -828,14 +570,10 @@ expect_absent_ci "D1: …and no machine line carries it into the durable record"
 expect_absent_ci "D1: the display never hands it THIS session's contracted progress path" \
   "prog-9.progress" "$OUT9A"
 
-# --- (b) D2: an agent this session launched, whose row carries its id — the ordinary case,
-# and the paired positive without which every assertion above passes on a dead command. ---
 OUT9B=$(run_check_as "$OWN9" "$H9" "$R9" "sibling")
 M9B=$(printf '%s\n' "$OUT9B" | grep '^stop-check-observation/')
 expect_contains "D2: this session's own live agent resolves OURS" "|classification=ours|" "$M9B"
 
-# --- (c) the roster is the CONTRACT source for a target the live set has already named. It
-# is no longer an ownership oracle of any kind — that is the whole of what D1 cost. ---
 make_agent "$H9" "$S9" "$OWN9" "aconfirmed-3333333333333333" "elsewhere" "hi" >/dev/null
 roster_row_fixture status=confirmed session="$OWN9" name=elsewhere \
   agent_id=aconfirmed-3333333333333333 launched_at=2026-08-05T00:00:00Z \
@@ -846,9 +584,6 @@ M9C=$(printf '%s\n' "$OUT9C" | grep '^stop-check-observation/')
 expect_contains "a live target with a CONFIRMED row resolves OURS" "Classification: OURS" "$OUT9C"
 expect_contains "…and its contract is sourced from that row" "progress_source=roster" "$M9C"
 
-# --- (d) D3, driven where it belongs now: an agent whose session transcript is still on
-# disk, whose metadata is intact, and whose working log is readable — and which the harness
-# does not name. Every record D3's old check consulted says "here"; the answer says gone. ---
 MK_AGENT_ROW=no make_agent "$H9" "$S9" "$OTHER9" "astranger-5555555555555555" "stranger" "hi" >/dev/null
 if [ -f "$H9/.claude/projects/$S9/$OTHER9/subagents/agent-astranger-5555555555555555.jsonl" ] \
    && [ -f "$H9/.claude/projects/$S9/$OTHER9.jsonl" ]; then
