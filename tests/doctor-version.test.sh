@@ -1,36 +1,19 @@
 #!/bin/bash
 # tests/doctor-version.test.sh — doctor.sh's installed-vs-latest version row
 #
-# THE CONTRACT UNDER TEST. Doctor's BIONIC NATIVE table carries a `version`
-# row, answered per feed kind (payload/scripts/lib/detect.sh:detect_
-# marketplace_feed_kind):
-#   - git feed: compares the installed plugin.json against the marketplace's
-#     CACHED CLONE (known_marketplaces.json's `installLocation`) — current is
-#     one quiet ✓ line, lag names the exact repair command and also earns a
-#     FIX_LINES_OTHER verdict line (`claude plugin update bionic@bionic`).
-#   - directory feed: a remote-latest compare is meaningless there (the CLI
-#     already runs that tree) — the row instead reuses the EXISTING registry-
-#     sha/reconverge machinery (detect_registry_sha_lag +
-#     detect_reconverge_hint), consumed rather than duplicated.
-#   - feed kind unknown (no registry, no jq, no bionic entry): an honest
-#     `unknown` line, never a guessed verdict.
+# Doctor's BIONIC NATIVE table carries a `version` row, answered per feed kind
+# (payload/scripts/lib/detect.sh:detect_marketplace_feed_kind):
+#   - git feed: the installed plugin.json against the marketplace's cached clone (known_marketplaces.json's
+#     `installLocation`): current is one quiet ✓ line, lag names the repair command and earns a FIX_LINES_OTHER line.
+#   - directory feed: the row reuses the registry-sha/reconverge machinery (detect_registry_sha_lag +
+#     detect_reconverge_hint); a remote-latest compare is meaningless there.
+#   - feed kind unknown: an honest `unknown` line, never a guessed verdict.
 #
-# EXECUTED, NOT SOURCED — same posture as tests/doctor-patrol.test.sh: this
-# drives the real payload/scripts/doctor.sh through the seams detect.sh
-# already offers every caller (BIONIC_CLAUDE_HOME, BIONIC_PLUGIN_ROOT), with
-# fixture `plugins/known_marketplaces.json` / `plugins/installed_plugins.json`
-# files under a fixture claude-home rather than any mock of detect.sh itself.
+# Executed, not sourced, as doctor-patrol.test.sh, through detect.sh's seams (BIONIC_CLAUDE_HOME, BIONIC_PLUGIN_ROOT)
+# over fixture registry files. detect_registry_sha_lag() compares the recorded gitCommitSha against `git rev-parse
+# HEAD` of the caller's $PWD, so doctor runs from `(cd "$REPO" && ...)`.
 #
-# WHY THE DIRECTORY-FEED CASE FORCES ITS OWN PWD. detect_registry_sha_lag()
-# compares `installed_plugins.json`'s recorded gitCommitSha against `git
-# rev-parse HEAD` **of the caller's own $PWD** (doctor.sh calls it with no
-# argument) — so that one case runs doctor from an explicit `(cd "$REPO" &&
-# ...)` subshell rather than trusting how this suite itself was invoked.
-#
-# ASSERTION-HELPER RACE. No `printf | grep -q` anywhere below (tests/
-# assert-helper-race.test.sh): containment is bash `[[ == * ]]` in-process,
-# and the one awk extraction below (like doctor-patrol.test.sh's) reads to
-# EOF rather than closing early.
+# No `printf | grep -q` below (tests/assert-helper-race.test.sh): containment is bash `[[ == * ]]`.
 #
 # Usage: bash tests/doctor-version.test.sh
 
@@ -51,11 +34,7 @@ expect_true "payload/scripts/doctor.sh exists" test -f "$DOCTOR_SH"
 REAL_VERSION="$(jq -r '.version // empty' "${PAYLOAD}/.claude-plugin/plugin.json")"
 expect_true "the real payload plugin.json carries a version" test -n "$REAL_VERSION"
 
-# fixture builders
 
-# A claude-home carrying only the two registry files detect.sh's marketplace
-# facts read (`_detect_known_marketplaces_file` / `_detect_installed_plugins_file`'s
-# defaults, both under `<claude-home>/plugins/`).
 make_registry_home() {  # -> claude-home dir on stdout
   local dir
   dir="$(mktemp -d -p "$TMP")"
@@ -79,10 +58,8 @@ write_installed_plugins_sha() {  # <claude-home> <installPath> <gitCommitSha>
     > "$1/plugins/installed_plugins.json"
 }
 
-# A git-feed marketplace's cached clone: `.claude-plugin/marketplace.json`
-# naming bionic's plugin source (bionic ships this as the plain relative path
-# "./payload" — .claude-plugin/marketplace.json in this very repo does the
-# same), plus the plugin.json that source resolves to.
+# A git-feed marketplace's cached clone: `.claude-plugin/marketplace.json` naming bionic's source "./payload", plus
+# the plugin.json it resolves to.
 make_git_marketplace_clone() {  # <version> -> clone dir on stdout
   local version="$1" dir
   dir="$(mktemp -d -p "$TMP")"
@@ -94,17 +71,11 @@ make_git_marketplace_clone() {  # <version> -> clone dir on stdout
   printf '%s' "$dir"
 }
 
-# driving doctor
 
-# A LONG PATH SEGMENT, used by the fixture rc below and by Section 5's clone.
 LONGSEG="$(printf 'segment-%.0s' $(seq 1 8))"
 
-# THE SHELL RC IS A FIXTURE, NOT THE MACHINE'S. doctor's ENVIRONMENT section names the rc it read, so
-# the real `$HOME/.zshrc` would make that row's width, and whether it says the proxy is on, depend on
-# whose machine ran the suite. The fixture is bionic's own block at a deliberately long path:
-# deterministic, and long enough that the row it renders needs the column budget to survive.
-# bionic's current block body, read from the payload's env.sh: the fixture is the
-# block setup writes today, so the row reads `on` whatever text rc_default carries.
+# The shell rc is a fixture, so the ENVIRONMENT row's width and proxy state do not depend on whose `$HOME/.zshrc` ran
+# the suite: bionic's own block (read from the payload's env.sh) at a deliberately long path.
 RC_PROXY_BODY="$(bash -c '. "$1"; rc_default claude-proxy' _ "${PAYLOAD}/scripts/lib/env.sh")"
 FIXTURE_RC="${TMP}/${LONGSEG}/${LONGSEG}/dot.zshrc"
 mkdir -p "$(dirname "$FIXTURE_RC")"
@@ -114,10 +85,7 @@ mkdir -p "$(dirname "$FIXTURE_RC")"
   echo '# ─── bionic:rc:end ───'
 } > "$FIXTURE_RC"
 
-# `(cd "$REPO" && ...)` UNCONDITIONALLY, not only for the directory-feed case:
-# it costs nothing for the git-feed/unknown cases and removes any dependence
-# on how this suite itself was invoked, matching REPO's `git rev-parse HEAD`
-# to what a run through tests/run.sh (which itself `cd`s to $REPO) would see.
+# `cd "$REPO"` always, so REPO's HEAD matches what a run through tests/run.sh sees.
 
 # The toolbox, and why a launch's PATH is it alone: tests/lib/doctor-tools.sh.
 
@@ -126,33 +94,20 @@ BIN_NO_CLAUDE="${TMP}/toolbox-no-claude"
 _TOOLS_MISSING="$(make_tool_dir "$BIN" yes)$(make_tool_dir "$BIN_NO_CLAUDE" no)"
 if [ -z "$_TOOLS_MISSING" ]; then ok "T0: the fixture's tool directory carries every program doctor runs"
 else no "T0: a program doctor runs is missing from the fixture's tool directory" "$_TOOLS_MISSING"; fi
-# THE HOST'S OWN TOOLS ARE NOT IN IT. Beside T0, which proves the directory is populated, this proves the
-# three tools doctor asks about and the host may really have are not reachable through it.
 _T0B_FOUND=""
 for _t0b in npm brew notebooklm; do
   [ -e "${BIN}/${_t0b}" ] && _T0B_FOUND="${_T0B_FOUND} ${_t0b}"
 done
 expect_eq "T0b: the fixture's tool directory carries no npm, brew or notebooklm" "" "$_T0B_FOUND"
 
-# THE PAGE IS STDOUT, AND STDERR IS KEPT ASIDE RATHER THAN MERGED INTO IT.
-#
-# WHY THIS IS NOT A CONVENIENCE. Every arm below that measures the column budget
-# measures "every line doctor PRINTS", and doctor prints its page on stdout: the
-# only three things it writes to stderr are a usage refusal and a cannot-load
-# fatal, none of which is a row. A merged capture makes the budget arms measure
-# whatever ANY process in the drive happened to say on stderr, so a diagnostic
-# that has nothing to do with the renderer, such as bash's own job-control message from the
-# `set -m` in `detect_bounded`, is counted as an over-budget rendered line.
-#
-# STDERR IS NOT DISCARDED. It goes to $DOCTOR_ERR_FILE, holding the LAST drive's
-# error stream, so a doctor that dies still says why — and so the split itself can
-# be asserted rather than assumed (arms 23b/23c below).
+# The page is stdout and stderr is kept aside: the budget arms measure "every line doctor PRINTS", and doctor writes to
+# stderr only a usage refusal and a cannot-load fatal. A merged capture would count any diagnostic (bash's job-control
+# message from the `set -m` in `detect_bounded`) as an over-budget line. stderr goes to $DOCTOR_ERR_FILE, the last
+# drive's, so a dying doctor says why and the split is asserted (23b/23c).
 DOCTOR_ERR_FILE="${TMP}/doctor.stderr"
 
-# ONE PROGRAM-START COST FOR EVERY DRIVE. The NATIVE table's `starts` row prints what a program start costs,
-# timed afresh by each doctor run, so two runs of one fixture differ in that row by the machine's load alone
-# and §11's line-for-line comparison would read the minute it ran. The planted cost (lib/checks.sh's own seam)
-# holds every drive to one value; it sits under every wall's limit, so the row reads as a quiet machine's.
+# One program-start cost for every drive: the NATIVE table's `starts` row is timed afresh by each run, and §11's
+# line-for-line comparison would read the minute it ran. The planted cost (lib/checks.sh's seam) is under every wall's limit.
 export BIONIC_DOCTOR_START_MS=3
 
 run_doctor() {  # <claude-home> [shell-rc] [extra doctor args...]
@@ -163,46 +118,27 @@ run_doctor() {  # <claude-home> [shell-rc] [extra doctor args...]
       bash "$DOCTOR_SH" "$@" < /dev/null 2>"$DOCTOR_ERR_FILE" )
 }
 
-# THE FILTERED RUN (BIONIC_DOCTOR_ONLY, doctor.sh's test seam). The same fixture and the same tool
-# directory, but doctor gathers and prints only the sections named: it skips the dependency sweep, which is
-# most of a whole run and reads nothing a version row, a drift line or a PATROL row is made of. Every launch
-# in this suite, whole or filtered, runs with PATH replaced by the tool directory above, so no launch reaches
-# the host's installed claude, npm, brew, notebooklm, pnpm or uv: `claude` is a stub that exits 1 at once, the
-# others are inert stubs or absent (T0b below pins the absent three).
+# BIONIC_DOCTOR_ONLY, doctor.sh's test seam: doctor gathers and prints only the sections named, skipping the dependency
+# sweep. Every launch here runs with PATH replaced by the tool directory above, so none reaches the host's claude, npm,
+# brew, notebooklm, pnpm or uv.
 #
-# A ROW MAY USE IT ONLY IF (1) every line it asserts on is printed by a section in the filter: the NATIVE
-# table (the version row among it), PATROL (the drift line), PROJECT or the fix lines; (2) a row that asserts a
-# line ABSENT reads a line with one producer in doctor.sh, so absence on the subset is absence on the page (the
-# drift line has one; the version row is the one `version_row` extracts, and Section 11 checks that the
-# filtered page's row is the whole page's); (3) it does not read the header, the problem count, the verdict
-# block's fix lines, `plugin source:`, the other tables or RESOURCES; (4) its section keeps at least one whole
-# run; (5) Section 11 compares a filtered page with the whole page on one fixture.
-#
-# EVERY SECTION KEEPS A WHOLE RUN, because a defect at the doctor's entry point (the option parser, the
-# library sourcing) is only seen by a row that executes the real page. The rows that read a line no filter
-# prints stay whole: the fit-the-budget rows, the fix-line rows, the header and `plugin source:` rows, and the
-# MCP rows of Section 12.
+# A row may use it only if (1) every line it asserts on is in the filter: the NATIVE table, PATROL (the drift line),
+# PROJECT or the fix lines; (2) a row asserting a line ABSENT reads one with a single producer in doctor.sh; (3) it
+# does not read the header, the problem count, the verdict block, `plugin source:`, the other tables or RESOURCES;
+# (4) its section keeps a whole run, since a defect at the entry point is seen only by the real page; (5) Section 11
+# compares a filtered page with the whole page on one fixture.
 run_doctor_only() {  # <sections> <claude-home> [cwd] — the filtered page; stderr kept in $DOCTOR_ERR_FILE
   ( cd "${3:-$REPO}" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" BIONIC_DOCTOR_ONLY="$1" \
       BIONIC_CLAUDE_HOME="$2" BIONIC_PLUGIN_ROOT="$PAYLOAD" BIONIC_DOCTOR_PROBE_SECONDS=15 \
       bash "$DOCTOR_SH" < /dev/null 2>"$DOCTOR_ERR_FILE" )
 }
 
-# The version row alone — the one line in BIONIC NATIVE beginning with one of
-# the three status glyphs followed by "version". Read to EOF (no `grep -q`
-# early close, per assert-helper-race.test.sh).
-#
-# `[^ ]+`, NOT `.`. The status glyph is three bytes and one column, and awk's `.`
-# matches a CHARACTER only under a UTF-8 locale. Under `LC_ALL=C` — the locale
-# scripts/lib/width.sh exists for — `/^  . version /` matches nothing, and every case below would
-# fail against a doctor printing the row correctly. tests/doctor-walls.test.sh's `walls_rows` reads
-# the same way.
+# The version row alone: the one line in BIONIC NATIVE beginning with a status glyph followed by "version". `[^ ]+`,
+# not `.`: the glyph is three bytes and one column, and awk's `.` matches a character only under a UTF-8 locale.
 version_row() {  # <full-output>
   printf '%s\n' "$1" | awk '/^  [^ ]+ version /'
 }
 
-# The BIONIC NATIVE table: from its heading to the blank line that ends it (no row in it is blank). Read to
-# EOF, so no early close; the same extractor serves a whole page and a filtered one.
 native_block() {  # <output>
   printf '%s\n' "$1" | awk '/^BIONIC NATIVE/ { p = 1 } p && /^$/ { exit } p'
 }
@@ -259,26 +195,15 @@ REPO_HEAD="$(git -C "$REPO" rev-parse HEAD)"
 write_installed_plugins_sha "$HOME3" "$REPO" "$REPO_HEAD"
 OUT3="$(run_doctor "$HOME3")"
 
-# WHY THIS SECTION IS IN THIS SUITE. doctor.sh's format rules state the budget — nothing printed
-# may exceed 100 columns, because a wrapped line is one row turned into two — and this is that
-# wall, as tests/command-relay.test.sh Group B is setup.sh's, driving the four feed-kind arms above
-# plus the worst case below. The version row needs it: `unknown — ${LATEST_CAUSE}` interpolates
-# free text nobody bounds.
-#
-# THE RULER IS THE PRODUCT'S OWN (`bionic_cols`, payload/scripts/lib/width.sh) —
-# the same function doctor truncates with, because a wall measured in bytes
-# while the script budgets in columns is a wall with a gap in it. That ruler is
-# pinned directly, positives and negatives, in command-relay.test.sh Group B0.
+# doctor.sh's format rules budget 100 columns per line (a wrapped line is one row turned into two); this is that wall,
+# driving the four feed-kind arms plus the worst case below. `unknown — ${LATEST_CAUSE}` interpolates unbounded text.
+# The ruler is the product's own `bionic_cols` (lib/width.sh), the function doctor truncates with; bytes would leave a gap.
 # shellcheck source=/dev/null
 . "${PAYLOAD}/scripts/lib/width.sh"
 
-# ONE EXEMPTION, NAMED AND NEVER SILENT. The half-uninstalled teardown line is a
-# raw URL inside a pipefail wrapper that a person has to PASTE — 132 columns, and
-# eliding it would hand them a command that fails instead of a line that wraps.
-# doctor.sh says so where it prints it. So the rule this suite walls is "every
-# line fits except that one", and the arms below prove the exemption is load-
-# bearing rather than a hole: on a fixture that prints it, at least one
-# over-budget line must exist and every over-budget line must BE it.
+# One exemption, named: the half-uninstalled teardown line is a raw URL in a pipefail wrapper a person has to PASTE
+# (132 columns), and eliding it would hand them a failing command. The arms prove it load-bearing: on a fixture that
+# prints it, at least one over-budget line exists and every over-budget line is it.
 REMOVE_CMD_LINE='*curl -fsSL *remove.sh | bash'"'"
 
 over_budget_lines() {  # <text> -> every line wider than the budget
@@ -302,12 +227,9 @@ expect_all_lines_fit() {  # <label> <text>
   else no "$label" "$(bionic_cols "$bad") columns (budget ${BIONIC_LINE_WIDTH}): ${bad}"; fi
 }
 
-# THE WORST CASE, built rather than argued: a git feed whose
-# marketplace clone has no plugin.json, so `detect_plugin_latest`'s cause is
-# `no plugin.json at <installLocation>/payload/.claude-plugin/plugin.json` —
-# an absolute path inside a sentence inside a row that already spends 25 columns
-# on its prefix. The clone lives under a deliberately long directory so the
-# untruncated row would run past 280 columns.
+# The worst case, built: a git feed whose clone has no plugin.json, so `detect_plugin_latest`'s cause is `no plugin.json
+# at <installLocation>/payload/.claude-plugin/plugin.json`, an absolute path in a row that spends 25 columns on its
+# prefix, under a long directory so the untruncated row would pass 280 columns.
 CLONE5="${TMP}/${LONGSEG}/${LONGSEG}/clone"
 mkdir -p "$CLONE5/.claude-plugin"
 jq -nc '{plugins:[{name:"bionic", source:"./payload"}]}' \
@@ -318,12 +240,8 @@ write_known_marketplaces "$HOME5" '{"source":"github","repo":"example/bionic"}' 
 OUT5="$(run_doctor "$HOME5")"
 ROW5="$(version_row "$OUT5")"
 
-# The positive the wall means nothing without: this fixture really does reach
-# the unbounded arm, and really does carry the long path into the row.
 expect_match "12: the missing-manifest fixture reaches the unknown arm" \
   "*version*unknown — no plugin.json at *" "$ROW5"
-# The long clone path is no longer READABLE in the row — that is the point:
-# it was elided to fit. The elision itself is the assertion.
 expect_match "13: and the long clone path was elided rather than printed whole" \
   "*…" "$ROW5"
 
@@ -333,22 +251,14 @@ expect_all_lines_fit "16: directory feed — every line fits the budget"        
 expect_all_lines_fit "17: unknown feed kind — every line fits the budget"          "$OUT4"
 expect_all_lines_fit "18: git feed, missing manifest, long path — every line fits" "$OUT5"
 
-# THE EXEMPTION IS LOAD-BEARING, and this is the arm that says so. These
-# fixtures have no bionic entry in installed_plugins.json, so doctor calls the
-# machine half-uninstalled and prints the teardown command — over the budget, on
-# purpose, and the only thing above it. Delete the exemption and 14/15/17 go
-# red; delete the reason for it and this arm does.
-# A HALF-UNINSTALLED MACHINE: no bionic entry in the registry (registered=no)
-# and a legacy footprint in the rc (`detect_env_todo_tools`), which is the
-# disjunction detect_half_uninstalled asks for. Only that machine prints the
-# teardown command.
+# The exemption is load-bearing: with no bionic entry in installed_plugins.json doctor calls the machine
+# half-uninstalled (registered=no, plus a legacy rc footprint from `detect_env_todo_tools`) and prints the teardown command.
 HALF_RC="${TMP}/${LONGSEG}/half.zshrc"
 {
   echo '# ─── bionic:rc:start ───'
   printf '%s\n' "$RC_PROXY_BODY"
   echo '# ─── bionic:rc:end ───'
-  # The retired env block, between its markers: a bare export of that name is the user's,
-  # and only the block is bionic's footprint.
+      # The retired env block, between its markers: a bare export of that name is the user's.
   echo '# ─── bionic:env:start ───'
   echo 'export CLAUDE_CODE_ENABLE_TODO_TOOLS=1'
   echo '# ─── bionic:env:end ───'
@@ -360,57 +270,35 @@ OVER6="$(over_budget_lines "$OUT6")"
 
 expect_match "20: the half-uninstalled fixture prints the teardown command" \
   "*curl -fsSL *remove.sh | bash*" "$OUT6"
-# COUNTED, not pattern-matched against the whole blob: "every over-budget line
-# is that command" is only asserted if the number of them is asserted too — a
-# glob with a leading `*` would happily skip past a second offending line.
 OVER6_N="$(printf '%s\n' "$OVER6" | awk 'NF { n++ } END { print n + 0 }')"
 expect_eq "21: exactly one line on that machine is over the budget" "1" "$OVER6_N"
 expect_match "22: and it is that paste-verbatim command" \
   "$REMOVE_CMD_LINE" "$OVER6"
 expect_all_lines_fit "23: half-uninstalled — every other line still fits" "$OUT6"
 
-# THE SPLIT ABOVE IS LOAD-BEARING, AND THIS PAIR PROVES IT IS REAL rather than a
-# capture that silently swallowed doctor's error stream. `--nonsense` is the one
-# refusal doctor renders on stderr (doctor.sh's own option parser); it must reach
-# the kept file and it must not reach the page the budget arms measure.
+# `--nonsense` is the one refusal doctor renders on stderr: it must reach the kept file and not the measured page.
 OUT_BADOPT="$(run_doctor "$HOME6" "$HALF_RC" --nonsense)"
 expect_match "23b: doctor's error stream is kept, not merged — its usage refusal lands there" \
   "*unknown option*" "$(cat "$DOCTOR_ERR_FILE" 2>/dev/null)"
 expect_no_match "23c: …and never on the page every column-budget arm measures" \
   "*unknown option*" "$OUT_BADOPT"
 
-# The rc row is the other line the walk found over the budget (101 columns on a
-# short $HOME). The fixture rc path is far longer than that, so this proves the
-# row is elided rather than merely short.
+# The fixture rc path is far longer than the 101-column rc row seen on a short $HOME, so the row is elided.
 RC_ROW="$(printf '%s\n' "$OUT1" | awk '/claude\(\) shell proxy/')"
 expect_match "24: the proxy row's rc path was elided to fit" "*…*" "$RC_ROW"
-# AND THE HALF THAT SURVIVED IS THE HALF THAT MATTERS. Truncation takes the end
-# of a string; a row that elided its own closing sentence would state a fact and
-# withhold what to do about it. The path gives way, the sentence does not.
+# Truncation takes the end of a string, so the path gives way and the closing sentence does not.
 expect_match "25: and the sentence after the path survived the cut whole" \
   "* — new shells pick it up" "$RC_ROW"
 
 section "Section 6: a version that is not version-shaped is not printed"
 
-# WHAT THIS SECTION OWNS. `latest` is the one field on the version row that
-# comes out of a file bionic does not write — the marketplace clone's
-# plugin.json — and it is printed verbatim into the row, the FIX section, and
-# from there into a relayed block a person pastes from. detect.sh's fact line is
-# `key=value` separated by spaces and every reader splits on that, so a version
-# carrying a space or a newline fabricates a second fact line without anyone
-# intending harm. Same trust domain as the install, so this is grammar
-# hardening, not a threat model.
-#
-# THE POSITIVE IS SECTION 2, on this same fixture builder: a well-formed 9.9.9
-# reaches the row and the fix line whole. This section is its twin — the same
-# builder, a crafted value, and nothing of it on the page.
+# `latest` comes out of a file bionic does not write (the clone's plugin.json) and is printed verbatim into the row, the
+# FIX section and a block a person pastes from. detect.sh's fact line is space-separated `key=value`, so a version with
+# a space or newline fabricates a second fact line: grammar hardening, not a threat model. Section 2 is the positive
+# on the same builder; this section is its twin with a crafted value, and nothing of it on the page.
 
-# A NEWLINE AND NO SPACES, which is what makes this fixture discriminate. The
-# fact line's readers cut a field at the first space (`${LATEST_LATEST%% *}`),
-# so a value carrying spaces is merely mangled — bad enough, it still fabricates
-# "9.9.9 available" out of a manifest that says no such thing, and assertions 26
-# and 28 catch that. A space-free value survives that cut intact and carries its
-# own LINE onto a page whose every other line is a fact bionic vouched for.
+# A newline and no spaces discriminates: readers cut a field at the first space (`${LATEST_LATEST%% *}`), so spaces
+# are merely mangled (assertions 26 and 28), while a space-free value carries its own LINE onto the page.
 CRAFTED='9.9.9
 ✗dep-sudo-fabricated-by-a-crafted-version'
 CLONE7="$(make_git_marketplace_clone "$CRAFTED")"
@@ -420,10 +308,7 @@ write_known_marketplaces "$HOME7" '{"source":"github","repo":"example/bionic"}' 
 OUT7="$(run_doctor "$HOME7")"
 ROW7="$(version_row "$OUT7")"
 
-# The cause is asserted by its opening, not whole: this row is subject to the
-# same column budget as every other, and the sentence is long enough to be
-# elided on a narrow prefix. What must be there is that it says unknown and
-# says why.
+# The cause is asserted by its opening: the row is under the column budget and may be elided on a narrow prefix.
 expect_match "26: a malformed version reads unknown with a stated cause" \
   "*version*unknown — the marketplace's plugin.json version is not*" "$ROW7"
 expect_no_match "27: the line the value tried to fabricate never reaches the page" \
@@ -432,27 +317,18 @@ expect_no_match "28: and it never becomes a fix line" \
   "*claude plugin update bionic@bionic*" "$OUT7"
 expect_all_lines_fit "29: the malformed-version page still fits the budget" "$OUT7"
 
-# A version-SHAPED token is still accepted — the guard rejects by shape, not by
-# novelty, and a prerelease tag must keep working.
 CLONE8="$(make_git_marketplace_clone "9.9.9-rc.1")"
 HOME8="$(make_registry_home)"
 write_known_marketplaces "$HOME8" '{"source":"github","repo":"example/bionic"}' "$CLONE8"
-# The filtered run (see `run_doctor_only`): row 30 reads only the version row, and this section keeps
-# the whole run above (OUT7) for 26-29.
 ROW8="$(version_row "$(run_doctor_only NATIVE "$HOME8")")"
 expect_match "30: a dotted/dashed prerelease version is still reported" \
   "*9.9.9-rc.1 available*" "$ROW8"
 
 section "Section 7: plugin source — which tree the seat loads (W4 4/4)"
 
-# WHAT THIS SECTION OWNS. `detect_marketplace_source_path` (payload/scripts/lib/
-# detect.sh) reads what the registry names as bionic's source; doctor.sh turns
-# that into ONE line comparing it against the checkout doctor itself is running
-# from — the two homes for one marketplace name that a machine carrying a plugin
-# install, a checkout and a marketplace copy of the same thing can have live at
-# once. `run_doctor` (above) already `cd`s to `$REPO` before invoking doctor.sh,
-# so a fixture that names `$REPO` as bionic's source is exactly "this checkout",
-# and the same fixture with a different path is exactly the other one.
+# `detect_marketplace_source_path` reads what the registry names as bionic's source; doctor.sh prints one line
+# comparing it against the checkout doctor runs from. `run_doctor` `cd`s to `$REPO`, so a fixture naming `$REPO` is
+# "this checkout" and a different path is the other one.
 
 plugin_source_line() {  # <full-output>
   printf '%s\n' "$1" | awk '/^plugin source: /'
@@ -460,16 +336,9 @@ plugin_source_line() {  # <full-output>
 
 echo "--- 7a: this checkout ---"
 
-# NOT ASSERTED AGAINST THE FULL LITERAL $REPO. The
-# bracket verdict is what `bionic_line` guarantees survives — the path is what
-# it shortens (doctor.sh:2084-2090's own doctrine, proved for the OTHER-
-# checkout case two blocks down by 31g/31h). `bionic_line`'s budget for this
-# exact row is 100-col line width minus the fixed "plugin source: " prefix
-# (15) minus the fixed " [this checkout]" tail (16) = 69 columns, of which
-# `bionic_trunc` keeps the FRONT 68 and appends one ellipsis character when the
-# path overflows — so a 40-char prefix of $REPO survives truncation at any
-# checkout path length, short or long, while the full path only survives when
-# $REPO itself is short.
+# Not asserted against the full $REPO: `bionic_line` keeps the bracket verdict and shortens the path. The budget is 100
+# columns minus the "plugin source: " prefix (15) and the " [this checkout]" tail (16) = 69, of which `bionic_trunc`
+# keeps the front 68 plus an ellipsis, so a 40-character prefix of $REPO survives at any path length.
 HOME9="$(make_registry_home)"
 write_known_marketplaces "$HOME9" '{"source":"directory","path":"'"$REPO"'"}' "$REPO"
 OUT9="$(run_doctor "$HOME9")"
@@ -480,9 +349,7 @@ expect_no_match "31b: …and never carries the OTHER-checkout warning" "*OTHER c
 
 echo "--- 7b: OTHER checkout ---"
 
-# Not asserted against the FULL literal path: a mktemp root under this machine's
-# $TMPDIR is long enough on its own that the bracket sentence leaves no room for
-# it whole — the truncation arm below is where that elision itself is the claim.
+# Not asserted against the full path: a mktemp root is long enough that the bracket leaves no room for it whole.
 OTHER_ROOT="$(mktemp -d -p "$TMP")"
 HOME10="$(make_registry_home)"
 write_known_marketplaces "$HOME10" '{"source":"directory","path":"'"$OTHER_ROOT"'"}' "$OTHER_ROOT"
@@ -508,9 +375,6 @@ expect_no_match "31f2: …and a GitHub source is never an OTHER checkout" "*OTHE
 
 echo "--- 7e: the bracket verdict survives truncation; the path gives way instead ---"
 
-# THE SAME LESSON Section 5 already proved for the version row's path detail,
-# applied to this line: the informative half (the path) is expendable, the
-# verdict half (the bracket) is not.
 LONGROOT="${TMP}/${LONGSEG}/${LONGSEG}/checkout"
 mkdir -p "$LONGROOT"
 HOME13="$(make_registry_home)"
@@ -520,13 +384,9 @@ expect_match "31g: the long path was elided" "*…*" "$LINE13"
 
 echo "--- 7f: a sibling worktree of the SAME repository qualifies the OTHER-checkout verdict (AC-6.4) ---"
 
-# detect_checkout_verdict IS CALLED DIRECTLY HERE, never through doctor.sh. doctor's own
-# DOCTOR_REPO_ROOT (doctor.sh:126) resolves to wherever doctor.sh physically lives on
-# THIS machine — its own script location, not overridable by any fixture — so the only
-# hermetic way to hold BOTH sides of a "same repository, different worktree" comparison
-# under test is to build a fully sandboxed main-repo/worktree pair and call the function
-# with it directly, never touching the real checkout running this suite (test-harness
-# rule: no git fixture may run inside the real repo).
+# detect_checkout_verdict is called directly: doctor's DOCTOR_REPO_ROOT (doctor.sh:126) resolves from doctor.sh's own
+# location and no fixture overrides it, so a "same repository, different worktree" comparison needs a sandboxed
+# main-repo/worktree pair and a direct call; no git fixture may run inside the real repo.
 DCV_MAIN="${TMP}/dcv-main"
 mkdir -p "$DCV_MAIN"
 ( cd "$DCV_MAIN" && git init -q . && git -c user.email=t@t -c user.name=t \
@@ -543,17 +403,8 @@ HOME_DCV1="$(make_registry_home)"
 write_known_marketplaces "$HOME_DCV1" '{"source":"directory","path":"'"$DCV_WT"'"}' "$DCV_WT"
 VERDICT_DCV1="$(dcv_verdict "$HOME_DCV1" "$DCV_MAIN")"
 
-# NOT RE-PROVEN THROUGH doctor.sh's OWN RENDERING HERE: `DOCTOR_REPO_ROOT`
-# (doctor.sh:126) resolves from doctor.sh's OWN on-disk location
-# (`${BASH_SOURCE[0]}`), "never from BIONIC_PLUGIN_ROOT" by that line's own
-# header — so there is no hermetic way to make it answer with a sandboxed root
-# without copying doctor.sh's whole lib/ tree out of the real repo, which is
-# more fixture than this row needs. §7b (31c) already proves the bracket
-# renders `detect_checkout_verdict`'s return value VERBATIM for the plain
-# "OTHER checkout" case; the substitution below (doctor.sh's `if`/`else`) is
-# unchanged generic interpolation, so 31i's direct proof of the STRING plus
-# 31c's proof of the RENDERING is the full claim, without a git fixture inside
-# this suite's own real checkout.
+# Not re-proven through doctor.sh's rendering (that needs doctor.sh's lib/ tree copied out of the real repo): §7b
+# (31c) proves the bracket renders the verdict verbatim for the "OTHER checkout" case, and 31i proves the string.
 
 echo "--- 7g: an unrelated separate clone — a git repo, but NOT a worktree of this one — carries no qualifier (AC-6.4 control) ---"
 
@@ -570,12 +421,9 @@ expect_eq "31j: an unrelated separate clone reads the PLAIN verdict, no qualifie
 
 section "Section GH: a GitHub-feed install — plugin root is a cache copy with no .git (D15, AC-10.2/10.3)"
 
-# THE HEADER'S SHA AND THE BRACKET'S WORD ON THE PUBLIC INSTALL. Every drive above runs doctor
-# from this checkout with BIONIC_PLUGIN_ROOT inside a git tree, so `detect_registry_sha_lag`
-# always found a HEAD. On a public install the CLI runs the plugin from a cache copy with no
-# .git: the registry's `gitCommitSha` is the one fact doctor holds, and it has to print. The
-# copy below is laid out like that cache (no payload/), outside any repository, and the doctor
-# driven is the COPY's own, so nothing here reads this checkout.
+# On a public install the CLI runs the plugin from a cache copy with no .git, and the registry's `gitCommitSha` is the
+# one fact doctor holds; it has to print. The copy below is laid out like that cache (no payload/), outside any
+# repository, and the doctor driven is the copy's own.
 GH_SHA="0123456789abcdef0123456789abcdef01234567"
 GH_CACHE="$(mktemp -d -p "$TMP")/cache/bionic/bionic/${REAL_VERSION}"
 mkdir -p "$GH_CACHE"
@@ -620,14 +468,8 @@ expect_match "GH5: no gitCommitSha in the registry reads unknown — never an in
 
 section "Section 8: feed kind is keyed on the installed plugin's own marketplace name (AC-18, L-DETECT/4.1)"
 
-# THE MARKETPLACE NAME IS READ FROM installed_plugins.json's own `bionic@<name>` key, never
-# assumed: a machine that registered bionic's feed under any other name (a fork, e.g.
-# `bionic@my-fork`) holds every fact needed to answer, and a known_marketplaces.json keyed on the
-# literal "bionic" would read `unknown` forever.
-#
-# A DIRECTORY-SOURCE FIXTURE UNDER THE NAME "my-fork", never "bionic" anywhere in either registry
-# file. It reads as a directory feed, and the version row shows the same reconverge integration as
-# Section 3's `bionic`-named fixture.
+# The marketplace name is read from installed_plugins.json's `bionic@<name>` key, never assumed: a fork registered as
+# `bionic@my-fork` holds every fact needed. The fixture is a directory source under "my-fork", with "bionic" in neither file.
 HOME9="$(make_registry_home)"
 jq -nc --argjson src '{"source":"directory","path":"'"$REPO"'"}' --arg loc "$REPO" \
   '{"my-fork":{source:$src, installLocation:$loc, lastUpdated:"2026-08-27T00:00:00Z"}}' \
@@ -646,26 +488,20 @@ expect_no_match "33: no marketplace-latest language leaks in for the fork's feed
 
 section "Section 9: the version row reads the registry installPath, never the cwd (AC-20)"
 
-# THE PLUGIN TREE IS THE REGISTRY'S ANSWER, NEVER THE CWD. `detect_registry_sha_lag` defaults its
-# repo directory to `$PWD`, so a doctor that called it with no argument would print a header commit
-# and a directory-feed version row about wherever the user stands: from an unrelated repository it
-# would compare the registry's sha against that repository's HEAD. `installPath` is where the CLI
-# recorded the install; that directory is what the sha is compared against, and the cwd
-# is not consulted at all. The proof is a differential: the SAME registry, read
-# from two different working directories, must produce the same row.
+# The plugin tree is the registry's answer, never the cwd: `detect_registry_sha_lag` defaults to `$PWD`, which would
+# compare the registry's sha against the HEAD of wherever the user stands. The proof is a differential: the same
+# registry, read from two working directories, produces the same row.
 
 UNRELATED="${TMP}/unrelated-repo"
 mkdir -p "$UNRELATED"
 ( cd "$UNRELATED" && git init -q . && git -c user.email=t@t -c user.name=t \
     commit -q --allow-empty -m "an unrelated history" ) >/dev/null 2>&1
 
-# A directory feed whose installPath is THIS repo, exactly as Section 3 built it.
 HOME10="$(make_registry_home)"
 write_known_marketplaces "$HOME10" '{"source":"directory","path":"'"$REPO"'"}' "$REPO"
 write_installed_plugins_sha "$HOME10" "$REPO" "$REPO_HEAD"
 
-# The same run, from the unrelated repository. `run_doctor` cd's to $REPO, so
-# this case spells its own cd — that is the variable under test.
+# `run_doctor` cd's to $REPO, so this case spells its own cd.
 OUT10="$( cd "$UNRELATED" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" \
     BIONIC_CLAUDE_HOME="$HOME10" BIONIC_PLUGIN_ROOT="$PAYLOAD" BIONIC_DOCTOR_PROBE_SECONDS=15 \
     bash "$DOCTOR_SH" < /dev/null 2>&1 )"
@@ -676,26 +512,19 @@ expect_match "34: from an unrelated cwd the row still reads the plugin tree" \
 expect_no_match "35: the unrelated repository's history never reaches the row" \
   "*registered build not in this tree*" "$ROW10"
 
-# And the header's commit is the plugin tree's, not the unrelated repo's.
 REPO_HEAD8="$(printf '%.8s' "$REPO_HEAD")"
 UNREL_HEAD8="$( cd "$UNRELATED" && git rev-parse HEAD 2>/dev/null | cut -c1-8 )"
 expect_match "36: the header names the plugin tree's commit" "*@ ${REPO_HEAD8}*" "$OUT10"
 
-# THE CANDIDATE THAT IS A REPOSITORY IS THE ONE ASKED. On a directory feed the
-# CLI records the CACHE as installPath and then reads the source tree instead, so
-# a registry answer with no git history behind it must fall through to the plugin
-# root rather than settle for `unknown` — measured on this machine, where the
-# registry's installPath is the 1.3.2 cache directory. The fallback is still a
-# registry-derived path and still never the cwd, which is what §9 is about.
+# On a directory feed the CLI records the cache as installPath and reads the source tree instead, so a registry answer
+# with no git history falls through to the plugin root rather than `unknown`, still never the cwd.
 NOREPO="${TMP}/registry-names-a-non-repo"
 mkdir -p "$NOREPO"
 HOME12="$(make_registry_home)"
 write_known_marketplaces "$HOME12" '{"source":"directory","path":"'"$REPO"'"}' "$REPO"
 write_installed_plugins_sha "$HOME12" "$NOREPO" "$REPO_HEAD"
 
-# The filtered run from the unrelated cwd (the cwd is the variable under test, and `run_doctor_only` takes
-# it): 37b and 37c read only the version row. The whole run from that cwd is OUT10 above, which also
-# reads the header.
+# The filtered run from the unrelated cwd: 37b and 37c read only the version row; OUT10 above is the whole run.
 OUT12="$(run_doctor_only NATIVE "$HOME12" "$UNRELATED")"
 ROW12="$(version_row "$OUT12")"
 
@@ -711,9 +540,8 @@ fi
 
 section "Section 10: a git feed whose installed build is AHEAD of the marketplace (AC-19)"
 
-# `version_compare` gives detect_plugin_latest a real `ahead` state: a string inequality would lump
-# ahead in with lag and print "N available" plus an update command for a machine NEWER than the copy
-# it would be updated to. The row must say so, and must not name a repair for a state that has none.
+# `version_compare` gives detect_plugin_latest a real `ahead` state: a string inequality would print "N available" and
+# an update command for a machine newer than the copy.
 CLONE11="$(make_git_marketplace_clone "0.0.1")"
 HOME11="$(make_registry_home)"
 write_known_marketplaces "$HOME11" '{"source":"github","repo":"example/bionic"}' "$CLONE11"
@@ -733,11 +561,9 @@ expect_no_match "42: an ahead install is not marked broken" "*✗ version*" "$RO
 
 section "Section 11: the NATIVE filter prints the BIONIC NATIVE table, and only it"
 
-# WHAT THIS SECTION OWNS. Rows 30, 37b, 37c, 62 and 63 run the filtered doctor (`run_doctor_only`), and
-# they are only as good as the claim that a filtered page carries the same lines as the whole one. The whole
-# page here is Section 2's (OUT2: a git feed that lags, so the table carries a ✗ version row) and the
-# filtered page is the same fixture through the seam. The whole run these rows stand on is that one: a
-# defect at the doctor's entry point empties both pages and every row below goes red with it.
+# Rows 30, 37b, 37c, 62 and 63 run the filtered doctor and are only as good as the claim that a filtered page carries
+# the same lines as the whole one: Section 2's whole page (OUT2, a lagging git feed with a ✗ version row) against the
+# same fixture through the seam.
 BLOCK_WHOLE2="$(native_block "$OUT2")"
 OUT_ONLY2="$(run_doctor_only NATIVE "$HOME2")"
 BLOCK_ONLY2="$(native_block "$OUT_ONLY2")"
@@ -750,9 +576,7 @@ expect_eq "66: …and that table is the whole page's, line for line" "$BLOCK_WHO
 expect_eq "67: …so the version row a filtered run prints is the whole page's" \
   "$ROW2" "$(version_row "$OUT_ONLY2")"
 
-# NOTHING ELSE RIDES IT. The positives are the whole page's own header, THIRD PARTY heading and verdict
-# line on the same fixture; the verdict line is the `→` that begins a line (the version row carries one
-# mid-line).
+# The verdict line is the `→` that begins a line (the version row carries one mid-line).
 arrow_lines() { printf '%s\n' "$1" | awk '/^→ /'; }
 expect_match "68: the whole page carries the header and the THIRD PARTY table" \
   "Bionic Doctor — payload*THIRD PARTY*" "$OUT2"
@@ -761,10 +585,8 @@ expect_no_match "70: a filtered NATIVE page has no header" "*Bionic Doctor — p
 expect_no_match "71: …no THIRD PARTY table" "*THIRD PARTY*" "$OUT_ONLY2"
 expect_empty "72: …and no verdict line" "$(arrow_lines "$OUT_ONLY2")"
 
-# THE GATHER OUTSIDE THE SWEEP STILL RUNS. The duplicate-registration scan is one of the two
-# gathers the table needs: on a registry that names bionic under two marketplaces the table carries a
-# `duplicates` row, and the filtered page must carry it too. The control is the same fixture with the
-# second registration removed.
+# The duplicate-registration gather still runs on the filtered page: a registry naming bionic under two marketplaces
+# carries a `duplicates` row. The control is the same fixture with the second registration removed.
 dup_row() { printf '%s\n' "$1" | awk '/^  [^ ]+ duplicates /'; }
 HOME_DUP="$(make_registry_home)"
 write_known_marketplaces "$HOME_DUP" '{"source":"github","repo":"example/bionic"}' "$CLONE1"
@@ -778,7 +600,6 @@ expect_match "73: a registry naming bionic twice prints a duplicates row on the 
 expect_empty "74: …and the same registry naming it once prints none" \
   "$(dup_row "$(run_doctor_only NATIVE "$HOME_ONE")")"
 
-# AN UNKNOWN NAME IS REFUSED, and the refusal lists the valid ones, this one among them.
 UNK_OUT="$(run_doctor_only NOPE "$HOME2")"; UNK_RC=$?
 expect_eq "75: an unknown section name exits 2 with nothing on stdout" "2:" "${UNK_RC}:${UNK_OUT}"
 expect_match "76: …and the refusal on stderr lists NATIVE among the valid names" \
