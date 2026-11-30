@@ -10,7 +10,6 @@
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
 # unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
 # `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
-# SAID_BOUND, when set, admits only the sessions the sealed log names.
 #
 # Whole words: a word character is a letter or digit of any script, `_`, `-`, `'` or U+2019; `fix` is not in
 # `prefix`. Case-sensitive. A short quote counts only as a whole prompt, or with <after> (ISO UTC) in a prompt stamped
@@ -104,15 +103,13 @@ _said_sessions() {
   declare -F session_id >/dev/null 2>&1 && me="$(session_id 2>/dev/null)" || me=""
   if [ -n "$plan" ] && declare -F bind_sessions >/dev/null 2>&1; then
     rec="$(bind_sessions "$plan" "$root" 2>/dev/null)" || rec=""
-    [ -z "${SAID_BOUND+x}" ] || rec="$(printf '%s\n' "$rec" | awk -v ok=" $SAID_BOUND " -v me="$me" '$0 == "" || $0 == me || index($0, " ") || index(ok, " " $0 " ") { print; next }
-      { print $0 " (not bound as the run was sealed)" }')"
     [ -z "$me" ] || rec="$(printf '%s\n' "$rec" | awk -v me="$me" '$0 == me " (no binding act)" { $0 = me } { print }')"
   fi
   { [ -z "$rec" ] || printf '%s\n' "$rec"
     if [ -n "$me" ] && ! grep -qxF -- "$me" <<<"$rec"; then printf '%s\n' "$me"; fi
   } | while IFS= read -r sid; do
     [ -n "$sid" ] || continue
-    case "$sid" in *" (no binding act)"|*" (not bound as the run was sealed)") printf '%s\n' "$sid"; continue ;; esac
+    case "$sid" in *" (no binding act)") printf '%s\n' "$sid"; continue ;; esac
     case "$sid" in *[!A-Za-z0-9_-]*) printf '%s (not a session id)\n' "${sid//[!A-Za-z0-9_-]/?}"; continue ;; esac
     if ! _said_loaded "$sid" "$root" >/dev/null; then
       fix=""; [ "$sid" != "$me" ] || fix="; session-poker.sh marker writes it again"

@@ -344,3 +344,34 @@ plan_read_faults() {
   [ -n "$secs$cells$keys" ] || return 1
   local l; for l in "$secs" "$cells" "$keys"; do [ -z "$l" ] || printf '%s\n' "$l"; done
 }
+
+# plan_shape_faults <plan> [<origin>] -> a `<rule> TAB <part>` line per write-hook rule the plan as it stands breaks:
+# at 15, version-15, criterion-task, and tasks-invalid (units_validate, <origin> its landing record) unless a task-scale
+# plan is not double and multi-agent; `gone TAB <its approved copy, or none is kept>` for a plan not on disk whose log
+# holds an open step. 0 with faults, 1 with none. Every gate reads the plan through it, so a shell edit is judged.
+plan_shape_faults() {
+  local h u=1
+  [ -e "${1:-}" ] || { _plan_shape_gone "${1:-}"; return; }
+  h=$'\n'"$(plan_read_header "$1")"$'\n'
+  case "$h" in *$'\n'canonical_sdlc_version=15$'\n'*) ;; *) return 1 ;; esac
+  case "$h" in *$'\n'scale=task$'\n'*) u=0
+    case "$h" in *$'\n'rigor=double$'\n'*) case "$h" in *$'\n'multi_agent=true$'\n'*) u=1 ;; esac ;; esac ;; esac
+  h="$(_plan_shape_put version-15 "$(plan_read_faults "$1")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
+    [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
+      || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
+  [ -n "$h" ] && printf '%s\n' "$h"
+}
+_plan_shape_put() { [ -z "$2" ] || printf '%s\n' "$2" | awk -v k="$1" 'NF { print k "\t" $0 }'; }
+# A run stands while its log, at the record its path names, holds a step and neither a delivery nor an abandon.
+_plan_shape_gone() {
+  local d="${1%/*}" log c
+  bionic_need reader.sh reader_log || return 1
+  log="$(reader_log "$1" 2>/dev/null)" || {
+    case "${d%/*}" in */plans|*/incidents) d="${d%/*}" ;; esac
+    case "$d" in */plans|*/incidents) _reader_slug "${1%/*}" "${1##*/}"; log="${d%/*}/record/$READER_SLUG/run.log" ;; *) return 1 ;; esac; }
+  awk -F'|' '$1 != "run/v1" { next } $2 == "ev=abandon" { x = 1 } $2 == "ev=step" { s = $0 }
+    END { exit !(s != "" && !x && (s !~ /\|n=9(\||$)/ || s ~ /\|delivered=no(\||$)/)) }' "$log" 2>/dev/null || return 1
+  bionic_need root.sh git_common_dir && c="$(git_common_dir "$1" 2>/dev/null)" \
+    && c="$(ls -t "$c/${SEAL_HOME_NAME:-bionic-seal}/${1##*/}".*.approved 2>/dev/null | head -1)"
+  printf 'gone\t%s\n' "${c:-none is kept}"
+}

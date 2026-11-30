@@ -651,19 +651,16 @@ fi
 # ---------- a version-15 plan holds only what a person wrote ----------
 # [WALL: tests/plan-page.test.sh]
 #
-# `plan_read_faults` names every part version 15 has no place for, in one refusal; the Tasks
-# rows meet `units_validate`; a criterion's Task cell names rows of that table
-# (`plan_read_criterion_faults`). An Edit the hook could not apply is not judged.
-if [ "$GS_V15" -eq 1 ] && { [ "$TOOL" != "Edit" ] || [ "$EDIT_APPLIED" -eq 1 ]; }; then
-  if GS_FAULTS="$(plan_read_faults "$GS_PAGE")"; then
-    _gs_refuse version-15 "$GS_FAULTS"
-  fi
-  if GS_FAULTS="$(plan_read_criterion_faults "$GS_PAGE")"; then
-    _gs_refuse criterion-task "$GS_FAULTS"
-  fi
-  if [ "$SCALE" != "task" ] && units_rows "$GS_PAGE" >/dev/null 2>&1 && GS_FAULTS="$(units_validate "$GS_PAGE" "$FILE_PATH" 2>/dev/null)"; [ -n "$GS_FAULTS" ]; then
-    _gs_refuse tasks-invalid "$(yaml_get sdlc-step)" "$GS_FAULTS" 1
-  fi
+# `plan_shape_faults` holds the rules every gate applies to the plan on disk; the first rule
+# it names is refused with its parts. An Edit the hook could not apply is not judged.
+if [ "$GS_V15" -eq 1 ] && { [ "$TOOL" != "Edit" ] || [ "$EDIT_APPLIED" -eq 1 ]; } \
+   && GS_FAULTS="$(plan_shape_faults "$GS_PAGE" "$FILE_PATH")"; then
+  GS_K="${GS_FAULTS%%$'\t'*}"
+  GS_FAULTS="$(printf '%s\n' "$GS_FAULTS" | awk -F'\t' -v k="$GS_K" '$1 == k { sub(/^[^\t]*\t/, ""); print }')"
+  case "$GS_K" in
+    tasks-invalid) _gs_refuse tasks-invalid "$(yaml_get sdlc-step)" "$GS_FAULTS" 1 ;;
+    *) _gs_refuse "$GS_K" "$GS_FAULTS" ;;
+  esac
 fi
 
 # ---------- design wall: the three-way rule ----------

@@ -709,6 +709,10 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
   plan_verb_open publish
+  if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
+    die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
      || ! declare -F reader_q_pr >/dev/null 2>&1; then
     die "REFUSED — the proof record (lib/proof.sh) or the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"

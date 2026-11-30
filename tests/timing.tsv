@@ -110,8 +110,8 @@ resources.test.sh	8
 root.test.sh	8
 roots.test.sh	23
 roster.test.sh	5
+run-mend.test.sh	527
 run-predicate.test.sh	19
-run-seal.test.sh	527
 run.test.sh	27
 runner-roster.test.sh	73
 runner-width.test.sh	51

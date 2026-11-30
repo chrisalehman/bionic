@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# hooks/poker/proof.sh — the proof verbs: approve, proof-add, waive, finding-move, release-check,
+# hooks/poker/proof.sh — the proof verbs: approve, bypass, end, proof-add, waive, finding-move, release-check,
 # regression-run and debt. A part of hooks/session-poker.sh, which sets every global and loads it: functions only.
 
 # A deferred finding's changelog sentence rides its deferral as `stated=`, folded to one line by `deferral_fold` and
@@ -361,7 +361,7 @@ whole_run_at_head() {
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
     [ "$AP_SAID" -eq 0 ] || { said_refuse "$AP_SAID" "$(said_fold "$AP_REPLY")" "$AP_ACT"; exit 1; }
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
-    # refused, and the approval vouches for the plan at that sum.
+    # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
     AP_SUM=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)" ;; esac
     if [ -n "$AP_SUM" ] && [ "$(cksum < "$PV_PLAN")" != "$AP_SUM" ]; then
@@ -372,8 +372,8 @@ whole_run_at_head() {
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."
       exit 2
     fi
-    [ -z "$AP_SUM" ] || ! bionic_need seal.sh seal_write || { seal_owe_plan "$PV_PLAN" "$AP_SUM"
-      seal_write --vouch plan "$PV_PLAN" "$(owed_register "$PV_REPO" "$PV_PLAN")"; } || :
+    case "$AP_NAME" in plan|step[012]) owed_approved_keep "$PV_PLAN" "$AP_SUM" \
+      || printf 'poker: the text of %s was not kept as approved, so the release card cannot show what changed since\n' "$PV_PLAN" >&2 ;; esac
     AP_RC=-; AP_RULED=""
     case "$AP_NAME" in
       plan)
@@ -405,6 +405,38 @@ whole_run_at_head() {
       *) die "approve — $AP_NAME is approved in the run's log, but its ruling is not in the design ledger: ${AP_RULED#poker: }; rule it with: bash ${HOOK_DIR}/session-poker.sh decisions rule $AP_NAME '<the reply>'."
          exit 1 ;;
     esac
+    exit 0
+  }
+
+  # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
+  poker_verb_bypass() {
+    poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null \
+      || { die "REFUSED — this session has no open run to record it in; nothing was written. Fix: run it in the session bound to the run."; exit 1; }
+    say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
+    exit 0
+  }
+
+  # end: the run ends on words `user_said` finds the person typed: one hand event, then the abandon line that closes it.
+  poker_verb_end() {
+    local sid rc
+    sid="$(session_id 2>/dev/null)" || sid=""
+    [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
+    if [ "${POKER_RUN_OPEN:-}" != yes ]; then
+      die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
+      exit 1
+    fi
+    if ! bionic_need said.sh user_said; then
+      die "REFUSED — lib/said.sh cannot be loaded; nothing was written. Fix: reinstall the plugin."
+      exit 2
+    fi
+    user_said "$EN_WORDS" "$POKER_RUN_PLAN"; rc=$?
+    [ "$rc" -eq 0 ] || { said_refuse "$rc" "$(said_fold "$EN_WORDS")" "ending the run"; exit 1; }
+    if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
+        && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
+      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
+      exit 2
+    fi
+    say "end — the run of $POKER_RUN_PLAN is ended on the person's words."
     exit 0
   }
 

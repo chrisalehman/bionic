@@ -59,8 +59,7 @@ Nothing that gates or reviews this run reads the store. Reading it stays open." 
       WG_FACT="this changes the seal's home"; WG_FIX="only the tool writes there"
       WG_DETAIL="This $1 changes $2, in the seal's home ($3).
 The home holds the seals and bindings that vouch for each run, and only the tool's own writers
-change it, engaged or not. A run changed by hand is the person's to rule on, through
-session-poker.sh accept or abandon. Reading the home stays open." ;;
+change it, engaged or not. Reading the home stays open." ;;
     misplaced)  # <docs root> <subdir> <project root>
       WG_FACT="this artifact is outside the docs root"; WG_FIX="write it under the docs root"
       WG_DETAIL="canonical-sdlc artifact '$BASENAME' is misplaced.
