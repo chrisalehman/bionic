@@ -41,6 +41,7 @@
 #              admits the mark on a test row at step 5 or earlier only
 #   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
+#   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
 #   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
 #   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
 #              and the facts, in a memo or a later one, and again after an append or an edit
