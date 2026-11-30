@@ -1,24 +1,19 @@
-# tests/bash-walls.prelude.sh — the shared half of the two bash-walls suites
-# NOT A SUITE: the name does not end in `.test.sh`, so the roster glob
-# never launches it.
+# tests/bash-walls.prelude.sh — the shared half of the two bash-walls suites. Not a suite: the name does not end in
+# `.test.sh`, so the roster glob never launches it.
 #
-# tests/bash-walls.test.sh (the composition and every wall's arms) and
-# tests/bash-walls-egd.test.sh (the §EG-DERIVE sections, held out of the parallel batch
-# because they carry wall-clock bounds) each source this file. It holds what both read: the
-# jq and hook guards, the sandbox, the session constants, the fixture repository and payload
-# builders, the hook runner and its readers, and §EG-6's plan writer and gate drive that
-# §EG-DERIVE builds on (moved here, not copied).
+# tests/bash-walls.test.sh (the composition and every wall's arms) and tests/bash-walls-egd.test.sh (the §EG-DERIVE
+# sections, held out of the parallel batch because they carry wall-clock bounds) each source this file. It holds what
+# both read: the jq and hook guards, the sandbox, the session constants, the fixture repository and payload builders,
+# the hook runner and its readers, and §EG-6's plan writer and gate drive that §EG-DERIVE builds on.
 #
-# A SUITE SETS `HOOK=` BEFORE SOURCING THIS FILE, in its own text (so the impact map reaches
-# the hook from each suite), and sources it BEFORE tests/lib/assert.sh: assert.sh derives, at
-# its own load, every `expect_*` the suite calls and refuses one that is neither defined yet
-# nor defined in that file. Nothing below calls `ok`/`no`/`section` at load time.
+# A suite sets `HOOK=` before sourcing this file, in its own text (so the impact map reaches the hook from each suite),
+# and sources it before tests/lib/assert.sh: assert.sh derives at load every `expect_*` the suite calls and refuses one
+# defined in neither file. Nothing below calls `ok`/`no`/`section` at load time.
 
 command -v jq >/dev/null 2>&1 || { echo "bash-walls: jq absent — suite cannot run"; exit 1; }
 
-# NOT VACUOUS. Most assertions below read a refusal off a stream, but several read
-# SILENCE — and a HOOK path that names nothing is silent too, at exit 127. A suite whose
-# seam is wrong must stop rather than report the walls behaving.
+# Several assertions read silence, and a HOOK path that names nothing is silent too, at exit 127: a suite whose seam is
+# wrong must stop rather than report the walls behaving.
 [ -f "$HOOK" ] || { echo "bash-walls: no hook at $HOOK — suite refuses to run"; exit 1; }
 bash -n "$HOOK" || { echo "bash-walls: $HOOK does not parse — suite refuses to run"; exit 1; }
 
@@ -46,10 +41,9 @@ BW_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 [ -r "$BW_HERE/lib/bash-walls-world.sh" ] && . "$BW_HERE/lib/bash-walls-world.sh" \
   || { echo "bash-walls.prelude.sh: cannot load $BW_HERE/lib/bash-walls-world.sh" >&2; exit 1; }
 
-# bw_bind <repo> — an ENGAGED session in <repo> is bound to the plan the case just wrote at
-# `active.md`. An empty marker beside an open plan is the
-# unbound state, whose newest-plan fallback is announced and never acted on: the evidence
-# gate would judge no commit at all. An unengaged repo stays unengaged.
+# bw_bind <repo> — an ENGAGED session in <repo> is bound to the plan the case just wrote at `active.md`; an empty
+# marker beside an open plan is the unbound state, whose newest-plan fallback is announced and never acted on (the gate
+# would judge no commit). An unengaged repo stays unengaged.
 bw_bind() {
   [ -f "$1/.bionic/tmp/engaged-$SID.state" ] || return 0
   bound_marker "$1" "$SID" "$1/.bionic/docs/plans/active.md"
@@ -62,23 +56,20 @@ block_plan() {
   [ ! -f "$1/.bionic/tmp/engaged-$SID.state" ] || bound_marker "$1" "$SID" "$p"
 }
 
-# arm_roster <repo> — the roster file the partition in `wall_background_suite_guard`
-# (payload/scripts/lib/walls.sh) requires before that wall judges at all. Its PRESENCE is the whole predicate; no row is needed
-# for the backgrounded-suite arm, which is the arm this suite drives.
+# arm_roster <repo> — the roster file the partition in `wall_background_suite_guard` (payload/scripts/lib/walls.sh)
+# requires before that wall judges at all; its presence is the whole predicate, no row is needed for the
+# backgrounded-suite arm.
 arm_roster() { : > "$1/.bionic/tmp/roster-$SID.state"; }
 
 # mk_payload <cwd> <command> [agent_id] [run_in_background] [tool_name] [agent_type] [timeout]
 #
-# `agent_type` IS A SEPARATE FIELD FROM `agent_id` and the two walls read different ones:
-# hooks/farm-out-reminder.sh leaves on a non-empty `agent_type` (it moves work OFF the
-# orchestrator thread, so the thread it moved work TO must not be nudged), while the
-# agent-context predicate is `agent_id`. A row that wants ONE wall to answer sets both.
+# `agent_type` is a separate field from `agent_id` and the two walls read different ones: hooks/farm-out-reminder.sh
+# leaves on a non-empty `agent_type` (the thread work moved to must not be nudged), while the agent-context predicate
+# is `agent_id`; a row that wants one wall to answer sets both.
 #
-# `timeout`: omitted by default, matching the CLI's own shape — the Bash
-# tool input schema declares it optional and the harness drops the key rather than send a
-# null (record/wave-13-fixit-180/research-R2-walls.md §4). A row driving the repair arm
-# passes a bare integer string; `tonumber` gives it the JSON number type a real payload
-# carries, not a quoted string a real one never would.
+# `timeout` is omitted by default, as the CLI omits it (the Bash tool input schema declares it optional and the
+# harness drops the key rather than send a null). A row driving the repair arm passes a bare integer string; `tonumber`
+# gives it the JSON number type a real payload carries.
 mk_payload() {
   jq -n --arg s "$SID" --arg c "$1" --arg cmd "$2" --arg a "${3:-}" \
         --arg bg "${4:-omit}" --arg t "${5:-Bash}" --arg at "${6:-}" --arg to "${7:-omit}" \
@@ -102,14 +93,13 @@ run_hook() {  # <payload> [extra env assignments...]
   return 0
 }
 
-# The three readers of the composed verdict. Each goes through jq or through an offset,
-# never through a substring of the raw stream, so a test cannot pass on a malformed wire.
+# The three readers of the composed verdict go through jq or an offset, never a substring of the raw stream, so a test
+# cannot pass on a malformed wire.
 json_docs()   { printf '%s' "$OUT" | jq -s 'length' 2>/dev/null; }
 deny_reason() { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null; }
 context_of()  { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null; }
-# updated_timeout_of / has_updated_input — T3 readers. `has_updated_input` distinguishes
-# "no updatedInput key at all" from "updatedInput.timeout happens to be empty", which
-# `updated_timeout_of` alone cannot: both read "" from jq's `// empty`.
+# updated_timeout_of / has_updated_input: `has_updated_input` distinguishes "no updatedInput key at all" from
+# "updatedInput.timeout is empty", which `updated_timeout_of` alone cannot (both read "" from jq's `// empty`).
 updated_timeout_of()  { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.updatedInput.timeout // empty' 2>/dev/null; }
 has_updated_input()   { printf '%s' "$OUT" | jq -e '.hookSpecificOutput.updatedInput' >/dev/null 2>&1 && echo yes || echo no; }
 # updated_command_of — the rewritten command: the booking wrap, when one rode.
