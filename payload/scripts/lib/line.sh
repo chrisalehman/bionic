@@ -506,7 +506,7 @@ _line_pause() {  # <row>
   while [ ! -e "$d/$1.go" ] && [ "$i" -lt 6000 ]; do sleep 0.1; i=$((i + 1)); done
 }
 
-# The row's writer (`line_row_writer`, the name `ready` held it to) gains `landed=<40-hex> landed_at=<ISO-UTC>` on
+# The row's writer gains `landed=<40-hex> landed_at=<ISO-UTC>` on
 # the session's roster. Sets LINE_MARKED to the name marked, empty when the roster has no writer for the row.
 _line_roster_mark() {  # <plan> <root> <row> <commit> <at>
   local roster
