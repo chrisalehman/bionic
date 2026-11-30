@@ -16,13 +16,11 @@ set -uo pipefail
 
 section "RUNS: the Step-8 sweep stops every orphan run"
 #
-# THE SWEEP: a detached run
-# (booked.sh --detach) whose pid is alive and that wrote no end, left by a closing run, is an orphan;
-# `run` stops it through `session-poker.sh stop-run` and names it with its last progress line, then
-# the wipe takes its files; `check` names it and sends nothing. FIXTURE FIDELITY: the roster row is a
-# run record in the shim's shape; the orphan is a stand-in shim (a loop that dies on TERM, under the
-# real perl setsid, its pid file and progress line beside its log), because a closing run's orphan is
-# a process nobody is waiting on and the sweep reads nothing else of it.
+# The sweep: a detached run (booked.sh --detach) whose pid is alive and that wrote no end, left by a closing run, is
+# an orphan; `run` stops it through `session-poker.sh stop-run` and names it with its last progress line, then the
+# wipe takes its files; `check` names it and sends nothing. The roster row is a run record in the shim's shape; the
+# orphan is a stand-in shim (a loop that dies on TERM, under the real perl setsid, its pid file and progress line
+# beside its log), because a closing run's orphan is a process nobody is waiting on and the sweep reads nothing else.
 PR="$(mk_fixture pruns)"; advance_to "$PR" 8
 PR_RUNS="$PR/.bionic/tmp/runs"; mkdir -p "$PR_RUNS" "$SANDBOX/fake-shim"
 roster_row_fixture status=identified session=fixture name=w-reg agent_id=areg \
@@ -61,10 +59,9 @@ expect_eq "RUNS.10 …and the close's sweep of it is no hand event: the person's
 
 section "FILL — wave-33 T8 (REQ-3 AC-3.3, D8): the epic row and the continuation are written whole"
 #
-# The epic row's ADR cell was `<fill: ADRs>` when no source named one, and wave-30's still reads so; the
-# continuation carried fourteen marks the orchestrator completed by hand. Close-out now writes every
-# field it can derive, refuses the row when the plan says nothing about its ADRs, and leaves a mark only where
-# a person must decide, naming each in its output. The row is read from the close's output: the close writes no plan.
+# The epic row's ADR cell: close-out writes every field it can derive, refuses the row when the plan says nothing
+# about its ADRs, and leaves a mark only where a person must decide, naming each in its output. The row is read from
+# the close's output: the close writes no plan.
 printed_row() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: //p'; }
 printed_adr_cell() { printed_row | awk -F'|' '{ c = $6; gsub(/^[ \t]+|[ \t]+$/, "", c); print c }'; }
 
@@ -112,11 +109,10 @@ FQ_RC=$?
 expect_eq "FILL.18 with a poker that cannot report landings the close still finishes (rc 0)" "0" "$FQ_RC"
 
 section "§REF — wave-35 T10 (REQ-1 AC-1.7, D10): the facts judge reads the working branch's ref through the one reader; a branch that names no commit stays uncovered"
-# close-out's facts judge (`facts_judge`) hands lib/proof.sh `facts_state` the head of the working branch, and it now
-# reads that head through lib/proof.sh `proof_branch_head` (`refs/heads/<branch>`), the reader `current 7`, `current 8`
-# and the floor judge share, never a checkout's and never whatever else git would resolve the bare name to. The
-# branch name itself is read through lib/run.sh `plan_working_branch` (SDLC State, then frontmatter), so close-out
-# has no second reader of it.
+# close-out's facts judge (`facts_judge`) hands lib/proof.sh `facts_state` the head of the working branch, read
+# through lib/proof.sh `proof_branch_head` (`refs/heads/<branch>`), the reader `current 7`, `current 8` and the floor
+# judge share, never a checkout's and never whatever else git would resolve the bare name to. The branch name is read
+# through lib/run.sh `plan_working_branch` (SDLC State, then frontmatter), so close-out has no second reader of it.
 # FIXTURE FIDELITY: mk_fixture's run at Step 8: wave/01-fixture merged into main, every fact planted at its head by
 # the product's pair, the branch checked out in `<project>-wave`. Each row then takes away one thing a run that has
 # merged takes away: the worktree, the branch, the SDLC-State key.
