@@ -2161,4 +2161,49 @@ ur_poke "$OC_E" release-approval "$OC_E/$PLAN_REL"
 expect_eq "OWN-4 at single the run reaches 8, and the card there offers the criterion as the person's own check" "0|n=8|key=row:AC-1" \
   "$UR_RC|$(bash "$REPO/payload/scripts/reader.sh" "$OC_E/$PLAN_REL" step 2>/dev/null | head -1)|$(ur_dec "$OC_E" row:AC-1 | /usr/bin/grep -oF "$OC_OFFER" | cut -d'|' -f1)"
 
+section "§TWICE: a deferral carried once already is carried again only on the person's typed words"
+# fails-when: step1 draws over a line whose from= is not the predecessor's own wave when it is undisposed, or its again: has no said=,
+# or words no prompt holds; or it refuses a line carried once, or a twice-carried one closed or carried on the person's typed words.
+tw_world() {  # <label> <requirements line>... -> TW_P: a project whose predecessor wave-02-b holds a twice and a once carried line
+  local p r
+  p="$(mk_fixture "$1")" || return 1; shift
+  r="$p/.bionic/docs/record/wave-02-b"; mkdir -p "$r"
+  printf '%s\n' "# continuation — wave-02-b" "" "## Deferrals" "" \
+    'deferred: record/wave-01-a/r.md#1 S2 off "twice" stated="-" from=wave-01-a' \
+    'deferred: record/wave-02-b/r.md#1 S2 off "once" stated="-" from=wave-02-b' > "$r/continuation.md"
+  TW_REQ="$p/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
+  { printf '# fixture requirements\n\n## Goal\n\nThe fixture.\n\n## Inherited deferrals\n\n'; printf '%s\n' "$@"; } > "$TW_REQ"
+  bound_marker "$p" "$UR_SID" "$p/$PLAN_REL"
+  printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$p" > "$p/.bionic/tmp/loaded-$UR_SID.state"
+  mkdir -p "$UR_CFG/projects/$(printf '%s' "$p" | sed 's/[^a-zA-Z0-9]/-/g')"
+  TW_P="$p"
+}
+tw_card() {  # -> TW_RC, TW_OUT, TW_ERR of step1 over TW_REQ, as the session
+  ( in_fixture "$TW_P" || exit 9
+    HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CONFIG_DIR="$UR_CFG" \
+      CLAUDE_CODE_SESSION_ID="$UR_SID" bash "$CARD_SH" step1 "$TW_REQ" ) > "$SANDBOX/tw-out" 2> "$SANDBOX/tw-err" 0<&-
+  TW_RC=$?; TW_OUT="$(cat "$SANDBOX/tw-out")"; TW_ERR="$(cat "$SANDBOX/tw-err")"
+}
+TW_A='record/wave-01-a/r.md#1'; TW_B='record/wave-02-b/r.md#1'; TW_SAID='carry it one more time, I decided'
+tw_world tw-bare "again: $TW_A" "again: $TW_B"
+tw_card
+expect_eq "TW-1 a twice-carried line disposed again: with no words: step1 refuses (exit 2), naming it and what carried it" "2|yes|yes" \
+  "$TW_RC|$([[ $TW_ERR == *"$TW_A"* ]] && echo yes)|$([[ $TW_ERR == *"from=wave-01-a"* ]] && echo yes)"
+expect_absent "TW-1b …and the line carried once is not the one named" "$TW_B" "$TW_ERR"
+tw_world tw-open "closed: $TW_B done"
+tw_card
+expect_eq "TW-2 the twice-carried line left undisposed: step1 refuses (exit 2), naming the three ways to rule on it" "2|yes" \
+  "$TW_RC|$([[ $TW_ERR == *"adopted: $TW_A"* ]] && echo yes)"
+tw_world tw-said "again: $TW_A said=\"$TW_SAID\"" "closed: $TW_B done"
+tw_card
+expect_eq "TW-3 the same words, typed by no one: step1 refuses (exit 2)" "2|yes" "$TW_RC|$([[ $TW_ERR == *"carries no words the person typed"* ]] && echo yes)"
+ur_typed "$TW_P" "Yes. $TW_SAID, thanks."
+tw_card
+expect_eq "TW-4 …and once the prompt holding them is typed, the card draws (exit 0) and counts the one carried and the one closed" \
+  "0|1 carried · 1 closed" "$TW_RC|$(printf '%s\n' "$TW_OUT" | sed -n 's/.* adopted · \([0-9]* carried · [0-9]* closed\).*/\1/p')"
+tw_world tw-once "again: $TW_B" "closed: $TW_A done"
+tw_card
+expect_eq "TW-5 a line carried once is carried again by a bare again:, and the twice-carried one closed: the card draws (exit 0)" \
+  "0|1 carried · 1 closed" "$TW_RC|$(printf '%s\n' "$TW_OUT" | sed -n 's/.* adopted · \([0-9]* carried · [0-9]* closed\).*/\1/p')"
+
 finish
