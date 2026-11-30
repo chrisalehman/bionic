@@ -17,6 +17,20 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
 fi
 
 [ -n "$BIONIC_LIB" ] || loader_fail_open "session-start"
+SS_STANDING='bionic: any decision or choice between approaches you put to the user goes through the bionic:decision skill — invoke it.'
+if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
+# _ss_tree <dir>... -> 0 when a `.bionic`, or a linked worktree's `.git` file that may lead to one, lies at or above one.
+_ss_tree() {
+  local p
+  for p in "$@"; do
+    case "$p" in /*) ;; *) continue ;; esac
+    while [ -n "$p" ]; do { [ -e "$p/.bionic" ] || [ -f "$p/.git" ]; } && return 0; p="${p%/*}"; done
+  done
+  return 1
+}
+_ss_re='"cwd"[[:space:]]*:[[:space:]]*"([^"]+)"'; _ss_cwd=""; [[ $BIONIC_INPUT =~ $_ss_re ]] && _ss_cwd="${BASH_REMATCH[1]}"
+# A tree with no bionic in it has no run to announce: the standing line alone, before any library loads.
+_ss_tree "${CLAUDE_PROJECT_DIR:-}" "$_ss_cwd" "$PWD" || { printf '%s\n' "$SS_STANDING"; exit 0; }
 . "$BIONIC_LIB/context.sh"  || exit 0
 . "$BIONIC_LIB/root.sh"     || exit 0
 . "$BIONIC_LIB/session.sh"  || exit 0
@@ -29,10 +43,10 @@ fi
 bionic_need time.sh _time_epoch
 
 # First, above every early exit: it must reach a session with no run open.
-printf 'bionic: any decision or choice between approaches you put to the user goes through the bionic:decision skill — invoke it.\n'
+printf '%s\n' "$SS_STANDING"
 
-# Asks bionic_context for the run verdict.
-BIONIC_CONTEXT_WANT_RUN=1
+# The run verdict reads every plan, so only an engaged session asks for it.
+bionic_engaged_raw && BIONIC_CONTEXT_WANT_RUN=1
 
 # `pwd -P`: stock macOS ships no `realpath`.
 HOOK_ROOT="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd -P)" || HOOK_ROOT=""
@@ -107,9 +121,11 @@ RUNS="$(open_runs "$BIONIC_ROOT")" || RUNS=""
 N=$(printf '%s\n' "$RUNS" | grep -c '.')
 
 # Only live runs are listed; the quiet rest are one count.
-LIVE="$(live_runs "$BIONIC_ROOT" "$RUNS")" || LIVE=""
-LIVE_N=$(printf '%s\n' "$LIVE" | grep -c '.')
-QUIET=$((N - LIVE_N))
+LIVE=""; QUIET=0
+if [ "$N" -ge 2 ]; then
+  LIVE="$(live_runs "$BIONIC_ROOT" "$RUNS")" || LIVE=""
+  QUIET=$((N - $(printf '%s\n' "$LIVE" | grep -c '.')))
+fi
 
 # The display is capped, newest first; headers name the true count. Paths print relative to the
 # docs root, as `bind` takes them.

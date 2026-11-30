@@ -182,14 +182,15 @@ bionic_context() {
 # the first of CLAUDE_PROJECT_DIR, the payload's cwd and $PWD that lies in a project. Reads with builtins and a file
 # test alone, so it answers with no jq and with a payload that is not JSON.
 bionic_engaged_raw() {
-  local _sid="${CLAUDE_CODE_SESSION_ID:-}" _d _cwd="" _re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  local _sid="${CLAUDE_CODE_SESSION_ID:-}" _d _cwd="" _seen=$'\n' _re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
   [ -n "$_sid" ] || { [[ ${BIONIC_INPUT:-} =~ $_re ]] && _sid="${BASH_REMATCH[1]}"; }
   _re='"cwd"[[:space:]]*:[[:space:]]*"([^"]+)"'
   [[ ${BIONIC_INPUT:-} =~ $_re ]] && _cwd="${BASH_REMATCH[1]}"
   for _d in "${CLAUDE_PROJECT_DIR:-}" "$_cwd" "$PWD"; do
     [ -n "$_d" ] && [ -d "$_d" ] || continue
+    case "$_seen" in *$'\n'"$_d"$'\n'*) continue ;; esac; _seen="$_seen$_d"$'\n'
     project_root "$_d" >/dev/null 2>&1
-    [ -n "${_BIONIC_ROOT_ANSWER:-}" ] && break
+    case "$_BIONIC_ROOT_REPORT" in *$'\t'chosen$'\n') break ;; esac
   done
   engaged_session "${_BIONIC_ROOT_ANSWER:-}" "$_sid"
 }
