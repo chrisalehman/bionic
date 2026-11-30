@@ -11,6 +11,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
@@ -705,7 +706,7 @@ section "§TREE: a tree made for a row is one event in its run's log, and the pl
 # The row is the one the name's brief was rendered from (`<record>/briefs/<name>.md`); a name a row claims with no brief is refused
 # with nothing made.
 # fails-when: create writes a cell, the event is missing, doubled or misses a field, or a claimed row's tree goes unrecorded.
-TRREC="$TR/.bionic/docs/record/wave-x"; printf '%s\n' "$TRLOG0" > "$TRREC/run.log"
+TRREC="$TR/.bionic/docs/record/wave-x"; printf '%s\n' "$TRLOG0" > "$TRREC/run.log"; seal_fixture "$TRPLAN" "$TRREC/run.log"
 printf '<!-- brief: rendered from row T2 for w45-T6; sum %064d; render it again to change it, never edit it -->\nRow: T2\n' 0 \
   > "$TRREC/briefs/w45-T6.md"
 TRSUM="$(cksum < "$TRPLAN")"
