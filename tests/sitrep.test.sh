@@ -315,7 +315,7 @@ sr_launch() {
 sr_mw_world() {
   SR_EXTRA=1 sr_world "$1" "6 6 12 12"
   sr_ev "ev=drop|row=T16|why=fixture|at=2026-10-06T13:00:00Z"
-  sr_ev "ev=born|row=T17|at=2026-10-06T09:00:00Z"; sr_ev "ev=born|row=T18|at=2026-10-06T12:00:00Z"
+  sr_ev "ev=born|row=T17|at=2026-10-06T09:00:00Z"; sr_ev "ev=born|row=T18|reason=own|at=2026-10-06T12:00:00Z"
   sr_launch T1 09:36:00; sr_launch T2 10:06:00; sr_launch T3 10:12:00; sr_launch T4 11:12:00
   sr_launch T5 12:00:00; sr_launch T6 12:00:00; sr_launch T7 20:00:00; sr_launch T8 20:00:00
 }
