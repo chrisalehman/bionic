@@ -2000,8 +2000,8 @@ expect_eq "IP-3 the gate owes the criterion a serves cell names at its row's ste
 
 section "§UNPROVED: the release card prints the full pass's state at this head, green only where the whole suite ran green here"
 # fails-when: the card prints green, or covered, over a whole run behind the head whose reds later landings greened;
-# the landings since go uncounted; a green run at the head reads otherwise; the card puts no merge-unproved decision
-# over the red world, or one over the green; or current 8 --check passes the red world before the word, or refuses after.
+# the landings since go uncounted; a green run at the head reads otherwise; the card asks no release approval to settle
+# the red world, or asks one over the green; or current 8 --check passes the red world before the settlement, or refuses after.
 . "$(dirname "$0")/lib/close-out-fixture.sh" || { echo "card.test.sh: cannot load lib/close-out-fixture.sh"; exit 1; }
 . "$(dirname "$0")/lib/proof-at-head-world.sh" || { echo "card.test.sh: cannot load lib/proof-at-head-world.sh"; exit 1; }
 SANDBOX="$CARD_SANDBOX/up"; mkdir -p "$SANDBOX"; SB_HOME="$SANDBOX/home"; mkdir -p "$SB_HOME/.claude"
@@ -2015,13 +2015,13 @@ ck_said() {
 }
 up_line() { printf '%s\n' "$1" | /usr/bin/grep -F "whole suite: " | head -1; }  # <card> -> its whole-suite line
 up_ask() {
-  printf '%s\n' "$1" | awk '$0 == "Decisions" { f = 1; next } f && $0 == "" { exit } f' | tr '\n' ' ' | tr -s ' ' | /usr/bin/grep -oE '[0-9]+\. Merge without a whole run at this head — [^·]+· recommended: wait for the pass · default: none'
+  printf '%s\n' "$1" | awk '$0 == "Decisions" { f = 1; next } f && $0 == "" { exit } f' | tr '\n' ' ' | tr -s ' ' | /usr/bin/grep -oE '[0-9]+\. Release[^·]*'
 }
-up_unanswered() { /usr/bin/grep -v '|ev=approval|key=merge-unproved|' "$PAH_P/$LOG_REL" > "$PAH_P/$LOG_REL.n" && mv "$PAH_P/$LOG_REL.n" "$PAH_P/$LOG_REL"
+up_unanswered() { /usr/bin/grep -v '|ev=approval|key=settlement|' "$PAH_P/$LOG_REL" > "$PAH_P/$LOG_REL.n" && mv "$PAH_P/$LOG_REL.n" "$PAH_P/$LOG_REL"
   seal_fixture "$1" "$PAH_P/$LOG_REL"; }
 up_word() {
   bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
-    LOG_AT=2026-10-04T15:00:00Z proof_approval_event "$2" merge-unproved by=Fixture "head=$3" "said=merge it without the pass"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H"
+    LOG_AT=2026-10-04T15:00:00Z proof_approval_event "$2" settlement by=Fixture "head=$3" "said=merge it without the pass"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H"
 }
 pah_world up-red "notify.test.sh,shell-lint.test.sh" 2
 up_unanswered "$PAH_PLAN"
@@ -2030,13 +2030,13 @@ pah_poke "$PAH_P" card-up-session release-approval --preview "$PAH_PLAN"
 expect_eq "UP-1 a whole run red at F, two landings past it greening its reds: the card prints red at F, the two counted, marked not green" \
   "0|✖️ whole suite: red at ${PAH_F:0:8}, 2 landings before this head" "$PAH_RC|$(up_line "$PAH_OUT")"
 expect_absent "UP-1b …and never covered or green" "green" "$(pah_card_state "$PAH_OUT")"
-expect_regex "UP-3 …and the card asks the merge without a pass at this head as its own decision, the state on it, waiting recommended and no default" "^[0-9]+\. Merge without a whole run at this head — red at ${PAH_F:0:8}, 2 landings before this head · recommended: wait for the pass · default: none\$" "$(up_ask "$PAH_OUT")"
+expect_regex "UP-3 …and the card asks the release approval, which settles the head" "^[0-9]+\. Release" "$(up_ask "$PAH_OUT")"
 pah_poke "$PAH_P" card-up-session current 8 --check
 expect_eq "UP-3b unanswered, current 8 --check refuses (exit 0: would refuse) on the regression, unproved at this head" "0:refuse|1" "$(ck_said "$PAH_RC" "$PAH_OUT")|$(printf '%s\n' "$PAH_OUT" | /usr/bin/grep -cE "^regression	unproved	red at ${PAH_F:0:8}, 2 landings before this head	")"
 expect_contains "UP-3c …naming the person's exit" "needs: the user — reply" "$PAH_OUT"
-# The approve verb refuses the name on this fixture, so the word is the event its writer appends.
+# The settlement is the event its writer appends, as approve release writes it.
 up_word
-expect_eq "UP-3e the person's word, given at the working head, is the run's newest merge-unproved approval" "$PAH_H" "$(bash -c '. "$1/proof.sh" && proof_approved_head "$2" merge-unproved' _ "$PAH_LIB" "$PAH_PLAN" 2>/dev/null)"
+expect_eq "UP-3e the person's settlement, given at the working head, is the run's newest" "$PAH_H" "$(bash -c '. "$1/proof.sh" && proof_approved_head "$2" settlement' _ "$PAH_LIB" "$PAH_PLAN" 2>/dev/null)"
 pah_poke "$PAH_P" card-up-session current 8 --check
 expect_eq "UP-3f …after which current 8 --check passes (exit 0)" "0:advance" "$(ck_said "$PAH_RC" "$PAH_OUT")"
 [ "$PAH_RC" = 0 ] || printf '      current 8 --check said: %s\n' "$(printf '%s\n' "$PAH_OUT" | tail -4)"
@@ -2048,7 +2048,7 @@ bound_marker "$PAH_P" card-up-session "$PAH_PLAN"
 pah_poke "$PAH_P" card-up-session release-approval --preview "$PAH_PLAN"
 expect_eq "UP-2 a whole run green at the working head: the card prints green at it, marked green" \
   "0|✅ whole suite: green at ${PAH_H:0:8}" "$PAH_RC|$(up_line "$PAH_OUT")"
-expect_eq "UP-4 …and asks no merge without a pass" "" "$(up_ask "$PAH_OUT")"
+expect_eq "UP-4 …and asks no release approval to settle it" "" "$(up_ask "$PAH_OUT")"
 pah_poke "$PAH_P" card-up-session current 8 --check
 expect_eq "UP-4b …and current 8 --check passes with no word from the person (exit 0)" "0:advance" "$(ck_said "$PAH_RC" "$PAH_OUT")"
 

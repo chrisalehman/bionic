@@ -108,12 +108,13 @@ expect_eq "ONE-13 (AC-1.1) two docs-only commits past a green whole run: the sta
 pah_poke "$P3" pah-past-card release-approval --preview "$P3_PLAN"; P3_CARD="$PAH_OUT"
 pah_poke "$P3" pah-past-card landing-report --scorecard "$P3_PLAN"; P3_SCORE="$PAH_OUT"
 run_close_as pah-past-close "$P3" run
-expect_eq "ONE-14 …close-out delivers at that head with no word from the person (exit 0, no merge-unproved approval)" "0|0" "$CO_RC|$(/usr/bin/grep -c '|ev=approval|key=merge-unproved|' "$P3/$LOG_REL")"
+expect_eq "ONE-14 …close-out delivers at that head with no word from the person (exit 0, no settlement)" "0|0" "$CO_RC|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$P3/$LOG_REL")"
 [ "$CO_RC" = 0 ] || printf '      close-out said: %s\n' "$(printf '%s\n' "$CO_OUT" | tail -3)"
 expect_eq "ONE-15 …and the card, the scorecard and the continuation print that one state" "one: $P3_WANT" \
   "$(pah_one "$(pah_card_state "$P3_CARD")" "$(pah_score_state "$P3_SCORE")" "$(pah_cont_state "$P3/$CONT_REL")")"
 expect_eq "ONE-16 …the card marks it green" "✅ whole suite: $P3_WANT" "$(printf '%s\n' "$P3_CARD" | /usr/bin/grep -F "whole suite: " | head -1)"
-expect_absent "ONE-16b …and asks no merge without a pass, on the card whose whole-suite line was read above" "Merge without a whole run at this head" "$P3_CARD"
+pah_rel() { printf '%s\n' "$1" | tr '\n' ' ' | tr -s ' ' | /usr/bin/grep -oE '[0-9]+\. Release'; }
+expect_eq "ONE-16b …and asks no release approval to settle it, on the card whose whole-suite line was read above" "" "$(pah_rel "$P3_CARD")"
 # fails-when: a release-set commit past F is read green without its check, or red with a passing check at it.
 pah_world past-release "" 0
 P4_F="$PAH_F"; pah_past CHANGELOG.md,payload/.claude-plugin/plugin.json
@@ -132,7 +133,7 @@ P5="$PAH_P"; P5_F="$PAH_F"; pah_past payload/scripts/x.sh
 expect_eq "ONE-19 (AC-1.3) one code commit past F: red at F, one landing before this head" "red at ${P5_F:0:8}, 1 landing before this head" "$(pah_whole)"
 ( in_fixture "$P5" || exit 1; bound_marker "$P5" pah-code-card "$PAH_PLAN" )
 pah_poke "$P5" pah-code-card release-approval --preview "$PAH_PLAN"
-expect_contains "ONE-19a …and its card asks the merge without a pass, the red state on the ask" "Merge without a whole run at this head — red at ${P5_F:0:8}, 1 landing before this head" "$(printf '%s\n' "$PAH_OUT" | tr '\n' ' ' | tr -s ' ')"
+expect_regex "ONE-19a …and its card asks the release approval, which settles that head" "^[0-9]+\. Release$" "$(pah_rel "$PAH_OUT")"
 pah_past README.md
 expect_eq "ONE-19b …and a docs commit after it leaves it red, the two landings counted" "red at ${P5_F:0:8}, 2 landings before this head" "$(pah_whole)"
 # fails-when: the judge's cover at F is not asked, so a red whole run with one docs commit past it reads green.
@@ -161,14 +162,14 @@ pl_state() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && facts_state "$2" "$3
 expect_eq "LOG-1 precondition: the three readings in the run's log are each covered at the head" \
   "evidence=covered adversarial=covered structure=covered" "$(pl_state)"
 printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-01-fixture/regression-run.log|at=2026-10-04T12:30:00Z\n' "$PL_H" >> "$PL_REC/run.log"
-printf 'run/v1|ev=approval|key=merge-unproved|by=fixture|head=%s|said=merge it|at=2026-10-04T12:40:00Z\n' "$PL_H" >> "$PL_REC/run.log"
+printf 'run/v1|ev=approval|key=settlement|by=fixture|head=%s|said=merge it|at=2026-10-04T12:40:00Z\n' "$PL_H" >> "$PL_REC/run.log"
 seal_fixture "$PL_PLAN" "$PL_REC/run.log"
 expect_eq "LOG-2 precondition: the plan holds no adversarial reading and the log holds it as an event" "0|yes" \
   "$(/usr/bin/grep -c 'question=adversarial' "$PL_PLAN")|$(awk 'index($0, "|ev=proof|") && index($0, "|question=adversarial|") { f = 1 } END { print (f ? "yes" : "no") }' "$PL_REC/run.log")"
 expect_eq "LOG-3 a review reading the log alone holds is covered, as the other two are" \
   "evidence=covered adversarial=covered structure=covered" "$(pl_state)"
 expect_eq "LOG-4 …the regression proof and the person's word the log alone holds are read at their head" "$PL_H|$PL_H" \
-  "$(bash -c '. "$1/proof.sh" && printf "%s|%s" "$(proof_last "$2" regression)" "$(proof_approved_head "$2" merge-unproved)"' _ "$PAH_LIB" "$PL_PLAN")"
+  "$(bash -c '. "$1/proof.sh" && printf "%s|%s" "$(proof_last "$2" regression)" "$(proof_approved_head "$2" settlement)"' _ "$PAH_LIB" "$PL_PLAN")"
 # fails-when: the facts are kept for the process past a change, so a proof written between two reads is not seen.
 expect_eq "LOG-5 a proof written between two reads in one process is read by the second" "$PL_H|0000000000000000000000000000000000000001" \
   "$(bash -c '. "$1/proof.sh" || exit 1; a="$(proof_last "$2" task)"; a="$(proof_last "$2" regression)"
@@ -202,7 +203,7 @@ expect_eq "KEEP-5 an empty fold that succeeds is a run with no fact, and is kept
 pk race; expect_eq "KEEP-6 a kept file pruned after its first read is served whole, never as an empty fold" "$PL_R" "$(TMPDIR="$PK/race" bash -c '. "$1/proof.sh" || exit 1; for c in head sed cat; do eval "$c() { command $c \"\$@\"; rm -f \"\$TMPDIR\"/bionic-facts-*/*; }"; done; proof_last "$2" regression' _ "$PAH_LIB" "$PL_PLAN")"
 pg() { rm -rf "$PK/g"; mkdir -p "$PK/g"; TMPDIR="$PK/g" bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_reader_load || exit 1; [ "$4" = whole ] || reader_facts() { return 1; }; p="$2" h="$3"; eval "$5"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" "$@" 2>/dev/null; }  # <whole|failing> <script over $p and $h> -> its output in a fresh process and TMPDIR
 PG_J='o="$(facts_state "$p" "$h")"; printf "%s|%s" $? "$(printf "%s" "$o" | grep -c "^review")"'; expect_eq "KEEP-7 with the reader failing the judge exits 2 and prints no chain, where whole it prints every chain" "2|0~0|5" "$(pg failing "$PG_J")~$(pg whole "$PG_J")"
-PG_5='{ proof_approved_head "$p" merge-unproved; a=$?; _proof_floor_match "$p" "$p" "" "$h" 0; b=$?; proof_chain_head "$p" structure; c=$?; proof_last "$p" regression; d=$?; _facts_check_at "$p" "$h" "$h"; } >/dev/null; printf "%s|%s|%s|%s|%s" $a $b $c $d $?'; expect_eq "KEEP-8 …and each of the other five readers of the fold hands the failure back, exit 2, where whole it answers" "2|2|2|2|2~0|1|0|0|0" "$(pg failing "$PG_5")~$(pg whole "$PG_5")"
+PG_5='{ proof_approved_head "$p" settlement; a=$?; _proof_floor_match "$p" "$p" "" "$h" 0; b=$?; proof_chain_head "$p" structure; c=$?; proof_last "$p" regression; d=$?; _facts_check_at "$p" "$h" "$h"; } >/dev/null; printf "%s|%s|%s|%s|%s" $a $b $c $d $?'; expect_eq "KEEP-8 …and each of the other five readers of the fold hands the failure back, exit 2, where whole it answers" "2|2|2|2|2~0|1|0|0|0" "$(pg failing "$PG_5")~$(pg whole "$PG_5")"
 expect_eq "KEEP-9 a lookup of the run log that dies is a failed fold, never a run with no log" "2|0||0|1|$PL_R" "$(pf reader_record '' 128)"
 
 section "§FOLD: a caller of the fold hears it fail: what writes from the facts writes nothing and exits 2, what shows them says they could not be read"

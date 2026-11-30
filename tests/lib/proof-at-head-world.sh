@@ -50,7 +50,7 @@ pah_world() {
     sed "s/|ev=proof|kind=review|head=$PAH_F|/|ev=proof|kind=review|head=$PAH_H|/" "$log" > "$log.n" && mv "$log.n" "$log"
     seal_fixture "$plan" "$log"
     bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
-      LOG_AT=2026-10-04T14:00:00Z proof_approval_event "$2" merge-unproved by=fixture "head=$3" "said=merge it"' \
+      LOG_AT=2026-10-04T14:00:00Z proof_approval_event "$2" settlement by=fixture "head=$3" "said=merge it"' \
       _ "$PAH_LIB" "$plan" "$PAH_H" || return 1
   fi
   PAH_P="$p"; PAH_PLAN="$plan"

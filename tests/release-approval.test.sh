@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/release-approval.test.sh — release approval card, part 1: every section but the merge without a whole run at the head (part 2).
+# tests/release-approval.test.sh — release approval card, part 1: every section but the merge's proof and its settlement (part 2).
 
 set -uo pipefail
 
@@ -858,12 +858,12 @@ fc_post_plan active "$(fc_post_read adversarial)
 $(fc_post_read structure)
 $(fc_post_read evidence)"
 fc_card early
-expect_eq "POST-2 every piece reading registered at the fix's landing, the rows still active: card.sh early holds, every check green but the unrun row owed now and the merge the fix landed past the whole run, which the page settles as its own decisions (exit 0)" "0||settles: row:AC-1.2
-settles: approve:merge-unproved" "$FC_RC|$FC_ERR|$FC_OUT"
+expect_eq "POST-2 every piece reading registered at the fix's landing, the rows still active: card.sh early holds, every check green but the unrun row owed now and the merge the fix landed past the whole run, which the page settles as its own decisions, the merge by the release approval (exit 0)" "0||settles: row:AC-1.2
+settles: approve:release" "$FC_RC|$FC_ERR|$FC_OUT"
 fc_page
 expect_eq "POST-2b release-approval renders at the fix's landing (exit 0, nothing on stderr, the page written)" \
   "0||release-approval-$FC_P8.md" "$FC_RC|$FC_ERR|$(fc_pages)"
-expect_eq "POST-2c …its decisions are the merge with no pass at the fix, the two approvals and the unrun row, no waiver of any question" "approve:merge-unproved approve:release approve:merge row:AC-1.2" \
+expect_eq "POST-2c …its decisions are the two approvals and the unrun row, no waiver of any question" "approve:release approve:merge row:AC-1.2" \
   "$(/usr/bin/grep '^release-approval/v1|dec=' "$FC_REC/release-approval-$FC_P8.md" | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "key=") == 1) printf "%s%s", (n++ ? " " : ""), substr($i, 5) }')"
 git -C "$RFC" reset -q --hard "$FC_R"
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC"/post-*.md

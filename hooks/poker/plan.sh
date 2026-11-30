@@ -1549,12 +1549,10 @@ RR_MATRIX
     return 1
   }
 
-  # The order of the decisions is the call's weight, hardest to undo first: the merge without a whole run at this
-  # head, the release, the merge, any other approval, a finding the person rules, a review's waiver, a criterion. A
-  # kind keeps its gathered order. The rows stay together at the end, for `card.sh release` to say as one phrase.
+  # The order of the decisions is the call's weight, hardest to undo first: the release, the merge, any other
+  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order. The rows stay together at the end, for `card.sh release` to say as one phrase.
   rr_weight() {  # <kind> <key> -> the call's weight, 0 the heaviest
     case "$1:$2" in
-      unproved:*) printf 0 ;;
       approve:approve:release) printf 1 ;;
       approve:approve:merge) printf 2 ;;
       approve:*) printf 3 ;;
@@ -1636,6 +1634,7 @@ RR_MATRIX
     [ -z "${RR_CP:-}" ] || rr_fact ratio "$RR_CP"
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
+    printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
     printf '%s\n' "$RR_FLINES" | awk 'NF { print "finding\t" $0 }'
@@ -1877,17 +1876,20 @@ $RR_DISP
 RR_DISP_EOF
     RR_FROWS="$(printf '%s\n' $RR_FROWS | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ $//')"
 
-    # Approvals: every name an open row reads, release and merge first, each not yet given. A release approval the head
-    # moved past is put again: `card.sh early` settles the advance's refusal as this page's decision
+    # Approvals: every name an open row reads, and the release wherever approve would settle the head by it
+    # (`proof_settle_asked`), release and merge first, each not yet given. A release approval the head moved past, or
+    # not settled at it, is put again: `card.sh early` settles the advance's refusal as this page's decision
     # (`settles: approve:release`), and the reply writes a second line. Only the judge says it is stale: its refusal,
     # or its test of the approved head (`cur8_release_holds`). The merge is put again beside it when its newest line
     # names another head (`proof_approved_head`); a merge given at this head stands.
-    RR_NAMES=""; RR_RELAGAIN=""
+    RR_NAMES=""; RR_RELAGAIN=""; RR_SET=""
     RR_INTO="$(plan_integration_branch "$PV_PLAN")"
-    for nm in release merge $(units_approval_names "$PV_PLAN" 2>/dev/null); do
+    ! proof_settle_asked "$PV_PLAN" "$PV_REPO" "$RR_HEAD" || RR_SET=release
+    RR_ANAMES="$(units_approval_names "$PV_PLAN" 2>/dev/null)"$'\n'"$RR_SET"
+    for nm in release merge $RR_ANAMES; do
       [ "$nm" != plan ] || continue
       case " $RR_NAMES " in *" $nm "*) continue ;; esac
-      units_approval_names "$PV_PLAN" 2>/dev/null | /usr/bin/grep -qxF "$nm" || continue
+      case $'\n'"$RR_ANAMES"$'\n' in *$'\n'"$nm"$'\n'*) : ;; *) continue ;; esac
       RR_NAMES="$RR_NAMES $nm"
       again=""
       if proof_approved "$PV_PLAN" "$nm"; then
@@ -1896,7 +1898,7 @@ RR_DISP_EOF
           release)
             case $'\n'"$RR_SETTLE"$'\n' in
               *$'\n'approve:release$'\n'*) RR_RELAGAIN=yes ;;
-              *) { [ -n "$h" ] && ! cur8_release_holds "$h" "$RR_HEAD"; } || continue; RR_RELAGAIN=yes ;;
+              *) { [ -n "$h" ] && ! cur8_release_holds "$h" "$RR_HEAD"; } || [ -n "$RR_SET" ] || continue; RR_RELAGAIN=yes ;;
             esac ;;
           merge) [ -n "$RR_RELAGAIN" ] && [ "$h" != "$RR_HEAD" ] || continue ;;
           *) continue ;;
@@ -1911,30 +1913,15 @@ RR_DISP_EOF
       rr_add approve "approve:$nm" "approve $nm" "-" "-" "$line" approve withhold "$nm" "hold the $nm"
     done
 
-    # The merge without a pass at this head is the person's decision while the whole suite did not run green here and
-    # no word was given at this head (`proof_merge_ask`). Waiting is recommended, and the default records nothing. A
-    # floor the whole run left red draws no decision; a plan owing no whole run, or with no proof of one, is asked
-    # nothing.
+    # A floor the whole run left red is named on the Tests line with its exit; no approval settles it.
     RR_WHOLE="$(proof_whole_text "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
-    RR_REDS=""
-    case "$RR_WHOLE" in
-      none|'') : ;;
-      *) if [ "$(proof_regression "$PV_PLAN")" != no ]; then
-           line="$(proof_merge_ask "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null)"
-           case $? in
-             0) rr_add unproved approve:merge-unproved "-" "approve merge-unproved" "-" \
-                  "Merge without a whole run at this head — $line" "wait for the pass" "merge without it" \
-                  "wait for the pass" "merge without a whole run at this head" ;;
-             2) RR_REDS="$line" ;;
-           esac
-         fi ;;
-    esac
+    RR_REDS="$(proof_merge_ask "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null)"; [ $? = 2 ] || RR_REDS=""
     rr_order
 
     # Every ask waiting on the person (`ask_waits_on`) is on the page: one not numbered above is an aside in its own
     # words, so the reply leaves open nothing unseen. Never the regression's waiver.
     while IFS='	' read -r key _ ttl line; do
-      case "$key" in ''|gate:*|waive:regression|approve:merge-unproved) continue ;; esac
+      case "$key" in ''|gate:*|waive:regression) continue ;; esac
       rr_dec_of "$key" >/dev/null && continue
       case $'\n'"$RR_FASKS" in *$'\n'"$key"$'\n'*) continue ;; esac
       { declare -F ask_waits_on >/dev/null 2>&1 && [ "$(ask_waits_on "$key" "$PV_PLAN" "$PV_REPO")" = user ]; } || continue
@@ -1988,6 +1975,9 @@ RR_AGAINST_EOF
       *) RR_TREG="✖️ whole suite: ${RR_TREG:-none}" ;;
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
+    # Under it, what proves the head (`proof_head`), its state being the line above's.
+    RR_PROOF="$(proof_head "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null | awk '$1 != "state" {
+      for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8); print "  " $0 }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only

@@ -162,10 +162,7 @@ _rh_stopped() {
 
 # _rh_reply <label> -> the user's typed reply to the newest release card, all as recommended, then replayed.
 _rh_reply() {
-  local n w='all recommended'
-  n="$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_merge_decision "$2" "$3" "$4"' _ \
-    "$RH_ROOT/payload/scripts/lib" "$RH_PLAN" "$RH_ROOT" "$(_rh_head)" 2>/dev/null)" || n=""
-  [ -z "$n" ] || w="$n merge, rest recommended"
+  local w='all recommended'
   _rh_typed "$w" && _rh_poker "$1" reply "$w"
 }
 
