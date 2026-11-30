@@ -49,7 +49,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 PRR_URL1="https://example.invalid/pull/1"
-PRR_BASE="$(door_world "$WORLD_ROOT/base")"; PRR_BASE="${PRR_BASE% *}"
+PRR_BASE="$(door_get)";PRR_BASE="${PRR_BASE% *}"
 awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$PRR_BASE/$DOOR_PLAN_REL" > "$PRR_BASE/p.n" \
   && mv "$PRR_BASE/p.n" "$PRR_BASE/$DOOR_PLAN_REL"
 printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/said.sh" \

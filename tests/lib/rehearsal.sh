@@ -3,7 +3,7 @@
 # sitrep card is read in, or the Verify gate of a single-rigor run.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR names the tree under test
 #     . "$(dirname "$0")/lib/rehearsal.sh"          # sources tests/lib/door.sh, and with it tests/lib/world.sh
-#     plan="$(rehearse <state> "$WORLD_ROOT/<name>")"
+#     w="$(world_get rh-<state> rh_world <state>)"   # a suite's copy of <state> at $w/<state>; its plan's path in $w/<state>/plan
 #     bash tests/lib/rehearsal.sh <state> <dir>     # the same into <dir>/<state>, from the command line; kept
 # rehearse <state> <dir> builds the sandbox under <dir> (absent or empty), plays it to <state> and prints the sandbox
 # plan's path. The sandbox is <dir>/project, its config <dir>/config; every command is logged with its exit, seconds and
@@ -12,13 +12,14 @@
 # run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
 # of <dir>/plan-sums. RH_WITHIN=<seconds> bounds each rehearsed ready's wait (300 unset).
 # Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
-#   delivered        the failed-review run with the real release check, carried through publish (the bare remote and
+#   delivered        the failed-review run carried through publish (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
 #   failed-review    the release-waiting run, Step 8, a failing structure review, the branch merged, close-out refused
 #   release-waiting  the release order carried through Steps 5 to 7 to the release approval card
 #   stop-rule        the build landed; a stop-rule decision put: the register holds its decide: ask
 #   clean            the build landed and the release row launched: the register holds no open ask
 #   single-verify    the run at rigor: single carried to the Verify gate
+# The first three hold the close row and declare the real release check; each goes on from the one below it.
 # The sandbox is tests/lib/door.sh's `door_project`; each command runs from its root through `door_run`, and the plugin's
 # scripts, context files and skills are the sandbox's own copies. Each `# by hand:` line names its kind first, one of
 # RH_HAND_KINDS: prose (the person's words), record (an agent's), code, typed (the transcript's typed words and
@@ -589,15 +590,78 @@ PLAN
   _rh_card step3 "$RH_PLAN" && _rh_approve plan && _rh_poker "enter Step 4" current 4
 }
 
+_rh_prev() { case "$1" in failed-review) echo release-waiting ;; delivered) echo failed-review ;; esac; }
+_rh_stages() { [ -z "$(_rh_prev "$1")" ] || _rh_stages "$(_rh_prev "$1")" || return 1; _rh_stage "$1"; }
+_rh_stage() {
+  case "$1" in
+    clean) _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 release-check.test.sh ;;
+    single-verify) _rh_verify ;;
+    stop-rule)
+      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' ;;
+    release-waiting) _rh_release_card ;;
+    failed-review)
+      _rh_reply "the user's reply to the card" && _rh_poker "enter Step 8" current 8 \
+        && _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail \
+        && _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" \
+        && _rh_refused "close-out, refused on the failing review" env HOME="$RH_DIR/home" BIONIC_CLAUDE_HOME="$RH_DIR/home/.claude" \
+          bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run ;;
+    delivered) _rh_replay "$RH_DIR" ;;
+  esac
+}
+
+# rh_world <dir> <state> -> <state> rehearsed into <dir>/<state>, its plan's path in <dir>/<state>/plan: world_get's
+# builder. A state with one before it continues from a copy of that state's world.
+rh_world() {
+  local d="$1/$2" p w
+  export BIONIC_GATE_DIR="$d/gate" BIONIC_VERB_LOG="$d/verbs.log" DOOR_SEEN="$d/door-seen"
+  p="$(_rh_prev "$2")"
+  if [ -n "$p" ]; then
+    w="$(world_get "rh-$p" rh_world "$p")" && rh_world_relocate "$w/$p" "$d" && rm -rf "$w" "$w.log" || return 1
+  fi
+  mkdir -p "$d" && rehearse "$2" "$d" ${p:+--from} > "$d/plan.tmp" && mv "$d/plan.tmp" "$d/plan"
+}
+
+# rh_world_relocate <old> <new> -> door_relocate, then the keys a rehearsal adds moved too: the transcript folder named
+# for its project's path, and the gate's cost records named for its repository's.
+rh_world_relocate() {
+  door_relocate "$1" "$2" && (
+    o="$(cd "$1" && pwd -P)" && n="$(cd "$2" && pwd -P)" && . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/loader.sh" \
+      && bionic_need detect.sh project_slug && bionic_need gate.sh _gate_project || exit 1
+    find "$n" -name .git -type d -prune | while IFS= read -r g; do
+      t="${g%/.git}"; so="$(project_slug "$o${t#"$n"}")" && sn="$(project_slug "$t")" && ko="$(_gate_project "$o${t#"$n"}")" \
+        && kn="$(_gate_project "$t")" || exit 1
+      find "$n" -type d -path "*/projects/$so" -prune | while IFS= read -r p; do mv "$p" "${p%/*}/$sn" || exit 1; done || exit 1
+      { LC_ALL=C /usr/bin/grep -rlF --exclude-dir=.git -- "$so" "$n" 2>/dev/null || :; } | while IFS= read -r f; do
+        WO="$so" WN="$sn" LC_ALL=C perl -0777 -pi -e 's/\Q$ENV{WO}\E/$ENV{WN}/g' "$f" || exit 1
+      done || exit 1
+      find "$n" -type f -path "*/cost/$ko%*" | while IFS= read -r f; do mv "$f" "${f%/*}/$kn%${f##*/"$ko"%}" || exit 1; done
+    done
+  )
+}
+
+# rehearse <state> <dir> [--from]: with --from, <dir> holds the state before <state>, and the rehearsal goes on from it.
 rehearse() {
-  local state="${1:-}" dir="${2:-}" built rigor=double
+  local state="${1:-}" dir="${2:-}" from="${3:-}" built rigor=double DOOR_LIVE_ROW="${DOOR_LIVE_ROW:-}"
   rh_state_known "$state" || { echo "rehearse: no state '$state': delivered, failed-review, release-waiting, stop-rule, clean or single-verify" >&2; return 2; }
-  [ -n "$dir" ] || { echo "rehearse: name a directory" >&2; return 2; }
+  [ -n "$dir" ] && { [ -z "$from" ] || [ "$from" = --from ]; } || { echo "rehearse: name a directory, then --from or nothing" >&2; return 2; }
   mkdir -p "$dir" && dir="$(cd "$dir" && pwd -P)" || return 1
   RH_STATE="$state"; RH_LOG="$dir/rehearsal.log"; RH_DIR="$dir"
   # A rehearsed landing asks the gate, so the world is a quiet machine planted through the readers' pins; callers run
   # rehearse in a subshell so nothing leaks.
   export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
+  # The states a close can follow carry the close row from the start, so each continues from the one before it.
+  case "$state" in release-waiting|failed-review|delivered) DOOR_LIVE_ROW=1 ;; esac
+  if [ -n "$from" ]; then
+    RH_ROOT="$dir/project"; RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"; RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
+    RH_BASE="$(sed -n 's/^base-sha: //p' "$RH_PLAN" 2>/dev/null | head -1)"
+    [ -n "$(_rh_prev "$state")" ] && [ -n "$RH_BASE" ] && [ -s "$RH_LOG" ] \
+      || { echo "rehearse $state: $dir holds no state to go on from" >&2; return 1; }
+    export CLAUDE_CONFIG_DIR="$dir/config"
+    printf '# rehearse %s: goes on from a copy of %s\n' "$state" "$(_rh_prev "$state")" >> "$RH_LOG"
+    _rh_stage "$state" || return 1
+    printf '%s\n' "$RH_PLAN"
+    return 0
+  fi
   : > "$RH_LOG"; : > "$dir/plan-sums"; : > "$dir/copies"; mkdir -p "$dir/logs" || return 1
   [ "$state" != single-verify ] || rigor=single
   built="$(door_project "$dir/project")" || { echo "rehearse $state: door_project failed under $dir" >&2; return 1; }
@@ -608,8 +672,9 @@ rehearse() {
   cp -R "$BIONIC_SCRIPTS_DIR/payload/context" "$RH_ROOT/payload/context" && cp -R "$BIONIC_SCRIPTS_DIR/skills" "$RH_ROOT/skills" \
     && printf 'payload/context/\nskills/\n' >> "$RH_ROOT/.git/info/exclude" \
     || { echo "rehearse $state: the plugin's context files and skills could not be laid beside its scripts" >&2; return 1; }
-  # A project's config is its person's words. The close is judged by the real release check; the other states declare the name scan alone.
-  if [ "$state" = delivered ]; then
+  # A project's config is its person's words. The close and the states it follows are judged by the real release
+  # check; the other states declare the name scan alone.
+  if [ "$DOOR_LIVE_ROW" = 1 ]; then
     printf 'release-check: bash tests/lib/release-check.sh %s\n' "$RH_ROOT-names.list" > "$RH_ROOT/.bionic/config.yaml"
     _rh_hand prose "the project's .bionic/config.yaml, declaring its real release check, tests/lib/release-check.sh"
   else
@@ -623,28 +688,7 @@ rehearse() {
   printf '# the card read\n\nverdict: pass\n' > "$RH_REC/goal-shown.md" \
     && printf '# the asks checked\n\nverdict: fail\n' > "$RH_REC/goal-asks.md" || return 1
   _rh_hand record "the goal records record/wave-x/goal-shown.md (verdict: pass) and record/wave-x/goal-asks.md (verdict: fail)"
-  case "$state" in
-    clean)
-      _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 release-check.test.sh || return 1 ;;
-    single-verify)
-      _rh_verify || return 1 ;;
-    stop-rule)
-      _rh_build_ready || return 1
-      _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' || return 1 ;;
-    release-waiting)
-      _rh_release_card || return 1 ;;
-    failed-review|delivered)
-      _rh_release_card || return 1
-      _rh_reply "the user's reply to the card" || return 1
-      _rh_poker "enter Step 8" current 8 || return 1
-      _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail || return 1
-      _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" || return 1
-      _rh_refused "close-out, refused on the failing review" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" \
-        bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run || return 1
-      if [ "$state" = delivered ]; then
-        _rh_replay "$dir" || return 1
-      fi ;;
-  esac
+  _rh_stages "$state" || return 1
   printf '%s\n' "$RH_PLAN"
 }
 

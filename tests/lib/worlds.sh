@@ -58,7 +58,7 @@ world_relocate() (  # <old> <new>
     top="${g%/.git}"
     set --
     while IFS= read -r w; do
-      case "$w" in "worktree $old"/*) set -- "$@" "$new${w#"worktree $old"}" ;; esac
+      case "$w" in "worktree $old"/*) [ ! -d "$new${w#"worktree $old"}" ] || set -- "$@" "$new${w#"worktree $old"}" ;; esac
     done <<EOF
 $(git -C "$top" worktree list --porcelain 2>/dev/null)
 EOF

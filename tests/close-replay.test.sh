@@ -32,16 +32,15 @@ CR_LOADED=0
 . "$(dirname "$0")/lib/rehearsal.sh" && CR_LOADED=1
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
 
-CR_DIR="$WORLD_ROOT/delivered"; CR_ROOT="$CR_DIR/project"; CR_LOG="$CR_DIR/rehearsal.log"
+CR_DIR=""; CR_ROOT="$CR_DIR/project"; CR_LOG="$CR_DIR/rehearsal.log"
 CR_REC="$CR_ROOT/.bionic/docs/record/wave-x"
 CR_RC=0; CR_PLAN=""
 if [ "$CR_LOADED" = 1 ]; then
-  CR_PLAN="$(DOOR_LIVE_ROW=1 rehearse delivered "$CR_DIR" 2> "$WORLD_ROOT/delivered.err")" || CR_RC=$?
+  CR_DIR="$(world_get rh-delivered rh_world delivered 2> "$WORLD_ROOT/delivered.err")/delivered" && CR_PLAN="$(cat "$CR_DIR/plan")" || CR_RC=1
 else
   CR_RC=127
 fi
-# physical, as the rehearsal and the check record them
-[ -d "$CR_DIR" ] && CR_DIR="$(cd "$CR_DIR" && pwd -P)" && CR_ROOT="$CR_DIR/project" && CR_LOG="$CR_DIR/rehearsal.log" \
+[ -d "$CR_DIR" ] && CR_ROOT="$CR_DIR/project" && CR_LOG="$CR_DIR/rehearsal.log" \
   && CR_REC="$CR_ROOT/.bionic/docs/record/wave-x"
 
 cr_ev_files() { (cd "$CR_REC" 2>/dev/null && for f in *; do case "$f" in *.md) ;; *) [ -f "$f" ] && /usr/bin/grep -qE '^(line|owed|run)/v1[|]' "$f" && printf '%s\n' "$f" ;; esac; done | paste -sd' ' -); }
@@ -318,7 +317,7 @@ if [ -f "$CR_ROOT/.bionic/config.yaml" ] && [ -s "$CR_LOG" ]; then
   expect_eq "RE-1 the config declares the sandbox's release check, the file its repository commits" \
     "bash tests/lib/release-check.sh|tests/lib/release-check.sh" \
     "${RE_CMD% *}|$(git -C "$CR_ROOT" ls-files tests/lib/release-check.sh)"
-  RE_SEEN="$(door_seen | /usr/bin/grep -F "script=$CR_DIR/" | /usr/bin/grep -c '/tests/lib/release-check\.sh$')"
+  RE_SEEN="$(cat "$CR_DIR/door-seen" 2>/dev/null | /usr/bin/grep -F "script=$CR_DIR/" | /usr/bin/grep -c '/tests/lib/release-check\.sh$')"
   expect_eq "RE-2 the sandbox's own copy of the check ran (its sentinel holds a run of it)" "yes" \
     "$([ "${RE_SEEN:-0}" -ge 1 ] && echo yes)"
   RE_LOGS="$(cat "$CR_REC"/release-check-*.log 2>/dev/null | /usr/bin/grep '^command: ')"
@@ -429,11 +428,11 @@ fi
 section "§SINGLE: the single-rigor run reaches the Verify gate, its criterion discharged by the walk"
 # fails-when: the single-rigor state does not build, is not rigor: single at current: 5 with the build's criterion
 # discharged by the walk under the critic's verdict, or the evidence review is registered on another row than the critic's.
-SG_DIR="$WORLD_ROOT/single-verify"; SG_RC=0; SG_PLAN=""
+SG_DIR=""; SG_RC=0; SG_PLAN=""
 if [ "$CR_LOADED" = 1 ]; then
   # planted busy (load 14 on 8 cores): a rehearsed landing's verdict never turns on the load
-  SG_PLAN="$(BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES=14 BIONIC_PROBE_BUSY_CORES_5M=14 \
-    rehearse single-verify "$SG_DIR" 2> "$WORLD_ROOT/single-verify.err")" || SG_RC=$?
+  SG_DIR="$(BIONIC_PROBE_CORES=8 BIONIC_PROBE_BUSY_CORES=14 BIONIC_PROBE_BUSY_CORES_5M=14 \
+    world_get rh-single-verify rh_world single-verify 2> "$WORLD_ROOT/single-verify.err")/single-verify" && SG_PLAN="$(cat "$SG_DIR/plan")" || SG_RC=1
 else
   SG_RC=127
 fi
