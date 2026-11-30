@@ -1,33 +1,22 @@
-# tests/close-out.prelude.sh — THE HALF OF THE CLOSE-OUT SUITE EVERY PART SHARES.
+# tests/close-out.prelude.sh — the half of the close-out suite every part shares.
 #
-# Sourced by each tests/close-out-<n>.test.sh, after tests/lib/assert.sh, regression-fixture.sh and
-# roster-row.sh. It is not a suite: the runner launches `*.test.sh` only. It sits beside the parts rather than
-# under tests/lib/ so the reads index follows it from each part's `source` line, one hop (lib/anchors.sh, the
-# prelude hop), and an edit to it is answered with those suites, not the full run.
+# Sourced by each tests/close-out-<n>.test.sh, after tests/lib/assert.sh, regression-fixture.sh and roster-row.sh. It
+# is not a suite: the runner launches `*.test.sh` only. It sits beside the parts, not under tests/lib/, so the reads
+# index follows it from each part's `source` line in one hop and an edit to it is answered with those suites.
 #
-# WHY PARTS. One close-out suite would outrun the suite bar (lib/line.sh LINE_SUITE_BAR), so it is cut at section
-# boundaries, every section kept whole and in its order.
+# One suite would outrun lib/line.sh LINE_SUITE_BAR, so the parts split it at section boundaries, each section whole
+# and in order. The prelude holds the sandbox and pins, the drivers every section uses, and each helper or constant a
+# later part calls; the fixture builders are tests/lib/close-out-fixture.sh, loaded here. It never holds a fixture: a
+# repository one section builds and a later one reads is not a helper, so those sections share a part (§PARKED builds
+# what §ONE-WRITER reads; both are part 4).
 #
-# WHAT IT HOLDS. The sandbox and the pins, the drivers every section uses, and each helper or constant a section
-# defined that a section in a LATER part calls. The fixture builders are tests/lib/close-out-fixture.sh, loaded here.
+# The suite drives payload/scripts/close-out.sh, the Step 8/9 tail, hermetically: a fixture project under a mktemp
+# sandbox with HOME redirected, never this repository, the real plan or the real archive. The fixture is a real git
+# repository with a real merge and real branches, because two acts are git verdicts (`merge-base --is-ancestor`,
+# `git cherry`) that a stub would get wrong in the safe direction.
 #
-# WHAT IT NEVER HOLDS. A fixture: a repository one section builds and a later one reads is not a helper, so
-# those sections share a part instead (§PARKED builds the repository §ONE-WRITER reads; both are part 4).
-#
-# THE SUITE: payload/scripts/close-out.sh, the Step 8/9 tail performed by one script that attests its own acts. Every
-# section is hermetic against a fixture project under a mktemp sandbox with HOME redirected into it: never this
-# repository, never the real plan, never the real archive.
-#
-# WHY A GIT FIXTURE AND NOT A STUB. Two of the acts are git verdicts — `merge-base
-# --is-ancestor` and `git cherry` — and both are exactly the kind of answer a stub
-# would get subtly wrong in the safe direction (a stub that always says "reachable"
-# turns the act's check into a test of the stub). Every fixture below is a real repository with
-# a real merge and real branches, built by `git init` under the sandbox.
-#
-# THE ENGAGEMENT MARKER IS WIPED BY THE SCRIPT ITSELF (act 3 takes the whole of
-# `.bionic/tmp/`), so every hook drive below arms its own marker for
-# its own session id first. That is the same thing close-out.sh does around its own
-# dry-run, and it is why the dry-run is not silently inert.
+# The script wipes the engagement marker itself (act 3 takes all of `.bionic/tmp/`), so every hook drive arms its own
+# marker for its own session id first, as close-out.sh does around its dry-run.
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
@@ -41,8 +30,8 @@ SCRIPT="$REPO_ROOT/payload/scripts/close-out.sh"
 RUN_LIB="$REPO_ROOT/payload/scripts/lib/run.sh"
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
-# `cd ""` succeeds where it stands, so a mktemp that failed would name the suite's own directory as the sandbox, and
-# the cleanup below would remove it: the sandbox is made, or the suite stops here.
+# `cd ""` succeeds where it stands, so a failed mktemp would name the suite's own directory as the sandbox and the
+# cleanup would remove it: the sandbox is made or the suite stops.
 SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/close-out-test.XXXXXX")" && cd "$d" && pwd -P)" \
   || { echo "close-out.prelude.sh: no sandbox under ${TMPDIR:-/tmp}" >&2; exit 1; }
 # TS_LIVE_PIDS -> `own_pid` records of what a section starts; the EXIT trap ends them, nothing waits on them.
@@ -58,14 +47,12 @@ trap cleanup EXIT
 SB_HOME="$SANDBOX/home"
 mkdir -p "$SB_HOME/.claude"
 
-# Every fixture commit is made by this identity, so a redirected HOME with no
-# ~/.gitconfig cannot make `git commit` fail for a reason this suite is not about.
+# Every fixture commit is made by this identity, so a redirected HOME with no ~/.gitconfig cannot fail `git commit`.
 export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
 export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
 
-# contains <haystack> <needle> -> yes|no. A function, not a `case` inside a command
-# substitution — bash 3.2 mis-parses that shape and truncates at the first `)`
-# (tests/archive.test.sh carries the same note).
+# contains <haystack> <needle> -> yes|no. A function, not a `case` inside a command substitution: bash 3.2
+# mis-parses that and truncates at the first `)`.
 contains() {
   case "$1" in
     *"$2"*) printf 'yes' ;;
@@ -90,10 +77,8 @@ add_unreached_branch() {
   )
 }
 
-# add_foreign_unreached_branch <project> -> plants `wt/07-z`, a DIFFERENT wave's writer,
-# carrying one commit `main` never took. The census scoped to `wt/01-*` (this fixture's
-# own wave number) must never see it: not refused on, not deleted. Built off `main`
-# rather than `wave/01-fixture`, the shape of a foreign wave's leftover worktree.
+# add_foreign_unreached_branch <project> -> plants `wt/07-z`, a DIFFERENT wave's writer, built off `main`, with one
+# commit `main` never took; the census scoped to `wt/01-*` must never see it: not refused on, not deleted.
 add_foreign_unreached_branch() {
   (
     in_fixture "$1" || exit 1
@@ -104,15 +89,10 @@ add_foreign_unreached_branch() {
   )
 }
 
-# mk_census_fixture <name> <working-branch> <tasks-rows> -> a minimal project good
-# enough for close-out.sh's preflight and `check`'s census line only:
-# a real git repo (one commit, nothing to merge), a `.bionic/config.yaml`
-# whose archive-root matches the plan's own so `archive_binding_check` stays silent,
-# and a plan carrying the given `working-branch:` verbatim (any shape — the census no
-# longer derives anything from it) plus the given `## Tasks` table rows. Section 0's
-# register tests never call `run`, so this skips mk_fixture's merge/epic/tmp machinery
-# entirely; it exists to prove the census is a pure function of the table, independent
-# of everything mk_fixture also happens to set up.
+# mk_census_fixture <name> <working-branch> <tasks-rows> -> a minimal project for close-out.sh's preflight and
+# `check`'s census line: a real git repo (one commit), a `.bionic/config.yaml` whose archive-root matches the plan's
+# so `archive_binding_check` stays silent, and a plan carrying the working branch verbatim plus the given `## Tasks`
+# rows. Without mk_fixture's merge/epic/tmp machinery, so the census is shown to be a pure function of the table.
 mk_census_fixture() {
   local name="$1" working="$2" rows="$3"
   local p="$SANDBOX/$name"
@@ -205,10 +185,8 @@ mk_census_branch() {
   fixture_git "$1" branch "$2" >/dev/null 2>&1
 }
 
-# mk_census_fixture_nowt <name> <working-branch> <tasks-rows> -> like mk_census_fixture,
-# but the `## Tasks` header carries NO `worktree` column at all (10 cells, not 11) — an
-# older plan's shape. `units_has_column <plan> worktree` reads false against this table,
-# which is the fork `wt_unreached` reads.
+# mk_census_fixture_nowt <name> <working-branch> <tasks-rows> -> like mk_census_fixture with NO `worktree` column (10
+# cells, not 11): `units_has_column <plan> worktree` reads false, the fork `wt_unreached` reads.
 mk_census_fixture_nowt() { CO_NOWT=1 mk_census_fixture "$@"; }
 
 PLAN_REL=".bionic/docs/plans/epic-fx/wave-01-fixture.plan.md"
@@ -243,20 +221,14 @@ release_approved() {
 
 CO_OUT=""
 CO_RC=0
-# run_close <project> <verb> -> sets CO_OUT (stdout+stderr merged) and CO_RC. The status
-# is taken from a file-redirected call rather than a command substitution, because a
-# substitution's subshell cannot hand a variable back.
+# run_close <project> <verb> -> sets CO_OUT (stdout+stderr merged) and CO_RC; the status is taken from a
+# file-redirected call because a substitution's subshell cannot hand a variable back.
 run_close() {
   local proj="$1" verb="$2" f="$SANDBOX/co-out"
-  # BIONIC_PLUGIN_ROOT is pinned to THIS checkout's payload, so the script's own
-  # `plugin_root` (and therefore the hook it dry-runs and the version it attests) is the
-  # copy under test rather than whatever the CLI happens to have installed on the machine
-  # running the suite. BIONIC_CLAUDE_HOME (close-out.sh sources lib/patrol.sh, whose
-  # liveness reads land under claude_home()) is pinned the same way and for the
-  # same reason `tests/session-sweep.test.sh`'s `poke()` pins it rather than trusting
-  # HOME alone — claude_home()'s own override chain reads CLAUDE_CONFIG_DIR BEFORE HOME,
-  # and this suite's own session (this very shell) has that set, so HOME redirection on
-  # its own is not hermetic against the real machine's live sessions.
+  # BIONIC_PLUGIN_ROOT is pinned to THIS checkout's payload, so `plugin_root` (the hook the script dry-runs, the
+  # version it attests) is the copy under test. BIONIC_CLAUDE_HOME (lib/patrol.sh's liveness reads land under
+  # claude_home()) is pinned too: claude_home() reads CLAUDE_CONFIG_DIR BEFORE HOME and this suite's own session sets
+  # it, so HOME alone is not hermetic against the real machine's live sessions.
   ( in_fixture "$proj" || exit 9
     HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" \
       BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
@@ -271,12 +243,10 @@ tmp_file_exists() {
   if [ -f "$1/.bionic/tmp/$2-$3.state" ]; then printf 'yes'; else printf 'no'; fi
 }
 
-# gate_rc <project> -> the real hooks/bash-walls.sh verdict on a `git commit` payload,
-# driven exactly the way tests/canonical-sdlc-evidence-gate.test.sh drives it: env
-# session id agreeing with the payload's, an engagement marker bound to the project's plan
-# for that id through tests/lib/bound-marker.sh (an empty marker is no binding, and the wall
-# then resolves the newest plan and judges nothing against this one), CLAUDE_PROJECT_DIR
-# empty, cwd pinned to the project.
+# gate_rc <project> -> the real hooks/bash-walls.sh verdict on a `git commit` payload, driven as
+# tests/canonical-sdlc-evidence-gate.test.sh drives it: env session id agreeing with the payload's, an engagement
+# marker bound to the project's plan through tests/lib/bound-marker.sh (an empty marker is no binding),
+# CLAUDE_PROJECT_DIR empty, cwd pinned to the project.
 gate_rc() {
   local proj="$1"
   local sid="closeout-suite-1"
@@ -304,15 +274,13 @@ tmp_entries() {
   find "$1/.bionic/tmp" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' '
 }
 
-# sha_of <file> -> a checksum, or `absent`. cksum, not sha1sum: this tree runs on macOS
-# where sha1sum is not installed, and any stable digest answers "did this change".
+# sha_of <file> -> a checksum, or `absent`; cksum, because macOS has no sha1sum.
 sha_of() {
   if [ -f "$1" ]; then cksum < "$1" | tr -d ' '; else printf 'absent'; fi
 }
 
-# sc_strip <continuation> -> the file without its `## Scorecard` section: close-out adds that section to a
-# continuation that exists, so a row about the rest of the file reads it with the section taken out, and the section is
-# asserted on its own (§SCORECARD)
+# sc_strip <continuation> -> the file without its `## Scorecard` section, which close-out adds to a continuation that
+# exists; the section is asserted on its own (§SCORECARD).
 sc_strip() { awk '/^## / { s = ($0 == "## Scorecard") } !s' "$1"; }
 
 # branch_exists <project> <branch> -> yes|no
@@ -382,8 +350,8 @@ adr_cell() {
 # after `walk:` ("-" inserts nothing).
 set_plan_keys() {
   local p="$1/$PLAN_REL" extra="" drop=""
-  # A KEY GIVEN REPLACES THE ONE THE FIXTURE CARRIES (the plan builder says `adrs: none`,
-  # because close-out refuses to write an epic row from a plan that says nothing).
+  # A key given replaces the one the fixture carries (the plan builder says `adrs: none`, because close-out refuses an
+  # epic row from a plan that says nothing).
   [ "$2" = "-" ] || { extra="${extra}$2"$'\n'; drop="${drop}spec "; }
   [ "$3" = "-" ] || { extra="${extra}$3"$'\n'; drop="${drop}adrs "; }
   EXTRA="$extra" DROP="$drop" awk '
