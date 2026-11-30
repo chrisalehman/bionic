@@ -117,7 +117,7 @@ bionic_context() {
   BIONIC_CWD=""
   if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "${CLAUDE_PROJECT_DIR:-}" ]; then
     # Called, not substituted, so the walk's BIONIC_WORKTREE stays in this shell.
-    project_root_candidates "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1
+    _bionic_walk "$CLAUDE_PROJECT_DIR"
     _cands="${_BIONIC_ROOT_REPORT%$'\n'}"
     _last="${_cands##*$'\n'}"
     case "$_last" in
@@ -139,7 +139,7 @@ bionic_context() {
   if [ -n "$_root" ]; then
     BIONIC_ROOT="$_root"
   else
-    project_root "$BIONIC_CWD" >/dev/null 2>&1
+    _bionic_walk "$BIONIC_CWD"
     BIONIC_ROOT="$_BIONIC_ROOT_ANSWER"
   fi
   [ -n "$BIONIC_ROOT" ] || return 1
@@ -178,6 +178,19 @@ bionic_context() {
   return 0
 }
 
+# _bionic_walk <dir> -> lib/root.sh's walk of <dir>; the last directory's walk is kept and copied back, since the
+# engaged test and bionic_context walk the same directory and each walk forks git.
+_bionic_walk() {
+  if [ "$1" = "${_BIONIC_WALK_DIR-}" ]; then
+    _BIONIC_ROOT_REPORT="$_BIONIC_WALK_REPORT"; _BIONIC_ROOT_ANSWER="$_BIONIC_WALK_ANSWER"
+    BIONIC_WORKTREE="$_BIONIC_WALK_WT"; _BIONIC_ROOT_GIT="$_BIONIC_WALK_GIT"
+    return 0
+  fi
+  project_root "$1" >/dev/null 2>&1
+  _BIONIC_WALK_DIR="$1"; _BIONIC_WALK_REPORT="$_BIONIC_ROOT_REPORT"; _BIONIC_WALK_ANSWER="$_BIONIC_ROOT_ANSWER"
+  _BIONIC_WALK_WT="${BIONIC_WORKTREE:-}"; _BIONIC_WALK_GIT="${_BIONIC_ROOT_GIT:-}"
+}
+
 # bionic_engaged_raw -> 0 when the session named by CLAUDE_CODE_SESSION_ID, else by the raw payload, is engaged in
 # the first of CLAUDE_PROJECT_DIR, the payload's cwd and $PWD that lies in a project. Reads with builtins and a file
 # test alone, so it answers with no jq and with a payload that is not JSON.
@@ -189,7 +202,7 @@ bionic_engaged_raw() {
   for _d in "${CLAUDE_PROJECT_DIR:-}" "$_cwd" "$PWD"; do
     [ -n "$_d" ] && [ -d "$_d" ] || continue
     case "$_seen" in *$'\n'"$_d"$'\n'*) continue ;; esac; _seen="$_seen$_d"$'\n'
-    project_root "$_d" >/dev/null 2>&1
+    _bionic_walk "$_d"
     case "$_BIONIC_ROOT_REPORT" in *$'\t'chosen$'\n') break ;; esac
   done
   engaged_session "${_BIONIC_ROOT_ANSWER:-}" "$_sid"
