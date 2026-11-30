@@ -7,20 +7,19 @@
 # The walls are independent: their order decides only how a refusal reads.
 # The command is read before the library, so a broken install still admits its repairs.
 # FAIL-CLOSED: without the library every command but the four repairs is refused, since
-# protect-main guards a push in every project. `BIONIC_LIB_WANT` is what the closed walls
-# need; a library only an advisory wall needs is loaded by that wall (`wall_libs`).
+# protect-main guards a push in every project. Nothing to read (no input, not JSON, no jq)
+# refuses an engaged session only. `BIONIC_LIB_WANT` is what the closed walls need; a
+# library only an advisory wall needs is loaded by that wall (`wall_libs`).
 #
 # [WALL: tests/bash-walls.test.sh]
 
 set -uo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
-
 # Read in the shell, trailing line ends cut as `$(cat)` would.
 IFS= read -r -d '' BIONIC_INPUT || :
 BIONIC_INPUT="${BIONIC_INPUT%"${BIONIC_INPUT##*[!$'\n']}"}"
-[ -n "$BIONIC_INPUT" ] || exit 0
-COMMAND=$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
+BW_NOTHING=""; [ -n "$BIONIC_INPUT" ] || BW_NOTHING=1
+COMMAND=$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || BW_NOTHING=1
 
 # ---------- the library ----------
 BIONIC_LIB_WANT="context.sh fold.sh git-argv.sh refuse.sh root.sh run.sh session.sh units.sh walls.sh"
@@ -33,6 +32,8 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
   loader_fail_closed() { set -- "$1"; [ "${#1}" -le 25 ] || set -- "${1:0:24}…"; echo "bionic: load refused — $1 cannot load the bionic library (run /bionic:doctor)" >&2; exit 2; }
 fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then
+  # No input or no jq: no repair can be read, nor engagement.
+  [ -n "$BIONIC_INPUT" ] && command -v jq >/dev/null 2>&1 || exit 0
   # The four repairs pass only as whole strings, so a chained command is refused.
   _bw_root="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd -P)" || _bw_root="$(dirname "$0")/.."
   case "$COMMAND" in
@@ -59,6 +60,8 @@ fi
 . "$BIONIC_LIB/fold.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/walls.sh"
+
+[ -z "$BW_NOTHING" ] || { bionic_nothing_to_read bash-walls; exit $?; }
 
 # Adopts BIONIC_INPUT, since stdin is spent.
 bionic_context 2>/dev/null || exit 0
