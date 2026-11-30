@@ -1,17 +1,13 @@
 #!/bin/bash
 # tests/doctor-fleet.test.sh — doctor's RESOURCES section and the three run-scoped rows.
 #
-#   RESOURCES. The live probe, and per live session holding a preflight attestation in this project, the budget
-#   that session dispatches under. A version-1 attestation prints as "no budget recorded", never as zeroes.
-#   THE ACTIVE RUN. Doctor prints what `active_run` sees (the plan, its step, how long since it was touched), so a
-#   person can tell a machine whose walls are armed from one whose walls are inert.
-#   PREDECESSOR ROSTERS. A `/clear` leaves the previous roster on disk with rows nobody will close; doctor lists
-#   them, counting through lib/patrol.sh's `patrol_roster_state`, never the tick's adopt verb.
-#   LEGACY .bionic SYMLINKS. `<wt>/.bionic -> <main>/.bionic` was once planted by spawn-worktree.sh; lib/root.sh now
-#   steps over such a link, so one left on disk is a silent second path to the same state. Doctor lists them.
+#   RESOURCES. The live probe, and per live session with a preflight attestation in this project its dispatch budget;
+#   a version-1 attestation prints "no budget recorded", never zeroes.
+#   THE ACTIVE RUN. The plan, its step and its age as `active_run` sees them.
+#   PREDECESSOR ROSTERS. Rosters a `/clear` left with rows nobody will close, counted through `patrol_roster_state`.
+#   LEGACY .bionic SYMLINKS. `<wt>/.bionic -> <main>/.bionic` links, which lib/root.sh now steps over.
 #
-# Hermetic: doctor runs with its cwd inside a fixture project holding its own `.bionic/`. The "live" sessions are
-# session files naming THIS test's own pid, alive by construction.
+# Hermetic: doctor runs inside a fixture project with its own `.bionic/`; the "live" sessions name THIS test's own pid.
 #
 # Usage: bash tests/doctor-fleet.test.sh
 
@@ -38,7 +34,6 @@ mkdir -p "${PROJ}/.bionic/tmp" "${PROJ}/.bionic/docs/plans/w"
 FIXTURE_RC="${TMP}/dot.zshrc"
 : > "$FIXTURE_RC"
 
-# The sessions are live because their pid is this process: a fabricated pid would be dropped by `patrol_live_sessions`.
 LIVE_PID=$$
 SID_V2="aaaaaaaa-1111-2222-3333-444444444444"
 SID_V1="bbbbbbbb-5555-6666-7777-888888888888"
@@ -70,14 +65,10 @@ write_attestation_v1() {  # <session-id>
   } > "${PROJ}/.bionic/tmp/preflight-$1.state"
 }
 
-# ─── The bin dir: real tools doctor legitimately needs, and nothing else
-#
-# PATH is replaced: doctor's THIRD PARTY table asks the machine's package managers (`brew`, `npm ls -g`, `npx`,
-# `pnpm store path`, `uv tool list`) outside `BIONIC_DOCTOR_PROBE_SECONDS`, which took 32 seconds a run with the full
-# PATH. Nothing here asserts a dependency row, so the fixture is a machine with base tools only. It also owns the
-# set doctor asks `command -v` about (six `brew-dep` rows live under /opt/homebrew; with the CLI off PATH four
-# `mcp-server` rows turn `unknown`): every program doctor RUNS is symlinked from the real one, every program it only
-# ASKS ABOUT is an inert stub answering `--version`, and `claude` is present or absent because this file says so.
+# The bin dir: PATH is replaced because doctor's THIRD PARTY table asks the machine's package managers outside
+# `BIONIC_DOCTOR_PROBE_SECONDS` (32 seconds a run on the full PATH), and the rows asserted must not depend on what the
+# machine has installed. Every program doctor RUNS is symlinked from the real one, every one it only ASKS ABOUT is an
+# inert stub answering `--version`, and `claude` is present or absent because this file says so.
 _TOOLS_REAL="bash sh env cat grep sed awk mkdir rm cp mv chmod stat readlink ls tr head tail
 sort uniq wc cut jq mktemp find xargs shasum uname date touch diff cmp printf true false
 sleep dirname basename realpath id ps df sysctl vm_stat git strings cksum"
@@ -94,8 +85,8 @@ make_tool_dir() {  # <dir> <claude: yes|no> -> prints the reals it could NOT fin
     printf '#!/bin/sh\ncase "$1" in --version) echo 1.0.0 ;; esac\nexit 0\n' > "${d}/${t}"
     chmod +x "${d}/${t}"
   done
-    # A CLI that answers "no such thing" to `claude mcp get <name>`, as a real CLI does with no MCP server
-    # registered: present-and-negative and absent are different renders, and this suite's AC-7 pair tells them apart.
+        # A CLI that answers "no such thing" to `claude mcp get <name>`: present-and-negative and absent render differently
+        # (the AC-7 pair).
   if [ "$want" = yes ]; then
     printf '#!/bin/sh\nexit 1\n' > "${d}/claude"; chmod +x "${d}/claude"
   else
@@ -124,8 +115,7 @@ run_doctor_no_claude() {  # the same machine with the CLI off PATH (AC-7)
       bash "$DOCTOR_SH" < /dev/null 2>&1 )
 }
 
-# doctor_section <output> <SECTION NAME> -> the lines under that heading in doctor's own rendered output. An output
-# EXTRACTOR, not the framework's section() banner.
+# doctor_section <output> <SECTION NAME> -> the lines under that heading in doctor's rendered output.
 doctor_section() {
   printf '%s\n' "$1" | awk -v h="$2" '
     $0 == h { on = 1; next }
@@ -171,7 +161,6 @@ expect_no_match "8: and no fabricated writers count rides it" \
 
 section "Section 4: the active-run row"
 
-# A run the `active_run` predicate calls OPEN: a page at version 15 whose run's log stands at a step below 9.
 cat > "${PROJ}/.bionic/docs/plans/w/wave.plan.md" <<'PLAN'
 ---
 canonical_sdlc_version: 15
@@ -190,16 +179,12 @@ expect_match "10: and the step it is on" "*active run*current: 4*" "$OUT4"
 printf 'run/v1|ev=step|n=5|at=2026-11-02T00:00:00Z\n' >> "${PROJ}/.bionic/docs/record/wave/run.log"
 expect_match "10b: a later step the run's log appends is the step it is on" "*active run*current: 5*" "$(run_doctor)"
 
-# Closed: the log's step 9. `active_run` refuses, and the row follows it rather than report a run nobody is in.
 printf 'run/v1|ev=step|n=9|at=2026-11-03T00:00:00Z\n' >> "${PROJ}/.bionic/docs/record/wave/run.log"
 
 OUT5="$(run_doctor)"
 expect_match "11: a closed run reads as no active run" "*active run*none*" "$OUT5"
 expect_no_match "12: and does not quote a step" "*active run*current: 9*" "$OUT5"
 
-# The permission-answers row: the hook's off switch (`on`/`off`) and the path `answers_path` returns for this root.
-# Doctor reads and creates nothing, so a missing `.bionic/config.yaml`, a missing log directory and an unset HOME
-# are all rows, not errors.
 _pa_row() { printf '%s\n' "$1" | grep -m1 'permission answers'; }
 _pa_expect_path="$( cd "$PROJ" && . "${PAYLOAD}/scripts/lib/root.sh" \
                       && HOME="$TMP" answers_path "$(project_root "$PWD")" )"
@@ -243,17 +228,11 @@ expect_no_match "12n: and prints no path" "*logs/*" "$PA_ROW"
 
 section "Section 5: predecessor rosters with open rows"
 
-# A roster of a session that is NOT live: three dispatches, one swept closed by the landing gate, one never answered
-# for, one answered with a FAILED contract.
-#
-# The markers are the originator's exact shape (hooks/landing-gate.sh: `landing-swept/v1|at=…|session=…|name=…|
-# agent_id=…|state=…`): `patrol_roster_state` closes by the `state=MET` field. W-ALPHA is closed by a sweeper ledger
-# ack stamped after its launch (`roster_open_names`, the predicate every wall shares), so the rows carry a real
-# launch stamp.
-#
-# The UNMET row is the discriminator: with one closed, one unanswered and one UNMET the count is 2, where a reader
-# that ignored the close would say 3 and one that closed on any marker would say 1. This is the predecessor path
-# (doctor's `_run_add`), not the live PATROL block doctor-patrol.test.sh covers.
+# A roster of a session that is NOT live: three dispatches, one closed by a sweeper ledger ack after its launch
+# (`roster_open_names`), one never answered for, one answered with a FAILED contract. The `landing-swept/v1` markers are
+# the originator's exact shape (hooks/landing-gate.sh): `patrol_roster_state` closes by the `state=MET` field. The UNMET
+# row discriminates: the count is 2, where a reader ignoring the close would say 3 and one closing on any marker 1. This
+# is the predecessor path (`_run_add`), not the live PATROL block of doctor-patrol.test.sh.
 {
   roster_header
   roster_row_fixture status=intended session="$GONE_SID" name=W-ALPHA agent_id= launched_at=2026-09-02T00:00:00Z
@@ -275,8 +254,7 @@ expect_match "13: the predecessor roster is listed by its short id" \
   "*predecessor*${GONE_SID%%-*}*" "$OUT6"
 expect_match "14 (T17: was '…the MET row is not among them'): with the count of rows nobody closed — the acked row is not among them" \
   "*predecessor*2 open*" "$OUT6"
-# The paired half: a MET marker records a landing, not an agent gone, so flipping W-GAMMA to MET leaves the count at
-# 2 and acking it takes it to 1; otherwise "2 open" fits a reader that stopped closing rows altogether.
+# A MET marker records a landing, not an agent gone: flipping W-GAMMA to MET leaves 2 open and acking it takes it to 1.
 sed 's/|name=W-GAMMA|agent_id=a001|state=UNMET$/|name=W-GAMMA|agent_id=a001|state=MET/' \
   "${PROJ}/.bionic/tmp/roster-${GONE_SID}.state" > "${PROJ}/.bionic/tmp/roster.met" \
   && mv "${PROJ}/.bionic/tmp/roster.met" "${PROJ}/.bionic/tmp/roster-${GONE_SID}.state"
@@ -287,22 +265,18 @@ fleet_ack W-GAMMA
 OUT6C="$(run_doctor)"
 expect_match "14c …and an ack after its launch closes it (14 discriminates)" \
   "*predecessor*1 open row*" "$OUT6C"
-# Restored to the two-open state: the marker back to UNMET, W-GAMMA's ack off the ledger.
 sed 's/|name=W-GAMMA|agent_id=a001|state=MET$/|name=W-GAMMA|agent_id=a001|state=UNMET/' \
   "${PROJ}/.bionic/tmp/roster-${GONE_SID}.state" > "${PROJ}/.bionic/tmp/roster.unmet" \
   && mv "${PROJ}/.bionic/tmp/roster.unmet" "${PROJ}/.bionic/tmp/roster-${GONE_SID}.state"
 grep -v '|name=W-GAMMA|' "$GONE_LEDGER" > "$GONE_LEDGER.tmp" && mv "$GONE_LEDGER.tmp" "$GONE_LEDGER"
-# Matched per line: a whole-output glob would span from the predecessor row down to RESOURCES, where a live
-# session's short id legitimately appears.
 PRED_LINES="$(printf '%s\n' "$OUT6" | awk '/predecessor/')"
 expect_no_match "15: a LIVE session's roster is not called a predecessor" \
   "*${SID_V2%%-*}*" "$PRED_LINES"
 
 section "Section 6: legacy .bionic symlinks under .worktrees/ (narrowed AC-11/AC-7.1, A-orch-24)"
 
-# `alpha` resolves somewhere else (a mis-pointed link, the legacy shape). `beta` is a real directory. `gamma`
-# resolves to THIS project's own `.bionic`, which `spawn-worktree.sh create` plants on purpose, so it must not be
-# reported: `worktree_legacy_links` (lib/worktree.sh) is the one predicate deciding this.
+# `alpha` resolves elsewhere and `beta` is a real directory; `gamma` resolves to THIS project's own `.bionic` (planted
+# by `spawn-worktree.sh create`) and must not be reported: `worktree_legacy_links` decides.
 mkdir -p "${PROJ}/.worktrees/alpha" "${PROJ}/.worktrees/beta" "${PROJ}/.worktrees/gamma"
 mkdir -p "${PROJ}/elsewhere/.bionic"
 ln -s "${PROJ}/elsewhere/.bionic" "${PROJ}/.worktrees/alpha/.bionic"
@@ -319,14 +293,12 @@ expect_match "18: and the row carries a repair" "*legacy .bionic symlink*1*" "$O
 
 section "Section 6b: the attestation set is THIS PROJECT's, not the machine's"
 
-# Doctor must not say "none has taken an attestation in this project" when `<proj>/.bionic/tmp/preflight-<sid>.state`
-# is on disk. A `/clear` re-keys the session, so the one that took the attestation is routinely gone; the set read is
-# the files, `${root}/.bionic/tmp/preflight-*.state`, bounded to this project by path, whether or not the writer runs.
+# Doctor must not say "none has taken an attestation in this project" with `<proj>/.bionic/tmp/preflight-<sid>.state` on
+# disk: a `/clear` re-keys the session, so the set read is the files, bounded to this project, whether or not the writer runs.
 
 GONE_ATT_SID="dddddddd-3333-4444-5555-666677778888"
 write_attestation_v2 "$GONE_ATT_SID"   # …and NO session file: its writer is gone
 
-# A second project on the same machine, with its own attestation, which must not reach this page.
 OTHER="${TMP}/other-proj"
 mkdir -p "${OTHER}/.bionic/tmp"
 OTHER_SID="eeeeeeee-3333-4444-5555-666677778888"
@@ -345,10 +317,8 @@ jq -nc --arg sid "$OTHER_SID" --arg cwd "$OTHER" --argjson pid "$LIVE_PID" \
 OUT6B="$(run_doctor)"
 RES6B="$(doctor_section "$OUT6B" "RESOURCES")"
 
-# A record of THIS project is not dropped the instant its writer exits. A session whose owner is gone is one line in
-# PATROL naming its leftover files, with the verb that clears them, so a file is reported once, not once per
-# section, and its budget is not rendered as a current one. Both halves are asserted: the first catches a page that
-# prints everything twice, the second one that dropped the file silently.
+# A record of THIS project is not dropped when its writer exits: one PATROL line names the leftover files and the verb
+# that clears them, once, and the budget is not shown as current. Both halves are asserted (not twice, not silently).
 expect_match "18b: an attestation whose writer has exited is still this project's record" \
   "*predecessor ${GONE_ATT_SID%%-*}*" "$OUT6B"
 expect_no_match "18b2: …and its stale budget no longer renders as a live one" \
@@ -359,8 +329,6 @@ expect_no_match "18d: nor its budget numbers" "*writers=99*" "$RES6B"
 expect_no_match "18e: and the page does not claim the project has no attestation" \
   "*none has taken an attestation*" "$RES6B"
 
-# The positive the fallback line is true for: a project holding no attestation file, with the same live sessions
-# on the machine.
 BARE="${TMP}/bare-proj"
 mkdir -p "${BARE}/.bionic/tmp"
 OUT6C="$( cd "$BARE" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" \
@@ -368,8 +336,6 @@ OUT6C="$( cd "$BARE" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC" \
   BIONIC_DOCTOR_PROBE_SECONDS=15 bash "$DOCTOR_SH" < /dev/null 2>&1 )"
 RES6C="$(doctor_section "$OUT6C" "RESOURCES")"
 
-# A project holding attestations whose sessions are all gone: the fallback must not say none was taken over a
-# directory holding two.
 DEADONLY="${TMP}/deadonly-proj"
 mkdir -p "${DEADONLY}/.bionic/tmp"
 for _dsid in "aaaa1111-9999-4444-5555-666677778888" "bbbb2222-9999-4444-5555-666677778888"; do
@@ -388,16 +354,15 @@ OUT6D="$( cd "$DEADONLY" && HOME="$TMP" PATH="$BIN" BIONIC_SHELL_RC="$FIXTURE_RC
 RES6D="$(doctor_section "$OUT6D" "RESOURCES")"
 expect_no_match "18i: …and still does not render their budgets as live capacity" \
   "*writers=77*" "$RES6D"
-# The page names the verb only when the auto-sweep of hooks/session-start.sh itself failed, a fact this fixture
-# never plants (doctor-patrol.test.sh §16 and doctor-reads.test.sh §19 hold the marker-present case).
+# The verb is named only when the auto-sweep of hooks/session-start.sh failed (doctor-patrol.test.sh §16 and
+# doctor-reads.test.sh §19 hold that case).
 expect_absent "18j: …and the page names no verb without a failure marker to justify one" \
   "session-poker.sh sweep" "$OUT6D"
 
 section "Section 8: the claude CLI absent, and present, on one fixture (AC-7)"
 
-# `claude` is the one program on the fixture's PATH whose presence changes this page: with the CLI gone the four
-# `mcp-server` rows turn from a plain absence into an UNKNOWN with a cause. Both halves are asserted: the absent
-# render, and the present one that proves the absent assertion is not matching everything.
+# `claude` is the one program whose presence changes this page: with it gone the four `mcp-server` rows turn into an
+# UNKNOWN with a cause. The present render proves the absent assertion is not matching everything.
 OUT_NOCLI="$(run_doctor_no_claude)"
 OUT_WITHCLI="$(run_doctor)"
 
