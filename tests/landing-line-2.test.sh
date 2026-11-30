@@ -635,7 +635,7 @@ printf '80\n' > "$CLAUDE_CONFIG_DIR/bionic/share"
 world_machine 8 8192 40 0.5
 
 section "§STALL: a ready said again while the line carries the entry keeps its none count, so the stall fires"
-ll_stall_world() {
+ll_stall_repo() {
   local r
   r="$(ll_world)" || return 1
   ll_launch "$r" T1 c
@@ -650,7 +650,7 @@ SUITE
   printf '%s' "$r"
 }
 ll_ready_again() { ( cd "$1/.worktrees/$2" && bash "$SPAWN" ready 2>&1 ) | head -1 | cut -d' ' -f1-2; }
-RS="$(ll_stall_world st)"
+RS="$(ll_stall_repo st)"
 ll_verb_bg "$RS" T1 "$WORLD_ROOT/st.out"; ST_BG=$!
 ll_wait_lines "$LL_SIG/st.runs" 1; touch "$LL_SIG/st.go.1"
 expect_true "(st1-pre) the first run ended with no verdict and the second started" ll_wait_lines "$LL_SIG/st.runs" 2 300
@@ -663,7 +663,7 @@ expect_eq "(st1) two runs with no end line and a ready said between them: STALLE
 expect_eq "(st1) …two runs, both none, no third" "2 none none" "$(ll_lines "$LL_SIG/st.runs") $(ll_results "$RS" T1 "$KS")"
 expect_eq "(st1) …the stall names the two runs' logs" "STALLED T1 ${LS1},${LS2} — neither log holds the end line ready reads: \"c.test.sh: <p>/<t> passed, <f> failed\"" \
   "$(grep '^STALLED ' "$WORLD_ROOT/st.out" 2>/dev/null)"
-RSM="$(ll_stall_world stm)"
+RSM="$(ll_stall_repo stm)"
 anchor fn payload/scripts/lib/line.sh 'e == "stalled"' _line_none_logs 'e == "ready"'
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_none_logs ll_drive "$RSM" T1 "$WORLD_ROOT/stm.out"; STM_BG=$!
 ll_wait_lines "$LL_SIG/stm.runs" 1; touch "$LL_SIG/stm.go.1"
