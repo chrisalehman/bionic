@@ -2,7 +2,8 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Nothing here reads a clock.
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE and §TURN-END read a clock: a wall
+# slowed past its own deadline refuses before the platform's limit, and a turn end refused for time is refused once.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -443,5 +444,67 @@ done
 echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)): $PA_NS commands at $(meta pa) bytes, $PA_NL at $(meta pa-l)"
 expect_true "permission-answer [/bin/bash]: the tracer counted the carrier (${PA_NS:-0} commands)" test "${PA_NS:-0}" -gt 0
 expect_eq "permission-answer [/bin/bash]: the carrier answers in as many commands at 64 KB as at 16 KB" "$PA_NS" "$PA_NL"
+
+section "DEADLINE — a wall slowed past its own deadline refuses before the platform's limit and says to run again"
+# fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh, hooks/canonical-sdlc-governing-skill.sh or
+# hooks/stop.sh, so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when
+# judged in time, so DL-1's refusal proves nothing (DL-0).
+# The slow seam is an awk first on PATH that waits 0.25 s a call: every wall reads with awk after it arms.
+HT_SLOW="$SANDBOX/slow"; mkdir -p "$HT_SLOW"
+printf '#!/bin/bash\nsleep 0.25\nexec %s "$@"\n' "$(command -v awk)" > "$HT_SLOW/awk"; chmod +x "$HT_SLOW/awk"
+HT_SECS=""
+ht_late() {  # <hook> <stdin-file> <cwd> [slow] -> HT_RC, HT_ERR, HT_SECS; slow runs it under the seam with a 1 s deadline
+  local t0; t0=$(date +%s)
+  if [ -n "${4:-}" ]; then PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
+  HT_SECS=$(( $(date +%s) - t0 ))
+}
+ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
+R_DLW="$(mk_repo dl-wall)"; R_DLG="$(mk_repo dl-guard)"; R_DLS="$(mk_repo dl-stop)"
+bound_marker "$R_DLS" "$SID" "$(plan_fixture --current 5 "$R_DLS/.bionic/docs/plans/epic-01-demo/wave-01-s.plan.md" wave)"
+DL_PLAN_SRC="$(plan_fixture --current 3 "$SANDBOX/dl-plan/plans/epic-01-demo/wave-02-g.plan.md" task)"
+jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
+  tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
+jq -nc --arg s "$SID" --arg d "$R_DLG" --rawfile c "$DL_PLAN_SRC" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",
+  tool_name:"Write",tool_input:{file_path:"\($d)/.bionic/docs/plans/epic-01-demo/wave-02-g.plan.md",content:$c}}' > "$SANDBOX/in/dl-guard.json"
+jq -nc --arg s "$SID" --arg d "$R_DLS" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/dl-stop.json"
+while read -r dl_key dl_hook dl_repo; do
+  ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo"
+  expect_eq "DL-0 $dl_hook, judged in time: the call passes" "0" "$HT_RC"
+  [ "$HT_RC" = 0 ] || echo "DL-0 $dl_hook said: $(printf '%.300s' "$HT_ERR")"
+  ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo" slow
+  expect_eq "DL-1 $dl_hook, slowed past its 1 s deadline: refused" "2" "$HT_RC"
+  expect_contains "DL-1 …it says it ran out of time" "ran out of time" "$HT_ERR"
+  expect_contains "DL-1 …and to do it again" "again" "$HT_ERR"
+  DL_LIMIT="$(ht_limit "$dl_hook")"
+  expect_true "DL-1 …inside the ${DL_LIMIT:-?} s the platform allows it (took ${HT_SECS} s)" test "$HT_SECS" -lt "${DL_LIMIT:-0}"
+  rm -f "$dl_repo"/.bionic/tmp/stop-late-*
+done <<EOF
+wall bash-walls.sh $R_DLW
+guard canonical-sdlc-governing-skill.sh $R_DLG
+stop stop.sh $R_DLS
+EOF
+
+section "TURN-END — a turn end refused for time alone is refused once, then admitted unjudged with a hand line"
+# fails-when: the count's reset after the admit is removed, so the third slow stop is admitted (TE-3); the admit arm is
+# removed, so every slow stop is refused and the turn never ends (TE-2); a stop judged in time leaves the count, so the
+# next slow one is admitted unrefused (TE-5).
+R_TE="$(mk_repo turn-end)"
+bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md" wave)"
+jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
+te_hands() { /usr/bin/grep -rh 'ev=hand|what=turn-end-unjudged' "$R_TE/.bionic" 2>/dev/null | /usr/bin/grep -c .; }
+te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
+te_stop slow
+expect_eq "TE-1 the first slow turn end is refused for time" "2 1" "$HT_RC $(printf '%s' "$HT_ERR" | /usr/bin/grep -c 'ran out of time')"
+expect_eq "TE-1 …and no hand line is written" "0" "$(te_hands)"
+te_stop slow
+expect_eq "TE-2 the second slow turn end in a row is admitted" "0" "$HT_RC"
+expect_eq "TE-2 …with one hand line that says it went unjudged" "1" "$(te_hands)"
+te_stop slow
+expect_eq "TE-3 the count starts again: the third is refused" "2" "$HT_RC"
+te_stop
+expect_eq "TE-4 a turn end judged in time passes" "0" "$HT_RC"
+te_stop slow
+expect_eq "TE-5 …and resets the count, so the next slow one is refused, not admitted" "2" "$HT_RC"
+expect_eq "TE-5 …with still one hand line" "1" "$(te_hands)"
 
 finish
