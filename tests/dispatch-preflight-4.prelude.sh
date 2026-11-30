@@ -1,28 +1,19 @@
 # tests/dispatch-preflight-4.prelude.sh — THE HALF OF THE DISPATCH-PREFLIGHT-4 SUITE BOTH PARTS SHARE
 #
-# Sourced by tests/dispatch-preflight-4a.test.sh and -4b.test.sh, after the framework, the shared libraries and
+# Sourced by tests/dispatch-preflight-4a.test.sh and -4b.test.sh after the framework, the shared libraries and
 # tests/dispatch-preflight.prelude.sh. It is not a suite: the runner launches `*.test.sh` only. It sits beside the
-# parts rather than under tests/lib/ so the reads index follows it from each part's `source` line, one hop
-# (lib/anchors.sh, the prelude hop), and an edit to it is answered with these two suites, not the full run.
+# parts, not under tests/lib/, so the reads index follows it from each part's `source` line in one hop and an edit
+# to it is answered with these two suites.
 #
-# WHY TWO PARTS. dispatch-preflight-4.test.sh was the fourth shard of the start gate's suite. Its 29
-# sections took 490 s on the gate under load (timing.tsv holds 392 s at width 2), the longest of the four shards
-# and close to the suite bar (lib/line.sh LINE_SUITE_BAR, ten minutes of the gate's promise) that `ready`
-# refuses a suite past. D13 rules it in two. It is cut at a section boundary into two suites of about equal
-# cost, every section kept whole and in its order:
+# The shard is two suites to stay under the suite bar (lib/line.sh LINE_SUITE_BAR), cut at a section boundary with
+# every section whole and in its order:
 #
 #   dispatch-preflight-4a.test.sh   S10h … §AC-E1.3
 #   dispatch-preflight-4b.test.sh   §LANDS-ON … §RECORDER
 #
-# The suite's header (what the start gate is, how the four shards hold it, how it stays hermetic) is in
-# tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
-#
-# WHAT IT HOLDS. Each helper or constant a section of part a defined that a section of part b calls: a block here is
-# marked with the section it came from, and that section keeps a one-line pointer where the block stood. Part a
-# sources this file too, since the sections it keeps call the same helpers.
-#
-# WHAT IT NEVER HOLDS. A fixture a section builds and a later one reads, apart from the one decoy file below, which
-# is a single plain file each part makes afresh in its own sandbox.
+# It holds each helper or constant a section of part a defines that a section of part b calls. A block is marked
+# with the section it came from, and that section keeps a one-line pointer. It never holds a fixture a section
+# builds and a later one reads, apart from the decoy file below, made afresh in each part's sandbox.
 
 # from S10h (part a): the decoy roster file §RECORDER (part b) points a symlink at
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
@@ -46,8 +37,8 @@ q_rigor() {  # <repo> <rigor> — the bound plan's frontmatter rigor, rewritten 
 q_brief() {  # <tag> [<questions line>] — a reader brief with one declared suite
   printf 'Your task: read the wave-99 change for the questions below.\nExpected artifact: .bionic/docs/record/wq-%s.md\nExpected duration: ~30 minutes.\nSuites: tests/widget.test.sh' "$1"
   [ -n "${2:-}" ] && printf '\n%s' "$2"
-  # A reader names a record for each question it is dealt: beside a set of several
-  # questions the brief carries a Files: line holding the artifact and one more record apiece.
+# A reader names a record for each question it is dealt: a brief with several questions carries a Files: line
+# holding the artifact and one more record apiece.
   local _qb_n _qb_i _qb_f
   _qb_n=$(( $(printf '%s' "${2:-}" | tr -cd ',' | wc -c) + 1 ))
   if [ -n "${2:-}" ] && [ "$_qb_n" -gt 1 ]; then
