@@ -1199,6 +1199,7 @@ _card_inherit_refuse() {  # <the line> [<why>]
 # person's words, held to a prompt they typed by `user_said`, the reader the verbs' check calls.
 _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
   local cont prev k l f id plan dl w
+  case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
   cont="$(_card_inherit_from "$1")"
   [ -n "$cont" ] || return 0
   prev="${cont%/continuation.md}"; prev="${prev##*/}"
