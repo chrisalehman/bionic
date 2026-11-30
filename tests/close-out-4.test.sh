@@ -963,7 +963,7 @@ expect_eq "OC-6 above zero the log's proofs naming a criterion are the page's AC
 expect_contains "OC-6c …and the card says it is blocked, naming the line" "matrix: AC-2 blocked — $OB_LINE" "$CO_OUT"
 
 section "§OWED-9 — the close refuses a delivery while a criterion owed at step 9 on another measure is unproved, and names it"
-# fails-when: the run is delivered with AC-3 pending, the refusal omits AC-3 or names the hand-holds row AC-2, it acts before refusing, or check says nothing of it.
+# fails-when: the run is delivered with that row pending, the refusal omits it or names the hand-holds row, it acts before refusing, or check says nothing of it.
 ow_state() { printf '%s|%s|%s|%s' "$(sha_of "$1/$PLAN_REL")" "$(branch_exists "$1" wt/01-x)" "$(git -C "$1" rev-parse main)" "$(grep -c 'delivered=' "$1/$LOG_REL")"; }
 POW="$(mk_fixture owed-9)"; advance_to "$POW" 8; oc_rows "$POW" open
 OW_BEFORE="$(ow_state "$POW")"
