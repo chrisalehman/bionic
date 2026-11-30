@@ -668,7 +668,7 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
-  case "${DB_NO_CAUSE:-}:$5" in :own|:*'#'*) db_cause "$p" "$3" ;; esac
+  case "${DB_NO_CAUSE:-}:$5" in :regression*) ;; :*) db_cause "$p" "$3" ;; esac
   db_ta "$@"
 }
 db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · removed by: the fix\n' "$2" "$2" >> "$1"; }
@@ -708,9 +708,9 @@ T4	S3 on	counted
 T6	S2 on	counted
 T7	S1 off	exempt" "$(db_lib units_born_counted "$PDR1")"
 PDR="$(db_plan "$DBR" 2 "$DB_ROWS" "$DB_LEDS")"
-expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the exempt ones beside" \
-  "rows born of a review or of the orchestrator's own call: 2 of cap 2 (2 exempt)" \
-  "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_review_born "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
+expect_eq "DEBT-3 the landing line prints the counted rows against the cap, the exempt ones beside, in its growth line" \
+  "rows: 3 planned · 5 added, no forecast stated · 2 of cap 2 counted (2 exempt)"$'\n'"added: T3 · no cause recorded ; T4 · no cause recorded ; T6 · no cause recorded ; T7 · no cause recorded ; T8 · regression a.test.sh" \
+  "$(bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$PDR")"
 
 DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused naming the count and its exit
@@ -829,7 +829,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
 }
 expect_eq "CL-1 --born <record>#1 with no cause line is refused, printing the line, and born with it" "1|1|0 0|1" "$(cl_case "$DB_POKER" "$DB_CARRIED/critic.md#1")"
 expect_eq "CL-2 --born own the same" "1|1|0 0|1" "$(cl_case "$DB_POKER" own)"
-DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is born of ')"
+DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, ')"
 expect_eq "CL-3 precondition: the mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cause "$DBM_CAUSE")"
 expect_eq "CL-3b with the section unread, CL-1's row is born without the line" "0|0|1 0|2" "$(cl_case "$DBM_CAUSE" "$DB_CARRIED/critic.md#1")"
 

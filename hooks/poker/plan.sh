@@ -850,11 +850,21 @@ EOF
         die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<suite>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
-    # A row born of a finding or of the orchestrator's own call states its cause first, in a `cause:` line: the
-    # cause, the design that removes it, and why the smaller fix when that is what it builds.
-    TA_OF="$TA_BORN_IDS"; [ "$TA_BORN" != own ] || TA_OF="the orchestrator's own call"
+    # A row born of anything, or added to the plan after its approval, states its cause first, in a `cause:` line: the
+    # cause, the design that removes it, and why the smaller fix when that is what it builds. A regression-born row's
+    # cause is its suite. The birth `start` makes of a row the plan holds as approved is no addition; it is held to a
+    # cause only when the approved text stands and does not hold the row.
+    TA_OF=""
+    if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
+    elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"
+    elif [ -n "$TA_BORN" ]; then TA_OF="born of $TA_BORN"
+    elif [ -z "$TA_BORN_SUITE" ]; then
+      if [ -z "${ST_ID:-}" ] || owed_plan_rows "$TA_PLAN" 2>/dev/null | awk -F'\t' -v r="$TA_ID" '$1 == r && $2 == "added" { f = 1 } END { exit !f }'; then
+        TA_OF="added to the plan after its approval"
+      fi
+    fi
     if [ -n "$TA_OF" ] && [ -z "$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)" ]; then
-      die "REFUSED — $TA_ID is born of $TA_OF, and its section states no cause. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
+      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1
     fi
     if [ -n "$TA_QUESTIONS" ]; then
@@ -982,7 +992,7 @@ EOF
         die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3)."
         exit 1
       fi
-      if ! bionic_need line.sh _line_review_born || ! TA_COUNTED="$(units_born_counted "$TA_PLAN")"; then
+      if ! bionic_need line.sh _line_growth || ! TA_COUNTED="$(units_born_counted "$TA_PLAN")"; then
         die "task-add refused — the rows of $TA_PLAN cannot be counted against fix-cap: (lib/run.sh, which reads fix-policy:, or lib/line.sh, which names the count, is not loaded); nothing is born. Run /bionic:doctor to see which library answered."
         exit 1
       fi

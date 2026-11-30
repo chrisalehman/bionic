@@ -352,6 +352,7 @@ cat > "$PLAN_FIX" <<'FIXEOF'
 sdlc-step: 3
 walk: required
 rigor: double
+fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
 canonical_sdlc_version: 15
 working-branch: wave/99-fixture
@@ -855,6 +856,7 @@ epic: epic-23-bionic-tech-debt
 wave: wave-44-every-hand
 intent: build
 rigor: single
+fix-forecast: 3
 review-cadence: once
 fix-policy: S1,S2-on
 fix-cap: 2
@@ -1196,6 +1198,7 @@ cat > "$TITLES_PLAN" <<FIXEOF
 sdlc-step: 3
 walk: required
 rigor: single
+fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
 working-branch: wave/02-flock
 integration-branch: main
@@ -1739,6 +1742,7 @@ cat > "$TS_PLAN" <<FIXEOF
 sdlc-step: 3
 walk: required
 rigor: single
+fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
 working-branch: wave/30-flock
 integration-branch: main
@@ -1949,6 +1953,19 @@ ip_gate() { bash -c 'L="$1"; shift; . "$L/root.sh" && . "$L/run.sh" && . "$L/uni
 expect_eq "IP-2 the gate's fails-when wall is handed the spec's rows, and names the one with no failure" "AC-1.3" \
   "$(ip_gate matrix_fails_when_missing "$IP_P")"
 expect_eq "IP-3 the gate owes the criterion a serves cell names at its row's step" "4" "$(ip_gate matrix_owing_step "$IP_P" AC-1.1)"
+
+section "§FORECAST: the Step-3 card shows the fix rows the plan expects, and refuses a plan that states none"
+# fails-when: the card draws a plan with no fix-forecast:, prints a default for it, or leaves it off a plan that states one.
+FC_P="$(plan_fixture "${CARD_SANDBOX}/fc/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | REQ-1: the build. A sentence. | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |")"
+whole_card step3 "$FC_P"
+expect_eq "FORECAST-1 a plan stating fix-forecast: 3 draws the forecast beside its cap, silently" "0|1 |" \
+  "$WC_RC|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -c 'fix rows: forecast 3 · cap ') |$WC_ERR"
+awk '$0 !~ /^fix-forecast: /' "$FC_P" > "$FC_P.n" && mv "$FC_P.n" "$FC_P"; seal_fixture "$FC_P" "$(plan_fixture_log "$FC_P")"
+expect_eq "FORECAST-2 precondition: the plan now holds no forecast line, and the line was read before" "0" "$(/usr/bin/grep -c '^fix-forecast:' "$FC_P")"
+whole_card step3 "$FC_P"
+expect_eq "FORECAST-3 the same plan without the key is refused (exit 2), naming fix-forecast:, with nothing on stdout" \
+  "2|yes|" "$WC_RC|$(printf '%s' "$WC_ERR" | /usr/bin/grep -q 'step3 refused — the plan states no fix-forecast:' && echo yes)|$WC_OUT"
 
 section "§UNPROVED: the release card prints the full pass's state at this head, green only where the whole suite ran green here"
 # fails-when: the card prints green, or covered, over a whole run behind the head whose reds later landings greened;
