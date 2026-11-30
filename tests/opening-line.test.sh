@@ -1,25 +1,24 @@
 #!/bin/bash
-# tests/opening-line.test.sh — hooks/opening-line.sh prints {"systemMessage": <version.sh's line>} on the method's typed command and the model's Skill call, nothing on any other name, on no JSON or when the version read fails, and exits 0 always; hooks.json registers it on both paths.
-# FIXTURE FIDELITY: payloads SYNTHESIZED in the fields Claude Code 2.1.329 gave a plugin hook; the shipped hook beside the shipped version.sh, and a copy beside a stub version command. Each case is one table line, read by one loop.
-# ANTI-VACUITY: the version line is proved non-empty first, and every silent case runs beside a case that printed the line through the same driver and reader.
+# tests/opening-line.test.sh — hooks/opening-line.sh prints {"systemMessage": <version.sh's line>} on the method's typed command and the model's Skill call, nothing on any other name, and exits 0 always.
+# Payloads are synthesized in the fields Claude Code 2.1.329 gave a plugin hook; each case is one table line.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"
 command -v jq >/dev/null 2>&1 || { echo "opening-line: jq absent — suite cannot run"; exit 1; }
 H="$BIONIC_HOOKS_DIR"; S="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/opening-line.XXXXXX")" && pwd -P)"; trap 'rm -rf "$S"' EXIT
 mkdir -p "$S/home" "$S/plugins" "$S/proj" "$S/plug/hooks" "$S/plug/scripts"; cp "$H/opening-line.sh" "$S/plug/hooks/" 2>/dev/null
 SID=0be71e00-1111-2222-3333-444455556666; STUB="bionic 9.9.9 (stub) · 0123abcd · /stub"; COPY="$S/plug/hooks/opening-line.sh"
-pay() {  # <typed|skill|bash|raw> <name> [cwd] -> that event's payload, in the platform's field names
+pay() {
   [ "$1" = raw ] && { printf 'not json {'; return; }
   jq -nc --arg p "$1" --arg n "$2" --arg c "${3:-$S/proj}" --arg s "$SID" '{session_id:$s,cwd:$c,permission_mode:"default"} + if $p == "typed"
     then {hook_event_name:"UserPromptExpansion",expansion_type:"slash_command",command_name:$n,command_args:"go",command_source:"plugin",prompt:("/"+$n+" go")}
     else {hook_event_name:"PreToolUse",tool_name:(if $p == "skill" then "Skill" else "Bash" end),tool_input:{skill:$n,command:$n}} end'
 }
 run() { (cd "$S/proj" && env HOME="$S/home" BIONIC_PLUGINS_DIR="$S/plugins" CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$SID" /bin/bash "$@"); }
-stub() {  # <ok|fail|empty|gone> -> the copy's version command prints the stub line, prints it and exits 2, prints nothing, or is not there
+stub() {
   rm -f "$S/plug/scripts/version.sh"; case "$1" in ok) echo "printf '%s' '$STUB'" ;; fail) echo "printf '%s' '$STUB'; exit 2" ;; empty) echo "exit 0" ;; *) return ;; esac > "$S/plug/scripts/version.sh"
 }
 REAL="$(run "$BIONIC_SCRIPTS_DIR/payload/scripts/version.sh" 2>/dev/null)"
-cases() {  # <real|copy>|<stub state>|<path>|<name>|<line|->, one argument a case
+cases() {
   local f st p n want out rc c a
   for a in "$@"; do IFS='|' read -r f st p n want <<< "$a"
     if [ "$f" = real ]; then f="$H/opening-line.sh"; c="$p '$n'"; else f="$COPY"; stub "$st"; c="$p '$n', version command $st"; fi
@@ -59,7 +58,7 @@ for e in 'UserPromptExpansion||${CLAUDE_PLUGIN_ROOT}/hooks/engage.sh|10' 'UserPr
   expect_contains "hooks.json holds $e" "$e" "$R"; done
 expect_eq "opening-line.sh is registered exactly twice" 2 "$(printf '%s\n' "$R" | /usr/bin/grep -c 'opening-line\.sh')"
 M="$(jq -r '.hooks.UserPromptExpansion[] | select(any(.hooks[]; .command | test("opening-line"))) | .matcher' "$H/hooks.json" 2>/dev/null)"; expect_nonempty "the typed entry's matcher is read" "$M"
-# The platform reads a matcher holding any character outside letters, digits, _ - space , | as a regular expression tested anywhere in the value.
+# The platform reads a matcher holding any character outside letters, digits, _ - space , | as a regular expression.
 case "$M" in *[!A-Za-z0-9_\ ,\|-]*) ok "the matcher is on the regular-expression path" ;; *) no "the matcher is on the regular-expression path" "read: [$M]" ;; esac
 for t in takes:bionic:canonical-sdlc takes:canonical-sdlc refuses:bionic:sitrep refuses:canonical-sdlc-x refuses:xbionic:canonical-sdlc refuses:other:canonical-sdlc; do
   expect_eq "the matcher ${t%%:*} '${t#*:}'" "${t%%:*}" "$([[ "${t#*:}" =~ $M ]] && echo takes || echo refuses)"; done
