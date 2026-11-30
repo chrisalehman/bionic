@@ -488,10 +488,17 @@ CARD_ROOT_FOR_TEST="$(project_root "$PWD")"
 mkdir -p "${CARD_ROOT_FOR_TEST}/.bionic/tmp"
 CARD_INTREE="$(cd "$(mktemp -d "${CARD_ROOT_FOR_TEST}/.bionic/tmp/card-test-t17.XXXXXX")" && pwd -P)"
 card_intree_cleanup() { [ -n "${CARD_INTREE:-}" ] && rm -rf "$CARD_INTREE"; }
+# A copy in the tree reads the live predecessor's deferrals, which move with every close and which the card refuses to
+# draw over while a twice-carried one is unruled: the copy closes each, so what these rows measure is the card's drawing.
+intree_closed() {  # <requirements copy> -> the copy, ruling closed on each deferral its predecessor carries
+  { printf '\n## Inherited deferrals\n\n'
+    bash "$CARD_SH" inherited "$1" | awk -F'\t' '$2 ~ /^deferred:/ { split($2, f, / /); print "closed: " f[2] " the suite rules on none" }'; } >> "$1"
+}
 cp "$REQ_FIX" "${CARD_INTREE}/wave-99-fixture.requirements.md"
+intree_closed "${CARD_INTREE}/wave-99-fixture.requirements.md"
 cp "$SPEC_FIX" "${CARD_INTREE}/wave-99-fixture.spec.md"
 cp "$PLAN_FIX" "${CARD_INTREE}/wave-99-fixture.plan.md"
-whole_card step1 "${CARD_INTREE}/wave-99-fixture.requirements.md"; S1_IT="$WC_OUT"
+whole_card step1 "${CARD_INTREE}/wave-99-fixture.requirements.md"; S1_IT="$WC_OUT"; S1_IT_RC="$WC_RC"
 whole_card step2 "${CARD_INTREE}/wave-99-fixture.spec.md"; S2_IT="$WC_OUT"
 whole_card step3 "${CARD_INTREE}/wave-99-fixture.plan.md"; S3_IT="$WC_OUT"
 
@@ -667,6 +674,7 @@ provenance: user 2026-10-23 "Decisions capped to 30 characters"; "the Worth your
 - A new section or epic scale: no new sitrep section, and no sitrep at epic scale beyond what the sheet reads today.
 - The merge and the tag: the person's, after the pull request (pr dealing).
 W44EOF
+intree_closed "$REAL_REQ"
 # A copy this suite owns too: an older run's artifacts are not in the shape the cards parse.
 REAL_SPEC="${CARD_INTREE}/wave-44-every-hand.spec.md"
 cat > "$REAL_SPEC" <<'W44SPEC'
@@ -919,6 +927,8 @@ whole_card step1 "$REAL_REQ"; S1_REAL="$WC_OUT"; S1_REAL_RC="$WC_RC"
 whole_card step2 "$REAL_SPEC"; S2_REAL="$WC_OUT"; S2_REAL_RC="$WC_RC"
 whole_card step3 "$REAL_PLAN"; S3_REAL="$WC_OUT"; S3_REAL_RC="$WC_RC"
 
+expect_eq "67pre: precondition: the in-tree Step-1 fixture card renders over the live predecessor's deferrals (exit 0, its Inherited line drawn)" "0|yes" \
+  "$S1_IT_RC|$(printf '%s\n' "$S1_IT" | /usr/bin/grep -q 'Inherited' && echo yes)"
 expect_empty "67: no line of the in-tree Step-1 fixture card exceeds the budget, Artifacts included" \
   "$(over_budget "$S1_IT")"
 expect_empty "67a: …nor of the in-tree Step-2 fixture card" "$(over_budget "$S2_IT")"
