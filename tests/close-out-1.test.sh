@@ -8,7 +8,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/roster-row.sh"  # the one roster-row builder
+. "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "0 — the script exists, parses, and refuses an unusable call"
