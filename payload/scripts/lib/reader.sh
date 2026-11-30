@@ -276,7 +276,7 @@ _reader_hot_walk() {  # <facts> -> the three `_reader_hot` sets, walked in the s
 }
 
 reader_question step value reader_q_step
-reader_q_step() {  # <plan> -> n=<step>, its own fields, state=open|delivered|abandoned
+reader_q_step() {  # <plan> -> n=<step>, its own fields, state=open|delivered|abandoned|unlogged
   local t READER_STEP _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS
   t="$(reader_facts "$1" -)" || return
   _reader_hot "$t"; reader_v_step "$1"; printf '%s\n' "$READER_STEP"
