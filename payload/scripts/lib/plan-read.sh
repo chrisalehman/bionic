@@ -60,7 +60,7 @@ plan_read_headed() {  # <plan> -> 0 when its first line is `---`, which a header
     END { exit !h }' "$1"
 }
 
-# _plan_read_lines <file> -> its lines, a CR ending one wherever it stands.
+# _plan_read_lines <file> -> its lines, held or read, a CR ending one.
 _plan_read_lines() {
   [ -z "$1" ] || [ "$1" != "$_PLAN_READ_HELD" ] || { printf '%s' "$_PLAN_READ_HELD_LINES"; return; }
   [ -z "${BIONIC_COUNT:-}" ] || printf 'parse _plan_read_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
@@ -351,7 +351,8 @@ plan_read_faults() {
 # plan_shape_faults <plan> [<origin>] -> a `<rule> TAB <part>` line per write-hook rule the plan as it stands breaks:
 # at 15, version-15, criterion-task, and tasks-invalid (units_validate, <origin> its landing record) unless a task-scale
 # plan is not double and multi-agent; `gone TAB <its approved copy, or none is kept>` for a plan not on disk whose log
-# holds an open step. 0 with faults, 1 with none. Every gate reads the plan through it, so a shell edit is judged.
+# holds a step and neither a delivery nor an abandon. 0 with faults, 1 with none. Every gate reads the plan through it,
+# so a shell edit is judged.
 plan_shape_faults() {
   local h u=1
   [ -e "${1:-}" ] || { _plan_shape_gone "${1:-}"; return; }
@@ -365,13 +366,10 @@ plan_shape_faults() {
   [ -n "$h" ] && printf '%s\n' "$h"
 }
 _plan_shape_put() { [ -z "$2" ] || printf '%s\n' "$2" | awk -v k="$1" 'NF { print k "\t" $0 }'; }
-# A run stands while its log, at the record its path names, holds a step and neither a delivery nor an abandon.
 _plan_shape_gone() {
-  local d="${1%/*}" log c
+  local log c
   bionic_need reader.sh reader_log || return 1
-  log="$(reader_log "$1" 2>/dev/null)" || {
-    case "${d%/*}" in */plans|*/incidents) d="${d%/*}" ;; esac
-    case "$d" in */plans|*/incidents) _reader_slug "${1%/*}" "${1##*/}"; log="${d%/*}/record/$READER_SLUG/run.log" ;; *) return 1 ;; esac; }
+  log="$(reader_log "$1" 2>/dev/null)" || { bionic_need log.sh log_copy_of && log_copy_of "$1" || return 1; log="$LOG_COPY_LOG"; }
   awk -F'|' '$1 != "run/v1" { next } $2 == "ev=abandon" { x = 1 } $2 == "ev=step" { s = $0 }
     END { exit !(s != "" && !x && (s !~ /\|n=9(\||$)/ || s ~ /\|delivered=no(\||$)/)) }' "$log" 2>/dev/null || return 1
   bionic_need root.sh git_common_dir && c="$(git_common_dir "$1" 2>/dev/null)" \
