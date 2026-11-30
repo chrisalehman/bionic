@@ -137,6 +137,14 @@ p="{\"session_id\":\"hn\",\"cwd\":\"$S/eng\",\"tool_input\":{\"command\":\"git p
 expect_eq "bash-walls, no jq, no session in the environment, run outside the project: the payload's engaged session is refused" 2 \
   "$(printf '%s' "$p" | (cd "$S" && env HOME="$S/home" BIONIC_PLUGINS_DIR="$S/plugins" CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID= \
     PATH="$S/nj" /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" >/dev/null 2>&1); echo $?)"
+mkdir -p "$S/plain"
+expect_eq "bash-walls, no jq, the project variable a folder in no project, the payload's cwd engaged (engage.sh --root): refused" 2 \
+  "$(printf '%s' "$p" | (cd "$S" && env HOME="$S/home" BIONIC_PLUGINS_DIR="$S/plugins" CLAUDE_PROJECT_DIR="$S/plain" \
+    CLAUDE_CODE_SESSION_ID=hn PATH="$S/nj" /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" >/dev/null 2>&1); echo $?)"
+HC_WALK="$( HOME="$S/home"; . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/context.sh" || exit 1
+  for d in "$S/eng" "$S/plain"; do _bionic_walk "$d"; r="${_BIONIC_ROOT_REPORT%$'\n'}"; printf '%s|%s ' "$_BIONIC_ROOT_ANSWER" "${r##*$'\t'}"; done )"
+expect_eq "the walk kept for one directory is not handed to the next: each gets its own root and tag" \
+  "$S/eng|chosen $S/plain|cwd-fallback " "$HC_WALK"
 expect_eq "stop, engaged, no jq, a re-entered stop: the turn ends" 0 \
   "$(hn stop hn '{"session_id":"hn","hook_event_name":"Stop","stop_hook_active":true}' "$S/nj")"
 
