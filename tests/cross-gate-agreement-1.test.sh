@@ -1,9 +1,7 @@
 #!/bin/bash
 # tests/cross-gate-agreement-1.test.sh — CROSS-COMPONENT INSTRUMENT PROOFS, part 1 of 2: sections §A1 through §BP.
 #
-# The suite is two parts, cut at a section boundary so each runs inside the suite bar. Its governing header,
-# sandbox, parties and the fixture builders and helpers both parts share are in tests/cross-gate-agreement.prelude.sh,
-# sourced below after the framework.
+# The suite's header, sandbox, parties and shared helpers are in tests/cross-gate-agreement.prelude.sh.
 #
 # Usage: bash tests/cross-gate-agreement-1.test.sh
 
@@ -18,10 +16,8 @@ echo "parties: $(basename "$PARTY_DP") · $(basename "$PARTY_SG") · $(basename 
 
 run_battery assert
 
-# The other direction of the switch, once: the four constants above are worth nothing unless the marker is what
-# produces them, so on the SAME fixture with the marker removed every one of the five answers "no" and says nothing.
-# The plan shape is irrelevant (engagement is asked before the plan is read), so one fixture discharges it;
-# tests/hook-adoption.test.sh §5c drives the same direction across the wider roster.
+# The other direction of the switch: with the marker removed from the SAME fixture, every party answers "no" and says
+# nothing.
 UNENG="$SANDBOX/fx/baseline-active/repo"
 for _u in "$SID_A" "$SID_B" "$SID_LG"; do rm -f "$UNENG/.bionic/tmp/engaged-$_u.state"; done
 expect_eq "unengaged: the dispatch wall decides nothing"      "no" "$(verdict_dp "$UNENG")"
@@ -31,23 +27,17 @@ expect_eq "unengaged: the landing gate takes no verdict"      "no" "$(verdict_lg
 arm_patrol "$UNENG" "$SID_A" "$SID_B" "$SID_LG"
 expect_eq "…and re-engaged, the dispatch wall decides again"  "yes" "$(verdict_dp "$UNENG")"
 
-# The origin is IN the test, not merely cited by it: byte-identical copies and a
-# 2-way agreement test, with the actively-maintained origin absent from the test meant
-# to catch drift, would catch nothing. The landing gate carries a copy too, the
-# active-wave detection block, so it is a driven party.
+# The origin is IN the test: a drift test with the maintained origin absent would catch nothing. The landing gate
+# carries a copy too, so it is a driven party.
 
 section "B — the session-identity key: producer and BOTH consumers agree"
 #
-# Preflight-probe WRITES the session identity; dispatch-preflight and the stop gate READ it. The per-component
-# suites each hold their own half (the producer's suite reads back what it wrote, the start gate's suite writes
-# attestations as fixtures), but neither proves the two halves spell or compare the key the same way. Here ONE value
-# produced by the REAL producer flows through both consumers.
+# One value produced by the REAL producer flows through both consumers; the per-component suites each hold only their
+# own half.
 
 IREPO=$(new_repo "identity")
-# The metadata lives where the PLATFORM puts it: under the configured metadata root, in this project's slug
-# directory, in this session's own directory. A transcript path outside any projects root would let the record and
-# the gate-pass below stand behind an observation that resolved nothing: a fixture that cannot be reached by BOTH
-# parties proves nothing about their agreement.
+# The metadata lives where the platform puts it (the configured root, this project's slug, this session's directory)
+# so BOTH parties can reach the fixture.
 ISLUG=$(printf '%s' "$IREPO" | sed 's/[^a-zA-Z0-9]/-/g')
 IPROJ="$CLAUDE_CONFIG_DIR/projects/$ISLUG"
 ISUB="$IPROJ/$SID_A/subagents"
@@ -56,81 +46,60 @@ ITR="$IPROJ/$SID_A.jsonl"
 printf '{}\n' > "$ITR"
 printf '{"name":"worker","agentType":"implementor"}' > "$ISUB/agent-aworker-1111111111111111.meta.json"
 printf '{}\n' > "$ISUB/agent-aworker-1111111111111111.jsonl"
-# …and the two facts that make it reachable by both parties: a line in this session's live set, and a roster row
-# carrying the agent id the working log is filed under.
 cg_live "$ITR" "worker"
 cg_roster_row "$IREPO" "$SID_A" "worker" "aworker-1111111111111111" "" "identified"
 write_live_plan "$IREPO/.bionic/docs/plans/epic-99/wave-01.plan.md" 4
 
-# The producer, run for real, with the session key on the channel it actually reads (CLAUDE_CODE_SESSION_ID) and a
-# credential present so the blocking probes pass.
+# The producer runs for real, with the session key on the channel it reads and a credential present.
 ( cd "$IREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" ANTHROPIC_API_KEY="sk-fixture-not-a-real-key" \
     HOME="$SANDBOX/home" CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR" \
     bash "$PROBE" >"$SANDBOX/probe.out" 2>"$SANDBOX/probe.err" )
 PROBE_ST=$?
-# The session identity is carried in TWO places that must agree, the FILENAME and the session_id= line inside it. A
-# producer and a consumer that disagreed on the filename scheme would refuse every dispatch, so the path is asserted
-# here as part of the agreement the key is.
+# The identity is carried in the FILENAME and the session_id= line, and the two must agree.
 ATT="$IREPO/.bionic/tmp/preflight-$SID_A.state"
 expect_eq "the attestation exists where both consumers look" "yes" "$([ -f "$ATT" ] && echo yes || echo no)"
 
-# The producer's spelling and the consumer's spelling are the same key.
 expect_contains "the producer spells the identity key 'session_id='" "session_id=$SID_A" "$(cat "$ATT")"
 
 # Consumer 1 — the start gate: the produced value passes; one character off refuses.
 OUT=$(mk_agent_payload "$SID_A" "$IREPO" | bash "$PARTY_DP" 2>&1); ST=$?
 expect_eq "start gate: the producer's own session passes" "0" "$ST"
-# "IN SILENCE" MEANS "SILENT ABOUT THE ATTESTATION". This fixture's sessions are BOUND to the plan written above
-# (write_live_plan): an unbound session's newest-plan fallback is announced and never acted on, and the gate would
-# refuse this writer with the bind instruction. So no resolution line is expected, asserted POSITIVELY as a count of
-# zero, and the budget backstop below is lifted out and asserted, so the remainder is held to the emptiness this
-# section claims.
+# The sessions are BOUND to the plan written above, so no resolution line is expected: asserted positively as a count
+# of zero.
 DP_RESOLUTION=$(printf '%s\n' "$OUT" | grep -c 'run resolved by newest-plan fallback (session unbound) — /')
 expect_eq "start gate: and passes in silence about the attestation (and the keyless plan)" "" "$OUT"
-# The near-miss session is engaged too: both gates ask `engaged_session` before anything else, keyed to the session
-# in hand, so without a marker for THIS spelling the gate would exit at the switch and the exact-compare claim would
-# be discharged by a silence that never reached the attestation.
+# The near-miss session is engaged too, or the gate would exit at the switch before reaching the attestation.
 arm_patrol "$IREPO" "${SID_A%?}0"
 OUT=$(mk_agent_payload "${SID_A%?}0" "$IREPO" | bash "$PARTY_DP" 2>&1); ST=$?
 expect_eq "start gate: a one-character-different session is refused (exact compare)" "2" "$ST"
 OUT=$(mk_agent_payload "$SID_B" "$IREPO" | bash "$PARTY_DP" 2>&1); ST=$?
 expect_eq "start gate: a foreign session is refused" "2" "$ST"
 
-# Consumer 2, the stop gate: the recorder writes the key, the gate compares it; the same literal value, produced by
-# the same session, carried by the payload. Both sessions get a row so the roster is not what differs between the two
-# stops: the ONLY difference is the session value carried by the record and the payload. The state this family keys
-# by session is the ROSTER, written by the recorder's confirmation arm and read by the gate for the agent id.
+# Consumer 2, the stop gate: both sessions get a row, so the ONLY difference between the two stops is the session
+# value.
 cg_roster_row "$IREPO" "$SID_A" "worker" "aworker-1111111111111111"
 SGROSTER="$IREPO/.bionic/tmp/roster-$SID_A.state"
 expect_eq "the writer keyed its roster by this session" "yes" \
   "$([ -f "$SGROSTER" ] && echo yes || echo no)"
 expect_contains "…and the rows in it carry the same session value" \
   "session=$SID_A" "$(cat "$SGROSTER")"
-# The target has gone quiet, so the only thing left to decide the stop is whether the gate
-# found this session's roster — which is exactly what this section is about.
+# The target is quiet, so only the roster lookup decides the stop.
 touch -t 202601010000 "$ISUB/agent-aworker-1111111111111111.jsonl" 2>/dev/null
 OUT=$(mk_stop_payload "$SID_A" "$ITR" "$IREPO" "worker" | bash "$PARTY_SG" 2>&1); ST=$?
 expect_eq "stop gate: the session whose roster carries the row is answered" "0" "$ST"
 
-# …and a one-character-different session reads a roster that does not exist, so it has no id
-# for the name and refuses.
 OUT=$(mk_stop_payload "${SID_A%?}0" "$ITR" "$IREPO" "worker" | bash "$PARTY_SG" 2>&1); ST=$?
 expect_eq "stop gate: a one-character-different session is refused (exact compare)" "2" "$ST"
 
-# The two consumers key on the SAME payload field, the same value the producer took from the environment. If either
-# side renamed its field, one of the three assertions above would fail; this one states the agreement itself.
 
 section "D — cross-script security regressions (AC-8, TDD §8)"
 #
-# Per-script coverage already exists for the credential value never reaching the attestation or the producer's own
-# output (preflight-probe.test.sh S4). What no per-script suite can assert is the CROSS-SCRIPT property: after
-# driving all four with a secret-bearing command, NOTHING anywhere under the sandbox (repo, state, temp, or $HOME,
-# where the evidence gate's audit stream lives) contains that text.
+# After driving all four with a secret-bearing command, NOTHING under the sandbox (repo, state, temp, $HOME) contains
+# that text.
 
 SECRET="sk-ant-LEAKCANARY-9f2b41"
 SREPO=$(new_repo "secrets")
-# The metadata lives under the CONFIGURED root, because the producer has to resolve the target for real before
-# anything can be recorded.
+# The metadata lives under the CONFIGURED root so the producer can resolve the target.
 SSLUG=$(printf '%s' "$SREPO" | sed 's/[^a-zA-Z0-9]/-/g')
 SPROJ="$CLAUDE_CONFIG_DIR/projects/$SSLUG"
 mkdir -p "$SPROJ/$SID_A/subagents"
@@ -142,34 +111,27 @@ cg_live "$STR" "worker"
 cg_roster_row "$SREPO" "$SID_A" "worker" "aworker-2222222222222222" "" "identified"
 write_live_plan "$SREPO/.bionic/docs/plans/epic-99/wave-01.plan.md" 4
 
-# 1. the recorder, with the secret in the command line beside a real run
 SOUT=$( cd "$SREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" worker 2>/dev/null )
 mk_bash_post "$SID_A" "$STR" "$SREPO" \
   "export TOKEN=$SECRET && bash ~/.claude/hooks/stop-check.sh worker" "$SOUT" \
   | bash "$PARTY_ER" >/dev/null 2>&1
-# 2. the start gate, with the secret in the dispatch description
 jq -n --arg s "$SID_A" --arg c "$SREPO" --arg d "dispatch carrying $SECRET" \
   '{session_id:$s, transcript_path:"/x.jsonl", cwd:$c, hook_event_name:"PreToolUse",
     tool_name:"Agent", tool_input:{description:$d, subagent_type:"implementor"}}' \
   | bash "$PARTY_DP" >/dev/null 2>&1
-# 3. the stop gate, with the secret as the typed target
 mk_stop_payload "$SID_A" "$STR" "$SREPO" "$SECRET" | bash "$PARTY_SG" >/dev/null 2>&1
-# 4. the producer, with the secret as the live credential
 ( cd "$SREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" ANTHROPIC_API_KEY="$SECRET" \
     HOME="$SANDBOX/home" CLAUDE_CONFIG_DIR="$CLAUDE_CONFIG_DIR" \
     bash "$PROBE" >/dev/null 2>&1 )
-# 5. the observation, with the secret as the target it fails to resolve
 ( cd "$SREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" "$SECRET" >/dev/null 2>&1 )
 
 LEAKS=$(grep -rlF "$SECRET" "$SREPO" "$SANDBOX/home" 2>/dev/null | grep -c . | tr -d ' ')
 
-# The sweep must not be passing merely because nothing was written at all: the fixture seeded the roster, the
-# artifact this family writes, so the grep that found no secret read a populated tree.
+# The sweep read a populated tree: the fixture seeded the roster.
 expect_contains "…and the state the sweep covered is genuinely populated" \
   "name=worker" "$(cat "$SREPO/.bionic/tmp/roster-$SID_A.state" 2>/dev/null)"
 
-# Temp-name unpredictability, all four scripts. Static pins first: the
-# A2 defect was a literal `"${X}.tmp.$$"`.
+# Temp names are unpredictable in all four scripts; static pin first.
 for s in "$PROBE" "$OBSERVE" "$PARTY_DP" "$PARTY_SG" "$PARTY_ER"; do
   b=$(basename "$s")
   if grep -q 'mktemp' "$s"; then
@@ -178,9 +140,8 @@ for s in "$PROBE" "$OBSERVE" "$PARTY_DP" "$PARTY_SG" "$PARTY_ER"; do
   fi
 done
 
-# Behavioural, not merely static: two recorder runs must produce two unrelated
-# temp names. The instrumentation is applied to a COPY (§9's technique) so the
-# shipped script carries no fault-injection seam; the original is re-checksummed.
+# Behavioural: two recorder runs produce two unrelated temp names, instrumenting a COPY so the shipped script carries
+# no seam.
 ER_SUM_BEFORE=$(shasum "$PARTY_ER")
 SGI="$(plant_hook_tree "$SANDBOX/er-showtmp")/execution-recorder-showtmp.sh"
 awk '{ print }
@@ -200,25 +161,14 @@ else
   fi
 fi
 
-# The components' repo footprint, the strongest form of "no artefact holds the command text": snapshot the whole
-# sandbox around a run.
+# The components' repo footprint: snapshot the sandbox around a run. The start gate legitimately writes the attestation
+# and the roster row; the pin is an EXACT delta, so any further entry goes RED.
 #
-# The start gate writes. With no attestation on disk it runs hooks/preflight-probe.sh inline, which creates its state
-# directory and writes the session-keyed attestation, and then journals the accepted dispatch to the session roster.
-# Those paths are the whole ratified set. The pin is an EXACT delta, never a blanket exclusion of .bionic/tmp: a
-# further entry of ANY kind, inside .bionic/tmp or anywhere else, goes RED, so "gates do not scribble in repos"
-# holds at full strength for everything unsanctioned.
-#
-# The credential is PINNED rather than inherited. The probe's credential sources are $ANTHROPIC_API_KEY first and the
-# machine's LOGIN KEYCHAIN third, so an unpinned drive lands on the refused or the accepted path depending on whose
-# machine runs the suite, and only the accepted path writes any file. Pinning it present is hermetic and the
-# stronger drive: it exercises the branch that creates the artefacts this assertion bounds. The value is a syntactic
-# placeholder; the probe tests presence, never validity.
+# The credential is PINNED, not inherited (the probe's sources include the login keychain), so the accepted path, the
+# one that writes files, runs on every machine.
 QREPO=$(new_repo "quiet")
 write_live_plan "$QREPO/.bionic/docs/plans/epic-99/wave-01.plan.md" 4
 before=$(find "$QREPO" | sort)
-# `.bionic/tmp` is not among the gate's creations: the fixture arms the Patrol, which makes the directory before the
-# gate runs (arm_patrol). The gate adds exactly the attestation and the roster row.
 expected_after=$(printf '%s\n%s\n%s\n' "$before" \
   "$QREPO/.bionic/tmp/preflight-$SID_A.state" \
   "$QREPO/.bionic/tmp/roster-$SID_A.state" | sort)
@@ -227,21 +177,15 @@ mk_agent_payload "$SID_A" "$QREPO" \
 after_start=$(find "$QREPO" | sort)
 expect_eq "the start gate writes ONLY the attestation, the roster row and their state dir" \
   "$expected_after" "$after_start"
-# The observation stays read-only ABSOLUTELY: zero footprint, no sanctioned set. Compared against the POST-start
-# listing so it answers for its own writes.
+# The observation stays read-only: zero footprint, compared against the post-start listing.
 ( cd "$QREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" nobody >/dev/null 2>&1 )
 
 section "E — classification + contract-source ride the machine line into the recorded observation (task 4/5)"
 #
-# hooks/stop-check.sh (producer) computes classification/deliverable_source/progress_source and prints them on its
-# machine line; hooks/execution-recorder.sh (consumer) copies them into the observation record verbatim, unparsed:
-# the same "one computation, two renderings" property §D2 above pins for the file-facts fields. This section drives
-# the REAL producer's REAL output into the REAL recorder over the §C fixture world, so a divergence between the two
-# parsers shows up here.
-#
-# The fixture world: one repository with an open run, the CONFIGURED metadata root holding
-# both sessions' transcripts, and the agent "worker" planted under this session's own
-# directory. The claim under test is agreement over ONE resolution, not a resolver case.
+# hooks/stop-check.sh (producer) prints classification/deliverable_source/progress_source on its machine line and
+# hooks/execution-recorder.sh (consumer) copies them verbatim: one computation, two renderings. The REAL producer's
+# output drives the REAL recorder over one fixture world, with the agent "worker" planted under this session's own
+# directory.
 
 RSLUG=$(printf '%s' "$SANDBOX/fx/resolver/repo" | sed 's/[^a-zA-Z0-9]/-/g')
 RPROJ="$CLAUDE_CONFIG_DIR/projects/$RSLUG"
@@ -252,17 +196,13 @@ printf '{}\n' > "$RPROJ/$SID_A.jsonl"
 printf '{}\n' > "$RPROJ/$SID_B.jsonl"
 RTR="$RPROJ/$SID_A.jsonl"
 
-# A target needs two more facts to resolve at all: a line in its session's LIVE SET
-# (the recorded ListAgents answer), and a roster row carrying its agent id — which is what
-# the working log is filed under.
+# A target needs a line in its session's LIVE SET and a roster row carrying its agent id.
 plant() {  # <subagents-dir> <agent-id> <name> [repo, default $RREPO]
   printf '{"name":"%s","agentType":"implementor","description":"fixture","model":"opus"}' "$3" \
     > "$1/agent-$2.meta.json"
   printf '{"type":"assistant","message":{"content":[{"type":"text","text":"working"}]}}\n' \
     > "$1/agent-$2.jsonl"
-  # THE PLANTED AGENT IS QUIET: a log written a moment ago would make every target in this battery ALIVE and every
-  # gate answer a refusal about liveness. Aged, the gate's answer is about RESOLUTION, the agreement this section is
-  # for.
+  # The planted agent is QUIET: a fresh log would make every gate answer about liveness, not resolution.
   touch -t 202601010000 "$1/agent-$2.jsonl"
   cg_live "${1%/subagents}.jsonl" "$3"
   roster_identify "${4:-$RREPO}" "$SID_A" "$3" "$2"
@@ -277,10 +217,8 @@ E_OUT=$( cd "$RREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" work
 E_MLINE=$(printf '%s\n' "$E_OUT" | grep '^stop-check-observation/')
 expect_contains "the machine line carries classification=ours" "classification=ours" "$E_MLINE"
 
-# THE CONSUMER IS THE GATE, NOT A RECORD: there is no second parser left to diverge, since the same `observe_agent`
-# call produces the line the operator reads and the facts the gate decides on. What is worth pinning is that the
-# line carries the three fields (a reader outside this repo may take them) and that the gate, asked about the same
-# target in its own process, reaches the same contract.
+# The consumer is the gate, not a record: the same `observe_agent` call yields the line and the facts the gate decides
+# on, so the line is pinned to carry the three fields and the gate to reach the same contract.
 expect_contains "the machine line carries deliverable_source=none (no CLI arg, no roster deliverable)" \
   "deliverable_source=none" "$E_MLINE"
 expect_contains "the machine line carries progress_source=none" "progress_source=none" "$E_MLINE"
@@ -289,28 +227,23 @@ E_GATE=$(mk_stop_payload "$SID_A" "$RTR" "$RREPO" "worker" \
 expect_contains "…and the gate's own look reaches the same agent" \
   "aworker-7777777777777777" "$E_GATE"
 
-# --- an UNROSTERED target under this session's OWN directory: OURS, because the metadata's own filing is what
-# ownership reads; it is also the standing state for everything dispatched before the roster hook shipped. ---
+# --- an UNROSTERED target under this session's OWN directory: OURS, since the metadata's own filing is what ownership
+# reads ---
 plant "$RPROJ/$SID_A/subagents" "aloner-9999999999999999" "loner"
 E3_OUT=$( cd "$RREPO" && env CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVE" loner 2>&1 )
 E3_MLINE=$(printf '%s\n' "$E3_OUT" | grep '^stop-check-observation/')
 expect_contains "an unrostered target under this session's own directory classifies OURS" \
   "|classification=ours|" "$E3_MLINE"
 
-# …and the gate, which never sees that line, answers about the same agent — the agreement
-# made by construction.
 E3_GATE=$(mk_stop_payload "$SID_A" "$RTR" "$RREPO" "loner" \
   | env BIONIC_WALL_VERBOSE=1 bash "$PARTY_SG" 2>&1 >/dev/null)
 expect_contains "the gate's own look reaches the same agent" \
   "aloner-9999999999999999" "$E3_GATE"
 
-# --- and the not-ours direction: a target filed under ANOTHER session's directory, carrying a name this session's
-# roster also carries on an UNCONFIRMED row. The row must grant nothing, and neither does the directory. The answer
-# is a refusal, not a CLASSIFICATION that rides into the record: the producer showed no evidence tier, so the
-# recorder has nothing to copy, and there is no second reading to drift. ---
+# --- the not-ours direction: a target under ANOTHER session's directory whose name this session's roster carries on an
+# UNCONFIRMED row; neither grants anything, and the recorder is given nothing to copy ---
 plant "$RPROJ/$SID_B/subagents" "acorpse-aaaaaaaaaaaaaaaa" "corpse"
-# `plant` journals an `identified` row as a side effect; this case is about a name the roster carries ONLY on an
-# unconfirmed row, so that row is removed and the unconfirmed one left standing.
+# `plant` journals an `identified` row; this case needs the name on an unconfirmed row only, so that row is removed.
 grep -v 'status=identified|.*|name=corpse|' "$RREPO/.bionic/tmp/roster-$SID_A.state" \
   > "$RREPO/.bionic/tmp/roster-$SID_A.state.tmp" \
   && mv "$RREPO/.bionic/tmp/roster-$SID_A.state.tmp" "$RREPO/.bionic/tmp/roster-$SID_A.state"
@@ -322,12 +255,9 @@ expect_contains "an unconfirmed row's NAME does not make another session's agent
 expect_eq "the recorder is given nothing to forward, because no tier was shown" \
   "" "$E5_MLINE"
 
-# --- with no own session id at all there is no transcript, so no live set: the producer
-# refuses instead of labelling, and the recorder still copies exactly what it was given. ---
+# --- no own session id: no transcript, no live set, so the producer refuses and the recorder copies what it was given ---
 E4_OUT=$( cd "$RREPO" && env -u CLAUDE_CODE_SESSION_ID bash "$OBSERVE" worker 2>&1 )
 E4_MLINE=$(printf '%s\n' "$E4_OUT" | grep '^stop-check-observation/')
-# With no session key there is no roster to read, so the refusal names
-# the fact — no id on the register — rather than a tool call nobody is obliged to make.
 expect_contains "with no own session id the producer refuses, naming the fact" \
   "no agent id" "$E4_OUT"
 expect_eq "…and prints no machine line at all" "" "$E4_MLINE"
@@ -340,12 +270,9 @@ expect_absent "the recorder writes no record for a run that showed no evidence" 
 
 section "BR — one bound session, its engaged file rewritten to a decoy: the shell wall, the write hook and the context library name the bound run"
 #
-# The run a session is in is its binding, recorded beside the seal by `bind_plan`, and every
-# reader takes it from `session_run` (lib/run.sh). One world: SID_A bound to a plan through the
-# one writer, then its engaged file rewritten to name an open decoy. The bound plan is made
-# unreadable, because that is the verdict all three readers SAY: the commit gate refuses naming
-# it, the write hook announces it, and the context library hands it over as a value. Had any of
-# them believed the engaged file, it would have judged the decoy, which is open and readable.
+# The run a session is in is its binding, recorded by `bind_plan` and read through `session_run` (lib/run.sh). SID_A
+# is bound through the one writer, its engaged file is rewritten to name an open decoy, and the bound plan is made
+# unreadable: every reader must say the bound plan, not the decoy.
 # fails-when: one reader names the decoy, or names no run.
 BRR=$(new_repo "bound-run")
 BRP="$BRR/.bionic/docs/plans/epic-99/wave-01.plan.md"
