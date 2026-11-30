@@ -1,10 +1,5 @@
 #!/bin/bash
-# Tests for tests/lib/release-check.sh — this repo's `release-check:` command.
-#
-# THE CONTRACT NO OTHER SUITE HOLDS: the CHANGELOG's newest
-# heading equals `.version` in payload/.claude-plugin/plugin.json. The release check runs the
-# name scan AND that pair, both read from the tree at BIONIC_CHECK_HEAD (default HEAD) with
-# `git show`, so a check run in a dirty working tree judges what a push would publish.
+# Tests for tests/lib/release-check.sh, this repo's `release-check:` command, read from the tree at BIONIC_CHECK_HEAD with `git show`.
 #
 #   §VERSION-PAIR   an agreeing pair passes; a doctored CHANGELOG heading and a doctored
 #                   plugin.json version each fail with ONE line naming both versions; the check
@@ -69,11 +64,7 @@
 #                   one kept from the base, or moved, passes.
 #   §COPY-APPROVED  `approve copy:<id>` on typed words admits it; untyped words are not.
 #
-# FIXTURE FIDELITY: every repository is a real `git init` under a mktemp directory; nothing mocks git. The list file
-# lives outside every checkout and holds one made-up entry. The real tree is never written; §CORR reads its
-# CHANGELOG.md and writes only doctored copies under the scratch directory.
-#
-# Usage: bash tests/release-check.test.sh
+# Every repository is a real `git init` under a mktemp directory; the real tree is never written.
 #
 # pins: tests/lib/release-check.sh tests/lib/name-scan.sh tests/lib/copies.sh
 
@@ -101,13 +92,10 @@ setup_section "fixtures"
 [ -r "$CHECK" ] || { echo "FAIL: $CHECK is not readable"; exit 1; }
 expect_false "setup: the list directory is outside every checkout" git -C "$TMP/lists" rev-parse --show-toplevel
 
-# fx_changelog <version> — a CHANGELOG whose newest heading is <version>, older one below it
 fx_changelog() {
   printf '# Changelog\n\n## %s — 2026-01-02\n\n- a change\n\n## 0.0.1 — 2026-01-01\n\n- first\n' "$1"
 }
-# fx_plugin <version>
 fx_plugin() { printf '{\n  "name": "fixture",\n  "version": "%s"\n}\n' "$1"; }
-# fx_repo <dir> <changelog version> <plugin version> — a committed pair
 fx_repo() {
   mkdir -p "$1/payload/.claude-plugin" &&
   git -C "$1" init -q --template= &&
@@ -116,14 +104,11 @@ fx_repo() {
   printf 'base\n' > "$1/a.txt" && printf '#!/bin/bash\n:\n:\n' > "$1/code.sh" &&
   git -C "$1" add -A && git -C "$1" commit -q -m "first"
 }
-# run_check <repo> [args...] — sets OUT (stdout+stderr) and RC; the list is the default argument
 run_check() {
   local repo="$1"; shift
   [ "$#" -gt 0 ] || set -- "$LIST"
   OUT="$(cd "$repo" && env -u BIONIC_CHECK_BASE -u BIONIC_CHECK_HEAD bash "$CHECK" "$@" 2>&1)"; RC=$?
 }
-# lines_of <text> — the number of lines the check itself printed (its `release-check:` lines);
-# the name scan's own output, which rides along on stdout, is not counted
 lines_of() { printf '%s\n' "$1" | awk '/^release-check:/ { n++ } END { print n + 0 }'; }
 
 section "§VERSION-PAIR — the newest CHANGELOG heading equals plugin.json's version, read from the HEAD tree"
@@ -148,7 +133,6 @@ expect_contains "(iii) …and the line names the plugin's version" "2.2.9" "$OUT
 expect_contains "(iii) …and the CHANGELOG's" "2.2.4" "$OUT"
 expect_eq "(iii) …in one line" "1" "$(lines_of "$OUT")"
 
-# (iv) the HEAD tree, not the working file: the working CHANGELOG disagrees, nothing is committed.
 R="$TMP/dirty"; fx_repo "$R" 2.2.4 2.2.4
 run_check "$R"
 expect_status "(iv) setup: the clean repository passes" 0 "$RC"
@@ -159,7 +143,6 @@ run_check "$R"
 expect_status "(iv) a working CHANGELOG edited and not committed: the check still passes (HEAD is read)" 0 "$RC"
 expect_eq "(iv) …and prints what the clean run of the same repository printed" "$CLEAN_OUT" "$OUT"
 
-# BIONIC_CHECK_HEAD picks the tree: the bad commit is HEAD, the good one is HEAD~1.
 R="$TMP/pick"; fx_repo "$R" 2.2.4 2.2.4
 fx_changelog 2.2.5 > "$R/CHANGELOG.md"; git -C "$R" commit -q -am "doctor the heading"
 run_check "$R"
@@ -202,26 +185,18 @@ expect_absent "(e) …and the entry itself is never printed" "$ENTRY" "$OUT"
 
 section "§LIMITS — the shipped release's Known limits carry every deferred sentence of its plan (wave-38 T20; REQ-11 AC-11.4)"
 
-# FIXTURE FIDELITY: a real repository whose committed CHANGELOG's newest entry has a `### Known limits` part, and
-# the run's plan on disk under the project's docs root (never committed, as `.bionic/` is ignored in a real
-# project): a page at version 15 whose header names `release:` and `fix-policy:`, and beside it the run's log, its step
-# and each deferral a `finding` event whose `stated=` sentence is escaped as the move verb writes it.
-# Three deferrals: #1 and #2 stated and deferred by the policy, #4 stated but rated fix (S2 on under S1,S2-on), so
-# only #1 and #2 are held. #3, deferred and unstated, is kept apart (LIM_UNSTATED, LIM_DASH): a deferral rated
-# defer with no sentence refuses the release, so it joins a plan only where that refusal is the thing proved.
-# SYNTHESIZED: the sentences, the versions, the records.
+# A committed entry with a `### Known limits` part, and the run's plan on disk (never committed) whose log `finding` events carry escaped `stated=` sentences.
+# Three deferrals: #1 and #2 stated and deferred by the policy, #4 stated but rated fix, #3 deferred and unstated, kept apart because it refuses the release.
 LIM_A='The first limit says "quoted" words and a back\slash.'
 LIM_B='The second limit is long enough that a changelog wraps it across two lines.'
-lim_plan() {  # <repo> <release> [<finding events>] -> the run's page under the repository's docs root, and its log
+lim_plan() {  # <repo> <release> [<finding events>] -> the run's page and its log
   local d="$1/.bionic/docs"
   mkdir -p "$d/plans/epic-01" "$d/record/wave-01"
   printf -- '---\ncanonical_sdlc_version: 15\nfix-policy: S1,S2-on\nrelease: %s\n---\n\n# fixture run\n' "$2" > "$d/plans/epic-01/wave-01.plan.md"
   { printf 'run/v1|ev=step|n=7|at=2025-12-31T00:00:00Z\n'; [ -z "${3-}" ] || printf '%s\n' "$3"; } > "$d/record/wave-01/run.log"
 }
-# The move verb writes a stated sentence through its own escape, and the one reader of it unescapes, so a deferral's
-# sentence is escaped here by that function, taken from where it lives, never by a rule restated in this suite.
 eval "$(sed -n '/^deferral_escape() {/,/^}/p' "${BIONIC_HOOKS_DIR}/poker/proof.sh")"
-lim_def() {  # <ref> <severity> <reach> <title> [<stated>] -> one deferral as the move verb writes it into the run's log
+lim_def() {  # <ref> <severity> <reach> <title> [<stated>] -> one deferral as the move verb writes it
   printf 'run/v1|ev=finding|ref=%s|severity=%s|reach=%s|to=deferred|title=%s%s|at=2026-01-01T00:00:00Z' "$1" "$2" "$3" "$4" \
     "${5+|stated=$(deferral_escape "$5")}"
 }
@@ -232,7 +207,7 @@ $(lim_def record/w/critic.md#4 S2 on 'fixed instead' 'A sentence the policy fixe
 LIM_UNSTATED="$(lim_def record/w/critic.md#3 S3 on 'an unstated one')"
 LIM_DASH="$(lim_def record/w/critic.md#3 S3 on 'an unstated one' -)"
 LIM_FIXED="$(lim_def record/w/critic.md#4 S2 on 'fixed instead' 'A sentence the policy fixes is no limit.')"
-lim_changelog() {  # <repo> <Known limits body of 2.2.4> [<older entry body>] -> commit a CHANGELOG whose newest entry is 2.2.4
+lim_changelog() {
   { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n### Known limits\n\n%s\n\n' "$2"
     printf '## 0.0.1 — 2026-01-01\n\n- first\n%s\n' "${3-}"; } > "$1/CHANGELOG.md"
   git -C "$1" add CHANGELOG.md && git -C "$1" commit -q -m "the changelog"
@@ -285,9 +260,7 @@ expect_eq "(l6) …one line for each of the two sentences" "2" "$(lines_of "$OUT
 
 section "§LIMITS-2 — a deferral rated defer with no stated sentence, or a dash for one, refuses the release"
 
-# The same fixture world as §LIMITS: one deferral, #3, rated defer by the policy. Unstated it is no limit anyone
-# can carry, so the check names it and refuses; stated and carried it passes. The mutant is a copy of the check
-# beside the real name scan, the real payload and the real hooks, with the arm's `if` made `if false`.
+# The mutant is a copy of the check with the arm's `if` made `if false`.
 L2_LINE() { printf 'release-check: 2.2.4 defers record/w/critic.md#3 with no stated sentence; state it or fix it'; }
 R="$TMP/l2-bare"; fx_repo "$R" 2.2.4 2.2.4; lim_plan "$R" 2.2.4 "$LIM_UNSTATED"; lim_changelog "$R" "- Known limit: none of note."
 run_check "$R"
@@ -310,7 +283,6 @@ expect_status "(L2-3) the same deferral with its sentence stated and carried in 
 expect_contains "(L2-3) …and the known-limits: line says one sentence carried" "known-limits: 2.2.4 carries the 1 deferred sentences of $(cd "$R" && pwd -P)/.bionic/docs/plans/epic-01/wave-01.plan.md" "$OUT"
 expect_eq "(L2-3) …no release-check line" "0" "$(lines_of "$OUT")"
 
-# A stated deferral beside an unstated one: the unstated one alone is named, and the stated one is still held to Known limits.
 R="$TMP/l2-both"; fx_repo "$R" 2.2.4 2.2.4; lim_plan "$R" 2.2.4 "$LIM_UNSTATED
 $(printf '%s\n' "$LIM_DEFERRED" | sed -n '2p')"
 lim_changelog "$R" "- Known limit: The second limit is long enough that a changelog wraps it across two lines."
@@ -318,7 +290,6 @@ run_check "$R"
 expect_status "(L2-3b) one unstated beside one stated and carried: the check fails" 1 "$RC"
 expect_eq "(L2-3b) …naming the unstated one alone" "1 1" "$(lines_of "$OUT") $(printf '%s\n' "$OUT" | /usr/bin/grep -cF "$(L2_LINE)")"
 
-# L2-4 MUTATION: the arm disabled turns L2-1 red (the check passes) and L2-3 stays green.
 MUT="$TMP/l2-mut"; mkdir -p "$MUT/tests/lib"
 cp "$BIONIC_SCRIPTS_DIR/tests/lib/name-scan.sh" "$MUT/tests/lib/name-scan.sh"
 ln -s "$BIONIC_SCRIPTS_DIR/payload" "$MUT/payload"; ln -s "$BIONIC_SCRIPTS_DIR/hooks" "$MUT/hooks"
@@ -335,10 +306,6 @@ expect_absent "(L2-4) MUTANT …and the line naming the finding is gone" "with n
 
 section "§LIMITS-3 — the deferral rule bites from its floor release on; an earlier release is passed over"
 
-# The same fixture world as §LIMITS-2, with the release named by the plan varied. Releases before the floor shipped
-# under the older rule, so an unstated or dashed deferral of one is neither counted nor refused and its known-limits
-# line reads as it did; a stated deferral is held to Known limits at every release. The comparison is dotted
-# integers, so 1.9.9 is below 1.24.0 where a string compare would put it above.
 L3_PLAN() { printf '%s' "$(cd "$1" && pwd -P)/.bionic/docs/plans/epic-01/wave-01.plan.md"; }
 R="$TMP/l3-old"; fx_repo "$R" 1.23.0 1.23.0; lim_plan "$R" 1.23.0 "$LIM_UNSTATED"
 run_check "$R"
@@ -374,8 +341,7 @@ run_check "$R"
 expect_status "(L3-2c) 1.9.9, below 1.24.0 by digits and above it as a string: the check passes" 0 "$RC"
 expect_contains "(L3-2c) …and the known-limits line says the plan states none" "known-limits: 1.9.9 — $(L3_PLAN "$R") states no deferred sentence" "$OUT"
 
-# L3-3 the comparison itself. The check runs its checks when loaded, so the function is cut out of its source and
-# defined in a subshell; the cut is proved non-empty before any answer is read.
+# The check runs its checks when loaded, so the comparison is cut out of its source into a subshell; the cut is proved non-empty first.
 FN="$(awk '/^lim_version_at_least\(\) \{/ { f = 1 } f { print } f && /^\}/ { exit }' "$CHECK")"
 expect_nonempty "(L3-3) setup: lim_version_at_least is defined in the check" "$FN"
 vge() { ( eval "$FN"; lim_version_at_least "$1" "$2" ) >/dev/null 2>&1; }
@@ -387,9 +353,7 @@ expect_false "(L3-3) 1.23.0 is below 1.24.0" vge 1.23.0 1.24.0
 expect_false "(L3-3) 1.9.9 is below 1.24.0 (digits, not strings)" vge 1.9.9 1.24.0
 expect_false "(L3-3) 0.99.99 is below 1.24.0" vge 0.99.99 1.24.0
 
-# L3-4 MUTATION: the floor raised past every release turns L3-2 red (the unstated deferral is passed over), and the
-# comparison made true for every release turns L3-1 red (1.23.0 is refused).
-l3_mutant() {  # <name> <sed script> -> $MUT_DIR/tests/lib/release-check.sh with one line changed
+l3_mutant() {
   MUT_DIR="$TMP/$1"; mkdir -p "$MUT_DIR/tests/lib"
   cp "$BIONIC_SCRIPTS_DIR/tests/lib/name-scan.sh" "$MUT_DIR/tests/lib/name-scan.sh"
   ln -s "$BIONIC_SCRIPTS_DIR/payload" "$MUT_DIR/payload"; ln -s "$BIONIC_SCRIPTS_DIR/hooks" "$MUT_DIR/hooks"
@@ -414,14 +378,12 @@ expect_contains "(L3-4) MUTANT …by the line naming the finding" "no stated sen
 
 section "§FROM-REPORT — release-note renders the landing numbers at a head; the check holds the entry to them"
 
-# FIXTURE FIDELITY: the plan names 2.2.4; its log holds a queue landing at L1 and a hand landing at L2. The entry is
-# rendered at L2 for 01:30 and committed as E, carried by a hand landing at 02:00; a third row lands L3 at 03:00.
 POKER="${BIONIC_SCRIPTS_DIR}/hooks/session-poker.sh"; RN_PLAN=".bionic/docs/plans/epic-01/wave-01.plan.md"
 rn_pub() { printf 'run/v1|ev=published|row=%s|commit=%s|kind=%s|by=t|why=w|at=%s\n' "$@" >> "$RN_REC"; }
-rn_commit() {  # <file> -> commit a change to it, print the head
+rn_commit() {
   printf '%s\n' "$1" > "$R/$1"; git -C "$R" add -- "$1"; git -C "$R" commit -q -m "$1"; git -C "$R" rev-parse HEAD
 }
-rn_entry() {  # <release-note output> -> commit a CHANGELOG whose 2.2.4 entry carries it, print the head
+rn_entry() {
   { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n%s\n## 0.0.1 — 2026-01-01\n\n- first\n' "${1%rc=0}"
   } > "$R/CHANGELOG.md"; git -C "$R" commit -q -am "the entry" >/dev/null; git -C "$R" rev-parse HEAD
 }
@@ -469,7 +431,6 @@ expect_contains "(t1c) …and the numbers agree" "landing-numbers: 2.2.4 agrees"
 cp "$TMP/rn.plan" "$PL"
 rn_check "$(rn_entry "$(rn_note --on 2026-01-02T03:30:00Z)")"
 expect_status "(t2) the entry rendered again at the new head: the check passes" 0 "$RC"
-# A real CHANGELOG outruns a pipe's buffer: the carrier is a merge of a long one.
 RNL="$(rn_note --on 2026-01-02T04:30:00Z)"; git -C "$R" checkout -q -b carry
 { printf '# Changelog\n\n## 2.2.4 — 2026-01-02\n\n- a change\n\n%s\n## 0.0.1 — 2026-01-01\n\n' "${RNL%rc=0}"
   awk 'BEGIN { for (i = 0; i < 20000; i++) print "- an older line" }'; } > "$R/CHANGELOG.md"
@@ -482,14 +443,11 @@ expect_contains "(t3) §LAST the merge that carried a long entry is the newest l
 
 section "§PROJECT — the check run from a tree with no plan reads the project's plan and record from BIONIC_CHECK_PROJECT"
 
-# FIXTURE FIDELITY: the judge runs in a detached worktree of the project with no `.bionic`. Two projects, §LIMITS's
-# world with one unstated deferral and §LAST's at the merge whose numbers agree, each judged from its own tree with
-# BIONIC_CHECK_PROJECT naming the project and without it.
-pj_tree() {  # <repo> <rev> -> a detached worktree of <repo> at <rev>, under its own ignored tmp, with no .bionic
+pj_tree() {  # <repo> <rev> -> a detached worktree of <repo> at <rev>, with no .bionic
   local t="$1/.bionic/tmp/landing/1"
   git -C "$1" worktree add -q --detach "$t" "$2" >/dev/null 2>&1 && printf '%s' "$(cd "$t" && pwd -P)"
 }
-pj_check() {  # <tree> <head> [<project>] -> OUT, RC: the check run in <tree>, the project named only when given
+pj_check() {  # <tree> <head> [<project>] -> OUT, RC: the check run in <tree>
   OUT="$(cd "$1" && env -u BIONIC_CHECK_BASE -u BIONIC_CHECK_PROJECT BIONIC_CHECK_HEAD="$2" \
     ${3:+BIONIC_CHECK_PROJECT="$3"} bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 }
@@ -505,7 +463,6 @@ expect_status "(pj2) CONTROL with the variable unset, the same tree passes" 0 "$
 expect_contains "(pj2b) CONTROL …saying no plan under the tree's own docs names the release" \
   "known-limits: 2.2.4 — no plan under $PJ_T/.bionic/docs names release: 2.2.4" "$OUT"
 
-# §LAST's world: its numbers agree at the merge M, the plan and the record read from the project.
 R="$TMP/rn"; PJ_T="$(pj_tree "$R" "$M")"
 pj_check "$PJ_T" "$M" "$(cd "$R" && pwd -P)"
 expect_status "(pj3) the landing numbers judged from a tree, the project named: the check passes" 0 "$RC"
@@ -517,7 +474,6 @@ expect_contains "(pj4) CONTROL the variable unset: no plan holds the numbers" \
 
 section "§JOIN — the cap reads the non-whitespace characters of tracked shell files, so joining lines changes no reading"
 
-# fx_lines <n> — n lines of `:`, so n characters; fx_ratio <dir> <tests> <code> — a committed pair holding that many.
 fx_lines() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) print ":" }'; }
 fx_ratio() {
   fx_repo "$1" 2.2.4 2.2.4 || return 1
@@ -525,9 +481,8 @@ fx_ratio() {
   fx_lines "$2" > "$1/tests/big.test.sh" && fx_lines "$3" > "$1/code.sh" &&
   git -C "$1" add -A && git -C "$1" commit -q -m "the shell files"
 }
-fx_commit() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }   # <dir> <message>
-ratio_line() { printf '%s\n' "$OUT" | /usr/bin/grep 'test-ratio'; }   # -> OUT's reading, a pass's or a refusal's
-# run_check_base <repo> <base> — the check at HEAD with BIONIC_CHECK_BASE=<base>, as the release runner passes it; sets OUT and RC
+fx_commit() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
+ratio_line() { printf '%s\n' "$OUT" | /usr/bin/grep 'test-ratio'; }
 run_check_base() {
   OUT="$(cd "$1" && env -u BIONIC_CHECK_HEAD BIONIC_CHECK_BASE="$2" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 }
@@ -546,16 +501,13 @@ run_check "$R"
 expect_eq "(J-3) the head's tree is read, never the working files: an untracked test file and edited code change nothing" \
   "$J_SPLIT" "$(ratio_line)"
 
-# (J-5) the count mode prints the two numbers the cap reads and stops: no list path, no scan, no pair.
 R="$TMP/join-split"
 run_check "$R" --count HEAD
 expect_eq "(J-5) --count HEAD prints the tests and the code the J-1 line reads, then the code's executable and comment, and nothing else" "16 40 40 0" "$OUT"
 expect_status "(J-5b) …and exits 0" 0 "$RC"
-# (J-6) it reads the committed tree, as the cap does: files in the working directory change nothing.
 fx_lines 900 > "$R/tests/untracked.test.sh"; fx_lines 1 > "$R/code.sh"
 run_check "$R" --count HEAD
 expect_eq "(J-6) an untracked test file and edited code change nothing" "16 40 40 0" "$OUT"
-# (J-7) a name that is no revision exits 1 and prints nothing on stdout.
 J7_OUT="$(cd "$R" && bash "$CHECK" --count no-such-rev 2>/dev/null)"; J7_RC=$?
 expect_status "(J-7) a name that is not a revision: exit 1" 1 "$J7_RC"
 expect_eq "(J-7b) …and nothing on stdout" "" "$J7_OUT"
@@ -564,8 +516,7 @@ expect_status "(J-7c) no revision named: refused, exit 2" 2 "$J7_RC"
 
 section "§SPLIT — the count classes each code character as executable or comment, and the two sum to the code"
 
-# By hand: executable 11+3+15+10+3+4+8 = 54, comment 7+9+5+5+5 = 31; the tests 13+1, whole.
-fx_split() {  # <file> <tail> -> the code file, its fourth line ending in the comment `# <tail>`
+fx_split() {
   printf '%s\n' '#!/bin/bash' '# one two' '  # indented' "x=1 # $2" "echo \"\$#\" '#q' a#b" "cat <<'EOF'" '# body' 'EOF' \
     "awk '" '# prog' "{ print }'" > "$1"
 }
@@ -587,7 +538,6 @@ run_check "$R" --count HEAD
 expect_eq "(S-3) the lexer starts each file afresh: a heredoc left open in an earlier file hides no comment in the next" \
   "14 104 62 42" "$OUT"
 
-# (J-4) a link is no blob of text, so a directory reached through one counts once, by its real files.
 R="$TMP/ratio-link"; fx_repo "$R" 2.2.4 2.2.4
 mkdir -p "$R/lib" "$R/tests" && fx_lines 20 > "$R/lib/x.sh" && fx_lines 5 > "$R/tests/t.test.sh"
 ln -s lib "$R/lib2" && ln -s lib/x.sh "$R/alias.sh" && ln -s ../lib "$R/tests/viaLink"
@@ -599,7 +549,6 @@ expect_eq "(J-4b) …the code is the 20 characters of the real file, counted onc
 
 section "§DELETE — the limit is 1.25 times the larger of the head's code and the base's, so deleting code takes no room"
 
-# One character of room at the base: 49 test characters against 40 of code, a limit of 50.
 R="$TMP/delete"; fx_ratio "$R" 49 40; D_BASE="$(git -C "$R" rev-parse HEAD)"
 fx_lines 20 > "$R/code.sh"; fx_commit "$R" "half the code deleted"
 run_check_base "$R" "$D_BASE"
@@ -634,7 +583,6 @@ run_check_base "$R" "$O_BASE"
 expect_status "(O-3) …and once the tests rise past the base's 60: refused" 1 "$RC"
 expect_contains "(O-3b) …naming both counts" "test-ratio: 61/40 chars" "$OUT"
 
-# (O-4) no shell outside tests/ is no code to count against: a refusal, never a pass.
 R="$TMP/ratio-nocode"; fx_repo "$R" 2.2.4 2.2.4
 git -C "$R" rm -q -f code.sh; mkdir -p "$R/tests"; fx_lines 3 > "$R/tests/t.test.sh"; fx_commit "$R" "tests only"
 run_check "$R"
@@ -644,7 +592,6 @@ expect_eq "(O-4c) …one line" "1" "$(lines_of "$OUT")"
 
 section "§LINE — a pass and a refusal each print the reading, the limit and the room; the limit rounds down"
 
-# 41 characters of code allow 51.25, so 51. The readers of this line are pinned in release-approval.test.sh §RATIO.
 R="$TMP/line"; fx_ratio "$R" 51 41
 run_check "$R"
 expect_status "(L-1) tests at the limit: a pass" 0 "$RC"
@@ -657,12 +604,11 @@ expect_eq "(L-2b) …printing room -1" \
 
 section "§LEDGER — a tip above the release's number that grows it is refused, each number alone; one that does not, passes"
 
-# The release holds 40 executable characters and 20 of comment; each tip is judged against it and against its base.
-fx_code() {  # <dir> <executable> <comment> -> code.sh holding that many of each, committed; prints the commit
+fx_code() {
   { fx_lines "$2"; awk -v n="$3" 'BEGIN { for (i = 0; i < n; i++) print "#" }'; } > "$1/code.sh"
   fx_commit "$1" "code $2 $3" && git -C "$1" rev-parse HEAD
 }
-run_ledger() {  # <repo> <base> <head> -> OUT and RC of the check over that range, the release LG_R
+run_ledger() {
   OUT="$(cd "$1" && env BIONIC_CHECK_BASE="$2" BIONIC_CHECK_HEAD="$3" BIONIC_CHECK_RELEASE="$LG_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 }
 size_lines() { printf '%s\n' "$OUT" | /usr/bin/grep 'size:'; }
@@ -696,7 +642,6 @@ expect_eq "(LG-3c) CONTROL the same base, a tip that grows it: refused, the exce
 OUT="$(cd "$R" && env -u BIONIC_CHECK_RELEASE BIONIC_CHECK_BASE="$LG_C0" BIONIC_CHECK_HEAD="$LG_D" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 expect_eq "(LG-4) with no release named neither number is held, and the line says so" \
   "0|size: executable 51 · comment 20 — no release named, so neither is held" "$RC|$(size_lines)"
-# v2.3.0 holds 200 of each, a budget of 3 on executable alone; O, 201 of executable, is another release.
 LG_O="$(fx_code "$R" 201 200)"; LG_V="$(fx_code "$R" 200 200)"; git -C "$R" tag v2.3.0 "$LG_V"; LG_R="$LG_V"
 run_ledger "$R" "$LG_V" "$(fx_code "$R" 203 200)"
 expect_eq "(LG-5) at v2.3.0 a tip inside the budget passes, its line naming the ceiling" \
@@ -715,28 +660,21 @@ section "§CORR — the 1.19.0 entry names the run and corrects 1.18.0 (REQ-8 AC
 
 CL="${BIONIC_SCRIPTS_DIR}/CHANGELOG.md"
 
-# doctor <name> <command…> — the CHANGELOG through <command>, to \$TMP/doctored.<name>, proved different
 doctor() {
   local name="$1"; shift
   "$@" < "$CL" > "$TMP/doctored.$name"
   expect_false "(s3) setup: the $name copy differs from the CHANGELOG" cmp -s "$CL" "$TMP/doctored.$name"
 }
 
-# cl_block <file> <version> — the block's lines, heading included, up to the next `## ` heading
 cl_block() {
   awk -v v="$2" '/^## / { inb = (index($0, "## " v " ") == 1) } inb' "$1"
 }
-# cl_cksum — the cksum of stdin, trailing blanks trimmed
 cl_cksum() { cksum | sed 's/[[:space:]]*$//'; }
 
-# The 1.18.0 block as released, its cksum at 3287c6a7: the 1.19.0 entry corrects it and the
-# block itself is never edited.
 BLOCK_1180_CKSUM="2015167781 19033"
 
 PLUGIN_JSON="${BIONIC_SCRIPTS_DIR}/payload/.claude-plugin/plugin.json"
-# a released record's name holds a verb since removed, read from the deletion list so that no line of this suite spells it
 RC_TS="$(/usr/bin/grep -o '`task[-]set`' "${BIONIC_SCRIPTS_DIR}/tests/fixtures/deletion-list.txt" | tr -d '`')"
-# Every landed build row of the run and the record that proves it; the entry names each record
 ROWS_1190="T1:T1-run-on-branch.md T2:T2-restart-truth.md T3:T3-placement.md T4:T4-jurisdiction.md
 T5:T5-reads-index.md T6:T6-pinned-text.md T7:T7-cover-judge.md T8:T8-fixed-move.md T9:T9-run-sessions.md
 T10:T10-closure-and-markers.md T11:T11-gate-lifecycle.md T12:T12-branch-reads.md T13:T13-debt-grammar.md
@@ -746,10 +684,8 @@ T30:T30-start-hook-bash5.md T31:T31-fix-seen-by-asker.md T32:T32-one-width-fact.
 T34:T34-taking-lock-stale.md T35:T35-floor-is-a-fact.md T36:T36-stop-wall-pins.md T37:T37-shell-lint-reds.md
 T38:T38-one-roster-reader.md T39:T39-sp2-pins.md T40:T40-tick-asks-once.md T41:T41-$RC_TS-files.md
 T42:T42-born-floor-backed.md T43:T43-two-cd-chain.md T44:T44-walk-pointer.md T47:T47-adopt-lands-on-whole.md"
-# The rows that added a refusal; the Migration paragraph names each
 MIG_ROWS="T4 T7 T8 T13 T14 T25 T27 T31 T32 T35 T42"
 
-# cl_part <file> <version> <heading> — the lines of the block's `### <heading>` part, up to the next `### ` or `## `
 cl_part() {
   awk -v v="$2" -v h="### $3" '
     /^## / { inb = (index($0, "## " v " ") == 1); inp = 0; next }
@@ -757,7 +693,6 @@ cl_part() {
     /^### / { inp = (index($0, h) == 1); next }
     inp' "$1"
 }
-# cl_lead <file> <version> — the block's lines before its first `### ` part (lead and Migration)
 cl_lead() {
   awk -v v="$2" '
     /^## / { inb = (index($0, "## " v " ") == 1); inp = 0; if (inb) print; next }
@@ -765,12 +700,8 @@ cl_lead() {
     /^### / { inp = 1 }
     !inp' "$1"
 }
-# flat — stdin on one line, white space squeezed, so a wrapped sentence compares as written
 flat() { tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g'; }
-# has <text> <phrase> — 0 when the phrase is in the text, white space squeezed on both sides
 has() { local t p; t="$(printf '%s' "$1" | flat)"; p="$(printf '%s' "$2" | flat)"; case "$t" in *"$p"*) return 0 ;; esac; return 1; }
-# plan_deferred <events> [open] — the stated sentence of each deferral, one per line; with `open`, only those of the
-# deferrals no later finding event moved to fixed, the ones the check holds the entry to
 plan_deferred() {
   awk -F'|' -v open="${2:-}" '
     { delete f; for (i = 3; i <= NF; i++) { k = substr($i, 1, index($i, "=") - 1); f[k] = substr($i, length(k) + 2) } }
@@ -779,7 +710,6 @@ plan_deferred() {
     f["to"] == "deferred" && ("stated" in f) && !(open != "" && (f["ref"] in fixed)) { print f["stated"] }' "$1" "$1"
 }
 
-# corr_check <file> <plugin.json> — one `corr:` line per broken rule; no output when all hold
 corr_check() {
   local f="$1" pj="$2" blk cor lim mig lead s n pair row rec stated actual t13 t13hit
   blk="$(cl_block "$f" 1.19.0)"
@@ -794,7 +724,6 @@ corr_check() {
   for s in $MIG_ROWS; do
     grep -q -w -- "$s" <<<"$mig" || echo "corr: Migration does not name $s"
   done
-  # T13's bullet names the refusal of the two verbs that apply the debt grammar to a carried line (D14; AC-9.2)
   t13="$(printf '%s\n' "$mig" | awk '/^- T13:/ { p = 1; print; next } p && /^- / { p = 0 } p')"
   t13hit="$(printf '%s\n' "$t13" | flat | awk '{ n = split($0, a, /\. /); for (i = 1; i <= n; i++) print a[i] }' \
     | grep -F -- 'debt adopt' | grep -F -- 'Step-1 card' | grep -F -- 'refuse' | grep -F -- 'prose site' \
@@ -821,7 +750,6 @@ corr_check() {
   [ "$(cl_block "$f" 1.18.0 | cl_cksum)" = "$BLOCK_1180_CKSUM" ] || echo "corr: the 1.18.0 block is not as released"
   return 0
 }
-# help_check — the rendered pages read the plugin's version and are the pages render.sh renders
 help_check() {
   local ver pg
   ver="$(jq -r '.version // empty' "$PLUGIN_JSON" 2>/dev/null)"
@@ -831,13 +759,10 @@ help_check() {
   bash "${BIONIC_SCRIPTS_DIR}/agents-src/render.sh" --check >/dev/null 2>&1 || echo "corr: render.sh --check is not green"
 }
 
-# --- the extractors are not vacuous
 expect_eq "(c0) the table of build rows holds 36 rows" "36" "$(printf '%s\n' $ROWS_1190 | grep -c .)"
 
-# --- the repository's own entry keeps every rule
 expect_eq "(c1) …and the rendered pages read plugin.json's version and are the rendered pages" "" "$(help_check)"
 
-# --- doctored copies: each rule has one that goes red, named by its rule
 cor_check() { corr_check "$1" "$PLUGIN_JSON"; }
 doctor c_no119 sed 's/^## 1\.19\.0 — /## 1.18.9 — /'
 expect_contains "(c2a) no 1.19.0 block: red" "corr: no 1.19.0 block" "$(cor_check "$TMP/doctored.c_no119")"
@@ -862,9 +787,6 @@ doctor c_born sed 's/T33, T36, T37, T38, T39 and T40/the six rows/'
 doctor c_edit1180 awk '{ print } /^## 1\.18\.0 — /{ print "" }'
 doctor c_nodate sed 's/^## 1\.19\.0 — .*/## 1.19.0 —/'
 
-# rel_world <dir> <changelog> <version> <events> — a committed repository holding <changelog> as its CHANGELOG and, in
-# its run's log, the run's finding events from <events>: each deferral and each later move of one, so the declared check
-# judges the entry as the door will
 rel_world() {
   fx_repo "$1" 2.2.4 "$3" && lim_plan "$1" "$3" "$(/usr/bin/grep '^run/v1|ev=finding|' "$4")" &&
   { cat "$2"; printf '\n## 0.0.1 — 2026-01-01\n\n- first\n'; } > "$1/CHANGELOG.md" &&
@@ -873,10 +795,6 @@ rel_world() {
 
 section "§REL-1.28.0 — the real 1.28.0 entry passes over its run's deferrals, a deferral later moved to fixed not held"
 
-# The run's deferrals and their moves, cut from its closed plan as the log holds a finding: each deferral dated before
-# the first move, each move at its own instant; a move's words, session and why are kept, since a move to defer or fix
-# without them reads as no move, and its author is a stand-in. A deferral the person moved to fixed is owed no Known
-# limit, so the real entry passes only when the check reads the move.
 REL_PLAN="${BIONIC_SCRIPTS_DIR}/tests/fixtures/release-check/wave-45-findings.txt"
 REL_N="$(plan_deferred "$REL_PLAN" open | /usr/bin/grep -c .)"
 expect_true "(n0) setup: the run's deferred sentences are read, at least one" [ "$REL_N" -gt 0 ]
@@ -897,9 +815,6 @@ expect_contains "(n4) …naming a finding" "omit the deferred sentence of record
 
 section "§JUDGE — the person's typed word moves the judge: a later landing is run by that commit's copy and names the word"
 
-# The release approval card's world: a run bound to this session, typed prompts in its transcript, its base-sha the
-# release base. The check is declared as ck.sh, which the base does not hold; the judge J commits a copy that says so
-# and fails, and a piece on J rewrites it to pass. The door's run of the check is driven as `line_publish` drives it.
 . "$(dirname "$0")/release-approval.prelude.sh"
 trap 'cleanup; rm -rf "$TMP"' EXIT
 fc_plan "$FC_GOOD"
@@ -928,10 +843,6 @@ expect_contains "(jg5) …and its line names the judge, the word and whose it wa
 
 section "§RELEASE — two landings through the runner: code deleted during a release takes no room from the landing after"
 
-# A landing's BIONIC_CHECK_BASE is the target's head before it, so after a landing that deletes code the base is the
-# smaller code; the runner's BIONIC_CHECK_RELEASE, the plan's base-sha here, keeps the release's code in the limit. The
-# check is declared by its path in this suite's tree, outside the fixture, so the runner runs this copy whatever the
-# judge holds; which copy judges is §JUDGE's. One character of room at the release: 49 test characters against 40.
 RL="$TMP/release"; fx_ratio "$RL" 49 40; RL_B="$(git -C "$RL" rev-parse HEAD)"
 mkdir -p "$RL/.bionic/docs/plans" "$RL/.git/info" && printf '.bionic/\n' >> "$RL/.git/info/exclude"
 expect_eq "(rl0) the fixture's exclude file holds the line written into it: init --template= made no .git/info, so the section makes it" \
@@ -957,9 +868,6 @@ expect_contains "(rl4) CONTROL with no release named, the same range is refused 
 
 section "§HOLD — the project's check is started holding nothing, so its facts are folded by its own reader"
 
-# A held command's reads are bionic's for that one command (lib/proof.sh `_proof_held_dir`); the project's check runs
-# at the judge, whose reader may not be the verb's, so it must not be handed the verb's hold. The check here prints
-# what it was handed; the run is made from inside an open hold, as the release-check verb makes it.
 HL="$TMP/hold"; fx_repo "$HL" 1.0.0 1.0.0
 mkdir -p "$HL/.bionic/docs/plans" "$HL/.git/info" && printf '.bionic/\n' >> "$HL/.git/info/exclude"
 printf 'release-check: bash ck.sh\n' > "$HL/.bionic/config.yaml"
@@ -977,12 +885,10 @@ expect_contains "(hl3) …and no hold: the project's command is started holding 
 
 section "§ONE-READER — a planted second parser, plan writer or loader at the head is refused by the check a landing runs"
 
-# A repository whose head holds this checkout's hooks/ and payload/scripts/, so the judge's copy check reads a whole
-# tree; each plant is one commit on that head of its own, judged through BIONIC_CHECK_HEAD.
 OR="$TMP/one-reader"; fx_repo "$OR" 2.2.4 2.2.4
 mkdir -p "$OR/payload" && cp -R "$BIONIC_SCRIPTS_DIR/hooks" "$OR/hooks" && cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$OR/payload/scripts" \
   && fx_commit "$OR" "the code"; OR_B="$(git -C "$OR" rev-parse HEAD)"
-or_plant() {  # <name> <path> <text> -> the commit holding <text> at <path> on the clean head
+or_plant() {
   git -C "$OR" checkout -q -B "plant-$1" "$OR_B" && printf '%s\n' "$3" > "$OR/$2" && fx_commit "$OR" "plant $1" && git -C "$OR" rev-parse HEAD
 }
 or_check() { OUT="$(cd "$OR" && env -u BIONIC_CHECK_BASE BIONIC_CHECK_HEAD="$1" bash "$CHECK" "$LIST" 2>&1)"; RC=$?; }
@@ -1016,9 +922,6 @@ expect_eq "(or5) a head with no hooks/ and payload/scripts/ passes, saying it ho
 
 section "§DEFER-LANDING — a landing that leaves the entry as it was is told of a deferral's missing sentence, and passes"
 
-# §LIMITS-2's world: the plan defers #3 with no sentence and #1 with a sentence the entry omits. Four commits: F, the
-# repository with the entry's bare first form; E, the entry with its Known limits; C, a change to code.sh alone; O, an
-# edit to the older entry only. Each range is judged as the runner judges a landing, BIONIC_CHECK_BASE its base.
 DL_PLAN="$LIM_UNSTATED
 $(printf '%s\n' "$LIM_DEFERRED" | sed -n '1p')"
 DL_OMIT="release-check: Known limits of 2.2.4 omit the deferred sentence of record/w/critic.md#1: $LIM_A"
@@ -1053,9 +956,6 @@ expect_eq "(dl5) no range named, the check run by hand: the code-only head is re
 
 section "§NUMBERS-FLOOR — from 2.3.0 an entry with no landing numbers fails where the entry is asked; 2.2.0's passes"
 
-# The repository's own entries: 2.2.0 shipped with no landing numbers, and the floor is the release after it. N0 is a
-# repository whose newest entry is 2.2.0; N1 adds a 2.3.0 entry with no numbers (the version bumped with it); N2 changes
-# code alone on top. No plan names either release.
 NF_LINE='release-check: 2.3.0 holds no landing numbers; paste release-note'
 R="$TMP/nf"; fx_repo "$R" 2.2.0 2.2.0; NF_0="$(git -C "$R" rev-parse HEAD)"
 run_check "$R"
@@ -1081,7 +981,6 @@ expect_eq "(nf5) the floor is the release after 2.2.0, compared as dotted intege
 
 section "§COPIES — an added copy is refused by its sites and name; a kept or moved one passes"
 
-# The base's lib.sh holds a seven-line block and a long message; cp.block is the block as the rule reads it.
 COPIES="${BIONIC_SCRIPTS_DIR}/tests/lib/copies.sh"
 CP="$TMP/copies"; fx_repo "$CP" 2.2.4 2.2.4
 cat > "$TMP/cp.block" <<'EOF'
@@ -1097,13 +996,13 @@ sed 's/cp_reader/cp_writer/; s/read /wrote /' "$TMP/cp.block" > "$TMP/cp.block2"
 CP_MSG='the fixture prints this message once at its base, and it is long enough to be counted'
 { printf '#!/bin/bash\n'; cat "$TMP/cp.block"; printf 'echo "%s"\n' "$CP_MSG"; } > "$CP/lib.sh"
 fx_commit "$CP" "the block"; CP_B="$(git -C "$CP" rev-parse HEAD)"
-cp_id() { git hash-object --stdin | cut -c1-12; }   # <text on stdin> -> its copy name's twelve
+cp_id() { git hash-object --stdin | cut -c1-12; }
 CP_ID="$(cp_id < "$TMP/cp.block")"; CP_ID2="$(cp_id < "$TMP/cp.block2")"; CP_MID="$(printf '%s\n' "$CP_MSG" | cp_id)"
 cp_tip() {  # <name> <text eval'd in the repository> [<from>] -> the commit of a branch off <from> (the base) it edits
   git -C "$CP" checkout -q -B "cp-$1" "${3:-$CP_B}" && ( cd "$CP" && eval "$2" ) && fx_commit "$CP" "$1" && git -C "$CP" rev-parse HEAD
 }
 cp_check() { OUT="$(cd "$CP" && env BIONIC_CHECK_BASE="$1" BIONIC_CHECK_HEAD="$2" bash "$CHECK" "$LIST" 2>&1)"; RC=$?; }
-cp_said() { printf '%s\n' "$OUT" | /usr/bin/grep "^$1"; }   # <prefix> -> OUT's lines that open with it
+cp_said() { printf '%s\n' "$OUT" | /usr/bin/grep "^$1"; }
 cp_ask() { printf "(copy:%s); call the one home, or ask the person: approve copy:%s '<their words>'" "$1" "$1"; }
 CP_ADD="$(cp_tip add "sed 's/^/    /' '$TMP/cp.block' > other.sh")"
 CP_TWICE="$(cp_tip twice "cp '$TMP/cp.block2' x.sh && cp '$TMP/cp.block2' y.sh")"
@@ -1139,7 +1038,6 @@ expect_eq "(cp6) the library by hand says the same, unprefixed" \
 
 section "§COPY-APPROVED — the person's typed approval admits a copy, and the pass line names it"
 
-# The release card's world, its run bound to this session; a piece adds the block twice.
 CA_T="$TMPROOT/ca-piece"; git -C "$RFC" worktree add -q -b ca-piece "$CA_T" HEAD; CA_B="$(git -C "$CA_T" rev-parse HEAD)"
 sed 's/^/  /' "$TMP/cp.block" > "$CA_T/lib/y.sh"; cp "$TMP/cp.block" "$CA_T/lib/z.sh"; fx_commit "$CA_T" "the copy"
 CA_H="$(git -C "$CA_T" rev-parse HEAD)"
