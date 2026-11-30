@@ -997,7 +997,8 @@ expect_eq "EV2 …and TaskStop is refused every time, re-entry or none, for want
   "2|bionic: load refused — stop cannot load the bionic library (run /bionic:doctor)" "$T_RC|$T_ERR"
 
 tdrive 'not json at all'
-expect_eq "EV3 a payload that is not JSON names no event to judge: exit 0, silent" "0|" "$T_RC|$T_ERR"
+expect_eq "EV3 a payload that is not JSON, in an engaged session, is refused as nothing to read" "2|1" \
+  "$T_RC|$(printf '%s' "$T_ERR" | grep -c 'nothing to read')"
 
 tstop b66vjp0ok
 expect_eq "BID1 a harness-spelled id with no row passes through, and says so" "0|1" "$T_RC|$(printf '%s' "$T_ERR" | grep -c PASSTHROUGH)"

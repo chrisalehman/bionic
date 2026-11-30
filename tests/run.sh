@@ -329,7 +329,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+TMP="$(mktemp -d)"; trap 'chmod -R u+w "$TMP" 2>/dev/null; rm -rf "$TMP"' EXIT
 
 # The interpreter pin: hooks run by path under the shebang's `/bin/bash` (bash 3.2 on a Mac), but `bash tests/x.test.sh` takes the first `bash` on PATH (5.3 with Homebrew), so a green run would prove the payload under an interpreter it never runs with. One directory with one entry, first on PATH, makes `bash` resolve to `/bin/bash` for every child. The seam (tests/lib/resolve-roots.sh) builds it, for a hand-run suite too, so this file keeps no pin code. Call it "the interpreter pin", never "the PATH shim".
 if [ ! -x /bin/bash ]; then
@@ -364,6 +364,8 @@ printf 'Roots: hooks=%s skills=%s scripts=%s\n\n' \
 
 QUEUE="$TMP/queue"; : >"$QUEUE"
 export BIONIC_TEST_QUEUE="$QUEUE" BIONIC_TEST_WORK="$TMP"
+# tests/lib/worlds.sh's store for this tree; the exit trap makes its read-only worlds removable.
+mkdir "$TMP/worlds" && (cd "$BIONIC_SCRIPTS_DIR" && pwd -P) > "$TMP/worlds/tree" && export BIONIC_TEST_WORLDS="$TMP/worlds"
 
 # THE ADOPTION WALL refuses a suite that shadows a name tests/lib/assert.sh owns or never adopts the framework: a private `ok()` would replace the framework's and with it the section floor and one true tally. A refusal is a failed suite (in the tally, under `Failed:`, exit 1). The rule lives in the framework (`_tf_adoption_wall`), so this file carries no second scanner; with no framework the wall is inert, announced on stderr, since a wall that is off and quiet looks like one that passes everything.
 TF_LIB="$REPO/tests/lib/assert.sh"

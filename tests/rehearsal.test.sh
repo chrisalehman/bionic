@@ -8,6 +8,7 @@
 #                     the suites and the whole run named
 #   §SEALED           after every verb and landing the run's log is the tool's copy, and its gate reads no change
 #   §GATE             a rehearsed world whose own gate is full stops at its landing's WAITING
+#   §WORLDS           a world is built once a run, read-only, and each asker's copy reads as the build does
 # Usage: bash tests/rehearsal.test.sh
 
 set -uo pipefail
@@ -64,5 +65,75 @@ mkdir -p "$WORLD_ROOT/full/config/bionic" && printf '1\n' > "$WORLD_ROOT/full/co
 GA_RC=0; ( RH_WITHIN=5 rehearse single-verify "$WORLD_ROOT/full" ) > /dev/null 2> "$WORLD_ROOT/full.err" || GA_RC=$?
 expect_eq "GA-1 a share of 1% under 30% used admits nothing: rehearse stops (exit 1)" "1" "$GA_RC"
 expect_contains "GA-1b …at the build row's ready, whose carry never ended, read from its line, not its exit" "the build row says ready did not land: UNCARRIED T1 " "$(cat "$WORLD_ROOT/full.err")"
+
+section "§WORLDS: a world is built once a run, read-only, and each asker's copy reads as the build does"
+# fails-when: world_relocate leaves out the worktree repair, so the copy's tree is the store's; world_get's lock is dropped, so two askers build one name twice; a failed build is built again; the runner hands its suites no store or cannot remove it.
+. "$(dirname "$0")/lib/worlds.sh"
+WD_COUNT="$WORLD_ROOT/wd-built"; export WD_COUNT
+wd_slow() { printf 'x\n' >> "$WD_COUNT"; sleep 1; git init -q "$1/r"; }
+wd_fail() { printf 'x\n' >> "$WD_COUNT"; echo "no world today"; return 3; }
+wd_door() { door_world "$1/door" > /dev/null && door_piece "$1/door" T1 > /dev/null; }
+wd_read() { bash -c '. "$1/worktree.sh" && . "$1/reader.sh" || exit 9; worktree_checkout_of "$2/door" wt/T1; echo " rc=$?"
+  reader_q_status "$2/door/$3" T1' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" "$DOOR_PLAN_REL" 2>&1 | sed "s|$1|<W>|g"; }
+wd_store() { WD_S="$WORLD_ROOT/wd-store-$1"; mkdir -p "$WD_S" && printf '%s\n' "${2:-$(cd "$BIONIC_SCRIPTS_DIR" && pwd -P)}" > "$WD_S/tree"; : > "$WD_COUNT"; }
+wd_built() { wc -l < "$WD_COUNT" | tr -d ' '; }
+
+wd_store lock
+( BIONIC_TEST_WORLDS="$WD_S" world_get slow wd_slow > "$WORLD_ROOT/wd-a" 2>&1 ) & WD_P=$!
+( BIONIC_TEST_WORLDS="$WD_S" world_get slow wd_slow > "$WORLD_ROOT/wd-b" 2>&1 ) & WD_Q=$!
+wait "$WD_P"; WD_PR=$?; wait "$WD_Q"; WD_QR=$?
+WD_A="$(cat "$WORLD_ROOT/wd-a")" WD_B="$(cat "$WORLD_ROOT/wd-b")"
+expect_eq "WO-1 two askers at once each get a world (exit 0) and the builder ran once" "0|0|1" "$WD_PR|$WD_QR|$(wd_built)"
+expect_eq "WO-1b …one ready in the store, and two copies of its repository at two paths" "1|yes|yes|yes" \
+  "$(ls "$WD_S"/slow.*/ready 2>/dev/null | wc -l | tr -d ' ')|$([ -d "$WD_A/r/.git" ] && echo yes)|$([ -d "$WD_B/r/.git" ] && echo yes)|$([ "$WD_A" != "$WD_B" ] && echo yes)"
+expect_eq "WO-2 the built world is read-only and the copy is writable" "no|yes" \
+  "$( (: > "$(echo "$WD_S"/slow.*/world)/r/x") 2>/dev/null && echo yes || echo no)|$( (: > "$WD_A/r/x") 2>/dev/null && echo yes || echo no)"
+
+wd_store door
+WD_C="$(BIONIC_TEST_WORLDS="$WD_S" world_get door-piece wd_door 2> "$WORLD_ROOT/wd-door.err")"; WD_CR=$?
+WD_FRESH="$(wd_read "$(echo "$WD_S"/door-piece.*/world)")"
+expect_eq "WO-3 the door world with a row's tree is built and copied (exit 0)" "0" "$WD_CR"
+expect_contains "WO-3b the build reads its row's tree at its own root, on the row's branch" "<W>/door/.worktrees/T1 rc=0" "$WD_FRESH"
+expect_contains "WO-3c …and the row's status from its log" "branch=wt/T1" "$WD_FRESH"
+expect_eq "WO-3d the copy reads the same through the same reader, its own root for the build's" "$WD_FRESH" "$(wd_read "$WD_C")"
+
+wd_store fail
+WD_F1="$(BIONIC_TEST_WORLDS="$WD_S" world_get broken wd_fail 2>&1)"; WD_F1R=$?
+WD_F2="$(BIONIC_TEST_WORLDS="$WD_S" world_get broken wd_fail 2>&1)"; WD_F2R=$?
+expect_eq "WO-4 a failed build fails both askers (exit 1) and is built once" "1|1|1" "$WD_F1R|$WD_F2R|$(wd_built)"
+expect_contains "WO-4b …the second asker prints the first build's line" "world_get: broken failed rc=3 log=" "$WD_F2"
+expect_contains "WO-4c …and its log" "no world today" "$WD_F2"
+
+wd_store other /elsewhere
+WD_H1="$(unset BIONIC_TEST_WORLDS; world_get slow wd_slow)"; WD_H2="$(BIONIC_TEST_WORLDS="$WD_S" world_get slow wd_slow)"
+expect_eq "WO-5 by hand, and under a store of another tree, each asker builds its own" "2|yes|yes|0" \
+  "$(wd_built)|$([ -d "$WD_H1/r/.git" ] && echo yes)|$([ -d "$WD_H2/r/.git" ] && echo yes)|$(ls "$WD_S" | /usr/bin/grep -c '^slow\.')"
+
+WD_W="$WORLD_ROOT/wd-tree"
+mkdir -p "$WD_W/tests/lib" "$WD_W/payload/scripts/lib"
+cp "$BIONIC_SCRIPTS_DIR/tests/run.sh" "$WD_W/tests/"
+for f in resolve-roots assert world worlds maker-stop; do cp "$BIONIC_SCRIPTS_DIR/tests/lib/$f.sh" "$WD_W/tests/lib/"; done
+# No gate library: a tree without it runs its suites unasked, so the nested run waits on no machine gate.
+for f in "$BIONIC_SCRIPTS_DIR"/payload/scripts/lib/*.sh; do [ "${f##*/}" = gate.sh ] || cp "$f" "$WD_W/payload/scripts/lib/"; done
+for n in 1 2; do cat > "$WD_W/tests/c$n.test.sh" <<SUITE
+#!/bin/bash
+. "\$(dirname "\$0")/lib/resolve-roots.sh"; . "\$(dirname "\$0")/lib/assert.sh"; . "\$(dirname "\$0")/lib/worlds.sh"
+wb() { printf 'x\n' >> "$WD_COUNT"; sleep 1; git init -q "\$1/r"; }
+w="\$(world_get cw wb)"
+printf '%s\n' "\$BIONIC_TEST_WORLDS" > "$WD_W/store-$n"
+ls "\$BIONIC_TEST_WORLDS"/cw.*/ready > "$WD_W/ready-$n" 2>&1
+expect_eq "c$n has its copy" yes "\$([ -d "\$w/r/.git" ] && echo yes)"
+finish
+SUITE
+done
+: > "$WD_COUNT"
+WD_OUT="$(cd "$WD_W" && env -u BIONIC_TEST_WORLDS -u BIONIC_GATE_ADMIT bash tests/run.sh --only c1.test.sh c2.test.sh 2>&1)"; WD_RR=$?
+expect_eq "WO-6 a run over two consumers is green, and its world was built once" "0|1" "$WD_RR|$(wd_built)"
+expect_eq "WO-6b …each consumer found one ready in the run's store" "1|1" \
+  "$(/usr/bin/grep -c '/ready$' "$WD_W/ready-1" 2>/dev/null)|$(/usr/bin/grep -c '/ready$' "$WD_W/ready-2" 2>/dev/null)"
+WD_RS="$(cat "$WD_W/store-1" 2>/dev/null)"
+expect_nonempty "WO-6c the run named its store to its suites" "$WD_RS"
+expect_eq "WO-6d …and removed it, read-only world and all, when it ended" "gone" "$([ -n "$WD_RS" ] && [ ! -e "$WD_RS" ] && echo gone)"
+[ "$WD_RR" = 0 ] || printf '%s\n' "$WD_OUT" | tail -20 | sed 's/^/    | /'
 
 finish

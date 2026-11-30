@@ -458,18 +458,14 @@ _line_lock_drop() { _slots_drop "${1%/*}" "$1"; }   # <lock dir>
 # A live run in the checkout: an admitted, unended gate request with that `tree=` and a live holder, or a
 # `tests/run.sh` there. A run in a checkout nested in it holds nothing.
 _line_live_run() {  # <root> <checkout> -> what holds it
-  local root="$1" co="$2" dir f k tr ad en ho nested
-  dir="${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}/requests"
-  for f in "$dir"/*; do
-    [ -f "$f" ] || continue
-    k="$(sed -n 's/^key=//p' "$f" | head -1)"; tr="$(sed -n 's/^tree=//p' "$f" | head -1)"
-    ad="$(sed -n 's/^admitted=//p' "$f" | head -1)"; en="$(sed -n 's/^ended=//p' "$f" | head -1)"
-    ho="$(sed -n 's/^holder=//p' "$f" | head -1)"
-    [ -n "$ad" ] && [ -z "$en" ] || continue
-    [ "$(_wt_abs "$tr" 2>/dev/null)" = "$co" ] || continue
-    _line_alive "$ho" || continue
-    printf 'request %s key=%s tree=%s' "${f##*/}" "$k" "$co"; return 0
-  done
+  local root="$1" co="$2" row nested
+  bionic_need gate.sh gate_ask && _gate_pass "${BIONIC_GATE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/gate}"/requests/* || _G_ROWS=""
+  while IFS= read -r row; do
+    _gate_take "$row" && [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] || continue
+    [ "$(_wt_abs "$_R_tree" 2>/dev/null)" = "$co" ] || continue
+    _gate_open || continue
+    printf 'request %s key=%s tree=%s' "${_G_FILE##*/}" "$_R_key" "$co"; return 0
+  done <<< "$_G_ROWS"
   nested="$(_line_nested "$root" "$co")"
   _wt_busy_suite "$co" "" "$nested"
 }
@@ -510,7 +506,7 @@ _line_pause() {  # <row>
   while [ ! -e "$d/$1.go" ] && [ "$i" -lt 6000 ]; do sleep 0.1; i=$((i + 1)); done
 }
 
-# The row's writer (`line_row_writer`, the name `ready` held it to) gains `landed=<40-hex> landed_at=<ISO-UTC>` on
+# The row's writer gains `landed=<40-hex> landed_at=<ISO-UTC>` on
 # the session's roster. Sets LINE_MARKED to the name marked, empty when the roster has no writer for the row.
 _line_roster_mark() {  # <plan> <root> <row> <commit> <at>
   local roster

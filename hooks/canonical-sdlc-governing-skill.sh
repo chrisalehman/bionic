@@ -19,24 +19,26 @@
 #   scale: wave
 #   ---
 #
-# Exit 2 blocks the tool call. Scoped by the session's engagement under the artifact's root.
+# Exit 2 blocks the tool call. Scoped by the session's engagement under the artifact's root; an engaged
+# session given nothing to read is refused.
 
 set -u
 
 BIONIC_INPUT=$(cat)
-TOOL=$(echo "$BIONIC_INPUT" | jq -r '.tool_name // empty')
+GS_NOTHING=""; [ -n "$BIONIC_INPUT" ] || GS_NOTHING=1
+TOOL=$(echo "$BIONIC_INPUT" | jq -r '.tool_name // empty' 2>/dev/null) || GS_NOTHING=1
 
 # PreToolUse is the wall. PostToolUse|Write is the bind arm: a new plan is an open run only
 # once the tool has written it. An absent event reads as the wall.
-EVENT=$(echo "$BIONIC_INPUT" | jq -r '.hook_event_name // empty')
+EVENT=$(echo "$BIONIC_INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null)
 
 case "$TOOL" in
   Write|Edit) ;;
-  *) exit 0 ;;
+  *) [ -n "$GS_NOTHING" ] || exit 0 ;;
 esac
 
-FILE_PATH=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.file_path // empty')
-if [ -z "$FILE_PATH" ]; then
+FILE_PATH=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
+if [ -z "$FILE_PATH$GS_NOTHING" ]; then
   exit 0
 fi
 
@@ -87,7 +89,7 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
   loader_fail_open() { echo "$1: library $BIONIC_LIB_MISSING not found at $BIONIC_LIB_CANDS — hook stepping aside; run /bionic:doctor" >&2; exit 0; }
   loader_fail_closed() { set -- "$1"; [ "${#1}" -le 25 ] || set -- "${1:0:24}…"; echo "bionic: load refused — $1 cannot load the bionic library (run /bionic:doctor)" >&2; exit 2; }
 fi
-if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "canonical-sdlc-governing-skill"; fi
+if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$GS_NOTHING" ] || exit 0; loader_fail_closed "canonical-sdlc-governing-skill"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
 # shellcheck source=/dev/null
@@ -111,6 +113,7 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "canonical-sdlc-governi
 # The tool's home, whose files only the tool writes.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/seal.sh"
+[ -z "$GS_NOTHING" ] || { bionic_nothing_to_read governing-skill; exit $?; }
 
 # _gs_refuse <key> [<fact>...] — refuse in lib/write-gate.sh's words, for this artifact.
 _gs_refuse() { write_gate_refuse "$1" "$BASENAME" "$FILE_PATH" "${@:2}"; }
