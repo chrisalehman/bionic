@@ -2035,13 +2035,13 @@ units_fix_forecast() {
   printf '%s' "$v"
 }
 
-# units_growth <plan> -> `<id>\t<planned|added>\t<cause>` per `## Tasks` row; rc 1 when its rows cannot be read. Added:
+# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>` per row; rc 1 when no rows read. Added:
 # a row the kept approved text lacks (`owed_plan_rows`), else one whose first born event has a reason (a bare one is
 # start's birth of a planned row). Its cause: a regression's suite, else its section's `cause:`.
 units_growth() {
   local plan="${1:-}" rows born kept="" added=""
   [ -n "$plan" ] && [ -r "$plan" ] || return 1
-  rows="$(units_rows "$plan" 2>/dev/null)" || return 1
+  rows="${2:-}"; [ -n "$rows" ] || rows="$(units_rows "$plan" 2>/dev/null)" || return 1
   born="$(_units_born_firsts "$plan")" || return 1
   if bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)"; then kept=1; fi
   printf '%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'

@@ -659,16 +659,18 @@ SITREP_LAUNCHES
 sitrep_work() {
   local plan="$1" rec="$2" root="$3" rows="$4" now="$5"
   _sitrep_reader || return 0
-  { printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); z = 0; if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH); k = tolower($3); gsub(/[ \t]/, "", k); print "U\t" $1 "\t" z "\t" s "\t" k }'
-    printf 'G\n'; ! bionic_need units.sh units_growth || units_growth "$plan" 2>/dev/null; printf 'g\n'
-    printf '%s\n' "$6" | awk -F'\t' 'NF { print "N\t" $1 "\t" $2 }'
-    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print "L\t" line_kv("row") "\t" line_kv("at") }'
+  # Each part follows a \034 line naming it, so one awk reads them all: the rows, the growth, the launches, the landings.
+  { printf '\034U\n%s\n\034G\n' "$rows"; ! bionic_need units.sh units_growth || units_growth "$plan" "$rows" 2>/dev/null
+    printf '\034N\n%s\n\034L\n' "$6"
+    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
-    $0 == "G" { g = 1; next } $0 == "g" { g = 0; next } g { if ($2 == "added") join[$1] = 1; next }
-    $1 == "U" { n++; id[n] = $2; sz[n] = $3 + 0; st[n] = $4; kd[n] = $5; next }
-    $1 == "N" { launch[$2] = $3; next }
-    $1 == "L" { e = iso2epoch(norm($3)); if (e >= 0 && (!($2 in land) || e > land[$2])) land[$2] = e; next }
+    substr($0, 1, 1) == "\034" { md = substr($0, 2); next }
+    md == "U" { if (NF < 10) next; s = tolower($10); gsub(/[ \t]/, "", s); z = 0; if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH)
+      t = tolower($3); gsub(/[ \t]/, "", t); n++; id[n] = $1; sz[n] = z + 0; st[n] = s; kd[n] = t; next }
+    md == "G" { if ($2 == "added") join[$1] = 1; next }
+    md == "N" { if (NF) launch[$1] = $2; next }
+    md == "L" { e = iso2epoch(norm($2)); if (e >= 0 && (!($1 in land) || e > land[$1])) land[$1] = e; next }
     END {
       for (i = 1; i <= n; i++) {
         r = id[i]; m = sz[i]
