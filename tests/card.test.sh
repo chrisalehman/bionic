@@ -1293,7 +1293,7 @@ expect_eq "WR-0 the card draws a plan at regression: yes naming two points (exit
   "$WC_RC|$(printf '%s\n' "$WR_OUT" | /usr/bin/grep -qx '  Whole runs' && echo yes)"
 expect_eq "WR-1 AC-2.1 each run's line names its title, step, the rows it covers and its size" \
   "    T5 The first run · step 4 · covers T1, T2 · size 45|    T9 The second run · step 4 · covers T6, T7 · size 50" \
-  "$(printf '%s\n' "$WR_OUT" | /usr/bin/grep -E '^    T[59] ' | paste -sd'|' -)"
+  "$(printf '%s\n' "$WR_OUT" | /usr/bin/grep -E '^    T[59] .* · step ' | paste -sd'|' -)"
 expect_contains "WR-2 AC-2.1 …then their count and the budget the header states" "    2 planned whole runs · unplanned budget 2" "$WR_OUT"
 wr_plan 'regression: yes
 ' ' · point'
@@ -1312,7 +1312,7 @@ printf '| %s | %s | %s | %s | — | %s | REQ-1 | %s | — |\n' T8 5 test 'The la
 whole_card step3 "$WR_PLAN"
 expect_eq "WR-5 AC-2.1 the regression row is a planned run beside the points, covering every build row" \
   "0|    T8 The last run · step 5 · covers T1, T2, T6, T7 · size 60|3 planned whole runs" \
-  "$WC_RC|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -E '^    T8 ')|$(printf '%s\n' "$WC_OUT" | sed -n 's/^    \([0-9] planned whole runs\) .*/\1/p')"
+  "$WC_RC|$(printf '%s\n' "$WC_OUT" | /usr/bin/grep -E '^    T8 .* · step ')|$(printf '%s\n' "$WC_OUT" | sed -n 's/^    \([0-9] planned whole runs\) .*/\1/p')"
 
 section "§REQ-TITLES: a requirement heading carries a title of at most 30 characters, and the Step-1 card prints id, title and count"
 # fails-when: the card prints a provenance or a criterion, the count is wrong, `explain <requirement>` lacks the

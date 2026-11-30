@@ -239,7 +239,7 @@ plan_read_waits() {
     END {
       if (want != "" && !(want in at)) exit 1
       for (i = 1; i <= n; i++) if (release_row(knd[i], stp[i])) hasrel = 1
-      # The planned whole runs, as units_whole_runs lists them.
+      # The planned whole runs, as units_whole_runs lists them; a review writing no code waits on each before it.
       for (i = 1; i <= n; i++) if (knd[i] == "test" && stp[i] ~ /^[0-9]+$/ && (marked(tsk[i]) || !regi && stp[i] + 0 <= 5 && (regi = i))) whole[i] = 1
       for (i = 1; i <= n; i++) {
         code[i] = writes_head(fil[i]); m = split(fil[i], a, ",")
@@ -255,7 +255,7 @@ plan_read_waits() {
           sub(/[^a-z,].*$/, "", q); sub(/,$/, "", q); gsub(/,/, "+", q)
           if (q != "") sub(/live:head/, "live:head:" q, r)
         }
-        if (knd[i] == "review") for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
+        if (knd[i] == "review" && !code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
         # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)

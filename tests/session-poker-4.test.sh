@@ -1057,7 +1057,8 @@ section "§TICK-LANDS: the tick lands a record row on the registration its kind 
 # A record row has no tree and no ready: the tick lands it (`record_row_land`) once its checks pass, a row that owes a
 # registration landing on it, never on its file; each reason a row waits is told once.
 # fails-when: a row lands on its file alone, a landing writes a cell or a step line, a reason is told at every tick,
-# a refusal names no fix, or a row that waits on a landed row stays unready.
+# a refusal names no fix, or a row that waits on a landed row stays unready. The reviews sit at the regression's step,
+# after it, so they wait on no planned run and the tick tells their registration at once.
 # The tick prints only from its exit trap, so a tick the watchdog kills at the bound prints nothing: the sections that
 # tick a run use the wide bound.
 TL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -1066,12 +1067,12 @@ git -C "$TL" config user.name "Dana Fixture"
 TL_RD="record/wave-01-fixture"; TL_D=".bionic/docs/$TL_RD"
 TL_P="$(vc_plan "$TL" \
   "| T20 | 4 | build | the build the record rows read | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
-  "| T21 | 6 | review | the evidence review · questions: evidence | — | — | 30 | REQ-1 | $TL_D/r21.md | pending | approval:plan | $TL_D/r21.md |" \
   "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TL_D/t22.md | pending | approval:plan | $TL_D/t22.md |" \
+  "| T21 | 5 | review | the evidence review · questions: evidence | — | — | 30 | REQ-1 | $TL_D/r21.md | pending | approval:plan | $TL_D/r21.md |" \
   "| T23 | 5 | verify | the walk | — | — | 30 | REQ-1 | $TL_D/walk.md | pending | approval:plan | $TL_D/walk.md |" \
   "| T24 | 5 | verify | a walk naming two records | — | — | 30 | REQ-1 | $TL_D/r24a.md, $TL_D/r24b.md | pending | approval:plan | — |" \
   "| T25 | 4 | build | the work after the regression | implementor | T22 | 30 | REQ-1 | $TL_D/z.md | pending | approval:plan | — |" \
-  "| T26 | 6 | review | the review (a\\|b) · questions: structure | — | — | 30 | REQ-1 | $TL_D/none.md | pending | approval:plan | $TL_D/r26.md |")"
+  "| T26 | 5 | review | the review (a\\|b) · questions: structure | — | — | 30 | REQ-1 | $TL_D/none.md | pending | approval:plan | $TL_D/r26.md |")"
 vc_15 "$TL" "$TL_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TL" rev-parse main)/" "$TL_P" > "$TL_P.t" && mv "$TL_P.t" "$TL_P"
 ( cd "$TL" && git add -f "$TL_P" && git commit -qm base ) >/dev/null 2>&1; TL_H="$(s57_commit "$TL" lib/y.sh 'the build the record rows read')"; new_roster "$TL"
 tl_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$TL_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
