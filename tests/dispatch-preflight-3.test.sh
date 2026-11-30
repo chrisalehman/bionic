@@ -1,6 +1,5 @@
 #!/bin/bash
-# Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard:
-# §combined-deny … §T22-name-in-flight.
+# Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard: §combined-deny … §scaffold-verbatim.
 #
 # The suite's header (what it governs, how it stays hermetic, how its shards split) is in
 # tests/dispatch-preflight.test.sh; the fixtures and their fidelity notes are in tests/dispatch-preflight.prelude.sh.
@@ -59,18 +58,12 @@ expect_eq "§combined-deny the state fault beside brief faults refuses once" "de
 expect_contains "§combined-deny …the brief's faults ride its detail" "names no deliverable" "$GATE_REASON"
 
 section "§scaffold-verbatim — the shipped brief scaffold dispatches as written (AC-2.2)"
-#
-# WHAT THIS PINS. `agents-src/blocks/brief-scaffold.md` renders into seven surfaces, one of
-# which is skills/canonical-sdlc/dispatch.md; an orchestrator writes its brief by filling
-# that block in. A scaffold whose filled form the gate refuses teaches the wrong grammar to
-# every dispatch in the tree, and nothing but a drive can tell you which it is.
-#
-# THE BLOCK IS READ OUT OF THE SHIPPED FILE, never transcribed here: a copy in this suite
-# would go on passing after the source drifted, which is the exact failure this pins against.
-# Only two things are done to it — the trailing `  # …` annotations are stripped (they are
-# guidance to the author, not brief text) and each `<placeholder>` span is replaced with a
-# real value, keeping the label spelling and the surrounding text the file wrote.
-#
+# `agents-src/blocks/brief-scaffold.md` renders into seven surfaces, one of which is skills/canonical-sdlc/dispatch.md;
+# an orchestrator writes its brief by filling that block in. A scaffold whose filled form the gate refuses teaches
+# the wrong grammar to every dispatch, and only a drive tells which. The block is read out of the shipped file,
+# never transcribed here, so a copy cannot go on passing after the source drifts. Two things are done to it: the
+# trailing `  # …` annotations are stripped (guidance to the author, not brief text) and each `<placeholder>` span
+# is replaced with a real value.
 # fails-when: the rendered scaffold, filled in, is refused by the gate it is written for.
 
 SCAFFOLD_FILE="$DISPATCH_FILE"
@@ -106,8 +99,7 @@ scaffold_fill() {  # <suites|files> -> the scaffold as a brief, placeholders fil
   done < <(scaffold_block "$SCAFFOLD_FILE")
 }
 
-# ANTI-VACUITY FIRST: a block that could not be found would make every drive below a drive
-# of the two lines this helper prepends, and they would pass.
+# A block that could not be found would make every drive below a drive of the two lines this helper prepends.
 SCAFFOLD_RAW="$(scaffold_block "$SCAFFOLD_FILE")"
 
 SCAFFOLD_SUITES="$(scaffold_fill suites)"
@@ -148,29 +140,21 @@ expect_status "§scaffold the Files: variant DISPATCHES" \
 expect_status "§scaffold …and the budget is the brief's own Suites: line" "none" \
   "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" suites_allowed)"
 
-# the discriminator: the scaffold UNFILLED is refused
-#
-# So "it dispatches" is a fact about the filling, not about a gate that waves anything
-# carrying the right labels through.
+# The discriminator: the scaffold UNFILLED is refused, so "it dispatches" is a fact about the filling, not about a
+# gate that waves anything carrying the right labels through.
 REPO=$(make_repo rscaff3 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot3")"
-# The scaffold's own `Suites: none   # read-only brief; …` comment is not read as a span of
-# dropped suites, so the unfilled scaffold is refused for its REAL fault — its deliverable
-# is an unfilled `<…>` slot, which is one fault, which is the exit-2 channel (one fault
-# exits 2, several deny). The channel is pinned, because a channel nobody pins is a channel
-# that drifts.
+# The scaffold's own `Suites: none   # read-only brief; …` comment is not read as a span of dropped suites, so the
+# unfilled scaffold is refused for its one real fault, the unfilled `<…>` deliverable slot, on the exit-2 channel
+# (one fault exits 2, several deny).
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
 # ---- the SECOND home: SKILL.md carries the same scaffold, injected ----
 #
-# `SKILL.md.tmpl` gained its own `<!-- INJECT: brief-scaffold -->` beside the
-# dispatch-pointer sentence, so an orchestrator who never opens dispatch.md still meets a
-# fillable scaffold on the page it reads every Step-4 dispatch from. Same drives, same
-# extractor, a different file — proof the second copy is byte-identical in shape, not just
-# present (docs-pins.test.sh's 131/131b pin presence; this pins that it DISPATCHES).
+# Same drives and extractor, a different file: the second copy dispatches, not merely is present.
 SCAFFOLD_FILE="${BIONIC_SKILLS_DIR}/canonical-sdlc/SKILL.md"
 
 SCAFFOLD_RAW="$(scaffold_block "$SCAFFOLD_FILE")"
@@ -189,26 +173,8 @@ REPO=$(make_repo rscaff5 yes)
 write_attestation "$REPO" "$SID_A"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
 $SCAFFOLD_RAW" "scaffoldbot5")"
-# As the dispatch.md variant above — the comment is not a drop, the one remaining fault is
-# the unfilled deliverable slot, and the exit-2 channel is pinned.
+# As above: the one remaining fault is the unfilled deliverable slot, on the exit-2 channel.
 expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way" \
   "deny" "$GATE_VERDICT"
-
-# §T22-name-in-flight: A NAME IN FLIGHT IS REFUSED AT DISPATCH
-#
-# THE ROSTER IS THE IDENTITY REGISTER. Two agents of one name in one session is the
-# condition every downstream ambiguity was built to survive: the stop gate carried a whole
-# arm for it ("several live agents answer to that name"), and a message addressed to a name
-# that resolves to two agents reaches the wrong one. The cure is at the door — a name with
-# an OPEN row on THIS session's roster is not available, and the FILL line already names a
-# free one.
-#
-# OPEN IS A ROSTER-AND-LEDGER READING. `intended`, `confirmed` and `identified` are open; a
-# name is free again only when a
-# sweeper-ledger ack LATER than its last launch closes it — `roster_open_names`, the one
-# close predicate every reader calls. A `landing-swept/v1|…|state=MET` marker closes nothing
-# No transcript, no live set, no tool call: every fixture below leaves the transcript
-# in the `none` state deliberately, so a gate that reached for an answer would refuse the
-# control rows too.
 
 finish
