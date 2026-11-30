@@ -1,9 +1,6 @@
 #!/bin/bash
-# tests/one-reader.test.sh — payload/scripts/one-reader-check.sh, the count of what the one-reader rule
-# names over a checkout: parsers of a plan or a log outside the reader, plan writers, event types with
-# two writers, refusal words in hook files, pasted loader copies and retired verbs. It refuses a parser, a plan
-# writer, a shared type and a name, each planted alone in a root of its own, by file and line; the tree it passes.
-#
+# tests/one-reader.test.sh — payload/scripts/one-reader-check.sh, the count of what the one-reader rule names over a
+# checkout, each violation planted alone in a root of its own and refused by file and line; the tree passes. Sections:
 #   §PARSERS      an awk over a plan planted under payload/scripts/lib/ is named and counted; the same awk inside
 #                 the reader's own file or its field reader's is admitted, and the landing library parses none. For each kind of line that reads
 #                 nothing (a heading's or a shape's words, an operand of another command) a planted file holds
@@ -53,8 +50,7 @@
 #   §READINGS     readings.sh prints the release's readings at a revision from git objects; reading 1 is the
 #                 check's own count over that tree, reading 7 the born events the reader lists for the record.
 #
-# FIXTURE FIDELITY. Every run reads a scratch copy of this checkout's hooks/ and payload/scripts/;
-# the plants are real files in that copy.
+# Every run reads a scratch copy of this checkout's hooks/ and payload/scripts/; the plants are real files in that copy.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -84,16 +80,13 @@ planted_dispatch() { log_append dispatch row=T1; }
 planted_tree() { RUN_LOG="$log" log_append tree row=T1 path=.worktrees/t1; }
 EOF
 printf '%s\n' "planted_reader_rows() { awk -F'|' '\$2 ~ /T/' \"\$plan\"; }" | tee -a "$L/fields.sh" >> "$L/reader.sh"
-# In the reader's file a call of the appender and a printed line appended with >> write an event; a printed line alone is its answer.
 printf '%s\n' 'planted_ask_call() { log_append ask key=k; }' 'planted_ask_put() { printf "run/v1|ev=ask|key=k|at=now\n" >> "$RUN_LOG"; }' \
   'planted_ask_say() { printf "run/v1|ev=ask|key=k|at=now\n"; }' >> "$L/reader.sh"
-# One planted site for each name the check counts, on each wire, so the section's proof rests on no real hook.
 printf '%s\n' 'refuse exit2 v "w" "x" ""' 'refuse deny v "w" "x" ""' 'refuse block v "w" "x" ""' 'refuse "$m" v "w" "x" ""' \
   'fold_block "w"' 'dp_finding "w" "x" ""' 'patrol_deny "w" "x" ""' 'dp_not_checked "w"' 'deny "w"' 'block "w"' >> "$S/hooks/engage.sh"
 printf '%s\n' 'a() { _proof_ask "$p" reader_q_step "$p" | sed -n s/^n=//p; }' 'b() { f="$(_proof_facts "$p")"; }' 'c() { local f="$(reader_main "$p" step)" || return 2; }' \
   'd() { f="$(_proof_facts "$p")" || return 2; printf "%s" "$f" | awk 1; }' 'reader_facts() { printf "%s" "$f"; }' > "$L/planted-folds.sh"
 printf '%s\n' '#!/bin/bash' '# --- bionic-loader/v2 BEGIN' > "$S/hooks/planted-loader.sh"
-# One file for each kind of line that reads nothing, its last line the real reading or write of that kind.
 awk -v d="$L" '/^@/ { f = d "/planted-k" substr($0, 2) ".sh"; next } { print > f }' <<'EOF'
 @1
   die "REFUSED — the ## Tasks table of $p carries no row $id; the plan is unchanged."
@@ -120,10 +113,9 @@ planted_facts() {  # <plan> -> the reader's facts, one run/v1 line each
 planted_k5_count() { echo "n=$(/usr/bin/grep -c '^run/v1|ev=zzplant|' "$f")"; }
 planted_k5_put() { echo "run/v1|ev=zzplant|at=now" >> "$f"; }
 EOF
-# A retired verb in each shape the check reads: by its own word, the poker run with it, a function and a case arm. Each
-# name is read from the deletion list by a pattern no search of the check matches, so no line of this suite spells one.
+# A retired verb in each shape the check reads; each name is read from the deletion list so no line of this suite spells one.
 LN="$(/usr/bin/grep -o '`[a-z_.-]*`' "${BIONIC_SCRIPTS_DIR}/tests/fixtures/deletion-list.txt" | tr -d '`')"
-dl() { printf '%s\n' "$LN" | /usr/bin/grep -x -m1 -e "$1"; }   # <pattern> -> the one name of the list it matches whole
+dl() { printf '%s\n' "$LN" | /usr/bin/grep -x -m1 -e "$1"; }
 printf '%s\n' "# $(dl 'launch.sync')" "# $(dl 'tasks.prose')" "# $(dl 'row.landed')" "# session-poker.sh $(dl 'deli.er') T1" > "$L/planted-name.sh"
 printf '%s\n' "# $(dl 'matrix.retier')" "# session-poker.sh $(dl 'discharg.') AC-1" > "$L/planted-cell.sh"
 printf '%s\n' "# bash \"\$POKER\" $(dl 'wai.') r1" "  poker_verb_$(dl 'patro.')() {" > "$L/planted-gone.sh"; printf '%s\n' "  tick|$(dl 'anchor.'))" > "$L/planted-poker-arm.sh"
@@ -167,8 +159,6 @@ expect_eq "a second writer through a pass-through, defined after its call, is re
   "one-reader-check: refused — shared waiver payload/scripts/lib/p.sh:1 planted_waiver, payload/scripts/lib/p.sh:2 planted_waiver_put rc=1" \
   "$(printf '%s\n' 'planted_waiver() { log_append waiver question=evidence; }' 'planted_waiver_put() { planted_pass "$log" waiver question=evidence; }' \
     'planted_pass() { local log="$1"; shift; RUN_LOG="$log" log_append "$@"; }' | lone pass payload/scripts/lib/p.sh | tr '\n' ' ' | sed 's/ $//')"
-# The loader's call names the appender as the marker it waits for: no event is written there, and one written after it
-# on the same line still is.
 NEED="$(printf '%s\n' 'planted_need_a() { bionic_need line.sh line_event || return 0; }' 'planted_need_b() { bionic_need line.sh line_event || return 0; }' \
   'planted_need_c() { bionic_need log.sh log_append && log_append born row=T1; }' | lone need payload/scripts/lib/p.sh | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "two functions loading the appender by its marker are no pair of writers" "rc=0" "$NEED"
@@ -201,7 +191,6 @@ expect_eq "the shared-type count rises by each of the seven planted types not sh
 w1() { printf '%s\n' "$AFTER" | awk -F'\t' -v t="$1" '$1 == "writer" && $2 == t { split($3, w, " "); sub(/:[0-9]+$/, "", w[1]); print w[1], w[2] }'; }
 for t in step approval; do expect_eq "$t: one writer, the facts library's, and no second" "payload/scripts/lib/proof.sh proof_${t}_event|" "$(w1 $t)|$(pair $t)"; done
 for t in published run returned ready candidate verdict; do expect_eq "$t: one writer, the landing library's, and no second" "payload/scripts/lib/line.sh line_${t}_event|" "$(w1 $t)|$(pair $t)"; done
-# The functions that call a type's one writer, each `<file>:<function>`, read over the scratch copy.
 calls() { awk -v t="line_$1_event" -v s="$S/" 'FNR == 1 { f = "-" } match($0, /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)/) { f = substr($0, RSTART, RLENGTH); gsub(/[ \t()]/, "", f) }
   f != t && $0 !~ /^[ \t]*#/ && index($0, t " ") { p = FILENAME; sub(s, "", p); print p ":" f }' $(find "$S/hooks" "$S/payload/scripts" -name '*.sh') | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'; }
 expect_eq "published: the queue's landing, a counted merge, a record row's, a part's, the tick's landing of a point, the publish verb's, the close's two and the card's projection each call the one writer" \
@@ -211,7 +200,6 @@ expect_eq "decision and debt: one writer each, the facts library's, and no secon
 expect_eq "order, handoff and bind: one writer each, the facts library's, and no second" \
   "payload/scripts/lib/proof.sh proof_order_event|payload/scripts/lib/proof.sh proof_handoff_event|payload/scripts/lib/proof.sh proof_bind_event|" \
   "$(w1 order)|$(w1 handoff)|$(w1 bind)|$(pair order)$(pair handoff)$(pair bind)"
-# The two setters of matrix cells go with the matrix; every other hand event is written by the one writer.
 expect_eq "hand: one writer, the line library's, beside the matrix setters" "payload/scripts/lib/line.sh line_hand_event" \
   "$(printf '%s\n' "$BEFORE" | awk -F'\t' '$1 == "writer" && $2 == "hand" { split($3, w, " "); sub(/:[0-9]+$/, "", w[1]); print w[1], w[2] }' \
     | /usr/bin/grep -v ' poker_verb_matrix_' | sort -u)"
@@ -224,7 +212,6 @@ expect_eq "the tree names none, the plants thirteen" "0 13" "$(count "$BEFORE" n
 PV="bash \"\$POKER\" $(dl 'launch.sync')"; nl1() { tr '\n' ' ' | sed 's/ $//'; }
 expect_eq "a retired verb planted alone in a hook is refused by its file and line" "one-reader-check: refused — name hooks/p.sh:1 rc=1" \
   "$(echo "$PV T1" | lone name hooks/p.sh | nl1)"
-# Under tests/ a line stands by nothing: no list admits it, so an entry written for it changes nothing.
 mkdir -p "$S/lone-suite/tests/fixtures" "$S/lone-listed/tests/fixtures"; echo "$PV T1" > "$S/lone-suite/tests/fixtures/f.sh"
 expect_eq "a suite line calling a retired verb or naming a removed function is refused by its file and line; a fixture's is not read" \
   "one-reader-check: refused — name tests/p.test.sh:1 one-reader-check: refused — name tests/p.test.sh:2 rc=1" \
@@ -245,12 +232,10 @@ n=0; for p in "f=\"\$1/$(dl 'landing.proofs.log')\"" "# the $(dl 'asks.stat.') r
 expect_eq "in a reader's file the old records' names are admitted, a deleted hook's is not" "one-reader-check: refused — name payload/scripts/lib/reader.sh:3 rc=1" \
   "$(printf '%s\n' "f=\"\$1/$(dl 'landing.proofs.log')\"" "# $(dl 'asks.stat.')" "# hooks/$(dl 'stop.guard.sh')" | lone reader payload/scripts/lib/reader.sh | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "the deletion list yields names, and the check's own text holds none of them whole" "y 0" "${LN:+y} $(/usr/bin/grep -cwF -f <(printf '%s\n' "$LN") "$CHECK")"
-# The deleted act's file and function, read from the list so that no line of this suite spells either.
 n=0; for a in $(printf '%s\n' "$LN" | sed -n '/^bring-/p; /^bf_/p'); do n=$((n + 1))
   expect_eq "the deleted act's name planted alone is refused by its file and line: $a" "one-reader-check: refused — name payload/scripts/p.sh:1 rc=1" \
     "$(printf 'bash "$R/%s" "$plan"\n' "$a" | lone "act$n" payload/scripts/p.sh | tr '\n' ' ' | sed 's/ $//')"; done
 expect_eq "…the list naming both, the file and the function" 2 "$n"
-# A design ledger heading and a debt ledger row: no code writes or parses either file.
 ledgers() { /usr/bin/grep -rnE '## Δ|/ \\[|] /|" [|] raised-by ' "$1/hooks" "$1/payload/scripts" | grep -v -e ':[0-9]*: *#'; }
 printf '%s\n' '# ## Δ0 in a comment' "led_n() { sed -n 's/^## Δ\\([0-9]*\\).*/\\1/p' \"\$1\"; }" > "$L/planted-ledger.sh"
 expect_eq "the extractor reads the planted ledger parser and not the comment" "1" "$(ledgers "$S" | grep -c planted-ledger.sh)"
@@ -265,8 +250,7 @@ expect_eq "the refusal count rises by ten" "$(( $(count "$BEFORE" hook_refusals)
 expect_eq "the write hook's file and the permission hook's list no refusal" "0 0" "$(own canonical-sdlc-governing-skill | grep -c .) $(own permission-answer | grep -c .)"
 expect_eq "the dispatch wall's file lists no refusal" "0" "$(own dispatch-preflight | grep -c .)"
 expect_eq "the Bash wall's file lists no refusal" "0" "$(own bash-walls | grep -c .)"
-# Each fact the dispatch library says, its facts given as @, cut at them into pieces of ten columns or more: a
-# piece found in the wall's code is a refusal's words left in the hook, whatever function holds them.
+# Each fact the dispatch library says, cut at its facts into pieces of ten columns or more: a piece found in the wall's code is a refusal's words left in the hook.
 DPIECES="$(bash -c '. "$1/refuse.sh" && . "$1/dispatch.sh" || exit 1
   for k in $(dispatch_keys); do dispatch_say "$k" @ @ @ @ @ @ @ @ @ @ && printf "%s\n" "$DISPATCH_FACT"; done' _ "$L" | tr '@' '\n' | awk 'length($0) >= 10')"
 pieces_in() { awk '!/^[ \t]*#/' "$1" > "$S/.code"; printf '%s\n' "$DPIECES" | while IFS= read -r p; do /usr/bin/grep -qF -- "$p" "$S/.code" && printf '%s\n' "$p"; done; }
@@ -275,15 +259,13 @@ expect_eq "the dispatch library says a fact under a key for each of the wall's 4
 expect_eq "every piece of those facts is found in the library's own text" "$(printf '%s\n' "$DPIECES" | grep -c .)" "$(pieces_in "$L/dispatch.sh" | grep -c .)"
 expect_eq "no fact of the dispatch library is found in the wall's file" "" "$(pieces_in "$S/hooks/dispatch-preflight.sh")"
 expect_eq "the stop hook's file, which answers the stop of an agent, lists no refusal" "0" "$(own stop | grep -c .)"
-# The landing runs tests/lib/lint.sh over the files a row changed: told the planted hook alone changed, its REFUSALS
-# names every site the whole check lists there, by line; told only an unregistered file changed, it names none.
+# The landing runs tests/lib/lint.sh over the changed files: told only the planted hook changed it names every site by line; told an unregistered file, none.
 LINT_LIB="${BIONIC_SCRIPTS_DIR}/tests/lib/lint.sh"
 lint_refusal_lines() { printf '%s\n' "$1" | bash "$LINT_LIB" "$S" 2>&1 | awk '$1 == "REFUSALS" { sub(/^hooks\/engage\.sh:/, "", $2); print $2, $3 }'; }
 expect_eq "lint.sh's REFUSALS over the changed hook names the ten planted sites" 10 "$(lint_refusal_lines hooks/engage.sh | grep -c .)"
 expect_eq "…each one a site the check lists in it, by line" \
   "$(own engage "$AFTER" | tr '\n' ' ')" "$(lint_refusal_lines hooks/engage.sh | tr '\n' ' ')"
 expect_eq "…and over a changed file that is no registered hook it names none" "" "$(lint_refusal_lines payload/scripts/lib/planted-folds.sh)"
-# The stop guard's words are its facts and its details, each line cut at its facts and trimmed.
 DPIECES="$(bash -c '. "$1/refuse.sh" && . "$1/stop.sh" || exit 1
   for k in $(stop_guard_keys); do stop_guard_say "$k" @ @ @ @ @ @ && printf "%s\n%s\n" "$SG_FACT" "$SG_DETAIL"; done' _ "$L" \
   | tr '@' '\n' | awk '{ gsub(/^[ \t]+|[ \t]+$/, "") } length($0) >= 10' | sort -u)"
@@ -297,7 +279,6 @@ section "FOLDS"
 expect_eq "a fold through a pipe, an unread \$( ) and a local's \$( ) are named; one whose exit is read and a stand-in are not" "1 2 3" \
   "$(printf '%s\n' "$AFTER" | sed -n 's|^unheard	payload/scripts/lib/planted-folds\.sh:||p' | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "the unheard count rises by three over the tree, which holds none" "0 3" "$(count "$BEFORE" unheard_folds) $(count "$AFTER" unheard_folds)"
-# A row's tree is folded from its events by the reader alone; every other site asks the reader for it.
 tree_folds() { ( cd "$1" && /usr/bin/grep -n 'ev() *== *"tree"\|_e *== *"tree"' payload/scripts/lib/*.sh payload/scripts/*.sh | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//' ); }
 TF="$S/tree-fold/payload/scripts"; mkdir -p "$TF/lib"; cp "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh" "$TF/lib/reader.sh"
 printf '%s\n' "planted_trees() { awk -F'|' 'ev() == \"tree\" { t[line_kv(\"row\")] = \$0 }'; }" > "$TF/planted-tree.sh"
@@ -306,7 +287,6 @@ expect_eq "the checkout folds the tree event once, in the reader" "payload/scrip
 
 section "LOGPATH"
 # The run log's path is joined in the reader alone: a line that puts the file's name after a directory is a second builder.
-# A comment and a case arm or a `%` strip that only reads a given path's name are no join.
 joins() { ( cd "$1" && /usr/bin/grep -rnE '[^%#/]/run\.log' hooks payload/scripts \
   | /usr/bin/grep -vE '^payload/scripts/lib/reader\.sh:|^[^:]*:[0-9]+:[[:space:]]*#|\*[^ ()"]*/run\.log\)' | cut -d: -f1,2 | tr '\n' ' ' | sed 's/ $//' ); }
 mkdir -p "$S/logpath/hooks" "$S/logpath/payload/scripts/lib"
@@ -334,15 +314,8 @@ expect_absent "the loader's own file is not a copy" "$(printf 'loader\tpayload/s
 expect_eq "the planted copy raises the count by one" "$(( $(count "$BEFORE" loader_copies) + 1 ))" "$(count "$AFTER" loader_copies)"
 
 section "COPIES"
-# Each line of the plant is named in the comment beside the heredoc by what it is: the check must list exactly the
-# copies, by line, and nothing the plant holds that is no copy.
+# The check must list exactly the plant's copies, by line, and nothing it holds that is no copy.
 CR="$S/lone-copies"; mkdir -p "$CR/hooks" "$CR/payload/scripts/lib" "$CR/tests"
-# 1 guard on its line · 2-5 an if above · 6 an unguarded load · 7-8 the line before · 9 the bootstrap line · 10 another
-# spelling of it · 11-14 a self-dir · 15 a directory function that reads no BASH_SOURCE · 16 a one-line self-dir · 17 a
-# lookup · 18 a comment naming the flag · 19 an awk reader · 20 a literal key at a fixed place · 21 a shell reader · 22 a
-# word read by blank · 23-24 a literal key at a walked field whose value the line takes · 25 a literal key that only filters
-# · 26-29 a merged concept's shape · 30 a load that tests what it loaded, and a key in a walk from the first cell
-# · 31 a comment quoting the instant's shape · 32 the instant spelled by hand
 cat > "$CR/payload/scripts/lib/c.sh" <<'EOF'
 declare -F foo_x >/dev/null 2>&1 || . "$d/foo.sh"
 if ! declare -F bar_x >/dev/null 2>&1; then
@@ -377,7 +350,6 @@ x() { ( . "$d/walls.sh" && declare -F matrix_x ) && awk -F'\t' '{ for (i = 1; i 
 # the instant is date -u +%Y-%m-%dT%H:%M:%SZ
 z() { w="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 EOF
-# Each idiom in its home's own file, and a suite's guard, which the counts do not read.
 printf '%s\n' 'declare -F foo_x >/dev/null 2>&1 || . "$d/foo.sh"' > "$CR/payload/scripts/lib/loader.sh"
 printf '%s\n' 'git_common_dir() { git -C "$1" rev-parse --git-common-dir; }' 'n="x.$RANDOM"' > "$CR/payload/scripts/lib/root.sh"
 printf '%s\n' 'iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }' > "$CR/payload/scripts/lib/time.sh"
@@ -401,8 +373,7 @@ expect_eq "a lookup names its home" "lookup: use git_common_dir (payload/scripts
 expect_eq "an awk reader, a shell reader and a literal key's reader name their homes" \
   "awk reader: use line_kv (payload/scripts/lib/fields.sh)|shell reader: use line_field (payload/scripts/lib/fields.sh)|awk reader: use line_kv (payload/scripts/lib/fields.sh)" \
   "$(home "$L1:19")|$(home "$L1:21")|$(home "$L1:23")"
-# The lint names a copy in a changed file with its home only while the check's list of refusing counts holds the idiom's
-# count; the same plant read by the check as it is, and by a copy whose list holds none of them.
+# The lint names a copy in a changed file with its home only while the check's list of refusing counts holds the idiom's count.
 OH="$S/onehome"; mkdir -p "$OH/payload"; cp -R "${BIONIC_SCRIPTS_DIR}/hooks" "$OH/hooks"; cp -R "${BIONIC_SCRIPTS_DIR}/payload/scripts" "$OH/payload/scripts"
 cp "$CR/payload/scripts/lib/c.sh" "$OH/payload/scripts/lib/planted-copies.sh"
 onehome() { printf '%s\n' payload/scripts/lib/planted-copies.sh | bash "$LINT_LIB" "$OH" 2>/dev/null | awk '$1 == "ONEHOME"'; }
@@ -439,7 +410,6 @@ for e in $KEPT; do
     "$(/usr/bin/grep -cE "^[[:space:]]*$fnn[[:space:]]*\(\)" "$S/$f")|$(printf '%s\n' "$BEFORE" | awk -F'\t' -v e="$e" '$1 == "kept" && $2 == e')"
 done
 expect_absent "no entry of the list stands unheld in the tree" "$(printf 'kept\t')" "$BEFORE"
-# The doctor's self-dir in a root of its own: kept as it is, and named twice once its name moves off the entry.
 KR="$S/lone-kept"; mkdir -p "$KR/hooks" "$KR/payload/scripts"; cp "${BIONIC_SCRIPTS_DIR}/payload/scripts/doctor.sh" "$KR/payload/scripts/doctor.sh"
 expect_eq "the doctor's self-dir is kept: nothing is listed for it" "rc=0" "$(bash "$CHECK" "$KR" 2>&1 | awk -F'\t' '$1 == "kept" || $3 ~ /^self-dir/ { print }'; echo "rc=$?")"
 sed 's/_doctor_self_dir/_doctor_own_dir/g' "${BIONIC_SCRIPTS_DIR}/payload/scripts/doctor.sh" > "$KR/payload/scripts/doctor.sh"
@@ -472,8 +442,7 @@ expect_eq "it ends on the twelve count lines, in order" \
   "$(printf '%s\n' "$AFTER" | tail -12 | sed -n 's/^\([a-z_]*\)=[0-9][0-9]*$/\1/p' | tr '\n' ' ' | sed 's/ $//')"
 bash "$CHECK" "$S/no-such" >/dev/null 2>&1; expect_status "a root that is not a checkout exits 2" 2 "$?"
 
-# §READINGS runs from the checkout; a scratch commit on a shared clone moves a count without touching it. The records
-# it reads are the bed's runs at 15, each its page and its log.
+# §READINGS runs from the checkout: a scratch commit on a shared clone moves a count without touching it.
 READ="${BIONIC_SCRIPTS_DIR}/payload/scripts/readings.sh"; F="$(cd "${BIONIC_SCRIPTS_DIR}/tests/fixtures/replay" && pwd -P)"
 at() { ( cd "$1" && shift && bash "$READ" "$@" 2>&1 ); }
 born() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"; reader_facts "$1" ) | grep -c '^run/v1|ev=born|'; }
@@ -505,7 +474,6 @@ expect_ne "reading 7 moves with the record passed" "$(count "$R46" r7_born_event
 expect_status "a record that is not a directory exits 2" 2 "$(at "$BIONIC_SCRIPTS_DIR" $OLD "$S/none" >/dev/null; echo $?)"
 
 section "DOCSPATH"
-# A path spelled from the project root or the docs root is read by lib/root.sh `docs_path`, and by adopt and the review proof through it.
 . "$(dirname "$0")/lib/bound-marker.sh"; . "$(dirname "$0")/lib/roster-row.sh"; . "$(dirname "$0")/lib/plan-fixture.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"; trap 'cleanup; rm -rf "$S"' EXIT
@@ -529,7 +497,6 @@ printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n' "${B
 for sp in .bionic/docs/record/wave-01-fixture/x.md record/wave-01-fixture/x.md; do
   new_roster "$R"; roster_row_fixture session="$SID" name=implementor agent_id=a1 subagent_type=implementor >> "$(roster_of "$R")"
   printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=aud agent_id=a2 subagent_type=bionic:auditor files="$sp")" >> "$(roster_of "$R")"
-  # The other session bound the run, as one that launched a row of it has: a bound adopt reads only the run's sessions.
   OS=5f5f5f5f-0000-4000-8000-000000000055; bind_record_session "$P" "$OS" engage; roster_header > "$(roster_of "$R" "$OS")"
   mkrow session="$OS" name=w plan="$P" deliverable="${sp%x.md}a.md" >> "$(roster_of "$R" "$OS")"; poke "$R" adopt
   expect_contains "adopt finds a deliverable spelled $sp" "|deliverable_present=yes|" "$OUT"

@@ -1,15 +1,8 @@
 #!/bin/bash
 # tests/notify.test.sh — THE PERSON'S LEDGER AND THE ONE SENDER.
-#
-# WHAT THIS SUITE IS FOR. Nothing in a run called the person: the harness's push reaches a phone
-# only while Remote Control is connected, and the tick's GATE line told the orchestrator to use
-# "the human's own notify channel", which did not exist. D2 adds a store of what the person owes
-# (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`), written by the sources that
-# leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that
-# record the answer, and one sender (payload/scripts/lib/notify.sh) that the Stop and the tick
-# call once per open item.
-#
-# THE SECTIONS ARE THE SPEC'S EVAL DESIGN ROWS, in order:
+# The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
+# leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
+# (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item. Sections:
 #   §ONCE     AC-2.2 one open key, a Stop sends 1; a second Stop 0; the answer verb closes; a new
 #             key sends 1
 #   §SOURCES  AC-2.3 (tick half) a tick deciding GATE sends 1, and the next tick 0
@@ -20,27 +13,9 @@
 #   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
 #   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 #   §WATCHER  a watcher's facts file in the run's environment reaches no tick the suite starts
-# T12 adds §SETUP (AC-2.1: setup's notify item and doctor's read-only report), the close-out half
-# of §SOURCES (D: a delivered run sends one notification), the gate item's closer (C) and the
-# wipe's sparing of a live neighbour's ledger (W).
-#
-# HERMETIC. `curl` is a stub on PATH that counts its calls and records each one's title and body;
-# HOME and CLAUDE_CONFIG_DIR are scratch, so neither the real channel file nor the real cron.env
-# can be read, and the session id is the fixture's, so no store of a live session is touched.
-#
-# FIXTURE FIDELITY. Every fixture is built here from the shapes the shipped code writes: the
-# Stop payload is the platform's (tests/stop.test.sh's `fire`), the gate lines are
-# hooks/permission-answer.sh's `gate/v1` shape (tests/session-poker-2.test.sh §GATE), the tick
-# world is §45's QUIET world, and the cards render artifacts whose stem matches the bound plan
-# the way a run's requirements, spec and plan share one. The channel file and cron.env are
-# SYNTHESIZED to the shape the brief names (`topic-from=cron.env:BIONIC_NTFY_TOPIC`,
-# `title-prefix=`); T12's setup writes the real one.
-#
-# ANTI-VACUITY. The store reader (`nt_owed`) and the call counter (`nt_calls`) are each proven to
-# return a positive reading on a fixture that must produce one (§ONCE 1 and 2) before any zero is
-# read through them, and every "sends nothing" row sits beside the positive row of the same
-# section on the same counter.
-#
+# `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
+# scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
+# built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
 # Usage: bash tests/notify.test.sh
 
 set -uo pipefail
@@ -62,7 +37,6 @@ CARD_SH="${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh"
 NT_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
-# the stub, the scratch home, the channel
 
 NT_HOME="$TMPROOT/home"
 mkdir -p "$NT_HOME"
@@ -71,7 +45,6 @@ NT_BIN="$TMPROOT/bin"
 mkdir -p "$NT_BIN"
 export NT_CALLS="$TMPROOT/curl.calls"
 : > "$NT_CALLS"
-# One line per call: `url=<url>|title=<Title header>|body=<-d value>|prio=<Priority header>`, then exit NT_CURL_RC.
 cat > "$NT_BIN/curl" <<'STUB'
 #!/bin/bash
 url="" title="" body="" prio=""
@@ -96,23 +69,20 @@ export NT_CURL_RC=0
 nt_calls() { /usr/bin/grep -c '^url=' "$NT_CALLS" 2>/dev/null | tr -d ' ' || true; }
 nt_last()  { tail -1 "$NT_CALLS" 2>/dev/null; }
 
-channel_on() {  # <config dir> — the declared channel: topic named in cron.env, a title prefix
+channel_on() {
   mkdir -p "$1/bionic"
   printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\ntitle-prefix=bionic-fixture\n' > "$1/bionic/notify"
   printf '# fixture cron env\nexport BIONIC_NTFY_TOPIC=fixture-topic-123\n' > "$1/cron.env"
 }
 channel_off() { rm -f "$1/bionic/notify"; }
 
-# nt_owed <repo> <function> [args...] -> what owed.sh answers, in that repo, for the fixture
-# session. Sourced from the shipped library, so the reader is the code under test; `owed_file`
-# names the store the session's asks resolve to, the run's log where the session is bound.
+# nt_owed <repo> <function> [args...] -> what owed.sh answers, in that repo, for the fixture session, sourced from the shipped library.
 nt_owed() {
   local repo="$1"; shift
   ( cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && "$@"' _ "$NT_LIB" "$@" ) 2>/dev/null
 }
 
-# nt_stop <repo> [event] [stop_hook_active] -> NT_OUT, NT_RC: the real Stop hook, fed the
-# platform's payload, in the scratch home. The transcript is one short user line.
+# nt_stop <repo> [event] [stop_hook_active] -> NT_OUT, NT_RC: the real Stop hook, fed the platform's payload, in the scratch home.
 NT_TX="$TMPROOT/stop-transcript.jsonl"
 printf '{"type":"user","timestamp":"2026-10-11T00:00:00.000Z","message":{"role":"user","content":"go"}}\n' > "$NT_TX"
 nt_stop() {
@@ -124,20 +94,14 @@ nt_stop() {
   NT_RC=$?
 }
 
-# nt_card <repo> <verb> <artifact...> -> NT_OUT, NT_RC: card.sh run from the repo, as the run does.
 nt_card() {
   local repo="$1"; shift
   NT_OUT=$(cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash "$CARD_SH" "$@" 2>&1 0<&-)
   NT_RC=$?
 }
 
-# the run fixture: a bound plan below Step 3, its requirements and its spec
-#
-# The three artifacts share the stem `wave-01-fixture`, the way a run's requirements, spec and
-# plan do, so the Step cards render the session's own run. The plan carries no approved-by: line
-# (a Step-1 card is shown before the plan is approved) and one pending row reading
-# approval:release, the name the approve verb is asked to record.
-nt_run() {  # <label> -> repo path; bound, committed, a git user
+# the run fixture: a bound plan below Step 3 with its requirements and spec of one shared stem, one pending row reading approval:release
+nt_run() {
   local r p s q
   r="$(make_repo "$1")"
   git -C "$r" config user.name "Dana Fixture"
@@ -244,11 +208,9 @@ FIXEOF
 }
 nt_plan() { printf '%s/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md' "$1"; }
 nt_req()  { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md' "$1"; }
-# nt_current <repo> <step> -> the fixture's run at that step, by a step event. A card opens its step's ask only while
-# that step is the run's current one, so a card is rendered through nt_card_at, at the step it draws, and the run goes
-# back to the fixture's own step 3, the one the approve verb's commit gate reads.
+# nt_current <repo> <step> -> the fixture's run at that step: a card opens its step's ask only while that is the run's current step.
 nt_current() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "$NT_LIB" "$(nt_plan "$1")" "$2"; }
-nt_card_at() {  # <repo> <step> <verb> <artifact> -> nt_card at that step, the plan restored after
+nt_card_at() {
   nt_current "$1" "$2"; nt_card "$1" "$3" "$4"; nt_current "$1" 3
 }
 nt_spec() { printf '%s/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md' "$1"; }
@@ -288,8 +250,6 @@ expect_eq "N3a …nor does the same card rendered again (the open is idempotent 
 nt_stop "$RO" Stop true
 expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
 
-# A NAMED APPROVAL, answered by its verb. The item is opened through the library, as a source
-# would; the approve verb records the user's reply and closes it.
 nt_owed "$RO" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
 nt_stop "$RO" SubagentStop
@@ -327,8 +287,6 @@ N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_absent "N8c …approve:step3 is closed" "approve:step3" "$N_KEYS"
 expect_absent "N8d …and approve:step2 with it" "approve:step2" "$N_KEYS"
 
-# A CARD THAT IS NOT THIS SESSION'S RUN OWES NOTHING. Another run's requirements, rendered in the
-# same root (a suite rendering its fixtures, a reader comparing waves), open no item.
 RO2="$(nt_run nt-other)"
 mkdir -p "$RO2/.bionic/docs/specs/epic-98-other"
 cp "$(nt_req "$RO2")" "$RO2/.bionic/docs/specs/epic-98-other/wave-02-other.requirements.md"
@@ -346,10 +304,10 @@ channel_on "$NS_CFG"
 NS_TR="$NS_CFG/projects/-fixture-project/$SID.jsonl"
 plant_answer "$NS_TR" fresh "busy:running"
 gate_of() { printf '%s/.bionic/tmp/gate-%s.state' "$1" "$SID"; }
-gate_line() {  # <asker> <category> <head>
+gate_line() {
   printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=%s|category=%s|head=%s\n' "$SID" "$1" "$2" "$3"
 }
-nt_world() {  # <label> -> a repo: armed, one open row inside its duration (the QUIET world)
+nt_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
   add_row "$r" name=busy deliverable="$r/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
   printf '%s' "$r"
@@ -370,10 +328,7 @@ poke "$RS" tick
 expect_eq "S4 a new request raises again and sends one, only its own" "2" "$(nt_calls)"
 expect_contains "S4a …the new request's line" "body=poker: GATE lead — credentials: cat ~/.ssh/id_ed25519" "$(nt_last)"
 
-# T12: THE GATE ITEM'S CLOSER. A gate item is closed when the gate is no longer raised: its key
-# is gone from `gate_raised=` (the request left the gate file). Two requests are raised, one is
-# cleared, then the other. The positive (two items open, two sent) is read through the same
-# `nt_owed` reader before any item is read as closed.
+# THE GATE ITEM'S CLOSER: a gate item is closed when its key is gone from `gate_raised=`. The positive (two open, two sent) is read first.
 RG="$(nt_world nt-gate-close)"
 : > "$NT_CALLS"
 gate_line w99-T1 leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RG")"
@@ -399,11 +354,7 @@ poke "$RG" tick
 expect_eq "C4 the same request raised again after it cleared is a new need, and sends once more" "3" "$(nt_calls)"
 expect_eq "C4a …on the ledger again" "1" "$(nt_owed "$RG" owed_list | cut -f1 | /usr/bin/grep -c '^gate:')"
 
-# ---- T12: CLOSE-OUT'S DELIVERY (AC-2.3, the close half). A run delivered at close sends one
-# notification, once. The fixture is close-out's own (a git project at Step 8 that `run`
-# takes to delivered): its builders are tests/lib/close-out-fixture.sh, which every close-out part
-# loads too, so this suite holds no second copy of the fixture and a builder that changes there
-# changes here.
+# CLOSE-OUT'S DELIVERY: a run delivered at close sends one notification, once, on tests/lib/close-out-fixture.sh's fixture.
 . "$(dirname "$0")/lib/close-out-fixture.sh" || { echo "notify.test.sh: cannot load lib/close-out-fixture.sh"; exit 1; }
 REPO_ROOT="$BIONIC_SCRIPTS_DIR"
 SCRIPT="$REPO_ROOT/payload/scripts/close-out.sh"
@@ -451,8 +402,7 @@ expect_contains "D6a …and the delivered line is printed" "step9: delivered:" "
 expect_eq "D6b …the send was attempted (the failing stub was reached)" "1" "$(nt_calls)"
 export NT_CURL_RC=0
 
-# T12: THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER. `owed` is a session-state class, so
-# close-out's tmp wipe keeps a still-running neighbour's open items and removes a dead one's.
+# THE WIPE SPARES A LIVE NEIGHBOUR'S LEDGER: close-out's tmp wipe keeps a running neighbour's open items and removes a dead one's.
 channel_off "$SB_HOME/.claude"
 CO_SIDB="nt-closeout-session-b2b2b2b2"; CO_SIDD="nt-closeout-session-d4d4d4d4"
 PW="$(mk_fixture nt-wipe)"; advance_to "$PW" 8
@@ -479,14 +429,11 @@ expect_eq "W3a …and a dead session's store is removed" "no" \
 kill -9 "$NT_LIVE_PID" 2>/dev/null
 
 section "§ASKS: a named approval a row waits on opens one item, at the tick and at the dispatch wall (T35; AC-2.2)"
-#
-# The tick prints `WAIT <id> — approval:<name>` for a row whose only unmet read is an approval the
-# user gives, and the dispatch wall refuses a dispatch of that row naming the approve verb. Both
-# open `approve:<name>`, the key the approve verb closes, with the line they printed. A row that
-# waits on an approval AND on other work is not yet blocked on the person: it opens nothing.
+# The tick prints `WAIT <id> — approval:<name>` for a row whose only unmet read is an approval; the dispatch wall refuses it
+# naming the approve verb. Both open `approve:<name>`; a row that also waits on other work opens nothing.
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 channel_on "$NS_CFG"
-nk_world() {  # <label> -> a repo: armed, bound to a run at 15 at Step 4, its waits in deps, committed, a git user
+nk_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"
   git -C "$r" config user.name "Dana Fixture"
   s47_plan "$r" 2 \
@@ -496,7 +443,7 @@ nk_world() {  # <label> -> a repo: armed, bound to a run at 15 at Step 4, its wa
   ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1
   printf '%s' "$r"
 }
-nk_reply() { nt_owed "$1" owed_list | awk -F'\t' -v k="$2" '$1 == k { print $4 }'; }  # <repo> <key>
+nk_reply() { nt_owed "$1" owed_list | awk -F'\t' -v k="$2" '$1 == k { print $4 }'; }
 RK="$(nk_world nt-ask-approval)"
 : > "$NT_CALLS"
 poke_pressure "$RK" 8192 1.0 tick
@@ -529,8 +476,7 @@ poke_pressure "$RK" 8192 1.0 tick
 nt_stop "$RK"
 expect_eq "AK5b …so the next tick reopens nothing and the next Stop sends nothing" "1" "$(nt_calls)"
 
-# THE DISPATCH WALL. A dispatch of the release row, refused because the approval is not recorded,
-# opens the same key with the refusal's own line; a fresh world, so the tick has opened nothing.
+# THE DISPATCH WALL: a dispatch refused because the approval is not recorded opens the same key, in a fresh world.
 RKP="$(nk_world nt-ask-preflight)"
 poke_bind "$RKP"
 expect_eq "AK6 precondition: the store is empty before the dispatch" "" "$(nt_owed "$RKP" owed_list)"
@@ -542,33 +488,27 @@ expect_contains "AK6b AC-2.2 the refusal opens approve:release" "approve:release
 expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval:release" "$(nk_reply "$RKP" approve:release)"
 ( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" ) >/dev/null 2>&1
 
-# THE COMMIT WALL'S ASKS (wave-34 T5; REQ-4 AC-4.1, AC-4.2; D14). From Step 6 the evidence gate refuses a commit for
-# a question whose newest reading failed, and the matrix arm refuses for a row only the person can let go: a live-tier
-# field written n/a, or an auditor's finding a T4 confirmation does not overturn. Each asks the person for a waiver.
-# The gate is a pure predicate (the freeze, .claude/rules/hook-authoring.md), so it hands each ask back beside its
-# refusal and hooks/bash-walls.sh, the hook that calls it, opens the item, keyed as the answer verb closes it:
-# `waive:<question>` and `waive:<AC>`, both closed by `waive`. A question with no reading at all asks the run for a
-# reading first, not the person, and opens nothing (the tick's own rule, T35's A-T35-4).
-# FIXTURE FIDELITY: bash-walls-egd.test.sh's §EG-DERIVE world, built by its own builders, tests/lib/bash-walls-world.sh (the
-# run at 15 eg6_world builds from a plan's text, which the real gate admits at current: 6 bar the readings; the reading
-# lines in lib/proof.sh's writer's shape, written into the log as the events a run at 15 holds); the real hook.
+# THE COMMIT WALL'S ASKS: from Step 6 the evidence gate refuses a commit for a question whose newest reading failed, and the
+# matrix arm refuses for a row only the person can let go; hooks/bash-walls.sh opens `waive:<question>` or `waive:<AC>`,
+# both closed by `waive`. A question with no reading asks the run, not the person. The world is bash-walls-egd.test.sh's
+# §EG-DERIVE, built by tests/lib/bash-walls-world.sh, with the real hook.
 . "$(dirname "$0")/lib/bash-walls-world.sh" || { echo "notify.test.sh: cannot load lib/bash-walls-world.sh"; exit 1; }
 EG6_LIB="$NT_LIB/proof.sh"
 CW_HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 RCW="$(mk_repo nt-ask-gate)"
 H_EG6="$(git -C "$RCW" rev-parse HEAD)"
-cw_world() {  # <repo> <plan text> [<eval type>] [<log line>...] -> EG6_PAGE, the run at 15 (eg6_world), the session bound to it
+cw_world() {
   eg6_world "$@"
   bound_marker "$1" "$SID" "$EG6_PAGE" >/dev/null 2>&1
 }
-cw_commit() {  # <repo> <plan text> [<eval type>] [<log line>...] -> CW_ERR, CW_RC: a main-checkout `git commit` through the hook
+cw_commit() {
   cw_world "$@"
   CW_ERR="$(jq -nc --arg s "$SID" --arg c "$1" \
       '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git commit -m x"},tool_use_id:"toolu_nt_ask"}' \
     | ( cd "$1" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$CW_HOOK" 2>&1 >/dev/null ))"
   CW_RC=$?
 }
-cw_open() { nt_owed "$1" owed_list | cut -f1 | sort | paste -sd, -; }  # <repo> -> the open keys, sorted, comma-joined
+cw_open() { nt_owed "$1" owed_list | cut -f1 | sort | paste -sd, -; }
 CW_READ="$(eg6_reading "$H_EG6" evidence pass)
 $(eg6_reading "$H_EG6" adversarial pass)
 $(eg6_reading "$H_EG6" structure pass)"
@@ -586,9 +526,7 @@ expect_contains "AK-6d …carrying the refusal's line for it" "structure: the ne
   "$(nk_reply "$RCW" waive:structure)"
 cw_commit "$RCW" "$(eg6_plan 6 wave "$CW_FAIL")"
 
-# THE MATRIX ROW'S ASKS. Every reading passes, so only the matrix speaks. A T3 criterion whose proof's evidence is n/a is
-# a downgrade only the person makes; a T4 criterion its approval confirms, under a REFUTED evidence review, needs the
-# finding settled or the criterion waived. Each opens `waive:<AC>`.
+# THE MATRIX ROW'S ASKS: every reading passes, so only the matrix speaks; each downgrade the person alone makes opens `waive:<AC>`.
 cw_na() { EG6_AC=AC-1 EG6_EVIDENCE=n/a "$@" "$RCW" "$(eg6_plan 6 wave "$CW_READ")" live; }
 cw_na cw_commit
 expect_eq "AK-7 precondition: a T3 row whose evidence is n/a is refused (exit 2)" "2" "$CW_RC"
@@ -596,8 +534,7 @@ expect_contains "AK-7a …in the matrix arm's words" "AC-1 calls its evidence ev
 expect_eq "AK-7 AC-4.1 the matrix-row ask opens waive:AC-1, the waive verb's key" \
   "waive:AC-1,waive:structure" "$(cw_open "$RCW")"
 expect_contains "AK-7b …carrying the refusal's line" "AC-1 calls its evidence evidence n/a" "$(nk_reply "$RCW" waive:AC-1)"
-# The ruling is demanded on the advance to 8, the merge: the run's Step 8 holds its cleanup, so the commit is judged by
-# the matrix arm. The evidence review at the head failed and was waived, so the auditor's cell is REFUTED.
+# The ruling is demanded on the advance to 8: the evidence review at the head was waived, so the auditor's cell is REFUTED.
 EG6_AC=AC-2 cw_commit "$RCW" "$(eg6_plan 8 wave "$CW_READ")" human \
   "run/v1|ev=proof|kind=review|head=$H_EG6|question=evidence|result=fail|scope=piece|reader=w-read|evidence=record/generic-evidence.md|at=2026-10-05T00:00:00Z" \
   "run/v1|ev=waiver|question=evidence|head=$H_EG6|by=Dana|said=ship it|at=2026-10-05T00:00:01Z" \
@@ -607,13 +544,10 @@ expect_eq "AK-7c precondition: a user-confirmed T4 row under a REFUTED auditor c
 expect_contains "AK-7d …naming the auditor's finding" "the auditor's finding on AC-2 stands" "$CW_ERR"
 expect_eq "AK-7e AC-4.1 that ask opens waive:AC-2" "waive:AC-1,waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
-# THE ANSWER CLOSES IT. `waive <AC>` writes the criterion's waiver event on the person's words and closes `waive:<AC>`; the
-# transcript is the CLI's typed-prompt shape (tests/fixtures/transcript-move), under a config dir of the verb's own, so
-# the section's transcript (its planted ListAgents answer) is not the one said.sh reads. The transcript sits under the
-# repository's own name (lib/detect.sh `project_slug`) and the session's load record under the repository: the two
-# witnesses the words reader asks for (wave-37 T5; D9, session-poker-4 §WITNESS).
+# THE ANSWER CLOSES IT: `waive <AC>` writes the criterion's waiver event on the person's words and closes `waive:<AC>`; the
+# transcript sits under the repository's own name and the load record under the repository: the witnesses the words reader asks for.
 CW_CFG="$(fake_config_dir nt-asks)"
-cw_witness() {  # <repo> -> this session's typed words under the repo's own name, and its load record there
+cw_witness() {
   local d
   d="$CW_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$1")"
   mkdir -p "$d" "$1/.bionic/tmp"
@@ -622,7 +556,7 @@ cw_witness() {  # <repo> -> this session's typed words under the repo's own name
     > "$d/$SID.jsonl"
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_SCRIPTS_DIR}/payload" "$1" > "$1/.bionic/tmp/loaded-$SID.state"
 }
-cw_waive() {  # <repo> -> RC, OUT: the waive verb on the fixture row, in the person's words, under the verb's config dir
+cw_waive() {
   local keep="$CLAUDE_CONFIG_DIR" bound="$POKE_BOUND"
   cw_witness "$1"
   export CLAUDE_CONFIG_DIR="$CW_CFG"; POKE_BOUND=180
@@ -640,12 +574,9 @@ expect_regex "AK-8b …its one fact a waiver event naming the criterion, by the 
   "$(bash -c '. "$1/reader.sh"; cat "$(reader_log "$2")"' _ "$NT_LIB" "$EG6_PAGE" | grep '|ev=waiver|ac=')"
 expect_eq "AK-8a …and no other: the question's and the other row's stay open" "waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
-# WAIVING A QUESTION SETTLES ITS FINDINGS (AC-4.2). `disposition` opens `finding:<record>#<n>` for each finding that
-# needs the person ("fix it, defer it, or waive <question>"); `waive <question>` is that answer for every finding of
-# the question's readings, so it closes them with `waive:<question>`. A finding of another question stays open.
-# FIXTURE FIDELITY: a repository on its working branch, engaged for the session, reading records in the reader's
-# shape and their proof lines in lib/proof.sh's, so the disposition and waive verbs run as they do on a real run.
-fp_repo() {  # <label> -> a repository on wave/01-fixture with one init commit, engaged for FP_SID
+# WAIVING A QUESTION SETTLES ITS FINDINGS: `waive <question>` closes the `finding:<record>#<n>` items of that question's
+# readings with `waive:<question>`; a finding of another question stays open.
+fp_repo() {
   local r="$FP_ROOT/$1"
   mkdir -p "$r"
   ( cd "$r" && git init -q . && git config user.name "Dana Fixture" && git config user.email dana@fixture.test \
@@ -654,26 +585,25 @@ fp_repo() {  # <label> -> a repository on wave/01-fixture with one init commit, 
   : > "$r/.bionic/tmp/engaged-$FP_SID.state"
   printf '%s' "$r"
 }
-fp_commit() {  # <repo> <path> <text> -> the new commit's sha
+fp_commit() {
   printf '%s\n' "$3" > "$1/$2"
   ( cd "$1" && git add -f "$2" && git commit -qm "$2: $3" ) >/dev/null 2>&1
   git -C "$1" rev-parse HEAD
 }
 fp_plan_path() { printf '%s/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md' "$1"; }
-fp_plan() {  # <repo> <base> <reading>... -> the run at 15 at Step 4, double, with the review header fields; T1 landed and
-  # the readings in its log
+fp_plan() {
   local p r="$1" b="$2"; shift 2
   p="$(plan_fixture "$(fp_plan_path "$r")" wave '| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | landed |')" || return 1
   awk -v b="$b" '/^rigor: /{ print "rigor: double\nreview-cadence: once\nfix-policy: S1,S2-on\nfix-cap: 4"; next }
     /^multi_agent: /{ $0 = "multi_agent: true" } /^base-sha: /{ $0 = "base-sha: " b } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
   printf '%s\n' "$@" >> "$(plan_fixture_log "$p")"
 }
-fp_record() {  # <repo> <file> <question> <result> <range> <line>... -> a reading record in the docs root
+fp_record() {
   local r="$1" f="$2" q="$3" res="$4" rg="$5"; shift 5
   { printf 'question: %s\nresult: %s\nscope: piece\nreviewed: %s\n' "$q" "$res" "$rg"; printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } \
     > "$r/.bionic/docs/$FP_REC/$f"
 }
-fp_proved() {  # <head> <file> <question> <result> -> the reading as the run's log holds it
+fp_proved() {
   printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s/%s|question=%s|reader=w-read|result=%s|scope=piece|at=2026-10-04T12:00:00Z' "$1" "$FP_REC" "$2" "$3" "$4"
 }
 FP_SID="$SID"; FP_REC="record/wave-01-fixture"
@@ -721,8 +651,7 @@ expect_eq "Q1b beside it: the same world's GATE tick sends exactly its one reque
   "1" "$(nt_calls)"
 expect_contains "Q1c …the GATE line, not the card item" "body=poker: GATE w99-T2 — billing: stripe charges create" "$(nt_last)"
 
-# THE RUN WORLD, ON ITS OWN COUNT: nothing owed, then a dispatch, then one item
-# opened in the same world, which the next Stop sends (the positive on this counter, this fixture).
+# THE RUN WORLD, ON ITS OWN COUNT: nothing owed, a dispatch, then one item opened, which the next Stop sends.
 RL="$(nt_run nt-landing)"
 : > "$NT_CALLS"
 nt_stop "$RL"
@@ -739,12 +668,11 @@ expect_eq "Q5 beside them, in the same world, an item opened is sent by the next
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§RESEND: an ask that holds the run is sent again with no turn, at 30 minutes, then 15, then every 10, and never after its ruling (AC-19.3)"
-# The watcher's pass calls owed_resend with the sitrep's asks (hooks/poker/tick.sh `tick_watch_facts`); here it is
-# asked at each minute of a stub clock, the holds line in the sitrep's shape: key, holds, title, raised, waits.
+# The watcher's pass calls owed_resend with the sitrep's asks, here at each minute of a stub clock.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; channel_on "$CLAUDE_CONFIG_DIR"
 NR_T0=1800000000
 NR_ASKS="$(printf 'approve:release\tthe release\tapproval: release\t-\tuser')"
-nr_run() {  # <repo> <minute>... -> NR_SENT: the minutes of the stub clock at which owed_resend sent
+nr_run() {
   local r="$1" m n; shift; NR_SENT=""
   for m in "$@"; do
     n="$(nt_calls)"
@@ -781,17 +709,16 @@ expect_eq "PR3 the sends at 30 and 55 minutes carry no priority" "|" "$(nr_prio 
 export CLAUDE_CONFIG_DIR="$NS_CFG"
 
 section "§UNHEARD: with no channel declared, the commit wall's refusal, decisions put, the tick and the sitrep each print the no-channel line (AC-19.1)"
-# The line is read from its one home, so a reworded line is still the line looked for. The person's world: a run at
-# Step 3 with no row open and nothing ready, so a decision put holds a row and only the person can move the run.
+# The line is read from its one home. The world: a run at Step 3 with no row open, so only the person can move the run.
 NT_UNHEARD="notify: $(bash -c '. "$1/owed.sh" >/dev/null 2>&1; printf %s "${OWED_UNHEARD:-}"' _ "$NT_LIB")"
 expect_ne "UH0 precondition: owed.sh names the no-channel line" "notify: " "$NT_UNHEARD"
-uh_world() {  # <label> -> a repo: bound to a run at Step 3 with one pending row, no row open
+uh_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
   bind_marker "$r" "$(sp_plan_at_step "$r" 3 "| T1 | 4 | build | a row | implementor | — | 15m | REQ-x | a.sh | pending |")"
   printf '%s' "$r"
 }
-uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }  # <print> -> how many no-channel lines
-uh_commit() {  # <repo> -> CW_ERR, CW_RC: a commit the evidence gate refuses for a failing structure reading
+uh_has() { printf '%s\n' "$1" | /usr/bin/grep -cF "$NT_UNHEARD" | tr -d ' '; }
+uh_commit() {
   local h; h="$(git -C "$1" rev-parse HEAD)"
   cw_commit "$1" "$(eg6_plan 6 wave "$(eg6_reading "$h" evidence pass)
 $(eg6_reading "$h" adversarial pass)

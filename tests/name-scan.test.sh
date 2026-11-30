@@ -1,11 +1,7 @@
 #!/bin/bash
-# Tests for tests/lib/name-scan.sh — this project's name scan, the first check the release check
-# runs.
-#
-# THE SCAN READS WHAT A PUSH WOULD PUBLISH: every blob and path at the head, every blob and path
-# the range introduces, each range commit's message, author and committer, and every tag that
-# points into the range. A hit is located by numbers and object ids only. Sections:
-#
+# Tests for tests/lib/name-scan.sh — this project's name scan, the first check the release check runs. It reads what a
+# push would publish: every blob and path at the head and in the range, each range commit's message, author and committer,
+# and every tag pointing into the range; a hit is located by numbers and object ids only. Sections:
 #   §PUB    a string planted in a committed file, a commit message or an annotated tag is a
 #           hit; one in the dirty working tree only is not read.
 #   §POWER  a list inside any checkout and a missing list are refused, an empty list passes
@@ -35,22 +31,10 @@
 #           200 KB of blanks each inside 5 seconds.
 #   §QUIET  on a hit, a clean run and a refusal, neither the output nor TMPDIR holds any entry,
 #           and git's own warning about a broken ref name does not reach the output.
-#
-# FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"): every
-# repository is a real `git init` under a mktemp directory, with real commits, real
-# lightweight and annotated tags, real symlinks, binary files and a real dirty working tree —
-# nothing is a mock of git. Two seams: a `git` shim on PATH that execs the real git and
-# swallows ONE subcommand's output (it makes a scan site blind on purpose, so the power check
-# has something to refuse), and a `locale` shim that reports no UTF-8 locale. §TRACE, §SITES
-# and §QUIET run doctored COPIES of the scan in a temp directory, never the tracked file. §COST
-# reads this repository itself, read-only. The entries are made-up strings; no real list is
-# read. SYNTHESIZED: the strings.
-#
-# ANTI-VACUITY (declared, per the same file, "Anti-vacuity"): every absence row sits beside a
-# positive row on the SAME run and the SAME extractor (the HIT lines of one output); the
-# blind-site rows are paired with the same fixture run through a pass-through shim or the
-# undoctored copy, and every doctored copy is shown to differ from the scan and to parse.
-#
+# Every repository is a real `git init` under a mktemp directory; nothing mocks git. Two seams: a `git` shim on PATH that
+# swallows ONE subcommand's output (it blinds a scan site so the power check has something to refuse), and a `locale` shim
+# reporting no UTF-8 locale. §TRACE, §SITES and §QUIET run doctored copies of the scan, never the tracked file; §COST reads
+# this repository read-only. The entries are made-up strings.
 # Usage: bash tests/name-scan.test.sh
 
 set -uo pipefail
@@ -68,7 +52,6 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid
 export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 mkdir -p "$TMP/lists" "$TMP/scratch"
 
-# made-up strings, one per role
 E1="zq-alpha-7731"
 E2="Quillfeather"
 E3="mxv9 plover"
@@ -76,42 +59,31 @@ E4="nothere-0000"
 
 setup_section "fixtures"
 
-# the suite's own precondition: the list directory is outside any checkout
 expect_false "setup: the list directory is outside every checkout" git -C "$TMP/lists" rev-parse --show-toplevel
 [ -r "$SCAN" ] || { echo "FAIL: $SCAN is not readable"; exit 1; }
 
-# fx_repo <dir> — a repository with one commit, tagged v0.1 (lightweight)
 fx_repo() {
   mkdir -p "$1" && git -C "$1" init -q --template= &&
   git -C "$1" config commit.gpgsign false && git -C "$1" config tag.gpgsign false &&
   printf 'base\n' > "$1/a.txt" && git -C "$1" add -A && git -C "$1" commit -q -m "first" &&
   git -C "$1" tag v0.1
 }
-# fx_commit <dir> <message> — commit whatever is staged-able
 fx_commit() { git -C "$1" add -A && git -C "$1" commit -q --allow-empty -m "$2"; }
-# fx_list <name> <line>... — a list file outside every checkout; prints its path
 fx_list() { local f="$TMP/lists/$1"; shift; printf '%s\n' "$@" > "$f"; printf '%s' "$f"; }
-# scanx <script> <repo> <list> [VAR=val ...] — sets OUT (stdout+stderr) and RC
 scanx() {
   local script="$1" repo="$2" list="$3"; shift 3
   OUT="$(cd "$repo" && env -u BIONIC_CHECK_BASE -u BIONIC_CHECK_HEAD -u BIONIC_CHECK_BRANCH "$@" bash "$script" "$list" 2>&1)"; RC=$?
 }
-# scan <repo> <list> [VAR=val ...] — the tracked scan
 scan() { scanx "$SCAN" "$@"; }
 hits() { printf '%s\n' "$OUT" | grep '^HIT ' || true; }
-# s12 <repo> <rev> — the first 12 hex digits of an object id
 s12() { git -C "$1" rev-parse "$2" | cut -c1-12; }
-# pos_of <repo> <substring> — the 1-based position, in `git ls-tree -r -z --name-only HEAD`
-# order, of the first path holding <substring> as committed (records split on NUL)
 pos_of() {
   local p n=0
   while IFS= read -r -d '' p; do
     n=$((n + 1)); case "$p" in *"$2"*) printf '%s' "$n"; return 0 ;; esac
   done < <(git -C "$1" ls-tree -r -z --name-only HEAD)
 }
-# count_in <text> <needle> — lines of <text> holding <needle>, case-insensitively
 count_in() { printf '%s\n' "$1" | grep -c -i -F -- "$2" || true; }
-# shim <name> <arg> — a git on PATH that swallows every call carrying <arg> as an argument
 shim() {
   local d="$TMP/shim-$1"; mkdir -p "$d"
   cat > "$d/git" <<SH
@@ -122,11 +94,7 @@ exec $(command -v git) "\$@"
 SH
   chmod +x "$d/git"; printf '%s' "$d"
 }
-# doctor <name> <from> <to> — a copy of the scan with the first literal <from> replaced by <to>
-# (cut and joined by hand: a pattern substitution's replacement keeps its quotes in some bashes);
-# prints its path
 doctor() { doctor_from "$SCAN" "$@"; }
-# doctor_from <source> <name> <from> <to> — the same, from another (already doctored) copy
 doctor_from() {
   local f="$TMP/doctored/$2.sh" src; mkdir -p "$TMP/doctored"
   src="$(cat "$1")"; shift
@@ -136,7 +104,6 @@ doctor_from() {
 
 section "§PUB — what a push would publish"
 
-# PUB1 a committed file, case-insensitively; the line number is the entry's line in the list
 R="$TMP/pub1"; fx_repo "$R"
 printf 'x\nsee ZQ-ALPHA-7731 here\n' > "$R/notes.txt"; fx_commit "$R" "add notes"
 L="$(fx_list pub1 '# a comment' '' "$E1" "$E4")"
@@ -146,7 +113,6 @@ expect_eq "PUB1: the hit names the entry's line in the list and the blob and lin
   "HIT entry=3 at blob $(s12 "$R" HEAD:notes.txt) line 2" "$(hits)"
 expect_no_regex "PUB1: an entry that is nowhere is not a hit (same output)" 'entry=4' "$(hits)"
 
-# PUB2 a commit message inside base..head, and one before base
 R="$TMP/pub2"; fx_repo "$R"
 git -C "$R" commit -q --allow-empty -m "old note $E2"
 git -C "$R" tag -f v0.2 >/dev/null 2>&1
@@ -158,7 +124,6 @@ expect_status "PUB2: an in-range message exits 1" 1 "$RC"
 expect_contains "PUB2: the in-range message is a hit, at its commit" "HIT entry=2 at commit $SHA message" "$(hits)"
 expect_no_regex "PUB2: a message older than the newest tag is not read (same output)" 'entry=1' "$(hits)"
 
-# PUB3 the default base is the newest tag reachable from the head; with no tag, all history
 scan "$R" "$L" BIONIC_CHECK_BASE=v0.1
 expect_regex "PUB3: an explicit base widens the range, and the older message is a hit" 'entry=1 at commit [0-9a-f]{12} message' "$(hits)"
 R="$TMP/pub3"; mkdir -p "$R"; git -C "$R" init -q --template=; git -C "$R" config commit.gpgsign false
@@ -166,7 +131,6 @@ git -C "$R" commit -q --allow-empty -m "root $E2"
 scan "$R" "$(fx_list pub3 "$E2")"
 expect_regex "PUB3: with no tag at all, the whole history is in range" 'entry=1 at commit [0-9a-f]{12} message' "$(hits)"
 
-# PUB4 an annotated tag at the head, and one elsewhere
 R="$TMP/pub4"; fx_repo "$R"
 git -C "$R" tag -a v0.1a -m "older $E2" HEAD
 fx_commit "$R" "second"
@@ -177,7 +141,6 @@ expect_status "PUB4: an annotated tag at the head exits 1" 1 "$RC"
 expect_eq "PUB4: its message is a hit, at the tag object" "HIT entry=1 at tag $(s12 "$R" v0.2)" "$(hits)"
 expect_no_regex "PUB4: a tag message outside the range is not read (same output)" 'entry=2' "$(hits)"
 
-# PUB5 the dirty working tree is not read
 R="$TMP/pub5"; fx_repo "$R"
 printf 'committed %s\n' "$E2" > "$R/c.txt"; fx_commit "$R" "add c"
 printf 'dirty %s\n' "$E1" >> "$R/a.txt"; printf 'new %s\n' "$E1" > "$R/untracked.txt"
@@ -186,7 +149,6 @@ scan "$R" "$L"
 expect_eq "PUB5: the committed entry is a hit" "HIT entry=2 at blob $(s12 "$R" HEAD:c.txt) line 1" "$(hits)"
 expect_no_regex "PUB5: an entry only in the working tree is not read (same output)" 'entry=1' "$(hits)"
 
-# PUB6 BIONIC_CHECK_HEAD picks the tree
 R="$TMP/pub6"; fx_repo "$R"
 printf '%s\n' "$E1" > "$R/b.txt"; fx_commit "$R" "add b"
 L="$(fx_list pub6 "$E1")"
@@ -195,7 +157,6 @@ expect_status "PUB6: at the default head the entry is found" 1 "$RC"
 scan "$R" "$L" BIONIC_CHECK_HEAD=HEAD~1
 expect_status "PUB6: at the earlier head, whose tree lacks it, the scan is clean" 0 "$RC"
 
-# PUB7 a binary file is read like any other, and an empty file is no hit
 R="$TMP/pub7"; fx_repo "$R"
 printf 'bin\0%s\n' "$E1" > "$R/blob.bin"; : > "$R/empty.txt"; printf '%s\n' "$E2" > "$R/t.txt"
 fx_commit "$R" "files"
@@ -210,7 +171,6 @@ section "§POWER — refusals, none, and a clean result that has power"
 
 R="$TMP/pow1"; fx_repo "$R"
 printf '%s\n' "$E1" > "$R/b.txt"; fx_commit "$R" "add b"
-# POW1 a list inside the scanned checkout, in its subdirectory, and inside another checkout
 printf '%s\n' "$E4" > "$R/list.txt"
 scan "$R" "$R/list.txt"
 expect_status "POW1: a list in the checkout root is refused" 2 "$RC"
@@ -222,12 +182,10 @@ scan "$R" "$O/list.txt"
 expect_status "POW1: a list inside any other checkout is refused" 2 "$RC"
 scan "$R" "$(fx_list pow1 "$E1")"
 expect_status "POW1: the same entry in a list outside every checkout is scanned (control)" 1 "$RC"
-# POW2 missing list
 scan "$R" "$TMP/lists/does-not-exist"
 expect_status "POW2: a missing list is refused" 2 "$RC"
 OUT="$(cd "$R" && bash "$SCAN" 2>&1)"; RC=$?
 expect_status "POW2: no argument is refused" 2 "$RC"
-# POW3 an empty list passes as none
 : > "$TMP/lists/empty"
 scan "$R" "$TMP/lists/empty"
 expect_status "POW3: an empty list exits 0" 0 "$RC"
@@ -237,10 +195,8 @@ expect_status "POW3: a list of comments and blanks is empty too" 0 "$RC"
 scan "$R" "$(fx_list pow3d "$E4" "$E3" "# c")"
 expect_contains "POW3: a two-entry list reports entries=2 (control)" "entries=2" "$OUT"
 expect_status "POW3: and entries found nowhere in the repository exit 0" 0 "$RC"
-# POW4 outside a repository
 scan "$TMP/scratch" "$(fx_list pow4 "$E1")"
 expect_status "POW4: run outside any repository is refused" 2 "$RC"
-# POW5 a blind git call means no power: each shim swallows one of the scan's git calls
 L="$(fx_list pow5 "$E4" "$E3")"
 PASS_SHIM="$(shim pass "--never-an-argument")"
 scan "$R" "$L" PATH="$PASS_SHIM:$PATH"
@@ -262,11 +218,9 @@ expect_status "POW5: a hit does not outrank a blind scan — exit 2 (the power c
 
 section "§PATH — a path name is published too"
 
-# made-up strings for the path rows
 EP="zq-pathname-5512"
 ED="Quilldirname-2204"
 
-# PATH1 a file NAMED after an entry, contents clean: a hit that names the path's position
 R="$TMP/path1"; fx_repo "$R"
 printf 'plain\n' > "$R/b.txt"; mkdir -p "$R/docs"; printf 'plain\n' > "$R/docs/$EP-notes.md"
 printf 'plain\n' > "$R/z.txt"; fx_commit "$R" "add files"
@@ -279,7 +233,6 @@ expect_eq "PATH1: the hit names the path by its position in git ls-tree order" "
 expect_absent "PATH1: neither the entry nor the path is in the output" "$EP" "$OUT"
 expect_absent "PATH1: nor the path's other half" "notes.md" "$OUT"
 
-# PATH2 a DIRECTORY named after an entry, case-insensitively
 R="$TMP/path2"; fx_repo "$R"
 mkdir -p "$R/$(printf '%s' "$ED" | tr 'A-Z' 'a-z')/inner"; printf 'plain\n' > "$R/$(printf '%s' "$ED" | tr 'A-Z' 'a-z')/inner/f.txt"
 printf 'plain\n' > "$R/other.txt"; fx_commit "$R" "add dir"
@@ -290,7 +243,6 @@ expect_regex "PATH2: the hit is the directory's file, entry 1, by position" '^HI
 expect_no_regex "PATH2: an entry in no path is not a hit (same output)" 'entry=2' "$(hits)"
 expect_absent "PATH2: the directory name is not printed" "inner" "$OUT"
 
-# PATH3 only the committed tree is read: an untracked file named after an entry is not a hit
 R="$TMP/path3"; fx_repo "$R"
 printf 'plain\n' > "$R/$EP.txt"; fx_commit "$R" "add named"
 printf 'plain\n' > "$R/$ED.txt"
@@ -299,7 +251,6 @@ scan "$R" "$L"
 expect_regex "PATH3: the committed path is a hit" '^HIT entry=1 at path #[0-9]+$' "$(hits)"
 expect_no_regex "PATH3: a path only in the working tree is not read (same output)" 'entry=2' "$(hits)"
 
-# PATH4 the power check plants an entry in a file NAME; a path list that cannot find it refuses
 R="$TMP/path4"; fx_repo "$R"
 L="$(fx_list path4 "$E4" "$E3")"
 LS_BLIND="$(shim lstree --name-only)"
@@ -312,7 +263,6 @@ expect_contains "PATH4: and the refusal names the path name site" "at its path n
 section "§BASE — the default base at a tagged head"
 
 EB="zq-rangemsg-9034"; EO="Quilloldmsg-6618"
-# BASE1 head carries the newest tag (annotated) and there is an earlier one: the range is prev..head
 R="$TMP/base1"; fx_repo "$R"
 git -C "$R" commit -q --allow-empty -m "before the previous tag $EO"
 git -C "$R" tag -a v1.9.0 -m "previous"
@@ -328,7 +278,6 @@ expect_contains "BASE1: the in-release message is a hit, at its commit" "HIT ent
 expect_no_regex "BASE1: a message before the previous tag is not read (same output)" 'entry=2' "$(hits)"
 expect_contains "BASE1: the tally's base is the previous tag" "base=$PREV" "$OUT"
 
-# BASE2 a lightweight tag at the head, a lightweight tag before it: the same
 R="$TMP/base2"; fx_repo "$R"
 fx_commit "$R" "in range $EB"
 git -C "$R" tag v0.2
@@ -336,7 +285,6 @@ L="$(fx_list base2 "$EB")"
 scan "$R" "$L"
 expect_status "BASE2: lightweight tags — the message after v0.1 and under a tagged v0.2 head is found" 1 "$RC"
 
-# BASE3 the only tag there is sits at the head: the range is the whole history
 R="$TMP/base3"; mkdir -p "$R"; git -C "$R" init -q --template=; git -C "$R" config commit.gpgsign false
 git -C "$R" commit -q --allow-empty -m "root $EB"
 git -C "$R" commit -q --allow-empty -m "second"
@@ -347,7 +295,6 @@ expect_status "BASE3: the only tag at the head — the whole history is read, ex
 expect_regex "BASE3: the root message is a hit" 'entry=1 at commit [0-9a-f]{12} message' "$(hits)"
 expect_contains "BASE3: and the tally has no base" "base=none" "$OUT"
 
-# BASE4 two tags at the head: both are skipped, the one before them is the base
 R="$TMP/base4"; fx_repo "$R"
 fx_commit "$R" "in range $EB"
 git -C "$R" tag v0.2; git -C "$R" tag -a v0.2-rc -m "rc"
@@ -356,7 +303,6 @@ scan "$R" "$L"
 expect_regex "BASE4: with two tags at the head the earlier release is the base, the message is a hit" 'entry=1 at commit [0-9a-f]{12} message' "$(hits)"
 expect_contains "BASE4: base is v0.1's commit" "base=$(git -C "$R" rev-parse --short=12 'v0.1^{commit}')" "$OUT"
 
-# BASE5 BIONIC_CHECK_BASE still wins at a tagged head
 R="$TMP/base1"
 FIRST="$(git -C "$R" rev-list --max-parents=0 HEAD)"
 scan "$R" "$(fx_list base5 "$EO")" BIONIC_CHECK_BASE="$FIRST"
@@ -370,7 +316,6 @@ EL="zq-trail-8821"; EM="mxv9 plover"
 R="$TMP/list1"; fx_repo "$R"
 printf 'see %s.\nand %s.\n' "$EL" "$EM" > "$R/notes.txt"; fx_commit "$R" "add notes"
 NB="$(s12 "$R" HEAD:notes.txt)"
-# lraw <name> <printf format> — a list file written with printf escapes; prints its path
 lraw() { local f="$TMP/lists/$1"; printf "$2" "$EL" > "$f"; printf '%s' "$f"; }
 scan "$R" "$(lraw lst0 '%s\n')"
 expect_status "LIST: the clean line is a hit (control)" 1 "$RC"
@@ -380,17 +325,14 @@ for v in 'trailing space|%s \n' 'trailing tab|%s\t\n' 'trailing spaces and tab|%
   expect_eq "LIST: ${v%%|*} — read as the entry and found" "HIT entry=1 at blob $NB line 1" "$(hits)"
   expect_contains "LIST: ${v%%|*} — one entry" "entries=1" "$OUT"
 done
-# an entry with an inner space keeps it
 scan "$R" "$(fx_list lst1 "$EM ")"
 expect_eq "LIST: an entry with an inner space and a trailing space is found" "HIT entry=1 at blob $NB line 2" "$(hits)"
-# a LEADING blank is stripped as a trailing one is: `<sp><sp>entry` is `entry`
 EV="zq-lead-3390"
 printf 'x%s\n' "$EV" > "$R/lead.txt"; fx_commit "$R" "add lead"
 scan "$R" "$(fx_list lst2 "  $EV")"
 expect_status "LIST: a list line with two leading spaces is read as the entry — found inside 'x<entry>'" 1 "$RC"
 expect_eq "LIST: (same run) the hit is the file that has no space before it" "HIT entry=1 at blob $(s12 "$R" HEAD:lead.txt) line 1" "$(hits)"
 expect_contains "LIST: (same run) one entry" "entries=1" "$OUT"
-# blank-after-stripping lines are skipped and still counted
 printf ' \n\t\n\r\n%s \n' "$EL" > "$TMP/lists/lst3"
 scan "$R" "$TMP/lists/lst3"
 expect_eq "LIST: lines blank after stripping are skipped but counted — the entry is line 4" "HIT entry=4 at blob $NB line 1" "$(hits)"
@@ -403,8 +345,7 @@ printf '\357\273\277# a comment\n%s\n' "$EL" > "$TMP/lists/lst5"
 scan "$R" "$TMP/lists/lst5"
 expect_eq "LIST: a comment behind a BOM is skipped and counted — the entry is line 2" "HIT entry=2 at blob $NB line 1" "$(hits)"
 expect_contains "LIST: one entry" "entries=1" "$OUT"
-# a list line is trimmed of every Unicode space at both ends: an entry never begins
-# with an empty word, so it is found at the very start of a text
+# a list line is trimmed of every Unicode space at both ends, so an entry never begins with an empty word
 NBSP=$'\302\240'
 R="$TMP/list2"; fx_repo "$R"
 printf 'mxv9 plover opens this file\n' > "$R/start.txt"; fx_commit "$R" "add start"
@@ -412,8 +353,7 @@ SB="$(s12 "$R" HEAD:start.txt)"
 scan "$R" "$(fx_list lst6 "${NBSP}mxv9 plover${NBSP}")"
 expect_eq "LIST: <NBSP>entry<NBSP> is the entry — found at the very start of a text" "HIT entry=1 at blob $SB line 1" "$(hits)"
 expect_contains "LIST: (same run) one entry" "entries=1" "$OUT"
-# every character perl's \s matches (but the newline a list line cannot hold), at both ends of
-# its own list line: each line is the entry, found at the very start of the text
+# every character perl's \s matches (but a newline), at both ends of its own list line
 SPACES="$(perl -CS -Mfeature=unicode_strings -e 'for (0 .. 0x3000) { my $c = chr; print $c if $c =~ /\s/ && $c ne "\n" }')"
 expect_true "LIST: perl's \\s set holds NBSP and U+3000 (extractor non-empty)" \
   perl -CSA -e 'exit(($ARGV[0] =~ /\x{a0}/ && $ARGV[0] =~ /\x{3000}/) ? 0 : 1)' "$SPACES"
@@ -423,7 +363,6 @@ scan "$R" "$TMP/lists/lst7"
 expect_contains "LIST: one line per white space character, each an entry" "entries=$NSP " "$OUT"
 expect_eq "LIST: every one of the $NSP lines is found at the very start of the text" \
   "$NSP" "$(hits | grep -c " at blob $SB line 1\$")"
-# a line of nothing but Unicode spaces is blank: skipped, counted, never an empty entry
 printf '%s\n%s\n' "$NBSP$NBSP" "mxv9 plover" > "$TMP/lists/lst8"
 scan "$R" "$TMP/lists/lst8"
 expect_eq "LIST: a line of NBSP alone is skipped but counted — the entry is line 2" "HIT entry=2 at blob $SB line 1" "$(hits)"
@@ -435,7 +374,6 @@ R="$TMP/trace1"; fx_repo "$R"
 printf '%s\n' "$E1" > "$R/b.txt"; fx_commit "$R" "add b"
 L="$(fx_list trace1 "$E1")"
 mkdir -p "$TMP/trace"
-# control: the trace mechanism records the entry when git is called directly with the variable set
 GIT_TRACE="$TMP/trace/ctl" git -C "$R" grep -n -i -F -e "$E1" HEAD >/dev/null 2>&1
 expect_true "TRACE: control — a direct git call with GIT_TRACE set records the entry" grep -q -F -- "$E1" "$TMP/trace/ctl"
 TRACES=(GIT_TRACE="$TMP/trace/t1" GIT_TRACE2="$TMP/trace/t2" GIT_TRACE2_EVENT="$TMP/trace/t3" GIT_TRACE2_PERF="$TMP/trace/t4" GIT_TRACE_PACKET="$TMP/trace/t5" GIT_TRACE_SETUP="$TMP/trace/t6" GIT_TRACE_REFS="$TMP/trace/t7")
@@ -444,8 +382,7 @@ expect_status "TRACE: the run still finds the hit" 1 "$RC"
 expect_eq "TRACE: and prints it (positive on the same run)" "HIT entry=1 at blob $(s12 "$R" HEAD:b.txt) line 1" "$(hits)"
 TRACED="$(cat "$TMP"/trace/t[1-7] 2>/dev/null | grep -c -i -F -- "$E1" || true)"
 expect_eq "TRACE: no trace file the run was pointed at holds the entry" "0" "$TRACED"
-# the row has teeth: the same run through a copy with the unset loop removed writes the entry
-# to the ref trace (the power check plants every entry in a tag name)
+# the row has teeth: a copy with the unset loop removed writes the entry to the ref trace
 NOUNSET="$(doctor nounset 'for v in $(compgen -e); do case "$v" in GIT_TRACE*) unset "$v" ;; esac; done' ':')"
 expect_false "TRACE: the doctored copy differs from the scan" cmp -s "$SCAN" "$NOUNSET"
 rm -f "$TMP"/trace/t[1-7]
@@ -463,7 +400,6 @@ printf 'x\nsee %s\n' "$A1" > "$R/c.txt"
 fx_commit "$R" "release $A3"
 git -C "$R" tag -a v0.2 -m "release $A3"
 L="$(fx_list argv1 "$A1" "$A2" "$A3")"
-# argv_shim <dir> <log> <tool>... — each tool logs its whole argv, one word a line, then execs the real one
 argv_shim() {
   local d="$1" log="$2" n real; shift 2
   mkdir -p "$d"
@@ -475,7 +411,6 @@ argv_shim() {
 }
 ALOG="$TMP/argv.log"; : > "$ALOG"
 argv_shim "$TMP/argv-shim" "$ALOG" git grep awk sed tr cut dirname mktemp rm cat head tail wc sort uniq touch env perl locale mkdir
-# control: the shim records a pattern given the way the old scan gave it
 PATH="$TMP/argv-shim:$PATH" git -C "$R" grep -n -F -e "$A1" HEAD >/dev/null 2>&1
 expect_true "ARGV: control — the shim log records an entry passed as a word" grep -q -F -- "$A1" "$ALOG"
 : > "$ALOG"
@@ -494,9 +429,7 @@ for e in "$A1" "$A2" "$A3"; do
   expect_eq "ARGV: the argv log holds no trace of the entry on its list line $(printf '%s\n' "$A1" "$A2" "$A3" | grep -n -F -x -- "$e" | cut -d: -f1)" "0" "$(grep -c -i -F -- "$e" "$ALOG")"
 done
 
-# git CONFIG can trace too: trace2.eventTarget records every git argv. Git honours that key only
-# from protected config (system, global), so the fixture is a global config file (measured: the
-# same key through GIT_CONFIG_COUNT/KEY/VALUE writes nothing).
+# git CONFIG can trace too (trace2.eventTarget); git honours that key only from protected config, so the fixture is a global config file.
 CT="$TMP/trace/cfg"; rm -f "$CT"
 printf '[trace2]\n\teventTarget = %s\n' "$CT" > "$TMP/trace/gitconfig"
 GIT_CONFIG_GLOBAL="$TMP/trace/gitconfig" git -C "$R" grep -n -F -e "$A1" HEAD >/dev/null 2>&1
@@ -512,14 +445,12 @@ done
 section "§BYTES — every blob is read as bytes"
 
 EY="zq-bytes-4471"
-# BYT1 a PNG-like blob holding the entry after a NUL; the line is newlines before the match + 1
 R="$TMP/byt1"; fx_repo "$R"
 printf '\211PNG\r\n\032\n\0\0%s\0tail\n' "$EY" > "$R/img.png"; fx_commit "$R" "add image"
 L="$(fx_list byt1 "$EY")"
 scan "$R" "$L"
 expect_status "BYT1: a binary blob holding an entry exits 1" 1 "$RC"
 expect_eq "BYT1: the hit is the blob, on line 3 (two newlines precede the match)" "HIT entry=1 at blob $(s12 "$R" HEAD:img.png) line 3" "$(hits)"
-# BYT2 a file marked -diff, and one marked binary, in .gitattributes
 R="$TMP/byt2"; fx_repo "$R"
 printf '*.dat -diff\n*.raw binary\n' > "$R/.gitattributes"
 printf 'see %s here\n' "$EY" > "$R/secret.dat"; printf 'plain\nsee %s\n' "$E1" > "$R/other.raw"
@@ -529,14 +460,12 @@ scan "$R" "$L"
 expect_status "BYT2: files marked -diff and binary exit 1" 1 "$RC"
 expect_contains "BYT2: the -diff file is a hit" "HIT entry=1 at blob $(s12 "$R" HEAD:secret.dat) line 1" "$(hits)"
 expect_contains "BYT2: the binary-marked file is a hit" "HIT entry=2 at blob $(s12 "$R" HEAD:other.raw) line 2" "$(hits)"
-# BYT3 a symlink whose target holds the entry
 R="$TMP/byt3"; fx_repo "$R"
 ln -s "../$EY/x" "$R/link"; fx_commit "$R" "add link"
 L="$(fx_list byt3 "$EY")"
 scan "$R" "$L"
 expect_status "BYT3: a symlink whose target holds an entry exits 1" 1 "$RC"
 expect_eq "BYT3: the hit is the link's blob" "HIT entry=1 at blob $(s12 "$R" HEAD:link) line 1" "$(hits)"
-# BYT4 an object the scan cannot read is a refusal, never a clean 0
 R="$TMP/byt4"; fx_repo "$R"
 printf 'plain\n' > "$R/gone.txt"; fx_commit "$R" "add"
 L="$(fx_list byt4 "$E4")"
@@ -548,14 +477,12 @@ expect_false "BYT4: the blob is gone from the object store (fixture)" git -C "$R
 scan "$R" "$L"
 expect_status "BYT4: a blob the range introduces that cannot be read refuses the run, exit 2" 2 "$RC"
 expect_contains "BYT4: the refusal says the scan could not read what the push publishes" "could not read everything" "$OUT"
-# the same blob reached through the head's tree alone (an empty range): the matcher names it
 scan "$R" "$L" BIONIC_CHECK_BASE=HEAD
 expect_status "BYT4: a blob at the head that cannot be read refuses the run, exit 2" 2 "$RC"
 expect_contains "BYT4: the refusal names the object by its id" "object ${OID:0:12} cannot be read" "$OUT"
 
 section "§RANGE — every object, person and tag the push publishes"
 
-# RNG1 a file added in commit 2 of the range and deleted in commit 3: its blob is still sent
 EG="zq-gone-6402"
 R="$TMP/rng1"; fx_repo "$R"
 printf '%s\n' "$EG" > "$R/notes.txt"; fx_commit "$R" "add notes"
@@ -565,7 +492,6 @@ L="$(fx_list rng1 "$EG")"
 scan "$R" "$L"
 expect_status "RNG1: a blob added and deleted inside the range exits 1" 1 "$RC"
 expect_eq "RNG1: the hit is the deleted blob" "HIT entry=1 at blob $GONE line 1" "$(hits)"
-# RNG2 a PATH that exists only inside the range
 EGP="zq-gonepath-7720"
 R="$TMP/rng2"; fx_repo "$R"
 printf 'plain\n' > "$R/$EGP.txt"; fx_commit "$R" "add named"
@@ -576,7 +502,6 @@ scan "$R" "$L"
 expect_status "RNG2: a path added and deleted inside the range exits 1" 1 "$RC"
 expect_eq "RNG2: the hit is the path in the commit that added it" "HIT entry=1 at path in commit $ADDED" "$(hits)"
 expect_absent "RNG2: the path is not printed" ".txt" "$OUT"
-# RNG3 a commit's author name and email, and one before the base that is not read
 EA="zqauthor-5521"; EAO="zqoldauthor-1187"
 R="$TMP/rng3"; fx_repo "$R"
 GIT_AUTHOR_NAME="Zqoldauthor-1187" git -C "$R" commit -q --allow-empty -m "before"
@@ -587,14 +512,12 @@ scan "$R" "$L"
 expect_status "RNG3: an author holding an entry exits 1" 1 "$RC"
 expect_eq "RNG3: name and email in one author give ONE author line" "HIT entry=1 at commit $(s12 "$R" HEAD) author" "$(hits)"
 expect_no_regex "RNG3: an author before the base is not read (same output)" 'entry=2' "$(hits)"
-# RNG4 a committer's email only
 EC="zqcommit-6610"
 R="$TMP/rng4"; fx_repo "$R"
 GIT_COMMITTER_EMAIL="ci@zqcommit-6610.invalid" git -C "$R" commit -q --allow-empty -m "landed"
 L="$(fx_list rng4 "$EC")"
 scan "$R" "$L"
 expect_eq "RNG4: a committer email holding an entry is a committer hit" "HIT entry=1 at commit $(s12 "$R" HEAD) committer" "$(hits)"
-# RNG5 a lightweight tag NAMED after an entry on the head
 ET="zq-tagname-3301"
 R="$TMP/rng5"; fx_repo "$R"
 fx_commit "$R" "release"
@@ -604,7 +527,6 @@ scan "$R" "$L"
 expect_status "RNG5: a tag named after an entry exits 1" 1 "$RC"
 expect_eq "RNG5: the hit is the tag, by its commit" "HIT entry=1 at tag $(s12 "$R" HEAD)" "$(hits)"
 expect_absent "RNG5: the tag name is not printed" "rc1" "$OUT"
-# RNG6 an annotated tag inside the range, not at the head, and one before the range
 ETM="zq-tagmsg-2275"
 R="$TMP/rng6"; fx_repo "$R"
 git -C "$R" tag -a v0.1-old -m "old $E2" v0.1
@@ -639,7 +561,6 @@ done
 expect_contains "SEP1: the SOH file's contents are a hit, at its blob" "HIT entry=1 at blob $(git -C "$R" ls-tree -r HEAD | awk -v e="$S1" 'index($0, e) { print substr($3, 1, 12) }') line 1" "$(hits)"
 expect_eq "SEP1: five hits in all (one per path, one content), none split" "5" "$(hits | grep -c '^HIT ')"
 expect_absent "SEP1: no part of any path is printed" ".txt" "$OUT"
-# SEP2 a commit message holding a SOH byte before the entry
 SM="zq-sohmsg-5505"
 R="$TMP/sep2"; fx_repo "$R"
 git -C "$R" commit -q --allow-empty --cleanup=verbatim -m "$(printf 'fix\001 %s leak' "$SM")"
@@ -651,10 +572,9 @@ expect_absent "SEP2: the subject is not printed" "leak" "$OUT"
 
 section "§CASE — the scan decides the locale, and folds case for any letter"
 
-OU=$'\303\226'; ou=$'\303\266'   # O and o with diaeresis, as UTF-8 bytes
-EU="zq${ou}rbix-8812"            # the list entry, lower case
+OU=$'\303\226'; ou=$'\303\266'
+EU="zq${ou}rbix-8812"
 R="$TMP/case1"; fx_repo "$R"
-# the file under the upper-case directory holds the entry too: its content hit must not name the path
 mkdir -p "$R/ZQ${OU}RBIX-8812-dir"; printf '%s\n' "$EU" > "$R/ZQ${OU}RBIX-8812-dir/x.txt"; fx_commit "$R" "upper dir"
 L="$(fx_list case1 "$EU")"
 P="$(pos_of "$R" "ZQ${OU}RBIX")"
@@ -669,14 +589,12 @@ for loc in C en_US.UTF-8; do
   expect_absent "CASE1: caller LC_ALL=$loc — the path is not printed" "RBIX" "$OUT"
   expect_absent "CASE1: caller LC_ALL=$loc — nor the entry" "rbix" "$OUT"
 done
-# CASE2 contents and a message in another case, under a C caller
 R="$TMP/case2"; fx_repo "$R"
 printf 'see ZQ%sRBIX-8812 here\n' "$OU" > "$R/n.txt"; fx_commit "$R" "$(printf 'mention ZQ%sRBIX-8812' "$OU")"
 scan "$R" "$(fx_list case2 "$EU")" LC_ALL=C
 expect_contains "CASE2: caller LC_ALL=C — upper-case non-ASCII contents are a hit" "HIT entry=1 at blob $(s12 "$R" HEAD:n.txt) line 1" "$(hits)"
 expect_contains "CASE2: caller LC_ALL=C — and the message" "HIT entry=1 at commit $(s12 "$R" HEAD) message" "$(hits)"
-# CASE3 no UTF-8 locale on the machine: the matcher folds without one, so a non-ASCII entry is
-# scanned and found, not refused: a refusal there would stop a run that works
+# CASE3 no UTF-8 locale: the matcher folds without one, so a non-ASCII entry is scanned and found, not refused
 NOLOC="$TMP/shim-nolocale"; mkdir -p "$NOLOC"
 printf '#!/bin/bash\ncase "${1:-}" in -a) printf "C\\nPOSIX\\n" ;; *) echo US-ASCII ;; esac\n' > "$NOLOC/locale"; chmod +x "$NOLOC/locale"
 scan "$R" "$(fx_list case3 "$EU")" PATH="$NOLOC:$PATH"
@@ -710,13 +628,11 @@ expect_status "CEIL: the same variable with a list outside every checkout runs c
 
 section "§SITES — the power check plants every entry at every site"
 
-# a clean fixture, so a doctored copy's refusal is the power check's and nothing else's
 R="$TMP/sites"; fx_repo "$R"
 L="$(fx_list sites "$E4" "$E3")"
 CTRL="$(doctor control 'no such span' 'no such span')"
 scanx "$CTRL" "$R" "$L"
 expect_status "SITES: the undoctored copy, run from the same place, is clean (control)" 0 "$RC"
-# site|from|to — each blinds ONE site; the refusal must name that site
 while IFS='|' read -r site from to; do
   [ -n "$site" ] || continue
   D="$(doctor "blind-${site// /-}" "$from" "$to")"
@@ -752,7 +668,6 @@ SITES
 
 section "§COST — one pass for the whole list, inside the time ceiling"
 
-# the number of processes a scan starts does not grow with the list: one pass per site
 R="$TMP/cost1"; fx_repo "$R"
 printf 'plain\n' > "$R/b.txt"; fx_commit "$R" "more"
 CLOG="$TMP/cost.log"
@@ -767,10 +682,8 @@ expect_ne "COST: the counting shim saw the scan's calls (positive)" "0" "$ONE"
 : > "$CLOG"; scan "$R" "$(fx_list cost6 "$E4" "$E3" "zq-c3-1" "zq-c4-2" "zq-c5-3" "zq-c6-4")" PATH="$cshim:$PATH"
 expect_eq "COST: a six-entry list starts exactly as many git and perl processes as a one-entry list" "$ONE" "$(wc -l < "$CLOG" | tr -d ' ')"
 expect_eq "COST: and runs the matcher twice (the power check and the scan), whatever the list's length" "2" "$(grep -c '^perl$' "$CLOG")"
-# a clean 500-entry scan of this repository, read-only, under the 20-second ceiling
 if git -C "$BIONIC_SCRIPTS_DIR" rev-parse --verify -q HEAD >/dev/null 2>&1; then
   i=0; : > "$TMP/lists/cost500"
-  # entries of two and three words, so the bound times the wrap construction
   while [ "$i" -lt 500 ]; do
     if [ $((i % 2)) -eq 0 ]; then printf 'zqtm%04d xvq\n' "$i"; else printf 'zqtm%04d xvq yqj%03d\n' "$i" "$i"; fi >> "$TMP/lists/cost500"
     i=$((i + 1))
@@ -786,8 +699,7 @@ if git -C "$BIONIC_SCRIPTS_DIR" rev-parse --verify -q HEAD >/dev/null 2>&1; then
 else
   echo "SKIP: $BIONIC_SCRIPTS_DIR is not a git checkout; the 500-entry timing row did not run"
 fi
-# a hit's line is counted on from the previous hit: 20,000 matching lines in one blob,
-# a two-word entry on each, inside 5 seconds measured here
+# a hit's line is counted on from the previous hit: 20,000 matching lines in one blob inside 5 seconds
 EN="mxv9 plover"
 R="$TMP/cost20k"; fx_repo "$R"
 yes "see $EN here" | head -n 20000 > "$R/many.txt"; fx_commit "$R" "many"
@@ -800,9 +712,7 @@ expect_status "COST: 20,000 matching lines — exit 1" 1 "$RC"
 expect_eq "COST: (same run) one hit per line" "20000" "$(hits | grep -c '^HIT ')"
 expect_contains "COST: (same run) the last hit names line 20000" "HIT entry=1 at blob $(s12 "$R" HEAD:many.txt) line 20000" "$(hits)"
 expect_true "COST: and took under 5 seconds (took ${EL_S}s)" [ "$EL_S" -lt 5 ]
-# the wrap construction cannot backtrack without bound: a megabyte of `-`, of `<`, of
-# `"`, and of lines that are blanks and one symbol, the entry's first word every 64 characters
-# so the construction is tried there each time, each a clean scan inside 5 seconds measured here
+# the wrap construction cannot backtrack without bound: a megabyte of `-`, `<`, `"` and of blanks-and-one-symbol lines, each a clean scan inside 5 seconds
 R="$TMP/costmb"; fx_repo "$R"
 perl -e 'my $u = "mxv9" . ("-" x 60); print $u x 16384' > "$R/dash.txt"
 perl -e 'my $u = "mxv9" . ("<" x 60); print $u x 16384' > "$R/lt.txt"
@@ -819,16 +729,14 @@ echo "COST: a scan of four megabytes of punctuation and blank lines took ${EL_S}
 expect_status "COST: the megabytes of punctuation scan clean" 0 "$RC"
 expect_contains "COST: (same run) one entry read, no hit" "entries=1 hits=0" "$OUT"
 expect_true "COST: and took under 5 seconds (took ${EL_S}s)" [ "$EL_S" -lt 5 ]
-# a list line that opens with a Unicode space, over a text of 200 KB of blanks (an entry that
-# began with an empty word once cost 100 seconds on 50 KB)
+# a list line that opens with a Unicode space, over 200 KB of blanks (an entry that began with an empty word once cost 100 seconds on 50 KB)
 R="$TMP/cost200k"; fx_repo "$R"
 perl -e 'print "mxv9 plover\n", " \xc2\xa0" x 70000, "see mxv9 plover\n"' > "$R/blanks.txt"
 fx_commit "$R" "blanks"
 expect_true "COST: (fixture) the blank text is over 200 KB" [ "$(wc -c < "$R/blanks.txt" | tr -d ' ')" -ge 204800 ]
 L="$(fx_list cost200k "${NBSP}mxv9 plover")"
 T0="$(date +%s)"
-# a hard ceiling: the scan runs in its own process group, killed whole after 20 seconds (a
-# quadratic scan would otherwise hold the suite for many minutes)
+# a hard ceiling: the scan runs in its own process group, killed whole after 20 seconds
 OUT="$(cd "$R" && perl -e 'setpgrp(0, 0); $SIG{ALRM} = sub { kill "KILL", -$$ }; alarm 20; system @ARGV; exit($? >> 8)' \
   env -u BIONIC_CHECK_BASE -u BIONIC_CHECK_HEAD bash "$SCAN" "$L" 2>&1)"; RC=$?
 EL_S=$(( $(date +%s) - T0 ))
@@ -846,7 +754,7 @@ fx_commit "$R" "mention $E3"
 printf 'bin\0\n' > "$R/blob.bin"; git -C "$R" add -A; git -C "$R" commit -q -m "bin"
 git -C "$R" tag -a v0.2 -m "tag $E4"
 L="$(fx_list q1 "$E1" "$E2" "$E3" "$E4" "$E4-clean")"
-no_entry() { # <msg> <text> — none of the entries, in any case, occurs in <text>
+no_entry() {
   local msg="$1" text="$2" e bad=""
   for e in "$E1" "$E2" "$E3" "$E4"; do
     printf '%s' "$text" | grep -q -i -F -- "$e" && bad="$bad|$e"
@@ -880,7 +788,6 @@ expect_status "QUIET3: the inside-checkout refusal is a refusal" 2 "$RC"
 expect_nonempty "QUIET3: it says something (positive)" "$OUT"
 no_entry "QUIET3: and the list's contents are not in it" "$OUT"
 
-# QUIET4 git's own complaints name what it read: a ref git calls broken is named in its warning
 EK="zq-brokenref-8150"
 R="$TMP/q4"; fx_repo "$R"
 mkdir -p "$R/.git/refs/tags"; git -C "$R" rev-parse HEAD > "$R/.git/refs/tags/$EK..x"

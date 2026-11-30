@@ -1,29 +1,12 @@
 #!/bin/bash
 # tests/names.test.sh — two processes that make a name at once never make one name.
-#
-# WHY IT EXISTS. A subshell shares its parent's $$, and under bash 3.2 the children of a subshell that has drawn
-# $RANDOM each draw the same next value: `( x=$RANDOM; ( echo $$.$RANDOM ) & ( echo $$.$RANDOM ) & wait )` prints
-# one line twice. A counter is copied by the fork with the rest, so it collides the same way. lib/root.sh holds the
-# two makers every shipped name goes through: `bionic_new`, an exclusive create (a file under noclobber, or a
-# directory by mkdir) that draws again while the name is held, and `bionic_id`, an id that carries the asking
-# process's own pid, read from a child it starts, since bash 3.2 has no $BASHPID.
-#
-# SECTIONS.
 #   §SIBLINGS   under /bin/bash 3.2, two children of a subshell that drew $RANDOM each make a name with each maker, and the names differ
 #   §SITES      no shipped shell file but the maker draws $RANDOM for a name
 #   §PIDS       no shipped shell file but the maker makes a name from $$ (a counter beside it changes nothing), and none
 #               but the maker reads its own pid
 #   §SITE-SIBLINGS  two sibling children of a subshell that drew $RANDOM, each running one shipped site, get two names:
 #               the gate's lease temp file, and the merge ask's stand-in session
-#
-# HERMETIC. Each round runs in a directory of its own under this suite's temporary folder, and the makers write
-# nowhere else. The shell is /bin/bash, the one the hooks run under on macOS; the control round shows the old shape
-# collides under it, so a pass is the makers' and not a shell that happens to reseed its children.
-#
-# ANTI-VACUITY. Every round asserts both names were made (each a file, a directory or an id, non-empty) beside the
-# assertion that they differ, and each maker has a mutant (the exclusive create made plain, the pid read as $$) that
-# still makes names, which the same round then reads as one name.
-#
+# Rounds run under /bin/bash, the shell the hooks run under; the control round shows the old shape collides there.
 # Usage: bash tests/names.test.sh
 
 set -uo pipefail
@@ -35,8 +18,8 @@ NM_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# nm_round <lib dir> <kind> <dir> -> `<first>|<second>`, the names two sibling children of one subshell made, each
-# made after the subshell drew $RANDOM. <kind>: file, dir, id, or old (the shape the makers replace).
+# nm_round <lib dir> <kind> <dir> -> `<first>|<second>`, the names two sibling children of a subshell that drew $RANDOM
+# made; <kind>: file, dir, id, or old (the shape the makers replace).
 nm_round() {
   mkdir -p "$3" || return 1
   /bin/bash -c '
@@ -56,8 +39,6 @@ nm_round() {
       wait )
     printf "%s|%s\n" "$(cat "$d/a")" "$(cat "$d/b")"' _ "$1" "$2" "$3" 2>/dev/null
 }
-# nm_judge <kind> <a|b> -> `made` when both names are there (a file, a directory, or a non-empty id), then `|differ`
-# or `|same`
 nm_judge() {
   local a="${2%%|*}" b="${2#*|}" made=made
   case "$1" in
@@ -67,7 +48,6 @@ nm_judge() {
   esac
   if [ "$a" = "$b" ]; then echo "$made|same"; else echo "$made|differ"; fi
 }
-# nm_rounds <lib dir> <kind> <tag> -> one judgment per round, five rounds, space-separated
 nm_rounds() {
   local r out=""
   for r in 1 2 3 4 5; do out="$out${out:+ }$(nm_judge "$2" "$(nm_round "$1" "$2" "$TMP/$3/$r")")"; done
@@ -93,8 +73,7 @@ expect_eq "two ids one process makes differ by their count" "1|2" \
   "$(printf '%s' "$NM_TWICE" | awk -F'|' '{ split($1, a, "."); split($2, b, "."); if (a[1] == b[1]) print a[3] "|" b[3] }')"
 NM_NONE="$(/bin/bash -c '. "$1/root.sh"; bionic_new "$2/no-such-folder/n"; echo "$?|$BIONIC_NEW"' _ "$NM_LIB" "$TMP")"
 expect_eq "bionic_new in a folder that is not there makes nothing and says so (rc 1, the name empty)" "1|" "$NM_NONE"
-# The mutants: the exclusive create made a plain one, and the pid read as $$. Each still makes names, and the round
-# reads the two siblings' names as one.
+# The mutants (the exclusive create made plain, the pid read as $$) still make names, and the round reads the two as one.
 NM_MUT="$TMP/mut"; mkdir -p "$NM_MUT"; cp "$NM_LIB"/*.sh "$NM_MUT/"
 anchor "$NM_LIB/root.sh" '      set -C' 1
 sed -i.bak 's/^      set -C$/      set +C/' "$NM_MUT/root.sh"
@@ -109,7 +88,6 @@ expect_eq "MUTATION: with the pid read as \$\$, the siblings' two ids are one id
   "made|same made|same made|same made|same made|same" "$(nm_rounds "$NM_MUT" id mut-id)"
 
 section "§SITES: no shipped shell file but the maker draws \$RANDOM for a name"
-# nm_draws -> each line of a shipped shell file that draws $RANDOM, comments out, as <file>:<line>:<text>
 nm_draws() {
   ( cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rn 'RANDOM' --include='*.sh' payload/scripts hooks ) \
     | /usr/bin/grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true
@@ -121,15 +99,11 @@ expect_eq "…and no other shipped shell file draws it" "" \
   "$(printf '%s\n' "$NM_DRAWS" | /usr/bin/grep -v '^payload/scripts/lib/root\.sh:' | /usr/bin/grep . || true)"
 
 section "§PIDS: no shipped shell file but the maker makes a name from \$\$, and none but the maker reads its own pid"
-# A name is `$$` joined to a name's characters (`$f.tmp.$$`, `closeout-$$`, `bionic-probe.$$.<n>`). A pid standing
-# alone is no name and is not read: a lock's holder (`"$$:<start>"`, `> lock/pid`), a signal to this shell, a ledger's
-# `pid=$$`. A mktemp template's own X's make its name unique, so a `$$` in one is a tag and is not read either.
-# nm_pid_names -> each such line, comments out, as <file>:<line>:<text>
+# A name is `$$` joined to a name's characters (`$f.tmp.$$`); a lone pid (lock holder, signal, `pid=$$`) is not read.
 nm_pid_names() {
   ( cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rn -E '[A-Za-z0-9_./-]\$\$|\$\$[A-Za-z0-9_./-]|\$\{\$\}' --include='*.sh' payload/scripts hooks ) \
     | /usr/bin/grep -v -e '^[^:]*:[0-9]*:[[:space:]]*#' -e 'mktemp' || true
 }
-# nm_pid_reads -> each line that reads this process's own pid as the parent of a child it starts, comments out
 nm_pid_reads() {
   ( cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rn -E 'sh -c .echo "?\$PPID' --include='*.sh' payload/scripts hooks ) \
     | /usr/bin/grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true
@@ -146,10 +120,8 @@ expect_eq "…and no other shipped shell file reads its own pid so" "" \
   "$(printf '%s\n' "$NM_PREADS" | /usr/bin/grep -v '^payload/scripts/lib/root\.sh:' | /usr/bin/grep . || true)"
 
 section "§SITE-SIBLINGS: two sibling children of a subshell that drew \$RANDOM get two names from one shipped site"
-# nm_site <lib dir> <lease|merge> <dir> -> `<first>|<second>`: what two sibling children of one subshell named, each
-# running the site after the subshell drew $RANDOM. lease: the temp file lib/gate.sh `_gate_lease_put` moves into
-# place, read from its `mv`; merge: the stand-in session lib/line.sh `_line_merge_ask` hands the asks store when no
-# session is set, read from `owed_open`. Both readers are functions defined over the library's own, after it is loaded.
+# nm_site <lib dir> <lease|merge> <dir> -> `<first>|<second>`: what two sibling children of a subshell named when running
+# the site: lease (lib/gate.sh `_gate_lease_put`'s temp file) or merge (lib/line.sh `_line_merge_ask`'s stand-in session).
 nm_site() {
   mkdir -p "$3/leases" || return 1
   /bin/bash -c '
@@ -172,8 +144,6 @@ nm_site() {
       wait )
     printf "%s|%s\n" "$(cat "$d/a" 2>/dev/null)" "$(cat "$d/b" 2>/dev/null)"' _ "$1" "$2" "$3" 2>/dev/null
 }
-# nm_site_rounds <lib dir> <lease|merge> -> one judgment per round, five rounds: `made` when both siblings named
-# something, then `|differ` or `|same`
 nm_site_rounds() {
   local r out=""
   for r in 1 2 3 4 5; do out="$out${out:+ }$(nm_judge "$2" "$(nm_site "$1" "$2" "$TMP/site-$2/$r")")"; done

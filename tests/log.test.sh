@@ -1,9 +1,5 @@
 #!/bin/bash
 # tests/log.test.sh — payload/scripts/lib/log.sh, the one appender of a run's log.
-#
-# `log_append <type> <key>=<value>…` writes `run/v1|ev=<type>|<key>=<value>|…|at=<UTC seconds>` to the
-# file RUN_LOG names, and refuses (exit 2, file unchanged) what would break the shape or the list.
-#
 #   §SHAPE   a line matches the shape and reads back by field name; no type, a bare word, a `|` in a
 #            value and a caller's own `at=` are refused; LOG_AT stamps the line when in the shape, is refused
 #            when not, and only the files its list names set it, each for its reason.
@@ -13,17 +9,13 @@
 #   §SEAL    a tagged append leaves a sealed run clean; a hand change reads changed and appends clear nothing; an open
 #            run with no seal, or an earlier-shape one, is sealed as found once, with one `what=seal` line; a closed run
 #            and a dry call are not; an epic's log and a tree's link find their plan; a held lock costs nothing.
-#
-# FIXTURE FIDELITY. The log is a real file in a scratch directory; only its path is synthesized. §SEAL's world is a
-# real `git init` with a real linked worktree, and its hand changes are the shell writes a person would type.
-
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/log.sh"
 
 export RUN_LOG; RUN_LOG="$(mktemp -d)/record/w/run.log"
-refused() {  # <label> <args…> -> exit 2 and the file byte-for-byte as it was
+refused() {
   local before; before="$(cat "$RUN_LOG")"; local l="$1"; shift
   log_append "$@" 2>/dev/null; expect_eq "$l: exit 2" 2 "$?"
   expect_eq "$l: file unchanged" "$before" "$(cat "$RUN_LOG")"
@@ -48,9 +40,7 @@ payload/scripts/lib/owed.sh:the asks library stamps a round of an ask at the ins
 expect_eq "no file hands the appender an instant but those the list names, each for its reason" "$(printf '%s\n' "$LA_WHO" | cut -d: -f1 | paste -sd' ' -)" "$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rl 'LOG_AT=' payload hooks | LC_ALL=C sort | paste -sd' ' -)"
 
 section "LOAD"
-# Each library log.sh loads is asked for by a function that library defines, so a shell that already holds the field
-# reader and the tree library (worktree.sh loads fields.sh, and a verb loads it alone) still gets the landing library
-# and its clock from log.sh.
+# Each library log.sh loads is asked for by a function it defines, so a shell already holding some still gets the rest.
 LD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 LD_OUT="$(bash -c '. "$1/worktree.sh"; declare -F line_value _wt_proofs_put; . "$1/log.sh"; declare -F _line_now' _ "$LD_LIB" 2>&1)"
 expect_contains "a shell holding the field reader before log.sh holds it still" "line_value" "$LD_OUT"
@@ -72,7 +62,7 @@ set -- $LOG_TYPES
 expect_eq "the list is closed at thirty-three: the sealing adds no type" 33 "$#"
 
 section "SEAL"
-# A real repository: the plan in plans/e/, its log in record/w/, the seal in the repository's .git.
+# A real repository: the plan in plans/e/, its log in record/w/, the seal in .git.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/seal.sh"
 SWT="$(cd "$(mktemp -d)" && pwd -P)"; SW="$SWT/r"; mkdir -p "$SW"
 export GIT_CEILING_DIRECTORIES="$SWT"
@@ -80,11 +70,11 @@ git -C "$SW" init -q && git -C "$SW" -c user.email=t@example.com -c user.name=T 
 D="$SW/.bionic/docs"; mkdir -p "$D/plans/e" "$D/record/w"
 WP="$D/plans/e/w.plan.md"; WL="$D/record/w/run.log"; SH="$SW/.git/bionic-seal"
 STEP4='run/v1|ev=step|n=4|at=2026-11-01T00:00:00Z'
-sealed() {  # an open run at step 4, sealed clean as it stands
+sealed() {
   seal_remove "$WP"; printf '# plan\n' > "$WP"; printf '%s\n' "$STEP4" > "$WL"
   seal_write "$WP" "$WL"
 }
-unsealed() {  # <log lines> -> the run with no seal
+unsealed() {
   seal_remove "$WP"; printf '# plan\n' > "$WP"; printf '%s\n' "$1" > "$WL"
 }
 sealings() { /usr/bin/grep -c '^run/v1|ev=hand|what=seal|' "$1"; }

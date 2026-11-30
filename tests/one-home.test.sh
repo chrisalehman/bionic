@@ -2,14 +2,6 @@
 # tests/one-home.test.sh — five facts that cannot be one place, held equal by reading both sides.
 #
 #   §PAIRS  the task roles against their page; the working-branch refusal against its
-#           page; the version rule against its page; the pages that teach starting a row; the triple's kinds
-#           against the method's page. Each pair is read from the files themselves, never from a copy typed here,
-#           and a change to either side in a scratch copy turns its row red.
-#
-# ANTI-VACUITY. A side that reads empty fails the agreeing row, and a mutant row needs both sides non-empty and
-# unequal, so a mutant that broke a reader does not read as a pass. Each mutation is anchored to the one line it
-# changes before it is made.
-#
 # Usage: bash tests/one-home.test.sh
 
 set -uo pipefail
@@ -26,7 +18,6 @@ S=skills/canonical-sdlc; L=payload/scripts/lib
 FILES="$S/steps/3.md $S/steps/4.md $S/operational-rules.md $S/SKILL.md $S/dispatch.md"
 MT="$SANDBOX/mt"
 
-# Each side function prints `<one side><TAB><the other>`, both read from the tree it is handed.
 sideroles() {
   printf '%s\t%s' "$(sed -n 's/.*On a \([a-z]*\) or \([a-z]*\) row the card.s agent column reads it: `complex` is \([a-z-]*\), `standard` \([a-z-]*\);.*/\1 \2|complex=\3 standard=\4/p' "$1/$S/steps/3.md")" \
     "$(bash -c '. "$1/'$L'/units.sh" || exit; k="$(units_kinds role tag)"; d=""
@@ -45,7 +36,7 @@ sideversion() {
     "$(sed -n 's/.*a new plan is written at \([0-9]*\)\..*/\1/p' "$1/$L/write-gate.sh")"
 }
 startverb() { sed -n 's/.*`session-poker\.sh \([a-z]*\) <id>`.*/\1/p' "$1" | head -1; }
-sidestart() {  # the three pages that name the verb, the third read twice so both sides hold two words
+sidestart() {
   printf '%s %s\t%s %s' "$(startverb "$1/$S/dispatch.md")" "$(startverb "$1/$S/operational-rules.md")" \
     "$(startverb "$1/$S/steps/4.md")" "$(startverb "$1/$S/steps/4.md")"
 }
@@ -58,14 +49,13 @@ sidetriple() {
     "$(bash -c '. "$1/'$L'/write-gate.sh" || exit; printf "%s %s|%s" "$WRITE_GATE_INTENTS" "$WRITE_GATE_SCALES" "$WRITE_GATE_RIGORS"' _ "$1")"
 }
 
-# chk <label> <side function> <tree> <agree|differ> [<args for the side function>]
 chk() {
   local o a b; o="$("$2" "$3" "${@:5}")"; a="${o%%$'\t'*}"; b="${o#*$'\t'}"
   if [ "$4" = agree ]; then [ -n "$a" ] && [ "$a" = "$b" ] && { ok "$1"; return; }
   else [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] && { ok "$1"; return; }; fi
   no "$1" "one side [$a], the other [$b]"
 }
-# mut <file> <fixed pattern> <sed> -> $MT, a scratch copy of the pages and the libraries the pairs read, one line changed
+# mut <file> <fixed pattern> <sed> -> $MT, a scratch copy of the pages and libraries the pairs read, one line changed
 mut() {
   local f; rm -rf "$MT"
   for f in $FILES; do mkdir -p "$MT/${f%/*}"; cp "$REPO_ROOT/$f" "$MT/$f"; done
