@@ -325,6 +325,15 @@ reader_q_green() {  # <plan> <head> -> 0 when the whole run at <head> stands at 
     END { exit !f }'
 }
 
+reader_question head-proof list reader_q_head_proof
+reader_q_head_proof() {  # <plan> [head] -> lib/proof.sh `proof_head` at <head>, the working head when none; 1 not proved
+  local tree
+  bionic_need proof.sh proof_head || return 2
+  tree="$(git -C "$(dirname "$1")" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$tree" ] \
+    || { printf 'reader: %s lies in no git tree, so no head of it can be proved\n' "$1" >&2; return 2; }
+  proof_head "$1" "$tree" "${2:-}"
+}
+
 reader_question landed list reader_q_landed
 reader_q_landed() {  # <plan> [row] -> each landing
   reader_facts "$1" | awk -F'|' -v r="${2:-}" "$_READER_AWK"'

@@ -7,6 +7,7 @@
 #        proof readers, which ask the reader; a proof written between two reads in one process is read by the second;
 #        an inherited suite is read from the log alone, two at one head as two; the base is the header's
 # §KEEP  the kept fold is served from the user's own mode-700 directory, never from one others can write or a link; a fold that failed is kept nowhere
+# §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
@@ -148,7 +149,7 @@ section "§LOG: the proof readers answer from the reader's facts, so a proof the
 # fails-when: facts_state, proof_last or proof_approved_head read the plan's text themselves, so a review
 # reading, a regression proof or an approval written only as a run/v1 event reads absent; or a fact read once is
 # served after the plan changed under the same process.
-PL="$(mk_fixture log)"; advance_to "$PL" 8
+PL="$(co_fixture log)"; advance_to "$PL" 8
 PL_PLAN="$PL/$PLAN_REL"; PL_H="$(fixture_git "$PL" rev-parse wave/01-fixture)"; PL_REC="$PL/.bionic/docs/record/wave-01-fixture"
 for q in evidence adversarial structure; do
   printf '# %s\n\nNo findings.\n' "$q" > "$PL_REC/critic-$q.md"
@@ -215,7 +216,7 @@ PF_RS='. "$1/run.sh"; o="$(run_step "$2")"; printf "%s|%s" $? "$o" | tr "\n" " "
 expect_eq "FOLD-1 a reader question run in-process (run_step) hands back the fold's failure; whole, its step and 0" "128|~0|n=8 state=open" \
   "$(PAH_IN=reader_facts bash -c "$PF_RS" _ "$PF_ST/payload/scripts/lib" "$PL_PLAN")~$(bash -c "$PF_RS" _ "$PF_ST/payload/scripts/lib" "$PL_PLAN")"
 pf_tmp() { mkdir -p "$SANDBOX/t-$1/bionic-facts-$(id -u)"; chmod 777 "$SANDBOX/t-$1/bionic-facts-$(id -u)"; printf '%s' "$SANDBOX/t-$1"; }  # <label> -> a TMPDIR where no fold is kept
-pf_close() { local p; p="$(mk_fixture "fold-$1")"; advance_to "$p" 8; debt_plant "$p"
+pf_close() { local p; p="$(co_fixture "fold-$1")"; advance_to "$p" 8; debt_plant "$p"
   SCRIPT="$PF_ST/payload/scripts/close-out.sh" TMPDIR="$(pf_tmp "$1")" PAH_IN="$2" run_close_as "pf-$1" "$p" run; pfu "$CO_RC" "$CO_OUT$(cat "$p/$CONT_REL" 2>/dev/null)" '^debt: tree_count '; }  # <label> <function the fold fails in> -> close-out's exit|debt lines|could-not-read lines
 expect_eq "FOLD-2 a fold that fails as close-out writes the continuation writes none and refuses, exit 2; whole, the debt carried" "2|0|1~0|1|0" "$(pf_close c act_continuation)~$(pf_close w none)"
 pah_world fold "" 0; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-fold "$PAH_PLAN" ); fixture_git "$PAH_P" config user.name fixture
@@ -233,6 +234,36 @@ PF_PAT='current: 8$'; expect_eq "FOLD-6 the bound line over a fold that fails sa
   "$(pfu 0 "$(PAH_IN=reader_facts bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")~$(pfu 0 "$(bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")"
 PG_U='. "$1/units.sh"; _units_readings_state "$p"'; expect_eq "FOLD-7 the tick's words for the reviews over a fold that fails say it did not fold, not rigor and scale" \
   "the run's facts could not be read: its facts did not fold; ask again~covered" "$(pg failing "$PG_U")~$(pg whole "$PG_U")"
+
+section "§HEAD: one answer proves a head: the last whole run, each landing since with its suites, then the state"
+# fails-when: the list stops after the first commit past the whole run, so one landing is printed; or the state is
+# read apart from the judge, so a landing red on its suite still prints proved.
+pah_world head "a.test.sh,b.test.sh,c.test.sh" 2
+PH_L="$(fixture_git "$PAH_P" rev-list --first-parent --reverse "$PAH_F..$PAH_H")"
+ph_read() { local o r; o="$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$PAH_PLAN" head-proof "$@" 2>&1)"; r=$?; printf '%s|rc=%s' "$o" "$r"; }
+expect_eq "HEAD-0 precondition: two landings past the whole run, the second the working head" "2|${PAH_H}" \
+  "$(printf '%s\n' "$PH_L" | /usr/bin/grep -c .)|$(printf '%s\n' "$PH_L" | tail -1)"
+expect_eq "HEAD-1 the reader prints the whole run, each landing with its row, suites and verdict, then proved (exit 0)" \
+  "whole $PAH_F rc=- owed=a.test.sh,b.test.sh,c.test.sh
+landing $(printf '%s\n' "$PH_L" | head -1) row=T3 suites=a.test.sh,c.test.sh green
+landing $PAH_H row=T4 suites=b.test.sh green
+state proved|rc=0" "$(ph_read)"
+printf 'run/v1|ev=verdict|row=T4|commit=%s|suite=b.test.sh|result=red|log=/rec/T4-b.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
+expect_eq "HEAD-2 a newer red of the second landing's suite: that landing reads red and the head owed that suite (exit 1)" \
+  "landing $PAH_H row=T4 suites=b.test.sh red
+state owed b.test.sh|rc=1" "$(ph_read "$PAH_H" | tail -2)"
+# fails-when: the walk past the whole run skips a landing it judged, so a landing with no run, or red on its own suite,
+# reads proved; the word to merge the fixture lays at the head is no proof of it.
+pah_world head-own "" 1
+expect_eq "HEAD-3 a landing whose own suite has no run recorded: none, and the head unproved naming it (exit 1)" \
+  "landing $PAH_H row=T3 suites=a.test.sh none
+state unproved commit ${PAH_H:0:12} (row T3) is not proved: a.test.sh has no run recorded at it|rc=1" "$(ph_read | tail -2)"
+printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=red|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
+expect_eq "HEAD-3b …and red on it: red, and the head unproved naming the red (exit 1)" \
+  "landing $PAH_H row=T3 suites=a.test.sh red
+state unproved commit ${PAH_H:0:12} (row T3) is not proved: a.test.sh is red at it|rc=1" "$(ph_read | tail -2)"
 
 section "§IFS: the library splits its own lists, whatever separators its caller set"
 # fails-when: the fold's key splits its lists of libraries and homes on the caller's IFS, so under a tab it covers the

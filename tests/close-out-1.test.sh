@@ -23,7 +23,7 @@ expect_eq "0f: …and one outside the sandbox (this repository)" "1" \
 expect_eq "0g: …while a real fixture path is entered" "0" \
   "$( ( in_fixture "$SB_HOME" ) >/dev/null 2>&1; echo $? )"
 
-P0="$(mk_fixture p0)"; advance_to "$P0" 8
+P0="$(co_fixture p0)"; advance_to "$P0" 8
 run_close "$P0" "fly"
 expect_eq "0c: an unknown verb exits 2" "2" "$CO_RC"
 expect_eq "0d: …and says which verbs there are" "yes" "$(contains "$CO_OUT" "check")"
@@ -111,7 +111,7 @@ expect_eq "PR7: once main holds fix/x the same run closes, its merge line the re
 
 section "1 — AC-4.1: run performs the tail and the gate allows the commit"
 
-P1="$(mk_fixture p1)"; advance_to "$P1" 8
+P1="$(co_fixture p1)"; advance_to "$P1" 8
 expect_eq "1.0: the fixture starts with three entries under .bionic/tmp/" "3" "$(tmp_entries "$P1")"
 P1_SUM0="$(sha_of "$P1/$PLAN_REL")"
 run_close "$P1" run
@@ -157,7 +157,7 @@ P1_S9="$(co_step_answer "$P1")"
 expect_eq "1al: …and after the close it carries the delivery and the archive's line, the run delivered" "n=9|yes|yes|state=delivered" \
   "$(printf '%s\n' "$P1_S9" | sed -n 1p)|$(contains "$P1_S9" "delivered=")|$(contains "$P1_S9" "archived=bionic: archive")|$(printf '%s\n' "$P1_S9" | tail -1)"
 
-PA="$(mk_fixture p-arch)"; advance_to "$PA" 8; rm -f "$PA/$EPIC_REL"
+PA="$(co_fixture p-arch)"; advance_to "$PA" 8; rm -f "$PA/$EPIC_REL"
 run_close "$PA" run
 PA_MOVED="$(find "$SANDBOX/p-arch-archive" -name "${PLAN_REL##*/}" -type f 2>/dev/null | head -1)"
 expect_eq "1am: the close archives: rc 0, the plan in the archive and gone from the project" "0|yes|no" \
@@ -176,7 +176,7 @@ pa_step() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_step_event "$2" 9
 expect_eq "1ar: the step's writer takes a run's log that is there, and refuses one that is not, making no directory" "0|2|no" \
   "$(pa_step "$PA/$LOG_REL")|$(pa_step "$SANDBOX/p-none/record/w/run.log")|$([ -d "$SANDBOX/p-none" ] && echo yes || echo no)"
 
-PS="$(mk_fixture p-again)"
+PS="$(co_fixture p-again)"
 printf 'run/v1|ev=step|n=8|cleanup=done|tmp-wiped=7 entries under the first close|tasks-completed=%s|at=2026-10-04T12:30:00Z\n' "$TASKS_WORDS" >> "$PS/$LOG_REL"
 seal_fixture "$PS/$PLAN_REL" "$PS/$LOG_REL"
 run_close "$PS" run
@@ -198,7 +198,7 @@ expect_eq "1as: the archive's step passes alone, after a line of another family 
 
 section "2 — AC-4.3: an unreached wt/* branch refuses by name and nothing else happens"
 
-P2="$(mk_fixture p2)"; advance_to "$P2" 8
+P2="$(co_fixture p2)"; advance_to "$P2" 8
 add_unreached_branch "$P2"
 PLAN_BEFORE="$(sha_of "$P2/$PLAN_REL")"
 run_close "$P2" run
@@ -220,7 +220,7 @@ run_close "$P2" run
 expect_eq "2h: with wt/01-y gone the run exits 0" "0" "$CO_RC"
 expect_eq "2i: …and the fully reachable wt/01-x is deleted" "no" "$(branch_exists "$P2" "wt/01-x")"
 
-P2F="$(mk_fixture p2f)"; advance_to "$P2F" 8
+P2F="$(co_fixture p2f)"; advance_to "$P2F" 8
 add_foreign_unreached_branch "$P2F"
 run_close "$P2F" check
 expect_eq "2j: check does not refuse over a foreign wt/07-z" "0" "$CO_RC"
@@ -237,7 +237,7 @@ expect_eq "2o: …while this wave's own wt/01-x is still deleted as before" "no"
 
 section "4 — check is a diagnosis: it reports and changes nothing"
 
-P4="$(mk_fixture p4)"; advance_to "$P4" 8
+P4="$(co_fixture p4)"; advance_to "$P4" 8
 PLAN4_SHA="$(sha_of "$P4/$PLAN_REL")"
 run_close "$P4" check
 
@@ -254,7 +254,7 @@ expect_eq "4i: .bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$
 expect_eq "4j: wt/01-x still exists" "yes" "$(branch_exists "$P4" "wt/01-x")"
 
 section "4c — critic3 P-1 (T17): run asks the gate first; check and run agree"
-P18="$(mk_fixture p18)"; advance_to "$P18" 8
+P18="$(co_fixture p18)"; advance_to "$P18" 8
 rm -f "$P18/.bionic/docs/record/generic-evidence.md"
 PLAN18_SHA="$(sha_of "$P18/$PLAN_REL")"
 run_close "$P18" check
@@ -271,14 +271,14 @@ expect_eq "4aa: …no continuation was written" "no" \
   "$([ -f "$P18/$CONT_REL" ] && echo yes || echo no)"
 expect_eq "4ac: …the plan is byte-for-byte what it was" "$PLAN18_SHA" "$(sha_of "$P18/$PLAN_REL")"
 
-P19="$(mk_fixture p19)"; advance_to "$P19" 8
+P19="$(co_fixture p19)"; advance_to "$P19" 8
 run_close "$P19" run
 expect_eq "4af: …and run on it exits 0" "0" "$CO_RC"
 expect_eq "4ah: …and the attestation after step 8's event, as before" "yes" "$(contains "$CO_OUT" "gate: ok")"
 
 section "4d — critic3 P-3 (T17): run refuses unless the plan reads current: 8"
 for _co_cur in 7 4; do
-  P20="$(mk_fixture "p20-$_co_cur")"
+  P20="$(co_fixture "p20-$_co_cur")"
   advance_to "$P20" "$_co_cur"
   PLAN20_SHA="$(sha_of "$P20/$PLAN_REL")"
   run_close "$P20" check
@@ -302,7 +302,7 @@ expect_ne "VER0b: …and differs from the release the fixture names" "$RELV" "$T
 epic_version_cell() { printf '%s\n' "$CO_OUT" | sed -n 's/^shipped-row: | 01 | *\([^|]*[^| ]\) *|.*/\1/p' | head -1; }
 delivered_line() { co_step_answer "$1" | sed -n 's/^delivered=//p'; }
 
-PV1="$(mk_fixture ver1)"; advance_to "$PV1" 8
+PV1="$(co_fixture ver1)"; advance_to "$PV1" 8
 awk -v r="$RELV" '{ print } /^walk: exempt$/ { print "release: " r }' "$PV1/$PLAN_REL" > "$PV1/plan.tmp" \
   && mv "$PV1/plan.tmp" "$PV1/$PLAN_REL"; seal_fixture "$PV1/$PLAN_REL" "$PV1/$LOG_REL"
 run_close "$PV1" run
@@ -315,7 +315,7 @@ expect_eq "VER6: the epic row's version cell is the plan's release" "$RELV" "$(e
 expect_eq "VER7: the continuation header carries the release" "yes" "$(contains "$(head -1 "$PV1/$CONT_REL")" "$RELV")"
 expect_eq "VER8: …and not the tool's version" "no" "$(contains "$(head -1 "$PV1/$CONT_REL")" "$TOOLV")"
 
-PV2="$(mk_fixture ver2)"; advance_to "$PV2" 8
+PV2="$(co_fixture ver2)"; advance_to "$PV2" 8
 run_close "$PV2" run
 expect_eq "VER11: run with no release: closes rc 0" "0" "$CO_RC"
 DL2="$(delivered_line "$PV2")"
@@ -327,7 +327,7 @@ expect_eq "VER16: the continuation header names the wave" "yes" "$(contains "$(h
 expect_eq "VER17: …with no version in it" "no" "$(contains "$(head -1 "$PV2/$CONT_REL")" "$TOOLV")"
 
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
-PE="$(mk_fixture e2e)"
+PE="$(co_fixture e2e)"
 E2E_SID="closeout-e2e-1"
 expect_eq "E2E0: precondition: the run stands at step 7 with no step 8 or 9 event" "n=7/0" \
   "$(co_step_answer "$PE" | head -1)/$(grep -c '|ev=step|n=[89]|' "$PE/$LOG_REL")"
@@ -347,7 +347,7 @@ expect_eq "E2E5: …the run's step carries the delivery" "yes" "$( [ -n "$(deliv
 expect_eq "E2E6: …and reads closed, delivered at step 9 though the log's step 8 is stamped later than the close's lines" "1|n=9" \
   "$(run_open_rc "$PE/$PLAN_REL")|$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$PE/$PLAN_REL" step | head -1)"
 
-PF="$(mk_fixture e2e-fail)"; advance_to "$PF" 8
+PF="$(co_fixture e2e-fail)"; advance_to "$PF" 8
 bash -c '. "$1/proof.sh" && LOG_AT=2026-10-04T13:00:00Z proof_event "$2" kind=review "head=$3" evidence=record/wave-01-fixture/structure-fail.md \
   question=structure reader=w-read result=fail scope=piece' _ "$REPO_ROOT/payload/scripts/lib" "$PF/$PLAN_REL" "$(fixture_git "$PF" rev-parse wave/01-fixture)"
 run_close "$PF" check
@@ -359,7 +359,7 @@ expect_eq "E2E9: run refuses (rc 2)" "2" "$CO_RC"
 expect_eq "E2E11: …the plan untouched and wt/01-x still standing (nothing was done)" "$PF_SHA/yes" \
   "$(sha_of "$PF/$PLAN_REL")/$(branch_exists "$PF" wt/01-x)"
 
-PR="$(mk_fixture e2e-pipe)"; advance_to "$PR" 8
+PR="$(co_fixture e2e-pipe)"; advance_to "$PR" 8
 sed 's/^archive-root: /release: 1.2|3\narchive-root: /' "$PR/$PLAN_REL" > "$PR/$PLAN_REL.n" && mv "$PR/$PLAN_REL.n" "$PR/$PLAN_REL"
 seal_fixture "$PR/$PLAN_REL" "$PR/$LOG_REL"
 PR_SHA="$(sha_of "$PR/$PLAN_REL")"
@@ -377,7 +377,7 @@ run_close "$PR" run
 expect_eq "E2E18: …and the close that delivers releases it" "0|closed" "$CO_RC|$(co_hold_state "$PR")"
 
 section "BRANCH-AGREE — wave-39 T16 (D18; AC-12.1): one reader of the integration branch; close-out's check and closed-form name one branch"
-# FIXTURE FIDELITY: mk_fixture's page at 15 at Step 7, so check reads it as a diagnosis.
+# FIXTURE FIDELITY: co_fixture's page at 15 at Step 7, so check reads it as a diagnosis.
 # fails-when: a door names a branch the header does not, or refuses a plan whose header names it.
 ba_doors() {  # <project> -> BA_CHECK, BA_CLOSED: the branch close-out's check and closed-form name
   run_close "$1" check
@@ -387,7 +387,7 @@ ba_doors() {  # <project> -> BA_CHECK, BA_CLOSED: the branch close-out's check a
 }
 # fails-when: the reader answers from the body, or a refusal names a state section, which the write hook refuses.
 ba_keys() { bash -c '. "$1/run.sh" && . "$1/plan.sh" && printf "%s|%s" "$(plan_integration_branch "$2")" "$(plan_scale "$2")"' _ "$REPO_ROOT/payload/scripts/lib" "$1/$PLAN_REL"; }
-PBA="$(mk_fixture branch-agree)"
+PBA="$(co_fixture branch-agree)"
 expect_eq "BH0 precondition: the page's header names the branch and the scale, and the reader answers them" "main|wave" "$(ba_keys "$PBA")"
 /usr/bin/grep -v -E '^(integration-branch|scale):' "$PBA/$PLAN_REL" > "$PBA/$PLAN_REL.b"
 printf '\n## SDLC State\n\nintegration-branch: main\nscale: wave\n' >> "$PBA/$PLAN_REL.b"; mv "$PBA/$PLAN_REL.b" "$PBA/$PLAN_REL"
@@ -395,7 +395,7 @@ expect_eq "BH0b …the same keys under a heading of its body, its header neither
 run_close "$PBA" check; BA_REF="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep 'close-out refused')"
 expect_contains "BH1 …so the close refuses it, naming integration-branch: in the plan's header" "integration-branch: <branch>' to the plan's header" "$BA_REF"
 expect_absent "BH1b …and no state section" "SDLC State" "$BA_REF"
-PBW="$(mk_fixture branch-agree-wb)"; /usr/bin/grep -v '^working-branch:' "$PBW/$PLAN_REL" > "$PBW/$PLAN_REL.b" && mv "$PBW/$PLAN_REL.b" "$PBW/$PLAN_REL"
+PBW="$(co_fixture branch-agree-wb)"; /usr/bin/grep -v '^working-branch:' "$PBW/$PLAN_REL" > "$PBW/$PLAN_REL.b" && mv "$PBW/$PLAN_REL.b" "$PBW/$PLAN_REL"
 run_close "$PBW" check; BA_REF="$(printf '%s\n' "$CO_OUT" | /usr/bin/grep 'close-out refused')"
 expect_contains "BH2 a page whose header names no working-branch: refused, naming the header as its place" "working-branch: <branch>' to the plan's header" "$BA_REF"
 expect_absent "BH2b …and no state section" "SDLC State" "$BA_REF"
@@ -405,7 +405,7 @@ ba_card() {  # <project> -> the integration branch card.sh step0 prints for the 
   bash "$REPO_ROOT/payload/scripts/card.sh" step0 "$1/$PLAN_REL" 2>/dev/null | sed -n 's/^    integration  *\([^ ]*\) .*/\1/p'
 }
 
-PBF="$(mk_fixture branch-agree-fm)"   # a page at 15 names its branch in its header alone
+PBF="$(co_fixture branch-agree-fm)"   # a page at 15 names its branch in its header alone
 ba_doors "$PBF"
 expect_eq "BA2b check and closed-form both name the header's branch (check prints its merge verdict only past its refusal)" \
   "main|main" "$BA_CHECK|$BA_CLOSED"
@@ -425,9 +425,9 @@ ba_gate() {  # <project> <epic's branch> -> <plan version>|<gate audit lines for
     "$(printf '%s\n' "$a" | sed -n "s/.* merge-target: \(plan integration-branch .*\) (.*/\1/p" | tail -1)"
 }
 expect_eq "BA6 a plan at 15 and its epic naming one branch: the gate reads them at Step 8 and logs no merge-target finding" \
-  "15|yes|" "$(ba_gate "$(mk_fixture branch-agree-gate)" main)"
+  "15|yes|" "$(ba_gate "$(co_fixture branch-agree-gate)" main)"
 expect_eq "BA7 …naming two, it logs the finding with both" \
-  "15|yes|plan integration-branch 'main' != epic 'epic-fx' integration-branch 'trunk'" "$(ba_gate "$(mk_fixture branch-differ-gate)" trunk)"
+  "15|yes|plan integration-branch 'main' != epic 'epic-fx' integration-branch 'trunk'" "$(ba_gate "$(co_fixture branch-differ-gate)" trunk)"
 BAT="$SANDBOX/ba-tree"; mkdir -p "$BAT/payload"; cp -R "$BIONIC_HOOKS_DIR" "$BAT/hooks"; cp -R "$REPO_ROOT/payload/scripts" "$BAT/payload/scripts"
 printf '%s\n' 'v="$(plan_frontmatter_get "$p" integration-branch)"' > "$BAT/hooks/planted.sh"
 expect_eq "BA5 the grep finds the planted reader and lib/plan.sh's, nothing else" "hooks/planted.sh:1 payload/scripts/lib/plan.sh:2" \
@@ -436,7 +436,7 @@ expect_eq "BA5 the grep finds the planted reader and lib/plan.sh's, nothing else
 
 section "DEPLOY — a run that names a deploy target is delivered only with what was deployed, verified and monitored"
 dp_fixture() {  # <name> <deploy target> -> a fixture at step 8 whose plan names that target
-  local p; p="$(mk_fixture "$1")"; advance_to "$p" 8
+  local p; p="$(co_fixture "$1")"; advance_to "$p" 8
   sed "s|^deploy_target: n/a\$|deploy_target: $2|" "$p/$PLAN_REL" > "$p/$PLAN_REL.d" && mv "$p/$PLAN_REL.d" "$p/$PLAN_REL"
   seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
   printf '%s\n' "$p"
@@ -470,7 +470,7 @@ expect_eq "DP5: given, the three stand on the delivery's step after the whole cl
   "$CO_RC|$(contains "$DP_A" "deployed=build 7 to vercel production")|$(contains "$DP_A" "verified=the smoke walk passed on the live URL")|$(contains "$DP_A" "monitored=uptime pages on a 5xx")|$(contains "$DP_A" "archived=bionic: archive")|$(printf '%s\n' "$DP_A" | tail -1)"
 expect_eq "DP6: …and both of the delivery's events carry them, the first the one that delivers" "2|2" \
   "$(grep -c '|ev=step|n=9|' "$PDN/$LOG_REL")|$(grep '|ev=step|n=9|' "$PDN/$LOG_REL" | grep -c '|deployed=build 7 to vercel production|verified=the smoke walk passed on the live URL|monitored=uptime pages on a 5xx|')"
-PDO="$(mk_fixture dp-off)"; advance_to "$PDO" 8
+PDO="$(co_fixture dp-off)"; advance_to "$PDO" 8
 dp_close "$PDO" run --deployed "build 7"
 expect_eq "DP7: a run naming no target is refused the words, with nothing done" "2|yes|yes|n=8" \
   "$CO_RC|$(contains "$CO_OUT" "names no deploy target")|$(branch_exists "$PDO" wt/01-x)|$(co_step_answer "$PDO" | sed -n 1p)"
@@ -505,7 +505,7 @@ archive_run() {
 SPY
 SCRIPT_REAL="$SCRIPT"
 
-PS1="$(mk_fixture seal-arch)"; advance_to "$PS1" 8; rm -f "$PS1/$EPIC_REL"
+PS1="$(co_fixture seal-arch)"; advance_to "$PS1" 8; rm -f "$PS1/$EPIC_REL"
 expect_eq "SEAL0: precondition: the fixture's run has a copy of its log, one in its repository's common git directory" "1" "$(seal_count "$PS1")"
 approved_of() { bash -c '. "$1/seal.sh" && _seal_place "$2" && printf "%s" "${_SEAL_FILE%.seal}.approved"' _ "$REPO_ROOT/payload/scripts/lib" "$1"; }
 SEAL_APP="$(approved_of "$PS1/$PLAN_REL")"; cp "$PS1/$PLAN_REL" "$SEAL_APP"
@@ -522,14 +522,14 @@ expect_eq "SEAL4: …and no copy stood when the archive was entered, the plan st
 expect_eq "SEAL4b: …the copy's drop before the archive's entry, in the order the spies wrote them" "remove|archive" \
   "$(sed -n 's/^\([a-z]*\):.*/\1/p' "$SPY_LOG" | paste -sd'|' -)"
 
-PS2="$(mk_fixture seal-stay)"; advance_to "$PS2" 8
+PS2="$(co_fixture seal-stay)"; advance_to "$PS2" 8
 expect_eq "SEAL5: precondition: a copy stands" "1" "$(seal_count "$PS2")"
 run_close "$PS2" run
 expect_eq "SEAL6: a close whose plan stays in an open epic drops the copy too, the plan in place" "0|0|yes" \
   "$CO_RC|$(seal_count "$PS2")|$([ -f "$PS2/$PLAN_REL" ] && echo yes || echo no)"
 
 # The spy takes the lock as the drop begins: held from the start, it would turn the close away at its gate.
-PS3="$(mk_fixture seal-held)"; advance_to "$PS3" 8; rm -f "$PS3/$EPIC_REL"
+PS3="$(co_fixture seal-held)"; advance_to "$PS3" 8; rm -f "$PS3/$EPIC_REL"
 expect_eq "SEAL7: precondition: the run's copy stands, and no lock is held before the close" "1|no" \
   "$(seal_count "$PS3")|$([ -d "$PS3/.git/bionic-seal/.reap" ] && echo yes || echo no)"
 export SPY_LOG SPY_LOGFILE="$PS3/$LOG_REL" SPY_HOLD="$$"; SCRIPT="$SPY_DIR/close-out.sh"
@@ -539,7 +539,7 @@ expect_eq "SEAL8: the lock not had refuses the close (rc 2), naming the copy" "2
   "$CO_RC|$(contains "$CO_OUT" "the run's copy of its log could not be dropped")"
 expect_eq "SEAL9: …the copy still stands and the plan was not moved" "1|yes" "$(seal_count "$PS3")|$([ -f "$PS3/$PLAN_REL" ] && echo yes || echo no)"
 sh -c 'exit 0' & SEAL_DEAD=$!; wait "$SEAL_DEAD"
-PS4="$(mk_fixture seal-dead)"; advance_to "$PS4" 8; rm -f "$PS4/$EPIC_REL"
+PS4="$(co_fixture seal-dead)"; advance_to "$PS4" 8; rm -f "$PS4/$EPIC_REL"
 mkdir "$PS4/.git/bionic-seal/.reap"; printf '%s\n' "$SEAL_DEAD" > "$PS4/.git/bionic-seal/.reap/pid"
 run_close "$PS4" run
 expect_eq "SEAL10: the same close under a dead holder's lock takes it over, drops the copy and archives" "0|0|no" \
@@ -551,7 +551,7 @@ bind_read() {  # <project> <sid> -> "<session_plan rc>|<its answer>|<seal_bindin
     _ "$REPO_ROOT/payload/scripts/lib" "$1" "$2" 2>/dev/null
 }
 for BS_ROAD in marker nomarker; do
-  PB="$(mk_fixture "seal-bind-$BS_ROAD")"; advance_to "$PB" 8; rm -f "$PB/$EPIC_REL"; BS_SID="closeout-bind-$BS_ROAD"
+  PB="$(co_fixture "seal-bind-$BS_ROAD")"; advance_to "$PB" 8; rm -f "$PB/$EPIC_REL"; BS_SID="closeout-bind-$BS_ROAD"
   ( in_fixture "$PB" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PB" "$BS_SID" "$PB/$PLAN_REL" )
   [ "$BS_ROAD" = marker ] || rm -f "$PB"/.bionic/tmp/engaged-"$BS_SID".state
   expect_eq "SEAL11-$BS_ROAD: precondition: the session is bound, its record standing" "0|$PB/$PLAN_REL|0" "$(bind_read "$PB" "$BS_SID")"
@@ -594,5 +594,28 @@ expect_eq "IX-5 on the words the person typed, the disposal to their file is wri
   "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=put the reply rule in my own file|' "$PI/$LOG_REL")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
+
+section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
+# fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
+wd_read() {  # <project> -> close-out's check, the worktrees, the log the seal's copy names, config and plan; paths and heads folded
+  run_close "$1" check
+  { printf 'rc=%s\n%s\n' "$CO_RC" "$CO_OUT"; fixture_git "$1" worktree list --porcelain
+    bash -c '. "$1/log.sh" && log_copy_of "$2" && printf "copy=%s\n" "$LOG_COPY_LOG"' _ "$REPO_ROOT/payload/scripts/lib" "$1/$PLAN_REL"
+    cat "$1/.bionic/config.yaml" "$1/$PLAN_REL"; } 2>&1 | sed -e "s#$1#<P>#g" -E -e 's/[0-9a-f]{40}/<H>/g' -e 's/ @ [0-9a-f]{7}/ @ <h>/g'
+}
+WD_S="$SANDBOX/wd-store"; mkdir -p "$WD_S"; (cd "$BIONIC_SCRIPTS_DIR" && pwd -P) > "$WD_S/tree"
+WD_A="$(BIONIC_TEST_WORLDS="$WD_S" co_fixture wd-a)"; WD_B="$(BIONIC_TEST_WORLDS="$WD_S" co_fixture wd-b)"
+expect_eq "WORLD1: two asks under one store make one build, and each project stands at its own name" \
+  "1|1|$SANDBOX/wd-a|$SANDBOX/wd-b" \
+  "$(ls -d "$WD_S"/co-fixture.* 2>/dev/null | wc -l | tr -d ' ')|$(ls "$WD_S"/co-fixture.*/ready 2>/dev/null | wc -l | tr -d ' ')|$WD_A|$WD_B"
+WD_F="$(unset BIONIC_TEST_WORLDS; WORLD_ROOT="$SANDBOX" world_get co-fixture co_world)/fx"; WD_FR="$(wd_read "$WD_F")"
+expect_contains "WORLD2: precondition: the build read in place reads its wave tree" "worktree <P>-wave" "$WD_FR"
+expect_contains "WORLD2b: …its log's copy" "copy=<P>/$LOG_REL" "$WD_FR"
+expect_contains "WORLD2c: …and its archive root" "archive-root: <P>-archive" "$WD_FR"
+expect_eq "WORLD3: a copy from the store reads as the build" "$WD_FR" "$(wd_read "$WD_B")"
+WD_C="$(unset BIONIC_TEST_WORLDS; co_fixture wd-c)"
+expect_eq "WORLD4: …and so does a copy made with no store" "$SANDBOX/wd-c|$WD_FR" "$WD_C|$(wd_read "$WD_C")"
+advance_to "$WD_A" 8
+expect_eq "WORLD5: a copy takes the suite's writes" "n=8" "$(co_step_answer "$WD_A" | grep -x 'n=8')"
 
 finish

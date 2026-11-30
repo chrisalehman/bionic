@@ -6,6 +6,9 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/seal-fix
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/seal-fixture.sh" >&2; return 1; }
 declare -F maker_stop >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/maker-stop.sh" ] && . "${BASH_SOURCE[0]%/*}/maker-stop.sh"; } \
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/maker-stop.sh" >&2; return 1; }
+# A WORLD_ROOT for the load alone: with none, worlds.sh would load world.sh, whose exports change a suite's environment.
+declare -F world_get >/dev/null 2>&1 || WORLD_ROOT="${WORLD_ROOT:-unused}" . "${BASH_SOURCE[0]%/*}/worlds.sh" \
+  || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/worlds.sh" >&2; return 1; }
 
 # in_fixture <dir> — the only way a subshell below enters a fixture: `cd ""` is a no-op in bash, so an empty fixture path would
 # leave the subshell in the suite's own checkout. The guard: non-empty, a real directory, inside the sandbox.
@@ -174,6 +177,26 @@ mk_fixture() {
   plant_facts "$p"
   seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
   printf '%s\n' "$p"
+}
+
+# co_fixture <name> -> $SANDBOX/<name>, echoed: mk_fixture's project, its archive and wave tree beside it, copied from the
+# one build a run makes of it.
+co_fixture() {
+  local CO_AS="$SANDBOX/$1" w
+  w="$(WORLD_ROOT="$SANDBOX" world_get co-fixture co_world)" || maker_stop co_fixture "no close-out world for $1"
+  [ ! -d "$w/fx" ] || co_world_relocate "$w" "$w" || maker_stop co_fixture "the world built for $1 was not moved"
+  rm -rf "$w" "$w.log"
+  printf '%s\n' "$CO_AS"
+}
+
+co_world() { SANDBOX="$1"; mk_fixture fx >/dev/null; }  # <dir> -> <dir>/fx, fx-archive, fx-wave
+
+# co_world_relocate <world> <dir> -> the world's project at $CO_AS and <dir> made; the log's copy is taken again, since its
+# name and record hold the log's path.
+co_world_relocate() {
+  world_relocate "$1/fx" "$CO_AS" && world_relocate "$1/fx-wave" "$CO_AS-wave" && mkdir "$CO_AS-archive" && mkdir -p "$2" \
+    && git -C "$CO_AS" worktree repair "$CO_AS-wave" >/dev/null 2>&1 && rm -rf "$CO_AS/.git/bionic-seal" || return 1
+  seal_fixture "$CO_AS/$PLAN_REL" "$CO_AS/$LOG_REL"
 }
 
 # Every builder writes the run a version-15 plan holds: the page made the version-15 one by co_page15 <project>, and the run's log

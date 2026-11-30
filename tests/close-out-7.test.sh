@@ -10,7 +10,7 @@ set -uo pipefail
 section "§NEIGHBOUR — a live neighbour's load record outlives a close-out, counted among the spared, and its typed words are still taken"
 # fails-when: the load record is in no owned class, so the wipe removes B's and counts it nowhere.
 NB_A="closeout-suite-session-a5a5a5a5"; NB_B="closeout-suite-session-b6b6b6b6"
-PNB="$(mk_fixture neighbour)"; advance_to "$PNB" 8
+PNB="$(co_fixture neighbour)"; advance_to "$PNB" 8
 for s in "$NB_A" "$NB_B"; do
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT/payload" "$PNB" > "$PNB/.bionic/tmp/loaded-$s.state"
   printf 'roster for %s\n' "$s" > "$PNB/.bionic/tmp/roster-$s.state"

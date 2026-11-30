@@ -685,6 +685,12 @@ VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 seal_fixture "$PVG" "$VG_DIR/run.log"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C3'
 expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0)" "0|$VG_C3" "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
+# fails-when: the judge turns a head proved by the whole run and a landing green on its own suite into unproved before
+# Step 7, so the advance to 7 waits on a word; or it holds such a head with no word from Step 7 on.
+# The fixture's plan names no Step-7 document, so the case asks the judge current 7 runs rather than the advance.
+vg_reg() { bash -c '. "$1" && proof_step_event "$2" "$4" && facts_state "$2" "$3"' _ "$S46_LIB" "$PVG" "$VG_C3" "$1" 2>/dev/null | awk -F'\t' '$1 == "regression" { print $2 }'; }
+expect_eq "VG-7 AC-4.2 the run at Step 6, C3 landed green on its own suite past the whole run at C2: the regression holds with no word" "covered" "$(vg_reg 6)"
+expect_eq "VG-7b …and at Step 7 the same head is unproved until the person's word" "unproved" "$(vg_reg 7)"
 poke "$RVG" current 8 --check
 expect_eq "VG-5c a code commit C3 past them, landed green on its own suite: covered, not green, refused as regression unproved, naming the reply" "0:refuse|1|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'reply .* on the release card')"
 vg_mu "$VG_C2"; poke "$RVG" current 8 --check
