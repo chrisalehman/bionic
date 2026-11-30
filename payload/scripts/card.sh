@@ -1148,7 +1148,7 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
     /^## / { s = ($0 == "## Inherited deferrals"); next }
     !s { next }
     /^adopted:[ \t]+[^ \t]+#[0-9]+[ \t]+as[ \t]+REQ-[0-9]+$/ { split($0, f, /[ \t]+/); print "adopted\t" f[2] "\t" $0; next }
-    /^again:[ \t]+[^ \t]+#[0-9]+$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
+    /^again:[ \t]+[^ \t]+#[0-9]+([ \t]+said=".+")?$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
     /^closed:[ \t]+[^ \t]+#[0-9]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0 }' "$1"
 }
 
@@ -1190,10 +1190,33 @@ _card_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-_card_inherit_refuse() {  # <the disposal line>
-  printf 'card.sh: step1 refused — a disposal names a deferral the newest continuation does not carry\n  %s\n' \
-    "$1" >&2
+_card_inherit_refuse() {  # <the line> [<why>]
+  printf 'card.sh: step1 refused — %s\n  %s\n' "${2:-a disposal names a deferral the newest continuation does not carry}" "$1" >&2
   exit 2
+}
+
+# A deferral whose `from=` is not the predecessor's own run was carried once already. Carrying it again takes the
+# person's words, held to a prompt they typed by `user_said`, the reader the verbs' check calls.
+_card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
+  local cont prev k l f id plan dl w
+  case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
+  cont="$(_card_inherit_from "$1")"
+  [ -n "$cont" ] || return 0
+  prev="${cont%/continuation.md}"; prev="${prev##*/}"
+  while IFS=$'\t' read -r k l; do
+    case "$k:$l" in open:deferred:*|again:deferred:*) ;; *) continue ;; esac
+    f="${l##* from=}"
+    [ "$f" != "$l" ] && f="${f%% *}" && [ "$f" != "$prev" ] || continue
+    id="${l#deferred: }"; id="${id%% *}"
+    if [ "$k" = open ]; then
+      _card_inherit_refuse "$l" "carried twice already (from=$f), and unruled: fix it as REQ-<n> (adopted: $id as REQ-<n>), close it (closed: $id <reason>), or carry it with the person's words (again: $id said=\"<their words>\")"
+    fi
+    dl="$(_card_disposals "$1" | awk -F'\t' -v id="$id" '$1 == "again" && $2 == id { print $3; exit }')"
+    case "$dl" in *' said="'*'"') w="${dl#*said=\"}"; w="${w%\"}" ;; *) w="" ;; esac
+    plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
+    [ -n "$w" ] && bionic_need said.sh user_said && user_said "$w" "$plan" && continue
+    _card_inherit_refuse "$l" "carried twice already (from=$f), and its again: carries no words the person typed: again: $id said=\"<their words>\", or fix it as REQ-<n>, or close it"
+  done <<< "$2"
 }
 
 _card_debt_refuse() {  # <the debt line>
@@ -1363,6 +1386,7 @@ _card_step1() {  # <citation path> <artifact path as given>
     debt:*) _card_debt_refuse "$l" ;;
     *) _card_inherit_refuse "$l" ;;
   esac
+  _card_twice "$2" "$inh"
   printf 'Step 1 · Requirements\n\n  Purpose\n'
   _card_fold_at 4 "$WCARD_GOAL"
   printf '\n'
