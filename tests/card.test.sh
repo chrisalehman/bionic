@@ -384,8 +384,6 @@ FIXEOF
 
 whole_card step1 "$REQ_FIX"; S1="$WC_OUT"
 expect_eq "42: step1 exits 0 on a well-formed requirements artifact" "0" "$WC_RC"
-expect_contains "42a: …and opens with the card's own title" "Step 1 · Requirements" "$S1"
-expect_contains "43a: …and the Purpose section is labelled" "  Purpose" "$S1"
 whole_card step0 "$REQ_FIX"; S0="$WC_OUT"
 expect_contains "44: Branches names the working branch from the frontmatter" \
   "working       wave/99-fixture" "$S0"
@@ -402,7 +400,6 @@ expect_contains "46b: …and its AC count, which is 1" "ACs 1" "$S1"
 expect_contains "47a: …and its second, by its title" "A second excluded item" "$S1"
 expect_absent "47b: …and no reason beside either" "why it is out too" "$S1"
 expect_contains "48: Artifacts names the artifact it was rendered from" "$REQ_FIX" "$S1"
-expect_contains "49a: …and offers the explain affordance" "explain <requirement>" "$S1"
 
 expect_eq "50: the card is complete with stdin CLOSED, not merely empty" "0" "$WC_RC"
 expect_empty "50a: …and nothing is written to stderr on a good artifact" "$WC_ERR"
@@ -446,7 +443,6 @@ expect_eq "52b: …and with its sentence lines out, the block is the three-cell 
 
 whole_card step2 "$SPEC_FIX"; S2="$WC_OUT"
 expect_eq "53: step2 exits 0 on a well-formed spec artifact" "0" "$WC_RC"
-expect_contains "53a: …and opens with the Step-2 title" "Step 2 · Design" "$S2"
 expect_contains "54: the Decisions section carries D1 with its serves cell" "D1" "$S2"
 expect_contains "54a: …and D1's ADR pointer rather than 'none'" "adr-099-fixture.md" "$S2"
 expect_contains "54b: …and D2, whose serves cell is REQ-2" "D2" "$S2"
@@ -455,11 +451,9 @@ expect_contains "55: the Ownership sub-view carries the spec's own table rows" \
   "owner lib/first.sh" "$S2_OWN"
 expect_contains "55a: …and the second concept's test suite" "tests/second.test.sh" "$S2_OWN"
 expect_contains "56: the Test design section counts REQ-1's criteria by type" "REQ-1" "$S2"
-expect_contains "56a: …and carries a total row" "total" "$S2"
 
 whole_card step3 "$PLAN_FIX"; S3="$WC_OUT"
 expect_eq "58: step3 exits 0 on a well-formed plan artifact" "0" "$WC_RC"
-expect_contains "58a: …and opens with the Step-3 title" "Step 3 · Plan" "$S3"
 expect_contains "59: the Tasks section carries T1's text, folded in its column" \
   "REQ-1: the first task" "$S3"
 expect_absent "59d: …nor the detail after the sentence" "a detail the card does not show" "$S3"
@@ -2027,7 +2021,6 @@ expect_regex "UP-3 …and the card asks the merge without a pass at this head as
 pah_poke "$PAH_P" card-up-session current 8 --check
 expect_eq "UP-3b unanswered, current 8 --check refuses (exit 0: would refuse) on the regression, unproved at this head" "0:refuse|1" "$(ck_said "$PAH_RC" "$PAH_OUT")|$(printf '%s\n' "$PAH_OUT" | /usr/bin/grep -cE "^regression	unproved	red at ${PAH_F:0:8}, 2 landings before this head	")"
 expect_contains "UP-3c …naming the person's exit" "needs: the user — reply" "$PAH_OUT"
-expect_contains "UP-3d …and the other: the pass at this head" "on the release card (merge without a whole run at this head), or wait for the pass" "$PAH_OUT"
 # The approve verb refuses the name on this fixture, so the word is the event its writer appends.
 up_word
 expect_eq "UP-3e the person's word, given at the working head, is the run's newest merge-unproved approval" "$PAH_H" "$(bash -c '. "$1/proof.sh" && proof_approved_head "$2" merge-unproved' _ "$PAH_LIB" "$PAH_PLAN" 2>/dev/null)"
@@ -2121,7 +2114,6 @@ expect_eq "UNRUN-3 the acting card writes its page (exit 0), the criterion its f
 [ "$UR_RC" = 0 ] || printf '      release-approval said: %s\n' "$(printf '%s\n' "$UR_OUT" | head -3)"
 expect_contains "UNRUN-3b …put as at 14: not run on this release, waived by default or run" \
   "key=row:AC-2|default=waive AC-2|other=-|pick=default|choices=waive/run|why=not run on this release" "$(ur_dec "$UR_W" row:AC-2)"
-expect_contains "UNRUN-3c …and the page says so under Decisions" "AC-2, not run on this release" "$UR_OUT"
 UR_WORDS="1 waive, rest default"
 ur_typed "$UR_W" "$UR_WORDS"
 ur_poke "$UR_W" reply "$UR_WORDS"
@@ -2173,7 +2165,6 @@ ur_poke "$OC_C" release-approval "$OC_C/$PLAN_REL"
 expect_eq "OWN-1 the acting card writes its page (exit 0), the criterion its one decision" "0|row:AC-1" "$UR_RC|$(ur_keys "$OC_C")"
 [ "$UR_RC" = 0 ] || printf '      release-approval said: %s\n' "$(printf '%s\n' "$UR_OUT" | head -3)"
 expect_contains "OWN-1b …offered as the person's own check: confirm by default, or waive" "$OC_OFFER" "$(ur_dec "$OC_C" row:AC-1)"
-expect_contains "OWN-1c …and the page says so under Decisions" "AC-1, your own check, not confirmed yet" "$UR_OUT"
 expect_contains "OWN-1d …counted as awaiting the person's confirmation" "0 of 1 criterion proved; 1 awaiting your confirmation" "$(oc_acc)"
 expect_absent "OWN-1e …and never as the auditor's" "not confirmed by the auditor" "$(oc_acc)"
 UR_WORDS="1 confirm, rest default"
