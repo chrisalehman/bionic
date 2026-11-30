@@ -11,12 +11,11 @@
 
 set -uo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
-
 # The payload is read first, since the event decides what loads. A terminal on stdin is a hand run.
 if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
 _st_jq() { printf '%s' "$BIONIC_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
-EVENT=$(_st_jq .hook_event_name)
+ST_NOTHING=""; [ -n "$BIONIC_INPUT" ] || ST_NOTHING=1
+EVENT=$(_st_jq .hook_event_name) || ST_NOTHING=1
 case "$EVENT" in
   PreToolUse)   [ "$(_st_jq .tool_name)" = "TaskStop" ] || exit 0 ;;
   SubagentStop) [ -n "$(_st_jq .agent_id)" ] || exit 0 ;;
@@ -64,6 +63,13 @@ fi
 . "$BIONIC_LIB/observe.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/stop.sh"
+
+# Nothing to read refuses a first stop only, so a turn without jq can still end.
+if [ -n "$ST_NOTHING" ]; then
+  _st_re='"stop_hook_active"[[:space:]]*:[[:space:]]*true'
+  [[ $BIONIC_INPUT =~ $_st_re ]] && exit 0
+  bionic_nothing_to_read stop; exit $?
+fi
 
 # The run verdict's plan scan is costly, so only a turn's end asks for it.
 [ "$EVENT" = "PreToolUse" ] || BIONIC_CONTEXT_WANT_RUN=1
