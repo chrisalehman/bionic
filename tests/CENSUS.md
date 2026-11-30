@@ -930,6 +930,7 @@ line-batch.test.sh | §STANDING | keep | payload/scripts/lib/line.sh _line_carry
 line-batch.test.sh | §GREEN-ONE | keep | payload/scripts/lib/line.sh _LINE_GREEN_AWK: a green no admission stands behind read as proved by _line_proved, _proof_records or _proof_release_made (go2), an exit of 0 with no end line read green (go3); a hand landing's greens closing the floor (hl1) | none (searched 'admitted=-' with '_proof_release_made' in tests/)
 line-batch.test.sh | §DOOR | keep | payload/scripts/lib/line.sh _line_runner: the suite started as `bash tests/<suite>` in a project whose runner takes --only, so its log holds no door tally (dr1); or the door asking the gate again (dr2) | none (searched 'Gating: 1 passed' with 'BIONIC_GATE_ADMIT' in tests/)
 line-batch.test.sh | §RETURNED | keep | payload/scripts/lib/line.sh line_returned_event: a return with no log= (rt1); hooks/poker/tick.sh: no RETURNED line for a return (rt2), the same return said on every tick (rt4), no LANDED line (rt5); payload/scripts/lib/patrol.sh watch_wake_line: RETURNED wakes nothing (rt3), LANDED wakes (rt6) | none (searched 'RETURNED' and 'poker: LANDED' in tests/)
+line-batch.test.sh | §PUBLISH | keep | payload/scripts/lib/line.sh _line_live_run: each request read with its own sed (pu3), a request that is ended, held by a dead process or of another tree read as a live run (pu1), or the live run in the checkout missed (pu2) | worktree.test.sh §HOLDS reads an ended request as holding nothing, not the sed count (searched '_line_live_run' in tests/)
 
 ## live-agents.test.sh
 
