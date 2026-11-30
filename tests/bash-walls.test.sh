@@ -454,6 +454,7 @@ expect_eq "RULED-4: a T4 row its approval confirms, its cell empty — current 8
   "$RU_RC|$(printf '%s\n' "$RU_OUT" | /usr/bin/grep -c -- 'current 8 --check: would advance')"
 ru_put 7 unit fail
 printf 'run/v1|ev=waiver|ac=AC-2|by=Dana|said=waive it|at=2026-10-20T00:00:00Z\n' >> "$RU_STEP_LOG"
+seal_fixture "$RU_P" "$RU_STEP_LOG"
 ru_poke current 8 --check
 expect_eq "RULED-2: the same row waived — current 8 --check passes, saying it would advance" "0|1" \
   "$RU_RC|$(printf '%s\n' "$RU_OUT" | /usr/bin/grep -c -- 'current 8 --check: would advance')"
@@ -473,6 +474,7 @@ printf 'x\n' > "$R_RU/lib.sh"; git -C "$R_RU" add lib.sh; git -C "$R_RU" commit 
 expect_eq "STANDING-2: …a code commit it does not cover ends it: no verdict, the commit refused" "|2" "$(ru_verdict)|$ST"
 expect_contains "STANDING-2b: …naming the row" "the auditor has not confirmed AC-2" "$ERR"
 printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/r/evidence-2.md|question=evidence|reader=w-read|result=fail|scope=piece|at=2026-10-12T13:00:00Z\n' "$H_RU" >> "$RU_LOG"
+seal_fixture "$RU_P" "$RU_LOG"
 git -C "$R_RU" reset -q --hard "$H_RU"
 expect_eq "STANDING-3: a failing review after the passing one at the same head: the passing one no longer stands" "REFUTED" "$(ru_verdict)"
 
