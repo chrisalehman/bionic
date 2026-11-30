@@ -31,11 +31,6 @@ GS_HOOK="${BIONIC_GOVERNING_SKILL_UNDER_TEST:-${BIONIC_HOOKS_DIR}/canonical-sdlc
 
 command -v jq >/dev/null 2>&1      || { echo "hook-timeout: jq absent — suite cannot run"; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "hook-timeout: python3 absent — suite cannot run"; exit 1; }
-for _h in "$WALLS_HOOK" "$GS_HOOK"; do
-  [ -f "$_h" ] || { echo "hook-timeout: no hook at $_h — suite refuses to run"; exit 1; }
-  /bin/bash -n "$_h" || { echo "hook-timeout: $_h does not parse — suite refuses to run"; exit 1; }
-done
-
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/hook-timeout-test.XXXXXX")" && pwd -P)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
@@ -45,6 +40,20 @@ ACTOR="aht4reader-0123456789abcdef"
 FAKE_HOME="$SANDBOX/home"
 HT_TMP="$SANDBOX/tmp"
 mkdir -p "$FAKE_HOME" "$SANDBOX/in" "$HT_TMP"
+
+# The count rows measure commands, not time: unless a hook under test is named, they run a copy of the payload whose
+# table (scripts/lib/ceilings.sh) gives both walls a limit no input here reaches, so a loaded machine cannot cut a large
+# input off at the wall's own deadline. §DEADLINE and §TURN-END drive the shipped hooks.
+HT_PLUG="$SANDBOX/plug"
+if [ -z "${BIONIC_BASH_WALLS_UNDER_TEST:-}${BIONIC_GOVERNING_SKILL_UNDER_TEST:-}" ]; then
+  mkdir -p "$HT_PLUG" && cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$HT_PLUG/" 2>/dev/null
+  sed -i.bak -e '/^SC_LIMIT=/s/wall=[0-9]*/wall=900/' -e '/^SC_LIMIT=/s/guard=[0-9]*/guard=900/' "$HT_PLUG/scripts/lib/ceilings.sh"
+  WALLS_HOOK="$HT_PLUG/hooks/bash-walls.sh"; GS_HOOK="$HT_PLUG/hooks/canonical-sdlc-governing-skill.sh"
+fi
+for _h in "$WALLS_HOOK" "$GS_HOOK"; do
+  [ -f "$_h" ] || { echo "hook-timeout: no hook at $_h — suite refuses to run"; exit 1; }
+  /bin/bash -n "$_h" || { echo "hook-timeout: $_h does not parse — suite refuses to run"; exit 1; }
+done
 
 
 ht_newest_bash() {
@@ -127,6 +136,9 @@ mk_repo() {  # <name> -> an engaged git repo on a feature branch
 }
 
 setup_section "the repos and the inputs"
+
+[ ! -d "$HT_PLUG" ] || expect_eq "the count rows' copy holds both walls 897 s past their start (the copy's table proved)" "897 897" \
+  "$(/bin/bash -c '. "$1" && sc_deadline wall && printf "%s " "$SC_S" && sc_deadline guard && printf "%s" "$SC_S"' _ "$HT_PLUG/scripts/lib/ceilings.sh")"
 
 R_GS="$(mk_repo gs)"
 R_AGENT="$(mk_repo agent)"; : > "$R_AGENT/.bionic/tmp/roster-$SID.state"

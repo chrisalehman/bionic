@@ -81,6 +81,9 @@ case "$EVENT" in
   SubagentStop) stop_agent_armed || exit 0 ;;
 esac
 
+# THE DEADLINE (lib/stop.sh stop_late): a turn end not judged by then is refused once, never twice in a row.
+stop_late_arm
+
 # Every stop is recorded before the guard, the re-entry included: it is the one that sees the
 # launches made in answer to a refusal. The recorder prints nothing and refuses nothing.
 stop_fill_ledger "$EVENT" 2>/dev/null
@@ -88,14 +91,17 @@ stop_fill_ledger "$EVENT" 2>/dev/null
 # A re-entry is judged again by nothing but the stop line. Only a literal "true" matches.
 if [ "$(bionic_jq .stop_hook_active)" = "true" ]; then
   bionic_fold "$EVENT" stop_watch_line
-  exit $?
+  _st_rc=$?
+else
+  # THE STOP LINE IS LAST: it speaks only when no wall before it refused the turn.
+  bionic_fold "$EVENT" \
+    stop_context_spend \
+    stop_landing_gate \
+    stop_patrol_duties \
+    stop_patrol_revive \
+    stop_watch_line
+  _st_rc=$?
 fi
-
-# THE STOP LINE IS LAST: it speaks only when no wall before it refused the turn.
-bionic_fold "$EVENT" \
-  stop_context_spend \
-  stop_landing_gate \
-  stop_patrol_duties \
-  stop_patrol_revive \
-  stop_watch_line
-exit $?
+bionic_deadline_disarm
+stop_judged
+exit $_st_rc

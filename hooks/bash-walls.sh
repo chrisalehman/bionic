@@ -108,6 +108,16 @@ fi
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
+# THE DEADLINE (lib/context.sh): a command the walls have not judged by then is refused, not let through by the host.
+_bw_late() {
+  refuse exit2 command "the wall ran out of time before it judged" "run the command again" \
+"The walls had not judged this command ${BIONIC_DEADLINE_SECS} s after they began. The host cancels a hook at its
+limit and runs the command unjudged, so the wall refuses first. Nothing ran.
+
+Fix: run the command again. If it recurs the machine is overloaded: wait for the running suites to finish."
+}
+bionic_deadline_arm wall _bw_late
+
 # No event reads as this hook's own.
 EVENT=$(bionic_jq .hook_event_name)
 [ -n "$EVENT" ] || EVENT="PreToolUse"
@@ -116,7 +126,7 @@ EVENT=$(bionic_jq .hook_event_name)
 # process tree read one fold of the run's log. Opened only where lib/proof.sh is loaded.
 case "$COMMAND" in
   *commit*)
-    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi ;;
+    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi ;;
 esac
 
 # THE MEMORY STORE'S TWO FACTS for `wall_memory_store`, screened on the word `memory`.

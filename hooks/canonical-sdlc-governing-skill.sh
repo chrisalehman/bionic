@@ -121,6 +121,17 @@ _gs_refuse() { write_gate_refuse "$1" "$BASENAME" "$FILE_PATH" "${@:2}"; }
 # The context in one call. Engagement is asked of the artifact's own root, not this cwd's.
 bionic_context 2>/dev/null || exit 0
 
+# THE DEADLINE (lib/context.sh): a write not judged by then is refused, not let through by the host. PreToolUse only,
+# since only it can refuse.
+_gs_late() {
+  refuse exit2 write "the wall ran out of time before it judged" "write it again" \
+"The write wall had not judged this write ${BIONIC_DEADLINE_SECS} s after it began. The host cancels a hook at its
+limit and lets the write through unjudged, so the wall refuses first. Nothing was written.
+
+Fix: write it again. If it recurs the machine is overloaded: wait for the running suites to finish."
+}
+if [ "$EVENT" != "PostToolUse" ] && bionic_judged; then bionic_deadline_arm guard _gs_late; fi
+
 # ---------- THE MEMORY-STORE ARM ----------
 #
 # The Write/Edit half of `wall_memory_store` (lib/walls.sh): an engaged session never writes
@@ -444,7 +455,7 @@ _gs_page() {
   [ -z "$GS_PAGE" ] || return 0
   GS_PAGE="$(mktemp "${TMPDIR:-/tmp}/bionic-page.XXXXXX")" || GS_PAGE=""
   [ -n "$GS_PAGE" ] || _gs_refuse no-temp-file
-  trap 'rm -f "$GS_PAGE"' EXIT
+  trap 'rm -f "$GS_PAGE"; bionic_deadline_stop' EXIT
   printf '%s\n' "$CONTENT" > "$GS_PAGE"
   GS_HEADER="$(plan_read_header "$GS_PAGE")" || GS_HEADER=""
 }
