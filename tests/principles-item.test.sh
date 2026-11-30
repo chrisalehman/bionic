@@ -1,43 +1,10 @@
 #!/bin/bash
-# THE PRINCIPLES ITEM.
-#
-# WHAT THIS SUITE OWNS. The `working-principles` setup item end to end: the
-# marker block bionic owns in the user's own `<claude home>/CLAUDE.md`, the
-# consented step in setup.sh that writes it, the row doctor.sh renders for it
-# in three states, and the strip remove.sh performs through both of its doors.
-# The text itself is shipped in payload/context/working-principles.md, between
-# the same two markers, and every assertion here reads the shipped block out of
-# that file rather than restating it — tests/docs-pins.test.sh §W27-95/96 owns
-# what the text may say.
-#
-# THE FILE BELONGS TO THE USER. Every arm plants a CLAUDE.md of the user's own
-# (or none at all) and asserts that every byte outside bionic's markers comes
-# back exactly as planted: after a decline, after a closed input, after a yes,
-# after a second yes, after an edit is kept, and after remove.
-#
-# FIXTURE FIDELITY (.claude/rules/test-harness.md, "Fixture fidelity"). Every
-# fixture is SYNTHESIZED, and each pins one thing:
-#   - the planted CLAUDE.md ends in a BLANK LINE, which is the shape a hand-kept
-#     markdown file most often has and the one a strip that eats "the separator
-#     above the block" gets wrong by one byte;
-#   - the no-file home pins "created only on a yes", and "gone again after
-#     remove", which a planted file cannot;
-#   - the edited fixture is a consented block with one line added INSIDE the
-#     markers, the state a user reaches by editing their own copy.
-# The payload under test is the repo's own (BIONIC_PLUGIN_ROOT), read exactly as
-# an installed plugin's scripts read theirs.
-#
-# ANTI-VACUITY (.claude/rules/test-harness.md, "Anti-vacuity"). The block
-# extractor is proved non-empty on the shipped file before any arm reads an
-# empty answer through it; every "unchanged" byte comparison sits beside a
-# "changed" one on the same fixture; every doctor row is asserted non-empty
-# before it is compared. No awk equality on the marker text: comparisons are
-# bash `[ = ]` and `case`, in-process.
-#
-# HERMETIC. Every arm builds its own $HOME under $TMP and points the payload at
-# it through HOME/BIONIC_CLAUDE_HOME. The real ~/.claude is never read or
-# written. `claude` is a stub on a prepended PATH.
-#
+# The principles item: the `working-principles` setup item end to end.
+# Owns: the `working-principles` marker block in the user's CLAUDE.md, setup.sh's consented step, doctor.sh's row and remove.sh's strip; the shipped text is read from payload/context/working-principles.md, never restated.
+# Every byte outside bionic's markers comes back as planted.
+# Fixtures are synthesized: the planted CLAUDE.md ends in a blank line, the shape a strip eating the separator above the block gets wrong by one byte.
+# Anti-vacuity: the block extractor is proved non-empty first; every "unchanged" comparison sits beside a "changed" one.
+# Hermetic: every arm builds its own $HOME; `claude` is a stub on PATH.
 # Usage: bash tests/principles-item.test.sh
 
 set -uo pipefail
@@ -63,7 +30,6 @@ expect_diff_bytes() {  # <label> <file-a> <file-b>
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# The literals under test — spelled here, pinned to the payload below.
 START_LIT='<!-- bionic:principles:start -->'
 END_LIT='<!-- bionic:principles:end -->'
 DOCTOR_ROW_LABEL='working principles'
@@ -79,7 +45,6 @@ esac
 STUB
 chmod +x "$TMP/bin/claude"
 
-# The user's own CLAUDE.md: a heading, a blank, a rule, and a TRAILING BLANK LINE.
 plant_memory() {  # <file>
   mkdir -p "${1%/*}"
   printf '%s\n' '# My own notes' '' '- prefer small commits' '' > "$1"
@@ -99,9 +64,6 @@ new_bare_home() {  # -> a fresh $HOME with an empty ~/.claude and no CLAUDE.md
   printf '%s' "$sb"
 }
 
-# Extractors
-
-# The lines BETWEEN the principles markers, written to <out>, one per line.
 block_to() {  # <file> <out>
   local file="$1" out="$2" line inside=0
   : > "$out"
@@ -114,7 +76,6 @@ block_to() {  # <file> <out>
   return 0
 }
 
-# Every line NOT between the markers, the markers excluded, written to <out>.
 nonblock_to() {  # <file> <out>
   local file="$1" out="$2" line inside=0
   : > "$out"
@@ -136,7 +97,6 @@ count_lines_equal() {  # <file> <literal>
   printf '%s' "$n"
 }
 
-# A single-quoted shell constant's contents, read out of a script in pure bash.
 const_from() {  # <file> <name>
   local file="$1" name="$2" line v
   while IFS= read -r line || [ -n "$line" ]; do
@@ -165,10 +125,7 @@ path_exists() {  # <path> -> yes|no
   if [ -e "$1" ]; then printf 'yes'; else printf 'no'; fi
 }
 
-# Drivers
-
-# BOTH homes point at the sandbox in every driver: HOME, and CLAUDE_CONFIG_DIR as
-# well as BIONIC_CLAUDE_HOME, so no resolution order can reach a real CLAUDE.md.
+# Both homes point at the sandbox in every driver, so no resolution order reaches a real CLAUDE.md.
 setup_run() {  # <home> <stdin text> — one narrowed setup, answers on stdin
   printf '%s' "$2" | HOME="$1" ZDOTDIR="$1" SHELL=/bin/zsh PATH="$TMP/bin:$PATH" \
     CLAUDE_CONFIG_DIR="$1/.claude" BIONIC_CLAUDE_HOME="$1/.claude" BIONIC_PLUGIN_ROOT="$PAYLOAD" \
@@ -207,15 +164,13 @@ detect_run() {  # <home> -> the detector's one fact line
     bash -c '. "$1" && detect_working_principles' _ "$DETECT_SH" 2>&1
 }
 
-# env.sh sourced against the sandbox, then <snippet>. The snippet runs AFTER the
-# source, so a `ulimit` in it limits the walk and not the read of the library.
+# <snippet> runs after the source, so a `ulimit` limits the walk, not the library read.
 lib_run() {  # <home> <snippet>
   HOME="$1" SHELL=/bin/zsh PATH="$TMP/bin:$PATH" \
     CLAUDE_CONFIG_DIR="$1/.claude" BIONIC_CLAUDE_HOME="$1/.claude" BIONIC_PLUGIN_ROOT="$PAYLOAD" \
     bash -c '. "$1"; eval "$2"' _ "$ENV_SH" "$2" 2>&1
 }
 
-# The memory file with <line> added as the last line INSIDE the markers.
 edit_block() {  # <file> <line>
   local file="$1" add="$2" line
   : > "$file.edit"
@@ -233,10 +188,8 @@ section "§OWN: the ownership principle is the approved paragraph, placed after 
 TEMPLATE="${REPO}/agents-src/templates/context/working-principles.md.tmpl"
 OWN_LIT='**Own the code.** You are the owner and long-term maintainer of this codebase, and its design is up to you. What it does is the user'\''s to decide.'
 OWN_FIRST='**Correctness over expedience.**'
-# The reader paragraph is a later principle; the earlier-template reduction below removes it as well.
 READER_LIT='**Write for a reader with no context.** The reader has not seen your tool calls, your reasoning or the files you opened. Each message stands on its own. Use plain words and full sentences: short, active, one idea each, the same word for the same thing. Never use a label you made up during the work; say what the thing is. Use prose where ideas connect and bullets for separate items.'
-# The template before the principle: its cksum, pinned. Removing the paragraph and the one blank line
-# after it must give exactly these bytes, so a changed word anywhere else moves it.
+# The template before the principle, cksum pinned.
 OWN_BEFORE_SUM='529972342 1901'
 
 # own_place <file> -> "<count of the paragraph line> <the line two above it starts with the first principle: yes|no> <the line between is blank: yes|no>"
@@ -262,7 +215,6 @@ expect_eq "OWN: …and inside the markers (the extractor read the block)" "1" "$
 expect_eq "OWN: the block is not empty (positive for the row above)" "yes" \
   "$([ -s "$TMP/own-block" ] && printf yes || printf no)"
 
-# The template less the paragraph and its blank line is the earlier template, byte for byte.
 {
   skip_blank=0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -312,7 +264,6 @@ section "§SET: written only on a yes, inside the markers (AC-9.1)"
 
 block_to "$SHIPPED" "$TMP/shipped-block"
 
-# What a consented write must leave: the user's file, then the block.
 { printf '%s\n' "$START_LIT"; cat "$TMP/shipped-block"; printf '%s\n' "$END_LIT"; } > "$TMP/expected-block"
 
 SB_NO="$(new_home)"; cp "$SB_NO/.claude/CLAUDE.md" "$TMP/planted.md"
@@ -344,7 +295,6 @@ expect_eq "SET: one start marker after two runs" "1" "$(count_lines_equal "$SB_Y
 expect_absent "SET: a second run asks nothing" "[y/N]" "$IDEM_OUT"
 expect_contains "SET: the first run did ask (the twin of the row above)" "[y/N]" "$YES_OUT"
 
-# No file before: none after a no, one holding only the block after a yes.
 SB_BARE="$(new_bare_home)"
 setup_run "$SB_BARE" $'n\n' >/dev/null 2>&1
 expect_eq "SET: a declined offer on a home with no CLAUDE.md creates none" "no" \
@@ -414,7 +364,6 @@ expect_same_bytes "REMOVE: after remove CLAUDE.md equals its pre-setup bytes, tr
 expect_eq "REMOVE: no start marker survives" "0" "$(count_lines_equal "$SB_R/.claude/CLAUDE.md" "$START_LIT")"
 expect_contains "REMOVE: remove names the file it changed" "$SB_R/.claude/CLAUDE.md" "$R_OUT"
 
-# The standalone door: the script alone, no scripts/lib beside it.
 mkdir -p "$TMP/standalone"; cp "$REMOVE_SH" "$TMP/standalone/remove.sh"
 SB_RS="$(new_home)"
 setup_run "$SB_RS" $'y\n' >/dev/null 2>&1
@@ -423,7 +372,6 @@ remove_run "$SB_RS" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_same_bytes "REMOVE: the standalone door restores the same pre-setup bytes" \
   "$TMP/planted.md" "$SB_RS/.claude/CLAUDE.md"
 
-# A CLAUDE.md setup created is taken back off entirely, by both doors.
 SB_RB="$(new_bare_home)"; setup_run "$SB_RB" $'y\n' >/dev/null 2>&1
 SB_RBS="$(new_bare_home)"; setup_run "$SB_RBS" $'y\n' >/dev/null 2>&1
 expect_eq "REMOVE: setup created the file on the bare home" "yes" "$(path_exists "$SB_RB/.claude/CLAUDE.md")"
@@ -431,13 +379,10 @@ remove_run "$SB_RB" y >/dev/null 2>&1
 remove_run "$SB_RBS" y "$TMP/standalone/remove.sh" >/dev/null 2>&1
 expect_eq "REMOVE: a CLAUDE.md that held only the block is gone after remove" "no" \
   "$(path_exists "$SB_RB/.claude/CLAUDE.md")"
-# The standalone door has no shipped text, so it cannot tell the block is
-# unedited, and the deletion rule needs that: the file stays, empty.
+# The standalone door has no shipped text, so the file stays, empty.
 expect_eq "REMOVE: the claude home itself survives" "yes" "$(path_exists "$SB_RB/.claude")"
 
 section "§EDITED: an edited span is bionic's — setup replaces it and asks nothing (AC-7.2)"
-# A replacement is the shipped text and
-# leaves every line outside the markers as it was.
 
 SB_E="$(new_home)"
 setup_run "$SB_E" $'y\n' >/dev/null 2>&1
@@ -446,7 +391,6 @@ cp "$SB_E/.claude/CLAUDE.md" "$TMP/edited.md"
 expect_diff_bytes "EDITED: the fixture really is edited" "$TMP/idem-before.md" "$TMP/edited.md"
 expect_eq "EDITED: …and detect reads it as edited" "env:working-principles state=edited" "$(detect_run "$SB_E")"
 
-# an n on the input is never read: nothing is asked, so nothing is declined
 E_NO_OUT="$(setup_run "$SB_E" $'n\n')"
 block_to "$SB_E/.claude/CLAUDE.md" "$TMP/e-block"
 expect_same_bytes "EDITED: an n on the input does not keep the edit — the span is the shipped text" "$TMP/shipped-block" "$TMP/e-block"
@@ -456,13 +400,11 @@ expect_contains "EDITED: …and the run says it updated the span" "updated" "$E_
 nonblock_to "$SB_E/.claude/CLAUDE.md" "$TMP/e-outside"
 expect_same_bytes "EDITED: …and leaves every line outside it as it was" "$TMP/planted.md" "$TMP/e-outside"
 
-# a closed input replaces it too
 cp "$TMP/edited.md" "$SB_E/.claude/CLAUDE.md"
 setup_closed "$SB_E" >/dev/null 2>&1
 block_to "$SB_E/.claude/CLAUDE.md" "$TMP/e-block2"
 expect_same_bytes "EDITED: a closed input replaces the edit as well" "$TMP/shipped-block" "$TMP/e-block2"
 
-# an equal span is left alone, and says so
 cp "$SB_E/.claude/CLAUDE.md" "$TMP/e-equal.md"
 E_EQ_OUT="$(setup_run "$SB_E" $'y\n')"
 expect_same_bytes "EDITED: a span equal to the shipped text is not rewritten" "$TMP/e-equal.md" "$SB_E/.claude/CLAUDE.md"
@@ -470,17 +412,7 @@ expect_contains "EDITED: …and the run says it is already there (the item line 
 expect_absent "EDITED: …and does not claim an update" "updated" "$E_EQ_OUT"
 
 section "§CUT-SHORT: a write that fails partway changes nothing (wave-27 T40)"
-#
-# `ulimit -f` in the child, with SIGXFSZ ignored so the write FAILS rather than
-# killing the process: the shape a full disk takes. The user's file is larger
-# than the limit, so the staged copy is cut short partway through it.
-#
-# The limit binds every write the child makes, the interpreter's own included:
-# /bin/bash 3.2 (the shebang's, and tests/run.sh's pin) stages each here-document
-# and here-string in a temp file, and setup reads its checks table (about 4 KB)
-# through one. Under 2 KB setup dies there, before the write this row is about,
-# and says there is nothing to set up. So setup's row runs at 32 KB, well
-# above the interpreter's own files, against a user's file near 90 KB.
+# `ulimit -f` with SIGXFSZ ignored makes the write FAIL as a full disk does; setup runs at 32 KB because /bin/bash 3.2 stages here-documents in temp files.
 
 plant_big() {  # <file> [lines] — the user's own lines, 300 (about 9 KB) unless told
   local i
@@ -514,9 +446,6 @@ expect_same_bytes "CUT-SHORT: a setup write cut short leaves the file byte-ident
 expect_contains "CUT-SHORT: …and setup says it could not write it" "could not write" "$WS_OUT"
 
 section "§MALFORMED: markers that do not pair up are refused by every door (wave-27 T40)"
-#
-# Each shape is the user's file; each door is answered yes; each must write
-# nothing and name the line it found.
 
 plant_shape() {  # <file> <shape>
   mkdir -p "${1%/*}"
@@ -528,7 +457,6 @@ plant_shape() {  # <file> <shape>
     fenced-start) printf '%s\n' '# notes' '```' "$START_LIT" '```' 'after fence mine' > "$1" ;;
   esac
 }
-# The line each shape's first fault is on.
 shape_line() {
   case "$1" in
     start-only) echo 2 ;; end-only) echo 2 ;; out-of-order) echo 2 ;; fenced-start) echo 3 ;;
@@ -548,7 +476,6 @@ for SHAPE in start-only end-only out-of-order two-blocks fenced-start; do
   M_RM="$(remove_run "$SB_M" y)"
   expect_same_bytes "MALFORMED ${SHAPE}: remove answered yes writes nothing" "$TMP/m-before.md" "$SB_M/.claude/CLAUDE.md"
   expect_contains "MALFORMED ${SHAPE}: remove names the line it found" "line ${L}:" "$M_RM"
-  # The library's walk (setup) and remove.sh's copy name the same faults, word for word.
   M_SET_F="$(printf '%s\n' "$M_SET" | sed -n 's/^ *\(line [0-9][0-9]*: \)/\1/p')"
   M_RM_F="$(printf '%s\n' "$M_RM" | sed -n 's/^ *\(line [0-9][0-9]*: \)/\1/p')"
   expect_nonempty "MALFORMED ${SHAPE}: the fault extractor reads setup's lines" "$M_SET_F"
@@ -605,35 +532,25 @@ expect_contains "REMOVE-EDITED: the standalone door shows the block's lines befo
 expect_same_bytes "REMOVE-EDITED: …and a no keeps them" "$TMP/res-before.md" "$SB_RES/.claude/CLAUDE.md"
 
 section "§DELETE: the file goes only when it held the unedited block and nothing else"
-#
-# The rule: remove deletes
-# CLAUDE.md when, and only when, the strip succeeded, the block was `present`,
-# and nothing else is left. Who created the file is not asked. A file with no
-# block is never touched; an edited block's emptied file stays; the standalone
-# door, which cannot prove `present`, keeps an emptied file (§REMOVE above).
+# remove deletes CLAUDE.md only when the strip succeeded, the block was `present` and nothing else is left.
 
-# 1. A file setup created, holding the unedited block alone: gone, and announced.
 SB_D1="$(new_bare_home)"; setup_run "$SB_D1" $'y\n' >/dev/null 2>&1
 D1_OUT="$(remove_run "$SB_D1" y)"
 expect_contains "DELETE: the question says the file will be deleted" "delete the file" "$D1_OUT"
 expect_eq "DELETE: a file holding the unedited block alone is gone" "no" "$(path_exists "$SB_D1/.claude/CLAUDE.md")"
 
-# 1b. A 0-byte file the user made BEFORE setup, then the block: the same bytes as
-# case 1, so the same answer — restored to absent, which loses nothing.
 SB_D3="$(new_bare_home)"; : > "$SB_D3/.claude/CLAUDE.md"; setup_run "$SB_D3" $'y\n' >/dev/null 2>&1
 expect_eq "DELETE: setup wrote into the user's 0-byte file" "1" "$(count_lines_equal "$SB_D3/.claude/CLAUDE.md" "$START_LIT")"
 D3_OUT="$(remove_run "$SB_D3" y)"
 expect_contains "DELETE: a once-empty file holding the unedited block alone is announced as a deletion" "delete the file" "$D3_OUT"
 expect_eq "DELETE: …and is gone" "no" "$(path_exists "$SB_D3/.claude/CLAUDE.md")"
 
-# 2. A file with NO block, 0 bytes: never touched.
 SB_D0="$(new_bare_home)"; : > "$SB_D0/.claude/CLAUDE.md"
 D0_OUT="$(remove_run "$SB_D0" y)"
 expect_absent "DELETE: a 0-byte file with no block is not asked about" "[y/N]" "$D0_OUT"
 expect_eq "DELETE: …and stays, at 0 bytes" "yes 0" \
   "$(path_exists "$SB_D0/.claude/CLAUDE.md") $(wc -c < "$SB_D0/.claude/CLAUDE.md" 2>/dev/null | tr -d ' ')"
 
-# 3. An EDITED block alone: the difference is shown, a yes strips it, the file stays.
 SB_D2="$(new_bare_home)"; setup_run "$SB_D2" $'y\n' >/dev/null 2>&1
 edit_block "$SB_D2/.claude/CLAUDE.md" 'MY OWN RULES'
 D2_OUT="$(remove_run "$SB_D2" y)"
@@ -642,7 +559,6 @@ expect_absent "DELETE: …is not announced as a file deletion" "delete the file"
 expect_eq "DELETE: …and the emptied file stays" "yes 0" \
   "$(path_exists "$SB_D2/.claude/CLAUDE.md") $(wc -c < "$SB_D2/.claude/CLAUDE.md" 2>/dev/null | tr -d ' ')"
 
-# 4. The user's text besides the block: their bytes come back, the file stays.
 SB_D4="$(new_home)"; setup_run "$SB_D4" $'y\n' >/dev/null 2>&1
 D4_OUT="$(remove_run "$SB_D4" y)"
 expect_absent "DELETE: a file with the user's text besides the block is not announced as a deletion" "delete the file" "$D4_OUT"
@@ -663,7 +579,6 @@ expect_contains "READ-ONLY: …and says why" "read-only" "$RO_RM"
 chmod 644 "$SB_RO/.claude/CLAUDE.md"
 
 section "§EDITED-STATE: an edited span is a state, not a finding — and the --all page names its update"
-# bionic's span of an edited block is replaced by setup, so the --all page names it.
 
 expect_absent "EDITED-STATE: doctor's edited row is not a fault" "✗" "$ROW_E"
 expect_absent "EDITED-STATE: doctor's edited row does not call the difference the user's own edit" "your own edit" "$ROW_E"
@@ -677,8 +592,7 @@ expect_contains "EDITED-STATE: the --all page names the update of an edited span
 section "§CONSENT: the path and the full text are on screen before the question"
 
 C_OUT="$(setup_run "$(new_home)" $'n\n')"
-# The screen folds the text to the page's width at spaces, keeping each space, so
-# the printed lines joined back up are the shipped text joined up, byte for byte.
+# The screen folds text at spaces, so the printed lines joined are the shipped text.
 C_TEXT="$(printf '%s\n' "$C_OUT" | sed -n '/between its markers:/,/seven short rules/p' | sed '1d;$d' | sed 's/^     //' | tr -d '\n')"
 C_WANT="$(tr -d '\n' < "$TMP/shipped-block")"
 expect_nonempty "CONSENT: the screen's text extractor reads something" "$C_TEXT"
@@ -688,12 +602,7 @@ C_BEFORE_Q="${C_OUT%%\[y/N\]*}"
 expect_contains "CONSENT: the text is printed BEFORE the question, not after" "Decide what is yours" "$C_BEFORE_Q"
 
 section "§T46-ALL: under remove --all the item says what goes before and after (review pass 14 F1)"
-#
-# `--all` is the consent and no question is added; the item's own line says,
-# BEFORE it acts, that the block and the file will be deleted, and its result
-# line says the file was. Run under `env -i` on a PATH holding only the stub and
-# the system directories, so no package manager a real machine has is in reach
-# of the teardown's tool rows.
+# Run under `env -i` with PATH the stub and system directories, so no package manager reaches the teardown's tool rows.
 
 mkdir -p "$TMP/allbin"; cp "$TMP/bin/claude" "$TMP/allbin/claude"; ln -s "$BASH" "$TMP/allbin/bash"
 remove_all() {  # <home> — `remove --all`, the page answered yes, nothing else on stdin
@@ -746,7 +655,6 @@ expect_contains "NOT-A-FILE: doctor's row is a fault" "✗" "$ROW_DIR"
 expect_contains "NOT-A-FILE: doctor's row says it is not a file" "not a file" "$ROW_DIR"
 expect_absent "NOT-A-FILE: doctor suggests no setup run that would write" "/bionic:setup" "$ROW_DIR"
 
-# A link to a directory: refused the same way; nothing in the directory or beside it.
 SB_LD="$(new_bare_home)"; mkdir "$SB_LD/elsewhere"; printf 'mine\n' > "$SB_LD/elsewhere/keep.txt"
 ln -s ../elsewhere "$SB_LD/.claude/CLAUDE.md"
 LD_LS="$(ls -A "$SB_LD/elsewhere")"; LD_TOP="$(ls -A "$SB_LD")"
@@ -754,14 +662,12 @@ LD_SET="$(setup_run "$SB_LD" $'y\ny\n')"
 expect_eq "NOT-A-FILE: …nothing is made in the directory" "$LD_LS" "$(ls -A "$SB_LD/elsewhere")"
 expect_eq "NOT-A-FILE: …or beside it" "$LD_TOP" "$(ls -A "$SB_LD")"
 
-# A dangling link: refused, its target not created, the link left as it was.
 SB_DL="$(new_bare_home)"; ln -s ../nowhere.md "$SB_DL/.claude/CLAUDE.md"
 DL_SET="$(setup_run "$SB_DL" $'y\ny\n')"
 expect_eq "NOT-A-FILE: …its target is not created" "no" "$(path_exists "$SB_DL/nowhere.md")"
 expect_true "NOT-A-FILE: …and the link is still a link" test -L "$SB_DL/.claude/CLAUDE.md"
 DL_RM="$(remove_run "$SB_DL" y)"
 
-# The twin: a link to a regular file is followed, as before.
 SB_LF="$(new_bare_home)"; printf 'mine\n' > "$SB_LF/real.md"; ln -s ../real.md "$SB_LF/.claude/CLAUDE.md"
 setup_run "$SB_LF" $'y\n' >/dev/null 2>&1
 expect_eq "NOT-A-FILE: a link to a regular file is followed and written through (the twin)" "1" \
@@ -769,10 +675,7 @@ expect_eq "NOT-A-FILE: a link to a regular file is followed and written through 
 expect_true "NOT-A-FILE: …and stays a link" test -L "$SB_LF/.claude/CLAUDE.md"
 
 section "§T46-SHOWN: remove writes only the block its question showed (F5)"
-#
-# The fixture reads remove's output up to the question's `[y/N]`, copies <next>
-# over the file while the question waits, and only then answers. No sleep: the
-# question on screen is the signal.
+# Reads remove's output up to the question's `[y/N]`, copies <next> over the file, then answers; no sleep.
 
 remove_changed_at_question() {  # <home> <next file> <answer> [script]
   local home="$1" next="$2" answer="$3" script="${4:-$REMOVE_SH}" in out chunk pid
@@ -816,14 +719,7 @@ expect_same_bytes "SHOWN: the standalone door writes nothing over a changed bloc
 expect_contains "SHOWN: …and says so" "changed since it was shown" "$CS_OUT"
 
 section "§T51-NUL: a file holding a NUL byte is not text, and nothing reads it as the block alone"
-#
-# `/bin/bash` 3.2's `read` cuts a line at a NUL byte, so `<end marker>\0mine`
-# would read as the end marker alone, the file as "the unedited block and
-# nothing else", and remove would delete it with the user's `mine` in it.
-# Every row runs under `/bin/bash` explicitly AND under the bash on PATH. Every
-# run is under `env -i`, HOME, ZDOTDIR, CLAUDE_CONFIG_DIR and BIONIC_CLAUDE_HOME
-# in the sandbox, PATH the stub and the system directories. The NUL is made with
-# `printf '\000'`, never typed.
+# /bin/bash 3.2's `read` cuts a line at a NUL, so `<end marker>\0mine` would delete the user's `mine`: rows run under /bin/bash and the bash on PATH, under `env -i`.
 
 T51_BASHES="/bin/bash $(command -v bash)"
 t51_run() {  # <bash> <home> <script> [args...] — answers on stdin
@@ -832,12 +728,9 @@ t51_run() {  # <bash> <home> <script> [args...] — answers on stdin
     CLAUDE_CONFIG_DIR="$home/.claude" BIONIC_CLAUDE_HOME="$home/.claude" BIONIC_PLUGIN_ROOT="$PAYLOAD" \
     BIONIC_DOCTOR_PROBE_SECONDS=15 "$sh" "$@" 2>&1
 }
-# The fixture's bytes, read with a tool that sees a NUL under any bash.
 has_nul() {  # <file> -> yes|no
   if LC_ALL=C tr -d '\000' < "$1" | cmp -s - "$1"; then printf 'no'; else printf 'yes'; fi
 }
-# The unedited block alone, setup's own bytes, then the end line followed on the
-# same line by <tail> (a NUL and `mine`, or `mine` alone for the twin).
 plant_block_then() {  # <home> <tail printf format>
   local f="$1/.claude/CLAUDE.md"
   setup_run "$1" $'y\n' >/dev/null 2>&1
@@ -851,41 +744,32 @@ expect_eq "NUL: …and none in the block-alone twin" "no" "$(has_nul "$SB_NTW/.c
 
 for T51_SH in $T51_BASHES; do
   T51_TAG="${T51_SH}"
-  # remove --only, the payload door
   SB_N="$(new_bare_home)"; plant_block_then "$SB_N" '\000mine\n'; N_F="$SB_N/.claude/CLAUDE.md"; cp "$N_F" "$TMP/n-before"
   N_OUT="$(printf 'y\n' | t51_run "$T51_SH" "$SB_N" "$REMOVE_SH" --only "$ITEM")"
   expect_eq "NUL (${T51_TAG}): remove --only keeps the file" "yes" "$(path_exists "$N_F")"
   expect_same_bytes "NUL (${T51_TAG}): …byte-identical" "$TMP/n-before" "$N_F"
   expect_absent "NUL (${T51_TAG}): …and deletes nothing" "✓ deleted" "$N_OUT"
-  # the standalone door
   N_SA="$(printf 'y\n' | t51_run "$T51_SH" "$SB_N" "$TMP/standalone/remove.sh" --only "$ITEM")"
   expect_same_bytes "NUL (${T51_TAG}): the standalone door leaves it byte-identical" "$TMP/n-before" "$N_F"
-  # remove --all, over a page of its own: the pre-plugin skill copy `legacy-skill-copy`
-  # offers (tool rows are never on the page).
   mkdir -p "$SB_N/.claude/skills/canonical-sdlc"; printf -- '---\nname: canonical-sdlc\n---\n' > "$SB_N/.claude/skills/canonical-sdlc/SKILL.md"
   N_ALL="$(printf 'y\n' | t51_run "$T51_SH" "$SB_N" "$REMOVE_SH" --all)"
   expect_contains "NUL (${T51_TAG}): the --all page printed (the rows below are not vacuous)" "Do all of the above?" "$N_ALL"
   expect_eq "NUL (${T51_TAG}): remove --all keeps the file" "yes" "$(path_exists "$N_F")"
   expect_same_bytes "NUL (${T51_TAG}): …byte-identical" "$TMP/n-before" "$N_F"
   expect_absent "NUL (${T51_TAG}): …and deletes nothing" "✓ deleted ${N_F}" "$N_ALL"
-  # setup
   N_SET="$(printf 'y\ny\n' | t51_run "$T51_SH" "$SB_N" "$SETUP_SH" --only "$ITEM")"
   expect_same_bytes "NUL (${T51_TAG}): setup answered yes writes nothing into it" "$TMP/n-before" "$N_F"
   expect_contains "NUL (${T51_TAG}): …as a fault" "✗" "$(report_row "$N_SET" "working principles")"
-  # doctor
   N_DOC="$(t51_run "$T51_SH" "$SB_N" "$DOCTOR_SH" </dev/null)"
   N_ROW="$(report_row "$N_DOC" "$DOCTOR_ROW_LABEL")"
   expect_contains "NUL (${T51_TAG}): doctor's row says not text" "not text" "$N_ROW"
   expect_absent "NUL (${T51_TAG}): …and routes to no setup run" "/bionic:setup" "$N_ROW"
-  # The twin: the same shape with no NUL, under the same bash, is deleted as today.
   SB_NW="$(new_bare_home)"; setup_run "$SB_NW" $'y\n' >/dev/null 2>&1
   NW_OUT="$(printf 'y\n' | t51_run "$T51_SH" "$SB_NW" "$REMOVE_SH" --only "$ITEM")"
   expect_eq "NUL (${T51_TAG}): the block alone with no NUL is deleted as before (the twin)" "no" \
     "$(path_exists "$SB_NW/.claude/CLAUDE.md")"
   expect_contains "NUL (${T51_TAG}): …and says so" "✓ deleted" "$NW_OUT"
-  # A NUL anywhere else: the first byte; inside the user's text far from the block.
   for N_WHERE in first-byte user-text; do
-    # The block first, setup's own bytes; then the NUL, so no writer ever saw it.
     SB_NE="$(new_home)"; NE_F="$SB_NE/.claude/CLAUDE.md"
     setup_run "$SB_NE" $'y\n' >/dev/null 2>&1
     case "$N_WHERE" in
@@ -903,9 +787,7 @@ done
 
 section "§T51-COPIES: the copies kept by name are their originals', body for body"
 
-# The body of a top-level function: every line after its `name() {` line up to
-# the first line that is `}` alone. The signature line is left out, because its
-# trailing comment names the copy.
+# fn_body <file> <name>: the lines after `name() {` up to the first `}` alone.
 fn_body() {  # <file> <name>
   local line inside=0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -930,7 +812,6 @@ sed 's/a directory/a folder/' "$REMOVE_SH" > "$TMP/remove-mutant.sh"
 expect_true "COPIES: the mutant copy still parses" bash -n "$TMP/remove-mutant.sh"
 expect_ne "COPIES: …and its _rm_regular no longer matches (the pin can go red)" \
   "$LIB_REG" "$(fn_body "$TMP/remove-mutant.sh" _rm_regular)"
-# The _rm_marker_faults pin gets its own mutant.
 sed 's/a second block (the first/a second marker block (the first/' "$REMOVE_SH" > "$TMP/remove-mutant-chk.sh"
 expect_true "COPIES: the faults mutant still parses" bash -n "$TMP/remove-mutant-chk.sh"
 expect_ne "COPIES: …and its _rm_marker_faults no longer matches (the pin can go red)" \
@@ -943,8 +824,6 @@ sed 's/"\$n" -lt 40/"$n" -lt 41/' "$REMOVE_SH" > "$TMP/remove-mutant-lnk.sh"
 expect_true "COPIES: the resolver mutant still parses" bash -n "$TMP/remove-mutant-lnk.sh"
 expect_ne "COPIES: …and its bionic_link_target no longer matches (the pin can go red)" \
   "$LIB_LNK" "$(fn_body "$TMP/remove-mutant-lnk.sh" bionic_link_target)"
-# The NUL test, the one line both copies refuse a NUL byte with, held to the
-# library's line by itself, so a mutant on that line alone moves it.
 nul_line() {  # <body> — the line of a body that tests for a NUL byte
   local line
   while IFS= read -r line; do case "$line" in *"tr -d '\\000'"*) printf '%s' "$line"; return 0 ;; esac; done <<< "$1"
@@ -957,9 +836,7 @@ expect_true "COPIES: the NUL mutant still parses" bash -n "$TMP/remove-mutant-nu
 expect_ne "COPIES: …and its NUL test no longer matches (the pin can go red)" \
   "$LIB_NUL" "$(nul_line "$(fn_body "$TMP/remove-mutant-nul.sh" _rm_regular)")"
 
-# THE REST OF THE REMOVER'S COPIES. It runs curl-fetched with no lib/ beside it, so each of these stays a copy of the
-# library function of the same name. One loop holds each body equal to its original's; the list is each name and the
-# library that owns it.
+# The remover's other copies run curl-fetched with no lib/ beside them: one loop holds each body equal to the library's.
 COPY_LIST="rc_default env.sh
 rc_earlier env.sh
 bionic_rc_line_bare detect.sh
@@ -993,7 +870,6 @@ expect_true "COPIES: the loop's mutant still parses" bash -n "$TMP/remove-mutant
 expect_nonempty "COPIES: …its copy of bionic_rc_try reads out" "$(fn_body "$TMP/remove-mutant-loop.sh" bionic_rc_try)"
 expect_ne "COPIES: …and bionic_rc_try no longer matches markers.sh's (the loop can go red)" \
   "$(fn_body "${PAYLOAD}/scripts/lib/markers.sh" bionic_rc_try)" "$(fn_body "$TMP/remove-mutant-loop.sh" bionic_rc_try)"
-# The mode reader has another name in the library.
 LIB_MODE="$(fn_body "$MARKERS_SH" _markers_file_mode)"
 expect_nonempty "COPIES: _markers_file_mode's body reads out of markers.sh" "$LIB_MODE"
 expect_eq "COPIES: remove.sh's _rm_mode_of is markers.sh's _markers_file_mode" "$LIB_MODE" "$(fn_body "$REMOVE_SH" _rm_mode_of)"
@@ -1002,9 +878,7 @@ expect_true "COPIES: the mode mutant still parses" bash -n "$TMP/remove-mutant-m
 expect_ne "COPIES: …and its _rm_mode_of no longer matches (the pin can go red)" \
   "$LIB_MODE" "$(fn_body "$TMP/remove-mutant-mode.sh" _rm_mode_of)"
 
-# THE SESSION START'S KILL-TREE PAIR. The hook wants only the libraries its report reads, so it keeps its own pair of
-# the detect library's bounded-kill functions under another prefix. The code is held equal with comment lines left
-# out, since the two files wrap their comments apart, and with the one callee name mapped.
+# The hook keeps its own pair of detect's bounded-kill functions, held equal with comments left out and the one callee name mapped.
 SESSION_START_SH="${BIONIC_HOOKS_DIR}/session-start.sh"
 code_of() { printf '%s\n' "$1" | /usr/bin/grep -v '^[[:space:]]*#' || true; }
 expect_nonempty "COPIES: session-start's ss_bound_kill_tree reads out" "$(fn_body "$SESSION_START_SH" ss_bound_kill_tree)"

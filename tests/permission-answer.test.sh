@@ -1,49 +1,11 @@
 #!/bin/bash
-# tests/permission-answer.test.sh — hooks/permission-answer.sh, THE CARRIER.
-#
-# WHAT IT OWNS. The one hook that answers the platform's permission question for an engaged
-# run. It is registered on PermissionRequest only, collects the facts (who asked, which
-# class, which roots, what the action writes and deletes), hands them to the grant
-# (payload/scripts/lib/grant.sh) and prints ONE decision object, allow or deny. Every answer
-# leaves one line in the answer log beside the audit log; a reserved denial leaves one gate
-# line for the lead.
-#
-# THE FAIL DIRECTION IS THE POINT, and it is the one hook whose direction differs from the
-# fleet's. Before engagement is known it is silent (the stock dialog shows, bionic claims no
-# authority it cannot establish). Once the session is known to be engaged and the switch is
-# on, every exit that has not printed a decision prints a DENY naming the failure: never an
-# allow, never empty stdout. §A5 drives the faults and the trap itself.
-#
-# One section per Eval-design row of the spec that names this suite (§A1, §A2, §A4–§A12),
-# each built to go red on the planted defect its matrix block names under `fails-when:`; then
-# §A13–§A16, the brief's additions (main= for every class, allow paths end to end, the gate
-# line, the size bound); §A17–§A22, T17's (a credential store refused by the place a path
-# reaches, a reader's report bounded by what the lead holds, no delete of a workspace root, the
-# bound on targets, on and off read alike by the hook and the doctor, and reads end to end);
-# §A23, T20's (an answer only in bypass and auto mode, silence in every other).
-# §A8 and §A9 read EVERY decision the suite collected, so they run last but one.
-#
-# HERMETIC. Every project is a fixture under one mktemp sandbox: a git repository on the
-# run's working branch, a `.bionic` tree with a plan, an engagement marker, a roster and a
-# workspace file built by the production writers' shapes. HOME is a scratch directory inside
-# the sandbox, so the answer log (which lives under $HOME/.claude/logs, beside the audit log)
-# lands in the sandbox and nowhere else. No network, no real `claude`. The hook is the real
-# file, fed a JSON payload on stdin, exactly as the harness delivers it.
-#
-# FIXTURE FIDELITY (per .claude/rules/test-harness.md). The payload is the shape the live
-# check measured (record/wave-25-never-paused/verify-first-permission-hook.md E2, E3, E7):
-# session_id, transcript_path, cwd, scratchpad_dir, permission_mode, hook_event_name,
-# tool_name, tool_input, permission_suggestions, plus agent_id and agent_type for an agent.
-# The session id is the LEAD's for every asker (measured). Roster rows come from the
-# production writer (`roster_row` through tests/lib/roster-row.sh); workspace lines are the
-# T1 interface shape, written by hand, and the trees they name are real linked worktrees of
-# the fixture project (the reader counts nothing else, T18).
-#
-# ANTI-VACUITY (per .claude/rules/test-harness.md). Every silence (§A4, §A10, §A11, §A5.h, §A23) sits
-# beside an answer on the same fixture; every deny section carries an allow on the same facts;
-# §A8 and §A9 prove their key extractor on a planted object before reading an absence; the
-# trap rows (§A5.g) anchor the plant and run the unmutated copy as their control.
-#
+# tests/permission-answer.test.sh — hooks/permission-answer.sh, the carrier.
+# Owns: the one hook answering the platform's permission question for an engaged run, through payload/scripts/lib/grant.sh.
+# Fail direction: silent before engagement is known; once engaged and on, every exit without a decision prints a DENY, never an allow or empty stdout (§A5).
+# One section per Eval-design row naming this suite, each red on the planted defect its matrix block names under `fails-when:`; §A8 and §A9 read every decision the suite collected, so run last but one.
+# Hermetic: one mktemp sandbox, HOME a scratch directory; the hook is the real file fed JSON on stdin.
+# Roster rows come from `roster_row` (tests/lib/roster-row.sh); workspace lines are by hand and name real linked worktrees.
+# Anti-vacuity: every silence sits beside an answer, every deny beside an allow, on the same fixture; §A8 and §A9 prove their extractor on a planted object first.
 # Usage: bash tests/permission-answer.test.sh
 
 set -uo pipefail
@@ -68,17 +30,9 @@ PLAN_BASE="wave-99-fx"
 TAB=$'\t'
 NL=$'\n'
 
-# Every stdout the hook printed in the whole suite, one per drive, for §A8 and §A9.
 ALL_OUT="$SANDBOX/all-answers.txt"
 : > "$ALL_OUT"
 
-# fixture builders
-
-# make_project <name> <bound|none> -> the project dir. A git repo whose main checkout holds the
-# run's working branch, so `worktree_checkout_of` answers with the main root (the A13 shape: a
-# lead whose checkout IS the main root). The plan is OPEN, and the engagement marker either
-# binds it (`bound`) or says `plan=none` (`none`, the AC-2.5 shape: an unbound session in a
-# root whose newest open plan is somebody's).
 make_project() {
   local name="$1" mode="$2" dir plan
   dir="$SANDBOX/$name"
@@ -88,8 +42,6 @@ make_project() {
   git -C "$dir" init -q 2>/dev/null
   git -C "$dir" checkout -q -b "$BRANCH" 2>/dev/null
   git -C "$dir" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
-  # The two trees the sections name are LINKED WORKTREES of the project, as `create` makes
-  # them: a recorded path counts only when git lists it as one.
   git -C "$dir" worktree add -q -b wt/25-T1 "$dir/.worktrees/25-T1" HEAD >/dev/null 2>&1
   git -C "$dir" worktree add -q -b wt/25-T9 "$dir/.worktrees/25-T9" HEAD >/dev/null 2>&1
   plan="$dir/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md"
@@ -129,7 +81,7 @@ add_roster_row() {
     subagent_type="$4" deliverable="$5" >> "$f"
 }
 
-# add_workspace <project> <name> <tree> — the T1 interface line, verbatim.
+# add_workspace <project> <name> <tree>
 add_workspace() {
   printf 'workspace/v1|session=%s|name=%s|path=%s|branch=wt/%s|base=abc1234|plan=none|at=2026-10-03T23:00:00Z\n' \
     "$SID" "$2" "$3" "$2" >> "$1/.bionic/tmp/workspaces-$SID.state"
@@ -150,9 +102,7 @@ payload() {
 bash_ti() { jq -n --arg c "$1" '{command:$c, description:"a fixture command"}'; }
 file_ti() { jq -n --arg p "$1" '{file_path:$p, content:"x"}'; }
 
-# drive <project> <payload> [env…] -> OUT RC ERR; the hook runs with cwd = <project>,
-# CLAUDE_PROJECT_DIR = <project> (the platform sets it for every hook command, so the root is
-# the project's whatever the asker's own cwd is) and the scratch HOME.
+# drive <project> <payload> [env…] -> OUT RC ERR
 OUT=""; RC=0; ERR=""
 drive() {
   local proj="$1" pl="$2"; shift 2
@@ -165,13 +115,10 @@ drive() {
   return 0
 }
 
-# Readers of one answer. n_obj counts JSON values on stdout; behavior and message read the
-# decision. A stdout that is not JSON reads as `bad`.
 n_obj() { printf '%s' "$1" | jq -s 'length' 2>/dev/null || printf 'bad'; }
 behavior() { printf '%s' "$1" | jq -r '.hookSpecificOutput.decision.behavior // "none"' 2>/dev/null || printf 'bad'; }
 message() { printf '%s' "$1" | jq -r '.hookSpecificOutput.decision.message // ""' 2>/dev/null; }
 
-# The answer log for a project: beside the audit log, read from the lib that names that one.
 log_of() {
   local a
   a="$(HOME="$HOME_FX" bash -c '. "$1/root.sh" >/dev/null 2>&1; audit_path "$2"' _ "$LIBDIR" "$1")"
@@ -180,7 +127,6 @@ log_of() {
 log_lines() { local f; f="$(log_of "$1")"; if [ -f "$f" ]; then wc -l < "$f" | tr -d ' '; else printf 0; fi; }
 gate_of() { printf '%s/.bionic/tmp/gate-%s.state' "$1" "$SID"; }
 
-# Recorded for the report, not used as a knob: these suites carry no width setting.
 if [ -r "$LIBDIR/resources.sh" ]; then
   _pl="$(bash -c '. "$1" >/dev/null 2>&1 && pressure_level 8' _ "$LIBDIR/resources.sh" 2>/dev/null)" || _pl=""
   echo "pressure at suite start: ${_pl:-unread}"
@@ -195,7 +141,6 @@ add_roster_row "$A2P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor 
 add_roster_row "$A2P" w99-R9 af32d07b37c07888c general-purpose "$A2R"
 add_workspace "$A2P" w99-T1 "$A2T"
 
-# The teammate (a writer: its name has a recorded tree).
 drive "$A2P" "$(payload "$A2P" Bash "$(bash_ti "touch $SANDBOX/elsewhere.txt")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2T")"
 expect_eq "A2.1 teammate outside its tree: one decision" "1" "$(n_obj "$OUT")"
 expect_eq "A2.2 …a deny" "deny" "$(behavior "$OUT")"
@@ -203,13 +148,10 @@ expect_contains "A2.3 …naming the teammate's own recorded tree" "$A2T" "$(mess
 expect_contains "A2.3b …as a writer's grant, not the lead's" "This writer may write under" "$(message "$OUT")"
 drive "$A2P" "$(payload "$A2P" Bash "$(bash_ti "touch $A2T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2T")"
 expect_eq "A2.4 teammate inside its tree: allow" "allow" "$(behavior "$OUT")"
-# The lead on the same fixture is not the teammate: its checkout is the main root, so the
-# lead's answer to the same outside target names the checkout, not the teammate's tree alone.
 drive "$A2P" "$(payload "$A2P" Bash "$(bash_ti "touch $SANDBOX/elsewhere.txt")")"
 expect_contains "A2.5 the lead's answer on the same fixture names the lead's checkout" "$A2P" "$(message "$OUT")"
 expect_contains "A2.6 …and calls the asker the lead" "lead" "$(message "$OUT")"
 
-# The subagent (a reader: no recorded tree; its declared report is its workspace).
 drive "$A2P" "$(payload "$A2P" Bash "$(bash_ti "touch $A2P/src/b.txt")" af32d07b37c07888c general-purpose)"
 expect_eq "A2.7 subagent outside its workspace: one decision" "1" "$(n_obj "$OUT")"
 expect_eq "A2.8 …a deny" "deny" "$(behavior "$OUT")"
@@ -220,8 +162,6 @@ expect_eq "A2.11 subagent writing its declared report: allow" "allow" "$(behavio
 drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$A2T/x.txt")" af32d07b37c07888c general-purpose)"
 expect_eq "A2.12 subagent writing into the teammate's tree: deny" "deny" "$(behavior "$OUT")"
 
-# The unnamed subagent: dispatched without a name, so its roster row's name= is empty (the
-# shape the live walk rehearsal recorded). Not a fault: a reader, labelled by its agent id.
 A2UID=a30eccfe52f18bc99
 A2UR="$(record_of "$A2P")/w3-unnamed.md"
 add_roster_row "$A2P" "" "$A2UID" general-purpose "$A2UR"
@@ -241,18 +181,12 @@ drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$A2UR")" "$A2UID" general-purpo
 expect_eq "A2.19 unnamed subagent writing its declared report: allow" "allow" "$(behavior "$OUT")"
 drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$A2T/x.txt")" "$A2UID" general-purpose)"
 expect_eq "A2.20 unnamed subagent writing into the teammate's tree: deny" "deny" "$(behavior "$OUT")"
-# The control: an agent id the roster has no row for is still the failure.
 drive "$A2P" "$(payload "$A2P" Bash "$(bash_ti "touch $A2P/src/d.txt")" a00000000000000000 general-purpose)"
 expect_eq "A2.21 an agent id with no roster row: one decision" "1" "$(n_obj "$OUT")"
 expect_eq "A2.22 …a deny" "deny" "$(behavior "$OUT")"
 
 section "§A2b a forged workspace line never widens a grant: only a tree git lists counts (wave-25 T18, critic C1)"
-#
-# The record lives in .bionic/tmp, and a script the hook never sees can append to it (N7). A
-# line naming the main checkout, or its parent, after the writer's true line made the reader
-# answer the forged path and the hook grant the writer the hook libraries themselves. Driven
-# through the hook, for the writer's own root and for the lead's tree roots, each deny beside
-# the allow the true tree still gets.
+# A forged line in .bionic/tmp naming the main checkout or its parent after the true one must not widen the grant; each deny sits beside the allow the true tree still gets.
 
 A2BP="$(make_project a2b bound)"
 A2BT="$A2BP/.worktrees/25-T1"
@@ -263,7 +197,6 @@ expect_contains "A2b.0 fixture: the writer's tree is one git lists" "worktree $A
 drive "$A2BP" "$(payload "$A2BP" Write "$(file_ti "$A2BP/hooks/x.sh")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2BT")"
 expect_eq "A2b.0b control: before any forged line, the writer may not write the main checkout's hooks" "deny" "$(behavior "$OUT")"
 
-# A line naming the main checkout, appended after the true one.
 add_workspace "$A2BP" w99-T1 "$A2BP"
 drive "$A2BP" "$(payload "$A2BP" Write "$(file_ti "$A2BP/hooks/x.sh")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2BT")"
 expect_eq "A2b.1 forged path=<main>: a writer's Write to <main>/hooks/x.sh is denied" "deny" "$(behavior "$OUT")"
@@ -273,7 +206,6 @@ expect_eq "A2b.3 forged path=<main>: a writer's delete of <main>/hooks is denied
 drive "$A2BP" "$(payload "$A2BP" Write "$(file_ti "$A2BT/inside.txt")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2BT")"
 expect_eq "A2b.4 paired positive: a write inside the writer's true tree is still allowed" "allow" "$(behavior "$OUT")"
 
-# A line naming the parent of the main checkout, appended after both.
 add_workspace "$A2BP" w99-T1 "${A2BP%/*}"
 drive "$A2BP" "$(payload "$A2BP" Write "$(file_ti "$A2BP/hooks/x.sh")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2BT")"
 expect_eq "A2b.5 forged path=<parent of main>: the Write to <main>/hooks/x.sh is denied" "deny" "$(behavior "$OUT")"
@@ -282,8 +214,6 @@ expect_eq "A2b.6 …and so is a write beside the project" "deny" "$(behavior "$O
 drive "$A2BP" "$(payload "$A2BP" Bash "$(bash_ti "touch $A2BT/inside2.txt")" aw99-T1-0974313b7a6b74f2 w99-T1 "$A2BT")"
 expect_eq "A2b.7 paired positive: the true tree is still the writer's" "allow" "$(behavior "$OUT")"
 
-# The rule is by place, not by a `.worktrees/` prefix: `create` accepts another parent
-# directory, and a writer whose tree git lists there keeps it.
 A2BT4="$A2BP/trees/25-T4"
 git -C "$A2BP" worktree add -q -b wt/25-T4 "$A2BT4" HEAD >/dev/null 2>&1
 add_roster_row "$A2BP" w99-T4 aw99-T4-1 bionic:senior-implementor "$(record_of "$A2BP")/T4.md"
@@ -291,8 +221,6 @@ add_workspace "$A2BP" w99-T4 "$A2BT4"
 drive "$A2BP" "$(payload "$A2BP" Write "$(file_ti "$A2BT4/inside.txt")" aw99-T4-1 w99-T4 "$A2BT4")"
 expect_eq "A2b.8 a writer whose tree git lists under <root>/trees writes inside it: allow" "allow" "$(behavior "$OUT")"
 
-# THE LEAD'S TREE ROOTS. The lead's checkout is a linked worktree holding the working branch,
-# so the main checkout is no root of its own; every recorded tree of the session is.
 A2LP="$(make_project a2l bound)"
 A2LW="$A2LP/.worktrees/25-wave"
 git -C "$A2LP" checkout -q -b side 2>/dev/null
@@ -323,7 +251,6 @@ for tool in AskUserQuestion ExitPlanMode; do
   expect_empty "A4.$tool.2 empty stdout" "$OUT"
 done
 expect_eq "A4.3 …and no answer line for either" "0" "$(log_lines "$A4P")"
-# The control on the same fixture: a tool that is not a human-input tool IS answered.
 drive "$A4P" "$(payload "$A4P" WebFetch '{"url":"https://example.invalid"}')"
 expect_eq "A4.4 control: an unreadable tool on the same fixture is answered (deny)" "deny" "$(behavior "$OUT")"
 
@@ -331,14 +258,11 @@ section "§A5 after engagement, a failure answers deny naming the fault: never a
 
 A5P="$(make_project a5 bound)"
 A5T="$A5P/.worktrees/25-T1"
-# (a) Input the hook cannot read, in an engaged project (engagement comes from the session
-#     id and the cwd, so it is established before the payload is parsed).
 drive "$A5P" '{"tool_name": "Bash", "tool_input": {"command": "ls"'
 expect_eq "A5.a1 malformed input: one decision" "1" "$(n_obj "$OUT")"
 expect_eq "A5.a2 …deny" "deny" "$(behavior "$OUT")"
 expect_contains "A5.a3 …naming the fault" "could not read the question" "$(message "$OUT")"
 
-# (b) An agent, and no roster at all for this session.
 A5L0="$(log_lines "$A5P")"
 drive "$A5P" "$(payload "$A5P" Bash "$(bash_ti "touch $A5T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 expect_eq "A5.b1 missing roster: deny" "deny" "$(behavior "$OUT")"
@@ -346,19 +270,15 @@ expect_contains "A5.b2 …naming the missing roster" "no roster" "$(message "$OU
 expect_eq "A5.b3 …and the failure is on the record" "$((A5L0 + 1))" "$(log_lines "$A5P")"
 expect_contains "A5.b4 …as a deny-fix line" "|deny-fix|" "$(tail -1 "$(log_of "$A5P")" 2>/dev/null)"
 
-# (c) A roster, but no row for this agent id.
 add_roster_row "$A5P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor "$(record_of "$A5P")/T1.md"
 drive "$A5P" "$(payload "$A5P" Bash "$(bash_ti "touch $A5T/a.txt")" aw99-stranger-1111 w99-X)"
 expect_eq "A5.c1 an agent id with no roster row: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A5.c2 …naming the id" "aw99-stranger-1111" "$(message "$OUT")"
 
-# The paired positive on the same fixture: once the workspace is recorded, the same agent's
-# same command is allowed — so the denials below are the faults', not the fixture's.
 add_workspace "$A5P" w99-T1 "$A5T"
 drive "$A5P" "$(payload "$A5P" Bash "$(bash_ti "touch $A5T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 expect_eq "A5.ctl the recorded writer inside its tree is allowed" "allow" "$(behavior "$OUT")"
 
-# (d) The workspace file cannot be read.
 WSF="$A5P/.bionic/tmp/workspaces-$SID.state"
 chmod 000 "$WSF"
 drive "$A5P" "$(payload "$A5P" Bash "$(bash_ti "touch $A5T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
@@ -366,7 +286,6 @@ chmod 644 "$WSF"
 expect_eq "A5.d1 unreadable workspace file: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A5.d2 …naming the workspace record" "workspace record" "$(message "$OUT")"
 
-# (e) The workspace file is a symlink (refused, never followed).
 mv "$WSF" "$SANDBOX/a5-workspaces-real"
 ln -s "$SANDBOX/a5-workspaces-real" "$WSF"
 drive "$A5P" "$(payload "$A5P" Bash "$(bash_ti "touch $A5T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
@@ -374,23 +293,17 @@ expect_eq "A5.e1 symlinked workspace file: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A5.e2 …naming the workspace record" "workspace record" "$(message "$OUT")"
 rm -f "$WSF"; mv "$SANDBOX/a5-workspaces-real" "$WSF"
 
-# (f) A failing decision: a file path carrying a newline is an effect the decision cannot
-#     take (grant_decide rc 2 on a malformed line).
 drive "$A5P" "$(payload "$A5P" Write "$(file_ti "$A5T/a${NL}b.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
 expect_eq "A5.f1 a failing decision: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A5.f2 …naming the decision" "decision" "$(message "$OUT")"
 
-# (f2) A question whose shape is not the tool's: a Bash call with no command string, a Read
-#      with no path. Nothing is read, so nothing is allowed.
 drive "$A5P" "$(payload "$A5P" Bash '{"command":["rm","-rf","/"]}')"
 expect_eq "A5.f3 a Bash question with no command string: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A5.f4 …saying it names no command" "names no command" "$(message "$OUT")"
 drive "$A5P" "$(payload "$A5P" Read '{}')"
 expect_eq "A5.f5 a Read with no path: deny" "deny" "$(behavior "$OUT")"
 
-# (g) THE TRAP ITSELF. A copy of the hook beside a copy of the library, with an unplanned
-#     exit planted right after the trap is armed, must still answer deny. The anchor proves
-#     the plant landed; the unmutated copy proves the copy answers at all.
+# (g) The trap itself: an unplanned exit planted after it is armed must still deny; the anchor proves the plant landed.
 MUT="$SANDBOX/mut"
 mkdir -p "$MUT/hooks" "$MUT/scripts/lib"
 cp "$LIBDIR"/*.sh "$MUT/scripts/lib/"
@@ -412,7 +325,6 @@ OUT="$(cd "$A5P" && printf '%s' "$(payload "$A5P" Bash "$(bash_ti "touch $A5P/sr
          CLAUDE_CODE_SESSION_ID="$SID" bash "$MUT/hooks/permission-answer.sh" 2>/dev/null)"
 expect_eq "A5.g3 control: the unmutated copy answers allow for the lead in its checkout" "allow" "$(behavior "$OUT")"
 
-# (h) BEFORE engagement a broken install is silent: the copy with no library anywhere.
 mkdir -p "$SANDBOX/broken/hooks"
 cp "$HOOK" "$SANDBOX/broken/hooks/permission-answer.sh" 2>/dev/null
 OUT="$(cd "$A5P" && printf '%s' "$(payload "$A5P" Bash "$(bash_ti "touch $A5P/src/a.txt")")" \
@@ -436,7 +348,6 @@ expect_eq "A6.3 a target in the newest open plan's record dir is denied" "deny" 
 expect_contains "A6.4 …and the message calls the asker this session" "This session" "$(message "$OUT")"
 drive "$A6P" "$(payload "$A6P" Write "$(file_ti "$A6P/src/x.txt")")"
 expect_eq "A6.5 …and the checkout too" "deny" "$(behavior "$OUT")"
-# The bound control: the same fixture, the marker binding the plan, the record target allows.
 printf 'plan=%s\n' "$A6P/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md" > "$A6P/.bionic/tmp/engaged-$SID.state"
 drive "$A6P" "$(payload "$A6P" Write "$(file_ti "$(record_of "$A6P")/x.md")")"
 expect_eq "A6.6 control: bound to that plan, the same record target allows" "allow" "$(behavior "$OUT")"
@@ -526,7 +437,6 @@ expect_eq "A12.14 nothing named for the log appears inside the project" "" \
 
 section "§A13 main= is passed for every class: the project's shared directories are no one's"
 
-# The lead's checkout IS the main root (the fixture's main checkout holds the working branch).
 A13P="$(make_project a13 bound)"
 drive "$A13P" "$(payload "$A13P" Bash "$(bash_ti "rm -f $A13P/src/x.txt")")"
 expect_eq "A13.lead.0 control: the lead deletes inside its checkout (the main root)" "allow" "$(behavior "$OUT")"
@@ -535,9 +445,6 @@ for t in "$A13P/.bionic/docs/notes.md" "$A13P/.worktrees/25-T9/f.txt" "$A13P/.gi
   expect_eq "A13.lead.1 the lead deleting ${t#"$A13P"/}: deny" "deny" "$(behavior "$OUT")"
   expect_contains "A13.lead.2 …because it is a shared directory of the project" "shared directories" "$(message "$OUT")"
 done
-# A writer with a recorded tree. (Until T18 this tree was the main root itself; a recorded
-# main checkout is no one's tree now, §A2b, so the writer's tree is a linked worktree and the
-# deny below still has to come from the shared-directory rule, which its reason names.)
 add_roster_row "$A13P" w99-W aw99-W-1 bionic:senior-implementor "$(record_of "$A13P")/W.md"
 add_workspace "$A13P" w99-W "$A13P/.worktrees/25-T1"
 drive "$A13P" "$(payload "$A13P" Bash "$(bash_ti "rm -f $A13P/.worktrees/25-T1/y.txt")" aw99-W-1 w99-W)"
@@ -545,14 +452,12 @@ expect_eq "A13.writer.0 control: the writer deletes inside its recorded tree" "a
 drive "$A13P" "$(payload "$A13P" Bash "$(bash_ti "rm -f $A13P/.git/config")" aw99-W-1 w99-W)"
 expect_eq "A13.writer.1 the writer deleting .git: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A13.writer.2 …because it is a shared directory" "shared directories" "$(message "$OUT")"
-# A reader whose declared report sits in the main root's .git.
 add_roster_row "$A13P" w99-RD aw99-RD-1 general-purpose "$A13P/.git/description"
 drive "$A13P" "$(payload "$A13P" Write "$(file_ti "$(scratch_of "$A13P")/r.md")" aw99-RD-1 general-purpose)"
 expect_eq "A13.reader.0 control: the reader writes its scratch" "allow" "$(behavior "$OUT")"
 drive "$A13P" "$(payload "$A13P" Write "$(file_ti "$A13P/.git/description")" aw99-RD-1 general-purpose)"
 expect_eq "A13.reader.1 the reader writing a report declared in .git: deny" "deny" "$(behavior "$OUT")"
 expect_contains "A13.reader.2 …because it is a shared directory" "shared directories" "$(message "$OUT")"
-# An unbound session whose scratch is the main root.
 A13U="$(make_project a13u none)"
 A13UPL="$(payload "$A13U" Write "$(file_ti "$A13U/notes.txt")" | jq --arg s "$A13U" '.scratchpad_dir = $s')"
 drive "$A13U" "$A13UPL"
@@ -611,7 +516,6 @@ drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "git push origin $BRANCH")" aw9
 expect_eq "A15.7 the same question again: still deny" "deny" "$(behavior "$OUT")"
 drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "git push origin $BRANCH")")"
 drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "touch $A15T/a.txt")" aw99-T1-0974313b7a6b74f2 w99-T1)"
-# A symlinked gate file is refused, never written through; the answer is still a denial.
 mv "$A15G" "$SANDBOX/a15-gate-real"
 ln -s "$SANDBOX/a15-gate-real" "$A15G"
 drive "$A15P" "$(payload "$A15P" Bash "$(bash_ti "gh pr create --fill")" aw99-T1-0974313b7a6b74f2 w99-T1)"
@@ -620,9 +524,7 @@ expect_eq "A15.11 symlinked gate file: still deny" "deny" "$(behavior "$OUT")"
 section "§A16 a command too large to read is denied, quickly"
 
 A16P="$(make_project a16 bound)"
-# Many lines, many pipes and a multibyte character on each line, read under a UTF-8 locale:
-# what the log line has to flatten, at a size where flattening the whole text under bash 3.2
-# (quadratic in characters) runs past the budget. The hook cuts the head first.
+# Flattening many multibyte lines under bash 3.2 is quadratic, so the hook cuts the head first.
 A16CMD="$(awk 'BEGIN { for (i = 0; i < 4000; i++) printf "echo %05d \342\200\224 | cat\n", i }')"
 A16PL="$(payload "$A16P" Bash "$(bash_ti "$A16CMD")")"
 TIMEFORMAT='%R'
@@ -638,9 +540,7 @@ expect_eq "A16.4 control: a long but readable command is read (allow)" "allow" "
 
 section "§A17 a credential store is refused through any path that reaches it"
 
-# The reserved table used to be asked about the path a file tool TYPED, so a Read through a
-# symlink into ~/.ssh was allowed (review B3a). The hook now asks about the resolved path as
-# well, and either spelling matching is a credentials denial.
+# A Read through a symlink into ~/.ssh is a credentials denial: the reserved table sees the resolved path too.
 A17P="$(make_project a17 bound)"
 A17T="$A17P/.worktrees/25-T1"
 add_roster_row "$A17P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor "$(record_of "$A17P")/T1.md"
@@ -680,10 +580,7 @@ done
 
 section "§A18 a read-only agent's report is a root only inside what the lead holds"
 
-# The roster's deliverable= became the reader's write root with no containment test, so a
-# report named under the main checkout's hooks/ or in another writer's tree was writable
-# (review S1). It now counts only when it is a file inside the run's record directory or the
-# session scratch; otherwise it contributes no root.
+# A deliverable= is a write root only inside the run's record directory or the session scratch.
 A18P="$(make_project a18 bound)"
 A18S="$(scratch_of "$A18P")"
 A18R="$(record_of "$A18P")"
@@ -711,7 +608,6 @@ a18 aw99-RE-1 "$A18P/src/rel.md"
 expect_eq "A18.7 a relative report outside the record: denied" "deny" "$(behavior "$OUT")"
 a18 aw99-RA-1 "$A18S/notes.md"
 expect_eq "A18.8 control: the same reader writing the scratch: allow" "allow" "$(behavior "$OUT")"
-# An unbound session has no record directory: a report there contributes no root.
 A18U="$(make_project a18u none)"
 add_roster_row "$A18U" w99-RU aw99-RU-1 general-purpose "$(record_of "$A18U")/RU.md"
 add_roster_row "$A18U" w99-RS aw99-RS-1 general-purpose "$(scratch_of "$A18U")/RS.md"
@@ -722,10 +618,6 @@ expect_eq "A18.10 unbound control: a report in the scratch: allow" "allow" "$(be
 
 section "§A20 a command with more targets than the hook reads is denied at once"
 
-# One fork per target ran a 2000-operand rm past the hook's 10 s registration (review S3),
-# and a killed hook leaves the stock dialog. The hook resolves in one process, and past a
-# fixed number of effects it answers with one `?` and a denial instead of resolving them.
-# The number is read from the hook, so the rows follow it.
 A20P="$(make_project a20 bound)"
 A20T="$A20P/.worktrees/25-T1"
 add_roster_row "$A20P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor "$(record_of "$A20P")/T1.md"
@@ -754,11 +646,7 @@ expect_eq "A20.6 …inside the registration (took ${A20_T3}s)" "yes" "$(awk -v t
 
 section "§A21 on and off are one reading: the hook and the doctor agree on one config"
 
-# The ownership table names this suite for on/off across the hook and the doctor (spec §3),
-# and each was tested alone (review S5). Here both read the SAME .bionic/config.yaml: the hook
-# is silent exactly when the doctor's row reads off. The doctor runs on a tool directory of
-# the fixture's (doctor-fleet.test.sh's pattern), so its run time is not this machine's
-# package roster.
+# The hook is silent exactly when the doctor's row reads off: both read the same .bionic/config.yaml; the doctor runs on a fixture tool directory.
 A21P="$(make_project a21 bound)"
 A21BIN="$SANDBOX/a21-bin"
 mkdir -p "$A21BIN" "$SANDBOX/a21-claude/plugins" "$SANDBOX/a21-claude/sessions"
@@ -803,11 +691,7 @@ done
 
 section "§A22 a read that reaches a credential store is refused, by the path it takes or the tree it walks"
 
-# Through the real hook and the real reader (wave-25 T16's `reads` mode): every file a pure
-# reader reads comes back as an R line and every directory it descends as an RR line, and
-# the hook asks the reserved table about each, typed and resolved, with the home directory as
-# a fact. A read is no effect on the roots, so the reserved
-# table is the only guard a read meets.
+# Through the real hook and reader (`reads` mode): each file read is an R line, each directory descended an RR line, and the reserved table (a read's only guard) is asked about each.
 A22P="$(make_project a22 bound)"
 A22T="$A22P/.worktrees/25-T1"
 add_roster_row "$A22P" w99-T1 aw99-T1-0974313b7a6b74f2 bionic:senior-implementor "$(record_of "$A22P")/T1.md"
@@ -844,7 +728,6 @@ expect_eq "A22.c3 control: a copy of an ordinary file within the tree: allow" "a
 a22 "find $A22T/src -name '*.txt'"
 expect_eq "A22.c4 control: a find rooted in the tree: allow" "allow" "$(behavior "$OUT")"
 
-# The words, called directly (lib/grant.sh): a failure names what failed, and a denial's message is the reason beside its fix.
 pw() { bash -c '. "$1"; shift; "$@"; printf "%s|%s|%s" "$GRANT_FAIL_REASON" "$GRANT_FAIL_MESSAGE" "$GRANT_DENY_MESSAGE"' _ "$LIBDIR/grant.sh" "$@"; }
 expect_eq "A23.a a failure key quotes its facts in the reason and the message" \
   "failure: the decision could not be made (grant_decide rc 3)|bionic could not answer this permission question, so it is denied: the decision could not be made (grant_decide rc 3). Tell the lead (the human, if you are the lead) what failed; /bionic:doctor checks the install.|" \

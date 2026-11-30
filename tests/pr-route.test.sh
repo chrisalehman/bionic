@@ -37,13 +37,7 @@
 #             the person's ask, leaves no tag made, and the close made again once the push can be delivers.
 #   §WALL    publish is the orchestrator's: the Bash wall reads it as one of the verbs a writer may not call.
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
-#
-# FIXTURE FIDELITY. Each case is a copy of one door fixture (tests/lib/door.sh): a real repository on its working branch
-# with its bound plan, the plan's header naming `integration-branch: main` as a planner writes it. The remote is a bare
-# repository holding main alone (tests/lib/rehearsal.sh `rh_remote`), the host the stand-in gh (`rh_host`), the only gh
-# on the PATH publish runs under. The release approval is the approval event the approve verb writes, planted through
-# its writer (lib/proof.sh `proof_approval_event`). Nothing here reaches a real remote or a real host.
-#
+# Fixture fidelity: each case copies one door fixture (tests/lib/door.sh) whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
 # Usage: bash tests/pr-route.test.sh
 
 set -uo pipefail
@@ -57,19 +51,15 @@ PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 PRR_URL1="https://example.invalid/pull/1"
 PRR_BASE="$(door_world "$WORLD_ROOT/base")"; PRR_BASE="${PRR_BASE% *}"
-# The planner's header names the integration branch; the door fixture's page leaves it out.
 awk 'NR == 1 { print; print "integration-branch: main"; next } { print }' "$PRR_BASE/$DOOR_PLAN_REL" > "$PRR_BASE/p.n" \
   && mv "$PRR_BASE/p.n" "$PRR_BASE/$DOOR_PLAN_REL"
-# The working branch carries one commit past main, the row's work, so a merge has something to merge.
 printf 'rehearsal_landed() { return 0; }\n' > "$PRR_BASE/payload/scripts/lib/said.sh" \
   && git -C "$PRR_BASE" add -A && git -C "$PRR_BASE" commit --quiet -m "the row's work"
 
-# The orchestrator's three written sections, as Step 8 has it write them before the publish.
 printf '## Summary\n\nThe fixture'"'"'s one change.\n\n## What changed\n\n- said.sh answers.\n\n## Upgrade notes\n\nNone.\n' \
   > "$PRR_BASE/.bionic/docs/record/wave-x/pr-summary.md"
 
-# prr_case <name> -> a copy of the fixture under WORLD_ROOT/<name>, its bare remote at <name>.git and its host in
-# <name>-host; sets R (the copy), B (the bare remote), HD (the host's directory), P (the plan), L (the run's log)
+# prr_case <name> -> a copy of the fixture under WORLD_ROOT/<name>; sets R, B (bare remote), HD (host dir), P (plan), L (run's log)
 prr_case() {
   R="$(door_copy "$PRR_BASE" "$WORLD_ROOT/$1")"; R="${R% *}"; B="$WORLD_ROOT/$1.git"; HD="$WORLD_ROOT/$1-host"
   P="$R/$DOOR_PLAN_REL"; L="$R/.bionic/docs/record/wave-x/run.log"
@@ -88,13 +78,11 @@ prr_remote_heads() { git -C "$B" for-each-ref --format='%(refname:short)' refs/h
 prr_gh_log() { cat "$HD/bin/gh.log" 2>/dev/null; }
 prr_pr_events() { /usr/bin/grep -c '|ev=published|part=pr|' "$L" 2>/dev/null | tr -d ' '; }
 prr_gh() { door_run "$R" env PATH="$RH_GHPATH" gh "$@"; }
-# prr_seen [--fetch] -> DOOR_OUT the merge's one reader's line, DOOR_RC its answer, on the stand-in's PATH
 prr_seen() {
   door_run "$R" env PATH="$RH_GHPATH" bash -c '. "$1/line.sh" && line_merge_seen "$2" "$3" ${4:-}' _ "$PRR_LIB" "$P" "$R" "${1:-}"
 }
 prr_main() { git -C "$R" rev-parse --verify -q refs/heads/main; }
 prr_origin() { git -C "$R" rev-parse --verify -q refs/remotes/origin/main; }
-# prr_close <check|run> -> close-out on the case, the stand-in its only gh and a home of the world's
 prr_close() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/$(basename "$R")-home" BIONIC_CLAUDE_HOME="$WORLD_ROOT/$(basename "$R")-home/.claude" \
     bash "$R/payload/scripts/close-out.sh" "$P" "$1"
@@ -102,16 +90,13 @@ prr_close() {
 prr_landed() { /usr/bin/grep -c '|ev=published|row=T3|' "$L" 2>/dev/null | tr -d ' '; }
 prr_ask() { bash "$PRR_READER" "$P" asks | /usr/bin/grep "|key=$1|"; }
 prr_seal() { bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$PRR_LIB" "$P"; }   # -> the seal's line for the case's run
-# prr_strays -> the pid of each live process whose command names a world of this suite and a regression run. The
-# pattern is handed through the environment and split in the program, so the reading's own awk never matches it.
+# prr_strays -> the pid of each live process naming a world of this suite and a regression run (the pattern goes through the environment, so the reading's own awk never matches it).
 prr_strays() {
   PRR_W="$WORLD_ROOT/" ps -axo pid=,command= \
     | PRR_W="$WORLD_ROOT/" awk -v me="$$" 'index($0, ENVIRON["PRR_W"]) && index($0, "regression" "-run") && $1 != me { print $1 }'
 }
 prr_tree() { local p; for p in "$@"; do printf '%s\n' "$p"; prr_tree $(pgrep -P "$p" 2>/dev/null); done; }   # <pid>... -> each, and all below it
-# prr_reap: what a world's tick started detached is ended before the world goes. The tick hands its whole run to
-# booked.sh, which outlives the pass and the suite; with its world removed under it, its wait at the gate never ends.
-# Each stray and everything below it is asked to end, and what still stands after five seconds is killed.
+# prr_reap ends what a world's tick started detached (booked.sh outlives the pass and the suite): each stray and all below it is asked to end, and what stands after five seconds is killed.
 prr_reap() {
   local pids p i=0
   pids="$(prr_tree $(prr_strays))"; [ -n "$pids" ] || return 0
@@ -120,7 +105,6 @@ prr_reap() {
   for p in $pids; do kill -0 "$p" 2>/dev/null && kill -9 "$p" 2>/dev/null; done
   return 0
 }
-# The suite's own trap, set after the world's, so it calls the world's cleanup itself once the strays are ended.
 trap 'prr_reap; ! declare -F _world_cleanup >/dev/null || _world_cleanup' EXIT
 
 section "§CONSENT: publish checks the release approval at the working head before any network"
@@ -145,8 +129,7 @@ expect_eq "CN-4 with the approval at an older head publish exits 1, refused, nam
 expect_eq "CN-5 …the bare remote holds main and no working branch, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
-# A release approval appended by hand, at the working head, in the shape the approve verb writes, after the run was
-# sealed: the approval reads as the person's, and only the seal tells it from theirs.
+# A release approval appended by hand after the run was sealed: only the seal tells it from the person's.
 prr_case consent-forged
 seal_fixture "$P" "$L"
 CN_SEAL0="$(prr_seal)"
@@ -164,8 +147,6 @@ expect_eq "CN-8 …the bare remote holds main and no working branch, the stand-i
 expect_eq "CN-9 …the change is the gate's ask seal:changed on the run's register, and the seal keeps it caught" \
   "yes|changed what=log how=added" "$(prr_ask seal:changed >/dev/null && echo yes)|$(prr_seal)"
 
-# The seal held by another writer past the wait, over the person's own approval at the head: a run not compared is
-# not judged, so nothing leaves.
 prr_case consent-busy
 CN_H="$(prr_head)"; prr_approve "$CN_H"
 CN_LOCK="$(cd "$R" && cd "$(git rev-parse --git-common-dir)" && pwd -P)/bionic-seal/.reap"
@@ -199,7 +180,6 @@ expect_contains "OP-4 the run's log holds the request as a published event of it
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 expect_eq "OP-5 the local integration branch points where it did before the route" "$OP_MAIN" \
   "$(git -C "$R" rev-parse --verify -q refs/heads/main)"
-# The second call meets an unreachable remote: a push or a call to the host would fail it.
 git -C "$R" remote set-url origin "$WORLD_ROOT/nowhere.git"
 prr_publish
 expect_eq "OP-6 at the same head again publish exits 0 and says nothing was made" "0|yes" \
@@ -253,7 +233,6 @@ expect_eq "BD-4 …Testing names the reader's green suites of 3 and its criteria
   "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -q '1 of 1 criteria discharged' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
-# A count the facts do not state, then an empty section: each refused before the push, nothing opened.
 prr_case body-wrong; BW_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_approve "$(prr_head)"
 printf '## Summary\n\nAll 137 of 137 suites green.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' > "$BW_S"
 prr_publish
@@ -396,8 +375,7 @@ section "§OPEN-ONLY: with the pull request open and unmerged, close-out holds a
 # fails-when: close-out's run exits 0, or the log gains a landing of the integrate row, while neither the working head
 # nor the host's merge commit is on the remote's integration branch; or check reads a merge the remote does not hold, or
 # misses one it does; or anything moves the local integration branch. No fetch is typed here: close-out makes its own.
-# FIXTURE FIDELITY: the door fixture carried to Step 8 by its log's step events, its plan gaining the integrate row a
-# planner writes (T3, step 8); the request is the publish verb's, the merge the stand-in host's.
+# The door fixture carried to Step 8, its plan gaining the integrate row.
 PRR_BASE8="$(door_copy "$PRR_BASE" "$WORLD_ROOT/base8")"; PRR_BASE8="${PRR_BASE8% *}"
 awk '{ print } /^\| T2 \|/ { print "| T3 | 8 | integrate | the pull request | T1, T2 | 10 | REQ-1 | — | — |" }' "$PRR_BASE8/$DOOR_PLAN_REL" > "$PRR_BASE8/p.n" \
   && mv "$PRR_BASE8/p.n" "$PRR_BASE8/$DOOR_PLAN_REL"
@@ -434,11 +412,7 @@ expect_eq "OO-6 closed unmerged: run holds naming it, lands nothing, and the per
 section "§GATE: step 8's gate asks the same reader of a landing it holds"
 # fails-when: at Step 8 a landing of the integrate row stands for a merge the remote does not hold and the gate owes
 # nothing, or it owes the merge once the remote holds it.
-# FIXTURE FIDELITY: §OPEN-ONLY's Step-8 fixture, given the facts the earlier steps owe at the working head (a passing
-# review of each question, the regression's proof, the walk waived) so the gate reaches Step 8's asks; the landing is
-# the line close-out writes, planted at the integration tip the request was opened against, as the arm that read no
-# merge used to write it. The gate is the case's own bash-walls.sh on a commit from the project, its owed lines read as
-# the gate prints them.
+# §OPEN-ONLY's Step-8 fixture with the earlier steps' facts held at the working head so the gate reaches Step 8's asks.
 prr_gate() {  # -> GATE_SAID: what the gate says of a commit from the case's project
   local in
   in="$(jq -n --arg s "$WORLD_SID" --arg c "$R" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "git commit -m x"}}')"
@@ -463,11 +437,7 @@ prr_gate
 expect_eq "GA-2 …once origin/main holds the merge the gate owes no merge, and still owes what close-out gives the step" "|yes" \
   "$(printf '%s\n' "$GATE_SAID" | /usr/bin/grep -o "Step 8's merge" | head -1)|$(printf '%s\n' "$GATE_SAID" | /usr/bin/grep -q "owed at 15: Step 8's cleanup" && echo yes)"
 
-# THE WATCHER'S PASS OVER A RUN WAITING ON ITS MERGE. The world is §OPEN-ONLY's Step-8 fixture as a run reaches it once
-# every row has landed: the session armed on an empty roster, the request published, and what the earlier steps owe held
-# at the working head (`prr_owed`), so the close itself has nothing left to refuse once the merge is there. The pass is
-# the shipped `session-poker.sh tick --watch`, run from the project with the stand-in its only gh and a home of the
-# world's; its codes are read from their one home, lib/patrol.sh. No fetch is typed in these sections: the pass makes it.
+# The watcher's pass over a run waiting on its merge: §OPEN-ONLY's Step-8 fixture, request published, earlier facts held (`prr_owed`); the pass is the shipped `session-poker.sh tick --watch`.
 prr_watch_rc() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && eval "printf %s \"\${$2:-}\""' _ "$PRR_LIB" "$1"; }
 PRR_QUIET="$(prr_watch_rc WATCH_RC_QUIET)"; PRR_WAKE="$(prr_watch_rc WATCH_RC_WAKE)"; PRR_REST="$(prr_watch_rc WATCH_RC_REST)"
 PRR_LINE_MAX="$(prr_watch_rc WATCH_LINE_MAX)"
@@ -496,8 +466,6 @@ prr_watch_world() {  # <name> [bare] -> §OPEN-ONLY's fixture armed and publishe
   prr_approve "$(prr_head)"; prr_publish
   [ "${2:-}" = bare ] || prr_owed
 }
-# prr_pass [<env assignment>...] -> PASS_OUT (the pass's stdout alone), PASS_RC: one watcher pass from the case's
-# project, the assignments in its environment
 prr_pass() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/$(basename "$R")-home" BIONIC_CLAUDE_HOME="$WORLD_ROOT/$(basename "$R")-home/.claude" "$@" \
     bash -c 'bash "$1" tick --watch 2>/dev/null; echo "rc=$?"' _ "$DOOR_POKER"
@@ -510,8 +478,6 @@ prr_side() {  # <name> -> one commit of someone else's on the bare remote's main
     && git -C "$c" push --quiet origin HEAD:main
 }
 prr_bare_main() { git -C "$B" rev-parse --verify -q refs/heads/main; }
-# prr_log_step -> the reader's step answer over the run's log alone, `n=<step> state=<state>`: the close moves the plan
-# into the archive
 prr_log_step() {
   bash -c '. "$1/reader.sh" || exit 9; f="$(cat "$2")"; reader_facts() { printf "%s\n" "$f"; }; reader_q_step - | /usr/bin/grep -E "^(n|state)=" | paste -sd" " -' \
     _ "$PRR_LIB" "$L" 2>/dev/null
@@ -534,7 +500,7 @@ prr_pass
 expect_eq "WT-2 someone else's change on the remote's main, the request still open: the next pass is quiet too" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
 expect_eq "WT-2b …and it fetched again: origin/main follows the remote's main" "$(prr_bare_main)" "$(prr_origin)"
 expect_eq "WT-3 …nothing is landed, and the run is still at step 8" "0|n=8 state=open" "$(prr_landed)|$(prr_log_step)"
-# The watcher itself, hooks/watch.sh, as the platform starts it, its day cut to a second: the request is still out.
+# The real hooks/watch.sh as the platform starts it, its day cut to a second: the request is still out.
 door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/wait-home" BIONIC_CLAUDE_HOME="$WORLD_ROOT/wait-home/.claude" BIONIC_WATCH_DEADLINE=1 \
   bash -c 'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\",\"hook_event_name\":\"Stop\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo "rc=$?"' \
   _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"
@@ -579,8 +545,7 @@ expect_eq "MG-5 …the line names the account close-out wrote, which says the ru
 
 prr_watch_world merge-held bare
 prr_gh pr merge "$PRR_URL1" --merge
-# The machine read as full for this pass, as it was each time a world's regression run was found outliving the
-# suite: the whole run this world's tick starts detached waits at the gate for room, and §STRAY meets it there.
+# The machine reads as full: the run this world's tick starts detached waits at the gate, and §STRAY meets it there.
 prr_pass BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1 BIONIC_PROBE_FREE_MB=81 \
   BIONIC_PROBE_BUSY_CORES=64 BIONIC_PROBE_BUSY_CORES_5M=64 BIONIC_PROBE_LOAD_1M=64 BIONIC_PROBE_SWAP_PCT=0
 expect_eq "MG-6 merged with the close's facts not held: the pass wakes, saying close-out held" "$PRR_WAKE|yes" \
@@ -595,13 +560,8 @@ section "§MERGE-OUT: with the merge seen and a close row's writer live, the pas
 # the run reads delivered, or close-out's account is written); that pass wakes nobody, or its wake names no row; the
 # next pass over the same facts wakes again; or, the writer gone, the close writes into the continuation the close
 # row's writer wrote.
-# FIXTURE FIDELITY: §MERGE's world, its plan gaining the close row a planner writes (T4, step 9, its Files the
-# continuation), dispatched as the run's log records a dispatch, and its writer a row of this session's roster under
-# this plan, launched a minute ago with four hours to run, as the dispatch wall writes it.
-# Every pass here reads a machine with room. The tick reads the machine's load, and with the five-minute load over the
-# gate's share it stands the newest live writer down for the load and takes its launch back: the pass then wakes on the
-# load, and the close, with the row's dispatch taken back, writes into the continuation. A whole run loads the machine
-# that far, so the real one would decide what this section checks.
+# §MERGE's world plus the close row, its writer a roster row launched a minute ago with four hours to run.
+# Every pass reads a machine with room: over the gate's share the tick stands the newest live writer down for load, which would decide what this section checks.
 MO_ROOM=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=16384 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_FREE_PCT=70 BIONIC_PROBE_FREE_MB=11468
   BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_SWAP_PCT=0)
 prr_watch_world mergeout
@@ -625,7 +585,6 @@ expect_eq "MO-2c …and the account the pass keeps names the row and its writer"
   "$(prr_close_out | /usr/bin/grep -q '^rows out: T4 ' && echo yes)|$(prr_close_out | /usr/bin/grep -q '^  T4: w-T4 open on roster ' && echo yes)"
 prr_pass "${MO_ROOM[@]}"
 expect_eq "MO-3 …the next pass over the same facts is quiet, and still lands nothing" "$PRR_QUIET||0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
-# The writer writes the continuation and leaves: the next pass closes the run, and the close writes none of that file.
 printf '# continuation — the close row'"'"'s\n' > "$R/.bionic/docs/record/wave-x/continuation.md"
 MO_CK="$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 : > "$R/.bionic/tmp/roster-$WORLD_SID.state"
@@ -643,8 +602,6 @@ section "§MERGE-LOOK: a pass over an unchanged run with the request open asks t
 # the roster, a pass over an unchanged run runs no tick, so what the tick's clock reads of the row is never read.
 # A file the tick writes in its first pass over a fresh state folder (the told file) that the token does not leave out keeps no
 # look at the first quiet pass, so the pass after it pays a whole tick again.
-# The watcher names the file its passes keep what they read in (BIONIC_WATCH_LOOK); the first passes settle it, as the
-# fetch of the first moves origin/main, which the tick reads.
 prr_look_pass() {  # <world file stem> <n> -> PASS_OUT PASS_RC, and the pass's counts in <stem>.count.<n>
   : > "$WORLD_ROOT/$1.count.$2"
   prr_pass BIONIC_WATCH_LOOK="$WORLD_ROOT/$1.look" BIONIC_COUNT="$WORLD_ROOT/$1.count.$2"
@@ -674,7 +631,6 @@ expect_contains "LK-2b …the log holds the integrate row's landing as merged, a
   "|ev=published|row=T3|commit=$LK_TIP|kind=close|by=close-out|why=merged|" "$(cat "$L")"
 expect_eq "LK-2c …and the run reads delivered" "n=9 state=delivered" "$(prr_log_step)"
 
-# AN INPUT THE TICK READS MOVES: the pass runs the tick, and a wake it owes is told.
 prr_watch_world lookgate
 prr_look_warm lookgate
 prr_look_pass lookgate 3
@@ -685,7 +641,6 @@ prr_look_pass lookgate 4
 expect_eq "LK-4 a request denied since the last pass: the pass runs the tick, and wakes with the gate's line" "$PRR_WAKE|yes|yes" \
   "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: GATE ' && echo yes)|$([ "$(prr_look_n lookgate 4 gate)" -gt 0 ] && echo yes)"
 
-# A REQUEST CLOSED UNMERGED: the pass that reads it tells the person, and the pass after it rests with no fetch.
 prr_watch_world lookclosed
 prr_look_warm lookclosed
 prr_gh pr close "$PRR_URL1"
@@ -697,8 +652,6 @@ prr_side lookclosed
 prr_look_pass lookclosed 4
 expect_eq "LK-6 …the next pass rests, the run waiting only on the person, and makes no fetch" "$PRR_REST|$LK_SEEN" "$PASS_RC|$(prr_origin)"
 
-# A WRITER OUT: the tick reads its row against the clock (quiet past its cadence, past its duration, gone), which no file
-# moving says, so with a row on the roster every pass runs the tick, the request open and nothing else moving.
 prr_watch_world lookrow
 LK_AT="$(t=$(( $(date +%s) - 60 )); date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ)"
 roster_row_fixture session="$WORLD_SID" name=busy agent_id=abusy-1111111111111111 launched_at="$LK_AT" duration="4 hours" \
@@ -708,10 +661,6 @@ prr_look_pass lookrow 3
 expect_eq "LK-7 a writer out on the roster: three quiet passes over the unchanged run, and the third still judges (its tick ran)" \
   "$PRR_QUIET $PRR_QUIET $PRR_QUIET|yes" "$LK_R1 $LK_R2 $PASS_RC|$([ "$(prr_look_n lookrow 3 gate)" -gt 0 ] && echo yes)"
 
-# A FRESH STATE FOLDER: the tick writes state files of its own in its first pass, the told file among them when the log
-# holds a red the branch carries; none of them is a change from outside, so the first quiet pass over the open request
-# keeps its look and the pass after it asks the host alone. The fetch is made first, as the fetch of the first pass moves
-# origin/main, which the tick reads.
 prr_watch_world lookfresh
 git -C "$R" fetch --quiet origin
 printf 'run/v1|ev=standing|head=%s|suite=a.test.sh|lines=3|log=/rec/line/T1-a-%s.log|at=2026-10-06T10:00:00Z\n' \
@@ -726,12 +675,10 @@ expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its
 prr_look_pass lookfresh 2
 expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is quiet, and judges nothing, runs no status pass and no facts answer" \
   "$PRR_QUIET|0 0 0" "$PASS_RC|$(prr_look_n lookfresh 2 gate) $(prr_look_n lookfresh 2 status) $(prr_look_n lookfresh 2 facts)"
-# A red planted by hand after the seal is a change the seal does not cover, so the run's seal holds the close.
 printf 'run/v1|ev=standing|head=%s|suite=b.test.sh|lines=2|log=/rec/line/T1-b-%s.log|at=2026-10-06T11:00:00Z\n' \
   "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
-# The merge is read all the same, and the wake says the close is held.
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
   "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - close-out held' && echo yes)"
 
@@ -740,8 +687,7 @@ section "§TAG: the close tags the merge once the release is approved, and never
 # merge's; makes a tag with no release approval in the log, no release named, or the merge not seen; moves a tag that
 # stands elsewhere, here or on the remote, or says nothing of it; a refused push leaves a tag made, the run closed, or no
 # ask open; or the close made again after the push can be made does not tag and deliver.
-# FIXTURE FIDELITY: §MERGE's world, the stand-in host merging into the bare remote, the tag the one `v` plus the
-# release the plan's header names; the refused push a pre-receive hook on the bare remote, as a host's protected tags.
+# §MERGE's world, the tag `v` plus the release the plan's header names; the refused push is a pre-receive hook on the bare remote.
 TG_TAG="v${DOOR_VERSION}"
 prr_tag_there() { git -C "$B" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 2>/dev/null; }
 prr_tag_here() { git -C "$R" rev-parse --verify -q "refs/tags/$TG_TAG^{commit}" 2>/dev/null; }
@@ -791,7 +737,6 @@ prr_tag "$TG_A"
 expect_eq "TG-8 a push the remote refuses: the answer is failed, naming the push, and no tag stands here or there" "failed|2|yes||" \
   "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -q 'push of .* failed: .*tags are protected' && echo yes)|$(prr_tag_here)|$(prr_tag_there)"
 
-# The close, driven by the pass that sees the merge.
 prr_watch_world tag
 prr_pass
 expect_eq "TG-9 AC-21.2 the request open, the merge not seen: the pass is quiet and no tag is made, here or there" "$PRR_QUIET||" \
@@ -811,8 +756,7 @@ git -C "$R" push --quiet origin "$(prr_head):refs/tags/$TG_TAG"; TG_OLD="$(prr_h
 prr_gh pr merge 1 --squash
 prr_pass
 TG_TIP="$(prr_bare_main)"
-# The close's own fetch follows a tag that points into what it downloads, so the project may hold the remote's tag too;
-# what must hold is that neither stands at the merge commit.
+# The close's own fetch follows a tag into what it downloads, so the project may hold the remote's tag; neither may stand at the merge commit.
 expect_eq "TG-11 AC-21.2 a tag of the name stands elsewhere on the remote: the run is closed, the tag left where it was and none made at the merge" \
   "n=9 state=delivered|$TG_OLD|yes" \
   "$(prr_log_step)|$(prr_tag_there)|$([ "$(prr_tag_here)" != "$TG_TIP" ] && echo yes)"
