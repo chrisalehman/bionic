@@ -1402,7 +1402,7 @@ epic_row_missing() {
 }
 # co_epic_branch -> the integration branch, or a parked run's working branch
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
-# co_shipped_sha [branch] -> the short commit this close shipped: the merge it read, else the branch's own head (the epic branch when none is named).
+# co_shipped_sha [branch] -> the merge this close read, else <branch>'s head (the epic branch's), short.
 co_shipped_sha() { git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-${1:-$(co_epic_branch)}}" 2>/dev/null; }
 
 epic_row() {
@@ -1410,7 +1410,7 @@ epic_row() {
   spec="$(plan_frontmatter_get "$PLAN" "spec")"
   spec="${spec##*/}"
   [ -n "$spec" ] || spec="$WAVE_SLUG.spec.md"
-  # The SHA is the merge this close read, else the epic branch's head; the version cell is `release:` or `—`. A missing source refuses before any act.
+  # The SHA is the merge read, else the epic branch's head; the version cell `release:` or `—`; a missing source refuses before any act.
   missing="$(epic_row_missing)"
   [ -z "$missing" ] || _co_refuse "$missing"
   sha="$(co_shipped_sha)"

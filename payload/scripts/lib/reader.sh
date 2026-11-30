@@ -59,7 +59,7 @@ reader_record() {  # <plan> -> its record directory; 2 no run's plan; above 2 th
   _reader_slug "$dir" "$name"; up="${dir%/*}"
   case "${up##*/}" in plans|incidents) dir="$up" ;;
     *) case "${dir##*/}" in plans|incidents) ;; *) return 2 ;; esac ;; esac
-  # An archived plan's record stays in the project the archive's origin file names; archive_run never moves it.
+  # An archived plan's record stays where its origin file points.
   case "$dir" in */.bionic/*)
     [ -f "${dir%/.bionic/*}/origin" ] && IFS= read -r up < "${dir%/.bionic/*}/origin" && [ -n "$up" ] && bionic_need roots.sh docs_root \
       && { printf '%s/record/%s\n' "$(docs_root "$up")" "$READER_SLUG"; return 0; } ;;
@@ -67,8 +67,7 @@ reader_record() {  # <plan> -> its record directory; 2 no run's plan; above 2 th
   printf '%s/record/%s\n' "${dir%/*}" "$READER_SLUG"
 }
 
-# _reader_lost <plan> -> 0 when the run's log is lost: its record folder holds a file and no run.log, or the plan is
-# archived and has none. A plan just written has no folder, or an empty one, and is not lost.
+# _reader_lost <plan> -> 0 when its record holds a file and no run.log, or it is archived and has none.
 _reader_lost() {
   local rec f
   rec="$(reader_record "$1")" || return 1
