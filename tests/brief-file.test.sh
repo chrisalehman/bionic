@@ -340,6 +340,8 @@ for k in files deliverable duration row lands_on; do
     "|${k}=$(printf '%s\n' "$BC" | sed -n "s/^${k}=//p" | head -1)|" "|$WROW"
 done
 expect_contains "L2b …and its suites are the file's Suites:" "|suites_allowed=n.test.sh|" "|$WROW"
+expect_eq "L2c a rendered brief's Lands-on line says the landing runs its suites once" "Lands-on: n.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$NR/$NB")"
+expect_eq "L2d …and the one reader lands on the suites alone" "lands_on=n.test.sh" "$(printf '%s\n' "$BC" | grep '^lands_on=')"
 wall w01-N1 bionic:implementor "$NB
 Deliverable-waiver: a report by message
 Done marker: .bionic/docs/record/wave-01-fixture/done.md

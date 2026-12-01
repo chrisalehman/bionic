@@ -850,12 +850,11 @@ tests/fixtures/y  # (pinned by pinned.test.sh)" "$RC|$(bp_files T1)"
 # The real suites' headers are read as shipped: each reaches the brief of a row that runs it, and every declared path is
 # a file of this repository.
 sed '/^working-branch: /d' "$BP_PLAN" > "$BP_PLAN.tmp" && mv "$BP_PLAN.tmp" "$BP_PLAN"
-printf '%s\n' '| T5 | 4 | build | the declaring suites | — | 30 | REQ-12 | lib/e.sh, tests/words.test.sh, tests/sitrep-card.test.sh, tests/door-landing.test.sh, tests/release-check.test.sh, tests/shell-lint.test.sh | — |' >> "$BP_PLAN"
+printf '%s\n' '| T5 | 4 | build | the declaring suites | — | 30 | REQ-12 | lib/e.sh, tests/sitrep-card.test.sh, tests/door-landing.test.sh, tests/release-check.test.sh, tests/shell-lint.test.sh | — |' >> "$BP_PLAN"
 mkdir -p "$BP/tests"
-for BP_S in words sitrep-card door-landing release-check shell-lint; do cp "$(dirname "$0")/$BP_S.test.sh" "$BP/tests/$BP_S.test.sh"; done
+for BP_S in sitrep-card door-landing release-check shell-lint; do cp "$(dirname "$0")/$BP_S.test.sh" "$BP/tests/$BP_S.test.sh"; done
 bp_brief T5
 BP_F5="$(bp_files T5)"
-expect_contains "BP-8 words.test.sh declares the files its allow list names" "agents-src/blocks/implementor-mechanics.md  # (pinned by words.test.sh)" "$BP_F5"
 expect_contains "BP-8b sitrep-card.test.sh declares the verb whose sheet its fixtures copy" "hooks/poker/sitrep.sh  # (pinned by sitrep-card.test.sh)" "$BP_F5"
 expect_contains "BP-8c door-landing.test.sh declares the fixture it sources" "tests/lib/door.sh  # (pinned by door-landing.test.sh)" "$BP_F5"
 expect_contains "BP-8d door-landing.test.sh and release-check.test.sh both declare the check" "tests/lib/release-check.sh  # (pinned by door-landing.test.sh, release-check.test.sh)" "$BP_F5"

@@ -467,6 +467,19 @@ expect_contains "59b: …and T2, whose depends cell is T1" "T2" "$S3"
 expect_contains "60: Parallel width reads the plan's own writer budget" "8 writers" "$S3"
 expect_contains "61: Verification counts the matrix rows" "3 matrix rows" "$S3"
 
+# A page's card mock-up is what an agent expects the card to print; a stale one teaches a reply the card does not offer.
+# fails-when: the Step 2 or Step 3 page's reply line, or the Step 2 page's Test design section line, differs from the one
+# the card prints, or the page's line is not found.
+PG_STEPS="${REPO}/skills/canonical-sdlc/steps"
+S2_REPLY="$(printf '%s\n' "$S2" | tail -1)"; S2_TD="$(printf '%s\n' "$S2" | /usr/bin/grep '^  Test design ' || true)"
+S2_PAGE="$(/usr/bin/grep -E '^show [^`]* · explain <decision> · show ownership$' "$PG_STEPS/2.md" | head -1)"
+expect_nonempty "TP4 the Step 2 page's card mock ends on a reply line" "$S2_PAGE"
+expect_eq "TP4b …the line the Step 2 card prints" "$S2_REPLY" "$S2_PAGE"
+expect_eq "TP4c …and the mock's section line is the card's, headed Test design over the type labels" "1" "$(/usr/bin/grep -c -F -- "$S2_TD" "$PG_STEPS/2.md" || true)"
+S3_PAGE="$(/usr/bin/grep -E '^show [^`]*explain <decision>$' "$PG_STEPS/3.md" | head -1)"
+expect_nonempty "TP5 the Step 3 page's card mock ends on a reply line" "$S3_PAGE"
+expect_eq "TP5b …the line the Step 3 card prints" "$(printf '%s\n' "$S3" | tail -1)" "$S3_PAGE"
+
 whole_card step1 "$REQ_NOGOAL"; S1_NG="$WC_OUT"
 expect_eq "63: an artifact with no ## Goal exits 64" "64" "$WC_RC"
 expect_empty "63a: …and prints no card at all, not half of one" "$S1_NG"
