@@ -2141,6 +2141,7 @@ CF_CHECKED
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
+#   unrun       <path or suite> <census>    a reviewer's note that the finding above was not run again
 #
 # Lists print in the order they came. An unknown fact, or no title, refuses the card (64).
 
@@ -2161,6 +2162,15 @@ _card_hang() {  # <hang> <text>
   printf '%s\n' "$line"
 }
 
+# The landings on the card whose suites ran <what>, or whose suites' census lines name it: the runs that read that code.
+_card_unrun() {  # <path or suite>
+  local c="$RL_CENSUS"; [ -f "$c" ] || c=/dev/null
+  printf '%s\n' "$RL_TREG" | awk -v w="$1" -v c="$c" '
+    FILENAME == c { if (split($0, f, / [|] /) >= 4 && index(f[4], w)) s[f[1]] = 1; next }
+    $1 == "landing" { n = split(substr($4, 8), u, ","); for (i = 1; i <= n; i++) { sub(/^tests\//, "", u[i]); if (u[i] == w || u[i] in s) { r = r (r ? "; " : "") substr($3, 5) " at " $2 " (" u[i] ", " $5 ")"; break } } }
+    END { printf "not run again: %s — %s\n", w, r ? "read since the last whole run by " r : "no landing since the last whole run reads it" }' "$c" -
+}
+
 _card_release_dec_of() {  # <key> -> the decision number the card gives it; 1 when none
   local i=0
   while [ "$i" -lt "$RL_N" ]; do
@@ -2174,7 +2184,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
   local l t title=0
   RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_PKEPT=""; RL_PROWS=""
   RL_HAND=(); RL_FN=0; RL_FNF=0; RL_FNA=0; RL_FNC=0; RL_FROWS=""; RL_FUNL=()
-  RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=()
+  RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=(); RL_UNRUN=(); RL_CENSUS=""
   RL_DKIND=(); RL_DKEY=(); RL_DPICK=(); RL_DSUBJ=(); RL_DLAB=(); RL_OLAB=(); RL_DPH=(); RL_OPH=()
   while IFS= read -r l || [ -n "$l" ]; do
     [ -n "$l" ] || continue
@@ -2214,6 +2224,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
         RL_FROWS="${CARD_CELLS[5]:-}"
         IFS=';' read -r -a RL_FUNL <<< "${CARD_CELLS[6]:-}" ;;
       finding) RL_FIND[${#RL_FIND[@]}]="${l#finding"$CARD_TAB"}" ;;
+      unrun) RL_UNRUN[${#RL_FIND[@]} - 1]="${CARD_CELLS[1]:-}" RL_CENSUS="${CARD_CELLS[2]:-}" ;;
       *) printf "card.sh: unknown release fact '%s' — card.sh release takes the facts its header names\n" "$t" >&2; return 64 ;;
     esac
   done
@@ -2326,6 +2337,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
       for ((i = 0; i < ${#RL_FIND[@]}; i++)); do
         _card_split "${RL_FIND[$i]}"
         [ "${CARD_CELLS[0]}" != "$g" ] || lines="${lines}  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"$'\n'
+        [ "${CARD_CELLS[0]}" != "$g" ] || [ -z "${RL_UNRUN[$i]:-}" ] || lines="${lines}       $(_card_unrun "${RL_UNRUN[$i]}")"$'\n'
       done
       [ -n "$lines" ] || continue
       case "$g" in
