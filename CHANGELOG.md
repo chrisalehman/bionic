@@ -13,7 +13,7 @@ Versioning follows semver from 1.9.0 on:
 This release makes the plan schedule its whole runs, so the tool starts none on its own. A run changed outside the tool is
 repaired and reported, not held for the person. A wall that cannot judge refuses, and a standing instruction is carried
 to every agent and disposed of at the close. It cuts the comments by 73%. It does not keep its own size rules. The
-executable code ends 19,738 characters larger than 2.4.0, inside the 20,000 of room the person named. The comments miss
+executable code ends 19,710 characters larger than 2.4.0, inside the 20,000 of room the person named. The comments miss
 their target of a third of the code. The whole run misses its 15 minutes. The tests meet their target only because the
 person ordered 70 suites deleted at the end of the run. Of the 95 criteria, 55 are confirmed, 36 are waived by the
 person, two are fixed in this release after they were refuted, none is refuted, and two are owed to this entry. The
@@ -21,14 +21,14 @@ person ruled on the five refuted ones on 2026-12-01 (D61): AC-13.2, AC-15.1 and 
 AC-29.3 are fixed.
 
 **The numbers.** Before is `v2.4.0` (`87203ebb`). After is this release's last landing, counted by
-`bash tests/lib/release-check.sh --count HEAD`, which printed `2679825 2611019 1921391 689628`. The whole run and the drill
+`bash tests/lib/release-check.sh --count HEAD`, which printed `2628149 2608253 1921363 686890`. The whole run and the drill
 are T96's readings at the settled head, `50c55515`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| tests | 5,589,266 | 2,679,825 | at most 4,471,698 | −2,909,441 (−52%), met |
-| executable code | 1,901,653 | 1,921,391 | no larger than before, unless the person names room (20,000 named) | +19,738, the rule missed, 262 left in the room |
-| comments | 2,570,045 | 689,628 (0.359 of executable) | a third of executable, 640,463 | −1,880,417 (−73%), missed by 49,165 |
+| tests | 5,589,266 | 2,628,149 | at most 4,471,698 | −2,961,117 (−53%), met |
+| executable code | 1,901,653 | 1,921,363 | no larger than before, unless the person names room (20,000 named) | +19,710, the rule missed, 290 left in the room |
+| comments | 2,570,045 | 686,890 (0.358 of executable) | a third of executable, 640,454 | −1,883,155 (−73%), missed by 46,436 |
 | the whole run | 2,605 s, 145 suites | 1,155 s, 76 suites | 900 s | −1,450 s, missed by 255 s; not like for like |
 | suites over the landing's 600 s bar | two | none (highest 426 s) | none | met |
 | ready to landed, the ten-row drill | 9.6 min (one row under load) | 0.4 min median | 15 min | met; no two rows were in the line at once |
@@ -42,18 +42,18 @@ The whole run is not like for like. The 73 suites that ran in both runs took 14,
 76 at the head took 17,005. The wall fell because suites were deleted, not because the kept ones got cheaper.
 
 **The release ends larger than it began, and that misses its rule.** The rule is that a release ends with no more
-executable code than it began. This one ends 19,738 characters over 2.4.0's 1,901,653. That is inside the 20,000 of room
-the person named on D56 ("Size room: 20000."), with 262 left. The reason is that the planned removals delivered about a
+executable code than it began. This one ends 19,710 characters over 2.4.0's 1,901,653. That is inside the 20,000 of room
+the person named on D56 ("Size room: 20000."), with 290 left. The reason is that the planned removals delivered about a
 third of their budget. At the head where it was measured, the landed requirements had budgeted a net 19,089 characters
 removed and delivered 6,606; the hold's family alone delivered 9,563 against 19,069
 (`record/wave-55-cheap-proof-your-calls/research-size-room.md`). The room is a loan against the removal described under
 the upgrade notes, which the next release makes first.
 
-**The comment ceiling was restated once, upward.** `tests/lib/size.ceiling` stated the comments at 689,422 after the cut.
-Landings after it grew the comments to 689,630 at the settled head. None was refused, because v2.4.0's copy of the check
+**The comment ceiling rose once and ends below where the cut left it.** `tests/lib/size.ceiling` stated the comments
+at 689,422 after the cut. Landings after it grew the comments to 689,630 at the settled head. None was refused, because v2.4.0's copy of the check
 judged each landing and that copy holds no stated comment ceiling. This release's last landing restates both lines at its
-own counts: tests 2,679,825 and comments 689,628. Each is under 2.4.0's count, which the check requires. The comment line
-is 206 above the number it replaces.
+own counts: tests 2,628,149 and comments 686,890. Each is under 2.4.0's count, which the check requires. The comment line
+is 2,532 below the 689,422 stated after the cut.
 
 **2.4.0's speed-up, with its caveat.** 2.4.0's entry stated no speed-up, because 2.3.0 had been timed only on its own
 release run's record. These are the times its pull request carried, each the median of three runs on the same 18-core
@@ -183,7 +183,6 @@ tracked files are trimmed to their substance.
 ### Known limits
 
 Stated first because they are what this release leaves on purpose, or could not reach.
-- The release step page still tells the release row to land on release-check.test.sh, a suite deleted in this release; a release row lands with no suite and is proved by its release check and a whole run, until the page is corrected.
 - The entry for this release states that the tests met their target (2,679,825 characters against 4,471,698); the earlier ruling that recorded a miss was written before the person ordered the bad and neutral suites deleted.
 - **What is no longer tested because its suite was deleted.** On the person's orders 70 suites were deleted in this
   release, and 76 remain, against 2.4.0's 145. Nothing at the head tests:
@@ -201,27 +200,23 @@ Stated first because they are what this release leaves on purpose, or could not 
   nothing real was lost. They were deleted with the suites that received them. Seven requirements now rest on the
   person's waiver alone, with no proof at the head: REQ-12, REQ-14, REQ-17, REQ-18, REQ-21, REQ-30 and REQ-32.
 - **Five criteria were refuted, and the person ruled on them on 2026-12-01 (D61).** AC-15.1: the whole run takes
-  1,155 s against 900. AC-29.1: comments are 0.359 of the executable code against a third. AC-13.2: the census still
-  holds the keys of the deleted suites, and no plant stands for them. These three are waived by the person; the first
+  1,155 s against 900. AC-29.1: comments are 0.358 of the executable code against a third. AC-13.2: the census
+  held the keys of the deleted suites, and no plant stands for them. These three are waived by the person; the first
   two are tune targets and land with their numbers. AC-13.3: one fixture builder in close-out-1 was called outside the
   world cache. AC-29.3: the comment lint over the whole tree printed 52 lines, 25 of them outside the exam. These two
   are fixed in this release: the builder takes the world's copy, and the lint over the whole tree prints no line.
-- **The executable code ends 19,738 characters over 2.4.0.** That misses the rule that a release ends no larger. It is
+- **The executable code ends 19,710 characters over 2.4.0.** That misses the rule that a release ends no larger. It is
   inside the room the person named, and the next release's first row is the removal that repays it.
-- **The comments miss their target by 49,165 characters**, and their stated ceiling rose by 206 at this release's last
-  landing. Comments that survived the cut still tell history. 42 kept `[WALL:]` markers and 48 comment lines name a
-  deleted suite as the code's guard; among them, `walls.sh` still says the push and database walls are held by suites
-  that no longer exist. Commit, date and wave provenance comments survived in `env.sh`, `remove.sh`, `detect.sh`,
-  `git-argv.sh` and `resources.sh`.
+- **The comments miss their target by 46,436 characters**, and their stated ceiling ends 2,532 below where the cut
+  left it. Comments that survived the cut still tell history. Commit, date and wave provenance comments survived in
+  `env.sh`, `remove.sh`, `detect.sh`, `git-argv.sh` and `resources.sh`.
 - **Every generated page says that a render test catches drift between it and its sources. Nothing runs that check
   now,** so a template edited without a render lands green, and an install then fails the doctor's manifest compare.
-- **`tests/CENSUS.md` still describes 55 deleted suites in 743 of its 1,554 rows,** and rows of kept suites still name
-  deleted suites as their catchers. The ten-row drill takes a file's suites from these rows and does not check that they
-  exist. No check holds the census to the tests directory since the suite that did was deleted.
-- **Five test preludes, 51,105 counted characters, are sourced by no suite** and still count toward the tests' size.
+- **Rows of kept suites in `tests/CENSUS.md` still name deleted suites as their catchers.** The ten-row drill takes a
+  file's suites from the census and does not check that they exist. No check holds the census to the tests directory since the suite that did was deleted.
 - **`remove.sh` keeps five copies of library values** (the rc block markers, the alias block markers, the earlier rc
   bodies, the lone-block rule and the link target) so that it runs standalone. They agree today. The tests that held
-  them equal were deleted, and the comments that say a test holds them are false.
+  them equal were deleted.
 - **The whole run is 1,155 s, not 900, and it is not like for like with the baseline.** The suites that ran in both
   runs are not cheaper. The regression at the settled head kept no per-suite seconds, because it was started through the
   installed 2.4.0. That a run started by this release's verb keeps them is shown by that verb's suite, not by a whole
@@ -245,7 +240,7 @@ Stated first because they are what this release leaves on purpose, or could not 
   except the hold's: the merges that walked past it and the held landing that ran the release check every second went
   with the hold.
 - Deferred and not in this release: the remaining speed targets, the watcher's issues (58 and 59), Code Mode and the
-  task list at epic scale (60 and 62), the cleanup of what still names the deleted suites (staged for the person's decision), and a true lock on the run's
+  task list at epic scale (60 and 62), and a true lock on the run's
   record written by a process the agent's shell cannot reach.
 
 ### The landing numbers
