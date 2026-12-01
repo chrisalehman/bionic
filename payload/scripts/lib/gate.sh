@@ -815,7 +815,7 @@ gate_order_plan() {
     END { if (v["order"] != "given") exit 1; printf "given %s \"%s\"\n", v["at"], v["said"] }'
 }
 
-_gate_plan() {  # [<root>] -> _G_ROOT, physical, and _G_PLAN, the bound run's plan or empty
+_gate_plan() {  # [<root>] -> _G_ROOT and _G_PLAN, the bound run's plan or empty
   local run
   bionic_need root.sh project_root && bionic_need run.sh session_run && bionic_need run.sh docs_root || return 1
   _G_ROOT="${1:-}"; [ -n "$_G_ROOT" ] || _G_ROOT="$(project_root "$PWD")"
@@ -829,10 +829,8 @@ gate_order() {
   gate_order_of "$(docs_root "$_G_ROOT")/record/orders.log"
 }
 
-# THE SETTLED HEAD. gate_settled [<root>] -> `<head> <how>`, rc 0, when <root> is the working branch's checkout and
-# its head is settled: the person's settlement names it, or it is proved with no build row open. A run carrying a
-# landing's or a whole run's admission (the line's suites, regression-run) is owed, and is never held; nor is any
-# other tree, which is a row's own.
+# THE SETTLED HEAD. gate_settled [<root>] -> `<head> <how>`, rc 0, in the working branch's checkout at a head the
+# person settled or proved with no build row open. A landing's or a whole run's admission is owed, never held.
 gate_settled() {
   local h k=""
   _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_settled && bionic_need units.sh units_rows || return 1
