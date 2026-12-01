@@ -1,5 +1,6 @@
 # tests/timing.tsv at 2.4.0, from head 87203ebb7ee4b1c0a3534cbabffe595d15719866, one whole timed run (Wall 2605s, work 31321s, width 15).
 # seconds = each suite's own run seconds as the runner measured them in that run, for all 145 suites (the three that failed one assertion each at the base keep the seconds they ran for). Rows sorted by label (C); the runner reads the seconds and launches the costliest first.
+# close-replay-single, pr-route-2 and sitrep-2 were cut from close-replay, pr-route and sitrep after that run; their seconds are each one door run at load 12 to 14, not a whole run's.
 alive.test.sh	1
 archive.test.sh	4
 background-suite-guard.test.sh	81
@@ -19,6 +20,7 @@ close-out-4.test.sh	1559
 close-out-5.test.sh	514
 close-out-6.test.sh	319
 close-out-7.test.sh	32
+close-replay-single.test.sh	60
 close-replay.test.sh	1295
 cmd-class.test.sh	18
 command-relay.test.sh	12
@@ -86,6 +88,7 @@ permission-answer.test.sh	153
 permission-effects.test.sh	18
 placement.test.sh	2
 plan-page.test.sh	240
+pr-route-2.test.sh	581
 pr-route.test.sh	1062
 preflight-probe.test.sh	43
 principles-item.test.sh	230
@@ -129,6 +132,7 @@ session.test.sh	1
 setup.test.sh	8
 shell-lint.test.sh	107
 shell-rc.test.sh	0
+sitrep-2.test.sh	809
 sitrep-card.test.sh	220
 sitrep.test.sh	1029
 slots.test.sh	180
