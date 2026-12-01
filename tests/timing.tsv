@@ -60,7 +60,6 @@ handoff-file.test.sh	206
 hook-timeout.test.sh	333
 hooks-closed.test.sh	5
 inbox.test.sh	85
-interpreter-pin.test.sh	12
 jit.test.sh	5
 landing-gate.test.sh	43
 landing-line-1.test.sh	1093

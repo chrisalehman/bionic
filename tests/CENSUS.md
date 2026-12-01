@@ -644,15 +644,12 @@ fold.test.sh | §15 | keep | payload/scripts/lib/fold.sh: the mktemp-failure fal
 ## framework.test.sh
 
 framework.test.sh | §1 | keep | tests/lib/assert.sh finish: the section floor deleted, so a section that asserts nothing passes and p-empty exits 0 | none (searched 'section asserted nothing' in tests/)
-framework.test.sh | §2 | keep | tests/lib/assert.sh setup_section: counted as a section, so the tally reads sections=2 setup=0 | none (searched 'setup=' in tests/)
 framework.test.sh | §3 | keep | tests/lib/assert.sh: the called-but-undefined derivation at load deleted, so p-undefined runs to its own tally (3) | none (searched 'helper called but never defined' in tests/)
-framework.test.sh | §4 | keep | tests/lib/assert.sh: the derivation's heredoc-body skip deleted, so a helper name inside a heredoc refuses p-heredoc at load (4) | none (searched 'p-heredoc' and 'heredoc body' in tests/)
 framework.test.sh | §5 | keep | tests/lib/assert.sh finish: the exit made 0 whatever FAIL holds, so a suite with a failing row exits 0 (5) | none (searched 'finish' exit checks in tests/framework.test.sh and tests/run*.test.sh)
 framework.test.sh | §6 | keep | tests/lib/assert.sh ok: the TF_ROW_GUARD arm deleted, so a row under a speaking guard passes and p-guard tallies 5/5 (6g) | none (searched 'TF_ROW_GUARD' in tests/)
-framework.test.sh | §6b | keep | rule: lint — a private ok() or no() definition planted in a tests/*.test.sh suite, so _tf_adoption_refusal names it and the refused count is 1. also: 2 prose pins on the docblock | none (searched '_tf_adoption_refusal' in tests/)
 framework.test.sh | §8 | prose pin | "8: the header points at the live width knob" and its two siblings read the wording of tests/run.sh's header comment — carried by the commit that holds tests/run.sh | none (searched 'BIONIC_TEST_JOBS_CEILING` is there' in tests/)
-framework.test.sh | §9 | keep | tests/lib/assert.sh expect_true: the command's output no longer sent to /dev/null, so NOISE-ON-STDOUT reaches the suite output (9) | none (searched 'NOISE-ON-STDOUT' in tests/)
-framework.test.sh | §10 | keep | tests/lib/assert.sh expect_regex: implemented as a printf piped into grep -qE, so a value past the pipe buffer reports no match (10, the large value); also rule: lint — a producer-into-grep -q planted in assert.sh's code. also: PIPE_SMALL and PIPE_BIG measure bash and grep only | none (searched 'expect_regex' and 'F10_BANNED' in tests/)
+framework.test.sh | §9 | keep | tests/lib/assert.sh expect_*: a helper's failing arm made to pass, so p-family-fail tallies fewer than 13 failed and that helper prints no FAIL row by its label (9) | none (searched 'p-family-fail' in tests/)
+framework.test.sh | §10 | keep | rule: lint — a producer-into-grep -q planted in assert.sh's code (a negative helper spelled so passes over a present pattern once the value outgrows the pipe buffer), so the code census reads 1 (10) | none (searched 'F10_BANNED' in tests/)
 framework.test.sh | §PIN-REL | prose pin | "PIN-REL the shipped file states the ban" reads the wording of assert.sh's comments — carried by the commit that holds tests/lib/assert.sh | none (searched 'f10_stated' in tests/)
 
 ## gate.test.sh
@@ -765,15 +762,6 @@ inbox.test.sh | §ONE | keep | hooks/bash-walls.sh `_bw_runs_ack` and the count 
 inbox.test.sh | §CLEAR | keep | payload/scripts/lib/roster.sh ruling_fold: the run's rulings not read, so the adopted writer's push, ack and `rulings` under the adopting session miss the ruling made before the clear (x2, x4, x5), and its commit and ready under the old session's key are admitted over one the adopting session made (y1, y2, y4); ruling_adopt: a predecessor roster's ruling/v1 line left behind (x3); ruling_record: only the recording roster's flag raised, so the old session's push carries nothing (y1) | none (searched 'adopt' and 'ruling' in tests/session-start.test.sh, tests/stop-orders.test.sh and tests/handoff-file.test.sh)
 inbox.test.sh | §GRANT | keep | hooks/poker/roster.sh rule: the grant not passed to amend, so the writer's run of the granted suite stays refused (gr2) and its row lacks the file (gr3); hooks/poker/plan.sh amend: the hand event written for a ruled grant, so the call writes two events (gr1); poker_brief_grants not read by brief, so the successor is born without the grant (gs2, gs3) | none (searched 'rule ' with '--files+' and 'brief T1' in tests/)
 
-## interpreter-pin.test.sh
-
-interpreter-pin.test.sh | §1 the pin | keep | tests/run.sh: the call that puts the /bin/bash launch directory first on a suite's PATH dropped, so a probe suite under a foreign bash reports that bash's version (1.2, 1.3, 1.4) | none (searched 'BIONIC_TEST_INTERPRETER_PINNED' and 'first_path_entry' in tests/)
-interpreter-pin.test.sh | §2 hand-run parity | keep | tests/lib/resolve-roots.sh: the re-exec guard trusts the inherited BIONIC_TEST_INTERPRETER_PINNED marker instead of $BASH, so "2.4a an inherited pin marker does not defeat the pin" goes red | none (searched 'BIONIC_TEST_INTERPRETER_PINNED' in tests/)
-interpreter-pin.test.sh | §2b hand-run parity reaches the children | keep | tests/lib/resolve-roots.sh: the pin function not called on the hand-run path that starts under /bin/bash, so a child `bash -c` and a hook copy report the foreign version (2.8, 2.9) | none (searched 'resolve-roots.sh' with 'child=' in tests/)
-interpreter-pin.test.sh | §3 the planted 3.2 incompatibilities | duplicate | tests/run.sh: the pin dropped, so the two planted divergences run green under the foreign bash (3.1); the runner's Failed: list stops naming a red suite (3.3, 3.4) | interpreter-pin.test.sh §1 the pin, interpreter-pin.test.sh §5 stderr-strict
-interpreter-pin.test.sh | §4 the environment stamp | keep | tests/run.sh: the env: stamp printed only in the header, not beside Gating:, so "4.1 the stamp is printed exactly twice" goes red | none (searched 'env: os=' in tests/)
-interpreter-pin.test.sh | §5 stderr-strict | keep | tests/run.sh: the scan of a passing suite's captured output for the interpreter's `command not found` shape deleted, so a green suite that lost a helper passes (5.1, 5.2, 5.3) | none (searched 'command not found' in tests/; framework.test.sh and runner-roster.test.sh read other halves)
-interpreter-pin.test.sh | §6 one pin, one owner | vacuous | RUN_LN and SEAM_LN are computed and never asserted; every other row reads a mutant the suite builds by deleting one line of resolve-roots.sh, and only a second pin added to run.sh, code that is not there, changes how that mutant behaves | none (searched 'ln -sf /bin/bash' in tests/)
 
 ## jit.test.sh
 
@@ -1488,6 +1476,10 @@ runner-roster.test.sh | §PROGRESS a section boundary inside a running suite wri
 runner-roster.test.sh | §10 the header names the head and the dirt of the tree under test (wave-26 T4; D5) | keep | tests/run.sh: the header's dirty= count taken from tracked changes only, so an untracked file reads dirty=0; (10.2) goes red | none (searched '^head=' header rows in tests/)
 runner-roster.test.sh | §ASK a whole run asks the gate once; --serial asks per suite (T12; AC-2.12; wave-32 T2, D1, AC-1.1) | keep | tests/run.sh: the whole-run ask dropped so each worker asks for itself, so the store holds one request per suite; (ASK.2) goes red | none (searched 'key=tests/run.sh' in tests/; close-out-3.test.sh plants that key in a record)
 runner-roster.test.sh | §SCRUB a suite never sees the runner's store (wave-30 T9; REQ-4 AC-4.2; D8) | keep | tests/run.sh / payload/scripts/lib/suite.sh: the BIONIC_GATE_DIR, CLAUDE_PROJECT_DIR or CLAUDE_PLUGIN_ROOT scrub on the suite a worker starts deleted, so a suite reads the run's store or the starting hook's roots; (SCRUB.2) goes red | none (searched 'BIONIC_GATE_DIR=unset' in tests/)
+runner-roster.test.sh | §1 the pin | keep | tests/run.sh: the call that puts the /bin/bash launch directory first on a suite's PATH dropped, so a probe suite under a foreign bash reports that bash's version (1.2, 1.3, 1.4) | none (searched 'BIONIC_TEST_INTERPRETER_PINNED' and 'first_path_entry' in tests/)
+runner-roster.test.sh | §2 hand-run parity | keep | tests/lib/resolve-roots.sh: the re-exec guard trusts the inherited BIONIC_TEST_INTERPRETER_PINNED marker instead of $BASH, so "2.4a an inherited pin marker does not defeat the pin" goes red | none (searched 'BIONIC_TEST_INTERPRETER_PINNED' in tests/)
+runner-roster.test.sh | §2b hand-run parity reaches the children | keep | tests/lib/resolve-roots.sh: the pin function not called on the hand-run path that starts under /bin/bash, so a child `bash -c` and a hook copy report the foreign version (2.8, 2.9) | none (searched 'resolve-roots.sh' with 'child=' in tests/)
+runner-roster.test.sh | §5 stderr-strict | keep | tests/run.sh: the scan of a passing suite's captured output for the interpreter's `command not found` shape deleted, so a green suite that lost a helper passes (5.1, 5.2, 5.3) | none (searched 'command not found' in tests/)
 
 ## runner-width.test.sh
 
@@ -1497,7 +1489,7 @@ runner-width.test.sh | §Section 3 | keep | tests/run.sh: the one-line notice fo
 runner-width.test.sh | §Section 5 | keep | tests/run.sh: the fallback when pressure_level refuses a ceiling deleted, so JOBS comes out empty and a garbage ceiling kills the run (5) | none (searched 'need <ceiling>' in tests/)
 runner-width.test.sh | §Section 6 | keep | tests/run.sh: the width taken from a literal 8 instead of gate_width, so share 92 on 8 cores prints JOBS=8 not 7 (6b); also the runner's width read without the default reserve, so share 92 with no reserve file prints JOBS=7 not 6 and share 50 JOBS=4 not 3 (6i); 6c, the JOBS=8 absence, is culled as covered by 6b and 6a | none (searched 'gate_width' with '\-\-dry-run' in tests/; gate.test.sh drives gate_width alone)
 runner-width.test.sh | §NO-VOID nothing passes or fails by the clock | keep | payload/scripts/booked.sh: the unknown-option arm made to pass an option through, so `--quiet` runs the command instead of usage exit 2 (NV.11) | none (searched 'booked: usage' in tests/)
-runner-width.test.sh | §NO-RETRY a suite red once stays red in the log, run once (wave-35 T2; D11, AC-2.4) | duplicate | tests/run.sh: a red suite's verdict, its Gating count or its Failed: entry misreported | interpreter-pin.test.sh §5 stderr-strict
+runner-width.test.sh | §NO-RETRY a suite red once stays red in the log, run once (wave-35 T2; D11, AC-2.4) | duplicate | tests/run.sh: a red suite's verdict, its Gating count or its Failed: entry misreported | runner-roster.test.sh §5 stderr-strict
 runner-width.test.sh | §GRANT a whole run starts no more jobs than the gate promised it (AC-3.3) | keep | tests/run.sh: the width after the grant read from gate_width and not from the admitted promise, so the whole run at busy 2.0, share 92 and reserve 1 runs 6 jobs and not 4 (GR.1); also _gate_ask_for asking inside `$( )` again, so the whole run's cpu0= leaves out the floor the runner reaped before it asked (GR.3, cpu0 0.13 against 0.548; GR.2 its wait) | none (searched 'promise=' in tests/runner-width.test.sh tests/run.test.sh tests/runner-roster.test.sh)
 
 ## scale-profile.test.sh
@@ -2198,6 +2190,9 @@ fold.test.sh §4 — duplicate
 fold.test.sh §5 — duplicate
 fold.test.sh §6 — duplicate
 fold.test.sh §8 — duplicate
+framework.test.sh §2 — cut: it counts setup sections apart in the tally, and no failing check reads green without it
+framework.test.sh §4 — cut: it guards a false refusal at load, never a false green
+framework.test.sh §6b — cut: it reads the framework docblock and lints the suites for private helpers, and the runner's adoption wall refuses those at run time
 framework.test.sh §8 — prose pin
 framework.test.sh §PIN-REL — prose pin
 fresh-home.test.sh §Group 1 — cut with its suite: its rows read only the suite's own fixture; §Group 2 moved to rc-item-1.test.sh
@@ -2228,7 +2223,12 @@ hook-latency.test.sh §PLACE — cut with its suite in c80bdf1d0: a cost count o
 hook-timeout.test.sh §3 — duplicate
 hook-timeout.test.sh §3b — cut in ed6eaebb1: it counts a cmd_effects pair no production comment cites as its measurement
 hook-timeout.test.sh §4 — cut in ed6eaebb1: it counts the old-format task-add transaction
+interpreter-pin.test.sh §1 the pin — cut with its suite: moved whole to runner-roster.test.sh §1 the pin
+interpreter-pin.test.sh §2 hand-run parity — cut with its suite: moved whole to runner-roster.test.sh §2 hand-run parity
+interpreter-pin.test.sh §2b hand-run parity reaches the children — cut with its suite: moved whole to runner-roster.test.sh §2b hand-run parity reaches the children
 interpreter-pin.test.sh §3 the planted 3.2 incompatibilities — duplicate
+interpreter-pin.test.sh §4 the environment stamp — cut with its suite: it reads the format of the runner's env: line, and holds nothing that moves
+interpreter-pin.test.sh §5 stderr-strict — cut with its suite: moved whole to runner-roster.test.sh §5 stderr-strict
 interpreter-pin.test.sh §6 one pin, one owner — vacuous
 jit.test.sh §Group 1 — duplicate
 jit.test.sh §Group 3 — duplicate
