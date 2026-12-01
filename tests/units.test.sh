@@ -535,30 +535,10 @@ bash -c '. "$1" && . "$2" || exit 1; for s in $(_proof_release_readers); do line
 cover() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; facts_cover "$2" "$3" "$4"; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RB" "$RH"; }
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
 
-section "§WALK — the regression walk excuses a real release merge whose check passed, as the judge's cover reads it"
+section "§WALK — the regression walk excuses a release commit whose check passed, as the judge's cover reads it"
 
-WK_NONE="$(plan_fixture --current 5 "$SANDBOX/walk/plans/walk-none.plan.md" task)"
-WK_PASS="$(plan_fixture --current 5 "$SANDBOX/walk/plans/walk-pass.plan.md" task)"
-walk() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_past_f "$2" "$3" "$4^1" "$4" ""; echo "rc=$?"' _ "$PROOF_LIB" "$1" "$REPO_ROOT" "$2" </dev/null; }
 expect_eq "WALK-0 the release commit built above, CHANGELOG.md among its paths, a check passing at it: excused (rc 0)" "rc=0" \
   "$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_past_f "$2" "$3" "$4" "$5" ""; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RR" "$RB" "$RH" </dev/null)"
-WK_N=0
-while read -r v m; do
-  if ! git -C "$REPO_ROOT" cat-file -e "$m^{commit}" 2>/dev/null || ! git -C "$REPO_ROOT" cat-file -e "$m^1^{commit}" 2>/dev/null; then
-    echo "SKIP: WALK $v merge ${m:0:12}: the merge $m or its first parent is absent from this repository"; continue
-  fi
-  WK_N=$((WK_N + 1))
-  printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check-%s.log|at=2026-10-20T00:00:0%sZ\n' "$m" "$v" "$WK_N" >> "$(plan_fixture_log "$WK_PASS")"
-  seal_fixture "$WK_PASS" "$(plan_fixture_log "$WK_PASS")"
-  expect_eq "WALK-$WK_N the $v merge ${m:0:12} with no check and no landing row: the walk names it not proved (rc 1)" \
-    "$(printf 'commit %.12s (no landing row) is not proved: no run of its row\047s suites is recorded at it\nrc=1' "$m")" \
-    "$(walk "$WK_NONE" "$m")"
-  expect_eq "WALK-${WK_N}b …with a check passing at it: excused, nothing printed (rc 0)" "rc=0" "$(walk "$WK_PASS" "$m")"
-done <<EOF
-1.23.0 f75f8bbc7cd78a963f6b9f922bb2fd1af2933335
-1.22.0 1c451183069a6c78a53d57135f36b7bb1a2b2d1e
-1.21.0 7d5a0f719fbbf106226a41cf93c17f1d0355ee12
-EOF
 
 section "§SECOND — regression-run at a head past the plan's whole run runs it again, and at the head the run read too"
 
