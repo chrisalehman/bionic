@@ -485,7 +485,7 @@ doctor-patrol.test.sh | §Section 18 | keep | payload/scripts/doctor.sh _doctor_
 
 ## doctor-reads.test.sh
 
-doctor-reads.test.sh | §Section 1 | keep | payload/scripts/doctor.sh:753 the pnpm-store cause `no store index at ${idx}` replaced by the catch-all, so a store with no index.db reads "no presence surface" (1, 2) | none (searched 'no store index' and 'pnpm_store' in tests/; fresh-home.test.sh's pnpm shim stops before the index)
+doctor-reads.test.sh | §Section 1 | keep | payload/scripts/doctor.sh:753 the pnpm-store cause `no store index at ${idx}` replaced by the catch-all, so a store with no index.db reads "no presence surface" (1, 2) | none (searched 'no store index' and 'pnpm_store' in tests/)
 doctor-reads.test.sh | §Section 2 | keep | payload/scripts/lib/deps.sh _dep_check_pnpm_store: the `strings` read of index.db dropped, so a readable index holding motion@12.3.4 reports no version (3) | none (searched 'motion@' and 'index.db' in tests/)
 doctor-reads.test.sh | §Section 3 | keep | payload/scripts/doctor.sh:2191 the installed-agent drift fix line deleted, so a drifted copy in the claude-home is named nowhere on the page (6, 7) | none (searched 'installed agent' and 'legacy-agent-copies' in tests/)
 doctor-reads.test.sh | §Section 4 | keep | payload/scripts/doctor.sh:2188 the legacy-hook-files fix line deleted, so two hook files in the claude-home reach no line and no repair (8, 9) | none (searched 'legacy hook file' in tests/)
@@ -654,11 +654,6 @@ framework.test.sh | §9 | keep | tests/lib/assert.sh expect_true: the command's 
 framework.test.sh | §10 | keep | tests/lib/assert.sh expect_regex: implemented as a printf piped into grep -qE, so a value past the pipe buffer reports no match (10, the large value); also rule: lint — a producer-into-grep -q planted in assert.sh's code. also: PIPE_SMALL and PIPE_BIG measure bash and grep only | none (searched 'expect_regex' and 'F10_BANNED' in tests/)
 framework.test.sh | §PIN-REL | prose pin | "PIN-REL the shipped file states the ban" reads the wording of assert.sh's comments — carried by the commit that holds tests/lib/assert.sh | none (searched 'f10_stated' in tests/)
 
-## fresh-home.test.sh
-
-fresh-home.test.sh | §Group 1 | keep | payload/scripts/doctor.sh: DOCTOR_NIL given DOCTOR_OK's glyph, so doctor's present and absent rows read alike; ("the OK and NIL verdict glyphs are different characters") goes red. also: the file-exists rows are caught by §Group 2 and the suites that run doctor.sh and remove.sh, the package-map rows pin current deps.sh values, and the empty-HOME and zsh -n rows read only the suite's own fixture | none (searched 'DOCTOR_OK' in tests/)
-fresh-home.test.sh | §Group 2 | keep | payload/scripts/setup.sh: the `claude plugin install bionic@bionic` step of --all deleted, so ("the plugin install reached the CLI") goes red while principles-item and rc-item-1, which also run setup --all, read only their own items | none (searched 'plugin install bionic@bionic' in tests/; doctor-walls and loader name it in a fix line, not as setup's call)
-
 ## gate.test.sh
 
 gate.test.sh | §SHARE | keep | payload/scripts/lib/gate.sh gate_share: a project's .bionic/config.yaml share: read ahead of the machine's share file, so project A reads 90 and the ask at 55 is admitted (S.3, S.5); also payload/scripts/lib/gate.sh _gate_share_cores: the `- r` reserve term dropped or gate_reserve's default made 0, so share 92 on 8 cores reads 7.36 and not 6.36 (S.19, S.20), or gate_state loses reserve= (S.21) | none (searched 'gate_share' and 'bionic/share' in tests/; the other suites plant a share and never a project line)
@@ -795,7 +790,7 @@ interpreter-pin.test.sh | §6 one pin, one owner | vacuous | RUN_LN and SEAM_LN 
 jit.test.sh | §Group 1 | duplicate | payload/scripts/lib/jit.sh: the self-source of deps.sh deleted, so check_dep is undefined and jit_check fails on a present rg | jit.test.sh §Group 2
 jit.test.sh | §Group 2 | keep | payload/scripts/lib/jit.sh jit_check: an unknown dep answered 0, so jit_check no-such-dep exits 0 | none (searched 'jit_check' in tests/)
 jit.test.sh | §Group 3 | duplicate | payload/scripts/lib/jit.sh jit_offer: the install_dep call deleted on consent, so nothing is installed | jit.test.sh §Group 4
-jit.test.sh | §Group 4 | keep | payload/scripts/lib/jit.sh jit_offer: the name handed to install_dep on consent changed, so the yes path never reaches `brew install ripgrep` | none (searched 'jit_offer' in tests/; fresh-home.test.sh drives setup's install, not jit_offer)
+jit.test.sh | §Group 4 | keep | payload/scripts/lib/jit.sh jit_offer: the name handed to install_dep on consent changed, so the yes path never reaches `brew install ripgrep` | none (searched 'jit_offer' in tests/; rc-item-1.test.sh drives setup's install, not jit_offer)
 jit.test.sh | §Group 5 | keep | payload/scripts/lib/jit.sh jit_offer: the decline arm runs the install anyway, so a no-answer stdin records brew in the call log | none (searched 'jit_offer' in tests/)
 jit.test.sh | §Group 6 | keep | rule: lint — a private `read` planted in payload/scripts/lib/jit.sh, so the sweep for a stdin read outside install_dep finds it | none (searched 'jit.sh' in tests/)
 jit.test.sh | §Group 7 | duplicate | payload/scripts/lib/jit.sh jit_offer: the decline arm runs the install, so the call log is not empty (both routes); the fingerprints FP1/FP2 are computed and never asserted | jit.test.sh §Group 5
@@ -1187,6 +1182,7 @@ rc-item-1.test.sh | §wave-27 T46: a malformed rc block is read by markers_check
 rc-item-1.test.sh | §wave-27 T46: the retired rc blocks read the same state, and say their refusal | keep | payload/scripts/remove.sh: the retired block's pending test reads the marker as a substring, so a marker quoted in a comment is asked about | none (searched 'ALIAS_START' and 'do not pair up' in tests/)
 rc-item-1.test.sh | §wave-27 T51 | keep | payload/scripts/setup.sh: the retired-alias step strips from a start marker to end of file, so a start with no end loses every line after it (the five-line rc) | none (searched 'plant_t51_five' and 'markers_strip' in tests/)
 rc-item-1.test.sh | §wave-27 T55 | keep | payload/scripts/remove.sh: its copy of bionic_legacy_alias_ours drifts from detect.sh's, so "T55 copies: remove.sh's bionic_legacy_alias_ours is the library's" goes red | none (searched 'bionic_legacy_alias_ours' in tests/)
+rc-item-1.test.sh | §Group 2 | keep | payload/scripts/setup.sh: the `claude plugin install bionic@bionic` step of --all deleted, so ("the plugin install reached the CLI") goes red while principles-item and rc-item-1, which also run setup --all, read only their own items | none (searched 'plugin install bionic@bionic' in tests/; doctor-walls and loader name it in a fix line, not as setup's call)
 
 ## rc-item-2.test.sh
 
@@ -2234,6 +2230,7 @@ fold.test.sh §6 — duplicate
 fold.test.sh §8 — duplicate
 framework.test.sh §8 — prose pin
 framework.test.sh §PIN-REL — prose pin
+fresh-home.test.sh §Group 1 — cut with its suite: its rows read only the suite's own fixture; §Group 2 moved to rc-item-1.test.sh
 git-argv.test.sh §Section 1d — duplicate
 grant.test.sh §G9 a reserved denial names the category and the human, and carries no file route — duplicate
 handoff-file.test.sh §BRANCH-AGREE — duplicate
