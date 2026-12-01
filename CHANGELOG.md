@@ -181,6 +181,17 @@ reads a handoff path as `resume` does. A deferral carried once already draws no 
 born on the orchestrator's judgment says why. The hand-holds window opens at the plan's approval. The two quotes in
 tracked files are trimmed to their substance.
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: flag at 50c55515 by T100, 2026-12-01T09:02:50Z (`critic-adversarial.md`)
+- structure review, whole: flag at 50c55515 by T100, 2026-12-01T09:02:54Z (`critic-structure.md`)
+- evidence review, whole: fail at 50c55515 by T99, 2026-12-01T09:14:51Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at e7625076 by T100-r2, 2026-12-01T13:29:13Z (`critic-adversarial-r2.md`)
+- structure review, piece: flag at e7625076 by T100-r2, 2026-12-01T13:29:19Z (`critic-structure-r2.md`)
+- evidence review, piece: pass at 20765455 by T99-r2, 2026-12-01T13:51:07Z (`auditor-evidence-r2.md`)
+
 ### Known limits
 
 Stated first because they are what this release leaves on purpose, or could not reach.
