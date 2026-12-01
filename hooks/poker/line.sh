@@ -532,7 +532,7 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
 # hand_holds_window <plan> -> `<since|-><TAB><until|-><TAB><delivered|now>`
 hand_holds_window() {
   local s="-" u="-" st=now e IFS=$' \t\n'
-  if declare -F sitrep_approved_at >/dev/null 2>&1 && declare -F sitrep_delivered_at >/dev/null 2>&1 && declare -F epoch_iso >/dev/null 2>&1; then
+  if declare -F sitrep_delivered_at >/dev/null 2>&1 && declare -F epoch_iso >/dev/null 2>&1; then
     e="$(sitrep_approved_at "$1" 2>/dev/null)" || return 2
     [ -z "$e" ] || s="$(epoch_iso "$e")"
     e="$(sitrep_delivered_at "$1" 2>/dev/null)" || return 2
