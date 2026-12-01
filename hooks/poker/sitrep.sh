@@ -1982,7 +1982,7 @@ sitrep_tick_line() {
     # the refusal on its own line: on the case line its words would read as a match
     for h in $holds; do
       case "$ids" in *" $h "*) continue ;; esac
-      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written. Name a row of the plan's ## Tasks table: $cmd <row>"
+      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written; needs: the orchestrator — a row of the plan's ## Tasks table: $cmd <row>"
       exit 1
     done
     live="$(decision_writers "$plan")"
