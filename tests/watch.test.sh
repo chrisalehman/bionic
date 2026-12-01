@@ -427,6 +427,7 @@ WH_BOUND=60
 wh_rec() { printf '%s/.bionic/tmp/watch-%s.state' "$1" "$SID"; }
 wh_field() { sed -n "s/^$2=//p" "$(wh_rec "$1")" 2>/dev/null | head -1; }
 wh_fast() { printf 'watch-interval: 1s\n' > "$1/.bionic/config.yaml"; }
+wh_born() { LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null | awk '{$1=$1; print}'; }
 # wh_start <repo> [event] [env assignment...] -> WH_PID: the hook, started as the platform starts it
 wh_start() {
   local repo="$1" ev="${2:-Stop}"; shift 2 2>/dev/null || shift $#
@@ -435,11 +436,13 @@ wh_start() {
     > "$TMPROOT/wh.in"
   ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID "$@" bash "$WH_HOOK" < "$TMPROOT/wh.in" ) \
     > "$TMPROOT/wh.out" 2> "$TMPROOT/wh.err" &
-  WH_PID=$!; WH_ALL="${WH_ALL:-} $WH_PID"
+  WH_PID=$!; WH_ALL+="$WH_PID@$(wh_born $WH_PID)"$'\n'
 }
-# A row that waits on a wake and times out leaves its watcher running; a world removed under it makes the tick resolve its
-# root to the nearest folder that still exists and write its digest there, so worlds go only after every watcher has.
-wh_reap() { local p; for p in ${WH_ALL:-}; do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done; }
+# A watcher left running writes its digest in the nearest folder still there once its world goes, so worlds go after
+# wh_reap. A number freed when its watcher ends can go to any process: wh_live counts it while its process start is the
+# watcher's.
+wh_live() { while IFS=@ read -r p s; do [ -n "$s" ] && [ "$s" = "$(wh_born "$p")" ] && printf ' %s' "$p"; done <<< "${WH_ALL:-}"; }
+wh_reap() { local p; for p in $(wh_live); do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done; }
 trap 'wh_reap; cleanup' EXIT
 # wh_wait [seconds] -> WH_RC (124 while it still runs), WH_OUT, WH_ERR
 wh_wait() {
@@ -504,7 +507,7 @@ expect_eq "HQ1.b …and it said nothing on either stream" "|" "$WH_OUT|$WH_ERR"
 expect_eq "HQ2 the watch record says watching, naming the watcher's own process" \
   "watching|$WH_PID" "$(wh_field "$RHQ" state)|$(wh_field "$RHQ" pid)"
 expect_eq "HQ2.a …and the start the one alive rule reads it by" \
-  "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$WH_PID" | awk '{$1=$1; print}')" "$(wh_field "$RHQ" start)"
+  "$(wh_born "$WH_PID")" "$(wh_field "$RHQ" start)"
 WH_FIRST="$WH_PID"
 wh_start "$RHQ" Stop; wh_wait 20
 expect_eq "HQ3 a second watcher while the first watches ends at once, quietly" "0|" "$WH_RC|$WH_OUT$WH_ERR"
@@ -593,7 +596,7 @@ ws_iso() { date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-$1 s
 # ws_claimed <repo>: wait for wh_start's watcher to claim, as an earlier turn end's has in a live session
 ws_claimed() { local i=0; while [ ! -f "$(wh_rec "$1")" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; }
 ws_watching() {  # <repo> <pid> <claimed seconds ago> -> the record naming a live watcher
-  printf 'state=watching\npid=%s\nstart=%s\nat=%s\n' "$2" "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$2" | awk '{$1=$1; print}')" \
+  printf 'state=watching\npid=%s\nstart=%s\nat=%s\n' "$2" "$(wh_born "$2")" \
     "$(ws_iso "$3")" > "$(wh_rec "$1")"
 }
 # ws_late_wait <repo> <digest> <seconds>: a watcher claims now and waits on the person <seconds> later, in the background
@@ -757,7 +760,7 @@ RHC="$(wp_quiet_world wh-cleared)"; wh_fast "$RHC"
 plant_answer "$WP_TR" fresh "busy:running"
 poke "$RHC" tick >/dev/null
 sleep 600 & WH_CLI=$!
-WH_CLI_START="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$WH_CLI" | awk '{$1=$1; print}')"
+WH_CLI_START="$(wh_born "$WH_CLI")"
 mkdir -p "$WP_CFG/sessions"
 wh_cli() { jq -nc --argjson p "$WH_CLI" --arg s "$1" --arg st "$WH_CLI_START" --arg c "$RHC" \
   '{pid:$p,sessionId:$s,procStart:$st,cwd:$c}' > "$WP_CFG/sessions/$WH_CLI.json"; }
@@ -848,12 +851,11 @@ unset WP_TOLD
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"
 wh_start "$RZ" Stop; wh_passes "$RZ" 2
-cl_live() { local p; for p in $WH_ALL; do kill -0 "$p" 2>/dev/null && printf ' %s' "$p"; done; }
 expect_eq "CL1 the watcher left running passes in its own world: two digests rewritten there" "2" "$WH_SEEN"
-expect_contains "CL1.a …it is running, read by the liveness reader CL2 reads" " $WH_PID" "$(cl_live)"
+expect_contains "CL1.a …it is running, read by the liveness reader CL2 reads" " $WH_PID" "$(wh_live)"
 expect_true "CL1.b …and its world holds the project directory CL3 looks for" test -d "$RZ/.bionic/tmp"
 wh_reap; rm -rf "$RZ"; sleep 3
-expect_eq "CL2 …and once the worlds go, no watcher this suite started is still running" "" "$(cl_live)"
+expect_eq "CL2 …and once the worlds go, no watcher this suite started is still running" "" "$(wh_live)"
 expect_false "CL3 …the folder that held its world holds no project directory" test -e "$TMPROOT/.bionic"
 # The `rm` shim removes the world when the tick drops its print buffer, the step before the digest write, so the removal
 # lands there every time with no sleep to win a race.
