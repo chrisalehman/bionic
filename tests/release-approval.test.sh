@@ -868,9 +868,9 @@ expect_eq "POST-2c …its decisions are the two approvals and the unrun row, no 
 git -C "$RFC" reset -q --hard "$FC_R"
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC"/post-*.md
 
-section "§HANDHOLDS: the card prints the hand-holds line from the last build landing to the card; the report runs on past it"
-# fails-when: the page prints the run's total, a hand-hold before the last build landing counted; or the report stops at the card.
-printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-12T10:00:00Z\n' "$FC_C" > "$FC_SEED"
+section "§HANDHOLDS: the card prints the hand-holds line from the plan's approval to the card; the report runs on past it"
+# fails-when: the page prints the run's total, a hand-hold before the approval counted; or the report stops at the card.
+printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-12T10:00:00Z\n' > "$FC_SEED"
 printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=decline|ceiling=6|width=|open=|free=|ready=%s|launched=|declined=no room|missed=0|idle=|room=|named=%s|at=2026-10-12T%s:00:00Z\n' \
   T1 T1 09 T2 T2 11 >> "$FC_SEED"
 fc_plan "$FC_GOOD" "" fc_owed_now
@@ -885,7 +885,7 @@ expect_contains "HANDHOLDS-0 precondition: the report over a window opening befo
 fc_page
 expect_eq "HANDHOLDS-1 the acting render exits 0 and writes its page" "0|release-approval-$FC_H8.md" "$FC_RC|$(fc_pages)"
 HH_PAGE="$(hh_page_line)"
-expect_contains "HANDHOLDS-2 the page prints the windowed line: the decline after the last build landing, not the one before it" \
+expect_contains "HANDHOLDS-2 the page prints the windowed line: the decline after the approval, not the one before it" \
   "hand-holds: total=1 · by-hand=0 · stop-runs=0 · declines=1 · " "$HH_PAGE"
 expect_regex "HANDHOLDS-2b …in the counts' shape, its last count the lines the window could not place" ' · unplaced=[0-9]+$' "$HH_PAGE"
 HH_AT="$(/usr/bin/grep '^release-approval/v1|plan=' "$FC_REC/release-approval-$FC_H8.md" | sed 's/.*|at=\([^|]*\)|.*/\1/')"

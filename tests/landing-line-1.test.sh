@@ -1005,15 +1005,15 @@ expect_contains "WINDOW-4a …and a window that closes before both reads neither
   "hand-holds: total=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
-{ ww_pub T1 queue 2026-10-20T11:00:00Z; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
+{ printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-20T11:00:00Z\n'; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
 ww_dec 2026-10-20T10:00:00Z decline >> "$WW_RD4/run.log"
 ww_seal "$RW4"
 ww_times() { printf '%s\n' "$1" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z' | paste -sd' ' -; }
 WW_E4="$(ww_ends "$RW4")"
 expect_contains "WINDOW-3 with no delivered: time the ends line runs the window to now" "until now: the run's log holds no delivery yet" "$WW_E4"
-expect_eq "WINDOW-3a …and prints one time, the start: the last build row's landing, never an end" \
+expect_eq "WINDOW-3a …and prints one time, the start: the plan's approval, never an end" \
   "2026-10-20T11:00:00Z" "$(ww_times "$WW_E4")"
-expect_contains "WINDOW-3b …and the counts read from that landing to now: the later hand landing of a row that is no build row counts, the earlier decline does not" \
+expect_contains "WINDOW-3b …and the counts read from the approval to now: the hand landing after it counts, the earlier decline does not" \
   "hand-holds: total=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW4")"
 printf '# page\n\n## Replay\n\nrelease-approval/v1|plan=%s|head=%s|at=2026-10-20T11:20:00Z|decisions=1\n' "$(ll_plan "$RW4")" "$WW_C" > "$WW_RD4/release-approval-cccccccc.md"
 WW_E4="$(ww_ends "$RW4")"
