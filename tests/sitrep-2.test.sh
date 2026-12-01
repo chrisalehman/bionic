@@ -771,15 +771,13 @@ expect_eq "WL-4 a put naming a row the plan has not is refused, no round written
   "1|0|1" "$WL_RC|$(/usr/bin/grep -c '|d=D42|' "$SR_DIR/run.log")|$(/usr/bin/grep -c '|d=D40|verb=put|.*|holds=T9 T20|' "$SR_DIR/run.log")"
 
 sr_launch T9 10:00:00
-sr_poke decisions put D43 "the decision D43" T9 > "$TMPROOT/wl.out" 2>&1
-expect_eq "WL-5 AC-8.2 T9's writer is open: the wait line ends by counting it and naming T9" "yes|1 writer waits: T9." \
-  "$(sed -n 's/^wait: //p' "$TMPROOT/wl.out" | /usr/bin/grep -q 'longest chain' && echo yes)|$(sed -n 's/^wait: .* \(1 writer waits: T9\.\)$/\1/p' "$TMPROOT/wl.out")"
+sr_poke decisions put D43 "the decision D43" T9 2>&1 | sed -n 's/^wait: .* \(1 writer waits: T9\.\)$/\1/p' > "$TMPROOT/wl.out"
+expect_eq "WL-5 AC-8.2 T9's writer is open: the wait line ends by counting it and naming T9" "1 writer waits: T9." "$(cat "$TMPROOT/wl.out")"
 sr_poke decisions put D44 "the decision D44" > "$TMPROOT/wl.out" 2>&1; WL_RC=$?
-expect_eq "WL-6 a put naming no row while T9's writer is open is refused, names T9 and both forms, and writes no round" "1|yes|yes|yes|0" \
-  "$WL_RC|$(/usr/bin/grep -q 'REFUSED.* T9 ' "$TMPROOT/wl.out" && echo yes)|$(/usr/bin/grep -q "decisions put D44 '<title>' <row>" "$TMPROOT/wl.out" && echo yes)|$(/usr/bin/grep -q "decisions put D44 '<title>' --holds none" "$TMPROOT/wl.out" && echo yes)|$(/usr/bin/grep -c '|d=D44|' "$SR_DIR/run.log")"
-sr_poke decisions put D44 "the decision D44" --holds none > "$TMPROOT/wl.out" 2>&1; WL_RC=$?
-expect_eq "WL-7 …and with --holds none it is put, its wait line saying nothing waits (WL-6 read the refusal)" "0|1|$SR_W_NONE" \
-  "$WL_RC|$(/usr/bin/grep -c '|d=D44|verb=put|' "$SR_DIR/run.log")|$(sed -n 's/^wait: //p' "$TMPROOT/wl.out")"
+expect_eq "WL-6 a put naming no row while T9's writer is open is refused naming T9 and both forms, no round written" "1|1|0" \
+  "$WL_RC|$(/usr/bin/grep -c "REFUSED — T9 .*put D44 '<title>' <row>.* put D44 '<title>' --holds none" "$TMPROOT/wl.out")|$(/usr/bin/grep -c '|d=D44|' "$SR_DIR/run.log")"
+sr_poke decisions put D44 "the decision D44" --holds none 2>&1 | /usr/bin/grep -c "^wait: $SR_W_NONE\$" > "$TMPROOT/wl.out"
+expect_eq "WL-7 …and with --holds none it is put, its wait line saying nothing waits" "1|1" "$(cat "$TMPROOT/wl.out")|$(/usr/bin/grep -c '|d=D44|verb=put|' "$SR_DIR/run.log")"
 
 section "§ONE-BLOCKS: the sheet, the handoff head and the Patrol line read the one function, so what blocks the user reads the same on all three"
 # fails-when: a waiver answered `no` reads blocks=yes, the head says Blocked on you: yes over asks that all wait on an

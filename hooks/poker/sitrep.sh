@@ -273,12 +273,11 @@ sitrep_close_weights() {
 
 # decision_writers <plan> <root> -> the rows not landed or dropped whose writer the session's roster holds open, one a line
 decision_writers() {
-  local rf names="" n
-  [ -n "${SESSION_ID:-}" ] && bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_row_launched || return 0
-  rf="$(roster_path "$2" "$SESSION_ID")"
-  while IFS= read -r n; do [ -z "$n" ] || names="${names:+$names,}$n"; done <<< "$(roster_open_names "$rf" "$2/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID")"
+  local names n
+  [ -n "${SESSION_ID:-}" ] && _units_roster_libs || return 0
+  names="$(roster_open_names "$(roster_path "$2" "$SESSION_ID")" "$2/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID" | paste -sd, -)"
   [ -n "$names" ] || return 0
-  units_rows "$1" 2>/dev/null | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s) } s != "landed" && s != "dropped" { print $1 }' | while IFS= read -r n; do
+  for n in $(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /^[ \t]*(landed|dropped)[ \t]*$/ { print $1 }'); do
     ! fill_row_launched "$n" "$names" || printf '%s\n' "$n"
   done
 }
@@ -287,13 +286,13 @@ decision_writers() {
 # agree. A waiter on the longest chain, the release or the merge moves the close; one off it starts an hour later. The
 # waiters whose writer is open end it: `1 writer waits: T3.`
 decision_wait() {  # <plan> <D<n>> [<root>] [<rows the put names>] [<live writers, one a line>] -> one sentence
-  local rows waits chain cids live="${5-}" w line
-  [ $# -ge 5 ] || live="$(decision_writers "$1" "${3:-$REPO_REAL}")"
+  local rows waits chain cids w line live=" ${5:-}"
   rows="$(units_rows "$1" 2>/dev/null)"
   waits="$(decision_waiters "${@:1:4}")"
   if [ -z "$rows" ] && [ -z "$waits" ]; then printf 'Answered now or in an hour, no task moves: the plan has no task yet.\n'; return 0; fi
   chain="$(sitrep_chain "$1" "$rows")"; cids="${chain%%$'\t'*}"
-  w="$(printf '%s\n\034\n%s\n' "$live" "$waits" | awk '$0 == "\034" { z = 1; next } !z { l[$0] = 1; next } NF && $0 in l { n++; o = o (n > 1 ? ", " : "") $0 }
+  live="${live//$'\n'/ } "
+  w="$(printf '%s\n' "$waits" | awk -v l="$live" 'NF && index(l, " " $0 " ") { n++; o = o (n > 1 ? ", " : "") $0 }
     END { if (n) printf "%d writer%s %s: %s.", n, (n > 1) ? "s" : "", (n > 1) ? "wait" : "waits", o }')"
   line="$(printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
     function list(a, m) { return english_join(a, m, m) }
@@ -1992,7 +1991,8 @@ sitrep_tick_line() {
     done
     live="$(decision_writers "$plan" "$REPO_REAL")"
     if [ -z "$holds" ] && [ -z "$none" ] && [ -n "$live" ]; then
-      die "REFUSED — a writer is live on $(printf '%s' "$live" | tr '\n' ' ') and $d names no row it holds; nothing is written. Name the rows it holds: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>… or say it holds none: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' --holds none"
+      r="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
+      die "REFUSED — $(printf '%s' "$live" | tr '\n' ' ') has a live writer and $d names no row it holds; nothing is written. Name them: $r <row>… or say none: $r --holds none"
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"

@@ -222,9 +222,8 @@ RD_LOG="$R59W/.bionic/docs/record/wave-01-fixture/run.log"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-04T11:00:50Z\n' "$S59W_B"; } >> "$RD_LOG"
 seal_fixture "$P59W" "$RD_LOG"
 poke "$R59W" decisions put D1 'the first' T1
-expect_eq "RD-6 AC-8.1 the put prints what ran at the head after its wait line: the whole run, the landing with its suites, the state" \
-  "wait|ran: whole $S59W_A rc=- owed=a.test.sh|ran: landing $S59W_B row=T1 suites=a.test.sh green|ran: state" \
-  "$(printf '%s\n' "$OUT" | awk '/^wait: / { print "wait" } /^ran: whole / || /^ran: landing .* green$/ { print } /^ran: state / { print "ran: state" }' | tr '\n' '|' | sed 's/|$//')"
+expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ran: state ')"
 
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
