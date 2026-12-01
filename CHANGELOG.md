@@ -250,10 +250,10 @@ Stated first because they are what this release leaves on purpose, or could not 
 
 ### The landing numbers
 
-`landing-report --rows` at 50c555156df06643fbbfe52fc853bd1fdcdecd1e on 2026-12-01T09:20:57Z:
+`landing-report --rows` at d3745a92546b997df3966b2bcf0f1ee77f5ae23f on 2026-12-01T13:20:22Z:
 
 ```
-landings: queue=127 hand=3 git=0 · ready-to-landed median=9.0m p75=32.1m max=205.6m · runs: green=255 red=10 none=0 discarded=2 red-then-green=0 run=910 absent=1 · waited median=182s · killed=9
+landings: queue=128 hand=3 git=0 · ready-to-landed median=8.7m p75=31.0m max=205.6m · runs: green=260 red=10 none=0 discarded=2 red-then-green=0 run=915 absent=1 · waited median=179s · killed=9
 T4 queue ready=2026-11-29T21:42:40Z landed=2026-11-29T21:45:21Z minutes=2.7 runs=1 line=0.0 build=0.0 suites=0.3 rework=0.0 publish=2.4 nodrain=0.0 gate=0.0 width=7
   runner-width.test.sh green promised=12s actual=15s ratio=1.25
 T106 queue ready=2026-11-29T22:45:10Z landed=2026-11-29T22:50:58Z minutes=5.8 runs=1 line=0.0 build=0.0 suites=5.3 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=5
@@ -651,6 +651,8 @@ T144 queue ready=2026-12-01T06:30:03Z landed=2026-12-01T07:10:05Z minutes=40.0 r
   session-poker-4.test.sh green promised=337s actual=476s ratio=1.41
 T145 queue ready=2026-12-01T07:16:41Z landed=2026-12-01T07:18:08Z minutes=1.4 runs=1 line=0.0 build=0.0 suites=0.8 rework=0.0 publish=0.6 nodrain=0.0 gate=0.0 width=7
   patrol-duties-gate.test.sh green promised=24s actual=48s ratio=2.00
+T101 queue ready=2026-12-01T09:28:53Z landed=2026-12-01T09:30:11Z minutes=1.3 runs=1 line=0.0 build=0.1 suites=0.7 rework=0.0 publish=0.6 nodrain=0.0 gate=0.0 width=8
+  session-poker.test.sh green promised=33s actual=39s ratio=1.18
 ```
 
 ## 2.4.0 — 2026-11-29
