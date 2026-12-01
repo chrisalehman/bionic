@@ -961,17 +961,22 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
+# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` over it, read once for the carry and the settle
+CO_REQ=""; CO_INHERITED=""
+co_inherited() {
+  CO_REQ="$(co_requirements)"
+  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
+}
 co_carried() {  # -> every inherited deferred: line deferred again or left undisposed, as written,
   # then every inherited debt: line the run's ledger does not hold (co_carried_debts)
-  local out
-  out="$(bash "$CO_SCRIPTS/card.sh" inherited "$(co_requirements)" 2>/dev/null)" || return 1
-  printf '%s\n' "$out" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
+  [ -z "$CO_INHERITED" ] \
+    || printf '%s\n' "$CO_INHERITED" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
   co_carried_debts
 }
 # An inherited debt line nobody adopted is carried again, unless the ledger holds its concept and kind.
 co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the run's ledger lacks
   local have="" out
-  out="$(bash "$CO_SCRIPTS/card.sh" inherited-debt "$(co_requirements)" 2>/dev/null)" || return 1
+  out="$(bash "$CO_SCRIPTS/card.sh" inherited-debt "$CO_REQ" 2>/dev/null)" || return 1
   [ -n "$out" ] || return 0
   have="$(co_facts debt | awk -F'|' "$_READER_AWK"'{ print line_kv("concept") "\t" line_kv("kind") }')"
   printf '%s\n' "$out" | CO_HAVE="$have" awk '
@@ -981,13 +986,17 @@ co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the 
 # co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
 # adopted, each finding of this run moved fixed, and each finding a born row answers.
 co_settled_ids() {
-  { bash "$CO_SCRIPTS/card.sh" inherited "$(co_requirements)" 2>/dev/null | awk -F'\t' '$1 == "closed" || $1 == "adopted" { split($2, f, /[ \t]+/); print f[2] }'
-    _proof_moved_fixed "$PLAN" 2>/dev/null | awk -F'\t' '{ print $2 }'
-    units_born_findings "$PLAN" 2>/dev/null | awk -F'\t' '{ print $3 }'
+  local fixed born
+  fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"; born="$(units_born_findings "$PLAN" 2>/dev/null)"
+  { [ -z "$CO_INHERITED" ] || printf '%s\n' "$CO_INHERITED" | awk -F'\t' '$1 == "closed" || $1 == "adopted" { split($2, f, /[ \t]+/); print f[2] }'
+    [ -z "$fixed" ] || printf '%s\n' "$fixed" | awk -F'\t' '{ print $2 }'
+    [ -z "$born" ] || printf '%s\n' "$born" | awk -F'\t' '{ print $3 }'
   }
 }
-# co_unsettled <lines> -> the lines but each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
+# co_unsettled <lines> -> the lines but blank ones and each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
 co_unsettled() {
+  [ -n "$1" ] || return 0
+  if [ -z "$CO_SETTLED" ] && ! [[ $'\n'"$1"$'\n' =~ $'\n'[$' \t']*$'\n' ]]; then printf '%s\n' "$1"; return 0; fi
   printf '%s\n' "$1" | CO_SET="$CO_SETTLED" awk '
     BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
     /^deferred:[ \t]/ { split($0, f, /[ \t]+/); if (f[2] in gone) next }
@@ -1001,6 +1010,7 @@ co_settle() {
 # co_cont_settled <ids|strip> -> the ids of the settled `deferred:` lines under the continuation's unfenced ## Deferrals;
 # `strip` prints the file less those lines. Other text under the heading stays.
 co_cont_settled() {
+  [ -n "$CO_SETTLED" ] || [ "$1" = strip ] || return 0
   CO_SET="$CO_SETTLED" CO_ASK="$1" awk '
     BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
     /^[[:space:]]*```/ { fence = !fence }
@@ -1372,7 +1382,7 @@ act_continuation() {
 act_continuation_write() {
   local missing
   co_heard; CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
-  CO_CARRIED="$(co_carried)" \
+  { co_inherited && CO_CARRIED="$(co_carried)"; } \
     || _co_refuse "could not read the deferrals this run inherited (card.sh inherited) — no continuation written"
   co_settle
   if [ -f "$CONT" ]; then
@@ -1853,6 +1863,7 @@ co_instructions() {
   if ! bionic_need reader.sh reader_q_instructions || ! rows="$(reader_q_instructions "$PLAN" undisposed)"; then
     CO_INSTRUCT_WHY="the run's standing instructions cannot be read through lib/reader.sh"; return 0
   fi
+  [ -n "$rows" ] || return 0
   rows="$(printf '%s\n' "$rows" | awk -F'|' "$_READER_AWK"'NF { printf "%s%s (\"%s\")", (n++ ? ", " : ""), line_kv("id"), line_kv("said") }')"
   [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one with session-poker.sh instruct dispose <id> mechanism T<n>, requirement REQ-<n> or file '<the person's words>', then say the same close again"
 }
@@ -2006,7 +2017,7 @@ do_check() {
     if ! co_cont_has_deferrals; then
       CK_LINE="continuation: $CONT_REL already written — run appends the ## Deferrals section"
     else
-      CO_CARRIED="$(co_carried)" \
+      { co_inherited && CO_CARRIED="$(co_carried)"; } \
         || _co_refuse "could not read the deferrals this run inherited (card.sh inherited)"
       CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
       co_settle
