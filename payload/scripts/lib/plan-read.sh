@@ -7,7 +7,7 @@
 # A fenced block is prose. A CR ends a line anywhere.
 # The criteria table is `## Test design`, or `## Eval design` whose `Eval type` and `Eval` read as `test-type` and
 # `test`; a plan with neither reads the spec its `spec:` names, under the docs root above its `plans/`.
-# PLAN_EDIT_HOW ends every line telling its reader to edit the plan. bash 3.2.
+# PLAN_EDIT_HOW ends every line telling a reader to edit the plan. bash 3.2.
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 PLAN_READ_CRITERIA='Test design|Eval design'
