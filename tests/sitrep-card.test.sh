@@ -992,6 +992,23 @@ expect_eq "VE10e the call, in words that owe something, prints, the ruling ask u
   "0|1|0" \
   "$SV_RC|$(sc_rows "$SV_OUT" "Blocked on you" | /usr/bin/grep -c 'ruling on 4/2 is unread')|$(sc_rows "$SV_OUT" "Assessment" | /usr/bin/grep -c 'ruling on 4/2 is unread')"
 
+# A card the judgment filled with the wrong number beside a word the sheet places is a wrong card with no refused word in
+# it, so the verb is asked the swap over a run whose log holds four suites by their last verdict, three green and one red.
+# fails-when: the swap draws, the control in the sheet's order is refused, or the refusal leaves the card on stdout.
+for sv_k in "a green" "b green" "c green" "d red"; do
+  printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=%s.test.sh|result=%s|log=/rec/%s.log|at=2026-10-06T18:00:00Z\n' "$(printf 'c%.0s' $(seq 40))" "${sv_k%% *}" "${sv_k##* }" "${sv_k%% *}" >> "$SV_LOG"
+done
+seal_fixture "$SV_P"
+SV_AT=$((SV_NOW + 120)) sv_run "$SV_P" < /dev/null
+printf '%s\n' "$SV_OUT" > "$TMPROOT/verb-sheet"
+expect_eq "VE11 precondition: the run's sheet holds 3 green and 1 red on one line, counted from the log's verdicts" "1" "$(printf '%s\n' "$SV_OUT" | /usr/bin/grep -c '^tests.suites-run: 4: 3 green, 1 red ')"
+SV_AT=$((SV_NOW + 120)) sv_run card "$SV_P" <<< "$(printf '%s\n' "$SV_JR" | sed 's/^point: .*/point: 3 suites green and 1 red./')"
+expect_eq "VE11b control: the point in the sheet's order draws (exit 0) with its numbers on the card" "0|1" "$SV_RC|$(printf '%s\n' "$SV_OUT" | /usr/bin/grep -c '3 suites green and 1 red')"
+SV_AT=$((SV_NOW + 120)) sv_run card "$SV_P" <<< "$(printf '%s\n' "$SV_JR" | sed 's/^point: .*/point: 1 suite green and 3 red./')"
+expect_eq "VE11c the swap is refused (exit 1) and nothing is drawn" "1|0" "$SV_RC|$(printf '%s\n' "$SV_OUT" | /usr/bin/grep -c .)"
+expect_contains "VE11d …naming each number beside the word it does not stand by" 'says 1 beside "green"' "$SV_ERR"
+expect_contains "VE11e …and the other" 'says 3 beside "red"' "$SV_ERR"
+
 section "§ONE-READER: the goal's status, the task's title and the goal's measure are each one function the sheet and the cards call"
 # One run in the verbs' own shapes (a wave plan at version 15, two themes, the second goal met). A plant is a copy of the tree
 # with one reading of a fact changed: both surfaces must move with it, and each fact is read on the shipped tree first.
