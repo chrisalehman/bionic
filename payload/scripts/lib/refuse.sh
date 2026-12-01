@@ -6,7 +6,6 @@
 # alone unless BIONIC_WALL_VERBOSE=1. The mode is an argument, never an environment value a turn could set. A
 # malformed call is refused as `refuse-call`, exit 2. A line too wide for its fact has the fact cut and given whole as
 # the detail's first line, unless BIONIC_REFUSE_STRICT=1, which suites set. JSON is escaped without `jq`. bash 3.2.
-# [WALL: tests/refuse.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need width.sh bionic_cols

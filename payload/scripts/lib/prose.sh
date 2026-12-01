@@ -2,7 +2,6 @@
 # payload/scripts/lib/prose.sh — the one answer to "is this path prose"; its callers keep no list.
 #   prose_list <tree>         the built-in paths, the docs homes as `dir/`, then config `prose:` entries
 #   prose_path <path> <list>  0 when <path>, from the root, is prose by <list>, 1 otherwise; forks nothing
-# [WALL: tests/bash-walls-egd.test.sh]
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 prose_list() {

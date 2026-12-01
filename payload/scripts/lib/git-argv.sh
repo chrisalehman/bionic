@@ -4,7 +4,6 @@
 # runner strings are re-read (git_argv_expand). Quotes are honoured, never deleted, and a command
 # is classed by argv position, never by substring. A wall that cannot load this file refuses.
 # Bash 3.2: token lists travel as US-separated (\037) strings.
-# [WALL: tests/git-argv.test.sh]
 
 if [ -n "${GIT_ARGV_LIB_LOADED:-}" ]; then
   return 0 2>/dev/null || true
@@ -173,8 +172,7 @@ BEGIN {
 # This is the same reading as cmd-class.sh:heredoc_tag, in the same language,
 # deliberately not a third shared file: a shared awk snippet would put a THIRD
 # fail-closed load path in front of four walls (D1 requires each to name the
-# library it could not read). The two are pinned against each other instead, by
-# tests/git-argv.test.sh Section 1d. The one difference is scope, not reading:
+# library it could not read). The one difference is scope, not reading:
 # this collects EVERY opener on the line, because several heredocs may open at
 # once and close in the order they opened; cmd-class needs only the first.
 #

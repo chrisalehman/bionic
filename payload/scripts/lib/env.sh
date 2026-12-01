@@ -11,8 +11,7 @@ bionic_need deps.sh _dep_settings_write_jq
 
 bionic_need markers.sh markers_set
 
-# Setup writes, remove deletes and doctor reports this list. remove.sh carries a copy as RM_ENV_KEYS, held equal
-# by tests/env.test.sh.
+# Setup writes, remove deletes and doctor reports this list. remove.sh carries an equal copy as RM_ENV_KEYS.
 ENV_KEYS="CLAUDE_CODE_ENABLE_TODO_TOOLS BASH_MAX_TIMEOUT_MS CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 
 # The value of each name: the native task tools are gated behind TODO_TOOLS; thirty minutes is above bionic's

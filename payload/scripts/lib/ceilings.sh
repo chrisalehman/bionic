@@ -1,6 +1,6 @@
 #!/bin/bash
 # ceilings.sh — each command's and timed hook's most program starts on the timing fixture, and each hook's limit, read
-# by tests/speed-ceiling.test.sh, doctor.sh and the walls' deadline. A count is lowered, never raised to hide a miss.
+# by doctor.sh and the walls' deadline. A count is lowered, never raised to hide a miss.
 
 SC_CEILING="resume=747 card=672 tick=568 watch-cold=633 watch-kept=56 check=184 close=1011 ready=113 sitrep=452 wall=157 stop=55 dispatch=308 recorder=6 ruling=2 guard=37 engage=52 opening=13 permission=27 session-start=63"
 SC_DESIGN="resume=500 card=300 tick=300 watch-cold=300 watch-kept=40 check=300 close=300 ready=300 sitrep=300"

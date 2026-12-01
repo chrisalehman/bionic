@@ -465,7 +465,7 @@ bionic_check_sweep_failed_rc() {
 # One function emits every row, in the order setup's roster lists items. Fields, `|`-separated:
 #   id        unique
 #   label     doctor's row label, empty when it reaches the reader through a fix line; a labelled row renders only
-#             where doctor.sh has a call site for it, which tests/cross-gate-agreement.test.sh §DS holds
+#             where doctor.sh has a call site for it
 #   detector  read-only, 0 when the check fires
 #   party     setup | cli | user
 #   item      the setup item that clears it, only under setup

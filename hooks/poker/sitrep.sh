@@ -385,7 +385,7 @@ decisions_all() {
   } | LC_ALL=C sort -t "$tab" -k1,1 -k2,2n -k3,3 | cut -f4-
 }
 # The red table: a failed Bash call of the run's sessions and agents (lib/said.sh `said_failed`) counts under the
-# first row whose test it meets, so the order is the rule; tests/sitrep.test.sh reads this table. A row is
+# first row whose test it meets, so the order is the rule. A row is
 # `<kind>|<value its test reads>|<the test>`; a test reads the text, the exit, the interruption and the result, and a
 # pipe by its last segment.
 SITREP_RED_TABLE='refusal|PreToolUse:Bash hook error;bionic: |the failure came from a hook: the result text starts PreToolUse:Bash hook error, or with the bionic: words a hook denies with

@@ -291,7 +291,7 @@ proof_pending() {
 # _proof_release_path <path> -> 0 when <path> is in the release set; this case is its one list.
 _proof_release_path() {
   case "$1" in
-    CHANGELOG.md|payload/.claude-plugin/plugin.json|payload/integrity/rendered.sha256|tests/release-check.test.sh) return 0 ;;
+    CHANGELOG.md|payload/.claude-plugin/plugin.json|payload/integrity/rendered.sha256) return 0 ;;
     payload/commands/*/*|docs/adrs/*/*) return 1 ;;
     payload/commands/?*.md|docs/adrs/?*.md) return 0 ;;
   esac
@@ -1293,7 +1293,7 @@ proof_bind_awk() {
 # The run's facts have one reader, lib/reader.sh. A fold is kept in this shell and in one file per plan, served only
 # while the plan, its log and the reading libraries hash the same.
 
-# When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it (tests/speed-counts.test.sh).
+# When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it.
 _proof_count() { [ -z "${BIONIC_COUNT:-}" ] || printf '%s %s\n' "$1" "$2" 2>/dev/null >>"$BIONIC_COUNT" || :; }
 _proof_count_send() {
   [ -n "${BIONIC_COUNT:-}" ] && [ ! /dev/stdout -ef /dev/null ] && _proof_held_dir || return 0
@@ -1471,8 +1471,7 @@ _proof_own_post() {  # <log> <the line written> -> each fold _PROOF_OWN names ca
   done <<< "$_PROOF_OWN"
 }
 # _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM, _PROOF_PLACE_LIBS and _PROOF_DERIVE_LIBSUM summed once a process;
-# 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively
-# (tests/speed-counts.test.sh §DERIVE-KEY).
+# 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively.
 _PROOF_DERIVE_LIBS="proof.sh units.sh alias.sh loader.sh prose.sh root.sh roots.sh run.sh scale.sh seal.sh slots.sh time.sh worktree.sh"
 _PROOF_DERIVE_LIBSUM=""
 _proof_facts_libsum() {

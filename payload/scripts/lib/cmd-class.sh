@@ -16,8 +16,6 @@
 #   cmd_write_targets <cmd> [<cwd>]   -> each path it writes
 #   cmd_effects <cmd> [<cwd>] [reads] -> its W, D and ? lines, and R and RR with `reads`
 #   cmd_expect                        -> red, mixed or nothing for BIONIC_EXPECT=red
-#
-# [WALL: tests/cmd-class.test.sh]
 
 # The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
 # since they change where output goes, never what runs. lib/walls.sh compares it to the runs a brief declared, and

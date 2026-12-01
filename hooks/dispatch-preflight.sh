@@ -3,7 +3,6 @@
 # Agent call, no root, no session key or none engaged passes silently; an engaged one given nothing to read is
 # refused. Exit 2 is the environment's refusal, for the person; a brief or state fault is a `deny` on stdout with
 # exit 0, for the model. All else is on stderr.
-# [WALL: tests/dispatch-preflight.test.sh]
 
 set -uo pipefail
 
@@ -411,7 +410,6 @@ fi
 # The re-mark below would hand a running writer's tree to a second one. So a writer bound to a row asks who
 # holds it: its landing writer, the tree's marker, then every session's roster (`fill_roster_holds`). An open
 # holder that is not this name in this session refuses the dispatch, and the marker does not move.
-# [WALL: tests/dispatch-preflight-4b.test.sh §REMARK, §HOLD]
 dp_tree_of() {  # <cell or path> -> the linked tree it names, absolute, or nothing
   local t="${1:-}"
   case "$t" in ''|—|-) return 0 ;; /*) ;; *) t="$BIONIC_ROOT/$t" ;; esac
@@ -500,7 +498,6 @@ fi
 # == THE APPROVAL CHECKPOINT
 # Before `approved-by:` only the read-only set dispatches; any other type, empty or unknown, is a writer. Inert
 # without a plan. An unbound session in a root with an open run has approved nothing.
-# [WALL: tests/dispatch-preflight.test.sh]
 # `bionic:reviewer` is retired and refused before the approval arm would read it as a writer; a bare `reviewer`
 # may be a project's own agent.
 case "$DP_SUBAGENT" in
@@ -574,7 +571,6 @@ fi
 
 # == ONE LEVEL OF DELEGATION
 # Only the orchestrator dispatches writers; from inside an agent, only a read-only role.
-# [WALL: tests/dispatch-preflight.test.sh]
 if is_agent_context && ! role_is_readonly "$DP_SUBAGENT"; then
   dispatch_finding nested-writer "$DP_SUBAGENT" "$DP_AGENT_ID" "" "$(bionic_jq .agent_type)" \
     "$ROLE_READONLY_SET"
@@ -774,7 +770,6 @@ fi
 # == THE PROTOTYPE'S CONFINEMENT
 # A prototype ships nothing only while it writes where nothing ships: it owns no `Row:`, its `Throwaway tree:` is
 # a linked worktree marked for it, and each `Files:` path is untracked, under the docs root's record/ or the tree.
-# [WALL: tests/dispatch-preflight-5.test.sh §PROTOTYPE]
 dp_prototype_confine() {
   local rec_root="$BIONIC_ROOT/.bionic/docs/record" dr tree_line tree="" mark="" files p abs rel why seen=""
   local refused=""

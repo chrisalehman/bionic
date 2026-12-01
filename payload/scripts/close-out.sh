@@ -11,7 +11,7 @@
 # their own synthetic engagement: act 3 wipes this session's. The archive comes last, since it moves only a closed run.
 # Bash 3.2. Executed, never sourced:  bash ${CLAUDE_PLUGIN_ROOT}/scripts/close-out.sh <plan> run
 #
-# [WALL: tests/close-out-1.test.sh .. tests/close-out-6.test.sh, over tests/close-out.prelude.sh]
+# [WALL: tests/close-out-1.test.sh, tests/close-out-3.test.sh, over tests/close-out.prelude.sh]
 
 set -uo pipefail
 

@@ -5,7 +5,6 @@
 # Memory is hard and compute soft: over-subscribed memory is a kernel SIGKILL, over-subscribed cores only time. The
 # ceiling is derived once from facts and read, never re-derived; pressure only holds or sizes down within it. Every
 # constant carries its datum. No floats in bash: constants become hundredths (`_res_hundredths`). bash 3.2.
-# [WALL: tests/resources.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 # time.sh is soft: a copy read away from its directory still loads.

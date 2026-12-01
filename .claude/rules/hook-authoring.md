@@ -63,8 +63,7 @@ section, and of this file, was never bootstrap-era and is unchanged.)*
   only channel since bionic 1.4.0: every hook is registered there once and scopes itself by the
   on-disk open-run predicate `active_run`; the skill frontmatter carries no `hooks:` block any
   more, and a hook registered only there would arm nothing).** The sibling gates the moment it
-  lands in `tests/`; there is no `run` line to add and no self-registration pin to write — the
-  harness proves its own completeness once, in `tests/runner-roster.test.sh` (D-3), and a
+  lands in `tests/`; there is no `run` line to add and no self-registration pin to write, and a
   suite never names the runner.
 
 - **Architecture diagram policy: composed SVG, not hand-drawn.** The current diagrams
@@ -81,7 +80,7 @@ section, and of this file, was never bootstrap-era and is unchanged.)*
   `:main`, `+main`, quoted forms), and heredoc bodies and quoted strings never match. The
   old `GIT_VAR=... git commit` false positive and its `env` workaround are gone with the
   regexes that caused them. A hook that cannot load the library REFUSES, naming the path —
-  never silently allows; `tests/git-argv.test.sh` proves that by renaming the library away.
+  never silently allows.
 
 - **Any hook inspecting HEAD's file list must use `git show -m --name-only --format= HEAD`**,
   not `git show --name-only --pretty=format: HEAD`. Without `-m`, a clean merge commit (no
@@ -148,10 +147,7 @@ section, and of this file, was never bootstrap-era and is unchanged.)*
   here, for the reason the next correction gives.)*
   *(Correction 2026-09-07, epic-21 wave-02 S12: the supported value moved again without this
   file following, which is why this correction — like the one above it — states no digit.
-  Read the live value from the source, never from prose: `tests/cross-gate-agreement.test.sh`
-  §V pins both hooks, `operational-rules.md`, and both diagram SVGs against
-  `canonical-sdlc-evidence-gate.sh`'s copy, with a mutation arm — this file's now-corrected
-  habit of stating the value inline is exactly the drift that section exists to catch.)*
+  Read the live value from the source, never from prose.)*
   Caught 2026-05-04 in the canonical-sdlc dispatch-gate + governing-skill hooks: every Step 3
   plan declared `governing-skill: superpowers:writing-plans`, both hooks early-returned, and
   `dispatch_enforce: true` was a no-op for the entire epic. Dispatch-gate hook retired
