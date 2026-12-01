@@ -293,7 +293,7 @@ expect_status "(L2-3b) one unstated beside one stated and carried: the check fai
 expect_eq "(L2-3b) …naming the unstated one alone" "1 1" "$(lines_of "$OUT") $(printf '%s\n' "$OUT" | /usr/bin/grep -cF "$(L2_LINE)")"
 
 MUT="$TMP/l2-mut"; mkdir -p "$MUT/tests/lib"
-cp "$BIONIC_SCRIPTS_DIR/tests/lib/name-scan.sh" "$MUT/tests/lib/name-scan.sh"
+cp "$BIONIC_SCRIPTS_DIR/tests/lib/name-scan.sh" "$BIONIC_SCRIPTS_DIR/tests/lib/lint.sh" "$MUT/tests/lib/"
 ln -s "$BIONIC_SCRIPTS_DIR/payload" "$MUT/payload"; ln -s "$BIONIC_SCRIPTS_DIR/hooks" "$MUT/hooks"
 sed 's/^\(  *\)if \[ -z "\$st" \] || \[ "\$st" = - \]; then$/\1if false; then/' "$CHECK" > "$MUT/tests/lib/release-check.sh"
 expect_false "(L2-4) setup: the mutant differs from the check" cmp -s "$CHECK" "$MUT/tests/lib/release-check.sh"
@@ -357,7 +357,7 @@ expect_false "(L3-3) 0.99.99 is below 1.24.0" vge 0.99.99 1.24.0
 
 l3_mutant() {
   MUT_DIR="$TMP/$1"; mkdir -p "$MUT_DIR/tests/lib"
-  cp "$BIONIC_SCRIPTS_DIR/tests/lib/name-scan.sh" "$MUT_DIR/tests/lib/name-scan.sh"
+  cp "$BIONIC_SCRIPTS_DIR/tests/lib/name-scan.sh" "$BIONIC_SCRIPTS_DIR/tests/lib/lint.sh" "$MUT_DIR/tests/lib/"
   ln -s "$BIONIC_SCRIPTS_DIR/payload" "$MUT_DIR/payload"; ln -s "$BIONIC_SCRIPTS_DIR/hooks" "$MUT_DIR/hooks"
   sed "$2" "$CHECK" > "$MUT_DIR/tests/lib/release-check.sh"
 }
