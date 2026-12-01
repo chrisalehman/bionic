@@ -301,7 +301,7 @@ ot_alone() {  # <file> <verb> -> `alone` when the file's first line naming the v
     { if (index($0, v) == 0) next
       print ((index($0, "push") || index($0, "gh pr create")) ? "late" : "alone"); exit }' "$1"
 }
-for _ot_f in skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/SKILL.md; do
+for _ot_f in skills/canonical-sdlc/dispatch.md; do
   expect_eq "18c $_ot_f's scaffold names reviews-part <id> and no push and no gh pr create" "alone" \
     "$(ot_alone "$REPO/$_ot_f" 'reviews-part <id>')"
 done

@@ -11,7 +11,7 @@
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 PLAN_READ_CRITERIA='Test design|Eval design'
-PLAN_EDIT_HOW='with the Write or Edit tool; a shell write of the plan trips the seal'
+PLAN_EDIT_HOW='by any tool, the shell too; a plan out of shape is refused by name'
 
 # release_row(kind, step, state, counts): a doc row at step 7+ in a state <counts> admits (landed, standing, or any).
 _PLAN_READ_RELEASE_AWK='
