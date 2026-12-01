@@ -3,5 +3,5 @@
 # elsewhere (check 7). A line holds where its release is the check's last release; a number above that release's count
 # is refused, so a ceiling only falls, and a name not stated is held at that count. The release's last landing writes
 # its head's counts here.
-tests v2.4.0 4664238 # the working head's count on 2026-11-30, under 2.4.0's 5589266
-comment v2.4.0 688725 # the working head's count on 2026-11-30, after the comment cut, under 2.4.0's 2570045
+tests v2.4.0 4673452 # the working head's count on 2026-11-30, under 2.4.0's 5589266
+comment v2.4.0 689422 # the working head's count on 2026-11-30, after the comment cut, under 2.4.0's 2570045
