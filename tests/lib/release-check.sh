@@ -39,22 +39,24 @@ set +x +v
 # A mismatch prints ONE line naming both versions, exit 1. A missing list path, a list that is no file, and a pair that
 # cannot be read are each ONE line and exit 2.
 # COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment>` for the tree at <rev> and
-# exits with ratio_count's status; no revision named is a refusal, 2. SOURCED, it defines the count and returns.
+# exits with ratio_count's status; no revision named is a refusal, 2.
 # bash 3.2. Not part of the shipped plugin.
 unset BASH_ENV ENV
 set -u -o pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 set +u
 # shellcheck source=/dev/null
 . "$HERE/../../payload/scripts/lib/line.sh" >/dev/null 2>&1
+# shellcheck source=/dev/null
+. "$HERE/lint.sh" --count-only >/dev/null 2>&1
 set -u
 # ratio_count <rev> -> `<tests> <code> <executable> <comment>`, the non-whitespace characters of the tree's shell files;
 # status 1 when the tree cannot be read, 2 with no shell file outside tests/, 3 when its blobs cannot be read, 4 with no
-# comment lexer.
+# comment lexer or no blob_count (tests/lib/lint.sh).
 ratio_count() {
   local rev="$1" lst
-  [ -n "${_LINE_LEX_AWK:-}" ] || return 4
+  [ -n "${_LINE_LEX_AWK:-}" ] && declare -F blob_count >/dev/null || return 4
   lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
       if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/) print m[3] (index(p, "tests/") == 1 ? " T" : " C") }')" || lst=""
@@ -64,22 +66,6 @@ ratio_count() {
   case "$lst" in *' C'|*' C'$'\n'*) ;; *) return 2 ;; esac
   printf '%s\n' "$lst" | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | blob_count || return 3
 }
-# blob_count -> `<tests> <code> <executable> <comment>` over what `git cat-file --batch='%(objectsize) %(rest)'` prints for
-# lines `<object> T|C`, T a test file and C a code file; status 1 when a blob is cut short or missing. The one count of a
-# blob, which tests/lib/lint.sh sources: a code line opening with a hash is comment whole, a first-line interpreter line
-# excepted; else the lexer's trailing comment is. The lexer starts each blob afresh.
-blob_count() {
-  LC_ALL=C awk '
-    left <= 0 { if ($2 != "T" && $2 != "C") { bad = 1; next } left = $1 + 1; side = $2; nl = 0
-      d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }
-    { left -= length($0) + 1; s = $0; gsub(/[[:space:]]/, "", s); cnt[side] += length(s) }
-    side == "T" { next }
-    { whole = (++nl == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
-  '"$_LINE_LEX_AWK"'
-    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
-    END { if (bad || left > 0) exit 1; printf "%d %d %d %d\n", cnt["T"], cnt["C"], cnt["C"] - cm, cm }'
-}
-[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 if [ "${1:-}" = --count ]; then
   [ -n "${2:-}" ] || { echo "release-check: refused — usage: release-check.sh --count <rev>" >&2; exit 2; }
@@ -278,7 +264,7 @@ tests_check() {
     0) : ;;
     1) echo "release-check: refused — test-size cannot read the tree at $head"; return 2 ;;
     2) echo "release-check: refused — test-size finds no shell file outside tests/ at $head, so there is no code to count"; return 2 ;;
-    4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh"; return 2 ;;
+    4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its tests/lib/lint.sh"; return 2 ;;
     *) echo "release-check: refused — test-size cannot read the shell files at $head"; return 2 ;;
   esac
   set -- $head_n; t="$1"

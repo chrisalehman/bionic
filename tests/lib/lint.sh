@@ -16,6 +16,24 @@
 
 set -uo pipefail
 
+# blob_count -> `<tests> <code> <executable> <comment>` over what `git cat-file --batch='%(objectsize) %(rest)'` prints for
+# lines `<object> T|C`, T a test file and C a code file; status 1 when a blob is cut short or missing. The one count of a
+# blob, which tests/lib/release-check.sh takes by `. lint.sh --count-only`, returning here: a code line opening with a
+# hash is comment whole, a first-line interpreter line excepted; else the lexer's trailing comment is. The lexer starts
+# each blob afresh.
+blob_count() {
+  LC_ALL=C awk '
+    left <= 0 { if ($2 != "T" && $2 != "C") { bad = 1; next } left = $1 + 1; side = $2; nl = 0
+      d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }
+    { left -= length($0) + 1; s = $0; gsub(/[[:space:]]/, "", s); cnt[side] += length(s) }
+    side == "T" { next }
+    { whole = (++nl == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
+  '"$_LINE_LEX_AWK"'
+    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
+    END { if (bad || left > 0) exit 1; printf "%d %d %d %d\n", cnt["T"], cnt["C"], cnt["C"] - cm, cm }'
+}
+[ "${1:-}" != --count-only ] || return 0
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   LINT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/lint.XXXXXX")" || { echo "lint.sh: no temporary directory" >&2; exit 2; }
   trap 'rm -rf "$LINT_TMP"' EXIT
@@ -577,7 +595,7 @@ lint_onehome() {
 }
 
 # lint_share <root> <path> [<rev>] -> `<executable> <comment>` of the file under <root>, or of its blob at <rev>, by
-# release-check.sh's one count of a blob; `0 0` when there is none.
+# blob_count, the one count of a blob; `0 0` when there is none.
 lint_share() {
   local n
   n="$(if [ -n "${3:-}" ]; then printf '%s:%s C\n' "$3" "$2" | git -C "$1" cat-file --batch='%(objectsize) %(rest)' 2>/dev/null
@@ -596,9 +614,6 @@ lint_comment() {
   done < "$2"
   [ "$n" -gt 0 ] || return 0
   (
-    # shellcheck source=/dev/null
-    . "$(dirname "${BASH_SOURCE[0]}")/release-check.sh" >/dev/null 2>&1
-    declare -F blob_count >/dev/null || { echo "lint.sh: COMMENT counts by tests/lib/release-check.sh's blob_count, which did not load" >&2; exit 2; }
     set +u
     # shellcheck source=/dev/null
     . "$root/payload/scripts/lib/line.sh" >/dev/null 2>&1

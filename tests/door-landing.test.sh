@@ -372,7 +372,8 @@ expect_absent "(c4-1d) …never the main checkout's working copy the word names"
 section "§INFO: a landing that changes the check lands; its line and the release approval card name what it changes"
 
 # dl_named <root> -> DL_NP, the row T1's tree, and DL_NH1, the accepted head. The target's check carries a bug (exit 3
-# after the sentinel), T1 restores it, then a commit to the name scan moves the accepted head past T1's base.
+# after the sentinel), T1 restores it, then a commit to the name scan moves the accepted head past T1's base: it cuts a
+# comment line, so the fix's mark has room under the release's test characters.
 dl_named() {
   local c="$1/tests/lib/release-check.sh"
   _door_inside "$1" || return 1
@@ -381,7 +382,8 @@ dl_named() {
   DL_NP="$(door_piece "$1" T1)" || return 1
   git -C "$1" show "$DW_HEAD:tests/lib/release-check.sh" | sed '2s/script=%s\\n/script=%s copy=fix\\n/' \
     > "$DL_NP/tests/lib/release-check.sh" && dl_commit "$DL_NP" "the check's bug fixed" || return 1
-  printf '# a note\n' >> "$1/tests/lib/name-scan.sh" && dl_commit "$1" "a note in the name scan" || return 1
+  awk 'NR != 3' "$1/tests/lib/name-scan.sh" > "$1/ns" && cat "$1/ns" > "$1/tests/lib/name-scan.sh" && rm "$1/ns" \
+    && dl_commit "$1" "a comment line cut from the name scan" || return 1
   DL_NH1="$(dl_head "$1")"
 }
 read -r DN DN_H0 <<EOF
