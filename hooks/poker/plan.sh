@@ -1637,7 +1637,7 @@ RR_MATRIX
     printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
-    printf '%s\n' "$RR_FLINES" | awk 'NF { print "finding\t" $0 }'
+    printf '%s\n' "$RR_FLINES" | awk 'NF { print ($1 == "unrun" ? "" : "finding\t") $0 }'
   }
 
   rr_record() {  # <page text> -> writes the page and its replay table beside the run's records; prints nothing
@@ -1870,6 +1870,9 @@ RR_ROWS_EOF
       if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R; RR_FUNL="${RR_FUNL:+$RR_FUNL;}${q:-a review} #$num" ;; esac; fi
       case "$grp" in F) RR_FNF=$((RR_FNF + 1)) ;; A) RR_FNA=$((RR_FNA + 1)) ;; C) RR_FNC=$((RR_FNC + 1)) ;; esac
       RR_FLINES="${RR_FLINES}${grp}	${sev}	${sent}${dec:+ (decision $dec)}"$'\n'
+      # A reviewer's `unrun: <n> <path or suite>` note rides after its finding, with the census that maps code to suites.
+      u=""; while read -r ua ub uc; do [ "$ua $ub" != "unrun: $num" ] || u="$uc"; done 2>/dev/null < "${RR_DIR%/record/*}/$ev"
+      [ -z "$u" ] || RR_FLINES="${RR_FLINES}unrun	$u	$PV_REPO/tests/CENSUS.md"$'\n'
       [ -z "$dec" ] || RR_FASKS="${RR_FASKS}$(finding_owed_key "$fid")"$'\n'
     done <<RR_DISP_EOF
 $RR_DISP

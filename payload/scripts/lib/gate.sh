@@ -815,18 +815,37 @@ gate_order_plan() {
     END { if (v["order"] != "given") exit 1; printf "given %s \"%s\"\n", v["at"], v["said"] }'
 }
 
-gate_order() {
-  local root="${1:-}" run plan=""
+_gate_plan() {  # [<root>] -> _G_ROOT, physical, and _G_PLAN, the bound run's plan or empty
+  local run
   bionic_need root.sh project_root && bionic_need run.sh session_run && bionic_need run.sh docs_root || return 1
-  [ -n "$root" ] || root="$(project_root "$PWD")"
-  root="$(cd "$root" 2>/dev/null && pwd -P)" || return 1
-  run="$(session_run "$root" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
-  case "$run" in
-    'bound-open '*) plan="${run#bound-open }" ;;
-    'fallback '*) plan="${run#fallback }" ;;
-  esac
-  [ -z "$plan" ] || ! gate_order_plan "$plan" || return 0
-  gate_order_of "$(docs_root "$root")/record/orders.log"
+  _G_ROOT="${1:-}"; [ -n "$_G_ROOT" ] || _G_ROOT="$(project_root "$PWD")"
+  _G_ROOT="$(cd "$_G_ROOT" 2>/dev/null && pwd -P)" || return 1
+  run="$(session_run "$_G_ROOT" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
+  case "$run" in 'bound-open '*|'fallback '*) _G_PLAN="${run#* }" ;; *) _G_PLAN="" ;; esac
+}
+gate_order() {
+  _gate_plan "${1:-}" || return 1
+  [ -z "$_G_PLAN" ] || ! gate_order_plan "$_G_PLAN" || return 0
+  gate_order_of "$(docs_root "$_G_ROOT")/record/orders.log"
+}
+
+# THE SETTLED HEAD. gate_settled [<root>] -> `<head> <how>`, rc 0, when <root> is the working branch's checkout and
+# its head is settled: the person's settlement names it, or it is proved with no build row open. A run carrying a
+# landing's or a whole run's admission (the line's suites, regression-run) is owed, and is never held; nor is any
+# other tree, which is a row's own.
+gate_settled() {
+  local h k=""
+  _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_settled && bionic_need units.sh units_rows || return 1
+  [ "$(git -C "$_G_ROOT" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/$(plan_working_branch "$_G_PLAN")" ] || return 1
+  if [ -n "${BIONIC_GATE_ADMIT:-}" ] && _gate_store 2>/dev/null && _gate_lock; then
+    ! _gate_believe "$BIONIC_GATE_ADMIT" || k="$_R_kind"; _gate_unlock
+    case "$k" in landing|whole) return 1 ;; esac
+  fi
+  h="$(proof_branch_head "$_G_PLAN" "$_G_ROOT")" || return 1
+  if proof_settled "$_G_PLAN" "$h"; then printf "%s the person's settlement\n" "$h"; return 0; fi
+  units_rows "$_G_PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } END { exit !f }' \
+    && return 1
+  proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"
 }
 
 # THE TERM TRAP. A TERM while gate_ask waits is noted; between steps, outside the lock, the request
