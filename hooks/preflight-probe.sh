@@ -5,7 +5,6 @@
 #   blocking: a credential is present (presence, not validity), the repo and state directory
 #     are writable. Any failure leaves no attestation and removes an earlier one.
 #   context, never blocking: git baseline, other live sessions on this project, the machine.
-# [WALL: tests/preflight-probe.test.sh]
 #
 # The record, .bionic/tmp/preflight-<session_id>.state, is `key=value` lines read by key, never by
 # position; this file owns its schema. With no budget measured it is version 1.

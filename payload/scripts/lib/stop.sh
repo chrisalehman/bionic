@@ -6,7 +6,6 @@
 # session's plan is announced and never acted on. Sourced, silent at source. bash 3.2.
 #
 # [WALL: tests/stop.test.sh]
-# [WALL: tests/context-spend.test.sh]
 # [WALL: tests/landing-gate.test.sh]
 # [WALL: tests/patrol-duties-gate.test.sh]
 # [WALL: tests/patrol-revive.test.sh]

@@ -10,8 +10,6 @@
 # protect-main guards a push in every project. Nothing to read (no input, not JSON, no jq)
 # refuses an engaged session only. `BIONIC_LIB_WANT` is what the closed walls need; a
 # library only an advisory wall needs is loaded by that wall (`wall_libs`).
-#
-# [WALL: tests/bash-walls.test.sh]
 
 set -uo pipefail
 

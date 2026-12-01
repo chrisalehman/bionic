@@ -15,7 +15,7 @@ ROSTER_SCHEMA_VERSION="v1"
 
 # The one read-only role set, an allow-list, so an unknown type is a writer: the bionic roles whose role files
 # disallow Write and Edit, plugin-qualified, and the harness's bare `Explore` and `Plan`. A constant, since walls.sh's
-# commit arm asks on every Bash call; tests/cross-gate-agreement.test.sh §RC holds it to the role files.
+# commit arm asks on every Bash call.
 ROLE_READONLY_SET="bionic:researcher bionic:test-runner bionic:auditor bionic:critic Explore Plan"
 
 # No word splitting, since walls.sh moves IFS; the quoted `$want` matches literally.

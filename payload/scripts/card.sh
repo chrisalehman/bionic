@@ -1,8 +1,6 @@
 #!/bin/bash
 # payload/scripts/card.sh — the card renderer, the one owner of every card row width bionic prints.
 #
-# [WALL: tests/card.test.sh]
-#
 # A format is parsed and padded in columns through `bionic_cols`, never handed to printf, which neither folds a
 # long value nor counts columns (an em dash is three bytes, one column). The shape is wrapped:
 #

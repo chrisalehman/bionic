@@ -259,8 +259,8 @@ detect_zshrc_legacy_block() {
 
 # A bare line is bionic's only when the whole line, blanks at either end and one trailing CR
 # aside, is a spelling bionic wrote. Each list decides under LC_ALL=C: bash's trims are quadratic
-# in a line's length under UTF-8. remove.sh carries these functions and the number words, pinned
-# line for line by tests/rc-item-1.test.sh and tests/principles-item.test.sh.
+# in a line's length under UTF-8. remove.sh carries these functions and the number words, line
+# for line.
 bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end and one trailing CR dropped
   local LC_ALL=C l="$1"
   l="${l#"${l%%[![:blank:]]*}"}"

@@ -45,7 +45,7 @@ ORDER_SCHEMA="stop-order/v1"
 UNROSTERED_SCHEMA="stop-unrostered/v1"
 ROSTER_VERSION="v1"
 
-# lib/stop.sh's SG_ORDER_TTL_S reads the same value; tests/cross-gate-agreement.test.sh holds them.
+# lib/stop.sh's SG_ORDER_TTL_S reads the same value.
 ORDER_TTL_SECONDS=1800
 
 say() { printf 'stop-orders: %s\n' "$1"; }
@@ -220,8 +220,7 @@ bionic_need fields.sh line_field_v
 # by line_field_clean, cut at 400, the way hooks/session-sweeper.sh's clean() does.
 #
 # The roster is append-only and a contract advances along it, so the last row of a name is
-# authoritative (tests/cross-gate-agreement.test.sh §P holds this fold, the sweeper's and the
-# poker's to that). It is folded once into two index-aligned arrays: a per-row walk was quadratic
+# authoritative. It is folded once into two index-aligned arrays: a per-row walk was quadratic
 # in processes, and a pattern lookup over one long string is quadratic in bash.
 ROSTER_NAMES=(); ROSTER_ROWS=()     # index-aligned; empty until fold_roster runs
 

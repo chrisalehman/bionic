@@ -309,7 +309,7 @@ log_answer() {  # $1=project root  $2=the answer line — appends it; rc 1 when 
 }
 
 # A subshell shares $$, bash 3.2 subshells draw one $RANDOM and a fork copies a counter, so no name is made from
-# those alone. tests/names.test.sh holds it.
+# those alone.
 
 # bionic_new <prefix> [dir] -> 0, BIONIC_NEW the empty file (or directory) made, <prefix>.<$$>.<draw>.<try>, by an
 # exclusive create, the caller's noclobber kept; 1 and BIONIC_NEW empty when the folder is missing or 32 tries fail.

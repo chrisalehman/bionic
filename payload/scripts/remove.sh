@@ -3,7 +3,7 @@
 # named before it is asked about. Never removed: .bionic/ trees, shared binaries, the pnpm store.
 #
 # Runs standalone, fetched to a machine whose plugin is gone, so it carries copies of the
-# library functions it needs (tests/principles-item.test.sh holds them to the originals);
+# library functions it needs;
 # with lib/ beside it the owner does the work. Only an explicit yes on stdin counts.
 #   --list          print every item name this machine can be asked about, and exit.
 #   --only <name>   ask about that one item; its yes consents to that item alone.
@@ -89,7 +89,7 @@ RM_ALIAS_START='# ─── bionic:start ───'
 RM_ALIAS_END='# ─── bionic:end ───'
 BIONIC_ALIAS_START="$RM_ALIAS_START"
 BIONIC_ALIAS_END="$RM_ALIAS_END"
-# env.sh: the live rc block markers, byte-equal to RC_START / RC_END (tests/rc-item-1.test.sh).
+# env.sh: the live rc block markers, byte-equal to RC_START / RC_END.
 RM_RC_START='# ─── bionic:rc:start ───'
 RM_RC_END='# ─── bionic:rc:end ───'
 # env.sh: every body bionic wrote in that block. In payload mode env.sh replaces these.
@@ -128,7 +128,7 @@ RM_ENV_START='# ─── bionic:env:start ───'
 RM_ENV_END='# ─── bionic:env:end ───'
 BIONIC_ENV_START="$RM_ENV_START"
 BIONIC_ENV_END="$RM_ENV_END"
-# env.sh: the names bionic owns in settings.json env (tests/env.test.sh holds them to ENV_KEYS),
+# env.sh: the names bionic owns in settings.json env, equal to ENV_KEYS,
 # and the jq program that deletes one.
 RM_ENV_KEYS='CLAUDE_CODE_ENABLE_TODO_TOOLS BASH_MAX_TIMEOUT_MS CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 RM_ENV_UNSET_JQ='if has("env") then (.env |= del(.[$k])) | (if (.env | length) == 0 then del(.env) else . end) else . end'
@@ -302,8 +302,7 @@ _rm_file_has_marker() {  # <file> <start> <end>
 }
 
 # Copies, line for line, of detect.sh, markers.sh and shell.sh functions of the same names:
-# which rc line is bionic and whether it may go. tests/principles-item.test.sh and
-# tests/rc-item-1.test.sh hold them.
+# which rc line is bionic and whether it may go.
 bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end and one trailing CR dropped
   local LC_ALL=C l="$1"
   l="${l#"${l%%[![:blank:]]*}"}"
@@ -1222,7 +1221,6 @@ _rm_item_environment() {
 # --- Item: the bionic claude() function, the live rc block setup writes. Its markers are the
 # whole predicate: a claude() the user wrote outside them is never seen. Payload mode goes
 # through env.sh rc_unset; standalone through the copied markers and this script strip.
-# tests/rc-item-1.test.sh and tests/rc-item-2.test.sh drive both doors.
 
 # Prints <state> <first> <last>, the range empty with no block. ours: the body is a body
 # bionic wrote, or empty; it goes on a yes. changed: anything else, named by its range, never

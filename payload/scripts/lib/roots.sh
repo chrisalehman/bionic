@@ -3,8 +3,6 @@
 # homes, the plugin root, the CLI's home and transcripts, the main checkout, and the config reader. project_root is
 # lib/root.sh's, sourced softly. Each prints one line. Sourced, never executed; bash 3.2, and no `dirname` or
 # `basename` in the self-locator, so it loads without coreutils.
-#
-# [WALL: tests/roots.test.sh]
 
 _roots_self_dir() {
   local self="${BASH_SOURCE[0]}"

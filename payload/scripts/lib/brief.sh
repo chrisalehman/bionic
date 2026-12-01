@@ -7,7 +7,6 @@
 # BASH 3.2. Sourced, never executed, and silent at source time.
 #
 # [WALL: tests/brief-file.test.sh]
-# [WALL: tests/dispatch-preflight.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 

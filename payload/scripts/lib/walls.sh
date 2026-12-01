@@ -4,9 +4,6 @@
 # and returns 1, or returns 0. The walls share one shell: values are local, options restored.
 # Membership tests read a here-string, never a pipe into grep -q: under pipefail a grep quitting early sends
 # SIGPIPE to a producer past the pipe buffer, and its 141 reads a match as failure. Bash 3.2; sourced, silent.
-# [WALL: tests/bash-walls.test.sh]
-# [WALL: tests/protect-main.test.sh]
-# [WALL: tests/protect-database.test.sh]
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 # [WALL: tests/farm-out-reminder.test.sh]
 # [WALL: tests/background-suite-guard.test.sh]
@@ -155,12 +152,10 @@ wall_seal_home() {  # <event> -> 0 nothing · 2 block
 
 # wall_protect_main: a push to main or master, or any push from them, is the user to make. Read by
 # lib/git-argv.sh. Fail-closed on a missing library, by the compound.
-# [WALL: tests/protect-main.test.sh]
 wall_protect_main() {  # <event> -> 0 nothing · 2 block
 
 # Engagement: an unengaged session gets nothing, asked once in hooks/bash-walls.sh. A missing library still
 # refuses a push in any session.
-# [WALL: tests/protect-main.test.sh]
 
 # A segment is a push only when git is argv[0] and push is the subcommand; git_argv_expand adds the segments
 # of sh -c and eval strings.
@@ -176,7 +171,6 @@ while IFS= read -r segment; do
   git_push_targets
 
   #   Each destination is asked of git_branch_protected, the one place main and master are named.
-  # [WALL: tests/protect-main.test.sh]
   rest="$GIT_DESTS"
   while [ -n "$rest" ]; do
     dest="${rest%%"$GIT_ARGV_US"*}"
@@ -189,7 +183,7 @@ while IFS= read -r segment; do
     fi
   done
 
-  # Block 2: force pushes (always dangerous) [WALL: tests/protect-main.test.sh]
+  # Block 2: force pushes (always dangerous)
   if [ "$GIT_FORCE" -eq 1 ]; then
     fold_block exit2 push "this is a force push" "push from your own terminal" \
       "A force push rewrites published history and has no undo from here. Run it from your own terminal if you mean it."
@@ -203,7 +197,6 @@ fi
 
 # Block 3: any push while on main or master. The branch is read in the payload cwd (BIONIC_CWD), not the
 # hook process cwd; a missing BIONIC_CWD falls back to pwd.
-# [WALL: tests/protect-main.test.sh, tests/bash-walls.test.sh §cwd-split]
 if [ -n "${BIONIC_CWD:-}" ] && [ -d "${BIONIC_CWD:-}" ]; then
   CURRENT_BRANCH=$(git -C "$BIONIC_CWD" symbolic-ref --short HEAD 2>/dev/null || echo "")
 else
@@ -220,12 +213,10 @@ return 0
 
 # wall_protect_database: DROP, TRUNCATE, DELETE without WHERE, ALTER TABLE ... DROP and
 # destructive MongoDB calls through a database client. Fails open on a missing library.
-# [WALL: tests/protect-database.test.sh]
 wall_protect_database() {  # <event> -> 0 nothing · 2 block
   [ -n "$COMMAND" ] || return 0
 
 # Engagement: as wall_protect_main.
-# [WALL: tests/protect-database.test.sh]
 
 # CMD_UPPER is made only once a raw-text test says a client or SQL verb is there.
 local CMD_UPPER="" stmt stmt_upper _db_maybe
@@ -242,14 +233,13 @@ if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickho
   CMD_UPPER=$(echo "$COMMAND" | tr '[:lower:]' '[:upper:]')
 
   # DROP TABLE / DATABASE / SCHEMA / INDEX / COLLECTION / VIEW / FUNCTION / TRIGGER / PROCEDURE / SEQUENCE / TYPE
-  # [WALL: tests/protect-database.test.sh]
   if grep -qE 'DROP\s+(TABLE|DATABASE|SCHEMA|INDEX|COLLECTION|VIEW|FUNCTION|TRIGGER|PROCEDURE|SEQUENCE|TYPE)' <<< "$CMD_UPPER"; then
     fold_block exit2 sql "this command DROPs a database object" "run the migration yourself" \
       "The matched pattern is a DROP of a table, database, schema, index, collection, view, function, trigger, procedure, sequence or type. A migration run from your own terminal is the route."
     return 2
   fi
 
-  # TRUNCATE [WALL: tests/protect-database.test.sh]
+  # TRUNCATE
   if grep -qE 'TRUNCATE\s' <<< "$CMD_UPPER"; then
     fold_block exit2 sql "this command TRUNCATEs a table" "run the migration yourself" \
       "The matched pattern is TRUNCATE. A migration run from your own terminal is the route."
@@ -257,7 +247,6 @@ if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickho
   fi
 
   # DELETE without WHERE (mass delete) — check per-statement to avoid multi-statement bypass
-  # [WALL: tests/protect-database.test.sh]
   while IFS= read -r stmt; do
     stmt_upper=$(echo "$stmt" | tr '[:lower:]' '[:upper:]')
     if grep -qE 'DELETE\s+FROM\s' <<< "$stmt_upper" && ! grep -qE 'DELETE\s+FROM\s+\S+\s+WHERE\s' <<< "$stmt_upper"; then
@@ -267,7 +256,7 @@ if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickho
     fi
   done <<< "$(echo "$CMD_UPPER" | tr ';' '\n')"
 
-  # ALTER TABLE ... DROP COLUMN [WALL: tests/protect-database.test.sh]
+  # ALTER TABLE ... DROP COLUMN
   if grep -qE 'ALTER\s+TABLE\s+.*DROP\s' <<< "$CMD_UPPER"; then
     fold_block exit2 sql "this ALTER TABLE drops a column or key" "run the migration yourself" \
       "The matched pattern is an ALTER TABLE that DROPs. A migration run from your own terminal is the route."
@@ -275,7 +264,6 @@ if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickho
   fi
 
   # MongoDB destructive operations (JavaScript method calls)
-  # [WALL: tests/protect-database.test.sh]
   if grep -qEi '(\.drop\(\)|\.dropDatabase\(\)|\.deleteMany\(\s*\{\s*\}\s*\))' <<< "$COMMAND"; then
     fold_block exit2 sql "this drops or wipes a MongoDB collection" "run it from your own terminal" \
       "The matched pattern is a collection drop, a database drop, or an unfiltered many-document delete. Run it from your own terminal if you mean it."
@@ -284,7 +272,6 @@ if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickho
 fi
 
 # Raw SQL piped or passed inline (echo DROP TABLE ... | psql). The case screens for DROP or TRUNCATE first.
-# [WALL: tests/protect-database.test.sh]
 case "$COMMAND" in
   *[Dd][Rr][Oo][Pp]*|*[Tt][Rr][Uu][Nn][Cc][Aa][Tt][Ee]*) _db_maybe=1 ;;
   *) _db_maybe=0 ;;
@@ -306,7 +293,6 @@ return 0
 # record and exits 2: the byte 036, then five fields joined by 037, a separator in a field shown as ?. The
 # parent stages it with fold_block. The jurisdiction helpers are at file scope for hooks/bash-walls.sh.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-# [WALL: tests/bash-walls.test.sh §11, §STAGE]
 
 # _eg_path_fold <path> -> _EG_FOLD with empty and . components folded; .. is never folded, so it stays refused.
 _EG_FOLD=""
@@ -937,7 +923,6 @@ matrix_row_deferred() {
 
 # The repair of a live row: register the walk record, have the person change the Test design row, or have the
 # user waive it. The refusal says whose move it is.
-# [WALL: tests/shell-lint.test.sh]
 matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence refusal
   printf '%s' "the row is live past the step that owes it: if the walk proved it, register its record: session-poker.sh proof-add walk <its record>; if its test cannot fire, needs: the user — its ## Test design row changed; otherwise needs: the user — a waiver, in their words: session-poker.sh waive $1 '<their words>' '<why>'."
 }
@@ -1109,13 +1094,11 @@ loaded_set_sizes() {
 eg_review_unanswered_fact() { printf '%s' "a review question is unanswered"; }
 eg_review_failing_line() { printf '%s' "- %s: the newest review is result=fail (evidence=%s), and no waiver is newer"; }
 
-# The gate body. Its exits are deliberate; its margin is column zero for the anchored readers in
-# tests/cross-gate-agreement.test.sh and tests/docs-pins.test.sh.
+# The gate body. Its exits are deliberate.
 _eg_prelude() {
 
 # Any git commit segment, read by argv position: git -C <dir> commit and git -c x=y commit are commits, a message
 # or a heredoc naming one is not.
-# [WALL: tests/git-argv.test.sh]
 IS_COMMIT=0
 if _wall_mentions_git "$COMMAND" && git_argv_has_sub "$COMMAND" commit; then
   IS_COMMIT=1
@@ -2452,10 +2435,8 @@ wall_farm_out_reminder() {  # <event> -> 0 nothing · 1 nudge · 2 deny
 
 # Engagement first, above the run predicate and above the FARM_OUT_ALLOW override: an override of a wall that
 # was never going to fire is noise in the audit stream.
-# [WALL: tests/cmd-class.test.sh]
 
 # No run predicate: the nudge needs no plan, and Steps 0 to 3 need it most.
-# [WALL: tests/cmd-class.test.sh]
 
 local MODE FLAT SAFE_FLAT TARGET CLASS ROLE CHAIN_SEGS CHAIN_COUNT CHAIN_ROLE
 local _cfg _seg
@@ -2575,7 +2556,6 @@ _fo_short_pass() {  # -> 0 when this call is short: a suite its wrap will stop a
 }
 
 # Tier 2 reads cmd_unwrap_head, the reduction cmd_class makes.
-# [WALL: tests/cmd-class.test.sh]
 
 role_for_class() {  # $1=class → the role a redirect names
   case "$1" in suite) printf 'test-runner' ;; *) printf 'implementor' ;; esac
@@ -2584,7 +2564,6 @@ role_for_class() {  # $1=class → the role a redirect names
 classify_tier1() {  # $1=command text → sets CLASS ROLE, rc 0 on match
   #   One reader, by argv position: prose, quoted strings and heredoc bodies never classify; three or more
   #   segments is the chain arm.
-  # [WALL: tests/cmd-class.test.sh]
   local c
   if [ "$1" = "${CMD-}" ]; then _wall_class_read "$1"; c="$_WALL_CLASS"
   else c=$(cmd_class "$1"); fi
@@ -3194,7 +3173,6 @@ fi
 # wall_background_suite_guard: a dispatched agent may not run a suite nobody reads. run_in_background is omitted
 # when unset, so the test is == true. The partition is asked here, never around the compound.
 # [WALL: tests/background-suite-guard.test.sh]
-# [WALL: tests/cmd-class.test.sh]
 wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
   local IS_BACKGROUND ACTOR _bsg_roster
   [ "$(bionic_jq .tool_name)" = "Bash" ] || return 0
@@ -3299,7 +3277,6 @@ add and why, or the row to add — and it runs the verb.${_bsg_am_more}"
   esac
 
 # Engagement: as wall_protect_main.
-# [WALL: tests/cmd-class.test.sh]
 
 # The classifier is sourced below the partition, so an unarmed call pays nothing for it.
 wall_libs background-suite-guard cmd-class.sh || return 0
@@ -3368,7 +3345,7 @@ fi
 case "$SUITES_ALLOWED" in none) SUITES_ALLOWED="" ;; *) : ;; esac
 
 # _budget_wire_list <allowed> <columns> -> whole items and a +N more count, else a bare count; none only when
-# empty. The split is inside the function: tests/bash-walls.test.sh lifts it alone.
+# empty.
 _budget_wire_list() {  # <allowed text: suites and/or marked runs, may be empty> <column budget> -> text
   local set="${1:-}" cols="${2:-0}"
   if [ -z "$set" ]; then printf 'none'; return; fi

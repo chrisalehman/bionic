@@ -185,8 +185,7 @@ $_h
 fi
 
 # A refusal for a bound session stands; for an unbound one (a run closing mid-check) it
-# falls to `none`, so a marker is always left. One line: tests/cross-gate-agreement.test.sh
-# §B2 mutates this call site.
+# falls to `none`, so a marker is always left.
 bind_plan "$REPO" "$SID" "$PLAN" engage || [ "$BOUND" = 1 ] || bind_plan "$REPO" "$SID" none || :
 
 # ---------- TELL THE MODEL WHY IT IS UNBOUND ----------
