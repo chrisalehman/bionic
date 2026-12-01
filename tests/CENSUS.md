@@ -346,7 +346,7 @@ cross-gate-agreement-1.test.sh | §C | duplicate | payload/hooks/stop-check.sh: 
 cross-gate-agreement-1.test.sh | §D | keep | payload/hooks/dispatch-preflight.sh: a file written into .bionic/tmp beside the attestation and the roster row on a dispatch, so the quiet repo's find differs (the start-gate row); also a mktemp without an X-template planted in one of the five hooks. also: the LEAKS count is computed and never asserted | none (searched 'writes ONLY the attestation' and 'LEAKCANARY' in tests/)
 cross-gate-agreement-1.test.sh | §E | keep | payload/hooks/stop-check.sh: with neither an argument nor a roster deliverable, the machine line's source fields left blank instead of none, so deliverable_source=none and progress_source=none go red; also an unrostered target under this session's own directory not classified ours (E3) | none (searched 'deliverable_source=none' in tests/; stop-check.test.sh §Section 8 reads the roster and args sources only)
 cross-gate-agreement-1.test.sh | §BR | keep | payload/scripts/lib/run.sh session_plan: the binding record's arm deleted, so the commit gate, the write hook and the context library judge the decoy the engaged file names; four BR rows go red | none (searched 'bound-unreadable' with a decoy in tests/; run-predicate.test.sh §R8 reads the library alone, not the three readers)
-cross-gate-agreement-1.test.sh | §CG | keep | hooks/poker/tick.sh sched_plan_current: the `step="${current%[ab]}"` strip deleted, so current: 3a and 3b read as no step while run_open calls them open (CG.1) | none (searched 'current%[ab]' and 'sched_plan_current' in tests/)
+cross-gate-agreement-1.test.sh | §CG | keep | hooks/poker/tick.sh sched_plan_current: the run log's step no longer read through _sched_plan_current_field, so the tick reads no step at 3, 4 or 8 while run_open calls the run open (CG.1) | none (searched 'sched_plan_current' in tests/)
 
 
 ## detect-probes.test.sh
@@ -2156,7 +2156,7 @@ context.test.sh §5 — duplicate
 cross-gate-agreement-1.test.sh §A2 — duplicate
 cross-gate-agreement-1.test.sh §A3 — duplicate
 cross-gate-agreement-1.test.sh §C — duplicate
-cross-gate-agreement-2.test.sh §CG — cut with its suite: CG.1 moved to cross-gate-agreement-1.test.sh §CG; CG.4, the mutant tick, went
+cross-gate-agreement-2.test.sh §CG — cut with its suite: CG.1's plain steps moved to cross-gate-agreement-1.test.sh §CG; its 3a and 3b cases went, as nothing writes a lettered step; CG.4, the mutant tick, went
 cross-gate-agreement-2.test.sh §S13 — cut with its suite: S13.2 and S13.3 moved to dispatch-preflight.test.sh §S13; the S13.4 mutants, the S13.5 grep and the S18 lints went
 cross-gate-agreement-2.test.sh §S13b — cut with its suite: moved whole to dispatch-preflight.test.sh §S13b
 cross-gate-agreement-2.test.sh §S13c — duplicate

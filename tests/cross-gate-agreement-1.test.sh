@@ -307,8 +307,8 @@ expect_absent "…and the decoy is not" "$BRQ" "$BR_WRITE"
 
 section "CG — the current: GRAMMAR: sched_plan_current agrees with run.sh's run_open step-read (epic-21 T6)"
 # `run_open` (RUN_LIB) and `sched_plan_current` duplicate one field's reader on purpose, so they need an agreement
-# test: both must strip a trailing a/b sub-step letter, or `current: 3b` reads UNREADABLE. Both are called for real
-# (the poker's two extracted and eval'd, FILL_LIB sourced beside RUN_LIB). The core script's text is the dispatcher
+# test: the step the run's log holds is the step both read. Both are called for real (the poker's two extracted and
+# eval'd, FILL_LIB sourced beside RUN_LIB). The core script's text is the dispatcher
 # and its parts under poker/, so a function is found whichever part holds it.
 CG_POKER_TEXT="$SANDBOX/cg-poker-text.sh"
 cat "$PARTY_PK" "$(dirname "$PARTY_PK")"/poker/*.sh > "$CG_POKER_TEXT"
@@ -328,7 +328,7 @@ cg_run_open() {  # <plan path> -> "0" (open) or "1" (not a recognized open state
   printf '%s' "$?"
 }
 cg_run() {  # <step> -> a page at 15 under a docs root's plans/, its run's log holding that one step as the step writer
-            # (lib/proof.sh `proof_step_event`) takes it: a digit, or a digit and its sub-step letter
+            # (lib/proof.sh `proof_step_event`) writes it
   local f="$SANDBOX/fx/cg15/.bionic/docs/plans/epic-99/at-$1.plan.md"
   mkdir -p "${f%/*}" "$SANDBOX/fx/cg15/.bionic/docs/record/at-$1"
   printf -- '---\ncanonical_sdlc_version: 15\n---\n# cg fixture plan\n' > "$f"
@@ -337,14 +337,11 @@ cg_run() {  # <step> -> a page at 15 under a docs root's plans/, its run's log h
 }
 
 for CG_STEP in 3 4 8; do
-  for CG_LETTER in '' a b; do
-    CG_VAL="${CG_STEP}${CG_LETTER}"
-    CG_PLAN="$(cg_run "$CG_VAL")"
-    expect_eq "CG.1 sched_plan_current(step $CG_VAL) reads the step, letter stripped" \
-      "$CG_STEP" "$(cg_sched_current "$CG_PLAN")"
-    expect_eq "CG.1 …and run.sh's run_open agrees this is a live, in-range step" \
-      "0" "$(cg_run_open "$CG_PLAN")"
-  done
+  CG_PLAN="$(cg_run "$CG_STEP")"
+  expect_eq "CG.1 sched_plan_current(step $CG_STEP) reads the step" \
+    "$CG_STEP" "$(cg_sched_current "$CG_PLAN")"
+  expect_eq "CG.1 …and run.sh's run_open agrees this is a live, in-range step" \
+    "0" "$(cg_run_open "$CG_PLAN")"
 done
 
 finish
