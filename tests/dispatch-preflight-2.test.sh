@@ -353,4 +353,18 @@ expect_contains "…and the reason the append gave" "Permission denied" "$GATE_V
 expect_status "no roster file was left behind" "1" \
   "$([ -f "$(roster_path "$REPO" "$SID_A")" ] && echo 0 || echo 1)"
 
+section "S10h — a symlinked roster path is never written through, and the dispatch is refused (§8; wave-28 T70)"
+# A hostile repo controls its own .bionic/ contents; it must gain neither an arbitrary-file append nor a silent
+# admission.
+
+REPO=$(make_repo r10h yes)
+write_attestation "$REPO" "$SID_A"
+DECOY_ROSTER="$SANDBOX/decoy-roster.txt"
+printf 'untouched\n' > "$DECOY_ROSTER"
+ln -s "$DECOY_ROSTER" "$(roster_path "$REPO" "$SID_A")"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
+expect_eq "a symlinked roster path REFUSES the dispatch" "deny" "$GATE_VERDICT"
+expect_contains "…the detail names the link" "roster-${SID_A}.state" "$GATE_VERR"
+expect_status "the symlink target is not appended to" "untouched" "$(cat "$DECOY_ROSTER")"
+
 finish

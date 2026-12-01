@@ -28,13 +28,11 @@ commands.test.sh	6
 context-spend.test.sh	17
 context.test.sh	8
 cross-gate-agreement-1.test.sh	52
-cross-gate-agreement-2.test.sh	25
 decision-skill.test.sh	2
 detect-probes.test.sh	24
 detect.test.sh	2
 dispatch-preflight-2.test.sh	62
 dispatch-preflight-3.test.sh	35
-dispatch-preflight-4a.test.sh	6
 dispatch-preflight-4b.test.sh	167
 dispatch-preflight-5.test.sh	186
 dispatch-preflight.test.sh	130
