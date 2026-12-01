@@ -659,8 +659,8 @@ _dep_install_argv() {  # <name> — one token per line
 
 # Writers publish onto a symlink chain's final target, so a file a dotfiles repo links survives as a link (`mv` onto
 # the link would replace it). No realpath or `readlink -f` (absent on macOS): one hop at a time, a relative target read
-# against the link's directory, at most 40. Without readlink the path is returned as given. hooks.sh and remove.sh
-# carry the same body, since each is sourced alone.
+# against the link's directory, at most 40. Without readlink the path is returned as given. remove.sh carries
+# the same body, since it runs standalone.
 bionic_link_target() {  # <path> — the final target of a symlink chain, else <path>
   local p="${1:-}" link dir n=0
   while [ -L "$p" ] && [ "$n" -lt 40 ]; do

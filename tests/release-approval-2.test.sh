@@ -248,8 +248,15 @@ expect_eq "COVERED-3 the plant changed the copy's sitrep (it reads the one reade
   "$(cmp -s "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$FC_CVM/hooks/poker/sitrep.sh" && echo 0 || echo 1)"
 expect_eq "COVERED-3b …and the planted sitrep counts the fixed review failed while the card reads none: the readers diverge" "0|1" \
   "$FC_CV1_CARD|$(cv_sitrep_failed "$FC_CVM/hooks/session-poker.sh")"
+# fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
+cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn, and T4's landing beside it
+  sed -i '' '/^unrun:/d' "$FC_REC/adversarial-fail.md"; printf 'unrun: 1 %s\n' "$1" >> "$FC_REC/adversarial-fail.md"; printf '%s\n' "$2" > "$RFC/tests/CENSUS.md"
+  fc_page --preview; local f; f="$(fc_under Findings | fc_flat)"; printf '%s|%s' "$(fc_has "$f" "not run again: $1")" "$(fc_has "$f" "T4 at ${FC_CV_F:0:8}")"
+}
+expect_eq "COVERED-5 AC-7.2 a finding's note of code not run again draws beside it the landing whose suite's census lines name that code; a suite named is matched by the landing that ran it; a census naming it only for a suite no landing ran draws the note with no landing" \
+  "yes|yes~yes|yes~yes|" "$(cv_unrun lib/x.sh 'a.test.sh | §A | keep | lib/x.sh: the writer | none')~$(cv_unrun a.test.sh 'b.test.sh | §B | keep | lib/y.sh | none')~$(cv_unrun lib/x.sh 'b.test.sh | §B | keep | lib/x.sh | none')"
 git -C "$RFC" reset -q --hard "$FC_R"
-rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md"
+rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md" "$RFC/tests/CENSUS.md"
 printf 'question: adversarial\nresult: flag\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S3 off lib/x.sh:1 a name could be plainer\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-flag.md"
 fc_plan "$FC_GOOD

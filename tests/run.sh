@@ -193,6 +193,12 @@ if [ "$DRY_RUN" -eq 0 ] && _gate_load && declare -F gate_order >/dev/null 2>&1 &
   echo "tests/run.sh: only the user lifts it, in their own words; ask the user."
   exit 1
 fi
+# A SETTLED HEAD (lib/gate.sh `gate_settled`): in the working checkout a run nothing owes is the person's to ask for.
+if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO")"; then
+  echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>'."
+  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), a run with the person's reason (regression-run --starter person --reason '<why>'), any run in a row's own tree. Nothing was run."
+  exit 1
+fi
 
 # One producer of "gating": the glob is expanded here and nowhere else, and every reader (the wall, the count, both schedulers, --dry-run) reads the positional parameters, because two producers is how a census disagrees with itself.
 # Location is the declaration: there is no opt-out list, skip variable or retraction input (tests/lib/impact.sh globs the same directory and would have to learn it). Something meant to be run by hand belongs in `.bionic/tests/`.

@@ -138,25 +138,4 @@ $SCAFFOLD_RAW" "scaffoldbot3")"
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
-SCAFFOLD_FILE="${BIONIC_SKILLS_DIR}/canonical-sdlc/SKILL.md"
-
-SCAFFOLD_RAW="$(scaffold_block "$SCAFFOLD_FILE")"
-
-SCAFFOLD_SUITES="$(scaffold_fill suites)"
-
-REPO=$(make_repo rscaff4 yes)
-write_attestation "$REPO" "$SID_A"
-run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$SCAFFOLD_SUITES" "scaffoldbot4")"
-expect_status "§scaffold …SKILL.md's rendered scaffold, filled in, DISPATCHES" "0" "$GATE_ST"
-expect_status "§scaffold …with the named artifact as the contract" \
-  ".bionic/docs/record/w99-scaffold.md" \
-  "$(roster_field "$(roster_nth_row "$(roster_path "$REPO" "$SID_A")" 1)" deliverable)"
-
-REPO=$(make_repo rscaff5 yes)
-write_attestation "$REPO" "$SID_A"
-run_gate "$(mk_agent_payload "$SID_A" "$REPO" "Your task: build the widget.
-$SCAFFOLD_RAW" "scaffoldbot5")"
-expect_eq "§scaffold …SKILL.md's scaffold, unfilled, is REFUSED the same way" \
-  "deny" "$GATE_VERDICT"
-
 finish

@@ -73,8 +73,10 @@ expect_eq "CEIL-3 …it adds one start to the tick (${SC_TICK_N:-none} clean, ${
 expect_eq "CEIL-3 …and the tick's row reads the planted count as over its line of ${SC_TICK_LINE:-none}" 0 "$(sc_within "${SC_PLANT_N:-x}" "${SC_TICK_LINE:-0}")"
 
 section "§WALLS: each hook finishes inside its registered limit at 60 ms a start"
-# fails-when: a hook starts more programs than lib/ceilings.sh sc_budget admits inside its limit less the margin, so it
+# fails-when: a hook starts more programs than sc_budget admits inside its limit less the margin, so it
 # would overrun the limit the harness cancels it at (WALL-1); hooks/hooks.json registers a limit SC_LIMIT does not hold (WALL-0).
+# sc_budget <key> -> the starts that fit in lib/ceilings.sh sc_deadline at 60 ms a start: the suite's yardstick, not the tool's.
+sc_budget() { sc_deadline "$1" && echo $(( SC_S * 1000 / 60 )); }
 SW_JSON="$FC_DIR/clone/hooks/hooks.json"
 sw_timeouts() {  # <hook file> -> each distinct timeout hooks.json registers for it, on one line
   awk -v want="$1" 'index($0, "/hooks/" want "\"") || index($0, "/hooks/" want " ") { seen = 1; next }
@@ -92,7 +94,7 @@ done
 
 section "§WALLS-HOME: the doctor and the check read the limit, the margin and the budget from lib/ceilings.sh alone"
 # fails-when: lib/checks.sh bionic_check_slow_walls keeps a margin, a limit or a budget of its own, so a margin changed in
-# ceilings.sh moves sc_budget and leaves the doctor's verdict where it was (WH-2).
+# ceilings.sh moves the budget and leaves the doctor's verdict where it was (WH-2).
 WH="$TMPROOT/wh"; mkdir -p "$WH/scripts/lib"
 wh_copy() {  # <margin> -> the clone's ceilings.sh with that margin and 360 dispatch starts
   sed -e "s/^SC_MARGIN_S=.*/SC_MARGIN_S=$1/" -e '/^SC_CEILING=/s/ dispatch=[0-9]*/ dispatch=360/' \
