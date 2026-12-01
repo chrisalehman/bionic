@@ -2,7 +2,7 @@
 # ceilings.sh — each command's and timed hook's most program starts on the timing fixture, and each hook's limit, read
 # by tests/speed-ceiling.test.sh, doctor.sh and the walls' deadline. A count is lowered, never raised to hide a miss.
 
-SC_CEILING="resume=758 card=706 tick=571 watch-cold=647 watch-kept=56 check=193 close=1018 ready=116 sitrep=452 wall=169 stop=55 dispatch=310 recorder=6 ruling=2 guard=39 engage=52 opening=13 permission=27 session-start=67"
+SC_CEILING="resume=758 card=706 tick=570 watch-cold=647 watch-kept=56 check=193 close=1018 ready=116 sitrep=452 wall=169 stop=55 dispatch=310 recorder=6 ruling=2 guard=39 engage=52 opening=13 permission=27 session-start=67"
 SC_DESIGN="resume=500 card=300 tick=300 watch-cold=300 watch-kept=40 check=300 close=300 ready=300 sitrep=300"
 SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight recorder=execution-recorder ruling=ruling-push guard=canonical-sdlc-governing-skill engage=engage opening=opening-line permission=permission-answer session-start=session-start"
 # Seconds; hooks/hooks.json registers the same for the host.

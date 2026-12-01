@@ -323,7 +323,6 @@ _owed_hold_waits() {  # [<plan> <root>] -> what hold:merge waits on: the open wa
   if [ -n "$any" ]; then printf 'event %s\n' "$out"; else printf 'user\n'; fi
 }
 
-# owed_unsent [<key prefix>] -> the open unsent keys, in opening order.
 owed_unsent() {
   owed_list | awk -F'\t' -v p="${1:-}" '$2 == "-" && index($1, p) == 1 { print $1 }'
 }

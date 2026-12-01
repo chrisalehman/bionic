@@ -2,8 +2,7 @@
 # hooks.sh — the legacy managed-hook channel's strip: it deletes the user settings.json managed-hook
 # entries whose command names the pre-plugin `~/.claude/hooks/` directory, and nothing else. The count
 # is detect.sh's (read-only); remove.sh keeps its own copy for its standalone door.
-#
-# Sourced, never executed:  . "${CLAUDE_PLUGIN_ROOT}/scripts/lib/hooks.sh"
+# Sourced after deps.sh, for bionic_link_target.
 
 # The substring that puts an entry on the legacy channel; detect.sh and remove.sh spell the same one.
 BIONIC_LEGACY_HOOK_SUBSTR='.claude/hooks/'
@@ -32,7 +31,7 @@ hooks_strip_legacy_channel() {  # <settings-file>
   [ -f "$settings" ] || return 1
   command -v jq >/dev/null 2>&1 || return 1
 
-  settings="$(bionic_link_target "$settings")" || return 1  # deps.sh's, which setup.sh loads first
+  settings="$(bionic_link_target "$settings")" || return 1
   tmp="${settings}.bionic.tmp"
   mode="$(stat -L -f '%Lp' "$settings" 2>/dev/null || stat -L -c '%a' "$settings" 2>/dev/null)"
   [ -e "$settings" ] || mode=""
