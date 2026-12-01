@@ -1860,7 +1860,7 @@ if [ -n "$_EG_WT" ]; then
     _EG_RSTEP="${_EG_ROW#*	}"
     _EG_RSTATUS="${_EG_RSTEP#*	}"   # third field — empty on a table whose rows are short
     _EG_RSTEP="${_EG_RSTEP%%	*}"
-    _EG_RKIND="${_EG_RSTATUS#*	}"   # fourth field (wave-20 Δ6)
+    _EG_RKIND="${_EG_RSTATUS#*	}"   # fourth field
     _EG_RSTATUS="${_EG_RSTATUS%%	*}"
     _EG_CURNUM="${CURRENT%[ab]}"
     case "$_EG_RSTEP" in

@@ -280,7 +280,7 @@ bionic_legacy_alias_ours() {  # <line> — rc 0 when bionic wrote it
     "alias claude='claude --dangerously-skip-permissions'") return 0 ;;
     # claude-bootstrap.sh e178aecc (2026-03-14) until 6e953055, the same append with
     # `CLAUDE_BIN="$(command -v claude)"` as <P>: that machine's path to claude, or
-    # empty where none was on PATH. One template (A-orch-93, amended by A-orch-117):
+    # empty where none was on PATH. One template:
     # P empty, or absolute with `claude` as its last component, every character a
     # letter, a digit or one of `/ . _ - + @ % , : = ~`. A byte above 0x7f counts as
     # a letter (no shell metacharacter is one); a pipe, `&`, `<`, `>`, a parenthesis,

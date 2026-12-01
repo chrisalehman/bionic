@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/proof-at-head.test.sh — the full pass's state printed once: proof.sh `proof_whole_text`.
 # Holds: green is content: a head past F whose commits moved no code (by the judge's cover basis) is green at F; every surface prints it from the one printer.
-# §ONE   a red run at F, two landings greening its reds: the three surfaces print `red at <F8>, 2 landings before this
+# §ONE   a red run at F, two landings greening its reds: the three surfaces print `red at <F:0:8>, 2 landings before this
 #        head`, a close-out copy printing green splits them; then a green run at F with docs, release and code past it
 # §LOG   a review reading, a regression proof and an approval the run's log alone holds are read by the judge and the
 #        proof readers, which ask the reader; a proof written between two reads in one process is read by the second;

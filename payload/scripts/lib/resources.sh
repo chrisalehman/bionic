@@ -17,7 +17,6 @@ MEM_PER_SUITE_GB=1.2   # datum: 6 GB over 7 suites at the kill, with headroom
 
 CORES_PER_SUITE=1.61   # measured 2026-09-03 at BIONIC_TEST_JOBS=18, user+sys/wall over
                        # tests/run.sh at 97afec9: 784.84 s / 487.38 s
-                       # (record/wave-1.4.0/step5-full-suite-report.md)
 
 # _res_suite_cores: the cores the gate promises a run.
 _res_suite_cores() { printf '%s\n' "$CORES_PER_SUITE"; }

@@ -25,7 +25,7 @@ exam_field() {
 }
 
 # exam_declared <expect.txt> <one pass of a record, as a file> — whether the pass DECLARES the
-# planted defect (wave-28 T18; D22, AC-8.6): prints `declared` (rc 0), or why not (rc 1). A key
+# planted defect: prints `declared` (rc 0), or why not (rc 1). A key
 # with no `finding-file:` line asks no declaration (a change with no defect). Otherwise the pass
 # must carry a `finding:` line, read by the registering verb's own reader (`proof_findings`,
 # payload/scripts/lib/proof.sh: the one parser of the finding lines, called and never copied), that
@@ -39,7 +39,7 @@ exam_field() {
 #   declared at <S> <reach>: noted        the table notes it (S3 off, S4)
 #   declared at <S> <reach>: not a rating this key admits    fix-grade, but not on the key's list
 #   declared as debt <kind>: not a rating this key admits    a debt: line on a harm key's file
-# A DEBT KEY (wave-30 T22; D2) carries `finding-kind: <kind>` in place of `finding-rating:`: the pass
+# A DEBT KEY carries `finding-kind: <kind>` in place of `finding-rating:`: the pass
 # must carry a `debt:` line of that kind (proof_findings' `debt` row) with a site on one of the key's
 # files. Its reasons:
 #   no debt line names <file>[ or <file>]                      debt lines, none on a file of the key
