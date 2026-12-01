@@ -173,8 +173,10 @@ ll_p4() {
   export BIONIC_LINE_PAUSE_BEFORE_PUBLISH="$pause"
   ll_pub_bg "$r" T1 "$3-a.out" >/dev/null
   ll_wait_file "$pause/T1.at-publish"
+  rm -f "$pause/T1.at-publish"
   ll_pub_bg "$r" T1 "$3-b.out" >/dev/null
-  sleep 1
+  # The second publisher's mark at the seam: with the lock taken it never comes, and the wait is a second.
+  LL_P4_SEAM=no; ! ll_wait_file "$pause/T1.at-publish" "${4:-10}" || LL_P4_SEAM=yes
   touch "$pause/T1.go"; ll_wait_file "$3-a.out.rc" 300; ll_wait_file "$3-b.out.rc" 300
   unset BIONIC_LINE_PAUSE_BEFORE_PUBLISH
 }
@@ -184,10 +186,12 @@ expect_eq "(p4) the second publisher of a row already published is told to rebui
   "$(cat "$WORLD_ROOT/p4-a.out.rc") $(cat "$WORLD_ROOT/p4-b.out.rc")"
 RP5="$(ll_pair_world)"; mkdir -p "$WORLD_ROOT/pause-p5"
 export LL_MUTANT='/_line_lock_take /d'
-ll_p4 "$RP5" "$WORLD_ROOT/pause-p5" "$WORLD_ROOT/p5"
+ll_p4 "$RP5" "$WORLD_ROOT/pause-p5" "$WORLD_ROOT/p5" 3000
 unset LL_MUTANT
-# Both mutant publishers are released at the same instant, so their fast-forwards race on the index lock and either may be refused;
-# the lock decides only whether the second is told to rebuild.
+# Neither mutant publisher is released until both stand at the seam, so the second has passed every check before the
+# first publishes, however slow the machine; their fast-forwards then race on the index lock and either may be refused.
+expect_eq "(p5m) precondition: with the lock skipped, the second publisher reaches the seam while the first is held there" \
+  "yes" "$LL_P4_SEAM"
 expect_ne "(p5m) MUTANT lock skipped: the second publisher of the row is not told to rebuild (the row can fail)" "3" \
   "$(cat "$WORLD_ROOT/p5-b.out.rc" 2>/dev/null)"
 

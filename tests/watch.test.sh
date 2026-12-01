@@ -4,7 +4,8 @@
 # which case stdout is exactly one line of at most 120 characters. The codes, the ceiling and the interval's bounds are
 # named once in payload/scripts/lib/patrol.sh, and this suite reads them from there.
 # Fixture fidelity: every world is built with the session-poker suite's builders (tests/session-poker.prelude.sh); the
-# pass is the shipped hooks/session-poker.sh, never a copy.
+# pass is the shipped hooks/session-poker.sh, never a copy. §ONLY-PERSON's turn end alone runs from a payload copy, whose
+# table differs from the shipped one in the turn end's limit only.
 # Anti-vacuity: every quiet pass's empty stdout sits beside a wake on the same extractor in the same world, and every
 # "tick ran" claim reads the digest the tick rewrote.
 # Usage: bash tests/watch.test.sh
@@ -550,7 +551,15 @@ expect_regex "HP2.a …its line on stderr" '^bionic watch: GATE ' "$WH_ERR"
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
 section "§ONLY-PERSON (the stop line): the turn-end hook says once, in one line, that the watch waits on the person and sends until they reply (AC-10.2)"
-WS_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
+# These rows judge the line, not the deadline: the turn end runs from a copy of the payload whose table
+# (scripts/lib/ceilings.sh) gives it a limit no row here reaches, so a loaded machine cannot refuse it at the shipped
+# deadline while a row waits on the watcher's first pass. hook-timeout.test.sh §TURN-END drives the shipped deadline.
+WS_PLUG="$TMPROOT/ws-plug"
+mkdir -p "$WS_PLUG" && cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$WS_PLUG/" 2>/dev/null
+sed -i.bak '/^SC_LIMIT=/s/stop=[0-9]*/stop=900/' "$WS_PLUG/scripts/lib/ceilings.sh"
+WS_HOOK="$WS_PLUG/hooks/stop.sh"
+expect_eq "OPL0 precondition: the turn end's copy holds it 897 s past its start (the copy's table proved)" "897" \
+  "$(/bin/bash -c '. "$1" && sc_deadline stop && printf "%s" "$SC_S"' _ "$WS_PLUG/scripts/lib/ceilings.sh")"
 WS_LINE_WANT="bionic watch: waiting on you - it sends again until you reply"
 printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"
 # ws_tx <repo> <prompt time> -> a transcript of one person's prompt, kept outside the repo as the platform keeps it
