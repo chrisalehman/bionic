@@ -15,7 +15,21 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
-HOOK="${BIONIC_PATROL_DUTIES_GATE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
+HOOK_SHIPPED="${BIONIC_PATROL_DUTIES_GATE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
+HOOK="$HOOK_SHIPPED"
+
+# These rows judge the duties, not the deadline: the driving arms run the turn end from a copy of the payload whose
+# table (scripts/lib/ceilings.sh) gives it a limit no row reaches, so a loaded machine cannot refuse a turn end at the
+# shipped deadline and leave a row reading no decision. hook-timeout.test.sh §TURN-END drives the shipped deadline. A
+# hook named by override runs as given. The copy lives in a temp folder no session's plugin root resolves to.
+PD_PLUG=""
+trap 'rm -rf "$PD_PLUG" "${FIRE_ERRFILE:-}"' EXIT
+if [ -z "${BIONIC_PATROL_DUTIES_GATE_UNDER_TEST:-}" ]; then
+  PD_PLUG="$(mktemp -d)"
+  cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$PD_PLUG/" 2>/dev/null
+  sed -i.bak '/^SC_LIMIT=/s/stop=[0-9]*/stop=900/' "$PD_PLUG/scripts/lib/ceilings.sh" && rm -f "$PD_PLUG/scripts/lib/ceilings.sh.bak"
+  HOOK="$PD_PLUG/hooks/stop.sh"
+fi
 
 # HOOK_SRC is the library the text-reading arms read; $HOOK is the process the driving arms run.
 HOOK_SRC="${BIONIC_PATROL_DUTIES_GATE_SRC_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/stop.sh}"
@@ -116,11 +130,14 @@ stdin_for() {  # <project> <transcript-path> [event] [stop_hook_active]
 }
 
 # The environment agrees with the payload: the gate takes its session key from the env first, so a leftover runner session id would pass every fixture silently.
+# HOOK_RC is taken before anything else runs, and stderr is kept: a hook refusing on its own (its deadline exits 2 with
+# the reason on stderr and nothing on stdout) must read as that, never as a gate that decided nothing.
+FIRE_ERRFILE="$(mktemp)"
 fire() {  # <project> [event] [stop_hook_active]
   FIRE_D="$1"
-  HOOK_OUT=$(env CLAUDE_CODE_SESSION_ID="$SID" bash "$HOOK" <<< "$(stdin_for "$1" "$1/transcript.jsonl" "${2:-Stop}" "${3:-false}")" 2>"${PE1_ERRFILE:-/dev/null}")
-  HOOK_ERR_USER=$(cat "${PE1_ERRFILE:-/dev/null}" 2>/dev/null)
+  HOOK_OUT=$(env CLAUDE_CODE_SESSION_ID="$SID" bash "$HOOK" <<< "$(stdin_for "$1" "$1/transcript.jsonl" "${2:-Stop}" "${3:-false}")" 2>"$FIRE_ERRFILE")
   HOOK_RC=$?
+  HOOK_ERR=$(cat "$FIRE_ERRFILE" 2>/dev/null)
 }
 
 # The raw driver takes the id out of the payload it was handed, so an odd session key reaches both channels.
@@ -139,7 +156,7 @@ expect_allow() {  # <label>
   if [ "$HOOK_RC" -eq 0 ] && [ -z "$HOOK_OUT" ]; then
     ok "$1"
   else
-    no "$1" "rc=$HOOK_RC stdout=<$HOOK_OUT>"
+    no "$1" "rc=$HOOK_RC stdout=<$HOOK_OUT> stderr=<${HOOK_ERR:-}>"
   fi
 }
 
@@ -147,10 +164,10 @@ expect_allow() {  # <label>
 expect_block() {  # <label> <must-contain> [must-not-contain]
   local d r; d=$(decision_of); r=$(reason_of)
   if [ "$HOOK_RC" -ne 0 ]; then
-    no "$1" "rc=$HOOK_RC (a JSON block exits 0); stdout=<$HOOK_OUT>"; return
+    no "$1" "rc=$HOOK_RC (a JSON block exits 0); stdout=<$HOOK_OUT> stderr=<${HOOK_ERR:-}>"; return
   fi
   if [ "$d" != "duty" ]; then
-    no "$1" "decision=<$d> expected duty; stdout=<$HOOK_OUT>"; return
+    no "$1" "decision=<$d> expected duty; stdout=<$HOOK_OUT> stderr=<${HOOK_ERR:-}>"; return
   fi
   case "$r" in
     *"$2"*) ;;
@@ -220,7 +237,7 @@ if grep -q 'never consecutive' "$HOOK_SRC"; then
 else
   no "26: the header does not say why the consecutive-block override cannot engage"
 fi
-if grep -q 'Backstop above ours, from the same reference' "$HOOK"; then
+if grep -q 'Backstop above ours, from the same reference' "$HOOK_SHIPPED"; then
   no "26b: the header still claims a backstop that cannot fire for this hook"
 else
   ok "26b: …and no longer claims that backstop as its own"
@@ -230,6 +247,15 @@ section "Section 5b: the fourth duty — a stand-down the tick ordered is answer
 # Contract: `session-poker.sh tick` stands down MET rows, printing `poker: STANDDOWN <name>` and writing the `by=patrol` stop order; it stops nothing, so the turn's end judges the duty.
 # The wall reads the set back from disk (this session's MET, unacked lineages with a `by=patrol` order since the previous turn end), never from the printed line, which rides fixtures for realism.
 # Answered = a main-thread `TaskStop` naming the agent, an ack closing the row, or a `standdown-declined: <name> <reason>` line at the start of the model's own text.
+
+# A roster on disk arms the turn end's deadline, so from here every fixture would meet the shipped one; both rows hold
+# the copy to its one difference.
+if [ -n "$PD_PLUG" ]; then
+  expect_eq "SD0 precondition: the turn end's copy holds it 897 s past its start (the copy's table proved)" "897" \
+    "$(/bin/bash -c '. "$1" && sc_deadline stop && printf "%s" "$SC_S"' _ "$PD_PLUG/scripts/lib/ceilings.sh")"
+  expect_eq "SD0b precondition: …and differs from the shipped payload in that table alone" "scripts/lib/ceilings.sh" \
+    "$(diff -rq "$BIONIC_SCRIPTS_DIR/payload" "$PD_PLUG" 2>&1 | sed "s|^Files $BIONIC_SCRIPTS_DIR/payload/\([^ ]*\) and .*|\1|")"
+fi
 
 u_tick_out() {  # <dir> <text>
   jq -nc --arg t "$2" \
