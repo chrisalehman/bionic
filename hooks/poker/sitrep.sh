@@ -126,7 +126,8 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then cat "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }
       reader_q_ledger "$plan" ); return
   fi
-  ( reader_events() { cat "$log"; }; reader_q_ledger "$led" )
+  bionic_need line.sh line_lines || return 0
+  ( reader_events() { line_lines "$log"; }; reader_q_ledger "$led" )
 }
 decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<reply>" · <who> <date> · <title>, in the ledger's order
   # Each round's UTC instant is put on the local clock by the held zone (`sitrep_date`) in one awk, no process a
@@ -270,15 +271,25 @@ sitrep_close_weights() {
       }'
 }
 
+# decision_writers <plan> -> the rows not landed or dropped whose writer a roster holds open (lib/fill.sh), one a line
+decision_writers() {
+  bionic_need fill.sh fill_held_ids || return 0
+  fill_held_ids "$1" "$(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /landed|dropped/ { print $1 }')" | cut -f1
+}
+
 # The wait line: what answering in an hour rather than now moves, from `decision_waiters`, so the line and the sheet
-# agree. A waiter on the longest chain, the release or the merge moves the close; one off it starts an hour later.
-decision_wait() {  # <plan> <D<n>> [<root>] [<rows the put names>] -> one sentence
-  local rows waits chain cids
+# agree. A waiter on the longest chain, the release or the merge moves the close; one off it starts an hour later. The
+# waiters whose writer is open end it: `1 writer waits: T3.`
+decision_wait() {  # <plan> <D<n>> [<root>] [<rows the put names>] [<live writers, one a line>] -> one sentence
+  local rows waits chain cids w line live=" ${5:-}"
   rows="$(units_rows "$1" 2>/dev/null)"
-  waits="$(decision_waiters "$@")"
+  waits="$(decision_waiters "${@:1:4}")"
   if [ -z "$rows" ] && [ -z "$waits" ]; then printf 'Answered now or in an hour, no task moves: the plan has no task yet.\n'; return 0; fi
   chain="$(sitrep_chain "$1" "$rows")"; cids="${chain%%$'\t'*}"
-  printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
+  live="${live//$'\n'/ } "
+  w="$(printf '%s\n' "$waits" | awk -v l="$live" 'NF && index(l, " " $0 " ") { n++; o = o (n > 1 ? ", " : "") $0 }
+    END { if (n) printf "%d writer%s %s: %s.", n, (n > 1) ? "s" : "", (n > 1) ? "wait" : "waits", o }')"
+  line="$(printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
     function list(a, m) { return english_join(a, m, m) }
     $0 == "release" || $0 == "merge" { hd[++hn] = "the " $0; next }
     NF { if (index(c, "," $0 ",")) on[++a] = $0; else off[++b] = $0 }
@@ -289,7 +300,8 @@ decision_wait() {  # <plan> <D<n>> [<root>] [<rows the put names>] -> one senten
       else if (hn) { printf "Answered in an hour rather than now, the predicted close moves an hour later: %s %s on it", list(hd, hn), (hn > 1) ? "wait" : "waits"
                if (b) printf "; %s also %s on it", list(off, b), (b > 1) ? "wait" : "waits"; printf ".\n" }
       else if (b) printf "Answered in an hour rather than now, %s %s an hour later and the predicted close holds: %s off the longest chain.\n", list(off, b), (b > 1) ? "start" : "starts", (b > 1) ? "they are" : "it is"
-      else printf "Answered now or in an hour, nothing moves: no task waits on it.\n" }'
+      else printf "Answered now or in an hour, nothing moves: no task waits on it.\n" }')"
+  printf '%s%s\n' "$line" "${w:+ $w}"
 }
 
 # sitrep_approval_waits <plan> -> `<row><TAB><name>` per approval a row waits on, once each, by lib/plan-read.sh
@@ -1952,13 +1964,15 @@ sitrep_tick_line() {
   # read, so the put names them) and its wait line, then an ask on the register. Prints the round and the wait line.
   # REFUSED (1), nothing written: no D<n>, a title empty or of two lines, a row the plan lacks.
   decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>]
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" wait r ids=" " h rows
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" wait r ids=" " h rows live none="" cmd
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
       exit 1
     fi
     case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
+    [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
+    cmd="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -1968,10 +1982,15 @@ sitrep_tick_line() {
     # the refusal on its own line: on the case line its words would read as a match
     for h in $holds; do
       case "$ids" in *" $h "*) continue ;; esac
-      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written. Name a row of the plan's ## Tasks table: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>"
+      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written; needs: the orchestrator — a row of the plan's ## Tasks table: $cmd <row>"
       exit 1
     done
-    wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds")"
+    live="$(decision_writers "$plan")"
+    if [ -z "$holds" ] && [ -z "$none" ] && [ -n "$live" ]; then
+      die "REFUSED — ${live//$'\n'/ } has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, $cmd <row>…, or $cmd --holds none"
+      exit 1
+    fi
+    wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
     decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
       OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open "decide:$d" "reply to $d" "$d · $title: reply with the option number. $wait" >/dev/null 2>&1 || :
@@ -1979,6 +1998,7 @@ sitrep_tick_line() {
     r="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
     printf 'put: %s · round %s · %s\n' "$d" "${r:-1}" "$title"
     printf 'wait: %s\n' "$wait"
+    proof_head "$plan" "$REPO_REAL" 2>/dev/null | sed 's/^/ran: /'
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
     exit 0
   }
