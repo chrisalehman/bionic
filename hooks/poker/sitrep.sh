@@ -276,8 +276,7 @@ decision_writers() {
   local names n
   [ -n "${SESSION_ID:-}" ] && _units_roster_libs || return 0
   names="$(roster_open_names "$(roster_path "$2" "$SESSION_ID")" "$2/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID" | paste -sd, -)"
-  [ -n "$names" ] || return 0
-  for n in $(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /^[ \t]*(landed|dropped)[ \t]*$/ { print $1 }'); do
+  for n in $(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /landed|dropped/ { print $1 }'); do
     ! fill_row_launched "$n" "$names" || printf '%s\n' "$n"
   done
 }
@@ -1992,7 +1991,7 @@ sitrep_tick_line() {
     live="$(decision_writers "$plan" "$REPO_REAL")"
     if [ -z "$holds" ] && [ -z "$none" ] && [ -n "$live" ]; then
       r="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
-      die "REFUSED — $(printf '%s' "$live" | tr '\n' ' ') has a live writer and $d names no row it holds; nothing is written. Name them: $r <row>… or say none: $r --holds none"
+      die "REFUSED — $(printf '%s' "$live" | tr '\n' ' ') has a live writer and $d names no row it holds; nothing is written. Put it as: $r <row>… or: $r --holds none"
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
