@@ -214,6 +214,18 @@ rw_close() { case "$1" in *'the predicted close moves'*) echo moves ;; *'the pre
 expect_eq "WT-2 AC-14.1 the line reads the chain: D8's task on it moves the close, D7's off it holds the close, and D7 once its task is the longest moves it" \
   "moves|holds|moves" "$(rw_close "$RW_ON")|$(rw_close "$RW_OFF")|$(rw_close "$RW_FLIP")"
 
+# fails-when: the put prints only its wait line, so the whole run and the landing since it are absent.
+s59_world rounds-ran "proved: kind=regression head=@A evidence=record/wave-01-fixture/regression-run-A.log owed=a.test.sh at=2026-10-04T10:00:00Z" "$S60_T1"
+RD_LOG="$R59W/.bionic/docs/record/wave-01-fixture/run.log"
+{ printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-04T11:00:00Z\n' "$S59W_B" "$R59W"
+  printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=/rec/T1.log|at=2026-10-04T11:00:30Z\n' "$S59W_B"
+  printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-04T11:00:50Z\n' "$S59W_B"; } >> "$RD_LOG"
+seal_fixture "$P59W" "$RD_LOG"
+poke "$R59W" decisions put D1 'the first' T1
+expect_eq "RD-6 AC-8.1 the put prints what ran at the head after its wait line: the whole run, the landing with its suites, the state" \
+  "wait|ran: whole $S59W_A rc=- owed=a.test.sh|ran: landing $S59W_B row=T1 suites=a.test.sh green|ran: state" \
+  "$(printf '%s\n' "$OUT" | awk '/^wait: / { print "wait" } /^ran: whole / || /^ran: landing .* green$/ { print } /^ran: state / { print "ran: state" }' | tr '\n' '|' | sed 's/|$//')"
+
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
 # integrate row; its line is not the card's own.

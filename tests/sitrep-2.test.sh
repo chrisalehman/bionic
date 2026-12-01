@@ -441,6 +441,17 @@ expect_eq "DE3 the same decision ruled: no ask for it though its own ask is not 
   "0|1|2" \
   "$(sr_lines ask | /usr/bin/grep -c 'key=decide:D19 ')|$(sr_lines ask | /usr/bin/grep -c 'key=hold:merge ')|$(sr_lines review | /usr/bin/grep -c .)"
 
+# fails-when: `decisions --all` reads another run's log with `cat`, so a ruling written by hand there shows as a ruling; D22's
+# ruling is the control, written by the tool's own writer in the same log.
+SR_PLAN_X="$SR_REPO/.bionic/docs/plans/epic-01-fx/wave-04-hx.plan.md"; SR_REC_X="$SR_REPO/.bionic/docs/record/wave-04-hx/run.log"
+sed 's/wave-02-fx/wave-04-hx/g; s/wave\/02-fx/wave\/04-hx/g' "$SR_PLAN" > "$SR_PLAN_X"; mkdir -p "${SR_REC_X%/*}"
+printf 'run/v1|ev=decision|entry=Δ0|d=D22|verb=put|by=orchestrator|title=the sealed one|wait=Answered now.|at=2026-10-20T15:00:00Z\nrun/v1|ev=decision|entry=Δ1|d=D22|verb=ruled|said=1|by=Chris Lehman|title=the sealed one|at=2026-10-20T15:01:00Z\n' > "$SR_REC_X"
+seal_fixture "$SR_PLAN_X" "$SR_REC_X"
+printf 'run/v1|ev=decision|entry=Δ2|d=D23|verb=ruled|said=1|by=Intruder|title=the hand one|at=2026-10-20T15:02:00Z\n' >> "$SR_REC_X"
+sr_poke decisions --all > "$TMPROOT/de.out" 2>&1
+expect_eq "DE4 another run's ruling the tool wrote shows and one written by hand there does not" "1|0" \
+  "$(/usr/bin/grep -c 'wave-04-hx D22 · "1" · Chris Lehman' "$TMPROOT/de.out")|$(/usr/bin/grep -c 'D23' "$TMPROOT/de.out")"
+
 section "§RECAP: the resume recap carries the run's status line and one line per open ask, from the sheet's own facts"
 # fails-when: the recap lacks the run line, or an open ask.
 sr_handoff() {
@@ -758,6 +769,17 @@ expect_eq "WL-3 the sheet's ask for D40 holds T9, its label 4/9, read from the p
 sr_poke decisions put D42 "the decision D42" T99 > "$TMPROOT/wl.out" 2>&1; WL_RC=$?
 expect_eq "WL-4 a put naming a row the plan has not is refused, no round written, where D40's put wrote its round naming T9" \
   "1|0|1" "$WL_RC|$(/usr/bin/grep -c '|d=D42|' "$SR_DIR/run.log")|$(/usr/bin/grep -c '|d=D40|verb=put|.*|holds=T9 T20|' "$SR_DIR/run.log")"
+
+sr_launch T9 10:00:00
+sr_poke decisions put D43 "the decision D43" T9 > "$TMPROOT/wl.out" 2>&1
+expect_eq "WL-5 AC-8.2 T9's writer is open: the wait line ends by counting it and naming T9" "yes|1 writer waits: T9." \
+  "$(sed -n 's/^wait: //p' "$TMPROOT/wl.out" | /usr/bin/grep -q 'longest chain' && echo yes)|$(sed -n 's/^wait: .* \(1 writer waits: T9\.\)$/\1/p' "$TMPROOT/wl.out")"
+sr_poke decisions put D44 "the decision D44" > "$TMPROOT/wl.out" 2>&1; WL_RC=$?
+expect_eq "WL-6 a put naming no row while T9's writer is open is refused, names T9 and both forms, and writes no round" "1|yes|yes|yes|0" \
+  "$WL_RC|$(/usr/bin/grep -q 'REFUSED.* T9 ' "$TMPROOT/wl.out" && echo yes)|$(/usr/bin/grep -q "decisions put D44 '<title>' <row>" "$TMPROOT/wl.out" && echo yes)|$(/usr/bin/grep -q "decisions put D44 '<title>' --holds none" "$TMPROOT/wl.out" && echo yes)|$(/usr/bin/grep -c '|d=D44|' "$SR_DIR/run.log")"
+sr_poke decisions put D44 "the decision D44" --holds none > "$TMPROOT/wl.out" 2>&1; WL_RC=$?
+expect_eq "WL-7 …and with --holds none it is put, its wait line saying nothing waits (WL-6 read the refusal)" "0|1|$SR_W_NONE" \
+  "$WL_RC|$(/usr/bin/grep -c '|d=D44|verb=put|' "$SR_DIR/run.log")|$(sed -n 's/^wait: //p' "$TMPROOT/wl.out")"
 
 section "§ONE-BLOCKS: the sheet, the handoff head and the Patrol line read the one function, so what blocks the user reads the same on all three"
 # fails-when: a waiver answered `no` reads blocks=yes, the head says Blocked on you: yes over asks that all wait on an
