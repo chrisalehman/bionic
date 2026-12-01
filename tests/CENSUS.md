@@ -301,10 +301,6 @@ cmd-class.test.sh | §C6 — the session never invoked the skill: neither hook i
 cmd-class.test.sh | §C7 | keep | payload/scripts/lib/cmd-class.sh cmd_suite_claims: a chain claims its first suite only, so `bash tests/a.test.sh && bash tests/b.test.sh` names a.test.sh alone; (targets [bash tests/a.test.sh && …]) goes red while dispatch-preflight.test.sh S13.3's single-suite round trip stays green | none (searched 'targets_of' in tests/)
 cmd-class.test.sh | §TABLE | keep | payload/scripts/lib/cmd-class.sh CMD_HEAVY_TABLE: a heavy class name spelled again in gate.sh, walls.sh or booked.sh (TB2), or a table row the classifier no longer answers for (TB3) | none (searched 'HEAVY-CLASS-TABLE' and 'cmd_class_heavy' in tests/)
 
-## command-relay.test.sh
-
-command-relay.test.sh | — | — | no section | —
-
 ## commands.test.sh
 
 commands.test.sh | §Section 1 | keep | payload/scripts/version.sh: the closing printf drops ` (installed)` or a field, so the one line no longer matches the format when run through payload/commands/version.md's own bash fence (3) | none (searched 'commands/version.md' and 'version.sh' in tests/)
@@ -352,20 +348,6 @@ cross-gate-agreement-1.test.sh | §E | keep | payload/hooks/stop-check.sh: with 
 cross-gate-agreement-1.test.sh | §BR | keep | payload/scripts/lib/run.sh session_plan: the binding record's arm deleted, so the commit gate, the write hook and the context library judge the decoy the engaged file names; four BR rows go red | none (searched 'bound-unreadable' with a decoy in tests/; run-predicate.test.sh §R8 reads the library alone, not the three readers)
 cross-gate-agreement-1.test.sh | §CG | keep | hooks/poker/tick.sh sched_plan_current: the `step="${current%[ab]}"` strip deleted, so current: 3a and 3b read as no step while run_open calls them open (CG.1) | none (searched 'current%[ab]' and 'sched_plan_current' in tests/)
 
-
-## decision-skill.test.sh
-
-decision-skill.test.sh | §PIN | keep | rule: lint — a script, hook or other non-markdown file planted in skills/decision/, so the directory sweep lists it (17b). also: 12-16 run the suite's own predicates on doctored copies | none (searched 'skills/decision' in tests/)
-decision-skill.test.sh | §REACH | prose pin | "27c: the doctored copy's plant landed" reads the skill description's wording through a copy derived from it; 27d runs the suite's own reach_ok on that copy — carried by the commit that holds skills/decision/SKILL.md | none (searched 'reach_ok' in tests/)
-decision-skill.test.sh | §NUMBER | prose pin | "28b: the number-dropped copy lost the heading" and "28e: the step-heading copy carries the plant" read the skill's `**D<n> · …**` wording through derived copies; 28d and 28f run the suite's own number_ok — carried by the commit that holds skills/decision/SKILL.md | none (searched 'number_ok' in tests/)
-decision-skill.test.sh | §GOAL | prose pin | "29b: the capped-goal copy carries the plant" reads the Goal sentence's wording through a derived copy; 29c runs the suite's own goal_ok — carried by the commit that holds skills/decision/SKILL.md | none (searched 'goal_ok' in tests/)
-decision-skill.test.sh | §ONE-RULE | keep | skills/decision/SKILL.md: 'a rewrite of history, ' cut from the Whose-call-it-is list, so the skill no longer names all seven acts that are the person's (R1) | none (searched 'rewrite of history' and 'Whose call it is' in tests/; no other suite reads the decision skill's rule)
-decision-skill.test.sh | §SHORT | keep | skills/decision/SKILL.md: 'with no decision number and no options' changed to 'with a decision number and no options' in The short form, so an act only the person can take is numbered like a decision (S2) | none (searched 'no decision number' and 'The short form' in tests/; no other suite reads the short form)
-decision-skill.test.sh | §ALTITUDE | prose pin | "34b.<i>: the copy without clause <i> carries the plant" reads the four Altitude clauses' wording through derived copies; 34c runs the suite's own altitude2_ok — carried by the commit that holds skills/decision/SKILL.md | none (searched 'altitude2_ok' in tests/)
-decision-skill.test.sh | §EXAMPLES | prose pin | "37a: the same-kind copy carries the enforced kind twice" and "38a: the moved-out copy points elsewhere" read the worked pairs' wording through derived copies; 36b-39b run the suite's own pairs_ok — carried by the commit that holds skills/decision/SKILL.md | none (searched 'pairs_ok' in tests/)
-decision-skill.test.sh | §CLIMB | prose pin | "41a: the no-reframe copy lost the climb-first sentence" and "45b: …and has lost the contrast" read the Altitude section's wording through derived copies; 41c-45c run the suite's own climb_ok — carried by the commit that holds skills/decision/SKILL.md | none (searched 'climb_ok' in tests/)
-decision-skill.test.sh | §DIGIN | prose pin | "DG-5: the skill's own reply line is the shape with the dig-in on it" and "DG-5b: …and the skill names the dig-in in its three forms" run the suite's own reply_last_ok and context_rule_ok over skills/decision/SKILL.md, a document no program reads; DR-1 and DG-1 to DG-4 run the suite's own layout, context_of, digin_ok and digin_kind on briefs the suite plants, and DR-0 reads an ideas file under an ignored tree — carried by the commit that holds skills/decision/SKILL.md | none (searched 'digin_ok', 'context_rule_ok' and 'skills/decision' in tests/, hooks/ and payload/scripts/)
-decision-skill.test.sh | §REFERENT | prose pin | "RF-3: the skill rules the context paragraph" and "RF-4: every line barring identifiers names the Goal as what it governs" run the suite's own context_rule_ok and altitude_scoped_ok over skills/decision/SKILL.md, and RF-3a, RF-3b, RF-4a and RF-4b over copies derived from it; RF-1 and RF-2a to RF-2c run the suite's own referent_ok and digin_ok on briefs the suite plants — carried by the commit that holds skills/decision/SKILL.md | none (searched 'referent_ok', 'altitude_scoped_ok' and 'skills/decision' in tests/, hooks/ and payload/scripts/)
 
 ## detect-probes.test.sh
 
@@ -492,7 +474,7 @@ doctor-patrol.test.sh | §Section 18 | keep | payload/scripts/doctor.sh _doctor_
 
 ## doctor-reads.test.sh
 
-doctor-reads.test.sh | §Section 1 | keep | payload/scripts/doctor.sh:753 the pnpm-store cause `no store index at ${idx}` replaced by the catch-all, so a store with no index.db reads "no presence surface" (1, 2) | none (searched 'no store index' and 'pnpm_store' in tests/; fresh-home.test.sh's pnpm shim stops before the index)
+doctor-reads.test.sh | §Section 1 | keep | payload/scripts/doctor.sh:753 the pnpm-store cause `no store index at ${idx}` replaced by the catch-all, so a store with no index.db reads "no presence surface" (1, 2) | none (searched 'no store index' and 'pnpm_store' in tests/)
 doctor-reads.test.sh | §Section 2 | keep | payload/scripts/lib/deps.sh _dep_check_pnpm_store: the `strings` read of index.db dropped, so a readable index holding motion@12.3.4 reports no version (3) | none (searched 'motion@' and 'index.db' in tests/)
 doctor-reads.test.sh | §Section 3 | keep | payload/scripts/doctor.sh:2191 the installed-agent drift fix line deleted, so a drifted copy in the claude-home is named nowhere on the page (6, 7) | none (searched 'installed agent' and 'legacy-agent-copies' in tests/)
 doctor-reads.test.sh | §Section 4 | keep | payload/scripts/doctor.sh:2188 the legacy-hook-files fix line deleted, so two hook files in the claude-home reach no line and no repair (8, 9) | none (searched 'legacy hook file' in tests/)
@@ -553,11 +535,6 @@ doctor.test.sh | §LOADED — no record: the registry's line | duplicate | paylo
 doctor.test.sh | §LOADED | keep | payload/scripts/version.sh: the line built from the registry instead of detect_loaded_line, so a live record's "(in place) · C · R" is not printed (LV3); doctor.sh's header the same (LD2) | none (searched '(in place)' in tests/; detect.test.sh drives detect_loaded_line alone)
 doctor.test.sh | §LOADED — a record that is not a live session's, or names no checkout | duplicate | payload/scripts/lib/detect.sh detect_loaded_line: a dead session's record or a record naming no commit read as in place (LV5, LV6, LD4) | detect.test.sh §LOADED — a record is not a live session's, detect.test.sh §LOADED — only a checkout is in place
 
-## door-cover.test.sh
-
-door-cover.test.sh | §REAL | keep | rule: check pin — payload/scripts/lib/proof.sh _proof_release_path: the arm that admits tests/release-check.test.sh deleted, so the judge's cover of each real release merge, a check passing at it, reads owes, not release (r1-r3) | door-cover.test.sh §MUTANT, units.test.sh §JUDGE, units.test.sh §WALK
-door-cover.test.sh | §MUTANT | keep | rule: check pin — payload/scripts/lib/proof.sh facts_cover: the cover reader admits a real release merge as release with a release-set arm removed (the check suite's or the promoted records'), which §REAL alone cannot show at the real merges without the planted mutant (m2 to m4b) | door-cover.test.sh §REAL, door-landing.test.sh §COVER
-
 ## door-landing.test.sh
 
 door-landing.test.sh | §WORLD: the fixture carries the check's closure, the real changelog and a relative declaration | vacuous | the first of the two sections with this title, at line 54: its one assertion (w0) runs only when door_world built no fixture, a branch the suite as written never takes | none (searched 'door_world' in tests/)
@@ -587,14 +564,6 @@ engage.test.sh | §E7 | duplicate | payload/scripts/lib/session.sh: the payload 
 engage.test.sh | §E8 (wave-session-bound-run, AC-7/AC-8/AC-9) | keep | payload/scripts/lib/binding.sh bind_plan: the existing engaged_at read dropped, so a rewrite stamps a fresh time; ("a rewrite preserves the existing engaged_at") goes red. also: the five refusals are caught by binding.test.sh §2; engaged_session (payload/scripts/lib/run.sh) reading any marker under .bionic/tmp as engagement, so another session's id reads engaged ("…which engages its own session and no other") | none (searched 'engaged_at' preservation rows in tests/)
 engage.test.sh | §E9 (AC-7) | keep | hooks/engage.sh: the leave-an-existing-binding arm deleted, so re-engagement re-runs the count rule and drops a live binding; ("…and the ORIGINAL binding is preserved, not the newest plan") goes red | none (searched 're-engag' and 'session_plan' in tests/)
 engage.test.sh | §E10 | keep | hooks/engage.sh: the resume line deleted, so a handoff argument on either path yields no command (E10a, E10b, E10c paired, E10d, E10e); the argument read off one path only (E10a or E10b); the file said as typed or the hooks folder unquoted, so the pasted line is not four whole words (E10a, E10d); the line given its own object beside the held sentence, so stdout is two lines (E10e); the door's three conditions loosened, so a symlink, a file with no kind line or a path to no file is said (E10c) | none (searched 'command_args', 'tool_input.args' and 'session-poker.sh resume' in tests/; handoff-file.test.sh §RESUME drives the verb itself, never engage)
-
-## english.test.sh
-
-english.test.sh | §LIST | keep | payload/scripts/lib/english.sh english_list: the `n == m` test dropped from the and-join, so a list that fits its cap ends `, F` instead of ` and F`, or the remainder count dropped so a seventh word vanishes (LS.4, LS.5) | none (searched 'english_list' in tests/: card.test.sh and sitrep.test.sh read it through whole pages)
-english.test.sh | §PLURAL | keep | payload/scripts/lib/english.sh english_plural: the `-eq 1` test turned into a string test, so a count of 01 reads the plural (PL.5), or the singular branch made the plural, so 1 criterion reads 1 criteria | none (searched 'english_plural' in tests/)
-english.test.sh | §NOUN | keep | payload/scripts/lib/english.sh english_noun: a newline added to the word, so a caller's `$n $(english_noun ...)` is two lines (NN.7), or the test made numeric so a blank count reads the singular | none (searched 'english_noun' in tests/)
-english.test.sh | §JOIN | keep | payload/scripts/lib/english.sh _ENGLISH_AWK: english_join made to join with commas only, so the awk program and the shell renderer disagree on the same words (JN.1-JN.6) | none (searched '_ENGLISH_AWK' in tests/)
-english.test.sh | §HOMES | keep | a retired copy put back into hooks/poker/sitrep.sh, hooks/poker/plan.sh or payload/scripts/card.sh, doctor.sh, version.sh or setup.sh, or the file's read of its home removed, so its row goes red (HM.1-HM.11) | none (searched 'sitrep_noun', 'rr_plural' and '_card_plural' in tests/)
 
 ## env.test.sh
 
@@ -673,11 +642,6 @@ framework.test.sh | §8 | prose pin | "8: the header points at the live width kn
 framework.test.sh | §9 | keep | tests/lib/assert.sh expect_true: the command's output no longer sent to /dev/null, so NOISE-ON-STDOUT reaches the suite output (9) | none (searched 'NOISE-ON-STDOUT' in tests/)
 framework.test.sh | §10 | keep | tests/lib/assert.sh expect_regex: implemented as a printf piped into grep -qE, so a value past the pipe buffer reports no match (10, the large value); also rule: lint — a producer-into-grep -q planted in assert.sh's code. also: PIPE_SMALL and PIPE_BIG measure bash and grep only | none (searched 'expect_regex' and 'F10_BANNED' in tests/)
 framework.test.sh | §PIN-REL | prose pin | "PIN-REL the shipped file states the ban" reads the wording of assert.sh's comments — carried by the commit that holds tests/lib/assert.sh | none (searched 'f10_stated' in tests/)
-
-## fresh-home.test.sh
-
-fresh-home.test.sh | §Group 1 | keep | payload/scripts/doctor.sh: DOCTOR_NIL given DOCTOR_OK's glyph, so doctor's present and absent rows read alike; ("the OK and NIL verdict glyphs are different characters") goes red. also: the file-exists rows are caught by §Group 2 and the suites that run doctor.sh and remove.sh, the package-map rows pin current deps.sh values, and the empty-HOME and zsh -n rows read only the suite's own fixture | none (searched 'DOCTOR_OK' in tests/)
-fresh-home.test.sh | §Group 2 | keep | payload/scripts/setup.sh: the `claude plugin install bionic@bionic` step of --all deleted, so ("the plugin install reached the CLI") goes red while principles-item and rc-item-1, which also run setup --all, read only their own items | none (searched 'plugin install bionic@bionic' in tests/; doctor-walls and loader name it in a fix line, not as setup's call)
 
 ## gate.test.sh
 
@@ -815,7 +779,7 @@ interpreter-pin.test.sh | §6 one pin, one owner | vacuous | RUN_LN and SEAM_LN 
 jit.test.sh | §Group 1 | duplicate | payload/scripts/lib/jit.sh: the self-source of deps.sh deleted, so check_dep is undefined and jit_check fails on a present rg | jit.test.sh §Group 2
 jit.test.sh | §Group 2 | keep | payload/scripts/lib/jit.sh jit_check: an unknown dep answered 0, so jit_check no-such-dep exits 0 | none (searched 'jit_check' in tests/)
 jit.test.sh | §Group 3 | duplicate | payload/scripts/lib/jit.sh jit_offer: the install_dep call deleted on consent, so nothing is installed | jit.test.sh §Group 4
-jit.test.sh | §Group 4 | keep | payload/scripts/lib/jit.sh jit_offer: the name handed to install_dep on consent changed, so the yes path never reaches `brew install ripgrep` | none (searched 'jit_offer' in tests/; fresh-home.test.sh drives setup's install, not jit_offer)
+jit.test.sh | §Group 4 | keep | payload/scripts/lib/jit.sh jit_offer: the name handed to install_dep on consent changed, so the yes path never reaches `brew install ripgrep` | none (searched 'jit_offer' in tests/; rc-item-1.test.sh drives setup's install, not jit_offer)
 jit.test.sh | §Group 5 | keep | payload/scripts/lib/jit.sh jit_offer: the decline arm runs the install anyway, so a no-answer stdin records brew in the call log | none (searched 'jit_offer' in tests/)
 jit.test.sh | §Group 6 | keep | rule: lint — a private `read` planted in payload/scripts/lib/jit.sh, so the sweep for a stdin read outside install_dep finds it | none (searched 'jit.sh' in tests/)
 jit.test.sh | §Group 7 | duplicate | payload/scripts/lib/jit.sh jit_offer: the decline arm runs the install, so the call log is not empty (both routes); the fingerprints FP1/FP2 are computed and never asserted | jit.test.sh §Group 5
@@ -1000,10 +964,6 @@ notify.test.sh | §UNHEARD | keep | payload/scripts/lib/owed.sh owed_unheard: th
 notify.test.sh | §SWITCH | keep | payload/scripts/lib/notify.sh notify_declared: the BIONIC_NOTIFY=off arm deleted, so a Stop under the switch sends and marks the item sent (W1, W1a), notify_declared answers yes (W1b) and notify_send makes its call (W1c); or the switch matched for any value, so =on sends nothing (W2a) | none (searched 'BIONIC_NOTIFY' in tests/; no other suite sets it)
 notify.test.sh | §WATCHER | keep | payload/scripts/lib/detach.sh DETACH_SCRUB: BIONIC_WATCH_FACTS left out, so lib/suite.sh BIONIC_SUITE_SCRUB passes a watcher's facts file to the suite and the fixture tick resends the ask it holds and writes the file (WF1, WF1a); the plant inert, so the tick handed the file sends nothing (WF2, WF2a) | none (searched 'BIONIC_WATCH_FACTS' in tests/; watch.test.sh and speed-counts.test.sh §WATCH-ONE run the pass, which sets it itself)
 
-## one-home.test.sh
-
-one-home.test.sh | §PAIRS | keep | the page or the code side of any of five pairs changed in a scratch copy: skills/canonical-sdlc/steps/3.md's kinds or lib/units.sh `units_kind_role`'s roles; operational-rules.md's refusal or lib/run.sh `run_no_branch_why`; SKILL.md's version or walls.sh and write-gate.sh's; dispatch.md, steps/4.md or operational-rules.md's verb that starts a row; SKILL.md's intents or scales or lib/write-gate.sh's lists (PR.2-PR.6) | none (searched 'run_no_branch_why', 'WRITE_GATE_SCALES' and 'units_kinds role' in tests/: units.test.sh §KINDS and landing-line-1.test.sh §ONE-REASON read the code side alone, never a page)
-
 ## one-reader.test.sh
 
 one-reader.test.sh | §PARSERS | keep | payload/scripts/one-reader-check.sh: the operand rule dropped, so an awk over "$plan" naming no grammar is not a parse and the planted file is not named; READER_FILES emptied or without lib/fields.sh, so the reader's own planted awk or its field reader's is listed; the field reader put back in lib/line.sh, so the landing library is listed; a heading, a shape or an operand judged by the line and not by what the line does with it, so a message's words count or an unanchored match, a log line's test, a reader's own operand or a program's end does not (the planted kinds); the exit not made 1 with a parser found, so an awk over a plan planted alone is not refused by its file and line | none (searched 'one-reader-check' and 'READER_FILES' in tests/)
@@ -1024,14 +984,6 @@ one-reader.test.sh | §UNRULED | keep | payload/scripts/one-reader-check.sh: a l
 one-reader.test.sh | §TREE | keep | payload/scripts/one-reader-check.sh: a count above nought at the head, or a count left off REFUSING, so a copy of its kind lands unrefused | release-check.test.sh §ONE-READER (the judge's counts at a head built from the checkout)
 one-reader.test.sh | §REPORT | keep | payload/scripts/one-reader-check.sh: the exit not made 1 with the plants, or a refused finding not named once on stderr; REFUSING without loader_copies, so a loader copy planted alone is not refused by its file and line; a count line renamed, reordered, or the names count or one of the three new counts dropped | release-check.test.sh §ONE-READER (the loader copy)
 one-reader.test.sh | §READINGS | keep | payload/scripts/readings.sh: the session-poker verb count read from the first `case "$VERB" in` block instead of the last two, so a verb arm added in a scratch commit does not move the count; reading 1 left as the proxy grep so it differs from the check's own parsers=; reading 7 counting the plan's marks instead of the reader's born events, so a record read through its translation differs; the record defaulted instead of named | none (searched 'readings.sh' and 'r2_session_poker_verbs' in tests/)
-
-## opening-line.test.sh
-
-opening-line.test.sh | §TYPED | keep | hooks/opening-line.sh: the line printed as plain stdout instead of `systemMessage`, so it goes to the model and the person sees nothing; stdout is no JSON object and the message reads empty | none (searched 'systemMessage' and 'opening-line' in tests/)
-opening-line.test.sh | §MODEL | keep | hooks/opening-line.sh: the Skill path's name test dropped, so every skill the model calls shows the line ("Skill call naming bionic:sitrep … nothing on stdout") | none (searched 'tool_input.skill' with 'systemMessage' in tests/)
-opening-line.test.sh | §QUIET | keep | hooks/opening-line.sh: the version command's failure not read, so a failing read's output stands in front of the method ("the version command printing and failing … nothing on stdout") | none (searched 'version.sh' with 'systemMessage' in tests/)
-opening-line.test.sh | §AGREE | keep | hooks/opening-line.sh: the spellings it takes made to differ from hooks/engage.sh's (the leading slash not dropped), so a typed `/bionic:canonical-sdlc` engages and shows nothing | none (searched 'engage.sh' with 'opening-line' in tests/)
-opening-line.test.sh | §REGISTRATION | keep | hooks/hooks.json: the typed entry's matcher unanchored at its end, so `canonical-sdlc-x` starts the hook; or either registration of opening-line.sh deleted | none (searched 'opening-line' and 'canonical-sdlc$' in tests/)
 
 ## patrol-duties-gate.test.sh
 
@@ -1219,6 +1171,7 @@ rc-item-1.test.sh | §wave-27 T46: a malformed rc block is read by markers_check
 rc-item-1.test.sh | §wave-27 T46: the retired rc blocks read the same state, and say their refusal | keep | payload/scripts/remove.sh: the retired block's pending test reads the marker as a substring, so a marker quoted in a comment is asked about | none (searched 'ALIAS_START' and 'do not pair up' in tests/)
 rc-item-1.test.sh | §wave-27 T51 | keep | payload/scripts/setup.sh: the retired-alias step strips from a start marker to end of file, so a start with no end loses every line after it (the five-line rc) | none (searched 'plant_t51_five' and 'markers_strip' in tests/)
 rc-item-1.test.sh | §wave-27 T55 | keep | payload/scripts/remove.sh: its copy of bionic_legacy_alias_ours drifts from detect.sh's, so "T55 copies: remove.sh's bionic_legacy_alias_ours is the library's" goes red | none (searched 'bionic_legacy_alias_ours' in tests/)
+rc-item-1.test.sh | §Group 2 | keep | payload/scripts/setup.sh: the `claude plugin install bionic@bionic` step of --all deleted, so ("the plugin install reached the CLI") goes red while principles-item and rc-item-1, which also run setup --all, read only their own items | none (searched 'plugin install bionic@bionic' in tests/; doctor-walls and loader name it in a fix line, not as setup's call)
 
 ## rc-item-2.test.sh
 
@@ -1571,15 +1524,6 @@ runner-width.test.sh | §GRANT a whole run starts no more jobs than the gate pro
 scale-profile.test.sh | §CELL | keep | payload/scripts/lib/scale.sh scale_cell: the unknown-scale arm exits 0, so "C.u1 a scale the table does not hold exits 1" goes red; a changed cell is also caught by §TASK's writer cap | none (searched 'scale_cell' and 'use task, wave or epic' in tests/)
 scale-profile.test.sh | §TASK | keep | payload/scripts/lib/walls.sh: the budget wall's cap read from a default instead of the task scale's cell, so the fourth writer is admitted and the refusal no longer names "the task scale's writer cap" (T.w2, T.w4); or hooks/engage.sh arms a Patrol stamp at task scale (T.e2) | none (searched "task scale's writer cap" and 'scale: task' in tests/; close-out-1.test.sh's ANY-BRANCH holds the run on an unmerged branch)
 scale-profile.test.sh | §TABLE | keep | payload/scripts/lib/scale.sh SCALE_TABLE: an integrate cell reading `merge` again, so the library's cell and the doctrine's differ (B.wave.pr, B.epic.pr) and the cell names a merge (B.wave.m, B.epic.m); or the skill's table or the step-8 template naming a local merge, so the rendered pages carry it (B.m2, B.m3) | none (searched 'local merge' and 'integrate=' in tests/; §CELL pins the library's cells only and render.test.sh pins the pages equal to their templates, not what they say)
-
-## seam-resolution.test.sh
-
-seam-resolution.test.sh | §Group 1 | duplicate | tests/lib/resolve-roots.sh: a class's default directory derived wrong (hooks, skills or the repository), so every suite reading that variable reads the wrong tree | hook-timeout.test.sh §1, jit.test.sh §Group 12
-seam-resolution.test.sh | §Group 2 | keep | tests/lib/resolve-roots.sh: the repository derived from the caller's cwd instead of the helper's own path, so an absolute source from cwd=/ resolves no hooks directory (Group 2 rows); the runner starts suites from the repository root, where both readings agree | none (searched 'resolve-roots.sh' with a foreign cwd in tests/)
-seam-resolution.test.sh | §Group 3 | keep | tests/lib/resolve-roots.sh: a set BIONIC_HOOKS_DIR overwritten by the default, so the named check reads the repository's walls.sh, not the doctored copy | none (searched 'BIONIC_HOOKS_DIR=' overrides in tests/)
-seam-resolution.test.sh | §Group 4 | duplicate | tests/lib/resolve-roots.sh: an unset class read from somewhere other than the repository; "no override: named check reads the repo constant" (SUPPORTED_SDLC_VERSION=14) is also a tally of the current SDLC version | hook-timeout.test.sh §1, jit.test.sh §Group 12
-seam-resolution.test.sh | §Group 5 | keep | tests/lib/resolve-roots.sh: the skills and scripts defaults derived from BIONIC_HOOKS_DIR, so a hooks override drags the other two along (Group 5 rows) | none (searched 'BIONIC_SKILLS_DIR' and 'BIONIC_SCRIPTS_DIR' overrides in tests/)
-seam-resolution.test.sh | §Group 6 | keep | rule: lint — a tests/*.test.sh that resolves its paths privately, without the seam or with the legacy `$(cd "$(dirname "$0")/.." && pwd)` offset, so the sweep names it | none (searched 'resolve-roots' sweeps in tests/)
 
 ## session-poker-2.test.sh
 
@@ -2218,15 +2162,6 @@ cross-gate-agreement-2.test.sh §S13b — cut with its suite: moved whole to dis
 cross-gate-agreement-2.test.sh §S13c — duplicate
 cross-gate-agreement-2.test.sh §S15 — cut with its suite: the suite was deleted whole and holds nothing that moves
 cross-gate-agreement-2.test.sh §S19 — cut with its suite: the suite was deleted whole and holds nothing that moves
-decision-skill.test.sh §REACH — prose pin
-decision-skill.test.sh §NUMBER — prose pin
-decision-skill.test.sh §GOAL — prose pin
-decision-skill.test.sh §BATCH — prose pin
-decision-skill.test.sh §ALTITUDE — prose pin
-decision-skill.test.sh §EXAMPLES — prose pin
-decision-skill.test.sh §CLIMB — prose pin
-decision-skill.test.sh §DIGIN — prose pin
-decision-skill.test.sh §REFERENT — prose pin
 detect-probes.test.sh §Group 1 — duplicate
 detect-probes.test.sh §Group 6f — duplicate
 detect-probes.test.sh §Group 7 — vacuous
@@ -2291,6 +2226,7 @@ fold.test.sh §6 — duplicate
 fold.test.sh §8 — duplicate
 framework.test.sh §8 — prose pin
 framework.test.sh §PIN-REL — prose pin
+fresh-home.test.sh §Group 1 — cut with its suite: its rows read only the suite's own fixture; §Group 2 moved to rc-item-1.test.sh
 git-argv.test.sh §Section 1d — duplicate
 grant.test.sh §G9 a reserved denial names the category and the human, and carries no file route — duplicate
 handoff-file.test.sh §BRANCH-AGREE — duplicate
@@ -2425,8 +2361,6 @@ run-predicate.test.sh §R3 — duplicate
 run-predicate.test.sh §R4 — gone with translate.sh
 runner-roster.test.sh §1 the roster is the directory — duplicate
 runner-width.test.sh §NO-RETRY a suite red once stays red in the log, run once (wave-35 T2; D11, AC-2.4) — duplicate
-seam-resolution.test.sh §Group 1 — duplicate
-seam-resolution.test.sh §Group 4 — duplicate
 session-poker-2.test.sh §Section 35 — gone with fill-report
 session-poker-4.test.sh §CLOSE-TASK — gone with matrix-render
 session-poker-4.test.sh §EVENT — gone with row-landed
@@ -2492,3 +2426,34 @@ worktree.test.sh §Group 4b — cut with the landing function nothing called, wh
 worktree.test.sh §Group 5 — cut with the landing function nothing called, which it drove: each of its rules is moved to a live landing suite or dropped with its reason in record/wave-51-gaps-closed/landing-rules.md
 worktree.test.sh §LAND-BUSY-GATE — cut with the landing function nothing called, which it drove: each of its rules is moved to a live landing suite or dropped with its reason in record/wave-51-gaps-closed/landing-rules.md
 worktree.test.sh §Group 6 — cut with the landing function nothing called, which it drove: each of its rules is moved to a live landing suite or dropped with its reason in record/wave-51-gaps-closed/landing-rules.md
+decision-skill.test.sh §ALTITUDE — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §BATCH — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §CLIMB — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §DIGIN — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §EXAMPLES — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §GOAL — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §NUMBER — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §ONE-RULE — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §PIN — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §REACH — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §REFERENT — cut with its suite: the suite was deleted whole and holds nothing that moves
+decision-skill.test.sh §SHORT — cut with its suite: the suite was deleted whole and holds nothing that moves
+door-cover.test.sh §MUTANT — cut with its suite: the suite was deleted whole and holds nothing that moves
+door-cover.test.sh §REAL — cut with its suite: the suite was deleted whole and holds nothing that moves
+english.test.sh §HOMES — cut with its suite: the suite was deleted whole and holds nothing that moves
+english.test.sh §JOIN — cut with its suite: the suite was deleted whole and holds nothing that moves
+english.test.sh §LIST — cut with its suite: the suite was deleted whole and holds nothing that moves
+english.test.sh §NOUN — cut with its suite: the suite was deleted whole and holds nothing that moves
+english.test.sh §PLURAL — cut with its suite: the suite was deleted whole and holds nothing that moves
+one-home.test.sh §PAIRS — cut with its suite: the suite was deleted whole and holds nothing that moves
+opening-line.test.sh §AGREE — cut with its suite: the suite was deleted whole and holds nothing that moves
+opening-line.test.sh §MODEL — cut with its suite: the suite was deleted whole and holds nothing that moves
+opening-line.test.sh §QUIET — cut with its suite: the suite was deleted whole and holds nothing that moves
+opening-line.test.sh §REGISTRATION — cut with its suite: the suite was deleted whole and holds nothing that moves
+opening-line.test.sh §TYPED — cut with its suite: the suite was deleted whole and holds nothing that moves
+seam-resolution.test.sh §Group 1 — cut with its suite: the suite was deleted whole and holds nothing that moves
+seam-resolution.test.sh §Group 2 — cut with its suite: the suite was deleted whole and holds nothing that moves
+seam-resolution.test.sh §Group 3 — cut with its suite: the suite was deleted whole and holds nothing that moves
+seam-resolution.test.sh §Group 4 — cut with its suite: the suite was deleted whole and holds nothing that moves
+seam-resolution.test.sh §Group 5 — cut with its suite: the suite was deleted whole and holds nothing that moves
+seam-resolution.test.sh §Group 6 — cut with its suite: the suite was deleted whole and holds nothing that moves

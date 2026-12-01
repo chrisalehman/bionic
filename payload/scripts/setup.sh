@@ -326,7 +326,7 @@ setup_load_state() {
       item "$SETUP_OK" "load state" "loaded"
       ;;
     failed)
-      # The CLI's words first, unedited, then deps.sh's repair route (tests/fresh-home.test.sh Group 14).
+      # The CLI's words first, unedited, then deps.sh's repair route.
       say "   bionic is installed but did not load. The CLI reports:"
       say "   ${err}"
       say "   Fix: install what the message names, then start a new session — or reinstall bionic's dependencies: $(dep_core_repair_route)"
