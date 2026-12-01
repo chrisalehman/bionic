@@ -184,8 +184,8 @@ tracked files are trimmed to their substance.
 Stated first because they are what this release leaves on purpose, or could not reach.
 - The release step page still tells the release row to land on release-check.test.sh, a suite deleted in this release; a release row lands with no suite and is proved by its release check and a whole run, until the page is corrected.
 - The entry for this release states that the tests met their target (2,679,825 characters against 4,471,698); the earlier ruling that recorded a miss was written before the person ordered the bad and neutral suites deleted.
-- **What is no longer tested because its suite was deleted.** On the person's orders 74 of 2.4.0's 145 suites were
-  deleted, and 76 remain. Nothing at the head tests:
+- **What is no longer tested because its suite was deleted.** On the person's orders 74 suites were deleted in this
+  release, and 76 remain, against 2.4.0's 145. Nothing at the head tests:
   - the push wall and the database wall (protect-main, protect-database);
   - the commit gate suite (bash-walls) and the main dispatch suite (dispatch-preflight);
   - the release check (release-check) and the check that rendered pages match their sources (render);
