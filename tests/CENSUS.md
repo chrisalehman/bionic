@@ -2466,6 +2466,24 @@ units.test.sh §POST — its page held a status and a reads cell under a state s
 units.test.sh §STEP-FIELD — gone with units_step_field
 version-compare.test.sh §Section 2 — duplicate
 width.test.sh §Section 3 — duplicate
+words.test.sh §TEXTS — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §PLANT — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §SENSE — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §ALLOW — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §RENDERED — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §GONE — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §PAGES — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §ONE-TEST — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §TEST-WORD — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §EXIT-PAGES — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §NONE-EXITS-0 — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §READ-IN-PLACE — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §EDIT-TOOL — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §CLEAN-FIRST — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §COMMENT-RULE — cut with its suite: the suite was deleted whole and holds nothing that moves
+words.test.sh §BIND — cut with its suite: its swapped-count rows moved to sitrep-card.test.sh §VERB (VE11 to VE11e)
+words.test.sh §LANDS-ONCE — cut with its suite: its brief rows moved to brief-file.test.sh §LIFT (L2c, L2d); the page and role-file rows read wording and went
+words.test.sh §TEST-WORD-PAGES — cut with its suite: its rows setting a page's card mock-up against the card's own line moved to card.test.sh (TP4 to TP5b); the definition and heading rows read wording and went
 worktree.test.sh §Group 1 — duplicate
 worktree.test.sh §Group 3 — cut with the landing function nothing called, which it drove: each of its rules is moved to a live landing suite or dropped with its reason in record/wave-51-gaps-closed/landing-rules.md
 worktree.test.sh §Group 3b — cut with the landing function nothing called, which it drove: each of its rules is moved to a live landing suite or dropped with its reason in record/wave-51-gaps-closed/landing-rules.md
