@@ -1,0 +1,6 @@
+# The ceilings tests/lib/release-check.sh holds a head to, one `<name> <characters> # <why>` a line: tests, the
+# non-whitespace characters of the shell files under tests/ (check 5); comment, the comment characters of those
+# elsewhere (check 7). A number above the last release's count is refused, so a ceiling only falls; a name not stated
+# is held at that count. The release's last landing writes its head's counts here.
+tests 4664238 # the working head's count on 2026-11-30, under 2.4.0's 5589266
+comment 688725 # the working head's count on 2026-11-30, after the comment cut, under 2.4.0's 2570045
