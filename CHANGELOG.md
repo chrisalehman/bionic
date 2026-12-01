@@ -208,8 +208,8 @@ Stated first because they are what this release leaves on purpose, or could not 
 - **The executable code ends 19,710 characters over 2.4.0.** That misses the rule that a release ends no larger. It is
   inside the room the person named, and the next release's first row is the removal that repays it.
 - **The comments miss their target by 46,436 characters**, and their stated ceiling ends 2,532 below where the cut
-  left it. Comments that survived the cut still tell history. Commit, date and wave provenance comments survived in
-  `env.sh`, `remove.sh`, `detect.sh`, `git-argv.sh` and `resources.sh`.
+  left it. Comments that survived the cut still tell history. Commit-and-date bounds (`env.sh`, `remove.sh`,
+  `detect.sh`), a datum (`resources.sh`) and a review cite (`git-argv.sh`) survive.
 - **Every generated page says that a render test catches drift between it and its sources. Nothing runs that check
   now,** so a template edited without a render lands green, and an install then fails the doctor's manifest compare.
 - **Rows of kept suites in `tests/CENSUS.md` still name deleted suites as their catchers.** The ten-row drill takes a
