@@ -1002,7 +1002,7 @@ OR_Q="$OR_R/.bionic/docs/specs/epic-01-fx/wave-02-fx.requirements.md"
 mkdir -p "$OR_D" "${OR_P%/*}" "${OR_Q%/*}" "$OR_R/.bionic/tmp"; ( cd "$OR_R" && git init -q . )
 or_plan() {
   {
-    printf -- '---\ncanonical_sdlc_version: 15\nwave: wave-02-fx\nrelease: 9.9.0\nscale: wave\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\n---\n'
+    printf -- '---\ncanonical_sdlc_version: 15\nwave: wave-02-fx\nrelease: 9.9.0\nscale: wave\nworking-branch: wave/02-fx\nintegration-branch: main\nforecast: 8h\nfix-forecast: 3\n---\n'
     printf '# fixture plan\n\n## Goal\n\nThe fixture ships.\n'
     plan_fixture_head 1
     printf '| T1 | 4 | build | The release row: 1.27.0. It names the release it cuts · complexity: standard | — | 30 | REQ-1 | lib/t1.sh | — |\n'

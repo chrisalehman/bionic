@@ -123,6 +123,7 @@ canonical_sdlc_version: 15
 sdlc-step: 3
 walk: required
 rigor: double
+fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
 working-branch: wave/99-fixture
 integration-branch: main
