@@ -265,7 +265,7 @@ whole_run_at_head() {
   #   step0 step1 step2  the approval the commit gate asks at Steps 1, 2 and 3, given once, no placeholder, its own
   #                ask closed at its instant.
   #   a criterion  a person's confirmation, only where the reader's cells give it tier `T4`.
-  #   any other    a name an open row reads as `approval:<name>`, or merge-unproved with a release to approve; once a
+  #   any other    a name an open row reads as `approval:<name>`, or the release where it writes the settlement; once a
   #                head, again only past the head the standing one names. An approval of a decision rules it
   #                (`decisions_rule`) in the same act: both are written or neither.
   #   copy:<id>    a copy the release check names, needing no row.
@@ -285,7 +285,7 @@ whole_run_at_head() {
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
       exit 1
     fi
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
       die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME '<reply>'"
@@ -320,21 +320,21 @@ whole_run_at_head() {
         exit 1
       fi
     else
+      AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
+      case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
+      [ "$AP_NAME" != release ] || ! proof_settle_asked "$PV_PLAN" "$PV_REPO" "$AP_HEAD" || AP_SET=release
       case "$AP_NAME" in copy:*) AP_READ="$AP_NAME" ;; *)
-        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')" ;;
+        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')${AP_SET:+ $AP_SET}" ;;
       esac
-      case " $AP_READ " in *" release "*) AP_READ="$AP_READ merge-unproved" ;; esac
       case " $AP_READ " in
         *" $AP_NAME "*) : ;;
         *)
           die "REFUSED — no row in $PV_PLAN reads approval:$AP_NAME, so recording it would satisfy nothing; the rows read: ${AP_READ:-(no named approval)}. Approve one of those names exactly; nothing was appended."
           exit 1 ;;
       esac
-      AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
-      case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
       if proof_approved "$PV_PLAN" "$AP_NAME"; then
         AP_WAS="$(proof_approved_head "$PV_PLAN" "$AP_NAME" 2>/dev/null)" || AP_WAS=""
-        if [ -z "$AP_HEAD" ] || [ "$AP_WAS" = "$AP_HEAD" ]; then
+        if [ -z "$AP_HEAD" ] || { [ "$AP_WAS" = "$AP_HEAD" ] && [ -z "$AP_SET" ]; }; then
           die "REFUSED — the run of $PV_PLAN already holds the approval $AP_NAME. An approval is recorded once at a head, and ${AP_HEAD:+the working head ${AP_HEAD:0:12} is the one it names}${AP_HEAD:-the plan names no working-branch head to give it again at}; nothing was appended."
           exit 1
         fi
@@ -371,7 +371,10 @@ whole_run_at_head() {
         exit 1 ;;
       esac
     fi
-    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"}; then
+    # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
+    [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
+    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"} \
+       || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
       exit 2
     fi
@@ -1709,7 +1712,7 @@ DSP_READINGS
     FR_NOTE="$(poker_note_make)" || FR_NOTE=""
     if [ -n "$FR_WHOLE" ]; then
       ( cd "$FR_CO" 2>/dev/null || exit 1
-        BIONIC_NOT_ADMITTED="$FR_NOTE" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
+        BIONIC_NOT_ADMITTED="$FR_NOTE" BIONIC_TEST_TIMING="$FR_TMP.sec" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
     else
       ( cd "$FR_CO" 2>/dev/null || exit 1
         set -f
@@ -1744,6 +1747,8 @@ DSP_READINGS
       die "REFUSED — the regression exited $FR_RC, but its log $FR_LOG cannot be written."
       exit 1
     fi
+    # The runner's seconds rows live and die with the log.
+    [ ! -s "$FR_TMP.sec" ] || mv "$FR_TMP.sec" "${FR_LOG%.log}.sec" 2>/dev/null
     # The run is recorded where its proof looks: one `ev=run` line in the run log (`line_run_event`) with the log's
     # record path, the head and dirty count read before, the exit and the log's sha256, so `proof-add` accepts this
     # log as it is now and no hand-written one.

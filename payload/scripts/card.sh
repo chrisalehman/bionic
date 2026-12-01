@@ -2063,8 +2063,8 @@ _card_fmt_is() {
 
 # _card_settles <a red check's output> -> 0 when every refusal is one the page settles, the items appended to
 # CF_SETTLE: an unconfirmed or awaiting matrix row, a tier-4 row whose confirmation is a placeholder, a live criterion
-# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); the unproved regression
-# (`approve:merge-unproved`); a missing or stale release approval (`approve:release`). 1 on anything else. Each
+# nothing discharged (`row:<AC>`); a failing reading (`waive:<q>`); the unproved regression, which the release
+# approval settles, and a missing or stale release approval (`approve:release`). 1 on anything else. Each
 # refusal is known by its owner's format.
 _card_settles() {
   local l q k judge=0 reading=0 any=0 held=0 unap stale rfact rfail live await
@@ -2114,7 +2114,7 @@ _card_settles() {
             CF_SETTLE="${CF_SETTLE}waive:${_cs_f[1]}"$'\n' ;;
           regression)
             [ "${_cs_f[1]:-}" = unproved ] || return 1
-            CF_SETTLE="${CF_SETTLE}approve:merge-unproved"$'\n' ;;
+            CF_SETTLE="${CF_SETTLE}approve:release"$'\n' ;;
           *) return 1 ;;
         esac ;;
     esac
@@ -2201,7 +2201,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       planrow) RL_PROWS="${RL_PROWS:+$RL_PROWS · }${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}" ;;
       ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
-      regression) RL_TREG="${CARD_CELLS[1]:-}" ;;
+      regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
       findings)
         RL_FN="${CARD_CELLS[1]:-0}"; RL_FNF="${CARD_CELLS[2]:-0}"; RL_FNA="${CARD_CELLS[3]:-0}"; RL_FNC="${CARD_CELLS[4]:-0}"
@@ -2302,7 +2302,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
     [ -z "$RL_TR" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TR"
   fi
   printf '\nTests\n'
-  _card_hang 3 "$RL_TACC"; _card_hang 3 "$RL_TREG"
+  _card_hang 3 "$RL_TACC"; while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TREG"
   printf '\nReviews\n'
   for ((i = 0; i < ${#RL_REVIEW[@]}; i++)); do [ -z "${RL_REVIEW[$i]}" ] || _card_hang 3 "${RL_REVIEW[$i]}"; done
   printf '\n'
