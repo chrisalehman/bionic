@@ -786,4 +786,19 @@ T55P_OUT="$(t55_door "$SB_T55P" rm-all n)"
 SB_T55PT="$(new_sandbox)"; printf '%s\n' "$ALIAS_START" "$T55_EXACT" "$ALIAS_END" >> "$SB_T55PT/.zshrc"
 expect_contains "T55 page: --only still refuses the unpaired block, naming why" "do not pair up" "$(t55_door "$SB_T55P" rm-payload y)"
 
+section "Group 2: setup --all on a pristine machine"
+# A first install: a fresh home, `claude` and `brew` recorders ahead of the shared stub, one yes to the page.
+mkdir -p "$TMP/fh-bin"; : > "$TMP/fh-calls.log"
+for FH_CMD in claude brew; do
+  { printf '#!/bin/bash\necho "%s $*" >> "%s"\n' "$FH_CMD" "$TMP/fh-calls.log"
+    [ "$FH_CMD" = claude ] && printf '[ "$*" = "plugin list --json" ] && echo "[]"\n'
+    printf 'exit 0\n'; } > "$TMP/fh-bin/$FH_CMD"
+  chmod +x "$TMP/fh-bin/$FH_CMD"
+done
+SB_FH="$(new_sandbox)"
+T51_PATH="$TMP/fh-bin:$T51_PATH" t51_setup "$SB_FH" --all y >/dev/null; FH_RC=$?
+expect_eq "setup exits 0" "0" "$FH_RC"
+expect_match "the plugin install reached the CLI" '*plugin install bionic@bionic*' "$(cat "$TMP/fh-calls.log")"
+expect_match "the substrate install reached brew" '*brew install*' "$(cat "$TMP/fh-calls.log")"
+
 finish

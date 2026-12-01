@@ -57,7 +57,6 @@ fail-direction-table.test.sh	57
 farm-out-reminder.test.sh	78
 fold.test.sh	5
 framework.test.sh	14
-fresh-home.test.sh	13
 gate.test.sh	139
 git-argv.test.sh	85
 grant.test.sh	45
