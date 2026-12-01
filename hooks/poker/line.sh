@@ -528,8 +528,7 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
   return 0
 }
 
-# The window runs from the plan's approval, the instant the stops count from too, so a late fix row moves neither, to the
-# plan's Step-9 `delivered:` once the run reads closed, else now. A release approval ends nothing.
+# The window runs from the plan's approval to the Step-9 `delivered:` once the run reads closed, else to now.
 # hand_holds_window <plan> -> `<since|-><TAB><until|-><TAB><delivered|now>`
 hand_holds_window() {
   local s="-" u="-" st=now e IFS=$' \t\n'

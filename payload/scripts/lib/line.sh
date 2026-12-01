@@ -1583,9 +1583,8 @@ _line_growth() {  # <plan>
       printf "\n"
       if (a) printf "added: %s\n", list }'
 }
-# `stops: <N> since the plan's approval · target 1`: the rounds the person answered since the approval (lib/owed.sh
-# `owed_stops`); nothing when the approval or the register cannot be read.
-_line_stops() {  # <plan> <root>
+# `stops: <N> since the plan's approval · target 1`, from lib/owed.sh `owed_stops`.
+_line_stops() {
   local at n
   bionic_need owed.sh owed_stops || return 0
   at="$(owed_approved_at "${1:-}")" && [ -n "$at" ] || return 0

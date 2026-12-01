@@ -234,9 +234,7 @@ owed_rounds() {
     { o = line_kv("opened"); printf "%s\t%s\tclosed\t%s\t%s\n", k, r, (o == "" ? "-" : o), line_kv("at") }'
 }
 
-# owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>`: every round the person answers
-# (`OWED_STOP_KEYS`) opened after <since>, and the minutes from each opening to its close (to now while open). A round
-# with no opening instant counts when it closed after <since> and leaves the wait unverified. rc 1 unread.
+# owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>` over the rounds opened after <since>.
 OWED_STOP_KEYS='approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+'
 owed_stops() {
   local r
@@ -250,14 +248,13 @@ owed_stops() {
     END { printf "%d\t%s\n", c, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
 }
 
-# owed_approved_ready [<key>] -> the epoch of the standing approval of <key> (default step3), over the facts a caller
-# has made ready (`proof_facts_at`, or the sitrep's held fold); nothing when none stands.
+# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK"'
     ev() == "approval" && line_kv("key") == k { a = line_kv("at"); if (length(a) == 17) a = substr(a, 1, 16) ":00Z"; e = iso2epoch(a) }
     END { if (e != "" && e >= 0) print e }'
 }
-# owed_approved_at <plan> [<key>] -> the same from the plan's own fold; 2 when it cannot be read.
+# owed_approved_at <plan> [<key>] -> the same from the plan's own fold.
 owed_approved_at() {
   bionic_need proof.sh proof_facts_at || return 0
   proof_facts_at "$1" || return 2
