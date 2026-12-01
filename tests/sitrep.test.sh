@@ -138,7 +138,7 @@ sr_unlabelled() {
   done
 }
 expect_eq "MW5 every measured line names what it measures, its unit and its source (or basis)" "" "$(sr_unlabelled)"
-expect_eq "MW6 the old metric lines are gone, while the measurements stand in their place" "0|27" \
+expect_eq "MW6 the old metric lines are gone, while the measurements stand in their place" "0|28" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^metric\.')|$(for k in $SR_MEASURED; do sr_lines "$k"; done | /usr/bin/grep -c .)"
 expect_eq "MW6b …no line holds the old pace ratio or the plan's allowance" "0|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '×,')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'the plan allowed')"
