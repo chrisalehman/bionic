@@ -291,7 +291,7 @@ proof_pending() {
 # _proof_release_path <path> -> 0 when <path> is in the release set; this case is its one list.
 _proof_release_path() {
   case "$1" in
-    CHANGELOG.md|payload/.claude-plugin/plugin.json|payload/integrity/rendered.sha256|tests/release-check.test.sh) return 0 ;;
+    CHANGELOG.md|payload/.claude-plugin/plugin.json|payload/integrity/rendered.sha256) return 0 ;;
     payload/commands/*/*|docs/adrs/*/*) return 1 ;;
     payload/commands/?*.md|docs/adrs/?*.md) return 0 ;;
   esac
