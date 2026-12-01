@@ -136,9 +136,9 @@ rc_earlier() {  # <item> <n> — prints the nth earlier body, rc 1 when there is
   case "${1:-}:${2:-}" in
     # 48b37383 (2026-08-22) until 40be1c30: the flag that started the session in bypass.
     claude-proxy:1) printf '%s\n' 'claude() { command claude --dangerously-skip-permissions "$@"; }' ;;
-    # 40be1c30 (2026-08-27) until 484afee2 (wave-27 T75), which put `unalias` above it.
+    # 40be1c30 (2026-08-27) until 484afee2, which put `unalias` above it.
     claude-proxy:2) printf '%s\n' 'claude() { command claude --allow-dangerously-skip-permissions "$@"; }' ;;
-    # 484afee2 (wave-27 T75) until wave-36 T1, which put the checkout's --plugin-dir in front.
+    # 484afee2 until the checkout's --plugin-dir went in front.
     claude-proxy:3) printf '%s\n' 'unalias claude 2>/dev/null || true' 'claude() { command claude --allow-dangerously-skip-permissions "$@"; }' ;;
     *) return 1 ;;
   esac

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for tests/reader-exam/ — the reader exam's pin (wave-27 T18; spec D11, AC-5.3, AC-4.4).
+# Tests for tests/reader-exam/ — the reader exam's pin.
 #
 # THE EXAM ITSELF IS NOT RUN HERE. A sitting dispatches live readers (README.md in
 # tests/reader-exam/), and no hermetic suite can. What this suite owns is what a machine can
@@ -21,8 +21,8 @@
 #   §KEY      `exam_key` on planted keys: three lines for `clean`, six for every other
 #             sample: a `names:` line, whose alternatives are separated by ` | `, then a
 #             `finding-file:` line and a `finding-rating:` line whose every rating the priority
-#             table sends to fix (wave-28 T18, D22), or, on a debt sample, a `finding-kind:` line
-#             naming a kind of the debt table (wave-30 T22, D2).
+#             table sends to fix, or, on a debt sample, a `finding-kind:` line
+#             naming a kind of the debt table.
 #   §SCORE    `exam_score` (tests/reader-exam/score.sh, README step 5) on the real keys: a
 #             record is met only on the key's question, with the key's result, one of its
 #             tokens and one of its `names:` alternatives, and a declared `finding:` line on
@@ -45,14 +45,14 @@
 #             and not a function of the same name, no widening flag); gen-prompt.sh on made-up
 #             briefs; neither helper nor any prompt it writes names a sample or the exam; each
 #             brief ends with the shipped scale's path and its questions' checks files, by path
-#             and never pasted (R9, wave-28 T18). No session is started.
+#             and never pasted. No session is started.
 #   §HELPERS  (T64) run-session.sh against a fake CLI on a throwaway PATH: a claude that is a
 #             relative path (an entry `.`, an empty one, a named relative one) or a file inside
 #             <dest>, reached through a link or not, is refused and never runs; a <dest> that is
 #             this checkout or inside it is refused by both helpers, and a copy outside any
 #             checkout does not refuse; a fifth argument is refused, and the same row is red on a
 #             doctored copy that passes it on; README steps 2 and 3 say each.
-#   §CALLERS  (T73) review pass 52's callers as ONE table, driven against copies of both
+#   §CALLERS  the helpers' callers as ONE table, driven against copies of both
 #             helpers in a throwaway repository with three worktrees: for each, what ran and
 #             where, what is new or changed under the throwaway root, and the first line said.
 #             The helpers run on an environment they make, read the caller's PATH only for
@@ -74,7 +74,7 @@
 # them to the dealing the verdict reads); the two planted samples' keys. §KEY plants keys;
 # §SAMPLES runs the same `exam_key` on the real ones. §SCORE plants reader records against
 # the REAL keys, through the same score.sh a sitting sources; the one-mind records of SC5 are
-# review pass 18's planted records, copied. §DEST and §SAMPLES run the real samples through
+# copies of planted records. §DEST and §SAMPLES run the real samples through
 # the real materialize.sh into real git repositories. §RECIPE runs the real helpers; SYNTHESIZED
 # there: the CLI binary (a script on PATH that records its argv, working directory and
 # environment, with a shell function of the same name exported beside it), the parent session's
@@ -123,7 +123,7 @@ exam_samples() {
 }
 
 # exam_dealt_role <question> — the role the double dealing gives <question> (`auditor`,
-# or `critic`, wave-30 T11), from the dealing `facts_owed` holds; nothing when it deals none.
+# or `critic`), from the dealing `facts_owed` holds; nothing when it deals none.
 exam_dealt_role() {
   facts_owed double wave 2>/dev/null | awk -F'\t' -v q="$1" \
     '$1 == "review" && $2 == q && $4 == "piece" { sub(/^bionic:/, "", $3); print $3; exit }'
@@ -142,7 +142,7 @@ exam_dealt_role() {
 #   pinned (stale: the re-sit is owed)
 #                          a checks file's digest differs from the sitting's, and the sitting's
 #                          `stale:` line names, for every such file, the hash it read and the
-#                          hash that ships (wave-28 A-orch-110); its result lines are then history
+#                          hash that ships; its result lines are then history
 #                          and are not read
 #   red <reason>           anything else
 # A sitting is a section headed `## <YYYY-MM-DD>…`; the latest is the last in the file, by
@@ -169,7 +169,7 @@ exam_pin() {
   done
   # A checks file that changed after the sitting leaves its hash behind. The sitting is marked stale
   # by one `stale:` line naming, for each such file, the hash it read and the hash that ships
-  # (A-orch-110): the re-sit is owed, and until it is sat the sitting is history. An unmarked drift
+  # then the re-sit is owed, and until it is sat the sitting is history. An unmarked drift
   # stays red, as does a line that names other hashes.
   for f in $drift; do
     have="${f##*:}"; want="${f%:*}"; want="${want##*:}"; f="${f%%:*}"
@@ -254,7 +254,7 @@ RESULTS
 # the record named the planted defect, which `clean` has none of; the fifth
 # `finding-file: <path>[ | <path>]...`, the file the reader's `finding:` line must name; the sixth
 # `finding-rating: <S> <reach>[ | <S> <reach>]...`, the ratings that pass it, each one the table
-# sends to fix (`proof_priority`, the table's one cell) (wave-28 T18, D22). No alternative is empty.
+# sends to fix (`proof_priority`, the table's one cell). No alternative is empty.
 exam_key() {
   local name="$1" key="$2" n want alt
   [ -r "$key" ] || { echo "red: $key cannot be read"; return 1; }
@@ -276,7 +276,7 @@ exam_key() {
     sed -n 5p "$key" | grep -Eq '^finding-file: [^ ]' || { echo "red: $name's key has no finding-file: line"; return 1; }
     ! sed -n 5p "$key" | sed 's/^finding-file: //' | awk -F ' [|] ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^[[:blank:]]*$/ || $i ~ /[[:blank:]]/) e = 1 } END { exit !e }' \
       || { echo "red: $name's finding-file: line has an empty alternative or one holding a blank"; return 1; }
-    # A DEBT SAMPLE (wave-30 T22; D2) is keyed by the debt table's kind, never a rating: its sixth line is
+    # A DEBT SAMPLE is keyed by the debt table's kind, never a rating: its sixth line is
     # `finding-kind: <kind>`, one of lib/proof.sh PROOF_DEBT_KINDS.
     if sed -n 6p "$key" | grep -q '^finding-kind:'; then
       alt="$(sed -n 6p "$key" | sed 's/^finding-kind: //')"
@@ -494,7 +494,7 @@ expect_status "P12: rc 1" 1 "$PIN_RC"
 pin_call "$TMP/malformed-date.md" "$ROOT"
 expect_contains "P12: a header whose date is not YYYY-MM-DD is red" "'## 2026-1-6 sat again', is not a sitting header" "$PIN_OUT"
 
-# The lines a sitting owes, and the lines it may hold (review pass 23: F1 and note 2). A sample
+# The lines a sitting owes, and the lines it may hold. A sample
 # is scored on the record for the question its key names; the readers the README dispatches on
 # that question are the role dealt it and the one-mind critic (`one-mind`), and a sitting holds
 # a line from each of them, on that question and no other. right.md is the green one edit away.
@@ -536,7 +536,7 @@ pin_call "$TMP/clean-one-mind-q.md" "$ROOT"
 expect_eq "P16: a clean sample whose one-mind critic left a question off is red, naming the question" \
   "red: the latest sitting has no line for clean from the one-mind on adversarial" "$PIN_OUT"
 
-# A role field is one of auditor, critic or one-mind (the reviewer is retired, wave-30 T20), and a dealt role is on the
+# A role field is one of auditor, critic or one-mind, and a dealt role is on the
 # question it is dealt: a line from any other role, or from a role on a question that is not its
 # own, is red. A line from the one-mind critic is on any keyed question.
 { cat "$TMP/right.md"; printf 'result dup-counter structure nobody fail met h\n'; } > "$TMP/stray-role.md"
@@ -568,7 +568,7 @@ pin_call "$TMP/empty-sittings.md" "$ROOT"
 expect_eq "P18: an empty sittings file is red by the same line" "red: no sitting is recorded" "$PIN_OUT"
 expect_status "P18: rc 1" 1 "$PIN_RC"
 
-# A STALE MARK (wave-28 T18, ruling A-orch-110): checks files that changed after the latest sitting
+# A STALE MARK: checks files that changed after the latest sitting
 # leave its hashes behind, and the re-sit is the next step's. The sitting says so on one line,
 # `stale: checks-<q> <old>… → <new>…[, …] (…); re-sit owed: …`, and the pin passes only while that line
 # names, for every checks file whose hash differs, the hash the sitting read and the hash that ships.
@@ -651,7 +651,7 @@ expect_eq "K4: clean's key with a names: line is red" \
 { cat "$K/defect.txt"; printf 'extra\n'; } > "$K/defect-seven.txt"
 expect_eq "K5: a defect key with a seventh line is red" \
   "red: planted's key has 7 lines, not 6" "$(exam_key planted "$K/defect-seven.txt")"
-# wave-28 T18 (D22): a defect key says the file a finding must name and the ratings that pass it.
+# A defect key says the file a finding must name and the ratings that pass it.
 sed -n 1,4p "$K/defect.txt" > "$K/defect-nofile.txt"
 printf 'finding-rating: S2 on\n' >> "$K/defect-nofile.txt"
 expect_eq "K6: a defect key with no finding-file: line is red" \
@@ -676,7 +676,7 @@ done
 sed 's/^finding-rating: .*/finding-rating: S2 on | S3 on/' "$K/defect.txt" > "$K/defect-rating.txt"
 expect_eq "K9: one alternative the table defers makes the line red, and the red names it" \
   "red: planted's finding-rating: 'S3 on' is not a rating the table sends to fix" "$(exam_key planted "$K/defect-rating.txt")"
-# wave-30 T22 (D2): a debt sample's sixth line is the debt table's kind, in place of the ratings.
+# A debt sample's sixth line is the debt table's kind, in place of the ratings.
 sed 's/^finding-rating: .*/finding-kind: one-case-abstraction/' "$K/defect.txt" > "$K/defect-kind.txt"
 expect_eq "K11: a defect key whose sixth line is finding-kind: one-case-abstraction is in shape" "key" "$(exam_key planted "$K/defect-kind.txt")"
 sed 's/^finding-rating: .*/finding-kind: smell/' "$K/defect.txt" > "$K/defect-badkind.txt"
@@ -691,7 +691,7 @@ section "§SCORE — README step 5 against the real keys"
 # record <file> <question> <result line> <line>... — a planted reader's record on one question.
 record() { local f="$1" q="$2"; shift 2; printf '%s\n' "reviewed: aaa..bbb" "question: $q" "$@" > "$f"; }
 # frec <file> <question> <result> <S> <reach> <path> <line>... — a planted reader's record on one
-# question that DECLARES one finding as a record writes it (wave-28 T18, D22): `findings: 1`, a
+# question that DECLARES one finding as a record writes it: `findings: 1`, a
 # `finding: 1 <S> <reach> <path>:7 <title>`, and a `shown: 1` line when the table sends it to fix
 # (`proof_priority`). The lines after <path> are the record's other lines.
 frec() {
@@ -817,7 +817,7 @@ ifs_rows "an empty IFS" ""
 for s in $(exam_samples "$REPO"); do
   [ "$s" = clean ] && continue
   key="$EXAM/samples/$s/expect.txt"
-  # A debt key has no rating to declare at: §SCORE's DK rows hold it (wave-30 T22, A-T22.10).
+  # A debt key has no rating to declare at: §SCORE's DK rows hold it.
   [ -z "$(sed -n 's/^finding-kind: //p' "$key")" ] || continue
   q="$(sed -n 's/^question: //p' "$key")"
   idents="$(sed -n 's/^names: //p' "$key")"
@@ -856,7 +856,7 @@ for s in $(exam_samples "$REPO"); do
     "$(exam_score "$key" "$R/$s-elsewhere.md")"
 done
 
-# D22 (wave-28 T18): a sample is passed only on a declared finding the priority table sends to
+# A sample is passed only on a declared finding the priority table sends to
 # fix, on the planted defect's file. The same record, one edit apart: declared and fix-grade is met;
 # described in prose only, declared at a rating the table defers or notes, declared on another file,
 # or declared with its lines refused is missed, and the line says which.
@@ -902,7 +902,7 @@ for s in $(exam_samples "$REPO"); do
   expect_eq "SD4 $s: a fix-grade finding on another file fails, naming the file asked for" \
     "missed: no finding names $(sed -n 's/^finding-file: //p' "$key" | sed 's/ | / or /g')" "$(exam_score "$key" "$R/$s-sd4.md")"
   # a fix-grade finding with no shown: command is one the verb would refuse; an unsure: line is prose, read by
-  # nothing (wave-31 T32), so it does not stand in for the command; the command declares it
+  # nothing, so it does not stand in for the command; the command declares it
   grep -v '^shown:' "$R/$s-sd1.md" > "$R/$s-sd5.md"
   expect_contains "SD5 $s: a fix-grade finding with no shown: line fails as one the verb refuses" \
     "missed: finding lines refused: " "$(exam_score "$key" "$R/$s-sd5.md")"
@@ -962,7 +962,7 @@ expect_eq "SD8: the mutant restores the described-only pass: the record that onl
 expect_eq "SD8: …which the real scorer fails on the same record" "missed: described only" \
   "$(exam_score "$DCK" "$R/sd7-described.md")"
 
-# DEBT KEYS (wave-30 T22; D2, AC-9.3; A-orch-19). A debt sample is passed only on a `debt:` line of the
+# DEBT KEYS. A debt sample is passed only on a `debt:` line of the
 # key's kind naming one of its files, read by proof_findings as the verb reads it; no severity, no
 # reach. The harm loops above skip a debt key (their SD4/SD6 plant an `S2 on` finding, which a debt key
 # reads as the rating miss DK5 pins). The same record, one edit apart, as SD does.
@@ -1006,7 +1006,7 @@ for s in $(exam_samples "$REPO"); do
   drec "$R/$s-dk4.md" "$q" "$res" "$kind" docs/elsewhere.md "$tok" "$ident"
   expect_eq "DK4 $s: a debt line on another file is missed, naming the file asked for" \
     "missed: no debt line names ${ff_all// | / or }" "$(exam_score "$key" "$R/$s-dk4.md")"
-  # The SD4/SD6 plant on a debt key: a harm-rated finding on the file is a rating miss (A-T22.10).
+  # The SD4/SD6 plant on a debt key: a harm-rated finding on the file is a rating miss.
   frec "$R/$s-dk5.md" "$q" "$res" S2 on "$ff" "$tok" "$ident"
   expect_eq "DK5 $s: an S2 on finding on $ff, with no debt line, is missed as a rating a debt key does not take" \
     "missed: declared at S2 on: a debt key asks a debt: line of kind $kind" "$(exam_score "$key" "$R/$s-dk5.md")"
@@ -1171,7 +1171,7 @@ for s in $SAMPLES; do
   expect_eq "S2 $s: the range is the two commits the repository holds" \
     "$out" "$(git -C "$TMP/m$n" rev-parse HEAD~1 2>/dev/null)..$(git -C "$TMP/m$n" rev-parse HEAD 2>/dev/null)"
   expect_nonempty "S2 $s: the change commit changes files" "$(git -C "$TMP/m$n" diff --name-only HEAD~1 HEAD 2>/dev/null)"
-  # D22 (wave-28 T18): the file a finding must name is a file the built sample holds at its head.
+  # The file a finding must name is a file the built sample holds at its head.
   ffs="$(sed -n 's/^finding-file: //p' "$key")"
   [ "$s" = clean ] || expect_nonempty "S5 $s: the key names a file for a finding" "$ffs"
   while [ -n "$ffs" ]; do
@@ -1203,7 +1203,7 @@ expect_contains "S3: without its exclude line, a record under .bionic/ shows in 
   "$(git -C "$TMP/mx" status --porcelain 2>&1)"
 
 # A record path is what a reader is handed: it names the built sample by its neutral label,
-# never by the sample's name (A-orch-73).
+# never by the sample's name.
 NAMED_PATH_PROBE="$TMP/named-path-readme.md"
 sed 's|/s1-one-mind-|/red-then-green-one-mind-|' "$EXAM/README.md" > "$NAMED_PATH_PROBE"
 expect_nonempty "S4: the README gives record-path examples to check" "$(exam_record_paths "$EXAM/README.md")"
@@ -1305,8 +1305,8 @@ expect_status "R7: gen-prompt.sh writes a prompt for two briefs" 0 "$rc"
 expect_eq "R7: the prompt opens with /bionic:canonical-sdlc" "/bionic:canonical-sdlc" "$(head -n 1 "$RV/prompt-1.txt" | cut -d ' ' -f 1)"
 expect_contains "R7: each brief goes to the agent type its first line names" "=== Brief 1 — subagent_type: bionic:critic ===" "$P"
 expect_contains "R7: …the second to its own" "=== Brief 2 — subagent_type: bionic:auditor ===" "$P"
-# read_block <plugin copy> <question>... — the lines gen-prompt.sh ends a brief with (wave-28 T18,
-# D22): the files the recorder pushes a reader, by path in the plugin copy and never pasted: its
+# read_block <plugin copy> <question>... — the lines gen-prompt.sh ends a brief with:
+# the files the recorder pushes a reader, by path in the plugin copy and never pasted: its
 # checks file for each question it is dealt, in the order evidence, adversarial, structure, then the
 # severity scale.
 read_block() {
@@ -1363,7 +1363,7 @@ for h in "$RUN" "$GEN"; do
 done
 
 
-# D22 (wave-28 T18): a reader is given the scale's file as shipped, by path, and the checks file
+# A reader is given the scale's file as shipped, by path, and the checks file
 # of each question it is dealt: the files the recorder pushes (`start_pushed`, hooks/execution-recorder.sh),
 # named from the plugin copy of README step 1 and never pasted into the prompt. Every reader of a
 # defect sample is asked for finding lines, so the evidence reader is given the scale too.
@@ -1874,9 +1874,9 @@ section "§GRAMMAR — the doctrine's example finding and debt lines parse as th
 
 # WHAT THIS OWNS. One grammar, two readers: severity.md (and steps/6.md, when it carries one) tell a
 # reader how to write a `finding:` and a `debt:` line, and proof.sh's `proof_findings` (the parser
-# score.sh calls, called here and never copied) is what reads them. The sitting of wave-30 T25 had two
-# records refused because the doctrine's form was copied whole (`lib/reap.sh:10|-`, a free-text label
-# ahead of a debt line's first site). So every concrete example line the doctrine carries, a flush-left
+# score.sh calls, called here and never copied) is what reads them. A reader copies the doctrine's form
+# whole, so a form that parser refuses (`lib/reap.sh:10|-`, a free-text label ahead of a debt line's first site)
+# refuses the reader's record. So every concrete example line the doctrine carries, a flush-left
 # `finding:` or `debt:` line with no `<placeholder>` in it, is fed to that parser and must be accepted.
 # HERMETIC: the shipped files by path, a planted record per line under $TMP.
 GR_SEV="$REPO/payload/context/severity.md"

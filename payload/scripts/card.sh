@@ -6,7 +6,7 @@
 # A format is parsed and padded in columns through `bionic_cols`, never handed to printf, which neither folds a
 # long value nor counts columns (an em dash is three bytes, one column). The shape is wrapped:
 #
-#     D2   A decision whose text runs well past the     REQ-2, REQ-3   none
+#     D2   A decision whose text runs well past the     REQ-a, REQ-b   none
 #          forty-four column limit
 #
 # One free cell per row folds inside its column; the trailing columns stay on the first line. Every line fits
@@ -1853,7 +1853,7 @@ _card_phys() {  # <path> -> its absolute physical path; rc 1 when its directory 
   d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
   printf '%s/%s' "$d" "${1##*/}"
 }
-_card_stem() {  # <path> -> the name without `.<kind>.md`: wave-01-x.plan.md -> wave-01-x
+_card_stem() {  # <path> -> the name without `.<kind>.md`: x.plan.md -> x
   local b="${1##*/}"
   b="${b%.md}"
   printf '%s' "${b%.*}"

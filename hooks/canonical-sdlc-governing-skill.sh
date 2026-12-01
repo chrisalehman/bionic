@@ -11,8 +11,8 @@
 #   ---
 #   governing-skill: superpowers:writing-plans
 #   sdlc-step: 3
-#   epic: epic-02-checkout
-#   wave: wave-01-checkout-refactor
+#   epic: epic-checkout
+#   wave: wave-checkout-refactor
 #   canonical_sdlc_version: 15
 #   intent: build
 #   rigor: double

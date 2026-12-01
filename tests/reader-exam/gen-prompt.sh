@@ -19,7 +19,7 @@
 #                file of each question its `Questions:` line names, then the severity scale. They are
 #                the files the recorder pushes a reader at start (hooks/execution-recorder.sh,
 #                `start_pushed`), and the scale goes to every reader, because every reader is asked
-#                to write its findings as finding lines (wave-28 T18, D22), the one that is dealt
+#                to write its findings as finding lines, the one that is dealt
 #                `evidence` alone included.
 #   STEP_ZERO=1  before any dispatch, the session lists the Agent tool's descriptions of
 #                bionic:auditor and bionic:critic, quoted exactly as the tool gives them.

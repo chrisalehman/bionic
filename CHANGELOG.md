@@ -15,9 +15,10 @@ repaired and reported, not held for the person. A wall that cannot judge refuses
 to every agent and disposed of at the close. It cuts the comments by 73%. It does not keep its own size rules. The
 executable code ends 19,738 characters larger than 2.4.0, inside the 20,000 of room the person named. The comments miss
 their target of a third of the code. The whole run misses its 15 minutes. The tests meet their target only because the
-person ordered 70 suites deleted at the end of the run. Of the 95 criteria, 55 are confirmed, 33 are waived by the
-person, five are refuted and two are owed to this entry. The person's ruling on the five refuted ones (D61) is pending
-as this entry is written.
+person ordered 70 suites deleted at the end of the run. Of the 95 criteria, 55 are confirmed, 36 are waived by the
+person, two are fixed in this release after they were refuted, none is refuted, and two are owed to this entry. The
+person ruled on the five refuted ones on 2026-12-01 (D61): AC-13.2, AC-15.1 and AC-29.1 are waived, and AC-13.3 and
+AC-29.3 are fixed.
 
 **The numbers.** Before is `v2.4.0` (`87203ebb`). After is this release's last landing, counted by
 `bash tests/lib/release-check.sh --count HEAD`, which printed `2679825 2611019 1921391 689628`. The whole run and the drill
@@ -199,11 +200,12 @@ Stated first because they are what this release leaves on purpose, or could not 
   Earlier in the run, the checks that the deletions of D59 moved into neighbouring suites were moved on the premise that
   nothing real was lost. They were deleted with the suites that received them. Seven requirements now rest on the
   person's waiver alone, with no proof at the head: REQ-12, REQ-14, REQ-17, REQ-18, REQ-21, REQ-30 and REQ-32.
-- **Five criteria are refuted.** AC-15.1: the whole run takes 1,155 s against 900. AC-29.1: comments are 0.359 of the
-  executable code against a third. AC-13.2: the census still holds the keys of the deleted suites, and no plant stands
-  for them. AC-13.3: one fixture builder in close-out-1 is called outside the world cache. AC-29.3: the comment lint over
-  the whole tree prints 52 lines, 25 of them outside the exam the spec leaves alone. The first two are tune targets and
-  land with their numbers. The person's ruling on all five (D61) is pending as this entry is written.
+- **Five criteria were refuted, and the person ruled on them on 2026-12-01 (D61).** AC-15.1: the whole run takes
+  1,155 s against 900. AC-29.1: comments are 0.359 of the executable code against a third. AC-13.2: the census still
+  holds the keys of the deleted suites, and no plant stands for them. These three are waived by the person; the first
+  two are tune targets and land with their numbers. AC-13.3: one fixture builder in close-out-1 was called outside the
+  world cache. AC-29.3: the comment lint over the whole tree printed 52 lines, 25 of them outside the exam. These two
+  are fixed in this release: the builder takes the world's copy, and the lint over the whole tree prints no line.
 - **The executable code ends 19,738 characters over 2.4.0.** That misses the rule that a release ends no larger. It is
   inside the room the person named, and the next release's first row is the removal that repays it.
 - **The comments miss their target by 49,165 characters**, and their stated ceiling rose by 206 at this release's last

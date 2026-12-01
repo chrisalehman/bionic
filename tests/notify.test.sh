@@ -3,10 +3,10 @@
 # The person's ledger (payload/scripts/lib/owed.sh, `.bionic/tmp/owed-<session>.state`) is written by the sources that
 # leave the person a decision (the Step cards, the tick's GATE) and closed by the verbs that record the answer; one sender
 # (payload/scripts/lib/notify.sh) is called by the Stop and the tick once per open item. Sections:
-#   §ONCE     AC-2.2 one open key, a Stop sends 1; a second Stop 0; the answer verb closes; a new
+#   §ONCE     one open key, a Stop sends 1; a second Stop 0; the answer verb closes; a new
 #             key sends 1
-#   §SOURCES  AC-2.3 (tick half) a tick deciding GATE sends 1, and the next tick 0
-#   §QUIET    AC-2.4 a landing, a dispatch, a quiet tick send 0
+#   §SOURCES  a tick deciding GATE sends 1, and the next tick 0
+#   §QUIET    a landing, a dispatch, a quiet tick send 0
 #   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
 #   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
 #   §PRIORITY high priority at an hour's hold, urgent at two

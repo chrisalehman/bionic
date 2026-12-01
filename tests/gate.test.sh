@@ -3,19 +3,19 @@
 # one core a command, keeping only durations.
 # WHAT IS UNDER TEST. One section per eval the spec names:
 #
-#   §SHARE     AC-2.1  asks from two fixture projects read one share file; a project's own
+#   §SHARE             asks from two fixture projects read one share file; a project's own
 #                      config or plan line changes neither; absent or unreadable is 92
 #   §WIDTH     D1      the width a whole run takes is the share's room, floored
-#   §HARD      AC-2.2  memory planted over the share is not admitted; a busy processor with
+#   §HARD              memory planted over the share is not admitted; a busy processor with
 #                      nothing admitted is not either; an unknown command or an unknown reading waits for
 #                      an idle gate. Mutation: the share's ceiling lifted admits at 85%
 #   §ROOM              a promise fades into the load over a minute; the room and an ask agree
 #   §LONE              the load falls under waiters with nothing admitted: the order goes first
-#   §NOCONST   AC-2.3  the same asks on a 4-core 4 GB and a 32-core 64 GB machine at equal
+#   §NOCONST           the same asks on a 4-core 4 GB and a 32-core 64 GB machine at equal
 #                      used percentages decide alike
-#   §TWO       AC-2.4  two asks at one instant with room for one: one admitted, one waits on an
+#   §TWO               two asks at one instant with room for one: one admitted, one waits on an
 #                      unmoved reading; a dead holder's lock is taken over
-#   §NUMBER    AC-2.6  an ask whose time runs out exits 75 before --within, having run nothing;
+#   §NUMBER            an ask whose time runs out exits 75 before --within, having run nothing;
 #                      its next ask resumes its number and is served before a later one
 #   §RESUME-KIND       a request is resumed only by its who, key and kind once
 #                      its holder cleared it; a dead holder's is ended (rc=gone) and the ask takes a
@@ -30,7 +30,7 @@
 #                      lease is pruned; one left WAITING orders no one, keeps its age for the next
 #                      open, and is pruned after its span; ties by opening order; a landing with no
 #                      lease is ordered as before. open prints the age it gave; `new` takes a
-#                      fresh one, an age given is set exactly, seq never repeats (A-orch-49).
+#                      fresh one, an age given is set exactly, seq never repeats.
 #                      Mutation: the lease unread answers 4 in the gap
 #   §REAPED            a killed landing run is ended rc=137 and written to its run's log as ev=run
 #   §TERM              a waiter killed with TERM hands its request back; the row's

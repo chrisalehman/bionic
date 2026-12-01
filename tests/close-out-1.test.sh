@@ -484,7 +484,7 @@ done
 section "INSTRUCTED — REQ-6 AC-6.3: the close refuses to deliver while a standing instruction has no disposal"
 # fails-when: the close's pre-flight skips the instruction reader, so the run is delivered with I1 standing; a disposal
 # is not read; a disposal to the person's file is written on words they never typed.
-PI="$(mk_fixture p-instructed)"; advance_to "$PI" 8
+PI="$(co_fixture p-instructed)"; advance_to "$PI" 8
 printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$PI/$LOG_REL"
 seal_fixture "$PI/$PLAN_REL" "$PI/$LOG_REL"
 PI_SID="c105e0a1-0000-4000-8000-0000000000c6"
