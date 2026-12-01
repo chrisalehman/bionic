@@ -961,15 +961,14 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
-# co_inherited -> CO_REQ, the run's requirements file, and CO_INHERITED, card.sh `inherited` over it; rc 1 when that
-# read fails. Read once in the close's own shell, so the carry and the settle share one start of card.sh.
+# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` over it, read once for the carry and the settle
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
   CO_REQ="$(co_requirements)"
   CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
 }
-co_carried() {  # -> every inherited deferred: line deferred again or left undisposed, as written, from CO_INHERITED
-  # (co_inherited), then every inherited debt: line the run's ledger does not hold (co_carried_debts)
+co_carried() {  # -> every inherited deferred: line deferred again or left undisposed, as written,
+  # then every inherited debt: line the run's ledger does not hold (co_carried_debts)
   [ -z "$CO_INHERITED" ] \
     || printf '%s\n' "$CO_INHERITED" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
   co_carried_debts
@@ -985,8 +984,7 @@ co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the 
     $1 == "debt:" && !(($2 "\t" $3) in held) { print }'
 }
 # co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
-# adopted (CO_INHERITED), each finding of this run moved fixed, and each finding a born row answers. An empty read
-# starts no awk: an awk over one empty line prints no id.
+# adopted, each finding of this run moved fixed, and each finding a born row answers.
 co_settled_ids() {
   local fixed born
   fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"; born="$(units_born_findings "$PLAN" 2>/dev/null)"
@@ -995,8 +993,7 @@ co_settled_ids() {
     [ -z "$born" ] || printf '%s\n' "$born" | awk -F'\t' '{ print $3 }'
   }
 }
-# co_unsettled <lines> -> the lines but each `deferred:` line whose id is settled, and but each blank line; $CO_SETTLED
-# holds the ids. With nothing settled and no blank line the lines are printed as they are, with no awk started.
+# co_unsettled <lines> -> the lines but blank ones and each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
 co_unsettled() {
   [ -n "$1" ] || return 0
   if [ -z "$CO_SETTLED" ] && ! [[ $'\n'"$1"$'\n' =~ $'\n'[$' \t']*$'\n' ]]; then printf '%s\n' "$1"; return 0; fi
@@ -1013,7 +1010,7 @@ co_settle() {
 # co_cont_settled <ids|strip> -> the ids of the settled `deferred:` lines under the continuation's unfenced ## Deferrals;
 # `strip` prints the file less those lines. Other text under the heading stays.
 co_cont_settled() {
-  [ -n "$CO_SETTLED" ] || [ "$1" = strip ] || return 0  # nothing settled names no id
+  [ -n "$CO_SETTLED" ] || [ "$1" = strip ] || return 0
   CO_SET="$CO_SETTLED" CO_ASK="$1" awk '
     BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
     /^[[:space:]]*```/ { fence = !fence }
