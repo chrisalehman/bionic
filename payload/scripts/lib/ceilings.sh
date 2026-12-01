@@ -8,7 +8,6 @@ SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight recorder=exe
 # Seconds; hooks/hooks.json registers the same for the host.
 SC_LIMIT="wall=14 stop=10 dispatch=25 recorder=10 ruling=10 guard=10 engage=10 opening=10 permission=10 session-start=10"
 SC_MARGIN_S=3
-SC_MS_PER_START=60
 
 # sc_deadline <key> -> SC_S, the key's limit less the margin; 1 when it has none.
 sc_deadline() {
@@ -16,6 +15,3 @@ sc_deadline() {
   for w in $SC_LIMIT; do [ "${w%=*}" != "$1" ] || { SC_S=$(( ${w#*=} - SC_MARGIN_S )); return 0; }; done
   return 1
 }
-
-# sc_budget <key> [<µs a start>] -> the starts that fit in its deadline.
-sc_budget() { sc_deadline "$1" && echo $(( SC_S * 1000000 / ${2:-$(( SC_MS_PER_START * 1000 ))} )); }

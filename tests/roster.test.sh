@@ -22,6 +22,12 @@ field_of_row() {
   printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-
 }
 
+# The readers' decode (lib/gate.sh, lib/walls.sh): `%7C` first, then `%25`, the escape's reverse.
+roster_pipe_unescape() {  # <stored value> -> the value as its author typed it
+  local v="${1//\%7C/|}"
+  printf '%s' "${v//\%25/%}"
+}
+
 count_fields() {
   printf '%s' "$1" | tr '|' '\n' | grep -c "^$2\$" | tr -d ' '
 }
@@ -34,20 +40,20 @@ R1_ENC="$(lib roster_pipe_escape "$R1_JEST")"
 expect_eq "R1a the pipe leaves the value as %7C" \
   "npx jest --testPathPattern='(a%7Cb)\\.spec\\.ts\$'" "$R1_ENC"
 expect_eq "R1b …and it decodes back to the exact command" "$R1_JEST" \
-  "$(lib roster_pipe_unescape "$R1_ENC")"
+  "$(roster_pipe_unescape "$R1_ENC")"
 
 # The escape character is escaped too: otherwise a command holding the literal %7C would decode into one holding a pipe.
 R1_PCT='printf "50%% done" | tee %7C'
 R1_PENC="$(lib roster_pipe_escape "$R1_PCT")"
 expect_absent "R1c an encoded value carries no bare pipe" "|" "$R1_PENC"
 expect_eq "R1d …and a literal %7C in the command survives as itself" "$R1_PCT" \
-  "$(lib roster_pipe_unescape "$R1_PENC")"
+  "$(roster_pipe_unescape "$R1_PENC")"
 
 R1_PLAIN="npx jest --testPathPatterns 'x'"
 expect_eq "R1e a value with neither pipe nor percent is untouched" "$R1_PLAIN" \
   "$(lib roster_pipe_escape "$R1_PLAIN")"
 expect_eq "R1f …and decoding it is the same no-op" "$R1_PLAIN" \
-  "$(lib roster_pipe_unescape "$R1_PLAIN")"
+  "$(roster_pipe_unescape "$R1_PLAIN")"
 
 section "R2 — re_executes= round-trips its own delimiter through the row"
 
@@ -61,7 +67,7 @@ expect_eq "R2b the row is ONE line" "1" "$(printf '%s\n' "$R2_ROW" | wc -l | tr 
 expect_eq "R2c the field carries the ESCAPED command, not the typed one" \
   "npx jest --testPathPattern='(a%7Cb)\\.spec\\.ts\$'" "$(field_of_row "$R2_ROW" re_executes)"
 expect_eq "R2d …and decoding that field gives back exactly what was written" \
-  "$R1_JEST" "$(lib roster_pipe_unescape "$(field_of_row "$R2_ROW" re_executes)")"
+  "$R1_JEST" "$(roster_pipe_unescape "$(field_of_row "$R2_ROW" re_executes)")"
 
 expect_eq "R2e the value forged no segment of its own" "0" "$(count_fields "$R2_ROW" 'b)\\.spec\\.ts\$=')"
 expect_eq "R2f every field of the row is a key=value" "0" \

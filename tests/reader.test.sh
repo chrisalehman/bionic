@@ -701,6 +701,17 @@ ao() {
   OWED_ROOT="$AR" OWED_PLAN="$AP" OWED_SID=s1 BIONIC_NOW_EPOCH="$e" \
     bash -c '. "$1/roots.sh" && . "$1/owed.sh" && shift && "$@"' _ "${READER%/reader.sh}/lib" "$@" 2>/dev/null
 }
+# owed_mark_sent <key> -> an open unsent item stamped sent, through the library's own act writer: the sent act the
+# tool writes only behind a channel, written here without one. Exported, since ao runs the library in a child shell.
+owed_mark_sent() {
+  local key="${1:-}" f st
+  _owed_key_ok "$key" || return 1
+  key="$(owed_key "$key")"
+  _owed_at || return 1; f="$_OWED_F"
+  st="$(_owed_last "$key")" && [ -n "$st" ] || return 1
+  case "$st" in "open	"*"	-") _owed_act "$f" - "$key" "$(_owed_round "$st")" "sent=$(owed_now)" ;; esac
+}
+export -f owed_mark_sent
 ao $((T0 + 60)) owed_open waive:new "t new" "poker: r new"; ao $((T0 + 120)) owed_answer waive:new no
 ao $((T0 + 180)) owed_mark_sent waive:new; ao $((T0 + 240)) owed_close waive:new waive
 ao $((T0 + 300)) owed_open approve:step2 "t2" "poker: r2"; ao $((T0 + 360)) owed_close approve:step2 card

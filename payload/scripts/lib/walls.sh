@@ -338,7 +338,7 @@ _eg_commit_cwd() {
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
+        [ "$GIT_SUB" = commit ] || continue
         _git_argv_skip "$_line"
         [ -n "$GIT_ARGV_REST" ] || break
         git_argv_split_on
@@ -405,7 +405,7 @@ _eg_outside_root() {
 }
 
 # _eg_commit_count -> _EG_COMMITS, the commit segments (sh -c and eval included), and _EG_COMMIT_NC, the global -C
-# options of the last, plus one for env -C. It counts _EG_GIT_SUB, commit when empty.
+# options of the last, plus one for env -C.
 _EG_COMMITS=0
 _EG_COMMIT_NC=0
 _eg_commit_count() {
@@ -414,7 +414,7 @@ _eg_commit_count() {
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
     git_argv_parse "$_line" || continue
-    [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
+    [ "$GIT_SUB" = commit ] || continue
     _EG_COMMITS=$((_EG_COMMITS + 1))
     _EG_COMMIT_NC=0
     _git_argv_skip "$_line"

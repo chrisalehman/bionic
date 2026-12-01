@@ -5,22 +5,6 @@
 #
 # Sourced, never executed:  . "${CLAUDE_PLUGIN_ROOT}/scripts/lib/hooks.sh"
 
-# deps.sh's symlink resolver, copied because this file is sourced alone. Without readlink the write
-# lands on the link's path and replaces the link with a regular file.
-bionic_link_target() {  # <path> — the final target of a symlink chain, else <path>
-  local p="${1:-}" link dir n=0
-  while [ -L "$p" ] && [ "$n" -lt 40 ]; do
-    link="$(readlink "$p" 2>/dev/null)" || break
-    [ -n "$link" ] || break
-    case "$link" in
-      /*) p="$link" ;;
-      *)  dir="${p%/*}"; [ "$dir" = "$p" ] && dir="."; p="${dir}/${link}" ;;
-    esac
-    n=$((n + 1))
-  done
-  printf '%s\n' "$p"
-}
-
 # The substring that puts an entry on the legacy channel; detect.sh and remove.sh spell the same one.
 BIONIC_LEGACY_HOOK_SUBSTR='.claude/hooks/'
 
@@ -48,7 +32,7 @@ hooks_strip_legacy_channel() {  # <settings-file>
   [ -f "$settings" ] || return 1
   command -v jq >/dev/null 2>&1 || return 1
 
-  settings="$(bionic_link_target "$settings")"
+  settings="$(bionic_link_target "$settings")" || return 1  # deps.sh's, which setup.sh loads first
   tmp="${settings}.bionic.tmp"
   mode="$(stat -L -f '%Lp' "$settings" 2>/dev/null || stat -L -c '%a' "$settings" 2>/dev/null)"
   [ -e "$settings" ] || mode=""
