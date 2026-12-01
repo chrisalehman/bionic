@@ -727,18 +727,12 @@ echo "interpreter pin: /bin/bash is ${SYS_VER:-unknown}; other interpreter: ${AL
 pin_tree() { rr_tree "$1"; rm -f "$1/tests/lib/assert.sh"; }
 # pin_drive <tree> <mode|""> — rr_drive with the other interpreter first on the caller's PATH and the pin marker cleared, since an inherited marker would make the rows vacuous.
 pin_drive() {
-  local dir="$1" mode="${2:-}"
-  RR_OUT="$( cd "$dir" && \
-    PATH="$ALT_DIR:$PATH" \
-    BIONIC_PRESSURE_RING="$TMPROOT/ring" \
-    BIONIC_NOW_EPOCH="$RR_NOW" \
-    BIONIC_TEST_JOBS_CEILING="2" \
-    BIONIC_PROBE_FREE_PCT="44" \
-    BIONIC_PROBE_SWAP_PCT="0" \
-    BIONIC_PROBE_LOAD_1M="0.1" \
-    BIONIC_PROBE_OUT="$TMPROOT/probe.out" \
-    env -u BIONIC_TEST_INTERPRETER_PINNED "${RR_GATE_ENV[@]}" bash tests/run.sh ${mode:+"$mode"} 2>&1 )"
-  RR_RC=$?
+  local saved=("${RR_GATE_ENV[@]}") path="$PATH"
+  RR_GATE_ENV=(-u BIONIC_TEST_INTERPRETER_PINNED "${saved[@]}")
+  PATH="$ALT_DIR:$path"
+  BIONIC_PROBE_OUT="$TMPROOT/probe.out" rr_drive "$@"
+  PATH="$path"
+  RR_GATE_ENV=("${saved[@]}")
 }
 
 section "§1 the pin: every child of the runner is /bin/bash, and the rest of PATH is intact (AC-1)"
