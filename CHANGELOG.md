@@ -183,9 +183,69 @@ tracked files are trimmed to their substance.
 
 ### Known limits
 
-Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
-
+Stated first because they are what this release leaves on purpose, or could not reach.
 - The entry for this release states that the tests met their target of 4,471,698 characters; the earlier ruling that recorded a miss was written before the person ordered the bad and neutral suites deleted.
+- **What is no longer tested because its suite was deleted.** On the person's orders 70 suites were deleted in this
+  release, and 76 remain, against 2.4.0's 145. Nothing at the head tests:
+  - the push wall and the database wall (protect-main, protect-database);
+  - the commit gate suite (bash-walls) and the main dispatch suite (dispatch-preflight);
+  - the release check (release-check) and the check that rendered pages match their sources (render);
+  - first install and removal (setup, fresh-home, rc-item-1, rc-item-2, principles-item);
+  - the interpreter the suites run under (interpreter-pin, runner-roster);
+  - the card and the situation report (card, sitrep, sitrep-card);
+  - the landing line's second suite and the batch (landing-line-2, line-batch);
+  - four close-out suites (close-out-2, close-out-4, close-out-5, close-out-6);
+  - the program-start counts and their ceilings (speed-counts, speed-ceiling).
+
+  Earlier in the run, the checks that the deletions of D59 moved into neighbouring suites were moved on the premise that
+  nothing real was lost. They were deleted with the suites that received them. Seven requirements now rest on the
+  person's waiver alone, with no proof at the head: REQ-12, REQ-14, REQ-17, REQ-18, REQ-21, REQ-30 and REQ-32.
+- **Five criteria were refuted, and the person ruled on them on 2026-12-01 (D61).** AC-15.1: the whole run takes
+  1,155 s against 900. AC-29.1: comments are 0.357 of the executable code against a third. AC-13.2: the census
+  held the keys of the deleted suites, and no plant stands for them. These three are waived by the person; the first
+  two are tune targets and land with their numbers. AC-13.3: one fixture builder in close-out-1 was called outside the
+  world cache. AC-29.3: the comment lint over the whole tree printed 52 lines, 25 of them outside the exam. These two
+  are fixed in this release: the builder takes the world's copy, and the lint over the whole tree prints no line.
+- **The executable code ends 19,645 characters over 2.4.0.** That misses the rule that a release ends no larger. It is
+  inside the room the person named, and the next release's first row is the removal that repays it.
+- **The comments miss their target by 46,415 characters**, and their stated ceiling ends 2,575 below where the cut
+  left it. Comments that survived the cut still tell history. Commit-and-date bounds (`env.sh`, `remove.sh`,
+  `detect.sh`), a datum (`resources.sh`) and a review cite (`git-argv.sh`) survive, and `agents-src/render.sh` still cites a
+  deleted suite, `tests/plugin-payload.test.sh`, in one comment.
+- **Nothing checks a generated page against its sources now,** so a template edited without a render lands green, and an install then fails the doctor's manifest compare.
+- **17 census rows of sections culled as duplicates now read keep:** the suites that caught their defects were
+  deleted. The ten-row drill takes a file's suites from the census and does not check that they exist. No check holds the census to the tests directory since the suite that did was deleted.
+- **`remove.sh` keeps five copies of library values** (the rc block markers, the alias block markers, the earlier rc
+  bodies, the lone-block rule and the link target) so that it runs standalone. They agree today. The tests that held
+  them equal were deleted.
+- **The whole run is 1,155 s, not 900, and it is not like for like with the baseline.** The suites that ran in both
+  runs are not cheaper. The regression at the settled head kept no per-suite seconds, because it was started through the
+  installed 2.4.0. That a run started by this release's verb keeps them is shown by that verb's suite, not by a whole
+  run.
+- **This run was driven to its end by the installed 2.4.0.** The switch to a pinned copy of the scheduler's fix (D53)
+  was prepared and not made. The new scheduler, the copy of the log and the mend were proved by their suites and a walk
+  of nested sessions, not by the run that built them.
+- **A wall's deadline is checked only between commands.** One command that outlasts the platform's limit is still cut
+  off by the platform, and the call it was judging runs unjudged. A 200 KB commit command at a load of 15 to 18 took
+  19.5 s against the commit wall's 14.
+- **A plan's header is judged only by the write hook.** A header put out of shape from the shell is not refused at a
+  gate, because twelve of the sixteen suites that drive the commit gate hand-make a header that lacks a flag the write
+  hook requires.
+- **The release card's list of rows changed or dropped since the approval is shown by no test at the head.** The walk
+  showed a row added.
+- **No suite walks a real release merge now.** The rows that walked three earlier release merges were cut, because each
+  of those merges changed the deleted release-check suite and no longer reads as a release commit; a built release
+  commit is still walked.
+- **The ten-row drill never had two rows in the line at once,** so its 0.4-minute median holds no wait in the queue or
+  at the gate.
+- **2.5.0 is slower than 2.4.0 on seven of the eight timed commands,** by 0.01 to 1.04 seconds, and the six time
+  targets 2.4.0 missed are still missed.
+- **The 2.4.0 limits not named here were not read again against this release's code** and stand as 2.4.0 wrote them,
+  except the hold's: the merges that walked past it and the held landing that ran the release check every second went
+  with the hold.
+- Deferred and not in this release: the remaining speed targets, the watcher's issues (58 and 59), Code Mode and the
+  task list at epic scale (60 and 62), and a true lock on the run's
+  record written by a process the agent's shell cannot reach.
 
 ### The landing numbers
 
