@@ -244,10 +244,10 @@ Stated first because they are what this release leaves on purpose, or could not 
 
 ### The landing numbers
 
-`landing-report --rows` at d2d2528c1566119f20f0bb3455c6d935cf10e827 on 2026-12-01T13:33:27Z:
+`landing-report --rows` at c311e61f31c47b079dd6b718628a1fdf53323402 on 2026-12-01T14:19:43Z:
 
 ```
-landings: queue=129 hand=3 git=0 · ready-to-landed median=9.0m p75=30.0m max=205.6m · runs: green=262 red=10 none=0 discarded=2 red-then-green=0 run=917 absent=1 · waited median=176s · killed=9
+landings: queue=130 hand=3 git=0 · ready-to-landed median=8.7m p75=29.9m max=205.6m · runs: green=264 red=10 none=0 discarded=2 red-then-green=0 run=926 absent=1 · waited median=176s · killed=10
 T4 queue ready=2026-11-29T21:42:40Z landed=2026-11-29T21:45:21Z minutes=2.7 runs=1 line=0.0 build=0.0 suites=0.3 rework=0.0 publish=2.4 nodrain=0.0 gate=0.0 width=7
   runner-width.test.sh green promised=12s actual=15s ratio=1.25
 T106 queue ready=2026-11-29T22:45:10Z landed=2026-11-29T22:50:58Z minutes=5.8 runs=1 line=0.0 build=0.0 suites=5.3 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=5
@@ -652,6 +652,9 @@ T147 queue ready=2026-12-01T13:10:54Z landed=2026-12-01T13:20:43Z minutes=9.8 ru
   gate.test.sh green promised=45s actual=84s ratio=1.87
   notify.test.sh green promised=127s actual=213s ratio=1.68
   proof-at-head.test.sh green promised=104s actual=164s ratio=1.58
+T146 queue ready=2026-12-01T13:32:56Z landed=2026-12-01T13:33:48Z minutes=0.9 runs=2 line=0.0 build=0.1 suites=0.2 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=8
+  hooks-closed.test.sh green promised=7s actual=10s ratio=1.43
+  loader.test.sh green promised=2s actual=4s ratio=2.00
 ```
 
 ## 2.4.0 — 2026-11-29
