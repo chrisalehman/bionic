@@ -33,7 +33,8 @@
 #   §LEDGER         a tip above its ceiling that grows it past its base is refused; else it passes.
 #   §CEILING-STATED tests/lib/size.ceiling at the head lowers the tests' and the comments' ceilings: over a stated number
 #                   is refused naming both, at the release check too; a stated number above the release's is refused,
-#                   and a stated line that is no number cannot be judged (exit 2).
+#                   a stated line that is no number cannot be judged (exit 2), and one stated against another release
+#                   is not held.
 #   §CORR           the 1.19.0 entry: the block exists at its own heading, dated; Corrections names the two refusals
 #                   1.18.0 introduced, the text-only floor arm, two deferred sentences and the corrected fix count;
 #                   Known limits states its own count; Migration names every row that added a refusal; every build
@@ -626,8 +627,9 @@ section "§CEILING-STATED — tests/lib/size.ceiling lowers the tests' and the c
 
 R="$TMP/stated"; fx_repo "$R" 2.2.4 2.2.4; mkdir -p "$R/tests/lib"
 fx_lines 100 > "$R/tests/big.test.sh"; CS_R="$(fx_code "$R" 40 20)"; CS_R12="${CS_R:0:12}"
-cs_head() {  # <tests> <comment> <stated tests> <stated comment> -> the commit, its ceilings stated
-  fx_lines "$1" > "$R/tests/big.test.sh"; printf '# the ceilings\ntests %s # cut\ncomment %s\n' "$3" "$4" > "$R/tests/lib/size.ceiling"
+cs_head() {  # <tests> <comment> <stated tests> <stated comment> [<against>] -> the commit, its ceilings stated
+  fx_lines "$1" > "$R/tests/big.test.sh"
+  printf '# the ceilings\ntests %s %s # cut\ncomment %s %s\n' "${5:-$CS_R}" "$3" "${5:-$CS_R}" "$4" > "$R/tests/lib/size.ceiling"
   fx_code "$R" 40 "$2"
 }
 cs_check() { OUT="$(cd "$R" && env BIONIC_CHECK_HEAD="$1" BIONIC_CHECK_BASE="$CS_R" BIONIC_CHECK_RELEASE="$CS_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?; }
@@ -654,6 +656,9 @@ expect_eq "(CS-4) a stated comment ceiling above the release's 20 is refused" \
 cs_check "$(cs_head 90 18 9,0 18)"
 expect_eq "(CS-5) a stated tests line that is no number cannot be judged: refused, exit 2" \
   "2|release-check: refused — tests/lib/size.ceiling at $(git -C "$R" rev-parse HEAD) states tests as 9,0, not a number" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep 'not a number')"
+cs_check "$(cs_head 95 18 9,0 1 v9.9.9)"
+expect_eq "(CS-6) lines stated against another release are not this release's: the release's counts hold" \
+  "0|test-size: 95/100 · room 5 — against the release at $CS_R12" "$RC|$(ratio_line)"
 
 section "§CORR — the 1.19.0 entry names the run and corrects 1.18.0 (REQ-8 AC-8.1, AC-8.3, AC-8.4; REQ-9 AC-9.1, AC-9.2)"
 

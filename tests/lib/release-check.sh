@@ -30,9 +30,10 @@ set +x +v
 #      <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
-# Checks 5 and 7 hold a number at its ceiling: the line tests/lib/size.ceiling states for it at the head (`tests`,
-# `comment`), else BIONIC_CHECK_RELEASE's count. A stated number above the release's is refused, for a ceiling only
-# falls; a stated line that is no number is exit 2. A head over a ceiling is admitted when not above the base's, unless
+# Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
+# the head (`tests`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
+# against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
+# A stated number above the release's is refused, for a ceiling only falls; a stated line that is no number is exit 2. A head over a ceiling is admitted when not above the base's, unless
 # the base is the release: at the release check that would admit a head over a lower stated ceiling. No release named,
 # no number is held.
 # A mismatch prints ONE line naming both versions, exit 1. A missing list path, a list that is no file, and a pair that
@@ -262,7 +263,8 @@ nums_check() {
 # head, else the release's; 1 after one line when the stated number is above the release's, 2 when it is no number.
 ceiling() {
   local s
-  s="$(git show "$head:tests/lib/size.ceiling" 2>/dev/null | awk -v k="$1" '$1 == k { n = $2 } END { print n }')"
+  s="$(git show "$head:tests/lib/size.ceiling" 2>/dev/null | awk -v k="$1" '$1 == k { print $2, $3 }' | while read -r r n; do
+    [ "$(git rev-parse -q --verify "$r^{commit}")" != "$relc" ] || echo "${n:-?}"; done | tail -n 1)"
   CEIL="$2" CEIL_WHO="the release at ${rel:0:12}"
   [ -n "$s" ] || return 0
   case "$s" in *[!0-9]*) echo "release-check: refused — tests/lib/size.ceiling at $head states $1 as $s, not a number"; return 2 ;; esac
@@ -355,8 +357,9 @@ size_check() {
 }
 rel="${BIONIC_CHECK_RELEASE:-}"
 head_n="$(ratio_count "$head")"; head_rc=$?
+relc="$(git rev-parse -q --verify "$rel^{commit}")"
 base_n=""
-if [ -n "${BIONIC_CHECK_BASE:-}" ] && [ "$(git rev-parse -q --verify "$BIONIC_CHECK_BASE^{commit}")" != "$(git rev-parse -q --verify "$rel^{commit}")" ]; then
+if [ -n "${BIONIC_CHECK_BASE:-}" ] && [ "$(git rev-parse -q --verify "$BIONIC_CHECK_BASE^{commit}")" != "$relc" ]; then
   base_n="$(ratio_count "$BIONIC_CHECK_BASE")" || base_n=""
 fi
 rel_n=""; [ -z "$rel" ] || rel_n="$(ratio_count "$rel")" || rel_n=""
