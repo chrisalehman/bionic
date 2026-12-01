@@ -1483,7 +1483,7 @@ DSP_READINGS
       exit 1
     fi
     if [ -n "$FR_UNPL" ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
-      die "REFUSED — --unplanned needs its reason: a whole run the plan did not foresee starts on the reason the orchestrator states, kept on its run line. Nothing was run."
+      die "REFUSED — --unplanned needs its reason, kept on its run line; run again: regression-run --unplanned '<reason>'. Nothing was run."
       exit 1
     fi
     case "$FR_FOR:${FR_WHY//[[:space:]]/}" in *,*:)
@@ -1513,7 +1513,7 @@ DSP_READINGS
       read -r FR_N FR_M _ <<< "$(proof_runs "$PV_PLAN")"
       case "$FR_N:$FR_M" in
         *[!0-9:]*|:*|*:)
-          die "REFUSED — the unplanned runs cannot be counted against unplanned-runs: ${FR_M:-(unread)}, a whole number. Nothing was run."
+          die "REFUSED — unplanned-runs: ${FR_M:-(unread)} is no budget to count against; run again: regression-run --unplanned once it reads a whole number. Nothing was run."
           exit 1 ;;
       esac
       if [ "$FR_N" -ge "$FR_M" ]; then
