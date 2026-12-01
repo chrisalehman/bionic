@@ -439,7 +439,7 @@ wh_start() {
   WH_PID=$!; WH_ALL+="$WH_PID@$(wh_born $WH_PID)"$'\n'
 }
 # A watcher left running writes its digest in the nearest folder still there once its world goes, so worlds go after
-# wh_reap. A number freed when its watcher ends can go to any process: wh_live counts it while its process start is the
+# wh_reap. A number freed as its watcher ends can go to any process: wh_live counts it while its process start is the
 # watcher's.
 wh_live() { while IFS=@ read -r p s; do [ -n "$s" ] && [ "$s" = "$(wh_born "$p")" ] && printf ' %s' "$p"; done <<< "${WH_ALL:-}"; }
 wh_reap() { local p; for p in $(wh_live); do kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; done; }
