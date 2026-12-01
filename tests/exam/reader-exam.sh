@@ -168,8 +168,8 @@ exam_pin() {
     [ "$want" = "$have" ] || drift="${drift:+$drift }$f:$want:$have"
   done
   # A checks file that changed after the sitting leaves its hash behind. The sitting is marked stale
-  # by one `stale:` line naming, for each such file, the hash it read and the hash that ships
-  # then the re-sit is owed, and until it is sat the sitting is history. An unmarked drift
+  # by one `stale:` line naming, for each such file, the hash it read and the hash that ships.
+  # The re-sit is owed, and until it is sat the sitting is history. An unmarked drift
   # stays red, as does a line that names other hashes.
   for f in $drift; do
     have="${f##*:}"; want="${f%:*}"; want="${want##*:}"; f="${f%%:*}"

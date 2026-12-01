@@ -191,8 +191,7 @@ EOF
       cat <<EOF
 <!-- GENERATED FILE — DO NOT EDIT.
      Rendered by agents-src/render.sh from $1 and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run \`bash agents-src/render.sh\`.
-     tests/render.test.sh goes red whenever this file and its sources disagree. -->
+     blocks in agents-src/blocks/. Edit those, then re-run \`bash agents-src/render.sh\`. -->
 EOF
       ;;
   esac
@@ -264,7 +263,6 @@ while [ "$#" -gt 0 ]; do
     # No write form: writing the tree's finals from HEAD would discard its source edits.
     --archive) MODE="check"; ARCHIVE="yes" ;;
     -h|--help)
-      # The leading comment block, with its `# ` stripped.
       awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${BASH_SOURCE[0]}"
       exit 0 ;;
     *) die "unknown argument '$1' (want --check, --archive, or no argument to write)" ;;
