@@ -1860,7 +1860,7 @@ CO_INSTRUCT_WHY=""
 co_instructions() {
   local rows
   CO_INSTRUCT_WHY=""
-  if ! bionic_need reader.sh reader_q_instructions || ! rows="$(reader_q_instructions "$PLAN" undisposed)"; then
+  if ! rows="$(co_ask reader_q_instructions undisposed)"; then
     CO_INSTRUCT_WHY="the run's standing instructions cannot be read through lib/reader.sh"; return 0
   fi
   [ -n "$rows" ] || return 0
