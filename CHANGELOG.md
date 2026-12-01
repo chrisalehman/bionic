@@ -15,18 +15,19 @@ repaired and reported, not held for the person. A wall that cannot judge refuses
 to every agent and disposed of at the close. It cuts the comments by 73%. It does not keep its own size rules. The
 executable code ends 19,645 characters larger than 2.4.0, inside the 20,000 of room the person named. The comments miss
 their target of a third of the code. The whole run misses its 15 minutes. The tests meet their target only because the
-person ordered 70 suites deleted at the end of the run. Of the 95 criteria, 55 are confirmed, 36 are waived by the
-person, two are fixed in this release after they were refuted, none is refuted, and two are owed to this entry. The
+person ordered 70 suites deleted at the end of the run. Of the 95 criteria, 59 are confirmed and 36 are waived by the
+person; none is refuted, and an independent evidence review passed at `20765455`. Two of the 59, AC-13.3 and AC-29.3,
+were refuted first and fixed in this release. The
 person ruled on the five refuted ones on 2026-12-01 (D61): AC-13.2, AC-15.1 and AC-29.1 are waived, and AC-13.3 and
 AC-29.3 are fixed.
 
 **The numbers.** Before is `v2.4.0` (`87203ebb`). After is this release's last landing, counted by
-`bash tests/lib/release-check.sh --count HEAD`, which printed `2626913 2608145 1921298 686847`. The whole run and the drill
+`bash tests/lib/release-check.sh --count HEAD`, which printed `2626912 2608145 1921298 686847`. The whole run and the drill
 are T96's readings at the settled head, `50c55515`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| tests | 5,589,266 | 2,626,913 | at most 4,471,698 | −2,962,353 (−53%), met |
+| tests | 5,589,266 | 2,626,912 | at most 4,471,698 | −2,962,354 (−53%), met |
 | executable code | 1,901,653 | 1,921,298 | no larger than before, unless the person names room (20,000 named) | +19,645, the rule missed, 355 left in the room |
 | comments | 2,570,045 | 686,847 (0.357 of executable) | a third of executable, 640,432 | −1,883,198 (−73%), missed by 46,415 |
 | the whole run | 2,605 s, 145 suites | 1,155 s, 76 suites | 900 s | −1,450 s, missed by 255 s; not like for like |
@@ -52,7 +53,7 @@ the upgrade notes, which the next release makes first.
 **The comment ceiling rose once and ends below where the cut left it.** `tests/lib/size.ceiling` stated the comments
 at 689,422 after the cut. Landings after it grew the comments to 689,630 at the settled head. None was refused, because v2.4.0's copy of the check
 judged each landing and that copy holds no stated comment ceiling. This release's last landing restates both lines at its
-own counts: tests 2,626,913 and comments 686,847. Each is under 2.4.0's count, which the check requires. The comment line
+own counts: tests 2,626,912 and comments 686,847. Each is under 2.4.0's count, which the check requires. The comment line
 is 2,575 below the 689,422 stated after the cut.
 
 **2.4.0's speed-up, with its caveat.** 2.4.0's entry stated no speed-up, because 2.3.0 had been timed only on its own
@@ -209,7 +210,8 @@ Stated first because they are what this release leaves on purpose, or could not 
   inside the room the person named, and the next release's first row is the removal that repays it.
 - **The comments miss their target by 46,415 characters**, and their stated ceiling ends 2,575 below where the cut
   left it. Comments that survived the cut still tell history. Commit-and-date bounds (`env.sh`, `remove.sh`,
-  `detect.sh`), a datum (`resources.sh`) and a review cite (`git-argv.sh`) survive.
+  `detect.sh`), a datum (`resources.sh`) and a review cite (`git-argv.sh`) survive, and `agents-src/render.sh` still cites a
+  deleted suite, `tests/plugin-payload.test.sh`, in one comment.
 - **Nothing checks a generated page against its sources now,** so a template edited without a render lands green, and an install then fails the doctor's manifest compare.
 - **17 census rows of sections culled as duplicates now read keep:** the suites that caught their defects were
   deleted. The ten-row drill takes a file's suites from the census and does not check that they exist. No check holds the census to the tests directory since the suite that did was deleted.
@@ -231,6 +233,9 @@ Stated first because they are what this release leaves on purpose, or could not 
   hook requires.
 - **The release card's list of rows changed or dropped since the approval is shown by no test at the head.** The walk
   showed a row added.
+- **No suite walks a real release merge now.** The rows that walked three earlier release merges were cut, because each
+  of those merges changed the deleted release-check suite and no longer reads as a release commit; a built release
+  commit is still walked.
 - **The ten-row drill never had two rows in the line at once,** so its 0.4-minute median holds no wait in the queue or
   at the gate.
 - **2.5.0 is slower than 2.4.0 on seven of the eight timed commands,** by 0.01 to 1.04 seconds, and the six time
