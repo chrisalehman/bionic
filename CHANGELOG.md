@@ -21,12 +21,12 @@ person ruled on the five refuted ones on 2026-12-01 (D61): AC-13.2, AC-15.1 and 
 AC-29.3 are fixed.
 
 **The numbers.** Before is `v2.4.0` (`87203ebb`). After is this release's last landing, counted by
-`bash tests/lib/release-check.sh --count HEAD`, which printed `2628146 2608188 1921298 686890`. The whole run and the drill
+`bash tests/lib/release-check.sh --count HEAD`, which printed `2626913 2608188 1921298 686890`. The whole run and the drill
 are T96's readings at the settled head, `50c55515`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| tests | 5,589,266 | 2,628,146 | at most 4,471,698 | −2,961,120 (−53%), met |
+| tests | 5,589,266 | 2,626,913 | at most 4,471,698 | −2,962,353 (−53%), met |
 | executable code | 1,901,653 | 1,921,298 | no larger than before, unless the person names room (20,000 named) | +19,645, the rule missed, 355 left in the room |
 | comments | 2,570,045 | 686,890 (0.358 of executable) | a third of executable, 640,432 | −1,883,155 (−73%), missed by 46,458 |
 | the whole run | 2,605 s, 145 suites | 1,155 s, 76 suites | 900 s | −1,450 s, missed by 255 s; not like for like |
@@ -52,7 +52,7 @@ the upgrade notes, which the next release makes first.
 **The comment ceiling rose once and ends below where the cut left it.** `tests/lib/size.ceiling` stated the comments
 at 689,422 after the cut. Landings after it grew the comments to 689,630 at the settled head. None was refused, because v2.4.0's copy of the check
 judged each landing and that copy holds no stated comment ceiling. This release's last landing restates both lines at its
-own counts: tests 2,628,146 and comments 686,890. Each is under 2.4.0's count, which the check requires. The comment line
+own counts: tests 2,626,913 and comments 686,890. Each is under 2.4.0's count, which the check requires. The comment line
 is 2,532 below the 689,422 stated after the cut.
 
 **2.4.0's speed-up, with its caveat.** 2.4.0's entry stated no speed-up, because 2.3.0 had been timed only on its own
