@@ -527,7 +527,7 @@ git init -q "$RR" && git -C "$RR" config user.email t@example.com && git -C "$RR
 printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
 mkdir -p "$RR/payload/.claude-plugin" "$RR/payload/commands" "$RR/payload/integrity" "$RR/tests" "$RR/docs/adrs"
 for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.md payload/integrity/rendered.sha256 \
-  tests/release-check.test.sh docs/adrs/adr-001-a.md; do printf 'x\n' > "$RR/$f"; done
+  docs/adrs/adr-001-a.md; do printf 'x\n' > "$RR/$f"; done
 git -C "$RR" add -A; git -C "$RR" commit -qm release; RH="$(git -C "$RR" rev-parse HEAD)"
 RP="$(plan_fixture --current 7 "$RR/.bionic/docs/plans/release.plan.md" task)"
 printf 'run/v1|ev=proof|kind=check|head=%s|evidence=check.log|at=2026-10-20T00:00:00Z\n' "$RH" >> "$(plan_fixture_log "$RP")"; seal_fixture "$RP" "$(plan_fixture_log "$RP")"
