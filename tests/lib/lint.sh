@@ -16,6 +16,24 @@
 
 set -uo pipefail
 
+# blob_count -> `<tests> <code> <executable> <comment>` over what `git cat-file --batch='%(objectsize) %(rest)'` prints for
+# lines `<object> T|C`, T a test file and C a code file; status 1 when a blob is cut short or missing. The one count of a
+# blob, which tests/lib/release-check.sh takes by `. lint.sh --count-only`, returning here: a code line opening with a
+# hash is comment whole, a first-line interpreter line excepted; else the lexer's trailing comment is. The lexer starts
+# each blob afresh.
+blob_count() {
+  LC_ALL=C awk '
+    left <= 0 { if ($2 != "T" && $2 != "C") { bad = 1; next } left = $1 + 1; side = $2; nl = 0
+      d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }
+    { left -= length($0) + 1; s = $0; gsub(/[[:space:]]/, "", s); cnt[side] += length(s) }
+    side == "T" { next }
+    { whole = (++nl == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
+  '"$_LINE_LEX_AWK"'
+    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
+    END { if (bad || left > 0) exit 1; printf "%d %d %d %d\n", cnt["T"], cnt["C"], cnt["C"] - cm, cm }'
+}
+[ "${1:-}" != --count-only ] || return 0
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   LINT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/lint.XXXXXX")" || { echo "lint.sh: no temporary directory" >&2; exit 2; }
   trap 'rm -rf "$LINT_TMP"' EXIT
@@ -576,14 +594,13 @@ lint_onehome() {
     "$LINT_TMP/onehome.err" -
 }
 
-# lint_share -> `<executable> <comment>` for the shell text on stdin, counted as release-check.sh's ratio_count counts a code file
+# lint_share <root> <path> [<rev>] -> `<executable> <comment>` of the file under <root>, or of its blob at <rev>, by
+# blob_count, the one count of a blob; `0 0` when there is none.
 lint_share() {
-  LC_ALL=C awk '
-    { s = $0; gsub(/[[:space:]]/, "", s); tot += length(s)
-      whole = (FNR == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
-  '"$_LINE_LEX_AWK"'
-    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
-    END { printf "%d %d\n", tot - cm, cm }'
+  local n
+  n="$(if [ -n "${3:-}" ]; then printf '%s:%s C\n' "$3" "$2" | git -C "$1" cat-file --batch='%(objectsize) %(rest)' 2>/dev/null
+    else printf '%s C\n' "$(wc -c < "$1/$2")"; cat "$1/$2"; echo; fi | blob_count)" || n="0 0 0 0"
+  set -- $n; echo "$3 $4"
 }
 
 # A tree that holds no lexer (payload/scripts/lib/line.sh) or stands at no merge judges nothing; the base is the merge's first parent.
@@ -604,7 +621,7 @@ lint_comment() {
     while IFS= read -r p; do
       case "$p" in (tests/*) continue ;; (*.sh) ;; (*) continue ;; esac
       [ -f "$root/$p" ] || continue
-      cur="$(lint_share < "$root/$p")"; old="$(git -C "$root" show "HEAD^1:$p" 2>/dev/null | lint_share)"
+      cur="$(lint_share "$root" "$p")"; old="$(lint_share "$root" "$p" HEAD^1)"
       x="${cur% *}"; m="${cur#* }"; x0="${old% *}"; m0="${old#* }"
       [ "$m" -gt $((x / 3)) ] || continue
       if [ "$m0" -gt 0 ]; then [ $((m * x0)) -gt $((m0 * x)) ] || continue; fi

@@ -2045,7 +2045,7 @@ RR_AGAINST_EOF
     # earlier head says which, and no check says nothing.
     RR_TR=""; RR_CP=""
     if sitrep_check_log "$PV_PLAN" "$PV_REPO"; then
-      RR_TR="$(sitrep_check_quote test-ratio "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"
+      RR_TR="$(sitrep_check_quote test-size "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"
     fi
 
     # The release check's declared files (`release-check-files:`) that the range from `release_base` to the head
