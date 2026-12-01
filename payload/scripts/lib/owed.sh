@@ -241,7 +241,7 @@ _OWED_ROUND_AWK='
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
-  case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
+  [ "${3:-}" -ge 0 ] 2>/dev/null || return 1
   l="$(owed_lines "$1" "$2")" || return 1
   printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     function round(k, r, st, o, c,   a, b) {
@@ -257,12 +257,6 @@ owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
-}
-# owed_approved_at <plan> [<key>] -> the same from the plan's own fold.
-owed_approved_at() {
-  bionic_need proof.sh proof_facts_at || return 0
-  proof_facts_at "$1" || return 2
-  owed_approved_ready "${2:-}"
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
