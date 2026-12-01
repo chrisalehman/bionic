@@ -23,13 +23,11 @@ close-out-7.test.sh	32
 close-replay-single.test.sh	60
 close-replay.test.sh	1295
 cmd-class.test.sh	18
-command-relay.test.sh	12
 commands.test.sh	6
 context-spend.test.sh	17
 context.test.sh	8
 cross-gate-agreement-1.test.sh	52
 cross-gate-agreement-2.test.sh	25
-decision-skill.test.sh	2
 detect-probes.test.sh	24
 detect.test.sh	2
 dispatch-preflight-2.test.sh	62
@@ -46,10 +44,8 @@ doctor-version.test.sh	167
 doctor-walls.test.sh	130
 doctor.test.sh	8
 door-card.test.sh	759
-door-cover.test.sh	21
 door-landing.test.sh	1284
 engage.test.sh	88
-english.test.sh	1
 env.test.sh	4
 execution-recorder.test.sh	16
 exits.test.sh	41
@@ -77,8 +73,6 @@ log.test.sh	12
 name-scan.test.sh	180
 names.test.sh	4
 notify.test.sh	393
-one-home.test.sh	5
-opening-line.test.sh	8
 patrol-duties-gate.test.sh	172
 patrol-revive.test.sh	29
 patrol-stale.test.sh	7
@@ -117,7 +111,6 @@ run.test.sh	27
 runner-roster.test.sh	73
 runner-width.test.sh	51
 scale-profile.test.sh	40
-seam-resolution.test.sh	5
 session-poker-2.test.sh	259
 session-poker-3.test.sh	365
 session-poker-4.test.sh	793
