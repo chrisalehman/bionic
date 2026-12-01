@@ -650,4 +650,71 @@ run_gate "$W2_I8"; W2_V="$W2_V|$GATE_VERDICT"; w2_repo wa2; printf 'run/v1|ev=dr
 run_gate "$W2_I8"; expect_eq "W.3 an integrate row waits for the release's approval: refused, admitted on it, admitted when the release row is dropped" \
   "deny row T8 waits for approval:release|allow|allow" "$W2_V|$GATE_VERDICT"
 
+section "S13 — the suite budget: the brief's own set, one alphabet"
+# `brief.sh` records the brief's `Suites:` tokens as basenames and `walls.sh` enforces them; the seam is the one
+# contract reader driven over every spelling a brief uses.
+S13_CMDCLASS="$BIONIC_HOOKS_DIR/../payload/scripts/lib/cmd-class.sh"
+[ -r "$S13_CMDCLASS" ] || S13_CMDCLASS="$BIONIC_HOOKS_DIR/../scripts/lib/cmd-class.sh"
+# The contract's one reader: the dispatch wall, `amend` and `task-add` all record the set `brief_contract` reads.
+S13_HOOK="$BIONIC_HOOKS_DIR/../payload/scripts/lib/brief.sh"
+[ -r "$S13_HOOK" ] || S13_HOOK="$BIONIC_HOOKS_DIR/../scripts/lib/brief.sh"
+expect_eq "S13.2 the library this section reads is present" "yes" \
+  "$([ -r "$S13_HOOK" ] && echo yes || echo no)"
+
+# §S13.2: the set the row records is the brief's tokens (path-relative, `./`-prefixed, absolute), once each, as
+# basenames.
+s13_set() {  # <Suites: span> -> the suites= value the reader records
+  bash -c '. "$1" || exit 9; brief_field "$(brief_contract "Suites: $2")" suites' _ "$S13_HOOK" "$1" 2>/dev/null
+}
+S13_GOT="$(s13_set "tests/cmd-class.test.sh, ./tests/walls.test.sh, $BIONIC_SCRIPTS_DIR/tests/brief-x.test.sh, tests/cmd-class.test.sh")"
+expect_eq "S13.2 the recorded set is the brief's tokens as basenames, once each" \
+  "cmd-class.test.sh walls.test.sh brief-x.test.sh" "$S13_GOT"
+S13_SET="$S13_GOT"
+expect_eq "S13.2 …carrying no path, no tab and no duplicate" "0" \
+  "$(printf '%s\n' "$S13_SET" | tr ' ' '\n' | awk '/\// || /\t/ { n++ } END { print n + 0 }')"
+# A different Suites: line lands a different set, so the row above is the brief's answer and not a constant.
+expect_eq "S13.2 …and a different Suites: line records a different set" \
+  "gamma.test.sh" "$(s13_set "tests/gamma.test.sh")"
+
+# §S13.3: every basename the reader recorded must be one `cmd_suite_claims` produces from the command a writer would
+# type.
+S13_TARGETS_OK=0
+for _s13_b in $S13_SET; do
+  _s13_got=$(bash -c '
+    set -uo pipefail
+    . "$1" || exit 1
+    cmd_suite_claims "bash tests/$2" | cut -f2
+  ' _ "$S13_CMDCLASS" "$_s13_b" 2>/dev/null)
+  [ "$_s13_got" = "$_s13_b" ] || S13_TARGETS_OK=$((S13_TARGETS_OK + 1))
+done
+expect_eq "S13.3 every recorded basename round-trips through cmd_suite_claims" "0" "$S13_TARGETS_OK"
+# The loop really ran over a non-empty set.
+expect_eq "S13.3 …over a set with something in it" "0" \
+  "$([ -n "$S13_SET" ] && echo 0 || echo 1)"
+
+section "S13b — one run normaliser on both sides of the row (wave-20 T4; REQ-7, D7)"
+# `re_executes=` is written by `brief_contract` and compared by the budget arm to the run the claim reader built
+# (cmd-class.sh LAST_RUN); the two must spell one run one way across every redirected form. Only brief.sh is sourced,
+# which proves it loads cmd-class.sh itself.
+s13b_lift_runs() {  # <brief text> -> the re_executes= value the reader records
+  bash -c '. "$1" || exit 1; brief_contract "$2" | sed -n "s/^re_executes=//p"' \
+    _ "$S13_HOOK" "$1" 2>&1
+}
+s13b_claim_run() {  # <command> -> the first claim's run column
+  bash -c '. "$1" || exit 1; cmd_suite_claims "$2" | awk -F"\t" "NR == 1 { print \$3 }"' \
+    _ "$S13_CMDCLASS" "$1" 2>&1
+}
+S13B_BT='`'
+S13B_RUN="npx jest --testPathPatterns 'x'"
+S13B_STORED=$(s13b_lift_runs "Re-executes: ${S13B_BT}npx    jest  --testPathPatterns 'x'${S13B_BT}")
+expect_eq "S13b the lift stores the declared run, collapsed, marks kept (non-vacuity)" \
+  "${S13B_BT}${S13B_RUN}${S13B_BT}" "$S13B_STORED"
+for _sp in "2>&1" "> /tmp/s13b.log 2>&1" "&> /tmp/s13b.log" "2>&1 | tee /tmp/s13b.log" "|& tee /tmp/s13b.log" "|| true"; do
+  expect_eq "S13b the claim of the run redirected [$_sp] is the run the lift stored" \
+    "$S13B_STORED" "${S13B_BT}$(s13b_claim_run "$S13B_RUN $_sp")${S13B_BT}"
+done
+# A different run, however redirected, is a different stored value.
+expect_ne "S13b …and a narrower run redirected the same way is NOT the stored one" \
+  "$S13B_STORED" "${S13B_BT}$(s13b_claim_run 'npx jest 2>&1 | tee /tmp/s13b.log')${S13B_BT}"
+
 finish

@@ -1,6 +1,6 @@
 # tests/dispatch-preflight-4.prelude.sh — THE HALF OF THE DISPATCH-PREFLIGHT-4 SUITE BOTH PARTS SHARE
 #
-# Sourced by tests/dispatch-preflight-4a.test.sh and -4b.test.sh; not a suite, and beside the parts rather than under
+# Sourced by tests/dispatch-preflight-4b.test.sh; not a suite, and beside the parts rather than under
 # tests/lib/ so the reads index follows it in one hop. It holds each helper or constant a section of part a defines
 # that a section of part b calls, marked with its source section.
 
