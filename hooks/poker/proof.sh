@@ -1510,7 +1510,7 @@ DSP_READINGS
       read -r FR_N FR_M _ <<< "$(proof_runs "$PV_PLAN")"
       case "$FR_N:$FR_M" in
         *[!0-9:]*|:*|*:)
-          die "REFUSED — the budget of unplanned whole runs cannot be counted: the run's facts could not be read, or the plan's unplanned-runs: reads ${FR_M:-nothing}, which is no whole number. Nothing was run."
+          die "REFUSED — the unplanned runs cannot be counted against unplanned-runs: ${FR_M:-(unread)}, a whole number. Nothing was run."
           exit 1 ;;
       esac
       if [ "$FR_N" -ge "$FR_M" ]; then

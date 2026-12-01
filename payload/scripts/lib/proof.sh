@@ -2439,7 +2439,8 @@ facts_owed() {
   _proof_roots_load
   [ -z "$(config_value "$3" release-check "" 2>/dev/null)" ] || printf 'check\n'
   [ -z "${4:-}" ] || proof_debts "$4" "$3"
-  [ -n "${4:-}" ] && bionic_need units.sh units_points || return 0
+  # A plan with no point owes no planned fact, so the table is read only when its text holds the mark.
+  case "${4:+$(<"$4")}" in *" · point"*) bionic_need units.sh units_points || return 0 ;; *) return 0 ;; esac
   while IFS=$'\t' read -r x _; do [ -z "$x" ] || printf 'planned\t%s\n' "$x"; done <<< "$(units_points "$4" 2>/dev/null)"
   return 0
 }
