@@ -2043,6 +2043,52 @@ units_fix_cap() {
 }
 
 
+# units_fix_forecast <plan> -> the header's `fix-forecast:` as a whole number; rc 1 when absent or no number.
+units_fix_forecast() {
+  local v
+  bionic_need run.sh plan_frontmatter_get || return 1
+  v="$(plan_frontmatter_get "${1:-}" fix-forecast)"
+  case "$v" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s' "$v"
+}
+
+# units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>` per row; rc 1 when no rows read. Added:
+# a row the kept approved text lacks (`owed_plan_rows`), else one whose first born event has a reason (a bare one is
+# start's birth of a planned row). Its cause: a regression's suite, else its section's `cause:`.
+units_growth() {
+  local plan="${1:-}" rows born kept="" added=""
+  [ -n "$plan" ] && [ -r "$plan" ] || return 1
+  rows="${2:-}"; [ -n "$rows" ] || rows="$(units_rows "$plan" 2>/dev/null)" || return 1
+  born="$(_units_born_firsts "$plan")" || return 1
+  if bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)"; then kept=1; fi
+  printf '%s\n\034\n%s\n\034\n%s\n\034\n' "$rows" "$born" "$added" | awk -F'\t' -v kept="$kept" "$_PLAN_READ_FENCE$_PLAN_READ_SECTION"'
+    FILENAME == "-" && $0 == "\034" { part++; next }
+    FILENAME == "-" && part == 0 { if ($1 != "" && !($1 in seen)) { seen[$1] = 1; ord[++n] = $1 }; next }
+    FILENAME == "-" && part == 1 { if ($1 != "") why[$1] = $2; next }
+    FILENAME == "-" { if (part == 2 && $2 == "added") add[$1] = 1; next }
+    { sub(/\r$/, ""); f = fenced($0) }
+    !f && /^#+[ \t]/ { h = heading($0); on = (h in seen) && !(h in read); if (on) read[h] = 1; cur = h; next }
+    on && !(cur in cause) && index($0, "cause:") == 1 { v = substr($0, 7); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/\t/, " ", v); cause[cur] = v }
+    END { for (i = 1; i <= n; i++) { id = ord[i]
+      a = kept ? (id in add) : (id in why && why[id] != "")
+      c = (why[id] ~ /^regression /) ? why[id] : cause[id]
+      if (a) printf "%s\tadded\t%s\n", id, c; else printf "%s\tplanned\t\n", id } }' - "$plan"
+}
+
+# _units_born_firsts <plan> -> `<row>\t<reason>` of each row's first born event; 2 a failed fold.
+_units_born_firsts() {
+  local plan
+  plan="$(_units_origin "${1:-}")"
+  [ -f "$plan" ] && bionic_need proof.sh _proof_facts || return 0
+  _proof_fields && _units_facts_at "$plan" || return 2
+  _proof_derive _units_born_firsts "$plan" _units_born_firsts_made
+}
+_units_born_firsts_made() {
+  _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
+    line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'
+}
+
+
 # units_render_units <render.sh> -> `unit<TAB><templates dir><TAB><output dir>` per `<a>|<b>` word of its
 # RENDER_UNITS, then `manifest<TAB><path>` from MANIFEST_REL when declared; nothing, rc 0, for an absent file.
 units_render_units() {

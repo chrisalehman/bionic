@@ -1539,4 +1539,40 @@ for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; cas
 expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
 POKE_BOUND="$JG_WAS"
 
+section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the approval states a cause, and start holds to one only a row the approved text lacks (AC-20.2, AC-20.3)"
+# fails-when: task-add compares the rows with fix-forecast: (CG-1); a plain task-add after the approval with no cause:
+# is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4).
+CG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
+RCG="$(make_repo cause-growth)"; git -C "$RCG" config user.email t@example.com; git -C "$RCG" config user.name "Dana Fixture"
+( cd "$RCG" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
+PCG="$(plan_fixture "$RCG/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |" \
+  "| T2 | 4 | build | The second build. It lands. · complexity: complex | — | — | — | 30 | REQ-1 | lib/b.sh | — | — | pending |")"
+awk '/^fix-forecast: / { print "fix-forecast: 0"; print "fix-cap: 5"; next } { print }' "$PCG" > "$PCG.n" && mv "$PCG.n" "$PCG"
+CG_LOG="$(plan_fixture_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
+cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
+cg_cause() { printf '\n## %s — %s\n\ncause: the defect · removed by: the fix\n' "$1" "$2" >> "$PCG"; }
+expect_eq "CG-0 precondition: the plan forecasts no fix row under a cap of 5, and the approved text is kept" "fix-forecast: 0|fix-cap: 5|1" \
+  "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(/usr/bin/grep '^fix-cap:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
+ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'
+poke "$RCG" task-add T9 --born own
+expect_eq "CG-1 AC-20.3 a row past the forecast of 0, under the cap, with its cause: task-add --born own exits 0 and the row is born" \
+  "0|1" "$RC|$(cg_born T9)"
+ta_put "$PCG" '| T7 | 4 | build | Add the row. It is added after the approval. | — | 30 | REQ-1 | lib/c.sh | — |'
+poke "$RCG" task-add T7
+expect_eq "CG-2 AC-20.2 a plain task-add after the approval, its section stating no cause, is refused naming cause: and nothing is born" \
+  "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'T7 is added to the plan after its approval, and its section states no cause')|$(cg_born T7)"
+cg_cause T7 'Add the row'; poke "$RCG" task-add T7
+expect_eq "CG-2b …and once its section states the cause, the same task-add is born (exit 0)" "0|1" "$RC|$(cg_born T7)"
+poke "$RCG" start T2
+expect_eq "CG-3 start of T2, which the approved text holds, with no cause line: the birth is no addition and is made (exit 0)" \
+  "0|1" "$RC|$(cg_born T2)"
+ta_put "$PCG" '| T8 | 4 | build | Start the new row. It came after. · complexity: complex | — | 30 | REQ-1 | lib/d.sh | — |'
+poke "$RCG" start T8
+expect_eq "CG-4 start of T8, which the approved text lacks, with no cause line: refused at its birth naming cause:, nothing born" \
+  "1|0" "$([ "$RC" -ne 0 ] && echo 1)|$(cg_born T8)"
+expect_contains "CG-4b …in the task-add guard's words" "T8 is added to the plan after its approval, and its section states no cause" "$OUT"
+POKE_BOUND="$CG_BOUND_WAS"
+
 finish
