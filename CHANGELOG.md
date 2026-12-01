@@ -15,7 +15,7 @@ repaired and reported, not held for the person. A wall that cannot judge refuses
 to every agent and disposed of at the close. It cuts the comments by 73%. It does not keep its own size rules. The
 executable code ends 19,738 characters larger than 2.4.0, inside the 20,000 of room the person named. The comments miss
 their target of a third of the code. The whole run misses its 15 minutes. The tests meet their target only because the
-person ordered 74 suites deleted at the end of the run. Of the 95 criteria, 55 are confirmed, 33 are waived by the
+person ordered 70 suites deleted at the end of the run. Of the 95 criteria, 55 are confirmed, 33 are waived by the
 person, five are refuted and two are owed to this entry. The person's ruling on the five refuted ones (D61) is pending
 as this entry is written.
 
@@ -184,7 +184,7 @@ tracked files are trimmed to their substance.
 Stated first because they are what this release leaves on purpose, or could not reach.
 - The release step page still tells the release row to land on release-check.test.sh, a suite deleted in this release; a release row lands with no suite and is proved by its release check and a whole run, until the page is corrected.
 - The entry for this release states that the tests met their target (2,679,825 characters against 4,471,698); the earlier ruling that recorded a miss was written before the person ordered the bad and neutral suites deleted.
-- **What is no longer tested because its suite was deleted.** On the person's orders 74 suites were deleted in this
+- **What is no longer tested because its suite was deleted.** On the person's orders 70 suites were deleted in this
   release, and 76 remain, against 2.4.0's 145. Nothing at the head tests:
   - the push wall and the database wall (protect-main, protect-database);
   - the commit gate suite (bash-walls) and the main dispatch suite (dispatch-preflight);
