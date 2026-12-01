@@ -18,7 +18,7 @@ plan_integration_branch() {
 
 # A goal is declared in the header, never typed: `goals:` lines of `<theme> · <measure> (<reader>)` joined by `;`.
 #   landing-report   the queue landings' median (one-file ones if the measure says so) under `under <n>m`; a
-#                    hand-holds measure, the count from the last build landing to delivery, at or under its count
+#                    hand-holds measure, the count from the plan's approval to delivery, at or under its count
 #   run log          the newest whole run's `Wall: <n>s` under `under <n> min`
 #   record/<f>.md    a record's first `verdict:` or `result:`, pass reached, fail missed
 #   <suite> §<name>  its newest verdict in the landing record, green reached, red missed
@@ -344,15 +344,15 @@ plan_goals_read() {
         else
           h="$(project_root "${plan%/*}" 2>/dev/null)"
           # read into a variable first: a here-string would run the call under the tab IFS
-          v="$(hand_holds_window "$rec" "$h" "$plan")"
-          IFS='	' read -r hs hrow hu hst <<< "$v"
+          v="$(hand_holds_window "$plan")"
+          IFS='	' read -r hs hu hst <<< "$v"
           [ "$hs" != - ] || hs=""
           [ "$hst" = delivered ] || hu=""
           v="$(hand_holds_report "$rec" "$h" "$plan" ${hs:+--since "$hs"} ${hu:+--until "$hu"} | awk "$_LINE_FIELDS_AWK"'(t = line_kv("total")) != "" { print t + 0; exit }')"
           if [ -z "$v" ]; then rd="the hand-holds report printed no total"
           else
             st="$(awk -v a="$v" -v b="$tgt" 'BEGIN { print (a + 0 <= b + 0) ? "reached" : "missed" }')"
-            rd="$v hand-hold$([ "$v" = 1 ] || echo s) from $([ -n "$hs" ] && echo "the last build landing ($hrow)" || echo "the first line")"
+            rd="$v hand-hold$([ "$v" = 1 ] || echo s) from $([ -n "$hs" ] && echo "the plan's approval" || echo "the first line")"
             if [ "$hst" = delivered ]; then rd="$rd to delivery ($hu)"; else rd="$rd to now: the run is not delivered"; fi
           fi
         fi ;;

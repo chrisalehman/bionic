@@ -1572,6 +1572,15 @@ _line_review_born() {  # <plan>
     $3 == "counted" { c++ } $3 == "exempt" { e++ }
     END { printf "%s: %d of cap %s (%d exempt)\n", said, c, cap, e }'
 }
+# `stops: <N> since the plan's approval · target 1`: the rounds the person answered since the approval (lib/owed.sh
+# `owed_stops`); nothing when the approval or the register cannot be read.
+_line_stops() {  # <plan> <root>
+  local at n
+  bionic_need owed.sh owed_stops || return 0
+  at="$(owed_approved_at "${1:-}")" && [ -n "$at" ] || return 0
+  n="$(owed_stops "$1" "$2" "$at")" || return 0
+  printf "stops: %s since the plan's approval · target 1\n" "${n%%	*}"
+}
 # A return's last line: the command a person pastes to go on.
 _line_run() { printf 'run: %s\n' "$1"; }
 
@@ -2121,7 +2130,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   case "$(line_value "$last" ev)" in
     published)
       last="$(line_value "$last" commit)"
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_review_born "$4"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_review_born "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
   esac
   printf '%s\n' "${last:-RETURNED ${2}}"; return 1
 }

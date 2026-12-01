@@ -2014,11 +2014,11 @@ RR_AGAINST_EOF
       RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why"$'\n'
     done
 
-    # The hand-holds run from the last build landing (`hand_holds_window`) to this render, whose instant is the page's
+    # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
     # end and the replay line's `at=`; acts after the card count in landing-report, not here.
     RR_AT="$(iso_now)"
-    RR_ANS="$(hand_holds_window "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
-    IFS=$'\t' read -r RR_HHS _ _ _ <<< "$RR_ANS"
+    RR_ANS="$(hand_holds_window "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
+    IFS=$'\t' read -r RR_HHS _ _ <<< "$RR_ANS"
     [ "${RR_HHS:--}" != - ] || RR_HHS=""
     RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT")" \
       || poker_fold_unread "$RR_AGAIN"

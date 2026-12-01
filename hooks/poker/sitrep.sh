@@ -472,14 +472,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
   start="$(sitrep_approved_at "$plan")"
   reg="$(reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
   if [ -n "$start" ] && [ -n "$reg" ]; then
-    rounds="$(owed_rounds 'approve:step[0-9]+|approve:release|decide:D[0-9]+' "$plan" "$root" | awk -F'\t' \
-      -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
-      function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
-      function ep(x) { return (x == "" || x == "-") ? -1 : iso2epoch(norm(x)) }
-      { o = ep($4); e = ($3 == "open") ? now + 0 : ep($5) }
-      o < 0 { if (e > s) { c++; untimed = 1 } next }
-      o > s { c++; if (e >= o) t += e - o; else untimed = 1 }
-      END { printf "%d\t%s\n", c, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }')"
+    rounds="$(owed_stops "$plan" "$root" "$start")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
         owed_rounds 'approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+' "$plan" "$root" | awk '{ print "R\t" $0 }'
@@ -521,7 +514,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 #   run.release · run.name · run.wave · run.now · run.step · run.project · run.started · run.last-landing · run.goal
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
-#   clock.* · work.* · pace.* · close.* · tests.* · reviews · findings.open · waste.*   (`sitrep_sheet`)
+#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · waste.*   (`sitrep_sheet`)
 #   run.so-far: … · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits= · review: …
 # A list line's fields keep their order, a value running to the next ` <name>=`. A measured line is `<key>: <value> —
 # <what it measures> · unit: <unit> · source: <source>`, the close's `basis:` in place of its source. `--line` prints
@@ -602,11 +595,9 @@ _SITREP_EPOCH_AWK='
 
 # sitrep_approved_at <plan> [<key>] -> the epoch of the standing approval of <key> (default step3); 2 when unread
 sitrep_approved_at() {
-  local f
   _sitrep_reader || return 0
-  f="$(sitrep_facts "$1" approval)" || return 2
-  printf '%s\n' "$f" | awk -F'|' -v k="${2:-step3}" "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'
-    line_kv("key") == k { e = ep(line_kv("at")) } END { if (e != "" && e >= 0) print e }'
+  _sitrep_facts_at "$1" || return 2
+  owed_approved_ready "${2:-}"
 }
 
 # sitrep_delivered_at <plan> -> the epoch of Step 9 when the reader calls the run closed; else nothing; 2 when unread
@@ -1222,6 +1213,7 @@ SITREP_SIT
     SG_C_EL="$(sitrep_dur "$el")"
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
+  SG_STOPS="$(owed_stops "$plan" "$root" "$appr_at")"; SG_STOPS="${SG_STOPS%%	*}"
   launches="$(sitrep_launches "$plan" "$root")"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$appr_at" "$launches")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
@@ -1440,6 +1432,7 @@ sitrep_sheet() {
   sitrep_m work.left "$SG_W_LEFT" "the tasks neither landed nor dropped" "count, sized minutes" "source: the remaining rows"
   sitrep_m work.width "$SG_W_WIDTH" "how many tasks ran at once, launch to landing or to now" "tasks, the median over the minutes any task ran and the peak" "source: the rosters' launches and the landing record's landed: lines"
   sitrep_m work.task-time "$SG_W_TT" "the landed tasks' own time, launch to landing, against their size" "minutes against sized minutes" "source: the rosters' first launch of each row and the landing record's landed: lines"
+  sitrep_m stops.since-approval "${SG_STOPS:-unverified} · target 1" "the rounds you answered since the approval, every ask put to you" "count" "source: owed_stops over the run's register, from clock.approved"
   sitrep_m pace.time-used "$SG_P_TIME" "the share of the forecast time used, as clock.elapsed-share" "%" "source: clock.elapsed over the forecast's hours"
   sitrep_m pace.work-landed "$SG_P_WORK" "the share of the live work landed, as in work.landed" "% of the live work's sized minutes" "source: work.landed"
   sitrep_m close.chain "$SG_K_CHAIN" "the longest run of tasks left that must go one after another" "task labels, sized minutes" "source: the open rows' reads, a verify row ahead of the integrate row"
@@ -1924,7 +1917,7 @@ sitrep_tick_line() {
     fi
     LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")"
     printf '%s\n' "${LR_TEXT%%$'\n'*}"
-    # the window's two ends: --since and --until, else the last build landing and the release approval page
+    # the window's two ends: --since and --until, else the plan's approval and the release approval page
     hand_holds_verb "$(_wt_proofs_path "$LR_ROOT" "$LR_PLAN")" "$LR_ROOT" "$LR_PLAN" "$LR_SINCE" "$LR_UNTIL"
     case "$LR_TEXT" in *$'\n'*) printf '%s\n' "${LR_TEXT#*$'\n'}" ;; esac
     exit 0

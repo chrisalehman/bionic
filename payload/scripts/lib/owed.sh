@@ -234,6 +234,36 @@ owed_rounds() {
     { o = line_kv("opened"); printf "%s\t%s\tclosed\t%s\t%s\n", k, r, (o == "" ? "-" : o), line_kv("at") }'
 }
 
+# owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>`: every round the person answers
+# (`OWED_STOP_KEYS`) opened after <since>, and the minutes from each opening to its close (to now while open). A round
+# with no opening instant counts when it closed after <since> and leaves the wait unverified. rc 1 unread.
+OWED_STOP_KEYS='approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+'
+owed_stops() {
+  local r
+  case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
+  r="$(owed_rounds "$OWED_STOP_KEYS" "$1" "$2")" || return 1
+  printf '%s\n' "$r" | awk -F'\t' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK"'
+    function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }
+    NF { o = ep($4); e = ($3 == "open") ? now + 0 : ep($5) }
+    NF && o < 0 { if (e > s) { c++; untimed = 1 } next }
+    NF && o > s { c++; if (e >= o) t += e - o; else untimed = 1 }
+    END { printf "%d\t%s\n", c, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
+}
+
+# owed_approved_ready [<key>] -> the epoch of the standing approval of <key> (default step3), over the facts a caller
+# has made ready (`proof_facts_at`, or the sitrep's held fold); nothing when none stands.
+owed_approved_ready() {
+  _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK"'
+    ev() == "approval" && line_kv("key") == k { a = line_kv("at"); if (length(a) == 17) a = substr(a, 1, 16) ":00Z"; e = iso2epoch(a) }
+    END { if (e != "" && e >= 0) print e }'
+}
+# owed_approved_at <plan> [<key>] -> the same from the plan's own fold; 2 when it cannot be read.
+owed_approved_at() {
+  bionic_need proof.sh proof_facts_at || return 0
+  proof_facts_at "$1" || return 2
+  owed_approved_ready "${2:-}"
+}
+
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
 owed_list_plan() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
