@@ -683,10 +683,10 @@ sr_ask_ev "key=waive:evidence|sent=-|prompt=proof-add: fix it, or waive evidence
 sr_as() { sr_poke landing-report --scorecard "$SR_PLAN" 2>/dev/null | /usr/bin/grep -E '^(asks put to you|human-wait)' | sr_join; }
 AS_UNPUT="$(sr_as)"
 sr_put_page 2026-10-06T12:00:00Z waive:evidence
-expect_eq "AS-1 AC-28.1 D1 and D2 overlap half an hour and count 90 minutes, where the old sum counts 120; the waiver never put adds nothing; the step card before the approval is no ask of the half" \
-  "human-wait minutes: 120 · no target (the user's)|asks put to you: 2 · 90 min" "$AS_UNPUT"
+expect_eq "AS-1 AC-28.1 D1 and D2 overlap half an hour and count 90 minutes, where the old sum counts 120; the waiver never put adds nothing to the asks, though its round is a stop and its 120 minutes the wait; the step card before the approval is no ask of the half" \
+  "human-wait minutes: 240 · no target (the user's)|asks put to you: 2 · 90 min" "$AS_UNPUT"
 expect_eq "AS-2 …put at 12:00Z, the waiver is an ask put to you and adds its half hour past D2's close" \
-  "human-wait minutes: 120 · no target (the user's)|asks put to you: 3 · 120 min" "$(sr_as)"
+  "human-wait minutes: 240 · no target (the user's)|asks put to you: 3 · 120 min" "$(sr_as)"
 
 section "§RED-KINDS: the scorecard counts each failed command of the run's transcripts under the first test of the table it meets"
 # The fixture holds one failed Bash call per kind (its id names the kind), a call that passed and another tool's failure; the kinds
