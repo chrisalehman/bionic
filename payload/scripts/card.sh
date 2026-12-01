@@ -1687,6 +1687,12 @@ _card_step2_explain() {  # <D-id or number>
 
 # `$1` is the citation printed; `$2` the path as given, which the plan readers resolve.
 _card_step3() {  # <citation path> <artifact path as given>
+  local fcast cap
+  if ! fcast="$(units_fix_forecast "$2")"; then
+    printf 'card.sh: step3 refused — the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n' >&2
+    exit 2
+  fi
+  cap="$(units_fix_cap "$2")" || cap="not declared"
   # The chain first: its edges are the depends column.
   CARD_CHAIN_RC=0
   _card_chain "$2" "$(_card_chain_ceil "$2")" || CARD_CHAIN_RC=1
@@ -1699,8 +1705,8 @@ _card_step3() {  # <citation path> <artifact path as given>
   printf '\n'
   _card_chain_block "$2"
   _card_size "$2"
-  printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n' \
-    "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")"
+  printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
+    "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
   _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"

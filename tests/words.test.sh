@@ -431,7 +431,7 @@ expect_empty "TW3f …and none of those refusals names the old word" "$(printf '
 tw_card step2 "$TW/new.spec.md" evals REQ-1
 expect_eq "TW3g the old view word is no view: refused (exit 2), with the tests form named" "2|1" "$TW_RC|$(printf "%s\n" "$TW_ERR" | /usr/bin/grep -F "unknown sub-view 'evals'" | /usr/bin/grep -c -F "step2 <spec> tests <REQ-id>" || true)"
 {
-  printf -- '---\nsdlc-step: 3\nwalk: required\nrigor: double\ncanonical_sdlc_version: 15\nworking-branch: wave/99-tw\nintegration-branch: main\nbase-sha: abc1234\n---\n\n# fixture wave 99 · plan\n\n'
+  printf -- '---\nsdlc-step: 3\nwalk: required\nrigor: double\nfix-forecast: 3\ncanonical_sdlc_version: 15\nworking-branch: wave/99-tw\nintegration-branch: main\nbase-sha: abc1234\n---\n\n# fixture wave 99 · plan\n\n'
   printf '## Goal\n\nLand the one requirement.\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
   printf '| T1 | 4 | build | REQ-1: the first task. It has its own sentence. complexity: standard | — | 30 | REQ-1 | lib/first.sh | — |\n\n'
   printf '## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
