@@ -1,33 +1,6 @@
 #!/bin/bash
-# tests/archive.test.sh — payload/scripts/lib/archive.sh: Step 9 archives a closed run
-#
-# WHAT IT OWNS. Seven acceptance criteria, each hermetic against a fixture project under a
-# mktemp sandbox with HOME redirected into it — never the real ~/bionic-archive and never
-# this repository's own tree:
-#
-#   C.1  a standalone run (no open sibling under the same epic slug) moves.
-#   C.2  a wave inside an open epic (an open sibling under the same slug) moves nothing.
-#   C.3  an occupied destination slot refuses, source untouched.
-#   C.4  an origin-file mismatch (a different project sharing a basename) refuses.
-#   C.5  `archive-on-close: false` moves nothing.
-#   C.6  the default archive root, unit-level, straight off lib/roots.sh (already the
-#        primary coverage in tests/roots.test.sh — restated here because the plan's own
-#        Eval design table places this row under §C, and because archive_run's OWN default
-#        path is worth a direct check rather than trusting roots.sh's alone).
-#   C.7  the rendered SKILL.md's Step-9 span names the call and the `archived:` line —
-#        static, docs-pins-shaped (also pinned in tests/docs-pins.test.sh §Archive).
-#
-# Plus the property AC-C.1's own row names but does not spell out: RENAME, NOT COPY — the
-# source directories are gone after a successful move, not merely duplicated.
-#
-# THE OWNERSHIP RULE UNDER TEST (archive.sh's own header, restated here as the fixture
-# shape): one run owns THREE trees — specs/<slug>, plans/<slug>, adrs/<slug> — and never
-# record/<anything>. Every fixture below plants all four and asserts record/ survives.
-#
-# HERMETIC. HOME is redirected into the sandbox for every row, so `archive_root`'s default
-# ($HOME/bionic-archive) lands inside the sandbox and never touches a real machine's archive.
-#
-# Usage: bash tests/archive.test.sh
+# tests/archive.test.sh — payload/scripts/lib/archive.sh: Step 9 archives a closed run.
+# Each case sets HOME to its own sandbox directory, so none touches the real ~/bionic-archive.
 
 set -uo pipefail
 
@@ -36,20 +9,13 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 LIB="$REPO_ROOT/payload/scripts/lib/archive.sh"
-# STEP 9 LIVES IN ITS OWN FILE SINCE WAVE-11 ROW 1b. This suite's §7 reads the Step-9 span
-# and nothing else in the skill, so it names the step file rather than the core. The
-# extractor below is unchanged: it still starts at `### Step 9 —`, and its `^## [^#]`
-# terminator simply never fires now, because the step file ends where the step does.
 SKILL_MD="$REPO_ROOT/skills/canonical-sdlc/steps/9.md"
 
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/archive-test.XXXXXX")" && pwd -P)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
 
-# contains <haystack> <needle> -> yes|no. A function, not a `case` inside a command
-# substitution — bash 3.2 (this file's shebang interpreter) mis-parses that shape and
-# truncates the substitution at the first `)` (run-predicate R0's own note, restated in
-# tests/roots.test.sh).
+# contains <haystack> <needle> -> yes|no; a function because bash 3.2 ends a `case` in `$( )` at its first `)`.
 contains() {
   case "$1" in
     *"$2"*) printf 'yes' ;;
@@ -57,11 +23,7 @@ contains() {
   esac
 }
 
-# fixture_plan <plan-file> <current> [delivered] [header line] -> writes a minimal plan at 15, creating
-# its parent directory first (never via a caller-side `>` redirection, which bash opens BEFORE this
-# function's body runs and would fail on a not-yet-created directory), and its run's log
-# (<docs>/record/<stem>/run.log), whose run_open verdict is exactly what the caller asked for: a
-# step 9 delivered is CLOSED, anything else (or 9 written as not delivered) is OPEN.
+# fixture_plan <plan> <current> [delivered] [header line]: a plan and its run's log; 9 delivered is CLOSED, else OPEN.
 fixture_plan() {
   local file="$1" current="$2" log="${1%/plans/*}/record/$(basename "$1" .plan.md)/run.log" held=""
   [ "$current" = 9 ] && [ "${3:-}" != yes ] && held="|delivered=no"
@@ -70,9 +32,6 @@ fixture_plan() {
   printf 'run/v1|ev=step|n=%s%s|at=2026-10-04T00:00:00Z\n' "$current" "$held" > "$log"
 }
 
-# new_project <name> -> a fresh sandbox project dir with HOME redirected beside it and the
-# four owned/spared trees present under docs_root's default (.bionic/docs). Echoes the
-# project's absolute path.
 new_project() {
   local name="$1" p
   p="$SANDBOX/$name"
@@ -81,8 +40,6 @@ new_project() {
   printf '%s\n' "$p"
 }
 
-# call_archive <cwd> <run-dir> -> stdout+stderr merged, one call, HOME already exported by
-# the caller. A subshell so no fixture's cwd leaks into the next row.
 call_archive() {
   local cwd="$1" run_dir="$2"
   ( cd "$cwd" && /bin/bash -c '. "$1" || exit 1; archive_run "$2"' _ "$LIB" "$run_dir" ) 2>&1
@@ -114,7 +71,6 @@ expect_eq "1e: …while record/ — never owned by a run — was never moved" \
 expect_eq "1f: …and no record/ tree was created under the archive" \
   "no" "$([ -e "$DEST1/record" ] && echo yes || echo no)"
 
-# RENAME, NOT COPY (AC-C.1's own text: "copied not moved" is the fails-when).
 expect_eq "1g: the source plans/epic-01 is GONE, not merely duplicated (rename semantics)" \
   "no" "$([ -e "$P1/.bionic/docs/plans/epic-01" ] && echo yes || echo no)"
 expect_eq "1h: …and the source specs/epic-01 is gone too" \
@@ -126,16 +82,22 @@ expect_eq "1i: an origin file was written naming this project's absolute root" \
 expect_eq "1j: the printed line names the moved path (what Step 9's archived: line quotes)" \
   "yes" "$(contains "$OUT1" "$DEST1/plans/epic-01")"
 
-# --- fails-when: a COPY instead of a move would leave the source behind ---
 expect_eq "1k: fails-when discriminates — a copy-not-move would leave 1g false; it is true" \
   "no" "$([ -d "$P1/.bionic/docs/plans/epic-01" ] && echo yes || echo no)"
+
+# fails-when: the archived plan reads open at step 0 (no origin arm in reader_record), or reads its log lost with the origin standing.
+ARCHED="$DEST1/plans/epic-01/wave-01.plan.md"
+step_of() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1" step 2>&1 | paste -sd' ' -; }
+expect_eq "1l: the archived plan reads its own log through the origin file: step 9, delivered" "n=9 state=delivered" "$(step_of "$ARCHED")"
+mv "$HOME/bionic-archive/p1/origin" "$SANDBOX/p1.origin"
+expect_eq "1m: with the origin removed the archived plan reads unlogged, never open" "state=unlogged" "$(step_of "$ARCHED")"
+mv "$SANDBOX/p1.origin" "$HOME/bionic-archive/p1/origin"
 
 section "2 — AC-C.2: a wave inside an OPEN epic moves nothing"
 
 P2="$(new_project p2)"
 mkdir -p "$P2/.bionic/docs/plans/epic-02" "$P2/.bionic/docs/specs/epic-02" "$P2/.bionic/docs/adrs/epic-02"
 fixture_plan "$P2/.bionic/docs/plans/epic-02/wave-01.plan.md" 9 yes
-# THE OPEN SIBLING — a second wave under the SAME epic slug, current: 4 (open).
 fixture_plan "$P2/.bionic/docs/plans/epic-02/wave-02.plan.md" 4
 printf 'a spec\n' > "$P2/.bionic/docs/specs/epic-02/w.spec.md"
 printf 'an adr\n' > "$P2/.bionic/docs/adrs/epic-02/adr-001.md"
@@ -154,9 +116,6 @@ expect_eq "2d: …and no archive directory was created for p2 at all" \
 expect_eq "2e: the printed line names the open sibling (why nothing moved)" \
   "yes" "$(contains "$OUT2" "wave-02.plan.md")"
 
-# --- fails-when: "the wave directory moves" — the paired positive against 2b/2d.
-# Absence-readback rule: a zero/empty readback needs a paired positive case, so the SAME
-# fixture, with the open sibling removed, must let the identical call move it. ---
 rm -f "$P2/.bionic/docs/plans/epic-02/wave-02.plan.md"
 call_archive "$P2" "$P2/.bionic/docs/plans/epic-02" >/dev/null 2>&1
 expect_eq "2f: the paired positive — remove the open sibling, the same call now moves it" \
@@ -186,23 +145,7 @@ expect_eq "3e: the printed line names the occupied path" \
   "yes" "$(contains "$OUT3" "plans/epic-03")"
 
 section "3f — an unwritable archive root: the refusal is the ONLY line"
-#
-# Step-6 review F-6. `mkdir -p "$dest_base"` ran without redirecting its stderr, so the
-# reader got the shell's own diagnostic ahead of the library's one line:
-#
-#     mkdir: /.../ro/dest/p3f: Permission denied
-#     bionic: archive refused — could not create /.../ro/dest/p3f
-#
-# The refusal itself was always correct and every source tree was always left in place;
-# what leaked was a second line, in a project whose whole refusal contract (E1, ADR-002)
-# is that a wall says one thing once. `archive_run` is a COMMAND rather than a wall
-# (task-12 ruling D-5, so it keeps its own voice and its own exit codes) but the
-# one-line property is the same property.
-#
-# A READ-ONLY PARENT, not a missing one: `mkdir -p` on a path it cannot create is the
-# only way to reach that branch, and chmod 500 on the parent is how it is reached
-# without root. SKIPPED WHEN THE TEST RUNS AS ROOT, where the chmod does not bind and
-# the arm would assert about a `mkdir` that succeeded.
+# A read-only parent (chmod 500) makes `mkdir -p` fail without root; root ignores the mode, so the case skips.
 P3F="$(new_project p3f)"
 mkdir -p "$P3F/.bionic/docs/plans/epic-3f"
 fixture_plan "$P3F/.bionic/docs/plans/epic-3f/wave-01.plan.md" 9 yes
@@ -227,26 +170,9 @@ fi
 chmod 700 "$RO_BASE" 2>/dev/null || true
 
 section "binding — AC-4.2: the destination approval fixed at Step 0 binds the move"
-#
-# epic-23 wave-13-fixit-180, REQ-4 / AC-4.2, design ledger D6. `archive-root:` in the
-# PLAN's frontmatter is what Step 0's approval recorded; `archive-root:` in
-# `.bionic/config.yaml` is what the machine says today. When they disagree the
-# destination somebody approved is not the destination the move would use, and a move
-# is the one act in this library that cannot be undone by re-running it — so the
-# disagreement refuses in one line naming BOTH values and nothing moves.
-#
-# THE CHECK IS INSIDE archive_run, not inside its caller, so every caller gets it —
-# `close-out.sh` is the first, and the second one will not have to remember. It reads
-# the newest `*.plan.md` directly under the run directory; a run whose plans predate
-# the key (no `archive-root:` line at all) is not drifted, it is silent, and silence is
-# not a refusal — those runs archive exactly as they did before.
-#
-# fixture_binding_plan <file> <archive-root> — fixture_plan's shape plus the one
-# frontmatter key this section is about, written as a CLOSED run so the open-run scan
-# never gets to answer first.
+# The plan's `archive-root:` is the root Step 0 approved; `.bionic/config.yaml` holds the machine's today.
 fixture_binding_plan() { fixture_plan "$1" 9 yes "archive-root: $2"; }
 
-# --- drifted: the plan names one root, the live config another ---
 PB1="$(new_project pbind1)"
 export HOME="$SANDBOX/home-pbind1"; mkdir -p "$HOME"
 BIND_APPROVED="$SANDBOX/bind-approved"
@@ -271,7 +197,6 @@ expect_eq "b6: …and neither did its spec sibling" "yes" \
 expect_eq "b7: …nothing was created under either root" "no" \
   "$([ -e "$BIND_LIVE/pbind1" ] || [ -e "$BIND_APPROVED/pbind1" ] && echo yes || echo no)"
 
-# --- agreed: the same value on both sides moves, exactly as it always did ---
 PB2="$(new_project pbind2)"
 export HOME="$SANDBOX/home-pbind2"; mkdir -p "$HOME"
 BIND_OK="$SANDBOX/bind-ok"
@@ -290,7 +215,6 @@ expect_eq "b10: …and it landed under the approved root" "yes" \
   "$([ -f "$BIND_OK/pbind2/.bionic/docs/plans/epic-bind/wave-01.plan.md" ] && echo yes || echo no)"
 expect_eq "b11: …with the line naming the move" "yes" "$(contains "$OUTB2" "bionic: archived ")"
 
-# --- a plan that never carried the key is not drifted (older runs keep working) ---
 PB3="$(new_project pbind3)"
 export HOME="$SANDBOX/home-pbind3"; mkdir -p "$HOME"
 BIND_SILENT="$SANDBOX/bind-silent"

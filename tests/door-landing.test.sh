@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests for the door: a landing pushed through the real hand door of a repository that carries the declared release
-# check's whole closure, judged by that repository's own copy of the check (tests/lib/door.sh).
+# tests/door-landing.test.sh — a landing pushed through the real hand door of a repository that carries the declared
+# release check's whole closure, judged by that repository's own copy of the check (tests/lib/door.sh).
 #
 #   §LAND    a library row and then the release row land by hand. The release row carries the CHANGELOG entry
 #            whose landing numbers `release-note` rendered and plugin.json at the version, so it is the carrier
@@ -33,26 +33,20 @@
 #            equals what `release-note` renders for the head and instant it names. With the renderer refusing
 #            the plan, the landing is refused in the renderer's words and the branch does not move. While the
 #            release row is open, a landing leaves CHANGELOG.md as it was.
-#   §RATIO   the cap on tests at the door. On the fixture, whose shell characters under tests/ and elsewhere are read and
+#   §RATIO   the tests' ceiling at the door. On the fixture, whose test characters and the release's are read and
 #            printed first, a piece adding more test characters than its room is refused `check-failed` with the
-#            `test-ratio` line and nothing is published; the same piece with fewer test characters lands, beside it.
-#   §RATIO-2 a fixture whose accepted head is already over the cap: the piece that cuts its tests back under it is
-#            admitted, and the declared check at the landed head prints the ratio.
+#            `test-size` line and nothing is published; a piece adding the room's alone lands, beside it.
+#   §RATIO-2 a fixture whose accepted head is already over the ceiling: the piece that cuts its tests back under it is
+#            admitted, and the declared check at the landed head prints the tests' size.
 #   §DIRTIED a release check planted at the release base that writes a line into the checkout it is handed is
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
 #
-# FIXTURE FIDELITY: every repository is a real `git init` under the world directory with real commits; the door is
-# the tree under test's spawn-worktree.sh and session-poker.sh, run from the fixture with every variable that names
-# the tree under test unset. Mutants are seds on a COPY of the fixture, committed there as its accepted head, or a
-# sed over one function in a driver's own process; the tracked files are never written. SYNTHESIZED: the version,
-# the listed name, the rows, and the template §COVER lands outside the release set.
-#
-# ANTI-VACUITY: with no fixture built the suite stops before its first section, having asserted nothing, which
-# finish fails, so no row stands on an empty root (and no git command runs from the tree under test). Each sentinel read that expects nothing sits beside a
-# read of the same file in the same fixture that expects a line; each mutant row first proves the mutant ran.
-#
-# Usage: bash tests/door-landing.test.sh
+# Every repository is a real `git init` with real commits; the door is the tree under test's spawn-worktree.sh and
+# session-poker.sh with every variable that names the tree under test unset. Mutants are seds on a COPY of the
+# fixture or over one function in a driver's own process; tracked files are never written. With no fixture built the
+# suite stops before its first section, which finish fails. Each sentinel read that expects nothing sits beside a read
+# of the same file that expects a line; each mutant row first proves the mutant ran.
 #
 # pins: tests/lib/door.sh tests/lib/release-check.sh tests/lib/name-scan.sh
 
@@ -71,11 +65,11 @@ setup_section "the door fixture, built once"
 DW=""; DW_HEAD=""
 DL_T0="$(date +%s)"
 if [ "$DL_LOADED" = 1 ]; then read -r DW DW_HEAD <<EOF
-$(door_world "$WORLD_ROOT/door")
+$(door_get)
 EOF
 fi
 DL_BUILD=$(( $(date +%s) - DL_T0 ))
-echo "door_world: built in ${DL_BUILD} s at ${DW:-<nothing>}"
+echo "door_get: built in ${DL_BUILD} s at ${DW:-<nothing>}"
 if [ "$DL_LOADED" != 1 ] || [ -z "$DW" ] || [ ! -d "$DW/.git" ]; then
   finish
 fi
@@ -84,8 +78,8 @@ dl_record() { cat "$1/.bionic/docs/record/wave-x/run.log" 2>/dev/null; }   # <ro
 dl_head() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }   # <root>
 dl_plan_line() { /usr/bin/grep -E "^\\| $2 \\|" "$1/$DOOR_PLAN_REL" 2>/dev/null; }   # <root> <row> -> its Tasks row
 dl_commit() { _door_inside "$1" && git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit --quiet -m "$2"; }   # <tree> <message>
-# dl_lib_row <root> [in-place] -> the library row T1 landed by hand: one commit to a file the check's closure holds.
-# In place, it upper-cases the first comment line holding no digit: no size grows and the lint finds no citation.
+# dl_lib_row <root> [in-place] -> the library row T1 landed by hand; in place, it upper-cases the first comment line
+# holding no digit, so no size grows and the lint finds no citation.
 dl_lib_row() {
   local p t0="$SECONDS" f
   p="$(door_piece "$1" T1)" || return 1
@@ -99,8 +93,7 @@ dl_lib_row() {
   dl_commit "$p" "a library change" && door_land "$1" "$p"
   echo "door: T1 landed by hand in $((SECONDS - t0)) s (rc ${DOOR_RC})"
 }
-# dl_release_row <root> -> DL_P2 the release row's tree, its release committed and landed by hand, the sentinel
-# emptied first so it holds this landing's runs alone.
+# dl_release_row <root> -> DL_P2 the release row's tree, landed by hand, the sentinel emptied first.
 dl_release_row() {
   DL_P2="$(door_piece "$1" T2)" && door_release "$1" "$DL_P2" >/dev/null || return 1
   DL_P2_HEAD="$(git -C "$DL_P2" rev-parse HEAD)"
@@ -110,11 +103,10 @@ dl_release_row() {
   echo "door: T2 landed by hand in $((SECONDS - t0)) s (rc ${DOOR_RC})"
 }
 # dl_mutant <root> — the carrier test planted back as a reader that quits at its match, committed as the head.
-# dl_check <root> <base> <head> -> DOOR_OUT, DOOR_RC: the declared check run as the verb runs it, from the root,
-# over <base>..<head>. The verb's own run is §LAND's; its report after a pass folds the whole changelog and costs a
-# minute and more, so the mutant and the control read the check alone.
+# dl_check <root> <base> <head> [<release>] -> DOOR_OUT, DOOR_RC: the declared check run as the verb runs it; the verb's own run
+# folds the whole changelog and costs a minute, so the mutant and the control read the check alone.
 dl_check() {
-  door_run "$1" env BIONIC_CHECK_BASE="$2" BIONIC_CHECK_HEAD="$3" BIONIC_CHECK_TREE="$1" bash tests/lib/release-check.sh "$DL_LIST"
+  door_run "$1" env BIONIC_CHECK_BASE="$2" BIONIC_CHECK_HEAD="$3" BIONIC_CHECK_RELEASE="${4:-}" BIONIC_CHECK_TREE="$1" bash tests/lib/release-check.sh "$DL_LIST"
 }
 dl_mutant() {
   _door_inside "$1" || return 1
@@ -122,14 +114,13 @@ dl_mutant() {
     && rm -f "$1/tests/lib/release-check.sh.orig" && dl_commit "$1" "the carrier test quits at its match"
 }
 
-# dl_judge_at <root> — the plan's release base moved to the working branch's head, so the copy committed there judges.
 dl_judge_at() {
   local p="$1/$DOOR_PLAN_REL"
   _door_inside "$1" && sed -i.orig "s/^base-sha: .*/base-sha: $(dl_head "$1")/" "$p" && rm -f "$p.orig" && seal_fixture "$p"
 }
 dl_release() { git -C "$1" rev-parse door-release; }   # <root> -> the world's release, the judge its plan names
-# dl_seen_judge <root> -> `<runs> <judged>`: the sentinel's lines, and of them the runs made in a landing tree under
-# <root> by the copy that tree holds, unmarked (a target or a fix copy marks its runs after the script).
+# dl_seen_judge <root> -> `<runs> <judged>`: the sentinel's lines, and of them the runs made in a landing tree by the
+# copy that tree holds, unmarked.
 dl_seen_judge() {
   door_seen | awk -v r="$1/.bionic/tmp/landing/" '
     { n++ }
@@ -140,7 +131,6 @@ dl_seen_judge() {
 
 section "§LAND: the release row lands by hand with the real changelog, and the check passes at the landed head"
 
-# The list the world's declaration names: dl_check and §COPY run the check with it, as the declaration does.
 DL_DECL="$(sed -n 's/^release-check: //p' "$DW/.bionic/config.yaml" 2>/dev/null)"
 DL_LIST="${DL_DECL##* }"
 
@@ -177,8 +167,8 @@ expect_contains "(l7b) …and the landing numbers agree with the report" \
 expect_contains "(l7c) …and the name scan is clean over the release range" "hits=0" "$(cat "$DL_LOG" 2>/dev/null)"
 expect_eq "(l7d) …the verb's run is the judge's copy too" "2 2" "$(dl_seen_judge "$DL")"
 
-# The carrier test planted back as `grep -qxF`: on the real changelog the reader quits at line 13 of a file far
-# past a pipe's buffer, the writer dies of SIGPIPE, and pipefail makes the test false.
+# The carrier test planted back as `grep -qxF`: on the real changelog the reader quits far past a pipe's buffer, the
+# writer dies of SIGPIPE, and pipefail makes the test false.
 read -r DM DM_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/mutant")
 EOF
@@ -195,12 +185,10 @@ dl_check "$DM" "$DM_H0" "$DM_H2"
 expect_eq "(lm3) MUTANT the declared check at the landed head is red" "1" "$DOOR_RC"
 expect_contains "(lm3b) MUTANT …naming the carrier" "T2 landed after them at ${DM_H2:0:12}" "$DOOR_OUT"
 
-# The same mutant with a CHANGELOG that fits one pipe write: the reader takes the whole file before it quits.
 read -r DS DS_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/small")
 EOF
 dl_mutant "$DS"
-# One awk, no pipe into a reader that stops early: under pipefail that is the failure this control measures.
 awk '/^## [0-9]/ { n++ } n < 2 && NR <= 40 { print }' "$DS/CHANGELOG.md" > "$DS/CHANGELOG.small" \
   && mv "$DS/CHANGELOG.small" "$DS/CHANGELOG.md" && dl_commit "$DS" "a changelog of a few lines" && dl_judge_at "$DS"
 DS_SIZE="$(git -C "$DS" cat-file -s HEAD:CHANGELOG.md 2>/dev/null || echo 0)"
@@ -217,10 +205,9 @@ expect_contains "(ls2b) CONTROL …its numbers agreeing" "landing-numbers: $DOOR
 
 section "§JUDGE: the verb and the door judge with the release base's copy, never the target's or the head's"
 
-# The fixture has no tag, so its release base is the plan's `base-sha:`, the copy's first head: that commit's check
-# is the judge. The target then commits a copy that marks its runs `copy=target`, so a run of it is told apart.
+# The fixture has no tag, so its release base is the plan's `base-sha:`: that commit's check is the judge, and the
+# target's copy marks its runs `copy=target` to be told apart.
 DL_LIBDIR="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
-# dl_target_copy <root> — the target's check marks its runs, committed past the judge.
 dl_target_copy() {
   local c="$1/tests/lib/release-check.sh"
   _door_inside "$1" && sed -i.orig '2s/script=%s\\n/script=%s copy=target\\n/' "$c" && rm -f "$c.orig" \
@@ -243,7 +230,6 @@ expect_eq "(c0) precondition: the piece's own copy passes, the target's marks it
   "0 1 $DC_R" "$DOOR_RC $(git -C "$DC" show "$DC_H1:tests/lib/release-check.sh" | /usr/bin/grep -c 'copy=target') $(sed -n 's/^base-sha: //p' "$DC/$DOOR_PLAN_REL")"
 DC_BLOB="$(git -C "$DL_PC" rev-parse HEAD:planted.txt | cut -c1-12)"
 
-# The door.
 : > "$DOOR_SEEN"
 door_land "$DC" "$DL_PC"
 DC_OUT="$DOOR_OUT"
@@ -259,7 +245,6 @@ expect_eq "(c3) the record holds T1's ready line and no published one" "1 0" \
 expect_eq "(c4) the check ran once, the judge's copy in a landing tree" "1 1" "$(dl_seen_judge "$DC")"
 expect_absent "(c4b) …never the target's copy" "copy=target" "$(door_seen)"
 
-# The verb, at the person's git merge of the piece.
 _door_inside "$DC" && git -C "$DC" merge --no-ff -q -m "merge wt/T1 by hand" wt/T1 >/dev/null 2>&1
 DC_M="$(dl_head "$DC")"
 expect_eq "(c5-0) precondition: the person's merge puts the piece's exit 0 on the working head" "1" \
@@ -272,7 +257,7 @@ expect_contains "(c5b) …its log names the judge" "judged-by=$DC_R (base-sha $D
 expect_contains "(c5c) …and the planted blob" "HIT entry=1 at blob $DC_BLOB line 1" "$DC_LOG"
 expect_eq "(c5d) …the one run the judge's copy in a landing tree" "1 1" "$(dl_seen_judge "$DC")"
 
-# The door's land, in a process of its own, so one function can be replaced in it.
+# The door's land runs in a process of its own, so one function can be replaced in it.
 DL_DRIVER="$WORLD_ROOT/door-driver.sh"
 cat > "$DL_DRIVER" <<'DRIVER'
 #!/bin/bash
@@ -306,7 +291,6 @@ expect_eq "(cdm-b) MUTANT …the working branch now holds the planted blob" "$DC
 expect_eq "(cdm-c) MUTANT …the door's one run was the piece's copy: no judge's run is seen" \
   "0 0" "$(dl_seen_judge "$DD")"
 
-# One runner: of the four files that run the check, only the runner execs the declared command.
 DL_EXECS="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE 'exec ("\$@"|\$[A-Za-z_]+) </dev/null' hooks/poker/proof.sh hooks/poker/line.sh payload/scripts/lib/line.sh payload/scripts/lib/worktree.sh)"
 expect_eq "(c7) one exec of the declared command, in lib/worktree.sh" "1 1" \
   "$(printf '%s\n' "$DL_EXECS" | /usr/bin/grep -c .) $(printf '%s\n' "$DL_EXECS" | /usr/bin/grep -c '^payload/scripts/lib/worktree.sh:')"
@@ -320,11 +304,10 @@ done
 
 section "§DECLARED: the check's files are the declared list; a landing names the ones it changes, and no other"
 
-# The fixture declares `release-check-files:` as bionic does (tests/lib/door.sh). payload/scripts/lib/session.sh is
-# declared by a glob and loaded by no file of the check; payload/scripts/doctor.sh lies outside every glob.
-# dl_declared <dir> <path> -> DQ, DQ_H0 a copy of its own, and after a landing by hand of the row T1's tree with one
-# line added to <path>: DQ_OUT the landing's output, DQ_LINE the judged-by fields of T1's landing, DQ_CARD the release
-# approval card.
+# The fixture declares `release-check-files:` as bionic does: session.sh is declared by a glob and loaded by no file
+# of the check; doctor.sh lies outside every glob.
+# dl_declared <dir> <path> -> DQ, DQ_H0, and after landing T1 with one line added to <path>: DQ_OUT, DQ_LINE (the
+# judged-by fields) and DQ_CARD (the release approval card).
 dl_declared() {
   local p
   read -r DQ DQ_H0 <<EOF2
@@ -356,8 +339,7 @@ expect_eq "(d4b) CONTROL …its line names the judge alone" "judged-by=$(dl_rele
 expect_contains "(d4c) CONTROL …the release approval card renders" "Bottom line" "$DQ_CARD"
 expect_absent "(d4d) CONTROL …and says nothing of the check" "changes the release check" "$DQ_CARD"
 
-# What decides the check's files is the declaration alone: of the five functions that read the check's own loads to
-# find them, the one that meets the declaration with the range is all that stands, and the three readers call it.
+# The declaration alone decides the check's files; the readers call the one function that meets it with the range.
 DL_FNS="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rhoE '_wt_(check_(closure|loads|judge|beside)|repo_paths)' payload hooks tests | sort -u)"
 expect_eq "(d5) of the closure's functions only the intersection is named in payload/, hooks/ and tests/" "_wt_check_judge" "$DL_FNS"
 for DL_F in payload/scripts/lib/line.sh hooks/poker/plan.sh; do
@@ -367,8 +349,7 @@ done
 
 section "§COPY-4: a check declared by the main checkout's absolute path is run as the judge holds it"
 
-# The declaration is read from the main checkout, and the door runs it in a landing tree pointed at the judge: an
-# absolute word under the main checkout names the file the judge's tree holds at that path.
+# The declaration is read from the main checkout and the door runs it in a landing tree pointed at the judge.
 read -r DQ DQ_H0 <<EOF2
 $(door_copy "$DW" "$WORLD_ROOT/copy4-tree")
 EOF2
@@ -390,10 +371,9 @@ expect_absent "(c4-1d) …never the main checkout's working copy the word names"
 
 section "§INFO: a landing that changes the check lands; its line and the release approval card name what it changes"
 
-# dl_named <root> -> DL_NP, the row T1's tree, and DL_NH1, the accepted head. The target's committed check carries a
-# bug (it exits 3 after the sentinel); T1 restores the check and marks its own sentinel line `copy=fix`; then a
-# person's commit to the name scan moves the accepted head past T1's base, so the writer's head and the candidate
-# disagree on that one file.
+# dl_named <root> -> DL_NP, the row T1's tree, and DL_NH1, the accepted head. The target's check carries a bug (exit 3
+# after the sentinel), T1 restores it, then a commit to the name scan moves the accepted head past T1's base: it cuts a
+# comment line, so the fix's mark has room under the release's test characters.
 dl_named() {
   local c="$1/tests/lib/release-check.sh"
   _door_inside "$1" || return 1
@@ -402,7 +382,8 @@ dl_named() {
   DL_NP="$(door_piece "$1" T1)" || return 1
   git -C "$1" show "$DW_HEAD:tests/lib/release-check.sh" | sed '2s/script=%s\\n/script=%s copy=fix\\n/' \
     > "$DL_NP/tests/lib/release-check.sh" && dl_commit "$DL_NP" "the check's bug fixed" || return 1
-  printf '# a note\n' >> "$1/tests/lib/name-scan.sh" && dl_commit "$1" "a note in the name scan" || return 1
+  awk 'NR != 3' "$1/tests/lib/name-scan.sh" > "$1/ns" && cat "$1/ns" > "$1/tests/lib/name-scan.sh" && rm "$1/ns" \
+    && dl_commit "$1" "a comment line cut from the name scan" || return 1
   DL_NH1="$(dl_head "$1")"
 }
 read -r DN DN_H0 <<EOF
@@ -456,8 +437,8 @@ expect_absent "(hm1c) MUTANT …with no refusal by the door's check" "REFUSED re
 
 section "§COVER: the release row's landing reads the judge's cover over its own candidate and names a path outside the set"
 
-# dl_cover_world <dir> -> DV, the root of a copy whose T2 is the release row (a doc row at step 7, the plan's own
-# reading of it), with the library row T1 landed ahead of it; DV_T1_OUT, what T1's landing printed.
+# dl_cover_world <dir> -> DV, a copy whose T2 is the release row (a doc row at step 7) with T1 landed ahead of it;
+# DV_T1_OUT is what T1's landing printed.
 dl_cover_world() {
   read -r DV DV_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/$1")
@@ -490,9 +471,8 @@ expect_contains "(v3b) CONTROL …and its landing reads the cover over its candi
 
 section "§RERENDER: a row landing past the landed release has its release numbers rendered and committed by the line"
 
-# dl_rr_world <dir> -> DR, DR_H0: a copy whose T2 is the release row (a doc row at step 7) and whose plan gains the
-# fix row T3, one code file, its writer dispatched; with RR_RELEASE=1, T1 and then the release row T2 land by hand first
-# (DR_T1_RC, DR_T2_RC, DR_H2 the head after the release).
+# dl_rr_world <dir> -> DR, DR_H0: a copy whose T2 is the release row and whose plan gains the fix row T3; with
+# RR_RELEASE=1, T1 and T2 land by hand first (DR_T1_RC, DR_T2_RC, DR_H2).
 dl_rr_world() {
   read -r DR DR_H0 <<EOF2
 $(door_copy "$DW" "$WORLD_ROOT/$1")
@@ -505,15 +485,14 @@ EOF2
   dl_lib_row "$DR"; DR_T1_RC="$DOOR_RC"
   dl_release_row "$DR"; DR_T2_RC="$DOOR_RC"; DR_H2="$(dl_head "$DR")"
 }
-# dl_fix_row <root> -> DL_P3, the fix row T3's tree, one code file committed (DL_P3_HEAD), landed by hand.
+# dl_fix_row <root> -> DL_P3, the fix row T3's tree, one code file, landed by hand.
 dl_fix_row() {
   DL_P3="$(door_piece "$1" T3)" || return 1
   printf 'door_fixed() { :; }\n' > "$DL_P3/fix.sh" && dl_commit "$DL_P3" "the fix after the release" || return 1
   DL_P3_HEAD="$(git -C "$DL_P3" rev-parse HEAD)"
   door_land "$1" "$DL_P3"
 }
-# dl_numbers <root> <rev> -> the release entry part `### The landing numbers` of CHANGELOG.md at <rev>, its heading
-# included, up to the next heading of another name.
+# dl_numbers <root> <rev> -> the `### The landing numbers` entry part of CHANGELOG.md at <rev>, up to the next heading.
 dl_numbers() {
   git -C "$1" show "$2:CHANGELOG.md" 2>/dev/null | awk -v v="## $DOOR_VERSION " '
     /^## / { inb = (index($0, v) == 1); inp = 0 }
@@ -560,7 +539,6 @@ expect_eq "(rr4c) of the commits the landing brought, the line one is the only o
   "line: release numbers T3" "$(git -C "$DR" log --format=%s "$DR_H2..$DR_H3" -- CHANGELOG.md)"
 expect_eq "(rr4d) …the piece wrote none of it" "" "$(git -C "$DR" log --format=%s "$DR_H2..$DL_P3_HEAD" -- CHANGELOG.md)"
 
-# The renderer made to fail: the bound plan is a link, which release-note refuses to read as a plan.
 RR_RELEASE=1 dl_rr_world rerender-fail
 mv "$DR/$DOOR_PLAN_REL" "${DR}/${DOOR_PLAN_REL%.plan.md}.real.md" \
   && ln -s "$(basename "${DOOR_PLAN_REL%.plan.md}").real.md" "$DR/$DOOR_PLAN_REL" && seal_fixture "$DR/$DOOR_PLAN_REL"
@@ -574,7 +552,6 @@ expect_contains "(rr5d) …named as the numbers refusal" "REFUSED reason=numbers
 expect_contains "(rr5e) the log holds the fix row ready" "run/v1|ev=ready|row=T3|" "$(dl_record "$DR")"
 expect_eq "(rr5f) …and never published" "" "$(dl_published "$DR" T3)"
 
-# The release row still open: a landing changes nothing in CHANGELOG.md.
 dl_rr_world rerender-open
 dl_fix_row "$DR"
 DR_H3="$(dl_head "$DR")"
@@ -587,14 +564,12 @@ DR_PUB="$(dl_published "$DR" T3)"
 expect_contains "(rr6d) the record publishes the landing at the head" "run/v1|ev=published|row=T3|commit=$DR_H3|" "$DR_PUB"
 expect_absent "(rr6e) …with no numbers commit" "numbers=" "$DR_PUB"
 
-section "§RATIO: a landing that pushes tests past code is refused at the door; one under the cap lands beside it"
+section "§RATIO: a landing that grows the tests past their ceiling is refused at the door; one inside it lands beside it"
 
-# dl_counts <check output> -> `<tests> <code>` from the check's one ratio line, a pass's or a refusal's; nothing when it has none.
-dl_counts() { printf '%s\n' "$1" | sed -n 's/^.*test-ratio:\{0,1\} \([0-9][0-9]*\)\/\([0-9][0-9]*\).*$/\1 \2/p' | head -n 1; }
-# dl_lines <n> -> n characters of shell, colons in lines of up to 100, so the fixture's room fits in a small file.
+# dl_counts <check output> -> `<tests> <ceiling>` from the check's test-size line; nothing when it has none.
+dl_counts() { printf '%s\n' "$1" | sed -n 's/^.*test-size: \([0-9][0-9]*\)\/\([0-9][0-9]*\) .*$/\1 \2/p' | head -n 1; }
 dl_lines() { awk -v n="$1" 'BEGIN { for (; n > 0; n -= 100) { s = ""; for (i = 0; i < n && i < 100; i++) s = s ":"; print s } }'; }
-# dl_ratio_piece <root> <test characters> -> DL_PR the row T1's tree: a tests/big.test.sh of that many characters and
-# ten of code appended to a library file, committed.
+# dl_ratio_piece <root> <test characters> -> DL_PR the row T1's tree: a tests/big.test.sh of that many characters.
 dl_ratio_piece() {
   DL_PR="$(door_piece "$1" T1)" || return 1
   mkdir -p "$DL_PR/tests" && dl_lines "$2" > "$DL_PR/tests/big.test.sh" || return 1
@@ -605,68 +580,57 @@ dl_ratio_piece() {
 read -r DA DA_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/ratio-over")
 EOF
-dl_check "$DA" "$DA_H0" "$DA_H0"
+dl_check "$DA" "$DA_H0" "$DA_H0" door-release
 DA_COUNTS="$(dl_counts "$DOOR_OUT")"
 DA_T="${DA_COUNTS% *}"; DA_C="${DA_COUNTS#* }"
-echo "door fixture shell characters at its accepted head: tests ${DA_T:-?} against code ${DA_C:-?}"
-expect_regex "(ra0) precondition: the fixture's check reads its counts" '^[0-9]+ [0-9]+$' "$DA_COUNTS"
-DA_ROOM="$(printf '%s\n' "$DOOR_OUT" | sed -n 's/^test-ratio: .* · room \([0-9][0-9]*\)$/\1/p')"
-expect_true "(ra0b) …and the fixture has room for more tests: ${DA_ROOM:-none} characters" [ "${DA_ROOM:-0}" -gt 0 ]
+echo "door fixture test characters at its accepted head: ${DA_T:-?} against the release's ${DA_C:-?}"
+expect_regex "(ra0) precondition: the fixture's check reads the tests and their ceiling" '^[0-9]+ [0-9]+$' "$DA_COUNTS"
+DA_ROOM=$(( ${DA_C:-0} - ${DA_T:-0} ))
+expect_true "(ra0b) …and the head is at or under it: ${DA_ROOM} characters of room" [ "$DA_ROOM" -ge 0 ]
 dl_ratio_piece "$DA" "$(( DA_ROOM + 2000 ))"
-# The limit counts the larger of the tip's code and the release's.
-door_run "$DA" bash tests/lib/release-check.sh --count door-release; DA_RELC="$(printf '%s\n' "$DOOR_OUT" | awk '{ print $2 }')"
 : > "$DOOR_SEEN"
 door_land "$DA" "$DL_PR"
 DA_OUT="$DOOR_OUT"
-DA_NEWT=$(( ${DA_T:-0} + DA_ROOM + 2000 )); DA_NEWC=$(( ${DA_C:-0} + 10 ))
-DA_LIM=$(( (DA_NEWC > ${DA_RELC:-0} ? DA_NEWC : ${DA_RELC:-0}) * 5 / 4 ))
 expect_eq "(ra1) a piece adding more test characters than its room is refused (exit 2); the working branch does not move" \
   "2 $DA_H0" "$DOOR_RC $(dl_head "$DA")"
 expect_contains "(ra1b) …check-failed, by the declared check" "REFUSED reason=check-failed why=release-check rc=1 branch=wt/T1" "$DA_OUT"
-expect_contains "(ra1c) …with the test-ratio line naming both counts" \
-  "test-ratio: $DA_NEWT/$DA_NEWC chars · limit $DA_LIM · room $(( DA_LIM - DA_NEWT )) — tests pass 1.25 times the code at " "$DA_OUT"
+expect_contains "(ra1c) …with the test-size line naming the tests and the ceiling" \
+  "test-size: $(( DA_C + 2000 ))/$DA_C · over 2000 — the landing grows it past the release at " "$DA_OUT"
 expect_eq "(ra1d) …nothing is published: the working head has no tests/big.test.sh and the record no published line" \
   "gone 0" "$(git -C "$DA" cat-file -e "$(dl_head "$DA"):tests/big.test.sh" 2>/dev/null && echo here || echo gone) $(dl_record "$DA" | /usr/bin/grep -c 'ev=published|row=T1|')"
 expect_eq "(ra1e) …and the check that refused is the judge's copy in a landing tree, run once" "1 1" "$(dl_seen_judge "$DA")"
 
-# The same piece under the cap, in a copy of its own: the refusal above is the count, not the file.
 read -r DK DK_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/ratio-under")
 EOF
-dl_ratio_piece "$DK" 1000
+dl_ratio_piece "$DK" "$DA_ROOM"
 door_land "$DK" "$DL_PR"
-expect_eq "(ra2) CONTROL the piece with 1000 test characters lands by hand (exit 0)" "0" "$DOOR_RC"
+expect_eq "(ra2) CONTROL the piece with the room's test characters lands by hand (exit 0)" "0" "$DOOR_RC"
 expect_contains "(ra2b) CONTROL …LANDED onto the working branch" "LANDED branch=wt/T1 onto=wave/x" "$DOOR_OUT"
-expect_absent "(ra2c) CONTROL …with no ratio refusal" "tests exceed code" "$DOOR_OUT"
 
-section "§RATIO-2: a landing that cuts test characters is admitted, and the ratio prints"
+section "§RATIO-2: a landing that cuts test characters is admitted, and the tests' size prints"
 
-# A fixture whose accepted head is over the cap (the big file committed on the working branch), and a piece that cuts it.
 read -r DC DC_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/ratio-cut")
 EOF
-mkdir -p "$DC/tests" && dl_lines "$(( DA_ROOM + 2000 ))" > "$DC/tests/big.test.sh" && dl_commit "$DC" "tests past the cap"
+mkdir -p "$DC/tests" && dl_lines "$(( DA_ROOM + 2000 ))" > "$DC/tests/big.test.sh" && dl_commit "$DC" "tests past the ceiling"
 DC_H1="$(dl_head "$DC")"
-dl_check "$DC" "$DC_H0" "$DC_H1"
-expect_eq "(rb0) precondition: the accepted head is over the cap, the declared check refusing it (exit 1)" "1" "$DOOR_RC"
-expect_contains "(rb0b) …with the test-ratio line" \
-  "test-ratio: $(( DA_T + DA_ROOM + 2000 ))/$DA_C chars · limit $(( DA_T + DA_ROOM )) · room -2000 — tests pass 1.25 times the code at $DC_H1" "$DOOR_OUT"
+dl_check "$DC" "$DC_H0" "$DC_H1" door-release
+expect_eq "(rb0) precondition: the accepted head is over the ceiling, the declared check refusing it (exit 1)" "1" "$DOOR_RC"
+expect_contains "(rb0b) …with the test-size line" "test-size: $(( DA_C + 2000 ))/$DA_C · over 2000" "$DOOR_OUT"
 DL_PC="$(door_piece "$DC" T1)" && git -C "$DL_PC" rm -q tests/big.test.sh && dl_commit "$DL_PC" "cut the tests"
 door_land "$DC" "$DL_PC"
 DC_OUT="$DOOR_OUT"; DC_H2="$(dl_head "$DC")"
-expect_eq "(rb1) the piece that cuts the test characters under the cap lands by hand (exit 0) and moves the working branch" \
+expect_eq "(rb1) the piece that cuts the test characters under the ceiling lands by hand (exit 0) and moves the working branch" \
   "0 yes" "$DOOR_RC $([ "$DC_H2" != "$DC_H1" ] && echo yes)"
 expect_contains "(rb1b) …LANDED onto the working branch" "LANDED branch=wt/T1 onto=wave/x" "$DC_OUT"
-expect_absent "(rb1c) …with no ratio refusal" "tests exceed code" "$DC_OUT"
-dl_check "$DC" "$DC_H0" "$DC_H2"
-expect_contains "(rb2) the declared check at the landed head prints the ratio, the fixture's own again" "test-ratio: $DA_T/$DA_C" "$DOOR_OUT"
+dl_check "$DC" "$DC_H0" "$DC_H2" door-release
+expect_contains "(rb2) the declared check at the landed head prints the tests' size, the fixture's own again" "test-size: $DA_T/$DA_C" "$DOOR_OUT"
 
 section "§DIRTIED: a release check that dirties the tree it is handed, planted at the release base, is refused check-dirtied"
 
 # The check runs as the release base holds it, so the dirtying copy is committed on the working branch and the plan's
-# base-sha moved onto it: a copy planted in the piece alone is never the copy that runs. The planted copy keeps the
-# fixture's sentinel line, then writes one line into the checkout it is handed (BIONIC_CHECK_TREE) and passes. The door
-# hands it the piece; the release-check verb hands it the working checkout.
+# base-sha moved onto it. It writes one line into the checkout it is handed (BIONIC_CHECK_TREE) and passes.
 # fails-when: the door lands the piece; the door refuses it on anything but check-dirtied; the verb's run at the head
 # says no check-dirtied; with the door's dirtied arm cut out the piece is still refused (the row would pin nothing).
 dl_dirty_base() {  # <root> -> the dirtying check committed on the working branch, and the plan's base-sha moved onto it
@@ -702,7 +666,6 @@ expect_eq "(d2) the plant lands nowhere: the record holds T1's ready line and no
   "$(dl_record "$DX" | /usr/bin/grep -c '^run/v1|ev=ready|row=T1|') $(dl_record "$DX" | /usr/bin/grep -c '^run/v1|ev=published|row=T1|')"
 expect_eq "(d3) the check ran once, the judge's copy in a landing tree" "1 1" "$(dl_seen_judge "$DX")"
 
-# The same plant with the door's dirtied arm cut out, in a copy of its own: the refusal above is that arm's.
 read -r DY DY_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/dirtied-mutant")
 EOF
@@ -713,7 +676,6 @@ expect_eq "(dm) MUTANT the door's dirtied arm cut out: the plant is not refused 
   "0 yes" "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -c 'reason=check-dirtied') $([ "$(dl_head "$DY")" != "$DY_H1" ] && echo yes)"
 [ "$(dl_head "$DY")" != "$DY_H1" ] || printf '      the mutant said: %s\n' "$DOOR_OUT"
 
-# The verb's own arm: the release-check verb at a head past the base hands the check the working checkout.
 _door_inside "$DX" && printf 'past the base\n' > "$DX/notes.txt" && dl_commit "$DX" "a commit past the release base"
 DX_H2="$(dl_head "$DX")"
 door_run "$DX" bash "$DOOR_POKER" release-check

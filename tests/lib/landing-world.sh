@@ -1,27 +1,35 @@
 # tests/lib/landing-world.sh — THE LANDING'S MODEL WORLD: a world root the commit gate admits, a row's launch line on
 # the session's roster, the carrier's environment, and the wait for the line's carry (tests/lib/carry.sh)
-#
 #     . "$(dirname "$0")/lib/landing-world.sh"
-#
-# The landing-line parts load it through tests/landing-line.prelude.sh; a suite that lands rows in the same world
-# loads it itself, so the world has one home.
-#
-# THE CALLER SETS LL_HERE (the tests folder ll_carrier_env loads roster-row.sh from) and defines ll_plan (a root's
-# plan path); WORLD_ROOT, WORLD_SID and the world's builders are tests/lib/world.sh's, loaded here when the caller has
-# not loaded it.
+# The caller sets LL_HERE (the tests folder ll_carrier_env loads roster-row.sh from) and defines ll_plan (a root's plan path).
 
 declare -F world_repo >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/world.sh" ] && . "${BASH_SOURCE[0]%/*}/world.sh"; } \
   || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/world.sh" >&2; return 1; }
+. "${BASH_SOURCE[0]%/*}/worlds.sh" || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/worlds.sh" >&2; return 1; }
 . "${BASH_SOURCE[0]%/*}/carry.sh" || { echo "landing-world.sh: cannot load ${BASH_SOURCE[0]%/*}/carry.sh" >&2; return 1; }
 
-ll_world() {  # -> a world root; its plan admitted by the real commit gate (the hand landing writes it)
-  local r
-  r="$(world_repo)" || return 1
+ll_build() { world_repo > /dev/null; }  # <dir>: the model world's repository, made inside <dir> (the worlds.sh builder)
+
+# The copy's seal and its session binding are named by hashes of the old paths, so both are made again at the new root.
+ll_build_relocate() (  # <old> <new>
+  world_relocate "$1" "$2" || exit 1
+  set -- "$2"/repo.*
+  [ -d "$1/.git" ] || exit 1
+  rm -rf "$1/.git/bionic-seal"
+  . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/seal.sh" && . "${BASH_SOURCE[0]%/*}/seal-fixture.sh" || exit 1
+  seal_fixture "$(ll_plan "$1")" && seal_binding_put "$1" "$WORLD_SID" "$(ll_plan "$1")"
+)
+
+ll_world() {  # -> a world root, a private copy of the run's one build; its plan admitted by the real commit gate
+  local w r
+  w="$(world_get lw ll_build)" || return 1
+  set -- "$w"/repo.*
+  r="$1"
   [ -n "$r" ] && [ "$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" = "$r" ] || return 1
   printf '%s' "$r"
 }
 
-ll_launch() {  # <root> <row> <lands_on> [key=value...] — the row's launch line on the session's roster
+ll_launch() {
   local r="$1" t="$2" l="$3"
   shift 3
   printf '%s|row=%s|lands_on=%s\n' \
@@ -29,7 +37,7 @@ ll_launch() {  # <root> <row> <lands_on> [key=value...] — the row's launch lin
     "$t" "$l" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"
 }
 
-ll_carrier_env() {  # the carrier's environment, as the carrier section of part 1 sets it (wave-28 T4); the lines are that section's own
+ll_carrier_env() {
   . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh" || return 1
   . "$LL_HERE/lib/roster-row.sh" || return 1
   export CLAUDE_CONFIG_DIR="$WORLD_ROOT/home"

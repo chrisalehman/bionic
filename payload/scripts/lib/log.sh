@@ -1,50 +1,32 @@
 #!/bin/bash
-# payload/scripts/lib/log.sh — THE ONE APPENDER OF A RUN'S LOG.
+# payload/scripts/lib/log.sh — the one appender of a run's log.
 #
-#   log_append <event type> <key>=<value>…   appends one line to the file RUN_LOG names:
-#
+#   log_append <event type> <key>=<value>…   appends to the file RUN_LOG names:
 #       run/v1|ev=<event type>|<key>=<value>|…|at=<UTC seconds>
 #
-# THE SHAPE. A line is `|`-separated, every field is `<key>=<value>`, and it is read by field name
-# (lib/line.sh's `line_value`, `line_kv`), never by place. `ev=` comes first and is set here, `at=` comes
-# last and is stamped here; a caller's field named either is refused, so no line lacks one or holds two.
-# THE INSTANT is this clock's, save for one caller: the asks library stamps an ask by its own clock, which
-# honours the fixed instant a suite sets and which the sheet, the card and the handoff count an ask's minutes
-# on, so it hands that instant in LOG_AT for its call; a LOG_AT not in the one shape `at=` is written in is
-# refused. Every other event keeps this clock: the landing line's instants stand beside real process start
-# times, which no fixed clock moves.
-# A value holding `|` or a line break would split a field or a line, so it is refused unwritten.
+# Fields are read by name, never by place. `ev=` and `at=` are set here, so a caller's field named either
+# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock for
+# the asks library, whose ask instants honour a suite's fixed clock; every other event keeps this clock.
+# LOG_TYPES is the closed list of event types; a type outside it is refused.
 #
-# THE CLOSED LIST. LOG_TYPES is every event type a line may carry: the 28 of the kernel map, `hand`
-# (any act taken by hand to keep the run going), `drop` (a row's work no longer owed, in the person's
-# words), `ruling` (the orchestrator's binding word to one row's writer, its push and its reading:
-# lib/roster.sh), `batch` (the rows the line proves together on one commit: lib/line.sh) and `drain` (the drainer's start and
-# its stop: lib/line.sh). A type outside it is refused, so a misspelt or retired event cannot become a fact the reader has
-# no question for.
+# EXITS. 0 appended; 2 refused with the file untouched; 1 the write failed. The write is one write(2) of a
+# private copy (`_wt_proofs_put`), so two writers' lines never interleave.
 #
-# EXITS. 0 appended; 2 refused with the file untouched (no type, a type outside the list, a field that is
-# not `<name>=<value>`, no RUN_LOG, a LOG_AT off the shape); 1 the write failed. The write is the landing record's one append
-# (`_wt_proofs_put`: a private file copied by one write(2)), so two writers' lines never interleave.
-#
-# THE SEAL (lib/seal.sh). A line for a sealed run's log carries its tag (`seal_tag`), made before the write and
-# written in it, so the line is its own accounting: no lock is waited on and nothing is written after it. The run
-# is the plan the log is joined to by the record's name (`_log_plan`, the inverse of lib/reader.sh `reader_log`,
-# confirmed by it); a log no plan names, or one in no repository, takes the line untagged.
-# A RUN FOUND WITH NO SEAL, or with one of an earlier shape, is sealed as it stands, and the sealing is written
-# first, as one `hand` line, `what=seal`, through the hand events' one writer, then the caller's line. Only a run
-# that a fresh fold of its log reads open is sealed so, and never under a dry call (BIONIC_DRY_STEP), whose step is
-# not the run's: a closed run, or a dry call, takes its line with no seal made. A line to a seal that stands is
-# tagged under a dry call as under any other, since the line is real.
+# THE COPY. A line to a run's log goes first to the tool's copy in the home (lib/seal.sh), then to the log; a
+# line is the tool's when the copy holds it. `log_mend` makes the log the copy's again where its readers start. A
+# run's first line makes its copy; an open run found with none is copied as found, with one `hand` line `what=copy`,
+# except under a dry call (BIONIC_DRY_STEP); a log no plan names takes its line alone.
 #
 # bash 3.2 (ADR-001).
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need line.sh line_event
 bionic_need worktree.sh _wt_proofs_put
-bionic_need seal.sh seal_write
+bionic_need seal.sh _seal_canon
+bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling batch drain "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct "
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"
@@ -65,9 +47,10 @@ log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not 
   _log_put "$RUN_LOG" "${line}|at=${at}" || return 1
 }
 
-LOG_SEALED_WHY="no seal of this version stood for this open run, so it was sealed as it was found"
+LOG_COPY_WHY="no copy of this open run's log stood, so one was made from the log as found"
+LOG_MEND_WHY="the log was not the tool's copy, so it was made the copy again"
 
-_log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log is a run's
+_log_put() {  # <log> <line> -> 0 appended, 1 not; to the copy first when the log is a run's
   local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
   ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$@"
   _log_put_line "$@"; rc=$?
@@ -76,34 +59,161 @@ _log_put() {  # <log> <line> -> 0 appended, 1 not; inside the seal when the log 
   return "$rc"
 }
 _log_put_line() {
-  local log plan
-  log="$(_seal_canon "$1")"
-  # A run whose plan is gone is still the seal's: its log is the one the seal names.
-  if _log_plan "$log"; then plan="$_LOG_PLAN"; elif seal_plan_of "$log"; then plan="$SEAL_OF"; else _wt_proofs_put "$1" "$2"; return; fi
-  seal_stands "$plan"
-  case "$?" in
-    0) ;;
-    1) if [ -n "${BIONIC_DRY_STEP:-}" ] || ! _log_open "$plan"; then _wt_proofs_put "$1" "$2"; return; fi
-       seal_write "$plan" "$log"
-       if [ "$SEAL_WAS" = none ] && [ "$(_seal_canon "$(line_log "$plan" 2>/dev/null)")" = "$log" ]; then
-         line_hand_event "$plan" seal "$LOG_SEALED_WHY" >/dev/null 2>&1
-       fi ;;
-    *) _wt_proofs_put "$1" "$2"; return ;;
-  esac
-  seal_tag "$2" && _LOG_PUT_TEXT="$SEAL_TAGGED"
-  _wt_proofs_put "$1" "$_LOG_PUT_TEXT"
+  local log copy
+  _log_copy_place "$1" || { _wt_proofs_put "$1" "$2"; return; }
+  log="$_LC_LOG" copy="$_LC_COPY"
+  if [ ! -f "$copy" ]; then
+    [ -z "${BIONIC_DRY_STEP:-}" ] && _log_plan "$log" || { _wt_proofs_put "$1" "$2"; return; }
+    if [ ! -s "$log" ]; then
+      log_copy_take "$_LOG_PLAN" "$log" || { _wt_proofs_put "$1" "$2"; return; }
+    elif _log_open "$_LOG_PLAN" && log_copy_take "$_LOG_PLAN" "$log"; then
+      [ "$(_seal_canon "$(line_log "$_LOG_PLAN" 2>/dev/null)")" != "$log" ] \
+        || line_hand_event "$_LOG_PLAN" copy "$LOG_COPY_WHY" >/dev/null 2>&1
+    else
+      _wt_proofs_put "$1" "$2"; return
+    fi
+  fi
+  _log_copy_put "$copy" "$1" "$2"
 }
 
-# _log_moved -> a log was written to. Inside a held command (lib/proof.sh `_proof_facts_held`) every key line the command
-# holds is removed, so the next ask in any of its processes sums the log again and folds what this line added; the
-# files folded under the old key stay, and serve again only if the sum finds it unchanged. A fold the append's own sums
-# prove it wrote alone onto is then keyed again with the line folded in (lib/proof.sh `_proof_own_post`). Counted (`append`,
-# tests/speed-counts.test.sh) when BIONIC_COUNT names a file.
+# _log_copy_place <log> -> _LC_LOG the log resolved, _LC_HOME, _LC_COPY `<home>/<record name>.<sum of the log's
+# path>.log` with its record `.copy` beside it; 1 when the log has no home. Placed with builtins alone, since every
+# read asks it: the home is the `.git` directory nearest above the log, and git is asked only past a `.git` file.
+_log_copy_place() {
+  local d i h=5381 c r
+  [ "${_LC_ASKED:-}" != "$1" ] || [ -z "${_LC_COPY:-}" ] || return 0
+  _LC_COPY="" _LC_LOG="$(_seal_canon "$1")"; d="${_LC_LOG%/*}"
+  while [ -n "$d" ] && [ ! -e "$d/.git" ]; do d="${d%/*}"; done
+  if [ -n "$d" ] && [ -d "$d/.git" ] && [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}" ]; then _LC_HOME="$d/.git"
+  else _LC_HOME="$(git_common_dir "${_LC_LOG%/*}")" || return 1; fi
+  for ((i = 0; i < ${#_LC_LOG}; i++)); do printf -v c '%d' "'${_LC_LOG:i:1}"; h=$(( (h * 33 + c) % 4294967296 )); done
+  r="${_LC_LOG%/*}"
+  _LC_HOME="$_LC_HOME/$SEAL_HOME_NAME"; _LC_COPY="$_LC_HOME/${r##*/}.$h.log" _LC_ASKED="$1"
+}
+
+# log_copy_take <plan> <log> -> 0 the copy made from the log as it stands, empty for no log, with its record
+# `copy/v1`, `plan=`, `log=`; 1 not.
+log_copy_take() {
+  local plan="$1" log copy
+  _log_copy_place "$2" || return 1
+  log="$_LC_LOG" copy="$_LC_COPY"
+  mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
+  plan="$(_seal_canon "$plan")"
+  bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$log" >| "$BIONIC_NEW" \
+    && mv -f "$BIONIC_NEW" "${copy%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
+  bionic_new "$_LC_HOME/.new" && { [ ! -f "$log" ] || cat "$log"; } >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$copy" || { rm -f "$BIONIC_NEW"; return 1; }
+}
+
+# _log_copy_put <copy> <log> <line> -> the line to the copy, then the log, while its writer's token `<copy>.w.<pid>`
+# holds a byte, which a mend waits on; a mend holding the home's lock is waited for first. 1 when the copy could not
+# take it. Only a subshell asks its pid of a program.
+_log_copy_put() {
+  local tok n=0 rc p="$$"
+  [ "${BASH_SUBSHELL:-0}" = 0 ] || { bionic_need root.sh bionic_id && bionic_id && p="${BIONIC_ID%%.*}"; } || return 1
+  tok="$1.w.$p"
+  while { printf 'w\n' > "$tok"; } 2>/dev/null; do
+    [ -d "${1%/*}/.reap" ] && [ "$n" -lt 100 ] && _slots_alive "$(_slots_pid_of "${1%/*}/.reap")" || break
+    : > "$tok"; n=$((n + 1)); sleep 0.02
+  done
+  [ -s "$tok" ] || return 1
+  # One write a line: a builtin printf's buffer holds 1024 bytes and cat's 64 KB; past that, the one-write appender.
+  _log_bytes "$3"
+  if [ "$_LB" -lt 1000 ]; then { printf '%s\n' "$3" >> "$1"; } 2>/dev/null
+  elif [ "$_LB" -lt 65000 ]; then cat <<< "$3" 2>/dev/null >> "$1"
+  else _wt_proofs_put "$1" "$3"; fi || { : > "$tok"; return 1; }
+  _wt_proofs_put "$2" "$3"; rc=$?
+  : > "$tok"
+  return "$rc"
+}
+_log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in bytes
+
+# _log_same <file> <file> -> 0 when both hold the same bytes, read with builtins as a read asks it on every call; a NUL
+# in either reads as a difference, since the read stops there.
+_log_same() {
+  local a b
+  [ -f "$1" ] && [ -f "$2" ] || return 1
+  ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" && [ "$a" = "$b" ]
+}
+
+# log_mend <log> -> 0, LOG_READ the file its reader reads. A log that is not its copy byte for byte is made the copy
+# again under the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
+# `what=log-mend added=<n> missing=<n>` hand line is written. While it cannot be mended LOG_READ is the copy.
+log_mend() {
+  local log copy tmp="" plan="" n=0 t live="" out="" l src=/dev/null
+  LOG_READ="$1"
+  _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ] || return 0
+  log="$_LC_LOG" copy="$_LC_COPY"
+  { [ -s "$copy" ] || [ -e "$log" ]; } && ! _log_same "$copy" "$log" || return 0
+  LOG_READ="$copy"; [ ! -f "$log" ] || src="$log"
+  _slots_lock "$_LC_HOME" || return 0
+  while :; do
+    live=""
+    for t in "$copy".w.*; do
+      [ -e "$t" ] || continue
+      if ! _slots_alive "${t##*.w.}"; then rm -f "$t"; elif [ -s "$t" ]; then live=1; fi
+    done
+    [ -n "$live" ] && [ "$n" -lt 100 ] || break
+    n=$((n + 1)); sleep 0.02
+  done
+  if [ -z "$live" ] && bionic_need root.sh bionic_new && bionic_new "$log.mend"; then
+    tmp="$BIONIC_NEW"
+    out="$(LC_ALL=C awk -v hand="$log.hand" '
+      FNR == NR { c[$0]++; next }
+      { last = $0 }
+      $0 == "" { next }
+      c[$0] > 0 { c[$0]--; next }
+      { h[++nh] = $0 }
+      END {
+        for (k in c) { m += c[k]; if (nh && h[nh] == last && c[k] > 0 && index(k, last) == 1) cut = 1 }
+        if (cut) nh--
+        for (i = 1; i <= nh; i++) print h[i] >> hand
+        print nh + 0, m + 0 }' "$copy" "$src")" \
+      && cat "$copy" >| "$tmp" && mv -f "$tmp" "$log" && LOG_READ="$log" || { rm -f "$tmp"; out=""; }
+  fi
+  rm -rf "$_LC_HOME/.reap"
+  case "$out" in ''|'0 0') return 0 ;; esac
+  while IFS= read -r l; do case "$l" in plan=*) plan="${l#plan=}" ;; esac; done < "${copy%.log}.copy"
+  l="$LOG_READ"
+  [ -z "$plan" ] || line_hand_event "$plan" log-mend "$LOG_MEND_WHY" "added=${out% *}" "missing=${out#* }" >/dev/null 2>&1
+  LOG_READ="$l"
+}
+
+# log_copy_of <plan> -> 0 when a copy's record names the plan, LOG_COPY_LOG its log and LOG_COPY_REC the record;
+# 1 none, 2 no home.
+log_copy_of() {
+  local p c f l lp ll
+  LOG_COPY_LOG="" LOG_COPY_REC=""
+  [ -n "${1:-}" ] || return 1
+  p="$(_seal_canon "$1")"; c="$(git_common_dir "${p%/*}")" || return 2
+  for f in "$c/$SEAL_HOME_NAME"/*.copy; do
+    [ -f "$f" ] || continue
+    lp="" ll=""
+    while IFS= read -r l; do case "$l" in plan=*) lp="${l#plan=}" ;; log=*) ll="${l#log=}" ;; esac; done < "$f"
+    [ "$lp" = "$p" ] && [ -n "$ll" ] || continue
+    LOG_COPY_LOG="$ll" LOG_COPY_REC="$f"; return 0
+  done
+  return 1
+}
+
+# log_copy_drop <plan> -> 0 the run's copy and record, and the plan's approved text, removed or none stood; 2 no home;
+# 75 the home's lock not had.
+log_copy_drop() {
+  local rc=0 a
+  log_copy_of "${1:-}" || { rc=$?; [ "$rc" -ne 2 ] || return 2; }
+  _seal_place "$1" || return 2
+  a="${_SEAL_FILE%.seal}.approved"
+  [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
+  _slots_lock "$_SEAL_HOME" || return 75
+  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.*
+  rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
+}
+
+# _log_moved -> inside a held command (lib/proof.sh `_proof_facts_held`) every key line is removed, so the next
+# ask sums the log again. Counted (`append`) when BIONIC_COUNT names a file.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  # A hold is trusted here exactly as lib/proof.sh `_proof_held_dir` trusts it, which this library cannot load: this
-  # user's directory, no link, writable by neither group nor other, named by a live pid. tests/speed-counts.test.sh
-  # §TRUST holds the two equal.
+  # A hold is trusted exactly as lib/proof.sh `_proof_held_dir` trusts it: this user's directory, no link,
+  # writable by neither group nor other, named by a live pid.
   local d="${BIONIC_HELD:-}" pid
   case "$d" in */bionic-held-*) ;; *) return 0 ;; esac
   [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] || return 0
@@ -116,10 +226,8 @@ _log_moved() {
   return 0
 }
 
-# _log_plan <canonical log> -> _LOG_PLAN, the plan of the run whose log it is; rc 1 when no plan is. The record is
-# `<docs>/record/<name>/run.log`, and a plan is joined to it at the places the run walk admits one: <name>.plan.md
-# in plans/ or incidents/ or one folder below, or an epic's epic.plan.md in the folder <name>. Each place is
-# confirmed by the reader's own join, so this never names a plan the reader would not.
+# _log_plan <canonical log> -> _LOG_PLAN, the plan whose log `<docs>/record/<name>/run.log` is, at each place
+# the run walk admits one and confirmed by the reader's own join; rc 1 when none is.
 _log_plan() {
   local log="$1" rec name docs c
   _LOG_PLAN=""
@@ -137,9 +245,7 @@ _log_plan() {
 
 _log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh, beside this file, is loaded
 
-# _log_open <plan> -> 0 when the run is open, by lib/run.sh `run_open`'s rule (state open, at a step 0 to 9) over a
-# fresh fold of the log: the kept answer `run_open` serves is a fact kept between asks, and a seal is made from the
-# files alone.
+# _log_open <plan> -> 0 when a fresh fold reads the run open at a step 0 to 9 (lib/run.sh `run_open`'s rule).
 _log_open() {
   local place n
   place="$(reader_main "$1" step 2>/dev/null)" || return 1

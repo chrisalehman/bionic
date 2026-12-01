@@ -1,92 +1,36 @@
-# tests/lib/rehearsal.sh — the rehearsal: a small run played forward in a sandbox through the commands a real run
-# uses, from the skill's invocation and the configuration card of a project with no plan, until it holds one of the
-# states the sitrep card is read in, or the Verify gate of a single-rigor run.
-#
+# tests/lib/rehearsal.sh — the rehearsal: a small run played forward in a sandbox through the commands a real run uses,
+# from the skill's invocation and the configuration card of a project with no plan, until it holds one of the states the
+# sitrep card is read in, or the Verify gate of a single-rigor run.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR names the tree under test
 #     . "$(dirname "$0")/lib/rehearsal.sh"          # sources tests/lib/door.sh, and with it tests/lib/world.sh
-#     plan="$(rehearse <state> "$WORLD_ROOT/<name>")"
-#
+#     w="$(world_get rh-<state> rh_world <state>)"   # a suite's copy of <state> at $w/<state>; its plan's path in $w/<state>/plan
 #     bash tests/lib/rehearsal.sh <state> <dir>     # the same into <dir>/<state>, from the command line; kept
-#
-# THE INTERFACE:
-#
-#   rehearse <state> <dir>   builds the sandbox under <dir> (absent or empty), plays it to <state> and prints the
-#                            sandbox plan's path. The sandbox is <dir>/project, its session's config directory
-#                            <dir>/config, and every command it ran is logged, with its exit, its seconds and its
-#                            output, in <dir>/rehearsal.log, beside a `# by hand:` line for each file written by
-#                            hand. A command that fails stops the rehearsal: its line and output go to stderr, rc 1,
-#                            and nothing is printed on stdout. A state the library does not know is rc 2.
-#                            After each command the run's log as it stood is kept as <dir>/logs/<n>.log, and the
-#                            plan's checksum before and after it is a line `<label>|<before>|<after>` of
-#                            <dir>/plan-sums: what the run's log and the plan were at every point of the run.
-#                            RH_WITHIN=<seconds> bounds each rehearsed ready's wait for its carry (300 unset).
-#
-#   Every state starts the same way, at version 15 (_rh_fresh): the skill invoked, the planner's page with its header
-#   and goal, the configuration card, and Steps 0 to 3 each through its card, its approval and its advance, the plan
-#   approved and Step 4 entered; nothing between is stamped.
-#
-#   The states:
-#     delivered        the failed-review run, its project declaring its real release check, carried through the
-#                      verbs to close-out's delivered: (rehearse prints the archived plan's path): the sweeper acks
-#                      the failing reviewer, a second review failing on the same site is registered, a fix row born
-#                      of the first review's finding is added (the later rows' deps naming it), cut, launched and
-#                      landed through ready, settling both, the release check runs at its head, the release approval
-#                      card is rendered there and the user's reply approves it, the orchestrator reads `pr-facts` and
-#                      writes the request's summary beside the run's log, the integrate row renders the release entry's
-#                      reviews part on the working branch and publishes it (`session-poker.sh publish`: the push to
-#                      the bare remote and the request through the stand-in gh), the person merges it by a merge
-#                      commit and pulls main, the integrate row delivers its record, close-out runs, and the Patrol is
-#                      disarmed.
-#     failed-review    the release-waiting run, the user's reply (all recommended: the release landing past the
-#                      pass is a release commit with its check passing, so the head reads green and the card asks no
-#                      merge without a pass; the reply records the release approval), Step 8, a whole structure
-#                      review failing, the branch merged into main, and close-out refused on the review: the register
-#                      holds waive:structure and hold:merge.
-#     release-waiting  the release order (the release row at step 7, a regression row, an integrate row), the build
-#                      landed through ready, Steps 5 to 7 with the regression and its row delivered, five passing
-#                      reviews and the release check, the release landed, and the release approval card rendered.
-#     stop-rule        the build row landed; a stop-rule decision put through `decisions put`: the register holds that
-#                      decision's decide: ask.
-#     clean            the build row landed through ready and the release row is launched: the register holds no open ask.
-#     single-verify    the run at rigor: single, carried to the Verify gate: the build landed
-#                      through ready, its criterion left pending by that landing, the evidence review at the landed head,
-#                      the walk registered (its proof discharges the criterion), the regression proved, and Step 5 entered.
-#
-# THE SANDBOX is tests/lib/door.sh's `door_project`: a real repository carrying the plugin's hooks and scripts, its
-# config, and no plan. Each command runs from the sandbox's root through `door_run`, and the poker, the cards,
-# close-out, the sweeper and the door are the sandbox's own copies, so a kept sandbox is read by the same plugin that
-# played it. The plugin's context files and skills are laid beside its scripts, as an install lays them out.
-#
-# WHAT IS WRITTEN BY HAND is what a run's people and agents write by hand, and each `# by hand:` line names its
-# kind first, one of RH_HAND_KINDS:
-#   [prose]   the person's words: the plan's page (its header, goal, rows and Eval design), the requirements and
-#             the spec, and the project's config
-#   [record]  a record an agent writes: a review's, a criterion's evidence, the walk and the audit, a row's report,
-#             the records two of the goals are measured by, the document Step 7 names, the pull request's summary
-#   [code]    a row's code and its suite, and the release's changelog entry
-#   [typed]   what the CLI writes in the session's transcript, the user's typed words and the answer to the
-#             orchestrator's ListAgents call, with the session's start record, which session-start writes
-#   [launch]  a launched agent's roster row, through the roster's production writer (below)
-#   [plan]    the orchestrator's edit of the plan's ## Tasks table: a row added, which task-add then records, or a
-#             row's cell changed, judged by the table check the write hook runs
-# A register, a ledger line a verb owns, a proof, a step, an approval, a brief or a landing record is never written
-# here: each comes from its command.
-#
-# THE ROSTER ROW of each reviewer is written through the roster's production writer (`roster_row`, by
-# tests/lib/roster-row.sh), as the dispatch wall writes it when the reviewer is launched; `stop-orders.sh stopped`
-# closes it once the session's panel reads the reviewer gone (_rh_stopped).
-#
-# A STAND-IN HOST AND A BARE REMOTE (delivered alone). The pull request is an outward act, so the replay's remote is a
-# bare repository beside the sandbox (`rh_remote`) and its `gh` a stand-in (`rh_host`), the only `gh` on the PATH of the
-# commands that call it. The integrate row publishes through `session-poker.sh publish`, which pushes to that remote and
-# opens the request through the stand-in; the person merges it there by a merge commit, and pulls main.
-#
-# FROM THE COMMAND LINE nothing is removed: <dir>, outside the plugin tree (`door_run` strips that tree's paths from every
-# command's environment), keeps the sandbox, its gate store, its config and the log. Read it as its session: from
-# <dir>/<state>/project, with CLAUDE_CODE_SESSION_ID=11111111-2222-4333-8444-555555555555 (WORLD_SID),
+# rehearse <state> <dir> builds the sandbox under <dir> (absent or empty), plays it to <state> and prints the sandbox
+# plan's path. The sandbox is <dir>/project, its config <dir>/config; every command is logged with its exit, seconds and
+# output in <dir>/rehearsal.log, beside a `# by hand:` line for each file written by hand. A failing command stops the
+# rehearsal: its line and output go to stderr, rc 1, nothing on stdout; an unknown state is rc 2. After each command the
+# run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
+# of <dir>/plan-sums. RH_WITHIN=<seconds> bounds each rehearsed ready's wait (300 unset).
+# Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
+#   delivered        the failed-review run carried through publish (the bare remote and
+#                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
+#   failed-review    the release-waiting run, Step 8, a failing structure review, the branch merged, close-out refused
+#   release-waiting  the release order carried through Steps 5 to 7 to the release approval card
+#   stop-rule        the build landed; a stop-rule decision put: the register holds its decide: ask
+#   clean            the build landed and the release row launched: the register holds no open ask
+#   single-verify    the run at rigor: single carried to the Verify gate
+# The first three hold the close row and declare the real release check; each goes on from the one below it.
+# The sandbox is tests/lib/door.sh's `door_project`; each command runs from its root through `door_run`, and the plugin's
+# scripts, context files and skills are the sandbox's own copies. Each `# by hand:` line names its kind first, one of
+# RH_HAND_KINDS: prose (the person's words), record (an agent's), code, typed (the transcript's typed words and
+# ListAgents answer), launch (a roster row through the production writer), plan (the orchestrator's edit of ## Tasks).
+# A register, ledger line, proof, step, approval, brief or landing record is never written here: each comes from its command.
+# The pull request is an outward act, so the delivered replay's remote is a bare repository (`rh_remote`) and its `gh` a
+# stand-in (`rh_host`), the only `gh` on the PATH of the commands that call it.
+# From the command line nothing is removed: <dir> keeps the sandbox, gate store, config and log; read it as its session
+# from <dir>/<state>/project with CLAUDE_CODE_SESSION_ID=11111111-2222-4333-8444-555555555555 (WORLD_SID),
 # BIONIC_GATE_DIR=<dir>/gate and CLAUDE_CONFIG_DIR=<dir>/<state>/config.
-#
-# bash 3.2 (ADR-001).
+# bash 3.2.
 
 if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
   BIONIC_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
@@ -98,36 +42,29 @@ if ! type -t roster_row_fixture >/dev/null 2>&1; then
 fi
 # shellcheck source=/dev/null
 type -t live_answer_body >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/live-answer.sh" || return 1 2>/dev/null || exit 1
-# A maker here that cannot make its fixture stops the suite that asked for it (tests/lib/maker-stop.sh).
 [ -r "${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" ] && . "${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" \
   || { echo "rehearsal.sh: cannot load ${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" >&2; return 1 2>/dev/null || exit 1; }
 
-# The kinds of hand write, each what a person, an agent or the harness writes in a real run (above).
 RH_HAND_KINDS="prose record code typed launch plan"
 
-# The run's three goals, as the plan's goals: line declares them: met, not met and not measured yet in every state.
 RH_GOALS="shown · the person says from the card what they owe (record/wave-x/goal-shown.md) ; asks · every ask on the register is on the card (record/wave-x/goal-asks.md) ; walked · the walk finds nothing to fix (record/wave-x/goal-walked.md)"
 
-# rh_state_known <state> -> 0 for one of the six
 rh_state_known() {
   case "${1:-}" in delivered|failed-review|release-waiting|stop-rule|clean|single-verify) return 0 ;; esac
   return 1
 }
 
-# _rh_cmdline <cmd> [args] -> the command as one shell line, `$ ` first, quoted in the C locale. Under a UTF-8 locale
-# bash 3.2's %q escapes a multibyte character's trailing bytes and leaves its lead byte raw, a line no UTF-8 reader
-# can decode (macOS awk stops at it, and every row reading past it reads nothing); in C every byte past ASCII is
-# escaped, so the log stays valid text and the line still runs as the same command.
+# _rh_cmdline <cmd> [args] -> the command as one shell line, `$ ` first, quoted in the C locale: under UTF-8 bash 3.2's %q
+# leaves a multibyte character's lead byte raw, a line macOS awk stops at.
 _rh_cmdline() { ( LC_ALL=C; printf '$'; printf ' %q' "$@"; printf '\n' ); }
 
-# _rh_sum -> the plan's checksum, read where close-out archives it once it has left the project; `none` before it exists
 _rh_sum() {
   local f="$RH_PLAN"
   [ -f "$f" ] || f="$(find "$RH_DIR/home" -path "*/$DOOR_PLAN_REL" -type f 2>/dev/null | head -1)"
   if [ -n "$f" ] && [ -f "$f" ]; then cksum < "$f" | awk '{ print $1 "-" $2 }'; else echo none; fi
 }
-# _rh_run <label> <cmd> [args] -> runs <cmd> from the sandbox root as the bound session, logging the label, the
-# command, its exit and its output, then keeping the run's log as it stands and the plan's checksum on each side
+# _rh_run <label> <cmd> [args] -> runs <cmd> from the sandbox root as the bound session, logging the label, command, exit
+# and output, then keeping the run's log and the plan's checksum on each side.
 _rh_run() {
   local label="$1" t0="$SECONDS" s0 n
   shift
@@ -135,13 +72,11 @@ _rh_run() {
   door_run "${RH_CWD:-$RH_ROOT}" "$@"
   { _rh_cmdline "$@"; printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /'; printf '  rc=%s  (%s, %s s)\n' "$DOOR_RC" "$label" "$((SECONDS - t0))"; } >> "$RH_LOG"
   printf '%s|%s|%s\n' "$label" "$s0" "$(_rh_sum)" >> "$RH_DIR/plan-sums"
-  # The seal as the commit gate would read it after this command, by the sandbox's own library.
-  printf '%s|%s\n' "$label" "$(bash -c '. "$1/seal.sh" && seal_verify "$2"' _ "$RH_ROOT/payload/scripts/lib" "$RH_PLAN" 2>/dev/null)" >> "$RH_DIR/seals"
-  # Numbered by the logs already kept, so a command run in a subshell keeps its place in the order.
+  printf '%s|%s\n' "$label" "$(bash -c '. "$1/log.sh" && _log_copy_place "$2" || exit 0; [ -f "$_LC_COPY" ] || { echo none; exit 0; }
+    cmp -s "$_LC_COPY" "$2" && echo same || echo differs' _ "$RH_ROOT/payload/scripts/lib" "$RH_REC/run.log" 2>/dev/null)" >> "$RH_DIR/copies"
   n="$(( $(ls "$RH_DIR/logs" | wc -l) + 1 ))"
   cat "$RH_REC/run.log" > "$RH_DIR/logs/$n.log" 2>/dev/null || : > "$RH_DIR/logs/$n.log"
 }
-# _rh_do <label> <cmd> [args] -> _rh_run's run; a non-zero exit is reported on stderr and returned.
 _rh_do() {
   local label="$1"
   _rh_run "$@"
@@ -151,8 +86,7 @@ _rh_do() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-# _rh_ready <label> -> the row's ready, run from RH_CWD by _rh_run with the line's carry of it (tests/lib/carry.sh), RH_WITHIN
-# seconds at most: 0 only when the carry printed LANDED.
+# _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh), RH_WITHIN seconds at most: 0 only on LANDED.
 _rh_ready() {
   local why
   _rh_run "$1" carry_call "$RH_REC/line/drain.log" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" ready
@@ -162,8 +96,7 @@ _rh_ready() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$RH_ROOT/hooks/session-poker.sh" "$@"; }   # <label> <verb> [args]
-# _rh_refused <label> <cmd> [args] -> _rh_do's run of a command the state needs refused: 0 when it exits non-zero
+_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$RH_ROOT/hooks/session-poker.sh" "$@"; }
 _rh_refused() {
   local label="$1"
   shift
@@ -171,20 +104,13 @@ _rh_refused() {
   printf 'rehearse %s: %s was to be refused and exited 0: %s\n' "$RH_STATE" "$label" "$*" >&2
   return 1
 }
-_rh_hand() { printf '# by hand: [%s] %s\n' "$1" "$2" >> "$RH_LOG"; }   # <kind> <what a person or an agent wrote>
-# _rh_sealed -> the run sealed as it stands after a hand write of its plan (tests/lib/seal-fixture.sh): the rehearsal
-# writes the plan beside the write tool, around which every change is a changed run, so it vouches for its own write.
+_rh_hand() { printf '# by hand: [%s] %s\n' "$1" "$2" >> "$RH_LOG"; }
 _rh_sealed() { seal_fixture "$RH_PLAN" "$RH_REC/run.log"; }
-# _rh_row <label> <Tasks line> <id> [--born <b>] -> the orchestrator's edit adding the row, one hand write, then task-add
-_rh_row() { _rh_addrow "$2" "$3" && _rh_poker "$1" task-add "${@:3}"; }
-# _rh_addrow <Tasks line> <id> [<cause>] -> the orchestrator's edit adding the row as the table's last, and with a cause
-# the row's section stating it, as task-add asks of a born row; one hand write
+_rh_row() { _rh_addrow "$2" "$3" "the run owes it · removed by: the row" && _rh_poker "$1" task-add "${@:3}"; }
 _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
 cause: $3}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
   "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
-# _rh_cell <what> <row> <column>=<value>… -> the person's edit of a Tasks row's cells, its columns named by the header
-# in either case, written as text beside the plan and judged by the table check the write hook runs before it replaces it
 _rh_cell() {
   local w="$1"; shift
   awk -F'|' -v OFS='|' -v set="$*" '
@@ -199,13 +125,10 @@ _rh_cell() {
   _rh_hand plan "$w: $*"
 }
 _rh_head() { git -C "$RH_ROOT" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
-_rh_commit() { git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit --quiet -m "$2"; }   # <tree> <message>
+_rh_commit() { git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit --quiet -m "$2"; }
 
-# _rh_typed <words> -> the session's transcript holds <words> as a prompt the user typed, under the rehearsal's own
-# config directory, and the session's start record names this root: the two witnesses a verb holding words to what
-# the user typed asks (lib/said.sh). The CLI writes the one and session-start the other; the rehearsal stands in for
-# both, in their shapes (tests/fixtures/transcript-move).
-_rh_transcript() {  # -> the session's transcript, its frame written once
+# _rh_typed <words> -> the transcript holds <words> as a typed prompt and the session's start record names this root.
+_rh_transcript() {
   local proj
   proj="$CLAUDE_CONFIG_DIR/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ \
     "$RH_ROOT/payload/scripts/lib" "$RH_ROOT")" || return 1
@@ -213,9 +136,12 @@ _rh_transcript() {  # -> the session's transcript, its frame written once
     && printf '%s' "$proj/$WORLD_SID.jsonl"
 }
 _rh_typed() {
-  local tr
+  local tr at
   tr="$(_rh_transcript)" || return 1
-  jq -c --arg t "$1" --arg s "$WORLD_SID" '.message.content = $t | .sessionId = $s' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
+  # Stamped the next whole second: after the ask it answers, which said.sh compares as text (an ask's `…SSZ` sorts after
+  # a prompt's `…SS.000Z` in the same second), and before the panel _rh_stopped writes later, which must read fresh.
+  at="$(s=$(( $(date +%s) + 1 )); date -u -r "$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$s" +%Y-%m-%dT%H:%M:%S.000Z)" || return 1
+  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" '.message.content = $t | .sessionId = $s | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
     >> "$tr" || return 1
   [ -f "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" ] \
     || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_ROOT/hooks" "$RH_ROOT" \
@@ -223,10 +149,7 @@ _rh_typed() {
   _rh_hand typed "the user typed '$1' (the session's transcript, and its start record)"
 }
 
-# _rh_stopped <name>… -> each agent's report reaching the session (the envelope the harness writes into its transcript
-# for the agent's SendMessage naming its deliverable), the session's panel read fresh (the harness's answer to the
-# orchestrator's ListAgents call, after the last prompt, in tests/lib/live-answer.sh's corpus shape) listing none of
-# them, and each row closed by the act the dispatch page names, `stop-orders.sh stopped`
+# _rh_stopped <name>… -> each agent's report reaching the session, the panel read fresh listing none, each row closed.
 _rh_stopped() {
   local n tr at d
   tr="$(_rh_transcript)" && at="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" || return 1
@@ -234,34 +157,24 @@ _rh_stopped() {
     d="$(/usr/bin/grep -h "|name=$n|" "$RH_ROOT"/.bionic/tmp/roster-*.state 2>/dev/null | tail -1 | tr '|' '\n' | sed -n 's/^deliverable=//p')"
     _live_answer_entry_prompt "$at" "<teammate-message teammate_id=\"$n\">$n: done, the report is $d</teammate-message>" >> "$tr" || return 1
   done
-  # The panel is read after the reports arrive, half a second into the same second: a reading older than the last
-  # prompt is stale.
   at="${at%.000Z}.500Z"
   { _live_answer_entry_tool_use "$at" "toolu-panel-$#-$1"; _live_answer_entry_tool_result "$at" "toolu-panel-$#-$1" "$(live_answer_body)"; } >> "$tr" || return 1
   _rh_hand typed "the reports of $* and the panel the orchestrator read before closing their rows, in the session's transcript"
   for n; do _rh_do "the orchestrator closes $n's row" bash "$RH_ROOT/hooks/stop-orders.sh" stopped "$n" || return 1; done
 }
 
-# _rh_reply <label> -> the user's reply to the newest release card at the working head, typed, then replayed: all as
-# recommended. The release landing past the pass is a release commit with its check passing, so the head reads green and
-# the card asks no merge without a pass; the reply records the release approval. Where the card does put the merge
-# without a pass, its number is the one the judge's exit names (lib/proof.sh `proof_merge_decision`), and the reply merges.
+# _rh_reply <label> -> the user's typed reply to the newest release card, all as recommended, then replayed.
 _rh_reply() {
-  local n w='all recommended'
-  n="$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_merge_decision "$2" "$3" "$4"' _ \
-    "$RH_ROOT/payload/scripts/lib" "$RH_PLAN" "$RH_ROOT" "$(_rh_head)" 2>/dev/null)" || n=""
-  [ -z "$n" ] || w="$n merge, rest recommended"
+  local w='all recommended'
   _rh_typed "$w" && _rh_poker "$1" reply "$w"
 }
 
-# _rh_land <row> -> the row's tree landed by hand through the sandbox's door
 _rh_land() {
   _rh_do "land $1" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" land "$RH_ROOT/.worktrees/$1" --by-hand \
     --reason "the rehearsal lands $1 by hand"
 }
 
-# _rh_build_ready -> the build row written in a tree the create verb makes for its writer, with a one-row suite, and
-# landed through ready on that suite: its landing writes the criterion's evidence and status (lib/line.sh `line_settle`)
+# _rh_build_ready -> the build row written in a tree the create verb makes and landed through ready on a one-row suite.
 _rh_build_ready() {
   local t="$RH_ROOT/.worktrees/T1"
   _rh_brief dw-T1 T1 || return 1
@@ -278,8 +191,7 @@ _rh_build_ready() {
   _rh_stopped dw-T1
 }
 
-# _rh_review <name> <question> <scope> <a> <b> <pass|fail> -> the reviewer's record and roster row. The evidence question
-# is the auditor's only at double rigor, as the poker deals it; otherwise the critic holds it.
+# _rh_review <name> <question> <scope> <a> <b> <pass|fail> -> the reviewer's record and roster row (the auditor's evidence question only at double rigor).
 _rh_review() {
   local nm="$1" q="$2" sc="$3" res="$6" t=bionic:critic n=0
   [ "$q" != evidence ] || [ "$(_rh_rigor)" != double ] || t=bionic:auditor
@@ -289,8 +201,7 @@ _rh_review() {
       print "check: " s " " (r == "pass" ? "PASS" : "FAIL") " the build row is one line of a library and a one-row suite" }' \
       "$RH_ROOT/payload/context/checks-structure.md"
     printf '\nfindings: %s\n' "$n"
-    # A finding the severity scale sends to fix names its site at the reviewed head and how it was shown, as a
-    # reviewer is pushed to write it: without both the record's findings do not parse, and no row can be born of one.
+    # A finding the scale sends to fix names its site at the reviewed head and how it was shown, or no row can be born of it.
     [ "$n" = 0 ] || printf 'finding: 1 S1 off payload/scripts/lib/said.sh:%s the library change is not reached by any caller\nshown: 1 grep -rn rehearsal_landed payload/scripts hooks\n' \
       "$(git -C "$RH_ROOT" show "$5:payload/scripts/lib/said.sh" 2>/dev/null | /usr/bin/grep -n '^rehearsal_landed()' | cut -d: -f1)"
     printf '\nThe review read the rows and found %s.\n' "$([ "$n" = 0 ] && echo nothing || echo one finding)"; } > "$RH_REC/$nm.md"
@@ -300,14 +211,9 @@ _rh_review() {
   _rh_poker "proof-add $nm" proof-add review "record/wave-x/$nm.md" --question "$q" --reader "$nm"
 }
 
-# _rh_rigor -> the plan's rigor: word, as its planner wrote it
 _rh_rigor() { awk '/^---$/ { n++; next } n == 1 && /^rigor:/ { sub(/^rigor:[[:space:]]*/, ""); print; exit }' "$RH_PLAN"; }
 
-# _rh_verify -> the build landed through ready, the evidence review at the landed head (the auditor's at double rigor,
-# the critic's at single), which is the verdict a criterion a logged proof discharges reads, the walk registered (its
-# record the critic's shape, one CONFIRMED row for the one criterion, so the walk's proof discharges it), the whole run's
-# regression proved at the head, and Step 5 entered. Only a double-rigor run deals an auditor, so only there is the
-# audit's record written.
+# _rh_verify -> the build landed, the evidence review at the landed head, the walk registered, the regression proved, Step 5 entered.
 _rh_verify() {
   local dbl=no
   [ "$(_rh_rigor)" != double ] || dbl=yes
@@ -322,17 +228,17 @@ _rh_verify() {
     _rh_hand record "the walk record/wave-x/walk.md"
   fi
   _rh_poker "register the walk" proof-add walk record/wave-x/walk.md || return 1
-  _rh_poker "run the regression" regression-run || return 1
+  _rh_poker "run the regression" regression-run --for T3 || return 1
   _rh_poker "record the regression" proof-add regression "record/wave-x/regression-run-$(_rh_head).log" || return 1
   _rh_poker "enter Step 5" current 5
 }
 
-# _rh_release_card -> the release row's run carried to the release approval card: the release order, the build, the
-# matrix, Steps 5 to 7 with the regression, the five reviews and the release check, the release landed, the card
+_rh_reg_row() { _rh_row "add the regression row" '| T3 | 5 | test | the regression. The whole suite runs once. | — | 10 | REQ-1 | .bionic/docs/record/wave-x/T3.md | — |' T3; }
+
 _rh_release_card() {
   local h1 qs t2
   _rh_cell "the release row moves to step 7" T2 step=7 || return 1
-  _rh_row "add the regression row" '| T3 | 5 | test | the regression. The whole suite runs once. | — | 10 | REQ-1 | .bionic/docs/record/wave-x/T3.md | — |' T3 || return 1
+  _rh_reg_row || return 1
   _rh_row "add the integrate row" '| T4 | 8 | integrate | merge into main. The run reaches main by its merge. | — | 10 | REQ-1 | — | — |' T4 || return 1
   _rh_verify || return 1
   h1="$(_rh_head)"
@@ -359,14 +265,11 @@ _rh_release_card() {
   _rh_poker "the release approval card" release-approval "$RH_PLAN"
 }
 
-# _rh_note <root> <cmd> [args] -> door_release's run of the release note, as the rehearsal runs each command
 _rh_note() { shift; _rh_run "the release note's numbers" "$@"; }
 
-# _rh_brief <name> <row> -> the brief of <row> rendered for <name> by the brief verb, which the tree verb reads the row from
 _rh_brief() { _rh_poker "render $2's brief for $1" brief "$2" "$1"; }
 
-# _rh_launch <name> <row> <suite> -> the writer's roster row, as the dispatch wall writes it when the writer is launched
-# on <row> with its brief's Lands-on suite, confirmed by the launch recorder: the run's dispatch event
+# _rh_launch <name> <row> <suite> -> the writer's roster row, as the dispatch wall writes it, confirmed by the launch recorder.
 _rh_launch() {
   local u="toolu-$1"
   roster_row_fixture status=intended session="$WORLD_SID" name="$1" agent_id= subagent_type=bionic:senior-implementor \
@@ -379,13 +282,10 @@ _rh_launch() {
 }
 
 
-# _rh_landed <row> -> 0 when the units helper reads <row> landed
 _rh_landed() {
   [ "$(bash -c '. "$1/units.sh" >/dev/null 2>&1 && units_rows "$2"' _ "$RH_ROOT/payload/scripts/lib" "$RH_PLAN" 2>/dev/null \
     | awk -F'\t' -v r="$1" '$1 == r { print $10 }')" = landed ]
 }
-# _rh_tick_land <label> <row> <record> -> a record row landed by the tick, the person's act: a tick runs, and when the row
-# does not read landed its words name the edit of the row's cell, which is made, and the tick runs again
 _rh_tick_land() {
   local label="$1" row="$2" rec="$3" key val n
   for n in 1 2; do
@@ -407,12 +307,10 @@ _rh_tick_land() {
 }
 
 # rh_remote <project> <dir> [<branch>] -> a bare repository at <dir> holding <project>'s <branch> (main when none is
-# named) and nothing else, named `origin` in <project>: the remote a publish pushes to. It is filled by a fetch run in
-# the bare repository, so no push is made to build it, and it never holds the working branch until something pushes it.
+# named), named `origin` in <project>; filled by a fetch run in it, so no push is made.
 rh_remote() {
   local b="${3:-main}"
-  # `git -C ""` acts where the caller stands: the project must be the top of its own repository and <dir> a bare one
-  # of its own before a ref or a remote is written to either.
+  # `git -C ""` acts where the caller stands, so each must be a repository of its own before a ref is written.
   [ -n "$1" ] && [ -d "$1" ] && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ] \
     || maker_stop rh_remote "'$1' is no repository of its own"
   [ -n "$2" ] && git init --quiet --bare "$2" \
@@ -422,22 +320,16 @@ rh_remote() {
     || maker_stop rh_remote "no bare remote of its own at '$2'"
 }
 
-# rh_host <dir> [pull] -> the stand-in for the host's command line tool at <dir>/bin/gh, and RH_GHPATH: that
-# directory, then every PATH entry holding no gh, so the stand-in is the only gh a command run on that PATH meets.
-#
-# What the stand-in answers, each call's arguments first appended to <dir>/bin/gh.log:
-#   pr create --base <b> --head <h> [...]   opens request <n> (1, 2, ...) OPEN and prints https://example.invalid/pull/<n>
-#   pr view <n|address|head> [--json <f,...>] [--jq <expr>]
-#                                           the request's JSON, the fields named (number, state, url, baseRefName,
-#                                           headRefName, mergeCommit: {"oid": <40-hex>} or null), --jq through jq -r
-#   pr merge <sel> --merge                  merges <h> into <b> on the remote by a merge commit, parents <b> then <h>
-#   pr merge <sel> --squash                 one commit on <b> holding <h>'s change, its one parent the old <b>
+# rh_host <dir> [pull] -> the stand-in for the host's CLI at <dir>/bin/gh, and RH_GHPATH: that directory, then every PATH
+# entry holding no gh. Calls are appended to <dir>/bin/gh.log; requests live in <dir>/bin/gh.prs, one
+# `<n>|<state>|<b>|<h>|<address>|<merge commit or ->` line each. It answers:
+#   pr create --base <b> --head <h> [...]   opens request <n> OPEN and prints https://example.invalid/pull/<n>
+#   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
+#   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
 #   pr close <sel>                          CLOSED, the remote unchanged
-# A merge sets MERGED and the new tip of <b> as the request's merge commit. The remote is the `origin` of the
-# repository the call runs in; the merge is made in a scratch clone of it and nothing in the calling repository moves,
-# unless `pull` was given here: then the calling repository's <b> is moved to the remote's after the merge, the
-# person's own pull. With <dir>/bin/gh.fail present, every call prints that file on stderr and exits 1, the host down.
-# The requests are <dir>/bin/gh.prs, one `<n>|<state>|<b>|<h>|<address>|<merge commit or ->` line each.
+# A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
+# with `pull`, the calling repository's <b> is then moved to the remote's. With <dir>/bin/gh.fail present, every call
+# prints that file on stderr and exits 1.
 rh_host() {
   local d
   mkdir -p "$1/bin" || return 1
@@ -500,24 +392,18 @@ esac
 GH
   chmod +x "$1/bin/gh" || return 1
   RH_GHPATH="$1/bin"
-  # The tree under test's own directories are left off too, as door_run leaves them off every command's PATH.
   for d in $(printf '%s\n' "$PATH" | tr ':' ' '); do
     case "$d" in "$BIONIC_SCRIPTS_DIR"*) continue ;; esac
     [ -x "$d/gh" ] || RH_GHPATH="$RH_GHPATH:$d"
   done
 }
 
-# _rh_replay <dir> -> the failed-review run carried through the verbs to delivered:; RH_PLAN then names the plan
-# close-out archived. Every command it runs follows the `# replay:` line in the log.
 _rh_replay() {
   local dir="$1" t f h
   printf '# replay: from failed-review, through the verbs to delivered:\n' >> "$RH_LOG"
   _rh_stopped w-structure-whole-2 || return 1
-  # A second reader of the same head names the same site under another question, dealt it on its roster row: the fix
-  # row's landing settles that finding too, so no move follows the landing.
   _rh_review w-adversarial-whole-2 adversarial whole "$RH_BASE" "$(_rh_head)" fail || return 1
   _rh_stopped w-adversarial-whole-2 || return 1
-  # The fix row, and the rows of later steps waiting on it as task-add asks: their deps name it.
   _rh_addrow '| T5 | 4 | build | Answer the structure finding. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
     && _rh_cell "the release row waits on the fix" T2 deps=T5 && _rh_cell "the integrate row waits on the fix" T4 deps=T5 \
     && { [ "${DOOR_LIVE_ROW:-}" != 1 ] || _rh_cell "the close row waits on the fix" T9 deps=T5; } \
@@ -537,15 +423,11 @@ _rh_replay() {
   _rh_poker "the release check at the fix's head" release-check || return 1
   _rh_poker "the release approval card at the fix's head" release-approval "$RH_PLAN" || return 1
   _rh_reply "the user's reply to the card at the fix's head" || return 1
-  # On the release approval the orchestrator reads the run's facts and writes the request's three written sections in
-  # pr-summary.md beside the run's log, the one place publish reads them; publish puts the facts after them.
   _rh_poker "the integrate row reads the pull request's facts" pr-facts || return 1
   printf '## Summary\n\nThe release answers the structure finding its review failed: a caller reaches the library change.\n\n## What changed\n\n- tests/rehearsal-row.test.sh calls rehearsal_landed in payload/scripts/lib/said.sh.\n\n## Upgrade notes\n\nNone.\n' \
     > "$RH_REC/pr-summary.md" || return 1
   _rh_hand record "the pull request's summary record/wave-x/pr-summary.md: its ## Summary, ## What changed and ## Upgrade notes"
-  # The part goes on the branch before the pull request opens, so the merge carries it to main.
   _rh_poker "the integrate row renders the entry's reviews part" reviews-part T4 || return 1
-  # The host: a bare remote holding main as it stands, and the stand-in gh, which pulls main for the person on a merge.
   { [ -d "$dir/remote.git" ] || rh_remote "$RH_ROOT" "$dir/remote.git"; } && rh_host "$dir" pull \
     || { echo "rehearse $RH_STATE: the bare remote or the stand-in gh could not be made under $dir" >&2; return 1; }
   _rh_do "the gh on the integrate row's PATH" env PATH="$RH_GHPATH" bash -c 'type -a gh' || return 1
@@ -554,29 +436,19 @@ _rh_replay() {
   printf '# T4: the pull request\n\n    session-poker.sh publish\n\n%s\n' "$h" > "$RH_REC/T4-pr.md" || return 1
   _rh_hand record "T4's report record/wave-x/T4-pr.md: the publish verb's command and what it printed"
   _rh_do "the person merges the pull request" env PATH="$RH_GHPATH" gh pr merge "$DOOR_BRANCH" --merge || return 1
-  # The integrate row is the merge's: close-out reads it on the remote after its own fetch and lands the row at the merge
-  # commit, the act below. The stand-in is the only gh on its PATH, so its read of the host never meets a real one.
   _rh_do "close-out, the tail" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" PATH="$RH_GHPATH" \
     bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run || return 1
-  # close-out archives a delivered run's plans under the home's archive, keeping their path below the project.
   f="$(find "$dir/home" -path "*/$DOOR_PLAN_REL" -type f 2>/dev/null | head -1)"
   [ -n "$f" ] || { echo "rehearse $RH_STATE: close-out ran and no archived plan holds $DOOR_PLAN_REL under $dir/home" >&2; return 1; }
   RH_PLAN="$f"
 }
 
-# _rh_card <step> <artifact> -> the step's card rendered by its verb
 _rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_ROOT/payload/scripts/card.sh" "$1" "$2"; }
-# _rh_approve <name> -> the user types the literal word, and the approval of <name> is recorded on it
 _rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1" approved; }
 
-# _rh_fresh <rigor> -> the run from the skill's invocation to Step 4, each step's artifact written by its person and the
-# rest by commands: the session engages, the planner's page binds it, and each of Steps 0 to 3 ends on its card, its
-# approval and its advance.
+# _rh_fresh <rigor> -> the run from the skill's invocation to Step 4, each step ending on its card, approval and advance.
 _rh_fresh() {
   local spec="$RH_ROOT/.bionic/docs/specs/epic-x" lr="" le="" lq="" ls="" th="" ts="" t1="" lt=""
-  # DOOR_LIVE_ROW=1: the planner writes the one live criterion a run's close proves, a second requirement whose eval is
-  # the hand-holds line, served by the close row T9; the plan's criteria table names T9 in its Task column, so the
-  # criterion is owed at the close.
   if [ "${DOOR_LIVE_ROW:-}" = 1 ]; then
     lr='
 | T9 | 9 | close | the close. The run reads its own measure last. | — | 10 | REQ-2 | .bionic/docs/record/wave-x/continuation.md | — |'
@@ -602,9 +474,7 @@ provenance: user 2026-11-12 "the close reads its measure"
     "$(jq -nc --arg s "$WORLD_SID" --arg c "$RH_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Skill", tool_input:{skill:"bionic:canonical-sdlc"}}')" \
     "$RH_ROOT/hooks/engage.sh" || return 1
   mkdir -p "${RH_PLAN%/*}" "$spec" || return 1
-  # The planner names the branch the run merges into and the run's goals, each measured by a record: one the
-  # rehearsal writes passing, one failing, and one it never writes, so every state's sheet reads a goal met, one not
-  # met and one not measured yet. The run writes no durable decision, so its document is none, with the reason.
+  # The planner names the merge branch and three goals measured by records: one written passing, one failing, one never written.
   cat > "$RH_PLAN" <<PLAN || return 1
 ---
 working-branch: $DOOR_BRANCH
@@ -613,6 +483,7 @@ goals: $RH_GOALS
 base-sha: $RH_BASE
 release: $DOOR_VERSION
 rigor: $1
+fix-forecast: 3
 scale: wave
 adrs: none: the run decides nothing durable
 canonical_sdlc_version: 15
@@ -722,32 +593,91 @@ PLAN
   _rh_card step3 "$RH_PLAN" && _rh_approve plan && _rh_poker "enter Step 4" current 4
 }
 
-# rehearse <state> <dir> -> the sandbox plan's path
+_rh_prev() { case "$1" in failed-review) echo release-waiting ;; delivered) echo failed-review ;; esac; }
+_rh_stages() { [ -z "$(_rh_prev "$1")" ] || _rh_stages "$(_rh_prev "$1")" || return 1; _rh_stage "$1"; }
+_rh_stage() {
+  case "$1" in
+    clean) _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 release-check.test.sh ;;
+    single-verify) _rh_cell "the release row moves to step 7" T2 step=7 && _rh_reg_row && _rh_verify ;;
+    stop-rule)
+      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' ;;
+    release-waiting) _rh_release_card ;;
+    failed-review)
+      _rh_reply "the user's reply to the card" && _rh_poker "enter Step 8" current 8 \
+        && _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail \
+        && _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" \
+        && _rh_refused "close-out, refused on the failing review" env HOME="$RH_DIR/home" BIONIC_CLAUDE_HOME="$RH_DIR/home/.claude" \
+          bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run ;;
+    delivered) _rh_replay "$RH_DIR" ;;
+  esac
+}
+
+# rh_world <dir> <state> -> <state> rehearsed into <dir>/<state>, its plan's path in <dir>/<state>/plan: world_get's
+# builder. A state with one before it continues from a copy of that state's world.
+rh_world() {
+  local d="$1/$2" p w
+  export BIONIC_GATE_DIR="$d/gate" BIONIC_VERB_LOG="$d/verbs.log" DOOR_SEEN="$d/door-seen"
+  p="$(_rh_prev "$2")"
+  if [ -n "$p" ]; then
+    w="$(world_get "rh-$p" rh_world "$p")" && rh_world_relocate "$w/$p" "$d" && rm -rf "$w" "$w.log" || return 1
+  fi
+  mkdir -p "$d" && rehearse "$2" "$d" ${p:+--from} > "$d/plan.tmp" && mv "$d/plan.tmp" "$d/plan"
+}
+
+# rh_world_relocate <old> <new> -> door_relocate, then the keys a rehearsal adds moved too: the transcript folder named
+# for its project's path, and the gate's cost records named for its repository's.
+rh_world_relocate() {
+  door_relocate "$1" "$2" && (
+    o="$(cd "$1" && pwd -P)" && n="$(cd "$2" && pwd -P)" && . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/loader.sh" \
+      && bionic_need detect.sh project_slug && bionic_need gate.sh _gate_project || exit 1
+    find "$n" -name .git -type d -prune | while IFS= read -r g; do
+      t="${g%/.git}"; so="$(project_slug "$o${t#"$n"}")" && sn="$(project_slug "$t")" && ko="$(_gate_project "$o${t#"$n"}")" \
+        && kn="$(_gate_project "$t")" || exit 1
+      find "$n" -type d -path "*/projects/$so" -prune | while IFS= read -r p; do mv "$p" "${p%/*}/$sn" || exit 1; done || exit 1
+      { LC_ALL=C /usr/bin/grep -rlF --exclude-dir=.git -- "$so" "$n" 2>/dev/null || :; } | while IFS= read -r f; do
+        WO="$so" WN="$sn" LC_ALL=C perl -0777 -pi -e 's/\Q$ENV{WO}\E/$ENV{WN}/g' "$f" || exit 1
+      done || exit 1
+      find "$n" -type f -path "*/cost/$ko%*" | while IFS= read -r f; do mv "$f" "${f%/*}/$kn%${f##*/"$ko"%}" || exit 1; done
+    done
+  )
+}
+
+# rehearse <state> <dir> [--from]: with --from, <dir> holds the state before <state>, and the rehearsal goes on from it.
 rehearse() {
-  local state="${1:-}" dir="${2:-}" built rigor=double
+  local state="${1:-}" dir="${2:-}" from="${3:-}" built rigor=double DOOR_LIVE_ROW="${DOOR_LIVE_ROW:-}"
   rh_state_known "$state" || { echo "rehearse: no state '$state': delivered, failed-review, release-waiting, stop-rule, clean or single-verify" >&2; return 2; }
-  [ -n "$dir" ] || { echo "rehearse: name a directory" >&2; return 2; }
+  [ -n "$dir" ] && { [ -z "$from" ] || [ "$from" = --from ]; } || { echo "rehearse: name a directory, then --from or nothing" >&2; return 2; }
   mkdir -p "$dir" && dir="$(cd "$dir" && pwd -P)" || return 1
   RH_STATE="$state"; RH_LOG="$dir/rehearsal.log"; RH_DIR="$dir"
-  # A rehearsed landing asks the gate, and a suite's verdict never turns on what else the host is doing: the world is a
-  # quiet machine, planted through the readers' pins as the gate's own suites plant one, so only its own store and config
-  # (a share, a reserve) can make a rehearsed landing wait. Callers run rehearse in a subshell, so nothing leaks.
+  # A rehearsed landing asks the gate, so the world is a quiet machine planted through the readers' pins; callers run
+  # rehearse in a subshell so nothing leaks.
   export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
-  : > "$RH_LOG"; : > "$dir/plan-sums"; : > "$dir/seals"; mkdir -p "$dir/logs" || return 1
+  # The states a close can follow carry the close row from the start, so each continues from the one before it.
+  case "$state" in release-waiting|failed-review|delivered) DOOR_LIVE_ROW=1 ;; esac
+  if [ -n "$from" ]; then
+    RH_ROOT="$dir/project"; RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"; RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
+    RH_BASE="$(sed -n 's/^base-sha: //p' "$RH_PLAN" 2>/dev/null | head -1)"
+    [ -n "$(_rh_prev "$state")" ] && [ -n "$RH_BASE" ] && [ -s "$RH_LOG" ] \
+      || { echo "rehearse $state: $dir holds no state to go on from" >&2; return 1; }
+    export CLAUDE_CONFIG_DIR="$dir/config"
+    printf '# rehearse %s: goes on from a copy of %s\n' "$state" "$(_rh_prev "$state")" >> "$RH_LOG"
+    _rh_stage "$state" || return 1
+    printf '%s\n' "$RH_PLAN"
+    return 0
+  fi
+  : > "$RH_LOG"; : > "$dir/plan-sums"; : > "$dir/copies"; mkdir -p "$dir/logs" || return 1
   [ "$state" != single-verify ] || rigor=single
   built="$(door_project "$dir/project")" || { echo "rehearse $state: door_project failed under $dir" >&2; return 1; }
   RH_ROOT="${built% *}"; RH_BASE="${built##* }"
   RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"
   RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
-  # The plugin's context files and skills go beside its scripts, as an install lays them out: the poker reads the
-  # structure checks and the brief's scaffold from there. Excluded from the sandbox's git, so they never enter the range.
+  # The plugin's context files and skills go beside its scripts, excluded from the sandbox's git so they never enter the range.
   cp -R "$BIONIC_SCRIPTS_DIR/payload/context" "$RH_ROOT/payload/context" && cp -R "$BIONIC_SCRIPTS_DIR/skills" "$RH_ROOT/skills" \
     && printf 'payload/context/\nskills/\n' >> "$RH_ROOT/.git/info/exclude" \
     || { echo "rehearse $state: the plugin's context files and skills could not be laid beside its scripts" >&2; return 1; }
-  # A project's config is its person's words, so it is written by hand. The run that closes declares the project's
-  # real release check, the one door_project commits, since its close is judged by that check. The other states
-  # declare the name scan alone: no state short of the close turns on the rest of the check.
-  if [ "$state" = delivered ]; then
+  # A project's config is its person's words. The close and the states it follows are judged by the real release
+  # check; the other states declare the name scan alone.
+  if [ "$DOOR_LIVE_ROW" = 1 ]; then
     printf 'release-check: bash tests/lib/release-check.sh %s\n' "$RH_ROOT-names.list" > "$RH_ROOT/.bionic/config.yaml"
     _rh_hand prose "the project's .bionic/config.yaml, declaring its real release check, tests/lib/release-check.sh"
   else
@@ -761,33 +691,10 @@ rehearse() {
   printf '# the card read\n\nverdict: pass\n' > "$RH_REC/goal-shown.md" \
     && printf '# the asks checked\n\nverdict: fail\n' > "$RH_REC/goal-asks.md" || return 1
   _rh_hand record "the goal records record/wave-x/goal-shown.md (verdict: pass) and record/wave-x/goal-asks.md (verdict: fail)"
-  case "$state" in
-    clean)
-      _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 release-check.test.sh || return 1 ;;
-    single-verify)
-      _rh_verify || return 1 ;;
-    stop-rule)
-      _rh_build_ready || return 1
-      _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' || return 1 ;;
-    release-waiting)
-      _rh_release_card || return 1 ;;
-    failed-review|delivered)
-      _rh_release_card || return 1
-      _rh_reply "the user's reply to the card" || return 1
-      _rh_poker "enter Step 8" current 8 || return 1
-      _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail || return 1
-      # The integrate row's merge, as the pull request's merge lands it: main moves to the working head.
-      _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" || return 1
-      _rh_refused "close-out, refused on the failing review" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" \
-        bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run || return 1
-      if [ "$state" = delivered ]; then
-        _rh_replay "$dir" || return 1
-      fi ;;
-  esac
+  _rh_stages "$state" || return 1
   printf '%s\n' "$RH_PLAN"
 }
 
-# From the command line: the sandbox is kept, under a world of its own rooted at <dir>.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -uo pipefail
   rh_state_known "${1:-}" && [ -n "${2:-}" ] \
@@ -801,8 +708,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 fi
 
-# The run's working branch is shaped as its wave scale's branch cell asks (wave/<NN>-<slug>), which the close's census
-# reads its wave number from.
+# The working branch is shaped as the wave scale asks (wave/<NN>-<slug>), which the close's census reads.
 DOOR_BRANCH="wave/01-x"
 # shellcheck source=/dev/null
 . "${BIONIC_SCRIPTS_DIR}/tests/lib/door.sh" || return 1 2>/dev/null || exit 1

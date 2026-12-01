@@ -1,49 +1,16 @@
 #!/bin/bash
-# hooks/permission-answer.sh — THE CARRIER: bionic answers the platform's permission question
-# for an engaged run (epic-23 wave-25-never-paused, REQ-1, REQ-2, REQ-3, REQ-5, REQ-6, REQ-7;
-# spec D1, D8, D9, D10; ADR-042).
+# hooks/permission-answer.sh — on PermissionRequest (timeout 10), answers the platform's permission question for an
+# engaged session: ONE decision object, allow or deny with a message, from lib/grant.sh over the facts collected here
+# (grant.sh reads nothing itself). Unattended, the stock dialog would halt the asker.
 #
-# Registered exactly once, on PermissionRequest, timeout 10. The platform raises that event
-# when it would otherwise put a dialog in front of a human ("may I run this?"). With nobody
-# there the dialog halts the asker and everything waiting on it, so for a session that engaged
-# a run this hook answers instead: ONE decision object, allow or deny with a message, built
-# from the grant (payload/scripts/lib/grant.sh) over facts collected here.
-#
-# THE ORDER OF WORK, and why it is this order.
-#   1. Read the payload; load the library; `bionic_context`. Not engaged -> nothing printed,
-#      exit 0: the stock dialog shows. `permission-answers: false` in .bionic/config.yaml ->
-#      the same, with no log line (only the literal `false` turns it off). A tool that exists
-#      to collect human input (AskUserQuestion, ExitPlanMode) -> the same: a question for the
-#      human is never answered by bionic. A parsed question whose `permission_mode` is not
-#      exactly `bypassPermissions` or `auto` -> the same: the user's dialog shows (A-orch-40).
-#   2. From here the session is known to be engaged and the boundary on, and a trap is armed:
-#      any exit that has not printed a decision prints a DENY naming the failure.
-#   3. Facts: who asked (the payload's agent_id through this session's roster; none means
-#      the lead), its class (lead, unbound, writer, reader), its roots, and the main root.
-#   4. Effects: what the action writes, deletes and reads, from the command reader for Bash
-#      (resolved in one process, and none past PA_EFFECTS_MAX) and from the tool's own path
-#      for the file tools; anything else is unknown.
-#   5. grant_reserved over the spelling, then over the place (every path, typed and
-#      resolved), then grant_decide. One answer. One answer line. For a reserved denial, one
-#      gate line for the lead.
-#
-# THE FAIL DIRECTION DIFFERS FROM EVERY OTHER HOOK'S, ON PURPOSE (spec D8; the sanctioned
-# difference is recorded in tests/hook-adoption.test.sh). The fleet either steps aside
-# (exit 0, nothing) or refuses (exit 2) when it cannot work. Here stepping aside means the
-# stock dialog, which in an unattended run is the halt this hook exists to remove, and a
-# refusal by exit code is not a decision the platform reads from this event. So the
-# direction is split at the one fact that decides who may answer at all: BEFORE engagement is
-# established a failure is silent (jq missing, the loader failing, a session that cannot be
-# identified: bionic claims no authority it cannot establish; the loader's refusal exits 2,
-# which this event does not honour, so the dialog shows), and AFTER it every failure is
-# a denial that says what failed. Never an allow, never empty stdout.
-#
-# WHAT IT NEVER PRINTS: `updatedPermissions`, `updatedInput` or `interrupt`, on any path, and
-# never the payload's `permission_suggestions`. An answer changes no trust setting (REQ-5),
-# and a denial does not stop the asker (REQ-3): it reads the message and carries on.
-#
-# THE FREEZE (.claude/rules/hook-authoring.md). The decision is grant.sh's and reads nothing;
-# this file is the collector that hands it every fact, already resolved.
+# Silent (exit 0, the stock dialog shows) when: not engaged, `permission-answers: false` (only that literal), the tool
+# asks the human (AskUserQuestion, ExitPlanMode), or a parsed question's `permission_mode` is not exactly
+# `bypassPermissions` or `auto`. A failure before engagement is known is silent too: bionic claims no authority it
+# cannot establish, and the loader's exit 2 is not honoured on this event, so the dialog shows.
+# After that, a trap makes every exit an answer: a failure is a denial that names it, never an allow, never empty
+# stdout. This fail direction differs from every other hook's.
+# Never prints `updatedPermissions`, `updatedInput` or `interrupt`: an answer changes no trust setting, and a denial
+# does not stop the asker.
 #
 # [WALL: tests/permission-answer.test.sh]
 
@@ -53,12 +20,6 @@ command -v jq >/dev/null 2>&1 || exit 0
 
 BIONIC_INPUT=$(cat) || exit 0
 
-# ---------- the library ----------
-#
-# The stub below sources the one loader, whose stub and walk both live in
-# payload/scripts/lib/loader.sh. A library that will not load cannot say whether this session
-# is engaged, so the loader refuses with exit 2 and prints nothing on stdout: the platform
-# ignores exit 2 on a permission request and shows the person's dialog, never an allow.
 BIONIC_LIB_WANT="cmd-class.sh context.sh git-argv.sh grant.sh root.sh roots.sh roster.sh run.sh session.sh worktree.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
@@ -71,6 +32,7 @@ fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "permission-answer"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+bionic_engaged_raw || exit 0
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/root.sh"
 # shellcheck source=/dev/null
@@ -89,15 +51,13 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "permission-answer"; fi
 . "$BIONIC_LIB/git-argv.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/grant.sh"
-# The clock's one home, asked by name: no hook lists it among the libraries it wants.
 bionic_need time.sh _time_epoch
 
-# The run verdict is wanted: whether the lead is bound to an open run decides its class.
+# Whether the lead is bound to an open run decides its class.
 BIONIC_CONTEXT_WANT_RUN=1
 bionic_context 2>/dev/null || exit 0
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
-# THE SWITCH (D10). On unless the project says, literally, `permission-answers: false`.
 if [ "$(config_value "$BIONIC_ROOT" permission-answers true 2>/dev/null)" = "false" ]; then
   exit 0
 fi
@@ -110,8 +70,8 @@ _pa_field() {
   printf '%s' "$BIONIC_INPUT" | jq -r "$1 | if type == \"string\" then . else empty end" 2>/dev/null
 }
 
-# The question's head in ONE read: whether its mode is one bionic answers in, and its tool. A
-# payload that is not a JSON object yields nothing and stays unparsed (a fault, answered below).
+# One read: whether the mode is one bionic answers in, and the tool. A payload that is not a JSON object stays
+# unparsed, a fault answered after the trap.
 PA_PARSED=0
 PA_TOOL=""
 PA_MODE_OURS=""
@@ -124,30 +84,17 @@ if [ -n "$PA_Q0" ]; then
   PA_TOOL="${PA_Q0#*"$PA_TAB"}"
 fi
 
-# A question for the human is never answered by bionic (AC-1.4).
 case "$PA_TOOL" in
   AskUserQuestion|ExitPlanMode) exit 0 ;;
 esac
 
-# THE MODE (A-orch-40). bionic answers only where the user has told the platform not to ask: a
-# `permission_mode` of exactly `bypassPermissions` or exactly `auto`, compared case-exact in the
-# read above (a guard that says yes takes the value exactly as sent, A-orch-29). In default,
-# acceptEdits or plan mode, in a mode never seen, and with the field missing, empty or not a
-# string, it is silent, as for an unengaged session. Silence is the safe direction HERE, unlike
-# after the trap below: it hands the question back to the user's own dialog, in a mode where the
-# user chose to be asked, so no one waits on an answer bionic withheld. It reads the mode of a
-# question that PARSED: a payload that is not a JSON object tells it no mode, so it is not
-# silenced here and keeps the fault's denial below (A-orch-41). Before the trap: silence stays
-# silence.
+# Any other mode is one where the user chose to be asked: their dialog shows.
 if [ "$PA_PARSED" = 1 ] && [ "$PA_MODE_OURS" != true ]; then
   exit 0
 fi
 
-# _pa_clean <text> [<max chars>] -> the text cut to <max> (default 2000), then on one line
-# with no field separator: `|`, CR and LF become spaces. Used for every log and gate field.
-# THE CUT COMES FIRST, AND IT IS NOT AN OPTIMISATION: bash 3.2's `${v//x/y}` is quadratic in
-# the string's length, and on a 52 KB command the three replacements below ran past the 10 s
-# registration (measured, tests/hook-timeout.test.sh §3c) — a killed carrier answers nothing.
+# _pa_clean <text> [<max chars>] -> the text cut to <max> (default 2000), with `|`, CR and LF as spaces. The cut
+# comes first: bash 3.2's `${v//x/y}` is quadratic, and a long command would outlast the 10 s timeout.
 _pa_clean() {
   local v="${1-}"
   v="${v:0:${2:-2000}}"
@@ -157,8 +104,7 @@ _pa_clean() {
   printf '%s' "$v"
 }
 
-# _pa_emit <allow|deny> [<message>] — THE ONE PRINT. Exactly the two shapes the live check
-# measured as honoured; built with jq so the message is escaped. Nothing else is ever added.
+# _pa_emit <allow|deny> [<message>] — the one print, to fd 3 (the platform's stdout).
 _pa_emit() {
   local out
   out="$(grant_answer_json "$@")"
@@ -166,14 +112,14 @@ _pa_emit() {
   printf '%s\n' "$out" >&3 2>/dev/null || printf '%s\n' "$out"
 }
 
-# _pa_log <decision> <reason> — the answer line (D9), through lib/root.sh's appender:
+# _pa_log <decision> <reason> — the answer line, through lib/root.sh's appender:
 # `<ISO-UTC>|<sid>|<asker>|<tool>|<decision>|<reason>|<first 120 chars of the command or path>`.
 _pa_log() {
   log_answer "$BIONIC_ROOT" "$(iso_now)|$(_pa_clean "$BIONIC_SID")|$(_pa_clean "$PA_ASKER")|$(_pa_clean "${PA_TOOL:-unknown}")|$1|$(_pa_clean "$2")|$(_pa_clean "$PA_HEAD" 120)"
 }
 
-# _pa_finish <allow|deny-fix|deny-reserved> <reason> [<message>] — log, answer, exit 0. An
-# answer that cannot be put on the record is not an allow: no answer without a line.
+# _pa_finish <allow|deny-fix|deny-reserved> <reason> [<message>] — log, answer, exit 0. An allow that cannot be
+# logged becomes a denial.
 _pa_finish() {
   local d="$1" r="$2" m="${3-}"
   if ! _pa_log "$d" "$r" 2>/dev/null && [ "$d" = allow ]; then
@@ -192,8 +138,7 @@ _pa_fail() {
   _pa_finish deny-fix "$GRANT_FAIL_REASON" "$GRANT_FAIL_MESSAGE"
 }
 
-# The trap: an exit that printed no decision prints the failure's denial, and the hook still
-# exits 0 so the platform reads it.
+# An exit that printed no decision prints the failure's denial and still exits 0, so the platform reads it.
 _pa_on_exit() {
   local rc=$?
   [ "$PA_ANSWERED" = 1 ] && return 0
@@ -201,12 +146,8 @@ _pa_on_exit() {
   _pa_fail stopped "$rc" "$PA_STAGE"
 }
 
-# ---------- from here, every exit answers ----------
-#
-# The trap is armed only now, after every function it calls is defined: an exit between an
-# armed trap and an undefined handler would be the silence this hook exists to rule out.
-# The decision goes to the stdout the platform reads, kept on fd 3; everything else this
-# process might print on fd 1 goes nowhere, so the one object is the only thing it reads.
+# The trap is armed only after every function it calls is defined. Fd 1 goes nowhere, so the decision on fd 3 is the
+# only thing the platform reads.
 PA_ANSWERED=0
 PA_STAGE="starting"
 PA_ASKER="lead"
@@ -216,7 +157,6 @@ exec 3>&1 >/dev/null
 trap '_pa_on_exit' EXIT
 trap 'exit 143' TERM INT HUP
 
-# ---------- the question ----------
 PA_STAGE="reading the question"
 [ "$PA_PARSED" = 1 ] || _pa_fail not-object
 [ -n "$PA_TOOL" ] || _pa_fail no-tool
@@ -233,11 +173,8 @@ case "$PA_TOOL" in
 esac
 [ -n "$PA_AGENT" ] && PA_ASKER="agent $PA_AGENT"
 
-# ---------- who asked ----------
-#
-# The payload's agent_id, read through THIS session's roster (the session id in the payload
-# is the lead's for every asker, measured); no agent_id is the lead. A first occurrence of a
-# key wins, as every by-key reader of the roster takes it: lib/fields.sh's `line_field`.
+# Who asked: the payload's agent_id, read through this session's roster (the payload's session id is the lead's for
+# every asker); no agent_id is the lead.
 bionic_need fields.sh line_field_v
 
 PA_STAGE="finding who asked"
@@ -255,12 +192,10 @@ if [ -n "$PA_AGENT" ]; then
   PA_ROW="$(roster_row_for_id "$PA_ROSTER" "$PA_AGENT")" \
     || _pa_fail roster-no-row "$PA_AGENT"
   PA_NAME="$(line_field "$PA_ROW" name)"
-  # An agent dispatched without a name has a real row whose name= is empty: that is a reader
-  # (a tree is recorded for a name, and it has none), not a fault. It stays labelled by its id.
+  # A row with an empty name= is a reader, labelled by its id: a tree is recorded only for a name.
   [ -z "$PA_NAME" ] || PA_ASKER="$PA_NAME"
 fi
 
-# ---------- its class ----------
 PA_STAGE="deciding the class of the asker"
 PA_OWN=""
 PA_BOUND=0
@@ -282,11 +217,8 @@ else
   esac
 fi
 
-# ---------- its roots, as facts ----------
-#
-# Every root goes through grant_resolve before the grant sees it; one that does not resolve
-# is dropped (a grant only narrows). The main root is the exception: it only ever narrows, so
-# one that does not resolve is a failure rather than a missing fact.
+# Each root is resolved before the grant sees it; one that does not resolve is dropped (a grant only narrows). The
+# main root only ever narrows, so failing to resolve it is a failure.
 PA_STAGE="collecting the roots of the asker"
 PA_MAIN="$(grant_resolve "$BIONIC_ROOT")" \
   || _pa_fail main-root "$BIONIC_ROOT"
@@ -334,9 +266,7 @@ case "$PA_CLASS" in
     [ "$PA_BOUND" = 1 ] && _pa_root record "$(_pa_record_dir "$BIONIC_RUN_PLAN")"
     ;;
   reader)
-    # The record directory is handed as the fact the report is bounded by (the grant decides
-    # whether the report lies inside it or the scratch); a report that names a directory is
-    # not a file and is handed nothing (wave-25 T17, review S1).
+    # The record directory bounds the report; a report that names a directory is handed nothing.
     [ "$PA_BOUND" = 1 ] && _pa_root record "$(_pa_record_dir "$BIONIC_RUN_PLAN")"
     PA_REPORT="$(line_field "$PA_ROW" deliverable)"
     case "$PA_REPORT" in
@@ -351,34 +281,19 @@ esac
 grant_roots "$PA_CLASS" "${PA_FACTS[@]}" 2>/dev/null \
   || _pa_fail roots $?
 
-# ---------- what the action does ----------
-#
-# Bash: the command reader in its `reads` mode, so a pure reader's reads come back as R and
-# RR lines beside the W, D and ? lines, and every path is resolved in ONE process by
-# grant_resolve_lines (a device sink is passed through by its literal name: on Linux
-# /dev/stdout resolves into /proc). A path that cannot be resolved is passed on with its mark,
-# which the decision reads as outside every root. PAST PA_EFFECTS_MAX LINES NOTHING IS
-# RESOLVED: the answer is one `?` and a denial, because the platform kills this hook at its
-# 10 s registration and a killed hook leaves the stock dialog, the halt it exists to remove
-# (wave-25 review S3: 2000 operands took 18 s at one fork per path). The file tools: one W for
-# the tool's own path, resolved. Read: no effect. Any other tool: unknown.
-#
-# THE NUMBER, 200 lines. Measured at load 17 (T17, recorded in record/wave-25-never-paused/
-# T17-place-not-spelling.md): resolving, the reserved table and the decision took 0.8 s for
-# 200 effects and 2.2 s for 500, and 2.5 s for 200 effects that are each a symlink (one
-# readlink fork apiece). 200 keeps that worst case inside the 10 s registration with room for
-# a machine loaded several times harder; a command with more targets is denied with the fix
-# to put it in a script file.
+# What the action does. Bash: the command reader's `reads` mode (W, D, R, RR and ? lines), every path resolved in one
+# process (`grant_resolve_lines`); an unresolved path keeps its mark and reads as outside every root. Past
+# PA_EFFECTS_MAX lines nothing is resolved and the answer is a denial: resolving costs a fork a symlink, and a hook
+# killed at its 10 s timeout leaves the stock dialog. 200 symlinked effects take about 2.5 s under load. The file
+# tools: one W for the path, resolved. Read: no effect. Any other tool: unknown.
 PA_EFFECTS_MAX=200
 _pa_bytes() {  # <text> -> its length in bytes
   local LC_ALL=C
   printf '%s' "${#1}"
 }
 
-# _pa_more_than <lines> <n> — rc 0 when the text holds more than <n> lines. It reads at most
-# n+1 of them in this process, so a small question pays no fork for the count. Read, not cut
-# off the front by expansion: under bash 3.2 each `${v#*<newline>}` copies and rescans the
-# whole remainder, which on 2000 lines cost seconds (measured).
+# _pa_more_than <lines> <n> — rc 0 when the text holds more than <n> lines, reading at most n+1 with no fork. Not by
+# `${v#*<newline>}`, which bash 3.2 makes quadratic.
 _pa_more_than() {
   local line n=0
   while IFS= read -r line; do
@@ -422,7 +337,6 @@ case "$PA_TOOL" in
     fi
     ;;
   Read)
-    # A read has no effect; one that names no file is a question bionic cannot read.
     if [ -z "$PA_PATH" ]; then
       PA_EFFECTS="?${PA_TAB}the tool names no file${PA_TAB}$PA_TOOL"
     else
@@ -432,14 +346,9 @@ case "$PA_TOOL" in
   *) PA_EFFECTS="?${PA_TAB}bionic cannot read what this tool does${PA_TAB}$PA_TOOL" ;;
 esac
 
-# ---------- the verdict ----------
-#
-# The reserved table is asked about the PLACE as well as the spelling (wave-25 T17, review
-# B3): a file tool's path typed and resolved, and for Bash, after the command's own words,
-# every path line the reader printed, typed and resolved, with the home directory handed in
-# as a fact (a recursive read of it reaches every credential store). Either spelling matching
-# is the category. A command past PA_EFFECTS_MAX is denied whatever the table says, so its
-# lines are not read again here.
+# The reserved table is asked about the place as well as the spelling: a path typed and resolved, and for Bash every
+# path line the reader printed, with the home directory as a fact (a recursive read of it reaches every credential
+# store). Either matching is the category. Past PA_EFFECTS_MAX the command is denied anyway.
 PA_STAGE="checking the reserved table"
 PA_CAT=""
 if [ "$PA_BIG" = 0 ]; then
@@ -447,8 +356,7 @@ if [ "$PA_BIG" = 0 ]; then
     Bash)
       PA_CAT="$(grant_reserved Bash "$PA_CMD")" || _pa_fail reserved $?
       if [ -z "$PA_CAT" ] && [ "$PA_MANY" = 0 ] && [ -n "$PA_RAW" ]; then
-        # The home directory is the fact an RR line is judged against; resolved only when
-        # the reader printed one, so no other question pays for it.
+        # Home is resolved only when the reader printed an RR line.
         PA_HOME=""
         case "$PA_NL$PA_RAW" in
           *"${PA_NL}RR$PA_TAB"*)
@@ -472,7 +380,7 @@ PA_STAGE="deciding"
 PA_VERDICT="$(grant_decide "$PA_CLASS" "$GRANT_WRITE_ROOTS" "$GRANT_DELETE_ROOTS" "$PA_EFFECTS" "$PA_CAT" "$GRANT_MAIN_ROOT" 2>/dev/null)" \
   || _pa_fail decide $?
 
-# _pa_gate <category> — the gate request for the lead (D7): one line per distinct request
+# _pa_gate <category> — the gate request for the lead: one line per distinct request
 # (same asker, category and head), appended to .bionic/tmp/gate-<lead sid>.state. A symlink at
 # any level of that path is refused, never followed, as the roster files are.
 _pa_gate() {
@@ -495,7 +403,6 @@ PA_KIND="${PA_VERDICT%%"$PA_TAB"*}"
 PA_REST="${PA_VERDICT#*"$PA_TAB"}"
 case "$PA_KIND" in
   allow)
-    # A read is no effect: only a W or D line makes this an allow of effects.
     case "$PA_NL$PA_EFFECTS" in
       *"${PA_NL}W$PA_TAB"*|*"${PA_NL}D$PA_TAB"*) _pa_finish allow "every effect is inside the workspace" ;;
       *) _pa_finish allow "no effect: nothing is written or deleted" ;;

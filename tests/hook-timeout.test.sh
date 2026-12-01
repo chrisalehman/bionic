@@ -1,81 +1,22 @@
 #!/bin/bash
-# tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT,
-# asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
-#
-# WHAT IT OWNS. A hook killed by its own `timeout: 10` in hooks.json fails open, and the hooks
-# that were killed had a cost that grew faster than their input. This suite drives each input
-# below through the real hook TWICE, at a small size and at a large one of the same shape, and
-# counts the shell commands the hook executes on each (THE TRACER, below). The two
-# counts must be EQUAL. A hook that walks its input in shell steps — a loop over characters,
-# lines or segments — executes more commands on the larger input and fails here on any machine,
-# at any load. Nothing in this suite reads a clock: a row passes or fails by its count and its
-# verdict, never by elapsed time (it used to gate 2 s of wall-clock per input, and was the one
-# suite in the tree allowed to).
-#
-# THE BLIND SPOT, NAMED. One shell operation whose cost grows with its operand is ONE traced
-# command at any size: bash 3.2's `${v//pat/}` and `${v/pat/r}` (about matches × length), a
-# `${s:i:1}` that walks a UTF-8 string from its start, an append that copies the whole string,
-# or one awk that is quadratic inside. A count cannot see any of them, and this suite does not
-# claim to.
-#
-# THE INPUTS ARE SHAPED, NOT JUST SIZED (research-R2): quote density, match offset and
-# multibyte length are what made the old costs grow. Small / large:
-#   a1  governing-skill  Edit of a 64 KB / 200 KB plan, old_string at 12% of it (~8000 small)
-#   a2  governing-skill  the same plans, old_string at 91% (~60000 small)
-#   b2  bash-walls       a 64 KB / 200 KB python heredoc ending in `git commit`, from a read-only agent
-#   c   bash-walls       a 7.7 K / 200 KB quote-dense command ending in `g'i't commit`
-#   d   bash-walls       a 3-segment `&&` chain whose first segment is 8 K / 66 K em dashes
-#   e   bash-walls       a 52 KB / 200 KB single-quoted `python3 -c` body of short lines (T22)
-#   f   bash-walls       the same body double-quoted, then a newline and `make`
-#   g   bash-walls       a 64 KB / 200 KB single-quoted `python3 -c` body, `memory` in the cwd (T28)
-#   b3  bash-walls       b2's heredoc behind `cd sub && `, committing
-#   b4  bash-walls       b2's heredoc behind `cd <absolute repo> && `, committing
-#   k   bash-walls       52 KB / 200 KB of short `"\""` runs, then make
-# Every row runs under `/bin/bash` (3.2 on macOS, the interpreter ADR-001 pins) AND under the
-# newest bash on PATH.
-#
-# EACH ROW ALSO WITNESSES THE PATH IT COUNTS, at both sizes. A hook that left early would count
-# the same at both sizes for the wrong reason, so every row asserts the verdict that can only
-# come from the far side of its hot path: the post-edit Tasks fault for a1/a2, the read-only
-# arm for b2, the evidence gate for c (which the screen reaches
-# only through its strip — `git` is not in c's text), the chain deny for d2 and silence for d
-# (the long segment ends in a redirect).
-#
-# THE TRACER is a BASH_ENV prelude, sourced by every bash the hook starts, that points xtrace
-# at a private fd with a marker in PS4, so the count covers the whole process tree's shell
-# commands, builtins included. The fd is 87 (hooks use 9). A bash that knows BASH_XTRACEFD
-# (4.1 on) traces to that fd and nothing else moves; 3.2 does not, so it gets a DEBUG trap,
-# which re-points fd 2 at the trace before each command so a hook's own
-# `2>/dev/null` cannot hide what it runs. And the markers are counted as BYTES (`LC_ALL=C`):
-# concurrent pipeline stages share the fd, a long line can land in pieces, and a UTF-8 grep
-# skipped a marker that followed half an em dash (measured: 1191 or 1193 on one input, by run;
-# 144 of 144 runs identical counted as bytes, six at a time).
-#
-# THE MUTATION CONTROL (§3) proves the equality can fail: a copy of bash-walls.sh and of the
-# governing-skill hook, each with one loop over its input planted after the read, counts more
-# on the large input of the same pair; and the base hot lines that walked in shell steps (d and
-# e at 7223b594, b4 at ac258929), copied verbatim, count more on a larger input while the
-# shipped hook counts the same on that pair.
-#
-# FIXTURE FIDELITY (declared, per .claude/rules/test-harness.md, "Fixture fidelity"):
-#   * the engaged project, the payload envelopes and the run at Step 5 owing its regression — the
-#     shapes tests/bash-walls.test.sh pins.
-#   * the input shapes — research-R2 §3–§4 measured each class on real commands: a plan Edit
-#     near the end of a 64 KB file, a python heredoc rewriting a plan through `s.replace`, a
-#     7,715-character command holding 1,618 single quotes, a ≥3-segment chain with one 8 K
-#     segment in UTF-8. The bytes here are SYNTHESIZED to those measurements, not copied, and
-#     the large inputs are the same generators run further.
-#   * what each row does NOT pin: the cost of one operation (THE BLIND SPOT above).
-#   * the kept folds' state. The evidence gate keeps its folds under TMPDIR, in directories every
-#     process of the user shares and sweeps, so a hit or a miss there would follow whoever else ran
-#     between the untraced run and the traced one. Each hook gets a TMPDIR of this sandbox's own,
-#     as it gets HOME: the untraced run warms the folds and the traced run reads them.
-#
-# ANTI-VACUITY (per .claude/rules/test-harness.md, "Anti-vacuity"): the hooks must exist and
-# parse or the suite refuses to run; every fixture's size, offset and quote count is asserted
-# before any row reads a count; every count is asserted non-zero beside the equality; every
-# row asserts its witness verdict at both sizes; and §3 is the mutation control.
-#
+# tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
+# A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
+# the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE and §TURN-END read a clock: a wall
+# slowed past its own deadline refuses before the platform's limit, and a turn end refused for time is refused once.
+# Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
+# whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
+# Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
+# 64 KB / 200 KB plan; b2-b4, c, d, e, f, g, k bash-walls commands (heredoc, quote-dense, `&&` chain, `python3 -c`).
+# Every row runs under /bin/bash (3.2) and the newest bash on PATH, and asserts the verdict only the far side of its
+# hot path gives, so an early exit cannot count equal for the wrong reason.
+# THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so it gets a
+# DEBUG trap that re-points fd 2 before each command. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
+# the fd and a UTF-8 grep skipped a marker after half an em dash.
+# §3 is the mutation control: copies of the hooks with a loop over the input planted count more on the large input, and
+# the base hot lines that walked in shell steps, copied verbatim, do too, while the shipped hook counts the same.
+# Fixture: the engaged project and envelopes are the shapes tests/bash-walls.test.sh pins; each hook gets its own
+# TMPDIR so the kept evidence folds cannot follow another run. Every fixture size is asserted before a count is read.
 # Usage: bash tests/hook-timeout.test.sh
 
 set -uo pipefail
@@ -90,11 +31,6 @@ GS_HOOK="${BIONIC_GOVERNING_SKILL_UNDER_TEST:-${BIONIC_HOOKS_DIR}/canonical-sdlc
 
 command -v jq >/dev/null 2>&1      || { echo "hook-timeout: jq absent — suite cannot run"; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "hook-timeout: python3 absent — suite cannot run"; exit 1; }
-for _h in "$WALLS_HOOK" "$GS_HOOK"; do
-  [ -f "$_h" ] || { echo "hook-timeout: no hook at $_h — suite refuses to run"; exit 1; }
-  /bin/bash -n "$_h" || { echo "hook-timeout: $_h does not parse — suite refuses to run"; exit 1; }
-done
-
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/hook-timeout-test.XXXXXX")" && pwd -P)"
 cleanup() { rm -rf "$SANDBOX"; }
 trap cleanup EXIT
@@ -105,9 +41,21 @@ FAKE_HOME="$SANDBOX/home"
 HT_TMP="$SANDBOX/tmp"
 mkdir -p "$FAKE_HOME" "$SANDBOX/in" "$HT_TMP"
 
-# the shells
+# The count rows measure commands, not time: unless a hook under test is named, they run a copy of the payload whose
+# table (scripts/lib/ceilings.sh) gives both walls a limit no input here reaches, so a loaded machine cannot cut a large
+# input off at the wall's own deadline. §DEADLINE and §TURN-END drive the shipped hooks.
+HT_PLUG="$SANDBOX/plug"
+if [ -z "${BIONIC_BASH_WALLS_UNDER_TEST:-}${BIONIC_GOVERNING_SKILL_UNDER_TEST:-}" ]; then
+  mkdir -p "$HT_PLUG" && cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$HT_PLUG/" 2>/dev/null
+  sed -i.bak -e '/^SC_LIMIT=/s/wall=[0-9]*/wall=900/' -e '/^SC_LIMIT=/s/guard=[0-9]*/guard=900/' "$HT_PLUG/scripts/lib/ceilings.sh"
+  WALLS_HOOK="$HT_PLUG/hooks/bash-walls.sh"; GS_HOOK="$HT_PLUG/hooks/canonical-sdlc-governing-skill.sh"
+fi
+for _h in "$WALLS_HOOK" "$GS_HOOK"; do
+  [ -f "$_h" ] || { echo "hook-timeout: no hook at $_h — suite refuses to run"; exit 1; }
+  /bin/bash -n "$_h" || { echo "hook-timeout: $_h does not parse — suite refuses to run"; exit 1; }
+done
 
-# ht_newest_bash — the highest-versioned bash among every `bash` on PATH.
+
 ht_newest_bash() {
   local best="" bestv=-1 cand v
   while IFS= read -r cand; do
@@ -130,11 +78,7 @@ fi
 OLD_IS_32=0
 case "$(ht_version /bin/bash)" in 3.*) OLD_IS_32=1 ;; esac
 
-# the runner and the counter
 
-# The prelude every traced bash sources before its first line (see THE TRACER above). A bash
-# that knows BASH_XTRACEFD (4.1 on) traces to fd 87 whatever its fd 2 is; 3.2 does not, so it
-# gets a DEBUG trap, which re-points fd 2 at the trace before each command.
 HT_PRELUDE="$SANDBOX/xtrace-prelude.sh"
 cat > "$HT_PRELUDE" <<'PRELUDE'
 exec 87>>"$HT_TRACE_OUT"
@@ -158,8 +102,7 @@ ht_run() {
   HT_RC=$?
   HT_OUT=$(cat "$SANDBOX/.out" 2>/dev/null); HT_ERR=$(cat "$SANDBOX/.err" 2>/dev/null)
 }
-# ht_count <shell> <script> <stdin-file> <cwd> — one traced run: HT_N (commands executed),
-# HT_RC, HT_OUT (stdout; stderr goes to the trace with the xtrace).
+# ht_count <shell> <script> <stdin-file> <cwd> — one traced run: HT_N (commands executed), HT_RC, HT_OUT.
 ht_count() {
   local tr="$SANDBOX/.trace"
   : > "$tr"
@@ -177,7 +120,6 @@ ht_bytes() {  # <payload> -> the bytes of its command, or of the file an Edit na
   if [ -n "$c" ]; then printf '%s' "$c" | wc -c | tr -d ' '; else wc -c < "$(jq -r '.tool_input.file_path' "$1")" | tr -d ' '; fi
 }
 
-# the fixtures
 
 mk_repo() {  # <name> -> an engaged git repo on a feature branch
   local repo="$SANDBOX/$1"
@@ -195,26 +137,23 @@ mk_repo() {  # <name> -> an engaged git repo on a feature branch
 
 setup_section "the repos and the inputs"
 
+[ ! -d "$HT_PLUG" ] || expect_eq "the count rows' copy holds both walls 897 s past their start (the copy's table proved)" "897 897" \
+  "$(/bin/bash -c '. "$1" && sc_deadline wall && printf "%s " "$SC_S" && sc_deadline guard && printf "%s" "$SC_S"' _ "$HT_PLUG/scripts/lib/ceilings.sh")"
+
 R_GS="$(mk_repo gs)"
 R_AGENT="$(mk_repo agent)"; : > "$R_AGENT/.bionic/tmp/roster-$SID.state"
 R_COMMIT="$(mk_repo commit)"
 R_CHAIN="$(mk_repo chain)"
-# g's repo: its path holds `memory`, which is what sends every command in it through
-# cmd_write_targets (hooks/bash-walls.sh, the memory-store screen). The store is under the fake
-# home, and BIONIC_CLAUDE_HOME names it for g's rows only, so the runner's own config dir
-# cannot move the root.
+# g's repo path holds `memory`, which sends every command through cmd_write_targets; BIONIC_CLAUDE_HOME names the store.
 R_MEM="$(mk_repo memory)"
 mkdir -p "$FAKE_HOME/.claude/projects/-x/memory"
 
-# The evidence gate refuses any commit under a bound run at Step 5 whose log holds no regression proof — c's witness.
+# The evidence gate refuses a commit at Step 5 whose log holds no regression proof: c's witness.
 bound_marker "$R_COMMIT" "$SID" "$(plan_fixture --current 5 "$R_COMMIT/.bionic/docs/plans/epic-01-demo/wave-01-c.plan.md" wave)"
 
 GS_PLAN="$R_GS/.bionic/docs/plans/epic-01-demo/big.plan.md"
 GS_PLAN_L="$R_GS/.bionic/docs/plans/epic-01-demo/bigger.plan.md"
 
-# Every input is generated here, byte for byte, so the sizes and offsets below are facts of
-# this run rather than claims about a file somewhere else. `<id>.json` is the small input,
-# `<id>-l.json` the large one of the same shape, and §3's reduced pairs are `<id>-r…`.
 python3 - "$SANDBOX/in" "$GS_PLAN" "$GS_PLAN_L" "$SID" "$ACTOR" "$R_GS" "$R_AGENT" "$R_COMMIT" "$R_CHAIN" "$R_MEM" <<'PY'
 import json, sys
 d, plan_s, plan_l, sid, actor, r_gs, r_agent, r_commit, r_chain, r_mem = sys.argv[1:11]
@@ -426,12 +365,9 @@ for _m in "" -l; do
 done
 expect_contains "fixture: …and g's cwd does" "memory" "$(jq -r .cwd "$SANDBOX/in/g.json")"
 
-# the rows
 
-# pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>
-# Runs the script untraced at both sizes for its exit and its witness, then traced at both for
-# the count, and asserts the two counts equal. A witness of SILENT asserts an empty stdout: the
-# verdict is "nothing to say". PAIR_NS / PAIR_NL hold the two counts for §3's controls.
+# pair <label> <shell> <script> <cwd> <small stdin> <large stdin> <want rc> <witness> <chan>: counts at both sizes,
+# asserts equal; a witness of SILENT asserts empty stdout. PAIR_NS / PAIR_NL hold the counts for §3.
 PAIR_NS=""; PAIR_NL=""
 pair() {
   local label="$1" sh="$2" script="$3" cwd="$4" small="$5" large="$6" want_rc="$7" witness="$8" chan="$9"
@@ -473,43 +409,31 @@ row a2 "$GS_HOOK" "$R_GS" 2 "kind bogus" err
 section "2 — bash-walls: the heredoc, the quote-dense command, the long chain segment"
 row b2 "$WALLS_HOOK" "$R_AGENT"  2 "a read-only role never commits" err
 row c  "$WALLS_HOOK" "$R_COMMIT" 2 "a fact this step owes is missing" err
-# d: the chain tier-2 nudge that used to witness this row is retired, so a
-# chain with no tier-1 segment answers with silence. Silence alone would read the same if the
-# hook had left early, so d2 runs the same long first segment with a build segment behind it:
-# its deny (class=chain) can only come from a walk that got past the long segment and read the
-# segments after it. d is the input being counted; d2 is the proof the count covers the walk.
+# d is the input counted (silence); d2 adds a build segment behind the long one, so its deny proves the walk got past it.
 row d  "$WALLS_HOOK" "$R_CHAIN"  0 SILENT out
 row d2 "$WALLS_HOOK" "$R_CHAIN"  0 "chain-class command" out
 
 section "2b — bash-walls: a quoted python3 -c body the classifier reads whole (T22)"
-# e is the input being counted: class none, so silence. e2 and f put `make` on the line after
-# the body, and their build deny can only come from a reading that walked past it.
+# e is counted (silence); e2 and f put `make` after the body, so their deny proves the reading walked past it.
 row e  "$WALLS_HOOK" "$R_CHAIN"  0 SILENT out
 row e2 "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
 row f  "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
 row k  "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
 
 section "2c — bash-walls: a leading cd before the heredoc, and a body read for its writes (T28)"
-# b3 and b4 are b behind a `cd`. Their refusal of what Step 5 owes is the evidence gate judging the
-# commit, which it does only after reading where the `cd` went.
+# b3 and b4 are b behind a `cd`; the refusal is the evidence gate judging the commit after reading where the `cd` went.
 row b3 "$WALLS_HOOK" "$R_COMMIT" 2 "a fact this step owes is missing" err
 row b4 "$WALLS_HOOK" "$R_COMMIT" 2 "a fact this step owes is missing" err
-# g is the input being counted: it writes out.md in the repo, so silence. g2 writes the store
-# after the same body, and its refusal is the proof that g's count covers the whole read.
+# g is counted (it writes out.md, silence); g2 writes the store after the same body, so its refusal proves the whole read.
 export BIONIC_CLAUDE_HOME="$FAKE_HOME/.claude"
 row g  "$WALLS_HOOK" "$R_MEM"    0 SILENT out
 row g2 "$WALLS_HOOK" "$R_MEM"    2 "this writes the memory store" err
 unset BIONIC_CLAUDE_HOME
 
 section "3c — permission-answer: a 16 KB and a 64 KB question answered in as many commands (wave-25 T4, D1)"
-# The carrier is registered on PermissionRequest at timeout 10, and the platform kills a hook at
-# its registration: a carrier killed mid-read answers nothing and the dialog waits, the halt it
-# exists to remove. So it is counted whole, under /bin/bash 3.2, on e's python3 -c body with a
-# push on the next line — the command reader walks the body and the reserved table reads every
-# segment, the two costs T2 and T3 measured. The large question is the largest the carrier
-# reads at all: past 65 536 bytes it denies unread, a different path, so 200 KB cannot be its
-# pair. The witness is the reserved denial, which only a reading that got past the body can
-# give; a small question beside it is the baseline.
+# The carrier is registered at timeout 10 and a hook killed mid-read answers nothing, so it is counted whole under 3.2 on
+# e's body with a push on the next line. The large question is the largest it reads (past 65 536 bytes it denies
+# unread, a different path); the witness is the reserved denial.
 PA_HOOK="${BIONIC_HOOKS_DIR}/permission-answer.sh"
 jq '.tool_input.command = "touch out.txt"' "$SANDBOX/in/pa.json" > "$SANDBOX/in/pa-small.json"
 expect_true "fixture: the carrier's small question is at least 16 000 bytes" test "$(meta pa)" -ge 16000
@@ -532,5 +456,84 @@ done
 echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)): $PA_NS commands at $(meta pa) bytes, $PA_NL at $(meta pa-l)"
 expect_true "permission-answer [/bin/bash]: the tracer counted the carrier (${PA_NS:-0} commands)" test "${PA_NS:-0}" -gt 0
 expect_eq "permission-answer [/bin/bash]: the carrier answers in as many commands at 64 KB as at 16 KB" "$PA_NS" "$PA_NL"
+
+section "DEADLINE — a wall slowed past its own deadline refuses before the platform's limit and says to run again"
+# fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh, hooks/canonical-sdlc-governing-skill.sh or
+# hooks/stop.sh, so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when
+# judged in time, so DL-1's refusal proves nothing (DL-0).
+# The slow seam is an awk first on PATH that waits 0.25 s a call: every wall reads with awk after it arms.
+HT_SLOW="$SANDBOX/slow"; mkdir -p "$HT_SLOW"
+printf '#!/bin/bash\nsleep 0.25\nexec %s "$@"\n' "$(command -v awk)" > "$HT_SLOW/awk"; chmod +x "$HT_SLOW/awk"
+HT_SECS=""
+ht_late() {  # <hook> <stdin-file> <cwd> [slow] -> HT_RC, HT_ERR, HT_SECS; slow runs it under the seam with a 1 s deadline
+  local t0; t0=$(date +%s)
+  if [ -n "${4:-}" ]; then PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
+  HT_SECS=$(( $(date +%s) - t0 ))
+}
+ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
+R_DLW="$(mk_repo dl-wall)"; R_DLG="$(mk_repo dl-guard)"; R_DLS="$(mk_repo dl-stop)"
+bound_marker "$R_DLS" "$SID" "$(plan_fixture --current 5 "$R_DLS/.bionic/docs/plans/epic-01-demo/wave-01-s.plan.md" wave)"
+DL_PLAN_SRC="$(plan_fixture --current 3 "$SANDBOX/dl-plan/plans/epic-01-demo/wave-02-g.plan.md" task)"
+jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
+  tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
+jq -nc --arg s "$SID" --arg d "$R_DLG" --rawfile c "$DL_PLAN_SRC" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",
+  tool_name:"Write",tool_input:{file_path:"\($d)/.bionic/docs/plans/epic-01-demo/wave-02-g.plan.md",content:$c}}' > "$SANDBOX/in/dl-guard.json"
+jq -nc --arg s "$SID" --arg d "$R_DLS" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/dl-stop.json"
+while read -r dl_key dl_hook dl_repo; do
+  ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo"
+  expect_eq "DL-0 $dl_hook, judged in time: the call passes" "0" "$HT_RC"
+  [ "$HT_RC" = 0 ] || echo "DL-0 $dl_hook said: $(printf '%.300s' "$HT_ERR")"
+  ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo" slow
+  expect_eq "DL-1 $dl_hook, slowed past its 1 s deadline: refused" "2" "$HT_RC"
+  expect_contains "DL-1 …it says it ran out of time" "ran out of time" "$HT_ERR"
+  expect_contains "DL-1 …and to do it again" "again" "$HT_ERR"
+  DL_LIMIT="$(ht_limit "$dl_hook")"
+  expect_true "DL-1 …inside the ${DL_LIMIT:-?} s the platform allows it (took ${HT_SECS} s)" test "$HT_SECS" -lt "${DL_LIMIT:-0}"
+  rm -f "$dl_repo"/.bionic/tmp/stop-late-*
+done <<EOF
+wall bash-walls.sh $R_DLW
+guard canonical-sdlc-governing-skill.sh $R_DLG
+stop stop.sh $R_DLS
+EOF
+# fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is refused (DL-2);
+# the arm skips any id that starts like the close's, so a near form is not cut (DL-3). DL-1 is the host-shaped twin.
+for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
+  jq -c --arg i "$dl_id" '.session_id = $i' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-close.json"
+  ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-close.json" "$R_DLW" slow
+  case "$dl_id" in
+    *x) expect_eq "DL-3 an id near the close's form ($dl_id), slowed: refused, as a host call" "2" "$HT_RC" ;;
+    *) expect_eq "DL-2 the close's own ask ($dl_id), slowed past its 1 s deadline: no host cuts it, judged in full" "0" "$HT_RC" ;;
+  esac
+done
+# fails-when: the arm trusts a sc_deadline the environment exported instead of the table's file, so the deadline is the
+# function's 1 s, not the table's 11 s lowered to 2 (DL-4).
+DL_EX="$(sc_deadline() { SC_S=1; }; export -f sc_deadline
+  PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=2 ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW"
+  printf '%s|%s' "$HT_RC" "$HT_ERR")"
+expect_eq "DL-4 a sc_deadline the environment exports is not read: the slowed wall is refused" "2|" "${DL_EX%%|*}|"
+expect_contains "DL-4 …at the table's deadline, lowered to 2 s, not the function's 1 s" "this command 2 s after" "$DL_EX"
+
+section "TURN-END — a turn end refused for time alone is refused once, then admitted unjudged with a hand line"
+# fails-when: the count's reset after the admit is removed, so the third slow stop is admitted (TE-3); the admit arm is
+# removed, so every slow stop is refused and the turn never ends (TE-2); a stop judged in time leaves the count, so the
+# next slow one is admitted unrefused (TE-5).
+R_TE="$(mk_repo turn-end)"
+bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md" wave)"
+jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
+te_hands() { /usr/bin/grep -rh 'ev=hand|what=turn-end-unjudged' "$R_TE/.bionic" 2>/dev/null | /usr/bin/grep -c .; }
+te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
+te_stop slow
+expect_eq "TE-1 the first slow turn end is refused for time" "2 1" "$HT_RC $(printf '%s' "$HT_ERR" | /usr/bin/grep -c 'ran out of time')"
+expect_eq "TE-1 …and no hand line is written" "0" "$(te_hands)"
+te_stop slow
+expect_eq "TE-2 the second slow turn end in a row is admitted" "0" "$HT_RC"
+expect_eq "TE-2 …with one hand line that says it went unjudged" "1" "$(te_hands)"
+te_stop slow
+expect_eq "TE-3 the count starts again: the third is refused" "2" "$HT_RC"
+te_stop
+expect_eq "TE-4 a turn end judged in time passes" "0" "$HT_RC"
+te_stop slow
+expect_eq "TE-5 …and resets the count, so the next slow one is refused, not admitted" "2" "$HT_RC"
+expect_eq "TE-5 …with still one hand line" "1" "$(te_hands)"
 
 finish

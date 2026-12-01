@@ -1,48 +1,24 @@
 #!/bin/bash
-# payload/scripts/lib/brief.sh — A DISPATCH'S CONTRACT, AS ONE READER READS IT
+# payload/scripts/lib/brief.sh — a dispatch's contract, as one reader reads it: the roster value
+# filter (`sanitize`), the contract's label lines (`brief_contract`, `brief_field`), and the brief
+# file a dispatch names (`brief_sum`, `brief_mark`, `brief_named`, `brief_file_read`). A label is
+# read only at the start of its own line, in a rendered brief or a prompt; a label in prose is prose.
 #
-# WHAT IT OWNS. The value filter every roster field passes (`sanitize`), the one reader of a brief's
-# contract lines (`brief_contract`), the bound each field is stored at (`brief_field`), and the brief
-# file a dispatch names: its sum, its render mark and its check (`brief_sum`, `brief_mark`,
-# `brief_named`, `brief_file_read`).
-#
-# THE CONTRACT IS LINES, NOT PROSE. A dispatch that binds a plan row is handed the file the brief verb
-# rendered for it, and its contract is that file's label lines, written by the verb in one shape. A
-# dispatch that binds no row (a researcher, a test-runner, a prototype) writes the same lines in its
-# prompt, and the same reader reads them there. A label is read only at the start of a line of its own,
-# its value is the rest of that line, and nothing is guessed out of a sentence: a label inside prose is
-# prose.
-#
-# THE INTERFACE.
-#
-#   brief_contract <text>       -> `kind=value` lines, the kinds the roster row and the wall read
-#   brief_field <lines> <kind>  -> one kind's value, bounded as the roster row stores it
-#   brief_sum, brief_mark, brief_named, brief_file_read  -> the brief file, below
-#
-# BASH 3.2. SOURCED, NEVER EXECUTED, AND SILENT AT SOURCE TIME.
+# BASH 3.2. Sourced, never executed, and silent at source time.
 #
 # [WALL: tests/brief-file.test.sh]
-# [WALL: tests/dispatch-preflight.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-# THE ONE RUN RULE ON BOTH SIDES OF THE ROW: a declared run is stored through `cmdnorm_run`, the rule the
-# writer-side budget arm builds its claim with, so the two compare one spelling. THE ONE SUITE-NAME GRAMMAR:
-# a `Lands-on:` entry is named by suite.sh's `suite_name`, the function line.sh reads a roster's `lands_on=`
-# with. Each is guarded on a function the same file defines beside that variable, so a caller that has sourced
-# the file already pays nothing.
+# A declared run is stored through `cmdnorm_run` and a `Lands-on:` suite named by `suite_name`, the
+# rules the readers compare with.
 bionic_need cmd-class.sh _cmd_class_awk
 bionic_need suite.sh bionic_suite_start
 bionic_need fields.sh line_field_clean
 
-# Values are pipe-delimited on one line, so a field carrying a newline or a `|` would forge a row. Never a
-# refusal: the ledger normalizes and records. The third argument is the field name: `files=`,
-# `suites_allowed=` and `re_executes=` are list-valued and never cut, since a cut silently narrows a budget;
-# every other field is prose or one path and keeps its cap. `re_executes=` keeps its `|`, which the row
-# writer (`roster_row`, lib/roster.sh) escapes for that field alone, because a declared run is read back and
-# compared to what an agent typed.
-# Every field but `re_executes=` is lib/fields.sh's `line_field_clean`; that one keeps its own fold, since it
-# keeps the `|`.
+# sanitize: one line with no `|`, so no field forges a row; never a
+# refusal. `files=` and `suites_allowed=` are never cut, since a cut narrows a budget; `re_executes=`
+# is never cut and keeps its `|`, which roster_row escapes, as a declared run is compared as typed.
 sanitize() {  # <value> <max-chars> [<field name>]
   case "${3:-}" in
     re_executes)
@@ -52,24 +28,23 @@ sanitize() {  # <value> <max-chars> [<field name>]
   esac
 }
 
-# brief_contract <text> -> one `kind=value` line per contract label the text carries, absent kinds omitted.
-# THE LABELS, each read once, its first line winning; matched without regard to case, at the start of a line
-# outside a ``` fence, after any indent and one list mark:
-#   Expected artifact(s)  deliverable   one path (a `/` in it, or an extension), its first word
-#   Expected duration     duration      the value to its first full stop, comma or bracket
-#   Progress artifact     progress      one path, its first word
-#   Cadence               cadence       the value to its first full stop, comma or bracket
+# brief_contract <text> -> one `kind=value` line per label the text carries, the first line winning;
+# matched case-blind at a line's start outside a ``` fence, after an indent and one list mark:
+#   Expected artifact(s)  deliverable   one path, its first word
+#   Expected duration     duration      to its first full stop, comma or bracket
+#   Progress artifact     progress      one path
+#   Cadence               cadence       to its first full stop, comma or bracket
 #   Subprocess claim      claims        the backticked run, else the text before a comma or an arrow
-#   Done marker           done          one path, its first word
+#   Done marker           done          one path
 #   Deliverable-waiver    waiver        the whole value
-#   Files                 files         comma-separated paths; a rendered `<path>  # (pinned by …)` line below adds one
-#   Suites                suites        suite file names (a path-qualified run.sh among them), space-joined, or `none`
-#   Re-executes           re_executes   each backticked run, through the one run rule (lib/cmd-class.sh)
-#   Questions             questions     evidence, adversarial, structure, in that order, comma-joined
-#   Lands-on              lands_on      suites as lib/suite.sh names them and backticked commands, comma-joined;
-#                                       `none <reason>` is lands_on=none and lands_on_reason=
-#   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree: the value
-# A trailing ` # …` is a note, never a value, and a `<slot>` is no value.
+#   Files                 files         comma-separated paths, and each `<path>  # (pinned by …)` line below
+#   Suites                suites        suite file names, space-joined, or `none`
+#   Re-executes           re_executes   each backticked run, through the one run rule
+#   Questions             questions     evidence, adversarial, structure, in that order
+#   Lands-on              lands_on      suites and backticked commands, comma-joined; `none <reason>`
+#                                       is lands_on=none and lands_on_reason=
+#   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree
+# A trailing ` # …` is a note and a `<slot>` no value.
 brief_contract() {
   printf '%s\n' "${1-}" | awk "${CMD_RUN_NORM_AWK}${BIONIC_SUITE_NAME_AWK}"'
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
@@ -169,9 +144,7 @@ brief_contract() {
     END { if (F != "") print "files=" F }'
 }
 
-# brief_field <lines> <kind> -> the first `<kind>=` value of `brief_contract`'s lines, bounded as the roster row
-# stores it. The list-valued fields are never cut: a 70-suite Suites: line runs to 1.8 KB, and a cut there would
-# narrow a budget nobody agreed to (`sanitize`'s third argument exempts them).
+# brief_field <lines> <kind> -> the first `<kind>=` value, bounded as the roster row stores it.
 brief_field() {
   local v
   v=$(printf '%s\n' "${1-}" | grep -m1 "^$2=" | cut -d= -f2-)
@@ -187,20 +160,10 @@ brief_field() {
   esac
 }
 
-# ---------- THE BRIEF FILE A DISPATCH NAMES ---------------------------------------------------------
-#
-# A brief is one file per dispatch, written by `session-poker.sh brief <row> <name>`. Its first line is
-# the render's mark: the row and the name it was rendered for, and the sha256 of every line after the
-# mark. The mark is the only place that sum lives before the dispatch, so an edit made after the render
-# is read as a sum that differs, and the fix is always the same one: render again.
-#
-# The verb writes the mark (`brief_mark`) and the dispatch wall reads it back (`brief_file_read`), so
-# the two cannot spell it two ways. A mark with no sum was written before the sum existed; such a file
-# is rendered again, never trusted.
-#
-# THE PROMPT NAMES THE FILE ON ITS FIRST LINE, the whole line a path ending in `briefs/<name>.md`, with
-# an optional `brief:` label and one pair of backticks. One fixed place, read by position: a path named
-# further down is prose.
+# A brief file's first line is the render's mark (`brief_mark`): the row, the name, and the sha256 of
+# every later line, so an edit after the render reads as a differing sum; the fix is to render again.
+# The prompt names the file on its first line: a path ending `briefs/<name>.md`, an optional
+# `brief:` label, one pair of backticks.
 
 brief_sum() {  # <file> -> the sha256 of its lines after the first, 64 hex; rc 1 when no tool answers
   local s=""

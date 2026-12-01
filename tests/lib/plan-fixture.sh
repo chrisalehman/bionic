@@ -1,35 +1,16 @@
 # tests/lib/plan-fixture.sh — THE ONE PLAN A FIXTURE WRITES, AT EITHER SCALE, AT VERSION 15
-#
-#     . "$(dirname "$0")/lib/plan-fixture.sh"
-#     P="$(plan_fixture "$R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" task \
-#            "| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | pending |")"
-#
-# ONE LEDGER SHAPE. The scales differ in their ARTIFACTS and never in the ledger: a wave plan
-# cites a requirements file and a spec, a task plan carries its design as a paragraph in the plan
-# itself. So this helper takes the scale as a parameter and changes only those artifact lines with it.
-#
-# plan_fixture [--current <step>] <path> <task|wave> [<row>...] -> writes the plan at <path>
-#   (directories made), prints <path>. Each <row> is one whole `## Tasks` data row in the header's
-#   column order (id, step, kind, task, agent, deps, reads, size, serves, Files, worktree, base, status), its agent, worktree and status cells read as the events they stand for.
-#   `--current` is the run's step, a number 1 to 9 (default 4). At wave scale, when <path> sits under a
-#   `<docs root>/plans/` directory, the two artifacts its Step-1 and Step-2 lines cite are written under `<docs root>/specs/` beside it.
-#
-# THE PAGE. The page a version-15 run holds: no state, ledger or matrix section, the header naming
-# the working branch and base, each row in its nine authored cells, the criterion's fails-when in an
-# `## Eval design`, and the run's log (`plan_fixture_log`) holding what the agent, worktree and status
-# cells say. Its step is a number and its plan sits under plans/, where the reader finds a log.
-#
-# SEALED. Each builder here ends by sealing the plan and the log it wrote (tests/lib/seal-fixture.sh), so the
-# run it leaves is one the product's seal vouches for; a test that writes more by hand after it calls
-# `seal_fixture` itself.
-#
-# HOOK-VALID. The frontmatter is the whole set hooks/canonical-sdlc-governing-skill.sh demands of a
-# plan (the version, intent, rigor, scale, the opt-in and discriminator flags, model_plan), so a
-# fixture that writes this through the Write hook is admitted, and a test may say so.
-# plan_fixture_head [lead] -> the `## Tasks` heading and its table header, a blank line before them when an argument is given.
+# The scales differ in their artifacts and never in the ledger: a wave plan cites a requirements file and a spec, a task plan carries
+# its design in the plan.
+# plan_fixture [--current <step>] <path> <task|wave> [<row>...] -> writes the plan at <path> (directories made), prints <path>. Each
+# <row> is one whole `## Tasks` data row in the header's column order, its agent, worktree and status cells read as the events they
+# stand for. `--current` is the run's step, 1 to 9 (default 4). At wave scale under a `<docs root>/plans/` directory, the two artifacts
+# its Step-1 and Step-2 lines cite are written under `<docs root>/specs/`.
+# The page is the version-15 one: no state, ledger or matrix section, each row in its nine authored cells, the criterion's
+# fails-when in an `## Eval design`, and the run's log (`plan_fixture_log`) holding what the agent, worktree and status cells say.
+# Each builder seals the plan and the log (tests/lib/seal-fixture.sh); a test that writes more by hand calls `seal_fixture` itself.
 plan_fixture_head() { [ -z "${1:-}" ] || echo; printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; }
 
-plan_fixture() {  # [--current <step>] <path> <task|wave> [<row>...]
+plan_fixture() {
   local cur=4 path scale docs rel stem epic
   if [ "${1:-}" = "--current" ]; then cur="${2:-}"; shift 2; fi
   path="${1:?plan_fixture: a path}"; scale="${2:?plan_fixture: a scale}"; shift 2
@@ -51,7 +32,7 @@ plan_fixture() {  # [--current <step>] <path> <task|wave> [<row>...]
   fi
   {
     printf -- '---\ngoverning-skill: canonical-sdlc\nsdlc-step: 3\nepic: %s\nwave: %s\n' "$epic" "$stem"
-    printf 'canonical_sdlc_version: 15\nintent: bugfix\nrigor: single\nscale: %s\n' "$scale"
+    printf 'canonical_sdlc_version: 15\nintent: bugfix\nrigor: single\nfix-forecast: 3\nscale: %s\n' "$scale"
     printf 'cleanup_on_finish: true\nuse_worktree: true\nsurface_type: none\nlanguage: none\n'
     printf 'has_ui: false\nmulti_agent: false\ndeploy_target: none\nmodel_plan: orchestrator=fable-5-high\n'
     printf 'working-branch: wave/01-fixture\nbase-sha: abc1234\n'
@@ -71,17 +52,13 @@ plan_fixture() {  # [--current <step>] <path> <task|wave> [<row>...]
 }
 
 # plan_fixture_log <plan> -> the path of the run's log beside a plan under <docs>/plans/[<epic>/], as lib/reader.sh
-#   `reader_record` joins them: <docs>/record/<the plan's name less .plan.md>/run.log.
 plan_fixture_log() {
   local d="${1%/*}" n="${1##*/}"; case "${d%/*}" in */plans) d="${d%/*}" ;; esac
   printf '%s/record/%s/run.log' "${d%/plans}" "${n%.plan.md}"
 }
 
-# _plan_fixture_rows <log> <step> [<row>...] -> each row, given in the thirteen cells above, printed in the
-#   nine a version-15 row holds; the log is written whole with what the other cells said: a step
-#   event for each step to <step> (step 9 not delivered), the plan's approval (the one approval a verb writes), then
-#   per row its dispatch under the agent cell's name (a row not pending), its tree, and its landing.
-#   Each line has its own instant, so the fold reads them in the order written.
+# _plan_fixture_rows <log> <step> [<row>...] -> each row printed in the nine cells a version-15 row holds; the log is written whole
+# with what the other cells said: a step event for each step to <step>, the plan's approval, then per row its dispatch, tree and landing.
 _plan_fixture_rows() {
   local log="$1" n="$2"; shift 2
   mkdir -p "${log%/*}" || return 1
@@ -96,12 +73,10 @@ _plan_fixture_rows() {
       if (c[13] == "landed") ev("published|row=" c[1]) }'
 }
 
-# plan_fixture_themes <plan> [<status>...] -> the plan reads two themes from the sibling
-#   `<docs root>/specs/<epic>/<slug>.requirements.md`, `## The card reads true` over the first requirement (two
-#   criteria, the flat ids in the hundreds) and `## The gate admits the work` over the second (one); the plan's
-#   `## Eval design` is replaced by one naming each criterion's requirement, and the run's log gains a passing proof
-#   of each criterion whose next <status> is discharged and a waiver of each waived (else it stays pending).
-plan_fixture_themes() {  # <plan> [<status>...]
+# plan_fixture_themes <plan> [<status>...] -> the plan reads two themes from the sibling `<docs root>/specs/<epic>/<slug>.requirements.md`
+# (`## The card reads true` over the first requirement, `## The gate admits the work` over the second); the log gains a passing proof of
+# each criterion whose next <status> is discharged and a waiver of each waived.
+plan_fixture_themes() {
   local plan="$1" d="${1%/*}" q a i=0 r1="AC-168 AC-169" r2=AC-170 log; shift
   q="${d%/*/*}/specs/${d##*/}/$(basename "$plan" .plan.md).requirements.md"; mkdir -p "${q%/*}" || return 1
   { printf -- '---\nscale: wave\n---\n# requirements\n\n## The card reads true\n\nThe card says what was authored.\n\n### REQ-1 — goals\n\n'
@@ -120,13 +95,9 @@ plan_fixture_themes() {  # <plan> [<status>...]
   seal_fixture "$plan" "$log"
 }
 
-# sp_at15 <plan> -> the page a fixture wrote at 14, rewritten as a run at 15 holds it, and that run's log written
-#   whole beside it (<docs>/record/<stem>/run.log). The header gains the version and the branches the state section named;
-#   the state section, the dispatch ledger and the matrix go; each Tasks row keeps its nine authored cells, read by the
-#   table's own header names (an escaped bar a cell's own), its artifact cell when the template has one; and the log holds a step event for each step to current:, the plan's approval when the
-#   section carried approved-by:, then per row its dispatch (an agent cell on a row not pending), its tree (a worktree
-#   cell) and its landing (status landed). The matrix's criterion is an Eval design row. Instants are fixed and
-#   increasing, so the fold reads the lines in the order written.
+# sp_at15 <plan> -> the page a fixture wrote at 14, rewritten as a run at 15 holds it, with the run's log written whole beside it:
+# the state section, dispatch ledger and matrix go, and the log holds a step event for each step to current:, the approval, then per
+# row its dispatch, tree and landing.
 sp_at15() {
   local p="$1" d n
   d="${p%/*}"; case "$d" in */plans/*) d="${d%/plans/*}" ;; *) d="${d%/plans}" ;; esac

@@ -1,48 +1,21 @@
 #!/bin/bash
-# payload/scripts/lib/handoff.sh — where a handoff document goes, how it is found, and how its composed half is read.
+# payload/scripts/lib/handoff.sh — where a handoff document goes, how it is found, and the two filters every
+# composed section passes through. One file per run or session per day under the docs record's handoffs folder.
 #
-# WHAT IT OWNS. The home of the handoff document, one file per run or session per day under the handoffs folder of
-# the project's docs record, never a tracked path; the pointer to it, the run's latest handoff as the reader answers it
-# (the handoff event in the run's log); and
-# the two filters every composed section passes through before it is written.
+#     handoff_home_file <root> <slug>   <root>/<handoffs folder>/<local date of now>-<slug>.md
+#     handoff_slug <text>               lower case, other characters one hyphen, none at the ends, at most 48
+#     handoff_pointer_of <plan> [<root>]  the absolute path the run's latest handoff event names, else nothing; rc 0
+#     handoff_default_of <plan> [<root>]  handoff_home_file of the plan's slug; rc 1 when it leaves none
+#     handoff_line <file> <label>       the first `<label>: ` line, its fold joined back
+#     handoff_is_one <file> <no-link|link-ok>  rc 0 for a regular file whose first line is `bionic-handoff/v1`;
+#                                       no-link also refuses a symlink
+#     handoff_compose                   stdin sections to `<section> TAB <item>` lines (below)
+#     handoff_redact <count file>       stdin to stdout with secrets and mail addresses replaced (below)
 #
-#     handoff_home_file <root> <slug>
-#                        <root>/<the handoffs folder>/<date>-<slug>.md, the date the local day of now (BIONIC_NOW_EPOCH
-#                        when it is a number, the clock otherwise), so the verb and close-out name one file.
-#     handoff_slug <text>
-#                        the text as a file-name word: lower case, every other character a hyphen, runs of them one,
-#                        none at either end, at most 48 characters; nothing for a text with no letter or digit.
-#     handoff_pointer_of <plan> [<root>]
-#                        the absolute path the run's latest handoff names (lib/reader.sh `reader_main` handoff);
-#                        nothing when the run holds none or the reader cannot answer. Always rc 0.
-#     handoff_default_of <plan> [<root>]
-#                        the run's home file, handoff_home_file of the plan's own slug (lib/proof.sh `proof_plan_slug`,
-#                        the one slug reader). rc 1 when the plan's name leaves no slug.
-#     handoff_line <file> <label>
-#                        the first `<label>: ` line of a written document, its fold joined back.
-#     handoff_is_one <file> <no-link|link-ok>
-#                        whether <file> is a handoff: a regular file whose first line is `bionic-handoff/v1`. `no-link`
-#                        also refuses a file that is a symlink; `link-ok` leaves the link to a caller that has already
-#                        answered for it. rc 0 when it is one, 1 when not (an empty path, no such file, a directory).
-#     handoff_compose
-#                        stdin, the sections a session composed, to `<section> TAB <item>` lines on stdout; see THE
-#                        COMPOSED HALF below.
-#     handoff_redact <count file>
-#                        stdin to stdout with every secret and mail address replaced; the number replaced written to
-#                        <count file>; see THE REDACTION below.
-#
-#     <root> is the project root the pointer is relative to; absent, the project root of the plan's own directory
-#     (lib/root.sh `project_root`), physical.
-#
-# THE ONE READER OF THE POINTER. The poker's readers (adopt's STALE note) and close-out's closed form call these,
-# and tests/handoff-file.test.sh §POINTER-AGREE holds them to one answer.
-#
-# NEEDS lib/root.sh and lib/roots.sh (both callers source them); loads lib/proof.sh from beside itself when
-# `proof_plan_slug` is not yet defined. Sourced, never executed; bash 3.2.
+# <root> defaults to the project root of the plan's directory, physical. Needs lib/root.sh and lib/roots.sh.
+# Sourced, never executed; bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
 bionic_need time.sh _time_epoch || :
 HANDOFF_HOME=".bionic/docs/record/handoffs"
 HANDOFF_SECTIONS="Summary|Goal|State|Findings|Decisions|Ruled out|Open|Suggested skills|Next|Resume"
@@ -88,14 +61,10 @@ handoff_default_of() {  # <plan> [<root>]
   handoff_home_file "$root" "$slug"
 }
 
-# THE COMPOSED HALF. A session hands the verb the sections only it knows, in the document's own spelling: a heading
-# line that is a section's name, then its items, each opening on `- `, `* ` or `<n>. ` (dropped), indentation ignored
-# throughout, so a block pasted from an indented example reads the same. Any other line continues the item above it,
-# or opens one when none is open; a blank line closes it. A heading named twice is one section,
-# its items in the order given. A fenced block is never copied: it becomes one item, `(a copied block of <n> lines
-# was left out: name its file by path)`, in the section it stood in, because a settled artifact is named by its path.
-# Lines before any heading are no section's and are dropped. Out: `<section> TAB <item>`, in input order, then
-# `@ TAB left=<blocks left out> stray=<lines dropped>`.
+# THE COMPOSED HALF. A heading line is a section's name; an item opens on `- `, `* ` or `<n>. ` (dropped),
+# indentation ignored; another line continues the open item or opens one; a blank line closes it. A fenced block
+# becomes one item naming its line count, since a settled artifact is named by its path. Lines before any heading
+# are dropped. Out: `<section> TAB <item>` in input order, then `@ TAB left=<blocks left out> stray=<lines dropped>`.
 handoff_compose() {
   awk -v secs="$HANDOFF_SECTIONS" '
     BEGIN { n = split(secs, h, "|"); for (i = 1; i <= n; i++) H[h[i]] = 1 }
@@ -119,12 +88,9 @@ handoff_compose() {
       printf "@\tleft=%d stray=%d\n", left, stray }'
 }
 
-# THE REDACTION. Before a document is written, every token of a known secret shape is replaced by `[redacted]`: model
-# and service keys (`sk-ant-…`, `sk-…`), GitHub tokens (`ghp_…` and its kin, `github_pat_…`), AWS access key ids
-# (`AKIA…`), Slack tokens (`xox?-…`), JSON web tokens, a bearer token's value, the value of a key, token, secret or
-# password assignment (`password=…`), and a private key's armour line; a mail address becomes `[address redacted]`.
-# Each shape starts at a word's edge and has a minimum length, so a word like `task-scale` is never one. A commit id
-# is no secret, and is kept.
+# THE REDACTION. Model, service, GitHub, AWS and Slack tokens, JSON web tokens, a bearer value, a key, token, secret
+# or password assignment's value and a private key's armour line become `[redacted]`; a mail address becomes
+# `[address redacted]`. Each shape starts at a word's edge and has a minimum length; a commit id is kept.
 handoff_redact() {  # <count file>
   LC_ALL=C awk -v cf="${1:-/dev/null}" '
     function sweep(s, re, least, rep,    out, m, c) {
@@ -168,9 +134,6 @@ handoff_redact() {  # <count file>
     END { printf "%d\n", red > cf }'
 }
 
-# handoff_line <file> <label> -> the first line that starts `<label>: `, its fold joined back: every line after it that
-# opens on spaces and is no `  - ` item continues it. The page folds at 92 columns, so a reader of one State line reads
-# it whole through here; nothing when the file has no such line.
 handoff_line() {
   awk -v k="$2: " '
     f && /^ / && !/^  - / { t = $0; sub(/^ +/, "", t); l = l " " t; next }
@@ -179,9 +142,6 @@ handoff_line() {
     END { if (f) print l }' "$1" 2>/dev/null
 }
 
-# handoff_is_one <file> <no-link|link-ok> -> rc 0 when <file> is a handoff. Four callers ask this, and two of them have
-# a link answered before they ask (the resume verb refuses it with its own words, close-out's writer returns), so the
-# caller names which it wants: a hook that reads a path it is handed refuses a link here, as it does everywhere in tmp.
 handoff_is_one() {
   [ -f "${1:-}" ] || return 1
   [ "${2:-}" = link-ok ] || [ ! -L "$1" ] || return 1

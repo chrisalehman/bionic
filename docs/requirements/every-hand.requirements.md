@@ -116,7 +116,7 @@ A sitrep costs the user the time it takes to read it, not the time it takes to w
 
 ### REQ-9 — Under thirty seconds
 
-provenance: charter §Cut ("Right now this is fucking wasting my time!"); research-sitrep-latency.md (74 to 108 s; model output 90%)
+provenance: charter §Cut (the complaint that the sitrep took too long); research-sitrep-latency.md (74 to 108 s; model output 90%)
 
 - AC-9.1 Three sitreps run in a row on a live plan, measured from the typed command to the shown card in the transcript as research-sitrep-latency.md measured, each take under 30 seconds, with at most one card refusal among the three. Evidence is the measurement recorded at Step 5. Fails when: one takes 30 seconds or more, or two are refused.
 - AC-9.2 The machine side of a sitrep, the sheet and the card together, takes under 5 seconds on the wave-43 plan. Fails when: `time` reads 5 seconds or more.

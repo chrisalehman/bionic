@@ -1,30 +1,8 @@
 #!/bin/bash
-# VERSION COMPARE — L-DETECT/4.2.
-#
-# WHAT THIS SUITE OWNS. `payload/scripts/lib/detect.sh`'s `version_compare`, a
-# semver-shaped three-int ordering primitive, and the one caller it feeds:
-# `detect_plugin_latest`'s installed-vs-marketplace compare, which used to be
-# STRING inequality (`[ "$installed" = "$latest" ]` → current, else lag
-# unconditionally) — so an installed build NEWER than the marketplace's cached
-# clone read as "behind" it. `detect_plugin_latest` now reports a third state,
-# `ahead`, for exactly that case.
-#
-# NOT `detect_registry_sha_lag`. That function compares git commit SHAs for a
-# directory-source feed and has no version field to order — it keeps its
-# existing states (match/lag/not-in-repo/unknown) unchanged. Only the git-feed,
-# marketplace-clone compare in `detect_plugin_latest` gains `ahead`.
-#
-# WHAT THIS SUITE DOES NOT OWN. How doctor.sh RENDERS an `ahead` row — that is
-# a later task in this wave (the DOCTOR task); this suite only pins the
-# library-level state, not doctor's presentation of it.
-#
-# HERMETIC, DIRECT-SOURCED (same posture as tests/detect-probes.test.sh):
-# no network, no live ~/.claude. `version_compare` is a pure function, called
-# through a `bash -c '. "$1"; shift; "$@"'` subshell so it never pollutes this
-# suite's own environment. `detect_plugin_latest` is driven against fixture
-# BIONIC_PLUGIN_ROOT / BIONIC_KNOWN_MARKETPLACES_FILE trees, never the real
-# machine's.
-#
+# `version_compare` (payload/scripts/lib/detect.sh), the semver-shaped three-int ordering, and `detect_plugin_latest`'s
+# installed-vs-marketplace compare, which reports `ahead` for a build newer than the marketplace's cached clone.
+# Hermetic: no network, no live ~/.claude; `version_compare` is called through a subshell so it never pollutes this
+# suite's environment, and `detect_plugin_latest` is driven against fixture trees.
 # Usage: bash tests/version-compare.test.sh
 
 set -uo pipefail

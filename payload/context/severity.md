@@ -2,8 +2,7 @@
 
 <!-- GENERATED FILE — DO NOT EDIT.
      Rendered by agents-src/render.sh from agents-src/templates/context/severity.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`.
-     tests/render.test.sh goes red whenever this file and its sources disagree. -->
+     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
 
 <!-- SEVERITY-BEGIN -->
 Severity says how bad a finding is if a user meets it. The second axis is asked as a question,
@@ -66,9 +65,10 @@ findings: <n>
 finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line> <title>
 finding: <n> <S1|S2|S3|S4> <on|off> - <title>
 shown: <n> <command>
+unrun: <n> <path or suite>
 ```
 
-`findings:` counts the `finding:` lines, one per finding, and is `findings: 0` when there are none. Write each finding in one of its two forms: with `<path>:<line>` as its site, or with a lone `-` when it has no file and line. Choose one, never both joined. A finding the table sends to fix has a `shown:` line, naming the command that shows it; `<n>` is the number of its `finding:` line. Write no priority: the table gives it. `result` is `fail` when the table sends a finding to fix, `flag` when there are findings and none to fix, otherwise `pass`.
+`findings:` counts the `finding:` lines, `findings: 0` for none. Write each finding in one of its two forms: `<path>:<line>` as its site, or a lone `-` when it has none. A finding the table sends to fix has a `shown:` line, naming the command that shows it; `<n>` is the number of its `finding:` line. A finding on code or a suite the door refused to run again has an `unrun:` line naming it. Write no priority: the table gives it. `result` is `fail` when the table sends a finding to fix, `flag` when there are findings and none to fix, otherwise `pass`.
 
 ```
 findings: 2
@@ -79,14 +79,14 @@ finding: 2 S4 off - the module header names no owner
 
 ## The debt line
 
-A debt finding is one flush-left line that `findings:` does not count, in one of two forms:
+A debt finding is one flush-left line `findings:` does not count, in one of two forms:
 
 ```
 debt: <kind> <concept> <path>:<line>
 debt: <kind> <concept> <path>:<line>, <path>:<line>
 ```
 
-`<concept>` is a single token with no space, such as `reap-counter`, and the first site follows it at once. Each further site follows a comma and a space. A debt site is never `-`, and the line carries no severity or `on`/`off`.
+`<concept>` is one token, such as `reap-counter`, the first site right after it, each further one after a comma and a space. A debt site is never `-`; the line has no severity or `on`/`off`.
 
 ```
 debt: one-case-abstraction name-registry lib/naming.sh:6

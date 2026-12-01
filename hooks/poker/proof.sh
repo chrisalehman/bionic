@@ -1,28 +1,15 @@
 # shellcheck shell=bash
-# hooks/poker/proof.sh — the proof record: deferrals, findings, approvals, waivers, confirmations, the regression
-# and the debt ledger (approve, accept, abandon, proof-add, waive, finding-move, release-check,
-# regression-run, debt).
-#
-# A part of hooks/session-poker.sh, which sets every global and loads this file before any verb runs. A part
-# defines functions only, and is never run by itself.
+# hooks/poker/proof.sh — the proof verbs: approve, bypass, end, proof-add, waive, finding-move, release-check,
+# regression-run and debt. A part of hooks/session-poker.sh, which sets every global and loads it: functions only.
 
-# ---------------------------------------------------------------- the deferral's sentence
-#
-# A DEFERRED FINDING'S ONE CHANGELOG SENTENCE. Registering a record appends a deferral
-# event per finding the table defers (lib/proof.sh `proof_finding_deferrals`); the person's move to defer carries the
-# sentence as its `stated=` field (`finding-move … defer '<words>' '<why>' '<sentence>'`). The sentence is folded to
-# one line of single spaces (`deferral_fold`, lib/said.sh's `said_fold`, the one fold the changelog is read through as
-# well), and a `\` or a `"` in it is written `\\` or `\"`. The other half
-# of the debt is the changelog: `release-check` prints each deferral stated (the sentence is in `CHANGELOG.md`) or
-# unstated.
+# A deferred finding's changelog sentence rides its deferral as `stated=`, folded to one line by `deferral_fold` and
+# escaped by `deferral_escape`; `release-check` prints each deferral stated or unstated.
 deferral_fold() {  # <text> -> its white space and control characters folded to single spaces, trimmed: lib/said.sh's one fold
   bionic_need said.sh said_fold
   said_fold "$1"
 }
-# A PERSON'S MESSAGE QUOTED WHOLE is one field of the run's log only once its line breaks are gone, and lib/said.sh
-# matches it through that same fold, so a verb taking the person's words folds a quote that carries a CR or LF before
-# its shape check, which still refuses a `|`. A text with neither is printed as given; when the fold cannot be made (no
-# jq) or leaves nothing, the text is printed as given, so the caller's line-break refusal still stands.
+# A person's quoted message is one log field only once its line breaks are folded, by the fold lib/said.sh matches
+# through; the shape check still refuses a `|`. With no jq, or a fold that leaves nothing, the text prints as given.
 poker_one_line() {  # <text> -> the text, its line breaks folded by lib/said.sh's one fold
   local f
   case "${1:-}" in *$'\n'*|*$'\r'*) ;; *) printf '%s' "${1:-}"; return 0 ;; esac
@@ -33,11 +20,8 @@ deferral_escape() {  # <folded sentence> -> as the plan holds it: \ for a backsl
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
-# THE NOTE OF A RUN THE GATE DID NOT ADMIT. Not admitted is an ordinary answer: tests/run.sh, booked.sh and
-# regression-run exit 0 having run nothing, and tell a caller that named a file in BIONIC_NOT_ADMITTED by one line
-# appended to it. A verb that runs one of them and branches on whether it ran makes a note of its own and reads it,
-# never the exit, or a door that exits 0 when it ran nothing would read as green. A runner older than the note exits
-# 75 itself, which reads the same.
+# A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh, regression-run) and appends one
+# line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
   mktemp "${TMPDIR:-/tmp}/bionic-note.XXXXXX" 2>/dev/null
 }
@@ -51,12 +35,9 @@ poker_note_tell() {  # <line> -> the caller's note gets it, when the caller name
   [ -z "${BIONIC_NOT_ADMITTED:-}" ] || printf '%s\n' "$1" >> "$BIONIC_NOT_ADMITTED" 2>/dev/null
   return 0
 }
-# review_readings <plan> -> `<record><TAB><question><TAB><head>` per record a standing review proof names as its
-# evidence, in the order the run first registered it, the question and head of its newest proof: the reader's
-# `reviews` answer (payload/scripts/reader.sh), asked once per call, so a run whose review proofs its log alone
-# holds is read as one whose plan holds them. The waivers that answer lists are no reading, and are left out.
-# Prints nothing when the reader cannot be loaded or refuses the plan, and exits 2 then, or when the fold fails: no
-# reading is no answer, so a waiver or a ruling over them is refused, never applied to none.
+# review_readings <plan> -> `<record><TAB><question><TAB><head>` per record a standing review proof names, in the
+# order first registered, from the reader's `reviews` answer; waivers are left out. Exit 2, printing nothing, when the
+# reader or the fold fails: a waiver or a ruling over no readings is refused.
 review_readings() {
   local r
   [ -n "${_LINE_FIELDS_AWK:-}" ] || bionic_need line.sh line_event || return 0
@@ -69,10 +50,8 @@ review_readings() {
     END { for (i = 1; i <= n; i++) printf "%s\t%s\t%s\n", o[i], q[o[i]], h[o[i]] }'
 }
 
-# waive_owed_findings <plan> <repo> <question> -> always 0, prints nothing: the waiver of a question is the person's
-# answer to every finding of its readings ("fix it, defer it, or waive <question>", the item `finding_disposition`
-# opens), so it closes each open `finding:<record>#<n>` item of every reading the run registers under that question.
-# The readings are `finding_disposition`'s own, `review_readings`.
+# waive_owed_findings <plan> <repo> <question> -> always 0, prints nothing: a question's waiver answers every finding
+# of its readings, so each open `finding:<record>#<n>` item of them closes.
 waive_owed_findings() {  # [<readings, review_readings' answer read before the waiver was written>]
   local ev q pre key
   declare -F owed_list >/dev/null 2>&1 || return 0
@@ -87,9 +66,8 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
   return 0
 }
 
-# proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the item
-# opened, closed or answered on the register of the run this verb writes (PV_PLAN), never a session file, whichever
-# session runs the verb.
+# proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the
+# item moved on the register of PV_PLAN's run, whichever session runs the verb.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
@@ -121,17 +99,13 @@ release_deferrals() {
   done
 }
 
-# THE CRITIC'S VERDICTS, AS ITS EVIDENCE RECORD WRITES THEM. At single rigor no auditor is sent, so the evidence record
-# is where each criterion's verdict and the wave's are learned, and its registration writes them into the matrix: no
-# verdict is copied by hand. The grammar, outside fences:
-#   the row verdicts  the record's first markdown table whose header names the columns `AC` and `verdict` (any case,
-#                     other columns allowed, `| AC | verdict | why |` the usual shape); each row below its separator
-#                     gives one criterion, spelled as the matrix table spells it, and its verdict: CONFIRMED, REFUTED,
-#                     UNVERIFIABLE, or any words, written to the cell as given. The table ends at its first non-| line.
-#   the wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
-# proof_verdicts <record> -> `wave<TAB><the verdict: value>`, then `<AC><TAB><verdict>` per row, exit 0; or the
-# refusal's sentence, exit 1. A row with an empty cell, a criterion given twice, a table with no row, no verdict: line
-# or two of them is refused, so a half-read record cannot write half a matrix.
+# The critic's evidence record carries the verdicts its registration writes into the matrix. Outside fences:
+#   row verdicts  the first markdown table whose header names `AC` and `verdict` (any case, other columns allowed);
+#                 each row below the separator gives a criterion, spelled as the matrix spells it, and its verdict
+#                 (CONFIRMED, REFUTED, UNVERIFIABLE, or any words, written as given). It ends at its first non-| line.
+#   wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
+# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><verdict>` per row, exit 0; or the refusal, exit 1:
+# an empty cell, a criterion twice, no row, no verdict: line or two of them.
 proof_verdicts() {
   local out
   out="$(awk '
@@ -176,10 +150,8 @@ proof_verdicts() {
   printf '%s\n' "$out"
 }
 
-# THE WALK'S HEAD. A walk reads cards at one head; a record that names it on a flush-left `head: <sha>` line, outside
-# fences, is held to it, and the head must be a commit on the working branch's history, as a review's range end is.
-# A record that names none read the working head, which is the head the proof names.
-# walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal's sentence.
+# walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
+# `head: <sha>` line outside fences names it and must be on the working branch's history; none is the working head.
 walk_head() {
   local h hh
   h="$(awk '/^[ \t]*```/ { f = !f; next } !f && /^head:[ \t]/ { sub(/^head:[ \t]+/, ""); sub(/[ \t].*$/, ""); print; exit }' "$1" 2>/dev/null)"
@@ -194,17 +166,10 @@ walk_head() {
   printf '%s' "$hh"
 }
 
-# THE WALK DISCHARGES WHAT IT CONFIRMS, AND A RUN HAS ONE WALK RECORD THAT ONLY GROWS. Each row of the walk's verdict
-# table (proof_verdicts output on stdin) must name a criterion the plan names (lib/reader.sh `reader_criteria`); a
-# CONFIRMED row is one proof naming the criterion, the record as its evidence, the shape the cell answer reads as
-# discharged with no read of its own; any other verdict leaves the criterion
-# as it stands. The record must hold a row for every criterion whose standing proof names a walk's record (the run's
-# walk proofs, at any head), so the record the walk gate reads is the one every walked criterion names: a later record
-# that leaves one out would take the walk from under it. The standing facts are read before the new walk is pending,
-# since a walk at the same head replaces the one before it in the fold.
-# walk_settle <plan> <evidence> < verdicts -> sets WALK_DONE and WALK_LEFT (space-joined ids) and WALK_WAVE; exit 1 with
-# the refusal's sentence in WALK_WHY. It runs in the caller's shell, never a command substitution, so the ids it sets
-# reach the caller.
+# walk_settle <plan> <evidence> < verdicts -> sets WALK_DONE, WALK_LEFT (space-joined ids) and WALK_WAVE; exit 1 with
+# the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a criterion of the plan; a CONFIRMED one
+# is a proof with the record as evidence. The record holds a row for every criterion a standing walk proof names, so a
+# later record cannot take a walk from under one. Standing facts are read before the new walk is pending.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=" " left=""
   WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
@@ -232,12 +197,9 @@ walk_settle() {
   return 0
 }
 
-# THE WALK'S REGISTRATION: the record read as the critic's (proof_verdicts), its head (walk_head) and the criteria it
-# discharges (walk_settle), with its proof, one `proof kind=walk` event, pending in every read that follows, and the
-# criteria's proofs appended by `walk_append` once nothing is left to refuse. The plan is not written. proof-add walk
-# runs it; the tick's landing of a record row lands the walk row on the proof it leaves.
 # walk_register <plan> <record real path> <record docs-relative> <working head> <repository> -> 0 with WALK_HEAD,
-# WALK_N and walk_settle's ids set; 1 with the refusal's sentence in WALK_WHY.
+# WALK_N and walk_settle's ids set; 1 with the refusal in WALK_WHY. One pending `proof kind=walk`, then
+# `walk_append` once nothing can refuse. The plan is not written.
 walk_register() {
   local plan="$1" real="$2" rel="$3" v
   WALK_WHY=""; WALK_HEAD=""; WALK_N=0; WALK_PLAN="$plan"; WALK_REL="$rel"
@@ -267,9 +229,8 @@ walk_append() {
   done
   proof_pending
 }
-# THE WALK'S ACT IS RECORDED, AND IS NO HAND-HOLD: one `ev=walk` line naming the record and how many criteria it
-# discharged, appended once the proofs are in. The hand-holds fold reads this line as nothing: the walk's verdicts are
-# a reader's, registered as the critic's are.
+# walk_recorded: one `ev=walk` line naming the record and how many criteria it discharged, after the proofs; the
+# hand-holds fold reads it as no hand-hold.
 walk_recorded() {  # <plan> <record docs-relative>
   bionic_need line.sh line_event \
     && line_event "$1" walk "record=$2" "discharged=${WALK_N:-0}" >/dev/null 2>&1 \
@@ -280,11 +241,9 @@ walk_said() {  # <record docs-relative> -> what the registration discharged, one
     "${WALK_DONE:-no criterion}" "${WALK_N:-0}" "${WALK_LEFT:-none}" "$1" "$WALK_WAVE"
 }
 
-# ONE WHOLE RUN AT A HEAD, ONE READER FOR ITS TWO ASKERS: the tick, before it starts one, and regression-run's rule 3.
 # whole_run_at_head <docs> <wave> <head> <checkout> [<command>] -> rc 0 when the head has its whole run or one is
-# running: WRA_LOG the docs-relative path of a regression-run log at <head> (of <command> alone when one is named, its
-# line 2), else, WRA_LOG empty, an open whole request at the gate for <checkout> (lib/gate.sh `gate_whole_open`), since
-# a running whole run has written no log yet. rc 1 when neither holds.
+# running: WRA_LOG the docs-relative regression-run log at <head> (of <command> alone when named, its line 2), else
+# empty with an open whole request at the gate for <checkout>. rc 1 when neither.
 whole_run_at_head() {
   local l
   WRA_LOG=""
@@ -296,32 +255,21 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # THE APPROVAL. A person's approval is one event in the run's log, appended by its one writer (lib/proof.sh
-  # `proof_approval_event`) and never written into the plan, so the plan's bytes are the same before and after and no
-  # copy of it is judged: an approval can only let the gate admit more, never refuse.
+  # approve: one approval event, by `proof_approval_event`, never the plan, so an approval only lets the gate admit more:
   #
   #   approval  key=<name> by=<who> [head=<40-hex>] said=<the reply> [why=<why>]
   #
-  # <who> is the project's git user name, the reply the user's own words; each is one field of the log, so a `|` is
-  # refused and the reply's line breaks are folded away (`poker_one_line`). Five kinds of name:
-  #   plan         the plan's approval at Step 3, keyed step3; given once, a
-  #                placeholder refused. Its instant is the one the plan's and the step cards' asks close at: a step card
-  #                left open until a later card or the Stop closed it would read as a stop the run made after its approval.
-  #   step0 step1 step2  the approval of the step before the plan's that the commit gate at 15 asks at Steps 1, 2 and 3,
-  #                under the key it asks; given once, in the user's words, a placeholder refused, and its own ask closed
-  #                at its instant. No order among them: the gate asks each only at the step after it.
-  #   a criterion  a person's confirmation of a criterion whose check is theirs, admitted only where the reader's cells
-  #                give it tier T4 (any other tier is refused, naming it); the reader reads it as that criterion's
-  #                confirmation.
-  #   any other    a name an open row reads as `approval:<name>` (units.sh `units_approval_names`, exact, case kept), and
-  #                merge-unproved where there is a release to approve: a name no row reads would be recorded while the
-  #                row it was meant for waits. It is recorded once at a head: given again only once the working head
-  #                (lib/proof.sh `proof_branch_head`) moved past the one the standing approval names, so the newest is
-  #                read. An approval of a decision D<n> is also its ruling, by the one ruling writer (sitrep.sh
-  #                `decisions_rule`), before the approval's own ask closes; a ruling already in the ledger stands beside it.
-  #   copy:<id>    a copy the release check names (tests/lib/copies.sh), read like any other but needing no row.
-  # Every kind is recorded only on words lib/said.sh `user_said` finds in a prompt the person typed in a session the run
-  # recorded; nothing is appended on a miss.
+  # <who> is the git user name; a `|` in the reply is refused and its line breaks folded (`poker_one_line`). Names:
+  #   plan         Step 3's approval, key step3, given once, no placeholder; the plan's and the step cards' asks close
+  #                at its instant.
+  #   step0 step1 step2  the approval the commit gate asks at Steps 1, 2 and 3, given once, no placeholder, its own
+  #                ask closed at its instant.
+  #   a criterion  a person's confirmation, only where the reader's cells give it tier `T4`.
+  #   any other    a name an open row reads as `approval:<name>`, or the release where it writes the settlement; once a
+  #                head, again only past the head the standing one names. An approval of a decision rules it
+  #                (`decisions_rule`) in the same act: both are written or neither.
+  #   copy:<id>    a copy the release check names, needing no row.
+  # Every kind needs words lib/said.sh `user_said` finds the person typed; nothing is appended on a miss.
   poker_verb_approve() {
     # Whether an approval already stands is read from the run's log, never the kept facts (lib/proof.sh `_PROOF_FRESH`).
     local _PROOF_FRESH=1
@@ -337,7 +285,7 @@ whole_run_at_head() {
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
       exit 1
     fi
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
       die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME '<reply>'"
@@ -372,64 +320,66 @@ whole_run_at_head() {
         exit 1
       fi
     else
+      AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
+      case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
+      [ "$AP_NAME" != release ] || ! proof_settle_asked "$PV_PLAN" "$PV_REPO" "$AP_HEAD" || AP_SET=release
       case "$AP_NAME" in copy:*) AP_READ="$AP_NAME" ;; *)
-        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')" ;;
+        AP_READ="$(units_approval_names "$PV_PLAN" | /usr/bin/grep -v '^plan$' | tr '\n' ' ' | sed 's/ $//')${AP_SET:+ $AP_SET}" ;;
       esac
-      case " $AP_READ " in *" release "*) AP_READ="$AP_READ merge-unproved" ;; esac
       case " $AP_READ " in
         *" $AP_NAME "*) : ;;
         *)
           die "REFUSED — no row in $PV_PLAN reads approval:$AP_NAME, so recording it would satisfy nothing; the rows read: ${AP_READ:-(no named approval)}. Approve one of those names exactly; nothing was appended."
           exit 1 ;;
       esac
-      AP_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || AP_HEAD=""
-      case "$AP_HEAD" in *[!0-9a-f]*|'') AP_HEAD="" ;; esac
       if proof_approved "$PV_PLAN" "$AP_NAME"; then
         AP_WAS="$(proof_approved_head "$PV_PLAN" "$AP_NAME" 2>/dev/null)" || AP_WAS=""
-        if [ -z "$AP_HEAD" ] || [ "$AP_WAS" = "$AP_HEAD" ]; then
+        if [ -z "$AP_HEAD" ] || { [ "$AP_WAS" = "$AP_HEAD" ] && [ -z "$AP_SET" ]; }; then
           die "REFUSED — the run of $PV_PLAN already holds the approval $AP_NAME. An approval is recorded once at a head, and ${AP_HEAD:+the working head ${AP_HEAD:0:12} is the one it names}${AP_HEAD:-the plan names no working-branch head to give it again at}; nothing was appended."
           exit 1
         fi
       fi
     fi
-    # EVERY APPROVAL IS THE PERSON'S TYPED WORD, whatever it names: held to lib/said.sh `user_said` as a reply to the release
-    # card, a waiver and a move are, so an agent cannot record one alone and a prompt a program sent (no human origin) is
-    # none. Asked last, so a reply refused for its shape or its name is refused for that.
-    bionic_need said.sh user_said
-    if ! declare -F user_said >/dev/null 2>&1; then
-      die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended."
-      exit 2
-    fi
-    # A SHORT WORD AFTER ITS ASK. The person often answers an ask with one word and goes on ("approved — and …"). Too
-    # short as the rule with no instant reads it (rc 3), it is asked again with the instant the ask's open round names
-    # in the run's log (lib/owed.sh `owed_rounds`): typed after the ask was opened, the word is theirs on it. A whole
-    # prompt stays their word as it was, and a name with no open ask keeps the rule with none.
-    user_said "$AP_REPLY" "$PV_PLAN"; AP_SAID=$?
-    AP_AFTER=""
-    if [ "$AP_SAID" -eq 3 ] && declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
+    # Every approval is held to `user_said` once, after the instant of its ask, so no agent or program-sent prompt
+    # records one and a short word typed before the question is not an answer to it. Asked last, so a reply refused
+    # for its shape or its name is refused for that. A decision's approval is its ruling too: its ask is the put.
+    AP_AFTER=""; AP_D=""
+    case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
+    if [ -n "$AP_D" ]; then
+      AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
+    elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
       AP_OK="$(owed_key "approve:$AP_NAME" 2>/dev/null)" || AP_OK=""
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
-    case "$AP_AFTER" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) AP_AFTER="" ;; esac
-    [ -z "$AP_AFTER" ] || { user_said "$AP_REPLY" "$PV_PLAN" "$AP_AFTER"; AP_SAID=$?; }
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
-    [ "$AP_SAID" -eq 0 ] || { said_refuse "$AP_SAID" "$(said_fold "$AP_REPLY")" "$AP_ACT"; exit 1; }
+    said_check --after "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
-    # refused, and the approval vouches for the plan at that sum.
+    # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
     AP_SUM=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)" ;; esac
     if [ -n "$AP_SUM" ] && [ "$(cksum < "$PV_PLAN")" != "$AP_SUM" ]; then
       die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."
       exit 1
     fi
-    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"}; then
-      die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."
+    # One act: the ruling is written first, on the words held above, and a ruling refused writes no approval.
+    AP_RC=-; AP_RULED=""
+    if [ -n "$AP_D" ]; then
+      AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said 2>&1)"; AP_RC=$?
+      case "$AP_RC" in 0|3) ;; *)
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: } Fix: the person replies after the put, then run again: session-poker.sh approve $AP_NAME '<their words>'"
+        exit 1 ;;
+      esac
+    fi
+    # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
+    [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
+    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"} \
+       || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
+      die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
       exit 2
     fi
-    [ -z "$AP_SUM" ] || ! bionic_need seal.sh seal_write || { seal_owe_plan "$PV_PLAN" "$AP_SUM"
-      seal_write --vouch plan "$PV_PLAN" "$(owed_register "$PV_REPO" "$PV_PLAN")"; } || :
-    AP_RC=-; AP_RULED=""
+    case "$AP_NAME" in plan|step[012]) owed_approved_keep "$PV_PLAN" "$AP_SUM" \
+      || printf 'poker: the text of %s was not kept as approved, so the release card cannot show what changed since\n' "$PV_PLAN" >&2 ;; esac
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
@@ -446,10 +396,6 @@ whole_run_at_head() {
         fi
         say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
         exit 0 ;;
-      D[1-9]*) case "${AP_NAME#D}" in
-          *[!0-9]*) : ;;
-          *) AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" 2>&1)"; AP_RC=$? ;;
-        esac ;;
     esac
     poker_owed_close "$PV_REPO" "approve:$AP_NAME" "approve"
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
@@ -457,134 +403,87 @@ whole_run_at_head() {
       -) : ;;
       0) printf '%s\n' "$AP_RULED" ;;
       3) say "approve — $AP_NAME: the design ledger already rules it; that ruling stands beside the approval." ;;
-      *) die "approve — $AP_NAME is approved in the run's log, but its ruling is not in the design ledger: ${AP_RULED#poker: }; rule it with: bash ${HOOK_DIR}/session-poker.sh decisions rule $AP_NAME '<the reply>'."
-         exit 1 ;;
     esac
     exit 0
   }
 
-  # THE PERSON'S WORD ON A CHANGED RUN. A run whose plan or log no longer matches its seal (lib/seal.sh) admits no
-  # commit until the person rules, by one of two verbs, each on words they typed (lib/said.sh `user_said`):
-  #   accept '<their words>'   the run as it now stands is theirs. One approval line, `key=seal`, names the words, the
-  #                            session that typed them and what was accepted (`what=` and `how=`, as the seal names
-  #                            the change); the ask the change opened is closed; then the run is sealed again, clean.
-  #                            A run that matches its seal has nothing to accept, and one whose plan is gone cannot be
-  #                            sealed: its plan is put back, or the run is abandoned.
-  #   abandon '<their words>'  the run ends. One abandon line, the type the reader reads as abandoned, names the words
-  #                            and the session; the ask is closed and the seal removed. Any open run the session is
-  #                            bound to, changed or not; with its plan gone the line goes to the log the seal names.
-  # WHOSE WORDS COUNT. A changed log can hold a bind line no binding act wrote, so the run's sessions read are those
-  # the log bound as it was last sealed: the reader reads the log's vouched bytes (`seal_vouched`) from a scratch copy
-  # beside a stub of the plan, and lib/said.sh is handed them in SAID_BOUND. When those bytes no longer stand, no
-  # session of the plan is read, and the words must stand in this session's own transcript. The run is the one the
-  # session's binding names (lib/run.sh `session_plan`), which outlives a plan that is gone.
-  seal_word_open() {  # <verb> -> SW_ROOT SW_PLAN SW_LOG SW_SEAL SW_WHO, or the refusal and its exit
-    local sid rc
-    case "$SW_WORDS" in *$'\n'*|*$'\r'*|*'|'*)
-      die "REFUSED — the words are one field of the run's log, and they carry a line break or a '|'; nothing was written. Fix: give them without one."
-      exit 1 ;;
-    esac
-    sid="$(session_id)" || sid=""
-    SW_ROOT="$(cd "$(project_root "$PWD")" 2>/dev/null && pwd -P)"
-    SW_PLAN=""; [ -z "$sid" ] || [ -z "$SW_ROOT" ] || SW_PLAN="$(session_plan "$SW_ROOT" "$sid" 2>/dev/null)" || SW_PLAN=""
-    if [ -z "$SW_PLAN" ]; then
-      die "REFUSED — this session (${sid:-no session key}) is bound to no run, so there is none to $1; nothing was written. Fix: run it in the session bound to the run."
-      exit 1
-    fi
-    if ! bionic_need seal.sh seal_vouched || ! _proof_event_load || ! bionic_need said.sh user_said; then
-      die "REFUSED — the seal, lib/reader.sh, the appender or lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin."
-      exit 2
-    fi
-    seal_verify "$SW_PLAN" >/dev/null; rc=$?
-    SW_SEAL="$SEAL_LINE"; SW_LOG="$SEAL_LOG"
-    if [ "$rc" -eq 75 ]; then
-      die "REFUSED — the run's seal was held by another writer past the wait; nothing was written. run again: the same call."
-      exit 75
-    fi
-    [ -n "$SW_LOG" ] || SW_LOG="$(reader_log "$SW_PLAN" 2>/dev/null)" || SW_LOG=""
-    SW_WHO="$(git -C "$SW_ROOT" config user.name 2>/dev/null)"
-    if [ -z "$SW_WHO" ] || ! plan_verb_value_ok "$SW_WHO"; then
-      die "REFUSED — the project has no usable git user name to record as the one who ruled; nothing was written. Fix: git config user.name '<name>'."
-      exit 1
-    fi
-  }
-  seal_word_said() {  # <act> -> 0 when the words stand in a session the sealed log binds, or this one; else the refusal, exit 1
-    local tmp stub rec ans rc
-    SAID_BOUND=""
-    tmp="$(mktemp -d 2>/dev/null)" || tmp=""
-    if [ -n "$tmp" ]; then
-      stub="$tmp/plans/${SW_PLAN##*/}"; mkdir -p "$tmp/plans" && : > "$stub"
-      # A fold that fails, like bytes that no longer stand, binds no session: the words must then be this session's.
-      ans=""
-      rec="$(reader_log "$stub" 2>/dev/null)" && mkdir -p "${rec%/*}" && seal_vouched "$SW_PLAN" > "$rec" \
-        && { ans="$(reader_main "$stub" sessions 2>/dev/null)" || ans=""; }
-      SAID_BOUND="$(printf '%s\n' "$ans" | awk -F'|' "$_LINE_FIELDS_AWK"'{ s = line_kv("session") } s != "" { printf "%s ", s }')"
-      rm -rf "$tmp"
-    fi
-    user_said "$SW_WORDS" "$SW_PLAN"; rc=$?
-    unset SAID_BOUND
-    [ "$rc" -eq 0 ] || { said_refuse "$rc" "$(said_fold "$SW_WORDS")" "$1"; exit 1; }
-  }
-  poker_verb_accept() {
-    local rc
-    seal_word_open accept
-    case "$SW_SEAL" in
-      changed*) ;;
-      *) die "REFUSED — the run of $SW_PLAN matches its seal (${SW_SEAL:-none}), so there is no change to accept; nothing was written. Fix: none; commit as the run stands."
-         exit 1 ;;
-    esac
-    if [ ! -f "$SW_PLAN" ]; then
-      die "REFUSED — the run's plan $SW_PLAN is gone, and a run with no plan cannot be sealed again; nothing was written. Fix: put the plan back, or end the run: session-poker.sh abandon '<their words>'."
-      exit 1
-    fi
-    seal_word_said "an acceptance"
-    SW_W="${SW_SEAL#*what=}"
-    if ! proof_approval_event "$SW_PLAN" seal "by=$SW_WHO" "said=$SW_WORDS" "session=$SAID_SESSION" "what=${SW_W%% *}" "how=${SW_SEAL##*how=}"; then
-      die "REFUSED — the acceptance could not be written to the run's log $SW_LOG; the run stays changed. run again: session-poker.sh accept '<their words>'."
-      exit 2
-    fi
-    declare -F owed_close >/dev/null 2>&1 && OWED_ROOT="$SW_ROOT" OWED_PLAN="$SW_PLAN" owed_close seal:changed accept >/dev/null 2>&1
-    seal_write --vouch run "$SW_PLAN" "$SW_LOG"; rc=$?
-    if [ "$rc" -ne 0 ]; then
-      die "REFUSED — the acceptance is in the run's log, but the run could not be sealed again (exit $rc). run again: session-poker.sh accept '<their words>'."
-      exit 2
-    fi
-    say "accept — the run of $SW_PLAN is sealed again as it stands, on the word of $SW_WHO in session $SAID_SESSION; it accepted the $SW_W ${SW_SEAL##*how=}."
-    exit 0
-  }
-  poker_verb_abandon() {
-    local rc=0
-    seal_word_open abandon
-    [ ! -f "$SW_PLAN" ] || run_open "$SW_PLAN" || rc=$?
-    if [ "$rc" -ne 0 ] || [ -z "$SW_LOG" ]; then
-      die "REFUSED — the run of $SW_PLAN is not open (or has no log to write to), so there is nothing to abandon; nothing was written. Fix: none; a closed run stays closed."
-      exit 1
-    fi
-    seal_word_said "an abandonment"
-    declare -F owed_close >/dev/null 2>&1 && OWED_ROOT="$SW_ROOT" OWED_PLAN="$SW_PLAN" owed_close seal:changed abandon >/dev/null 2>&1
-    if ! RUN_LOG="$SW_LOG" log_append abandon "by=$SW_WHO" "said=$SW_WORDS" "session=$SAID_SESSION"; then
-      die "REFUSED — the abandonment could not be written to the run's log $SW_LOG; the run is open. run again: session-poker.sh abandon '<their words>'."
-      exit 2
-    fi
-    seal_remove "$SW_PLAN"; rc=$?
-    if [ "$rc" -eq 75 ]; then
-      die "REFUSED — the run is abandoned in its log, but its seal was held past the wait and still stands. run again: session-poker.sh abandon '<their words>'."
-      exit 75
-    fi
-    say "abandon — the run of $SW_PLAN is ended on the word of $SW_WHO in session $SAID_SESSION; its seal is removed."
+  # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
+  poker_verb_bypass() {
+    poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null \
+      || { die "REFUSED — this session has no open run to record it in; nothing was written. Fix: run it in the session bound to the run."; exit 1; }
+    say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
     exit 0
   }
 
-  # THE PROOF VERB (wave-26 T4; REQ-3 AC-3.2, D5). Nothing recorded which code state a test pass
-  # or a review read, so the same code was proved again and again. A proof is one `proof` event in
-  # the run's log, `kind= head= evidence=` (payload/scripts/lib/proof.sh owns its shape and its
-  # reader, `proof_last`), and what is
-  # unproved is the difference since the head it names. The head is the one the evidence attests
-  # (its run header or its reviewed: range, held against the working branch's ref; T14, wave-36 T12),
-  # never an operand. The verb never writes the plan; every refusal below names its fix. proof.sh is loaded here, for this verb alone, as brief.sh is for task-add and amend:
-  # the tick never reads it, so it is not one of the libraries every verb needs.
-  # pf_append -> the proof the verb registers (PF_EV), appended to the run's log by the proof library's one writer once
-  # nothing is left to refuse; the pending proof every read before it took is cleared. 1 when it could not be.
+  # end: the run ends on words `user_said` finds the person typed: one hand event, then the abandon line that closes it.
+  poker_verb_end() {
+    local sid
+    sid="$(session_id 2>/dev/null)" || sid=""
+    [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
+    if [ "${POKER_RUN_OPEN:-}" != yes ]; then
+      die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
+      exit 1
+    fi
+    said_check "$EN_WORDS" "$POKER_RUN_PLAN" "ending the run" || exit $?
+    if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
+        && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
+      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
+      exit 2
+    fi
+    say "end — the run of $POKER_RUN_PLAN is ended on the person's words."
+    exit 0
+  }
+
+  # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
+  # next I<n>), lifted, or disposed to its home. Given, lifted and a home in the person's file take their typed words.
+  poker_verb_instruct() {
+    local sid plan all n
+    sid="$(session_id 2>/dev/null)" || sid=""
+    [ -z "$sid" ] || resolve_run "${REPO_REAL:-$(project_root "$PWD")}" "$sid"
+    if [ "${POKER_RUN_OPEN:-}" != yes ]; then
+      die "REFUSED — this session has no open run to hold the instruction; nothing was written. Fix: run it in the session bound to the run."
+      exit 1
+    fi
+    plan="$POKER_RUN_PLAN"
+    if ! { bionic_need reader.sh reader_q_instructions && bionic_need line.sh line_event \
+        && all="$(reader_q_instructions "$plan" all)"; }; then
+      die "REFUSED — the run's instructions cannot be read through lib/reader.sh; nothing was written. needs: the person — the plugin's lib/ restored"
+      exit 2
+    fi
+    if [ "$IN_ACT" = given ]; then
+      n="$(printf '%s\n' "$all" | awk -F'|' "$_READER_AWK"'{ v = substr(line_kv("id"), 2) + 0; if (v > m) m = v } END { print m + 1 }')"
+      IN_ID="I$n"
+    else
+      n="$(reader_q_instructions "$plan" "$([ "$IN_ACT" = disposed ] && echo undisposed)")"
+      case "$n" in *"|id=$IN_ID|"*) ;; *)
+        die "REFUSED — $IN_ID is no instruction standing$([ "$IN_ACT" = disposed ] && echo ' with no home') in the run of $plan; nothing was written. Fix: name one that stands, as resume lists them."
+        exit 1 ;;
+      esac
+    fi
+    if [ -n "$IN_WORDS" ]; then
+      n="an instruction's home in their own file"
+      [ "$IN_ACT" != given ] || n="a standing instruction"
+      [ "$IN_ACT" != lifted ] || n="lifting an instruction"
+      said_check "$IN_WORDS" "$plan" "$n" || exit $?
+      IN_WORDS="$(said_fold "$IN_WORDS")"
+    fi
+    if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
+        ${IN_WORDS:+"said=$IN_WORDS"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
+      die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
+      exit 2
+    fi
+    case "$IN_ACT" in
+      given) say "instruct — $IN_ID given: \"$(clean "$IN_WORDS")\"; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
+      *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}." ;;
+    esac
+    exit 0
+  }
+
+  # proof-add: one `proof` event, `kind= head= evidence=`, whose shape and reader are lib/proof.sh's; what is unproved
+  # is the change since its head. The head is the one the evidence attests, held to the working branch's ref, never an
+  # operand. The plan is never written; every refusal names its fix. proof.sh is loaded for this verb alone.
+  # pf_append -> the proof (PF_EV) appended once nothing can refuse, the pending proof cleared; 1 when it could not be.
   pf_append() {
     if ! proof_event "$PV_PLAN" "${PF_EV[@]}"; then
       die "REFUSED — the ${PF_EV[0]#kind=} proof could not be appended to the run's log of $PV_PLAN; the plan is unchanged. Run proof-add again."
@@ -598,18 +497,14 @@ whole_run_at_head() {
       die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
       exit 2
     fi
-    # INHERITED DEBT (wave-35 T9; D8, AC-1.6; ADR-054). A suite the floor's whole run left red that is ALSO red
-    # at the run's base commit is debt the run inherited, not a regression it made. This verb asks the base
-    # itself: it makes a scratch tree at `base-sha:` through spawn-worktree.sh, runs the suite there (the
-    # project's tests/run.sh --only <suite> when the base has one, else the suite file), keeps the run's
-    # log in the record, and removes the tree and its branch. Red there, it writes
+    # INHERITED: a suite the floor's whole run left red that is also red at `base-sha:` is debt the run inherited. The
+    # verb runs it in a scratch tree at the base (tests/run.sh --only, else the suite file), keeps the log in the
+    # record, removes the tree and its branch, and on red writes
     #
     #     proof kind=inherited head=<the floor's head> evidence=record/<wave>/<log> suite=<suite> base=<base>
     #
-    # to the run's log (lib/proof.sh `proof_event`), and the judge (lib/proof.sh `_proof_floor_judge`)
-    # owes the floor nothing for that suite and stands on the rest. Green there, it is a regression, and the
-    # verb refuses to carry it. Only a suite the floor's proof line lists as owed can be inherited: the line
-    # is the whole run's own word that the suite is red at its head.
+    # so the judge owes the floor nothing for it. Green at the base is a regression, refused. Only a suite the floor's
+    # proof line owes can be inherited.
     if [ "$PF_KIND" = inherited ]; then
       PF_SUITE="${PF_EVID##*/}"
       plan_verb_open proof-add
@@ -690,8 +585,7 @@ command: %s
       die "REFUSED — '$(clean "$PF_KIND")' is not a proof kind: name regression, point, review, task or walk (or proof-add inherited <suite>). The plan is unchanged."
       exit 1
     fi
-    # A CHECK FACT IS WRITTEN BY THE VERB THAT RAN THE CHECK (wave-27 T16; D12): a log handed in
-    # here was written by nobody's run.
+    # A check fact is written by the verb that ran the check, never from a log handed in.
     if [ "$PF_KIND" = check ]; then
       die "REFUSED — a check proof is written by release-check, which runs the project's declared command and keeps its log; run release-check. The plan is unchanged."
       exit 1
@@ -700,9 +594,8 @@ command: %s
       die "REFUSED — '$(clean "$PF_QUESTION")' is not a review question: name evidence, adversarial or structure. The plan is unchanged."
       exit 1
     fi
-    # THE READER'S NAME IS MATCHED AS TYPED (wave-27 T41; review pass 10 F3): letters, digits, `_`
-    # and `-`, spelled out (PV_ID_ALNUM: a range is a collation range under a UTF-8 locale), so no
-    # escape a reader of it might decode, and no character the space-separated line cannot hold.
+    # The reader's name is letters, digits, `_` and `-`, spelled out (PV_ID_ALNUM: a range collates under UTF-8), so
+    # nothing in it decodes and the space-separated line holds it.
     case "$PF_READER" in
       *[!"$PV_ID_ALNUM"_-]*)
         die "REFUSED — the reviewer name '$(clean "$PF_READER")' carries a character outside A-Z, a-z, 0-9, _ and -, and a reviewer name is matched byte for byte against its roster row; name the reviewer as its roster row does. The plan is unchanged."
@@ -711,9 +604,8 @@ command: %s
     plan_verb_open proof-add
     PF_DOCS="$(docs_root "$PV_REPO")"
     PF_DOCS="$(cd "$PF_DOCS" 2>/dev/null && pwd -P)"
-    # EACH LOG IS HELD TO THE SAME RECORD RULES (wave-36 T35; AC-7.10): a floor's several logs are read one by one, and
-    # PF_PAIRS keeps each one's real path and its path under the docs root, tab-joined; PF_REAL and PF_REL name the
-    # first, which is the evidence of every other kind.
+    # A floor's several logs are each held to the record rules: PF_PAIRS holds each one's real and docs-relative path,
+    # tab-joined; PF_REAL and PF_REL name the first, the evidence of every other kind.
     PF_PAIRS=""; PF_REAL=""; PF_REL=""
     while IFS= read -r PF_EVID; do
       case "$PF_EVID" in
@@ -730,9 +622,8 @@ command: %s
         /*) PF_ABS="$PF_EVID" ;;
         *)  PF_ABS="$PF_DOCS/$PF_EVID" ;;
       esac
-      # A SYMLINK IS NOT A RECORD (wave-26 T46; review 10 F7). The check below resolves the
-      # directory, not the file, so a link under record/ to a log elsewhere would be admitted and the
-      # evidence it cites could change after the proof. Refused by name, before it is read.
+      # A symlink is no record: the check below resolves the directory, so a link to a log elsewhere would cite
+      # evidence that could change after the proof.
       if [ -L "$PF_ABS" ]; then
         die "REFUSED — the evidence $(clean "$PF_EVID") is a symbolic link (to $(clean "$(readlink "$PF_ABS")")), and what it points at can change after the proof; copy the log into the record (cp it to that path) and run proof-add again. The plan is unchanged."
         exit 1
@@ -756,19 +647,13 @@ command: %s
     done <<PF_EVIDS_LIST
 $PF_EVIDS
 PF_EVIDS_LIST
-    # A READING CARRIES ITS QUESTION, ITS RESULT AND ITS SCOPE (wave-27 T2; D1, AC-2.1). The record's
-    # own flush-left lines say them, and for `structure` it answers every check id the shipped
-    # checks file names, the file resolved through this hook's own lib root, as execution-recorder
-    # resolves survival.md (lib/proof.sh `proof_reading`). A reading record holds exactly one pass and
-    # a second is refused (T45), each value whole, and a structure result is one its checks bear out
-    # (T41; review pass 10 F1, F2, F6); the start of its range comes back too, for the whole-read check below.
+    # A reading's own flush-left lines carry its question, result and scope; `structure` answers every check id of the
+    # shipped checks file (`proof_reading`). One pass a record, each value whole, a structure result its checks bear
+    # out; the range's start comes back for the whole-read check.
     PF_RESULT=""; PF_SCOPE=""; PF_FROM=""; PF_ROLE=""; PF_SEV=""
     if [ -n "$PF_QUESTION" ]; then
-      # THE READER WAS PUSHED THE SEVERITY SCALE (wave-28 T15; D19, AC-8.1, AC-8.8): the `pushed=` of
-      # the last row naming this reader, dealt this question and past `intended`, on any roster of the
-      # project, read by key as `questions=` is. When it names `severity` (lib/proof.sh
-      # `proof_pushed_severity`) the record must carry its findings and its result is the one they
-      # derive; otherwise it is read as 1.12.0 read it. The row checks themselves follow below.
+      # A reader pushed the severity scale (the `pushed=` of the last row naming it, dealt this question, past
+      # `intended`) carries its findings, and its result is the one they derive (`proof_pushed_severity`).
       PF_PUSHED=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] || continue
@@ -787,20 +672,11 @@ PF_EVIDS_LIST
         exit 1
       fi
       PF_RESULT="${PF_RS%% *}"; PF_FROM="${PF_RS#* }"; PF_SCOPE="${PF_FROM%% *}"; PF_FROM="${PF_FROM#* }"
-      # THE READER IS A ROW THE DISPATCH RECORDED (wave-27 T2; D7, AC-1.4). Every roster of this
-      # project is read, every session's, for a reader whose session has ended still has its row
-      # there until close-out; each row naming the reader must be a reader role, and one of them
-      # must have been dealt the question (`questions=`). A name no row carries is refused, so the
-      # orchestrator cannot register a reading in a reader's name, and a name any writer row
-      # carries is refused, so a writer cannot read its own code under it. The name is compared
-      # byte for byte, handed to awk through its environment, never `-v`, which decodes escapes
-      # (T41; review pass 10 F3).
-      # THE RECORD IS THE READER'S OWN (T41; review pass 10 F4). A row dealt the question that got
-      # past `intended` (its agent started) must name this record as its `deliverable=` or among its
-      # `files=`, each entry read from the project root unless absolute and compared by its real
-      # path, so no record is registered under the name of a reader that never wrote it. The roster
-      # files themselves take any write; that residual is the walls' known one (walls.sh, "habit,
-      # not an adversary").
+      # The reader is a row a dispatch recorded: every roster of the project is read; each row naming the reader is a
+      # reader role, and one was dealt the question. A name no row carries, or a writer row carries, is refused. The
+      # name is compared byte for byte through awk's environment, never `-v`, which decodes escapes.
+      # The record is the reader's own: a row dealt the question past `intended` names it as `deliverable=` or among
+      # `files=`, compared by real path. The roster files themselves take any write: the walls' known residual.
       PF_ROWS=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] || continue
@@ -856,16 +732,9 @@ PF_OWN_LIST
         die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): no roster row of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it. The plan is unchanged."
         exit 1
       fi
-      # A RECORD IS ONE READER'S (wave-27 T45; review pass 16 finding 2). A pass carries no reader of
-      # its own, so a record that another roster row also names as its deliverable= or among its
-      # files= could be registered under either name; it is refused, naming that row, whichever
-      # reader is typed. Each entry is compared by real path, as above.
-      # ONLY A ROW THAT CAN STILL WRITE IT COUNTS (wave-27 T14; review pass 20 F3): a row of a
-      # DIFFERENT name, past `intended` (confirmed or identified) and still open by the one reader
-      # of "is this name closed" (`roster_open_names`, its roster's ack ledger beside it). An
-      # `intended` launch read nothing, a closed or acked one reads no more, and a row of the
-      # reader's own name is its own relaunch, so a reader dispatched again to the record of an
-      # earlier launch can register what it read.
+      # A record is one reader's: one that an open roster row of another name, past `intended` (`roster_open_names`),
+      # names as its deliverable or among its files is refused, naming that row. A row of the reader's own name is its
+      # relaunch, and may register what it read.
       PF_OTHER=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] && [ -z "$PF_OTHER" ] || continue
@@ -898,8 +767,7 @@ PF_OTHER_LIST
       die "REFUSED — $PV_PLAN names no working-branch:, so there is no checkout to read the head from; add 'working-branch: <branch>' to the plan's header. The plan is unchanged."
       exit 1
     fi
-    # THE WORKING HEAD IS THE BRANCH'S REF (wave-36 T12; D13, AC-7.4; C30): lib/proof.sh `proof_branch_head`, as the
-    # judge reads it, so a reading of a merged branch whose worktree is gone still registers.
+    # The working head is the branch's ref (`proof_branch_head`), so a merged branch whose worktree is gone registers.
     PF_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || PF_HEAD=""
     case "$PF_HEAD" in
       [0-9a-f]*) : ;;
@@ -907,8 +775,7 @@ PF_OTHER_LIST
         die "REFUSED — working-branch $(clean "$PF_WB") names no commit in $PV_REPO, so its head cannot be read; name a branch that exists as working-branch: in the plan's header and run proof-add again. The plan is unchanged."
         exit 1 ;;
     esac
-    # A WALK IS REGISTERED WHOLE BY walk_register: its verdicts read as the critic's, its proof and one proof per
-    # criterion it confirms; the plan is not written. The tick's landing of a record row lands the walk row on it.
+    # A walk is registered whole by walk_register; the plan is not written.
     if [ "$PF_KIND" = walk ]; then
       if ! walk_register "$PV_PLAN" "$PF_REAL" "$PF_REL" "$PF_HEAD" "$PV_REPO"; then
         die "REFUSED — $(clean_whole "$WALK_WHY"), then proof-add walk again. The plan is unchanged."
@@ -920,20 +787,14 @@ PF_OTHER_LIST
       say "proof-add — $(walk_said "$PF_REL")"
       exit 0
     fi
-    # THE HEAD IS THE ONE THE EVIDENCE READ (wave-26 T14; review 7 F1). The working head only
-    # bounds it: a run's log must have read exactly that head on a clean tree, a review a commit
-    # on its history, and the proof names what the evidence attests (lib/proof.sh
-    # `proof_attested`). A task landed between the run and this verb is not proved by it.
-    # The plan goes too: a review's range must start at or before its last review proof (T62).
-    # A reading's range starts at or before the last proof of its own question (wave-27 T2; D1).
-    # The project root goes too: a config still carrying the removed floor-attestation: key is refused by name (T35).
-    # The repository reads the objects and the ref's head bounds the evidence: no checkout is asked (T12).
-    # A FLOOR'S LOGS ARE EACH READ, AND SHARE ONE HEAD (wave-36 T35; D13, AC-7.10): every log is judged by the floor's one
-    # grammar (lib/proof.sh `_proof_floor_log`), the first refusal is the verb's, and logs that read different heads
-    # are refused naming each, for a floor is the runs of one head. The owed reds are the union of each log's.
+    # The head is the one the evidence read (`proof_attested`); the working head only bounds it: a run's log read that
+    # head on a clean tree, a review a commit on its history. A review's or reading's range starts at or before the last
+    # proof of its question. A config still carrying `floor-attestation:` is refused by name. No checkout is asked.
+    # A floor's logs are each judged by the floor's grammar (`_proof_floor_log`), the first refusal is the verb's, and
+    # logs at different heads are refused naming each. The owed reds are the union.
     PF_OWED=""
     # A POINT'S RUN IS READ BY THE SAME GRAMMAR, ONE LOG, its row the one the log's name carries
-    # (`point-run-<row>-<head>[-<n>].log`, regression-run --point's), which must be an open point of the plan.
+    # (`point-run-<row>-<head>[-<n>].log`, regression-run --for's), which must be an open point of the plan.
     PF_POINT=""
     case "$PF_KIND/$PF_EVIDS" in regression/point-run-*|regression/*/point-run-*|regression/*$'\n'point-run-*)
       die "REFUSED — a point's run is never the head's whole run, so its log is recorded with proof-add point <log>, not as a regression. The plan is unchanged."
@@ -942,7 +803,7 @@ PF_OTHER_LIST
     if [ "$PF_KIND" = point ]; then
       PF_POINT="$(printf '%s' "${PF_REL##*/}" | sed -nE 's/^point-run-([A-Za-z0-9._]+)-[0-9a-f]{40}(-[0-9]+)?\.log$/\1/p')"
       if [ -z "$PF_POINT" ] || ! plan_verb_id_ok "$PF_POINT" || ! units_points "$PV_PLAN" "$PF_POINT" >/dev/null 2>&1; then
-        die "REFUSED — $(clean "$PF_REL") is no point's run of $PV_PLAN: a point's proof cites the log regression-run --point <row> wrote, record/<wave>/point-run-<row>-<head>.log, for a test row whose task cell carries ' · point'. The plan is unchanged."
+        die "REFUSED — $(clean "$PF_REL") is no point's run of $PV_PLAN: a point's proof cites the log regression-run --for <row> wrote, record/<wave>/point-run-<row>-<head>.log, for a test row whose task cell carries ' · point'. The plan is unchanged."
         exit 1
       fi
     fi
@@ -954,7 +815,7 @@ PF_OTHER_LIST
           die "REFUSED — $(clean_whole "$_pf_h"). The plan is unchanged."
           exit 1
         fi
-        # THE PROOF NAMES THE RUN IT READ (wave-37 T4; AC-6.2): the recorded run the judge matched the log to.
+        # The proof names the recorded run the judge matched the log to.
         _pf_run="$(proof_floor_run "$_pf_real" "$PV_PLAN" "$PV_REPO")" || _pf_run=""
         PF_RUNAT="${PF_RUNAT:+$PF_RUNAT,}$(printf '%s' "$_pf_run" | cut -d' ' -f1)"
         PF_RUNRC="${PF_RUNRC:+$PF_RUNRC,}$(printf '%s' "$_pf_run" | cut -d' ' -f3)"
@@ -977,12 +838,9 @@ PF_PAIRS_LIST
       die "REFUSED — $(clean_whole "$PF_HEAD"). The plan is unchanged."
       exit 1
     fi
-    # ONE RECORD PATH IS ONE PASS. A finding event (a deferral or a move) is
-    # keyed `<record>#<n>`, so a second pass registered on the path of a first would inherit its deferral
-    # or its move (a #1 moved to defer defers the new pass's fix). A reading's path whose proof line names
-    # another head is refused, and so is one such an event already names (lib/proof.sh `proof_bind_awk` is
-    # the one predicate); a relaunched reader re-registering a record no such event names (the same
-    # head) is admitted as before.
+    # One record path is one pass: finding events are keyed `<record>#<n>`, so a second pass on a first's path would
+    # inherit its deferrals and moves. A reading's path whose proof names another head, or that such an event names,
+    # is refused (`proof_bind_awk`); a relaunched reader registering again at the same head is admitted.
     if [ -n "$PF_QUESTION" ]; then
       PF_PASS="$(proof_pass_conflict "$PV_PLAN" "$PF_REL" "$PF_HEAD")" \
         || { die "REFUSED — the run's facts could not be read, so whether $(clean "$PF_REL") is already a settled pass is not known; the plan is unchanged."; exit 2; }
@@ -995,16 +853,13 @@ PF_PAIRS_LIST
           exit 1 ;;
       esac
     fi
-    # A WHOLE READ STARTS AT THE RUN'S BASE (wave-27 T41; review pass 10 F5). The line carries the
-    # head and not the start, so `scope: whole` over a tail would read to the judge as a read of
-    # everything; it is accepted only when the range starts at the plan's base-sha: or an ancestor
-    # of it (proof_attested has already resolved the start, so here it is a commit).
+    # `scope: whole` is accepted only when the range starts at the plan's base-sha: or an ancestor of it: the line
+    # carries the head, not the start.
     if [ "$PF_SCOPE" = whole ]; then
       PF_BASE="$(proof_plan_base "$PV_PLAN" "$PV_REPO")"; PF_BASEH=""
       proof_base_id "$PF_BASE" && PF_BASEH="$(git -C "$PV_REPO" rev-parse --verify -q "$PF_BASE^{commit}" 2>/dev/null)"
       if [ -z "$PF_BASEH" ]; then
-        # THE SAME PLACE THE FIRST-READING REFUSAL NAMES (wave-27 T14; review pass 20 F4), and a word
-        # such as HEAD is said to be no commit id (F1).
+        # Named as the first-reading refusal names it; a word such as HEAD is said to be no commit id.
         PF_BASEWHY="it names no base-sha:"
         if [ -n "$PF_BASE" ] && ! proof_base_id "$PF_BASE"; then PF_BASEWHY="its base-sha: $(clean "$PF_BASE") is not a commit id"
         elif [ -n "$PF_BASE" ]; then PF_BASEWHY="its base-sha: $(clean "$PF_BASE") is no commit here"; fi
@@ -1017,15 +872,11 @@ PF_PAIRS_LIST
         exit 1
       fi
     fi
-    # A READING REGISTERS AT THE HEAD IT NAMES, OPEN BUILD ROWS OR NONE (wave-36 T28; D9, AC-3.1). Through wave-35
-    # a whole read was refused while a build row was open (D10), because the judge covered a whole line with any
-    # whole reading whatever its head. The judge now reaches only as far as the question's chain (wave-36 T7;
-    # A-T7-5), so what lands after the reading is the cover rule's to judge, and the verb holds nothing.
+    # A reading registers at the head it names whatever build rows are open: what lands after it is the cover rule's.
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
     [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE")
-    # A RED WHOLE RUN'S REDS RIDE ON ITS PROOF: proof_attested took each log and every red
-    # named; the proof lists them as owed, and the judge reads them there. Its evidence= is the logs, comma-joined (T35),
-    # and it names the recorded run it read.
+    # A red whole run's reds ride on its proof as owed; its evidence= is the logs, comma-joined, and it names the
+    # recorded run it read.
     if [ "$PF_KIND" = regression ] || [ "$PF_KIND" = point ]; then
       [ -z "$PF_OWED" ] || PF_EV+=("owed=$PF_OWED")
       [ -z "$PF_RUNAT" ] || PF_EV+=("run=$PF_RUNAT")
@@ -1037,25 +888,18 @@ PF_PAIRS_LIST
       die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged."
       exit 1
     fi
-    # A RATED READING DEFERS WHAT THE TABLE DEFERS: one deferral event per finding the table
-    # defers, appended to the run's log once the proof is (lib/proof.sh `proof_finding_deferrals`).
+    # A rated reading's table deferrals are one deferral event each, after the proof (`proof_finding_deferrals`).
     # No `check:`: a reader's rating is final.
     PF_FINDS=""; PF_PLANL=""
     if [ "$PF_SEV" = 1 ]; then
       PF_FINDS="$(proof_findings "$PF_REAL")"; PF_PLANL="$(proof_finding_lines "$PF_REL" "$PF_FINDS")"
     fi
-    # A REVIEW THAT FOLLOWS THE BUILD GOES BACK TO WAITING. The active review row reading `live:head` (`units_live_rows`,
-    # the kind default included) whose `Files` hold this evidence returns to pending: that row alone, so the proof of
-    # another review leaves a live pass running where it is. A READING RETURNS THE ROW CARRYING ITS QUESTION: handed
-    # --question, `units_live_rows` finds a read row by the question it read, not by its Files; a bare row is still found
-    # by its Files, the evidence handed in both spellings, from the docs root and from the repository. The row is one row
-    # across every pass, each pass its own launch, and a launch is returned by its one cancel in the run's log
-    # (lib/units.sh `units_dispatch_back`), appended after the proof; the plan is never written, so a row whose launch the
-    # log does not hold is not returned here. The next landing past this proof makes it ready again (units.sh `live_head`).
-    # A READ ROW RETURNS ONLY TO ITS OWN READER, AND ONLY WHOLE (wave-27 T43; review pass 17 F3):
-    # handed --reader, `units_live_rows` names a read row only when its agent cell is this reader
-    # and every question it carries now has a reading at this head; until then it stays active and
-    # is not offered, and PF_HELD names it. A row abandoned part-way is returned when its agent is stopped.
+    # A review proof returns to pending the active review row reading `live:head` whose Files hold this evidence, that
+    # row alone. With --question the read row is found by the question it read; a bare row by its Files, in both
+    # spellings. The launch is returned by its cancel in the run's log (`units_dispatch_back`), after the proof; a row
+    # whose launch the log does not hold is not returned. The next landing makes it ready again.
+    # With --reader a read row returns only to its own reader, and only once every question it carries has a reading
+    # at this head; until then PF_HELD names it.
     PF_BACK=""; PF_HELD=""
     PF_LIVE=""; [ "$PF_KIND" != review ] || PF_LIVE="$(_units_live "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so a review row's launch cannot be taken back; the plan is unchanged; run again: the same proof-add."; exit 1; }
@@ -1071,12 +915,8 @@ PF_PAIRS_LIST
       [ -z "$PF_HELD" ] || PF_HELD="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v ids=" $PF_HELD " -v r="$PF_READER" \
         'index(ids, " " $1 " ") && $5 == r { printf "%s%s", (n++ ? " " : ""), $1 }')"
     fi
-    # A REVIEW PROOF THAT RETURNS NO LIVE ROW WHILE ONE IS ACTIVE SAYS SO (wave-26 T51; review 14
-    # S4). The record of a live pass written under another name than its row's Files returns
-    # nothing, rightly, and the pass is then never offered again; through T46 the success line
-    # said nothing of it. The active live review rows are named with their Files, so the mismatch
-    # is seen at once. None is reset: a proof moves only the row whose Files hold it (T46, review
-    # 10 F3), and the final review's proof is one such. With no live review active it says nothing.
+    # A review proof that returns no row while live review rows are active names them with their Files, so a record
+    # written under another name than its row's is seen at once. None is reset.
     PF_NONE=""
     if [ "$PF_KIND" = review ] && [ -z "$PF_BACK" ] && [ -z "$PF_HELD" ]; then
       _pf_live=" $(units_live_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' '$2 == "review" && $3 == "active" { printf "%s ", $1 }')"
@@ -1095,9 +935,8 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A FAILING READING IS THE PERSON'S TO WAIVE FROM THE MOMENT IT IS RECORDED: fix it, or waive the question. The ask
-    # opens here, under the key the judge and the waive verb use, rather than waiting for an advance or a commit to be
-    # refused on it; a passing reading of the same question closes it, as the judge closes a question no longer failing.
+    # A failing reading opens the person's waive ask at once, under the judge's key; a passing reading of the question
+    # closes it.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
         fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
@@ -1109,10 +948,8 @@ PF_PAIRS_LIST
     say "proof-add — kind=$PF_KIND head=$PF_HEAD evidence=$PF_REL$PF_FIELDS${PF_OWED:+ owed=$PF_OWED}: written to the run's log${PF_BACK:+; $PF_BACK back to pending, its launch taken back there}."
     [ -z "$PF_OWED" ] || say "proof-add — the whole run left $PF_OWED red: each is owed until a later landing runs it green (a fix row), or proof-add inherited <suite> finds it red at the base too."
     [ -z "$PF_PLANL" ] || printf '%s\n' "$PF_PLANL" | while IFS= read -r _pf_l; do say "proof-add — $_pf_l (in the run's log)"; done
-    # A DEFERRAL ASKS FOR ITS SENTENCE WHERE IT IS BORN. The release entry's Known limits carry each open deferral's
-    # sentence, so one deferred with none is named here with the command that states it, never first at a later,
-    # unrelated landing. The registration stands: the sentence is the orchestrator's to give, and nothing waits on it.
-    # Read at the effective priority and the newest sentence, so a finding already stated or moved off defer is not named.
+    # A deferral with no sentence is named here with the command that states it, read at the effective priority and
+    # the newest sentence. Nothing waits on it.
     [ -z "$PF_PLANL" ] || proof_findings_owed "$PV_PLAN" 2>/dev/null | while read -r _pf_fid _ _ _pf_p _; do
       [ "$_pf_p" = defer ] && [ "${_pf_fid%#*}" = "$PF_REL" ] || continue
       _pf_st="$(proof_finding_stated "$PV_PLAN" "$_pf_fid" 2>/dev/null)"
@@ -1128,10 +965,10 @@ PF_PAIRS_LIST
   # when the libraries or the run's log cannot be reached.
   waive_criterion() {
     local who head why known ac="$WV_Q"
-    bionic_need said.sh user_said
+    said_load || return 2
     _proof_reader_load
-    if ! declare -F user_said >/dev/null 2>&1 || ! declare -F reader_criteria >/dev/null 2>&1; then
-      die "REFUSED — a criterion's waiver needs lib/said.sh and lib/reader.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
+    if ! declare -F reader_criteria >/dev/null 2>&1; then
+      die "REFUSED — a criterion's waiver needs lib/reader.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
       return 2
     fi
     plan_verb_open waive
@@ -1153,11 +990,7 @@ PF_PAIRS_LIST
         die "REFUSED — a waiver's words and why are fields of the run's log, which a '|' or a line break would split; give them without one. Nothing is written."
         return 1 ;;
     esac
-    user_said "$WV_REPLY" "$PV_PLAN"; WV_SAID=$?
-    if [ "$WV_SAID" -ne 0 ]; then
-      said_refuse "$WV_SAID" "$(said_fold "$WV_REPLY")" "a waiver"
-      return 1
-    fi
+    said_check "$WV_REPLY" "$PV_PLAN" "a waiver" || return $?
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     case "$head" in *[!0-9a-f]*) head="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$(said_fold "$WV_REPLY")" ${why:+"why=$why"} \
@@ -1166,23 +999,19 @@ PF_PAIRS_LIST
     say "waive — $ac waived on the user's words, by $(clean "$who"): one waiver event in the run's log."
   }
 
-  # THE WAIVER. The user's act, on their reply: one waiver event in the run's log,
+  # waive: one waiver event, on words `user_said` finds the person typed; the plan is not written:
   #
   #   waiver question=<q> head=<working head> by=<git user.name> said=<reply>
   #
-  # covering that question up to the head the plan's working branch's ref names, the head the judge
-  # (lib/proof.sh `facts_state`) is asked about. The log's own order makes a fact written after it newer than it.
-  # `waive all` writes three, evidence, adversarial and structure, in that order, on words lib/said.sh `user_said` finds
-  # the person typed. The plan is not written. The regression is never waived: it runs once after the build.
+  # covering the question up to the working branch's head, the one the judge asks about; a fact after it in the log is
+  # newer. `waive all` writes evidence, adversarial and structure, in that order. The regression is never waived.
   #
-  # A CRITERION IS WAIVED BY THE SAME ONE WRITER, its event naming it where a question's names the question:
+  # A criterion of the plan is waived by the same writer:
   #
   #   waiver ac=<criterion> [head=<working head>] by=<git user.name> said=<the words> [why=<why>]
   #
-  # which the reader's cell answer reads as the criterion discharged by a waiver. The criterion is one the plan names
-  # (reader_criteria), and the words are held to lib/said.sh `user_said` as a move's are, since nobody but the user lets
-  # a criterion go; the head is written when the working branch names one and is not required, for a criterion is not
-  # judged at a head. Its ask, `waive:<criterion>`, the gate's matrix arm opens, closes as a question's does.
+  # read as the criterion discharged by a waiver; the head is written when the branch names one. Its ask
+  # `waive:<criterion>` closes as a question's does.
   poker_verb_waive() {
     if ! bionic_need proof.sh proof_waiver_event \
        || ! declare -F proof_waiver_event >/dev/null 2>&1; then
@@ -1206,8 +1035,7 @@ PF_PAIRS_LIST
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who waived; the plan is unchanged."
       exit 1
     fi
-    # THE HEAD IS THE WORKING BRANCH'S REF (wave-36 T12; D13, AC-7.4; C30): lib/proof.sh `proof_branch_head`, the head
-    # the judge reads the waiver against.
+    # The head is the working branch's ref (`proof_branch_head`), the one the judge reads the waiver against.
     WV_WB="$(plan_working_branch "$PV_PLAN")"
     WV_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || WV_HEAD=""
     case "$WV_HEAD" in
@@ -1222,13 +1050,7 @@ PF_PAIRS_LIST
         exit 1 ;;
     esac
     # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD, held to lib/said.sh `user_said` as a criterion's is.
-    bionic_need said.sh user_said
-    if ! declare -F user_said >/dev/null 2>&1; then
-      die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing is written. run again: session-poker.sh waive $WV_Q '<the user's words>'"
-      exit 2
-    fi
-    user_said "$WV_REPLY" "$PV_PLAN"; WV_SAID=$?
-    [ "$WV_SAID" -eq 0 ] || { said_refuse "$WV_SAID" "$(said_fold "$WV_REPLY")" "a waiver"; exit 1; }
+    said_check "$WV_REPLY" "$PV_PLAN" "a waiver" || exit $?
     WV_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so the findings a waiver closes are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh waive $WV_Q"; exit 2; }
     for _wv_q in $WV_QS; do
@@ -1241,49 +1063,29 @@ PF_PAIRS_LIST
     exit 0
   }
 
-  # A MOVE IS THE USER'S PROVEN WORD (wave-28 T42; REQ-8 AC-8.9, D34). A registered finding — one whose
-  # record a `proved:` line names as its evidence — is moved across the line, to defer or to fix, only
-  # on words lib/said.sh `user_said` finds in a prompt the user typed in this session's transcript (a
-  # tool's result, a teammate's or another session's message, a hook's context and the orchestrator's
-  # own text never count; rc 2, no transcript, refuses too; the words stand as WHOLE WORDS and are at
-  # least SAID_MIN_WORDS (three) of them unless they are a whole typed prompt, rc 3 refusing the short ones, T66). An S1, at the rating every read gives it
-  # (lib/proof.sh `proof_finding_rating`), is never deferred. The move is one finding event in the run's log; the plan
-  # is not written:
+  # finding-move: a registered finding moves to defer or fix only on words `user_said` finds the user typed in a
+  # session the plan records, then this one (rc 2 refuses; rc 3 refuses fewer than SAID_MIN_WORDS words unless they
+  # are a whole prompt). An S1, at `proof_finding_rating`'s rating, is never deferred. One finding event, no plan write:
   #
   #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> words=<words> session=<sid> why=<why>
   #           [severity=<S> reach=<reach> title=<title> stated=<sentence>]          (the bracketed fields: a deferral)
   #
-  # the words are looked for in every session the plan records, then this one (wave-36 T9; D10), and
-  # session= names the one whose transcript holds them (lib/said.sh SAID_SESSION);
+  # session= names the transcript holding the words. The words fold by `said_fold`, the why by `deferral_fold`, both
+  # escaped by `deferral_escape`; a `|` in any of them is refused. A move to defer is the finding's deferral too.
   #
-  # the words folded to one line by lib/said.sh's own fold (`said_fold`, the rule the check is made
-  # through; the verb passes the raw words to `user_said`), the why by `deferral_fold` (the same fold), both escaped as a
-  # deferral's sentence is (`deferral_escape`); a move to defer carries the finding's rating and title, so it is the
-  # finding's deferral as well, and its changelog sentence when one is given. Every read then takes the priority the
-  # last move gave it. A `|` in the words, the why or the sentence would split the event's field, and is refused.
-  #
-  # THE THIRD MOVE (wave-36 T8; REQ-3 AC-3.4, D9; ADR-056). `finding-move <record>#<n> fixed <row>` says a row of the
-  # plan's `## Tasks` table fixed the finding: landed before the reading, beside it, or still to land. It is a fact
-  # about the table, not a ruling across the line, so it takes no words; the row must be one the table carries. It
-  # writes, in the same place:
+  # `finding-move <record>#<n> fixed <row>` says a row of `## Tasks` fixed it, and takes no words:
   #
   #   moved: <record>#<n> to=fixed row=<T> by=<git user.name> at=<ISO-UTC>
   #
-  # The finding reads fix until the row lands green, and then fixed (lib/proof.sh `proof_fixed`, whatever the row's
-  # ancestry); the row needs no born marker, so it counts against no fix-cap. A row now answers the finding, so its
-  # owed item closes, as `task-add --born` closes it. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=<who>`.
-  # Main thread only, by the existing arm's list (lib/walls.sh `_wall_poker_contract_verb`).
+  # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
+  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=<who>`. Main thread only.
   poker_verb_finding_move() {
     if ! bionic_need proof.sh proof_finding_rating \
        || ! declare -F _proof_moved_to >/dev/null 2>&1; then
       die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
       exit 2
     fi
-    bionic_need said.sh user_said
-    if [ -z "$FM_ROW" ] && ! declare -F user_said >/dev/null 2>&1; then
-      die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; the plan is unchanged."
-      exit 2
-    fi
+    [ -n "$FM_ROW" ] || said_load || exit 2
     if [ -z "$FM_ROW" ]; then FM_WORDS="$(said_fold "$FM_RAW")"; FM_WHY="$(deferral_fold "$FM_WHY_RAW")"; fi
     FM_SENT=""; [ -z "$FM_SENT_RAW" ] || FM_SENT="$(deferral_fold "$FM_SENT_RAW")"
     case "${FM_WORDS:-}${FM_WHY:-}$FM_SENT" in
@@ -1324,9 +1126,8 @@ FM_FINDING
       die "REFUSED — $FM_ROW is no row of the ## Tasks table of $PV_PLAN, and a finding is $([ "$FM_TO" = carried ] && echo carried || echo fixed) only by a row the plan carries; the plan is unchanged."
       exit 1
     fi
-    # A FINDING A LANDING SETTLED IS THE LANDING'S (lib/line.sh `line_settle`): the move is a correction of a cell the
-    # landing wrote, and is refused naming that landing. The landing library is asked for by the function read here:
-    # the fields library loaded through another library holds the reader's text and not this function.
+    # A finding a landing settled (`line_settle`) is refused, naming that landing. line.sh is asked for by this
+    # function, since a fields library another library loaded holds only the reader's text.
     if bionic_need line.sh line_settled_by && FM_BY_LANDING="$(line_settled_by "$PV_PLAN" findings "$FM_ID")"; then
       die "REFUSED — $(clean "$FM_ID") was settled by the landing of ${FM_BY_LANDING% *} at ${FM_BY_LANDING#* }: that landing wrote it fixed and closed its ask, so no move corrects it; the plan is unchanged."
       exit 1
@@ -1357,11 +1158,7 @@ FM_FINDING
       exit 0
     fi
     if [ -z "$FM_ROW" ]; then
-      user_said "$FM_RAW" "$PV_PLAN"; FM_SAID=$?
-      if [ "$FM_SAID" -ne 0 ]; then
-        said_refuse "$FM_SAID" "$FM_WORDS" "a move"
-        exit 1
-      fi
+      said_check "$FM_RAW" "$PV_PLAN" "a move" || exit $?
     fi
     if [ -n "$FM_ROW" ]; then
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"
@@ -1403,20 +1200,17 @@ FM_FINDING
     exit 0
   }
 
-  # THE FINDINGS THE RELEASE APPROVAL CARD READS. One pass over every registered reading (each record a review proof
-  # with a question names as its evidence, its last such proof giving its question and head) prints one line per finding:
+  # finding_disposition: one line per finding of every registered reading (each record a review proof with a question
+  # names, its last such proof giving its question and head):
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] title="<title>"
   #
-  # the state read as the judge reads it: fixed when a row born of it landed green at or after the reading's head, or
-  # the row its newest move to fixed names landed green whatever its ancestry (lib/proof.sh `proof_fixed`); else by the
-  # priority the moves give it (`proof_finding_rating`): fix is open, defer is deferred, note is accepted. row= names
-  # the rows born of it and the row a move to fixed names. An open finding no row answers and no ruling has moved
-  # needs the person, and gets one owed item, `finding_owed_key` (lib/owed.sh; opening is idempotent per key); a
-  # deferral no person ruled is a carry, and gets its carry item. A reading's debt: lines go to the run's debt ledger
-  # through `debt add`, run as a child. Nothing in the plan is written. The plan and the checkout are the caller's
-  # (PV_PLAN, PV_REPO, from plan_verb_open). Facts that cannot be read are said on stderr, and the return is 2.
+  # state as the judge reads it: fixed when a row born of it landed green at or after the reading's head, or the row a
+  # move to fixed names landed green (`proof_fixed`); else by the moves' priority: fix open, defer deferred, note
+  # accepted. An open finding no row or ruling answers gets one owed item (`finding_owed_key`), an unruled deferral its
+  # carry item. A reading's debt: lines go through `debt add`, run as a child. The plan is not written. Facts that
+  # cannot be read are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_fixed \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
@@ -1426,10 +1220,9 @@ FM_FINDING
     DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
     DSP_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
-    # EVERY FINDING'S EVENTS READ IN ONE PASS, and the rows born of each in one more: `<id> TAB <newest move> TAB <the row a
-    # move to fixed names> TAB <1 when the run deferred it> TAB <its newest stated sentence, unescaped>` and `<id> TAB
-    # <rows>`, so a finding is answered from the two by its id with no process started. Each field is what the one-finding
-    # reads give (the move's newest word and row, proof_finding_stated's sentence and exit, the born rows comma-joined).
+    # Every finding's events in one pass, and its born rows in one more: `<id> TAB <newest move> TAB <the row a move to
+    # fixed names> TAB <1 when deferred> TAB <newest stated sentence, unescaped>` and `<id> TAB <rows>`, read by id with
+    # no process started.
     DSP_FMOVES="$(printf '%s\n' "$DSP_FEV" | awk "$(proof_bind_awk)"'
   function unesc(s,   o, i, c) { o = ""; for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (c == "\\" && i < length(s)) { i++; c = substr(s, i, 1) } o = o c }; return o }
   { b = proof_bound($0); if (b == "") next
@@ -1484,9 +1277,8 @@ FM_FINDING
                 fi ;;
               defer)
                 DSP_STATE=deferred
-                # A DEFERRAL NO PERSON RULED IS A CARRY THE RUN CHOSE: the reader's rating deferred it and the run carries
-                # it on, so it is an ask until the release approval card rules it. A move to defer is the person's own
-                # ruling (finding-move takes their words), and owes nothing more.
+                # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
+                # is the person's own ruling, and owes nothing more.
                 [ -n "$DSP_MOVED" ] \
                   || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                        "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
@@ -1502,9 +1294,8 @@ FM_FINDING
       done <<DSP_FINDINGS
 $DSP_GOT
 DSP_FINDINGS
-      # A RECORD'S DEBT LINES ARE ADDED BY THE DEBT VERB ITSELF, run in a subshell of this one with the operands the
-      # command line would hand it, so the ledger is written as `debt add <record> <plan>` writes it, over the facts this
-      # command already holds, and no poker process is started for it.
+      # The debt verb runs in a subshell with the operands `debt add <record> <plan>` would take, over the facts held
+      # here, so no poker process starts.
       if [ "$DSP_DEBT" = 1 ]; then
         ( cd "$PV_REPO" || exit 2
           DEBT_SUB=add DEBT_A="$DSP_EV" DEBT_B="" DEBT_C="" DEBT_PLAN_ARG="$PV_PLAN" poker_verb_debt ) 2>&1 || :
@@ -1515,23 +1306,13 @@ DSP_READINGS
     return 0
   }
 
-  # THE RELEASE CHECK (wave-27 T16; D12). A project may name one command in `.bionic/config.yaml`
-  # under `release-check:`. This verb runs it as the last release holds it, through the one runner
-  # (lib/worktree.sh `worktree_check_run`), with BIONIC_CHECK_BASE at the last release and
-  # BIONIC_CHECK_HEAD at the head of the checkout of the plan's working branch.
-  # THE LAST RELEASE is the nearest tag reachable from the plan's `integration-branch:` that is a
-  # PROPER ancestor of the working head (the fewest commits from it to the head): a tag on the head,
-  # or on a commit that is not on the head's history, is no base, for the range it opens would hold
-  # nothing or the wrong thing (wave-27 T31; review pass 22 S2). With none, the plan's `base-sha:`.
-  # A range holding no commit is refused, never judged.
-  # EVERY RUN KEEPS ITS LOG AND ITS FACT (T31; S3): `record/<wave>/release-check-<head>.log`, the
-  # n-th run at one head `release-check-<head>-<n>.log`, so no run overwrites another's; it opens
-  # with a `check-changed: <path>` line per tracked path the command names as a word and the range
-  # changes (B1: the check's own files are covered code, and the user is told when they moved), then
-  # `head=<40-hex> rc=<exit>`. On exit 0 the `kind=check` proof line names it (lib/proof.sh
-  # `proof_attested` holds the log against the checkout); on any other exit the command's output is
-  # printed and the line carries ` result=fail`, which the judge reads as the head's last word. With
-  # no key it runs, writes and prints nothing.
+  # release-check: runs the `release-check:` command of `.bionic/config.yaml` as the last release holds it
+  # (`worktree_check_run`), BIONIC_CHECK_BASE the last release and BIONIC_CHECK_HEAD the working branch's head.
+  # The last release is the nearest tag reachable from `integration-branch:` that is a proper ancestor of the working
+  # head, else the plan's `base-sha:`. An empty range is refused.
+  # Every run keeps its log, `release-check-<head>[-<n>].log` in the run's record: a `check-changed: <path>` line per
+  # tracked path the command names and the range changes, then `head=<40-hex> rc=<exit>`. Exit 0 writes the
+  # `kind=check` proof; any other prints the output and writes it with ` result=fail`. With no key it does nothing.
   poker_verb_release_check() {
     RC_CMD="$(config_value "$(project_root "$PWD")" release-check "" 2>/dev/null)"
     [ -n "$RC_CMD" ] || exit 0
@@ -1550,9 +1331,8 @@ DSP_READINGS
         die "REFUSED — no checkout of $PV_REPO has the plan's working-branch ${RC_WB:-(none named)} checked out, so there is no head to check; nothing was run and the plan is unchanged."
         exit 1 ;;
     esac
-    # THE COMMAND RUNS ON THE HEAD ALONE: the log says it ran at that head, and a command that reads
-    # the working files would read uncommitted changes as the head's. The index is refreshed first,
-    # so a file whose stat moved and whose content did not is not called a change (T31; S4).
+    # The command runs on the head alone, so it never reads uncommitted changes as the head's; the index is refreshed
+    # first, so a stat-only change is no change.
     git -C "$RC_CO" update-index -q --refresh >/dev/null 2>&1
     if ! git -C "$RC_CO" diff-index --quiet HEAD -- 2>/dev/null \
        || [ -n "$(git -C "$RC_CO" ls-files --others --exclude-standard 2>/dev/null)" ]; then
@@ -1569,10 +1349,8 @@ DSP_READINGS
       die "REFUSED — the release range ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM) holds no commit, so there is nothing for the check to judge; name the last release as the plan's base-sha, or tag it. Nothing was run and the plan is unchanged."
       exit 1
     fi
-    # THE CHECK'S OWN FILES (T31; review pass 22 B1). Each word of the command that names one tracked
-    # file, read literally (no glob, no shell parsing), and that the range changes. The case arm
-    # opens with `(`: bash 3.2, the shebang's interpreter, reads an unopened arm's `)` inside a
-    # `$( )` as the substitution's end (T80).
+    # The check's own files: each word of the command naming one tracked file, read literally (no glob), that the
+    # range changes. The case arm opens with `(`: bash 3.2 reads an unopened arm's `)` inside `$( )` as its end.
     RC_CHG="$(set -f
       for RC_W in $RC_CMD; do
         RC_P="$(git --literal-pathspecs -C "$RC_CO" ls-files --full-name --error-unmatch -- "$RC_W" 2>/dev/null)" || continue
@@ -1590,10 +1368,8 @@ DSP_READINGS
       exit 1
     fi
     RC_OUT="$WT_CHECK_OUT"; RC_RC="$WT_CHECK_RC"; RC_JUDGED="judged-by=${WT_CHECK_JUDGE:0:12}"
-    # WHAT THE CHECK LEFT (wave-27 T67; review pass 46 N7), looked at as `land` looks after its own run
-    # (lib/worktree.sh `_wt_check_left`): the checkout's HEAD where it was, and no tracked file changed
-    # (the index refreshed first). A check that moved either is refused as a failing check is: its log,
-    # and a result=fail check fact at the head it ran on.
+    # What the check left (`_wt_check_left`): the checkout's HEAD where it was and no tracked file changed, or it is
+    # refused as a failing check, with its log and a result=fail fact.
     git -C "$RC_CO" update-index -q --refresh >/dev/null 2>&1
     RC_LEFT=""; RC_NOW="$(git -C "$RC_CO" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null)"
     [ "$RC_NOW" = "$RC_HEAD" ] || RC_LEFT="moved the head of $RC_CO from ${RC_HEAD:0:12} to ${RC_NOW:-<none>}"
@@ -1638,85 +1414,84 @@ DSP_READINGS
       exit 1
     fi
     say "release-check — kind=check head=$RC_AT base=$RC_BASE ($RC_FROM) evidence=$RC_REL: written to the run's log.$RC_SAID"
-    # THE PRIORITY A RECORD NEVER STATES (wave-28 T15; D19): each finding the plan defers or owes a
-    # check for, with the table's priority (lib/proof.sh `proof_findings_owed`, the tick's own line).
+    # Each finding the plan defers or owes a check for, with the table's priority (`proof_findings_owed`).
     proof_findings_owed "$PV_PLAN" 2>/dev/null | while IFS= read -r _rc_f; do say "release-check — finding $(clean "$_rc_f")"; done
-    # THE DEFERRALS' OTHER DEBT (wave-28 T17; D21): each says whether its sentence is in the head's CHANGELOG.md.
-    # It refuses nothing, and the exit below is the check's own.
+    # Each deferral, stated or not in the head's CHANGELOG.md; it refuses nothing.
     release_deferrals "$PV_PLAN" "$RC_CO/CHANGELOG.md"
-    # THE RUN'S NUMBERS (wave-28 T14; D18): the report's line and each landed row, read and printed only.
+    # The run's numbers: the report's line and each landed row, printed only.
     landing_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$(cd "$PV_REPO" 2>/dev/null && pwd -P)" yes \
       | while IFS= read -r _rc_l; do say "release-check — $_rc_l"; done
     exit 0
   }
 
-  # THE DECLARED REGRESSION'S RUN (wave-28 T75; REQ-17 AC-17.1, D36). A project whose regression is not tests/run.sh
-  # names it in `.bionic/config.yaml` under `floor:`, split on blanks with globbing off as `release-check:`
-  # is. This verb runs it in the checkout of the plan's working branch, reading the head and the dirty
-  # count (`_wt_piece_dirt`, land's reading: untracked files count, the record link does not) before the
-  # run and again after it: a run that moved either is not a run of the head it read, so it is refused
-  # and no log is written. Otherwise every run keeps its log, `record/<wave>/floor-run-<head>.log`, the
-  # n-th at one head `floor-run-<head>-<n>.log`, in the floor's one grammar (wave-36 T35; D13, AC-7.10): opening
-  # `head=<40-hex> dirty=<n>`, then `command: <cmd>`, then the output, and closing `rc=<n>`, its last line; the
-  # verb exits with the command's code.
-  # IT RUNS AND LOGS; IT WRITES NO PROOF. `release-check` writes its own fact because a check is a run the
-  # verb owns; a regression is evidence the run cites, and `proof-add floor` stays the one writer of its line
-  # (lib/proof.sh `_proof_floor_log` judges the log there as it judges any log: `floor:` is a convenience, never
-  # a privilege, and a project may run its regression itself and cite that log).
-  #
-  # WITH NO floor: KEY THE REGRESSION IS THE PROJECT'S tests/run.sh (wave-35 T10; D10, REQ-1 AC-1.8). The verb runs
-  # it, whole, in the same checkout at the same head and logs it the same way, `command: tests/run.sh`; the runner
-  # asks the machine's gate itself, kind whole (tests/run.sh THE ONE ADMISSION; ADR-051). Its log is the evidence
-  # `proof-add floor` judges by the runner's own report (lib/proof.sh `proof_attested`): a red whole run is the
-  # floor's candidate, its reds owed (wave-35 T9), so the record line is printed red or green. A run the gate never
-  # admitted (its note written, no verdict) ran nothing, writes no log and exits 0, an ordinary answer. With neither key nor runner it refuses, naming the
-  # other way: run the regression and cite its log. A config carrying `floor-attestation:`, a key removed in wave-36
-  # (T35), is refused first, naming it (lib/proof.sh `proof_floor_retired`).
-  # THE ONE PATH A RUNNER IS GIVEN THE WHOLE RUN BY, asked before anything runs, and three rules refuse it:
-  # `regression: no` (`plan_regression`); a row the regression waits on that still writes the head
-  # (`units_floor_holds`); and a head that already has a whole-run log. A head is green only where the whole run ran
-  # green, so a head past the last run, however its landings proved it, is run again: nothing reads a later head as
-  # proved here. The bash wall's full-tree refusal names this verb as the whole run's path (lib/walls.sh).
-  # WHO STARTED IT is written on the run line as `starter=`: the tick or the orchestrator (the default) is the machine,
-  # and a person is a hand-hold, so `--starter person` carries the person's `--reason`, kept on the same line; the
-  # hand-holds count reads it (hooks/poker/line.sh `hand_holds_report`).
-  # A WHOLE-RUN POINT'S RUN (`--point <row>`): the same run at the same head, asked by a point's row, a test row its task
-  # cell marks (lib/units.sh `units_points`). Rule 2 asks the point's own rows alone, so a later row still open is no
-  # reason; rule 3 asks only that no whole run is running and no run of this point has its log at this head; the full
-  # pass is not asked, for the point's row lands on its own run. Its log is `record/<wave>/point-run-<row>-<head>.log`,
-  # never a whole run's, its run line names the point, and it folds no verdict: `proof-add point` records it as a proof
-  # of its own kind, which never proves the head.
+  # regression_detach_cmd <repo> <poker> <run args, quoted> <proof kind> <log, absolute> <log, docs-relative> -> one
+  # command line: regression-run with <run args>, then proof-add <kind> over its log. It ends with the run's code when
+  # the log was written; 75 when the gate did not admit it (told only by the BIONIC_NOT_ADMITTED note); 69 when it ran
+  # nothing otherwise. booked.sh records the code; a 75 or a 69 is no run of the head.
+  regression_detach_cmd() {
+    local cmd
+    cmd="cd $(printf '%q' "$1") || exit 1; bash $(printf '%q' "$2") regression-run $3; rc=\$?"
+    cmd="$cmd; if [ -f $(printf '%q' "$5") ]; then bash $(printf '%q' "$2") proof-add $4 $(printf '%q' "$6") || :"
+    cmd="$cmd; elif [ -n \"\${BIONIC_NOT_ADMITTED:-}\" ] && [ -s \"\$BIONIC_NOT_ADMITTED\" ]; then rc=75; else rc=69; fi; exit \"\$rc\""
+    printf '%s' "$cmd"
+  }
+
+  # regression-run: runs the `regression-command:` of `.bionic/config.yaml` (split on blanks, globbing off), else the
+  # project's tests/run.sh whole, in the working branch's checkout. The head and dirty count (`_wt_piece_dirt`) are read
+  # before and after; a run that moved either is refused, with no log. The log, `floor-run-<head>[-<n>].log` in the
+  # run's record, opens `head=<40-hex> dirty=<n>`, then `command: <cmd>`, the output, and ends `rc=<n>`; the verb exits
+  # with that code. It writes no proof: `proof-add regression` is its line's one writer and judges any log, so a project
+  # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
+  # neither key nor runner it refuses, naming that way; `floor-attestation:` is refused first (`proof_floor_retired`).
+  # Three rules refuse a whole run: `regression: no`; a row the regression waits on still writes the head
+  # (`units_floor_holds`); the head already has a whole-run log. A head past the last run is run again.
+  # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
+  # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
+  # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
+  # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). A point's run is held by the
+  # point's own rows alone; rule 3 asks only that no whole run is running and no run of this point has its log at this
+  # head. Its log is
+  # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
-    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""
+    FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --starter) [ $# -ge 2 ] || usage "regression-run --starter takes one of tick, orchestrator or person."
+        --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
           FR_STARTER="$2"; shift 2 ;;
         --reason) [ $# -ge 2 ] || usage "regression-run --reason takes the person's reason, in quotes."
           FR_REASON="$2"; shift 2 ;;
-        --point) [ $# -ge 2 ] && plan_verb_id_ok "$2" || usage "regression-run --point takes one row id, the point's."
-          FR_POINT="$2"; shift 2 ;;
-        *) usage "regression-run takes only --starter <tick|orchestrator|person>, with person --reason '<why>', and --point <row>: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        --for) IFS=, read -r -a _fr_ids <<< "${2:-}"; FR_FOR=""
+          for _fr_r in "${_fr_ids[@]}"; do plan_verb_id_ok "$_fr_r" || FR_FOR=","; FR_FOR="$FR_FOR${FR_FOR:+,}$_fr_r"; done
+          [ $# -ge 2 ] && [ -n "$FR_FOR" ] && [ "${FR_FOR#,}" = "$FR_FOR" ] || usage "regression-run --for takes the planned whole runs' row ids, comma-joined."
+          shift 2 ;;
+        --unplanned|--why) [ $# -ge 2 ] || usage "regression-run $1 takes its reason, in quotes."
+          if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
+        --detach) FR_DETACH=yes; shift ;;
+        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
-    case "$FR_STARTER" in
-      tick|orchestrator|person) : ;;
-      *) die "REFUSED — --starter $(clean "$FR_STARTER") is none of the three starters: tick, orchestrator or person. Nothing was run."
-         exit 1 ;;
-    esac
+    [ -z "$FR_UNPL" ] || [ -z "$FR_FOR" ] && [ "$FR_STARTER$FR_UNPL" != personyes ] && [ -z "$FR_WHY$FR_FOR" -o -n "$FR_FOR" ] \
+      || usage "regression-run: --unplanned is the orchestrator's run that answers no planned row, and --why goes with --for; name one act."
     # The reason rides on one landing-record field, so it holds no field separator and no line break.
-    case "$FR_REASON" in
+    case "$FR_REASON$FR_WHY" in
       *'|'*|*$'\n'*|*$'\r'*)
-        die "REFUSED — --reason holds a '|' or a line break, and the run line keeps it as one field; say it on one line without '|'. Nothing was run."
+        die "REFUSED — a reason holds a '|' or a line break, and the run line keeps it as one field; say it on one line without '|'. Nothing was run."
         exit 1 ;;
     esac
     if [ "$FR_STARTER" = person ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
       die "REFUSED — --starter person needs --reason '<why>': a person's whole run is a hand-hold, and its reason is kept on its run line. Nothing was run."
       exit 1
     fi
+    if [ -n "$FR_UNPL" ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
+      die "REFUSED — --unplanned needs its reason, kept on its run line; run again: regression-run --unplanned '<reason>'. Nothing was run."
+      exit 1
+    fi
+    case "$FR_FOR:${FR_WHY//[[:space:]]/}" in *,*:)
+      die "REFUSED — --for $FR_FOR answers several planned runs with one, and a merged or moved run records why; run again: regression-run --for $FR_FOR --why '<why>'. Nothing was run."
+      exit 1 ;;
+    esac
     FR_ROOT="$(project_root "$PWD")"
-    # THE COMMAND'S KEY IS regression-command: and no other (wave-39 T18; REQ-13 AC-13.1, D2): the old key is refused, naming it
-    # (lib/alias.sh `alias_gone_text config`), even beside the new one, never read past.
+    # The command's key is regression-command:; the old key is refused by name (`alias_gone_text`), even beside it.
     if declare -F alias_gone_text >/dev/null 2>&1 && alias_gone_text config "$(cat "$FR_ROOT/.bionic/config.yaml" 2>/dev/null)"; then
       die "REFUSED — $ALIAS_GONE_SAID. Nothing was run."
       exit 1
@@ -1732,6 +1507,41 @@ DSP_READINGS
       exit 1
     fi
     plan_verb_open regression-run
+    [ "$FR_STARTER" != person ] || said_check "$FR_REASON" "$PV_PLAN" "a whole run on the person's word" || exit $?
+    FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
+    if [ -n "$FR_UNPL" ]; then
+      read -r FR_N FR_M _ <<< "$(proof_runs "$PV_PLAN")"
+      case "$FR_N:$FR_M" in
+        *[!0-9:]*|:*|*:)
+          die "REFUSED — unplanned-runs: ${FR_M:-(unread)} is no budget to count against; run again: regression-run --unplanned once it reads a whole number. Nothing was run."
+          exit 1 ;;
+      esac
+      if [ "$FR_N" -ge "$FR_M" ]; then
+        die "REFUSED — the plan's budget of unplanned whole runs is $FR_M, and $FR_N ran; past it the person rules: put it with decisions put D<n> '<title>', and on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
+        exit 1
+      fi
+      FR_N=$((FR_N + 1))
+    fi
+    if [ -z "$FR_FOR$FR_UNPL" ] && [ "$FR_STARTER" != person ]; then
+      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, or --starter person --reason '<why>' on the person's word. Nothing was run."
+      exit 1
+    fi
+    printf -v FR_AGAIN '%q' "$FR_REASON"
+    if [ -n "$FR_UNPL" ]; then FR_AGAIN="--unplanned $FR_AGAIN"
+    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_FOR:+--for $FR_FOR }--starter person --reason $FR_AGAIN"
+    else FR_AGAIN="--for $FR_FOR"; fi
+    [ -z "$FR_WHY" ] || FR_AGAIN="$FR_AGAIN --why $(printf '%q' "$FR_WHY")"
+    FR_UNADMITTED="regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
+    # One run answering a point and the regression row is the whole run; one answering points alone is the first's.
+    for _fr_r in ${FR_FOR//,/ }; do
+      case $'\n'"$FR_WR" in
+        *$'\n'"$_fr_r"$'\t'*) _fr_k="$(printf '%s\n' "$FR_WR" | awk -F'\t' -v r="$_fr_r" '$1 == r { print $3 }')"
+          if [ "$_fr_k" = point ]; then FR_POINT="${FR_POINT:-$_fr_r}"; else FR_REG=yes; fi ;;
+        *) die "REFUSED — $_fr_r is no planned whole run of $PV_PLAN, which names ${FR_RUNS:-none}: a planned run is a test row whose task cell carries ' · point', or the regression row; run again: regression-run --for <row> naming one of them. Nothing was run."
+           exit 1 ;;
+      esac
+    done
+    [ -z "$FR_REG" ] || FR_POINT=""
     FR_WB="$(plan_working_branch "$PV_PLAN")"
     FR_CO=""; [ -z "$FR_WB" ] || FR_CO="$(proof_checkout "$PV_REPO" "$FR_WB")" || FR_CO=""
     FR_HEAD=""; [ -z "$FR_CO" ] || FR_HEAD="$(git -C "$FR_CO" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null)"
@@ -1746,17 +1556,13 @@ DSP_READINGS
     FR_WHOLE=""
     if [ -n "$FR_POINT" ]; then
       FR_PST="$(units_points "$PV_PLAN" "$FR_POINT" 2>/dev/null | cut -f2)"
-      if [ -z "$FR_PST" ]; then
-        die "REFUSED — $FR_POINT is no whole-run point of $PV_PLAN: a point is a test row whose task cell carries ' · point'; name one: regression-run --point <row>. Nothing was run."
-        exit 1
-      fi
       case "$FR_PST" in pending|active) : ;; *)
-        die "REFUSED — the point $FR_POINT reads $(clean "$FR_PST"), and only an open point is run; the whole run after the last build row is regression-run with no --point. Nothing was run."
+        die "REFUSED — the point $FR_POINT reads $(clean "$FR_PST"), and only an open point is run; run again: regression-run --for <row> naming an open one of ${FR_RUNS:-none}. Nothing was run."
         exit 1 ;;
       esac
       FR_OPEN="$(units_floor_holds "$PV_PLAN" "$FR_POINT" 2>/dev/null | awk -F'\t' 'NF { printf "%s%s (step %s, %s)", (n++ ? ", " : ""), $1, $2, $3 }')"
       if [ -n "$FR_OPEN" ]; then
-        die "REFUSED — rows the point $FR_POINT follows still write tracked files: $FR_OPEN; its run comes once they have landed: regression-run --point $FR_POINT then. Nothing was run."
+        die "REFUSED — rows the point $FR_POINT follows still write tracked files: $FR_OPEN; its run comes once they have landed: regression-run --for $FR_POINT then. Nothing was run."
         exit 1
       fi
       for _fr_l in "$FR_DOCS/record/$FR_WAVE/point-run-$FR_POINT-$FR_HEAD"*.log; do
@@ -1765,7 +1571,7 @@ DSP_READINGS
         exit 1
       done
     fi
-    FR_RUNNING="REFUSED — a whole run is running in the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) now: the gate holds an open whole request for it (gate_list names it), and its log is this head's whole run once it ends. Nothing was run; if it ends saying the gate did not admit it, run regression-run again then."
+    FR_RUNNING="REFUSED — a whole run is running in the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) now: the gate holds an open whole request for it (gate_list names it), and its log is this head's whole run once it ends. Nothing was run; if it ends saying the gate did not admit it, run regression-run $FR_AGAIN again then."
     if [ -z "$FR_CMD" ]; then
       if [ ! -f "$FR_CO/tests/run.sh" ]; then
         die "REFUSED — this project declares no regression-command: in .bionic/config.yaml, and the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) holds no tests/run.sh to run as its regression; declare regression-command: <command> there, or run the regression yourself and cite its log (its first head= line head=<40-hex> dirty=0, its last line rc=0) with proof-add regression <log> [<log>…]. Nothing was run."
@@ -1814,26 +1620,59 @@ DSP_READINGS
     fi
     FR_DIRT="$(_wt_piece_dirt "$FR_CO")"
     FR_DIRTY="$(printf '%s' "$FR_DIRT" | awk 'END { print NR + 0 }')"
-    # A DIRTY TREE IS REFUSED BEFORE THE RUN, NOT LOGGED AFTER IT (wave-35 T32; D20, A-orch-32). The log of a dirty
-    # whole run counted as the head's whole run (rule 3) while proof-add floor refuses it, so the re-run its own message
-    # asked for was refused as a second whole run and the one allowed run was spent on nothing. The after-the-run
-    # comparison below stays: it guards a run that dirtied a clean tree.
+    FR_DIRTY_SAY="regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run $FR_AGAIN again."
+    # A dirty tree is refused before the run: its log would count as the head's whole run while proof-add refuses it.
+    # The check after the run guards a run that dirtied a clean tree.
     if [ -n "$FR_WHOLE" ] && [ "$FR_DIRTY" -ne 0 ]; then
       FR_PATHS="$(printf '%s\n' "$FR_DIRT" | sed -n '1,5p' | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
       FR_MORE=""; [ "$FR_DIRTY" -le 5 ] || FR_MORE=", and $((FR_DIRTY - 5)) more"
-      die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit or stash it and run regression-run again."
+      die "REFUSED — the working checkout $(cd "$FR_CO" 2>/dev/null && pwd -P) is dirty (dirty=$FR_DIRTY): $(clean "$FR_PATHS")$FR_MORE. The whole run proves a committed head, and a log of a dirty tree is refused by proof-add regression yet would be the head's one whole run; nothing was run and no log was written; commit or stash it and run regression-run $FR_AGAIN again."
       exit 1
     fi
-    # THE VERB BOOKS ITS WHOLE RUN, for any command. The tick and a second regression-run know a whole run is running in
-    # a checkout only by an open whole request at the gate for it (`whole_run_at_head`), and a command other than this
-    # repository's runner files none, so the verb files it: kind whole, asked from the checkout (its tree=), keyed by
-    # the command, before the command starts, and ended with the command's code once it returns. The command runs with
-    # BIONIC_GATE_ADMIT naming the request, so a runner beneath that asks (tests/run.sh) is believed under it and files
-    # nothing of its own. A verb killed while its command runs leaves a request whose holder is dead, which the gate
-    # reads as no longer open. A verb started inside another admission is believed under it and files nothing, as any
-    # nested asker is. The cost: a configured command waits, as tests/run.sh does, until nothing else admitted on the
-    # machine is unfinished. Asked in this shell, the id read back through a file, since the gate's holder and the
-    # `times` gate_end reads are this shell's.
+    FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
+    FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
+    while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
+    # --detach starts the run and returns once every refusal is asked: a roster object `regression@<h8>` or
+    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner
+    # and no reader counts it live. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
+    if [ -n "$FR_DETACH" ]; then
+      FR_SID="$(session_id)" || FR_SID=""
+      FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
+      if [ -z "$FR_ROSTER" ] || [ -L "$FR_ROSTER" ] || ! tmp_dir_ok "${FR_ROSTER%/*}" \
+         || { [ ! -f "$FR_ROSTER" ] && ! roster_header > "$FR_ROSTER" 2>/dev/null; }; then
+        die "REFUSED — --detach puts the run on this session's roster, and ${FR_ROSTER:-none can be named (no CLAUDE_CODE_SESSION_ID)} cannot be written safely; run regression-run $FR_AGAIN without --detach. Nothing was run."
+        exit 1
+      fi
+      FR_NAME="regression@${FR_HEAD:0:8}"; FR_KIND=regression
+      [ -z "$FR_POINT" ] || { FR_NAME="point-$FR_POINT@${FR_HEAD:0:8}"; FR_KIND=point; }
+      if run_load_row "$(run_row_of "$FR_ROSTER" "$FR_NAME")" "$FR_ROSTER" && run_read && [ "$RUN_STATE" = RUNNING ]; then
+        die "REFUSED — $FR_NAME is running ($(run_state_words)); it records its own proof when it ends, and the tick names it RUNNING until then: bash ${HOOK_DIR}/session-poker.sh tick. Nothing was started."
+        exit 1
+      fi
+      FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
+        subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
+        waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
+        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN")" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
+        die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN. Nothing was run."
+        exit 1
+      }
+      FR_ARGS="$FR_AGAIN"
+      FR_OUT="$( cd "$PV_REPO" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$FR_SID" "${BASH:-bash}" "$BIONIC_LIB/../booked.sh" \
+        --detach --no-wait --agent "$FR_NAME" --suites run.sh --stamp-dir "$FR_CO" \
+        -- "$(regression_detach_cmd "$PV_REPO" "$HOOK_DIR/session-poker.sh" "$FR_ARGS" "$FR_KIND" "$FR_DOCS/$FR_REL" "$FR_REL")" 2>&1 </dev/null )"
+      FR_BLOG="$(printf '%s\n' "$FR_OUT" | sed -nE 's/^booked: (started|attached) pid=[0-9]+ log=(.*) run=[^ ]*$/\2/p' | head -n 1)"
+      if [ -z "$FR_BLOG" ]; then
+        die "REFUSED — the run at ${FR_HEAD:0:12} could not be started detached: $(clean "$(printf '%s' "$FR_OUT" | head -n 1)"); run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN."
+        exit 1
+      fi
+      say "regression-run started $FR_NAME (log $FR_BLOG)"
+      exit 0
+    fi
+    # The verb files the whole request at the gate (kind whole, its tree=, keyed by the command) before the command
+    # starts and ends it with the command's code, since only an open request tells another regression-run that a whole
+    # run is running (`whole_run_at_head`). BIONIC_GATE_ADMIT names it, so a runner beneath files nothing; a verb started
+    # inside another admission files nothing. A dead holder's request reads closed. Asked in this shell, the id read
+    # back through a file, since the holder and gate_end's `times` are this shell's.
     FR_GATE=""; FR_GATE_OWN=0
     if declare -F gate_ask_into >/dev/null 2>&1 && FR_IDF="$(mktemp "${TMPDIR:-/tmp}/bionic-regression-gate.XXXXXX")"; then
       FR_HERE="$PWD"; FR_ASK=2
@@ -1849,12 +1688,12 @@ DSP_READINGS
           case "$(sed -n 's/^holder=//p' "$(gate_dir)/requests/$FR_GATE" 2>/dev/null | tail -n 1)" in "$$:"*) FR_GATE_OWN=1 ;; esac
           export BIONIC_GATE_ADMIT="$FR_GATE" ;;
         75)
-          die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run again."
+          die "$FR_UNADMITTED"
           poker_note_tell "regression-run: not admitted"
           exit 0 ;;
         *)
           FR_GATE=""
-          say "regression-run — the gate's store $(gate_dir) cannot be written, so this whole run runs unbooked, and neither the tick nor a second regression-run can see it running." ;;
+          say "regression-run — the gate's store $(gate_dir) cannot be written, so this whole run runs unbooked, and a second regression-run cannot see it running." ;;
       esac
     fi
     FR_TMP="$(mktemp "${TMPDIR:-/tmp}/bionic-regression-run.XXXXXX")" || {
@@ -1862,23 +1701,23 @@ DSP_READINGS
       die "REFUSED — no scratch file for the regression's output can be made under ${TMPDIR:-/tmp}; nothing was run."
       exit 1
     }
-    # THE LAUNCH RESETS HUP, INT AND QUIT (wave-39 T14; D17, AC-10.1; A-orch-69). A verb started with a signal ignored (a nohup'd or
-    # backgrounded session) hands the ignored state to the whole run below it, where no bash can trap or be ended by it; a bash cannot
-    # un-ignore a signal, perl can. Both arms exec through one perl that sets the three to their defaults and execs the command
-    # unchanged: no argument, no environment variable and no exit code differs (a command it cannot exec ends 127, or 126, as bash's
-    # own exec ends). No perl on PATH: the command is launched as it was.
+    # A verb started with HUP, INT or QUIT ignored hands that to the whole run, which no bash can undo; perl can. Both
+    # arms exec through one perl that resets the three and execs the command unchanged (an exec failure ends 127 or
+    # 126). No perl on PATH: launched as it is.
     FR_SIGDFL=()
     command -v perl >/dev/null 2>&1 && FR_SIGDFL=(perl -e '$SIG{$_} = "DEFAULT" for qw(HUP INT QUIT); exec { $ARGV[0] } @ARGV; exit($!{ENOENT} ? 127 : 126)' --)
     # The command is handed a note of its own (THE NOTE, above): the runner that ran nothing writes it and exits 0.
+    # It is handed none of a hook's roots: a project's own command judges the tree it runs in, never the starter's.
+    FR_UNENV=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
     FR_NOTE="$(poker_note_make)" || FR_NOTE=""
     if [ -n "$FR_WHOLE" ]; then
       ( cd "$FR_CO" 2>/dev/null || exit 1
-        BIONIC_NOT_ADMITTED="$FR_NOTE" exec ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
+        BIONIC_NOT_ADMITTED="$FR_NOTE" BIONIC_TEST_TIMING="$FR_TMP.sec" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
     else
       ( cd "$FR_CO" 2>/dev/null || exit 1
         set -f
         # shellcheck disable=SC2086  # the configured command splits on blanks, as release-check's does
-        BIONIC_NOT_ADMITTED="$FR_NOTE" exec ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} $FR_CMD ) </dev/null > "$FR_TMP" 2>&1
+        BIONIC_NOT_ADMITTED="$FR_NOTE" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} $FR_CMD ) </dev/null > "$FR_TMP" 2>&1
     fi
     FR_RC=$?
     FR_RC="$(poker_note_said "$FR_NOTE" "$FR_RC")"
@@ -1887,7 +1726,7 @@ DSP_READINGS
     # read as 75 above), so there is no run of the head to log, and the answer is an ordinary one.
     if [ -n "$FR_WHOLE" ] && [ "$FR_RC" -eq 75 ] && ! /usr/bin/grep -q '^Gating: ' "$FR_TMP" 2>/dev/null; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run again."
+      die "$FR_UNADMITTED"
       poker_note_tell "regression-run: not admitted"
       exit 0
     fi
@@ -1898,12 +1737,9 @@ DSP_READINGS
     [ "$FR_DIRTY2" = "$FR_DIRTY" ] || FR_MOVED="${FR_MOVED:+$FR_MOVED, }dirty=$FR_DIRTY to dirty=$FR_DIRTY2"
     if [ -n "$FR_MOVED" ]; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "REFUSED — the regression ($(clean "$FR_CMD")) moved the working checkout $FR_CO while it ran ($FR_MOVED); no log was written. Put back what it changed and run regression-run again."
+      die "REFUSED — the regression ($(clean "$FR_CMD")) moved the working checkout $FR_CO while it ran ($FR_MOVED); no log was written. Put back what it changed and run regression-run $FR_AGAIN again."
       exit 1
     fi
-    FR_STEM="regression-run"; [ -z "$FR_POINT" ] || FR_STEM="point-run-$FR_POINT"
-    FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
-    while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
     FR_LOG="$FR_DOCS/$FR_REL"
     if ! mkdir -p "${FR_LOG%/*}" 2>/dev/null \
        || ! { printf 'head=%s dirty=%s\ncommand: %s\n' "$FR_HEAD" "$FR_DIRTY" "$FR_CMD"; awk '{ print }' "$FR_TMP"; printf 'rc=%s\n' "$FR_RC"; } > "$FR_LOG" 2>/dev/null; then
@@ -1911,20 +1747,20 @@ DSP_READINGS
       die "REFUSED — the regression exited $FR_RC, but its log $FR_LOG cannot be written."
       exit 1
     fi
-    # THE RUN IS RECORDED WHERE ITS PROOF WILL LOOK (wave-37 T4; D7, AC-6.1; ADR-057): one `ev=run` line in the plan's
-    # run log (lib/line.sh `line_run_event`, through the log's appender), the log by its record path, the head and
-    # dirty count read before the run, its exit, and the log's sha256 (lib/proof.sh `_proof_sha256`), so `proof-add
-    # floor` accepts this log, and this log as it is now, and no hand-written one.
+    # The runner's seconds rows live and die with the log.
+    [ ! -s "$FR_TMP.sec" ] || mv "$FR_TMP.sec" "${FR_LOG%.log}.sec" 2>/dev/null
+    # The run is recorded where its proof looks: one `ev=run` line in the run log (`line_run_event`) with the log's
+    # record path, the head and dirty count read before, the exit and the log's sha256, so `proof-add` accepts this
+    # log as it is now and no hand-written one.
     FR_SHA="$(_proof_sha256 "$FR_LOG")" || FR_SHA=""
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
-              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_POINT:+"point=$FR_POINT"} 2>/dev/null; then
+              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} \
+              ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
     fi
-    # THE REGRESSION'S FACTS (wave-39 T24; D9; ADR-061): a clean whole run folds into one verdict per suite at its head,
-    # each keyed by the commit it ran at (lib/proof.sh `proof_regression_fold`). A run the gate never admitted returned
-    # above; a dirty run proves no commit and folds nothing.
+    # A clean whole run folds into one verdict per suite at its head (`proof_regression_fold`); a dirty run folds nothing.
     if [ -n "$FR_WHOLE" ] && [ -z "$FR_POINT" ] && [ "$FR_DIRTY" -eq 0 ] && ! proof_regression_fold "$PV_PLAN" "$FR_CO" "$FR_HEAD" "$FR_LOG" "$FR_REL" 2>/dev/null; then
       say "regression-run — this run's per-suite facts could not be written to the plan's landing record; the judge reads the run's proof line at ${FR_HEAD:0:12} alone."
     fi
@@ -1933,12 +1769,16 @@ DSP_READINGS
       rm -f "$FR_TMP"
       say "regression-run — the whole run (tests/run.sh) at ${FR_HEAD:0:12} exited $FR_RC${FR_VERDICT:+ ($FR_VERDICT)}: head=$FR_HEAD dirty=$FR_DIRTY rc=$FR_RC evidence=$FR_REL"
       if [ "$FR_DIRTY" -ne 0 ]; then
-        say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run again."
+        say "$FR_DIRTY_SAY"
       else
         if [ -n "$FR_POINT" ]; then
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<suite>)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add point $FR_REL"
         else
+          # Each red suite is traced to its landing before the run is recorded, while its landings are still past the
+          # last whole run.
+          for FR_S in $([ "$FR_RC" -eq 0 ] || proof_floor_owed "$FR_LOG" | tr , ' '); do
+            FR_B="$(line_whole_red "$PV_PLAN" "$FR_S" "$FR_HEAD")" && say "regression-run — $FR_B"; done
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red whole run is the regression's candidate: proof-add regression records it with its red suites owed, each closed by a later landing that runs it green (a fix row)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add regression $FR_REL"
         fi
@@ -1947,34 +1787,29 @@ DSP_READINGS
     fi
     if [ "$FR_RC" -ne 0 ]; then
       cat "$FR_TMP"; rm -f "$FR_TMP"
-      die "regression-run — the regression ($(clean "$FR_CMD")) exited $FR_RC at ${FR_HEAD:0:12}; its log is $FR_REL. Fix what it names, commit, and run regression-run again."
+      die "regression-run — the regression ($(clean "$FR_CMD")) exited $FR_RC at ${FR_HEAD:0:12}; its log is $FR_REL. Fix what it names, commit, and run regression-run $FR_AGAIN again."
       exit "$FR_RC"
     fi
     rm -f "$FR_TMP"
     say "regression-run — head=$FR_HEAD dirty=$FR_DIRTY rc=0 evidence=$FR_REL"
     if [ "$FR_DIRTY" -ne 0 ]; then
-      say "regression-run — the tree was dirty (dirty=$FR_DIRTY), so proof-add regression refuses this log; commit and run regression-run again."
+      say "$FR_DIRTY_SAY"
     else
       say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add ${FR_POINT:+point}${FR_POINT:-regression} $FR_REL"
     fi
     exit 0
   }
 
-  # THE RUN'S NUMBERS (wave-28 T14; D18, REQ-4). The fold and its definitions are `landing_report`'s,
-  # above the verbs. The plan is the one named, resolved as a path from the project root, else from the docs root, or else this session's bound run; the record is
-  # that plan's landing record, under the plan's own project. It writes nothing and exits 0 whatever
-  # the record holds.
-  # THE RUN'S DEBTS. Each act is one `debt` event in the run's log through the
-  # type's one writer (lib/proof.sh `proof_debt_event`, whose comment holds the fields), its state the newest event of
-  # its concept and kind, read back through the reader (`proof_debt_items`). `add` reads a record's `debt:` lines, a reading's or any other's
-  # (`proof_record_debts`, the registering verb's debt arm), holds each to the one grammar (lib/debt.sh
-  # `debt_line_ok`), and writes a debt per concept and kind the run does not hold yet; `touched` adds one to the
-  # touches of every unburned debt of each concept its one operand names, blank-separated, the run read once for all
-  # of them (the dispatch wall's advisory calls it once a launch); `burn` writes it burned by
-  # <row>; `adopt` reads the `debt:` lines close-out carried under `## Deferrals` of a continuation, the next
-  # run's read-back, and writes each with its touches and raised-by kept, none burned; `sites` says again where the
-  # unburned item of one concept and kind stands, its sites replaced and every other field kept, each site a line of a
-  # file under the project's root. Whether that line holds the concept is the reader's to judge, not the verb's.
+  # landing-report: the fold is `landing_report`'s. The plan is the one named (from the project root, else the docs
+  # root) or the bound run; it writes nothing and exits 0.
+  # debt: each act is one `debt` event (`proof_debt_event`), its state the newest event of its concept and kind
+  # (`proof_debt_items`):
+  #   add      a record's `debt:` lines (`proof_record_debts`), each held to `debt_line_ok`, one debt per concept and
+  #            kind the run does not hold yet
+  #   touched  one more touch on every unburned debt of each blank-separated concept, the run read once
+  #   burn     burned by <row>
+  #   adopt    the `debt:` lines close-out carried under `## Deferrals` of a continuation, touches and raised-by kept
+  #   sites    the unburned item's sites replaced, every other field kept; each site a line of a file under the root
   # Exit 0 done; 1 refused, nothing written; 2 the run, the record or its log cannot be found or written.
   poker_verb_debt() {
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
@@ -1991,11 +1826,8 @@ DSP_READINGS
         die "REFUSED — no session key, and no plan named; name the plan: debt $DEBT_SUB … <plan>."
         exit 3
       fi
-      # A WRITER TAKES ONLY THE PLAN IT IS BOUND TO (wave-36 T13; D13, REQ-7 AC-7.3, census C25, A-orch-2).
-      # `resolve_run`'s `none` arm hands an unbound session the root's newest plan by mtime, closed or
-      # not, so the tick can DISARM; through it `debt adopt` at Step 1 wrote the predecessor's ledger.
-      # The verb asks the binding itself: a `bound-*` verdict names this session's plan, anything else
-      # refuses naming `bind`, and nothing is written.
+      # A writer takes only the plan it is bound to: `resolve_run` would hand an unbound session the newest plan, so a
+      # verdict other than `bound-*` refuses, naming `bind`.
       DEBT_BIND="$(session_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || :  # exit 2 is bound-closed, still bound
       case "$DEBT_BIND" in bound-*' '*) DEBT_PLAN="${DEBT_BIND#* }" ;; *) DEBT_PLAN="" ;; esac
       if [ -z "$DEBT_PLAN" ] || [ ! -f "$DEBT_PLAN" ]; then
@@ -2007,7 +1839,7 @@ DSP_READINGS
       die "REFUSED — lib/proof.sh cannot be loaded, so the debt ledger cannot be read; reinstall the plugin."
       exit 2
     fi
-    # THE ONE DEBT-LINE GRAMMAR (wave-36 T13; D13, AC-7.8): lib/debt.sh, which close-out and card.sh source too.
+    # The one debt-line grammar, lib/debt.sh.
     if ! bionic_need debt.sh debt_line_ok; then
       die "REFUSED — lib/debt.sh cannot be loaded, so no debt line can be held to its grammar; reinstall the plugin."
       exit 2
@@ -2035,8 +1867,7 @@ DSP_READINGS
       fi
       DEBT_RECREL="$DEBT_A"
       case "$DEBT_REC" in "$DEBT_DOCS"/*) DEBT_RECREL="${DEBT_REC#"$DEBT_DOCS"/}" ;; esac
-      # ANY RECORD, A `reviewed:` LINE OR NOT (wave-36 T13; AC-7.2, C24): a reading's, a writer's, the
-      # orchestrator's assumptions.md hole line, each read by the reading's own debt arm, `hole` a kind.
+      # Any record: a reading's, a writer's or assumptions.md, read by the reading's debt arm; `hole` is a kind.
       if ! DEBT_ROWS="$(PROOF_DEBT_KINDS="$DEBT_KINDS" proof_record_debts "$DEBT_REC")"; then
         die "REFUSED — $DEBT_ROWS"
         exit 1
@@ -2046,9 +1877,8 @@ DSP_READINGS
         say "debt add — the record $DEBT_RECREL carries no debt: line; nothing added"
         exit 0
       fi
-      # EACH LINE IS HELD TO THE GRAMMAR BEFORE ANY IS WRITTEN (AC-7.8): the line close-out would carry
-      # for it, raised by this record, must parse, or the lot is refused naming it — a raised-by with a
-      # space (A-orch-1's shape) is refused here, where it is written, and never reaches a continuation.
+      # Every line is held to the grammar before any is written: the line close-out would carry for it must parse, or
+      # the lot is refused, naming it.
       DEBT_FROM="$(proof_plan_slug "$DEBT_PLAN")"
       DEBT_BADL="$(printf '%s\n' "$DEBT_ROWS" | while IFS="$(printf '\t')" read -r _dk _dkind _dcon _dsites _ddisp; do
         _dl="debt: $_dcon $_dkind \"$_dsites\" touches=0 raised-by=$DEBT_RECREL from=$DEBT_FROM"
@@ -2070,9 +1900,8 @@ DSP_READINGS
         die "REFUSED — no readable continuation at $DEBT_A; name the file whose ## Deferrals carry the debt."
         exit 2
       fi
-      # The carry shape (close-out's co_debts), read under the first `## Deferrals` outside a fence. A
-      # `debt:` line there that the one grammar (lib/debt.sh `DEBT_LINE_ERE`, wave-36 T13) does not parse
-      # is a BAD row, and one BAD row refuses the lot.
+      # The carry shape, under the first `## Deferrals` outside a fence; one `debt:` line `DEBT_LINE_ERE` does not
+      # parse refuses the lot.
       DEBT_ROWS="$(DEBT_LINE_ERE="$DEBT_LINE_ERE" awk '
         { sub(/\r$/, "") }
         /^[ \t]*```/ { fence = !fence; next }

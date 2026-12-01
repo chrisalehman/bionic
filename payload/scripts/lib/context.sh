@@ -1,118 +1,18 @@
 #!/bin/bash
-# payload/scripts/lib/context.sh — THE ONE CONTEXT PREAMBLE, for every hook that
-# has one (epic-23 wave-11-lean-spine, REQ-1f (ii) and REQ-1h; spec Design §1
-# "ContextPreamble", §2 D6).
-#
-# WHAT IT OWNS. Fifteen hooks opened the same way after the loader — read the
-# payload, find the cwd, find the root, resolve the session id, ask whether this
-# session engaged bionic, ask which run it is in — in 861 lines that said one
-# thing. `bionic_context` says it once. Each hook then does its OWN work, and
-# nothing here decides any of it.
-#
-# THE EIGHT VALUES. Every one is a VALUE the caller reads, never an action:
-#
-#   BIONIC_INPUT      the payload text, read from stdin at most once
-#   BIONIC_CWD        the ONE ladder (below)
-#   BIONIC_ROOT       project_root "$BIONIC_CWD"
-#   BIONIC_SID        the session id, past the ONE shape guard
-#   BIONIC_ENGAGED    0 or 1
-#   BIONIC_RUN_WORD   bound-open | bound-closed | bound-unreadable | fallback | none — or
-#                     the sentinel `unset` when the caller did not ask for it (§6)
-#   BIONIC_RUN_PLAN   the plan path the verdict names; empty for `none` and for
-#                     the `unset` sentinel
-#   BIONIC_WORKTREE   the linked worktree the root was mapped from, empty when
-#                     the walk mapped none (epic-23 wave-14 REQ-2, spec D5)
-#
-# THE RETURN CODE IS THE WHOLE CONTRACT. 1 when the session cannot be identified
-# — no root, no session id, or a session id carrying a character outside
-# [A-Za-z0-9_-] — and 0 otherwise. Every caller spells it `bionic_context || exit
-# 0`, which is why a guard that returned 0 on a malformed id would arm fifteen
-# walls on a key that addresses a file outside the state directory.
-#
-# ENGAGEMENT IS A VALUE, NOT AN EXIT, because session-start prints its bystander
-# notice exactly where the other fourteen exit. Fourteen hooks spell the decision
-# `[ "$BIONIC_ENGAGED" = 1 ] || exit 0` in their own bodies, one line each, and
-# session-start reads the 0 and reports.
-#
-# THE RUN VERDICT IS OPT-IN (epic-23 wave-14 REQ-4, spec D5): it is computed only
-# when the caller set `BIONIC_CONTEXT_WANT_RUN=1` before the call, and otherwise
-# BIONIC_RUN_WORD is the sentinel `unset` — a word outside the verdict vocabulary,
-# so a reader that meets it cannot mistake it for `none`. §6 carries the reasoning
-# and the list of callers that ask.
-#
-# THE RUN VERDICT IS A VALUE for a sharper reason (census §4.2, T10-pins §5.5).
-# The four hooks carrying the 4-branch `case` do DIFFERENT things on
-# `bound-closed`: two exit 0, two blank the plan and continue, the governing skill
-# prints a line and falls through, and the evidence gate treats it as
-# `bound-open`. A library that acted on the verdict would silently change four
-# hooks; one that reports it changes none. So `bound-closed` returns 0 here like
-# any other identified session, and the `case` stays in the caller.
-#
-# ONE LADDER (REQ-1h, AC-1h.1; user ruling 2026-09-12 "1, go with unify",
-# corrected by critic Issue 2 / A-85). The census measured SEVEN cwd ladders across
-# the fifteen. They are one now:
-#
-#   1. $CLAUDE_PROJECT_DIR, if set and it names a PROJECT
-#   2. else the payload's `.cwd`, if a directory
-#   3. else `pwd`
-#
-# EACH RUNG TESTS FOR A DIRECTORY AND NOT MERELY FOR A VALUE. A ladder that
-# stopped at `-n` would answer with a path that does not exist and hand
-# `project_root` a walk from nowhere — which is the fail-dangerous direction, since
-# the walk would then answer about whatever directory the hook happened to be in.
-#
-# AND RUNG 1 TESTS FOR A PROJECT, NOT MERELY FOR A DIRECTORY, WHICH IS THE
-# DIRECTION A WALL MUST FAIL IN (critic Issue 2, A-85). A session launched outside
-# a bionic project and then worked inside one keeps CLAUDE_PROJECT_DIR at the
-# LAUNCH directory while the payload's `.cwd` is the project — the ordinary
-# two-repos day. A rung 1 that asked only `-d` took the launch directory;
-# `project_root` never answers empty (root.sh falls back to the git toplevel, else
-# the cwd), so the walk succeeded, found no engagement marker under that root, and
-# BIONIC_ENGAGED came back 0 — which fourteen callers spell `|| exit 0`. One
-# environment variable silenced all five Bash walls and all four turn-end verdicts
-# at once: `push refused, rc 2` became silence and rc 0, measured. Nine of the
-# fifteen pre-fold hooks recovered through `.cwd` and stayed armed, so this was a
-# REGRESSION against the base, not merely a permissive reading.
-#
-# THE TEST IS root.sh's TERMINAL TAG, not `-d .bionic`: `project_root_candidates`
-# ends in `chosen` exactly when a real `.bionic` was found, and in
-# `git-toplevel-fallback` or `cwd-fallback` when none was. So a directory NESTED
-# inside a project still wins rung 1 and still resolves to the root, and only a
-# path with no project above it falls through. The walk is made ONCE — the chosen
-# path is the root, so accepting the rung costs no second `project_root` call, and
-# refusing it costs one walk on a path that was going to be refused anyway.
-#
-# ONE GUARD (REQ-1h, AC-1h.2). The shape rule `[A-Za-z0-9_-]` lived in six of the
-# fifteen; nine had no check at all, one blanked the variable instead of exiting,
-# and two substituted the literal `unknown` and carried on. It lives here now, and
-# an id that fails it leaves BIONIC_SID EMPTY as well as returning 1 — a caller
-# that ignored the return code still cannot interpolate a traversal into a state
-# path.
-#
-# READ ONCE, ADOPT IF ALREADY READ (R1). stdin is consumed exactly once in a
-# process, so a second `cat` returns empty or blocks. Two hooks — protect-main and
-# canonical-sdlc-evidence-gate — MUST read the payload before any library exists,
-# because the Bash wall matches its repair commands on the command TEXT before it
-# refuses, and the library that would have supplied it is precisely the one that
-# failed to load. They assign BIONIC_INPUT from what they read, and this file adopts it. The
-# test is `${BIONIC_INPUT+x}` and not `-n`: a hook whose payload really was empty
-# has still consumed stdin.
-#
-# SOURCED, NEVER EXECUTED, AND SILENT AT SOURCE TIME. Callers read values out of
-# variables and library verbs through `$( )`; anything printed on the way in would
-# corrupt the first field of every one of those answers.
-#
-# IT BRINGS ITS OWN DEPENDENCIES through lib/loader.sh's `bionic_need`, guarded
-# on the function rather than the file so a caller that
-# already sourced one pays nothing. `. lib/context.sh` is therefore a complete
-# thing rather than a fragment — which is what lets a hook name `context.sh` in
-# BIONIC_LIB_WANT and get a working `bionic_context`.
-#
-# BASH 3.2. No associative arrays, no `${var^^}`, no `mapfile`.
-#
-# NO `dirname`/`basename` IN THE BOOTSTRAP LINE, for lib/roots.sh's reason: a
-# library that cannot be sourced without coreutils dies on the half-broken machine
-# it is most needed on.
+# payload/scripts/lib/context.sh — the one context preamble of every hook. bionic_context sets eight values:
+#   BIONIC_INPUT     the payload, read from stdin once; a value a hook already set is adopted (`+x`, not `-n`)
+#   BIONIC_CWD       $CLAUDE_PROJECT_DIR when it lies in a project, else the payload's `.cwd`, else `pwd`
+#   BIONIC_ROOT      project_root "$BIONIC_CWD"
+#   BIONIC_SID       the session id, empty unless it is [A-Za-z0-9_-]+
+#   BIONIC_ENGAGED   0 or 1
+#   BIONIC_RUN_WORD  bound-open | bound-closed | bound-unreadable | fallback | none, or `unset` unless the
+#                    caller set BIONIC_CONTEXT_WANT_RUN=1
+#   BIONIC_RUN_PLAN  the plan the verdict names, else empty
+#   BIONIC_WORKTREE  the linked worktree the root was mapped from, else empty
+# It returns 1 when the session cannot be identified (no root, no id, a bad id), else 0; callers spell
+# `bionic_context || exit 0`. Engagement and the verdict are values, never exits, because each caller acts on
+# them its own way. Silent when sourced; loads its own libraries; no dirname or basename, so it loads on a
+# machine without coreutils.
 #
 # [WALL: tests/context.test.sh]
 
@@ -121,68 +21,14 @@ bionic_need root.sh project_root
 bionic_need session.sh session_id
 bionic_need run.sh session_run
 
-# ─── The one payload reader ──────────────────────────────────────────────────
-#
-# bionic_jq <path> -> that field of BIONIC_INPUT, or the empty string.
-#
-# BYTE-FOR-BYTE the `_jq()` the hooks carried fifteen private copies of:
-# `printf '%s' … | jq -r "$1 // empty" 2>/dev/null`. The `// empty` is what turns
-# an absent field into the empty string rather than the literal `null`, and the
-# redirection is what keeps a hook from printing jq's parse error onto the user's
-# stream for a payload it has nothing to say about.
-#
-# `${BIONIC_INPUT:-}` AND NOT `$BIONIC_INPUT`: every hook runs under `set -u`, so
-# a bare expansion here would take the hook down at its first read rather than
-# answering empty.
-#
-# TEN HOOKS KEEP A PRE-LOADER `_jq`, and that is not a second copy of this — it is
-# the same concession R1 makes for `INPUT=$(cat)`. Those hooks read the payload to
-# answer a cheap relevance question ABOVE the loader block, where `$BIONIC_LIB`
-# does not yet have a value and no library function exists to call. Every read
-# BELOW the loader goes through this one.
-#
-# ONE FORK FOR THE WHOLE ROSTER (REQ-10, T11). The line above is still the
-# answer for any expression this file does not know; what changed is that the
-# dozen expressions the hooks actually ask for are read by ONE `jq` and served
-# from shell variables afterwards. T10 measured the cost being cut: library
-# parsing is ~12–14% of a hook's runtime and external forks are the rest, at
-# 5–8 ms each — `hooks/bash-walls.sh` asked `jq` seven times about one payload
-# it had already read into memory, and `hooks/stop.sh` asked eight.
-#
-# THE FILL IS EAGER AND IT HAPPENS IN `bionic_context`, NEVER HERE. Almost every
-# call site spells `X=$(bionic_jq .field)`, and a cache filled inside that
-# command substitution dies with the subshell — the next field would refill it,
-# and the hook would pay MORE forks than before, not fewer. `bionic_context`
-# runs in the hook's own shell (`bionic_context 2>/dev/null || exit 0`), so the
-# fill it performs is visible to every later subshell. A hook that never calls
-# `bionic_context` never fills, and every read it makes forks exactly as it did
-# before this change.
-#
-# THE FALLBACK IS THE WHOLE SAFETY ARGUMENT. `_bionic_jq_fill` writes one line
-# per roster entry and then a sentinel; if the sentinel is not where it is
-# expected — an embedded newline in a value, a payload jq cannot parse, an
-# expression that errors on this shape of input — the cache is marked `bad` and
-# every read falls through to the per-call fork above. The cache can therefore
-# only ever be a speed-up: it is consulted when it is known-good and ignored
-# otherwise, and no value is ever synthesized.
-#
-# THE ROSTER DELIBERATELY OMITS `.tool_input.command`. It is the one payload
-# field that routinely carries newlines (a heredoc, a multi-line pipeline), and
-# a line-oriented record cannot hold it without an escaping scheme this file
-# would then have to reverse. The two hooks that need it read it once, above the
-# loader, for the Bash wall's repair commands — so it is already read
-# exactly once without any help from here.
+# bionic_jq <path> -> that field of BIONIC_INPUT, or empty (`// empty`, jq's errors dropped). The roster's
+# fields come from one jq that bionic_context runs in the hook's own shell, since a fill inside `$( )` dies
+# with it; a cache that failed its sentinel is never read, so every read falls back to a fork.
+# `.tool_input.command` is not in the roster: it carries newlines.
 _BIONIC_JQ_STATE=""
 _BIONIC_JQ_END="__bionic_jq_end__"
 
-# Each entry below is a jq expression the roster serves, paired with the shell
-# variable that holds it. The `s()` wrapper reproduces `<expr> // empty`
-# exactly: null and false become the empty string, everything else is its own
-# string. The three entries that do NOT go through `s()` are spelled out as
-# their call sites spell them — `|tostring` renders an absent
-# `run_in_background` as the literal `null`, which is what the uncached read
-# has always returned, and the two `background_tasks` reads are the payload
-# questions `payload/scripts/lib/stop.sh` used to ask with its own private `jq`.
+# s() is `<expr> // empty`; the three bare entries are spelled as their callers ask them.
 _bionic_jq_fill() {
   local _out _rest _line
   _BIONIC_JQ_STATE=bad
@@ -205,9 +51,7 @@ _bionic_jq_fill() {
     "'"$_BIONIC_JQ_END"'"
   ' 2>/dev/null) || return 1
 
-  # SPLIT BY PARAMETER EXPANSION, not by `read`: a here-string opens a temp file
-  # per read and a pipeline would put the assignments in a subshell. Thirteen
-  # builtin expansions cost nothing measurable and stay in this shell.
+# Split by expansion, which stays in this shell and opens no file.
   _rest="$_out"
   _BIONIC_JQ_CWD="${_rest%%$'\n'*}"       ; _rest="${_rest#*$'\n'}"
   _BIONIC_JQ_SID="${_rest%%$'\n'*}"       ; _rest="${_rest#*$'\n'}"
@@ -223,9 +67,7 @@ _bionic_jq_fill() {
   _BIONIC_JQ_TIMEOUT="${_rest%%$'\n'*}"  ; _rest="${_rest#*$'\n'}"
   _line="${_rest%%$'\n'*}"
 
-  # THE SENTINEL IS THE CHECK. Twelve values plus this line is the whole record;
-  # anything else means a value carried a newline (or jq wrote nothing at all),
-  # and a cache that cannot prove its own alignment must not be read.
+# Twelve values then the sentinel, or a value carried a newline and the cache is not read.
   [ "$_line" = "$_BIONIC_JQ_END" ] || return 1
   _BIONIC_JQ_STATE=ok
 }
@@ -253,56 +95,29 @@ bionic_jq() {
   printf '%s' "${BIONIC_INPUT:-}" | jq -r "$1 // empty" 2>/dev/null
 }
 
-# ─── The one preamble ────────────────────────────────────────────────────────
-#
-# bionic_context -> sets the eight values; 0 when the session is identified, 1
-# when it is not. Silent on both streams either way, because fourteen of the
-# fifteen callers turn a 1 into `exit 0` and a bystander session must not learn
-# that bionic is installed.
-#
-# THE ORDER IS CWD, ROOT, SID, ENGAGEMENT, RUN, and the two early returns are
-# placed so that a caller reading a value after a failure reads an honest one:
-# BIONIC_CWD is assigned before the root can fail, and BIONIC_SID is blanked
-# before the guard returns.
+# bionic_context -> sets the eight values; rc 1 when the session is not identified, else 0. Silent either way: a
+# bystander session must not learn that bionic is installed. BIONIC_CWD is set before the root can fail, and
+# BIONIC_SID is blanked before the guard returns.
 bionic_context() {
   local _pcwd _sid _verdict _cands _last _root=""
 
-  # 1. THE PAYLOAD, ONCE.
   if [ -z "${BIONIC_INPUT+x}" ]; then
     if [ -t 0 ]; then
-      # A HAND-RUN CALLER MUST NOT HANG. With stdin a terminal there is no payload
-      # to read, and a `cat` would sit waiting for one that is never coming.
+      # A terminal on stdin holds no payload, and `cat` would wait for one.
       BIONIC_INPUT=""
     else
       BIONIC_INPUT="$(cat)"
     fi
   fi
 
-  # 1b. THE PAYLOAD'S FIELDS, ONCE (REQ-10, T11). One `jq` for the whole roster,
-  # here in the caller's own shell so every later `$(bionic_jq …)` reads a
-  # variable instead of forking. A failure is not an error: `_bionic_jq_fill`
-  # marks the cache unusable and `bionic_jq` forks per read exactly as it did
-  # before, so nothing below this line depends on it succeeding.
   _bionic_jq_fill || :
 
-  # 2. THE ONE LADDER. Rung 1 asks for a PROJECT (see the docblock); the walk it
-  # makes is the same walk rung 3 would make, so it is kept rather than repeated.
+  # 2. Rung 1 asks for a project: a session launched outside one would otherwise find no engagement there
+  # and silence every wall. The root is the `chosen` line of the walk it already made.
   BIONIC_CWD=""
   if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "${CLAUDE_PROJECT_DIR:-}" ]; then
-    # THE TERMINAL LINE, READ BY EXPANSION RATHER THAN BY `awk` (REQ-10, T11).
-    # `project_root_candidates` emits exactly two tab-separated fields per line
-    # (lib/root.sh's `_bionic_root_report`), and the rung takes the LAST line and
-    # accepts it only when its tag is `chosen` — which is what the `awk -F'\t'
-    # END` block said and what the three expansions below say. A line carrying no
-    # tab is not a report line and is refused, as `$2 == "chosen"` refused it.
-    # Rung 1 is the rung the CLI actually takes, so this fork was paid on every
-    # hook event of every session.
-    # NOT A COMMAND SUBSTITUTION (REQ-2). The walk also publishes BIONIC_WORKTREE
-    # in the shell it runs in (lib/root.sh), and a `$(…)` is a subprocess: the
-    # eighth value would be born and die inside it. The report is taken from the
-    # return channel instead and the printed copy is discarded — `printf` to
-    # /dev/null is a builtin, so this costs nothing the substitution did not.
-    project_root_candidates "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1
+    # Called, not substituted, so the walk's BIONIC_WORKTREE stays in this shell.
+    _bionic_walk "$CLAUDE_PROJECT_DIR"
     _cands="${_BIONIC_ROOT_REPORT%$'\n'}"
     _last="${_cands##*$'\n'}"
     case "$_last" in
@@ -320,76 +135,34 @@ bionic_context() {
     fi
   fi
 
-  # 3. THE ROOT. On rungs 2 and 3 this is byte-for-byte the reading the library
-  # shipped with — `project_root` returns 0 whatever it finds, so the emptiness is
-  # the test and the walk's own fallbacks are honoured exactly as before. On rung 1
-  # the root is the `chosen` path the rung already walked to.
+  # 3. The root. project_root returns 0 whatever it finds; an empty answer is the test.
   if [ -n "$_root" ]; then
     BIONIC_ROOT="$_root"
   else
-    # Same shape, same reason as rung 1: in the caller's shell, so the walk's
-    # BIONIC_WORKTREE survives it. `project_root` returns 0 whatever it finds, so
-    # an empty answer is still the test, exactly as the substitution's was.
-    project_root "$BIONIC_CWD" >/dev/null 2>&1
+    _bionic_walk "$BIONIC_CWD"
     BIONIC_ROOT="$_BIONIC_ROOT_ANSWER"
   fi
   [ -n "$BIONIC_ROOT" ] || return 1
 
-  # 4. THE SESSION ID, PAST THE ONE GUARD. stderr is suppressed HERE rather than
-  # at the call site for every caller but one: session-start wants lib/session.sh's
-  # divergence line and spells its own call without the redirection (cross-gate
-  # §P2), so the suppression that belongs to the other fourteen lives with them.
+  # 4. The id, past the one guard. session-start alone wants lib/session.sh's divergence line on stderr.
   _sid="$(session_id "$(bionic_jq .session_id)")" || _sid=""
-  # ONE LINE, and the same spelling the six hooks that carried this rule used, so the
-  # family pin that reads for it (tests/background-suite-guard.test.sh §B10) reads the
-  # rule itself rather than a paraphrase of it.
+  # One line, read as the rule itself by tests/background-suite-guard.test.sh.
   case "$_sid" in ''|*[!A-Za-z0-9_-]*) BIONIC_SID=""; return 1 ;; esac
   BIONIC_SID="$_sid"
 
-  # 5. ENGAGEMENT, AS A VALUE.
   if engaged_session "$BIONIC_ROOT" "$BIONIC_SID"; then
     BIONIC_ENGAGED=1
   else
     BIONIC_ENGAGED=0
   fi
 
-  # 5b. THE BINDING'S HOME, ONCE. Which run the session is in is the binding recorded beside the
-  # seal (lib/run.sh `session_plan`), whose home costs a git fork to resolve. A hook that will ask
-  # (an engaged one, or one that wants the verdict) resolves it here, in its own shell, so every
-  # later `$(session_plan …)` and `$(session_run …)` inherits the answer instead of forking again.
+  # 5b. The binding's home costs a git fork; resolved here once, every later session_plan or session_run reads it.
   if [ "$BIONIC_ENGAGED" = 1 ] || [ "${BIONIC_CONTEXT_WANT_RUN:-0}" = 1 ]; then
     { _run_seal && seal_binding_warm "$BIONIC_ROOT"; } >/dev/null 2>&1 || :
   fi
 
-  # 6. THE RUN VERDICT, AS A VALUE — AND ONLY FOR A CALLER THAT ASKED FOR IT
-  # (epic-23 wave-14 REQ-4, spec D5 "Hook context"). `session_run` returns 2 on
-  # `bound-closed` and 1 on `none`; both are identified sessions, so neither may
-  # become this function's return code. The run it names is the one the session's
-  # binding record names when one stands, never one its engaged file names against it.
-  #
-  # WHY IT IS OPT-IN. This is the most expensive value the preamble computes —
-  # the scan walks every candidate under `plans/` and `incidents/` and reads each
-  # one, measured at 28.0 ms on a one-plan fixture and growing ~2.8 ms per plan
-  # the repo accumulates (research R3 §6-§7). `payload/scripts/lib/walls.sh`
-  # holds ZERO references to either variable, so on the hottest path in the tree
-  # — a PreToolUse Bash call, five walls — every millisecond of it was spent on
-  # an answer nobody read.
-  #
-  # THE SENTINEL IS NOT THE EMPTY STRING, and that is the whole safety of this
-  # cut. `none` is a real verdict ("this session is in no run"); an unasked
-  # verdict is a different state, and a wall written later that read an empty
-  # string where it expected a word would silently take the `none` branch — the
-  # fail-dangerous direction, and one no test would catch because the value LOOKS
-  # answered. `unset` is outside the closed verdict vocabulary
-  # (bound-open | bound-closed | fallback | none), so a `case` over it falls to
-  # its own `*)` arm and a comparison against any real verdict fails.
-  #
-  # A CALLER THAT WANTS THE VERDICT SETS `BIONIC_CONTEXT_WANT_RUN=1` BEFORE THE
-  # CALL. Today that is the three hooks whose own bodies or libraries branch on
-  # it: hooks/stop.sh (lib/stop.sh's spend, patrol-duties and patrol-revive),
-  # hooks/dispatch-preflight.sh and hooks/session-start.sh. A hook that starts
-  # reading the verdict sets the flag too — and reads `unset` as "I did not ask",
-  # never as "no run".
+  # 6. The run verdict, only when asked: it reads every plan. session_run's 1 and 2 are still identified
+  # sessions. `unset` lies outside the verdict words, so no reader takes it for `none`.
   if [ "${BIONIC_CONTEXT_WANT_RUN:-0}" = 1 ]; then
     _verdict="$(session_run "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || :
     BIONIC_RUN_WORD="${_verdict%% *}"
@@ -405,6 +178,98 @@ bionic_context() {
   return 0
 }
 
+# _bionic_walk <dir> -> lib/root.sh's walk of <dir>; the last directory's walk is kept and copied back, since the
+# engaged test and bionic_context walk the same directory and each walk forks git.
+_bionic_walk() {
+  if [ "$1" = "${_BIONIC_WALK_DIR-}" ]; then
+    _BIONIC_ROOT_REPORT="$_BIONIC_WALK_REPORT"; _BIONIC_ROOT_ANSWER="$_BIONIC_WALK_ANSWER"
+    BIONIC_WORKTREE="$_BIONIC_WALK_WT"; _BIONIC_ROOT_GIT="$_BIONIC_WALK_GIT"
+    return 0
+  fi
+  project_root "$1" >/dev/null 2>&1
+  _BIONIC_WALK_DIR="$1"; _BIONIC_WALK_REPORT="$_BIONIC_ROOT_REPORT"; _BIONIC_WALK_ANSWER="$_BIONIC_ROOT_ANSWER"
+  _BIONIC_WALK_WT="${BIONIC_WORKTREE:-}"; _BIONIC_WALK_GIT="${_BIONIC_ROOT_GIT:-}"
+}
+
+# bionic_engaged_raw -> 0 when the session named by CLAUDE_CODE_SESSION_ID, else by the raw payload, is engaged in
+# the first of CLAUDE_PROJECT_DIR, the payload's cwd and $PWD that lies in a project. Reads with builtins and a file
+# test alone, so it answers with no jq and with a payload that is not JSON.
+bionic_engaged_raw() {
+  local _sid="${CLAUDE_CODE_SESSION_ID:-}" _d _cwd="" _seen=$'\n' _re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  [ -n "$_sid" ] || { [[ ${BIONIC_INPUT:-} =~ $_re ]] && _sid="${BASH_REMATCH[1]}"; }
+  _re='"cwd"[[:space:]]*:[[:space:]]*"([^"]+)"'
+  [[ ${BIONIC_INPUT:-} =~ $_re ]] && _cwd="${BASH_REMATCH[1]}"
+  for _d in "${CLAUDE_PROJECT_DIR:-}" "$_cwd" "$PWD"; do
+    [ -n "$_d" ] && [ -d "$_d" ] || continue
+    case "$_seen" in *$'\n'"$_d"$'\n'*) continue ;; esac; _seen="$_seen$_d"$'\n'
+    _bionic_walk "$_d"
+    case "$_BIONIC_ROOT_REPORT" in *$'\t'chosen$'\n') break ;; esac
+  done
+  engaged_session "${_BIONIC_ROOT_ANSWER:-}" "$_sid"
+}
+
+# bionic_nothing_to_read <hook> -> 0 when the session is not engaged; else names what the hook could not read (jq
+# first, then no input, then input that is not JSON) in one refusal and exits 2.
+bionic_nothing_to_read() {
+  local _what="its input is not JSON" _fix="run /bionic:doctor"
+  bionic_engaged_raw || return 0
+  bionic_need refuse.sh refuse || exit 2
+  [ -n "${BIONIC_INPUT:-}" ] || _what="it was given no input"
+  command -v jq >/dev/null 2>&1 || { _what="jq is not installed"; _fix="install jq"; }
+  refuse exit2 "$1" "nothing to read: $_what" "$_fix" ""
+}
+
 # bionic_judged -> 0 when the session engaged or its binding holds it to the BIONIC_BOUND_PLAN its caller read: a bound
 # session stays judged whatever became of its engaged file, which BIONIC_ENGAGED alone still reports.
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
+
+# THE DEADLINE. The host cancels a hook at its limit and runs the call unjudged, so a wall refuses first, at the limit
+# less the margin (lib/ceilings.sh, read afresh); BIONIC_DEADLINE_S only lowers it. No host cuts the close's own ask, so
+# its session id arms nothing. The ALRM trap runs between commands and under the interrupted one's redirections, so the
+# handler writes to the hook's streams on fds 76 and 77, which the sleeper and lib/detach.sh close. An EXIT trap set
+# after arming calls bionic_deadline_stop.
+BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; BIONIC_DEADLINE_SECS=""; _BIONIC_DEADLINE_RUN=()
+_bionic_deadline_hit() {
+  [ "$BIONIC_DEADLINE_LIVE" = 1 ] || return 0
+  BIONIC_DEADLINE_LIVE=0
+  "${_BIONIC_DEADLINE_RUN[@]}" >&76 2>&77
+}
+bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when the table names no limit for <key>
+  local s
+  [ "${_BIONIC_JQ_STATE:-}" != ok ] || [[ ! "$_BIONIC_JQ_SID" =~ ^closeout-(preflight-|check-)?[0-9]+-[0-9]+-[0-9]+$ ]] || return 1
+  unset -f sc_deadline
+  [ -n "${2:-}" ] && bionic_need ceilings.sh sc_deadline && sc_deadline "${1:-}" || return 1
+  s="$SC_S"
+  case "${BIONIC_DEADLINE_S:-}" in
+    ''|*[!0-9]*) ;;
+    *) [ "$BIONIC_DEADLINE_S" -lt 1 ] || [ "$BIONIC_DEADLINE_S" -ge "$s" ] || s="$BIONIC_DEADLINE_S" ;;
+  esac
+  shift
+  BIONIC_DEADLINE_SECS="$s"; _BIONIC_DEADLINE_RUN=("$@")
+  exec 76>&1 77>&2
+  trap _bionic_deadline_hit ALRM
+  trap bionic_deadline_stop EXIT
+  BIONIC_DEADLINE_LIVE=1
+  ( trap 'kill "$_bd_sp" 2>/dev/null; exit 0' TERM
+    sleep "$s" & _bd_sp=$!
+    wait "$_bd_sp" && kill -ALRM $$ 2>/dev/null
+  ) >/dev/null 2>&1 </dev/null 76>&- 77>&- &
+  BIONIC_DEADLINE_PID=$!
+  disown "$BIONIC_DEADLINE_PID" 2>/dev/null || :
+  return 0
+}
+bionic_deadline_disarm() { BIONIC_DEADLINE_LIVE=0; }
+bionic_deadline_stop() {
+  BIONIC_DEADLINE_LIVE=0
+  [ -z "$BIONIC_DEADLINE_PID" ] || kill "$BIONIC_DEADLINE_PID" 2>/dev/null
+  BIONIC_DEADLINE_PID=""
+  return 0
+}
+bionic_deadline_refuse() {  # <verb> <the thing judged> <fix> -> exits 2, a wall's handler
+  bionic_need refuse.sh refuse || exit 2
+  refuse exit2 "$1" "the wall ran out of time before it judged" "$3" \
+"The wall had not judged this $2 ${BIONIC_DEADLINE_SECS} s after it began, and the host would have let it through
+unjudged. Nothing was done.
+
+Fix: ${3}. If it recurs the machine is overloaded: wait for the running suites to finish."
+}

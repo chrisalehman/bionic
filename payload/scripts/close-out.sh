@@ -1,90 +1,22 @@
 #!/bin/bash
-# payload/scripts/close-out.sh — the Step 8/9 tail, performed by one script that attests
-# its own acts (epic-23 wave-13-fixit-180, REQ-4; AC-4.1, AC-4.3, AC-4.4; design ledger
-# D5, D6).
-#
-# WHAT THIS FILE OWNS. Nine acts that were prose in `skills/canonical-sdlc/steps/8.md`
-# and `steps/9.md` and nothing else — a paragraph each, performed by hand, at the end of
-# a run, by whoever was still awake. Research R3 took the census: of the nine, exactly one
-# (`archive_run`) had code behind it. The rest were instructions, and an instruction that
-# is followed nine times out of ten leaves a run that LOOKS closed and is not.
+# payload/scripts/close-out.sh — the Step 8/9 tail, performed and attested by one script.
 #
 #     close-out.sh <plan-path> run      perform the tail and write the two lifecycle blocks
 #     close-out.sh <plan-path> check    report what `run` would do; change nothing
 #     ... run|check --deployed <what> --verified <how> --monitored <how>   when the plan names a deploy_target
 #
-# EVERY ACT IS IDEMPOTENT BY A READBACK OF ITS OWN RESULT, never by a flag this script
-# sets. The merge act asks git whether the working branch is reachable — which is true
-# again on the second run and cheap to ask. The branch sweep asks `git cherry`, then
-# deletes, then asks `rev-parse` whether the branch is gone. The wipe counts what is left.
-# The continuation and the epic row look for what they would write before writing it. The
-# whole SCRIPT is idempotent by the same rule at a larger grain: a run the reader reads
-# delivered is closed, and a second `run` says `already closed` and touches nothing.
-# The delivery is the `delivered:` this script writes on the Step 9 line, read by the reader
-# every other surface asks, so there is no second notion of "closed" to drift.
+# Each act is idempotent by a readback of its own result; a run the reader reads delivered answers `already closed`.
+# The gate is asked before the first act, of the facts the acts will write, and again after them while the run is
+# open at 8, since a closed run is judged on no evidence; a refusal leaves the run at 8. Its dry sessions arm
+# their own synthetic engagement: act 3 wipes this session's. The archive comes last, since it moves only a closed run.
+# Bash 3.2. Executed, never sourced:  bash ${CLAUDE_PLUGIN_ROOT}/scripts/close-out.sh <plan> run
 #
-# THE GATE IS ASKED FIRST, AND ASKED AGAIN AS THE ATTESTATION (critic3 P-1, wave-23 T17).
-# Before the first act, `run` refuses unless the run is at Step 8 and then writes phase 8's
-# block into a scratch copy of the plan and asks the real gate about the copy; a refusal
-# there ends the run with nothing touched, and `check` asks the same question, so the two
-# verbs agree on every plan.
-#
-# THE GATE IS THE ATTESTATION, AND IT IS NOT OPTIONAL (D5: "a script writes a lifecycle
-# artifact only where a gate validates what it wrote"). After the acts, the order is Step-8 block, then
-# the dry-run, then the Step-9 flip (`current: 9`, `delivered:`, handoff): the gate must
-# judge the plan while it is still OPEN, because once it reads closed the gate exits 0
-# before it checks any step evidence (critic2 N-3). A refusal leaves the plan at current 8
-# and never flips it. This script builds the payload a `git commit` would produce and pipes it into the REAL
-# `hooks/bash-walls.sh`. rc 0 is reported as `gate: ok`; rc 2 prints the gate's own words
-# and exits 2 with the plan edits LEFT IN PLACE, because those edits are what the reader
-# has to fix. A script that wrote a Step-8 block the commit wall then refused would have
-# automated the exact failure this task exists to end.
-#
-# A ROW THE CLOSE ITSELF PROVES IS NOT OWED TO THE DRY-RUN. A matrix row owed at Step 9 is
-# judged by the gate only once the Step-9 line carries `delivered:` (lib/walls.sh
-# `matrix_row_deferred`), and the row whose test is the hand-holds line is written by this script
-# after that line, from its last reading (`co_matrix_settle`). The pre-flight and the dry-run judge
-# the plan at current 8, before either, and owe it nothing.
-#
-# THE DRY-RUN ARMS ITS OWN ENGAGEMENT, for its own synthetic session id, and takes it
-# away again. It has to: act 3 wipes this session's own keyed state under `.bionic/tmp/`
-# (Chris 2026-09-14 — the tmp directory is disposable after close; a LIVE neighbour's
-# state is spared instead, REQ-1/D2, because that spare list binds a running run and a
-# concurrent session sharing this root IS one), and the engagement marker lives there.
-# Without this the gate would
-# find an unengaged session, do nothing, exit 0, and hand back a `gate: ok` that had
-# checked nothing at all — the arming partition's fail direction turned into a lie. A
-# SYNTHETIC id, never the live one: removing the live session's marker at the end would
-# disengage the session that is running this script.
-#
-# ONE ACT IS AN INSTRUCTION AND SAYS SO. `TaskUpdate` is a model tool; a shell script
-# cannot call it. Printing the exact instruction is the whole of what this script can
-# honestly do for it, and printing it in the same line shape as the acts it does perform
-# is what keeps the report readable as one thing.
-#
-# THE ARCHIVE COMES LAST, AFTER THE GATE, AND THAT IS NOT THE ORDER THE ACTS ARE NUMBERED
-# IN. `archive_run` moves a run only when every plan under its slug reads CLOSED to
-# `run_open` — and this plan reads closed only once THIS script has written `delivered:`
-# on the Step-9 line. Called any earlier the act is vacuous: it can only ever answer
-# "still has an open run", naming the plan being closed. So the move is asked for after
-# the blocks are written and after the gate has passed on them, and its one line is then
-# inserted into the Step-9 block as `archived:`. The binding check does NOT wait: it runs
-# in preflight, before the first act, so a drifted destination refuses while there is
-# still nothing to undo.
-#
-# BASH 3.2. No associative arrays, no `mapfile`, no `${var^^}` — the same floor every
-# library here is written to.
-#
-# Executed, never sourced:  bash ${CLAUDE_PLUGIN_ROOT}/scripts/close-out.sh <plan> run
-#
-# [WALL: tests/close-out-1.test.sh .. tests/close-out-6.test.sh, over tests/close-out.prelude.sh]
+# [WALL: tests/close-out-1.test.sh, tests/close-out-3.test.sh, over tests/close-out.prelude.sh]
 
 set -uo pipefail
 
-# ─── Locating this payload ───────────────────────────────────────────────────
-#
-# No `dirname` here, for the reason every library in this tree gives: a script that
-# needs coreutils to find itself dies on the half-broken machine it exists for.
+# ─── Locating this payload
+# No `dirname`: a script that needs coreutils to find itself dies on the half-broken machine it exists for.
 _co_self_dir() {
   local self="${BASH_SOURCE[0]}"
   case "$self" in */*) echo "${self%/*}" ;; *) echo "." ;; esac
@@ -92,9 +24,7 @@ _co_self_dir() {
 CO_SCRIPTS="$(cd "$(_co_self_dir)" && pwd -P)"
 CO_LIB="$CO_SCRIPTS/lib"
 
-# The payload-integrity guard setup.sh and doctor.sh both carry. The list is what THIS
-# script sources, not what the payload contains: a missing library here has no report to
-# print, and the alternative is the interpreter's own error trace.
+# The libraries this script sources: a missing one has no report to print but this.
 for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh handoff.sh archive.sh patrol.sh units.sh proof.sh debt.sh seal.sh; do
   if [ ! -f "${CO_LIB}/${_co_lib}" ]; then
     echo "close-out.sh: cannot find ${CO_LIB}/${_co_lib} — the payload looks incomplete." >&2
@@ -102,7 +32,7 @@ for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh handoff.sh archive.sh p
     exit 2
   fi
 done
-# card.sh is executed, not sourced: it holds the one reading of the deferrals a run inherited.
+# card.sh is executed, not sourced: it holds the one reading of inherited deferrals.
 if [ ! -f "${CO_SCRIPTS}/card.sh" ]; then
   echo "close-out.sh: cannot find ${CO_SCRIPTS}/card.sh — the payload looks incomplete." >&2
   echo "              reinstall with: claude plugin install bionic@bionic" >&2
@@ -115,69 +45,41 @@ fi
 . "${CO_LIB}/roots.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/run.sh"
-# THE ONE READER OF THE INTEGRATION BRANCH (lib/plan.sh `plan_integration_branch`), and the handoff document's
-# grammar and home file (lib/handoff.sh), which session-poker.sh `handoff` reads too.
 # shellcheck source=/dev/null
 . "${CO_LIB}/plan.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/handoff.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/archive.sh"
-# THE SEAL (lib/seal.sh) that vouches for the run's plan and log: close-out lifts it before the archive moves the plan.
 # shellcheck source=/dev/null
 . "${CO_LIB}/seal.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/patrol.sh"
-# The clock's one home, asked by name: patrol.sh loads it only softly.
+# patrol.sh loads the clock only softly, so it is asked by name.
 bionic_need time.sh _time_epoch
 # shellcheck source=/dev/null
 . "${CO_LIB}/units.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/proof.sh"
-# THE SCALE PROFILE: the branch-shape refusal reads the scale's branch cell and the
-# merge act its integrate cell.
 # shellcheck source=/dev/null
 . "${CO_LIB}/scale.sh"
-# THE ONE DEBT-LINE GRAMMAR: the carry is rendered and checked by lib/debt.sh,
-# which `debt add` and card.sh read too (co_debts, co_debt_refusal).
 # shellcheck source=/dev/null
 . "${CO_LIB}/debt.sh"
-# THE PERSON'S LEDGER AND ITS ONE SENDER, for the delivery notice at
-# the end of `run`. NOT in the list above and sourced only when readable: a payload without it
-# closes a run exactly as 1.15.0 did, and nothing here can make a close refuse.
+# owed.sh is optional: without it a run closes with no ledger, and nothing here can make a close refuse.
 if [ -r "${CO_LIB}/owed.sh" ]; then
   # shellcheck source=/dev/null
   . "${CO_LIB}/owed.sh"
 fi
 
-# CO_SID -> this script's own identity, read from the ambient environment BEFORE
-# anything below ever touches CLAUDE_CODE_SESSION_ID (`gate_ask`'s one
-# `CLAUDE_CODE_SESSION_ID=` override, shared by the pre-flight, the attestation and
-# `check`, exists for its own purposes and must never be allowed to
-# shadow the real one first). REQ-1's tmp-spare rule (act_tmp, D2) keys on this: an
-# entry under `.bionic/tmp` belonging to a DIFFERENT, still-live session is a running
-# run's state and is spared; this session's own keyed state is removed like any other
-# closed run's. Empty when the script runs with no session id in its environment (a
-# manual invocation) — every entry then falls to the live/dead check on its own merits,
-# never to an "own session" exemption that cannot apply.
+# CO_SID: this session's id, read before `gate_ask` overrides it for its dry sessions; empty for a hand-run script.
 CO_SID="${CLAUDE_CODE_SESSION_ID:-}"
 
-# ─── Voice ───────────────────────────────────────────────────────────────────
-#
-# ONE LINE PER ACT ON STDOUT, and refusals in the same stream: this script's whole output
-# is a report that a close-out run is captured into, and a refusal split onto stderr would
-# be missing from exactly the record that needed it most.
+# ─── Voice
+# One line per act on stdout, refusals too: a captured report must hold its refusal.
 say() { printf '%s\n' "$*"; }
 
-# _co_refuse <sentence> -> the one line and exit 2. `archive_run`'s own refusals are
-# passed through verbatim instead (they are already in this shape), never re-wrapped.
-# Named `_co_refuse`, not the bare `refuse` this file used before: the renderer in
-# payload/scripts/lib/refuse.sh already owns that name (cross-gate-agreement.test.sh
-# §Refuse(e), "Refuse refuse() is defined exactly once in the tree"), and the two are
-# not interchangeable — the renderer takes five arguments, this one takes a sentence.
-# Same rename spawn-worktree.sh's private helper took (`_wt_refuse`, ruling D-6).
-# A hold the list of ordinary answers holds (lib/refuse.sh: the close run before its merge is seen) names its key in
-# CO_ORDINARY and exits 0 with the same line, so its caller reads the line, never the exit; every other refusal exits 2.
+# _co_refuse <sentence> -> the line, and exit 2; a refusal whose key is in CO_ORDINARY (lib/refuse.sh) exits 0, so its
+# caller reads the line. Not `refuse`: lib/refuse.sh owns that name, for a five-argument renderer.
 CO_ORDINARY=""
 _co_refuse() {
   printf 'bionic: close-out refused — %s\n' "$*"
@@ -185,30 +87,19 @@ _co_refuse() {
   if [ -n "$CO_ORDINARY" ] && bionic_need refuse.sh refuse_ordinary_exit; then exit "$(refuse_ordinary_exit "$CO_ORDINARY" 2)"; fi
   exit 2
 }
-# _co_held <what holds the merge, in a few words> <sentence> -> _co_refuse's line and exit 2, the words the ask's title
+# _co_held <what holds the merge, in a few words> <sentence> -> _co_refuse <sentence>, the words the ask's title
 _co_held() {
   CO_HOLD_SAYS="$1"
   _co_refuse "$2"
 }
 
-# THE HELD MERGE IS THE RUN'S ASK. A close-out refused while the plan reads current: 8 leaves the run's merge waiting on
-# whatever the refusal names, so it opens `hold:merge` on the register of the plan it closes (lib/owed.sh, `OWED_PLAN`),
-# titled `merge held: <what holds it>` and the printed line the reply, where every reader of the run's asks finds it;
-# the run that delivers closes it. The title is a person's words, and a notification's title too: what holds the merge
-# in a few words, never a hash, a function or an instruction to an agent, all of which the refusal carries in the reply
-# for a model to read. A refusal that says no words of its own (`_co_held`, `co_would`'s second word) is titled
-# "close-out stopped". `check` holds it for the first refusal it reports: it still changes nothing of the run, and only
-# says on the register what holds it. Before Step 8 the run is not at its merge, so a refusal holds nothing. A refusal
-# inside a command substitution is a preview the caller reports, never this script's own exit, so it opens nothing. One
-# ask for the run: the same refusal again leaves it as it is, a new one replaces it, so the title says what holds the
-# merge now. The session is this script's own, else a stand-in, because the register is named by the plan and the store
-# still asks for a session to write under.
+# A refusal at Step 8 holds the run's merge: one `hold:merge` ask on the plan's register (lib/owed.sh), titled in a
+# person's few words, its reply the printed line; a new refusal replaces it, the delivery closes it. `check` holds for
+# its first refusal; a refusal inside a command substitution is a preview and opens nothing.
 CO_HOLD=no
 CO_HOLD_WHY=""
 CO_HOLD_SAYS=""
-# co_hold_sid -> CO_HOLD_SID, the session the asks are written under: this script's own, else a stand-in made once by
-# this process (lib/root.sh `bionic_id`, its dots written `-`, a session id's alphabet being letters, digits, _ and -), so a hold opened and closed later in the run meet under one session and no
-# other close-out's stand-in is the same; rc 1 when no stand-in can be made.
+# co_hold_sid -> CO_HOLD_SID: this script's session, else one stand-in a process; rc 1 when none can be made.
 CO_HOLD_SID=""
 co_hold_sid() {
   [ -z "$CO_HOLD_SID" ] || return 0
@@ -228,7 +119,7 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open hold:merge "merge held: $1" "$2" >/dev/null 2>&1
   return 0
 }
-# co_hold_release -> always 0, prints nothing: the run delivered, its merge is no longer held, and no later refusal holds it
+# co_hold_release -> always 0, prints nothing: the delivered run's merge is no longer held
 co_hold_release() {
   [ "$CO_HOLD" = yes ] || return 0
   CO_HOLD=no
@@ -236,8 +127,7 @@ co_hold_release() {
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out delivered" >/dev/null 2>&1
   return 0
 }
-# co_would <line> [<what holds the merge, in a few words>] -> the line said; the first such line `check` reports is the
-# refusal it holds the merge for, and its words the title
+# co_would <line> [<what holds the merge>] -> the line said; the first one `check` reports is the refusal it holds for
 co_would() {
   say "$1"
   [ -n "$CO_HOLD_WHY" ] || { CO_HOLD_WHY="$1"; CO_HOLD_SAYS="${2:-}"; }
@@ -257,7 +147,7 @@ co_deploy_ask() {
   case "$1" in deployed) printf 'what was deployed, and where' ;; verified) printf 'how the deploy was verified' ;; *) printf 'how the deploy is monitored' ;; esac
 }
 
-# ─── Arguments ───────────────────────────────────────────────────────────────
+# ─── Arguments
 
 PLAN="${1:-}"
 VERB="${2:-}"
@@ -266,9 +156,7 @@ if [ -z "$PLAN" ] || [ -z "$VERB" ]; then
   _co_refuse "this call names no plan, or no verb — the verbs are run and check"
 fi
 CO_AT=""
-# THE THREE OF A DEPLOY ARE A PERSON'S WORDS, given to run and check as named options: the close is the one writer of
-# its delivery's step, so it is the one place they can be written. Each value goes into one field of the run's log,
-# which holds no `|` and no line break, so a value holding either is refused here, before anything is read or done.
+# The three of a deploy are a person's words, each one field of the run's log, so a `|` or a line break is refused.
 CO_DEPLOYED=""; CO_VERIFIED=""; CO_MONITORED=""; CO_DEPLOY_GIVEN=""
 case "$VERB" in
   run|check)
@@ -297,8 +185,7 @@ case "$VERB" in
     ;;
 esac
 [ -f "$PLAN" ] || _co_refuse "no plan file at $PLAN"
-# Absolutised without `dirname`, the same way this file locates itself: `${PLAN%/*}` is
-# the parent for any path carrying a slash, and `.` for a bare filename.
+# Absolutised without `dirname`, as this file locates itself.
 case "$PLAN" in
   */*) _co_plan_dir="${PLAN%/*}" ;;
   *)   _co_plan_dir="." ;;
@@ -306,7 +193,7 @@ esac
 PLAN="$(cd "$_co_plan_dir" 2>/dev/null && pwd -P)/${PLAN##*/}"
 [ -f "$PLAN" ] || _co_refuse "no plan file at $PLAN"
 
-# ─── Where everything is ─────────────────────────────────────────────────────
+# ─── Where everything is
 
 PLANS_DIR="${PLAN%/*}"
 ROOT="$(project_root "$PLANS_DIR")"
@@ -323,12 +210,9 @@ CONT="$DROOT/$CONT_REL"
 NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
 TODAY="$(date -u +%Y-%m-%d)"
 
-# co_version -> the version this payload declares, which is what `attested-by:` names.
-# `unknown` rather than an empty string when the manifest cannot be read: an attestation
-# that names no version is still an attestation, and a blank after "close-out.sh" reads
-# like a truncation.
+# co_version -> this payload's manifest version, which `attested-by:` names; `unknown` when it cannot be read.
 co_version() { co_plugin_version "$(plugin_root)"; }
-# co_plugin_version <plugin root> -> that root's manifest version, or `unknown` (co_version's reading, for any root)
+# co_plugin_version <plugin root> -> that root's manifest version, or `unknown`
 co_plugin_version() {
   local f="${1:-}/.claude-plugin/plugin.json" v=""
   if [ -f "$f" ]; then
@@ -338,102 +222,63 @@ co_plugin_version() {
 }
 VERSION="$(co_version)"
 
-# RELEASE -> the version this run released: the plan's own `release:` frontmatter field, or
-# nothing. NEVER `VERSION`. The installed tool attests the tail; it is not
-# what shipped, and in a consumer project it is not even the same product (wave-26 had its
-# delivered line and epic row corrected by hand to the release). With no field, the delivered
-# line, the epic row and the continuation header name no version at all.
+# RELEASE -> the plan's `release:`, or nothing; never VERSION, the installed tool, which is not what shipped.
 RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 
-# ─── The run, as the reader answers it ───────────────────────────────────────
-#
-# EVERY FACT OF THE RUN THIS SCRIPT READS IS A READER ANSWER: the step and the delivery, the landings, the trees, the
-# reviews, the deferrals and the debts. The reader (lib/reader.sh) reads the run's log, so a fact is read here as every
-# other reader reads it. One fold
-# serves every answer: the proof library keeps it (lib/proof.sh `_proof_facts`), and the judge this script asks reads
-# the same one. What this script still reads of the plan is what the plan authors: its header and its rows' kinds. It
-# writes nothing into the plan: what step 8 cleaned, the delivery, the archive and the handoff's place are events.
+# ─── The run, as the reader answers it
+# Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
+# rows' kinds, and never written.
 _proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
-# THE CHECK IS ONE COMMAND, ONE FOLD (lib/proof.sh `proof_hold_begin`). Its asks run in `$( )` subshells and in the
-# gate's dry walls, and outside a hold each of them folds the log again and loses its fold when it exits. So `check`
-# opens the hold for its process tree, before its first ask, as the commit wall does for a commit, and the hold is
-# removed on every exit. A judgment still sums the log at its entry. `check` appends nothing to the log and writes no
-# plan, so nothing it reads goes stale under the hold. `run` writes the plan, the seal and the archive by paths the
-# hold does not see, so it holds nothing. A check started inside a command that already holds reads that hold.
+# `check` holds one fold for its process tree (proof_hold_begin); `run` writes the plan, so it holds nothing.
 if [ "$VERB" = check ] && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
 co_ask() {  # <reader question's function> [args] -> its answer, over the kept fold of this run
   local q="$1"; shift
   _proof_ask "$PLAN" "$q" "$PLAN" "$@"
 }
-co_facts() {  # <event type> [<field>] -> the standing facts of that type, or that field of each, in fact order; 2 when they cannot be read
+co_facts() {  # <event type> [<field>] -> the standing facts of that type, or that field of each; 2 unreadable
   _proof_facts_read "$PLAN" -F'|' -v t="$1" -v k="${2:-}" "$_READER_AWK"'ev() == t { if (k == "") print; else print line_kv(k) }'
 }
 co_step9_at() {  # -> the instant of the run's delivery, or nothing; 2 when the facts cannot be read
   _proof_facts_read "$PLAN" -F'|' "$_READER_AWK"'ev() == "step" && line_kv("n") == "9" { t = line_kv("at") } END { print t }'
 }
-# A fold that failed reads as a run with no step, no debt and no deferral, and a reader inside a pipe or a $( ) cannot
-# stop this script: before the continuation is written the fold is taken in this shell and held, so the reads that
-# write it are served the facts it read; one that fails is the refusal, and nothing is written from it.
+# A failed fold reads as an empty run, so the continuation's reads take it in this shell first (co_heard).
 CO_UNREAD="the run's facts could not be read, so nothing is written from them; run again: bash $0 $PLAN $VERB"
 co_heard() { _proof_facts "$PLAN" >/dev/null || _co_refuse "$CO_UNREAD"; }
 
-# THE ONE READER OF THE INTEGRATION BRANCH: lib/plan.sh `plan_integration_branch`, the plan's header key, as
-# session-poker.sh `handoff` and `release-check` read it.
 INTEGRATION="$(plan_integration_branch "$PLAN")"
-# THE ONE READER OF THE WORKING BRANCH: lib/run.sh `plan_working_branch`, the plan's header key, as `ready`, the stop
-# wall, the card and the proof judge read it.
 WORKING="$(plan_working_branch "$PLAN")"
-# `run` closes a run at Step 8 and nowhere else: the gate judges
-# whatever step the run is at, so below 8 its refusal would be about a step this script
-# never writes, and above 8 there is nothing left for it to close. The step and the delivery
-# are the reader's `step`: n= and state=.
+# `run` closes at Step 8 only: below it the gate would judge a step this script never writes; above it nothing is left.
 CO_STEP="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
 CURRENT="$(printf '%s\n' "$CO_STEP" | sed -n 's/^n=//p')"
 CO_STATE="$(printf '%s\n' "$CO_STEP" | sed -n 's/^state=//p')"
 STEP_REFUSAL="the run is at Step ${CURRENT:-<none>} — advance it to Step 8 first"
 [ "$CURRENT" != 8 ] || [ "$VERB" = closed-form ] || CO_HOLD=yes
 
-# A PARKED WAVE IS CLOSED WITHOUT THE MERGE ACT. Parking requires an explicit
-# `## Wake Note` (steps/8.md): a plan carrying a flush-left `## Wake Note` whose body is not empty and not the
-# template's `(none)` is parked. `run` then performs the tail
-# without the merge: no merge readback, no rows landed by a merge, no branch census and no tree or branch deleted (the
-# work is kept), no archive move and no delivery notice; the Step-9 line reads `delivered: parked on <branch> @ <sha>`,
-# the continuation, the epic row and the closed handoff say parked, where and why. Everything else stands: the step,
-# the facts, the gate. The rule is lib/run.sh `plan_parked_why`, the one reader.
+# A parked run (lib/run.sh `plan_parked_why`) is closed without the merge act; its records say parked, where and why.
 PARKED_WHY=""
 PARKED=no
 if PARKED_WHY="$(plan_parked_why "$PLAN")"; then PARKED=yes; fi
 
-# THE SCALE: the plan's `scale:`, read at the wave row when it names none or one the profile
-# does not hold. Its branch cell shapes the worktree census below; its integrate cell names a branch still waiting on its pull request.
+# The scale's branch cell shapes the census; its integrate cell says how a branch awaiting its pull request reads.
 CO_SCALE="$(plan_frontmatter_get "$PLAN" scale)"
 scale_cell "$CO_SCALE" branch >/dev/null 2>&1 || CO_SCALE=wave
 
-# THE MERGE IS READ, NEVER ASSUMED, AT EVERY SCALE. close-out merges nothing: the merge act is a readback of
-# lib/line.sh `line_merge_seen`, which reads the integration branch on the remote and the host's word on the run's pull
-# request, and the tail runs only once that says merged. A working branch nothing merged holds the run, whatever the
-# scale's integrate cell; the cell says only how the closed form names a branch still waiting on its pull request.
+# The merge is read, never made (lib/line.sh `line_merge_seen`); the tail runs once it says merged.
 CO_INTEGRATE="$(scale_cell "$CO_SCALE" integrate 2>/dev/null)" || CO_INTEGRATE=pr
-# co_pr_owed -> 0 when the act is `pr` and the working branch exists and is not yet reachable from the integration
-# branch; a branch that is gone was merged and deleted, so nothing is owed
+# co_pr_owed -> 0 when the act is `pr` and the working branch exists, not yet reachable from the integration branch
 co_pr_owed() {
   [ "$CO_INTEGRATE" = pr ] || return 1
   git -C "$ROOT" rev-parse --verify -q "refs/heads/$WORKING" >/dev/null 2>&1 || return 1
   ! git -C "$ROOT" merge-base --is-ancestor "$WORKING" "$INTEGRATION" 2>/dev/null
 }
-# co_into -> how the working branch reaches the integration branch: `merged`, or `to be pulled` while the PR is owed; a
-# close that read the merge says merged, since the local integration branch is not where a remote merge shows
+# co_into -> `merged`, or `to be pulled` while the pull request is owed and no merge was read
 co_into() { if [ -z "${CO_MERGE_COMMIT:-}" ] && co_pr_owed; then printf 'to be pulled'; else printf 'merged'; fi; }
-# THE CLOSED FORM'S RESUME POINT AND BRANCH LINE (wave-38 T15, AC-4.3; the one writer since wave-38 T37, D23): a
-# delivered run has nothing to resume; a parked one resumes from its branch, which is kept; a pull request owed is "to be
-# pulled". close-out writes both into the closed handoff, and session-poker.sh `handoff` on a closed plan prints what
-# `closed-form` (below) prints, so the two doors cannot say different things.
+# The closed form's two lines, which session-poker.sh `handoff` prints too, through `closed-form`.
 co_resume_point() {
   if [ "$PARKED" = yes ]; then
     printf 'resume point: PARKED on %s @ %s — %s' "$WORKING" "$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null || printf '?')" "$PARKED_WHY"
   else
-    # The delivery's instant is its fact's, the one the step's event holds, so both doors name one; an instant asked
-    # for by name, or no fact yet, is the minute close-out holds.
+    # The instant asked for, else the delivery fact's, else the minute close-out holds.
     local at="${CO_AT:-}"
     [ -n "$at" ] || at="$(co_step9_at 2>/dev/null)" || at=""
     [ -n "$at" ] || at="$NOW"
@@ -445,10 +290,7 @@ co_branch_line() {
   else printf 'branch: %s %s into %s.' "$WORKING" "$(co_into)" "$INTEGRATION"; fi
 }
 
-# `closed-form [<instant>]`: the two lines, one each, for a plan close-out closed or one it would close;
-# read-only, and asked before the closed run's `already closed`. The instant is the argument, else the instant of the
-# run's delivery, the reader's step 9 (close-out writes its NOW on that line), else `?`. The integration
-# branch is `plan_integration_branch`'s, as every verb here reads it.
+# `closed-form [<instant>]`: the two lines, read-only; the instant is the argument, else the delivery's, else `?`.
 if [ "$VERB" = closed-form ]; then
   INTEGRATION="${INTEGRATION:-(none named)}"; WORKING="${WORKING:-(none named)}"
   NOW="$CO_AT"
@@ -460,11 +302,8 @@ if [ "$VERB" = closed-form ]; then
   exit 0
 fi
 
-# ─── Preflight ───────────────────────────────────────────────────────────────
-#
-# AC-4.4 FIRST, before any tool is even looked for: a closed run is not a run this script
-# has anything to say about, and a second call must be able to answer that on a machine
-# where jq has since been uninstalled.
+# ─── Preflight
+# A closed run is answered before any tool is looked for, so a second call works where jq has since gone.
 if [ "$CO_STATE" = delivered ]; then
   say "already closed"
   exit 0
@@ -475,38 +314,23 @@ command -v jq  >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry
 [ -n "$INTEGRATION" ] || _co_refuse "the plan names no integration-branch:; add 'integration-branch: <branch>' to the plan's header"
 [ -n "$WORKING" ]     || _co_refuse "the plan names no working-branch:; add 'working-branch: <branch>' to the plan's header"
 
-# THE WORKTREE CENSUS IS THE REGISTER, NEVER A NAME (D5, REQ-6; ADR-032). A tree is
-# this run's if and only if a `## Tasks` row names it — `wt_branches()` (below) reads
-# the table's `worktree` cells directly instead of reconstructing a `wt/NN-*` glob
-# from `working-branch:`'s shape. That shape guess used to pick up every branch this
-# repository ever spawned under a wave number — foreign writers carrying commits this
-# wave's working branch never took — and refused act 2 outright on any
-# plan whose `working-branch:` was not `wave/<digits>-<slug>` shaped (R6 finding 1: a
-# consumer's `w51/04-fixit` could never reach act 1 at all). The register has neither
-# failure mode: a row is either in this plan's table or it is not, so a plan naming no
-# trees gets an EMPTY census — the conservative failure, never a refusal — and a plan
-# naming exactly N trees gets exactly those N, however `working-branch:` is spelled.
-
-# THE BINDING, ASKED BEFORE THE FIRST ACT. `archive_run` carries this check
-# too — that is where it belongs, so every caller inherits it — but by the time the move
-# is asked for, eight acts have already happened. A destination that drifted since Step 0
-# is a fault in the whole call, and the honest place to say so is before anything is done.
+# The census is the register, the reader's tree facts (`wt_branches`), never a branch-name glob; none is no refusal.
+# The archive's binding is checked before the first act, while nothing is done.
 BINDING_LINE="$(archive_binding_check "$ROOT" "$PLANS_DIR")"
 if [ -n "$BINDING_LINE" ]; then
   say "$BINDING_LINE"
   exit 2
 fi
 
-# ─── Act 1: merge ────────────────────────────────────────────────────────────
+# ─── Act 1: merge
 
 MERGE_LINE=""
-# co_parked_merge_line -> the merge key's value on a parked plan: where the work is, and that nothing merged it
+# co_parked_merge_line -> the merge line of a parked plan: where the work is, unmerged
 co_parked_merge_line() {
   printf 'parked on %s @ %s — not merged into %s (%s)' "$WORKING" "$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null || printf '?')" "$INTEGRATION" "$PARKED_WHY"
 }
-# co_merge_read -> the merge as lib/line.sh `line_merge_seen` reads it, after its own fetch: CO_MERGE_RC (0 merged, 1 not
-# merged, 3 the request closed unmerged, 2 unread), CO_MERGE_COMMIT (the commit a landing names, empty unless merged),
-# CO_MERGE_REF (the integration branch read), CO_MERGE_WHY and CO_MERGE_WS (the working head, short)
+# co_merge_read -> lib/line.sh `line_merge_seen`'s reading, after its fetch: CO_MERGE_RC (0 merged, 1 not, 3 the request
+# closed unmerged, 2 unread), CO_MERGE_COMMIT (empty unless merged), CO_MERGE_REF, CO_MERGE_WHY, CO_MERGE_WS (short)
 CO_MERGE_RC=2; CO_MERGE_COMMIT=""; CO_MERGE_REF=""; CO_MERGE_WHY=""; CO_MERGE_WS=""
 co_merge_read() {
   local out c
@@ -534,7 +358,7 @@ co_merge_verdict() {
     *) printf 'WOULD REFUSE — whether %s @ %s is merged cannot be read: %s' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_WHY"; return 1 ;;
   esac
 }
-# co_merge_holds -> the few words a merge not seen holds the run for, the ask's title
+# co_merge_holds -> a merge not seen, in the ask title's few words
 co_merge_holds() {
   case "$CO_MERGE_RC" in
     1) printf 'the working branch is not merged' ;;
@@ -551,17 +375,13 @@ act_merge() {
     MERGE_LINE="$verdict"
     return 0
   fi
-  # A working branch not merged yet is the close asked before its merge, an ordinary answer; a request closed unmerged
-  # and a merge that cannot be read are refusals.
+  # Not merged yet is an ordinary answer; a request closed unmerged, or a merge not read, is a refusal.
   [ "$CO_MERGE_RC" != 1 ] || CO_ORDINARY=close-out
   _co_held "$(co_merge_holds)" "${verdict#WOULD REFUSE — } — the tail runs once the merge is seen"
 }
 
-# co_tag_merge <run|check> -> TAG_LINE, the tag's key: the release tagged at the merge commit and pushed, as lib/line.sh
-# `line_tag_merge` decides it. The release approval in the log authorises the tag and its push, and the tag is made once
-# the merge is seen, before any row lands. A tag left as it stands, or none made for want of a release or an approval,
-# is said and does not hold the close; a tag that cannot be made or pushed holds it with the person's ask, and nothing
-# is left made, so the close runs again once the push can be.
+# co_tag_merge <run|check> -> TAG_LINE: the release tagged at the merge commit and pushed, as lib/line.sh
+# `line_tag_merge` decides, before any row lands. A tag not made is said; one that cannot be pushed holds the close.
 TAG_LINE=""; TAG_RC=0
 co_tag_merge() {
   local out rc flag=""
@@ -577,20 +397,12 @@ co_tag_merge() {
   return 0
 }
 
-# ─── Act 1b: the rows the merge lands ─────────
-#
-# THE PLAN CLOSE-OUT DELIVERS READS THE ROWS ITS MERGE LANDED AS LANDED. wave-35 closed with its integrate and close
-# rows still `pending dispatch`, and the act that wiped the engaged marker had also taken the only way to write them.
-# The rows the merge lands are the plan's open (pending or active) `## Tasks` rows of kind `integrate` (the merge
-# itself) and `close` (the row units.sh's `merge` read binds to that merge); a build row still open is not landed
-# here, because nothing showed its work on the branch. Each is landed by one `published` event at the merge commit the
-# merge act read (the integration tip that reaches the working head, or the host's merge commit), of the close kind and by close-out, through the line's writer (lib/line.sh `line_published_event`); no cell is written.
-# The session must be bound to this plan, and `run` refuses before its first act when it is not. Act 3 keeps the
-# engaged marker for every verb a refusal later in the tail leaves to the person; the marker goes last.
+# ─── Act 1b: the rows the merge lands
+# The open `integrate` and `close` rows land with the merge: one `published` event each at its commit (lib/line.sh
+# `line_published_event`); a build row does not. `run` refuses unless the session is bound to the plan.
 LANDS_LINE=""
 co_lands_rows() {  # -> the open integrate and close rows' ids, space-joined, in table order; nothing when none
-  # A row is open while the reader holds no landing of it and the rows' one answer (units_rows, the run's log over the
-  # cells) does not read it dropped; the kind is the row's own cell.
+  # Open: no landing fact, and not dropped by the rows' one answer (units_rows); the kind is the row's cell.
   units_rows "$PLAN" 2>/dev/null | CO_SHUT=" $(co_facts published row | tr '\n' ' ') " awk -F'\t' '
     ($3 == "integrate" || $3 == "close") && $10 != "dropped" && !index(ENVIRON["CO_SHUT"], " " $1 " ") { printf "%s%s", (n++ ? " " : ""), $1 }
     END { if (n) print "" }'
@@ -611,13 +423,8 @@ co_lands_refusal() {  # <rows> -> why this session cannot land them, or nothing
   fi
   return 0
 }
-# co_rows_out -> returns while no row of the run has a live writer; otherwise refuses before the first act, naming each
-# row out and the writer holding it. THE CLOSE LANDS NO ROW A WRITER HOLDS, and removes nothing a writer still reads:
-# landed at the merge, an active close row reads finished while its writer is mid-work. Who is out is the watcher's
-# own question (lib/patrol.sh `patrol_rows_out`), so the close typed by hand and the merge pass refuse on one answer;
-# an answer that cannot be had refuses too. It asks whether a writer is out now, never whether one ever began a row's
-# file (co_cont_owner): a writer acked or gone holds nothing, though the file it began is still its own. It is asked in a command substitution, never in this shell: the rosters'
-# reader sources lib/fill.sh and through it lib/gate.sh, whose `gate_ask` would replace this file's own.
+# co_rows_out -> returns while no row has a live writer (lib/patrol.sh `patrol_rows_out`, asked in a subshell, whose
+# reader would replace `gate_ask`); else refuses before the first act, naming each row and writer.
 co_rows_out() {
   local held said
   held="$(patrol_rows_out "$PLAN")" \
@@ -626,10 +433,8 @@ co_rows_out() {
   said="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s (%s on roster %s)", (n++ ? ", " : ""), $1, $2, substr($3, 1, 8) }')"
   _co_held "rows of the run are out" "rows out: $said — the close runs once each writer is acked or gone — nothing was done"
 }
-# co_lands_open <rows> -> the close rows among <rows> that name a record none of which stands, space-joined, in table
-# order. A CLOSE ROW IS FINISHED BY ITS RECORD, not by the merge: landed without it, a row whose writer never wrote it
-# reads done. A close row that names no record has nothing to wait for and lands with the merge. The record is read as
-# the tick reads it (lib/units.sh `units_record_stands`).
+# co_lands_open <rows> -> the close rows among them whose named record does not stand (lib/units.sh
+# `units_record_stands`): a close row is finished by its record. One that names none lands with the merge.
 co_lands_open() {
   local id files out=""
   while IFS=$'\t' read -r id files; do
@@ -642,7 +447,7 @@ co_lands_said() {  # <rows landed> <rows left open> <where> -> the rows-landed l
   if [ -n "$1" ]; then printf '%s at %s' "$1" "$3"; else printf 'none'; fi
   [ -z "$2" ] || printf '; %s left open — no record it names stands' "$2"
 }
-act_lands() {  # <rows> -> each landed by one published event at the integration head, a close row once its record stands; LANDS_LINE
+act_lands() {  # <rows> -> each landed at the merge commit, a close row once its record stands; LANDS_LINE
   local rows="$1" id ih left open landed=""
   if [ -z "$rows" ]; then
     LANDS_LINE="none — no open integrate or close row"
@@ -658,37 +463,23 @@ act_lands() {  # <rows> -> each landed by one published event at the integration
       || _co_refuse "the landing of $id cannot be written to the run's log — rows before it are landed; run close-out again"
     landed="$landed${landed:+ }$id"
   done
-  # The readback: the act's own result, asked of the units helper rather than assumed from the writes.
+  # The readback: asked, not assumed.
   left="$(co_lands_rows)"
   [ "$left" = "$open" ] || _co_refuse "rows ${left:-none} read open after the landings were written, where only ${open:-none} should — the run's log is not as written"
   LANDS_LINE="$(co_lands_said "$landed" "$open" "$CO_MERGE_REF @ $(git -C "$ROOT" rev-parse --short "$ih" 2>/dev/null)")"
 }
 
-# ─── Act 2: worktree branches ────────────────────────────────────────────────
-#
-# TWO PASSES, AND THE ORDER IS THE WHOLE OF AC-4.3. The census runs to completion before
-# a single `branch -D`, so a refusal leaves EVERY branch standing — not just the one that
-# caused it. `git cherry <upstream> <head>` prints one line per commit on <head>: `-` when
-# an equivalent patch is already upstream, `+` when nothing upstream matches it. A `+` is
-# work that exists only on that branch, and deleting the branch would be the last moment
-# anyone could have noticed.
+# ─── Act 2: worktree branches
+# Two passes: the census completes before any `branch -D`, so a refusal leaves every branch.
 WT_LINE=""
-# co_wt_refs -> every wt/ branch this repository holds, each as ` refs/heads/wt/<name> `, from one ask of git: a tree's
-# branch is then a membership test that starts no process, however many trees the register names. Taken again at each
-# call, never kept, so a branch `run` deletes is not read as held after.
+# co_wt_refs -> every wt/ branch, ` refs/heads/wt/<name> ` each, from one git call, taken fresh each time.
 co_wt_refs() {
   printf ' %s ' "$(git -C "$ROOT" for-each-ref --format='%(refname)' refs/heads/wt/ 2>/dev/null | tr '\n' ' ')"
 }
-# wt_branches -> the registered trees' branches, in the order the reader holds the rows'
-# trees: for each tree fact, `wt/<basename of its path>` when this repository actually
-# holds that branch, each branch once (spawn-worktree.sh's own tree<->branch contract,
-# pinned at tests/spawn-worktree.test.sh's Group 11). A tree this repository does not
-# hold names nothing to the census, the same as a row with none; a run with no trees is
-# an empty census, not a fault.
+# wt_branches -> the registered trees' branches, `wt/<basename of its path>`, each once, when the branch exists.
 wt_branches() {
   local cell b seen=" " refs
   refs="$(co_wt_refs)"
-  # The register is the reader's tree facts: a row's tree, as its `worktree` cell or its tree event names it.
   while IFS= read -r cell; do
     case "$cell" in ''|'—') continue ;; esac
     cell="${cell%/}"
@@ -700,19 +491,13 @@ wt_branches() {
   return 0
 }
 
-# wt_unreached -> every registered tree's wt/* branch carrying a commit the working branch never took. The
-# candidates are the register's (`wt_branches`): a run that registered no tree has none, and an empty census is no
-# refusal, said by name where `check` prints it.
+# wt_unreached -> each registered tree's branch carrying a commit the working branch never took.
 wt_unreached() {
   local b _co_cherry candidates
   candidates="$(wt_branches)"
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    # THE CENSUS IS CAPTURED BEFORE IT IS SEARCHED. `git cherry … | grep -q` under
-    # pipefail is the fail-DANGEROUS shape: grep exits at its first match, git takes
-    # SIGPIPE, pipefail promotes 141 to the pipeline, and the `if` reads a branch that
-    # DOES carry unreached work as clean. A here-string is fully written before the
-    # reader starts (run_open's own §R4 note).
+    # Captured before it is searched: under pipefail, `git cherry | grep -q` reads a SIGPIPE as no match.
     _co_cherry="$(git -C "$ROOT" cherry "$WORKING" "$b" 2>/dev/null)"
     if grep -q '^+' <<< "$_co_cherry"; then
       printf '%s\n' "$b"
@@ -721,9 +506,7 @@ wt_unreached() {
   return 0
 }
 
-# refuse_unreached -> the census half of act 2, alone: read-only, so `run` asks it before
-# the pre-flight as well as here (T17 — every refusal that can be known before the first
-# act is given before it).
+# refuse_unreached -> the census alone, read-only: `run` asks it before the pre-flight and again here.
 refuse_unreached() {
   local unreached
   unreached="$(wt_unreached)"
@@ -740,17 +523,15 @@ act_worktrees() {
 
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    # The TREE first, then the branch: git refuses to delete a branch that is checked out
-    # in a linked worktree, and `spawn-worktree.sh remove` is the verb that owns the
-    # removal (its guards — a `.git` FILE, inside the farm — are what keep this from ever
-    # being handed the main checkout).
+    # The tree first: git refuses to delete a branch a worktree has checked out, and `spawn-worktree.sh remove`
+    # refuses to be handed the main checkout.
     wt_dir="$ROOT/.worktrees/${b#wt/}"
     if [ -d "$wt_dir" ] && [ -f "$wt_dir/.git" ]; then
       bash "$CO_SCRIPTS/spawn-worktree.sh" remove "$wt_dir" >/dev/null 2>&1 || true
     fi
     git -C "$ROOT" worktree prune >/dev/null 2>&1
     git -C "$ROOT" branch -D "$b" >/dev/null 2>&1
-    # The readback: the act's own result, asked of git rather than assumed from a status.
+    # The readback: asked, not assumed.
     if git -C "$ROOT" rev-parse --verify --quiet "refs/heads/$b" >/dev/null 2>&1; then
       _co_refuse "$b survived its deletion — the branch is still in $ROOT"
     fi
@@ -760,22 +541,14 @@ act_worktrees() {
   WT_LINE="${removed:-none}"
 }
 
-# ─── Before act 3: the orphan sweep and the run's count of full runs (wave-30 T12; D6, D7d) ──
+# ─── Before act 3: orphans, and what the wipe would take
 #
-# A RUN IS AN OBJECT THAT OUTLIVES ITS CALLER (booked.sh --detach, wave-30 T8), so a closing run can
-# leave one behind: a detached suite run whose pid is alive and that wrote no end (`<log>.rc`) under
-# `<tmp>/runs`. Nobody is waiting on it and the wipe is about to take its files, so `run` stops each
-# one through `session-poker.sh stop-run` (TERM to its group, KILL to what is left, rc=137 recorded
-# when it wrote no end) and names it with its last progress line; `check` names it and sends nothing.
-# A run already ended, or LOST, is no process and gets no line. Nothing is refused by the sweep.
+# A detached suite run (booked.sh --detach) alive with no `<log>.rc` under `<tmp>/runs` is an orphan: `run` stops it
+# through `session-poker.sh stop-run` and names it with its last progress line; `check` names it. Nothing is refused.
 #
 co_poker() { printf '%s/hooks/session-poker.sh' "$(plugin_root)"; }
-# THE HAND-HOLDS, READ LAST. `landing-report --hand-holds` folds the uses of the escape-hatch verbs by kind from the
-# lines the verbs wrote (hooks/poker/line.sh `hand_holds_report` owns the rules), over the window from the last build
-# landing to the plan's `delivered:` time. `run` writes `delivered:` and only then takes its final reading, so every act
-# it performed before it, after the release approval card as much as before, is inside the window; the card prints
-# that reading, and the continuation's line, written earlier, is replaced by it. Every kind is read from the run's
-# record and log, which the wipe of act 3 does not touch. A report that cannot be read is a sentence, not a count.
+# The hand-holds: `landing-report --hand-holds` over the window from the plan's approval to `delivered:`, read
+# finally after it (co_hand_holds_last); unreadable, a sentence.
 CO_HH_LINE=""
 co_hand_holds() {  # -> sets CO_HH_LINE
   local out
@@ -783,13 +556,10 @@ co_hand_holds() {  # -> sets CO_HH_LINE
   if [ -n "$out" ]; then CO_HH_LINE="$out"
   else CO_HH_LINE="hand-holds: not read — session-poker.sh landing-report --hand-holds $PLAN could not be read"; fi
 }
-# THE HAND ACTS, BY KIND. Each kind of act the hands question answers for the run is one line: its name, how many acts,
-# and each distinct reason once, in the order it first appears, since a reason given many times is one thing the
-# interface lacked. A landing by hand is a kind like the others. A kind with no act has no line, and a run with none
-# has no section. The answer is the hand-holds' own source, the run's log, never a roster.
+# The hand acts: per kind, its count and each distinct reason once; none, no section.
 CO_HA_LINES=""
 CO_HA_READ=no
-co_hand_acts() {  # -> sets CO_HA_LINES, one `hand act: <kind> · <n> · <reasons>` line per kind, or the sentence of a failed read
+co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
   local ans
   CO_HA_READ=yes
   ans="$(co_ask reader_q_hands)" || { CO_HA_LINES="hand acts: not read — the run's facts could not be read"; return 0; }
@@ -801,8 +571,7 @@ co_hand_acts() {  # -> sets CO_HA_LINES, one `hand act: <kind> · <n> · <reason
       if (!((k SUBSEP w) in seen)) { seen[k SUBSEP w] = 1; r[k] = r[k] (r[k] == "" ? "" : "; ") w } }
     END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')"
 }
-# co_hand_acts_section -> `## Hand acts` and its lines, fenced as the hand-holds are, a failed read its sentence
-# unfenced; nothing at all for a run with no act by hand.
+# co_hand_acts_section -> `## Hand acts` and its lines, fenced; a failed read unfenced; nothing with no act
 co_hand_acts_section() {
   [ "$CO_HA_READ" = yes ] || co_hand_acts
   [ -n "$CO_HA_LINES" ] || return 0
@@ -812,8 +581,7 @@ co_hand_acts_section() {
     *) printf '```\n%s\n```\n' "$CO_HA_LINES" ;;
   esac
 }
-# co_hand_holds_last -> the final reading, after `delivered:` is written: CO_HH_LINE, and the continuation's line this
-# run wrote replaced by it. A line the continuation held before this run is a person's or an earlier close's, and stays.
+# co_hand_holds_last -> the final reading; it replaces the continuation's line only when this run wrote that line.
 co_hand_holds_last() {
   local was="$CO_HH_LINE" tmp
   co_hand_holds
@@ -825,14 +593,8 @@ co_hand_holds_last() {
     sec && !done && $0 == ENVIRON["CO_WAS"] { print ENVIRON["CO_NOW"]; done = 1; next }
     { print }' "$CONT" >| "$tmp" 2>/dev/null && mv -f "$tmp" "$CONT" || rm -f "$tmp"
 }
-# THE CLOSE PROVES THE CRITERIA ITS LAST READING MEASURES. A criterion is owed at the step whose task proves it. The
-# ones owed at Step 9 whose test names `landing-report --hand-holds` (lib/walls.sh `matrix_close_rows`, the gate's own
-# readers, asked in a subshell as the facts judge asks them) are proved by the line `co_hand_holds_last` reads after
-# `delivered:`, so they are settled here, in the same act and before the archive move, while the plan still finds its
-# run's log: at total=0 one proof event naming each, its evidence the continuation where the line is kept, through the
-# proof library's one writer; above zero nothing is written and the criterion stays pending, the line quoted in the
-# report. The plan is not written. A proof that cannot be appended is a line of the report and never a refusal: the run
-# is delivered already.
+# The Step 9 criteria whose test is `landing-report --hand-holds` (lib/walls.sh `matrix_close_rows`) are proved at
+# total=0 by one proof event each, evidence the continuation; else pending. Never a refusal: the run is delivered.
 CO_MX_LINES=""
 co_matrix_settle() {  # -> CO_MX_LINES, one `matrix: <AC> <state>` line per criterion
   local acs ac
@@ -851,13 +613,8 @@ co_matrix_settle() {  # -> CO_MX_LINES, one `matrix: <AC> <state>` line per crit
   done
   return 0
 }
-# THE SCORECARD, READ BEFORE THE WIPE. `landing-report --scorecard` prints four lines, each against its target (human
-# stops on the autonomous half, agent minutes after the final reply, the widest landing ready→landed, human-wait
-# minutes), the asks put to the person and their minutes, then the fact sheet's pace, correctness and waste lines,
-# byte for byte (hooks/poker/sitrep.sh `scorecard_report` owns the rules). The agent minutes are read off the rosters, which act 3 wipes, so `run` reads
-# the lines before the wipe into CO_SC_LINES and the continuation's `## Scorecard` prints that one reading. Nothing
-# prints them on stdout: the close-out report shows its ten parts, and the lines live in the continuation. A report
-# that cannot be read is a sentence.
+# The scorecard (`landing-report --scorecard`), read before act 3 wipes the rosters it counts; only the continuation
+# prints it. Unreadable, a sentence.
 CO_SC_LINES=""
 co_scorecard() {  # -> sets CO_SC_LINES
   local out
@@ -866,17 +623,9 @@ co_scorecard() {  # -> sets CO_SC_LINES
   else CO_SC_LINES="scorecard: not read — session-poker.sh landing-report --scorecard $PLAN could not be read"; fi
 }
 
-# THE RELEASE ENTRY'S REVIEWS, RENDERED FROM THE PLAN. The entry's `### The reviews` part is the machine's: lib/line.sh
-# `line_reviews_state` renders it, the one renderer the integrate row's `reviews-part` uses too. That verb writes it
-# before the pull request opens, so the merge carries it to the integration branch and close-out finds it already
-# listed and writes nothing. A run whose part no earlier verb wrote, one with no pull request among them, gets it here:
-# the commit is made in the object store on the working branch's tip, under the checkout's own author, as the line
-# makes its numbers commit. `run` makes it before its first act, so a commit that cannot be made refuses with nothing done,
-# and publishes it after the merge acts: the branch moves to it (lib/line.sh `line_reviews_move`) and the run's log
-# gains a published event, `part=reviews commit=<c> branch=<working> by=close-out`, so the branch holds no commit the
-# log does not name. No `release:`, no CHANGELOG.md on the branch, no entry for the release, no review or waiver registered, or a
-# part that already reads as rendered: nothing is made and no line is written.
-# Sets CO_RV_LINE (the `reviews:` line's words), CO_RV_COMMIT (the commit, made, not yet published), CO_RV_BASE.
+# The release entry's `### The reviews` part (lib/line.sh `line_reviews_state`), when no earlier verb wrote it: `run`
+# commits it on the working tip before its first act and publishes it later, the branch moved to it and a `published
+# part=reviews` event naming it. Sets CO_RV_LINE (the line's words), CO_RV_COMMIT (made, unpublished), CO_RV_BASE.
 CO_RV_LINE=""; CO_RV_COMMIT=""; CO_RV_BASE=""
 co_reviews_prepare() {  # <check|run> -> CO_RV_LINE, and in run CO_RV_COMMIT; rc 1 when run cannot make the commit
   local mode="$1" tip tmp why
@@ -912,7 +661,7 @@ co_reviews_prepare() {  # <check|run> -> CO_RV_LINE, and in run CO_RV_COMMIT; rc
   CO_RV_LINE="not rendered — on $WORKING: $LINE_RV_SAID"
   return 1
 }
-co_reviews_publish() {  # -> the branch at CO_RV_COMMIT and its close-out event recorded; rc 1 with CO_RV_LINE saying why
+co_reviews_publish() {  # -> the branch at CO_RV_COMMIT, its event recorded; rc 1, CO_RV_LINE saying why
   [ -n "$CO_RV_COMMIT" ] || return 0
   if ! line_reviews_move "$ROOT" "$WORKING" "$CO_RV_COMMIT" "$CO_RV_BASE" "close-out: reviews"; then
     CO_RV_LINE="not published — $WORKING could not be moved from ${CO_RV_BASE:0:12} to ${CO_RV_COMMIT:0:12}"
@@ -922,18 +671,9 @@ co_reviews_publish() {  # -> the branch at CO_RV_COMMIT and its close-out event 
   CO_RV_LINE="$WORKING moved to ${CO_RV_COMMIT:0:12}, and its published event (part=reviews commit=$CO_RV_COMMIT branch=$WORKING) could not be appended to the run's log $(reader_log "$PLAN" 2>/dev/null || printf 'of %s' "$PLAN")"
   return 1
 }
-# WHAT GOVERNED THE RUN, READ BEFORE THE WIPE (ADR-055). hooks/session-start.sh writes one load record per session
-# start under the project's tmp: `root=`, `commit=` when the root is a checkout of the plugin, `started=`, then a
-# sha256 per loaded file. A record outlives its session for this reader's sake, and is no sweep class; act 3 spares a
-# live neighbour's and removes the rest: `run` reads them first into CO_GOV_LINES, and the card and the continuation
-# both print that one reading, as the hand-holds are.
-#
-# THE WINDOW is the run's Step 4 to now: the first ISO instant on the `- Step 4:` line or its indented lines, else the
-# plan's `approved-by:` instant (the plan's approval is Step 4's start), else every record. A session started before
-# it governed none of the run's rows. One line per root and commit, dated by the first session that ran it, in that
-# order: `governed-by: <root> <commit> from <ISO>`. A record with no commit ran an installed copy, named by that
-# copy's own manifest: `governed-by: <root> installed <version> from <ISO>`. None in the window: the installed
-# version this script runs from, `governed-by: installed <version>`. A link is never a record.
+# What governed the run: hooks/session-start.sh's load records, read before act 3 removes them, from the run's Step 4
+# (else its approval): `governed-by: <root> <commit|installed <version>> from <ISO>` per root and commit, else
+# `governed-by: installed <version>`.
 CO_GOV_LINES=""
 co_iso_secs() {  # <text> -> its first ISO-8601 UTC instant as YYYY-MM-DDTHH:MM:SSZ, or nothing
   local iso
@@ -943,7 +683,7 @@ co_iso_secs() {  # <text> -> its first ISO-8601 UTC instant as YYYY-MM-DDTHH:MM:
     20) printf '%s' "$iso" ;;
   esac
 }
-co_window_start() {  # -> the run's Step-4 instant, else its plan approval's, as YYYY-MM-DDTHH:MM:SSZ; nothing when neither
+co_window_start() {  # -> the run's Step-4 instant, else its approval's, as YYYY-MM-DDTHH:MM:SSZ, or nothing
   local from
   from="$(co_iso_secs "$(co_facts step | awk -F'|' "$_READER_AWK"'line_kv("n") == "4" { print line_kv("at"); exit }')")"
   [ -n "$from" ] || from="$(co_iso_secs "$(co_facts approval | awk -F'|' "$_READER_AWK"'line_kv("key") == "step3" { print line_kv("at"); exit }')")"
@@ -994,29 +734,17 @@ co_orphans() {  # <run|check> -> one `orphan:` line per live detached run under 
   return 0
 }
 
-# ─── Act 3: the tmp wipe ─────────────────────────────────────────────────────
+# ─── Act 3: the tmp wipe
 #
-# ITS OWN STATE, DEAD SESSIONS' STATE, AND THE EPHEMERA — NEVER A LIVE NEIGHBOUR'S. A concurrent
-# session can be live under the same `.bionic/tmp`, and its keyed state is a running run's.
-# `CO_SID` (above) is this session's own identity. An entry another session owns
-# (`<class>-<sid>.state[.armed]`, a class of `lib/patrol.sh`'s `PATROL_STATE_CLASSES` or its load
-# record, `PATROL_LOAD_CLASS`) is spared while lib/alive.sh's rule counts that session live; this
-# session's own, every dead session's, and every unkeyed entry (`context-spend.state`,
-# `farm-out.state`, …) are removed. The gate dry-run below re-arms its own marker
-# regardless, because this act still takes the one that was there for THIS session.
+# Act 3 removes this session's state, dead sessions' and the unkeyed ephemera; an entry keyed to another live session
+# (lib/patrol.sh's classes, lib/alive.sh's rule) is spared.
 TMP_LINE=""
 tmp_count() {
   find "$TMP_DIR" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' '
   return 0
 }
 
-# _co_tmp_owner <basename> -> the session id a tmp entry's basename is keyed to on
-# stdout, or nothing at all when the entry is not session-keyed (an ephemera file, or
-# anything shaped outside the owned classes). It walks the SAME class list
-# `patrol_session_state_files` builds its own paths from, and the load record's, so a class
-# added there is recognised here without a second list to keep in step. The owner is the name
-# after `<class>-` up to its first dot, lib/patrol.sh's rule for every class: a session id
-# holds no dot, so a per-start `start-clock-<sid>.<agent id>.state` is <sid>'s.
+# _co_tmp_owner <basename> -> the session the entry is keyed to (after `<class>-`, to the first dot), or nothing
 _co_tmp_owner() {
   local base="$1" class owner
   for class in $PATROL_STATE_CLASSES $PATROL_LOAD_CLASS; do
@@ -1032,13 +760,8 @@ _co_tmp_owner() {
   return 0
 }
 
-# THE SCRATCH ROOT IS SPARED BY WHO OWNS EACH FOLDER IN IT. `scratch/<session>/<agent name>/` is a dispatched
-# agent's own (hooks/execution-recorder.sh), and no state class keys it, so the rule above would take every
-# session's whole. Here a folder of another session stands while that session is live (`patrol_live_session_ids`),
-# and in this session's own folder an agent's stands while its name is open on this session's roster (the one close
-# predicate, `roster_open_names`, with the sweeper's acks applied); every other folder is removed. Asked before the
-# removal pass, which takes the roster it reads. <scratch root> -> rc 0 when something under it was kept, with
-# CO_SCRATCH_KEPT the folders kept; rc 1 when nothing was, and the caller removes the root.
+# _co_tmp_scratch <root> -> rc 0, CO_SCRATCH_KEPT folders kept: a live session's, and in this session's an agent's still
+# open on its roster; rc 1 when none was, and the caller removes the root.
 CO_SCRATCH_KEPT=0
 _co_tmp_scratch() {
   local root="$1" live own="" s n
@@ -1074,9 +797,8 @@ ${s##*/}
   [ "$CO_SCRATCH_KEPT" -gt 0 ]
 }
 
-# THIS SESSION'S ENGAGED MARKER IS KEPT, AND REMOVED AS THE LAST ACT. It is also the
-# session's binding, and every plan verb asks it first: wiped here, a close-out refused later in the tail left the
-# person with no verb to repair the plan by (NOT-ENGAGED). `act_disengage` removes it after everything else.
+# This session's engaged marker is its binding, which every plan verb asks: kept here and removed last
+# (act_disengage), so a refusal later in the tail leaves the person a verb to repair by.
 act_tmp() {
   local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0 sk=0
   before="$(tmp_count)"
@@ -1086,13 +808,10 @@ act_tmp() {
   fi
 
   if [ -d "$TMP_DIR" ]; then
-    # AN OWNER IS LIVE BY lib/alive.sh's ONE RULE, and a process that cannot read the rule
-    # judges no owner dead, so it spares every keyed entry.
+    # A process that cannot read lib/alive.sh's rule judges no owner dead.
     if declare -F alive_sessions >/dev/null 2>&1; then live_ids="$(patrol_live_session_ids)"; else judge=no; fi
 
-    # Build the spare set FIRST, as full paths — every file owned by a live session other
-    # than CO_SID. This session's own keyed state is never in it (it is removed like a
-    # closed run's own), and neither is anything unkeyed.
+    # The spare set first: the full path of every entry a live session other than this one owns.
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
       if [ "$entry" = "$TMP_DIR/scratch" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
@@ -1103,13 +822,7 @@ act_tmp() {
       owner="$(_co_tmp_owner "${entry##*/}")"
       [ -n "$owner" ] || continue
       [ "$owner" = "$CO_SID" ] && continue
-      # SET MEMBERSHIP, SPELLED IN `case`. Both lists here are newline-delimited, so a
-      # name is "in" the list when the list — wrapped in a leading and trailing newline
-      # — contains that name wrapped in a leading and trailing newline too: the wrapper
-      # is what keeps "ab" from matching a list entry "a" or "b" on a bare substring
-      # test. `$live_ids` gets both wrappers spelled here; the second case below (testing
-      # `$spare_list`) already ends in one from how `spare_list` is built, so only the
-      # leading newline is added there — same idiom, one wrapper already paid for.
+      # Membership in a newline list: both sides wrapped in newlines, so "ab" never matches "a".
       [ "$judge" = no ] || case "
 $live_ids
 " in
@@ -1145,11 +858,8 @@ $entry
   TMP_LINE="$TMP_LINE; this session's own state and every dead session's are never spared)"
 }
 
-# act_disengage -> close-out's LAST act: this session's engaged marker (its binding) removed, after the continuation,
-# the epic row, the blocks, the archive and the notice, so any refusal before it left the session engaged.
-# The session's binding RECORD beside the seal outvotes the marker (lib/run.sh `session_plan`), so it goes with the
-# marker on every road that has a session key, the marker found or not: left standing, the closed-out session would read
-# as bound to the plan it closed. A record that survives its removal is a refusal, as the marker's is.
+# act_disengage -> the last act: this session's binding record (lib/seal.sh) and engaged marker removed; one that
+# survives is a refusal.
 act_disengage() {
   local m="" rec="" rc=0
   if [ -z "$CO_SID" ]; then
@@ -1175,39 +885,18 @@ act_disengage() {
   say "disengaged: $m removed${rec} — close-out's last act; this session is no longer engaged"
 }
 
-# ─── Act 4: the task list ────────────────────────────────────────────────────
-#
-# TaskUpdate is a model tool. This is the instruction, printed in the acts' own shape.
+# ─── Act 4: the task list
+# TaskUpdate is a model tool: this act is its instruction, in the acts' line shape.
 TASKS_LINE="mark every 4/*, 5–9 entry completed (TaskUpdate)"
 
-# ─── Act 5: the continuation ─────────────────────────────────────────────────
+# ─── Act 5: the continuation
 #
-# THE CONTINUATION IS WRITTEN WHOLE. Every field this script can derive it
-# writes: the commit it closed at, the task count (the plan's build rows), the regression result (the
-# floor's proof line), the reviews (the review proof lines) and the ADRs (the spec's or the plan's `adrs:`).
-# A close once completed
-# fourteen marks by hand; five remain, and they are the ones only a person decides: the
-# first decision put to the user, what was ruled at the close, the next wave's version and ideas file, and
-# its carry-overs. `co_owed_line` names each of them in the close-out output. A template that invented
-# plausible values for those would produce a continuation that read true and was not.
-#
-# NEVER OVERWRITTEN. A continuation that already exists has been edited by the person who
-# knew those answers, and the second run of a close-out is exactly when that edit would be
-# destroyed.
+# Every derivable field is written; the `<fill:>` marks are a person's (co_owed_line). One that exists is never
+# overwritten.
 CONT_LINE=""
 
-# THE DEFERRALS THE CONTINUATION CARRIES. One line per open deferral, in
-# the order the plan wrote them, in the one form the next wave's Step 1 card reads:
-#
+# The deferrals carried (lib/proof.sh `proof_findings_owed`), in the form the next Step 1 card reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
-#
-# OPEN is what lib/proof.sh `proof_findings_owed` says: a finding with a `deferred:` line whose
-# effective priority is `defer`, rated through the one place the effective rating is applied. A
-# `check:` line alone is a check owed, not a deferral. The sentence is the plan line's ` stated="..."`
-# field as the deferral wrote it (a `\` or a `"` in it is already written `\\` or `\"`), `-` when it
-# has none; a deferral is carried whether or not it is stated. The sentence is the newest one any event of the
-# finding states (lib/reader.sh `reader_events`): the standing finding is its newest word, and a move written
-# after the deferral replaces it without the sentence.
 co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned debt (co_debts)
   local id s r p t owed said st
   owed="$(proof_findings_owed "$PLAN" 2>/dev/null | awk '$4 == "defer"')"
@@ -1226,17 +915,8 @@ co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned d
   co_debts || return 2
 }
 
-# THE DEBT THE CONTINUATION CARRIES. Every debt of the run not yet burned, the reader's debt facts in their order,
-# after the deferrals and under the same heading, in the one form:
-#
+# Then each debt not burned, if lib/debt.sh `debt_line_ok` parses it (`run` refuses one that does not):
 #     debt: <concept> <kind> "<sites>" touches=<N> raised-by=<record> from=<wave name>
-#
-# A burned item is paid and is not carried. The merge into an existing continuation is the deferrals'
-# (co_cont_missing), so a line already under the heading is not written twice.
-#
-# ONLY A LINE THAT PARSES IS CARRIED. Each line is held to the one grammar, lib/debt.sh `debt_line_ok`, which
-# `debt add` and card.sh read by too; a debt it refuses is never written here, and `run` refuses it, naming it,
-# before its first act (co_debt_refusal), so the next run's Step-1 card is never refused on a line this run carried.
 co_debt_lines() {  # -> `ok<TAB><line>` or `bad<TAB><line>` per debt not burned, in the reader's order; 2 when unread
   local l d
   d="$(co_facts debt)" || return 2
@@ -1252,8 +932,7 @@ co_debts() {
   printf '%s\n' "$d" | awk -F'\t' '$1 == "ok" { print substr($0, 4) }'
 }
 
-# co_debt_refusal -> the sentence naming the first debt whose carried line the grammar refuses; nothing when every
-# debt parses. `run` refuses on it; `check` says it would.
+# co_debt_refusal -> the first debt line the grammar refuses, as a sentence; nothing when all parse
 co_debt_refusal() {
   local bad
   bad="$(co_debt_lines)" || return 2
@@ -1262,23 +941,14 @@ co_debt_refusal() {
   printf "the run's log carries a debt that does not parse as a debt line: %s" "$bad"
 }
 
-# THE CARD'S DEBT LINE: `debt: touched <N> · burned <M>` for the run, N the touches summed over every debt the reader
-# holds, M the debts burned, never the ledger's length; `touched 0 · burned 0` when the run kept none, so the line
-# is never omitted.
+# co_debt_card -> `debt: touched <N> · burned <M>`: the touches over every debt, the debts burned; never omitted.
 co_debt_card() {
   co_facts debt | awk -F'|' "$_READER_AWK"'{ t += line_kv("touches"); if (line_kv("burned") != "") b++ }
     END { printf "debt: touched %d · burned %d\n", t, b }'
 }
 
-# THE DEFERRALS THIS RUN INHERITED AND DID NOT SETTLE. The run's
-# requirements file disposes of what the newest continuation before it left open, under `## Inherited
-# deferrals`: `adopted: <id> as REQ-<n>`, `again: <id>`, `closed: <id> <reason>`. Every line deferred
-# again, and every one not disposed of, is carried after this run's own, AS THE OLD CONTINUATION WROTE
-# IT, its `from=` kept; an adopted or a closed one is not. The reading is card.sh's (`card.sh inherited`),
-# the one the Step 1 card listed them from, so the card and the carry are one answer. A plan that names
-# no requirements file, or one that is not there, disposed of nothing: the path handed over is then
-# `<plans dir>/<wave slug>.requirements.md`, whose name still tells card.sh which run's own continuation
-# to skip.
+# The inherited deferrals not settled (card.sh `inherited`), carried as written. With no requirements file the path
+# is `<plans dir>/<wave slug>.requirements.md`, which still says which continuation to skip.
 CO_CARRIED=""
 co_requirements() {  # -> the run's requirements file, or the path naming none
   local r
@@ -1291,36 +961,78 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
+# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` over it, read once for the carry and the settle
+CO_REQ=""; CO_INHERITED=""
+co_inherited() {
+  CO_REQ="$(co_requirements)"
+  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
+}
 co_carried() {  # -> every inherited deferred: line deferred again or left undisposed, as written,
   # then every inherited debt: line the run's ledger does not hold (co_carried_debts)
-  local out
-  out="$(bash "$CO_SCRIPTS/card.sh" inherited "$(co_requirements)" 2>/dev/null)" || return 1
-  printf '%s\n' "$out" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
+  [ -z "$CO_INHERITED" ] \
+    || printf '%s\n' "$CO_INHERITED" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
   co_carried_debts
 }
-# AN INHERITED DEBT NOBODY ADOPTED IS CARRIED AGAIN. `debt adopt` writes a
-# continuation's `debt:` lines into the run's ledger, and co_debts carries the ledger's
-# unburned items; an item adopted and burned is paid. A line nobody adopted is in no ledger, so it is
-# carried as the old continuation wrote it, its `from=` kept, unless the ledger holds its concept and
-# kind, whose own line (or burn) is the answer. Before this it was dropped at the next close-out.
+# An inherited debt line nobody adopted is carried again, unless the ledger holds its concept and kind.
 co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the run's ledger lacks
   local have="" out
-  out="$(bash "$CO_SCRIPTS/card.sh" inherited-debt "$(co_requirements)" 2>/dev/null)" || return 1
+  out="$(bash "$CO_SCRIPTS/card.sh" inherited-debt "$CO_REQ" 2>/dev/null)" || return 1
   [ -n "$out" ] || return 0
   have="$(co_facts debt | awk -F'|' "$_READER_AWK"'{ print line_kv("concept") "\t" line_kv("kind") }')"
   printf '%s\n' "$out" | CO_HAVE="$have" awk '
     BEGIN { n = split(ENVIRON["CO_HAVE"], h, "\n"); for (i = 1; i <= n; i++) if (h[i] != "") held[h[i]] = 1 }
     $1 == "debt:" && !(($2 "\t" $3) in held) { print }'
 }
-# co_cont_has_deferrals -> 0 when the existing continuation carries the heading outside a code fence
-# (a pasted example of the form is not the section; read-adversarial-p15 #4)
+# co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
+# adopted, each finding of this run moved fixed, and each finding a born row answers.
+co_settled_ids() {
+  local fixed born
+  fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"; born="$(units_born_findings "$PLAN" 2>/dev/null)"
+  { [ -z "$CO_INHERITED" ] || printf '%s\n' "$CO_INHERITED" | awk -F'\t' '$1 == "closed" || $1 == "adopted" { split($2, f, /[ \t]+/); print f[2] }'
+    [ -z "$fixed" ] || printf '%s\n' "$fixed" | awk -F'\t' '{ print $2 }'
+    [ -z "$born" ] || printf '%s\n' "$born" | awk -F'\t' '{ print $3 }'
+  }
+}
+# co_unsettled <lines> -> the lines but blank ones and each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
+co_unsettled() {
+  [ -n "$1" ] || return 0
+  if [ -z "$CO_SETTLED" ] && ! [[ $'\n'"$1"$'\n' =~ $'\n'[$' \t']*$'\n' ]]; then printf '%s\n' "$1"; return 0; fi
+  printf '%s\n' "$1" | CO_SET="$CO_SETTLED" awk '
+    BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
+    /^deferred:[ \t]/ { split($0, f, /[ \t]+/); if (f[2] in gone) next }
+    NF { print }'
+}
+# co_settle -> CO_SETTLED, and the deferred lines this run would write less the settled ones.
+co_settle() {
+  CO_SETTLED="$(co_settled_ids)"
+  CO_DEFER="$(co_unsettled "$CO_DEFER")"; CO_CARRIED="$(co_unsettled "$CO_CARRIED")"
+}
+# co_cont_settled <ids|strip> -> the ids of the settled `deferred:` lines under the continuation's unfenced ## Deferrals;
+# `strip` prints the file less those lines. Other text under the heading stays.
+co_cont_settled() {
+  [ -n "$CO_SETTLED" ] || [ "$1" = strip ] || return 0
+  CO_SET="$CO_SETTLED" CO_ASK="$1" awk '
+    BEGIN { n = split(ENVIRON["CO_SET"], s, "\n"); for (i = 1; i <= n; i++) if (s[i] != "") gone[s[i]] = 1 }
+    /^[[:space:]]*```/ { fence = !fence }
+    !fence && /^## / { sec = ($0 == "## Deferrals") }
+    sec && !fence && /^deferred:[ \t]/ { split($0, f, /[ \t]+/); if (f[2] in gone) { if (ENVIRON["CO_ASK"] == "ids") print f[2]; next } }
+    ENVIRON["CO_ASK"] == "strip" { print }' "$CONT"
+}
+co_cont_unsettle() {  # -> the settled lines dropped from $CONT; CO_DROPPED their ids, one a line
+  local tmp
+  CO_DROPPED="$(co_cont_settled ids)"
+  [ -n "$CO_DROPPED" ] || return 0
+  { bionic_need root.sh bionic_new && bionic_new "$CONT.close-out"; } || _co_refuse "could not drop the settled deferrals from $CONT"
+  tmp="$BIONIC_NEW"
+  { co_cont_settled strip >| "$tmp" && [ -s "$tmp" ] && mv "$tmp" "$CONT"; } 2>/dev/null \
+    || { rm -f "$tmp"; _co_refuse "could not drop the settled deferrals from the continuation at $CONT"; }
+}
 co_cont_has_heading() {  # <heading> -> 0 when the existing continuation carries it outside a code fence
   CO_HEAD="$1" awk '/^[[:space:]]*```/ { fence = !fence; next } !fence && $0 == ENVIRON["CO_HEAD"] { found = 1; exit }
        END { exit !found }' "$CONT" 2>/dev/null
 }
 co_cont_has_deferrals() { co_cont_has_heading "## Deferrals"; }
-# co_deferrals_section -> the heading and its lines, written whether or not there is anything under it:
-# this run's own deferrals first, then what it carries (CO_CARRIED, read by act_continuation)
+# co_deferrals_section -> the heading, always, then this run's deferrals and what it carries
 co_deferrals_section() {
   local lines="$CO_DEFER"
   [ -z "$CO_CARRIED" ] || lines="${lines:+$lines
@@ -1329,29 +1041,13 @@ co_deferrals_section() {
   [ -z "$lines" ] || printf '\n%s\n' "$lines"
 }
 
-# THE MERGE INTO A CONTINUATION THAT ALREADY CARRIES THE HEADING (wave-28 T50; A-orch-74 supersedes
-# A-T17.6's "with the heading, never touched"). Every line close-out would write — this run's own
-# deferrals, then what it carries — that is not under the first `## Deferrals` heading outside a fence,
-# byte for byte, is added at the end of that section, each once; what a person wrote there stays. A
-# continuation holding every line is left as it stands.
-co_cont_missing() {  # -> the lines owed that are not under the heading yet, in order: co_cont_missing_under's reading
-  # of ## Deferrals (wave-38 T15 burns debt continuation-section-reader: one section reader, not two)
-  # ## Deferrals is read unfenced (A-T14-4), so a line inside a fence there is not counted as present.
+# An owed line not yet under the heading is added at the section's end, once.
+co_cont_missing() {  # -> the owed lines not yet under ## Deferrals unfenced, in order
   CO_UNFENCED=1 co_cont_missing_under "## Deferrals" "" "$CO_DEFER${CO_CARRIED:+
 $CO_CARRIED}"
 }
-# A SECTION THAT IS ONE FENCED LIST TAKES THE LINES INSIDE ITS FENCE. The lines went after the
-# section's last non-blank line, and a closing fence is one, so a line owed to close-out's own fenced sections
-# (## Hand-holds, ## Governed by, ## Inherited debt) landed under the fence, outside its list. When the section's first
-# and last non-blank lines are the two fence lines of its one fenced block, the lines go before the closing fence; any
-# other section takes them after its last non-blank line, as before. ## Deferrals is read unfenced by every reader
-# (card.sh's inherited reader, `debt adopt`, `co_cont_missing` above), so its lines always go after: a carried line in a
-# fence there is one the next run never reads (A-T14-4).
-# ONE WRITER FOR BOTH ADDS (wave-38 T15 burns debt continuation-section-writer). `co_cont_write <heading> <text> lines`
-# adds the text at the end of the heading's section by the rule above; `co_cont_write <heading> <text> section` adds the
-# text as a new section after the end of the heading's section, a blank line before it and the section's own trailing
-# blank lines kept after it. Both walk the file once, holding the section's lines until the next unfenced `## ` heading
-# or the end; a heading the file does not carry is a refusal, nothing written.
+# co_cont_write <heading> <text> lines|section -> the text added at the end of the heading's section (inside a section
+# that is one fence, bar ## Deferrals), or as a new section after it; a heading the file lacks refuses.
 co_cont_write() {  # <heading> <text> <lines|section> -> $CONT with the text added
   local tmp why="could not add to $1 in the continuation at $CONT"
   [ "$3" = lines ] || why="could not add a section to the continuation at $CONT"
@@ -1398,13 +1094,8 @@ co_added_ids() {  # <lines> -> the ids, space-joined
   printf '%s\n' "$1" | awk '{ printf "%s%s", (NR > 1 ? " " : ""), $2 } END { print "" }'
 }
 
-# THE MERGE OF THE HAND-HOLDS AND THE INHERITED DEBT INTO A CONTINUATION THAT EXISTS (wave-35 T33; D20, A-orch-32;
-# critic-adversarial #5). The template writes both sections, and an existing continuation is never overwritten, so
-# both take the deferrals' road: the section is inserted under its heading when the file has none, a line the
-# section lacks is added at its end, a line already there (fenced or not) is never written twice, and a person's
-# text is not touched. The hand-holds line counts as there when the section holds ANY `hand-holds: ` line: a second
-# close-out reads a later window, so another count, and a second, contradicting line would be worse than the
-# first reading standing (A-T33-1). The inherited lines match byte for byte, as the deferrals do.
+# The other sections are inserted when absent and take missing lines, none twice; any `hand-holds: ` or
+# `governed-by: ` line counts, since a second close's reading must not contradict the first.
 co_cont_missing_under() {  # <heading> <prefix|""> <wanted lines> -> the wanted lines the section lacks, in order;
   # CO_UNFENCED=1 counts only the section's unfenced lines as present
   CO_WANT="$3" CO_HEAD="$1" CO_PFX="$2" CO_UNF="${CO_UNFENCED:-}" awk '
@@ -1415,7 +1106,7 @@ co_cont_missing_under() {  # <heading> <prefix|""> <wanted lines> -> the wanted 
     insec && !(unf && fence) { have[$0] = 1; if (p != "" && index($0, p) == 1) pfx = 1 }
     END { for (i = 1; i <= n; i++) if (w[i] != "" && !have[w[i]] && !pfx && !seen[w[i]]++) print w[i] }' "$CONT"
 }
-co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would be (check) added; empty when nothing
+co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added; empty when nothing
   local phr="" lines miss n mode="$1"
   CO_SEC_MSG=""
   [ -n "$CO_HH_LINE" ] || co_hand_holds
@@ -1444,9 +1135,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
       fi
     fi
   fi
-  # THE GOVERNED-BY LINES: the hand-holds' road. The section goes in after ## Hand-holds (so before an
-  # ## Inherited debt inserted above), and it counts as there when it holds ANY `governed-by: ` line: a second close
-  # reads no record (the first one's wipe took them), and its installed line must not contradict the first reading.
+  # Governed by goes after ## Hand-holds, so before an ## Inherited debt inserted above.
   [ -n "$CO_GOV_LINES" ] || co_governed
   if ! co_cont_has_heading "## Governed by"; then
     phr="${phr:+$phr and }the ## Governed by section"
@@ -1458,8 +1147,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
       [ "$mode" != write ] || co_cont_write "## Governed by" "$miss" lines
     fi
   fi
-  # THE HAND ACTS: the hand-holds' road, inserted last after ## Hand-holds so they stand next to it, as the template
-  # puts them; a line already in the section is never written twice.
+  # Hand acts go in last after ## Hand-holds, so they stand next to it.
   [ "$CO_HA_READ" = yes ] || co_hand_acts
   if [ -n "$CO_HA_LINES" ]; then
     if ! co_cont_has_heading "## Hand acts"; then
@@ -1473,9 +1161,7 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
       fi
     fi
   fi
-  # THE SCORECARD: the hand-holds' road, after ## Governed by (so last, as the template puts it). It
-  # counts as there when the file holds the heading at all: a
-  # second close reads no roster (the first one's wipe took it), and its line must not contradict the first reading.
+  # The scorecard goes after ## Governed by, and is there when its heading is: a second close reads no roster.
   [ -n "$CO_SC_LINES" ] || co_scorecard
   if ! co_cont_has_heading "## Scorecard"; then
     phr="${phr:+$phr and }the ## Scorecard section"
@@ -1484,11 +1170,8 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was (write) or would b
   CO_SEC_MSG="$phr"
 }
 
-# THE RUN'S NUMBERS. A continuation written from the template carries the
-# report's line and one line per landed row, as `session-poker.sh landing-report --rows <plan>` prints
-# them, fenced. The plan is NAMED: act 3 has wiped the session's binding by the time act 5 writes this
-# (ruling A-orch-145). The report runs in a child, so lib/gate.sh's `gate_ask` never meets this file's.
-# A report that cannot be read is said in a sentence (wave-33 T8: a mark would be a placeholder this script wrote).
+# co_landings_section -> `## Landings` and `landing-report --rows <plan>`, fenced, run in a child so its `gate_ask`
+# never meets this file's; unread, a sentence.
 co_landings_section() {
   local out
   out="$(bash "$(plugin_root)/hooks/session-poker.sh" landing-report --rows "$PLAN" 2>/dev/null)" || out=""
@@ -1503,8 +1186,7 @@ co_landings_section() {
   fi
 }
 
-# co_hand_holds_section -> `## Hand-holds` and the line `co_hand_holds` read before the wipe, fenced as the
-# landings are; a reading that failed is its sentence, unfenced. Read now only when nothing read it before.
+# co_hand_holds_section -> `## Hand-holds` and CO_HH_LINE, fenced; a failed reading is its sentence, unfenced.
 co_hand_holds_section() {
   [ -n "$CO_HH_LINE" ] || co_hand_holds
   printf '## Hand-holds\n\n'
@@ -1514,8 +1196,7 @@ co_hand_holds_section() {
   esac
 }
 
-# co_scorecard_section -> `## Scorecard` and the lines `co_scorecard` read before the wipe, fenced as the hand-holds are;
-# a reading that failed is its sentence, unfenced.
+# co_scorecard_section -> `## Scorecard` and CO_SC_LINES, as the hand-holds are.
 co_scorecard_section() {
   [ -n "$CO_SC_LINES" ] || co_scorecard
   printf '## Scorecard\n\n'
@@ -1525,17 +1206,14 @@ co_scorecard_section() {
   esac
 }
 
-# co_governed_section -> `## Governed by` and the lines `co_governed` read before the wipe, fenced as the hand-holds are.
+# co_governed_section -> `## Governed by` and CO_GOV_LINES, fenced.
 co_governed_section() {
   [ -n "$CO_GOV_LINES" ] || co_governed
   printf '## Governed by\n\n```\n%s\n```\n' "$CO_GOV_LINES"
 }
 
-# co_inherited_section -> `## Inherited debt` and every inherited suite of the run, one `inherited:` line each, as the verb
-# wrote it, fenced as the hand-holds are; nothing at all for a plan that carries none, and the template then prints
-# nothing for it, so that continuation is byte for byte what it was (wave-35
-# T10; AC-1.6 "carried into the continuation", A-orch-18). The lines are lib/proof.sh `proof_inherited_lines`, the
-# one reader the floor's judge reads them through: debt the run inherited, red at its base and at its floor.
+# co_inherited_section -> `## Inherited debt` and the run's `inherited:` lines (lib/proof.sh `proof_inherited_lines`),
+# fenced; nothing for a run with none.
 co_inherited_section() {
   local lines
   lines="$(proof_inherited_lines "$PLAN" 2>/dev/null)" || return 2
@@ -1543,23 +1221,36 @@ co_inherited_section() {
   printf '## Inherited debt\n\n```\n%s\n```\n' "$lines"
 }
 
-# co_task_count -> the build rows of the plan's ## Tasks table that the rows' one answer does not read dropped: the
-# tasks the template says went RED then GREEN. Zero when the plan carries no table.
+# co_task_count -> the plan's build rows not dropped; 0 with no table.
 co_task_count() {
   units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "dropped" { n++ } END { print n + 0 }'
 }
 
-# co_reviews_text -> `Reviews: <question> <scope> <result> (<reader>); …. ADRs: <cell>.`, one entry per
-# question and scope in the order the reader first holds a review proof of it, each with the result of its newest.
+# co_reviews_text -> `Reviews: <question> <scope> <result> (<reader>); …. ADRs: <cell>.`, each with its newest result. A
+# failing result the judge reads covered (the close judged every fact at FACTS_HEAD) says what answered it, so the line
+# never prints `fail` over a question the judge reads covered.
 co_reviews_text() {
-  local revs adrs
-  revs="$(co_ask reader_q_reviews | awk -F'|' "$(proof_fact_awk)"'
+  local rows adrs revs="" lands="" k res rd hd q st ans
+  rows="$(co_ask reader_q_reviews | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
       k = PROOF_QUESTION " " PROOF_SCOPE
       if (!(k in res)) order[++n] = k
-      res[k] = PROOF_RESULT " (" PROOF_READER ")"
+      res[k] = PROOF_RESULT; rd[k] = PROOF_READER; hd[k] = PROOF_HEAD
     }
-    END { for (i = 1; i <= n; i++) printf "%s%s %s", (i > 1 ? "; " : ""), order[i], res[order[i]]; print "" }')"
+    END { for (i = 1; i <= n; i++) printf "%s\037%s\037%s\037%s\n", order[i], res[order[i]], rd[order[i]], hd[order[i]] }')"
+  case "$rows" in *$'\037'fail$'\037'*) [ "$FACTS_RC" -ne 0 ] || lands="$(facts_reviews "$PLAN" "$FACTS_HEAD" --landings 2>/dev/null)" ;; esac
+  while IFS=$'\037' read -r k res rd hd; do
+    [ -n "$k" ] || continue
+    if [ "$res" = fail ]; then
+      q="${k%% *}"; st=""; ans=""
+      while IFS=$'\t' read -r a _ b c; do [ "$a" != "$q" ] || { st="$b"; ans="$c"; }; done <<< "$lands"
+      if [ "$st" = covered ]; then
+        ans="$(printf '%s' "${ans#-}" | tr ',' '\n' | awk -F'@' '$1 != "-" && $1 != "" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+        res="covered — fail at ${hd:0:8}${ans:+ answered by $ans}"
+      fi
+    fi
+    revs="${revs:+$revs; }$k $res ($rd)"
+  done <<< "$rows"
   adrs="$(epic_adrs_cell 2>/dev/null)"
   case "$adrs" in ''|—) adrs="none shipped" ;; esac
   printf 'Reviews: %s. ADRs: %s.' "${revs:-none recorded}" "$adrs"
@@ -1567,15 +1258,12 @@ co_reviews_text() {
 
 continuation_template() {
   local sha tasks regress reviews inherited acts head resume ws line at ev whole_text
-  # The integration branch at the merge this close read; the local branch only when no merge was read (a parked run).
-  sha="$(git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-$INTEGRATION}" 2>/dev/null)"
+  sha="$(co_shipped_sha "$INTEGRATION")"
   acts="$(co_hand_acts_section)"
   inherited="$(co_inherited_section)" \
     || _co_refuse "the run's facts cannot be read, so the inherited debt it carries is not known; run close-out again"
   tasks="$(co_task_count)"
-  # THE REGRESSION is the full pass's state at the working head, from the one printer the release card and the
-  # scorecard draw too (lib/proof.sh `proof_whole_text`), then the proof's instant and log; it is never read off the
-  # proof line alone, whose head says nothing of the landings since. A plan that says `regression: no` owed none.
+  # The regression: the whole pass's state at the working head (proof_whole_text), the proof's instant and log.
   if [ "$(proof_regression "$PLAN")" = no ]; then
     regress='the regression was not owed (regression: no)'
   else
@@ -1590,7 +1278,7 @@ continuation_template() {
     fi
   fi
   reviews="$(co_reviews_text)"
-  # A PARKED RUN SAYS SO IN ITS HEADER: parked, where the work is, and why; nothing was merged.
+  # A parked run's header says where the work is, and why.
   if [ "$PARKED" = yes ]; then
     ws="$(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null)"
     head="Parked $NOW on \`$WORKING\` @ ${ws:-?}; the merge into \`$INTEGRATION\` ($INTEGRATION at $sha) was not made: $PARKED_WHY
@@ -1640,8 +1328,7 @@ this file is the wave-local copy.
 CONT_TEMPLATE
 }
 
-# co_owed_line -> the marks left in the continuation, named: what only a person decides. Said after the
-# continuation is written or found, so a hand-written one reports what it still owes too.
+# co_owed_line -> the `<fill:>` marks left in the continuation, named, whoever wrote it.
 co_owed_line() {
   local names n
   names="$(grep -o '<fill: [^>]*>' "$CONT" 2>/dev/null | sed -e 's/^<fill: //' -e 's/>$//' | awk '{ printf "%s%s", (NR > 1 ? "; " : ""), $0 } END { print "" }')"
@@ -1653,29 +1340,21 @@ co_owed_line() {
   fi
 }
 
-# CO_HH_CONT: the hand-holds line act_continuation wrote into the continuation, empty when it wrote none (the file
-# already held one); the final reading replaces only that line.
+# CO_HH_CONT: the hand-holds line act_continuation wrote, empty when the file already held one.
 CO_HH_CONT=""
 co_cont_hh_none() {  # -> 0 when the continuation holds no `hand-holds: ` line under its ## Hand-holds heading
   [ -f "$CONT" ] || return 0
   ! awk '/^## / { s = ($0 == "## Hand-holds"); next } s && index($0, "hand-holds: ") == 1 { f = 1 } END { exit !f }' "$CONT"
 }
-# THE CONTINUATION HAS ONE WRITER. A close row whose Files name it, and which was ever dispatched (the run's log holds a
-# dispatch of it, whether or not the launch was taken back since), has a writer of its own for that file, so the close
-# writes none of it, the file there or not: two writers of one file is how a close appended to a continuation its row's
-# writer was still writing, or had begun before the stand-down took its launch back. A close row nobody dispatched has
-# no writer, and the close stays the file's one writer, as before. Files entries are read from the project's root and
-# from the docs root, the two spellings a planner writes. Whether a writer is out NOW is another question, the one that
-# holds the close (co_rows_out); this one asks whether a writer ever began the file.
-# co_rows_sent -> every row the run's log ever dispatched, one per line: read off the log's lines, since a cancel takes
-# the dispatch out of the standing facts. 2 when the lines cannot be read.
+# The continuation has one writer: a close row ever dispatched whose Files name it, else the close.
+# co_rows_sent -> every row the log ever dispatched, cancelled or not; 2 unreadable.
 co_rows_sent() {
   local said
   bionic_need reader.sh reader_events || return 2
   said="$(reader_events "$PLAN")" || return 2
   printf '%s\n' "$said" | awk -F'|' "$_READER_AWK"'ev() == "dispatch" { print line_kv("row") }'
 }
-# co_cont_owner -> the id of the close row that owns the continuation, or nothing
+# co_cont_owner -> the close row that owns the continuation, or nothing
 co_cont_owner() {
   local rows id files e
   rows="$(units_rows "$PLAN" 2>/dev/null | CO_SENT=" $(co_rows_sent 2>/dev/null | tr '\n' ' ') " awk -F'\t' '
@@ -1703,14 +1382,15 @@ act_continuation() {
 act_continuation_write() {
   local missing
   co_heard; CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
-  CO_CARRIED="$(co_carried)" \
+  { co_inherited && CO_CARRIED="$(co_carried)"; } \
     || _co_refuse "could not read the deferrals this run inherited (card.sh inherited) — no continuation written"
+  co_settle
   if [ -f "$CONT" ]; then
-    # A CONTINUATION WRITTEN BEFORE THIS CLOSE-OUT KEEPS EVERY BYTE IT HAS; the deferrals the plan
-    # owes are appended under their heading when it carries none, and merged into the section when it
-    # does (each line once, a person's lines kept), so the debt is never dropped. The hand-holds and the
-    # inherited debt follow the same road (co_cont_sections), after the Deferrals section is there.
+    # An existing continuation keeps every byte but the `deferred:` lines this run settled; owed deferrals and
+    # sections are added to it.
     CONT_LINE="$CONT_REL already written — left as it stands"
+    co_cont_unsettle
+    [ -z "$CO_DROPPED" ] || CONT_LINE="$CONT_LINE, less $(co_added_phrase "$CO_DROPPED") this run settled"
     if ! co_cont_has_deferrals; then
       { printf '\n'; co_deferrals_section; } >> "$CONT" 2>/dev/null \
         || _co_refuse "could not append the deferrals to the continuation at $CONT"
@@ -1733,16 +1413,11 @@ act_continuation_write() {
   CONT_LINE="$CONT_REL written from the close-out template (every derivable field filled; the marks left are named below)"
 }
 
-# ─── Act 6: the epic's shipped-wave row ──────────────────────────────────────
+# ─── Act 6: the epic's shipped-wave row
 #
-# THE CLOSE WRITES NO PLAN. It prints the wave's row for the orchestrator to add to the epic plan's shipped table by an
-# edit of its own, so the epic plan is the person's and the orchestrator's text alone, and the close never reads that
-# table back to learn whether the row is there. The row is KEYED ON THE WAVE NUMBER, the only column that cannot be
-# two things at once.
+# The close writes no plan: it prints the wave's row, keyed on the wave number, for the orchestrator to add.
 
-# epic_adrs_value -> the raw `adrs:` this wave's sources carry: the spec the plan's `spec:` line names
-# first, the plan's own when the spec has none. Nothing when neither says anything. The spec's `adrs:` is
-# paths joined by ` · `.
+# epic_adrs_value -> the `adrs:` of the plan's spec, else the plan's own: paths joined by ` · `.
 epic_adrs_value() {
   local specrel specfile adrs
   specrel="$(plan_frontmatter_get "$PLAN" "spec")"
@@ -1754,8 +1429,7 @@ epic_adrs_value() {
   printf '%s\n' "$adrs"
 }
 
-# epic_adrs -> the ADR numbers this wave shipped, `040, 041`, or nothing. Each segment of the value yields
-# its first `adr-<digits>`.
+# epic_adrs -> the ADR numbers shipped, `040, 041`: each segment's first `adr-<digits>`.
 epic_adrs() {
   epic_adrs_value | awk '
     {
@@ -1767,11 +1441,8 @@ epic_adrs() {
     }'
 }
 
-# epic_adrs_cell -> the ADR cell of the epic row, exit 0: the numbers, or `—` when the sources say, in so
-# many words, that the wave shipped none (`adrs: none`), or the value as written when it names an ADR by a
-# path with no `adr-<n>` (the record is named, it has no number to give). Exit 1, nothing printed, when no
-# source says either way. "None shipped" and "not recorded" look the same on disk, so only the first is
-# written; the second refuses the row, and the refusal says which line to write.
+# epic_adrs_cell -> the row's ADR cell: the numbers; `—` for `adrs: none`; the value as written for a path with no
+# number. rc 1, nothing printed, when no source says: "none" and "not recorded" look alike, so the row refuses.
 epic_adrs_cell() {
   local raw nums word
   raw="$(epic_adrs_value)"
@@ -1786,8 +1457,7 @@ epic_adrs_cell() {
   return 0
 }
 
-# epic_row_missing -> a sentence naming what the epic row for this wave cannot be written whole without,
-# or nothing. The row is written from the plan and the merge, never marked for the orchestrator.
+# epic_row_missing -> what the epic row cannot be written whole without, or nothing.
 epic_row_missing() {
   if ! epic_adrs_cell >/dev/null; then
     printf 'the wave %s row of %s cannot be written whole: neither the spec nor the plan carries an adrs: line naming the ADRs this wave shipped (adr-<n> paths joined by " · ") — write "adrs: none" in the plan if it shipped none' "$WAVE_NUM" "${EPIC_PLAN##*/}"
@@ -1798,31 +1468,27 @@ epic_row_missing() {
   fi
   return 0
 }
-# co_epic_branch -> the branch the epic row names: the integration branch the merge reached, or on a parked plan the
-# working branch the work is kept on
+# co_epic_branch -> the integration branch, or a parked run's working branch
 co_epic_branch() { if [ "$PARKED" = yes ]; then printf '%s' "$WORKING"; else printf '%s' "$INTEGRATION"; fi; }
+# co_shipped_sha [branch] -> the merge this close read, else <branch>'s head (the epic branch's), short.
+co_shipped_sha() { git -C "$ROOT" rev-parse --short "${CO_MERGE_COMMIT:-${1:-$(co_epic_branch)}}" 2>/dev/null; }
 
 epic_row() {
   local spec sha adrs missing
   spec="$(plan_frontmatter_get "$PLAN" "spec")"
   spec="${spec##*/}"
   [ -n "$spec" ] || spec="$WAVE_SLUG.spec.md"
-  # THE ROW IS WRITTEN WHOLE. The SHA is the integration head, a fact this script holds
-  # (act 1 proved the working branch reachable from it). The ADR cell is the spec's `adrs:` line, else the
-  # plan's, and `—` when that line says none. A source that says nothing refuses the row, naming the
-  # field, before any act (`presence_missing` asks first); there is no placeholder to complete by hand.
-  # The version cell is the plan's `release:`, and `—` (the table's own empty cell) when the plan names none.
+  # The SHA is the merge read, else the epic branch's head; the version cell `release:` or `—`; a missing source refuses before any act.
   missing="$(epic_row_missing)"
   [ -z "$missing" ] || _co_refuse "$missing"
-  sha="$(git -C "$ROOT" rev-parse --short "$(co_epic_branch)" 2>/dev/null)"
+  sha="$(co_shipped_sha)"
   adrs="$(epic_adrs_cell)"
   # The shipped cell of a parked wave reads `parked <date>, <working branch> @ <sha>`.
   printf '| %s | %s | `%s` | `%s`, `.requirements.md` | %s | %s%s, %s @ %s |\n' \
     "$WAVE_NUM" "${RELEASE:-—}" "${PLAN##*/}" "$spec" "$adrs" "$([ "$PARKED" = yes ] && printf 'parked ')" "$TODAY" "$(co_epic_branch)" "$sha"
 }
 
-# co_epic_print -> the epic's row and the one line that says the edit is the orchestrator's: this close writes no plan.
-# The header of the shipped table travels with it, for an epic plan that has none yet.
+# co_epic_print -> the row, and the line that the edit is the orchestrator's, with the header a new table takes.
 EPIC_SHIPPED_HEADER='| wave | version | plan | spec / requirements | ADRs | shipped |'
 co_epic_print() {
   if [ ! -f "$EPIC_PLAN" ]; then
@@ -1833,15 +1499,12 @@ co_epic_print() {
   say "epic-edit: add the row above to the shipped table of ${EPIC_PLAN##*/} by an edit of your own; this close writes no plan (a plan with no shipped table takes the header $EPIC_SHIPPED_HEADER and its rule line first)"
 }
 
-# ─── Act 9: the step's events ────────────────────────────────────────────────
+# ─── Act 9: the step's events
 #
-# WHAT THE CLOSE GIVES ITS STEPS is written through the step's one writer (lib/proof.sh `proof_step_event`): at 8 what
-# it cleaned, at 9 the delivery's words and, once the plan is archived, the archive's line. The merge and the trees are
-# asked of the landing and tree events, never said again here. No field value may hold a `|` or a newline (the log's
-# grammar); the writer refuses one, and the close refuses with it.
+# The steps' fields go through lib/proof.sh `proof_step_event`: at 8 what was cleaned, at 9 the delivery and then the
+# archive. A value holding a `|` or a newline is refused by the writer, and the close with it.
 
-# co_delivered_words -> the delivery's words, step 9's `delivered=`: the minute and the run, the release when the plan
-# names one, or where a parked run's work is kept.
+# co_delivered_words -> step 9's `delivered=`: the minute and the run, the release, or where a parked run's work is.
 co_delivered_words() {
   if [ "$PARKED" = yes ]; then
     printf 'parked on %s @ %s — %s (%s %s); the Step 8/9 tail was performed by close-out.sh without the merge act and attested against the commit gate; continuation at %s' \
@@ -1852,9 +1515,8 @@ co_delivered_words() {
     "$NOW" "$WAVE_SLUG" "${RELEASE:+ $RELEASE}" "$CONT_REL"
 }
 
-# co_close_facts -> the facts this close's acts will write, as the judgment before them carries them pending (lib/proof.sh
-# `_proof_dry_step`): its step 8 with the fields it will give, the landing of each row its merge lands, and each tree it
-# removes. A parked close lands and removes nothing. The wipe has not run, so its field is what the census reads now.
+# co_close_facts -> the facts the acts will write, pending for the pre-flight (lib/proof.sh `_proof_dry_step`): step 8,
+# each row's landing and each tree removed, the last two not when parked.
 co_close_facts() {
   local ih id refs
   printf '8|cleanup=done|tmp-wiped=%s entries under %s (not yet wiped)|tasks-completed=%s' "$(tmp_count)" "$TMP_DIR" "$TASKS_LINE"
@@ -1870,9 +1532,7 @@ co_close_facts() {
   return 0
 }
 
-# co_close_step8 -> the run's step 8 carries what this close cleaned. A step 8 already standing with its fields is the
-# record of a close whose attestation refused after its acts ran: it is kept, since this close's wipe of what that one
-# left would say less than the wipe that happened.
+# co_close_step8 -> step 8 with what was cleaned; a step 8 already holding its fields is an earlier close's, kept.
 CO_STEP8_KEPT=no
 co_close_step8() {
   local st
@@ -1884,15 +1544,12 @@ co_close_step8() {
   case "$st" in "n=8"$'\n'*cleanup=*) ;; *) _co_refuse "step 8's fields did not land in the run's log of $PLAN" ;; esac
 }
 
-# THE DEPLOY IS ASKED BY THE GATE'S OWN QUESTIONS. Whether the plan names a target is lib/walls.sh `deploy_target_named`
-# over the header's deploy_target, read by the header's one grammar, and a value is refused as empty by the gate's own
-# ban, `is_placeholder_value`: both asked in a subshell that sources the gate's library, as co_matrix_settle asks it.
-# A target named owes all three, written on the delivery's step; a target not named owes none, and a word given for one
-# is refused as having no job here, never dropped. A question that cannot be asked refuses: the close cannot tell
-# whether a deploy is owed, and a delivery that skipped it could not be taken back.
+# The deploy is asked by the gate's own questions (lib/walls.sh `deploy_target_named`, `is_placeholder_value`), in a
+# subshell. A target named owes all three on the delivery's step; with none named, words given for one are refused; a
+# question that cannot be asked refuses.
 CO_TARGET=""; CO_DEPLOY_NAMED=no; CO_DEPLOY_WHY=""; CO_DEPLOY_SAYS=""
 CO_DEPLOY_FIELDS=()
-co_walls_ask() {  # <lib/walls.sh function> [args] -> its exit status, asked of the gate's library in a subshell; 9 when it cannot be asked
+co_walls_ask() {  # <lib/walls.sh function> [args] -> its exit status, asked in a subshell; 9 when it cannot be
   ( bionic_need walls.sh "$1" || exit 9
     DEPLOY_TARGET="$CO_TARGET"
     "$@" )
@@ -1900,7 +1557,7 @@ co_walls_ask() {  # <lib/walls.sh function> [args] -> its exit status, asked of 
 co_deploy_value() {  # <deployed|verified|monitored> -> the value given for it, or nothing
   case "$1" in deployed) printf '%s' "$CO_DEPLOYED" ;; verified) printf '%s' "$CO_VERIFIED" ;; *) printf '%s' "$CO_MONITORED" ;; esac
 }
-co_deploy_judge() {  # -> CO_DEPLOY_WHY, why the close cannot take the deploy as given, or nothing; CO_DEPLOY_FIELDS when owed
+co_deploy_judge() {  # -> CO_DEPLOY_WHY, why the deploy given cannot be taken, or nothing; CO_DEPLOY_FIELDS when owed
   local k v rc miss=""
   CO_TARGET="$(plan_frontmatter_get "$PLAN" deploy_target)"
   co_walls_ask deploy_target_named; rc=$?
@@ -1932,8 +1589,7 @@ co_deploy_judge() {  # -> CO_DEPLOY_WHY, why the close cannot take the deploy as
   CO_DEPLOY_WHY="the plan names a deploy target (deploy_target: $CO_TARGET), and the delivery owes what was deployed, how it was verified and how it is monitored; not given: $miss"
 }
 
-# co_close_step9 -> the delivery appended at its own second, read back closed; CO_DELIVERED_AT the instant it holds. The
-# three of a deploy ride the same event, so no reading of the log finds the run delivered and its deploy unanswered.
+# co_close_step9 -> the delivery and the deploy's three in one event, read back delivered; CO_DELIVERED_AT its instant.
 CO_DELIVERED=""; CO_DELIVERED_AT=""
 co_close_step9() {
   local st
@@ -1945,17 +1601,8 @@ co_close_step9() {
   CO_DELIVERED_AT="$(co_step9_at)" || _co_refuse "$CO_UNREAD"
 }
 
-# THE HANDOFF DOCUMENT IS THE STORE. The closed run's document goes to the run's handoff file, the one the reader's
-# handoff answer names (a logged place), else the
-# run's home file in the handoffs folder (lib/handoff.sh `handoff_default_of`). It is the document session-poker.sh `handoff` writes, in its shape: the kind
-# line, the title, the sections in their order, the door last. Its State is the closed run's, and its two closed
-# lines are `closed-form`'s, the branch line under the verb's `working branch:` label. A section a session composed
-# into that document before the close is kept as it stands, title included; a section it lacks is the one line
-# `- none.`. A file of the old shape (the kind line, then facts and five human lines) is carried whole: mid-flight and
-# risks into Open, order into Next, rulings into Decisions, lessons into Findings, every other line into State after
-# the closed run's own, a line under a key State writes itself marked `was`. The page is not folded: every reader
-# joins a folded line back, so a long line reads the same. Where it was written is a fact of the run's log, given through
-# the handoff's one writer (lib/proof.sh `proof_handoff_event`), and read back as every reader of it asks.
+# The closed handoff, in session-poker.sh `handoff`'s shape, to its logged place, else `handoff_default_of`. A
+# session's sections are kept, a missing one `- none.`, an old-shape file carried whole into them.
 CO_HO_FILE=""; CO_HO_REL=""; CO_HO_WRITTEN=""; CO_HO_CLOCK=""
 co_handoff_where() {  # -> sets CO_HO_FILE/REL (the pointer's path, else the default) and the instant, once
   local rel
@@ -1972,7 +1619,7 @@ co_handoff_closed() {  # -> 0 when the handoff document's resume point is the cl
   case "$(handoff_line "$CO_HO_FILE" "resume point")" in 'resume point: NONE — DELIVERED at '*|'resume point: PARKED on '*) return 0 ;; esac
   return 1
 }
-co_handoff_write() {  # -> writes the closed document to the handoff file, a session's sections kept; rc 1 not written
+co_handoff_write() {  # -> the closed document written, a session's sections kept; rc 1 not written
   local src=/dev/null title="" tmp old=0
   co_handoff_where
   mkdir -p "${CO_HO_FILE%/*}" 2>/dev/null || return 1
@@ -2050,25 +1697,11 @@ co_close_handoff() {
   [ "$got" = "$CO_HO_REL" ] || _co_refuse "the run's log does not name the handoff at $CO_HO_REL (it names ${got:-none})"
 }
 
-# ─── The gate ────────────────────────────────────────────────────────────────
+# ─── The gate
 
-# gate_ask <plan-file> <sid> [<the facts pending, honoured for a dry session only>] -> GATE_RC, GATE_ERR (the gate's whole stderr) and GATE_LINE
-# (its one refusal line) for a `git commit` judged against <plan-file>. Status 9, with
-# GATE_LINE saying why, when there is no gate to ask; 0 otherwise, whatever the verdict.
-#
-# THE MARKER IS BOUND TO THE FILE UNDER CHECK (wave-23-fixit-1810 T12). An empty marker is
-# the unbound state, whose commit-gate verdict is an announcement and exit 0, so the
-# dry-run would attest nothing. The two-line shape binding.sh's bind_plan writes, with the
-# plan stored directly.
-#
-# The environment agrees with the payload because on a real call it does: lib/session.sh
-# takes the env value as primary and the payload as a witness, and a dry-run whose two
-# disagreed would be answered for a session that does not exist.
-#
-# THE ASKS IT RAISES ARE THE RUN'S. The stand-in session is in no plan's session list, so
-# `OWED_PLAN` names the plan this close-out acts for: a
-# waiver the gate asks for is opened in that run's register (lib/owed.sh), where the run's
-# pages read it, never in a session file nothing reads.
+# gate_ask <plan-file> <sid> [<pending facts, for a dry session only>] -> GATE_RC, GATE_ERR (all of stderr), GATE_LINE
+# (its refusal line) for a `git commit` judged against <plan-file>; 9 with GATE_LINE saying why when there is no gate.
+# The marker binds the plan: an unbound session's verdict is exit 0. OWED_PLAN puts its waivers on this run's register.
 GATE_RC=0
 GATE_ERR=""
 GATE_LINE=""
@@ -2096,9 +1729,7 @@ gate_ask() {
   return 0
 }
 
-# gate_dry_run -> the ATTESTATION: the gate asked, as a real session, about the run as this close left it, its step 8
-# in the log and still open at 8. A refusal here is rare now that the pre-flight asked the same question first; it is
-# kept because the pre-flight judged what the acts would write and this judges what they wrote.
+# gate_dry_run -> the attestation: the gate asked about the run as the acts left it, open at 8.
 gate_dry_run() {
   { bionic_need root.sh bionic_id && bionic_id; } || _co_refuse "no id could be made for the attestation's session — the close cannot be attested"
   gate_ask "$PLAN" "closeout-${BIONIC_ID//./-}" || _co_refuse "$GATE_LINE — the close cannot be attested"
@@ -2110,35 +1741,23 @@ gate_dry_run() {
   _co_refuse "the commit gate refused the run as this close left it (rc=$GATE_RC) — its step 8 stands in the run's log and the run is open at 8; fix what the gate names and run close-out again"
 }
 
-# ─── The pre-flight: the gate's question, asked before the first act ─────────
+# ─── The pre-flight: the gate's question, asked before the first act
 #
-# ASKED BEFORE ANYTHING IS TOUCHED. The attestation above judges the run after the acts, and by then the
-# `wt/*` branches are deleted, this session's tmp state is wiped and the continuation and epic row are written. A
-# refusal the close cannot clear (a matrix, evidence or ledger fault) used to land there, on a half-closed run. So the
-# same question is asked first, of the plan itself, under the close's own dry session, with the facts its acts will
-# write pending (`co_close_facts`): nothing is appended and nothing is held while they are.
-#
-# PREFLIGHT_RC is GATE_RC, or 9 when there is no gate; PREFLIGHT_LINE is the one line to show, PREFLIGHT_ERR the gate's
-# whole answer.
+# PREFLIGHT_RC: GATE_RC, or 9 with no gate; PREFLIGHT_LINE its line, PREFLIGHT_ERR its whole answer.
 PREFLIGHT_RC=0
 PREFLIGHT_LINE=""
 PREFLIGHT_ERR=""
 
-# co_parked_wt_line -> the worktree-removed key's value on a parked plan: nothing removed, the registered trees named
+# co_parked_wt_line -> the worktree line of a parked plan: nothing removed, its trees named
 co_parked_wt_line() {
   local wt
   wt="$(wt_branches | tr '\n' ',' | sed -E 's/,$//; s/,/, /g')"
   printf 'none — parked, the work is kept%s' "${wt:+ ($wt)}"
 }
 
-# presence_missing -> the first thing a later act needs and the files do not carry, or
-# nothing. It used to be a readback that fired AFTER the destructive acts (critic4 Q-1): act
-# 6 appends to a `| wave |` table it never finds and then refuses because no row landed.
-# That is known before the first act, so it is asked here, by presence alone.
+# presence_missing -> the first thing a later act needs that the files lack, or nothing; asked before the first act.
 presence_missing() {
-  # A RELEASE THAT WOULD SPLIT A CELL. The epic row carries `release:` in
-  # its version cell, and a `|` in it gives the row a cell more than its header, so it is refused
-  # here, before any act, as the plan verbs refuse a pipe in a cell.
+  # A `|` in release: would split the epic row's version cell.
   case "$RELEASE" in
     *'|'*) printf 'the release: field of the plan holds a | (%s), which would split the version cell of the epic row; write the release without one' "$RELEASE"; return 0 ;;
   esac
@@ -2149,15 +1768,10 @@ presence_missing() {
   return 0
 }
 
-# ─── The facts the run owes ──────────────────────────────────────────────────
+# ─── The facts the run owes
 #
-# THE RUN IS CLOSED ON THE JUDGE. `session-poker.sh current 8` admits
-# Step 8 only when lib/proof.sh `facts_state` says every fact the run owes holds at the working
-# head; `run` and `check` ask the same function of the same head, the working branch's, and refuse
-# the same way, so a fix landed after `current 8` is read before the tail runs. FACTS_RC is the
-# judge's rc (0 covered, 1 not, 2 the plan cannot be dealt, 9 the judge could not be asked),
-# FACTS_HEAD the head judged, FACTS_LINES the owed lines that do not hold, FACTS_WHY the sentence, FACTS_SAYS what it
-# holds the merge on in a person's few words.
+# The close is judged by lib/proof.sh `facts_state` at the working head, as `current 8` is. FACTS_RC (0 covered, 1 not,
+# 2 undealt, 9 unasked), FACTS_HEAD, FACTS_LINES (what does not hold), FACTS_WHY, FACTS_SAYS (the hold's words).
 FACTS_RC=9; FACTS_HEAD=""; FACTS_LINES=""; FACTS_WHY=""; FACTS_SAYS="the run's proofs cannot be read"
 facts_judge() {
   # The close judges on the run's log, never the kept facts the tick reads (lib/proof.sh `_PROOF_FRESH`).
@@ -2166,20 +1780,15 @@ facts_judge() {
     FACTS_WHY="the proof record (lib/proof.sh) cannot be loaded from $CO_LIB, so the facts the run owes cannot be judged"
     return 0
   fi
-  # THE HEAD IS THE WORKING BRANCH'S REF: lib/proof.sh `proof_branch_head`, `refs/heads/<branch>`,
-  # the judge's one reading of it, which `current 7` and `current 8` ask too; never a checkout's head, and never
-  # whatever else git resolves the bare name to (a tag of the same name is not the branch).
+  # The head is `refs/heads/<branch>` (proof_branch_head), never a checkout's head or a tag of the same name.
   FACTS_HEAD="$(proof_branch_head "$PLAN" "$ROOT" 2>/dev/null)" || FACTS_HEAD=""
   if [ -z "$FACTS_HEAD" ]; then
     FACTS_WHY="the working branch $WORKING names no commit here, so the regression is uncovered and there is no head to judge the facts the run owes at"
     FACTS_SAYS="the working branch has no commit"
     return 0
   fi
-  # THE APPROVED HEAD: whenever the plan has a row that integrates, whatever its other rows, or is in the release order
-  # (lib/units.sh `units_release_asked`), the head closed is the one the newest `approved: release` line names
-  # (lib/proof.sh `proof_approved_head`), or one that only prose past it follows (`proof_prose_past`), as `current 8`
-  # admits it; a code commit landed after the approval is refused here, naming both heads. A plan with neither is asked
-  # no approval.
+  # A plan that integrates or is in the release order (units_release_asked) closes only the head the newest
+  # `approved: release` names, or one only prose follows (proof_prose_past).
   if units_release_asked "$PLAN" >/dev/null 2>&1; then
     ah="$(proof_approved_head "$PLAN" release 2>/dev/null)" || ah=""
     if [ -z "$ah" ]; then
@@ -2206,8 +1815,7 @@ facts_judge() {
     *) FACTS_RC=1
        FACTS_LINES="$(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')"
        FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the user waive a question"
-       # A MERGE NO WHOLE RUN PROVED AT THIS HEAD carries its own exit on the judge's line: the person's word on the
-       # release card, or the pass. Neither is a proof-add or a waiver, so the sentence names it.
+       # A merge no whole run proved has its own exit, the person's word or the pass, named in the sentence.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
        [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the whole suite has not run at this head: $ah"
        FACTS_SAYS="$(co_facts_says "$FACTS_LINES")" ;;
@@ -2215,8 +1823,8 @@ facts_judge() {
   return 0
 }
 
-# co_facts_says <facts_state lines that do not hold> -> what the first of them holds the merge on, in a few words, and
-# how many more there are: "the structure review failed, and 1 more". A review's piece and whole are one review here.
+# co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, in a few words, and how many
+# more: "the structure review failed, and 1 more". A review's piece and whole are one review.
 co_facts_says() {
   printf '%s\n' "$1" | awk -F'\t' '
     NF == 0 { next }
@@ -2234,6 +1842,32 @@ co_facts_says() {
     END { if (n == 0) s = "the run\047s proofs do not all hold"; else if (n > 1) s = s ", and " (n - 1) " more"; print s }'
 }
 
+# co_owed_other -> CO_OWED_WHY, the sentence naming each pending Step 9 criterion the close does not settle, or empty.
+CO_OWED_WHY=""
+co_owed_other() {
+  local rows ac
+  CO_OWED_WHY=""
+  [ -f "${CO_LIB}/walls.sh" ] || return 0
+  rows="$( bionic_need walls.sh matrix_close_rows || exit 0
+           matrix_close_rows "$PLAN" all )"
+  rows="$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "other" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+  [ -z "$rows" ] || CO_OWED_WHY="owed at step 9 and still unproved: $rows — prove each, or have the user waive it, then say the same close again"
+}
+
+# co_instructions -> CO_INSTRUCT_WHY, the sentence naming each standing instruction with no home, or empty: the
+# close delivers no run while one stands with no disposal (lib/reader.sh `reader_q_instructions`).
+CO_INSTRUCT_WHY=""
+co_instructions() {
+  local rows
+  CO_INSTRUCT_WHY=""
+  if ! rows="$(co_ask reader_q_instructions undisposed)"; then
+    CO_INSTRUCT_WHY="the run's standing instructions cannot be read through lib/reader.sh"; return 0
+  fi
+  [ -n "$rows" ] || return 0
+  rows="$(printf '%s\n' "$rows" | awk -F'|' "$_READER_AWK"'NF { printf "%s%s (\"%s\")", (n++ ? ", " : ""), line_kv("id"), line_kv("said") }')"
+  [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one with session-poker.sh instruct dispose <id> mechanism T<n>, requirement REQ-<n> or file '<the person's words>', then say the same close again"
+}
+
 gate_preflight() {
   PREFLIGHT_RC=9; PREFLIGHT_LINE=""; PREFLIGHT_ERR=""
   { bionic_need root.sh bionic_id && bionic_id; } || { PREFLIGHT_LINE="no id could be made for the pre-flight's session"; return 0; }
@@ -2243,11 +1877,9 @@ gate_preflight() {
   return 0
 }
 
-# ─── Act 7: the archive ──────────────────────────────────────────────────────
+# ─── Act 7: the archive
 #
-# ITS LINES ARE COLLAPSED ONTO ONE. `archive_run` prints one line for a skip or a refusal
-# and one PER MOVED TREE for a move (up to three: specs, plans, adrs). The archive's field
-# is one value of one log line, so the lines are joined with `; `.
+# archive_run prints a line per moved tree; the archive's field is one log value, so they are joined with `; `.
 ARCHIVED_LINE=""
 act_archive() {
   local out rc
@@ -2261,25 +1893,20 @@ act_archive() {
   return 0
 }
 
-# co_lift_seal -> the run's seal removed, or a refusal. It stands between the delivery's event and the archive's move: the
-# seal names the plan where it is, so a seal left standing would read the move of a closed run as the plan gone, and the
-# lifting before the delivery would leave the delivery's own events unvouched. No home (2) is no seal to lift; the lock
-# not had (75) is refused, because the move that follows would strand a seal that names a plan no longer there.
+# co_lift_seal -> the run's copy of its log dropped, between the delivery's event and the move: left, it would name the
+# moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move would strand the copy.
 co_lift_seal() {
   local rc=0
-  seal_remove "$PLAN" || rc=$?
+  bionic_need log.sh log_copy_drop && log_copy_drop "$PLAN" || rc=$?
   case "$rc" in
     0|2) return 0 ;;
-    75)  _co_refuse "the run's seal could not be lifted: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;
-    *)   _co_refuse "the run's seal could not be lifted (exit $rc); the plan is closed and was not archived" ;;
+    75)  _co_refuse "the run's copy of its log could not be dropped: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;
+    *)   _co_refuse "the run's copy of its log could not be dropped (exit $rc); the plan is closed and was not archived" ;;
   esac
 }
 
-# co_close_archived <the run's log, found before the move> -> the delivery's step restated with the archive's line.
-# The archive moves the plan and never its record, so the plan's new place joins no log: the log found before the move
-# is named to the step's writer, which takes only a log that is there. The restated step carries the delivery's own
-# second, so every reader of when the run was delivered reads one instant; it stands after the lines written between
-# the two by the log's written order. A step given again replaces the first by its number, so it restates the deploy too.
+# co_close_archived <the run's log, found before the move> -> step 9 restated with `archived=` at the delivery's own
+# second, written to that log, since the plan's new place joins none. A restated step replaces the first, deploy too.
 co_close_archived() {
   local log="$1" last
   LOG_AT="$CO_DELIVERED_AT" proof_step_event "$log" 9 "delivered=$CO_DELIVERED" ${CO_DEPLOY_FIELDS[@]+"${CO_DEPLOY_FIELDS[@]}"} "archived=$ARCHIVED_LINE" \
@@ -2291,12 +1918,9 @@ co_close_archived() {
   case $'\n'"$last" in *$'\n'archived=*) ;; *) _co_refuse "the archive's line did not land in the run's log $log" ;; esac
 }
 
-# ─── check ───────────────────────────────────────────────────────────────────
+# ─── check
 #
-# A DIAGNOSIS IS NOT A FAILURE (doctor.sh's rule, applied here). `check` reports what the
-# tail would do and what the gate says about the plan AS IT STANDS — which, at Step 8, is
-# usually a refusal, because the block `run` is about to write is not written yet. That is
-# the answer, not an error, so this verb exits 0 either way.
+# A diagnosis is not a failure: `check` exits 0 whatever the tail or the gate would say.
 do_check() {
   local ws is verdict unreached branches wt_list wt_count wt_word wt_desc count missing CK_LINE CK_OWNER
   if [ "$CURRENT" = 8 ]; then
@@ -2310,6 +1934,12 @@ do_check() {
   else say "deploy: none owed — the plan names no deploy target"; fi
   MISSING="$(presence_missing)"
   [ -z "$MISSING" ] || co_would "presence: WOULD REFUSE — $MISSING" "the epic plan's row cannot be written"
+  co_owed_other
+  if [ -z "$CO_OWED_WHY" ]; then say "owed: no criterion owed at step 9 is left unproved"
+  else co_would "owed: WOULD REFUSE — $CO_OWED_WHY" "a criterion owed at step 9 is unproved"; fi
+  co_instructions
+  if [ -z "$CO_INSTRUCT_WHY" ]; then say "instructions: none stands with no home"
+  else co_would "instructions: WOULD REFUSE — $CO_INSTRUCT_WHY" "a standing instruction has no home"; fi
   facts_judge
   if [ "$FACTS_RC" -eq 0 ]; then
     say "facts: every fact the run owes holds at $FACTS_HEAD"
@@ -2346,12 +1976,7 @@ do_check() {
     say "rows-landed: run would land $(co_lands_said "$ck_land" "$ck_open" "$CO_MERGE_REF @ ${is:-?}")"
   fi
 
-  # THE CENSUS NAMES ITS SOURCE, NOT JUST ITS RESULT. `wt_branches` reads the
-  # register now — no scoped glob to report — so the line instead says how many
-  # `## Tasks` rows it found trees for, a number a reader can check against the plan
-  # by eye. Zero registered trees is the conservative failure and says so BY NAME
-  # rather than printing an empty list a reader could mistake for a scan that found
-  # nothing to scan.
+  # The census line says how many registered trees it found, and says none by name.
   wt_list="$(wt_branches)"
   wt_count="$(printf '%s\n' "$wt_list" | grep -c '[^[:space:]]')"
   unreached=""
@@ -2392,15 +2017,18 @@ do_check() {
     if ! co_cont_has_deferrals; then
       CK_LINE="continuation: $CONT_REL already written — run appends the ## Deferrals section"
     else
-      CO_CARRIED="$(co_carried)" \
+      { co_inherited && CO_CARRIED="$(co_carried)"; } \
         || _co_refuse "could not read the deferrals this run inherited (card.sh inherited)"
       CO_DEFER="$(co_deferrals)" || _co_refuse "$CO_UNREAD"
+      co_settle
+      CK_DROP="$(co_cont_settled ids)"
       missing="$(co_cont_missing)"
       if [ -n "$missing" ]; then
         CK_LINE="continuation: $CONT_REL already written — run adds $(co_added_phrase "$missing") under ## Deferrals: $(co_added_ids "$missing")"
       else
         CK_LINE="continuation: $CONT_REL already written — left as it stands"
       fi
+      [ -z "$CK_DROP" ] || CK_LINE="$CK_LINE; run drops $(co_added_phrase "$CK_DROP") this run settled"
     fi
     co_cont_sections check
     say "$CK_LINE${CO_SEC_MSG:+; run also adds $CO_SEC_MSG}"
@@ -2418,22 +2046,12 @@ do_check() {
     say "archived: not asked — the run is parked, not delivered; its plan stays where it is"
   else
     say "handoff: would write the closed form (resume point NONE) to $CO_HO_REL; the run's log would name it"
-    # THE ARCHIVE IS NAMED, NEVER ASKED. `archive_run` has no dry mode and this verb has no
-    # licence to move anything, so `check` reports the destination the binding fixed and
-    # leaves the verdict to `run`, which asks once the plan reads closed.
+    # The archive is named, never asked: archive_run has no dry mode.
     say "archived: archive_run would be asked for $PLANS_DIR into $(archive_root "$ROOT") once the plan reads closed"
   fi
 
-  # THE GATE, ASKED TWICE, WRITING NOTHING BUT A SCRATCH COPY AND A SYNTHETIC MARKER, both
-  # removed again.
-  #
-  # AS IT STANDS: at Step 8 this is usually a refusal, because the block `run` writes is
-  # not written yet. It is the witness that the gate reads this plan and discriminates on
-  # what the script writes into it (§4's 4e beside §1's 1af/1ag).
-  #
-  # AS RUN WOULD WRITE IT: the pre-flight `run` itself asks before its first act, so this
-  # line and `run`'s outcome cannot disagree (critic3 P-1). Its refusal is the gate's own
-  # line, never a sentence of this script's about what would clear it.
+  # The gate, asked twice, writing only synthetic markers: about the plan as it stands (at 8 usually a refusal), and
+  # as `run` would write it, the pre-flight itself, so this line and `run` agree.
   { bionic_need root.sh bionic_id && bionic_id; } || { say "gate: skipped — no id could be made for the check's session"; return 0; }
   gate_ask "$PLAN" "closeout-check-${BIONIC_ID//./-}" || { say "gate: skipped — $GATE_LINE"; return 0; }
   if [ "$GATE_RC" -eq 0 ]; then
@@ -2456,28 +2074,24 @@ do_check() {
   return 0
 }
 
-# ─── run ─────────────────────────────────────────────────────────────────────
+# ─── run
 
 do_run() {
-  # NOTHING IS TOUCHED UNTIL ALL TEN OF THESE PASS, in this order: the step `run` closes, nobody out on a row of the
-  # run (co_rows_out), the deploy the plan owes (co_deploy_judge), the presence check (a `| wave |` table, a release
-  # with no `|`), every debt line the
-  # continuation carries parsing (co_debt_refusal), this session bound to the plan when it has rows the merge lands
-  # (co_lands_refusal), the merge verdict (act 1 is a readback and touches nothing), the branch census, the facts the
-  # run owes (`facts_judge`), and the gate's answer about the plan `run` will write. Any refusal leaves every branch,
-  # every tmp entry, the plan and the epic plan exactly as they were.
+  # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the debt lines, the
+  # owed criteria, the standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
   [ "$CURRENT" = 8 ] || _co_refuse "$STEP_REFUSAL"
   co_rows_out
   co_deploy_judge
   [ -z "$CO_DEPLOY_WHY" ] || _co_held "$CO_DEPLOY_SAYS" "$CO_DEPLOY_WHY — nothing was done"
   MISSING="$(presence_missing)"
   [ -z "$MISSING" ] || _co_held "the epic plan's row cannot be written" "$MISSING — nothing was done"
-  # A DEBT LINE THAT WOULD NOT PARSE IS REFUSED HERE, NAMED, never carried.
   CO_DEBT_BAD="$(co_debt_refusal)" || _co_refuse "$CO_UNREAD"
   [ -z "$CO_DEBT_BAD" ] || _co_held "a carried debt line does not parse" "$CO_DEBT_BAD — nothing was done"
-  # THE ROWS THE MERGE LANDS NEED THIS SESSION BOUND TO THIS PLAN, asked before any act.
-  # A PARKED PLAN IS CLOSED WITHOUT THE MERGE ACT: no rows a merge lands, no merge readback, and
-  # no branch census, because nothing is deleted.
+  co_owed_other
+  [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
+  co_instructions
+  [ -z "$CO_INSTRUCT_WHY" ] || _co_held "a standing instruction has no home" "$CO_INSTRUCT_WHY — nothing was done"
+  # A parked plan has no landing, merge readback or census.
   CO_LANDS=""
   if [ "$PARKED" = no ]; then
     CO_LANDS="$(co_lands_rows)"
@@ -2500,10 +2114,7 @@ do_run() {
   fi
                     say "preflight: the commit gate allows the plan this run will write"
   co_reviews_prepare run || _co_held "the release entry's reviews cannot be rendered" "$CO_RV_LINE — nothing was done"
-  # THE PART IS PUBLISHED BEFORE THE MERGE READBACK. The branch moves to the part's commit first, so the readback reads the
-  # branch the person is asked to merge: a part that main does not hold is a part the release entry lies about, and a run
-  # whose part close-out itself rendered holds at the readback until that tip is merged. The normal path has the integrate row
-  # publish the part before its merge, so nothing is rendered here and the readback is unmoved.
+  # Published before the merge act's readback, so it reads the branch the person merges.
   co_reviews_publish || _co_held "the release entry's reviews are not published" "$CO_RV_LINE"
                     say "reviews: $CO_RV_LINE"
   if [ "$PARKED" = yes ]; then
@@ -2523,16 +2134,12 @@ do_run() {
   act_tmp;          say "tmp-wiped: $TMP_LINE"
                     say "tasks-completed: $TASKS_LINE"
                     say "$(co_debt_card)"
-  # The close's instant, read again here: the continuation, the epic row, the delivery's words and the handoff
-  # carry it, and `delivered:` ends the hand-holds window, so every act above (the merge, the landings, the wipe) is
-  # inside the minute it names or before it.
+  # NOW again: `delivered:` ends the hand-holds window, so every act above falls in or before its minute.
   NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
   act_continuation; say "continuation: $CONT_LINE"
                     say "$(co_owed_line)"
   co_epic_print
-  # ORDER: step 8's event -> the attestation -> step 9's. The attestation judges the run while it is
-  # still OPEN at 8; delivering first would close it, and the gate checks no evidence of a closed run. A refusal here
-  # leaves step 8 standing in the log with what the close cleaned, and no delivery.
+  # Step 8, then the attestation while the run is open at 8, then step 9; a refusal leaves step 8 and no delivery.
   co_close_step8
   if [ "$CO_STEP8_KEPT" = yes ]; then say "step8: the step 8 standing in the run's log is kept, attested-by close-out.sh $VERSION"
   else                say "step8: CLOSED $NOW, attested-by close-out.sh $VERSION"; fi
@@ -2543,7 +2150,7 @@ do_run() {
   co_matrix_settle; [ -z "$CO_MX_LINES" ] || say "$CO_MX_LINES"
   co_hold_release
   if [ "$PARKED" = yes ]; then
-    # A PARKED RUN IS NOT ARCHIVED AND SENDS NO DELIVERY NOTICE: its plan is where the resume reads it.
+    # Not archived, no notice: the resume reads the plan where it is.
                     say "handoff: the closed form ($(co_resume_point)) written to $CO_HO_REL; the run's log names it"
                     say "step9: delivered: parked on $WORKING @ $(git -C "$ROOT" rev-parse --short "$WORKING" 2>/dev/null) — $PARKED_WHY"
                     say "archived: not asked — the run is parked, not delivered; its plan stays where it is"
@@ -2560,13 +2167,8 @@ do_run() {
   act_disengage
 }
 
-# THE DELIVERY CALLS THE PERSON. A run that reached `delivered:` and
-# was archived opens one item on this session's ledger, `delivered:<run>`, sends it at least once through the
-# one sender and closes it: it is news, not a need, so nothing stays owed. Only when a channel is
-# declared, so a machine without one writes no ledger and prints what 1.15.0 printed; silent either
-# way, and never fatal, so no send can change this script's output or its exit code. A second `run`
-# says `already closed` and never reaches here, which keeps the notice from being opened twice. With no session
-# id (a hand-run script) there is no ledger to key it on and nothing is sent.
+# co_deliver_notice -> one `delivered:<run>` item opened, sent and closed on this session's ledger when a channel is
+# declared: news, not a need. Silent and never fatal; a second `run` never reaches here.
 co_deliver_notice() {
   local key
   declare -F owed_open >/dev/null 2>&1 || return 0

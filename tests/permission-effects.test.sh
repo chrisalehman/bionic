@@ -1,35 +1,10 @@
 #!/bin/bash
 # tests/permission-effects.test.sh — the effects reader judged THROUGH THE HOOK.
-#
-# WHAT IT OWNS. The places where payload/scripts/lib/cmd-class.sh `cmd_effects` used to be
-# confident and wrong, driven end to end: a real PermissionRequest payload into
-# hooks/permission-answer.sh, on a fixture with a real symlink, asking for the decision. Every
-# row here is a command whose write or delete lands outside the asker's grant at run time while
-# a reader that decided the place itself said it was inside.
-#
-# WHY A SUITE OF ITS OWN. grant.test.sh §G5 proves `grant_resolve` follows a link before it
-# folds `..`, by calling it directly; it never went through the reader, which folded `..` as
-# text before the hook ever saw the path (B1), and resolved a link the same command makes
-# before it existed (B2). Only a row that goes payload -> reader -> resolver -> grant catches
-# either, so these rows drive the hook and nothing else.
-#
-# HERMETIC. One mktemp sandbox holds the project (a git repository on the run's working branch
-# with a bound plan, a roster and a workspace record), the asker's tree inside it, and a
-# directory OUTSIDE every root the grant composes. HOME is a scratch directory in the sandbox.
-# No command under test is ever run: the hook only reads it.
-#
-# FIXTURE FIDELITY (per .claude/rules/test-harness.md). The payload is the shape
-# tests/permission-answer.test.sh drives (record/wave-25-never-paused/verify-first-permission-hook.md
-# E2, E3, E7), with the asker a writer teammate whose tree is recorded. The symlink is real
-# (`ln -s`), so the hook's resolver walks the filesystem as it does live; the fixture pins
-# nothing the rows depend on except the link itself and where it points.
-#
-# ANTI-VACUITY (per .claude/rules/test-harness.md). Every deny sits beside an allow on the same
-# fixture, by the same asker, through the same reader feature: a `..` under a real directory, a
-# cd and a relative `..`, and `mkdir -p d && echo x > d/f`, which must stay readable. §E3 (T19)
-# adds two honest links already on disk and proves the delete through them alone is allowed
-# before it asserts that the same delete after a cp or mv is denied.
-#
+# Owns: where cmd_effects (cmd-class.sh) was confident and wrong, driven through hooks/permission-answer.sh with a real symlink: a write or delete lands outside the asker's grant while the reader said inside.
+# Own suite because grant.test.sh §G5 calls grant_resolve directly; only payload -> reader -> resolver -> grant catches a `..` folded as text or a link made by the same command.
+# Hermetic: one mktemp sandbox (project, asker's tree, a directory outside every root), HOME a scratch directory; the commands under test are never run.
+# The symlink is real (`ln -s`), so the resolver walks the filesystem as it does live.
+# Anti-vacuity: every deny sits beside an allow on the same fixture; §E3 proves the delete through honest links alone is allowed before the same delete after a cp or mv is denied.
 # Usage: bash tests/permission-effects.test.sh
 
 set -uo pipefail
@@ -50,8 +25,6 @@ SID="pe0ffect-2222-3333-4444-555555555555"
 BRANCH="wave/99-fx"
 PLAN_BASE="wave-99-fx"
 
-# fixture
-
 P="$SANDBOX/proj"
 TREE="$P/.worktrees/25-T1"
 OUT="$SANDBOX/outside"
@@ -60,8 +33,7 @@ mkdir -p "$P/hooks" "$P/.bionic/tmp" "$P/.bionic/docs/plans/epic-99" "$P/.bionic
 git -C "$P" init -q 2>/dev/null
 git -C "$P" checkout -q -b "$BRANCH" 2>/dev/null
 git -C "$P" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
-# The asker's tree is a REAL linked worktree, as spawn-worktree makes one: a recorded tree counts
-# only when git lists it, and these rows are about the reader, not about that rule.
+# The asker's tree is a real linked worktree: a recorded tree counts only when git lists it.
 git -C "$P" worktree add -q -b wt/w99-T1 "$TREE" 2>/dev/null
 mkdir -p "$TREE/a/sub" "$TREE/sub"
 PLAN="$P/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md"
@@ -86,7 +58,6 @@ printf 'plan=%s\n' "$PLAN" > "$P/.bionic/tmp/engaged-$SID.state"
 : > "$P/hooks/x.sh"
 : > "$TREE/a/f"
 
-# The asker: a writer teammate whose tree is recorded (the T1 interface line, verbatim).
 AID="aw99-T1-0974313b7a6b74f2"
 roster_header > "$P/.bionic/tmp/roster-$SID.state"
 roster_row_fixture status=confirmed session="$SID" name=w99-T1 agent_id="$AID" \
@@ -95,10 +66,10 @@ roster_row_fixture status=confirmed session="$SID" name=w99-T1 agent_id="$AID" \
 printf 'workspace/v1|session=%s|name=%s|path=%s|branch=wt/%s|base=abc1234|plan=none|at=2026-10-03T23:00:00Z\n' \
   "$SID" w99-T1 "$TREE" w99-T1 >> "$P/.bionic/tmp/workspaces-$SID.state"
 
-# THE LINK: inside the tree, pointing OUTSIDE every root. tree/link/.. is $OUT to the kernel.
+# The link: inside the tree, pointing outside every root.
 ln -s "$OUT/sub" "$TREE/link"
 
-# payload <command> -> the PermissionRequest payload for the teammate, cwd = its tree.
+# payload <command> -> the PermissionRequest payload, cwd = the tree.
 payload() {
   local ti
   ti="$(jq -n --arg c "$1" '{command:$c, description:"a fixture command"}')"
@@ -131,7 +102,6 @@ section "§E1 B1: a \`..\` after a link is decided by the resolver, not folded b
 answer_is deny "E1.1 a write to tree/link/../escape lands outside: deny" "echo x > $TREE/link/../escape"
 answer_is deny "E1.2 a cd into the link, then ../victim: deny" "cd $TREE/link && rm -rf ../victim"
 answer_is deny "E1.3 a relative link/../victim from the tree: deny" "rm -rf link/../victim"
-# The paired allows: the same `..` under a real directory stays inside.
 answer_is allow "E1.4 a write to tree/sub/../ok stays inside: allow" "echo x > $TREE/sub/../ok.txt"
 answer_is allow "E1.5 a cd into a real directory, then ../a/f: allow" "cd $TREE/sub && rm -f ../a/f"
 answer_is allow "E1.6 a relative sub/../ok from the tree: allow" "touch sub/../ok2.txt"
@@ -146,32 +116,24 @@ drive "ln -s $OUT $TREE/nl4"
 answer_is deny "E2.6 cp -R, then rm beneath the copy: deny" "cp -R $TREE/a $TREE/b && rm -rf $TREE/b/sub"
 answer_is deny "E2.7 mv, then rm beneath the destination: deny" "mv $TREE/a $TREE/b && rm -rf $TREE/b/sub"
 answer_is deny "E2.8 mv, then a write AT the destination: deny" "mv $TREE/a $TREE/b && echo x > $TREE/b"
-# The paired allows: a directory mkdir made holds no link, and a copy with nothing after it.
 answer_is allow "E2.9 mkdir -p d && echo x > d/f stays allowed" "mkdir -p $TREE/d && echo x > $TREE/d/f"
 answer_is allow "E2.10 a relative mkdir -p d && echo x > d/f stays allowed" "mkdir -p d2 && echo x > d2/f"
 answer_is allow "E2.11 a cp with no later path beneath it is allowed" "cp $TREE/a/f $TREE/c.txt"
 
 section "§E3 T19: after a cp or mv, a link already on disk can reach the destination by another spelling"
-# Two honest links already in the tree (a worktree holds `.bionic -> <main>/.bionic`; a
-# repository can track a linked directory): rl -> rb, both inside, and evil/sub -> outside. At
-# question time rl/evil/sub/victim resolves to rb/evil/sub/victim, inside, because rb/evil does
-# not exist yet; once `cp -R evil rb` has run, the kernel puts that path outside (A-orch-37,
-# the orchestrator's scratch t19probe/probe2.sh ran the real cp).
+# Two honest links in the tree: rl -> rb inside, evil/sub -> outside; rl/evil/sub/victim resolves inside until `cp -R evil rb` makes rb/evil exist.
 mkdir -p "$TREE/rb" "$TREE/evil"
 ln -s "$TREE/rb" "$TREE/rl"
 ln -s "$OUT" "$TREE/evil/sub"
 expect_true "E3.0a tree/rl is a symlink into the tree" test -L "$TREE/rl"
 expect_true "E3.0b tree/evil/sub is a symlink" test -L "$TREE/evil/sub"
 expect_eq "E3.0c the kernel resolves tree/evil/sub outside" "$OUT" "$(cd -P "$TREE/evil/sub" && pwd -P)"
-# The control: alone, the delete through rl resolves inside and is allowed. The deny rows below
-# are therefore the cp before it, not the link.
+# Control: the delete through rl alone is allowed, so the denies are the cp before it, not the link.
 answer_is allow "E3.0d control: the delete through rl alone resolves inside: allow" "rm -rf $TREE/rl/evil/sub/victim"
 answer_is deny "E3.1 cp -R evil rb, then rm through rl and the copied link: deny" "cp -R $TREE/evil $TREE/rb && rm -rf $TREE/rl/evil/sub/victim"
 answer_is deny "E3.2 mv evil rb, then rm through rl and the moved link: deny" "mv $TREE/evil $TREE/rb && rm -rf $TREE/rl/evil/sub/victim"
 answer_is deny "E3.3 cp -R evil rb, then a write through rl: deny" "cp -R $TREE/evil $TREE/rb && echo x > $TREE/rl/evil/sub/f"
 drive "cp -R $TREE/evil $TREE/rb && rm -rf $TREE/rl/evil/sub/victim"
-# The paired allows on the same fixture: a single cp inside the tree with nothing after it, a
-# relative one, and mkdir with a write after it, through the honest link too.
 answer_is allow "E3.5 a single cp inside the tree, nothing after it: allow" "cp $TREE/a/f $TREE/rb/g"
 answer_is allow "E3.6 a relative single cp, nothing after it: allow" "cp a/f rl/g2"
 answer_is allow "E3.7 mkdir -p d && echo x > d/f through the honest link: allow" "mkdir -p $TREE/rl/d && echo x > $TREE/rl/d/f"

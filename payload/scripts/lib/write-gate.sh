@@ -1,25 +1,18 @@
 #!/bin/bash
-# payload/scripts/lib/write-gate.sh — THE WORDS OF THE WRITE HOOK'S REFUSALS.
-#
-# hooks/canonical-sdlc-governing-skill.sh reads its payload, finds the facts of the artifact being
-# written and calls this file when one of them breaks the contract; every sentence a person or an
-# agent reads from one of its refusals is spelled here, so a test calls a function and compares text.
+# payload/scripts/lib/write-gate.sh — the words of the write hook's refusals, so a test calls a function and
+# compares text. hooks/canonical-sdlc-governing-skill.sh finds the facts and calls here when one breaks the contract.
 #
 #   write_gate_say <key> <basename> <path> [<fact>...]
-#       Sets WG_FACT, WG_FIX and WG_DETAIL for the refusal <key> names. <basename> and <path> are the
-#       artifact's file name and the path being written; the facts after them are the values the
-#       sentences quote, in the order the key's branch below reads them. rc 0; rc 2 and the three
-#       globals empty for a key that is none of these.
+#       Sets WG_FACT, WG_FIX and WG_DETAIL for the refusal <key> names; the facts are the values its branch
+#       quotes, in order. rc 0; rc 2 and the three empty for an unknown key.
 #   write_gate_refuse <key> <basename> <path> [<fact>...]
-#       write_gate_say, then `refuse exit2 write` with what it set: the caller exits 2 with the
-#       one-line verdict and the detail. It does not return.
+#       write_gate_say, then `refuse exit2 write` with what it set. It does not return.
 #
-# THE TRIPLE'S KINDS ARE SPELT HERE, ONCE: the words `intent:`, `rigor:` and `scale:` may take. The refusals, the
-# header check, lib/scale.sh's rows and the card's refusals read them, so a kind added is one edit. They live
-# here, not in lib/scale.sh, because the write hook loads this file fail-closed; lib/scale.sh loads it.
+# The words `intent:`, `rigor:` and `scale:` may take are spelt here once, for the refusals, the header check,
+# lib/scale.sh and the card; here, not in lib/scale.sh, because the write hook loads this file fail-closed.
 #
-# Sourced, never executed; it prints nothing and runs nothing at source time. It needs `refuse`
-# (lib/refuse.sh) for write_gate_refuse and lib/run.sh for write_gate_header_fault.
+# Sourced, never executed; nothing runs at source time. Needs `refuse` (lib/refuse.sh) for write_gate_refuse
+# and lib/run.sh for write_gate_header_fault.
 
 WRITE_GATE_INTENTS="build bugfix refactor tune spike incident-response"
 WRITE_GATE_RIGORS="single double"
@@ -66,8 +59,7 @@ Nothing that gates or reviews this run reads the store. Reading it stays open." 
       WG_FACT="this changes the seal's home"; WG_FIX="only the tool writes there"
       WG_DETAIL="This $1 changes $2, in the seal's home ($3).
 The home holds the seals and bindings that vouch for each run, and only the tool's own writers
-change it, engaged or not. A run changed by hand is the person's to rule on, through
-session-poker.sh accept or abandon. Reading the home stays open." ;;
+change it, engaged or not. Reading the home stays open." ;;
     misplaced)  # <docs root> <subdir> <project root>
       WG_FACT="this artifact is outside the docs root"; WG_FIX="write it under the docs root"
       WG_DETAIL="canonical-sdlc artifact '$BASENAME' is misplaced.
@@ -209,8 +201,7 @@ $1
 Path: $FILE_PATH
 Fix: write in each named Task cell a task id the table holds, several joined by commas, or 9 alone for the close." ;;
     design)  # <scale> <what went wrong>
-      # ONE ROW FOR FOUR ARMS: all four say the same thing to the reader — this spec names no design
-      # anywhere — and differ only in WHICH route was tried, which is what `detail` carries.
+      # One row for four arms: each says no design is named; <what went wrong> says which route was tried.
       WG_FACT="this spec names no '## Design' anywhere"; WG_FIX="add a '## Design' section"
       WG_DETAIL="canonical-sdlc spec '$BASENAME' (scale: $1): $2
 Path: $FILE_PATH
@@ -255,12 +246,10 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
 }
 
 # write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> <has cap> <cap>
-#     THE DECISION behind the header refusals, in the order the hook has always asked: a declared
-#     `mode:`; the triple missing, then the triple outside its sets; a present review-cadence:,
-#     fix-policy: or fix-cap: outside its vocabulary (lib/run.sh's, judged only when the key is
-#     there); a walk: that is neither word. rc 0 with WG_FAULT holding the refusal key and its facts,
-#     for `write_gate_refuse "${WG_FAULT[@]}"`'s arguments after the artifact; rc 1 and WG_FAULT
-#     empty when the header holds none. Needs lib/run.sh.
+#     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
+#     present review-cadence:, fix-policy: or fix-cap: outside lib/run.sh's vocabulary; a walk: that is neither
+#     word. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse after the artifact; rc 1 and
+#     WG_FAULT empty when the header holds none.
 write_gate_header_fault() {
   local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" cap="${11}" set bad w
   WG_FAULT=()
@@ -292,9 +281,8 @@ write_gate_header_fault() {
   return 1
 }
 
-# _write_gate_frame <fact> <fix> <what went wrong> — THE FRAME KEEPS ITS PARAMETER AND LOSES ITS
-# VOICE: the ruled fact and fix render as the one user line; the artifact
-# name, its path and the sentence become `detail`.
+# _write_gate_frame <fact> <fix> <what went wrong> — the fact and fix are the user line; the artifact, its path
+# and the sentence are the detail.
 _write_gate_frame() {
   WG_FACT="$1"; WG_FIX="$2"
   WG_DETAIL="canonical-sdlc artifact '$BASENAME': $3

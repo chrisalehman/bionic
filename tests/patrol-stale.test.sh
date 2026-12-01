@@ -1,12 +1,5 @@
 #!/bin/bash
-# THE SESSION-KEYED STATE CLASSES AND THEIR ONE OWNER RULE (payload/scripts/lib/patrol.sh
-# PATROL_STATE_CLASSES): every class's file names its session up to the first dot, and the
-# sweep and close-out's wipe read that owner the same way.
-#
-# SOURCED, DIRECTLY (patrol.sh's own header: "Sourced, never executed" — no
-# top-level code runs on source, only assignments and function definitions,
-# so this is safe the same way tests/detect-probes.test.sh sources detect.sh).
-#
+# Every state class's file names its session up to the first dot (patrol.sh PATROL_STATE_CLASSES); sweep and close-out read that owner alike.
 # Usage: bash tests/patrol-stale.test.sh
 
 set -uo pipefail
@@ -17,8 +10,6 @@ set -uo pipefail
 REPO="${BIONIC_SCRIPTS_DIR}"
 PATROL_SH="${REPO}/payload/scripts/lib/patrol.sh"
 
-# expect_eq, expect_true are the framework's (tests/lib/assert.sh) — identical
-# semantics to the private definitions this suite carried.
 expect_true "payload/scripts/lib/patrol.sh exists" test -f "$PATROL_SH"
 expect_true "patrol.sh passes bash -n" bash -n "$PATROL_SH"
 
@@ -27,16 +18,13 @@ trap 'rm -rf "$TMP"' EXIT
 REPO_FIX="$TMP/repo"
 mkdir -p "$REPO_FIX"
 
-sourced() {  # <fn-or-expr...> — run against a clean copy of patrol.sh's globals
+sourced() {  # <fn-or-expr...> run against a clean copy of patrol.sh's globals
   bash -c '. "$1"; shift; "$@"' _ "$PATROL_SH" "$@" 2>/dev/null
 }
 
 section "Section 4: one owner rule for every class: the name up to its first dot (wave-27 T68; review pass 47 S1, A-orch-137)"
 
-# THE PER-START CLOCK FILE IS A CLASS (start-clock-<sid>.<agent id>.state). A session id holds no
-# dot (lib/context.sh), an agent id may, so for every class a file's owner is the name after
-# `<class>-` up to its first dot. patrol.sh reads it so (the sweep and doctor), and close-out's
-# wipe (Step 8) reads it so: the classes come from PATROL_STATE_CLASSES, never from this file.
+# A file's owner is the name after `<class>-` up to its first dot (an agent id may hold a dot).
 # fails-when: a class's files parse to another owner than before, the clock class is not a class,
 # or close-out reads a clock file's owner as `<sid>.<id>` and spares it for ever.
 CO_SH="${REPO}/payload/scripts/close-out.sh"

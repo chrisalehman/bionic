@@ -1,117 +1,29 @@
 #!/bin/bash
-# THE START GATE — epic-15 wave-01R.
-#
-# PreToolUse|Agent. On every subagent dispatch, during an active wave: refuse
-# unless a this-session environment attestation is present, naming the exact
-# fix command. Outside an active wave, or on any ambiguity along the way,
-# the dispatch passes through untouched — this gate never blocks a machine
-# that isn't running a wave, and never blocks on a question it cannot
-# answer cleanly.
-#
-# Why a gate at all: the environment check (hooks/preflight-probe.sh) proves,
-# once per session, that a fleet has what it needs to survive — a
-# credential, a writable repo, a writable state directory. A fleet inherits
-# its environment and dies collectively if that proof never happened
-# (design/orchestrator-subagent-coordination.md §3.4 "Starting"). This
-# gate's entire vocabulary is: read the attestation, allow silently or
-# refuse loudly naming the fix. It parses no check detail — the
-# attestation's EXISTENCE, keyed to THIS session, is the whole verdict
-# (§4 "The start gate"); this gate never re-derives or second-guesses what
-# the producer already decided.
-#
-# Attestation filename is per-session (design D-5, task 4/2):
-#     .bionic/tmp/preflight-<this session's session_id>.state
-# A foreign session's attestation — however fresh — simply is not this file, so it is
-# never read at all; only THIS session's own filename is ever consulted, and the legacy
-# shared .bionic/tmp/preflight.state slot is not consulted either.
-#
-# FAIL DIRECTIONS (TDD §7, pinned by tests/dispatch-preflight.test.sh):
-#   - not an Agent-tool call                            -> pass, silent  (A7 relevance hoist)
-#   - cwd/repo unresolvable                              -> pass, silent (ambiguity)
-#   - no active wave                                     -> pass, silent (nothing to decide)
-#   - payload carries no session_id, or one that is not
-#     shaped like one (anything outside [A-Za-z0-9_-])    -> pass, silent (§7 table: start=open)
-#   - attestation present and keyed to THIS session_id    -> pass, silent
-#   - attestation missing, unreadable, symlinked, or
-#     keyed to a different session (foreign)              -> AUTO-RUN the probe, then
-#     (the combined preflight, epic-16 wave-02 R5)           pass on what it finds
-#   - the auto-run probe REFUSES                          -> REFUSE, quoting the probe
-#     (the environment is genuinely broken; fail closed)     and naming the fix command
-#   - brief declares no deliverable in a canonical label   -> REFUSE, naming the
-#     and carries no waiver (the absent-deliverable wall)      label to add and the waiver
-#   - brief declares a deliverable only as a <slot>        -> REFUSE (no fill): a slot is
-#     template (epic-16 wave-02 R1, inference withdrawn)       not a concrete path; name it
-#   - brief names MORE THAN ONE path under its             -> REFUSE, naming every
-#     deliverable label (the ambiguity wall, R7/R6-1)          candidate: name exactly one
-#   - brief declares a deliverable that resolves OUTSIDE   -> REFUSE, naming the
-#     the repo root (the containment wall, review S-2)        path and where it lands
-#
-# TWO ROOTS THIS FILE NEVER RE-DERIVES (epic-16 wave-02 R9): the project root comes
-# from the library's `project_root` (the nearest real `.bionic` ancestor, with a linked
-# worktree mapped onto its main repository first — never the worktree or the shell's
-# cwd), and every state path hangs off it, so the probe on the other side of the
-# combined preflight writes where this gate reads.
-#
-# Exit code 2 = block the tool call entirely in Claude Code hooks.
-# [WALL: tests/dispatch-preflight.test.sh]
-#
-# Registered ONCE, in hooks/hooks.json, for both the main thread and agent contexts.
-# It used to be registered twice — once here and once in the governing skill's
-# frontmatter — because the skill channel is the only one a main-thread payload
-# reaches and the settings channel the only one an agent context reaches, so the pair
-# was a partition rather than a duplicate. What scopes it now is an on-disk fact:
-# `session_run` (which was `active_run` until wave-session-bound-run made run identity
-# per-session) under the payload's project root. A partition maintained by hand was
-# one edit away from covering one channel twice and the other not at all.
+# hooks/dispatch-preflight.sh — PreToolUse|Agent: records a launch on the session's roster, then judges it. No
+# Agent call, no root, no session key or none engaged passes silently; an engaged one given nothing to read is
+# refused. Exit 2 is the environment's refusal, for the person; a brief or state fault is a `deny` on stdout with
+# exit 0, for the model. All else is on stderr.
 
 set -uo pipefail
 
-# THIS SCRIPT'S OWN DIRECTORY, and therefore its siblings'. Every bionic hook and every
-# script a hook invokes ships in one directory, so `$0` resolves the neighbour identically
-# in a repo checkout, in a bootstrap-installed ~/.claude/hooks/, and in an installed plugin
-# payload. Deliberately NOT ${CLAUDE_PLUGIN_ROOT}: the harness runs this gate straight out
-# of the repo, where no plugin is mounted and that variable does not exist.
+# The hook's own directory, where its siblings ship; CLAUDE_PLUGIN_ROOT is unset in a checkout.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 [ -n "$HOOK_DIR" ] || HOOK_DIR="$(dirname "$0")"
 
-# The fix line a refusal hands an operator. Absolute, so it runs from any cwd (checklist A1)
-# — which is what the installed-path spelling used to buy, now bought without the literal.
 PREFLIGHT_CMD="bash ${HOOK_DIR}/preflight-probe.sh"
 
-# THE ADMITTED PRE-APPROVAL SET IS DATA (wave-38 T21; REQ-13 AC-13.1, D16). Run with
-# `--admitted-before-approval`, this hook reads no payload and prints, one token a line, what its
-# approval arm admits before `approved-by:`: the read-only roles (`ROLE_READONLY_SET`) and each
-# brief kind (`kind:<k>`, DP_PREAPPROVAL_KINDS below). tests/dispatch-preflight-5.test.sh §AGREE
-# holds the step files' promised dispatches to this list.
+# --admitted-before-approval: prints, one a line, what the approval arm admits: each read-only role, `kind:<k>`.
 DP_ADMITTED_ONLY=""; [ "${1:-}" = "--admitted-before-approval" ] && DP_ADMITTED_ONLY=1
 DP_PREAPPROVAL_KINDS="prototype"
 if [ -n "$DP_ADMITTED_ONLY" ]; then BIONIC_INPUT=""; else BIONIC_INPUT=$(cat); fi
 _jq() { printf '%s' "$BIONIC_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
 
-# ---------- relevance first (checklist A7): the cheapest possible check,
-# before any git resolution or plan-directory walk. Anything that isn't a
-# subagent dispatch is none of this gate's business. ----------
-TOOL_NAME=$(_jq '.tool_name')
-[ "$TOOL_NAME" = "Agent" ] || [ -n "$DP_ADMITTED_ONLY" ] || exit 0
+DP_NOTHING=""; [ -n "$BIONIC_INPUT$DP_ADMITTED_ONLY" ] || DP_NOTHING=1
+TOOL_NAME=$(_jq '.tool_name') || DP_NOTHING=1
+[ "$TOOL_NAME" = "Agent" ] || [ -n "$DP_ADMITTED_ONLY$DP_NOTHING" ] || exit 0
 
-# A GIT TOPLEVEL IS NO LONGER THE PRECONDITION (bionic 1.4.0, spec AC-12, Decision A2).
-# It used to be: `git rev-parse --show-toplevel` had to succeed or the wall exited
-# silently. That made the wall's coverage a property of the SHELL's cwd rather than of
-# the project — dispatch from a non-git directory that nonetheless sits under a real
-# `.bionic` root and every wall in this file went quiet, arming and containment
-# included. The precondition is now the project itself: `project_root` finds the
-# nearest real `.bionic` ancestor (mapping a linked worktree onto its main repository
-# first), and `session_run` (which was `active_run` until wave-session-bound-run made run
-# identity per-session) decides whether there is anything to protect.
 
-# ---------- the library ----------
-#
-# The stub below sources the one loader, whose stub and walk both live in
-# payload/scripts/lib/loader.sh. FAIL CLOSED: a wall that cannot read its library cannot
-# say a dispatch is safe, so it refuses it; the refusal names /bionic:doctor, and the Bash
-# wall still admits the four repair commands.
-# `brief.sh` is the one reader of a dispatch's contract lines; it brings `cmd-class.sh` and
-# `suite.sh` in itself, so this hook names only brief.sh and lets that source do the pulling.
+# Fail closed: a wall that cannot read its library cannot say a dispatch is safe.
 BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh agents.sh roster.sh units.sh brief.sh prose.sh dispatch.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
@@ -121,13 +33,12 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
   loader_fail_open() { echo "$1: library $BIONIC_LIB_MISSING not found at $BIONIC_LIB_CANDS — hook stepping aside; run /bionic:doctor" >&2; exit 0; }
   loader_fail_closed() { set -- "$1"; [ "${#1}" -le 25 ] || set -- "${1:0:24}…"; echo "bionic: load refused — $1 cannot load the bionic library (run /bionic:doctor)" >&2; exit 2; }
 fi
-if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "dispatch-preflight"; fi
+if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$DP_NOTHING" ] || exit 0; loader_fail_closed "dispatch-preflight"; fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+[ -n "$DP_ADMITTED_ONLY" ] || bionic_engaged_raw || exit 0
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/refuse.sh"
-# Every refusal's words, said by key (lib/dispatch.sh): sourced up here so the deadline's handler has
-# them before its timer is armed.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/dispatch.sh"
 # shellcheck source=/dev/null
@@ -140,37 +51,21 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then loader_fail_closed "dispatch-preflight"; f
 . "$BIONIC_LIB/patrol.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/agents.sh"
-# The `roster-state/v1` row has one writer, and it is `roster_row` here, not the format
-# string this hook used to carry (spec AC-25, design ledger D3).
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/roster.sh"
-# THE PLAN'S `## Tasks` LEDGER HAS ONE READER TOO. Every arm below that reads the table asks `units_rows`,
-# the library that is the only parser of that table.
-# A second split in this hook is the exact defect REQ-1e removed from the evidence gate.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/units.sh"
-# THE CONTRACT'S ONE READER IS A LIBRARY: lib/brief.sh holds the value filter, `brief_contract` and the
-# brief file's check. It only defines functions and variables, so sourcing it costs a parse.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/brief.sh"
-# THE PROSE LIST (lib/prose.sh): the one answer to "is this path prose", asked for a row that lands on no suite. It defines
-# functions only and brings roots.sh's config reader in itself when its caller has not.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/prose.sh"
-# THE MODEL-FACING ADVISORY'S EMITTER (wave-24 T14, A-orch-20): `_fold_emit_context` is the one
-# builder of `hookSpecificOutput.additionalContext`, the farm-out nudge's. Functions only.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/fold.sh"
-# THE PERSON'S LEDGER (wave-33 T35; D2): the approval arm opens what the user owes. NOT in
-# `BIONIC_LIB_WANT`, and sourced only when readable, as session-poker.sh sources it: a library
-# without it leaves every verdict of this hook exactly as it was.
+[ -z "$DP_NOTHING" ] || { bionic_nothing_to_read dispatch-preflight; exit $?; }
+# Optional: one missing leaves the arms that do not read it as they are.
 bionic_need owed.sh owed_open
-# THE SCALE PROFILE: the watch wall asks whether the plan's scale has a Patrol. Sourced
-# the same way: a library without it leaves the wall as it was. (The budget wall's cap comes from `fill_cap`.)
 bionic_need scale.sh scale_patrol
-# THE RECORD'S FIELD READER: a roster row's field is read by key, `line_kv_of` in awk (lib/fields.sh).
 bionic_need fields.sh line_field_v
-# The clock's one home, asked by name: no hook lists it among the libraries it wants.
 bionic_need time.sh _time_epoch
 
 if [ -n "$DP_ADMITTED_ONLY" ]; then
@@ -179,126 +74,38 @@ if [ -n "$DP_ADMITTED_ONLY" ]; then
   exit 0
 fi
 
-# THE RUN VERDICT IS ASKED FOR (epic-23 wave-14 REQ-4, spec D5). `bionic_context`
-# computes it only for a caller that sets this, because the plan scan behind it is
-# the preamble's most expensive value and most hooks never read the answer. This gate reads it at
-# :291-292 to scope itself to the bound run.
 BIONIC_CONTEXT_WANT_RUN=1
 
-# ---------- THE ROOT AND THE SESSION KEY, from one call ----------
-#
-# THE ROOT (spec AC-10). Every path this gate owns hangs off the answer: the
-# attestation it reads, the roster it appends, the containment wall it measures
-# deliverables against. A worktree that answered with its own tree would write an
-# attestation the probe on the other side of the combined preflight then could not
-# find — `project_root` maps a linked worktree back onto its main repository, so both
-# sides land in one address space. On an ordinary checkout nothing changes.
-#
-# THE SESSION KEY comes back from the same call, ABOVE THE RUN PREDICATE since
-# task-engaged-session, because the engagement switch below is keyed to it and that
-# switch is this gate's FIRST scoping decision.
-#
-# Payload missing its session key: the §7 fail-direction table names that exact
-# ambiguity and pins the start-side direction as open, silent — we cannot prove whose
-# dispatch this is, so we cannot refuse it as foreign. The same direction holds for a
-# key that is not SHAPED like one. Every state path this gate reads or writes is built
-# by interpolating this value — preflight-<sid>.state, roster-<sid>.state — and the
-# symlink guards below check $STATE_DIR and those exact filenames, so a key carrying a
-# path separator leaves the guarded directory entirely rather than tripping a guard
-# (Step-6 review S-4). `bionic_context` applies that rule now, for all fifteen, and
-# returns 1 on either ambiguity; this gate spells both as the same silent pass.
+# The root maps a linked worktree onto its main repository, so the probe writes where this wall reads. A missing
+# or malformed session key passes: whose dispatch it is cannot be proved.
 bionic_context 2>/dev/null || exit 0
 [ -d "$BIONIC_ROOT" ] || exit 0
 
 
-# ---------- THE ENGAGEMENT SWITCH — asked before anything else ----------
-#
-# task-engaged-session: bionic's walls are the RUN's, not the repo's, and a run is entered
-# by invoking canonical-sdlc. A session that never did is a bystander here and must not see
-# a refusal, an advisory, or a state write from this hook. `engaged_session` (lib/run.sh) is
-# true only for a REGULAR file at `.bionic/tmp/engaged-<sid>.state`; every unreadable state —
-# absent, symlink, foreign sid, `unknown` — reads as NOT engaged. Silent, exit 0: the
-# direction §7 gives every start-side ambiguity, and here it is the consent boundary itself
-# (1.3.2 close-out ruling — the arming partition IS the consent boundary).
+# A session that never engaged sees no refusal, advisory or state write from this hook.
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
-# ---------- THE WALL'S OWN DEADLINE ----------
-#
-# THE HARNESS CANCELS A HOOK AT ITS REGISTRATION'S TIMEOUT (hooks.json: 25 s) AND ADMITS THE CALL, so the wall
-# refuses first. A timer signals this shell at DP_DEADLINE_S, 3 s under the registration (the rule for every inner
-# bound: strictly under, margin named; tests/cross-gate-agreement.test.sh §L.4c reads both), and the handler denies
-# the dispatch in the wall's own shape. It is armed only for an engaged session and disarmed before the admitted row
-# is appended. Bash runs a trap between commands, so one foreground command that outlasts the registration is not
-# interrupted; a launch the host admits after cutting the wall off is on the roster already (THE RECORD, below).
-DP_DEADLINE_S=22
-DP_DEADLINE_LIVE=0
-DP_DEADLINE_PID=""
-dp_deadline_hit() {
-  [ "$DP_DEADLINE_LIVE" = 1 ] || return 0
-  DP_DEADLINE_LIVE=0
-  dispatch_refuse deny deadline "$DP_DEADLINE_S" "${ROSTER_FILE:-}"
-}
+# THE DEADLINE (lib/context.sh).
+dp_deadline_hit() { dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"; }
 DP_RECORDED=""; DP_ADMITTED=""
-# The exit trap. A recorded launch that is refused, whose exit is 0 with its deny or 2, appends its row as
-# `refused` and takes its dispatch event back. Any other exit is the host's cut, which the signal trap below makes
-# 143 (bash 3.2 hands an untrapped signal's exit trap 0), or a fault the host admits past: either leaves the
-# `launching` row for the recorder to confirm.
+# A recorded launch refused (exit 0 with its deny, or 2) appends its row as `refused` and takes its event back.
+# Any other exit is the host's cut (143: bash 3.2 hands an untrapped signal's exit trap 0) or a fault, and the
+# `launching` row stays for the recorder.
 dp_deadline_stop() {
   local rc=$?
-  [ -z "$DP_DEADLINE_PID" ] || kill "$DP_DEADLINE_PID" 2>/dev/null
+  bionic_deadline_stop
   if [ -n "$DP_RECORDED" ] && [ -z "$DP_ADMITTED" ] && { [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; }; then
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
   return 0
 }
-trap dp_deadline_hit ALRM
+bionic_deadline_arm dispatch dp_deadline_hit
 trap dp_deadline_stop EXIT
 trap 'exit 143' TERM HUP INT
-DP_DEADLINE_LIVE=1
-# The timer is a subshell with no output of its own and no stdin, so the harness has nothing to wait
-# on after the hook exits; it is a job of this shell only until `disown` drops it from the table.
-( trap 'kill "$_dp_sp" 2>/dev/null; exit 0' TERM
-  sleep "$DP_DEADLINE_S" & _dp_sp=$!
-  wait "$_dp_sp" && kill -ALRM $$ 2>/dev/null
-) >/dev/null 2>&1 </dev/null &
-DP_DEADLINE_PID=$!
-disown "$DP_DEADLINE_PID" 2>/dev/null || :
 
-# ---------- THE RUN PREDICATE (AC-7, AC-8) — now DATA, not scope ----------
-#
-# One reader for "is there a run to protect": lib/run.sh's `session_run` (which was
-# `active_run` until wave-session-bound-run made run identity per-session), true while the
-# plan THIS SESSION is bound to — or, unbound, the newest plan carrying `## SDLC State` —
-# has `current:` below 9, or 9 with no `delivered:` Step-9 line, and no `abandoned:`
-# frontmatter line. This was a hand-copied block —
-# resolve_docs_root, has_sdlc_state, a newest-.md walk and a `current:` parse — restated
-# in five hooks and held together by an agreement suite that could only prove they had
-# not drifted YET. One of them drifting was not hypothetical: a marker-less .md winning
-# the newest race disarmed this very wall repo-wide for ~15 minutes on 2026-08-15
-# (record/session-20260815-landing-supervision/t8-forensic-read.md).
-#
-# IT NO LONGER DECIDES WHETHER THIS GATE ACTS — engagement does (above). An engaged
-# session's Step 0 precedes its plan, and its walls are owed from the first dispatch, so an
-# empty PLAN skips only the arms that MEASURE against a plan. Exactly one does: the budget
-# wall, which reads `parallel-budget:` out of this file. Every other wall here — the
-# attestation, the Patrol checkpoint, the lease, the ambiguity/containment/absent-deliverable
-# trio, the roster — is plan-free and runs unchanged (AC-23).
-#
-# wave-session-bound-run S5: `active_run` (no session input, newest-plan only) is now
-# `session_run` (lib/run.sh) — the caller's OWN bound plan when one exists. A BOUND session
-# is gated on that plan alone, whatever else is open in the root (AC-1); bound to a plan
-# that has since closed is treated as having no open run at all (AC-6) — the same PLAN=""
-# arm this code already took for "no run".
-#
-# UNBOUND, THE NEWEST PLAN IS ANNOUNCED AND NEVER ACTED ON (wave-23-fixit-1810, REQ-1, D1).
-# `fallback <plan>` names somebody else's run. The advisory goes out once on this gate's
-# advisory channel — lib/run.sh's one sentence, the words every other consumer prints — and
-# the dispatch is judged with no plan, as under `none`: no budget, no step and no ledger of
-# the other run is read. One thing differs from `none`, and it is the approval checkpoint's
-# business below: a root that HAS an open run is a wave in flight, and a writer launched by
-# a session bound to none of it builds against a plan nobody approved for it, so a writer
-# is refused there with the bind instruction — never with the other plan's step.
+# The run scopes only the plan-bound arms. An unbound session's `fallback` plan is somebody else's run: it is
+# announced, never read, and a writer launched there is refused below.
 DP_UNBOUND_PLAN=""
 PLAN="$BIONIC_RUN_PLAN"
 case "$BIONIC_RUN_WORD" in
@@ -313,9 +120,6 @@ case "$BIONIC_RUN_WORD" in
     PLAN=""
     ;;
   bound-unreadable)
-    # (wave-20 T1, REQ-2, D2; AC-2.3.) Named, never "no open run", and REFUSED below as a
-    # pooled finding: approval and the budget are both read out of this plan, and a dispatch
-    # admitted against a plan nobody can read is the same fail-open the commit gate closes.
     echo "dispatch-preflight: bound plan unreadable — $PLAN" >&2
     DP_PLAN_UNREADABLE="$PLAN"
     PLAN=""
@@ -326,35 +130,11 @@ case "$BIONIC_RUN_WORD" in
 esac
 [ -n "$PLAN" ] && [ -f "$PLAN" ] || PLAN=""
 
-# ---------- this session is engaged: this IS a decision ----------
 
 STATE_FILE="$BIONIC_ROOT/.bionic/tmp/preflight-${BIONIC_SID}.state"
 
-# A symlink ANYWHERE on the attestation path is never followed — a hostile repo
-# can AIM or CLOSE this wall but must not be able to OPEN it by planting content
-# at a path it controls (design §8). The DIRECTORY levels matter as much as the
-# file: `.bionic/tmp` pointed at a tree holding a valid same-session attestation
-# (one session working across a repo and its `.worktrees/` siblings produces
-# exactly that) would otherwise admit a dispatch on an environment proof taken
-# for a different tree — and this gate deliberately parses no check detail (§4),
-# so the record's own `repo=` field never exposes the mismatch. Checklist A3
-# names this class; it was discharged for the WRITE path only. The sibling stop
-# gate refuses at all three levels (lib/stop.sh's `_sg_state_dir`); these
-# are the same three.
-#
-# Read by KEY, never by position (checklist A6) — mirrors the producer's own
-# readback. This gate parses no check detail beyond the session key: the
-# attestation's existence, keyed to THIS session, is the whole verdict
-# (§4 "The start gate").
-#
-# So the record's `version=` line is written and never read here, while the
-# observation schema's version IS enforced by its reader, which refuses loudly on
-# an unknown one. The asymmetry is deliberate, not drift (Step-6 review D5): each
-# side follows the direction §7 assigns it. A start gate that refused an
-# unrecognised attestation version would be a false block on every session after
-# a schema bump — the expensive direction here — while an unreadable observation
-# record must refuse a stop, because that side's ambiguity is what the wall is
-# for. Recorded in the spec's ownership table beside both schema rows.
+# attested -> 0 when this session's attestation is a regular file, no link on its path, keyed to this session.
+# No version= is read: refusing an unknown one would block every session after a schema change.
 attested() {
   [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "$BIONIC_ROOT/.bionic/tmp" ] \
     && [ ! -L "$STATE_FILE" ] && [ -f "$STATE_FILE" ] || return 1
@@ -363,58 +143,16 @@ attested() {
   [ -n "$sid" ] && [ "$sid" = "$BIONIC_SID" ]
 }
 
-# ================================ THE FINDINGS LIST, OPEN BEFORE THE FIRST ARM
-#
-# Every wall below this line records its fault into one pool, lib/dispatch.sh's: `dispatch_finding
-# <key> <facts>` records one fault and never exits, and `dispatch_refuse_findings`, called once
-# below the last arm and above the journal, spends it as one refusal.
-#
-# WHAT IS ABOVE IT, AND STAYS ABOVE IT. The attestation arm (the combined preflight, next
-# section) refuses where it stands, first and alone. A repo that cannot be written, or a
-# redirected state directory, makes every later disk read meaningless — the roster, the
-# plan, the transcript are all read out of the tree that arm is checking — so a
-# list that mixed its verdict with theirs would be reporting facts it had just been told
-# not to trust. Relevance, the loader, the root and the engagement switch are above it for
-# the same kind of reason and are not refusals at all.
+# == THE FINDINGS POOL
+# Every arm below records its fault with `dispatch_finding` and carries on; the attestation refuses alone.
 
-# THE UNREADABLE BOUND PLAN, the first finding (wave-20 T1, REQ-2, D2). Resolved at the run
-# predicate above, recorded here because this is where the pool starts.
 if [ -n "${DP_PLAN_UNREADABLE:-}" ]; then
   dispatch_finding plan-unreadable "$DP_PLAN_UNREADABLE"
 fi
 
-# ==================================================== THE COMBINED PREFLIGHT
-# (epic-16 wave-02, R5/AC-4; a field report §3.)
-#
-# WHAT THIS REPLACED. Every branch above used to end in `deny`, and the fix it
-# named was a command the operator ran by hand: refused, run the probe, retry,
-# dispatch. Five serialized minutes between deciding to dispatch and the agent
-# existing, paid per session and again after every /clear — which re-fires the
-# this-session demand mid-wave, when nothing about the machine has changed.
-#
-# THE ASYMMETRY THAT MAKES IT SAFE. A missing attestation is not evidence of a
-# broken environment; it is the absence of evidence either way, and the way to
-# turn an absent fact into a present one is to go and read it. That costs a second
-# and cannot go stale, which is the whole argument against carrying a claim across
-# sessions. So an absent, foreign, or unreadable attestation AUTO-RUNS the probe
-# and the dispatch proceeds on what it finds.
-#
-# BLOCKING SURVIVES IN EXACTLY ONE PLACE ON THIS PATH: the probe REFUSING. That is
-# a positive finding — no credential, an unwritable repo, an unwritable or
-# redirected state directory — and it is the finding a fleet dies of collectively.
-# Fail closed on it. The hostile-repo posture is unchanged and now enforced by the
-# producer rather than restated here: the probe refuses on a symlinked `.bionic`,
-# `.bionic/tmp`, or attestation path, so a repo can still CLOSE this wall and
-# still cannot OPEN it — the planted content is never read, before or after.
+# == THE COMBINED PREFLIGHT
+# An absent attestation is no evidence either way, so the probe runs; only its refusal blocks.
 if ! attested; then
-  # The probe next to this script, so a test drives the real producer and an
-  # installed gate finds its installed sibling. `$0` is the gate's own path on
-  # both, and it is the lane that is expected to resolve on every machine: both
-  # registration channels point at ONE tree, and a script's siblings are in it.
-  # The config-dir form is a residual second lane for an exotic invocation, and
-  # it is worth less every day — after the Step-9 legacy teardown there are no
-  # hooks under `${CLAUDE_CONFIG_DIR}/hooks/` on a plugin-only machine at all.
-  # Which is exactly why the miss below is a DENY and not a skip (critic C-2).
   PROBE_SCRIPT="${HOOK_DIR}/preflight-probe.sh"
   [ -f "$PROBE_SCRIPT" ] || PROBE_SCRIPT="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/preflight-probe.sh"
 
@@ -422,62 +160,31 @@ if ! attested; then
     dispatch_refuse exit2 attest-none "$PREFLIGHT_CMD"
   fi
 
-  # Run it AT THE PINNED ROOT and with THIS dispatch's session key, rather than
-  # letting it inherit the shell. Both are the field case read directly:
-  # the attestation that had to be redone was taken against a root derived from the
-  # working directory, and an attestation keyed to anything but the session whose
-  # dispatch this is would be one this gate then refuses to read.
   PROBE_OUT=$(cd "$BIONIC_ROOT" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$BIONIC_SID" \
                 bash "$PROBE_SCRIPT" 2>&1)
   PROBE_ST=$?
 
   if [ "$PROBE_ST" -ne 0 ] || ! attested; then
-    # The probe's own words, not a paraphrase of them: it is the component that
-    # knows WHICH check failed, and an operator handed "something went wrong" has
-    # to run it again by hand to learn anything. Indented so the quotation is
-    # visibly the probe speaking.
     dispatch_refuse exit2 attest-failed "$PROBE_OUT" "$PREFLIGHT_CMD"
   fi
 
-  # Announced, never silent. §4 bans printing CHECK DETAIL on the allow path; this
-  # is not detail, it is the gate reporting an action it took on the operator's
-  # behalf — the same class as the roster's absence warning, and the operator has
-  # to be able to see that a probe ran without being asked.
   printf 'dispatch-preflight: no this-session attestation was present; the environment check was run automatically and passed (%s)\n' \
     "$STATE_FILE" >&2
 fi
 
-# ==================================================== THE RECORD, BEFORE ANY JUDGMENT
-#
-# THE LAUNCH IS WRITTEN DOWN FIRST. Every field of the roster row is read here, from the payload and the brief,
-# before any arm judges the dispatch, and the row is appended as `status=launching` with the run's `dispatch` event
-# (lib/roster.sh `roster_dispatch_event`). The judging arms then run. An admitted launch appends the same row as
-# `intended`, the launch line every reader reads; a refusal appends it as `refused` and takes the event back (the
-# exit trap, `dp_deadline_stop`). A wall the host cuts off exits by a signal and closes nothing: the recorder,
-# handed the call's return, writes `intended` from `launching`. Neither state is live (lib/roster.sh
-# `_roster_live`), so no count, hold or open name reads them. A launch from inside an agent is recorded nowhere
-# (THE LEDGER STOPS AT DEPTH ONE, below). A roster that is a link, a row that does not build and an append that
-# fails are refused here, before anything is judged.
-# THE CALL'S FIELDS, read in one pass of `jq`, a newline or a unit separator in a value read as a space; the prompt,
-# which spans lines, is read alone. What the preamble's pass already holds is asked of it (lib/context.sh `bionic_jq`).
+# == THE RECORD, BEFORE ANY JUDGMENT
+# The row is appended as `launching` with the run's `dispatch` event before any arm judges. An admitted launch
+# appends it as `intended`, a refused one as `refused`; a wall the host cuts off leaves it to the recorder.
 IFS=$'\037' read -r DP_SUBAGENT DP_ROW_NAME _dp_model _dp_tuid <<< "$(printf '%s' "$BIONIC_INPUT" | jq -r \
   '[.tool_input.subagent_type, .tool_input.name, .tool_input.model, .tool_use_id] | map(. // "" | tostring | gsub("[\n\u001f]"; " ")) | join("\u001f")' 2>/dev/null)"
-# sanitize's answer without its three starts where it would change nothing: no control character, bar, doubled,
-# leading or trailing space, and no more bytes than the cap.
 dp_clean() {  # <value> <max chars> -> the value as sanitize stores it
   local LC_ALL=C
   case "$1" in *[[:cntrl:]\|]*|*'  '*|' '*|*' ') sanitize "$1" "$2"; return ;; esac
   [ "${#1}" -le "$2" ] || { sanitize "$1" "$2"; return; }
   printf '%s' "$1"
 }
-# THE CONTRACT IS THE BRIEF FILE THE PROMPT NAMES, WHEN IT NAMES ONE. `brief_named` reads the prompt's first
-# line for a `briefs/<name>.md` path and `brief_file_read` (lib/brief.sh) reads that file and its render mark.
-# A prompt that names a file is read no further: the file's lines are the contract, so its prose decides
-# neither the verdict nor the roster row, and a named file that cannot be read is no contract at all.
-# THE BRIEF FILE'S CHECK, the last arm, refuses a dispatch that binds a plan row and names no file. A
-# dispatch that binds none (a researcher, a test-runner, a prototype) writes its contract lines in its
-# prompt. Either text is read once, here, by the one reader `brief_contract`, and every arm below reads
-# its fields out of DP_CONTRACT.
+# The contract is the brief file the prompt's first line names, else the prompt; a named file that cannot be
+# read is no contract. Every arm reads its fields from DP_CONTRACT.
 DP_PROMPT=$(_jq '.tool_input.prompt')
 DP_BRIEF_SRC="$DP_PROMPT"
 DP_BRIEF_PATH=""; DP_BRIEF_STATE=""
@@ -492,54 +199,26 @@ else
   DP_BRIEF_STATE=unreadable
 fi
 DP_CONTRACT="$(brief_contract "$DP_BRIEF_SRC")"
-# A PROTOTYPE IS ADMITTED BEFORE APPROVAL, CONFINED (wave-38 T21; REQ-13 AC-13.2, D16). A brief whose
-# `Kind:` line is `prototype` answers a design question with a throwaway: it writes only under the docs
-# root's record/ and inside the tree its `Throwaway tree:` line names, and owns no plan row. What the wall
-# admits is decided by what the dispatch may write, not by when it runs: this arm does not ask such a
-# brief for an approval, and THE PROTOTYPE'S CONFINEMENT (below the containment wall) judges its Files:,
-# its tree and its row whether the plan is approved or not. Its kind is one of DP_PREAPPROVAL_KINDS, the
-# set `--admitted-before-approval` prints.
+# A `Kind: prototype` brief is admitted before approval and confined below.
 DP_PROTOTYPE=""
 _dp_kind="$(brief_field "$DP_CONTRACT" kind | tr '[:upper:]' '[:lower:]')"
 case " $DP_PREAPPROVAL_KINDS " in *" ${_dp_kind:-none} "*) DP_PROTOTYPE=1 ;; esac
 DP_ROW="$(brief_field "$DP_CONTRACT" row)"
-# The payload marks an agent context with its top-level `agent_id`; read once.
 DP_AGENT_ID=$(bionic_jq .agent_id)
-# is_agent_context — defined HERE, above its first caller, because bash resolves a function
-# at the call. `.agent_id` marks an agent context: the harness's own marker, present only
-# when the hook fires inside a subagent (the Bash walls' ARM C and the stop hook read the
-# same field), measured on a nested PreToolUse|Agent payload.
-# NOT `.agent_type` (wave-20 T7b; critic C4). The harness sets it "when the session uses
-# --agent or the hook fires inside a subagent", so a main session started as `claude --agent
-# <x>` carries it with no `agent_id` — and that session is the orchestrator: reading it as a
-# subagent refused its every writer dispatch and journalled none of its launches. A real
-# subagent's payload carries `agent_id` beside its `agent_type`, so nothing is lost.
+# is_agent_context: a top-level `agent_id`. Not `agent_type`, which a main session started with `--agent` has.
 is_agent_context() { [ -n "$DP_AGENT_ID" ]; }
-# The roster, schema roster-state/v1: one `#` header line, then one `<version>|key=value|...` row per state of a
-# launch, read by key (checklist A6). The version is the writer's (`ROSTER_SCHEMA_VERSION`, lib/roster.sh).
 STATE_DIR="$BIONIC_ROOT/.bionic/tmp"
 ROSTER_VERSION="$ROSTER_SCHEMA_VERSION"
 ROSTER_PREFIX="roster-"
 ROSTER_SUFFIX=".state"
 ROSTER_FILE="$STATE_DIR/${ROSTER_PREFIX}${BIONIC_SID}${ROSTER_SUFFIX}"
-# The sweeper's ledger beside it, whose ack is the one terminal state of a name (`roster_open_names`).
 ACK_LEDGER_FILE="$STATE_DIR/sweeper-${BIONIC_SID}.state"
-# ---------- the row ----------
 
 AGENT_NAME=$(dp_clean "$DP_ROW_NAME" 200)
 SUBAGENT_TYPE=$(dp_clean "$DP_SUBAGENT" 200)
 AGENT_MODEL=$(dp_clean "$_dp_model" 200)
-# THE ROSTER ROW'S MODEL CARRIES THE ROLE'S EFFORT (wave-38 T4; REQ-8 AC-8.1, A-orch-6): a call that names a
-# `model` for a role whose rendered file (agents/<role>.md, the `bionic:` prefix off) carries `effort:` is
-# journalled `<model>-<effort>`, so the test-runner on Haiku at high reads `model=haiku-high`. A type with no
-# role file keeps the model plain. Only the first frontmatter block is read, and only a plain word is taken,
-# so a role file cannot put a delimiter on the row.
-#
-# THE JOURNALED MODEL COMES FROM THE ROLE FILE (wave-39 T12; D16, REQ-8 AC-8.1/8.2): a call that names NO
-# `model` is journalled with the role file's own `model:` and `effort:` lines, `<model>-<effort>`, because
-# that file is what the dispatch actually runs on. A file with only one of the two journals the one it has
-# and never invents the other; a type with no role file, or a file with neither line, stays empty. A call
-# that names a model keeps its override exactly as above.
+# The model is journalled `<model>-<effort>`, the effort from the role file; a call naming no model takes the
+# role file's `model:` too. Only a plain word is taken from the file.
 _role="${SUBAGENT_TYPE#bionic:}"
 _rolefile=""
 case "$_role" in
@@ -566,32 +245,21 @@ if [ -n "$_rolefile" ]; then
   fi
 fi
 TOOL_USE_ID=$(dp_clean "$_dp_tuid" 200)
-# THE CONTRACT'S FIELDS, read once out of DP_CONTRACT, each bounded as the roster row stores it.
 C_DELIVERABLE=$(dp_clean "$(brief_field "$DP_CONTRACT" deliverable)" 300)
 C_DURATION=$(dp_clean "$(brief_field "$DP_CONTRACT" duration)" 80)
 C_PROGRESS=$(dp_clean "$(brief_field "$DP_CONTRACT" progress)" 300)
 C_CADENCE=$(dp_clean "$(brief_field "$DP_CONTRACT" cadence)" 80)
 C_CLAIMS=$(dp_clean "$(brief_field "$DP_CONTRACT" claims)" 300)
 C_WAIVER=$(dp_clean "$(brief_field "$DP_CONTRACT" waiver)" 300)
-# `Deliverable-waiver: none` waives nothing: the word answers the scaffold's line, it gives no reason, so the row
-# carries no waiver and a declared artifact beside it is no contradiction for the sweeper to report.
+# `none` waives nothing: it gives no reason.
 case "$(printf '%s' "$C_WAIVER" | tr '[:upper:]' '[:lower:]')" in none|none.) C_WAIVER="" ;; esac
 C_DONE=$(dp_clean "$(brief_field "$DP_CONTRACT" done)" 300)   # the Done marker; on the row only when declared
 C_FILES=$(brief_field "$DP_CONTRACT" files)
 C_SUITES=$(brief_field "$DP_CONTRACT" suites)
 C_RE_EXECUTES=$(brief_field "$DP_CONTRACT" re_executes)
-# THE RENDERED TWINS (wave-36 T6; D12, AC-6.3; C68). A template under agents-src/ is never edited alone:
-# render.sh rewrites its output and the checksum manifest from it, so a row whose Files named the template and
-# not those was refused at its stop for the files its own render wrote. The relation is render.sh's, so it is
-# read there and nowhere else: the unit table `RENDER_UNITS` (`<templates dir>|<output dir>`, split on white
-# space as render.sh's own loop splits it) and `MANIFEST_REL`. A Files entry `<templates dir>/<name>.md.tmpl`
-# whose directory IS a unit's (never a parent of it, as render.sh globs one level deep) adds
-# `<output dir>/<name>.md`, and any such entry adds the manifest. What is added is printed on the model's
-# channel with the advisories below, and recorded on the roster as the row's Files. A project with no
-# agents-src/render.sh has no units, and its Files are what the brief declared.
+# A Files entry that is a render unit's template adds its rendered output and the manifest, which the render
+# rewrites; said on the model's channel.
 dp_rendered_twins() {  # <render.sh> <files, comma-joined> <root> -> one `<template>|<output>` per twin not in files, then `|<manifest>`
-  # The unit table is read by lib/units.sh `units_render_units` (wave-36 T38; D12, AC-6.3): `unit<TAB><templates dir><TAB><output dir>`
-  # per unit, and `manifest<TAB><path>`. This function only matches the Files against it.
   units_render_units "$1" 2>/dev/null | awk -F'\t' -v files="$2" -v root="$3" '
     function norm(t) { sub(/^[[:space:]]+/, "", t); sub(/[[:space:]]+$/, "", t); if (root != "" && index(t, root "/") == 1) t = substr(t, length(root) + 2); sub(/^\.\//, "", t); return t }
     BEGIN { n = split(files, f, ","); for (i = 1; i <= n; i++) { f[i] = norm(f[i]); have[f[i]] = 1 } }
@@ -624,99 +292,43 @@ if [ -n "$C_FILES" ] && [ -f "$BIONIC_ROOT/agents-src/render.sh" ]; then
 $(dp_rendered_twins "$BIONIC_ROOT/agents-src/render.sh" "$C_FILES" "$BIONIC_ROOT")
 DP_TWINS_EOF
 fi
-# ---------- provenance (epic-16 wave-02, R1 — inference withdrawn) ----------
-#
-# The deliverable is DECLARED or it is ABSENT. The wall never guesses one from prose,
-# so there is no inferred value and no filled template to record — `source=` carries
-# exactly one non-empty value, `declared`. The field is kept because
-# hooks/session-sweeper.sh reads it to resolve a brief that both declares an artifact
-# AND waives it: it treats anything but `inferred` as declared, so `declared` and an
-# empty source read the same there, and nothing writes `inferred` any more. Withdrawing
-# inference retired the fill machinery (fill_name / slotfree_ancestor) and the
-# `inferred` / `templated` / `progress_templated` awk outputs with the guesser they
-# served (plan assumption 48, Step-6 critic N-1). A templated deliverable is not a
-# concrete path, so it reads as nothing and the absent-deliverable wall refuses it — the
-# author is told at dispatch to name it exactly.
 C_SOURCE=""
 if [ -n "$C_DELIVERABLE" ]; then
   C_SOURCE="declared"
 fi
 
-# What is ABSENT is recorded as a field of its own, so a consumer never has to
-# guess whether an empty value means "the brief did not say" or "the brief said
-# nothing". `model` is deliberately not on this list: a dispatch that names none
-# runs on its role file's model, which the row journals (T12), so warning on it
-# would fire on the ordinary case and train the reader past the real findings.
-#
-# NEITHER LIVENESS FIELD IS ON IT EITHER, for the same reason read the other way.
-# The subprocess claim is CONDITIONAL-required — declared iff the task backgrounds
-# a long command — so its absence is the ordinary case and carries no finding.
-# `cadence` is required WITH a progress path, which makes its absence a
-# conditional judgment rather than the flat fact this field records; the roster
-# reports what the brief said and leaves that reading to the watcher (P3).
+# `model` and the liveness fields are not on the list: their absence is the ordinary case.
 ABSENT=""
 add_absent() { ABSENT="${ABSENT:+$ABSENT,}$1"; }
 [ -n "$AGENT_NAME" ]    || add_absent name
 [ -n "$C_DELIVERABLE" ] || add_absent deliverable
 [ -n "$C_DURATION" ]    || add_absent duration
 [ -n "$C_PROGRESS" ]    || add_absent progress
-# ==================================================== A READER'S QUESTIONS
-# `bionic:auditor` and `bionic:critic` are dispatched for their questions, and the set goes on the row as
-# `questions=`, which execution-recorder.sh pushes the checks files of at agent start. The set is the
-# contract's: the plan verb deals a review row its questions and renders them into its brief file, so the
-# wall records them and deals nothing itself. Every other role's line is neither recorded nor pushed.
+# An auditor's or critic's questions ride the row, for execution-recorder.sh to push at start.
 DP_QUESTIONS=""
 case "$DP_SUBAGENT" in
   bionic:auditor|bionic:critic) DP_QUESTIONS="$(brief_field "$DP_CONTRACT" questions)" ;;
 esac
-# ============================================================== THE SUITE BUDGET
-# A brief declares the closed set of suites its agent may run, `Suites: <name>.test.sh[, …]` or the
-# waiver `Suites: none`; the row records it as `suites_allowed=` for the writer-side guard to hold the
-# agent to. `Files:` is the task's scope and names no suite; `Re-executes:` declares runs that are not
-# shell suites. A brief with none of the three gives the guard no budget, which is the prose two writers
-# once read as "the whole tree", so it is refused. A reader's set is its Suites: tokens or `none`: it
-# edits no tracked file, so it is never refused for naming no suite.
+# == THE SUITE BUDGET
+# `Suites:` is the set the agent may run, recorded for the Bash wall. With no Files:, Suites: or Re-executes:
+# there is no budget, refused below. A reader edits nothing, so its budget is its Suites: or `none`.
 SUITES_ALLOWED=""; SUITES_SOURCE=""
 case "$DP_SUBAGENT" in
   bionic:auditor|auditor|bionic:critic|critic) SUITES_ALLOWED="${C_SUITES:-none}"; SUITES_SOURCE=declared ;;
   *) [ -z "$C_SUITES" ] || { SUITES_ALLOWED="$C_SUITES"; SUITES_SOURCE=declared; } ;;
 esac
-# ============================================================== A DECLARED DEBT
-# A row may land red by design on one suite until one named blocker clears. The plan verb renders the
-# declaration from the run's admitted debts into the row's brief file, `Lands-red: <suite> until <token>`
-# beside `Red-evidence: <path>`, and the row records both, the pair or neither: `land` honours a red last
-# run of that suite only on a row that carries them (lib/worktree.sh).
+# `Lands-red:` and `Red-evidence:`, a pair or neither: `land` honours a red suite only on a row carrying both.
 DP_LANDS_RED="$(brief_field "$DP_CONTRACT" lands_red)"; DP_RED_EVIDENCE="$(brief_field "$DP_CONTRACT" red_evidence)"
 [ -n "$DP_LANDS_RED" ] && [ -n "$DP_RED_EVIDENCE" ] || { DP_LANDS_RED=""; DP_RED_EVIDENCE=""; }
-# The suites the row lands on (THE ROW AND THE SUITES IT LANDS ON judges them).
 DP_LANDS_ON="$(brief_field "$DP_CONTRACT" lands_on)"
 _lo_reason="$(brief_field "$DP_CONTRACT" lands_on_reason)"
 DP_BRIEF_REL=""; DP_BRIEF_SUM=""
 [ -n "$DP_PROTOTYPE" ] || [ "$DP_BRIEF_STATE" != ok ] || { DP_BRIEF_REL="$BRIEF_FILE_REL"; DP_BRIEF_SUM="$BRIEF_FILE_SUM"; }
-# THROUGH THE FILE'S OWN FILTER, like every other interpolated field (S10a, review SEC F3).
-# A plan path is a FILENAME the operator chose, so it is as untrusted as any other value on
-# this row: `sanitize` exists because the row is pipe-delimited on one line and a value
-# carrying a `|` or a newline forges a segment. This was the one field the wave added and
-# the one field that skipped it — while the parallel writer in `session-poker.sh adopt`
-# filtered the same value through `clean()`, so the asymmetry between the two writers was
-# itself the defect. 400 chars matches what `adopt` allows.
+# A plan path is a filename the operator chose, so it is sanitized like every field.
 ROSTER_PLAN=$(dp_clean "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" 400)
 [ -n "$ROSTER_PLAN" ] || ROSTER_PLAN="none"
-# EVERY FIELD NAMED, AND THE ROW ITSELF BUILT ELSEWHERE (spec AC-25). What this hook owns
-# is the VALUES — where each comes from, and the per-field cap `sanitize` applies to it.
-# What the row IS — which fields, in what order, with what separator — belongs to
-# `roster_row` (payload/scripts/lib/roster.sh), which `hooks/session-poker.sh`'s `adopt`
-# also calls, so the two writers can no longer drift apart. The empty `agent_id=` is
-# passed explicitly rather than omitted: a launch-time row has no id yet, and saying so is
-# the field's content, not its absence.
-#
-# THE FOUR INSTRUMENT FIELDS ARE ALWAYS NAMED HERE (spec AC-20; `re_executes=` added epic-23
-# wave-16, REQ-1), even when the wall above derived an empty set, for the same reason: a
-# launch row that reached this line passed the suite-allowance wall, so it HAS a budget
-# statement, and an omitted key would say the row predates the wall entirely. They are
-# optional in `roster_row` so the captured rows in tests/fixtures/roster-row.captured —
-# written before this task existed — still rebuild byte for byte; they are not optional to
-# this writer.
+# The row's shape is `roster_row`'s, which `adopt` calls too. The instrument fields are always named: an omitted
+# key would read as a row older than the suite budget.
 ROW=$(roster_row \
   status=launching \
   "session=${BIONIC_SID}" \
@@ -747,11 +359,8 @@ ROW=$(roster_row \
   ${DP_LANDS_ON:+"lands_on=${DP_LANDS_ON}"} \
   ${DP_BRIEF_REL:+"brief=${DP_BRIEF_REL}"} \
   ${DP_BRIEF_SUM:+"brief_sum=${DP_BRIEF_SUM}"}) || ROW=""
-# THE TWO CERTAIN REFUSALS ARE READ BEFORE THE RECORD, and said where they stand below: a name in flight, and a row
-# another open writer holds. Their launch is recorded nowhere, since its row and its event would stand over the live
-# launch's own.
-# DP_MINE_AWK: the awk function `mine(id)`, 1 when the dispatch name `nm` is row <id>'s. Only the
-# reader below calls it.
+# A name in flight and a row another open writer holds are read before the record, which they leave unwritten.
+# DP_MINE_AWK: `mine(id)`, 1 when the name `nm` is row <id>'s: the id or `<prefix>-<id>`, a `-r<n>` suffix off.
 DP_MINE_AWK='
     function mine(id,   b, l) {
       b = nm
@@ -760,16 +369,9 @@ DP_MINE_AWK='
       l = length(id)
       return (length(b) > l + 1 && substr(b, length(b) - l) == "-" id)
     }'
-# dp_row_reader — sets DP_ROW (the brief's `Row:`, or empty), DP_NAME_ROWS (every plan row the name
-# matches, one per line), DP_NAME_ROW (the first), DP_BOUND_ROW: the row this dispatch is bound to, and
-# DP_BOUND_REC: that row's record, `units_rows`' thirteen cells, read here once (wave-35 T7; burns debt
-# bound-row-read). The live-writer arm reads its cells off it with `units_field`, and the approval
-# arm asks the plan's reader for this row's waits; none reads the table again.
-# A name that matches more than one row, with no `Row:` to say which, binds NOTHING and is refused
-# (wave-28 T58): the launch record records no row for such a name either (session-poker NOT-RECORDED),
-# and binding the first would let the approval arm pass a second match that waits for approval.
-# A PROTOTYPE OWNS NO ROW (wave-38 T21; D16): its `Row:` is read, for THE PROTOTYPE'S CONFINEMENT to refuse,
-# and nothing binds it, neither the line nor the name.
+# dp_row_reader: sets DP_NAME_ROWS (the rows the name matches), DP_NAME_ROW (the first), DP_BOUND_ROW (`Row:`,
+# else the name's) and DP_BOUND_REC (its `units_rows` record). A name matching several rows with no `Row:`
+# binds nothing and is refused. A prototype binds none.
 dp_row_reader() {
   local rows=""
   DP_NAME_ROWS=""; DP_NAME_ROW=""; DP_NAME_AMBIG=""; DP_BOUND_REC=""
@@ -793,22 +395,7 @@ dp_row_reader() {
 dp_row_reader
 DP_INFLIGHT=""
 if [ -n "$AGENT_NAME" ] && [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ]; then
-  # ONE PREDICATE, ASKED OF ONE NAME. `roster_open_names` (payload/scripts/lib/roster.sh)
-  # answers which names this roster still holds under contract, and the budget wall asks the
-  # same function, so the two walls cannot disagree about one name.
-  #
-  # THE ACK LEDGER IS PASSED, as the budget wall passes it (ADR-034, wave-19 D1). The ack
-  # in the sweeper ledger is the ONE terminal state of a name: the Patrol writes it only
-  # when a fresh panel confirms the agent gone, and `stop-orders.sh stopped` writes it
-  # beside the stop. So a name acked LATER than its last launch is free here exactly as it
-  # is free to the budget — one question, one answer — and the predicate's time test keeps
-  # an ack older than a relaunch from freeing the live lineage behind it. The status the
-  # refusal names is the name's latest live row's: a label read off the roster, not a close.
-  #
-  # THE RESIDUAL RISK, NAMED: a hand-written ack for an agent that is still working
-  # unlocks its name, and a second dispatch under it is the collision this arm exists to
-  # prevent. That is a human act on a human's row; no reader here can tell it from a true
-  # close without a live panel, which this wall does not have.
+  # The one close predicate, acks applied, as the budget asks it.
   if /usr/bin/grep -qxF -- "$AGENT_NAME" <<< "$(roster_open_names "$ROSTER_FILE" "$ACK_LEDGER_FILE")"; then
     DP_INFLIGHT=$(/usr/bin/awk -v want="$AGENT_NAME" -v rpfx="roster-state/${ROSTER_VERSION}|" "$_LINE_FIELDS_AWK"'
       index($0, rpfx) == 1 && line_kv_of($0, "name") == want {
@@ -819,37 +406,10 @@ if [ -n "$AGENT_NAME" ] && [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ]; the
     ' "$ROSTER_FILE" 2>/dev/null) || DP_INFLIGHT="open"
   fi
 fi
-# ================== THE ROW'S LIVE WRITER KEEPS ITS TREE
-#
-# The re-mark below the journal rewrites the marker of the tree a row's earlier launch recorded, for this
-# dispatch's name. Done while that tree's writer is still running, it hands one tree to two writers, and
-# the second asks every wall under the first one's place. So, before anything is written, this arm asks
-# THIS session's roster who holds the row: the row's writer as the landing reads it (lib/line.sh
-# `line_row_writer`, the name `ready` holds a landing to) and the name the tree's marker records
-# (lib/worktree.sh `worktree_marker`). Either one open (`roster_open_names`, acks applied, the in-flight
-# arm's predicate) and not this dispatch's own name is a live writer: the dispatch is refused naming it and
-# its tree, and the marker does not move. THE TREE is the one the open writer recorded
-# (lib/worktree.sh `workspace_for_name`) when it has
-# one, else the row's tree as the run reads it (its tree event, else its `worktree` cell). Only a
-# writer is judged, and only a row-bound, named dispatch. COST: the open-name awk, once per row-bound
-# writer dispatch; the landing library loads, and git is asked for the marker, only when some other name
-# is open.
-#
-# EVERY ROSTER'S HOLD, THE SET THE FILL READS (wave-35 T28; REQ-5 AC-5.5, D14; A-orch-27). T17 drove a
-# second session's launch of a row the first session's roster held open, and a same-session second launch
-# under another name: both were admitted, because the reads above are this session's roster and the plan
-# row's cells. So the arm then asks lib/fill.sh `fill_held_ids` of the bound row: the open names of every
-# roster under .bionic/tmp, this session's included, acks applied (across sessions too), the rows of this
-# plan. A name holding the row is a live writer unless it is this dispatch's own name in this session
-# (the in-flight arm's case), and the refusal names it and its session. The tick reads the same set, so
-# a row the wall refuses is a row the tick never offered.
-#
-# ONE CLOSURE RULE WITH ADOPT (wave-36 T10; REQ-4 AC-4.4, D10). The set is closed by lib/fill.sh
-# `roster_row_open`, the rule `adopt` asks too: besides acks, a row whose session is dead and whose files
-# are sweepable is closed, so a row adopt will never offer no longer holds the dispatch. A dead session
-# whose files are still inside the poker interval holds it, and the remedy names both ways out: adopt,
-# then ack; or wait out the interval and `sweep`.
-# [WALL: tests/dispatch-preflight-4b.test.sh §REMARK, §HOLD]
+# == THE ROW'S LIVE WRITER KEEPS ITS TREE
+# The re-mark below would hand a running writer's tree to a second one. So a writer bound to a row asks who
+# holds it: its landing writer, the tree's marker, then every session's roster (`fill_roster_holds`). An open
+# holder that is not this name in this session refuses the dispatch, and the marker does not move.
 dp_tree_of() {  # <cell or path> -> the linked tree it names, absolute, or nothing
   local t="${1:-}"
   case "$t" in ''|—|-) return 0 ;; /*) ;; *) t="$BIONIC_ROOT/$t" ;; esac
@@ -875,12 +435,8 @@ dp_live_writer() {  # sets DP_BOUND_TREE (the row's tree, or empty), DP_LIVE_WRI
       return 0
     fi
   fi
-  # EVERY ROSTER'S HOLD (T28). fill.sh is loaded here as the approval arm loads it; a library that cannot
-  # be loaded leaves the reads above standing alone, as a copied hook predating it would.
   bionic_need fill.sh fill_roster_holds || return 0
-  # Every holder of the row is asked, not only the first: this dispatch's own name in this session is
-  # skipped (the in-flight arm's case), and another name may still hold the row behind it. The walk's
-  # note on an unreadable roster reaches stderr.
+  # Every holder is asked: this name in this session is skipped, and another may stand behind it.
   hold="$(fill_roster_holds "$(fill_state_dir "$PLAN")" "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row; do
             [ -n "$h_sid" ] || continue
             [ "$h_sid" = "$BIONIC_SID" ] && [ "$h_name" = "$AGENT_NAME" ] && continue
@@ -903,8 +459,7 @@ if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
     # Two launches racing here may both write the header; readers skip comment lines.
     { roster_header >> "$ROSTER_FILE"; } 2>/dev/null && chmod 600 "$ROSTER_FILE" 2>/dev/null
   fi
-  # One O_APPEND write of well under a pipe buffer, which the kernel does not interleave, so no lock. A failed
-  # append is the shell's own message, read back so the refusal can name the reason.
+  # One O_APPEND write under a pipe buffer is not interleaved, so no lock; a failure's message names the reason.
   DP_WERR=$( { printf '%s\n' "$ROW" >> "$ROSTER_FILE"; } 2>&1 ) \
     || dispatch_refuse deny roster-unwritable "$ROSTER_FILE" "${DP_WERR##*: }" "$STATE_DIR"
   DP_RECORDED=1
@@ -913,28 +468,16 @@ fi
 
 
 # ============================================================== THE WATCH WALL
-#
-# WHAT THIS ASKS THAT NOTHING ELSE DOES. Every wall above decides whether the dispatch is
-# well-formed and whether the environment it inherits is sound. This one asks whether
-# anything is WATCHING: a fleet launched with nobody waiting on it dies quiet, no notify and
-# no landing verdict read by anyone, until a human wanders back. It sits after the
-# attestation gate on purpose: a broken environment is the more urgent finding.
+# Is anything watching? A fleet nobody waits on dies quiet.
 
-# THE SCALE, AND WHETHER IT HAS A PATROL, read once from the bound plan through
-# `scale_patrol` (payload/scripts/lib/scale.sh). `DP_PATROL` is `no` for a scale with none (the task row), which
-# owes no watch, so this wall does not apply. `DP_SCALE` names the scale in the budget wall's
-# refusal. No plan, no `scale:`, or no profile: both stay empty and the wall runs.
+# A scale with no Patrol owes no watch; with no plan or profile the wall runs.
 DP_SCALE=""; DP_PATROL=""
 if [ -n "$PLAN" ] && declare -F scale_patrol >/dev/null 2>&1; then
   DP_SCALE="$(plan_frontmatter_get "$PLAN" scale 2>/dev/null)"
   DP_PATROL="$(scale_patrol "$PLAN" 2>/dev/null)" || DP_PATROL=""
 fi
 
-# THE WATCH. hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory and `watch_verdict` (lib/patrol.sh) reads it: a
-# watcher alive, or one that rested on purpose (the turn's end starts the next), admits; a record naming a dead
-# watcher, or no record once a turn has ended since the session engaged, is a fleet nobody is waiting on. A scale
-# with no Patrol owes no watch. The turn that engaged the session has no record yet,
-# since the watcher starts at a turn's end, so it is admitted and told so.
+# A live or resting watcher admits. The engaging turn has no record yet and is admitted with a note.
 if [ "$DP_PATROL" != no ]; then
   DP_ENGAGED_AT=""
   DP_MARK="$(engaged_marker_path "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || DP_MARK=""
@@ -952,62 +495,18 @@ if [ "$DP_PATROL" != no ]; then
   esac
 fi
 
-# ========================================= THE APPROVAL CHECKPOINT (epic-22 K2, AC-K2.4)
-#
-# A WRITER IS THE FIRST IRREVERSIBLE ACT OF A PLAN. Steps 0-3 produce documents the user
-# can read and reject; Step 4 produces commits on a branch, in parallel, by agents that do
-# not come back to ask. Design decision 2 of the wave-01-plugin-only interview put one
-# fact between those two worlds — the plan's `approved-by:` line, written on the user's
-# LITERAL `approved` and on nothing else — and this is the dispatch-side half of it. The
-# evidence-gate half refuses the COMMIT; this one refuses the writer that would produce it,
-# which is the half that arrives first and the only one that can stop the work being done.
-#
-# THE READ-ONLY SET PASSES; EVERY OTHER TYPE IS A WRITER (wave-20 T7, REQ-9 AC-9.1). Until
-# 1.8.7 this arm named the two bionic writer roles and let everything else through, so a
-# `fork`, a `general-purpose` or a `claude` agent — each of which can write the tree — was
-# admitted on a plan nobody had approved (triage-B D2a, driven). The class is now an
-# allow-list, asked of `role_is_readonly` (payload/scripts/lib/roster.sh): the four bionic
-# read-only roles and the harness's `Explore` and `Plan`. Researchers, test-runners, auditors
-# and critics still dispatch before approval as a matter of course — the research that
-# informs the plan is exactly that dispatch — and an empty or unknown type is a writer.
-#
-# BEFORE APPROVAL, AT EVERY STEP. This arm used to be inert below Step 4 ("the plan is still
-# being authored"). A writer launched at Step 2 builds against a plan nobody has seen exactly
-# as one at Step 4 does, and the rule the spec states is "before Step-3 approval only these
-# dispatch" (D9). So the arm reads the one fact that decides it — `approved-by:` — and
-# `current:` only to name the step in the refusal. A non-numeric `current:` is refused
-# (`NOT-RECORDED`, D2) where a launch is recorded; here approval alone decides.
-#
-# INERT WITHOUT A PLAN. An engaged session with no plan on disk has no approval to be
-# missing; the arm takes the same direction the budget ceiling's does.
-#
-# EXCEPT AN UNBOUND SESSION IN A ROOT WITH AN OPEN RUN (wave-23-fixit-1810, REQ-1, D1). Its
-# `fallback` plan is announced and never acted on, so there is no plan here to read an
-# approval out of — and a writer it launched would build in somebody else's run on
-# nobody's approval. Before approval only the read-only roles dispatch, and an unbound
-# session has approved nothing: the writer is refused with the instruction that ends the
-# state (bind, or write this session's plan), and the other run's step is never named.
-#
-# WHY IT SITS HERE, after the Patrol checkpoint: a launch this gate refuses closes its recorded row.
-# [WALL: tests/dispatch-preflight.test.sh]
-# THE STRUCTURE READER IS RETIRED (wave-30 T20; REQ-1 AC-1.6, D2). `bionic:reviewer` had no role file
-# left to be dispatched as, and no rigor deals it a question: `structure` is the critic's. A brief
-# that still names it is refused here, with the role to dispatch on the line, so a brief written
-# before 1.14.0 is told where its question went instead of being read as an unknown role.
-# `facts_owed` never deals the type, so no reader arm can answer it. It sits before the approval
-# arm, which would otherwise read the retired type as an unknown writer and report the plan as
-# unapproved first: the first finding is the one a one-fault refusal prints. Only the plugin-qualified
-# spelling is the retired role; a bare `reviewer` may be a consumer's own agent and is not judged.
+# == THE APPROVAL CHECKPOINT
+# Before `approved-by:` only the read-only set dispatches; any other type, empty or unknown, is a writer. Inert
+# without a plan. An unbound session in a root with an open run has approved nothing.
+# `bionic:reviewer` is retired and refused before the approval arm would read it as a writer; a bare `reviewer`
+# may be a project's own agent.
 case "$DP_SUBAGENT" in
   bionic:reviewer)
     dispatch_finding reviewer-retired "$DP_SUBAGENT" ;;
 esac
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
-  # THE APPROVAL AND THE STEP ARE THE FILL'S (lib/fill.sh, sourced here lazily at the one arm that reads it): the run's
-  # held place (lib/proof.sh `proof_step_held`), so the tick that FILLs a row and this wall that admits its writer never
-  # disagree about whether the plan is approved, and an approval the run's log alone holds admits. A library directory
-  # without the reader, or a place that cannot be read, REFUSES the writer by name: an approval this hook cannot read is
-  # no approval. Read-only roles never reach here. The step is read only to name it in the refusal.
+  # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
+  # is no approval.
   bionic_need fill.sh fill_plan_approved
   DP_APPROVED=""; DP_CURRENT=""
   if ! declare -F fill_plan_approved >/dev/null 2>&1; then
@@ -1031,32 +530,11 @@ if ! role_is_readonly "$DP_SUBAGENT" && [ -n "$DP_UNBOUND_PLAN" ]; then
   dispatch_finding unbound "$DP_SUBAGENT" "$(run_unbound_advisory "$DP_UNBOUND_PLAN")" "$ROLE_READONLY_SET"
 fi
 
-# ==================================== A ROW THAT READS AN APPROVAL WAITS FOR IT (wave-26 T13)
-# (REQ-6 AC-6.2; spec D3, ADR-043.)
-#
-# THE PLAN'S APPROVAL IS NOT THE ONLY ONE. A row that waits on `approval:<name>`, an approval of
-# the person's with a name of its own (the release's, a decision's), is not ready until that
-# approval stands, an act only `session-poker.sh approve` records, on the user's reply. The
-# ready set (lib/fill.sh over lib/units.sh) never offers such a row; this arm refuses the
-# dispatch that would start one anyway, whatever the role, because the thing being waited for
-# is the user's act and no role is entitled to stand in for it.
-#
-# WHICH ROW A DISPATCH IS: ONE ANSWER, asked here once (wave-28 T55). The brief's `Row:` when it
-# carries one (T7), else the row the Agent call's NAME matches, by the rule `fill_row_launched` uses —
-# the id itself or the id behind a `<prefix>-`, with the `-r<n>` re-run suffix taken off. This arm,
-# and T7's Lands-on arm read `DP_BOUND_ROW`; none reads the name
-# again. A name that is no row's id and a brief with no `Row:` bind nothing, and nothing is judged.
-# A name that matches MORE than one row, with no `Row:`, binds nothing either and is refused, naming the
-# rows it matched but no remedy row (wave-28 T58; the reader below carries the rule).
-# `approval:plan` is the arm above.
+# == A ROW THAT READS AN APPROVAL WAITS FOR IT
+# A row waiting on `approval:<name>` is refused, whatever the role, until the person's approval stands.
 [ -z "${DP_NAME_AMBIG_SAY:-}" ] || dispatch_finding name-ambiguous "$DP_ROW_NAME" "$DP_NAME_ROWS" "$PLAN"
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
-  # WHICH APPROVALS A ROW WAITS FOR IS THE SCHEDULER'S ANSWER (lib/units.sh `units_approval_names`), asked for this row
-  # alone. It takes the row's waits from the plan's one reader (lib/plan-read.sh `plan_read_waits`): a name in the reads
-  # cell at 14 or in the deps cell at 15, `live:` or not, and the release an integrate row is given while a release row
-  # stands. It names them only for an open row, so this arm asks for no approval the approve verb cannot record, and no
-  # cell is split here. A failure of that answer refuses by name and never falls back to a cell: waits this hook could
-  # not read are not known to be none.
+  # Waits that could not be read are not known to be none: refused.
   DP_APPROVAL_WAITS=""; DP_AW_NAMES=""; DP_AW_RC=2
   if declare -F units_approval_names >/dev/null 2>&1; then
     DP_AW_RC=0; DP_AW_NAMES="$(units_approval_names "$PLAN" "$DP_BOUND_ROW" </dev/null)" || DP_AW_RC=$?
@@ -1067,11 +545,7 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
     DP_APPROVAL_WAITS=$(printf '%s\n' "$DP_AW_NAMES" | awk -v id="$DP_BOUND_ROW" '$0 != "" && $0 != "plan" { print id "\t" $0 }')
   fi
   if [ -n "$DP_APPROVAL_WAITS" ]; then
-    # WHETHER EACH APPROVAL STANDS IS THE READER'S ANSWER (lib/proof.sh `proof_approved`), the question the
-    # release asks of its own approval, never this plan's lines parsed here: an approval the run's log alone
-    # holds admits, and one recorded as the plan's line is read through the translation of that line. The
-    # answer is taken with its exit; a fold that fails, or a library without the question, refuses by name
-    # and never falls back to the text.
+    # Taken with its exit; a reader that fails refuses and never falls back to the plan's text.
     bionic_need proof.sh proof_approved
     while IFS=$'\t' read -r DP_AW_ID DP_AW_NAME; do
       [ -n "$DP_AW_NAME" ] || continue
@@ -1085,9 +559,6 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
         continue
       fi
       dispatch_finding approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
-      # THE PERSON OWES IT: the refusal opens `approve:<name>` on the person's ledger, the key the approve
-      # verb closes, carrying the line printed for it. Idempotent per key, so a refused dispatch on the same
-      # approval again opens nothing new.
       if declare -F owed_open >/dev/null 2>&1; then
         OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
           "${DISPATCH_FACT} (${DISPATCH_FIX})" >/dev/null 2>&1 || :
@@ -1098,184 +569,45 @@ DP_AW
   fi
 fi
 
-# ======================================= ONE LEVEL OF DELEGATION (wave-20 T7, AC-9.4)
-# (spec D9 and its Writer-origin invariant; design ledger Δ11 as amended by Δ12.)
-#
-# ONLY THE ORCHESTRATOR DISPATCHES WRITERS. A dispatch made from inside a subagent — a
-# payload carrying a top-level `agent_id` (t1-probe-report §3): `is_agent_context` below —
-# may launch a read-only role and nothing else. The read-only roles' own files disallow the Agent tool (agents-src), so the
-# longest chain there is is orchestrator → writer → read-only helper: every writer is
-# rostered, contracted and dispatched by the orchestrator. Before Δ12 nothing bounded the
-# depth, and the consumer wave that reported it ran orchestrator → implementor → fork →
-# dispatch, with the nested rows accreting onto the orchestrator's roster.
-#
-# [WALL: tests/dispatch-preflight.test.sh]
+# == ONE LEVEL OF DELEGATION
+# Only the orchestrator dispatches writers; from inside an agent, only a read-only role.
 if is_agent_context && ! role_is_readonly "$DP_SUBAGENT"; then
   dispatch_finding nested-writer "$DP_SUBAGENT" "$DP_AGENT_ID" "" "$(bionic_jq .agent_type)" \
     "$ROLE_READONLY_SET"
 fi
 
-# ============================================ THE LEASE WALL AND THE BUDGET WALL
-# (spec AC-14 and AC-26; plan task WALLS; assumptions WALLS/2, WALLS/3, WALLS/4, WALLS/6.)
-#
-# TWO REFUSALS BELOW THE LEDGER'S HEADER, and the section comment above is written for
-# the append rather than for these: both sit here because both read the roster path or
-# refuse before the row is written, and neither is a journalling failure. Everything
-# from `warn()` down is still the fail-open ledger that comment describes.
-#
-# An agent context passes both — `is_agent_context`, defined at the delegation arm above,
-# where its two spellings are listed. A writer dispatched INTO a tree works there by
-# construction, and its own read-only helpers are launched from there.
+# == THE LEASE WALL AND THE BUDGET WALL
+# An agent context passes both: a writer works in its tree.
 
-# ---------- the lease wall: an orchestrator dispatching from a writer's tree ----------
-#
-# A spawned worktree is LEASED to the writer it was spawned for (design ledger C1). The
-# roster this dispatch would be journalled to hangs off the MAIN checkout — project_root
-# maps a linked worktree back onto its main repository, which is the whole reason the
-# attestation and the ledger land in one address space — so a main-thread dispatch made
-# from inside a tree is ledgered in one place by an author working in another, and the
-# tree's own lease has no row that accounts for the orchestrator sitting in it.
-#
-# THE TEST FOR "LINKED WORKTREE" IS lib/root.sh's `git_tree_lease`, which the plan write's
-# lease wall asks too: a linked worktree's `.git` is a FILE pointing into the shared
-# repository, the main checkout's is a directory. One spelling of that distinction, not two.
-#
-# AMBIGUITY PASSES, per §7. If the tree's main repository cannot be resolved, or the
-# project root is the tree itself (a tree carrying its own `.bionic` is its own project,
-# not a lease of this one), this wall has no main checkout to name and says nothing.
+# The roster hangs off the main checkout, so a main-thread dispatch from inside a leased tree is refused. A tree
+# that is its own project, or whose main repository cannot be resolved, passes.
 if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
 fi
 
-# ---------- the budget wall: a person's cap on writers ----------
-#
-# A CAP IS A PERSON'S WORD (wave-28 T9; D15, REQ-2 AC-2.9/AC-2.10). The plan's frontmatter may
-# carry `parallel-budget: writers=N … source=…`, and this wall obeys its `writers=` only when a
-# person wrote it: `budget_cap` (payload/scripts/lib/run.sh) answers from a line whose
-# `source=` is `user` (the hand cap verb's) or `override`, and nothing otherwise. A probe's
-# number caps nothing — the width is the gate's, asked by the run as it goes — so a plan with
-# no line, a 1.12.0 plan carrying `source=probe`, and a line with no `source=` all dispatch
-# with no ceiling here, and nothing is said about it: no plan owes the line.
-#
-# THE LEADING FRONTMATTER BLOCK ONLY. A `parallel-budget:` inside the plan body is prose
-# — a plan quoting the header in a task description — and a wall that read it would take a
-# quotation for configuration (`plan_budget_line`, which `budget_cap` reads through).
-#
-# THE ONE PLAN-BOUND ARM OF THIS GATE (task-engaged-session, AC-23). The cap is a property of
-# the run, declared in its plan, so an engaged session with no plan on disk yet has no cap to
-# be over and this wall stays silent — while every plan-free wall above and below it fires.
-#
-# NO WORKTREES CEILING (wave-28 T9; D15). It refused at `live trees + 1 > worktrees=`, a figure
-# the probe derived from free disk at Step 0. What it stood for is checked where a tree is
-# made: `spawn-worktree.sh create` refuses when the project's volume has less free than the
-# largest tree already there.
+# A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`). No plan, no cap.
 PARALLEL_BUDGET=""
 [ -n "$PLAN" ] && PARALLEL_BUDGET="$(plan_budget_line "$PLAN")"
-# THE CAP IS `fill_cap`'S (lib/fill.sh), the one reader the tick's FILL and the stop wall ask too: a person's
-# line when one was written, else the plan's scale row writers cell (the task row's is 3; wave and epic are
-# `uncapped` and cap nothing). A library without fill.sh keeps the person's line alone.
 bionic_need fill.sh fill_cap
 DP_BUDGET_WRITERS=""
 if [ -n "$PLAN" ]; then
   if declare -F fill_cap >/dev/null 2>&1; then DP_BUDGET_WRITERS="$(fill_cap "$PLAN")"
   else DP_BUDGET_WRITERS="$(budget_cap "$PLAN")"; DP_BUDGET_WRITERS="${DP_BUDGET_WRITERS#writers=}"; fi
 fi
-# WHOSE WORD THE CAP IS, for the refusal's sentence only: a person's line, or the scale's own cell.
 DP_BUDGET_SOURCE=person
 [ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
 
 if [ -n "$DP_BUDGET_WRITERS" ]; then
 
-  # OPEN ROWS, in one pass over the roster (spec AC-7).
-  #
-  # "Open" no longer asks the roster whether a row was ever closed — it asks THIS
-  # TURN'S ListAgents answer whether the row's agent is STILL WORKING. A dispatch row
-  # starts life `status=intended` and never transitions on this file (D0: nothing
-  # here owns a liveness fact, so nothing here writes one); `live_row_open` is one
-  # question asked of the one reader of the harness's own recorded answer
-  # (payload/scripts/lib/agents.sh). `landing-swept/v1` is NOT consulted any more — a
-  # row can go un-swept forever and still close the moment its agent stops working.
-  #
-  # PRESENCE IS NOT THE PREDICATE, AND NEITHER IS THE WORD `running` (spec R2, AC-27;
-  # S19). R2 names two ways an agent goes — "delivered and stopped, or finished and never
-  # stopped" — and the harness KEEPS LISTING the second kind, with status `idle`, because
-  # it stays addressable: a SendMessage would resume it. A budget that counted on presence
-  # would hold a writer slot for an agent that finished an hour ago until somebody
-  # remembered to stop it, which is the stuck-slot defect this wall was built to end.
-  #
-  # The rule is OPEN UNLESS THE HARNESS SAID `idle`, and it lives in `live_row_open`
-  # (payload/scripts/lib/agents.sh) rather than here, because the Patrol tick asks the same
-  # question and two spellings of it are two answers. That function's header says why the
-  # rule is an inversion and what it rests on; this comment does not repeat it.
-  #
-  # THE STOP GUARD DELIBERATELY DOES NOT FOLLOW THIS. It resolves on PRESENCE
-  # (`live_agents_has`), because an idle agent is exactly the one a stop is for. Both
-  # questions are answered from ONE parse of ONE recorded answer, so the two can never
-  # disagree about who is listed — only about what the status means, which is the whole
-  # point of asking two questions (tests/cross-gate-agreement.test.sh §LA.5).
-  #
-  # NO SUITE IS COUNTED HERE (wave-26 T8; D8, REQ-6 AC-6.3). This pass used to count a
-  # second number beside the open rows, the rows holding a suite (a declared subprocess
-  # claim, or a test-runner), for a ceiling that refused the next dispatch at
-  # `claimed + 1 > suites`. That booked a suite for an agent's whole life whether it ran one
-  # or not, and refused a read-only agent that would run nothing. A suite run now books a
-  # machine-wide place as it starts (payload/scripts/lib/slots.sh, through the Bash wall's
-  # shim), so hand-out asks nothing about suites. The row's `claims=` field stays: the
-  # Patrol tick reads it to name the youngest suite-running writer under memory pressure.
-  #
-  # AMBIGUOUS COUNTS AS OPEN (the name present more than once) — folded into the
-  # predicate's own exit 0, so this function never sees it as a separate case. The safe
-  # direction is to spend a slot on a name that MIGHT still be working rather than hand
-  # out budget on a reading the reader itself could not resolve (rule
-  # fail-closed-constants). It is the same direction the unknown-status arm takes, for
-  # the same reason: an UNRESOLVABLE row and an UNRECOGNISED status are both readings
-  # nobody has taken, while an `idle` row is a reading the harness made and this wall
-  # believes.
-  #
-  # ON A STALE OR MISSING ANSWER (exit 3/4) THIS FUNCTION STILL ANSWERS (D1, wave-12).
-  # It used to refuse to — printing `<state> <age>` and returning 3/4, which the caller
-  # turned into a whole-dispatch refusal naming a ListAgents call as the repair. That made
-  # a chore a PRECONDITION of a judgement, and it is struck: no hook requires the model to
-  # perform an act before it will judge one (spec P-A). The fallback is the roster itself,
-  # which this wall already owns and already reads. So the answer is ALWAYS `<open>`
-  # and the exit is ALWAYS 0; a dispatch is judged against a count that may be
-  # generous, never deferred.
-  #
-  # AND ON THAT DARK PATH THE ROSTER ANSWERS WITH EVERYTHING IT KNOWS (wave-14 D7, REQ-3).
-  # Wave-12 counted every remaining deduped `status=intended` row OPEN, full stop — which on
-  # a wave of nine tasks held nine writer slots for the rest of the session, because a row
-  # that LANDED still reads `status=intended` (nothing ever transitions it). The roster
-  # carries the closing fact beside the row: the ack, taken after the row's launch, that the
-  # Patrol or the orchestrator journals once the agent is gone. It is read through
-  # `roster_open_names` (the one close predicate, above), once, AFTER the loop, and only for
-  # the rows the panel could not speak for — the generous direction is kept for every row the
-  # predicate still calls open, which is what keeps this fail-closed. A landing marker closes
-  # nothing here since epic-23 wave-20 T2 (D10): it did until then, and no other reader
-  # agreed.
-  #
-  # NEVER WHILE THE PANEL IS FRESH (AC-3.3, AC-3.4). A fresh answer is the truth about who is
-  # working, and a marker is a claim about who FINISHED — where both can speak, the panel
-  # decides, and the fresh branch below is delimited so that a marker read can never be added
-  # inside it unnoticed (tests/dispatch-preflight.test.sh's narrowed token pin).
-  #
-  # THE READER IS NOT DEMOTED, only made optional. A FRESH answer still decides every row
-  # it can speak to — an `idle` row still closes, an absent row still closes — and the
-  # Patrol tick still consumes the same reader unchanged. Only the case where there is
-  # nothing to read has stopped being an error.
+  # A deduped `intended` row is open unless this turn's ListAgents answer says its agent is idle or gone. With
+  # no fresh answer the row stays open and an ack after its launch closes it. Only writers are counted.
   budget_roster_counts() {  # <roster file> <transcript> -> "<open>", then the open names (exit 0)
     local f="$1" transcript="$2" nm names open=0 primed="" notfresh=""
     local la_out la_rc row_dark dark="" still_open settled settle_rc open_names=""
     local -a open_list=() dark_list=()
     if [ ! -f "$f" ] || [ -L "$f" ]; then printf '0'; return 0; fi
 
-    # THE ROSTER IS READ ONCE (epic-23 wave-32 T4; REQ-3, D3). One awk takes every
-    # `status=intended` row's name and keeps each name's first row only, in roster order. The
-    # name is what follows the first `|name=` up to the next `|`: the first field that begins
-    # `name=`, as the tr|sed|head this replaced took it per row, found by search rather than a
-    # second split on the pipe (this hook keeps one, dispatch-preflight-3 §S32 32j). That per-row
-    # pipeline and the dedupe string it searched were 6,000 forks and a quadratic scan on
-    # §budget-markers-pipe's roster. The redirect is the shell's, so an unreadable roster fails
-    # the way the loop's own `< "$f"` used to: no names, and the bare count below.
+    # Each name's first `status=intended` row, in roster order.
     names=$(/usr/bin/awk -v pfx="roster-state/${ROSTER_VERSION}|status=intended|" '
       index($0, pfx) != 1 { next }
       {
@@ -1286,50 +618,23 @@ if [ -n "$DP_BUDGET_WRITERS" ]; then
     while IFS= read -r nm; do
       [ -n "$nm" ] || continue
 
-      # ONCE THE ANSWER IS UNREADABLE, STOP ASKING. Freshness is a property of the
-      # TRANSCRIPT, so a reader that said STALE or NONE for one row will say it for every
-      # row after it. Asking again would re-pay the reader's miss per row and could not
-      # change a verdict. From here the roster is the answer: each remaining row counts
-      # OPEN (`la_rc=0` below), which is what "the count of open rows IS the live-agent
-      # count" means when there is no live answer to consult.
+      # Once one row reads stale or none, every later row counts open unasked.
       row_dark=""
       if [ -n "$notfresh" ]; then
         la_rc=0
         row_dark=1
       else
-        # ---- BEGIN fresh-panel branch — the panel decides, and no closing marker is read
-        # here (wave-14 AC-3.4, narrowing wave-12 AC-7) ----
-        # PRIME THE READER'S PER-PROCESS PARSE, ONCE, IN THIS SHELL (Step-6 review P-1).
-        # `live_agents` memoizes its parse in shell variables keyed on the transcript's path,
-        # size and mtime — but the per-row call below runs inside a command substitution, and
-        # a subshell INHERITS its parent's variables while its own writes die with it. So the
-        # first row would warm a cache nobody sees and every row would pay a full parse: two
-        # whole-file jq passes and nine spawns, 1.22 s for twelve rows on a 4.1 MB transcript.
-        # One call here, in the shell the loop actually runs in, warms it for every subshell
-        # that follows. It is done lazily rather than before the loop so a roster with no
-        # `status=intended` row still reads the transcript zero times. Its own answer is
-        # discarded: this line is a cache fill, and the row's verdict is the predicate's.
+        # ---- BEGIN fresh-panel branch: no closing marker is read here ----
+        # Warms the reader's cache in this shell: the per-row call runs in a subshell, whose writes die with it.
         if [ -z "$primed" ]; then
           primed=1
           live_agents "$transcript" >/dev/null 2>&1 || :
         fi
 
-        # THE PREDICATE IS NOT SPELLED HERE. It is `alive_agent` (payload/scripts/lib/alive.sh):
-        # the row's session alive, which this session is to itself, and `live_row_open`
-        # (payload/scripts/lib/agents.sh), whose header says why that rule is an inversion.
-        #
-        # The reader's own stderr passes through here unchanged — one line,
-        # `live-agents: <state> age=<n|none>` — captured rather than left to leak so the
-        # STALE/NONE case below can hand its pieces to the caller verbatim. The predicate
-        # prints nothing on stdout, so this capture is that line and nothing else.
+        # Its stderr names a ListAgents call as the repair, which is no one's job, so it is dropped.
         la_rc=0
         la_out=$( { alive_agent "$BIONIC_SID" "$transcript" "$nm"; } 2>&1 ) || la_rc=$?
-        # STALE (3) AND NONE (4) BECOME OPEN, not a refusal. The reader's own stderr line
-        # stays captured in `la_out` and discarded: it named a ListAgents call as the
-        # repair, which is no longer anybody's job, and letting it out would put the
-        # retired chore back in front of the operator by another route.
-        # A reader that could not run at all (127: a library directory older than alive.sh) is
-        # read the same way: the row stays open, never freed on an answer nobody gave.
+        # Stale (3), none (4) or no reader (127): the row stays open.
         case "$la_rc" in
           3|4|127) notfresh=1; la_rc=0; row_dark=1 ;;
         esac
@@ -1337,15 +642,7 @@ if [ -n "$DP_BUDGET_WRITERS" ]; then
       fi
       case "$la_rc" in
         0)
-          # THE ROW'S ROLE DECIDES WHAT IT COSTS (wave-24 T10, D11). Its NAME joins the open
-          # list, and `budget_open_writers` (payload/scripts/lib/roster.sh) turns that list into
-          # the writer count after the dark rows are settled, so a read-only row holds no
-          # writer slot and the Patrol's tick, which calls the same function, reads the same
-          # number.
           open_list[${#open_list[@]}]="$nm"
-          # COUNTED BY THE FALLBACK, NOT BY A READING. The row goes on the dark list, and the
-          # block below asks the roster whether it has since closed. A row the panel spoke for
-          # never lands here, which is what makes that question unreachable on the fresh path.
           [ -n "$row_dark" ] && dark_list[${#dark_list[@]}]="$nm"
           ;;
         1) : ;;
@@ -1353,26 +650,12 @@ if [ -n "$DP_BUDGET_WRITERS" ]; then
     done <<NAMES
 $names
 NAMES
-    # THE TWO LISTS ARE JOINED ONCE, HERE (wave-32 T4). Appending to a string per row re-copies
-    # the whole string each time under bash 3.2: 5.4 s of a 6,000-row call, against 0.6 s for
-    # these arrays. The join prints the bytes the appends did, one name and one newline each.
+    # Joined once: appending per row is quadratic under bash 3.2.
     [ "${#open_list[@]}" -eq 0 ] || printf -v open_names "%s\n" "${open_list[@]}"
     [ "${#dark_list[@]}" -eq 0 ] || printf -v dark "%s\n" "${dark_list[@]}"
 
-    # THE DARK ROWS, SETTLED IN ONE PASS (wave-14 REQ-3, D7). One read of the roster and one
-    # of the ack ledger, for every dark row at once — never per row, and never at all on a
-    # turn where the panel answered for every row. A landed row gives its writer slot back.
-    #
-    # ONE AWK, NO PIPE, NO FORK PER NAME (wave-32 T4). A dark name the predicate no longer
-    # calls open is closed, and a closed name leaves the open list, kept in its order. The
-    # three lists reach awk through its environment, as `budget_open_writers` hands it names:
-    # `-v` would rewrite a backslash in a name. Array membership is exact string equality,
-    # which is what `grep -qxF` asked per name — and with no producer there is no SIGPIPE for
-    # `pipefail` to promote (correctness review F8, §budget-markers-pipe). Exit 3 means
-    # nothing closed and the list stands as it is; so does an awk that could not run, which
-    # leaves every dark row open, the fail-closed direction. A list that lost a name comes
-    # back through `$(…)` without its last newline, which is the byte the per-name
-    # `grep -v` it replaces printed.
+    # A dark name no longer open is closed. The lists reach awk through its environment, since `-v` rewrites a
+    # backslash. Exit 3, nothing closed, or an awk that failed leaves the list as it is.
     if [ -n "$dark" ]; then
       still_open=$(roster_open_names "$f" "$ACK_LEDGER_FILE")
       settle_rc=0
@@ -1389,16 +672,10 @@ NAMES
     fi
 
     open=$(printf '%s\n' "$open_names" | budget_open_writers "$f")
-    # THE NAMES RIDE BELOW THE COUNTS (wave-24 T13, D10), one per line, so the writer-budget
-    # refusal can list the rows it counted without a second reading of the roster.
     printf '%s\n%s' "$open" "$open_names"
   }
 
-  # budget_writer_names <roster file> <open names> -> the open WRITER rows, one name a line. The same
-  # `budget_open_writers` that produced the count asks each name alone, so the rows the refusal lists
-  # are the rows counted and a read-only row is never one of them. Run on the refusal path only. The ack
-  # command each row is printed with is never run here: this gate executes the sweeper on no path. Its
-  # path is passed as ONE shell word, so a plugin root with a space pastes whole.
+  # budget_writer_names <roster> <open names> -> the open writer rows, one a line; refusal path only.
   DP_ACK_SCRIPT="$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")"
   budget_writer_names() {
     local f="$1" nm
@@ -1411,50 +688,25 @@ $2
 WRITERNAMES
   }
 
-  # THE TRANSCRIPT (spec AC-7, AC-8): the payload's own `transcript_path`, the same
-  # field every other liveness reader in this wave keys off (context-spend.sh,
-  # execution-recorder.sh, patrol-duties-gate.sh, stop.sh).
   BUDGET_TRANSCRIPT=$(bionic_jq .transcript_path)
 
-  # NO ARM BETWEEN THE COUNT AND THE CEILINGS (D1, wave-12; Chris 2026-09-13 "I don't
-  # want this to happen to begin with"). There used to be one here: a STALE or absent
-  # ListAgents answer refused the whole dispatch, telling the orchestrator to call the
-  # tool and come back — and telling a dispatched agent, which holds no such tool, to ask
-  # the orchestrator instead. Both halves are gone. `budget_roster_counts` now always
-  # answers `<open>`, falling back to the roster's own open rows when there is
-  # no answer to read, so the ceilings below are the only thing left between a
-  # brief and its dispatch.
   BUDGET_COUNTS=$(budget_roster_counts "$ROSTER_FILE" "$BUDGET_TRANSCRIPT")
   BUDGET_OPEN_NAMES=""
   case "$BUDGET_COUNTS" in *$'\n'*) BUDGET_OPEN_NAMES="${BUDGET_COUNTS#*$'\n'}" ;; esac
   BUDGET_COUNTS="${BUDGET_COUNTS%%$'\n'*}"
   BUDGET_OPEN="$BUDGET_COUNTS"
   B_WRITERS="$DP_BUDGET_WRITERS"
-  # A READ-ONLY DISPATCH ASKS FOR NO WRITER SLOT (wave-24 T10, D11): the +1 is a writer's.
   BUDGET_ASK=1
   role_is_readonly "$DP_SUBAGENT" && BUDGET_ASK=0
   [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$B_WRITERS" ] && dispatch_finding budget "$B_WRITERS" "$BUDGET_OPEN" \
     "$(( BUDGET_OPEN + BUDGET_ASK ))" "$(budget_writer_names "$ROSTER_FILE" "$BUDGET_OPEN_NAMES")" "$DP_ACK_SCRIPT" \
     "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" "$HOOK_DIR"
 
-  # NO SUITES ARM (wave-26 T8; D8, REQ-6 AC-6.3). It refused a dispatch at
-  # `claimed + 1 > suites`: a suite booked for every claiming agent's whole life, and one more
-  # for every dispatch, read-only included. A suite run books its own machine-wide place as it
-  # starts now (payload/scripts/lib/slots.sh), so hand-out counts no suites.
 fi
 
 warn() { printf 'dispatch-preflight: WARN %s\n' "$1" >&2; }
 
-# ---------- D-5 pruning ----------
-#
-# A session is live by lib/alive.sh's one rule: its process is running with the start its
-# record names. A transcript outlives its session, so its presence says nothing. A cleared
-# conversation's predecessor stays live while its process is, through the record `alive_note`
-# writes below while this session's id is current, so the roster of agents it dispatched is
-# never pruned out from under them. A LIVE foreign session's roster is never touched — that
-# concurrency is the point of D-5 — and a dead session's is reclaimed so a stale fleet cannot
-# answer as "ours" (the bb20f616 class). With the rule unreadable here nothing is pruned.
-# There is no legacy single-slot file to prune: this artifact is per-session from birth.
+# prune_stale_rosters: removes every other dead session's roster, so a stale fleet cannot answer as this one's.
 prune_stale_rosters() {
   local f base sid
   declare -F alive_session >/dev/null 2>&1 || return 0
@@ -1469,139 +721,20 @@ prune_stale_rosters() {
 }
 
 
-# ======================================================= THE NAME-IN-FLIGHT ARM
-# (T22, A-orch-33; AC-4.4's prevention half. Chris, first principles: the roster is the
-# identity register.)
-#
-# ONE NAME, ONE AGENT, PER SESSION. Everything downstream keys on the name: the stop gate
-# resolves one, `session-poker.sh adopt` prints one as the message address, the landing
-# sweep folds the roster to the latest row per name. A second dispatch under a name this
-# session already handed out puts two agents behind one row and one address — which is how
-# the stop gate came to carry an ambiguity arm, and how a SendMessage reaches the wrong
-# process. The cure is the door, not the downstream: refuse here, and none of them ever
-# has to choose.
-#
-# OPEN IS A ROSTER READING, AND ONLY A ROSTER READING (ADR-024, P-A/P-B). `intended`,
-# `confirmed` and `identified` are the three live states a dispatch passes through; a name
-# is FREE again once an ack taken after its latest launch closes it — `roster_open_names`,
-# the one close predicate the budget wall, the sweeper, the stop wall and the poker's
-# `adopt_fold` ask (epic-23 wave-20 T2, D10). A `landing-swept/v1|…|state=MET` marker freed a
-# name here until then and nowhere else; it frees nothing now. No transcript is read, no live
-# set is consulted, and nothing is asked of the model: the fix names a free name rather than
-# a chore.
-#
-# THE SCOPE IS THIS SESSION. Another session's roster reserves nothing here — names are
-# unique per session because the roster is per session, which is the scope every other
-# reader in the fleet already uses, and a predecessor's finished names must be reusable or a
-# long-lived project runs out of them.
-#
-# PLACED ABOVE THE BRIEF ARMS so a brief the gate is about to refuse for its name is judged no further.
-#
-# AN UNNAMED DISPATCH IS NOT JUDGED HERE. There is no name to be in flight, and the async
-# dispatches that carry none are exactly the ones nothing addresses by name.
-# THE NAME IN FLIGHT, read before the record (above).
+# == THE NAME-IN-FLIGHT ARM
+# One name, one agent, per session: everything downstream keys on the name.
 [ -z "$DP_INFLIGHT" ] || dispatch_finding in-flight "$AGENT_NAME" "$DP_INFLIGHT"
 
 
-# ============================================ THE POOL IS SPENT BELOW (D3, principle P-A)
-#
-# THE INCIDENT, AND THE HALF OF IT WAVE-12 DID NOT FIX. Six dispatch attempts to spawn one
-# researcher (2026-09-13). Wave-12 T2 pooled the five BRIEF-SHAPE arms and left every STATE
-# arm refusing where it stood, on the argument that a broken environment and a typo in a
-# label do not belong in one list. The measurement says otherwise: the six refusals Chris
-# counted were the watch wall, then the budget, then the suite allowance — three DIFFERENT
-# arms, one fault per attempt, each of them a fact the gate had already read off disk before
-# it refused for the one above. The split was drawn in the right place for the wrong
-# quantity. What makes two faults reportable together is not that they live in one artifact;
-# it is that reading one did not depend on the other being clean (wave-14 REQ-8, D3).
-#
-# SO EVERYTHING BELOW THE ATTESTATION POOLS. The watch wall, the approval checkpoint, the
-# lease wall, the budget, the name-in-flight arm and the five brief-shape arms
-# all call `dispatch_finding` and carry on. Principle P-A reads the same way
-# at a wall as at a precondition: where the machine already has the facts, the machine
-# reports them; asking the model to rediscover them one round trip at a time is a chore on
-# the normal path.
-#
-# THE ONE ARM THAT STAYS FIRST AND ALONE is the attestation (the combined preflight, far
-# above). Its subject is the tree every other arm reads out of — the roster, the
-# plan, the transcript — so a list that set its verdict beside theirs would be reporting
-# facts it had just been told not to trust. That is a dependency, not a category.
-#
-#
-# ONE FINDING RENDERS AS ONE REFUSAL in its arm's own words — the fact, the fix and the
-# detail it already wrote — on `deny`, the same wire as several (wave-19 T4, REQ-7, D8).
-#
-# SEVERAL FINDINGS KEEP THE FIRST ARM'S USER LINE and put one line per remaining fault and a
-# pointer in `detail`, and that split is forced rather
-# than chosen. AC-E1.3 gives the line one fact (100 columns) and one fix (six words, 40
-# columns), and the widest arm here already spends 99 of the 100 — so a line that also
-# carried a count, or named the other faults, would be REFUSED BY THE RENDERER as
-# malformed. Between a line that says "this brief has 3 faults" and one that names a fault
-# an author can act on, the second is worth more.
-#
-# AND THE LIST GOES OUT ON `deny`, WHICH IS THE HALF T2 COULD NOT REACH (its finding
-# A-T2.2; ruling A-orch-10, 2026-09-13). On `exit2` there is ONE wire: `refuse`'s channel
-# table ships it `detail_to_user=no` under ruling D-1, and what the user stream carries is
-# what the model's synthetic tool_result carries — so a collected list emitted there was
-# read by nobody, and the six-attempt loop went on running behind a better-built wall.
-# `deny` is the same table's row 2: a PreToolUse verdict whose `permissionDecisionReason`
-# reaches the model VERBATIM (`model_only=yes`) while the user stream stays the one line.
-# The model reads every fault; the reader is still interrupted by a sentence with a
-# pointer; neither half is a knob somebody has to know to set.
-#
-# ONE FINDING TAKES `deny` TOO, and the wire is chosen by AUDIENCE, never by fault count
-# (wave-19 T4, REQ-7, D8). Until then a lone finding stayed on `exit2`, so the status of a
-# refusal of one kind depended on how many faults the brief happened to add up to (A-T4.8): one fault exited 2,
-# two exited 0. Every pooled finding here is a brief-shape or state fault the dispatching
-# MODEL fixes by re-writing its brief, so every one goes to the model verbatim on the
-# reason field, and the user stream carries the one line. What still differs by count is
-# the reason's SHAPE: a lone finding keeps its arm's own detail byte for byte, several
-# carry the fault lines.
-#
-# THE THREE ENVIRONMENT SITES STAY ON `exit2`, and their audience is why: the loader
-# fail-open (a raw `exit 2` at the top of this file, before `refuse` is even loaded), the
-# missing probe (`dispatch_refuse exit2 attest-none`) and the probe that ran and failed. Their
-# subject is the machine, not the brief — a missing library, an absent probe, a failing
-# dependency — and the one who fixes a machine is the human at it, so the detail goes to
-# BOTH readers on the one wire that paints it to the user (`detail_to_user=yes`). They are
-# also refusals the pool never sees: they fire before any finding can be trusted.
-#
-# `deny` EXITS 0, AND THAT IS THE BLOCK. The verdict on stdout is what refuses the tool
-# call; the status is not. Two consequences this file must respect: nothing else may print
-# to stdout on the way here (every other message in this hook is on stderr, deliberately),
-# and this call still must sit above the journal, because a refused dispatch that exits 0
-# is exactly the shape that would otherwise be recorded as a launch.
+# == THE POOL IS SPENT BELOW
+# One refusal names every fault, since reading one never depends on another. It goes on `deny`, whose reason
+# reaches the model verbatim. The environment's sites stay on exit 2, whose detail reaches the person.
 
-# ========================================================= THE CONTAINMENT WALL
-# (Step-6 review S-2.)
-#
-# A deliverable is a path this repo's machinery will later STAT, and — on the
-# directory branch — WALK. Nothing downstream checks where it points: `abs_path`
-# in hooks/session-sweeper.sh prefixes the repo root for a relative path and
-# passes an absolute one straight through, so `Expected artifact: /usr/share`
-# stats and walks /usr/share on every subagent stop, and the refusal text hands
-# the stopping agent the mtime of whatever it found. Both halves are fixed HERE
-# rather than there, because dispatch is the moment the path is still editable by
-# the author who wrote it: at stop time the only available answer is to refuse an
-# agent for a brief it did not write.
-#
-# Resolution is LEXICAL for the part that does not exist yet — the deliverable is
-# by definition not on disk, so there is nothing there to realpath — and PHYSICAL
-# for the ancestor that does. Both halves are needed, and the second one is not
-# decoration: `git rev-parse --show-toplevel` reports the repo root with symlinks
-# resolved, so on a machine where a path component is a link (macOS `/var` ->
-# `/private/var`, `/tmp` -> `/private/tmp`) a brief spelling a perfectly good
-# in-repo absolute path compares against a root it can never match, and the wall
-# false-blocks. Resolving the existing prefix puts both sides in the same terms.
-#
-# It also means a symlinked ancestor INSIDE the repo that points out of it is
-# caught, which is the right answer rather than a bonus: what the landing check
-# will stat is where the link lands. An ancestor that cannot be entered at all is
-# an ambiguity, and takes §7 direction — fall back to the lexical answer rather
-# than refuse on a question this gate cannot answer.
+# == THE CONTAINMENT WALL
+# The sweeper stats and walks a deliverable, so one outside the root is refused while its author can fix it.
+# The existing prefix is resolved physically, since git reports the root with links resolved.
 resolve_in_repo() {  # <path> -> absolute, `.`/`..` folded, existing prefix physical
   local p="$1" out head rest phys
-  # lib/root.sh's lexical fold, the one the governing hook's fold_dots calls too.
   case "$p" in
     /*) path_normal "$p" ;;
     *)  path_normal "$BIONIC_ROOT/$p" ;;
@@ -1634,20 +767,9 @@ if [ -n "$C_DELIVERABLE" ]; then
   esac
 fi
 
-# ===================================== THE PROTOTYPE'S CONFINEMENT (wave-38 T21; REQ-13 AC-13.2, D16)
-#
-# A `Kind: prototype` brief passed the approval arm unasked (THE APPROVAL CHECKPOINT, above), because a
-# prototype ships nothing: it answers a design question with a throwaway. That holds only while it
-# writes where nothing ships, so this arm judges, approved plan or not, three facts of its brief:
-#   - its `Row:`: a prototype owns no plan row (the row reader binds it to none), so a `Row:` is refused;
-#   - its `Throwaway tree:`, when it names one: a linked worktree `spawn-worktree.sh create --for <name>`
-#     made for THIS dispatch, the tree's marker (lib/worktree.sh `worktree_marker`) holding the agent's
-#     name. Any other directory, or a tree made for another agent, is refused;
-#   - each `Files:` path, placed as the containment wall places a deliverable (`resolve_in_repo`): a path
-#     git tracks at the head is refused, and so is one under neither the docs root's record/ nor the tree.
-# A relative path is read from the project root, so a path in the tree is written with the tree's own
-# path in front (`.worktrees/<tree>/lib/try.sh`). The faults are pooled like every other arm's.
-# [WALL: tests/dispatch-preflight-5.test.sh §PROTOTYPE]
+# == THE PROTOTYPE'S CONFINEMENT
+# A prototype ships nothing only while it writes where nothing ships: it owns no `Row:`, its `Throwaway tree:` is
+# a linked worktree marked for it, and each `Files:` path is untracked, under the docs root's record/ or the tree.
 dp_prototype_confine() {
   local rec_root="$BIONIC_ROOT/.bionic/docs/record" dr tree_line tree="" mark="" files p abs rel why seen=""
   local refused=""
@@ -1690,35 +812,8 @@ DP_PF
 }
 [ -z "$DP_PROTOTYPE" ] || dp_prototype_confine
 
-# ======================================================= THE ABSENT-DELIVERABLE WALL
-# (user-directed, epic-15 post-wave-04: "A wall. It should be a wall.")
-#
-# THE ONE PLACE below the verdict where this file changes the verdict, and it is
-# deliberately narrow: exactly one absent field refuses, and only when the brief
-# offers no waiver. Everything else on this path stays advisory — an absent
-# progress path warns, an absent duration warns.
-#
-# Why this field and not the others: every downstream check the wave built is
-# keyed on a durable artifact. The sweeper's landing verdict stats the
-# deliverable path; the stop gate asks whether the thing the agent was
-# sent to produce exists. A dispatch that names none is unfalsifiable by
-# construction — nothing to stat when it reports done, nothing left behind when
-# it dies quietly — and a warning was never going to fix that, because the
-# warning arrives in the same breath as the launch it failed to prevent.
-#
-# THE WAIVER IS THE ESCAPE, and it is deliberately IN THE BRIEF rather than an
-# environment variable or a flag: a waiver written into the dispatch text is
-# read by the same reader as every other contract field, lands in the roster
-# row beside the absence it excuses, and is echoed on stderr as it passes. There
-# is no way to take it that leaves no record — which is the property that makes
-# refusing safe to live with. A waiver with no reason is not a waiver (the
-# reader prints nothing for an empty value), so the escape always costs a
-# sentence.
-#
-# THIS SITS ABOVE the symlink and prune housekeeping on purpose. A hostile or
-# merely broken roster path must not be able to OPEN this wall by making the
-# journal step bail early — the same reasoning §8 applies to the attestation
-# path, read here in the refuse direction.
+# == THE ABSENT-DELIVERABLE WALL
+# Every downstream check stats the deliverable, so a brief naming none is refused unless the brief waives it.
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
 fi
@@ -1729,61 +824,39 @@ if [ -z "$C_FILES" ] && [ -z "$C_SUITES" ] && [ -z "$C_RE_EXECUTES" ] && [ -z "$
 fi
 
 
-# ================================ THE ROW AND THE SUITES IT LANDS ON
-#
-# A BRIEF NAMES ITS ROW AND THE SUITES THAT ROW LANDS ON. `Row: <id>` binds the dispatch to a row of
-# the bound plan; the launch record, the fill, the stop wall, the landing, the approval arm and the
-# full-run regression read it first and the name match after. `Lands-on: <suite>[, <suite>]` names the
-# suites `ready` runs, exactly those; `Lands-on: none <reason>` names none. The plan verb renders both
-# from the row, so this arm records them and refuses only what the plan can contradict: a Row: naming
-# no row of the plan, a Row: the name's row contradicts, and `none` on a row whose Files are not prose.
+# == THE ROW AND THE SUITES IT LANDS ON
+# Refused: a Row: naming no plan row, a Row: the name's row contradicts, `Lands-on: none` with Files not prose.
 _lo_ids=""
 [ -n "$PLAN" ] && [ -f "$PLAN" ] && _lo_ids="$(units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$1 != "" { print $1 }')"
-# Membership by a whole line, read in the shell: a quitting `grep -q` fed from a pipe is the idiom
-# cross-gate §BP refuses (the writer can die of SIGPIPE).
+# Read in the shell: a quitting `grep -q` on a pipe can kill its writer with SIGPIPE.
 _lo_known=""
 case $'\n'"$_lo_ids"$'\n' in *$'\n'"$DP_ROW"$'\n'*) _lo_known=1 ;; esac
 if [ -n "$DP_ROW" ] && [ -n "$_lo_ids" ] && [ -z "$_lo_known" ]; then
   dispatch_finding row-unknown "$DP_ROW" "$PLAN"
 fi
-# A LABEL AND A NAME THAT DISAGREE ARE A LIE (wave-28 T55): the label binds the dispatch to one row and
-# the name's match to another. Only a name that matches a row is judged; a name that matches none with
-# a Row: that names one is T7's design and stays admitted.
 _lo_agrees=""
 case $'\n'"$DP_NAME_ROWS"$'\n' in *$'\n'"$DP_ROW"$'\n'*) _lo_agrees=1 ;; esac
 if [ -n "$DP_ROW" ] && [ -n "$_lo_known" ] && [ -n "$DP_NAME_ROWS" ] && [ -z "$_lo_agrees" ]; then
   dispatch_finding row-mismatch "$DP_ROW" "$DP_NAME_ROW" "$DP_ROW_NAME" "$PLAN"
 fi
-# A ROW THAT LANDS ON NO SUITE IS PROVED BY THE WHOLE RUN AT ITS COMMIT ALONE, so every path its Files: names must be one no
-# suite reads: the prose list (lib/prose.sh, the list the judge reads) holds it. The list is read once and asked per path with
-# no fork; the first path it does not hold ends the check and is named. `none` and `—` as the Files: value are no files.
 if [ "$DP_LANDS_ON" = none ] && [ -n "$C_FILES" ] && declare -F prose_path >/dev/null 2>&1; then
   _ln_list="$(prose_list "$BIONIC_ROOT" 2>/dev/null)"
   for _ln_p in ${C_FILES//,/ }; do
     case "$_ln_p" in none|—) continue ;; esac
     _ln_q="$(docs_path "$BIONIC_ROOT" "$_ln_p")"; prose_path "${_ln_q#"$BIONIC_ROOT"/}" "$_ln_list" && continue
-    # The line holds 100 columns: the fixed words and the fix leave the path 23, the whole sentence rides in the detail.
+    # The path gets 23 of the line's 100 columns; the whole sentence rides in the detail.
     dispatch_finding lands-none "$_ln_p" "$_lo_reason" "$C_FILES"
     break
   done
 fi
 
-# THE ROW'S LIVE WRITER KEEPS ITS TREE, read before the record (above).
 if [ -n "$DP_LIVE_WRITER" ]; then
   dispatch_finding live-writer "$DP_BOUND_ROW" "$DP_LIVE_WRITER" "$DP_LIVE_SID" "$AGENT_NAME" "$DP_BOUND_TREE" "$BIONIC_SID"
 fi
 
-# ======================================================= THE BRIEF FILE'S CHECK
-# A dispatch that binds a plan row is given the brief the brief verb rendered for it, and the prompt's
-# first line names that file. Three things are checked of it: the prompt names one; its mark says it was
-# rendered for this row and this name; and the sum of the file now is the sum its mark records, so a file
-# edited after its render is refused. A prompt that names a brief file is held to the same three whether
-# or not it binds a row: its text is the contract read above. A file whose contract lines still hold a
-# slot the render left for the orchestrator (`<ORCHESTRATOR: …>`) is no contract yet. A dispatch that binds
-# no plan row and names no file (a researcher, a test-runner, a prototype) is read from its prompt. The fix
-# is always the render, never an edit. The admitted file's path and sum go on the roster row. It is the last arm, so
-# a dispatch refused for a fact the render cannot change (an approval it waits on, a live writer) names
-# that fact first.
+# == THE BRIEF FILE'S CHECK
+# A bound row or a named brief file is held to the file: named, rendered for this row and name, its sum the one
+# its mark records, no orchestrator slot left. The fix is the render. Last, so a fault no render fixes is first.
 if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ] || [ "$DP_BRIEF_STATE" = unreadable ]; }; then
   _bf_key=""
   if [ "$DP_BRIEF_STATE" = unreadable ]; then
@@ -1807,41 +880,12 @@ if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ]
     "${BRIEF_FILE_ROW:-}" "${BRIEF_FILE_NAME:-}"
 fi
 
-# ================================================ THE ONE REFUSAL, FOR EVERY FAULT
-#
-# THE LAST ARM THAT CAN FIND A FAULT IS ABOVE THIS LINE, and everything below is the
-# LEDGER. So this is where the list is spent: one refusal carrying every fault every arm
-# from the watch wall down found, in file order, or a silent return when they found none.
-#
-# IT MOVED DOWN PAST THE FULL-RUN WALL (wave-14 REQ-8; the one-regression wall then).
-# It used to sit between the
-# brief-shape arms and that wall, which was right while only the brief-shape arms pooled
-# and wrong the moment the state arms joined them: a dispatch over budget AND re-running
-# the full tree was refused for the budget, and met the full-run wall on the next
-# attempt — the exact shape AC-8.1 forbids ("fixing the first alone produces a refusal
-# naming a fault the first could have named").
-#
-# A launch refused here closes the row recorded above (THE RECORD): `deny` exits 0, and the exit trap reads
-# an exit with no admission as a refusal.
+# == THE ONE REFUSAL, FOR EVERY FAULT
 dispatch_refuse_findings
 
-# ============================================================ WHAT AN ADMITTED DISPATCH IS TOLD
-#
-# A dispatch that reached this line has passed every arm that judges its brief, so what follows is only ever said,
-# never decided: the debt its Files touch and the rendered twins its Files gained. It goes out on the model's channel,
-# `hookSpecificOutput.additionalContext` on stdout with exit 0, which reaches the orchestrator's model in the
-# interactive session. The emitter is lib/fold.sh `_fold_emit_context`, which builds the object through `jq`; with no
-# `jq` the lines fall back to `warn`.
-#
-# THE DEBT ARM (wave-30 T22; D2, P2, AC-11.3). Debt is burned by the next row whose Files touch its
-# concept, so an allowed brief whose `Files:` covers a site of a debt the run holds unburned
-# (lib/proof.sh `proof_debt_hits`: the path, a directory above it, or a glob over it) carries the item,
-# and the item's touches go up by one through the debt's one writer, `session-poker.sh debt touched`,
-# whose answer is the count printed. A touch the verb cannot write is still advised, at the count the
-# reader holds. The items are read here, under the deadline. The touch is written and the words are said by
-# `dp_tell_admitted`, which runs only where the launch is admitted: past the roster's append, the wall's last
-# refusal, and at the exit that admits a read-only role from inside an agent, the deadline disarmed at both. A launch
-# refused after this read, by the deadline or by the roster, touches nothing and is told nothing but its refusal.
+# == WHAT AN ADMITTED DISPATCH IS TOLD
+# The debts its Files touch and the twins they gained are read here, under the deadline, and said and touched
+# by `dp_tell_admitted` only once the launch is admitted.
 _dp_debt_hits=""; _dp_dcs=""
 if [ -n "$PLAN" ] && [ -n "$C_FILES" ]; then
   bionic_need proof.sh proof_debt_hits
@@ -1852,9 +896,7 @@ if [ -n "$PLAN" ] && [ -n "$C_FILES" ]; then
 fi
 dp_tell_admitted() {
   local _dp_dall="" _dp_debt="" _dp_adv_all="" _dp_dc _dp_dk _dp_dn _dp_dsaid _dp_adv_ctx _dp_adv_json _dp_adv
-  # ONE CALL FOR EVERY CONCEPT THE BRIEF TOUCHES: the verb is a process that reads the run whole, so a call per
-  # concept spent a read per concept, and a brief touching nine spent the wall's deadline. The verb touches every
-  # unburned item of each concept named, whatever its kind.
+  # One verb call for every concept: a call per concept spent the deadline.
   [ -z "$_dp_dcs" ] \
     || _dp_dall="$(cd "$BIONIC_ROOT" 2>/dev/null && bash "$HOOK_DIR/session-poker.sh" debt touched "$_dp_dcs" "$PLAN" 2>/dev/null)"
   while IFS='	' read -r _dp_dc _dp_dk _ _ _dp_dn _; do
@@ -1885,59 +927,22 @@ ADV_EOF
   return 0
 }
 
-# ---------- THE LEDGER STOPS AT DEPTH ONE ----------
-# (session-20260815-landing-supervision T6; design D1 "writers stay put".)
-#
-# Every wall above this line has now run, and that is the whole of what travels
-# into an agent context: a dispatch made from inside a teammate or subagent meets the
-# same refusals a main-thread one does. What must NOT travel is the journal. The
-# roster is the depth-one ledger of what the orchestrator launched, read by the
-# landing verdict and the poker as the set of contracts this session owes; a
-# teammate's own subagents accreting rows into it would add contracts nobody
-# confirms, nobody lands, and nobody was ever going to check — a teammate's
-# deliverable subsumes its subtree.
-#
-# THE PAYLOAD DECIDES. This skip asks `is_agent_context`, the payload's
-# own top-level `agent_id`: a skip keyed on anything no dispatch carries journals every nested
-# launch onto the orchestrator's roster as a contract it owes.
-# On the pass side — a dispatch that got this far has been allowed (and, from inside an agent,
-# is a read-only role by the delegation arm), and this line only declines to write it down.
-# THIS EXIT IS REACHABLE ONLY BY A READ-ONLY ROLE LAUNCHED FROM INSIDE AN AGENT: the delegation
-# arm above refuses every other dispatch made there, so nothing that needs a roster row (a
-# writer, which is budgeted, contracted and suite-walled) can arrive here. That is what makes
-# not journalling safe, and it is why the ruling (wave-28 T70, A-orch-231) keeps the ledger at
-# depth one (S20) and does not widen the roster's readers for a `source=delegated` row. It is
-# not silent any more: one stderr line says what happened, so the dispatching agent sees that
-# this admission carries no row.
+# == THE LEDGER STOPS AT DEPTH ONE
+# Only a read-only role launched from inside an agent reaches this exit, and it is admitted with no roster row.
 if is_agent_context; then
   # Admitted here, so the deadline is disarmed before the debt's touch: no refusal can follow it.
-  DP_DEADLINE_LIVE=0; DP_ADMITTED=1
+  bionic_deadline_disarm; DP_ADMITTED=1
   dp_tell_admitted
   printf '%s\n' "bionic: dispatch admitted without a roster row — a read-only role launched from inside an agent; the ledger stays at depth one" >&2
   exit 0
 fi
 
 prune_stale_rosters
-# The process this session runs in, recorded while its id is current: what keeps its roster's
-# agents live to every reader after a clear re-keys the conversation.
+# Keeps this roster's agents live to every reader after a clear re-keys the conversation.
 declare -F alive_note >/dev/null 2>&1 && alive_note "$BIONIC_SID" >/dev/null 2>&1
 
-# ---------- same-path contention (epic-16 wave-02, R8/AC-12) ----------
-#
-# Read BEFORE the append, or the row about to be written answers for itself. Two
-# dispatches contracted to one file is not an error and is never refused — it is
-# how a takeover, a retry, or a deliberately split task legitimately looks — but it
-# is the shape behind a whole class of confusing verdicts: whichever agent stops
-# second inherits a contract the first one landed, so the landing gate says MET on
-# work this agent did not do. Naming the owning row at dispatch is the cheapest
-# moment to notice, and the operator is the one who knows which case it is.
-#
-# "OWNS" IS READ AS "IS ON THIS SESSION'S ROSTER", and that is a deliberately wide
-# reading. Closure is not a fact any hook writes — no writer ever sets a status
-# meaning `done`, because whether a contract is discharged is computed from disk by
-# the verdict, which this gate is forbidden to re-implement or even to invoke. So
-# the alternatives were a wide warning or no warning at all. A warning is the tier
-# where a false positive costs a sentence, which is the right side to be wrong on.
+# Two rows on one deliverable are never refused, but the second landing verdict cannot tell them apart, so the
+# owner is named. Read before the append, so the new row does not answer for itself.
 owning_row_for() {  # <deliverable path> -> the owning row's name, or ""
   [ -n "$1" ] && [ -f "$ROSTER_FILE" ] || return 0
   awk -F'|' -v want="$1" '
@@ -1973,42 +978,25 @@ if [ -n "$C_DELIVERABLE" ]; then
   done
 fi
 
-# THE LAUNCH IS ADMITTED: the deadline is disarmed, so no timer refuses a launch already on the roster, and the
-# recorded row is appended again as `intended`, the launch line the recorder confirms.
-DP_DEADLINE_LIVE=0
+# Admitted: the deadline is disarmed, and the row is appended again as `intended`, for the recorder to confirm.
+bionic_deadline_disarm
 DP_WERR=$( { printf '%s\n' "${ROW/|status=launching|/|status=intended|}" >> "$ROSTER_FILE"; } 2>&1 ) \
   || dispatch_refuse deny roster-unwritable "$ROSTER_FILE" "${DP_WERR##*: }" "$STATE_DIR"
 DP_ADMITTED=1
 
 
-# THE TREE NAMES ITS NEW WRITER (wave-34 T28; D24, REQ-1 AC-1.1). The gate names a writer that carries
-# no name by its tree's marker (lib/gate.sh THE PLACE), and `spawn-worktree.sh create --for` writes it
-# for a tree's first writer. A row dispatched again into the tree its earlier launch recorded is
-# re-marked here for the new name by the one writer, `mark`, once the launch is on the roster and before
-# the agent exists, so its first suite asks as itself. The tree is `DP_BOUND_TREE`, which the live-writer
-# arm above read off the bound row's record (or the open writer's own record), and a live writer there
-# has already refused the dispatch (wave-35 T7; D14), so a tree reaching this line has none. Only a
-# linked tree, and only for a writer: a cell naming the main checkout or a tree that is gone, an
-# empty cell (a first dispatch, whose cell its launch fills after it), an unnamed launch and a
-# read-only role (a test-runner sent to the row's tree is not its writer) mark nothing. COST: the call
-# (~41 ms: one bash, one git) only when the row names a linked tree. A mark that fails is said, not
-# refused: the launch is the roster's already.
+# A row dispatched again into its recorded tree re-marks it for this name before the agent exists, so its first
+# suite asks as itself. A failed mark is said, not refused.
 [ -z "$DP_BOUND_TREE" ] \
   || bash "$BIONIC_LIB/../spawn-worktree.sh" mark "$DP_BOUND_TREE" --for "$AGENT_NAME" >/dev/null 2>&1 \
   || warn "the tree ${DP_BOUND_TREE} still names its last writer: spawn-worktree.sh mark --for ${AGENT_NAME} failed"
 
-# THE LAUNCH IS ADMITTED. The row is on the roster, the deadline was disarmed before it was written, and no line
-# below refuses (each is a warning), so the debt's touch is written here, and the advisory said, for this launch
-# alone. After the tree's mark, which the agent's first suite needs, so a slow touch can never cost the mark.
 dp_tell_admitted
 
 # The roster carries the launch; what follows is only ever said.
 if [ -n "$ABSENT" ]; then
   warn "roster row for \"${AGENT_NAME:-(unnamed)}\" records absent brief field(s): ${ABSENT//,/, }"
 fi
-# The waiver echo. A dispatch that took the escape says so out loud as it
-# passes, with the reason it gave — so the operator reads the waiver at the
-# moment it is spent, not only later off the roster row that also holds it.
 if [ -n "$C_WAIVER" ]; then
   warn "the absent-deliverable wall was waived by the brief: ${C_WAIVER}"
 fi
@@ -2016,17 +1004,4 @@ if [ -n "$CONTENDED_OWNER" ]; then
   warn "the deliverable ${CONTENDED_PATH} is already owned by an open roster row: \"${CONTENDED_OWNER}\" — two rows on one artifact make the second landing verdict unfalsifiable"
 fi
 
-# Present and mine: pass in silence — the allow path prints NOTHING about the check it
-# just passed, which is what §4 "The start gate" bans ("Parses no check detail... Never:
-# print on the allow path"). The invariant is narrower than the quote reads: what may
-# never appear here is check DETAIL, the gate narrating its own reasoning. Two warn-only
-# lines above do print on this path, both ratified and neither a check detail — the
-# absent-brief-fields warning (a fact about the row just journalled) and the waiver echo
-# (the reason a brief gave for producing nothing durable). Both are advisory, both leave
-# the exit status untouched, and a silent pass is still the common case.
-#
-# A THIRD warn-only line stood here until epic-16 wave-02: the unarmed-sweeper nag, which
-# asked a resident watcher whether it was alive and named the command to arm one. The
-# watcher is deleted — supervision reads facts at the moment of decision instead of
-# depending on a process staying up — so there is no arming left to nag about.
 exit 0

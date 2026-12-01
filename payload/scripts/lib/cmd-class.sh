@@ -1,160 +1,30 @@
-# payload/scripts/lib/cmd-class.sh — ONE READER FOR "what kind of command is this".
+# payload/scripts/lib/cmd-class.sh — what kind of command a Bash tool call is (suite, bootstrap, install, build,
+# a heavy class, or none), read by argv position as a shell reads it. Prose, quoted strings and heredoc bodies are
+# never argv[0], so they never classify. Heredoc bodies come out, the rest splits on control operators outside
+# quotes, each segment is unwrapped of its prefixes and one `sh -c`/`eval` layer, and argv[0] decides. It stays a
+# superset of `(^|[;&| ])bash +tests/run\.sh`: any new arm is a wall, so measure both directions. bash 3.2, POSIX awk.
 #
-# WHAT IT OWNS. Given the text of a Bash tool call, answer whether any command in it is
-# suite-class, bootstrap-class, install-class or build-class — reading argv POSITIONS, the
-# way a shell does, and never substrings of the line.
-#
-# WHY IT EXISTS (B-5, wave-bionic-1.3.2). hooks/farm-out-reminder.sh used to grep one
-# flattened string with mid-line anchors, so `make( +[^ ]+)?` reachable after any space
-# denied `git commit -m "make the row green"` as class=build, and a heredoc body carrying
-# `bash tests/run.sh` denied as class=suite. Both measured:
-# .bionic/docs/record/wave-bionic-1.3.2-dogfood-fixes/research-b3-b5-b9-cmd-parsing.md §2.
-# The cure is positional: prose, quoted strings and heredoc bodies are never argv[0] of
-# anything, so they cannot classify. That is the whole invariant this file exists to hold.
-#
-# WHO READS IT. The walls hooks/bash-walls.sh carries — `wall_farm_out_reminder` (the
-# main-thread wall) and `wall_background_suite_guard` (the agent-context wall) in
-# payload/scripts/lib/walls.sh, which load it through `wall_libs` and step aside naming the
-# path it could not load — and hooks/permission-answer.sh and payload/scripts/lib/gate.sh. The
-# repo convention this replaces was byte-identical copies pinned by
-# tests/cross-gate-agreement.test.sh; the removal case in tests/cmd-class.test.sh is what
-# pays for the shared file instead.
-#
-# BASH 3.2. No associative arrays, no `${var^^}`, no `mapfile`. The parsing itself is one
-# awk program (POSIX awk — no gensub, no length(array)), because character-at-a-time quote
-# tracking in bash is both slower and harder to read than the same loop in awk.
-#
-# THE READING, in order:
-#   1. HEREDOC BODIES ARE DELETED FIRST, terminator included. A `<<TAG` (or `<<-TAG`, or a
-#      quoted tag) opens a body that belongs to the command that WROTE it, never to the
-#      shell; nothing in it is a command. `<<<` is a here-string and opens nothing.
-#   2. THE REST IS SPLIT on `;`, `&&`, `||`, `|`, a bare `&`, newline and a GROUPING
-#      PARENTHESIS — outside quotes. A `&` that is part of a redirection (`2>&1`, `&>log`)
-#      is not a separator, and neither is the `(` of `$(…)` or `<(…)`. A `case … in`
-#      pattern list is consumed as patterns, so only arm bodies become segments; a
-#      variable a literal `for` list or one literal assignment pins is then resolved, one
-#      reading per value (sections 5-6 of the awk program, wave-24 D9/D12).
-#   3. EACH SEGMENT IS UNWRAPPED: leading `VAR=value` assignments (quoted values included),
-#      leading redirections (`2>/dev/null`, `<file`, glued or detached),
-#      shell openers (`{`, `}`, `!`, `then`, `else`, `elif`, `do`, `if`, `while`, `until`),
-#      command-taking prefixes with their own options (`sudo [-u u] [--]`, `time [-p]`,
-#      `nice [-n N]`, `env`, `nohup`, `command`, `exec`, `xargs [-I{} -n N …]`,
-#      `ssh [opts] <host>`, `find … -exec`), `timeout <n>`; then ONE level of `sh -c`/
-#      `bash -c`/`eval`/`bash <(cat FILE)`. An unwrap that yields a chain is re-split and
-#      re-read, bounded at depth 2.
-#   4. THE RESULT IS TOKENISED with quotes honoured, and argv[0] (plus argv[1], and argv[2]
-#      for `npm run build`) decides. A token that carried WHITESPACE INSIDE QUOTES is prose
-#      by construction and is replaced with an opaque marker that matches nothing. A SCRIPT
-#      at argv[0] decides too: `./tests/run.sh` runs the suite as surely as
-#      `bash tests/run.sh` does. A SHELL WHOSE SCRIPT IS A BARE VARIABLE (`bash "$s"` in a
-#      glob loop, `bash "$SUITE"`) is a suite claim naming that variable, unless every text
-#      in the command that binds it plainly names no suite (wave-28 T11, D13).
-#
-# THE SUPERSET RULE (R-12, critic C-1 2026-08-30). Steps 2 and 3 together exist so that this
-# reading is a superset of the `(^|[;&| ])bash +tests/run\.sh` string match bionic 1.3.1
-# used. Positional reading alone is NARROWER: `sudo bash tests/run.sh` and
-# `( bash tests/run.sh )` put the runner at argv[1..n] where nothing looked, and four walls
-# lost spellings 1.3.1 refused. Any new arm here is a wall — measure both directions.
-#
-# `cd <dir> &&` needs no rule of its own for the path form: step 2 already makes the command
-# after it a segment. It does license one thing — the BASENAME form `bash run.sh`, which is
-# a real suite invocation only once a cd has put the shell in that directory.
-#
-# EXPORTS (all take the command as $1; none write outside their own locals):
-#   cmd_strip_heredocs <cmd>  -> the command with every heredoc body removed
-#   cmd_class_lines    <cmd>  -> one "<class><TAB><segment>" line per non-empty segment
-#   cmd_suite_claims   <cmd> [<root>]
-#                             -> what each suite-class segment CLAIMS, one
-#                                `<kind>\t<target>\t<run>` line per segment: kind `file`
-#                                with the suite basename (the line above's answer), or kind
-#                                `run` with the collapsed command, for a segment that runs a
-#                                suite naming no file this repo budgets by. The budget arm
-#                                reads this: `suites_allowed=` is compared to the first,
-#                                `re_executes=` to the second (REQ-1 AC-1.5).
-#   cmd_claim_scope    <root> <basename> <path>
-#                             -> rc 0 when a file claim is <root>'s own tests/<basename>,
-#                                1 when its path leads elsewhere, 2 when it cannot be placed:
-#                                the one scoping rule the budget and the stamp both read.
-#   cmd_suite_loop_lines <cmd>
-#                             -> one `bash <path>` line per suite a literal `for` header names,
-#                                each word put into the path the loop body runs (wave-24 T13,
-#                                D10); none when the body reassigns the variable (T26). The
-#                                unexpanded-name refusal in lib/walls.sh prints it.
-#   cmd_class          <cmd>  -> the whole command's class, by PRIORITY not by position:
-#                                suite > bootstrap > install > build > none. Priority, so
-#                                that `make widget && bash tests/run.sh` still routes to
-#                                the test-runner, which is how the regex classifier that
-#                                came before it ordered its arms.
-#   cmd_run_norm       <cmd>  -> the RUN a command makes, with its trailing redirections,
-#                                `| tee <path>`, `|& tee <path>` and `|| true` removed and
-#                                its whitespace collapsed, quoted text kept whole (REQ-7, D7).
-#   CMD_RUN_NORM_AWK          -> the awk text cmd_run_norm, `classify_argv` below and
-#                                hooks/dispatch-preflight.sh's `collapse()` run: one rule,
-#                                pasted into each awk program that needs it, never re-typed.
-#   cmd_backgrounded   <cmd>  -> exit 0 when the TEXT backgrounds it (D8, REQ-6): a bare
-#                                `&` control operator outside quotes, never one folded
-#                                into `&&` or a redirect, whose job no bare `wait` in its
-#                                own group and branch collects (wave-24 D12), or a
-#                                `nohup`/`setsid` wrapper.
-#                                The `run_in_background` TOOL FLAG is a different fact,
-#                                read by the caller (lib/walls.sh ARM 1) and OR'd with
-#                                this one — a command can background itself either way.
-#   cmd_write_targets  <cmd> [<cwd>]
-#                             -> every path the command WRITES, resolved, one per line: redirect
-#                                targets and the files of tee, sed -i, touch, mkdir, ln, and
-#                                the cp/mv destination (wave-24 T12, D16). The memory wall's
-#                                collector, hooks/bash-walls.sh, reads it.
-#   (mode=place)              -> no export here: payload/scripts/lib/placement.sh `cmd_place` is
-#                                its one door, and states its contract (wave-36 T3, D11).
-#   cmd_effects        <cmd> [<cwd>] [reads]
-#                             -> what the command writes (`W<TAB>path`) and deletes
-#                                (`D<TAB>path`), absolute, or `?<TAB>reason<TAB>segment` for
-#                                anything it cannot read in full (wave-25 T2, D5). The
-#                                permission answer reads it and allows only a command with no
-#                                `?` line. With the word `reads`, also what it reads
-#                                (`R<TAB>path`, `RR<TAB>path` for a read that descends; T16).
-#                                See _CMD_EFFECTS_AWK for the reading.
-#
-# [WALL: tests/cmd-class.test.sh]
+# Exports, each taking the command as $1:
+#   cmd_class                         -> the class by priority: suite > bootstrap > install > build > heavy > none
+#   cmd_class_lines                   -> "<class><TAB><segment>" per non-empty segment
+#   cmd_suite_claims <cmd> [<root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite segment
+#   cmd_claim_scope <root> <basename> <path> -> rc 0 <root>/tests/<basename>, 1 elsewhere, 2 unplaceable
+#   cmd_suite_loop_lines              -> one `bash <path>` per suite a literal `for` header names
+#   cmd_run_norm, CMD_RUN_NORM_AWK    -> the run a command makes, as a function and as awk text
+#   cmd_backgrounded                  -> rc 0 when the text backgrounds the command
+#   cmd_strip_heredocs                -> the command without its heredoc bodies
+#   cmd_write_targets <cmd> [<cwd>]   -> each path it writes
+#   cmd_effects <cmd> [<cwd>] [reads] -> its W, D and ? lines, and R and RR with `reads`
+#   cmd_expect                        -> red, mixed or nothing for BIONIC_EXPECT=red
 
-# ---------- ONE RUN, ONE SPELLING, BOTH SIDES OF THE ROW (wave-20 T4; REQ-7, D7) ----------
-#
-# WHAT WAS WRONG. The budget arm (payload/scripts/lib/walls.sh) compares the run a command
-# CLAIMS to the runs its brief DECLARED, exactly. The claim was the segment text with its
-# redirections still in it, so `npx jest x 2>&1 | tee log` claimed `npx jest x 2>&1` and was
-# refused for the run its own brief declared — while `| tee log` alone passed, because the
-# segment splitter had already cut it. The spelling every role file prescribes for saving
-# evidence was the one the wall refused (triage-B B1, measured there cell by cell).
-#
-# WHAT IT STRIPS, AND ONLY AT THE END. Redirections and `| tee` change where output goes;
-# `|| true` changes whether a failure stops the shell. None changes what runs, so none is
-# part of the spend. Stripped, repeatedly, from the END of the text: `[n]> p`, `[n]>> p`,
-# `[n]>| p`, `&> p`, `&>> p`, the duplications `[n]>&m` and `[n]>&-`, a pipe or `|&` into
-# `tee` and its words, and `|| true`. Anything else at the end stops it — a pipe into
-# something that is not tee is a different command, and an INPUT redirection changes what
-# runs, so neither is ever taken off.
-#
-# QUOTES ARE READ, NEVER GUESSED. A character scanner in the discipline `segments()` below
-# uses: a `>` or `|` inside quotes is an argument, and a quoted target (`> "a b.log"`) is one
-# word. It deliberately does not use `argv_tok`, which maps a token holding a quoted space to
-# one opaque marker — through it `jest -t 'a b'` and `jest -t 'c d'` would be the same run.
-#
-# ONE TEXT, TWO PROGRAMS. The rule is written once, here, as awk source. `_cmd_class_awk`
-# pastes it in front of its own program and builds LAST_RUN with it (the claim side); and
-# hooks/dispatch-preflight.sh pastes it into the lift, whose `collapse()` calls it before a
-# declared run is stored. Two copies of a scanner would disagree the first time one moved.
-#
-# NO APOSTROPHE MAY APPEAR IN THIS TEXT: every program it is pasted into is one single-quoted
-# shell word. The quote characters are written as awk escapes for that reason.
+# The run a command makes: trailing redirections, `| tee`/`|& tee` with its words and `|| true` come off the end,
+# since they change where output goes, never what runs. lib/walls.sh compares it to the runs a brief declared, and
+# hooks/dispatch-preflight.sh pastes this text into its `collapse()`. No apostrophe may appear in it: each program
+# it is pasted into is one single-quoted shell word.
 CMD_RUN_NORM_AWK='
     function cmdnorm_ws(s) { gsub(/[ \t\r\n]+/, " ", s); sub(/^ +/, "", s); sub(/ +$/, "", s); return s }
-    # Where the quote q opened at i closes: the index of its closing quote, or length + 1 when
-    # it never closes. With esc, a backslash inside double quotes hides the character after
-    # it. A QUOTED RUN IS FOUND, NEVER WALKED (wave-24 T22): the readers below used to copy a
-    # quoted run into their word one character at a time, and awk copies the whole word on
-    # every append, so a 52 KB `python3 -c` body cost 0.2 s per reader. index(), never a
-    # regex: substr counts bytes, so the byte after a backslash can be half a character, and
-    # macOS awk aborts a match() on text that starts there.
+    # The index of the quote closing the one q opened at i, or length + 1. With esc, a backslash in double quotes
+    # hides the next character. index(), never match(): macOS awk aborts a match() starting inside a character.
     function cmdnorm_qend(s, i, q, esc,   t, j, k, b) {
       j = i + 1
       for (;;) {
@@ -227,39 +97,10 @@ CMD_RUN_NORM_AWK='
     }
 '
 
-# ---------- A COMMAND NAME, READ THE WAY THE MACHINE RESOLVES IT (wave-25 T12) ----------
-#
-# THE ONE AWK RULE, pasted into every program `_cmd_class_awk` runs; its shell twin is
-# `cmd_word_fold` in git-argv.sh, whose header states the rule in full. The default macOS
-# filesystem is case-blind, so `BASH tests/run.sh` runs the suite, `TEE <path>` writes it and
-# `RM <path>` deletes it, and every table below that matched the literal name read each of them
-# as an unknown word. Every NAME a table recognises (the prefixes and runners the reader
-# unwraps, the writers, deleters and pure readers, the suite, build and install runners) is
-# compared to `cmd_word_fold` of the word, so the tables hold lower-case names only.
-#
-# WHAT IS NOT FOLDED BY THIS RULE: operands, paths, flags and subcommands (`npm TEST` is not `npm
-# test`). A RUNNER OR SUITE PATH FOLDS BY ITS OWN RULE (wave-33 T3; D7, AC-6.3), the filesystem's:
-# where the volume folds case (`cmd_case_blind`) `bash TESTS/RUN.SH` and `./tests/X.TEST.SH` are the
-# runner and x.test.sh, compared and named in lower case (`fc`); where it does not, they are other
-# files. And,
-# inside the fold itself, every word whose effect exists only as a shell builtin or keyword: an
-# external program word folds, a builtin-only word does not, because the shell matches its own
-# builtins case-exactly and hands only the rest to the case-blind filesystem. The never list is
-# cd wait exec eval source pushd popd exit return and the reserved words; git-argv.sh
-# `cmd_word_fold` holds the measured table of which names fall on each side.
-#
-# ASCII ONLY. macOS awk lower-cases a multibyte capital too (`tolower("É")` is `é`), so a word
-# with anything outside printable ASCII is folded letter by letter from the 26-letter table.
-# A word with no capital, the common case, costs one regex test and is returned as is.
-#
-# `cmd_head_fold` is the same rule for a TEXT whose first word is the command word (up to the
-# first blank): that word folded and the rest untouched. IT NEVER RUNS A REGEX OVER THE TEXT.
-# macOS awk walks a regex over the whole string even when it is anchored at `^` (measured: one
-# `s ~ /^[^ \t]*[A-Z]/` on 655 KB costs 3.8 ms, a `substr` on it nothing measurable), so a fold
-# that asked the text cost a pass per strip step, 50 ms a row on tests/hook-timeout.test.sh
-# rows g to j. The word is cut out by `index`, and only the word meets a regex.
-#
-# NO APOSTROPHE MAY APPEAR IN THIS TEXT, for the reason CMD_RUN_NORM_AWK gives.
+# Command names fold to lower case, as the case-blind macOS filesystem resolves them (`BASH tests/run.sh` runs the
+# suite), so the tables hold lower-case names. Builtin-only words, operands and flags never fold; paths fold by
+# `fc`. git-argv.sh `cmd_word_fold` is the shell twin. `cmd_head_fold` folds only the first word: macOS awk walks
+# even an anchored regex over the whole string. No apostrophe may appear in this text.
 CMD_WORD_FOLD_AWK='
     function cmd_word_fold(w,   n, C, i, j, o) {
       if (w !~ /[ABCDEFGHIJKLMNOPQRSTUVWXYZ]/) return w
@@ -282,15 +123,8 @@ CMD_WORD_FOLD_AWK='
     }
 '
 
-# cmd_case_blind <dir> — rc 0 when the filesystem holding <dir> folds case (wave-33 T3; D7,
-# AC-6.3): the default macOS volume does, so `TESTS/RUN.SH` there is the runner and every runner and
-# suite comparison in this file folds (`fc` in the awk program); a case-exact volume (Linux, a
-# case-sensitive APFS) compares as typed. ASKED OF THE FILESYSTEM, NEVER OF THE OS NAME: the path's
-# nearest component holding a letter is spelled with each letter's case swapped, and the volume
-# folds exactly when that spelling is the same file (`-ef`, a builtin test: no fork, no new tool).
-# A path with no letter in any component, or one that is not there, reads case-exact. The answer
-# is kept per directory for the life of the shell. BIONIC_PROBE_CASE_BLIND (0 or 1) plants it,
-# so a fixture decides alike on any machine.
+# cmd_case_blind <dir> — rc 0 when the filesystem holding <dir> folds case: its nearest lettered component, case
+# swapped, is the same file (`-ef`). Cached per directory; BIONIC_PROBE_CASE_BLIND (0 or 1) plants the answer.
 _CMD_CB_DIR=""; _CMD_CB_RC=1
 cmd_case_blind() {  # <dir> -> rc 0 case-blind, 1 case-exact
   local d="${1:-}" b="" t="" c u i=0 lo=abcdefghijklmnopqrstuvwxyz up=ABCDEFGHIJKLMNOPQRSTUVWXYZ
@@ -317,14 +151,8 @@ cmd_case_blind() {  # <dir> -> rc 0 case-blind, 1 case-exact
   return "$_CMD_CB_RC"
 }
 
-# THE HEAVY CLASSES, ONE TABLE. A browser run drives a whole browser and a compile run a whole
-# toolchain, so each is its own class: the gate promises it its measured cost, the farm-out wall
-# refuses it on the orchestrator's thread as it refuses a suite, and the booking shim carries its
-# class. Every site that needs the names reads this table (`cmd_class_heavy`, `CMD_HEAVY_CLASSES`);
-# the classifier below reads its rows to name a tool. Invariant: a class is spelled in these rows
-# and nowhere else under hooks/ or payload/, and every row's class is one `cmd_class_heavy` accepts.
-# A row is `<class> <tool> <word>`: the tool's own word, and the word after it that makes it a run
-# (`*` for any word after it).
+# The heavy classes: a browser or compile run is its own class, for the gate, the farm-out wall and the booking
+# shim. A class is spelled only in these rows: `<class> <tool> <word>`, `*` for any word.
 # HEAVY-CLASS-TABLE-BEGIN
 CMD_HEAVY_TABLE="browser playwright test
 browser cypress run
@@ -333,7 +161,6 @@ compile next dev
 compile next build
 compile next start"
 # HEAVY-CLASS-TABLE-END
-# The distinct class names of the rows, in row order, space-separated.
 CMD_HEAVY_CLASSES=""
 while read -r _cmd_hv_c _; do
   case " $CMD_HEAVY_CLASSES " in *" $_cmd_hv_c "*) ;; *) CMD_HEAVY_CLASSES="${CMD_HEAVY_CLASSES:+$CMD_HEAVY_CLASSES }$_cmd_hv_c" ;; esac
@@ -349,15 +176,10 @@ cmd_class_heavy() {  # <class> -> rc 0 when it names a heavy class of the table 
 
 # The awk program. `mode=heredoc` stops after step 1; `mode=lines` runs the whole reading.
 _cmd_class_awk() {  # <mode> ; command on stdin
-  # ONLY mode=effects PARSES _CMD_EFFECTS_AWK (wave-25 T2). awk compiles the whole program on
-  # every call, and the effects reader is a fifth of this file: pasted into every mode it cost
-  # each classifier call 1.7 ms (7.3 -> 9.0 ms, measured). The other modes get one-line stubs
-  # of the seven names the shared code calls, so each program defines every function once.
+  # Only mode=effects and mode=place parse their readers: awk compiles the whole program on every call.
   local _fx="$_CMD_EFFECTS_STUBS" _pl="$_CMD_PLACE_STUB" _cb=0
   [ "$1" = effects ] && _fx="$_CMD_EFFECTS_AWK"
   [ "$1" = place ] && _pl="$_CMD_PLACE_AWK"
-  # THE FILESYSTEM'S FOLD, asked of the tree the reading is about (the root, else the cwd it was
-  # handed, else this process's), with no fork (`cmd_case_blind`).
   ! cmd_case_blind "${_CMD_SCRIPT_ROOT:-${_CMD_SCRIPT_CWD:-$PWD}}" || _cb=1
   _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" awk -v mode="$1" "$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
     BEGIN {
@@ -367,54 +189,26 @@ _cmd_class_awk() {  # <mode> ; command on stdin
     }
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function base(p) { sub(/.*\//, "", p); return p }
-    # NON-EXECUTING RUNNER FLAGS (REQ-5, D13). A TABLE, because the difference between
-    # reading a suite and running one is a property of the flag and of nothing else: `-n`
-    # (and its long spelling) makes the shell parse the file and stop, `--help`/`--version`
-    # make it print and exit, and in every one of them the same words name a suite that is
-    # never spent. `-x` and `-v` DO execute, so they are ordinary options and the suite they
-    # name is still a real run (AC-5.2). A SHORT CLUSTER IS READ LETTER BY LETTER — `bash
-    # -nx` and `bash -xn` are `-n` with a trace folded in, which is how anybody types it —
-    # while a LONG option is matched whole, so `--verbose` is never read as a cluster
-    # carrying `n`.
+    # Flags that execute nothing (`-n`, `--noexec`, `--help`, `--version`); a short cluster is read per letter.
     function sh_noexec(w) {
       if (w == "--noexec" || w == "--help" || w == "--version") return 1
       if (w ~ /^-[A-Za-z]+$/ && index(w, "n") > 0) return 1
       return 0
     }
-    # THE RUNNER S OWN RUN-NOTHING MODES (wave-24 T5, D12, AC-7.5). `tests/run.sh` with
-    # `--dry-run`, `-h`, `--help` or `--list` prints and exits; it is not a suite run, so it
-    # is class none and names nothing. Read anywhere after the script, the way LAST_DRY reads
-    # `--dry-run`, because the runner takes its flags in any order. `--serial` is not here:
-    # alone it is the full tree.
     function runsh_noop(a, from, n,   j) {
       for (j = from; j <= n; j++)
         if (a[j] == "--dry-run" || a[j] == "-h" || a[j] == "--help" || a[j] == "--list") return 1
       return 0
     }
-    # WHICH `run.sh` IS THE RUNNER (wave-24 T24, REQ-7). Only the project s own: `tests/run.sh`,
-    # `./tests/run.sh`, or a path ending `/tests/run.sh`. The basename alone said nothing, so a
-    # scratch `<dir>/run.sh` or `scripts/run.sh` was refused as the full tree.
-    #
-    # THEY FOLD WHERE THE FILESYSTEM DOES (wave-33 T3; D7, AC-6.3). On a case-blind volume
-    # `TESTS/RUN.SH` is the runner and `GAMMA.TEST.SH` is gamma.test.sh, so every runner and suite
-    # comparison here reads its word through `fc`, which lower-cases it exactly when the caller
-    # says the filesystem folds (`_CMD_CASE_BLIND`, from `cmd_case_blind`); on a case-exact one
-    # `fc` is the identity and the comparisons are as they were.
+    # The runner of this project: `tests/run.sh` or a path ending `/tests/run.sh`, never a bare basename.
     function is_runner(p) {
       p = fc(p)
       return (p == "tests/run.sh" || p ~ /\/tests\/run\.sh$/)
     }
-    # WHAT IS A SUITE NAME, ONCE (wave-28 T36; read-structure-p20 #1). A file name ending
-    # `.test.sh`, or `test.sh` itself. The script-operand arm, the argv[0] arm, `could_suite` and
-    # the runner`s `--only` operands all ask this one function; it was spelled three times, and
-    # the third had drifted from the runner rule (`is_runner`, above).
     function is_suite_name(c) {
       c = fc(c)
       return (c == "test.sh" || c ~ /\.test\.sh$/)
     }
-    # A NAME OR PATH AS THIS FILESYSTEM COMPARES IT: lower case where it folds, as typed where it
-    # does not. ASCII letters only, the 26-letter table cmd_word_fold uses for a word with anything
-    # outside printable ASCII.
     function fc(w,   n, C, i, j, o) {
       if (!FOLD || w !~ /[ABCDEFGHIJKLMNOPQRSTUVWXYZ]/) return w
       if (w ~ /^[!-~]*$/) return tolower(w)
@@ -425,11 +219,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return o
     }
-    # A claim`s PATH, folded so the shell`s scoping compare (`cmd_claim_scope`, case-exact) meets
-    # the root as the caller spelled it: an absolute path under the root, in any case, takes the
-    # root`s spelling; then the two components the runner and suite rules read fold (a `tests`
-    # directory and the file name), and every other component is kept as typed, so a path no
-    # root was given for still meets its own tree`s spelling.
+    # A claim path folded to meet the case-exact `cmd_claim_scope`: under the root it takes the root spelling;
+    # the `tests` directory and the file name fold, other components stay as typed.
     function fold_path(p,   r, b, d, x) {
       if (!FOLD) return p
       r = ENVIRON["_CMD_SCRIPT_ROOT"]
@@ -441,10 +232,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (fc(x) == "tests") d = substr(d, 1, length(d) - length(x)) "tests"
       return d "/" fc(b)
     }
-    # THE DOOR`S OPERANDS (wave-28 T36; D27). `tests/run.sh --only a.test.sh b.test.sh` runs the
-    # named suites, so it claims each one, not the full tree: sets LAST_ONLY to the names, space
-    # joined, and returns 1 when `--only` is there. The names are read up to the next option or the
-    # first redirection (`2>&1`, `> log`).
+    # `--only a.test.sh b.test.sh`: sets LAST_ONLY to the names; 1 when `--only` is there.
     function runsh_only(a, from, n,   j, on) {
       LAST_ONLY = ""; on = 0
       for (j = from; j <= n; j++) {
@@ -488,41 +276,23 @@ _cmd_class_awk() {  # <mode> ; command on stdin
     }
 
     # ---------- 2. segmentation ----------
-    # GROUPING PARENTHESES end a segment (R-12, critic C-1/C-2). Without that,
-    # (cd tests; bash run.sh) leaves the closing paren glued to the last word
-    # as run.sh) and no arm recognises it. A ( preceded by $ < or > opens a
-    # command substitution or a process substitution instead: those are NOT
-    # boundaries, so bash <(cat FILE) still reaches unwrap_runner intact, and
-    # the matching ) at depth 0 stays an ordinary character.
-    #
-    # EACH SEGMENT CARRIES THREE FACTS BESIDE ITS TEXT, in GLOBALS indexed like arr (wave-24
-    # T5, D9/D12): SEPKIND, the control operator that CLOSED it (`;` `\n` `&&` `||` `|` `|&`
-    # `&` `(` `)` `;;` `case`, or "" for the last); SEGGRP, the subshell group it sits in (0
-    # outside any, GPAR the parent of each); ARMSTART, 1 on the first segment of a case arm.
-    # Globals because only the END block reads them, once, right after its own top-level
-    # call — before class_seg recurses into segments() and overwrites them.
-    #
-    # A CASE PATTERN LIST IS NOT A COMMAND (D12, REQ-7 AC-7.5). `case WORD in` at command
-    # position switches to reading patterns: `(pat|pat)` up to its closing paren is consumed
-    # as nothing, then the arm body segments as ordinary commands until `;;` (or `;&`,
-    # `;;&`), and `esac` ends it. Before this, `pat)` stayed glued to the arm body, so a
-    # suite named in a pattern sat at argv[0] and read as a run, while a suite run in a
-    # body sat behind `case` and read as none.
+    # A grouping parenthesis ends a segment; a ( after $ < or > opens a substitution and does not. Each segment
+    # carries, in globals indexed like arr, SEPKIND (the operator that closed it, "" for the last), SEGGRP (its
+    # subshell group, GPAR the parent of each) and ARMSTART (1 on the first segment of a case arm); a recursive
+    # call overwrites them. A `case` pattern list is consumed, so a suite named in a pattern is no run.
     function seg_put(arr, text, sep) {
       arr[++SEG_K] = text
       SEPKIND[SEG_K] = sep
       SEGGRP[SEG_K] = GSTK[SEG_GD]
       ARMSTART[SEG_K] = SEG_ARM; SEG_ARM = 0
     }
-    # Is cur (the text so far of the segment being built) still at COMMAND POSITION — empty,
-    # or only the openers that precede a command? Only there is `case`/`esac` a keyword.
+    # Is cur still at command position (empty, or only openers)? Only there is `case`/`esac` a keyword.
     function cmdpos(x) {
       sub(/^[ \t\r]+/, "", x)
       while (match(x, /^(do|then|else|elif|if|while|until|!|[{])[ \t\r]+/)) x = substr(x, RLENGTH + 1)
       return x == ""
     }
-    # Reads one case pattern starting at j: returns the index just past its closing paren, or
-    # sets SEG_ESAC and returns the index of the `esac` that ends the case instead.
+    # One case pattern from j: the index past its closing paren, or of the esac ending the case (SEG_ESAC set).
     function case_pattern(s, j,   L, c, q, d) {
       L = length(s)
       while (j <= L && substr(s, j, 1) ~ /[ \t\r\n]/) j++
@@ -583,8 +353,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
           if (nx == "&") { seg_put(arr, cur, "&&"); cur = ""; i++; continue }
           # a redirection, not a separator: 2>&1, >&2, &>log
           if (nx == ">" || pv == ">" || pv == "<") { cur = cur c; continue }
-          # A BARE & IS THE ONLY ONE THAT BACKGROUNDS (D8, REQ-6). `&&` above closes a
-          # segment too, but synchronously — nothing after it is detached.
+          # Only a bare & backgrounds; `&&` closes a segment synchronously.
           seg_put(arr, cur, "&"); cur = ""; continue
         }
         if (c == "|") {
@@ -599,18 +368,12 @@ _cmd_class_awk() {  # <mode> ; command on stdin
     }
 
     # ---------- 3. unwrapping ----------
-    # The remainder of s after the value that starts at j: ONE SHELL WORD, read as the shell reads
-    # it (wave-33 T3; D7, AC-6.1). The word ends at the first blank outside quotes and outside
-    # every `$( … )`, `${ … }` and backquote, however they nest; adjoining quoted parts are one
-    # word, and a backslash takes the next character. Before T3 the value ended at its first inner
-    # quote, so `X="$(dirname "$0")"` left `$0")"` as the command word: a literal command read as
-    # one built from `$`, the first trip in every in-tree script wave-31 counted (R4 §1).
+    # The rest of s after the one shell word starting at j, ended by the first blank outside quotes and
+    # substitutions, so `X="$(dirname "$0")"` is one word.
     function consume_value(s, j) {
       return substr(s, sw_word(s, j))
     }
-    # THE WORD SCANNERS, each given the index just past its opener and returning the index just past
-    # its close (or past the end of s when the text never closes it). Recursive, so a quote inside a
-    # substitution inside a quote is read as the shell reads it.
+    # The word scanners: each takes the index past its opener and returns the index past its close, or the end.
     function sw_word(s, j,   L, c) {
       L = length(s)
       while (j <= L) {
@@ -620,7 +383,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return j
     }
-    # One part of a word at j: a quoted string, a substitution, an escape or a plain character.
     function sw_part(s, j,   c, k) {
       c = substr(s, j, 1)
       if (c == "\\") return j + 2
@@ -652,8 +414,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return j
     }
-    # To the close of a `$(` (`)`) or a `${` (`}`); a bare `(` inside a `$( )` opens a group whose `)`
-    # is its own, and a quote, an escape or a substitution inside is one part.
+    # To the close of a `$(` or `${`; a bare `(` inside `$( )` opens a group whose `)` is its own.
     function sw_close(s, j, cl,   L, c, d) {
       L = length(s); d = 0
       while (j <= L) {
@@ -666,9 +427,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return j
     }
-    # Removes the leading options of a command-taking prefix. An option NAMED in
-    # val takes a separate value word, which comes off with it (quoted values
-    # included) or the value becomes a phantom argv[0]. A bare -- ends them.
+    # Removes the leading options of a prefix; an option named in val takes the next word with it. -- ends them.
     function skip_opts(s, val,   w) {
       s = trim(s)
       while (s != "") {
@@ -681,28 +440,19 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return s
     }
-    # Drops one non-option word — the ssh host.
     function drop_word(s) {
       s = trim(s)
       if (s == "") return s
       match(s, /^[^ \t]+/)
       return trim(substr(s, RLENGTH + 1))
     }
-    # The command a find runs is after -exec / -execdir, never at argv[1]. A
-    # find with no -exec runs nothing, so it yields nothing: that is what keeps
-    # find . -name run.sh out of the suite class.
+    # The command after find -exec; a find with no -exec runs nothing, so `find . -name run.sh` is none.
     function after_exec(s) {
       if (match(s, /(^|[ \t])-(exec|execdir|ok|okdir)([ \t]+|$)/))
         return trim(substr(s, RSTART + RLENGTH))
       return ""
     }
-    # THE SUPERSET RULE (R-12, critic C-1). Everything before the real argv[0]
-    # comes off here: leading assignments, shell OPENERS that start a command
-    # without a ; && || | & separator, and command-taking PREFIXES whose own
-    # argument is the next command. One loop, so they compose — then sudo bash
-    # tests/run.sh and ( time git push ) both read through. Reading argv[0] of a
-    # segment WITHOUT this is strictly narrower than the whitespace-anchored
-    # string match bionic 1.3.1 used, which is the regression this repairs.
+    # Strips everything before the real argv[0], in one loop so the parts compose: `sudo bash tests/run.sh`.
     function strip_leading(s,   t, h) {
       s = trim(s)
       for (;;) {
@@ -713,22 +463,11 @@ _cmd_class_awk() {  # <mode> ; command on stdin
           s = trim(substr(s, RLENGTH + 1))
         } else if (match(s, /^(then|else|elif|do|done|fi|if|while|until|env|command|exec)([ \t]+|$)/)) {
           s = trim(substr(s, RLENGTH + 1))
-        # FROM HERE ON A NAME, matched on h, the head folded (wave-25 T12, see CMD_WORD_FOLD_AWK).
-        # The fold keeps every length, so RLENGTH cuts s where it cut h, and what comes off is
-        # always the text as typed. The arm above reads as typed: a reserved word is no name, exec
-        # is a builtin the fold never touches, and a lower-case env or command is its own fold.
-        # Only a head the fold changed is
-        # asked about those three again, so a lower-case command pays no extra regex pass here
-        # (each one walks the whole text in macOS awk). The assignment and the redirection are
-        # no names either.
+        # From here a name, matched on h, the folded head; the fold keeps lengths, so RLENGTH cuts s as typed.
         } else if ((h = cmd_head_fold(s)) != s && match(h, /^(env|command|exec)([ \t]+|$)/)) {
           s = trim(substr(s, RLENGTH + 1))
         } else if (match(h, /^(nohup|setsid)([ \t]+|$)/)) {
-          # A WRAPPER, NOT JUST AN OPENER (D8, REQ-6). Stripped the same way env/exec are —
-          # setsid NOW JOINS nohup so `setsid bash tests/run.sh` reaches the bash/sh arm
-          # instead of falling through to none with argv[0]=setsid — but the strip also
-          # SETS A FLAG, because cmd_backgrounded (below) needs to know a wrapper was here
-          # even though classify_argv never sees the word again. One reading, two answers.
+          # A wrapper is stripped and flagged for cmd_backgrounded.
           SAW_WRAPPER = 1
           s = trim(substr(s, RLENGTH + 1))
         } else if (match(h, /^time([ \t]+-p)?([ \t]+|$)/)) {
@@ -746,11 +485,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         } else if (match(h, /^g?timeout[ \t]+(-[^ \t]+[ \t]+)*[0-9]+[smhd]?[ \t]+/)) {
           s = trim(substr(s, RLENGTH + 1))
         } else if (match(s, /^[0-9]*(&>>|&>|>>|>[|]|>&|<&|<>|<|>)/)) {
-          # A LEADING REDIRECTION IS PLUMBING, glued (`<tests/a.test.sh wc -l`) or detached
-          # (`2> log bash tests/a.test.sh`): the operator and its one target word come off,
-          # quoted target included, so argv[0] never begins with `<` or `>` (wave-24 T5,
-          # D12, AC-7.6). Without it the glued READ put a suite path at argv[0] and read as
-          # a run of it, and a redirect in FRONT of a real run hid the run behind argv[0].
+          # A leading redirection and its target word come off, so argv[0] never begins with `<` or `>`.
           s = trim(substr(s, RLENGTH + 1))
           if (s != "") s = trim(consume_value(s, 1))
         }
@@ -758,17 +493,12 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return s
     }
-    # Does this segment change directory? A cd is what makes the bare basename
-    # form bash run.sh a real suite invocation two segments later.
+    # A cd licenses the bare `bash run.sh` form in the segments after it.
     function is_cd(s) {
       s = strip_leading(s)
       return (s ~ /^cd([ \t]|$)/)
     }
-    # A RUN MEANT TO FAIL (mode=expect): does this segment carry the assignment word
-    # `BIONIC_EXPECT=red` among the assignments and openers it starts with? Each assignment is
-    # one shell word, read by sw_word as the shell reads it, so a quoted value before it is
-    # skipped whole and the word inside a quoted value is never this one. Exact spelling only:
-    # a declaration the reader is unsure of is no declaration, and the run keeps its own exit.
+    # mode=expect: 1 when a leading assignment word is exactly `BIONIC_EXPECT=red`; each is one shell word.
     function expect_red(s,   L, e) {
       s = trim(s)
       for (;;) {
@@ -788,16 +518,12 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         return substr(s, 2, length(s) - 2)
       return s
     }
-    # The runner and the reader are names, matched on the folded head (CMD_WORD_FOLD_AWK); the
-    # string, the flags and the file come off s as typed.
     function unwrap_runner(s,   inner, j, h) {
       h = cmd_head_fold(s)
       if (match(h, /^(ba|z|k|da)?sh[ \t]+-[a-z]*c[ \t]+/))
         return dequote_whole(substr(s, RLENGTH + 1))
       if (match(h, /^eval[ \t]+/))
         return dequote_whole(substr(s, RLENGTH + 1))
-      # `bash <(cat FILE)` is `bash FILE` with a reader in the way; collapse to the script
-      # that actually runs, or the workaround walks straight past the suite arm.
       if (match(h, /^(ba)?sh[ \t]+<\(/)) {
         inner = substr(s, RLENGTH + 1)
         j = index(inner, ")")
@@ -814,7 +540,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       L = length(s); cur = ""; k = 0; spaced = 0; started = 0
       for (i = 1; i <= L; i++) {
         c = substr(s, i, 1)
-        # No escape inside quotes here: this reader never honoured one, and still does not.
         if (c == "'"'"'" || c == "\"") {
           e = cmdnorm_qend(s, i, c, 0); t = substr(s, i + 1, e - i - 1)
           if (t ~ /[ \t]/) spaced = 1
@@ -831,47 +556,14 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return k
     }
 
-    # LAST_TARGET is this reading`s SECOND answer, set beside the class rather than
-    # derived from the segment afterwards (S13, spec AC-21). The budget guard needs to
-    # know WHICH suite a command runs, and the only code that knows is the code that
-    # just decided it is a suite at all: re-finding the token with a second matcher
-    # outside this function is the twin that drifts, and it would have to re-implement
-    # strip_leading, unwrap_runner and the quote-aware tokeniser to see the same argv
-    # positions this does. It is set ONLY for the two script forms that name a file —
-    # pytest, `npm test`, `go test` and `make test` are suite-class and name no
-    # tests/<x>.test.sh, so they leave it empty and the caller reports no target.
-    # ---------- THE SCRIPT A SHELL RUNS IS READ (wave-31 T11; REQ-8 AC-8.2, D9) ----------
-    # `bash red.sh`, red.sh running jest, read none: the arm below took the operand`s basename
-    # alone, so a wrapper script carried any suite past the budget. In the budget`s own reading
-    # (mode targets with `_CMD_SCRIPT_ROOT` set, which only `cmd_suite_claims <cmd> <root>` sets)
-    # a script operand in the tree is OPENED and its text read as a command, through the same
-    # segments and class_seg, nested to depth 2 (SCRIPT_LVL). What it answers, into LAST_SKIND
-    # and LAST_TARGET for classify_argv: `run` and the run inside (the claim`s run column stays the
-    # command as typed, so the refusal names both); the `file run.sh` claim for a full tree inside,
-    # which the full-tree arm judges first. A path outside `<root>/` is not this budget`s and is not
-    # opened (A-T11-3).
-    #
-    # A SCRIPT RUNS BY DEFAULT (wave-33 T3; D7, AC-6.1). wave-31 named a script the text could not
-    # vouch for `unverified` and the budget refused it: a command word or a script operand built
-    # from `$` or a backtick, a file not there, a path built from a variable, and (A-orch-62) every
-    # `$` line of a script untracked or edited, so every in-tree script a writer touched was
-    # refused. That kind is retired, with the tracked/untracked split and the `$`-word refusal: a
-    # `$` line claims nothing, and a script in the tree whose text claims no suite run is kind
-    # `script`, target the script as typed. The wall admits it and carries the agent`s name to the
-    # gate, whose ask holds the budget where a suite actually starts (lib/gate.sh `gate_budget`).
-    # What the text definitely runs is still claimed; nested past depth 2, over 2,000 lines, not
-    # there, or at a path built from a variable, a script is a start and nothing more.
-    #
-    # THE DEFINITE CHECK RESOLVES LINKS (D7, AC-6.2): before a path the shell runs is compared or
-    # opened it is resolved, every link and directory in it (`real_path`), so a link to the runner
-    # is the runner and a link to a suite is that suite, wherever the link sits in the tree.
+    # In the budget reading (mode targets with `_CMD_SCRIPT_ROOT`) a script operand in the tree is opened and read
+    # as a command, to depth 2. One claiming no suite run, or past depth 2, over 2,000 lines, missing or at a
+    # variable path, is kind `script`, a start the gate budgets. Paths are resolved through links (`real_path`).
     function script_claim(k, t) {
       LAST_SKIND = k; LAST_TARGET = t; LAST_PATH = ""; LAST_ONLY = ""; LAST_DRY = 0
       return "suite"
     }
-    # <p> with every link in it resolved, as `realpath` would (bash 3.2 and POSIX tools: readlink
-    # without -f, `cd -P`, `pwd -P`). One shell per call, so it is asked only of a path in the
-    # tree the shell is about to run. A path a shell word cannot carry comes back as given.
+    # <p> with every link resolved, by bash 3.2 and POSIX tools; one shell per call, so only for a path about to run.
     function real_path(p,   q, cmd, r) {
       q = "\047"
       if (index(p, q) || index(p, "\n")) return p
@@ -881,15 +573,12 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       r = ""; cmd | getline r; close(cmd)
       return (r == "" ? p : wt_norm(r))
     }
-    # The root, resolved once per reading (real_path above), for comparing a resolved path to it.
     function root_real() {
       if (ROOT_REAL == "") ROOT_REAL = real_path(wt_norm(ENVIRON["_CMD_SCRIPT_ROOT"]))
       return ROOT_REAL
     }
-    # WHAT A PATH THE SHELL RUNS IS, RESOLVED (D7, AC-6.2): sets LAST_TARGET and LAST_PATH and
-    # answers `runner` (the tree`s own tests/run.sh), `suite` (a suite file in the tree), `tree`
-    # (another file in the tree), or "" (outside the tree, or not to be placed). LAST_PATH is the
-    # resolved path spelled from the root as the caller gave it, so the scoping compare reads it.
+    # What a resolved path the shell runs is: `runner`, `suite`, `tree` (another file in the tree) or "" (outside).
+    # Sets LAST_TARGET, and LAST_PATH spelled from the root as the caller gave it.
     function path_is(p,   f, r, rr, rel) {
       LAST_TARGET = ""; LAST_PATH = ""
       if (index(p, "$") || index(p, "`")) return ""
@@ -905,8 +594,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (is_suite_name(base(rel))) { LAST_TARGET = fc(base(rel)); return "suite" }
       return "tree"
     }
-    # The directory a relative script resolves in: a literal cd earlier in the command
-    # (CD_DIR, "\001" when the cd went somewhere the text does not say), else the payload cwd.
+    # The directory a relative script resolves in: the last literal cd (CD_DIR, "\001" unknown), else the cwd.
     function script_path(p,   b) {
       p = wt_expand(p)
       if (substr(p, 1, 1) != "/") {
@@ -917,10 +605,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return wt_norm(p)
     }
-    # A script`s text as a command: heredoc bodies out, as the reading`s first step takes them out
-    # of a command, and comments out, which a command typed to the Bash tool seldom carries and a
-    # script always does (a `;` in a comment is no separator). A `#` starts a comment at the start
-    # of a word outside quotes; the quote state runs across lines, so a quoted line break holds.
+    # A script text as a command: heredoc bodies and comments out; the quote state runs across lines.
     function script_hd_strip(txt,   n, L, i, o, intag, tag, q, j, c, pc, ln) {
       n = split(txt, L, "\n"); o = ""; intag = 0; q = ""
       for (i = 1; i <= n; i++) {
@@ -942,20 +627,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return o
     }
-    # A start, or nothing: what a script whose text claims no suite run answers at the top level
-    # (kind `script`, the wall carries the agent) and inside a script being read (no claim).
+    # What a script claiming no suite run answers: kind `script` at the top level, nothing nested.
     function script_start(p) { return (SCRIPT_LVL == 0 ? script_claim("script", p) : "none") }
-    # A LINE READ INSIDE A SCRIPT GETS THE CLAIM THE SAME LINE TYPED INLINE GETS (wave-35 T4; REQ-4
-    # AC-4.3, D13). Every suite line used to come back as one `run` claim, its target the line as
-    # written, which the wall holds to `re_executes=` alone: so a script running a BUDGETED suite
-    # through the door was refused and sent to `--reexec+`, while the same line typed inline was
-    # admitted (A-orch-17, wave-34). Now a door line is an `only` claim per suite it names, a bare
-    # suite a `file` claim, a runner form a `run` claim as before, and the full tree the `file
-    # run.sh` claim as before (returned at once: that arm refuses first). EVERY suite line of the
-    # script is claimed, not only the first, into SR_RECS (`<kind>\t<target>\t<path>` lines); a
-    # nested script adds its own lines there, and its caller reads it as kind `multi` and moves on.
-    # The top-level read answers kind `multi`, and the targets mode prints one claim per record,
-    # each with the command as typed for its run.
+    # Each suite line of a script gets the claim it would get typed inline, into SR_RECS
+    # (`<kind>\t<target>\t<path>`); the full tree returns at once. The read answers kind `multi`.
     function sr_add(k, t, pth,   key) {
       key = k SUBSEP t
       if (key in SR_SEEN) return
@@ -969,8 +644,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (f == "") return script_start(p)
       if (substr(f, 1, length(root) + 1) != root "/") return "none"
       if (SCRIPT_LVL >= 2) return "none"
-      # A SCRIPT PAST 2,000 LINES IS NOT READ (A-T11-7, A-orch-62): the hook pays for every line on
-      # the agent`s hottest path (hooks/session-poker.sh, 10,453 lines, 5.6 s to read).
+      # Past 2,000 lines a script is not read: the hook pays for each line.
       txt = ""; nl = 0
       while ((rc = (getline ln < f)) > 0) { if (++nl > 2000) break; txt = txt ln "\n" }
       close(f)
@@ -987,14 +661,12 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         if (c != "suite" || LAST_DRY) continue
         ik = LAST_KIND; it = (LAST_KIND == "run" ? LAST_TARGET : LAST_RUN)
         LAST_RUN = run0
-        # A `$` line claims nothing: the gate`s ask judges what it starts. A door name built from
-        # one is such a line too (`--only "$s"`).
+        # A `$` line, or a door name built from one, claims nothing: the gate judges what it starts.
         isvar = (index(LAST_TARGET, "$") || index(LAST_TARGET, "`") || index(LAST_PATH, "$") || index(LAST_PATH, "`") \
                  || (ik == "only" && (index(LAST_ONLY, "$") || index(LAST_ONLY, "`"))))
         if (ik == "script" || ik == "multi" || isvar) continue
         if (ik == "file" && LAST_TARGET == "run.sh") return script_claim("file", "run.sh")
         if (ik == "only") {
-          # One claim per suite the door names, scoped to the runner`s own directory, as inline.
           od = LAST_PATH; sub(/[^\/]*$/, "", od)
           no = split(LAST_ONLY, ON2, " ")
           for (oj = 1; oj <= no; oj++) sr_add("only", fc(base(ON2[oj])), od fc(base(ON2[oj])))
@@ -1014,21 +686,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       LAST_TARGET = ""; LAST_PATH = ""; LAST_DRY = 0; LAST_ONLY = ""; LAST_SKIND = ""
       n = argv_tok(s, a)
       if (n == 0) return "none"
-      # `--dry-run` IS A MODE THAT RUNS NOTHING (the walk, A-36a; critic K-2). It is read
-      # off the whole segment rather than off argv[1], because the runner takes it after
-      # the script and a reader that insisted on a position would miss the one spelling
-      # anybody types. The CLASS is untouched: the command still runs the runner.
+      # `--dry-run` runs nothing, wherever it stands; the class is still the runner.
       for (i = 1; i <= n; i++) if (a[i] == "--dry-run") LAST_DRY = 1
-      # b0 is the word as typed, for the arms that read a SCRIPT FILE by its name; n0 is its fold
-      # (CMD_WORD_FOLD_AWK), for every arm that reads a command NAME (wave-25 T12).
       b0 = base(a[1]); n0 = cmd_word_fold(b0)
-      # A PACKAGE RUNNER IS A PREFIX, NOT A COMMAND (REQ-1 AC-1.5). `npx jest …` runs jest
-      # and spends what a jest run spends; `npx create-react-app x` runs something else
-      # entirely, and the tier-2 nudge is the wall that speaks for those. The prefix comes
-      # off HERE, inside the argv reading, and deliberately not in `strip_leading`: that
-      # function feeds `cmd_unwrap_head`, whose whole job is to hand the farm-out nudge the
-      # `npx …` head it matches on (B-4a), and stripping it there would take the nudge s
-      # subject away from it.
+      # A package runner is a prefix, taken off here and not in `strip_leading`, whose head the farm-out nudge reads.
       npxshift = 0
       if (n0 == "npx" || n0 == "bunx" || n0 == "pnpx") npxshift = 1
       else if ((n0 == "npm" || n0 == "pnpm" || n0 == "yarn" || n0 == "bun") && n >= 2 && (a[2] == "dlx" || a[2] == "exec")) npxshift = 2
@@ -1037,20 +698,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         n = n - npxshift
         b0 = base(a[1]); n0 = cmd_word_fold(b0)
       }
-      # A COMMAND WORD BUILT FROM `$` OR A BACKTICK is no reason to refuse (wave-33 T3; D7, AC-6.1):
-      # it reads as the word it is, which names nothing below, and the gate`s ask judges what it runs.
       if (n0 == "bash" || n0 == "sh" || n0 == "zsh" || n0 == "dash" || n0 == "ksh") {
-        # SKIP THE RUNNER S OWN OPTIONS — BUT READ THEM FIRST (REQ-5, D13). This loop used
-        # to skip every leading flag alike, so `bash -n tests/x.test.sh` reached the suite
-        # arm with the same target `bash tests/x.test.sh` does and a writer checking a
-        # suite s SYNTAX was refused for running it. A non-executing flag ends the reading
-        # here: the command names a file it will not run, so it is not suite-class and it
-        # names no target for any budget to hold. `-o <mode>` takes its value as a separate
-        # word, which comes off with it or the mode word becomes a phantom script.
-        # AN OPTION THAT TAKES A VALUE TAKES THE NEXT WORD (wave-28 T36; read-adversarial-p20 #3,
-        # #4). `--rcfile`/`--init-file <file>` and each `o` or `O` in a cluster (`-O extglob`,
-        # `-euo pipefail`, `+O nullglob`) take the word after them, as bash reads it, so that word is
-        # never read as the script. A `+` option sets a mode off and is skipped like a `-` one.
+        # A non-executing shell flag names a file it will not run: none. A value-taking option (`--rcfile`, each
+        # `o`/`O` in a cluster) takes the next word, so it is never the script.
         i = 2; shc = 0
         while (i <= n && (substr(a[i], 1, 1) == "-" || (substr(a[i], 1, 1) == "+" && a[i] ~ /^[+][A-Za-z]+$/))) {
           if (a[i] == "--") { i++; break }
@@ -1069,30 +719,18 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         a1 = (i <= n ? a[i] : ""); b1 = base(a1)
         if (b1 ~ /^claude-(bootstrap|reset)\.sh$/) return "bootstrap"
         if (is_suite_name(b1)) { LAST_TARGET = fc(b1); LAST_PATH = fold_path(a1); return "suite" }
-        # A bare `run.sh` is only a suite invocation when a cd put us in its
-        # directory — which is exactly the shape `cd <worktree>/tests && bash
-        # run.sh` takes, and the shape the path-component requirement missed
-        # (critic C-2). On its own the word says nothing, so it stays none.
+        # A bare `run.sh` is the runner only after a cd.
         if (fc(b1) == "run.sh" && (is_runner(a1) || (fc(a1) == "run.sh" && CD_SEEN))) {
           if (runsh_noop(a, i + 1, n)) return "none"
           if (runsh_only(a, i + 1, n) && LAST_ONLY == "") return "none"
           LAST_TARGET = "run.sh"; LAST_PATH = fold_path(a1); return "suite"
         }
-        # A SCRIPT NAMED BY A BARE VARIABLE IS A SUITE CLAIM (wave-28 T11, D13; wave-27 review
-        # pass 8 F5). `for s in tests/*.test.sh; do bash "$s"; done` and `bash "$SUITE"` read
-        # none here, so a suite run that way was never budgeted, wrapped or gated. A variable as
-        # the whole script operand, or as its last path component (`bash "tests/$n"`), is now
-        # claimed under its own name: the unexpanded-name arm of the budget refuses it and the wrap
-        # names it `?`. Not after `-c`, whose operand is a command string, and not when every
-        # text that binds the variable plainly names no suite (`var_plain`, section 6).
+        # A bare variable as the script (`bash "$s"`) is a suite claim under its own name, unless every text that
+        # binds it plainly names no suite (`var_plain`).
         if (!shc && b1 ~ /^[$]([A-Za-z_][A-Za-z0-9_]*|[{][A-Za-z_][A-Za-z0-9_]*[}])$/) {
           if (!var_plain(b1)) { LAST_TARGET = b1; LAST_PATH = a1; return "suite" }
-          # A variable every binding text of which plainly names no suite stays none (D13): its
-          # values are stated, so it is no unreadable path (A-T11-8).
           if (SCRIPT_LVL == 0) return "none"
         }
-        # ANY OTHER SCRIPT OPERAND, in the budget`s reading only (wave-31 T11; above): RESOLVED first, so
-        # a link to the runner or to a suite is that run (wave-33 T3, D7), then OPENED.
         if (!shc && a1 != "" && a1 != "-" && mode == "targets" && ENVIRON["_CMD_SCRIPT_ROOT"] != "") {
           v = path_is(a1)
           if (v == "runner") {
@@ -1108,12 +746,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       a1 = (n >= 2 ? a[2] : ""); a2 = (n >= 3 ? a[3] : "")
       if (b0 ~ /^claude-(bootstrap|reset)\.sh$/) return "bootstrap"
-      # A SCRIPT AT ARGV[0] IS THE COMMAND (critic C-2). tests/run.sh is
-      # -rwxr-xr-x with a bash shebang, so ./tests/run.sh runs the suite exactly
-      # as `bash tests/run.sh` does; before this arm a script at argv[0] fell
-      # through every arm to none. The path component is what separates running
-      # it from naming it: `ls tests/run.sh` is argv[0] ls and stays none, and a
-      # bare `run.sh` word is not something the shell would run either.
+      # A script at argv[0] runs; the path component separates running it from naming it (`ls tests/run.sh`).
       if (index(a[1], "/") > 0 && ((fc(b0) == "run.sh" && is_runner(a[1])) || is_suite_name(b0))) {
         if (fc(b0) == "run.sh" && runsh_noop(a, 2, n)) return "none"
         if (fc(b0) == "run.sh" && runsh_only(a, 2, n) && LAST_ONLY == "") return "none"
@@ -1121,9 +754,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         LAST_PATH = fold_path(a[1])
         return "suite"
       }
-      # ANY OTHER PATH AT ARGV[0], in the budget`s reading only (wave-33 T3; D7, AC-6.2): resolved, a
-      # link to the runner or a suite is that run; another file in the tree is a script START, which
-      # the wall carries to the gate. Its text is not opened: the gate`s ask judges what it runs.
+      # Any other path at argv[0], in the budget reading only: a link to a run is that run, another tree file a start.
       if (index(a[1], "/") > 0 && mode == "targets" && ENVIRON["_CMD_SCRIPT_ROOT"] != "") {
         v = path_is(a[1])
         if (v == "runner") {
@@ -1135,15 +766,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         if (v == "tree") return script_start(a[1])
         LAST_TARGET = ""; LAST_PATH = ""
       }
-      # A WEB TOOL names its class from its own word and the word after it, bare, behind the
-      # prefix dropped above, or as a package manager bin (`pnpm playwright test`). The `build`
-      # class below is not among them: `npm run build` and `make` stay what they were.
       wt = webtool(n0, a1)
       if (wt == "" && (n0 == "pnpm" || n0 == "yarn")) wt = webtool(a1, a2)
       if (wt != "") return wt
       if (n0 == "pytest") return "suite"
-      # `jest` NAMED, the runner the seed and D1 are about. Bare, or behind the `npx`
-      # prefix dropped above — both are one run of one project s tests.
       if (n0 == "jest") return "suite"
       if (n0 == "npm" || n0 == "pnpm" || n0 == "yarn") {
         if (a1 == "test") return "suite"
@@ -1156,8 +782,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         if (a1 == "build") return "build"
         return "none"
       }
-      # `make clean` is trivial and stays silent; `make test`/`make check` are the suite;
-      # bare `make` and every other target is a build.
       if (n0 == "make") {
         if (a1 == "test" || a1 == "check") return "suite"
         if (a1 == "clean") return "none"
@@ -1170,10 +794,6 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return "none"
     }
 
-    # WHAT A WEB TOOL COSTS IS SET BY WHAT IT STARTS: a browser run drives a whole browser and
-    # a compile run a whole toolchain, so each carries its own class for the gate to promise
-    # its measured cost; `vitest` is a suite like `jest`. A word that is none of these answers
-    # empty, so the caller falls through to the arms below.
     function webtool(t, w) {
       if ((t, w) in HEAVY) return HEAVY[t, w]
       if ((t, "*") in HEAVY) return HEAVY[t, "*"]
@@ -1181,24 +801,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return ""
     }
 
-    # EVERY SUITE-CLASS SEGMENT NAMES SOMETHING NOW (REQ-1 AC-1.5). A reading that answered
-    # only "this is a suite" left the budget arm in `payload/scripts/lib/walls.sh` with nothing to
-    # compare for `pytest`, `npm test`, `go test` and `npx jest` — not a wall that let them
-    # through on purpose, a wall that could not see them (research R1 Q2). So a suite-class
-    # segment that named no FILE names its RUN instead: the argv text this reading actually
-    # read, collapsed, which is the same shape `Re-executes:` puts on the roster row.
-    #
-    # KIND IS PART OF THE ANSWER, not something a caller re-derives from an empty column. A
-    # `file` claim carries a basename the budget compares against `suites_allowed=`; a `run`
-    # claim carries a command the budget compares against `re_executes=`. They are different
-    # comparisons, and a caller that had to guess which one it held would guess wrong the
-    # first time a suite file was named by a runner that is not a shell.
-    #
-    # THE RUN IS NORMALISED, NOT MERELY COLLAPSED (wave-20 T4; REQ-7, D7). `cmdnorm_run`
-    # takes the segment`s trailing redirections off, so `npx jest x 2>&1` and
-    # `npx jest x > log 2>&1` claim the run `npx jest x` — the run the brief declared. The
-    # class reading below still sees the whole segment: what a command IS was never a
-    # question its redirections could change.
+    # A suite segment naming no file claims its run, normalised; LAST_KIND says which the budget compares: a `file`
+    # to `suites_allowed=`, a `run` to `re_executes=`.
     function classify_argv(s,   c) {
       LAST_RUN = cmdnorm_run(s)
       c = classify_argv_read(s)
@@ -1225,15 +829,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return classify_argv(strip_leading(u))
     }
 
-    # ---------- 5. compound structure (wave-24 T5, D9/D12) ----------
-    # One pass over the top-level segments that gives each one an INSTANCE: the branch of
-    # the compound commands it sits in. `if`/`while`/`until`/`for`/`select`/`case` open a
-    # child instance; `then`/`else`/`elif`/`do` and each case arm start a SIBLING of the
-    # current one; `fi`/`done`/`esac` close it. Instance A is an ancestor of B exactly when
-    # every run of B also ran A first — which is the one question both readers below ask:
-    # does this `wait` cover that job, does this assignment reach that use. CI[i] is the
-    # instance, HEAD[i] the segment with its branch keywords taken off. A `for V in w…`
-    # header also opens a FRAME (FVAR, FWORDS, FOK, FSTART, FEND) for the expansion pass.
+    # ---------- 5. compound structure ----------
+    # Gives each top-level segment its compound-command branch, CI[i]; A is an ancestor of B when every run of B
+    # ran A first. HEAD[i] drops branch keywords; a `for` header opens a frame (FVAR, FWORDS, FOK, FSTART, FEND).
     function kw_branch() {
       INST_N++; IPAR[INST_N] = IPAR[ISTK[ISP]]; ISTK[ISP] = INST_N
     }
@@ -1244,8 +842,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
     function grp_anc(a, b) {
       for (;;) { if (b == a) return 1; if (b == 0) return 0; b = GPAR[b] }
     }
-    # A literal word, or "" — dequoted when wholly quoted. Only these characters, so a
-    # value can never carry a glob, an expansion or a separator into the text it replaces.
+    # A literal word, dequoted, or "": no glob, expansion or separator can ride a value.
     function litword(w) {
       w = dequote_whole(w)
       return (w ~ /^[A-Za-z0-9._\/-]+$/ ? w : "")
@@ -1290,24 +887,11 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
     }
 
-    # ---------- 6. literal expansion (wave-24 T5, D9, REQ-6 AC-6.3/6.4) ----------
-    # The budget arm reads the command TEXT, so `for s in a b; do bash tests/$s.test.sh;
-    # done` reached it as one unresolvable `$s.test.sh` and was refused — and
-    # `X=a.test.sh; bash tests/$X` reached it as class none and was never budgeted at all.
-    # A variable whose every value is visible in the text is resolved here, each segment
-    # that names it read once per value, and anything less certain is left as `$` text for
-    # the unexpanded-name refusal to speak about. RESOLVED, exactly when:
-    #   * a `for V in w…` loop whose every word is literal, for the segments of its body,
-    #     when no body segment ASSIGNS V (below);
-    #   * one standalone `V=<literal>` segment closed by `;`, `&&` or a newline and not
-    #     opened by `||` or a pipe, which is the ONLY assignment of V anywhere in the
-    #     command, for the segments after it that it reaches (same subshell group or a
-    #     child of it, same branch or a child of it). A prefix `V=x cmd $V` is never one:
-    #     the shell expands `$V` before the prefix takes effect.
-    # NEVER RESOLVED in a command that defines a function, runs eval/source/`.`, assigns
-    # IFS, or declares a nameref — each can assign a variable no text here names.
-    # Checking the resolved set is a SUPERSET of what runs (break/continue only shrink it),
-    # so the budget guarantee holds (research R3 Q1).
+    # ---------- 6. literal expansion ----------
+    # A variable whose every value the text shows is resolved, each segment naming it read once per value: a `for V
+    # in` loop of literal words, in its body, when the body never assigns V; or the one standalone `V=<literal>`
+    # assignment of V, for later segments it reaches. Never in a command that defines a function, runs
+    # eval/source/`.`, assigns IFS or declares a nameref. The resolved set is a superset of what runs.
     function assigns(t, V,   h, u, A, n, x, a0) {
       if (match(t, "(^|[ \t;&|(){}!])" V "[=+[]")) return 1
       if (index(t, "${" V "=") || index(t, "${" V ":=")) return 1
@@ -1332,8 +916,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return 0
     }
-    # s with every unquoted-or-double-quoted `$V` / `${V}` replaced by w. Single quotes
-    # and a backslash keep the shell from expanding, so they keep this from it too.
+    # s with each `$V` / `${V}` outside single quotes and escapes replaced by w.
     function subst(s, V, w,   L, lv, i, c, q, out) {
       L = length(s); lv = length(V); q = ""; out = ""
       for (i = 1; i <= L; i++) {
@@ -1350,16 +933,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return out
     }
-    # A VARIABLE THAT PLAINLY NAMES NO SUITE (wave-28 T11, D13). The bare-variable arm in
-    # classify_argv_read claims `bash "$V"` as a suite unless this answers 1: every segment of
-    # the command that assigns V (`assigns`, above) is a `for V in <words>` header or a plain
-    # `V=<value>` head, no word or value could name a suite (`could_suite`), and one of them
-    # comes before the segment being read (VP_I). Anything else is a name nothing here can vouch
-    # for, so it stays a claim: another kind of assignment (`read`, `export`), no binding before
-    # the use, or a command `expand_unsafe` distrusts. Inside an unwrapped `bash -c` string the
-    # same top-level bindings are read: an unexported one is empty to the inner shell, so it runs
-    # no suite either, and an exported one is an assignment this does not trust. Read only when
-    # the arm fires, so a command with no such operand pays nothing for it.
+    # 1 when variable w plainly names no suite: every binding is a `for` header or a plain assignment whose words
+    # could not name a suite, and one comes before the segment read (VP_I).
     function var_plain(w,   V, j, h, nw, W, x, known) {
       if (VP_I < 1) return 0
       V = w; gsub(/[${}]/, "", V)
@@ -1380,15 +955,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
       return known
     }
-    # Could this word, once the shell expands it, name a suite? Its LAST PATH COMPONENT decides,
-    # since that is the basename the suite arm reads: a literal one is a suite name or it is not;
-    # a glob can match a suite unless the literal text after its last `*`, `?` or `]` rules out
-    # every name ending `.test.sh` or `run.sh`; an expansion, a brace or a quote left in it is
-    # unknown, so it could. `docs/*.md` and `$T/probe.sh` cannot; `tests/*`, `*.sh` and `$f` can.
-    # A `run.sh` component is the runner only where `is_runner` would say so: in a directory named
-    # `tests`, or one an expansion or a glob could make `tests` (wave-28 T36; read-structure-p20 #1,
-    # read-adversarial-p20 #2). `scripts/*run.sh` and `x/run.sh` cannot; `x/*/run.sh` and a bare
-    # `run.sh` (a `cd` may have put it there) can.
+    # Could this word, expanded, name a suite? Its last path component decides; a glob or expansion could, unless
+    # its literal tail rules out `.test.sh` and `run.sh`. `run.sh` counts only in a directory that is, or could
+    # be, `tests`.
     function could_suite(w,   c, t, d) {
       w = dequote_whole(w)
       if (w == "") return 0
@@ -1409,13 +978,8 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return (t == "" || sfx_of("tests", t))
     }
     function sfx_of(s, t) { return (length(t) <= length(s) && substr(s, length(s) - length(t) + 1) == t) }
-    # The value of `V=<value>` as one word, or 1 (could) when it is more than one: a prefix
-    # assignment in front of a command, or a quoted value holding a space. `$(mktemp …)` is a
-    # fresh file, never a suite, unless its own text names one or a path follows it.
-    # A LEADING COMMAND SUBSTITUTION IS READ PAST (wave-28 T36; read-adversarial-p20 #1, A-orch-93).
-    # `$(git rev-parse --show-toplevel)/tool.sh` holds a space, and a space used to make the whole
-    # value unknown before its last path component was read; the component after the substitution
-    # is what the suite arm reads, so it decides. A substitution with nothing after it is unknown.
+    # The value of `V=<value>`, or 1 (could) when it is more than one word. A `$(mktemp …)` is a fresh file; a
+    # leading substitution is read past to the component after it.
     function could_suite_value(v,   r, m) {
       v = dequote_whole(v)
       if (match(v, /^[$][(]mktemp[^()`;&|]*[)]/) || match(v, /^`mktemp[^()`;&|]*`/)) {
@@ -1488,15 +1052,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       }
     }
 
-    # ---------- 7. the loop header as the lines to run (wave-24 T13, D10, AC-6.3) ----------
-    # The unexpanded-name refusal prints what a loop WOULD have run, spelled literally, and
-    # this is the one reading of the header it prints from: each segment inside a `for V in
-    # w...` frame whose words are all literal is read once per word with V put in, and every
-    # reading that names a suite FILE gives one `bash <path>` line, the path as the body
-    # spelled it. A BODY THAT ASSIGNS V (`assigns`, section 6) runs something other than the
-    # words of the header, so a segment naming V inside that frame gives no line at all (wave-24
-    # T26): printing the words would hand the reader a fix the loop never ran. Called before
-    # expand_all, so FOK still means "every word is literal".
+    # ---------- 7. the loop header as the lines to run ----------
+    # What a literal `for` loop would have run: one `bash <path>` per suite reading, none for a body that assigns
+    # V. Called before expand_all, so FOK still means every word is literal.
     function loop_lines(k, sg,   i, j, f, V, W, nw, X, Y, nx, nn, x, y, hit, over, t, seen, RE) {
       for (f = 1; f <= NF; f++)
         for (j = FSTART[f] + 1; j < FEND[f] && j <= k; j++) if (assigns(sg[j], FVAR[f])) { RE[f] = 1; break }
@@ -1519,8 +1077,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         if (over || !hit) continue
         for (x = 1; x <= nx; x++) {
           LAST_TARGET = ""; LAST_KIND = ""; LAST_PATH = ""; VP_I = i
-          # THE DOOR LOOP (wave-28 T36): a body `tests/run.sh --only "$s.test.sh"` resolves to
-          # one door line per value, in the runner path as typed.
+          # A door loop body `tests/run.sh --only "$s.test.sh"` gives one door line per value.
           if (class_seg(trim(X[x]), 0) == "suite" && LAST_KIND == "only") {
             no = split(LAST_ONLY, ON, " ")
             for (oj = 1; oj <= no; oj++) {
@@ -1552,9 +1109,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         tag = heredoc_tag(line[i])
         if (tag != "") {
           intag = 1; hdx = 0; hdl = line[i]
-          # mode=effects: a delimiter that is more than the word read here (`<<"E F"`, `<<E-X`)
-          # ends its body somewhere else, so the lines stripped below may be commands.
-          # So does an opener a comment or an open quote holds, which the shell never opens.
+          # mode=effects: a delimiter more than one word, or an opener in a comment or quote, misplaces the body.
           if (mode == "effects") {
             hdx = !match(line[i], "<<-?[ \t]*[\047\"\\\\]" tag)
             if (FX_HDODD == "" && (!match(line[i], "<<-?[ \t]*(" tag "|\047" tag "\047|\"" tag "\"|\\\\" tag ")([ \t;&|<>)]|$)") \
@@ -1564,37 +1119,19 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         }
       }
       if (mode == "heredoc") { printf "%s", out; exit }
-      # mode=head: the WHOLE command reduced to the text classify_argv would
-      # read — assignments, openers, command-taking prefixes and ONE runner
-      # wrapper removed. farm-out-reminder.sh reads it for its tier-2 matcher,
-      # which used to carry its own sed twins of strip_leading/unwrap_runner
-      # (review-b B-4a). One reader, one set of rules.
+      # mode=head: the command reduced to what classify_argv reads, for the farm-out tier-2 matcher.
       if (mode == "head") {
         hd0 = trim(out)
         gsub(/\n/, " ", hd0)
         hd1 = strip_leading(hd0)
-        # Its command word folded (wave-25 T12), so the tier-2 matcher compares a name to a name.
-        # An option left at the front (env -C keeps its own here) is a flag, and never folds.
+        # The command word folds; a leading option does not.
         hd0 = strip_leading(unwrap_runner(hd1))
         printf "%s", (substr(hd0, 1, 1) == "-" ? hd0 : cmd_head_fold(hd0))
         exit
       }
-      # mode=bg: cmd_backgrounded (D8, REQ-6) — "1" when the TEXT backgrounds the
-      # command, "0" otherwise. TOP-LEVEL ONLY, no class_seg/unwrap_runner recursion:
-      # every AC-6 form types the wrapper or the trailing `&` where segments() already
-      # sees it, and going deeper (through an sh -c layer, say) would answer a question
-      # nobody asked yet — this predicate reads backgrounding, not suite-ness, and
-      # `cmd_class` already owns the "is this a suite at all" half.
-      #
-      # A JOB THAT IS WAITED FOR IS NOT BACKGROUNDED (wave-24 T5, D12, AC-7.3). A bare `&`
-      # starts a job PENDING in its subshell group and branch; it stops pending at a bare
-      # `wait` (no operand) in the SAME group whose branch is the job`s or an ancestor of
-      # it, reached unconditionally (not after `&&`/`||`/a pipe) and not itself a pipeline
-      # stage or `&`-closed. A job still pending when the command ends backgrounds it. So
-      # `a & b & wait` and `(a & b & wait)` are foreground, while `(a &); wait`,
-      # `a & false && wait`, `a & wait | cat`, `a & p=$!; wait $p` and a wait inside an
-      # `if` the job is not in all still read backgrounded. `wait $p` is not trusted to
-      # clear: the text cannot prove `$p` names every job (research R4 §2, Q2).
+      # mode=bg: "1" when the text backgrounds the command, at top level. A bare `&` job is pending until a bare
+      # `wait` in its group and branch (or an ancestor), reached unconditionally and not itself piped or `&`-closed.
+      # `a & b & wait` is foreground; `(a &); wait`, `a & false && wait` and `wait $p` are not.
       if (mode == "bg") {
         k = segments(out, bgseg)
         compound_pass(k, bgseg)
@@ -1617,15 +1154,13 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         printf "%s", (bg ? "1" : "0")
         exit
       }
-      # mode=writes: cmd_write_targets (wave-24 T12, D16) — the paths the command writes,
-      # one per line, read by the functions in _CMD_WRITES_AWK above.
+      # mode=writes: cmd_write_targets.
       if (mode == "writes") {
         WT_BASE = ENVIRON["_CMD_WT_CWD"]; split("", WT_SEEN)
         wt_run(out, "", 0)
         exit
       }
-      # mode=effects: cmd_effects (wave-25 T2, D5) — the W, D and ? lines of _CMD_EFFECTS_AWK,
-      # read by the writes walk with FX set, which routes each segment to fx_seg.
+      # mode=effects: cmd_effects.
       if (mode == "effects") {
         FX = 1; fx_init(); FXR = (ENVIRON["_CMD_FX_READS"] == "reads")
         WT_BASE = ENVIRON["_CMD_WT_CWD"]; split("", WT_SEEN)
@@ -1642,30 +1177,23 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       compound_pass(k, seg)
       # What var_plain (section 6) reads: the top-level segments, and the one it is reading.
       VP_K = k; VP_UNSAFE = -1; VP_I = 0
-      # mode=looplines: cmd_suite_loop_lines (wave-24 T13) — section 7, ahead of expand_all.
+      # mode=looplines: cmd_suite_loop_lines, before expand_all.
       if (mode == "looplines") { loop_lines(k, seg); exit }
       expand_all(k, seg, out)
-      # mode=place: cmd_place (wave-36 T3), _CMD_PLACE_AWK, on the expanded segments.
+      # mode=place: cmd_place.
       if (mode == "place") pl_walk(k, seg)
       CD_SEEN = 0; CD_DIR = ""
       for (i = 1; i <= k; i++) {
         t0 = trim(seg[i])
         if (t0 == "") continue
-        # ONE READING PER RESOLVED VALUE (section 6): the segment itself when it names no
-        # variable this command pins, else once for each value it can take.
         for (x = 1; x <= NX[i]; x++) {
           t = trim(XT[i, x])
           LAST_TARGET = ""; LAST_KIND = ""; LAST_RUN = ""
           VP_I = i
           cls = class_seg(t, 0)
           if (mode == "targets") {
-            # TWO SUITE RUNS SHARE ONE EXIT CODE ONLY ACROSS `&&` (wave-26 T63, critic K4-N1).
-            # Each suite-class run after the first is checked against the one before it: the
-            # same segment again (the second value of a loop) or any operator between the two
-            # but `&&` and the parentheses of a subshell (`;`, a newline, `||`, a pipe) means
-            # the exit code of the command may not speak for both. One `split` line then
-            # closes the reading, and payload/scripts/lib/walls.sh names that run `?`.
-            # A SCRIPT START IS NO SUITE RUN (wave-33 T3): it shares no exit code the stamp reads.
+            # Two suite runs share one exit code only across `&&`; any other operator between them, or the same
+            # segment again, prints `split`.
             if (cls == "suite" && !LAST_DRY && LAST_KIND != "script") {
               if (SUITE_AT) {
                 if (SUITE_AT == i) SPLIT = 1
@@ -1673,16 +1201,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
               }
               SUITE_AT = i
             }
-            # ONE LINE PER DISTINCT CLAIM, in position order. A command naming the same
-            # suite twice states one budget claim, and the caller compares a set.
-            # A SCRIPT CLAIM IS ONE PER SCRIPT RUN (wave-31 T11): two scripts running one suite are
-            # two runs the budget asks about, each by its own command.
+            # One line per distinct claim, in position order; a script claim is one per script run.
             tk = ((LAST_KIND == "run" || LAST_KIND == "script") && LAST_SKIND != "" ? LAST_KIND SUBSEP LAST_RUN SUBSEP LAST_TARGET : LAST_TARGET)
-            # A SCRIPT`S LINES, CLAIMED AS INLINE (wave-35 T4; D13): one claim per record
-            # `script_read` kept, each with the command as typed for its run. A suite claimed
-            # through a script closes the reading with `split`: the script`s exit code need not
-            # speak for the suites in it, so the stamp names none, as the `run` claim it replaces
-            # never named one.
+            # A script read claims each record, and closes with `split`: its exit code need not speak for them.
             if (cls == "suite" && LAST_KIND == "multi" && !LAST_DRY) {
               nr = split(SR_RECS, RR, "\n")
               for (rj = 1; rj <= nr; rj++) {
@@ -1697,18 +1218,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
             } else
             if (cls == "suite" && LAST_TARGET != "" && !LAST_DRY && (LAST_KIND == "only" || !(tk in tgt_seen))) {
               if (LAST_KIND != "only") tgt_seen[tk] = 1
-              # KIND, TARGET, RUN AND PATH, tab-separated. The one shell caller, `cmd_suite_claims`,
-              # scopes the path to a repository and drops it. The path answers "whose suite is
-              # this?", which a basename cannot (critic K-2); the run answers "which run is this?",
-              # which a basename cannot either.
-              #
-              # THE PATH IS LAST BECAUSE IT IS THE ONLY ONE THAT CAN BE EMPTY, and a tab is an
-              # IFS WHITESPACE character: bash `read` folds a run of them into one delimiter,
-              # so an empty column anywhere but the end shifts every column after it by one.
-              # Measured here, not reasoned about — a run claim (no path) handed its run to
-              # the path variable and left the run empty.
+              # Kind, target, run and path, tab-separated. The path is last because it alone can be empty, and
+              # bash `read` folds a run of tabs into one delimiter.
               if (LAST_KIND == "only") {
-                # ONE CLAIM PER NAMED SUITE (T36), scoped to the runner`s own directory.
                 od = LAST_PATH; sub(/[^\/]*$/, "", od)
                 no = split(LAST_ONLY, ON, " ")
                 for (oj = 1; oj <= no; oj++) {
@@ -1726,12 +1238,10 @@ _cmd_class_awk() {  # <mode> ; command on stdin
             printf "%s\t%s\n", cls, t
           }
         }
-        # Left-to-right, so a cd only licenses the basename form in the
-        # segments that FOLLOW it.
+        # A cd licenses the basename form only in the segments after it.
         if (is_cd(t0)) {
           CD_SEEN = 1
-          # WHERE THE CD WENT, for a script operand after it (wave-31 T11): a literal directory, or
-          # "\001" for one the text does not say.
+          # Where the cd went: a literal directory, or "\001".
           if (mode == "targets" && ENVIRON["_CMD_SCRIPT_ROOT"] != "") {
             cdm = argv_tok(strip_leading(t0), CDA)
             cdd = wt_cd(CDA, cdm, (CD_DIR != "" ? CD_DIR : ENVIRON["_CMD_SCRIPT_CWD"]))
@@ -1747,20 +1257,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
 }
 
 cmd_strip_heredocs() {  # <command> -> the command with every heredoc body removed
-  # THE FORK IS SKIPPED FOR A COMMAND THAT OPENS NO HEREDOC (epic-23 wave-14 REQ-4).
-  # `heredoc_tag()` can only return a tag from a `<<` — it scans for exactly that pair
-  # and returns "" from every other character — so for a command whose text does not
-  # contain `<<` at all, step 1 is the identity and this whole awk pass is 3.3 ms
-  # (measured, research R3 §3) spent copying the input to the output. The test is
-  # deliberately the CRUDE one: a `<<` inside quotes, or a here-STRING `<<<`, opens no
-  # body either, but reading that correctly is the awk's job and misreading it in the
-  # fast path is how a wall goes blind. `<<` present means ask awk.
-  #
-  # AND THE ANSWER IS BYTE-IDENTICAL, not merely equivalent. On this path awk would
-  # emit each input record followed by "\n" — the input with one trailing newline
-  # guaranteed. Every caller in the tree reads this through `$( )`, which strips
-  # trailing newlines from both spellings alike, so the two differ nowhere a caller
-  # can see. tests/cmd-class.test.sh's heredoc rows keep both directions honest.
+  # No `<<`, no heredoc: the awk pass is skipped. Crude on purpose; awk reads the rest.
   case "${1-}" in
     *'<<'*) printf '%s' "${1-}" | _cmd_class_awk heredoc ;;
     *)      printf '%s' "${1-}" ;;
@@ -1772,50 +1269,18 @@ cmd_unwrap_head() {  # <command> -> the command reduced to what argv[0] reads
 }
 
 cmd_run_norm() {  # <command> -> the run it makes: trailing redirections, tee and || true off
-  # THE ONE RULE, as a shell function, for a caller holding a whole command rather than an
-  # awk program — the tests' spelling table, and the remedy text walls.sh builds. See
-  # CMD_RUN_NORM_AWK above for what comes off and why only at the end.
   printf '%s' "${1-}" | awk "$CMD_RUN_NORM_AWK"'
     { a[++n] = $0 }
     END { s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "\n" : "") a[i]; printf "%s", cmdnorm_run(s) }'
 }
 
-# ---------- WHAT A COMMAND WRITES (wave-24 T12; REQ-3, D16) ----------
-#
-# WHY A READING AND NOT A MATCH. The memory wall (payload/scripts/lib/walls.sh
-# `wall_memory_store`) must refuse a write into the auto-memory store and admit every READ of
-# it — and the run's own audit reads it with a redirect: `{ find <store> -newer m; } >
-# record/x.txt` names the store and writes, but writes elsewhere. The incident it exists for
-# named the store only in a `cd` and wrote bare basenames after it. So the answer is the
-# PATHS a command writes, resolved, read with this file's own segmentation, heredoc removal,
-# unwrapping and literal expansion.
-#
-# WHAT COUNTS AS A WRITE: the target of every redirect that opens a file for writing (`>`,
-# `>>`, `>|`, `&>`, `&>>`, `<>`, `>&word`, a numbered stream); and the file arguments of
-# `tee`, `sed -i`/`--in-place`, `touch`, `mkdir`, `ln` (the link), and the destination of `cp`
-# and `mv` (the last operand, or `-t`/`--target-directory`). `rm` is not a write: removing a
-# file stores nothing. A duplication (`2>&1`, `>&-`) names no file.
-#
-# RESOLUTION. `~`, `$HOME`, `${HOME}`, `$BIONIC_CLAUDE_HOME` and `$CLAUDE_CONFIG_DIR` (bare or
-# braced) at the front of a word expand from the environment; one that is unset stays literal.
-# A relative target joins the directory the last `cd`/`pushd` in its own subshell group named
-# (`cd` alone is `~`; `cd -` and `popd` are a directory the text cannot name), and failing
-# that the payload cwd the caller passes. `.` and `..` fold lexically, as
-# hooks/canonical-sdlc-governing-skill.sh `fold_dots` folds them.
-#
-# DECLARED LIMITS. A target reached through a glob, a variable the text does not pin, `$'…'`,
-# an interpreter (`python3 -c`, a heredoc fed to one) or a symlink is not seen; neither are
-# `dd of=`, `install` or `perl -i`. Over-inclusion is the safe side of every guess here: a
-# BSD `sed -i <suffix>` reads its suffix as the script and the script as a file.
-#
-# NO APOSTROPHE MAY APPEAR IN THIS TEXT, for the reason CMD_RUN_NORM_AWK gives.
+# ---------- WHAT A COMMAND WRITES ----------
+# For the memory wall: the paths a command writes, resolved (redirect targets, tee, sed -i, touch, mkdir, ln, the
+# cp/mv destination). Home variables expand from the environment; a relative target joins the last cd of its
+# group. Not seen: globs, unpinned variables, interpreters, symlinks, dd, install, perl -i. No apostrophe here.
 _CMD_WRITES_AWK='
-    # A double-quoted run without its escapes: a backslash hides the character after it and
-    # is dropped, and one with nothing after it (the command ended inside the quote) stays.
-    # One split, and the pieces joined in halves: appending them in turn would copy the
-    # growing word once per backslash. The separator is a REGEX on purpose: macOS awk splits
-    # on newline as well as on a one-character string separator, which loses every line
-    # break of a multi-line body.
+    # A double-quoted run without its escapes, joined in halves. A regex separator: macOS awk splits on newline
+    # for a one-character string separator too.
     function wt_unesc(r,   P, np, x, Q, m) {
       np = split(r, P, /\\/); m = 1; Q[1] = P[1]
       for (x = 2; x <= np; x++) {
@@ -1830,13 +1295,8 @@ _CMD_WRITES_AWK='
       h = int((lo + hi) / 2)
       return wt_join(Q, lo, h) wt_join(Q, h + 1, hi)
     }
-    # Words of one segment, dequoted, beside a kind: W a word, R a write redirect (the next
-    # word is its file), I an input redirect (the next word is consumed), D a duplication.
-    #
-    # A QUOTED RUN IS FOUND, NEVER WALKED (wave-24 T28), as T22 made it in segments() and
-    # cmdnorm_run: cmdnorm_qend finds the close and one substr copies the run. Walking it a
-    # character at a time cost a whole-string substr per character and a whole-word copy per
-    # append, so a 207 KB quoted command took 12.5 s here, past the hook timeout of 10 s.
+    # Words of one segment, dequoted, with a kind: W a word, R a write redirect, I an input redirect, D a
+    # duplication. A quoted run is copied whole, never walked.
     function wt_tok(s, W, K,   L, i, c, cur, n, st, nx, j, w, e, r) {
       L = length(s); cur = ""; n = 0; st = 0
       for (i = 1; i <= L; i++) {
@@ -1880,7 +1340,6 @@ _CMD_WRITES_AWK='
       if (cur != "" || st) { W[++n] = cur; K[n] = "W" }
       return n
     }
-    # The front of a word expanded the way the shell would expand it, from the environment.
     function wt_expand(w,   h, x, V, v, lv) {
       h = ENVIRON["HOME"]
       if (h != "" && (w == "~" || substr(w, 1, 2) == "~/")) return h substr(w, 2)
@@ -1922,7 +1381,6 @@ _CMD_WRITES_AWK='
       else if (substr(p, 1, 1) != "$" && substr(p, 1, 1) != "~") p = wt_norm(p)
       if (!(p in WT_SEEN)) { WT_SEEN[p] = 1; print p }
     }
-    # The directory a cd segment moves to, or cwd unchanged for any other segment.
     function wt_cd(A, m, cwd,   j, d) {
       if (m == 0 || (A[1] != "cd" && A[1] != "pushd" && A[1] != "popd")) return cwd
       if (A[1] == "popd") return ""
@@ -1984,8 +1442,7 @@ _CMD_WRITES_AWK='
         else if (np == 1 && b == "ln") wt_emit(base(P[1]), cwd)
       }
     }
-    # One segment: its redirect targets read off the whole text, then its argv after the
-    # leading strip, or the command an `sh -c`/`eval` layer runs.
+    # One segment: its redirect targets, then its argv, or the `sh -c`/`eval` layer it runs.
     function wt_seg(t, cwd, depth,   W, K, n, j, u0, u, A, m) {
       n = wt_tok(t, W, K)
       for (j = 1; j < n; j++) if (K[j] == "R" && K[j + 1] == "W") wt_emit(W[j + 1], cwd)
@@ -2007,12 +1464,8 @@ _CMD_WRITES_AWK='
       WGS[d, g] = 1; WGC[d, g] = wt_gcwd(d, WGP[d, g])
       return WGC[d, g]
     }
-    # Every segment of s. The segmentation globals are copied first, because an `sh -c` layer
-    # re-enters segments() and overwrites them.
-    #
-    # `>|` IS ONE OPERATOR that segments() reads as `>` closed by a pipe. A segment ending in
-    # `>` that a `|` closed can only be that (`> |` does not parse), so it is read joined to
-    # the next one, whose first word is the file.
+    # Every segment of s, the segmentation globals copied first. A segment ending in `>` closed by `|` is `>|`,
+    # read joined to the next.
     function wt_run(s, cwd, depth,   k, sg, i, j, x, g, ng, c) {
       k = segments(s, sg); ng = GID_N
       if (depth == 0) { compound_pass(k, sg); expand_all(k, sg, s) }
@@ -2038,85 +1491,27 @@ _CMD_WRITES_AWK='
     }
 '
 
-cmd_write_targets() {  # <command> [<cwd>] -> one resolved write target per line (D16, REQ-3)
+cmd_write_targets() {  # <command> [<cwd>] -> one resolved write target per line
   # The cwd rides the environment rather than `-v`, so `_cmd_class_awk` keeps its one
   # parameter: `-v` would also turn every backslash in a path into an escape.
   printf '%s' "${1-}" | _CMD_WT_CWD="${2-}" _cmd_class_awk writes
 }
 
-# ---------- WHAT A COMMAND WRITES AND DELETES, OR THAT IT CANNOT TELL (wave-25 T2; REQ-2, D5) ----------
+# ---------- WHAT A COMMAND WRITES AND DELETES, OR THAT IT CANNOT TELL ----------
 #
-# WHY A SECOND MODE AND NOT A CHANGE TO THE FIRST. `cmd_write_targets` answers the memory wall,
-# for which an unread target is acceptable: it lists what it saw and is silent on the rest. A
-# permission answer may allow only what was read in full, so silence there is a hole. This mode
-# reads with the same segmentation, heredoc removal, literal expansion, tokeniser, writer table
-# and resolution, and adds what the other cannot say: deletes, and `?` for everything it did
-# not read. When in doubt it prints `?`. A false `?` costs a denial; a missed effect is a hole.
-#
-# OUTPUT, one line per effect, deduplicated, rc 0:
-#   W<TAB><absolute path>   a write: everything mode=writes finds
-#   D<TAB><absolute path>   a delete: the operands of rm, rmdir (and its parents under -p) and
-#                           unlink, the sources of mv, the roots of `find ... -delete`
-#   ?<TAB><reason><TAB><segment>   anything else that may act; the segment is flattened to one
-#                           line and cut at 300 characters
-# and, only when the third argument is the word `reads` (T16; review B3c, S4):
-#   R<TAB><absolute path>   a file or directory read: each operand of cat, head, tail, wc, ls
-#                           and grep (ls with none reads its directory), each `<` input, each
-#                           source of cp, each file of sed, each operand of `git diff --no-index`
-#   RR<TAB><absolute path>  a directory read and descended: grep -r/-R/--recursive/-d recurse
-#                           (or a GREP_OPTIONS the text assigns), ls -R, every root of find, a
-#                           cp -R/-a source, and the repository a git reader reads (-C or cwd)
-# Without the word the output is byte for byte what it was before T16 added it.
-#
-# A PATH KEEPS ITS `..` (T16, review B1): it is joined to the directory it is read against and
-# printed absolute, with only `.` and empty components taken out, because the kernel resolves
-# `..` after following a link and only the hook (grant_resolve) can see the link. A cd target is
-# the one place the shell folds `..` as text; after a cd through `..` a path is printed against
-# both the folded and the unfolded directory (fx_emit), and a second such cd is `?`.
-#
-# A LINK MADE IN THE SAME COMMAND (T16, review B2). The hook resolves every path at question
-# time, before the command runs. So `ln` is `?`, and so is every write, delete and read after a
-# cp or mv in the command (T19, A-orch-37): what was copied or moved may be a link, and a link
-# already on disk can reach the destination by a spelling the text does not show. The cp or
-# mv s own lines stay; where the order cannot be told, an earlier line is later too (fx_cut).
-# `mkdir` makes no link.
-#
-# READ, NOT GUESSED. Argv[0] after the transparent prefixes (assignments, openers, `env`,
-# `command`, `exec`, `nohup`, `setsid`, `time`, `nice`, `timeout`) must be in the writer
-# table, the delete table or THE PURE-READER TABLE (fx_init); a pure reader with a write
-# redirect still gives the redirect W line. Anything else is `?`, and so is: a `$`, backtick,
-# glob, brace or leading `~` left in a path after expansion; a relative path with no cwd; a
-# command substitution or process substitution anywhere in a segment; a heredoc body that runs
-# one; an interpreter; a shell that reads a script or stdin; a third nested `sh -c`; `cd -`,
-# `popd` and a `cd` to a variable, after which relative paths are `?` too; `xargs`, `eval`,
-# `source`/`.`; a `git` subcommand that is not a known reader, `git -c`, `--output`; `find`
-# with `-exec` or a file-printing primary; a sed script that writes or runs (`w`, `e`, `-f`).
-#
-# READS (orchestrator additions 2026-10-03). Without `reads` a read prints no line, so a read whose file the
-# text does not name is `?`: an operand of cat, ls, head, tail, grep, wc, a git reader or find,
-# or an input redirect `<`, that still holds a variable, substitution, glob, brace or leading
-# `~` after expansion, or that came from a substituted literal (`d=.ssh; cat ~/$d/id`).
-# Options and grep s pattern are not operands. `find -L`, `-H` and `-follow` are `?`: they walk
-# through symlinks to places the roots do not name.
-#
-# WHERE A PATH IS READ AGAINST. A cd counts only where the text proves it ran (fx_step): a
-# relative path after a cd whose list ended on `;`, a newline or `||` is `?`, because a failed
-# cd leaves the shell where it was. The same holds for a cd in a loop, `! cd`, and readings of a
-# loop variable that end in different directories.
-#
-# TEXT THE SEGMENTER MAY MISPLACE, read before any segment (fx_text and the heredoc pass): a
-# heredoc whose delimiter, comment or open quote the reader does not place, `$'...'`, a quote
-# inside `${...}`, a carriage return, a `#` comment in a segment that spans lines, a heredoc
-# inside `sh -c`, a function definition (it may shadow any command here, cd included), and an
-# assignment to PATH, CDPATH, IFS, ENV, BASH_ENV, SHELLOPTS, BASHOPTS, LD_*, DYLD_*, GIT_* or a
-# variable the resolver expands. Each is `?`. A function definition, `$'...'`, a quote inside
-# `${...}`, a carriage return and a heredoc inside `sh -c` also stop the walk at that depth.
-#
-# NO APOSTROPHE MAY APPEAR IN THIS TEXT, for the reason CMD_RUN_NORM_AWK gives.
+# For the permission answer, which allows only what was read in full. One line per effect, deduplicated, rc 0:
+#   W<TAB><absolute path>          a write: everything mode=writes finds
+#   D<TAB><absolute path>          a delete: rm, rmdir (-p parents), unlink, the mv sources, `find -delete` roots
+#   ?<TAB><reason><TAB><segment>   anything else that may act, the segment flattened and cut at 300 characters
+# and, with the word `reads`, R<TAB><path> for a read and RR<TAB><path> for one that descends.
+# When in doubt it prints `?`: a false `?` costs a denial, a missed effect is a hole. Argv[0] after the transparent
+# prefixes must be in the writer, delete or pure-reader table; a path still holding an expansion, glob or `~`, a
+# substitution, an interpreter, a nested shell past two, an unnamed cd, and text the segmenter may misplace are
+# all `?`. A path keeps its `..`: the kernel resolves it after a link, which only the hook sees. The hook resolves
+# paths before the command runs, so `ln` and everything after a cp or mv are `?`. A cd counts only where the text
+# proves it ran. No apostrophe may appear in this text.
 _CMD_EFFECTS_AWK='
-    # THE PURE-READER TABLE, the one list of commands whose argv writes and deletes nothing.
-    # Short on purpose: a reader missing from it costs a denial, a writer in it is a hole.
-    # A git subcommand is listed as git:<sub>.
+    # The pure readers. Short on purpose: a missing one costs a denial, a writer in it is a hole.
     function fx_init(   R, n, x) {
       n = split("cat ls head tail grep wc echo printf test [ true pwd date find git:status git:log git:diff git:show git:rev-parse", R, " ")
       for (x = 1; x <= n; x++) FX_READ[R[x]] = 1
@@ -2125,8 +1520,6 @@ _CMD_EFFECTS_AWK='
     # wt_expand, until the text assigns a variable it reads from the environment; after that a
     # `~` or `$` word stays as typed, and fx_emit reads it as unknown.
     function fx_expand(w) { return (FX_NOEXP ? w : wt_expand(w)) }
-    # 1 when s ends inside a quote. Jumps from one quote or backslash to the next by index(),
-    # and across each quoted run by cmdnorm_qend, the way segments() reads it.
     function fx_open_quote(s,   L, i, t, a, b, d, j, c) {
       L = length(s); i = 1
       while (i <= L) {
@@ -2144,10 +1537,7 @@ _CMD_EFFECTS_AWK='
       }
       return 0
     }
-    # Text the segmenter may split where the shell does not, which can carry a command into a
-    # quote or a comment, or text that makes a listed command something else. Read once per
-    # walk, at every depth; when it answers, nothing at that depth is read, because no path
-    # read from it could be trusted.
+    # Text the segmenter may misplace; when it answers, nothing at that depth is read.
     function fx_text(s, depth, k,   r, j) {
       r = ""
       # `name()` or `function name`: segments() leaves the bare name closed by `(`, then an
@@ -2163,14 +1553,9 @@ _CMD_EFFECTS_AWK='
       if (r != "") fx_unk(r, s)
       return (r != "")
     }
-    # A READ OPERAND THE TEXT DOES NOT NAME (orchestrator addition 2026-10-03). A read prints
-    # no line, so `cat ~/.ss?/id_ed25519` would read as no effect at all, and the reserved table
-    # matches literal paths only. 1 when w, expanded, still holds a variable, substitution,
-    # glob, brace or leading ~.
+    # 1 when read operand w, expanded, still holds a variable, substitution, glob, brace or leading ~.
     function fx_rop(w,   p) { p = fx_expand(w); return (p ~ /[[$`*?{]/ || substr(p, 1, 1) == "~") }
-    # Any unresolved operand of a file reader from argv[from]. Options are not operands, and
-    # neither is grep s pattern (its first operand unless -e or -f gave one); the file an option
-    # names (-f, --file=, --exclude-from=, --files0-from=) is.
+    # 1 for an unresolved file operand from argv[from]; options and the grep pattern are not operands.
     function fx_rargs(B, m, from,   j, w, pat, opt) {
       pat = (B[1] == "grep"); opt = 1
       for (j = from; j <= m; j++) {
@@ -2191,13 +1576,9 @@ _CMD_EFFECTS_AWK='
       gsub(/[\t\r\n]+/, " ", s)
       return trim(s)
     }
-    # EVERY LINE IS HELD UNTIL THE WALK ENDS (T19), in the order it was read, and fx_flush prints
-    # each distinct line once: a cp or mv can turn lines read before it into unknowns (fx_cut).
+    # Lines are held until the walk ends: a cp or mv can turn earlier ones into unknowns (fx_cut).
     function fx_unk(r, s) { FXO[++FXON] = "?\t" fx_flat(r) "\t" fx_flat(s) }
-    # AN EFFECT PATH KEEPS ITS `..` (T16, review B1). The kernel resolves `a/link/..` AFTER it
-    # follows the link, so a `..` folded as text names a place the command never touches, and
-    # the hook, which resolves each path physically (grant_resolve), never saw the link. Only `.`
-    # and empty components come out, each naming the directory it stands in. p is absolute.
+    # An effect path keeps its `..` (see the header); only `.` and empty components come out. p is absolute.
     function fx_abs(p,   n, P, i, out) {
       n = split(p, P, "/"); out = ""
       for (i = 1; i <= n; i++) if (P[i] != "" && P[i] != ".") out = out "/" P[i]
@@ -2205,18 +1586,9 @@ _CMD_EFFECTS_AWK='
     }
     # A W, D, R or RR line, held with the segment it came from (FXSI, set by fx_seg).
     function fx_put(tag, p) { FXO[++FXON] = tag "\t" p; FXE[FXON] = p; FXEI[FXON] = FXSI }
-    # AFTER A CP OR MV THE READER CANNOT SAY WHERE A PATH LEADS (T19, A-orch-37). The hook
-    # resolves every path at question time, before the copy or move puts anything in place, and
-    # what it puts there may be a link. Comparing a later path with the destination as text is
-    # not enough: a link already on disk reaches the destination by a spelling that does not
-    # show it (tree/l -> tree/b, then tree/l/evil/sub after `cp -R evil b`). So every W, D, R and
-    # RR line read after the cp or mv segment is unknown, as everything after an `ln` is. The
-    # segment s own lines stay. LATER means after it in the order the shell runs, which is the
-    # order the walk reads across `&&`, `||`, `;`, a subshell and a nested `sh -c`; where that
-    # order cannot be told, an earlier line is later too. That is a loop, a pipeline the segment
-    # is a later stage of, and a list sent to the background with `&` ahead of it, at this depth
-    # or one around it; then every line from the start of that depth s walk is later.
-    # fx_step calls it once the segment is read.
+    # After a cp or mv every later W, D, R and RR line is unknown: what it placed may be a link (tree/l -> tree/b,
+    # then tree/l/evil/sub after `cp -R evil b`). Where the shell order cannot be told (a loop, a later pipeline
+    # stage, a list backgrounded ahead of it), every line of that depth is later.
     function fx_cut(depth,   r, d, x, u) {
       FX_CPP = 0; r = FXON + 1
       for (d = 0; d <= depth; d++) {
@@ -2235,15 +1607,8 @@ _CMD_EFFECTS_AWK='
         if (!(l in P)) { P[l] = 1; print l }
       }
     }
-    # A W or D line for w, joined to the directory it is read against, or a ? when the shell
-    # still has something to decide about the path.
-    #
-    # THE ONE PLACE `..` IS FOLDED AS TEXT IS A CD TARGET, because there the shell folds it too:
-    # bash and zsh `cd a/link/..` move to a, not to the parent of the link. But bash falls back to
-    # the unfolded path when the folded one does not exist, so when the directory came from a cd
-    # through `..`, the path is printed twice, against the folded directory and against the
-    # unfolded one. Either can be the place, and the hook requires both inside: printing both can
-    # only refuse. A second cd through `..` multiplies the places, and fx_cd calls it unknown.
+    # A W or D line for w against its directory, or a ?. After a cd through `..` the path prints against both the
+    # folded and the unfolded directory, since bash falls back to the unfolded one; the hook requires both inside.
     function fx_emit(tag, w, cwd,   p, o, c, b) {
       if (w == "") return
       p = fx_expand(w); o = p; b = ""
@@ -2261,8 +1626,7 @@ _CMD_EFFECTS_AWK='
       if (b == "" || !index("/" b "/", "/../")) return
       fx_put(tag, fx_abs(wt_norm(b) "/" o))
     }
-    # The directory a cd, pushd or popd moves to. One the text cannot name is FX_LOST, and
-    # every relative path after it is unknown rather than read against the wrong directory.
+    # The directory a cd, pushd or popd moves to, or FX_LOST when the text cannot name it.
     function fx_cd(B, m, cwd, t,   j, d) {
       if (B[1] == "popd") { fx_unk("popd: a directory the text cannot name", t); return FX_LOST }
       for (j = 2; j <= m && B[j] ~ /^-[LPe@]+$/; j++) ;
@@ -2290,19 +1654,12 @@ _CMD_EFFECTS_AWK='
       if (depth >= 2) { fx_unk("a third nested shell: the reader stops at two", t); return }
       wt_run(B[j], cwd, depth + 1)
     }
-    # WHAT A COMMAND READS (T16; review B3c, S4), printed only when the caller passes the word
-    # `reads`: `R<TAB>path` for each file or directory read, `RR<TAB>path` for one the reader
-    # descends. The path rule is fx_emit s, so `..` stays in and a read after a cp or mv is
-    # unknown (fx_cut); an operand the text does not name is the `?` fx_rop already gives.
     function fx_read(tag, w, cwd) {
       if (fx_rop(w)) { FX_ROPA = 1; return }
       fx_emit(tag, w, cwd)
     }
-    # The operands of a pure reader. Options are not operands, and neither is grep s pattern. An
-    # option value is consumed only where the reader always takes one: a value read as an operand
-    # adds a harmless line, an operand read as a value hides a read. RR for grep -r, -R,
-    # --recursive, -d recurse or a GREP_OPTIONS the text assigns, and for ls -R. ls with no
-    # operand reads the directory it runs in, and so does a recursive grep.
+    # The operands of a pure reader. An option value is consumed only where it always is: a value read as an
+    # operand adds a harmless line, an operand read as a value hides a read.
     function fx_reads(B, m, cwd,   j, w, b, opt, pat, rec, n, O) {
       b = B[1]; opt = 1; pat = (b == "grep"); rec = (b == "grep" && FX_GREPR); n = 0
       for (j = 2; j <= m; j++) {
@@ -2349,8 +1706,7 @@ _CMD_EFFECTS_AWK='
         fx_read("R", (d == "" || substr(fx_expand(w), 1, 1) == "/" || fx_rop(w) ? w : d "/" w), cwd)
       }
     }
-    # sed reads every file operand, with -i or without: the script is the first operand unless
-    # -e or --expression gave one. (-f is unknown before this is reached.)
+    # sed reads every file operand; the script is the first unless -e gave one.
     function fx_sedreads(B, m, cwd,   j, w, opt, hasE, np, P) {
       opt = 1; hasE = 0; np = 0
       for (j = 2; j <= m; j++) {
@@ -2364,7 +1720,6 @@ _CMD_EFFECTS_AWK='
       }
       for (j = (hasE ? 1 : 2); j <= np; j++) fx_read("R", P[j], cwd)
     }
-    # cp reads its sources, descending with -R, -r, -a, --recursive or --archive.
     function fx_cpreads(B, m, cwd,   j, w, opt, np, P, tdir, rec) {
       opt = 1; np = 0; tdir = 0; rec = 0
       for (j = 2; j <= m; j++) {
@@ -2393,9 +1748,8 @@ _CMD_EFFECTS_AWK='
       for (j++; j <= m; j++) if (B[j] ~ /^--output(=|$)/) { fx_unk("git " s " --output writes a file", t); return }
       if (FXR) fx_gitreads(B, m, cwd)
     }
-    # find: its roots are read operands, and -delete deletes each. -L, -H and -follow walk
-    # through symlinks to places the roots do not name (orchestrator addition 2026-10-03:
-    # every worktree holds a .bionic link into shared state), so they are unknown.
+    # find: its roots are read, and deleted with -delete. -L, -H and -follow leave the roots (every worktree holds
+    # a .bionic link into shared state): unknown.
     function fx_find(B, m, cwd, t,   j, nr, RT, del, fl) {
       fl = 0
       for (j = 2; j <= m && B[j] ~ /^-[HLPEXdsx]+$/; j++) if (B[j] ~ /[HL]/) fl = 1
@@ -2415,7 +1769,6 @@ _CMD_EFFECTS_AWK='
       if (fl) { fx_unk("find follows symlinks", t); return }
       for (j = 1; j <= nr; j++) if (fx_rop(RT[j])) FX_ROPA = 1
       if (FX_EXP) FX_ROPA = 1
-      # A find descends every root it names, or the directory it runs in when it names none.
       if (FXR) { if (nr == 0) fx_read("RR", ".", cwd); for (j = 1; j <= nr; j++) fx_read("RR", RT[j], cwd) }
       if (!del) return
       if (nr == 0) RT[++nr] = "."
@@ -2438,13 +1791,8 @@ _CMD_EFFECTS_AWK='
         if (par) while (sub(/\/+[^\/]*\/*$/, "", w) && w != "") fx_emit("D", w, cwd)
       }
     }
-    # SEGMENT i OF GROUP g AT depth, and the cwd the next segment of g inherits. A cd moves the
-    # shell only where the text proves it ran: for the rest of its `&&` chain, and after the
-    # list `cd X || exit`. A list it ends any other way leaves the shell in one of
-    # two directories, which is FX_LOST. A cd in a pipeline stage moves only that stage; a
-    # list sent to the background with `&` runs in a subshell and moves nothing; a cd in a
-    # loop moves the segments before it on the next pass, which is unknown; and readings of
-    # one segment through different literal values that end in different directories are lost.
+    # Segment i of group g at depth; returns the cwd the next segment inherits. A cd moves the shell only where
+    # the text proves it ran: along its `&&` chain, and after `cd X || exit`; otherwise FX_LOST.
     function fx_step(depth, i, k, g, before,   x, c, c1, s, pv, nx) {
       if (FXN[depth, g]) { FXS[depth, g] = before; FXC[depth, g] = 0; FXI[depth, g] = i; FXN[depth, g] = 0 }
       if (i == 1) FXB0[depth] = FXON
@@ -2478,10 +1826,8 @@ _CMD_EFFECTS_AWK='
       if (s == "&") return FXS[depth, g]
       return (FXC[depth, g] ? FX_LOST : c)
     }
-    # One segment: its write redirects, then its argv after the transparent prefixes. Returns
-    # the cwd the segments after it inherit. A segment holding a command or process
-    # substitution is not read further: its words are not the words the shell will see, so
-    # neither is any path in it, nor the directory a cd in it names.
+    # One segment: its write redirects, then its argv; returns the cwd later segments inherit. A command or
+    # process substitution stops the reading: its words are not what the shell will see.
     function fx_seg(t, cwd, depth,   W, K, n, j, A, m, i, w, B, sv, svi, neg) {
       if (index(t, "$(") || index(t, "`") || index(t, "<(") || index(t, ">(")) {
         fx_unk("a command substitution runs a command the reader does not read", t)
@@ -2507,8 +1853,7 @@ _CMD_EFFECTS_AWK='
           fx_unk("assigns a variable that moves what runs or where: " w, t)
         if (w == "!") neg = 1
         if (w ~ /^[A-Za-z_][A-Za-z0-9_]*[+]?=/ || w ~ /^([{}()!]|then|else|elif|do|done|fi|if|while|until|esac)$/) continue
-        # The prefixes are names, read through the fold (CMD_WORD_FOLD_AWK); the reserved words
-        # and the assignments above are not.
+        # The prefixes fold; the reserved words and assignments above do not.
         w = cmd_word_fold(w)
         if (w ~ /^(env|command|exec|nohup|setsid)$/) {
           if (i < m && A[i + 1] ~ /^-/) { fx_unk("an option of " w " the reader does not parse", t); FX_SEG = sv; FXSI = svi; return cwd }
@@ -2546,10 +1891,7 @@ _CMD_EFFECTS_AWK='
       if (b == "cd" || b == "pushd" || b == "popd") return fx_cd(B, m, cwd, t)
       # A loop or case header names words, and exit or return ends the shell: none acts on a file.
       if (b == "for" || b == "select" || b == "case" || b == "exit" || b == "return") return cwd
-      # EVERY TABLE BELOW HOLDS NAMES, compared to the word folded (CMD_WORD_FOLD_AWK, wave-25
-      # T12), and B[1] carries the fold to the readers that ask it again (fx_rargs, fx_del).
-      # The two lines above read as typed: the cd family, exit and return are not folded, and
-      # neither is a reserved word.
+      # Every table below holds names, compared folded; the lines above read as typed.
       bt = b; b = cmd_word_fold(b); B[1] = b
       if (b ~ /^(ba|z|k|da)?sh$/) { fx_shell(B, m, cwd, depth, t); return cwd }
       if (b == "git") { fx_git(B, m, t, cwd); return cwd }
@@ -2564,8 +1906,7 @@ _CMD_EFFECTS_AWK='
       # A copy or move may put a link in place: what is read after it is unknown (fx_cut).
       if (b == "mv") { fx_del(B, m, cwd); wt_argv(B, m, cwd); FX_CPP = 1; return cwd }
       if (b == "cp") { if (FXR) fx_cpreads(B, m, cwd); wt_argv(B, m, cwd); FX_CPP = 1; return cwd }
-      # A link, symbolic or hard, redirects every later path through it, and the hook resolves
-      # each path at question time, before the link exists (T16, review B2).
+      # A link redirects every later path through it, and the hook resolves each path before the link exists.
       if (b == "ln") { fx_unk("a link redirects every later path, and it does not exist yet when they are resolved", t); return cwd }
       if (b == "sed") {
         for (j = 2; j <= m; j++) {
@@ -2599,35 +1940,19 @@ _CMD_EFFECTS_STUBS='
     function fx_flush() { }
 '
 
-# ---------- 8. placement: where a command runs (wave-36 T3; D11, REQ-5) ----------
-#
-# The reading behind payload/scripts/lib/placement.sh `cmd_place`, which states the contract.
-# PASTED INTO mode=place ALONE, as _CMD_EFFECTS_AWK is into mode=effects: awk compiles the whole
-# program on every call, so every other mode gets the one-line stub below instead.
-#
-# NO APOSTROPHE MAY APPEAR IN THIS TEXT, for the reason CMD_RUN_NORM_AWK gives.
+# ---------- 8. placement: where a command runs ----------
+# The reading behind lib/placement.sh `cmd_place`, which states the contract; pasted into mode=place alone. No
+# apostrophe may appear in this text.
 _CMD_PLACE_AWK='
-    # ONE PASS. THE TARGET is the segment asked about
-    # (_CMD_PLACE_TARGET): the word suite names the first segment class_seg calls suite, any
-    # other word the first segment whose command word, unwrapped by strip_leading and folded
-    # by cmd_word_fold, is that word, and no word the end of the command. Every top-level
-    # segment ahead of the target either moves nothing or is a MOVE. A move this reads sets
-    # the place; one it cannot read, or one whose reach it cannot be sure of, LOSES the place
-    # and is named, until a cd to an absolute literal anchors it again.
-    # QUOTED TEXT AND HEREDOC BODIES NEVER REACH THIS WALK AS SEGMENTS: segments() cuts only
-    # outside quotes, and the heredoc pass deleted every body before segments() ran. So a
-    # parenthesis or a pipe in a note, a heredoc, a `$(...)` in a segment that moves nothing
-    # and a redirect to a variable are all invisible here, which is what the raw-text walk
-    # this replaces got wrong (research-landing-and-walls.md section Q5).
-    # THE SEGMENTATION GLOBALS ARE COPIED FIRST (PL_SK, PL_SG, PL_GP): class_seg and
-    # pl_wrapped re-enter segments(), which overwrites SEPKIND, SEGGRP and GPAR.
+    # The target is the first suite segment (word suite), the first with that folded command word, or the end.
+    # Each segment ahead of it moves nothing or is a move; a move this reads sets the place, one it cannot read or
+    # be sure of loses it until a cd to an absolute literal. The segmentation globals are copied first (PL_*).
     function pl_ganc(a, b) { for (;;) { if (b == a) return 1; if (b == 0) return 0; b = PL_GP[b] } }
     function pl_word(t,   u, A, n) {
       u = strip_leading(t); n = argv_tok(u, A)
       return (n > 0 ? cmd_word_fold(base(A[1])) : "")
     }
-    # 1 for a cd typed as the command word (behind a brace opener at most), 2 for pushd or
-    # popd, which move to a directory stack the text cannot name, 0 for anything else.
+    # 1 for a direct cd (behind a brace at most), 2 for pushd or popd, else 0.
     function pl_direct(t,   h) {
       h = t
       while (match(h, /^[{][ \t]+/)) h = substr(h, RLENGTH + 1)
@@ -2635,9 +1960,7 @@ _CMD_PLACE_AWK='
       if (h ~ /^(pushd|popd)([ \t]|$)/) return 2
       return 0
     }
-    # 1 when the segment moves through something in front of the command word or inside a
-    # string it runs: an assignment prefix, an opener (if, then, do, !), command, builtin,
-    # exec, eval or an sh -c string. Never read; always a lost place.
+    # 1 when a cd hides behind a prefix, an opener or an sh -c string: a lost place.
     function pl_wrapped(t,   u0, u, m, S, x) {
       u0 = strip_leading(t)
       if (u0 ~ /^(builtin[ \t]+)?(cd|pushd|popd)([ \t]|$)/) return 1
@@ -2647,15 +1970,10 @@ _CMD_PLACE_AWK='
       for (x = 1; x <= m; x++) if (strip_leading(S[x]) ~ /^(builtin[ \t]+)?(cd|pushd|popd)([ \t]|$)/) return 1
       return 0
     }
-    # Is the reach of the direct cd at j sure, for the target at ti (group tg, instance tc)?
-    # It must sit in the target group or an enclosing one, in the target branch or an
-    # enclosing one; not behind || or in a pipeline; not piped on or backgrounded; behind &&
-    # only when && carries on to the target; and the target not on its own failure branch.
-    # THE END OF THE COMMAND (ti past the last segment) IS REACHED WHETHER OR NOT A STEP
-    # FAILS, so for it the && rule asks the other way (wave-36 T43): a cd behind && moves
-    # the end only when every link ahead of it on its && run is a cd pl_ran can read, which
-    # the reader takes as done, as it takes every readable cd. `cd A && cd B` ends in B;
-    # `true && cd B` may end where it began, and stays unsure.
+    # Is the reach of the direct cd at j sure for the target at ti (group tg, instance tc)? In an enclosing group
+    # and branch, not behind || or a pipe, not piped on or backgrounded, behind && only when && runs on to the
+    # target, and the target not on its failure branch. For the end of the command a cd behind && counts only
+    # when pl_ran vouches for its && run.
     function pl_sure(j, ti, tg, tc, k,   pv, nx, x, br) {
       if (!pl_ganc(PL_SG[j], tg) || !inst_anc(CI[j], tc)) return 0
       pv = (j > 1 ? PL_SK[j - 1] : ""); nx = PL_SK[j]
@@ -2670,11 +1988,8 @@ _CMD_PLACE_AWK='
       }
       return 1
     }
-    # 1 when the cd at j, opened by &&, has run whenever the shell reaches the end: walking back
-    # along its && run, every segment ahead of it is a direct cd with a literal operand in the
-    # same group and branch instance, and the run opens the command or follows a ; or a
-    # newline. Anything else ahead (a command that may fail, an unreadable cd, a ||, a pipe, a
-    # group boundary) leaves the end unsure.
+    # 1 when every segment ahead of the && cd at j on its && run is a literal direct cd in its group and instance,
+    # and the run opens the command or follows a ; or newline.
     function pl_ran(j,   x) {
       for (x = j - 1; x >= 1; x--) {
         if (PL_SG[x] != PL_SG[j] || CI[x] != CI[j] || NX[x] != 1) return 0
@@ -2752,19 +2067,13 @@ _CMD_PLACE_STUB='
     function pl_walk(k, sg) { }
 '
 
-cmd_effects() {  # <command> [<cwd>] [reads] -> W/D<TAB><absolute path> or ?<TAB><reason><TAB><segment> per line (D5, REQ-2); with `reads`, R/RR<TAB><absolute path> too (T16)
+cmd_effects() {  # <command> [<cwd>] [reads] -> W/D<TAB><absolute path> or ?<TAB><reason><TAB><segment> per line; with `reads`, R/RR<TAB><absolute path> too
   printf '%s' "${1-}" | _CMD_WT_CWD="${2-}" _CMD_FX_READS="${3-}" _cmd_class_awk effects
   return 0
 }
 
-cmd_backgrounded() {  # <command> -> 0 when the TEXT backgrounds it, 1 otherwise (D8, REQ-6)
-  # A BARE `&` control operator outside quotes and not folded into `&&` or a redirect
-  # (`2>&1`, `&>log`) that no bare `wait` collects (see mode=bg for the rule), OR a
-  # `nohup`/`setsid` wrapper — READ, never string-matched, by the
-  # same segmentation and strip_leading this file uses for everything else. This is the
-  # half `.tool_input.run_in_background` cannot see: the CLI only sets that flag for its
-  # own `run_in_background: true` parameter, never for a command that backgrounds itself
-  # inside the shell. `lib/walls.sh` ARM 1 ORs the two together.
+cmd_backgrounded() {  # <command> -> 0 when the TEXT backgrounds it, 1 otherwise
+  # A bare `&` no `wait` collects, or a nohup/setsid wrapper (mode=bg). The tool flag is the caller's to OR in.
   [ "$(printf '%s' "${1-}" | _cmd_class_awk bg)" = "1" ]
 }
 
@@ -2772,68 +2081,19 @@ cmd_class_lines() {  # <command> -> "<class>\t<segment>" per non-empty segment
   printf '%s' "${1-}" | _cmd_class_awk lines
 }
 
-# cmd_expect <command> -> `red` when every suite-class segment opens on the assignment
-# `BIONIC_EXPECT=red` (a run meant to fail), `mixed` when only some do, else nothing. One exit
-# code speaks for the whole command, so it can be inverted only when every suite in it declared
-# the same. A command whose text never spells the word costs no awk pass: every declaration
-# contains it literally.
+# cmd_expect <command> -> `red` when every suite segment opens on `BIONIC_EXPECT=red`, `mixed` when some do, else
+# nothing: one exit code speaks for the command. No awk pass without the word.
 cmd_expect() {
   case "${1-}" in *BIONIC_EXPECT=red*) : ;; *) return 0 ;; esac
   printf '%s' "$1" | _cmd_class_awk expect
 }
 
 cmd_suite_claims() {  # <command> [<repo root>] [<cwd>] -> "<kind>\t<target>\t<run>" per suite-class segment
-  # WHAT A SUITE-CLASS COMMAND CLAIMS, which is two different things depending on what it
-  # named. `file` carries the suite BASENAME the segment runs — the budget's unit since
-  # wave-01 — and `run` carries the collapsed command text, for a segment that runs a suite
-  # without naming a file this repository budgets by (`pytest`, `npm test`, `npx jest`).
-  # Both carry the run beside the target, because `payload/scripts/lib/walls.sh` holds a
-  # rostered agent to `suites_allowed=` AND to `re_executes=` and needs the two keys those
-  # two fields are written in.
-  #
-  # WITH A REPO ROOT THE FILE CLAIMS ARE SCOPED: a segment names a target only when the path
-  # it runs resolves to that repository's `tests/<basename>`. Without one the answer is the
-  # bare basename, which is what it always was — the reading, not the row, decides. A RUN
-  # claim is not scoped, because a run names no path to scope: it is the command itself, and
-  # the row that declared it is the only thing that can say whether it belongs here.
-  #
-  # WHY SCOPING EXISTS (critic K-2, review-a A-7). A bare basename made any file on the
-  # machine ending `.test.sh` this row's business: a scratch probe under /tmp and another
-  # repository's `tests/run.sh` were both refused against a budget they had nothing to do
-  # with, and the refusal named a repository the command never mentioned.
-  #
-  # SHAPE, NOT EXISTENCE. The resolved path is compared to `<root>/tests/<basename>`; it is
-  # never stat'd. Refusing only files the hook can see would let a suite the writer is
-  # about to create past the budget, and would make the answer depend on the filesystem at
-  # hook time rather than on the command. "A path somewhere else" is visible in the path.
-  #
-  # ONE STATED EXCEPTION: THE SCRIPT A SHELL RUNS (wave-31 T11; REQ-8 AC-8.2, D9; A-orch-41.5).
-  # With a root, a `bash|sh|zsh <script>` operand that is no suite name and not the runner is
-  # opened, when its file is under `<root>/`, and its text is read for what it runs — the one
-  # file this reading opens; nothing else is stat'd. The command alone cannot say what
-  # `bash red.sh` runs, and the budget that admitted it unread let a wrapper carry any suite
-  # past it. Since wave-33 T3 a script runs by default (the A SCRIPT RUNS BY DEFAULT block
-  # above): one not there, or at a path built from a variable, is kind `script`, a start the
-  # gate's ask budgets, and a `$` line claims nothing; wave-31's refused kind for them is
-  # retired. `<cwd>` places a relative script; a
-  # literal `cd` earlier in the command moves it. Without a root nothing is opened, so
-  # `cmd_class` and every reader without one answer from the shape, as before.
-  #
-  # TWO SPELLINGS STAY NAMED ON PURPOSE, both because the caller has something to say
-  # about them and cannot say it about a target it never hears:
-  #   * the cd-licensed basename form (`cd tests && bash run.sh`) records no directory to
-  #     resolve against, and the full tree is the one act this budget fails CLOSED on;
-  #   * a token carrying `$` or a backtick cannot be resolved at hook time at all — the
-  #     guard has a refusal written for exactly that state. A variable whose values the
-  #     text states (a literal `for` list, one literal assignment) is resolved BEFORE this
-  #     point by the awk reading (section 6, wave-24 D9), so what still arrives with a `$`
-  #     is a name nothing here can vouch for.
-  #
-  # The reading's closing `split` line (wave-26 T63) is the stamp's business, not a claim.
-  #
-  # `only` IS A FILE CLAIM MADE THROUGH THE DOOR (wave-28 T36; D27): one per suite that
-  # `tests/run.sh --only` names, its path in the runner's own directory, scoped like `file`. The
-  # kind stays apart so the wall can tell a suite run through the runner from a bare one.
+  # `file` carries the suite basename, `run` the collapsed command of a suite naming no file (`pytest`), `only` a
+  # suite named through the door; each with its run, for `suites_allowed=` and `re_executes=` in lib/walls.sh.
+  # With a root, file and only claims are scoped to <root>/tests/<basename> by shape, never stat'd, and a script
+  # operand under the root is opened and read; `<cwd>` places a relative one. A `$` token and the cd-licensed
+  # basename stay named, since the guard refuses both. The closing `split` line is the stamp's, not a claim.
   local _root="${2-}" _k _b _r _p _s
   printf '%s' "${1-}" | _CMD_SCRIPT_ROOT="$_root" _CMD_SCRIPT_CWD="${3-}" _cmd_class_awk targets \
     | while IFS=$'\t' read -r _k _b _r _p; do
@@ -2848,12 +2108,7 @@ cmd_suite_claims() {  # <command> [<repo root>] [<cwd>] -> "<kind>\t<target>\t<r
 }
 
 cmd_claim_scope() {  # <repo root> <basename> <path> -> rc 0 its tests/<basename>; 1 a path elsewhere; 2 no path to place
-  # THE SCOPING RULE ABOVE, SPELLED ONCE (wave-26 T63, critic K4-N2). Two readers ask it, and
-  # each fails closed its own way on the answer neither can resolve (rc 2: a `$` or a backtick,
-  # or the bare basename a `cd` licensed). The budget, `cmd_suite_claims`, keeps such a claim
-  # named, so the budget still holds it. The stamp, `_bsg_suites` in payload/scripts/lib/walls.sh,
-  # names only an rc-0 claim by its basename, so a run it cannot place never clears that suite's
-  # red. Pure parameter expansion: the wall calls it on the hottest path in the tree.
+  # rc 2 is a `$`, a backtick or a bare basename: the budget keeps the claim, and the stamp clears no red for it.
   case "${3-}" in
     *'$'*|*'`'*) return 2 ;;
     */*) : ;;
@@ -2866,51 +2121,18 @@ cmd_claim_scope() {  # <repo root> <basename> <path> -> rc 0 its tests/<basename
 }
 
 cmd_suite_loop_lines() {  # <command> -> one `bash <path>` line per suite a literal loop header names
-  # THE FIX THE UNEXPANDED-NAME REFUSAL PRINTS (wave-24 T13, D10, AC-6.3). A loop the claims
-  # will not resolve (an `eval` or a function elsewhere in the command) still has a header of
-  # literal words, and those words put into the path the body runs are the lines the reader
-  # meant: one `bash <path>` per distinct suite, in header order. Nothing for a `$` no literal
-  # loop pins, nor for a body that reassigns the variable, whose header is not what runs
-  # (wave-24 T26). payload/scripts/lib/walls.sh prints this and never reads the loop itself.
+  # What the unexpanded-name refusal prints: the literal header words put into the path the body runs.
   printf '%s' "${1-}" | _cmd_class_awk looplines
 }
 
 cmd_class() {  # <command> -> the class name, by priority (none when it has none)
-  # FIVE FORKS LESS THAN IT USED TO COST (epic-23 wave-14 REQ-4; research R3 §3
-  # measured 6.4 ms of `classify_tier1`'s 13.1 on this function alone). The reading
-  # is unchanged — the SAME lines from the SAME awk, still by priority and not by
-  # position — but the class column is now matched by `case`, where it was one
-  # `awk -F'\t'` plus one `grep -qx` PER CLASS NAME over a handful of lines. Four greps
-  # to ask four questions of one small string is four process spawns on the hottest
-  # path in the tree.
-  #
-  # EXACT-FIELD SEMANTICS, WHICH IS WHAT `grep -qx` GAVE. The lines are wrapped in a
-  # newline on both ends, and each pattern carries a newline before the word it looks
-  # for and a tab or a newline after it, so `suite` matches the whole field `suite`
-  # and never a field that merely contains it. A `case` pattern would otherwise be a
-  # substring test, which is exactly the direction `-x` existed to refuse: without
-  # the anchors a class column reading `not-suite` would answer `suite`, and the
-  # farm-out wall would deny a command it has no business denying.
-  #
-  # THE FIELD SPLIT MATCHES awk's. A line's first field is the class word exactly when the
-  # line is the word followed by a tab, or the word alone — what `awk -F'\t' '{print $1}'`
-  # printed for a line carrying no tab.
-  #
-  # NO WALK OVER THE LINES (wave-24 T22). Each line echoes its segment whole, so a quoted
-  # body of N lines is N lines here, and the walk that peeled them off one at a time with
-  # `${rest%%…}`/`${rest#*…}` cost N passes over the whole text: 4.9 s under 3.2 on a 52 KB
-  # `python3 -c` body of 1 350 lines. Two anchored `case` tests per class word read the
-  # same lines in a fixed number of passes.
-  #
-  # THE PICK IS `cmd_class_pick`, below, and walls.sh's `_wall_class_read` calls it too (wave-26
-  # T40), so the priority order is written once.
+  # `case` matches the class column without a fork, a newline before and a tab or newline after, so `not-suite`
+  # never answers `suite`. `cmd_class_pick` holds the order.
   cmd_class_pick "$(cmd_class_lines "${1-}")"
   printf '%s' "$CMD_CLASS_PICKED"
 }
 
-# The class of the whole command from its `cmd_class_lines` output, by priority, into
-# CMD_CLASS_PICKED. It assigns rather than prints, so a caller holding the lines already
-# pays no fork for the pick (walls.sh `_wall_class_read`, wave-26 T39/T40).
+# The class of the command from its `cmd_class_lines`, by priority, assigned to CMD_CLASS_PICKED: no fork.
 CMD_CLASS_PICKED=""
 cmd_class_pick() {  # <class lines> -> sets CMD_CLASS_PICKED to the highest-priority class, else none
   local lines=$'\n'"${1-}"$'\n' c

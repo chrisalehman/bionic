@@ -1,41 +1,14 @@
 #!/bin/bash
 # tests/exits.test.sh — an ordinary answer exits 0, and every caller that needs the answer still gets it.
 #
-# §CALLERS. A command the gate did not admit ran nothing, and it says so with exit 0: the suite door, the shim
-# (booked.sh) and regression-run. A caller that needs to know names a file in BIONIC_NOT_ADMITTED, and such a command
-# appends one line to it. Driven here: the shim over the door, in the foreground, declared meant to fail and detached,
-# stamps the run as not run (rc=75), which the proof reader never reads green; the tick's detached whole run, its line
-# built by the tick's own builder, records no run when regression-run was not admitted, and is told apart from a run
-# that wrote its log and from one that ran nothing; the poker's reader of the note gives the code of a run not run.
+# §CALLERS. A command the gate did not admit ran nothing and exits 0; a caller that needs to know names a file in
+# BIONIC_NOT_ADMITTED and the command appends a line to it. §ORDINARY. lib/refuse.sh `refuse_ordinary` lists the
+# answers that exit 0, each printing what it printed before.
 #
-# §ORDINARY. The list of ordinary answers (lib/refuse.sh `refuse_ordinary`) is the one place that says which answers
-# exit 0, and each command of it exits 0 on its answer and prints what it printed before. Driven here: the checked
-# advance (`current <N> --check`) answering would refuse, beside its would-advance control and the advance itself, which
-# still refuses non-zero in the same words; the judge (`judge <N>...`) answering a step that would refuse, which exits 0
-# while its closing line keeps the step's code, the one a card reads; and the list's own exit for a code it does not
-# hold, which stays that code. Then the tick's notice, the two cards asked early, the close before the merge, and the
-# tick's merge look, which reads the close's last line.
-#
-# THE WORLD. A scratch git project carrying this tree's door, its framework, its payload libraries and the shim, with
-# three stub suites: x, green; f2, red; f1, whose output holds the shell's own refusal of a process, which the door counts as a
-# suite the machine did not run (the same not-admitted end a budget refusal takes, with no budget to plant). The gate's
-# store, the share and every machine reading are pinned under this suite's own temp root.
-#
-# THE RUN §ORDINARY ASKS. A second scratch git project on main alone, its run bound to this suite's session through the
-# real binder (tests/lib/bound-marker.sh) at step 7 of a plan_fixture page, whose header names a working branch,
-# wave/01-fixture, that names no commit there: the advance to 8 is refused on it before any fact is read, and the
-# check of step 7, the step the run stands at, would advance with nothing to judge. The poker is this tree's own.
-#
-# O6 on, the branch is made at the base. The tick and the close run in their own suites' worlds (preludes, in subshells).
-#
-# FIXTURE FIDELITY. The door, the shim, the libraries, the tick's builder and the poker's reader are this tree's own
-# files, copied or sourced in place. The poker the tick's line calls is a STUB: it answers regression-run as the real
-# verb answers each of the three ends (not admitted, ran and logged, ran nothing), and logs a proof-add call. So is the
-# close the merge look runs (held with exit 0, or delivered); O8 drives the real one.
-#
-# ANTI-VACUITY. Each "not run" reading sits beside a green control read by the same extractor in the same world.
-#
-# Usage: bash tests/exits.test.sh
+# THE WORLD. A scratch git project with this tree's door, framework, libraries and the shim, and three stub suites:
+# x green, f2 red, f1 whose output holds the shell's own refusal of a process, which the door counts as not run. The
+# poker and the close the tick calls are stubs; O8 drives the real close. Each "not run" reading sits beside a green
+# control read by the same extractor.
 
 set -uo pipefail
 
@@ -60,7 +33,6 @@ EX_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING -u BION
   BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
   BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
 
-# the world
 W="$TMPROOT/world"
 mkdir -p "$W/tests/lib" "$W/payload/scripts/lib" "$W/.bionic/tmp"
 cp "$REPO/tests/run.sh" "$W/tests/run.sh"
@@ -93,12 +65,9 @@ ex_wait_rc() {  # <log> -> 0 once <log>.rc exists, within 30 s
 }
 
 section "§CALLERS: a run the gate did not admit exits 0, and every caller that needs the answer reads it, never the exit"
-# fails-when: the shim stamps a run the door did not admit with the door's 0, so the proof reader reads it green; the
-# shim's console takes the not-admitted end through the meant-to-fail inversion; the detached caller exits 75, or the
-# detached run's records lose the 75; the tick's line records a run regression-run was not admitted to as a run, or as
-# one that ran nothing; the poker's reader takes the door's 0 for a run.
+# fails-when: the shim stamps an unadmitted run with the door's 0, so it reads green; the detached run's records lose
+# the 75; the tick's line records an unadmitted run as a run; the poker's reader takes the door's 0 for a run.
 
-# The control first: a green suite through the shim is stamped green and read green.
 ex_booked --suites x.test.sh --runner -- "bash tests/run.sh --only x.test.sh"
 expect_eq "C0 control: a green suite through the shim exits 0, stamped rc=0 with its suite" "0|0:x.test.sh" "$RC|$(ex_stamp)"
 expect_eq "C0b …and the proof reader reads it green at the head" "green" "$(ex_records x.test.sh)"
@@ -128,7 +97,6 @@ EX_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^booked: started .* log=\([^ ]*\) .*/
 expect_eq "C3b control: detached and green, the caller exits 0 and the run's end is 0" "0|0" \
   "$RC|$(cat "${EX_LOG:-$TMPROOT/none}.rc" 2>/dev/null)"
 
-# THE TICK'S LINE, built by the tick's builder, run as the tick runs it: detached through the shim, as run.sh.
 STUB="$TMPROOT/poker.sh"
 cat > "$STUB" <<'STUBPOKER'
 #!/bin/bash
@@ -148,28 +116,27 @@ esac
 exit 2
 STUBPOKER
 export EX_MODE="$TMPROOT/mode" EX_RUNLOG="$W/.bionic/run.log" EX_PROOFS="$TMPROOT/proofs"
-EX_CMD="$(. "$REPO/hooks/poker/tick.sh" && tick_run_cmd "$W" "$STUB" "" regression "$EX_RUNLOG" record/run.log)"
-expect_contains "C4-pre the tick's builder gives the line: regression-run as the tick, then proof-add over its log" \
-  "regression-run --starter tick; rc=\$?" "$EX_CMD"
-ex_tick() {  # <mode> -> RC, EX_LOG and EX_TICK (<caller rc>|<run's end>|<stamp>|<proof-adds>)
+EX_CMD="$(. "$REPO/hooks/poker/proof.sh" && regression_detach_cmd "$W" "$STUB" "--starter orchestrator" regression "$EX_RUNLOG" record/run.log)"
+expect_contains "C4-pre the builder gives the line: regression-run with its arguments, then proof-add over its log" \
+  "regression-run --starter orchestrator; rc=\$?" "$EX_CMD"
+ex_detached() {  # <mode> -> RC, EX_LOG and EX_DETACHED (<caller rc>|<run's end>|<stamp>|<proof-adds>)
   printf '%s\n' "$1" > "$EX_MODE"; rm -f "$EX_RUNLOG"; : > "$EX_PROOFS"
   OUT="$(cd "$W" && env "${EX_ENV[@]}" EX_MODE="$EX_MODE" EX_RUNLOG="$EX_RUNLOG" EX_PROOFS="$EX_PROOFS" \
-    bash payload/scripts/booked.sh --detach --agent "tick-$1" --suites run.sh -- "$EX_CMD" 2>&1)"; RC=$?
+    bash payload/scripts/booked.sh --detach --agent "run-$1" --suites run.sh -- "$EX_CMD" 2>&1)"; RC=$?
   EX_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^booked: started .* log=\([^ ]*\) .*/\1/p' | head -n 1)"
   ex_wait_rc "${EX_LOG:-$TMPROOT/none}"
-  EX_TICK="$RC|$(cat "${EX_LOG:-$TMPROOT/none}.rc" 2>/dev/null)|$(ex_stamp)|$(awk 'END { print NR }' "$EX_PROOFS")"
+  EX_DETACHED="$RC|$(cat "${EX_LOG:-$TMPROOT/none}.rc" 2>/dev/null)|$(ex_stamp)|$(awk 'END { print NR }' "$EX_PROOFS")"
 }
-ex_tick ran
-expect_eq "C4 control: the run wrote its log: the end is 0, the stamp green, proof-add called once" "0|0|0:run.sh|1" "$EX_TICK"
+ex_detached ran
+expect_eq "C4 control: the run wrote its log: the end is 0, the stamp green, proof-add called once" "0|0|0:run.sh|1" "$EX_DETACHED"
 expect_eq "C4b …and the proof reader reads a whole run, green, at the head" "green" "$(ex_records '*' | cut -d, -f1)"
-ex_tick refused
+ex_detached refused
 expect_eq "C5 regression-run not admitted (exit 0, its note written): the end is 75, the stamp 75, no proof-add" \
-  "0|75|75:run.sh|0" "$EX_TICK"
+  "0|75|75:run.sh|0" "$EX_DETACHED"
 expect_contains "C5b …its line shown in the run's log" "the gate did not admit the whole run" "$(cat "${EX_LOG:-$TMPROOT/none}" 2>/dev/null)"
-ex_tick nothing
-expect_eq "C6 regression-run refused, nothing run and no note: the end is 69, no proof-add" "69|69|69:run.sh|0" "$EX_TICK"
+ex_detached nothing
+expect_eq "C6 regression-run refused, nothing run and no note: the end is 69, no proof-add" "69|69|69:run.sh|0" "$EX_DETACHED"
 
-# THE POKER'S READER, as regression-run and proof-add inherited read the door through it.
 ex_note_rc() {  # <suite> -> the reader's code for the door's run of it, given the reader's own note
   ( cd "$W" && env "${EX_ENV[@]}" bash -c '. "$1/hooks/poker/proof.sh" && n="$(poker_note_make)" || exit 9
     BIONIC_NOT_ADMITTED="$n" bash tests/run.sh --only "$2" >/dev/null 2>&1
@@ -179,9 +146,8 @@ expect_eq "C7 the poker's reader: the door that ran nothing is read 75 (it exits
   "$(ex_note_rc f1.test.sh) $(ex_note_rc f2.test.sh) $(ex_note_rc x.test.sh)"
 
 section "§ORDINARY: each answer the list holds exits 0 and prints what it printed before; the code it keeps stays in its words"
-# fails-when: the checked advance exits non-zero on would refuse, or prints other first words; the advance itself stops
-# refusing non-zero; the judge exits non-zero for a step that would refuse, or its closing line loses the step's code;
-# the list loses the check's or the judge's answer, or maps a code it does not hold to 0.
+# fails-when: the checked advance or the judge exits non-zero on would refuse, or the judge's closing line loses the
+# step's code; the list maps a code it does not hold to 0.
 ex_list() {  # <expression over the list's fields> -> what it prints, the library this tree's own
   bash -c '. "$1/refuse.sh" >/dev/null 2>&1 || exit 9; refuse_ordinary | awk -F"|" "$2"' _ "$REPO/payload/scripts/lib" "$1" 2>/dev/null
 }
@@ -255,7 +221,6 @@ EX_CO="$( . "$(dirname "$0")/lib/regression-fixture.sh" && . "$(dirname "$0")/li
 expect_eq "O8 the close run before the merge exits 0, its last line the hold as before" "0|1" \
   "$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f1)|$(printf '%s\n' "$EX_CO" | head -n 1 | grep -c '|bionic: close-out refused — fix/x @ .* is not reachable from main .* the tail runs once the merge is seen$')"
 expect_eq "O8b …and run again over the same hold, the same" "0|$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f2-)" "$(printf '%s\n' "$EX_CO" | tail -n 1)"
-# The tick's merge look over a stub close, the merge seen and nobody out.
 WX="$TMPROOT/wx"; mkdir -p "$WX/r/.bionic/tmp" "$WX/s/lib"; : > "$WX/r/p.md"
 printf '#!/bin/bash\ncase "$(cat "$EX_CLOSE")" in held) echo "bionic: close-out refused — w is not merged — the tail runs once the merge is seen" ;;\n refused) echo "bionic: close-out refused — the tag was not pushed"; exit 2 ;; *) echo "step9: delivered: w" ;; esac\n' > "$WX/s/close-out.sh"
 ex_look() {  # <held|refused|delivered> -> the line the tick's merge look gives

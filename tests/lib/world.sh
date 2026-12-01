@@ -1,35 +1,11 @@
-# tests/lib/world.sh — the model world: a planted machine, a movable clock,
-# a planted cost record, a fixture repository with row trees, suites that end as told, and a
-# verb log. The gate and the landing line are proved in it, never on this machine's own state.
-#
+# tests/lib/world.sh — the model world: a planted machine, a movable clock, a planted cost record, a fixture repository
+# with row trees, suites that end as told, and a verb log. The gate and the landing line are proved in it.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"      # first, so BIONIC_SCRIPTS_DIR is set
 #     trap cleanup EXIT                              # the suite's own trap, if it has one
 #     . "$(dirname "$0")/lib/world.sh"               # after it: the world chains onto it
-#
-# THE SEVEN VERBS (the plan's interface row, verbatim in shape):
-#
-#   world_machine <cores> <total_mb> <used_pct> <busy_cores> [<busy_5m>]  exports the readers' pins
-#   world_clock <epoch>                                        plants the clock file
-#   world_tick <seconds>                                       moves it forward
-#   world_cost <key> <seconds>                                 appends to cost/<project>%<key>
-#   world_repo                                                 prints a fixture repo's root
-#   world_suite <name> <green|red|none|kill>                   writes tests/<name>.test.sh
-#   world_verbs                                                prints the verb log's path
-#
-# ONE DIRECTORY, MADE AT SOURCE TIME, REMOVED ON EXIT. `WORLD_ROOT` is a `mktemp -d` outside
-# every checkout (refused if git finds a repository around it), and everything the world
-# makes lives under it. It is made when this file is sourced, in the suite's own shell,
-# because `world_repo` and `world_verbs` print paths and so run inside `$( )`: a directory
-# or a trap made there would belong to that subshell and die with it. The EXIT trap is
-# CHAINED onto the one the suite already set, never put in its place; a suite that sets its
-# trap after sourcing this file calls `_world_cleanup` from it.
-#
-# THE ENVIRONMENT IT OWNS. Sourcing exports BIONIC_GATE_DIR (the world's gate store, so no
-# ask or cost ever reaches the real home's), BIONIC_VERB_LOG and WORLD_SID (the session id
-# the fixture repository's marker and roster are written under). A suite may override any of
-# them after sourcing.
-#
-# bash 3.2 (ADR-001): no associative arrays, no `mapfile`, no BASHPID.
+# WORLD_ROOT is a `mktemp -d` outside every checkout, made at source time (the verbs print paths from inside `$( )`,
+# where a trap would die with the subshell) and removed on EXIT; the trap is chained onto the suite's own. Sourcing
+# exports BIONIC_GATE_DIR, BIONIC_VERB_LOG and WORLD_SID. bash 3.2.
 
 if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
   echo "world.sh: BIONIC_SCRIPTS_DIR is unset — source tests/lib/resolve-roots.sh first" >&2
@@ -46,15 +22,12 @@ if [ -z "$WORLD_ROOT" ] || [ ! -d "$WORLD_ROOT" ]; then
   echo "world.sh: could not make the world's directory under ${TMPDIR:-/tmp}" >&2
   exit 1
 fi
-# A world inside a checkout would let a fixture's git act on a real repository (rule 12).
-# Both refusals end the suite that sourced this file: one that went on would name its world by an empty path, and a
-# git call on an empty -C path acts on the directory the suite started in.
+# A world inside a checkout would let a fixture's git act on a real repository; an empty -C path acts on the cwd.
 if git -C "$WORLD_ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
   echo "world.sh: $WORLD_ROOT lies inside a git checkout — set TMPDIR outside every checkout" >&2
   rm -rf "$WORLD_ROOT"
   exit 1
 fi
-# A maker here that cannot make its fixture stops the suite that asked for it (tests/lib/maker-stop.sh).
 [ -r "${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" ] && . "${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" \
   || { echo "world.sh: cannot load ${BIONIC_SCRIPTS_DIR}/tests/lib/maker-stop.sh" >&2; return 1 2>/dev/null || exit 1; }
 export WORLD_ROOT
@@ -69,10 +42,7 @@ _world_cleanup() {
   esac
 }
 
-# Chain onto the suite's EXIT trap. `trap -p` is read through a file, not `$( )`, so the
-# answer is this shell's own trap on every bash this runs under. The chained trap saves `$?`
-# before the cleanup and restores it before the suite's trap, so a suite trap that ends
-# `exit $rc` reads the status the shell began to exit with, not the cleanup's 0.
+# Chain onto the suite's EXIT trap (`trap -p` read through a file, not `$( )`), restoring `$?` for the suite's trap.
 _world_chain_trap() {
   local f="$WORLD_ROOT/.trap" prev=''
   trap -p EXIT > "$f" 2>/dev/null
@@ -102,12 +72,8 @@ _world_refuse() {  # <verb> <message> -> rc 2
   return 2
 }
 
-# world_machine <cores> <total_mb> <used_pct> <busy_cores> [<busy_5m>] — plants the machine
-# every reader in payload/scripts/lib/resources.sh answers for. The four new pins carry the
-# arguments; the older readers are planted to the SAME machine (free % = 100 − used, free MB =
-# that share of total, load = busy cores, swap 0), so no reader in the world disagrees with
-# another. The fifth plants the five-minute load; absent, it is the busy
-# cores, a machine whose load has held still.
+# world_machine <cores> <total_mb> <used_pct> <busy_cores> [<busy_5m>] — plants the machine resources.sh readers answer
+# for: free % = 100 − used, free MB = that share of total, load = busy cores (also the default 5m), swap 0.
 world_machine() {
   local cores="${1:-}" total="${2:-}" used="${3:-}" busy="${4:-}" busy5="${5:-${4:-}}"
   _res_is_uint "$cores" && [ "$cores" -ge 1 ] \
@@ -127,10 +93,7 @@ world_machine() {
   export BIONIC_PROBE_LOAD_1M="$busy" BIONIC_PROBE_SWAP_PCT=0
 }
 
-# _world_put_clock <file> <epoch> — replaces the clock file by renaming a finished temporary
-# file from the same directory onto it. A write in place truncates first, and `_res_now`
-# reads an empty file as "no epoch" and falls through to the real clock; a rename leaves a
-# reader the old epoch or the new one, never neither.
+# _world_put_clock <file> <epoch> — renames a temporary file onto the clock file: `_res_now` reads an empty file as no epoch.
 _world_put_clock() {
   local f="$1" dir=. tmp
   case "$f" in */*) dir="${f%/*}" ;; esac
@@ -138,16 +101,13 @@ _world_put_clock() {
   printf '%s\n' "$2" > "$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; return 1; }
 }
 
-# world_clock <epoch> — writes the clock file and points BIONIC_NOW_FILE at it. Every
-# process started after this reads the same file, so `world_tick` moves them all.
 world_clock() {
   _res_is_uint "${1:-}" || { _world_refuse world_clock "epoch must be a whole number, got '${1:-}'"; return 2; }
   _world_put_clock "$WORLD_ROOT/clock" "$1" || return 1
   export BIONIC_NOW_FILE="$WORLD_ROOT/clock"
 }
 
-# world_tick <seconds> — moves the planted clock forward. Refused with no clock planted: a
-# tick on the real clock would be a sleep nobody asked for.
+# world_tick <seconds> — moves the planted clock forward. Refused with no clock planted.
 world_tick() {
   local now
   _res_is_uint "${1:-}" || { _world_refuse world_tick "seconds must be a whole number, got '${1:-}'"; return 2; }
@@ -156,12 +116,8 @@ world_tick() {
   _world_put_clock "$BIONIC_NOW_FILE" "$(( now + $1 ))"
 }
 
-# world_cost <key> <seconds> — appends `<seconds>:<epoch>` to the gate store's keyed duration
-# file for <key> in the CURRENT directory's project, `cost/<project>%<key>`, the project key the
-# gate's own (`_gate_project`), the epoch read from `_res_now`, and keeps the newest three lines.
-# The gate records only durations (wave-33 T1; D4 as amended, Δ10). The 1.15.0 form,
-# `world_cost <key> <mem_pct> <cores> <seconds>`, is still taken, its mem_pct and cores checked
-# and not recorded: nothing reads them. The key is a file name, so it may not hold a slash.
+# world_cost <key> <seconds> — appends `<seconds>:<epoch>` to `cost/<project>%<key>` for the CURRENT directory's project,
+# keeping the newest three lines. The older `<key> <mem_pct> <cores> <seconds>` form is taken, mem_pct and cores unrecorded.
 world_cost() {
   local key="${1:-}" secs f pk
   case "$key" in
@@ -183,8 +139,7 @@ world_cost() {
   tail -n 3 "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 }
 
-# world_cost_cores <key> <seconds> <cores>... — one line per <cores>, `<seconds>:<epoch>::<cores>`, the
-# four-field line gate_end writes with its load unknown, kept by world_cost's rule.
+# world_cost_cores <key> <seconds> <cores>... — one `<seconds>:<epoch>::<cores>` line per <cores>, as gate_end writes it.
 world_cost_cores() {
   local key="${1:-}" secs="${2:-}" c
   shift 2 2>/dev/null || { _world_refuse world_cost_cores "takes <key> <seconds> <cores>..."; return 2; }
@@ -192,17 +147,9 @@ world_cost_cores() {
     sed '$ s/$/::'"$c"'/' "$_WORLD_COST_F" > "$_WORLD_COST_F.tmp" && mv "$_WORLD_COST_F.tmp" "$_WORLD_COST_F"; done
 }
 
-# world_suite <name> <green|red|none|kill> — writes `tests/<name>.test.sh` under the CURRENT
-# directory (a fixture checkout or a row tree; `cd` there first) and prints its absolute path.
-# Refused with rc 2 unless that directory, resolved, lies inside WORLD_ROOT, resolved: a suite
-# starts at the real checkout's root, so a missing or failed `cd` would otherwise overwrite a
-# real suite.
-# The suite prints `PASS:` lines and the framework's verdict line, `<file>: <p>/<t> passed,
-# <f> failed  sections=1 setup=0`, without sourcing tests/lib/assert.sh:
-#   green  one PASS, the verdict line, rc 0
-#   red    one PASS and one `FAIL:` line, the verdict line, rc 1
-#   none   one PASS, then exit 0 BEFORE the verdict line
-#   kill   one PASS, then `kill -9` on itself (rc 137)
+# world_suite <name> <green|red|none|kill> — writes `tests/<name>.test.sh` under the CURRENT directory (refused unless it
+# lies inside WORLD_ROOT) and prints its path. It prints a PASS line, then ends as told: green rc 0 with the verdict
+# line, red a FAIL line and rc 1, none exit 0 before the verdict line, kill `kill -9` on itself.
 world_suite() (
   here="$(pwd -P)"; root="$(cd "${WORLD_ROOT:-/nonexistent}" 2>/dev/null && pwd -P)"
   case "$here/" in
@@ -229,31 +176,21 @@ world_suite() (
   printf '%s/tests/%s' "$(pwd -P)" "$file"
 )
 
-# world_verbs — prints the verb log's path (BIONIC_VERB_LOG), creating the file. What a
-# command under test appends there, one verb per line, is the landing line's to decide.
 world_verbs() {
   : >> "$BIONIC_VERB_LOG" || return 1
   printf '%s' "$BIONIC_VERB_LOG"
 }
 
-# world_repo — prints the root of a new fixture repository under WORLD_ROOT, built with real
-# git: `main` with tests/a.test.sh and tests/b.test.sh (both green); the working branch
-# `wave/x` checked out; the bound plan under the project's docs plans directory, a run at 15
-# (`working-branch: wave/x` in its header, rows T1 and T2 in nine cells) with the run's log beside it holding
-# steps 1 to 4, the plan's approval and each row's dispatch and tree, the two sealed as written
-# (tests/lib/seal-fixture.sh), and WORLD_SID's engaged marker;
-# a roster at .bionic/tmp/roster-<WORLD_SID>.state with rows wx-T1 and wx-T2; and two row trees,
-# .worktrees/T1 on `wt/T1` and .worktrees/T2 on `wt/T2`, each cut from wave/x with one
-# commit of its own (T1.txt, T2.txt) and a .bionic link to the root's, as spawn-worktree
-# plants it. `.bionic` and `.worktrees/` are ignored, so every checkout reads clean. A world that cannot be built
-# stops the suite, with one line naming world_repo.
+# world_repo — prints the root of a new fixture repository under WORLD_ROOT: `main` with tests/a.test.sh and
+# tests/b.test.sh, `wave/x` checked out, a bound sealed plan (rows T1, T2) with its log, WORLD_SID's engaged marker, a
+# roster (wx-T1, wx-T2), and row trees .worktrees/T1 and T2 on `wt/T1`, `wt/T2`. A world that cannot be built stops the suite.
 world_repo() { _world_repo || maker_stop world_repo "no fixture repository under $WORLD_ROOT"; }
 _world_repo() (
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
   root="$(mktemp -d "$WORLD_ROOT/repo.XXXXXX")" && root="$(cd "$root" && pwd -P)" || exit 1
   [ -n "$root" ] || exit 1
   git -C "$root" init --quiet || exit 1
-  # Rule 12: nothing writes until git agrees the repository is the one just made.
+  # Nothing writes until git agrees the repository is the one just made.
   [ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" = "$root" ] \
     || maker_stop world_repo "git's toplevel is not $root"
   git -C "$root" symbolic-ref HEAD refs/heads/main

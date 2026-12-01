@@ -1,160 +1,52 @@
-# payload/scripts/lib/resources.sh — ONE READER FOR "how much machine is there, and how
-# much of it is left".
-#
-# WHAT IT OWNS. Three questions, kept apart on purpose:
-#
-#   resources_probe                          what this machine IS      (facts)
-#   resources_budget <cores> <mem> <disk>    how wide a wave may run   (a ceiling)
-#   pressure_level <ceiling>                 how it is doing right now (a live reading)
-#
-# WHY IT EXISTS (spec AC-24, wave-bionic-1.4.0-update). Fan-out width was a number a human
-# guessed and then restated into every brief. It drifted, and it was wrong in both
-# directions: too high on a small machine (a kernel SIGKILL, below) and needlessly low on a
-# large one. The cure is to derive it once, from facts, and read it from where it was
-# written — never to re-derive it from whatever the machine happens to be doing.
-#
-# THE ONE RULE THAT SHAPES EVERY CONSTANT HERE: MEMORY IS HARD, COMPUTE IS SOFT
-# (user 2026-09-02, "1 amended"). Over-subscribing cores costs wall time and nothing else.
-# Over-subscribing memory destroys work: the measured failure is a kernel SIGKILL, seven
-# concurrent suites on an 8 GB machine driving free memory to ~188 MB and a suite dying
-# mid-run (tests/run.sh:83-89, W7 assumption A4.2). So the memory term is measured and
-# binding; the compute term is a placeholder that degenerates to `cores` until AC-32's live
-# run at the wave head measures it.
-#
-# THE BUDGET IS A CEILING, NOT A CONTROLLER (design-ledger S6, S7). `resources_budget` is a
-# PURE function of its three arguments — it opens no file, runs no command, reads no
-# environment variable. That is what makes it re-derivable and auditable: the same machine
-# facts always answer the same budget. `pressure_level` is the separate live question,
-# and the only thing a caller may do with it is HOLD, size down by the rung, or (at the kill
-# floor) stop something. Pressure never raises or lowers the ceiling; a moving ceiling is
-# precisely the drift class this file was written to remove.
-#
-# WHO READS IT. hooks/preflight-probe.sh (records probe + budget into the version-2
-# attestation), the canonical-sdlc Step 0 display and the plan header it writes, the
-# dispatch wall's budget arm, `session-poker.sh tick` (FILL/HOLD/EMERGENCY, sized by the
-# rung), and doctor's resources section. Every one of them READS; none of them re-derives.
-#
-# BASH 3.2. No associative arrays, no `${var^^}`, no `mapfile`, and no floating-point
-# arithmetic — bash has none. The two non-integer constants (1.2 GB per suite, 0.5 GB per
-# tree) are converted to hundredths by `_res_hundredths` and the whole budget is computed in
-# integers; awk does the float comparisons (load against cores × 1.5).
-#
-# EVERY CONSTANT CARRIES ITS DATUM (AC-24). A number with no provenance is the thing this
-# file exists to replace, so the comment beside each assignment is part of the contract and
-# tests/resources.test.sh asserts its presence.
-#
-# [WALL: tests/resources.test.sh]
+# payload/scripts/lib/resources.sh — one reader for how much machine there is and how much is left:
+#   resources_probe                          what this machine is      (facts)
+#   resources_budget <cores> <mem> <disk>    how wide a wave may run   (a ceiling, pure)
+#   pressure_level <ceiling>                 how it is doing now       (a live reading)
+# Memory is hard and compute soft: over-subscribed memory is a kernel SIGKILL, over-subscribed cores only time. The
+# ceiling is derived once from facts and read, never re-derived; pressure only holds or sizes down within it. Every
+# constant carries its datum. No floats in bash: constants become hundredths (`_res_hundredths`). bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
+# time.sh is soft: a copy read away from its directory still loads.
 bionic_need time.sh _time_epoch || :
 
-# ─────────────────────────────────────────────────────────────────── constants
+MEM_RESERVE_GB=2       # datum: tests/run.sh:83-89, 8 GB killed at ~188 MB free
 
-# Memory the machine must keep for itself — the OS, the editor, the agent processes, and
-# the headroom between "slow" and "the kernel starts killing things".
-MEM_RESERVE_GB=2       # datum: 2026-08 measurement, tests/run.sh:83-89 — the 8 GB machine
-                       # died at ~188 MB free, so a 2 GB floor is the nearest round reserve
-                       # that keeps the kill point out of reach.
+MEM_PER_SUITE_GB=1.2   # datum: 6 GB over 7 suites at the kill, with headroom
 
-# What one concurrent test suite costs in resident memory. THE BINDING TERM.
-MEM_PER_SUITE_GB=1.2   # datum: 8 GB, 7 concurrent suites, ~188 MB free, kernel SIGKILL,
-                       # tests/run.sh:83-89 — (8 − 2) GB across 7 suites is ~0.86 GB each
-                       # with nothing left; 1.2 GB is that measurement with headroom.
-
-# What one concurrent suite costs in cores. THE SOFT TERM, measured once at the wave head
-# (AC-32): the whole `tests/run.sh` at 18 jobs, alone on an 18-core M5 Max, averaged 1.61
-# cores over its 8m07s wall (user 279.27 s + sys 505.57 s over real 487.38 s) — the runner
-# is spawn- and sleep-bound, not CPU-bound. Read as the per-suite constant the formula
-# names, it makes the compute term floor(18/1.61) = 11 concurrent full suites here, which
-# is the conservative side of the Batch-0 datum (six concurrent full suites starved).
 CORES_PER_SUITE=1.61   # measured 2026-09-03 at BIONIC_TEST_JOBS=18, user+sys/wall over
                        # tests/run.sh at 97afec9: 784.84 s / 487.38 s
-                       # (record/wave-1.4.0/step5-full-suite-report.md)
 
-# _res_suite_cores — CORES_PER_SUITE, the one reader of it outside this file (wave-38 T5; D21,
-# ADR-060): the gate promises every work and landing run this many cores (lib/gate.sh
-# `_gate_cores_for`), so the measurement above is the promise and a remeasure moves both.
+# _res_suite_cores: the cores the gate promises a run.
 _res_suite_cores() { printf '%s\n' "$CORES_PER_SUITE"; }
 
-# Disk a checked-out worktree costs. Trees are cheap; this term only binds on a full disk.
-DISK_PER_TREE_GB=0.5   # datum: 2026-09-02, this repo — a `git worktree add` checkout of
-                       # bionic measures well under 100 MB; 0.5 GB is that rounded up five
-                       # times over to cover build artefacts and a venv.
+DISK_PER_TREE_GB=0.5   # datum: a checkout is under 100 MB
 
-# Writers exceed suites because not every writer is running a suite at once — most of a
-# writer's life is reading, editing and committing.
-WRITERS_EXTRA=4        # datum: 2026-09-02 stand-up — hand-derived budget for this machine
-                       # was writers 22 against suites 18, the ratio this wave is running.
+WRITERS_EXTRA=4        # datum: writers 22 to suites 18, by hand
 
-# BIONIC_TEST_JOBS bounds. The floor keeps a 1-core machine from serializing to a crawl; the
-# ceiling is where added width stopped paying on the measured runs.
-TEST_JOBS_MIN=4        # datum: tests/run.sh:83-89 — 4 was "the width with headroom" on the
-                       # 8 GB measurement, and is the documented pre-2026-08-22 default.
-TEST_JOBS_MAX=24       # datum: 2026-08-22 (ef23f75) raised the default to 8 with the note
-                       # that BIONIC_TEST_JOBS exists "for a machine with less or more"; 24
-                       # is three times that, past any width measured to help.
+TEST_JOBS_MIN=4        # datum: the 8 GB width with headroom
+TEST_JOBS_MAX=24       # datum: three times the default 8
 
-# Live worktree bounds. The floor keeps the lease mechanism usable on a small disk; the
-# ceiling is a sprawl guard, not a resource one.
-WORKTREES_MIN=2        # datum: 2026-09-02 design-ledger C1 — a lease needs at least the
-                       # tree being landed plus the next one being cut.
-WORKTREES_MAX=32       # datum: 2026-09-02 stand-up — hand-derived worktrees 32 on a 1.7 TiB
-                       # disk, where the disk term (3400) is meaningless and sprawl is the
-                       # real limit.
+WORKTREES_MIN=2        # datum: the tree landing and the next
+WORKTREES_MAX=32       # datum: a sprawl guard
 
-# Concurrent writer bounds, same shape and the same reasoning as the worktree pair.
-WRITERS_MIN=2          # datum: 2026-09-02 — one writer is not a fan-out; two is the floor
-                       # at which the dispatch wall's budget arm means anything.
-WRITERS_MAX=32         # datum: 2026-09-02 stand-up — the hand-derived ceiling, and the
-                       # point past which an orchestrator cannot read the returns.
+WRITERS_MIN=2          # datum: one writer is no fan-out
+WRITERS_MAX=32         # datum: the returns one reader can read
 
-# ── the load threshold. It bands the load, never the ceiling.
+HOLD_LOAD_FACTOR=1.5   # datum: sustained, not a burst
 
-HOLD_LOAD_FACTOR=1.5   # datum: 2026-09-02 — load_1m above 1.5 × cores is sustained
-                       # oversubscription rather than a burst; below it, queueing is normal
-                       # for a machine running suites.
+# Pressure bands, constants and never a knob:
+BAND_FREE_EMERGENCY_PCT=5   # swapping to stay alive
+BAND_FREE_CRITICAL_PCT=12   # swap climbed while free MB read ok
+BAND_FREE_WARNING_PCT=25    # above the 44 % idle
+BAND_SWAP_CRITICAL_PCT=92   # preceded the kill
+BAND_SWAP_WARNING_PCT=80    # 84 % was the real signal
+PRESSURE_WINDOW_S=300       # a spike sets no width
 
-# ── pressure BANDS (AC-13, AC-14, design-ledger D3). These decide the RUNG — how much of
-# the Step-0 ceiling a consumer may use right now. They are constants beside the sensor and
-# NOT a config knob: a threshold a project could move is a threshold no wave can reason
-# about (D3, rejected alternatives). They are calibrated against the 8 GB / 8-core machine
-# this wave was designed on, which read free 44 % / swap 69 % while `free_mb` said ok — the
-# divergence B-3 exists to catch (research-code-map §2.5). A 128 GB machine reads clear
-# almost always, which is the correct answer for it.
-
-BAND_FREE_EMERGENCY_PCT=5   # datum: 2026-09-04 charter B-3 — under 5 % free the machine is
-                            # already swapping to stay alive; one writer is all that is safe.
-BAND_FREE_CRITICAL_PCT=12   # datum: 2026-09-04 charter B-3 — the level at which the design
-                            # machine's swap climbed while free_mb still read ok.
-BAND_FREE_WARNING_PCT=25    # datum: 2026-09-04 charter B-3 — a quarter of memory is the
-                            # nearest round line above the 44 % this machine idles at.
-BAND_SWAP_CRITICAL_PCT=92   # datum: 2026-09-04 charter B-3 — swap nearly full is the state
-                            # that preceded the measured kernel SIGKILL.
-BAND_SWAP_WARNING_PCT=80    # datum: charter B-3 — "swap at 84 % was the real signal" while
-                            # the free-MB sensor read healthy; 80 is that reading rounded down.
-
-# How far back the rung looks. The median over this window is what stops a one-second spike
-# from setting a whole suite's width (D3, "a bare fresh reading" rejected).
-PRESSURE_WINDOW_S=300       # datum: design-ledger D3 — "median of the readings in the last
-                            # few minutes"; five minutes is the smoothing window ratified there.
-
-# HOW LARGE THE FILE MAY GET BEFORE IT IS REWRITTEN — not how far back the rung looks. The
-# two are different bounds and only the first one costs a rewrite. Measured: the live ring
-# on this machine held 184 samples inside its 300 s window while the recorder sampled on
-# every Bash call, so the steady state is a couple of hundred lines; 512 is that with
-# headroom, and a ring of 512 lines is under 13 KB. It is deliberately far ABOVE the window
-# so that the overwhelming majority of appends rewrite nothing at all — see pressure_sample.
+# Ring lines before a prune, far above a window's worth.
 PRESSURE_RING_MAX_LINES=512
 
-# ─────────────────────────────────────────────────────────── integer arithmetic helpers
-
-# bash has no floats. Every non-integer constant above is converted here to HUNDREDTHS, and
-# the budget arithmetic below is plain integer division on those. Two decimal places is
-# enough for every constant this file has and for the measured CORES_PER_SUITE that AC-32
-# will write in.
-_res_hundredths() {  # <decimal string> -> integer hundredths ("1.2" -> 120, "0.5" -> 50)
+_res_hundredths() {  # <decimal> -> hundredths ("1.2" -> 120)
   local v="$1" int frac
   case "$v" in
     *.*) int="${v%%.*}"; frac="${v#*.}" ;;
@@ -163,7 +55,7 @@ _res_hundredths() {  # <decimal string> -> integer hundredths ("1.2" -> 120, "0.
   [ -n "$int" ] || int=0
   frac="${frac}00"
   frac="${frac:0:2}"
-  # 10# forces base ten: an unprefixed "08" is an invalid octal literal to bash.
+  # 10# forces base ten: "08" is no octal literal.
   printf '%s' "$(( int * 100 + 10#$frac ))"
 }
 
@@ -174,16 +66,15 @@ _res_clamp() {  # <n> <min> <max>
   printf '%s' "$n"
 }
 
-_res_is_uint() {  # <string> — a non-negative decimal integer and nothing else
+_res_is_uint() {  # <string> -> 0 for a non-negative integer
   case "${1:-}" in
     ''|*[!0-9]*) return 1 ;;
     *)           return 0 ;;
   esac
 }
 
-# ─────────────────────────────────────────────────────────────────── resources_probe
 
-_res_load_1m() {  # one-minute load average
+_res_load_1m() {
   if [ -n "${BIONIC_PROBE_LOAD_1M:-}" ]; then
     printf '%s' "${BIONIC_PROBE_LOAD_1M}"
     return 0
@@ -195,23 +86,9 @@ _res_load_1m() {  # one-minute load average
   esac
 }
 
-# _res_free_pct / _res_swap_pct — the two percentage readings.
-#
-# WHY THEY EXIST. A count of reclaimable MB, on the machine this wave was designed on, read
-# healthy (1767 MB) while swap sat at 69 % consumed — the charter's B-3 divergence exactly. A percentage is also
-# the only reading that means the same thing on an 8 GB machine and a 128 GB one, which is
-# what lets ONE band table serve both.
-#
-# UNREADABLE IS -1, NEVER 0. A sensor that cannot be read must not read as "nothing free":
-# that would be an emergency invented out of a missing command. `pressure_level` ignores a
-# -1 term outright, so an absent sensor degrades to the other terms — AC-13's "an
-# unreadable input degrades to today's reading, never to a hold".
-#
-# BOTH HONOUR AN ENV PIN, the BIONIC_PROBE_* idiom the other two readings already use
-# (resources.sh:154), so tests/resources.test.sh drives the bands without waiting for a
-# machine to get into trouble, and without a convenient constant inside the sensor.
+# The percentage readings are -1 when unreadable, never 0, so a missing sensor drops out of the bands.
 
-_res_free_pct() {  # system-wide free memory as a percentage, or -1 if unreadable
+_res_free_pct() {  # free memory %, or -1
   if [ -n "${BIONIC_PROBE_FREE_PCT:-}" ]; then
     printf '%s' "${BIONIC_PROBE_FREE_PCT}"
     return 0
@@ -219,9 +96,6 @@ _res_free_pct() {  # system-wide free memory as a percentage, or -1 if unreadabl
   local v=''
   case "$(uname -s 2>/dev/null)" in
     Darwin)
-      # `memory_pressure`'s PARSEABLE line is its LAST one — everything above it is a stats
-      # block whose sections vary by release (research-code-map §2.5). Matching the phrase
-      # and keeping the last match is what makes this robust to a new section appearing.
       v="$(memory_pressure 2>/dev/null | awk '
         /System-wide memory free percentage:/ { line = $0 }
         END {
@@ -233,7 +107,6 @@ _res_free_pct() {  # system-wide free memory as a percentage, or -1 if unreadabl
         }')" || v=''
       ;;
     Linux)
-      # MemAvailable over MemTotal — the kernel's own answer, as the share of the machine.
       v="$(awk '
         /^MemTotal:/     { total = $2 }
         /^MemAvailable:/ { avail = $2 }
@@ -247,7 +120,7 @@ _res_free_pct() {  # system-wide free memory as a percentage, or -1 if unreadabl
   printf '%s' "$v"
 }
 
-_res_swap_pct() {  # swap in use as a percentage of swap configured, or -1 if unreadable
+_res_swap_pct() {  # swap used %, or -1
   if [ -n "${BIONIC_PROBE_SWAP_PCT:-}" ]; then
     printf '%s' "${BIONIC_PROBE_SWAP_PCT}"
     return 0
@@ -255,10 +128,7 @@ _res_swap_pct() {  # swap in use as a percentage of swap configured, or -1 if un
   local v=''
   case "$(uname -s 2>/dev/null)" in
     Darwin)
-      # `sysctl vm.swapusage` → `total = 3072.00M  used = 2132.44M  free = 939.56M`. The
-      # values are read BY KEYWORD and their unit suffix is parsed, never assumed: macOS
-      # prints G once swap grows past a gigabyte, and a unit read as a bare number would put
-      # the ratio out by 1024.
+      # by keyword, unit parsed: macOS prints G past a gigabyte
       v="$(sysctl vm.swapusage 2>/dev/null | awk '
         function mb(s,   n, u) {
           n = s; sub(/[A-Za-z]+$/, "", n)
@@ -275,7 +145,6 @@ _res_swap_pct() {  # swap in use as a percentage of swap configured, or -1 if un
         }
         END {
           if (total == "") exit 1
-          # No swap configured is 0 % used, not a division fault and not an unknown.
           if (total + 0 == 0) { printf "0"; exit 0 }
           if (used == "") exit 1
           printf "%d", (used * 100) / total
@@ -296,7 +165,7 @@ _res_swap_pct() {  # swap in use as a percentage of swap configured, or -1 if un
   printf '%s' "$v"
 }
 
-_res_is_pct() {  # a percentage reading: a non-negative integer, or the -1 "unreadable"
+_res_is_pct() {  # a percentage or -1
   case "${1:-}" in
     -1)          return 0 ;;
     ''|*[!0-9]*) return 1 ;;
@@ -304,19 +173,12 @@ _res_is_pct() {  # a percentage reading: a non-negative integer, or the -1 "unre
   esac
 }
 
-# _res_cores — the cores this process may use, floored at 1 — pressure_sample's default and the
-# gate's count (wave-33 T1; D4, AC-8.5). The host's count (BIONIC_PROBE_CORES plants it), bounded
-# by a cgroup CPU quota when one is set (`_res_cpu_quota`): a container given 2 CPUs on a 64-core
-# host may use 2. The cgroup root is BIONIC_PROBE_CGROUP when planted, on any system; otherwise
-# /sys/fs/cgroup on Linux, read only for the host's own count: a planted count is bounded only by
-# a planted root, so a fixture's machine never takes on the real one's quota.
+# _res_cores: the host count, at least 1, bounded by a cgroup CPU quota; a planted count only by a planted root.
 _res_cores() {
   local q
   if q="$(_res_quota_bound)"; then printf '%s' "$q"; else _res_host_cores; fi
 }
 
-# _res_host_cores — the host's count: BIONIC_PROBE_CORES as planted, else hw.ncpu or nproc,
-# floored at 1.
 _res_host_cores() {
   local c=''
   if [ -n "${BIONIC_PROBE_CORES:-}" ]; then
@@ -331,8 +193,6 @@ _res_host_cores() {
   printf '%s' "$c"
 }
 
-# _res_cgroup_root — the cgroup root a quota and a usage are read under; rc 1 for none. The
-# directory test comes before `uname`, so a host with no /sys/fs/cgroup (macOS) pays no process.
 _res_cgroup_root() {
   if [ -n "${BIONIC_PROBE_CGROUP:-}" ]; then
     printf '%s' "${BIONIC_PROBE_CGROUP}"
@@ -343,9 +203,7 @@ _res_cgroup_root() {
   printf '/sys/fs/cgroup'
 }
 
-# _res_quota_bound — THE ONE SITE of "a quota bounds the cores": the quota's CPUs when a quota
-# is set and is under the host's count; rc 1 and nothing otherwise. `_res_cores` counts by it,
-# and the busy readers measure the cgroup's own use exactly when it holds (wave-33 T33).
+# _res_quota_bound: the quota CPUs when under the host count, else rc 1.
 _res_quota_bound() {
   local root q c
   root="$(_res_cgroup_root)" && q="$(_res_cpu_quota "$root")" || return 1
@@ -354,12 +212,7 @@ _res_quota_bound() {
   printf '%s' "$q"
 }
 
-# _res_cpu_quota <cgroup root> — the CPUs a cgroup quota allows, ceil(quota ÷ period), at least
-# 1; rc 1 and nothing when no quota is set. cgroup v2: `<root>/cpu.max`, `<quota> <period>` (or
-# `max <period>`: none). v1: `<root>/cpu/cpu.cfs_quota_us` over `cpu.cfs_period_us` (-1: none).
-# Only the root's own files are read: a process in a nested cgroup with no namespace of its own
-# (a systemd slice's CPUQuota) is not bounded here, a stated limit; a container's cgroup
-# namespace makes its own cgroup the root, which is the case this serves.
+# _res_cpu_quota <cgroup root> -> ceil(quota / period), at least 1, from v2 or v1 files; rc 1 with no quota.
 _res_cpu_quota() {
   local q='' p=''
   if [ -r "$1/cpu.max" ]; then
@@ -375,14 +228,7 @@ _res_cpu_quota() {
   printf '%s' "$q"
 }
 
-# _res_now — the epoch second this call is happening at.
-#
-# A MOVABLE CLOCK (wave-28 D23). BIONIC_NOW_FILE names a file whose first line is the epoch,
-# READ AGAIN ON EVERY CALL, so a test moves time under a command that is already running
-# (tests/lib/world.sh `world_tick`). It outranks BIONIC_NOW_EPOCH, as BIONIC_LOAD_NOW_FILE
-# outranks BIONIC_PROBE_LOAD_1M: the file is the more specific plant. A file that holds no
-# epoch falls through to the pin (digits only: lib/time.sh `time_now` sets any other aside) and then to the real
-# clock, never to an empty answer.
+# _res_now: BIONIC_NOW_FILE, read each call, outranks `time_now`.
 _res_now() {
   local t=''
   if [ -n "${BIONIC_NOW_FILE:-}" ]; then
@@ -395,22 +241,7 @@ _res_now() {
   time_now
 }
 
-# _res_used_pct / _res_busy_cores / _res_busy_cores_5m — the gate's readings
-# (wave-28 D11, D14, D23).
-#
-# SHARES, NOT SIZES. The gate decides in percentages of this machine — memory used against
-# the share, busy cores against share × cores — so the same asks decide alike on a 4-core
-# 4 GB machine and a 32-core 64 GB one. `_res_cores` says how big
-# the machine is; nothing the gate admits on reads a fixed megabyte or per-core figure.
-#
-# EVERY ONE HONOURS A PIN, so a suite plants a whole machine (tests/lib/world.sh
-# `world_machine`) and never waits for this one to be in a given state. BIONIC_PROBE_PROC
-# moves every `/proc` read in this file to a directory a suite writes, so the Linux branch is
-# proved on any host.
-
-# _res_used_pct — memory used, 0 to 100; -1 when it cannot be read (the -1 rule above).
-# It is the free percentage read the other way, through `_res_free_pct`: one sensor, so a
-# suite that pins BIONIC_PROBE_FREE_PCT has planted the same machine for both readers.
+# The gate decides in shares of the machine; every reading honours a pin, BIONIC_PROBE_PROC every `/proc` read.
 _res_used_pct() {
   if [ -n "${BIONIC_PROBE_USED_PCT:-}" ]; then
     printf '%s' "${BIONIC_PROBE_USED_PCT}"
@@ -425,19 +256,8 @@ _res_used_pct() {
   fi
 }
 
-# _res_busy_now <span> [nofeed] — THE ONE READER OF BUSY (wave-34 T3; D12): how many cores are
-# busy, a decimal, measured over the same domain as `_res_cores`, over the last minute (span 60)
-# or five (300). The gate's readings and the ring's load field (`pressure_sample`, so a whole
-# run's width) all read it, so the cores and
-# the busy they are measured against never come from two machines (critic-adversarial-2 new 1).
-# With no quota bounding the cores it is the load average (`_res_load_1m` for the minute, so
-# BIONIC_PROBE_LOAD_1M pins it). The load counts runnable work, which is the processor reading
-# a shell can take without sampling twice; the gate treats the processor as the soft term, so
-# a lagging reading costs a wait, never a kill. Where a quota bounds the cores, the load
-# average is the host's — every tenant's, in a container without a namespaced /proc — and is
-# measured against the container's own few cores: a 2-CPU container on a 64-core host at load
-# 10 never had room (critic-adversarial finding 1). There the reading is the cgroup's own use,
-# `_res_cgroup_busy`, and rc 1 says it is unknown (see there); `nofeed` is pressure_sample's.
+# _res_busy_now <span> [nofeed]: busy cores over 60 or 300 seconds, in the domain of `_res_cores`: the load average,
+# or under a quota the cgroup own use, since a host load is every tenant's.
 _res_busy_now() {
   local q
   if q="$(_res_quota_bound)"; then
@@ -452,10 +272,7 @@ _res_busy_now() {
   esac
 }
 
-# _res_busy_cores / _res_busy_cores_5m — the gate's two readings of `_res_busy_now`, over the
-# minute and over five (wave-28 T13; D14), each behind its own pin. The gate offers a writer
-# only while both figures leave room, so a burst that has just ended still counts until the
-# five-minute figure has seen it go.
+# Both figures must leave room, so a burst just ended still counts.
 _res_busy_cores() {
   if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
     printf '%s' "${BIONIC_PROBE_BUSY_CORES}"
@@ -472,9 +289,7 @@ _res_busy_cores_5m() {
   _res_busy_now 300
 }
 
-# _res_cgroup_usage <cgroup root> — the cgroup's CPU time so far, in microseconds; rc 1 and
-# nothing when it cannot be read. cgroup v2: `cpu.stat`'s `usage_usec`; v1:
-# `cpuacct/cpuacct.usage`, in nanoseconds. Builtins only.
+# _res_cgroup_usage <cgroup root> -> CPU microseconds so far; rc 1 unreadable.
 _res_cgroup_usage() {
   local k v=''
   if [ -r "$1/cpu.stat" ]; then
@@ -492,26 +307,9 @@ _res_cgroup_usage() {
   printf '%s' "$(( v / 1000 ))"
 }
 
-# _res_cgroup_busy <span> <cores> [nofeed] — the cgroup's own CPU use in cores, two decimals:
-# the growth of its usage since a sample in the pressure ring, over the seconds between them.
-# The sample is the one whose age is nearest <span> (60 for the one-minute figure, 300 for the
-# five) and at least _RES_CPU_MIN_S old. `pressure_sample` writes the usage as a ring line's sixth field,
-# `<usec>@<host>`, only where a quota bounds the cores; a sample from another host (a ring
-# shared across containers) or one larger than the usage now is another counter, not used.
-#
-# THE READ KEEPS THE RING FED. Nothing on the gate's path samples the ring any more (the
-# recorder stopped at wave-28 T13), so a read whose own newest sample is _RES_CPU_MIN_S old or
-# older, or that has none, takes one with `pressure_sample`: at most one sample's processes per
-# _RES_CPU_MIN_S, never one per ask, and the ring's prune and window stay pressure_sample's.
-# `nofeed` is pressure_sample's own read of its load field, which must not sample again.
-#
-# UNKNOWN PRINTS 0.00 AND RETURNS 1. An unreadable usage, or no sample old enough yet (the
-# first read on a cold ring), is unknown. Each reader keeps its own rule for it: the gate reads
-# the 0.00, idle, never full, so the promises alone decide (A-T33-2); the ring's load field
-# takes the 0.00, which no band holds on. Reading the host's load
-# instead is the defect this replaced.
-_RES_CPU_MIN_S=5   # the youngest sample a rate is taken over: the clock is whole seconds, so
-                   # the rate's error is under 1 ÷ its interval — under a fifth at 5 s.
+# _res_cgroup_busy <span> <cores> [nofeed] -> cores in use, from usage growth since the ring sample of this host aged
+# nearest <span>; a read with no young sample takes one unless `nofeed`. Unknown prints 0.00, rc 1.
+_RES_CPU_MIN_S=5   # the rate's error is under a fifth at 5 s
 _res_cgroup_busy() {
   local span="$1" cores="$2" root u now ring t g tag a d best='' bu=0 ba=0 newest=-1
   if ! root="$(_res_cgroup_root)" || ! u="$(_res_cgroup_usage "$root")"; then
@@ -540,20 +338,11 @@ _res_cgroup_busy() {
     printf '0.00'
     return 1
   fi
-  d=$(( (u - bu) / (ba * 10000) ))   # hundredths of a core: usec ÷ (seconds × 10^6 ÷ 100)
+  d=$(( (u - bu) / (ba * 10000) ))   # hundredths of a core
   printf '%d.%02d' $(( d / 100 )) $(( d % 100 ))
 }
 
-# resources_probe — the five machine facts, one line, `key=value` space-separated.
-#
-#   cores=<n> mem_gb=<n> disk_free_gb=<n> load_1m=<f> os=<darwin|linux>
-#
-# Read the answer BY KEY, never by position: this record's field order is stable today and
-# a later field would be appended, but every reader in the repo (the attestation schema
-# included) is written key-first for exactly that reason.
-#
-# disk_free_gb is measured at the CURRENT DIRECTORY, because the thing it bounds is
-# worktrees, and worktrees are cut beside the repo the caller is standing in.
+# resources_probe -> `cores=<n> mem_gb=<n> disk_free_gb=<n> load_1m=<f> os=<darwin|linux>`, read by key.
 resources_probe() {
   local os cores mem_gb disk_free_gb load_1m
 
@@ -567,17 +356,12 @@ resources_probe() {
     darwin)
       cores="$(sysctl -n hw.ncpu 2>/dev/null)"
       mem_gb="$(sysctl -n hw.memsize 2>/dev/null)"
-      # GiB, not GB: hw.memsize is a byte count of physical RAM, and 128 GiB is what a
-      # "128 GB" machine reports. Integer division floors, which is the safe direction.
       _res_is_uint "$mem_gb" && mem_gb=$(( mem_gb / 1073741824 )) || mem_gb=0
-      # -P forces the POSIX one-line-per-filesystem format, so a long device name cannot
-      # wrap and shift the column this reads. -g is 1 GiB blocks; column 4 is Available.
+      # -P: one line per filesystem
       disk_free_gb="$(df -Pg . 2>/dev/null | tail -1 | awk '{ print $4 }')"
       ;;
     linux)
       cores="$(nproc 2>/dev/null)"
-      # MemTotal is in kB; round to the nearest GiB rather than flooring, so a 16 GB machine
-      # reporting 15.6 GiB of usable RAM does not budget as a 15 GB one.
       mem_gb="$(awk '/^MemTotal:/ { printf "%d", ($2 + 524288) / 1048576 }' "${BIONIC_PROBE_PROC:-/proc}/meminfo" 2>/dev/null)"
       disk_free_gb="$(df -BG -P . 2>/dev/null | tail -1 | awk '{ v = $4; sub(/G$/, "", v); print v }')"
       ;;
@@ -588,8 +372,7 @@ resources_probe() {
 
   load_1m="$(_res_load_1m)"
 
-  # A probe that cannot read a fact answers a SAFE fact, never an empty field: an empty
-  # field would flow into the attestation and out the other side as a budget of nothing.
+  # An unread fact answers a safe one, never empty.
   _res_is_uint "$cores"        || cores=1
   [ "$cores" -ge 1 ]           || cores=1
   _res_is_uint "$mem_gb"       || mem_gb=1
@@ -603,24 +386,12 @@ resources_probe() {
     "$cores" "$mem_gb" "$disk_free_gb" "$load_1m" "$os"
 }
 
-# ────────────────────────────────────────────────────────────────── resources_budget
 
-# resources_budget <cores> <mem_gb> <disk_free_gb> — the ceiling, one line:
-#
-#   writers=<n> suites=<n> worktrees=<n> test_jobs=<n>
-#
-#   suites    = max(1, min(floor((mem_gb − MEM_RESERVE_GB) / MEM_PER_SUITE_GB),
-#                          floor(cores / CORES_PER_SUITE)))
+# resources_budget <cores> <mem_gb> <disk_free_gb> -> `writers=<n> suites=<n> worktrees=<n> test_jobs=<n>`. Pure.
+#   suites    = max(1, min(floor((mem_gb − MEM_RESERVE_GB) / MEM_PER_SUITE_GB), floor(cores / CORES_PER_SUITE)))
 #   test_jobs = clamp(cores, TEST_JOBS_MIN, TEST_JOBS_MAX)
 #   worktrees = clamp(floor(disk_free_gb / DISK_PER_TREE_GB), WORKTREES_MIN, WORKTREES_MAX)
 #   writers   = clamp(suites + WRITERS_EXTRA, WRITERS_MIN, WRITERS_MAX)
-#
-# min over resources of "available ÷ unit cost" — the memory term measured and binding, the
-# compute term soft until AC-32, the disk term bounding leases. `max(1, …)` is not
-# cosmetic: a 4 GB machine's memory term is 1 and a 3 GB machine's is 0, and a budget of
-# zero suites is a machine that can never prove anything.
-#
-# PURE. No file, no command, no environment variable — pass the probe's numbers in.
 resources_budget() {
   if [ "$#" -ne 3 ]; then
     printf 'resources_budget: need <cores> <mem_gb> <disk_free_gb>, got %s argument(s)\n' "$#" >&2
@@ -642,7 +413,6 @@ resources_budget() {
   per_suite="$(_res_hundredths "$MEM_PER_SUITE_GB")"
   per_core="$(_res_hundredths "$CORES_PER_SUITE")"
   per_tree="$(_res_hundredths "$DISK_PER_TREE_GB")"
-  # A constant edited to zero would divide by zero rather than say so. Refuse instead.
   if [ "$per_suite" -le 0 ] || [ "$per_core" -le 0 ] || [ "$per_tree" -le 0 ]; then
     printf 'resources_budget: a per-unit constant is zero or negative; refusing to divide\n' >&2
     return 2
@@ -663,36 +433,10 @@ resources_budget() {
     "$writers" "$suites" "$worktrees" "$test_jobs"
 }
 
-# ──────────────────────────────────────────────────── the band, the ring and the rung
+# The ring: machine-scoped readings every session appends; `pressure_level` takes their median and stores nothing.
+# The rung: clear the whole ceiling, warning half, critical a quarter, emergency 1, rounded up.
 
-# WHAT THIS SECTION ADDS (spec R4; AC-13, AC-14, AC-16; design-ledger D3, D4).
-#
-#   pressure_sample [<cores>]                      take a reading and append it to the ring
-#   pressure_level <ceiling>                       the ring + the ceiling -> a rung in [1, ceiling]
-#
-# WHY A RING AND A MEDIAN. A bare fresh reading lets one second of noise set a whole suite's
-# width, and a controller that remembers its last decision stores a fact it does not own
-# (D3, both rejected). The cure is a short window of readings on disk and a MEDIAN over it:
-# every consumer that samples adds to the same evidence, and the level is recomputed from
-# that evidence at the moment of use. NOTHING STORES A CURRENT LEVEL — `pressure_level`
-# writes nothing (the one exception is an empty ring, where it takes a single reading so it
-# has something to answer from), so two consumers at one moment compute one answer.
-#
-# WHY THE RING IS MACHINE-SCOPED (D4). Pressure describes the machine, so the ring lives at
-# the machine's scope — one file under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/, written
-# and read by every bionic session in every project. A per-root ring would partition one
-# machine's readings by directory and let two roots starve each other while each read clear.
-# No run owns it and Step 8 does not wipe it. Appends are single O_APPEND writes and never
-# rewrite the file; a prune runs only once the file passes PRESSURE_RING_MAX_LINES, through a
-# mktemp-named copy, so it never grows without bound — while every READER sees only the samples
-# inside the smoothing window, which is where the window guarantee lives (S20 C-1; auditor F-20).
-#
-# THE RUNG IS A FRACTION OF THE STEP-0 CEILING, NEVER A NUMBER OF ITS OWN: clear = ceiling,
-# warning = half, critical = a quarter, emergency = 1. Both halvings round UP, so a small
-# ceiling degrades to 1 rather than to 0. The ceiling itself is never exceeded and never
-# re-derived here — the same rule the budget block above lives under.
-
-_pressure_ring_path() {  # the one machine-scoped ring (D4); BIONIC_PRESSURE_RING overrides
+_pressure_ring_path() {  # BIONIC_PRESSURE_RING overrides
   if [ -n "${BIONIC_PRESSURE_RING:-}" ]; then
     printf '%s' "${BIONIC_PRESSURE_RING}"
     return 0
@@ -700,11 +444,7 @@ _pressure_ring_path() {  # the one machine-scoped ring (D4); BIONIC_PRESSURE_RIN
   printf '%s/bionic/pressure.ring' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 }
 
-# _pressure_window_lines <ring> <now> — the well-formed samples inside the smoothing window.
-# ONE OWNER for "what counts as in-window": the prune on append and the read in
-# pressure_level both call this, so a sample can never be pruned by one rule and counted by
-# another. A line the parser does not recognise is not a sample and is dropped on the next
-# append rather than defaulting to some band.
+# _pressure_window_lines <ring> <now>: the in-window samples, one rule for the prune and the read.
 _pressure_window_lines() {
   local ring="$1" now="$2"
   [ -r "$ring" ] || return 0
@@ -713,9 +453,6 @@ _pressure_window_lines() {
   ' "$ring" 2>/dev/null
 }
 
-# _pressure_ring_lines <ring> — the ring's line count as a plain integer, 0 when it cannot
-# be read. `wc -l` pads on BSD and prints nothing on a missing file, so both go through
-# arithmetic before any caller compares them.
 _pressure_ring_lines() {
   local n
   n="$(wc -l < "$1" 2>/dev/null)" || n=0
@@ -723,33 +460,8 @@ _pressure_ring_lines() {
   printf '%s' "$(( n + 0 ))"
 }
 
-# pressure_sample [<cores>] — THE ONE WRITER. Takes a reading, appends it, prunes the ring.
-#
-# The consumers sample (D3 amendment): plugin hooks were not observed firing inside
-# subagents, so "activity writes the ring" would starve it exactly when writers are running.
-# A suite start, a fill and the orchestrator's own recorder each append one reading, and all
-# three read the same evidence back.
-#
-# THE APPEND IS THE SAMPLE PATH AND IT IS ONE `printf >>`, NOTHING ELSE (Step-6 review
-# C-1 = S-3). It used to append and then REWRITE the whole ring from a filtered read on
-# every single call, through a temp file named `${ring}.tmp.$$`. Two defects lived in that:
-# `$$` is the PARENT shell's pid, so every background subshell of one shell wrote and
-# renamed ONE temp path and they truncated each other (measured: 12 concurrent samplers
-# left 0 lines); and even with distinct pids the read-then-rename discards any append that
-# landed between them (12 separate processes left 3–6 of 12). The ring is the evidence
-# AC-14's median smooths, so losing samples silently turns the median into the bare fresh
-# reading D3 rejected. A sample is now appended with a single O_APPEND write and nothing on
-# the sample path ever rewrites the file.
-#
-# THE PRUNE IS RARE, AND IT FAILS TOWARD EXTRA LINES. It fires only when the file exceeds
-# PRESSURE_RING_MAX_LINES — far above the window's steady state, so almost every call skips
-# it — writes through a `mktemp` name in the ring's own directory (the old predictable path
-# was followed through a pre-planted symlink and truncated its target), and renames only if
-# the ring's line count is unchanged since the count that triggered the prune. A lost race
-# therefore leaves the ring LONGER than the window, never shorter: `_pressure_window_lines`
-# filters on the READ side too, so extra lines cost nothing but bytes while a missing line
-# is evidence that no longer exists. The residual is one syscall wide — an append landing
-# between the recount and the rename — and it is reachable only on the rare prune.
+# pressure_sample [<cores>]: the one writer, one O_APPEND line a sample; a prune past PRESSURE_RING_MAX_LINES is
+# renamed only if no line came meanwhile, so the ring is never shorter than the window.
 pressure_sample() {
   local cores="${1:-}"
   [ -n "$cores" ] || cores="$(_res_cores)"
@@ -766,8 +478,6 @@ pressure_sample() {
     return 2
   fi
 
-  # The load field is busy in the cores' domain (`_res_busy_now`, wave-34 D12), so field 4 and
-  # field 5 are measured on one machine and `pressure_level` bands the one against the other.
   free_pct="$(_res_free_pct)"
   swap_pct="$(_res_swap_pct)"
   busy="$(_res_busy_now 60 nofeed)"
@@ -780,8 +490,6 @@ pressure_sample() {
     printf 'pressure_sample: cannot create the ring directory %s\n' "$dir" >&2
     return 2
   fi
-  # The cgroup's usage rides as a sixth field only where a quota bounds the cores, for
-  # `_res_cgroup_busy`'s rate (wave-33 T33); everywhere else the line is the five it was.
   local cg='' u
   if _res_quota_bound >/dev/null && u="$(_res_cgroup_usage "$(_res_cgroup_root)")"; then
     cg="|$u@$HOSTNAME"
@@ -791,8 +499,6 @@ pressure_sample() {
     return 2
   }
 
-  # The opportunistic prune, per the header. `wc -l` pads its output on BSD, so the count
-  # goes through arithmetic rather than a string compare.
   local n1 n2
   n1="$(_pressure_ring_lines "$ring")"
   [ "$n1" -gt "$PRESSURE_RING_MAX_LINES" ] || return 0
@@ -804,8 +510,6 @@ pressure_sample() {
     if [ "$n2" -eq "$n1" ]; then
       mv -f "$tmp" "$ring" 2>/dev/null || rm -f "$tmp"
     else
-      # Somebody appended while we were reading. Leave the ring alone: too long is
-      # harmless, too short is lost evidence.
       rm -f "$tmp"
     fi
   else
@@ -814,18 +518,8 @@ pressure_sample() {
   return 0
 }
 
-# pressure_level <ceiling> — the rung, on stdout; `rung=<n>/<ceiling> band=<b> samples=<k>`
-# on stderr so a caller can print the reasoning beside the number: a verdict with no
-# measurement is indistinguishable from a bug.
-#
-# PURE, with one stated exception: it reads the ring and writes nothing, so two consumers at
-# one moment agree and calling it twice cannot move the answer. The exception is an EMPTY
-# ring, where it takes a single sample first — a first consumer on a cold machine must have
-# something to answer from, and answering from no evidence at all is the failure mode.
-#
-# An even number of samples resolves to the HIGHER of the two middle bands. Pressure is
-# asymmetric: reading calm when the machine is not costs work, reading busy when it is calm
-# costs wall time (the file's opening rule — memory is hard, compute is soft).
+# pressure_level <ceiling> -> the rung on stdout, its reasons on stderr; samples once on an empty ring. An even count
+# takes the higher middle band.
 pressure_level() {
   local ceiling="${1:-}"
   if ! _res_is_uint "$ceiling" || [ "$ceiling" -lt 1 ]; then
@@ -845,22 +539,15 @@ pressure_level() {
     lines="$(_pressure_window_lines "$ring" "$now")"
   fi
 
-  # ONE AWK, NOT ONE SUBSHELL PER SAMPLE. The window holds whatever the sample RATE put
-  # there — the recorder samples on every engaged Bash call, so a busy session measured 144
-  # samples, and a fork per sample was 0.36 s of the rung read. The banding is arithmetic on
-  # four fields; awk does it in the same pass that already reads them, and this awk is the
-  # one owner of the bands.
   local n=0 ranks=''
   if [ -n "$lines" ]; then
     ranks="$(printf '%s\n' "$lines" | LC_ALL=C awk -F'|' \
       -v fe="$BAND_FREE_EMERGENCY_PCT" -v fc="$BAND_FREE_CRITICAL_PCT" \
       -v fw="$BAND_FREE_WARNING_PCT"   -v sc="$BAND_SWAP_CRITICAL_PCT" \
       -v sw="$BAND_SWAP_WARNING_PCT"   -v lf="$HOLD_LOAD_FACTOR" '
-      # `-1` is UNREADABLE, not zero, so every percentage test is guarded on >= 0 first
-      # and a missing sensor drops out of the decision instead of driving it (AC-13).
+      # -1 is unreadable: guarded, so a missing sensor drops out
       function ispct(v) { return (v == "-1") || (v ~ /^[0-9]+$/) }
       $0 == "" { next }
-      # A sample with a field it cannot read is refused, and a refused sample is not counted.
       !ispct($2) || !ispct($3) { next }
       $4 == "" || $4 !~ /^[0-9.]+$/ { next }
       $5 !~ /^[0-9]+$/ || ($5 + 0) < 1 { next }
@@ -876,9 +563,7 @@ pressure_level() {
     case "${n:-}" in ''|*[!0-9]*) n=0 ;; esac
   fi
 
-  # No evidence is not an emergency. A ring that could not be read or held nothing usable
-  # degrades to clear — the ceiling Step 0 already derived from the machine's facts — for
-  # the same reason an unreadable sensor never becomes a hold (AC-13).
+  # No evidence degrades to clear.
   local rank=0
   if [ "$n" -gt 0 ]; then
     rank="$(printf '%s' "$ranks" | sort -n | awk -v k="$n" 'NR == int(k / 2) + 1 { print; exit }')"

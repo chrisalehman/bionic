@@ -1,73 +1,18 @@
-# git-argv.sh — read a Bash command line the way git reads it.
-#
-# WHAT IT OWNS. One question, for every wall that has to answer "is this
-# command a `git <something>`, and what is it doing": how a shell command line
-# decomposes into segments and argv words. Two hooks source it —
-# hooks/protect-main.sh (is this a push, and where to) and
-# hooks/canonical-sdlc-evidence-gate.sh (is this a commit). It is the SSoT for
-# that reading; neither hook carries a regex over the raw command any more.
-#
-# WHY IT EXISTS. Until 1.3.2 both hooks matched the command as TEXT: split on
-# && || ; AND newlines, delete every quoted span, then grep for `git push` /
-# `git commit` as adjacent words. Measured, that read eleven real pushes to
-# main as harmless (`git -C /tmp/r push origin main`, `git push origin "main"`,
-# `git push origin feature:refs/heads/main`, ...) and read a heredoc body that
-# merely MENTIONED a push as a push (research-b3-b5-b9-cmd-parsing.md §2).
-# Both failures come from the same place: a command line is not text, it is
-# words, and only the shell's own rules say where the words are.
-#
-# THE READING, in order. Heredoc bodies come off FIRST — a body can contain
-# anything, including unbalanced quotes, so nothing else can be trusted until
-# it is gone. Then the remainder is tokenised with single quotes, double quotes
-# and backslash escapes honoured, splitting into segments at the operators
-# (newline ; & | && ||) that are OUTSIDE quotes. Each segment is one argv.
-# Grouping parentheses end a segment too, so `(git push …)` is read. Then, per
-# segment, everything before the real argv[0] comes off: shell openers (`{`,
-# `then`, `do`, `else`, `!`) and command-taking prefixes (`sudo`, `time`,
-# `nice`, `xargs`, `ssh <host>`, `find … -exec`, `env` with its options,
-# `nohup`, `command`, `exec`) — see _git_argv_skip. Finally a `sh -c '<string>'` or `eval
-# '<string>'` segment is re-read, its string expanded into more segments, to
-# depth 2 — see git_argv_expand, which is what the walls iterate.
-# Ported from bionic-omni bundle/policies/_shell.py @ 29fc09e, whose Python
-# equivalent has been in production there; the port is behavioural, not
-# line-by-line — the destination parsing that file keeps in its callers
-# (protect_main.py `_destination`/`_refspecs`/`_forces`) is `git_push_targets`
-# here.
-#
-# WHY QUOTES ARE HONOURED RATHER THAN DELETED. Deleting `"main"` leaves
-# `git push origin` — a real push whose destination has vanished. Honouring it
-# leaves the word `main`. The same rule going the other way is what makes
-# `echo 'git push origin main'` harmless: the quoted span is ONE token, and
-# argv[0] is `echo`, so no wall looks further. Classification is by argv
-# POSITION, never by whether some substring appears somewhere.
-#
-# FAIL-CLOSED BY CONTRACT. A wall that cannot load this file must REFUSE, not
-# allow (Chris, D1 2026-08-30). Each hook's loader is a few lines long and says
-# so; the proof that both obey it is tests/git-argv.test.sh Section 2, which
-# renames this file away in a copy of the shipped tree and demands two
-# refusals.
-#
-# bash 3.2 (macOS /bin/bash): no associative arrays, no mapfile, no `${x^^}`.
-# Token lists travel as US-separated (\037) strings and are unpacked with
-# `set --` inside functions, because `${arr[@]}` on an empty array is an
-# unbound-variable error under `set -u` in bash before 4.4 — and the evidence
-# gate runs `set -u`.
-# [WALL: tests/git-argv.test.sh]
+# git-argv.sh — read a Bash command line as the shell splits it, for every wall that asks whether
+# a command runs `git <something>`. Heredoc bodies come off first; the rest splits into segments at
+# the operators outside quotes, one argv each; prefixes before argv[0] come off (_git_argv_skip);
+# runner strings are re-read (git_argv_expand). Quotes are honoured, never deleted, and a command
+# is classed by argv position, never by substring. A wall that cannot load this file refuses.
+# Bash 3.2: token lists travel as US-separated (\037) strings.
 
-# Idempotent: both hooks may source this, and a test may source it again.
 if [ -n "${GIT_ARGV_LIB_LOADED:-}" ]; then
   return 0 2>/dev/null || true
 fi
 GIT_ARGV_LIB_LOADED=1
 
-# The unit separator. Chosen because no real command line contains one, and
-# because it survives `set -- $var` with IFS set to it (a space or newline
-# would not: quoted tokens contain both).
 GIT_ARGV_US=$'\037'
 
-# git_argv_split_on / _off — around one `set -- $list` of a US-joined list: on saves IFS and the
-# globbing state, sets IFS to US and turns globbing off; off puts both back. The `set --` stays in
-# the caller (a function cannot set its caller's "$@"), and nothing else runs between the two.
+# git_argv_split_on / _off: IFS=US with globbing off around one `set --`, then both restored.
 _GIT_ARGV_SAVED_IFS=""; _GIT_ARGV_SAVED_F=0
 git_argv_split_on() {
   _GIT_ARGV_SAVED_IFS="$IFS"; _GIT_ARGV_SAVED_F=0
@@ -80,18 +25,7 @@ git_argv_split_off() {
   [ "$_GIT_ARGV_SAVED_F" -eq 1 ] || set +f
 }
 
-# The scanner. It runs as ONE awk process per command — a bash character loop
-# over `${s:i:1}` is quadratic in practice, and protect-main.sh runs on every
-# Bash tool call in the session.
-#
-# The program is a quoted heredoc, so apostrophes inside it are safe. That is
-# deliberate and it is the reason it is not the usual single-quoted string:
-# the heredoc-tag pattern has to name both quote characters. (See
-# .claude/rules/hook-authoring.md — an apostrophe inside a SINGLE-QUOTED awk
-# program terminates the shell quote and takes the suite with it.)
-#
-# `read -d ''` returns 1 at EOF by design; the `|| true` keeps a caller
-# running under `set -e` alive.
+# The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe.
 GIT_ARGV_AWK=""
 IFS= read -r -d '' GIT_ARGV_AWK <<'GITARGVAWK' || true
 BEGIN {
@@ -238,8 +172,7 @@ BEGIN {
 # This is the same reading as cmd-class.sh:heredoc_tag, in the same language,
 # deliberately not a third shared file: a shared awk snippet would put a THIRD
 # fail-closed load path in front of four walls (D1 requires each to name the
-# library it could not read). The two are pinned against each other instead, by
-# tests/git-argv.test.sh Section 1d. The one difference is scope, not reading:
+# library it could not read). The one difference is scope, not reading:
 # this collects EVERY opener on the line, because several heredocs may open at
 # once and close in the order they opened; cmd-class needs only the first.
 #
@@ -302,67 +235,15 @@ function flush_tok(acc, t, count,   US2) {
 }
 GITARGVAWK
 
-# git_argv_segments <command>
-#
-# Prints one line per segment; the argv words of a segment are separated by
-# GIT_ARGV_US. Empty segments are not printed.
+# git_argv_segments <command> -> one line per non-empty segment, its argv words US-separated.
 git_argv_segments() {
   GIT_ARGV_CMD="$1" awk "$GIT_ARGV_AWK"
 }
 
-# _git_argv_skip <segment-line>
-#
-# THE SUPERSET RULE (R-12, critic C-1 2026-08-30). Sets GIT_ARGV_REST to the
-# segment with everything BEFORE the real argv[0] removed. Always returns 0.
-#
-# The 1.3.1 walls this library replaced matched `git push` after ANY
-# whitespace. Reading argv[0] of a `; && || | &` segment is narrower than that,
-# not wider: every construct that opens a command without one of those
-# separators (`(`, `{`, `then`, `do`, `else`, `!`) and every command that TAKES
-# another command (`sudo`, `time`, `nice`, `xargs`, `ssh`, `find -exec`) leaves
-# git at argv[1..n]. Nine push spellings 1.3.1 refused walked through 1.3.2
-# before this function existed (critic-step6.md §C-1).
-#
-# Two kinds of word are removed, in one loop so they compose (`then sudo git
-# push`, `( time git push )`):
-#   OPENERS — a grouping/keyword word that is not a command at all. `(` and `)`
-#     mostly never reach here (the scanner makes grouping parens segment
-#     boundaries) but `{`, `}` and the reserved words do, since bash separates
-#     them with `;` or whitespace only.
-#   PREFIXES — a command whose own argument is the next command. Each is
-#     removed WITH its options, and the option that takes a separate value word
-#     eats that too, or the value becomes a phantom argv[0]. `ssh` additionally
-#     eats one non-option word: the host.
-# `find` is the odd one: the command it runs is after `-exec`/`-execdir`, not
-# at argv[1], so the scan skips to there and a `find` with no -exec yields
-# nothing — which is what keeps `find . -name 'git'` a non-command.
-#
-# `env` IS A PREFIX WITH OPTIONS OF ITS OWN (wave-20 T3, REQ-3, D3). It used to
-# be dropped as a bare word only, so `env -C <dir>`, `env -i`, `env -u NAME`
-# and `/usr/bin/env` left an option, or env's own path, as argv[0], and every
-# wall read "not git": the evidence gate admitted `env -C <root> git commit`
-# and protect-main a push to main (research D3 N2). The env arm eats GNU's and
-# BSD's options alike. `-u -P -C -S -L -U -a` take a value, inline (`-uX`) or
-# as the next word, and so do their long forms (`--unset`, `--chdir`,
-# `--split-string`, `--argv0`); a short cluster (`-iC <dir>`) is read letter by
-# letter up to its first value flag; `-` and `--` end nothing but themselves
-# and the options respectively; any other `-…` word is dropped alone, as the
-# sudo arm does, because a value flag missing from the list would otherwise
-# turn its value into argv[0] — the fail-open direction.
-#
-# Two facts about env's options are kept for the callers, both reset on every
-# call:
-#   GIT_ARGV_ENV_CHDIR  the directory `-C`/`--chdir` moves to, as written. The
-#     last one wins, which is what env does. The evidence gate's
-#     `_eg_commit_cwd` places the commit there, exactly as it places a
-#     `git -C <dir>` commit.
-#   GIT_ARGV_ENV_SPLIT  the string `-S`/`--split-string` hands env to split
-#     into the command it runs — env's own `sh -c`. `git_argv_inner` returns
-#     it, so `git_argv_expand` re-reads it the way it re-reads a runner string.
-#
-# OUT OF SCOPE, deliberately: `$(...)` and backticks. Their contents are a
-# command the shell runs, but reading them needs a nesting tokeniser rather
-# than a prefix skip, and no AC asks for it (see the report's Assumptions).
+# _git_argv_skip <segment-line> -> GIT_ARGV_REST, the segment from its real argv[0]; returns 0.
+# Openers and command-taking prefixes come off with their options (a value option with its value,
+# ssh with its host; find skips to -exec). Also sets GIT_ARGV_ENV_CHDIR (env's last -C directory)
+# and GIT_ARGV_ENV_SPLIT (env's -S string), reset each call.
 GIT_ARGV_ENV_CHDIR=""
 GIT_ARGV_ENV_SPLIT=""
 _git_argv_skip() {
@@ -376,16 +257,13 @@ _git_argv_skip() {
   git_argv_split_off
 
   while [ $# -gt 0 ]; do
-    # THE OPENERS ARE READ AS TYPED; every other arm compares the word's fold (wave-25 T12):
-    # bash matches a reserved word case-exactly, and a capitalised prefix runs the prefix.
+    # Openers match as typed, like bash; the other arms compare the folded word.
     case "$1" in
       '('|')'|'{'|'}'|'!'|then|else|elif|do|done|fi|if|while|until)
         shift
         continue
         ;;
     esac
-    # A word holding `=` is an assignment (or a value), never a name: it is not folded, so a
-    # long `MSG="..."` prefix costs no substitution pass.
     case "$1" in *=*) CMD_WORD_FOLDED="$1" ;; *) cmd_word_fold "$1" ;; esac
     case "$CMD_WORD_FOLDED" in
       command|nohup|exec)
@@ -410,8 +288,7 @@ _git_argv_skip() {
               ;;
             --*) shift ;;
             -*)
-              # A short cluster, letter by letter: the first value flag takes the
-              # rest of the word, or the next word when the rest is empty.
+              # A short cluster: the first value flag takes the rest of the word, or the next word.
               _o="${1#-}"; shift
               while [ -n "$_o" ]; do
                 _c="${_o%"${_o#?}"}"; _o="${_o#?}"
@@ -437,9 +314,7 @@ _git_argv_skip() {
         if [ "${1:-}" = "-p" ]; then shift; fi
         ;;
       timeout|gtimeout|*/timeout|*/gtimeout)
-        # `timeout [-s SIG] [-k DUR] <duration> <command>` — the duration is a
-        # bare word that would otherwise read as argv[0]. cmd-class.sh has
-        # stripped this since it was written; git-argv did not (review-a S-1).
+        # `timeout [-s SIG] [-k DUR] <duration> <command>`: the duration would read as argv[0].
         shift
         while [ $# -gt 0 ]; do
           case "$1" in
@@ -505,8 +380,6 @@ _git_argv_skip() {
         done
         ;;
       *=*)
-        # A leading assignment only — `--git-dir=x` is not one, and neither is
-        # anything whose name is not an identifier.
         case "${1%%=*}" in
           ""|*[!A-Za-z0-9_]*) break ;;
           *) shift ;;
@@ -516,55 +389,15 @@ _git_argv_skip() {
     esac
   done
 
-  # ONE JOIN, NOT ONE COPY PER WORD (wave-35 T11). The rest used to be rebuilt a word at a
-  # time, each step copying everything joined so far: a 200 KB quote-dense command held the
-  # hook for 247 s under bash 3.2, past its 10 s registration, and the wall failed open
-  # (tests/hook-timeout.test.sh row c). `"$*"` joins on IFS's first character in one step.
   IFS="$GIT_ARGV_US"
   GIT_ARGV_REST="$*"
   IFS="$_oldifs"
   return 0
 }
 
-# cmd_word_fold <word> -> sets CMD_WORD_FOLDED
-#
-# THE ONE SHELL RULE for reading a command NAME the way the machine resolves it (wave-25 T12;
-# the awk twin is `cmd_word_fold` in cmd-class.sh's CMD_WORD_FOLD_AWK). The default macOS
-# filesystem is case-blind: `command -v SUDO` finds /usr/bin/SUDO and `command -v BASH` finds
-# /bin/BASH, so `SUDO git push origin main` is a push, and a reader that compared the literal
-# `sudo` left `SUDO` as argv[0] and read no git at all (wave-24 T31 closed the git word; this
-# closes the words around it). Every reader in this file and in walls.sh compares a NAME it
-# recognises against this fold of the word, never against the word as typed.
-#
-# WHAT IT FOLDS: the 26 ASCII capitals, nothing else, so a multibyte word is never re-cased.
-# Always, whatever the filesystem: on a case-sensitive one `SUDO` does not resolve, so reading
-# it as sudo refuses only a command that would have failed anyway. The caller decides WHICH
-# words are names; an operand, a path, a flag or a subcommand is never handed here (git
-# refuses `git PUSH`, and a path's case is the filesystem's business).
-#
-# THE RULE IS RESOLUTION: AN EXTERNAL PROGRAM WORD FOLDS; A WORD WHOSE EFFECT EXISTS ONLY AS A
-# SHELL BUILTIN OR KEYWORD DOES NOT. The case-blind lookup is the filesystem's, and the shell
-# only asks it for a word that is not one of its own builtins, which it matches case-exactly.
-# So a capitalised builtin runs whatever the PATH holds under that name, or nothing. Measured on
-# macOS (`type -P <NAME>` and a run under /bin/bash 3.2):
-#   FOLDS, an external program: sudo env nice xargs ssh find nohup sh bash zsh dash ksh cat npx
-#     pnpx npm pnpm yarn pytest make pip3 uv brew docker uvx git tee touch mkdir sed cp mv ln rm
-#     rmdir unlink ls head tail grep wc date, each found as /usr/bin/<NAME>, /bin/<NAME> or a
-#     Homebrew path; and the builtins with an external twin that does the same thing, so the
-#     capitalised word runs the twin: command (/usr/bin/COMMAND runs its arguments: `COMMAND
-#     echo x` printed x), time (/usr/bin/TIME), echo, printf, test, true, pwd.
-#   FOLDS BY KIND, NOT MEASURED (not installed here, so the capitalised form found nothing):
-#     doas timeout gtimeout setsid ash tac bunx bun jest go cargo pip.
-#   NEVER FOLDS, the effect exists only in the shell: cd and wait (/usr/bin/CD and /usr/bin/WAIT
-#     run the builtin in a child shell, so `CD /usr && pwd` printed the old directory and a job
-#     stayed pending), and exec eval source pushd popd exit return (`EXEC`, `EVAL`, `SOURCE`:
-#     "command not found"); and every reserved word. A reader that folded these would believe in
-#     a directory change, a collected job, a run or an exit that never happened.
-# The never list is checked HERE, on the folded word, so no caller can fold one by mistake.
-#
-# NO FORK, AND A LOWER-CASE WORD COSTS ONE `case`. bash 3.2 has no `${x,,}`; `tr` would fork on
-# every word of every segment. A word with a capital pays 26 substitutions, which on a command
-# name is microseconds.
+# cmd_word_fold <word> -> CMD_WORD_FOLDED: a command name lower-cased as macOS's case-blind
+# filesystem resolves it (`SUDO` runs sudo). Never folded, since a capitalised one has no effect:
+# cd, wait, exec, eval, source, pushd, popd, exit, return and reserved words. Names only.
 CMD_WORD_FOLDED=""
 cmd_word_fold() {
   CMD_WORD_FOLDED="$1"
@@ -583,13 +416,7 @@ cmd_word_fold() {
   CMD_WORD_FOLDED="$_w"
 }
 
-# git_argv_is_git <word>
-#
-# THE ONE ANSWER to "does this argv[0] run git" (wave-24 T31). Returns 0 for `git` or a path
-# ending `/git` in ANY letter case, 1 otherwise: `GIT push origin main` runs a push on a
-# case-blind filesystem. The letter case is `cmd_word_fold`'s question, above, and this asks
-# it. Only the program word folds. git itself refuses `git PUSH` ("cannot handle PUSH as a
-# builtin"), so the subcommand stays case-exact.
+# git_argv_is_git <word> -> 0 for git or */git in any case, else 1; the subcommand stays case-exact.
 git_argv_is_git() {
   cmd_word_fold "$1"
   case "$CMD_WORD_FOLDED" in
@@ -598,19 +425,8 @@ git_argv_is_git() {
   return 1
 }
 
-# git_argv_parse <segment-line>
-#
-# Reads ONE segment (a line from git_argv_segments / git_argv_expand). Returns
-# 0 and sets GIT_SUB (the git subcommand) and GIT_ARGS (its arguments,
-# US-separated) when the segment invokes git; returns 1 otherwise.
-#
-# Skipped before argv[0]: whatever _git_argv_skip removes — leading VAR=value
-# assignments, shell openers and command-taking prefixes — so
-# `GIT_SSH_COMMAND=ssh git push ...` and `sudo git push ...` both read as a
-# push. Skipped after it: git's own global options. The value-taking ones are
-# named so their VALUE is consumed too; every other `-...` word is dropped on
-# its own, which is what makes `git --no-pager commit` a commit. Same shape as
-# the GIT alternation in _shell.py:35-39.
+# git_argv_parse <segment-line> -> 0 with GIT_SUB and GIT_ARGS (US-separated) when the segment
+# runs git, else 1. git's global options come off, a value-taking one with its value.
 git_argv_parse() {
   GIT_SUB=""
   GIT_ARGS=""
@@ -649,27 +465,13 @@ git_argv_parse() {
   return 0
 }
 
-# git_argv_inner <segment-line>
-#
-# Prints the command STRING a runner segment would execute, and returns 0; on
-# any other segment prints nothing and returns 1.
-#
-# Three runners, each taking one string: `sh|bash|zsh|dash|ksh -c '<string>'`,
-# `eval '<string>'` and `env -S '<string>'` (read by _git_argv_skip). The scanner has already stripped the quotes, so the string
-# arrives as one token and can be re-read by git_argv_segments as-is. The `-c`
-# match is `-c` or a short cluster ENDING in c (`-lc`, `-ec`) — never a long
-# option that merely contains one, so `bash --norc -c '…'` still finds the
-# real `-c`. cmd-class.sh's unwrap_runner is this same reading in awk; the two
-# libraries were written in one wave and disagreed about it until R-12
-# (critic-step6.md §C-5).
+# git_argv_inner <segment-line> -> prints the string a `sh -c`, `eval` or `env -S` segment runs, 0;
+# else 1.
 git_argv_inner() {
   local _b _out="" _n=0 _w
 
   _git_argv_skip "$1"
-  # `env -S '<string>' [args]` runs the split string with the remaining words
-  # appended; re-read the two together. Reading a `;` inside the string as a
-  # separator, which env would not, can only find MORE commands — the
-  # fail-closed direction.
+  # A `;` in an env -S string is read as a separator: it can only find more commands.
   if [ -n "$GIT_ARGV_ENV_SPLIT" ]; then
     _out="$GIT_ARGV_ENV_SPLIT"
     [ -z "$GIT_ARGV_REST" ] || _out="$_out ${GIT_ARGV_REST//"$GIT_ARGV_US"/ }"
@@ -717,13 +519,7 @@ git_argv_inner() {
   return 1
 }
 
-# git_argv_expand <command>
-#
-# The segment list every wall reads: git_argv_segments of the command, PLUS the
-# segments of any `sh -c` / `eval` string inside it, recursively, to depth 2.
-# Depth 2 because one wrapper is the shape a model writes and two is already a
-# deliberate evasion; unbounded recursion would make a self-referential string
-# loop forever.
+# git_argv_expand <command> -> its segments plus those of runner strings inside, to depth 2.
 git_argv_expand() {
   _git_argv_expand_at "$1" 0
 }
@@ -742,10 +538,7 @@ _git_argv_expand_at() {
   return 0
 }
 
-# git_argv_has_sub <command> <subcommand>
-#
-# Returns 0 if any segment of the command invokes `git <subcommand>`. On
-# success GIT_SUB/GIT_ARGS describe the segment that matched.
+# git_argv_has_sub <command> <sub> -> 0 if a segment runs `git <sub>`, GIT_SUB/GIT_ARGS from it.
 git_argv_has_sub() {
   local _cmd="$1" _want="$2" _line
   while IFS= read -r _line; do
@@ -756,14 +549,7 @@ git_argv_has_sub() {
   return 1
 }
 
-# git_argv_has_any_sub <command> <space-separated subcommands>
-#
-# Returns 0 if any segment of the command invokes `git <sub>` for a <sub> in
-# the set; the same pass as git_argv_has_sub, asked of a set in one walk of the
-# expanded segments. A verb is matched whole: `commit` never matches
-# `commit-tree`. On success GIT_SUB/GIT_ARGS describe the segment that matched.
-# The read-only role arm (walls.sh ARM C) asks it for the eight verbs that make
-# a commit (wave-20 T3, AC-3.2).
+# git_argv_has_any_sub <command> <subs, space-separated> -> as git_argv_has_sub, for any whole verb.
 git_argv_has_any_sub() {
   local _cmd="$1" _want=" $2 " _line
   while IFS= read -r _line; do
@@ -776,22 +562,11 @@ git_argv_has_any_sub() {
   return 1
 }
 
-# git_push_targets
-#
-# Reads GIT_ARGS (set by git_argv_parse on a `push` segment) and sets:
+# git_push_targets: reads GIT_ARGS of a `push` segment and sets
 #   GIT_DESTS   the branch names this push writes to, US-separated
 #   GIT_FORCE   1 if the push is a force in any spelling, else 0
-#
-# Every non-option word is a candidate destination, the remote name included —
-# deliberately, exactly as _shell.py's caller does it. A remote called `main`
-# is not a thing worth being clever about, and reading one extra word costs
-# nothing while missing one costs the branch.
-#
-# One refspec becomes one destination by: strip a leading `+` (and record the
-# force it means), take the part after the LAST colon, fall back to the source
-# name when that part is empty (`main:` is a push TO main), then strip the
-# ref-namespace prefixes. So `feature:refs/heads/main` is a push to `main`, and
-# `HEAD:refs/heads/feature/main` is a push to `feature/main`.
+# Every non-option word is a candidate, the remote included. A refspec drops a leading `+` (a
+# force), takes the part after its last colon (else the source), then the ref-namespace prefixes.
 git_push_targets() {
   GIT_DESTS=""
   GIT_FORCE=0
@@ -836,16 +611,9 @@ git_push_targets() {
   done
 }
 
-# git_commit_stage <command>
-#
-# What the call stages for the commits it makes, in the order git stages it: one line per act, the
-# words that follow `git` joined by US, each led by its segment's own `-C <dir>` pairs. A `git add`
-# or `git stage` segment is an act as written. A commit is one too when it stages at commit time:
-# `-a` (alone, in a short cluster, or `--all`) is `add -u`; paths, or `--pathspec-from-file`, are an
-# `add` of them, so a commit `--only` is read as `--include` and never holds less than the index
-# already stages. An act after the last commit is held by none and is dropped. A commit git refuses
-# to read (`-a` with paths) and an interactive one (`-p`, `--interactive`) stage nothing here: what
-# cannot be read is judged on the index as it stands. Prints nothing when the call stages nothing.
+# git_commit_stage <command> -> one line per act that stages for the call's commits, in git's
+# order: the words after `git`, US-joined, led by the segment's `-C <dir>` pairs. A commit's `-a`
+# is `add -u`, its paths an `add` of them; an interactive commit stages nothing here.
 git_commit_stage() {
   local _line _out="" _pend="" _c _w _all _x _pf _paths _u="$GIT_ARGV_US"
   while IFS= read -r _line; do
@@ -884,7 +652,6 @@ git_commit_stage() {
           [ $# -eq 0 ] || shift ;;
         --*) ;;
         -?*)
-          # A short cluster: flags until the letter whose value is the rest of the word, or the next word.
           _w="${_w#-}"
           while [ -n "$_w" ]; do
             case "$_w" in
@@ -908,25 +675,8 @@ git_commit_stage() {
   printf '%s' "$_out"
 }
 
-# git_branch_protected <branch name>
-#
-# THE ONE LIST of branches no automated write may reach: `main` and `master`.
-# Two walls ask it. hooks/protect-main.sh asks about a `git push` — both the
-# destinations a refspec resolves to and the branch the caller is standing on.
-# payload/scripts/lib/worktree.sh's `land` asks about the branch a lease is
-# about to be merged INTO, which protect-main.sh never sees: it reads `git push`
-# argv and a `git merge` is not a push. Spelling these two words in each wall is
-# how two walls come to disagree about which branch is the branch, so they are
-# spelled here and nowhere else.
-#
-# WHOLE NAME, never a prefix and never a substring. `topic/main`, `main-fixes`
-# and `mastermind` are their own branches and stay allowed; a wall that refused
-# them would be a wall the operator learns to route around.
-#
-# The name is taken as given. Stripping `refs/heads/` is the caller's job —
-# git_push_targets already does it — because a caller that has NOT stripped is
-# asking about a ref, not a branch, and should not get a branch's answer.
-git_branch_protected() {  # <branch name> -> 0 protected, 1 not
+# git_branch_protected <branch name> -> 0 for `main` or `master`, whole name; 1 otherwise.
+git_branch_protected() {
   case "${1:-}" in
     main|master) return 0 ;;
   esac

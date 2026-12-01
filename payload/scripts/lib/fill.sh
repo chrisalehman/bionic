@@ -1,150 +1,29 @@
 #!/bin/bash
-# payload/scripts/lib/fill.sh — READINESS IS A PROPERTY OF THE UNIT, NOT OF THE SCALE
-# (epic-23 wave-18-fixit-185, REQ-3; spec Design §1 "Ready set"/"Fillable gap", §2 D2;
-# ADR-033 decision 2).
-#
-# WHAT IT OWNS. The one computation of "which rows may be dispatched now", and the one
-# predicate for "is this run's ledger live". Three verbs, all pure functions of the plan
-# and its run's log (and, for the third, of the session's roster):
-#
-#   fill_ledger_live <plan>            0 when the run's log holds the Step-3 approval and a
-#                                      step of 4 or later,
-#                                      1 otherwise. The cheap gate a caller asks BEFORE
-#                                      paying for a table read.
-#   fill_order_open <plan>             0, printing it, while the user's order stands in
-#                                      the run's log; the fill offers no row.
-#   fill_step_token <plan>             the step the ready set is asked at: the run's
-#                                      step with its sub-step letter stripped, or
-#                                      empty when it is not a step number. It decides
-#                                      only the gate acts (integrate, close); a work row is
-#                                      ready at any step (wave-20 Δ1).
-#   fill_ready_set <plan> <rung> <open>
-#                                      the ready ids, one per line, in TABLE order, the
-#                                      writers trimmed to <rung> - <open> and the rows that
-#                                      take no writer slot offered whatever the gap. Empty
-#                                      and silent whenever the ledger is not live or the
-#                                      table carries no ready row.
-#   fill_readonly_ids <plan>           the ids of the rows that take no writer slot.
-#   fill_gate_width <open> <owed> <ready writers> [<cap>]
-#                                      the writer width the gate gives: <open> plus one row
-#                                      for each `gate_room` that answers yes, asked once per
-#                                      ready writer row with the rows already offered counted
-#                                      as owed, stopping at the first no or at <cap>.
-#   fill_gate_owed <roster> <session id>
-#                                      of the open names on stdin, the writers that have not
-#                                      asked the gate for a run yet.
-#   fill_cap <plan>                    a person's cap on writers, or nothing.
-#   fill_name <roster> <task id>       the agent NAME to dispatch that id under, which is the
-#                                      id itself until this session has already spent it.
-#   fill_row_launched <task id> <names>
-#                                      0 when one of <names> (comma-joined Agent names) is a
-#                                      dispatch name for that id — the inverse of fill_name.
-#   fill_launched_rows <roster> <sid> <names>
-#                                      the same names, each replaced by the `row=` its latest
-#                                      row in that session carries (wave-28 T7, D17).
-#   fill_roster_walk <state dir> [<skip sid>]
-#                                      every roster in the directory with its ack ledger, the
-#                                      walk `adopt` takes (wave-35 T28; AC-5.5, D14).
-#   fill_roster_holds <state dir> [<plan>]
-#                                      the names every roster holds open, the closure rule
-#                                      applied, each with its session and its row.
-#   roster_closure_begin <state dir> [<live ids> [<window s> [<now>]]]
-#   roster_row_open <sid> <name> <id> <launched> [<plan>]
-#                                      the one closure rule of a roster row, which the hold
-#                                      and `adopt` both ask (wave-36 T10; AC-4.4, D10).
-#   fill_held_ids <plan> <ids>         of <ids>, the ones a roster holds open, with the name
-#                                      and the session; the fill leaves them out.
-#   fill_merge_hold <plan>             0, printing the ask's title, while `hold:merge` is open on
-#                                      the run's register; the fill leaves the integrate row out.
-#
-# WHY A LIBRARY AT ALL (D2). Both of these lived inside `hooks/session-poker.sh` — the ready
-# set inline in the `tick` verb, reading five shell variables the tick had built, and
-# `fill_name` beside it. The tick could therefore ORDER work and nothing else could ask what
-# it had ordered: `payload/scripts/lib/stop.sh`'s fill duty keyed on the tick having PRINTED
-# a line, so a turn that ended with rows ready and no tick in it ended in silence. An
-# invariant ("no turn past Step 3 ends with a fillable gap") needs the computation, not the
-# tick's echo of it, and two implementations of readiness would be two answers the moment
-# either moved. The tick calls this and prints what it says; the wall calls this and refuses
-# by it; `payload/scripts/card.sh` calls it for the plan's per-batch widths.
-#
-# THE SIGNATURE IS THE CONTRACT. `fill_ready_set <plan> <rung> <open>` takes the width and
-# the occupancy from its CALLER rather than reading them itself, because the two callers
-# measure them differently and both are right: the tick counts open rows off the roster it
-# is already walking, trimmed by transcript liveness, while the stop wall counts the same
-# roster's rows minus acks (wave-19 REQ-5; the wall's count is never below the tick's); both take the
-# width from the same function, `fill_gate_width` below, which asks the gate (wave-28 T13, D14;
-# wave-18 review R1: a wall that measured against another width refused turns naming rows the
-# tick had withheld). What may not differ is the READY SET, and that is what lives here.
-#
-# ONE TABLE SHAPE, ONE READER (wave-31 T5; D2). `payload/scripts/lib/units.sh` is the one
-# parser of `## Tasks`, and the table is the same at every scale. Nothing here parses a table.
-#
-# READINESS IS THE PREREQUISITE GRAPH (wave-20 REQ-5, Δ1, Δ6; ADR-036). The set this library
-# returns stopped being "this step's ready rows": a pending row whose prerequisites have all
-# landed is ready whatever its step, once the plan carries its approval and has reached Step 4
-# (`fill_ledger_live`), and only an `integrate` or `close` row — and, in a
-# table without the `reads` column, the release — still waits for `current:` to reach its step. The rule is `units_ready`'s; this file passes it the step token and trims the answer,
-# so the tick, the wall and the card inherit it with no change of their own.
-#
-# SOURCED, NEVER EXECUTED, AND SILENT AT SOURCE TIME. Every caller reads a verb through
-# `$( )`, and a library that greeted them would corrupt the first line of every answer.
-#
-# BASH 3.2 (macOS /bin/bash). No associative arrays, no `${var^^}`, no `mapfile`.
+# payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints, the
+# stop wall refuses by and card.sh sizes batches with; readiness is a property of the row, never of the scale.
+# The width and the occupancy are the caller's, since the tick and the stop wall count them differently; the
+# ready set is not. lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
 #
 # [WALL: tests/session-poker.test.sh]
 # [WALL: tests/patrol-duties-gate.test.sh]
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-# time.sh, THE SOFT SOURCE for the instant, the clock and the modified time: each has one reader there. A copy of
-# this file read away from its directory finds no time.sh and still loads.
+# Soft: a copy read away from its directory still loads.
 bionic_need time.sh _time_epoch || :
 
-# THE TABLE READER, SOURCED THE WAY payload/scripts/lib/stop.sh SOURCES IT and guarded on
-# the verb this file actually calls: a caller that already has it (the poker, whose
-# `BIONIC_LIB_WANT` names units.sh) pays nothing, and a caller that does not (hooks/stop.sh,
-# which wants this file alone) gets it here. units.sh defines functions and runs nothing at
-# source time, so the guard costs one parse and no forks.
 bionic_need units.sh units_ready
-# THE GATE, SOURCED THE SAME WAY (wave-28 T13): `fill_gate_width` asks `gate_room`. A copy of
-# this file whose directory holds no gate.sh leaves it undefined, and the width is then the
-# open count alone: no room is offered on a gate nobody can read.
+# Soft: without gate.sh the width is the open count alone.
 bionic_need gate.sh gate_room || :
 
-# THE RUN'S REGISTER, SOURCED THE SAME WAY: `fill_merge_hold` reads it through `owed_list_plan`. A copy of this
-# file whose directory holds no owed.sh leaves the function undefined, and no merge is then held: a register nobody can
-# read holds nothing, the same posture `gate_room` takes above.
+# Soft: without owed.sh no merge is held.
 bionic_need owed.sh owed_list_plan || :
 
-# THE FIELD READER, SOURCED THE SAME WAY, for `adopt_cross_acks`.
 bionic_need fields.sh line_field_v
 
-# ── THE LEDGER'S OWN FIELD ────────────────────────────────────────────────────
-#
-# _fill_current_field <plan> -> the run's step as the reader answers it, its sub-step letter kept, or "" when the run
-# has none or its place cannot be read (`fill_place_unread`). The poker's `_sched_plan_current_field` is a one-line
-# wrapper over it. The answer is lib/proof.sh `proof_step_held`'s, so the step a run's log alone holds is this one.
-#
-# READ ONCE PER PROCESS (AC-6.2). One Stop asks this field three times — `fill_ledger_live`
-# at the gate, then `fill_step_token` and `fill_ledger_live` again inside `fill_ready_set` —
-# and a tick asks it as often. `_fill_current_load` keeps the last answer in two scalars keyed
-# by the plan path; every reader goes through it. Because a value set inside `$( )` dies with
-# that subshell, the memo is only as wide as the shell that first asks: the stop wall's gate
-# and the tick both ask in their own shell before any `$( )` reader runs, and every subshell
-# after that inherits the answer. The key is the path alone. The stop wall and the tick never
-# write a plan, so for them the path is the whole identity. ONE READER WRITES: `card.sh step3`
-# holds one copy of the page, a run of its own, and between batches moves that run's step and
-# landings in the copy's log, then asks the ready set in its own shell — so its writer,
-# `_card_project`, calls `fill_current_forget` after every write (a batch answered at the
-# previous batch's step would read `0 of <rung>`). The path as a key cannot see it — the copy's
-# path stands while its log moves — and a key on the log's content is a fork on
-# every read, the cost this memo exists to remove. So the contract is the writer's: a process
-# that moves a run it has read through this file forgets it after the write. A path that
-# is not a file is answered "" and never memoised, so a plan created later in the same process
-# is still read. Sourcing this file resets the memo.
-#
-# AND THE APPROVAL, IN THE SAME ASK. The ledger is live on the Step-3 approval, which only the user's act writes,
-# together with the step, so the one ask of the run's place answers both: `_FILL_APPROVED` is 1 when an approval of
-# step3 stands.
+# _fill_current_field <plan> -> the run's step as lib/proof.sh `proof_step_held` answers it, sub-step letter kept,
+# or "" when the run has none or its place cannot be read. Memoised per process, keyed by the plan path, with
+# the Step-3 approval in _FILL_APPROVED. A process that moves a run it read through this file calls
+# fill_current_forget after the write, as card.sh's projection does; a path that is no file is never memoised.
 _FILL_CURRENT_PLAN=""
 _FILL_CURRENT_VALUE=""
 _FILL_APPROVED=0
@@ -162,12 +41,8 @@ fill_current_forget() {  # -> drops the memo; the next reader parses whatever pa
   _FILL_UNREAD=""
 }
 
-# fill_facts_load <plan> -> the same memo, and the order's, taken from the run's facts (lib/reader.sh: its step, the
-# Step-3 approval and the standing order), so a fact the run's log alone holds is the fill's fact too; rc 1, the memo
-# untouched, when the reader cannot be loaded. Every reader of this file in the shell that calls it then answers from
-# the facts: the step and the approval through `_fill_current_load`, which keeps a memo it did not parse, the order
-# through `fill_order_open`, and the newest review proof's instant through `fill_review_at`. The facts are
-# lib/proof.sh's kept fold, one fold however many callers ask, so the tick and the stop wall load them alike.
+# fill_facts_load <plan> -> the same memo and the order's, from the run's facts (lib/proof.sh's kept fold);
+# rc 1, the memo untouched, when the reader cannot load.
 fill_facts_load() {
   local plan="${1:-}" got l
   if [ -z "$plan" ] || [ ! -f "$plan" ]; then fill_current_forget; return 0; fi
@@ -188,8 +63,7 @@ _fill_facts() {  # <plan> -> n=<step>, approved=1|0, given=<as gate_order_plan p
     ev() == "proof" && line_kv("kind") == "review" && line_kv("at") > m { m = line_kv("at") } END { print "review_at=" m }'
 }
 
-# fill_review_at <plan> -> the instant of the newest review proof of any question, or nothing when the run holds none;
-# rc 1 when this shell has not loaded <plan>'s facts, so no caller reads an instant the reader did not give.
+# fill_review_at <plan> -> the newest review proof's instant, or nothing; rc 1 when <plan>'s facts are not loaded.
 fill_review_at() {
   [ -n "${1:-}" ] && [ "$1" = "$_FILL_CURRENT_PLAN" ] && [ "$1" = "$_FILL_ORDER_PLAN" ] || return 1
   printf '%s' "$_FILL_REVIEW_AT"
@@ -201,8 +75,7 @@ _fill_current_load() {  # <plan path> -> sets _FILL_CURRENT_VALUE and _FILL_APPR
   fi
   _FILL_CURRENT_VALUE=""; _FILL_APPROVED=0; _FILL_CURRENT_PLAN=""; _FILL_UNREAD=""
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
-  # The step and the approval are the reader's (lib/proof.sh `proof_step_held`), never the plan's lines read here. A place
-  # that cannot be read is no step and no approval, named by `fill_place_unread` so a caller refuses by name.
+  # A place that cannot be read is no step and no approval, named by fill_place_unread.
   if ! bionic_need proof.sh proof_step_held || ! got="$(proof_step_held "$plan")"; then _FILL_UNREAD="$plan"; return 1; fi
   _FILL_CURRENT_VALUE="$(printf '%s\n' "$got" | sed -n 's/^n=//p')"
   case "$got" in *approved=1*) _FILL_APPROVED=1 ;; esac
@@ -215,39 +88,18 @@ _fill_current_field() {  # <plan path> -> the raw current: value, or ""
   printf '%s' "$_FILL_CURRENT_VALUE"
 }
 
-# ── IS THE LEDGER LIVE? ───────────────────────────────────────────────────────
-#
-# fill_ledger_live <plan> -> 0 when this run has a schedule to fill from, 1 when it does not.
-#
-# LIVE MEANS APPROVED AND AT STEP 4. The plan's `approved-by:` line is the user's act, and the one
-# fact `hooks/dispatch-preflight.sh` refuses a writer without; `current:` at 4 or later is the run
-# having left its planning steps. A plan approved and still at Step 2 or 3 holds a ratified table
-# nobody has started, and a FILL against it would dispatch work the run has not reached, so the line
-# alone readies nothing. lib/units.sh holds an `approval:plan` read to the same rule, so a reader of
-# the table that never asks this gate gets the same answer. A `current:` that is no step number is
-# not live: there is no safe reading of "has the run reached Step 4" from it.
-#
-# IT ASKS THE TWO LINES AND NOTHING ELSE. Whether there is ROOM is the caller's: this is the
-# cheap gate a caller asks before paying for a table read.
-fill_ledger_live() {  # <plan> -> 0 live · 1 not
+# fill_ledger_live <plan> -> 0 live · 1 not: approved, and a numeric step of 4 or later, so an approved plan still
+# in planning dispatches nothing. Whether there is room is the caller's.
+fill_ledger_live() {
   local step
   fill_plan_approved "${1:-}" || return 1
   step="$(fill_step_token "${1:-}")"
   [ -n "$step" ] && [ "$step" -ge 4 ]
 }
 
-# ── THE USER'S ORDER HOLDS THE FILL ───────────────────────────────────────────
-#
-# fill_order_open <plan> -> 0, printing the order (`given <ISO-UTC> "<words>"`), while the run's
-# standing order is given; 1 when none stands.
-#
-# AN ORDER IS ONE OF THE THREE WAYS A ROW WAITS, with a read of the record of an open row and a read
-# of an unruled decision. It is the user's word that the run stop where it is: the runner starts no
-# suite under it (lib/gate.sh), and the fill offers no row, so neither the tick nor the stop wall
-# asks for a dispatch the user has held. In a shell that loaded the run's facts (`fill_facts_load`) the order
-# is theirs; elsewhere lib/gate.sh `gate_order_plan` asks the reader for it, and a copy of this file with no
-# gate.sh beside it has no reader, and holds nothing.
-fill_order_open() {  # <plan>
+# fill_order_open <plan> -> 0, printing `given <ISO-UTC> "<words>"`, while the user's order stands; 1 when none.
+# From the loaded facts, else lib/gate.sh `gate_order_plan`; without gate.sh nothing is held.
+fill_order_open() {
   if [ -n "${1:-}" ] && [ "$1" = "$_FILL_ORDER_PLAN" ]; then
     [ -n "$_FILL_ORDER" ] && printf '%s\n' "$_FILL_ORDER"; return
   fi
@@ -255,22 +107,13 @@ fill_order_open() {  # <plan>
   gate_order_plan "${1:-}"
 }
 
-# fill_plan_approved <plan> -> 0 when the run's log holds the Step-3 approval.
 fill_plan_approved() {
   _fill_current_load "${1:-}"
   [ "$_FILL_APPROVED" = 1 ]
 }
 
-# ── WHICH STEP IS THE READY SET ASKED AT? ─────────────────────────────────────
-#
-# fill_step_token <plan> -> the token `units_ready` takes as its second argument, or "" when
-# the plan's `current:` is not a step number.
-#
-# ONE LEDGER SHAPE (wave-31 T5; REQ-1 AC-1.2, D2). `current:` is a step number at every scale,
-# and the token is that number with its sub-step letter (`4a`, `8b`) taken off. Any other value —
-# the retired task-scale `current: T<n>` among them — is UNREADABLE and fills nothing: the tick
-# says so (`no FILL — plan current: unreadable (T5)`).
-fill_step_token() {  # <plan> -> a numeric step, or ""
+# fill_step_token <plan> -> the step with `a`/`b` taken off, or "" for anything not a step number.
+fill_step_token() {
   local step
   _fill_current_load "${1:-}"
   step="${_FILL_CURRENT_VALUE%[ab]}"
@@ -280,39 +123,11 @@ fill_step_token() {  # <plan> -> a numeric step, or ""
   esac
 }
 
-# ── THE READY SET ─────────────────────────────────────────────────────────────
-#
-# fill_ready_set <plan> <rung> <open> -> the ids that may be dispatched RIGHT NOW, one per
-# line, longest remaining chain first (`fill_chain_order`, below), at most <rung> - <open> of them.
-#
-# THREE GATES, CHEAPEST FIRST, and each of them prints nothing when it holds:
-#
-#   1. the ledger — `fill_ledger_live`, which is the Step-3 gate: no `approved-by:` line, a
-#      numeric `current:` below 4, or a field that will not parse, is not live; and an open order
-#      of the user (`fill_order_open`) offers nothing while it stands;
-#   2. the arithmetic — a rung that is not a non-negative integer offers nothing to fill
-#      AGAINST (a plan with no readable width has no ceiling to fill to), and a gap of zero or
-#      less is a full budget;
-#   3. the table — the step token (empty when `current:` and the table's shape disagree),
-#      then `units_ready` at that token, ordered longest remaining chain first and trimmed to
-#      the gap in that order (wave-38 T7; D22, REQ-6 AC-6.5: through 1.20.0 the trim kept table
-#      order, so a short chain written first took the slot a long one waited for). Only this
-#      gate reads the table, and it reads it once (`_fill_ready_rows`, below).
-#
-# THE TRIM IS HERE, NOT IN THE CALLER. Two callers trimming their own way is how the tick and
-# the wall would come to name different rows on one turn, which is the disagreement this
-# library exists to make impossible.
-#
-# IT PRINTS IDS, NOT NAMES. `fill_name` is the id -> agent-name map and it needs a roster,
-# which is a session's fact rather than a plan's; the tick maps what it prints, the wall
-# names the rows.
-#
-# A ROW THAT TAKES NO WRITER SLOT IS OFFERED OUTSIDE THE GAP (wave-26 T13; D9). The gap is the
-# writer budget; a verify or review row runs a read-only role (`fill_readonly_ids`, below), so a
-# full budget is no reason to hold it. Those rows are printed whenever they are ready, in their
-# chain place, and only the writers are trimmed, in chain order — so a closed gap still prints
-# the read-only rows, and the gate on the gap is the writers' alone.
-fill_ready_set() {  # <plan> <rung> <open> -> ready ids, one per line
+# fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line. Cheapest gate first, each silent:
+# the ledger and the user's order, then the arithmetic (a rung that is no number offers nothing), then the table:
+# units_ready at the step token, rows a roster holds open and a held merge left out, read-only rows offered
+# whatever the gap, writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
+fill_ready_set() {
   local plan="${1:-}" rung="${2:-}" open="${3:-}" gap
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
@@ -323,28 +138,17 @@ fill_ready_set() {  # <plan> <rung> <open> -> ready ids, one per line
   units_memoised "$plan" _fill_ready_rows "$plan" "$gap"
 }
 
-# _fill_ready_rows <plan> <gap> -> the step token's ready ids, the writers trimmed to <gap>. The
-# body of `fill_ready_set` past its cheap gates, run under `units_memoised` so the rows
-# `units_ready` reads and the kinds `fill_readonly_ids` reads are ONE parse of the table (wave-19 REQ-6, D7; AC-6.2). The gates
-# above ask only the approval line (read once per process with `current:`) and arithmetic, so a
-# ledger that is not live still reads no table at all.
-_fill_ready_rows() {  # <plan> <gap> [tagged]
+# _fill_ready_rows <plan> <gap> [tagged]: under units_memoised, so the ready rows and the kinds are one parse.
+_fill_ready_rows() {
   local plan="${1:-}" gap="${2:-0}" tag="${3:-}" step ready id n=0 ro held merge tab=$'\t'
   step="$(fill_step_token "$plan")"
   [ -n "$step" ] || return 0
   ready="$(units_ready "$plan" "$step")" || return 0
   [ -n "$ready" ] || return 0
   ready="$(fill_chain_order "$plan" "$ready")"
-  # A ROW A ROSTER HOLDS OPEN IS NOT READY (wave-35 T28; AC-5.5, D14): any roster under the plan's
-  # .bionic/tmp, this session's included (`fill_held_ids`, below). It is left out before the trim, so
-  # it takes no slot. `units_ready`'s own roster operand reads one roster with one ledger, so the set of
-  # every roster is subtracted here, by the same id-to-name rule (`fill_row_launched`).
   held=" "
   while IFS=$'\t' read -r id _; do held="$held$id "; done < <(fill_held_ids "$plan" "$ready")
   ro=" $(fill_readonly_ids "$plan") "
-  # A MERGE THE RUN HOLDS IS NOT OFFERED: while `hold:merge` is open on the run's register the integrate row is left
-  # out, whatever else it reads (`fill_merge_hold`, below). The tick and the stop wall both take their set from this
-  # body, so neither can offer the merge the other counts held. Only the integrate row is held.
   merge="$(fill_integrate_ids "$plan")"
   if [ -n "$merge" ] && fill_merge_hold "$plan" >/dev/null; then
     held="$held$merge "
@@ -362,17 +166,10 @@ FILL_READY_ROWS
   return 0
 }
 
-# ── THE ORDER: THE LONGEST REMAINING CHAIN FIRST (wave-38 T7; D22, REQ-6 AC-6.5) ─────────
-#
-# fill_chain_order <plan> <ids, one per line> -> the same ids, one per line, the longest remaining
-# chain first, ties by row id: two ids of one prefix and a number by the number (T2 before T10), any
-# other pair (a fixture's word ids) in the order given, which is table order. A row's remaining
-# chain is its `size` (the cell's leading digits, minutes) plus the heaviest path of open rows
-# waiting on it, transitively: the graph the tick's CHAIN line is drawn from (`units_edges`, its
-# nodes the pending and active rows), so the row that heads the CHAIN line is the row offered
-# first. D22: "the tick offers ready rows longest remaining chain first". The membership is the
-# caller's; only the order changes. One id, or a table that does not parse, is handed back as given.
-fill_chain_order() {  # <plan> <ids>
+# fill_chain_order <plan> <ids> -> the ids, longest remaining chain first: a row's size plus the heaviest path of
+# open rows waiting on it (units_edges), ties by the number of one prefix, else as given. One id, or a table that
+# does not parse, comes back as given.
+fill_chain_order() {
   local plan="${1:-}" ids="${2:-}" rows
   case "$ids" in *$'\n'*) ;; *) printf '%s\n' "$ids"; return 0 ;; esac
   rows="$(units_rows "$plan" 2>/dev/null)" && [ -n "$rows" ] || { printf '%s\n' "$ids"; return 0; }
@@ -413,15 +210,9 @@ fill_chain_order() {  # <plan> <ids>
     }'
 }
 
-# ── THE WIDTH, FROM THE GATE (wave-28 T13; D14, AC-2.5, AC-2.8) ──────────────
-#
-# fill_gate_width <open> <owed> <ready writers> [<cap>] -> the writer width: <open> plus the
-# rows the gate offers. ONE ROW TO A YES. Each ready writer row is a `gate_room --owed <n>`, <n>
-# being <owed> (the live writers not yet showing) plus the rows already offered on this reading,
-# so two rows are never offered on a reading with room for one; the first no ends it. A
-# person's cap (<cap>, `budget_cap`'s writers) caps the open plus the offered. The tick and the
-# stop wall both size their fill here, so the two give one answer on one reading.
-fill_gate_width() {  # <open> <owed> <ready writers> [<cap>]
+# fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per `gate_room --owed <n>` that says
+# yes, <n> counting the rows already offered, stopping at the first no or at <cap>.
+fill_gate_width() {
   local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   case "$owed" in ''|*[!0-9]*) owed=0 ;; esac
@@ -437,12 +228,8 @@ fill_gate_width() {  # <open> <owed> <ready writers> [<cap>]
   printf '%s' "$((open + k))"
 }
 
-# fill_cap <plan> -> the writer cap that applies to the plan, or nothing: a person's line when one was written
-# (`budget_cap`, lib/run.sh, which answers only from a line whose source is a person's), else the scale's own
-# writers cell (`scale_cell <scale> writers`, lib/scale.sh), which is a number at task scale and `uncapped`, so
-# nothing, at wave and epic. The tick's FILL, the stop wall and the dispatch wall's budget check all read the cap
-# here, so on one plan they count the same room.
-fill_cap() {  # <plan>
+# fill_cap <plan> -> a person's writer cap (lib/run.sh `budget_cap`), else the scale's writers cell, else nothing.
+fill_cap() {
   local c='' scale
   if declare -F budget_cap >/dev/null 2>&1; then
     c="$(budget_cap "${1:-}" 2>/dev/null)"; c="${c#writers=}"
@@ -461,12 +248,8 @@ fill_cap() {  # <plan>
   printf '%s' "$c"
 }
 
-# fill_gate_owed <roster> <session id> -> how many of the open names on stdin are writers whose
-# agent has no open request at the gate (`gate_asked`, one call over every name, matched on the
-# request's `who` = `<session>:<name>`). A writer that has asked and is running is showing — in
-# the load, or in an admitted promise — and is owed no longer; one that has not, or whose request
-# has ended, is counted at the largest promise on record. A read-only role is no writer
-# (`budget_open_writers`, lib/roster.sh), as the open count it rides beside.
+# fill_gate_owed <roster> <sid> -> how many open writers on stdin have no open request at the gate (`gate_asked`
+# on `<sid>:<name>`); a read-only role is no writer.
 fill_gate_owed() {  # <roster> <session id>; stdin: the open names, one per line
   local f="${1:-}" sid="${2:-}" nm n=0 whos='' shown=0
   while IFS= read -r nm; do
@@ -484,70 +267,31 @@ fill_gate_owed() {  # <roster> <session id>; stdin: the open names, one per line
   printf '%s' "$((n - shown))"
 }
 
-# fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w` (takes a writer slot) or
-# `<id><TAB>r` (does not), table order. The stop wall's reading: it trims the writers to its own
-# free slots and owes every read-only row, from the one parse `_fill_ready_rows` takes.
-fill_ready_tagged() {  # <plan>
+# fill_ready_tagged <plan> -> every ready id, untrimmed, as `<id><TAB>w` or `<id><TAB>r`, for the stop wall.
+fill_ready_tagged() {
   local plan="${1:-}"
   fill_ledger_live "$plan" || return 0
   fill_order_open "$plan" >/dev/null && return 0
   units_memoised "$plan" _fill_ready_rows "$plan" 99999 tagged
 }
 
-# ── THE ROWS THAT TAKE NO WRITER SLOT (wave-26 T13; D9) ───────────────────────
-#
-# fill_readonly_ids <plan> -> the ids, space-joined, of the rows whose kind takes a read-only slot in
-# units.sh `UNITS_KINDS` (verify and review) and whose `Files` cell names no tracked path, in table order.
-#
-# THE RULE IS THE KIND, BECAUSE THE KIND IS WHAT THE TABLE CARRIES (A-T13.2). A writer slot is a
-# writer's: an agent that edits a worktree. The dispatch wall knows the role it is launching
-# (`role_is_readonly`, lib/roster.sh), but a plan row names no role — its `agent` cell is a NAME
-# (`w26-T4`, `implementor`, `auditor`, whatever the author wrote), and reading a role out of
-# free text would make the budget depend on spelling. The kind is an enum the validator holds:
-# a `verify` row runs the floor and the walk, a `review` row reads a diff, and both write only
-# their own record. Every other kind — build, test, doc, prototype, integrate, close — edits the
-# tree and is trimmed to the gap. A verify row's suite run takes a place of its own (D8's
-# booking), not a writer slot, so offering it outside the gap overcommits nothing the gap counts.
-#
-# …WHILE ITS FILES SAY SO (wave-26 T46; review 10 answer b). Nothing holds a verify or review row
-# to the record: one whose Files name tracked code was offered whatever the gap, demanded by the
-# wall, and refused by the dispatch budget, which counts the writer role it runs under. Such a
-# row takes a writer place like any writer and, at a full budget, waits with the budget reason;
-# the test is units.sh `writes_head`, the predicate that decides which rows owe a tree.
-fill_readonly_ids() {  # <plan> -> ids, space-joined
+# fill_readonly_ids <plan> -> space-joined ids whose kind takes a read-only slot (units.sh UNITS_KINDS) and whose
+# Files name no tracked path (units.sh writes_head). The kind, not the agent cell, which is free text.
+fill_readonly_ids() {
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v ro="$(units_kinds slot readonly)" "$(_units_files_awk)"'
     BEGIN { m = split(ro, r, " "); for (i = 1; i <= m; i++) rk[r[i]] = 1 }
     ($3 in rk) && !writes_head($9) { printf "%s%s", (n++ ? " " : ""), $1 }'
 }
 
-# ── THE NAME A ROW IS DISPATCHED UNDER ────────────────────────────────────────
-#
-# THE TICK PRINTS THE NAME, THE ORCHESTRATOR COPIES IT, AND THE DISPATCH WALL REFUSES
-# ANYTHING ELSE (T22, A-orch-33). Moved here from `hooks/session-poker.sh` with the wave-17
-# reasoning intact, because the fill duty's refusal names rows the tick may also have
-# printed and a second spelling of "which name is free" would let the two disagree.
-#
-# THE ROSTER IS WHAT "SPENT" MEANS, not the plan. The plan's `## Tasks` row keeps its id —
-# `T5` is still `T5` to a human reading the ledger — and the roster is the record of which
-# names THIS SESSION has actually handed out. A name is spent if any row carries it, in any
-# state: an open row obviously cannot be reused, and a CLOSED one is the common case (a
-# landed task being run again) where reuse would put a second lineage on a name the sweep has
-# already discharged.
-#
-# PER SESSION, exactly as the dispatch wall's in-flight arm reads it, so the two cannot
-# disagree about which names are available. A predecessor's roster reserves nothing.
-#
-# THE COUNT IS A SEARCH, NOT AN INCREMENT: `-r2`, then `-r3`, until a name no row carries. A
-# rule that always appended `-r2` would hand out a taken name on the third run.
-fill_name() {  # <roster file> <task id> -> the agent name to dispatch under
+# fill_name <roster> <task id> -> the id, or the first `<id>-r<n>` no row of this session's roster carries: a
+# closed row's name is spent too. The dispatch wall reads names the same way.
+fill_name() {
   local f="$1" id="$2" n=2 cand
   [ -n "$id" ] || return 0
   if [ ! -f "$f" ] || [ -L "$f" ] || ! grep -qF "|name=${id}|" "$f" 2>/dev/null; then
     printf '%s' "$id"; return 0
   fi
-  # A bound, so a corrupt roster cannot spin here. Ninety-eight runs of one task is a
-  # different problem than this function can solve, and printing the id back is the
-  # fail-visible answer: the dispatch wall refuses it and says the name is in flight.
+  # Bounded; past it the id comes back and the dispatch wall refuses it by name.
   while [ "$n" -le 99 ]; do
     cand="${id}-r${n}"
     grep -qF "|name=${cand}|" "$f" 2>/dev/null || { printf '%s' "$cand"; return 0; }
@@ -556,18 +300,8 @@ fill_name() {  # <roster file> <task id> -> the agent name to dispatch under
   printf '%s' "$id"
 }
 
-# ── WHICH READY ROWS A TURN LAUNCHED (wave-20 T11b; Step-6 review R4) ─────────
-#
-# THE INVERSE OF `fill_name`. The stop wall's fill duty counts a turn's launches against the
-# plan's ready set, and a row the turn launched but has not yet ledgered `active` is still in
-# that set (A-T11.1). So the wall asks, per ready id, whether one of the turn's Agent names is
-# a name that row is dispatched under: the id itself or the id with `fill_name`'s `-r<n>`
-# suffix, standing alone or behind a `<prefix>-` (the fleet dispatches `T5` as `w20-T5`, and a
-# bed as `w-bed-T2`). Whole dash-separated tokens only: `w20-T11b` is T11b's, never T1's.
-#
-# THE NAME, NEVER THE PROMPT (AC-5.4). The Agent call's `name` is the roster's key for the
-# launch — the dispatch wall rosters it and the occupancy already counts it — so matching it
-# subtracts a launch the wall has already seen. The prompt's words are still never read.
+# fill_row_launched <id> <names>: a name is the id, or `<prefix>-<id>`, with or without fill_name's `-r<n>`;
+# whole dash tokens only. The Agent call's name, never its prompt.
 fill_row_launched() {  # <task id> <names, comma-joined> -> 0 launched · 1 not
   local id="${1:-}" names="${2:-}" n base
   local -a list
@@ -584,13 +318,8 @@ fill_row_launched() {  # <task id> <names, comma-joined> -> 0 launched · 1 not
   return 1
 }
 
-# ── THE ROW LABEL BEFORE THE NAME (wave-28 T7; REQ-3, D17) ────────────────────
-#
-# A brief's `Row: <id>` binds its dispatch to a row whatever the agent is called, and the dispatch
-# wall writes it on the launch row as `row=`. So a reader of "which rows did these launches start"
-# asks the roster first: each name whose latest row in this session carries `row=` stands for that
-# id, and `fill_row_launched` then matches it as the id itself; a name with none stays a name and
-# is matched by the rule above. No roster, a symlink, or no names: the names as given.
+# fill_launched_rows: a brief's `Row:` binds a dispatch to a row whatever the agent's name. No roster, a symlink
+# or no names: the names as given.
 fill_launched_rows() {  # <roster> <session id> <names, comma-joined> -> the names, row= first
   local roster="${1:-}" sid="${2:-}" names="${3:-}"
   [ -n "$names" ] && [ -n "$roster" ] && [ -f "$roster" ] && [ ! -L "$roster" ] \
@@ -612,22 +341,9 @@ fill_launched_rows() {  # <roster> <session id> <names, comma-joined> -> the nam
     }' "$roster" 2>/dev/null || printf '%s' "$names"
 }
 
-# ── THE ROSTERS' HOLD (wave-35 T28; REQ-5 AC-5.5, D14; A-orch-27) ────────────
-#
-# A ROW A ROSTER HOLDS OPEN IS NOT OFFERED, WHOSEVER THE ROSTER. T17 reproduced two writers on one row
-# (record/wave-35-no-workarounds/two-writers.md): session A's launch was on A's roster and not yet on the
-# plan, and session B's tick offered the row, because the fill read the plan alone and this session's
-# open rows reached it only as a count (the tick's TICK_OCCUPIED). `adopt` (hooks/session-poker.sh) walked
-# every roster all along. So the walk lives here, once, and three readers take it: `adopt` for its
-# predecessors, `_fill_ready_rows` above for the rows it offers, and the dispatch wall's live-writer arm
-# for the row a launch binds. `adopt`'s fold, `adopt_fold`, stays in the poker (its source text is pinned
-# there by tests/cross-gate-agreement.test.sh §CG-close); the acks `adopt` reads across sessions moved here.
-#
-# fill_roster_walk <state dir> [<skip sid>] -> sid TAB roster TAB ack ledger, one line per roster
-#   Every `roster-<sid>.state` in <state dir> that is a regular file and no symlink (the posture every
-#   .bionic/tmp reader takes), with its own ledger beside it (`sweeper-<sid>.state`; empty when there is
-#   none or it is a symlink). A roster the session cannot read holds nothing: it is said on stderr and
-#   left out, never fatal. A malformed one needs no case: the open-name predicate reads only its rows.
+# fill_roster_walk <state dir> [<skip sid>] -> sid TAB roster TAB ack ledger, per regular, unlinked
+# `roster-<sid>.state`, its `sweeper-<sid>.state` beside it or empty. An unreadable roster is named on stderr and
+# holds nothing. A row any roster holds open is never offered, whosever the roster.
 fill_roster_walk() {
   local d="${1:-}" skip="${2:-}" rf sid led
   [ -n "$d" ] && [ -d "$d" ] || return 0
@@ -647,14 +363,9 @@ fill_roster_walk() {
   return 0
 }
 
-# AN ACK TAKEN IN ANOTHER SESSION (wave-34 T6; REQ-14 AC-14.3, D23). `adopt_fold` reads the
-# predecessor's own ledger, and the ack that closes its row is often not there: the operator who resumed
-# after a `/clear` acks in the session they are in, and `adopt --report-only` then kept listing the acked
-# row open (field report 2026-10-11, item 3). So every ledger in the root is read, each ack with what its
-# OWN session's roster says the name meant there: `<name> TAB <at> TAB <ids> TAB <sid>`, where <ids> is
-# empty when that roster holds no row of the name, `=<id>` when every row of it carries that one id (an
-# adopted copy of one agent), and `*` otherwise (the session's own agent of that name). `adopt_acked_elsewhere`
-# closes a predecessor row only on an ack that cannot be about another agent: empty, or its own id.
+# adopt_cross_acks <state dir> -> `<name> TAB <at> TAB <ids> TAB <sid>` per ack in any ledger, since an ack is
+# often taken in another session; <ids> is empty, `=<id>` when every row of the name has that id, else `*`.
+# adopt_acked_elsewhere closes a row only on an empty or its own <ids>.
 adopt_cross_acks() {  # <state dir> -> one line per ack in any ledger of the root
   local d="$1" l
   for l in "$d"/sweeper-*.state; do
@@ -693,40 +404,14 @@ adopt_acked_elsewhere() {  # <cross acks> <origin sid> <name> <id> <launched ISO
     END { exit !f }'
 }
 
-# ONE CLOSURE RULE (wave-36 T10; REQ-4 AC-4.4, D10). "Is this roster row still someone's work" had two
-# readers with two rules: the dispatch wall's hold (`fill_roster_holds`, so the fill and the tick too) applied
-# acks alone, while `adopt` also closed a row whose session is dead and whose files the sweep already takes,
-# or whose own run is closed. A row the hold refused was a row adopt never offered, and the refusal's remedy,
-# "adopt, then acked", looped (debt roster-open-fold). Both now ask `roster_row_open`, asked of a row its own
-# roster already reads open (`roster_open_names`, its own ledger applied).
-#
-#   roster_closure_begin <state dir> [<live ids> [<window s> [<now epoch>]]]
-#     The closure's inputs for one walk of that directory's rosters: the acks of every ledger in it
-#     (`adopt_cross_acks`), the live session ids, the sweep's window and the clock. A caller that already
-#     holds the last three (adopt resolves them once per run) hands them in; otherwise each is read the first
-#     time a row needs it, so a walk whose every row is acked or live never reads the claude home or the
-#     interval. The live set read here adds this process's own session (CLAUDE_CODE_SESSION_ID): a session
-#     is live by construction to itself, whatever the claude home says.
-#
-#   roster_row_open <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 open · 1 closed · 2 neither
-#     ROSTER_ROW_WHY is set on 1 to `swept`, `plan-closed` or `acked`, and on 2 to the plan's absolute path.
-#     Asked in this order:
-#     1 closed `swept` — the session that launched it is dead and its files are sweepable. Dead: <sid>, the
-#       session the roster names, is not among the live ids (`patrol_live_session_ids`: a sessions file whose
-#       pid answers). Sweepable: the sweep's own question, every state file of that session
-#       (`patrol_session_state_files`) older than the window, the poker interval `sweep --window` defers
-#       inside; a session whose files cannot be stat'd at all is old enough, as the sweep reads it. Both
-#       halves, never one: a `/clear` leaves its predecessor dead within seconds while that roster is the
-#       freshest file here, and it is the roster adopt exists to read. Answered once per session per walk.
-#     2 neither — <row plan> is there and cannot be read (`plan_unreadable`): its run may be mid-flight, so
-#       the row is never counted closed; the hold reads it as open, adopt lists it UNREADABLE.
-#     1 closed `plan-closed` — <row plan> is a file here and its run is closed (`run_open`). A plan that is
-#       not a file here (another root's, since deleted) says nothing, and the row stays open.
-#     1 closed `acked` — an ack taken in another session after its launch closes it (`adopt_acked_elsewhere`).
-#     0 open otherwise.
-#   A fact this process cannot read is never guessed: with patrol.sh not loaded no session reads dead, and
-#   with run.sh not loaded no plan reads closed or unreadable. <row plan> resolves against the directory's
-#   project root when relative; `none` or empty is no plan.
+# The one closure rule, which the hold and adopt both ask of a row its roster reads open.
+#   roster_closure_begin <state dir> [<live ids> [<window s> [<now epoch>]]]: the acks of every ledger, and the
+#     live ids, window and clock, each read on first need when not given; a session is live to itself.
+#   roster_row_open <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 open · 1 closed · 2 neither;
+#     ROSTER_ROW_WHY is `swept`, `plan-closed` or `acked` on 1, the plan's path on 2. Swept: the session is dead
+#     and every one of its state files older than the sweep's window (both, since a `/clear` leaves its
+#     predecessor dead with the freshest roster). 2: the row's plan cannot be read. Plan-closed: its run is
+#     closed. Acked: in another session after the launch. A fact this process cannot read is never guessed.
 _RRO_DIR=""; _RRO_ROOT=""; _RRO_XACKS=""; _RRO_LIVE=""; _RRO_LIVE_READ=no; _RRO_WINDOW=""; _RRO_NOW=""
 _RRO_SWEPT="|"; _RRO_KEPT="|"; _RRO_PLAN=""; _RRO_PLAN_RC=""
 roster_closure_begin() {
@@ -808,9 +493,7 @@ roster_row_open() {  # <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 
   return 0
 }
 
-# fill_state_dir <plan> -> the `.bionic/tmp` nearest above the plan, or nothing
-#   The rosters of the project the plan is in. Walked up from the plan's own directory, so a docs root
-#   anywhere under the project finds it; a plan outside any project holds nothing.
+# fill_state_dir <plan> -> the `.bionic/tmp` nearest above the plan, or nothing.
 fill_state_dir() {
   local d="${1:-}"
   [ -n "$d" ] || return 0
@@ -832,14 +515,8 @@ _fill_plan_key() {
   printf '%s/%s' "$dir" "${p##*/}"
 }
 
-# fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row, one line per name a roster holds open
-#   For each roster of the walk, this session's included: the names `roster_open_names` reads open with
-#   that roster's own ledger applied (the one close predicate), less a name `roster_row_open` closes, the
-#   one closure rule adopt asks too (wave-36 T10; AC-4.4): an ack taken in ANOTHER session, a dead session
-#   whose files are sweepable, a closed run. <row> is the name's latest `row=`
-#   (the dispatch wall writes the brief's `Row:` there), else the name, which `fill_row_launched` matches
-#   by the id-to-name rule. Given <plan>, only the names whose latest row was dispatched under it (`plan=`,
-#   compared as resolved paths): a name of another plan, or of none, holds no row of this one.
+# fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row per name a roster holds open, less those
+# roster_row_open closes; <row> is the latest `row=`, else the name. Given <plan>, only names dispatched under it.
 fill_roster_holds() {
   local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa
   local lastraw="" lastkey=""
@@ -884,18 +561,13 @@ FILL_HOLD_WALK
 }
 
 # fill_integrate_ids <plan> -> the ids, space-joined, of the rows whose kind is `integrate`, in table order.
-fill_integrate_ids() {  # <plan> -> ids, space-joined
+fill_integrate_ids() {
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' '$3 == "integrate" { printf "%s%s", (n++ ? " " : ""), $1 }'
 }
 
-# fill_merge_hold <plan> -> rc 0, printing the open ask's title, while `hold:merge` is open on the register of the run
-# <plan> names; rc 1 and nothing printed otherwise.
-#
-# THE REGISTER IS READ THROUGH lib/owed.sh (`owed_list_plan`), THE READER THE RUN'S PAGES READ, NEVER A SECOND PARSER OF
-# THE FILE: a merge a refused close-out holds is closed by the close-out that delivers, and the closing is what this
-# reads. A plan that names no run, a root that cannot be found or a library without owed.sh holds nothing, so a
-# readiness question never fails on a register nobody can read.
-fill_merge_hold() {  # <plan> -> rc 0 and the title while held
+# fill_merge_hold <plan> -> rc 0, printing the ask's title, while `hold:merge` is open on the run's register, read
+# through lib/owed.sh; no run, no root or no owed.sh holds nothing.
+fill_merge_hold() {
   local plan="${1:-}" root t
   if [ -n "$plan" ] && [ "${_FILL_MH_PLAN:-}" = "$plan" ]; then [ "$_FILL_MH_RC" = 0 ] && printf '%s\n' "$_FILL_MH"; return; fi
   [ -n "$plan" ] && declare -F owed_list_plan >/dev/null 2>&1 || return 1
@@ -903,17 +575,14 @@ fill_merge_hold() {  # <plan> -> rc 0 and the title while held
   t="$(owed_list_plan "$plan" "$root" 2>/dev/null | awk -F'\t' '$1 == "hold:merge" { print $3; f = 1; exit } END { exit !f }')" || return 1
   printf '%s\n' "$t"
 }
-# fill_merge_hold_keep <plan> -> the hold asked once and kept for every later ask of <plan> in this shell and its
-# subshells. Only a command that writes no hold keeps one (the tick): a child process asks the register again.
+# fill_merge_hold_keep <plan>: asks once and keeps it for this shell; only a command that writes no hold keeps one.
 fill_merge_hold_keep() {
   [ -n "${1:-}" ] && [ "${_FILL_MH_PLAN:-}" != "$1" ] || return 0
   _FILL_MH_RC=1; _FILL_MH="$(fill_merge_hold "$1")" && _FILL_MH_RC=0
   _FILL_MH_PLAN="$1"
 }
 
-# fill_held_ids <plan> <ids, one per line> -> id TAB name TAB sid, for each id a roster holds open
-#   The first holding name, in walk order. What `_fill_ready_rows` leaves out, and what the tick's WAIT
-#   line names: `WAIT <id> — <name> open on roster <sid, first 8>`.
+# fill_held_ids <plan> <ids> -> id TAB name TAB sid, the first holding name, for each id a roster holds open.
 fill_held_ids() {
   local plan="${1:-}" ids="${2:-}" d holds id sid name row
   [ -n "$plan" ] && [ -n "$ids" ] || return 0

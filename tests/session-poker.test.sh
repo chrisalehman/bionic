@@ -1,30 +1,10 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — the tick that decides whether a dispatched session
-# needs a nudge.
-#
-# It proves arm/tick/noop/disarm at an accelerated clock, and that a dead agent is reported
-# at the next wake with no watcher process ever having existed: the REPORTING side. The "no
-# watcher process at any point" process-table bracket is live and not hermetic.
-#
-# Hermetic, same posture as tests/session-sweeper.test.sh: every case runs inside a
-# throwaway sandbox git repo. Nothing reads or writes the real .bionic/tmp, the real
-# roster, or a live wave.
-#
-# CLOCK DISCIPLINE (house rule, carried from session-sweeper.test.sh): nothing here sleeps
-# for a declared duration or interval. Launch times are roster fields (`iso_ago`), progress
-# ages are mtimes (`backdate`), and the interval knob is driven small through a throwaway
-# .bionic/config.yaml override — every threshold is fixture data, never a wait, and every
-# override lives inside its own throwaway repo so nothing needs restoring at teardown.
-#
-# THE SUITE IS FOUR SHARDS. It ran 968 s at width 4 as one
-# file, so its sections are split by number across four suites the runner schedules apart:
-# Sections 1–34 here, 35–55 in tests/session-poker-2.test.sh, 56–70 in -3 and §SEV to the end
-# in -4, each in its original order. A section that builds a repository a later section reads
-# travels with it. The sandbox, the pins, the fixture builders and every helper a later shard
-# calls live in tests/session-poker.prelude.sh, which each shard sources after the framework
-# and the POKER seam. This header is the whole suite's: the other three shards point here.
-#
-# Usage: bash tests/session-poker.test.sh   (and -2, -3, -4)
+# tests/session-poker.test.sh — hooks/session-poker.sh: arm/tick/noop/disarm at an accelerated clock, and a dead agent
+# reported at the next wake. Hermetic: every case runs in a throwaway sandbox git repo.
+# Nothing sleeps for a declared duration: launch times are roster fields, progress ages are mtimes, the interval is a
+# throwaway .bionic/config.yaml override.
+# Four shards: Sections 1–34 here, 35–55 in -2, 56–70 in -3, §SEV to the end in -4. The sandbox, pins, fixture builders
+# and shared helpers live in tests/session-poker.prelude.sh. This header is the whole suite's.
 
 set -uo pipefail
 
@@ -36,13 +16,10 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 
-# Overridable exactly as tests/session-sweeper.test.sh offers, for RED evidence against a
-# mutated copy without ever touching the shipped file:
-#   W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker.test.sh
+# W2_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 # The dispatcher loads its seven parts from poker/ beside it; a doctored copy carries that directory too.
 POKER_PARTS="$(dirname "$POKER")/poker"
-# Everything else every shard shares: tests/session-poker.prelude.sh.
 . "$(dirname "$0")/session-poker.prelude.sh"
 
 section "Section 1: surface — usage, unknown verb, no session key"
@@ -75,9 +52,6 @@ poke "$R2" interval
 expect_eq "an override in .bionic/config.yaml is read (exit 0)" "0" "$RC"
 expect_eq "…and resolves to its own seconds (5m = 300s)" "300" "$OUT"
 
-# Accelerated-clock evidence for the knob itself: driven down to a couple of seconds,
-# proving the read path carries a small value faithfully rather than only ever exercising
-# the 30-minute default.
 printf 'poker-interval: 2s\n' > "$R2/.bionic/config.yaml"
 poke "$R2" interval
 expect_eq "the interval reads a small override just as faithfully (2s)" "2" "$OUT"
@@ -86,12 +60,8 @@ printf 'poker-interval: not-a-duration\n' > "$R2/.bionic/config.yaml"
 poke "$R2" interval
 expect_eq "a malformed override REFUSES rather than silently defaulting (exit 2)" "2" "$RC"
 
-# the default: the Patrol library's one constant
-#
-# A caller whose `interval` call refuses or cannot be made (the arming wall, the stop library, session start, doctor)
-# falls back to lib/patrol.sh's PATROL_INTERVAL_DEFAULT, so the poker reads its own default from that constant too, or
-# the two would drift. Mutation-proof: the poker beside a library whose constant is moved answers the moved value. The
-# copy lives in a tree shaped as the plugin ships, its library and parts linked, so it reads the shipped functions.
+# The default is lib/patrol.sh's PATROL_INTERVAL_DEFAULT: a copy in a tree shaped as shipped, with that constant moved,
+# answers the moved value.
 POKER_MUT_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/poker-default-mut.XXXXXX")"
 mkdir -p "$POKER_MUT_ROOT/hooks" "$POKER_MUT_ROOT/scripts/lib"
 PM_LIB="$(cd "$(dirname "$POKER")/../payload/scripts/lib" && pwd -P)"
@@ -105,33 +75,11 @@ OUT="$( cd "$R2" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER_MUT_ROOT/hooks/se
 expect_eq "the poker's default is the library's constant: moved to 420 there, interval with no config prints 420" "0|420" "$RC|$OUT"
 
 section "Section 3: tick — the accelerated-clock decisions (AC-7, re-authored for the ack)"
-#
-# THE ACK IS AN INPUT TO EVERY DECISION BELOW. `acked=yes|no` rides beside the state on every
-# verdict line (hooks/session-sweeper.sh:715), and the sweeper's own closing sentence holds
-# for the poker as for `stop_landing_gate` and `stop_guard` in payload/scripts/lib/stop.sh
-# and for hooks/stop-orders.sh:
-#
-#   hooks/session-sweeper.sh:817 — "an acked row is closed for every reader"
-#
-# An acked row is excluded from OPEN counting and from NOTIFY eligibility, so a roster of
-# acked-UNMET rows DISARMs and the NOTIFY set never re-alarms on work a human accounted for.
-#
-# The case list:
-#   DISARM  — empty roster; every row MET; every row UNMET-but-ACKED.
-#   NOTIFY  — an UNACKED UNMET row past its duration; a mixed roster naming only the
-#             unacked overdue row (both paired positives for the exclusion above).
-#   QUIET   — an UNMET row inside its duration; an unreadable duration; an ACKED overdue
-#             row beside an unacked row that is not yet due.
-#   REFUSE  — an absent roster (Section 5), unchanged by the ack.
-#
-# The ack reaches the poker on the verdict line it already parses, per row, and never from
-# the ledger: the verb that owns the ledger is the verb that prints the answer.
+# An acked row is closed for every reader (hooks/session-sweeper.sh): excluded from OPEN counting and NOTIFY
+# eligibility. The ack reaches the poker on the verdict line's `acked=`, never from the ledger.
 
-# --- empty roster -> DISARM ---
 R3E="$(make_repo s3-empty)"; new_roster "$R3E"
-# The run says it is delivered, so the empty roster is a finish and not a lull — and
-# the Patrol armed before that delivery was recorded, which is what makes the delivery THIS
-# run's.
+# The run says it is delivered, so the empty roster is a finish; the Patrol armed before the delivery was recorded.
 bound_ago "$R3E"
 delivered_plan "$R3E"
 poke "$R3E" tick
@@ -145,7 +93,6 @@ backdate "$(find "$R3P/.bionic/docs/plans" -name '*.plan.md' | head -1)" 3600
 poke "$R3P" tick
 expect_contains "a delivery older than the session's binding is the previous run's: QUIET, never DISARM" "decision=QUIET" "$OUT"
 
-# --- arm-shape row (progress + cadence, inside cadence) -> tick reads verdict -> QUIET ---
 R3A="$(make_repo s3-arm)"; new_roster "$R3A"
 PROG_A="$R3A/prog-writer.md"
 echo "working" > "$PROG_A"; backdate "$PROG_A" 30
@@ -157,7 +104,6 @@ expect_contains "…tick read the row as STILL-LIVE through verdict, and QUIETs"
 expect_contains "…open=1" "open=1" "$OUT"
 expect_absent   "…never DISARM with an open row present" "decision=DISARM" "$OUT"
 
-# --- UNMET, but well inside its declared duration -> QUIET ---
 R3Q="$(make_repo s3-quiet)"; new_roster "$R3Q"
 add_row "$R3Q" name=fresh-unmet deliverable="$R3Q/absent-fresh.md" \
   duration="4 hours" launched_at="$(iso_ago 60)"
@@ -168,9 +114,6 @@ expect_contains "…open=1" "open=1" "$OUT"
 expect_absent   "…never DISARM" "decision=DISARM" "$OUT"
 expect_absent   "…never NOTIFY — not past duration yet" "decision=NOTIFY" "$OUT"
 
-# --- UNACKED UNMET, past its declared duration -> exactly one NOTIFY, naming the row ---
-# The paired positive for the acked cases below: the ack is what closes a row, and a row
-# nobody acked is still surfaced however the state was reached.
 R3N="$(make_repo s3-notify)"; new_roster "$R3N"
 add_row "$R3N" name=overdue-agent deliverable="$R3N/absent-overdue.md" \
   duration="1 minute" launched_at="$(iso_ago 120)"
@@ -181,11 +124,8 @@ expect_contains "…naming the row" "rows=overdue-agent" "$OUT"
 expect_absent   "…never QUIET on the same tick" "decision=QUIET" "$OUT"
 expect_absent   "…never DISARM on the same tick" "decision=DISARM" "$OUT"
 
-# --- a landing-swept/v1 marker for this name, appended
-# after the roster row, must not shadow it when NOTIFY reads duration=/launched_at= off the
-# roster directly. The marker carries |name=<NAME>| but no duration=/launched_at=, so a
-# by-name lookup that does not filter to the roster schema first takes the marker on
-# `tail -1` and silently drops the row from NOTIFY eligibility (parse_seconds("") refuses).
+# A landing-swept/v1 marker after the roster row must not shadow it when NOTIFY reads duration=/launched_at=: the marker
+# carries neither.
 R3SW="$(make_repo s3-swept-marker)"; new_roster "$R3SW"
 add_row "$R3SW" name=overdue-swept deliverable="$R3SW/absent-overdue-swept.md" \
   duration="1 minute" launched_at="$(iso_ago 120)"
@@ -195,7 +135,6 @@ expect_eq "a landing-swept marker after the row does not silence NOTIFY (exit 0)
 expect_contains "…decision=NOTIFY survives the marker" "decision=NOTIFY" "$OUT"
 expect_contains "…naming the row" "rows=overdue-swept" "$OUT"
 
-# --- all rows closed (MET), roster non-empty -> DISARM generalizes past "empty" ---
 R3C="$(make_repo s3-closed)"; new_roster "$R3C"; bound_ago "$R3C"; delivered_plan "$R3C"
 DEL_C="$R3C/delivered.md"; echo "done" > "$DEL_C"
 add_row "$R3C" name=finished deliverable="$DEL_C" duration="1 minute" \
@@ -206,7 +145,6 @@ expect_contains "…decides DISARM even though the roster is non-empty" "decisio
 expect_contains "…total=1" "total=1" "$OUT"
 expect_contains "…open=0" "open=0" "$OUT"
 
-# --- mixed roster: one MET + one NOTIFY-worthy UNMET -> NOTIFY names only the open one ---
 R3M="$(make_repo s3-mixed)"; new_roster "$R3M"
 DEL_M="$R3M/delivered.md"; echo "done" > "$DEL_M"
 add_row "$R3M" name=already-landed deliverable="$DEL_M" duration="1 minute" \
@@ -216,16 +154,12 @@ add_row "$R3M" name=overdue-agent-2 deliverable="$R3M/absent-2.md" \
 poke "$R3M" tick
 expect_eq "a mixed roster still resolves to NOTIFY (exit 0)" "0" "$RC"
 expect_contains "…names the overdue row" "rows=overdue-agent-2" "$OUT"
-# THE NOTIFY SET. The claim is about NOTIFY (a landed row is not overdue work), and the
-# TASKSTOP tell names exactly the MET lineages the sweep has not closed, which is this row,
-# so the assertion reads the decision line it is about, and the tell gets its own cases in
-# Section 12.
+# The NOTIFY set: a landed row is not overdue work; the assertion reads the decision line.
 expect_absent   "…never names the already-landed row in the NOTIFY set" \
   "rows=already-landed" "$OUT"
 expect_absent   "…nor in the NOTIFY detail" "already-landed:" "$OUT"
 expect_contains "…open=1 (the landed row is not open)" "open=1" "$OUT"
 
-# --- UNMET with an unreadable duration -> fail open, QUIET, never a guessed threshold ---
 R3U="$(make_repo s3-unreadable)"; new_roster "$R3U"
 add_row "$R3U" name=vague-duration deliverable="$R3U/absent-vague.md" \
   duration="whenever it feels right" launched_at="$(iso_ago 100000)"
@@ -234,17 +168,8 @@ expect_eq "an unreadable duration never invents a threshold (exit 0)" "0" "$RC"
 expect_contains "…QUIETs rather than guessing, however old the row is" "decision=QUIET" "$OUT"
 expect_absent   "…never NOTIFY on a duration the parser refused" "decision=NOTIFY" "$OUT"
 
-# the ack closes a row for the poker too
-#
-# Three consequences: a roster of acked rows DISARMs, an acked row is not re-notified on any
-# tick, and the OPEN count carries no row a human has closed. Every fixture below acks through the real
-# `ack` verb, so what is under test is the poker reading `acked=` off the verdict line — not
-# this suite's idea of a ledger.
+# Every fixture acks through the real `ack` verb: the poker reads `acked=` off the verdict line.
 
-# --- every row UNMET-but-ACKED -> DISARM ---
-# An acked row is never MET and never WAIVED, and its artifact — accounted for by a human
-# rather than written to disk — will never appear. DISARM requires OPEN=0, so the ack is the
-# ordinary path an orchestrator uses to close a row that produced no artifact.
 R3AK="$(make_repo s3-all-acked)"; new_roster "$R3AK"; bound_ago "$R3AK"; delivered_plan "$R3AK"
 add_row "$R3AK" name=acked-1 deliverable="$R3AK/absent-1.md" duration="1 minute" \
   launched_at="$(iso_ago 600)"
@@ -262,9 +187,7 @@ expect_contains "…total still counts them (they are on the roster, they are ju
   "total=3" "$OUT"
 expect_absent   "…never NOTIFY on rows a human already closed" "decision=NOTIFY" "$OUT"
 
-# --- an ACKED row past its duration -> no notification (the wolf-cry) ---
-# The sandbox label deliberately does NOT contain the row name: the DISARM line names
-# name into the output by way of the fixture rather than by way of a notification.
+# The sandbox label does not contain the row name, so the name in the output comes from the fixture.
 R3AN="$(make_repo s3-ack-past-due)"; new_roster "$R3AN"; bound_ago "$R3AN"; delivered_plan "$R3AN"
 add_row "$R3AN" name=acked-overdue deliverable="$R3AN/absent-acked-overdue.md" \
   duration="1 minute" launched_at="$(iso_ago 100000)"
@@ -275,9 +198,7 @@ expect_absent "…never NOTIFY" "decision=NOTIFY" "$OUT"
 expect_absent "…and never names the acked row" "acked-overdue" "$OUT"
 expect_contains "…the roster having nothing else open, it DISARMs" "decision=DISARM" "$OUT"
 
-# --- paired positive: the SAME row, unacked, still NOTIFYs ---
-# The discriminator for the case above: identical fixture, no ack. Without this the acked
-# case could pass because the fixture never notified in the first place.
+# Same row, unacked: without it the acked case could pass because the fixture never notified.
 R3AP="$(make_repo s3-acked-pair)"; new_roster "$R3AP"
 add_row "$R3AP" name=acked-overdue deliverable="$R3AP/absent-acked-overdue.md" \
   duration="1 minute" launched_at="$(iso_ago 100000)"
@@ -285,7 +206,6 @@ poke "$R3AP" tick
 expect_eq "the IDENTICAL row with no ack still signals NOTIFY (exit 0)" "0" "$RC"
 expect_contains "…naming it" "rows=acked-overdue" "$OUT"
 
-# --- mixed roster: only UNACKED rows are counted open, and only they can notify ---
 R3AM="$(make_repo s3-acked-mixed)"; new_roster "$R3AM"
 add_row "$R3AM" name=closed-by-ack deliverable="$R3AM/absent-closed.md" \
   duration="1 minute" launched_at="$(iso_ago 100000)"
@@ -302,18 +222,8 @@ expect_absent   "…and the acked overdue row raises nothing" "decision=NOTIFY" 
 
 section "Section 4: refusals propagate from the sweeper's one read"
 
-#
-# THE CLAIM, ASSERTED. This section built its fixture,
-# ran a tick and asserted nothing — the framework's section floor is what surfaced
-# it. What it means to say is the exit table's line 2 at the top of
-# hooks/session-poker.sh: a refusal PROPAGATED from the sweeper's one read is the
-# tick's own refusal, exit 2, quoting the sweeper.
-#
-# THE FIXTURE REACHES THE SWEEPER READ. `rm -rf .bionic/tmp` removes the engagement marker
-# `make_repo` plants along with the roster, and without it the tick exits at the engagement
-# switch with `NOT-ENGAGED … nothing decided` and rc 0. The marker is re-planted AFTER
-# the symlink goes in — through it, which is what a repo whose state directory is
-# a link actually looks like — so the tick is engaged and reaches the read.
+# A refusal propagated from the sweeper's one read is the tick's own refusal, exit 2 (the exit table's line 2).
+# `rm -rf .bionic/tmp` removes the engagement marker, so it is re-planted through the symlink to reach the read.
 R4="$(make_repo s4)"; new_roster "$R4"
 rm -rf "$R4/.bionic/tmp"
 mkdir -p "$TMPROOT/elsewhere-s4"
@@ -330,9 +240,7 @@ expect_contains "…naming the state directory as the symbolic link it is" \
 expect_absent "…and decides nothing: no DISARM, NOTIFY or QUIET verdict is printed" \
   "poker: QUIET" "$OUT"
 
-# THE PAIRED POSITIVE, same builder and same drive with the link taken out: the
-# tick decides. Every row above is about a refusal, and a refusal assertion over a
-# drive that could never have decided anything is not a propagation test.
+# Paired positive: the same builder with the link taken out, and the tick decides.
 R4OK="$(make_repo s4ok)"; new_roster "$R4OK"
 poke "$R4OK" tick
 expect_status "the control: the same tick over a REAL state directory decides (exit 0)" \
@@ -341,14 +249,8 @@ expect_absent "…and refuses nothing" "REFUSED" "$OUT"
 expect_regex "…printing a verdict of its own" 'poker: (DISARM|QUIET|NOTIFY)' "$OUT"
 
 section "Section 5: the pinned root — a worktree cwd answers for the MAIN repository (6-axis A-1)"
-#
-# From a worktree cwd, `git rev-parse --show-toplevel` answers the WORKTREE root, not the
-# repository resolve_project_root maps onto (dispatch-preflight.sh's own convention). A
-# roster written at the main root then
-# reads as an empty roster from inside the worktree, and DISARM is terminal by doctrine
-# (skills/canonical-sdlc/SKILL.md §Dispatch: "DISARM also ends the heartbeat") — one tick
-# taken from a worktree cwd would end supervision for the rest of the session while real
-# work is still open.
+# From a worktree cwd `git rev-parse --show-toplevel` answers the worktree root, so a roster at the main root reads as
+# empty and DISARM (terminal) would end supervision.
 
 R5="$(make_repo s5-worktree)"
 ( cd "$R5" && git config user.email t@example.com && git config user.name T \
@@ -358,8 +260,7 @@ add_row "$R5" name=live-worker deliverable="$R5/absent-worker.md" \
   duration="1 minute" launched_at="$(iso_ago 120)"
 
 R5WT="$TMPROOT/s5-worktree-wt"
-# A REAL `git worktree add` (never a mocked path) — built from the repo root, since
-# `git worktree add` resolves relative paths against pwd (.claude/rules/git-worktree-docs.md).
+# A real `git worktree add`, built from the repo root (relative paths resolve against pwd).
 ( cd "$R5" && git worktree add -q -b s5-r3-wt "$R5WT" ) >/dev/null 2>&1
 
 poke "$R5" tick
@@ -376,8 +277,7 @@ expect_absent "…never quietly DISARMs because the worktree cwd resolved the wr
 
 ( cd "$R5" && git worktree remove --force "$R5WT" ) >/dev/null 2>&1
 
-# `interval` shares the same resolver (session-poker.sh:152) — a config override that lives
-# at the main repo root must be honoured from the worktree cwd too.
+# `interval` shares the resolver: a config override at the main root holds from the worktree cwd.
 mkdir -p "$R5/.bionic"
 printf 'poker-interval: 7m\n' > "$R5/.bionic/config.yaml"
 ( cd "$R5" && git worktree add -q -b s5-r3-wt2 "$R5WT" ) >/dev/null 2>&1
@@ -386,17 +286,13 @@ expect_eq "…and the interval knob reads the main repo's override from the work
   "420" "$OUT"
 ( cd "$R5" && git worktree remove --force "$R5WT" ) >/dev/null 2>&1
 
-# the "no roster" vs "empty roster" distinction
 R5B="$(make_repo s5-no-roster)"
-# No new_roster call: the state directory exists but the roster FILE itself does not — the
-# absent-file case, deliberately distinct from the header-only roster Section 3's "empty
-# roster" case plants.
+# No new_roster call: the roster FILE is absent, distinct from Section 3's header-only roster.
 poke "$R5B" tick
 expect_eq "an ABSENT roster on an engaged session is QUIET, nothing dispatched yet (exit 0)" "0" "$RC"
 expect_contains "…and never DISARMs over a roster it never found" "decision=QUIET" "$OUT"
 
-# THE NESTED TOPOLOGY: a git repo inside a plain workspace that holds the `.bionic` tree. The walk
-# passes the repo and chooses the workspace, where the session engaged, so the tick reads that root.
+# A git repo inside a plain workspace that holds the `.bionic` tree: the walk passes the repo and chooses the workspace.
 R5C="$TMPROOT/s5-candidates"
 mkdir -p "$R5C/.bionic/tmp"
 engage "$R5C"
@@ -422,17 +318,12 @@ else
   ok "…and writes nothing: a session-keyed file needs a session key"
 fi
 
-# HOISTED to tests/session-poker.prelude.sh: fake_config_dir — Sections 41 and 43–45 build config dirs with it.
 
 section "Section 7: window — the roster's own birth, read by the Patrol library"
-#
-# lib/patrol.sh `patrol_window <repo> <sid>` dates THIS roster's own record of the session for doctor's counters: the
-# roster's creation instant, else nothing. BIRTH, NEVER MTIME: the
-# roster is append-only, so an mtime a day ahead must not move the answer. The mtime is advanced, never backdated: on
-# APFS `touch -t` to an instant before a file's birth lowers `st_birthtime` with it, so a backdating probe would move
-# the very quantity it holds still. The expected instant is recomputed here, never read through the code under test.
+# patrol_window dates the roster's creation instant (birth, never mtime: the roster is append-only). The mtime is
+# advanced, never backdated: on APFS `touch -t` before birth lowers st_birthtime.
 s7_win() { bash -c '. "$1"; patrol_window "$2" "$3"' _ "$(dirname "$POKER")/../payload/scripts/lib/patrol.sh" "$@" 2>/dev/null; }
-s7_birth_iso() {  # <path> -> UTC ISO-8601 of the filesystem's own creation instant
+s7_birth_iso() {
   local b
   b="$(stat -f %B "$1" 2>/dev/null || stat -c %W "$1" 2>/dev/null)"
   case "${b:-0}" in ''|*[!0-9]*|0) return 1 ;; esac

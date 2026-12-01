@@ -1,84 +1,49 @@
-# tests/session-poker.prelude.sh — THE HALF OF THE SESSION-POKER SUITE EVERY SHARD SHARES
-#
-# Sourced by tests/session-poker.test.sh, -2, -3 and -4, after tests/lib/assert.sh, the four
-# fixture libraries and the POKER seam. It is not a suite: the runner launches `*.test.sh`
-# only. It sits beside the shards rather than under tests/lib/ so that tests/lib/impact.sh
-# answers an edit to it with these four suites, through their `source` lines, and not with
-# the full run every tests/lib file owes.
-#
-# WHAT IT HOLDS. The sandbox and the machine pins, the fixture builders every section uses,
-# and each helper or constant a section defined that a section in a LATER shard calls. A
-# hoisted block is marked with the section it came from, and that section keeps a one-line
-# pointer where it stood.
-#
-# WHAT IT NEVER HOLDS. A fixture: a repository one section builds and a later one reads is
-# not a helper, so those sections share a shard instead. And a path the impact map must see:
-# the map reads a suite's own lines and does not follow this file, so POKER, S46_LIB and
-# S31_STOP_HOOK are assigned by each shard that needs them, before this file is sourced.
+# tests/session-poker.prelude.sh — the half of the session-poker suite every shard shares, sourced by
+# session-poker.test.sh, -2, -3 and -4. Not a suite: it sits beside the shards so tests/lib/impact.sh answers an edit
+# to it with these four suites through their `source` lines.
+# It holds the sandbox, the machine pins, the fixture builders and each helper a later shard calls; never a repository
+# one section builds and a later one reads, and never a path the impact map must see (POKER, S46_LIB and S31_STOP_HOOK
+# are assigned by each shard before this file is sourced).
 
-# A helper is found beside this file, wherever the suite that sources it stands (a suite's own script may run from a
-# folder of its own and source this file by its path); one that does not load stops the suite.
+# Helpers are found beside this file wherever the suite stands; one that does not load stops the suite.
 SP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=/dev/null
 declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$SP_HERE/lib/seal-fixture.sh" ] && . "$SP_HERE/lib/seal-fixture.sh"; } \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/seal-fixture.sh" >&2; exit 1; }
-# The refusal on the channel it rides (tests/lib/duty-read.sh): block, duty, or nothing for a turn that ends.
 [ -r "$SP_HERE/lib/duty-read.sh" ] && . "$SP_HERE/lib/duty-read.sh" \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/duty-read.sh" >&2; exit 1; }
 [ -r "$SP_HERE/lib/maker-stop.sh" ] && . "$SP_HERE/lib/maker-stop.sh" \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/maker-stop.sh" >&2; exit 1; }
-# sp_at15, the rewrite of a page at 14 as a run at 15 holds it, is the plan fixture's.
 [ -r "$SP_HERE/lib/plan-fixture.sh" ] && . "$SP_HERE/lib/plan-fixture.sh" \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/plan-fixture.sh" >&2; exit 1; }
-# Under TMPDIR by name: macOS's bare `mktemp -d` ignores TMPDIR, and a run given a temp folder of its own must find
-# every world this file builds inside it, and anything a world leaves behind there too.
+# Under TMPDIR by name: macOS's bare `mktemp -d` ignores TMPDIR.
 TMPROOT="$(sp_t="${TMPDIR:-/tmp}"; mktemp -d "${sp_t%/}/sp.XXXXXX")" && [ -n "$TMPROOT" ] && [ -d "$TMPROOT" ] \
   || { echo "session-poker.prelude.sh: no temporary folder under ${TMPDIR:-/tmp}" >&2; exit 1; }
 
-# THE LOADER'S REGISTRY LANE, POINTED AT NOTHING. The poker finds its
-# library through the shared loader idiom, whose candidates (2) and (3) read the CLI's
-# plugin registry under `$BIONIC_PLUGINS_DIR` (default `$HOME/.claude/plugins`). Every
-# invocation in this suite runs the shipped file, whose sibling `scripts/lib` answers at
-# candidate (1) — so a run that ever reached the registry would be a run that failed to
-# find the library beside the script, and pointing the knob at an empty directory turns
-# that into a visible failure instead of a silent read of this machine's real install.
+# The loader's registry lane points at nothing: a run that reached the registry failed to find the library beside the
+# script, and an empty directory makes that visible instead of reading this machine's install.
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
 mkdir -p "$BIONIC_PLUGINS_DIR"
 
-# THE MACHINE IS FIXTURE DATA HERE, WITHOUT EXCEPTION. The tick samples the pressure ring and
-# takes its fill width from `pressure_level`, so the machine decides how many tasks a FILL names. Left
-# unpinned, this suite would read THIS machine — and a suite that happens to run while the
-# fleet is busy would see a critical band, a quartered rung and a FILL of one where the case
-# asked for two. Every one of these is a seam lib/resources.sh already owns
-# (`BIONIC_PROBE_*`, resources.sh:154 and :242/:279) plus the ring path; pinning
-# them here is the same discipline §11's preamble already declares for free_mb and load.
-#
-# THE RING GOES UNDER $TMPROOT, so nothing in this file can read or write the machine-scoped
-# ring at ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/pressure.ring. Cases that need a
-# particular BAND override the two percentages and take a ring of their own (`poke_rung`).
+# The machine is fixture data: the tick takes its fill width from `pressure_level`, so unpinned, a busy fleet would
+# change a FILL. The pins are lib/resources.sh's BIONIC_PROBE_* seams plus a ring path under $TMPROOT. Cases that need
+# a band override the two percentages and take a ring of their own (`poke_rung`).
 export BIONIC_PRESSURE_RING="$TMPROOT/pressure.ring"
 export BIONIC_PROBE_FREE_MB=8192
 export BIONIC_PROBE_LOAD_1M=1.0
 export BIONIC_PROBE_FREE_PCT=60
 export BIONIC_PROBE_SWAP_PCT=0
-# THE GATE IS FIXTURE DATA TOO. The tick sizes its fill at the gate, which
-# reads the machine through the readers' pins and its store at BIONIC_GATE_DIR: 8 cores, 30%
-# used, a load of 1.0 over the last minute and the last five, and one run on record that takes
-# 0.1 core — room for every row a fixture here offers. §11 plants its own per case.
+# The gate is fixture data too: 8 cores, 30% used, load 1.0, one run on record at 0.1 core. §11 plants its own per case.
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 SP_GATE_DIR="$TMPROOT/gate"
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
 mkdir -p "$SP_GATE_DIR/requests" "$SP_GATE_DIR/cost"
 printf '5:0.1:30:1000\n' > "$SP_GATE_DIR/cost/fixture.test.sh"
-# THE SHARE IS FIXTURE DATA TOO. The gate reads the share from
-# ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share and the default is 92, so a suite that left the dir
-# unset read this machine's file or the default. 80 is the value §11 is written against ("the five-minute
-# load over 6.4 cores" is 8 cores x 0.80) and the one §40 pins for itself. Sections that name their own
-# dir through `fake_config_dir` override this one per call and keep working.
+# The share is fixture data: the gate reads ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share (default 92); 80 is the
+# value §11 is written against (8 cores x 0.80).
 #
-# THE PIN HAS A NAME, BECAUSE SECTIONS LEAVE IT. A section that points CLAUDE_CONFIG_DIR at its own
-# `fake_config_dir` ends by putting it back with `CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"`, never `unset`: an
-# unset hands the read to `$HOME/.claude`, this machine's own share (92). HOME is not pinned.
+# A section that points CLAUDE_CONFIG_DIR at its own `fake_config_dir` restores it with `CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"`,
+# never `unset`, which hands the read to this machine's share.
 SP_CONFIG_DIR="$TMPROOT/config"
 mkdir -p "$SP_CONFIG_DIR/bionic"
 printf '80\n' > "$SP_CONFIG_DIR/bionic/share"
@@ -89,76 +54,53 @@ trap cleanup EXIT
 
 SID="8a41c2e0-9b71-4f3a-8d6e-2c19f7b0e5aa"
 
-# sandbox + fixture builders (mirrors tests/session-sweeper.test.sh)
 
 make_repo() {  # <label> -> repo path, in a session that has ENGAGED bionic
   local r="$TMPROOT/$1"
   mkdir -p "$r/.bionic/tmp"
   ( cd "$r" && git init -q . 2>/dev/null )
-  # No path is answered until git agrees the repository is the one just made: a caller writes its identity and its
-  # commits through it, and a directory inside another repository would hand them to that one.
+# No path is answered until git agrees the repository is the one just made: a directory inside another repository
+# would take the caller's commits.
   [ -d "$r" ] && [ "$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$r" && pwd -P)" ] \
     || maker_stop make_repo "no repository of its own at '$r'"
   engage "$r"
   printf '%s' "$r"
 }
 
-# engagement
-#
-# `tick` and `adopt` decide nothing in a session that never invoked the canonical-sdlc skill. The
-# record of the invocation is `.bionic/tmp/engaged-<sid>.state` under the repo root, and
-# every fixture in this file carries one because every assertion in it is about what the
-# Patrol does inside a run somebody started. Section 11 is the unengaged world.
-#
-# `arm` and `disarm` are deliberately NOT guarded: writing or removing a stamp for a
-# session that asked for one is harmless, and disarm must leave this marker in place —
-# a session that invoked the skill is bionic's for its whole life.
-# ENGAGED AND UNBOUND, whatever was bound before: the session's binding record beside the seal
-# is dropped (tests/lib/bound-marker.sh), or it would be believed over the empty marker.
+# `tick` and `adopt` decide nothing in a session that never engaged, so every fixture carries
+# `.bionic/tmp/engaged-<sid>.state`; `disarm` must leave it in place. The binding record beside the seal is dropped
+# (tests/lib/bound-marker.sh), or it would be believed over the empty marker.
 engage()   { mkdir -p "$1/.bionic/tmp" && { ! declare -F bound_marker_unrecord >/dev/null || bound_marker_unrecord "$1" "$SID"; } && : > "$1/.bionic/tmp/engaged-$SID.state"; }
 unengage() { rm -f "$1/.bionic/tmp/engaged-$SID.state"; }
 
 roster_of() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "${2:-$SID}"; }
 
-iso_ago() {  # <seconds ago> -> UTC ISO-8601, the launched_at shape
+iso_ago() {
   date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
     || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
 }
 
-backdate() {  # <file> <seconds ago> — sets mtime, the progress-staleness input
+backdate() {
   local ts
   ts="$(date -v-"$2"S +%Y%m%d%H%M.%S 2>/dev/null || date -d "-$2 seconds" +%Y%m%d%H%M.%S)"
   touch -t "$ts" "$1"
 }
 
-new_roster() {  # <repo>
+new_roster() {
   roster_header > "$(roster_of "$1")"
 }
 
-# Subset of tests/session-sweeper.test.sh's mkrow — the fields the poker actually reads
-# (name, launched_at, deliverable, duration, progress, claims, cadence, waiver), same
-# schema shape and field order as the roster writer in hooks/dispatch-preflight.sh.
-mkrow() {  # <key=value>...
+mkrow() {
   local status=confirmed session="$SID" name=agent agent_id=a000 launched_at=""
   local deliverable="" duration="" progress="" claims="" cadence="" waiver=""
   local subagent_type=implementor
   local tool_use_id=toolu_x source=declared kv
-  # THE ATTRIBUTION FIELD IS OPT-IN HERE, and that is the point. hooks/dispatch-preflight.sh
-  # appends `plan=` to every row it writes, but a roster written before it did carries none,
-  # and `adopt`'s partition has to answer for those too. A fixture that always emitted the
-  # field could not describe such a roster, so `plan=` is written only when a case asks for it.
+# `plan=`, the instrument fields, the done marker and the landing keys are opt-in: a roster written before a writer
+# added a key carries none, `adopt` must answer for it, and key absent differs from key present and empty.
   local plan="" plan_set=no
-  # THE THREE INSTRUMENT FIELDS ARE OPT-IN for the same reason `plan=` is:
-  # every roster written before the suite-allowance wall carries none of them, and
-  # `adopt` has to answer for those files too. A fixture that always emitted them could not
-  # describe a pre-wall roster, and the third state — key absent, as opposed to key present
-  # and empty — is the one the writer-side budget guard partitions on.
   local files="" sallow="" ssrc="" instrument_set=no
   local rexec="" rexec_set=no
-  # THE DONE MARKER IS OPT-IN too: a row that names none carries no key.
   local dmark="" dmark_set=no
-  # THE LANDING KEYS ARE OPT-IN too: a row the dispatch wall wrote under 1.13.0 carries them, one
-  # that names none does not, and `adopt` has to carry exactly the ones present.
   local -a landing=()
   for kv in "$@"; do
     case "$kv" in
@@ -185,11 +127,7 @@ mkrow() {  # <key=value>...
     esac
   done
   [ -n "$launched_at" ] || launched_at="$(iso_ago 60)"
-  # THE ROW ITSELF COMES FROM `roster_row`, through tests/lib/roster-row.sh.
-  # What stays here is this file's own house defaults — `model=opus`, `tool_use_id=toolu_x`,
-  # a launch time sixty seconds ago — and the `plan=` opt-in above, which is the one thing
-  # the production writer cannot express: no writer emits a row without that field, and a
-  # roster without it is exactly what these cases are about.
+# The row itself comes from `roster_row` (tests/lib/roster-row.sh); only this file's defaults and the `plan=` opt-in stay.
   local emit=roster_row_fixture
   [ "$plan_set" = yes ] || emit=roster_row_no_plan
   local -a instrument
@@ -207,72 +145,50 @@ mkrow() {  # <key=value>...
     "tool_use_id=$tool_use_id" "plan=$plan" ${landing[@]+"${landing[@]}"}
 }
 
-add_row() {  # <repo> <key=value>...
+add_row() {
   local repo="$1"; shift
   mkrow "$@" >> "$(roster_of "$repo")"
 }
 
-# THE AGENT SAID SO. MET is a landed deliverable AND a completion
-# signal after the launch, and a fixture whose session transcript holds a panel but no report
-# from the agent reads UNMET without one. A row meant to read MET gets its Done marker, written
-# now, beside the deliverable: the row says nothing else, and nothing in the transcript moves.
+# MET needs a completion signal after the launch: a row meant to read MET gets a Done marker, written now beside the deliverable.
 said() {  # <dir> <name> -> the `done=<path>` argument, the marker written
   : > "$1/$2.done"
   printf 'done=%s/%s.done' "$1" "$2"
 }
 
-# THE ACK IS PLANTED THROUGH THE REAL VERB, never by hand-writing a ledger line. `acked=`
-# reaches the poker on the verdict line (hooks/session-sweeper.sh:715), and the only writer
-# of the ledger that line is computed from is `ack` itself — a fabricated ledger would pin
-# this suite to a private idea of the ledger's shape rather than to the one the sweeper
-# actually keeps. The sweeper is resolved exactly as the poker resolves it, as a sibling of
-# the script under test, so a mutated poker copy still acks through the shipped sweeper.
+# The ack is planted through the real verb, never a hand-written ledger line. The sweeper is resolved as a sibling of
+# the script under test, so a mutated poker copy still acks through the shipped one.
 SWEEPER_FOR_ACK="$(cd "$(dirname "$POKER")" && pwd)/session-sweeper.sh"
-ack_rows() {  # <repo> <name>...
+ack_rows() {
   local repo="$1"; shift
   ( cd "$repo" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER_FOR_ACK" ack "$@" ) \
     >/dev/null 2>&1
 }
 
-# plan fixtures: the run-state read the tick takes
-#
-# WHY EVERY DISARM FIXTURE BELOW HAS A PLAN. `open == 0` is also what a live wave looks like
-# between two batches, so DISARM needs the RUN to say it is delivered: its step 9 event
-# carrying `delivered=`, read from the run's log. A fixture that writes no plan is therefore
-# a fixture that cannot DISARM.
-#
-# The shorthand every DISARM fixture uses: a run at 15 that reached Step 9 and recorded a
-# delivery in its log.
-delivered_plan() {  # <repo>
+# DISARM needs the run to say it is delivered (its step 9 event carrying `delivered=`): `open == 0` is also a live wave
+# between two batches.
+delivered_plan() {
   local p; p="$(sp_plan_at_step "$1" 9)"
   printf 'run/v1|ev=step|n=9|delivered=bionic 9.9.9; report: record/fixture/close-out.md|at=2026-10-04T00:30:00Z\n' >> "$(plan_fixture_log "$p")" || return
   seal_fixture "$p" "$(plan_fixture_log "$p")"
 }
 
-# the session binding
 marker_of() { printf '%s/.bionic/tmp/engaged-%s.state' "$1" "${2:-$SID}"; }
 
-# THE BOUND FIXTURE, in hooks/engage.sh's exact two-line shape — the same posture
-# tests/canonical-sdlc-evidence-gate.test.sh §35 takes. Written directly rather than through
-# `poker bind` so that §17 and §18 describe a session that arrived already bound (the
-# ordinary case: engagement bound it, or the governing skill did) and do not depend on the
-# verb §16 is testing.
-bind_marker() {  # <repo> <plan path|none> [sid]
+# The bound fixture, in hooks/engage.sh's two-line shape, written directly so §17 and §18 describe a session that
+# arrived already bound.
+bind_marker() {
   bound_marker "$1" "${3:-$SID}" "$2"
 }
 
 
-# THE TICK DIGEST. A tick over the same facts as the last one prints one
-# `unchanged` line, so a case that ticks the SAME world twice to read the second tick's full
-# output — a doctored copy, a second cwd, a third reading of one pressure — forgets the digest
-# first. Forgetting it is what an `arm` does to the next tick.
+# A tick over the same facts as the last prints one `unchanged` line; `arm` forgets that digest.
 digest_of() { printf '%s/.bionic/tmp/tick-digest-%s.state' "$1" "${2:-$SID}"; }
 forget_digest() { rm -f "$(digest_of "$1")"; }
 
-# THE RECORD THAT DATES A DELIVERY (`run_dated_by`, hooks/session-poker.sh): the binding beside the
-# seal, else the engaged file. A DISARM fixture describes a session bound before its run delivered,
-# so it is dated back, as `backdate` sets staleness. Nothing here sleeps.
-bound_ago() {  # <repo> [seconds ago, default 3600]
+# A DISARM fixture describes a session bound before its run delivered, so the record that dates the delivery
+# (`run_dated_by`) is backdated; nothing sleeps.
+bound_ago() {
   local f
   for f in "$(marker_of "$1")" "$(bash -c '. "$1/run.sh" && . "$1/seal.sh" && seal_binding_warm "$2" && _seal_binding_place "$2" "$3" && printf %s "$_SB_FILE"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" "$SID" 2>/dev/null)"; do
     [ -f "$f" ] && backdate "$f" "${2:-3600}"
@@ -280,15 +196,10 @@ bound_ago() {  # <repo> [seconds ago, default 3600]
   return 0
 }
 
-# running the poker (same watchdog shape as tests/session-sweeper.test.sh)
 
 POKE_BOUND=20
-# A TICK RUNS ON A SESSION'S OWN RUN. An UNBOUND session
-# gets the advisory and no run, so a fixture that engages with an empty marker and then asks
-# the tick about the plan beside it would be asking an unbound session about someone else's
-# run. `poke_bind` binds the empty marker to the library's open run for the drive, as
-# cross-gate-agreement's `cg_eg_bind` does for the gate; a case that WANTS the unbound
-# session sets POKE_UNBOUND=1 (§18c).
+# An unbound session gets the advisory and no run: `poke_bind` binds the empty marker to the root's open run for the
+# drive; POKE_UNBOUND=1 keeps it unbound (§18c).
 poke_bind() {  # <repo> -> binds an empty engaged marker to the root's open run, if there is one
   local m p; m="$(marker_of "$1")"
   [ -f "$m" ] && [ ! -L "$m" ] && [ ! -s "$m" ] || return 0
@@ -315,12 +226,10 @@ poke() {  # <repo> <args...> -> sets OUT, RC; POKE_BASH names the interpreter (d
   fi
   OUT="$(cat "$TMPROOT/poke.out")"
 }
-# said_as <shape> <repo> <words>... -> this session's transcript under SAID_CFG, at the repository's own project name,
-# gains each of <words> as a prompt in the shape of tests/fixtures/transcript-move/<shape>.jsonl (`typed`: the person
-# typed it; `sdk`: a program sent it), and the session's load record stands under the repository: the two witnesses
-# lib/said.sh asks before it reads a word. Appended, so words given earlier stay. SAID_CFG is a config of its own, so a
-# tick elsewhere in the suite, which takes the first transcript of this session it finds under the config, never reads
-# it: a verb that holds words runs as `CLAUDE_CONFIG_DIR="$SAID_CFG" poke …`.
+# said_as <shape> <repo> <words>... appends each word as a prompt to the session transcript under SAID_CFG, in the
+# shape of tests/fixtures/transcript-move/<shape>.jsonl (`typed` or `sdk`), and stands the load record lib/said.sh asks.
+# SAID_CFG is a config of its own so other ticks never read it: run a verb that holds words as
+# `CLAUDE_CONFIG_DIR="$SAID_CFG" poke …`.
 SAID_CFG="$TMPROOT/said-cfg"
 said_as() {
   local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" d t
@@ -331,8 +240,7 @@ said_as() {
 }
 
 # ta_add <repo> <id> <step> <kind> <task> <agent> <deps> <size> <serves> <Files> [<reads>] [--born <b>] [--questions <q>]
-#   -> OUT, RC: the orchestrator's edit of the row, by the header, then the plan kept for s42_unchanged, then task-add of it;
-#   TA_PASTE=1 pastes the lines a short row's refusal prints, as the orchestrator does, and runs the verb again.
+#   -> OUT, RC; TA_PASTE=1 pastes the lines a short row's refusal prints and runs the verb again.
 ta_add() {
   local repo="$1" b="" q="" p t; shift
   while [ $# -ge 2 ]; do case "${*: -2:1}" in --born) b="${*: -1}" ;; --questions) q="${*: -1}" ;; *) break ;; esac; set -- "${@:1:$(($# - 2))}"; done
@@ -342,8 +250,7 @@ ta_add() {
     BEGIN { split("id step kind task agent deps size serves files reads", k, " "); split(ENVIRON["TA_V"], v, "\t"); for (i in k) val[k[i]] = v[i]; val["status"] = "pending" }
     /^## / { t = ($0 ~ /^## [Tt]asks/) } t && /^\| *id *\|/ { n = split($0, h, "|"); r = "|"
       for (c = 2; c < n; c++) { x = tolower(h[c]); gsub(/^ +| +$/, "", x); r = r " " (val[x] == "" ? "—" : val[x]) " |" }; print r; exit }' "$p")"
-  # A record or own birth gets its section's cause line, as task-add asks.
-  case "$b" in own|*'#'*) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · removed by: the fix" '
+  case "$b" in regression:*) ;; *) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · removed by: the fix" '
     { print } /^## / && $2 == id && !d { print ""; print c; d = 1 } END { if (!d) printf "\n## %s — %s\n\n%s\n", id, t, c }' "$p" > "$p.c" && mv "$p.c" "$p" ;; esac
   cp "$p" "$TMPROOT/s42-before"; poke "$repo" task-add "$1" ${b:+--born "$b"}
   [ "${TA_PASTE:-}$RC" = 11 ] && [ "${OUT/ is short /}" != "$OUT" ] && { ta_put "$p" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"; poke "$repo" task-add "$1" ${b:+--born "$b"}; }; :
@@ -354,37 +261,21 @@ ta_put() {  # <plan> <Tasks lines> -> each line written over the row of its id, 
     END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) for (j = 1; j <= m; j++) if (!(o[j] in put)) print row[o[j]] } }' "$1" > "$1.ta" && mv "$1.ta" "$1"
 }
 
-# ── hoisted from Section 6: fake_config_dir — Sections 41 and 43–45 build config dirs with it. ──
-# `fake_config_dir`: Section 8 builds a predecessor's
-# subagent transcript under it, and `adopt` resolves the observe address through
-# CLAUDE_CONFIG_DIR — so without it that section would read the real ~/.claude.
+# `adopt` resolves the observe address through CLAUDE_CONFIG_DIR, so Section 8 builds its transcript under a fake one.
 fake_config_dir() {  # <label> -> a CLAUDE_CONFIG_DIR with a projects/ tree
   local c="$TMPROOT/$1-config"
   mkdir -p "$c/projects/-fixture-project"
   printf '%s' "$c"
 }
 
-# ── hoisted from Section 11: wave_plan_at, SP_TASKS_HEADER, SP_APPROVED_LINE, plant_answer, poke_pressure, RUNG_N, poke_rung — every later shard plants plans and answers and ticks under a pinned pressure with them. ──
-# A plan carrying BOTH halves the scheduler reads: the frontmatter `parallel-budget:` line
-# and the machine-readable task table. Written as one builder because a fixture that
-# carried only one of them would be testing a plan shape the wave never produces.
-#
-# The budget line's shape is byte-identical to what Step 0 writes and to what
-# hooks/dispatch-preflight.sh's budget arm reads (L-RESOURCES/2): one string, four fields.
-#
-# AT A PATH THE CALLER NAMES, and echoing that path back. Section 18 needs
-# TWO budgeted plans in one root — one bound, one not — which a fixed filename cannot
-# describe.
-# THE ONE `## Tasks` HEADER EVERY FIXTURE PLAN IN THIS SUITE CARRIES. The tick
-# reads the table through payload/scripts/lib/units.sh, which keys every column off
-# this header row by NAME — so a fixture that named fewer columns would be testing a
-# schema no plan ships. The `step` cell is the one that matters to FILL: `units_ready`
-# answers for ONE step, and these fixtures sit at `current: 4`.
+# A plan carrying both halves the scheduler reads: the frontmatter `parallel-budget:` line (byte-identical to Step 0's)
+# and the task table, at a path the caller names and echoes back.
+# The one `## Tasks` header every fixture plan carries: units.sh keys columns off it by name, and `units_ready`
+# answers for one step (fixtures sit at `current: 4`).
 SP_TASKS_HEADER='| id | step | kind | task | agent | deps | size | serves | Files | status |
 |---|---|---|---|---|---|---|---|---|---|
 '
-# THE APPROVAL A LIVE FIXTURE CARRIES. The ready set keys on the plan's
-# `approved-by:` line, not on `current: >= 4`, so a fixture that means "past Step 3" writes it.
+# The ready set keys on the plan's `approved-by:` line, not on `current:`.
 SP_APPROVED_LINE='approved-by: fixture 2026-10-04T00:00Z "approved"'
 
 wave_plan_at() {  # <repo> <path under <docs-root>/plans> <budget or "-"> <table row>... -> the path
@@ -407,15 +298,9 @@ wave_plan_at() {  # <repo> <path under <docs-root>/plans> <budget or "-"> <table
   printf '%s' "$f"
 }
 
-# The poker under an injected pressure reading. The two knobs are exported for exactly one
-# invocation and unset afterwards, so no case can leak a reading into the next.
-# the live answer, planted where `session_transcript` looks for it
-#
-# Any project directory of CLAUDE_CONFIG_DIR, file `<session-id>.jsonl`. Section 19 owns the
-# NARRATIVE; Section 12's stand-down cases need the same primitive, and a second copy of it
-# there would be two ideas of what a ListAgents answer looks like. The BODY is always composed by
-# tests/lib/live-answer.sh out of the committed corpus, never hand-typed, so separators and
-# ref suffixes are the harness's rather than this suite's guess about them.
+# The pressure knobs are exported for one invocation and unset after.
+# plant_answer: any project directory of CLAUDE_CONFIG_DIR, file `<session-id>.jsonl`; the body is composed by
+# tests/lib/live-answer.sh from the committed corpus, never hand-typed.
 plant_answer() {  # <transcript file> <state: fresh|stale|none> <name[:status]>...
   local tr="$1" state="$2"; shift 2
   local body
@@ -439,14 +324,13 @@ plant_answer() {  # <transcript file> <state: fresh|stale|none> <name[:status]>.
   return 0
 }
 
-poke_pressure() {  # <repo> <free_mb> <load_1m> <args...>
+poke_pressure() {
   local repo="$1" free="$2" load="$3"; shift 3
   BIONIC_PROBE_FREE_MB="$free" BIONIC_PROBE_LOAD_1M="$load" poke "$repo" "$@"
 }
 
-# sp_fact <plan> <line> -> a proof or waiver line in the shape lib/proof.sh's proof_line and proof_waiver_line print
-#   appended to the run's log as the event the verbs write for it (`proof` with the line's fields, `waiver` with by= and
-#   said=), its instant the line's own. A log's order is its age.
+# sp_fact <plan> <line> appends a proof or waiver line (as proof_line / proof_waiver_line print) to the run's log as the
+# event the verbs write for it, its instant the line's own.
 sp_fact() {
   local l="$2" log; log="$(plan_fixture_log "$1")"; mkdir -p "${log%/*}" || return 1
   case "$l" in
@@ -458,8 +342,6 @@ sp_fact() {
   seal_fixture "$1" "$log"
 }
 
-# ── hoisted from Section 12: sp_plan_at_step — Sections 37–40, 50, 55 and 67 write plans with it. ──
-# sp_at15 rewrites each page as a run at 15 holds it.
 sp_plan_at_step() {  # <repo> <current> <row>... -> the plan path
   local repo="$1" current="$2"; shift 2
   local f="$repo/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" row
@@ -478,19 +360,16 @@ sp_plan_at_step() {  # <repo> <current> <row>... -> the plan path
   printf '%s' "$f"
 }
 
-# ── hoisted from Section 19: s20_ack — session-poker-4 plants acks with it. ──
-s20_ack() {  # <repo> <name> <at> — the sweeper ledger's ack line, in its writer's shape
+s20_ack() {
   local le; le="$1/.bionic/tmp/sweeper-${SID}.state"
   [ -f "$le" ] || printf '# bionic session sweeper ledger — schema sweeper-ledger/v1 — machine-local, safe to delete\n' > "$le"
   printf 'sweeper-ledger/v1|event=ack|at=%s|epoch=0|pid=1|session=%s|name=%s|by=patrol|reason=landed\n' \
     "$3" "$SID" "$2" >> "$le"
 }
 
-# ── hoisted from Section 26: ack_ledger_of — the release approval prelude reads the ack ledger with it. ──
 ack_ledger_of() { printf '%s/.bionic/tmp/sweeper-%s.state' "$1" "${2:-$SID}"; }
 
-# ── hoisted from Section 30: s30_row, s30_last, s30_field — Section 43, AMEND-ROOT, Section 66, Section 67, §SEV and §REPORT-INCL write and read rows with them. ──
-s30_row() {  # <repo> <key=value>... — one live row through the one writer
+s30_row() {
   local repo="$1"; shift
   roster_row_fixture status=identified "session=$SID" name=w1 agent_id=aw1-3000000000000001 \
     "launched_at=$(iso_ago 600)" subagent_type=bionic:implementor source=declared \
@@ -501,8 +380,7 @@ s30_row() {  # <repo> <key=value>... — one live row through the one writer
 s30_last() { grep -F "|name=${2:-w1}|" "$(roster_of "$1")" | tail -1; }
 s30_field() { printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
 
-# ── hoisted from Section 31: s31_transcript, s31_stop, s31_reason, s31_decision — Sections 65 and 67 drive the Stop hook with them (each shard that calls s31_stop names S31_STOP_HOOK itself). ──
-s31_transcript() {  # <repo> <text>... -> the transcript path
+s31_transcript() {
   local repo="$1"; shift
   local tr="$repo/transcript.jsonl"
   : > "$tr"
@@ -527,7 +405,6 @@ S31_D=""
 s31_decision() { duty_channel "$S31_OUT"; }
 s31_reason() { duty_reason "$S31_OUT" "$(duty_path "$S31_D" "$SID")"; }
 
-# ── hoisted from Section 34: s34_plan — Sections 37, 42, 49, 51 and §ROW-LABEL build the gate-admitted plan with it. ──
 s34_plan() {  # <repo> <current> [step-4 block body] -> the plan path; the session is bound to it
   local f; f="$(s34_page "$@")"
   sp_at15 "$f"
@@ -546,7 +423,7 @@ s34_page() {
   branch: wave/01-fixture'
   {
     printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 14\nintent: bugfix\n'
-    printf 'epic: epic-99-fixture\nwave: wave-01-fixture\n'  # the header names the Step-1 documents
+    printf 'epic: epic-99-fixture\nwave: wave-01-fixture\n'
     printf 'rigor: double\nscale: wave\nmulti_agent: true\nuse_worktree: true\nhas_ui: false\n'
     printf 'walk: exempt\ndeploy_target: n/a\n'
     printf 'parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n'
@@ -570,7 +447,6 @@ s34_page() {
   printf '%s' "$f"
 }
 
-# ── hoisted from Section 34: s34_gate — every later shard drives the real commit gate with it. ──
 # S34_GATE <repo> -> rc of the REAL commit gate on a main-root `git commit` in this session.
 s34_gate() {
   local repo="$1" input
@@ -582,17 +458,16 @@ s34_gate() {
   GATE_RC=$?
 }
 
-# ── hoisted from Section 42: s42_plan, s42_snap, s42_unchanged, s42_builds_landed — every later shard builds, snapshots and compares plans with them. ──
 s42_plan() {  # <repo> <current> [step-4 block body] -> the plan path; bound, committed
   local p; p="$(s34_plan "$1" "$2" "${3:-}")"
   ( cd "$1" && git add -f "$p" && git commit -qm plan ) >/dev/null 2>&1
   printf '%s' "$p"
 }
-s42_snap() {  # <repo> <plan> -> commit the plan and keep a byte copy for the cmp rows
+s42_snap() {
   ( cd "$1" && git add -f "$2" && git commit -qm snap ) >/dev/null 2>&1
   cp "$2" "$TMPROOT/s42-before"
 }
-s42_unchanged() {  # <label> <want rc> <plan>
+s42_unchanged() {
   expect_eq "$1 — refused (exit $2)" "$2" "$RC"
   expect_true "$1 — …and the plan is byte-identical (cmp)" cmp -s "$TMPROOT/s42-before" "$3"
 }
@@ -600,7 +475,6 @@ s42_unchanged() {  # <label> <want rc> <plan>
 # is registered only once no build row is pending or active.
 s42_builds_landed() { printf 'run/v1|ev=published|row=T2|at=2026-10-04T00:30:00Z\n' >> "$(plan_fixture_log "$1")" && seal_fixture "$1" "$(plan_fixture_log "$1")"; }
 
-# ── hoisted from Section 47 §WAIT: s47_plan, s47_lines — Section 59, §SEV, §RC-DEFER and §MOVE-PASTED write reads tables and read tick lines with them. ──
 s47_plan() {  # <repo> <writers> <row>... -> the path; a reads table, approved, current: 4
   local repo="$1" writers="$2"; shift 2
   local f="$repo/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" row
@@ -618,51 +492,43 @@ s47_plan() {  # <repo> <writers> <row>... -> the path; a reads table, approved, 
   touch "$f"
   printf '%s' "$f"
 }
-s47_lines() { printf '%s\n' "$OUT" | /usr/bin/grep "^poker: $1 " ; }  # <WAIT|FILL|CHAIN>
+s47_lines() { printf '%s\n' "$OUT" | /usr/bin/grep "^poker: $1 " ; }
 
-# ── hoisted from Section 46 §PROOF-ADD: s46_last, s46_proved — shards 3 and 4 read proof lines with them (each names S46_LIB itself). ──
-s46_last() {  # <plan> <kind> -> proof_last's answer, from the library itself
+s46_last() {
   bash -c '. "$1" && proof_last "$2" "$3"' _ "$S46_LIB" "$1" "$2" 2>/dev/null
 }
-s46_proved() { bash -c '. "$1" && proof_lines "$2"' _ "$S46_LIB" "$1" 2>/dev/null; }  # <plan> -> the run's proofs through the proof library's reader, each in an older plan's line shape
+s46_proved() { bash -c '. "$1" && proof_lines "$2"' _ "$S46_LIB" "$1" 2>/dev/null; }
 
-# ── hoisted from Section 48 §READY-EARLY (review half): s48_row, s48_fill_has — Section 59 reads rows and FILL lines with them. ──
 s48_row() {  # <plan> <id> -> the row's cells, `|`-joined and trimmed: id|…|status|reads
   awk -F'|' -v id="$2" '{ c = $2; gsub(/^[ \t]+|[ \t]+$/, "", c) } c == id {
     o = ""; for (i = 2; i < NF; i++) { v = $i; gsub(/^[ \t]+|[ \t]+$/, "", v); o = o (i > 2 ? "|" : "") v }
     print o; exit }' "$1"
 }
-s48_fill_has() {  # <id> -> yes when the tick's FILL line names it
+s48_fill_has() {
   case " $(s47_lines FILL | sed 's/^poker: FILL //') " in *" $1 "*) printf yes ;; *) printf no ;; esac
 }
 
-# ── hoisted from Section 55 §RECON-PLAN: SRP_ROW1, SRP_ROW2 — Section 67 plants the same two rows. ──
 SRP_ROW1="| T1 | 4 | build | waits on CI | implementor | ext:ci-rp | 15m | REQ-x | a.sh | pending |"
 SRP_ROW2="| T2 | 4 | build | waits on CI too | implementor | ext:ci-rp | 15m | REQ-x | b.sh | pending |"
 
-# ── hoisted from Section 57 §JUDGE §WHOLE §WAIVE: s57_commit — Section 64, Sections 66–68, §SEV, §RC-DEFER and §PASS-KEY commit with it. ──
-s57_commit() {  # <checkout> <path> <message> -> the head after one commit touching <path>
+s57_commit() {
   mkdir -p "$1/$(dirname "$2")"; printf '%s\n' "$3" >> "$1/$2"
   ( cd "$1" && git add -f "$2" && git commit -qm "$3" ) >/dev/null 2>&1
   git -C "$1" rev-parse HEAD
 }
 
-# ── hoisted from Section 59 §RANGE-Q: S59_REL — the hoisted s59w_q names the record directory with it. ──
 S59_REL=".bionic/docs/record/wave-01-fixture"
 
-# ── hoisted from Section 59 §RANGE-Q: s59_world — §60's world, which §LINE-TELL and §REPORT-RTL build, is built on it. ──
-# s59_world <label> <state lines, @A @B @C for the three commits> <rows...> -> R59W, P59W and
-# S59W_A/B/C: §59's repository shape, one plan, the rows given in a reads table.
+# s59_world <label> <state lines, @A @B @C for the three commits> <rows...> -> R59W, P59W, S59W_A/B/C: one plan, the
+# rows in a reads table.
 s59_world() {
   local lab="$1" st="$2"; shift 2
   R59W="$(make_repo "$lab")" || return 1; new_roster "$R59W"; ( cd "$R59W" && git commit -q --allow-empty -m init )
-  # A BASE THE JUDGE CAN HOLD: live:head asks facts_state, which judges only a plan whose base-sha:
-  # is a commit, so the Step-4 block names the init commit, not s42_plan's placeholder.
+# A base the judge can hold: the Step-4 block names the init commit (facts_state judges only a plan whose base-sha is a commit).
   P59W="$(s34_page "$R59W" 4 "  worktree: .worktrees/01-fixture
   base-sha: $(git -C "$R59W" rev-parse --short=8 HEAD)
   branch: wave/01-fixture")"; bound_marker "$R59W" "$SID" "$P59W" >/dev/null 2>&1
-  # EACH LANDING TOUCHES CODE: the judge reads a commit that touches nothing as prose, and a
-  # review row is ready again only past a commit that owes, so A, B and C each change a.sh.
+# Each landing touches code (a.sh): the judge reads a commit that touches nothing as prose.
   ( cd "$R59W" && git worktree add -q -b wave/01-fixture "$R59W/.worktrees/01-fixture" \
     && for c in A B C; do printf '%s\n' "$c" >> "$R59W/.worktrees/01-fixture/a.sh" \
          && git -C "$R59W/.worktrees/01-fixture" add a.sh && git -C "$R59W/.worktrees/01-fixture" commit -q -m "landing $c"; done ) >/dev/null 2>&1
@@ -691,19 +557,16 @@ sp_q_rows() {
     sub(/ +$/, "", $5); $5 = $5 " · questions: " q " " } { print }'
 }
 
-# ── hoisted from Section 59 §RANGE-Q: S59W_T5 — the hoisted s60_world plants the floor row with it. ──
 S59W_T5="| T5 | 5 | verify | the floor | test-runner | — | 30 | REQ-1 | — | — | — | pending |  |"
 
-# ── hoisted from Section 59 §RANGE-Q: s59w_q — the hoisted s60_world plants a read row with it. ──
-s59w_q() {  # <id> <questions> -> a read row
+s59w_q() {
   printf '| %s | 6 | review | the read row | critic | — | 30 | REQ-1 | %s/%s.md | — | — | pending | approval:plan, live:head:%s |' "$1" "$S59_REL" "$1" "$2"
 }
 
-# ── hoisted from Section 60 §MOVED: S60_T1, S60_T7, S60_T8, s60_whole, s60_world — §LINE-TELL and §REPORT-RTL build §60's world with them. ──
 S60_T1="| T1 | 4 | build | landed before the whole read | implementor | — | 30 | REQ-1 | a.sh | — | — | landed |  |"
 S60_T7="| T7 | 4 | build | a fix | implementor | — | 30 | REQ-2 | b.sh | — | — | landed |  |"
 S60_T8="| T8 | 4 | build | another fix | implementor | — | 30 | REQ-4, REQ-5 | c.sh | — | — | landed |  |"
-s60_whole() {  # <head> <scope> -> a structure reading's proof line
+s60_whole() {
   printf 'proved: kind=review head=%s at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/st-whole.md question=structure reader=w-rev result=pass scope=%s' "$1" "$2"
 }
 s60_world() {  # <label> <whole head @A|@C> <scope> -> R59W, P59W: §59's shape plus criteria under five requirements
@@ -715,5 +578,4 @@ s60_world() {  # <label> <whole head @A|@C> <scope> -> R59W, P59W: §59's shape 
   S60_REC="$R59W/.bionic/docs/record/wave-01-fixture/run.log"; mkdir -p "${S60_REC%/*}"
 }
 
-# ── hoisted from Section 60 §MOVED: s60_tick — §LINE-TELL ticks §60's world with it. ──
 s60_tick() { rm -f "$R59W/.bionic/tmp/tick-digest-$SID.state"; poke_pressure "$R59W" 8192 1.0 tick; }

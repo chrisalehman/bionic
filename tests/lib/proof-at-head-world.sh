@@ -1,26 +1,18 @@
 # tests/lib/proof-at-head-world.sh — THE FULL PASS AT A HEAD: the close-out project with a whole run at F and the
 # landings since, and the readers of the state each surface prints
-#
 #     . "$(dirname "$0")/lib/proof-at-head-world.sh"
-#
-# tests/proof-at-head.test.sh holds what the surfaces print over this world; the release card's and the continuation's
-# own suites draw their surface over the same world by loading this file. pah_world stands on the close-out fixture,
-# loaded here when the caller has not loaded it.
-#
-# THE CALLER SETS PAH_LIB (the payload/scripts/lib the proof writers come from), PAH_POKER (the poker pah_poke runs)
-# and what the close-out fixture reads (tests/lib/close-out-fixture.sh); each is read when a builder runs.
+# tests/proof-at-head.test.sh holds what the surfaces print over this world; pah_world stands on the close-out fixture.
 
-declare -F mk_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/close-out-fixture.sh"; } \
+declare -F co_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/close-out-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/close-out-fixture.sh"; } \
   || { echo "proof-at-head-world.sh: cannot load ${BASH_SOURCE[0]%/*}/close-out-fixture.sh" >&2; return 1; }
 
 # pah_world <label> <owed suites, comma-joined, or empty> <landings> -> PAH_P, PAH_PLAN, PAH_F (the whole run's head)
 # and PAH_H (the working head): the close-out fixture at Step 8 with a whole run at F that left <owed> red, then
 # <landings> code landings, landing k greening the owed suites at positions k, k + <landings>, …; with landings the
 # integration branch takes the working branch, the readings move to H and the run carries the word to merge at H.
-# The page is at 15, where the proof, the readings' head and the word are the run's log's events, each by its writer.
 pah_world() {
   local label="$1" owed="$2" n="${3:-0}" p plan w k i s su c log
-  p="$(mk_fixture "$label")" || return 1
+  p="$(co_fixture "$label")" || return 1
   advance_to "$p" 8
   plan="$p/$PLAN_REL"; w="$p-wave"
   PAH_F="$(fixture_git "$p" rev-parse wave/01-fixture)"
@@ -55,11 +47,10 @@ pah_world() {
   PAH_H="$(fixture_git "$p" rev-parse wave/01-fixture)"
   if [ "$n" -gt 0 ]; then
     fixture_git "$p" merge -q --no-ff -m "merge wave" wave/01-fixture >/dev/null 2>&1 || return 1
-    # The landings cover the head and no pass ran at it, so the merge close-out delivers is the person's word at H.
     sed "s/|ev=proof|kind=review|head=$PAH_F|/|ev=proof|kind=review|head=$PAH_H|/" "$log" > "$log.n" && mv "$log.n" "$log"
     seal_fixture "$plan" "$log"
     bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
-      LOG_AT=2026-10-04T14:00:00Z proof_approval_event "$2" merge-unproved by=fixture "head=$3" "said=merge it"' \
+      LOG_AT=2026-10-04T14:00:00Z proof_approval_event "$2" settlement by=fixture "head=$3" "said=merge it"' \
       _ "$PAH_LIB" "$plan" "$PAH_H" || return 1
   fi
   PAH_P="$p"; PAH_PLAN="$plan"
@@ -74,7 +65,6 @@ pah_poke() {
   PAH_RC=$?; PAH_OUT="$(cat "$SANDBOX/pah-poker")"
 }
 
-# THE THREE EXTRACTORS, one per surface, each printing the state the surface states and nothing else.
 # pah_card_state <card> -> the state after `whole suite: ` on the Tests line, its folded lines joined.
 pah_card_state() {
   printf '%s\n' "$1" | awk '

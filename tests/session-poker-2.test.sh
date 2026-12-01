@@ -1,15 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 2 of 4: Sections 36 through 55.
-#
-# THE SUITE IS FOUR SHARDS. Its governing design, its
-# hermetic posture and its clock discipline are written once, in tests/session-poker.test.sh's
-# header; the sandbox, the pins and the shared fixture builders are
-# tests/session-poker.prelude.sh, sourced below after the framework and the POKER seam.
-#
-# SPLIT WHERE NO FIXTURE CROSSES. Section 49 reads the review repository Section 48 builds, so
-# they sit together here; the rest of this shard builds its own repositories and calls only
-# hoisted helpers from shard 1.
-#
+# The design, hermetic posture and clock discipline are in tests/session-poker.test.sh's header; the sandbox and shared fixture builders are tests/session-poker.prelude.sh. Section 49 reads the repository Section 48 builds.
 # Usage: bash tests/session-poker-2.test.sh
 
 set -uo pipefail
@@ -23,17 +14,12 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 
-# THE SEAM, exactly as tests/session-poker.test.sh offers it, for RED evidence against a
-# mutated copy without ever touching the shipped file:
-#   W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-2.test.sh
+# The seam, as tests/session-poker.test.sh offers it, for red evidence against a mutated copy: W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-2.test.sh
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
 section "Section 36: no timed prompt — its verbs answer unknown, and no product line asks for a timed job"
-#
-# THE WATCHER IS THE CLOCK (hooks/watch.sh). The verbs that printed a timed job's prompt and
-# stamped or unstamped it are gone, and nothing the hooks or scripts print asks anyone to create,
-# list or delete one. The search's positive reads the same files for the watcher's own verb.
+# The watcher is the clock (hooks/watch.sh): nothing the hooks or scripts print asks anyone to create, list or delete a timed job; the positive reads the same files for the watcher's own verb.
 R36="$(make_repo s36)"
 for s36_verb in arm disarm prompt; do
   poke "$R36" "$s36_verb"
@@ -47,11 +33,24 @@ expect_nonempty "36c the search reads the product: the watch pass is found" \
 expect_eq "36d …and no product line names a timed job or its verbs" "" \
   "$(/usr/bin/grep -rnE "$S36_PAT" "${S36_DIRS[@]}")"
 
+section "GONE-VERBS: a changed run is not held — accept and abandon answer unknown, and no product line holds it"
+# fails-when: `accept) poker_verb_accept ;;` is left in hooks/session-poker.sh, or a hold of the changed run survives in hooks/ or payload/scripts/.
+RGV="$(make_repo sgv)"
+for gv_verb in accept abandon; do
+  poke "$RGV" "$gv_verb" "I accept the run"
+  expect_eq "GV-1 $gv_verb answers as no verb (exit 2)" "2" "$RC"
+  expect_contains "GV-2 $gv_verb …naming itself unknown" "unknown verb: $gv_verb" "$OUT"
+done
+GV_PAT='poker_verb_(accept|abandon)|wall_run_seal|wall_seal_(held|words|tree_free)|_wg_seal|_line_seal_held|CARD_SEAL|seal_word_(open|said)'
+expect_nonempty "GV-3 the search reads the product: the approve verb is found" \
+  "$(/usr/bin/grep -rlE 'poker_verb_(approve|accept)' "${S36_DIRS[@]}")"
+expect_eq "GV-4 …and no product line names the hold or its verbs" "" "$(/usr/bin/grep -rnE "$GV_PAT" "${S36_DIRS[@]}")"
+# The seal's own record still reads its ask until the record itself goes; no other line opens or names it.
+expect_eq "GV-5 …and none outside the seal's record names its ask" "" \
+  "$(/usr/bin/grep -rn --exclude=seal.sh 'seal:changed' "${S36_DIRS[@]}")"
+
 
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
-#
-# A RELEASE ROW WAITS ON WHAT ITS DEPS AND ITS KIND NAME, and on no step: the person approves the
-# release at the merge, which waits on that approval.
 R37A="$(make_repo s37-held)"; new_roster "$R37A"
 sp_plan_at_step "$R37A" 5 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -61,7 +60,6 @@ poke_pressure "$R37A" 8192 1.0 tick
 expect_contains "37a at current: 5 the release row at 15, its waits met, is filled: no step holds it" \
   "poker: FILL T3" "$OUT"
 
-# 37c — AT ITS STEP THE RELEASE FILLS. Same table at current: 7.
 R37C="$(make_repo s37-at-step)"; new_roster "$R37C"
 sp_plan_at_step "$R37C" 7 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -70,9 +68,7 @@ sp_plan_at_step "$R37C" 7 \
 poke_pressure "$R37C" 8192 1.0 tick
 expect_contains "37c at current: 7 the release row is filled" "poker: FILL T3" "$OUT"
 
-# 37d–37i — A ROW IS ADDED BY AN EDIT AND task-add RECORDS ITS BIRTH, writing no plan. A step hold is a schedule
-# fact, not a broken invariant. A row the plan lacks and a short row are refused in different words, the short one
-# with the line the verb would accept, which it then accepts as pasted.
+# A row is added by an edit and task-add records its birth, writing no plan; a short row is refused with the line the verb would accept.
 S37_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 R37D="$(make_repo s37-task-add)"; ( cd "$R37D" && git commit -q --allow-empty -m init )
 P37D="$(s34_plan "$R37D" 5)"
@@ -95,13 +91,7 @@ POKE_BOUND="$S37_BOUND_WAS"
 
 
 section "Section 38: the tick names an ext:-held row — poker: HELD <id> ext:<slug> (wave-21 T4; REQ-3, AC-3.3; D3, ADR-037 decision 2)"
-#
-# A ROW WAITING ON THE WORLD IS DECLARED ONCE, IN ITS DEPS CELL, as `ext:<slug>`. The ready
-# set already leaves it out (an ext: token never equals `landed`); what the tick adds is the
-# report: one `poker: HELD <id> ext:<slug>` line per held row, every interval, AFTER the rung
-# line and BEFORE the FILL line, so the hold is printed to the only actor who can lift it and
-# nobody writes a decline for it turn after turn (triage-A §F.3).
-# s38_line_no <pattern> — the first line of $OUT starting with <pattern>, by number; 0 if none.
+# A row waiting on the world is declared once, in its deps cell, as `ext:<slug>`; the tick adds one `poker: HELD <id> ext:<slug>` line per held row, after the rung line and before the FILL line, so the hold reaches the only actor who can lift it.
 s38_line_no() { printf '%s\n' "$OUT" | awk -v p="$1" 'index($0, p) == 1 { print NR; f = 1; exit } END { if (!f) print 0 }'; }
 
 R38A="$(make_repo s38-held)"; new_roster "$R38A"
@@ -117,8 +107,6 @@ S38_RUNG="$(s38_line_no 'poker: gate share=')"; S38_HELD="$(s38_line_no 'poker: 
 expect_true "38d …and the HELD line sits after the gate line and before the FILL line (gate=$S38_RUNG held=$S38_HELD fill=$S38_FILL)" \
   test "$S38_RUNG" -gt 0 -a "$S38_HELD" -gt "$S38_RUNG" -a "$S38_FILL" -gt "$S38_HELD"
 
-# 38e — NOTHING ELSE READY: the HELD line still prints, and the no-FILL line's step sentence
-# does not borrow it (the step hold and the ext hold are different facts).
 R38E="$(make_repo s38-held-only)"; new_roster "$R38E"
 sp_plan_at_step "$R38E" 4 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -128,7 +116,6 @@ expect_contains "38e a row with two tokens prints one HELD line naming both, in 
 expect_absent "38f …no FILL line is printed" "poker: FILL" "$OUT"
 expect_absent "38g …and the no-FILL line names no step hold for it" "Held for their step" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: no FILL')"
 
-# 38h — THE TOKEN REMOVED, the row is ready again and no HELD line is printed (AC-3.4's tick side).
 R38H="$(make_repo s38-cleared)"; new_roster "$R38H"
 sp_plan_at_step "$R38H" 4 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -139,12 +126,7 @@ expect_contains "38h with the token removed the row is filled again" "poker: FIL
 expect_absent "38i …and no HELD line is printed" "poker: HELD" "$OUT"
 
 section "Section 39: the tick lints the ledger — poker: LEDGER <id> <finding> (wave-21 T5; REQ-4, AC-4.2; D4, ADR-037 decision 3)"
-#
-# THE SAME READER THE GATE ASKS. `units_findings` names every ledger defect — a status off
-# the enum, a landed row the reader does not answer landed, an active row whose agent cell names no row
-# on this session's roster — and the tick prints each one, every interval, as
-# `poker: LEDGER <id> <kind> [<value>]`, after the HELD lines and before the FILL line. The
-# finding reaches the orchestrator, who owns the ledger, before a writer's commit meets it.
+# `units_findings` names every ledger defect and the tick prints each as `poker: LEDGER <id> <kind> [<value>]`, after the HELD lines and before the FILL line.
 R39A="$(make_repo s39-ledger)"; new_roster "$R39A"
 mkrow name=w-T2 agent_id=a-w-T2 >> "$(roster_of "$R39A")"
 P39A="$(sp_plan_at_step "$R39A" 4 \
@@ -166,17 +148,14 @@ expect_true "39g …and the LEDGER lines sit after the HELD line and before the 
   test "$S39_HELD" -gt 0 -a "$S39_LEDGER" -gt "$S39_HELD" -a "$S39_FILL" -gt "$S39_LEDGER"
 expect_contains "39h …and the fill is unchanged by the lint" "poker: FILL T7" "$OUT"
 
-# 39i — THE LEDGER REPAIRED: T3 launched again under its roster row's name, T4's launch taken back. No LEDGER line.
 mkrow name=w-T3 agent_id=a-w-T3 >> "$(roster_of "$R39A")"
 printf 'run/v1|ev=%s|at=2026-10-04T00:3%s:00Z\n' 'dispatch|row=T3|name=w-T3' 0 'cancel|of=dispatch|row=T4|name=w-T4' 1 >> "$R39A/.bionic/docs/record/wave-01-fixture/run.log"
+seal_fixture "$P39A" "$R39A/.bionic/docs/record/wave-01-fixture/run.log"
 poke_pressure "$R39A" 8192 1.0 tick
 expect_contains "39i the repaired ledger's tick still reaches its fill" "poker: FILL " "$OUT"
 expect_absent "39j a repaired ledger ticks no LEDGER line" "poker: LEDGER" "$OUT"
 
-# 39k — AN EMPTY ROSTER LAUNCHES NOBODY. The tick reaches its fill arm only with a roster file
-# (no file is its own REFUSED/QUIET answer, §13), so the reader's no-roster rule is the gate's
-# alone; what the tick can meet is a roster with no rows, and there an agent-named active row is
-# a launch finding, not an evidence one.
+# An empty roster launches nobody: an agent-named active row there is a launch finding, not an evidence one (no roster file is its own REFUSED/QUIET answer, §13).
 R39K="$(make_repo s39-empty-roster)"; new_roster "$R39K"
 sp_plan_at_step "$R39K" 4 \
   "| T1 | 4 | build | active, agent-named, nobody launched | w-T1 | — | 15m | REQ-x | a.sh | active |" \
@@ -186,24 +165,12 @@ expect_contains "39k an empty roster: the agent-named active row ticks a launch 
   "poker: LEDGER T1 launch w-T1" "$OUT"
 
 section "Section 40: HELD and LEDGER print in EVERY tick state — no roster, no room, over the share, no budget (wave-21 T13; REQ-3 AC-3.3, REQ-4 AC-4.1/AC-4.2; wave-28 T13)"
-#
-# THREE REACHABLE STATES NEVER REACH THE FILL BRANCH: the first tick of a run (no roster file yet:
-# rung, QUIET, exit), HOLD or EMERGENCY under machine pressure, and a plan with no `parallel-budget`.
-# The commit gate reads the ledger in every one of them, so the tick does too. Every case here holds
-# an ext:-held row and a defective ledger row, and expects each line EXACTLY ONCE — printed
-# before the state split, never a second time inside an arm. Sections 38/39 pin the probes to
-# a healthy machine; these pin them to the states those sections never reach.
+# Three states never reach the fill branch: the first tick (no roster file), HOLD or EMERGENCY under pressure, and a plan with no `parallel-budget`. The commit gate reads the ledger in every one, so each case expects each HELD and LEDGER line exactly once.
 s40_count() { printf '%s\n' "$OUT" | /usr/bin/grep -c "^$1" 2>/dev/null; }
-# THE SHARE IS FIXTURE DATA. "A 90% load is over the share" holds only
-# against a share below 90, and the gate reads it from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share
-# (lib/gate.sh `gate_share`): left unpinned, this section read the machine's file and went red the
-# day it was set to 92. So the section runs under a config dir of its own holding share 80, as
-# tests/gate.test.sh's `fresh()` plants it, and gives the environment back after 40e.
+# The share is fixture data: the gate reads it from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share (lib/gate.sh `gate_share`) and "a 90% load is over the share" holds only below 90, so the section runs under a config dir of its own holding share 80.
 S40_CFG="$(fake_config_dir s40)"; mkdir -p "$S40_CFG/bionic"; printf '80\n' > "$S40_CFG/bionic/share"
 export CLAUDE_CONFIG_DIR="$S40_CFG"
 
-# 40a — THE FIRST TICK: armed, no roster file. With no roster the tick reads the ledger as the gate does: a row the
-# log holds launched under a name is launched, so it is no finding, whatever name it carries.
 R40A="$(make_repo s40-no-roster)"
 poke "$R40A" arm
 P40A="$(sp_plan_at_step "$R40A" 4 \
@@ -223,8 +190,6 @@ S40_RUNG="$(s38_line_no 'poker: gate share=')"; S40_HELD="$(s38_line_no 'poker: 
 expect_true "40a6 …after the gate line and before the QUIET line (gate=$S40_RUNG held=$S40_HELD quiet=$S40_QUIET)" \
   test "$S40_RUNG" -gt 0 -a "$S40_HELD" -gt "$S40_RUNG" -a "$S40_QUIET" -gt "$S40_HELD"
 
-# 40b — NO ROOM: a roster, a ready row, and a five-minute load over the share. No fill, and
-# the lint still runs: a busy machine has nothing to do with the ledger.
 R40B="$(make_repo s40-hold)"; new_roster "$R40B"
 sp_plan_at_step "$R40B" 4 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
@@ -240,13 +205,11 @@ S40_RUNG="$(s38_line_no 'poker: gate share=')"; S40_HELD="$(s38_line_no 'poker: 
 S40_LEDGER="$(s38_line_no 'poker: LEDGER ')"; S40_HOLD="$(s38_line_no 'poker: no FILL — the gate')"
 expect_true "40b5 …after the gate line and before the no-room line (gate=$S40_RUNG held=$S40_HELD ledger=$S40_LEDGER noroom=$S40_HOLD)" \
   test "$S40_RUNG" -gt 0 -a "$S40_HELD" -gt "$S40_RUNG" -a "$S40_LEDGER" -gt "$S40_HELD" -a "$S40_HOLD" -gt "$S40_LEDGER"
-# THE PAIRED POSITIVE: the same repo on a healthy machine fills T3 and prints each line once.
 poke_pressure "$R40B" 8192 1.0 tick
 expect_contains "40b6 …the same plan on a healthy machine fills the ready row" "poker: FILL T3" "$OUT"
 expect_eq "40b7 …and still prints HELD once, not once per arm" "1" "$(s40_count 'poker: HELD ')"
 expect_eq "40b8 …and LEDGER once" "1" "$(s40_count 'poker: LEDGER ')"
 
-# 40c — OVER THE SHARE: the same pair with memory used past the share.
 R40C="$(make_repo s40-emergency)"; new_roster "$R40C"
 sp_plan_at_step "$R40C" 4 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
@@ -258,8 +221,6 @@ expect_contains "40c2 AC-4.2 …and the row launched under a name no roster row 
 expect_eq "40c3 …HELD once" "1" "$(s40_count 'poker: HELD ')"
 expect_eq "40c4 …LEDGER once" "1" "$(s40_count 'poker: LEDGER ')"
 
-# 40d — NO BUDGET: the plan carries no `parallel-budget:` line, so the fill arm takes its
-# no-budget note — and the lint does not wait on a budget it has no use for.
 R40D="$(make_repo s40-no-budget)"; new_roster "$R40D"
 P40D="$(sp_plan_at_step "$R40D" 4 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
@@ -272,18 +233,14 @@ expect_contains "40d2 AC-4.2 …and the row launched under a name no roster row 
 expect_eq "40d3 …HELD once" "1" "$(s40_count 'poker: HELD ')"
 expect_eq "40d4 …LEDGER once" "1" "$(s40_count 'poker: LEDGER ')"
 
-# 40e — DISARM: the terminal tick (critic-4e6d4a9 I3). An empty roster on a run that says it is
-# delivered — its step 9 carrying `delivered=`, armed before that — decides DISARM,
-# and a delivered run whose ledger still carries a finding is one the gate would refuse, so this
-# last tick says so. No other case ticks DISARM over a plan with a hold and a finding, so the
-# report's call on that arm was unpinned: deleting it left every suite green.
+# DISARM, the terminal tick: no other case ticks DISARM over a plan with a hold and a finding, so deleting that arm's report left every suite green.
 R40E="$(make_repo s40-disarm)"; new_roster "$R40E"
 bound_ago "$R40E"
 P40E="$(sp_plan_at_step "$R40E" 9 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
   "| T2 | 4 | build | waits on CI | implementor | ext:ci-40e | 15m | REQ-x | b.sh | pending |")"
 L40E="$R40E/.bionic/docs/record/wave-01-fixture/run.log"
-printf 'run/v1|ev=step|n=9|delivered=bionic 9.9.9; report: record/fixture/close-out.md|at=2026-10-04T00:30:00Z\n' >> "$L40E"
+printf 'run/v1|ev=step|n=9|delivered=bionic 9.9.9; report: record/fixture/close-out.md|at=2026-10-04T00:30:00Z\n' >> "$L40E"; seal_fixture "$P40E" "$L40E"
 poke_pressure "$R40E" 8192 1.0 tick
 expect_contains "40e precondition: the run's step 9 records the delivery" \
   "|ev=step|n=9|delivered=bionic 9.9.9" "$(cat "$L40E")"
@@ -314,48 +271,28 @@ ss_res() { printf '%s\n' "$1" > "$SS_CFG/bionic/reserve"; ss_verb reserve="$1" >
 expect_eq "SS.4 the verb and gate_reserve (its print) judge a reserve alike: ten characters refused by both (2, read 1), 2.5 taken by both" \
   "2|1 0|2.5" "$(ss_res 0000000002) $(ss_res 2.5)"
 section "Section 41: the quiet Patrol, tick side — band, hold, digest (wave-24 T7; REQ-4 AC-4.2–4.6, 4.9; D1, D4; ADR-041)"
-#
-# THE DEFECT (research-R1). The prompt asked for a `fill-declined:` line on every tick, so all 29
-# declines of the 1.8.10 run answered nothing the wall asked; the band ignored STANDDOWN, so
-# `decision=QUIET` printed under a stand-down; and the tick wrote a fresh stop order for the
-# same finished agent every tick, with no answer that lasted past one turn. The fix: a hold on
-# the roster row that stands while its fingerprint does, a digest that makes an unchanged tick
-# one line, and a prompt that asks only for what the tick printed.
-#
-# FIXTURE FIDELITY. Every fixture is SYNTHESIZED in this suite's own sandbox: the roster rows
-# through `roster_row` (tests/lib/roster-row.sh), the panel through tests/lib/live-answer.sh's
-# committed corpus, the completion message in the `<teammate-message>` envelope §30b plants (the
-# shape the CLI writes, measured wave-20 T9b). The hold and the stand-down are written by the
-# REAL verbs. §41c's Stop drive is the shipped hooks/stop.sh on a tick turn built the way
-# tests/cross-gate-agreement.test.sh's CG-standdown builds one.
-#
-# ANTI-VACUITY. Every absence beside a positive on the same output: §41c's "no STANDDOWN" sits
-# beside its `held w-1` count, and its Stop pass beside §41b's Stop refusal on the same drive.
+# The prompt asked for a `fill-declined:` line on every tick, the band ignored STANDDOWN, and the tick wrote a fresh stop order for the same finished agent every tick. The fix: a hold that stands while its fingerprint does, a digest that makes an unchanged tick one line, and a prompt that asks only for what the tick printed.
+# Fixtures are synthesized in the suite's sandbox: roster rows through `roster_row`, the panel through tests/lib/live-answer.sh's corpus, the completion message in the envelope §30b plants. The hold and stand-down are written by the real verbs; §41c's Stop drive is the shipped hooks/stop.sh.
 
 S41_CFG="$(fake_config_dir s41-quiet)"
-# THE SHARE IS FIXTURE DATA. 41h drives a 90% reading against the share, and the
-# gate's default is now 92, so the section pins 80 as §40 does and as the prelude's dir does.
+# The share is fixture data: 41h drives a 90% reading and the gate's default is 92, so the section pins 80 as §40 does.
 mkdir -p "$S41_CFG/bionic"; printf '80\n' > "$S41_CFG/bionic/share"
 export CLAUDE_CONFIG_DIR="$S41_CFG"
 S41_TR="$S41_CFG/projects/-fixture-project/$SID.jsonl"
 orders_of() { printf '%s/.bionic/tmp/stop-orders-%s.state' "$1" "${2:-$SID}"; }
-s41_msg() {  # <name> -> one completion message from <name>, in the envelope the CLI writes
+s41_msg() {
   jq -nc --arg b "<teammate-message teammate_id=\"$1\" color=\"blue\" summary=\"r\">
 report
 </teammate-message>" '{type:"user",timestamp:"2026-09-05T00:50:10.000Z",message:{role:"user",content:$b}}'
 }
-s41_transcript() {  # <messages from w-1> <name:status>... -> this session's transcript, panel fresh
+s41_transcript() {
   local n="$1" i tmp="$TMPROOT/s41.panel"; shift
   plant_answer "$tmp" fresh "$@"
   { head -1 "$tmp"; i=0; while [ "$i" -lt "$n" ]; do s41_msg w-1; i=$((i + 1)); done; tail -n +2 "$tmp"; } > "$S41_TR"
 }
-# A LIVE LEDGER WITH NO GAP: writers=1, one ready row, and the MET row still unacked holds the
-# slot — so the tick names no FILL and the stop wall's fill duty owes nothing.
-# A WRITER IS DONE WHEN ITS ROW HAS LANDED, not when its record is on disk: the record is the
-# first thing a writer writes, so the tick stands a writer down only once the roster carries its
-# landing's mark. w-1 is a writer, so the world marks its row landed the way the landing does.
+# A writer is done when its row has landed, not when its record is on disk: the tick stands a writer down only once the roster carries its landing's mark.
 S41_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
-s41_world() {  # <label> -> a repo: armed, bound, w-1 MET with its deliverable on disk and its row landed
+s41_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"
   local p; p="$(wave_plan_at "$r" "epic-99-fixture/wave-41.plan.md" \
     "writers=1 suites=2 worktrees=8 test_jobs=8 source=user" \
@@ -368,14 +305,13 @@ s41_world() {  # <label> -> a repo: armed, bound, w-1 MET with its deliverable o
     "$(roster_of "$r")" "$(printf 'a%.0s' $(seq 1 40))"
   printf '%s' "$r"
 }
-s41_landed() {  # <repo> -> w-1's landing mark as the tick reads it, empty when none
+s41_landed() {
   bash -c '. "$1/roster.sh" && roster_landed "$2" w-1' _ "$S41_LIB" "$(roster_of "$1")" 2>/dev/null
 }
-s41_count() {  # <text> <fixed string> -> lines carrying it
+s41_count() {
   printf '%s\n' "$1" | grep -cF -- "$2" | tr -d ' '
 }
 
-# ---------- §BAND: a stand-down raises the band ----------
 R41B="$(s41_world s41-band)"
 s41_transcript 1 "w-1:idle"
 poke "$R41B" tick
@@ -388,10 +324,8 @@ expect_absent "41b2 …never QUIET beside a STANDDOWN line" "decision=QUIET" "$S
 expect_contains "41b3 …and the order is written" "target=w-1" "$(cat "$(orders_of "$R41B")" 2>/dev/null)"
 expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "hold w-1" "$S41B_OUT"
 
-# The tick turn the stop wall judges: a prompt, the tick's Bash call and its output,
-# and the task-list refresh — no decline text anywhere.
 S41_STOP="${BIONIC_HOOKS_DIR}/stop.sh"
-s41_turn() {  # <repo> <tick output> [<previous turn end ISO>] -> the transcript path
+s41_turn() {
   local tr="$1/s41-turn.jsonl"
   {
     [ -z "${3:-}" ] || jq -nc --arg t "$3" '{type:"system",subtype:"stop_hook_summary",timestamp:$t}'
@@ -403,24 +337,20 @@ s41_turn() {  # <repo> <tick output> [<previous turn end ISO>] -> the transcript
   } > "$tr"
   printf '%s' "$tr"
 }
-s41_stop() {  # <repo> <transcript> -> sets S41_STOP_OUT
+s41_stop() {
   S41_STOP_D="$1"
   S41_STOP_OUT="$(jq -nc --arg t "$2" --arg c "$1" --arg s "$SID" \
       '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' \
     | env CLAUDE_CODE_SESSION_ID="$SID" bash "$S41_STOP" 2>/dev/null)"
 }
-s41_refused() { duty_channel "$S41_STOP_OUT"; }  # the prelude's tests/lib/duty-read.sh
+s41_refused() { duty_channel "$S41_STOP_OUT"; }
 s41_reason() { duty_reason "$S41_STOP_OUT" "$(duty_path "$S41_STOP_D" "$SID")"; }
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT")"
 expect_contains "41b5 the CONTROL: the real stop wall refuses an unanswered stand-down on this drive" \
   "stand-down unanswered" "$(s41_reason)"
 
-# ---------- §HOLD-fix: one pasteable hold line at all three sites ----------
-# The tick's STANDDOWN line and the stop wall's stand-down refusal each print
-# the hold command. A bare `<reason>` pasted as printed is a redirect from a file named `reason`;
-# each site now prints the reason as the one quoted placeholder. The tick's and the wall's lines
-# carry the real name and parse, as a pasting shell parses them, into exactly five arguments.
-s41_hold_argv() {  # <text> -> the first `bash …session-poker.sh hold …` command in it, as argc|name|reason
+# A bare `<reason>` pasted as printed is a redirect from a file named `reason`, so both lines print it as one quoted placeholder.
+s41_hold_argv() {
   local l
   l="$(printf '%s\n' "$1" | /usr/bin/grep -o "bash [^ ]*session-poker.sh hold [A-Za-z0-9_.-]* 'why it stays up'" | head -1)"
   [ -n "$l" ] || return 0
@@ -435,7 +365,6 @@ expect_eq "41b7 …and the stop wall's refusal prints the same command for the s
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT" 2099-01-01T00:00:00.000Z)"
 expect_eq "41b8 the wall owes no stand-down the tick ordered before the previous turn ended" "" "$(s41_refused)"
 
-# ---------- §HOLD: a hold stands, prints once, and the turn ends ----------
 R41H="$(s41_world s41-hold)"
 s41_transcript 1 "w-1:idle"
 poke "$R41H" hold w-1 "addendum"
@@ -456,23 +385,19 @@ expect_absent "41c6 …nor writes it an order" "target=w-1" "$(cat "$(orders_of 
 s41_stop "$R41H" "$(s41_turn "$R41H" "$S41H_T1")"
 expect_eq "41c7 AC-4.3 the real stop wall ends the held tick's turn with no decline text" "" \
   "$(s41_refused)"
-# A successor row (a re-dispatch's, or `extend`'s) is a new contract and carries no hold.
 poke "$R41H" extend w-1 "more work"
 expect_absent "41c8 the copy a successor row takes drops held=" "held=" \
   "$(grep -F '|name=w-1|' "$(roster_of "$R41H")" | tail -1)"
 expect_contains "41c9 …while the row it copied from carried it" "held=" "$S41H_ROW"
 poke "$R41H" hold w-nobody "x"
 expect_eq "41c10 hold refuses a name with no row (exit 1)" "1" "$RC"
-# A REASON THAT IS ONLY BLANKS IS NO REASON: the tick would
-# print a hold with nothing after its dash. The usage error, and no row is written.
 poke "$R41H" hold w-1 "   "
 expect_eq "41c11 C3 hold with a blank reason is the usage error (exit 2)" "2" "$RC"
 poke "$R41H" hold w-1 "
 "
 expect_eq "41c12 C3 …and so is one of tabs and line breaks" "2" "$RC"
 
-# ---------- §HOLD-fp: each fingerprint component voids the hold ----------
-s41_fp_case() {  # <label> <change command, eval'd with R set> 
+s41_fp_case() {
   local R; R="$(s41_world "s41-fp-$1")"
   s41_transcript 1 "w-1:idle"
   poke "$R" hold w-1 "idle on purpose"
@@ -488,11 +413,6 @@ s41_fp_case launch 'grep -F "|name=w-1|" "$(roster_of "$R")" | tail -1 | sed "s/
 s41_fp_case mtime 'backdate "$R/w1-report.md" 200'
 s41_fp_case message 's41_transcript 2 "w-1:idle"'
 
-# ---------- §DECLINE-tick: a stand-down decline stands as a hold does ----------
-# The decline used to answer its own turn only: the next tick ordered the same unchanged agent
-# down again. The stop wall now writes the decline to the roster as `hold` writes it, so the real
-# tick reads it through the hold's own fingerprint check. The second turn, with the agent
-# unchanged, is not refused. A new message from the agent is a changed agent, and its turn is.
 R41DC="$(s41_world s41-decline)"
 s41_transcript 1 "w-1:idle"
 poke "$R41DC" tick
@@ -501,8 +421,6 @@ S41DC_TR="$(s41_turn "$R41DC" "$OUT")"
 jq -nc '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"text",text:"standdown-declined: w-1 is kept for a second pass"}]}}' >> "$S41DC_TR"
 s41_stop "$R41DC" "$S41DC_TR"
 expect_eq "41dc2 the declining turn ends" "" "$(s41_refused)"
-# An unrelated row joins, so the next tick prints in full rather than `unchanged` (an unchanged
-# tick writes no order whatever the answer was) and has to decide w-1 again.
 add_row "$R41DC" name=busy2 deliverable="$R41DC/never-written-2.md" duration="4 hours" launched_at="$(iso_ago 60)"
 s41_transcript 1 "w-1:idle" "busy2:running"
 poke "$R41DC" tick
@@ -519,7 +437,6 @@ s41_stop "$R41DC" "$(s41_turn "$R41DC" "$OUT")"
 expect_contains "41dc7 …and that turn, with no answer, is refused" "stand-down unanswered" \
   "$(s41_reason)"
 
-# ---------- §HOLD-idle: a held idle row is not re-opened ----------
 R41I="$(s41_world s41-hold-idle)"
 s41_transcript 1 "w-1:idle"
 poke "$R41I" hold w-1 "auditor kept for a second pass"
@@ -530,7 +447,6 @@ poke "$R41I" tick
 expect_contains "41e precondition: the held row prints its note" "poker: held w-1 since " "$S41I_T1$OUT"
 expect_absent "41e AC-4.5 two ticks over a held idle row draw no NOTIFY" "NOTIFY" "$S41I_T1$OUT"
 
-# ---------- §DIGEST: an unchanged tick is one line ----------
 R41D="$(make_repo s41-digest)"; new_roster "$R41D"; bound_ago "$R41D"
 add_row "$R41D" name=busy deliverable="$R41D/never-written.md" duration="4 hours" \
   launched_at="$(iso_ago 60)"
@@ -541,9 +457,6 @@ expect_contains "41f2 the first tick prints its decision" "decision=QUIET" "$S41
 expect_contains "41f3 …and, QUIET with a row open, prints WAITING (wave-26 T15; D16)" "poker: WAITING" "$S41D_T1"
 expect_contains "41f3b …and owes no task-list duty" "duty=none" "$(cat "$(digest_of "$R41D")" 2>/dev/null)"
 poke "$R41D" tick
-# From wave-38 T11 (D13, A-T11-7, A-T11-8) a tick on a plan also prints the run's one-line sitrep above the
-# unchanged line, which asks nothing (sitrep.test.sh S6 pins that two-line tick). This world binds no plan, so
-# its unchanged tick is still the one line; the unchanged line is byte-identical and last either way.
 expect_eq "41f4 AC-4.9 with no plan to report on, the second tick's stdout is exactly one line" "1" \
   "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
 expect_regex "41f5 …and the last line is the unchanged line" \
@@ -555,7 +468,6 @@ poke "$R41D" tick
 expect_absent "41f7 a new row is a change: the full tick prints" "unchanged since" "$OUT"
 expect_contains "41f8 …with its decision line" "decision=" "$OUT"
 
-# ---------- §DIGEST-over: a tick over the share prints in full every time ----------
 R41X="$(make_repo s41-emergency)"; new_roster "$R41X"; bound_ago "$R41X"
 add_row "$R41X" name=suite-writer deliverable="$R41X/never-written.md" duration="4 hours" \
   claims="bash tests/run.sh" launched_at="$(iso_ago 60)"
@@ -568,8 +480,7 @@ expect_absent "41h3 …never as unchanged" "unchanged since" "$OUT"
 unset CLAUDE_CONFIG_DIR
 
 section "§NAMES-ACT: the tick's no-FILL lines name what the page or the log holds and the verb that writes it"
-# A run at 15 holds its approval in its log and its plan under the docs root, never in a state section, which the write
-# hook refuses. A page whose log holds no approval, and a root that holds no plan, each name the verb that clears them.
+# A run at 15 holds its approval in its log and its plan under the docs root, never in a state section, which the write hook refuses.
 # fails-when: a line names a state section, or names no verb.
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 RNA="$(make_repo names-act)"; new_roster "$RNA"

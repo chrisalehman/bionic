@@ -1,74 +1,35 @@
 #!/bin/bash
-# Tests for hooks/session-sweeper.sh — the landing verdict and the ack that closes a row.
-#
-# Governing design: .bionic/docs/specs/epic-16-landing-contract/
-# wave-02-fact-based-supervision.spec.md §Design (deletion inventory, interview-ratified
-# 2026-08-11), succeeding epic-15 wave-04's watcher spec. Serves AC-9 (the deleted
-# watch-half leaves nothing behind) and carries wave-01's verdict coverage forward intact.
-#
-# WHAT THIS SUITE DRIVES. The sweeper is no resident watcher: nothing here starts a
-# background process, and every case is one foreground invocation that reads the disk and
-# exits. The prose threshold parser is driven through `verdict`'s STILL-LIVE path
-# (Section 2), path safety through the two verbs (Section 3), and the ack exemption through
-# the ledger it writes (Section 4).
-#
-# Hermetic: every case runs inside a throwaway sandbox git repo. Nothing reads or writes
-# the real .bionic/tmp, the real roster, or a live wave. The only machine-global fact any
-# case consults is process liveness, and the process it consults is one this suite starts
-# and kills itself.
-#
-# CLOCK DISCIPLINE (house rule): nothing here sleeps for a declared threshold. Launch times
-# are roster fields (`iso_ago`) and artifact ages are mtimes (`backdate`, which is
-# `touch -t`), so every threshold is fixture data.
-#
-# FIXTURE FIDELITY: roster rows are generated to the roster-state/v1 schema exactly as
-# written by hooks/dispatch-preflight.sh (field set and order), shaped after the
-# confirmed-row fixture in tests/stop-check.test.sh. This suite's subject is the READER;
-# tests/dispatch-preflight.test.sh owns the writer. Rows are hand-built here for the same
-# reason that suite hand-builds them: the shapes under test (an unparseable cadence, a
-# 45-minute-old launch) are not producible from a live dispatch inside a test.
-#
-# Usage: bash tests/session-sweeper.test.sh
+# tests/session-sweeper.test.sh — hooks/session-sweeper.sh: the landing verdict and the ack that closes a row. No
+# resident watcher: every case is one foreground invocation, in a throwaway sandbox git repo; the only machine-global
+# fact consulted is the liveness of a process this suite starts and kills itself. Nothing sleeps for a threshold:
+# launch times are roster fields (`iso_ago`), artifact ages are mtimes (`backdate`). Rows are hand-built to the
+# roster-state/v1 schema of hooks/dispatch-preflight.sh (which tests/dispatch-preflight.test.sh owns) because shapes
+# such as an unparseable cadence cannot come from a live dispatch.
 
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
-# Overridable so this suite can be driven against a MUTATED COPY of the sweeper without the
-# shipped file ever being modified — the same substitution
-# tests/cross-gate-agreement.test.sh offers for its parties, and the way to take RED
-# evidence for any predicate case without editing what ships:
-#   W4_SWEEPER_UNDER_TEST=/tmp/mutant.sh bash tests/session-sweeper.test.sh
+# W4_SWEEPER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 SWEEPER="${W4_SWEEPER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-sweeper.sh}"
 TMPROOT="$(mktemp -d)"
 BG_PIDS=""
 
 cleanup() {
-  local p
-  for p in $BG_PIDS; do kill -9 "$p" 2>/dev/null; done
+  own_end $BG_PIDS
   chmod -R u+rwX "$TMPROOT" 2>/dev/null
   rm -rf "$TMPROOT"
 }
 trap cleanup EXIT
 
-# fixture-fidelity: SHAPE-ONLY well-formed session ids. Only "a well-formed session key,
-# and a second one distinct from it" is load-bearing; the digits are arbitrary.
+# Shape-only session ids: only "a well-formed key, and a second distinct from it" is load-bearing.
 SID="4b2f7a10-1c33-4e05-9f21-7d0c5a8e6b44"
 SID_FOREIGN="0e91c355-77aa-42d6-b0e8-3c1f2a94d7e0"
 
-# assertion helpers
-#
-# expect_eq, expect_contains, expect_absent, expect_true, expect_false are the
-# framework's (tests/lib/assert.sh) — S9b removed the private shadows here.
-# expect_matches was this suite's own name for the framework's expect_regex
-# (same ERE, same argument order, pure rename — S1b/A-17 mapping table); its one
-# call site below is renamed too, and the rename also removes a
-# `printf | grep -qE` pipeline that was exposed to the SIGPIPE-141 false-fail on
-# a large value (assert.sh docblock, "the value is matched with a herestring").
 
-# sandbox + fixture builders
 
 make_repo() {  # <label> -> repo path
   local r="$TMPROOT/$1"
@@ -96,9 +57,7 @@ new_roster() {  # <repo>
   roster_header > "$(roster_of "$1")"
 }
 
-# Emits one roster-state/v1 row. Field set and ORDER are those of the roster writer in
-# hooks/dispatch-preflight.sh (the `ROW=` assignment, `waiver=` included); every unnamed
-# field takes the empty value that gate writes when a brief declares none.
+# Emits one roster-state/v1 row in the writer's field order; every unnamed field takes the empty value.
 mkrow() {  # <key=value>...
   local status=confirmed session="$SID" name=agent agent_id=a000 launched_at=""
   local subagent_type=implementor model=opus deliverable="" duration="" progress=""
@@ -122,8 +81,7 @@ mkrow() {  # <key=value>...
     esac
   done
   [ -n "$launched_at" ] || launched_at="$(iso_ago 60)"
-  # THE ROW COMES OFF THE PRODUCTION WRITER; what stays here is this
-  # suite's house defaults and the unknown-key refusal, which `roster_row` now makes.
+# The row comes off the production writer (`roster_row`); only house defaults and the unknown-key refusal stay here.
   roster_row_fixture status="$status" session="$session" name="$name" \
     agent_id="$agent_id" launched_at="$launched_at" subagent_type="$subagent_type" \
     model="$model" deliverable="$deliverable" source="$source" duration="$duration" \
@@ -136,23 +94,16 @@ add_row() {  # <repo> <key=value>...
   mkrow "$@" >> "$(roster_of "$repo")"
 }
 
-# running the sweeper
-#
-# Both runners set GLOBALS rather than printing: a `$(...)` wrapper would put the exit
-# code and the background pid in a subshell, where `wait` cannot reach the job and the
-# cleanup trap cannot kill it.
+# Both runners set globals rather than printing: a `$(...)` would hide the exit code and background pid from `wait` and
+# the cleanup trap. The runner is its own watchdog: RC=124 on a run that overruns the bound, so a blocking case fails.
 
-# Every case here is a fast path: this script reads the disk and exits, and nothing it does
-# can legitimately block. If one of them BLOCKS, a suite that hangs on it would wedge
-# `bash tests/run.sh` rather than report the defect. So the runner is its own watchdog:
-# RC=124 on a run that overruns the bound, which fails whatever the case expected.
 SWEEP_BOUND=20
-sweep() {  # <repo> <args...> -> sets OUT, RC
+sweep() {  # <repo> <args...> -> sets OUT, RC; SWEEP_ERR=<file> sends stderr there apart
   local repo="$1"; shift
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
+  ( cd "$repo" && { [ -z "${SWEEP_ERR:-}" ] || exec 2> "$SWEEP_ERR"; } && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
     > "$TMPROOT/sweep.out" 2>&1 &
   local p=$! i=0
-  BG_PIDS="$BG_PIDS $p"
+  BG_PIDS="$BG_PIDS $(own_pid $p)"
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( SWEEP_BOUND * 10 )) ]; do
     sleep 0.1; i=$((i+1))
   done
@@ -165,26 +116,9 @@ sweep() {  # <repo> <args...> -> sets OUT, RC
   OUT="$(cat "$TMPROOT/sweep.out")"
 }
 
-# Like `sweep`, but keeps the two streams APART. A verb that exits 0 while the shell
-# complains on stderr is invisible to a merged capture — that is precisely the shape of the
-# defect Section 8's live-caught case pins — so the cases that assert stderr SILENCE need
-# the streams separated. Same watchdog, same globals plus ERR.
+# Like `sweep`, but keeps the streams apart: a verb that exits 0 while complaining on stderr is invisible to a merged capture.
 sweep_streams() {  # <repo> <args...> -> sets OUT, ERR, RC
-  local repo="$1"; shift
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" "$@" ) \
-    > "$TMPROOT/sweep.out" 2> "$TMPROOT/sweep.err" &
-  local p=$! i=0
-  BG_PIDS="$BG_PIDS $p"
-  while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( SWEEP_BOUND * 10 )) ]; do
-    sleep 0.1; i=$((i+1))
-  done
-  if kill -0 "$p" 2>/dev/null; then
-    kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null
-    RC=124
-  else
-    wait "$p" 2>/dev/null; RC=$?
-  fi
-  OUT="$(cat "$TMPROOT/sweep.out")"; ERR="$(cat "$TMPROOT/sweep.err")"
+  SWEEP_ERR="$TMPROOT/sweep.err" sweep "$@"; ERR="$(cat "$TMPROOT/sweep.err")"
 }
 
 section "Section 1: surface — the two verbs, and the refusals"
@@ -200,9 +134,7 @@ expect_eq "no verb is a usage error (exit 2)" "2" "$RC"
 sweep "$R1" sweep-everything
 expect_eq "an unknown verb is a usage error (exit 2)" "2" "$RC"
 
-# THE DELETED VERBS ARE GONE, not silently accepted. `arm`, `retire` and `status` were the
-# resident watcher's whole surface; a caller still spelling one of them gets the same
-# unknown-verb refusal as any other typo rather than a no-op that looks like it worked.
+# The deleted verbs (`arm`, `retire`, `status`) get the unknown-verb refusal, not a silent no-op.
 for _dead in arm retire status; do
   sweep "$R1" "$_dead"
   expect_eq "the deleted verb \"$_dead\" is refused as unknown (exit 2)" "2" "$RC"
@@ -210,22 +142,11 @@ done
 sweep "$R1" arm --tick 1
 expect_eq "the deleted --tick flag has no verb left to take it (exit 2)" "2" "$RC"
 
-# The source-level half of this claim — that no deleted symbol survives anywhere in the
-# repo — is AC-9's grep inventory and deliberately NOT restated here: a list of the dead
-# names inside a test file is itself a reference the inventory would then have to explain
-# away. Behavior is what this suite owns; the inventory owns the corpus.
 
 section "Section 2: the prose-lifted threshold parser (migrated from the deleted loop)"
-#
-# `cadence=` arrives as prose the dispatch gate lifted out of a brief. The parser is
-# deterministic: units it knows, a range read at its generous end, and no guess for anything
-# else. Its ONE consumer is `row_still_live`, so the observable is the verdict: a row whose
-# progress artifact was written INSIDE its declared cadence is STILL-LIVE, and the same row
-# once the promise lapses is UNMET.
-# Every form therefore carries its own paired positive by construction.
-#
-# Each row declares an absent deliverable, so the only thing separating STILL-LIVE from
-# UNMET is whether the parser read the cadence and the progress mtime cleared it.
+# `cadence=` arrives as prose; the parser reads known units, a range at its generous end, and guesses nothing else. Its
+# one consumer is `row_still_live`, so the observable is the verdict: progress inside the cadence is STILL-LIVE, past it
+# UNMET. Each row declares an absent deliverable, so only the cadence separates the two.
 
 R2="$(make_repo s2parse)"; new_roster "$R2"
 
@@ -240,61 +161,47 @@ parse_case() {
   expect_contains "cadence \"$cadence\" at ${age}s reads $want" "name=$name|state=$want" "$OUT"
 }
 
-# INSIDE the declared cadence — the parser read the unit and the row is still working.
 parse_case in-minutes  "20 minutes"      600  STILL-LIVE
 parse_case in-tilde    "every ~10 min"   300  STILL-LIVE
 parse_case in-hour     "1 hour"         1800  STILL-LIVE
 parse_case in-seconds  "90 seconds"       30  STILL-LIVE
 parse_case in-short    "2m"               30  STILL-LIVE
 
-# PAST it — the same units, the same rows, one fact about the disk changed.
 parse_case out-minutes "20 minutes"     1500  UNMET
 parse_case out-tilde   "every ~10 min"   900  UNMET
 parse_case out-hour    "1 hour"         4200  UNMET
 parse_case out-seconds "90 seconds"      200  UNMET
 parse_case out-short   "2m"              200  UNMET
 
-# A RANGE is read at its GENEROUS end: 35 minutes is inside "30–40 minutes" and 45 is not.
-# The strict reading would call the first one UNMET, so this pair is what discriminates.
+# A range is read at its generous end: 35 minutes is inside "30–40 minutes", 45 is not.
 parse_case in-range    "30–40 minutes"  2100  STILL-LIVE
 parse_case out-range   "30–40 minutes"  2700  UNMET
 
-# UNREADABLE PROSE IS NOT A GUESSED INTERVAL. The parser refuses, so no cadence clears the
-# row and the verdict falls through to the disk's answer — never to an invented threshold.
+# Unreadable prose is no guessed interval: the verdict falls through to the disk's answer.
 parse_case mush        "whenever it feels right" 30 UNMET
 parse_case zero        "0 minutes"               30 UNMET
 parse_case units       "20 parsecs"              30 UNMET
 
-# THE PARSER'S TWO REFUSALS: "whole numbers only, `0.5h` is refused" and "exactly one
-# number-unit pair, `1h30m` is refused". `grep -oE` only reports what it matched, so a decimal
-# point ("0.5h" matches the trailing "5h" and never sees the "0.") and two pairs glued together
-# with no separator ("1h30m" — "1h" fails its own trailing-boundary check, leaving only "30m")
-# would each look like one clean pair. A 30-second-old artifact under either cadence would read
-# STILL-LIVE under that parse (18000s / 1800s respectively); a refused cadence instead falls
-# through to the disk's answer, and with no claims and an absent deliverable that answer is UNMET.
+# Refused forms: `0.5h` (decimal) and `1h30m` (two pairs). `grep -oE` would read a clean pair from each (the trailing
+# "5h", the lone "30m"), so a 30-second-old artifact would read STILL-LIVE under that parse.
 parse_case malformed-decimal "0.5h"  30 UNMET
 parse_case malformed-glued   "1h30m" 30 UNMET
 
-# The paired positive for the whole refusal class: the SAME 30-second-old artifact under a
-# cadence the parser CAN read is STILL-LIVE, so the rows above failed on the prose and not
-# on the clock.
+# Paired positive: the same artifact under a cadence the parser can read is STILL-LIVE, so the rows above failed on the
+# prose, not the clock.
 parse_case readable    "5 minutes"                30 STILL-LIVE
 
-# Paired positives proving the fix changes nothing about the forms it already accepted —
-# short-unit, hour, and plain-seconds spellings, each read INSIDE its own cadence.
 parse_case in-30m      "30m"                      30 STILL-LIVE
 parse_case in-2h       "2h"                     1800 STILL-LIVE
 parse_case in-45s      "45s"                      30 STILL-LIVE
 
-# A row with a cadence but NO progress path has nothing for the parser to clear.
 add_row "$R2" name=no-progress cadence="5 minutes" deliverable="$R2/absent-np.md" \
         duration="4 hours" launched_at="$(iso_ago 600)"
 sweep "$R2" verdict no-progress
 expect_contains "a cadence with no progress path leaves the row UNMET" \
   "name=no-progress|state=UNMET" "$OUT"
 
-# A progress artifact NEVER WRITTEN is dated from the launch, exactly as one that stopped
-# being written would be: inside the cadence it is still live, past it, it is not.
+# A never-written progress artifact is dated from the launch.
 add_row "$R2" name=never-written progress="$R2/no-such-progress.md" cadence="10 minutes" \
         deliverable="$R2/absent-nw.md" duration="4 hours" launched_at="$(iso_ago 120)"
 sweep "$R2" verdict never-written
@@ -307,10 +214,7 @@ expect_contains "…and past it the same row is UNMET" \
   "name=never-written-late|state=UNMET" "$OUT"
 
 section "Section 3: path safety"
-#
-# Hostile-repo posture (design §8): a repo controls its own .bionic/ contents, so every path
-# this script writes is checked for symlink redirection first. The cases are driven through
-# the two verbs, which is where the refusals live.
+# A repo controls its own .bionic/ contents, so every path the script writes is checked for symlink redirection first.
 
 R3="$(make_repo s3dir)"
 rm -rf "$R3/.bionic/tmp"
@@ -327,17 +231,12 @@ ln -s "$TMPROOT/elsewhere-s3-ledger.state" "$(ledger_of "$R3B")"
 sweep "$R3B" ack somebody
 expect_eq "a symlinked ledger path REFUSES (exit 2)" "2" "$RC"
 expect_false "nothing was written through the ledger link" test -e "$TMPROOT/elsewhere-s3-ledger.state"
-# The guard sits ahead of the verb dispatch, so the READING verb refuses over the same link
-# even though it would never have opened the ledger: a redirected state directory is a fact
-# the operator needs told whichever question was being asked.
+# The guard sits ahead of verb dispatch, so the reading verb refuses over the same link.
 sweep "$R3B" verdict
 expect_eq "…and the reading verb refuses over the same link too (exit 2)" "2" "$RC"
 
-# A symlinked ROSTER splits the two verbs, and the split is the point. `verdict` REFUSES:
-# its answer is a claim about contracts, and a clean one computed over a roster the script
-# was redirected away from is a false statement. `ack` RECORDS ANYWAY: its answer is a
-# ledger line the operator asked for, and refusing it would deny the one action still
-# available precisely when the roster cannot be read.
+# A symlinked roster splits the verbs: `verdict` refuses (a clean answer over a redirected roster is false), `ack`
+# records anyway (the operator asked for the line).
 R3C="$(make_repo s3roster)"
 roster_row_fixture status=confirmed session="$SID" name=elsewhere duration='1 minute' \
   > "$TMPROOT/elsewhere-s3-roster.state"
@@ -350,21 +249,16 @@ expect_eq "ack over a symlinked roster still records (exit 0)" "0" "$RC"
 expect_contains "…journalling it all the same" "name=elsewhere" \
   "$(grep 'event=ack' "$(ledger_of "$R3C")" 2>/dev/null)"
 
-# A DANGLING roster symlink is the same unreadable state and is answered the same way —
-# tested BEFORE `-f`, which is true THROUGH a link to a file and false for a dangling one.
+# A dangling roster symlink is answered the same way: tested before `-f`, which is true through a link to a file and
+# false for a dangling one.
 R3D="$(make_repo s3dangle)"
 ln -s "$TMPROOT/no-such-roster-s3d.state" "$(roster_of "$R3D")"
 sweep "$R3D" verdict
 expect_eq "verdict over a DANGLING roster symlink refuses the same way (exit 2)" "2" "$RC"
 
 section "Section 4: ack — the orchestrator's completion event"
-#
-# A roster row has no completion event of its own. An agent that finished but declared no
-# machine-visible deliverable leaves nothing on disk to read, and the orchestrator verifies
-# every agent's completion anyway; `ack` is that verification made durable.
-#
-# WHAT OBSERVES AN ACK: the ledger it appends to, and the count it reports back. The fact
-# under test: an ack is recorded, once per name, durably, and it survives everything.
+# A roster row has no completion event of its own; `ack` is the orchestrator's verification made durable. It is read
+# through the ledger it appends to and the count it reports: recorded once per name, durably.
 
 R4="$(make_repo s4ack)"; new_roster "$R4"
 add_row "$R4" name=done-agent  duration="1 minute" launched_at="$(iso_ago 600)" deliverable="$R4/absent-a.md"
@@ -376,11 +270,10 @@ expect_contains "the ack entry names the row it closed" "name=done-agent" \
   "$(grep 'event=ack' "$(ledger_of "$R4")" 2>/dev/null)"
 expect_contains "the ack entry carries the session" "session=$SID" \
   "$(grep 'event=ack' "$(ledger_of "$R4")" 2>/dev/null)"
-# The discriminating half: the twin row was NOT closed by its neighbour's ack.
+# The twin row was not closed by its neighbour's ack.
 expect_absent "the un-acked twin is not in the ledger" "name=still-going" \
   "$(cat "$(ledger_of "$R4")" 2>/dev/null)"
 
-# --- several names in one call, and a repeat that does not double-count ---
 R5="$(make_repo s5ack)"; new_roster "$R5"
 for n in one two three; do
   add_row "$R5" name="row-$n" duration="1 minute" launched_at="$(iso_ago 600)" \
@@ -391,14 +284,13 @@ sweep "$R5" ack row-one
 expect_eq "a repeated ack still exits 0" "0" "$RC"
 expect_contains "…while the COUNT of closed rows is de-duplicated by name" "3 row(s) acked" "$OUT"
 
-# --- a name not on the roster: warned and recorded, never refused (assumption A-4) ---
+# A name not on the roster is warned and recorded, never refused.
 R6="$(make_repo s6ack)"; new_roster "$R6"
 add_row "$R6" name=real-row duration="4 hours" deliverable="$R6/absent.md"
 sweep "$R6" ack ghost-row
 expect_eq "ack of a name not on the roster still exits 0" "0" "$RC"
 expect_contains "…and records it anyway" "name=ghost-row" "$(grep 'event=ack' "$(ledger_of "$R6")")"
-# An ack can legitimately precede its row: the roster is written by the dispatch gate, and
-# the row that arrives afterwards is closed by the ack already standing for it.
+# An ack can precede its row: the row that arrives later is closed by the standing ack.
 add_row "$R6" name=ghost-row duration="1 minute" launched_at="$(iso_ago 600)" \
         deliverable="$R6/absent-g.md"
 sweep "$R6" ack second-ghost
@@ -407,11 +299,7 @@ expect_contains "a row that arrived AFTER its ack is counted as closed" "2 row(s
 sweep "$R6" ack
 expect_eq "ack with no name is a usage error (exit 2)" "2" "$RC"
 
-# --- a name cannot forge a ledger field (the pin on `clean`'s fold) ---
-#
-# The name is the operator's own text and it reaches a `|`-delimited line, so `clean` folds a
-# `|` in it to a space first: the line keeps the `name=` it was given and gains no field the
-# operator did not write. Both halves read the one ack line.
+# A name cannot forge a ledger field: `clean` folds a `|` to a space, so the line gains no field the operator did not write.
 R6P="$(make_repo s6pipe)"; new_roster "$R6P"
 sweep "$R6P" ack 'w4-pipe|by=forged'
 expect_contains "a | inside an acked name is folded to a space on its ledger line" \
@@ -419,16 +307,8 @@ expect_contains "a | inside an acked name is folded to a space on its ledger lin
 expect_absent "…so the name writes no by= field of its own" "|by=forged" \
   "$(grep 'event=ack' "$(ledger_of "$R6P")" 2>/dev/null)"
 
-# --- the FIRST ack over an existing ledger says nothing on stderr (live-caught, post-w4) ---
-#
-# The state a live session hit: a ledger that exists and carries lines, no ack journalled
-# yet, and a name whose roster row is not there. The ack succeeded and still printed a shell
-# diagnostic, because `grep -c` prints its count AND exits 1 when that count is zero: the
-# `|| printf 0` fallback appended a SECOND line to an already-complete answer, and the
-# two-line "0" reached an integer test. Succeeding-while-complaining is what makes this worth
-# a case of its own — every other ack assertion here passes in the defective state, since
-# none of them looks at stderr alone. The pre-ack ledger is the bare header the script's own
-# first write lays down, which is the zero-count shape the defect lived on.
+# The first ack over a ledger holding only its header prints nothing on stderr: `grep -c` prints its count and exits 1
+# on zero, so the `|| printf 0` fallback once appended a second line, and no other ack assertion looks at stderr alone.
 R7="$(make_repo s7ack)"; new_roster "$R7"
 printf '# bionic session sweeper ledger — schema sweeper-ledger/v1 — machine-local, safe to delete\n' \
   > "$(ledger_of "$R7")"
@@ -438,21 +318,11 @@ expect_eq "…and writes NOTHING to stderr" "" "$ERR"
 expect_contains "…and journals it" "name=late-row" \
   "$(grep 'event=ack' "$(ledger_of "$R7")" 2>/dev/null)"
 
-# --- an ack is durable: a second process reads it back ---
 sweep "$R7" ack another-row
 expect_contains "a later invocation counts the earlier ack too" "2 row(s) acked" "$OUT"
 
-# --- the ack's ATTRIBUTION: who closed the row, and on what evidence ---
-#
-# An ack is the orchestrator's, who verified this agent's completion by hand, or the
-# Patrol's — for a row whose contract is MET (or whose status is
-# `duplicate-start`) once the panel no longer lists its agent — and the two are not the same
-# fact. The line says which, and what it was read off: `by=human|patrol` and `reason=<word>`.
-# The default is `human`, because a caller that names no author is a person at a terminal.
-#
-# WHY IT IS ON THE LEDGER LINE and not inferred: the ledger is the durable record of every
-# row this session closed, it outlives the session, and "who closed this and why" is the one
-# question a reader asks of a row that was closed without its contract landing.
+# The ledger line says who closed the row and on what: `by=human|patrol` (default human) and `reason=<word>`; it
+# outlives the session and answers why a row closed without its contract landing.
 R8A="$(make_repo s8ackby)"; new_roster "$R8A"
 add_row "$R8A" name=by-default duration="1 minute" launched_at="$(iso_ago 600)" \
         deliverable="$R8A/absent-d.md"
@@ -469,16 +339,13 @@ expect_eq "an ack the Patrol writes exits 0" "0" "$RC"
 expect_contains "…and carries both the author and the evidence, in that order" \
   "|name=by-patrol|by=patrol|reason=moot-and-gone" "$(cat "$(ledger_of "$R8A")" 2>/dev/null)"
 
-# The row is CLOSED by it exactly as a hand ack closes one — the attribution is a fact about
-# the ack, never a second class of ack.
+# The attribution is a fact about the ack, never a second class of ack.
 expect_contains "a patrol ack closes the row for every reader" "|acked=yes|" \
   "$( cd "$R8A" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" verdict by-patrol 2>/dev/null \
       | grep -F 'landing-verdict/v1|' )"
 
-# AN ABANDONED CLOSE IS A CLOSE (audit V-1). `stop-orders.sh stopped`
-# closes an UNMET row whose agent a fresh panel shows gone with `--by human --reason
-# abandoned`. The reason says why the row closed without landing; it is never a qualifier
-# on the close, so the verdict line reports the row acked exactly as it does for a hand ack.
+# An abandoned close is a close: `stop-orders.sh stopped` closes an UNMET row with `--by human --reason abandoned`, and
+# the verdict line reports it acked like a hand ack.
 add_row "$R8A" name=by-abandon duration="1 minute" launched_at="$(iso_ago 600)" \
         deliverable="$R8A/absent-a.md"
 sweep "$R8A" ack by-abandon --by human --reason abandoned
@@ -489,8 +356,7 @@ expect_contains "…and closes the row for every reader, like any ack" "|acked=y
   "$( cd "$R8A" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" verdict by-abandon 2>/dev/null \
       | grep -F 'landing-verdict/v1|' )"
 
-# THE FLAGS ARE NOT NAMES. A caller that meant a flag and mistyped it must not quietly close
-# a row called `--bye`.
+# The flags are not names: a mistyped flag must not quietly close a row called `--bye`.
 sweep "$R8A" ack by-default --by nobody
 expect_eq "--by takes human or patrol, and refuses anything else" "2" "$RC"
 sweep "$R8A" ack by-default --by
@@ -498,12 +364,11 @@ expect_eq "--by with no value is a usage error" "2" "$RC"
 sweep "$R8A" ack --by patrol --reason moot-and-gone
 expect_eq "flags alone, with no name, are still a usage error" "2" "$RC"
 
-# The reason is one word, because it is read back by machine as well as by eye.
+# The reason is one word: it is machine-read.
 sweep "$R8A" ack by-default --reason "two words"
 expect_eq "--reason takes one word" "2" "$RC"
 
-# Several names in one call share the one attribution — the Patrol closes a set on one
-# reading of the panel, not a set of separately-argued rows.
+# Several names in one call share one attribution.
 R8B="$(make_repo s8ackby-many)"; new_roster "$R8B"
 for n in one two; do
   add_row "$R8B" name="row-$n" duration="1 minute" launched_at="$(iso_ago 600)" \
@@ -512,21 +377,10 @@ done
 sweep "$R8B" ack row-one row-two --by patrol --reason moot-and-gone
 
 section "Section 5: verdict — the landing readback (epic-16 w1 AC-3, AC-4)"
-#
-# The LANDING question: did this contract land? The STRICT predicate answers it — exists
-# AND non-empty AND mtime after the row's own `launched_at`, and it is the only
-# delivered-predicate this script owns. A file that was already on disk when the agent was
-# dispatched is not that agent's delivery, and saying so is the whole point — the same three conjuncts
-# are what the landing gate reads back to a stopping agent.
-#
-# EVERY NEGATIVE HERE CARRIES ITS PAIRED POSITIVE (AC-4's absence-readback rule): the same
-# row, the same command, one fact about the disk changed, and the state flips. A negative
-# case alone cannot tell "the predicate caught it" from "the verb never looked".
-#
-# Clock discipline is the house rule: launch times are roster fields (`iso_ago`) and file
-# ages are mtimes (`backdate`, which is `touch -t`). Nothing here sleeps.
+# The landing predicate: exists AND non-empty AND mtime after the row's `launched_at`; a file already on disk at
+# dispatch is not that agent's delivery. Every negative carries its paired positive (same row, one fact about the disk
+# changed), since a negative alone cannot tell the predicate caught it from the verb never looking.
 
-# --- the four conjuncts, each against its paired positive ---
 RV="$(make_repo vc)"; new_roster "$RV"
 L9="$(iso_ago 600)"
 DEL9="$RV/report.md"; echo "the landed report" > "$DEL9"
@@ -570,16 +424,8 @@ sweep "$RV" verdict lander
 expect_eq "missing→written: the paired positive exits 0" "0" "$RC"
 expect_contains "missing→written: the paired positive is MET" "state=MET" "$OUT"
 
-# --- a RELATIVE deliverable resolves the way every brief spells it (A-6.6 (c)) ---
-#
-# WHY. Task briefs write `Expected artifact: record/<x>`, because that is the spelling the
-# Step-5 contract and canonical-sdlc-evidence-gate.sh publish for an artifact under the docs
-# root. A gate that resolved it against the REPO root would look at `<repo>/record/…`, find
-# nothing and call the row missing while the file sat where the brief meant — and teach the
-# work to write a second copy at the repo root to satisfy it.
-#
-# THREE ARMS, ONE RULE — the evidence gate's: `record/`-led is docs-root-relative, a bare
-# relative path is project-relative (unchanged), absolute stands (unchanged).
+# A `record/`-led relative deliverable resolves against the docs root (the spelling task briefs use), a bare relative
+# path against the project root, and an absolute path stands.
 RVR="$(make_repo vrel)"; new_roster "$RVR"
 L9R="$(iso_ago 600)"
 mkdir -p "$RVR/.bionic/docs/record/epic-17-w6"
@@ -593,16 +439,14 @@ expect_contains "record/-led: …and the readback names it as the brief spelled 
 expect_absent "record/-led: …and it is not reported missing against the repo root" \
   "missing=record/" "$OUT"
 
-# THE PAIRED NEGATIVE. The same row with nothing under the docs root is still missing —
-# the arm above must not be passing because the predicate stopped looking.
+# Paired negative: nothing under the docs root is still missing.
 rm -f "$RVR/.bionic/docs/record/epic-17-w6/s15.md"
 sweep "$RVR" verdict docsrooted
 expect_eq "record/-led: with nothing written there it is UNMET (exit 1)" "1" "$RC"
 expect_contains "record/-led: …and the conjunct names the contracted spelling" \
   "missing=record/epic-17-w6/s15.md" "$OUT"
 
-# AND SPECIFICALLY NOT THE REPO-ROOT COPY. A file planted at <repo>/record/… must NOT
-# satisfy a `record/`-led row, or the resolution would be an alias rather than a correction.
+# A file at <repo>/record/… must not satisfy a `record/`-led row, or the resolution would be an alias.
 mkdir -p "$RVR/record/epic-17-w6"
 echo "the appeasement copy" > "$RVR/record/epic-17-w6/s15.md"
 sweep "$RVR" verdict docsrooted
@@ -611,23 +455,19 @@ expect_contains "record/-led: …still missing, and still named as contracted" \
   "missing=record/epic-17-w6/s15.md" "$OUT"
 rm -rf "$RVR/record"
 
-# A BARE RELATIVE PATH IS UNCHANGED: still the project root's.
 echo "beside the repo root" > "$RVR/plain.md"
 add_row "$RVR" name=plainrel deliverable="plain.md" duration="4 hours" launched_at="$L9R"
 sweep "$RVR" verdict plainrel
 expect_eq "bare relative: still resolved against the project root (exit 0)" "0" "$RC"
 expect_contains "bare relative: …and named as contracted" "delivered=plain.md" "$OUT"
 
-# AN ABSOLUTE PATH IS UNCHANGED: it stands, wherever it points.
 echo "absolute" > "$RVR/abs.md"
 add_row "$RVR" name=absrow deliverable="$RVR/abs.md" duration="4 hours" launched_at="$L9R"
 sweep "$RVR" verdict absrow
 expect_eq "absolute: unchanged by the rule (exit 0)" "0" "$RC"
 expect_contains "absolute: …and named as contracted" "delivered=$RVR/abs.md" "$OUT"
 
-# `..` IS REFUSED, not normalized. A relative deliverable that climbs out of the root it is
-# relative to is a placement error whatever it lands on — the same call the evidence gate
-# makes about a walk artifact, and the reason resolution alone is not a verdict.
+# `..` is refused, not normalized: a path climbing out of its root is a placement error.
 echo "outside" > "$TMPROOT/escaped.md"
 add_row "$RVR" name=climber deliverable="record/../../escaped.md" duration="4 hours" \
         launched_at="$L9R"
@@ -638,7 +478,6 @@ expect_contains "..: …and the conjunct says it was refused, not that it was mi
 expect_absent "..: …and the refusal is not dressed up as an absent file" \
   "missing=record/../../escaped.md" "$OUT"
 
-# --- a partial set names ONLY what failed ---
 RVP="$(make_repo vp)"; new_roster "$RVP"
 echo "the first half" > "$RVP/one.md"
 add_row "$RVP" name=halfway deliverable="$RVP/one.md,$RVP/two.md" duration="4 hours" \
@@ -648,7 +487,6 @@ expect_eq "partial: one absent deliverable is UNMET" "1" "$RC"
 expect_contains "partial: the absent one is named" "missing=$RVP/two.md" "$OUT"
 expect_absent "partial: the delivered one is not named as a failure" "missing=$RVP/one.md" "$OUT"
 
-# --- a list written with a space after each comma reads every path whole (verdict_row's trim) ---
 RVS="$(make_repo vs)"; new_roster "$RVS"
 echo "the first half" > "$RVS/one.md"
 add_row "$RVS" name=spaced deliverable="$RVS/one.md, $RVS/two.md" duration="4 hours" \
@@ -662,7 +500,6 @@ sweep "$RVS" verdict spaced
 expect_eq "spaced list: both landed, the paired positive exits 0" "0" "$RC"
 expect_contains "spaced list: …and the second is read by its trimmed path" "delivered=$RVS/two.md" "$OUT"
 
-# --- a directory deliverable: delivered when a file lives in it (the sibling reading) ---
 RVD="$(make_repo vd)"; new_roster "$RVD"
 mkdir -p "$RVD/record"
 add_row "$RVD" name=dirrow deliverable="$RVD/record" duration="4 hours" launched_at="$(iso_ago 600)"
@@ -674,21 +511,18 @@ sweep "$RVD" verdict dirrow
 expect_eq "directory with a file in it: the paired positive exits 0" "0" "$RC"
 expect_contains "directory with a file in it: MET" "state=MET" "$OUT"
 
-# --- bare verdict over one row of every state: four lines, exit 1 ---
 RVB="$(make_repo vb)"; new_roster "$RVB"
 L9B="$(iso_ago 600)"
 echo "landed" > "$RVB/met.md"
 add_row "$RVB" name=row-met    deliverable="$RVB/met.md"   duration="4 hours" launched_at="$L9B"
 add_row "$RVB" name=row-unmet  deliverable="$RVB/never.md" duration="4 hours" launched_at="$L9B"
-# FIXTURE FIDELITY: a genuine waiver row declares NO deliverable —
-# the wall's own waiver label reads "why this dispatch produces nothing durable". A row
-# carrying BOTH a declared artifact and a waiver is contradictory, and Section 7 is where
-# that shape is answered for; it must not be the fixture that stands for WAIVED.
+# A genuine waiver row declares no deliverable; a row with both an artifact and a waiver is contradictory (Section 7),
+# so it must not stand for WAIVED.
 add_row "$RVB" name=row-waived duration="4 hours" launched_at="$L9B" \
         waiver="exploratory probe: no artifact expected"
 CLAIM9="$TMPROOT/bionic-verdict-marker-55831.sh"
 printf '#!/bin/bash\nsleep 120\n' > "$CLAIM9"; chmod +x "$CLAIM9"
-bash "$CLAIM9" & CLAIM9PID=$!; BG_PIDS="$BG_PIDS $CLAIM9PID"
+bash "$CLAIM9" & CLAIM9PID=$!; CLAIM9REC="$(own_pid $CLAIM9PID)"; BG_PIDS="$BG_PIDS $CLAIM9REC"
 add_row "$RVB" name=row-live claims="$CLAIM9" deliverable="$RVB/never3.md" duration="4 hours" \
         launched_at="$L9B"
 
@@ -705,7 +539,6 @@ expect_contains "bare verdict: the UNMET line still names what is missing" \
   "missing=$RVB/never.md" "$OUT"
 expect_contains "bare verdict: the waived line quotes the waiver" "exploratory probe" "$OUT"
 
-# --- scoping: a name takes one row and answers for that row alone ---
 sweep "$RVB" verdict row-met
 expect_eq "verdict <name>: exactly one machine line" "1" \
   "$(printf '%s\n' "$OUT" | grep -c '^landing-verdict/v1|')"
@@ -715,12 +548,11 @@ expect_absent "verdict <name>: the sibling rows are not answered for" "row-unmet
 sweep "$RVB" verdict row-unmet
 expect_eq "verdict <name>: an UNMET row exits 1" "1" "$RC"
 expect_contains "verdict <name>: …and names its conjunct" "missing=$RVB/never.md" "$OUT"
-kill -9 "$CLAIM9PID" 2>/dev/null; wait "$CLAIM9PID" 2>/dev/null
+own_end "$CLAIM9REC"; wait "$CLAIM9PID" 2>/dev/null
 sweep "$RVB" verdict row-live
 expect_eq "the same row once its claimed process is gone: UNMET" "1" "$RC"
 expect_contains "…and the conjunct is named" "missing=$RVB/never3.md" "$OUT"
 
-# --- still-live by progress: a progress artifact inside its declared cadence ---
 RVL="$(make_repo vl)"; new_roster "$RVL"
 PROG9="$RVL/w-progress.md"; echo "still working" > "$PROG9"
 add_row "$RVL" name=writer progress="$PROG9" cadence="every ~5 minutes" duration="4 hours" \
@@ -735,7 +567,6 @@ sweep "$RVL" verdict writer
 expect_eq "stale progress: the same row is UNMET once the promise lapses" "1" "$RC"
 expect_contains "stale progress: the state says so" "state=UNMET" "$OUT"
 
-# --- the roster is append-only: the LATEST row for a name is the answer ---
 RVS="$(make_repo vs)"; new_roster "$RVS"
 echo "landed" > "$RVS/final.md"
 add_row "$RVS" name=chained status=intended  deliverable="$RVS/never.md" duration="4 hours" \
@@ -748,7 +579,6 @@ expect_eq "a three-state chain is ONE contract: one line per name" "1" \
 expect_eq "…and the latest row is the one answered for" "0" "$RC"
 expect_contains "…which is the row that landed" "state=MET" "$OUT"
 
-# --- rows belonging to another session are not this session's contracts ---
 RVF="$(make_repo vf)"; new_roster "$RVF"
 add_row "$RVF" name=foreign session="$SID_FOREIGN" deliverable="$RVF/never.md" \
         duration="4 hours" launched_at="$(iso_ago 600)"
@@ -756,7 +586,6 @@ sweep "$RVF" verdict
 expect_eq "a foreign session's broken row is not this session's UNMET" "0" "$RC"
 expect_absent "…and is not answered for at all" "landing-verdict/v1|" "$OUT"
 
-# --- surface: usage, an unknown name, an empty roster ---
 sweep "$RVB" verdict row-met row-unmet
 expect_eq "verdict takes at most one name (exit 2)" "2" "$RC"
 sweep "$RVB" verdict no-such-agent
@@ -768,27 +597,22 @@ expect_eq "a session with no roster at all exits 0" "0" "$RC"
 expect_absent "…with no verdict lines" "landing-verdict/v1|" "$OUT"
 sweep "$RVE" nonsense-verb
 
-# --- verdict is READ-ONLY: it journals nothing and acks nothing ---
 RVR="$(make_repo vr)"; new_roster "$RVR"
 add_row "$RVR" name=readonly deliverable="$RVR/never.md" duration="4 hours" launched_at="$(iso_ago 600)"
 sweep "$RVR" verdict
 expect_eq "the read-only run saw its UNMET row" "1" "$RC"
 expect_false "verdict writes no ledger" test -e "$(ledger_of "$RVR")"
-# The state directory holds the roster it was handed and NOTHING this verb put there —
-# asserted over the whole directory rather than against a list of filenames, so a state
-# file nobody thought to name is caught too.
+# The state directory holds the roster it was handed and nothing this verb put there, asserted over the whole directory.
 expect_eq "verdict leaves no other state file behind" "roster-$SID.state" \
   "$(ls -1 "$(state_dir_of "$RVR")" 2>/dev/null | tr '\n' ' ' | sed -e 's/ *$//')"
 
-# --- an acked row is still judged: an ack closes the orchestrator's watch on a row, and
-#     never the contract itself ---
+# An acked row is still judged: an ack never closes the contract itself.
 sweep "$RVR" ack readonly
 expect_eq "the ack is recorded" "0" "$RC"
 sweep "$RVR" verdict readonly
 expect_eq "an acked row whose artifact is absent is still UNMET" "1" "$RC"
 expect_contains "…and still names the missing artifact" "missing=$RVR/never.md" "$OUT"
 
-# --- a symlinked roster is refused, never guessed at (§8 path safety) ---
 RVY="$(make_repo vy)"; new_roster "$RVY"
 mv "$(roster_of "$RVY")" "$RVY/real-roster.state"
 ln -s "$RVY/real-roster.state" "$(roster_of "$RVY")"
@@ -796,14 +620,9 @@ sweep "$RVY" verdict
 expect_eq "a symlinked roster refuses (exit 2), it does not report a clean session" "2" "$RC"
 
 section "Section 6: ack — the UNMET warning (epic-16 w1 task 3)"
-#
-# Ack does NOT reach the verdict: an acked row is re-stat'd like any
-# other. What changes here is only the WARNING — acking a row that has not landed still
-# records the ack (the orchestrator still verified the agent finished), but says so, and
-# journals the verdict it
-# overrode so the ledger carries the fact rather than losing it.
+# An ack does not reach the verdict; acking a row that has not landed records the ack but warns, and journals the
+# verdict it overrode.
 
-# --- ack over an UNMET row: warns, and the ledger line carries the verdict ---
 R16="$(make_repo s16)"; new_roster "$R16"
 add_row "$R16" name=unmet-agent deliverable="$R16/absent.md" duration="4 hours" \
         launched_at="$(iso_ago 600)"
@@ -813,7 +632,6 @@ ACKLINE16="$(grep 'event=ack' "$(ledger_of "$R16")" 2>/dev/null | head -1)"
 expect_contains "the ledger line carries verdict=UNMET" "verdict=UNMET" "$ACKLINE16"
 expect_contains "…and the failing-conjunct detail" "detail=missing=$R16/absent.md" "$ACKLINE16"
 
-# --- ack over a MET row: no warning, journaled exactly as today ---
 R17="$(make_repo s17)"; new_roster "$R17"
 DEL17="$R17/report.md"; echo "landed" > "$DEL17"
 add_row "$R17" name=met-agent deliverable="$DEL17" duration="4 hours" launched_at="$(iso_ago 600)"

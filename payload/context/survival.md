@@ -2,8 +2,7 @@
 
 <!-- GENERATED FILE — DO NOT EDIT.
      Rendered by agents-src/render.sh from agents-src/templates/context/survival.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`.
-     tests/render.test.sh goes red whenever this file and its sources disagree. -->
+     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
 
 <!-- SURVIVAL-BEGIN -->
 Agents have died on each of these, mid-task, with the work already finished. None of them is

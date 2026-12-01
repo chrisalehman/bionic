@@ -1,35 +1,10 @@
 #!/bin/bash
-# Tests for `hooks/session-poker.sh handoff [<purpose>]` and `resume <file>`: the handoff document.
-#
-# ONE DOCUMENT, WITH OR WITHOUT A RUN. `handoff` writes one self-contained file, <date>-<slug>.md in the
-# handoffs folder of the project's docs record, whether or not the session is bound to a run, and creates the
-# project's bionic folder with its ignore file (the literal `*`) when the project has none. The kind line, then
-# the title line, then ten sections in order: Summary (doing, learned, open, first), Goal, State, Findings,
-# Decisions, Ruled out, Open, Suggested skills, Next, Resume. State is computed: branch, head, uncommitted files,
-# running processes with their logs, live agents with their briefs and progress files, and, bound, the plan, step,
-# open tasks and Patrol. Every other section is composed by the session and read on the verb's stdin: a Finding
-# with no source gets `unverified`, a secret is redacted, a copied block is left out, and an empty section is one
-# line. There is no safe-to-clear line: the source session is disposable. Bound, the run's log holds a handoff naming
-# the file, the plan as it was, and the last line is `/bionic:canonical-sdlc <path>`; with no run, it says to read the
-# file and do Next 1.
-#
+# Tests for `hooks/session-poker.sh handoff [<purpose>]` and `resume <file>`: one self-contained handoff document, with
+# or without a run. Bound, its last line is `/bionic:canonical-sdlc <path>`; with no run it says to do Next 1.
 # Sections: §NO-RUN §ONE-LINE §SECTIONS §STATE §PORTABLE §POINTER §CLOSED §READERS §RESUME §POINTER-AGREE (which
 # also holds the one test of a handoff, lib/handoff.sh handoff_is_one, and the four doors that ask it).
-#
-# FIXTURE FIDELITY (HERMETIC). The session-poker prelude's sandbox, pins and gate-admitted plan (`s42_plan`), one
-# repository per world; a no-run world is a bare `git init` with no bionic folder at all. A running process is a
-# real process whose command line is the detached shim's (`booked.sh --run-log <log>`), the rule `run_live`
-# reads; a landing in flight is a real process carried by a `ready` event, the rule lib/slots.sh reads. The
-# composed sections are a file on the verb's stdin, as the handoff skill pipes them.
-#
-# THE CLOCK IS PINNED. Now is BIONIC_NOW_EPOCH, the poker's seam (sitrep_now): the file's date, its title and its
-# `written:` instant all read it.
-#
-# ANTI-VACUITY. Every absence sits beside a positive read through the same extractor on the same file.
-#
-# THE SEAM, for RED evidence against a mutated copy without touching the shipped file:
-#   HANDOFF_POKER_UNDER_TEST=/path/to/mutant.sh bash tests/handoff-file.test.sh
-#
+# Fixture: the session-poker prelude's sandbox, one repository per world; the clock is BIONIC_NOW_EPOCH. Every absence
+# sits beside a positive on the same extractor. RED against a mutant: HANDOFF_POKER_UNDER_TEST=<mutant.sh> bash tests/handoff-file.test.sh
 # Usage: bash tests/handoff-file.test.sh
 
 set -uo pipefail
@@ -40,6 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 POKER="${HANDOFF_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
@@ -50,7 +26,7 @@ export TZ=America/Los_Angeles
 HF_PIDS=""
 trap 'for _p in $HF_PIDS; do kill "$_p" 2>/dev/null; done; cleanup' EXIT
 
-HF_NOW=1791324000     # 2026-10-06T22:00:00Z = Tuesday 3:00 PM PDT, the pinned now
+HF_NOW=1791324000     # 2026-10-06T22:00:00Z
 export BIONIC_NOW_EPOCH="$HF_NOW"
 HF_ISO="2026-10-06T22:00:00Z"
 HF_HOME=".bionic/docs/record/handoffs"
@@ -59,18 +35,17 @@ HF_PLAN_REL=".bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 HF_LEDGER_REL=".bionic/docs/record/wave-01-fixture/design-ledger.md"
 HF_HEADS="Summary,Goal,State,Findings,Decisions,Ruled out,Open,Suggested skills,Next,Resume"
 
-# extractors
 HF_HEAD_AWK='BEGIN { n = split("Summary,Goal,State,Findings,Decisions,Ruled out,Open,Suggested skills,Next,Resume", h, ",")
                      for (i = 1; i <= n; i++) H[h[i]] = 1 }'
 hf_heads() {  # <file> -> the section headings it holds, in order, comma-joined
   awk "$HF_HEAD_AWK"' ($0 in H) { out = out (out == "" ? "" : ",") $0 } END { print out }' "$1" 2>/dev/null
 }
-hf_bare() {  # <file> -> how many headings stand over nothing (a blank line, another heading or the end next)
+hf_bare() {  # <file> -> how many headings stand over nothing
   awk "$HF_HEAD_AWK"' { l[NR] = $0 } END { c = 0
     for (i = 1; i <= NR; i++) if ((l[i] in H) && (i == NR || l[i + 1] == "" || (l[i + 1] in H))) c++
     print c }' "$1" 2>/dev/null
 }
-hf_unfold() {  # <file> -> its lines with every fold joined back: a line opening on spaces that is no `  - ` item continues the one above
+hf_unfold() {  # <file> -> its lines with every fold joined back (a line opening on spaces that is no `  - ` item)
   awk 'NR > 1 && /^ / && !/^  - / { t = $0; sub(/^ +/, "", t); buf = buf " " t; next } { if (NR > 1) print buf; buf = $0 } END { if (NR) print buf }' "$1" 2>/dev/null
 }
 hf_sec() {  # <file> <heading> -> the lines under that heading, unfolded, up to the blank line that ends it
@@ -79,9 +54,9 @@ hf_sec() {  # <file> <heading> -> the lines under that heading, unfolded, up to 
 hf_label() {  # <file> <label> -> the first line that starts `<label>: `, unfolded
   hf_unfold "$1" | awk -v k="$2: " 'index($0, k) == 1 { print; exit }'
 }
-hf_ho() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1" handoff | sed -n 's/^path=//p'; }  # <plan> -> the file the reader's handoff names
+hf_ho() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1" handoff | sed -n 's/^path=//p'; }
 hf_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
-hf_ev() { mkdir -p "${HF_REC%/*}"; printf 'run/v1|%s\n' "$1" >> "$HF_REC"; }
+hf_ev() { mkdir -p "${HF_REC%/*}"; printf 'run/v1|%s\n' "$1" >> "$HF_REC"; seal_fixture "$HF_P" "$HF_REC"; }
 hf_live() {  # -> HF_CARRIER, a live process's `<pid>:<start>` (lib/slots.sh's rule); its pid in HF_PID
   tail -f /dev/null & HF_PID=$!
   HF_PIDS="$HF_PIDS $HF_PID"
@@ -90,14 +65,14 @@ hf_live() {  # -> HF_CARRIER, a live process's `<pid>:<start>` (lib/slots.sh's r
   set -- $s
   HF_CARRIER="$HF_PID:$*"
 }
-hf_shim() {  # <repo> <run id> -> a live process the runs folder records as running, as the detached shim leaves it; HF_SHIM its pid
+hf_shim() {  # <repo> <run id> -> a live process the runs folder records as running; HF_SHIM its pid
   local d; d="$(cd "$1" && pwd -P)/.bionic/tmp/runs"
   mkdir -p "$d"; : > "$d/$2.log"
   ( exec -a "booked.sh --run-log $d/$2.log" sleep 600 ) &
   HF_SHIM=$!; HF_PIDS="$HF_PIDS $HF_SHIM"
   printf '%s\n' "$HF_SHIM" > "$d/$2.log.pid"
 }
-hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC: the poker with that file on its stdin; HF_NOKEY=1 drops the session key
+hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC; HF_NOKEY=1 drops the session key
   local repo="$1" in="$2" p i=0; shift 2
   if [ "${HF_NOKEY:-0}" = 1 ]; then
     ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID "${POKE_BASH:-bash}" "$POKER" "$@" ) < "$in" > "$TMPROOT/hf-poke.out" 2>&1 &
@@ -111,7 +86,6 @@ hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC: the poker with that fil
   OUT="$(cat "$TMPROOT/hf-poke.out")"
 }
 
-# the composed sections, as the skill pipes them
 HF_LONG="The closed index is never cached, so a warm call still pays for the whole scan of the tree text and the declarations on every call, twelve seconds of it measured warm — time-keys-head.log"
 HF_C="$TMPROOT/hf-compose.md"
 cat > "$HF_C" <<COMPOSE
@@ -150,13 +124,6 @@ Next
 COMPOSE
 HF_EMPTY="$TMPROOT/hf-empty.md"; : > "$HF_EMPTY"
 
-# the bound world
-#
-# hf_world <label> [roster yes|no] -> HF_R (repo), HF_P (plan), HF_F (the handoff file), HF_REC (its run's log),
-# HF_INT/HF_WORK (the two heads). A page at 15 with the frontmatter branch keys over real branches, rows T3 and T6 and
-# a Not Doing; its log holds the steps, the approval, T1 landed, w-T2's dispatch, the trees of T2, T3 and T6, two
-# landings with their commits and two proofs; the bionic folder excluded from git, as a project ignores it; with
-# `roster yes`, w-T2's finished run, its progress file named and its brief on disk.
 hf_world() {
   local label="$1" roster="${2:-yes}" rd
   HF_R="$(make_repo "hf-$label")"; ( cd "$HF_R" && git commit -q --allow-empty -m init )
@@ -184,6 +151,7 @@ hf_world() {
       T3 1111111111111111111111111111111111111111 09:00 T4 2222222222222222222222222222222222222222 10:30
     printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=record/%s|at=2026-10-08T%s:00Z\n' \
       floor "$HF_WORK" old-floor.log 11:00 review "$HF_WORK" last-review.md 12:30; } > "$HF_REC"
+  seal_fixture "$HF_P" "$HF_REC"
   if [ "$roster" = yes ]; then
     rd="$HF_R/.bionic/tmp/runs"; mkdir -p "$rd"; : > "$rd/w-T2-x.test.sh.log"
     roster_row_fixture session="$SID" name=w-T2 agent_id=a-w-T2 subagent_type=implementor \
@@ -233,9 +201,7 @@ expect_true "N6 a bionic folder git does not ignore: the handoffs folder gets it
 expect_eq "N6b …the literal *" "*" "$(cat "$HF_EU/$HF_HOME/.gitignore" 2>/dev/null)"
 
 section "§ONE-LINE: on success the verb prints the resume line alone and nothing on stderr; the handoff skill ends on that line in a fence and quotes nothing"
-# A reader sees one line. The verb's stdout and stderr are captured apart here, so a second line on either stream is
-# caught where hf_poke's merged capture would only count it.
-hf_split() {  # <repo> <stdin file> <args...> -> OL_OUT, OL_ERR, OL_RC: the poker's stdout and stderr, apart
+hf_split() {  # <repo> <stdin file> <args...> -> OL_OUT, OL_ERR, OL_RC
   local repo="$1" in="$2"; shift 2
   OL_OUT="$( cd "$repo" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" "$@" < "$in" 2> "$TMPROOT/hf-ol.err" )"; OL_RC=$?
   OL_ERR="$(cat "$TMPROOT/hf-ol.err")"
@@ -257,13 +223,10 @@ expect_eq "OL-2 unbound: stdout is exactly Read <path> whole, then do Next 1., w
 expect_eq "OL-2b …the line is the written file's last line (the read is not empty)" \
   "Read $HF_HOME/2026-10-06-$HF_OL_BR.md whole, then do Next 1." "$(tail -1 "$HF_OL_F")"
 expect_eq "OL-2c …and stdout holds that one line only" "1" "$(printf '%s\n' "$OL_OUT" | grep -c . | tr -d ' ')"
-# The skill is read where it ships: the real file, which payload/skills/handoff links to.
 OL_SKILL="${BIONIC_HOOKS_DIR}/../skills/handoff/SKILL.md"
-# ol_last_step <skill> -> the lines of the last numbered step under ## The steps, up to the next heading.
 ol_last_step() {
   awk '/^## The steps/ { s = 1; next } s && /^## / { exit } s && /^[0-9]+\. / { buf = ""; } s { buf = buf $0 "\n" } END { printf "%s", buf }' "$1"
 }
-# ol_fence_body <text on stdin> -> the lines inside the first fenced block.
 ol_fence_body() { awk '/^[ \t]*```/ { f = !f; if (!f) exit; next } f { print }'; }
 expect_true "OL-3 precondition: the skill is read and holds its steps" /usr/bin/grep -q '^## The steps' "$OL_SKILL"
 expect_eq "OL-3 no step tells the model to quote the verb" "0" "$(/usr/bin/grep -c 'Quote the verb' "$OL_SKILL")"
@@ -341,7 +304,6 @@ expect_contains "T7 a Finding with its source keeps it" "- The walk is _proof_wa
 expect_absent "T7d …never twice (T7c read the same section)" "unverified — unverified" "$HF_FD"
 expect_eq "T9 the last line is the door that resumes the run" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 kill "$HF_SHIM" 2>/dev/null; wait "$HF_SHIM" 2>/dev/null
-# A landing in flight is a fact the next session acts on, never a wait: its ready carrier is a live process.
 hf_live
 hf_ev "ev=ready|row=T2|name=w-T2|commit=$HF_WORK|branch=wt/01-T2|tree=$(cd "$HF_R" && pwd -P)/01-T2|suites=a.test.sh|debt=-|carrier=$HF_CARRIER|at=$(hf_iso $((HF_NOW - 720)))"
 hf_poke "$HF_R" "$HF_C" handoff
@@ -351,8 +313,7 @@ expect_absent "T10d …no wait line (T10b read the same file)" "wait " "$(grep -
 kill "$HF_PID" 2>/dev/null; wait "$HF_PID" 2>/dev/null
 
 section "§HEAD: the head is the title, bound the run's status line, then Blocked on you: yes only while an ask that waits on you holds something, and one line per open ask with what it holds"
-# The asks are the run's register, opened through lib/owed.sh's own opener and answered through its own answer; the
-# status line is `sitrep --line`'s. An ask that waits on an event blocks nobody, so a head over only such asks says no.
+# The asks are the run's register (lib/owed.sh); an ask that waits on an event blocks nobody.
 # fails-when: an ask open on the run is missing from the head, the head says nothing is blocked while an ask that waits
 # on the user holds a task, or says blocked over asks that wait on an event.
 hf_poke "$HF_R" "$HF_C" handoff
@@ -427,8 +388,9 @@ expect_eq "PT2 a plan at 15, which holds no state section, hands off: exit 0, th
   "15|0|0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$(sed -n 's/^canonical_sdlc_version: //p' "$HF_P")|$(grep -c '^## SDLC State' "$HF_P")|$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
 
 section "§CLOSED: handoff on a delivered or parked plan writes the same document, its State saying where the run closed; the reader names it"
-hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that text, the plan snapped
+hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that text
   printf 'run/v1|ev=step|n=9|delivered=%s|at=2026-10-08T13:00:00Z\n' "$1" >> "$HF_REC"
+  seal_fixture "$HF_P" "$HF_REC"
   s42_snap "$HF_R" "$HF_P"
 }
 hf_world closed
@@ -446,9 +408,7 @@ expect_eq "D2c …and where its continuation is" "continuation: record/wave-01-f
 expect_eq "D2e the last line is still the door" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 expect_eq "D3 the reader's handoff names the document on the delivered plan" "$HF_DOOR" "$(hf_ho "$HF_P")"
 
-# The closed lines are close-out.sh's: the verb prints what `close-out.sh <plan> closed-form` prints, a parked run's
-# `PARKED on` and its branch kept, a task-scale run's branch to be pulled, then merged once the integration branch
-# holds the work. fails-when: the verb reads a parked or pull-request plan's `delivered:` line as a merge.
+# fails-when: the verb reads a parked or pull-request plan's `delivered:` line as a merge.
 HF_WHY="The release waits on a hand test on the user's machine."
 hf_world closed-parked no
 poke "$HF_R" handoff
@@ -507,20 +467,15 @@ expect_contains "R1 a handoff written before a dispatch reads STALE through its 
 sed 's/^instant: .*/instant: 2027-01-01T00:00:00Z/' "$HF_F" > "$HF_F.e" && mv "$HF_F.e" "$HF_F"
 poke "$HF_R" adopt --report-only
 expect_absent "R3b …not STALE (R1 read STALE through the same verb)" "STALE" "$OUT"
-# A handoff an earlier release wrote carries one ISO written: line and no instant: line; it must still read.
 awk '/^instant: / { next } /^written: / { print "written: 2026-01-01T00:00:00Z"; next } { print }' "$HF_F" > "$HF_F.e" && mv "$HF_F.e" "$HF_F"
 poke "$HF_R" adopt --report-only
 expect_contains "R4 an old-shape handoff (an ISO written: line, no instant:) still reads STALE after a later dispatch" \
   "handoff written 2026-01-01T00:00:00Z — STALE: 1 dispatch(es)" "$OUT"
 
 section "§RESUME: /bionic:canonical-sdlc <file> runs session-poker.sh resume <file>: bind, adopt, the task list, the recap, the step file, the tick (at a scale with a Patrol); a no-run document binds nothing; no resume command ships"
-# The door is a verb the governing skill runs first when it is invoked with a handoff file's path; a /clear leaves a
-# new session that is engaged but unbound and unarmed. FIXTURE FIDELITY: §STATE's world; the document written by the
-# real verb while bound; then the session made new beside a predecessor session's roster holding a planted open row
-# of this plan and an open owed item, the predecessor recorded on the plan as bind records it; the run's design
-# ledger in the register's grammar. fails-when: a ritual step is skipped, out of order, a task-scale resume prints
+# fails-when: a ritual step is skipped, out of order, a task-scale resume prints
 # the cron line, or a resume command ships.
-hf_first() {  # <text> <prefix>... -> the first line number of each prefix in <text>, space-joined ('-' when absent)
+hf_first() {  # <text> <prefix>... -> the first line number of each prefix, space-joined ('-' when absent)
   local text="$1" p n out=""; shift
   for p in "$@"; do
     n="$(printf '%s\n' "$text" | awk -v p="$p" 'index($0, p) == 1 { print NR; exit }')"
@@ -543,6 +498,7 @@ hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "RS0 precondition: the document is written by the real verb while bound" "0" "$RC"
 expect_eq "RS0b precondition: …its last line is the door" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 printf 'run/v1|ev=bind|session=%s|by=bind|at=2026-10-08T09:00:00Z\n' "$HF_PRED" >> "$HF_REC"
+seal_fixture "$HF_P" "$HF_REC"
 HF_PRED_ROSTER="$(roster_of "$HF_R" "$HF_PRED")"
 roster_header > "$HF_PRED_ROSTER"
 roster_row_fixture session="$HF_PRED" status=identified name=w-pred agent_id=a-w-pred-3800000000000001 \
@@ -563,8 +519,8 @@ HF_RS="$(cat "$HF_RECAP")"
 hf_labels() {  # <text> -> the labels of its unindented lines, comma-joined
   printf '%s\n' "$1" | awk '!/^  / && NF { l = $0; sub(/:.*$/, "", l); sub(/ \(.*$/, "", l); printf "%s%s", (n++ ? "," : ""), l } END { print "" }'
 }
-expect_eq "RS1c the terminal is the short page: each step as it starts, then bound, step, running, landed since, owed now, watch, the recap" \
-  "bind,adopt,task list,recap,step file,tick|poker,step,running,landed since the handoff,owed now,watch,recap" \
+expect_eq "RS1c the terminal is the short page: each step as it starts, then bound, step, running, landed since, owed now, instructions, watch, the recap" \
+  "bind,adopt,task list,recap,step file,tick|poker,step,running,landed since the handoff,owed now,instructions,watch,recap" \
   "$(printf '%s\n' "$HF_RS_TERM" | sed -n 's/^poker: resume — step: //p' | paste -sd, -)|$(hf_labels "$(printf '%s\n' "$HF_RS_TERM" | /usr/bin/grep -v '^poker: resume — step: ')")"
 expect_eq "RS1d …the step" "step: 4 Implement" "$(printf '%s\n' "$HF_RS_TERM" | grep '^step: ')"
 expect_regex "RS1e …each open agent with what it does and for how long" '^  - w-pred · implementor · for [0-9]+ min$' \
@@ -591,12 +547,10 @@ HF_ORDER="$(hf_first "$HF_RS" "poker: bound " "poker: w-pred (" "task-list: " "s
   "working branch: " "plan: " "tree: " "step-file: " "poker-tick/v1|")"
 expect_eq "RS12 every step is present and in the ritual's order" "yes" \
   "$(printf '%s\n' "$HF_ORDER" | awk '{ ok = "yes"; for (i = 1; i <= NF; i++) { if ($i == "-" || (i > 1 && $i + 0 <= p)) ok = "no: field " i " of " $0; p = $i + 0 } print ok }')"
-# Typing the resume is the consent: a session with no engagement marker is engaged by the door itself.
 hf_resume_new_session
 rm -f "$(marker_of "$HF_R")"
 poke "$HF_R" resume "$HF_DOOR"
 
-# A task-scale run has no Patrol: resume binds and adopts, and ticks nothing.
 hf_world resume-task no
 sed 's/^scale: wave$/scale: task/' "$HF_P" > "$HF_P.s" && mv "$HF_P.s" "$HF_P"
 s42_snap "$HF_R" "$HF_P"
@@ -609,14 +563,12 @@ HF_RT_TERM="$OUT"; OUT="$(cat "$(hf_recap "$HF_RT_TERM")" 2>/dev/null)"
 expect_contains "RT1b …it binds" "poker: bound " "$OUT"
 expect_eq "RT4 …and nothing ticks: no Patrol, no tick (RS11's extractor)" "" "$(printf '%s\n' "$OUT" | grep '^poker-tick/v1|')"
 
-# A no-run document: resume binds nothing and points at Next 1.
 poke "$HF_EU" resume "$HF_EU_F"
 expect_eq "RN1 resume on a no-run document exits 0" "0" "$RC"
 expect_contains "RN1b …saying there is no run to bind" "no run bound" "$OUT"
 expect_contains "RN1c …and printing Next" '1. `bash scratch/time-keys.sh` after caching the closure' "$OUT"
 expect_absent "RN1e …and no task list is offered" "task-list: " "$OUT"
 
-# Refusals, each naming the fix.
 mkdir -p "$HF_R/.bionic/docs/record/wave-01-fixture"
 printf 'not a handoff\n/bionic:canonical-sdlc x.md\n' > "$HF_R/.bionic/docs/record/wave-01-fixture/plain.md"
 poke "$HF_R" resume .bionic/docs/record/wave-01-fixture/plain.md
@@ -640,10 +592,8 @@ expect_eq "RX5b ls payload/commands payload/skills has no resume" "0" \
   "$(ls "$HF_PAYLOAD/commands" "$HF_PAYLOAD/skills" 2>/dev/null | grep -c resume)"
 
 section "§POINTER-AGREE: close-out and the verb name one handoff file; with no pointer the default is today's handoffs file"
-# Each door is asked on one plan: close-out `check` names the file its closed form would be written to; the verb
-# appends its event. FIXTURE FIDELITY: the plan's header naming its integration branch, so check reads the plan through.
 # fails-when: close-out names another file than the one the verb writes.
-hf_co() { ( cd "$HF_R" && bash "$BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh" "$HF_P" "$1" 2>&1 ); }  # <verb> -> close-out's output on the plan
+hf_co() { ( cd "$HF_R" && bash "$BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh" "$HF_P" "$1" 2>&1 ); }
 
 pa_check_file() {  # -> the file close-out check says its closed form would be written to
   hf_co check | sed -n 's/^handoff: would write the closed form .* to \([^ ;]*\); the run.s log.*$/\1/p'
@@ -653,11 +603,8 @@ expect_eq "PA0 with no pointer, close-out check names today's handoffs file, the
 poke "$HF_R" handoff
 expect_eq "PA4 the verb exits 0" "0" "$RC"
 
-# ONE TEST OF A HANDOFF. lib/handoff.sh handoff_is_one answers whether a file is a handoff: a regular file whose first
-# line is the kind line. Four doors ask it, and the two that read a path they are handed (the engage hook and the
-# session-start door) refuse a link in the same call, while the resume verb and close-out's writer have refused a link
-# before they ask, in their own words, so they say `link-ok`. Each case is read through the shell the callers run in,
-# and a handoff is asked beside every refusal so a predicate that says no to all of them fails here.
+# handoff_is_one: a regular file whose first line is the kind line. Two doors refuse a link in the same call (`no-link`);
+# the resume verb and close-out refuse before they ask (`link-ok`). A handoff is asked beside every refusal.
 # fails-when: the predicate takes a link, a directory, an empty file, a file with another first line or a missing path
 # for a handoff, or refuses a handoff; or a door restates the kind-line test instead of asking.
 PI_LIB="$BIONIC_HOOKS_DIR/../payload/scripts/lib/handoff.sh"
@@ -698,8 +645,6 @@ expect_eq "PI13 no mode says no-link: a link to a handoff is refused" "no" "$(pi
 kill "$PI_WRITER" 2>/dev/null || true
 rm -rf "$PI_D"
 
-# The four doors ask the predicate and restate nothing: no door compares a first line with the kind line, each calls
-# handoff_is_one once, two with `no-link` (the hooks) and two with `link-ok` (the resume verb and close-out).
 PI_DOORS="$BIONIC_HOOKS_DIR/engage.sh $BIONIC_HOOKS_DIR/session-start.sh $BIONIC_HOOKS_DIR/poker/sitrep.sh $BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh"
 # shellcheck disable=SC2086
 PI_TEXT="$(cat $PI_DOORS)"

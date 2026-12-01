@@ -163,29 +163,7 @@ Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `inten
 | 8 Integrate | `steps/8.md` | `superpowers:finishing-a-development-branch` | Pull request merged; worktree removed; tmp ephemera wiped |
 | 9 Close-out | `steps/9.md` | `agent-skills:shipping-and-launch` | Checklist + rollback; `continuation.md` written |
 
-**Before any Step-N action, read `steps/N.md`. Before Step 4's first action and before the first dispatch, read `dispatch.md`. The load-time announcement names the file just read.**
-<!-- BRIEF-SCAFFOLD-BEGIN -->
-### Scaffold
-
-```
-Expected duration: <N> minutes
-Expected artifact: <ONE path inside the repo, or a bare file name, e.g. .bionic/docs/record/<wave>/<name>.md>
-Progress artifact: <path>  (tasks of 15 min or more)
-Cadence: <N> min  (tasks of 15 min or more)
-Done marker: <path>  # optional
-Subprocess claim: <process pattern>   # a backgrounded watcher, e.g. gh run watch — optional
-Files: <every path the task may create or edit>  # a reviewer lists its records here, one per question, its artifact among them; a researcher or test-runner omits it
-Suites: none  # *.test.sh names or a path-qualified run.sh; other runners: Re-executes:; a reviewer dealt evidence names 1 to 3 runs across both labels
-Re-executes: `<cmd>`
-Questions: <q>[, <q>]  # reviewer roles only
-Row: <id>  # the plan row a writer runs; the integrate row runs reviews-part <id>
-Lands-on: <suite>[, <suite>] | none <reason>  # the landing runs these once, within Suites:
-Lands-by: bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds>  # last act; answers QUEUED
-Lands-red: <suite> until <ext:slug | approval:name>  # optional
-Red-evidence: <path under record/>  # with Lands-red:
-Deliverable-waiver: <reason>  # only for a report returned by message
-```
-<!-- BRIEF-SCAFFOLD-END -->
+**Before any Step-N action, read `steps/N.md`. Before Step 4's first action and before the first dispatch, read `dispatch.md`. The load-time announcement names the file just read.** The brief scaffold is in `dispatch.md` and the role files; the dispatch wall refuses a brief without its labels.
 
 Committing is a cross-cutting rhythm (~once per step), not a numbered step; the SHA lives in git.
 
@@ -220,7 +198,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.
 
-**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts, not as it will be once the rest of the command runs** — a Bash call that edits the plan and commits in the same invocation is judged on the pre-edit plan, so edit the plan in one call and commit in a separate one. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** stops at the commit gate until the person rules in their own typed words, by `session-poker.sh accept '<their words>'` or `session-poker.sh abandon '<their words>'`; never type either for them.
+**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts, not as it will be once the rest of the command runs** — a Bash call that edits the plan and commits in the same invocation is judged on the pre-edit plan, so edit the plan in one call and commit in a separate one. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand act by `session-poker.sh bypass '<act>' --why '<reason>'`; end a run by `session-poker.sh end '<their words>'`, words the person typed.
 
 **`canonical-sdlc-governing-skill.sh`** (`PreToolUse|Write,Edit`) blocks any artifact under `<docs-root>/{specs,plans,adrs,incidents}/` lacking `governing-skill:` frontmatter, and blocks a `mode:` line, a missing or non-enum triple, a missing flag or `model_plan`, a `walk:` value outside `required|exempt`, or a plan part no person wrote (`steps/3.md`). On a **spec** artifact at `scale: wave` or `scale: epic` it also blocks a write satisfying no arm of the three-way design rule: no flush-left `## Design` in place, no `design:` pointer resolving to a real file that itself carries a flush-left `## Design` (a dangling path, a target without the section, and a `..` component each fail the arm), and no `design-waived:` token. A `design:` pointer that is present is validated on the unwaived path whether or not the spec also carries its own section. On the same wave/epic **spec** it also blocks, from `sdlc-step ≥ 3` only, an `adrs:` frontmatter line naming a path (or several, joined by ` · `) that does not resolve to a real file — the momentous-ADR pointer D6 requires; below `sdlc-step 3` the arm is silent, since the ADR is drafted alongside the spec that names it. Plans and every task-scale artifact are untouched by it. Minimum-consistency checks are log-only, and log `user-overridden` in place of a minimum violation when frontmatter carries `rigor-override:` — presence only; the marker's fields are never validated, and it does not quiet a malformed `rigor-minimum:` value in `config.yaml`.
 

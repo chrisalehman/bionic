@@ -1,13 +1,7 @@
 #!/bin/bash
 # tests/time.test.sh — payload/scripts/lib/time.sh `iso_epoch`, the one reader of an instant.
-#
-# WHAT THIS SUITE OWNS. An instant is `YYYY-MM-DDTHH:MM:SSZ`, twenty characters, UTC, and nothing else. Three
-# readers of it stood: hooks/session-poker.sh `iso_epoch` (BSD `date -j -f`, which reads `…Zx` with a warning,
-# then GNU `date -d`, which reads anything), lib/patrol.sh's awk `iso2epoch` (which read a no-Z instant and a
-# fractional `.5Z`), and lib/gate.sh's own days-from-civil awk in `_gate_row_done` (which range-checked nothing, so
-# month 13 converted). D18 rules strict `…Z`: lib/time.sh owns the grammar and the arithmetic (the patrol's), and
-# the three former callers read through it: the poker and the sweeper hold no reader of their own.
-#
+# An instant is `YYYY-MM-DDTHH:MM:SSZ`, twenty characters, UTC, and nothing else: lib/time.sh owns the grammar and the
+# arithmetic, and the poker, the sweeper, the patrol and the gate read through it.
 #   §AGREE   the hooks that held a reader hold none (the poker and the sweeper, read by the extractor that lifts
 #            lib/time.sh's), then one table of instants, read two ways on each: lib/time.sh `iso_epoch` and the gate
 #            (`_gate_row_done`, over a landing record written by line.sh's `line_event`: the epoch is the last
@@ -21,20 +15,10 @@
 #   §SHELL   the clock readers and `time_local` under a bash that formats a time itself, with no program on PATH.
 #   §MTIME   `file_mtime`, a path's modified time: a file and a directory read their epoch, a missing or empty
 #            path prints nothing and exits 1, and under a stand-in GNU stat the time comes from `stat -c`.
-#
-# FIXTURE FIDELITY. The instants are SYNTHESIZED, each valid one's epoch measured with macOS `date -u -j -f
-# '%Y-%m-%dT%H:%M:%SZ'` (the poker's former reader). The hooks are read as their own text, not a copy. The
-# gate's record is written by line.sh's real `line_event`, only its clock (`_line_now`) pinned to the instant under
-# test. The transcript lines have the shape Claude Code writes (`"timestamp":"…724Z"`, measured on this machine's
-# own session transcripts), cut to the fields the patrol's jq reads.
-#
-# ANTI-VACUITY. Every refused row (an empty reading) sits in the same table as valid rows read through the same
-# two extractors, and §AGREE first proves each extractor returns a number on a valid instant; a hook that holds no
-# reader of its own is read by the extractor that first lifts the library's. In the four sections after it each answer of nothing sits beside an answer of a number read through the same door, `lib_call`, which
-# joins the exit code to the output so an absent function reads `|127`, never a pass. The epochs and modified times
-# are SYNTHESIZED from §AGREE's measured rows; the stand-in GNU stat answers `-f` with filesystem text, the shape
-# GNU's `stat -f` prints.
-#
+# Fixture fidelity: instants are synthesized, each valid one's epoch measured with macOS `date -u -j -f`; the hooks are
+# read as their own text; the gate's record is written by line.sh's real `line_event` with its clock pinned.
+# Anti-vacuity: every refused row sits beside valid rows read through the same extractors, and `lib_call` joins exit code
+# to output so an absent function reads `|127`, never a pass.
 # Usage: bash tests/time.test.sh
 
 set -uo pipefail
@@ -53,9 +37,7 @@ for f in time.sh patrol.sh gate.sh line.sh; do
   else no "subject present and parses: lib/$f" "missing or unparseable"; fi
 done
 
-# A file's own definition, lifted as text: from its `iso_epoch()` line to the line that closes it (the same line for
-# a one-line body). The library's is lifted first, so an empty lift out of a hook is a hook with no reader of its
-# own, never an extractor that reads nothing.
+# Lifted as text from its `iso_epoch()` line to the line that closes it; the library's is lifted first, so an empty lift out of a hook is a hook with no reader.
 lift_iso() { awk '
   !f && index($0, "iso_epoch()") == 1 { f = 1; print; l = $0; sub(/[ \t]*#.*$/, "", l); if (l ~ /\}[ \t]*$/) exit; next }
   f { print; if ($0 == "}") exit }' "$1"; }
@@ -76,7 +58,7 @@ mkdir -p "${PLAN%/*}" && printf '# plan\n' > "$PLAN"
 REC="$(bash -c '. "$1/line.sh" 2>/dev/null; line_record "$2"' _ "$LIB" "$PLAN" 2>/dev/null)"
 expect_regex "AG.0b line.sh names the plan's landing record, the run's log" '/record/[^/]+/run\.log$' "$REC"
 via_gate() {
-  rm -f "$REC"
+  rm -f "$REC"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "$LIB" "$PLAN" >/dev/null 2>&1
   bash -c '. "$1/line.sh" 2>/dev/null; eval "_line_now() { printf \"%s\\n\" $(printf %q "$3"); }"; line_event "$2" published row=T1 commit=c1 kind=queue by=- why=-' \
     _ "$LIB" "$PLAN" "$1" >/dev/null 2>&1
   bash -c '
@@ -93,7 +75,6 @@ via_gate() {
 two() { printf '%s|%s' "$(via_lib "$1")" "$(via_gate "$1")"; }
 
 section "§AGREE — one instant, one epoch, on the library and the gate; the hooks that held a reader hold none"
-# Valid instants, each with the epoch `date -u -j -f` gives it on macOS (and :60, Feb 30 normalised as it does).
 while IFS='|' read -r id s want why; do
   [ -n "$id" ] || continue
   expect_eq "$id $why: $s reads $want on lib|gate" "$want|$want" "$(two "$s")"
@@ -104,7 +85,6 @@ AG.3|2000-02-29T23:59:59Z|951868799|a leap day's last second
 AG.4|2026-10-18T15:07:60Z|1792336080|a leap second, carried into the next minute
 AG.5|2026-02-30T00:00:00Z|1772409600|February 30, carried into March as date carries it
 ROWS
-# Refused instants: nothing on every reader.
 while IFS='|' read -r id s why; do
   [ -n "$id" ] || continue
   expect_eq "$id $why: '$s' reads nothing on lib|gate" "|" "$(two "$s")"
@@ -120,9 +100,7 @@ AG.13| 2026-10-18T15:07:33Z|a leading blank
 ROWS
 expect_eq "AG.14 the empty string reads nothing on lib|gate" "|" "$(two "")"
 
-# The four answers below are read through one door each: the library sourced in a fresh shell, the function's
-# stdout and its exit code joined by a bar, so an answer of nothing is told from an answer that failed. The clock
-# readings are bracketed by `date -u +%s` before and after the call, so a clock answer is a number in that span.
+# `lib_call` sources the library in a fresh shell and joins stdout and exit code by a bar; clock readings are bracketed by `date -u +%s`.
 lib_call() { bash -c '. "$1/time.sh" 2>/dev/null; shift; o="$("$@")"; r=$?; printf "%s|%s" "$o" "$r"' _ "$LIB" "$@" 2>/dev/null; }
 in_span() {  # <before> <reading> <after> -> "clock" when the reading is a number in the span, else the reading
   case "$2" in ''|*[!0-9]*) printf '%s' "$2"; return ;; esac
