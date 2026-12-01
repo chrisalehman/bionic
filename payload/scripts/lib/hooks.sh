@@ -2,7 +2,7 @@
 # hooks.sh — the legacy managed-hook channel's strip: it deletes the user settings.json managed-hook
 # entries whose command names the pre-plugin `~/.claude/hooks/` directory, and nothing else. The count
 # is detect.sh's (read-only); remove.sh keeps its own copy for its standalone door.
-# Sourced after deps.sh, for bionic_link_target.
+# Needs deps.sh loaded first.
 
 # The substring that puts an entry on the legacy channel; detect.sh and remove.sh spell the same one.
 BIONIC_LEGACY_HOOK_SUBSTR='.claude/hooks/'
