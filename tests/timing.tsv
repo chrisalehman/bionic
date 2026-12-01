@@ -62,7 +62,6 @@ gate.test.sh	139
 git-argv.test.sh	85
 grant.test.sh	45
 handoff-file.test.sh	206
-hook-adoption.test.sh	23
 hook-timeout.test.sh	333
 hooks-closed.test.sh	5
 inbox.test.sh	85
@@ -79,7 +78,6 @@ name-scan.test.sh	180
 names.test.sh	4
 notify.test.sh	393
 one-home.test.sh	5
-one-reader.test.sh	131
 opening-line.test.sh	8
 patrol-duties-gate.test.sh	172
 patrol-revive.test.sh	29

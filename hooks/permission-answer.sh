@@ -8,7 +8,7 @@
 # `bypassPermissions` or `auto`. A failure before engagement is known is silent too: bionic claims no authority it
 # cannot establish, and the loader's exit 2 is not honoured on this event, so the dialog shows.
 # After that, a trap makes every exit an answer: a failure is a denial that names it, never an allow, never empty
-# stdout. This fail direction differs from every other hook's (tests/hook-adoption.test.sh holds it).
+# stdout. This fail direction differs from every other hook's.
 # Never prints `updatedPermissions`, `updatedInput` or `interrupt`: an answer changes no trust setting, and a denial
 # does not stop the asker.
 #

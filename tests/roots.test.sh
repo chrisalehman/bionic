@@ -11,6 +11,7 @@
 #   §2d  doctor's active-run row reads the same root.
 #   §3   the promote verb copies a durable record into the tracked home.
 #   §PROMOTE-TREE  promote writes under the checkout the verb runs in, not the main one.
+#   §DOCSPATH  docs_path reads a record spelled from the project root or the docs root; adopt and the review proof find it either way.
 # One config change moves every consumer (§2b to §2d): a fixture project sets `docs-root: alt`, and the plan search, doctor's active-run row,
 # stop-check's contracted-path resolution and the governing-skill hook's scaffold must all land under `alt/`.
 # The hooks run from a planted tree (hooks/ beside scripts/lib/), because the loader's first candidate is `$(dirname "$0")/../scripts/lib` and a lone hook would heal to the installed plugin.
@@ -466,5 +467,35 @@ expect_eq "AC-4.2: …and the copy lands in the main checkout's tracked home" "y
 # Fails when the success line gains a tree clause where the running checkout is the state home.
 expect_eq "AC-4.2: …and its success line has no tree clause" "no" \
   "$(contains "$(cat "$SANDBOX/.promote.out")" " in $PR.")"
+
+section "DOCSPATH"
+# Last: the poker's prelude takes over the sandbox and the exit trap, so nothing after it reads this suite's own world.
+. "$(dirname "$0")/lib/bound-marker.sh"
+POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
+. "$(dirname "$0")/session-poker.prelude.sh"; trap 'cleanup; rm -rf "$SANDBOX"' EXIT
+R="$(make_repo dp)"; D="$R/.bionic/docs"; W="$D/record/wave-01-fixture"; mkdir -p "$W"; : > "$W/a.md"
+dp() { bash -c '. "$1/root.sh"; docs_path "$2" "$3"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$R" "$1"; }
+for sp in .bionic/docs/record/wave-01-fixture/a.md record/wave-01-fixture/a.md; do
+  expect_eq "docs_path reads $sp as the file" "$W/a.md" "$(dp "$sp")"
+done
+expect_eq "a record not yet written, spelled from the docs root, is under it" "$W/y.md" "$(dp record/wave-01-fixture/y.md)"
+B="$(git -C "$R" commit -q --allow-empty -m init && git -C "$R" rev-parse HEAD)"
+P="$(s42_plan "$R" 4 "  worktree: .worktrees/01-fixture
+  base-sha: ${B:0:8}
+  branch: wave/01-fixture")"; s42_builds_landed "$P"
+git -C "$R" worktree add -q -b wave/01-fixture "$R/.worktrees/01-fixture" "$B" >/dev/null 2>&1
+git -C "$R/.worktrees/01-fixture" commit -q --allow-empty -m C1; C="$(git -C "$R/.worktrees/01-fixture" rev-parse HEAD)"
+printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n' "${B:0:10}" "$C" > "$W/x.md"
+for sp in .bionic/docs/record/wave-01-fixture/x.md record/wave-01-fixture/x.md; do
+  new_roster "$R"; roster_row_fixture session="$SID" name=implementor agent_id=a1 subagent_type=implementor >> "$(roster_of "$R")"
+  printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=aud agent_id=a2 subagent_type=bionic:auditor files="$sp")" >> "$(roster_of "$R")"
+  OS=5f5f5f5f-0000-4000-8000-000000000055; bind_record_session "$P" "$OS" engage; roster_header > "$(roster_of "$R" "$OS")"
+  mkrow session="$OS" name=w plan="$P" deliverable="${sp%x.md}a.md" >> "$(roster_of "$R" "$OS")"; poke "$R" adopt
+  expect_contains "adopt finds a deliverable spelled $sp" "|deliverable_present=yes|" "$OUT"
+  poke "$R" proof-add review record/wave-01-fixture/x.md --question evidence --reader aud
+  expect_eq "the review proof finds a record its reader's row spells $sp (exit 0)" 0 "$RC"
+  [ "$RC" = 0 ] || printf '%s\n' "$OUT" | head -3
+  git -C "$R" checkout -q -- . 2>/dev/null
+done
 
 finish

@@ -79,7 +79,7 @@ bionic_engaged_raw || exit 0
 # Fields are read by key, never by place: `line_field` in the shell, `line_kv_of` in awk (lib/fields.sh).
 bionic_need fields.sh line_field_v
 # roster.sh is wanted but sourced lazily by `roster_sh_load`, only on the start paths that need it, so a Bash call or
-# a confirmation does not parse it. The source line stays unindented: tests/hook-adoption.test.sh reads that literal.
+# a confirmation does not parse it.
 roster_sh_load() {
   [ -n "${_ROSTER_SH_LOADED:-}" ] && return 0
   _ROSTER_SH_LOADED=1

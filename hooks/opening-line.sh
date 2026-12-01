@@ -2,7 +2,6 @@
 # hooks/opening-line.sh — on the method's invocation (the typed command, or the model's Skill call), prints
 # `{"systemMessage": "<version.sh line>"}`: shown to the person, never to the model's context. The name test
 # is engage.sh's. Exit 0 on every path: a missing or failing version command prints nothing.
-# [WALL: tests/opening-line.test.sh]
 
 set -u
 
