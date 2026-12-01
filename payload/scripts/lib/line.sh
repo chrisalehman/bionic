@@ -1560,17 +1560,28 @@ LINE_DEBT_ROWS
   set -- $(proof_debt_row_counts "$1" "$2" "$cell")
   printf 'debt: burned %s, touched %s\n' "${1:-0}" "${2:-0}"
 }
-# `<LINE_CAP_COUNTS>: <N> of cap <M> (<E> exempt)`, in the cap refusal's phrase; nothing with no cap or no count.
 LINE_CAP_COUNTS="rows born of a review or of the orchestrator's own call"
-_line_review_born() {  # <plan>
-  local cap rows
-  bionic_need run.sh plan_working_branch && bionic_need units.sh units_rows || return 0
-  declare -F units_fix_cap >/dev/null 2>&1 && declare -F units_born_counted >/dev/null 2>&1 || return 0
-  cap="$(units_fix_cap "${1:-}")" && [ -n "$cap" ] || return 0
-  rows="$(units_born_counted "$1" 2>/dev/null)" || return 0
-  printf '%s\n' "$rows" | awk -F'\t' -v cap="$cap" -v said="$LINE_CAP_COUNTS" '
-    $3 == "counted" { c++ } $3 == "exempt" { e++ }
-    END { printf "%s: %d of cap %s (%d exempt)\n", said, c, cap, e }'
+# `rows: <P> planned · <A> added of <F> forecast · <c> of cap <C> counted (<e> exempt)`, then `added: <id> · <cause> ; …`,
+# from `units_growth`, the reader the situation report shares; nothing when the rows cannot be read.
+_line_growth() {  # <plan>
+  local g f cap="" counted=""
+  bionic_need units.sh units_growth || return 0
+  g="$(units_growth "${1:-}" 2>/dev/null)" && [ -n "$g" ] || return 0
+  f="$(units_fix_forecast "${1:-}")" || f=""
+  if bionic_need run.sh plan_working_branch && declare -F units_born_counted >/dev/null 2>&1 \
+     && cap="$(units_fix_cap "${1:-}")" && [ -n "$cap" ]; then
+    counted="$(units_born_counted "$1" 2>/dev/null)" || cap=""
+  fi
+  printf '%s\n\034\n%s\n' "$g" "$counted" | awk -F'\t' -v f="$f" -v cap="$cap" '
+    $0 == "\034" { part = 1; next }
+    !part && $2 == "planned" { p++ }
+    !part && $2 == "added" { a++; list = list (a > 1 ? " ; " : "") $1 " · " ($3 != "" ? $3 : "no cause recorded") }
+    part && $3 == "counted" { c++ } part && $3 == "exempt" { e++ }
+    END { printf "rows: %d planned · %d added", p, a
+      if (f != "") printf " of %s forecast", f; else printf ", no forecast stated"
+      if (cap != "") printf " · %d of cap %s counted (%d exempt)", c, cap, e
+      printf "\n"
+      if (a) printf "added: %s\n", list }'
 }
 # A return's last line: the command a person pastes to go on.
 _line_run() { printf 'run: %s\n' "$1"; }
@@ -2121,7 +2132,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   case "$(line_value "$last" ev)" in
     published)
       last="$(line_value "$last" commit)"
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_review_born "$4"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
   esac
   printf '%s\n' "${last:-RETURNED ${2}}"; return 1
 }

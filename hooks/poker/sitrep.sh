@@ -620,12 +620,6 @@ sitrep_delivered_at() {
     END { if ((gone || n == "9") && e != "" && e >= 0) print e }'
 }
 
-# sitrep_added <plan> -> `<id><TAB><epoch>` per row a born fact says joined the plan (task-add, or a split).
-sitrep_added() {
-  _sitrep_reader || return 0
-  sitrep_facts "$1" born | awk -F'|' "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'{ e = ep(line_kv("at")); if (e >= 0) print line_kv("row") "\t" e }'
-}
-
 # sitrep_launches <plan> <root> -> `<row><TAB><epoch><TAB><cadence seconds or empty>`, each row's first launch on the
 # rosters and that launch's cadence. sitrep_in_lineage is a function because bash 3.2 does not parse a multi-line
 # compound inside the command substitution that calls it.
@@ -656,29 +650,31 @@ $(for f in "$2"/.bionic/tmp/roster-*.state; do [ -f "$f" ] && [ ! -L "$f" ] || c
 SITREP_LAUNCHES
 }
 
-# sitrep_work <plan> <rec> <root> <units_rows output> <now> <approval epoch or empty> <sitrep_launches output> -> one
+# sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> -> one
 # tab-separated line, sized minutes (size cells) and own minutes (launch to landing), whole minutes:
-#   1-2 planned (no joining after the approval) · 3-4 added · 5-6 dropped · 7-8 landed · 9 live (not dropped)
+#   1-2 planned (the rows `units_growth` reads planned) · 3-4 added · 5-6 dropped · 7-8 landed · 9 live (not dropped)
 #   10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed with no launch
 #   16-17 width, tasks at once over the minutes any ran: median, minute-weighted, and peak, `-` with no launch
 #   18-20 build-time, 12-14 over build rows alone
 sitrep_work() {
-  local plan="$1" rec="$2" root="$3" rows="$4" now="$5" appr="$6"
+  local plan="$1" rec="$2" root="$3" rows="$4" now="$5"
   _sitrep_reader || return 0
-  { printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); z = 0; if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH); k = tolower($3); gsub(/[ \t]/, "", k); print "U\t" $1 "\t" z "\t" s "\t" k }'
-    sitrep_added "$plan" | awk -F'\t' '{ print "J\t" $1 "\t" $2 }'
-    printf '%s\n' "$7" | awk -F'\t' 'NF { print "N\t" $1 "\t" $2 }'
-    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print "L\t" line_kv("row") "\t" line_kv("at") }'
-  } | awk -F'\t' -v now="$now" -v appr="$appr" "$_PATROL_ISO_AWK"'
+  # Each part follows a \034 line naming it, so one awk reads them all: the rows, the growth, the launches, the landings.
+  { printf '\034U\n%s\n\034G\n' "$rows"; ! bionic_need units.sh units_growth || units_growth "$plan" "$rows" 2>/dev/null
+    printf '\034N\n%s\n\034L\n' "$6"
+    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
+  } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
-    $1 == "U" { n++; id[n] = $2; sz[n] = $3 + 0; st[n] = $4; kd[n] = $5; next }
-    $1 == "J" { join[$2] = $3; next }
-    $1 == "N" { launch[$2] = $3; next }
-    $1 == "L" { e = iso2epoch(norm($3)); if (e >= 0 && (!($2 in land) || e > land[$2])) land[$2] = e; next }
+    substr($0, 1, 1) == "\034" { md = substr($0, 2); next }
+    md == "U" { if (NF < 10) next; s = tolower($10); gsub(/[ \t]/, "", s); z = 0; if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH)
+      t = tolower($3); gsub(/[ \t]/, "", t); n++; id[n] = $1; sz[n] = z + 0; st[n] = s; kd[n] = t; next }
+    md == "G" { if ($2 == "added") join[$1] = 1; next }
+    md == "N" { if (NF) launch[$1] = $2; next }
+    md == "L" { e = iso2epoch(norm($2)); if (e >= 0 && (!($1 in land) || e > land[$1])) land[$1] = e; next }
     END {
       for (i = 1; i <= n; i++) {
         r = id[i]; m = sz[i]
-        if (appr != "" && (r in join) && join[r] > appr) { an++; am += m } else { pn++; pm += m }
+        if (r in join) { an++; am += m } else { pn++; pm += m }
         if (st[i] == "dropped") { dn++; dm += m; continue }
         live += m
         if (st[i] == "landed") {
@@ -1223,7 +1219,7 @@ SITREP_SIT
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
   launches="$(sitrep_launches "$plan" "$root")"
-  wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$appr_at" "$launches")"
+  wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"

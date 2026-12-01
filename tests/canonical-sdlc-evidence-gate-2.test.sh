@@ -271,6 +271,7 @@ od_lall() { cat "$(od_lrec)" 2>/dev/null; }   # the record's lines: the run's lo
 od_state() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_state "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null | cut -f1; }
 
 od_plan 4 '' "$(od_rows pending pending pending; od_row T9 7 test 'a second regression. The suite runs again after the release.' test-runner .bionic/docs/record/w/T9.md pending 'approval:plan')"
+printf '\n## T9 — a second regression\n\ncause: the suite runs again · removed by: the row\n' >> "$OD_PLAN"
 cp "$OD_PLAN" "$OD_ROOT/before"; od_poke task-add T9
 expect_eq "OV-1 AC-7.1 task-add of a regression row after the review and the release is refused (exit 1)" "1" "$OD_RC"
 expect_eq "OV-1b …and the refusal is the validator's one line for T9, naming T3, the review row it follows" \

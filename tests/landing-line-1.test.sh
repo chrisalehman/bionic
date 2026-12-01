@@ -1210,6 +1210,7 @@ kl_world() {
     "$KL_V" > "$r/CHANGELOG.md"
   git -C "$r" add CHANGELOG.md && git -C "$r" commit --quiet -m "the entry" || return 1
   awk '{ print } /^\| T2 \| 4 \|/ { print "| T3 | 7 | doc | the entry. The release entry is rendered. | — | 10 | REQ-1 | CHANGELOG.md | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
+  printf '\n## T3 — the entry\n\ncause: the release owes its entry · removed by: the row\n' >> "$p"
   ww_poke "$r" task-add T3 >/dev/null || return 1
   ww_put "$r" 2026-10-20T00:00:01Z proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred "title=the first title" "stated=$(printf '%s' "$KL_S1" | sed 's/["\\]/\\&/g')" \
     && ww_put "$r" 2026-10-20T00:00:02Z proof_finding_event ref=record/wave-x/critic.md#3 severity=S3 reach=on to=deferred "title=the second title" "stated=$KL_S2" || return 1
@@ -1311,6 +1312,43 @@ expect_eq "(nb2) …and a tree with none, through the binding, in the same words
 expect_eq "(nb3) the publish ask and the closed-unmerged ask are made by one maker, the branch escaped alike" \
   "pr:wave:x-1.a_b:c|pr-closed:wave:x-1.a_b:c|pr-closed:wave:x-1.a_b:c" \
   "$(line_ask_key pr 'wave/x-1.a_b c')|$(line_ask_key pr-closed 'wave/x-1.a_b c')|$(line_merge_ask_key 'wave/x-1.a_b c')"
+
+section "§GROWTH: each landing names the rows planned and added against the forecast, and each added row's cause (AC-20.2)"
+# fails-when: the landing drops the growth line or its added: line, a row the approved text holds reads added, a row it
+# lacks reads planned, or with no approved text a bare birth (the start verb's of a planned row) reads added.
+. "$(dirname "$0")/lib/plan-fixture.sh"
+GR_RUN() { bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO/payload/scripts/lib" "$1"; }
+gr_plan() {  # <label> <keep the approved text: 1|0> <T5's born reason or empty> -> a plan of T1-T4 approved, T5 and T6 added after
+  local r="$WORLD_ROOT/growth-$1" p row='| T%s | 4 | build | REQ-1: row %s. A sentence. | implementor | — | — | 30 | REQ-1 | %s.sh | — | — | pending |' log
+  mkdir -p "$r" && git -C "$r" init -q && git -C "$r" -c user.name=w -c user.email=w@x commit -q --allow-empty -m init
+  p="$(plan_fixture "$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+    "$(printf "$row" 1 1 a)" "$(printf "$row" 2 2 b)" "$(printf "$row" 3 3 c)" "$(printf "$row" 4 4 d)")"
+  awk '{ print } /^rigor: / { print "fix-cap: 5" }' "$p" > "$p.n" && mv "$p.n" "$p"
+  [ "$2" = 0 ] || bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$REPO/payload/scripts/lib" "$p"
+  awk -v a="$(printf "$row" 5 5 e)" -v b="$(printf "$row" 6 6 f)" '{ print } /^\| T4 / { print a; print b }' "$p" > "$p.n" && mv "$p.n" "$p"
+  printf '\n## T5 — row 5\n\ncause: x\n' >> "$p"
+  log="$(plan_fixture_log "$p")"
+  printf 'run/v1|ev=born|row=T5%s|at=2026-10-05T00:00:00Z\n' "${3:+|reason=$3}" >> "$log"
+  printf 'run/v1|ev=born|row=T6|reason=regression y.test.sh|at=2026-10-05T00:01:00Z\nrun/v1|ev=born|row=T2|at=2026-10-05T00:02:00Z\n' >> "$log"
+  seal_fixture "$p" "$log"
+  printf '%s' "$p"
+}
+GR_P="$(gr_plan kept 1 own)"
+expect_eq "GROWTH-1 an approved text that holds T1-T4: T5 (own, cause: x) and T6 (regression) are added, each with its cause, against the forecast and the cap" \
+  "rows: 4 planned · 2 added of 3 forecast · 1 of cap 5 counted (0 exempt)
+added: T5 · x ; T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
+GR_P="$(gr_plan bare-kept 1 '')"
+expect_eq "GROWTH-2 the approved text decides, not the born event: T5 born bare by the start verb, lacking from that text, is added" \
+  "rows: 4 planned · 2 added of 3 forecast · 0 of cap 5 counted (0 exempt)
+added: T5 · x ; T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
+GR_P="$(gr_plan bare-none 0 '')"
+expect_eq "GROWTH-3 with no approved text a bare birth is the start verb's of a planned row; a reason= marks the added one" \
+  "rows: 5 planned · 1 added of 3 forecast · 0 of cap 5 counted (0 exempt)
+added: T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
+GR_W="$(ll_rworld)"
+ll_verb "$GR_W" T1
+expect_eq "GROWTH-4 the landing report carries the growth line, next after LANDED and its debt line" "0|LANDED T1|rows: 1" \
+  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)|$(printf '%s\n' "$LL_OUT" | awk '/^LANDED / { on = 1; next } on && /^debt: / { next } on { print substr($0, 1, 6); exit }')$(printf '%s\n' "$LL_OUT" | grep -c '^rows: [0-9]* planned · [0-9]* added')"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
