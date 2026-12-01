@@ -547,7 +547,7 @@ act_worktrees() {
 # through `session-poker.sh stop-run` and names it with its last progress line; `check` names it. Nothing is refused.
 #
 co_poker() { printf '%s/hooks/session-poker.sh' "$(plugin_root)"; }
-# The hand-holds: `landing-report --hand-holds` over the window from the last build landing to `delivered:`, read
+# The hand-holds: `landing-report --hand-holds` over the window from the plan's approval to `delivered:`, read
 # finally after it (co_hand_holds_last); unreadable, a sentence.
 CO_HH_LINE=""
 co_hand_holds() {  # -> sets CO_HH_LINE
