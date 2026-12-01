@@ -228,24 +228,29 @@ owed_rounds() {
   [ -n "${1:-}" ] || return 1
   l="$(owed_lines "${2:-}" "${3:-}")" || return 1
   printf '%s\n' "$l" | OWED_P="^(${1})\$" awk -F'|' "$_READER_AWK"'
-    { k = line_kv("key"); r = line_kv("round") }
-    k == "" || k !~ ENVIRON["OWED_P"] { next }
-    line_kv("state") == "open" { printf "%s\t%s\topen\t%s\t-\n", k, r, line_kv("at"); next }
-    { o = line_kv("opened"); printf "%s\t%s\tclosed\t%s\t%s\n", k, r, (o == "" ? "-" : o), line_kv("at") }'
+    function round(k, r, st, o, c) { printf "%s\t%s\t%s\t%s\t%s\n", k, r, st, o, c }'"$_OWED_ROUND_AWK"
 }
+# The one projection of an ask event into a round: a caller defines `round(key, round, open|closed, opened, closed)`.
+_OWED_ROUND_AWK='
+  { k = line_kv("key"); r = line_kv("round") }
+  k == "" || k !~ ENVIRON["OWED_P"] { next }
+  line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
+  { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
 # owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>` over the rounds opened after <since>.
 OWED_STOP_KEYS='approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+'
 owed_stops() {
-  local r
+  local l
   case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
-  r="$(owed_rounds "$OWED_STOP_KEYS" "$1" "$2")" || return 1
-  printf '%s\n' "$r" | awk -F'\t' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK"'
+  l="$(owed_lines "$1" "$2")" || return 1
+  printf '%s\n' "$l" | OWED_P="^(${OWED_STOP_KEYS})\$" awk -F'|' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK$_READER_AWK"'
     function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }
-    NF { o = ep($4); e = ($3 == "open") ? now + 0 : ep($5) }
-    NF && o < 0 { if (e > s) { c++; untimed = 1 } next }
-    NF && o > s { c++; if (e >= o) t += e - o; else untimed = 1 }
-    END { printf "%d\t%s\n", c, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
+    function round(k, r, st, o, c,   a, b) {
+      a = ep(o); b = (st == "open") ? now + 0 : ep(c)
+      if (a < 0) { if (b > s) { n++; untimed = 1 } return }
+      if (a > s) { n++; if (b >= a) t += b - a; else untimed = 1 }
+    }'"$_OWED_ROUND_AWK"'
+    END { printf "%d\t%s\n", n, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
 }
 
 # owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.

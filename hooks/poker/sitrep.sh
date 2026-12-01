@@ -1209,7 +1209,7 @@ SITREP_SIT
     SG_C_EL="$(sitrep_dur "$el")"
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
-  SG_STOPS="$(owed_stops "$plan" "$root" "$appr_at")"; SG_STOPS="${SG_STOPS%%	*}"
+  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan" "$root" "$appr_at")"; SG_STOPS="${SG_STOPS%%	*}"; }
   launches="$(sitrep_launches "$plan" "$root")"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
