@@ -2294,7 +2294,7 @@ sitrep_tick_line() {
     [ -n "$RS_FIRST" ] || RS_FIRST="$(printf '%s\n' "$RS_OPEN" | awk 'NF { sub(/^open: /, ""); print; exit }')"
     printf 'owed now: %s\n' "${RS_FIRST:-nothing waits on you}"
     # Each standing instruction in the form the start's push hands every agent.
-    RS_IN="$(bionic_need reader.sh reader_instruct_lines && reader_instruct_lines "$RS_PLAN" 2>/dev/null)" || RS_IN=""
+    RS_IN="$(_sitrep_ask "$RS_PLAN" reader_instruct_lines "$RS_PLAN" 2>/dev/null)" || RS_IN=""
     printf '%s\n' "${RS_IN:-instructions: none standing}"
     if [ "$RS_PATROL" = yes ]; then printf "watch: this turn's end starts it\n"
     else printf 'watch: none — a task-scale run has no Patrol\n'; fi

@@ -65,11 +65,13 @@ done
 
 SC_TICK_SH="$FC_DIR/speed/plain/proj/hooks/poker/tick.sh"; SC_TICK_LINE="$(sc_word tick "$SC_CEILING")"; SC_TICK_N="$(sc_counted tick)"
 cp "$SC_TICK_SH" "$TMPROOT/tick.sh.kept"
-awk '{ print } !d && /^  poker_verb_tick\(\) \{$/ { print "    sc_planted=\"$(cat /dev/null)\""; d = 1 }' "$TMPROOT/tick.sh.kept" > "$SC_TICK_SH"
+# The plant puts the tick one start over its line, however far under it the clean count stands.
+SC_PLANT_K=$(( ${SC_TICK_LINE:-0} - ${SC_TICK_N:-0} + 1 )); [ "$SC_PLANT_K" -ge 1 ] || SC_PLANT_K=1
+awk -v k="$SC_PLANT_K" '{ print } !d && /^  poker_verb_tick\(\) \{$/ { print "    for ((sc_i = 0; sc_i < " k "; sc_i++)); do sc_planted=\"$(cat /dev/null)\"; done"; d = 1 }' "$TMPROOT/tick.sh.kept" > "$SC_TICK_SH"
 expect_eq "CEIL-3 the plant is in the copy's tick (the plant proved)" 1 "$(/usr/bin/grep -c 'sc_planted=' "$SC_TICK_SH")"
 SC_PLANT_N="$(cd "$FC_DIR/clone" && SPEED_DIR="$FC_DIR/speed" bash tests/lib/speed.sh count tick 2>&1 | sc_n)"
 cp "$TMPROOT/tick.sh.kept" "$SC_TICK_SH"
-expect_eq "CEIL-3 …it adds one start to the tick (${SC_TICK_N:-none} clean, ${SC_PLANT_N:-none} planted)" "$(( ${SC_TICK_N:-0} + 1 ))" "${SC_PLANT_N:-}"
+expect_eq "CEIL-3 …it adds $SC_PLANT_K starts to the tick (${SC_TICK_N:-none} clean, ${SC_PLANT_N:-none} planted)" "$(( ${SC_TICK_N:-0} + SC_PLANT_K ))" "${SC_PLANT_N:-}"
 expect_eq "CEIL-3 …and the tick's row reads the planted count as over its line of ${SC_TICK_LINE:-none}" 0 "$(sc_within "${SC_PLANT_N:-x}" "${SC_TICK_LINE:-0}")"
 
 section "§WALLS: each hook finishes inside its registered limit at 60 ms a start"
