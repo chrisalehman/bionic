@@ -1991,7 +1991,7 @@ sitrep_tick_line() {
     live="$(decision_writers "$plan" "$REPO_REAL")"
     if [ -z "$holds" ] && [ -z "$none" ] && [ -n "$live" ]; then
       r="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
-      die "REFUSED — $(printf '%s' "$live" | tr '\n' ' ') has a live writer and $d names no row it holds; nothing is written. Put it as: $r <row>… or: $r --holds none"
+      die "REFUSED — $(printf '%s' "$live" | tr '\n' ' ') has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, $r <row>…, or $r --holds none"
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
