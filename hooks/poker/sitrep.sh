@@ -271,14 +271,10 @@ sitrep_close_weights() {
       }'
 }
 
-# decision_writers <plan> <root> -> the rows not landed or dropped whose writer the session's roster holds open, one a line
+# decision_writers <plan> -> the rows not landed or dropped whose writer a roster holds open (lib/fill.sh), one a line
 decision_writers() {
-  local names n
-  [ -n "${SESSION_ID:-}" ] && _units_roster_libs || return 0
-  names="$(roster_open_names "$(roster_path "$2" "$SESSION_ID")" "$2/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID" | paste -sd, -)"
-  for n in $(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /landed|dropped/ { print $1 }'); do
-    ! fill_row_launched "$n" "$names" || printf '%s\n' "$n"
-  done
+  bionic_need fill.sh fill_held_ids || return 0
+  fill_held_ids "$1" "$(units_rows "$1" 2>/dev/null | awk -F'\t' 'tolower($10) !~ /landed|dropped/ { print $1 }')" | cut -f1
 }
 
 # The wait line: what answering in an hour rather than now moves, from `decision_waiters`, so the line and the sheet
@@ -1968,7 +1964,7 @@ sitrep_tick_line() {
   # read, so the put names them) and its wait line, then an ask on the register. Prints the round and the wait line.
   # REFUSED (1), nothing written: no D<n>, a title empty or of two lines, a row the plan lacks.
   decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>]
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" wait r ids=" " h rows live none=""
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" wait r ids=" " h rows live none="" cmd
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -1976,6 +1972,7 @@ sitrep_tick_line() {
     fi
     case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
     [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
+    cmd="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -1985,13 +1982,12 @@ sitrep_tick_line() {
     # the refusal on its own line: on the case line its words would read as a match
     for h in $holds; do
       case "$ids" in *" $h "*) continue ;; esac
-      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written. Name a row of the plan's ## Tasks table: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>"
+      die "REFUSED — the plan has no row '$(clean "$h")' for $d to hold; nothing is written. Name a row of the plan's ## Tasks table: $cmd <row>"
       exit 1
     done
-    live="$(decision_writers "$plan" "$REPO_REAL")"
+    live="$(decision_writers "$plan")"
     if [ -z "$holds" ] && [ -z "$none" ] && [ -n "$live" ]; then
-      r="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
-      die "REFUSED — $(printf '%s' "$live" | tr '\n' ' ') has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, $r <row>…, or $r --holds none"
+      die "REFUSED — ${live//$'\n'/ } has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, $cmd <row>…, or $cmd --holds none"
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
