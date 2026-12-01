@@ -753,4 +753,26 @@ wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" append hand; wn_
 assert_eq "WN-4 a hand line in the log beside the admitted Edit's window is moved aside by the commit's read, which judges as before" \
   "0|0|1|same|$WN_OWED" "$WN_PRE|$(/usr/bin/grep -c 'why=a hand line|' "$WN_L")|$(/usr/bin/grep -c 'why=a hand line|' "$WN_L.hand" 2>/dev/null)|$(wn_copy)|$WN_GLINE"
 
+section "5b — the artifact wall is armed by the PROJECT, not by the run"
+# The artifact that CREATES a run is written while no run is open, so the wall is armed by the project instead: a
+# `.bionic/` tree at the root, a target path inside one, or content declaring `canonical_sdlc_version`.
+AB_SB=$(cd "$(mktemp -d)" && pwd -P); cleanup_dirs+=("$AB_SB"); mkdir -p "$AB_SB/home" "$AB_SB/plugins"
+ab_write() {  # <cwd> <file_path> <content> -> AB_ST / AB_OUT / AB_ERR
+  local in; in=$(jq -n --arg s "$GS_SID" --arg c "$1" --arg p "$2" --arg t "$3" \
+    '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Write",tool_input:{file_path:$p,content:$t}}')
+  AB_ST=0; AB_OUT=$(printf '%s' "$in" | env HOME="$AB_SB/home" BIONIC_PLUGINS_DIR="$AB_SB/plugins" CLAUDE_CODE_SESSION_ID="$GS_SID" \
+    bash "$HOOK" 2>"$AB_SB/.err") || AB_ST=$?
+  AB_ERR=$(cat "$AB_SB/.err")
+}
+AB_UNRELATED="$AB_SB/gs-unrelated"; mkdir -p "$AB_UNRELATED/docs/plans"; engage "$AB_UNRELATED"
+ab_write "$AB_UNRELATED" "$AB_UNRELATED/docs/plans/deploy.plan.md" $'# deploy steps\n'
+expect_eq "a .plan.md claiming nothing, in a project with no .bionic -> exit 0" "0" "$AB_ST"
+expect_empty "…and nothing on stdout" "$AB_OUT"
+expect_empty "…and nothing on stderr" "$AB_ERR"
+ab_write "$AB_UNRELATED" "$AB_UNRELATED/docs/plans/deploy.plan.md" $'---\ncanonical_sdlc_version: 14\n---\n\n# deploy\n'
+expect_eq "…but the same write DECLARING canonical_sdlc_version is refused as misplaced" "2" "$AB_ST"
+AB_FIRST="$AB_SB/gs-first"; mkdir -p "$AB_FIRST"; engage "$AB_FIRST"
+ab_write "$AB_FIRST" "$AB_FIRST/.bionic/docs/plans/epic-01/wave-01.plan.md" $'# a plan with no frontmatter at all\n'
+expect_eq "a project's FIRST artifact, written into .bionic before any run exists, is gated" "2" "$AB_ST"
+
 finish
