@@ -238,13 +238,12 @@ _OWED_ROUND_AWK='
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
 # owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>` over the rounds opened after <since>.
-OWED_STOP_KEYS='approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+'
+_OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
   case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
   l="$(owed_lines "$1" "$2")" || return 1
-  printf '%s\n' "$l" | OWED_P="^(${OWED_STOP_KEYS})\$" awk -F'|' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK$_READER_AWK"'
-    function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }
+  printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     function round(k, r, st, o, c,   a, b) {
       a = ep(o); b = (st == "open") ? now + 0 : ep(c)
       if (a < 0) { if (b > s) { n++; untimed = 1 } return }
@@ -255,8 +254,8 @@ owed_stops() {
 
 # owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.
 owed_approved_ready() {
-  _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK"'
-    ev() == "approval" && line_kv("key") == k { a = line_kv("at"); if (length(a) == 17) a = substr(a, 1, 16) ":00Z"; e = iso2epoch(a) }
+  _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
+    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
 }
 # owed_approved_at <plan> [<key>] -> the same from the plan's own fold.
