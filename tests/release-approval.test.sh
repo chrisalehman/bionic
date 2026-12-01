@@ -920,21 +920,21 @@ expect_eq "HANDS-3 no --why is the usage error (exit 2) and writes nothing" "2|1
 poke "$RFC" bypass 'merged again by hand' --why '  '
 expect_eq "HANDS-4 a blank reason is the usage error (exit 2) and writes nothing" "2|1" "$RC|$(hs_n)"
 
-section "§RATIO: the card prints the release check's test-ratio line once, among the facts it states about the head"
+section "§RATIO: the card prints the release check's test-size line once, among the facts it states about the head"
 # fails-when: the page lacks the check's line, prints it twice, differs from the check's output at the same head, or prints a number when no check has run.
 RT_LIST="$TMPROOT/rt-names.list"; printf 'zq-ratio-entry-4417\n' > "$RT_LIST"
-RT_OUT="$( cd "$RFC" && env -u BIONIC_CHECK_BASE -u BIONIC_CHECK_TREE BIONIC_CHECK_HEAD="$FC_R" bash "${BIONIC_SCRIPTS_DIR}/tests/lib/release-check.sh" "$RT_LIST" 2>&1 )"
-RT_LINE="$(printf '%s\n' "$RT_OUT" | /usr/bin/grep '^test-ratio: ')"
-expect_regex "RATIO-0 precondition: the real check, run at the fixture head, prints its reading, limit and room" \
-  '^test-ratio: [0-9]+/[0-9]+ chars · limit [0-9]+ · room -?[0-9]+$' "$RT_LINE"
+RT_OUT="$( cd "$RFC" && env -u BIONIC_CHECK_BASE -u BIONIC_CHECK_TREE BIONIC_CHECK_HEAD="$FC_R" BIONIC_CHECK_RELEASE="$FC_R" bash "${BIONIC_SCRIPTS_DIR}/tests/lib/release-check.sh" "$RT_LIST" 2>&1 )"
+RT_LINE="$(printf '%s\n' "$RT_OUT" | /usr/bin/grep '^test-size: ')"
+expect_regex "RATIO-0 precondition: the real check, run at the fixture head, prints its reading, ceiling and room" \
+  '^test-size: [0-9]+/[0-9]+ · room -?[0-9]+ — ' "$RT_LINE"
 rt_log() { printf 'head=%s rc=0\n\n%s\n' "$1" "$2" > "$FC_REC/release-check-$1.log"; }
 rt_plan() { fc_plan "$FC_GOOD
 $(fc_line check "$1" 2026-10-12T14:00:00Z "record/wave-x/release-check-$1.log")"; }
 rt_log "$FC_R" "$RT_OUT"
 rt_plan "$FC_R"
 fc_page
-expect_eq "RATIO-1 the page renders and prints the line once, equal to the check's output at the same head" \
-  "0|$RT_LINE|1" "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^test-ratio: ')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: ')"
+expect_eq "RATIO-1 the page renders and prints the line once, the check's output at the same head without its tail" \
+  "0|${RT_LINE%% — *}|1" "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^test-size: ')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-size: ')"
 expect_eq "RATIO-2 …no section is added by it" "Bottom line|Goals|Tests|Reviews|Findings|Decisions" "$(fc_heads)"
 rt_log "$FC_R" "test-ratio: 7/9"
 fc_page
@@ -952,7 +952,7 @@ expect_eq "RATIO-4 a check that ran at an earlier head says which head, so the p
 fc_plan "$FC_GOOD"
 fc_page
 expect_eq "RATIO-5 with no check proof the page prints no number (it still renders)" "0|0" \
-  "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^test-ratio: ')"
+  "$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -cE '^test-(size|ratio): ')"
 rm -f "$FC_REC"/release-check-*.log "$FC_REC"/release-approval-*.md
 
 section "§COPIES: the card quotes the check's copies: line"

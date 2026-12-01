@@ -576,14 +576,13 @@ lint_onehome() {
     "$LINT_TMP/onehome.err" -
 }
 
-# lint_share -> `<executable> <comment>` for the shell text on stdin, counted as release-check.sh's ratio_count counts a code file
+# lint_share <root> <path> [<rev>] -> `<executable> <comment>` of the file under <root>, or of its blob at <rev>, by
+# release-check.sh's one count of a blob; `0 0` when there is none.
 lint_share() {
-  LC_ALL=C awk '
-    { s = $0; gsub(/[[:space:]]/, "", s); tot += length(s)
-      whole = (FNR == 1 && /^#!/) ? 2 : /^[[:space:]]*#/; if (whole == 1) cm += length(s) }
-  '"$_LINE_LEX_AWK"'
-    !whole && com != "" { gsub(/[[:space:]]/, "", com); cm += length(com) }
-    END { printf "%d %d\n", tot - cm, cm }'
+  local n
+  n="$(if [ -n "${3:-}" ]; then printf '%s:%s C\n' "$3" "$2" | git -C "$1" cat-file --batch='%(objectsize) %(rest)' 2>/dev/null
+    else printf '%s C\n' "$(wc -c < "$1/$2")"; cat "$1/$2"; echo; fi | blob_count)" || n="0 0 0 0"
+  set -- $n; echo "$3 $4"
 }
 
 # A tree that holds no lexer (payload/scripts/lib/line.sh) or stands at no merge judges nothing; the base is the merge's first parent.
@@ -597,6 +596,9 @@ lint_comment() {
   done < "$2"
   [ "$n" -gt 0 ] || return 0
   (
+    # shellcheck source=/dev/null
+    . "$(dirname "${BASH_SOURCE[0]}")/release-check.sh" >/dev/null 2>&1
+    declare -F blob_count >/dev/null || { echo "lint.sh: COMMENT counts by tests/lib/release-check.sh's blob_count, which did not load" >&2; exit 2; }
     set +u
     # shellcheck source=/dev/null
     . "$root/payload/scripts/lib/line.sh" >/dev/null 2>&1
@@ -604,7 +606,7 @@ lint_comment() {
     while IFS= read -r p; do
       case "$p" in (tests/*) continue ;; (*.sh) ;; (*) continue ;; esac
       [ -f "$root/$p" ] || continue
-      cur="$(lint_share < "$root/$p")"; old="$(git -C "$root" show "HEAD^1:$p" 2>/dev/null | lint_share)"
+      cur="$(lint_share "$root" "$p")"; old="$(lint_share "$root" "$p" HEAD^1)"
       x="${cur% *}"; m="${cur#* }"; x0="${old% *}"; m0="${old#* }"
       [ "$m" -gt $((x / 3)) ] || continue
       if [ "$m0" -gt 0 ]; then [ $((m * x0)) -gt $((m0 * x)) ] || continue; fi

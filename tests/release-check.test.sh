@@ -23,17 +23,17 @@
 #                   integrate row's, refuses it until the entry is rendered again.
 #   §PROJECT        the check run from a tree that holds no plan reads the project's plan and record from
 #                   BIONIC_CHECK_PROJECT, so an unstated deferral refuses from that tree as it does from the project's own.
-#   §JOIN           the cap on tests reads the non-whitespace characters of the tracked, non-link shell files under
+#   §JOIN           the tests' count reads the non-whitespace characters of the tracked, non-link shell files under
 #                   tests/ against those everywhere else, in the tree at BIONIC_CHECK_HEAD, never the working files:
 #                   tests split over lines and the same tests joined onto one read the same; a link counts nothing.
-#   §DELETE         the limit is 1.25 times the larger of the head's code and BIONIC_CHECK_BASE's, so a commit that
-#                   deletes code is admitted and so is the next one that adds a test line; no base, the head's alone.
-#   §OVER           a head past the limit exits 1 in one line naming both counts, unless its tests are at or under
-#                   the base's; a head with no shell code outside tests/ is a refusal, never a pass.
-#   §LINE           a pass prints `test-ratio: <tests>/<code> chars · limit <n> · room <n>`, a refusal the same after
-#                   `release-check: `, the limit rounded down; release-approval.test.sh §RATIO pins its readers.
+#   §CEILING        the tests' ceiling is the release's count: at it passes; one over exits 1 in one line naming both,
+#                   unless at or under the base's; a head with no shell code outside tests/ is a refusal, never a pass.
+#   §NO-RATIO       the code is not read: tests eight times the code pass under their ceiling, and nothing names 1.25.
 #   §SPLIT          `--count` splits the code into executable and comment by the comment lint's lexer.
 #   §LEDGER         a tip above its ceiling that grows it past its base is refused; else it passes.
+#   §CEILING-STATED tests/lib/size.ceiling at the head lowers the tests' and the comments' ceilings: over a stated number
+#                   is refused naming both, at the release check too; a stated number above the release's is refused,
+#                   and a stated line that is no number cannot be judged (exit 2).
 #   §CORR           the 1.19.0 entry: the block exists at its own heading, dated; Corrections names the two refusals
 #                   1.18.0 introduced, the text-only floor arm, two deferred sentences and the corrected fix count;
 #                   Known limits states its own count; Migration names every row that added a refusal; every build
@@ -45,9 +45,8 @@
 #   §JUDGE          the person's word moves the judge: `check-from` refuses words no prompt holds and a commit the
 #                   working head does not hold; on their words a later landing that rewrites the check is run by the
 #                   judge's copy, and its line names the judge, the words and who typed them.
-#   §RELEASE        two landings through the runner, the first deleting code, the next adding a test line onto it:
-#                   both are admitted, for the runner exports the release (BIONIC_CHECK_RELEASE) and the check counts
-#                   its code as well as the landing's base.
+#   §RELEASE        two landings through the runner: one cutting a test line is admitted, the next growing the tests
+#                   past the release's count is refused, for the runner exports the release (BIONIC_CHECK_RELEASE).
 #   §HOLD           the project's check, run from inside a held command, is started with no hold, so its facts are
 #                   folded by the reader at the judge and not by the verb's.
 #   §ONE-READER     the copy check runs over the tree at BIONIC_CHECK_HEAD, as the judge's one-reader-check.sh holds it: a
@@ -484,16 +483,13 @@ fx_ratio() {
   git -C "$1" add -A && git -C "$1" commit -q -m "the shell files"
 }
 fx_commit() { git -C "$1" add -A && git -C "$1" commit -q -m "$2"; }
-ratio_line() { printf '%s\n' "$OUT" | /usr/bin/grep 'test-ratio'; }
-run_check_base() {
-  OUT="$(cd "$1" && env -u BIONIC_CHECK_HEAD BIONIC_CHECK_BASE="$2" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
-}
+ratio_line() { printf '%s\n' "$OUT" | /usr/bin/grep 'test-size'; }
 
 R="$TMP/join-split"; fx_ratio "$R" 0 40
 printf 'true &&\n  true &&\n  true\n' > "$R/tests/big.test.sh"; fx_commit "$R" "three lines"
 run_check "$R"; J_SPLIT="$(ratio_line)"
-expect_eq "(J-1) tests on three lines read as their 16 characters against the code's 40" \
-  "test-ratio: 16/40 chars · limit 50 · room 34" "$J_SPLIT"
+expect_eq "(J-1) tests on three lines read as their 16 characters" \
+  "test-size: 16 — no release named, so the tests are not held" "$J_SPLIT"
 R="$TMP/join-one"; fx_ratio "$R" 0 40
 printf 'true && true && true\n' > "$R/tests/big.test.sh"; fx_commit "$R" "one line"
 run_check "$R"
@@ -545,45 +541,30 @@ mkdir -p "$R/lib" "$R/tests" && fx_lines 20 > "$R/lib/x.sh" && fx_lines 5 > "$R/
 ln -s lib "$R/lib2" && ln -s lib/x.sh "$R/alias.sh" && ln -s ../lib "$R/tests/viaLink"
 git -C "$R" rm -q -f code.sh && fx_commit "$R" "links"
 expect_eq "(J-4) setup: the links are committed as links" "3" "$(git -C "$R" ls-tree -r HEAD | awk '$1 == "120000"' | wc -l | tr -d ' ')"
-run_check "$R"
+run_check "$R" --count HEAD
 expect_eq "(J-4b) …the code is the 20 characters of the real file, counted once, and the tests are their own 5" \
-  "test-ratio: 5/20 chars · limit 25 · room 20" "$(ratio_line)"
+  "5 20 20 0" "$OUT"
 
-section "§DELETE — the limit is 1.25 times the larger of the head's code and the base's, so deleting code takes no room"
+section "§CEILING — the tests are held at the release's count: at it passes, one over is refused naming both"
 
-R="$TMP/delete"; fx_ratio "$R" 49 40; D_BASE="$(git -C "$R" rev-parse HEAD)"
-fx_lines 20 > "$R/code.sh"; fx_commit "$R" "half the code deleted"
-run_check_base "$R" "$D_BASE"
-expect_status "(D-1) a commit that only deletes code is admitted" 0 "$RC"
-expect_eq "(D-1b) …its limit set by the base's 40 characters of code, not the head's 20" \
-  "test-ratio: 49/20 chars · limit 50 · room 1" "$(ratio_line)"
-printf ':\n' >> "$R/tests/big.test.sh"; fx_commit "$R" "one test line"
-run_check_base "$R" "$D_BASE"
-expect_status "(D-2) the next commit, which adds one test line, is admitted too" 0 "$RC"
-expect_eq "(D-2b) …into the room the deletion left standing" "test-ratio: 50/20 chars · limit 50 · room 0" "$(ratio_line)"
-run_check "$R"
-expect_status "(D-3) CONTROL with no base, the same head is judged on its own 20 characters of code: refused" 1 "$RC"
-run_check_base "$R" "0000000000000000000000000000000000000000"
-expect_status "(D-4) …and so it is under a base that names no commit, which compares nothing" 1 "$RC"
-expect_absent "(D-4b) …with no base counts invented" "limit 50" "$OUT"
-
-section "§OVER — a head whose test characters pass 1.25 times its code is refused, unless they are at or under the base's"
-
-R="$TMP/over"; fx_ratio "$R" 51 40
-run_check "$R"
-expect_status "(O-1) 51 test characters against 40 of code, past the limit of 50: the check fails" 1 "$RC"
-expect_eq "(O-1b) …in one line naming both counts" \
-  "release-check: test-ratio: 51/40 chars · limit 50 · room -1 — tests pass 1.25 times the code at HEAD" "$(ratio_line)"
-expect_eq "(O-1c) …and no other line of its own" "1" "$(lines_of "$OUT")"
-R="$TMP/over-base"; fx_ratio "$R" 60 40; O_BASE="$(git -C "$R" rev-parse HEAD)"
-fx_lines 59 > "$R/tests/big.test.sh"; fx_commit "$R" "one test character cut"
-run_check_base "$R" "$O_BASE"
-expect_status "(O-2) over the limit at the base, one test character cut: admitted" 0 "$RC"
-expect_eq "(O-2b) …the line saying the room is still short" "test-ratio: 59/40 chars · limit 50 · room -9" "$(ratio_line)"
-fx_lines 61 > "$R/tests/big.test.sh"; fx_commit "$R" "two test characters added"
-run_check_base "$R" "$O_BASE"
-expect_status "(O-3) …and once the tests rise past the base's 60: refused" 1 "$RC"
-expect_contains "(O-3b) …naming both counts" "test-ratio: 61/40 chars" "$OUT"
+R="$TMP/ceiling"; fx_ratio "$R" 50 40; CE_R="$(git -C "$R" rev-parse HEAD)"; CE_R12="${CE_R:0:12}"
+ce_check() {  # <head> [<base>] -> OUT, RC: the check against the release CE_R
+  OUT="$(cd "$R" && env BIONIC_CHECK_HEAD="$1" BIONIC_CHECK_BASE="${2:-}" BIONIC_CHECK_RELEASE="$CE_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
+}
+ce_check "$CE_R"
+expect_eq "(CE-1) tests at the release's count pass, the line naming the room" \
+  "0|test-size: 50/50 · room 0 — against the release at $CE_R12" "$RC|$(ratio_line)"
+printf ':\n' >> "$R/tests/big.test.sh"; fx_commit "$R" "one test character past"; CE_51="$(git -C "$R" rev-parse HEAD)"
+ce_check "$CE_51"
+expect_eq "(CE-2) one character over is refused in one line naming the tests and the ceiling" \
+  "1|release-check: test-size: 51/50 · over 1 — the landing grows it past the release at $CE_R12" "$RC|$(ratio_line)"
+fx_lines 50 > "$R/tests/big.test.sh"; fx_commit "$R" "back to the ceiling"
+printf ':\n:\n' >> "$R/tests/big.test.sh"; fx_commit "$R" "two past"; CE_52="$(git -C "$R" rev-parse HEAD)"
+fx_lines 51 > "$R/tests/big.test.sh"; fx_commit "$R" "one cut"
+ce_check HEAD "$CE_52"
+expect_eq "(CE-3) a landing over the ceiling that cuts from its base's is admitted" "0" "$RC"
+ce_check "$CE_52" "$CE_51"
+expect_eq "(CE-3b) …and one that grows past its base's is refused" "1" "$RC"
 
 R="$TMP/ratio-nocode"; fx_repo "$R" 2.2.4 2.2.4
 git -C "$R" rm -q -f code.sh; mkdir -p "$R/tests"; fx_lines 3 > "$R/tests/t.test.sh"; fx_commit "$R" "tests only"
@@ -592,17 +573,13 @@ expect_status "(O-4) a head with no shell outside tests/: the check refuses (exi
 expect_contains "(O-4b) …in a line that says so" "no shell file outside tests/" "$OUT"
 expect_eq "(O-4c) …one line" "1" "$(lines_of "$OUT")"
 
-section "§LINE — a pass and a refusal each print the reading, the limit and the room; the limit rounds down"
+section "§NO-RATIO — the code is not read: tests eight times the code, under their ceiling, pass"
 
-R="$TMP/line"; fx_ratio "$R" 51 41
-run_check "$R"
-expect_status "(L-1) tests at the limit: a pass" 0 "$RC"
-expect_eq "(L-1b) …printing room 0" "test-ratio: 51/41 chars · limit 51 · room 0" "$(ratio_line)"
-printf ':\n' >> "$R/tests/big.test.sh"; fx_commit "$R" "one test character past"
-run_check "$R"
-expect_status "(L-2) one character past it: a refusal" 1 "$RC"
-expect_eq "(L-2b) …printing room -1" \
-  "release-check: test-ratio: 52/41 chars · limit 51 · room -1 — tests pass 1.25 times the code at HEAD" "$(ratio_line)"
+R="$TMP/no-ratio"; fx_ratio "$R" 80 40; NR_R="$(git -C "$R" rev-parse HEAD)"
+fx_lines 10 > "$R/code.sh"; fx_commit "$R" "three quarters of the code deleted"
+OUT="$(cd "$R" && env -u BIONIC_CHECK_BASE BIONIC_CHECK_RELEASE="$NR_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
+expect_eq "(NR-1) tests 80 against code 10 pass, and nothing names 1.25" \
+  "0|test-size: 80/80 · room 0 — against the release at ${NR_R:0:12}|0" "$RC|$(ratio_line)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '1\.25')"
 
 section "§LEDGER — a tip above the release's number that grows it is refused, each number alone; one that does not, passes"
 
@@ -613,7 +590,7 @@ fx_code() {
 run_ledger() {
   OUT="$(cd "$1" && env BIONIC_CHECK_BASE="$2" BIONIC_CHECK_HEAD="$3" BIONIC_CHECK_RELEASE="$LG_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 }
-size_lines() { printf '%s\n' "$OUT" | /usr/bin/grep 'size:'; }
+size_lines() { printf '%s\n' "$OUT" | /usr/bin/grep -E '^(release-check: )?size:'; }
 R="$TMP/ledger"; fx_repo "$R" 2.2.4 2.2.4
 LG_R="$(fx_code "$R" 40 20)"; LG_R12="${LG_R:0:12}"
 run_check "$R" --count "$LG_R"
@@ -644,6 +621,39 @@ expect_eq "(LG-3c) CONTROL the same base, a tip that grows it: refused, the exce
 OUT="$(cd "$R" && env -u BIONIC_CHECK_RELEASE BIONIC_CHECK_BASE="$LG_C0" BIONIC_CHECK_HEAD="$LG_D" bash "$CHECK" "$LIST" 2>&1)"; RC=$?
 expect_eq "(LG-4) with no release named neither number is held, and the line says so" \
   "0|size: executable 51 · comment 20 — no release named, so neither is held" "$RC|$(size_lines)"
+
+section "§CEILING-STATED — tests/lib/size.ceiling lowers the tests' and the comments' ceilings, never above the release's"
+
+R="$TMP/stated"; fx_repo "$R" 2.2.4 2.2.4; mkdir -p "$R/tests/lib"
+fx_lines 100 > "$R/tests/big.test.sh"; CS_R="$(fx_code "$R" 40 20)"; CS_R12="${CS_R:0:12}"
+cs_head() {  # <tests> <comment> <stated tests> <stated comment> -> the commit, its ceilings stated
+  fx_lines "$1" > "$R/tests/big.test.sh"; printf '# the ceilings\ntests %s # cut\ncomment %s\n' "$3" "$4" > "$R/tests/lib/size.ceiling"
+  fx_code "$R" 40 "$2"
+}
+cs_check() { OUT="$(cd "$R" && env BIONIC_CHECK_HEAD="$1" BIONIC_CHECK_BASE="$CS_R" BIONIC_CHECK_RELEASE="$CS_R" bash "$CHECK" "$LIST" 2>&1)"; RC=$?; }
+CS_STATED="the ceiling tests/lib/size.ceiling states"
+cs_check "$(cs_head 95 20 90 20)"
+expect_eq "(CS-1) the release has 100, the head states 90: a head at 95 is refused at the release check, its base the release" \
+  "1|release-check: test-size: 95/90 · over 5 — the landing grows it past $CS_STATED" "$RC|$(ratio_line)"
+cs_check "$(cs_head 90 20 90 20)"
+expect_eq "(CS-1b) CONTROL a head at the stated 90 passes" "0|test-size: 90/90 · room 0 — against $CS_STATED" "$RC|$(ratio_line)"
+cs_check "$(cs_head 95 20 110 20)"
+expect_eq "(CS-2) a stated 110, above the release's 100, is refused" \
+  "1|release-check: tests/lib/size.ceiling states tests 110, above the release's 100 at $CS_R12; a ceiling only falls" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep 'size.ceiling states tests')"
+cs_check "$(cs_head 90 19 90 18)"
+expect_eq "(CS-3) a stated comment ceiling of 18: a head at 19 is refused naming both" \
+  "1|release-check: size: comment 19/18 · over 1 — the landing grows it past $CS_STATED" "$RC|$(size_lines)"
+cs_check "$(cs_head 90 18 90 18)"
+expect_eq "(CS-3b) CONTROL …a head at 18 passes, the line naming the stated ceiling" \
+  "0|size: executable 40/40 · room 0 · comment 18/18 · room 0 — against the release at $CS_R12, the comment against $CS_STATED" "$RC|$(size_lines)"
+cs_check "$(cs_head 90 18 90 21)"
+expect_eq "(CS-4) a stated comment ceiling above the release's 20 is refused" \
+  "1|release-check: tests/lib/size.ceiling states comment 21, above the release's 20 at $CS_R12; a ceiling only falls" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep 'size.ceiling states comment')"
+cs_check "$(cs_head 90 18 9,0 18)"
+expect_eq "(CS-5) a stated tests line that is no number cannot be judged: refused, exit 2" \
+  "2|release-check: refused — tests/lib/size.ceiling at $(git -C "$R" rev-parse HEAD) states tests as 9,0, not a number" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep 'not a number')"
 
 section "§CORR — the 1.19.0 entry names the run and corrects 1.18.0 (REQ-8 AC-8.1, AC-8.3, AC-8.4; REQ-9 AC-9.1, AC-9.2)"
 
@@ -830,7 +840,7 @@ expect_contains "(jg4) a later landing that rewrites the check is run by the jud
 expect_contains "(jg5) …and its line names the judge, the word and whose it was" \
   "(the judge ${JG_J:0:12}, set by Dana Fixture's word \"$JG_W\")" "$JG_OUT"
 
-section "§RELEASE — two landings through the runner: code deleted during a release takes no room from the landing after"
+section "§RELEASE — two landings through the runner: one that cuts the tests is admitted, the next growing them past the release's count is not"
 
 RL="$TMP/release"; fx_ratio "$RL" 49 40; RL_B="$(git -C "$RL" rev-parse HEAD)"
 mkdir -p "$RL/.bionic/docs/plans" "$RL/.git/info" && printf '.bionic/\n' >> "$RL/.git/info/exclude"
@@ -840,20 +850,16 @@ printf 'release-check: bash %s %s\n' "$CHECK" "$LIST" > "$RL/.bionic/config.yaml
 RL_PLAN="$RL/.bionic/docs/plans/x.plan.md"
 printf -- '---\nbase-sha: %s\nintegration-branch: main\n---\n# plan\n' "$RL_B" > "$RL_PLAN"
 git -C "$RL" worktree add -q -b rl-piece "$TMP/rl-piece" "$RL_B"
-fx_lines 20 > "$TMP/rl-piece/code.sh"; fx_commit "$TMP/rl-piece" "half the code deleted"; RL_P1="$(git -C "$RL" rev-parse rl-piece)"
-printf ':\n' >> "$TMP/rl-piece/tests/big.test.sh"; fx_commit "$TMP/rl-piece" "one test line"; RL_P2="$(git -C "$RL" rev-parse rl-piece)"
+fx_lines 48 > "$TMP/rl-piece/tests/big.test.sh"; fx_commit "$TMP/rl-piece" "one test line cut"; RL_P1="$(git -C "$RL" rev-parse rl-piece)"
+printf ':\n:\n' >> "$TMP/rl-piece/tests/big.test.sh"; fx_commit "$TMP/rl-piece" "two test lines"; RL_P2="$(git -C "$RL" rev-parse rl-piece)"
 rl_land() { ( cd "$RL" && . "$FC_LIB/worktree.sh" && _wt_release_check "$RL" "$RL_PLAN" "$1" "$2" "$TMP/rl-piece" rl-piece main 2>&1 ); }
 RL_OUT="$(rl_land "$RL_B" "$RL_P1")"; RC=$?
-expect_status "(rl1) the landing that only deletes code is admitted" 0 "$RC"
+expect_status "(rl1) the landing that cuts a test line is admitted" 0 "$RC"
 RL_OUT="$(rl_land "$RL_P1" "$RL_P2")"; RC=$?
-expect_status "(rl2) the next landing, onto the deletion, which adds one test line, is admitted too" 0 "$RC"
-[ "$RC" = 0 ] || printf '      the landing said: %s\n' "$RL_OUT" | head -3
-OUT="$(cd "$RL" && env BIONIC_CHECK_HEAD="$RL_P2" BIONIC_CHECK_BASE="$RL_P1" BIONIC_CHECK_RELEASE="$RL_B" bash "$CHECK" "$LIST" 2>&1)"
-expect_eq "(rl3) the check as the runner calls it there counts the release's 40 characters of code" \
-  "test-ratio: 50/20 chars · limit 50 · room 0" "$(ratio_line)"
+expect_contains "(rl2) the next, adding two onto it, is refused on the release's 49, which the runner exports" \
+  "test-size: 50/49 · over 1 — the landing grows it past the release at ${RL_B:0:12}" "$RL_OUT"
 OUT="$(cd "$RL" && env -u BIONIC_CHECK_RELEASE BIONIC_CHECK_HEAD="$RL_P2" BIONIC_CHECK_BASE="$RL_P1" bash "$CHECK" "$LIST" 2>&1)"
-expect_contains "(rl4) CONTROL with no release named, the same range is refused on the base's 20 characters" \
-  "release-check: test-ratio: 50/20 chars · limit 25" "$OUT"
+expect_eq "(rl3) CONTROL with no release named, the same range holds no ceiling" "test-size: 50 — no release named, so the tests are not held" "$(ratio_line)"
 
 section "§HOLD — the project's check is started holding nothing, so its facts are folded by its own reader"
 

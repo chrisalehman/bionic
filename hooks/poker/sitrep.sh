@@ -899,13 +899,14 @@ sitrep_check_log() {
   [ -f "$SCL_LOG" ] && [ ! -L "$SCL_LOG" ] || { SCL_LOG=""; return 1; }
 }
 # sitrep_check_quote <name> [<head>] -> `<name>: <reading>` from SCL_LOG's first line under <name>, with ` at <head8>`
-# unless it ran at <head>; test-ratio's reading is its counts.
+# unless it ran at <head>; test-size's reading is its counts, and it reads the test-ratio line of a check from before it.
 sitrep_check_quote() {
-  local re='.+' at=" at ${SCL_HEAD:0:8}"
-  [ "$1" != test-ratio ] || re='[0-9]+/[0-9]+( chars [^ ]+ limit [0-9]+ [^ ]+ room -?[0-9]+)?'
+  local n="$1" re='.+' at=" at ${SCL_HEAD:0:8}"
+  [ "$1" != test-size ] || { n='test-(size|ratio)'; re='[0-9]+(/[0-9]+)?(( chars)?( [^ ]+ limit [0-9]+)? [^ ]+ (room|over) -?[0-9]+)?'; }
   [ "${2:-}" != "$SCL_HEAD" ] || at=""
-  [ -z "${SCL_LOG:-}" ] || awk -v n="$1" -v re="$re" -v at="$at" 'match($0, "^(release-check: )?" n ":? " re) {
-    s = substr($0, RSTART, RLENGTH); sub("^(release-check: )?" n ":? ", "", s); print n ": " s at; exit }' "$SCL_LOG" 2>/dev/null
+  [ -z "${SCL_LOG:-}" ] || awk -v n="$n" -v re="$re" -v at="$at" 'match($0, "^(release-check: )?" n ":? " re) {
+    s = substr($0, RSTART, RLENGTH); sub(/^release-check: /, "", s); k = s; sub(/:? .*/, "", k); sub(/^[^ ]+ /, "", s)
+    print k ": " s at; exit }' "$SCL_LOG" 2>/dev/null
 }
 
 # sitrep_forecast_end <plan> <units_rows output> -> `<epoch><TAB><words>`: the Step-3 approval plus the typed
@@ -1350,8 +1351,8 @@ SITREP_RUNNING
     case "$SG_T_WHOLE" in none) SG_T_WHOLE="not run yet" ;; '') SG_T_WHOLE="unverified" ;; esac
   fi
   # the cap as the newest release check printed it, quoted as the release card quotes it
-  cr=""; ! sitrep_check_log "$plan" "$root" || cr="$(sitrep_check_quote test-ratio)"
-  if [ -n "$cr" ]; then SG_T_CAP="${cr#test-ratio: }"
+  cr=""; ! sitrep_check_log "$plan" "$root" || cr="$(sitrep_check_quote test-size)"
+  if [ -n "$cr" ]; then SG_T_CAP="${cr#*: }"
   else SG_T_CAP="not measured: no release check has run, or its log holds no count"; fi
   idle_min="$(sitrep_idle_minutes "$plan")"
   # a run killed at the gate (rc over 128) is discarded
@@ -1449,7 +1450,7 @@ sitrep_sheet() {
   sitrep_m tests.suites-run "$SG_T_RUN" "the suites run this wave, each by its last run" "count run: count green, count red" "source: the landing record's verdicts"
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the whole regression" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
-  sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests over characters of code, the limit, the room left" "source: the log of the newest release check, as the release card's Tests line quotes it"
+  sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release card's Tests line quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
   sitrep_m waste.dropped "$SG_W_DROPPED" "the tasks dropped, as work.dropped" "count, sized minutes" "source: the rows with status dropped"
